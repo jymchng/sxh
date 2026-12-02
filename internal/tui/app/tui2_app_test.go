@@ -429,3 +429,48 @@ func TestColorCommand(t *testing.T) {
 		t.Fatal("default kept a colour")
 	}
 }
+
+// ---- Ctrl+Z suspend, Ctrl+C clear and recover (KEY, COMP-08) ----
+
+// Ctrl+Z suspends (bubbletea restores the terminal, stops on SIGTSTP and
+// redraws on SIGCONT); undo is Ctrl+_ / Ctrl+/ so Ctrl+Z is free.
+func TestCtrlZSuspends(t *testing.T) {
+	f := newFixtureWith(t, fixtureOpts{})
+	f.typeText("draft")
+	cmd := f.m.handleKey(keyMsg("ctrl+z"))
+	if cmd == nil {
+		t.Fatal("ctrl+z returned no command")
+	}
+	if _, ok := cmd().(tea.SuspendMsg); !ok {
+		t.Fatalf("ctrl+z = %T, want tea.SuspendMsg", cmd())
+	}
+	if f.m.comp.Value() != "draft" {
+		t.Fatalf("suspend changed the draft: %q", f.m.comp.Value())
+	}
+}
+
+// History merges the session's user messages (from any client) with the
+// local file (COMP-05).
+func TestHistoryIncludesSessionPrompts(t *testing.T) {
+	f := newFixtureWith(t, fixtureOpts{})
+	ev := f.ev("message.created", map[string]any{"item_id": "it-1", "turn_id": "t0", "type": state.ItemUser})
+	ev.Item = item("it-1", "t0", state.ItemUser, 1, map[string]any{"text": "sent from another client"})
+	f.emit(ev)
+	f.key("up")
+	if v := f.m.comp.Value(); v != "sent from another client" {
+		t.Fatalf("up = %q", v)
+	}
+}
+
+func TestCtrlCClearsAndUpRecovers(t *testing.T) {
+	f := newFixtureWith(t, fixtureOpts{})
+	f.typeText("long careful prompt")
+	f.key("ctrl+c")
+	if !f.m.comp.Empty() || f.m.quiting {
+		t.Fatalf("ctrl+c: value %q quitting %v", f.m.comp.Value(), f.m.quiting)
+	}
+	f.key("up")
+	if v := f.m.comp.Value(); v != "long careful prompt" {
+		t.Fatalf("up after ctrl+c = %q", v)
+	}
+}
