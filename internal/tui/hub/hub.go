@@ -781,7 +781,7 @@ func (h *Hub) View(env dialogs.Env, w, hgt int) []string {
 		h.footer(env, w),
 	}
 	if h.hint != "" {
-		bottom = append(bottom[:3], "  "+th.Render(theme.Subtle, term.Truncate(term.Sanitize(h.hint, term.Inline), w-2)), bottom[3])
+		bottom = append(bottom[:3], "  "+th.Render(theme.Subtle, term.Truncate(arrows(g, term.Sanitize(h.hint, term.Inline)), w-2)), bottom[3])
 	}
 	head := h.header(env, w, hgt)
 	var peek []string
@@ -1196,7 +1196,15 @@ func (h *Hub) footer(env dialogs.Env, w int) string {
 			parts = append(parts, "esc to return")
 		}
 	}
-	return "  " + th.Render(theme.Subtle, term.TruncateWith(strings.Join(parts, " · "), w-2, env.Glyphs.Ellipsis))
+	return "  " + th.Render(theme.Subtle, term.TruncateWith(arrows(env.Glyphs, strings.Join(parts, " "+env.Glyphs.Sep+" ")), w-2, env.Glyphs.Ellipsis))
+}
+
+// arrows spells the arrow keys out for ASCII terminals.
+func arrows(g *term.GlyphSet, s string) string {
+	if !g.ASCII {
+		return s
+	}
+	return strings.NewReplacer("↑/↓", "up/down", "↑", "up", "↓", "down", "→", "right", "←", "left").Replace(s)
 }
 
 // peekView is the bordered peek panel (HUB-07).
@@ -1236,7 +1244,7 @@ func (h *Hub) peekView(env dialogs.Env, w, maxH int) []string {
 		}
 	}
 	if h.result != "" {
-		add(theme.Subtle, h.result)
+		add(theme.Subtle, arrows(env.Glyphs, h.result))
 	}
 	reply := th.Render(theme.Subtle, "reply")
 	if len(h.reply) > 0 {

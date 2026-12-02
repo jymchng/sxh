@@ -326,6 +326,10 @@ func peekSnapshot(id string) state.Snapshot {
 	snap := state.Snapshot{Session: state.SessionInfo{ID: id, Name: "refactor parser", Status: "ACTIVE"}, Cursor: 9}
 	snap.Items = []state.Item{*item("p1", "t-2", state.ItemUser, 1, map[string]any{"text": "split the parser into lexer and parser files"}),
 		*item("p2", "t-2", state.ItemAssistant, 2, map[string]any{"text": "Split done. Running the parser tests now."})}
+	if id != "ses-2" { // only ses-2 waits for an approval
+		snap.Turns = []state.Turn{{ID: "t-2", SessionID: id, Status: state.TurnRunning}}
+		return snap
+	}
 	snap.Turns = []state.Turn{{ID: "t-2", SessionID: id, Status: state.TurnWaitingForApproval}}
 	in, _ := jsonRaw(raw)
 	snap.Approvals = []state.Approval{{ID: "ap-9", SessionID: id, TurnID: "t-2", Tool: "execute_shell", State: state.ApprovalPending, Input: in,

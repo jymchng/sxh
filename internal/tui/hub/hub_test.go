@@ -1,0 +1,403 @@
+package hub
+
+import (
+	"encoding/json"
+	"strings"
+	"testing"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
+
+	"github.com/sxh-io/sxh/internal/events"
+	"github.com/sxh-io/sxh/internal/tui/anim"
+	"github.com/sxh-io/sxh/internal/tui/dialogs"
+	"github.com/sxh-io/sxh/internal/tui/keymap"
+	"github.com/sxh-io/sxh/internal/tui/state"
+	"github.com/sxh-io/sxh/internal/tui/term"
+	"github.com/sxh-io/sxh/internal/tui/theme"
+	"github.com/sxh-io/sxh/internal/tui/transcript"
+)
+
+var t0 = time.Date(2026, 12, 2, 12, 0, 0, 0, time.UTC)
+
+func env(g *term.GlyphSet) dialogs.Env {
+	return dialogs.Env{Theme: theme.Default(), Glyphs: g, Keys: keymap.Default(), Now: t0,
+		Gate: func(n string) bool { return n == "permission_grants" }}
+}
+
+func plain(lines []string) string {
+	for i, l := range lines {
+		lines[i] = strings.TrimRight(ansi.Strip(l), " ")
+	}
+	return strings.Join(lines, "\n")
+}
+
+func entries() []Entry {
+	ago := func(d time.Duration) time.Time { return t0.Add(-d) }
+	return []Entry{
+		{SessionID: "a", Name: "idle one", Status: StatusIdle, LastActivityAt: ago(time.Hour)},
+		{SessionID: "b", Name: "wants approval", Status: StatusNeedsInput, NeedsInput: true, PendingApprovals: 2, TurnID: "tb", Activity: "approve execute_shell: make", LastActivityAt: ago(time.Minute)},
+		{SessionID: "c", Name: "busy", Status: StatusRunning, TurnID: "tc", Activity: "Reading go.mod", CreatedAt: ago(5 * time.Minute)},
+		{SessionID: "d", Name: "broke", Status: StatusFailed, Activity: "provider error", UpdatedAt: ago(2 * time.Hour)},
+		{SessionID: "e", Name: "queued", Status: StatusQueued, CreatedAt: ago(time.Minute)},
+	}
+}
+
+func TestGroupOf(t *testing.T) {
+	for _, c := range []struct {
+		e    Entry
+		seen bool
+		want Group
+	}{
+		{Entry{Status: StatusNeedsInput}, false, GroupNeedsYou},
+		{Entry{Status: StatusRunning, ChildrenNeedingInput: 1}, false, GroupNeedsYou},
+		{Entry{Status: StatusRunning}, false, GroupRunning},
+		{Entry{Status: StatusQueued}, false, GroupRunning},
+		{Entry{Status: StatusFailed}, false, GroupNeedsYou},
+		{Entry{Status: StatusFailed}, true, GroupFailed},
+		{Entry{Status: StatusInterrupted}, false, GroupNeedsYou},
+		{Entry{Status: StatusInterrupted}, true, GroupIdle},
+		{Entry{Status: StatusIdle}, false, GroupIdle},
+	} {
+		if got := groupOf(&c.e, c.seen); got != c.want {
+			t.Errorf("%+v seen=%v: %v, want %v", c.e.Status, c.seen, got, c.want)
+		}
+	}
+}
+
+func TestReasonChipsAndAge(t *testing.T) {
+	if got := reasonChip(&Entry{PendingApprovals: 3}); got != "approval ×3" {
+		t.Error(got)
+	}
+	if got := reasonChip(&Entry{PendingInteractions: 1}); got != "question" {
+		t.Error(got)
+	}
+	for d, want := range map[time.Duration]string{-time.Second: "0s", 41 * time.Second: "41s", 5 * time.Minute: "5m", 3 * time.Hour: "3h", 50 * time.Hour: "2d"} {
+		if got := FormatAge(d); got != want {
+			t.Errorf("%v: %q", d, got)
+		}
+	}
+}
+
+func TestHubGroupsGlyphsAndCounts(t *testing.T) {
+	h := New(Options{Workspace: "/w", CanSubmit: true, CanApprove: true, Motion: anim.MotionFull})
+	h.SetOverview(entries(), "", t0, false)
+	out := plain(h.View(env(term.Unicode), 100, 30))
+	for _, want := range []string{"2 need you · 2 running · 1 idle", "Needs you", "▲ wants approval", "approval ×2", "▲ broke", "Running", "◇ queued", "Idle", "○ idle one", "refreshing every 2s"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %q:\n%s", want, out)
+		}
+	}
+	if i, j := strings.Index(out, "Needs you"), strings.Index(out, "Running"); i > j {
+		t.Error("Needs you is not first")
+	}
+	ascii := plain(h.View(env(term.ASCIIGlyphs), 100, 30))
+	for _, want := range []string{"! wants approval", "- queued", "o idle one"} {
+		if !strings.Contains(ascii, want) {
+			t.Errorf("ASCII view lacks %q:\n%s", want, ascii)
+		}
+	}
+	for _, r := range ascii {
+		if r > 127 && r != '×' && r != '·' {
+			t.Errorf("non-ASCII %q in ASCII view", r)
+			break
+		}
+	}
+	reduced := New(Options{Motion: anim.MotionReduced})
+	reduced.SetOverview(entries(), "", t0, false)
+	if out := plain(reduced.View(env(term.Unicode), 100, 30)); !strings.Contains(out, "• busy") {
+		t.Errorf("reduced motion glyph:\n%s", out)
+	}
+	if reduced.Animating(t0) {
+		t.Error("reduced motion animates")
+	}
+}
+
+func TestHubLiveSaysNoPolling(t *testing.T) {
+	h := New(Options{Live: true})
+	h.SetOverview(entries(), "", t0, false)
+	if out := plain(h.View(env(term.Unicode), 100, 30)); strings.Contains(out, "refreshing every") {
+		t.Errorf("live hub says it polls:\n%s", out)
+	}
+}
+
+func TestHubErrorAndFallback(t *testing.T) {
+	h := New(Options{})
+	h.SetOverview(nil, "connection refused", t0, false)
+	if out := plain(h.View(env(term.Unicode), 80, 24)); !strings.Contains(out, "connection refused") {
+		t.Errorf("error not shown:\n%s", out)
+	}
+	list := []state.SessionInfo{{ID: "x", Name: "listed", Status: "ACTIVE", UpdatedAt: t0}}
+	aps := []state.Approval{{ID: "ap", SessionID: "x", Tool: "execute_shell", State: state.ApprovalPending, CreatedAt: t0.Add(-time.Minute)}}
+	es := FromSessions(list, aps)
+	if len(es) != 1 || es[0].PendingApprovals != 1 || groupOf(&es[0], false) != GroupNeedsYou {
+		t.Fatalf("fallback entries %+v", es)
+	}
+}
+
+func keyMsg(k string) tea.KeyPressMsg {
+	var mod tea.KeyMod
+	if strings.HasPrefix(k, "alt+") {
+		mod, k = tea.ModAlt, strings.TrimPrefix(k, "alt+")
+	}
+	codes := map[string]rune{"home": tea.KeyHome, "down": tea.KeyDown, "up": tea.KeyUp, "right": tea.KeyRight,
+		"esc": tea.KeyEscape, "enter": tea.KeyEnter, "space": tea.KeySpace}
+	if c, ok := codes[k]; ok {
+		msg := tea.KeyPressMsg{Code: c, Mod: mod}
+		if k == "space" {
+			msg.Text = " "
+		}
+		return msg
+	}
+	msg := tea.KeyPressMsg{Code: []rune(k)[0], Mod: mod}
+	if mod == 0 {
+		msg.Text = k
+	}
+	return msg
+}
+
+// key delivers a key the way the app does: bound actions first, then
+// HandleKey; it returns the emitted intent, if any.
+func key(h *Hub, e dialogs.Env, k string) tea.Msg {
+	msg := keyMsg(k)
+	var cmd tea.Cmd
+	handled := false
+	if r := e.Keys.Resolve(h.Contexts(), msg, t0); r.Action != "" {
+		handled, cmd = h.HandleAction(e, r.Action, r.Key)
+	}
+	if !handled {
+		_, cmd = h.HandleKey(e, msg)
+	}
+	if cmd != nil {
+		return cmd()
+	}
+	return nil
+}
+
+func TestHubKeysEmitIntents(t *testing.T) {
+	e := env(term.Unicode)
+	h := New(Options{CanSubmit: true, CanApprove: true, CameFrom: "a", CameFromTitle: "idle one"})
+	h.SetOverview(entries(), "", t0, false)
+	if h.Selected() != "a" {
+		t.Fatalf("the session the user came from is not selected: %q", h.Selected())
+	}
+	if m := key(h, e, "home"); m != nil {
+		t.Fatalf("home emitted %T", m)
+	}
+	// Needs you: the longest wait first (d failed 2h ago, b waits 1m).
+	if h.Selected() != "d" {
+		t.Fatalf("home selected %q", h.Selected())
+	}
+	key(h, e, "down")
+	if m, ok := key(h, e, "space").(PeekIntent); !ok || m.SessionID != "b" {
+		t.Fatalf("space: %#v", m)
+	}
+	h.SetPeek(PeekData{SessionID: "b", Approvals: []state.Approval{{ID: "ap", SessionID: "b", Tool: "execute_shell", State: state.ApprovalPending,
+		Input: json.RawMessage(`{"command":"make"}`), Scopes: []string{"once", "session"}}}})
+	if d, ok := key(h, e, "s").(DecideIntent); !ok || !d.Approve || d.Scope != "session" || d.ApprovalID != "ap" {
+		t.Fatalf("s: %#v", d)
+	}
+	if d, ok := key(h, e, "r").(DecideIntent); !ok || d.Approve {
+		t.Fatalf("r: %#v", d)
+	}
+	key(h, e, "esc")
+	if h.PeekOpen() != "" {
+		t.Fatal("esc kept the peek")
+	}
+	if m, ok := key(h, e, "right").(AttachIntent); !ok || m.SessionID != "b" {
+		t.Fatalf("right: %#v", m)
+	}
+	key(h, e, "down")
+	if h.Selected() != "c" {
+		t.Fatalf("down: %q", h.Selected())
+	}
+	if m, ok := key(h, e, "x").(StopIntent); !ok || m.SessionID != "c" || m.TurnID != "tc" {
+		t.Fatalf("x: %#v", m)
+	}
+	if m, ok := key(h, e, "x").(ArchiveIntent); !ok || m.SessionID != "c" {
+		t.Fatalf("x x: %#v", m)
+	}
+	if _, ok := key(h, e, "alt+l").(RefreshIntent); !ok {
+		t.Fatal("alt+l did not refresh")
+	}
+	key(h, e, "alt+f")
+	if !strings.Contains(plain(h.View(e, 100, 30)), "forking needs sxhd fork support") {
+		t.Fatal("fork gate hint missing")
+	}
+	key(h, e, "alt+down")
+	if g := groupOf(h.Entry(h.Selected()), true); g != GroupIdle {
+		t.Fatalf("alt+down landed in %v", g)
+	}
+	for _, r := range "run the linter" {
+		key(h, e, string(r))
+	}
+	if m, ok := key(h, e, "enter").(DispatchIntent); !ok || m.Text != "run the linter" || m.Attach {
+		t.Fatalf("enter: %#v", m)
+	}
+	if m := key(h, e, "esc"); m != nil { // the first esc clears the input
+		t.Fatalf("esc with input: %#v", m)
+	}
+	if m, ok := key(h, e, "esc").(LeaveIntent); !ok || m.Quit {
+		t.Fatalf("esc: %#v", m)
+	}
+}
+
+func TestHubObserverCannotAct(t *testing.T) {
+	e := env(term.Unicode)
+	h := New(Options{})
+	h.SetOverview(entries(), "", t0, false)
+	key(h, e, "home")
+	key(h, e, "down")
+	key(h, e, "space")
+	h.SetPeek(PeekData{SessionID: "b", Approvals: []state.Approval{{ID: "ap", SessionID: "b", State: state.ApprovalPending}}})
+	if m := key(h, e, "a"); m != nil {
+		t.Fatalf("observer decided: %#v", m)
+	}
+	if !strings.Contains(plain(h.View(e, 100, 30)), "deciding needs the approver role") {
+		t.Fatal("role hint missing")
+	}
+	key(h, e, "esc")
+	for _, r := range "do it" {
+		key(h, e, string(r))
+	}
+	if m := key(h, e, "enter"); m != nil {
+		t.Fatalf("observer dispatched: %#v", m)
+	}
+}
+
+// ---- transcript rows ----
+
+type fx struct {
+	t   *testing.T
+	s   *state.Session
+	seq int64
+}
+
+func newFx(t *testing.T) *fx {
+	s := state.New()
+	s.Load(state.Snapshot{Session: state.SessionInfo{ID: "S1", Name: "calc"}})
+	return &fx{t: t, s: s}
+}
+
+func (f *fx) ev(typ string, payload any, it *state.Item, turn *state.Turn) {
+	f.t.Helper()
+	f.seq++
+	raw, _ := json.Marshal(payload)
+	ch := f.s.Apply(state.Event{Envelope: events.Envelope{Type: typ, Sequence: f.seq, SessionID: "S1", OccurredAt: t0, Payload: raw}, Item: it, Turn: turn})
+	if ch.Gap != nil {
+		f.t.Fatalf("%s: gap", typ)
+	}
+}
+
+func (f *fx) item(id, turn, typ string, content any) {
+	raw, _ := json.Marshal(content)
+	f.ev("message.created", map[string]any{"item_id": id, "turn_id": turn, "type": typ},
+		&state.Item{ID: id, SessionID: "S1", TurnID: turn, Type: typ, Seq: f.seq + 1, Content: raw, CreatedAt: t0}, nil)
+}
+
+func (f *fx) turn(id string, meta map[string]string, status string) {
+	start := t0.Add(-10 * time.Second)
+	tr := &state.Turn{ID: id, SessionID: "S1", Status: status, StartedAt: &start, CreatedAt: start, Metadata: meta}
+	typ := "turn.started"
+	if status == state.TurnCompleted {
+		tr.CompletedAt = &t0
+		typ = "turn.completed"
+	}
+	f.ev(typ, map[string]any{"turn_id": id}, nil, tr)
+}
+
+func (f *fx) render(w int, detailed bool) string {
+	m := transcript.New()
+	m.Sync(f.s, state.Change{Session: true})
+	return plain(m.View(f.s, w, 60, transcript.Options{Theme: theme.Default(), Glyphs: term.Unicode, Now: t0, Motion: anim.MotionReduced, Detailed: detailed}))
+}
+
+func TestRowsTaskToolAndInbound(t *testing.T) {
+	f := newFx(t)
+	f.turn("t1", nil, state.TurnRunning)
+	f.item("u", "t1", state.ItemUser, map[string]any{"text": "count lines"})
+	f.item("c", "t1", state.ItemToolCall, map[string]any{"call_id": "k1", "name": "task", "arguments": map[string]any{"description": "Count lines", "subagent_type": "Explore"}})
+	f.ev("subagent.started", map[string]any{"child_session_id": "ch", "call_id": "k1", "turn_id": "t1", "description": "Count lines", "subagent_type": "Explore"}, nil, nil)
+	f.ev("subagent.progress", map[string]any{"child_session_id": "ch", "activity": "Reading long.txt", "tokens": 2500}, nil, nil)
+	out := f.render(80, false)
+	for _, want := range []string{"Explore(Count lines)", "Reading long.txt", "2.5k tokens"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %q:\n%s", want, out)
+		}
+	}
+	f.ev("subagent.completed", map[string]any{"child_session_id": "ch", "call_id": "k1", "status": "completed", "result_preview": "400 lines", "duration_ms": 15000,
+		"usage": map[string]any{"input_tokens": 3000, "output_tokens": 500}}, nil, nil)
+	f.item("r", "t1", state.ItemToolResult, map[string]any{"call_id": "k1", "output": map[string]any{"output": "400 lines"}})
+	f.item("m", "t1", state.ItemInbound, map[string]any{"message_id": "m1", "from_label": "reviewer", "relation": "peer", "text": "LGTM"})
+	out = f.render(80, false)
+	for _, want := range []string{"Done", "Message from @reviewer · LGTM"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %q:\n%s", want, out)
+		}
+	}
+}
+
+func TestRowsScheduleAndGoal(t *testing.T) {
+	f := newFx(t)
+	f.ev("schedule.created", map[string]any{"schedule_id": "sch_1", "schedule": map[string]any{"id": "sch_1", "prompt": "check CI", "interval_ms": 300000, "enabled": true}}, nil, nil)
+	f.turn("t1", map[string]string{"source": "schedule", "kind": "schedule", "schedule_id": "sch_1"}, state.TurnRunning)
+	f.item("u", "t1", state.ItemUser, map[string]any{"text": "check CI"})
+	f.turn("t1", map[string]string{"source": "schedule", "kind": "schedule", "schedule_id": "sch_1"}, state.TurnCompleted)
+	f.turn("t2", map[string]string{"source": "system", "kind": "goal_continue"}, state.TurnRunning)
+	f.item("u2", "t2", state.ItemUser, map[string]any{"text": "Continue toward the goal: tests pass. Evaluator: 2 fail"})
+	f.ev("goal.set", map[string]any{"condition": "tests pass"}, nil, nil)
+	f.ev("goal.evaluated", map[string]any{"turn_id": "t2", "met": false, "reason": "2 tests fail"}, nil, nil)
+	f.turn("t2", map[string]string{"source": "system", "kind": "goal_continue"}, state.TurnCompleted)
+	out := f.render(100, false)
+	for _, want := range []string{"check CI", "Continuing toward the goal: tests pass", "2 tests fail"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %q:\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, "Evaluator:") {
+		t.Errorf("raw goal text shown:\n%s", out)
+	}
+}
+
+func TestRowsHeldNoticesExpand(t *testing.T) {
+	f := newFx(t)
+	f.turn("t1", nil, state.TurnRunning)
+	f.item("u", "t1", state.ItemUser, map[string]any{"text": "hi"})
+	f.item("h", "t1", ItemContext, map[string]any{"source": "turn_start_hook", "text": heldPrefix + "\nfirst notice\n\nsecond notice"})
+	f.item("o", "t1", ItemContext, map[string]any{"source": "other", "text": "unrelated"})
+	if out := f.render(80, false); !strings.Contains(out, "about 2 events since the last turn (ctrl+o to expand)") || strings.Contains(out, "first notice") {
+		t.Errorf("collapsed:\n%s", out)
+	}
+	if out := f.render(80, true); !strings.Contains(out, "first notice") || !strings.Contains(out, "second notice") {
+		t.Errorf("expanded:\n%s", out)
+	}
+}
+
+// ---- footer ----
+
+func TestPillsAndPanel(t *testing.T) {
+	f := newFx(t)
+	if p := Pills(f.s); len(p) != 0 {
+		t.Fatalf("pills with nothing running: %v", p)
+	}
+	f.ev("process.started", map[string]any{"process_id": "p1", "command": "make"}, nil, nil)
+	f.ev("monitor.started", map[string]any{"monitor_id": "m1", "process_id": "p2", "description": "watch"}, nil, nil)
+	f.ev("subagent.started", map[string]any{"child_session_id": "c1", "description": "Look around", "subagent_type": "Explore", "background": true}, nil, nil)
+	if p := Pills(f.s); len(p) == 0 {
+		t.Fatal("no pills with work running")
+	}
+	rows := PanelRows(f.s)
+	if len(rows) != 1 || rows[0].ChildID != "c1" {
+		t.Fatalf("panel rows %+v", rows)
+	}
+	out := plain(PanelView(env(term.Unicode), f.s, 80, 6, "", "main", -1))
+	if !strings.Contains(out, "main") || !strings.Contains(out, "Explore") {
+		t.Fatalf("panel:\n%s", out)
+	}
+	f.ev("subagent.started", map[string]any{"child_session_id": "c2", "description": "Look again", "subagent_type": "Explore", "background": true}, nil, nil)
+	out = plain(PanelView(env(term.Unicode), f.s, 80, 1, "", "main", -1))
+	if n := strings.Count(out, "\n") + 1; n > 3 || !strings.Contains(out, "1 more") {
+		t.Fatalf("panel with maxRows 1 (%d lines):\n%s", n, out)
+	}
+}
