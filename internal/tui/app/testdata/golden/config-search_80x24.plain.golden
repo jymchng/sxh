@@ -11,7 +11,7 @@
 
 
 ────────────────────────────────────────────────────────────────────────────────
-  Settings   Config
+  Settings   Status   Config   Usage
 
   ╭────────────────────────────────────────────────────────────────────────────╮
   │ ⌕ mo▏                                                                      │
@@ -21,4 +21,4 @@
 
   Saved to ~/.config/sxh/tui.json
 
-  ↓ to navigate · Esc to clear
+  ↓ to navigate · ←/→ to switch · Esc to clear

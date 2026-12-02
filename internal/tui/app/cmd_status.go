@@ -48,9 +48,8 @@ type mcpCount struct {
 func (m *Model) openStatus() tea.Cmd {
 	x := &statusExtra{}
 	show := func(m *Model) tea.Cmd {
-		rows := m.statusReport(x)
-		return m.Push(&kit.TextPane{PaneID: "status", Heading: "Status",
-			Build: func(env dialogs.Env, w, _ int) []string { return kit.Columns(env, rows, w, 2) }})
+		m.s.SetExt(extStatusExtra, x)
+		return m.OpenConfig("Status")
 	}
 	afterFiles := func(m *Model) tea.Cmd {
 		if !m.o.Caps.Gate(daemonlink.GateMCP) {

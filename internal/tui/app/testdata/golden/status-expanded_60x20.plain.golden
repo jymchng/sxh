@@ -1,5 +1,5 @@
 ────────────────────────────────────────────────────────────
-  Status
+  Settings   Status   Config   Usage
 
   Version:           sxh-tui 0.1.0
   sxhd:              0.1.0
@@ -17,4 +17,4 @@
   Provider:          gateway
   ↓ 12 more
 
-  Esc to close
+  ←/→ to switch · ↑/↓ to scroll · Esc to close

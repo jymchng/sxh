@@ -5,7 +5,7 @@
 
 
 ────────────────────────────────────────────────────────────────────────────────
-  Settings   Config
+  Settings   Status   Config   Usage
 
   ╭────────────────────────────────────────────────────────────────────────────╮
   │ ⌕ Search settings…                                                         │
@@ -21,4 +21,4 @@
 
   tui.json "motion" · spinner and shimmer animation
 
-  ←/→ to adjust · Esc to close
+  ←/→ to adjust · Tab to switch · Esc to close

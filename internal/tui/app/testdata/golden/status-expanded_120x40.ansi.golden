@@ -12,7 +12,7 @@
 
 
 [38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────[m
-  [38;5;179mStatus[m
+  [38;5;179mSettings[m  [38;5;231;48;5;24m Status [m  Config   Usage  
 
   Version:           sxh-tui 0.1.0
   sxhd:              0.1.0
@@ -37,4 +37,4 @@
   Features:          approvals, durable_events, effort, ephemeral_events, instructions, mcp, memory, model_list,
                      multi_client, replay, session_configure, tools, usage_events
 
-  [38;5;246mEsc to close[m
+  [38;5;246m←/→ to switch · ↑/↓ to scroll · Esc to close[m

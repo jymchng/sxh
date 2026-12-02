@@ -6,6 +6,8 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	cfgdlg "github.com/sxh-io/sxh/internal/tui/dialogs/config"
+
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
 	"github.com/sxh-io/sxh/internal/tui/state"
 )
@@ -183,11 +185,29 @@ func TestStatusExpanded(t *testing.T) {
 		"Memory files", "1 · /memory", "Socket", "/tmp/sxh.sock")
 	g := newFixtureWith(t, nil)
 	g.command("/status")
-	if g.topID() != "status" || strings.Contains(g.screen(), "MCP servers") {
+	if g.topID() != cfgdlg.ID || strings.Contains(g.screen(), "MCP servers") {
 		t.Fatalf("status without gates:\n%s", g.screen())
 	}
 	if n := len(g.link.CallsTo("mcp.list")); n != 0 {
 		t.Fatalf("mcp.list called with a closed gate")
+	}
+}
+
+// CMD-05: /status opens the settings dialog on Status; Usage is a tab.
+func TestStatusUsageTab(t *testing.T) {
+	f := statusFixture(t)
+	f.command("/status")
+	f.key("right")
+	f.key("right")
+	f.mustContain("No usage reported for this session yet.")
+	f.key("esc")
+	f.emit(f.ev("usage.recorded", map[string]any{"turn_id": "t1", "provider": "gateway", "model": "gpt-6-luna",
+		"input_tokens": 900, "output_tokens": 40, "session_totals": map[string]any{"input": 900, "output": 40, "priced": false, "requests": 1}}))
+	f.command("/config")
+	f.key("tab")
+	f.mustContain("Cost:", "unpriced", "Input tokens:", "900", "Requests:", "1")
+	if strings.Contains(f.screen(), "$0") {
+		t.Fatal("unpriced usage shown as $0")
 	}
 }
 

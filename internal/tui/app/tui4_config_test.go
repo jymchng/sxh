@@ -90,11 +90,10 @@ func TestConfigSearchListAndKeys(t *testing.T) {
 	if f.topID() != cfgdlg.ID {
 		t.Fatalf("top dialog %q", f.topID())
 	}
-	// The search box has focus on open; one tab only, so no tab hint.
-	f.mustContain("Settings", "Config", "Search settings…", "Theme", "Motion", "Footer status", "↓ to navigate · Esc to close", "Saved to ~/.config/sxh/tui.json")
-	if strings.Contains(f.screen(), "←/→ to switch") {
-		t.Fatalf("tab hint with a single tab:\n%s", f.screen())
-	}
+	// The search box has focus on open; the Status and Usage tabs sit
+	// beside Config.
+	f.mustContain("Settings", "Status", "Config", "Usage", "Search settings…", "Theme", "Motion", "Footer status",
+		"↓ to navigate · ←/→ to switch · Esc to close", "Saved to ~/.config/sxh/tui.json")
 
 	// Typing filters; Esc clears the query first.
 	f.typeText("verb")
@@ -281,6 +280,12 @@ func (extraTab) HandleKey(env dialogs.Env, msg tea.KeyPressMsg) (bool, tea.Cmd) 
 func TestConfigTabSeam(t *testing.T) {
 	saved := configTabs
 	t.Cleanup(func() { configTabs = saved })
+	configTabs = nil
+	for _, c := range saved {
+		if c.name == ConfigTabName {
+			configTabs = append(configTabs, c)
+		}
+	}
 	RegisterConfigTab("Status", 10, func(m *Model) cfgdlg.TabView { return extraTab{} })
 
 	f := plainCfg(t)
