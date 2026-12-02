@@ -1,6 +1,3 @@
-// Package dto defines the public-protocol data transfer objects. Internal
-// domain structures are never exposed on the wire; adapters convert
-// aggregates into these shapes (see internal/server/convert.go).
 package dto
 
 import (

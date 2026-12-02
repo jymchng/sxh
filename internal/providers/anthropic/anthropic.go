@@ -1,6 +1,3 @@
-// Package anthropic adapts Anthropic Messages API endpoints to the
-// provider-neutral interface: streaming SSE, tool use blocks, usage and
-// normalised errors, with no Anthropic-specific types leaking outward.
 package anthropic
 
 import (

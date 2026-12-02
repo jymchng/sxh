@@ -1,9 +1,3 @@
-// Package conversation defines the typed conversation items that make up
-// a session's history: user and assistant messages, tool calls and results,
-// system messages and provider-dependent reasoning metadata. Streaming
-// deltas are deliberately absent from this model: they are ephemeral
-// signals (see internal/domain/event) and only completed logical messages
-// become durable items.
 package conversation
 
 import (

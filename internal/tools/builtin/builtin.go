@@ -1,5 +1,3 @@
-// Package builtin provides the built-in tool set: filesystem tools, shell
-// execution and git operations, all confined to the session workspace.
 package builtin
 
 import (

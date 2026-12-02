@@ -1,8 +1,3 @@
-// Package execution provides the process execution backend: managed child
-// processes with process-group termination, timeouts, output caps and
-// working-directory/environment configuration. Context cancellation is
-// never assumed to terminate a child tree on its own: the runner kills the
-// whole process group explicitly, first gracefully, then forcibly.
 package execution
 
 import (

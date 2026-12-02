@@ -1,6 +1,3 @@
-// Package permission defines the durable permission-request (approval)
-// aggregate. Approval requests survive daemon restarts: they are persisted
-// before they are published and resolved by authorised approvers only.
 package permission
 
 import (

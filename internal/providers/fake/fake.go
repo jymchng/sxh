@@ -1,7 +1,3 @@
-// Package fake provides the deterministic fake provider used by tests and
-// offline development. Behaviour is fully scripted: steps are consumed in
-// order, one per CreateResponse call, producing text deltas, tool calls,
-// usage numbers and injected errors. No randomness, no network, no keys.
 package fake
 
 import (
