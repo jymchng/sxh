@@ -2,6 +2,7 @@ package procs
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"syscall"
 	"time"
@@ -201,6 +202,14 @@ func (m *Manager) RunForeground(ctx context.Context, spec ForegroundSpec) (Foreg
 			res.TimedOut = true
 			return res, nil
 		case <-ctx.Done():
+			// The caller's deadline (the tool executor's timeout) is the
+			// same timeout seen from outside: background instead of
+			// killing when configured to. A cancellation still kills.
+			if promotable && spec.AutoBackgroundAfter >= spec.Timeout && errors.Is(ctx.Err(), context.DeadlineExceeded) {
+				if _, err := m.promote(p, "auto_background"); err == nil {
+					return backgrounded(true), nil
+				}
+			}
 			if kill() {
 				return backgrounded(isAuto), nil
 			}

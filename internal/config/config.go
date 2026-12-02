@@ -62,6 +62,12 @@ type Config struct {
 	Agents    Agents    `json:"agents"`
 	Workspace Workspace `json:"workspace"`
 	Debug     Debug     `json:"debug"`
+
+	// Background processes, monitors, schedules and goals (config/procs.go).
+	Processes Processes `json:"processes"`
+	Monitors  Monitors  `json:"monitors"`
+	Schedules Schedules `json:"schedules"`
+	Goals     Goals     `json:"goals"`
 }
 
 // Database configures the SQLite control-plane store.

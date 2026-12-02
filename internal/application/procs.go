@@ -1,0 +1,510 @@
+package application
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"path/filepath"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/sxh-io/sxh/internal/domain/event"
+	"github.com/sxh-io/sxh/internal/domain/turn"
+	"github.com/sxh-io/sxh/internal/events"
+	"github.com/sxh-io/sxh/internal/execution"
+	"github.com/sxh-io/sxh/internal/goals"
+	"github.com/sxh-io/sxh/internal/procs"
+	"github.com/sxh-io/sxh/internal/runtime/agent"
+	"github.com/sxh-io/sxh/internal/scheduler"
+	"github.com/sxh-io/sxh/internal/storage/sqlite"
+	"github.com/sxh-io/sxh/internal/tools"
+	"github.com/sxh-io/sxh/internal/tools/builtin"
+	"github.com/sxh-io/sxh/internal/workspace"
+)
+
+// ProcsModuleName is the module owning background processes and
+// monitors (BE-E1, docs/protocol/processes.md).
+const ProcsModuleName = "procs"
+
+func init() {
+	RegisterModule(ProcsModuleName, func() Module { return &ProcsModule{} })
+}
+
+// ProcsModule wires the process manager (internal/procs) into the
+// daemon: durable records through EventService.Commit, turn injection
+// through EnqueueInput, the execute_shell runner, the agent tools, the
+// monitor permission gate, held notices and restart recovery.
+type ProcsModule struct {
+	s   *Services
+	mgr *procs.Manager
+}
+
+// Name implements Module.
+func (m *ProcsModule) Name() string { return ProcsModuleName }
+
+// Manager returns the process manager (nil before Init).
+func (m *ProcsModule) Manager() *procs.Manager { return m.mgr }
+
+// ProcsOf returns the daemon's process manager, or nil when the procs
+// module is not loaded.
+func ProcsOf(s *Services) *procs.Manager {
+	if pm, ok := s.Module(ProcsModuleName).(*ProcsModule); ok {
+		return pm.mgr
+	}
+	return nil
+}
+
+// Init implements Module.
+func (m *ProcsModule) Init(s *Services) error {
+	m.s = s
+	c := s.cfg
+	mgr, err := procs.NewManager(procs.Config{
+		Dir:                    filepath.Join(c.DataDir, "procs"),
+		LogCapBytes:            c.Processes.LogCapBytes,
+		StopGrace:              c.Processes.StopGrace.D(),
+		LeaveOnShutdown:        c.Processes.Shutdown == "leave",
+		KeepOrphans:            c.Processes.KeepOrphans,
+		MaxRunning:             c.Processes.MaxRunning,
+		MaxPerSession:          c.Processes.MaxPerSession,
+		MonitorWindow:          c.Monitors.BatchWindow.D(),
+		MonitorMaxLines:        c.Monitors.MaxLines,
+		MaxMonitorsPerSession:  c.Monitors.MaxPerSession,
+		MonitorDefaultDeadline: c.Monitors.DefaultDeadline.D(),
+		MonitorMaxDeadline:     c.Monitors.MaxDeadline.D(),
+		ExitTailLines:          c.Processes.ExitTailLines,
+	}, procs.Deps{
+		Store: procStore{s},
+		Emit: func(sessionID, typ string, payload map[string]any) {
+			s.events.Ephemeral(context.Background(), sessionID, typ, payload)
+		},
+		Enqueue:    s.enqueueTurnID,
+		TurnQueued: s.turnQueued,
+		Logger:     s.log,
+	})
+	if err != nil {
+		return err
+	}
+	m.mgr = mgr
+	s.SetShellRunner(procShellRunner{mgr: mgr, autoAfter: c.Processes.AutoBackgroundAfter.D()})
+	s.RegisterToolProvider(func(ws *workspace.Workspace, info builtin.SessionInfo) ([]tools.Tool, error) {
+		return builtin.ProcessTools(mgr, ws, info), nil
+	})
+	s.AddHooks(&agent.Hooks{BeforeToolCall: []func(context.Context, *agent.ToolCallInfo) (*tools.Result, error){m.monitorGate}})
+	s.RegisterTurnStartHook(m.deliverNotices)
+	s.OnEvent(event.SessionArchived, func(ctx context.Context, env events.Envelope) {
+		mgr.StopSession(ctx, env.SessionID, "session archived")
+	})
+	return nil
+}
+
+// Recover implements Module: lost processes and monitors (durable events,
+// held notices, orphan groups killed), then the automatic inputs that
+// were still queued are taken out of the queue. Nothing here starts a
+// model turn.
+func (m *ProcsModule) Recover(ctx context.Context) error {
+	if err := m.mgr.Recover(ctx); err != nil {
+		return err
+	}
+	return m.s.dequeueAutomaticInputs(ctx)
+}
+
+// Close implements Module: managed processes are stopped (or left, see
+// processes.shutdown) without exit turns.
+func (m *ProcsModule) Close(ctx context.Context) error { return m.mgr.Close(ctx) }
+
+// monitorGate authorizes a command-based monitor call under the
+// execute_shell rules (a monitor runs an arbitrary command, so shell
+// permission = monitor permission). Watching an existing process needs
+// no shell decision.
+func (m *ProcsModule) monitorGate(ctx context.Context, call *agent.ToolCallInfo) (*tools.Result, error) {
+	if call.Name != "monitor" {
+		return nil, nil
+	}
+	var a struct {
+		Command     string `json:"command"`
+		Description string `json:"description"`
+	}
+	if err := json.Unmarshal(call.Input, &a); err != nil || strings.TrimSpace(a.Command) == "" {
+		return nil, nil // the tool reports bad input itself
+	}
+	approved, reason, err := m.s.perms.Check(ctx, tools.CheckRequest{
+		SessionID: call.SessionID, TurnID: call.TurnID, Tool: "execute_shell", Operation: "monitor",
+		Resource: a.Command, RequestedBy: "agent", CallID: call.CallID, Input: call.Input,
+		Summary: "Monitor: " + a.Description + "\n" + a.Command, Effects: []tools.Effect{tools.EffectShell},
+	})
+	switch {
+	case err != nil:
+		return &tools.Result{Output: "permission check failed: " + err.Error(), IsError: true}, nil
+	case !approved:
+		return &tools.Result{Output: "denied by permission policy: " + reason, IsError: true}, nil
+	}
+	return nil, nil
+}
+
+// deliverNotices hands the notices held for a session to the model as
+// additional context of the next user-initiated turn.
+func (m *ProcsModule) deliverNotices(ctx context.Context, t TurnStart) (TurnStartDecision, error) {
+	if t.Source != SourceUser && t.Source != "" {
+		return TurnStartDecision{}, nil
+	}
+	texts, err := m.s.takeNotices(ctx, t.SessionID)
+	if err != nil {
+		m.s.log.Warn("procs: take held notices", "session", t.SessionID, "err", err)
+		return TurnStartDecision{}, nil // never fail a user's turn over notices
+	}
+	if len(texts) == 0 {
+		return TurnStartDecision{}, nil
+	}
+	return TurnStartDecision{AdditionalContext: "[sxh notices held since your last turn]\n" + strings.Join(texts, "\n\n")}, nil
+}
+
+// ---- shared helpers of the BE-E1 modules ----
+
+// enqueueTurnID adapts EnqueueInput to the turn-id callbacks of procs,
+// scheduler and goals.
+func (s *Services) enqueueTurnID(ctx context.Context, sessionID, input, source string, meta map[string]string) (string, error) {
+	if s.ShuttingDown() {
+		return "", fmt.Errorf("%w: daemon is shutting down", ErrConflict)
+	}
+	tr, err := s.EnqueueInput(ctx, sessionID, input, source, meta)
+	if err != nil {
+		return "", err
+	}
+	return tr.ID, nil
+}
+
+// turnQueued reports whether a turn is still waiting in its session
+// queue (back-pressure of monitors, schedules and goals).
+func (s *Services) turnQueued(ctx context.Context, turnID string) bool {
+	tr, err := s.repos.Turns.GetTx(ctx, s.db.SQL(), turnID)
+	return err == nil && tr.Status == turn.Queued
+}
+
+// holdNotice durably holds a notice for a session's agent.
+func (s *Services) holdNotice(ctx context.Context, sessionID, kind, text string) error {
+	return s.db.WithTx(ctx, func(tx *sqlTx) error {
+		return sqlite.NoticeRepo{}.AddTx(ctx, tx, sessionID, kind, text, time.Now().UTC())
+	})
+}
+
+// takeNotices returns and marks delivered the session's held notices.
+func (s *Services) takeNotices(ctx context.Context, sessionID string) ([]string, error) {
+	var out []string
+	err := s.db.WithTx(ctx, func(tx *sqlTx) error {
+		var err error
+		out, err = sqlite.NoticeRepo{}.TakeTx(ctx, tx, sessionID, time.Now().UTC())
+		return err
+	})
+	return out, err
+}
+
+// automaticKinds are the system-source inputs of BE-E1 that a restart
+// must not run (user-requested ones, such as a goal's first turn, stay).
+var automaticKinds = map[string]bool{
+	procs.KindProcessExit:  true,
+	procs.KindProcessLost:  true,
+	goals.KindGoalContinue: true,
+}
+
+func isAutomaticInput(meta map[string]string) bool {
+	switch meta["source"] {
+	case SourceMonitor, SourceSchedule:
+		return true
+	case SourceSystem:
+		return automaticKinds[meta[procs.MetaKind]]
+	}
+	return false
+}
+
+// dequeueAutomaticInputs removes the automatic inputs that were still
+// queued when the daemon stopped, so that the queue drain after recovery
+// does not start a model turn nobody asked for. Each input is held as a
+// notice instead (and the dequeue is visible as turn.cancelled with
+// error "dequeued").
+func (s *Services) dequeueAutomaticInputs(ctx context.Context) error {
+	ids, err := s.repos.Turns.SessionsWithQueuedTx(ctx, s.db.SQL())
+	if err != nil {
+		return fmt.Errorf("procs: queued sessions: %w", err)
+	}
+	for _, sid := range ids {
+		queued, err := s.repos.Turns.QueuedBySessionTx(ctx, s.db.SQL(), sid)
+		if err != nil {
+			return fmt.Errorf("procs: queued turns: %w", err)
+		}
+		for _, tr := range queued {
+			if !isAutomaticInput(tr.Metadata) {
+				continue
+			}
+			if _, err := s.TurnQueueRemove(ctx, tr.ID); err != nil {
+				s.log.Warn("procs: dequeue automatic input", "turn", tr.ID, "err", err)
+				continue
+			}
+			text := fmt.Sprintf("[sxh] This automatic input (%s) was waiting in the queue when the daemon stopped; it was not run after the restart:\n%s",
+				tr.Metadata["source"], tr.Input)
+			if err := s.holdNotice(ctx, sid, procs.NoticeDequeued, text); err != nil {
+				return fmt.Errorf("procs: hold dequeued input: %w", err)
+			}
+		}
+	}
+	return nil
+}
+
+// ---- store adapter: records + durable events in one transaction ----
+
+type procStore struct{ s *Services }
+
+func areaEvents[E any](evs []E, conv func(E) (string, map[string]any)) []Event {
+	out := make([]Event, 0, len(evs))
+	for _, e := range evs {
+		typ, payload := conv(e)
+		out = append(out, evm(typ, payload))
+	}
+	return out
+}
+
+func procEvents(evs []procs.Event) []Event {
+	return areaEvents(evs, func(e procs.Event) (string, map[string]any) { return e.Type, e.Payload })
+}
+
+func procErr(err error) error {
+	if errors.Is(err, sqlite.ErrNotFound) {
+		return fmt.Errorf("%w: %v", procs.ErrNotFound, err)
+	}
+	return err
+}
+
+func (st procStore) InsertProcess(ctx context.Context, p *procs.Process, evs ...procs.Event) error {
+	_, err := st.s.events.Commit(ctx, p.SessionID, func(tx *sqlTx) error {
+		return sqlite.ProcessRepo{}.InsertTx(ctx, tx, p)
+	}, procEvents(evs)...)
+	return procErr(err)
+}
+
+func (st procStore) UpdateProcess(ctx context.Context, p *procs.Process, evs ...procs.Event) error {
+	_, err := st.s.events.Commit(ctx, p.SessionID, func(tx *sqlTx) error {
+		return sqlite.ProcessRepo{}.UpdateTx(ctx, tx, p)
+	}, procEvents(evs)...)
+	return procErr(err)
+}
+
+func (st procStore) GetProcess(ctx context.Context, id string) (*procs.Process, error) {
+	p, err := sqlite.ProcessRepo{}.GetTx(ctx, st.s.db.SQL(), id)
+	return p, procErr(err)
+}
+
+func (st procStore) ListProcesses(ctx context.Context, sessionID string) ([]*procs.Process, error) {
+	return sqlite.ProcessRepo{}.ListTx(ctx, st.s.db.SQL(), sessionID, 0)
+}
+
+func (st procStore) RunningProcesses(ctx context.Context) ([]*procs.Process, error) {
+	return sqlite.ProcessRepo{}.RunningTx(ctx, st.s.db.SQL())
+}
+
+func (st procStore) InsertMonitor(ctx context.Context, m *procs.Monitor, evs ...procs.Event) error {
+	_, err := st.s.events.Commit(ctx, m.SessionID, func(tx *sqlTx) error {
+		return sqlite.MonitorRepo{}.InsertTx(ctx, tx, m)
+	}, procEvents(evs)...)
+	return procErr(err)
+}
+
+func (st procStore) UpdateMonitor(ctx context.Context, m *procs.Monitor, evs ...procs.Event) error {
+	_, err := st.s.events.Commit(ctx, m.SessionID, func(tx *sqlTx) error {
+		return sqlite.MonitorRepo{}.UpdateTx(ctx, tx, m)
+	}, procEvents(evs)...)
+	return procErr(err)
+}
+
+func (st procStore) GetMonitor(ctx context.Context, id string) (*procs.Monitor, error) {
+	m, err := sqlite.MonitorRepo{}.GetTx(ctx, st.s.db.SQL(), id)
+	return m, procErr(err)
+}
+
+func (st procStore) ListMonitors(ctx context.Context, sessionID string) ([]*procs.Monitor, error) {
+	return sqlite.MonitorRepo{}.ListTx(ctx, st.s.db.SQL(), sessionID, 0)
+}
+
+func (st procStore) ActiveMonitors(ctx context.Context) ([]*procs.Monitor, error) {
+	return sqlite.MonitorRepo{}.ActiveTx(ctx, st.s.db.SQL())
+}
+
+func (st procStore) AddNotice(ctx context.Context, sessionID, kind, text string) error {
+	return st.s.holdNotice(ctx, sessionID, kind, text)
+}
+
+func (st procStore) TakeNotices(ctx context.Context, sessionID string) ([]string, error) {
+	return st.s.takeNotices(ctx, sessionID)
+}
+
+// ---- execute_shell runner ----
+
+type procShellRunner struct {
+	mgr       *procs.Manager
+	autoAfter time.Duration
+}
+
+func (r procShellRunner) RunShell(ctx context.Context, req builtin.ShellRequest) (execution.Result, *builtin.BackgroundProcess, error) {
+	res, err := r.mgr.RunForeground(ctx, procs.ForegroundSpec{
+		SessionID: req.SessionID, TurnID: req.TurnID, CallID: req.CallID, Command: req.Command,
+		Cwd: req.Dir, Env: req.Env, Timeout: req.Timeout, MaxOutputBytes: req.MaxOutputBytes,
+		OnOutput: req.OnOutput, AutoBackgroundAfter: r.autoAfter,
+	})
+	out := execution.Result{ExitCode: res.ExitCode, Stdout: res.Stdout, Stderr: res.Stderr, Duration: res.Duration, TimedOut: res.TimedOut}
+	if err != nil {
+		return out, nil, err
+	}
+	if bg := res.Backgrounded; bg != nil {
+		return out, &builtin.BackgroundProcess{ID: bg.ID, PID: bg.PID, Auto: res.Auto}, nil
+	}
+	return out, nil, nil
+}
+
+func (r procShellRunner) StartBackground(ctx context.Context, req builtin.ShellRequest) (*builtin.BackgroundProcess, error) {
+	rec, err := r.mgr.Start(ctx, procs.StartSpec{
+		SessionID: req.SessionID, TurnID: req.TurnID, CallID: req.CallID, Command: req.Command,
+		Cwd: req.Dir, Env: req.Env, StartedBy: procs.StartedByAgent, NotifyOnExit: true,
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &builtin.BackgroundProcess{ID: rec.ID, PID: rec.PID}, nil
+}
+
+// ---- scheduler and goals stores (used by their modules) ----
+
+type schedStore struct{ s *Services }
+
+func schedEvents(evs []scheduler.Event) []Event {
+	return areaEvents(evs, func(e scheduler.Event) (string, map[string]any) { return e.Type, e.Payload })
+}
+
+func schedErr(err error) error {
+	switch {
+	case errors.Is(err, sqlite.ErrNotFound):
+		return fmt.Errorf("%w: %v", scheduler.ErrNotFound, err)
+	case errors.Is(err, sqlite.ErrConflict):
+		return fmt.Errorf("%w: %v", scheduler.ErrConflict, err)
+	}
+	return err
+}
+
+func (st schedStore) Insert(ctx context.Context, sch *scheduler.Schedule, evs ...scheduler.Event) error {
+	_, err := st.s.events.Commit(ctx, sch.SessionID, func(tx *sqlTx) error {
+		return sqlite.ScheduleRepo{}.InsertTx(ctx, tx, sch)
+	}, schedEvents(evs)...)
+	return schedErr(err)
+}
+
+func (st schedStore) Update(ctx context.Context, sch *scheduler.Schedule, evs ...scheduler.Event) error {
+	v := sch.Version
+	_, err := st.s.events.Commit(ctx, sch.SessionID, func(tx *sqlTx) error {
+		sch.Version = v // a busy retry re-runs this function
+		return sqlite.ScheduleRepo{}.UpdateTx(ctx, tx, sch)
+	}, schedEvents(evs)...)
+	if err != nil {
+		sch.Version = v
+	}
+	return schedErr(err)
+}
+
+func (st schedStore) Delete(ctx context.Context, sch *scheduler.Schedule, evs ...scheduler.Event) error {
+	_, err := st.s.events.Commit(ctx, sch.SessionID, func(tx *sqlTx) error {
+		return sqlite.ScheduleRepo{}.DeleteTx(ctx, tx, sch.ID)
+	}, schedEvents(evs)...)
+	return schedErr(err)
+}
+
+func (st schedStore) Get(ctx context.Context, id string) (*scheduler.Schedule, error) {
+	sch, err := sqlite.ScheduleRepo{}.GetTx(ctx, st.s.db.SQL(), id)
+	return sch, schedErr(err)
+}
+
+func (st schedStore) List(ctx context.Context, sessionID string) ([]*scheduler.Schedule, error) {
+	return sqlite.ScheduleRepo{}.ListTx(ctx, st.s.db.SQL(), sessionID)
+}
+
+func (st schedStore) Due(ctx context.Context, now time.Time) ([]*scheduler.Schedule, error) {
+	return sqlite.ScheduleRepo{}.DueTx(ctx, st.s.db.SQL(), now)
+}
+
+func (st schedStore) PruneEnded(ctx context.Context, cutoff time.Time) (int, error) {
+	var n int
+	err := st.s.db.WithTx(ctx, func(tx *sqlTx) error {
+		var err error
+		n, err = sqlite.ScheduleRepo{}.PruneEndedTx(ctx, tx, cutoff)
+		return err
+	})
+	return n, err
+}
+
+type goalStore struct{ s *Services }
+
+func goalEvents(evs []goals.Event) []Event {
+	return areaEvents(evs, func(e goals.Event) (string, map[string]any) { return e.Type, e.Payload })
+}
+
+func (st goalStore) Get(ctx context.Context, sessionID string) (*goals.Goal, error) {
+	g, err := sqlite.GoalRepo{}.GetTx(ctx, st.s.db.SQL(), sessionID)
+	if errors.Is(err, sqlite.ErrNotFound) {
+		return nil, goals.ErrNotFound
+	}
+	return g, err
+}
+
+func (st goalStore) Put(ctx context.Context, g *goals.Goal, evs ...goals.Event) error {
+	_, err := st.s.events.Commit(ctx, g.SessionID, func(tx *sqlTx) error {
+		return sqlite.GoalRepo{}.PutTx(ctx, tx, g)
+	}, goalEvents(evs)...)
+	return err
+}
+
+func (st goalStore) Delete(ctx context.Context, sessionID string, evs ...goals.Event) error {
+	_, err := st.s.events.Commit(ctx, sessionID, func(tx *sqlTx) error {
+		return sqlite.GoalRepo{}.DeleteTx(ctx, tx, sessionID)
+	}, goalEvents(evs)...)
+	return err
+}
+
+// bgWork tracks goroutines a module starts (listeners hand slow work to
+// them) so Close can wait for them.
+type bgWork struct {
+	mu     sync.Mutex
+	wg     sync.WaitGroup
+	ctx    context.Context
+	cancel context.CancelFunc
+	closed bool
+}
+
+func newBgWork() *bgWork {
+	ctx, cancel := context.WithCancel(context.Background())
+	return &bgWork{ctx: ctx, cancel: cancel}
+}
+
+func (b *bgWork) spawn(fn func(ctx context.Context)) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.closed {
+		return
+	}
+	b.wg.Add(1)
+	go func() {
+		defer b.wg.Done()
+		fn(b.ctx)
+	}()
+}
+
+func (b *bgWork) close(ctx context.Context) error {
+	b.mu.Lock()
+	b.closed = true
+	b.mu.Unlock()
+	b.cancel()
+	done := make(chan struct{})
+	go func() { b.wg.Wait(); close(done) }()
+	select {
+	case <-done:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
