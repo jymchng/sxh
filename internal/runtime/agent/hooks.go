@@ -107,6 +107,10 @@ type ModelResult struct {
 	StopReason string
 	Duration   time.Duration // the successful attempt, request to stream end
 	Attempts   int
+
+	// announced holds the call ids already reported by tool.started while
+	// the response streamed (providers.EventToolUseStart).
+	announced map[string]bool
 }
 
 // ToolCallInfo describes one tool call. BeforeToolCall hooks may rewrite

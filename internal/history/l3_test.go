@@ -31,6 +31,15 @@ type env struct {
 
 func setup(t *testing.T, opts daemontest.Options) *env {
 	t.Helper()
+	// Writes run without approval here (the shipped default asks); the
+	// shell still asks.
+	configure := opts.Configure
+	opts.Configure = func(c *config.Config) {
+		c.Permissions.Rules = []config.RuleConfig{{Tools: []string{"execute_shell"}, Effect: "ask"}}
+		if configure != nil {
+			configure(c)
+		}
+	}
 	d := daemontest.Start(t, opts)
 	ws := filepath.Join(d.Dir, "ws")
 	if err := os.MkdirAll(ws, 0o755); err != nil {
@@ -966,5 +975,36 @@ func TestL3SessionDeleteRemovesHistoryRows(t *testing.T) {
 	}
 	if n := count("file_snapshots") + count("pending_inputs"); n != 0 {
 		t.Fatalf("%d rows left", n)
+	}
+}
+
+// A rename reaches other clients through session.updated.
+func TestL3RenameBroadcast(t *testing.T) {
+	e := setup(t, daemontest.Options{})
+	other := e.d.Client(t)
+	latest, _, _ := e.d.App.EventsLatest(context.Background(), e.sid)
+	stream, err := other.Subscribe(ctx(t), e.sid, latest, 16)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := e.c.Do(ctx(t), "session.update", map[string]any{"session_id": e.sid, "name": "renamed"}, nil); err != nil {
+		t.Fatal(err)
+	}
+	timeout := time.After(5 * time.Second)
+	for {
+		select {
+		case ev := <-stream.C:
+			if ev.Type != "session.updated" {
+				continue
+			}
+			var p map[string]any
+			_ = json.Unmarshal(ev.Payload, &p)
+			if p["name"] != "renamed" || p["status"] == nil {
+				t.Fatalf("session.updated = %v", p)
+			}
+			return
+		case <-timeout:
+			t.Fatal("no session.updated")
+		}
 	}
 }

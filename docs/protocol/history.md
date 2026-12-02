@@ -247,7 +247,9 @@ and carry `rewound: true`.
 ## 5. Rename and export
 
 `session.update {session_id, name?}` renames; the durable
-`session.updated` payload now carries `{session_id, status, name, metadata}`.
+`session.updated` payload of a rename carries `{session_id, status, name, metadata}`,
+and every other `session.updated` (status changes) carries
+`{session_id, status, name}`, so a client never keeps a stale name.
 
 ### `session.export`
 

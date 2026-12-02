@@ -251,3 +251,63 @@ func TestPreviewAttributesSections(t *testing.T) {
 		t.Fatalf("preview = %d messages, %d tools", len(p.Messages), len(p.Tools))
 	}
 }
+
+// announcingProvider wraps a provider and reports the first tool call of
+// every response with EventToolUseStart before the response completes, as
+// the streaming adapters do.
+type announcingProvider struct{ providers.Provider }
+
+func (p announcingProvider) CreateResponse(ctx context.Context, req providers.Request) (providers.Stream, error) {
+	s, err := p.Provider.CreateResponse(ctx, req)
+	if err != nil {
+		return nil, err
+	}
+	return &announcingStream{Stream: s}, nil
+}
+
+type announcingStream struct {
+	providers.Stream
+	held *providers.StreamEvent
+}
+
+func (s *announcingStream) Next(ctx context.Context) (providers.StreamEvent, error) {
+	if s.held != nil {
+		ev := *s.held
+		s.held = nil
+		return ev, nil
+	}
+	ev, err := s.Stream.Next(ctx)
+	if err == nil && ev.Kind == providers.EventMessageComplete && ev.Message != nil {
+		if uses := ev.Message.ToolUses(); len(uses) > 0 {
+			s.held = &ev
+			return providers.StreamEvent{Kind: providers.EventToolUseStart, CallID: uses[0].CallID, ToolName: uses[0].Name}, nil
+		}
+	}
+	return ev, err
+}
+
+func TestToolStartedAtStreamTime(t *testing.T) {
+	env := newP0Env(t)
+	f := fake.New("fake-1",
+		fake.MultiToolCallStep{Calls: []fake.ToolCall{
+			{ID: "a", Name: "read_file", Args: json.RawMessage(`{"path":"x"}`)},
+			{ID: "b", Name: "read_file", Args: json.RawMessage(`{"path":"y"}`)},
+		}},
+		fake.TextStep{Chunks: []string{"ok"}},
+	)
+	loop := env.loop(announcingProvider{f}, DefaultConfig())
+	env.store.addUser(t, "trn_a", "go")
+	if _, err := loop.Run(context.Background(), env.turn("trn_a")); err != nil {
+		t.Fatal(err)
+	}
+	started := env.store.ephemeralOf(event.ToolStarted)
+	if len(started) != 2 {
+		t.Fatalf("tool.started = %+v", started)
+	}
+	if p := started[0].payload; p["call_id"] != "a" || p["streamed"] != true || p["name"] != "read_file" {
+		t.Fatalf("first = %v", p)
+	}
+	if p := started[1].payload; p["call_id"] != "b" || p["streamed"] != false || p["index"] != 1 {
+		t.Fatalf("second = %v", p)
+	}
+}

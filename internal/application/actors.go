@@ -550,7 +550,8 @@ func turnStatusChangedEvent(tr *turn.Turn, from turn.Status, reason string) Even
 }
 
 func sessionStatusEvent(s *session.Session, typ string) Event {
-	return evm(typ, map[string]any{"session_id": s.ID, "status": s.Status.String()})
+	// The name rides along so a client never shows a stale one (D12).
+	return evm(typ, map[string]any{"session_id": s.ID, "status": s.Status.String(), "name": s.Name})
 }
 
 func sessionEventForStatus(st session.Status) string {

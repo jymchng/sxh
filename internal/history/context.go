@@ -106,7 +106,7 @@ func (m *Module) Context(ctx context.Context, sessionID string) (*ContextReport,
 		return nil, err
 	}
 	b := breakdownOf(p)
-	window, source := m.contextWindowFor(p.ProviderName, p.Model)
+	window, source := m.contextWindowFor(ctx, p.ProviderName, p.Model)
 	ratio := m.cfg.EffectiveRatio()
 	rep := &ContextReport{
 		SessionID: sessionID, Provider: p.ProviderName, Model: p.Model,

@@ -276,12 +276,16 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 
 		text := res.Message.Text()
 		uses := res.Message.ToolUses()
-		// tool.started: the calls of this response are known; announce them
-		// before anything about them is persisted or executed.
+		// tool.started: calls the provider did not announce while streaming
+		// (EventToolUseStart) are announced now that the response is
+		// complete, before anything about them is persisted or executed.
 		for i, use := range uses {
+			if res.announced[use.CallID] {
+				continue
+			}
 			l.store.Ephemeral(ctx, tr.SessionID, event.ToolStarted, map[string]any{
 				"turn_id": tr.TurnID, "iteration": iteration, "item_id": res.ItemID,
-				"call_id": use.CallID, "name": use.Name, "index": i,
+				"call_id": use.CallID, "name": use.Name, "index": i, "attempt": res.Attempts, "streamed": false,
 			})
 		}
 		if text != "" {
@@ -579,7 +583,7 @@ func (l *Loop) callProvider(ctx context.Context, cs *CallState, itemID string) (
 
 		res := &ModelResult{ItemID: itemID, Attempts: attempt + 1}
 		var reasoning strings.Builder
-		textIdx, thinkIdx := 0, 0
+		textIdx, thinkIdx, toolIdx := 0, 0, 0
 		base := func(kind, delta string, index int) map[string]any {
 			return map[string]any{
 				"turn_id": cs.TurnID, "iteration": cs.Iteration, "item_id": itemID,
@@ -603,6 +607,19 @@ func (l *Loop) callProvider(ctx context.Context, cs *CallState, itemID string) (
 					reasoning.WriteString(ev.Delta)
 					l.store.Ephemeral(ctx, cs.SessionID, event.AgentThinking, base("thinking", ev.Delta, thinkIdx))
 					thinkIdx++
+				case providers.EventToolUseStart:
+					if ev.CallID == "" || res.announced[ev.CallID] {
+						continue
+					}
+					if res.announced == nil {
+						res.announced = map[string]bool{}
+					}
+					res.announced[ev.CallID] = true
+					l.store.Ephemeral(ctx, cs.SessionID, event.ToolStarted, map[string]any{
+						"turn_id": cs.TurnID, "iteration": cs.Iteration, "item_id": itemID,
+						"call_id": ev.CallID, "name": ev.ToolName, "index": toolIdx, "attempt": attempt + 1, "streamed": true,
+					})
+					toolIdx++
 				case providers.EventMessageComplete:
 					if ev.Message != nil {
 						res.Message = *ev.Message

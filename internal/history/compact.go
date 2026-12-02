@@ -291,11 +291,36 @@ func (m *Module) recordCalibration(_ context.Context, cs *agent.CallState, res *
 	m.mu.Unlock()
 }
 
+// catalogModule is the part of the usage module (BE-C) used here; it is
+// looked up by name so the areas stay independent.
+type catalogModule interface{ Catalog() *providers.Catalog }
+
+// usageModuleName is the registration name of the usage module.
+const usageModuleName = "usage"
+
+func (m *Module) catalog() *providers.Catalog {
+	if um, ok := m.svc.Module(usageModuleName).(catalogModule); ok {
+		return um.Catalog()
+	}
+	return nil
+}
+
 // contextWindowFor returns the model's context window and where it came
 // from (provider, config, default).
-func (m *Module) contextWindowFor(provider, model string) (int64, string) {
+func (m *Module) contextWindowFor(ctx context.Context, provider, model string) (int64, string) {
 	if w, ok := lookupWindowSource(provider, model); ok {
 		return w, "provider"
+	}
+	// The model catalog of the usage area (configured models, then
+	// provider discovery; cached by the catalog).
+	if cat := m.catalog(); cat != nil {
+		if info, known, _ := cat.Resolve(ctx, provider, model); known && info.ContextWindow > 0 {
+			src := "catalog"
+			if info.Source == providers.SourceConfig {
+				src = "config"
+			}
+			return int64(info.ContextWindow), src
+		}
 	}
 	if cfg := m.svc.Config(); cfg != nil {
 		if pc, ok := cfg.Providers.Registry[provider]; ok {
@@ -313,7 +338,7 @@ func (m *Module) autoCompact(ctx context.Context, cs *agent.CallState) error {
 	if err != nil || !m.autoCompactEnabled(sess.Config) {
 		return nil
 	}
-	window, _ := m.contextWindowFor(cs.ProviderName, cs.Request.Model)
+	window, _ := m.contextWindowFor(ctx, cs.ProviderName, cs.Request.Model)
 	ratio := m.cfg.EffectiveRatio()
 	est := requestEstimate(cs.Request)
 	current := est

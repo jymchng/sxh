@@ -83,7 +83,7 @@ The queued turn can be taken back into the composer with
 |---|---|
 | `message.delta` | `{turn_id, iteration, item_id, kind: "text", index, attempt, delta}` — `item_id` is the id the persisted `assistant_message` will have |
 | `agent.thinking` | same shape with `kind: "thinking"` (reasoning text) |
-| `tool.started` | `{turn_id, iteration, item_id, call_id, name, index}` — a tool call of the response `item_id`, announced before it is persisted or run (today: when the response completes; it moves to stream time when providers report tool starts) |
+| `tool.started` | `{turn_id, iteration, item_id, call_id, name, index, attempt, streamed}` — a tool call of the response `item_id`, announced before it is persisted or run. `streamed: true`: sent while the response streams, as soon as the provider reports the call (OpenAI and Anthropic adapters); `streamed: false`: sent when the response completed, for calls the provider did not announce. Exactly one per call and attempt; a retried attempt (`attempt` > 1) may announce the same `call_id` again |
 | `tool.output` | `{turn_id, call_id, tool, stream: stdout\|stderr, chunk, offset}` — live output (shell), line-oriented chunks of at most 4 KiB; `offset` is the chunk's byte offset **within its stream**. Live output stops at 2 MiB per call with one event `{chunk: "", truncated: true}` (the tool result is unaffected) |
 
 ### Durable tool events
