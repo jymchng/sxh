@@ -24,7 +24,28 @@ type Printer struct {
 	printed  map[string]bool // item ids, "status:<turn>:<status>", "approval:<id>:<state>"
 	results  map[string]bool // tool results printed under their call
 	SkipPast bool            // when set by Prime, history is not reprinted
+
+	// Grants offers the approval's grant scopes as extra numbered
+	// choices (the daemon advertises permission_grants).
+	Grants bool
+
+	ask  *asking // the prompt being answered
+	mode string  // last announced permission mode
 }
+
+// Item types the daemon adds for interactions and other workstreams
+// (internal/domain/conversation/item.go).
+const (
+	itemQuestion   = "question"
+	itemPlan       = "plan"
+	itemUserShell  = "user_shell"
+	itemTodoList   = "todo_list"
+	itemCompaction = "compaction"
+	itemInbound    = "inbound_message"
+	itemSubagent   = "subagent"
+	itemSteer      = "steer"
+	itemContext    = "context"
+)
 
 // New returns a Printer writing to w.
 func New(w io.Writer) *Printer {
