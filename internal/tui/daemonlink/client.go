@@ -1,0 +1,407 @@
+package daemonlink
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"path/filepath"
+	"sync"
+	"time"
+
+	"github.com/sxh-io/sxh/pkg/client"
+
+	"github.com/sxh-io/sxh/internal/tui/state"
+)
+
+// Options configure a real Link.
+type Options struct {
+	Socket   string
+	ClientID string // stable per TUI process: re-attach after reconnect uses it
+	// Dial overrides the dialer (tests); defaults to client.DialUnix.
+	Dial func(ctx context.Context, socket string, o client.Options) (*client.Client, error)
+	// RPCTimeout bounds every call (default 15s).
+	RPCTimeout time.Duration
+	// Heartbeat is the liveness probe interval (default 1s). The SDK has no
+	// disconnect signal, so a failing runtime.health marks the link down.
+	Heartbeat time.Duration
+	// Backoff overrides the reconnect schedule (tests).
+	Backoff func(attempt int) time.Duration
+	// Coalesce is the delta coalescing window (default 16ms).
+	Coalesce time.Duration
+}
+
+// Client is the real Link over a Unix socket.
+type Client struct {
+	opts Options
+
+	mu       sync.Mutex
+	c        *client.Client
+	attached map[string]Role // session -> role, re-sent after reconnect
+	closed   bool
+}
+
+var _ Link = (*Client)(nil)
+
+// Dial connects to sxhd. It does not autostart the daemon (see
+// EnsureDaemon).
+func Dial(ctx context.Context, o Options) (*Client, error) {
+	if o.Dial == nil {
+		o.Dial = client.DialUnix
+	}
+	if o.RPCTimeout <= 0 {
+		o.RPCTimeout = 15 * time.Second
+	}
+	if o.Heartbeat <= 0 {
+		o.Heartbeat = time.Second
+	}
+	if o.Backoff == nil {
+		o.Backoff = DefaultBackoff
+	}
+	if o.Coalesce <= 0 {
+		o.Coalesce = 16 * time.Millisecond
+	}
+	l := &Client{opts: o, attached: map[string]Role{}}
+	c, err := o.Dial(ctx, o.Socket, client.Options{ClientID: o.ClientID})
+	if err != nil {
+		return nil, err
+	}
+	l.c = c
+	return l, nil
+}
+
+// ClientID returns the stable client identity.
+func (l *Client) ClientID() string { return l.opts.ClientID }
+
+// conn returns the live SDK client or ErrDisconnected.
+func (l *Client) conn() (*client.Client, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.closed {
+		return nil, client.ErrClosed
+	}
+	if l.c == nil {
+		return nil, ErrDisconnected
+	}
+	return l.c, nil
+}
+
+// do performs one RPC with the default timeout, translating SDK errors.
+func (l *Client) do(ctx context.Context, method string, params, result any) error {
+	c, err := l.conn()
+	if err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(ctx, l.opts.RPCTimeout)
+	defer cancel()
+	return translate(method, c.Do(ctx, method, params, result))
+}
+
+func translate(method string, err error) error {
+	if err == nil {
+		return nil
+	}
+	var re *client.RPCError
+	if errors.As(err, &re) {
+		return &RPCError{Method: method, Code: re.Code, Message: re.Message}
+	}
+	if errors.Is(err, client.ErrClosed) {
+		return ErrDisconnected
+	}
+	if errors.Is(err, context.DeadlineExceeded) {
+		return fmt.Errorf("%s: sxhd did not answer in time", method)
+	}
+	return err
+}
+
+// Call performs an arbitrary RPC.
+func (l *Client) Call(ctx context.Context, method string, params, result any) error {
+	return l.do(ctx, method, params, result)
+}
+
+// Capabilities probes runtime.capabilities.
+func (l *Client) Capabilities(ctx context.Context) (Capabilities, error) {
+	var out struct {
+		ProtocolVersion string   `json:"protocol_version"`
+		Version         string   `json:"version"`
+		Methods         []string `json:"methods"`
+		Features        []string `json:"features"`
+		Roles           []string `json:"roles"`
+	}
+	if err := l.do(ctx, "runtime.capabilities", map[string]any{}, &out); err != nil {
+		return Capabilities{}, err
+	}
+	c := CapabilitiesFrom(out.Version, out.Methods, out.Features)
+	c.ProtocolVersion, c.Roles = out.ProtocolVersion, out.Roles
+	return c, nil
+}
+
+// Health calls runtime.health.
+func (l *Client) Health(ctx context.Context) (Health, error) {
+	var h Health
+	err := l.do(ctx, "runtime.health", map[string]any{}, &h)
+	return h, err
+}
+
+// Sessions lists sessions.
+func (l *Client) Sessions(ctx context.Context, f SessionFilter) ([]state.SessionInfo, error) {
+	params := map[string]any{}
+	if f.Status != "" {
+		params["status"] = f.Status
+	}
+	if f.Limit > 0 {
+		params["limit"] = f.Limit
+	}
+	var out struct {
+		Sessions []state.SessionInfo `json:"sessions"`
+	}
+	err := l.do(ctx, "session.list", params, &out)
+	return out.Sessions, err
+}
+
+// Session fetches one session.
+func (l *Client) Session(ctx context.Context, id string) (state.SessionInfo, error) {
+	var s state.SessionInfo
+	err := l.do(ctx, "session.get", map[string]any{"session_id": id}, &s)
+	return s, err
+}
+
+// CreateSession creates a session. The daemon requires a name; an empty
+// one becomes DefaultSessionName(workspace).
+func (l *Client) CreateSession(ctx context.Context, name, workspace, idemKey string) (state.SessionInfo, error) {
+	if name == "" {
+		name = DefaultSessionName(workspace, time.Now())
+	}
+	var s state.SessionInfo
+	err := l.do(ctx, "session.create", map[string]any{
+		"name": name, "workspace_path": workspace, "idempotency_key": idemKey,
+	}, &s)
+	return s, err
+}
+
+func (l *Client) attach(ctx context.Context, sessionID string, role Role) error {
+	return l.do(ctx, "session.attach", map[string]any{
+		"session_id": sessionID, "client_id": l.opts.ClientID, "role": string(role),
+	}, nil)
+}
+
+// Attach attaches and loads the snapshot. The cursor comes from
+// events.latest read BEFORE the records, so every later change arrives as
+// an event after the cursor; records already containing it are upserted
+// idempotently by the reducer.
+func (l *Client) Attach(ctx context.Context, sessionID string, role Role) (state.Snapshot, error) {
+	if err := l.attach(ctx, sessionID, role); err != nil {
+		return state.Snapshot{}, err
+	}
+	l.mu.Lock()
+	l.attached[sessionID] = role
+	l.mu.Unlock()
+	return l.snapshot(ctx, sessionID)
+}
+
+func (l *Client) snapshot(ctx context.Context, sessionID string) (state.Snapshot, error) {
+	var snap state.Snapshot
+	var latest struct {
+		Sequence int64 `json:"sequence"`
+	}
+	if err := l.do(ctx, "events.latest", map[string]any{"session_id": sessionID}, &latest); err != nil {
+		return snap, err
+	}
+	snap.Cursor = latest.Sequence
+	if err := l.do(ctx, "session.get", map[string]any{"session_id": sessionID}, &snap.Session); err != nil {
+		return snap, err
+	}
+	var items struct {
+		Items []state.Item `json:"items"`
+	}
+	if err := l.do(ctx, "conversation.history", map[string]any{"session_id": sessionID}, &items); err != nil {
+		return snap, err
+	}
+	snap.Items = items.Items
+	var turns struct {
+		Turns []state.Turn `json:"turns"`
+	}
+	if err := l.do(ctx, "turn.list", map[string]any{"session_id": sessionID}, &turns); err != nil {
+		return snap, err
+	}
+	snap.Turns = turns.Turns
+	var appr struct {
+		Approvals []state.Approval `json:"approvals"`
+	}
+	if err := l.do(ctx, "permission.list", map[string]any{"session_id": sessionID}, &appr); err != nil {
+		return snap, err
+	}
+	snap.Approvals = appr.Approvals
+	return snap, nil
+}
+
+// Detach detaches this client.
+func (l *Client) Detach(ctx context.Context, sessionID string) error {
+	l.mu.Lock()
+	delete(l.attached, sessionID)
+	l.mu.Unlock()
+	return l.do(ctx, "session.detach", map[string]any{"session_id": sessionID, "client_id": l.opts.ClientID}, nil)
+}
+
+// Submit submits a turn.
+func (l *Client) Submit(ctx context.Context, sessionID, input string, o SubmitOptions) (state.Turn, error) {
+	params := map[string]any{"session_id": sessionID, "input": input}
+	if o.IdempotencyKey != "" {
+		params["idempotency_key"] = o.IdempotencyKey
+	}
+	if o.Queue {
+		params["queue"] = true
+	}
+	var t state.Turn
+	err := l.do(ctx, "turn.submit", params, &t)
+	return t, err
+}
+
+// Cancel cancels a turn.
+func (l *Client) Cancel(ctx context.Context, sessionID, turnID string) error {
+	return l.do(ctx, "turn.cancel", map[string]any{"session_id": sessionID, "turn_id": turnID}, nil)
+}
+
+// Decide approves or denies. A duplicate decision (-32002) becomes an
+// AlreadyDecidedError carrying the approval as decided by the other client.
+func (l *Client) Decide(ctx context.Context, approvalID string, d Decision) (state.Approval, error) {
+	method := "permission.deny"
+	if d.Approve {
+		method = "permission.approve"
+	}
+	params := map[string]any{"approval_id": approvalID}
+	if d.Note != "" {
+		params["note"] = d.Note
+	}
+	if d.Scope != "" && d.Scope != "once" {
+		params["scope"] = d.Scope
+	}
+	var a state.Approval
+	err := l.do(ctx, method, params, &a)
+	if IsCode(err, CodeConflict) {
+		if got, gerr := l.Approval(ctx, approvalID); gerr == nil && !got.Pending() {
+			return got, &AlreadyDecidedError{Approval: got}
+		}
+	}
+	return a, err
+}
+
+// Approval fetches one approval.
+func (l *Client) Approval(ctx context.Context, approvalID string) (state.Approval, error) {
+	var a state.Approval
+	err := l.do(ctx, "permission.get", map[string]any{"approval_id": approvalID}, &a)
+	return a, err
+}
+
+// Workers lists workers.
+func (l *Client) Workers(ctx context.Context) ([]state.Worker, error) {
+	var out struct {
+		Workers []state.Worker `json:"workers"`
+	}
+	err := l.do(ctx, "worker.list", map[string]any{}, &out)
+	return out.Workers, err
+}
+
+// CancelWorker cancels an execution.
+func (l *Client) CancelWorker(ctx context.Context, executionID string) error {
+	return l.do(ctx, "worker.cancel", map[string]any{"execution_id": executionID}, nil)
+}
+
+// Configure calls session.configure (contract D1).
+func (l *Client) Configure(ctx context.Context, sessionID string, changes map[string]any) (state.SessionInfo, error) {
+	params := map[string]any{"session_id": sessionID}
+	for k, v := range changes {
+		params[k] = v
+	}
+	var s state.SessionInfo
+	err := l.do(ctx, "session.configure", params, &s)
+	return s, err
+}
+
+// Close closes the connection.
+func (l *Client) Close() error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.closed = true
+	if l.c != nil {
+		err := l.c.Close()
+		l.c = nil
+		return err
+	}
+	return nil
+}
+
+// ---- reconnect plumbing (used by Stream) ----
+
+// markDown drops the current connection.
+func (l *Client) markDown(c *client.Client) {
+	l.mu.Lock()
+	if l.c == c && l.c != nil {
+		_ = l.c.Close()
+		l.c = nil
+	}
+	l.mu.Unlock()
+}
+
+// redial reconnects and re-attaches every attached session with its role.
+func (l *Client) redial(ctx context.Context) error {
+	l.mu.Lock()
+	if l.closed {
+		l.mu.Unlock()
+		return client.ErrClosed
+	}
+	l.mu.Unlock()
+	dctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	c, err := l.opts.Dial(dctx, l.opts.Socket, client.Options{ClientID: l.opts.ClientID})
+	if err != nil {
+		return err
+	}
+	if _, err := c.Health(dctx); err != nil {
+		_ = c.Close()
+		return err
+	}
+	l.mu.Lock()
+	if l.closed {
+		l.mu.Unlock()
+		_ = c.Close()
+		return client.ErrClosed
+	}
+	if l.c != nil {
+		_ = l.c.Close()
+	}
+	l.c = c
+	roles := make(map[string]Role, len(l.attached))
+	for k, v := range l.attached {
+		roles[k] = v
+	}
+	l.mu.Unlock()
+	for sid, role := range roles {
+		if err := l.attach(ctx, sid, role); err != nil {
+			l.markDown(c)
+			return fmt.Errorf("re-attach %s: %w", sid, err)
+		}
+	}
+	return nil
+}
+
+// DefaultSessionName is "<workspace base>-<MMDD-HHMM>".
+func DefaultSessionName(workspace string, now time.Time) string {
+	base := filepath.Base(filepath.Clean(workspace))
+	if base == "." || base == "/" || base == "" {
+		base = "session"
+	}
+	return base + "-" + now.Format("0102-1504")
+}
+
+// DefaultBackoff is 0.5s, 1s, 2s, 4s, then 8s, each with ±20% jitter.
+func DefaultBackoff(attempt int) time.Duration {
+	base := 500 * time.Millisecond
+	for i := 1; i < attempt && base < 8*time.Second; i++ {
+		base *= 2
+	}
+	if base > 8*time.Second {
+		base = 8 * time.Second
+	}
+	jitter := time.Duration(float64(base) * 0.2 * (2*randFloat() - 1))
+	return base + jitter
+}

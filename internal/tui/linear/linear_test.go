@@ -1,0 +1,82 @@
+package linear
+
+import (
+	"bytes"
+	"encoding/json"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/sxh-io/sxh/internal/events"
+
+	"github.com/sxh-io/sxh/internal/tui/state"
+)
+
+var t0 = time.Date(2026, 12, 2, 12, 0, 0, 0, time.UTC)
+
+func created(seq int64, it state.Item) state.Event {
+	raw, _ := json.Marshal(map[string]any{"item_id": it.ID, "turn_id": it.TurnID, "type": it.Type})
+	it.Seq = seq
+	return state.Event{Envelope: events.Envelope{Type: "message.created", Sequence: seq, Payload: raw, OccurredAt: t0}, Item: &it}
+}
+
+func content(v any) json.RawMessage { b, _ := json.Marshal(v); return b }
+
+func ev(seq int64, typ string, p any) state.Event {
+	return state.Event{Envelope: events.Envelope{Type: typ, Sequence: seq, Payload: content(p), OccurredAt: t0.Add(time.Duration(seq) * time.Second)}}
+}
+
+func TestLinearTranscriptIsAppendOnly(t *testing.T) {
+	s := state.New()
+	s.Load(state.Snapshot{Session: state.SessionInfo{ID: "s"}})
+	var out bytes.Buffer
+	p := New(&out)
+	start := t0
+	st := ev(1, "turn.started", map[string]any{"turn_id": "t1"})
+	st.Turn = &state.Turn{ID: "t1", Status: state.TurnRunning, StartedAt: &start}
+	s.Apply(st)
+	s.Apply(created(2, state.Item{ID: "i1", TurnID: "t1", Type: state.ItemUser, Content: content(map[string]any{"text": "list files"})}))
+	s.Apply(created(3, state.Item{ID: "i2", TurnID: "t1", Type: state.ItemToolCall, Content: content(map[string]any{"call_id": "c1", "name": "execute_shell", "arguments": map[string]any{"command": "ls\x1b[31m"}})}))
+	s.Apply(ev(4, "permission.requested", map[string]any{"approval_id": "a1", "turn_id": "t1", "tool": "execute_shell", "state": "PENDING"}))
+	p.Sync(s)
+	s.Apply(ev(5, "permission.approved", map[string]any{"approval_id": "a1", "state": "APPROVED"}))
+	s.Apply(created(6, state.Item{ID: "i3", TurnID: "t1", Type: state.ItemToolResult, Content: content(map[string]any{"call_id": "c1", "output": map[string]any{"output": "a\nb\nc", "is_error": false}})}))
+	s.Apply(created(7, state.Item{ID: "i4", TurnID: "t1", Type: state.ItemAssistant, Content: content(map[string]any{"text": "three files"})}))
+	end := t0.Add(41 * time.Second)
+	done := ev(8, "turn.completed", map[string]any{"turn_id": "t1", "status": "COMPLETED"})
+	done.Turn = &state.Turn{ID: "t1", Status: state.TurnCompleted, StartedAt: &start, CompletedAt: &end}
+	s.Apply(done)
+	p.Sync(s)
+	p.Sync(s) // nothing new: nothing printed twice
+	want := strings.Join([]string{
+		"you: list files",
+		"tool: Bash(ls)",
+		"Permission Required: Bash(ls) · type y to approve, n to deny",
+		"status: running",
+		"result: a (+2 lines)",
+		"assistant: three files",
+		"status: done in 41s\a",
+		"",
+	}, "\n")
+	if out.String() != want {
+		t.Fatalf("got:\n%q\nwant:\n%q", out.String(), want)
+	}
+	if strings.Contains(out.String(), "\x1b") {
+		t.Fatal("escape sequence leaked into linear output")
+	}
+}
+
+func TestLinearPrimeSkipsHistory(t *testing.T) {
+	s := state.New()
+	s.Load(state.Snapshot{Session: state.SessionInfo{ID: "s"}, Items: []state.Item{{ID: "old", Type: state.ItemUser, Content: content(map[string]any{"text": "old"})}}})
+	var out bytes.Buffer
+	p := New(&out)
+	p.Prime(s)
+	p.Sync(s)
+	if out.Len() != 0 {
+		t.Fatalf("primed history reprinted: %q", out.String())
+	}
+	if Reason("pipe") != "[Screen Reader Mode: on via pipe]" {
+		t.Fatal("reason line")
+	}
+}

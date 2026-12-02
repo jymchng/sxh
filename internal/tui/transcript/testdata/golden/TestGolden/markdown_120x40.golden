@@ -1,0 +1,40 @@
+❯ Reply with a markdown showcase.                                                                                       
+
+● Markdown Showcase
+
+  Text Styles
+
+  This sentence uses bold, italic, bold-italic, strikethrough, and inline code.
+
+  Lists
+
+  - First-level item
+    - Second-level item
+      - Third-level item
+
+  1. First numbered item
+  2. Second numbered item
+
+  ▎ This is a blockquote.
+
+  Visit Example or https://sxh.dev/docs.
+
+  ┌────────┬──────┬───────────┐
+  │  Name  │ Type │  Status   │
+  ├────────┼──────┼───────────┤
+  │ Cedar  │ Tree │ Active    │
+  ├────────┼──────┼───────────┤
+  │ Salmon │ Fish │ Migrating │
+  └────────┴──────┴───────────┘
+
+  ---
+
+  func mod(a, b int) int {
+      // remainder of a / b
+      return a % b
+  }
+
+  [image: diagram] and <b>raw html</b> stay literal.
+
+✻ Rigged for 13s · done 11:59 AM
+
