@@ -13,12 +13,12 @@
 
 
 
-
-
 ───────────────────────────────────────────────────────────────────── calc-mod ─
 ❯
 ────────────────────────────────────────────────────────────────────────────────
-  / for commands                         ctrl+o to see full transcript
-  pgup/pgdn to scroll                    \ then enter for newline
-  ctrl+end to jump to bottom             ctrl+shift+_ to undo
-  esc esc to clear input                 ctrl+z to suspend
+  / for commands                         \ then enter for newline
+  pgup/pgdn to scroll                    ctrl+s to stash prompt
+  ctrl+r to search prompts               ctrl+shift+_ to undo
+  ctrl+end to jump to bottom             ctrl+z to suspend
+  esc esc to clear input                 ctrl+g to edit in $EDITOR
+  ctrl+o to see full transcript          /keybindings to customize

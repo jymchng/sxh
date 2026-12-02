@@ -244,7 +244,8 @@ func run(args []string) int {
 			th = t
 		}
 	}
-	keys, diags := keymap.LoadFile(filepath.Join(cfgDir, "keybindings.json"))
+	keysPath := filepath.Join(cfgDir, "keybindings.json")
+	keys, diags := keymap.LoadFile(keysPath)
 	for _, d := range diags {
 		fmt.Fprintln(os.Stderr, "sxh-tui: keybindings:", d)
 	}
@@ -295,6 +296,9 @@ func run(args []string) int {
 		Workspace: workspace, Version: version.String(), Socket: socket,
 		PlainVerbs: tc.SpinnerVerbs == "plain", Clock24: tc.Clock == "24h",
 		Title: tc.Title == nil || *tc.Title, Inbox: inbox,
+		KeysPath: keysPath, KeyDiagnostics: diags, ConfigPath: filepath.Join(cfgDir, "tui.json"),
+		EditorMode: tc.editorMode(), VimRemaps: tc.VimInsertModeRemaps,
+		Prompt:      strings.Join(o.args, " "),
 		AllowBypass: o.skipPerms || o.permMode == "bypassPermissions", Notify: tc.notify(),
 	}, tea.WithContext(context.Background()))
 	if info.Err != nil && !errors.Is(info.Err, tea.ErrInterrupted) {

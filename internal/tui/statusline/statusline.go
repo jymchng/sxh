@@ -37,6 +37,12 @@ type Ctx struct {
 	Chord         string // pending chord prefix, e.g. "ctrl+x"
 	Role          string // attachment role
 	Narrow        bool   // set by Footer when segments had to be dropped
+	// Input is the composer's input mode: "shell", "search", "vim-insert",
+	// "vim-normal", "vim-visual" or "" (plain).
+	Input string
+	// Value returns a named local value published by an app feature
+	// ("" when unknown).
+	Value func(name string) string
 }
 
 func (c Ctx) key(action, fallback string) string {
@@ -50,6 +56,14 @@ func (c Ctx) key(action, fallback string) string {
 }
 
 func (c Ctx) gate(name string) bool { return c.Gate != nil && c.Gate(name) }
+
+// Val is a nil-safe Value call.
+func (c Ctx) Val(name string) string {
+	if c.Value == nil {
+		return ""
+	}
+	return c.Value(name)
+}
 
 // Segment is one footer segment.
 type Segment struct {

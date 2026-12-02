@@ -18,9 +18,6 @@ import (
 //
 // docs/testing-tui.md lists the same table.
 var knownGaps = map[string]string{
-	"launch-prompt-ignored": "`sxh-tui \"<prompt>\"` ignores the prompt: cmd/sxh-tui uses " +
-		"positional arguments only for -p and -r, although its usage line says " +
-		"[prompt] and requirement LAUNCH-01 (P0) says the prompt is submitted",
 	"model-at-launch": "the model is not shown before the first turn: session.get has no " +
 		"config.model for a session that uses the daemon's default model, and " +
 		"runtime.capabilities does not name the default model either, so the header " +
@@ -32,10 +29,6 @@ var knownGaps = map[string]string{
 		"its tool-call block. So \"No\" on a permission prompt (deny and cancel) leaves " +
 		"no \"⎿  Interrupted · What should the agent do instead?\" row " +
 		"(internal/tui/transcript/model.go rebuild: compute last over own-block items)",
-	"shortcuts-while-busy": "the footer shows the idle-only hint \"? for shortcuts\" while a " +
-		"turn runs: app.statusCtx sets Busy=false whenever the spinner row is shown " +
-		"(to keep \"esc to interrupt\" out of the footer), and the shortcuts segment " +
-		"reads the same flag (internal/tui/app/view.go statusCtx, design §2.1 row 6)",
 	"toast-dropped-narrow": "statusline.Footer drops the toast instead of the \"? for " +
 		"shortcuts\" hint when both do not fit, so \"Press Ctrl-C again to exit\" is " +
 		"invisible at 40 columns and \"permission modes needs sxhd support\" at 60 " +

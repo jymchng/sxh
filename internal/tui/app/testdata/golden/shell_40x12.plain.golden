@@ -1,0 +1,12 @@
+ ▀▀▄   █   █▀▀▄  ~/src/calc
+▀▀▀  ▄▀ ▀▄ ▀  ▀
+
+
+! git status --short
+  ⎿   M calc.py
+     ?? notes.txt
+
+───────────────────────────── calc-mod ─
+! ls -la
+────────────────────────────────────────
+  ! for shell mode

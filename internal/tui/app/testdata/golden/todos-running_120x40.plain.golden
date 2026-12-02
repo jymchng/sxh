@@ -29,7 +29,7 @@
 
 
 
-· Tailing… (12s · esc to interrupt)
+· Tailing… (12s)
   ⎿  ✔ Read calc.py and the tests
      ◼ Add mod() under div()
      ◻ Run the suite with coverage
@@ -37,4 +37,4 @@
 ───────────────────────────────────────────────────────────────────────────────────────────────────────────── calc-mod ─
 ❯
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-  ⏵⏵ accept edits on (shift+tab to cycle) · ctrl+t to hide tasks · ? for shortcuts
+  ⏵⏵ accept edits on (shift+tab to cycle) · esc to interrupt · ctrl+t to hide tasks
