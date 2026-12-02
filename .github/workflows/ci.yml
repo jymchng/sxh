@@ -1,10 +1,77 @@
 name: ci
+
 on:
   push:
+    branches: [main]
   pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
 
 jobs:
-  verify:
+  lint:
+    name: format, vet, build, docs
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          check-latest: true
+      - name: Format check
+        run: test -z "$(gofmt -l .)" || (gofmt -l . && exit 1)
+      - name: Vet
+        run: go vet ./...
+      - name: Build all binaries
+        run: |
+          make build
+          ls -l bin/
+      - name: Traceability matrix is up to date
+        run: |
+          python3 scripts/gen-traceability.py
+          git diff --exit-code -- docs/tui/traceability.md || {
+            echo "::error::docs/tui/traceability.md is stale; run python3 scripts/gen-traceability.py"; exit 1; }
+
+  test:
+    name: unit and integration tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          check-latest: true
+      - name: Test (short; terminal E2E runs in its own jobs)
+        run: go test -count=1 -short -timeout 900s ./...
+      - name: TUI golden files are up to date
+        run: |
+          if [ ! -d internal/tui ]; then echo "::notice::internal/tui not present yet"; exit 0; fi
+          go test -count=1 ./internal/tui/... -run Golden -update
+          git diff --exit-code -- 'internal/tui/**/testdata/**' || {
+            echo "::error::golden files changed; run the golden tests with -update and commit"; exit 1; }
+
+  race:
+    name: race detector
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          check-latest: true
+      - name: Race
+        run: |
+          pkgs="./internal/actor/... ./internal/events/... ./internal/server/... ./internal/workers/... ./internal/application/... ./internal/runtime/... ./pkg/... ./tests/e2e/... ./tests/resilience/..."
+          [ -d internal/tui ] && pkgs="$pkgs ./internal/tui/..."
+          go test -race -count=1 -short -timeout 900s $pkgs
+
+  coverage:
+    name: coverage gate
     runs-on: ubuntu-latest
     env:
       # The PRD gate is >90; v0.1.0 stands at ~85% union coverage.
@@ -15,21 +82,110 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with:
-          go-version: "1.27"
+          go-version-file: go.mod
           check-latest: true
-      - name: Format check
-        run: test -z "$(gofmt -l .)" || (gofmt -l . && exit 1)
-      - name: Vet
-        run: go vet ./...
-      - name: Build
-        run: go build ./...
-      - name: Test
-        run: go test -count=1 ./...
-      - name: Race
-        run: go test -race -count=1 ./internal/actor/... ./internal/events/... ./internal/server/... ./internal/workers/... ./pkg/... ./tests/...
       - name: Coverage (union, merged)
         run: |
-          go test -count=1 -timeout 900s -coverprofile=coverage.out \
+          go test -count=1 -short -timeout 900s -coverprofile=coverage.out \
             -coverpkg=./internal/...,./pkg/... ./internal/... ./pkg/... ./tests/...
           python3 scripts/merge-coverage.py coverage.out coverage.merged.out
           COVERAGE_THRESHOLD=$COVERAGE_THRESHOLD sh scripts/check-coverage.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: coverage
+          path: coverage.merged.out
+          if-no-files-found: ignore
+
+  tui-e2e-pty:
+    name: TUI end-to-end (pty + vt)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          check-latest: true
+      - name: End-to-end scenarios on the pty backend
+        run: |
+          if [ ! -d tests/tui ]; then echo "::notice::tests/tui not present yet"; exit 0; fi
+          make tui-e2e
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: tui-e2e-pty-artifacts
+          path: tests/tui/artifacts/
+          if-no-files-found: ignore
+
+  tui-e2e-tmux:
+    name: TUI end-to-end (tmux)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          check-latest: true
+      - name: Install tmux
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q tmux
+          tmux -V
+      - name: End-to-end scenarios on the tmux backend (tmux required)
+        env:
+          SXH_E2E_REQUIRE_TMUX: "1"
+        run: |
+          if [ ! -d tests/tui ]; then echo "::notice::tests/tui not present yet"; exit 0; fi
+          make tui-e2e-tmux
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tui-e2e-tmux-captures
+          path: tests/tui/artifacts/
+          if-no-files-found: ignore
+
+  tui-e2e-no-tmux:
+    name: TUI end-to-end without tmux installed
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          check-latest: true
+      - name: Remove tmux
+        run: |
+          sudo apt-get remove -y -q tmux || true
+          hash -r
+          if command -v tmux; then echo "::error::tmux is still installed"; exit 1; fi
+      - name: tmux scenarios skip cleanly; pty scenarios still pass
+        env:
+          SXH_E2E_TMUX: "1"
+        run: |
+          if [ ! -d tests/tui ]; then echo "::notice::tests/tui not present yet"; exit 0; fi
+          go test -count=1 -timeout 600s -v ./tests/tui/... 2>&1 | tee e2e-no-tmux.log
+          grep -q -- "--- SKIP" e2e-no-tmux.log || { echo "::error::expected tmux scenarios to skip"; exit 1; }
+          unset SXH_E2E_TMUX
+          make tui-e2e
+
+  portability:
+    name: build and unit tests (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          check-latest: true
+      - name: Build and vet
+        run: |
+          go build ./...
+          go vet ./...
+      - name: TUI unit tests (terminal portability)
+        run: |
+          if [ ! -d internal/tui ]; then echo "::notice::internal/tui not present yet"; exit 0; fi
+          go test -count=1 -short -timeout 600s ./internal/tui/...

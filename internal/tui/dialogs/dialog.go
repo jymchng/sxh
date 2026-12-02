@@ -1,0 +1,143 @@
+// Package dialogs holds the shared dialog machinery (design §2.4): the
+// Dialog contract, the dialog stack, the pane frame, Select and Tabs, and
+// the dialogs TUI-1 ships (permission prompt, /help, the ? shortcuts
+// panel, /status). Feature dialogs (model picker, resume, tasks, plan,
+// question …) are added by later implementers as new files or
+// subpackages implementing Dialog.
+//
+// Dialogs never call the daemon. They return intents (tea.Msg values such
+// as DecideIntent) that the app turns into daemonlink RPCs; their effects
+// arrive back as events (design §7.2).
+package dialogs
+
+import (
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+
+	"github.com/sxh-io/sxh/internal/tui/keymap"
+	"github.com/sxh-io/sxh/internal/tui/state"
+	"github.com/sxh-io/sxh/internal/tui/term"
+	"github.com/sxh-io/sxh/internal/tui/theme"
+)
+
+// Placement says where the app draws a dialog.
+type Placement uint8
+
+const (
+	// Pane replaces the composer, its rules and the footer (modal).
+	Pane Placement = iota
+	// Panel sits above the composer (non-modal).
+	Panel
+	// Below sits under the footer (the ? panel, menus).
+	Below
+	// Screen takes the whole screen (transcript mode, hub).
+	Screen
+)
+
+// Env is everything a dialog view needs besides its own state. Views are
+// pure: time comes from Now.
+type Env struct {
+	Theme  *theme.Theme
+	Glyphs *term.GlyphSet
+	Keys   *keymap.Keymap
+	Now    time.Time
+	// Session is the read-only mirror (nil before attach).
+	Session *state.Session
+	// Gate reports daemon feature gates (nil = all closed).
+	Gate func(name string) bool
+}
+
+// HasGate is a nil-safe Gate call.
+func (e Env) HasGate(name string) bool { return e.Gate != nil && e.Gate(name) }
+
+// Dialog is one entry on the dialog stack.
+type Dialog interface {
+	// ID identifies the dialog (e.g. "permission:<approval id>", "help").
+	ID() string
+	Placement() Placement
+	// Modal dialogs receive every key except the global ones the app
+	// reserves (ctrl+c, ctrl+l, ctrl+z).
+	Modal() bool
+	// Contexts are the keymap contexts (innermost first) consulted while
+	// the dialog is on top, before Global.
+	Contexts() []keymap.Context
+	// HandleAction handles a resolved keymap action (key is the
+	// normalised keystroke, e.g. "3" for select:choose).
+	HandleAction(env Env, a keymap.Action, key string) (handled bool, cmd tea.Cmd)
+	// HandleKey handles keys no action matched (text input in fields).
+	HandleKey(env Env, msg tea.KeyPressMsg) (handled bool, cmd tea.Cmd)
+	// Sync is called after every state change; a dialog may close itself
+	// (e.g. the approval was decided elsewhere) by returning Close(...).
+	Sync(env Env, ch state.Change) tea.Cmd
+	// View renders at most h lines, each <= w cells.
+	View(env Env, w, h int) []string
+	// Height is the natural height at width w.
+	Height(env Env, w int) int
+}
+
+// CloseMsg asks the app to pop dialog ID; Toast (optional) is shown in the
+// footer (D17: dismissals leave no transcript line).
+type CloseMsg struct {
+	ID    string
+	Toast string
+}
+
+// Close returns a command producing CloseMsg.
+func Close(id, toast string) tea.Cmd {
+	return func() tea.Msg { return CloseMsg{ID: id, Toast: toast} }
+}
+
+// Stack is the dialog stack; the top dialog owns keys.
+type Stack struct{ items []Dialog }
+
+// Push adds d on top, replacing an existing dialog with the same ID.
+func (s *Stack) Push(d Dialog) {
+	s.Remove(d.ID())
+	s.items = append(s.items, d)
+}
+
+// Remove drops the dialog with id; it reports whether one was removed.
+func (s *Stack) Remove(id string) bool {
+	for i, d := range s.items {
+		if d.ID() == id {
+			s.items = append(s.items[:i], s.items[i+1:]...)
+			return true
+		}
+	}
+	return false
+}
+
+// Top returns the top dialog or nil.
+func (s *Stack) Top() Dialog {
+	if len(s.items) == 0 {
+		return nil
+	}
+	return s.items[len(s.items)-1]
+}
+
+// TopAt returns the top-most dialog with placement p, or nil.
+func (s *Stack) TopAt(p Placement) Dialog {
+	for i := len(s.items) - 1; i >= 0; i-- {
+		if s.items[i].Placement() == p {
+			return s.items[i]
+		}
+	}
+	return nil
+}
+
+// Get returns the dialog with id, or nil.
+func (s *Stack) Get(id string) Dialog {
+	for _, d := range s.items {
+		if d.ID() == id {
+			return d
+		}
+	}
+	return nil
+}
+
+// Len is the stack depth.
+func (s *Stack) Len() int { return len(s.items) }
+
+// All returns the dialogs bottom to top.
+func (s *Stack) All() []Dialog { return append([]Dialog(nil), s.items...) }

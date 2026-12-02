@@ -1,0 +1,341 @@
+// Package state is the TUI's authoritative mirror of daemon state for one
+// session: session info, turns, conversation items, approvals, workers,
+// usage, plus an ephemeral streaming overlay. It is a pure reducer: Apply
+// takes durable events (idempotent by sequence, gap-safe) and
+// ApplyEphemeral takes live signals. The UI never mutates it directly:
+// intents become RPCs whose effects come back as events.
+//
+// Reducers are registered per event type (Register) so later features add
+// their events in their own files without editing a central switch, and
+// can keep private per-session data with Session.Ext / SetExt.
+//
+// Wire-shaped records here carry JSON tags matching docs/protocol.md; the
+// daemonlink package decodes RPC results directly into them (plan A4: the
+// TUI keeps its own wire types; it never imports internal/protocol/dto).
+package state
+
+import (
+	"encoding/json"
+	"strings"
+	"time"
+)
+
+// Turn statuses (daemon strings).
+const (
+	TurnPending            = "PENDING"
+	TurnQueued             = "QUEUED"
+	TurnRunning            = "RUNNING"
+	TurnWaitingForApproval = "WAITING_FOR_APPROVAL"
+	TurnWaitingForInput    = "WAITING_FOR_INPUT"
+	TurnCompleted          = "COMPLETED"
+	TurnFailed             = "FAILED"
+	TurnCancelled          = "CANCELLED"
+	TurnInterrupted        = "INTERRUPTED"
+)
+
+// Item types (daemon strings).
+const (
+	ItemUser       = "user_message"
+	ItemAssistant  = "assistant_message"
+	ItemToolCall   = "tool_call"
+	ItemToolResult = "tool_result"
+	ItemSystem     = "system"
+	ItemReasoning  = "reasoning"
+)
+
+// Approval states.
+const (
+	ApprovalPending   = "PENDING"
+	ApprovalApproved  = "APPROVED"
+	ApprovalDenied    = "DENIED"
+	ApprovalExpired   = "EXPIRED"
+	ApprovalCancelled = "CANCELLED"
+)
+
+// IsTerminalTurn reports a finished turn status.
+func IsTerminalTurn(status string) bool {
+	switch status {
+	case TurnCompleted, TurnFailed, TurnCancelled:
+		return true
+	}
+	return false
+}
+
+// IsActiveTurn reports a turn that is executing or blocked on a human.
+func IsActiveTurn(status string) bool {
+	switch status {
+	case TurnRunning, TurnWaitingForApproval, TurnWaitingForInput, TurnPending:
+		return true
+	}
+	return false
+}
+
+// SessionInfo is the daemon's Session DTO.
+type SessionInfo struct {
+	ID            string            `json:"id"`
+	Name          string            `json:"name"`
+	WorkspacePath string            `json:"workspace_path"`
+	Status        string            `json:"status"`
+	CurrentTurnID string            `json:"current_turn_id,omitempty"`
+	Config        map[string]string `json:"config"`
+	Metadata      map[string]string `json:"metadata"`
+	Version       int64             `json:"version"`
+	CreatedAt     time.Time         `json:"created_at"`
+	UpdatedAt     time.Time         `json:"updated_at"`
+}
+
+// Turn is the daemon's Turn DTO plus fields the reducer derives.
+type Turn struct {
+	ID          string            `json:"id"`
+	SessionID   string            `json:"session_id"`
+	Input       string            `json:"input"`
+	Status      string            `json:"status"`
+	Result      string            `json:"result,omitempty"`
+	Error       string            `json:"error,omitempty"`
+	ExecutionID string            `json:"execution_id,omitempty"`
+	StartedAt   *time.Time        `json:"started_at,omitempty"`
+	CompletedAt *time.Time        `json:"completed_at,omitempty"`
+	CreatedAt   time.Time         `json:"created_at"`
+	UpdatedAt   time.Time         `json:"updated_at"`
+	Metadata    map[string]string `json:"metadata"`
+
+	// Derived from events (never from guesses).
+	QueuePos     int    `json:"-"` // from turn.queued
+	StatusReason string `json:"-"` // from turn.status_changed
+	Provider     string `json:"-"` // from agent.started / usage.recorded
+	Model        string `json:"-"`
+	Usage        Usage  `json:"-"`
+	Rev          int64  `json:"-"`
+}
+
+// Item is the daemon's conversation Item DTO.
+type Item struct {
+	ID        string          `json:"id"`
+	SessionID string          `json:"session_id"`
+	TurnID    string          `json:"turn_id"`
+	Type      string          `json:"type"`
+	Content   json.RawMessage `json:"content"`
+	Seq       int64           `json:"seq"`
+	CreatedAt time.Time       `json:"created_at"`
+
+	// Rev changes whenever anything that affects the item's rendering
+	// changes (its content, its tool result, live output, approval).
+	Rev int64 `json:"-"`
+	// Missing marks a stub whose content could not be fetched.
+	Missing bool `json:"-"`
+}
+
+// Approval is the daemon's Approval DTO, including the contract fields
+// (input, call_id, summary, kind) that newer daemons add; older daemons
+// leave them empty.
+type Approval struct {
+	ID             string          `json:"id"`
+	SessionID      string          `json:"session_id"`
+	TurnID         string          `json:"turn_id"`
+	Tool           string          `json:"tool"`
+	Operation      string          `json:"operation"`
+	Resource       string          `json:"resource"`
+	State          string          `json:"state"`
+	RequestedBy    string          `json:"requested_by"`
+	ResolvedBy     string          `json:"resolved_by,omitempty"`
+	ResolutionNote string          `json:"resolution_note,omitempty"`
+	CreatedAt      time.Time       `json:"created_at"`
+	UpdatedAt      time.Time       `json:"updated_at"`
+	ResolvedAt     *time.Time      `json:"resolved_at,omitempty"`
+	ExpiresAt      time.Time       `json:"expires_at"`
+	Input          json.RawMessage `json:"input,omitempty"`
+	CallID         string          `json:"call_id,omitempty"`
+	Summary        string          `json:"summary,omitempty"`
+	Kind           string          `json:"kind,omitempty"`
+	Scopes         []string        `json:"scopes,omitempty"` // grant scopes offered (contract D2)
+}
+
+// Pending reports an undecided approval.
+func (a *Approval) Pending() bool { return a != nil && a.State == ApprovalPending }
+
+// Worker is the daemon's Worker DTO.
+type Worker struct {
+	ID               string            `json:"id"`
+	Type             string            `json:"type"`
+	Status           string            `json:"status"`
+	CurrentExecution string            `json:"current_execution,omitempty"`
+	LastHeartbeat    *time.Time        `json:"last_heartbeat,omitempty"`
+	LastError        string            `json:"last_error,omitempty"`
+	Metadata         map[string]string `json:"metadata"`
+	CreatedAt        time.Time         `json:"created_at"`
+	UpdatedAt        time.Time         `json:"updated_at"`
+}
+
+// Usage is token usage. Known is false until the daemon reports usage;
+// views must omit (never show 0 for) unknown usage (plan D19, ARCH-04).
+type Usage struct {
+	Known       bool
+	Input       int64
+	Output      int64
+	CacheRead   int64
+	CacheWrite  int64
+	Calls       int
+	DurationMs  int64
+	LastInput   int64 // input tokens of the most recent model call (context fill)
+	LastModel   string
+	LastProvide string
+}
+
+// Add accumulates one usage record.
+func (u *Usage) Add(r UsageRecord) {
+	u.Known = true
+	u.Input += r.InputTokens
+	u.Output += r.OutputTokens
+	u.CacheRead += r.CacheReadTokens
+	u.CacheWrite += r.CacheWriteTokens
+	u.DurationMs += r.DurationMs
+	u.Calls++
+	u.LastInput = r.InputTokens + r.CacheReadTokens + r.CacheWriteTokens
+	if r.Model != "" {
+		u.LastModel = r.Model
+	}
+	if r.Provider != "" {
+		u.LastProvide = r.Provider
+	}
+}
+
+// UsageRecord is the usage.recorded payload (contract D10/D19).
+type UsageRecord struct {
+	TurnID           string `json:"turn_id"`
+	Iteration        int    `json:"iteration,omitempty"`
+	Provider         string `json:"provider,omitempty"`
+	Model            string `json:"model,omitempty"`
+	InputTokens      int64  `json:"input_tokens"`
+	OutputTokens     int64  `json:"output_tokens"`
+	CacheReadTokens  int64  `json:"cache_read_tokens"`
+	CacheWriteTokens int64  `json:"cache_write_tokens"`
+	DurationMs       int64  `json:"duration_ms"`
+}
+
+// ToolState is the live state of one tool call (keyed by call id).
+type ToolState struct {
+	CallID     string
+	Running    bool
+	StartedAt  time.Time // server time (event occurred_at)
+	EndedAt    time.Time
+	Failed     bool
+	DurationMs int64
+	Tail       string // live output from tool.output (ephemeral, capped)
+	TailLost   bool   // output arrived while disconnected (honesty marker)
+	ApprovalID string
+}
+
+// TailCap bounds the live output kept per tool call.
+const TailCap = 16 << 10
+
+// Stream is the ephemeral streaming overlay for one turn.
+type Stream struct {
+	TurnID        string
+	Text          string    // assistant text streamed since the last durable assistant item
+	Thinking      string    // reasoning text streamed (agent.thinking / kind=thinking)
+	ThinkingStart time.Time // first reasoning delta (local receive time)
+	ThinkingEnd   time.Time // first non-thinking activity after reasoning
+	Phase         string    // "thinking" | "tool_call" | "awaiting_approval" | "" (from agent.progress)
+	Tool          string    // tool named by the latest progress event
+	LastActivity  time.Time // last delta/progress/output (stall detection)
+	Rev           int64
+}
+
+// ConnState is the daemon connection state as seen by daemonlink.
+type ConnState uint8
+
+const (
+	ConnConnecting ConnState = iota
+	ConnConnected
+	ConnReconnecting
+	ConnClosed
+)
+
+func (c ConnState) String() string {
+	switch c {
+	case ConnConnected:
+		return "connected"
+	case ConnReconnecting:
+		return "reconnecting"
+	case ConnClosed:
+		return "closed"
+	}
+	return "connecting"
+}
+
+// Conn describes the connection for the footer warning row.
+type Conn struct {
+	State   ConnState
+	Err     string
+	RetryAt time.Time // when the next reconnect attempt starts
+	Attempt int
+	Since   time.Time // when the connection was lost (gap marker)
+}
+
+// ---- item content accessors ----
+
+// Text returns the text of user, assistant and system items.
+func (it *Item) Text() string {
+	var c struct {
+		Text string `json:"text"`
+	}
+	_ = json.Unmarshal(it.Content, &c)
+	return c.Text
+}
+
+// ReasoningText returns a reasoning item's summary text.
+func (it *Item) ReasoningText() string {
+	var c struct {
+		Summary string `json:"summary"`
+		Text    string `json:"text"`
+	}
+	_ = json.Unmarshal(it.Content, &c)
+	if c.Summary != "" {
+		return c.Summary
+	}
+	return c.Text
+}
+
+// ToolCall decodes a tool_call item.
+func (it *Item) ToolCall() (callID, name string, args json.RawMessage) {
+	var c struct {
+		CallID    string          `json:"call_id"`
+		Name      string          `json:"name"`
+		Arguments json.RawMessage `json:"arguments"`
+	}
+	_ = json.Unmarshal(it.Content, &c)
+	return c.CallID, c.Name, c.Arguments
+}
+
+// ToolResult decodes a tool_result item. Today's daemon nests the output
+// as {output:{output,is_error}}; newer daemons store a string (contract
+// D22). Both are accepted.
+func (it *Item) ToolResult() (callID, output string, isError bool) {
+	var c struct {
+		CallID  string          `json:"call_id"`
+		Output  json.RawMessage `json:"output"`
+		IsError bool            `json:"is_error"`
+	}
+	_ = json.Unmarshal(it.Content, &c)
+	out, nestedErr := decodeOutput(c.Output)
+	return c.CallID, out, c.IsError || nestedErr
+}
+
+func decodeOutput(raw json.RawMessage) (string, bool) {
+	if len(raw) == 0 {
+		return "", false
+	}
+	var s string
+	if json.Unmarshal(raw, &s) == nil {
+		return s, false
+	}
+	var nested struct {
+		Output  json.RawMessage `json:"output"`
+		IsError bool            `json:"is_error"`
+	}
+	if json.Unmarshal(raw, &nested) == nil && len(nested.Output) > 0 {
+		out, e := decodeOutput(nested.Output)
+		return out, nested.IsError || e
+	}
+	return strings.TrimSpace(string(raw)), false
+}

@@ -1,0 +1,203 @@
+// Package daemontest runs a real sxh daemon inside a test: the full
+// application (with every area linked through internal/modules/all),
+// the protocol server and a Unix socket transport, on a fresh data
+// directory. Use it for end-to-end tests of protocol features.
+//
+//	d := daemontest.Start(t, daemontest.Options{})
+//	d.Fake().SetSteps(fake.TextStep{Chunks: []string{"hi"}})
+//	c := d.Client(t)
+//	...
+//	d.Restart(t) // same database and socket, fresh process state
+//
+// The data directory is created with os.MkdirTemp("", "sxh") so the
+// socket path stays well below the Unix socket path limit (t.TempDir
+// paths can be too long on macOS).
+package daemontest
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"path/filepath"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/sxh-io/sxh/internal/application"
+	"github.com/sxh-io/sxh/internal/config"
+	_ "github.com/sxh-io/sxh/internal/modules/all" // every registered area, as in sxhd
+	"github.com/sxh-io/sxh/internal/observability"
+	"github.com/sxh-io/sxh/internal/providers/fake"
+	"github.com/sxh-io/sxh/internal/server"
+	"github.com/sxh-io/sxh/pkg/client"
+)
+
+// Options configures a test daemon.
+type Options struct {
+	// Configure mutates the configuration before every (re)start.
+	Configure func(*config.Config)
+	// Modules builds extra modules for every (re)start (modules keep
+	// state, so each start needs fresh instances).
+	Modules func() []application.Module
+	// NoRegisteredModules runs the bare core without the areas
+	// registered through internal/modules/all.
+	NoRegisteredModules bool
+	// HTTP also starts the HTTP/WebSocket transport on 127.0.0.1:0.
+	HTTP bool
+	// StallTimeout overrides the per-connection stall timeout.
+	StallTimeout time.Duration
+	// ShutdownTimeout bounds Stop (default 10s).
+	ShutdownTimeout time.Duration
+}
+
+// Daemon is a running test daemon.
+type Daemon struct {
+	// Dir is the data directory; Socket the Unix socket path.
+	Dir    string
+	Socket string
+	// Config is the effective configuration of the current run.
+	Config *config.Config
+	// App and Server are the current run's services and protocol server
+	// (replaced by Restart).
+	App    *application.Services
+	Server *server.Server
+
+	opts    Options
+	unix    *server.UnixTransport
+	http    *server.HTTPTransport
+	running bool
+	clients atomic.Int64
+}
+
+// Start runs a daemon for the duration of the test (stopped in
+// t.Cleanup).
+func Start(t testing.TB, opts Options) *Daemon {
+	t.Helper()
+	dir, err := os.MkdirTemp("", "sxh")
+	if err != nil {
+		t.Fatalf("daemontest: data dir: %v", err)
+	}
+	d := &Daemon{Dir: dir, Socket: filepath.Join(dir, "sxh.sock"), opts: opts}
+	t.Cleanup(func() {
+		d.Stop()
+		_ = os.RemoveAll(dir)
+	})
+	d.start(t)
+	return d
+}
+
+func (d *Daemon) start(t testing.TB) {
+	t.Helper()
+	cfg := config.Default()
+	cfg.DataDir = d.Dir
+	cfg.DerivePaths()
+	cfg.Socket.Path = d.Socket
+	cfg.HTTP.Enabled = d.opts.HTTP
+	cfg.HTTP.Listen = "127.0.0.1:0"
+	cfg.Log.Level = "error"
+	if d.opts.Configure != nil {
+		d.opts.Configure(&cfg)
+	}
+	var mods []application.Module
+	if d.opts.Modules != nil {
+		mods = d.opts.Modules()
+	}
+	app, err := application.NewWithOptions(context.Background(), &cfg, observability.NewNopLogger(), application.Options{
+		Modules: mods, NoRegisteredModules: d.opts.NoRegisteredModules,
+	})
+	if err != nil {
+		t.Fatalf("daemontest: start: %v", err)
+	}
+	srv := server.New(app, &cfg)
+	if d.opts.StallTimeout > 0 {
+		srv.SetStallTimeout(d.opts.StallTimeout)
+	}
+	ut := server.NewUnixTransport(srv, d.Socket)
+	if err := ut.Start(); err != nil {
+		_ = app.Close(context.Background())
+		t.Fatalf("daemontest: unix transport: %v", err)
+	}
+	d.Config, d.App, d.Server, d.unix, d.http = &cfg, app, srv, ut, nil
+	if d.opts.HTTP {
+		ht := server.NewHTTPTransport(srv, cfg.HTTP.Listen)
+		if err := ht.Start(); err != nil {
+			d.Stop()
+			t.Fatalf("daemontest: http transport: %v", err)
+		}
+		d.http = ht
+	}
+	d.running = true
+}
+
+// Stop shuts the daemon down gracefully (as sxhd does on SIGTERM). It is
+// idempotent.
+func (d *Daemon) Stop() {
+	if !d.running {
+		return
+	}
+	d.running = false
+	timeout := d.opts.ShutdownTimeout
+	if timeout <= 0 {
+		timeout = 10 * time.Second
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	defer cancel()
+	d.Server.Close()
+	if d.http != nil {
+		_ = d.http.Stop(ctx)
+	}
+	_ = d.unix.Stop(ctx)
+	_ = d.App.Close(ctx)
+}
+
+// Restart stops the daemon and starts a new one on the same data
+// directory and socket (recovery runs as after a real restart). Clients
+// of the previous run see their connection close; the fake provider is
+// a new instance (script it again).
+func (d *Daemon) Restart(t testing.TB) {
+	t.Helper()
+	d.Stop()
+	d.start(t)
+}
+
+// Running reports whether the daemon is up.
+func (d *Daemon) Running() bool { return d.running }
+
+// Fake returns the current run's fake provider (the default provider of
+// the test configuration).
+func (d *Daemon) Fake() *fake.Fake {
+	p, err := d.App.Providers().Get("fake")
+	if err != nil {
+		panic(fmt.Sprintf("daemontest: no fake provider: %v", err))
+	}
+	return p.(*fake.Fake)
+}
+
+// HTTPAddr is the HTTP transport address (Options.HTTP).
+func (d *Daemon) HTTPAddr() string {
+	if d.http == nil {
+		return ""
+	}
+	return d.http.Addr()
+}
+
+// Client connects an SDK client over the Unix socket (closed in
+// t.Cleanup). Without options it gets a unique client id.
+func (d *Daemon) Client(t testing.TB, opts ...client.Options) *client.Client {
+	t.Helper()
+	var o client.Options
+	if len(opts) > 0 {
+		o = opts[0]
+	}
+	if o.ClientID == "" {
+		o.ClientID = fmt.Sprintf("test-client-%d", d.clients.Add(1))
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	c, err := client.DialUnix(ctx, d.Socket, o)
+	if err != nil {
+		t.Fatalf("daemontest: dial: %v", err)
+	}
+	t.Cleanup(func() { c.Close() })
+	return c
+}

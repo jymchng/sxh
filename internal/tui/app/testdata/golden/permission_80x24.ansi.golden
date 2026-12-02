@@ -1,0 +1,24 @@
+
+[48;5;237m❯ add a mod() function to calc.py next to div(), then run the tests             [m
+
+[38;5;114m●[m [1mRead[m(calc.py)
+  [38;5;246m⎿[m  def add(a, b):
+         return a + b
+     
+     [38;5;246m… +2 lines (ctrl+o to expand)[m
+
+[38;5;246m●[m [1mBash[m(python -m pytest -q --cov=calc --cov-report=term-missing tests/)
+  [38;5;246m⎿[m  [38;5;246mWaiting for approval…[m
+
+[38;5;153m────────────────────────────────────────────────────────────────────────────────[m
+ [38;5;231mBash command[m
+[38;5;239m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌[m
+ python -m pytest -q --cov=calc --cov-report=term-missing tests/
+[38;5;239m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌[m
+ This command requires approval
+
+ Do you want to proceed?
+ [38;5;153m❯[m [38;5;246m1. [m[38;5;153mYes[m
+   [38;5;246m2. [mNo
+
+ [38;5;246mEsc to cancel · Tab to amend[m

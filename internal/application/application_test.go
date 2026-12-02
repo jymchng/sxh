@@ -117,8 +117,9 @@ func TestSessionLifecycleViaServices(t *testing.T) {
 	if _, err := app.SessionPause(ctx, s1.ID, true); err != nil {
 		t.Fatalf("resume: %v", err)
 	}
-	if active, _ := app.SessionGet(ctx, s1.ID); active.Status != session.Active {
-		t.Fatalf("status = %s", active.Status)
+	// B2: resuming a session without an active turn returns to IDLE.
+	if resumed, _ := app.SessionGet(ctx, s1.ID); resumed.Status != session.Idle {
+		t.Fatalf("status = %s", resumed.Status)
 	}
 
 	// CREATED -> PAUSED is invalid for another fresh session too.

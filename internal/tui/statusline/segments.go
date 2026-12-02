@@ -1,0 +1,128 @@
+package statusline
+
+import (
+	"fmt"
+
+	"github.com/sxh-io/sxh/internal/tui/anim"
+	"github.com/sxh-io/sxh/internal/tui/state"
+	"github.com/sxh-io/sxh/internal/tui/theme"
+)
+
+// Built-in segments and warnings. Feature gates are referenced by their
+// daemonlink.Gate names.
+func init() {
+	RegisterSegment(Segment{Name: "mode", Priority: 10, Render: modeSegment})
+	RegisterSegment(Segment{Name: "chord", Priority: 15, Render: func(c Ctx) (string, string) {
+		if c.Chord == "" {
+			return "", ""
+		}
+		return c.Theme.Render(theme.Subtle, c.Chord+" …"), ""
+	}})
+	RegisterSegment(Segment{Name: "interrupt", Priority: 20, Render: func(c Ctx) (string, string) {
+		if !c.Busy || c.Chord != "" {
+			return "", ""
+		}
+		k := c.key("app:escape", "esc")
+		if k == "" {
+			return "", ""
+		}
+		return c.Theme.Render(theme.Subtle, k+" to interrupt"), ""
+	}})
+	RegisterSegment(Segment{Name: "shortcuts", Priority: 60, Render: func(c Ctx) (string, string) {
+		if c.Busy || !c.ComposerEmpty || c.Chord != "" {
+			return "", ""
+		}
+		k := c.key("app:shortcuts", "?")
+		if k == "" {
+			return "", ""
+		}
+		return c.Theme.Render(theme.Subtle, k+" for shortcuts"), ""
+	}})
+	RegisterSegment(Segment{Name: "model", Priority: 10, Right: true, Render: func(c Ctx) (string, string) {
+		if c.S == nil {
+			return "", ""
+		}
+		return c.S.Model(), ""
+	}})
+	RegisterSegment(Segment{Name: "context", Priority: 20, Right: true, Render: contextSegment})
+
+	RegisterWarning(Warning{Name: "connection", Priority: 0, Render: connectionWarning})
+	RegisterWarning(Warning{Name: "role", Priority: 10, Render: func(c Ctx) string {
+		if c.Role == "observer" {
+			return "attached as observer · you can read this session but not send prompts or approve tools"
+		}
+		return ""
+	}})
+}
+
+// modeSegment shows the permission mode only when the daemon reports one
+// (session config "permission_mode"; design §2.1 priority 1).
+func modeSegment(c Ctx) (string, string) {
+	if c.S == nil {
+		return "", ""
+	}
+	mode := c.S.PermissionMode()
+	var glyph, text string
+	tok := theme.ModeManual
+	switch mode {
+	case "":
+		return "", ""
+	case "default", "manual":
+		glyph, text = c.Glyphs.Pause, "manual mode on"
+	case "acceptEdits":
+		glyph, text, tok = c.Glyphs.AcceptEdits, "accept edits on", theme.ModeAcceptEdits
+	case "plan":
+		glyph, text, tok = c.Glyphs.Pause, "plan mode on", theme.ModePlan
+	case "dontAsk":
+		glyph, text, tok = c.Glyphs.Pause, "don't ask mode on", theme.ModeManual
+	case "bypassPermissions":
+		glyph, text, tok = c.Glyphs.AcceptEdits, "bypass permissions on", theme.Error
+	default:
+		glyph, text = c.Glyphs.Pause, mode+" mode on"
+	}
+	detail := ""
+	if k := c.key("app:cycleMode", "shift+tab"); k != "" && c.gate("session_configure") {
+		detail = c.Theme.Render(theme.Subtle, "("+k+" to cycle)")
+	}
+	return c.Theme.Render(tok, glyph+" "+text), detail
+}
+
+// contextSegment shows `ctx N%` only from real usage data: the last call's
+// input tokens over the model's context window, both reported by the
+// daemon (D19). Today's daemon reports neither, so it stays hidden.
+func contextSegment(c Ctx) (string, string) {
+	if c.S == nil {
+		return "", ""
+	}
+	u := c.S.Usage()
+	win, _ := c.S.Ext("context_window").(int64)
+	if !u.Known || u.LastInput <= 0 || win <= 0 {
+		return "", ""
+	}
+	return fmt.Sprintf("ctx %d%%", u.LastInput*100/win), ""
+}
+
+func connectionWarning(c Ctx) string {
+	if c.S == nil {
+		return ""
+	}
+	conn := c.S.Conn()
+	switch conn.State {
+	case state.ConnReconnecting:
+		msg := "sxhd connection lost"
+		if !conn.RetryAt.IsZero() {
+			if d := conn.RetryAt.Sub(c.Now); d > 0 {
+				msg += " · reconnecting in " + anim.FormatElapsed(d.Round(1e9))
+			} else {
+				msg += " · reconnecting…"
+			}
+		}
+		return msg
+	case state.ConnClosed:
+		if conn.Err != "" {
+			return "disconnected from sxhd · " + conn.Err
+		}
+		return "disconnected from sxhd"
+	}
+	return ""
+}

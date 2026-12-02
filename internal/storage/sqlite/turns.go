@@ -72,6 +72,32 @@ func (TurnRepo) ActiveTx(ctx context.Context, r Runner) ([]*turn.Turn, error) {
 	return scanTurns(ctx, r, q)
 }
 
+// QueuedBySessionTx returns the session's QUEUED turns oldest first (the
+// dequeue order).
+func (TurnRepo) QueuedBySessionTx(ctx context.Context, r Runner, sessionID string) ([]*turn.Turn, error) {
+	q := `SELECT id, session_id, input, status, result, error, execution_id, started_at, completed_at, created_at, updated_at, metadata
+		FROM turns WHERE session_id=? AND status='QUEUED' ORDER BY created_at, rowid`
+	return scanTurns(ctx, r, q, sessionID)
+}
+
+// SessionsWithQueuedTx lists the ids of sessions that have QUEUED turns.
+func (TurnRepo) SessionsWithQueuedTx(ctx context.Context, r Runner) ([]string, error) {
+	rows, err := r.QueryContext(ctx, `SELECT DISTINCT session_id FROM turns WHERE status='QUEUED'`)
+	if err != nil {
+		return nil, fmt.Errorf("sqlite: queued sessions: %w", err)
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		out = append(out, id)
+	}
+	return out, rows.Err()
+}
+
 func scanTurns(ctx context.Context, r Runner, q string, args ...any) ([]*turn.Turn, error) {
 	rows, err := r.QueryContext(ctx, q, args...)
 	if err != nil {

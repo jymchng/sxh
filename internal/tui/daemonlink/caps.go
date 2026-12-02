@@ -1,0 +1,127 @@
+package daemonlink
+
+import "sort"
+
+// Capabilities is the decoded runtime.capabilities result.
+type Capabilities struct {
+	ProtocolVersion string
+	Version         string
+	Methods         map[string]bool
+	Features        map[string]bool
+	Roles           []string
+}
+
+// Gate is a UI feature gate (design §7.4). Each gate is satisfied by a
+// runtime.capabilities feature string or, for daemons that ship the
+// method before advertising the feature, by the presence of its method.
+type Gate string
+
+// Gates and the capability strings they check (feature first, then
+// method). Surfaces whose gate is closed render their honest unavailable
+// form naming the missing capability.
+const (
+	GateTurnQueue        Gate = "turn_queue"        // feature turn_queue | method turn.queue.list
+	GateSteer            Gate = "turn_steer"        // feature turn_steer | method turn.steer
+	GateSessionConfigure Gate = "session_configure" // feature session_configure | method session.configure
+	GatePermissionModes  Gate = "permission_modes"  // feature permission_modes
+	GateGrantScopes      Gate = "permission_grants" // feature permission_grants | method permission.rules.list
+	GateInteractions     Gate = "interactions"      // feature interactions | method interaction.answer (questions, plan approval)
+	GateUsage            Gate = "usage"             // feature usage | method session.usage
+	GateModelSwitch      Gate = "model_switch"      // feature model_switch | method model.list
+	GateCompaction       Gate = "compaction"        // feature compaction | method session.compact
+	GateContext          Gate = "context"           // feature context | method session.context
+	GateRewind           Gate = "rewind"            // feature rewind | method session.rewind
+	GateFork             Gate = "fork"              // feature fork | method session.fork
+	GateExport           Gate = "export"            // feature export | method session.export
+	GateTodos            Gate = "todos"             // feature todos | method session.todos
+	GateSubAgents        Gate = "subagents"         // feature subagents | method session.tree
+	GateProcesses        Gate = "processes"         // feature processes | method process.list
+	GateShell            Gate = "user_shell"        // feature user_shell | method session.shell
+	GateFileList         Gate = "workspace_files"   // feature workspace_files | method workspace.files
+	GateGit              Gate = "workspace_git"     // feature workspace_git | method workspace.git_diff
+	GateInstructions     Gate = "instructions"      // feature instructions | method instructions.list
+	GateMemory           Gate = "memory"            // feature memory | method memory.list
+	GateCommands         Gate = "commands"          // feature commands | method commands.list
+	GateMCP              Gate = "mcp"               // feature mcp | method mcp.list
+	GateHooks            Gate = "hooks"             // feature hooks | method hooks.list
+	GateSnapshot         Gate = "session_snapshot"  // feature session_snapshot | method session.snapshot
+	GateToolOutput       Gate = "tool_output"       // feature tool_output (live tool.output events)
+	GateThinking         Gate = "thinking"          // feature thinking (reasoning deltas)
+	GateSchedules        Gate = "schedules"         // feature schedules | method schedule.list
+	GateMessaging        Gate = "messaging"         // feature messaging | method session.send_message
+)
+
+// gateMethods maps gates to the method whose presence also opens them.
+var gateMethods = map[Gate]string{
+	GateTurnQueue:        "turn.queue.list",
+	GateSteer:            "turn.steer",
+	GateSessionConfigure: "session.configure",
+	GateGrantScopes:      "permission.rules.list",
+	GateInteractions:     "interaction.answer",
+	GateUsage:            "session.usage",
+	GateModelSwitch:      "model.list",
+	GateCompaction:       "session.compact",
+	GateContext:          "session.context",
+	GateRewind:           "session.rewind",
+	GateFork:             "session.fork",
+	GateExport:           "session.export",
+	GateTodos:            "session.todos",
+	GateSubAgents:        "session.tree",
+	GateProcesses:        "process.list",
+	GateShell:            "session.shell",
+	GateFileList:         "workspace.files",
+	GateGit:              "workspace.git_diff",
+	GateInstructions:     "instructions.list",
+	GateMemory:           "memory.list",
+	GateCommands:         "commands.list",
+	GateMCP:              "mcp.list",
+	GateHooks:            "hooks.list",
+	GateSnapshot:         "session.snapshot",
+	GateSchedules:        "schedule.list",
+	GateMessaging:        "session.send_message",
+}
+
+// Gate reports whether the daemon supports a gated surface.
+func (c Capabilities) Gate(g Gate) bool {
+	if c.Features[string(g)] {
+		return true
+	}
+	if m, ok := gateMethods[g]; ok && c.Methods[m] {
+		return true
+	}
+	return false
+}
+
+// HasMethod reports whether the daemon serves a method.
+func (c Capabilities) HasMethod(m string) bool { return c.Methods[m] }
+
+// Requirement describes what a gate needs, for unavailable reasons:
+// "needs sxhd support (turn_queue)".
+func (g Gate) Requirement() string {
+	if m, ok := gateMethods[g]; ok {
+		return string(g) + " / " + m
+	}
+	return string(g)
+}
+
+// FeatureList returns the advertised features sorted (for /status).
+func (c Capabilities) FeatureList() []string {
+	out := make([]string, 0, len(c.Features))
+	for f := range c.Features {
+		out = append(out, f)
+	}
+	sort.Strings(out)
+	return out
+}
+
+// CapabilitiesFrom builds Capabilities from lists (tests, FakeLink).
+func CapabilitiesFrom(version string, methods, features []string) Capabilities {
+	c := Capabilities{Version: version, ProtocolVersion: "1.0", Methods: map[string]bool{}, Features: map[string]bool{}}
+	for _, m := range methods {
+		c.Methods[m] = true
+	}
+	for _, f := range features {
+		c.Features[f] = true
+	}
+	return c
+}

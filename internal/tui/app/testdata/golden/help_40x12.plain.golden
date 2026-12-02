@@ -1,0 +1,12 @@
+────────────────────────────────────────
+  Help   General   Commands
+
+  sxh runs coding sessions in the sxhd
+  daemon. Sessions keep running after
+  you quit; any number of clients can
+  attach.
+
+  Shortcuts
+  / for commands
+
+  ←/→ to switch · Esc to close
