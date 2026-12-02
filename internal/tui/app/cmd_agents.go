@@ -38,7 +38,7 @@ func init() {
 	commands.Register(&commands.Command{
 		Name: "agents", Description: "Show subagents and agent definitions",
 		Gate: string(daemonlink.GateSubAgents),
-		Run: func(h commands.Host, args string) tea.Cmd { return h.(host).m.openAgents() },
+		Run:  func(h commands.Host, args string) tea.Cmd { return h.(host).m.openAgents() },
 	})
 	commands.Register(&commands.Command{
 		Name: "subtask", ArgHint: "<task>", Description: "Start a background subagent with a task",
