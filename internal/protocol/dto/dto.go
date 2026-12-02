@@ -29,6 +29,12 @@ type Session struct {
 	Version       int64             `json:"version"`
 	CreatedAt     time.Time         `json:"created_at"`
 	UpdatedAt     time.Time         `json:"updated_at"`
+	// Lineage (migration 0002): kind is primary|fork|subagent.
+	Kind             string `json:"kind"`
+	ParentSessionID  string `json:"parent_session_id,omitempty"`
+	ParentTurnID     string `json:"parent_turn_id,omitempty"`
+	ParentCallID     string `json:"parent_call_id,omitempty"`
+	ForkedFromTurnID string `json:"forked_from_turn_id,omitempty"`
 }
 
 // FromSession converts a domain session.
@@ -36,11 +42,17 @@ func FromSession(s *session.Session) *Session {
 	if s == nil {
 		return nil
 	}
+	kind := string(s.Kind)
+	if kind == "" {
+		kind = string(session.KindPrimary)
+	}
 	return &Session{
 		ID: s.ID, Name: s.Name, WorkspacePath: s.WorkspacePath,
 		Status: s.Status.String(), CurrentTurnID: s.CurrentTurnID,
 		Config: s.Config, Metadata: s.Metadata,
 		Version: s.Version, CreatedAt: s.CreatedAt, UpdatedAt: s.UpdatedAt,
+		Kind: kind, ParentSessionID: s.ParentSessionID, ParentTurnID: s.ParentTurnID,
+		ParentCallID: s.ParentCallID, ForkedFromTurnID: s.ForkedFromTurnID,
 	}
 }
 
@@ -58,6 +70,9 @@ type Turn struct {
 	CreatedAt   time.Time         `json:"created_at"`
 	UpdatedAt   time.Time         `json:"updated_at"`
 	Metadata    map[string]string `json:"metadata"`
+	// Source is who produced the input: user|monitor|message|schedule|
+	// system (metadata key "source"; empty means user).
+	Source string `json:"source,omitempty"`
 }
 
 // FromTurn converts a domain turn.
@@ -70,6 +85,7 @@ func FromTurn(t *turn.Turn) *Turn {
 		Result: t.Result, Error: t.Error, ExecutionID: t.ExecutionID,
 		StartedAt: t.StartedAt, CompletedAt: t.CompletedAt,
 		CreatedAt: t.CreatedAt, UpdatedAt: t.UpdatedAt, Metadata: t.Metadata,
+		Source: t.Metadata["source"],
 	}
 }
 
@@ -111,6 +127,11 @@ type Approval struct {
 	UpdatedAt      time.Time  `json:"updated_at"`
 	ResolvedAt     *time.Time `json:"resolved_at,omitempty"`
 	ExpiresAt      time.Time  `json:"expires_at"`
+	// Approval context (B9): the model's call id, the raw tool input and a
+	// one-line human summary (for execute_shell, the command).
+	CallID  string          `json:"call_id,omitempty"`
+	Input   json.RawMessage `json:"input"`
+	Summary string          `json:"summary,omitempty"`
 }
 
 // FromApproval converts an approval.
@@ -123,6 +144,7 @@ func FromApproval(p *permission.Request) *Approval {
 		Operation: p.Operation, Resource: p.Resource, State: p.State.String(),
 		RequestedBy: p.RequestedBy, ResolvedBy: p.ResolvedBy, ResolutionNote: p.ResolutionNote,
 		CreatedAt: p.CreatedAt, UpdatedAt: p.UpdatedAt, ResolvedAt: p.ResolvedAt, ExpiresAt: p.ExpiresAt,
+		CallID: p.CallID, Input: p.InputOrEmpty(), Summary: p.Summary,
 	}
 }
 
@@ -165,6 +187,8 @@ type ToolDefinition struct {
 	Name        string          `json:"name"`
 	Description string          `json:"description"`
 	InputSchema json.RawMessage `json:"input_schema"`
+	// Effects: read|write|shell|network|agent.
+	Effects []string `json:"effects"`
 }
 
 // AttachmentInfo describes one client attachment.
@@ -248,7 +272,11 @@ func FromWorkers(list []*worker.Worker) []*Worker {
 
 // FromToolDef converts one tool definition.
 func FromToolDef(d tools.Definition) ToolDefinition {
-	return ToolDefinition{Name: d.Name, Description: d.Description, InputSchema: d.InputSchema}
+	effects := make([]string, 0, len(d.Effects))
+	for _, e := range d.Effects {
+		effects = append(effects, string(e))
+	}
+	return ToolDefinition{Name: d.Name, Description: d.Description, InputSchema: d.InputSchema, Effects: effects}
 }
 
 // FromToolDefs converts tool definitions.

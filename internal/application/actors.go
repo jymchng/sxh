@@ -6,6 +6,7 @@ import (
 
 	"github.com/sxh-io/sxh/internal/actor/message"
 	actorruntime "github.com/sxh-io/sxh/internal/actor/runtime"
+	"github.com/sxh-io/sxh/internal/domain/conversation"
 	"github.com/sxh-io/sxh/internal/domain/event"
 	"github.com/sxh-io/sxh/internal/domain/session"
 	"github.com/sxh-io/sxh/internal/domain/turn"
@@ -18,6 +19,9 @@ type sqlTx = sqlite.Tx
 // Actor message types for the session coordinator. Actors own session
 // command ordering; every durable transition for a session flows through
 // its actor so commands are strictly serialized.
+//
+// New commands implement sessionCommand (see below) instead of adding a
+// case to handleRequest.
 
 type msgStartTurn struct {
 	TurnID      string
@@ -73,6 +77,26 @@ type msgTurnApprovalState struct {
 
 func (msgTurnApprovalState) Type() string { return "session/turn-approval-state" }
 
+// sessionCommand is the extension seam of the session actor: any message
+// implementing it is executed serialized with every other command of the
+// session, and its result travels back to the asker. Add new session
+// commands as types implementing run (in their own file) instead of
+// editing handleRequest. Code outside this package uses
+// Services.RunInSession.
+type sessionCommand interface {
+	message.Message
+	run(ctx context.Context, a *sessionActor) (any, error)
+}
+
+// funcCommand adapts a closure to sessionCommand (Services.RunInSession).
+type funcCommand struct {
+	fn func(ctx context.Context) (any, error)
+}
+
+func (funcCommand) Type() string { return "session/func" }
+
+func (c funcCommand) run(ctx context.Context, _ *sessionActor) (any, error) { return c.fn(ctx) }
+
 // sessionActor owns the serialized command handling of one session.
 // Handlers perform only fast, local operations: database transitions and
 // non-blocking worker submissions. Long-running work lives in worker
@@ -92,10 +116,13 @@ func (a *sessionActor) Receive(ctx context.Context, msg message.Message) error {
 func (a *sessionActor) handleRequest(ctx context.Context, req *message.Request) error {
 	// Reply discipline: handler errors MUST travel as message.Error so Ask
 	// surfaces them; OK carries only success values.
-	var handlerErr error
+	var (
+		handlerErr error
+		result     any
+	)
 	switch m := req.Payload.(type) {
 	case msgStartTurn:
-		handlerErr = a.startTurn(ctx, m)
+		handlerErr = a.startPendingTurn(ctx, m)
 	case msgFinishTurn:
 		handlerErr = a.finishTurn(ctx, m)
 	case msgCancelTurn:
@@ -110,37 +137,70 @@ func (a *sessionActor) handleRequest(ctx context.Context, req *message.Request) 
 		handlerErr = a.pause(ctx, m)
 	case msgTurnApprovalState:
 		handlerErr = a.turnApprovalState(ctx, m)
+	case sessionCommand:
+		result, handlerErr = m.run(ctx, a)
 	default:
 		handlerErr = message.ErrNotHandled
 	}
 	if handlerErr != nil {
 		req.Respond(message.Error(handlerErr))
 	} else {
-		req.Respond(message.OK(nil))
+		req.Respond(message.OK(result))
 	}
 	return nil
 }
 
-func (a *sessionActor) startTurn(ctx context.Context, m msgStartTurn) error {
+func (a *sessionActor) loadSession(ctx context.Context) (*session.Session, error) {
+	sess, err := a.svc.repos.Sessions.GetTx(ctx, a.svc.db.SQL(), a.sessID)
+	if err != nil {
+		return nil, fmt.Errorf("%w: session %s", ErrNotFound, a.sessID)
+	}
+	return sess, nil
+}
+
+// activeTurn returns the session's current turn when it occupies the
+// execution slot (PENDING, RUNNING or WAITING_FOR_APPROVAL).
+func (a *sessionActor) activeTurn(ctx context.Context, sess *session.Session) *turn.Turn {
+	if sess.CurrentTurnID == "" {
+		return nil
+	}
+	cur, err := a.svc.repos.Turns.GetTx(ctx, a.svc.db.SQL(), sess.CurrentTurnID)
+	if err != nil || !cur.Status.Active() {
+		return nil
+	}
+	return cur
+}
+
+// startPendingTurn starts an already-persisted PENDING or QUEUED turn.
+func (a *sessionActor) startPendingTurn(ctx context.Context, m msgStartTurn) error {
 	tr, err := a.svc.repos.Turns.GetTx(ctx, a.svc.db.SQL(), m.TurnID)
 	if err != nil {
 		return err
 	}
-	if tr.Status != turn.Pending {
-		return fmt.Errorf("turn %s is %s, cannot start", tr.ID, tr.Status)
+	if tr.Status != turn.Pending && tr.Status != turn.Queued {
+		return fmt.Errorf("%w: turn %s is %s, cannot start", ErrConflict, tr.ID, tr.Status)
 	}
-	if err := tr.Transition(turn.Running); err != nil {
-		return err
-	}
-	tr.ExecutionID = m.ExecutionID
-	sess, err := a.svc.repos.Sessions.GetTx(ctx, a.svc.db.SQL(), a.sessID)
+	return a.startTurn(ctx, tr, false)
+}
+
+// startTurn moves a PENDING or QUEUED turn to RUNNING, appends its user
+// message, binds it to the session and submits the execution. When
+// insert is set the turn row is created in the same transaction.
+//
+// B5: the user_message item is appended here, when the turn starts, for
+// every turn — never at submission — so rejected submissions leave no
+// trace in the conversation and queued inputs enter history in execution
+// order.
+//
+// Any failure after the session accepted the turn marks the turn FAILED
+// (durably) before returning the error.
+func (a *sessionActor) startTurn(ctx context.Context, tr *turn.Turn, insert bool) error {
+	sess, err := a.loadSession(ctx)
 	if err != nil {
 		return err
 	}
-	if sess.CurrentTurnID != "" {
-		if cur, err := a.svc.repos.Turns.GetTx(ctx, a.svc.db.SQL(), sess.CurrentTurnID); err == nil && !cur.Status.Terminal() {
-			return fmt.Errorf("session %s already has an active turn %s", sess.ID, sess.CurrentTurnID)
-		}
+	if cur := a.activeTurn(ctx, sess); cur != nil && cur.ID != tr.ID {
+		return fmt.Errorf("%w: session %s already has an active turn %s", ErrConflict, sess.ID, cur.ID)
 	}
 	prev := sess.Status
 	switch sess.Status {
@@ -149,31 +209,78 @@ func (a *sessionActor) startTurn(ctx context.Context, m msgStartTurn) error {
 			return err
 		}
 	case session.Active:
-		// Already active: keep the status, just bind the turn.
+		sess.Touch() // B2: every session update bumps the version
 	case session.Paused:
-		return fmt.Errorf("session %s is PAUSED; resume it to submit turns", sess.ID)
+		return fmt.Errorf("%w: session %s is PAUSED; resume it to submit turns", ErrConflict, sess.ID)
 	default:
-		return fmt.Errorf("session %s is %s, cannot start turns", sess.ID, sess.Status)
+		return fmt.Errorf("%w: session %s is %s, cannot start turns", ErrConflict, sess.ID, sess.Status)
 	}
+	from := tr.Status
+	if err := tr.Transition(turn.Running); err != nil {
+		return fmt.Errorf("%w: %v", ErrConflict, err)
+	}
+	tr.ExecutionID = tr.ID
 	sess.CurrentTurnID = tr.ID
 
+	item, err := userItemFor(tr)
+	if err != nil {
+		return err
+	}
 	startEvt := event.SessionUpdated
 	if prev == session.Paused {
 		startEvt = event.SessionResumed
 	}
-	_, err = a.svc.events.Commit(ctx, sess.ID, func(tx *sqlTx) error {
-		if err := a.svc.repos.Turns.UpdateTx(ctx, tx, tr); err != nil {
+	started := map[string]any{"turn_id": tr.ID, "session_id": tr.SessionID, "from": from.String()}
+	if src := tr.Metadata["source"]; src != "" {
+		started["source"] = src
+	}
+	if _, err = a.svc.events.Commit(ctx, sess.ID, func(tx *sqlTx) error {
+		if insert {
+			if err := a.svc.repos.Turns.InsertTx(ctx, tx, tr); err != nil {
+				return err
+			}
+		} else if err := a.svc.repos.Turns.UpdateTx(ctx, tx, tr); err != nil {
+			return err
+		}
+		if err := a.svc.repos.Items.AppendTx(ctx, tx, item); err != nil {
 			return err
 		}
 		return a.svc.repos.Sessions.UpdateTx(ctx, tx, sess)
 	},
-		turnStartedEvent(tr),
+		evm(event.TurnStarted, started),
+		evm(event.MessageCreated, map[string]any{"item_id": item.ID, "turn_id": tr.ID, "type": string(item.Type)}),
 		sessionStatusEvent(sess, startEvt),
-	)
-	return err
+	); err != nil {
+		return err
+	}
+	if err := a.svc.startExecution(ctx, sess, tr); err != nil {
+		_ = a.finish(ctx, msgFinishTurn{TurnID: tr.ID, Status: turn.Failed, Err: err.Error()})
+		return err
+	}
+	return nil
 }
 
+// userItemFor builds the conversation item a starting turn contributes.
+// The item records the turn's source so history shows where the input
+// came from (user, monitor, message, schedule, system).
+func userItemFor(tr *turn.Turn) (*conversation.Item, error) {
+	return conversation.NewUserMessage(tr.SessionID, tr.ID, tr.Input)
+}
+
+// finishTurn applies a terminal turn status, then starts the next queued
+// turn, if any.
 func (a *sessionActor) finishTurn(ctx context.Context, m msgFinishTurn) error {
+	if err := a.finish(ctx, m); err != nil {
+		return err
+	}
+	a.drainQueue(ctx)
+	return nil
+}
+
+// finish applies a terminal (or INTERRUPTED) status to a turn and frees
+// the session's execution slot. Late or racing completions are
+// deterministic no-ops.
+func (a *sessionActor) finish(ctx context.Context, m msgFinishTurn) error {
 	tr, err := a.svc.repos.Turns.GetTx(ctx, a.svc.db.SQL(), m.TurnID)
 	if err != nil {
 		return err
@@ -186,34 +293,80 @@ func (a *sessionActor) finishTurn(ctx context.Context, m msgFinishTurn) error {
 	}
 	tr.Result = m.Result
 	tr.Error = m.Err
-	sess, err := a.svc.repos.Sessions.GetTx(ctx, a.svc.db.SQL(), a.sessID)
+	sess, err := a.loadSession(ctx)
 	if err != nil {
 		return err
 	}
+	evs := []Event{turnFinishedEvent(tr)}
+	sessChanged := false
 	if sess.CurrentTurnID == tr.ID {
 		sess.CurrentTurnID = ""
+		sessChanged = true
 		if sess.Status == session.Active {
 			_ = sess.Transition(session.Idle)
+		} else {
+			sess.Touch() // B2
 		}
+		evs = append(evs, sessionStatusEvent(sess, sessionEventForStatus(sess.Status)))
 	}
 	_, err = a.svc.events.Commit(ctx, sess.ID, func(tx *sqlTx) error {
 		if err := a.svc.repos.Turns.UpdateTx(ctx, tx, tr); err != nil {
 			return err
 		}
-		return a.svc.repos.Sessions.UpdateTx(ctx, tx, sess)
-	},
-		turnFinishedEvent(tr),
-		sessionStatusEvent(sess, sessionEventForStatus(sess.Status)),
-	)
+		if sessChanged {
+			return a.svc.repos.Sessions.UpdateTx(ctx, tx, sess)
+		}
+		return nil
+	}, evs...)
 	return err
 }
 
-func (a *sessionActor) cancelTurn(_ context.Context, m msgCancelTurn) error {
-	// Ask the worker layer to stop the execution (non-blocking). The agent
-	// goroutine observes cancellation and reports msgFinishTurn(CANCELLED)
-	// shortly; the terminal transition happens exactly once, through the
-	// same serialization point.
-	a.svc.workers.Cancel(m.TurnID)
+// drainQueue starts the oldest QUEUED turn when the session is free. A
+// queued turn that fails to start is marked FAILED and the next one is
+// tried.
+func (a *sessionActor) drainQueue(ctx context.Context) {
+	if a.svc.ShuttingDown() {
+		return // queued turns stay QUEUED and are drained after restart
+	}
+	queued, err := a.svc.repos.Turns.QueuedBySessionTx(ctx, a.svc.db.SQL(), a.sessID)
+	if err != nil || len(queued) == 0 {
+		return
+	}
+	for _, next := range queued {
+		sess, err := a.loadSession(ctx)
+		if err != nil || sess.Status == session.Paused || sess.Status.Terminal() || a.activeTurn(ctx, sess) != nil {
+			return
+		}
+		err = a.startTurn(ctx, next, false)
+		if err == nil {
+			return
+		}
+		a.svc.log.Warn("queue: start failed", "session", a.sessID, "turn", next.ID, "err", err)
+		if cur, gerr := a.svc.repos.Turns.GetTx(ctx, a.svc.db.SQL(), next.ID); gerr == nil && cur.Status == turn.Queued {
+			_ = a.finish(ctx, msgFinishTurn{TurnID: next.ID, Status: turn.Failed, Err: err.Error()})
+		}
+	}
+}
+
+func (a *sessionActor) cancelTurn(ctx context.Context, m msgCancelTurn) error {
+	tr, err := a.svc.repos.Turns.GetTx(ctx, a.svc.db.SQL(), m.TurnID)
+	if err != nil {
+		return nil // unknown turn: defensive no-op (service validated)
+	}
+	switch tr.Status {
+	case turn.Pending, turn.Queued, turn.Interrupted:
+		// Nothing executes: cancel directly.
+		return a.finishTurn(ctx, msgFinishTurn{TurnID: tr.ID, Status: turn.Cancelled, Err: "cancelled"})
+	case turn.Running, turn.WaitingForApproval:
+		// Ask the worker layer to stop the execution (non-blocking). The
+		// agent goroutine observes cancellation and reports
+		// msgFinishTurn(CANCELLED); the terminal transition happens
+		// exactly once, through this serialization point. When no
+		// execution exists any more (inconsistent state), finish now.
+		if !a.svc.workers.Cancel(tr.ID) {
+			return a.finishTurn(ctx, msgFinishTurn{TurnID: tr.ID, Status: turn.Cancelled, Err: "cancelled"})
+		}
+	}
 	return nil
 }
 
@@ -227,7 +380,7 @@ func (a *sessionActor) detach(ctx context.Context, m msgDetach) error {
 }
 
 func (a *sessionActor) update(ctx context.Context, m msgUpdateSession) error {
-	sess, err := a.svc.repos.Sessions.GetTx(ctx, a.svc.db.SQL(), a.sessID)
+	sess, err := a.loadSession(ctx)
 	if err != nil {
 		return err
 	}
@@ -246,49 +399,63 @@ func (a *sessionActor) update(ctx context.Context, m msgUpdateSession) error {
 
 // turnApprovalState moves a RUNNING turn into (or out of) the approval
 // window. The transition is a serialized no-op when a cancel raced ahead.
+// B1: it emits turn.status_changed (previously it emitted
+// turn.completed for a turn that was still running).
 func (a *sessionActor) turnApprovalState(ctx context.Context, m msgTurnApprovalState) error {
 	tr, err := a.svc.repos.Turns.GetTx(ctx, a.svc.db.SQL(), m.TurnID)
 	if err != nil {
 		return nil // unknown turn: defensive no-op (hook callers ignore)
 	}
+	from := tr.Status
 	if err := tr.Transition(m.To); err != nil {
 		return nil // raced with cancel/finish; serialized no-op
 	}
 	_, err = a.svc.events.Commit(ctx, tr.SessionID, func(tx *sqlTx) error {
 		return a.svc.repos.Turns.UpdateTx(ctx, tx, tr)
-	}, turnFinishedEvent(tr))
+	}, turnStatusChangedEvent(tr, from, "approval"))
 	return err
 }
 
+// pause pauses or resumes the session. B2: resuming goes back to ACTIVE
+// only when a turn still occupies the session, IDLE otherwise; resuming
+// also starts queued turns.
 func (a *sessionActor) pause(ctx context.Context, m msgPauseSession) error {
-	sess, err := a.svc.repos.Sessions.GetTx(ctx, a.svc.db.SQL(), a.sessID)
+	sess, err := a.loadSession(ctx)
 	if err != nil {
 		return err
 	}
 	evtName := event.SessionPaused
 	if m.Resume {
-		if err := sess.Transition(session.Active); err != nil {
+		if sess.Status != session.Paused {
+			return fmt.Errorf("%w: session %s is %s, not PAUSED", ErrConflict, sess.ID, sess.Status)
+		}
+		to := session.Idle
+		if a.activeTurn(ctx, sess) != nil {
+			to = session.Active
+		}
+		if err := sess.Transition(to); err != nil {
 			return err
 		}
 		evtName = event.SessionResumed
 	} else {
 		if err := sess.Transition(session.Paused); err != nil {
-			return err
+			return fmt.Errorf("%w: %v", ErrConflict, err)
 		}
 	}
-	_, err = a.svc.events.Commit(ctx, sess.ID, func(tx *sqlTx) error {
+	if _, err = a.svc.events.Commit(ctx, sess.ID, func(tx *sqlTx) error {
 		return a.svc.repos.Sessions.UpdateTx(ctx, tx, sess)
-	}, sessionStatusEvent(sess, evtName))
-	return err
+	}, sessionStatusEvent(sess, evtName)); err != nil {
+		return err
+	}
+	if m.Resume {
+		a.drainQueue(ctx)
+	}
+	return nil
 }
 
 // ---- event helpers ----
 
-func turnStartedEvent(tr *turn.Turn) event0 {
-	return evm(event.TurnStarted, map[string]any{"turn_id": tr.ID, "session_id": tr.SessionID})
-}
-
-func turnFinishedEvent(tr *turn.Turn) event0 {
+func turnFinishedEvent(tr *turn.Turn) Event {
 	typ := event.TurnCompleted
 	switch tr.Status {
 	case turn.Failed:
@@ -305,7 +472,18 @@ func turnFinishedEvent(tr *turn.Turn) event0 {
 	return evm(typ, payload)
 }
 
-func sessionStatusEvent(s *session.Session, typ string) event0 {
+func turnStatusChangedEvent(tr *turn.Turn, from turn.Status, reason string) Event {
+	payload := map[string]any{
+		"turn_id": tr.ID, "session_id": tr.SessionID,
+		"from": from.String(), "to": tr.Status.String(),
+	}
+	if reason != "" {
+		payload["reason"] = reason
+	}
+	return evm(event.TurnStatusChanged, payload)
+}
+
+func sessionStatusEvent(s *session.Session, typ string) Event {
 	return evm(typ, map[string]any{"session_id": s.ID, "status": s.Status.String()})
 }
 

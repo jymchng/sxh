@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"os"
 	"time"
 
 	"github.com/sxh-io/sxh/internal/actor/lifecycle"
@@ -13,7 +14,9 @@ import (
 	"github.com/sxh-io/sxh/internal/artifacts"
 	"github.com/sxh-io/sxh/internal/config"
 	"github.com/sxh-io/sxh/internal/domain/attachment"
+	"github.com/sxh-io/sxh/internal/domain/event"
 	"github.com/sxh-io/sxh/internal/domain/permission"
+	"github.com/sxh-io/sxh/internal/domain/session"
 	"github.com/sxh-io/sxh/internal/domain/turn"
 	"github.com/sxh-io/sxh/internal/domain/worker"
 	"github.com/sxh-io/sxh/internal/events/dispatcher"
@@ -52,6 +55,11 @@ type (
 // providers, tools, permissions, workers and artifacts. Recovery runs as
 // part of startup; no daemon component accepts work before it returns.
 func New(ctx context.Context, cfg *config.Config, logger *slog.Logger) (*Services, error) {
+	return NewWithOptions(ctx, cfg, logger, Options{})
+}
+
+// NewWithOptions is New with extra modules (tests, embedders).
+func NewWithOptions(ctx context.Context, cfg *config.Config, logger *slog.Logger, opts Options) (*Services, error) {
 	if logger == nil {
 		logger = slog.Default()
 	}
@@ -151,7 +159,9 @@ func New(ctx context.Context, cfg *config.Config, logger *slog.Logger) (*Service
 		start:          time.Now().UTC(),
 		execCtx:        execCtx,
 		execCancel:     execCancel,
+		shutdownCh:     make(chan struct{}),
 	}
+	s.registerCoreValidators()
 
 	permSvc.SetTurnHook(func(sessionID, turnID string, to turn.Status) error {
 		return s.transitionTurnForApproval(sessionID, turnID, to)
@@ -168,15 +178,27 @@ func New(ctx context.Context, cfg *config.Config, logger *slog.Logger) (*Service
 	// Outbox dispatcher: publishes committed events to live subscribers.
 	go disp.Run(ctx)
 
-	// Recovery: interrupted executions, stuck outbox rows, stale workers,
-	// pending approvals.
-	if err := s.Recover(ctx); err != nil {
+	// Modules register their seams before recovery.
+	if err := s.initModules(opts.Modules); err != nil {
 		_ = s.Close(context.Background())
 		return nil, err
 	}
 
-	// Session actors for active sessions are spawned lazily on first
-	// command; nothing else to warm up here.
+	// Recovery: interrupted executions, stuck outbox rows, stale workers,
+	// pending approvals; then module recovery.
+	if err := s.Recover(ctx); err != nil {
+		_ = s.Close(context.Background())
+		return nil, err
+	}
+	if err := s.recoverModules(ctx); err != nil {
+		_ = s.Close(context.Background())
+		return nil, err
+	}
+
+	// Inputs accepted before a restart are not lost: queued turns of idle
+	// sessions start now. Session actors are otherwise spawned lazily on
+	// first command.
+	s.drainAllQueues(ctx)
 	return s, nil
 }
 
@@ -201,7 +223,21 @@ func buildProviders(cfg *config.Config) (*providers.Registry, error) {
 	for name, pc := range cfg.Providers.Registry {
 		switch pc.Type {
 		case "fake":
-			reg.Register(fake.New(pc.Model))
+			// Registered under its configured name (fake.New always
+			// answered to "fake"). Unscripted, it echoes the last user
+			// message instead of failing, so a bare daemon stays usable.
+			f := fake.NewNamed(name, pc.Model)
+			f.SetOnExhausted("echo")
+			path := pc.ScriptPath
+			if path == "" {
+				path = os.Getenv(fake.ScriptEnv)
+			}
+			if path != "" {
+				if err := f.SetScriptPath(path); err != nil {
+					return nil, fmt.Errorf("providers: fake %s: %w", name, err)
+				}
+			}
+			reg.Register(f)
 		case "openai":
 			reg.Register(openai.New(openai.Options{
 				Name: name, BaseURL: pc.BaseURL, APIKey: envOr(pc.APIKeyEnv), Model: pc.Model,
@@ -235,7 +271,10 @@ func (s *Services) Close(ctx context.Context) error {
 			firstErr = err
 		}
 	}
-	// Stop workers first: they may still be writing through the actors.
+	// Modules first (reverse order): they may submit work or hold
+	// goroutines that use the core services.
+	record(s.closeModules(ctx))
+	// Stop workers next: they may still be writing through the actors.
 	s.workers.Stop(ctx)
 	// Stop the actor engine (session actors drain their mailboxes).
 	record(s.engine.Shutdown(ctx))
@@ -260,11 +299,16 @@ func (s *Services) Close(ctx context.Context) error {
 
 // Recover restores durable consistency after a restart:
 //   - outbox rows stuck in delivering are re-queued;
-//   - active turns (RUNNING/PENDING) are marked INTERRUPTED — external
-//     operations are never blindly re-run (see docs/architecture.md);
-//   - turns waiting for approval keep their approvals alive;
-//   - workers left BUSY are marked FAILED (their executions interrupted);
-//   - expired leases are dropped; pending approvals are republished.
+//   - every turn that occupied an execution slot (PENDING, RUNNING,
+//     WAITING_FOR_APPROVAL) is marked INTERRUPTED — external operations
+//     are never blindly re-run and no execution survives a restart
+//     (B3/B4); its session's current_turn_id is cleared and an ACTIVE
+//     session returns to IDLE;
+//   - pending approvals are CANCELLED (permission.cancelled) by the
+//     permissions service, since nothing waits for them any more;
+//   - workers left BUSY are marked FAILED; expired leases are dropped.
+//
+// QUEUED turns are kept; New drains them after recovery.
 func (s *Services) Recover(ctx context.Context) error {
 	if n, err := s.repos.Outbox.ResetDelivering(ctx); err != nil {
 		return fmt.Errorf("recovery: reset outbox: %w", err)
@@ -277,18 +321,22 @@ func (s *Services) Recover(ctx context.Context) error {
 		return fmt.Errorf("recovery: active turns: %w", err)
 	}
 	for _, tr := range active {
-		if tr.Status == turn.WaitingForApproval {
-			continue // approvals survive restarts (see perms.Recover)
+		if !tr.Status.Active() {
+			continue
 		}
 		if err := tr.Transition(turn.Interrupted); err != nil {
 			continue
 		}
+		tr.Error = "daemon restart"
 		s.log.Warn("recovery: turn interrupted", "turn", tr.ID, "session", tr.SessionID)
 		if _, err := s.events.Commit(ctx, tr.SessionID, func(tx *sqlTx) error {
 			return s.repos.Turns.UpdateTx(ctx, tx, tr)
 		}, turnFinishedEvent(tr)); err != nil {
 			return err
 		}
+	}
+	if err := s.recoverSessions(ctx); err != nil {
+		return err
 	}
 
 	busyWorkers, err := s.repos.Workers.BusyTx(ctx, s.db.SQL())
@@ -325,6 +373,44 @@ func (s *Services) Recover(ctx context.Context) error {
 	}
 
 	s.log.Info("recovery complete")
+	return nil
+}
+
+// recoverSessions frees sessions whose current turn no longer occupies
+// the execution slot (interrupted above, or finished without the session
+// being updated before a crash): current_turn_id is cleared and ACTIVE
+// sessions go back to IDLE.
+func (s *Services) recoverSessions(ctx context.Context) error {
+	list, err := s.repos.Sessions.ListFilteredTx(ctx, s.db.SQL(), sqlite.SessionFilter{
+		Statuses: []string{session.Active.String(), session.Paused.String(), session.Idle.String(), session.Interrupted.String(), session.Created.String()},
+	})
+	if err != nil {
+		return fmt.Errorf("recovery: sessions: %w", err)
+	}
+	for _, sess := range list {
+		if sess.CurrentTurnID == "" && sess.Status != session.Active {
+			continue
+		}
+		if sess.CurrentTurnID != "" {
+			if cur, err := s.repos.Turns.GetTx(ctx, s.db.SQL(), sess.CurrentTurnID); err == nil && cur.Status.Active() {
+				continue // cannot happen after the turn pass above; defensive
+			}
+		}
+		sess.CurrentTurnID = ""
+		if sess.Status == session.Active {
+			if err := sess.Transition(session.Idle); err != nil {
+				return err
+			}
+		} else {
+			sess.Touch()
+		}
+		s.log.Warn("recovery: session freed", "session", sess.ID, "status", sess.Status)
+		if _, err := s.events.Commit(ctx, sess.ID, func(tx *sqlTx) error {
+			return s.repos.Sessions.UpdateTx(ctx, tx, sess)
+		}, sessionStatusEvent(sess, event.SessionUpdated)); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 
@@ -433,7 +519,9 @@ func (s *Services) ExecutionCancel(_ context.Context, executionID string) (bool,
 }
 
 // ToolsDefinitions lists tool descriptors.
-func (s *Services) ToolsDefinitions() []tools.Definition { return builtin.Definitions() }
+func (s *Services) ToolsDefinitions() []tools.Definition {
+	return builtin.Definitions(s.toolProviderList()...)
+}
 
 // ToolDefinition returns one tool descriptor.
 func (s *Services) ToolDefinition(name string) (tools.Definition, bool) {

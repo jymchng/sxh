@@ -1,0 +1,80 @@
+package application
+
+import (
+	"context"
+	"fmt"
+	"sync"
+
+	"github.com/sxh-io/sxh/internal/runtime/agent"
+	"github.com/sxh-io/sxh/internal/tools/builtin"
+)
+
+// extensions holds the per-daemon extension registrations made by
+// modules during Init. Everything here is safe for concurrent use.
+type extensions struct {
+	mu            sync.RWMutex
+	modules       []Module
+	toolProviders []builtin.ToolProvider
+	validators    map[string][]ConfigValidator
+	permModes     map[string]bool
+	hooks         *agent.Hooks
+}
+
+// RegisterToolProvider adds a per-daemon tool provider: its tools join
+// every session registry built after the call (next turn). Use it for
+// tools that need daemon services; stateless tools may use
+// builtin.RegisterToolProvider instead.
+func (s *Services) RegisterToolProvider(p builtin.ToolProvider) {
+	if p == nil {
+		return
+	}
+	s.ext.mu.Lock()
+	defer s.ext.mu.Unlock()
+	s.ext.toolProviders = append(s.ext.toolProviders, p)
+}
+
+func (s *Services) toolProviderList() []builtin.ToolProvider {
+	s.ext.mu.RLock()
+	defer s.ext.mu.RUnlock()
+	return append([]builtin.ToolProvider(nil), s.ext.toolProviders...)
+}
+
+// RunInSession runs fn inside the session's actor: serialized with every
+// other command of that session (turn start/finish, configure, queue).
+// fn must be fast and must not call back into the same session's actor
+// (that would deadlock until the ask timeout).
+func (s *Services) RunInSession(ctx context.Context, sessionID string, fn func(ctx context.Context) (any, error)) (any, error) {
+	if fn == nil {
+		return nil, fmt.Errorf("application: RunInSession requires a function")
+	}
+	if _, err := s.SessionGet(ctx, sessionID); err != nil {
+		return nil, err
+	}
+	return s.askActor(ctx, sessionID, funcCommand{fn: fn})
+}
+
+// Module returns the module registered under name, or nil.
+func (s *Services) Module(name string) Module {
+	s.ext.mu.RLock()
+	defer s.ext.mu.RUnlock()
+	for _, m := range s.ext.modules {
+		if m.Name() == name {
+			return m
+		}
+	}
+	return nil
+}
+
+// Events exposes the event service to modules (durable commits with
+// NewEvent, ephemeral signals).
+func (s *Services) Events() *EventService { return s.events }
+
+// Repos exposes the storage repositories to modules.
+func (s *Services) Repos() ReposX { return s.repos }
+
+// DB exposes the database to modules (their own tables come from their
+// migrations).
+func (s *Services) DB() DBX { return s.db }
+
+// Config exposes the daemon configuration.
+func (s *Services) Config() Config { return s.cfg }
