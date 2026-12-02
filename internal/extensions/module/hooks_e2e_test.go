@@ -19,6 +19,7 @@ func hookList(specs ...config.HookSpec) config.HookList { return config.HookList
 // over its timeout is killed and the call continues; PostToolUse
 // context reaches the model.
 func TestHookBlocksToolCall(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, envOpts{
 		files: map[string]string{"secret.txt": "TOP-SECRET-CONTENT"},
 		configure: func(c *config.Config) {
@@ -111,6 +112,7 @@ func TestHookBlocksToolCall(t *testing.T) {
 // UserPromptSubmit hook blocks a turn before the model is called; Stop
 // hooks run at turn end.
 func TestPromptAndSessionHooks(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, envOpts{configure: func(c *config.Config) {
 		c.Hooks.UserPromptSubmit = hookList(config.HookSpec{
 			Command: `if grep -q forbidden; then echo "prompt rejected by policy" >&2; exit 2; fi`,

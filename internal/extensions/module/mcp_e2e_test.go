@@ -21,6 +21,7 @@ func allowMCP(c *config.Config) {
 // offered to the model as mcp__test__echo and a model tool call runs on
 // the server; the model sees the server's result.
 func TestMCPToolThroughAgentLoop(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, envOpts{configure: func(c *config.Config) {
 		c.MCP.Servers = map[string]config.MCPServer{"test": mcpServerConfig()}
 		allowMCP(c)
@@ -85,6 +86,7 @@ func TestMCPToolThroughAgentLoop(t *testing.T) {
 // mcp__<server>__<prompt> (the same name everywhere) and resources are
 // listed with their @server:uri mention and readable.
 func TestMCPPromptsAndResources(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, envOpts{configure: func(c *config.Config) {
 		c.MCP.Servers = map[string]config.MCPServer{"test": mcpServerConfig()}
 	}})
@@ -162,6 +164,7 @@ func TestMCPPromptsAndResources(t *testing.T) {
 // survives a restart); a changed definition asks again; an approver
 // role is required.
 func TestMCPProjectServerApproval(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, envOpts{trusted: true, configure: allowMCP, files: map[string]string{
 		".mcp.json": mustJSON(map[string]any{"mcpServers": map[string]any{"proj": mcpServerJSON()}}),
 	}})

@@ -23,6 +23,7 @@ func commandMap(list *client.CommandList) map[string]client.CommandInfo {
 // directory, dir:name namespacing, precedence with shadowing reported,
 // frontmatter, and rendering ($1..$9, $ARGUMENTS, literal !`cmd`).
 func TestCustomCommands(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, envOpts{trusted: true, files: map[string]string{
 		".sxh/commands/review.md": "---\ndescription: Review a PR\nargument-hint: [pr] [focus]\n" +
 			"allowed-tools: read_file, search_text\nmodel: big-model\n---\nReview PR $1 focusing on $2. All: $ARGUMENTS\n",
@@ -101,6 +102,7 @@ func TestCustomCommands(t *testing.T) {
 // loads a skill with the skill tool (durable skill.loaded), hidden
 // skills stay out of the model's reach, and /name renders a skill.
 func TestSkillTool(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, envOpts{files: map[string]string{
 		"~/skills/greeter/SKILL.md": "---\nname: greeter\ndescription: Greets people warmly. Use when asked to greet.\n" +
 			"argument-hint: [name]\n---\nGREETER-BODY: greet $ARGUMENTS with enthusiasm.\n",
@@ -196,6 +198,7 @@ func TestSkillTool(t *testing.T) {
 // operations are refused with untrusted_workspace. Trusting the
 // workspace loads them.
 func TestUntrustedWorkspace(t *testing.T) {
+	t.Parallel()
 	files := map[string]string{
 		".sxh/commands/proj.md":             "project command\n",
 		".claude/skills/projskill/SKILL.md": "---\ndescription: project skill\n---\nbody\n",
@@ -282,6 +285,7 @@ func TestUntrustedWorkspace(t *testing.T) {
 // TestNoTrustModuleMeansUntrusted: without a trust module every
 // workspace is untrusted.
 func TestNoTrustModuleMeansUntrusted(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, envOpts{noTrustModule: true, files: map[string]string{
 		".sxh/commands/proj.md": "project command\n",
 	}})
@@ -298,6 +302,7 @@ func TestNoTrustModuleMeansUntrusted(t *testing.T) {
 // TestExtensionsOff: session config extensions=off (bare mode) loads no
 // extension of either scope.
 func TestExtensionsOff(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, envOpts{
 		trusted: true,
 		files: map[string]string{
