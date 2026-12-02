@@ -176,11 +176,44 @@ type rewindResult struct {
 	NotRestorable []json.RawMessage `json:"not_restorable"`
 }
 
+// conflictFile is a file the rewind would overwrite.
+type conflictFile struct {
+	Path   string `json:"path"`
+	Reason string `json:"reason"`
+}
+
+// doRewind rewinds. A code rewind is first tried with dry_run so
+// conflicts are shown before anything changes.
 func (m *Model) doRewind(c rewind.Checkpoint, mode string, force bool) tea.Cmd {
 	p := map[string]any{"session_id": m.sid(), "to_turn_id": c.TurnID, "mode": mode, "position": "before"}
 	if force {
 		p["force"] = true
 	}
+	if mode == "conversation" || force {
+		return m.rewindNow(c, mode, p)
+	}
+	dry := map[string]any{"dry_run": true}
+	for k, v := range p {
+		dry[k] = v
+	}
+	return call(m, "session.rewind", dry, func(m *Model, r rewindResult, err error) tea.Cmd {
+		if err != nil {
+			return m.rewindFailed(c, mode, err)
+		}
+		var conflicts []conflictFile
+		for _, f := range r.Files {
+			if f.Action == "conflict" {
+				conflicts = append(conflicts, conflictFile{Path: f.Path, Reason: f.Reason})
+			}
+		}
+		if len(conflicts) > 0 {
+			return m.rewindConflict(c, mode, conflicts)
+		}
+		return m.rewindNow(c, mode, p)
+	})
+}
+
+func (m *Model) rewindNow(c rewind.Checkpoint, mode string, p map[string]any) tea.Cmd {
 	return call(m, "session.rewind", p, func(m *Model, r rewindResult, err error) tea.Cmd {
 		if err != nil {
 			return m.rewindFailed(c, mode, err)
@@ -245,14 +278,17 @@ func (m *Model) rewindFailed(c rewind.Checkpoint, mode string, err error) tea.Cm
 		return m.failed("rewind", err)
 	}
 	var data struct {
-		Files []struct {
-			Path   string `json:"path"`
-			Reason string `json:"reason"`
-		} `json:"files"`
+		Files []conflictFile `json:"files"`
 	}
 	_ = json.Unmarshal(re.Data, &data)
+	return m.rewindConflict(c, mode, data.Files)
+}
+
+// rewindConflict lists the files a code rewind would overwrite and
+// offers to overwrite them, to restore the conversation only, or cancel.
+func (m *Model) rewindConflict(c rewind.Checkpoint, mode string, files []conflictFile) tea.Cmd {
 	sub := []string{"  These files changed after the agent edited them;", "  restoring the code would overwrite those changes:"}
-	for _, f := range data.Files {
+	for _, f := range files {
 		line := "  " + m.g.Bullet + " " + kit.Clean(f.Path)
 		if f.Reason != "" {
 			line += kit.Dim(m.env(), " · "+kit.Clean(f.Reason))
