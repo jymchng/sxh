@@ -285,7 +285,7 @@ type RuntimeUsage struct {
 func cost(t state.UsageTotals) string {
 	switch {
 	case t.Requests == 0:
-		return "$0.0000"
+		return "no model calls yet"
 	case t.CostMicroUSD == nil:
 		return "unpriced (no price list for these models)"
 	case !t.Priced:

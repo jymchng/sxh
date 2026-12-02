@@ -119,6 +119,14 @@ func TestModelCommandWithArgs(t *testing.T) {
 	if ch["model"] != "claude-opus-5-5" || ch["provider"] != "anthropic" || ch["effort"] != "low" {
 		t.Fatalf("changes %v", ch)
 	}
+	// A slash inside a model id is not a provider prefix unless model.list
+	// names that provider.
+	g := modelFixture(t)
+	g.command("/model meta/llama-5")
+	ch = configureChanges(t, g.link)
+	if ch["model"] != "meta/llama-5" || ch["provider"] != nil {
+		t.Fatalf("changes %v", ch)
+	}
 }
 
 func TestEffortCommand(t *testing.T) {
@@ -207,4 +215,18 @@ func TestFooterContextPercentFromUsage(t *testing.T) {
 	if strings.Contains(f.screen(), "ctx ") {
 		t.Fatalf("ctx shown for an unknown window:\n%s", f.screen())
 	}
+}
+
+// The footer names the model before the first turn: model.list on attach
+// reports the session's effective model even when its config leaves the
+// choice to the daemon default.
+func TestFooterShowsEffectiveModelOnAttach(t *testing.T) {
+	f := newFixtureWith(t, func(l *daemonlink.FakeLink) {
+		scriptModels(l)
+		l.Snap.Session.Config = nil
+	}, "model_switch")
+	if len(f.link.CallsTo("model.list")) == 0 {
+		t.Fatal("model.list not called on attach")
+	}
+	f.mustContain("gpt-6-luna")
 }

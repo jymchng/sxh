@@ -26,6 +26,9 @@ type modelList struct {
 	} `json:"default"`
 	Models       []state.ModelInfo `json:"models"`
 	EffortLevels []string          `json:"effort_levels"`
+	Providers    []struct {
+		Name string `json:"name"`
+	} `json:"providers"`
 	Session      *struct {
 		Provider string `json:"provider"`
 		Model    string `json:"model"`
@@ -169,11 +172,34 @@ func (m *Model) openEffort() tea.Cmd {
 }
 
 // switchModelArgs handles `/model [provider/]model [effort]`.
+// A `provider/` prefix is split off only when model.list names that
+// provider (model ids such as "openai/gpt-oss" may contain a slash).
 func (m *Model) switchModelArgs(args string) tea.Cmd {
+	return m.loadModels(func(m *Model, l modelList) tea.Cmd {
+		return m.switchModel(args, l)
+	})
+}
+
+// isProvider reports whether model.list names provider p.
+func (l modelList) isProvider(p string) bool {
+	for _, x := range l.Providers {
+		if x.Name == p {
+			return true
+		}
+	}
+	for _, x := range l.Models {
+		if x.Provider == p {
+			return true
+		}
+	}
+	return false
+}
+
+func (m *Model) switchModel(args string, l modelList) tea.Cmd {
 	f := strings.Fields(args)
 	changes := map[string]any{}
 	name := f[0]
-	if p, mod, ok := strings.Cut(name, "/"); ok && p != "" && mod != "" {
+	if p, mod, ok := strings.Cut(name, "/"); ok && mod != "" && l.isProvider(p) {
 		changes["provider"] = p
 		name = mod
 	}
