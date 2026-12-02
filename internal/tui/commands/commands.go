@@ -131,15 +131,22 @@ func All() []*Command {
 
 // Availability computes the unavailable reason for c given a gate check.
 func Availability(c *Command, gate func(string) bool) string {
+	gateClosed := c.Gate != "" && (gate == nil || !gate(c.Gate))
 	req := c.Requires
 	if req == "" && c.Gate != "" {
 		req = "needs sxhd " + c.Gate + " support"
 	}
 	if c.Planned {
-		if req == "" {
-			req = "not available yet"
+		// A planned command is never runnable. Blame the daemon only when
+		// it really lacks the feature; otherwise the gap is sxh-tui's.
+		switch {
+		case c.Requires != "":
+			return c.Requires
+		case gateClosed:
+			return req
+		default:
+			return "not yet in sxh-tui"
 		}
-		return req
 	}
 	if c.Gate != "" && (gate == nil || !gate(c.Gate)) {
 		return req
