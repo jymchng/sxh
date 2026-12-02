@@ -1,0 +1,292 @@
+// Package anim is sxh-tui's single frame clock and its time-based
+// animations (design §4). Every animation is a pure function of
+// (now, start); the root model arms one tea.Tick for the earliest deadline
+// of whatever is visible and disarms when nothing animates, so an idle
+// screen produces zero output.
+package anim
+
+import (
+	"fmt"
+	"hash/fnv"
+	"sync"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+)
+
+// Motion is the user's motion preference (design §4.7).
+type Motion uint8
+
+const (
+	MotionFull    Motion = iota // everything animates
+	MotionReduced               // static spinner glyph, no blink; elapsed still ticks at 1 Hz
+	MotionOff                   // as reduced; counters refresh only when something else paints
+)
+
+// ParseMotion maps "full" | "reduced" | "off".
+func ParseMotion(s string) (Motion, bool) {
+	switch s {
+	case "full", "":
+		return MotionFull, true
+	case "reduced":
+		return MotionReduced, true
+	case "off", "none":
+		return MotionOff, true
+	}
+	return MotionFull, false
+}
+
+func (m Motion) String() string {
+	switch m {
+	case MotionReduced:
+		return "reduced"
+	case MotionOff:
+		return "off"
+	}
+	return "full"
+}
+
+// Clock supplies the current time; tests use *FakeClock.
+type Clock interface{ Now() time.Time }
+
+// RealClock is the wall clock.
+type RealClock struct{}
+
+// Now returns time.Now().
+func (RealClock) Now() time.Time { return time.Now() }
+
+// FakeClock is a manually advanced clock for deterministic tests.
+type FakeClock struct {
+	mu sync.Mutex
+	t  time.Time
+}
+
+// NewFakeClock pins the clock at t.
+func NewFakeClock(t time.Time) *FakeClock { return &FakeClock{t: t} }
+
+// Now returns the pinned time.
+func (f *FakeClock) Now() time.Time { f.mu.Lock(); defer f.mu.Unlock(); return f.t }
+
+// Advance moves the clock forward.
+func (f *FakeClock) Advance(d time.Duration) { f.mu.Lock(); f.t = f.t.Add(d); f.mu.Unlock() }
+
+// Set pins the clock at t.
+func (f *FakeClock) Set(t time.Time) { f.mu.Lock(); f.t = t; f.mu.Unlock() }
+
+// FrameMsg is delivered by the frame clock. Gen identifies the arming; a
+// FrameMsg whose Gen is stale is ignored.
+type FrameMsg struct {
+	Gen int
+	At  time.Time
+}
+
+// Ticker arms at most one pending tick at a time.
+type Ticker struct {
+	gen     int
+	pending bool
+	due     time.Time
+}
+
+// MinInterval clamps scheduling so a burst of deadlines never spins.
+const MinInterval = 50 * time.Millisecond
+
+// Arm schedules a frame at deadline (clamped to at least MinInterval from
+// now). If a tick is already pending for an earlier or equal deadline it
+// returns nil.
+func (t *Ticker) Arm(now, deadline time.Time) tea.Cmd {
+	if deadline.IsZero() {
+		return nil
+	}
+	if d := deadline.Sub(now); d < MinInterval {
+		deadline = now.Add(MinInterval)
+	}
+	if t.pending && !t.due.After(deadline) {
+		return nil
+	}
+	t.gen++
+	t.pending = true
+	t.due = deadline
+	gen := t.gen
+	return tea.Tick(deadline.Sub(now), func(at time.Time) tea.Msg { return FrameMsg{Gen: gen, At: at} })
+}
+
+// Accept reports whether m is the current tick and clears the pending flag.
+func (t *Ticker) Accept(m FrameMsg) bool {
+	if m.Gen != t.gen {
+		return false
+	}
+	t.pending = false
+	return true
+}
+
+// Pending reports whether a tick is armed.
+func (t *Ticker) Pending() bool { return t.pending }
+
+// NextBoundary returns the next instant after now that is start + k*period.
+func NextBoundary(start, now time.Time, period time.Duration) time.Time {
+	if period <= 0 {
+		return time.Time{}
+	}
+	if now.Before(start) {
+		return start
+	}
+	k := now.Sub(start)/period + 1
+	return start.Add(k * period)
+}
+
+// Earliest returns the earliest non-zero time.
+func Earliest(ts ...time.Time) time.Time {
+	var best time.Time
+	for _, t := range ts {
+		if t.IsZero() {
+			continue
+		}
+		if best.IsZero() || t.Before(best) {
+			best = t
+		}
+	}
+	return best
+}
+
+// ---- spinner ----
+
+// SpinnerPeriod is one ping-pong loop in the conversation view.
+const SpinnerPeriod = 2 * time.Second
+
+// spinnerOrder maps the 12 ping-pong steps to base-frame indices: the end
+// glyphs show for two steps (· ✢ * ✶ ✻ ✽ ✽ ✻ ✶ * ✢ ·).
+var spinnerOrder = [12]int{0, 1, 2, 3, 4, 5, 5, 4, 3, 2, 1, 0}
+
+// SpinnerStep is the duration of one spinner step.
+const SpinnerStep = SpinnerPeriod / 12
+
+// SpinnerGlyph returns the glyph for elapsed time e. frames is the glyph
+// set's 6 base frames. Under reduced or off motion the glyph is the
+// static frames[4] (✻).
+func SpinnerGlyph(frames []string, e time.Duration, m Motion) string {
+	if len(frames) == 0 {
+		return "*"
+	}
+	if m != MotionFull {
+		if len(frames) > 4 {
+			return frames[4]
+		}
+		return frames[len(frames)-1]
+	}
+	if e < 0 {
+		e = 0
+	}
+	step := int(e/SpinnerStep) % 12
+	idx := spinnerOrder[step]
+	if idx >= len(frames) {
+		idx = len(frames) - 1
+	}
+	return frames[idx]
+}
+
+// SpinnerDeadline is the next instant the spinner glyph changes; under
+// reduced motion it is the next whole second (the elapsed counter).
+func SpinnerDeadline(start, now time.Time, m Motion) time.Time {
+	switch m {
+	case MotionFull:
+		return Earliest(NextBoundary(start, now, SpinnerStep), NextBoundary(start, now, time.Second))
+	case MotionReduced:
+		return NextBoundary(start, now, time.Second)
+	}
+	return time.Time{}
+}
+
+// BlinkPeriod is the half-period of a blinking tool bullet (600 on / 600 off).
+const BlinkPeriod = 600 * time.Millisecond
+
+// BlinkOn reports whether a blinking element is visible at elapsed e.
+// Reduced and off motion never blink.
+func BlinkOn(e time.Duration, m Motion) bool {
+	if m != MotionFull || e < 0 {
+		return true
+	}
+	return (e/BlinkPeriod)%2 == 0
+}
+
+// ---- verbs ----
+
+// Verb is a present/past pair for the spinner and the turn summary.
+type Verb struct{ Present, Past string }
+
+// Verbs is sxh's own whimsical list (plan A1: not Claude Code's list):
+// shell, workshop and shoreline flavoured.
+var Verbs = []Verb{
+	{"Whittling", "Whittled"}, {"Tumbling", "Tumbled"}, {"Juggling", "Juggled"},
+	{"Rummaging", "Rummaged"}, {"Sleuthing", "Sleuthed"}, {"Untangling", "Untangled"},
+	{"Weaving", "Wove"}, {"Knitting", "Knitted"}, {"Sifting", "Sifted"},
+	{"Polishing", "Polished"}, {"Burnishing", "Burnished"}, {"Scribbling", "Scribbled"},
+	{"Fiddling", "Fiddled"}, {"Calibrating", "Calibrated"}, {"Charting", "Charted"},
+	{"Navigating", "Navigated"}, {"Foraging", "Foraged"}, {"Pruning", "Pruned"},
+	{"Splicing", "Spliced"}, {"Soldering", "Soldered"}, {"Stitching", "Stitched"},
+	{"Sculpting", "Sculpted"}, {"Chiselling", "Chiselled"}, {"Tidying", "Tidied"},
+	{"Combing", "Combed"}, {"Distilling", "Distilled"}, {"Rigging", "Rigged"},
+	{"Hoisting", "Hoisted"}, {"Trawling", "Trawled"}, {"Dowsing", "Dowsed"},
+	{"Snorkeling", "Snorkeled"}, {"Beachcombing", "Beachcombed"}, {"Tidepooling", "Tidepooled"},
+	{"Periscoping", "Periscoped"}, {"Spooling", "Spooled"}, {"Piping", "Piped"},
+	{"Grepping", "Grepped"}, {"Globbing", "Globbed"}, {"Tailing", "Tailed"},
+	{"Lassoing", "Lassoed"}, {"Bushwhacking", "Bushwhacked"}, {"Rustling", "Rustled"},
+}
+
+// PlainVerb is used when ui.spinnerVerbs is "plain".
+var PlainVerb = Verb{"Working", "Worked"}
+
+// VerbFor picks a verb deterministically from the turn id, so every client
+// attached to the session shows the same verb (design §4.3).
+func VerbFor(turnID string, plain bool) Verb {
+	if plain || turnID == "" {
+		return PlainVerb
+	}
+	h := fnv.New32a()
+	_, _ = h.Write([]byte(turnID))
+	return Verbs[int(h.Sum32()%uint32(len(Verbs)))]
+}
+
+// ---- formats ----
+
+// FormatElapsed renders 14s, 1m 27s, 3h 31m 17s (design §4.4).
+func FormatElapsed(d time.Duration) string {
+	if d < 0 {
+		d = 0
+	}
+	s := int64(d / time.Second)
+	switch {
+	case s < 60:
+		return fmt.Sprintf("%ds", s)
+	case s < 3600:
+		return fmt.Sprintf("%dm %ds", s/60, s%60)
+	default:
+		return fmt.Sprintf("%dh %dm %ds", s/3600, (s%3600)/60, s%60)
+	}
+}
+
+// FormatTokens renders 172, 1.8k, 496.6k, 1.2m (".0" trimmed).
+func FormatTokens(n int64) string {
+	switch {
+	case n < 1000:
+		return fmt.Sprintf("%d", n)
+	case n < 1_000_000:
+		return trimZero(fmt.Sprintf("%.1f", float64(n)/1000)) + "k"
+	default:
+		return trimZero(fmt.Sprintf("%.1f", float64(n)/1_000_000)) + "m"
+	}
+}
+
+func trimZero(s string) string {
+	if len(s) > 2 && s[len(s)-2:] == ".0" {
+		return s[:len(s)-2]
+	}
+	return s
+}
+
+// FormatClock renders a wall-clock time as "12:58 PM" (12h) or "12:58".
+func FormatClock(t time.Time, twentyFour bool) string {
+	if twentyFour {
+		return t.Format("15:04")
+	}
+	return t.Format("3:04 PM")
+}
