@@ -86,3 +86,17 @@ func TestAlreadyDecidedMessage(t *testing.T) {
 		t.Fatalf("got %q", err.Error())
 	}
 }
+
+func TestRegisterGateAliasesAndMethods(t *testing.T) {
+	g := Gate("test_gate_x")
+	RegisterGate(g, []string{"x.list"}, "x_feature")
+	if CapabilitiesFrom("v", nil, nil).Gate(g) {
+		t.Fatal("gate must be closed without capability")
+	}
+	if !CapabilitiesFrom("v", nil, []string{"x_feature"}).Gate(g) {
+		t.Fatal("alias feature must open the gate")
+	}
+	if !CapabilitiesFrom("v", []string{"x.list"}, nil).Gate(g) {
+		t.Fatal("registered method must open the gate")
+	}
+}
