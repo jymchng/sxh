@@ -108,7 +108,7 @@ func parseFlags(args []string, stderr io.Writer) (*options, error) {
 	fs.StringVar(&o.outputFormat, "output-format", "text", "headless output: text (json, stream-json: not yet)")
 	fs.BoolVar(&o.version, "version", false, "print the version and exit")
 	fs.Usage = func() {
-		fmt.Fprintf(stderr, "Usage: sxh-tui [flags] [prompt]\n\n")
+		fmt.Fprintf(stderr, "Usage: sxh-tui [flags] [prompt]\n       sxh-tui agents   (open the agent hub)\n\n")
 		fs.PrintDefaults()
 		fmt.Fprintf(stderr, "\nIf the terminal is left in a bad state:\n  %s\n", term.RecoveryHint)
 	}
@@ -195,8 +195,18 @@ func run(args []string) int {
 		return headless(ctx, link, caps, o, workspace)
 	}
 
-	sel := selection{cont: o.cont, resume: o.resume.set, id: o.resume.val, name: o.name, workspace: workspace}
+	// `sxh-tui agents` opens the agent hub first (HUB-01); the latest
+	// session of the workspace (or a new one) sits behind it.
+	hubStart := len(o.args) > 0 && o.args[0] == "agents"
+	if hubStart {
+		o.args = o.args[1:]
+	}
+	sel := selection{cont: o.cont || hubStart, resume: o.resume.set, id: o.resume.val, name: o.name, workspace: workspace}
 	sid, code, err := selectSession(ctx, link, sel, os.Stdin, os.Stderr)
+	if hubStart && err != nil && code == exitNotFound && !o.cont {
+		sel.cont = false
+		sid, code, err = selectSession(ctx, link, sel, os.Stdin, os.Stderr)
+	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "sxh-tui:", err)
 		return code
@@ -280,7 +290,7 @@ func run(args []string) int {
 		Header: header, HistoryPath: filepath.Join(stateHome(), "sxh", "history.jsonl"),
 		Workspace: workspace, Version: version.String(), Socket: socket,
 		PlainVerbs: tc.SpinnerVerbs == "plain", Clock24: tc.Clock == "24h",
-		Title: tc.Title == nil || *tc.Title, Inbox: inbox,
+		Title: tc.Title == nil || *tc.Title, Inbox: inbox, Hub: hubStart,
 	}, tea.WithContext(context.Background()))
 	if info.Err != nil && !errors.Is(info.Err, tea.ErrInterrupted) {
 		writeCrash(info.Err)
