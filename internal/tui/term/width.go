@@ -3,6 +3,8 @@ package term
 import (
 	"path/filepath"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/charmbracelet/x/ansi"
 )
@@ -49,8 +51,22 @@ func Wrap(s string, w int) []string {
 	if s == "" {
 		return []string{""}
 	}
-	wrapped := ansi.Wrap(s, w, "")
-	lines := strings.Split(wrapped, "\n")
+	var lines []string
+	for _, para := range strings.Split(s, "\n") {
+		wrapped := strings.Split(ansi.Wrap(para, w, ""), "\n")
+		// ansi.Wrap can break between an ASCII base and the combining
+		// marks after it ("e" | U+0301); move the marks back so the
+		// cluster stays whole (they are zero-width, so widths hold).
+		for i, l := range wrapped {
+			if n := leadingMarks(l); i > 0 && n > 0 {
+				lines[len(lines)-1] += l[:n]
+				if l = l[n:]; l == "" {
+					continue
+				}
+			}
+			lines = append(lines, l)
+		}
+	}
 	for i, l := range lines {
 		// ansi.Wrap keeps trailing spaces at soft breaks; trim them.
 		lines[i] = strings.TrimRight(l, " ")
@@ -59,6 +75,20 @@ func Wrap(s string, w int) []string {
 		}
 	}
 	return lines
+}
+
+// leadingMarks returns the byte length of the zero-width combining marks
+// and variation selectors at the start of s.
+func leadingMarks(s string) int {
+	n := 0
+	for n < len(s) {
+		r, size := utf8.DecodeRuneInString(s[n:])
+		if !unicode.In(r, unicode.Mn, unicode.Me) && !(r >= 0xfe00 && r <= 0xfe0f) {
+			break
+		}
+		n += size
+	}
+	return n
 }
 
 // WrapIndent wraps s into lines of at most w cells where the first line is

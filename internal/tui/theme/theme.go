@@ -18,43 +18,43 @@ type Token uint8
 // Tokens. Add new ones before numTokens and give them a name in tokenNames
 // and a value in every built-in (see builtins.go).
 const (
-	Accent          Token = iota // logo, spinner glyph and verb
-	AccentShimmer                // 3-cell sweep highlight
-	Text                         // body text (terminal default)
-	TextStrong                   // assistant ●, emphasis
-	Subtle                       // hints, summaries, footer, dim items
-	Rule                         // composer rules
-	RuleDashed                   // ╌ rules in panes
-	Suggestion                   // selected option, inline code
-	Link                         // OSC 8 links
-	Success                      // tool bullet ok, ✔
-	Error                        // tool bullet failed, errors
-	Warning                      // ⚠, needs-input
-	ModeAuto                     // ⏵⏵ auto mode on
-	ModeAcceptEdits              // ⏵⏵ accept edits on
-	ModePlan                     // ⏸ plan mode on
-	ModeManual                   // ⏸ manual mode on
-	ShellBorder                  // composer rules in ! mode
-	DiffAddedBg                  // added line background
-	DiffAddedMarker              // + and line number of added lines
-	DiffAddedWord                // changed words in an added line
-	DiffRemovedBg                // removed line background
-	DiffRemovedMarker            // - and line number of removed lines
-	DiffRemovedWord              // changed words in a removed line
-	DiffContext                  // context lines
-	UserMessageBg                // band behind user prompts
-	SelectionBg                  // mouse selection, search match
-	SearchCurrent                // current search match
-	Stall                        // spinner when the stream stalls
-	CodeKeyword                  // syntax: keyword
-	CodeFunction                 // syntax: function name
-	CodeString                   // syntax: string literal
-	CodeNumber                   // syntax: number literal
-	CodeBuiltin                  // syntax: builtin / macro
-	CodeComment                  // syntax: comment
-	Heading1                     // # heading
-	Heading                      // ##..###### heading
-	Quote                        // blockquote text
+	Accent            Token = iota // logo, spinner glyph and verb
+	AccentShimmer                  // 3-cell sweep highlight
+	Text                           // body text (terminal default)
+	TextStrong                     // assistant ●, emphasis
+	Subtle                         // hints, summaries, footer, dim items
+	Rule                           // composer rules
+	RuleDashed                     // ╌ rules in panes
+	Suggestion                     // selected option, inline code
+	Link                           // OSC 8 links
+	Success                        // tool bullet ok, ✔
+	Error                          // tool bullet failed, errors
+	Warning                        // ⚠, needs-input
+	ModeAuto                       // ⏵⏵ auto mode on
+	ModeAcceptEdits                // ⏵⏵ accept edits on
+	ModePlan                       // ⏸ plan mode on
+	ModeManual                     // ⏸ manual mode on
+	ShellBorder                    // composer rules in ! mode
+	DiffAddedBg                    // added line background
+	DiffAddedMarker                // + and line number of added lines
+	DiffAddedWord                  // changed words in an added line
+	DiffRemovedBg                  // removed line background
+	DiffRemovedMarker              // - and line number of removed lines
+	DiffRemovedWord                // changed words in a removed line
+	DiffContext                    // context lines
+	UserMessageBg                  // band behind user prompts
+	SelectionBg                    // mouse selection, search match
+	SearchCurrent                  // current search match
+	Stall                          // spinner when the stream stalls
+	CodeKeyword                    // syntax: keyword
+	CodeFunction                   // syntax: function name
+	CodeString                     // syntax: string literal
+	CodeNumber                     // syntax: number literal
+	CodeBuiltin                    // syntax: builtin / macro
+	CodeComment                    // syntax: comment
+	Heading1                       // # heading
+	Heading                        // ##..###### heading
+	Quote                          // blockquote text
 	numTokens
 )
 

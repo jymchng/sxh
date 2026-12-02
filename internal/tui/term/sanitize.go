@@ -41,8 +41,11 @@ func Sanitize(s string, ctx SanitizeContext) string {
 	if isPlainASCII(s) && (ctx != Inline || !strings.Contains(s, "\n")) {
 		return s
 	}
-	if ctx == ToolOutput {
-		s = simulateCR(s)
+	if ctx == ToolOutput && strings.ContainsAny(s, "\r\b") {
+		// Escape sequences are dropped below anyway; remove them first so
+		// the overwrite simulation counts only visible runes (otherwise
+		// "\e[33mprogress\rdone" leaks the CSI's "m" into the result).
+		s = simulateCR(stripEscapes(s))
 	}
 	var b strings.Builder
 	b.Grow(len(s))
@@ -287,6 +290,23 @@ func skipEscape(rs []rune, i int) int {
 		}
 		return j
 	}
+}
+
+// stripEscapes removes every escape sequence from s (invalid UTF-8 becomes
+// U+FFFD, as in Sanitize).
+func stripEscapes(s string) string {
+	rs := decodeRunes(s)
+	var b strings.Builder
+	b.Grow(len(s))
+	for i := 0; i < len(rs); i++ {
+		switch rs[i] {
+		case 0x1b, 0x9b, 0x9d, 0x90, 0x98, 0x9e, 0x9f:
+			i = skipEscape(rs, i) - 1
+			continue
+		}
+		b.WriteRune(rs[i])
+	}
+	return b.String()
 }
 
 // escapeRunes renders an escape sequence visibly (Subject context).

@@ -263,15 +263,21 @@ func Load(path string) (*Theme, error) {
 			continue
 		}
 		sp = Spec{Bold: sj.Bold, Faint: sj.Faint, Italic: sj.Italic, Underline: sj.Underline, Reverse: sj.Reverse}
+		bad := false
 		if sj.FG != "" {
 			if sp.FG, err = ParseColor(sj.FG); err != nil {
 				problems = append(problems, fmt.Sprintf("%s.fg: %v", k, err))
+				bad = true
 			}
 		}
 		if sj.BG != "" {
 			if sp.BG, err = ParseColor(sj.BG); err != nil {
 				problems = append(problems, fmt.Sprintf("%s.bg: %v", k, err))
+				bad = true
 			}
+		}
+		if bad { // like a bad string colour: keep the base style
+			continue
 		}
 		ov[tok] = sp
 	}

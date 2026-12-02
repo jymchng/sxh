@@ -38,7 +38,7 @@ type Region struct {
 // total.
 func Allocate(total int, regions []Region) []int {
 	out := make([]int, len(regions))
-	left := total
+	left := max(total, 0) // a negative total must not yield negative heights
 	for i, r := range regions {
 		m := r.Min
 		if m > left {

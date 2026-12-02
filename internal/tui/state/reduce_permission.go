@@ -123,8 +123,10 @@ func reducePermission(s *Session, e Event) Change {
 	if p.State != "" && st != ApprovalPending {
 		st = p.State
 	}
-	// Never reopen a decided approval (requested is republished on restart).
-	if old := s.approvals[id]; old != nil && !old.Pending() && st == ApprovalPending {
+	// Never reopen a decided approval (requested is republished on
+	// restart), and the first decision wins: a stray expiry after an
+	// approval does not rewrite it.
+	if old := s.approvals[id]; old != nil && !old.Pending() && (st == ApprovalPending || st != old.State) {
 		return Change{}
 	}
 	a.State = st
@@ -139,8 +141,7 @@ func reducePermission(s *Session, e Event) Change {
 	if a.CreatedAt.IsZero() {
 		a.CreatedAt = e.At()
 	}
-	if st != ApprovalPending && a.ResolvedAt == nil {
-		at := e.At()
+	if at := e.At(); st != ApprovalPending && a.ResolvedAt == nil && !at.IsZero() {
 		a.ResolvedAt = &at
 	}
 	a.UpdatedAt = e.At()

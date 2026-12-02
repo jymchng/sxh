@@ -1,7 +1,6 @@
 package term
 
 import (
-	"encoding/base64"
 	"errors"
 	"fmt"
 	"os"
@@ -86,8 +85,9 @@ func SanitizeTitle(s string) string {
 }
 
 // OSC52 returns the escape sequence that sets the system clipboard to s.
+// ansi.SetSystemClipboard base64-encodes the payload itself.
 func OSC52(s string) string {
-	return ansi.SetSystemClipboard(base64.StdEncoding.EncodeToString([]byte(s)))
+	return ansi.SetSystemClipboard(s)
 }
 
 // ErrNoClipboardTool is returned when no native clipboard tool exists.

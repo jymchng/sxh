@@ -1,5 +1,7 @@
 package state
 
+import "unicode/utf8"
+
 // Tool execution audit events and live tool output.
 
 func init() {
@@ -123,7 +125,12 @@ func reduceToolOutput(s *Session, e Event) Change {
 	st := s.tool(p.CallID)
 	st.Tail += p.Chunk
 	if len(st.Tail) > TailCap {
-		st.Tail = st.Tail[len(st.Tail)-TailCap:]
+		cut := len(st.Tail) - TailCap
+		// Do not start the kept tail inside a multi-byte rune.
+		for i := 0; i < utf8.UTFMax && cut < len(st.Tail) && !utf8.RuneStart(st.Tail[cut]); i++ {
+			cut++
+		}
+		st.Tail = st.Tail[cut:]
 	}
 	if call := s.calls[p.CallID]; call != nil {
 		s.Touch(call)

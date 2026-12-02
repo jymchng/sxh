@@ -82,6 +82,9 @@ type FrameMsg struct {
 
 // Ticker arms at most one pending tick at a time.
 type Ticker struct {
+	// Schedule replaces tea.Tick (tests drive frames from a fake clock).
+	Schedule func(time.Duration, func(time.Time) tea.Msg) tea.Cmd
+
 	gen     int
 	pending bool
 	due     time.Time
@@ -107,7 +110,11 @@ func (t *Ticker) Arm(now, deadline time.Time) tea.Cmd {
 	t.pending = true
 	t.due = deadline
 	gen := t.gen
-	return tea.Tick(deadline.Sub(now), func(at time.Time) tea.Msg { return FrameMsg{Gen: gen, At: at} })
+	sched := t.Schedule
+	if sched == nil {
+		sched = tea.Tick
+	}
+	return sched(deadline.Sub(now), func(at time.Time) tea.Msg { return FrameMsg{Gen: gen, At: at} })
 }
 
 // Accept reports whether m is the current tick and clears the pending flag.
@@ -266,14 +273,14 @@ func FormatElapsed(d time.Duration) string {
 
 // FormatTokens renders 172, 1.8k, 496.6k, 1.2m (".0" trimmed).
 func FormatTokens(n int64) string {
-	switch {
-	case n < 1000:
+	if n < 1000 {
 		return fmt.Sprintf("%d", n)
-	case n < 1_000_000:
-		return trimZero(fmt.Sprintf("%.1f", float64(n)/1000)) + "k"
-	default:
-		return trimZero(fmt.Sprintf("%.1f", float64(n)/1_000_000)) + "m"
 	}
+	// 999_950.. rounds to "1000.0": show it as 1m, not 1000k.
+	if k := fmt.Sprintf("%.1f", float64(n)/1000); n < 1_000_000 && k != "1000.0" {
+		return trimZero(k) + "k"
+	}
+	return trimZero(fmt.Sprintf("%.1f", float64(n)/1_000_000)) + "m"
 }
 
 func trimZero(s string) string {
