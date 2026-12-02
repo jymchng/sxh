@@ -1,0 +1,216 @@
+package server
+
+import (
+	"context"
+	"encoding/json"
+
+	"github.com/sxh-io/sxh/internal/domain/attachment"
+	"github.com/sxh-io/sxh/internal/history"
+	"github.com/sxh-io/sxh/internal/protocol/dto"
+	"github.com/sxh-io/sxh/internal/protocol/jsonrpc"
+	"github.com/sxh-io/sxh/internal/protocol/methods"
+)
+
+// History routes (BE-B): compaction, context accounting, fork, rewind,
+// checkpoints, changes, export and side questions. See
+// docs/protocol/history.md.
+
+func init() {
+	RegisterRoutes("history", historyRoutes)
+	RegisterFeatures(
+		"compaction", "auto_compaction", "context_accounting",
+		"session_fork", "session_rewind", "file_snapshots", "session_changes", "session_export",
+		"side_query",
+	)
+}
+
+func historyRoutes(s *Server) []RouteSpec {
+	ctl := attachment.Controller
+	// with wraps a handler that needs the history module.
+	with := func(h func(ctx context.Context, m *history.Module, params json.RawMessage) (any, *jsonrpc.Error)) func(context.Context, json.RawMessage) (any, *jsonrpc.Error) {
+		return func(ctx context.Context, params json.RawMessage) (any, *jsonrpc.Error) {
+			m, e := historyModule(s)
+			if e != nil {
+				return nil, e
+			}
+			return h(ctx, m, params)
+		}
+	}
+	return []RouteSpec{
+		{Method: methods.SessionCompact, Role: ctl, Session: SessionParam, Handler: with(func(ctx context.Context, m *history.Module, params json.RawMessage) (any, *jsonrpc.Error) {
+			var p struct {
+				SessionID      string `json:"session_id"`
+				Instructions   string `json:"instructions"`
+				IdempotencyKey string `json:"idempotency_key"`
+				FromTurnID     string `json:"from_turn_id"`
+				UpToTurnID     string `json:"up_to_turn_id"`
+			}
+			if e := DecodeParams(params, &p); e != nil {
+				return nil, e
+			}
+			tr, err := m.Compact(ctx, history.CompactOptions{
+				SessionID: p.SessionID, Instructions: p.Instructions, IdempotencyKey: p.IdempotencyKey,
+				FromTurnID: p.FromTurnID, UpToTurnID: p.UpToTurnID,
+			})
+			if err != nil {
+				return nil, historyErr(err)
+			}
+			return dto.FromTurn(tr), nil
+		})},
+		{Method: methods.SessionContext, Handler: with(func(ctx context.Context, m *history.Module, params json.RawMessage) (any, *jsonrpc.Error) {
+			p, e := sessionParams(params)
+			if e != nil {
+				return nil, e
+			}
+			rep, err := m.Context(ctx, p.SessionID)
+			if err != nil {
+				return nil, historyErr(err)
+			}
+			return rep, nil
+		})},
+		{Method: methods.SessionFork, Role: ctl, Transport: ctl, Session: SessionParam, Handler: with(func(ctx context.Context, m *history.Module, params json.RawMessage) (any, *jsonrpc.Error) {
+			var p struct {
+				SessionID string `json:"session_id"`
+				AtTurnID  string `json:"at_turn_id"`
+				Position  string `json:"position"`
+				Name      string `json:"name"`
+			}
+			if e := DecodeParams(params, &p); e != nil {
+				return nil, e
+			}
+			res, err := m.Fork(ctx, history.ForkOptions{SessionID: p.SessionID, AtTurnID: p.AtTurnID, Position: p.Position, Name: p.Name})
+			if err != nil {
+				return nil, historyErr(err)
+			}
+			return dto.FromSession(res.Session), nil
+		})},
+		{Method: methods.SessionRewind, Role: ctl, Session: SessionParam, Handler: with(func(ctx context.Context, m *history.Module, params json.RawMessage) (any, *jsonrpc.Error) {
+			var p struct {
+				SessionID string `json:"session_id"`
+				ToTurnID  string `json:"to_turn_id"`
+				Mode      string `json:"mode"`
+				Position  string `json:"position"`
+				Force     bool   `json:"force"`
+				DryRun    bool   `json:"dry_run"`
+			}
+			if e := DecodeParams(params, &p); e != nil {
+				return nil, e
+			}
+			res, err := m.Rewind(ctx, history.RewindOptions{
+				SessionID: p.SessionID, ToTurnID: p.ToTurnID, Mode: p.Mode, Position: p.Position,
+				Force: p.Force, DryRun: p.DryRun, By: ClientIDFrom(ctx),
+			})
+			if err != nil {
+				return nil, historyErr(err)
+			}
+			return res, nil
+		})},
+		{Method: methods.SessionUnrewind, Role: ctl, Session: SessionParam, Handler: with(func(ctx context.Context, m *history.Module, params json.RawMessage) (any, *jsonrpc.Error) {
+			var p struct {
+				SessionID string `json:"session_id"`
+				RewindID  string `json:"rewind_id"`
+			}
+			if e := DecodeParams(params, &p); e != nil {
+				return nil, e
+			}
+			n, err := m.Unrewind(ctx, p.SessionID, p.RewindID, ClientIDFrom(ctx))
+			if err != nil {
+				return nil, historyErr(err)
+			}
+			return map[string]any{"rewind_id": p.RewindID, "items_restored": n}, nil
+		})},
+		{Method: methods.SessionCheckpoints, Handler: with(func(ctx context.Context, m *history.Module, params json.RawMessage) (any, *jsonrpc.Error) {
+			p, e := sessionParams(params)
+			if e != nil {
+				return nil, e
+			}
+			cps, err := m.Checkpoints(ctx, p.SessionID)
+			if err != nil {
+				return nil, historyErr(err)
+			}
+			list := make([]map[string]any, 0, len(cps))
+			for _, c := range cps {
+				files, bad := c.FilesChanged, c.Unrestorable
+				if files == nil {
+					files = []string{}
+				}
+				if bad == nil {
+					bad = []string{}
+				}
+				list = append(list, map[string]any{
+					"turn_id": c.TurnID, "input": c.Input, "input_preview": c.InputPreview, "source": c.Source,
+					"status": c.Status, "has_prompt": c.HasPrompt, "first_seq": c.FirstSeq, "last_seq": c.LastSeq,
+					"files_changed": files, "unrestorable": bad, "created_at": c.CreatedAt,
+				})
+			}
+			return map[string]any{"checkpoints": list}, nil
+		})},
+		{Method: methods.SessionChanges, Handler: with(func(ctx context.Context, m *history.Module, params json.RawMessage) (any, *jsonrpc.Error) {
+			var p struct {
+				SessionID    string `json:"session_id"`
+				TurnID       string `json:"turn_id"`
+				Diff         bool   `json:"diff"`
+				ContextLines int    `json:"context_lines"`
+			}
+			if e := DecodeParams(params, &p); e != nil {
+				return nil, e
+			}
+			turns, err := m.Changes(ctx, history.ChangesOptions{SessionID: p.SessionID, TurnID: p.TurnID, Diff: p.Diff, ContextLines: p.ContextLines})
+			if err != nil {
+				return nil, historyErr(err)
+			}
+			return map[string]any{"turns": turns}, nil
+		})},
+		{Method: methods.SessionExport, Handler: with(func(ctx context.Context, m *history.Module, params json.RawMessage) (any, *jsonrpc.Error) {
+			var p struct {
+				SessionID     string `json:"session_id"`
+				Format        string `json:"format"`
+				IncludeTools  *bool  `json:"include_tools"`
+				MaxToolOutput int    `json:"max_tool_output"`
+			}
+			if e := DecodeParams(params, &p); e != nil {
+				return nil, e
+			}
+			if p.Format == "" {
+				p.Format = history.FormatMarkdown
+			}
+			content, n, err := m.Export(ctx, p.SessionID, history.ExportOptions{
+				Format: p.Format, OmitTools: p.IncludeTools != nil && !*p.IncludeTools, MaxToolOutput: p.MaxToolOutput,
+			})
+			if err != nil {
+				return nil, historyErr(err)
+			}
+			return map[string]any{"format": p.Format, "content": content, "items": n}, nil
+		})},
+		{Method: methods.SessionSideQuery, Role: ctl, Session: SessionParam, Concurrent: true, Handler: with(func(ctx context.Context, m *history.Module, params json.RawMessage) (any, *jsonrpc.Error) {
+			var p struct {
+				SessionID string `json:"session_id"`
+				Question  string `json:"question"`
+				QueryID   string `json:"query_id"`
+			}
+			if e := DecodeParams(params, &p); e != nil {
+				return nil, e
+			}
+			res, err := m.SideQuery(ctx, history.SideQueryOptions{
+				SessionID: p.SessionID, Question: p.Question, QueryID: p.QueryID, ClientID: ClientIDFrom(ctx),
+			})
+			if err != nil {
+				return nil, historyErr(err)
+			}
+			return res, nil
+		})},
+		{Method: methods.SessionSideQueryCancel, Role: ctl, Session: SessionParam, Handler: with(func(ctx context.Context, m *history.Module, params json.RawMessage) (any, *jsonrpc.Error) {
+			var p struct {
+				SessionID string `json:"session_id"`
+				QueryID   string `json:"query_id"`
+			}
+			if e := DecodeParams(params, &p); e != nil {
+				return nil, e
+			}
+			if p.QueryID == "" {
+				return nil, jsonrpc.InvalidParams("query_id is required")
+			}
+			return map[string]any{"cancelled": m.CancelSideQuery(p.SessionID, p.QueryID)}, nil
+		})},
+	}
+}
