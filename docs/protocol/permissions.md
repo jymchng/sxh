@@ -221,8 +221,9 @@ The decision, the grant (with `permission.grant_added`) and the mode change
 (with `session.config_changed {changed: {permission_mode}, by}`) are committed
 in one transaction, serialized with the session's other updates. Result: the
 approval with `applied`. A `session` grant's rule lasts as long as the
-session; a `workspace` grant applies to every session with the same workspace
-path and survives restarts. A request on a protected or critical path, or a
+session (`session.delete` removes it); a `workspace` grant applies to every
+session with the same workspace path and survives restarts and the deletion
+of the session it was created through. A request on a protected or critical path, or a
 high-risk command, offers `once` only.
 
 Errors: `-32602` invalid `scope`, `rule` or `then_mode`, or a scope the request
@@ -395,8 +396,8 @@ t, ok := app.Module("trust").(interface {
 ## Not implemented
 
 - Editing a request before approving it (amend the command, PERM-05).
-- Working-directory roots (`--add-dir`, PERM-16) and OS-level sandboxing of
-  shell commands (PERM-17). Shell rules match text and are not a security
-  boundary.
+- OS-level sandboxing of shell commands (PERM-17). Shell rules match text
+  and are not a security boundary. (Working-directory roots are the
+  workspace area's `session.add_dir`.)
 - Project permission files (`.sxh/permissions.json`) are listed by
   `workspace.trust.get` but not loaded as rules yet.

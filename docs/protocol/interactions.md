@@ -44,7 +44,8 @@ Other endings:
 | `permissions.interaction_timeout` elapsed | `EXPIRED`, reason `timeout` | continues; the tool tells the model nobody answered |
 
 After a restart nothing waits any more: answering the cancelled interaction is
-a conflict, and the session accepts new turns.
+a conflict, and the session accepts new turns. `session.delete` removes the
+session's interactions (its plan file stays under `<data_dir>/plans`).
 
 ## Tools
 
