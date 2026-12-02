@@ -88,7 +88,7 @@ func inspectTool(s *state.Session, call *state.Item) toolView {
 }
 
 // resultExitCode reads the optional exit_code of a tool_result item.
-func resultExitCode(it *state.Item) *int {
+func decodeExitCode(it *state.Item) *int {
 	var c struct {
 		ExitCode *int `json:"exit_code"`
 		Output   struct {

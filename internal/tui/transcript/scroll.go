@@ -74,8 +74,13 @@ func (m *Model) PlainText(s *state.Session, w int, o Options) string {
 	tmp.rebuild()
 	var b strings.Builder
 	for i := range tmp.blocks {
-		for off, n := 0, tmp.slot(i); off < n; off++ {
-			b.WriteString(strings.TrimRight(ansi.Strip(tmp.slotLine(i, off)), " "))
+		ls := tmp.lines(i) // once per block: the cache key is not free
+		if len(ls) == 0 {
+			continue
+		}
+		b.WriteString(strings.Repeat("\n", tmp.gapBefore(i)))
+		for _, l := range ls {
+			b.WriteString(strings.TrimRight(ansi.Strip(l), " "))
 			b.WriteByte('\n')
 		}
 	}

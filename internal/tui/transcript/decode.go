@@ -29,6 +29,7 @@ type callDecode struct {
 type resultDecode struct {
 	callID, output string
 	isErr          bool
+	exitCode       *int
 }
 
 const decodeCacheMax = 8192
@@ -61,12 +62,22 @@ func toolCall(it *state.Item) (callID, name string, args json.RawMessage) {
 
 // toolResult is it.ToolResult(), memoised.
 func toolResult(it *state.Item) (callID, output string, isErr bool) {
+	d := resultOf(it)
+	return d.callID, d.output, d.isErr
+}
+
+// resultExitCode is the exit code a tool result reports (nil if none),
+// memoised with the result decode.
+func resultExitCode(it *state.Item) *int { return resultOf(it).exitCode }
+
+func resultOf(it *state.Item) resultDecode {
 	k := keyOf(it)
 	decodes.Lock()
 	d, ok := decodes.results[k]
 	decodes.Unlock()
 	if !ok {
 		d.callID, d.output, d.isErr = it.ToolResult()
+		d.exitCode = decodeExitCode(it)
 		decodes.Lock()
 		if len(decodes.results) >= decodeCacheMax {
 			clear(decodes.results)
@@ -74,7 +85,7 @@ func toolResult(it *state.Item) (callID, output string, isErr bool) {
 		decodes.results[k] = d
 		decodes.Unlock()
 	}
-	return d.callID, d.output, d.isErr
+	return d
 }
 
 // capBytes cuts s to at most n bytes at a rune boundary, reporting
