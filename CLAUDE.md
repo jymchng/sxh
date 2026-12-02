@@ -55,5 +55,7 @@ These rules apply to every human or AI contributor, including subagents.
   from a Rust-era project: its "sxh today" columns do not describe this Go
   repository).
 - Live LLM testing: OpenAI-compatible gateway `http://localhost:4000/v1`,
-  model `gpt-6-luna` (any dummy API key). Terminal tests use tmux with
-  `tmux -S <short private socket path>` (`tmux -L` fails on this machine).
+  model `gpt-6-luna` (any dummy API key). End-to-end terminal tests use **tmux**
+  as a first-class backend (`make tui-e2e-tmux`), with
+  `tmux -S <short private socket path>` (`tmux -L` fails on this machine);
+  a `creack/pty` + `x/vt` backend runs the same scenarios faster.
