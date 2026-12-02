@@ -232,3 +232,74 @@ func TestGoalRepo(t *testing.T) {
 		t.Fatalf("after delete: %v", err)
 	}
 }
+
+func TestNoticeRepoTakeOnce(t *testing.T) {
+	db := openTestDB(t)
+	ctx := context.Background()
+	sid, other := e1Session(t, db), e1Session(t, db)
+	repo := NoticeRepo{}
+	now := time.Now().UTC()
+	for _, n := range []struct{ sid, text string }{{sid, "first"}, {other, "elsewhere"}, {sid, "second"}} {
+		if err := repo.AddTx(ctx, db.SQL(), n.sid, procs.NoticeLost, n.text, now); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if n, err := repo.CountHeldTx(ctx, db.SQL(), sid); err != nil || n != 2 {
+		t.Fatalf("held = %d, %v", n, err)
+	}
+	var got []string
+	if err := db.WithTx(ctx, func(tx *Tx) error {
+		var err error
+		got, err = repo.TakeTx(ctx, tx, sid, now)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(got, []string{"first", "second"}) {
+		t.Fatalf("take = %v", got)
+	}
+	again, err := repo.TakeTx(ctx, db.SQL(), sid, now)
+	if err != nil || len(again) != 0 {
+		t.Fatalf("second take = %v, %v", again, err)
+	}
+	if n, _ := repo.CountHeldTx(ctx, db.SQL(), other); n != 1 {
+		t.Fatalf("other session's notice was taken")
+	}
+}
+
+func TestE1RowsCascadeWithSession(t *testing.T) {
+	db := openTestDB(t)
+	ctx := context.Background()
+	sid := e1Session(t, db)
+	now := time.Now().UTC()
+	if err := db.WithTx(ctx, func(tx *Tx) error {
+		if err := (ProcessRepo{}).InsertTx(ctx, tx, &procs.Process{ID: "prc_c", SessionID: sid, Command: "true", Cwd: "/",
+			StartedBy: procs.StartedByUser, Status: procs.StatusExited, LogPath: "x", StartedAt: now}); err != nil {
+			return err
+		}
+		if err := (MonitorRepo{}).InsertTx(ctx, tx, &procs.Monitor{ID: "mon_c", SessionID: sid, ProcessID: "prc_c",
+			Description: "d", State: procs.MonitorEnded, CreatedAt: now}); err != nil {
+			return err
+		}
+		if err := (ScheduleRepo{}).InsertTx(ctx, tx, &scheduler.Schedule{ID: "sch_c", SessionID: sid, Prompt: "p",
+			Kind: scheduler.KindRecurring, IntervalMS: 60000, Enabled: true, CreatedBy: scheduler.CreatedByUser,
+			CreatedAt: now, UpdatedAt: now}); err != nil {
+			return err
+		}
+		if err := (GoalRepo{}).PutTx(ctx, tx, &goals.Goal{SessionID: sid, Condition: "c", MaxIterations: 1, SetAt: now, UpdatedAt: now}); err != nil {
+			return err
+		}
+		if err := (NoticeRepo{}).AddTx(ctx, tx, sid, procs.NoticeStopped, "n", now); err != nil {
+			return err
+		}
+		return SessionRepo{}.DeleteTx(ctx, tx, sid)
+	}); err != nil {
+		t.Fatalf("deleting a session with BE-E1 rows: %v", err)
+	}
+	for _, table := range []string{"processes", "monitors", "schedules", "goals", "agent_notices"} {
+		var n int
+		if err := db.SQL().QueryRowContext(ctx, `SELECT COUNT(*) FROM `+table).Scan(&n); err != nil || n != 0 {
+			t.Fatalf("%s: %d rows left (%v)", table, n, err)
+		}
+	}
+}

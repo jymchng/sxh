@@ -28,7 +28,8 @@ type ForegroundSpec struct {
 	// It must not block; p must not be retained.
 	OnOutput func(stream string, p []byte)
 	// AutoBackgroundAfter promotes the run to the background instead of
-	// waiting further once it has run this long. 0 disables.
+	// waiting further once it has run this long; a value >= Timeout
+	// promotes it at the timeout instead of killing it. 0 disables.
 	AutoBackgroundAfter time.Duration
 }
 
@@ -186,6 +187,13 @@ func (m *Manager) RunForeground(ctx context.Context, spec ForegroundSpec) (Foreg
 				isAuto = true
 			}
 		case <-timeout.C:
+			if promotable && spec.AutoBackgroundAfter >= spec.Timeout {
+				// Background instead of killing at the timeout.
+				if _, err := m.promote(p, "auto_background"); err == nil {
+					isAuto = true
+					continue // fg.promoted is closed: returns backgrounded
+				}
+			}
 			if kill() {
 				return backgrounded(isAuto), nil
 			}

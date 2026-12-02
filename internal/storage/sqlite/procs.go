@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/sxh-io/sxh/internal/procs"
 )
@@ -223,4 +224,63 @@ func procBoolInt(b bool) int {
 		return 1
 	}
 	return 0
+}
+
+// NoticeRepo persists notices held for a session's agent (migration
+// 0010, table agent_notices).
+type NoticeRepo struct{}
+
+// AddTx holds a notice.
+func (NoticeRepo) AddTx(ctx context.Context, r Runner, sessionID, kind, text string, at time.Time) error {
+	if _, err := r.ExecContext(ctx, `INSERT INTO agent_notices (session_id, kind, text, created_at) VALUES(?,?,?,?)`,
+		sessionID, kind, text, nano(at)); err != nil {
+		return fmt.Errorf("sqlite: hold notice: %w", err)
+	}
+	return nil
+}
+
+// TakeTx returns the session's held notices oldest first and marks them
+// delivered at at. Run it in a transaction so each notice is handed out
+// once.
+func (NoticeRepo) TakeTx(ctx context.Context, r Runner, sessionID string, at time.Time) ([]string, error) {
+	rows, err := r.QueryContext(ctx, `SELECT id, text FROM agent_notices
+		WHERE session_id=? AND delivered_at IS NULL ORDER BY id`, sessionID)
+	if err != nil {
+		return nil, fmt.Errorf("sqlite: held notices: %w", err)
+	}
+	var (
+		ids   []int64
+		texts []string
+	)
+	for rows.Next() {
+		var id int64
+		var text string
+		if err := rows.Scan(&id, &text); err != nil {
+			rows.Close()
+			return nil, fmt.Errorf("sqlite: scan notice: %w", err)
+		}
+		ids, texts = append(ids, id), append(texts, text)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	for _, id := range ids {
+		if _, err := r.ExecContext(ctx, `UPDATE agent_notices SET delivered_at=? WHERE id=?`, nano(at), id); err != nil {
+			return nil, fmt.Errorf("sqlite: deliver notice: %w", err)
+		}
+	}
+	return texts, nil
+}
+
+// CountHeldTx counts the session's held (undelivered) notices.
+func (NoticeRepo) CountHeldTx(ctx context.Context, r Runner, sessionID string) (int, error) {
+	var n int
+	err := r.QueryRowContext(ctx, `SELECT COUNT(*) FROM agent_notices WHERE session_id=? AND delivered_at IS NULL`, sessionID).Scan(&n)
+	if err != nil {
+		return 0, fmt.Errorf("sqlite: count notices: %w", err)
+	}
+	return n, nil
 }

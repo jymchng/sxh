@@ -770,9 +770,15 @@ func TestAutoBackground(t *testing.T) {
 		SessionID: "ses_1", CallID: "call_a", Command: "echo early; sleep 30", Cwd: h.dir,
 		Timeout: 10 * time.Second, AutoBackgroundAfter: 150 * time.Millisecond,
 	})
-	if err != nil || res.Backgrounded == nil || !res.Auto || res.TimedOut || string(res.Stdout) != "early\n" {
+	// Stdout holds what was captured before the promotion ("" when the
+	// shell was slow to start); the log always has all of it.
+	if err != nil || res.Backgrounded == nil || !res.Auto || res.TimedOut || !strings.HasPrefix("early\n", string(res.Stdout)) {
 		t.Fatalf("auto background: %+v %v", res, err)
 	}
+	eventually(t, "the output in the process log", func() bool {
+		c, _, err := h.m.Logs(context.Background(), res.Backgrounded.ID, LogsRequest{})
+		return err == nil && string(c.Chunk) == "early\n"
+	})
 	if _, err := h.m.Stop(context.Background(), res.Backgrounded.ID, "KILL", ""); err != nil {
 		t.Fatal(err)
 	}

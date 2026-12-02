@@ -567,6 +567,25 @@ func (m *Manager) StopMonitor(ctx context.Context, id, detail string) (*Monitor,
 	return &rec, nil
 }
 
+// StopMonitorByUser stops a monitor on a user's request (monitor.stop)
+// and, when it was active, holds a notice for the agent: the stop itself
+// starts no turn.
+func (m *Manager) StopMonitorByUser(ctx context.Context, id string) (*Monitor, error) {
+	before, err := m.GetMonitor(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	rec, err := m.StopMonitor(ctx, id, "stopped by user")
+	if err != nil {
+		return nil, err
+	}
+	if before.State == MonitorActive {
+		m.AddNotice(ctx, rec.SessionID, NoticeStopped, fmt.Sprintf(
+			"[process manager] The user stopped monitor %s %q. It delivers nothing more.", rec.ID, rec.Description))
+	}
+	return rec, nil
+}
+
 // MonitorsOfProcess returns the active monitors watching a process.
 func (m *Manager) MonitorsOfProcess(processID string) []Monitor {
 	var out []Monitor

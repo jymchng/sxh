@@ -14,6 +14,7 @@ import (
 	"sync"
 	"syscall"
 	"time"
+	"unicode/utf8"
 
 	"github.com/sxh-io/sxh/internal/domain"
 	"github.com/sxh-io/sxh/internal/execution"
@@ -666,6 +667,9 @@ func (m *Manager) Logs(ctx context.Context, id string, req LogsRequest) (chunk L
 		} else {
 			chunk, err = p.log.read(req.Offset, req.MaxBytes)
 		}
+		if !exited || chunk.NextOffset < chunk.End {
+			trimPartialRune(&chunk)
+		}
 		return chunk, exited && chunk.NextOffset >= chunk.End, err
 	}
 	rec, err := m.deps.Store.GetProcess(ctx, id)
@@ -678,7 +682,27 @@ func (m *Manager) Logs(ctx context.Context, id string, req LogsRequest) (chunk L
 	} else {
 		chunk, err = readLogFile(rec.LogPath, base, req.Offset, req.MaxBytes)
 	}
+	if !rec.Status.Terminal() || chunk.NextOffset < chunk.End {
+		trimPartialRune(&chunk)
+	}
 	return chunk, rec.Status.Terminal() && chunk.NextOffset >= chunk.End, err
+}
+
+// trimPartialRune drops an incomplete UTF-8 sequence at the end of a
+// chunk that is followed by more output, so a multi-byte character is
+// never split across two reads. The chunk keeps at least one byte.
+func trimPartialRune(c *LogChunk) {
+	b := c.Chunk
+	for i := len(b) - 1; i > 0 && i >= len(b)-utf8.UTFMax; i-- {
+		if !utf8.RuneStart(b[i]) {
+			continue
+		}
+		if !utf8.FullRune(b[i:]) {
+			c.NextOffset -= int64(len(b) - i)
+			c.Chunk = b[:i]
+		}
+		return
+	}
 }
 
 // Stop asks a process to end: signal (default TERM) to its process group,
@@ -777,7 +801,35 @@ const (
 	NoticeLost     = "lost"
 	NoticeShutdown = "daemon_shutdown"
 	NoticeStopped  = "stopped"
+	// NoticeDequeued holds an automatic input that was still queued when
+	// the daemon stopped (it is not run after the restart).
+	NoticeDequeued = "dequeued"
+	// NoticeMissed holds a scheduled wake-up that came due while the
+	// daemon was down.
+	NoticeMissed = "missed"
 )
+
+// StopByUser stops a process on a user's request (process.stop). When
+// the process was running and the agent (or one of its monitors) started
+// it, or it notifies on exit, a notice is held so
+// the agent learns of it with the next user-initiated turn (a stop never
+// starts a turn of its own).
+func (m *Manager) StopByUser(ctx context.Context, id, signal string) (*Process, error) {
+	before, err := m.Get(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	rec, err := m.Stop(ctx, id, signal, "stopped by user")
+	if err != nil {
+		return nil, err
+	}
+	if before.Status == StatusRunning && (before.StartedBy != StartedByUser || before.NotifyOnExit) {
+		m.AddNotice(ctx, rec.SessionID, NoticeStopped, fmt.Sprintf(
+			"[process manager] The user stopped background process %s%s (%s). Its log is kept: read it with process_output.",
+			rec.ID, quotedName(rec.Name), oneLine(rec.Command, 200)))
+	}
+	return rec, nil
+}
 
 // AddNotice durably holds a notice for the session's agent that must
 // not start a turn of its own: work lost in a daemon restart, or a task
