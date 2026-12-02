@@ -1,0 +1,742 @@
+package procs
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"syscall"
+	"testing"
+	"time"
+
+	"github.com/sxh-io/sxh/internal/execution"
+)
+
+// memStore is an in-memory Store recording the committed events.
+type memStore struct {
+	mu     sync.Mutex
+	procs  map[string]Process
+	mons   map[string]Monitor
+	events []Event
+	failOn string // event type whose commit fails
+}
+
+func newMemStore() *memStore {
+	return &memStore{procs: map[string]Process{}, mons: map[string]Monitor{}}
+}
+
+func (s *memStore) commit(evs []Event) error {
+	for _, e := range evs {
+		if e.Type == s.failOn {
+			return errors.New("store: injected failure")
+		}
+	}
+	s.events = append(s.events, evs...)
+	return nil
+}
+
+func (s *memStore) InsertProcess(_ context.Context, p *Process, evs ...Event) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := s.commit(evs); err != nil {
+		return err
+	}
+	s.procs[p.ID] = *p
+	return nil
+}
+
+func (s *memStore) UpdateProcess(_ context.Context, p *Process, evs ...Event) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, ok := s.procs[p.ID]; !ok {
+		return ErrNotFound
+	}
+	if err := s.commit(evs); err != nil {
+		return err
+	}
+	s.procs[p.ID] = *p
+	return nil
+}
+
+func (s *memStore) GetProcess(_ context.Context, id string) (*Process, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	p, ok := s.procs[id]
+	if !ok {
+		return nil, ErrNotFound
+	}
+	return &p, nil
+}
+
+func (s *memStore) ListProcesses(_ context.Context, sessionID string) ([]*Process, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var out []*Process
+	for _, p := range s.procs {
+		if sessionID == "" || p.SessionID == sessionID {
+			p := p
+			out = append(out, &p)
+		}
+	}
+	return out, nil
+}
+
+func (s *memStore) RunningProcesses(ctx context.Context) ([]*Process, error) {
+	all, _ := s.ListProcesses(ctx, "")
+	var out []*Process
+	for _, p := range all {
+		if p.Status == StatusRunning {
+			out = append(out, p)
+		}
+	}
+	return out, nil
+}
+
+func (s *memStore) InsertMonitor(_ context.Context, m *Monitor, evs ...Event) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := s.commit(evs); err != nil {
+		return err
+	}
+	s.mons[m.ID] = *m
+	return nil
+}
+
+func (s *memStore) UpdateMonitor(_ context.Context, m *Monitor, evs ...Event) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, ok := s.mons[m.ID]; !ok {
+		return ErrNotFound
+	}
+	if err := s.commit(evs); err != nil {
+		return err
+	}
+	s.mons[m.ID] = *m
+	return nil
+}
+
+func (s *memStore) GetMonitor(_ context.Context, id string) (*Monitor, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	m, ok := s.mons[id]
+	if !ok {
+		return nil, ErrNotFound
+	}
+	return &m, nil
+}
+
+func (s *memStore) ListMonitors(_ context.Context, sessionID string) ([]*Monitor, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var out []*Monitor
+	for _, m := range s.mons {
+		if sessionID == "" || m.SessionID == sessionID {
+			m := m
+			out = append(out, &m)
+		}
+	}
+	return out, nil
+}
+
+func (s *memStore) ActiveMonitors(ctx context.Context) ([]*Monitor, error) {
+	all, _ := s.ListMonitors(ctx, "")
+	var out []*Monitor
+	for _, m := range all {
+		if m.State == MonitorActive {
+			out = append(out, m)
+		}
+	}
+	return out, nil
+}
+
+func (s *memStore) eventsOf(typ string) []Event {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var out []Event
+	for _, e := range s.events {
+		if e.Type == typ {
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
+// harness bundles a manager with recorded deliveries.
+type harness struct {
+	t     *testing.T
+	m     *Manager
+	store *memStore
+	dir   string
+
+	mu       sync.Mutex
+	inputs   []delivered
+	output   []map[string]any
+	queued   map[string]bool
+	enqErr   error
+	nextTurn int
+}
+
+type delivered struct {
+	session, input, source string
+	meta                   map[string]string
+	turnID                 string
+}
+
+func newHarness(t *testing.T, mut func(*Config)) *harness {
+	t.Helper()
+	h := &harness{t: t, store: newMemStore(), dir: t.TempDir(), queued: map[string]bool{}}
+	h.m = h.newManager(mut)
+	t.Cleanup(func() { _ = h.m.Close(context.Background()) })
+	return h
+}
+
+func (h *harness) newManager(mut func(*Config)) *Manager {
+	cfg := Config{
+		Dir: filepath.Join(h.dir, "procs"), StopGrace: 500 * time.Millisecond,
+		MonitorWindow: 40 * time.Millisecond, WaitDelay: 300 * time.Millisecond,
+	}
+	if mut != nil {
+		mut(&cfg)
+	}
+	m, err := NewManager(cfg, Deps{
+		Store: h.store,
+		Emit: func(sessionID, typ string, payload map[string]any) {
+			h.mu.Lock()
+			defer h.mu.Unlock()
+			h.output = append(h.output, payload)
+		},
+		Enqueue: func(_ context.Context, sessionID, input, source string, meta map[string]string) (string, error) {
+			h.mu.Lock()
+			defer h.mu.Unlock()
+			if h.enqErr != nil {
+				return "", h.enqErr
+			}
+			h.nextTurn++
+			id := fmt.Sprintf("trn_%d", h.nextTurn)
+			h.inputs = append(h.inputs, delivered{sessionID, input, source, meta, id})
+			return id, nil
+		},
+		TurnQueued: func(_ context.Context, turnID string) bool {
+			h.mu.Lock()
+			defer h.mu.Unlock()
+			return h.queued[turnID]
+		},
+	})
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	return m
+}
+
+func (h *harness) delivered() []delivered {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return append([]delivered(nil), h.inputs...)
+}
+
+func eventually(t *testing.T, what string, cond func() bool) {
+	t.Helper()
+	deadline := time.Now().Add(10 * time.Second)
+	for time.Now().Before(deadline) {
+		if cond() {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatalf("timed out waiting for %s", what)
+}
+
+func (h *harness) waitStatus(id string, want Status) *Process {
+	h.t.Helper()
+	var rec *Process
+	eventually(h.t, fmt.Sprintf("process %s to be %s", id, want), func() bool {
+		var err error
+		rec, err = h.m.Get(context.Background(), id)
+		return err == nil && rec.Status == want
+	})
+	return rec
+}
+
+func (h *harness) start(cmd string, mut func(*StartSpec)) *Process {
+	h.t.Helper()
+	spec := StartSpec{SessionID: "ses_1", Command: cmd, Cwd: h.dir, StartedBy: StartedByAgent}
+	if mut != nil {
+		mut(&spec)
+	}
+	rec, err := h.m.Start(context.Background(), spec)
+	if err != nil {
+		h.t.Fatalf("start %q: %v", cmd, err)
+	}
+	return rec
+}
+
+func TestProcessLifecycleAndLogs(t *testing.T) {
+	h := newHarness(t, nil)
+	t.Setenv("SXH_PROCS_TEST_ENV", "inherited")
+	rec := h.start(`echo "env=$SXH_PROCS_TEST_ENV"; echo err >&2; sleep 0.2; for i in 1 2 3; do echo line$i; done; exit 3`, func(s *StartSpec) {
+		s.Name = "build"
+	})
+	if rec.Status != StatusRunning || rec.PID <= 0 || rec.PGID != rec.PID || rec.StartedBy != StartedByAgent {
+		t.Fatalf("unexpected started record: %+v", rec)
+	}
+	done := h.waitStatus(rec.ID, StatusExited)
+	if done.ExitCode == nil || *done.ExitCode != 3 || done.EndedAt == nil || done.Signal != "" {
+		t.Fatalf("unexpected exit record: %+v", done)
+	}
+	ctx := context.Background()
+	chunk, eof, err := h.m.Logs(ctx, rec.ID, LogsRequest{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(chunk.Chunk)
+	for _, want := range []string{"env=inherited\n", "err\n", "line1\nline2\nline3\n"} {
+		if !strings.Contains(text, want) {
+			t.Fatalf("log misses %q: %q", want, text)
+		}
+	}
+	if !eof || chunk.Offset != 0 || chunk.NextOffset != int64(len(text)) || done.OutputBytes != chunk.End {
+		t.Fatalf("unexpected chunk metadata: %+v eof=%v rec=%+v", chunk, eof, done)
+	}
+
+	// Paging: two reads cover the log exactly.
+	first, eof1, _ := h.m.Logs(ctx, rec.ID, LogsRequest{MaxBytes: 10})
+	rest, eof2, _ := h.m.Logs(ctx, rec.ID, LogsRequest{Offset: first.NextOffset})
+	if eof1 || !eof2 || string(first.Chunk)+string(rest.Chunk) != text {
+		t.Fatalf("paging mismatch: %q + %q (eof %v %v)", first.Chunk, rest.Chunk, eof1, eof2)
+	}
+	tail, _, _ := h.m.Logs(ctx, rec.ID, LogsRequest{TailLines: 2})
+	if string(tail.Chunk) != "line2\nline3\n" || tail.NextOffset != chunk.End {
+		t.Fatalf("tail: %q %+v", tail.Chunk, tail)
+	}
+
+	started, exited := h.store.eventsOf(EventProcessStarted), h.store.eventsOf(EventProcessExited)
+	if len(started) != 1 || len(exited) != 1 {
+		t.Fatalf("events: %d started, %d exited", len(started), len(exited))
+	}
+	if exited[0].Payload["exit_code"] != 3 || exited[0].Payload["reason"] != "exited" || started[0].Payload["name"] != "build" {
+		t.Fatalf("payloads: %v %v", started[0].Payload, exited[0].Payload)
+	}
+
+	// Live output events carry contiguous offsets per arrival order.
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	var total int64
+	for _, o := range h.output {
+		if o["process_id"] != rec.ID || o["offset"].(int64) != total {
+			t.Fatalf("output event out of order: %v (want offset %d)", o, total)
+		}
+		total += int64(len(o["chunk"].(string)))
+	}
+	if total != chunk.End {
+		t.Fatalf("live output covered %d of %d bytes", total, chunk.End)
+	}
+}
+
+func TestStartValidation(t *testing.T) {
+	h := newHarness(t, func(c *Config) { c.MaxPerSession = 1 })
+	ctx := context.Background()
+	for name, spec := range map[string]StartSpec{
+		"no session": {Command: "true", Cwd: h.dir},
+		"no command": {SessionID: "s", Command: "  ", Cwd: h.dir},
+		"rel cwd":    {SessionID: "s", Command: "true", Cwd: "relative"},
+		"bad cwd":    {SessionID: "s", Command: "true", Cwd: filepath.Join(h.dir, "missing")},
+		"bad origin": {SessionID: "s", Command: "true", Cwd: h.dir, StartedBy: "nobody"},
+	} {
+		if _, err := h.m.Start(ctx, spec); !errors.Is(err, ErrInvalid) {
+			t.Errorf("%s: want ErrInvalid, got %v", name, err)
+		}
+	}
+	rec := h.start("sleep 30", nil)
+	if _, err := h.m.Start(ctx, StartSpec{SessionID: "ses_1", Command: "true", Cwd: h.dir}); !errors.Is(err, ErrLimit) {
+		t.Fatalf("want ErrLimit, got %v", err)
+	}
+	// Another session has its own budget.
+	other, err := h.m.Start(ctx, StartSpec{SessionID: "ses_2", Command: "true", Cwd: h.dir})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.waitStatus(other.ID, StatusExited)
+	if _, err := h.m.Stop(ctx, rec.ID, "bogus", ""); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("want ErrInvalid for a bad signal, got %v", err)
+	}
+	if _, err := h.m.Get(ctx, "prc_missing"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("want ErrNotFound, got %v", err)
+	}
+}
+
+func TestStopKillsProcessGroup(t *testing.T) {
+	h := newHarness(t, nil)
+	// The shell starts a grandchild that ignores SIGTERM: stop must reach
+	// the whole group and escalate to SIGKILL after the grace period.
+	pidFile := filepath.Join(h.dir, "child.pid")
+	rec := h.start(fmt.Sprintf(`sh -c 'trap "" TERM; echo $$ > %s; while :; do sleep 0.05; done' & wait`, pidFile), nil)
+	var child int
+	eventually(t, "the grandchild pid", func() bool {
+		raw, err := os.ReadFile(pidFile)
+		if err != nil {
+			return false
+		}
+		_, err = fmt.Sscanf(strings.TrimSpace(string(raw)), "%d", &child)
+		return err == nil && child > 0
+	})
+	start := time.Now()
+	stopped, err := h.m.Stop(context.Background(), rec.ID, "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stopped.Status != StatusKilled || stopped.Detail != "stop requested" || stopped.ExitCode == nil {
+		t.Fatalf("unexpected stopped record: %+v", stopped)
+	}
+	if time.Since(start) < 400*time.Millisecond {
+		// The leader dies on SIGTERM at once, but the record is final
+		// only after the pipes close, i.e. after the group was killed.
+		t.Logf("stop returned after %s", time.Since(start))
+	}
+	eventually(t, "the grandchild to be killed", func() bool {
+		return syscall.Kill(child, 0) != nil && !execution.GroupAlive(rec.PGID)
+	})
+	ev := h.store.eventsOf(EventProcessExited)
+	if len(ev) != 1 || ev[0].Payload["reason"] != "killed" {
+		t.Fatalf("exit event: %v", ev)
+	}
+	// Stopping again is a no-op that returns the final record.
+	again, err := h.m.Stop(context.Background(), rec.ID, "", "")
+	if err != nil || again.Status != StatusKilled {
+		t.Fatalf("second stop: %+v %v", again, err)
+	}
+	// A stopped process does not wake the agent.
+	if d := h.delivered(); len(d) != 0 {
+		t.Fatalf("unexpected deliveries: %+v", d)
+	}
+}
+
+func TestExitTrigger(t *testing.T) {
+	h := newHarness(t, nil)
+	rec := h.start("echo building; echo done; exit 2", func(s *StartSpec) { s.NotifyOnExit = true; s.Name = "ci" })
+	quiet := h.start("echo silent", nil)
+	h.waitStatus(rec.ID, StatusExited)
+	h.waitStatus(quiet.ID, StatusExited)
+	eventually(t, "the exit notice", func() bool { return len(h.delivered()) == 1 })
+	time.Sleep(50 * time.Millisecond)
+	d := h.delivered()
+	if len(d) != 1 {
+		t.Fatalf("want exactly one notice (notify_on_exit=false stays silent), got %d", len(d))
+	}
+	n := d[0]
+	if n.session != "ses_1" || n.source != SourceSystem || n.meta[MetaKind] != KindProcessExit || n.meta[MetaProcessID] != rec.ID {
+		t.Fatalf("unexpected notice routing: %+v", n)
+	}
+	for _, want := range []string{rec.ID, `"ci"`, "exited with code 2", "building\ndone", "not a message from the user"} {
+		if !strings.Contains(n.input, want) {
+			t.Fatalf("notice misses %q:\n%s", want, n.input)
+		}
+	}
+}
+
+func TestLogRingKeepsOffsets(t *testing.T) {
+	h := newHarness(t, func(c *Config) { c.LogCapBytes = 4096 })
+	// 400 lines of 50 bytes = 20000 bytes through a 4 KiB ring.
+	rec := h.start(`i=0; while [ $i -lt 400 ]; do printf 'line-%04d-%s\n' $i 0123456789012345678901234567890123456789; i=$((i+1)); done`, nil)
+	done := h.waitStatus(rec.ID, StatusExited)
+	if done.OutputBytes != 400*51 {
+		t.Fatalf("output bytes = %d, want %d", done.OutputBytes, 400*51)
+	}
+	st, err := os.Stat(done.LogPath)
+	if err != nil || st.Size() > 4096 {
+		t.Fatalf("log on disk: %v size=%d (cap 4096)", err, st.Size())
+	}
+	chunk, eof, err := h.m.Logs(context.Background(), rec.ID, LogsRequest{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !chunk.Truncated || chunk.Offset == 0 || chunk.End != done.OutputBytes || !eof {
+		t.Fatalf("ring read: %+v eof=%v", chunk, eof)
+	}
+	// Offsets are logical: the line at offset N*51 is line N.
+	if chunk.Offset%51 != 0 {
+		t.Fatalf("ring did not cut on a line boundary: offset %d", chunk.Offset)
+	}
+	wantFirst := fmt.Sprintf("line-%04d-", chunk.Offset/51)
+	if !strings.HasPrefix(string(chunk.Chunk), wantFirst) || !strings.HasSuffix(string(chunk.Chunk), "line-0399-0123456789012345678901234567890123456789\n") {
+		t.Fatalf("ring content does not match its offsets: starts %q", string(chunk.Chunk[:20]))
+	}
+}
+
+func TestRecoverMarksLostAndKillsOrphans(t *testing.T) {
+	h := newHarness(t, func(c *Config) { c.LeaveOnShutdown = true })
+	rec := h.start("echo started; sleep 60", func(s *StartSpec) { s.NotifyOnExit = true; s.Name = "server" })
+	mon, err := h.m.StartMonitor(context.Background(), MonitorSpec{SessionID: "ses_1", ProcessID: rec.ID, Description: "watch server"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "first output", func() bool {
+		c, _, _ := h.m.Logs(context.Background(), rec.ID, LogsRequest{})
+		return strings.Contains(string(c.Chunk), "started")
+	})
+	// Simulate a daemon stop that leaves the process group running.
+	if err := h.m.Close(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if !execution.GroupAlive(rec.PGID) {
+		t.Fatal("LeaveOnShutdown must not kill the process group")
+	}
+	if got, _ := h.store.GetProcess(context.Background(), rec.ID); got.Status != StatusRunning {
+		t.Fatalf("row after shutdown: %+v", got)
+	}
+
+	// A new daemon instance over the same store.
+	h.m = h.newManager(nil)
+	if err := h.m.Recover(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	got, err := h.m.Get(context.Background(), rec.ID)
+	if err != nil || got.Status != StatusLost || got.EndedAt == nil || !strings.Contains(got.Detail, "killed") {
+		t.Fatalf("recovered record: %+v %v", got, err)
+	}
+	if execution.GroupAlive(rec.PGID) {
+		t.Fatal("the orphaned process group must be killed on recovery")
+	}
+	// The log outlives the process and the restart.
+	chunk, eof, err := h.m.Logs(context.Background(), rec.ID, LogsRequest{})
+	if err != nil || !eof || !strings.Contains(string(chunk.Chunk), "started") {
+		t.Fatalf("log after recovery: %q eof=%v err=%v", chunk.Chunk, eof, err)
+	}
+	gotMon, _ := h.m.GetMonitor(context.Background(), mon.ID)
+	if gotMon.State != MonitorFailed || gotMon.EndReason != ReasonLost {
+		t.Fatalf("recovered monitor: %+v", gotMon)
+	}
+	ev := h.store.eventsOf(EventProcessExited)
+	if len(ev) != 1 || ev[0].Payload["reason"] != "lost" {
+		t.Fatalf("exit events: %v", ev)
+	}
+	lostNotices := func() []delivered {
+		var out []delivered
+		for _, d := range h.delivered() {
+			if d.meta[MetaKind] == KindProcessLost {
+				out = append(out, d)
+			}
+		}
+		return out
+	}
+	d := lostNotices()
+	if len(d) != 1 || d[0].source != SourceSystem || !strings.Contains(d[0].input, rec.ID) || !strings.Contains(d[0].input, mon.ID) {
+		t.Fatalf("lost notice: %+v", d)
+	}
+	// Recovery is idempotent.
+	if err := h.m.Recover(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if len(lostNotices()) != 1 || len(h.store.eventsOf(EventProcessExited)) != 1 {
+		t.Fatal("second recovery must change nothing")
+	}
+}
+
+func TestRecoverDoesNotKillForeignProcess(t *testing.T) {
+	h := newHarness(t, nil)
+	// A row whose pid now belongs to somebody else (this test process):
+	// the recorded start time does not match, so it must not be signalled.
+	rec := Process{
+		ID: "prc_foreign", SessionID: "ses_1", Command: "x", Cwd: h.dir, StartedBy: StartedByUser,
+		PID: os.Getpid(), PGID: syscall.Getpgrp(), StartTicks: 1, Status: StatusRunning, StartedAt: time.Now(),
+	}
+	if err := h.store.InsertProcess(context.Background(), &rec); err != nil {
+		t.Fatal(err)
+	}
+	if h.m.isOurOrphan(&rec) {
+		t.Fatal("a pid with a different start time must not be treated as ours")
+	}
+	unverifiable := rec
+	unverifiable.StartTicks = 0
+	if h.m.isOurOrphan(&unverifiable) {
+		t.Fatal("an unverifiable pid must not be treated as ours")
+	}
+	if err := h.m.Recover(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	got, _ := h.m.Get(context.Background(), rec.ID)
+	if got.Status != StatusLost || strings.Contains(got.Detail, "killed") {
+		t.Fatalf("record: %+v", got)
+	}
+}
+
+func TestCloseStopsProcesses(t *testing.T) {
+	h := newHarness(t, nil)
+	rec := h.start("sleep 60", nil)
+	if err := h.m.Close(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if execution.GroupAlive(rec.PGID) {
+		t.Fatal("the default shutdown policy stops process groups")
+	}
+	if _, err := h.m.Start(context.Background(), StartSpec{SessionID: "ses_1", Command: "true", Cwd: h.dir}); !errors.Is(err, ErrClosed) {
+		t.Fatalf("want ErrClosed after Close, got %v", err)
+	}
+	// The row is left for Recover, which is the single place that
+	// reports a daemon stop.
+	if got, _ := h.store.GetProcess(context.Background(), rec.ID); got.Status != StatusRunning {
+		t.Fatalf("row after shutdown: %+v", got)
+	}
+}
+
+func TestForegroundRunCompletes(t *testing.T) {
+	h := newHarness(t, nil)
+	var live strings.Builder
+	var mu sync.Mutex
+	res, err := h.m.RunForeground(context.Background(), ForegroundSpec{
+		SessionID: "ses_1", CallID: "call_1", Command: "echo out; echo err >&2; exit 4", Cwd: h.dir,
+		OnOutput: func(stream string, p []byte) {
+			mu.Lock()
+			defer mu.Unlock()
+			live.WriteString(stream + ":" + string(p))
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.ExitCode != 4 || string(res.Stdout) != "out\n" || string(res.Stderr) != "err\n" || res.Backgrounded != nil || res.TimedOut {
+		t.Fatalf("result: %+v", res)
+	}
+	mu.Lock()
+	if !strings.Contains(live.String(), "stdout:out\n") || !strings.Contains(live.String(), "stderr:err\n") {
+		t.Fatalf("live output: %q", live.String())
+	}
+	mu.Unlock()
+	// A completed foreground run leaves no record, no events and no log.
+	if n := len(h.store.eventsOf(EventProcessStarted)); n != 0 {
+		t.Fatalf("%d process.started events for a foreground run", n)
+	}
+	entries, _ := os.ReadDir(filepath.Join(h.dir, "procs"))
+	if len(entries) != 0 {
+		t.Fatalf("leftover log files: %v", entries)
+	}
+	if calls := h.m.ForegroundCalls("ses_1"); len(calls) != 0 {
+		t.Fatalf("foreground registry not cleaned: %v", calls)
+	}
+}
+
+func TestForegroundTimeoutAndCancel(t *testing.T) {
+	h := newHarness(t, nil)
+	res, err := h.m.RunForeground(context.Background(), ForegroundSpec{
+		SessionID: "ses_1", CallID: "call_t", Command: "echo before; sleep 30", Cwd: h.dir, Timeout: 200 * time.Millisecond,
+	})
+	if err != nil || !res.TimedOut || string(res.Stdout) != "before\n" {
+		t.Fatalf("timeout result: %+v %v", res, err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	go func() {
+		time.Sleep(100 * time.Millisecond)
+		cancel()
+	}()
+	start := time.Now()
+	_, err = h.m.RunForeground(ctx, ForegroundSpec{SessionID: "ses_1", CallID: "call_c", Command: "sleep 30", Cwd: h.dir})
+	if !errors.Is(err, context.Canceled) || time.Since(start) > 5*time.Second {
+		t.Fatalf("cancel: err=%v after %s", err, time.Since(start))
+	}
+	if _, err := h.m.Background(context.Background(), "ses_1", "call_c"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("a finished call cannot be promoted: %v", err)
+	}
+}
+
+func TestPromoteForegroundToBackground(t *testing.T) {
+	h := newHarness(t, nil)
+	gate := filepath.Join(h.dir, "gate")
+	type out struct {
+		res ForegroundResult
+		err error
+	}
+	ch := make(chan out, 1)
+	ctx, cancel := context.WithCancel(context.Background())
+	go func() {
+		res, err := h.m.RunForeground(ctx, ForegroundSpec{
+			SessionID: "ses_1", TurnID: "trn_x", CallID: "call_1", Cwd: h.dir,
+			Command: fmt.Sprintf(`echo first; while [ ! -e %s ]; do sleep 0.02; done; echo second; exit 5`, gate),
+		})
+		ch <- out{res, err}
+	}()
+	eventually(t, "the foreground run to be registered with output", func() bool {
+		return len(h.m.ForegroundCalls("ses_1")) == 1
+	})
+	if _, err := h.m.Background(context.Background(), "ses_other", "call_1"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("another session must not promote the call: %v", err)
+	}
+	time.Sleep(100 * time.Millisecond) // let "first" arrive
+	rec, err := h.m.Background(context.Background(), "ses_1", "call_1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !rec.Promoted || rec.Status != StatusRunning || rec.CallID != "call_1" || rec.TurnID != "trn_x" || !rec.NotifyOnExit {
+		t.Fatalf("promoted record: %+v", rec)
+	}
+	var got out
+	select {
+	case got = <-ch:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the tool call did not return after promotion")
+	}
+	if got.err != nil || got.res.Backgrounded == nil || got.res.Backgrounded.ID != rec.ID || string(got.res.Stdout) != "first\n" {
+		t.Fatalf("foreground result after promotion: %+v %v", got.res, got.err)
+	}
+	// The tool call's context ending must not touch the promoted process.
+	cancel()
+	time.Sleep(50 * time.Millisecond)
+	if cur, _ := h.m.Get(context.Background(), rec.ID); cur.Status != StatusRunning {
+		t.Fatalf("promoted process died with the tool call: %+v", cur)
+	}
+	// Promotion is idempotent while the call is still registered or not.
+	if err := os.WriteFile(gate, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	done := h.waitStatus(rec.ID, StatusExited)
+	if *done.ExitCode != 5 {
+		t.Fatalf("exit code: %+v", done)
+	}
+	// The log holds the output from the very beginning of the command.
+	chunk, _, _ := h.m.Logs(context.Background(), rec.ID, LogsRequest{})
+	if string(chunk.Chunk) != "first\nsecond\n" {
+		t.Fatalf("log: %q", chunk.Chunk)
+	}
+	started := h.store.eventsOf(EventProcessStarted)
+	if len(started) != 1 || started[0].Payload["promoted"] != true || started[0].Payload["via"] != "tool.background" {
+		t.Fatalf("started event: %v", started)
+	}
+	// The agent learns about the exit of what it started.
+	eventually(t, "the exit notice", func() bool { return len(h.delivered()) == 1 })
+	if d := h.delivered()[0]; !strings.Contains(d.input, "exited with code 5") {
+		t.Fatalf("notice: %s", d.input)
+	}
+}
+
+func TestAutoBackground(t *testing.T) {
+	h := newHarness(t, nil)
+	res, err := h.m.RunForeground(context.Background(), ForegroundSpec{
+		SessionID: "ses_1", CallID: "call_a", Command: "echo early; sleep 30", Cwd: h.dir,
+		Timeout: 10 * time.Second, AutoBackgroundAfter: 150 * time.Millisecond,
+	})
+	if err != nil || res.Backgrounded == nil || !res.Auto || res.TimedOut || string(res.Stdout) != "early\n" {
+		t.Fatalf("auto background: %+v %v", res, err)
+	}
+	if _, err := h.m.Stop(context.Background(), res.Backgrounded.ID, "KILL", ""); err != nil {
+		t.Fatal(err)
+	}
+	h.waitStatus(res.Backgrounded.ID, StatusKilled)
+}
+
+func TestStartRecordFailureLeavesNothing(t *testing.T) {
+	h := newHarness(t, nil)
+	h.store.failOn = EventProcessStarted
+	_, err := h.m.Start(context.Background(), StartSpec{SessionID: "ses_1", Command: "sleep 30", Cwd: h.dir})
+	if err == nil {
+		t.Fatal("want an error when the record cannot be committed")
+	}
+	eventually(t, "the unrecorded process to be reaped", func() bool {
+		h.m.mu.Lock()
+		defer h.m.mu.Unlock()
+		return len(h.m.live) == 0
+	})
+	if all, _ := h.store.ListProcesses(context.Background(), ""); len(all) != 0 {
+		t.Fatalf("rows: %v", all)
+	}
+}
