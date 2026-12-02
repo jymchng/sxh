@@ -90,8 +90,22 @@ type TextPane struct {
 	OnTab    func(i int) []string
 	OnAction func(a keymap.Action, key string) (bool, tea.Cmd)
 	OnKey    func(msg tea.KeyPressMsg) (bool, tea.Cmd)
+	// Build, when set, renders Lines for the width and tab at draw time
+	// (width-aware layouts such as the /context grid).
+	Build    func(env dialogs.Env, w, tab int) []string
 	offset   int
 	lastRoom int
+}
+
+func (p *TextPane) build(env dialogs.Env, w int) {
+	if p.Build == nil {
+		return
+	}
+	tab := 0
+	if p.Tabs != nil {
+		tab = p.Tabs.Index
+	}
+	p.Lines = p.Build(env, w, tab)
 }
 
 func (p *TextPane) ID() string                   { return p.PaneID }
@@ -160,6 +174,7 @@ func (p *TextPane) head(env dialogs.Env, w int) []string {
 }
 
 func (p *TextPane) Height(env dialogs.Env, w int) int {
+	p.build(env, w)
 	f := dialogs.Frame{Hint: p.hint()}
 	return f.Height(len(p.head(env, w)) + len(p.Lines))
 }
@@ -175,6 +190,7 @@ func (p *TextPane) hint() string {
 }
 
 func (p *TextPane) View(env dialogs.Env, w, h int) []string {
+	p.build(env, w)
 	head := p.head(env, w)
 	f := dialogs.Frame{RuleTok: theme.Rule, Margin: 2, Hint: p.hint()}
 	room := h - f.Height(len(head))

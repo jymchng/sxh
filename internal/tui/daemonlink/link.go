@@ -14,6 +14,7 @@ package daemonlink
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"time"
@@ -186,6 +187,9 @@ type RPCError struct {
 	Method  string
 	Code    int
 	Message string
+	// Data is the error's structured data (e.g. rewind_conflict files),
+	// nil when the daemon sent none.
+	Data json.RawMessage
 }
 
 func (e *RPCError) Error() string { return e.Message }
