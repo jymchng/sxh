@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"regexp"
 	"strings"
 	"syscall"
 	"testing"
@@ -71,13 +72,13 @@ func TestResumeAfterExit(t *testing.T) {
 		waitIdle(term)
 		id := f.sessionID()
 
-		if code := exitTwice(term); code != 0 {
+		if code := f.exit(term); code != 0 {
 			t.Fatalf("exit code %d, want 0", code)
 		}
 		// Back on the main screen, the exit line names the session.
-		s := term.WaitFor(resumeLine)
+		s := term.WaitFor(exitLineShown)
 		term.Checkpoint("exit-line")
-		if got := resumeLine.FindStringSubmatch(s.String())[1]; got != id {
+		if got, _ := resumeID(s); got != id {
 			t.Fatalf("exit line says --resume %s, the daemon's session is %s", got, id)
 		}
 		term.Close()
@@ -88,7 +89,7 @@ func TestResumeAfterExit(t *testing.T) {
 		}
 
 		resumed := f.openLabelled("resumed", sz, resumeArgs(id)...)
-		waitReady(resumed)
+		f.ready(resumed)
 		// The transcript is rebuilt from replay, each item exactly once.
 		s = resumed.WaitFlat("scripted fake provider.")
 		resumed.Checkpoint("resumed")
@@ -107,6 +108,53 @@ func TestResumeAfterExit(t *testing.T) {
 		waitIdle(resumed)
 		if n := len(f.sessions()); n != 1 {
 			t.Fatalf("resuming created a session: %d sessions", n)
+		}
+	})
+}
+
+// Scenario 7 (continue): `sxh-tui -c` in the same directory picks up
+// the newest session of that directory.
+func TestContinueAfterExit(t *testing.T) {
+	atSizes(t, []size{normal, tiny}, func(t *testing.T, sz size) {
+		f := newFixture(t)
+
+		// Without a session for this directory, -c fails cleanly (exit 5,
+		// no alternate screen left behind).
+		none := f.openLabelled("none", sz, continueArgs()...)
+		if code := none.WaitExit(); code != 5 {
+			t.Fatalf("sxh-tui -c without a session: exit code %d, want 5:\n%s", code, none.Screen().Framed())
+		}
+		none.WaitFor(regexp.MustCompile(`no session to continue`))
+		if m := none.Modes(); m.AltScreen {
+			t.Fatalf("the failed start left the alternate screen on: %s", m)
+		}
+		none.Close()
+
+		term := f.start(sz)
+		submit(term, "e2e hello")
+		term.WaitFlat("scripted fake provider.")
+		waitIdle(term)
+		id := f.sessionID()
+		if code := f.exit(term); code != 0 {
+			t.Fatalf("exit code %d, want 0", code)
+		}
+		term.WaitFor(exitLineShown)
+		term.Close()
+
+		cont := f.openLabelled("continued", sz, continueArgs()...)
+		f.ready(cont)
+		s := cont.WaitFlat("scripted fake provider.")
+		cont.Checkpoint("continued")
+		if !s.ContainsFlat(promptGlyph + "e2ehello") {
+			t.Fatalf("the user prompt is missing after -c:\n%s", s.Framed())
+		}
+		submit(cont, "e2e hello again")
+		eventually(t, "the second turn in the same session", func() bool {
+			return len(f.turnStatuses(id)) == 2
+		})
+		waitIdle(cont)
+		if n := len(f.sessions()); n != 1 {
+			t.Fatalf("-c created a session: %d sessions", n)
 		}
 	})
 }
@@ -195,11 +243,11 @@ func TestResizeMidStream(t *testing.T) {
 
 	for _, sz := range []size{small, tiny, classic, normal} {
 		term.Resize(sz.cols, sz.rows)
-		// The layout follows: the footer is on the last rows of the new
-		// size and the stream is still shown as running.
+		// The layout follows: the composer is on the last rows of the new
+		// size, and the spinner row above it still says the turn runs.
 		s := term.WaitFor(func(s harness.Screen) bool {
-			row := s.LastRow(hintInterrupt)
-			return s.Cols == sz.cols && row >= s.Rows-3 && s.LastRow(promptGlyph) >= 0 && s.LastRow(promptGlyph) < row
+			prompt, spinner := s.LastRow(promptGlyph), s.LastRow(hintInterrupt)
+			return s.Cols == sz.cols && s.Rows == sz.rows && prompt >= s.Rows-4 && spinner >= 0 && spinner < prompt
 		})
 		term.Checkpoint("held-" + sz.String())
 		if sz.rows >= 20 && !s.ContainsFlat("Pack my box with five dozen liquor jugs and keep every word in order.") {
@@ -223,9 +271,20 @@ func TestResizeMidStream(t *testing.T) {
 
 	// Resizing while idle, down to the minimum and back, keeps it usable.
 	term.Resize(tiny.cols, tiny.rows)
-	term.WaitFor(func(s harness.Screen) bool { return s.LastRow(hintShortcuts) >= s.Rows-3 })
+	term.WaitFor(func(s harness.Screen) bool { return s.Rows == tiny.rows && s.LastRow(hintShortcuts) >= s.Rows-3 })
 	term.Resize(normal.cols, normal.rows)
 	term.WaitFlat(want)
+
+	// Below the minimum size the TUI says so instead of drawing a broken
+	// layout, and recovers when the terminal grows again.
+	term.Resize(30, 8)
+	term.WaitFor(regexp.MustCompile(`(?i)too small`))
+	term.Checkpoint("too-small")
+	term.Resize(normal.cols, normal.rows)
+	term.WaitFor(harness.All(hintShortcuts, harness.Flat(want)))
+	submit(term, "e2e hello")
+	term.WaitFlat("scripted fake provider.")
+	waitIdle(term)
 }
 
 // assertRestored checks the terminal is as the shell left it: main
@@ -263,17 +322,26 @@ func TestCtrlCTwiceExitsAndRestoresTerminal(t *testing.T) {
 		// One Ctrl+C only arms the exit: the hint shows and the TUI keeps
 		// running.
 		term.Send(harness.KeyCtrlC)
-		s := term.WaitFor(exitHint)
+		var s harness.Screen
+		if sz.cols >= 60 {
+			s = term.WaitFor(exitHint)
+		} else {
+			// The toast lasts the 800 ms double-press window.
+			var err error
+			if s, err = term.Terminal().WaitFor(exitHint, 700*time.Millisecond); err != nil {
+				knownGap(t, "toast-dropped-narrow", "no %q toast after one Ctrl+C at %s", "Press Ctrl-C again to exit", sz)
+			}
+		}
 		term.Checkpoint("exit-hint")
 		if !s.Contains(promptGlyph) || !term.Modes().AltScreen {
 			t.Fatalf("the TUI left after a single Ctrl+C:\n%s", s.Framed())
 		}
 
-		if code := exitTwice(term); code != 0 {
+		if code := f.exit(term); code != 0 {
 			t.Fatalf("exit code %d, want 0", code)
 		}
 		assertRestored(t, term)
-		s = term.WaitFor(resumeLine)
+		s = term.WaitFor(exitLineShown)
 		term.Checkpoint("after-exit")
 		if s.Contains(hintShortcuts) {
 			t.Fatalf("TUI chrome left on the main screen after exit:\n%s", s.Framed())

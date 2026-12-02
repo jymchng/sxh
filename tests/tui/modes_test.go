@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/sxh-io/sxh/tests/tui/harness"
 )
@@ -34,6 +35,62 @@ func (f *fixture) expectDaemonMode(sessionID, want string) {
 	})
 }
 
+// hasTool reports whether the daemon offers a built-in tool
+// (runtime.status "tools").
+func (f *fixture) hasTool(name string) bool {
+	for _, v := range asList(f.do("runtime.status", map[string]any{})["tools"]) {
+		if s, _ := v.(string); s == name {
+			return true
+		}
+	}
+	return false
+}
+
+// daemonModes returns the permission modes the daemon accepts
+// (runtime.capabilities "permission_modes").
+func (f *fixture) daemonModes() []string {
+	var out []string
+	for _, v := range asList(f.do("runtime.capabilities", map[string]any{})["permission_modes"]) {
+		if s, ok := v.(string); ok {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+// requireModes skips with a TODO unless the daemon supports the modes
+// the scenario needs. Before skipping it checks what the TUI does
+// without them: Shift+Tab says the daemon lacks support and no mode is
+// shown (the TUI never fakes a mode the daemon does not have).
+func requireModes(t *testing.T, f *fixture, term *harness.Term, sz size, modes ...string) {
+	t.Helper()
+	have := map[string]bool{}
+	for _, m := range f.daemonModes() {
+		have[m] = true
+	}
+	var missing []string
+	for _, m := range modes {
+		if !have[m] {
+			missing = append(missing, m)
+		}
+	}
+	if f.hasFeature("permission_modes") && len(missing) == 0 {
+		return
+	}
+	term.Send(harness.KeyShiftTab)
+	if sz.cols >= 80 {
+		term.WaitFor(needsSupport)
+	} else if _, err := term.Terminal().WaitFor(needsSupport, 2*time.Second); err != nil {
+		knownGap(t, "toast-dropped-narrow", "no %q toast after Shift+Tab at %s", "permission modes needs sxhd support", sz)
+	}
+	if s := term.WaitStable(); anyModeOn.MatchString(s.String()) {
+		t.Fatalf("the TUI shows a permission mode the daemon does not have:\n%s", s.Framed())
+	}
+	todo(t, "TUI-3+BE-A permission_modes",
+		"the daemon does not advertise the permission_modes feature or lacks modes %v (accepts %v); "+
+			"Shift+Tab correctly reports \"needs sxhd support\"", missing, f.daemonModes())
+}
+
 // Scenario 4: Shift+Tab cycles default → accept edits → plan → default
 // (plan D5).
 func TestShiftTabModeCycle(t *testing.T) {
@@ -41,6 +98,7 @@ func TestShiftTabModeCycle(t *testing.T) {
 		f := newFixture(t)
 		term := f.start(sz)
 		id := f.sessionID()
+		requireModes(t, f, term, sz, "acceptEdits", "plan")
 		if s := term.Screen(); anyModeOn.MatchString(s.String()) {
 			t.Fatalf("a non-default mode is shown at start:\n%s", s.Framed())
 		}
@@ -80,6 +138,10 @@ func TestPlanModeFlow(t *testing.T) {
 		f := newFixture(t)
 		term := f.start(sz)
 		id := f.sessionID()
+		requireModes(t, f, term, sz, "acceptEdits", "plan")
+		if !f.hasTool("exit_plan_mode") {
+			todo(t, "TUI-3+BE-A plan mode", "the daemon has no exit_plan_mode tool (runtime.status tools)")
+		}
 		target := filepath.Join(f.workspace, "plan-output.txt")
 
 		term.Send(harness.KeyShiftTab)

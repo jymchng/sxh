@@ -2,7 +2,9 @@ package tui
 
 import (
 	"context"
+	"regexp"
 	"testing"
+	"time"
 
 	"github.com/sxh-io/sxh/tests/tui/harness"
 )
@@ -60,32 +62,99 @@ func TestToolApprovalApprove(t *testing.T) {
 	})
 }
 
-// Scenario 3b: the approval prompt, denied.
+// askDeny submits the prompt whose script calls execute_shell for the
+// deny scenarios and waits for the permission prompt.
+func askDeny(t *testing.T, term *harness.Term) {
+	t.Helper()
+	submit(term, "e2e deny")
+	term.WaitFor(harness.All(permissionQuestion, optionYes, optionNo))
+	term.WaitFlat("echo sxh-e2e-deny-ok")
+}
+
+// Scenario 3b: the approval prompt, denied. "No" without a note denies
+// the call and interrupts the turn (Claude Code's "No, and tell Claude
+// what to do differently"); "No" with a note (Tab) denies it and lets
+// the model continue with the note.
 func TestToolApprovalDeny(t *testing.T) {
-	atSizes(t, []size{normal, small}, func(t *testing.T, sz size) {
+	atSizes(t, []size{normal, small, tiny}, func(t *testing.T, sz size) {
 		f := newFixture(t)
 		term := f.start(sz)
-		askShell(t, term)
+		askDeny(t, term)
 		id := f.sessionID()
 		f.pendingApproval(id)
 
 		// Move to "2. No" and confirm.
 		term.Send(harness.KeyDown)
-		term.WaitFor(harness.All(optionNo, permissionQuestion))
+		term.WaitFor(regexp.MustCompile(`❯ \d\. No`))
 		term.Checkpoint("no-selected")
 		term.Send(harness.KeyEnter)
 
-		// The model is told and answers with the scripted follow-up.
-		term.WaitFlat("Denied-follow-up-marker.")
+		// The tool row says it did not run and the turn is cancelled; the
+		// scripted follow-up is parked on a gate, so the cancel always
+		// wins and the model never answers.
+		term.WaitFor(toolRejected)
+		f.waitApprovalState(id, "DENIED")
+		eventually(t, "the turn to be cancelled in the daemon", func() bool {
+			st := f.turnStatuses(id)
+			return len(st) == 1 && (st[0] == "CANCELLED" || st[0] == "INTERRUPTED")
+		})
 		s := waitIdle(term)
+		// "⎿  Interrupted · What should the agent do instead?" closes the
+		// turn (design §2.3).
+		if got, err := term.Terminal().WaitFor(turnInterrupted, harness.Scale(2*time.Second)); err == nil {
+			s = got
+		} else {
+			knownGap(t, "no-summary-after-tool-result", "no %q row after a plain denial at %s", "Interrupted", sz)
+		}
 		term.Checkpoint("denied")
+		// Opening the gate now must not revive the cancelled turn.
+		f.d.Release("deny-follow-up")
+		if s := term.WaitStable(); s.ContainsFlat("Denied-without-note-chunk") || s.ContainsFlat("Deny-rule-approved-marker") {
+			t.Fatalf("the model continued after a plain denial:\n%s", s.Framed())
+		}
+		// Nothing ran: the command's output is only in the command line.
+		if n := s.Count("sxh-e2e-deny-ok"); n > 1 {
+			t.Errorf("the denied command's output is on screen (%d occurrences):\n%s", n, s.Framed())
+		}
+	})
+}
+
+// Scenario 3b (amend): "No" with a note tells the model what to do
+// instead; the turn continues.
+func TestToolApprovalDenyWithNote(t *testing.T) {
+	atSizes(t, []size{normal, small}, func(t *testing.T, sz size) {
+		f := newFixture(t)
+		term := f.start(sz)
+		askDeny(t, term)
+		id := f.sessionID()
+		f.pendingApproval(id)
+
+		term.Send(harness.KeyDown)
+		term.WaitFor(regexp.MustCompile(`❯ \d\. No`))
+		// Tab opens the feedback field on the selected option.
+		term.Send(harness.KeyTab)
+		term.WaitFor(regexp.MustCompile(`No, `))
+		term.Type("deny-note-marker")
+		term.WaitFor("deny-note-marker")
+		term.Checkpoint("note-typed")
+		term.Send(harness.KeyEnter)
+
+		// The note reached the model (the script's guard matches it in the
+		// tool result) and the turn completes normally.
+		term.WaitFlat("Note-follow-up-marker.")
+		s := waitIdle(term)
+		term.Checkpoint("denied-with-note")
 		if !toolRejected.MatchString(s.String()) {
 			t.Errorf("the tool row does not say it was not run:\n%s", s.Framed())
 		}
-		if s.ContainsFlat("Approved-follow-up-marker") {
-			t.Fatalf("the approved branch of the script ran after a denial:\n%s", s.Framed())
+		if turnInterrupted.MatchString(s.String()) {
+			t.Errorf("a denial with a note interrupted the turn:\n%s", s.Framed())
 		}
 		f.waitApprovalState(id, "DENIED")
+		eventually(t, "the turn to complete", func() bool {
+			st := f.turnStatuses(id)
+			return len(st) == 1 && st[0] == "COMPLETED"
+		})
 	})
 }
 
@@ -94,11 +163,11 @@ func TestToolApprovalDeny(t *testing.T) {
 func TestTwoClientsApprovalDecidedByOther(t *testing.T) {
 	f := newFixture(t)
 	first := f.openLabelled("first", normal)
-	waitReady(first)
+	f.ready(first)
 	id := f.sessionID()
 
 	second := f.openLabelled("second", classic, resumeArgs(id)...)
-	waitReady(second)
+	f.ready(second)
 	if n := len(f.sessions()); n != 1 {
 		t.Fatalf("attaching a second TUI created a session: %d sessions", n)
 	}

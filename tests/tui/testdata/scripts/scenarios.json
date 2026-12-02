@@ -57,6 +57,31 @@
       ]
     },
     {
+      "name": "deny",
+      "match": "^e2e deny",
+      "steps": [
+        {
+          "text": ["I need to run a command."],
+          "tool_calls": [
+            {"id": "call_deny", "name": "execute_shell", "args": {"command": "echo sxh-e2e-deny-ok"}}
+          ]
+        },
+        {
+          "match_tool_result": "deny-note-marker",
+          "text": ["Thanks for the note, ", "Note-follow-up-marker."]
+        },
+        {
+          "match_tool_result": "denied",
+          "text": ["Denied-without-note-chunk. ", "never-shown-after-cancel."],
+          "hold": "deny-follow-up",
+          "hold_at": 0
+        },
+        {
+          "text": ["The command ran. ", "Deny-rule-approved-marker."]
+        }
+      ]
+    },
+    {
       "name": "plan",
       "match": "^e2e plan",
       "steps": [

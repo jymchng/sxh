@@ -40,7 +40,7 @@ func TestScenarioScriptIsValidJSON(t *testing.T) {
 		}
 		seen[r.Name] = true
 	}
-	for _, name := range []string{"hello", "stream", "markdown", "shell", "plan", "interrupt", "resize", "unicode", "ansi"} {
+	for _, name := range []string{"hello", "stream", "markdown", "shell", "deny", "plan", "interrupt", "resize", "unicode", "ansi", "long"} {
 		if !seen[name] {
 			t.Errorf("rule %q used by the scenarios is missing", name)
 		}
@@ -211,6 +211,51 @@ func TestScenarioScriptApprovalBranches(t *testing.T) {
 	if strings.Contains(h, "Approved-follow-up-marker") {
 		t.Fatalf("the approved branch ran after a denial:\n%s", h)
 	}
+}
+
+// The deny rule's three branches: a denial with the note the scenario
+// types, a plain denial (parked on a gate so a cancel always wins), and
+// an approval.
+func TestScenarioScriptDenyRule(t *testing.T) {
+	d := scriptDaemon(t, harness.Ask("execute_shell"))
+	ctx, cancel := context.WithTimeout(context.Background(), harness.Scale(60*time.Second))
+	defer cancel()
+
+	noted := newSDKSession(t, d)
+	noted.submit("e2e deny")
+	if _, err := noted.c.Deny(ctx, noted.pendingApproval(), "deny-note-marker: try something else"); err != nil {
+		t.Fatalf("permission.deny: %v", err)
+	}
+	noted.waitHistory("Note-follow-up-marker.")
+
+	plain := newSDKSession(t, d)
+	turn := plain.submit("e2e deny")
+	if _, err := plain.c.Deny(ctx, plain.pendingApproval(), ""); err != nil {
+		t.Fatalf("permission.deny: %v", err)
+	}
+	d.WaitHeld("deny-follow-up")
+	if _, err := plain.c.TurnCancel(ctx, plain.id, turn); err != nil {
+		t.Fatalf("turn.cancel: %v", err)
+	}
+	eventually(t, "the parked turn to be cancelled", func() bool {
+		out, err := d.Do("turn.get", map[string]any{"session_id": plain.id, "turn_id": turn})
+		if err != nil {
+			t.Fatalf("turn.get: %v", err)
+		}
+		st := strings.ToUpper(findString(out, "status"))
+		return st == "CANCELLED" || st == "INTERRUPTED"
+	})
+	d.Release("deny-follow-up")
+	if h := plain.history(); strings.Contains(h, "never-shown-after-cancel") {
+		t.Fatalf("a cancelled follow-up was delivered:\n%s", h)
+	}
+
+	approved := newSDKSession(t, d)
+	approved.submit("e2e deny")
+	if _, err := approved.c.Approve(ctx, approved.pendingApproval(), ""); err != nil {
+		t.Fatalf("permission.approve: %v", err)
+	}
+	approved.waitHistory("Deny-rule-approved-marker.")
 }
 
 // The daemon hands untrusted bytes to its clients unchanged; that is

@@ -1,7 +1,13 @@
 package tui
 
 import (
+	"encoding/json"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"regexp"
+	"sync"
+	"testing"
 
 	"github.com/sxh-io/sxh/tests/tui/harness"
 )
@@ -25,15 +31,94 @@ func tuiArgs(d *harness.Daemon, extra ...string) []string {
 // `sxh-tui --resume <id>`).
 func resumeArgs(sessionID string) []string { return []string{"--resume", sessionID} }
 
+// continueArgs continues the newest session of the working directory
+// (`sxh-tui -c`).
+func continueArgs() []string { return []string{"-c"} }
+
 // tuiEnv is the hermetic environment of the TUI process. HermeticEnv
-// already pins TERM, isolates HOME/XDG_* and switches animation off
-// (SXH_TUI_REDUCED_MOTION=1 and SXH_TUI_MOTION=off).
+// pins TERM and isolates HOME and XDG_*; writeTUIConfig puts the TUI's
+// settings into that private XDG_CONFIG_HOME.
 func tuiEnv(d *harness.Daemon, home string) []string {
 	return harness.HermeticEnv(home,
 		"SXH_SOCKET_PATH="+d.Socket,
 		"SXH_DATA_DIR="+d.DataDir,
 	)
 }
+
+// tuiConfig is $XDG_CONFIG_HOME/sxh/tui.json for every scenario:
+// animation off (the spinner glyph is static and counters repaint only
+// with other changes, so screens settle) and the default dark theme.
+var tuiConfig = map[string]any{"motion": "off", "theme": "dark"}
+
+// writeTUIConfig writes tuiConfig under the private home directory the
+// TUI runs with (HermeticEnv sets XDG_CONFIG_HOME=<home>/.config).
+func writeTUIConfig(t *testing.T, home string) {
+	t.Helper()
+	dir := filepath.Join(home, ".config", "sxh")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := json.Marshal(tuiConfig)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "tui.json"), raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+var (
+	usageOnce sync.Once
+	usageText string
+)
+
+// tuiHasFlag reports whether the sxh-tui under test has a command-line
+// flag, read from its -h output. Scenarios for features that need a flag
+// the TUI does not have yet skip with a TODO instead of failing.
+func tuiHasFlag(t *testing.T, name string) bool {
+	t.Helper()
+	bin := harness.TUIBinary(t)
+	usageOnce.Do(func() {
+		out, _ := exec.Command(bin, "-h").CombinedOutput()
+		usageText = string(out)
+	})
+	return regexp.MustCompile(`(?m)^\s+-{1,2}` + regexp.QuoteMeta(name) + `\b`).MatchString(usageText)
+}
+
+// observerArgs would start the TUI attached read-only. sxh-tui has no
+// such flag yet (it always attaches as approver); TestObserverCannotSubmit
+// skips until `--role observer` exists.
+func observerArgs() []string { return []string{"--role", "observer"} }
+
+// hasFeature reports whether the daemon advertises a runtime.capabilities
+// feature (or method), the same rule the TUI's feature gates use.
+func (f *fixture) hasFeature(name string) bool {
+	f.t.Helper()
+	caps := f.do("runtime.capabilities", map[string]any{})
+	for _, key := range []string{"features", "methods"} {
+		for _, v := range asList(caps[key]) {
+			if s, _ := v.(string); s == name {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func asList(v any) []any { l, _ := v.([]any); return l }
+
+// resumeID finds the session id on the exit line. The line may wrap on
+// a narrow terminal, so it is read with white space removed.
+func resumeID(s harness.Screen) (string, bool) {
+	m := resumeLineFlat.FindStringSubmatch(s.Flat())
+	if m == nil {
+		return "", false
+	}
+	return m[1], true
+}
+
+// exitLineShown is a WaitFor condition for the exit line.
+func exitLineShown(s harness.Screen) bool { _, ok := resumeID(s); return ok }
 
 // ---- visual grammar (design §2.1, §2.3) ----
 
@@ -72,8 +157,9 @@ var (
 	exitHint = regexp.MustCompile(`(?i)ctrl.c again to exit`)
 
 	// Exit line on the main screen:
-	// "Session <name> keeps running in sxhd · resume: sxh-tui --resume <id>".
-	resumeLine = regexp.MustCompile(`sxh-tui --resume (\S+)`)
+	// "Session <name> keeps running in sxhd · resume: sxh-tui --resume <id>"
+	// matched with white space removed (resumeID); ids are "ses_<hex>".
+	resumeLineFlat = regexp.MustCompile(`sxh-tui--resume(ses_[0-9A-Za-z]+)`)
 
 	// Warning row while the daemon is unreachable:
 	// "⚠ sxhd connection lost · reconnecting in 4s".
@@ -86,7 +172,19 @@ var (
 	// Paste collapse placeholder (plan D4): "[Pasted text #1 +5 lines]".
 	pastedPlaceholder = regexp.MustCompile(`\[Pasted text #\d+ \+\d+ lines\]`)
 
-	// Slash menu rows.
-	slashHelp  = regexp.MustCompile(`(?m)^\s*/help\b`)
-	slashModel = regexp.MustCompile(`(?m)^\s*/model\b`)
+	// Slash menu rows: "  /help    Show help…", the selected row with a
+	// "❯ " marker. The composer row ("❯ /mo") has no description column.
+	slashRow   = regexp.MustCompile(`(?m)^\s*(❯ )?/[a-z][a-z-]*\s{2,}\S`)
+	slashHelp  = regexp.MustCompile(`(?m)^\s*(❯ )?/help\s{2,}\S`)
+	slashModel = regexp.MustCompile(`(?m)^\s*(❯ )?/model\s{2,}\S`)
+	slashMore  = regexp.MustCompile(`↓ \d+ more`)
+
+	// The help dialog opened by /help.
+	helpDialog = regexp.MustCompile(`(?i)shortcuts|commands`)
+
+	// Toast for a feature the daemon lacks: "<what> needs sxhd support (<gate>)".
+	needsSupport = regexp.MustCompile(`needs sxhd support`)
+
+	// Composer placeholder or banner for a read-only attachment.
+	readOnly = regexp.MustCompile(`(?i)observer|read only`)
 )

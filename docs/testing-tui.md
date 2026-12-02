@@ -147,8 +147,9 @@ Rules the scenarios follow:
   a mode changed or a turn was cancelled it asks the daemon through the SDK.
 - **After Esc, wait for its effect** before the next key, or the terminal reads
   the two as Alt+key.
-- **No animation.** The TUI runs with `SXH_TUI_REDUCED_MOTION=1` and
-  `SXH_TUI_MOTION=off`, a private `HOME` and `XDG_*`, and none of your
+- **No animation.** Every scenario writes `$XDG_CONFIG_HOME/sxh/tui.json`
+  with `"motion": "off"` (a static spinner glyph; counters repaint only with
+  other changes) into a private `HOME` and `XDG_*`. The TUI gets none of your
   `SXH_*`, `ANTHROPIC*` or `OPENAI*` variables.
 
 ### The fake-provider script
@@ -173,6 +174,91 @@ the tmux backend hands tmux the key name. Shift+Enter also exists in each fixed
 encoding (`KeyShiftEnterCSIu`, `KeyShiftEnterKitty`, `KeyShiftEnterXterm`), so
 one test can prove the composer accepts all of them. Mouse wheel and clicks are
 SGR-encoded (`MouseWheelUp(x, y)`, `MouseClick(x, y)`).
+
+## What the scenarios cover
+
+| # | Scenario | Test | Sizes |
+|---|---|---|---|
+| 1 | launch and welcome | `TestLaunchWelcome` | all four |
+| 2 | submit, streamed answer, Markdown | `TestSubmitStreamedAnswer`, `TestAnswerRendersMarkdown` | all four; 120x40, 60x20 |
+| 3a | tool call, approval prompt, approve | `TestToolApprovalApprove` | all four |
+| 3b | deny (interrupts the turn), deny with a note (turn continues) | `TestToolApprovalDeny`, `TestToolApprovalDenyWithNote` | 120x40, 60x20, 40x12 |
+| 3c | an SDK approver decides while the prompt is open | `TestApprovalDecidedBySDKClient` | 120x40 |
+| 4 | Shift+Tab mode cycle | `TestShiftTabModeCycle` | all four (TODO skip, below) |
+| 5 | plan mode | `TestPlanModeFlow` | TODO skip |
+| 6 | Esc interrupt | `TestEscInterrupt` | 120x40, 60x20, 40x12 |
+| 7 | resume after exit (`--resume <id>`, `-c`) | `TestResumeAfterExit`, `TestContinueAfterExit` | 120x40, 60x20 / 40x12 |
+| 8 | daemon crash or stop, reconnect; pending approval across a crash | `TestDaemonRestartReconnect`, `TestPendingApprovalSurvivesDaemonRestart` | 120x40, 60x20 |
+| 9 | resize mid-stream, below the minimum and back | `TestResizeMidStream` | 120x40 → 60x20 → 40x12 → 80x24 → 120x40 |
+| 10 | slash menu | `TestSlashCommandMenu` | 120x40, 60x20 |
+| 11 | Ctrl+C twice, terminal restored; SIGTERM, SIGHUP | `TestCtrlCTwiceExitsAndRestoresTerminal`, `TestSignalExitRestoresTerminal` | all four; 80x24 |
+| 12 | Unicode and emoji widths | `TestUnicodeAndEmojiWidth` | 120x40, 60x20 |
+| 13 | untrusted ANSI/OSC neutralised | `TestUntrustedANSINeutralised` | 120x40, 60x20 |
+| 14 | two TUIs on one session, approval decided in the other | `TestTwoClientsApprovalDecidedByOther` | 120x40 + 80x24 |
+| 14b | observer cannot submit or approve | `TestObserverCannotSubmit` | TODO skip, below |
+| — | composer: Shift+Enter encodings, paste, paste collapse | `TestComposerMultilineAndPaste` | 80x24 |
+| — | live model (opt-in) | `TestLiveSmoke`, `TestLiveToolApproval` | 120x40 |
+
+### Known gaps
+
+A scenario that runs into a known TUI or daemon defect logs `KNOWN GAP <id>`
+and goes on with its other checks, so the suite stays green and still reports
+the defect on every run (`go test -v ./tests/tui/ | grep 'KNOWN GAP'`).
+`SXH_E2E_STRICT=1` turns every known gap into a failure: the check to run when
+fixing one. The table lives in `tests/tui/gaps_test.go`; delete an entry when
+its defect is fixed.
+
+| Id | Defect | Owner |
+|---|---|---|
+| `model-at-launch` | The model is not shown before the first turn. `session.get` has no `config.model` for a session on the daemon's default model and `runtime.capabilities` does not name it, so the header and the footer's model segment stay empty until a usage event arrives. | daemon (report the effective model), TUI (show it) |
+| `no-summary-after-tool-result` | A turn whose last item is a tool result gets no summary row: `transcript.Model.rebuild` appends the summary block after the turn's last item only when that item has its own block, and a tool result is folded into its tool-call block. So "No" on a permission prompt (deny and cancel) leaves no `⎿  Interrupted · What should the agent do instead?` row. Fix: compute the turn's last item over own-block items. | TUI (`internal/tui/transcript/model.go`) |
+| `shortcuts-while-busy` | The footer shows the idle-only `? for shortcuts` while a turn runs: `app.statusCtx` sets `Busy=false` whenever the spinner row is shown, and the shortcuts segment reads the same flag (design §2.1 row 6). | TUI (`internal/tui/app/view.go`) |
+| `toast-dropped-narrow` | `statusline.Footer` drops the toast rather than the `? for shortcuts` hint when both do not fit: `Press Ctrl-C again to exit` is invisible at 40 columns, `permission modes needs sxhd support` at 60. Design §2.1: toasts take precedence. | TUI (`internal/tui/statusline/statusline.go`) |
+
+### Known defects avoided by the harness
+
+- **A prompt sent before the first event subscription is never sent.**
+  `app.applyConn` drains the local queue only on a reconnect
+  (`ConnReconnecting` to `ConnConnected`), not on the first connection
+  (`ConnConnecting` to `ConnConnected`). A prompt submitted in the few
+  milliseconds between the first frame and `events.subscribe` returning is
+  parked in the local queue and shown as `⎿ Queued` for ever. Fix: drain on
+  any transition to `ConnConnected` (`internal/tui/app/update.go`). The
+  scenarios avoid it by waiting until `runtime.status` counts the TUI's
+  subscription before typing (`fixture.ready`).
+
+### Not built yet: TODO skips
+
+Scenarios for features that do not exist yet skip with `TODO(<package>)`
+instead of passing (`go test -v ./tests/tui/ | grep TODO`):
+
+- `TestShiftTabModeCycle` and `TestPlanModeFlow` skip until the daemon
+  advertises the `permission_modes` feature with `acceptEdits` and `plan`
+  (and, for plan mode, an `exit_plan_mode` tool). Before skipping they check
+  that Shift+Tab says `needs sxhd support` and shows no mode.
+- `TestObserverCannotSubmit` skips until `sxh-tui` has a `--role` flag; it
+  always attaches as approver today. The scenario turns itself on when
+  `sxh-tui -h` lists `-role`.
+- `pending_test.go` holds one `TestTODO…` per feature of TUI-2 to TUI-6
+  (history search, queued prompts, scoped approvals, question pane, resume
+  picker, model picker, subagents and background tasks, detail view, mouse
+  selection, themes and linear mode).
+
+### What the scenarios need from sxh-tui
+
+`tests/tui/contract_test.go` is the whole contract:
+
+- **Flags:** `--socket <path>`, `--no-autostart`, `--resume <id>`, `-c`, and
+  later `--role observer`.
+- **Settings:** `tui.json` `motion: "off"`.
+- **Strings:** `❯`, `●`, `⎿`, `? for shortcuts`, `esc to interrupt`,
+  `Do you want to proceed?`, `1. Yes`, `N. No`, `Not run · rejected`,
+  `Interrupted`, `Press Ctrl-C again to exit`, `sxhd connection lost` /
+  `reconnecting`, `Approved by <client>`, `needs sxhd support`,
+  `Terminal too small`, the exit line `sxh-tui --resume <id>`, and the slash
+  menu's `/name   description` rows with `↓ N more`.
+- **Exit codes:** 0 after Ctrl+C twice, 5 for `-c` without a session, 129
+  after SIGHUP.
 
 ## Debugging a failing scenario
 

@@ -62,6 +62,9 @@ type fixture struct {
 	d         *harness.Daemon
 	workspace string
 	home      string
+	// subsBefore is the daemon's event-subscriber count just before each
+	// TUI was opened (see connected).
+	subsBefore map[*harness.Term]int
 }
 
 // newFixture checks the preconditions in order of cost (backend usable,
@@ -103,7 +106,9 @@ func (f *fixture) openLabelled(label string, sz size, args ...string) *harness.T
 			f.t.Fatal(err)
 		}
 	}
-	return harness.Open(f.t, harness.Options{
+	writeTUIConfig(f.t, home)
+	before := f.subscribers()
+	term := harness.Open(f.t, harness.Options{
 		Command: harness.Command{
 			Path: harness.TUIBinary(f.t),
 			Args: tuiArgs(f.d, args...),
@@ -112,21 +117,69 @@ func (f *fixture) openLabelled(label string, sz size, args ...string) *harness.T
 		},
 		Cols: sz.cols, Rows: sz.rows, Label: label,
 	})
+	if f.subsBefore == nil {
+		f.subsBefore = map[*harness.Term]int{}
+	}
+	f.subsBefore[term] = before
+	return term
 }
 
 // start opens the TUI and waits until it is idle and ready for input.
 func (f *fixture) start(sz size, args ...string) *harness.Term {
 	f.t.Helper()
 	term := f.open(sz, args...)
-	waitReady(term)
+	f.ready(term)
 	return term
 }
 
-// waitReady waits for the first full frame: sending keys earlier would
-// hit the terminal before raw mode is set (Ctrl+C would be a SIGINT).
+// ready waits until a TUI just opened is ready for input: its first full
+// frame (keys sent earlier would reach the terminal before raw mode is
+// set, and Ctrl+C would be a SIGINT) and its event subscription.
+func (f *fixture) ready(term *harness.Term) {
+	f.t.Helper()
+	waitReady(term)
+	f.connected(term)
+}
+
+// waitReady waits for the first full frame in raw mode on the alternate
+// screen.
 func waitReady(term *harness.Term) {
 	term.WaitFor(harness.All(promptGlyph, hintShortcuts))
 	term.WaitModes("raw mode on the alternate screen", func(m harness.Modes) bool { return m.AltScreen && !m.Cooked })
+}
+
+// connected waits until the TUI has subscribed to its session's events:
+// the daemon counts more event subscribers than before the TUI started.
+// The screen does not show this, and a prompt sent earlier is parked in
+// the TUI's local queue and never sent (docs/testing-tui.md, "Known
+// defects avoided by the harness").
+func (f *fixture) connected(term *harness.Term) {
+	f.t.Helper()
+	before := f.subsBefore[term]
+	eventually(f.t, "the TUI's event subscription in the daemon", func() bool {
+		return f.subscribers() > before
+	})
+}
+
+// exit quits a TUI with Ctrl+C twice, returns its exit code, and waits
+// until the daemon has dropped the TUI's subscription, so the next TUI's
+// subscription can be told apart.
+func (f *fixture) exit(term *harness.Term) int {
+	f.t.Helper()
+	code := exitTwice(term)
+	before := f.subsBefore[term]
+	eventually(f.t, "the daemon to drop the TUI's event subscription", func() bool {
+		return f.subscribers() <= before
+	})
+	return code
+}
+
+// subscribers returns the daemon's live event-subscriber count
+// (runtime.status bus_subscribers).
+func (f *fixture) subscribers() int {
+	f.t.Helper()
+	v, _ := f.do("runtime.status", map[string]any{})["bus_subscribers"].(float64)
+	return int(v)
 }
 
 // submit types a prompt, waits until the composer shows it, and sends
