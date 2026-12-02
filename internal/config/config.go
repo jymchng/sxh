@@ -65,6 +65,8 @@ type Config struct {
 
 	Instructions Instructions `json:"instructions"`
 	Memory       Memory       `json:"memory"`
+	// Extensions configures the on-disk extension scopes (config/extensions.go).
+	Extensions Extensions `json:"extensions"`
 }
 
 // Database configures the SQLite control-plane store.
