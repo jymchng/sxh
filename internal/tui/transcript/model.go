@@ -25,14 +25,20 @@ const (
 	blockItem
 	blockSummary
 	blockStream
+	blockThought // an observed reasoning segment (group.go)
+	blockGroup   // consecutive reads/searches/reasoning (group.go)
+	blockFocus   // the focus view's one-line tool summary (focus.go)
 )
 
 type block struct {
-	key    string
-	kind   blockKind
-	item   *state.Item
-	turnID string
-	rev    int64 // summary: newest revision of the turn and its items
+	key     string
+	kind    blockKind
+	item    *state.Item
+	turnID  string
+	rev     int64 // summary: newest revision of the turn and its items
+	thought *thought
+	members []block // group members
+	focus   []*state.Item
 }
 
 // headerGap is the number of blank rows after the welcome header; other
@@ -44,6 +50,9 @@ type cacheKey struct {
 	w         int
 	gen       uint64
 	detailed  bool
+	showAll   bool
+	links     bool
+	noSyntax  bool
 	glyphs    string
 	clock24   bool
 	plain     bool
@@ -87,9 +96,16 @@ type Model struct {
 	s       *state.Session
 	built   bool
 	header  Header
+	focus   bool // focus view (rebuild shows only the current turn)
 	w, h    int
 	o       Options
 	visible []string // keys of the blocks drawn by the last View
+
+	thoughts map[string][]*thought // observed reasoning segments by turn
+	expanded map[string]bool       // blocks expanded by a click
+	rows     []rowRef              // what each row of the last View shows
+	search   searchState
+	sel      selection
 
 	renders int // block render calls (tests)
 }
@@ -97,11 +113,13 @@ type Model struct {
 // New returns an empty transcript that follows the bottom.
 func New() *Model {
 	return &Model{
-		follow: true,
-		index:  map[string]int{},
-		cache:  map[string]*cacheEntry{},
-		calls:  map[string]callMemo{},
-		o:      Options{}.withDefaults(),
+		follow:   true,
+		index:    map[string]int{},
+		cache:    map[string]*cacheEntry{},
+		calls:    map[string]callMemo{},
+		thoughts: map[string][]*thought{},
+		expanded: map[string]bool{},
+		o:        Options{}.withDefaults(),
 	}
 }
 
@@ -116,10 +134,18 @@ func (m *Model) Sync(s *state.Session, ch state.Change) {
 	if !m.follow && !ch.Reset && ch.NewItems > 0 {
 		m.newMsgs += ch.NewItems
 	}
-	structural := ch.Reset || len(ch.Items) > 0 || ch.NewItems > 0 || ch.Turns || ch.Session
-	if s != m.s || !m.built || structural {
-		m.s = s
+	changed := s != m.s
+	if changed {
+		clear(m.thoughts)
+	}
+	m.s = s
+	newThought := m.observeThinking(s)
+	structural := ch.Reset || len(ch.Items) > 0 || ch.NewItems > 0 || ch.Turns || ch.Session || newThought
+	if changed || !m.built || structural {
 		m.rebuild()
+	}
+	if changed || structural || ch.Stream {
+		m.search.dirty = true
 	}
 }
 
@@ -141,14 +167,25 @@ func (m *Model) rebuild() {
 		}
 		turnRev := make(map[string]int64, 8)
 		streamed := false
+		after := map[string][]*thought{}
+		for _, list := range m.thoughts {
+			for _, t := range list {
+				after[t.afterID] = append(after[t.afterID], t)
+			}
+		}
+		for _, t := range after[""] {
+			m.blocks = append(m.blocks, block{key: t.key, kind: blockThought, thought: t, turnID: t.turnID})
+		}
 		for i, it := range items {
 			if it.Rev > turnRev[it.TurnID] {
 				turnRev[it.TurnID] = it.Rev
 			}
-			if !m.ownBlock(it) {
-				continue
+			if m.ownBlock(it) {
+				m.blocks = append(m.blocks, block{key: it.ID, kind: blockItem, item: it, turnID: it.TurnID})
 			}
-			m.blocks = append(m.blocks, block{key: it.ID, kind: blockItem, item: it, turnID: it.TurnID})
+			for _, t := range after[it.ID] {
+				m.blocks = append(m.blocks, block{key: t.key, kind: blockThought, thought: t, turnID: t.turnID})
+			}
 			if it.TurnID == "" || last[it.TurnID] != i {
 				continue
 			}
@@ -162,6 +199,10 @@ func (m *Model) rebuild() {
 		}
 		if active != nil && !streamed {
 			m.blocks = append(m.blocks, block{key: "stream:" + active.ID, kind: blockStream, turnID: active.ID})
+		}
+		m.blocks = m.groupBlocks(m.blocks)
+		if m.focus {
+			m.blocks = m.focusBlocks(m.blocks)
 		}
 	}
 	clear(m.index)
@@ -218,28 +259,44 @@ func (m *Model) View(s *state.Session, w, h int, o Options) []string {
 		clear(m.cache)
 		clear(m.calls)
 	}
-	if s != m.s || !m.built || o.Header != m.header {
-		m.s, m.header = s, o.Header
+	if s != m.s || !m.built || o.Header != m.header || o.Focus != m.focus {
+		if s != m.s {
+			clear(m.thoughts)
+		}
+		m.s, m.header, m.focus = s, o.Header, o.Focus
 		m.rebuild()
+	}
+	if w != m.w || o.Detailed != m.o.Detailed || o.ShowAll != m.o.ShowAll {
+		m.search.dirty = true
 	}
 	m.w, m.h, m.o = w, h, o
 	m.visible = m.visible[:0]
-	var rows []string
+	var refs []rowRef
 	if !m.follow {
-		rows = m.rowsFrom(m.anchorPos())
+		refs = m.refsFrom(m.anchorPos())
 	}
-	if m.follow || len(rows) < h {
+	if m.follow || len(refs) < h {
 		// Following, or the anchor is within the last h lines: show the
 		// bottom so the viewport stays full (the anchor itself is kept).
 		m.visible = m.visible[:0]
-		rows = m.bottomRows()
+		refs = m.bottomRefs()
 	}
-	for len(rows) < h {
-		rows = append(rows, "")
+	for len(refs) < h {
+		refs = append(refs, rowRef{i: -1})
+	}
+	m.rows = refs
+	rows := make([]string, h)
+	for r, ref := range refs {
+		if ref.i >= 0 {
+			rows[r] = m.slotLine(ref.i, ref.off)
+		}
 	}
 	rows = fitStrings(rows, w)
+	m.overlay(rows)
 	if !m.follow {
+		m.stickyHeader(rows)
 		rows[h-1] = m.pill(rows[h-1])
+		m.rows[h-1].pill = true
 	}
 	return rows
 }
@@ -261,6 +318,7 @@ func (m *Model) lines(i int) []string {
 func (m *Model) render(b *block) []string {
 	m.renders++
 	c := RenderCtx{S: m.s, W: m.w, O: m.o}
+	c.O.Detailed = c.O.Detailed || m.expanded[b.key]
 	var ls []string
 	switch b.kind {
 	case blockHeader:
@@ -273,6 +331,12 @@ func (m *Model) render(b *block) []string {
 		}
 	case blockStream:
 		ls = renderStream(m.s.Stream(b.turnID), c)
+	case blockThought:
+		ls = renderThought(b.thought, c)
+	case blockGroup:
+		ls = m.renderGroup(b, c)
+	case blockFocus:
+		ls = m.renderFocus(b, c)
 	}
 	// Custom renderers might return embedded newlines or long lines.
 	var out []string
@@ -286,8 +350,9 @@ func (m *Model) render(b *block) []string {
 func (m *Model) key(b *block) cacheKey {
 	o := m.o
 	k := cacheKey{
-		w: m.w, gen: o.Theme.Gen(), detailed: o.Detailed, glyphs: o.Glyphs.Name,
+		w: m.w, gen: o.Theme.Gen(), detailed: o.Detailed || m.expanded[b.key], glyphs: o.Glyphs.Name,
 		clock24: o.Clock24, plain: o.PlainVerbs, motion: o.Motion,
+		showAll: o.ShowAll, links: o.Hyperlinks, noSyntax: o.NoSyntax,
 	}
 	switch b.kind {
 	case blockHeader:
@@ -316,8 +381,49 @@ func (m *Model) key(b *block) cacheKey {
 		if st := m.s.Stream(b.turnID); st != nil {
 			k.rev = st.Rev
 		}
+	case blockThought, blockGroup, blockFocus:
+		k.rev = m.blockRev(b)
+		if t := m.s.Turn(b.turnID); t != nil {
+			k.rev2 = t.Rev
+		}
+		if live, start := m.groupAnimating(b, o); live {
+			e := o.Now.Sub(start)
+			k.blinkOff = !anim.BlinkOn(e, o.Motion)
+			k.sec = int64(e / time.Second)
+		}
 	}
 	return k
+}
+
+// blockRev sums the revisions a composite block depends on (revisions
+// only grow, so any change changes the sum).
+func (m *Model) blockRev(b *block) int64 {
+	switch b.kind {
+	case blockThought:
+		return b.thought.rev
+	case blockFocus:
+		var r int64
+		for _, it := range b.focus {
+			r += it.Rev
+		}
+		return r
+	}
+	var r int64
+	for i := range b.members {
+		mb := &b.members[i]
+		switch mb.kind {
+		case blockThought:
+			r += mb.thought.rev
+		case blockItem:
+			r += mb.item.Rev
+			if cid := m.callID(mb.item); cid != "" {
+				if res := m.s.ToolResult(cid); res != nil {
+					r += res.Rev
+				}
+			}
+		}
+	}
+	return r
 }
 
 // animation reports whether a tool call item blinks (full motion only) or
@@ -370,9 +476,16 @@ func (m *Model) slotLine(i, off int) string {
 
 // ---- viewport ----
 
-// bottomRows collects the last h lines (fewer when the content is short).
-func (m *Model) bottomRows() []string {
-	var rev []string
+// rowRef says what a viewport row shows: slot line off of block i (i < 0
+// for a blank filler row). pill and sticky mark the overlays.
+type rowRef struct {
+	i, off       int
+	pill, sticky bool
+}
+
+// bottomRefs collects the last h lines (fewer when the content is short).
+func (m *Model) bottomRefs() []rowRef {
+	var rev []rowRef
 	for i := len(m.blocks) - 1; i >= 0 && len(rev) < m.h; i-- {
 		n := m.slot(i)
 		if n == 0 {
@@ -380,7 +493,7 @@ func (m *Model) bottomRows() []string {
 		}
 		m.visible = append(m.visible, m.blocks[i].key)
 		for off := n - 1; off >= 0 && len(rev) < m.h; off-- {
-			rev = append(rev, m.slotLine(i, off))
+			rev = append(rev, rowRef{i: i, off: off})
 		}
 	}
 	for a, b := 0, len(rev)-1; a < b; a, b = a+1, b-1 {
@@ -389,9 +502,9 @@ func (m *Model) bottomRows() []string {
 	return rev
 }
 
-// rowsFrom collects up to h lines starting at p.
-func (m *Model) rowsFrom(p pos) []string {
-	var rows []string
+// refsFrom collects up to h lines starting at p.
+func (m *Model) refsFrom(p pos) []rowRef {
+	var rows []rowRef
 	for i := p.i; i < len(m.blocks) && len(rows) < m.h; i++ {
 		n := m.slot(i)
 		off := 0
@@ -403,7 +516,7 @@ func (m *Model) rowsFrom(p pos) []string {
 		}
 		m.visible = append(m.visible, m.blocks[i].key)
 		for ; off < n && len(rows) < m.h; off++ {
-			rows = append(rows, m.slotLine(i, off))
+			rows = append(rows, rowRef{i: i, off: off})
 		}
 	}
 	return rows
@@ -550,11 +663,19 @@ func (m *Model) Animating(s *state.Session, o Options) bool {
 	defer func() { m.o = saved }()
 	for _, k := range m.visible {
 		i, ok := m.index[k]
-		if !ok || m.blocks[i].kind != blockItem {
+		if !ok {
 			continue
 		}
-		if blinks, ticks, _ := m.animation(m.blocks[i].item); blinks || ticks {
-			return true
+		b := &m.blocks[i]
+		switch b.kind {
+		case blockItem:
+			if blinks, ticks, _ := m.animation(b.item); blinks || ticks {
+				return true
+			}
+		case blockThought, blockGroup:
+			if live, _ := m.groupAnimating(b, o); live {
+				return true
+			}
 		}
 	}
 	return false

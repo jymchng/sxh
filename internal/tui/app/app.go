@@ -59,6 +59,16 @@ type Options struct {
 	Ctx context.Context
 	// Inbox forwards external messages (signals) into the program.
 	Inbox <-chan tea.Msg
+
+	// Terminal integration (terminal.go, TUI-6).
+	Notify       term.NotifyChannel           // TERM-16, off by default (D14)
+	Progress     bool                         // OSC 9;4 while a turn runs (TERM-15)
+	CopyOnSelect bool                         // copy a mouse selection on release (TERM-07)
+	NoSyntax     bool                         // code highlighting off
+	FocusView    bool                         // start in the /focus view (TERM-10)
+	SaveFocus    func(on bool) error          // persists /focus (nil: not persisted)
+	ReloadTheme  func() (*theme.Theme, error) // re-read on focus (nil: no hot reload)
+	Warnings     []string                     // start-up hints (tmux), shown as toasts
 }
 
 // Model is the root tea.Model.
@@ -96,6 +106,10 @@ type Model struct {
 	quiting bool
 	// restream restarts the event stream for another session (/clear).
 	restream func(sessionID string, cursor int64)
+
+	// ti is the terminal integration, mouse and transcript-mode state
+	// (terminal.go, mouse.go, tmode.go).
+	ti termState
 }
 
 // ExitInfo is returned to cmd/sxh-tui after the program ends.
@@ -142,6 +156,7 @@ func New(o Options) *Model {
 	}
 	m.tr.Sync(m.s, ch)
 	m.openPendingApprovals()
+	m.ti.focusView = o.FocusView
 	return m
 }
 

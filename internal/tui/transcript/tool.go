@@ -38,9 +38,12 @@ type toolView struct {
 	result *state.Item
 	output string
 	isErr  bool
-	ts     *state.ToolState
-	appr   *state.Approval
-	phase  toolPhase
+	// exitCode is the process exit status when the result reports one
+	// ({exit_code} in the tool_result content).
+	exitCode *int
+	ts       *state.ToolState
+	appr     *state.Approval
+	phase    toolPhase
 }
 
 // inspectTool resolves a tool call's linked result, live state and
@@ -57,6 +60,7 @@ func inspectTool(s *state.Session, call *state.Item) toolView {
 	}
 	if v.result != nil {
 		_, v.output, v.isErr = v.result.ToolResult()
+		v.exitCode = resultExitCode(v.result)
 	}
 	t := s.Turn(call.TurnID)
 	ended := t != nil && (state.IsTerminalTurn(t.Status) || t.Status == state.TurnInterrupted)
@@ -81,6 +85,72 @@ func inspectTool(s *state.Session, call *state.Item) toolView {
 		v.phase = phasePending
 	}
 	return v
+}
+
+// resultExitCode reads the optional exit_code of a tool_result item.
+func resultExitCode(it *state.Item) *int {
+	var c struct {
+		ExitCode *int `json:"exit_code"`
+		Output   struct {
+			ExitCode *int `json:"exit_code"`
+		} `json:"output"`
+	}
+	if json.Unmarshal(it.Content, &c) != nil {
+		var flat struct {
+			ExitCode *int `json:"exit_code"`
+		}
+		if json.Unmarshal(it.Content, &flat) == nil {
+			return flat.ExitCode
+		}
+		return nil
+	}
+	if c.ExitCode != nil {
+		return c.ExitCode
+	}
+	return c.Output.ExitCode
+}
+
+// timeoutArg reads a tool's timeout argument for "timeout 30s": timeout
+// (seconds or a Go duration), timeout_ms or timeout_s.
+func timeoutArg(args json.RawMessage) time.Duration {
+	var a map[string]json.RawMessage
+	if json.Unmarshal(args, &a) != nil {
+		return 0
+	}
+	num := func(k string) float64 {
+		var f float64
+		if json.Unmarshal(a[k], &f) == nil {
+			return f
+		}
+		return 0
+	}
+	if f := num("timeout_ms"); f > 0 {
+		return time.Duration(f) * time.Millisecond
+	}
+	if f := num("timeout_s"); f > 0 {
+		return time.Duration(f * float64(time.Second))
+	}
+	if f := num("timeout"); f > 0 {
+		return time.Duration(f * float64(time.Second))
+	}
+	var s string
+	if json.Unmarshal(a["timeout"], &s) == nil {
+		if d, err := time.ParseDuration(s); err == nil && d > 0 {
+			return d
+		}
+	}
+	return 0
+}
+
+// formatTimeout renders 30s, 2m, 1h 30m (whole units without zero parts).
+func formatTimeout(d time.Duration) string {
+	switch {
+	case d >= time.Hour && d%time.Hour == 0:
+		return itoa(int(d/time.Hour)) + "h"
+	case d >= time.Minute && d%time.Minute == 0:
+		return itoa(int(d/time.Minute)) + "m"
+	}
+	return anim.FormatElapsed(d)
 }
 
 // started is when the call began (for the blink phase and elapsed time).
@@ -211,28 +281,48 @@ func toolRows(v toolView, c RenderCtx) []sline {
 	case phaseApproval:
 		return one(span{text: "Waiting for approval" + g.Ellipsis, sp: sub})
 	case phaseRunning:
-		label := "Running" + g.Ellipsis
+		// REND-10 live tail (tui/20, tui/21): "Running… (9s · timeout
+		// 30s)", then the latest three output lines under "… +N lines"
+		// when earlier ones are hidden (all of them in Detailed).
+		var meta []string
 		if v.ts != nil && !v.ts.StartedAt.IsZero() {
 			end := c.O.Now
 			if !v.ts.EndedAt.IsZero() {
 				end = v.ts.EndedAt
 			}
-			label += " (" + anim.FormatElapsed(end.Sub(v.ts.StartedAt)) + ")"
+			meta = append(meta, anim.FormatElapsed(max(end.Sub(v.ts.StartedAt), 0)))
 		}
-		rows := []sline{{span{text: label, sp: sub}}}
+		if to := timeoutArg(v.args); to > 0 {
+			meta = append(meta, "timeout "+formatTimeout(to))
+		}
+		paren := ""
+		if len(meta) > 0 {
+			paren = " (" + strings.Join(meta, " "+g.Sep+" ") + ")"
+		}
+		var lines []string
 		if v.ts != nil && v.ts.Tail != "" {
-			tail := strings.TrimRight(term.Sanitize(v.ts.Tail, term.ToolOutput), "\n")
-			lines := strings.Split(tail, "\n")
-			if !c.O.Detailed && len(lines) > 3 {
-				lines = lines[len(lines)-3:]
+			tail := strings.TrimRight(term.Sanitize(term.AlignTabColumns(v.ts.Tail), term.ToolOutput), "\n")
+			if strings.TrimSpace(tail) != "" {
+				lines = strings.Split(tail, "\n")
 			}
-			rows = append(rows, previewRows(lines, len(lines), theme.Spec{}, c)...)
 		}
-		return resultBlock(rows, c)
+		rows := []sline{{span{text: "Running" + g.Ellipsis + paren, sp: sub}}}
+		if len(lines) == 0 {
+			return resultBlock(rows, c)
+		}
+		if !c.O.Detailed && len(lines) > 3 {
+			hidden := len(lines) - 3
+			lines = lines[hidden:]
+			rows = append(rows, sline{tokSpan(th, theme.Subtle, g.Ellipsis+" +"+plural(hidden, "line"))})
+		}
+		return resultBlock(append(rows, previewRows(lines, len(lines), theme.Spec{}, c)...), c)
 	case phaseOK:
-		return outputRows(v.output, false, c)
+		return append(outputRows(v.output, false, c), timeoutRows(v, c)...)
 	case phaseError:
-		return outputRows(v.output, true, c)
+		if v.exitCode != nil {
+			return append(exitRows(*v.exitCode, v.output, c), timeoutRows(v, c)...)
+		}
+		return append(outputRows(v.output, true, c), timeoutRows(v, c)...)
 	case phaseDenied:
 		txt := "Not run " + g.Sep + " rejected"
 		if note := strings.TrimSpace(term.Sanitize(v.appr.ResolutionNote, term.Inline)); note != "" {
@@ -251,7 +341,7 @@ func toolRows(v toolView, c RenderCtx) []sline {
 // outputRows is the default result body: the first three lines (all in
 // Detailed mode) and a "… +N lines" row; errors start "Error: ".
 func outputRows(out string, isErr bool, c RenderCtx) []sline {
-	txt := strings.TrimRight(term.Sanitize(out, term.ToolOutput), "\n ")
+	txt := strings.TrimRight(term.Sanitize(term.AlignTabColumns(out), term.ToolOutput), "\n ")
 	if strings.TrimSpace(txt) == "" {
 		if isErr {
 			return errorRows("(no output)", c)
@@ -262,6 +352,29 @@ func outputRows(out string, isErr bool, c RenderCtx) []sline {
 		return errorRows(txt, c)
 	}
 	return resultBlock(previewRows(strings.Split(txt, "\n"), 3, theme.Spec{}, c), c)
+}
+
+// timeoutRows is the "  ⎿  (timeout 10m)" row of a finished call that
+// set a timeout (tui/20).
+func timeoutRows(v toolView, c RenderCtx) []sline {
+	to := timeoutArg(v.args)
+	if to <= 0 {
+		return nil
+	}
+	return resultBlock([]sline{{tokSpan(c.O.Theme, theme.Subtle, "(timeout "+formatTimeout(to)+")")}}, c)
+}
+
+// exitRows renders a failed command (tui/17): "  ⎿  Error: Exit code 2"
+// then its output in the error colour.
+func exitRows(code int, out string, c RenderCtx) []sline {
+	txt := strings.TrimRight(term.Sanitize(term.AlignTabColumns(out), term.ToolOutput), "\n ")
+	if strings.HasPrefix(txt, "Exit code ") {
+		return errorRows(txt, c) // the output already says it
+	}
+	if strings.TrimSpace(txt) == "" {
+		return errorRows("Exit code "+itoa(code), c)
+	}
+	return errorRows("Exit code "+itoa(code)+"\n"+txt, c)
 }
 
 // OutputPreview renders tool output the way the default body does

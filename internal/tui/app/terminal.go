@@ -1,0 +1,322 @@
+package app
+
+import (
+	"os"
+	"strings"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
+
+	"github.com/sxh-io/sxh/internal/tui/state"
+	"github.com/sxh-io/sxh/internal/tui/term"
+	"github.com/sxh-io/sxh/internal/tui/theme"
+	"github.com/sxh-io/sxh/internal/tui/transcript"
+)
+
+// Terminal integration (design §1.4.7, §4.1; TERM-13..22): focus
+// reporting and the blur freeze, keyboard-protocol and synchronized
+// output detection, the window title badge, OSC 9;4 progress,
+// notifications, per-session scroll memory and theme hot reload.
+
+// blurFreeze is how long animations keep running after the terminal loses
+// focus (design §4.1).
+const blurFreeze = 2 * time.Second
+
+// termState is the terminal integration state of the root model.
+type termState struct {
+	blurred bool
+	blurAt  time.Time
+
+	// Keyboard protocol (kitty or modifyOtherKeys) as reported by the
+	// terminal: Shift+Enter is distinguishable only with disambiguation.
+	kbdKnown bool
+	kbdFlags int
+
+	// Synchronized output (DEC 2026): bubbletea queries it at start and
+	// wraps paints itself when supported; the app records the answer.
+	syncKnown, syncOutput bool
+
+	// Per-session scroll memory (tui/94): the viewport is restored when
+	// the session comes back in this process.
+	sid    string
+	scroll map[string]transcript.ScrollPos
+
+	// Notifications already sent, by (session, state, revision).
+	notified map[string]bool
+	// lastBusy is the previous busy state (a turn finishing notifies).
+	lastBusy bool
+
+	// Transcript mode (tmode.go) and its exit: the letter right after
+	// leaving must not land in the composer (TERM-08).
+	leftAt      time.Time
+	interceptor bool
+
+	// Mouse (mouse.go).
+	drag dragState
+	lay  screenLayout
+
+	// focusView is the /focus view (TERM-10).
+	focusView bool
+	// themeErr is the last hot-reload error (shown once).
+	themeErr string
+}
+
+// screenLayout records where the last Render put the regions (for mouse
+// hit testing). Render is otherwise pure; these are plain numbers.
+type screenLayout struct {
+	transH  int // transcript rows from the top of the screen
+	compTop int // first composer row (-1: no composer)
+	compH   int // composer rows drawn
+	compMax int // composer row budget (the composer scrolls beyond it)
+	screen  bool
+}
+
+func init() {
+	RegisterMsgHandler(func(msg tea.Msg) MsgHandler {
+		switch msg.(type) {
+		case tea.FocusMsg, tea.BlurMsg, tea.KeyboardEnhancementsMsg, tea.ModeReportMsg, themeMsg:
+			return handleTerminalMsg
+		}
+		return nil
+	})
+}
+
+// themeMsg carries a reloaded theme (or the reload error).
+type themeMsg struct {
+	th  *theme.Theme
+	err error
+}
+
+func handleTerminalMsg(m *Model, msg tea.Msg) tea.Cmd {
+	switch msg := msg.(type) {
+	case tea.FocusMsg:
+		m.ti.blurred = false
+		return m.reloadTheme()
+	case tea.BlurMsg:
+		m.ti.blurred, m.ti.blurAt = true, m.now
+	case tea.KeyboardEnhancementsMsg:
+		m.ti.kbdKnown, m.ti.kbdFlags = true, msg.Flags
+		m.o.Term.KittyKeys = msg.SupportsKeyDisambiguation()
+	case tea.ModeReportMsg:
+		if msg.Mode == ansi.ModeSynchronizedOutput {
+			m.ti.syncKnown = true
+			m.ti.syncOutput = msg.Value == ansi.ModeReset || msg.Value == ansi.ModeSet
+		}
+	case themeMsg:
+		if msg.err != nil {
+			if e := msg.err.Error(); e != m.ti.themeErr {
+				m.ti.themeErr = e
+				m.toasts.Show("Theme not reloaded: "+term.Sanitize(e, term.Inline), m.now, 5*time.Second)
+			}
+			return nil
+		}
+		m.ti.themeErr = ""
+		if msg.th != nil && msg.th != m.th {
+			m.th = msg.th
+			m.comp.SetTheme(msg.th)
+		}
+	}
+	return nil
+}
+
+// reloadTheme re-reads the theme (custom theme files change while the
+// terminal is in the background; design §6.2). The read happens in a
+// command, never in Update or View.
+func (m *Model) reloadTheme() tea.Cmd {
+	load := m.o.ReloadTheme
+	if load == nil {
+		return nil
+	}
+	return func() tea.Msg {
+		th, err := load()
+		return themeMsg{th: th, err: err}
+	}
+}
+
+// frozen reports the blur freeze: unfocused for at least 2 s.
+func (m *Model) frozen() bool {
+	return m.ti.blurred && m.now.Sub(m.ti.blurAt) >= blurFreeze
+}
+
+// Focused reports whether the terminal has focus (true until a BlurMsg).
+func (m *Model) Focused() bool { return !m.ti.blurred }
+
+// KeyDisambiguation reports whether the terminal distinguishes
+// Shift+Enter from Enter (kitty keyboard protocol or modifyOtherKeys),
+// and whether it answered at all.
+func (m *Model) KeyDisambiguation() (supported, known bool) {
+	return m.ti.kbdKnown && m.ti.kbdFlags != 0, m.ti.kbdKnown
+}
+
+// SyncOutput reports the terminal's DEC 2026 answer.
+func (m *Model) SyncOutput() (supported, known bool) { return m.ti.syncOutput, m.ti.syncKnown }
+
+// windowTitle is `sxh · <session name>` with a state badge (TERM-14):
+// `· working`, `· needs you`, `· offline`. At most 60 cells, sanitised.
+func (m *Model) windowTitle() string {
+	name := m.s.Info().Name
+	if name == "" {
+		name = m.s.ID()
+	}
+	title := "sxh · " + term.Sanitize(name, term.Inline)
+	if b := m.titleBadge(); b != "" {
+		title = term.TruncateWith(title, 60-term.Width(b)-3, "…") + " · " + b
+	}
+	return term.SanitizeTitle(term.TruncateWith(title, 60, "…"))
+}
+
+func (m *Model) titleBadge() string {
+	switch {
+	case m.needsUser():
+		return "needs you"
+	case m.s.Conn().State == state.ConnReconnecting || m.s.Conn().State == state.ConnClosed:
+		return "offline"
+	case m.busy():
+		return "working"
+	}
+	return ""
+}
+
+// needsUser reports an approval or question waiting on this client.
+func (m *Model) needsUser() bool {
+	if len(m.s.PendingApprovals()) > 0 && m.o.Role.CanApprove() {
+		return true
+	}
+	t := m.s.ActiveTurn()
+	return t != nil && t.Status == state.TurnWaitingForInput && m.o.Role.CanSubmit()
+}
+
+// progressBar is the OSC 9;4 state (TERM-15): indeterminate while a turn
+// runs, warning while it waits on the user, off otherwise.
+func (m *Model) progressBar() *tea.ProgressBar {
+	if !m.o.Progress {
+		return nil
+	}
+	switch {
+	case m.needsUser():
+		return &tea.ProgressBar{State: tea.ProgressBarWarning, Value: 100}
+	case m.busy():
+		return &tea.ProgressBar{State: tea.ProgressBarIndeterminate}
+	}
+	return &tea.ProgressBar{State: tea.ProgressBarNone}
+}
+
+// afterUpdate runs once at the end of every Update: notifications and the
+// per-session scroll memory.
+func (m *Model) afterUpdate() tea.Cmd {
+	m.rememberScroll()
+	return m.notify()
+}
+
+// rememberScroll saves the viewport per session and restores it when the
+// mirror switches to a session seen before in this process.
+func (m *Model) rememberScroll() {
+	if m.ti.scroll == nil {
+		m.ti.scroll = map[string]transcript.ScrollPos{}
+	}
+	sid := m.s.ID()
+	if sid != m.ti.sid {
+		if p, ok := m.ti.scroll[sid]; ok && m.ti.sid != "" {
+			m.tr.SetScroll(p)
+		}
+		m.ti.sid = sid
+	}
+	if sid != "" && !m.inTranscriptMode() {
+		m.ti.scroll[sid] = m.tr.Scroll()
+	}
+}
+
+// notify raises a notification when a turn finishes or something waits
+// on the user while the terminal is unfocused (TERM-16; off by default,
+// D14). Each (session, state, revision) notifies once.
+func (m *Model) notify() tea.Cmd {
+	busy := m.busy()
+	finished := m.ti.lastBusy && !busy
+	m.ti.lastBusy = busy
+	ch := m.o.Notify
+	if ch == "" || ch == term.NotifyNone || !m.ti.blurred {
+		return nil
+	}
+	var key, body string
+	switch {
+	case m.needsUser():
+		key, body = "needs:", "needs you"
+		for _, a := range m.s.PendingApprovals() {
+			key += a.ID + ","
+			if body == "needs you" {
+				body = "approval needed: " + transcript.ToolDisplayName(a.Tool)
+			}
+		}
+		if t := m.s.ActiveTurn(); t != nil {
+			key += t.ID + ":" + string(t.Status)
+		}
+	case finished:
+		key, body = "done:", "turn finished"
+		if t := m.lastTurn(); t != nil {
+			key += t.ID + ":" + string(t.Status)
+			switch t.Status {
+			case state.TurnFailed:
+				body = "turn failed"
+			case state.TurnInterrupted, state.TurnCancelled:
+				body = "turn interrupted"
+			}
+		}
+	default:
+		return nil
+	}
+	key = m.s.ID() + "|" + key
+	if m.ti.notified == nil {
+		m.ti.notified = map[string]bool{}
+	}
+	if m.ti.notified[key] {
+		return nil
+	}
+	m.ti.notified[key] = true
+	name := m.s.Info().Name
+	if name == "" {
+		name = m.s.ID()
+	}
+	seq := term.NotifySeq(term.ResolveNotify(ch, m.getenv), "sxh · "+name, body, m.o.Term.InTmux)
+	if seq == "" {
+		return nil
+	}
+	return tea.Raw(seq)
+}
+
+// lastTurn is the newest turn.
+func (m *Model) lastTurn() *state.Turn {
+	ts := m.s.Turns()
+	if len(ts) == 0 {
+		return nil
+	}
+	return ts[len(ts)-1]
+}
+
+// env reads the environment the terminal probe saw (the process
+// environment when none was recorded).
+func (m *Model) getenv(k string) (string, bool) {
+	if m.o.Term.Env != nil {
+		return m.o.Term.Env(k)
+	}
+	return os.LookupEnv(k)
+}
+
+// editorName is the base name of $VISUAL / $EDITOR (vi by default).
+func (m *Model) editorName() string {
+	argv := m.editorArgv()
+	name := argv[0]
+	if i := strings.LastIndexByte(name, '/'); i >= 0 {
+		name = name[i+1:]
+	}
+	return name
+}
+
+func (m *Model) editorArgv() []string {
+	for _, k := range []string{"VISUAL", "EDITOR"} {
+		if v, ok := m.getenv(k); ok && strings.TrimSpace(v) != "" {
+			return strings.Fields(v)
+		}
+	}
+	return []string{"vi"}
+}

@@ -1,0 +1,213 @@
+package app
+
+import (
+	"fmt"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+
+	"github.com/sxh-io/sxh/internal/tui/keymap"
+	"github.com/sxh-io/sxh/internal/tui/term"
+	"github.com/sxh-io/sxh/internal/tui/transcript"
+)
+
+// Mouse (TERM-05..07, design §1.4.5, capture claude-code/24): the wheel
+// scrolls (update.go); a click on a collapsed item toggles it, on the pill
+// jumps to the bottom, on the sticky header jumps to its prompt, in the
+// composer places the cursor; a drag selects transcript text and copies
+// it on release; double and triple clicks select a word and a line;
+// ctrl+shift+c copies. SXH_TUI_DISABLE_MOUSE turns reporting off,
+// SXH_TUI_DISABLE_MOUSE_CLICKS keeps only the wheel.
+
+// multiClick is the double/triple click window.
+const multiClick = 400 * time.Millisecond
+
+type dragState struct {
+	active bool
+	from   transcript.Point
+	x, y   int
+	moved  bool
+	// multi-click tracking
+	lastAt     time.Time
+	lastX      int
+	lastY      int
+	clickCount int
+}
+
+// copiedMsg reports a clipboard write.
+type copiedMsg struct {
+	text   string
+	method term.CopyMethod
+	err    error
+}
+
+func init() {
+	RegisterMsgHandler(func(msg tea.Msg) MsgHandler {
+		switch msg.(type) {
+		case tea.MouseClickMsg, tea.MouseMotionMsg, tea.MouseReleaseMsg, copiedMsg:
+			return handleMouseMsg
+		}
+		return nil
+	})
+	RegisterActionHandler(keymap.SelectionCopy, func(m *Model, _ string) tea.Cmd { return m.copySelection() })
+}
+
+func handleMouseMsg(m *Model, msg tea.Msg) tea.Cmd {
+	if c, ok := msg.(copiedMsg); ok {
+		return m.copied(c)
+	}
+	if !m.o.Term.MouseClicks || m.tooSmall() {
+		return nil
+	}
+	switch msg := msg.(type) {
+	case tea.MouseClickMsg:
+		if msg.Button != tea.MouseLeft {
+			return nil
+		}
+		return m.mouseDown(msg.X, msg.Y)
+	case tea.MouseMotionMsg:
+		if msg.Button != tea.MouseLeft || !m.ti.drag.active {
+			return nil
+		}
+		m.mouseDrag(msg.X, msg.Y)
+	case tea.MouseReleaseMsg:
+		return m.mouseUp(msg.X, msg.Y)
+	}
+	return nil
+}
+
+func (m *Model) inTranscriptRows(y int) bool { return y >= 0 && y < m.ti.lay.transH }
+
+func (m *Model) mouseDown(x, y int) tea.Cmd {
+	d := &m.ti.drag
+	if m.now.Sub(d.lastAt) < multiClick && d.lastX == x && d.lastY == y {
+		d.clickCount++
+	} else {
+		d.clickCount = 1
+	}
+	d.lastAt, d.lastX, d.lastY = m.now, x, y
+	if !m.inTranscriptRows(y) {
+		d.active = false
+		if !m.ti.lay.screen && m.ti.lay.compTop >= 0 && y >= m.ti.lay.compTop && y < m.ti.lay.compTop+m.ti.lay.compH {
+			m.composerClick(x, y-m.ti.lay.compTop)
+		}
+		return nil
+	}
+	p, ok := m.tr.PointAt(x, y)
+	m.tr.ClearSelection()
+	if !ok {
+		d.active = false
+		return nil
+	}
+	*d = dragState{active: true, from: p, x: x, y: y, lastAt: d.lastAt, lastX: x, lastY: y, clickCount: d.clickCount}
+	switch d.clickCount {
+	case 2:
+		m.tr.SelectWord(p)
+		d.moved = true
+	case 3:
+		m.tr.SelectLine(p)
+		d.moved = true
+	}
+	return nil
+}
+
+func (m *Model) mouseDrag(x, y int) {
+	d := &m.ti.drag
+	if x == d.x && y == d.y {
+		return
+	}
+	d.x, d.y, d.moved = x, y, true
+	// Dragging past the edges scrolls.
+	switch {
+	case y < 0:
+		m.tr.ScrollBy(-1)
+		y = 0
+	case y >= m.ti.lay.transH:
+		m.tr.ScrollBy(1)
+		y = m.ti.lay.transH - 1
+	}
+	if p, ok := m.tr.PointAt(x, y); ok {
+		m.tr.SetSelection(d.from, p)
+	}
+}
+
+func (m *Model) mouseUp(x, y int) tea.Cmd {
+	d := &m.ti.drag
+	if !d.active {
+		return nil
+	}
+	d.active = false
+	if d.moved {
+		if m.tr.HasSelection() && m.o.CopyOnSelect {
+			return m.copySelection()
+		}
+		return nil
+	}
+	// A plain click.
+	h := m.tr.HitTest(y)
+	switch h.Kind {
+	case transcript.HitPill:
+		m.tr.Bottom()
+	case transcript.HitSticky:
+		m.tr.JumpToSticky()
+	case transcript.HitBlock:
+		if h.Collapsible {
+			m.tr.Toggle(h.Key)
+		}
+	}
+	return nil
+}
+
+// composerClick places the caret at row/col of the composer (the click
+// cell, or the end of a shorter row). Only when the draft fits its rows:
+// a scrolled composer keeps the keyboard caret.
+func (m *Model) composerClick(x, row int) {
+	if m.comp.Disabled() != "" || m.comp.Empty() {
+		return
+	}
+	n := len([]rune(m.comp.Value()))
+	if n > 4000 || m.comp.Height(m.w, 1<<20) > m.ti.lay.compMax {
+		return
+	}
+	best := -1
+	for i := 0; i <= n; i++ {
+		m.comp.SetCursor(i)
+		_, cx, cy := m.comp.View(m.w, m.ti.lay.compMax)
+		if cy > row {
+			break
+		}
+		if cy == row && (cx <= x || best < 0) {
+			best = i
+		}
+	}
+	if best < 0 {
+		best = n
+	}
+	m.comp.SetCursor(best)
+}
+
+// copySelection copies the transcript selection (ctrl+shift+c, `y` in
+// transcript mode, release with copy-on-select). The clipboard tool runs
+// in a command; OSC 52 is the fallback.
+func (m *Model) copySelection() tea.Cmd {
+	text := m.tr.SelectedText()
+	if text == "" {
+		m.toasts.Show("Nothing selected · drag to select", m.now, 2*time.Second)
+		return nil
+	}
+	env := m.getenv
+	return func() tea.Msg {
+		method, err := term.Copy(env, text)
+		return copiedMsg{text: text, method: method, err: err}
+	}
+}
+
+func (m *Model) copied(c copiedMsg) tea.Cmd {
+	n := len([]rune(c.text))
+	via := map[term.CopyMethod]string{term.CopyNativeTool: "", term.CopyTmux: " (tmux buffer)", term.CopyOSC52: " (OSC 52)"}[c.method]
+	m.toasts.Show(fmt.Sprintf("Copied %d characters%s", n, via), m.now, 2*time.Second)
+	if c.method == term.CopyOSC52 {
+		return tea.SetClipboard(c.text)
+	}
+	return nil
+}

@@ -159,7 +159,11 @@ func TestFollowScrollAndBottom(t *testing.T) {
 	}
 	m.ScrollBy(2)
 	down2 := strip(m.View(f.s, w, h, o))
-	if got, want := strings.Join(down2[:h-3], "\n"), strings.Join(top[2:h-1], "\n"); got != want {
+	// The prompt scrolled away: the sticky header covers the first row.
+	if !strings.HasPrefix(down2[0], "❯ question 1") || m.HitTest(0).Kind != HitSticky {
+		t.Errorf("sticky header missing: %q", down2[0])
+	}
+	if got, want := strings.Join(down2[1:h-3], "\n"), strings.Join(top[3:h-1], "\n"); got != want {
 		t.Errorf("two lines down from the top:\n%s\nwant:\n%s", got, want)
 	}
 	m.ScrollBy(-100)
@@ -271,8 +275,12 @@ func TestAnchorSurvivesResize(t *testing.T) {
 	if len(m.visible) == 0 || m.visible[0] != key {
 		t.Fatalf("first visible block after resize = %v, want %s", m.visible, key)
 	}
-	if want := m.slotLine(i, min(off, m.slot(i)-1)); narrow[0] != want {
-		t.Errorf("first row after resize = %q, want line %d of %s: %q", narrow[0], off, key, want)
+	row, p := 0, pos{i, min(off, m.slot(i)-1)}
+	if m.HitTest(0).Kind == HitSticky {
+		row, p = 1, m.move(p, 1) // the sticky header covers the first row
+	}
+	if want := m.slotLine(p.i, p.off); narrow[row] != want {
+		t.Errorf("row %d after resize = %q, want line %d of block %d: %q", row, narrow[row], p.off, p.i, want)
 	}
 
 	back := strip(m.View(f.s, 80, 12, o))
@@ -356,8 +364,8 @@ func TestAnimating(t *testing.T) {
 	m = New()
 	f := newFx(t).withModel(m)
 	f.at = t0.Add(-time.Second)
-	f.startTurn("T1", "read it")
-	f.call("T1", "c1", "read_file", map[string]any{"path": "a.txt"})
+	f.startTurn("T1", "list it")
+	f.call("T1", "c1", "execute_shell", map[string]any{"command": "ls"})
 	o = opts()
 	m.View(f.s, 80, 24, o)
 	if !m.Animating(f.s, o) {
@@ -373,27 +381,27 @@ func TestToolBulletBlinks(t *testing.T) {
 	m := New()
 	f := newFx(t).withModel(m)
 	f.at = t0
-	f.startTurn("T1", "read it")
-	f.call("T1", "c1", "read_file", map[string]any{"path": "a.txt"})
+	f.startTurn("T1", "list it")
+	f.call("T1", "c1", "execute_shell", map[string]any{"command": "ls"})
 	o := opts()
 	row := func(o Options) string {
 		for _, l := range strip(m.View(f.s, 80, 24, o)) {
-			if strings.Contains(l, "Read(a.txt)") {
+			if strings.Contains(l, "Bash(ls)") {
 				return l
 			}
 		}
 		t.Fatal("tool row missing")
 		return ""
 	}
-	if got := row(o); got != "● Read(a.txt)" {
+	if got := row(o); got != "● Bash(ls)" {
 		t.Errorf("on phase: %q", got)
 	}
 	o.Now = t0.Add(anim.BlinkPeriod)
-	if got := row(o); got != "  Read(a.txt)" {
+	if got := row(o); got != "  Bash(ls)" {
 		t.Errorf("off phase: %q", got)
 	}
 	o.Motion = anim.MotionReduced
-	if got := row(o); got != "● Read(a.txt)" {
+	if got := row(o); got != "● Bash(ls)" {
 		t.Errorf("reduced motion never blinks: %q", got)
 	}
 }

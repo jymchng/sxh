@@ -70,20 +70,47 @@ func renderUser(it *state.Item, c RenderCtx) []string {
 	return out
 }
 
-// renderAssistant renders "● <markdown>" with continuation indent 2.
+// renderAssistant renders "● <markdown>" with continuation indent 2. The
+// detailed view stamps it first, right-aligned: "12:58:03 · <model>"
+// (server time, REND-15).
 func renderAssistant(it *state.Item, c RenderCtx) []string {
 	txt := it.Text()
 	if strings.TrimSpace(txt) == "" {
 		return nil
 	}
-	return bulletMarkdown(txt, c)
+	out := bulletMarkdown(txt, c)
+	if c.O.Detailed && !it.CreatedAt.IsZero() {
+		out = append([]string{stampRow(it, c)}, out...)
+	}
+	return out
+}
+
+// stampRow is the right-aligned "HH:MM:SS · model" row of the detailed view.
+func stampRow(it *state.Item, c RenderCtx) string {
+	stamp := it.CreatedAt.Local().Format("15:04:05")
+	if !c.O.Clock24 {
+		stamp = it.CreatedAt.Local().Format("03:04:05 PM")
+	}
+	model := ""
+	if c.S != nil {
+		if t := c.S.Turn(it.TurnID); t != nil && t.Model != "" {
+			model = t.Model
+		} else {
+			model = c.S.Model()
+		}
+	}
+	if model = term.Sanitize(model, term.Inline); model != "" {
+		stamp += " " + c.O.Glyphs.Sep + " " + model
+	}
+	stamp = term.Truncate(stamp, c.W)
+	return c.O.Theme.Render(theme.Subtle, term.PadLeft(stamp, c.W))
 }
 
 // bulletMarkdown renders Markdown after a TextStrong bullet.
 func bulletMarkdown(txt string, c RenderCtx) []string {
 	th, g := c.O.Theme, c.O.Glyphs
 	bw := term.Width(g.Bullet) + 1
-	md := renderMarkdown(term.Sanitize(txt, term.Prose), c.W-bw, th, g)
+	md := renderMarkdown(term.Sanitize(txt, term.Prose), c.W-bw, th, g, mdOpts{links: c.O.Hyperlinks, noSyntax: c.O.NoSyntax})
 	if len(md) == 0 {
 		return nil
 	}
@@ -106,12 +133,18 @@ func renderReasoning(it *state.Item, c RenderCtx) []string {
 	sub := th.Spec(theme.Subtle)
 	if !c.O.Detailed {
 		label := g.Reasoning + " Thinking (ctrl+o to expand)"
-		if d, ok := reasoningDuration(it); ok {
-			label = "Thought for " + anim.FormatElapsed(d) + " (ctrl+o to expand)"
+		if d, ok := reasoningTime(c.S, it); ok && d >= time.Second {
+			label = "Thought for " + anim.FormatElapsed(d.Truncate(time.Second)) + " (ctrl+o to expand)"
 		}
 		return fitLines([]sline{{plainSpan("  "), span{text: label, sp: sub}}}, c.W)
 	}
-	out := []sline{{span{text: g.Reasoning + " Thinking…", sp: sub}}}
+	// A persisted reasoning item is complete: "∴ Thought for 5s" when its
+	// duration is known (the live "∴ Thinking…" is a thought block).
+	head := g.Reasoning + " Thinking"
+	if d, ok := reasoningTime(c.S, it); ok && d >= time.Second {
+		head = g.Reasoning + " Thought for " + anim.FormatElapsed(d.Truncate(time.Second))
+	}
+	out := []sline{{span{text: head, sp: sub}}}
 	txt := strings.TrimSpace(term.Sanitize(it.ReasoningText(), term.Prose))
 	if txt != "" {
 		dim := sub.Merge(theme.Spec{Italic: true})
@@ -176,22 +209,13 @@ func dimIndented(txt string, c RenderCtx) []string {
 }
 
 // renderStream renders the active turn's streaming text as assistant
-// Markdown, after a "∴ Thinking…" row while reasoning is in progress.
+// Markdown. Reasoning streamed on the same turn has its own thought block
+// (group.go) placed where it happened.
 func renderStream(st *state.Stream, c RenderCtx) []string {
-	if st == nil {
+	if st == nil || strings.TrimSpace(st.Text) == "" {
 		return nil
 	}
-	var out []string
-	if st.Thinking != "" && st.ThinkingEnd.IsZero() {
-		out = append(out, fitLines([]sline{{tokSpan(c.O.Theme, theme.Subtle, c.O.Glyphs.Reasoning+" Thinking…")}}, c.W)...)
-	}
-	if strings.TrimSpace(st.Text) != "" {
-		if len(out) > 0 {
-			out = append(out, "")
-		}
-		out = append(out, bulletMarkdown(st.Text, c)...)
-	}
-	return out
+	return bulletMarkdown(st.Text, c)
 }
 
 // renderHeader renders the welcome header: the logo in the accent colour

@@ -1,5 +1,5 @@
 
-     … +2 lines (ctrl+o to expand)
+  Read 1 file (ctrl+o to expand)
 
 ● Bash(python -m pytest -q --cov=calc
       --cov-report=term-missing tests/)
