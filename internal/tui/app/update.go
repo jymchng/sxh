@@ -113,6 +113,9 @@ func (m *Model) applyEvents(msg daemonlink.EventsMsg) tea.Cmd {
 	if ch.Approvals || ch.Reset {
 		m.openPendingApprovals()
 	}
+	for _, fn := range changeHooks {
+		cmds = append(cmds, fn(m, ch))
+	}
 	if ch.Turns {
 		cmds = append(cmds, m.drainQueue())
 	}
@@ -328,6 +331,16 @@ func (m *Model) runFrameHooks() tea.Cmd {
 	}
 	return tea.Batch(cmds...)
 }
+
+// ChangeHook runs after a batch of events was applied to the mirror (for
+// features that react to state, such as opening a child's approval).
+// Register from init().
+type ChangeHook func(m *Model, ch state.Change) tea.Cmd
+
+var changeHooks []ChangeHook
+
+// RegisterChangeHook adds a ChangeHook.
+func RegisterChangeHook(fn ChangeHook) { changeHooks = append(changeHooks, fn) }
 
 // Now is the model's current time (the app clock at the last Update).
 func (m *Model) Now() time.Time { return m.now }

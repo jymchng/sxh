@@ -183,6 +183,9 @@ type RPCError struct {
 	Method  string
 	Code    int
 	Message string
+	// Data is the error's structured data (for example a refusal
+	// {reason, detail}); nil when the daemon sent none.
+	Data any
 }
 
 func (e *RPCError) Error() string { return e.Message }
