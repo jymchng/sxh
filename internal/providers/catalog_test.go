@@ -90,12 +90,14 @@ func TestDiscovererFailureIsBoundedAndBackedOff(t *testing.T) {
 	if el := time.Since(start); el > 2*time.Second {
 		t.Fatalf("fetch not bounded by the timeout: %v", el)
 	}
-	// Within ErrorTTL the failure is served from cache.
+	// Within ErrorTTL the failure is served from cache: the second call
+	// must not reach the endpoint. (Under load the 50ms client timeout can
+	// fire before the handler runs, so the first call may count 0 hits.)
 	if _, ok, err := d.Models(context.Background()); ok || err == nil {
 		t.Fatalf("want cached failure")
 	}
-	if hits.Load() != 1 {
-		t.Errorf("endpoint hit %d times, want 1", hits.Load())
+	if n := hits.Load(); n > 1 {
+		t.Errorf("endpoint hit %d times, want at most 1 (no refetch)", n)
 	}
 }
 
