@@ -1,7 +1,3 @@
-// Package outbox defines the transactional-outbox contract. A durable
-// state transition and its outbox entry commit in the same database
-// transaction (the SQLite implementation owns that path); this package
-// describes the delivery side consumed by the dispatcher.
 package outbox
 
 import (
@@ -14,6 +10,10 @@ import (
 // Status enumerates outbox entry states.
 type Status string
 
+// Entry statuses: Pending entries wait for (or are scheduled to retry)
+// delivery; Delivering entries are claimed by a dispatcher and in flight;
+// Delivered entries were published to the live bus; Dead entries exhausted
+// their delivery attempts (the event itself stays in the log).
 const (
 	Pending    Status = "pending"
 	Delivering Status = "delivering"
