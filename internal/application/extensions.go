@@ -17,6 +17,10 @@ type extensions struct {
 	toolProviders []builtin.ToolProvider
 	validators    map[string][]ConfigValidator
 	permModes     map[string]bool
+	efforts       []string
+	effortSet     map[string]bool
+	createChecks  []SessionCreateCheck
+	turnStart     []TurnStartHook
 	hooks         *agent.Hooks
 }
 

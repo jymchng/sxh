@@ -43,6 +43,7 @@ const (
 	InboundMessage ItemType = "inbound_message" // inter-session message delivery
 	Subagent       ItemType = "subagent"        // child session reference/result
 	Steer          ItemType = "steer"           // input injected into a running turn
+	Context        ItemType = "context"         // extra model context for a turn: {text, source}
 )
 
 var (
@@ -52,6 +53,7 @@ var (
 		System: true, Reasoning: true,
 		UserShell: true, Question: true, Plan: true, TodoList: true,
 		Compaction: true, InboundMessage: true, Subagent: true, Steer: true,
+		Context: true,
 	}
 )
 
@@ -109,6 +111,13 @@ func New(sessionID, turnID string, typ ItemType, content json.RawMessage) (*Item
 		Content:   content,
 		CreatedAt: time.Now().UTC(),
 	}, nil
+}
+
+// NewContext stores extra model context attached to a turn (for example
+// turn-start hook output). The agent loop appends its text to the
+// preceding user message.
+func NewContext(sessionID, turnID, text, source string) (*Item, error) {
+	return New(sessionID, turnID, Context, mustJSON(map[string]string{"text": text, "source": source}))
 }
 
 // NewUserMessage stores a plain user text message.

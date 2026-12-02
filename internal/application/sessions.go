@@ -140,6 +140,11 @@ func (s *Services) SessionCreateWith(ctx context.Context, opts CreateOptions) (*
 	if err != nil {
 		return nil, fmt.Errorf("session create: %w", err)
 	}
+	checked := opts
+	checked.WorkspacePath = ws.Root()
+	if err := s.runSessionCreateChecks(ctx, checked); err != nil {
+		return nil, fmt.Errorf("session create: %w", err)
+	}
 	sess := session.New(opts.Name, ws.Root())
 	if opts.Lineage.Kind != "" {
 		sess.Lineage = opts.Lineage
@@ -416,9 +421,32 @@ func (s *Services) askActor(ctx context.Context, sessionID string, payload messa
 	if err := s.EnsureSessionActor(sessionID); err != nil {
 		return nil, err
 	}
-	actx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	return s.askActorWithin(ctx, sessionID, payload, askTimeout)
+}
+
+// askTimeout bounds an ordinary session-actor Ask.
+const askTimeout = 10 * time.Second
+
+// askActorWithin is askActor with an explicit timeout.
+func (s *Services) askActorWithin(ctx context.Context, sessionID string, payload message.Message, d time.Duration) (any, error) {
+	if err := s.EnsureSessionActor(sessionID); err != nil {
+		return nil, err
+	}
+	actx, cancel := context.WithTimeout(ctx, d)
 	defer cancel()
 	return s.engine.Ask(actx, sessionActorID(sessionID), payload)
+}
+
+// turnStartAskTimeout is the Ask timeout of commands that may start a
+// turn: turn-start hooks run on the actor within TurnStartHookTimeout.
+func (s *Services) turnStartAskTimeout() time.Duration {
+	s.ext.mu.RLock()
+	n := len(s.ext.turnStart)
+	s.ext.mu.RUnlock()
+	if n == 0 {
+		return askTimeout
+	}
+	return askTimeout + TurnStartHookTimeout
 }
 
 // transitionTurnForApproval is the permissions turn hook: it moves the

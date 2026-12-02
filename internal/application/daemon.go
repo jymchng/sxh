@@ -179,7 +179,7 @@ func NewWithOptions(ctx context.Context, cfg *config.Config, logger *slog.Logger
 	go disp.Run(ctx)
 
 	// Modules register their seams before recovery.
-	if err := s.initModules(opts.Modules); err != nil {
+	if err := s.initModules(opts); err != nil {
 		_ = s.Close(context.Background())
 		return nil, err
 	}
@@ -292,6 +292,8 @@ func (s *Services) Close(ctx context.Context) error {
 			}
 		}
 	}
+	// Event listeners stop after the last delivery attempt.
+	s.events.closeListeners(ctx)
 	s.bus.Close()
 	record(s.db.Close())
 	return firstErr

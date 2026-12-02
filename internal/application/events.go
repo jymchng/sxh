@@ -28,11 +28,40 @@ type EventService struct {
 	bus        *subscription.Bus
 	dispatcher *dispatcher.Dispatcher
 	logger     *slog.Logger
+	listeners  listenerSet
 }
 
 // NewEventService wires the event service.
 func NewEventService(db *sqlite.DB, repos *sqlite.Repos, bus *subscription.Bus, disp *dispatcher.Dispatcher, logger *slog.Logger) *EventService {
-	return &EventService{db: db, repos: repos, bus: bus, dispatcher: disp, logger: logger}
+	if logger == nil {
+		logger = slog.Default()
+	}
+	e := &EventService{db: db, repos: repos, bus: bus, dispatcher: disp, logger: logger}
+	if disp != nil {
+		disp.SetPublishFn(e.deliver)
+	}
+	return e
+}
+
+// CommitHook runs inside the transaction that appends a durable event of
+// the type it is registered for, on every append path (Commit, Durable,
+// CommitMessage, the permissions service, ...), just before the event row
+// is written. It may add or change payload fields — the stored and
+// delivered payload is the map after every hook ran — and write its own
+// rows through r in the same transaction (r is the *sqlite.Tx). An error
+// aborts the whole transaction: the state change and every event in it.
+// Numbers in payload are json.Number. Hooks run on the committing
+// goroutine while SQLite's write lock is held: keep them short, never
+// call out of the process, and be idempotent (a busy transaction is
+// retried, re-running the hooks).
+type CommitHook = sqlite.AppendHook
+
+// RegisterCommitHook registers a commit hook for one durable event type
+// (call it from Module.Init). Hooks of a type run in registration order.
+// Example: the usage module prices usage.recorded, adds cost fields to
+// its payload and inserts its ledger row atomically with the event.
+func (e *EventService) RegisterCommitHook(eventType string, h CommitHook) {
+	e.repos.Events.OnAppend(eventType, h)
 }
 
 // Wake nudges the outbox dispatcher.
@@ -126,6 +155,14 @@ func (e *EventService) Checkpoint(ctx context.Context, sessionID, turnID, stage 
 func (e *EventService) Ephemeral(_ context.Context, sessionID, typ string, payload map[string]any) {
 	// Ephemeral envelopes carry no durable sequence (Sequence 0).
 	e.bus.Publish(sessionID, subscription.Ephemeral, envelopeOf(typ, sessionID, payload))
+}
+
+// deliver is the dispatcher's publish function: live bus first, then the
+// in-process event listeners.
+func (e *EventService) deliver(sessionID string, env events.Envelope) error {
+	e.bus.Publish(sessionID, subscription.All, env)
+	e.notify(env)
+	return nil
 }
 
 // PublishLive is used by the dispatcher-independent paths (tests).

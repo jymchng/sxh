@@ -113,8 +113,10 @@ type Hooks struct {
 	ContextBuilders []ContextBuilder
 	// BeforeModelCall may mutate the request; an error aborts the turn.
 	BeforeModelCall []func(ctx context.Context, cs *CallState) error
-	// AfterModelCall observes (and may modify) a completed response
-	// before it is persisted.
+	// AfterModelCall observes (and may modify) a completed response,
+	// including its Usage, before usage.recorded is emitted and the
+	// response is persisted. (Use an event commit hook to enrich the
+	// usage.recorded payload or write rows atomically with it.)
 	AfterModelCall []func(ctx context.Context, cs *CallState, res *ModelResult)
 	// BeforeToolCall runs before each tool execution. A non-nil result
 	// short-circuits execution and is used as the tool's result (return

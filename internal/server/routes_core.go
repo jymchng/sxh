@@ -1,9 +1,12 @@
 package server
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/sxh-io/sxh/internal/application"
@@ -134,33 +137,41 @@ func coreRoutes(s *Server) []RouteSpec {
 			return dto.FromSession(sess), nil
 		}},
 		{Method: methods.SessionConfigure, Role: ctl, Session: SessionParam, Handler: func(ctx context.Context, params json.RawMessage) (any, *jsonrpc.Error) {
-			var p struct {
-				SessionID      string  `json:"session_id"`
-				PermissionMode *string `json:"permission_mode"`
-				Provider       *string `json:"provider"`
-				Model          *string `json:"model"`
-				Effort         *string `json:"effort"`
-				SystemPrompt   *string `json:"system_prompt"`
-			}
-			if err := json.Unmarshal(params, &p); err != nil {
+			// Every field other than session_id is a configuration key;
+			// any key with a registered validator is accepted (the five
+			// core keys plus area keys). Strings are taken as is, null
+			// means "not given", other JSON values are passed to the
+			// validators as compact JSON text.
+			var raw map[string]json.RawMessage
+			if err := json.Unmarshal(params, &raw); err != nil {
 				return nil, jsonrpc.InvalidParams(err.Error())
 			}
+			var sessionID string
+			_ = json.Unmarshal(raw["session_id"], &sessionID)
+			known := app.ConfigKeys()
 			changes := map[string]string{}
-			for key, v := range map[string]*string{
-				application.ConfigPermissionMode: p.PermissionMode,
-				application.ConfigProvider:       p.Provider,
-				application.ConfigModel:          p.Model,
-				application.ConfigEffort:         p.Effort,
-				application.ConfigSystemPrompt:   p.SystemPrompt,
-			} {
-				if v != nil {
-					changes[key] = *v
+			for key, v := range raw {
+				if key == "session_id" || len(v) == 0 || string(v) == "null" {
+					continue
 				}
+				if !slices.Contains(known, key) {
+					return nil, jsonrpc.InvalidParams(fmt.Sprintf("unknown configuration key %q (accepted: %s)", key, strings.Join(known, ", ")))
+				}
+				var s string
+				if err := json.Unmarshal(v, &s); err == nil {
+					changes[key] = s
+					continue
+				}
+				var buf bytes.Buffer
+				if err := json.Compact(&buf, v); err != nil {
+					return nil, jsonrpc.InvalidParams(err.Error())
+				}
+				changes[key] = buf.String()
 			}
 			if len(changes) == 0 {
 				return nil, jsonrpc.InvalidParams("no configuration field given")
 			}
-			sess, err := app.SessionConfigure(ctx, p.SessionID, changes, clientOf(ctx))
+			sess, err := app.SessionConfigure(ctx, sessionID, changes, clientOf(ctx))
 			if err != nil {
 				return nil, appErr(err)
 			}
@@ -574,12 +585,8 @@ func coreRoutes(s *Server) []RouteSpec {
 				"transports":       []string{"unix", "http", "ws"},
 				"roles":            []string{"observer", "controller", "approver", "admin"},
 				"permission_modes": app.PermissionModes(),
-				"features": []string{
-					"durable_events", "ephemeral_events", "replay", "replay_to_live",
-					"multi_client", "approvals", "tools", "checkpoints", "artifacts",
-					"turn_queue", "session_configure", "session_lineage", "events_gap",
-					"usage_events", "tool_output_stream",
-				},
+				"effort_levels":    app.EffortLevels(),
+				"features":         Features(),
 			}, nil
 		}},
 	}
@@ -631,6 +638,10 @@ func sessionParams(params json.RawMessage) (*struct {
 
 // appErr maps application errors onto protocol errors.
 func appErr(err error) *jsonrpc.Error {
+	var coded *application.CodedError
+	if errors.As(err, &coded) {
+		return &jsonrpc.Error{Code: coded.Code, Message: coded.Message, Data: coded.Data}
+	}
 	switch {
 	case errors.Is(err, application.ErrNotFound):
 		return jsonrpc.NotFound(err.Error())

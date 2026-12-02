@@ -4,9 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"sort"
 	"sync"
 
+	"github.com/sxh-io/sxh/internal/application"
 	"github.com/sxh-io/sxh/internal/domain/attachment"
 	"github.com/sxh-io/sxh/internal/protocol/jsonrpc"
 	"github.com/sxh-io/sxh/internal/protocol/methods"
@@ -53,7 +55,8 @@ var (
 )
 
 // RegisterRoutes registers a route module under a unique name. Call it
-// from an init() in internal/server/routes_<area>.go. Modules are built
+// from an init() — in internal/server/routes_<area>.go or in the area's
+// own package (linked through internal/modules/all). Modules are built
 // in name order; two modules declaring the same method is a programming
 // error that panics at server construction (and fails the route
 // contract test).
@@ -67,6 +70,54 @@ func RegisterRoutes(name string, m RouteModule) {
 		panic("server: duplicate route module " + name)
 	}
 	routeModules[name] = m
+}
+
+var (
+	featuresMu sync.Mutex
+	features   = map[string]bool{}
+)
+
+// coreFeatures are advertised by every daemon.
+var coreFeatures = []string{
+	"durable_events", "ephemeral_events", "replay", "replay_to_live",
+	"multi_client", "approvals", "tools", "checkpoints", "artifacts",
+	"turn_queue", "session_configure", "session_lineage", "events_gap",
+	"usage_events", "tool_output_stream",
+}
+
+// RegisterFeatures adds feature strings to runtime.capabilities
+// (features). Call it from the area's init(); duplicates are ignored.
+func RegisterFeatures(names ...string) {
+	featuresMu.Lock()
+	defer featuresMu.Unlock()
+	for _, n := range names {
+		if n != "" {
+			features[n] = true
+		}
+	}
+}
+
+// Features lists the advertised features: the core list, then the
+// registered ones sorted.
+func Features() []string {
+	featuresMu.Lock()
+	extra := make([]string, 0, len(features))
+	for n := range features {
+		extra = append(extra, n)
+	}
+	featuresMu.Unlock()
+	sort.Strings(extra)
+	out := append([]string(nil), coreFeatures...)
+	seen := map[string]bool{}
+	for _, n := range out {
+		seen[n] = true
+	}
+	for _, n := range extra {
+		if !seen[n] {
+			out = append(out, n)
+		}
+	}
+	return out
 }
 
 // buildRoutes assembles every registered route module.
@@ -123,7 +174,8 @@ func (s *Server) Handle(ctx context.Context, ci *ConnInfo, req *jsonrpc.Request)
 	if !ok {
 		return jsonrpc.NewErrorResponse(req.ID, jsonrpc.MethodNotFound(req.Method))
 	}
-	if rpcErr := s.authorize(ctx, ci, spec, req.Params); rpcErr != nil {
+	ctx, rpcErr := s.authorize(ctx, ci, spec, req.Params)
+	if rpcErr != nil {
 		return jsonrpc.NewErrorResponse(req.ID, rpcErr)
 	}
 	result, rpcErr := spec.Handler(ctx, req.Params)
@@ -136,35 +188,37 @@ func (s *Server) Handle(ctx context.Context, ci *ConnInfo, req *jsonrpc.Request)
 	return jsonrpc.NewResult(req.ID, result)
 }
 
-// authorize enforces the route's transport and attachment requirements.
-func (s *Server) authorize(ctx context.Context, ci *ConnInfo, spec RouteSpec, params json.RawMessage) *jsonrpc.Error {
+// authorize enforces the route's transport and attachment requirements
+// and returns ctx carrying the application.Caller.
+func (s *Server) authorize(ctx context.Context, ci *ConnInfo, spec RouteSpec, params json.RawMessage) (context.Context, *jsonrpc.Error) {
+	caller := application.Caller{TransportRole: transportRole(ci)}
+	if ci != nil {
+		caller.ClientID = ci.ClientID()
+	}
 	if spec.Transport != "" && spec.Transport != attachment.Observer {
-		if transportRole(ci).Level() < spec.Transport.Level() {
-			return jsonrpc.Unauthorized(string(spec.Transport) + " role required")
+		if caller.TransportRole.Level() < spec.Transport.Level() {
+			return ctx, jsonrpc.Unauthorized(string(spec.Transport) + " role required")
 		}
 	}
 	if spec.NoAttachment || spec.Role == attachment.Observer || spec.Session == nil {
-		return nil
+		return application.WithCaller(ctx, caller), nil
 	}
 	sessionID, rerr := spec.Session(ctx, s, params)
 	if rerr != nil {
-		return rerr
+		return ctx, rerr
 	}
 	if sessionID == "" {
-		return jsonrpc.InvalidParams("session_id is required")
+		return ctx, jsonrpc.InvalidParams("session_id is required")
 	}
-	clientID := ""
-	if ci != nil {
-		clientID = ci.ClientID()
-	}
-	att, err := s.app.AttachmentFor(ctx, sessionID, clientID)
+	att, err := s.app.AttachmentFor(ctx, sessionID, caller.ClientID)
 	if err != nil {
-		return jsonrpc.Unauthorized("client is not attached to session " + sessionID)
+		return ctx, jsonrpc.Unauthorized("client is not attached to session " + sessionID)
 	}
 	if att.Role.Level() < spec.Role.Level() {
-		return jsonrpc.Denied(string(spec.Role) + " role required")
+		return ctx, jsonrpc.Denied(string(spec.Role) + " role required")
 	}
-	return nil
+	caller.SessionID, caller.Role = sessionID, att.Role
+	return application.WithCaller(ctx, caller), nil
 }
 
 // ---- session resolvers ----
@@ -241,4 +295,42 @@ func SessionFromExecution(ctx context.Context, s *Server, params json.RawMessage
 		return "", appErr(err)
 	}
 	return tr.SessionID, nil
+}
+
+// Helpers for route modules outside this package.
+
+// App returns the application services handlers call into.
+func (s *Server) App() *application.Services { return s.app }
+
+// Logger returns the server logger.
+func (s *Server) Logger() *slog.Logger { return s.log }
+
+// MapError maps an application error onto a protocol error the way the
+// core routes do (not found, conflict, invalid params, timeout,
+// internal).
+func MapError(err error) *jsonrpc.Error { return appErr(err) }
+
+// ConnFrom returns the connection a handler is serving (nil when the
+// call is not bound to a connection).
+func ConnFrom(ctx context.Context) *ConnInfo { return connFrom(ctx) }
+
+// ClientIDFrom names the requesting client (for audit fields such as
+// "by"); "" when unknown.
+func ClientIDFrom(ctx context.Context) string {
+	if ci := connFrom(ctx); ci != nil {
+		return ci.ClientID()
+	}
+	return ""
+}
+
+// DecodeParams unmarshals params into v, mapping failures to
+// InvalidParams.
+func DecodeParams(params json.RawMessage, v any) *jsonrpc.Error {
+	if len(params) == 0 {
+		params = json.RawMessage("{}")
+	}
+	if err := json.Unmarshal(params, v); err != nil {
+		return jsonrpc.InvalidParams(err.Error())
+	}
+	return nil
 }

@@ -215,6 +215,24 @@ func (a *sessionActor) startTurn(ctx context.Context, tr *turn.Turn, insert bool
 	default:
 		return fmt.Errorf("%w: session %s is %s, cannot start turns", ErrConflict, sess.ID, sess.Status)
 	}
+
+	// Turn-start hooks run before anything of the turn is persisted. A
+	// block or a hook error ends the turn (which also drains the queue).
+	decision, herr := a.svc.runTurnStartHooks(ctx, TurnStart{
+		SessionID: tr.SessionID, TurnID: tr.ID, WorkspacePath: sess.WorkspacePath,
+		Input: tr.Input, Source: tr.Metadata["source"], Meta: tr.Metadata,
+	})
+	switch {
+	case herr != nil:
+		return a.finishTurn(ctx, msgFinishTurn{TurnID: tr.ID, Status: turn.Failed, Err: "turn start hook: " + herr.Error()})
+	case decision.Block:
+		reason := decision.Reason
+		if reason == "" {
+			reason = "blocked by a turn-start hook"
+		}
+		return a.finishTurn(ctx, msgFinishTurn{TurnID: tr.ID, Status: turn.Cancelled, Err: "blocked: " + reason})
+	}
+
 	from := tr.Status
 	if err := tr.Transition(turn.Running); err != nil {
 		return fmt.Errorf("%w: %v", ErrConflict, err)
@@ -225,6 +243,12 @@ func (a *sessionActor) startTurn(ctx context.Context, tr *turn.Turn, insert bool
 	item, err := userItemFor(tr)
 	if err != nil {
 		return err
+	}
+	var ctxItem *conversation.Item
+	if decision.AdditionalContext != "" {
+		if ctxItem, err = contextItemFor(tr.SessionID, tr.ID, decision.AdditionalContext); err != nil {
+			return err
+		}
 	}
 	startEvt := event.SessionUpdated
 	if prev == session.Paused {
@@ -245,12 +269,13 @@ func (a *sessionActor) startTurn(ctx context.Context, tr *turn.Turn, insert bool
 		if err := a.svc.repos.Items.AppendTx(ctx, tx, item); err != nil {
 			return err
 		}
+		if ctxItem != nil {
+			if err := a.svc.repos.Items.AppendTx(ctx, tx, ctxItem); err != nil {
+				return err
+			}
+		}
 		return a.svc.repos.Sessions.UpdateTx(ctx, tx, sess)
-	},
-		evm(event.TurnStarted, started),
-		evm(event.MessageCreated, map[string]any{"item_id": item.ID, "turn_id": tr.ID, "type": string(item.Type)}),
-		sessionStatusEvent(sess, startEvt),
-	); err != nil {
+	}, startEvents(tr, item, ctxItem, started, sessionStatusEvent(sess, startEvt))...); err != nil {
 		return err
 	}
 	if err := a.svc.startExecution(ctx, sess, tr); err != nil {
@@ -258,6 +283,18 @@ func (a *sessionActor) startTurn(ctx context.Context, tr *turn.Turn, insert bool
 		return err
 	}
 	return nil
+}
+
+// startEvents lists the durable events of a turn start, in order.
+func startEvents(tr *turn.Turn, item, ctxItem *conversation.Item, started map[string]any, status Event) []Event {
+	evs := []Event{
+		evm(event.TurnStarted, started),
+		evm(event.MessageCreated, map[string]any{"item_id": item.ID, "turn_id": tr.ID, "type": string(item.Type)}),
+	}
+	if ctxItem != nil {
+		evs = append(evs, evm(event.MessageCreated, map[string]any{"item_id": ctxItem.ID, "turn_id": tr.ID, "type": string(ctxItem.Type)}))
+	}
+	return append(evs, status)
 }
 
 // userItemFor builds the conversation item a starting turn contributes.

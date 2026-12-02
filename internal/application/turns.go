@@ -74,7 +74,7 @@ func (s *Services) TurnSubmitWith(ctx context.Context, opts SubmitOptions) (*tur
 	if sess.Status.Terminal() || sess.Status == session.Paused {
 		return nil, fmt.Errorf("%w: session %s is %s", ErrConflict, sess.ID, sess.Status)
 	}
-	res, err := s.askActor(ctx, opts.SessionID, cmdSubmit{opts: opts})
+	res, err := s.askActorWithin(ctx, opts.SessionID, cmdSubmit{opts: opts}, s.turnStartAskTimeout())
 	if err != nil {
 		return nil, err
 	}
@@ -241,7 +241,7 @@ func (s *Services) drainAllQueues(ctx context.Context) {
 		return
 	}
 	for _, id := range ids {
-		if _, err := s.askActor(ctx, id, cmdDrain{}); err != nil {
+		if _, err := s.askActorWithin(ctx, id, cmdDrain{}, s.turnStartAskTimeout()); err != nil {
 			s.log.Warn("queue: drain", "session", id, "err", err)
 		}
 	}

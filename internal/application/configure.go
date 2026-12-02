@@ -30,10 +30,35 @@ const PermissionModeDefault = "default"
 // maxSystemPrompt bounds a configured system prompt.
 const maxSystemPrompt = 64 << 10
 
-// ConfigValidator vets one configuration value for a session; returning
-// an error rejects the whole session.configure call. value is "" when
-// the key is being cleared (back to the daemon default).
-type ConfigValidator func(ctx context.Context, sess *session.Session, value string) error
+// ConfigCheck is what a ConfigValidator sees: one key of a
+// session.configure call plus the whole call, so validators can check
+// keys against each other (a model against a provider changed in the
+// same call). Everything in it is read-only.
+type ConfigCheck struct {
+	// Session is the session before the call.
+	Session *session.Session
+	// Key and Value are the key being validated; Value "" clears the
+	// key (back to the daemon default).
+	Key   string
+	Value string
+	// Pending is the full change set of this call (including Key).
+	Pending map[string]string
+	// Current is the session configuration before the call.
+	Current map[string]string
+}
+
+// Effective returns the value key will have after the call: the pending
+// value when the call changes it ("" when cleared), else the current one.
+func (c ConfigCheck) Effective(key string) string {
+	if v, ok := c.Pending[key]; ok {
+		return v
+	}
+	return c.Current[key]
+}
+
+// ConfigValidator vets one configuration value of a session.configure
+// call; returning an error rejects the whole call (nothing is applied).
+type ConfigValidator func(ctx context.Context, c ConfigCheck) error
 
 // RegisterConfigValidator adds a validator for a configuration key
 // (all validators of a key must accept). Registering a validator for a
@@ -78,10 +103,42 @@ func (s *Services) PermissionModes() []string {
 	return out
 }
 
+// DefaultEffortLevels are the effort levels accepted out of the box.
+// Areas add levels with RegisterEffortLevel and restrict them per model
+// with an effort validator (ConfigCheck.Effective(ConfigModel)).
+var DefaultEffortLevels = []string{"low", "medium", "high", "xhigh", "max"}
+
+// RegisterEffortLevel makes additional effort levels acceptable for
+// session.configure.
+func (s *Services) RegisterEffortLevel(levels ...string) {
+	s.ext.mu.Lock()
+	defer s.ext.mu.Unlock()
+	for _, l := range levels {
+		if l == "" || s.ext.effortSet[l] {
+			continue
+		}
+		if s.ext.effortSet == nil {
+			s.ext.effortSet = map[string]bool{}
+		}
+		s.ext.effortSet[l] = true
+		s.ext.efforts = append(s.ext.efforts, l)
+	}
+}
+
+// EffortLevels lists the accepted effort levels in registration order
+// (defaults first).
+func (s *Services) EffortLevels() []string {
+	s.ext.mu.RLock()
+	defer s.ext.mu.RUnlock()
+	return append([]string(nil), s.ext.efforts...)
+}
+
 // registerCoreValidators installs the built-in validators of the core
 // configuration keys.
 func (s *Services) registerCoreValidators() {
-	s.RegisterConfigValidator(ConfigPermissionMode, func(_ context.Context, _ *session.Session, v string) error {
+	s.RegisterEffortLevel(DefaultEffortLevels...)
+	s.RegisterConfigValidator(ConfigPermissionMode, func(_ context.Context, c ConfigCheck) error {
+		v := c.Value
 		if v == "" || v == PermissionModeDefault {
 			return nil
 		}
@@ -93,30 +150,35 @@ func (s *Services) registerCoreValidators() {
 		}
 		return nil
 	})
-	s.RegisterConfigValidator(ConfigProvider, func(_ context.Context, _ *session.Session, v string) error {
-		if v == "" {
+	s.RegisterConfigValidator(ConfigProvider, func(_ context.Context, c ConfigCheck) error {
+		if c.Value == "" {
 			return nil
 		}
-		if _, err := s.provReg.Get(v); err != nil {
-			return fmt.Errorf("unknown provider %q (configured: %s)", v, strings.Join(s.provReg.Names(), ", "))
+		if _, err := s.provReg.Get(c.Value); err != nil {
+			return fmt.Errorf("unknown provider %q (configured: %s)", c.Value, strings.Join(s.provReg.Names(), ", "))
 		}
 		return nil
 	})
-	s.RegisterConfigValidator(ConfigModel, func(_ context.Context, _ *session.Session, v string) error {
-		if len(v) > 256 || strings.ContainsAny(v, "\n\r\t") {
+	s.RegisterConfigValidator(ConfigModel, func(_ context.Context, c ConfigCheck) error {
+		if len(c.Value) > 256 || strings.ContainsAny(c.Value, "\n\r\t") {
 			return fmt.Errorf("invalid model name")
 		}
 		return nil
 	})
-	s.RegisterConfigValidator(ConfigEffort, func(_ context.Context, _ *session.Session, v string) error {
-		switch v {
-		case "", "low", "medium", "high", "max":
+	s.RegisterConfigValidator(ConfigEffort, func(_ context.Context, c ConfigCheck) error {
+		if c.Value == "" {
 			return nil
 		}
-		return fmt.Errorf("effort must be low|medium|high|max")
+		s.ext.mu.RLock()
+		ok := s.ext.effortSet[c.Value]
+		s.ext.mu.RUnlock()
+		if !ok {
+			return fmt.Errorf("unknown effort %q (accepted: %s)", c.Value, strings.Join(s.EffortLevels(), "|"))
+		}
+		return nil
 	})
-	s.RegisterConfigValidator(ConfigSystemPrompt, func(_ context.Context, _ *session.Session, v string) error {
-		if len(v) > maxSystemPrompt {
+	s.RegisterConfigValidator(ConfigSystemPrompt, func(_ context.Context, c ConfigCheck) error {
+		if len(c.Value) > maxSystemPrompt {
 			return fmt.Errorf("system_prompt exceeds %d bytes", maxSystemPrompt)
 		}
 		return nil
@@ -136,10 +198,25 @@ func (s *Services) SessionConfigure(ctx context.Context, sessionID string, chang
 	if _, err := s.SessionGet(ctx, sessionID); err != nil {
 		return nil, err
 	}
-	if _, err := s.askActor(ctx, sessionID, cmdConfigure{changes: changes, by: by}); err != nil {
+	cmd := cmdConfigure{changes: changes, by: by}
+	cmd.caller, cmd.hasCaller = CallerFrom(ctx)
+	if _, err := s.askActor(ctx, sessionID, cmd); err != nil {
 		return nil, err
 	}
 	return s.SessionGet(ctx, sessionID)
+}
+
+// ConfigKeys lists the configuration keys accepted by session.configure
+// (every key with a registered validator), sorted.
+func (s *Services) ConfigKeys() []string {
+	s.ext.mu.RLock()
+	defer s.ext.mu.RUnlock()
+	out := make([]string, 0, len(s.ext.validators))
+	for k := range s.ext.validators {
+		out = append(out, k)
+	}
+	sort.Strings(out)
+	return out
 }
 
 // ErrInvalidConfig marks a rejected configuration value.
@@ -148,12 +225,19 @@ var ErrInvalidConfig = errors.New("application: invalid configuration")
 type cmdConfigure struct {
 	changes map[string]string
 	by      string
+	// caller travels with the command: validators run on the session
+	// actor, whose context does not carry the request's values.
+	caller    Caller
+	hasCaller bool
 }
 
 func (cmdConfigure) Type() string { return "session/configure" }
 
 func (c cmdConfigure) run(ctx context.Context, a *sessionActor) (any, error) {
 	s := a.svc
+	if c.hasCaller {
+		ctx = WithCaller(ctx, c.caller)
+	}
 	sess, err := a.loadSession(ctx)
 	if err != nil {
 		return nil, err
@@ -172,14 +256,27 @@ func (c cmdConfigure) run(ctx context.Context, a *sessionActor) (any, error) {
 		validators[k] = s.ext.validators[k]
 	}
 	s.ext.mu.RUnlock()
+	// Validators get copies: a validator cannot alter the call or the
+	// session through the maps it is shown.
+	pending := make(map[string]string, len(c.changes))
+	for k, v := range c.changes {
+		pending[k] = v
+	}
+	current := make(map[string]string, len(sess.Config))
+	for k, v := range sess.Config {
+		current[k] = v
+	}
 	for _, k := range keys {
 		vs := validators[k]
 		if len(vs) == 0 {
 			return nil, fmt.Errorf("%w: unknown configuration key %q", ErrInvalidConfig, k)
 		}
+		check := ConfigCheck{Session: sess, Key: k, Value: c.changes[k], Pending: pending, Current: current}
 		for _, v := range vs {
-			if err := v(ctx, sess, c.changes[k]); err != nil {
-				return nil, fmt.Errorf("%w: %s: %v", ErrInvalidConfig, k, err)
+			if err := v(ctx, check); err != nil {
+				// %w twice: callers detect ErrInvalidConfig, and a
+				// validator's CodedError keeps its protocol code.
+				return nil, fmt.Errorf("%w: %s: %w", ErrInvalidConfig, k, err)
 			}
 		}
 	}

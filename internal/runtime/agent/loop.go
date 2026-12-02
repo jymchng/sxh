@@ -239,9 +239,15 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 		if err != nil {
 			return fail(err)
 		}
+		// AfterModelCall hooks run first so they may adjust the response
+		// (and its Usage) before anything is recorded. Pricing/ledger
+		// code enriches usage.recorded transactionally through an event
+		// commit hook (application.EventService.RegisterCommitHook).
+		hooks.afterModel(ctx, cs, res)
 		if res.Usage != nil && !res.Usage.IsZero() {
 			_ = l.store.Durable(ctx, tr.SessionID, event.UsageRecorded, map[string]any{
 				"turn_id":            tr.TurnID,
+				"item_id":            res.ItemID,
 				"iteration":          iteration,
 				"provider":           cs.ProviderName,
 				"model":              cs.Request.Model,
@@ -253,7 +259,6 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 				"stop_reason":        res.StopReason,
 			})
 		}
-		hooks.afterModel(ctx, cs, res)
 
 		text := res.Message.Text()
 		uses := res.Message.ToolUses()

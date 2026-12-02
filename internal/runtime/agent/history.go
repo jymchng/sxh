@@ -53,7 +53,8 @@ func HistoryToMessagesWith(items []conversation.Item, mappers map[conversation.I
 			ResponseID string          `json:"response_id"`
 		}
 		switch it.Type {
-		case conversation.UserMessage, conversation.AssistantMessage, conversation.ToolCall, conversation.ToolResult:
+		case conversation.UserMessage, conversation.AssistantMessage, conversation.ToolCall, conversation.ToolResult,
+			conversation.Context:
 			if err := it.Decode(&content); err != nil {
 				continue
 			}
@@ -61,6 +62,19 @@ func HistoryToMessagesWith(items []conversation.Item, mappers map[conversation.I
 			continue // system, reasoning, unmapped extension types
 		}
 		switch it.Type {
+		case conversation.Context:
+			// Extra turn context joins the preceding user message (no
+			// back-to-back user messages); otherwise it stands alone.
+			if content.Text == "" {
+				continue
+			}
+			if last := len(out) - 1; last >= 0 && out[last].Role == providers.RoleUser {
+				out[last].Blocks = append(out[last].Blocks, providers.TextBlock{Text: content.Text})
+			} else {
+				out = append(out, providers.Message{Role: providers.RoleUser,
+					Blocks: []providers.ContentBlock{providers.TextBlock{Text: content.Text}}})
+			}
+			closeAssistant()
 		case conversation.UserMessage:
 			out = append(out, providers.Message{Role: providers.RoleUser,
 				Blocks: []providers.ContentBlock{providers.TextBlock{Text: content.Text}}})
