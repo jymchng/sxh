@@ -11,11 +11,11 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 
 | Priority | done | partial | gap | planned | n.a. | total |
 |---|---|---|---|---|---|---|
-| P0 | 0 | 0 | 0 | 80 | 0 | 80 |
-| P1 | 0 | 0 | 0 | 167 | 0 | 167 |
-| P2 | 0 | 0 | 0 | 93 | 0 | 93 |
+| P0 | 0 | 1 | 0 | 79 | 0 | 80 |
+| P1 | 3 | 9 | 0 | 155 | 0 | 167 |
+| P2 | 1 | 11 | 2 | 79 | 0 | 93 |
 | P3 | 0 | 0 | 0 | 49 | 19 | 68 |
-| all | 0 | 0 | 0 | 389 | 19 | 408 |
+| all | 4 | 21 | 2 | 362 | 19 | 408 |
 
 ## 1.1 ARCH — cross-cutting rules
 
@@ -47,7 +47,7 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | LAUNCH-08 | P2 | both | Project MCP server approval. For each new project-declared MCP server, ask: `New MCP server found in this pro… | planned |  |  |  |
 | LAUNCH-09 | P1 | both | `--permission-mode <default\\|acceptEdits\\|plan\\|dontAsk\\|bypassPermissions>` starts the session in that mode … | planned |  |  |  |
 | LAUNCH-10 | P2 | both | Safe, bare and restricted modes. `--safe-mode` starts with every customisation disabled: instruction files, s… | planned |  |  |  |
-| LAUNCH-11 | P2 | both | `-w/--worktree [name]` creates a git worktree workspace for the new session and opens the session there. | planned |  |  |  |
+| LAUNCH-11 | P2 | both | `-w/--worktree [name]` creates a git worktree workspace for the new session and opens the session there. | partial | session.create_worktree (internal/workspace/worktree.go, internal/application/workspace.go) | internal/workspace: TestCreateSessionWorktree; internal/server: TestSessionCreateWorktree | Daemon side done: linked worktree on sxh/<name> (or a given branch/path), session metadata, idempotency, project memory shared with the source repository. The daemon never removes a worktree. TUI sid… |
 | LAUNCH-12 | P2 | CLI | `--bg "<prompt>"` creates a background session, submits the prompt, prints the session id and exits without o… | planned |  |  |  |
 | LAUNCH-13 | P2 | TUI | Exit. `/exit`, `/quit`, Ctrl+D twice and Ctrl+C twice detach from the session, never stopping it, restore the… | planned |  |  |  |
 | LAUNCH-14 | P3 | TUI | Exiting while processes, monitors or agents run never stops them and shows no "stop tasks" guard. The exit li… | planned |  |  |  |
@@ -119,9 +119,9 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | COMP-14 | P1 | TUI | Unknown command while typing: `No commands match "/x"` under the composer, and a "did you mean" suggestion wh… | planned |  |  |  |
 | COMP-15 | P3 | TUI | `/` completion in the middle of a prompt, with ghost text. | planned |  |  |  |
 | COMP-16 | P3 | TUI | After Tab on a command that takes arguments, a dim argument hint follows the cursor (e.g. `[who]`). | planned |  |  |  |
-| COMP-17 | P0 | both | `@` file mention: a fuzzy list of files and directories (marker `+`) from a daemon workspace listing, matchin… | planned |  |  |  |
+| COMP-17 | P0 | both | `@` file mention: a fuzzy list of files and directories (marker `+`) from a daemon workspace listing, matchin… | partial | workspace.files (internal/workspace/files.go, routes_workspace.go); docs/protocol/workspace.md | internal/workspace: TestListFilesGitHonoursGitignore, TestListFilesRankingAndPaging, TestListFilesConfinedToRoots, TestListFilesNonGitWalkCapsAndSkips, TestFuzzyScore; internal/server: TestWorkspaceFilesGitRankingPagingConfinement, TestWorkspaceFilesNonGitWalk | Daemon side done: fuzzy match anywhere in the path, paging, gitignore via git ls-files, confined to the session roots, include_dirs. TUI side pending (TUI team). The structured file reference on turn… |
 | COMP-18 | P2 | both | Other `@` targets: agent definitions (marker `*` with description; the mention runs or delegates to that agen… | planned |  |  |  |
-| COMP-19 | P1 | both | `!` shell mode: `!` on an empty composer changes the prompt glyph to `!` and the rule colour, and the footer … | planned |  |  |  |
+| COMP-19 | P1 | both | `!` shell mode: `!` on an empty composer changes the prompt glyph to `!` and the rule colour, and the footer … | partial | session.shell (internal/application/workspace.go, routes_workspace.go); user_shell history mapper | internal/server: TestSessionShellItemHistoryAndAuthorization, TestSessionShellWhileTurnActiveIsDeferredToTurnEnd, TestSessionShellDeferredItemSurvivesRestart | Daemon side done: no approval, runs in the workspace with the parent environment, streams process.output, persists a user_shell item that the next model call sees as <bash-input>/<bash-stdout>/<bash-… |
 | COMP-20 | P3 | — | `#` memory quick-add. | n.a. |  |  | removed upstream (CC sends `# …` as an ordinary prompt); sxh offers `/remember` (MEM-14) |
 | COMP-21 | P3 | TUI | `:name:` emoji shortcodes, with a popup after two characters. | planned |  |  |  |
 | COMP-22 | P1 | TUI | `?` on an empty composer toggles a shortcut panel generated from the key registry. CC content: `! for shell m… | planned |  |  |  |
@@ -164,7 +164,7 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | CMD-19 | P1 | both | `/rename [name]` renames the session through the daemon, confirmed by `Session renamed to: <name>`. Without a… | planned |  |  |  |
 | CMD-20 | P2 | TUI | `/export [file]` writes the conversation as plain text wrapped near 80 columns. Without a file, a dialog offe… | planned |  |  |  |
 | CMD-21 | P1 | TUI | `/copy [N]` copies the markdown source of the last (or Nth-latest) response to the clipboard (TERM-07). When … | planned |  |  |  |
-| CMD-22 | P1 | both | `/diff` opens the dialog `Uncommitted changes (git diff HEAD)` with `N files changed`, a file list with +/- c… | planned |  |  |  |
+| CMD-22 | P1 | both | `/diff` opens the dialog `Uncommitted changes (git diff HEAD)` with `N files changed`, a file list with +/- c… | partial | workspace.git_diff (internal/workspace/git_status.go) | internal/workspace: TestDiffTrackedUntrackedAndBinary, TestDiffTruncation, TestStatusAndDiffOutsideRepository; internal/server: TestWorkspaceGitStatusAndDiff | Daemon side done for the working-tree source: per-file +/- counts, untracked files as additions with content, binary and truncation marked, non-git reason. Per-turn sources (T1, T2, ...) are not prov… |
 | CMD-23 | P0 | both | `/tasks` (`/bashes`) opens BG-03, even while a turn runs. | planned |  |  |  |
 | CMD-24 | P1 | both | `/agents` opens the session's agent overview (the children of AGENT-06 with their state) plus the available a… | planned |  |  |  |
 | CMD-25 | P2 | both | `/subtask <task>` starts a forked background child with the full conversation context; only its final result … | planned |  |  |  |
@@ -176,14 +176,14 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | CMD-31 | P1 | TUI | `/theme` opens CFG-04. | planned |  |  |  |
 | CMD-32 | P1 | TUI | `/keybindings` opens CFG-06. | planned |  |  |  |
 | CMD-33 | P2 | TUI | `/statusline` sets up CFG-07 (CC drives this through the agent). | planned |  |  |  |
-| CMD-34 | P2 | both | `/output-style [style]` runs EXT-12. | planned |  |  |  |
-| CMD-35 | P1 | both | `/memory` opens MEM-11; `/init` runs MEM-12. | planned |  |  |  |
+| CMD-34 | P2 | both | `/output-style [style]` runs EXT-12. | partial | output_style.list; session.configure key output_style (validator in internal/application/workspace.go) | internal/server: TestOutputStyleListConfigureAndPromptInjection | Daemon side done. TUI side pending (TUI team). |
+| CMD-35 | P1 | both | `/memory` opens MEM-11; `/init` runs MEM-12. | partial | memory.list/get/put/delete, instructions.list, instructions.init_prompt | internal/server: TestMemoryMethodsEventsTraversalAndAuthorization, TestInstructionsChainImportsRulesAndInitPrompt | Daemon side done for /memory (list, open, edit, delete files; instruction bundle with diagnostics) and /init (prompt template). TUI side pending (TUI team). |
 | CMD-36 | P2 | both | `/hooks` opens EXT-03. | planned |  |  |  |
 | CMD-37 | P1 | both | `/skills` and `/reload-skills` run EXT-05. | planned |  |  |  |
 | CMD-38 | P2 | both | `/plugin` and `/reload-plugins [--force]` run EXT-16/EXT-17. | planned |  |  |  |
 | CMD-39 | P1 | both | `/mcp [reconnect\\|enable\\|disable …]` opens EXT-09. | planned |  |  |  |
 | CMD-40 | P2 | both | `/sandbox` shows the execution backend and sandbox policy in tabs (CC: `Sandbox`, `Dependencies` with install… | planned |  |  |  |
-| CMD-41 | P2 | both | `/add-dir <path>` adds a working-directory root to the session; `/cd <path>` moves the session's working dire… | planned |  |  |  |
+| CMD-41 | P2 | both | `/add-dir <path>` adds a working-directory root to the session; `/cd <path>` moves the session's working dire… | partial | session.add_dir / session.remove_dir / workspace.roots (internal/application/workspace.go, internal/workspace/roots.go) | internal/workspace: TestExtraRoots, TestListFilesConfinedToRoots; internal/server: TestSessionAddDirRootsToolsAuthorizationRestart | /add-dir done on the daemon (controller role, durable in session config, event workspace.roots_changed). Gap: /cd (moving the primary root) is not implemented, and add_dir is gated by the attachment … |
 | CMD-42 | P2 | TUI | `/scroll-speed` opens a dialog for the wheel scroll multiplier and wheel acceleration. (`/color` is COMP-34, … | planned |  |  |  |
 | CMD-43 | P2 | both | Diagnostics commands. `/doctor` checks the daemon connection, versions, terminal capabilities and config vali… | planned |  |  |  |
 | CMD-44 | P3 | daemon | Bundled skills and workflows (`/code-review`, `/review`, `/security-review`, `/simplify`, `/batch`, `/run`, `… | planned |  |  |  |
@@ -263,7 +263,7 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | PERM-13 | P1 | both | `/permissions` dialog: tabs `Allow · Ask · Deny · Workspace` (plus `Recently blocked`, PERM-14), a search fie… | planned |  |  |  |
 | PERM-14 | P3 | both | Recently blocked: a list of recent policy, hook and dontAsk denials with approve-and-retry. | planned |  |  |  |
 | PERM-15 | P1 | both | Protected and critical paths: writes to repository state (`.git`) and sxh configuration always ask, in every … | planned |  |  |  |
-| PERM-16 | P2 | daemon | Working directories: file tools refuse paths outside the session's roots unless a root is added (`--add-dir`,… | planned |  |  |  |
+| PERM-16 | P2 | daemon | Working directories: file tools refuse paths outside the session's roots unless a root is added (`--add-dir`,… | partial | Workspace.SetExtraRoots + Resolve; one line in internal/application/execution.go | internal/workspace: TestExtraRoots; internal/server: TestSessionAddDirRootsToolsAuthorizationRestart | read_file, write_file, edit_file and list_directory refuse paths outside the primary and added roots. Limits: search_files/search_text and git cover the primary root only; no --add-dir launch flag or… |
 | PERM-17 | P2 | daemon | Sandbox: optional OS-level confinement of shell execution (Linux bubblewrap or seccomp, network proxy with do… | planned |  |  |  |
 | PERM-18 | P1 | both | Child attribution: a child agent's approval shows `· from the <name> agent` in the title and appears in the r… | planned |  |  |  |
 | PERM-19 | P1 | both | Waiting approval signal: a highlighted pending-approvals count in the status line (with a key to open `/appro… | planned |  |  |  |
@@ -279,7 +279,7 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | PLAN-05 | P1 | daemon | Children spawned while planning inherit the plan restrictions and are not stopped by a classifier prompt. In … | planned |  |  |  |
 | PLAN-06 | P1 | both | Question dialog (model "ask user" tool), replacing the composer: header chip `☐ <short header>`, the question… | planned |  |  |  |
 | PLAN-07 | P2 | TUI | A question with several sub-questions shows them in sequence, with the `☐` chip becoming checked as each is a… | planned |  |  |  |
-| PLAN-08 | P1 | both | Todo checklist: a daemon item kind plus a model tool keeps a list of items (subject, active form, status pend… | planned |  |  |  |
+| PLAN-08 | P1 | both | Todo checklist: a daemon item kind plus a model tool keeps a list of items (subject, active form, status pend… | partial | tool todo_write (internal/tools/builtin/todo.go), todo_list item, todo.updated, session.todos | internal/tools/builtin: TestNormalizeTodos, TestTodoWriteTool; internal/server: TestTodoWriteValidationEventAndRestart | Daemon side done: full-replace list, at most one in_progress, durable item and event, survives restart and is visible to every client. Gap: a child's completion updating its assigned item needs the s… |
 
 ## 1.11 SESS — sessions, context, compaction, rewind, usage
 
@@ -419,24 +419,24 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 
 | ID | Pri | Side | Requirement | Status | Implementation | Tests | Notes |
 |---|---|---|---|---|---|---|---|
-| MEM-01 | P1 | daemon | Instruction resolver (daemon, per turn, deterministic order shown to the user): (1) managed `/etc/sxh/instruc… | planned |  |  |  |
-| MEM-02 | P1 | daemon | `@path` imports: outside code spans and fences, relative to the importing file, depth 4, cycles detected, eac… | planned |  |  |  |
-| MEM-03 | P1 | daemon | On-demand instructions: nested `CLAUDE.md`/`AGENTS.md` files and rules with `paths:` globs activate when a to… | planned |  |  |  |
+| MEM-01 | P1 | daemon | Instruction resolver (daemon, per turn, deterministic order shown to the user): (1) managed `/etc/sxh/instruc… | partial | internal/instructions (Discover, Render); context builder in internal/application/workspace.go | internal/instructions: TestDiscoverChainOrderAndScopes, TestDiscoverOutsideRepositoryStopsAtWorkspace; internal/server: TestInstructionsChainImportsRulesAndInitPrompt | Implements plan D11 (binding): user ~/.config/sxh/AGENTS.md (+ ~/.claude/CLAUDE.md with instructions.read_claude_user), then from the repository root down to the workspace: AGENTS.md, CLAUDE.md, .sxh… |
+| MEM-02 | P1 | daemon | `@path` imports: outside code spans and fences, relative to the importing file, depth 4, cycles detected, eac… | done | internal/instructions imports | internal/instructions: TestImports, TestImportDepthLimit, TestImportsCannotEscapeTheRepository; internal/server: TestInstructionsChainImportsRulesAndInitPrompt, TestInstructionsUntrustedImportAndCaps | Depth 5 per plan D11 (row says 4). Imports leaving the repository or the session roots are never loaded (external_import_untrusted); there is no workspace-trust override yet. |
+| MEM-03 | P1 | daemon | On-demand instructions: nested `CLAUDE.md`/`AGENTS.md` files and rules with `paths:` globs activate when a to… | done | AfterToolCall hook activateOnTouch; instruction_activations table (migration 0009) | internal/instructions: TestPathRulesAndNestedFiles; internal/server: TestInstructionsChainImportsRulesAndInitPrompt | Activation is durable per session (survives compaction and restart) and emits instructions.loaded (trigger path). |
 | MEM-04 | P3 | TUI | The transcript shows `⎿ Loaded <path>` when an on-demand file activates (CC: `⎿ Loaded .claude/rules/python.m… | planned |  |  |  |
-| MEM-05 | P2 | daemon | Cleaning and limits: HTML block comments stripped; files over 4 MiB skipped with a diagnostic; a total instru… | planned |  |  |  |
-| MEM-06 | P1 | daemon | Repository instruction files and model-written memory are untrusted context, rendered in a delimited block. T… | planned |  |  |  |
-| MEM-07 | P1 | daemon | Children, forks and teammates get the same instruction bundle and memory index as the main session; there is … | planned |  |  |  |
-| MEM-08 | P2 | daemon | Agentic memory store in the daemon database: entries with name, description, type, body, scope (`user`, `proj… | planned |  |  |  |
-| MEM-09 | P2 | daemon | A `memory` model tool with commands `list`, `view`, `search`, `save`, `update`, `delete`, `link`/`unlink` and… | planned |  |  |  |
-| MEM-10 | P2 | daemon | Memory index injected after instructions, one line per entry: `- name (type, scope, age) — description`, plus… | planned |  |  |  |
-| MEM-11 | P1 | both | `/memory` dialog with three parts. Instructions: the resolved bundle as a tree with kind, source, import mark… | planned |  |  |  |
-| MEM-12 | P1 | both | `/init` is a prompt template: it asks the model to inspect the repository and write `AGENTS.md` (or `CLAUDE.m… | planned |  |  |  |
+| MEM-05 | P2 | daemon | Cleaning and limits: HTML block comments stripped; files over 4 MiB skipped with a diagnostic; a total instru… | partial | internal/instructions caps; config instructions.max_file_bytes / max_total_bytes | internal/instructions: TestCaps; internal/server: TestInstructionsUntrustedImportAndCaps | HTML comments stripped, >4 MiB skipped (too_large), per-file cap (truncated), bundle cap (budget_exceeded), diagnostics in instructions.list. Gaps: the budget is a fixed byte cap (256 KiB), not 20% o… |
+| MEM-06 | P1 | daemon | Repository instruction files and model-written memory are untrusted context, rendered in a delimited block. T… | done | Bundle.Render delimits each file in an <instructions> block and states that they cannot grant permissions; memory section likewise | internal/instructions: TestRender, TestImportsCannotEscapeTheRepository | Instructions and memory are system-prompt context only; nothing in them reaches the permission engine. Outside-repository imports are refused (no trust mechanism yet). |
+| MEM-07 | P1 | daemon | Children, forks and teammates get the same instruction bundle and memory index as the main session; there is … | partial | context builders run for every execution (agent.Hooks) |  | Every session execution, including child sessions, builds the bundle and memory index from its workspace. Not verified with subagents (that area has not landed); no agent memory scope. |
+| MEM-08 | P2 | daemon | Agentic memory store in the daemon database: entries with name, description, type, body, scope (`user`, `proj… | partial | internal/memory file store under <data_dir>/memory/{<repo-hash>,user} | internal/memory: TestStoreLayoutAndScopes, TestStoreCRUD, TestConfinement, TestSymlinksAreNeverFollowed, TestFileCountLimitAndConcurrency | Plan D12 (binding) chose daemon-managed files with Anthropic memory-tool semantics instead of a database store: scopes user and project only; no types, links, revisions or tombstones. memory.updated … |
+| MEM-09 | P2 | daemon | A `memory` model tool with commands `list`, `view`, `search`, `save`, `update`, `delete`, `link`/`unlink` and… | partial | tool memory (internal/tools/builtin/memory.go, internal/memory/tool.go) | internal/memory: TestToolCommands; internal/tools/builtin: TestMemoryTool; internal/server: TestMemoryToolConfinedAndRecorded, TestMemoryDisabled | Commands view/create/str_replace/insert/delete/rename (plan D12), not list/search/save/link/verify. Allowed in every mode without a prompt (Effects=read), recorded like any tool call, absent with mem… |
+| MEM-10 | P2 | daemon | Memory index injected after instructions, one line per entry: `- name (type, scope, age) — description`, plus… | partial | memory context builder (Store.Section) | internal/memory: TestSection; internal/server: TestMemoryMethodsEventsTraversalAndAuthorization | MEMORY.md of each scope injected after the instructions, capped at 200 lines / 25 KiB (or a file listing without an index). No per-entry line format, age buckets or automatic recall. |
+| MEM-11 | P1 | both | `/memory` dialog with three parts. Instructions: the resolved bundle as a tree with kind, source, import mark… | partial | memory.list/get/put/delete, instructions.list | internal/server: TestMemoryMethodsEventsTraversalAndAuthorization, TestInstructionsChainImportsRulesAndInitPrompt | Daemon side covers the instruction tree with diagnostics and memory files per scope (list, open, edit, delete). No search, revisions, claim results or auto-memory settings. TUI side pending (TUI team… |
+| MEM-12 | P1 | both | `/init` is a prompt template: it asks the model to inspect the repository and write `AGENTS.md` (or `CLAUDE.m… | partial | instructions.init_prompt (internal/instructions/init_prompt.go) | internal/instructions: TestInitPrompt; internal/server: TestInstructionsChainImportsRulesAndInitPrompt | Daemon side done: the prompt targets AGENTS.md (or the existing AGENTS.md/CLAUDE.md) and asks for suggestions instead of overwriting. TUI side pending (TUI team). |
 | MEM-13 | P2 | TUI | Transcript lines: `Saved memory: <name> (<scope>)`, `Recalled N memories`, and grouped forms such as `recalle… | planned |  |  |  |
-| MEM-14 | P2 | both | `/remember [type] <text>` saves a user-authored memory directly, showing near-duplicates first. This replaces… | planned |  |  |  |
-| MEM-15 | P2 | daemon | Staleness: path-like claims in a memory are checked against the workspace (read-only, through the executor) w… | planned |  |  |  |
-| MEM-16 | P2 | daemon | Compaction never summarises instructions or the memory index; they are re-rendered every request. The compact… | planned |  |  |  |
-| MEM-17 | P2 | both | Memory viewer and CLI: a full-screen per-project viewer (tabs by scope, type filter, revision diff, "written … | planned |  |  |  |
-| MEM-18 | P2 | daemon | Privacy: memory content leaves the daemon only inside the model request of the session that uses it, and impo… | planned |  |  |  |
+| MEM-14 | P2 | both | `/remember [type] <text>` saves a user-authored memory directly, showing near-duplicates first. This replaces… | partial | memory.remember | internal/memory: TestRememberLine; internal/server: TestMemoryMethodsEventsTraversalAndAuthorization | Appends '- <date>: <text>' to the scope's MEMORY.md. No [type] argument and no near-duplicate check (file store, plan D12). TUI side pending (TUI team). |
+| MEM-15 | P2 | daemon | Staleness: path-like claims in a memory are checked against the workspace (read-only, through the executor) w… | gap |  |  | Reason: the file-based memory of plan D12 has no claim model. Impact: stale memories are not flagged. Remaining: path-claim extraction and verification on view, suspect marking. |
+| MEM-16 | P2 | daemon | Compaction never summarises instructions or the memory index; they are re-rendered every request. The compact… | partial | instructions and memory are system-prompt sections rebuilt on every model call, never history items | internal/server: TestInstructionsChainImportsRulesAndInitPrompt | Compaction cannot summarise them. Gaps: the compaction summary does not record memories_changed; no pre-compaction save turn (compaction is BE-B's area). |
+| MEM-17 | P2 | both | Memory viewer and CLI: a full-screen per-project viewer (tabs by scope, type filter, revision diff, "written … | gap |  |  | Reason: out of BE-D1's protocol scope. Impact: no full-screen viewer or sxh memory CLI. Remaining: CLI subcommands over the memory.* methods (pkg/client helpers exist) and the TUI viewer; --no-memory… |
+| MEM-18 | P2 | daemon | Privacy: memory content leaves the daemon only inside the model request of the session that uses it, and impo… | done | memory content is sent only in the session's model requests and memory.get; memory.updated carries no content; no automatic import | internal/server: TestMemoryMethodsEventsTraversalAndAuthorization |  |
 
 ## 1.17 EXT — hooks, skills, custom commands, MCP, output styles, plugins, IDE
 
@@ -453,7 +453,7 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | EXT-09 | P1 | both | `/mcp`: `MCP servers · N servers`, grouped by scope with source file (`Project MCPs (<path>)`), rows `✔ <name… | planned |  |  |  |
 | EXT-10 | P3 | both | MCP elicitation (a server asks the user for input), channels, live `list_changed` updates, deferred tool defi… | planned |  |  |  |
 | EXT-11 | P3 | both | MCP prompts are slash commands under one name: the menu label, the name Tab inserts and the name that runs ar… | planned |  |  |  |
-| EXT-12 | P2 | both | Output styles: built-ins (CC: Default, Proactive, Concise, Explanatory, Learning) and custom `.sxh/output-sty… | planned |  |  |  |
+| EXT-12 | P2 | both | Output styles: built-ins (CC: Default, Proactive, Concise, Explanatory, Learning) and custom `.sxh/output-sty… | partial | internal/outputstyles; output_style.list; session.configure output_style; context builder | internal/outputstyles: TestBuiltins, TestCustomStyles, TestKey; internal/server: TestOutputStyleListConfigureAndPromptInjection | Built-ins default, explanatory, learning; custom styles from .sxh/output-styles and the user dir (name, description); per-session daemon setting injected into the system prompt. Gaps: CC's Proactive/… |
 | EXT-13 | P2 | daemon | Plugins: a package directory with a manifest bundling commands, skills, agents, hooks, MCP/LSP servers, monit… | planned |  |  |  |
 | EXT-14 | P1 | both | Plugin supply-chain controls, designed in from the start: before enabling, a trust prompt lists every compone… | planned |  |  |  |
 | EXT-15 | P3 | daemon | Plugin install scopes user/project/local and marketplace files; add, remove, update and uninstall are atomic … | planned |  |  |  |
@@ -516,7 +516,7 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | STANCE-05 | P1 | both | A monitor burst row shows a count (`+N lines`), and the full output stays in the process log. | planned |  |  |  |
 | STANCE-06 | P2 | TUI | Reserved or invalid key bindings are reported in the help overlay and the status log. | planned |  |  |  |
 | STANCE-07 | P0 | both | Unavailable commands are listed dimmed with the missing capability, not hidden and not failing on use. | planned |  |  |  |
-| STANCE-08 | P1 | both | `/diff` shows untracked (new) files as additions with their content, badged `untracked`. | planned |  |  |  |
+| STANCE-08 | P1 | both | `/diff` shows untracked (new) files as additions with their content, badged `untracked`. | partial | workspace.git_diff synthesises untracked files as additions (untracked: true) | internal/workspace: TestDiffTrackedUntrackedAndBinary; internal/server: TestWorkspaceGitStatusAndDiff | Daemon side done. TUI side pending (TUI team). |
 | STANCE-09 | P2 | both | `/plugin` detail lists every component kind (monitors and output styles included), and uninstall deletes the … | planned |  |  |  |
 | STANCE-10 | P3 | both | An MCP prompt has one command name everywhere: menu label, Tab insertion and accepted name. | planned |  |  |  |
 | STANCE-11 | P0 | daemon | Plan mode is enforced by the application (daemon policy), with no model-based gate on subagent calls. | planned |  |  |  |

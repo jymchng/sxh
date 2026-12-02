@@ -57,6 +57,25 @@
 // Calls run in the caller's goroutine, honour the caller's context and
 // never run inside an actor.
 //
+// For clients (docs/protocol/workspace.md) [Git.StatusEntries] returns a
+// structured status (branch, upstream, ahead/behind, porcelain entries)
+// and [Git.DiffFull] a diff that also shows untracked files as additions,
+// marks binaries and caps the patch text. [CreateSessionWorktree] creates
+// a linked worktree for a worktree session, and [RepoKey] names the
+// repository a directory belongs to (shared by its linked worktrees).
+//
+// # Additional roots and file listing
+//
+// A session may have additional roots ("/add-dir"): [Workspace.SetExtraRoots]
+// sets them (canonicalised, redundant ones dropped). An absolute path
+// inside an additional root then passes [Workspace.Resolve] like a path
+// under the primary root, with the same symlink check; relative paths and
+// processes keep using the primary root. [Workspace.ListFiles] lists the
+// files of every root for "@" completion: "git ls-files" inside a work
+// tree (so .gitignore is honoured), otherwise a capped, time-budgeted walk
+// that does not follow symlinks; results are fuzzy-ranked ([FuzzyScore])
+// and paged.
+//
 // # Shell commands
 //
 // The shell tool only uses [Workspace.Root] as the working directory of the
@@ -68,7 +87,9 @@
 //
 // # Concurrency
 //
-// A [Workspace] is immutable after creation and safe for concurrent use;
+// A [Workspace] is safe for concurrent use once configured: call
+// [Workspace.SetExtraRoots] before sharing it (the daemon does so while it
+// builds a turn's tool registry) and never change it afterwards;
 // atomic writes make concurrent writers to the same file last-writer-wins
 // without torn contents. [Git] is likewise safe to share, but git itself
 // serialises concurrent writers through its own lock files.
