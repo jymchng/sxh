@@ -156,11 +156,14 @@ func Footer(c Ctx, toast string, w int) string {
 			return compose(l, rightText, w)
 		}
 	}
+	if toast != "" {
+		// A toast outranks every hint ("Press Ctrl-C again to exit" must
+		// show at 40 columns): drop the left side, then cut the toast.
+		t := term.TruncateWith(term.Sanitize(toast, term.Inline), max(w-2*margin-2, 1), "…")
+		return compose("", c.Theme.Render(theme.Subtle, t), w)
+	}
 	// Drop the right status before the most important left segment.
 	l := join(left[:min(1, len(left))], false)
-	if toast != "" && term.Width(l) == 0 {
-		return compose("", rightText, w)
-	}
 	return term.Truncate("  "+l, w)
 }
 
