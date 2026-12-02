@@ -1,7 +1,3 @@
-// Package openai adapts OpenAI-compatible chat-completions endpoints to
-// the provider-neutral interface. The adapter speaks streaming SSE, maps
-// tool calls, usage and errors onto the neutral types, and never leaks
-// OpenAI-specific structures beyond this package.
 package openai
 
 import (

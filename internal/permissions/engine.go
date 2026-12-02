@@ -1,10 +1,3 @@
-// Package permissions implements the policy engine and the durable
-// approval workflow. Policies classify tool executions as allow, deny or
-// require-approval; approval requests are persisted before they are
-// published, survive daemon restarts, time out, and can only be resolved
-// once. A client connection is never an authorisation boundary: approval
-// authority comes from the session attachment role, checked by the
-// protocol layer before Decide is called.
 package permissions
 
 import (

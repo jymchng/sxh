@@ -1,6 +1,3 @@
-// Package registry tracks live actor records: identity, lifecycle state
-// and supervision statistics. It is safe for concurrent use and enforces
-// unique actor identities per engine.
 package registry
 
 import (
