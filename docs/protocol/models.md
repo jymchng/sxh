@@ -96,6 +96,12 @@ call of a turn that is already running. They emit the core
 `session.config_changed` event. Effort is accepted for every model;
 for a model with `supports_effort: false` it is not sent.
 
+`model` takes a bare id or alias; the provider is a separate key. A
+client that accepts `provider/model` input (the TUI's `/model`) splits
+it at the first `/` only when the prefix is a provider name listed in
+`model.list.providers`, and otherwise sends the whole string as `model`
+(gateway ids such as `openai/gpt-4o` contain slashes).
+
 ### `turn.submit {effort}`
 
 `effort` overrides the session effort for this turn only. It is stored

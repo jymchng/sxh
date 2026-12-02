@@ -1,4 +1,40 @@
 {
+  "ARCH-04": {
+    "status": "partial",
+    "impl": "usage.recorded {priced, cost_micro_usd?, session_totals}; session.usage/runtime.usage (internal/usage); usage_records (migration 0008)",
+    "tests": "internal/usage: TestUsageRecordedCostAndSessionTotals, TestLineCountsFromEdits, TestLiveDaemonTurnUsageAndModels (opt-in); internal/usage: TestRecordPricedAndUnpriced, TestEnrichEventPayload, TestSessionReport",
+    "notes": "Daemon side done for usage and cost: tokens come only from provider usage reports; unpriced models report priced=false with cost omitted (never 0) and unpriced_requests; lines_added/removed are omitted when unknown and flagged lines_partial when some writes are uncounted. Other ARCH-04 subjects (permissions, mode, agent state) belong to other areas. TUI side pending (TUI team)."
+  },
+  "ARCH-07": {
+    "status": "partial",
+    "impl": "pkg/client EventStream (dedupe, gap backfill via events.replay, resubscribe); SessionStream (redial with backoff, re-attach same ClientID/role, resubscribe from cursor, client.disconnected/reconnected/backfilled)",
+    "tests": "pkg/client: TestSessionStreamSurvivesDaemonRestart, TestSessionStreamReconnectsResubscribesAndBackfills, TestSessionStreamFillsSequenceGapFromReplay, TestSessionStreamStopsOnPermanentReconnectError, TestStreamBackfillsGapsViaReplay",
+    "notes": "SDK side done. The TUI uses its own reconnect loop (internal/tui/daemonlink) over the plain client; TUI side pending (TUI team)."
+  },
+  "CMD-05": {
+    "status": "partial",
+    "impl": "model.list session section {provider, model, configured, effort, effort_applies, context_window, max_output, priced}",
+    "tests": "internal/usage: TestModelListFromConfig, TestConfigureAppliesFromNextModelCall",
+    "notes": "Daemon side for the model and provider fields only. Provider base URL is not exposed by model.list (config only). Other /status fields come from other areas. TUI side pending (TUI team)."
+  },
+  "CMD-06": {
+    "status": "partial",
+    "impl": "model.list {session_id?} (catalog: config + GET /models discovery + default); session.configure provider/model validators; aliases resolved before each model call",
+    "tests": "internal/usage: TestModelListFromConfig, TestModelListSingleModelFallback, TestModelListFromDiscovery, TestConfigureValidation, TestConfigureAppliesFromNextModelCall, TestEffortAndAliasReachTheProvider; internal/providers: TestCatalogConfigOnly, TestCatalogMergesDiscovery, TestDiscovererParsesAndCaches",
+    "notes": "Daemon side done: model list with provider, context window and prices when configured, current model marked; configure errors are -32602 with a reason; a change applies from the next model call, even mid-turn. Gap: 'Enter to save' as the user default for new sessions has no daemon store yet (needs a user-defaults area). TUI side pending (TUI team)."
+  },
+  "CMD-07": {
+    "status": "partial",
+    "impl": "session.configure effort (registered levels low|medium|high|xhigh|max); model.list effort_levels/supports_effort; OpenAI reasoning_effort, Anthropic adaptive thinking + output_config.effort or thinking budget",
+    "tests": "internal/usage: TestConfigureValidation, TestEffortAndAliasReachTheProvider; internal/providers/openai: TestOpenAIEffortMapOverride; internal/providers/anthropic: TestAnthropicAdaptiveEffortMapping, TestAnthropicBudgetEffortMapping",
+    "notes": "Daemon side done. Limit: effort_levels is the daemon-wide list for every model with supports_effort; per-model level subsets are not modelled (an unsupported level maps to the nearest wire value, e.g. max -> xhigh on OpenAI, or effort_map). TUI side pending (TUI team)."
+  },
+  "CMD-14": {
+    "status": "partial",
+    "impl": "session.usage, runtime.usage",
+    "tests": "internal/usage: TestUsageRecordedCostAndSessionTotals, TestSessionUsageIncludesChildren",
+    "notes": "Daemon side done (see SESS-13). TUI side pending (TUI team)."
+  },
   "CMD-22": {
     "impl": "workspace.git_diff (internal/workspace/git_status.go)",
     "notes": "Daemon side done for the working-tree source: per-file +/- counts, untracked files as additions with content, binary and truncation marked, non-git reason. Per-turn sources (T1, T2, ...) are not provided by this area (needs per-turn snapshots). TUI side pending (TUI team).",
@@ -40,6 +76,30 @@
     "notes": "Built-ins default, explanatory, learning; custom styles from .sxh/output-styles and the user dir (name, description); per-session daemon setting injected into the system prompt. Gaps: CC's Proactive/Concise built-ins, the keep-coding-instructions key and plugin styles (<plugin>:<name>). TUI side pending (TUI team).",
     "status": "partial",
     "tests": "internal/outputstyles: TestBuiltins, TestCustomStyles, TestKey; internal/server: TestOutputStyleListConfigureAndPromptInjection"
+  },
+  "HEAD-07": {
+    "status": "partial",
+    "impl": "pkg/client: Do for every method; typed helpers (types.go, typed.go, session.go, models.go) for runtime, sessions, turns, conversation, events, permissions, workers, tools, models, usage; DecodeEvent for core and model/usage events; Envelope alias (no internal types leak); SessionStream reconnect; docs/sdk.md",
+    "tests": "pkg/client: TestTypedDecodingOfRealTraffic, TestDecodeEventTypes, TestSessionStreamSurvivesDaemonRestart, TestSessionStreamReconnectsResubscribesAndBackfills, TestRequestTimeoutBoundsCalls, TestTypedHelpersOnStub",
+    "notes": "Typed coverage for the core and models/usage areas; other areas add their own helpers (e.g. pkg/client/workspace.go). Every method stays reachable through Do, and unknown event types decode as raw JSON."
+  },
+  "HEAD-12": {
+    "status": "done",
+    "impl": "providers.registry.<name> {type, base_url, api_key_env, model, models[], discover_models, effort_map, fallback_model}; model.list providers; session.configure provider + model",
+    "tests": "internal/usage: TestModelListFromConfig, TestModelListFromDiscovery, TestConfigureValidation, TestLiveDaemonTurnUsageAndModels (opt-in, run against the local gateway); internal/providers/openai: TestLiveOpenAIStreamingToolCallsAndUsage (opt-in)",
+    "notes": "Anthropic and OpenAI-compatible providers configured in the daemon; keys only from environment variables; no account login. provider/model input is split by the client when the prefix is a listed provider (docs/protocol/models.md)."
+  },
+  "HEAD-13": {
+    "status": "partial",
+    "impl": "models[].aliases; providers.registry.<name>.fallback_model; providers.WithFallback; durable model.fallback {turn_id, iteration, from, to, reason, error_kind}",
+    "tests": "internal/usage: TestEffortAndAliasReachTheProvider, TestFallbackModelOnOverload, TestOverloadWithoutFallbackFailsTurn; internal/providers: TestWithFallbackSwitchesAfterRepeatedOverload, TestWithFallbackCountsStreamOverloadsAndIgnoresOtherErrors, TestWithFallbackSuccessResetsCount",
+    "notes": "Aliases and overload fallback done (switch after 2 consecutive overloads, for the rest of the turn; usage is attributed to the fallback model). Gap: plan/execute model split (opusplan analogue) not implemented; it needs plan-mode state from the plan area."
+  },
+  "HEAD-14": {
+    "status": "partial",
+    "impl": "session.configure effort; turn.submit {effort} (turn metadata effort, every call of the turn); effort mapping in the openai and anthropic adapters",
+    "tests": "internal/usage: TestEffortAndAliasReachTheProvider, TestConfigureValidation; internal/providers/openai: TestOpenAIEffortMapOverride, TestLiveOpenAIEffortLevels (opt-in); internal/providers/anthropic: TestAnthropicAdaptiveEffortMapping, TestAnthropicBudgetEffortMapping",
+    "notes": "Daemon side done for per-session and per-turn effort. The ultrathink keyword is mapped to effort max by the TUI (TUI side pending). Levels: see CMD-07 limit."
   },
   "LAUNCH-11": {
     "impl": "session.create_worktree (internal/workspace/worktree.go, internal/application/workspace.go)",
@@ -154,6 +214,18 @@
     "notes": "Daemon side done: full-replace list, at most one in_progress, durable item and event, survives restart and is visible to every client. Gap: a child's completion updating its assigned item needs the subagent area (BE-E). TUI side pending (TUI team).",
     "status": "partial",
     "tests": "internal/tools/builtin: TestNormalizeTodos, TestTodoWriteTool; internal/server: TestTodoWriteValidationEventAndRestart"
+  },
+  "REND-14": {
+    "status": "partial",
+    "impl": "usage.recorded after each model call (input/output tokens, duration_ms, session_totals)",
+    "tests": "internal/usage: TestUsageRecordedCostAndSessionTotals",
+    "notes": "Daemon side: token counts are reported per completed model call, not live while a response streams, so a running call's token count is unknown until usage.recorded arrives. Activity labels are other areas. TUI side pending (TUI team)."
+  },
+  "SESS-13": {
+    "status": "partial",
+    "impl": "session.usage {session_id, include_children} -> {totals, by_model, by_turn, wall_ms, api_ms, lines_added?, lines_removed?, lines_partial, children}; usage_records + usage_line_changes (0008)",
+    "tests": "internal/usage: TestUsageRecordedCostAndSessionTotals, TestLineCountsFromEdits, TestSessionUsageIncludesChildren; internal/usage: TestSessionReport, TestRuntimeReport, TestLineDelta; internal/storage/sqlite (migrations)",
+    "notes": "Daemon side: cost (priced flag; unpriced never free), API vs wall time, lines from edit_file (write_file and shell edits are flagged lines_partial, not counted), per-model input/output/cache tokens, per-turn rows, child-session roll-up (forks excluded). Gaps: attribution by skill and MCP server (needs those areas to tag calls); cache warmth/TTL and last-activity time are not reported. TUI side pending (TUI team)."
   },
   "STANCE-08": {
     "impl": "workspace.git_diff synthesises untracked files as additions (untracked: true)",
