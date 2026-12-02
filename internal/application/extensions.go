@@ -23,6 +23,7 @@ type extensions struct {
 	turnStart     []TurnStartHook
 	hooks         *agent.Hooks
 	shellRunner   builtin.ShellRunner
+	runners       map[string]TurnRunner // turn kind -> runner (turnkinds.go)
 }
 
 // SetShellRunner installs the runner execute_shell uses for every
