@@ -403,4 +403,3 @@ func TestReconnectKeepsScroll(t *testing.T) {
 		t.Fatalf("reattach moved the view (tui/94):\n%s\nwas:\n%s", after, before)
 	}
 }
-
