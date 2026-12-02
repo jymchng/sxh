@@ -79,7 +79,9 @@ func (l *live) open(ws string) {
 	l.m = m
 	sctx, stop := context.WithCancel(ctx)
 	l.t.Cleanup(stop)
-	go func() { _ = l.link.Stream(sctx, info.ID, snap.Cursor, daemonlink.SenderFunc(func(msg tea.Msg) { l.ch <- msg })) }()
+	go func() {
+		_ = l.link.Stream(sctx, info.ID, snap.Cursor, daemonlink.SenderFunc(func(msg tea.Msg) { l.ch <- msg }))
+	}()
 	l.send(tea.WindowSizeMsg{Width: 100, Height: 40})
 	l.waitFor("the event stream", func(string) bool { return l.m.s.Conn().State == state.ConnConnected })
 }
