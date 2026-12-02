@@ -112,7 +112,7 @@ func TestConfigSearchListAndKeys(t *testing.T) {
 	f.key("down") // theme
 	f.key("down") // motion
 	f.key("down") // verbose
-	f.mustContain("❯ Verbose output", `"verbose"`, "Space to change")
+	f.mustContain("❯ Verbose output", `tui.json "verbose" · detailed transcript (ctrl+o)`, "Space to change")
 	f.key("space")
 	if !f.m.verbose {
 		t.Fatal("verbose not applied live")

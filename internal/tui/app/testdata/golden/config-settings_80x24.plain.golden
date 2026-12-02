@@ -19,6 +19,6 @@
     Terminal title   off
     Footer status    on
 
-  ~/.config/sxh/tui.json "motion" · spinner and shimmer animation
+  tui.json "motion" · spinner and shimmer animation
 
   ←/→ to adjust · Esc to close

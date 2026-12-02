@@ -485,7 +485,9 @@ func (s *Settings) detail(env dialogs.Env, w int) string {
 		return "  " + env.Theme.Render(theme.Warning, term.Truncate(kit.Clean(s.Problem), max(w-2, 1)))
 	}
 	if r, ok := s.focused(); ok {
-		text = s.Source + " " + `"` + r.Key + `"`
+		// The highlighted row names its key; the path is on the line
+		// shown while the search box has focus.
+		text = FileName + " " + `"` + r.Key + `"`
 		if r.Help != "" {
 			text += " · " + r.Help
 		}
