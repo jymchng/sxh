@@ -206,6 +206,44 @@ func TestLiveQueueTakeBack(t *testing.T) {
 	}
 }
 
+// Alt+S while a tool runs sends the draft to the turn (turn.steer): it
+// shows as Sent, then lands as a user message at the next tool round.
+func TestLiveSendNowSteers(t *testing.T) {
+	f := newLiveFixture(t)
+	if !f.m.gate(string(daemonlink.GateSteer)) {
+		t.Skip("daemon does not advertise turn_steer")
+	}
+	f.d.Fake().SetSteps(
+		fake.ToolCallStep{CallID: "c1", Tool: "execute_shell", Args: []byte(`{"command":"sleep 2"}`)},
+		fake.TextStep{Chunks: []string{"steered answer"}},
+	)
+	f.typeText("first")
+	f.key("enter")
+	f.pump("the running tool", func() bool { return f.m.s.ActiveTurn() != nil && strings.Contains(f.screen(), "sleep 2") })
+	f.typeText("use python 3.12")
+	f.key("alt+s")
+	if f.toast() != "sent to the running turn" || !f.m.comp.Empty() {
+		t.Fatalf("send now: toast %q draft %q", f.toast(), f.m.comp.Value())
+	}
+	f.pump("the pending steer", f.screenHas("Sent · read after the current step"))
+	f.pump("the delivered steer", func() bool {
+		if len(f.m.s.PendingSteers()) != 0 {
+			return false
+		}
+		for _, it := range f.m.s.Items() {
+			if it.Type == state.ItemUser && strings.Contains(string(it.Content), "use python 3.12") {
+				return true
+			}
+		}
+		return false
+	})
+	f.pump("the answer", f.screenHas("steered answer"))
+	scr := f.screen()
+	if strings.Contains(scr, "Sent ·") || strings.Count(scr, "use python 3.12") != 1 {
+		t.Fatalf("after delivery:\n%s", scr)
+	}
+}
+
 // /color stores the colour in the session metadata (session.update).
 func TestLiveSessionColor(t *testing.T) {
 	f := newLiveFixture(t)
