@@ -44,7 +44,9 @@ func init() {
 	transcript.RegisterTool("send_message", transcript.ToolRenderer{
 		Title: "SendMessage",
 		Arg:   func(a json.RawMessage) string { return argStr(a, "to") },
+		Body:  sentMessageRows,
 	})
+	transcript.RegisterTool("list_agents", transcript.ToolRenderer{Title: "ListAgents"})
 	transcript.RegisterTool("monitor", transcript.ToolRenderer{
 		Title: "Monitor",
 		Arg:   func(a json.RawMessage) string { return argStr(a, "description") },
@@ -739,4 +741,36 @@ func renderHeldNotices(it *state.Item, c transcript.RenderCtx) ([]string, bool) 
 		}
 	}
 	return out, true
+}
+
+// sentMessageRows is the line under a send_message call (MSG-15):
+// `Queued for @<name> at its next tool round`, `Delivered: @<name> started
+// a turn`, `Resumed @<name>`. A refusal is an error result and renders as
+// one ("message refused: <reason>").
+func sentMessageRows(call, result *state.Item, c transcript.RenderCtx) []string {
+	data := resultData(result)
+	outcome, _ := data["outcome"].(string)
+	name, _ := data["to_name"].(string)
+	if name == "" {
+		name, _ = data["to_session_id"].(string)
+	}
+	if outcome == "" || name == "" {
+		return nil
+	}
+	who := "@" + clean(name)
+	var line string
+	switch outcome {
+	case "queued":
+		line = "Queued for " + who + " at its next tool round"
+		if n, _ := data["queued_messages"].(float64); n > 1 {
+			line += " (" + itoa(int(n)) + " waiting)"
+		}
+	case "started_turn":
+		line = "Delivered: " + who + " started a turn"
+	case "resumed":
+		line = "Resumed " + who
+	default:
+		return nil
+	}
+	return []string{term.TruncateWith(connector(c)+c.O.Theme.Render(theme.Subtle, line), c.W, c.O.Glyphs.Ellipsis)}
 }

@@ -401,3 +401,21 @@ func TestPillsAndPanel(t *testing.T) {
 		t.Fatalf("panel with maxRows 1 (%d lines):\n%s", n, out)
 	}
 }
+
+func TestRowsSentMessage(t *testing.T) {
+	f := newFx(t)
+	f.turn("t1", nil, state.TurnRunning)
+	f.item("u", "t1", state.ItemUser, map[string]any{"text": "tell the reviewer"})
+	f.item("c", "t1", state.ItemToolCall, map[string]any{"call_id": "s1", "name": "send_message", "arguments": map[string]any{"to": "reviewer", "text": "ready"}})
+	f.item("r", "t1", state.ItemToolResult, map[string]any{"call_id": "s1", "output": map[string]any{"output": "Queued for reviewer (2 waiting)."},
+		"data": map[string]any{"message_id": "m1", "outcome": "queued", "to_session_id": "ses-r", "to_name": "reviewer", "queued_messages": 2}})
+	f.item("c2", "t1", state.ItemToolCall, map[string]any{"call_id": "s2", "name": "send_message", "arguments": map[string]any{"to": "parent", "text": "done"}})
+	f.item("r2", "t1", state.ItemToolResult, map[string]any{"call_id": "s2", "output": map[string]any{"output": "Resumed lead."},
+		"data": map[string]any{"outcome": "resumed", "to_name": "lead"}})
+	out := f.render(100, false)
+	for _, want := range []string{"SendMessage(reviewer)", "Queued for @reviewer at its next tool round (2 waiting)", "SendMessage(parent)", "Resumed @lead"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %q:\n%s", want, out)
+		}
+	}
+}
