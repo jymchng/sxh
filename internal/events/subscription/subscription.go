@@ -148,6 +148,14 @@ func (b *Bus) Publish(sessionID string, kind Kind, env events.Envelope) {
 			targets = append(targets, sub)
 		}
 	}
+	// Cross-session taps (see wildcard.go).
+	if sessionID != AllSessions {
+		for _, sub := range b.subs[AllSessions] {
+			if sub.Kind.accepts(env) {
+				targets = append(targets, sub)
+			}
+		}
+	}
 	b.mu.RUnlock()
 
 	for _, sub := range targets {

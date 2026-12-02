@@ -1,0 +1,322 @@
+package sqlite
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+)
+
+// SubagentRun is one row of subagent_runs (migration 0011): the durable
+// link between a parent's `task` tool call and its child session.
+type SubagentRun struct {
+	ChildSessionID  string
+	ParentSessionID string
+	ParentTurnID    string
+	ParentCallID    string
+	ChildTurnID     string
+	Description     string
+	SubagentType    string
+	Model           string
+	Background      bool
+	Status          string // running | completed | failed | cancelled | interrupted
+	ResultPreview   string
+	Error           string
+	StoppedBy       string
+	Runs            int
+	StartedAt       time.Time
+	CompletedAt     *time.Time
+}
+
+// Subagent run statuses.
+const (
+	RunRunning     = "running"
+	RunCompleted   = "completed"
+	RunFailed      = "failed"
+	RunCancelled   = "cancelled"
+	RunInterrupted = "interrupted"
+)
+
+// AgentRepo persists subagent runs and serves the cross-session
+// aggregates of session.tree and session.overview. It is not part of
+// Repos (repos.go is a shared file); construct it directly:
+// sqlite.AgentRepo{}.
+type AgentRepo struct{}
+
+const runColumns = `child_session_id, parent_session_id, parent_turn_id, parent_call_id, child_turn_id,
+	description, subagent_type, model, background, status, result_preview, error, stopped_by, runs,
+	started_at, completed_at`
+
+// InsertRunTx stores a new run.
+func (AgentRepo) InsertRunTx(ctx context.Context, r Runner, run *SubagentRun) error {
+	if run.Status == "" {
+		run.Status = RunRunning
+	}
+	if run.Runs <= 0 {
+		run.Runs = 1
+	}
+	if run.StartedAt.IsZero() {
+		run.StartedAt = time.Now().UTC()
+	}
+	_, err := r.ExecContext(ctx, `INSERT INTO subagent_runs (`+runColumns+`) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+		run.ChildSessionID, run.ParentSessionID, run.ParentTurnID, run.ParentCallID, run.ChildTurnID,
+		run.Description, run.SubagentType, run.Model, boolInt(run.Background), run.Status, run.ResultPreview,
+		run.Error, run.StoppedBy, run.Runs, nano(run.StartedAt), nullNano(run.CompletedAt))
+	if err != nil {
+		return fmt.Errorf("sqlite: insert subagent run %s: %w", run.ChildSessionID, err)
+	}
+	return nil
+}
+
+// GetRunTx loads the run of a child session.
+func (AgentRepo) GetRunTx(ctx context.Context, r Runner, childSessionID string) (*SubagentRun, error) {
+	return scanRun(r.QueryRowContext(ctx, `SELECT `+runColumns+` FROM subagent_runs WHERE child_session_id=?`, childSessionID))
+}
+
+// RunsByParentTx lists the runs started by a parent session, oldest first.
+func (AgentRepo) RunsByParentTx(ctx context.Context, r Runner, parentSessionID string) ([]*SubagentRun, error) {
+	return queryRuns(ctx, r, `SELECT `+runColumns+` FROM subagent_runs WHERE parent_session_id=? ORDER BY started_at, child_session_id`, parentSessionID)
+}
+
+// RunsByStatusTx lists every run in a status, oldest first.
+func (AgentRepo) RunsByStatusTx(ctx context.Context, r Runner, status string) ([]*SubagentRun, error) {
+	return queryRuns(ctx, r, `SELECT `+runColumns+` FROM subagent_runs WHERE status=? ORDER BY started_at, child_session_id`, status)
+}
+
+// AllRunsTx lists every run (overview and tree decoration).
+func (AgentRepo) AllRunsTx(ctx context.Context, r Runner) ([]*SubagentRun, error) {
+	return queryRuns(ctx, r, `SELECT `+runColumns+` FROM subagent_runs ORDER BY started_at, child_session_id`)
+}
+
+// FinishRunTx moves a running run to a final status. It returns false
+// (and changes nothing) when the run is not running or belongs to a
+// different child turn, so exactly one caller reports a completion.
+func (AgentRepo) FinishRunTx(ctx context.Context, r Runner, childSessionID, childTurnID, status, preview, errText string, at time.Time) (bool, error) {
+	res, err := r.ExecContext(ctx, `UPDATE subagent_runs
+		SET status=?, result_preview=?, error=?, completed_at=?
+		WHERE child_session_id=? AND status='running' AND (child_turn_id=? OR ?='')`,
+		status, preview, errText, nano(at), childSessionID, childTurnID, childTurnID)
+	if err != nil {
+		return false, fmt.Errorf("sqlite: finish subagent run %s: %w", childSessionID, err)
+	}
+	n, _ := res.RowsAffected()
+	return n == 1, nil
+}
+
+// RestartRunTx marks a finished run as running again for a new child
+// turn (a finished subagent resumed by a message or by user input). It
+// returns false when the run is already running.
+func (AgentRepo) RestartRunTx(ctx context.Context, r Runner, childSessionID, childTurnID string, at time.Time) (bool, error) {
+	res, err := r.ExecContext(ctx, `UPDATE subagent_runs
+		SET status='running', child_turn_id=?, result_preview='', error='', stopped_by='', runs=runs+1,
+		    started_at=?, completed_at=NULL
+		WHERE child_session_id=? AND status<>'running'`, childTurnID, nano(at), childSessionID)
+	if err != nil {
+		return false, fmt.Errorf("sqlite: restart subagent run %s: %w", childSessionID, err)
+	}
+	n, _ := res.RowsAffected()
+	return n == 1, nil
+}
+
+// SetRunTurnTx records the child turn of a running run.
+func (AgentRepo) SetRunTurnTx(ctx context.Context, r Runner, childSessionID, childTurnID string) error {
+	_, err := r.ExecContext(ctx, `UPDATE subagent_runs SET child_turn_id=? WHERE child_session_id=?`, childTurnID, childSessionID)
+	return err
+}
+
+// SetRunStoppedByTx records who asked a child to stop ("client" for a
+// human client, "agent" for a parent agent, "" to clear).
+func (AgentRepo) SetRunStoppedByTx(ctx context.Context, r Runner, childSessionID, by string) error {
+	_, err := r.ExecContext(ctx, `UPDATE subagent_runs SET stopped_by=? WHERE child_session_id=?`, by, childSessionID)
+	return err
+}
+
+// RunningCountTx counts running children of a parent ("" = all parents).
+func (AgentRepo) RunningCountTx(ctx context.Context, r Runner, parentSessionID string) (int, error) {
+	q, args := `SELECT COUNT(*) FROM subagent_runs WHERE status='running'`, []any{}
+	if parentSessionID != "" {
+		q += ` AND parent_session_id=?`
+		args = append(args, parentSessionID)
+	}
+	var n int
+	if err := r.QueryRowContext(ctx, q, args...).Scan(&n); err != nil {
+		return 0, fmt.Errorf("sqlite: count subagent runs: %w", err)
+	}
+	return n, nil
+}
+
+// UsageTotals is the sum of the usage.recorded events of one session.
+type UsageTotals struct {
+	InputTokens      int64
+	OutputTokens     int64
+	CacheReadTokens  int64
+	CacheWriteTokens int64
+	ModelCalls       int64
+}
+
+// UsageBySessionTx sums the durable usage.recorded events per session.
+// Sessions without any such event are absent from the map (usage is
+// never reported as zero when unknown). An empty ids slice means every
+// session.
+func (AgentRepo) UsageBySessionTx(ctx context.Context, r Runner, ids []string) (map[string]UsageTotals, error) {
+	q := `SELECT session_id,
+		COALESCE(SUM(json_extract(payload,'$.input_tokens')),0),
+		COALESCE(SUM(json_extract(payload,'$.output_tokens')),0),
+		COALESCE(SUM(json_extract(payload,'$.cache_read_tokens')),0),
+		COALESCE(SUM(json_extract(payload,'$.cache_write_tokens')),0),
+		COUNT(*)
+		FROM events WHERE type='usage.recorded'`
+	var args []any
+	if len(ids) > 0 {
+		q += ` AND session_id IN (?` + strings.Repeat(",?", len(ids)-1) + `)`
+		for _, id := range ids {
+			args = append(args, id)
+		}
+	}
+	q += ` GROUP BY session_id`
+	rows, err := r.QueryContext(ctx, q, args...)
+	if err != nil {
+		return nil, fmt.Errorf("sqlite: usage by session: %w", err)
+	}
+	defer rows.Close()
+	out := map[string]UsageTotals{}
+	for rows.Next() {
+		var id string
+		var u UsageTotals
+		if err := rows.Scan(&id, &u.InputTokens, &u.OutputTokens, &u.CacheReadTokens, &u.CacheWriteTokens, &u.ModelCalls); err != nil {
+			return nil, err
+		}
+		out[id] = u
+	}
+	return out, rows.Err()
+}
+
+// countBy runs a `SELECT key, COUNT(*) ... GROUP BY key` query.
+func countBy(ctx context.Context, r Runner, q string, args ...any) (map[string]int, error) {
+	rows, err := r.QueryContext(ctx, q, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]int{}
+	for rows.Next() {
+		var k string
+		var n int
+		if err := rows.Scan(&k, &n); err != nil {
+			return nil, err
+		}
+		out[k] = n
+	}
+	return out, rows.Err()
+}
+
+// PendingApprovalCountsTx counts PENDING approvals per session.
+func (AgentRepo) PendingApprovalCountsTx(ctx context.Context, r Runner) (map[string]int, error) {
+	out, err := countBy(ctx, r, `SELECT session_id, COUNT(*) FROM approvals WHERE state='PENDING' GROUP BY session_id`)
+	if err != nil {
+		return nil, fmt.Errorf("sqlite: pending approvals: %w", err)
+	}
+	return out, nil
+}
+
+// QueuedTurnCountsTx counts QUEUED turns per session.
+func (AgentRepo) QueuedTurnCountsTx(ctx context.Context, r Runner) (map[string]int, error) {
+	out, err := countBy(ctx, r, `SELECT session_id, COUNT(*) FROM turns WHERE status='QUEUED' GROUP BY session_id`)
+	if err != nil {
+		return nil, fmt.Errorf("sqlite: queued turns: %w", err)
+	}
+	return out, nil
+}
+
+// TurnBrief is the latest non-queued turn of a session.
+type TurnBrief struct {
+	SessionID string
+	TurnID    string
+	Status    string
+	Error     string
+	Source    string // metadata.source ("" when absent)
+	CreatedAt time.Time
+	UpdatedAt time.Time
+}
+
+// LatestTurnsTx returns, per session, the most recently created turn
+// that is not QUEUED. Sessions without turns are absent.
+func (AgentRepo) LatestTurnsTx(ctx context.Context, r Runner) (map[string]TurnBrief, error) {
+	rows, err := r.QueryContext(ctx, `SELECT t.session_id, t.id, t.status, t.error,
+			COALESCE(json_extract(t.metadata,'$.source'),''), t.created_at, t.updated_at
+		FROM turns t
+		JOIN (SELECT session_id, MAX(created_at) AS mc FROM turns WHERE status<>'QUEUED' GROUP BY session_id) m
+		  ON m.session_id = t.session_id AND m.mc = t.created_at
+		WHERE t.status<>'QUEUED'`)
+	if err != nil {
+		return nil, fmt.Errorf("sqlite: latest turns: %w", err)
+	}
+	defer rows.Close()
+	out := map[string]TurnBrief{}
+	for rows.Next() {
+		var b TurnBrief
+		var created, updated int64
+		if err := rows.Scan(&b.SessionID, &b.TurnID, &b.Status, &b.Error, &b.Source, &created, &updated); err != nil {
+			return nil, err
+		}
+		b.CreatedAt, b.UpdatedAt = fromNano(created), fromNano(updated)
+		out[b.SessionID] = b
+	}
+	return out, rows.Err()
+}
+
+// LastEventTimeTx returns the time of the session's newest durable event
+// (ok=false when it has none).
+func (AgentRepo) LastEventTimeTx(ctx context.Context, r Runner, sessionID string) (time.Time, bool, error) {
+	var at int64
+	err := r.QueryRowContext(ctx, `SELECT occurred_at FROM events WHERE session_id=? ORDER BY sequence DESC LIMIT 1`, sessionID).Scan(&at)
+	if errors.Is(err, sql.ErrNoRows) {
+		return time.Time{}, false, nil
+	}
+	if err != nil {
+		return time.Time{}, false, fmt.Errorf("sqlite: last event: %w", err)
+	}
+	return fromNano(at), true, nil
+}
+
+func queryRuns(ctx context.Context, r Runner, q string, args ...any) ([]*SubagentRun, error) {
+	rows, err := r.QueryContext(ctx, q, args...)
+	if err != nil {
+		return nil, fmt.Errorf("sqlite: list subagent runs: %w", err)
+	}
+	defer rows.Close()
+	var out []*SubagentRun
+	for rows.Next() {
+		run, err := scanRun(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, run)
+	}
+	return out, rows.Err()
+}
+
+func scanRun(row interface{ Scan(...any) error }) (*SubagentRun, error) {
+	var run SubagentRun
+	var bg int
+	var started int64
+	var completed sql.NullInt64
+	err := row.Scan(&run.ChildSessionID, &run.ParentSessionID, &run.ParentTurnID, &run.ParentCallID, &run.ChildTurnID,
+		&run.Description, &run.SubagentType, &run.Model, &bg, &run.Status, &run.ResultPreview, &run.Error,
+		&run.StoppedBy, &run.Runs, &started, &completed)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, fmt.Errorf("sqlite: scan subagent run: %w", err)
+	}
+	run.Background = bg != 0
+	run.StartedAt = fromNano(started)
+	if completed.Valid {
+		t := fromNano(completed.Int64)
+		run.CompletedAt = &t
+	}
+	return &run, nil
+}

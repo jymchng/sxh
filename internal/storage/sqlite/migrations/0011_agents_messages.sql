@@ -26,3 +26,29 @@ CREATE INDEX idx_session_messages_from ON session_messages(from_session_id, crea
 CREATE UNIQUE INDEX idx_session_messages_idem
     ON session_messages(to_session_id, from_session_id, idempotency_key)
     WHERE idempotency_key <> '';
+
+-- Subagent runs (BE-E2, D15): one row per child session created by the
+-- `task` tool. It is the durable link between a parent tool call and its
+-- child, and what recovery reads to report children whose run was cut by
+-- a restart. A child resumed by a later message keeps its row (runs is
+-- incremented, status goes back to 'running').
+CREATE TABLE subagent_runs (
+    child_session_id  TEXT PRIMARY KEY REFERENCES sessions(id) ON DELETE CASCADE,
+    parent_session_id TEXT NOT NULL,
+    parent_turn_id    TEXT NOT NULL DEFAULT '',
+    parent_call_id    TEXT NOT NULL DEFAULT '',
+    child_turn_id     TEXT NOT NULL DEFAULT '',      -- the turn of the current/last run
+    description       TEXT NOT NULL DEFAULT '',
+    subagent_type     TEXT NOT NULL DEFAULT '',
+    model             TEXT NOT NULL DEFAULT '',
+    background        INTEGER NOT NULL DEFAULT 0,
+    status            TEXT NOT NULL DEFAULT 'running', -- running|completed|failed|cancelled|interrupted
+    result_preview    TEXT NOT NULL DEFAULT '',
+    error             TEXT NOT NULL DEFAULT '',
+    stopped_by        TEXT NOT NULL DEFAULT '',      -- 'client' when a human client stopped it (agent.cancel / turn.cancel)
+    runs              INTEGER NOT NULL DEFAULT 1,
+    started_at        INTEGER NOT NULL,
+    completed_at      INTEGER
+);
+CREATE INDEX idx_subagent_runs_parent ON subagent_runs(parent_session_id, started_at);
+CREATE INDEX idx_subagent_runs_status ON subagent_runs(status);
