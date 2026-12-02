@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"os/exec"
 	"runtime/debug"
 	"strings"
 
@@ -22,10 +21,17 @@ type Caps struct {
 	Linear       bool   // use linear (append-only) output instead of fullscreen
 	LinearReason string // "flag" | "env" | "config" | "TERM=dumb" | "pipe"
 	Mouse        bool   // mouse reporting allowed (SXH_TUI_DISABLE_MOUSE unset)
-	InTmux       bool
-	KittyKeys    bool // set at runtime from tea.KeyboardEnhancementsMsg
-	DarkBG       bool // set at runtime from tea.BackgroundColorMsg (default true)
-	Home         string
+	// MouseClicks: clicks and drags are handled (SXH_TUI_DISABLE_MOUSE_CLICKS
+	// unset); with it off only the wheel scrolls.
+	MouseClicks bool
+	Hyperlinks  bool // OSC 8 links are emitted (else "text (url)")
+	Progress    bool // OSC 9;4 progress is understood
+	InTmux      bool
+	KittyKeys   bool // set at runtime from tea.KeyboardEnhancementsMsg
+	DarkBG      bool // set at runtime from tea.BackgroundColorMsg (default true)
+	Home        string
+	// Env is the environment the probe read (clipboard, notifications).
+	Env Env
 }
 
 // Env is a lookup function for environment variables (os.LookupEnv in
@@ -45,7 +51,7 @@ func Probe(env Env, stdoutTTY, linearFlag bool) Caps {
 		v := strings.ToLower(strings.TrimSpace(get(k)))
 		return v != "" && v != "0" && v != "false" && v != "no"
 	}
-	c := Caps{Glyphs: Unicode, Mouse: true, DarkBG: true, Home: get("HOME")}
+	c := Caps{Glyphs: Unicode, Mouse: true, MouseClicks: true, DarkBG: true, Home: get("HOME"), Env: env}
 	var environ []string
 	for _, k := range []string{"TERM", "COLORTERM", "NO_COLOR", "CLICOLOR", "CLICOLOR_FORCE", "TMUX", "TERM_PROGRAM"} {
 		if v, ok := env(k); ok {
@@ -74,7 +80,12 @@ func Probe(env Env, stdoutTTY, linearFlag bool) Caps {
 	if truthy("SXH_TUI_DISABLE_MOUSE") {
 		c.Mouse = false
 	}
+	if !c.Mouse || truthy("SXH_TUI_DISABLE_MOUSE_CLICKS") {
+		c.MouseClicks = false
+	}
 	c.InTmux = get("TMUX") != ""
+	c.Hyperlinks = ProbeHyperlinks(env)
+	c.Progress = ProbeProgress(env)
 	return c
 }
 
@@ -93,36 +104,13 @@ func OSC52(s string) string {
 // ErrNoClipboardTool is returned when no native clipboard tool exists.
 var ErrNoClipboardTool = errors.New("term: no native clipboard tool")
 
-// CopyNative copies s with a native tool (wl-copy, xclip, pbcopy) or the
-// tmux buffer, in that order (design §1.4.3). The caller falls back to
-// OSC 52 (tea.SetClipboard) on ErrNoClipboardTool. Native tools are
+// CopyNative copies s with a native tool (wl-copy, xclip, xsel, pbcopy)
+// or the tmux buffer, in that order (design §1.4.3). The caller falls back
+// to OSC 52 (tea.SetClipboard) on ErrNoClipboardTool. Native tools are
 // skipped over SSH, where they would write to the remote machine.
 func CopyNative(env Env, s string) error {
-	get := func(k string) string { v, _ := env(k); return v }
-	var cands [][]string
-	if get("SSH_TTY") == "" {
-		if get("WAYLAND_DISPLAY") != "" {
-			cands = append(cands, []string{"wl-copy"})
-		}
-		if get("DISPLAY") != "" {
-			cands = append(cands, []string{"xclip", "-selection", "clipboard"})
-		}
-		cands = append(cands, []string{"pbcopy"})
-	}
-	if get("TMUX") != "" {
-		cands = append(cands, []string{"tmux", "load-buffer", "-w", "-"})
-	}
-	for _, c := range cands {
-		if _, err := exec.LookPath(c[0]); err != nil {
-			continue
-		}
-		cmd := exec.Command(c[0], c[1:]...)
-		cmd.Stdin = strings.NewReader(s)
-		if err := cmd.Run(); err == nil {
-			return nil
-		}
-	}
-	return ErrNoClipboardTool
+	_, err := Copy(env, s)
+	return err
 }
 
 // RecoveryHint is printed after a crash: it restores a terminal left in

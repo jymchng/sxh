@@ -48,8 +48,28 @@ func darkSpecs() [numTokens]Spec {
 	s[SelectionBg] = Spec{BG: c(24)}
 	s[SearchCurrent] = Spec{FG: c(16), BG: c(220)}
 	s[Stall] = Spec{FG: c(210)}
+	// Thinking escalation 180 → 179 → 215 → 215 bold → 220 bold [O].
+	s[ThinkRamp1] = Spec{FG: c(180)}
+	s[ThinkRamp2] = Spec{FG: c(179)}
+	s[ThinkRamp3] = Spec{FG: c(215)}
+	s[ThinkRamp4] = Spec{FG: c(215), Bold: true}
+	s[ThinkRamp5] = Spec{FG: c(220), Bold: true}
+	s[PulseLow] = Spec{FG: c(246)}
+	s[PulseHigh] = Spec{FG: c(250)}
+	s[CompactShimmer] = Spec{FG: c(147)}
+	s[CompactShimmerHi] = Spec{FG: c(153)}
+	agents(&s, 167, 75, 114, 185, 141, 215, 211, 80)
+	s[RateFill] = Spec{FG: c(179)}
+	s[RateEmpty] = Spec{FG: c(239)}
 	ansiCode(&s)
 	return s
+}
+
+// agents sets the eight sub-agent name colours.
+func agents(s *[numTokens]Spec, idx ...uint8) {
+	for i, n := range idx {
+		s[Agents[i]] = Spec{FG: c(n)}
+	}
 }
 
 func lightSpecs() [numTokens]Spec {
@@ -82,6 +102,18 @@ func lightSpecs() [numTokens]Spec {
 	s[SelectionBg] = Spec{BG: c(153)}
 	s[SearchCurrent] = Spec{BG: c(220)}
 	s[Stall] = Spec{FG: c(160)}
+	s[ThinkRamp1] = Spec{FG: c(173)}
+	s[ThinkRamp2] = Spec{FG: c(172)}
+	s[ThinkRamp3] = Spec{FG: c(166)}
+	s[ThinkRamp4] = Spec{FG: c(166), Bold: true}
+	s[ThinkRamp5] = Spec{FG: c(130), Bold: true}
+	s[PulseLow] = Spec{FG: c(243)}
+	s[PulseHigh] = Spec{FG: c(239)}
+	s[CompactShimmer] = Spec{FG: c(98)}
+	s[CompactShimmerHi] = Spec{FG: c(62)}
+	agents(&s, 160, 25, 28, 136, 98, 166, 162, 30)
+	s[RateFill] = Spec{FG: c(136)}
+	s[RateEmpty] = Spec{FG: c(251)}
 	ansiCode(&s)
 	return s
 }
@@ -113,6 +145,9 @@ func daltonize(s [numTokens]Spec, dark bool) [numTokens]Spec {
 		s[DiffRemovedBg] = Spec{BG: c(94)}
 		s[DiffRemovedMarker] = Spec{FG: c(214)}
 		s[DiffRemovedWord] = Spec{BG: c(130)}
+		// Okabe–Ito: orange, sky blue, bluish green, yellow, blue,
+		// vermillion, reddish purple, grey (no red/green pair).
+		agents(&s, 214, 74, 36, 227, 33, 166, 175, 250)
 		return s
 	}
 	s[Success] = Spec{FG: c(25)}
@@ -125,6 +160,7 @@ func daltonize(s [numTokens]Spec, dark bool) [numTokens]Spec {
 	s[DiffRemovedBg] = Spec{BG: c(223)}
 	s[DiffRemovedMarker] = Spec{FG: c(166)}
 	s[DiffRemovedWord] = Spec{BG: c(216)}
+	agents(&s, 172, 31, 29, 136, 25, 166, 132, 240)
 	return s
 }
 
@@ -154,6 +190,22 @@ func ansi16Specs() [numTokens]Spec {
 	s[SelectionBg] = Spec{Reverse: true}
 	s[SearchCurrent] = Spec{Reverse: true, Bold: true}
 	s[Stall] = Spec{FG: ansi.Red}
+	// No colour animation in ANSI-16: the ramp goes accent → yellow →
+	// yellow bold, the pulse stays subtle.
+	s[ThinkRamp1] = Spec{FG: ansi.Yellow}
+	s[ThinkRamp2] = Spec{FG: ansi.Yellow}
+	s[ThinkRamp3] = Spec{FG: ansi.BrightYellow}
+	s[ThinkRamp4] = Spec{FG: ansi.BrightYellow, Bold: true}
+	s[ThinkRamp5] = Spec{FG: ansi.BrightYellow, Bold: true}
+	s[PulseLow] = Spec{FG: ansi.BrightBlack}
+	s[PulseHigh] = Spec{FG: ansi.BrightBlack}
+	s[CompactShimmer] = Spec{FG: ansi.Magenta}
+	s[CompactShimmerHi] = Spec{FG: ansi.BrightMagenta}
+	for i, col := range []ansi.BasicColor{ansi.Red, ansi.Blue, ansi.Green, ansi.Yellow, ansi.Magenta, ansi.Cyan, ansi.BrightRed, ansi.BrightBlue} {
+		s[Agents[i]] = Spec{FG: col}
+	}
+	s[RateFill] = Spec{Bold: true}
+	s[RateEmpty] = Spec{FG: ansi.BrightBlack}
 	ansiCode(&s)
 	return s
 }
@@ -224,7 +276,7 @@ func Load(path string) (*Theme, error) {
 	}
 	base, ok := Builtin(f.Base)
 	if !ok {
-		return nil, fmt.Errorf("theme %s: unknown base %q", path, f.Base)
+		return nil, fmt.Errorf("theme %s: unknown base %q (use one of %s)", path, f.Base, strings.Join(append(Names(), "light-ansi"), ", "))
 	}
 	name := strings.TrimSuffix(filepath.Base(path), filepath.Ext(path))
 	ov := map[Token]Spec{}
@@ -238,7 +290,11 @@ func Load(path string) (*Theme, error) {
 		v := f.Overrides[k]
 		tok, ok := ParseToken(k)
 		if !ok {
-			problems = append(problems, fmt.Sprintf("unknown token %q", k))
+			msg := fmt.Sprintf("unknown token %q", k)
+			if near := nearestToken(k); near != "" {
+				msg += fmt.Sprintf(" (did you mean %q?)", near)
+			}
+			problems = append(problems, msg)
 			continue
 		}
 		sp := base.Spec(tok)
@@ -286,6 +342,38 @@ func Load(path string) (*Theme, error) {
 		return t, fmt.Errorf("theme %s: %s", path, strings.Join(problems, "; "))
 	}
 	return t, nil
+}
+
+// nearestToken suggests the token name closest to a misspelt one (edit
+// distance at most 3), or "".
+func nearestToken(name string) string {
+	best, bestD := "", 4
+	for _, n := range tokenNames {
+		if d := editDistance(strings.ToLower(name), strings.ToLower(n)); d < bestD {
+			best, bestD = n, d
+		}
+	}
+	return best
+}
+
+func editDistance(a, b string) int {
+	prev := make([]int, len(b)+1)
+	cur := make([]int, len(b)+1)
+	for j := range prev {
+		prev[j] = j
+	}
+	for i := 1; i <= len(a); i++ {
+		cur[0] = i
+		for j := 1; j <= len(b); j++ {
+			cost := 1
+			if a[i-1] == b[j-1] {
+				cost = 0
+			}
+			cur[j] = min(prev[j]+1, cur[j-1]+1, prev[j-1]+cost)
+		}
+		prev, cur = cur, prev
+	}
+	return prev[len(b)]
 }
 
 func isBgToken(t Token) bool {
