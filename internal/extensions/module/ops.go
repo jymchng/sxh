@@ -1,0 +1,846 @@
+package extmodule
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/sxh-io/sxh/internal/application"
+	"github.com/sxh-io/sxh/internal/config"
+	"github.com/sxh-io/sxh/internal/domain/attachment"
+	"github.com/sxh-io/sxh/internal/extensions"
+	"github.com/sxh-io/sxh/internal/extensions/store"
+	"github.com/sxh-io/sxh/internal/hooks"
+	"github.com/sxh-io/sxh/internal/mcp"
+	"github.com/sxh-io/sxh/internal/plugins"
+	"github.com/sxh-io/sxh/internal/protocol/dto"
+	"github.com/sxh-io/sxh/internal/storage/sqlite"
+)
+
+// Area error codes (docs/protocol.md "Errors").
+const (
+	// CodeUntrustedWorkspace: the operation needs the project scope of
+	// an untrusted workspace. Data: {path}.
+	CodeUntrustedWorkspace = -32006
+)
+
+func invalid(format string, a ...any) error {
+	return application.NewCodedError(-32602, "invalid params", fmt.Sprintf(format, a...))
+}
+
+func notFound(format string, a ...any) error {
+	return fmt.Errorf("%w: "+format, append([]any{application.ErrNotFound}, a...)...)
+}
+
+func conflict(format string, a ...any) error {
+	return fmt.Errorf("%w: "+format, append([]any{application.ErrConflict}, a...)...)
+}
+
+func untrusted(path string) error {
+	return application.NewCodedError(CodeUntrustedWorkspace, "untrusted_workspace", map[string]any{"path": path})
+}
+
+// by names the requester for audit fields.
+func by(ctx context.Context) string {
+	if c, ok := application.CallerFrom(ctx); ok && c.ClientID != "" {
+		return c.ClientID
+	}
+	return "unknown"
+}
+
+// mayDrive reports whether the caller holds at least a controller
+// attachment on the session (list methods then start idle MCP servers
+// in the background so prompts and resources fill in).
+func (m *Module) mayDrive(ctx context.Context, sessionID string) bool {
+	c, ok := application.CallerFrom(ctx)
+	if !ok || c.ClientID == "" {
+		return false
+	}
+	att, err := m.app.AttachmentFor(ctx, sessionID, c.ClientID)
+	return err == nil && att.Role.Level() >= attachment.Controller.Level()
+}
+
+func stateOf(s *snapshot) dto.ExtState {
+	return dto.ExtState{Workspace: s.workspace, Trusted: s.trusted, Off: s.off}
+}
+
+func problemsOf(list []extensions.Problem) []dto.ExtProblem {
+	out := make([]dto.ExtProblem, 0, len(list))
+	for _, p := range list {
+		out = append(out, dto.ExtProblem{Path: p.Path, Message: p.Message})
+	}
+	return out
+}
+
+// pluginOf returns the plugin name of a "plugin:<name>" source ("" for
+// other sources).
+func pluginOf(source string) string {
+	if name, ok := strings.CutPrefix(source, "plugin:"); ok {
+		return name
+	}
+	return ""
+}
+
+// ---- commands and skills ----
+
+// invocable is one entry of the command namespace.
+type invocable struct {
+	info    dto.CommandInfo
+	command *extensions.Command
+	skill   *extensions.Skill
+	server  string
+	prompt  mcp.Prompt
+}
+
+// invocables builds the one command namespace of a snapshot: custom
+// commands first, then user-invocable skills, then MCP prompts of
+// connected servers. A later entry with a name already taken is
+// reported as shadowed, so every name means exactly one thing.
+func (m *Module) invocables(snap *snapshot) ([]invocable, []extensions.Problem) {
+	var out []invocable
+	var problems []extensions.Problem
+	seen := map[string]string{}
+	add := func(e invocable, path string) {
+		if prev, dup := seen[e.info.Name]; dup {
+			problems = append(problems, extensions.Problem{Path: path, Message: fmt.Sprintf("%s %q is shadowed by %s", e.info.Kind, e.info.Name, prev)})
+			return
+		}
+		seen[e.info.Name] = path
+		out = append(out, e)
+	}
+	for i := range snap.commands {
+		c := &snap.commands[i]
+		add(invocable{command: c, info: dto.CommandInfo{
+			Name: c.Name, Kind: string(extensions.KindCommand), Description: c.Description,
+			ArgumentHint: c.ArgumentHint, Scope: string(c.Scope), Source: c.Source, Path: c.Path,
+			Plugin: pluginOf(c.Source), AllowedTools: c.AllowedTools, Model: c.Model,
+		}}, c.Path)
+	}
+	for i := range snap.skills {
+		s := &snap.skills[i]
+		if !s.UserInvocable {
+			continue
+		}
+		add(invocable{skill: s, info: dto.CommandInfo{
+			Name: s.Name, Kind: string(extensions.KindSkill), Description: s.Description,
+			ArgumentHint: s.ArgumentHint, Scope: string(s.Scope), Source: s.Source, Path: s.Path,
+			Plugin: pluginOf(s.Source), AllowedTools: s.AllowedTools, Model: s.Model,
+		}}, s.Path)
+	}
+	for _, e := range snap.servers {
+		if e.gate != "" {
+			continue
+		}
+		st, ok := m.pool.State(snap.workspace, e.cfg.Name)
+		if !ok || st.Status != mcp.StatusConnected {
+			continue
+		}
+		for _, p := range st.Prompts {
+			name := MCPName(st.Name, p.Name)
+			desc := p.Description
+			if desc == "" {
+				desc = p.Title
+			}
+			var hint []string
+			args := make([]dto.PromptArgument, 0, len(p.Arguments))
+			for _, a := range p.Arguments {
+				args = append(args, dto.PromptArgument{Name: a.Name, Description: a.Description, Required: a.Required})
+				if a.Required {
+					hint = append(hint, "<"+a.Name+">")
+				} else {
+					hint = append(hint, "["+a.Name+"]")
+				}
+			}
+			add(invocable{server: st.Name, prompt: p, info: dto.CommandInfo{
+				Name: name, Kind: string(extensions.KindMCPPrompt), Description: desc,
+				ArgumentHint: strings.Join(hint, " "), Scope: "mcp", Source: "mcp:" + st.Name,
+				Server: st.Name, Arguments: args,
+			}}, e.cfg.Source)
+		}
+	}
+	sort.SliceStable(out, func(i, j int) bool { return out[i].info.Name < out[j].info.Name })
+	return out, problems
+}
+
+// CommandsList implements commands.list.
+func (m *Module) CommandsList(ctx context.Context, sessionID string) (dto.CommandsListResult, error) {
+	snap, err := m.view(ctx, sessionID, false)
+	if err != nil {
+		return dto.CommandsListResult{}, err
+	}
+	res := dto.CommandsListResult{ExtState: stateOf(snap), Commands: []dto.CommandInfo{}}
+	if snap.off {
+		res.Problems = []dto.ExtProblem{}
+		return res, nil
+	}
+	if m.mayDrive(ctx, sessionID) {
+		m.kick(snap)
+	}
+	list, probs := m.invocables(snap)
+	for _, e := range list {
+		res.Commands = append(res.Commands, e.info)
+	}
+	res.Problems = problemsOf(append(append([]extensions.Problem(nil), snap.problems...), probs...))
+	return res, nil
+}
+
+// CommandsRender implements commands.render.
+func (m *Module) CommandsRender(ctx context.Context, sessionID, name, arguments string) (dto.CommandRender, error) {
+	name = strings.TrimPrefix(strings.TrimSpace(name), "/")
+	if name == "" {
+		return dto.CommandRender{}, invalid("name is required")
+	}
+	snap, err := m.view(ctx, sessionID, false)
+	if err != nil {
+		return dto.CommandRender{}, err
+	}
+	if snap.off {
+		return dto.CommandRender{}, notFound("command %q (extensions are off for this session)", name)
+	}
+	list, _ := m.invocables(snap)
+	var e *invocable
+	for i := range list {
+		if list[i].info.Name == name {
+			e = &list[i]
+			break
+		}
+	}
+	if e == nil && strings.HasPrefix(name, MCPToolPrefix) {
+		// The server may not be connected yet: connect the session's
+		// servers once and look again.
+		m.connectAll(ctx, snap)
+		list, _ = m.invocables(snap)
+		for i := range list {
+			if list[i].info.Name == name {
+				e = &list[i]
+				break
+			}
+		}
+	}
+	if e == nil {
+		return dto.CommandRender{}, notFound("command %q", name)
+	}
+	out := dto.CommandRender{Name: e.info.Name, Kind: e.info.Kind, AllowedTools: e.info.AllowedTools, Model: e.info.Model}
+	switch {
+	case e.command != nil:
+		out.Prompt = extensions.RenderTemplate(e.command.Body, arguments)
+		out.ShellExpansion = extensions.HasShellExpansion(e.command.Body)
+	case e.skill != nil:
+		out.Prompt = extensions.SkillPrompt(*e.skill, arguments)
+		out.ShellExpansion = extensions.HasShellExpansion(e.skill.Body)
+	default:
+		args, err := promptArguments(e.prompt, arguments)
+		if err != nil {
+			return dto.CommandRender{}, err
+		}
+		res, err := m.pool.GetPrompt(ctx, snap.workspace, e.server, e.prompt.Name, args)
+		if err != nil {
+			if ctx.Err() != nil {
+				return dto.CommandRender{}, ctx.Err()
+			}
+			return dto.CommandRender{}, conflict("MCP server %s: %v", e.server, err)
+		}
+		out.Prompt = promptText(res)
+	}
+	return out, nil
+}
+
+// promptArguments maps positional arguments onto the prompt's declared
+// arguments in order; surplus words join the last argument.
+func promptArguments(p mcp.Prompt, arguments string) (map[string]string, error) {
+	words := extensions.SplitArguments(arguments)
+	out := map[string]string{}
+	for i, a := range p.Arguments {
+		switch {
+		case i < len(words) && i == len(p.Arguments)-1:
+			out[a.Name] = strings.Join(words[i:], " ")
+		case i < len(words):
+			out[a.Name] = words[i]
+		case a.Required:
+			return nil, invalid("missing required argument %q of %s", a.Name, p.Name)
+		}
+	}
+	if len(p.Arguments) == 0 && len(words) > 0 {
+		return nil, invalid("prompt %s takes no arguments", p.Name)
+	}
+	return out, nil
+}
+
+// promptText flattens a rendered MCP prompt into one user prompt.
+func promptText(res mcp.PromptResult) string {
+	var parts []string
+	for _, msg := range res.Messages {
+		t := mcp.ContentText([]mcp.Content{msg.Content})
+		if t == "" {
+			continue
+		}
+		if msg.Role != "" && msg.Role != "user" {
+			t = "[" + msg.Role + "] " + t
+		}
+		parts = append(parts, t)
+	}
+	return strings.Join(parts, "\n\n")
+}
+
+// SkillsList implements skills.list.
+func (m *Module) SkillsList(ctx context.Context, sessionID string) (dto.SkillsListResult, error) {
+	snap, err := m.view(ctx, sessionID, false)
+	if err != nil {
+		return dto.SkillsListResult{}, err
+	}
+	res := dto.SkillsListResult{ExtState: stateOf(snap), Skills: []dto.SkillInfo{}, Problems: problemsOf(snap.problems)}
+	for _, s := range snap.skills {
+		res.Skills = append(res.Skills, dto.SkillInfo{
+			Name: s.Name, Description: s.Description, WhenToUse: s.WhenToUse,
+			ArgumentHint: s.ArgumentHint, AllowedTools: s.AllowedTools, Model: s.Model,
+			Scope: string(s.Scope), Source: s.Source, Plugin: pluginOf(s.Source),
+			Path: s.Path, Dir: s.Dir, ModelInvocable: !s.DisableModelInvocation,
+			UserInvocable: s.UserInvocable, EstimatedTokens: s.EstimatedTokens(),
+		})
+	}
+	return res, nil
+}
+
+// HooksList implements hooks.list.
+func (m *Module) HooksList(ctx context.Context, sessionID string) (dto.HooksListResult, error) {
+	snap, err := m.view(ctx, sessionID, false)
+	if err != nil {
+		return dto.HooksListResult{}, err
+	}
+	res := dto.HooksListResult{
+		ExtState: stateOf(snap), Hooks: []dto.HookInfo{},
+		Events: append([]string(nil), config.HookEvents...), Problems: problemsOf(snap.problems),
+	}
+	for _, h := range snap.hooks {
+		t := h.Timeout
+		if t <= 0 {
+			t = hooks.DefaultTimeout
+		}
+		res.Hooks = append(res.Hooks, dto.HookInfo{
+			Event: h.Event, Matcher: h.Matcher, Command: h.Command, TimeoutMS: t.Milliseconds(),
+			Scope: h.Scope, Source: h.Source,
+		})
+	}
+	return res, nil
+}
+
+func countsOf(s *snapshot) dto.ExtCounts {
+	c := s.counts()
+	return dto.ExtCounts{
+		Commands: c["commands"], Skills: c["skills"], Hooks: c["hooks"], MCPServers: c["mcp_servers"],
+		Plugins: c["plugins"], Agents: c["agents"], OutputStyles: c["output_styles"], Themes: c["themes"],
+		Problems: c["problems"],
+	}
+}
+
+// notifyWorkspace tells the sessions of a workspace ("" = every known
+// workspace) that what they load changed.
+func (m *Module) notifyWorkspace(ctx context.Context, workspace, reason string) {
+	m.mu.Lock()
+	var wss []string
+	if workspace != "" {
+		wss = []string{workspace}
+	} else {
+		for ws := range m.sessions {
+			wss = append(wss, ws)
+		}
+	}
+	m.mu.Unlock()
+	for _, ws := range wss {
+		snap := m.snapshotFor(ctx, ws, false)
+		for _, sid := range m.sessionsOf(ws) {
+			m.app.Events().Ephemeral(ctx, sid, EventExtensionsReloaded, map[string]any{
+				"reason": reason, "workspace": ws, "counts": countsOf(snap),
+			})
+		}
+	}
+}
+
+// Reload implements extensions.reload: the workspace is rescanned now.
+func (m *Module) Reload(ctx context.Context, sessionID string) (dto.ExtReloadResult, error) {
+	sess, err := m.app.SessionGet(ctx, sessionID)
+	if err != nil {
+		return dto.ExtReloadResult{}, err
+	}
+	snap := m.viewFor(ctx, sess.ID, sess.WorkspacePath, sess.Config, true)
+	if !snap.off {
+		m.notifyWorkspace(ctx, sess.WorkspacePath, "reload")
+	}
+	return dto.ExtReloadResult{ExtState: stateOf(snap), Counts: countsOf(snap), Problems: problemsOf(snap.problems)}, nil
+}
+
+// Preview implements extensions.preview: the project-scope extensions
+// of a workspace, read without trusting it. Nothing is executed.
+func (m *Module) Preview(ctx context.Context, workspace string) (dto.ExtPreviewResult, error) {
+	res := dto.ExtPreviewResult{Workspace: workspace, Trusted: m.trusted(ctx, workspace), Entries: []dto.ExtPreviewEntry{}}
+	var probs []extensions.Problem
+	cmds, p := extensions.DiscoverCommands(extensions.ProjectCommandRoots(workspace))
+	probs = append(probs, p...)
+	for _, c := range cmds {
+		res.Entries = append(res.Entries, dto.ExtPreviewEntry{Kind: "command", Name: c.Name, Path: c.Path, Detail: c.Description})
+	}
+	skills, p := extensions.DiscoverSkills(extensions.ProjectSkillRoots(workspace))
+	probs = append(probs, p...)
+	for _, s := range skills {
+		res.Entries = append(res.Entries, dto.ExtPreviewEntry{Kind: "skill", Name: s.Name, Path: s.Path, Detail: s.Description})
+	}
+	hl, err := hooks.LoadProjectSettings(workspace)
+	if err != nil {
+		probs = append(probs, extensions.Problem{Path: hooks.ProjectSettingsPath(workspace), Message: err.Error()})
+	}
+	for _, h := range hl {
+		res.RunsCode = true
+		res.Entries = append(res.Entries, dto.ExtPreviewEntry{Kind: "hook", Name: h.Event + matcherSuffix(h.Matcher), Path: h.Source, Detail: h.Command})
+	}
+	servers, errs := mcp.LoadProjectFile(workspace)
+	for _, e := range errs {
+		probs = append(probs, extensions.Problem{Path: mcp.ProjectFilePath(workspace), Message: e.Error()})
+	}
+	for _, s := range servers {
+		if !s.IsHTTP() {
+			res.RunsCode = true
+		}
+		res.Entries = append(res.Entries, dto.ExtPreviewEntry{Kind: "mcp_server", Name: s.Name, Path: s.Source, Detail: s.Summary()})
+	}
+	pl, pprobs := plugins.Discover(filepath.Join(workspace, ".sxh", "plugins"), plugins.ScopeProject)
+	for _, pp := range pprobs {
+		probs = append(probs, extensions.Problem{Path: pp.Path, Message: pp.Message})
+	}
+	for _, p := range pl {
+		res.Entries = append(res.Entries, dto.ExtPreviewEntry{Kind: "plugin", Name: p.Name, Path: p.Dir, Detail: p.Description})
+	}
+	res.Problems = problemsOf(probs)
+	return res, nil
+}
+
+func matcherSuffix(m string) string {
+	if m == "" || m == "*" {
+		return ""
+	}
+	return " (" + m + ")"
+}
+
+// ---- MCP ----
+
+func (m *Module) serverInfo(ws string, e serverEntry) dto.MCPServerInfo {
+	info := dto.MCPServerInfo{
+		Name: e.cfg.Name, Scope: e.cfg.Scope, Source: e.cfg.Source, Plugin: e.cfg.Plugin,
+		Transport: e.cfg.Transport(), Summary: e.cfg.Summary(), Status: e.gate,
+		Enabled: e.enabled, Approval: e.approval,
+		Tools: []dto.MCPToolInfo{}, Prompts: []dto.MCPPromptInfo{}, Resources: []dto.MCPResourceInfo{},
+	}
+	if e.gate != "" {
+		return info
+	}
+	st, ok := m.pool.State(ws, e.cfg.Name)
+	if !ok {
+		info.Status = string(mcp.StatusIdle)
+		return info
+	}
+	info.Status = string(st.Status)
+	info.Error = st.Error
+	info.ServerName, info.ServerVersion, info.Instructions = st.Server.Name, st.Server.Version, st.Server.Instructions
+	info.Restarts = st.Restarts
+	if !st.NextRetry.IsZero() {
+		info.NextRetryAt = st.NextRetry.UTC().Format(time.RFC3339)
+	}
+	for _, t := range st.Tools {
+		ti := dto.MCPToolInfo{Name: t.Name, ToolName: MCPName(st.Name, t.Name), Title: t.Title, Description: t.Description}
+		if t.Annotations != nil {
+			ti.ReadOnlyHint = t.Annotations.ReadOnlyHint
+			if ti.Title == "" {
+				ti.Title = t.Annotations.Title
+			}
+		}
+		info.Tools = append(info.Tools, ti)
+	}
+	for _, p := range st.Prompts {
+		pi := dto.MCPPromptInfo{Name: p.Name, Command: MCPName(st.Name, p.Name), Title: p.Title, Description: p.Description}
+		for _, a := range p.Arguments {
+			pi.Arguments = append(pi.Arguments, dto.PromptArgument{Name: a.Name, Description: a.Description, Required: a.Required})
+		}
+		info.Prompts = append(info.Prompts, pi)
+	}
+	for _, r := range st.Resources {
+		info.Resources = append(info.Resources, resourceInfo(st.Name, r))
+	}
+	return info
+}
+
+func resourceInfo(server string, r mcp.Resource) dto.MCPResourceInfo {
+	return dto.MCPResourceInfo{
+		Server: server, URI: r.URI, Name: r.Name, Title: r.Title, Description: r.Description,
+		MimeType: r.MimeType, Mention: "@" + server + ":" + r.URI,
+	}
+}
+
+// MCPList implements mcp.list.
+func (m *Module) MCPList(ctx context.Context, sessionID string) (dto.MCPListResult, error) {
+	snap, err := m.view(ctx, sessionID, false)
+	if err != nil {
+		return dto.MCPListResult{}, err
+	}
+	res := dto.MCPListResult{ExtState: stateOf(snap), Servers: []dto.MCPServerInfo{}, Problems: problemsOf(snap.problems)}
+	if !snap.off && m.mayDrive(ctx, sessionID) {
+		m.kick(snap)
+	}
+	for _, e := range snap.servers {
+		res.Servers = append(res.Servers, m.serverInfo(snap.workspace, e))
+	}
+	return res, nil
+}
+
+// serverOf finds a server of a session's snapshot.
+func (m *Module) serverOf(ctx context.Context, sessionID, name string, force bool) (*snapshot, serverEntry, error) {
+	if name == "" {
+		return nil, serverEntry{}, invalid("name is required")
+	}
+	snap, err := m.view(ctx, sessionID, force)
+	if err != nil {
+		return nil, serverEntry{}, err
+	}
+	if snap.off {
+		return snap, serverEntry{}, notFound("MCP server %q (extensions are off for this session)", name)
+	}
+	e, ok := snap.server(name)
+	if !ok {
+		if !snap.trusted && m.isProjectServer(snap.workspace, name) {
+			return snap, serverEntry{}, untrusted(snap.workspace)
+		}
+		return snap, serverEntry{}, notFound("MCP server %q", name)
+	}
+	return snap, e, nil
+}
+
+// isProjectServer reports whether the workspace's .mcp.json declares
+// name (used to explain a missing server of an untrusted workspace).
+func (m *Module) isProjectServer(workspace, name string) bool {
+	list, _ := mcp.LoadProjectFile(workspace)
+	for _, c := range list {
+		if c.Name == name {
+			return true
+		}
+	}
+	return false
+}
+
+// MCPRestart implements mcp.restart. A failed reconnect is not an RPC
+// error: the returned state says why.
+func (m *Module) MCPRestart(ctx context.Context, sessionID, name string) (dto.MCPServerInfo, error) {
+	snap, e, err := m.serverOf(ctx, sessionID, name, false)
+	if err != nil {
+		return dto.MCPServerInfo{}, err
+	}
+	if e.gate != "" {
+		return dto.MCPServerInfo{}, conflict("MCP server %s is %s", name, e.gate)
+	}
+	rctx, cancel := context.WithTimeout(ctx, m.pool.StartupTimeout()+5*time.Second)
+	defer cancel()
+	_, _ = m.pool.Restart(rctx, snap.workspace, name)
+	return m.serverInfo(snap.workspace, e), nil
+}
+
+// MCPApprove implements mcp.approve.
+func (m *Module) MCPApprove(ctx context.Context, sessionID, name string, approved, all bool) (dto.MCPApproveResult, error) {
+	if all && !approved {
+		return dto.MCPApproveResult{}, invalid("all requires approved: true")
+	}
+	snap, e, err := m.serverOf(ctx, sessionID, name, true)
+	if err != nil {
+		return dto.MCPApproveResult{}, err
+	}
+	if e.cfg.Scope != mcp.ScopeProject {
+		return dto.MCPApproveResult{}, invalid("MCP server %s is not a project server; it needs no approval", name)
+	}
+	now := time.Now()
+	who := by(ctx)
+	_, err = m.app.Events().Commit(ctx, sessionID, func(tx *sqlite.Tx) error {
+		if err := store.SetApproval(ctx, tx, store.Approval{
+			Workspace: snap.workspace, Server: name, Fingerprint: e.cfg.Fingerprint(),
+			Approved: approved, DecidedBy: who, DecidedAt: now,
+		}); err != nil {
+			return err
+		}
+		if all {
+			return store.SetApproval(ctx, tx, store.Approval{
+				Workspace: snap.workspace, Server: store.AllServers, Approved: true, DecidedBy: who, DecidedAt: now,
+			})
+		}
+		return nil
+	}, application.NewEvent(EventMCPApprovalDecided, map[string]any{
+		"server": name, "workspace": snap.workspace, "approved": approved, "all": all,
+		"fingerprint": e.cfg.Fingerprint(), "by": who,
+	}))
+	if err != nil {
+		return dto.MCPApproveResult{}, err
+	}
+	snap = m.decisionChanged(ctx, snap.workspace, "mcp_approval")
+	e, _ = snap.server(name)
+	return dto.MCPApproveResult{Server: name, Approved: approved, All: all, State: m.serverInfo(snap.workspace, e)}, nil
+}
+
+// decisionChanged rebuilds a workspace after a stored decision changed
+// and tells its sessions.
+func (m *Module) decisionChanged(ctx context.Context, workspace, reason string) *snapshot {
+	snap := m.snapshotFor(ctx, workspace, true)
+	m.notifyWorkspace(ctx, workspace, reason)
+	m.kick(snap)
+	return snap
+}
+
+// MCPSetEnabled implements mcp.set_enabled.
+func (m *Module) MCPSetEnabled(ctx context.Context, sessionID, name string, enabled bool) (dto.MCPServerInfo, error) {
+	snap, e, err := m.serverOf(ctx, sessionID, name, true)
+	if err != nil {
+		return dto.MCPServerInfo{}, err
+	}
+	if enabled && e.cfg.Disabled {
+		return dto.MCPServerInfo{}, conflict("MCP server %s is disabled in its definition (%s)", name, e.cfg.Source)
+	}
+	_, err = m.app.Events().Commit(ctx, sessionID, func(tx *sqlite.Tx) error {
+		return store.SetServerDisabled(ctx, tx, snap.workspace, name, !enabled, by(ctx), time.Now())
+	}, application.NewEvent(EventMCPServerStateChanged, map[string]any{
+		"server": name, "workspace": snap.workspace, "enabled": enabled, "by": by(ctx),
+	}))
+	if err != nil {
+		return dto.MCPServerInfo{}, err
+	}
+	snap = m.decisionChanged(ctx, snap.workspace, "mcp_server_state")
+	e, _ = snap.server(name)
+	return m.serverInfo(snap.workspace, e), nil
+}
+
+// MCPResources implements mcp.resources (server "" = every server).
+func (m *Module) MCPResources(ctx context.Context, sessionID, server string) (dto.MCPResourcesResult, error) {
+	snap, err := m.view(ctx, sessionID, false)
+	if err != nil {
+		return dto.MCPResourcesResult{}, err
+	}
+	res := dto.MCPResourcesResult{ExtState: stateOf(snap), Resources: []dto.MCPResourceInfo{}}
+	if snap.off {
+		return res, nil
+	}
+	if m.mayDrive(ctx, sessionID) {
+		m.kick(snap)
+	}
+	for _, e := range snap.servers {
+		if e.gate != "" || (server != "" && e.cfg.Name != server) {
+			continue
+		}
+		st, ok := m.pool.State(snap.workspace, e.cfg.Name)
+		if !ok || st.Status != mcp.StatusConnected {
+			continue
+		}
+		for _, r := range st.Resources {
+			res.Resources = append(res.Resources, resourceInfo(st.Name, r))
+		}
+	}
+	return res, nil
+}
+
+// MCPReadResource implements mcp.read_resource.
+func (m *Module) MCPReadResource(ctx context.Context, sessionID, server, uri string) (dto.MCPReadResourceResult, error) {
+	if uri == "" {
+		return dto.MCPReadResourceResult{}, invalid("uri is required")
+	}
+	snap, e, err := m.serverOf(ctx, sessionID, server, false)
+	if err != nil {
+		return dto.MCPReadResourceResult{}, err
+	}
+	if e.gate != "" {
+		return dto.MCPReadResourceResult{}, conflict("MCP server %s is %s", server, e.gate)
+	}
+	contents, err := m.pool.ReadResource(ctx, snap.workspace, server, uri)
+	if err != nil {
+		if ctx.Err() != nil {
+			return dto.MCPReadResourceResult{}, ctx.Err()
+		}
+		var rpcErr *mcp.RPCError
+		if errors.As(err, &rpcErr) {
+			return dto.MCPReadResourceResult{}, notFound("resource %s of %s: %s", uri, server, rpcErr.Message)
+		}
+		return dto.MCPReadResourceResult{}, conflict("MCP server %s: %v", server, err)
+	}
+	out := dto.MCPReadResourceResult{Server: server, URI: uri, Contents: []dto.MCPResourceContent{}}
+	for _, c := range contents {
+		out.Contents = append(out.Contents, dto.MCPResourceContent{URI: c.URI, MimeType: c.MimeType, Text: c.Text, Blob: c.Blob})
+	}
+	return out, nil
+}
+
+// ---- plugins ----
+
+// pluginScope resolves a scope name and, for the project scope, the
+// trusted workspace of a session.
+func (m *Module) pluginScope(ctx context.Context, sessionID, scope string) (parent, scopeKey, workspace string, err error) {
+	switch scope {
+	case plugins.ScopeUser:
+		if m.userDir == "" {
+			return "", "", "", conflict("the daemon has no user extension directory")
+		}
+		return filepath.Join(m.userDir, "plugins"), store.UserScope, "", nil
+	case plugins.ScopeProject:
+		if sessionID == "" {
+			return "", "", "", invalid("session_id is required for the project scope")
+		}
+		sess, err := m.app.SessionGet(ctx, sessionID)
+		if err != nil {
+			return "", "", "", err
+		}
+		if !m.trusted(ctx, sess.WorkspacePath) {
+			return "", "", "", untrusted(sess.WorkspacePath)
+		}
+		return filepath.Join(sess.WorkspacePath, ".sxh", "plugins"), sess.WorkspacePath, sess.WorkspacePath, nil
+	}
+	return "", "", "", invalid(`scope must be "user" or "project"`)
+}
+
+func reportInfo(r plugins.Report) (comps []dto.PluginComponent, hosts []dto.PluginHost) {
+	comps = make([]dto.PluginComponent, 0, len(r.Components))
+	for _, c := range r.Components {
+		comps = append(comps, dto.PluginComponent{Kind: c.Kind, Name: c.Name, Path: c.Path, Detail: c.Detail})
+	}
+	hosts = make([]dto.PluginHost, 0, len(r.Hosts))
+	for _, h := range r.Hosts {
+		hosts = append(hosts, dto.PluginHost{Host: h.Host, Declared: h.Declared, Where: h.Where})
+	}
+	return comps, hosts
+}
+
+func nonNil(s []string) []string {
+	if s == nil {
+		return []string{}
+	}
+	return s
+}
+
+func (m *Module) pluginInfo(p *plugins.Plugin, st store.PluginState, known bool) dto.PluginInfo {
+	r := plugins.Validate(p.Dir)
+	comps, hosts := reportInfo(r)
+	info := dto.PluginInfo{
+		Name: p.Name, Version: p.Version, Description: p.Description, Scope: p.Scope, Dir: p.Dir,
+		Status: "disabled", Digest: p.Digest, Components: comps, Counts: r.Counts,
+		Executables: nonNil(r.Executables), Hosts: hosts, UndeclaredHosts: nonNil(r.UndeclaredHosts),
+		Problems: nonNil(append(append([]string(nil), p.Problems...), r.Errors...)),
+	}
+	if known && st.Enabled {
+		info.EnabledDigest = st.Digest
+		if st.Digest == p.Digest {
+			info.Status = "enabled"
+		} else {
+			info.Status = "changed"
+		}
+	}
+	return info
+}
+
+// PluginList implements plugin.list (sessionID "" lists the user scope
+// only).
+func (m *Module) PluginList(ctx context.Context, sessionID string) (dto.PluginListResult, error) {
+	res := dto.PluginListResult{Plugins: []dto.PluginInfo{}}
+	var probs []extensions.Problem
+	type scope struct{ parent, name, key string }
+	var scopes []scope
+	if sessionID != "" {
+		sess, err := m.app.SessionGet(ctx, sessionID)
+		if err != nil {
+			return res, err
+		}
+		res.Workspace = sess.WorkspacePath
+		res.Trusted = m.trusted(ctx, sess.WorkspacePath)
+		if res.Trusted {
+			scopes = append(scopes, scope{filepath.Join(sess.WorkspacePath, ".sxh", "plugins"), plugins.ScopeProject, sess.WorkspacePath})
+		}
+	}
+	if m.userDir != "" {
+		scopes = append(scopes, scope{filepath.Join(m.userDir, "plugins"), plugins.ScopeUser, store.UserScope})
+	}
+	db := m.app.DB().SQL()
+	for _, sc := range scopes {
+		list, pp := plugins.Discover(sc.parent, sc.name)
+		for _, p := range pp {
+			probs = append(probs, extensions.Problem{Path: p.Path, Message: p.Message})
+		}
+		states, err := store.PluginStates(ctx, db, sc.key)
+		if err != nil {
+			return res, err
+		}
+		for _, p := range list {
+			st, ok := states[p.Name]
+			res.Plugins = append(res.Plugins, m.pluginInfo(p, st, ok))
+		}
+	}
+	res.Problems = problemsOf(probs)
+	return res, nil
+}
+
+// PluginSetEnabled implements plugin.enable and plugin.disable. digest,
+// when given, must equal the plugin's current digest (the content the
+// caller reviewed).
+func (m *Module) PluginSetEnabled(ctx context.Context, sessionID, name, scope, digest string, enabled bool) (dto.PluginInfo, error) {
+	if !plugins.ValidName(name) {
+		return dto.PluginInfo{}, invalid("invalid plugin name %q", name)
+	}
+	parent, key, workspace, err := m.pluginScope(ctx, sessionID, scope)
+	if err != nil {
+		return dto.PluginInfo{}, err
+	}
+	dir := filepath.Join(parent, name)
+	if st, err := os.Stat(dir); err != nil || !st.IsDir() {
+		return dto.PluginInfo{}, notFound("plugin %q in the %s scope", name, scope)
+	}
+	p, err := plugins.Load(dir, scope)
+	if err != nil {
+		if enabled {
+			return dto.PluginInfo{}, conflict("plugin %q cannot be loaded: %v", name, err)
+		}
+		p = &plugins.Plugin{Name: name, Dir: dir, Scope: scope}
+	}
+	if enabled && p.Name != name {
+		return dto.PluginInfo{}, conflict("plugin manifest name %q does not match the directory name %q", p.Name, name)
+	}
+	if enabled && digest != "" && digest != p.Digest {
+		return dto.PluginInfo{}, application.NewCodedError(-32002, "conflict", map[string]any{
+			"reason": "plugin content changed since it was reviewed", "digest": p.Digest,
+		})
+	}
+	st := store.PluginState{ScopeKey: key, Name: name, Enabled: enabled, Digest: p.Digest, UpdatedBy: by(ctx), UpdatedAt: time.Now()}
+	write := func(r sqlite.Runner) error { return store.SetPluginState(ctx, r, st) }
+	if sessionID != "" {
+		_, err = m.app.Events().Commit(ctx, sessionID, func(tx *sqlite.Tx) error { return write(tx) },
+			application.NewEvent(EventPluginStateChanged, map[string]any{
+				"plugin": name, "scope": scope, "enabled": enabled, "digest": p.Digest, "by": st.UpdatedBy,
+			}))
+	} else {
+		err = write(m.app.DB().SQL())
+	}
+	if err != nil {
+		return dto.PluginInfo{}, err
+	}
+	m.invalidate(workspace)
+	reason := "plugin_disabled"
+	if enabled {
+		reason = "plugin_enabled"
+	}
+	m.notifyWorkspace(ctx, workspace, reason)
+	return m.pluginInfo(p, st, true), nil
+}
+
+// PluginValidate implements plugin.validate.
+func (m *Module) PluginValidate(path string) (dto.PluginValidateResult, error) {
+	if path == "" || !filepath.IsAbs(path) {
+		return dto.PluginValidateResult{}, invalid("path must be an absolute directory path")
+	}
+	r := plugins.Validate(filepath.Clean(path))
+	comps, hosts := reportInfo(r)
+	return dto.PluginValidateResult{
+		Path: r.Path, Valid: r.Valid, Name: r.Name, Version: r.Version, Description: r.Description,
+		Digest: r.Digest, Components: comps, Counts: r.Counts, Executables: nonNil(r.Executables),
+		Hosts: hosts, UndeclaredHosts: nonNil(r.UndeclaredHosts), Errors: nonNil(r.Errors), Warnings: nonNil(r.Warnings),
+	}, nil
+}

@@ -186,11 +186,38 @@ func (m *Module) trusted(ctx context.Context, path string) bool {
 	return trusted
 }
 
+// Approval states of an MCP server.
+const (
+	approvalApproved    = "approved"
+	approvalPending     = "pending"
+	approvalDenied      = "denied"
+	approvalNotRequired = "not_required"
+)
+
 // serverEntry is one MCP server definition with its gate state.
 type serverEntry struct {
 	cfg mcp.ServerConfig
+	// approval is one of the approval* constants (project servers need
+	// one; other scopes are approvalNotRequired).
+	approval string
+	// enabled is false when the definition or the workspace switch
+	// (mcp.set_enabled) turns the server off.
+	enabled bool
 	// gate is "" (may run), "pending_approval", "denied" or "disabled".
 	gate string
+}
+
+func newServerEntry(c mcp.ServerConfig, approval string, enabled bool) serverEntry {
+	e := serverEntry{cfg: c, approval: approval, enabled: enabled}
+	switch {
+	case !enabled:
+		e.gate = "disabled"
+	case approval == approvalPending:
+		e.gate = "pending_approval"
+	case approval == approvalDenied:
+		e.gate = "denied"
+	}
+	return e
 }
 
 // pluginEntry is one discovered plugin with its enablement.
@@ -419,16 +446,13 @@ func (m *Module) load(ctx context.Context, workspace string) *snapshot {
 		log.Warn("extensions: mcp server states", "err", err)
 	}
 	seen := map[string]bool{}
-	add := func(c mcp.ServerConfig, gate string) {
+	add := func(c mcp.ServerConfig, approval string) {
 		if seen[c.Name] {
 			problem(c.Source, "MCP server "+c.Name+" is shadowed by a server of the same name")
 			return
 		}
 		seen[c.Name] = true
-		if c.Disabled || disabled[c.Name] {
-			gate = "disabled"
-		}
-		snap.servers = append(snap.servers, serverEntry{cfg: c, gate: gate})
+		snap.servers = append(snap.servers, newServerEntry(c, approval, !c.Disabled && !disabled[c.Name]))
 	}
 	if snap.trusted {
 		list, errs := mcp.LoadProjectFile(workspace)
@@ -440,25 +464,26 @@ func (m *Module) load(ctx context.Context, workspace string) *snapshot {
 			log.Warn("extensions: mcp approvals", "err", err)
 		}
 		for _, c := range list {
-			gate := "pending_approval"
+			approval := approvalPending
 			if a, ok := approvals[c.Name]; ok && a.Fingerprint == c.Fingerprint() {
 				if a.Approved {
-					gate = ""
+					approval = approvalApproved
 				} else {
-					gate = "denied"
+					approval = approvalDenied
 				}
 			} else if all, ok := approvals[store.AllServers]; ok && all.Approved {
-				gate = ""
+				approval = approvalApproved
 			}
-			add(c, gate)
+			add(c, approval)
 		}
 	}
 	for _, c := range mcp.FromConfig(m.cfg.MCP.Servers) {
-		add(c, "")
+		add(c, approvalNotRequired)
 	}
 	for _, p := range enabled {
 		for _, c := range p.MCPServers {
-			add(c, "")
+			// Enabling the plugin (bound to its digest) is the approval.
+			add(c, approvalNotRequired)
 		}
 	}
 	sort.SliceStable(snap.servers, func(i, j int) bool { return snap.servers[i].cfg.Name < snap.servers[j].cfg.Name })
