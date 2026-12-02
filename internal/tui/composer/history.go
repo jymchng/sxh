@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"time"
 )
@@ -26,6 +27,9 @@ type History struct {
 	entries []HistoryEntry
 	loaded  bool
 }
+
+// historyLimit bounds the entries kept in memory (the newest win).
+const historyLimit = 5000
 
 // NewHistory opens (lazily) the history at path; "" keeps it in memory.
 func NewHistory(path string) *History { return &History{path: path} }
@@ -56,6 +60,9 @@ func (h *History) load() {
 		}
 		h.entries = append(h.entries, e)
 	}
+	if len(h.entries) > historyLimit {
+		h.entries = h.entries[len(h.entries)-historyLimit:]
+	}
 }
 
 // Append records a submitted prompt in memory and on disk (best effort:
@@ -85,12 +92,23 @@ func (h *History) Append(e HistoryEntry) error {
 // Browse returns the texts to browse with Up, newest first: entries for
 // workspace first, then the rest; duplicates keep their newest position.
 func (h *History) Browse(workspace string) []string {
+	return browseOrder(h.Entries(), workspace)
+}
+
+// Entries returns all entries, oldest first.
+func (h *History) Entries() []HistoryEntry {
 	h.load()
+	return h.entries
+}
+
+// browseOrder orders entries (oldest first) for Up: this workspace's
+// newest first, then everything else; texts are deduplicated.
+func browseOrder(entries []HistoryEntry, workspace string) []string {
 	seen := map[string]bool{}
 	var out []string
 	add := func(match bool) {
-		for i := len(h.entries) - 1; i >= 0; i-- {
-			e := h.entries[i]
+		for i := len(entries) - 1; i >= 0; i-- {
+			e := entries[i]
 			if (e.Workspace == workspace) != match || seen[e.Text] {
 				continue
 			}
@@ -103,8 +121,100 @@ func (h *History) Browse(workspace string) []string {
 	return out
 }
 
-// Entries returns all entries, oldest first (for TUI-2's Ctrl+R search).
-func (h *History) Entries() []HistoryEntry {
-	h.load()
-	return h.entries
+// Scope is the Ctrl+R search scope (COMP-06); Ctrl+S cycles it.
+type Scope uint8
+
+const (
+	ScopeWorkspace Scope = iota // prompts typed in this workspace
+	ScopeSession                // prompts of this session (any client)
+	ScopeAll                    // every prompt in the history file
+	numScopes
+)
+
+func (s Scope) String() string {
+	switch s {
+	case ScopeSession:
+		return "this session"
+	case ScopeAll:
+		return "all sessions"
+	}
+	return "this workspace"
+}
+
+// Next returns the following scope.
+func (s Scope) Next() Scope { return (s + 1) % numScopes }
+
+// mergedEntries joins the local history file, the session's prompts from
+// other clients (Options.SessionPrompts, the session's user_message
+// items) and the drafts cleared with Ctrl+C / Esc Esc, oldest first by
+// time (stable).
+func (m *Model) mergedEntries() []HistoryEntry {
+	local := m.history.Entries()
+	var extra []HistoryEntry
+	if m.opts.SessionPrompts != nil {
+		extra = append(extra, m.opts.SessionPrompts()...)
+	}
+	extra = append(extra, m.recalls...)
+	if len(extra) == 0 {
+		return local
+	}
+	all := make([]HistoryEntry, 0, len(local)+len(extra))
+	all = append(all, local...)
+	all = append(all, extra...)
+	sort.SliceStable(all, func(i, j int) bool { return all[i].TS.Before(all[j].TS) })
+	return all
+}
+
+// browseList is the Up/Down list: this workspace's prompts (local file,
+// this session's prompts, cleared drafts) newest first, then other
+// workspaces'.
+func (m *Model) browseList() []string {
+	return browseOrder(m.mergedEntries(), m.opts.Workspace)
+}
+
+// scopeList is the Ctrl+R candidate list for a scope, newest first,
+// deduplicated.
+func (m *Model) scopeList(s Scope) []string {
+	entries := m.mergedEntries()
+	seen := map[string]bool{}
+	var out []string
+	for i := len(entries) - 1; i >= 0; i-- {
+		e := entries[i]
+		switch s {
+		case ScopeWorkspace:
+			if e.Workspace != m.opts.Workspace {
+				continue
+			}
+		case ScopeSession:
+			if e.SessionID != m.opts.SessionID {
+				continue
+			}
+		}
+		if seen[e.Text] {
+			continue
+		}
+		seen[e.Text] = true
+		out = append(out, e.Text)
+	}
+	return out
+}
+
+// recallLimit is how many cleared drafts Up can recover (COMP-08).
+const recallLimit = 10
+
+// remember keeps a cleared draft for Up.
+func (m *Model) remember(text string) {
+	if strings.TrimSpace(text) == "" {
+		return
+	}
+	for i, r := range m.recalls {
+		if r.Text == text {
+			m.recalls = append(m.recalls[:i], m.recalls[i+1:]...)
+			break
+		}
+	}
+	m.recalls = append(m.recalls, HistoryEntry{TS: m.opts.Now().UTC(), Workspace: m.opts.Workspace, SessionID: m.opts.SessionID, Text: text})
+	if len(m.recalls) > recallLimit {
+		m.recalls = m.recalls[len(m.recalls)-recallLimit:]
+	}
 }

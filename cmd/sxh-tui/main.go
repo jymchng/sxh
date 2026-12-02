@@ -243,7 +243,8 @@ func run(args []string) int {
 		fmt.Fprintln(os.Stderr, "sxh-tui: theme:", terr)
 		th, _ = theme.Resolve("dark", "", tcaps.NoColor)
 	}
-	keys, diags := keymap.LoadFile(filepath.Join(cfgDir, "keybindings.json"))
+	keysPath := filepath.Join(cfgDir, "keybindings.json")
+	keys, diags := keymap.LoadFile(keysPath)
 	for _, d := range diags {
 		fmt.Fprintln(os.Stderr, "sxh-tui: keybindings:", d)
 	}
@@ -298,6 +299,9 @@ func run(args []string) int {
 		TurnNotify: ts.notify, Progress: ts.progress, CopyOnSelect: ts.copyOnSelect, NoSyntax: ts.noSyntax,
 		FocusView: ts.focusView, SaveFocus: saveFocusView(filepath.Join(cfgDir, "tui.json")),
 		ReloadTheme: loadTheme, Warnings: warnings,
+		KeysPath: keysPath, KeyDiagnostics: diags, ConfigPath: filepath.Join(cfgDir, "tui.json"),
+		EditorMode: tc.editorMode(), VimRemaps: tc.VimInsertModeRemaps,
+		Prompt:      strings.Join(o.args, " "),
 		AllowBypass: o.skipPerms || o.permMode == "bypassPermissions", Notify: tc.notify(),
 	}, tea.WithContext(context.Background()))
 	if info.Err != nil && !errors.Is(info.Err, tea.ErrInterrupted) {

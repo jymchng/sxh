@@ -224,7 +224,7 @@ func TestTranscriptModePrintAndEditor(t *testing.T) {
 	}
 	_, cmd = f.m.Update(keyMsg("v"))
 	msg := findMsg(cmd, "editorReady")
-	ready, ok := msg.(editorReadyMsg)
+	ready, ok := msg.(tmEditorReadyMsg)
 	if !ok || ready.err != nil || ready.path == "" {
 		t.Fatalf("v writes a temp file: %#v", msg)
 	}
@@ -232,7 +232,7 @@ func TestTranscriptModePrintAndEditor(t *testing.T) {
 	if next == nil || !strings.Contains(typeName(next()), "exec") {
 		t.Fatal("then runs $EDITOR through tea.ExecProcess")
 	}
-	handleTmodeMsg(f.m, editorDoneMsg{path: ready.path})
+	handleTmodeMsg(f.m, tmEditorDoneMsg{path: ready.path})
 }
 
 // findMsg runs cmd (and nested batches) and returns the first message

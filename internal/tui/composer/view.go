@@ -115,10 +115,10 @@ func (m *Model) Height(w, maxH int) int {
 }
 
 // View renders the draft at width w in at most maxH rows: "❯ " before
-// the first row, continuation rows indented, soft-wrapped, scrolled so
-// the caret stays visible. cursorX/cursorY are the caret cell relative to
-// the returned lines, or -1/-1 when the caret is hidden (disabled).
-// Every line is at most w cells wide.
+// the first row ("! " in shell mode), continuation rows indented,
+// soft-wrapped, scrolled so the caret stays visible. cursorX/cursorY are
+// the caret cell relative to the returned lines, or -1/-1 when the caret
+// is hidden (disabled). Every line is at most w cells wide.
 func (m *Model) View(w, maxH int) (lines []string, cursorX, cursorY int) {
 	if maxH < 1 || w < 1 {
 		return nil, -1, -1
@@ -127,7 +127,11 @@ func (m *Model) View(w, maxH int) (lines []string, cursorX, cursorY int) {
 	pw, avail := m.gutter(w)
 	prompt, indent := "", ""
 	if pw > 0 {
-		prompt = th.Render(theme.Subtle, m.glyphs().Prompt) + " "
+		if m.shell {
+			prompt = th.Render(theme.ShellBorder, term.PadRight("!", pw-1)) + " "
+		} else {
+			prompt = th.Render(theme.Subtle, m.glyphs().Prompt) + " "
+		}
 		indent = strings.Repeat(" ", pw)
 	}
 
@@ -136,7 +140,7 @@ func (m *Model) View(w, maxH int) (lines []string, cursorX, cursorY int) {
 	}
 	if len(m.buf) == 0 {
 		line := prompt
-		if m.placeholder != "" {
+		if m.placeholder != "" && !m.shell && m.search == nil {
 			line += th.Render(theme.Subtle, term.Truncate(m.placeholder, avail))
 		}
 		return []string{line}, pw, 0
@@ -157,16 +161,21 @@ func (m *Model) View(w, maxH int) (lines []string, cursorX, cursorY int) {
 		m.scroll = max(0, min(m.scroll, len(rows)-maxH))
 	}
 	end := min(len(rows), m.scroll+maxH)
-	spans := placeholderSpans(m.buf, m.pastes)
+	marks := m.marks()
 	for i := m.scroll; i < end; i++ {
 		r := rows[i]
 		lead := indent
 		if i == 0 {
 			lead = prompt
 		}
-		line := m.renderRange(r.start, r.end, avail, spans)
-		if i == crow {
-			line += m.argHint(avail - term.Width(line))
+		line := m.renderRange(r.start, r.end, avail, marks)
+		if i == crow && m.cur == r.end {
+			room := avail - term.Width(line)
+			if g := m.ghost() + m.shellGhost(); g != "" && term.Width(g) <= room {
+				line += th.Render(theme.Subtle, g)
+			} else {
+				line += m.argHint(room)
+			}
 		}
 		lines = append(lines, lead+line)
 	}
@@ -174,16 +183,17 @@ func (m *Model) View(w, maxH int) (lines []string, cursorX, cursorY int) {
 }
 
 // argHint returns the dimmed argument hint shown after "/name " while the
-// caret sits at the end of exactly that, if it fits in room columns.
+// caret sits at the end of exactly that, if it fits in room columns
+// (COMP-16).
 func (m *Model) argHint(room int) string {
-	if m.opts.Commands == nil || m.cur != len(m.buf) || len(m.buf) < 3 || m.buf[0] != '/' || m.buf[len(m.buf)-1] != ' ' {
+	if m.shell || m.cur != len(m.buf) || len(m.buf) < 3 || m.buf[0] != '/' || m.buf[len(m.buf)-1] != ' ' {
 		return ""
 	}
 	name := string(m.buf[1 : len(m.buf)-1])
 	if strings.ContainsAny(name, " \n") {
 		return ""
 	}
-	for _, it := range m.opts.Commands() {
+	for _, it := range m.MenuItems() {
 		if it.ArgHint == "" || !strings.EqualFold(it.Name, name) {
 			continue
 		}
@@ -195,29 +205,70 @@ func (m *Model) argHint(room int) string {
 	return ""
 }
 
-// renderRange draws rs[from:to] clipped to avail columns, with paste
-// placeholders highlighted.
-func (m *Model) renderRange(from, to, avail int, spans []span) string {
+// mark styles buf[start:end) in the view.
+type mark struct {
+	start, end int
+	tok        theme.Token
+}
+
+// marks lists the highlighted ranges: paste placeholders, the Ctrl+R
+// match and the vim VISUAL selection (later marks win).
+func (m *Model) marks() []mark {
+	var out []mark
+	for _, sp := range placeholderSpans(m.buf, m.pastes) {
+		out = append(out, mark{sp.start, sp.end, theme.Suggestion})
+	}
+	if hl := m.searchHighlight(); hl.end > hl.start {
+		out = append(out, mark{hl.start, hl.end, theme.SearchCurrent})
+	}
+	if v := m.vim; v != nil && (v.mode == vimVisual || v.mode == vimVisualLine) {
+		from, to := min(v.anchor, m.cur), max(v.anchor, m.cur)
+		if v.mode == vimVisualLine {
+			from, to = lineStart(m.buf, from), lineEnd(m.buf, to)
+		} else if to < len(m.buf) {
+			to = nextBound(graphemeBounds(m.buf), to)
+		}
+		out = append(out, mark{from, to, theme.SelectionBg})
+	}
+	return out
+}
+
+// renderRange draws rs[from:to] clipped to avail columns, with the marks
+// applied.
+func (m *Model) renderRange(from, to, avail int, marks []mark) string {
 	text := string(m.buf[from:to])
 	if term.Width(text) > avail {
 		text = string(m.buf[from:indexAtCol(m.buf, from, to, avail)])
 		to = from + len([]rune(text))
 	}
-	if len(spans) == 0 {
+	if len(marks) == 0 {
+		return text
+	}
+	toks := make([]int, to-from) // 0 = plain, else token+1
+	any := false
+	for _, mk := range marks {
+		for i := max(mk.start, from); i < min(mk.end, to); i++ {
+			toks[i-from] = int(mk.tok) + 1
+			any = true
+		}
+	}
+	if !any {
 		return text
 	}
 	th := m.theme()
 	var b strings.Builder
-	pos := from
-	for _, sp := range spans {
-		s, e := max(sp.start, from), min(sp.end, to)
-		if s >= e {
-			continue
+	for i := 0; i < len(toks); {
+		j := i
+		for j < len(toks) && toks[j] == toks[i] {
+			j++
 		}
-		b.WriteString(string(m.buf[pos:s]))
-		b.WriteString(th.Render(theme.Suggestion, string(m.buf[s:e])))
-		pos = e
+		seg := string(m.buf[from+i : from+j])
+		if toks[i] == 0 {
+			b.WriteString(seg)
+		} else {
+			b.WriteString(th.Render(theme.Token(toks[i]-1), seg))
+		}
+		i = j
 	}
-	b.WriteString(string(m.buf[pos:to]))
 	return b.String()
 }

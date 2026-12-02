@@ -55,7 +55,7 @@ func init() {
 	RegisterActionHandler(actNextPrompt, func(m *Model, _ string) tea.Cmd { m.tr.NextPrompt(); return nil })
 	RegisterMsgHandler(func(msg tea.Msg) MsgHandler {
 		switch msg.(type) {
-		case editorReadyMsg, editorDoneMsg, printDoneMsg:
+		case tmEditorReadyMsg, tmEditorDoneMsg, printDoneMsg:
 			return handleTmodeMsg
 		}
 		return nil
@@ -418,13 +418,13 @@ func (m *Model) printToScrollback() tea.Cmd {
 	return tea.Exec(&scrollbackPrint{text: text}, func(err error) tea.Msg { return printDoneMsg{err} })
 }
 
-// editorReadyMsg carries the temporary file `v` opens.
-type editorReadyMsg struct {
+// tmEditorReadyMsg carries the temporary file `v` opens.
+type tmEditorReadyMsg struct {
 	path string
 	err  error
 }
 
-type editorDoneMsg struct {
+type tmEditorDoneMsg struct {
 	path string
 	err  error
 }
@@ -438,19 +438,19 @@ func (m *Model) openInEditor() tea.Cmd {
 	return func() tea.Msg {
 		f, err := os.CreateTemp("", "sxh-transcript-*.txt")
 		if err != nil {
-			return editorReadyMsg{err: err}
+			return tmEditorReadyMsg{err: err}
 		}
 		_, err = f.WriteString(text)
 		if cerr := f.Close(); err == nil {
 			err = cerr
 		}
-		return editorReadyMsg{path: f.Name(), err: err}
+		return tmEditorReadyMsg{path: f.Name(), err: err}
 	}
 }
 
 func handleTmodeMsg(m *Model, msg tea.Msg) tea.Cmd {
 	switch msg := msg.(type) {
-	case editorReadyMsg:
+	case tmEditorReadyMsg:
 		if msg.err != nil {
 			m.toasts.Show("Could not write the transcript: "+term.Sanitize(msg.err.Error(), term.Inline), m.now, 5*time.Second)
 			if msg.path != "" {
@@ -461,8 +461,8 @@ func handleTmodeMsg(m *Model, msg tea.Msg) tea.Cmd {
 		argv := append(m.editorArgv(), msg.path)
 		c := exec.Command(argv[0], argv[1:]...)
 		path := msg.path
-		return tea.ExecProcess(c, func(err error) tea.Msg { return editorDoneMsg{path: path, err: err} })
-	case editorDoneMsg:
+		return tea.ExecProcess(c, func(err error) tea.Msg { return tmEditorDoneMsg{path: path, err: err} })
+	case tmEditorDoneMsg:
 		_ = os.Remove(msg.path)
 		if msg.err != nil {
 			m.toasts.Show(m.editorName()+" failed: "+term.Sanitize(msg.err.Error(), term.Inline), m.now, 5*time.Second)

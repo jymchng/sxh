@@ -35,7 +35,7 @@ type Context string
 
 // Built-in contexts. Parents (see defaults.go): composer, select and
 // transcript fall back to global; autocomplete, historySearch and the vim
-// contexts to composer; confirm, tabs, tasks, agents, diff, question and
+// contexts (vimInsert, vimNormal, vimVisual) to composer; confirm, tabs, tasks, agents, diff, question and
 // hub to select; plan to confirm.
 const (
 	Global        Context = "global"
@@ -52,6 +52,7 @@ const (
 	Plan          Context = "plan"
 	Question      Context = "question"
 	Hub           Context = "hub"
+	VimInsert     Context = "vimInsert"
 	VimNormal     Context = "vimNormal"
 	VimVisual     Context = "vimVisual"
 )
@@ -89,7 +90,7 @@ const (
 	AppShortcuts        Action = "app:shortcuts"        // ? (the app honours it on an empty composer only)
 
 	AgentsStopAll   Action = "agents:stopAll"   // ctrl+x ctrl+k
-	ComposerSendNow Action = "composer:sendNow" // ctrl+x ctrl+s
+	ComposerSendNow Action = "composer:sendNow" // ctrl+x ctrl+s, alt+s (turn.steer)
 
 	ScrollTop          Action = "scroll:top"          // ctrl+home
 	ScrollBottom       Action = "scroll:bottom"       // ctrl+end
@@ -102,18 +103,31 @@ const (
 	ComposerNewline        Action = "composer:newline"        // ctrl+j, alt+enter, shift+enter
 	ComposerQueueSubmit    Action = "composer:queueSubmit"    // ctrl+x enter
 	ComposerUndo           Action = "composer:undo"           // ctrl+_ (= ctrl+shift+_, ctrl+shift+-), ctrl+/
-	ComposerExternalEditor Action = "composer:externalEditor" // ctrl+g
+	ComposerRedo           Action = "composer:redo"           // alt+/ (vim NORMAL: ctrl+r)
+	ComposerExternalEditor Action = "composer:externalEditor" // ctrl+g, ctrl+x ctrl+e
 	ComposerStash          Action = "composer:stash"          // ctrl+s
 	ComposerPasteImage     Action = "composer:pasteImage"     // ctrl+v
+	ComposerExpandPaste    Action = "composer:expandPaste"    // alt+v
 	HistoryPrev            Action = "history:prev"            // ctrl+p
 	HistoryNext            Action = "history:next"            // ctrl+n
 	// HistorySearchAction is "history:search" (ctrl+r). The identifier
 	// HistorySearch is taken by the context of the same name.
 	HistorySearchAction Action = "history:search"
 
-	AutocompleteAccept Action = "autocomplete:accept" // tab
-	AutocompletePrev   Action = "autocomplete:prev"   // up, ctrl+p
-	AutocompleteNext   Action = "autocomplete:next"   // down, ctrl+n
+	AutocompleteAccept  Action = "autocomplete:accept"  // tab
+	AutocompletePrev    Action = "autocomplete:prev"    // up, ctrl+p
+	AutocompleteNext    Action = "autocomplete:next"    // down, ctrl+n
+	AutocompleteDismiss Action = "autocomplete:dismiss" // esc
+
+	// Ctrl+R reverse search (context historySearch).
+	HistorySearchNext   Action = "historySearch:next"   // ctrl+r
+	HistorySearchPrev   Action = "historySearch:prev"   // (no default key; down works)
+	HistorySearchScope  Action = "historySearch:scope"  // ctrl+s
+	HistorySearchAccept Action = "historySearch:accept" // enter, tab
+	HistorySearchCancel Action = "historySearch:cancel" // esc
+
+	// Vim mode (contexts vimInsert, vimNormal, vimVisual).
+	VimNormalMode Action = "vim:normal" // esc in INSERT and VISUAL
 
 	TranscriptExit          Action = "transcript:exit"              // q, ctrl+o, esc
 	TranscriptScrollUp      Action = "transcript:scrollUp"          // up, k
@@ -150,15 +164,20 @@ const (
 // (daemon capabilities or local implementation status) through the avail
 // callback of Hints.
 const (
-	FeatureFileList           = "file_list"           // "@ for file paths"
-	FeatureHistorySearch      = "history_search"      // "ctrl+r to search prompts"
-	FeatureTodos              = "todos"               // "ctrl+t to toggle tasks"
-	FeatureStash              = "stash"               // "ctrl+s to stash prompt"
-	FeatureModelSwitch        = "model_switch"        // "alt+p to switch model"
-	FeatureExternalEditor     = "external_editor"     // "ctrl+g to edit in $EDITOR"
-	FeatureKeybindingsCommand = "keybindings_command" // "/keybindings to customize"
-	FeaturePasteImages        = "paste_images"        // "ctrl+v to paste images" (gap)
-	FeatureShellMode          = "shell_exec"          // "! for shell mode" (gap)
+	// Daemon gates (daemonlink.Gate names): the hint shows only when the
+	// daemon serves the feature.
+	FeatureFileList    = "workspace_files" // "@ for file paths"
+	FeatureTodos       = "todos"           // "ctrl+t to toggle tasks"
+	FeatureModelSwitch = "model_switch"    // "alt+p to switch model"
+	FeaturePasteImages = "image_input"     // "ctrl+v to paste images" (no daemon image input yet)
+	FeatureShellMode   = "user_shell"      // "! for shell mode"
+
+	// Client features: always available in this build. They keep their
+	// names for callers that still pass them.
+	FeatureHistorySearch      = ""
+	FeatureStash              = ""
+	FeatureExternalEditor     = ""
+	FeatureKeybindingsCommand = ""
 )
 
 // Binding binds a keystroke or chord to an action in a context.

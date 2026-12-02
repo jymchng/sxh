@@ -45,6 +45,11 @@ func TestFlowSubmitStreamToolApprove(t *testing.T) {
 			t.Fatalf("missing %q:\n%s", want, scr)
 		}
 	}
+	// The interrupt hint is a footer segment (design §4.4), and the idle
+	// "? for shortcuts" hint is gone while the turn runs.
+	if foot := lastLine(scr); !strings.Contains(foot, "esc to interrupt") || strings.Contains(scr, "? for shortcuts") {
+		t.Fatalf("footer while running = %q:\n%s", foot, scr)
+	}
 	f.checkFrame()
 
 	call := f.ev("message.created", map[string]any{"item_id": "it-2", "turn_id": "turn-1", "type": state.ItemToolCall})

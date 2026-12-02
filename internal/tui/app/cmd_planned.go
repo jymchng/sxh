@@ -26,7 +26,6 @@ func init() {
 		{Name: "hooks", Description: "Show configured hooks", Gate: "hooks"},
 		{Name: "config", Aliases: []string{"settings"}, Description: "Open settings", Requires: "coming soon"},
 		{Name: "theme", Description: "Change the colour theme", Requires: "coming soon"},
-		{Name: "keybindings", Description: "Open the keybindings file", Requires: "coming soon"},
 	}
 	for i := range planned {
 		c := planned[i]

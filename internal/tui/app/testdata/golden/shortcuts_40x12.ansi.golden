@@ -7,6 +7,6 @@
 [38;5;244m────────────────────────────────────────[m
   / for commands
   pgup/pgdn to scroll
+  ctrl+r to search prompts
   ctrl+end to jump to bottom
   esc esc to clear input
-  ctrl+o to see full transcript

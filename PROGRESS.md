@@ -4,6 +4,45 @@ Running log of the sxh-tui build (Claude Code parity terminal client for sxh).
 Newest entry first. Plan and ownership: `docs/tui/plan.md`. Requirement status:
 `docs/tui/traceability.md`. Working rules: `AGENTS.md` / `CLAUDE.md`.
 
+## 2026-12-03 01:30: TUI-2 merged
+
+**Landed on `main`** (`7aeaea7`; the short suite and `make tui-e2e` pass):
+- **TUI-2 composer and keys:**
+  - Editing: undo/redo, kill ring with Alt+Y, clear and recover.
+  - History and search: persisted history that never loses the draft
+    (property test), Ctrl+R search, stash.
+  - Paste: large pastes collapse with Alt+V, invisible characters are
+    stripped.
+  - Vim mode and the `$EDITOR` draft.
+  - Keymap: chords, `command:` bindings, keybinding diagnostics and hot
+    reload, `?` panel generated from the keymap.
+  - Slash commands: suggestions, did-you-mean, argument hints.
+  - `@` file and MCP mentions.
+  - Session commands: `!` shell via `session.shell`, custom commands,
+    `/color`.
+  - Queue take-back and `/unqueue`.
+  - Send-now via `turn.steer`: a "Sent" row that becomes a user message at
+    `turn.steered`.
+- **Strict E2E gaps closed:** `launch-prompt-ignored`, `shortcuts-while-busy`.
+- **Strict E2E gaps still open:**
+  - `no-summary-after-tool-result` (TUI-6)
+  - `toast-dropped-narrow` (TUI-6)
+  - `model-at-launch` (TUI-4)
+
+**Traceability:** 73 done, 99 partial, 13 gap.
+- New gaps: COMP-10 image paste (no daemon image input), COMP-24 prompt
+  suggestions and COMP-25 spell check (P3, not implemented).
+- Partial: COMP-17 (mentions sent as plain text), COMP-19 (no model turn
+  after `!`), COMP-30 (no Ctrl+Enter).
+
+**In flight:**
+- BE-E2: messaging on `AtToolRoundBoundary`. Parent sessions deciding a
+  child's approvals and questions (`hub_child_decisions`), with denial
+  tests. `agent.definitions.list` already matches the TUI's `@agent` gate.
+- TUI-4: also applies `session.updated` name/metadata live and shows
+  `pending_steers` on attach.
+- TUI-5, TUI-6.
+
 ## 2026-12-03 00:40 — TUI-3 merged; timing tests hardened
 
 **Landed on `main`** (`a86d023`; short suite and `make tui-e2e` green):

@@ -303,41 +303,173 @@
     "status": "done",
     "tests": "TestApprovalsCommand"
   },
+  "COMP-01": {
+    "impl": "internal/tui (TUI-2)",
+    "notes": "editing keys, word motion, kill/yank",
+    "status": "done",
+    "tests": "TestKillsAndYank, TestConsecutiveKillsJoinAndYankPop"
+  },
+  "COMP-02": {
+    "impl": "internal/tui (TUI-2)",
+    "notes": "undo/redo with word grouping (Ctrl+_ / Ctrl+/)",
+    "status": "done",
+    "tests": "TestRedo, TestUndoWordGrouping"
+  },
+  "COMP-03": {
+    "impl": "internal/tui (TUI-2)",
+    "notes": "kill ring, Alt+Y rotate, Ctrl+U toast",
+    "status": "done",
+    "tests": "TestKillRingRotate, TestCtrlUToast"
+  },
+  "COMP-05": {
+    "impl": "internal/tui (TUI-2)",
+    "notes": "prompt history persisted, includes session prompts, never loses the draft",
+    "status": "done",
+    "tests": "TestHistoryBrowseNeverLosesDraft (property, 200 seeds), TestHistoryPersistAndBrowse, TestHistoryEditKeepsBrowsing, TestHistoryIncludesSessionPrompts"
+  },
+  "COMP-06": {
+    "impl": "internal/tui (TUI-2)",
+    "notes": "Ctrl+R reverse search with scopes and highlight",
+    "status": "done",
+    "tests": "TestSearchScopesHighlightAndCancel, TestSearchOtherKeyAccepts"
+  },
+  "COMP-07": {
+    "impl": "internal/tui (TUI-2)",
+    "notes": "stash toggle, swap, persisted",
+    "status": "done",
+    "tests": "TestStashToggleSwapAndPersist"
+  },
+  "COMP-08": {
+    "impl": "internal/tui (TUI-2)",
+    "notes": "clear and recover with Up",
+    "status": "done",
+    "tests": "TestClearThenUpRestores, TestCtrlCClearsAndUpRecovers"
+  },
+  "COMP-09": {
+    "impl": "internal/tui (TUI-2)",
+    "notes": "large paste collapses to a placeholder; Alt+V expands",
+    "status": "done",
+    "tests": "TestAltVExpandsPlaceholder"
+  },
+  "COMP-10": {
+    "impl": "internal/tui (TUI-2)",
+    "notes": "Image paste: no daemon image input on turn.submit; the TUI gates it on image_input and explains. Remaining: image content parts in turn.submit and providers.",
+    "status": "gap",
+    "tests": "TestUnqueueAndImagePasteGate"
+  },
+  "COMP-11": {
+    "impl": "internal/tui (TUI-2)",
+    "notes": "paste strips invisible characters and sanitises",
+    "status": "done",
+    "tests": "TestPasteStripsInvisible, TestPasteSanitize"
+  },
+  "COMP-14": {
+    "impl": "internal/tui (TUI-2)",
+    "notes": "did-you-mean for unknown slash commands",
+    "status": "done",
+    "tests": "TestDidYouMean"
+  },
+  "COMP-15": {
+    "impl": "internal/tui (TUI-2)",
+    "notes": "slash suggestions mid-prompt with ghost text",
+    "status": "done",
+    "tests": "TestSuggestSeesMenuSources, TestSlashMidPromptGhostAndArgHint"
+  },
+  "COMP-16": {
+    "impl": "internal/tui (TUI-2)",
+    "notes": "argument hints",
+    "status": "done",
+    "tests": "TestSlashMidPromptGhostAndArgHint"
+  },
   "COMP-17": {
-    "impl": "workspace.files (internal/workspace/files.go, routes_workspace.go); docs/protocol/workspace.md",
-    "notes": "Daemon side done: fuzzy match anywhere in the path, paging, gitignore via git ls-files, confined to the session roots, include_dirs. TUI side pending (TUI team). The structured file reference on turn.submit is not part of this area.",
+    "impl": "workspace.files (internal/workspace/files.go, routes_workspace.go); docs/protocol/workspace.md | internal/tui (TUI-2)",
+    "notes": "@ file mentions from workspace.files with paging; sent as plain text (no structured file reference in turn.submit) | daemon: Daemon side done: fuzzy match anywhere in the path, paging, gitignore via git ls-files, confined to the session roots, include_dirs. TUI side pending (TUI team). The structured file reference on turn.submit is not part of this area.",
     "status": "partial",
-    "tests": "internal/workspace: TestListFilesGitHonoursGitignore, TestListFilesRankingAndPaging, TestListFilesConfinedToRoots, TestListFilesNonGitWalkCapsAndSkips, TestFuzzyScore; internal/server: TestWorkspaceFilesGitRankingPagingConfinement, TestWorkspaceFilesNonGitWalk"
+    "tests": "TestMentionsRowsAndAccept, TestMentionsWorkspaceFilesPaging, TestMentionsGatedNote, TestLiveMentionFiles; internal/workspace: TestListFilesGitHonoursGitignore, TestListFilesRankingAndPaging, TestListFilesConfinedToRoots, TestListFilesNonGitWalkCapsAndSkips, TestFuzzyScore; internal/server: TestWorkspaceFilesGitRankingPagingConfinement, TestWorkspaceFilesNonGitWalk"
   },
   "COMP-18": {
-    "impl": "internal/extensions/module/ops.go (mcp.resources, mcp.read_resource); pkg/client ParseMCPMention",
-    "notes": "Daemon: MCP resources with @server:uri mentions, listing and reading. Agent definitions and session handles belong to other areas. TUI side pending (TUI-2/TUI-4).",
+    "impl": "internal/extensions/module/ops.go (mcp.resources, mcp.read_resource); pkg/client ParseMCPMention | internal/tui (TUI-2)",
+    "notes": "@ MCP resources done; @ agents gated on agent_definitions until BE-E2 lands | daemon: Daemon: MCP resources with @server:uri mentions, listing and reading. Agent definitions and session handles belong to other areas. TUI side pending (TUI-2/TUI-4).",
     "status": "partial",
-    "tests": "internal/extensions/module/TestMCPPromptsAndResources"
+    "tests": "TestMentionsAgentsAndMCP; internal/extensions/module/TestMCPPromptsAndResources"
   },
   "COMP-19": {
-    "impl": "session.shell (internal/application/workspace.go, routes_workspace.go); user_shell history mapper",
-    "notes": "Daemon side done: no approval, runs in the workspace with the parent environment, streams process.output, persists a user_shell item that the next model call sees as <bash-input>/<bash-stdout>/<bash-stderr>. The daemon does not start a turn by itself: the client submits the follow-up turn. TUI side pending (TUI team).",
+    "impl": "session.shell (internal/application/workspace.go, routes_workspace.go); user_shell history mapper | internal/tui (TUI-2)",
+    "notes": "! shell via session.shell with live rows and a durable item; no model turn after the command; Tab completes from history only | daemon: Daemon side done: no approval, runs in the workspace with the parent environment, streams process.output, persists a user_shell item that the next model call sees as <bash-input>/<bash-stdout>/<bash-stderr>. The daemon does not start a turn by itself: the client submits the follow-up turn. TUI side pending (TUI team).",
     "status": "partial",
-    "tests": "internal/server: TestSessionShellItemHistoryAndAuthorization, TestSessionShellWhileTurnActiveIsDeferredToTurnEnd, TestSessionShellDeferredItemSurvivesRestart"
+    "tests": "TestShellMode, TestShellRunLiveRowsAndItem, TestShellUnavailableAndFailure, TestLiveShellCommand; internal/server: TestSessionShellItemHistoryAndAuthorization, TestSessionShellWhileTurnActiveIsDeferredToTurnEnd, TestSessionShellDeferredItemSurvivesRestart"
+  },
+  "COMP-21": {
+    "impl": "internal/tui (TUI-2)",
+    "notes": "emoji shortcodes",
+    "status": "done",
+    "tests": "TestEmojiShortcodes"
+  },
+  "COMP-22": {
+    "impl": "internal/tui (TUI-2)",
+    "notes": "? shortcuts panel generated from the keymap registry",
+    "status": "done",
+    "tests": "shortcuts goldens; keymap hint tests"
+  },
+  "COMP-23": {
+    "impl": "internal/tui (TUI-2)",
+    "notes": "Ctrl+G / Ctrl+X Ctrl+E external editor for the draft",
+    "status": "done",
+    "tests": "TestExternalEditorDraft"
+  },
+  "COMP-24": {
+    "impl": "internal/tui (TUI-2)",
+    "notes": "Prompt suggestions (P3): not implemented; needs a model call.",
+    "status": "gap",
+    "tests": ""
+  },
+  "COMP-25": {
+    "impl": "internal/tui (TUI-2)",
+    "notes": "Spell check (P3): not implemented; needs a system spell checker.",
+    "status": "gap",
+    "tests": ""
+  },
+  "COMP-27": {
+    "impl": "internal/tui (TUI-2)",
+    "notes": "vim mode: operators, text objects, visual, :commands, /vim, persisted",
+    "status": "done",
+    "tests": "TestVimRequiredCommands, TestVimOperatorsAndObjects, TestVimNormalNeverTypesAndPassesKeys, TestVimVisualHighlightAndLabel, TestVimCommandPersistsAndLabels, TestTUIConfigEditorMode"
+  },
+  "COMP-28": {
+    "impl": "internal/tui (TUI-2)",
+    "notes": "queued prompts drain after the active turn and on first connect",
+    "status": "done",
+    "tests": "TestQueueDrainsOnFirstConnect, TestTakeBackDaemonQueuedTurns"
   },
   "COMP-29": {
-    "status": "partial",
-    "impl": "steering leftovers become one QUEUED turn (metadata steered_from, input_ids); turn.queue.remove returns its input",
-    "tests": "internal/history (L3, daemontest over the Unix socket): TestL3SteerDrainedAfterToolResults (late steer queued), TestL3SessionSnapshotWhileBusy (queued_turns, pending_steers)",
-    "notes": "Daemon side done. TUI side pending (TUI team)."
+    "impl": "steering leftovers become one QUEUED turn (metadata steered_from, input_ids); turn.queue.remove returns its input | internal/tui (TUI-2)",
+    "notes": "Up takes back all queued prompts; /unqueue | daemon: Daemon side done. TUI side pending (TUI team).",
+    "status": "done",
+    "tests": "TestTakeBackDaemonQueuedTurns, TestTakeBackLocalQueue, TestLiveQueueTakeBack; internal/history (L3, daemontest over the Unix socket): TestL3SteerDrainedAfterToolResults (late steer queued), TestL3SessionSnapshotWhileBusy (queued_turns, pending_steers)"
   },
   "COMP-30": {
+    "impl": "turn.steer; core AtToolRoundBoundary hook (internal/application/steer.go); pending_inputs (migration 0007); turn.steer_accepted, turn.steered | internal/tui (TUI-2)",
+    "notes": "send now steers the running turn via turn.steer (Sent row, then a user message at turn.steered; queued fallback toast); Ctrl+Enter and moving work to the background not done | daemon: Daemon side done: input is injected after the round's tool results, before the next model call; a turn that already ended turns it into a queued turn; restart recovery converts leftovers. TUI side pending (TUI team).",
     "status": "partial",
-    "impl": "turn.steer; core AtToolRoundBoundary hook (internal/application/steer.go); pending_inputs (migration 0007); turn.steer_accepted, turn.steered",
-    "tests": "internal/history (L3, daemontest over the Unix socket): TestL3SteerDrainedAfterToolResults, TestL3SessionSnapshotWhileBusy; internal/runtime/agent: TestAtToolRoundBoundaryOrderAndPlacement",
-    "notes": "Daemon side done: input is injected after the round's tool results, before the next model call; a turn that already ended turns it into a queued turn; restart recovery converts leftovers. TUI side pending (TUI team)."
+    "tests": "TestSendNowGatedAndSteer, TestLiveSendNowSteers; internal/history (L3, daemontest over the Unix socket): TestL3SteerDrainedAfterToolResults, TestL3SessionSnapshotWhileBusy; internal/runtime/agent: TestAtToolRoundBoundaryOrderAndPlacement"
   },
   "COMP-31": {
+    "impl": "turn.submit {queue:true} (core) plus turn.steer delivery at tool-round boundaries | internal/tui (TUI-2)",
+    "notes": "Ctrl+X Enter bound; no test yet | daemon: Daemon side done. TUI side pending (TUI team).",
     "status": "partial",
-    "impl": "turn.submit {queue:true} (core) plus turn.steer delivery at tool-round boundaries",
-    "tests": "internal/history (L3, daemontest over the Unix socket): TestL3SteerDrainedAfterToolResults; internal/runtime/agent: TestAtToolRoundBoundaryOrderAndPlacement",
-    "notes": "Daemon side done. TUI side pending (TUI team)."
+    "tests": "internal/history (L3, daemontest over the Unix socket): TestL3SteerDrainedAfterToolResults; internal/runtime/agent: TestAtToolRoundBoundaryOrderAndPlacement"
+  },
+  "COMP-34": {
+    "impl": "internal/tui (TUI-2)",
+    "notes": "/color sets the session colour via session.update",
+    "status": "done",
+    "tests": "TestColorCommand, TestLiveSessionColor"
+  },
+  "COMP-35": {
+    "impl": "internal/tui (TUI-2)",
+    "notes": "footer hints for busy, shell and search states; right-edge move while typing not checked",
+    "status": "partial",
+    "tests": "TestFooterWhileBusy, TestFlowSubmitStreamToolApprove"
   },
   "EXT-01": {
     "impl": "internal/hooks; internal/extensions/module/hooks.go",
@@ -488,6 +620,36 @@
     "impl": "tool.background (BG-06)",
     "tests": "internal/server: TestE1ToolBackgroundPromotesARunningShellCall",
     "notes": "Daemon side done for shell calls; child agents belong to the agents area. TUI side pending (TUI-5)."
+  },
+  "KEY-10": {
+    "impl": "internal/tui (TUI-2)",
+    "notes": "chords",
+    "status": "done",
+    "tests": "keymap tests"
+  },
+  "KEY-11": {
+    "impl": "internal/tui (TUI-2)",
+    "notes": "command: bindings in keybindings.json",
+    "status": "done",
+    "tests": "TestKeybindingsWarningReloadAndCommand"
+  },
+  "KEY-12": {
+    "impl": "internal/tui (TUI-2)",
+    "notes": "keybinding diagnostics and hot reload",
+    "status": "done",
+    "tests": "TestKeybindingsWarningReloadAndCommand"
+  },
+  "KEY-14": {
+    "impl": "internal/tui (TUI-2)",
+    "notes": "? panel lists the live bindings",
+    "status": "done",
+    "tests": "shortcuts goldens; keymap hint tests"
+  },
+  "LAUNCH-01": {
+    "impl": "internal/tui (TUI-2)",
+    "notes": "sxh-tui \"prompt\" submits after the first attach",
+    "status": "done",
+    "tests": "TestLaunchPromptSubmittedAfterAttach; E2E TestLaunchWithPrompt"
   },
   "LAUNCH-05": {
     "impl": "daemon-owned trust record per directory (ancestor trust); workspace.require_trust gates session.create with -32006 untrusted_workspace | internal/tui (TUI-3)",

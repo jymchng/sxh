@@ -113,10 +113,11 @@ func (e entry) diag(kind DiagKind, msg string) Diagnostic {
 // what the context already binds is accepted silently, so the output of
 // JSON reloads without diagnostics. Invalid entries are skipped with a
 // Diagnostic; a file that is not valid JSON changes nothing and yields one
-// DiagFile diagnostic. ApplyJSON never fails.
+// DiagFile diagnostic. Comments and trailing commas are allowed
+// (StripComments). ApplyJSON never fails.
 func (k *Keymap) ApplyJSON(data []byte) []Diagnostic {
 	var f fileShape
-	if err := json.Unmarshal(data, &f); err != nil {
+	if err := json.Unmarshal(StripComments(data), &f); err != nil {
 		return []Diagnostic{{Kind: DiagFile, Message: "invalid JSON: " + err.Error()}}
 	}
 	var diags []Diagnostic
@@ -344,8 +345,8 @@ func LoadFile(path string) (*Keymap, []Diagnostic) {
 	if err != nil {
 		return k, []Diagnostic{{Kind: DiagFile, Message: "cannot read " + path + ": " + err.Error()}}
 	}
-	if len(bytes.TrimSpace(data)) == 0 {
-		return k, nil // an empty file means "no overrides"
+	if len(bytes.TrimSpace(StripComments(data))) == 0 {
+		return k, nil // an empty (or all-comment) file means "no overrides"
 	}
 	return k, k.ApplyJSON(data)
 }
