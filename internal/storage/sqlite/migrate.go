@@ -49,13 +49,33 @@ func loadMigrations() ([]migration, error) {
 	return out, nil
 }
 
-// Migrate applies pending migrations in order, one transaction each, and
-// records them in schema_migrations. It is idempotent and safe to run on
-// every start. It returns the number of migrations applied.
+// Migrate applies every embedded migration whose version is not yet
+// recorded in schema_migrations, in ascending version order, one
+// transaction each. It is idempotent and safe to run on every start. It
+// returns the number of migrations applied.
+//
+// Set semantics (not "greater than MAX(version)") let parallel branches
+// land migrations with pre-assigned numbers in any merge order: a lower
+// number merged after a higher one was applied is still applied. Each
+// migration must therefore be independent of later-numbered ones.
 func Migrate(ctx context.Context, db *DB) (int, error) {
-	migrations, err := loadMigrations()
-	if err != nil {
-		return 0, err
+	return migrateWith(ctx, db, nil)
+}
+
+// migrateWith is Migrate over an explicit migration set (nil = embedded).
+func migrateWith(ctx context.Context, db *DB, migrations []migration) (int, error) {
+	if migrations == nil {
+		var err error
+		if migrations, err = loadMigrations(); err != nil {
+			return 0, err
+		}
+	}
+	seen := map[int]string{}
+	for _, m := range migrations {
+		if prev, dup := seen[m.version]; dup {
+			return 0, fmt.Errorf("sqlite: duplicate migration version %d (%s, %s)", m.version, prev, m.name)
+		}
+		seen[m.version] = m.name
 	}
 	if err := db.WithTx(ctx, func(tx *Tx) error {
 		_, err := tx.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS schema_migrations (
@@ -68,20 +88,28 @@ func Migrate(ctx context.Context, db *DB) (int, error) {
 		return 0, fmt.Errorf("sqlite: ensure schema_migrations: %w", err)
 	}
 
-	var current int
+	done := map[int]bool{}
 	if err := db.WithTx(ctx, func(tx *Tx) error {
-		row := tx.QueryRowContext(ctx, `SELECT COALESCE(MAX(version), 0) FROM schema_migrations`)
-		if err := row.Scan(&current); err != nil {
+		rows, err := tx.QueryContext(ctx, `SELECT version FROM schema_migrations`)
+		if err != nil {
 			return err
 		}
-		return nil
+		defer rows.Close()
+		for rows.Next() {
+			var v int
+			if err := rows.Scan(&v); err != nil {
+				return err
+			}
+			done[v] = true
+		}
+		return rows.Err()
 	}); err != nil {
-		return 0, fmt.Errorf("sqlite: read schema version: %w", err)
+		return 0, fmt.Errorf("sqlite: read applied migrations: %w", err)
 	}
 
 	applied := 0
 	for _, m := range migrations {
-		if m.version <= current {
+		if done[m.version] {
 			continue
 		}
 		err := db.WithTx(ctx, func(tx *Tx) error {

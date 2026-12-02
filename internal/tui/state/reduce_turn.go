@@ -1,0 +1,212 @@
+package state
+
+import "time"
+
+// Turn lifecycle events. Today's daemon reuses turn.completed with
+// status WAITING_FOR_APPROVAL / RUNNING for approval-window transitions
+// (audit B1), so every reducer keys on payload.status, not on the type.
+
+func init() {
+	Register("turn.started", reduceTurnStarted)
+	for _, typ := range []string{"turn.completed", "turn.failed", "turn.cancelled", "turn.interrupted"} {
+		Register(typ, reduceTurnFinished)
+	}
+	Register("turn.status_changed", reduceTurnStatusChanged)
+	Register("turn.queued", reduceTurnQueued)
+	Register("turn.dequeued", reduceTurnStatusChanged)
+	Register("agent.started", reduceAgentStarted)
+	Register("agent.completed", reduceNoop)
+	Register("agent.failed", reduceAgentFailed)
+}
+
+func reduceNoop(*Session, Event) Change { return Change{} }
+
+func (s *Session) mergeFetchedTurn(e Event) *Turn {
+	if e.Turn != nil && e.Turn.ID != "" {
+		t := *e.Turn
+		return s.putTurn(&t)
+	}
+	return nil
+}
+
+func reduceTurnStarted(s *Session, e Event) Change {
+	var p struct {
+		TurnID string `json:"turn_id"`
+	}
+	_ = e.Decode(&p)
+	if p.TurnID == "" {
+		return Change{}
+	}
+	t := s.mergeFetchedTurn(e)
+	if t == nil {
+		t = s.ensureTurn(p.TurnID, e.At())
+	}
+	if !IsTerminalTurn(t.Status) {
+		t.Status = TurnRunning
+	}
+	if t.StartedAt == nil {
+		at := e.At()
+		t.StartedAt = &at
+	}
+	t.QueuePos = 0
+	t.Rev = s.nextRev()
+	s.info.CurrentTurnID = t.ID
+	return Change{Turns: true, Session: true}
+}
+
+// applyTurnStatus moves a turn to status and handles terminal cleanup.
+func (s *Session) applyTurnStatus(t *Turn, status, errText string, at time.Time) {
+	if status == "" {
+		return
+	}
+	// Never move a finished turn back (stale or replayed transitions).
+	if IsTerminalTurn(t.Status) && !IsTerminalTurn(status) {
+		return
+	}
+	t.Status = status
+	if errText != "" {
+		t.Error = errText
+	}
+	t.UpdatedAt = at
+	t.Rev = s.nextRev()
+	switch {
+	case IsTerminalTurn(status) || status == TurnInterrupted:
+		if t.CompletedAt == nil {
+			c := at
+			t.CompletedAt = &c
+		}
+		s.endTurn(t, at)
+	case status == TurnRunning || status == TurnWaitingForApproval || status == TurnWaitingForInput:
+		if t.StartedAt == nil {
+			st := at
+			t.StartedAt = &st
+		}
+		t.QueuePos = 0
+		s.info.CurrentTurnID = t.ID
+	}
+}
+
+func statusFromType(typ string) string {
+	switch typ {
+	case "turn.completed":
+		return TurnCompleted
+	case "turn.failed":
+		return TurnFailed
+	case "turn.cancelled":
+		return TurnCancelled
+	case "turn.interrupted":
+		return TurnInterrupted
+	}
+	return ""
+}
+
+func reduceTurnFinished(s *Session, e Event) Change {
+	var p struct {
+		TurnID string `json:"turn_id"`
+		Status string `json:"status"`
+		Error  string `json:"error"`
+		Result string `json:"result"`
+	}
+	_ = e.Decode(&p)
+	if p.TurnID == "" {
+		return Change{}
+	}
+	t := s.mergeFetchedTurn(e)
+	if t == nil {
+		t = s.ensureTurn(p.TurnID, e.At())
+	}
+	status := p.Status
+	if status == "" {
+		status = statusFromType(e.Type)
+	}
+	if p.Result != "" {
+		t.Result = p.Result
+	}
+	s.applyTurnStatus(t, status, p.Error, e.At())
+	return Change{Turns: true, Stream: true, Session: true}
+}
+
+// reduceTurnStatusChanged handles the contract event
+// turn.status_changed {turn_id, from, to, reason}.
+func reduceTurnStatusChanged(s *Session, e Event) Change {
+	var p struct {
+		TurnID string `json:"turn_id"`
+		From   string `json:"from"`
+		To     string `json:"to"`
+		Status string `json:"status"`
+		Reason string `json:"reason"`
+		Error  string `json:"error"`
+	}
+	_ = e.Decode(&p)
+	if p.TurnID == "" {
+		return Change{}
+	}
+	t := s.mergeFetchedTurn(e)
+	if t == nil {
+		t = s.ensureTurn(p.TurnID, e.At())
+	}
+	to := p.To
+	if to == "" {
+		to = p.Status
+	}
+	if p.Reason != "" {
+		t.StatusReason = p.Reason
+	}
+	s.applyTurnStatus(t, to, p.Error, e.At())
+	return Change{Turns: true, Stream: true, Session: true}
+}
+
+// reduceTurnQueued handles the contract event turn.queued {turn_id, position}.
+func reduceTurnQueued(s *Session, e Event) Change {
+	var p struct {
+		TurnID   string `json:"turn_id"`
+		Position int    `json:"position"`
+	}
+	_ = e.Decode(&p)
+	if p.TurnID == "" {
+		return Change{}
+	}
+	t := s.mergeFetchedTurn(e)
+	if t == nil {
+		t = s.ensureTurn(p.TurnID, e.At())
+	}
+	if !IsTerminalTurn(t.Status) && t.Status != TurnRunning {
+		t.Status = TurnQueued
+	}
+	t.QueuePos = p.Position
+	t.Rev = s.nextRev()
+	return Change{Turns: true}
+}
+
+func reduceAgentStarted(s *Session, e Event) Change {
+	var p struct {
+		TurnID   string `json:"turn_id"`
+		Provider string `json:"provider"`
+		Model    string `json:"model"`
+	}
+	_ = e.Decode(&p)
+	if p.Provider != "" {
+		s.provider = p.Provider
+	}
+	if p.Model != "" {
+		s.model = p.Model
+	}
+	if t := s.turns[p.TurnID]; t != nil {
+		t.Provider, t.Model = p.Provider, p.Model
+		t.Rev = s.nextRev()
+	}
+	return Change{Session: true, Turns: true}
+}
+
+func reduceAgentFailed(s *Session, e Event) Change {
+	var p struct {
+		TurnID string `json:"turn_id"`
+		Error  string `json:"error"`
+	}
+	_ = e.Decode(&p)
+	if t := s.turns[p.TurnID]; t != nil && p.Error != "" && t.Error == "" {
+		t.Error = p.Error
+		t.Rev = s.nextRev()
+	}
+	return Change{Turns: true}
+}

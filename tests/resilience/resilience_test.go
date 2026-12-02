@@ -6,6 +6,7 @@ package resilience
 
 import (
 	"context"
+	"errors"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -209,20 +210,15 @@ func startDaemon(t *testing.T, dir string) *application.Services {
 	return app
 }
 
-func TestApprovalsSurviveRestart(t *testing.T) {
+// TestRestartCancelsOrphanedApprovals is the B3/B4 regression test: an
+// approval whose requesting execution died with the daemon must not stay
+// PENDING (nothing waits for it any more). After a restart the approval
+// is CANCELLED with a durable permission.cancelled event, the turn is
+// INTERRUPTED, the session is freed (IDLE, no current turn) and accepts a
+// new turn; deciding the stale approval is a conflict.
+func TestRestartCancelsOrphanedApprovals(t *testing.T) {
 	dir := t.TempDir()
-	app := startDaemon(t, dir)
 	ctx := context.Background()
-
-	// Script the fake provider to hit an ask-gated tool.
-	fk, _ := app.Providers().Get("fake")
-	fakeProv := fk.(*fake.Fake)
-	fakeProv.SetSteps(
-		fake.ToolCallStep{CallID: "c1", Tool: "write_file", Args: []byte(`{"path":"x","content":"y"}`)},
-	)
-
-	// Configure ask-for-write via a daemon with that rule.
-	_ = app.Close(ctx)
 
 	cfg := config.Default()
 	cfg.DataDir = dir
@@ -232,24 +228,23 @@ func TestApprovalsSurviveRestart(t *testing.T) {
 	cfg.Artifacts.Dir = filepath.Join(dir, "artifacts")
 	cfg.Log.Level = "error"
 	cfg.Permissions.Rules = []config.RuleConfig{{Tools: []string{"write_file"}, Effect: "ask"}}
-	app2, err := application.New(context.Background(), &cfg, observability.NewNopLogger())
+	app2, err := application.New(ctx, &cfg, observability.NewNopLogger())
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	fk2, _ := app2.Providers().Get("fake")
-	fakeProv2 := fk2.(*fake.Fake)
-	fakeProv2.SetSteps(
+	fk2.(*fake.Fake).SetSteps(
 		fake.ToolCallStep{CallID: "c1", Tool: "write_file", Args: []byte(`{"path":"x","content":"y"}`)},
 		fake.TextStep{Chunks: []string{"done"}},
 	)
 
-	wsDir := filepath.Join(dir, "ws")
-	sess, err := app2.SessionCreate(ctx, "approval-crash", wsDir, "")
+	sess, err := app2.SessionCreate(ctx, "approval-crash", filepath.Join(dir, "ws"), "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := app2.TurnSubmit(ctx, sess.ID, "write a file", ""); err != nil {
+	tr, err := app2.TurnSubmit(ctx, sess.ID, "write a file", "")
+	if err != nil {
 		t.Fatal(err)
 	}
 	var approval *permission.Request
@@ -261,32 +256,63 @@ func TestApprovalsSurviveRestart(t *testing.T) {
 		approval = list[0]
 		return true
 	})
+	// B9: the approval carries the call context.
+	if approval.CallID != "c1" || !strings.Contains(string(approval.Input), `"path":"x"`) || approval.Summary == "" {
+		t.Fatalf("approval context missing: %+v", approval)
+	}
 
-	// Graceful restart #1: the turn is WAITING_FOR_APPROVAL (kept), the
-	// approval must remain PENDING and be republished.
 	_ = app2.Close(ctx)
-	app3, err := application.New(context.Background(), &cfg, observability.NewNopLogger())
+	app3, err := application.New(ctx, &cfg, observability.NewNopLogger())
 	if err != nil {
 		t.Fatal(err)
 	}
-	pending, err := app3.ApprovalsList(ctx, sess.ID, "PENDING")
-	if err != nil || len(pending) != 1 || pending[0].ID != approval.ID {
-		t.Fatalf("approval lost across restart: %v %+v", err, pending)
+	defer app3.Close(ctx)
+
+	got, err := app3.ApprovalGet(ctx, approval.ID)
+	if err != nil || got.State != permission.Cancelled {
+		t.Fatalf("orphaned approval must be CANCELLED after restart: %v %+v", err, got)
 	}
-	if pending[0].State != permission.Pending {
-		t.Fatalf("approval state = %s", pending[0].State)
+	if _, err := app3.ApprovalDecide(ctx, approval.ID, "admin", true, "late"); err == nil || !errors.Is(err, application.ErrConflict) {
+		t.Fatalf("deciding a cancelled approval must conflict: %v", err)
+	}
+	envs, err := app3.EventsReplay(ctx, sess.ID, 0, 1000, []string{event.PermissionCancelled, event.TurnInterrupted})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var sawCancel, sawInterrupt bool
+	for _, e := range envs {
+		switch e.Type {
+		case event.PermissionCancelled:
+			sawCancel = strings.Contains(string(e.Payload), approval.ID) && strings.Contains(string(e.Payload), "daemon restart")
+		case event.TurnInterrupted:
+			sawInterrupt = strings.Contains(string(e.Payload), tr.ID)
+		}
+	}
+	if !sawCancel || !sawInterrupt {
+		t.Fatalf("missing durable recovery events (cancel=%v interrupt=%v): %+v", sawCancel, sawInterrupt, envs)
+	}
+	gotTurn, err := app3.TurnGet(ctx, sess.ID, tr.ID)
+	if err != nil || gotTurn.Status != turn.Interrupted {
+		t.Fatalf("turn must be INTERRUPTED: %v %+v", err, gotTurn)
+	}
+	gotSess, err := app3.SessionGet(ctx, sess.ID)
+	if err != nil || gotSess.CurrentTurnID != "" || gotSess.Status != session.Idle {
+		t.Fatalf("session must be freed (IDLE, no current turn): %v %+v", err, gotSess)
 	}
 
-	// Decide after restart: the decision persists durably.
-	if _, err := app3.ApprovalDecide(ctx, approval.ID, "admin", true, "ok"); err != nil {
-		t.Fatalf("decide after restart: %v", err)
+	// The freed session accepts and completes a new turn.
+	fk3, _ := app3.Providers().Get("fake")
+	fk3.(*fake.Fake).SetSteps(fake.TextStep{Chunks: []string{"fresh"}})
+	tr2, err := app3.TurnSubmit(ctx, sess.ID, "again", "")
+	if err != nil {
+		t.Fatalf("freed session must accept a new turn: %v", err)
 	}
-	got, err := app3.ApprovalGet(ctx, approval.ID)
-	if err != nil || got.State != permission.Approved || got.ResolvedBy != "admin" {
-		t.Fatalf("decision not persisted: %v %+v", err, got)
+	waitFor(t, 5*time.Second, "second turn completes", func() bool {
+		got, err := app3.TurnGet(ctx, sess.ID, tr2.ID)
+		return err == nil && got.Status == turn.Completed
+	})
+	// Cancelling the interrupted turn finalizes it.
+	if c, err := app3.TurnCancel(ctx, sess.ID, tr.ID); err != nil || c.Status != turn.Cancelled {
+		t.Fatalf("cancel interrupted turn: %v %+v", err, c)
 	}
-	if !strings.Contains(got.ResolutionNote, "ok") {
-		t.Fatalf("note missing: %s", got.ResolutionNote)
-	}
-	_ = app3.Close(ctx)
 }

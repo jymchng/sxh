@@ -9,6 +9,7 @@ COVERAGE_THRESHOLD ?= 90
 build:
 	$(GO) build -ldflags "$(LDFLAGS)" -o $(BINARY_DIR)/sxh ./cmd/sxh
 	$(GO) build -ldflags "$(LDFLAGS)" -o $(BINARY_DIR)/sxhd ./cmd/sxhd
+	$(GO) build -ldflags "$(LDFLAGS)" -o $(BINARY_DIR)/sxh-tui ./cmd/sxh-tui
 
 test:
 	$(GO) test ./...

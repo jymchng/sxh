@@ -56,6 +56,15 @@ type Config struct {
 	Artifacts       Artifacts   `json:"artifacts"`
 	Log             Log         `json:"log"`
 	Auth            Auth        `json:"auth"`
+
+	// Area sub-structs reserved for later workstreams. Each lives in its
+	// own file (config/<area>.go) and validates itself through
+	// RegisterValidator, so config.go does not need to change again.
+	Hooks     Hooks     `json:"hooks"`
+	MCP       MCP       `json:"mcp"`
+	Agents    Agents    `json:"agents"`
+	Workspace Workspace `json:"workspace"`
+	Debug     Debug     `json:"debug"`
 }
 
 // Database configures the SQLite control-plane store.
@@ -100,38 +109,10 @@ type Workers struct {
 	MaxTurnIterations   int      `json:"max_turn_iterations"`
 }
 
-// Providers configures model providers; secrets come from environment
-// variables referenced by name (APIKeyEnv), never from config files.
-type Providers struct {
-	Default  string                    `json:"default"`
-	Registry map[string]ProviderConfig `json:"registry"`
-}
-
-// ProviderConfig describes one provider adapter instance.
-type ProviderConfig struct {
-	Type      string   `json:"type"` // fake|openai|anthropic
-	Model     string   `json:"model"`
-	BaseURL   string   `json:"base_url"`
-	APIKeyEnv string   `json:"api_key_env"`
-	Timeout   Duration `json:"timeout"`
-}
-
 // Tools configures builtin tool execution limits.
 type Tools struct {
 	ShellTimeout   Duration `json:"shell_timeout"`
 	MaxOutputBytes int      `json:"max_output_bytes"`
-}
-
-// Permissions configures the policy engine.
-type Permissions struct {
-	DefaultEffect string       `json:"default_effect"` // allow|deny|ask
-	Rules         []RuleConfig `json:"rules"`
-}
-
-// RuleConfig maps tool-name patterns to an effect.
-type RuleConfig struct {
-	Tools  []string `json:"tools"`
-	Effect string   `json:"effect"` // allow|deny|ask
 }
 
 // Artifacts configures the content-addressed artifact store.
@@ -212,10 +193,33 @@ func Load(path string, overrides func(*Config)) (*Config, error) {
 	if overrides != nil {
 		overrides(&cfg)
 	}
+	cfg.DerivePaths()
 	if err := cfg.Validate(); err != nil {
 		return nil, err
 	}
 	return &cfg, nil
+}
+
+// DerivePaths re-derives the data-dir-relative paths (socket.path,
+// database.path, artifacts.dir) from DataDir when DataDir differs from the
+// built-in default and the path was left at its built-in default (B12):
+// setting only data_dir / SXH_DATA_DIR moves everything under it, while
+// explicitly configured paths are kept. Load calls it; programmatic
+// configurations built from Default() may call it after changing DataDir.
+func (c *Config) DerivePaths() {
+	def := Default()
+	if c.DataDir == "" || c.DataDir == def.DataDir {
+		return
+	}
+	if c.Socket.Path == def.Socket.Path {
+		c.Socket.Path = filepath.Join(c.DataDir, "sxh.sock")
+	}
+	if c.Database.Path == def.Database.Path {
+		c.Database.Path = filepath.Join(c.DataDir, "sxh.db")
+	}
+	if c.Artifacts.Dir == def.Artifacts.Dir {
+		c.Artifacts.Dir = filepath.Join(c.DataDir, "artifacts")
+	}
 }
 
 func applyEnv(c *Config) {
@@ -346,43 +350,16 @@ func (c *Config) Validate() error {
 	if c.Workers.ApprovalWaitTimeout.D() <= 0 || c.Workers.MaxTurnIterations <= 0 {
 		return fmt.Errorf("config: workers approval_wait_timeout and max_turn_iterations must be positive")
 	}
-	if c.Providers.Default == "" || len(c.Providers.Registry) == 0 {
-		return fmt.Errorf("config: providers.default and at least one provider are required")
-	}
-	if _, ok := c.Providers.Registry[c.Providers.Default]; !ok {
-		return fmt.Errorf("config: default provider %q is not defined", c.Providers.Default)
-	}
-	seen := map[string]bool{}
-	for name, p := range c.Providers.Registry {
-		switch p.Type {
-		case "fake", "openai", "anthropic":
-		default:
-			return fmt.Errorf("config: provider %q has unsupported type %q", name, p.Type)
-		}
-		if p.Model == "" {
-			return fmt.Errorf("config: provider %q requires a model", name)
-		}
-		if (p.Type == "openai" || p.Type == "anthropic") && p.APIKeyEnv == "" {
-			return fmt.Errorf("config: provider %q of type %s requires api_key_env", name, p.Type)
-		}
-		seen[p.Type] = true
-	}
-	if !seen["fake"] {
-		return fmt.Errorf("config: the deterministic fake provider must remain configured")
+	// Providers and permissions run first (historical error order); the
+	// remaining area validators run after the core checks below.
+	if err := validateProviders(c); err != nil {
+		return err
 	}
 	if c.Tools.ShellTimeout.D() <= 0 || c.Tools.MaxOutputBytes <= 0 {
 		return fmt.Errorf("config: tools.shell_timeout and max_output_bytes must be positive")
 	}
-	if !validEffects[c.Permissions.DefaultEffect] {
-		return fmt.Errorf("config: permissions.default_effect must be allow|deny|ask")
-	}
-	for i, r := range c.Permissions.Rules {
-		if len(r.Tools) == 0 {
-			return fmt.Errorf("config: permissions rule %d lists no tools", i)
-		}
-		if !validEffects[r.Effect] {
-			return fmt.Errorf("config: permissions rule %d has invalid effect %q", i, r.Effect)
-		}
+	if err := validatePermissions(c); err != nil {
+		return err
 	}
 	if strings.TrimSpace(c.Artifacts.Dir) == "" || c.Artifacts.MaxBytes <= 0 {
 		return fmt.Errorf("config: artifacts.dir and max_bytes are required")
@@ -405,7 +382,7 @@ func (c *Config) Validate() error {
 	if c.ShutdownTimeout.D() <= 0 {
 		return fmt.Errorf("config: shutdown_timeout must be positive")
 	}
-	return nil
+	return runValidators(c)
 }
 
 func validateSupervision(s SupervisionPolicy) error {

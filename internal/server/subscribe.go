@@ -2,9 +2,9 @@ package server
 
 import (
 	"context"
-	"encoding/json"
 
 	"github.com/sxh-io/sxh/internal/events"
+	"github.com/sxh-io/sxh/internal/events/replay"
 	"github.com/sxh-io/sxh/internal/events/subscription"
 	"github.com/sxh-io/sxh/internal/protocol/dto"
 	"github.com/sxh-io/sxh/internal/protocol/jsonrpc"
@@ -23,8 +23,13 @@ func connFrom(ctx context.Context) *ConnInfo {
 	return ci
 }
 
+// backfillPage bounds one store read while closing a live gap.
+const backfillPage = 512
+
 // replayPage fetches a bounded durable replay batch and the cursor to
-// continue from.
+// continue from. B10: the cursor is the sequence of the last returned
+// event (or after, when the page is empty), so a client paging with it
+// neither skips nor re-reads events.
 func (s *Server) replayPage(ctx context.Context, sessionID string, after int64, limit int, types ...string) ([]dto.EventFrame, int64, *jsonrpc.Error) {
 	if limit <= 0 {
 		limit = 256
@@ -34,7 +39,7 @@ func (s *Server) replayPage(ctx context.Context, sessionID string, after int64, 
 		return nil, 0, appErr(err)
 	}
 	out := make([]dto.EventFrame, 0, len(envs))
-	var latest int64 = after
+	cursor := after
 	for _, env := range envs {
 		out = append(out, dto.EventFrame{
 			SubscriptionID: 0,
@@ -42,21 +47,24 @@ func (s *Server) replayPage(ctx context.Context, sessionID string, after int64, 
 			Kind:           string(env.Kind()),
 			Envelope:       env,
 		})
-		if env.Sequence > latest {
-			latest = env.Sequence
+		if env.Sequence > cursor {
+			cursor = env.Sequence
 		}
 	}
-	if seq, exists, err := s.app.EventsLatest(ctx, sessionID); err == nil && !exists {
-		latest = after
-	} else if err == nil && seq > latest {
-		latest = after // limit cut the page short; cursor = last returned
-	}
-	return out, latest, nil
+	return out, cursor, nil
 }
 
 // subscribe registers a live replay-to-live pump for a streaming
 // connection. It returns the subscription id and the cursor the pump
 // starts from (the client's cursor).
+//
+// Delivery contract (B13): durable events reach the client contiguously
+// and in order. When the live feed loses events (a slow subscriber
+// overflowed the bus), the pump backfills the missing range from the
+// event store. If it cannot, it sends an events.gap notification and
+// ends the subscription; any other abnormal end sends events.closed. A
+// subscription never stops silently. Durable frames apply backpressure
+// to the pump (see outbound); a connection that stays stalled is closed.
 func (s *Server) subscribe(ctx context.Context, ci *ConnInfo, sessionID string, after int64, buffer int) (uint64, int64, error) {
 	stream, err := s.app.EventsSubscribe(ctx, sessionID, after, buffer)
 	if err != nil {
@@ -86,34 +94,59 @@ func (s *Server) subscribe(ctx context.Context, ci *ConnInfo, sessionID string, 
 		if err != nil {
 			return false
 		}
-		ok := ci.Send(raw, env.Kind())
-		if !ok && env.Kind() == events.KindDurable {
-			// Durable overflow: close the connection; the client
-			// reconnects and replays from its cursor. No silent loss.
-			ci.closeConn()
-			return false
+		// Durable: blocks under backpressure; on a stalled or closed
+		// connection Send closes it (the client reconnects and replays).
+		// Ephemeral: dropped under pressure, never fatal.
+		return ci.Send(raw, env.Kind()) || env.Kind() == events.KindEphemeral
+	}
+	notify := func(method string, payload map[string]any) {
+		raw, err := jsonrpc.NewNotification(method, payload)
+		if err == nil {
+			ci.Send(raw, kindResponse)
 		}
-		return true // ephemeral drops are counted and acceptable
 	}
 
-	// Durable pump: replay-to-live stream.
+	// Durable pump: replay-to-live stream with gap backfill.
 	go func() {
 		defer func() {
 			ci.mu.Lock()
 			delete(ci.subs, subID)
 			ci.mu.Unlock()
-			stream.Close()
-			ephSub.Unsubscribe()
-			cancel()
+			pump.stop()
 		}()
+		last := after
 		for {
 			env, err := stream.Next(pctx)
 			if err != nil {
-				return // cancelled or closed; gaps detectable via sequences
+				if pctx.Err() != nil {
+					return // unsubscribed or connection closed: normal end
+				}
+				gap, isGap := replay.IsGap(err)
+				if !isGap {
+					notify(methods.NotifyEventsClosed, map[string]any{
+						"subscription_id": subID, "session_id": sessionID,
+						"reason": err.Error(), "cursor": last,
+					})
+					return
+				}
+				if !s.backfill(pctx, sessionID, last, gap.Got, forward, &last) {
+					if pctx.Err() == nil {
+						notify(methods.NotifyEventsGap, map[string]any{
+							"subscription_id": subID, "session_id": sessionID,
+							"expected": last + 1, "got": gap.Got, "cursor": last,
+						})
+					}
+					return
+				}
+				// fall through: deliver the observed event itself
+			}
+			if env.Sequence <= last {
+				continue // already delivered by a backfill
 			}
 			if !forward(env) {
 				return
 			}
+			last = env.Sequence
 		}
 	}()
 	// Ephemeral pump: live progress signals only.
@@ -131,17 +164,46 @@ func (s *Server) subscribe(ctx context.Context, ci *ConnInfo, sessionID string, 
 	return subID, after, nil
 }
 
-func (ci *ConnInfo) unsubscribe(subID uint64) bool {
-	ci.mu.Lock()
-	defer ci.mu.Unlock()
-	p, ok := ci.subs[subID]
-	if !ok {
-		return false
+// backfill forwards the stored durable events in (last, got) and
+// reports whether the range was delivered contiguously. *last tracks the
+// last forwarded sequence.
+func (s *Server) backfill(ctx context.Context, sessionID string, from, got int64, forward func(events.Envelope) bool, last *int64) bool {
+	*last = from
+	for *last+1 < got {
+		want := got - 1 - *last
+		if want > backfillPage {
+			want = backfillPage
+		}
+		envs, err := s.app.EventsReplay(ctx, sessionID, *last, int(want), nil)
+		if err != nil || len(envs) == 0 {
+			return false
+		}
+		for _, env := range envs {
+			if env.Sequence >= got {
+				return true
+			}
+			if env.Sequence != *last+1 {
+				return false // the store itself has a hole: report it
+			}
+			if !forward(env) {
+				return false
+			}
+			*last = env.Sequence
+		}
 	}
-	delete(ci.subs, subID)
-	p.cancel()
-	p.stream.Close()
 	return true
 }
 
-var _ = json.Marshal
+func (ci *ConnInfo) unsubscribe(subID uint64) bool {
+	ci.mu.Lock()
+	p, ok := ci.subs[subID]
+	if ok {
+		delete(ci.subs, subID)
+	}
+	ci.mu.Unlock()
+	if !ok {
+		return false
+	}
+	p.stop()
+	return true
+}

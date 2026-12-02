@@ -1,0 +1,667 @@
+package server
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+
+	"github.com/sxh-io/sxh/internal/application"
+	"github.com/sxh-io/sxh/internal/domain/attachment"
+	"github.com/sxh-io/sxh/internal/domain/permission"
+	"github.com/sxh-io/sxh/internal/domain/session"
+	"github.com/sxh-io/sxh/internal/events"
+	"github.com/sxh-io/sxh/internal/protocol/dto"
+	"github.com/sxh-io/sxh/internal/protocol/jsonrpc"
+	"github.com/sxh-io/sxh/internal/protocol/methods"
+	"github.com/sxh-io/sxh/internal/version"
+)
+
+func init() { RegisterRoutes("core", coreRoutes) }
+
+// coreRoutes declares the Phase-0 protocol surface. New areas add their
+// own routes_<area>.go module instead of editing this file.
+func coreRoutes(s *Server) []RouteSpec {
+	app := s.app
+	ctl, apr, adm := attachment.Controller, attachment.Approver, attachment.Admin
+
+	routes := []RouteSpec{
+		{Method: methods.RuntimeAuth, Handler: func(ctx context.Context, params json.RawMessage) (any, *jsonrpc.Error) {
+			ci := connFrom(ctx)
+			if ci == nil {
+				return nil, jsonrpc.InvalidParams("runtime.auth requires a connection")
+			}
+			var p struct {
+				Token string `json:"token"`
+			}
+			if err := json.Unmarshal(params, &p); err != nil {
+				return nil, jsonrpc.InvalidParams(err.Error())
+			}
+			role, ok := s.auth.RoleFor(p.Token)
+			if !ok {
+				return nil, jsonrpc.Unauthorized("unknown token")
+			}
+			ci.SetRole(role)
+			return map[string]any{"role": string(ci.Role())}, nil
+		}},
+
+		// --- sessions ---
+		{Method: methods.SessionCreate, Transport: ctl, Handler: func(ctx context.Context, params json.RawMessage) (any, *jsonrpc.Error) {
+			var p struct {
+				Name           string `json:"name"`
+				WorkspacePath  string `json:"workspace_path"`
+				IdempotencyKey string `json:"idempotency_key"`
+			}
+			if err := json.Unmarshal(params, &p); err != nil {
+				return nil, jsonrpc.InvalidParams(err.Error())
+			}
+			if p.Name == "" || p.WorkspacePath == "" {
+				return nil, jsonrpc.InvalidParams("name and workspace_path are required")
+			}
+			sess, err := app.SessionCreate(ctx, p.Name, p.WorkspacePath, p.IdempotencyKey)
+			if err != nil {
+				return nil, appErr(err)
+			}
+			return dto.FromSession(sess), nil
+		}},
+		{Method: methods.SessionList, Handler: func(ctx context.Context, params json.RawMessage) (any, *jsonrpc.Error) {
+			var p struct {
+				Status          string `json:"status"`
+				Limit           int    `json:"limit"`
+				Kind            string `json:"kind"`
+				ParentSessionID string `json:"parent_session_id"`
+				WorkspacePath   string `json:"workspace_path"`
+			}
+			if len(params) > 0 {
+				if err := json.Unmarshal(params, &p); err != nil {
+					return nil, jsonrpc.InvalidParams(err.Error())
+				}
+			}
+			f := application.SessionFilter{Limit: p.Limit, Kind: p.Kind, ParentSessionID: p.ParentSessionID, WorkspacePath: p.WorkspacePath}
+			if p.Status != "" {
+				if _, err := session.ParseStatus(p.Status); err != nil {
+					return nil, jsonrpc.InvalidParams(err.Error())
+				}
+				f.Statuses = []string{strings.ToUpper(p.Status)}
+			}
+			if p.Kind != "" {
+				if _, err := session.ParseKind(p.Kind); err != nil {
+					return nil, jsonrpc.InvalidParams(err.Error())
+				}
+			}
+			list, err := app.SessionListFiltered(ctx, f)
+			if err != nil {
+				return nil, appErr(err)
+			}
+			out := make([]*dto.Session, 0, len(list))
+			for _, sess := range list {
+				out = append(out, dto.FromSession(sess))
+			}
+			return map[string]any{"sessions": out}, nil
+		}},
+		{Method: methods.SessionGet, Handler: func(ctx context.Context, params json.RawMessage) (any, *jsonrpc.Error) {
+			p, perr := sessionParams(params)
+			if perr != nil {
+				return nil, perr
+			}
+			sess, err := app.SessionGet(ctx, p.SessionID)
+			if err != nil {
+				return nil, appErr(err)
+			}
+			return dto.FromSession(sess), nil
+		}},
+		{Method: methods.SessionUpdate, Role: ctl, Session: SessionParam, Handler: func(ctx context.Context, params json.RawMessage) (any, *jsonrpc.Error) {
+			var p struct {
+				SessionID string            `json:"session_id"`
+				Name      string            `json:"name"`
+				Metadata  map[string]string `json:"metadata"`
+				Pause     *bool             `json:"pause"`
+			}
+			if err := json.Unmarshal(params, &p); err != nil {
+				return nil, jsonrpc.InvalidParams(err.Error())
+			}
+			var sess *session.Session
+			var err error
+			switch {
+			case p.Pause != nil:
+				sess, err = app.SessionPause(ctx, p.SessionID, !*p.Pause)
+			default:
+				sess, err = app.SessionUpdate(ctx, p.SessionID, p.Name, p.Metadata)
+			}
+			if err != nil {
+				return nil, appErr(err)
+			}
+			return dto.FromSession(sess), nil
+		}},
+		{Method: methods.SessionConfigure, Role: ctl, Session: SessionParam, Handler: func(ctx context.Context, params json.RawMessage) (any, *jsonrpc.Error) {
+			// Every field other than session_id is a configuration key;
+			// any key with a registered validator is accepted (the five
+			// core keys plus area keys). Strings are taken as is, null
+			// means "not given", other JSON values are passed to the
+			// validators as compact JSON text.
+			var raw map[string]json.RawMessage
+			if err := json.Unmarshal(params, &raw); err != nil {
+				return nil, jsonrpc.InvalidParams(err.Error())
+			}
+			var sessionID string
+			_ = json.Unmarshal(raw["session_id"], &sessionID)
+			known := app.ConfigKeys()
+			changes := map[string]string{}
+			for key, v := range raw {
+				if key == "session_id" || len(v) == 0 || string(v) == "null" {
+					continue
+				}
+				if !slices.Contains(known, key) {
+					return nil, jsonrpc.InvalidParams(fmt.Sprintf("unknown configuration key %q (accepted: %s)", key, strings.Join(known, ", ")))
+				}
+				var s string
+				if err := json.Unmarshal(v, &s); err == nil {
+					changes[key] = s
+					continue
+				}
+				var buf bytes.Buffer
+				if err := json.Compact(&buf, v); err != nil {
+					return nil, jsonrpc.InvalidParams(err.Error())
+				}
+				changes[key] = buf.String()
+			}
+			if len(changes) == 0 {
+				return nil, jsonrpc.InvalidParams("no configuration field given")
+			}
+			sess, err := app.SessionConfigure(ctx, sessionID, changes, clientOf(ctx))
+			if err != nil {
+				return nil, appErr(err)
+			}
+			return dto.FromSession(sess), nil
+		}},
+		{Method: methods.SessionArchive, Role: adm, Session: SessionParam, Handler: func(ctx context.Context, params json.RawMessage) (any, *jsonrpc.Error) {
+			p, perr := sessionParams(params)
+			if perr != nil {
+				return nil, perr
+			}
+			sess, err := app.SessionArchive(ctx, p.SessionID)
+			if err != nil {
+				return nil, appErr(err)
+			}
+			return dto.FromSession(sess), nil
+		}},
+		{Method: methods.SessionDelete, Role: adm, Session: SessionParam, Handler: func(ctx context.Context, params json.RawMessage) (any, *jsonrpc.Error) {
+			p, perr := sessionParams(params)
+			if perr != nil {
+				return nil, perr
+			}
+			if err := app.SessionDelete(ctx, p.SessionID); err != nil {
+				return nil, appErr(err)
+			}
+			return map[string]any{"deleted": true}, nil
+		}},
+		{Method: methods.SessionAttach, NoAttachment: true, Handler: func(ctx context.Context, params json.RawMessage) (any, *jsonrpc.Error) {
+			var p struct {
+				SessionID string `json:"session_id"`
+				ClientID  string `json:"client_id"`
+				Role      string `json:"role"`
+			}
+			if err := json.Unmarshal(params, &p); err != nil {
+				return nil, jsonrpc.InvalidParams(err.Error())
+			}
+			if p.Role == "" {
+				p.Role = string(attachment.Observer)
+			}
+			ci := connFrom(ctx)
+			if ci != nil && p.ClientID == "" {
+				p.ClientID = ci.ClientID()
+			}
+			if p.ClientID == "" {
+				return nil, jsonrpc.InvalidParams("client_id is required")
+			}
+			// Adopt the explicit protocol identity for the lifetime of the
+			// connection so later calls authorize against it.
+			if ci != nil && !ci.adopt(p.ClientID) && ci.ClientID() != p.ClientID {
+				return nil, jsonrpc.Conflict("connection already bound to client " + ci.ClientID())
+			}
+			att, err := app.SessionAttach(ctx, p.SessionID, p.ClientID, p.Role, transportRole(ci))
+			if err != nil {
+				return nil, appErr(err)
+			}
+			return dto.FromAttachment(att), nil
+		}},
+		{Method: methods.SessionDetach, NoAttachment: true, Handler: func(ctx context.Context, params json.RawMessage) (any, *jsonrpc.Error) {
+			var p struct {
+				SessionID string `json:"session_id"`
+				ClientID  string `json:"client_id"`
+			}
+			if err := json.Unmarshal(params, &p); err != nil {
+				return nil, jsonrpc.InvalidParams(err.Error())
+			}
+			ci := connFrom(ctx)
+			if ci != nil && p.ClientID == "" {
+				p.ClientID = ci.ClientID()
+			}
+			ok, err := app.SessionDetach(ctx, p.SessionID, p.ClientID)
+			if err != nil {
+				return nil, appErr(err)
+			}
+			return map[string]any{"detached": ok}, nil
+		}},
+
+		// --- turns ---
+		{Method: methods.TurnSubmit, Role: ctl, Session: SessionParam, Handler: func(ctx context.Context, params json.RawMessage) (any, *jsonrpc.Error) {
+			var p struct {
+				SessionID      string `json:"session_id"`
+				Input          string `json:"input"`
+				IdempotencyKey string `json:"idempotency_key"`
+				Queue          bool   `json:"queue"`
+			}
+			if err := json.Unmarshal(params, &p); err != nil {
+				return nil, jsonrpc.InvalidParams(err.Error())
+			}
+			if strings.TrimSpace(p.Input) == "" {
+				return nil, jsonrpc.InvalidParams("input is required")
+			}
+			tr, err := app.TurnSubmitWith(ctx, application.SubmitOptions{
+				SessionID: p.SessionID, Input: p.Input, IdempotencyKey: p.IdempotencyKey,
+				Queue: p.Queue, Source: application.SourceUser,
+			})
+			if err != nil {
+				return nil, appErr(err)
+			}
+			return dto.FromTurn(tr), nil
+		}},
+		{Method: methods.TurnCancel, Role: ctl, Session: SessionFromTurn, Handler: func(ctx context.Context, params json.RawMessage) (any, *jsonrpc.Error) {
+			var p struct {
+				SessionID string `json:"session_id"`
+				TurnID    string `json:"turn_id"`
+			}
+			if err := json.Unmarshal(params, &p); err != nil {
+				return nil, jsonrpc.InvalidParams(err.Error())
+			}
+			if p.SessionID == "" {
+				sid, rerr := SessionFromTurn(ctx, s, params)
+				if rerr != nil {
+					return nil, rerr
+				}
+				p.SessionID = sid
+			}
+			tr, err := app.TurnCancel(ctx, p.SessionID, p.TurnID)
+			if err != nil {
+				return nil, appErr(err)
+			}
+			return dto.FromTurn(tr), nil
+		}},
+		{Method: methods.TurnGet, Handler: func(ctx context.Context, params json.RawMessage) (any, *jsonrpc.Error) {
+			var p struct {
+				SessionID string `json:"session_id"`
+				TurnID    string `json:"turn_id"`
+			}
+			if err := json.Unmarshal(params, &p); err != nil {
+				return nil, jsonrpc.InvalidParams(err.Error())
+			}
+			tr, err := app.TurnGet(ctx, p.SessionID, p.TurnID)
+			if err != nil {
+				return nil, appErr(err)
+			}
+			return dto.FromTurn(tr), nil
+		}},
+		{Method: methods.TurnList, Handler: func(ctx context.Context, params json.RawMessage) (any, *jsonrpc.Error) {
+			p, perr := sessionParams(params)
+			if perr != nil {
+				return nil, perr
+			}
+			list, err := app.TurnList(ctx, p.SessionID, p.Limit)
+			if err != nil {
+				return nil, jsonrpc.InternalError(err.Error())
+			}
+			return map[string]any{"turns": dto.FromTurns(list)}, nil
+		}},
+		{Method: methods.TurnQueueList, Handler: func(ctx context.Context, params json.RawMessage) (any, *jsonrpc.Error) {
+			p, perr := sessionParams(params)
+			if perr != nil {
+				return nil, perr
+			}
+			list, err := app.TurnQueueList(ctx, p.SessionID)
+			if err != nil {
+				return nil, appErr(err)
+			}
+			return map[string]any{"turns": dto.FromTurns(list)}, nil
+		}},
+		{Method: methods.TurnQueueRemove, Role: ctl, Session: SessionFromTurn, Handler: func(ctx context.Context, params json.RawMessage) (any, *jsonrpc.Error) {
+			var p struct {
+				TurnID string `json:"turn_id"`
+			}
+			if err := json.Unmarshal(params, &p); err != nil {
+				return nil, jsonrpc.InvalidParams(err.Error())
+			}
+			if p.TurnID == "" {
+				return nil, jsonrpc.InvalidParams("turn_id is required")
+			}
+			tr, err := app.TurnQueueRemove(ctx, p.TurnID)
+			if err != nil {
+				return nil, appErr(err)
+			}
+			return dto.FromTurn(tr), nil
+		}},
+
+		// --- conversation ---
+		{Method: methods.ConversationList, Handler: func(ctx context.Context, params json.RawMessage) (any, *jsonrpc.Error) {
+			var p struct {
+				SessionID string `json:"session_id"`
+				AfterSeq  int64  `json:"after_seq"`
+				Limit     int    `json:"limit"`
+			}
+			if err := json.Unmarshal(params, &p); err != nil {
+				return nil, jsonrpc.InvalidParams(err.Error())
+			}
+			items, err := app.ConversationList(ctx, p.SessionID, p.AfterSeq, p.Limit)
+			if err != nil {
+				return nil, jsonrpc.InternalError(err.Error())
+			}
+			return map[string]any{"items": dto.FromItems(items)}, nil
+		}},
+		{Method: methods.ConversationGet, Handler: func(ctx context.Context, params json.RawMessage) (any, *jsonrpc.Error) {
+			var p struct {
+				ItemID string `json:"item_id"`
+			}
+			if err := json.Unmarshal(params, &p); err != nil {
+				return nil, jsonrpc.InvalidParams(err.Error())
+			}
+			it, err := app.ConversationGet(ctx, p.ItemID)
+			if err != nil {
+				return nil, appErr(err)
+			}
+			return dto.FromItem(it), nil
+		}},
+		{Method: methods.ConversationHistory, Handler: func(ctx context.Context, params json.RawMessage) (any, *jsonrpc.Error) {
+			p, perr := sessionParams(params)
+			if perr != nil {
+				return nil, perr
+			}
+			items, err := app.ConversationList(ctx, p.SessionID, 0, 0)
+			if err != nil {
+				return nil, jsonrpc.InternalError(err.Error())
+			}
+			return map[string]any{"items": dto.FromItems(items)}, nil
+		}},
+
+		// --- events ---
+		{Method: methods.EventsSubscribe, Handler: func(ctx context.Context, params json.RawMessage) (any, *jsonrpc.Error) {
+			var p struct {
+				SessionID string `json:"session_id"`
+				Cursor    int64  `json:"cursor"`
+				Buffer    int    `json:"buffer"`
+			}
+			if err := json.Unmarshal(params, &p); err != nil {
+				return nil, jsonrpc.InvalidParams(err.Error())
+			}
+			ci := connFrom(ctx)
+			if ci == nil {
+				// HTTP transport: no live push; return the current page and
+				// cursor so clients can poll events.replay (documented).
+				envs, latest, err := s.replayPage(ctx, p.SessionID, p.Cursor, 256)
+				if err != nil {
+					return nil, err
+				}
+				return map[string]any{"subscription_id": uint64(0), "events": envs, "cursor": latest}, nil
+			}
+			subID, cursor, err := s.subscribe(ctx, ci, p.SessionID, p.Cursor, p.Buffer)
+			if err != nil {
+				return nil, appErr(err)
+			}
+			return map[string]any{"subscription_id": subID, "cursor": cursor}, nil
+		}},
+		{Method: methods.EventsUnsubscribe, Handler: func(ctx context.Context, params json.RawMessage) (any, *jsonrpc.Error) {
+			var p struct {
+				SubscriptionID uint64 `json:"subscription_id"`
+			}
+			if err := json.Unmarshal(params, &p); err != nil {
+				return nil, jsonrpc.InvalidParams(err.Error())
+			}
+			ci := connFrom(ctx)
+			if ci == nil {
+				return nil, jsonrpc.InvalidParams("subscriptions require a streaming transport")
+			}
+			if !ci.unsubscribe(p.SubscriptionID) {
+				return nil, jsonrpc.NotFound("unknown subscription")
+			}
+			return map[string]any{"unsubscribed": true}, nil
+		}},
+		{Method: methods.EventsReplay, Handler: func(ctx context.Context, params json.RawMessage) (any, *jsonrpc.Error) {
+			var p struct {
+				SessionID string   `json:"session_id"`
+				After     int64    `json:"after"`
+				Limit     int      `json:"limit"`
+				Types     []string `json:"types"`
+			}
+			if err := json.Unmarshal(params, &p); err != nil {
+				return nil, jsonrpc.InvalidParams(err.Error())
+			}
+			envs, latest, rerr := s.replayPage(ctx, p.SessionID, p.After, p.Limit, p.Types...)
+			if rerr != nil {
+				return nil, rerr
+			}
+			// events.replay returns raw envelopes (client-side gap detection
+			// relies on the sequence field).
+			list := make([]events.Envelope, 0, len(envs))
+			for _, f := range envs {
+				list = append(list, f.Envelope)
+			}
+			return map[string]any{"events": list, "cursor": latest}, nil
+		}},
+		{Method: methods.EventsLatest, Handler: func(ctx context.Context, params json.RawMessage) (any, *jsonrpc.Error) {
+			p, perr := sessionParams(params)
+			if perr != nil {
+				return nil, perr
+			}
+			seq, exists, err := app.EventsLatest(ctx, p.SessionID)
+			if err != nil {
+				return nil, jsonrpc.InternalError(err.Error())
+			}
+			return map[string]any{"sequence": seq, "exists": exists}, nil
+		}},
+
+		// --- permissions ---
+		{Method: methods.PermissionList, Handler: func(ctx context.Context, params json.RawMessage) (any, *jsonrpc.Error) {
+			var p struct {
+				SessionID string `json:"session_id"`
+				State     string `json:"state"`
+			}
+			if len(params) > 0 {
+				if err := json.Unmarshal(params, &p); err != nil {
+					return nil, jsonrpc.InvalidParams(err.Error())
+				}
+			}
+			if p.State != "" {
+				if _, err := permission.ParseState(p.State); err != nil {
+					return nil, jsonrpc.InvalidParams(err.Error())
+				}
+				p.State = strings.ToUpper(p.State)
+			}
+			list, err := app.ApprovalsList(ctx, p.SessionID, p.State)
+			if err != nil {
+				return nil, jsonrpc.InternalError(err.Error())
+			}
+			return map[string]any{"approvals": dto.FromApprovals(list)}, nil
+		}},
+		{Method: methods.PermissionGet, Handler: func(ctx context.Context, params json.RawMessage) (any, *jsonrpc.Error) {
+			var p struct {
+				ApprovalID string `json:"approval_id"`
+			}
+			if err := json.Unmarshal(params, &p); err != nil {
+				return nil, jsonrpc.InvalidParams(err.Error())
+			}
+			a, err := app.ApprovalGet(ctx, p.ApprovalID)
+			if err != nil {
+				return nil, appErr(err)
+			}
+			return dto.FromApproval(a), nil
+		}},
+		{Method: methods.PermissionApprove, Role: apr, Session: SessionFromApproval, Handler: decideHandler(app, true)},
+		{Method: methods.PermissionDeny, Role: apr, Session: SessionFromApproval, Handler: decideHandler(app, false)},
+
+		// --- workers ---
+		{Method: methods.WorkerList, Handler: func(ctx context.Context, _ json.RawMessage) (any, *jsonrpc.Error) {
+			list, err := app.WorkersList(ctx)
+			if err != nil {
+				return nil, jsonrpc.InternalError(err.Error())
+			}
+			return map[string]any{"workers": dto.FromWorkers(list)}, nil
+		}},
+		{Method: methods.WorkerGet, Handler: func(ctx context.Context, params json.RawMessage) (any, *jsonrpc.Error) {
+			var p struct {
+				WorkerID string `json:"worker_id"`
+			}
+			if err := json.Unmarshal(params, &p); err != nil {
+				return nil, jsonrpc.InvalidParams(err.Error())
+			}
+			w, err := app.WorkerGet(ctx, p.WorkerID)
+			if err != nil {
+				return nil, appErr(err)
+			}
+			return dto.FromWorker(w), nil
+		}},
+		// worker.cancel stops a turn's execution: it needs the same
+		// controller attachment as turn.cancel (previously unauthenticated
+		// at the attachment level).
+		{Method: methods.WorkerCancel, Role: ctl, Session: SessionFromExecution, Handler: func(ctx context.Context, params json.RawMessage) (any, *jsonrpc.Error) {
+			var p struct {
+				ExecutionID string `json:"execution_id"`
+			}
+			if err := json.Unmarshal(params, &p); err != nil {
+				return nil, jsonrpc.InvalidParams(err.Error())
+			}
+			ok, err := app.ExecutionCancel(ctx, p.ExecutionID)
+			if err != nil {
+				return nil, jsonrpc.InternalError(err.Error())
+			}
+			return map[string]any{"cancelled": ok}, nil
+		}},
+
+		// --- tools ---
+		{Method: methods.ToolsList, Handler: func(_ context.Context, _ json.RawMessage) (any, *jsonrpc.Error) {
+			return map[string]any{"tools": dto.FromToolDefs(app.ToolsDefinitions())}, nil
+		}},
+		{Method: methods.ToolsGet, Handler: func(_ context.Context, params json.RawMessage) (any, *jsonrpc.Error) {
+			var p struct {
+				Name string `json:"name"`
+			}
+			if err := json.Unmarshal(params, &p); err != nil {
+				return nil, jsonrpc.InvalidParams(err.Error())
+			}
+			d, ok := app.ToolDefinition(p.Name)
+			if !ok {
+				return nil, jsonrpc.NotFound("unknown tool " + p.Name)
+			}
+			return dto.FromToolDef(d), nil
+		}},
+
+		// --- runtime ---
+		{Method: methods.RuntimeHealth, Handler: func(ctx context.Context, _ json.RawMessage) (any, *jsonrpc.Error) {
+			h, err := app.RuntimeHealth(ctx)
+			if err != nil {
+				return nil, jsonrpc.InternalError(err.Error())
+			}
+			return h, nil
+		}},
+		{Method: methods.RuntimeStatus, Handler: func(ctx context.Context, _ json.RawMessage) (any, *jsonrpc.Error) {
+			st, err := app.RuntimeStatus(ctx)
+			if err != nil {
+				return nil, jsonrpc.InternalError(err.Error())
+			}
+			return st, nil
+		}},
+		// runtime.shutdown flags the daemon; the daemon main loop observes
+		// Services.ShutdownRequested and runs the graceful stop (B17).
+		{Method: methods.RuntimeShutdown, Transport: adm, Handler: func(ctx context.Context, _ json.RawMessage) (any, *jsonrpc.Error) {
+			app.Shutdown()
+			return map[string]any{"shutting_down": true}, nil
+		}},
+		{Method: methods.RuntimeCapabilities, Handler: func(_ context.Context, _ json.RawMessage) (any, *jsonrpc.Error) {
+			return map[string]any{
+				"protocol_version": methods.ProtocolVersion,
+				"version":          version.String(),
+				"methods":          s.reg.Names(),
+				"transports":       []string{"unix", "http", "ws"},
+				"roles":            []string{"observer", "controller", "approver", "admin"},
+				"permission_modes": app.PermissionModes(),
+				"effort_levels":    app.EffortLevels(),
+				"features":         Features(),
+			}, nil
+		}},
+	}
+	return routes
+}
+
+func decideHandler(app *application.Services, approved bool) methods.Handler {
+	return func(ctx context.Context, params json.RawMessage) (any, *jsonrpc.Error) {
+		var p struct {
+			ApprovalID string `json:"approval_id"`
+			Note       string `json:"note"`
+		}
+		if err := json.Unmarshal(params, &p); err != nil {
+			return nil, jsonrpc.InvalidParams(err.Error())
+		}
+		a, err := app.ApprovalDecide(ctx, p.ApprovalID, clientOf(ctx), approved, p.Note)
+		if err != nil {
+			return nil, appErr(err)
+		}
+		return dto.FromApproval(a), nil
+	}
+}
+
+// clientOf names the requesting client for audit fields.
+func clientOf(ctx context.Context) string {
+	if ci := connFrom(ctx); ci != nil {
+		return ci.ClientID()
+	}
+	return "approver"
+}
+
+// sessionParams decodes {session_id, limit?} params.
+func sessionParams(params json.RawMessage) (*struct {
+	SessionID string `json:"session_id"`
+	Limit     int    `json:"limit"`
+}, *jsonrpc.Error) {
+	var p struct {
+		SessionID string `json:"session_id"`
+		Limit     int    `json:"limit"`
+	}
+	if err := json.Unmarshal(params, &p); err != nil {
+		return nil, jsonrpc.InvalidParams(err.Error())
+	}
+	if p.SessionID == "" {
+		return nil, jsonrpc.InvalidParams("session_id is required")
+	}
+	return &p, nil
+}
+
+// appErr maps application errors onto protocol errors.
+func appErr(err error) *jsonrpc.Error {
+	var coded *application.CodedError
+	if errors.As(err, &coded) {
+		return &jsonrpc.Error{Code: coded.Code, Message: coded.Message, Data: coded.Data}
+	}
+	switch {
+	case errors.Is(err, application.ErrNotFound):
+		return jsonrpc.NotFound(err.Error())
+	case errors.Is(err, application.ErrConflict):
+		return jsonrpc.Conflict(err.Error())
+	case errors.Is(err, application.ErrInvalidConfig):
+		return jsonrpc.InvalidParams(err.Error())
+	case errors.Is(err, context.DeadlineExceeded):
+		return jsonrpc.Timeout(err.Error())
+	case errors.Is(err, context.Canceled):
+		return jsonrpc.InternalError(err.Error())
+	default:
+		return jsonrpc.InternalError(err.Error())
+	}
+}
+
+// transportRole resolves the connection's transport role.
+func transportRole(ci *ConnInfo) attachment.Role {
+	if ci == nil {
+		return attachment.Observer
+	}
+	return ci.Role()
+}

@@ -5,7 +5,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -19,9 +21,7 @@ import (
 	"github.com/sxh-io/sxh/internal/domain/turn"
 	eventspkg "github.com/sxh-io/sxh/internal/events"
 	"github.com/sxh-io/sxh/internal/events/replay"
-	"github.com/sxh-io/sxh/internal/runtime/agent"
-	"github.com/sxh-io/sxh/internal/tools"
-	"github.com/sxh-io/sxh/internal/tools/builtin"
+	"github.com/sxh-io/sxh/internal/storage/sqlite"
 	"github.com/sxh-io/sxh/internal/workers"
 	"github.com/sxh-io/sxh/internal/workspace"
 )
@@ -55,6 +55,13 @@ type Services struct {
 
 	start    time.Time
 	shutdown atomic.Bool
+	// shutdownCh is closed (once) by Shutdown so the daemon main loop can
+	// stop gracefully on runtime.shutdown (B17).
+	shutdownCh   chan struct{}
+	shutdownOnce sync.Once
+
+	// Extension seams (see extensions.go and modules.go).
+	ext extensions
 
 	// execCtx is the daemon-scoped execution context: jobs live on it, not
 	// on the protocol request that submitted them. It is cancelled by
@@ -74,15 +81,54 @@ func (s *Services) Dispatcher() DispatcherX   { return s.dispatch }
 func (s *Services) Workers() *workers.Manager { return s.workers }
 func (s *Services) Perms() PermsX             { return s.perms }
 func (s *Services) Uptime() time.Duration     { return time.Since(s.start) }
-func (s *Services) Shutdown()                 { s.shutdown.Store(true) }
 func (s *Services) ShuttingDown() bool        { return s.shutdown.Load() }
-func (s *Services) EventStore() eventStoreX   { return s.repos.EventStore }
+
+// Shutdown marks the daemon as shutting down: new protocol requests are
+// rejected and ShutdownRequested fires. Close performs the actual
+// teardown.
+func (s *Services) Shutdown() {
+	s.shutdown.Store(true)
+	s.shutdownOnce.Do(func() {
+		if s.shutdownCh != nil {
+			close(s.shutdownCh)
+		}
+	})
+}
+
+// ShutdownRequested is closed once Shutdown has been called (for example
+// by runtime.shutdown); the daemon's main loop selects on it next to OS
+// signals and then runs the graceful-close sequence (B17).
+func (s *Services) ShutdownRequested() <-chan struct{} { return s.shutdownCh }
+func (s *Services) EventStore() eventStoreX            { return s.repos.EventStore }
 func (s *Services) OutboxStats(ctx context.Context) (outboxStatsX, error) {
 	return s.repos.Outbox.Stats(ctx)
 }
 
-// SessionCreate creates a session (idempotent by key).
+// SessionCreate creates a primary session (idempotent by key).
 func (s *Services) SessionCreate(ctx context.Context, name, workspacePath, idemKey string) (*session.Session, error) {
+	return s.SessionCreateWith(ctx, CreateOptions{Name: name, WorkspacePath: workspacePath, IdempotencyKey: idemKey})
+}
+
+// CreateOptions configures SessionCreateWith.
+type CreateOptions struct {
+	Name           string
+	WorkspacePath  string
+	IdempotencyKey string
+	// Lineage marks forks and subagent sessions (zero value: primary).
+	// Phase 0 only records it; fork/subagent behaviour belongs to later
+	// workstreams.
+	Lineage session.Lineage
+	// Config seeds the session configuration (provider, model, ...).
+	Config map[string]string
+	// Metadata seeds free-form session metadata.
+	Metadata map[string]string
+}
+
+// SessionCreateWith creates a session with lineage and initial
+// configuration. The durable session.created payload carries the lineage
+// fields.
+func (s *Services) SessionCreateWith(ctx context.Context, opts CreateOptions) (*session.Session, error) {
+	idemKey := opts.IdempotencyKey
 	if idemKey != "" {
 		if raw, ok, err := s.repos.Idempotency.GetResultTx(ctx, s.db.SQL(), "session.create", idemKey); err == nil && ok {
 			if existing, err := s.repos.Sessions.GetTx(ctx, s.db.SQL(), raw); err == nil {
@@ -90,13 +136,33 @@ func (s *Services) SessionCreate(ctx context.Context, name, workspacePath, idemK
 			}
 		}
 	}
-	ws, err := workspace.New(workspacePath)
+	ws, err := workspace.New(opts.WorkspacePath)
 	if err != nil {
 		return nil, fmt.Errorf("session create: %w", err)
 	}
-	sess := session.New(name, ws.Root())
+	checked := opts
+	checked.WorkspacePath = ws.Root()
+	if err := s.runSessionCreateChecks(ctx, checked); err != nil {
+		return nil, fmt.Errorf("session create: %w", err)
+	}
+	sess := session.New(opts.Name, ws.Root())
+	if opts.Lineage.Kind != "" {
+		sess.Lineage = opts.Lineage
+	}
+	for k, v := range opts.Config {
+		sess.Config[k] = v
+	}
+	for k, v := range opts.Metadata {
+		sess.Metadata[k] = v
+	}
 	if err := sess.Validate(); err != nil {
 		return nil, err
+	}
+	payload := map[string]any{
+		"session_id": sess.ID, "status": sess.Status.String(), "name": sess.Name,
+		"workspace_path": sess.WorkspacePath, "kind": string(sess.Kind),
+		"parent_session_id": sess.ParentSessionID, "parent_turn_id": sess.ParentTurnID,
+		"parent_call_id": sess.ParentCallID, "forked_from_turn_id": sess.ForkedFromTurnID,
 	}
 	if _, err := s.events.Commit(ctx, sess.ID, func(tx *sqlTx) error {
 		if err := s.repos.Sessions.InsertTx(ctx, tx, sess); err != nil {
@@ -106,13 +172,33 @@ func (s *Services) SessionCreate(ctx context.Context, name, workspacePath, idemK
 			return s.repos.Idempotency.PutTx(ctx, tx, "session.create", idemKey, sess.ID, 24*time.Hour)
 		}
 		return nil
-	}, evm(event.SessionCreated, map[string]any{"session_id": sess.ID, "status": sess.Status.String()})); err != nil {
+	}, evm(event.SessionCreated, payload)); err != nil {
 		return nil, err
 	}
 	if err := s.EnsureSessionActor(sess.ID); err != nil {
 		return nil, err
 	}
 	return sess, nil
+}
+
+// SessionFilter selects sessions for SessionListFiltered.
+type SessionFilter = sqlite.SessionFilter
+
+// SessionListFiltered lists sessions by status, kind, parent and
+// workspace, most recent first.
+func (s *Services) SessionListFiltered(ctx context.Context, f SessionFilter) ([]*session.Session, error) {
+	if f.Kind != "" {
+		if _, err := session.ParseKind(f.Kind); err != nil {
+			return nil, err
+		}
+	}
+	if f.WorkspacePath != "" {
+		// Stored roots are absolute and cleaned (workspace.New).
+		if abs, err := filepath.Abs(f.WorkspacePath); err == nil {
+			f.WorkspacePath = filepath.Clean(abs)
+		}
+	}
+	return s.repos.Sessions.ListFilteredTx(ctx, s.db.SQL(), f)
 }
 
 // SessionGet loads one session.
@@ -253,147 +339,6 @@ func (s *Services) SessionAttachments(ctx context.Context, sessionID string) ([]
 	return s.repos.Attachments.ActiveBySessionTx(ctx, s.db.SQL(), sessionID)
 }
 
-// TurnSubmit creates a turn, starts it through the session actor and hands
-// execution to a worker. Idempotent by key.
-func (s *Services) TurnSubmit(ctx context.Context, sessionID, input, idemKey string) (*turn.Turn, error) {
-	sess, err := s.SessionGet(ctx, sessionID)
-	if err != nil {
-		return nil, err
-	}
-	if sess.Status.Terminal() || sess.Status == session.Paused {
-		return nil, fmt.Errorf("%w: session %s is %s", ErrConflict, sess.ID, sess.Status)
-	}
-	if idemKey != "" {
-		if raw, ok, err := s.repos.Idempotency.GetResultTx(ctx, s.db.SQL(), "turn.submit:"+sessionID, idemKey); err == nil && ok {
-			if tr, err := s.repos.Turns.GetTx(ctx, s.db.SQL(), raw); err == nil {
-				return tr, nil
-			}
-		}
-	}
-	tr := turn.New(sessionID, input)
-	if err := tr.Validate(); err != nil {
-		return nil, err
-	}
-	item, err := conversation.NewUserMessage(sessionID, tr.ID, input)
-	if err != nil {
-		return nil, err
-	}
-	if _, err := s.events.Commit(ctx, sessionID, func(tx *sqlTx) error {
-		if err := s.repos.Turns.InsertTx(ctx, tx, tr); err != nil {
-			return err
-		}
-		if err := s.repos.Items.AppendTx(ctx, tx, item); err != nil {
-			return err
-		}
-		if idemKey != "" {
-			return s.repos.Idempotency.PutTx(ctx, tx, "turn.submit:"+sessionID, idemKey, tr.ID, 24*time.Hour)
-		}
-		return nil
-	}, evm(event.MessageCreated, map[string]any{"item_id": item.ID, "turn_id": tr.ID, "type": string(conversation.UserMessage)})); err != nil {
-		return nil, err
-	}
-	if err := s.EnsureSessionActor(sessionID); err != nil {
-		return nil, err
-	}
-	// Serialize the start through the session actor.
-	if _, err := s.askActor(ctx, sessionID, msgStartTurn{TurnID: tr.ID, ExecutionID: tr.ID}); err != nil {
-		return nil, err
-	}
-	if err := s.startExecution(ctx, sess, tr); err != nil {
-		_, _ = s.askActor(ctx, sessionID, msgFinishTurn{TurnID: tr.ID, Status: turn.Failed, Err: err.Error()})
-		return nil, err
-	}
-	return s.repos.Turns.GetTx(ctx, s.db.SQL(), tr.ID)
-}
-
-// startExecution hands the agent loop to the worker layer.
-func (s *Services) startExecution(ctx context.Context, sess *session.Session, tr *turn.Turn) error {
-	provName := sess.Config["provider"]
-	if provName == "" {
-		provName = s.provReg.DefaultName()
-	}
-	prov, err := s.provReg.Get(provName)
-	if err != nil {
-		return err
-	}
-	model := sess.Config["model"]
-	if model == "" {
-		model = s.providerModel(provName)
-	}
-	ws, err := workspace.New(sess.WorkspacePath)
-	if err != nil {
-		return err
-	}
-	reg, err := builtin.RegistryFor(ws, builtin.ShellConfig{
-		Timeout:        s.shellTimeout,
-		MaxOutputBytes: int64(s.maxOutputBytes),
-	})
-	if err != nil {
-		return err
-	}
-	executor := tools.NewExecutor(reg, s.perms, s.toolTimeout, s.log, s.metrics)
-	executor.Audit = s.events.Audit
-
-	loop := agent.New(prov, provName, reg, executor, s.events, artifactSink{svc: s}, agent.Config{
-		MaxIterations: s.maxIterations,
-		RetryAttempts: 2,
-		RetryBackoff:  300 * time.Millisecond,
-		MaxOutput:     s.maxOutputBytes,
-	}, s.log)
-
-	job := func(jobCtx context.Context, _ workers.Lease) error {
-		final, runErr := loop.Run(jobCtx, agent.TurnRequest{
-			SessionID:     sess.ID,
-			TurnID:        tr.ID,
-			WorkspacePath: sess.WorkspacePath,
-			Model:         model,
-			SystemPrompt:  sess.Config["system_prompt"],
-		})
-		status := turn.Completed
-		errMsg := ""
-		result := final
-		switch {
-		case runErr == nil:
-		case jobCtx.Err() != nil && s.shutdown.Load():
-			status, errMsg = turn.Interrupted, "daemon shutdown"
-		case jobCtx.Err() != nil:
-			status, errMsg = turn.Cancelled, "cancelled"
-		default:
-			status, errMsg = turn.Failed, runErr.Error()
-			result = ""
-		}
-		// Fire-and-forget back to the session actor; never block the worker.
-		req := message.NewRequest(msgFinishTurn{TurnID: tr.ID, Status: status, Result: result, Err: errMsg})
-		tctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		defer cancel()
-		_ = s.engine.Tell(tctx, sessionActorID(sess.ID), req)
-		return nil
-	}
-	return s.workers.Submit(s.execCtx, tr.ID, job)
-}
-
-// TurnCancel cancels a running turn via the session actor.
-func (s *Services) TurnCancel(ctx context.Context, sessionID, turnID string) (*turn.Turn, error) {
-	tr, err := s.repos.Turns.GetTx(ctx, s.db.SQL(), turnID)
-	if err != nil || tr.SessionID != sessionID {
-		return nil, ErrNotFound
-	}
-	if tr.Status == turn.Pending {
-		if err := tr.Transition(turn.Cancelled); err == nil {
-			if _, err := s.events.Commit(ctx, sessionID, func(tx *sqlTx) error {
-				return s.repos.Turns.UpdateTx(ctx, tx, tr)
-			}, turnFinishedEvent(tr)); err != nil {
-				return nil, err
-			}
-		}
-		return tr, nil
-	}
-	if _, err := s.askActor(ctx, sessionID, msgCancelTurn{TurnID: turnID}); err != nil {
-		return nil, err
-	}
-	return s.repos.Turns.GetTx(ctx, s.db.SQL(), turnID)
-}
-
 // TurnGet loads one turn.
 func (s *Services) TurnGet(ctx context.Context, sessionID, turnID string) (*turn.Turn, error) {
 	tr, err := s.repos.Turns.GetTx(ctx, s.db.SQL(), turnID)
@@ -476,9 +421,32 @@ func (s *Services) askActor(ctx context.Context, sessionID string, payload messa
 	if err := s.EnsureSessionActor(sessionID); err != nil {
 		return nil, err
 	}
-	actx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	return s.askActorWithin(ctx, sessionID, payload, askTimeout)
+}
+
+// askTimeout bounds an ordinary session-actor Ask.
+const askTimeout = 10 * time.Second
+
+// askActorWithin is askActor with an explicit timeout.
+func (s *Services) askActorWithin(ctx context.Context, sessionID string, payload message.Message, d time.Duration) (any, error) {
+	if err := s.EnsureSessionActor(sessionID); err != nil {
+		return nil, err
+	}
+	actx, cancel := context.WithTimeout(ctx, d)
 	defer cancel()
 	return s.engine.Ask(actx, sessionActorID(sessionID), payload)
+}
+
+// turnStartAskTimeout is the Ask timeout of commands that may start a
+// turn: turn-start hooks run on the actor within TurnStartHookTimeout.
+func (s *Services) turnStartAskTimeout() time.Duration {
+	s.ext.mu.RLock()
+	n := len(s.ext.turnStart)
+	s.ext.mu.RUnlock()
+	if n == 0 {
+		return askTimeout
+	}
+	return askTimeout + TurnStartHookTimeout
 }
 
 // transitionTurnForApproval is the permissions turn hook: it moves the
