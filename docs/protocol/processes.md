@@ -209,9 +209,13 @@ queued (`turn.queued`) behind a running turn. Their `Turn.source` and
 ## Notices (never a turn)
 
 Some facts must reach the agent but must not cost a model turn. They are
-stored durably and delivered as **additional context** (a `context`
-item, `source: "procs"`) of the session's **next user-initiated turn**
-(`source: "user"`), each exactly once:
+stored durably (table `agent_notices`) and delivered as **additional
+context** of the session's **next user-initiated turn** (`source:
+"user"`), each exactly once: one `context` conversation item
+(`{text, source: "turn_start_hook"}`) whose text starts with
+`[sxh notices held since your last turn]`, followed by the notices
+separated by blank lines. Turns of other sources (monitor, schedule,
+system) never take them.
 
 - a user stopped an agent-started process (`process.stop`) or any
   monitor (`monitor.stop`);
