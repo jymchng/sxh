@@ -1,0 +1,403 @@
+package app
+
+import (
+	"encoding/json"
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+
+	"github.com/sxh-io/sxh/internal/tui/daemonlink"
+	"github.com/sxh-io/sxh/internal/tui/state"
+)
+
+func ok(any) func(map[string]any) (any, error) {
+	return func(map[string]any) (any, error) { return map[string]any{}, nil }
+}
+
+// toast is the current toast (the footer drops a toast too long to fit
+// beside its first segment).
+func (f *fixture) toast() string { return f.m.toasts.Current(f.m.now) }
+
+// ---- queue take-back and send now (COMP-29/30) ----
+
+func TestTakeBackDaemonQueuedTurns(t *testing.T) {
+	link := newScriptLink("turn_queue")
+	link.on("turn.queue.remove", ok(nil))
+	f := newFixtureWith(t, fixtureOpts{link: link})
+	f.turnStarted("t1", "work")
+	f.turnQueued("q1", "fix a")
+	f.turnQueued("q2", "fix b")
+	if scr := f.screen(); !strings.Contains(scr, "Press up to edit queued messages") || !strings.Contains(scr, "fix b") {
+		t.Fatalf("queued view:\n%s", scr)
+	}
+	f.key("up")
+	if v := f.m.comp.Value(); v != "fix a\nfix b" {
+		t.Fatalf("draft after take-back = %q", v)
+	}
+	calls := link.callsTo("turn.queue.remove")
+	if len(calls) != 2 || calls[0].params["turn_id"] != "q1" || calls[1].params["turn_id"] != "q2" {
+		t.Fatalf("turn.queue.remove calls = %+v", calls)
+	}
+	// Up on a non-empty composer is ordinary editing again.
+	f.key("up")
+	if v := f.m.comp.Value(); v != "fix a\nfix b" {
+		t.Fatalf("second up changed the draft: %q", v)
+	}
+}
+
+func TestTakeBackLocalQueue(t *testing.T) {
+	f := newFixtureWith(t, fixtureOpts{noConnect: true})
+	f.typeText("one")
+	f.key("enter")
+	f.typeText("two")
+	f.key("enter")
+	f.key("up")
+	if v := f.m.comp.Value(); v != "one\ntwo" || len(f.m.queue) != 0 {
+		t.Fatalf("draft %q queue %v", v, f.m.queue)
+	}
+}
+
+func TestSendNowGatedAndSteer(t *testing.T) {
+	f := newFixtureWith(t, fixtureOpts{})
+	f.turnStarted("t1", "work")
+	f.typeText("go left")
+	f.key("alt+s")
+	if !strings.Contains(f.toast(), "needs sxhd support (turn_steer)") || f.m.comp.Value() != "go left" {
+		t.Fatalf("ungated send now:\n%s", f.screen())
+	}
+
+	link := newScriptLink("turn_queue", "turn_steer")
+	link.on("turn.steer", ok(nil))
+	link.on("turn.queue.remove", ok(nil))
+	f = newFixtureWith(t, fixtureOpts{link: link})
+	f.turnStarted("t1", "work")
+	f.turnQueued("q1", "and tests")
+	if !strings.Contains(f.screen(), "to send now") {
+		t.Fatalf("no send-now hint:\n%s", f.screen())
+	}
+	f.key("alt+s") // empty draft: the queued prompts go
+	calls := link.callsTo("turn.steer")
+	if len(calls) != 1 || calls[0].params["input"] != "and tests" || calls[0].params["turn_id"] != "t1" {
+		t.Fatalf("turn.steer = %+v", calls)
+	}
+	if rm := link.callsTo("turn.queue.remove"); len(rm) != 1 || rm[0].params["turn_id"] != "q1" {
+		t.Fatalf("absorbed queued turn not removed: %+v", rm)
+	}
+	f.typeText("/steer faster")
+	f.key("enter")
+	if calls := link.callsTo("turn.steer"); len(calls) != 2 || calls[1].params["input"] != "faster" {
+		t.Fatalf("/steer = %+v", calls)
+	}
+	// A failed steer puts the text back.
+	link.on("turn.steer", func(map[string]any) (any, error) { return nil, errors.New("turn ended") })
+	f.typeText("late")
+	f.key("alt+s")
+	if f.m.comp.Value() != "late" || !strings.Contains(f.toast(), "send now failed") {
+		t.Fatalf("failed steer: %q\n%s", f.m.comp.Value(), f.screen())
+	}
+}
+
+func TestUnqueueAndImagePasteGate(t *testing.T) {
+	f := newFixtureWith(t, fixtureOpts{noConnect: true})
+	f.typeText("one")
+	f.key("enter")
+	f.typeText("/unqueue")
+	f.key("enter")
+	if len(f.m.queue) != 0 || !strings.Contains(f.toast(), "removed from the queue: one") {
+		t.Fatalf("unqueue: %v\n%s", f.m.queue, f.screen())
+	}
+	f.key("ctrl+v")
+	if !strings.Contains(f.toast(), "image paste needs sxhd support (image_input)") {
+		t.Fatalf("image paste gate:\n%s", f.screen())
+	}
+}
+
+// ---- "!" shell (COMP-19) ----
+
+func TestShellRunLiveRowsAndItem(t *testing.T) {
+	link := newScriptLink("user_shell")
+	f := newFixtureWith(t, fixtureOpts{link: link})
+	var mid string
+	link.on("session.shell", func(p map[string]any) (any, error) {
+		if p["command"] != "ls src" || p["idempotency_key"] == "" {
+			t.Errorf("session.shell params %v", p)
+		}
+		f.emit(f.eph("process.output", map[string]any{"shell_id": "sh1", "command": "ls src", "started": true}))
+		f.emit(f.eph("process.output", map[string]any{"shell_id": "sh1", "stream": "stdout", "chunk": "main.go\n"}))
+		mid = f.screen()
+		return map[string]any{"shell_id": "sh1", "item_id": "it-9", "exit_code": 0, "stdout": "main.go\nutil.go\n"}, nil
+	})
+	f.typeText("!")
+	if !strings.HasPrefix(composerLine(f), "!") {
+		t.Fatalf("no shell prompt:\n%s", f.screen())
+	}
+	f.typeText("ls src")
+	f.key("enter")
+	if !strings.Contains(mid, "! ls src") || !strings.Contains(mid, "main.go") {
+		t.Fatalf("live rows:\n%s", mid)
+	}
+	ev := f.ev("message.created", map[string]any{"item_id": "it-9", "type": state.ItemUserShell})
+	ev.Item = item("it-9", "", state.ItemUserShell, 5, map[string]any{
+		"shell_id": "sh1", "command": "ls src", "stdout": "main.go\nutil.go\n", "stderr": "warn\n", "exit_code": 2,
+	})
+	f.emit(ev)
+	scr := f.screen()
+	for _, want := range []string{"! ls src", "⎿  main.go", "util.go", "warn", "exit code 2"} {
+		if !strings.Contains(scr, want) {
+			t.Fatalf("missing %q:\n%s", want, scr)
+		}
+	}
+	if strings.Count(scr, "! ls src") != 1 {
+		t.Fatalf("live row left beside the item:\n%s", scr)
+	}
+}
+
+func TestShellUnavailableAndFailure(t *testing.T) {
+	f := newFixtureWith(t, fixtureOpts{})
+	f.typeText("!")
+	if f.m.comp.ShellMode() || !strings.Contains(f.toast(), "user_shell") {
+		t.Fatalf("! without user_shell:\n%s", f.screen())
+	}
+	link := newScriptLink("user_shell")
+	link.on("session.shell", func(map[string]any) (any, error) { return nil, errors.New("boom") })
+	f = newFixtureWith(t, fixtureOpts{link: link})
+	f.typeText("!")
+	f.typeText("make")
+	f.key("enter")
+	if !f.m.comp.ShellMode() || f.m.comp.Value() != "make" || !strings.Contains(f.toast(), "! make failed: boom") {
+		t.Fatalf("failure restores the command: %v %q\n%s", f.m.comp.ShellMode(), f.m.comp.Value(), f.screen())
+	}
+	// Observers have no shell mode.
+	o := newFixtureWith(t, fixtureOpts{role: daemonlink.RoleObserver, link: newScriptLink("user_shell")})
+	o.typeText("!")
+	if o.m.comp.ShellMode() {
+		t.Fatal("observer entered shell mode")
+	}
+}
+
+// ---- "@" mentions (COMP-17/18) ----
+
+func TestMentionsWorkspaceFilesPaging(t *testing.T) {
+	link := newScriptLink("workspace_files")
+	link.on("workspace.files", func(p map[string]any) (any, error) {
+		if p["cursor"] == "c2" {
+			return map[string]any{"files": []map[string]any{{"path": "src/z.go", "kind": "file"}}, "total": 3}, nil
+		}
+		return map[string]any{"files": []map[string]any{
+			{"path": "src", "kind": "dir"}, {"path": "src/main.go", "kind": "file"},
+		}, "next_cursor": "c2", "truncated": true, "total": 3}, nil
+	})
+	f := newFixtureWith(t, fixtureOpts{link: link})
+	f.typeText("read @src")
+	calls := link.callsTo("workspace.files")
+	if len(calls) == 0 || calls[len(calls)-1].params["query"] != "src" || calls[len(calls)-1].params["include_dirs"] != true {
+		t.Fatalf("workspace.files calls = %+v", calls)
+	}
+	scr := f.screen()
+	if !strings.Contains(scr, "+ src/main.go") {
+		t.Fatalf("menu:\n%s", scr)
+	}
+	f.key("down") // the last loaded row asks for the next page
+	if last := link.callsTo("workspace.files"); last[len(last)-1].params["cursor"] != "c2" {
+		t.Fatalf("no next page: %+v", last)
+	}
+	if !strings.Contains(f.screen(), "src/z.go") {
+		t.Fatalf("page 2 missing:\n%s", f.screen())
+	}
+	f.key("tab")
+	if v := f.m.comp.Value(); v != "read @src/main.go " {
+		t.Fatalf("accept = %q", v)
+	}
+}
+
+func TestMentionsGatedNote(t *testing.T) {
+	f := newFixtureWith(t, fixtureOpts{})
+	f.typeText("@ma")
+	if !strings.Contains(f.screen(), "needs sxhd support (workspace_files)") {
+		t.Fatalf("gated note:\n%s", f.screen())
+	}
+	f.key("enter") // the note row inserts nothing, and Enter does not send
+	if f.m.comp.Value() != "@ma" || len(f.link.CallsTo("turn.submit")) != 0 {
+		t.Fatalf("value %q", f.m.comp.Value())
+	}
+}
+
+// ---- custom commands (commands.list/render) ----
+
+func TestCustomCommands(t *testing.T) {
+	link := newScriptLink("commands")
+	link.on("commands.list", func(map[string]any) (any, error) {
+		return map[string]any{"commands": []map[string]any{
+			{"name": "deploy", "description": "Deploy the app\nmore", "argument_hint": "<env>", "source": "project", "kind": "command"},
+			{"name": "help", "description": "shadowed by the built-in", "kind": "command"},
+		}}, nil
+	})
+	link.on("commands.render", func(p map[string]any) (any, error) {
+		if p["name"] != "deploy" || p["arguments"] != "staging" {
+			t.Errorf("render params %v", p)
+		}
+		return map[string]any{"prompt": "Deploy to staging now."}, nil
+	})
+	f := newFixtureWith(t, fixtureOpts{link: link})
+	f.typeText("/dep")
+	if scr := f.screen(); !strings.Contains(scr, "/deploy") || !strings.Contains(scr, "Deploy the app") || !strings.Contains(scr, "(project)") {
+		t.Fatalf("menu:\n%s", scr)
+	}
+	f.key("tab")
+	f.typeText("staging")
+	f.key("enter")
+	calls := f.link.CallsTo("turn.submit")
+	if len(calls) != 1 || calls[0].Args[1] != "Deploy to staging now." {
+		t.Fatalf("turn.submit = %+v", calls)
+	}
+	// A render error keeps the command line.
+	link.on("commands.render", func(map[string]any) (any, error) { return nil, errors.New("no such env") })
+	f.typeText("/deploy prod")
+	f.key("enter")
+	if f.m.comp.Value() != "/deploy prod" || !strings.Contains(f.toast(), "/deploy failed: no such env") {
+		t.Fatalf("render error: %q\n%s", f.m.comp.Value(), f.screen())
+	}
+}
+
+func TestDidYouMean(t *testing.T) {
+	f := newFixtureWith(t, fixtureOpts{})
+	f.typeText("/hlep")
+	f.m.comp.CloseMenu()
+	f.key("enter")
+	if !strings.Contains(f.toast(), "/help") {
+		t.Fatalf("no suggestion:\n%s", f.screen())
+	}
+}
+
+// ---- external editor (COMP-12) ----
+
+func TestExternalEditorDraft(t *testing.T) {
+	syncExec(t)
+	t.Setenv("VISUAL", `printf 'edited in vi\nline 2' >`)
+	f := newFixtureWith(t, fixtureOpts{})
+	f.typeText("draft")
+	f.key("ctrl+g")
+	if v := f.m.comp.Value(); v != "edited in vi\nline 2" {
+		t.Fatalf("after editor = %q", v)
+	}
+	// A failing editor leaves the draft.
+	t.Setenv("VISUAL", "false")
+	f.key("ctrl+g")
+	if v := f.m.comp.Value(); v != "edited in vi\nline 2" || !strings.Contains(f.toast(), "draft is unchanged") {
+		t.Fatalf("after failing editor = %q\n%s", v, f.screen())
+	}
+}
+
+// ---- keybindings.json (KEY-03/04) ----
+
+func TestKeybindingsWarningReloadAndCommand(t *testing.T) {
+	syncExec(t)
+	dir := t.TempDir()
+	path := filepath.Join(dir, "keybindings.json")
+	t.Setenv("VISUAL", "true")
+	f := newFixtureWith(t, fixtureOpts{opts: func(o *Options) { o.KeysPath = path }})
+	f.typeText("/keybindings")
+	f.key("enter")
+	raw, err := os.ReadFile(path)
+	if err != nil || !strings.Contains(string(raw), "//") {
+		t.Fatalf("template not created: %v\n%s", err, raw)
+	}
+	// A broken binding shows a warning after a focus reload.
+	if err := os.WriteFile(path, []byte(`{"bindings": [{"context": "Global", "bindings": {"ctrl+q": "no:such"}}]}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	f.send(tea.FocusMsg{})
+	scr := f.screen()
+	if !strings.Contains(scr, "keybindings.json: 1 problem") {
+		t.Fatalf("no warning:\n%s", scr)
+	}
+	// /keybindings now lists the problems first.
+	f.typeText("/keybindings")
+	f.key("enter")
+	if !strings.Contains(f.screen(), "no:such") {
+		t.Fatalf("problems pane:\n%s", f.screen())
+	}
+	f.key("esc")
+	// Fixing the file clears the warning (key-press reload after 2s).
+	if err := os.WriteFile(path, []byte(`{"bindings": [{"context": "Global", "bindings": {"ctrl+q": "app:toggleTranscript"}}]}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	f.advance(3 * time.Second)
+	f.key("a")
+	if scr := f.screen(); strings.Contains(scr, "problem") || !strings.Contains(scr, "keybindings reloaded") {
+		t.Fatalf("after fix:\n%s", scr)
+	}
+}
+
+// ---- /vim, /color (COMP-27, SESS colour) ----
+
+func TestVimCommandPersistsAndLabels(t *testing.T) {
+	cfg := filepath.Join(t.TempDir(), "tui.json")
+	if err := os.WriteFile(cfg, []byte(`{"theme": "dark", "editor_mode": "normal"}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	f := newFixtureWith(t, fixtureOpts{opts: func(o *Options) { o.ConfigPath = cfg }})
+	f.typeText("/vim")
+	f.key("enter")
+	if !f.m.comp.VimEnabled() || !strings.Contains(f.screen(), "-- INSERT --") {
+		t.Fatalf("vim on:\n%s", f.screen())
+	}
+	var got map[string]any
+	raw, _ := os.ReadFile(cfg)
+	if err := json.Unmarshal(raw, &got); err != nil || got["editorMode"] != "vim" || got["theme"] != "dark" || got["editor_mode"] != nil {
+		t.Fatalf("tui.json = %s (%v)", raw, err)
+	}
+	f.key("esc")
+	if !strings.Contains(f.screen(), "-- NORMAL --") {
+		t.Fatalf("normal label:\n%s", f.screen())
+	}
+	f.typeText("i")
+	f.typeText("/vim")
+	f.key("enter")
+	if f.m.comp.VimEnabled() {
+		t.Fatal("vim still on")
+	}
+	// editorMode "vim" at start.
+	v := newFixtureWith(t, fixtureOpts{opts: func(o *Options) { o.EditorMode = "vim" }})
+	if !v.m.comp.VimEnabled() {
+		t.Fatal("EditorMode vim not applied")
+	}
+}
+
+func TestColorCommand(t *testing.T) {
+	link := newScriptLink()
+	link.on("session.update", func(p map[string]any) (any, error) {
+		return map[string]any{"id": "ses-1", "metadata": p["metadata"]}, nil
+	})
+	f := newFixtureWith(t, fixtureOpts{link: link, opts: func(o *Options) {
+		o.Snapshot.Session.Metadata = map[string]string{"owner": "me"}
+	}})
+	f.typeText("/color teal")
+	f.key("enter")
+	if !strings.Contains(f.toast(), "unknown color teal · one of blue, cyan") || len(link.callsTo("session.update")) != 0 {
+		t.Fatalf("bad colour:\n%s", f.screen())
+	}
+	f.typeText("/color pink")
+	f.key("enter")
+	calls := link.callsTo("session.update")
+	if len(calls) != 1 {
+		t.Fatalf("session.update calls %+v", calls)
+	}
+	md, _ := calls[0].params["metadata"].(map[string]any)
+	if md["color"] != "pink" || md["owner"] != "me" {
+		t.Fatalf("metadata %v", md)
+	}
+	if _, set := f.m.sessionColor(); !set || !strings.Contains(f.toast(), "Session color set to: pink") {
+		t.Fatalf("after /color:\n%s", f.screen())
+	}
+	f.typeText("/color default")
+	f.key("enter")
+	if _, set := f.m.sessionColor(); set {
+		t.Fatal("default kept a colour")
+	}
+}
