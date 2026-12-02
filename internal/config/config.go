@@ -169,7 +169,7 @@ func Default() Config {
 			},
 		},
 		Tools:       Tools{ShellTimeout: Duration(60 * time.Second), MaxOutputBytes: 1 << 20},
-		Permissions: Permissions{DefaultEffect: "allow", Rules: []RuleConfig{{Tools: []string{"execute_shell"}, Effect: "ask"}}},
+		Permissions: Permissions{DefaultEffect: "allow", Rules: DefaultPermissionRules()},
 		Artifacts:   Artifacts{Dir: filepath.Join(dataDir, "artifacts"), MaxBytes: 64 << 20},
 		Log:         Log{Level: "info", Format: "json"},
 		Auth:        Auth{Tokens: map[string]string{}},

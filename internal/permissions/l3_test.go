@@ -1,0 +1,532 @@
+package permissions_test
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/sxh-io/sxh/internal/config"
+	"github.com/sxh-io/sxh/internal/providers"
+	"github.com/sxh-io/sxh/internal/providers/fake"
+	"github.com/sxh-io/sxh/internal/testutil/daemontest"
+	"github.com/sxh-io/sxh/pkg/client"
+)
+
+// L3 tests: permission modes, approvals with scopes and then_mode, rules
+// and authorization over a real socket.
+
+func rpcCode(err error) int {
+	var re *client.RPCError
+	if errors.As(err, &re) {
+		return re.Code
+	}
+	return 0
+}
+
+func waitFor(t *testing.T, what string, fn func() bool) {
+	t.Helper()
+	deadline := time.Now().Add(10 * time.Second)
+	for time.Now().Before(deadline) {
+		if fn() {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatalf("timed out waiting for %s", what)
+}
+
+func waitTurn(t *testing.T, d *daemontest.Daemon, sid, turnID, want string) {
+	t.Helper()
+	waitFor(t, "turn "+want, func() bool {
+		tr, err := d.App.TurnGet(context.Background(), sid, turnID)
+		return err == nil && tr.Status.String() == want
+	})
+}
+
+func newSession(t *testing.T, d *daemontest.Daemon, c *client.Client, ws, role string) string {
+	t.Helper()
+	ctx := context.Background()
+	created, err := c.SessionCreate(ctx, "s", ws, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sid := created["id"].(string)
+	if _, err := c.SessionAttach(ctx, sid, role); err != nil {
+		t.Fatal(err)
+	}
+	return sid
+}
+
+func attach(t *testing.T, c *client.Client, sid, role string) {
+	t.Helper()
+	if _, err := c.SessionAttach(context.Background(), sid, role); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func submit(t *testing.T, c *client.Client, sid, input string) string {
+	t.Helper()
+	tr, err := c.TurnSubmitWith(context.Background(), sid, input, client.SubmitOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return tr.ID
+}
+
+func pendingApproval(t *testing.T, c *client.Client, sid string) client.Approval {
+	t.Helper()
+	var got client.Approval
+	waitFor(t, "a pending approval", func() bool {
+		list, err := c.PermissionList(context.Background(), client.ApprovalListOptions{SessionID: sid, State: "PENDING"})
+		if err != nil || len(list) == 0 {
+			return false
+		}
+		got = list[0]
+		return true
+	})
+	return got
+}
+
+func noApprovals(t *testing.T, c *client.Client, sid string) {
+	t.Helper()
+	list, err := c.PermissionList(context.Background(), client.ApprovalListOptions{SessionID: sid})
+	if err != nil || len(list) != 0 {
+		t.Fatalf("approvals = %v %+v", err, list)
+	}
+}
+
+type envelope struct {
+	Type    string         `json:"type"`
+	Payload map[string]any `json:"payload"`
+}
+
+func replay(t *testing.T, c *client.Client, sid string, types ...string) []envelope {
+	t.Helper()
+	var out struct {
+		Events []envelope `json:"events"`
+	}
+	if err := c.Do(context.Background(), "events.replay", map[string]any{"session_id": sid, "after": 0, "limit": 1000, "types": types}, &out); err != nil {
+		t.Fatal(err)
+	}
+	return out.Events
+}
+
+func toolResult(t *testing.T, f *fake.Fake, callID string) providers.ToolResultBlock {
+	t.Helper()
+	for _, req := range f.Requests() {
+		for _, m := range req.Messages {
+			for _, b := range m.Blocks {
+				if r, ok := b.(providers.ToolResultBlock); ok && r.CallID == callID {
+					return r
+				}
+			}
+		}
+	}
+	t.Fatalf("no tool result for %s", callID)
+	return providers.ToolResultBlock{}
+}
+
+func writeStep(callID, path string) fake.ToolCallStep {
+	return fake.ToolCallStep{CallID: callID, Tool: "write_file", Args: json.RawMessage(`{"path":"` + path + `","content":"x"}`)}
+}
+
+func shellStep(callID, cmd string) fake.ToolCallStep {
+	args, _ := json.Marshal(map[string]string{"command": cmd})
+	return fake.ToolCallStep{CallID: callID, Tool: "execute_shell", Args: args}
+}
+
+func text(s string) fake.TextStep { return fake.TextStep{Chunks: []string{s}} }
+
+// File writes ask in default mode (Create file), and "approve and
+// switch to acceptEdits" changes the mode atomically; acceptEdits then
+// writes without asking.
+func TestL3WriteAsksThenAcceptEdits(t *testing.T) {
+	d := daemontest.Start(t, daemontest.Options{})
+	ctx := context.Background()
+	d.Fake().SetSteps(writeStep("c1", "a.txt"), text("one"), writeStep("c2", "b.txt"), text("two"))
+	c := d.Client(t)
+	ws := filepath.Join(d.Dir, "ws")
+	sid := newSession(t, d, c, ws, "approver")
+
+	tr := submit(t, c, sid, "write a")
+	a := pendingApproval(t, c, sid)
+	if a.Title != "Create file" || a.Tool != "write_file" || a.CallID != "c1" || a.Resource != "a.txt" ||
+		len(a.Input) == 0 || a.Summary == "" || len(a.ThenModes) != 1 || a.ThenModes[0] != client.ModeAcceptEdits {
+		t.Fatalf("approval = %+v", a)
+	}
+	if len(a.GrantOptions) == 0 || a.GrantOptions[0].Scope != client.ScopeOnce || string(a.Applied) != "{}" {
+		t.Fatalf("grant options / applied = %+v %s", a.GrantOptions, a.Applied)
+	}
+	waitTurn(t, d, sid, tr, "WAITING_FOR_APPROVAL")
+	got, err := c.PermissionApprove(ctx, a.ID, client.ApproveOptions{ThenMode: client.ModeAcceptEdits})
+	if err != nil || got.State != "APPROVED" {
+		t.Fatalf("approve: %v %+v", err, got)
+	}
+	var applied map[string]any
+	_ = json.Unmarshal(got.Applied, &applied)
+	if applied["scope"] != "once" || applied["then_mode"] != client.ModeAcceptEdits {
+		t.Fatalf("applied = %s", got.Applied)
+	}
+	sess, _ := c.SessionGet(ctx, sid)
+	if sess.Config["permission_mode"] != client.ModeAcceptEdits {
+		t.Fatalf("mode = %q", sess.Config["permission_mode"])
+	}
+	waitTurn(t, d, sid, tr, "COMPLETED")
+	if _, err := os.Stat(filepath.Join(ws, "a.txt")); err != nil {
+		t.Fatal(err)
+	}
+
+	tr2 := submit(t, c, sid, "write b")
+	waitTurn(t, d, sid, tr2, "COMPLETED")
+	if _, err := os.Stat(filepath.Join(ws, "b.txt")); err != nil {
+		t.Fatalf("acceptEdits did not write: %v", err)
+	}
+	if list, _ := c.PermissionList(ctx, client.ApprovalListOptions{SessionID: sid}); len(list) != 1 {
+		t.Fatalf("acceptEdits asked: %d approvals", len(list))
+	}
+	changed := replay(t, c, sid, "session.config_changed")
+	if len(changed) != 1 || changed[0].Payload["by"] != c.ClientID() {
+		t.Fatalf("config_changed = %+v", changed)
+	}
+	approved := replay(t, c, sid, "permission.approved")
+	if len(approved) != 1 || approved[0].Payload["applied"] == nil {
+		t.Fatalf("permission.approved = %+v", approved)
+	}
+	requested := replay(t, c, sid, "permission.requested")
+	if len(requested) != 1 || requested[0].Payload["title"] != "Create file" || requested[0].Payload["grant_options"] == nil {
+		t.Fatalf("permission.requested = %+v", requested)
+	}
+}
+
+// Only an approver decides; the first decision wins.
+func TestL3ApprovalAuthorizationByRole(t *testing.T) {
+	d := daemontest.Start(t, daemontest.Options{})
+	ctx := context.Background()
+	d.Fake().SetSteps(writeStep("c1", "a.txt"), text("done"))
+	ctl := d.Client(t)
+	sid := newSession(t, d, ctl, filepath.Join(d.Dir, "ws"), "controller")
+	obs := d.Client(t)
+	attach(t, obs, sid, "observer")
+	apr := d.Client(t)
+	attach(t, apr, sid, "approver")
+	stranger := d.Client(t)
+
+	tr := submit(t, ctl, sid, "write")
+	a := pendingApproval(t, ctl, sid)
+	if _, err := obs.PermissionApprove(ctx, a.ID, client.ApproveOptions{}); rpcCode(err) != -32004 {
+		t.Fatalf("observer approve: %v", err)
+	}
+	if _, err := ctl.PermissionApprove(ctx, a.ID, client.ApproveOptions{}); rpcCode(err) != -32004 {
+		t.Fatalf("controller approve: %v", err)
+	}
+	if _, err := stranger.PermissionApprove(ctx, a.ID, client.ApproveOptions{}); rpcCode(err) != -32000 {
+		t.Fatalf("unattached approve: %v", err)
+	}
+	if _, err := apr.PermissionApprove(ctx, a.ID, client.ApproveOptions{Scope: "forever"}); rpcCode(err) != -32602 {
+		t.Fatalf("bad scope: %v", err)
+	}
+	if _, err := apr.PermissionApprove(ctx, a.ID, client.ApproveOptions{ThenMode: client.ModeBypassPermissions}); rpcCode(err) != -32602 {
+		t.Fatalf("then_mode bypass: %v", err)
+	}
+	if _, err := apr.PermissionApprove(ctx, a.ID, client.ApproveOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := apr.PermissionDeny(ctx, a.ID, "late"); !client.IsConflict(err) {
+		t.Fatalf("second decision: %v", err)
+	}
+	waitTurn(t, d, sid, tr, "COMPLETED")
+}
+
+// A workspace grant ("don't ask again") is listed, survives a restart,
+// covers other sessions of the workspace and can be removed; a session
+// grant covers only its session.
+func TestL3GrantScopesAcrossRestart(t *testing.T) {
+	d := daemontest.Start(t, daemontest.Options{})
+	ctx := context.Background()
+	ws := filepath.Join(d.Dir, "ws")
+	d.Fake().SetSteps(shellStep("c1", "echo hi"), text("one"))
+	c := d.Client(t, client.Options{ClientID: "tui-1"})
+	sid := newSession(t, d, c, ws, "approver")
+
+	tr := submit(t, c, sid, "run")
+	a := pendingApproval(t, c, sid)
+	if a.Title != "Bash command" {
+		t.Fatalf("title = %q", a.Title)
+	}
+	var offered *client.GrantOption
+	for i := range a.GrantOptions {
+		if a.GrantOptions[i].Scope == client.ScopeWorkspace {
+			offered = &a.GrantOptions[i]
+		}
+	}
+	if offered == nil || offered.Rule == nil || offered.Rule.ResourcePattern != "echo hi *" {
+		t.Fatalf("workspace option = %+v", a.GrantOptions)
+	}
+	got, err := c.PermissionApprove(ctx, a.ID, client.ApproveOptions{Scope: client.ScopeWorkspace})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var applied struct {
+		Scope   string `json:"scope"`
+		GrantID string `json:"grant_id"`
+	}
+	_ = json.Unmarshal(got.Applied, &applied)
+	if applied.Scope != "workspace" || applied.GrantID == "" {
+		t.Fatalf("applied = %s", got.Applied)
+	}
+	waitTurn(t, d, sid, tr, "COMPLETED")
+	added := replay(t, c, sid, "permission.grant_added")
+	if len(added) != 1 || added[0].Payload["grant_id"] != applied.GrantID || added[0].Payload["source_approval_id"] != a.ID {
+		t.Fatalf("grant_added = %+v", added)
+	}
+
+	d.Restart(t)
+	c = d.Client(t, client.Options{ClientID: "tui-1"})
+	rules, err := c.PermissionRules(ctx, sid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rules.Mode != client.ModeDefault || rules.ModeSource != "default" || rules.Rules[0].ID != applied.GrantID ||
+		rules.Rules[0].Source != "workspace" || !rules.Rules[0].Removable || rules.Rules[0].ResourcePattern != "echo hi *" {
+		t.Fatalf("rules = %+v", rules)
+	}
+	sawConfig := false
+	for _, r := range rules.Rules {
+		sawConfig = sawConfig || (r.Source == "config" && r.ToolPattern == "execute_shell" && !r.Removable)
+	}
+	if !sawConfig || len(rules.Protected.Dirs) == 0 {
+		t.Fatalf("config rules / protected missing: %+v", rules)
+	}
+
+	// Another session of the same workspace runs the command unasked.
+	d.Fake().SetSteps(shellStep("c2", "echo hi there"), text("two"))
+	sid2 := newSession(t, d, c, ws, "approver")
+	tr2 := submit(t, c, sid2, "run again")
+	waitTurn(t, d, sid2, tr2, "COMPLETED")
+	noApprovals(t, c, sid2)
+	if res := toolResult(t, d.Fake(), "c2"); res.IsError || !strings.Contains(res.Content, "hi there") {
+		t.Fatalf("granted command result = %+v", res)
+	}
+
+	// A session grant covers its own session only.
+	d.Fake().SetSteps(shellStep("c3", "echo bye"), text("three"), shellStep("c4", "echo bye"), text("four"))
+	tr3 := submit(t, c, sid2, "bye")
+	a3 := pendingApproval(t, c, sid2)
+	if _, err := c.PermissionApprove(ctx, a3.ID, client.ApproveOptions{Scope: client.ScopeSession}); err != nil {
+		t.Fatal(err)
+	}
+	waitTurn(t, d, sid2, tr3, "COMPLETED")
+	tr4 := submit(t, c, sid, "bye in the first session")
+	a4 := pendingApproval(t, c, sid)
+	if a4.CallID != "c4" {
+		t.Fatalf("approval = %+v", a4)
+	}
+	if _, err := c.PermissionDeny(ctx, a4.ID, "no"); err != nil {
+		t.Fatal(err)
+	}
+	waitTurn(t, d, sid, tr4, "COMPLETED")
+
+	// Removing the workspace grant makes the command ask again.
+	if _, err := c.PermissionRuleRemove(ctx, sid, "config:0"); !client.IsNotFound(err) {
+		t.Fatalf("removing a config rule: %v", err)
+	}
+	if _, err := c.PermissionRuleRemove(ctx, sid2, applied.GrantID); err != nil {
+		t.Fatal(err)
+	}
+	if removed := replay(t, c, sid2, "permission.grant_removed"); len(removed) != 1 || removed[0].Payload["removed_by"] != "tui-1" {
+		t.Fatalf("grant_removed = %+v", removed)
+	}
+	d.Fake().SetSteps(shellStep("c5", "echo hi"), text("five"))
+	tr5 := submit(t, c, sid2, "again")
+	a5 := pendingApproval(t, c, sid2)
+	if a5.CallID != "c5" {
+		t.Fatalf("approval = %+v", a5)
+	}
+	if _, err := c.PermissionDeny(ctx, a5.ID, ""); err != nil {
+		t.Fatal(err)
+	}
+	waitTurn(t, d, sid2, tr5, "COMPLETED")
+}
+
+// Plan mode denies writers outright (no prompt, reason names
+// exit_plan_mode, recorded as blocked) while a read-only shell command
+// follows the rules (it asks).
+func TestL3PlanModeShellAllowList(t *testing.T) {
+	d := daemontest.Start(t, daemontest.Options{})
+	ctx := context.Background()
+	d.Fake().SetSteps(shellStep("c1", "echo x > f.txt"), shellStep("c2", "ls -la | head -5"), text("planned"))
+	c := d.Client(t)
+	sid := newSession(t, d, c, filepath.Join(d.Dir, "ws"), "approver")
+	if _, err := c.SessionConfigure(ctx, sid, client.ConfigureOptions{PermissionMode: client.String(client.ModePlan)}); err != nil {
+		t.Fatal(err)
+	}
+	tr := submit(t, c, sid, "plan")
+	a := pendingApproval(t, c, sid)
+	if a.CallID != "c2" {
+		t.Fatalf("read-only command did not ask: %+v", a)
+	}
+	if _, err := c.PermissionApprove(ctx, a.ID, client.ApproveOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	waitTurn(t, d, sid, tr, "COMPLETED")
+	if res := toolResult(t, d.Fake(), "c1"); !res.IsError || !strings.Contains(res.Content, "exit_plan_mode") {
+		t.Fatalf("writer result = %+v", res)
+	}
+	if _, err := os.Stat(filepath.Join(d.Dir, "ws", "f.txt")); err == nil {
+		t.Fatal("plan mode let the redirection write")
+	}
+	blocked, err := c.PermissionBlocked(ctx, sid, 0)
+	if err != nil || len(blocked) != 1 || blocked[0].CallID != "c1" || blocked[0].Mode != client.ModePlan || blocked[0].Source != "mode" {
+		t.Fatalf("blocked = %v %+v", err, blocked)
+	}
+}
+
+// bypassPermissions needs an admin attachment (or allow_bypass); even
+// then a protected path asks, once only, with high risk.
+func TestL3BypassNeedsAdminAndProtectedPathsAsk(t *testing.T) {
+	d := daemontest.Start(t, daemontest.Options{})
+	ctx := context.Background()
+	ws := filepath.Join(d.Dir, "ws")
+	ctl := d.Client(t)
+	sid := newSession(t, d, ctl, ws, "controller")
+	if _, err := ctl.SessionConfigure(ctx, sid, client.ConfigureOptions{PermissionMode: client.String(client.ModeBypassPermissions)}); rpcCode(err) != -32004 {
+		t.Fatalf("controller selected bypass: %v", err)
+	}
+	if r, err := ctl.PermissionRules(ctx, sid); err != nil || r.BypassAllowed {
+		t.Fatalf("bypass_allowed for a controller: %v %+v", err, r)
+	}
+	if _, err := ctl.SessionConfigure(ctx, sid, client.ConfigureOptions{PermissionMode: client.String("auto")}); rpcCode(err) != -32602 {
+		t.Fatalf("unknown mode: %v", err)
+	}
+	adm := d.Client(t)
+	attach(t, adm, sid, "admin")
+	if r, _ := adm.PermissionRules(ctx, sid); !r.BypassAllowed {
+		t.Fatal("bypass not allowed for an admin")
+	}
+	if _, err := adm.SessionConfigure(ctx, sid, client.ConfigureOptions{PermissionMode: client.String(client.ModeBypassPermissions)}); err != nil {
+		t.Fatalf("admin bypass: %v", err)
+	}
+
+	d.Fake().SetSteps(writeStep("c1", "plain.txt"), writeStep("c2", ".git/hooks/pre-commit"), text("done"))
+	tr := submit(t, adm, sid, "write")
+	a := pendingApproval(t, adm, sid)
+	if a.CallID != "c2" || a.Risk != "high" || len(a.GrantOptions) != 1 || len(a.ThenModes) != 0 {
+		t.Fatalf("protected approval = %+v", a)
+	}
+	if _, err := adm.PermissionApprove(ctx, a.ID, client.ApproveOptions{Scope: client.ScopeSession}); rpcCode(err) != -32602 {
+		t.Fatalf("scoped approval of a protected path: %v", err)
+	}
+	if _, err := adm.PermissionDeny(ctx, a.ID, "not hooks"); err != nil {
+		t.Fatal(err)
+	}
+	waitTurn(t, d, sid, tr, "COMPLETED")
+	if _, err := os.Stat(filepath.Join(ws, "plain.txt")); err != nil {
+		t.Fatalf("bypass did not write: %v", err)
+	}
+
+	// With permissions.allow_bypass a controller may select it.
+	d2 := daemontest.Start(t, daemontest.Options{Configure: func(c *config.Config) { c.Permissions.AllowBypass = true }})
+	c2 := d2.Client(t)
+	sid2 := newSession(t, d2, c2, filepath.Join(d2.Dir, "ws"), "controller")
+	if _, err := c2.SessionConfigure(ctx, sid2, client.ConfigureOptions{PermissionMode: client.String(client.ModeBypassPermissions)}); err != nil {
+		t.Fatalf("allow_bypass: %v", err)
+	}
+}
+
+// dontAsk denies whatever would ask; an explicit deny rule beats the mode.
+func TestL3DontAskAndExplicitDeny(t *testing.T) {
+	d := daemontest.Start(t, daemontest.Options{})
+	ctx := context.Background()
+	ws := filepath.Join(d.Dir, "ws")
+	c := d.Client(t)
+	sid := newSession(t, d, c, ws, "approver")
+	if _, err := c.SessionConfigure(ctx, sid, client.ConfigureOptions{PermissionMode: client.String(client.ModeDontAsk)}); err != nil {
+		t.Fatal(err)
+	}
+	d.Fake().SetSteps(writeStep("c1", "a.txt"), text("one"), writeStep("c2", "b.txt"), text("two"))
+	tr := submit(t, c, sid, "write")
+	waitTurn(t, d, sid, tr, "COMPLETED")
+	noApprovals(t, c, sid)
+	if res := toolResult(t, d.Fake(), "c1"); !res.IsError || !strings.Contains(res.Content, "dontAsk") {
+		t.Fatalf("dontAsk result = %+v", res)
+	}
+
+	// Rules: an observer cannot add one; an approver adds a deny that
+	// wins over acceptEdits.
+	obs := d.Client(t)
+	attach(t, obs, sid, "observer")
+	spec := client.RuleSpec{ToolPattern: "write_file", ResourcePattern: "b.*"}
+	if _, err := obs.PermissionRuleAdd(ctx, sid, client.ScopeSession, spec, "deny"); rpcCode(err) != -32004 {
+		t.Fatalf("observer rules.add: %v", err)
+	}
+	if _, err := c.PermissionRuleAdd(ctx, sid, "galaxy", spec, "deny"); rpcCode(err) != -32602 {
+		t.Fatalf("bad scope: %v", err)
+	}
+	if _, err := c.PermissionRuleAdd(ctx, sid, client.ScopeSession, client.RuleSpec{ToolPattern: "*"}, "allow"); rpcCode(err) != -32602 {
+		t.Fatalf("allow-everything rule accepted: %v", err)
+	}
+	r, err := c.PermissionRuleAdd(ctx, sid, client.ScopeSession, spec, "deny")
+	if err != nil || r.Source != "session" || !r.Removable {
+		t.Fatalf("rules.add: %v %+v", err, r)
+	}
+	if _, err := c.SessionConfigure(ctx, sid, client.ConfigureOptions{PermissionMode: client.String(client.ModeAcceptEdits)}); err != nil {
+		t.Fatal(err)
+	}
+	tr2 := submit(t, c, sid, "write b")
+	waitTurn(t, d, sid, tr2, "COMPLETED")
+	if res := toolResult(t, d.Fake(), "c2"); !res.IsError || !strings.Contains(res.Content, "denied by session rule") {
+		t.Fatalf("explicit deny result = %+v", res)
+	}
+	blocked, _ := c.PermissionBlocked(ctx, sid, 10)
+	if len(blocked) != 2 || blocked[0].CallID != "c2" || blocked[0].RuleID != r.ID || blocked[1].Mode != client.ModeDontAsk {
+		t.Fatalf("blocked = %+v", blocked)
+	}
+}
+
+// A pending approval is cancelled by a restart and its turn interrupted.
+func TestL3ApprovalCancelledByRestart(t *testing.T) {
+	d := daemontest.Start(t, daemontest.Options{})
+	ctx := context.Background()
+	d.Fake().SetSteps(writeStep("c1", "a.txt"))
+	c := d.Client(t, client.Options{ClientID: "tui-1"})
+	sid := newSession(t, d, c, filepath.Join(d.Dir, "ws"), "approver")
+	tr := submit(t, c, sid, "write")
+	a := pendingApproval(t, c, sid)
+	d.Restart(t)
+	c = d.Client(t, client.Options{ClientID: "tui-1"})
+	got, err := c.PermissionGet(ctx, a.ID)
+	if err != nil || got.State != "CANCELLED" || got.Title != "Create file" {
+		t.Fatalf("after restart: %v %+v", err, got)
+	}
+	waitTurn(t, d, sid, tr, "INTERRUPTED")
+	attach(t, c, sid, "approver")
+	if _, err := c.PermissionApprove(ctx, a.ID, client.ApproveOptions{}); !client.IsConflict(err) {
+		t.Fatalf("approve after restart: %v", err)
+	}
+	cancelled := replay(t, c, sid, "permission.cancelled")
+	if len(cancelled) != 1 || cancelled[0].Payload["reason"] != "daemon restart" {
+		t.Fatalf("permission.cancelled = %+v", cancelled)
+	}
+}
+
+// The default mode comes from configuration.
+func TestL3DefaultModeFromConfig(t *testing.T) {
+	d := daemontest.Start(t, daemontest.Options{Configure: func(c *config.Config) { c.Permissions.DefaultMode = "acceptEdits" }})
+	ctx := context.Background()
+	ws := filepath.Join(d.Dir, "ws")
+	d.Fake().SetSteps(writeStep("c1", "a.txt"), text("done"))
+	c := d.Client(t)
+	sid := newSession(t, d, c, ws, "controller")
+	r, err := c.PermissionRules(ctx, sid)
+	if err != nil || r.Mode != client.ModeAcceptEdits || r.ModeSource != "default" {
+		t.Fatalf("rules = %v %+v", err, r)
+	}
+	tr := submit(t, c, sid, "write")
+	waitTurn(t, d, sid, tr, "COMPLETED")
+	noApprovals(t, c, sid)
+}

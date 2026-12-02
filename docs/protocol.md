@@ -62,6 +62,11 @@ session resolved from the params with at least the listed role.
 | `turn.cancel`, `turn.queue.remove` | — | controller (session of `turn_id`) |
 | `worker.cancel` | — | controller (session of `execution_id`) |
 | `permission.approve/deny` | — | approver (session of `approval_id`) |
+| `permission.rules.add/remove` | — | approver (`session_id`) |
+| `permission.rules.list`, `permission.blocked.list`, `interaction.list/get`, `plan.get`, `workspace.trust.get` | — | — (reads) |
+| `interaction.answer/cancel` | — | controller for a question, approver for a plan (session of `interaction_id`) |
+| `plan.update` | — | controller (`session_id`) |
+| `workspace.trust.set` | admin | — |
 | `session.archive/delete` | — | admin (`session_id`) |
 | `workspace.files/git_status/git_diff/roots`, `session.todos`, `instructions.list/init_prompt`, `output_style.list`, `memory.list/get` ([workspace](protocol/workspace.md), [memory](protocol/memory.md)) | — | — (reads) |
 | `session.create_worktree` | controller | — |
@@ -159,17 +164,27 @@ it heals internal gaps from the store. It never stops silently:
 Ephemeral envelopes have `sequence == 0` and may be dropped.
 
 ### permissions
+Area page: [protocol/permissions.md](protocol/permissions.md) (modes,
+grants, rules, protected paths, workspace trust) and
+[protocol/interactions.md](protocol/interactions.md) (questions, plan
+approval, plan files).
+
 - `permission.list {session_id?, state?}` → `{approvals: [Approval]}`
 - `permission.get {approval_id}` → `Approval`
-- `permission.approve {approval_id, note?}` → `Approval`
+- `permission.approve {approval_id, note?, scope?, rule?, then_mode?}` → `Approval`
 - `permission.deny {approval_id, note?}` → `Approval`
+- `permission.rules.list/add/remove`, `permission.blocked.list`,
+  `workspace.trust.get/set`, `interaction.list/get/answer/cancel`,
+  `plan.get/update`: see the area pages.
 
-`Approval = {id, session_id, turn_id, call_id, tool, operation, resource, input, summary, state, requested_by, resolved_by?, resolution_note?, created_at, updated_at, resolved_at?, expires_at}`
+`Approval = {id, session_id, turn_id, call_id, tool, operation, resource, input, summary, state, requested_by, resolved_by?, resolution_note?, created_at, updated_at, resolved_at?, expires_at, title, risk, reason, effects, grant_options, then_modes, applied}`
 States: `PENDING APPROVED DENIED EXPIRED CANCELLED`. Duplicate decisions
 fail with -32002. Pending approvals are cancelled when their turn is
 cancelled or the daemon restarts (`permission.cancelled`, reason
-`"requesting execution cancelled"` or `"daemon restart"`). Rules are matched deny > ask > allow, most specific
-rule first.
+`"requesting execution cancelled"` or `"daemon restart"`). Evaluation
+order: explicit deny > permission mode > session grants > workspace
+grants > configuration rules > default effect; within a layer the most
+specific rule wins (see [protocol/permissions.md](protocol/permissions.md#evaluation-order)).
 
 ### workers
 - `worker.list` → `{workers: [Worker]}`
