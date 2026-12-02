@@ -1,0 +1,232 @@
+package app
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/sxh-io/sxh/internal/tui/daemonlink"
+	"github.com/sxh-io/sxh/internal/tui/state"
+)
+
+func scriptModels(l *daemonlink.FakeLink) {
+	l.Respond("model.list", map[string]any{
+		"default": map[string]any{"provider": "gateway", "model": "gpt-6-luna"},
+		"models": []map[string]any{
+			{"provider": "gateway", "model": "gpt-6-luna", "context_window": 1000000, "supports_effort": true, "priced": false, "default": true},
+			{"provider": "anthropic", "model": "claude-opus-5-5", "display": "Opus 5.5", "context_window": 200000, "supports_effort": true,
+				"effort_levels": []string{"low", "medium", "high", "max"}, "priced": true,
+				"pricing": map[string]any{"input_per_mtok": 4, "output_per_mtok": 20}},
+			{"provider": "fake", "model": "fake", "supports_effort": false, "priced": false},
+		},
+		"effort_levels": []string{"low", "medium", "high", "xhigh", "max"},
+		"session":       map[string]any{"provider": "gateway", "model": "gpt-6-luna", "effort": "high"},
+	})
+}
+
+func modelFixture(t *testing.T) *fixture {
+	return newFixtureWith(t, scriptModels, "model_switch", "turn_effort")
+}
+
+func configureChanges(t *testing.T, l *daemonlink.FakeLink) map[string]any {
+	t.Helper()
+	calls := l.CallsTo("session.configure")
+	if len(calls) == 0 {
+		t.Fatalf("no session.configure; calls %v", methodNames(l))
+	}
+	return calls[len(calls)-1].Args[1].(map[string]any)
+}
+
+func TestGoldenModelPicker(t *testing.T) {
+	goldens(t, "model-picker", modelFixture, func(f *fixture) {
+		f.command("/model")
+		f.key("down")
+	})
+}
+
+func TestModelPickerSwitchesModelAndEffort(t *testing.T) {
+	f := modelFixture(t)
+	f.command("/model")
+	if f.topID() != "model" {
+		t.Fatalf("top dialog %q", f.topID())
+	}
+	f.mustContain("Select model", "gpt-6-luna ✔", "claude-opus-5-5", "200k context", "$4/$20 per Mtok", "unpriced", "◉ High effort ←/→ to adjust")
+	f.key("down")  // claude-opus (levels low, medium, high, max)
+	f.key("right") // high -> max
+	f.mustContain("◉ Max effort")
+	f.key("enter")
+	ch := configureChanges(t, f.link)
+	if ch["model"] != "claude-opus-5-5" || ch["provider"] != "anthropic" || ch["effort"] != "max" {
+		t.Fatalf("changes %v", ch)
+	}
+	if !strings.Contains(f.toastText(), "applies from the next turn") {
+		t.Fatalf("toast %q", f.toastText())
+	}
+	if f.topID() != "" {
+		t.Fatalf("picker still open: %q", f.topID())
+	}
+}
+
+func TestModelPickerEscKeepsModel(t *testing.T) {
+	f := modelFixture(t)
+	f.command("/model")
+	f.key("esc")
+	if f.topID() != "" || f.toastText() != "Kept model as gpt-6-luna" {
+		t.Fatalf("top %q toast %q", f.topID(), f.toastText())
+	}
+	if len(f.link.CallsTo("session.configure")) != 0 {
+		t.Fatal("Esc must not configure")
+	}
+}
+
+func TestModelPickerNoEffortRowWithoutSupport(t *testing.T) {
+	f := modelFixture(t)
+	f.command("/model")
+	f.key("3") // fake: no effort support -> chosen at once
+	ch := configureChanges(t, f.link)
+	if ch["model"] != "fake" {
+		t.Fatalf("changes %v", ch)
+	}
+	if _, ok := ch["effort"]; ok {
+		t.Fatalf("effort sent for a model without effort: %v", ch)
+	}
+}
+
+func TestAltPOpensModelPicker(t *testing.T) {
+	f := modelFixture(t)
+	f.key("alt+p")
+	if f.topID() != "model" {
+		t.Fatalf("alt+p: top %q", f.topID())
+	}
+	g := newFixtureWith(t, nil) // gate closed
+	g.key("alt+p")
+	if g.topID() != "" || !strings.Contains(g.toastText(), "model_switch") {
+		t.Fatalf("closed gate: top %q toast %q", g.topID(), g.toastText())
+	}
+}
+
+func TestModelCommandGateClosedIsListedDimmed(t *testing.T) {
+	g := newFixtureWith(t, nil)
+	g.command("/model")
+	if g.topID() != "" || !strings.Contains(g.toastText(), "needs sxhd model_switch support") {
+		t.Fatalf("toast %q", g.toastText())
+	}
+}
+
+func TestModelCommandWithArgs(t *testing.T) {
+	f := modelFixture(t)
+	f.command("/model anthropic/claude-opus-5-5 low")
+	ch := configureChanges(t, f.link)
+	if ch["model"] != "claude-opus-5-5" || ch["provider"] != "anthropic" || ch["effort"] != "low" {
+		t.Fatalf("changes %v", ch)
+	}
+	// A slash inside a model id is not a provider prefix unless model.list
+	// names that provider.
+	g := modelFixture(t)
+	g.command("/model meta/llama-5")
+	ch = configureChanges(t, g.link)
+	if ch["model"] != "meta/llama-5" || ch["provider"] != nil {
+		t.Fatalf("changes %v", ch)
+	}
+}
+
+func TestEffortCommand(t *testing.T) {
+	f := modelFixture(t)
+	f.command("/effort medium")
+	if ch := configureChanges(t, f.link); ch["effort"] != "medium" {
+		t.Fatalf("changes %v", ch)
+	}
+	f.command("/effort auto")
+	if ch := configureChanges(t, f.link); ch["effort"] != "" {
+		t.Fatalf("auto should clear: %v", ch)
+	}
+	f.command("/effort")
+	if f.topID() != "effort" {
+		t.Fatalf("slider not open: %q", f.topID())
+	}
+	f.mustContain("Effort", "Default", "xHigh", "←/→ to adjust")
+	f.key("left")
+	f.key("enter")
+	if ch := configureChanges(t, f.link); ch["effort"] != "medium" { // high -> medium
+		t.Fatalf("slider changes %v", ch)
+	}
+}
+
+func TestGoldenEffortSlider(t *testing.T) {
+	goldens(t, "effort-slider", modelFixture, func(f *fixture) {
+		f.command("/effort")
+	})
+}
+
+func TestEffortFromCapabilitiesWithoutModelList(t *testing.T) {
+	f := newFixtureWith(t, func(l *daemonlink.FakeLink) {
+		l.Respond("runtime.capabilities", map[string]any{"effort_levels": []string{"low", "high"}})
+	})
+	f.command("/effort")
+	if f.topID() != "effort" {
+		t.Fatalf("top %q toast %q", f.topID(), f.toastText())
+	}
+	f.mustContain("Low", "High")
+}
+
+func TestUltrathinkMapsToMaxEffort(t *testing.T) {
+	f := modelFixture(t)
+	f.typeText("please ultrathink about this")
+	f.key("enter")
+	calls := f.link.CallsTo("turn.submit")
+	if len(calls) != 1 {
+		t.Fatalf("submits %d", len(calls))
+	}
+	if o := calls[0].Args[2].(daemonlink.SubmitOptions); o.Effort != "max" {
+		t.Fatalf("effort %q", o.Effort)
+	}
+	// Without the daemon capability the prompt is sent unchanged.
+	g := newFixtureWith(t, nil)
+	g.typeText("ultrathink")
+	g.key("enter")
+	if o := g.link.CallsTo("turn.submit")[0].Args[2].(daemonlink.SubmitOptions); o.Effort != "" {
+		t.Fatalf("effort without gate %q", o.Effort)
+	}
+	// Not a word: no mapping.
+	h := modelFixture(t)
+	h.typeText("ultrathinking")
+	h.key("enter")
+	if o := h.link.CallsTo("turn.submit")[0].Args[2].(daemonlink.SubmitOptions); o.Effort != "" {
+		t.Fatalf("substring matched: %q", o.Effort)
+	}
+}
+
+func TestFooterContextPercentFromUsage(t *testing.T) {
+	f := modelFixture(t)
+	if state.ContextWindow(f.m.s) != 1000000 {
+		t.Fatalf("window %d", state.ContextWindow(f.m.s))
+	}
+	f.emit(f.ev("usage.recorded", map[string]any{"turn_id": "t1", "provider": "gateway", "model": "gpt-6-luna",
+		"input_tokens": 20000, "output_tokens": 300, "cache_read_tokens": 2000,
+		"session_totals": map[string]any{"input": 20000, "output": 300, "cache_read": 2000, "requests": 1, "priced": false}}))
+	f.mustContain("gpt-6-luna · ctx 2%")
+	if tot := state.SessionTotals(f.m.s); tot == nil || tot.Requests != 1 {
+		t.Fatalf("totals %+v", tot)
+	}
+	// A switch to a model with a smaller window updates the percentage.
+	f.emit(f.ev("session.config_changed", map[string]any{"changed": map[string]any{"model": "claude-opus-5-5", "provider": "anthropic"}}))
+	f.mustContain("claude-opus-5-5 · ctx 11%")
+	// Unknown window: no percentage, never a guess.
+	f.emit(f.ev("session.config_changed", map[string]any{"changed": map[string]any{"model": "mystery", "provider": "x"}}))
+	if strings.Contains(f.screen(), "ctx ") {
+		t.Fatalf("ctx shown for an unknown window:\n%s", f.screen())
+	}
+}
+
+// The footer names the model before the first turn: model.list on attach
+// reports the session's effective model even when its config leaves the
+// choice to the daemon default.
+func TestFooterShowsEffectiveModelOnAttach(t *testing.T) {
+	f := newFixtureWith(t, func(l *daemonlink.FakeLink) {
+		scriptModels(l)
+		l.Snap.Session.Config = nil
+	}, "model_switch")
+	if len(f.link.CallsTo("model.list")) == 0 {
+		t.Fatal("model.list not called on attach")
+	}
+	f.mustContain("gpt-6-luna")
+}

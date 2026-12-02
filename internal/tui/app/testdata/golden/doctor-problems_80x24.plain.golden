@@ -1,0 +1,24 @@
+▄▀▀▀ ▀▄ ▄▀ █     sxh v0.1.0 · sxhd v0.1.0
+ ▀▀▄   █   █▀▀▄  ~/src/calc
+▀▀▀  ▄▀ ▀▄ ▀  ▀
+
+────────────────────────────────────────────────────────────────────────────────
+  Doctor
+
+  Daemon
+  ✘ Connection        reconnecting · /tmp/sxh.sock
+                      Fix: sxh-tui reconnects by itself. If it does not, check
+                           that sxhd is running: sxhd -socket /tmp/sxh.sock
+  ✘ Health            runtime.health failed: fake outage
+                      Fix: Start sxhd (sxh-tui starts it unless "autostart" is
+                           false in tui.json) and check the socket path.
+  ✔ Versions          sxh-tui 0.1.0 · sxhd 0.1.0
+  · Capabilities      protocol 1.0 · 8 features (see /status)
+
+  Terminal
+  · Colours           unknown
+  ✔ Unicode           Unicode glyphs
+  ↓ 20 more
+
+  Esc to close
+  ⚠ sxhd connection lost

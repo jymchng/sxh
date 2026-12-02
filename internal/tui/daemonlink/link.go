@@ -14,6 +14,7 @@ package daemonlink
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"time"
@@ -72,6 +73,9 @@ type Decision struct {
 type SubmitOptions struct {
 	IdempotencyKey string
 	Queue          bool // turn.submit{queue:true}; only when Capabilities.Gate(GateTurnQueue)
+	// Effort is a per-turn effort override (turn.submit{effort}); only
+	// when the daemon advertises it (GateTurnEffort).
+	Effort string
 }
 
 // Link is the daemon adapter the app codes against; FakeLink implements it
@@ -183,6 +187,9 @@ type RPCError struct {
 	Method  string
 	Code    int
 	Message string
+	// Data is the error's structured data (e.g. rewind_conflict files),
+	// nil when the daemon sent none.
+	Data json.RawMessage
 }
 
 func (e *RPCError) Error() string { return e.Message }

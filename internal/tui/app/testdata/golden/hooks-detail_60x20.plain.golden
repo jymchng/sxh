@@ -1,0 +1,20 @@
+ ▀▀▄   █   █▀▀▄  ~/src/calc
+▀▀▀  ▄▀ ▀▄ ▀  ▀
+────────────────────────────────────────────────────────────
+  PreToolUse hook
+
+  Scope:   User
+  Source:  config:hooks
+  Matcher: execute_shell
+  Type:    command
+  Timeout: 5s
+
+  Command
+    ~/.config/sxh/hooks/check.sh
+
+  Hooks are read-only here. To change or remove this hook,
+  edit the sxhd configuration (hooks.PreToolUse).
+
+  ❯ 1. Back to the hook list
+
+  Enter to select · Esc to go back

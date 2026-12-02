@@ -146,5 +146,5 @@ func (m *Model) swapSession(snap state.Snapshot) tea.Cmd {
 	if m.restream != nil {
 		m.restream(m.s.ID(), m.s.Cursor())
 	}
-	return nil
+	return m.attached()
 }

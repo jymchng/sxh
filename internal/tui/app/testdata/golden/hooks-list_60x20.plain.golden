@@ -1,0 +1,20 @@
+▄▀▀▀ ▀▄ ▄▀ █     sxh v0.1.0 · sxhd v0.1.0
+ ▀▀▄   █   █▀▀▄  ~/src/calc
+▀▀▀  ▄▀ ▀▄ ▀  ▀
+
+
+
+
+
+────────────────────────────────────────────────────────────
+  Hooks
+  3 hooks on 2 events
+
+  PreToolUse
+    [User] ~/.config/sxh/hooks/ch…  execute_shell · command
+  ❯ [Project] ./scripts/guard.sh …  (all) · command
+
+  UserPromptSubmit
+    [Plugin] echo prompt >> log.t…  (all) · command
+
+  Enter for details · Esc to close

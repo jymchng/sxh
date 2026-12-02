@@ -55,6 +55,9 @@ type Options struct {
 	Clock24     bool
 	// Title sets the terminal window title from the session name.
 	Title bool
+	// ConfigDir is the sxh config directory holding tui.json, themes/ and
+	// keybindings.json ("" = settings cannot be saved).
+	ConfigDir string
 	// Ctx bounds RPCs (cancelled on exit).
 	Ctx context.Context
 	// Inbox forwards external messages (signals) into the program.
@@ -96,6 +99,9 @@ type Model struct {
 	quiting bool
 	// restream restarts the event stream for another session (/clear).
 	restream func(sessionID string, cursor int64)
+
+	// cfg is the client settings state (cmd_config.go, cmd_statusline.go).
+	cfg tuiSettings
 }
 
 // ExitInfo is returned to cmd/sxh-tui after the program ends.
@@ -159,7 +165,24 @@ func (m *Model) Exit() ExitInfo {
 
 // Init implements tea.Model.
 func (m *Model) Init() tea.Cmd {
-	return m.arm()
+	return tea.Batch(m.arm(), m.attached())
+}
+
+// AttachHook runs when a session is attached (program start, /clear,
+// resume, fork): features fetch their initial daemon data here.
+type AttachHook func(m *Model) tea.Cmd
+
+var attachHooks []AttachHook
+
+// RegisterAttachHook adds an AttachHook. Call from init().
+func RegisterAttachHook(h AttachHook) { attachHooks = append(attachHooks, h) }
+
+func (m *Model) attached() tea.Cmd {
+	var cmds []tea.Cmd
+	for _, h := range attachHooks {
+		cmds = append(cmds, h(m))
+	}
+	return tea.Batch(cmds...)
 }
 
 // gate reports a daemon feature gate.

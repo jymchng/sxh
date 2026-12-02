@@ -1,0 +1,24 @@
+[38;5;179m▄▀▀▀ ▀▄ ▄▀ █   [m  [38;5;231msxh v0.1.0 · sxhd v0.1.0[m
+[38;5;179m ▀▀▄   █   █▀▀▄[m  [38;5;246m~/src/calc[m
+[38;5;179m▀▀▀  ▄▀ ▀▄ ▀  ▀[m
+
+[38;5;244m────────────────────────────────────────────────────────────────────────────────[m
+  [38;5;179mPlugin validation[m
+  [38;5;114m✔ Valid plugin[m [38;5;220mwith 2 warnings[m
+  Plugin: toolkit 1.2.0
+  Path:   /home/dev/src/calc/plugins/toolkit
+  Digest: 3f9a1c2b4d5e…
+  [38;5;246mDeployment helpers[m
+
+  [38;5;231mWarnings (2)[m
+  [38;5;220m❯[m plugin.json: no author
+  [38;5;220m❯[m README.md: missing
+
+  [38;5;153m❯[m [38;5;246m1. [m[38;5;153mClose[m
+
+  [38;5;231mComponents (4)[m
+    command toolkit:deploy  [38;5;246mDeploy the app[m
+    hook PreToolUse  [38;5;246m./check.sh[m
+  [38;5;246m↓ 13 more[m
+
+  [38;5;246m↑/↓ to scroll · Esc to close[m

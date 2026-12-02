@@ -1,0 +1,40 @@
+▄▀▀▀ ▀▄ ▄▀ █     sxh v0.1.0 · sxhd v0.1.0
+ ▀▀▄   █   █▀▀▄  ~/src/calc
+▀▀▀  ▄▀ ▀▄ ▀  ▀
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+   Skills   Commands
+  4 commands
+
+  Custom commands
+  ❯ /git:commit [message]    Commit staged changes (project)
+    /hello                   Say hello (user)
+
+  Skills
+    /pdf-tools <file>        Extract text from PDFs (user)
+
+  MCP prompts
+    /mcp__test__greet <who>  Greet someone (MCP test)
+
+  ←/→ to switch · Enter for details · Esc to close

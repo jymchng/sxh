@@ -37,6 +37,8 @@ type FakeLink struct {
 	SubmitFn func(sessionID, input string, o SubmitOptions) (state.Turn, error)
 	CancelFn func(sessionID, turnID string) error
 	DecideFn func(approvalID string, d Decision) (state.Approval, error)
+	// handlers answer Call by method (see Handle in fake_calls.go).
+	handlers map[string]FakeHandler
 }
 
 var _ Link = (*FakeLink)(nil)
@@ -283,6 +285,9 @@ func (f *FakeLink) Configure(ctx context.Context, sessionID string, changes map[
 func (f *FakeLink) Call(ctx context.Context, method string, params, result any) error {
 	if err := f.record(method, params); err != nil {
 		return err
+	}
+	if h := f.handler(method); h != nil {
+		return answer(h, params, result)
 	}
 	return &RPCError{Method: method, Code: CodeMethodNotFound, Message: "method not found: " + method}
 }

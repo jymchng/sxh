@@ -1,0 +1,20 @@
+[38;5;179m▄▀▀▀ ▀▄ ▄▀ █   [m  [38;5;231msxh v0.1.0 · sxhd v0.1.0[m
+[38;5;179m ▀▀▄   █   █▀▀▄[m  [38;5;246m~/src/calc[m
+[38;5;179m▀▀▀  ▄▀ ▀▄ ▀  ▀[m
+
+
+
+
+
+[38;5;244m────────────────────────────────────────────────────────────[m
+  [38;5;179mRewind[m
+  [38;5;246mRestore the code and/or conversation to the point before…[m
+
+    write a calculator
+    [38;5;246m2 files changed[m
+    run the tests
+    [38;5;246mNo code changes · 1 side effect(s) can't be undone[m
+  [38;5;153m❯[m [38;5;153mfix the parser[m
+    [38;5;246mparse.go changed[m
+
+  [38;5;246mEnter to choose · Esc to cancel[m

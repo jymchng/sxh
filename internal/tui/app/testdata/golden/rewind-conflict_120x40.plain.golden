@@ -1,0 +1,40 @@
+▄▀▀▀ ▀▄ ▄▀ █     sxh v0.1.0 · sxhd v0.1.0
+ ▀▀▄   █   █▀▀▄  ~/src/calc
+▀▀▀  ▄▀ ▀▄ ▀  ▀
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  Rewind conflict
+  These files changed after the agent edited them;
+  restoring the code would overwrite those changes:
+  ● parse.go · modified since
+
+  ❯ 1. Overwrite my changes and rewind
+    2. Restore conversation only
+    3. Cancel
+
+  Enter to select · Esc to cancel

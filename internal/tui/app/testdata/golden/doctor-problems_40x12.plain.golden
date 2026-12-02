@@ -1,0 +1,12 @@
+────────────────────────────────────────
+  Doctor
+
+  Daemon
+  ✘ Connection
+    reconnecting · /tmp/sxh.sock
+    Fix: sxh-tui reconnects by itself.
+         If it does not, check that
+  ↓ 53 more
+
+  Esc to close
+  ⚠ sxhd connection lost

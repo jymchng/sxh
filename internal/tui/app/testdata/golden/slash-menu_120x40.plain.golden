@@ -23,18 +23,18 @@
 
 
 
-
-
-
 ───────────────────────────────────────────────────────────────────────────────────────────────────────────── calc-mod ─
 ❯ /c
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 ❯ /clear                             Start a new session in this workspace; the old one keeps running in sxhd
   /compact                           Free up context by summarising the conversation so far (needs sxhd compaction supp…
-  /config                            Open settings (coming soon)
+  /config                            Open settings, or set sxh-tui settings directly
   /context                           Show context usage (needs sxhd context support)
-  /copy                              Copy the last reply to the clipboard (coming soon)
-  /resume                            Resume another session (coming soon)
-  /rewind                            Restore the conversation and files to an earlier point (needs sxhd rewind support)
-  /branch                            Fork this session into a new one (needs sxhd fork support)
+  /copy                              Copy the last reply (or the Nth-latest) to the clipboard
+  /resume                            Resume another session (picker without an argument) (needs sxhd session_list suppo…
+  /rewind                            Restore the conversation and/or code to an earlier point (needs sxhd rewind suppor…
+  /usage                             Show token usage and cost for this session (needs sxhd usage support)
+  /branch                            Copy this conversation into a new session and switch to it (needs sxhd fork suppor…
+  /doctor                            Check the daemon connection, the terminal and the configuration
+  /feedback                          Where to report a problem, and a local diagnostics bundle
   /mcp                               Manage MCP servers (needs sxhd mcp support)

@@ -1,0 +1,24 @@
+[38;5;179m▄▀▀▀ ▀▄ ▄▀ █   [m  [38;5;231msxh v0.1.0 · sxhd v0.1.0[m
+[38;5;179m ▀▀▄   █   █▀▀▄[m  [38;5;246m~/src/calc[m
+[38;5;179m▀▀▀  ▄▀ ▀▄ ▀  ▀[m
+
+[38;5;244m────────────────────────────────────────────────────────────────────────────────[m
+  [38;5;179mDoctor[m
+
+  [38;5;231mDaemon[m
+  [38;5;211m✘[m Connection        reconnecting · /tmp/sxh.sock
+                      [38;5;246mFix: sxh-tui reconnects by itself. If it does not, check[m
+                      [38;5;246m     that sxhd is running: sxhd -socket /tmp/sxh.sock[m
+  [38;5;211m✘[m Health            runtime.health failed: fake outage
+                      [38;5;246mFix: Start sxhd (sxh-tui starts it unless "autostart" is[m
+                      [38;5;246m     false in tui.json) and check the socket path.[m
+  [38;5;114m✔[m Versions          sxh-tui 0.1.0 · sxhd 0.1.0
+  [38;5;246m·[m Capabilities      protocol 1.0 · 8 features (see /status)
+
+  [38;5;231mTerminal[m
+  [38;5;246m·[m Colours           unknown
+  [38;5;114m✔[m Unicode           Unicode glyphs
+  [38;5;246m↓ 20 more[m
+
+  [38;5;246mEsc to close[m
+  [38;5;220m⚠ sxhd connection lost[m

@@ -3,6 +3,7 @@ package main
 import (
 	"bufio"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -25,19 +26,67 @@ type selection struct {
 	id        string // -r <id>
 	name      string // -n: name for a new session
 	workspace string
+	fork      bool // --fork-session: open a fork of the -c/-r session
+	// picker runs the full-screen session picker (a TTY is needed); nil
+	// falls back to the numbered picker on in/out. It returns "" when the
+	// user cancelled.
+	picker func(query string) (string, error)
+	// gate reports daemon feature gates (--fork-session needs "fork").
+	gate func(daemonlink.Gate) bool
 }
+
+// errCancelled ends the launch without a session (the picker was left).
+var errCancelled = errors.New("no session chosen")
 
 // selectSession resolves the session id: a new one by default, -c the
 // latest session for the workspace, -r <id> that session, -r alone a
 // numbered picker on stdin/stderr. It returns an exit code with errors.
 func selectSession(ctx context.Context, link daemonlink.Link, sel selection, in io.Reader, out io.Writer) (string, int, error) {
+	id, code, err := chooseSession(ctx, link, sel, in, out)
+	if err != nil || !sel.fork {
+		return id, code, err
+	}
+	if !sel.cont && !sel.resume {
+		fmt.Fprintln(out, "sxh-tui: warning: --fork-session needs -c or -r; starting a new session")
+		return id, code, nil
+	}
+	return forkSession(ctx, link, sel, id)
+}
+
+// forkSession opens a fork of id (--fork-session, LAUNCH-04).
+func forkSession(ctx context.Context, link daemonlink.Link, sel selection, id string) (string, int, error) {
+	if sel.gate != nil && !sel.gate(daemonlink.GateFork) {
+		return "", exitError, fmt.Errorf("--fork-session needs sxhd fork support (session.fork)")
+	}
+	var forked state.SessionInfo
+	params := map[string]any{"session_id": id}
+	if sel.name != "" {
+		params["name"] = sel.name
+	}
+	if err := link.Call(ctx, "session.fork", params, &forked); err != nil {
+		return "", exitError, fmt.Errorf("fork session %s: %w", id, err)
+	}
+	if forked.ID == "" {
+		return "", exitError, fmt.Errorf("fork session %s: sxhd returned no session", id)
+	}
+	return forked.ID, exitOK, nil
+}
+
+func chooseSession(ctx context.Context, link daemonlink.Link, sel selection, in io.Reader, out io.Writer) (string, int, error) {
 	switch {
 	case sel.resume && sel.id != "":
 		s, err := findSession(ctx, link, sel.id)
+		var amb *ambiguousError
+		if errors.As(err, &amb) && sel.picker != nil {
+			// Several matches: the picker, filtered by the name.
+			return picked(sel.picker(sel.id))
+		}
 		if err != nil {
 			return "", exitNotFound, err
 		}
 		return s.ID, exitOK, nil
+	case sel.resume && sel.picker != nil:
+		return picked(sel.picker(""))
 	case sel.resume:
 		list, err := workspaceSessions(ctx, link, sel.workspace)
 		if err != nil {
@@ -89,7 +138,28 @@ func findSession(ctx context.Context, link daemonlink.Link, id string) (state.Se
 	case 0:
 		return state.SessionInfo{}, fmt.Errorf("session %s not found", id)
 	}
-	return state.SessionInfo{}, fmt.Errorf("session %s is ambiguous (%d matches)", id, len(hits))
+	return state.SessionInfo{}, &ambiguousError{id: id, n: len(hits)}
+}
+
+// ambiguousError is a -r value matching several sessions.
+type ambiguousError struct {
+	id string
+	n  int
+}
+
+func (e *ambiguousError) Error() string {
+	return fmt.Sprintf("session %s is ambiguous (%d matches)", e.id, e.n)
+}
+
+// picked maps a picker result to selectSession's results.
+func picked(id string, err error) (string, int, error) {
+	switch {
+	case err != nil:
+		return "", exitError, err
+	case id == "":
+		return "", exitOK, errCancelled
+	}
+	return id, exitOK, nil
 }
 
 // workspaceSessions lists non-archived sessions of the workspace, newest
