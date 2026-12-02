@@ -2,6 +2,8 @@ package workers
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"fmt"
 	"strings"
 	"testing"
@@ -27,12 +29,15 @@ func newManager(t *testing.T, cfg Config) (*Manager, *sqlite.DB, *sqlite.Repos) 
 	return m, db, repos
 }
 
+// randHex returns a unique name suffix so every test gets its own
+// shared-cache in-memory database (a constant name made tests share one
+// database and see each other's leases).
 func randHex() string {
-	var b [6]byte
-	for i := range b {
-		b[i] = byte('a' + i%26)
+	var b [8]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		panic(err)
 	}
-	return string(b[:])
+	return hex.EncodeToString(b[:])
 }
 
 func TestSubmitRunsJobAndReleases(t *testing.T) {

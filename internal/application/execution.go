@@ -65,9 +65,11 @@ func (s *Services) startExecution(ctx context.Context, sess *session.Session, tr
 	if err != nil {
 		return err
 	}
+	ws.SetExtraRoots(ExtraRoots(sess)) // session.add_dir (see workspace.go)
 	reg, err := builtin.RegistryForSession(ws, builtin.ShellConfig{
 		Timeout:        s.shellTimeout,
 		MaxOutputBytes: int64(s.maxOutputBytes),
+		Runner:         s.shellRunner(),
 	}, builtin.SessionInfo{
 		SessionID: sess.ID, TurnID: tr.ID, WorkspacePath: sess.WorkspacePath, Config: sess.Config,
 	}, s.toolProviderList()...)

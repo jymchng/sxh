@@ -2,17 +2,52 @@ package config
 
 import "fmt"
 
-// Permissions configures the policy engine. Owned by the permissions
-// workstream after Phase 0 (add fields here, not in config.go).
+// Permissions configures the policy engine, the permission modes and the
+// interaction (question / plan approval) timeout. Owned by the
+// permissions workstream (add fields here, not in config.go).
 type Permissions struct {
 	DefaultEffect string       `json:"default_effect"` // allow|deny|ask
 	Rules         []RuleConfig `json:"rules"`
+	// DefaultMode is the permission mode of a session that has none set:
+	// default|acceptEdits|plan|dontAsk|bypassPermissions ("" = default).
+	// bypassPermissions is only accepted together with AllowBypass.
+	DefaultMode string `json:"default_mode,omitempty"`
+	// AllowBypass lets a controller select bypassPermissions. Without it
+	// only a client attached as admin may.
+	AllowBypass bool `json:"allow_bypass,omitempty"`
+	// InteractionTimeout bounds how long a question or plan approval
+	// waits for an answer. Zero (the default) waits until it is answered
+	// or cancelled. An expired interaction is never answered.
+	InteractionTimeout Duration `json:"interaction_timeout,omitempty"`
 }
 
-// RuleConfig maps tool-name patterns to an effect.
+// RuleConfig maps tool calls to an effect. A rule selects tools by name
+// pattern (Tools), by declared effect (Effects: read|write|shell|network|
+// agent), or both; at least one of the two is required. Resources
+// optionally narrows the rule to calls whose resource (file path, shell
+// command) matches one of the patterns.
 type RuleConfig struct {
-	Tools  []string `json:"tools"`
-	Effect string   `json:"effect"` // allow|deny|ask
+	Tools     []string `json:"tools,omitempty"`
+	Effects   []string `json:"effects,omitempty"`
+	Resources []string `json:"resources,omitempty"`
+	Effect    string   `json:"effect"` // allow|deny|ask
+}
+
+var (
+	validModes       = map[string]bool{"": true, "default": true, "acceptEdits": true, "plan": true, "dontAsk": true, "bypassPermissions": true}
+	validToolEffects = map[string]bool{"read": true, "write": true, "shell": true, "network": true, "agent": true}
+)
+
+// DefaultPermissionRules is the shipped rule set: shell commands, every
+// tool that writes (file edits, commits, ...) and every tool that reaches
+// the network (MCP tools, fetches) ask; reads are allowed by the default
+// effect. This matches Claude Code's defaults.
+func DefaultPermissionRules() []RuleConfig {
+	return []RuleConfig{
+		{Tools: []string{"execute_shell"}, Effect: "ask"},
+		{Effects: []string{"write"}, Effect: "ask"},
+		{Effects: []string{"network"}, Effect: "ask"},
+	}
 }
 
 func validatePermissions(c *Config) error {
@@ -20,12 +55,26 @@ func validatePermissions(c *Config) error {
 		return fmt.Errorf("config: permissions.default_effect must be allow|deny|ask")
 	}
 	for i, r := range c.Permissions.Rules {
-		if len(r.Tools) == 0 {
+		if len(r.Tools) == 0 && len(r.Effects) == 0 {
 			return fmt.Errorf("config: permissions rule %d lists no tools", i)
+		}
+		for _, e := range r.Effects {
+			if !validToolEffects[e] {
+				return fmt.Errorf("config: permissions rule %d has invalid tool effect %q (read|write|shell|network|agent)", i, e)
+			}
 		}
 		if !validEffects[r.Effect] {
 			return fmt.Errorf("config: permissions rule %d has invalid effect %q", i, r.Effect)
 		}
+	}
+	if !validModes[c.Permissions.DefaultMode] {
+		return fmt.Errorf("config: permissions.default_mode must be default|acceptEdits|plan|dontAsk|bypassPermissions")
+	}
+	if c.Permissions.DefaultMode == "bypassPermissions" && !c.Permissions.AllowBypass {
+		return fmt.Errorf("config: permissions.default_mode bypassPermissions requires permissions.allow_bypass")
+	}
+	if c.Permissions.InteractionTimeout.D() < 0 {
+		return fmt.Errorf("config: permissions.interaction_timeout must not be negative")
 	}
 	return nil
 }

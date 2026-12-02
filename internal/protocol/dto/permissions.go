@@ -1,0 +1,125 @@
+package dto
+
+import (
+	"encoding/json"
+	"time"
+)
+
+// RuleSpec names the patterns of a permission rule.
+type RuleSpec struct {
+	ToolPattern     string `json:"tool_pattern"`
+	ResourcePattern string `json:"resource_pattern,omitempty"`
+}
+
+// GrantOption is one way an approver may answer an approval, offered by
+// the daemon with the request.
+type GrantOption struct {
+	Scope string    `json:"scope"` // once|session|workspace
+	Rule  *RuleSpec `json:"rule,omitempty"`
+	Label string    `json:"label"`
+}
+
+// ApprovalPrompt is what an approval prompt shows beyond the approval
+// record. It is embedded in permission.requested, permission.list and
+// permission.get.
+type ApprovalPrompt struct {
+	// Title is the human title: "Bash command", "Edit file", "Create
+	// file", "Overwrite file", "Read file", "Fetch" or "Tool use".
+	Title string `json:"title"`
+	// Risk is low|medium|high. High-risk prompts should default to "No".
+	Risk string `json:"risk"`
+	// Reason says why the request asks.
+	Reason string `json:"reason"`
+	// Effects are the tool's declared effects.
+	Effects []string `json:"effects"`
+	// GrantOptions lists the scopes the daemon offers for this request.
+	GrantOptions json.RawMessage `json:"grant_options"`
+	// ThenModes lists the modes permission.approve may switch to with
+	// then_mode (empty when none applies).
+	ThenModes []string `json:"then_modes"`
+	// Applied says what the decision applied: {scope, grant_id?,
+	// then_mode?}. Empty object until decided.
+	Applied json.RawMessage `json:"applied"`
+}
+
+// ApprovalView is an approval with its prompt details.
+type ApprovalView struct {
+	*Approval
+	ApprovalPrompt
+}
+
+// Rule is one permission rule with its source.
+type Rule struct {
+	// ID identifies a removable rule (session and workspace grants).
+	// Configuration rules have ids of the form "config:<n>" and cannot be
+	// removed through the protocol.
+	ID string `json:"id"`
+	// Source is session|workspace|config.
+	Source          string `json:"source"`
+	ToolPattern     string `json:"tool_pattern"`
+	ResourcePattern string `json:"resource_pattern,omitempty"`
+	Effect          string `json:"effect"` // allow|ask|deny
+	// ToolEffects restricts a configuration rule to tools declaring one
+	// of these effects (read|write|shell|network|agent).
+	ToolEffects []string `json:"tool_effects,omitempty"`
+	Removable   bool     `json:"removable"`
+	CreatedBy   string   `json:"created_by,omitempty"`
+	// SourceApprovalID is the approval a grant was created with.
+	SourceApprovalID string     `json:"source_approval_id,omitempty"`
+	WorkspacePath    string     `json:"workspace_path,omitempty"`
+	CreatedAt        *time.Time `json:"created_at,omitempty"`
+	ExpiresAt        *time.Time `json:"expires_at,omitempty"`
+}
+
+// ProtectedPaths lists the built-in protected directory and file names:
+// writes to them always ask.
+type ProtectedPaths struct {
+	Dirs  []string `json:"dirs"`
+	Files []string `json:"files"`
+}
+
+// RulesList is the result of permission.rules.list.
+type RulesList struct {
+	SessionID string `json:"session_id"`
+	// Mode is the session's effective permission mode; ModeSource says
+	// where it comes from: session (set on the session), parent (plan
+	// mode inherited from a parent session) or default (configuration).
+	Mode       string `json:"mode"`
+	ModeSource string `json:"mode_source"`
+	// Modes lists the modes this daemon accepts; BypassAllowed says
+	// whether the calling client may select bypassPermissions.
+	Modes         []string `json:"modes"`
+	BypassAllowed bool     `json:"bypass_allowed"`
+	// DefaultEffect applies when no rule matches.
+	DefaultEffect string `json:"default_effect"`
+	// Rules are listed in evaluation order: session grants, workspace
+	// grants, configuration rules.
+	Rules     []Rule         `json:"rules"`
+	Protected ProtectedPaths `json:"protected"`
+}
+
+// TrustEntry is one project configuration file trusting would load.
+type TrustEntry struct {
+	Kind   string `json:"kind"` // instructions|permissions|hooks|mcp|commands|skills|settings
+	Path   string `json:"path"`
+	Detail string `json:"detail,omitempty"`
+}
+
+// Trust is the result of workspace.trust.get and workspace.trust.set.
+type Trust struct {
+	// Path is the canonical path the answer is about.
+	Path    string `json:"path"`
+	Trusted bool   `json:"trusted"`
+	// Decided reports whether any decision covers the path; DecidedPath
+	// is the directory it was recorded for (the path or an ancestor).
+	Decided     bool       `json:"decided"`
+	DecidedPath string     `json:"decided_path,omitempty"`
+	DecidedBy   string     `json:"decided_by,omitempty"`
+	DecidedAt   *time.Time `json:"decided_at,omitempty"`
+	Inherited   bool       `json:"inherited"`
+	// Required reports whether the daemon refuses sessions in untrusted
+	// workspaces (config workspace.require_trust).
+	Required bool `json:"required"`
+	// Loads lists what trusting the workspace would load.
+	Loads []TrustEntry `json:"loads"`
+}

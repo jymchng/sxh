@@ -11,7 +11,6 @@ import (
 
 	"github.com/sxh-io/sxh/internal/application"
 	"github.com/sxh-io/sxh/internal/domain/attachment"
-	"github.com/sxh-io/sxh/internal/domain/permission"
 	"github.com/sxh-io/sxh/internal/domain/session"
 	"github.com/sxh-io/sxh/internal/events"
 	"github.com/sxh-io/sxh/internal/protocol/dto"
@@ -26,7 +25,7 @@ func init() { RegisterRoutes("core", coreRoutes) }
 // own routes_<area>.go module instead of editing this file.
 func coreRoutes(s *Server) []RouteSpec {
 	app := s.app
-	ctl, apr, adm := attachment.Controller, attachment.Approver, attachment.Admin
+	ctl, adm := attachment.Controller, attachment.Admin
 
 	routes := []RouteSpec{
 		{Method: methods.RuntimeAuth, Handler: func(ctx context.Context, params json.RawMessage) (any, *jsonrpc.Error) {
@@ -254,6 +253,9 @@ func coreRoutes(s *Server) []RouteSpec {
 				Input          string `json:"input"`
 				IdempotencyKey string `json:"idempotency_key"`
 				Queue          bool   `json:"queue"`
+				// Effort overrides the session effort for this turn only
+				// (turn metadata "effort"; docs/protocol/models.md).
+				Effort string `json:"effort"`
 			}
 			if err := json.Unmarshal(params, &p); err != nil {
 				return nil, jsonrpc.InvalidParams(err.Error())
@@ -261,9 +263,16 @@ func coreRoutes(s *Server) []RouteSpec {
 			if strings.TrimSpace(p.Input) == "" {
 				return nil, jsonrpc.InvalidParams("input is required")
 			}
+			var meta map[string]string
+			if p.Effort != "" {
+				if !slices.Contains(app.EffortLevels(), p.Effort) {
+					return nil, jsonrpc.InvalidParams(fmt.Sprintf("unknown effort %q (accepted: %s)", p.Effort, strings.Join(app.EffortLevels(), "|")))
+				}
+				meta = map[string]string{"effort": p.Effort}
+			}
 			tr, err := app.TurnSubmitWith(ctx, application.SubmitOptions{
 				SessionID: p.SessionID, Input: p.Input, IdempotencyKey: p.IdempotencyKey,
-				Queue: p.Queue, Source: application.SourceUser,
+				Queue: p.Queue, Source: application.SourceUser, Meta: meta,
 			})
 			if err != nil {
 				return nil, appErr(err)
@@ -461,44 +470,7 @@ func coreRoutes(s *Server) []RouteSpec {
 			return map[string]any{"sequence": seq, "exists": exists}, nil
 		}},
 
-		// --- permissions ---
-		{Method: methods.PermissionList, Handler: func(ctx context.Context, params json.RawMessage) (any, *jsonrpc.Error) {
-			var p struct {
-				SessionID string `json:"session_id"`
-				State     string `json:"state"`
-			}
-			if len(params) > 0 {
-				if err := json.Unmarshal(params, &p); err != nil {
-					return nil, jsonrpc.InvalidParams(err.Error())
-				}
-			}
-			if p.State != "" {
-				if _, err := permission.ParseState(p.State); err != nil {
-					return nil, jsonrpc.InvalidParams(err.Error())
-				}
-				p.State = strings.ToUpper(p.State)
-			}
-			list, err := app.ApprovalsList(ctx, p.SessionID, p.State)
-			if err != nil {
-				return nil, jsonrpc.InternalError(err.Error())
-			}
-			return map[string]any{"approvals": dto.FromApprovals(list)}, nil
-		}},
-		{Method: methods.PermissionGet, Handler: func(ctx context.Context, params json.RawMessage) (any, *jsonrpc.Error) {
-			var p struct {
-				ApprovalID string `json:"approval_id"`
-			}
-			if err := json.Unmarshal(params, &p); err != nil {
-				return nil, jsonrpc.InvalidParams(err.Error())
-			}
-			a, err := app.ApprovalGet(ctx, p.ApprovalID)
-			if err != nil {
-				return nil, appErr(err)
-			}
-			return dto.FromApproval(a), nil
-		}},
-		{Method: methods.PermissionApprove, Role: apr, Session: SessionFromApproval, Handler: decideHandler(app, true)},
-		{Method: methods.PermissionDeny, Role: apr, Session: SessionFromApproval, Handler: decideHandler(app, false)},
+		// permission.list/get/approve/deny: routes_permissions.go.
 
 		// --- workers ---
 		{Method: methods.WorkerList, Handler: func(ctx context.Context, _ json.RawMessage) (any, *jsonrpc.Error) {
@@ -591,23 +563,6 @@ func coreRoutes(s *Server) []RouteSpec {
 		}},
 	}
 	return routes
-}
-
-func decideHandler(app *application.Services, approved bool) methods.Handler {
-	return func(ctx context.Context, params json.RawMessage) (any, *jsonrpc.Error) {
-		var p struct {
-			ApprovalID string `json:"approval_id"`
-			Note       string `json:"note"`
-		}
-		if err := json.Unmarshal(params, &p); err != nil {
-			return nil, jsonrpc.InvalidParams(err.Error())
-		}
-		a, err := app.ApprovalDecide(ctx, p.ApprovalID, clientOf(ctx), approved, p.Note)
-		if err != nil {
-			return nil, appErr(err)
-		}
-		return dto.FromApproval(a), nil
-	}
 }
 
 // clientOf names the requesting client for audit fields.
