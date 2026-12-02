@@ -29,7 +29,9 @@ type MonitorSpec struct {
 	Description string
 	// Pattern is an optional RE2 filter on stdout lines.
 	Pattern string
-	// Deadline ends the monitor (state expired) after this long. 0 = none.
+	// Deadline ends the monitor (state expired) after this long. 0 selects
+	// Config.MonitorDefaultDeadline; values above
+	// Config.MonitorMaxDeadline are clamped to it.
 	Deadline time.Duration
 }
 
@@ -86,6 +88,13 @@ func (m *Manager) StartMonitor(ctx context.Context, spec MonitorSpec) (*Monitor,
 	}
 	if n := len(m.activeMonitors(spec.SessionID)); n >= m.cfg.MaxMonitorsPerSession {
 		return nil, fmt.Errorf("%w: %d monitors are active in this session", ErrLimit, n)
+	}
+
+	if spec.Deadline == 0 && m.cfg.MonitorDefaultDeadline > 0 {
+		spec.Deadline = m.cfg.MonitorDefaultDeadline
+	}
+	if m.cfg.MonitorMaxDeadline > 0 && spec.Deadline > m.cfg.MonitorMaxDeadline {
+		spec.Deadline = m.cfg.MonitorMaxDeadline
 	}
 
 	now := time.Now().UTC()
@@ -175,7 +184,7 @@ func (m *Manager) StartMonitor(ctx context.Context, spec MonitorSpec) (*Monitor,
 		rt.mu.Lock()
 		if !rt.ended {
 			rt.deadline = time.AfterFunc(spec.Deadline, func() {
-				rt.end(ReasonExpired, fmt.Sprintf("deadline of %s reached", spec.Deadline), nil)
+				rt.end(ReasonExpired, fmt.Sprintf("after %s", spec.Deadline), nil)
 			})
 		}
 		rt.mu.Unlock()
@@ -412,11 +421,11 @@ func (rt *monitorRT) end(reason, detail string, exitCode *int) {
 		}
 		note += fmt.Sprintf(". Its output, including stderr, is in the log: process_output {\"process_id\":%q}.", rec.ProcessID)
 	case ReasonExpired:
-		note = "Monitor expired: " + detail + ". It delivers nothing more"
+		note = fmt.Sprintf("Monitor expired %s with %d events delivered.", detail, rec.FiredCount)
 		if rt.ownsProc {
-			note += " and its command was stopped"
+			note += " Its command was stopped."
 		}
-		note += ". Start a new monitor if it is still needed."
+		note += " Re-arm it if you still need the watch."
 	case ReasonFailed:
 		note = "" // nobody to tell
 	}

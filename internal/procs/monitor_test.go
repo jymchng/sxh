@@ -207,7 +207,7 @@ func TestMonitorDeadlineExpires(t *testing.T) {
 	h.waitStatus(mon.ProcessID, StatusKilled)
 	eventually(t, "the expiry notice", func() bool { return len(h.delivered()) == 1 })
 	d := h.delivered()[0]
-	if d.meta[MetaKind] != KindMonitorEnded || !strings.Contains(d.input, "Monitor expired") || !strings.Contains(d.input, "its command was stopped") {
+	if d.meta[MetaKind] != KindMonitorEnded || !strings.Contains(d.input, "Monitor expired after 200ms with 0 events delivered. Its command was stopped. Re-arm it") {
 		t.Fatalf("expiry notice: %+v", d)
 	}
 	time.Sleep(100 * time.Millisecond)
@@ -216,6 +216,45 @@ func TestMonitorDeadlineExpires(t *testing.T) {
 	}
 	if ended := h.store.eventsOf(EventMonitorEnded); len(ended) != 1 || ended[0].Payload["reason"] != ReasonExpired {
 		t.Fatalf("monitor.ended: %v", ended)
+	}
+}
+
+func TestMonitorDeadlineDefaultAndClamp(t *testing.T) {
+	h := newHarness(t, func(c *Config) { c.MonitorMaxDeadline = 10 * time.Minute })
+	def := h.monitor(MonitorSpec{Command: "sleep 30"})
+	if got := def.DeadlineAt.Sub(def.CreatedAt); got != 5*time.Minute {
+		t.Fatalf("default deadline = %s, want 5m", got)
+	}
+	long := h.monitor(MonitorSpec{Command: "sleep 30", Deadline: time.Hour})
+	if got := long.DeadlineAt.Sub(long.CreatedAt); got != 10*time.Minute {
+		t.Fatalf("clamped deadline = %s, want 10m", got)
+	}
+	h.m.StopSession(context.Background(), "ses_1", "")
+
+	// Both limits can be switched off in the configuration.
+	h2 := newHarness(t, func(c *Config) { c.MonitorDefaultDeadline, c.MonitorMaxDeadline = -1, -1 })
+	unbounded := h2.monitor(MonitorSpec{Command: "sleep 30"})
+	far := h2.monitor(MonitorSpec{Command: "sleep 30", Deadline: 48 * time.Hour})
+	if unbounded.DeadlineAt != nil || far.DeadlineAt.Sub(far.CreatedAt) != 48*time.Hour {
+		t.Fatalf("unlimited config: %v %v", unbounded.DeadlineAt, far.DeadlineAt)
+	}
+	h2.m.StopSession(context.Background(), "ses_1", "")
+}
+
+func TestNotes(t *testing.T) {
+	h := newHarness(t, nil)
+	h.m.AddNote("ses_1", "a")
+	h.m.AddNote("ses_1", "b")
+	h.m.AddNote("ses_2", "c")
+	h.m.AddNote("", "ignored")
+	if got := h.m.DrainNotes("ses_1"); fmt.Sprint(got) != "[a b]" {
+		t.Fatalf("notes: %v", got)
+	}
+	if got := h.m.DrainNotes("ses_1"); len(got) != 0 {
+		t.Fatalf("notes are handed out once: %v", got)
+	}
+	if got := h.m.DrainNotes("ses_2"); fmt.Sprint(got) != "[c]" {
+		t.Fatalf("notes: %v", got)
 	}
 }
 

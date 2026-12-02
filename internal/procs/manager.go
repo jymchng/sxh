@@ -56,6 +56,12 @@ type Config struct {
 	MonitorMaxLineBytes int
 	// MaxMonitorsPerSession caps active monitors (default 16).
 	MaxMonitorsPerSession int
+	// MonitorDefaultDeadline applies when a monitor is started without a
+	// deadline (default 5m; negative = no default deadline).
+	// MonitorMaxDeadline clamps every deadline (default 30m; negative =
+	// no maximum).
+	MonitorDefaultDeadline time.Duration
+	MonitorMaxDeadline     time.Duration
 	// ExitTailLines is the number of trailing output lines in a
 	// process-exit notice (default 20).
 	ExitTailLines int
@@ -88,6 +94,12 @@ func (c Config) withDefaults() Config {
 	}
 	if c.MaxMonitorsPerSession <= 0 {
 		c.MaxMonitorsPerSession = 16
+	}
+	if c.MonitorDefaultDeadline == 0 {
+		c.MonitorDefaultDeadline = 5 * time.Minute
+	}
+	if c.MonitorMaxDeadline == 0 {
+		c.MonitorMaxDeadline = 30 * time.Minute
 	}
 	if c.ExitTailLines <= 0 {
 		c.ExitTailLines = 20
@@ -142,6 +154,7 @@ type Manager struct {
 	live     map[string]*proc      // process id -> running process (managed or foreground)
 	fg       map[string]*proc      // session id + "\x00" + call id -> foreground run
 	monitors map[string]*monitorRT // monitor id -> active monitor
+	notes    map[string][]string   // session id -> notices for the agent's next model call
 	closing  bool
 	quit     chan struct{}  // closed by Close
 	wg       sync.WaitGroup // wait goroutines of processes
@@ -161,8 +174,9 @@ func NewManager(cfg Config, deps Deps) (*Manager, error) {
 	}
 	return &Manager{
 		cfg: cfg.withDefaults(), deps: deps, log: deps.Logger,
-		quit: make(chan struct{}),
-		live: map[string]*proc{}, fg: map[string]*proc{}, monitors: map[string]*monitorRT{},
+		quit:  make(chan struct{}),
+		notes: map[string][]string{},
+		live:  map[string]*proc{}, fg: map[string]*proc{}, monitors: map[string]*monitorRT{},
 	}, nil
 }
 
@@ -760,6 +774,31 @@ func (m *Manager) StopSession(ctx context.Context, sessionID, detail string) {
 	for _, id := range ids {
 		_, _ = m.Stop(ctx, id, "", detail)
 	}
+}
+
+// AddNote records a notice for the session's agent that is not worth a
+// turn of its own (for example "stopped by the user"). The notes are
+// handed out once by DrainNotes, which the application calls when it
+// builds the context of the session's next model call. Notes live in
+// memory only.
+func (m *Manager) AddNote(sessionID, note string) {
+	if sessionID == "" || note == "" {
+		return
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if len(m.notes[sessionID]) < 50 {
+		m.notes[sessionID] = append(m.notes[sessionID], note)
+	}
+}
+
+// DrainNotes returns and forgets the session's pending notes.
+func (m *Manager) DrainNotes(sessionID string) []string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	out := m.notes[sessionID]
+	delete(m.notes, sessionID)
+	return out
 }
 
 // notifyExit turns a process exit into an agent turn.
