@@ -803,6 +803,20 @@ func TestMenuSubmitSelected(t *testing.T) {
 	if r.Submit != nil || !strings.Contains(r.Toast, "needs checkpoints") {
 		t.Fatalf("unavailable: %+v", r)
 	}
+	// The unavailable command's text is cleared (recoverable with Up), so
+	// the next command typed is not glued onto it.
+	if m.Value() != "" {
+		t.Fatalf("unavailable left %q in the draft", m.Value())
+	}
+	typeText(m, "/he")
+	if r = m.Do(ActionSubmit); r.Submit == nil || r.Submit.Text != "/help" {
+		t.Fatalf("after unavailable: %+v", r.Submit)
+	}
+	m.Do(ActionHistoryPrev)
+	if m.Value() != "/rew" {
+		t.Fatalf("Up after clear: %q", m.Value())
+	}
+	m.SetValue("")
 	// Unknown commands submit as typed (the app answers "did you mean").
 	m.SetValue("/zzz")
 	r = m.Do(ActionSubmit)

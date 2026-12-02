@@ -4,6 +4,37 @@ Running log of the sxh-tui build (Claude Code parity terminal client for sxh).
 Newest entry first. Plan and ownership: `docs/tui/plan.md`. Requirement status:
 `docs/tui/traceability.md`. Working rules: `AGENTS.md` / `CLAUDE.md`.
 
+## 2026-12-03 02:10: live smoke fixes; four streams relaunched on Opus 5.5
+
+**Live smoke test** (sxhd + sxh-tui in tmux against `gpt-6-luna` on the
+local gateway):
+- Edit approval: five grant options. Choosing "Yes, and switch to accept
+  edits" applied the edit and changed the mode.
+- Shell approval: three options.
+- `-c` resume restored the transcript and mode.
+- Esc interrupted the turn and killed the running `sleep`.
+- The daemon log showed no errors.
+
+**Fixes on `main`:**
+- `b400ea2`, which fixes two misleading labels:
+  - A planned command no longer says "needs sxhd X support" when the daemon
+    advertises X. It now says "not yet in sxh-tui".
+  - An approval reason names an effect-scoped rule ("config rule for
+    write-effect tools") instead of `config rule "*"`.
+- Composer: Enter on an unavailable menu command now clears the draft, as
+  Ctrl+C does (Up restores it). Before, the next command typed was glued
+  onto it ("/context/cost").
+
+**Relaunched:** the integration session restarted, which stopped TUI-4,
+TUI-5, TUI-6 and BE-E2 mid-work. Their worktrees kept the uncommitted work:
+TUI-4 and TUI-6 were mid-merge of `main`, BE-E2 had `hub_child_decisions`
+in progress, and TUI-5 had hub tests in progress. Each stream is relaunched
+on Opus 5.5 and takes over its own worktree and branch, as the owner
+instructed. TUI-4 also merges its helper TUI-4Z, which adds `/export`,
+`/copy`, `/memory`, `/init`, `/remember`, `/output-style` and `/add-dir`.
+Integration briefs and helper scripts now live in `.integration/` at the
+repository root; the directory is git-excluded.
+
 ## 2026-12-03 01:30: TUI-2 merged
 
 **Landed on `main`** (`7aeaea7`; the short suite and `make tui-e2e` pass):

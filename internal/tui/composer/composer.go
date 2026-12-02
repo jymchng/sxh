@@ -859,6 +859,10 @@ func (m *Model) submit(queue bool) Result {
 	if m.MenuOpen() {
 		if it, ok := m.selectedItem(); ok {
 			if it.Unavailable != "" {
+				// The command cannot run, so its text has no further use:
+				// clear it like Ctrl+C (Up restores it). Left in place, the
+				// next command typed was glued onto it ("/context/cost").
+				m.Clear()
 				return Result{Handled: true, Toast: "/" + it.Name + ": " + it.Unavailable, ToastFor: 4 * time.Second}
 			}
 			rest := strings.TrimLeft(string(m.buf[m.firstTokenEnd():]), " ")
