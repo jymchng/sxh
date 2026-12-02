@@ -72,6 +72,9 @@ func TestDecideWithScopesGrantsAndInTx(t *testing.T) {
 	if _, err := svc.DecideWith(ctx, id, "alice", DecideOptions{Approved: true, Scope: "forever"}); !errors.Is(err, ErrInvalidDecision) {
 		t.Fatalf("bad scope: %v", err)
 	}
+	if _, err := svc.DecideWith(ctx, id, "alice", DecideOptions{Approved: true, Rule: &RuleSpec{ToolPattern: "execute_shell"}}); !errors.Is(err, ErrInvalidDecision) {
+		t.Fatalf("rule with scope once: %v", err)
+	}
 	if _, err := svc.DecideWith(ctx, id, "alice", DecideOptions{Approved: false, Scope: ScopeSession}); !errors.Is(err, ErrInvalidDecision) {
 		t.Fatalf("scoped denial: %v", err)
 	}
@@ -151,5 +154,34 @@ func TestConfigRulesByEffectAndResource(t *testing.T) {
 	// The name-only engine view skips effect- and resource-scoped rules.
 	if d := svc.Engine().Evaluate("write_file", "a.txt"); d.Effect != Allow {
 		t.Fatalf("engine view = %+v", d)
+	}
+}
+
+// PLAN-05: a child session of a session in plan mode is in plan mode
+// itself, whatever its own setting, and cannot leave it.
+func TestChildInheritsPlanMode(t *testing.T) {
+	svc, db, _ := newTestService(t, time.Minute, config.DefaultPermissionRules(), nil)
+	ctx := context.Background()
+	parent := session.New("parent", "/work/proj")
+	parent.Config[SessionConfigKey] = string(ModePlan)
+	if err := (sqlite.SessionRepo{}).InsertTx(ctx, db.SQL(), parent); err != nil {
+		t.Fatal(err)
+	}
+	child := session.New("child", "/work/proj")
+	child.Lineage = session.Lineage{Kind: session.KindSubagent, ParentSessionID: parent.ID}
+	child.Config[SessionConfigKey] = string(ModeBypass)
+	if err := (sqlite.SessionRepo{}).InsertTx(ctx, db.SQL(), child); err != nil {
+		t.Fatal(err)
+	}
+	if m, src := svc.ModeOf(ctx, db.SQL(), child); m != ModePlan || src != ModeSourceParent {
+		t.Fatalf("child mode = %s (%s)", m, src)
+	}
+	ok, reason, err := svc.Check(ctx, tools.CheckRequest{SessionID: child.ID, Tool: "write_file", Resource: "a.go", Effects: []tools.Effect{tools.EffectWrite}})
+	if err != nil || ok || reason != PlanDenyReason("write_file") {
+		t.Fatalf("child write: %v %v %q", ok, err, reason)
+	}
+	// Reads still run, without a prompt.
+	if ok, _, err := svc.Check(ctx, tools.CheckRequest{SessionID: child.ID, Tool: "read_file", Resource: "a.go", Effects: []tools.Effect{tools.EffectRead}}); err != nil || !ok {
+		t.Fatalf("child read: %v %v", ok, err)
 	}
 }

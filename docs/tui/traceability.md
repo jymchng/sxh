@@ -11,11 +11,11 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 
 | Priority | done | partial | gap | planned | n.a. | total |
 |---|---|---|---|---|---|---|
-| P0 | 0 | 0 | 0 | 80 | 0 | 80 |
-| P1 | 0 | 0 | 0 | 167 | 0 | 167 |
-| P2 | 0 | 0 | 0 | 93 | 0 | 93 |
-| P3 | 0 | 0 | 0 | 49 | 19 | 68 |
-| all | 0 | 0 | 0 | 389 | 19 | 408 |
+| P0 | 3 | 9 | 0 | 68 | 0 | 80 |
+| P1 | 2 | 12 | 0 | 153 | 0 | 167 |
+| P2 | 0 | 0 | 3 | 90 | 0 | 93 |
+| P3 | 0 | 1 | 0 | 48 | 19 | 68 |
+| all | 5 | 22 | 3 | 359 | 19 | 408 |
 
 ## 1.1 ARCH — cross-cutting rules
 
@@ -41,11 +41,11 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | LAUNCH-02 | P0 | both | `-c/--continue` opens the most recent session of the cwd workspace. `-r/--resume [value]` with no value opens… | planned |  |  |  |
 | LAUNCH-03 | P1 | both | `-n/--name <name>` sets the session title at creation. The title appears in the prompt rule (COMP-34), the pi… | planned |  |  |  |
 | LAUNCH-04 | P1 | both | `--fork-session` combined with `-c`/`-r` opens a fork (new session id, copied history) instead of reusing the… | planned |  |  |  |
-| LAUNCH-05 | P1 | both | Workspace trust dialog. The first interactive launch in an untrusted workspace shows, before any project-scop… | planned |  |  |  |
-| LAUNCH-06 | P1 | both | The trust dialog lists what the folder pre-configures, from a read-only daemon listing of project policy: `⚠ … | planned |  |  |  |
+| LAUNCH-05 | P1 | both | Workspace trust dialog. The first interactive launch in an untrusted workspace shows, before any project-scop… | partial | daemon-owned trust record per directory (ancestor trust); workspace.require_trust gates session.create with -32006 untrusted_workspace | internal/trust/l3_test.go:TestL3TrustGatesSessionCreate, TestL3TrustOptionalByDefaultAndSetNeedsAdmin | Project config is not loaded by sxh yet, so trust gates session creation only. daemon side done (BE-A); TUI rendering pending (TUI-3). |
+| LAUNCH-06 | P1 | both | The trust dialog lists what the folder pre-configures, from a read-only daemon listing of project policy: `⚠ … | partial | workspace.trust.get lists instructions, permissions, hooks, MCP, commands, skills and settings files (detected, not executed) | internal/trust/l3_test.go:TestL3TrustGatesSessionCreate; internal/trust/trust_test.go | Rule texts are counted, not rendered; instruction imports outside the repository are not followed. daemon side done (BE-A); TUI rendering pending (TUI-3). |
 | LAUNCH-07 | P1 | CLI | Non-interactive runs (`-p`, non-TTY stdout) show no trust dialog. A workspace's trust-gated project config (p… | planned |  |  |  |
 | LAUNCH-08 | P2 | both | Project MCP server approval. For each new project-declared MCP server, ask: `New MCP server found in this pro… | planned |  |  |  |
-| LAUNCH-09 | P1 | both | `--permission-mode <default\\|acceptEdits\\|plan\\|dontAsk\\|bypassPermissions>` starts the session in that mode … | planned |  |  |  |
+| LAUNCH-09 | P1 | both | `--permission-mode <default\\|acceptEdits\\|plan\\|dontAsk\\|bypassPermissions>` starts the session in that mode … | partial | session.configure {permission_mode}; permissions.default_mode | internal/permissions/l3_test.go:TestL3DefaultModeFromConfig | The --permission-mode flag is client-side. daemon side done (BE-A); TUI rendering pending (TUI-3). |
 | LAUNCH-10 | P2 | both | Safe, bare and restricted modes. `--safe-mode` starts with every customisation disabled: instruction files, s… | planned |  |  |  |
 | LAUNCH-11 | P2 | both | `-w/--worktree [name]` creates a git worktree workspace for the new session and opens the session there. | planned |  |  |  |
 | LAUNCH-12 | P2 | CLI | `--bg "<prompt>"` creates a background session, submits the prompt, prints the session id and exits without o… | planned |  |  |  |
@@ -151,8 +151,8 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | CMD-06 | P0 | both | `/model [provider/]model [effort]` switches directly. Without an argument it opens a picker over the daemon m… | planned |  |  |  |
 | CMD-07 | P1 | both | `/effort [level\\|auto]` without an argument opens a slider over the levels the model supports (CC: `low mediu… | planned |  |  |  |
 | CMD-08 | P3 | — | `/fast [on\\|off]`. | n.a. |  |  | Anthropic pricing mode |
-| CMD-09 | P1 | both | `/permissions` opens PERM-13. | planned |  |  |  |
-| CMD-10 | P0 | both | `/plan [description]` enters plan mode (PLAN-01) and, with a description, starts a planning turn. | planned |  |  |  |
+| CMD-09 | P1 | both | `/permissions` opens PERM-13. | partial | permission.rules.list/add/remove, permission.blocked.list | internal/permissions/l3_test.go:TestL3GrantScopesAcrossRestart | daemon side done (BE-A); TUI rendering pending (TUI-3). |
+| CMD-10 | P0 | both | `/plan [description]` enters plan mode (PLAN-01) and, with a description, starts a planning turn. | partial | session.configure {permission_mode: plan} then turn.submit | internal/interactions/l3_test.go:TestL3PlanApprovalRoundTrip | daemon side done (BE-A); TUI rendering pending (TUI-3). |
 | CMD-11 | P1 | both | `/compact [instructions]` runs SESS-11. | planned |  |  |  |
 | CMD-12 | P2 | both | `/autocompact [auto\\|<tokens>]` sets the session's auto-compaction threshold (SESS-10). | planned |  |  |  |
 | CMD-13 | P1 | both | `/context [all]` opens SESS-12. | planned |  |  |  |
@@ -248,36 +248,36 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 
 | ID | Pri | Side | Requirement | Status | Implementation | Tests | Notes |
 |---|---|---|---|---|---|---|---|
-| PERM-01 | P0 | both | Approval prompt anatomy (replaces the composer), in order: (1) title `Bash command` / `Edit file` / `Create f… | planned |  |  |  |
-| PERM-02 | P0 | both | Approve once (`1. Yes`, Enter or digit) approves the request through the daemon and the tool runs. | planned |  |  |  |
-| PERM-03 | P0 | both | Grant scopes are offered by the daemon per request (once / session / workspace / project), never as client-in… | planned |  |  |  |
-| PERM-04 | P0 | both | Comment: Tab turns the focused Yes/No into an inline field (`Yes, and tell <assistant> what to do next` / `No… | planned |  |  |  |
-| PERM-05 | P2 | both | Edit before approve: amend the command or arguments, then approve the amended version. The daemon records bot… | planned |  |  |  |
-| PERM-06 | P0 | both | Decided elsewhere: when another client decides or the request expires, the prompt closes itself and says so (… | planned |  |  |  |
-| PERM-07 | P0 | daemon | Permission modes are daemon session state, enforced by daemon policy, with a durable change event seen by eve… | planned |  |  |  |
-| PERM-08 | P0 | both | Shift+Tab cycles `default → acceptEdits → plan → default`; `bypassPermissions` joins after `plan` only when e… | planned |  |  |  |
-| PERM-09 | P1 | both | Approve and switch mode: edit and create prompts offer `Yes, and switch to accept edits (auto-approve file ed… | planned |  |  |  |
+| PERM-01 | P0 | both | Approval prompt anatomy (replaces the composer), in order: (1) title `Bash command` / `Edit file` / `Create f… | partial | approvals carry title, summary, input, call_id, risk, reason, effects, grant_options, then_modes (internal/permissions/check.go, routes_permissions.go) | internal/permissions/l3_test.go:TestL3WriteAsksThenAcceptEdits; internal/permissions/policy_test.go:TestTitleFor | Child attribution (`from the <name> agent`) is not in the title; daemon side done (BE-A); TUI rendering pending (TUI-3). |
+| PERM-02 | P0 | both | Approve once (`1. Yes`, Enter or digit) approves the request through the daemon and the tool runs. | partial | permission.approve (scope once) | internal/permissions/l3_test.go:TestL3ApprovalAuthorizationByRole | daemon side done (BE-A); TUI rendering pending (TUI-3). |
+| PERM-03 | P0 | both | Grant scopes are offered by the daemon per request (once / session / workspace / project), never as client-in… | partial | grant_options offered per request; permission.approve {scope, rule?}; grants written in the decision's transaction | internal/permissions/l3_test.go:TestL3GrantScopesAcrossRestart; internal/permissions/decide_test.go:TestDecideWithScopesGrantsAndInTx; internal/permissions/policy_test.go:TestGrantOptions | Scopes are once/session/workspace (workspace = project). daemon side done (BE-A); TUI rendering pending (TUI-3). |
+| PERM-04 | P0 | both | Comment: Tab turns the focused Yes/No into an inline field (`Yes, and tell <assistant> what to do next` / `No… | partial | permission.deny {note} reaches the model as the tool error | internal/permissions/l3_test.go:TestL3GrantScopesAcrossRestart (deny with note) | Esc = deny + turn.cancel in the client. daemon side done (BE-A); TUI rendering pending (TUI-3). |
+| PERM-05 | P2 | both | Edit before approve: amend the command or arguments, then approve the amended version. The daemon records bot… | gap |  |  | Not implemented: amending a request before approval needs a re-validated tool input and a second record. Impact: users must deny and ask the model to retry. Remaining: permission.approve {input?} re-… |
+| PERM-06 | P0 | both | Decided elsewhere: when another client decides or the request expires, the prompt closes itself and says so (… | partial | first decision wins (-32002), expiry never approves, pending approvals durable and decidable from any approver; resolved_by/resolved_at on events | internal/permissions/l3_test.go:TestL3ApprovalAuthorizationByRole, TestL3ApprovalCancelledByRestart | daemon side done (BE-A); TUI rendering pending (TUI-3). |
+| PERM-07 | P0 | daemon | Permission modes are daemon session state, enforced by daemon policy, with a durable change event seen by eve… | done | modes default\|acceptEdits\|plan\|dontAsk\|bypassPermissions as session config permission_mode, enforced in permissions.Service.Check; session.config_changed on every change; bypass needs admin or permissions.allow_bypass | internal/permissions/policy_test.go:TestModeEnforcementMatrix; internal/permissions/l3_test.go:TestL3WriteAsksThenAcceptEdits, TestL3BypassNeedsAdminAndProtectedPathsAsk, TestL3DontAskAndExplicitDeny, TestL3DefaultModeFromConfig |  |
+| PERM-08 | P0 | both | Shift+Tab cycles `default → acceptEdits → plan → default`; `bypassPermissions` joins after `plan` only when e… | partial | runtime.capabilities.permission_modes; permission.rules.list {mode, modes, bypass_allowed} | internal/permissions/l3_test.go:TestL3BypassNeedsAdminAndProtectedPathsAsk | The cycle and indicator are client-side. daemon side done (BE-A); TUI rendering pending (TUI-3). |
+| PERM-09 | P1 | both | Approve and switch mode: edit and create prompts offer `Yes, and switch to accept edits (auto-approve file ed… | partial | permission.approve {then_mode: acceptEdits} applied atomically; then_modes offered on edit/create prompts | internal/permissions/l3_test.go:TestL3WriteAsksThenAcceptEdits | daemon side done (BE-A); TUI rendering pending (TUI-3). |
 | PERM-10 | P3 | — | Auto mode with a classifier, including the degraded-auto dialog `Auto mode can't check actions in this sessio… | n.a. |  |  | no classifier (STANCE-12) |
-| PERM-11 | P1 | daemon | Rules allow/ask/deny are evaluated deny, then ask, then allow; first match wins and a deny anywhere beats an … | planned |  |  |  |
-| PERM-12 | P1 | daemon | "Don't ask again" makes the daemon persist the grant as a durable rule at the chosen scope (CC: a per-reposit… | planned |  |  |  |
-| PERM-13 | P1 | both | `/permissions` dialog: tabs `Allow · Ask · Deny · Workspace` (plus `Recently blocked`, PERM-14), a search fie… | planned |  |  |  |
-| PERM-14 | P3 | both | Recently blocked: a list of recent policy, hook and dontAsk denials with approve-and-retry. | planned |  |  |  |
-| PERM-15 | P1 | both | Protected and critical paths: writes to repository state (`.git`) and sxh configuration always ask, in every … | planned |  |  |  |
-| PERM-16 | P2 | daemon | Working directories: file tools refuse paths outside the session's roots unless a root is added (`--add-dir`,… | planned |  |  |  |
-| PERM-17 | P2 | daemon | Sandbox: optional OS-level confinement of shell execution (Linux bubblewrap or seccomp, network proxy with do… | planned |  |  |  |
-| PERM-18 | P1 | both | Child attribution: a child agent's approval shows `· from the <name> agent` in the title and appears in the r… | planned |  |  |  |
-| PERM-19 | P1 | both | Waiting approval signal: a highlighted pending-approvals count in the status line (with a key to open `/appro… | planned |  |  |  |
+| PERM-11 | P1 | daemon | Rules allow/ask/deny are evaluated deny, then ask, then allow; first match wins and a deny anywhere beats an … | partial | explicit deny > mode > session grants > workspace grants > config rules > default; most specific rule wins in a layer; shell compound/wrapper matching; config rules by tool, effect and resource | internal/permissions/policy_test.go:TestEvaluatePrecedence, TestShellRuleMatching; internal/permissions/decide_test.go:TestConfigRulesByEffectAndResource | Rules are {tool_pattern, resource_pattern} pairs, not `Tool(specifier)` strings; no gitignore anchors, `domain:` web rules or MCP rule forms yet. |
+| PERM-12 | P1 | daemon | "Don't ask again" makes the daemon persist the grant as a durable rule at the chosen scope (CC: a per-reposit… | done | approve with scope workspace writes a durable grant (permission.grant_added) listed by permission.rules.list | internal/permissions/l3_test.go:TestL3GrantScopesAcrossRestart |  |
+| PERM-13 | P1 | both | `/permissions` dialog: tabs `Allow · Ask · Deny · Workspace` (plus `Recently blocked`, PERM-14), a search fie… | partial | permission.rules.list (mode + rules with source), rules.add, rules.remove (approver) | internal/permissions/l3_test.go:TestL3GrantScopesAcrossRestart, TestL3DontAskAndExplicitDeny | daemon side done (BE-A); TUI rendering pending (TUI-3). |
+| PERM-14 | P3 | both | Recently blocked: a list of recent policy, hook and dontAsk denials with approve-and-retry. | partial | permission.blocked events and permission.blocked.list (deny rules, plan, dontAsk) | internal/permissions/l3_test.go:TestL3PlanModeShellAllowList, TestL3DontAskAndExplicitDeny | Hook denials are not recorded (hooks area); approve-and-retry is client-side. daemon side done (BE-A); TUI rendering pending (TUI-3). |
+| PERM-15 | P1 | both | Protected and critical paths: writes to repository state (`.git`) and sxh configuration always ask, in every … | partial | protected dirs/files and critical rm paths always ask (deny in plan/dontAsk), risk high, once only | internal/permissions/policy_test.go:TestProtectedFloor, TestCriticalRemoval, TestRisk; internal/permissions/l3_test.go:TestL3BypassNeedsAdminAndProtectedPathsAsk | Default focus and two-step confirmation are client-side. daemon side done (BE-A); TUI rendering pending (TUI-3). |
+| PERM-16 | P2 | daemon | Working directories: file tools refuse paths outside the session's roots unless a root is added (`--add-dir`,… | gap |  |  | Not implemented: working-directory roots (--add-dir). Impact: file tools are bound to the workspace root only. Remaining: session roots config + workspace checks. |
+| PERM-17 | P2 | daemon | Sandbox: optional OS-level confinement of shell execution (Linux bubblewrap or seccomp, network proxy with do… | gap |  |  | Not implemented: OS-level sandbox of shell execution. Impact: shell rules are text matching, not a security boundary (documented). Remaining: an execution backend policy (bubblewrap/seccomp). |
+| PERM-18 | P1 | both | Child attribution: a child agent's approval shows `· from the <name> agent` in the title and appears in the r… | partial | approvals carry session_id; permission.list without session_id lists every session's approvals; plan restrictions inherited by child sessions | internal/permissions/decide_test.go:TestChildInheritsPlanMode | Root-session aggregation and the `from the <name> agent` title need the subagent area. daemon side done (BE-A); TUI rendering pending (TUI-3). |
+| PERM-19 | P1 | both | Waiting approval signal: a highlighted pending-approvals count in the status line (with a key to open `/appro… | partial | durable permission.requested and ephemeral agent.progress {phase: awaiting_approval, title, risk} | internal/permissions/l3_test.go:TestL3WriteAsksThenAcceptEdits | Notification hook is the hooks area (Services.OnEvent). daemon side done (BE-A); TUI rendering pending (TUI-3). |
 
 ## 1.10 PLAN — plan mode, questions, todo checklist
 
 | ID | Pri | Side | Requirement | Status | Implementation | Tests | Notes |
 |---|---|---|---|---|---|---|---|
-| PLAN-01 | P0 | daemon | Plan mode is entered with Shift+Tab, `/plan [description]`, `--permission-mode plan` or a default-mode settin… | planned |  |  |  |
+| PLAN-01 | P0 | daemon | Plan mode is entered with Shift+Tab, `/plan [description]`, `--permission-mode plan` or a default-mode settin… | done | plan mode denies write and shell tools (reason names exit_plan_mode) except read-only shell commands, which follow the rules; plan-mode system-prompt section; default_mode config | internal/permissions/policy_test.go:TestReadOnlyShellCommand, TestModeEnforcementMatrix; internal/permissions/l3_test.go:TestL3PlanModeShellAllowList; internal/interactions/l3_test.go:TestL3PlanApprovalRoundTrip |  |
 | PLAN-02 | P0 | TUI | While planning, a header above the composer reads `Planning: <plan file path>` and the footer shows the plan … | planned |  |  |  |
-| PLAN-03 | P1 | both | The plan is a daemon-owned artifact (CC: `~/.claude/plans/<generated-name>.md`). Ctrl+G opens it in `$EDITOR`… | planned |  |  |  |
-| PLAN-04 | P0 | both | Plan approval: when the model finishes planning, the dialog `Ready to code?` / `Here is <assistant>'s plan:` … | planned |  |  |  |
-| PLAN-05 | P1 | daemon | Children spawned while planning inherit the plan restrictions and are not stopped by a classifier prompt. In … | planned |  |  |  |
-| PLAN-06 | P1 | both | Question dialog (model "ask user" tool), replacing the composer: header chip `☐ <short header>`, the question… | planned |  |  |  |
+| PLAN-03 | P1 | both | The plan is a daemon-owned artifact (CC: `~/.claude/plans/<generated-name>.md`). Ctrl+G opens it in `$EDITOR`… | partial | plan file <data_dir>/plans/<session>.md written by exit_plan_mode; plan.get/plan.update; the model gets the file content at approval | internal/interactions/l3_test.go:TestL3PlanApprovalRoundTrip | Ctrl+G editing is client-side. daemon side done (BE-A); TUI rendering pending (TUI-3). |
+| PLAN-04 | P0 | both | Plan approval: when the model finishes planning, the dialog `Ready to code?` / `Here is <assistant>'s plan:` … | partial | exit_plan_mode raises a plan interaction; interaction.answer {approved, next_mode, feedback} (approver) switches the mode atomically | internal/interactions/l3_test.go:TestL3PlanApprovalRoundTrip, TestL3PlanRejectionKeepsPlanMode | daemon side done (BE-A); TUI rendering pending (TUI-3). |
+| PLAN-05 | P1 | daemon | Children spawned while planning inherit the plan restrictions and are not stopped by a classifier prompt. In … | done | a child of a plan-mode session is in plan mode (mode_source parent); no classifier | internal/permissions/decide_test.go:TestChildInheritsPlanMode |  |
+| PLAN-06 | P1 | both | Question dialog (model "ask user" tool), replacing the composer: header chip `☐ <short header>`, the question… | partial | ask_user_question: durable question interaction, answered by a controller from any client, never by agents; timeout permissions.interaction_timeout; turn WAITING_FOR_APPROVAL reason question | internal/interactions/l3_test.go:TestL3QuestionRoundTrip, TestL3FirstAnswerWins, TestL3QuestionDeclineAndTurnCancel, TestL3QuestionSurvivesRestartAsCancelled, TestL3QuestionTimeoutExpires | daemon side done (BE-A); TUI rendering pending (TUI-3). |
 | PLAN-07 | P2 | TUI | A question with several sub-questions shows them in sequence, with the `☐` chip becoming checked as each is a… | planned |  |  |  |
 | PLAN-08 | P1 | both | Todo checklist: a daemon item kind plus a model tool keeps a list of items (subject, active form, status pend… | planned |  |  |  |
 
@@ -519,8 +519,8 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | STANCE-08 | P1 | both | `/diff` shows untracked (new) files as additions with their content, badged `untracked`. | planned |  |  |  |
 | STANCE-09 | P2 | both | `/plugin` detail lists every component kind (monitors and output styles included), and uninstall deletes the … | planned |  |  |  |
 | STANCE-10 | P3 | both | An MCP prompt has one command name everywhere: menu label, Tab insertion and accepted name. | planned |  |  |  |
-| STANCE-11 | P0 | daemon | Plan mode is enforced by the application (daemon policy), with no model-based gate on subagent calls. | planned |  |  |  |
-| STANCE-12 | P0 | both | No auto-mode classifier is built now. The mode cycle is `default → acceptEdits → plan`, and no prompt offers … | planned |  |  |  |
+| STANCE-11 | P0 | daemon | Plan mode is enforced by the application (daemon policy), with no model-based gate on subagent calls. | done | plan mode enforced in permissions.Service.Check, inherited by children, no model gate | internal/permissions/decide_test.go:TestChildInheritsPlanMode; internal/permissions/l3_test.go:TestL3PlanModeShellAllowList |  |
+| STANCE-12 | P0 | both | No auto-mode classifier is built now. The mode cycle is `default → acceptEdits → plan`, and no prompt offers … | partial | no auto mode: session.configure rejects it (-32602); then_mode accepts acceptEdits\|default only | internal/permissions/l3_test.go:TestL3BypassNeedsAdminAndProtectedPathsAsk, TestL3ApprovalAuthorizationByRole | The mode cycle is client-side. daemon side done (BE-A); TUI rendering pending (TUI-3). |
 | STANCE-13 | P1 | TUI | The rewind list holds only turns that carry a prompt or changed something; slash commands are not rows. | planned |  |  |  |
 | STANCE-14 | P2 | TUI | Vim mode labels every mode, `NORMAL` included. | planned |  |  |  |
 | STANCE-15 | P0 | TUI | Alternate screen only; no classic inline renderer. | planned |  |  |  |

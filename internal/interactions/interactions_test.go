@@ -522,12 +522,13 @@ func TestShutdownLeavesPendingAndRecoverCancels(t *testing.T) {
 func TestTimeoutExpires(t *testing.T) {
 	f := newFixture(t, 60*time.Millisecond)
 	ctx := context.Background()
-	id, res := f.ask(ctx, KindQuestion, twoQuestions)
-	r := f.wait(res)
-	if r.err != nil || r.out.State != sqlite.InteractionExpired || len(r.out.Answer) != 0 {
-		t.Fatalf("a timeout never answers: %+v", r)
+	// Ask blocks until the interaction expires (called directly: under
+	// load the expiry can come before a poll sees it pending).
+	out, err := f.svc.Ask(ctx, Request{SessionID: f.sessID, TurnID: "trn_1", CallID: "call_1", Kind: KindQuestion, Payload: mustJSON(t, twoQuestions)})
+	if err != nil || out.State != sqlite.InteractionExpired || len(out.Answer) != 0 || out.Interaction == nil {
+		t.Fatalf("a timeout never answers: %+v %v", out, err)
 	}
-	in, _ := f.svc.Get(ctx, id)
+	in, _ := f.svc.Get(ctx, out.Interaction.ID)
 	if in.State != sqlite.InteractionExpired || in.ExpiresAt == nil || in.Note != ReasonTimeout {
 		t.Fatalf("expired: %+v", in)
 	}

@@ -125,6 +125,21 @@ func (s *Service) Check(ctx context.Context, req tools.CheckRequest) (bool, stri
 		p.Input = append(json.RawMessage(nil), req.Input...)
 	}
 	detail := promptDetail(p.ID, q, v)
+
+	// Register the waiter before the approval is committed: a client
+	// sees the approval as soon as it is committed and may decide it (or
+	// the turn may be cancelled) before this goroutine continues; such a
+	// decision must find the waiter.
+	ch := make(chan decision, 1)
+	s.mu.Lock()
+	s.waiters[p.ID] = ch
+	s.mu.Unlock()
+	defer func() {
+		s.mu.Lock()
+		delete(s.waiters, p.ID)
+		s.mu.Unlock()
+	}()
+
 	if err := s.db.WithTx(ctx, func(tx *sqlite.Tx) error {
 		if err := s.repos.Approvals.InsertTx(ctx, tx, p); err != nil {
 			return err
@@ -148,18 +163,6 @@ func (s *Service) Check(ctx context.Context, req tools.CheckRequest) (bool, stri
 			"call_id": req.CallID, "summary": req.Summary, "title": detail.Title, "risk": detail.Risk,
 		})
 	}
-
-	// Register the waiter before the turn hook so a decision arriving
-	// immediately is never missed.
-	ch := make(chan decision, 1)
-	s.mu.Lock()
-	s.waiters[p.ID] = ch
-	s.mu.Unlock()
-	defer func() {
-		s.mu.Lock()
-		delete(s.waiters, p.ID)
-		s.mu.Unlock()
-	}()
 
 	if s.turnHook != nil && req.TurnID != "" {
 		if err := s.turnHook(req.SessionID, req.TurnID, turn.WaitingForApproval); err != nil {
@@ -299,6 +302,9 @@ func (s *Service) DecideWith(ctx context.Context, approvalID, resolvedBy string,
 	}
 	if !o.Approved && (scope != ScopeOnce || o.Rule != nil || o.ThenMode != "") {
 		return nil, fmt.Errorf("%w: scope, rule and then_mode apply to approvals only", ErrInvalidDecision)
+	}
+	if scope == ScopeOnce && o.Rule != nil {
+		return nil, fmt.Errorf("%w: a rule needs scope session or workspace", ErrInvalidDecision)
 	}
 	var p *permission.Request
 	err := s.db.WithTx(ctx, func(tx *sqlite.Tx) (err error) {

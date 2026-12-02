@@ -214,7 +214,7 @@ Params:
 | `approval_id` | string | Required. |
 | `note` | string | Optional comment passed to the model. |
 | `scope` | `once`\|`session`\|`workspace` | Default `once`. `session` and `workspace` also create a grant. |
-| `rule` | `{tool_pattern, resource_pattern?}` | The grant's rule. Omitted: the rule the daemon offered for that scope in `grant_options`. A given rule must match the approved call. |
+| `rule` | `{tool_pattern, resource_pattern?}` | The grant's rule (`session` and `workspace` only). Omitted: the rule the daemon offered for that scope in `grant_options`. A given rule must match the approved call. |
 | `then_mode` | `acceptEdits`\|`default` | Approve and switch the session's permission mode. Any other value (including `bypassPermissions`) is `-32602`. |
 
 The decision, the grant (with `permission.grant_added`) and the mode change

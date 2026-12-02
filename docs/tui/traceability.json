@@ -1,1 +1,182 @@
-{}
+{
+  "CMD-09": {
+    "impl": "permission.rules.list/add/remove, permission.blocked.list",
+    "notes": "daemon side done (BE-A); TUI rendering pending (TUI-3).",
+    "status": "partial",
+    "tests": "internal/permissions/l3_test.go:TestL3GrantScopesAcrossRestart"
+  },
+  "CMD-10": {
+    "impl": "session.configure {permission_mode: plan} then turn.submit",
+    "notes": "daemon side done (BE-A); TUI rendering pending (TUI-3).",
+    "status": "partial",
+    "tests": "internal/interactions/l3_test.go:TestL3PlanApprovalRoundTrip"
+  },
+  "LAUNCH-05": {
+    "impl": "daemon-owned trust record per directory (ancestor trust); workspace.require_trust gates session.create with -32006 untrusted_workspace",
+    "notes": "Project config is not loaded by sxh yet, so trust gates session creation only. daemon side done (BE-A); TUI rendering pending (TUI-3).",
+    "status": "partial",
+    "tests": "internal/trust/l3_test.go:TestL3TrustGatesSessionCreate, TestL3TrustOptionalByDefaultAndSetNeedsAdmin"
+  },
+  "LAUNCH-06": {
+    "impl": "workspace.trust.get lists instructions, permissions, hooks, MCP, commands, skills and settings files (detected, not executed)",
+    "notes": "Rule texts are counted, not rendered; instruction imports outside the repository are not followed. daemon side done (BE-A); TUI rendering pending (TUI-3).",
+    "status": "partial",
+    "tests": "internal/trust/l3_test.go:TestL3TrustGatesSessionCreate; internal/trust/trust_test.go"
+  },
+  "LAUNCH-09": {
+    "impl": "session.configure {permission_mode}; permissions.default_mode",
+    "notes": "The --permission-mode flag is client-side. daemon side done (BE-A); TUI rendering pending (TUI-3).",
+    "status": "partial",
+    "tests": "internal/permissions/l3_test.go:TestL3DefaultModeFromConfig"
+  },
+  "PERM-01": {
+    "impl": "approvals carry title, summary, input, call_id, risk, reason, effects, grant_options, then_modes (internal/permissions/check.go, routes_permissions.go)",
+    "notes": "Child attribution (`from the <name> agent`) is not in the title; daemon side done (BE-A); TUI rendering pending (TUI-3).",
+    "status": "partial",
+    "tests": "internal/permissions/l3_test.go:TestL3WriteAsksThenAcceptEdits; internal/permissions/policy_test.go:TestTitleFor"
+  },
+  "PERM-02": {
+    "impl": "permission.approve (scope once)",
+    "notes": "daemon side done (BE-A); TUI rendering pending (TUI-3).",
+    "status": "partial",
+    "tests": "internal/permissions/l3_test.go:TestL3ApprovalAuthorizationByRole"
+  },
+  "PERM-03": {
+    "impl": "grant_options offered per request; permission.approve {scope, rule?}; grants written in the decision's transaction",
+    "notes": "Scopes are once/session/workspace (workspace = project). daemon side done (BE-A); TUI rendering pending (TUI-3).",
+    "status": "partial",
+    "tests": "internal/permissions/l3_test.go:TestL3GrantScopesAcrossRestart; internal/permissions/decide_test.go:TestDecideWithScopesGrantsAndInTx; internal/permissions/policy_test.go:TestGrantOptions"
+  },
+  "PERM-04": {
+    "impl": "permission.deny {note} reaches the model as the tool error",
+    "notes": "Esc = deny + turn.cancel in the client. daemon side done (BE-A); TUI rendering pending (TUI-3).",
+    "status": "partial",
+    "tests": "internal/permissions/l3_test.go:TestL3GrantScopesAcrossRestart (deny with note)"
+  },
+  "PERM-05": {
+    "impl": "",
+    "notes": "Not implemented: amending a request before approval needs a re-validated tool input and a second record. Impact: users must deny and ask the model to retry. Remaining: permission.approve {input?} re-evaluated by the policy, both inputs recorded.",
+    "status": "gap",
+    "tests": ""
+  },
+  "PERM-06": {
+    "impl": "first decision wins (-32002), expiry never approves, pending approvals durable and decidable from any approver; resolved_by/resolved_at on events",
+    "notes": "daemon side done (BE-A); TUI rendering pending (TUI-3).",
+    "status": "partial",
+    "tests": "internal/permissions/l3_test.go:TestL3ApprovalAuthorizationByRole, TestL3ApprovalCancelledByRestart"
+  },
+  "PERM-07": {
+    "impl": "modes default|acceptEdits|plan|dontAsk|bypassPermissions as session config permission_mode, enforced in permissions.Service.Check; session.config_changed on every change; bypass needs admin or permissions.allow_bypass",
+    "notes": "",
+    "status": "done",
+    "tests": "internal/permissions/policy_test.go:TestModeEnforcementMatrix; internal/permissions/l3_test.go:TestL3WriteAsksThenAcceptEdits, TestL3BypassNeedsAdminAndProtectedPathsAsk, TestL3DontAskAndExplicitDeny, TestL3DefaultModeFromConfig"
+  },
+  "PERM-08": {
+    "impl": "runtime.capabilities.permission_modes; permission.rules.list {mode, modes, bypass_allowed}",
+    "notes": "The cycle and indicator are client-side. daemon side done (BE-A); TUI rendering pending (TUI-3).",
+    "status": "partial",
+    "tests": "internal/permissions/l3_test.go:TestL3BypassNeedsAdminAndProtectedPathsAsk"
+  },
+  "PERM-09": {
+    "impl": "permission.approve {then_mode: acceptEdits} applied atomically; then_modes offered on edit/create prompts",
+    "notes": "daemon side done (BE-A); TUI rendering pending (TUI-3).",
+    "status": "partial",
+    "tests": "internal/permissions/l3_test.go:TestL3WriteAsksThenAcceptEdits"
+  },
+  "PERM-11": {
+    "impl": "explicit deny > mode > session grants > workspace grants > config rules > default; most specific rule wins in a layer; shell compound/wrapper matching; config rules by tool, effect and resource",
+    "notes": "Rules are {tool_pattern, resource_pattern} pairs, not `Tool(specifier)` strings; no gitignore anchors, `domain:` web rules or MCP rule forms yet.",
+    "status": "partial",
+    "tests": "internal/permissions/policy_test.go:TestEvaluatePrecedence, TestShellRuleMatching; internal/permissions/decide_test.go:TestConfigRulesByEffectAndResource"
+  },
+  "PERM-12": {
+    "impl": "approve with scope workspace writes a durable grant (permission.grant_added) listed by permission.rules.list",
+    "notes": "",
+    "status": "done",
+    "tests": "internal/permissions/l3_test.go:TestL3GrantScopesAcrossRestart"
+  },
+  "PERM-13": {
+    "impl": "permission.rules.list (mode + rules with source), rules.add, rules.remove (approver)",
+    "notes": "daemon side done (BE-A); TUI rendering pending (TUI-3).",
+    "status": "partial",
+    "tests": "internal/permissions/l3_test.go:TestL3GrantScopesAcrossRestart, TestL3DontAskAndExplicitDeny"
+  },
+  "PERM-14": {
+    "impl": "permission.blocked events and permission.blocked.list (deny rules, plan, dontAsk)",
+    "notes": "Hook denials are not recorded (hooks area); approve-and-retry is client-side. daemon side done (BE-A); TUI rendering pending (TUI-3).",
+    "status": "partial",
+    "tests": "internal/permissions/l3_test.go:TestL3PlanModeShellAllowList, TestL3DontAskAndExplicitDeny"
+  },
+  "PERM-15": {
+    "impl": "protected dirs/files and critical rm paths always ask (deny in plan/dontAsk), risk high, once only",
+    "notes": "Default focus and two-step confirmation are client-side. daemon side done (BE-A); TUI rendering pending (TUI-3).",
+    "status": "partial",
+    "tests": "internal/permissions/policy_test.go:TestProtectedFloor, TestCriticalRemoval, TestRisk; internal/permissions/l3_test.go:TestL3BypassNeedsAdminAndProtectedPathsAsk"
+  },
+  "PERM-16": {
+    "impl": "",
+    "notes": "Not implemented: working-directory roots (--add-dir). Impact: file tools are bound to the workspace root only. Remaining: session roots config + workspace checks.",
+    "status": "gap",
+    "tests": ""
+  },
+  "PERM-17": {
+    "impl": "",
+    "notes": "Not implemented: OS-level sandbox of shell execution. Impact: shell rules are text matching, not a security boundary (documented). Remaining: an execution backend policy (bubblewrap/seccomp).",
+    "status": "gap",
+    "tests": ""
+  },
+  "PERM-18": {
+    "impl": "approvals carry session_id; permission.list without session_id lists every session's approvals; plan restrictions inherited by child sessions",
+    "notes": "Root-session aggregation and the `from the <name> agent` title need the subagent area. daemon side done (BE-A); TUI rendering pending (TUI-3).",
+    "status": "partial",
+    "tests": "internal/permissions/decide_test.go:TestChildInheritsPlanMode"
+  },
+  "PERM-19": {
+    "impl": "durable permission.requested and ephemeral agent.progress {phase: awaiting_approval, title, risk}",
+    "notes": "Notification hook is the hooks area (Services.OnEvent). daemon side done (BE-A); TUI rendering pending (TUI-3).",
+    "status": "partial",
+    "tests": "internal/permissions/l3_test.go:TestL3WriteAsksThenAcceptEdits"
+  },
+  "PLAN-01": {
+    "impl": "plan mode denies write and shell tools (reason names exit_plan_mode) except read-only shell commands, which follow the rules; plan-mode system-prompt section; default_mode config",
+    "notes": "",
+    "status": "done",
+    "tests": "internal/permissions/policy_test.go:TestReadOnlyShellCommand, TestModeEnforcementMatrix; internal/permissions/l3_test.go:TestL3PlanModeShellAllowList; internal/interactions/l3_test.go:TestL3PlanApprovalRoundTrip"
+  },
+  "PLAN-03": {
+    "impl": "plan file <data_dir>/plans/<session>.md written by exit_plan_mode; plan.get/plan.update; the model gets the file content at approval",
+    "notes": "Ctrl+G editing is client-side. daemon side done (BE-A); TUI rendering pending (TUI-3).",
+    "status": "partial",
+    "tests": "internal/interactions/l3_test.go:TestL3PlanApprovalRoundTrip"
+  },
+  "PLAN-04": {
+    "impl": "exit_plan_mode raises a plan interaction; interaction.answer {approved, next_mode, feedback} (approver) switches the mode atomically",
+    "notes": "daemon side done (BE-A); TUI rendering pending (TUI-3).",
+    "status": "partial",
+    "tests": "internal/interactions/l3_test.go:TestL3PlanApprovalRoundTrip, TestL3PlanRejectionKeepsPlanMode"
+  },
+  "PLAN-05": {
+    "impl": "a child of a plan-mode session is in plan mode (mode_source parent); no classifier",
+    "notes": "",
+    "status": "done",
+    "tests": "internal/permissions/decide_test.go:TestChildInheritsPlanMode"
+  },
+  "PLAN-06": {
+    "impl": "ask_user_question: durable question interaction, answered by a controller from any client, never by agents; timeout permissions.interaction_timeout; turn WAITING_FOR_APPROVAL reason question",
+    "notes": "daemon side done (BE-A); TUI rendering pending (TUI-3).",
+    "status": "partial",
+    "tests": "internal/interactions/l3_test.go:TestL3QuestionRoundTrip, TestL3FirstAnswerWins, TestL3QuestionDeclineAndTurnCancel, TestL3QuestionSurvivesRestartAsCancelled, TestL3QuestionTimeoutExpires"
+  },
+  "STANCE-11": {
+    "impl": "plan mode enforced in permissions.Service.Check, inherited by children, no model gate",
+    "notes": "",
+    "status": "done",
+    "tests": "internal/permissions/decide_test.go:TestChildInheritsPlanMode; internal/permissions/l3_test.go:TestL3PlanModeShellAllowList"
+  },
+  "STANCE-12": {
+    "impl": "no auto mode: session.configure rejects it (-32602); then_mode accepts acceptEdits|default only",
+    "notes": "The mode cycle is client-side. daemon side done (BE-A); TUI rendering pending (TUI-3).",
+    "status": "partial",
+    "tests": "internal/permissions/l3_test.go:TestL3BypassNeedsAdminAndProtectedPathsAsk, TestL3ApprovalAuthorizationByRole"
+  }
+}
