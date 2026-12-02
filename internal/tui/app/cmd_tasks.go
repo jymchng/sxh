@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"strings"
@@ -43,8 +44,8 @@ func async(work func() func(m *Model) tea.Cmd) tea.Cmd {
 }
 
 // callInto calls a method and decodes the result into out.
-func callInto(link daemonlink.Link, m *Model, method string, params, out any) error {
-	return link.Call(m.ctx, method, params, out)
+func callInto(link daemonlink.Link, ctx context.Context, method string, params, out any) error {
+	return link.Call(ctx, method, params, out)
 }
 
 // rpcErrText is the daemon's error text, without the method prefix.
@@ -158,7 +159,7 @@ func bgUI(m *Model) *bgState {
 // seedBackground reads the background lists and the subagent tree of the
 // attached session (events before the attach cursor are not replayed).
 func seedBackground(m *Model) tea.Cmd {
-	link, sid := m.o.Link, m.s.ID()
+	link, ctx, sid := m.o.Link, m.ctx, m.s.ID()
 	if sid == "" {
 		return nil
 	}
@@ -171,7 +172,7 @@ func seedBackground(m *Model) tea.Cmd {
 	if m.gate(string(daemonlink.GateProcesses)) {
 		cmds = append(cmds, async(func() func(*Model) tea.Cmd {
 			var r listed
-			if err := callInto(link, m, "process.list", map[string]any{"session_id": sid}, &r); err != nil {
+			if err := callInto(link, ctx, "process.list", map[string]any{"session_id": sid}, &r); err != nil {
 				return nil
 			}
 			return func(m *Model) tea.Cmd {
@@ -185,7 +186,7 @@ func seedBackground(m *Model) tea.Cmd {
 	if m.gate(string(daemonlink.GateMonitors)) {
 		cmds = append(cmds, async(func() func(*Model) tea.Cmd {
 			var r listed
-			if err := callInto(link, m, "monitor.list", map[string]any{"session_id": sid}, &r); err != nil {
+			if err := callInto(link, ctx, "monitor.list", map[string]any{"session_id": sid}, &r); err != nil {
 				return nil
 			}
 			return func(m *Model) tea.Cmd {
@@ -199,7 +200,7 @@ func seedBackground(m *Model) tea.Cmd {
 	if m.gate(string(daemonlink.GateSchedules)) {
 		cmds = append(cmds, async(func() func(*Model) tea.Cmd {
 			var r listed
-			if err := callInto(link, m, "schedule.list", map[string]any{"session_id": sid}, &r); err != nil {
+			if err := callInto(link, ctx, "schedule.list", map[string]any{"session_id": sid}, &r); err != nil {
 				return nil
 			}
 			return func(m *Model) tea.Cmd {
@@ -215,7 +216,7 @@ func seedBackground(m *Model) tea.Cmd {
 			var r struct {
 				Goal *state.Goal `json:"goal"`
 			}
-			if err := callInto(link, m, "session.goal.get", map[string]any{"session_id": sid}, &r); err != nil {
+			if err := callInto(link, ctx, "session.goal.get", map[string]any{"session_id": sid}, &r); err != nil {
 				return nil
 			}
 			return func(m *Model) tea.Cmd {
@@ -234,12 +235,12 @@ func seedBackground(m *Model) tea.Cmd {
 
 // refreshTree reads session.tree for the viewed session.
 func refreshTree(m *Model) tea.Cmd {
-	link, sid := m.o.Link, m.s.ID()
+	link, ctx, sid := m.o.Link, m.ctx, m.s.ID()
 	return async(func() func(*Model) tea.Cmd {
 		var r struct {
 			Root state.TreeNode `json:"root"`
 		}
-		if err := callInto(link, m, "session.tree", map[string]any{"session_id": sid}, &r); err != nil {
+		if err := callInto(link, ctx, "session.tree", map[string]any{"session_id": sid}, &r); err != nil {
 			return nil
 		}
 		return func(m *Model) tea.Cmd {
@@ -272,10 +273,10 @@ func (m *Model) stopTask(r dialogs.TaskStopIntent) tea.Cmd {
 		return nil
 	}
 	m.s.Background().NoteUserStop(r.ID)
-	link := m.o.Link
+	link, ctx := m.o.Link, m.ctx
 	label := r.Label
 	return async(func() func(*Model) tea.Cmd {
-		err := callInto(link, m, method, params, nil)
+		err := callInto(link, ctx, method, params, nil)
 		return func(m *Model) tea.Cmd {
 			if err != nil {
 				m.toasts.Show("stop failed: "+rpcErrText(err), m.now, 5*time.Second)
@@ -300,7 +301,7 @@ func clip(s string, n int) string {
 
 // readLogs reads a log page for the tasks pane.
 func (m *Model) readLogs(r dialogs.TaskLogsIntent) tea.Cmd {
-	link := m.o.Link
+	link, ctx := m.o.Link, m.ctx
 	params := map[string]any{"process_id": r.ProcessID}
 	if r.TailLines > 0 {
 		params["tail_lines"] = r.TailLines
@@ -318,7 +319,7 @@ func (m *Model) readLogs(r dialogs.TaskLogsIntent) tea.Cmd {
 			End        int64  `json:"end"`
 			EOF        bool   `json:"eof"`
 		}
-		err := callInto(link, m, "process.logs", params, &res)
+		err := callInto(link, ctx, "process.logs", params, &res)
 		return func(m *Model) tea.Cmd {
 			d, ok := m.dlg.Get(dialogs.TasksID).(*dialogs.Tasks)
 			if !ok {
@@ -356,12 +357,12 @@ func (m *Model) stopAllAgents() tea.Cmd {
 	for _, id := range ids {
 		m.s.Background().NoteUserStop(id)
 	}
-	link := m.o.Link
+	link, ctx := m.o.Link, m.ctx
 	return async(func() func(*Model) tea.Cmd {
 		failed := 0
 		var last error
 		for _, id := range ids {
-			if err := callInto(link, m, "agent.cancel", map[string]any{"session_id": id}, nil); err != nil {
+			if err := callInto(link, ctx, "agent.cancel", map[string]any{"session_id": id}, nil); err != nil {
 				failed++
 				last = err
 			}
@@ -407,10 +408,10 @@ func (m *Model) promoteShell(key string) tea.Cmd {
 		}
 	}
 	st.ctrlBAt = time.Time{}
-	link, sid := m.o.Link, m.s.ID()
+	link, ctx, sid := m.o.Link, m.ctx, m.s.ID()
 	return async(func() func(*Model) tea.Cmd {
 		var p state.Process
-		err := callInto(link, m, "tool.background", map[string]any{"session_id": sid, "call_id": call}, &p)
+		err := callInto(link, ctx, "tool.background", map[string]any{"session_id": sid, "call_id": call}, &p)
 		return func(m *Model) tea.Cmd {
 			if err != nil {
 				m.toasts.Show("could not move to the background: "+rpcErrText(err), m.now, 5*time.Second)
