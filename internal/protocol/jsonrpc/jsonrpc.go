@@ -1,6 +1,3 @@
-// Package jsonrpc implements the JSON-RPC 2.0 message model used by the
-// sxh public protocol: request/response encoding, standard error codes and
-// application error codes. The protocol is transport independent.
 package jsonrpc
 
 import (
@@ -35,6 +32,7 @@ type Error struct {
 	Data    any    `json:"data,omitempty"`
 }
 
+// Error implements the error interface.
 func (e *Error) Error() string {
 	if e == nil {
 		return "<nil>"
@@ -46,15 +44,23 @@ func (e *Error) Error() string {
 func ParseError(data any) *Error {
 	return &Error{Code: CodeParseError, Message: "parse error", Data: data}
 }
+
+// InvalidRequest builds a -32600 error; data describes what is wrong.
 func InvalidRequest(data any) *Error {
 	return &Error{Code: CodeInvalidRequest, Message: "invalid request", Data: data}
 }
+
+// MethodNotFound builds a -32601 error carrying the unknown method name.
 func MethodNotFound(method string) *Error {
 	return &Error{Code: CodeMethodNotFound, Message: "method not found", Data: method}
 }
+
+// InvalidParams builds a -32602 error.
 func InvalidParams(msg string) *Error {
 	return &Error{Code: CodeInvalidParams, Message: "invalid params", Data: msg}
 }
+
+// InternalError builds a -32603 error.
 func InternalError(msg string) *Error {
 	return &Error{Code: CodeInternalError, Message: "internal error", Data: msg}
 }
@@ -63,10 +69,17 @@ func InternalError(msg string) *Error {
 func Unauthorized(msg string) *Error {
 	return &Error{Code: CodeUnauthorized, Message: "unauthorized", Data: msg}
 }
+
+// NotFound, Conflict, Timeout and Denied build the application errors
+// -32001 (unknown entity), -32002 (invalid transition, role dominance or
+// duplicate decision), -32003 (timeout) and -32004 (attachment role
+// insufficient); msg becomes the error's Data.
 func NotFound(msg string) *Error { return &Error{Code: CodeNotFound, Message: "not found", Data: msg} }
 func Conflict(msg string) *Error { return &Error{Code: CodeConflict, Message: "conflict", Data: msg} }
 func Timeout(msg string) *Error  { return &Error{Code: CodeTimeout, Message: "timeout", Data: msg} }
 func Denied(msg string) *Error   { return &Error{Code: CodeDenied, Message: "denied", Data: msg} }
+
+// Unavailable builds a -32005 error (for example while shutting down).
 func Unavailable(msg string) *Error {
 	return &Error{Code: CodeUnavailable, Message: "unavailable", Data: msg}
 }

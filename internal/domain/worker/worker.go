@@ -1,8 +1,3 @@
-// Package worker defines the worker aggregate: an execution capacity that
-// is assigned tasks by the control plane. Authoritative mutation of
-// session state remains with the control plane; workers hold leases and
-// fencing tokens (see internal/workers) so stale workers can never modify
-// durable state.
 package worker
 
 import (

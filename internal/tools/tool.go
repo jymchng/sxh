@@ -1,8 +1,3 @@
-// Package tools implements the extensible tool registry: named tools with
-// typed JSON inputs, structured outputs, execution timeouts, cancellation,
-// error normalisation, permission gating and audit hooks. Built-in tools
-// (filesystem, shell, git) enforce workspace boundaries via
-// internal/workspace.
 package tools
 
 import (
