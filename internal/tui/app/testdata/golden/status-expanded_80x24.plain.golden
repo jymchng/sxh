@@ -1,0 +1,24 @@
+▄▀▀▀ ▀▄ ▄▀ █     sxh v0.1.0 · sxhd v0.1.0
+ ▀▀▄   █   █▀▀▄  ~/src/calc
+▀▀▀  ▄▀ ▀▄ ▀  ▀
+
+────────────────────────────────────────────────────────────────────────────────
+  Status
+
+  Version:           sxh-tui 0.1.0
+  sxhd:              0.1.0
+  Socket:            /tmp/sxh.sock
+  Client ID:         fake-client
+  Role:              approver
+  Connection:        connected
+
+  Session:           calc-mod
+  Session ID:        ses-1
+  Status:            ACTIVE
+  Workspace:         /home/dev/src/calc
+  Turns:             0
+  Model:             gpt-6-luna
+  Provider:          gateway
+  ↓ 10 more
+
+  Esc to close

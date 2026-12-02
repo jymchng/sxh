@@ -1,0 +1,40 @@
+▄▀▀▀ ▀▄ ▄▀ █     sxh v0.1.0 · sxhd v0.1.0
+ ▀▀▄   █   █▀▀▄  ~/src/calc
+▀▀▀  ▄▀ ▀▄ ▀  ▀
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  Status
+
+  Version:           sxh-tui 0.1.0
+  sxhd:              0.1.0
+  Socket:            /tmp/sxh.sock
+  Client ID:         fake-client
+  Role:              approver
+  Connection:        connected
+
+  Session:           calc-mod
+  Session ID:        ses-1
+  Status:            ACTIVE
+  Workspace:         /home/dev/src/calc
+  Turns:             0
+  Model:             gpt-6-luna
+  Provider:          gateway
+  Context window:    1m tokens
+  Usage:             900 in · 40 out · 1 requests · unpriced
+  MCP servers:       3 server(s) · 1 connected · 1 failed · 1 awaiting approval · /mcp
+  Instruction files: 2 loaded of 2
+  Memory files:      1 · /memory
+
+  Features:          approvals, durable_events, effort, ephemeral_events, instructions, mcp, memory, model_list,
+                     multi_client, replay, session_configure, tools, usage_events
+
+  Esc to close

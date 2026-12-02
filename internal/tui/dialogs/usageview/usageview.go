@@ -321,9 +321,9 @@ func modelRows(env dialogs.Env, rows []ModelUsage, w int) []string {
 func UsageLines(env dialogs.Env, u Usage, w int) []string {
 	t := u.Totals
 	rows := [][2]string{
-		{"Total cost:", cost(t)},
-		{"Total duration (API):", kit.Duration(u.APIMS)},
-		{"Total duration (wall):", kit.Duration(u.WallMS)},
+		{"Total cost", cost(t)},
+		{"Total duration (API)", kit.Duration(u.APIMS)},
+		{"Total duration (wall)", kit.Duration(u.WallMS)},
 	}
 	if u.LinesAdded != nil || u.LinesRemoved != nil {
 		var a, r int64
@@ -337,11 +337,11 @@ func UsageLines(env dialogs.Env, u Usage, w int) []string {
 		if u.LinesPartial {
 			v += " (some writes not counted)"
 		}
-		rows = append(rows, [2]string{"Total code changes:", v})
+		rows = append(rows, [2]string{"Total code changes", v})
 	} else {
-		rows = append(rows, [2]string{"Total code changes:", "not reported"})
+		rows = append(rows, [2]string{"Total code changes", "not reported"})
 	}
-	rows = append(rows, [2]string{"Requests:", fmt.Sprint(t.Requests)})
+	rows = append(rows, [2]string{"Requests", fmt.Sprint(t.Requests)})
 	out := kit.Columns(env, rows, w, 2)
 	out = append(out, "  Usage by model:")
 	if len(u.ByModel) == 0 {
@@ -358,13 +358,13 @@ func UsageLines(env dialogs.Env, u Usage, w int) []string {
 // RuntimeLines renders daemon-wide usage (runtime.usage).
 func RuntimeLines(env dialogs.Env, r RuntimeUsage, w int) []string {
 	rows := [][2]string{
-		{"Sessions:", fmt.Sprint(r.Sessions)},
-		{"Total cost:", cost(r.Totals)},
-		{"Total duration (API):", kit.Duration(r.Totals.APIMS)},
-		{"Requests:", fmt.Sprint(r.Totals.Requests)},
+		{"Sessions", fmt.Sprint(r.Sessions)},
+		{"Total cost", cost(r.Totals)},
+		{"Total duration (API)", kit.Duration(r.Totals.APIMS)},
+		{"Requests", fmt.Sprint(r.Totals.Requests)},
 	}
 	if r.Since != "" {
-		rows = append([][2]string{{"Since:", kit.Clean(r.Since)}}, rows...)
+		rows = append([][2]string{{"Since", kit.Clean(r.Since)}}, rows...)
 	}
 	out := kit.Columns(env, rows, w, 2)
 	out = append(out, "  Usage by model:")

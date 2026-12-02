@@ -197,11 +197,19 @@ func (p *TextPane) View(env dialogs.Env, w, h int) []string {
 	body := append([]string(nil), head...)
 	lines := p.Lines
 	if room < len(lines) && room > 2 {
+		// The head's trailing blank row holds the "↑ N more" indicator.
+		reuse := len(body) > 0 && body[len(body)-1] == ""
 		p.lastRoom = room - 2
+		if reuse {
+			p.lastRoom = room - 1
+		}
 		p.offset = min(p.offset, max(len(lines)-p.lastRoom, 0))
-		if p.offset > 0 {
+		switch {
+		case p.offset > 0 && reuse:
+			body[len(body)-1] = More(env, true, p.offset, 2)
+		case p.offset > 0:
 			body = append(body, More(env, true, p.offset, 2))
-		} else {
+		case !reuse:
 			body = append(body, "")
 		}
 		end := min(p.offset+p.lastRoom, len(lines))
