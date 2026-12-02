@@ -180,6 +180,19 @@ func TestSessionUpdatedRefreshesName(t *testing.T) {
 	if len(f.link.CallsTo("session.get")) != 1 || f.m.s.Info().Name != "from event" {
 		t.Fatalf("event with name: calls %v name %q", methodNames(f.link), f.m.s.Info().Name)
 	}
+	f.mustContain("from event")
+	// Metadata (another client's /color) follows the event too, and an
+	// empty map clears it.
+	f.emit(f.ev("session.updated", map[string]any{"session_id": "ses-1", "status": "ACTIVE", "name": "from event",
+		"metadata": map[string]string{"color": "red"}}))
+	if f.m.s.Info().Metadata["color"] != "red" || len(f.link.CallsTo("session.get")) != 1 {
+		t.Fatalf("metadata %v", f.m.s.Info().Metadata)
+	}
+	f.emit(f.ev("session.updated", map[string]any{"session_id": "ses-1", "status": "ACTIVE", "name": "from event",
+		"metadata": map[string]string{}}))
+	if len(f.m.s.Info().Metadata) != 0 {
+		t.Fatalf("metadata not cleared: %v", f.m.s.Info().Metadata)
+	}
 }
 
 func TestRenameUpdatesMirror(t *testing.T) {
