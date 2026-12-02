@@ -4,6 +4,28 @@ Running log of the sxh-tui build (Claude Code parity terminal client for sxh).
 Newest entry first. Plan and ownership: `docs/tui/plan.md`. Requirement status:
 `docs/tui/traceability.md`. Working rules: `AGENTS.md` / `CLAUDE.md`.
 
+## 2026-12-02 19:45 — all backend streams pre-staged; waiting on Phase 0
+
+- All seven Phase 1 backend streams finished their seam-independent work
+  (pure packages, storage, migrations 0003–0013, unit tests, protocol doc
+  drafts) and pushed; each is paused with a `WAITING FOR PHASE 0` report.
+- Phase 0 landed route modules, authz fixes, lossless outbound queue, gap
+  backfill, single-instance lock (B17); finishing `daemontest`, seams guide,
+  and follow-up seams requested by the streams (feature registration, coded
+  errors, caller identity in validators, pre-create check, generic
+  `session.configure` keys, turn-start hook, session listener, usage-event
+  enrichment, effort `xhigh`, cross-key validation, module pattern).
+- Decisions recorded: file edits ask in default mode (Claude Code parity);
+  rewind restores to before the chosen prompt; no automatic model turns after
+  a daemon restart; busy-session `!` output persisted durably; plugins off
+  until enabled and bound to a digest.
+- New on `main`: GitHub workflows (`ci.yml` with pty/tmux/no-tmux TUI E2E,
+  race, coverage, golden and traceability checks; `release.yml`; `live.yml`;
+  dependabot). tmux is the first-class E2E backend; tests skip cleanly
+  without tmux.
+- Also running: TUI-1 foundation, E2E harness (Fable), package docs pass 1
+  (Sonnet).
+
 ## 2026-12-02 19:20 — Phase 1 launched; foundations in flight
 
 **On `main`**
