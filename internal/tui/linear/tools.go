@@ -1,0 +1,34 @@
+package linear
+
+import "encoding/json"
+
+// toolDisplay maps daemon tool names to the display names used across the
+// UI (Claude Code grammar) and extracts the header argument.
+func toolDisplay(name string, args []byte) (title, arg string) {
+	var in map[string]any
+	_ = json.Unmarshal(args, &in)
+	str := func(k string) string {
+		s, _ := in[k].(string)
+		return s
+	}
+	switch name {
+	case "execute_shell":
+		return "Bash", str("command")
+	case "read_file":
+		return "Read", str("path")
+	case "write_file":
+		return "Write", str("path")
+	case "edit_file":
+		return "Update", str("path")
+	case "list_directory":
+		return "List", str("path")
+	case "search_files":
+		return "Search", str("pattern")
+	case "search_text":
+		return "Grep", str("query")
+	}
+	if len(args) > 0 && string(args) != "null" && string(args) != "{}" {
+		return name, string(args)
+	}
+	return name, ""
+}
