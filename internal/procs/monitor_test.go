@@ -260,13 +260,20 @@ func TestNotices(t *testing.T) {
 }
 
 func TestMonitorScriptFailed(t *testing.T) {
-	h := newHarness(t, nil)
+	// A batching window longer than the test: the stdout line can only
+	// travel with the end notice, however slowly the command runs (with
+	// a short window a loaded machine may deliver it as its own batch
+	// first).
+	h := newHarness(t, func(c *Config) { c.MonitorWindow = time.Hour })
 	mon := h.monitor(MonitorSpec{Command: "echo partial; echo boom >&2; exit 7"})
 	done := h.waitMonitor(mon.ID, MonitorFailed)
 	if done.EndReason != ReasonScriptFailed {
 		t.Fatalf("record: %+v", done)
 	}
-	eventually(t, "the failure notice", func() bool { return len(h.delivered()) == 1 })
+	eventually(t, "the failure notice", func() bool { return len(h.delivered()) > 0 })
+	if d := h.delivered(); len(d) != 1 || d[0].meta[MetaKind] != KindMonitorEnded {
+		t.Fatalf("want one end input, got %+v", d)
+	}
 	in := h.delivered()[0].input
 	if !strings.Contains(in, "partial") || !strings.Contains(in, "the script failed (exit 7)") || !strings.Contains(in, "stderr") {
 		t.Fatalf("failure input:\n%s", in)
@@ -344,10 +351,26 @@ func TestMonitorBackPressureWhileQueued(t *testing.T) {
 	h.mu.Lock()
 	h.queued[h.inputs[0].turnID] = true
 	h.mu.Unlock()
+	lines := func() int64 {
+		cur, err := h.m.GetMonitor(context.Background(), mon.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return cur.LineCount
+	}
+	deferred := func() int {
+		h.mu.Lock()
+		defer h.mu.Unlock()
+		return h.deferred
+	}
 	_ = os.WriteFile(g1, nil, 0o600)
-	time.Sleep(250 * time.Millisecond)
+	eventually(t, "the monitor to read two", func() bool { return lines() == 2 })
 	_ = os.WriteFile(g2, nil, 0o600)
-	time.Sleep(250 * time.Millisecond)
+	eventually(t, "the monitor to read three", func() bool { return lines() == 3 })
+	// With both lines pending, a batching window must close and hold the
+	// batch back (no second input) because the first is still queued.
+	held := deferred()
+	eventually(t, "a flush deferred by back-pressure", func() bool { return deferred() > held })
 	if n := len(h.delivered()); n != 1 {
 		t.Fatalf("%d inputs while the previous one is still queued, want 1", n)
 	}

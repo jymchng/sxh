@@ -169,18 +169,18 @@ func TestTurnExecutionAndEventsViaServices(t *testing.T) {
 	if err != nil {
 		t.Fatalf("submit: %v", err)
 	}
-	if tr.Status != turn.Running && tr.Status != turn.Pending {
+	// Submit re-reads the turn after the session actor started it; on a
+	// loaded machine the fake provider may already have finished it.
+	switch tr.Status {
+	case turn.Pending, turn.Running, turn.Completed:
+	default:
 		t.Fatalf("submit status = %s", tr.Status)
 	}
 
-	deadline := time.Now().Add(5 * time.Second)
-	for time.Now().Before(deadline) {
+	waitForApp(t, time.Minute, "the turn to complete", func() bool {
 		got, err := app.TurnGet(ctx, sess.ID, tr.ID)
-		if err == nil && got.Status == turn.Completed {
-			break
-		}
-		time.Sleep(15 * time.Millisecond)
-	}
+		return err == nil && got.Status.Terminal()
+	})
 	got, err := app.TurnGet(ctx, sess.ID, tr.ID)
 	if err != nil || got.Status != turn.Completed {
 		t.Fatalf("turn not completed: %v %+v", err, got)
