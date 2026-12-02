@@ -7,6 +7,7 @@ const (
 	DefaultAgentsMaxDepth        = 1
 	DefaultAgentsMaxParallel     = 8
 	DefaultAgentsMessageQueueCap = 50
+	DefaultAgentsMessageHopLimit = 20
 )
 
 // Depth returns the effective task nesting limit (0 = subagents off).
@@ -36,6 +37,14 @@ func (a Agents) QueueCap() int {
 	return a.MessageQueueCap
 }
 
+// HopLimit returns the effective agent-to-agent message hop limit.
+func (a Agents) HopLimit() int {
+	if a.MessageHopLimit <= 0 {
+		return DefaultAgentsMessageHopLimit
+	}
+	return a.MessageHopLimit
+}
+
 func init() {
 	RegisterValidator("agents", func(c *Config) error {
 		a := c.Agents
@@ -47,6 +56,9 @@ func init() {
 		}
 		if a.MessageQueueCap < 0 || a.MessageQueueCap > 10000 {
 			return fmt.Errorf("message_queue_cap must be between 0 and 10000")
+		}
+		if a.MessageHopLimit < 0 || a.MessageHopLimit > 1000 {
+			return fmt.Errorf("message_hop_limit must be between 0 and 1000")
 		}
 		return nil
 	})

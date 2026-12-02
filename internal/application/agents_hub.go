@@ -253,6 +253,9 @@ type DefinitionView struct {
 	Color          string   `json:"color,omitempty"`
 	Source         string   `json:"source"`
 	Path           string   `json:"path,omitempty"`
+	// DisallowedTools and Warnings: see agents.Definition.
+	DisallowedTools []string `json:"disallowed_tools,omitempty"`
+	Warnings        []string `json:"warnings,omitempty"`
 }
 
 // DefinitionsList is the result of agent.definitions.list.
@@ -272,7 +275,8 @@ func (m *AgentsModule) ListDefinitions(ctx context.Context, sessionID string) (*
 	}
 	view := func(d agents.Definition) DefinitionView {
 		return DefinitionView{Name: d.Name, Description: strings.TrimSpace(d.Description), Tools: d.Tools, Model: d.Model,
-			PermissionMode: d.PermissionMode, Color: d.Color, Source: d.Source, Path: d.Path}
+			PermissionMode: d.PermissionMode, Color: d.Color, Source: d.Source, Path: d.Path,
+			DisallowedTools: d.DisallowedTools, Warnings: d.Warnings}
 	}
 	out := &DefinitionsList{Definitions: []DefinitionView{}, Shadowed: []DefinitionView{}, Diagnostics: []agents.Diagnostic{},
 		WorkspaceTrusted: set.WorkspaceTrusted, ProjectSkipped: set.ProjectSkipped}

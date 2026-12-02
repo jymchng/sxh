@@ -72,6 +72,7 @@ type MessageView struct {
 	Text            string     `json:"text"`
 	State           string     `json:"state"`
 	Wake            bool       `json:"wake"`
+	Hops            int        `json:"hops"`
 	Outcome         string     `json:"outcome,omitempty"`
 	Failure         string     `json:"failure,omitempty"`
 	DeliveredTurnID string     `json:"delivered_turn_id,omitempty"`
@@ -83,7 +84,7 @@ type MessageView struct {
 func viewOf(m *sqlite.SessionMessage) MessageView {
 	return MessageView{
 		MessageID: m.ID, FromSessionID: m.FromSessionID, FromLabel: m.FromLabel, ToSessionID: m.ToSessionID,
-		Relation: m.Relation, Text: m.Body, State: m.State, Wake: m.Wake, Outcome: m.Outcome,
+		Relation: m.Relation, Text: m.Body, State: m.State, Wake: m.Wake, Hops: m.Hops, Outcome: m.Outcome,
 		Failure: m.Failure, DeliveredTurnID: m.DeliveredTurnID, ItemID: m.ItemID,
 		CreatedAt: m.CreatedAt, DeliveredAt: m.DeliveredAt,
 	}
@@ -173,6 +174,18 @@ func (m *AgentsModule) SendMessage(ctx context.Context, o SendOptions) (*SendRes
 		return nil, messaging.Refuse(messaging.ReasonQueueFull, "%s already has %d undelivered messages (agents.message_queue_cap=%d)", toID, queued, limit)
 	}
 
+	// Loop guard: a send by an agent extends the chain of agent messages
+	// that led to the sender's current work; client input resets it.
+	hops := 0
+	if from != nil && o.ViaTool {
+		hops = m.hopsOf(from.ID) + 1
+		if limit := m.s.cfg.Agents.HopLimit(); hops > limit {
+			return nil, messaging.Refuse(messaging.ReasonLoopGuard,
+				"%d agent-to-agent messages followed each other without input from a user (agents.message_hop_limit=%d); "+
+					"stop messaging and finish or report to the user", hops-1, limit)
+		}
+	}
+
 	wake := o.ViaTool
 	if o.Wake != nil {
 		wake = *o.Wake
@@ -191,7 +204,7 @@ func (m *AgentsModule) SendMessage(ctx context.Context, o SendOptions) (*SendRes
 	msg := &sqlite.SessionMessage{
 		ID: domain.NewID("msg"), FromSessionID: fromID, FromLabel: label, ToSessionID: toID,
 		Relation: relation, Body: o.Text, State: sqlite.MessagePending, Wake: wake,
-		IdempotencyKey: o.IdempotencyKey, Outcome: messaging.OutcomeQueued, CreatedAt: time.Now().UTC(),
+		IdempotencyKey: o.IdempotencyKey, Outcome: messaging.OutcomeQueued, CreatedAt: time.Now().UTC(), Hops: hops,
 	}
 	preview := messaging.Preview(o.Text)
 	_, err = m.s.events.Commit(ctx, toID, func(tx *sqlTx) error {
@@ -471,6 +484,52 @@ func (m *AgentsModule) sendFromTool(ctx context.Context, req builtin.SendRequest
 	return tools.Result{Output: messaging.ResultText(res.Outcome, name, res.QueuedMessages), Data: data}, nil
 }
 
+// listFromTool implements the list_agents tool.
+func (m *AgentsModule) listFromTool(ctx context.Context) (tools.Result, error) {
+	cc, ok := tools.CallFrom(ctx)
+	if !ok || cc.SessionID == "" {
+		return tools.Result{Output: "list_agents: no calling session", IsError: true}, nil
+	}
+	p, err := m.Peers(ctx, cc.SessionID)
+	if err != nil {
+		return tools.Result{}, err
+	}
+	var b strings.Builder
+	line := func(e Peer) {
+		name := messaging.CleanLabel(e.Name)
+		if name == "" {
+			name = "(unnamed)"
+		}
+		fmt.Fprintf(&b, "- %s %q, %s, %s", e.SessionID, name, e.Relation, e.Status)
+		if e.Description != "" {
+			fmt.Fprintf(&b, ", task: %s", messaging.Preview(e.Description))
+		}
+		if e.QueuedMessages > 0 {
+			fmt.Fprintf(&b, ", %d undelivered messages", e.QueuedMessages)
+		}
+		b.WriteString("\n")
+	}
+	fmt.Fprintf(&b, "You are %s %q. Sessions you can message (send_message to: session id, name, or \"parent\"):\n", p.Self.SessionID, messaging.CleanLabel(p.Self.Name))
+	n := 0
+	if p.Parent != nil {
+		line(*p.Parent)
+		n++
+	}
+	for _, list := range [][]Peer{p.Children, p.Tree, p.Peers} {
+		for _, e := range list {
+			line(e)
+			n++
+		}
+	}
+	if n == 0 {
+		b.WriteString("(none: this session has no parent, subagents, tree members or allow-listed peers)\n")
+	}
+	data := map[string]any{}
+	raw, _ := json.Marshal(p)
+	_ = json.Unmarshal(raw, &data)
+	return tools.Result{Output: strings.TrimRight(b.String(), "\n"), Data: data}, nil
+}
+
 // ---- delivery ----
 
 // boundaryDeliverer delivers a session's pending messages at a
@@ -539,9 +598,32 @@ func (m *AgentsModule) DeliverAtBoundary(ctx context.Context, sessionID, turnID 
 			m.s.log.Warn("messaging: deliver", "message", msg.ID, "err", err)
 			break
 		}
+		m.raiseHops(sessionID, msg.Hops)
 		out = append(out, frameMessage(content))
 	}
 	return out, nil
+}
+
+// ---- loop guard ----
+
+func (m *AgentsModule) hopsOf(sessionID string) int {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.hops[sessionID]
+}
+
+func (m *AgentsModule) raiseHops(sessionID string, n int) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if n > m.hops[sessionID] {
+		m.hops[sessionID] = n
+	}
+}
+
+func (m *AgentsModule) resetHops(sessionID string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	delete(m.hops, sessionID)
 }
 
 func frameMessage(c inboundContent) providers.Message {

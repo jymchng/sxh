@@ -11,6 +11,7 @@ import (
 	"bytes"
 	"fmt"
 	"regexp"
+	"sort"
 	"strings"
 )
 
@@ -36,6 +37,8 @@ type Definition struct {
 	// Tools is the allow-list of tool names; empty means every tool the
 	// child session would otherwise have.
 	Tools []string `json:"tools,omitempty"`
+	// DisallowedTools are removed from the child's tools (after Tools).
+	DisallowedTools []string `json:"disallowed_tools,omitempty"`
 	// Model overrides the inherited model ("" or "inherit": inherit).
 	Model string `json:"model,omitempty"`
 	// PermissionMode overrides the inherited permission mode ("" inherits).
@@ -47,6 +50,22 @@ type Definition struct {
 	// Source is builtin, user or project; Path is the file ("" for builtin).
 	Source string `json:"source"`
 	Path   string `json:"path,omitempty"`
+	// Warnings list frontmatter keys that were ignored (unknown, or not
+	// supported by this daemon); the definition still loads.
+	Warnings []string `json:"warnings,omitempty"`
+}
+
+// knownKeys are the frontmatter keys ParseDefinition uses.
+var knownKeys = map[string]bool{
+	"name": true, "description": true, "tools": true, "disallowedtools": true, "disallowed_tools": true,
+	"model": true, "permissionmode": true, "permission_mode": true, "color": true,
+}
+
+// unsupportedKeys are keys of the agent file format that this daemon
+// does not implement yet; they are reported, not silently dropped.
+var unsupportedKeys = map[string]string{
+	"memory":    "per-agent memory is not supported",
+	"isolation": "worktree isolation is not supported",
 }
 
 var nameRe = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,63}$`)
@@ -73,8 +92,10 @@ func Builtin() []Definition {
 // ParseDefinition parses a Markdown agent file: YAML-style frontmatter
 // between two `---` lines, then the system prompt. Supported frontmatter
 // keys: name, description (required), tools (comma list, [a, b] or a
-// block list), model, permissionMode (or permission_mode), color. Unknown
-// keys are ignored so files written for other tools still load.
+// block list), disallowedTools, model, permissionMode (or
+// permission_mode), color. Other keys do not stop the file from loading
+// (files written for other tools still load); they are listed in
+// Warnings.
 func ParseDefinition(data []byte) (Definition, error) {
 	var def Definition
 	if len(data) > MaxDefinitionBytes {
@@ -111,6 +132,24 @@ func ParseDefinition(data []byte) (Definition, error) {
 	}
 	def.Color = fields.scalar("color")
 	def.Tools = fields.list("tools")
+	def.DisallowedTools = fields.list("disallowedtools")
+	if def.DisallowedTools == nil {
+		def.DisallowedTools = fields.list("disallowed_tools")
+	}
+	keys := make([]string, 0, len(fields))
+	for k := range fields {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	for _, k := range keys {
+		switch {
+		case knownKeys[k]:
+		case unsupportedKeys[k] != "":
+			def.Warnings = append(def.Warnings, fmt.Sprintf("frontmatter key %q ignored: %s", k, unsupportedKeys[k]))
+		default:
+			def.Warnings = append(def.Warnings, fmt.Sprintf("unknown frontmatter key %q ignored", k))
+		}
+	}
 	def.SystemPrompt = strings.TrimSpace(strings.Join(lines[end+1:], "\n"))
 	if def.Name == "" {
 		return def, fmt.Errorf("frontmatter: name is required")

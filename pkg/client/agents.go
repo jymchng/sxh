@@ -148,6 +148,10 @@ type AgentDefinition struct {
 	Color          string   `json:"color,omitempty"`
 	Source         string   `json:"source"`
 	Path           string   `json:"path,omitempty"`
+	// DisallowedTools are removed from the child's tools; Warnings list
+	// ignored frontmatter keys (the definition still loaded).
+	DisallowedTools []string `json:"disallowed_tools,omitempty"`
+	Warnings        []string `json:"warnings,omitempty"`
 }
 
 // AgentDefinitionDiagnostic is a definition file that did not load.
@@ -244,6 +248,7 @@ type SessionMessage struct {
 	Text            string     `json:"text"`
 	State           string     `json:"state"` // pending | delivered | failed
 	Wake            bool       `json:"wake"`
+	Hops            int        `json:"hops"` // agent-to-agent hops since the last client input
 	Outcome         string     `json:"outcome,omitempty"`
 	Failure         string     `json:"failure,omitempty"`
 	DeliveredTurnID string     `json:"delivered_turn_id,omitempty"`

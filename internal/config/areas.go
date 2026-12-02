@@ -27,6 +27,10 @@ type Agents struct {
 	// MessageQueueCap bounds the undelivered inter-session messages of
 	// one recipient (0 = default 50).
 	MessageQueueCap int `json:"message_queue_cap"`
+	// MessageHopLimit bounds chains of agent-to-agent messages without
+	// client input in between (0 = default 20); see the loop guard in
+	// docs/protocol/messaging.md.
+	MessageHopLimit int `json:"message_hop_limit"`
 }
 
 // Workspace configures workspace trust and file listing.

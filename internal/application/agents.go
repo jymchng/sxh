@@ -44,6 +44,10 @@ const AgentsModuleName = "agents"
 // spawn. It has no validator, so clients cannot change it.
 const ConfigAgentTools = "agent_tools"
 
+// ConfigAgentDisallowedTools is the session config key holding the tools
+// a subagent definition removes (daemon-managed like agent_tools).
+const ConfigAgentDisallowedTools = "agent_disallowed_tools"
+
 // ConfigMessagePeers is the session config key listing the sessions
 // outside its tree that the session's send_message tool may address
 // (comma-separated ids; settable through session.configure).
@@ -83,14 +87,19 @@ type AgentsModule struct {
 	waiters map[string][]chan struct{}
 	// lineage caches immutable session lineage (kind, parent).
 	lineage map[string]lineageInfo
-	// toolAllow caches subagent tool allow-lists (nil = no restriction).
-	toolAllow map[string][]string
+	// toolAllow caches subagent tool restrictions (agent_tools,
+	// agent_disallowed_tools; both are fixed at spawn).
+	toolAllow map[string]toolFilter
 	// activity is the live activity of running sessions (bus tap).
 	activity map[string]liveActivity
 	// turnTokens sums the usage of running turns (subagent.progress).
 	turnTokens map[string]int64
 	// wakeLocks serialise the wake decision per recipient session.
 	wakeLocks map[string]*sync.Mutex
+	// hops is each session's agent-to-agent message hop count since its
+	// last client input (loop guard; in memory: a restart starts no
+	// turns, so it also ends every chain).
+	hops map[string]int
 
 	inj *interimInjector
 }
@@ -126,10 +135,11 @@ func (m *AgentsModule) Init(s *Services) error {
 	m.ctx, m.cancel = context.WithCancel(context.Background())
 	m.waiters = map[string][]chan struct{}{}
 	m.lineage = map[string]lineageInfo{}
-	m.toolAllow = map[string][]string{}
+	m.toolAllow = map[string]toolFilter{}
 	m.activity = map[string]liveActivity{}
 	m.turnTokens = map[string]int64{}
 	m.wakeLocks = map[string]*sync.Mutex{}
+	m.hops = map[string]int{}
 	m.inj = newInterimInjector()
 
 	s.RegisterToolProvider(m.toolProvider)
@@ -350,7 +360,7 @@ func (m *AgentsModule) DefinitionsFor(ctx context.Context, sessionID string) (ag
 func (m *AgentsModule) toolProvider(ws *workspace.Workspace, info builtin.SessionInfo) ([]tools.Tool, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	out := []tools.Tool{builtin.NewSendMessageTool(m.sendFromTool)}
+	out := []tools.Tool{builtin.NewSendMessageTool(m.sendFromTool), builtin.NewListAgentsTool(m.listFromTool)}
 	depth := 0
 	if info.SessionID != "" {
 		depth = m.depthOf(ctx, info.SessionID)
@@ -365,48 +375,53 @@ func (m *AgentsModule) toolProvider(ws *workspace.Workspace, info builtin.Sessio
 // filterTools applies a subagent's tool allow-list (from its agent
 // definition). It only narrows: a definition never adds tools.
 func (m *AgentsModule) filterTools(ctx context.Context, info agent.TurnInfo, defs []tools.Definition) []tools.Definition {
-	allow := m.allowList(ctx, info.SessionID)
-	if allow == nil {
+	f := m.toolFilterOf(ctx, info.SessionID)
+	if f.allow == nil && len(f.deny) == 0 {
 		return defs
-	}
-	set := map[string]bool{}
-	for _, n := range allow {
-		set[n] = true
 	}
 	out := defs[:0:0]
 	for _, d := range defs {
-		if set[d.Name] {
+		if (f.allow == nil || f.allow[d.Name]) && !f.deny[d.Name] {
 			out = append(out, d)
 		}
 	}
 	return out
 }
 
-func (m *AgentsModule) allowList(ctx context.Context, sessionID string) []string {
+// toolFilter is a subagent's tool restriction: allow nil means no
+// allow-list.
+type toolFilter struct {
+	allow, deny map[string]bool
+}
+
+func (m *AgentsModule) toolFilterOf(ctx context.Context, sessionID string) toolFilter {
 	m.mu.Lock()
-	list, ok := m.toolAllow[sessionID]
+	f, ok := m.toolAllow[sessionID]
 	m.mu.Unlock()
 	if ok {
-		return list
+		return f
 	}
 	sess, err := m.s.repos.Sessions.GetTx(ctx, m.s.db.SQL(), sessionID)
 	if err != nil {
-		return nil
+		return toolFilter{}
+	}
+	toSet := func(raw string) map[string]bool {
+		set := map[string]bool{}
+		for _, n := range splitIDs(raw) {
+			set[n] = true
+		}
+		return set
 	}
 	if raw := sess.Config[ConfigAgentTools]; raw != "" {
-		for _, n := range strings.Split(raw, ",") {
-			if n = strings.TrimSpace(n); n != "" {
-				list = append(list, n)
-			}
-		}
-		if list == nil {
-			list = []string{}
-		}
+		f.allow = toSet(raw)
+	}
+	if raw := sess.Config[ConfigAgentDisallowedTools]; raw != "" {
+		f.deny = toSet(raw)
 	}
 	m.mu.Lock()
-	m.toolAllow[sessionID] = list
+	m.toolAllow[sessionID] = f
 	m.mu.Unlock()
-	return list
+	return f
 }
 
 // ---- spawning ----
@@ -512,6 +527,9 @@ func (m *AgentsModule) runTask(ctx context.Context, req builtin.TaskRequest) (to
 	}
 	if len(def.Tools) > 0 {
 		cfg[ConfigAgentTools] = strings.Join(def.Tools, ",")
+	}
+	if len(def.DisallowedTools) > 0 {
+		cfg[ConfigAgentDisallowedTools] = strings.Join(def.DisallowedTools, ",")
 	}
 	model := cfg[ConfigModel]
 	if model == "" {
@@ -865,6 +883,9 @@ func (m *AgentsModule) goAsync(fn func(ctx context.Context)) {
 // new turn on a finished child (resumed by a message, or input typed
 // into it) starts a new run reported in the parent.
 func (m *AgentsModule) onTurnStart(ctx context.Context, t TurnStart) (TurnStartDecision, error) {
+	if t.Source == SourceUser {
+		m.resetHops(t.SessionID) // client input ends a message chain
+	}
 	if m.subagentParent(ctx, t.SessionID) == "" {
 		return TurnStartDecision{}, nil
 	}

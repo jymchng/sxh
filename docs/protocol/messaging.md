@@ -39,6 +39,7 @@ Table `session_messages` (migration 0011):
 | `wake` | may start a turn on an idle recipient |
 | `idempotency_key` | unique per sender/recipient pair when set |
 | `outcome` | what the send did: `queued`, `started_turn`, `resumed` |
+| `hops` | agent-to-agent messages since the last client input along the chain that produced it (loop guard, §3.3) |
 | `failure` | reason when `failed` |
 | `delivered_turn_id`, `item_id` | where it was delivered |
 | `created_at`, `delivered_at` | |
@@ -128,6 +129,13 @@ is the same object as the method result:
 - `Delivered: <name> was idle and started a turn with your message. …`
 - `Resumed <name> with your message. Its answer arrives as a notification; …`
 
+### 3.2.1 Tool `list_agents`
+
+Effects: `agent`, no parameters, allowed by default like `send_message`. It
+returns the list of `session.peers` (§7) as text, one line per session
+(`- <id> "<name>", <relation>, <status>[, task: …][, N undelivered messages]`),
+with the structured `session.peers` result as data.
+
 ### 3.3 Refusals
 
 A refused message stores nothing and has no side effect. For the tool it is an
@@ -143,6 +151,16 @@ it is a conflict error with `data.reason`.
 | `target_not_accepting` | the recipient is paused, completed or failed |
 | `target_stopped` | (senders that are sessions) the recipient is a subagent whose last run a human stopped (`agent.cancel` / `turn.cancel`) and `wake` was not passed; cleared when a new run starts |
 | `queue_full` | the recipient already has `agents.message_queue_cap` undelivered messages |
+| `loop_guard` | (tool sends) the send would be hop number `agents.message_hop_limit + 1` of a chain of agent messages without client input |
+
+**Loop guard.** Every session carries a hop count: the highest `hops` of the
+messages delivered to it since its last turn started by a user (`turn.submit`,
+source `user`), 0 after such a turn. A `send_message` tool call stores `hops =
+sender's count + 1` and is refused with `loop_guard` above
+`agents.message_hop_limit` (default 20), so two agents that keep waking each
+other stop; the refusal text tells the model to stop messaging and report to
+the user. Method sends (a client acting) store `hops = 0`. The count is kept in
+memory: a restart starts no turns, which also ends every chain.
 
 ## 4. What the model sees
 
@@ -239,7 +257,7 @@ same count, and `session.messages` lists the rows.
 | `session.peers` | `{session_id}` | `{self, parent?, children[], tree[], peers[]}` | observer |
 
 `Message`: `{message_id, from_session_id, from_label, to_session_id, relation,
-text, state, wake, outcome?, failure?, delivered_turn_id?, item_id?,
+text, state, wake, hops, outcome?, failure?, delivered_turn_id?, item_id?,
 created_at, delivered_at?}`. Newest first; `limit` defaults to 100 (max 500);
 `state` is `pending`, `delivered` or `failed`.
 
@@ -254,6 +272,7 @@ description?, queued_messages, last_activity_at}` (`relation` as seen by
 | Key | Default | Meaning |
 |---|---|---|
 | `agents.message_queue_cap` | `50` | undelivered messages per recipient before `queue_full` |
+| `agents.message_hop_limit` | `20` | agent-to-agent message chain length before `loop_guard` |
 
 Session config key `message_peers` (through `session.configure`):
 comma-separated ids of sessions outside the tree that this session's

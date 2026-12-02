@@ -20,6 +20,7 @@ CREATE TABLE session_messages (
     item_id           TEXT NOT NULL DEFAULT '',      -- the inbound_message conversation item
     outcome           TEXT NOT NULL DEFAULT '',      -- queued|started_turn|resumed (what the sender was told)
     outcome_turn_id   TEXT NOT NULL DEFAULT '',      -- the turn a wake started, if any
+    hops              INTEGER NOT NULL DEFAULT 0,    -- agent-to-agent hops since the last client input (loop guard)
     created_at        INTEGER NOT NULL,
     delivered_at      INTEGER
 );

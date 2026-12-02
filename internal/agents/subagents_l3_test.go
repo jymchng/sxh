@@ -531,3 +531,41 @@ func toolIndex(r providers.Request, name string) int {
 	}
 	return -1
 }
+
+// disallowedTools removes tools from the child; unknown or unsupported
+// frontmatter keys are reported as warnings while the definition loads.
+func TestDefinitionDisallowedToolsAndWarnings(t *testing.T) {
+	h := start(t)
+	if err := os.MkdirAll(h.userDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	def := "---\nname: safe\ndescription: No shell.\ndisallowedTools: execute_shell, task\nisolation: worktree\n---\nSAFE PROMPT\n"
+	if err := os.WriteFile(filepath.Join(h.userDir, "safe.md"), []byte(def), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	sid := h.session("p", "controller")
+	defs, err := h.c.AgentDefinitions(h.ctx, sid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var safe *client.AgentDefinition
+	for i := range defs.Definitions {
+		if defs.Definitions[i].Name == "safe" {
+			safe = &defs.Definitions[i]
+		}
+	}
+	if safe == nil || len(safe.Warnings) != 1 || !strings.Contains(safe.Warnings[0], "isolation") || len(safe.DisallowedTools) != 2 {
+		t.Fatalf("definition %+v", safe)
+	}
+	args, _ := json.Marshal(map[string]any{"description": "safe job", "prompt": "SAFEJOB", "subagent_type": "safe"})
+	h.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{
+		{Name: "parent", Match: "^go$", Steps: []fake.ScriptStep{calls(fake.ToolCall{ID: "c1", Name: "task", Args: args}), text("done")}},
+		{Name: "child", Match: "^SAFEJOB$", Steps: []fake.ScriptStep{text("ok")}},
+	}})
+	h.waitTurn(sid, h.submit(sid, "go"), "COMPLETED")
+	creq := h.d.Fake().RequestsFor("child")[0]
+	if hasTool(creq, "execute_shell") || !hasTool(creq, "read_file") || !hasTool(creq, "send_message") ||
+		!strings.Contains(creq.System, "SAFE PROMPT") {
+		t.Fatalf("child tools %v", toolNames(creq))
+	}
+}

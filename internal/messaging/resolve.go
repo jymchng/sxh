@@ -34,6 +34,7 @@ const (
 	ReasonStopped         = "target_stopped"
 	ReasonNotAccepting    = "target_not_accepting"
 	ReasonQueueFull       = "queue_full"
+	ReasonLoopGuard       = "loop_guard"
 	ReasonOutOfScope      = "out_of_scope"
 )
 

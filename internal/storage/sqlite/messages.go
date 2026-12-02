@@ -28,8 +28,11 @@ type SessionMessage struct {
 	// (idempotent replays return the same answer).
 	Outcome       string
 	OutcomeTurnID string
-	CreatedAt     time.Time
-	DeliveredAt   *time.Time
+	// Hops counts agent-to-agent messages since the last client input
+	// along the chain that produced this message (loop guard).
+	Hops        int
+	CreatedAt   time.Time
+	DeliveredAt *time.Time
 }
 
 // Message states.
@@ -44,7 +47,7 @@ const (
 type MessageRepo struct{}
 
 const messageColumns = `id, from_session_id, from_label, to_session_id, relation, body, state, wake,
-	idempotency_key, failure, delivered_turn_id, item_id, outcome, outcome_turn_id, created_at, delivered_at`
+	idempotency_key, failure, delivered_turn_id, item_id, outcome, outcome_turn_id, hops, created_at, delivered_at`
 
 // InsertTx stores a new message.
 func (MessageRepo) InsertTx(ctx context.Context, r Runner, m *SessionMessage) error {
@@ -55,9 +58,9 @@ func (MessageRepo) InsertTx(ctx context.Context, r Runner, m *SessionMessage) er
 		m.CreatedAt = time.Now().UTC()
 	}
 	_, err := r.ExecContext(ctx, `INSERT INTO session_messages (`+messageColumns+`)
-		VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+		VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 		m.ID, m.FromSessionID, m.FromLabel, m.ToSessionID, m.Relation, m.Body, m.State, boolInt(m.Wake),
-		m.IdempotencyKey, m.Failure, m.DeliveredTurnID, m.ItemID, m.Outcome, m.OutcomeTurnID, nano(m.CreatedAt), nullNano(m.DeliveredAt))
+		m.IdempotencyKey, m.Failure, m.DeliveredTurnID, m.ItemID, m.Outcome, m.OutcomeTurnID, m.Hops, nano(m.CreatedAt), nullNano(m.DeliveredAt))
 	if err != nil {
 		return fmt.Errorf("sqlite: insert message %s: %w", m.ID, err)
 	}
@@ -256,7 +259,7 @@ func scanMessage(row interface{ Scan(...any) error }) (*SessionMessage, error) {
 	var created int64
 	var delivered sql.NullInt64
 	err := row.Scan(&m.ID, &m.FromSessionID, &m.FromLabel, &m.ToSessionID, &m.Relation, &m.Body, &m.State, &wake,
-		&m.IdempotencyKey, &m.Failure, &m.DeliveredTurnID, &m.ItemID, &m.Outcome, &m.OutcomeTurnID, &created, &delivered)
+		&m.IdempotencyKey, &m.Failure, &m.DeliveredTurnID, &m.ItemID, &m.Outcome, &m.OutcomeTurnID, &m.Hops, &created, &delivered)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}

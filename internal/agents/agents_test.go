@@ -226,3 +226,17 @@ func TestTruncateResult(t *testing.T) {
 		t.Fatalf("preview too long: %d", len(p))
 	}
 }
+
+func TestParseDefinitionDisallowedToolsAndWarnings(t *testing.T) {
+	src := "---\nname: x\ndescription: d\ndisallowedTools: [execute_shell, write_file]\nmemory: user\nfoo: bar\n---\nbody\n"
+	def, err := ParseDefinition([]byte(src))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(def.DisallowedTools) != 2 || def.DisallowedTools[0] != "execute_shell" {
+		t.Fatalf("disallowed %v", def.DisallowedTools)
+	}
+	if len(def.Warnings) != 2 || !strings.Contains(def.Warnings[0], `"foo"`) || !strings.Contains(def.Warnings[1], "memory is not supported") {
+		t.Fatalf("warnings %v", def.Warnings)
+	}
+}

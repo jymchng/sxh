@@ -366,11 +366,15 @@ You review code. …
 | `name` | yes | type name: lowercase letters, digits, `-`, `_` (max 64) |
 | `description` | yes | when to delegate to it (shown to the model) |
 | `tools` | no | allow-list of tool names (comma list, `[a, b]` or a block list); empty = all tools |
+| `disallowedTools` | no | tool names removed from the child's tools (after `tools`); stored as the daemon-managed child config key `agent_disallowed_tools` |
 | `model` | no | model override; `inherit` or empty inherits |
 | `permissionMode` | no | permission mode override (must be a mode the daemon accepts) |
 | `color` | no | carried to clients |
 
-Unknown keys are ignored. Files larger than 256 KiB are rejected.
+Other keys do not stop a file from loading (files written for other tools
+still load) but are reported in the definition's `warnings`: unknown keys, and
+keys of the format this daemon does not implement (`memory`, `isolation`).
+Files larger than 256 KiB are rejected (a `diagnostics` entry).
 
 Sources, highest precedence first:
 
@@ -388,8 +392,9 @@ workspace the project directories are not opened; `project_skipped: true`
 tells the client that files exist there. A project file whose real path leaves
 the workspace (symlink) is refused.
 
-`agent.definitions.list` result entries: `{name, description, tools?, model?,
-permission_mode?, color?, source, path?}`. `system_prompt` is not returned by
+`agent.definitions.list` result entries: `{name, description, tools?,
+disallowed_tools?, model?, permission_mode?, color?, source, path?,
+warnings?}`. `system_prompt` is not returned by
 the list. `shadowed` lists definitions hidden by a higher-precedence one;
 `diagnostics` lists files that failed to load with the reason.
 
@@ -402,7 +407,9 @@ the list. `shadowed` lists definitions hidden by a higher-precedence one;
 | `agents.trust_project_definitions` | `false` | fallback trust decision when no `trust` module is loaded |
 | `agents.user_dir` | `""` | override of the user agents directory |
 | `agents.message_queue_cap` | `50` | undelivered messages per recipient (see `messaging.md`) |
+| `agents.message_hop_limit` | `20` | agent-to-agent message chain length (loop guard, see `messaging.md`) |
 
-Session config keys written by the daemon on a child: `agent_tools` (the
-definition's allow-list, not settable through `session.configure`),
+Session config keys written by the daemon on a child: `agent_tools` and
+`agent_disallowed_tools` (the definition's tool restrictions, not settable
+through `session.configure`),
 `system_prompt`, `permission_mode`, `provider`, `model`, `effort`.
