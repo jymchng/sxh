@@ -86,7 +86,7 @@ func TestAreaSubStructsAcceptEmptyObjects(t *testing.T) {
 	if _, err := Load(path, nil); err != nil {
 		t.Fatalf("empty area objects must load: %v", err)
 	}
-	if err := os.WriteFile(path, []byte(`{"hooks":{"PreToolUse":[]}}`), 0o600); err != nil {
+	if err := os.WriteFile(path, []byte(`{"workspace":{"zz_not_a_field":true}}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := Load(path, nil); err == nil {

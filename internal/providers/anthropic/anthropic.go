@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/sxh-io/sxh/internal/providers"
@@ -32,6 +33,7 @@ type Adapter struct {
 	version string
 	model   string
 	client  *http.Client
+	think   *thinkingCache
 }
 
 // New builds an adapter.
@@ -55,7 +57,7 @@ func New(opts Options) *Adapter {
 	if opts.Timeout > 0 {
 		client = &http.Client{Timeout: opts.Timeout}
 	}
-	return &Adapter{name: name, baseURL: base, apiKey: opts.APIKey, version: version, model: opts.Model, client: client}
+	return &Adapter{name: name, baseURL: base, apiKey: opts.APIKey, version: version, model: opts.Model, client: client, think: newThinkingCache(256)}
 }
 
 // Name implements providers.Provider.
@@ -79,11 +81,34 @@ type block struct {
 	ToolUseID string `json:"tool_use_id,omitempty"`
 	Content   string `json:"content,omitempty"`
 	IsError   bool   `json:"is_error,omitempty"`
+
+	// raw, when set, is sent verbatim instead of the fields above
+	// (replayed thinking blocks).
+	raw json.RawMessage
+}
+
+// MarshalJSON sends replayed blocks verbatim.
+func (b block) MarshalJSON() ([]byte, error) {
+	if b.raw != nil {
+		return b.raw, nil
+	}
+	type plain block
+	return json.Marshal(plain(b))
 }
 
 type anthropicMessage struct {
 	Role    string  `json:"role"`
 	Content []block `json:"content"`
+}
+
+type thinkingParam struct {
+	Type         string `json:"type"` // adaptive|enabled
+	BudgetTokens int    `json:"budget_tokens,omitempty"`
+	Display      string `json:"display,omitempty"`
+}
+
+type outputConfig struct {
+	Effort string `json:"effort,omitempty"`
 }
 
 type anthropicTool struct {
@@ -93,13 +118,15 @@ type anthropicTool struct {
 }
 
 type anthropicRequest struct {
-	Model       string             `json:"model"`
-	System      string             `json:"system,omitempty"`
-	Messages    []anthropicMessage `json:"messages"`
-	Tools       []anthropicTool    `json:"tools,omitempty"`
-	MaxTokens   int                `json:"max_tokens"`
-	Temperature float64            `json:"temperature,omitempty"`
-	Stream      bool               `json:"stream"`
+	Model        string             `json:"model"`
+	System       string             `json:"system,omitempty"`
+	Messages     []anthropicMessage `json:"messages"`
+	Tools        []anthropicTool    `json:"tools,omitempty"`
+	MaxTokens    int                `json:"max_tokens"`
+	Temperature  float64            `json:"temperature,omitempty"`
+	Stream       bool               `json:"stream"`
+	Thinking     *thinkingParam     `json:"thinking,omitempty"`
+	OutputConfig *outputConfig      `json:"output_config,omitempty"`
 }
 
 // CreateResponse implements providers.Provider.
@@ -112,16 +139,22 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 	if maxTokens <= 0 {
 		maxTokens = 4096
 	}
-	// TODO(models workstream): map req.Effort onto extended-thinking
-	// budgets (thinking:{type:"enabled",budget_tokens}) for models that
-	// support it; that also requires replaying signed thinking blocks with
-	// tool results. Phase 0 sends no effort knob.
 	body := anthropicRequest{
 		Model: model, System: req.System, MaxTokens: maxTokens,
 		Temperature: req.Temperature, Stream: true,
 	}
+	budgetMode := req.Thinking == providers.ThinkingBudget && (req.Effort != "" || req.ThinkingBudget > 0)
 	for _, m := range req.Messages {
 		am := anthropicMessage{Role: string(m.Role)}
+		if budgetMode && m.Role == providers.RoleAssistant {
+			// Budgeted thinking requires the thinking blocks of a
+			// tool-calling response to be sent back with it.
+			if uses := m.ToolUses(); len(uses) > 0 {
+				for _, raw := range a.think.get(uses[0].CallID) {
+					am.Content = append(am.Content, block{Type: "thinking", raw: raw})
+				}
+			}
+		}
 		if am.Role == "system" {
 			continue // system handled at request level
 		}
@@ -152,6 +185,8 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 		body.Tools = append(body.Tools, anthropicTool{Name: t.Name, Description: t.Description, InputSchema: schema})
 	}
 
+	a.applyEffort(&body, req, budgetMode)
+
 	payload, err := json.Marshal(body)
 	if err != nil {
 		return nil, fmt.Errorf("anthropic: encode request: %w", err)
@@ -176,7 +211,146 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 		pe.Msg = providers.Sanitize(string(b), 512)
 		return nil, pe
 	}
-	return newResponseStream(a.name, resp.Body), nil
+	st := newResponseStream(a.name, resp.Body)
+	st.think = a.think
+	return st, nil
+}
+
+// thinkingBudgets maps effort levels to reasoning token budgets for
+// models that take an explicit budget.
+var thinkingBudgets = map[string]int{
+	providers.EffortLow:    2048,
+	providers.EffortMedium: 8192,
+	providers.EffortHigh:   16384,
+	providers.EffortXHigh:  32768,
+	providers.EffortMax:    60000,
+}
+
+// applyEffort maps Request.Effort onto the Messages API.
+//
+// Adaptive mode (the default; every current model): thinking is
+// {type:"adaptive", display:"summarized"} and depth is steered with
+// output_config.effort. Thinking blocks are never replayed, which the
+// API accepts (a history without any thinking blocks is valid).
+//
+// Budget mode (models that predate adaptive thinking): thinking is
+// {type:"enabled", budget_tokens}. Those models require a tool-calling
+// response to be replayed with its thinking blocks; the adapter keeps
+// them in memory. When the blocks of the response being continued are
+// not available (daemon restart, another adapter instance), thinking is
+// left off for that request instead of failing it.
+//
+// Sampling parameters are incompatible with thinking and are dropped.
+func (a *Adapter) applyEffort(body *anthropicRequest, req providers.Request, budgetMode bool) {
+	if req.Effort == "" && !budgetMode {
+		return
+	}
+	if !budgetMode {
+		body.Thinking = &thinkingParam{Type: "adaptive", Display: "summarized"}
+		body.OutputConfig = &outputConfig{Effort: req.Effort}
+		body.Temperature = 0
+		return
+	}
+	if !continuationHasThinking(body.Messages) {
+		return
+	}
+	budget := req.ThinkingBudget
+	if budget <= 0 {
+		budget = thinkingBudgets[req.Effort]
+	}
+	if budget < 1024 {
+		budget = 1024
+	}
+	// max_tokens must exceed the budget; leave room for the answer.
+	if body.MaxTokens < budget+4096 {
+		body.MaxTokens = budget + 4096
+	}
+	body.Thinking = &thinkingParam{Type: "enabled", BudgetTokens: budget}
+	body.Temperature = 0
+}
+
+// continuationHasThinking reports whether budgeted thinking can be
+// enabled: when the request continues a tool loop (it ends with tool
+// results), the assistant message that issued those calls must start
+// with a replayed thinking block.
+func continuationHasThinking(msgs []anthropicMessage) bool {
+	if len(msgs) < 2 {
+		return true
+	}
+	last := msgs[len(msgs)-1]
+	isResults := false
+	for _, b := range last.Content {
+		if b.Type == "tool_result" {
+			isResults = true
+		}
+	}
+	if !isResults {
+		return true
+	}
+	prev := msgs[len(msgs)-2]
+	if prev.Role != "assistant" || len(prev.Content) == 0 {
+		return true
+	}
+	return prev.Content[0].raw != nil
+}
+
+// thinkingCache remembers the thinking blocks of tool-calling responses
+// (keyed by the response's first tool_use id) so they can be replayed in
+// budget mode. Bounded FIFO; safe for concurrent use.
+type thinkingCache struct {
+	mu    sync.Mutex
+	max   int
+	order []string
+	items map[string][]json.RawMessage
+}
+
+func newThinkingCache(max int) *thinkingCache {
+	return &thinkingCache{max: max, items: map[string][]json.RawMessage{}}
+}
+
+func (c *thinkingCache) put(callID string, blocks []json.RawMessage) {
+	if c == nil || callID == "" || len(blocks) == 0 {
+		return
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if _, ok := c.items[callID]; !ok {
+		c.order = append(c.order, callID)
+	}
+	c.items[callID] = blocks
+	for len(c.order) > c.max {
+		delete(c.items, c.order[0])
+		c.order = c.order[1:]
+	}
+}
+
+func (c *thinkingCache) get(callID string) []json.RawMessage {
+	if c == nil {
+		return nil
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.items[callID]
+}
+
+// thinkingBlock accumulates one streamed thinking/redacted_thinking
+// block for replay.
+type thinkingBlock struct {
+	typ       string
+	thinking  strings.Builder
+	signature strings.Builder
+	data      string
+}
+
+func (t *thinkingBlock) raw() json.RawMessage {
+	var v any
+	if t.typ == "redacted_thinking" {
+		v = map[string]any{"type": t.typ, "data": t.data}
+	} else {
+		v = map[string]any{"type": "thinking", "thinking": t.thinking.String(), "signature": t.signature.String()}
+	}
+	b, _ := json.Marshal(v)
+	return b
 }
 
 type streamState struct {
@@ -190,6 +364,7 @@ type streamState struct {
 	usageSeen  bool // any usage object was reported
 	stopReason string
 	blocks     []providers.ContentBlock
+	thinking   map[int]*thinkingBlock
 	done       bool
 }
 
@@ -256,6 +431,7 @@ type sseData struct {
 		Type string `json:"type"`
 		ID   string `json:"id"`
 		Name string `json:"name"`
+		Data string `json:"data"` // redacted_thinking
 	} `json:"content_block"`
 	// content_block_delta (text_delta, input_json_delta, thinking_delta,
 	// signature_delta) and message_delta (stop_reason)
@@ -264,6 +440,7 @@ type sseData struct {
 		Text        string `json:"text"`
 		PartialJSON string `json:"partial_json"`
 		Thinking    string `json:"thinking"`
+		Signature   string `json:"signature"`
 		StopReason  string `json:"stop_reason"`
 	} `json:"delta"`
 	// message_delta
@@ -276,6 +453,7 @@ type responseStream struct {
 	sse    *providers.SSE
 	closer io.Closer
 	st     streamState
+	think  *thinkingCache
 
 	pending []providers.StreamEvent
 	err     error
@@ -287,7 +465,8 @@ func newResponseStream(name string, body io.ReadCloser) *responseStream {
 		sse:    providers.NewSSE(body),
 		closer: body,
 		st: streamState{
-			inputs: map[int]*strings.Builder{},
+			inputs:   map[int]*strings.Builder{},
+			thinking: map[int]*thinkingBlock{},
 			toolMeta: map[int]struct {
 				id   string
 				name string
@@ -328,7 +507,7 @@ func (s *responseStream) Next(ctx context.Context) (providers.StreamEvent, error
 			continue
 		}
 		if ev.Event == "error" {
-			s.err = providers.Classify(s.name, 0, fmt.Errorf("stream error: %s", providers.Sanitize(ev.Data, 512)))
+			s.err = streamError(s.name, ev.Data)
 			continue
 		}
 		var d sseData
@@ -349,6 +528,13 @@ func (s *responseStream) Next(ctx context.Context) (providers.StreamEvent, error
 					name string
 				}{d.ContentBlock.ID, d.ContentBlock.Name}
 				s.st.inputs[idx] = &strings.Builder{}
+				s.pending = append(s.pending, providers.StreamEvent{
+					Kind: providers.EventToolUseStart, CallID: d.ContentBlock.ID, ToolName: d.ContentBlock.Name,
+				})
+			}
+			if d.ContentBlock != nil && d.Index != nil &&
+				(d.ContentBlock.Type == "thinking" || d.ContentBlock.Type == "redacted_thinking") {
+				s.st.thinking[*d.Index] = &thinkingBlock{typ: d.ContentBlock.Type, data: d.ContentBlock.Data}
 			}
 		case "content_block_delta":
 			switch d.Delta.Type {
@@ -365,11 +551,20 @@ func (s *responseStream) Next(ctx context.Context) (providers.StreamEvent, error
 				}
 			case "thinking_delta":
 				if d.Delta.Thinking != "" {
+					if d.Index != nil {
+						if tb := s.st.thinking[*d.Index]; tb != nil {
+							tb.thinking.WriteString(d.Delta.Thinking)
+						}
+					}
 					s.pending = append(s.pending, providers.StreamEvent{Kind: providers.EventReasoningDelta, Delta: d.Delta.Thinking})
 				}
 			case "signature_delta":
-				// Thinking signatures only matter when thinking blocks are
-				// replayed to the API, which Phase 0 does not do.
+				// Kept for replay in budget mode (see applyEffort).
+				if d.Index != nil {
+					if tb := s.st.thinking[*d.Index]; tb != nil {
+						tb.signature.WriteString(d.Delta.Signature)
+					}
+				}
 			}
 		case "message_delta":
 			if d.Delta.StopReason != "" {
@@ -409,6 +604,7 @@ func (s *responseStream) finish() {
 		}
 		s.st.blocks = append(s.st.blocks, providers.ToolUseBlock{CallID: meta.id, Name: meta.name, Input: json.RawMessage(raw)})
 	}
+	s.rememberThinking(maxIdx)
 	var usage *providers.Usage
 	if s.st.usageSeen {
 		u := s.st.usage
@@ -426,3 +622,59 @@ func (s *responseStream) finish() {
 
 // Close implements providers.Stream.
 func (s *responseStream) Close() error { return s.closer.Close() }
+
+// rememberThinking stores the response's thinking blocks under its first
+// tool_use id (only tool-calling responses are ever replayed).
+func (s *responseStream) rememberThinking(maxToolIdx int) {
+	if s.think == nil || len(s.st.thinking) == 0 || maxToolIdx < 0 {
+		return
+	}
+	first := ""
+	for i := 0; i <= maxToolIdx; i++ {
+		if meta, ok := s.st.toolMeta[i]; ok {
+			first = meta.id
+			break
+		}
+	}
+	maxIdx := -1
+	for i := range s.st.thinking {
+		if i > maxIdx {
+			maxIdx = i
+		}
+	}
+	var raws []json.RawMessage
+	for i := 0; i <= maxIdx; i++ {
+		if tb, ok := s.st.thinking[i]; ok {
+			raws = append(raws, tb.raw())
+		}
+	}
+	s.think.put(first, raws)
+}
+
+// streamError classifies an SSE `error` event
+// ({"type":"error","error":{"type":"overloaded_error","message":...}}).
+func streamError(name, data string) *providers.Error {
+	var e struct {
+		Error struct {
+			Type    string `json:"type"`
+			Message string `json:"message"`
+		} `json:"error"`
+	}
+	_ = json.Unmarshal([]byte(data), &e)
+	pe := &providers.Error{Provider: name, Msg: "stream error: " + providers.Sanitize(data, 512)}
+	switch e.Error.Type {
+	case "overloaded_error":
+		pe.Kind, pe.Retryable, pe.StatusCode = providers.ErrOverloaded, true, 529
+	case "rate_limit_error":
+		pe.Kind, pe.Retryable, pe.StatusCode = providers.ErrRateLimit, true, 429
+	case "api_error", "timeout_error":
+		pe.Kind, pe.Retryable = providers.ErrServer, true
+	case "authentication_error", "permission_error":
+		pe.Kind = providers.ErrAuth
+	case "invalid_request_error", "not_found_error", "request_too_large":
+		pe.Kind = providers.ErrBadRequest
+	default:
+		pe.Kind, pe.Retryable = providers.ErrNetwork, true
+	}
+	return pe
+}

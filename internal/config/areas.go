@@ -7,17 +7,15 @@ package config
 // added, so a config file cannot silently carry settings the daemon
 // ignores.
 
-// Hooks configures user/project hooks (PreToolUse, PostToolUse, ...).
-type Hooks struct{}
-
-// MCP configures Model Context Protocol servers.
-type MCP struct{}
-
 // Agents configures subagents (max depth, parallelism, ...).
 type Agents struct{}
 
 // Workspace configures workspace trust and file listing.
-type Workspace struct{}
+type Workspace struct {
+	// RequireTrust makes session.create fail with error -32006 on a
+	// workspace no trust decision covers (see workspace.trust.set).
+	RequireTrust bool `json:"require_trust,omitempty"`
+}
 
 // Debug configures development-only switches (for example the
 // debug.fake.script RPC). Never enable in production.

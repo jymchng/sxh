@@ -1,0 +1,253 @@
+package mcp
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"mime"
+	"net/http"
+	"strings"
+	"sync"
+	"time"
+)
+
+// httpTransport implements MCP streamable HTTP: every client message is
+// a POST; the response is either one JSON message or an SSE stream of
+// messages. After initialize an optional GET stream carries
+// server-initiated notifications (list_changed).
+type httpTransport struct {
+	url     string
+	headers map[string]string
+	client  *http.Client
+	handle  func([]byte)
+
+	mu        sync.Mutex
+	sessionID string
+	version   string
+	listening bool
+
+	ctx    context.Context
+	cancel context.CancelFunc
+	doneCh chan struct{}
+	once   sync.Once
+	endErr error
+}
+
+func newHTTPTransport(url string, headers map[string]string, client *http.Client) *httpTransport {
+	if client == nil {
+		// No overall timeout: calls are bounded by their contexts and
+		// the listener stream is long-lived.
+		client = &http.Client{}
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	return &httpTransport{url: url, headers: headers, client: client, ctx: ctx, cancel: cancel, doneCh: make(chan struct{})}
+}
+
+func (t *httpTransport) start(handle func([]byte)) error {
+	t.handle = handle
+	return nil
+}
+
+func (t *httpTransport) fail(err error) {
+	t.once.Do(func() {
+		t.mu.Lock()
+		t.endErr = err
+		t.mu.Unlock()
+		t.cancel()
+		close(t.doneCh)
+	})
+}
+
+func (t *httpTransport) newRequest(ctx context.Context, method string, body []byte) (*http.Request, error) {
+	var rd io.Reader
+	if body != nil {
+		rd = bytes.NewReader(body)
+	}
+	req, err := http.NewRequestWithContext(ctx, method, t.url, rd)
+	if err != nil {
+		return nil, err
+	}
+	for k, v := range t.headers {
+		req.Header.Set(k, v)
+	}
+	t.mu.Lock()
+	if t.sessionID != "" {
+		req.Header.Set("Mcp-Session-Id", t.sessionID)
+	}
+	if t.version != "" {
+		req.Header.Set("MCP-Protocol-Version", t.version)
+	}
+	t.mu.Unlock()
+	return req, nil
+}
+
+func (t *httpTransport) send(ctx context.Context, msg []byte) error {
+	select {
+	case <-t.doneCh:
+		return ErrClosed
+	default:
+	}
+	// The request ends with the caller's context or the transport.
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	stop := context.AfterFunc(t.ctx, cancel)
+	defer stop()
+
+	req, err := t.newRequest(ctx, http.MethodPost, msg)
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "application/json, text/event-stream")
+	resp, err := t.client.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if id := resp.Header.Get("Mcp-Session-Id"); id != "" {
+		t.mu.Lock()
+		t.sessionID = id
+		t.mu.Unlock()
+	}
+	switch {
+	case resp.StatusCode == http.StatusAccepted || resp.StatusCode == http.StatusNoContent:
+		return nil
+	case resp.StatusCode == http.StatusNotFound:
+		t.mu.Lock()
+		had := t.sessionID != ""
+		t.mu.Unlock()
+		if had {
+			err := errors.New("server ended the session (HTTP 404)")
+			t.fail(err)
+			return err
+		}
+		return fmt.Errorf("HTTP 404 from %s", t.url)
+	case resp.StatusCode < 200 || resp.StatusCode > 299:
+		snippet, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
+		return fmt.Errorf("HTTP %d from server: %s", resp.StatusCode, strings.TrimSpace(string(snippet)))
+	}
+	mt, _, _ := mime.ParseMediaType(resp.Header.Get("Content-Type"))
+	if mt == "text/event-stream" {
+		return readSSE(resp.Body, t.handle)
+	}
+	body, err := io.ReadAll(io.LimitReader(resp.Body, maxMessageBytes+1))
+	if err != nil {
+		return err
+	}
+	if len(body) > maxMessageBytes {
+		return fmt.Errorf("mcp: server message exceeds %d bytes", maxMessageBytes)
+	}
+	if len(bytes.TrimSpace(body)) > 0 {
+		t.handle(body)
+	}
+	return nil
+}
+
+// readSSE parses a server-sent event stream and passes the data of each
+// event to handle until the stream ends.
+func readSSE(r io.Reader, handle func([]byte)) error {
+	br := bufio.NewReaderSize(r, 64<<10)
+	var data []byte
+	flush := func() {
+		if len(data) > 0 {
+			handle(data)
+		}
+		data = nil
+	}
+	for {
+		line, err := readLine(br, maxMessageBytes)
+		s := strings.TrimRight(string(line), "\r\n")
+		switch {
+		case len(line) == 0 && err != nil:
+		case s == "":
+			flush()
+		case strings.HasPrefix(s, "data:"):
+			if len(data) > 0 {
+				data = append(data, '\n')
+			}
+			data = append(data, strings.TrimPrefix(strings.TrimPrefix(s, "data:"), " ")...)
+		}
+		if err != nil {
+			flush()
+			if errors.Is(err, io.EOF) {
+				return nil
+			}
+			return err
+		}
+	}
+}
+
+// setProtocolVersion records the negotiated version and starts the
+// optional notification stream (the handshake is complete).
+func (t *httpTransport) setProtocolVersion(v string) {
+	t.mu.Lock()
+	t.version = v
+	start := !t.listening
+	t.listening = true
+	t.mu.Unlock()
+	if start {
+		go t.listen()
+	}
+}
+
+// listen keeps a GET SSE stream open for server-initiated messages.
+// Servers that do not offer one (405 or any error status) are left
+// alone: list_changed is then simply never delivered.
+func (t *httpTransport) listen() {
+	backoff := time.Second
+	for {
+		req, err := t.newRequest(t.ctx, http.MethodGet, nil)
+		if err != nil {
+			return
+		}
+		req.Header.Set("Accept", "text/event-stream")
+		resp, err := t.client.Do(req)
+		if err == nil {
+			mt, _, _ := mime.ParseMediaType(resp.Header.Get("Content-Type"))
+			if resp.StatusCode != http.StatusOK || mt != "text/event-stream" {
+				resp.Body.Close()
+				return
+			}
+			backoff = time.Second
+			_ = readSSE(resp.Body, t.handle)
+			resp.Body.Close()
+		}
+		select {
+		case <-t.ctx.Done():
+			return
+		case <-time.After(backoff):
+		}
+		if backoff < 30*time.Second {
+			backoff *= 2
+		}
+	}
+}
+
+func (t *httpTransport) close() error {
+	t.mu.Lock()
+	id := t.sessionID
+	t.mu.Unlock()
+	if id != "" {
+		// Best-effort session termination.
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		if req, err := t.newRequest(ctx, http.MethodDelete, nil); err == nil {
+			if resp, err := t.client.Do(req); err == nil {
+				resp.Body.Close()
+			}
+		}
+		cancel()
+	}
+	t.fail(nil)
+	return nil
+}
+
+func (t *httpTransport) done() <-chan struct{} { return t.doneCh }
+
+func (t *httpTransport) err() error {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.endErr
+}

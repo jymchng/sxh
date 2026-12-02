@@ -1,0 +1,252 @@
+package permissions
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+
+	"github.com/sxh-io/sxh/internal/domain/event"
+	"github.com/sxh-io/sxh/internal/domain/permission"
+	"github.com/sxh-io/sxh/internal/domain/session"
+	"github.com/sxh-io/sxh/internal/storage/sqlite"
+	"github.com/sxh-io/sxh/internal/tools"
+)
+
+func homeDir() string {
+	h, err := os.UserHomeDir()
+	if err != nil {
+		return ""
+	}
+	return h
+}
+
+// SetDefaultMode sets the mode of sessions that have none configured
+// (config permissions.default_mode).
+func (s *Service) SetDefaultMode(m Mode) {
+	if m == "" {
+		m = ModeDefault
+	}
+	s.defaultMode = m
+}
+
+// DefaultMode returns the mode of sessions that have none configured.
+func (s *Service) DefaultMode() Mode { return s.defaultMode }
+
+// Mode sources reported by ModeOf.
+const (
+	ModeSourceSession = "session"
+	ModeSourceParent  = "parent"
+	ModeSourceDefault = "default"
+)
+
+// maxLineageDepth bounds the walk up a session's parents.
+const maxLineageDepth = 16
+
+// ModeOf returns the effective permission mode of a session and where it
+// comes from. A session whose ancestor (subagent lineage) is in plan mode
+// is in plan mode itself: children spawned while planning inherit the
+// plan restrictions.
+func (s *Service) ModeOf(ctx context.Context, r sqlite.Runner, sess *session.Session) (Mode, string) {
+	own, source := s.defaultMode, ModeSourceDefault
+	if raw := sess.Config[SessionConfigKey]; raw != "" {
+		if m, err := ParseMode(raw); err == nil {
+			own, source = m, ModeSourceSession
+		}
+	}
+	if own == ModePlan {
+		return own, source
+	}
+	parentID := sess.ParentSessionID
+	for depth := 0; parentID != "" && depth < maxLineageDepth; depth++ {
+		parent, err := s.repos.Sessions.GetTx(ctx, r, parentID)
+		if err != nil {
+			break
+		}
+		pm := s.defaultMode
+		if raw := parent.Config[SessionConfigKey]; raw != "" {
+			if m, err := ParseMode(raw); err == nil {
+				pm = m
+			}
+		}
+		if pm == ModePlan {
+			return ModePlan, ModeSourceParent
+		}
+		parentID = parent.ParentSessionID
+	}
+	return own, source
+}
+
+func effectStrings(fx []tools.Effect) []string {
+	out := make([]string, 0, len(fx))
+	for _, e := range fx {
+		out = append(out, string(e))
+	}
+	return out
+}
+
+// evaluate builds the policy query of a tool call (mode, workspace, rule
+// layers of its session) and evaluates it.
+func (s *Service) evaluate(ctx context.Context, req tools.CheckRequest) (Query, Verdict, error) {
+	q := Query{
+		Tool: req.Tool, Resource: req.Resource, Effects: effectStrings(req.Effects),
+		Mode: s.defaultMode, Home: s.home,
+	}
+	sessionID := ""
+	if req.SessionID != "" {
+		sess, err := s.repos.Sessions.GetTx(ctx, s.db.SQL(), req.SessionID)
+		switch {
+		case err == nil:
+			sessionID = sess.ID
+			q.WorkspaceRoot = sess.WorkspacePath
+			q.Mode, _ = s.ModeOf(ctx, s.db.SQL(), sess)
+		case errors.Is(err, sqlite.ErrNotFound):
+			// No session record: configuration rules and the default mode.
+		default:
+			return q, Verdict{}, fmt.Errorf("permissions: load session: %w", err)
+		}
+	}
+	rs, _, err := s.RuleSetFor(ctx, s.db.SQL(), sessionID, q.WorkspaceRoot)
+	if err != nil {
+		return q, Verdict{}, fmt.Errorf("permissions: load rules: %w", err)
+	}
+	return q, Evaluate(q, rs), nil
+}
+
+// promptDetail builds what the approval prompt shows for a request.
+func promptDetail(approvalID string, q Query, v Verdict) *sqlite.ApprovalDetail {
+	opts, err := json.Marshal(GrantOptions(q))
+	if err != nil {
+		opts = []byte("[]")
+	}
+	effects := q.Effects
+	if effects == nil {
+		effects = []string{}
+	}
+	return &sqlite.ApprovalDetail{
+		ApprovalID: approvalID, Title: TitleFor(q), Risk: string(v.Risk), Reason: v.Reason,
+		Effects: effects, GrantOptions: opts, Applied: json.RawMessage("{}"),
+	}
+}
+
+// ThenModes lists the modes an approval of this request may switch to
+// with then_mode: acceptEdits for a file edit that is not high risk.
+func ThenModes(tool string, d *sqlite.ApprovalDetail) []string {
+	if isFileEditTool(tool) && d != nil && d.Risk != string(RiskHigh) {
+		return []string{string(ModeAcceptEdits)}
+	}
+	return []string{}
+}
+
+// Detail returns the prompt details of an approval.
+func (s *Service) Detail(ctx context.Context, approvalID string) (*sqlite.ApprovalDetail, error) {
+	return sqlite.ApprovalDetailRepo{}.GetTx(ctx, s.db.SQL(), approvalID)
+}
+
+// grantForDecisionTx creates the grant of a scoped approval. The scope
+// must be one the daemon offered with the request; a rule given by the
+// client must cover the approved call.
+func (s *Service) grantForDecisionTx(ctx context.Context, tx *sqlite.Tx, p *permission.Request, scope string, rule *RuleSpec, by string) (*sqlite.Grant, error) {
+	detail, err := sqlite.ApprovalDetailRepo{}.GetTx(ctx, tx, p.ID)
+	if err != nil {
+		return nil, err
+	}
+	var offered []GrantOption
+	_ = json.Unmarshal(detail.GrantOptions, &offered)
+	var opt *GrantOption
+	for i := range offered {
+		if offered[i].Scope == scope && offered[i].Rule != nil {
+			opt = &offered[i]
+			break
+		}
+	}
+	if opt == nil {
+		return nil, fmt.Errorf("%w: this request cannot be approved with scope %q (offered: once%s)", ErrInvalidDecision, scope, offeredScopes(offered))
+	}
+	sess, err := s.repos.Sessions.GetTx(ctx, tx, p.SessionID)
+	if err != nil {
+		return nil, err
+	}
+	spec := GrantSpec{
+		Scope: scope, SessionID: p.SessionID, WorkspacePath: sess.WorkspacePath,
+		ToolPattern: opt.Rule.ToolPattern, ResourcePattern: opt.Rule.ResourcePattern,
+		Effect: Allow, CreatedBy: by, SourceApprovalID: p.ID,
+	}
+	if rule != nil {
+		spec.ToolPattern, spec.ResourcePattern = rule.ToolPattern, rule.ResourcePattern
+		if err := validateGrant(spec); err != nil {
+			return nil, fmt.Errorf("%w: %v", ErrInvalidDecision, err)
+		}
+		q := Query{Tool: p.Tool, Resource: p.Resource, Effects: detail.Effects, WorkspaceRoot: sess.WorkspacePath}
+		if !ruleMatches(PolicyRule{ToolPattern: spec.ToolPattern, ResourcePattern: spec.ResourcePattern, Effect: Allow}, q) {
+			return nil, fmt.Errorf("%w: the rule does not cover the approved call", ErrInvalidDecision)
+		}
+	}
+	g, _, err := s.insertGrantTx(ctx, tx, spec)
+	if errors.Is(err, ErrInvalidGrant) {
+		return nil, fmt.Errorf("%w: %v", ErrInvalidDecision, err)
+	}
+	return g, err
+}
+
+func offeredScopes(opts []GrantOption) string {
+	out := ""
+	seen := map[string]bool{ScopeOnce: true}
+	for _, o := range opts {
+		if !seen[o.Scope] {
+			seen[o.Scope] = true
+			out += ", " + o.Scope
+		}
+	}
+	return out
+}
+
+// recordBlocked writes a durable permission.blocked event for a call the
+// policy denied without asking (deny rule, plan mode, dontAsk), so clients
+// can list recent blocks and offer a rule.
+func (s *Service) recordBlocked(ctx context.Context, req tools.CheckRequest, q Query, v Verdict) {
+	if s.broker == nil || req.SessionID == "" {
+		return
+	}
+	payload := map[string]any{
+		"session_id": req.SessionID, "turn_id": req.TurnID, "call_id": req.CallID,
+		"tool": req.Tool, "resource": req.Resource, "summary": req.Summary,
+		"reason": v.Reason, "source": string(v.Source), "rule_id": v.RuleID,
+		"mode": string(q.Mode), "risk": string(v.Risk), "title": TitleFor(q),
+		"effects": q.Effects,
+	}
+	_ = s.broker.Durable(ctx, req.SessionID, event.PermissionBlocked, marshal(payload))
+}
+
+// Blocked is one recorded policy denial.
+type Blocked struct {
+	Sequence   int64
+	OccurredAt int64 // Unix nanoseconds
+	Payload    json.RawMessage
+}
+
+// RecentBlocked lists the most recent permission.blocked events of a
+// session, newest first.
+func (s *Service) RecentBlocked(ctx context.Context, sessionID string, limit int) ([]Blocked, error) {
+	if limit <= 0 || limit > 200 {
+		limit = 50
+	}
+	rows, err := s.db.SQL().QueryContext(ctx, `SELECT sequence, occurred_at, payload FROM events
+		WHERE session_id=? AND type=? ORDER BY sequence DESC LIMIT ?`, sessionID, event.PermissionBlocked, limit)
+	if err != nil {
+		return nil, fmt.Errorf("permissions: list blocked: %w", err)
+	}
+	defer rows.Close()
+	out := []Blocked{}
+	for rows.Next() {
+		var b Blocked
+		var payload string
+		if err := rows.Scan(&b.Sequence, &b.OccurredAt, &payload); err != nil {
+			return nil, err
+		}
+		b.Payload = json.RawMessage(payload)
+		out = append(out, b)
+	}
+	return out, rows.Err()
+}

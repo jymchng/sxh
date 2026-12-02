@@ -328,7 +328,7 @@ func TestScriptErrorAfterChunksOnAttempt(t *testing.T) {
 
 	// Every kind maps onto a typed error; on_attempt 0 fires always.
 	for kind, want := range map[string]providers.ErrorKind{
-		"overloaded": providers.ErrServer, "auth": providers.ErrAuth, "context_length": providers.ErrBadRequest,
+		"overloaded": providers.ErrOverloaded, "auth": providers.ErrAuth, "context_length": providers.ErrBadRequest,
 		"network": providers.ErrNetwork, "timeout": providers.ErrTimeout, "server": providers.ErrServer,
 		"bad_request": providers.ErrBadRequest, "other": providers.ErrUnknown,
 	} {
