@@ -195,6 +195,9 @@ Registered per session when the session has at least one skill.
 | Output | `Skill: <name>\nBase directory for this skill: <dir>\n\n<body>` |
 | Result data | `{name, dir, path}` |
 
+`tools.list` (the daemon-wide catalogue) lists `skill`; MCP tools depend on
+the workspace and only appear in the tools a session offers the model.
+
 An unknown skill (or one with `disable-model-invocation`) returns an error
 result listing the available names. A successful load emits durable
 `skill.loaded`. A ContextBuilder adds a `# Skills` section (name and
@@ -410,6 +413,18 @@ entries; no hook runs; no MCP tool or skill tool is offered.
 | `mcp.servers.<name>` | `{command, args, env, cwd}` or `{url, headers}`, optional `type`, `disabled` |
 | `mcp.startup_timeout` | connect + initialize + listing (default 15 s) |
 | `mcp.call_timeout` | one call (default 120 s) |
+
+## For other daemon areas
+
+The module is the application module `"extensions"`
+(`internal/extensions/module`). Peers look it up lazily with
+`Services.Module("extensions")` and a small interface:
+
+- `RunPreCompact(ctx context.Context, sessionID, trigger string)` runs
+  `PreCompact` hooks (`trigger` `manual` or `auto`); the compaction area
+  should call it before compacting.
+- Trust: the module calls `Trusted(ctx, path) (bool, error)` on the
+  application module named `"trust"`.
 
 ## Known gaps
 
