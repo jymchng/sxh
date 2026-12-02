@@ -1,0 +1,352 @@
+// Package workspace provides session workspaces: a root directory with
+// enforced path containment for every file and process operation. All
+// filesystem tools and the shell confinement go through this package; an
+// escaping path (absolute outside root, "..", or symlink escape) is
+// rejected before it can do damage.
+package workspace
+
+import (
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"regexp"
+	"sort"
+	"strings"
+	"time"
+)
+
+// Entry describes one directory entry.
+type Entry struct {
+	Name    string    `json:"name"`
+	Path    string    `json:"path"`
+	Dir     bool      `json:"dir"`
+	Size    int64     `json:"size"`
+	ModTime time.Time `json:"mod_time"`
+}
+
+// TextHit is one search-text match.
+type TextHit struct {
+	Path string `json:"path"`
+	Line int    `json:"line"`
+	Text string `json:"text"`
+}
+
+// Workspace is the file view of one session.
+type Workspace struct {
+	root string
+}
+
+// New validates and wraps root (created if missing).
+func New(root string) (*Workspace, error) {
+	if strings.TrimSpace(root) == "" {
+		return nil, fmt.Errorf("workspace: root path is required")
+	}
+	abs, err := filepath.Abs(root)
+	if err != nil {
+		return nil, fmt.Errorf("workspace: abs %s: %w", root, err)
+	}
+	info, err := os.Stat(abs)
+	if err != nil {
+		if !os.IsNotExist(err) {
+			return nil, fmt.Errorf("workspace: stat %s: %w", abs, err)
+		}
+		if err := os.MkdirAll(abs, 0o755); err != nil {
+			return nil, fmt.Errorf("workspace: mkdir %s: %w", abs, err)
+		}
+		info, err = os.Stat(abs)
+		if err != nil {
+			return nil, err
+		}
+	}
+	if !info.IsDir() {
+		return nil, fmt.Errorf("workspace: %s is not a directory", abs)
+	}
+	return &Workspace{root: filepath.Clean(abs)}, nil
+}
+
+// Root returns the absolute, cleaned workspace root.
+func (w *Workspace) Root() string { return w.root }
+
+// Resolve maps a user-supplied (relative or absolute-inside-root) path to
+// a safe path under the root. It rejects traversal outside the root and,
+// for existing paths, symlink escapes. Creation-safe: non-existent paths
+// are checked against their nearest existing ancestor.
+func (w *Workspace) Resolve(p string) (string, error) {
+	if p == "" {
+		p = "."
+	}
+	var joined string
+	if filepath.IsAbs(p) {
+		joined = filepath.Clean(p)
+	} else {
+		joined = filepath.Clean(filepath.Join(w.root, p))
+	}
+	rel, err := filepath.Rel(w.root, joined)
+	if err != nil || strings.HasPrefix(rel, "..") || rel == ".." {
+		return "", fmt.Errorf("workspace: path %q escapes workspace root %q", p, w.root)
+	}
+	// Symlink containment: evaluate the nearest existing ancestor.
+	cur := joined
+	for {
+		if real, err := filepath.EvalSymlinks(cur); err == nil {
+			if !w.contains(real) {
+				return "", fmt.Errorf("workspace: path %q resolves outside the workspace", p)
+			}
+			break
+		}
+		parent := filepath.Dir(cur)
+		if parent == cur {
+			break
+		}
+		cur = parent
+	}
+	return joined, nil
+}
+
+func (w *Workspace) contains(p string) bool {
+	rel, err := filepath.Rel(w.root, filepath.Clean(p))
+	if err != nil {
+		return false
+	}
+	return rel == "." || (!strings.HasPrefix(rel, "..") && rel != "..")
+}
+
+// ReadFile reads a workspace file with a byte cap.
+func (w *Workspace) ReadFile(p string, maxBytes int64) ([]byte, error) {
+	full, err := w.Resolve(p)
+	if err != nil {
+		return nil, err
+	}
+	data, err := os.ReadFile(full)
+	if err != nil {
+		return nil, fmt.Errorf("workspace: read %s: %w", p, err)
+	}
+	if maxBytes > 0 && int64(len(data)) > maxBytes {
+		data = data[:maxBytes]
+	}
+	return data, nil
+}
+
+// WriteFile writes atomically: data lands in a sibling temp file which is
+// then renamed over the target. Parent directories are created.
+func (w *Workspace) WriteFile(p string, data []byte) error {
+	full, err := w.Resolve(p)
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+		return fmt.Errorf("workspace: mkdir for %s: %w", p, err)
+	}
+	tmp, err := os.CreateTemp(filepath.Dir(full), ".sxh-write-*")
+	if err != nil {
+		return fmt.Errorf("workspace: temp for %s: %w", p, err)
+	}
+	tmpName := tmp.Name()
+	defer os.Remove(tmpName)
+	if _, err := tmp.Write(data); err != nil {
+		tmp.Close()
+		return fmt.Errorf("workspace: write %s: %w", p, err)
+	}
+	if err := tmp.Sync(); err != nil {
+		tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	if err := os.Chmod(tmpName, 0o644); err != nil {
+		return err
+	}
+	if err := os.Rename(tmpName, full); err != nil {
+		return fmt.Errorf("workspace: publish %s: %w", p, err)
+	}
+	return nil
+}
+
+// Stat returns entry metadata.
+func (w *Workspace) Stat(p string) (Entry, error) {
+	full, err := w.Resolve(p)
+	if err != nil {
+		return Entry{}, err
+	}
+	info, err := os.Stat(full)
+	if err != nil {
+		return Entry{}, fmt.Errorf("workspace: stat %s: %w", p, err)
+	}
+	return entryOf(w.root, full, info), nil
+}
+
+// ListDir lists one directory (non-recursive), sorted by name.
+func (w *Workspace) ListDir(p string) ([]Entry, error) {
+	full, err := w.Resolve(p)
+	if err != nil {
+		return nil, err
+	}
+	entries, err := os.ReadDir(full)
+	if err != nil {
+		return nil, fmt.Errorf("workspace: list %s: %w", p, err)
+	}
+	out := make([]Entry, 0, len(entries))
+	for _, e := range entries {
+		info, err := e.Info()
+		if err != nil {
+			continue
+		}
+		out = append(out, entryOf(w.root, filepath.Join(full, e.Name()), info))
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
+	return out, nil
+}
+
+// SearchFiles returns workspace-relative paths matching a glob pattern.
+func (w *Workspace) SearchFiles(pattern string) ([]string, error) {
+	if pattern == "" {
+		pattern = "**/*"
+	}
+	var out []string
+	err := filepath.WalkDir(w.root, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return nil // unreadable subtrees are skipped, not fatal
+		}
+		if d.IsDir() {
+			if d.Name() == ".git" {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		rel, err := filepath.Rel(w.root, path)
+		if err != nil {
+			return nil
+		}
+		ok, err := matchPattern(pattern, rel)
+		if err != nil || !ok {
+			return nil
+		}
+		out = append(out, rel)
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	sort.Strings(out)
+	return out, nil
+}
+
+// matchPattern supports ** recursion on top of filepath.Match. Patterns
+// without a path separator match the file's base name anywhere in the tree.
+func matchPattern(pattern, name string) (bool, error) {
+	if !strings.Contains(pattern, "/") && !strings.Contains(pattern, "**") {
+		return filepath.Match(pattern, filepath.Base(name))
+	}
+	if strings.Contains(pattern, "**") {
+		idx := strings.Index(pattern, "**")
+		prefix := strings.Trim(pattern[:idx], "/")
+		suffix := strings.Trim(pattern[idx+2:], "/")
+		if prefix != "" && !strings.HasPrefix(name, prefix+"/") && name != prefix {
+			return false, nil
+		}
+		if suffix != "" &&
+			!strings.HasSuffix(name, "/"+suffix) && filepath.Base(name) != suffix {
+			return false, nil
+		}
+		return true, nil
+	}
+	return filepath.Match(pattern, name)
+}
+
+// SearchText walks text files (skipping .git and binaries by NUL probe)
+// and returns matches of query (regular expression when regex is true).
+// maxHits bounds the result set; maxFileBytes caps per-file scanning.
+func (w *Workspace) SearchText(query, glob string, regex bool, maxHits, maxFileBytes int64) ([]TextHit, error) {
+	if maxHits <= 0 {
+		maxHits = 200
+	}
+	if maxFileBytes <= 0 {
+		maxFileBytes = 1 << 20
+	}
+	var re *regexp.Regexp
+	if regex {
+		var err error
+		re, err = regexp.Compile(query)
+		if err != nil {
+			return nil, fmt.Errorf("workspace: bad regex: %w", err)
+		}
+	}
+	var out []TextHit
+	err := filepath.WalkDir(w.root, func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			if d != nil && d.IsDir() && d.Name() == ".git" {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if len(out) >= int(maxHits) {
+			return filepath.SkipAll
+		}
+		info, err := d.Info()
+		if err != nil || info.Size() > maxFileBytes || info.Mode()&fs.ModeSymlink != 0 {
+			return nil
+		}
+		rel, err := filepath.Rel(w.root, path)
+		if err != nil {
+			return nil
+		}
+		if glob != "" {
+			if ok, err := matchPattern(glob, rel); err != nil || !ok {
+				return nil
+			}
+		}
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return nil
+		}
+		if strings.ContainsRune(string(data[:min(len(data), 8192)]), 0) {
+			return nil // binary
+		}
+		for i, line := range strings.Split(string(data), "\n") {
+			matched := false
+			if re != nil {
+				matched = re.MatchString(line)
+			} else {
+				matched = strings.Contains(line, query)
+			}
+			if matched {
+				out = append(out, TextHit{Path: rel, Line: i + 1, Text: truncate(line, 400)})
+				if len(out) >= int(maxHits) {
+					return filepath.SkipAll
+				}
+			}
+		}
+		return nil
+	})
+	if err != nil && err != filepath.SkipAll {
+		return nil, err
+	}
+	return out, nil
+}
+
+func truncate(s string, n int) string {
+	if len(s) <= n {
+		return s
+	}
+	return s[:n]
+}
+
+func entryOf(root, full string, info os.FileInfo) Entry {
+	rel, _ := filepath.Rel(root, full)
+	return Entry{
+		Name:    info.Name(),
+		Path:    filepath.ToSlash(rel),
+		Dir:     info.IsDir(),
+		Size:    info.Size(),
+		ModTime: info.ModTime().UTC(),
+	}
+}
+
+func min(a, b int) int {
+	if a < b {
+		return a
+	}
+	return b
+}

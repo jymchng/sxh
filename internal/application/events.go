@@ -1,0 +1,192 @@
+// Package application assembles the sxh daemon: the control-plane services
+// (sessions, turns, approvals), the event service (durable publication,
+// ephemeral signals), the session actors and the recovery procedure.
+package application
+
+import (
+	"context"
+	"encoding/json"
+	"log/slog"
+	"time"
+
+	"github.com/sxh-io/sxh/internal/domain"
+	"github.com/sxh-io/sxh/internal/domain/conversation"
+	"github.com/sxh-io/sxh/internal/domain/event"
+	"github.com/sxh-io/sxh/internal/events"
+	"github.com/sxh-io/sxh/internal/events/dispatcher"
+	"github.com/sxh-io/sxh/internal/events/subscription"
+	"github.com/sxh-io/sxh/internal/storage/sqlite"
+)
+
+// EventService is the single publication path for durable events and
+// ephemeral signals. Durable appends commit inside the caller's state
+// transaction (via Commit) or their own (Durable), enqueue outbox rows
+// atomically, and wake the dispatcher after commit.
+type EventService struct {
+	db         *sqlite.DB
+	repos      *sqlite.Repos
+	bus        *subscription.Bus
+	dispatcher *dispatcher.Dispatcher
+	logger     *slog.Logger
+}
+
+// NewEventService wires the event service.
+func NewEventService(db *sqlite.DB, repos *sqlite.Repos, bus *subscription.Bus, disp *dispatcher.Dispatcher, logger *slog.Logger) *EventService {
+	return &EventService{db: db, repos: repos, bus: bus, dispatcher: disp, logger: logger}
+}
+
+// Wake nudges the outbox dispatcher.
+func (e *EventService) Wake() {
+	if e.dispatcher != nil {
+		e.dispatcher.Wake()
+	}
+}
+
+// event0 is one pending durable event (type + marshalled payload).
+type event0 struct {
+	typ     string
+	payload json.RawMessage
+}
+
+// evm builds an event0 from a payload map.
+func evm(typ string, m map[string]any) event0 {
+	return event0{typ: typ, payload: marshalPayload(m)}
+}
+
+// Commit runs fn and appends events in ONE transaction, then wakes the
+// dispatcher. This is the atomic state-transition-plus-event primitive.
+func (e *EventService) Commit(ctx context.Context, sessionID string, fn func(tx *sqlite.Tx) error, evs ...event0) ([]events.Envelope, error) {
+	news := make([]events.NewEvent, 0, len(evs))
+	for _, ev := range evs {
+		news = append(news, events.NewEvent{Type: ev.typ, Version: 1, Payload: ev.payload})
+	}
+	var out []events.Envelope
+	err := e.db.WithTx(ctx, func(tx *sqlite.Tx) error {
+		if fn != nil {
+			if err := fn(tx); err != nil {
+				return err
+			}
+		}
+		appended, err := e.repos.Events.AppendTx(ctx, tx, sessionID, news...)
+		if err != nil {
+			return err
+		}
+		out = appended
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	e.Wake()
+	return out, nil
+}
+
+// Durable appends one durable event in its own transaction.
+func (e *EventService) Durable(ctx context.Context, sessionID, typ string, payload map[string]any) error {
+	_, err := e.Commit(ctx, sessionID, nil, evm(typ, payload))
+	return err
+}
+
+// CommitMessage persists a conversation item plus its message.created
+// event atomically.
+func (e *EventService) CommitMessage(ctx context.Context, sessionID, turnID string, it *conversation.Item) error {
+	_, err := e.Commit(ctx, sessionID, func(tx *sqlite.Tx) error {
+		return e.repos.Items.AppendTx(ctx, tx, it)
+	}, evm(event.MessageCreated, map[string]any{
+		"item_id": it.ID, "turn_id": turnID, "type": string(it.Type),
+	}))
+	return err
+}
+
+// Checkpoint persists a loop checkpoint and its durable event.
+func (e *EventService) Checkpoint(ctx context.Context, sessionID, turnID, stage string, state any) error {
+	raw, err := json.Marshal(state)
+	if err != nil {
+		raw = []byte("{}")
+	}
+	cp := &sqlite.Checkpoint{SessionID: sessionID, TurnID: turnID, Stage: stage, State: string(raw)}
+	_, err = e.Commit(ctx, sessionID, func(tx *sqlite.Tx) error {
+		return e.repos.Checkpoints.SaveTx(ctx, tx, cp)
+	}, evm(event.CheckpointTaken, map[string]any{"checkpoint_id": cp.ID, "turn_id": turnID, "stage": stage}))
+	return err
+}
+
+// Ephemeral publishes a transient progress signal on the live bus. It is
+// droppable by design and never touches the database.
+func (e *EventService) Ephemeral(_ context.Context, sessionID, typ string, payload map[string]any) {
+	// Ephemeral envelopes carry no durable sequence (Sequence 0).
+	e.bus.Publish(sessionID, subscription.Ephemeral, envelopeOf(typ, sessionID, payload))
+}
+
+// PublishLive is used by the dispatcher-independent paths (tests).
+func (e *EventService) PublishLive(sessionID string, env events.Envelope) {
+	e.bus.Publish(sessionID, subscription.All, env)
+}
+
+// permSink adapts the event service to permissions.EventSink.
+type permSink struct{ svc *EventService }
+
+// Durable implements permissions.EventSink (raw JSON payload form).
+func (p permSink) Durable(ctx context.Context, sessionID, typ string, payload json.RawMessage) error {
+	_, err := p.svc.Commit(ctx, sessionID, nil, event0{typ: typ, payload: payload})
+	return err
+}
+
+// Ephemeral implements permissions.EventSink.
+func (p permSink) Ephemeral(ctx context.Context, sessionID, typ string, payload map[string]any) {
+	p.svc.Ephemeral(ctx, sessionID, typ, payload)
+}
+
+// PermSink returns the permissions adapter.
+func (e *EventService) PermSink() permSink { return permSink{svc: e} }
+
+// Audit implements the tools.Executor audit hook: tool lifecycle facts
+// become durable domain events.
+func (e *EventService) Audit(eventType, sessionID, turnID, tool string, meta map[string]any) {
+	if sessionID == "" {
+		return
+	}
+	if meta == nil {
+		meta = map[string]any{}
+	}
+	meta["tool"] = tool
+	meta["turn_id"] = turnID
+	if err := e.Durable(context.Background(), sessionID, eventType, meta); err != nil {
+		e.logger.Warn("audit event failed", "type", eventType, "err", err)
+	}
+}
+
+// agentStore implements the agent.Store facade over the event service.
+func (e *EventService) History(ctx context.Context, sessionID string) ([]conversation.Item, error) {
+	ptrs, err := e.repos.Items.ListBySessionTx(ctx, e.db.SQL(), sessionID, 0, 0)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]conversation.Item, 0, len(ptrs))
+	for _, p := range ptrs {
+		out = append(out, *p)
+	}
+	return out, nil
+}
+
+func marshalPayload(m map[string]any) json.RawMessage {
+	if m == nil {
+		return json.RawMessage("{}")
+	}
+	b, err := json.Marshal(m)
+	if err != nil {
+		return json.RawMessage("{}")
+	}
+	return b
+}
+
+func envelopeOf(typ, sessionID string, payload map[string]any) events.Envelope {
+	return events.Envelope{
+		ID:         domain.NewEventID(),
+		Type:       typ,
+		Version:    1,
+		SessionID:  sessionID,
+		OccurredAt: time.Now().UTC(),
+		Payload:    marshalPayload(payload),
+	}
+}

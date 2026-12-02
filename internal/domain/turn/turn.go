@@ -1,0 +1,132 @@
+// Package turn defines the turn aggregate: one user request plus the
+// complete execution that results from it, governed by an explicit
+// lifecycle state machine. Turns belong to exactly one session.
+package turn
+
+import (
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/sxh-io/sxh/internal/domain"
+)
+
+// Status enumerates the turn lifecycle states.
+type Status string
+
+const (
+	Pending            Status = "PENDING"
+	Running            Status = "RUNNING"
+	WaitingForApproval Status = "WAITING_FOR_APPROVAL"
+	Completed          Status = "COMPLETED"
+	Failed             Status = "FAILED"
+	Cancelled          Status = "CANCELLED"
+	Interrupted        Status = "INTERRUPTED"
+)
+
+func (s Status) String() string { return string(s) }
+
+// Terminal reports whether the turn reached a final state.
+func (s Status) Terminal() bool {
+	return s == Completed || s == Failed || s == Cancelled
+}
+
+var transitions = map[Status][]Status{
+	Pending:            {Running, Failed, Cancelled},
+	Running:            {WaitingForApproval, Completed, Failed, Cancelled, Interrupted},
+	WaitingForApproval: {Running, Failed, Cancelled},
+	Interrupted:        {Running, Failed, Cancelled},
+	Completed:          {},
+	Failed:             {},
+	Cancelled:          {},
+}
+
+// CanTransition reports whether from may move directly to to.
+func CanTransition(from, to Status) bool {
+	for _, t := range transitions[from] {
+		if t == to {
+			return true
+		}
+	}
+	return false
+}
+
+// TransitionsFrom lists the allowed successors of from (for docs/tests).
+func TransitionsFrom(from Status) []Status {
+	out := make([]Status, len(transitions[from]))
+	copy(out, transitions[from])
+	return out
+}
+
+// Turn is the durable turn aggregate.
+type Turn struct {
+	ID          string
+	SessionID   string
+	Input       string
+	Status      Status
+	Result      string
+	Error       string
+	ExecutionID string
+	StartedAt   *time.Time
+	CompletedAt *time.Time
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+	Metadata    map[string]string
+}
+
+// New creates a PENDING turn for the given session.
+func New(sessionID, input string) *Turn {
+	now := time.Now().UTC()
+	return &Turn{
+		ID:        domain.NewTurnID(),
+		SessionID: sessionID,
+		Input:     input,
+		Status:    Pending,
+		Metadata:  map[string]string{},
+		CreatedAt: now,
+		UpdatedAt: now,
+	}
+}
+
+// Validate checks identifier and field sanity.
+func (t *Turn) Validate() error {
+	if err := domain.ValidID(domain.PrefixTurn, t.ID); err != nil {
+		return err
+	}
+	if err := domain.ValidID(domain.PrefixSession, t.SessionID); err != nil {
+		return err
+	}
+	if strings.TrimSpace(t.Input) == "" {
+		return fmt.Errorf("turn: input is required")
+	}
+	return nil
+}
+
+// Transition moves the turn to to, enforcing the state machine and
+// maintaining the start/completion timestamps.
+func (t *Turn) Transition(to Status) error {
+	if !CanTransition(t.Status, to) {
+		return fmt.Errorf("turn: invalid transition %s -> %s", t.Status, to)
+	}
+	now := time.Now().UTC()
+	if to == Running && t.StartedAt == nil {
+		st := now
+		t.StartedAt = &st
+	}
+	if to.Terminal() {
+		ct := now
+		t.CompletedAt = &ct
+	}
+	t.Status = to
+	t.UpdatedAt = now
+	return nil
+}
+
+// ParseStatus converts a protocol string into a Status.
+func ParseStatus(s string) (Status, error) {
+	switch Status(s) {
+	case Pending, Running, WaitingForApproval, Completed, Failed, Cancelled, Interrupted:
+		return Status(s), nil
+	}
+	return "", fmt.Errorf("turn: unknown status %q", s)
+}

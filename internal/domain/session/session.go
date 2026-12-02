@@ -1,0 +1,177 @@
+// Package session defines the session aggregate: a durable coding-agent
+// conversation and its execution context, together with its lifecycle
+// state machine. Sessions are owned by the control plane and are fully
+// independent of any client connection.
+package session
+
+import (
+	"encoding/json"
+	"fmt"
+	"time"
+
+	"github.com/sxh-io/sxh/internal/domain"
+)
+
+// Status enumerates the session lifecycle states.
+type Status string
+
+const (
+	Created     Status = "CREATED"
+	Active      Status = "ACTIVE"
+	Idle        Status = "IDLE"
+	Paused      Status = "PAUSED"
+	Interrupted Status = "INTERRUPTED"
+	Completed   Status = "COMPLETED"
+	Failed      Status = "FAILED"
+	Archived    Status = "ARCHIVED"
+)
+
+func (s Status) String() string { return string(s) }
+
+// Terminal reports whether no further transitions are possible.
+func (s Status) Terminal() bool { return s == Archived }
+
+// Running reports whether work can be submitted in this state.
+func (s Status) Running() bool { return s == Active || s == Idle }
+
+var transitions = map[Status][]Status{
+	Created:     {Active, Failed, Archived},
+	Active:      {Idle, Paused, Interrupted, Completed, Failed, Archived},
+	Idle:        {Active, Paused, Completed, Failed, Archived},
+	Paused:      {Active, Interrupted, Failed, Archived},
+	Interrupted: {Active, Failed, Archived},
+	Completed:   {Archived},
+	Failed:      {Archived},
+	Archived:    {},
+}
+
+// CanTransition reports whether from may move directly to to.
+func CanTransition(from, to Status) bool {
+	for _, t := range transitions[from] {
+		if t == to {
+			return true
+		}
+	}
+	return false
+}
+
+// TransitionsFrom lists the allowed successors of from (for docs/tests).
+func TransitionsFrom(from Status) []Status {
+	out := make([]Status, len(transitions[from]))
+	copy(out, transitions[from])
+	return out
+}
+
+// Session is the durable session aggregate. Mutation happens only through
+// Transition, which enforces the state machine and bumps the optimistic
+// concurrency version.
+type Session struct {
+	ID            string
+	Name          string
+	WorkspacePath string
+	Status        Status
+	CurrentTurnID string
+	Config        map[string]string
+	Metadata      map[string]string
+	Version       int64
+	CreatedAt     time.Time
+	UpdatedAt     time.Time
+}
+
+// New creates a session in the CREATED state.
+func New(name, workspacePath string) *Session {
+	now := time.Now().UTC()
+	return &Session{
+		ID:            domain.NewSessionID(),
+		Name:          name,
+		WorkspacePath: workspacePath,
+		Status:        Created,
+		Config:        map[string]string{},
+		Metadata:      map[string]string{},
+		Version:       1,
+		CreatedAt:     now,
+		UpdatedAt:     now,
+	}
+}
+
+// Validate checks identifier and field sanity.
+func (s *Session) Validate() error {
+	if err := domain.ValidID(domain.PrefixSession, s.ID); err != nil {
+		return err
+	}
+	if s.Name == "" {
+		return fmt.Errorf("session: name is required")
+	}
+	if s.WorkspacePath == "" {
+		return fmt.Errorf("session: workspace_path is required")
+	}
+	if s.Version < 1 {
+		return fmt.Errorf("session: version must be >= 1")
+	}
+	return nil
+}
+
+// Transition moves the session to to, enforcing the state machine.
+func (s *Session) Transition(to Status) error {
+	if !CanTransition(s.Status, to) {
+		return fmt.Errorf("session: invalid transition %s -> %s", s.Status, to)
+	}
+	s.Status = to
+	s.Version++
+	s.UpdatedAt = time.Now().UTC()
+	return nil
+}
+
+// Touch bumps the version without a state change (metadata updates).
+func (s *Session) Touch() {
+	s.Version++
+	s.UpdatedAt = time.Now().UTC()
+}
+
+// Clone returns a deep copy; repositories and actors hand out copies so
+// internal state is never exposed mutably.
+func (s *Session) Clone() *Session {
+	if s == nil {
+		return nil
+	}
+	out := *s
+	out.Config = cloneMap(s.Config)
+	out.Metadata = cloneMap(s.Metadata)
+	return &out
+}
+
+func cloneMap(m map[string]string) map[string]string {
+	out := make(map[string]string, len(m))
+	for k, v := range m {
+		out[k] = v
+	}
+	return out
+}
+
+// ParseStatus converts a protocol string into a Status.
+func ParseStatus(s string) (Status, error) {
+	switch Status(s) {
+	case Created, Active, Idle, Paused, Interrupted, Completed, Failed, Archived:
+		return Status(s), nil
+	}
+	return "", fmt.Errorf("session: unknown status %q", s)
+}
+
+// MarshalConfig serialises the config map for storage.
+func (s *Session) MarshalConfig() (string, error) {
+	b, err := json.Marshal(s.Config)
+	if err != nil {
+		return "", err
+	}
+	return string(b), nil
+}
+
+// UnmarshalConfig decodes a stored config JSON document.
+func UnmarshalConfig(raw string) map[string]string {
+	out := map[string]string{}
+	if raw == "" {
+		return out
+	}
+	_ = json.Unmarshal([]byte(raw), &out)
+	return out
+}

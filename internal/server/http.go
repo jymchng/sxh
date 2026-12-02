@@ -1,0 +1,174 @@
+package server
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"net"
+	"net/http"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/sxh-io/sxh/internal/version"
+
+	"github.com/sxh-io/sxh/internal/domain/attachment"
+	"github.com/sxh-io/sxh/internal/protocol/jsonrpc"
+)
+
+// maxRequestBytes bounds every inbound protocol message.
+const maxRequestBytes = 1 << 20
+
+// httpTransport serves POST /rpc, GET /healthz, GET /metrics and the
+// WebSocket endpoint (see ws.go). HTTP carries single request/response
+// exchanges; live event push uses the WebSocket transport, HTTP clients
+// poll events.replay (documented transport note).
+// HTTPTransport serves the HTTP + WebSocket endpoints.
+type HTTPTransport struct {
+	srv  *Server
+	http *http.Server
+	wg   sync.WaitGroup
+	addr string
+}
+
+// newHTTPTransport builds the HTTP transport.
+func NewHTTPTransport(srv *Server, addr string) *HTTPTransport {
+	t := &HTTPTransport{srv: srv}
+	mux := http.NewServeMux()
+	mux.HandleFunc("/rpc", t.handleRPC)
+	mux.HandleFunc("/ws", t.srv.handleWS)
+	mux.HandleFunc("/healthz", t.handleHealth)
+	mux.HandleFunc("/metrics", t.handleMetrics)
+	mux.HandleFunc("/", t.handleRoot)
+	t.http = &http.Server{Addr: addr, Handler: mux, ReadHeaderTimeout: 10 * time.Second}
+	return t
+}
+
+// Start begins listening.
+func (t *HTTPTransport) Start() error {
+	ln, err := net.Listen("tcp", t.http.Addr)
+	if err != nil {
+		return fmt.Errorf("http listen %s: %w", t.http.Addr, err)
+	}
+	t.addr = ln.Addr().String()
+	t.wg.Add(1)
+	go func() {
+		defer t.wg.Done()
+		if err := t.http.Serve(ln); err != nil && err != http.ErrServerClosed {
+			t.srv.log.Warn("http server stopped", "err", err)
+		}
+	}()
+	return nil
+}
+
+// Addr returns the bound address (after Start).
+func (t *HTTPTransport) Addr() string { return t.addr }
+
+// Stop drains connections.
+func (t *HTTPTransport) Stop(ctx context.Context) error {
+	err := t.http.Shutdown(ctx)
+	t.wg.Wait()
+	return err
+}
+
+func (t *HTTPTransport) roleOf(r *http.Request) attachment.Role {
+	token := BearerToken(r.Header.Get("Authorization"))
+	if token == "" {
+		return t.srv.auth.AnonymousRole()
+	}
+	role, ok := t.srv.auth.RoleFor(token)
+	if !ok {
+		return t.srv.auth.AnonymousRole()
+	}
+	return role
+}
+
+func (t *HTTPTransport) clientIDOf(r *http.Request) string {
+	if id := strings.TrimSpace(r.Header.Get("X-Sxh-Client")); id != "" {
+		return id
+	}
+	return "http-" + observabilityRand()
+}
+
+func (t *HTTPTransport) handleRPC(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "POST required", http.StatusMethodNotAllowed)
+		return
+	}
+	body := http.MaxBytesReader(w, r.Body, maxRequestBytes)
+	var raw json.RawMessage
+	if err := json.NewDecoder(body).Decode(&raw); err != nil {
+		writeJSON(w, http.StatusBadRequest, jsonrpc.NewErrorResponse(nil, jsonrpc.ParseError(err.Error())))
+		return
+	}
+	req, rerr := jsonrpc.ParseRequest(raw)
+	if rerr != nil {
+		writeJSON(w, http.StatusBadRequest, jsonrpc.NewErrorResponse(nil, rerr))
+		return
+	}
+	ci := t.srv.newConnInfo(r.Context(), "http", t.clientIDOf(r), t.roleOf(r), 1)
+	defer func() {
+		ci.closeConn()
+		t.srv.hub.remove(ci)
+	}()
+	resp := t.srv.Handle(r.Context(), ci, req)
+	if resp == nil {
+		writeJSON(w, http.StatusNoContent, nil)
+		return
+	}
+	writeJSON(w, http.StatusOK, resp)
+}
+
+func (t *HTTPTransport) handleHealth(w http.ResponseWriter, r *http.Request) {
+	h, err := t.srv.app.RuntimeHealth(r.Context())
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, h)
+}
+
+func (t *HTTPTransport) handleMetrics(w http.ResponseWriter, _ *http.Request) {
+	w.Header().Set("Content-Type", "text/plain; version=0.0.4")
+	_, _ = w.Write([]byte(t.srv.app.Metrics().RenderText()))
+}
+
+func (t *HTTPTransport) handleRoot(w http.ResponseWriter, r *http.Request) {
+	if r.URL.Path != "/" {
+		http.NotFound(w, r)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"name":    "sxh",
+		"version": version.String(),
+		"endpoints": map[string]string{
+			"/rpc":     "JSON-RPC 2.0 (POST)",
+			"/ws":      "JSON-RPC over WebSocket",
+			"/healthz": "health",
+			"/metrics": "metrics (Prometheus text)",
+		},
+	})
+}
+
+func writeJSON(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	if v == nil {
+		return
+	}
+	_ = json.NewEncoder(w).Encode(v)
+}
+
+// observabilityRand is a tiny local random id source for ephemeral
+// client IDs (crypto randomness is not needed here).
+func observabilityRand() string {
+	return fmt.Sprintf("%d", time.Now().UnixNano())
+}
+
+// ServeHTTP exposes the handler for tests (httptest).
+func (t *HTTPTransport) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	t.http.Handler.ServeHTTP(w, r)
+}
+
+var _ = jsonrpc.Version
+var _ = attachment.Observer

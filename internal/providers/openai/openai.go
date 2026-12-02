@@ -1,0 +1,329 @@
+// Package openai adapts OpenAI-compatible chat-completions endpoints to
+// the provider-neutral interface. The adapter speaks streaming SSE, maps
+// tool calls, usage and errors onto the neutral types, and never leaks
+// OpenAI-specific structures beyond this package.
+package openai
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/sxh-io/sxh/internal/providers"
+)
+
+// Options configures one adapter instance.
+type Options struct {
+	Name    string        // registry name (defaults to "openai")
+	BaseURL string        // e.g. https://api.openai.com/v1
+	APIKey  string        // bearer token
+	Model   string        // default model when Request.Model is empty
+	Timeout time.Duration // request timeout (0 = none beyond ctx)
+	Client  *http.Client  // optional override (tests)
+}
+
+// Adapter is the OpenAI-compatible provider.
+type Adapter struct {
+	name    string
+	baseURL string
+	apiKey  string
+	model   string
+	client  *http.Client
+}
+
+// New builds an adapter.
+func New(opts Options) *Adapter {
+	name := opts.Name
+	if name == "" {
+		name = "openai"
+	}
+	base := strings.TrimSuffix(opts.BaseURL, "/")
+	if base == "" {
+		base = "https://api.openai.com/v1"
+	}
+	client := opts.Client
+	if client == nil {
+		client = &http.Client{}
+	}
+	if opts.Timeout > 0 {
+		client = &http.Client{Timeout: opts.Timeout}
+	}
+	return &Adapter{name: name, baseURL: base, apiKey: opts.APIKey, model: opts.Model, client: client}
+}
+
+// Name implements providers.Provider.
+func (a *Adapter) Name() string { return a.name }
+
+// Models implements providers.Provider.
+func (a *Adapter) Models() []string { return []string{a.model} }
+
+type chatMessage struct {
+	Role       string         `json:"role"`
+	Content    any            `json:"content,omitempty"`
+	ToolCalls  []openToolCall `json:"tool_calls,omitempty"`
+	ToolCallID string         `json:"tool_call_id,omitempty"`
+}
+
+type openToolCall struct {
+	Index    int    `json:"index,omitempty"`
+	ID       string `json:"id,omitempty"`
+	Type     string `json:"type,omitempty"`
+	Function struct {
+		Name      string `json:"name,omitempty"`
+		Arguments string `json:"arguments,omitempty"`
+	} `json:"function"`
+}
+
+type chatRequest struct {
+	Model         string        `json:"model"`
+	Messages      []chatMessage `json:"messages"`
+	Tools         []openTool    `json:"tools,omitempty"`
+	Stream        bool          `json:"stream"`
+	StreamOptions *struct {
+		IncludeUsage bool `json:"include_usage"`
+	} `json:"stream_options,omitempty"`
+	MaxTokens   int     `json:"max_tokens,omitempty"`
+	Temperature float64 `json:"temperature,omitempty"`
+}
+
+type openTool struct {
+	Type     string `json:"type"`
+	Function struct {
+		Name        string          `json:"name"`
+		Description string          `json:"description"`
+		Parameters  json.RawMessage `json:"parameters"`
+	} `json:"function"`
+}
+
+// CreateResponse implements providers.Provider.
+func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (providers.Stream, error) {
+	model := req.Model
+	if model == "" {
+		model = a.model
+	}
+	body := chatRequest{
+		Model:       model,
+		Stream:      true,
+		MaxTokens:   req.MaxTokens,
+		Temperature: req.Temperature,
+	}
+	body.StreamOptions = &struct {
+		IncludeUsage bool `json:"include_usage"`
+	}{IncludeUsage: true}
+	if req.System != "" {
+		body.Messages = append(body.Messages, chatMessage{Role: "system", Content: req.System})
+	}
+	for _, m := range req.Messages {
+		switch m.Role {
+		case providers.RoleUser, providers.RoleSystem:
+			body.Messages = append(body.Messages, chatMessage{Role: string(m.Role), Content: m.Text()})
+		case providers.RoleAssistant:
+			cm := chatMessage{Role: "assistant"}
+			if txt := m.Text(); txt != "" {
+				cm.Content = txt
+			}
+			for _, tu := range m.ToolUses() {
+				cm.ToolCalls = append(cm.ToolCalls, openToolCall{ID: tu.CallID, Type: "function",
+					Function: struct {
+						Name      string `json:"name,omitempty"`
+						Arguments string `json:"arguments,omitempty"`
+					}{Name: tu.Name, Arguments: string(tu.Input)},
+				})
+			}
+			body.Messages = append(body.Messages, cm)
+		case providers.RoleTool:
+			for _, b := range m.Blocks {
+				tr, ok := b.(providers.ToolResultBlock)
+				if !ok {
+					continue
+				}
+				body.Messages = append(body.Messages, chatMessage{
+					Role: "tool", ToolCallID: tr.CallID, Content: tr.Content,
+				})
+			}
+		}
+	}
+	for _, t := range req.Tools {
+		var ot openTool
+		ot.Type = "function"
+		ot.Function.Name = t.Name
+		ot.Function.Description = t.Description
+		ot.Function.Parameters = t.InputSchema
+		body.Tools = append(body.Tools, ot)
+	}
+
+	payload, err := json.Marshal(body)
+	if err != nil {
+		return nil, fmt.Errorf("openai: encode request: %w", err)
+	}
+	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, a.baseURL+"/chat/completions", bytes.NewReader(payload))
+	if err != nil {
+		return nil, err
+	}
+	httpReq.Header.Set("Content-Type", "application/json")
+	if a.apiKey != "" {
+		httpReq.Header.Set("Authorization", "Bearer "+a.apiKey)
+	}
+	resp, err := a.client.Do(httpReq)
+	if err != nil {
+		return nil, providers.Classify(a.name, 0, err)
+	}
+	if resp.StatusCode != http.StatusOK {
+		defer resp.Body.Close()
+		b, _ := io.ReadAll(io.LimitReader(resp.Body, 8192))
+		pe := providers.Classify(a.name, resp.StatusCode, nil)
+		pe.Msg = providers.Sanitize(string(b), 512)
+		return nil, pe
+	}
+	return newResponseStream(a.name, resp.Body), nil
+}
+
+// responseStream consumes the SSE wire format.
+type responseStream struct {
+	name   string
+	sse    *providers.SSE
+	closer io.Closer
+
+	text    strings.Builder
+	calls   map[int]*openToolCall
+	usage   *providers.Usage
+	done    bool
+	pending []providers.StreamEvent
+	err     error
+}
+
+func newResponseStream(name string, body io.ReadCloser) *responseStream {
+	return &responseStream{
+		name:   name,
+		sse:    providers.NewSSE(body),
+		closer: body,
+		calls:  map[int]*openToolCall{},
+	}
+}
+
+type chunk struct {
+	Choices []struct {
+		Delta struct {
+			Content   string         `json:"content"`
+			ToolCalls []openToolCall `json:"tool_calls"`
+		} `json:"delta"`
+		FinishReason string `json:"finish_reason"`
+	} `json:"choices"`
+	Usage *struct {
+		PromptTokens     int64 `json:"prompt_tokens"`
+		CompletionTokens int64 `json:"completion_tokens"`
+	} `json:"usage"`
+}
+
+// Next implements providers.Stream.
+func (s *responseStream) Next(ctx context.Context) (providers.StreamEvent, error) {
+	for {
+		if len(s.pending) > 0 {
+			ev := s.pending[0]
+			s.pending = s.pending[1:]
+			if ev.Kind == providers.EventError {
+				return ev, ev.Err
+			}
+			return ev, nil
+		}
+		if s.err != nil {
+			err := s.err
+			s.err = nil
+			return providers.StreamEvent{Kind: providers.EventError, Err: err}, err
+		}
+		if s.done {
+			return providers.StreamEvent{}, providers.ErrStreamClosed
+		}
+		if err := ctx.Err(); err != nil {
+			return providers.StreamEvent{}, err
+		}
+		ev, err := s.sse.Next()
+		if err == io.EOF {
+			s.finish()
+			continue
+		}
+		if err != nil {
+			s.err = providers.Classify(s.name, 0, err)
+			continue
+		}
+		if strings.TrimSpace(ev.Data) == "[DONE]" {
+			s.finish()
+			continue
+		}
+		if ev.Event == "error" {
+			s.err = providers.Classify(s.name, 0, fmt.Errorf("stream error: %s", providers.Sanitize(ev.Data, 512)))
+			continue
+		}
+		var c chunk
+		if err := json.Unmarshal([]byte(ev.Data), &c); err != nil {
+			s.err = providers.Classify(s.name, 0, fmt.Errorf("bad chunk: %w", err))
+			continue
+		}
+		if c.Usage != nil {
+			s.usage = &providers.Usage{InputTokens: c.Usage.PromptTokens, OutputTokens: c.Usage.CompletionTokens}
+		}
+		for _, ch := range c.Choices {
+			if ch.Delta.Content != "" {
+				s.text.WriteString(ch.Delta.Content)
+				s.pending = append(s.pending, providers.StreamEvent{Kind: providers.EventDelta, Delta: ch.Delta.Content})
+			}
+			for _, tc := range ch.Delta.ToolCalls {
+				slot := s.calls[tc.Index]
+				if slot == nil {
+					slot = &openToolCall{Index: tc.Index}
+					s.calls[tc.Index] = slot
+				}
+				if tc.ID != "" {
+					slot.ID = tc.ID
+				}
+				if tc.Function.Name != "" {
+					slot.Function.Name = tc.Function.Name
+				}
+				slot.Function.Arguments += tc.Function.Arguments
+			}
+			// finish_reason does not end consumption: usage may arrive in a
+			// later chunk; the stream terminates on [DONE] or EOF.
+
+		}
+	}
+}
+
+// finish assembles and queues the final message-complete event.
+func (s *responseStream) finish() {
+	if s.done {
+		return
+	}
+	s.done = true
+	msg := &providers.Message{Role: providers.RoleAssistant}
+	if txt := s.text.String(); txt != "" {
+		msg.Blocks = append(msg.Blocks, providers.TextBlock{Text: txt})
+	}
+	idxs := make([]int, 0, len(s.calls))
+	for i := range s.calls {
+		idxs = append(idxs, i)
+	}
+	for i := 0; i < len(idxs); i++ { // order tool calls by index
+		for _, tc := range s.calls {
+			if tc.Index == i {
+				args := tc.Function.Arguments
+				if !json.Valid([]byte(args)) || args == "" {
+					args = "{}"
+				}
+				msg.Blocks = append(msg.Blocks, providers.ToolUseBlock{
+					CallID: tc.ID, Name: tc.Function.Name, Input: json.RawMessage(args),
+				})
+			}
+		}
+	}
+	s.pending = append(s.pending, providers.StreamEvent{Kind: providers.EventMessageComplete, Message: msg, Usage: s.usage})
+}
+
+// Close implements providers.Stream.
+func (s *responseStream) Close() error {
+	return s.closer.Close()
+}

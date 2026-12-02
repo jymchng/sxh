@@ -1,0 +1,126 @@
+package server
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"sync"
+	"time"
+
+	"github.com/gorilla/websocket"
+
+	"github.com/sxh-io/sxh/internal/protocol/jsonrpc"
+)
+
+// wsUpgrader upgrades HTTP connections to the WebSocket transport.
+var wsUpgrader = websocket.Upgrader{
+	ReadBufferSize:  64 * 1024,
+	WriteBufferSize: 64 * 1024,
+	CheckOrigin:     func(*http.Request) bool { return true }, // local daemon; auth is token-based
+}
+
+// handleWS upgrades and serves one WebSocket JSON-RPC connection. Text
+// frames carry request/response/notification JSON. A slow reader is
+// dropped after the pong deadline; a durable-overflow writer closes the
+// connection (client reconnect + replay semantics).
+func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
+	role := s.auth.AnonymousRole()
+	if token := BearerToken(r.Header.Get("Authorization")); token != "" {
+		if rr, ok := s.auth.RoleFor(token); ok {
+			role = rr
+		}
+	} else if token := r.URL.Query().Get("token"); token != "" {
+		if rr, ok := s.auth.RoleFor(token); ok {
+			role = rr
+		}
+	}
+	clientID := r.URL.Query().Get("client_id")
+	if clientID == "" {
+		clientID = "ws-" + observabilityRand()
+	}
+
+	conn, err := wsUpgrader.Upgrade(w, r, nil)
+	if err != nil {
+		return
+	}
+	ci := s.newConnInfo(r.Context(), "ws", clientID, role, 256)
+	defer func() {
+		ci.closeConn()
+		s.hub.remove(ci)
+		_ = conn.Close()
+	}()
+
+	var writeMu sync.Mutex
+	send := func(data []byte) error {
+		writeMu.Lock()
+		defer writeMu.Unlock()
+		return conn.WriteMessage(websocket.TextMessage, data)
+	}
+
+	// Writer pump: forwards queued notifications.
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for msg := range ci.out.ch {
+			if err := send(msg.data); err != nil {
+				return
+			}
+		}
+	}()
+
+	// Reader loop with keepalive.
+	_ = conn.SetReadDeadline(time.Now().Add(60 * time.Second))
+	conn.SetPongHandler(func(string) error {
+		return conn.SetReadDeadline(time.Now().Add(60 * time.Second))
+	})
+	ticker := time.NewTicker(25 * time.Second)
+	defer ticker.Stop()
+	go func() {
+		for {
+			select {
+			case <-ticker.C:
+				writeMu.Lock()
+				err := conn.WriteMessage(websocket.PingMessage, nil)
+				writeMu.Unlock()
+				if err != nil {
+					return
+				}
+			case <-done:
+				return
+			case <-r.Context().Done():
+				return
+			}
+		}
+	}()
+
+	for {
+		_, data, err := conn.ReadMessage()
+		if err != nil {
+			break
+		}
+		if len(data) == 0 || len(data) > maxRequestBytes {
+			continue
+		}
+		req, rerr := jsonrpc.ParseRequest(data)
+		if rerr != nil {
+			_ = send(mustJSON(jsonrpc.NewErrorResponse(nil, rerr)))
+			continue
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		resp := s.Handle(withConn(ctx, ci), ci, req)
+		cancel()
+		if resp != nil {
+			if err := send(mustJSON(resp)); err != nil {
+				break
+			}
+		}
+	}
+}
+
+func mustJSON(v any) []byte {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return []byte(`{"jsonrpc":"2.0","id":null,"error":{"code":-32603,"message":"encode failure"}}`)
+	}
+	return b
+}

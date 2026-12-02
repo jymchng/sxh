@@ -1,0 +1,135 @@
+package tools
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/sxh-io/sxh/internal/observability"
+)
+
+type stubTool struct {
+	deny bool
+	fail bool
+	hang bool
+
+	calls atomic.Int32
+}
+
+func (s *stubTool) Definition() Definition {
+	return Definition{Name: "stub", Description: "test tool", InputSchema: json.RawMessage(`{"type":"object"}`)}
+}
+
+func (s *stubTool) Execute(ctx context.Context, _ json.RawMessage) (Result, error) {
+	s.calls.Add(1)
+	switch {
+	case s.hang:
+		<-ctx.Done()
+		return Result{}, ctx.Err()
+	case s.fail:
+		return Result{}, errors.New("kaboom")
+	default:
+		return Result{Output: "stub ok", Data: map[string]any{"n": 1}}, nil
+	}
+}
+
+type stubGate struct {
+	approve bool
+	err     error
+	calls   atomic.Int32
+}
+
+func (g *stubGate) Check(_ context.Context, _ CheckRequest) (bool, string, error) {
+	g.calls.Add(1)
+	if g.err != nil {
+		return false, "", g.err
+	}
+	return g.approve, "stub decision", nil
+}
+
+func TestExecutorHappyPathAndAudit(t *testing.T) {
+	reg := NewRegistry()
+	tool := &stubTool{}
+	if err := reg.Register(tool); err != nil {
+		t.Fatal(err)
+	}
+	var audits []string
+	exec := NewExecutor(reg, nil, 2*time.Second, observability.NewNopLogger(), nil)
+	exec.Audit = func(eventType, sessionID, turnID, toolName string, meta map[string]any) {
+		audits = append(audits, eventType)
+	}
+	exec.SetGate(&stubGate{approve: true})
+	res, err := exec.Execute(context.Background(), "ses", "trn", "agent", "stub", json.RawMessage(`{}`))
+	if err != nil || res.IsError || res.Output != "stub ok" {
+		t.Fatalf("execute: %v %+v", err, res)
+	}
+	if res.Duration <= 0 || res.Data["tool"] != "stub" {
+		t.Fatalf("metadata: %+v", res.Data)
+	}
+	if len(audits) != 2 || audits[0] != "tool.execution.started" || audits[1] != "tool.execution.completed" {
+		t.Fatalf("audits: %v", audits)
+	}
+}
+
+func TestExecutorDenialAndGateError(t *testing.T) {
+	reg := NewRegistry()
+	_ = reg.Register(&stubTool{})
+	gate := &stubGate{approve: false}
+	exec := NewExecutor(reg, gate, time.Second, observability.NewNopLogger(), nil)
+	res, err := exec.Execute(context.Background(), "ses", "trn", "agent", "stub", json.RawMessage(`{"path":"/x"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !res.IsError || !contains(res.Output, "denied by permission policy") {
+		t.Fatalf("denial: %+v", res)
+	}
+	if gate.calls.Load() != 1 {
+		t.Fatal("gate must be consulted")
+	}
+	// Gate infrastructure failure.
+	exec.SetGate(&stubGate{err: errors.New("gate down")})
+	res, err = exec.Execute(context.Background(), "ses", "trn", "agent", "stub", json.RawMessage(`{}`))
+	if err != nil || !res.IsError || !contains(res.Output, "permission check failed") {
+		t.Fatalf("gate failure: %v %+v", err, res)
+	}
+}
+
+func TestExecutorUnknownToolAndFailure(t *testing.T) {
+	reg := NewRegistry()
+	exec := NewExecutor(reg, nil, time.Second, observability.NewNopLogger(), nil)
+	res, err := exec.Execute(context.Background(), "", "", "", "ghost", json.RawMessage(`{}`))
+	if err != nil || !res.IsError || !contains(res.Output, "unknown tool") {
+		t.Fatalf("unknown tool: %v %+v", err, res)
+	}
+	_ = reg.Register(&stubTool{fail: true})
+	res, err = exec.Execute(context.Background(), "", "", "", "stub", json.RawMessage(`{}`))
+	if err != nil || !res.IsError || !contains(res.Output, "kaboom") {
+		t.Fatalf("tool failure: %v %+v", err, res)
+	}
+}
+
+func TestExecutorTimeout(t *testing.T) {
+	reg := NewRegistry()
+	_ = reg.Register(&stubTool{hang: true})
+	exec := NewExecutor(reg, nil, 60*time.Millisecond, observability.NewNopLogger(), nil)
+	res, err := exec.Execute(context.Background(), "", "", "", "stub", json.RawMessage(`{}`))
+	if err != nil || !res.IsError || !contains(res.Output, "timed out") {
+		t.Fatalf("timeout: %v %+v", err, res)
+	}
+}
+
+func contains(s, sub string) bool {
+	return len(s) >= len(sub) && (s == sub || len(sub) == 0 || indexOf(s, sub) >= 0)
+}
+
+func indexOf(s, sub string) int {
+	for i := 0; i+len(sub) <= len(s); i++ {
+		if s[i:i+len(sub)] == sub {
+			return i
+		}
+	}
+	return -1
+}

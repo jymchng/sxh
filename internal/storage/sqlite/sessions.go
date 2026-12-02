@@ -1,0 +1,176 @@
+package sqlite
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+
+	"github.com/sxh-io/sxh/internal/domain/session"
+)
+
+// SessionRepo persists session aggregates.
+type SessionRepo struct{}
+
+// InsertTx stores a new session.
+func (SessionRepo) InsertTx(ctx context.Context, r Runner, s *session.Session) error {
+	cfg, err := s.MarshalConfig()
+	if err != nil {
+		return fmt.Errorf("sqlite: session config %s: %w", s.ID, err)
+	}
+	meta, _ := marshalJSONMap(s.Metadata)
+	_, err = r.ExecContext(ctx, `INSERT INTO sessions
+		(id, name, workspace_path, status, current_turn_id, config, metadata, version, created_at, updated_at)
+		VALUES(?,?,?,?,?,?,?,?,?,?)`,
+		s.ID, s.Name, s.WorkspacePath, string(s.Status), s.CurrentTurnID, cfg, meta, s.Version,
+		nano(s.CreatedAt), nano(s.UpdatedAt))
+	if err != nil {
+		return fmt.Errorf("sqlite: insert session %s: %w", s.ID, err)
+	}
+	return nil
+}
+
+// GetTx loads one session.
+func (SessionRepo) GetTx(ctx context.Context, r Runner, id string) (*session.Session, error) {
+	row := r.QueryRowContext(ctx, `SELECT id, name, workspace_path, status, current_turn_id, config, metadata, version, created_at, updated_at
+		FROM sessions WHERE id = ?`, id)
+	return scanSession(row)
+}
+
+// ListTx returns sessions ordered by most recent activity.
+func (SessionRepo) ListTx(ctx context.Context, r Runner, statuses []string, limit int) ([]*session.Session, error) {
+	q := `SELECT id, name, workspace_path, status, current_turn_id, config, metadata, version, created_at, updated_at FROM sessions`
+	args := []any{}
+	if len(statuses) > 0 {
+		q += ` WHERE status IN (`
+		for i, st := range statuses {
+			if i > 0 {
+				q += ","
+			}
+			q += "?"
+			args = append(args, st)
+		}
+		q += `)`
+	}
+	q += ` ORDER BY updated_at DESC`
+	if limit > 0 {
+		q += ` LIMIT ?`
+		args = append(args, limit)
+	}
+	rows, err := r.QueryContext(ctx, q, args...)
+	if err != nil {
+		return nil, fmt.Errorf("sqlite: list sessions: %w", err)
+	}
+	defer rows.Close()
+	var out []*session.Session
+	for rows.Next() {
+		s, err := scanSession(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, s)
+	}
+	return out, rows.Err()
+}
+
+// UpdateTx persists a full session row guarded by optimistic concurrency:
+// the UPDATE matches only when the stored version equals s.Version-1 (the
+// version the caller transitioned from). ErrConflict signals a lost race.
+func (SessionRepo) UpdateTx(ctx context.Context, r Runner, s *session.Session) error {
+	cfg, err := s.MarshalConfig()
+	if err != nil {
+		return err
+	}
+	meta, _ := marshalJSONMap(s.Metadata)
+	res, err := r.ExecContext(ctx, `UPDATE sessions SET
+		name=?, workspace_path=?, status=?, current_turn_id=?, config=?, metadata=?, version=?, updated_at=?
+		WHERE id=? AND version=?`,
+		s.Name, s.WorkspacePath, string(s.Status), s.CurrentTurnID, cfg, meta, s.Version,
+		nano(s.UpdatedAt), s.ID, s.Version-1)
+	if err != nil {
+		return fmt.Errorf("sqlite: update session %s: %w", s.ID, err)
+	}
+	n, _ := res.RowsAffected()
+	if n == 0 {
+		return fmt.Errorf("sqlite: session %s update: %w", s.ID, ErrConflict)
+	}
+	return nil
+}
+
+// DeleteTx removes an archived session; the FK constraints keep history
+// tables consistent (cascade is deliberately NOT enabled: callers must
+// clean dependent rows explicitly).
+func (SessionRepo) DeleteTx(ctx context.Context, r Runner, id string) error {
+	res, err := r.ExecContext(ctx, `DELETE FROM sessions WHERE id=?`, id)
+	if err != nil {
+		return fmt.Errorf("sqlite: delete session %s: %w", id, err)
+	}
+	n, _ := res.RowsAffected()
+	if n == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+// CountByStatusTx returns session counts grouped by status.
+func (SessionRepo) CountByStatusTx(ctx context.Context, r Runner) (map[string]int64, error) {
+	rows, err := r.QueryContext(ctx, `SELECT status, COUNT(*) FROM sessions GROUP BY status`)
+	if err != nil {
+		return nil, fmt.Errorf("sqlite: count sessions: %w", err)
+	}
+	defer rows.Close()
+	out := map[string]int64{}
+	for rows.Next() {
+		var st string
+		var n int64
+		if err := rows.Scan(&st, &n); err != nil {
+			return nil, err
+		}
+		out[st] = n
+	}
+	return out, rows.Err()
+}
+
+type rowScanner interface{ Scan(dest ...any) error }
+
+func scanSession(rs rowScanner) (*session.Session, error) {
+	var (
+		s                    session.Session
+		status, cfg, meta    string
+		createdAt, updatedAt int64
+	)
+	err := rs.Scan(&s.ID, &s.Name, &s.WorkspacePath, &status, &s.CurrentTurnID, &cfg, &meta, &s.Version, &createdAt, &updatedAt)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, fmt.Errorf("sqlite: scan session: %w", err)
+	}
+	s.Status = session.Status(status)
+	s.Config = unmarshalJSONMap(cfg)
+	s.Metadata = unmarshalJSONMap(meta)
+	s.CreatedAt = fromNano(createdAt)
+	s.UpdatedAt = fromNano(updatedAt)
+	return &s, nil
+}
+
+func marshalJSONMap(m map[string]string) (string, error) {
+	if m == nil {
+		return "{}", nil
+	}
+	b, err := json.Marshal(m)
+	if err != nil {
+		return "", err
+	}
+	return string(b), nil
+}
+
+func unmarshalJSONMap(raw string) map[string]string {
+	out := map[string]string{}
+	if raw == "" {
+		return out
+	}
+	_ = json.Unmarshal([]byte(raw), &out)
+	return out
+}
