@@ -23,6 +23,9 @@ const (
 	GatePlugins      Gate = "plugins"          // plugin.list (/plugin)
 	GateReload       Gate = "extensions_reload"
 	GateRuntimeUsage Gate = "runtime_usage" // runtime.usage (daemon-wide totals)
+	// GateFileSnapshots: code rewinds (session.rewind mode code|both).
+	GateFileSnapshots Gate = "file_snapshots"
+	GateUnrewind      Gate = "unrewind" // session.unrewind (/rewind undo)
 )
 
 func init() {
@@ -32,8 +35,10 @@ func init() {
 	RegisterGate(GateUsage, []string{"session.usage"}, "usage_cost", "cost")
 	RegisterGate(GateCompaction, []string{"session.compact"}, "compact")
 	RegisterGate(GateContext, []string{"session.context"}, "context_accounting")
-	RegisterGate(GateRewind, []string{"session.rewind"}, "rewind_files")
-	RegisterGate(GateCheckpoints, []string{"session.checkpoints"})
+	RegisterGate(GateRewind, []string{"session.rewind"}, "rewind_files", "session_rewind")
+	RegisterGate(GateCheckpoints, []string{"session.checkpoints"}, "session_rewind")
+	RegisterGate(GateFileSnapshots, nil)
+	RegisterGate(GateUnrewind, []string{"session.unrewind"}, "session_rewind")
 	RegisterGate(GateFork, []string{"session.fork"}, "session_fork")
 	RegisterGate(GateExport, []string{"session.export"}, "session_export")
 	RegisterGate(GateSideQuery, []string{"session.side_query"}, "btw")
