@@ -50,6 +50,11 @@ type Pricing struct {
 	CacheWritePerMTok float64
 }
 
+// Cost prices one usage report in micro-USD.
+func (p Pricing) Cost(u Usage) int64 {
+	return p.CostMicroUSD(u.InputTokens, u.OutputTokens, u.CacheReadTokens, u.CacheWriteTokens)
+}
+
 // CostMicroUSD prices token counts in micro-USD (1e-6 USD). A price of N
 // USD per million tokens is exactly N micro-USD per token. The four
 // counts are disjoint (see Usage).
