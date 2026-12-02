@@ -1,0 +1,16 @@
+// Package all links every optional daemon area into the binary. Each
+// area package registers itself from init() — application.RegisterModule
+// for its Module, server.RegisterRoutes for its protocol methods,
+// builtin.RegisterToolProvider, config.RegisterValidator,
+// event.RegisterEphemeral, conversation.RegisterItemType — and is pulled
+// in here by one blank import.
+//
+// APPEND-ONLY: each workstream adds exactly one import line for its area
+// package; keep the list sorted. cmd/sxhd and the test harness
+// (internal/testutil/daemontest) import this package, so an area
+// registered here is live in the real daemon and in end-to-end tests.
+package all
+
+// import (
+// 	_ "github.com/sxh-io/sxh/internal/usage"
+// )

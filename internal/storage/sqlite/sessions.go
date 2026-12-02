@@ -6,12 +6,16 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/sxh-io/sxh/internal/domain/session"
 )
 
 // SessionRepo persists session aggregates.
 type SessionRepo struct{}
+
+const sessionColumns = `id, name, workspace_path, status, current_turn_id, config, metadata, version, created_at, updated_at,
+	kind, parent_session_id, parent_turn_id, parent_call_id, forked_from_turn_id`
 
 // InsertTx stores a new session.
 func (SessionRepo) InsertTx(ctx context.Context, r Runner, s *session.Session) error {
@@ -20,11 +24,15 @@ func (SessionRepo) InsertTx(ctx context.Context, r Runner, s *session.Session) e
 		return fmt.Errorf("sqlite: session config %s: %w", s.ID, err)
 	}
 	meta, _ := marshalJSONMap(s.Metadata)
-	_, err = r.ExecContext(ctx, `INSERT INTO sessions
-		(id, name, workspace_path, status, current_turn_id, config, metadata, version, created_at, updated_at)
-		VALUES(?,?,?,?,?,?,?,?,?,?)`,
+	kind := s.Kind
+	if kind == "" {
+		kind = session.KindPrimary
+	}
+	_, err = r.ExecContext(ctx, `INSERT INTO sessions (`+sessionColumns+`)
+		VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 		s.ID, s.Name, s.WorkspacePath, string(s.Status), s.CurrentTurnID, cfg, meta, s.Version,
-		nano(s.CreatedAt), nano(s.UpdatedAt))
+		nano(s.CreatedAt), nano(s.UpdatedAt),
+		string(kind), s.ParentSessionID, s.ParentTurnID, s.ParentCallID, s.ForkedFromTurnID)
 	if err != nil {
 		return fmt.Errorf("sqlite: insert session %s: %w", s.ID, err)
 	}
@@ -33,30 +41,55 @@ func (SessionRepo) InsertTx(ctx context.Context, r Runner, s *session.Session) e
 
 // GetTx loads one session.
 func (SessionRepo) GetTx(ctx context.Context, r Runner, id string) (*session.Session, error) {
-	row := r.QueryRowContext(ctx, `SELECT id, name, workspace_path, status, current_turn_id, config, metadata, version, created_at, updated_at
-		FROM sessions WHERE id = ?`, id)
+	row := r.QueryRowContext(ctx, `SELECT `+sessionColumns+` FROM sessions WHERE id = ?`, id)
 	return scanSession(row)
 }
 
+// SessionFilter narrows ListFilteredTx. Zero values do not filter.
+type SessionFilter struct {
+	Statuses        []string
+	Kind            string
+	ParentSessionID string
+	WorkspacePath   string
+	Limit           int
+}
+
 // ListTx returns sessions ordered by most recent activity.
-func (SessionRepo) ListTx(ctx context.Context, r Runner, statuses []string, limit int) ([]*session.Session, error) {
-	q := `SELECT id, name, workspace_path, status, current_turn_id, config, metadata, version, created_at, updated_at FROM sessions`
+func (repo SessionRepo) ListTx(ctx context.Context, r Runner, statuses []string, limit int) ([]*session.Session, error) {
+	return repo.ListFilteredTx(ctx, r, SessionFilter{Statuses: statuses, Limit: limit})
+}
+
+// ListFilteredTx returns sessions matching f, ordered by most recent
+// activity.
+func (SessionRepo) ListFilteredTx(ctx context.Context, r Runner, f SessionFilter) ([]*session.Session, error) {
+	q := `SELECT ` + sessionColumns + ` FROM sessions`
+	var where []string
 	args := []any{}
-	if len(statuses) > 0 {
-		q += ` WHERE status IN (`
-		for i, st := range statuses {
-			if i > 0 {
-				q += ","
-			}
-			q += "?"
+	if len(f.Statuses) > 0 {
+		where = append(where, `status IN (?`+strings.Repeat(",?", len(f.Statuses)-1)+`)`)
+		for _, st := range f.Statuses {
 			args = append(args, st)
 		}
-		q += `)`
+	}
+	if f.Kind != "" {
+		where = append(where, `kind = ?`)
+		args = append(args, f.Kind)
+	}
+	if f.ParentSessionID != "" {
+		where = append(where, `parent_session_id = ?`)
+		args = append(args, f.ParentSessionID)
+	}
+	if f.WorkspacePath != "" {
+		where = append(where, `workspace_path = ?`)
+		args = append(args, f.WorkspacePath)
+	}
+	if len(where) > 0 {
+		q += ` WHERE ` + strings.Join(where, ` AND `)
 	}
 	q += ` ORDER BY updated_at DESC`
-	if limit > 0 {
+	if f.Limit > 0 {
 		q += ` LIMIT ?`
-		args = append(args, limit)
+		args = append(args, f.Limit)
 	}
 	rows, err := r.QueryContext(ctx, q, args...)
 	if err != nil {
@@ -77,6 +110,7 @@ func (SessionRepo) ListTx(ctx context.Context, r Runner, statuses []string, limi
 // UpdateTx persists a full session row guarded by optimistic concurrency:
 // the UPDATE matches only when the stored version equals s.Version-1 (the
 // version the caller transitioned from). ErrConflict signals a lost race.
+// Lineage columns are immutable and never updated.
 func (SessionRepo) UpdateTx(ctx context.Context, r Runner, s *session.Session) error {
 	cfg, err := s.MarshalConfig()
 	if err != nil {
@@ -139,8 +173,10 @@ func scanSession(rs rowScanner) (*session.Session, error) {
 		s                    session.Session
 		status, cfg, meta    string
 		createdAt, updatedAt int64
+		kind                 string
 	)
-	err := rs.Scan(&s.ID, &s.Name, &s.WorkspacePath, &status, &s.CurrentTurnID, &cfg, &meta, &s.Version, &createdAt, &updatedAt)
+	err := rs.Scan(&s.ID, &s.Name, &s.WorkspacePath, &status, &s.CurrentTurnID, &cfg, &meta, &s.Version, &createdAt, &updatedAt,
+		&kind, &s.ParentSessionID, &s.ParentTurnID, &s.ParentCallID, &s.ForkedFromTurnID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -148,6 +184,7 @@ func scanSession(rs rowScanner) (*session.Session, error) {
 		return nil, fmt.Errorf("sqlite: scan session: %w", err)
 	}
 	s.Status = session.Status(status)
+	s.Kind = session.Kind(kind)
 	s.Config = unmarshalJSONMap(cfg)
 	s.Metadata = unmarshalJSONMap(meta)
 	s.CreatedAt = fromNano(createdAt)

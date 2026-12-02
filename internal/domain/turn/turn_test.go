@@ -36,8 +36,10 @@ func TestTurnLifecycleHappyPath(t *testing.T) {
 func TestTurnInvalidTransitions(t *testing.T) {
 	cases := []struct{ from, to Status }{
 		{Pending, WaitingForApproval}, {Pending, Completed}, {Pending, Interrupted},
-		{Running, Pending}, {WaitingForApproval, Completed}, {WaitingForApproval, Interrupted},
+		{Running, Pending}, {WaitingForApproval, Completed},
 		{Interrupted, WaitingForApproval}, {Interrupted, Completed},
+		{Queued, Pending}, {Queued, WaitingForApproval}, {Queued, Completed}, {Queued, Interrupted},
+		{Running, Queued},
 		{Completed, Running}, {Failed, Running}, {Cancelled, Running}, {Cancelled, Failed},
 	}
 	for _, c := range cases {
@@ -68,6 +70,45 @@ func TestTurnCancelAndFailPaths(t *testing.T) {
 	}
 }
 
+func TestTurnQueueAndRecoveryPaths(t *testing.T) {
+	// PENDING -> QUEUED -> RUNNING (dequeue) and QUEUED -> CANCELLED (remove).
+	tr := New(validSessionID(), "later")
+	if err := tr.Transition(Queued); err != nil {
+		t.Fatal(err)
+	}
+	if tr.StartedAt != nil || tr.Status.Active() || tr.Status.Terminal() {
+		t.Fatal("queued turn must be neither started, active nor terminal")
+	}
+	if err := tr.Transition(Running); err != nil || tr.StartedAt == nil || !tr.Status.Active() {
+		t.Fatalf("queued -> running: %v", err)
+	}
+	q := New(validSessionID(), "drop me")
+	_ = q.Transition(Queued)
+	if err := q.Transition(Cancelled); err != nil {
+		t.Fatalf("queued -> cancelled: %v", err)
+	}
+	// A turn waiting for approval whose executor died is INTERRUPTED (B4)
+	// and can then be cancelled.
+	w := New(validSessionID(), "approve me")
+	_ = w.Transition(Running)
+	_ = w.Transition(WaitingForApproval)
+	if err := w.Transition(Interrupted); err != nil {
+		t.Fatalf("waiting -> interrupted: %v", err)
+	}
+	if w.Status.Active() {
+		t.Fatal("INTERRUPTED must not occupy the session")
+	}
+	if err := w.Transition(Cancelled); err != nil {
+		t.Fatalf("interrupted -> cancelled: %v", err)
+	}
+	for st, want := range map[Status]bool{Pending: true, Running: true, WaitingForApproval: true,
+		Queued: false, Interrupted: false, Completed: false, Failed: false, Cancelled: false} {
+		if st.Active() != want {
+			t.Fatalf("%s.Active() = %v", st, st.Active())
+		}
+	}
+}
+
 func TestTurnValidation(t *testing.T) {
 	bad := New(validSessionID(), "") // empty input
 	if err := bad.Validate(); err == nil {
@@ -80,7 +121,7 @@ func TestTurnValidation(t *testing.T) {
 }
 
 func TestParseTurnStatus(t *testing.T) {
-	for _, st := range []Status{Pending, Running, WaitingForApproval, Completed, Failed, Cancelled, Interrupted} {
+	for _, st := range []Status{Pending, Queued, Running, WaitingForApproval, Completed, Failed, Cancelled, Interrupted} {
 		got, err := ParseStatus(st.String())
 		if err != nil || got != st {
 			t.Fatalf("ParseStatus(%s) = %v, %v", st, got, err)

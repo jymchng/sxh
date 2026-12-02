@@ -1,0 +1,257 @@
+package application
+
+import (
+	"context"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/sxh-io/sxh/internal/domain/event"
+	"github.com/sxh-io/sxh/internal/domain/session"
+	"github.com/sxh-io/sxh/internal/domain/turn"
+)
+
+// Input sources recorded in turn metadata ("source").
+const (
+	SourceUser     = "user"
+	SourceMonitor  = "monitor"
+	SourceMessage  = "message"
+	SourceSchedule = "schedule"
+	SourceSystem   = "system"
+)
+
+var validSources = map[string]bool{
+	SourceUser: true, SourceMonitor: true, SourceMessage: true, SourceSchedule: true, SourceSystem: true,
+}
+
+// SubmitOptions configures one turn submission.
+type SubmitOptions struct {
+	SessionID      string
+	Input          string
+	IdempotencyKey string
+	// Queue accepts the input behind the session's active turn (status
+	// QUEUED, durable turn.queued) instead of rejecting it with a
+	// conflict. Queued turns start in FIFO order when the session frees.
+	Queue bool
+	// Source is user (default), monitor, message, schedule or system.
+	Source string
+	// Meta is copied into the turn metadata (the "source" key is
+	// reserved).
+	Meta map[string]string
+}
+
+// TurnSubmit creates and starts a turn; a busy session rejects it with a
+// conflict. Idempotent by key.
+func (s *Services) TurnSubmit(ctx context.Context, sessionID, input, idemKey string) (*turn.Turn, error) {
+	return s.TurnSubmitWith(ctx, SubmitOptions{SessionID: sessionID, Input: input, IdempotencyKey: idemKey})
+}
+
+// EnqueueInput is the internal entry point for inputs that do not come
+// from a protocol client (monitors, inter-agent messages, schedules,
+// system notices): the turn starts at once when the session is idle and
+// is queued otherwise.
+func (s *Services) EnqueueInput(ctx context.Context, sessionID, input string, source string, meta map[string]string) (*turn.Turn, error) {
+	return s.TurnSubmitWith(ctx, SubmitOptions{SessionID: sessionID, Input: input, Queue: true, Source: source, Meta: meta})
+}
+
+// TurnSubmitWith submits a turn. The decision between starting, queueing
+// and rejecting is made inside the session actor, so concurrent submits
+// are serialized and a rejected submission leaves no trace (B5).
+func (s *Services) TurnSubmitWith(ctx context.Context, opts SubmitOptions) (*turn.Turn, error) {
+	if strings.TrimSpace(opts.Input) == "" {
+		return nil, fmt.Errorf("turn: input is required")
+	}
+	if opts.Source == "" {
+		opts.Source = SourceUser
+	}
+	if !validSources[opts.Source] {
+		return nil, fmt.Errorf("turn: unknown source %q", opts.Source)
+	}
+	sess, err := s.SessionGet(ctx, opts.SessionID)
+	if err != nil {
+		return nil, err
+	}
+	if sess.Status.Terminal() || sess.Status == session.Paused {
+		return nil, fmt.Errorf("%w: session %s is %s", ErrConflict, sess.ID, sess.Status)
+	}
+	res, err := s.askActorWithin(ctx, opts.SessionID, cmdSubmit{opts: opts}, s.turnStartAskTimeout())
+	if err != nil {
+		return nil, err
+	}
+	id, _ := res.(string)
+	return s.repos.Turns.GetTx(ctx, s.db.SQL(), id)
+}
+
+// cmdSubmit is the serialized submit decision.
+type cmdSubmit struct{ opts SubmitOptions }
+
+func (cmdSubmit) Type() string { return "session/submit" }
+
+func (c cmdSubmit) run(ctx context.Context, a *sessionActor) (any, error) {
+	s, opts := a.svc, c.opts
+	idemScope := "turn.submit:" + opts.SessionID
+	if opts.IdempotencyKey != "" {
+		if raw, ok, err := s.repos.Idempotency.GetResultTx(ctx, s.db.SQL(), idemScope, opts.IdempotencyKey); err == nil && ok {
+			if tr, err := s.repos.Turns.GetTx(ctx, s.db.SQL(), raw); err == nil {
+				return tr.ID, nil
+			}
+		}
+	}
+	sess, err := a.loadSession(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if sess.Status.Terminal() || sess.Status == session.Paused {
+		return nil, fmt.Errorf("%w: session %s is %s", ErrConflict, sess.ID, sess.Status)
+	}
+	queued, err := s.repos.Turns.QueuedBySessionTx(ctx, s.db.SQL(), sess.ID)
+	if err != nil {
+		return nil, err
+	}
+	busy := a.activeTurn(ctx, sess)
+
+	tr := turn.New(sess.ID, opts.Input)
+	for k, v := range opts.Meta {
+		tr.Metadata[k] = v
+	}
+	tr.Metadata["source"] = opts.Source
+	if err := tr.Validate(); err != nil {
+		return nil, err
+	}
+	putIdem := func(tx *sqlTx) error {
+		if opts.IdempotencyKey == "" {
+			return nil
+		}
+		return s.repos.Idempotency.PutTx(ctx, tx, idemScope, opts.IdempotencyKey, tr.ID, 24*time.Hour)
+	}
+
+	if busy != nil || len(queued) > 0 {
+		if !opts.Queue {
+			cur := "queued turns"
+			if busy != nil {
+				cur = "turn " + busy.ID
+			}
+			return nil, fmt.Errorf("%w: session %s is busy with %s; submit with queue=true to queue the input", ErrConflict, sess.ID, cur)
+		}
+		if err := tr.Transition(turn.Queued); err != nil {
+			return nil, err
+		}
+		position := len(queued) + 1
+		if _, err := s.events.Commit(ctx, sess.ID, func(tx *sqlTx) error {
+			if err := s.repos.Turns.InsertTx(ctx, tx, tr); err != nil {
+				return err
+			}
+			return putIdem(tx)
+		}, evm(event.TurnQueued, map[string]any{
+			"turn_id": tr.ID, "session_id": sess.ID, "position": position, "source": opts.Source,
+		})); err != nil {
+			return nil, err
+		}
+		if busy == nil {
+			// Leftover queue on an idle session (e.g. after a restart):
+			// start the oldest entry now.
+			a.drainQueue(ctx)
+		}
+		return tr.ID, nil
+	}
+
+	if err := s.db.WithTx(ctx, func(tx *sqlTx) error {
+		if err := s.repos.Turns.InsertTx(ctx, tx, tr); err != nil {
+			return err
+		}
+		return putIdem(tx)
+	}); err != nil {
+		return nil, err
+	}
+	if err := a.startTurn(ctx, tr, false); err != nil {
+		return nil, err
+	}
+	return tr.ID, nil
+}
+
+// TurnCancel cancels a turn. PENDING, QUEUED and INTERRUPTED turns are
+// cancelled directly; running ones are stopped through the worker layer
+// and report CANCELLED shortly after.
+func (s *Services) TurnCancel(ctx context.Context, sessionID, turnID string) (*turn.Turn, error) {
+	tr, err := s.repos.Turns.GetTx(ctx, s.db.SQL(), turnID)
+	if err != nil || tr.SessionID != sessionID {
+		return nil, ErrNotFound
+	}
+	if tr.Status.Terminal() {
+		return tr, nil
+	}
+	if _, err := s.askActor(ctx, sessionID, msgCancelTurn{TurnID: turnID}); err != nil {
+		return nil, err
+	}
+	return s.repos.Turns.GetTx(ctx, s.db.SQL(), turnID)
+}
+
+// TurnQueueList lists a session's QUEUED turns, oldest first.
+func (s *Services) TurnQueueList(ctx context.Context, sessionID string) ([]*turn.Turn, error) {
+	if _, err := s.SessionGet(ctx, sessionID); err != nil {
+		return nil, err
+	}
+	return s.repos.Turns.QueuedBySessionTx(ctx, s.db.SQL(), sessionID)
+}
+
+// TurnQueueRemove removes a QUEUED turn from its session's queue (status
+// CANCELLED, durable turn.cancelled with reason "dequeued").
+func (s *Services) TurnQueueRemove(ctx context.Context, turnID string) (*turn.Turn, error) {
+	tr, err := s.repos.Turns.GetTx(ctx, s.db.SQL(), turnID)
+	if err != nil {
+		return nil, ErrNotFound
+	}
+	if _, err := s.askActor(ctx, tr.SessionID, cmdDequeue{turnID: turnID}); err != nil {
+		return nil, err
+	}
+	return s.repos.Turns.GetTx(ctx, s.db.SQL(), turnID)
+}
+
+type cmdDequeue struct{ turnID string }
+
+func (cmdDequeue) Type() string { return "session/dequeue" }
+
+func (c cmdDequeue) run(ctx context.Context, a *sessionActor) (any, error) {
+	tr, err := a.svc.repos.Turns.GetTx(ctx, a.svc.db.SQL(), c.turnID)
+	if err != nil {
+		return nil, ErrNotFound
+	}
+	if tr.Status != turn.Queued {
+		return nil, fmt.Errorf("%w: turn %s is %s, not QUEUED", ErrConflict, tr.ID, tr.Status)
+	}
+	return nil, a.finish(ctx, msgFinishTurn{TurnID: tr.ID, Status: turn.Cancelled, Err: "dequeued"})
+}
+
+// TurnLookup loads a turn by id without a session (authorization uses it
+// to resolve the owning session).
+func (s *Services) TurnLookup(ctx context.Context, turnID string) (*turn.Turn, error) {
+	tr, err := s.repos.Turns.GetTx(ctx, s.db.SQL(), turnID)
+	if err != nil {
+		return nil, ErrNotFound
+	}
+	return tr, nil
+}
+
+// drainAllQueues starts queued turns of idle sessions (startup, after
+// recovery).
+func (s *Services) drainAllQueues(ctx context.Context) {
+	ids, err := s.repos.Turns.SessionsWithQueuedTx(ctx, s.db.SQL())
+	if err != nil {
+		s.log.Warn("queue: list sessions", "err", err)
+		return
+	}
+	for _, id := range ids {
+		if _, err := s.askActorWithin(ctx, id, cmdDrain{}, s.turnStartAskTimeout()); err != nil {
+			s.log.Warn("queue: drain", "session", id, "err", err)
+		}
+	}
+}
+
+type cmdDrain struct{}
+
+func (cmdDrain) Type() string { return "session/drain" }
+
+func (cmdDrain) run(ctx context.Context, a *sessionActor) (any, error) {
+	a.drainQueue(ctx)
+	return nil, nil
+}

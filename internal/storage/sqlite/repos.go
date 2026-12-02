@@ -25,6 +25,7 @@ type Repos struct {
 func NewRepos(db *DB) *Repos {
 	return &Repos{
 		DB:         db,
+		Events:     newEventRepo(),
 		EventStore: NewEventStore(db),
 		Outbox:     NewOutboxStore(db),
 	}
