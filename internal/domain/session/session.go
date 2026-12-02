@@ -38,7 +38,7 @@ var transitions = map[Status][]Status{
 	Created:     {Active, Failed, Archived},
 	Active:      {Idle, Paused, Interrupted, Completed, Failed, Archived},
 	Idle:        {Active, Paused, Completed, Failed, Archived},
-	Paused:      {Active, Interrupted, Failed, Archived},
+	Paused:      {Active, Idle, Interrupted, Failed, Archived}, // resume -> IDLE when no turn is bound
 	Interrupted: {Active, Failed, Archived},
 	Completed:   {Archived},
 	Failed:      {Archived},
@@ -62,6 +62,37 @@ func TransitionsFrom(from Status) []Status {
 	return out
 }
 
+// Kind classifies a session's lineage.
+type Kind string
+
+const (
+	// KindPrimary is a user-created session (the default).
+	KindPrimary Kind = "primary"
+	// KindFork is a session forked from another session's history.
+	KindFork Kind = "fork"
+	// KindSubagent is a child session driven by a parent's tool call.
+	KindSubagent Kind = "subagent"
+)
+
+// ParseKind converts a protocol string into a Kind.
+func ParseKind(s string) (Kind, error) {
+	switch Kind(s) {
+	case KindPrimary, KindFork, KindSubagent:
+		return Kind(s), nil
+	}
+	return "", fmt.Errorf("session: unknown kind %q", s)
+}
+
+// Lineage links a session to the session/turn/call it derives from. All
+// fields are empty for primary sessions.
+type Lineage struct {
+	Kind             Kind
+	ParentSessionID  string
+	ParentTurnID     string
+	ParentCallID     string
+	ForkedFromTurnID string
+}
+
 // Session is the durable session aggregate. Mutation happens only through
 // Transition, which enforces the state machine and bumps the optimistic
 // concurrency version.
@@ -76,9 +107,11 @@ type Session struct {
 	Version       int64
 	CreatedAt     time.Time
 	UpdatedAt     time.Time
+	// Lineage is immutable after creation.
+	Lineage
 }
 
-// New creates a session in the CREATED state.
+// New creates a primary session in the CREATED state.
 func New(name, workspacePath string) *Session {
 	now := time.Now().UTC()
 	return &Session{
@@ -91,6 +124,7 @@ func New(name, workspacePath string) *Session {
 		Version:       1,
 		CreatedAt:     now,
 		UpdatedAt:     now,
+		Lineage:       Lineage{Kind: KindPrimary},
 	}
 }
 
@@ -107,6 +141,14 @@ func (s *Session) Validate() error {
 	}
 	if s.Version < 1 {
 		return fmt.Errorf("session: version must be >= 1")
+	}
+	if s.Kind != "" {
+		if _, err := ParseKind(string(s.Kind)); err != nil {
+			return err
+		}
+	}
+	if s.Kind == KindSubagent && s.ParentSessionID == "" {
+		return fmt.Errorf("session: subagent sessions require parent_session_id")
 	}
 	return nil
 }
