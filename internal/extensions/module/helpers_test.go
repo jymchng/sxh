@@ -34,7 +34,7 @@ type trustStub struct {
 	paths map[string]bool
 }
 
-func (t *trustStub) Name() string                    { return extmodule.TrustModuleName }
+func (t *trustStub) Name() string                     { return extmodule.TrustModuleName }
 func (t *trustStub) Init(*application.Services) error { return nil }
 func (t *trustStub) Recover(context.Context) error    { return nil }
 func (t *trustStub) Close(context.Context) error      { return nil }
