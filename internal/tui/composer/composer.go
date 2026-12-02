@@ -216,6 +216,14 @@ func (m *Model) SetSession(id string) {
 	m.loadDrafts()
 }
 
+// SetSessionPrompts sets Options.SessionPrompts (the attached session's
+// prompts, merged into history).
+func (m *Model) SetSessionPrompts(fn func() []HistoryEntry) { m.opts.SessionPrompts = fn }
+
+// SetShellCheck sets Options.ShellUnavailable (why "!" shell mode cannot
+// run now; "" when it can).
+func (m *Model) SetShellCheck(fn func() string) { m.opts.ShellUnavailable = fn }
+
 // SetPlaceholder sets the dim text shown when the draft is empty.
 func (m *Model) SetPlaceholder(s string) { m.placeholder = s }
 
