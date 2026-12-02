@@ -96,7 +96,14 @@ func (m *Model) mouseDown(x, y int) tea.Cmd {
 	p, ok := m.tr.PointAt(x, y)
 	m.tr.ClearSelection()
 	if !ok {
+		// Overlays act on press: the pill and the sticky header.
 		d.active = false
+		switch m.tr.HitTest(y).Kind {
+		case transcript.HitPill:
+			m.tr.Bottom()
+		case transcript.HitSticky:
+			m.tr.JumpToSticky()
+		}
 		return nil
 	}
 	*d = dragState{active: true, from: p, x: x, y: y, lastAt: d.lastAt, lastX: x, lastY: y, clickCount: d.clickCount}
@@ -144,16 +151,8 @@ func (m *Model) mouseUp(x, y int) tea.Cmd {
 		return nil
 	}
 	// A plain click.
-	h := m.tr.HitTest(y)
-	switch h.Kind {
-	case transcript.HitPill:
-		m.tr.Bottom()
-	case transcript.HitSticky:
-		m.tr.JumpToSticky()
-	case transcript.HitBlock:
-		if h.Collapsible {
-			m.tr.Toggle(h.Key)
-		}
+	if h := m.tr.HitTest(y); h.Kind == transcript.HitBlock && h.Collapsible {
+		m.tr.Toggle(h.Key)
 	}
 	return nil
 }
