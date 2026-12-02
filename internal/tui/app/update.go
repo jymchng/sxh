@@ -81,7 +81,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if m.quiting {
 		return m, cmd
 	}
-	return m, tea.Batch(cmd, m.arm())
+	return m, tea.Batch(cmd, m.runUpdateHooks(msg), m.arm())
 }
 
 // quitMsg ends the program after cleanup.
