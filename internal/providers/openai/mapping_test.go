@@ -171,7 +171,7 @@ data: [DONE]
 
 func TestOpenAIReasoningEffortOnlyWhenSet(t *testing.T) {
 	fixture := "data: {\"choices\":[{\"delta\":{\"content\":\"x\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n"
-	for effort, want := range map[string]any{"": nil, "low": "low", "medium": "medium", "high": "high", "max": "high"} {
+	for effort, want := range map[string]any{"": nil, "low": "low", "medium": "medium", "high": "high", "xhigh": "xhigh", "max": "xhigh"} {
 		var body map[string]any
 		srv := serveSSE(t, fixture, &body)
 		runStream(t, srv, userReq(effort))

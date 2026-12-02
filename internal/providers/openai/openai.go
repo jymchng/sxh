@@ -22,6 +22,10 @@ type Options struct {
 	Model   string        // default model when Request.Model is empty
 	Timeout time.Duration // request timeout (0 = none beyond ctx)
 	Client  *http.Client  // optional override (tests)
+	// EffortMap overrides the reasoning_effort value sent for an effort
+	// level (e.g. {"xhigh": "high"} for endpoints that reject xhigh). A
+	// level mapped to "" sends no reasoning_effort.
+	EffortMap map[string]string
 }
 
 // Adapter is the OpenAI-compatible provider.
@@ -31,6 +35,7 @@ type Adapter struct {
 	apiKey  string
 	model   string
 	client  *http.Client
+	effort  map[string]string
 }
 
 // New builds an adapter.
@@ -50,7 +55,7 @@ func New(opts Options) *Adapter {
 	if opts.Timeout > 0 {
 		client = &http.Client{Timeout: opts.Timeout}
 	}
-	return &Adapter{name: name, baseURL: base, apiKey: opts.APIKey, model: opts.Model, client: client}
+	return &Adapter{name: name, baseURL: base, apiKey: opts.APIKey, model: opts.Model, client: client, effort: opts.EffortMap}
 }
 
 // Name implements providers.Provider.
@@ -90,13 +95,20 @@ type chatRequest struct {
 	ReasoningEffort string `json:"reasoning_effort,omitempty"`
 }
 
-// reasoningEffort maps the neutral effort onto OpenAI's reasoning_effort
-// ("max" has no OpenAI equivalent and becomes "high"; other values pass
-// through, validation happens upstream).
-func reasoningEffort(effort string) string {
+// reasoningEffort maps the neutral effort onto OpenAI's reasoning_effort:
+// low, medium, high and xhigh pass through and "max" (no OpenAI
+// equivalent) becomes "xhigh". Options.EffortMap overrides per level.
+// Validation happens upstream; unknown values pass through.
+func (a *Adapter) reasoningEffort(effort string) string {
 	e := strings.ToLower(strings.TrimSpace(effort))
-	if e == "max" {
-		return "high"
+	if e == "" {
+		return ""
+	}
+	if v, ok := a.effort[e]; ok {
+		return v
+	}
+	if e == providers.EffortMax {
+		return providers.EffortXHigh
 	}
 	return e
 }
@@ -138,7 +150,7 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 		Stream:          true,
 		MaxTokens:       req.MaxTokens,
 		Temperature:     req.Temperature,
-		ReasoningEffort: reasoningEffort(req.Effort),
+		ReasoningEffort: a.reasoningEffort(req.Effort),
 	}
 	body.StreamOptions = &struct {
 		IncludeUsage bool `json:"include_usage"`
@@ -219,6 +231,7 @@ type responseStream struct {
 
 	text         strings.Builder
 	calls        map[int]*openToolCall
+	started      map[int]bool // EventToolUseStart emitted per call index
 	usage        *providers.Usage
 	finishReason string // last non-empty finish_reason (raw)
 	done         bool
@@ -228,10 +241,11 @@ type responseStream struct {
 
 func newResponseStream(name string, body io.ReadCloser) *responseStream {
 	return &responseStream{
-		name:   name,
-		sse:    providers.NewSSE(body),
-		closer: body,
-		calls:  map[int]*openToolCall{},
+		name:    name,
+		sse:     providers.NewSSE(body),
+		closer:  body,
+		calls:   map[int]*openToolCall{},
+		started: map[int]bool{},
 	}
 }
 
@@ -354,6 +368,12 @@ func (s *responseStream) Next(ctx context.Context) (providers.StreamEvent, error
 				}
 				if tc.Function.Name != "" {
 					slot.Function.Name = tc.Function.Name
+				}
+				if !s.started[tc.Index] && slot.ID != "" && slot.Function.Name != "" {
+					s.started[tc.Index] = true
+					s.pending = append(s.pending, providers.StreamEvent{
+						Kind: providers.EventToolUseStart, CallID: slot.ID, ToolName: slot.Function.Name,
+					})
 				}
 				slot.Function.Arguments += tc.Function.Arguments
 			}

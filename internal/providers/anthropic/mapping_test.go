@@ -233,12 +233,12 @@ data: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text
 	}
 }
 
-func TestAnthropicEffortNotSentInPhase0(t *testing.T) {
+func TestAnthropicNoEffortSendsNoThinking(t *testing.T) {
 	var body map[string]any
-	runStream(t, serveSSE(t, stopFixture("end_turn"), &body), userReq("high"))
-	for _, k := range []string{"thinking", "reasoning_effort", "effort"} {
+	runStream(t, serveSSE(t, stopFixture("end_turn"), &body), userReq(""))
+	for _, k := range []string{"thinking", "output_config", "reasoning_effort", "effort"} {
 		if _, ok := body[k]; ok {
-			t.Fatalf("Phase 0 must not send %q: %v", k, body)
+			t.Fatalf("no effort must send no %q: %v", k, body)
 		}
 	}
 }
