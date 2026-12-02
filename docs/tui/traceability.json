@@ -766,10 +766,10 @@
     "tests": "internal/agents/messaging_l3_test.go:TestMessageRefusals, internal/agents/messaging_l3_test.go:TestSendMessageIdempotency, internal/agents/messaging_l3_test.go:TestIdleWakeAndDefaults"
   },
   "MSG-03": {
-    "impl": "DeliverAtBoundary behind the boundaryDeliverer interface, interim BeforeModelCall re-insert until BE-B's AtToolRoundBoundary; wake start / resume; follow-up wake after the last model call",
+    "impl": "DeliverAtBoundary as the agents module's AtToolRoundBoundary loop hook (after core steering: steered input first, then messages; persisted before injection); wake start / resume; follow-up wake after the last model call",
     "notes": "Exactly once, in order, after all tool results of a round; idle recipients start a turn when wake is set (tool default on, method default off: owner decision); messages stay queued over restarts. Gap: a parent waiting in a foreground task reads the message only when the task returns.",
     "status": "partial",
-    "tests": "internal/agents/messaging_l3_test.go:TestMessageDeliveredAtToolRoundBoundary, internal/agents/messaging_l3_test.go:TestIdleWakeAndDefaults, internal/agents/messaging_l3_test.go:TestWakeFollowUpAfterLastModelCall, internal/agents/subagents_l3_test.go:TestRestartReportsInterruptedAndStartsNothing, internal/agents/messaging_l3_test.go:TestMessageIsNeverConsent"
+    "tests": "internal/agents/messaging_l3_test.go:TestMessageDeliveredAtToolRoundBoundary, internal/agents/messaging_l3_test.go:TestIdleWakeAndDefaults, internal/agents/messaging_l3_test.go:TestWakeFollowUpAfterLastModelCall, internal/agents/subagents_l3_test.go:TestRestartReportsInterruptedAndStartsNothing, internal/agents/messaging_l3_test.go:TestMessageIsNeverConsent, internal/agents/messaging_l3_test.go:TestSteeringPrecedesMessagesAtBoundary"
   },
   "MSG-04": {
     "impl": "run.stopped_by=client on agent.cancel/turn.cancel; target_stopped refusal unless wake is explicit; cleared by the next run; a cascade stop is not a human stop",

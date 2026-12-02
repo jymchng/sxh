@@ -100,8 +100,6 @@ type AgentsModule struct {
 	// last client input (loop guard; in memory: a restart starts no
 	// turns, so it also ends every chain).
 	hops map[string]int
-
-	inj *interimInjector
 }
 
 type lineageInfo struct {
@@ -140,7 +138,6 @@ func (m *AgentsModule) Init(s *Services) error {
 	m.turnTokens = map[string]int64{}
 	m.wakeLocks = map[string]*sync.Mutex{}
 	m.hops = map[string]int{}
-	m.inj = newInterimInjector()
 
 	s.RegisterToolProvider(m.toolProvider)
 	s.RegisterTurnStartHook(m.onTurnStart)
@@ -154,9 +151,8 @@ func (m *AgentsModule) Init(s *Services) error {
 		ToolFilters: []agent.ToolFilter{m.filterTools},
 		ItemMappers: map[conversation.ItemType]agent.ItemMapper{conversation.InboundMessage: mapInboundMessage},
 	}
-	// Message delivery at tool-round boundaries. Interim adapter until
-	// the loop's AtToolRoundBoundary hook lands (see interimInjector).
-	m.inj.install(hooks, m)
+	// Message delivery at tool-round boundaries (after core steering).
+	hooks.AtToolRoundBoundary = []agent.RoundBoundaryHook{m.atBoundary}
 	s.AddHooks(hooks)
 
 	for _, typ := range []string{event.TurnCompleted, event.TurnFailed, event.TurnCancelled, event.TurnInterrupted} {

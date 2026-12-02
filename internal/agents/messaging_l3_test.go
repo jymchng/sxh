@@ -108,6 +108,61 @@ func TestMessageDeliveredAtToolRoundBoundary(t *testing.T) {
 // from sender is in msgs and that it follows the tool result of the
 // preceding tool call (the tool_use message is immediately followed by
 // its tool result).
+// At one tool-round boundary the core steering hook runs before the
+// agents module's delivery hook: the next request carries the tool
+// result, then the steered input, then the framed message.
+func TestSteeringPrecedesMessagesAtBoundary(t *testing.T) {
+	h := start(t)
+	if err := os.WriteFile(filepath.Join(h.ws, "notes.txt"), []byte("notes"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	readArgs, _ := json.Marshal(map[string]any{"path": "notes.txt"})
+	h.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{
+		{Name: "work", Match: "^work$", Steps: []fake.ScriptStep{
+			{ToolCalls: []fake.ToolCall{{ID: "r1", Name: "read_file", Args: readArgs}}, Hold: "steer-hold"},
+		}},
+		{Name: "inbox", Match: "please also check", Steps: []fake.ScriptStep{text("both seen")}},
+	}})
+	recv := h.session("recv", "controller")
+	tid := h.submit(recv, "work")
+	ctx, cancel := context.WithTimeout(h.ctx, 15*time.Second)
+	defer cancel()
+	if err := h.d.Fake().WaitHeld(ctx, "steer-hold"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.c.SendMessage(h.ctx, recv, "please also check X", client.SendMessageOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.c.TurnSteer(h.ctx, recv, tid, "STEERED NOTE", ""); err != nil {
+		t.Fatal(err)
+	}
+	h.d.Fake().Release("steer-hold")
+	h.waitTurn(recv, tid, "COMPLETED")
+
+	req := h.d.Fake().RequestsFor("inbox")
+	if len(req) != 1 {
+		t.Fatalf("inbox requests = %d", len(req))
+	}
+	msgs := req[0].Messages
+	useAt := -1
+	for i, m := range msgs {
+		for _, b := range m.Blocks {
+			if _, ok := b.(providers.ToolUseBlock); ok {
+				useAt = i
+			}
+		}
+	}
+	if useAt < 0 || len(msgs) != useAt+4 {
+		t.Fatalf("tool_use at %d of %d messages", useAt, len(msgs))
+	}
+	if !strings.Contains(toolResultText(msgs[useAt+1]), "notes") ||
+		msgs[useAt+2].Text() != "STEERED NOTE" ||
+		!strings.Contains(msgs[useAt+3].Text(), "<agent_message") || !strings.Contains(msgs[useAt+3].Text(), "please also check X") {
+		t.Fatalf("boundary order: result %q, then %q, then %q",
+			toolResultText(msgs[useAt+1]), msgs[useAt+2].Text(), msgs[useAt+3].Text())
+	}
+}
+
 func assertFramedAfterToolResult(t *testing.T, msgs []providers.Message, sender string) {
 	t.Helper()
 	useAt, framedAt, count := -1, -1, 0

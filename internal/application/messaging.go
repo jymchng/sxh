@@ -11,7 +11,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -532,15 +531,6 @@ func (m *AgentsModule) listFromTool(ctx context.Context) (tools.Result, error) {
 
 // ---- delivery ----
 
-// boundaryDeliverer delivers a session's pending messages at a
-// tool-round boundary and returns the provider messages to inject. Its
-// result is persisted (inbound_message items) before it returns.
-type boundaryDeliverer interface {
-	DeliverAtBoundary(ctx context.Context, sessionID, turnID string) ([]providers.Message, error)
-}
-
-var _ boundaryDeliverer = (*AgentsModule)(nil)
-
 // inboundContent is the content of an inbound_message item.
 type inboundContent struct {
 	MessageID     string `json:"message_id"`
@@ -553,9 +543,9 @@ type inboundContent struct {
 
 // DeliverAtBoundary moves a session's pending messages to delivered, one
 // transaction each (compare-and-set on the row, the inbound_message item,
-// message.delivered and message.created), in send order. It is called
-// before a model call, i.e. after every tool result of the previous
-// round: never between a tool call and its result. Errors are logged and
+// message.delivered and message.created), in send order. It runs at a
+// tool-round boundary (atBoundary): after every tool result of the
+// previous round is stored, never between a tool call and its result. Errors are logged and
 // leave the messages pending (a delivery problem never fails the turn).
 func (m *AgentsModule) DeliverAtBoundary(ctx context.Context, sessionID, turnID string) ([]providers.Message, error) {
 	pending, err := m.msgs.PendingForTx(ctx, m.s.db.SQL(), sessionID)
@@ -641,76 +631,13 @@ func mapInboundMessage(it conversation.Item) ([]providers.Message, bool) {
 	return []providers.Message{frameMessage(c)}, true
 }
 
-// interimInjector delivers messages through BeforeModelCall until the
-// loop's AtToolRoundBoundary hook is available (BE-B). The loop does not
-// keep messages a hook adds to one request, so the injector remembers
-// what it delivered during a turn, with the position in the loop's own
-// message list, and re-inserts it into every later request of the turn.
-// The delivered messages are persisted, so a history rebuild (next turn)
-// contains them at the same place.
-//
-// Switch-over: register m.DeliverAtBoundary as an AtToolRoundBoundary
-// hook and drop this type.
-type interimInjector struct {
-	mu    sync.Mutex
-	turns map[string][]injection
-}
-
-type injection struct {
-	at   int // number of loop messages before the injected ones
-	msgs []providers.Message
-}
-
-func newInterimInjector() *interimInjector {
-	return &interimInjector{turns: map[string][]injection{}}
-}
-
-func (ii *interimInjector) install(h *agent.Hooks, d boundaryDeliverer) {
-	h.BeforeModelCall = append(h.BeforeModelCall, func(ctx context.Context, cs *agent.CallState) error {
-		base := cs.Request.Messages
-		fresh, _ := d.DeliverAtBoundary(ctx, cs.SessionID, cs.TurnID)
-		ii.mu.Lock()
-		list := ii.turns[cs.TurnID]
-		if len(fresh) > 0 {
-			list = append(list, injection{at: len(base), msgs: fresh})
-			ii.turns[cs.TurnID] = list
-		}
-		list = append([]injection(nil), list...)
-		ii.mu.Unlock()
-		if len(list) > 0 {
-			cs.Request.Messages = weave(base, list)
-		}
-		return nil
-	})
-	h.OnTurnEnd = append(h.OnTurnEnd, func(_ context.Context, end agent.TurnEnd) {
-		ii.mu.Lock()
-		delete(ii.turns, end.TurnID)
-		ii.mu.Unlock()
-	})
-}
-
-// weave inserts the injections into the loop's messages at their
-// recorded positions.
-func weave(base []providers.Message, list []injection) []providers.Message {
-	sort.SliceStable(list, func(i, j int) bool { return list[i].at < list[j].at })
-	n := len(base)
-	for _, in := range list {
-		n += len(in.msgs)
-	}
-	out := make([]providers.Message, 0, n)
-	idx := 0
-	for _, in := range list {
-		at := in.at
-		if at > len(base) {
-			at = len(base)
-		}
-		if at > idx {
-			out = append(out, base[idx:at]...)
-			idx = at
-		}
-		out = append(out, in.msgs...)
-	}
-	return append(out, base[idx:]...)
+// atBoundary is the module's AtToolRoundBoundary hook. Module hooks run
+// after the core steering hook, so at a boundary steered input comes
+// first, then messages. DeliverAtBoundary persists each message as an
+// inbound_message item before it is returned, as the hook contract
+// requires (a history rebuild after compaction keeps them).
+func (m *AgentsModule) atBoundary(ctx context.Context, cs *agent.CallState) ([]providers.Message, error) {
+	return m.DeliverAtBoundary(ctx, cs.SessionID, cs.TurnID)
 }
 
 // onArchived fails the pending messages of an archived session.

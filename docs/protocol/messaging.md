@@ -208,12 +208,13 @@ at most once, including across a crash; an interrupted turn leaves undelivered
 messages `pending` for the next turn. Messages are delivered in send order
 (`created_at`, then id) and are not coalesced.
 
-Implementation note: delivery runs behind a small interface
-(`DeliverAtBoundary(session, turn) → provider messages`). Until the loop's
-`AtToolRoundBoundary` hook lands (BE-B), it runs as a `BeforeModelCall` hook
-that persists the items and re-inserts them at their position in every later
-request of the turn; a later turn rebuilds them from the stored items. The
-observable contract above is the same for both.
+Implementation note: delivery is the agents module's `AtToolRoundBoundary`
+loop hook. It runs before every provider call, after the previous round's tool
+results are stored (on the first call, after the turn input), and after the
+core steering hook: at one boundary, steered input (`turn.steer`) comes first,
+then messages. The delivered messages stay in the loop's running conversation
+for the rest of the turn, and because they are persisted first, a history
+rebuild (compaction, a later turn) contains them at the same place.
 
 A turn started by a message has this fixed input (a `user_message` item of a
 turn whose `source` is `message`), followed by the `inbound_message` items:
