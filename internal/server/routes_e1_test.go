@@ -392,7 +392,7 @@ func TestE1ToolBackgroundPromotesARunningShellCall(t *testing.T) {
 	e.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{{
 		Name: "bg", Match: "^long job",
 		Steps: []fake.ScriptStep{
-			{ToolCalls: []fake.ToolCall{toolCall("call_bg1", "execute_shell", map[string]any{"command": "echo started; sleep 1.5; echo finished"})}},
+			{ToolCalls: []fake.ToolCall{toolCall("call_bg1", "execute_shell", map[string]any{"command": "echo started; sleep 2.5; echo finished"})}},
 			{Text: []string{"moved on"}},
 		},
 	}}})

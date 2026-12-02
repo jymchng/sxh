@@ -92,13 +92,15 @@ func TestE1MonitorFilterAndDeadline(t *testing.T) {
 		"pattern": "NEVER", "deadline_seconds": 1,
 	})))
 	e.submit("watch quietly")
-	// Lines that do not match start no turn.
-	e.assertQuiet(500*time.Millisecond, "unmatched lines")
 	m := e.waitMonitor("expired")
-	if m.EndReason != "expired" || m.FiredCount != 0 {
+	if m.EndReason != "expired" || m.FiredCount != 0 || m.LineCount != 0 {
 		t.Fatalf("expired monitor: %+v", m)
 	}
 	e.waitSourceTurn("monitor", m.ID, "Monitor expired", "Its command was stopped")
+	// Lines that do not match started no turn: the expiry is the only one.
+	if mt := e.turnsFrom("monitor"); len(mt) != 1 || strings.Contains(mt[0].Input, "tick") {
+		t.Fatalf("monitor turns: %d", len(mt))
+	}
 	p, err := e.c.ProcessGet(context.Background(), m.ProcessID)
 	if err != nil || p.Running() || p.StartedBy != "monitor" {
 		t.Fatalf("the monitor's command: %+v %v", p, err)
@@ -350,13 +352,19 @@ func TestE1GoalClearByUser(t *testing.T) {
 func TestE1RestartNeverStartsATurn(t *testing.T) {
 	// "leave" keeps the process and its "running" row across the stop,
 	// as after a crash.
-	e := startE1(t, func(c *config.Config) { c.Processes.Shutdown = "leave" })
+	e := startE1(t, func(c *config.Config) {
+		c.Processes.Shutdown = "leave"
+		// The one-shot below never fires in the first run: it comes due
+		// while the daemon is down (a refused run at shutdown is covered
+		// by the scheduler's unit tests).
+		c.Schedules.Tick = config.Duration(time.Hour)
+	})
 	ctx := context.Background()
 	p, err := e.c.ProcessStart(ctx, e.sid, "sleep 30", client.ProcessStartOptions{Name: "srv", NotifyOnExit: true})
 	if err != nil {
 		t.Fatal(err)
 	}
-	once, err := e.c.ScheduleCreate(ctx, e.sid, "later", client.ScheduleCreateOptions{DelayMS: 400})
+	once, err := e.c.ScheduleCreate(ctx, e.sid, "later", client.ScheduleCreateOptions{DelayMS: 300})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -385,7 +393,9 @@ func TestE1RestartNeverStartsATurn(t *testing.T) {
 	})
 
 	e.d.Stop()
-	time.Sleep(700 * time.Millisecond) // the one-shot comes due while down
+	if wait := time.Until(once.NextRunAt.Add(100 * time.Millisecond)); wait > 0 {
+		time.Sleep(wait) // the one-shot comes due while the daemon is down
+	}
 	e.d.Restart(t)
 	e.reconnect()
 
