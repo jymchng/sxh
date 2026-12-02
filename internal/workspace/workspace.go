@@ -35,6 +35,9 @@ type TextHit struct {
 // Workspace is the file view of one session.
 type Workspace struct {
 	root string
+	// extra are additional canonical roots (see roots.go); absolute paths
+	// inside them pass Resolve.
+	extra []string
 }
 
 // New validates and wraps root (created if missing).
@@ -82,15 +85,14 @@ func (w *Workspace) Resolve(p string) (string, error) {
 	} else {
 		joined = filepath.Clean(filepath.Join(w.root, p))
 	}
-	rel, err := filepath.Rel(w.root, joined)
-	if err != nil || strings.HasPrefix(rel, "..") || rel == ".." {
+	if !w.containsAny(joined) {
 		return "", fmt.Errorf("workspace: path %q escapes workspace root %q", p, w.root)
 	}
 	// Symlink containment: evaluate the nearest existing ancestor.
 	cur := joined
 	for {
 		if real, err := filepath.EvalSymlinks(cur); err == nil {
-			if !w.contains(real) {
+			if !w.containsAny(real) {
 				return "", fmt.Errorf("workspace: path %q resolves outside the workspace", p)
 			}
 			break
@@ -334,7 +336,10 @@ func truncate(s string, n int) string {
 }
 
 func entryOf(root, full string, info os.FileInfo) Entry {
-	rel, _ := filepath.Rel(root, full)
+	rel, err := filepath.Rel(root, full)
+	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		rel = full // an entry of an additional root is named by its absolute path
+	}
 	return Entry{
 		Name:    info.Name(),
 		Path:    filepath.ToSlash(rel),
