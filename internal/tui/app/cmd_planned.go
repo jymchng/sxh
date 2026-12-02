@@ -10,8 +10,6 @@ func init() {
 	planned := []commands.Command{
 		{Name: "permissions", Description: "Manage allow, ask and deny rules", Gate: "permission_grants"},
 		{Name: "plan", Description: "Enter plan mode", Gate: "permission_modes"},
-		{Name: "export", ArgHint: "[file]", Description: "Export the conversation", Gate: "export"},
-		{Name: "copy", Description: "Copy the last reply to the clipboard", Requires: "coming soon"},
 		{Name: "tasks", Aliases: []string{"bashes"}, Description: "Show background tasks", Gate: "processes"},
 		{Name: "agents", Description: "Show sub-agents", Gate: "subagents"},
 		{Name: "todos", Description: "Show the todo list", Gate: "todos"},

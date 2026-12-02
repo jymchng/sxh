@@ -30,7 +30,7 @@
 [38;5;246m  /compact                           Free up context by summarising the conversation so far (needs sxhd compaction supp…[m
   /config                            Open settings, or set sxh-tui settings directly
 [38;5;246m  /context                           Show context usage (needs sxhd context support)[m
-[38;5;246m  /copy                              Copy the last reply to the clipboard (coming soon)[m
+  /copy                              Copy the last reply (or the Nth-latest) to the clipboard
 [38;5;246m  /resume                            Resume another session (picker without an argument) (needs sxhd session_list suppo…[m
 [38;5;246m  /rewind                            Restore the conversation and/or code to an earlier point (needs sxhd rewind suppor…[m
 [38;5;246m  /usage                             Show token usage and cost for this session (needs sxhd usage support)[m
