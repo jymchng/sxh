@@ -21,6 +21,10 @@ type ShellConfig struct {
 	Timeout        time.Duration
 	MaxOutputBytes int64
 	ExtraEnv       []string
+	// Runner runs execute_shell through the daemon's process manager
+	// (promotable foreground runs, run_in_background). nil runs the
+	// command directly and offers no run_in_background.
+	Runner ShellRunner
 }
 
 // DefaultShellConfig matches the documented daemon defaults.

@@ -22,6 +22,23 @@ type extensions struct {
 	createChecks  []SessionCreateCheck
 	turnStart     []TurnStartHook
 	hooks         *agent.Hooks
+	shellRunner   builtin.ShellRunner
+	runners       map[string]TurnRunner // turn kind -> runner (turnkinds.go)
+}
+
+// SetShellRunner installs the runner execute_shell uses for every
+// session registry built afterwards (the process manager: promotable
+// foreground runs and run_in_background). nil restores direct runs.
+func (s *Services) SetShellRunner(r builtin.ShellRunner) {
+	s.ext.mu.Lock()
+	defer s.ext.mu.Unlock()
+	s.ext.shellRunner = r
+}
+
+func (s *Services) shellRunner() builtin.ShellRunner {
+	s.ext.mu.RLock()
+	defer s.ext.mu.RUnlock()
+	return s.ext.shellRunner
 }
 
 // RegisterToolProvider adds a per-daemon tool provider: its tools join

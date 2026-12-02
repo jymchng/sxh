@@ -1,0 +1,49 @@
+package event
+
+// Turn control, streaming and history events (BE-B). Payloads are
+// documented in docs/protocol/turns.md and docs/protocol/history.md.
+
+// Durable events.
+const (
+	// TurnSteerAccepted reports a turn.steer input stored for a running
+	// turn. Payload: {session_id, turn_id, input_id, input, by}.
+	TurnSteerAccepted = "turn.steer_accepted"
+	// TurnSteered reports a steering input injected into its turn as a
+	// user_message item. Payload: {session_id, turn_id, input_id, item_id,
+	// iteration}.
+	TurnSteered = "turn.steered"
+
+	// SessionCompacted reports a stored compaction. Payload: {session_id,
+	// turn_id, item_id, from_seq, through_seq, tokens_before,
+	// tokens_after, tokens_estimated, automatic, scope}.
+	SessionCompacted = "session.compacted"
+	// SessionForked is appended to both the source session and the fork.
+	// Payload: {session_id, parent_session_id, fork_session_id,
+	// at_turn_id, through_seq, items_copied, name}.
+	SessionForked = "session.forked"
+	// SessionRewound reports a rewind. Payload: {session_id, rewind_id,
+	// to_turn_id, position, mode, boundary_seq, items_hidden,
+	// files: [{path, action, reason?}], not_restorable, by}.
+	SessionRewound = "session.rewound"
+	// SessionUnrewound reports that a rewind's hidden items are visible
+	// again. Payload: {session_id, rewind_id, items_restored, by}.
+	SessionUnrewound = "session.unrewound"
+)
+
+// Ephemeral events.
+const (
+	// ToolStarted announces a tool call of a model response before it is
+	// persisted or executed. Payload: {turn_id, iteration, item_id,
+	// call_id, name, index}.
+	ToolStarted = "tool.started"
+	// SessionCompacting reports compaction progress. Payload:
+	// {session_id, turn_id, automatic, phase: started|failed, error?}.
+	SessionCompacting = "session.compacting"
+	// SideQueryDelta streams the answer of a session.side_query. Payload:
+	// {query_id, client_id, delta}.
+	SideQueryDelta = "side_query.delta"
+)
+
+func init() {
+	RegisterEphemeral(ToolStarted, SessionCompacting, SideQueryDelta)
+}

@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/sxh-io/sxh/internal/config"
+	"github.com/sxh-io/sxh/internal/tui/app"
 )
 
 // tuiConfig is $XDG_CONFIG_HOME/sxh/tui.json (D21). Every field is
@@ -23,14 +24,28 @@ type tuiConfig struct {
 	Mouse        *bool  `json:"mouse"`
 	Title        *bool  `json:"title"`
 	Socket       string `json:"socket"`
+	// ApprovalNotify alerts when a request waits for a decision: off
+	// (default, D14), bell, osc9 or osc777. ApprovalTitleBadge prefixes
+	// the window title with the number of waiting requests.
+	ApprovalNotify     string `json:"approvalNotify"`
+	ApprovalTitleBadge bool   `json:"approvalTitleBadge"`
 
 	// Terminal integration (TUI-6).
-	Notifications      string `json:"notifications"`      // none (default) | bell | osc9 | osc777 | auto (D14)
+	TurnNotify         string `json:"turnNotify"`         // turn finished while unfocused: none (default) | bell | osc9 | osc777 | auto (D14)
 	Progress           *bool  `json:"progress"`           // OSC 9;4 while a turn runs (default on where supported)
 	CopyOnSelect       *bool  `json:"copyOnSelect"`       // copy a mouse selection on release (default on)
 	SyntaxHighlighting *bool  `json:"syntaxHighlighting"` // code highlighting (default on)
 	FocusView          bool   `json:"focusView"`          // /focus, persisted
 	HighContrast       bool   `json:"highContrast"`       // stronger dim text and rules
+}
+
+// notify is the D14 alert configuration (an unknown mode is off).
+func (c tuiConfig) notify() app.NotifyOptions {
+	mode, err := app.ParseNotifyMode(c.ApprovalNotify)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "sxh-tui: warning: tui.json:", err)
+	}
+	return app.NotifyOptions{Mode: mode, TitleBadge: c.ApprovalTitleBadge}
 }
 
 func configHome() string {

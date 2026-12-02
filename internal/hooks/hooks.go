@@ -292,9 +292,12 @@ func (r *Runner) Run(ctx context.Context, h Hook, dir string, payload Payload) O
 	stderr := &capBuffer{max: maxOutput}
 	cmd.Stdout, cmd.Stderr = stdout, stderr
 	// Own process group so a timeout kills the whole tree; WaitDelay
-	// stops Wait from hanging on pipes inherited by grandchildren.
+	// stops Wait from hanging on pipes inherited by grandchildren. It is
+	// also how long Wait lets the output copiers drain after the hook
+	// exits, so it must not be short: under load a 500ms window lost the
+	// stderr reason of an exit-2 block.
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	cmd.WaitDelay = 500 * time.Millisecond
+	cmd.WaitDelay = 2 * time.Second
 
 	start := time.Now()
 	if err := cmd.Start(); err != nil {

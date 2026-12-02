@@ -62,11 +62,19 @@ type Config struct {
 	Agents    Agents    `json:"agents"`
 	Workspace Workspace `json:"workspace"`
 	Debug     Debug     `json:"debug"`
+	// History configures compaction, context accounting, file snapshots
+	// and tool-output tails (config/history.go).
+	History History `json:"history"`
 
 	Instructions Instructions `json:"instructions"`
 	Memory       Memory       `json:"memory"`
 	// Extensions configures the on-disk extension scopes (config/extensions.go).
 	Extensions Extensions `json:"extensions"`
+	// Background processes, monitors, schedules and goals (config/procs.go).
+	Processes Processes `json:"processes"`
+	Monitors  Monitors  `json:"monitors"`
+	Schedules Schedules `json:"schedules"`
+	Goals     Goals     `json:"goals"`
 }
 
 // Database configures the SQLite control-plane store.

@@ -1,0 +1,24 @@
+[38;5;179m ▀▀▄   █   █▀▀▄[m  [38;5;246m~/src/calc[m
+[38;5;179m▀▀▀  ▄▀ ▀▄ ▀  ▀[m
+
+
+[48;5;237m❯ add a mod() function to calc.py next to div(), then run the tests             [m
+
+  [38;5;246mRead 1 file (ctrl+o to expand)[m
+
+[38;5;231m●[m I'll add [38;5;153mmod()[m directly under [38;5;153mdiv()[m with the same zero check.
+
+[38;5;244m────────────────────────────────────────────────────────────────────────────────[m
+ [38;5;153m☐ Filename[m
+
+Should I name the file gamma.txt or delta.txt?
+
+[38;5;153m❯[m [38;5;246m1. [m[38;5;153mgamma.txt[m
+[38;5;246m     Use gamma.txt as the filename.[m
+  [38;5;246m2. [mdelta.txt
+[38;5;246m     Use delta.txt as the filename.[m
+  [38;5;246m3. [mType something.
+[38;5;244m────────────────────────────────────────────────────────────────────────────────[m
+  [38;5;246m4. [mChat about this
+
+[38;5;246mEnter to select · ↑/↓ to navigate · Esc to cancel[m

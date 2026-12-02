@@ -218,10 +218,19 @@ func (a *sessionActor) startTurn(ctx context.Context, tr *turn.Turn, insert bool
 
 	// Turn-start hooks run before anything of the turn is persisted. A
 	// block or a hook error ends the turn (which also drains the queue).
-	decision, herr := a.svc.runTurnStartHooks(ctx, TurnStart{
-		SessionID: tr.SessionID, TurnID: tr.ID, WorkspacePath: sess.WorkspacePath,
-		Input: tr.Input, Source: tr.Metadata["source"], Meta: tr.Metadata,
-	})
+	// Turns of another kind (compaction, ...) carry no user prompt: they
+	// run no prompt hooks and write no user_message.
+	agentTurn := tr.Kind() == turn.KindAgent
+	var (
+		decision TurnStartDecision
+		herr     error
+	)
+	if agentTurn {
+		decision, herr = a.svc.runTurnStartHooks(ctx, TurnStart{
+			SessionID: tr.SessionID, TurnID: tr.ID, WorkspacePath: sess.WorkspacePath,
+			Input: tr.Input, Source: tr.Metadata["source"], Meta: tr.Metadata,
+		})
+	}
 	switch {
 	case herr != nil:
 		return a.finishTurn(ctx, msgFinishTurn{TurnID: tr.ID, Status: turn.Failed, Err: "turn start hook: " + herr.Error()})
@@ -240,9 +249,11 @@ func (a *sessionActor) startTurn(ctx context.Context, tr *turn.Turn, insert bool
 	tr.ExecutionID = tr.ID
 	sess.CurrentTurnID = tr.ID
 
-	item, err := userItemFor(tr)
-	if err != nil {
-		return err
+	var item *conversation.Item
+	if agentTurn {
+		if item, err = userItemFor(tr); err != nil {
+			return err
+		}
 	}
 	var ctxItem *conversation.Item
 	if decision.AdditionalContext != "" {
@@ -258,6 +269,7 @@ func (a *sessionActor) startTurn(ctx context.Context, tr *turn.Turn, insert bool
 	if src := tr.Metadata["source"]; src != "" {
 		started["source"] = src
 	}
+	kindStartedFields(tr, started)
 	if _, err = a.svc.events.Commit(ctx, sess.ID, func(tx *sqlTx) error {
 		if insert {
 			if err := a.svc.repos.Turns.InsertTx(ctx, tx, tr); err != nil {
@@ -266,8 +278,10 @@ func (a *sessionActor) startTurn(ctx context.Context, tr *turn.Turn, insert bool
 		} else if err := a.svc.repos.Turns.UpdateTx(ctx, tx, tr); err != nil {
 			return err
 		}
-		if err := a.svc.repos.Items.AppendTx(ctx, tx, item); err != nil {
-			return err
+		if item != nil {
+			if err := a.svc.repos.Items.AppendTx(ctx, tx, item); err != nil {
+				return err
+			}
 		}
 		if ctxItem != nil {
 			if err := a.svc.repos.Items.AppendTx(ctx, tx, ctxItem); err != nil {
@@ -287,9 +301,9 @@ func (a *sessionActor) startTurn(ctx context.Context, tr *turn.Turn, insert bool
 
 // startEvents lists the durable events of a turn start, in order.
 func startEvents(tr *turn.Turn, item, ctxItem *conversation.Item, started map[string]any, status Event) []Event {
-	evs := []Event{
-		evm(event.TurnStarted, started),
-		evm(event.MessageCreated, map[string]any{"item_id": item.ID, "turn_id": tr.ID, "type": string(item.Type)}),
+	evs := []Event{evm(event.TurnStarted, started)}
+	if item != nil {
+		evs = append(evs, evm(event.MessageCreated, map[string]any{"item_id": item.ID, "turn_id": tr.ID, "type": string(item.Type)}))
 	}
 	if ctxItem != nil {
 		evs = append(evs, evm(event.MessageCreated, map[string]any{"item_id": ctxItem.ID, "turn_id": tr.ID, "type": string(ctxItem.Type)}))
@@ -346,7 +360,7 @@ func (a *sessionActor) finish(ctx context.Context, m msgFinishTurn) error {
 		}
 		evs = append(evs, sessionStatusEvent(sess, sessionEventForStatus(sess.Status)))
 	}
-	_, err = a.svc.events.Commit(ctx, sess.ID, func(tx *sqlTx) error {
+	if _, err = a.svc.events.Commit(ctx, sess.ID, func(tx *sqlTx) error {
 		if err := a.svc.repos.Turns.UpdateTx(ctx, tx, tr); err != nil {
 			return err
 		}
@@ -354,8 +368,15 @@ func (a *sessionActor) finish(ctx context.Context, m msgFinishTurn) error {
 			return a.svc.repos.Sessions.UpdateTx(ctx, tx, sess)
 		}
 		return nil
-	}, evs...)
-	return err
+	}, evs...); err != nil {
+		return err
+	}
+	// Steering input the turn never consumed becomes a queued turn
+	// (started by the caller's queue drain).
+	if err := a.queueLeftoverInputs(ctx, tr); err != nil {
+		a.svc.log.Warn("steer: queue leftovers", "session", a.sessID, "turn", tr.ID, "err", err)
+	}
+	return nil
 }
 
 // drainQueue starts the oldest QUEUED turn when the session is free. A
@@ -428,9 +449,17 @@ func (a *sessionActor) update(ctx context.Context, m msgUpdateSession) error {
 		sess.Metadata = m.Metadata
 	}
 	sess.Touch()
+	// D12: session.updated carries the name and metadata, so every client
+	// sees a rename without re-reading the session.
+	metadata := sess.Metadata
+	if metadata == nil {
+		metadata = map[string]string{}
+	}
 	_, err = a.svc.events.Commit(ctx, sess.ID, func(tx *sqlTx) error {
 		return a.svc.repos.Sessions.UpdateTx(ctx, tx, sess)
-	}, sessionStatusEvent(sess, event.SessionUpdated))
+	}, evm(event.SessionUpdated, map[string]any{
+		"session_id": sess.ID, "status": sess.Status.String(), "name": sess.Name, "metadata": metadata,
+	}))
 	return err
 }
 
@@ -521,7 +550,8 @@ func turnStatusChangedEvent(tr *turn.Turn, from turn.Status, reason string) Even
 }
 
 func sessionStatusEvent(s *session.Session, typ string) Event {
-	return evm(typ, map[string]any{"session_id": s.ID, "status": s.Status.String()})
+	// The name rides along so a client never shows a stale one (D12).
+	return evm(typ, map[string]any{"session_id": s.ID, "status": s.Status.String(), "name": s.Name})
 }
 
 func sessionEventForStatus(st session.Status) string {

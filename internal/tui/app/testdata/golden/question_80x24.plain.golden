@@ -1,0 +1,24 @@
+ ▀▀▄   █   █▀▀▄  ~/src/calc
+▀▀▀  ▄▀ ▀▄ ▀  ▀
+
+
+❯ add a mod() function to calc.py next to div(), then run the tests
+
+  Read 1 file (ctrl+o to expand)
+
+● I'll add mod() directly under div() with the same zero check.
+
+────────────────────────────────────────────────────────────────────────────────
+ ☐ Filename
+
+Should I name the file gamma.txt or delta.txt?
+
+❯ 1. gamma.txt
+     Use gamma.txt as the filename.
+  2. delta.txt
+     Use delta.txt as the filename.
+  3. Type something.
+────────────────────────────────────────────────────────────────────────────────
+  4. Chat about this
+
+Enter to select · ↑/↓ to navigate · Esc to cancel

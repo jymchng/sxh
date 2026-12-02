@@ -322,44 +322,42 @@ func TestTitleBadgeAndProgress(t *testing.T) {
 }
 
 func TestNotificationsWhenUnfocused(t *testing.T) {
+	finish := func(f *fixture, status string) tea.Cmd {
+		end := f.clock.Now()
+		start := end.Add(-time.Minute)
+		done := f.ev("turn.completed", map[string]any{"turn_id": "turn-1", "status": status})
+		done.Turn = &state.Turn{ID: "turn-1", Status: status, StartedAt: &start, CompletedAt: &end}
+		_, cmd := f.m.Update(daemonlink.EventsMsg{SessionID: "ses-1", Events: []state.Event{done}})
+		return cmd
+	}
 	f := newFixture(t, daemonlink.RoleApprover)
-	f.m.o.Notify = term.NotifyBell
-	var raws []string
-	capture := func(msg tea.Msg) {
-		_, cmd := f.m.Update(msg)
-		if m := findMsg(cmd, "raw"); m != nil {
-			raws = append(raws, fmt.Sprint(m))
-		}
-	}
+	f.m.o.TurnNotify = term.NotifyOSC9
 	runningTurn(f)
-	capture(tea.BlurMsg{})
+	f.send(tea.BlurMsg{})
 	perm := f.ev("permission.requested", map[string]any{"approval_id": "ap-1", "turn_id": "turn-1", "tool": "execute_shell", "state": "PENDING"})
-	capture(daemonlink.EventsMsg{SessionID: "ses-1", Events: []state.Event{perm}})
-	if len(raws) != 1 || !strings.Contains(raws[0], "\a") {
-		t.Fatalf("an approval while unfocused rings once: %q", raws)
+	_, cmd := f.m.Update(daemonlink.EventsMsg{SessionID: "ses-1", Events: []state.Event{perm}})
+	if findMsg(cmd, "raw") != nil {
+		t.Fatal("waiting requests are the approval alert's job (Options.Notify), not this one")
 	}
-	capture(anim_frame(f))
-	if len(raws) != 1 {
-		t.Fatalf("deduplicated per state: %q", raws)
+	raw := findMsg(finish(f, state.TurnFailed), "raw")
+	if raw == nil || !strings.Contains(fmt.Sprint(raw), "\x1b]9;") || !strings.Contains(fmt.Sprint(raw), "turn failed") {
+		t.Fatalf("a turn ending while unfocused notifies: %v", raw)
 	}
-	capture(tea.FocusMsg{})
-	end := f.clock.Now()
-	start := end.Add(-time.Minute)
-	done := f.ev("turn.completed", map[string]any{"turn_id": "turn-1", "status": state.TurnCompleted})
-	done.Turn = &state.Turn{ID: "turn-1", Status: state.TurnCompleted, StartedAt: &start, CompletedAt: &end}
-	capture(daemonlink.EventsMsg{SessionID: "ses-1", Events: []state.Event{done}})
-	if len(raws) != 1 {
-		t.Fatalf("no notification while focused: %q", raws)
+	if _, c := f.m.Update(anim_frame(f)); findMsg(c, "raw") != nil {
+		t.Fatal("once per turn")
 	}
 
 	g := newFixture(t, daemonlink.RoleApprover)
+	g.m.o.TurnNotify = term.NotifyBell
 	runningTurn(g)
-	_, _ = g.m.Update(tea.BlurMsg{})
-	end = g.clock.Now()
-	done = g.ev("turn.completed", map[string]any{"turn_id": "turn-1", "status": state.TurnCompleted})
-	done.Turn = &state.Turn{ID: "turn-1", Status: state.TurnCompleted, StartedAt: &start, CompletedAt: &end}
-	_, cmd := g.m.Update(daemonlink.EventsMsg{SessionID: "ses-1", Events: []state.Event{done}})
-	if findMsg(cmd, "raw") != nil {
+	if findMsg(finish(g, state.TurnCompleted), "raw") != nil {
+		t.Fatal("no notification while focused")
+	}
+
+	h := newFixture(t, daemonlink.RoleApprover)
+	runningTurn(h)
+	h.send(tea.BlurMsg{})
+	if findMsg(finish(h, state.TurnCompleted), "raw") != nil {
 		t.Fatal("notifications are off by default (D14)")
 	}
 }

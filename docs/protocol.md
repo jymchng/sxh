@@ -76,11 +76,28 @@ session resolved from the params with at least the listed role.
 | `mcp.approve/set_enabled` | — | approver (`session_id`) |
 | `extensions.preview` | controller | — |
 | `plugin.enable/disable/validate` | admin | — |
+| `session.context/checkpoints/changes/export/snapshot`, `tool.output_tail`, `artifact.get` ([turns](protocol/turns.md), [history](protocol/history.md)) | — | — (reads) |
+| `turn.steer` | — | controller (session of `turn_id`) |
+| `session.compact/rewind/unrewind/side_query/side_query.cancel` | — | controller (`session_id`) |
+| `session.fork` | controller | controller (`session_id`, the source) |
+| `model.list`, `session.usage`, `runtime.usage` ([models](protocol/models.md)) | — | — (reads) |
+| `process.list/get/logs`, `monitor.list/get`, `schedule.list/get`, `session.goal.get` ([processes](protocol/processes.md), [schedules](protocol/schedules.md)) | — | — (reads) |
+| `process.start`, `tool.background`, `schedule.create`, `session.goal.set/clear` | — | controller (`session_id`) |
+| `process.stop` | — | controller (session of `process_id`) |
+| `monitor.stop` | — | controller (session of `monitor_id`) |
+| `schedule.update/delete` | — | controller (session of `schedule_id`) |
 
 Without `auth.tokens` (default, local trust) every connection is admin
 at the transport level; attachments are still required for mutations.
 
 ## Methods
+
+Area pages give the full parameters, results, events and errors of each
+area: [workspace](protocol/workspace.md), [memory](protocol/memory.md),
+[extensions](protocol/extensions.md), [permissions](protocol/permissions.md),
+[interactions](protocol/interactions.md), [models and usage](protocol/models.md),
+[turns](protocol/turns.md), [history](protocol/history.md),
+[processes and monitors](protocol/processes.md), [schedules and goals](protocol/schedules.md).
 
 ### runtime
 - `runtime.auth {token}` → `{role}` — upgrade the connection role (auth-enabled daemons)
@@ -132,9 +149,12 @@ dequeued input never enters the conversation. A turn blocked by a
 turn-start hook ends `CANCELLED` with `error: "blocked: <reason>"`.
 
 ### conversation
-- `conversation.list {session_id, after_seq?, limit?}` → `{items: [Item]}`
+- `conversation.list {session_id, after_seq?, limit?, include_rewound?}` → `{items: [Item]}`
 - `conversation.get {item_id}` → `Item`
-- `conversation.history {session_id}` → `{items: [Item]}`
+- `conversation.history {session_id, include_rewound?}` → `{items: [Item]}`
+
+Items hidden by `session.rewind` are left out unless `include_rewound`;
+then they carry `rewound: true` ([history](protocol/history.md#4-rewind)).
 
 `Item = {id, session_id, turn_id, type, content, seq, created_at}` with
 core types `user_message | assistant_message | tool_call | tool_result | system | reasoning | context`

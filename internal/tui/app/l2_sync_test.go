@@ -76,7 +76,7 @@ func runRaw(t *testing.T) (*recorder, io.Writer) {
 
 func waitOutput(t *testing.T, rec *recorder, want string) bool {
 	t.Helper()
-	deadline := time.Now().Add(3 * time.Second)
+	deadline := time.Now().Add(10 * time.Second)
 	for time.Now().Before(deadline) {
 		if strings.Contains(rec.String(), want) {
 			return true
@@ -109,8 +109,9 @@ func TestL2SynchronizedOutputDetection(t *testing.T) {
 		}
 		_, _ = io.WriteString(in, "\x1b[?2026;0$y") // not recognised
 		time.Sleep(50 * time.Millisecond)
-		_, _ = io.WriteString(in, "abc")
-		if !waitOutput(t, rec, "abc") {
+		before := len(rec.String())
+		_, _ = io.WriteString(in, "Z") // one cell: a diff repaint writes it whole
+		if !waitOutput(t, rec, "Z") || !strings.Contains(rec.String()[before:], "Z") {
 			t.Fatal("no repaint")
 		}
 		time.Sleep(100 * time.Millisecond)

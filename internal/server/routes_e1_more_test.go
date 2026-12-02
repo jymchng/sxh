@@ -1,0 +1,462 @@
+package server_test
+
+import (
+	"context"
+	"encoding/json"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/sxh-io/sxh/internal/config"
+	"github.com/sxh-io/sxh/internal/domain/turn"
+	"github.com/sxh-io/sxh/internal/providers/fake"
+	"github.com/sxh-io/sxh/pkg/client"
+)
+
+// toolScript scripts one rule: the turn whose input matches match makes
+// one tool call, then answers done.
+func toolScript(name, match string, call fake.ToolCall, extra ...fake.Rule) *fake.Script {
+	return &fake.Script{Rules: append([]fake.Rule{{
+		Name: name, Match: match,
+		Steps: []fake.ScriptStep{{ToolCalls: []fake.ToolCall{call}}, {Text: []string{"done"}}},
+	}}, extra...)}
+}
+
+func (e *e1) monitors() []client.Monitor {
+	e.t.Helper()
+	list, err := e.c.MonitorList(context.Background(), client.MonitorListOptions{SessionID: e.sid})
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	return list
+}
+
+func (e *e1) waitMonitor(state string) client.Monitor {
+	e.t.Helper()
+	var got client.Monitor
+	waitUntil(e.t, 10*time.Second, "a monitor "+state, func() bool {
+		for _, m := range e.monitors() {
+			if m.State == state {
+				got = m
+				return true
+			}
+		}
+		return false
+	})
+	return got
+}
+
+func TestE1MonitorBatchesMatchingLinesIntoTurns(t *testing.T) {
+	e := startE1(t, nil)
+	e.d.Fake().SetScript(toolScript("mon", "^watch it", toolCall("call_m1", "monitor", map[string]any{
+		"description": "hits",
+		"command":     "for i in 1 2 3; do echo hit$i; echo miss$i; done; sleep 0.3",
+		"pattern":     "^hit",
+	})))
+	e.submit("watch it")
+	m := e.waitMonitor("ended")
+	if m.EndReason != "stream_ended" || m.Pattern != "^hit" || m.Command == "" || m.ProcessID == "" || m.FiredCount < 1 {
+		t.Fatalf("monitor: %+v", m)
+	}
+	e.waitIdle()
+	var inputs []string
+	for _, tr := range e.turnsFrom("monitor") {
+		if tr.Status != turn.Completed {
+			t.Fatalf("monitor turn %s is %s", tr.ID, tr.Status)
+		}
+		inputs = append(inputs, tr.Input)
+	}
+	all := strings.Join(inputs, "\n")
+	for _, want := range []string{"hit1", "hit2", "hit3", "Monitor ended: the stream ended", m.ID} {
+		if !strings.Contains(all, want) {
+			t.Fatalf("monitor turns lack %q:\n%s", want, all)
+		}
+	}
+	if strings.Contains(all, "miss") {
+		t.Fatalf("a filtered line reached the agent:\n%s", all)
+	}
+	// Batching: fewer turns than lines.
+	if len(inputs) > 4 {
+		t.Fatalf("%d monitor turns for 3 lines and an end", len(inputs))
+	}
+	n := e.eventTypes("monitor.started", "monitor.event", "monitor.ended")
+	if n["monitor.started"] != 1 || n["monitor.event"] < 1 || n["monitor.ended"] != 1 {
+		t.Fatalf("durable monitor events: %v", n)
+	}
+}
+
+func TestE1MonitorFilterAndDeadline(t *testing.T) {
+	e := startE1(t, nil)
+	e.d.Fake().SetScript(toolScript("mon", "^watch quietly", toolCall("call_m1", "monitor", map[string]any{
+		"description": "never", "command": "while true; do echo tick; sleep 0.05; done",
+		"pattern": "NEVER", "deadline_seconds": 1,
+	})))
+	e.submit("watch quietly")
+	m := e.waitMonitor("expired")
+	if m.EndReason != "expired" || m.FiredCount != 0 || m.LineCount != 0 {
+		t.Fatalf("expired monitor: %+v", m)
+	}
+	e.waitSourceTurn("monitor", m.ID, "Monitor expired", "Its command was stopped")
+	// Lines that do not match started no turn: the expiry is the only one.
+	if mt := e.turnsFrom("monitor"); len(mt) != 1 || strings.Contains(mt[0].Input, "tick") {
+		t.Fatalf("monitor turns: %d", len(mt))
+	}
+	// Stopping the command is asynchronous (signal, then the exit is
+	// recorded), so wait for it rather than reading the row once.
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		p, err := e.c.ProcessGet(context.Background(), m.ProcessID)
+		if err != nil || p.StartedBy != "monitor" {
+			t.Fatalf("the monitor's command: %+v %v", p, err)
+		}
+		if !p.Running() {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("the monitor's command is still running after expiry: %+v", p)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+}
+
+func TestE1MonitorStopByUserIsSilentUntilTheNextUserTurn(t *testing.T) {
+	e := startE1(t, nil)
+	ctx := context.Background()
+	e.d.Fake().SetScript(toolScript("mon", "^watch long", toolCall("call_m1", "monitor", map[string]any{
+		"description": "long", "command": "sleep 30",
+	})))
+	e.submit("watch long")
+	m := e.waitMonitor("active")
+	obs := e.d.Client(t)
+	if _, err := obs.SessionAttach(ctx, e.sid, "observer"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := obs.MonitorStop(ctx, m.ID); err == nil || !strings.Contains(err.Error(), "controller role required") {
+		t.Fatalf("observer monitor.stop must be denied: %v", err)
+	}
+	stopped, err := e.c.MonitorStop(ctx, m.ID)
+	if err != nil || stopped.State != "stopped" {
+		t.Fatalf("monitor.stop: %+v %v", stopped, err)
+	}
+	waitUntil(t, 5*time.Second, "the monitor's command to stop", func() bool {
+		p, err := e.c.ProcessGet(ctx, m.ProcessID)
+		return err == nil && !p.Running()
+	})
+	e.assertQuiet(400*time.Millisecond, "monitor.stop")
+	e.submit("status?")
+	if e.noticeItems() != 1 || !strings.Contains(e.lastRequest(), m.ID) {
+		t.Fatalf("the stop notice did not reach the next user turn: %q", e.lastRequest())
+	}
+}
+
+func TestE1CommandMonitorFollowsShellPermission(t *testing.T) {
+	e := startE1(t, func(c *config.Config) {
+		c.Permissions.Rules = []config.RuleConfig{{Tools: []string{"execute_shell"}, Effect: "deny"}}
+	})
+	ctx := context.Background()
+	// A command monitor is a shell command: denied with execute_shell.
+	e.d.Fake().SetScript(toolScript("mon", "^watch cmd", toolCall("call_m1", "monitor", map[string]any{
+		"description": "cmd", "command": "sleep 30",
+	})))
+	e.submit("watch cmd")
+	if reqs := e.d.Fake().RequestsFor("mon"); !strings.Contains(requestText(reqs[1]), "denied by permission policy") {
+		t.Fatalf("command monitor result: %q", requestText(reqs[1]))
+	}
+	if len(e.monitors()) != 0 {
+		t.Fatal("a denied monitor was created")
+	}
+	// Watching an existing process runs nothing new: allowed.
+	p, err := e.c.ProcessStart(ctx, e.sid, "sleep 30", client.ProcessStartOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.d.Fake().SetScript(toolScript("mon2", "^watch proc", toolCall("call_m2", "monitor", map[string]any{
+		"description": "proc", "process_id": p.ID,
+	})))
+	e.submit("watch proc")
+	if m := e.waitMonitor("active"); m.ProcessID != p.ID || m.Command != "" {
+		t.Fatalf("process monitor: %+v", m)
+	}
+}
+
+func TestE1ScheduleRunNowFiresAndEnds(t *testing.T) {
+	e := startE1(t, nil)
+	ctx := context.Background()
+	sch, err := e.c.ScheduleCreate(ctx, e.sid, "loop-check", client.ScheduleCreateOptions{IntervalMS: 300, RunNow: true, MaxRuns: 2})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sch.LastTurnID == "" || sch.RunCount != 1 || sch.Kind != "recurring" || sch.CreatedBy != "user" {
+		t.Fatalf("run_now schedule: %+v", sch)
+	}
+	first := e.waitTurn(sch.LastTurnID, "COMPLETED")
+	if first.Metadata["source"] != "schedule" || !strings.Contains(first.Input, "loop-check") {
+		t.Fatalf("first run: %+v", first)
+	}
+	waitUntil(t, 10*time.Second, "the schedule to end", func() bool {
+		got, err := e.c.ScheduleGet(ctx, sch.ID)
+		return err == nil && got.EndReason == "completed" && got.RunCount == 2
+	})
+	e.waitIdle()
+	if n := len(e.turnsFrom("schedule")); n != 2 {
+		t.Fatalf("%d schedule turns, want 2", n)
+	}
+	if n := e.eventTypes("schedule.created", "schedule.fired", "schedule.ended"); n["schedule.created"] != 1 || n["schedule.fired"] != 2 || n["schedule.ended"] != 1 {
+		t.Fatalf("durable schedule events: %v", n)
+	}
+	if live, _ := e.c.ScheduleList(ctx, e.sid, false); len(live) != 0 {
+		t.Fatalf("ended schedule still listed as live: %+v", live)
+	}
+	if all, _ := e.c.ScheduleList(ctx, e.sid, true); len(all) != 1 {
+		t.Fatalf("include_ended: %+v", all)
+	}
+}
+
+func TestE1SchedulePauseUpdateDelete(t *testing.T) {
+	e := startE1(t, nil)
+	ctx := context.Background()
+	sch, err := e.c.ScheduleCreate(ctx, e.sid, "p1", client.ScheduleCreateOptions{IntervalMS: 300})
+	if err != nil {
+		t.Fatal(err)
+	}
+	off, prompt := false, "p2"
+	upd, err := e.c.ScheduleUpdate(ctx, sch.ID, &off, &prompt)
+	if err != nil || upd.Enabled || upd.Prompt != "p2" {
+		t.Fatalf("update: %+v %v", upd, err)
+	}
+	e.assertQuiet(700*time.Millisecond, "paused schedule")
+	del, err := e.c.ScheduleDelete(ctx, sch.ID)
+	if err != nil || del.ID != sch.ID {
+		t.Fatalf("delete: %+v %v", del, err)
+	}
+	if _, err := e.c.ScheduleGet(ctx, sch.ID); rpcCode(err) != -32001 {
+		t.Fatalf("get after delete: %v", err)
+	}
+	if _, err := e.c.ScheduleCreate(ctx, e.sid, "x", client.ScheduleCreateOptions{IntervalMS: 50}); err == nil {
+		t.Fatal("an interval below schedules.min_interval was accepted")
+	}
+}
+
+func TestE1ScheduleWakeupTool(t *testing.T) {
+	e := startE1(t, nil)
+	e.d.Fake().SetScript(toolScript("wake", "^remind me", toolCall("call_w1", "schedule_wakeup", map[string]any{
+		"delay_seconds": 1, "prompt": "wake-check",
+	})))
+	e.submit("remind me")
+	tr := e.waitSourceTurn("schedule", "wake-check")
+	if tr.Metadata["trigger"] != "schedule_wakeup" {
+		t.Fatalf("wake-up turn metadata: %v", tr.Metadata)
+	}
+	list, err := e.c.ScheduleList(context.Background(), e.sid, true)
+	if err != nil || len(list) != 1 || list[0].CreatedBy != "agent" || list[0].Kind != "once" {
+		t.Fatalf("wake-up schedule: %+v %v", list, err)
+	}
+	waitUntil(t, 5*time.Second, "the one-shot to complete", func() bool {
+		s, err := e.c.ScheduleGet(context.Background(), list[0].ID)
+		return err == nil && s.EndReason == "completed"
+	})
+}
+
+// judge scripts the goal evaluator (its system prompt names it a
+// "strict completion checker") to always answer verdict.
+func judge(met bool, reason string) fake.Rule {
+	v, _ := json.Marshal(map[string]any{"met": met, "reason": reason})
+	return fake.Rule{Name: "judge", MatchSystem: "strict completion checker", Then: "repeat_last",
+		Steps: []fake.ScriptStep{{Text: []string{string(v)}, Usage: &fake.UsageSpec{Input: 40, Output: 9}}}}
+}
+
+func TestE1GoalAchieved(t *testing.T) {
+	e := startE1(t, nil)
+	ctx := context.Background()
+	e.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{judge(true, "the output shows it")}})
+	g, err := e.c.GoalSet(ctx, e.sid, "the build is green", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if g.TurnID == "" || g.Condition != "the build is green" || g.MaxIterations <= 0 || g.SetBy == "" {
+		t.Fatalf("goal.set: %+v", g)
+	}
+	e.waitTurn(g.TurnID, "COMPLETED")
+	waitUntil(t, 10*time.Second, "the goal to be achieved", func() bool {
+		cur, err := e.c.GoalGet(ctx, e.sid)
+		return err == nil && cur == nil
+	})
+	e.assertQuiet(300*time.Millisecond, "achieved goal")
+	if n := len(e.turns()); n != 1 {
+		t.Fatalf("%d turns, want 1", n)
+	}
+	evs, err := e.d.App.EventsReplay(ctx, e.sid, 0, 1000, []string{"goal.set", "goal.evaluated", "goal.achieved"})
+	if err != nil || len(evs) != 3 {
+		t.Fatalf("goal events: %d %v", len(evs), err)
+	}
+	var ev struct {
+		Met      bool             `json:"met"`
+		Provider string           `json:"provider"`
+		Model    string           `json:"model"`
+		Usage    map[string]int64 `json:"usage"`
+	}
+	if err := json.Unmarshal(evs[1].Payload, &ev); err != nil || !ev.Met || ev.Provider != "fake" || ev.Model == "" || ev.Usage["output_tokens"] != 9 {
+		t.Fatalf("goal.evaluated: %s %v", evs[1].Payload, err)
+	}
+	if reqs := e.d.Fake().RequestsFor("judge"); len(reqs) != 1 || !strings.Contains(requestText(reqs[0]), "the build is green") || len(reqs[0].Tools) != 0 {
+		t.Fatalf("evaluator requests: %d", len(reqs))
+	}
+}
+
+func TestE1GoalContinuesUntilTheIterationCap(t *testing.T) {
+	e := startE1(t, nil)
+	ctx := context.Background()
+	e.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{judge(false, "no evidence yet")}})
+	g, err := e.c.GoalSet(ctx, e.sid, "tests pass", 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitUntil(t, 15*time.Second, "the goal to be cleared", func() bool {
+		cur, err := e.c.GoalGet(ctx, e.sid)
+		return err == nil && cur == nil
+	})
+	e.waitIdle()
+	e.assertQuiet(300*time.Millisecond, "cleared goal")
+	kinds := map[string]int{}
+	for _, tr := range e.turns() {
+		kinds[tr.Metadata["trigger"]]++
+	}
+	if kinds["goal_start"] != 1 || kinds["goal_continue"] != 2 || len(e.turns()) != 3 {
+		t.Fatalf("goal turns: %v (start turn %s)", kinds, g.TurnID)
+	}
+	cont := e.waitSourceTurn("system", "Continue toward the goal: tests pass", "no evidence yet")
+	if !strings.Contains(cont.Input, "not a message from the user") {
+		t.Fatalf("continuation input: %q", cont.Input)
+	}
+	evs, err := e.d.App.EventsReplay(ctx, e.sid, 0, 1000, []string{"goal.evaluated", "goal.cleared"})
+	if err != nil || len(evs) != 4 || evs[3].Type != "goal.cleared" || !strings.Contains(string(evs[3].Payload), "max_iterations") {
+		t.Fatalf("goal events: %v %v", evs, err)
+	}
+}
+
+func TestE1GoalClearByUser(t *testing.T) {
+	e := startE1(t, nil)
+	ctx := context.Background()
+	// Hold the goal's first turn until the clear has landed: otherwise,
+	// under load, that turn and a "not yet" verdict can complete before
+	// the clear and legitimately start a continuation.
+	e.d.Fake().SetScript(&fake.Script{
+		Rules:    []fake.Rule{judge(false, "not yet")},
+		Fallback: &fake.Rule{Steps: []fake.ScriptStep{{Text: []string{"working"}, Hold: "goal-turn"}}, Then: "repeat_last"},
+	})
+	if cleared, err := e.c.GoalClear(ctx, e.sid); err != nil || cleared {
+		t.Fatalf("clear without a goal: %v %v", cleared, err)
+	}
+	if _, err := e.c.GoalSet(ctx, e.sid, "", 0); rpcCode(err) != -32602 {
+		t.Fatalf("empty condition: %v", err)
+	}
+	g, err := e.c.GoalSet(ctx, e.sid, "never", 50)
+	if err != nil {
+		t.Fatal(err)
+	}
+	hctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	if err := e.d.Fake().WaitHeld(hctx, "goal-turn"); err != nil {
+		t.Fatalf("goal turn did not reach the model: %v", err)
+	}
+	if cleared, err := e.c.GoalClear(ctx, e.sid); err != nil || !cleared {
+		t.Fatalf("clear: %v %v", cleared, err)
+	}
+	e.d.Fake().Release("goal-turn")
+	e.waitTurn(g.TurnID, "COMPLETED")
+	e.waitIdle()
+	e.assertQuiet(300*time.Millisecond, "cleared goal")
+	if len(e.turns()) != 1 {
+		t.Fatalf("%d turns after clearing the goal", len(e.turns()))
+	}
+}
+
+// TestE1RestartNeverStartsATurn: work lost to a restart becomes held
+// notices for the next user turn; no model turn starts on its own.
+func TestE1RestartNeverStartsATurn(t *testing.T) {
+	// "leave" keeps the process and its "running" row across the stop,
+	// as after a crash.
+	e := startE1(t, func(c *config.Config) {
+		c.Processes.Shutdown = "leave"
+		// The one-shot below never fires in the first run: it comes due
+		// while the daemon is down (a refused run at shutdown is covered
+		// by the scheduler's unit tests).
+		c.Schedules.Tick = config.Duration(time.Hour)
+	})
+	ctx := context.Background()
+	p, err := e.c.ProcessStart(ctx, e.sid, "sleep 30", client.ProcessStartOptions{Name: "srv", NotifyOnExit: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	once, err := e.c.ScheduleCreate(ctx, e.sid, "later", client.ScheduleCreateOptions{DelayMS: 300})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A turn parked in the provider keeps the session busy, so the exit
+	// trigger of a second process waits in the queue.
+	e.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{{Name: "hold", Match: "^hold",
+		Steps: []fake.ScriptStep{{Hold: "g", Text: []string{"x"}}}}}})
+	held, err := e.c.TurnSubmitWith(ctx, e.sid, "hold", client.SubmitOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := e.d.Fake().WaitHeld(ctx, "g"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.c.ProcessStart(ctx, e.sid, "echo bye", client.ProcessStartOptions{NotifyOnExit: true}); err != nil {
+		t.Fatal(err)
+	}
+	var queued string
+	waitUntil(t, 5*time.Second, "the queued exit trigger", func() bool {
+		for _, tr := range e.turnsFrom("system") {
+			if tr.Status == turn.Queued {
+				queued = tr.ID
+			}
+		}
+		return queued != ""
+	})
+
+	e.d.Stop()
+	if wait := time.Until(once.NextRunAt.Add(100 * time.Millisecond)); wait > 0 {
+		time.Sleep(wait) // the one-shot comes due while the daemon is down
+	}
+	e.d.Restart(t)
+	e.reconnect()
+
+	e.assertQuiet(1200*time.Millisecond, "restart")
+	for _, tr := range e.turns() {
+		if tr.Status == turn.Running || tr.Status == turn.Queued || tr.Status == turn.Pending {
+			t.Fatalf("turn %s (%s) is %s after the restart", tr.ID, tr.Metadata["source"], tr.Status)
+		}
+	}
+	if tr, _ := e.d.App.TurnGet(ctx, e.sid, queued); tr.Status == turn.Completed {
+		t.Fatal("the queued exit trigger ran after the restart")
+	}
+	if tr, _ := e.d.App.TurnGet(ctx, e.sid, held.ID); tr.Status == turn.Completed {
+		t.Fatal("the interrupted turn completed")
+	}
+	lost, err := e.c.ProcessGet(ctx, p.ID)
+	if err != nil || lost.Status != "lost" || !strings.Contains(lost.Detail, "daemon restart") {
+		t.Fatalf("process after the restart: %+v %v", lost, err)
+	}
+	// Recover kills the orphan it can prove is its own.
+	waitUntil(t, 5*time.Second, "the orphaned group to be killed", func() bool {
+		return processGone(lost.PID)
+	})
+	sch, err := e.c.ScheduleGet(ctx, once.ID)
+	if err != nil || sch.EndReason != "missed" || sch.RunCount != 0 {
+		t.Fatalf("one-shot after the restart: %+v %v", sch, err)
+	}
+
+	// The next user turn carries everything, once.
+	e.submit("I'm back")
+	if e.noticeItems() != 1 {
+		t.Fatalf("%d notice items", e.noticeItems())
+	}
+	got := e.lastRequest()
+	for _, want := range []string{p.ID, once.ID, "bye"} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("held notices lack %q:\n%s", want, got)
+		}
+	}
+}

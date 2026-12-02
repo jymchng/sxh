@@ -50,12 +50,12 @@ func TestMotionFlagParses(t *testing.T) {
 
 func TestTerminalOptions(t *testing.T) {
 	f := false
-	tc := tuiConfig{Notifications: "bell", SyntaxHighlighting: &f, FocusView: true}
+	tc := tuiConfig{TurnNotify: "bell", SyntaxHighlighting: &f, FocusView: true}
 	s := terminalOptions(tc, term.Caps{Progress: true}, envMap(nil))
 	if s.notify != term.NotifyBell || !s.noSyntax || !s.focusView || !s.progress || !s.copyOnSelect || s.highContrast {
 		t.Fatalf("settings %+v", s)
 	}
-	s = terminalOptions(tuiConfig{}, term.Caps{}, envMap(map[string]string{"SXH_TUI_NOTIFY": "osc9", "SXH_TUI_HIGH_CONTRAST": "1", "SXH_TUI_SYNTAX": "off"}))
+	s = terminalOptions(tuiConfig{}, term.Caps{}, envMap(map[string]string{"SXH_TUI_TURN_NOTIFY": "osc9", "SXH_TUI_HIGH_CONTRAST": "1", "SXH_TUI_SYNTAX": "off"}))
 	if s.notify != term.NotifyOSC9 || !s.highContrast || !s.noSyntax || s.progress {
 		t.Fatalf("env settings %+v", s)
 	}

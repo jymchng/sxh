@@ -162,6 +162,9 @@ func (m *Model) windowTitle() string {
 		name = m.s.ID()
 	}
 	title := "sxh · " + term.Sanitize(name, term.Inline)
+	for _, d := range titleDecorators { // e.g. TUI-3's "(2) " waiting count
+		title = d(m, title)
+	}
 	if b := m.titleBadge(); b != "" {
 		title = term.TruncateWith(title, 60-term.Width(b)-3, "…") + " · " + b
 	}
@@ -234,43 +237,31 @@ func (m *Model) rememberScroll() {
 	}
 }
 
-// notify raises a notification when a turn finishes or something waits
-// on the user while the terminal is unfocused (TERM-16; off by default,
-// D14). Each (session, state, revision) notifies once.
+// notify raises a notification when a turn ends while the terminal is
+// unfocused (TERM-16; off by default, D14). Each (session, turn, status)
+// notifies once. Requests that wait for a human (approvals, questions,
+// plans) have their own alert, Options.Notify (notify.go, PERM-15), so
+// nothing rings twice.
 func (m *Model) notify() tea.Cmd {
 	busy := m.busy()
 	finished := m.ti.lastBusy && !busy
 	m.ti.lastBusy = busy
-	ch := m.o.Notify
+	ch := m.o.TurnNotify
 	if ch == "" || ch == term.NotifyNone || !m.ti.blurred {
 		return nil
 	}
-	var key, body string
-	switch {
-	case m.needsUser():
-		key, body = "needs:", "needs you"
-		for _, a := range m.s.PendingApprovals() {
-			key += a.ID + ","
-			if body == "needs you" {
-				body = "approval needed: " + transcript.ToolDisplayName(a.Tool)
-			}
-		}
-		if t := m.s.ActiveTurn(); t != nil {
-			key += t.ID + ":" + string(t.Status)
-		}
-	case finished:
-		key, body = "done:", "turn finished"
-		if t := m.lastTurn(); t != nil {
-			key += t.ID + ":" + string(t.Status)
-			switch t.Status {
-			case state.TurnFailed:
-				body = "turn failed"
-			case state.TurnInterrupted, state.TurnCancelled:
-				body = "turn interrupted"
-			}
-		}
-	default:
+	if !finished {
 		return nil
+	}
+	key, body := "done:", "turn finished"
+	if t := m.lastTurn(); t != nil {
+		key += t.ID + ":" + string(t.Status)
+		switch t.Status {
+		case state.TurnFailed:
+			body = "turn failed"
+		case state.TurnInterrupted, state.TurnCancelled:
+			body = "turn interrupted"
+		}
 	}
 	key = m.s.ID() + "|" + key
 	if m.ti.notified == nil {

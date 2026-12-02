@@ -59,9 +59,15 @@ type Options struct {
 	Ctx context.Context
 	// Inbox forwards external messages (signals) into the program.
 	Inbox <-chan tea.Msg
+	// AllowBypass adds bypassPermissions to the Shift+Tab cycle
+	// (--dangerously-skip-permissions; the daemon still decides, D5).
+	AllowBypass bool
+	// Notify configures the alert when a request waits for a human
+	// (D14: off by default).
+	Notify NotifyOptions
 
 	// Terminal integration (terminal.go, TUI-6).
-	Notify       term.NotifyChannel           // TERM-16, off by default (D14)
+	TurnNotify   term.NotifyChannel           // TERM-16: turn finished while unfocused, off by default (D14)
 	Progress     bool                         // OSC 9;4 while a turn runs (TERM-15)
 	CopyOnSelect bool                         // copy a mouse selection on release (TERM-07)
 	NoSyntax     bool                         // code highlighting off

@@ -54,14 +54,14 @@ type terminalSettings struct {
 
 func terminalOptions(tc tuiConfig, tcaps term.Caps, getenv func(string) string) terminalSettings {
 	s := terminalSettings{
-		notify:       term.ParseNotifyChannel(tc.Notifications),
+		notify:       term.ParseNotifyChannel(tc.TurnNotify),
 		progress:     tcaps.Progress && (tc.Progress == nil || *tc.Progress),
 		copyOnSelect: tc.CopyOnSelect == nil || *tc.CopyOnSelect,
 		noSyntax:     tc.SyntaxHighlighting != nil && !*tc.SyntaxHighlighting,
 		focusView:    tc.FocusView,
 		highContrast: tc.HighContrast,
 	}
-	if v := getenv("SXH_TUI_NOTIFY"); v != "" {
+	if v := getenv("SXH_TUI_TURN_NOTIFY"); v != "" {
 		s.notify = term.ParseNotifyChannel(v)
 	}
 	if on, set := envOn(getenv, "SXH_TUI_HIGH_CONTRAST"); set {
