@@ -40,6 +40,7 @@ const (
 	EndCompleted = "completed" // max_runs reached (a one-shot fired)
 	EndExpired   = "expired"   // expires_at passed
 	EndFailed    = "failed"    // the session cannot take inputs any more
+	EndMissed    = "missed"    // a one-shot came due while the daemon was down
 )
 
 // Schedule is the durable record of one schedule.
@@ -165,6 +166,10 @@ type Deps struct {
 	// TurnQueued reports whether a turn is still waiting in the queue.
 	// May be nil.
 	TurnQueued func(ctx context.Context, turnID string) bool
+	// Notice durably holds a notice for the session's agent, delivered
+	// with its next user-initiated turn (never a turn of its own). May be
+	// nil.
+	Notice func(ctx context.Context, sessionID, kind, text string) error
 	// Now is the clock (default time.Now). Tests inject a fake.
 	Now    func() time.Time
 	Logger *slog.Logger
@@ -221,8 +226,9 @@ type CreateSpec struct {
 	ExpiresAt  *time.Time
 	MaxRuns    int
 	CreatedBy  string
-	// RunNow also fires the schedule once immediately (it counts as a
-	// run). /loop uses it: the prompt runs now and then on the interval.
+	// RunNow also fires the schedule once, during Create (it counts as a
+	// run and the returned schedule carries its LastTurnID). /loop uses
+	// it: the prompt runs now and then on the interval.
 	RunNow bool
 }
 
@@ -320,6 +326,16 @@ func (s *Service) Create(ctx context.Context, spec CreateSpec) (*Schedule, error
 		"schedule_id": sch.ID, "session_id": sch.SessionID, "schedule": sch,
 	}}); err != nil {
 		return nil, err
+	}
+	if spec.RunNow {
+		// Fire the first run now, serialized with the scheduler tick so
+		// the claim cannot race it into an empty LastTurnID.
+		s.tickMu.Lock()
+		s.fire(ctx, sch.ID, now)
+		s.tickMu.Unlock()
+		if cur, err := s.deps.Store.Get(ctx, sch.ID); err == nil {
+			return cur, nil
+		}
 	}
 	return sch, nil
 }
@@ -477,10 +493,15 @@ func (s *Service) mutate(ctx context.Context, id string, fn func(*Schedule) ([]E
 	}
 }
 
-// Recover repairs schedules a daemon crash left between claim and
-// record: a live one-shot with no next run already fired (or was about
-// to), so it is ended instead of staying listed forever. Call it once
-// before Run.
+// Recover reconciles the schedules after a daemon start. Call it once
+// before Run. A daemon restart never starts a model turn, so nothing
+// that came due while the daemon was down fires now:
+//   - a live one-shot with no next run was claimed before a crash (it
+//     fired, or was about to): it is ended (completed);
+//   - a one-shot whose due time passed ends with reason missed, and a
+//     notice is held for the agent's next user-initiated turn;
+//   - a recurring schedule whose due time passed skips to its next
+//     future due time (skipped_count + 1).
 func (s *Service) Recover(ctx context.Context) error {
 	all, err := s.deps.Store.List(ctx, "")
 	if err != nil {
@@ -488,19 +509,59 @@ func (s *Service) Recover(ctx context.Context) error {
 	}
 	now := s.now()
 	for _, sch := range all {
-		if sch.Ended() || sch.NextRunAt != nil || !sch.Enabled {
+		if sch.Ended() || !sch.Enabled {
 			continue
 		}
-		if _, err := s.mutate(ctx, sch.ID, func(cur *Schedule) ([]Event, error) {
-			if cur.Ended() || cur.NextRunAt != nil || !cur.Enabled {
+		if sch.NextRunAt != nil && sch.NextRunAt.After(now) {
+			continue
+		}
+		missedOnce := false
+		_, err := s.mutate(ctx, sch.ID, func(cur *Schedule) ([]Event, error) {
+			missedOnce = false
+			switch {
+			case cur.Ended() || !cur.Enabled || (cur.NextRunAt != nil && cur.NextRunAt.After(now)):
 				return nil, errNoChange
+			case cur.NextRunAt == nil:
+				return []Event{s.end(cur, EndCompleted, "recovered after a daemon restart", now)}, nil
+			case cur.ExpiresAt != nil && !cur.ExpiresAt.After(now):
+				return []Event{s.end(cur, EndExpired, "", now)}, nil
+			case cur.Kind == KindOnce:
+				missedOnce = true
+				return []Event{s.end(cur, EndMissed, "due at "+cur.NextRunAt.Format(time.RFC3339)+" while the daemon was down", now)}, nil
+			default:
+				cur.SkippedCount++
+				s.advance(cur, now)
+				payload := map[string]any{
+					"schedule_id": cur.ID, "session_id": cur.SessionID,
+					"changed": map[string]any{"skipped_count": cur.SkippedCount},
+					"reason":  "due while the daemon was down; not run after the restart",
+				}
+				if cur.NextRunAt != nil {
+					payload["next_run_at"] = cur.NextRunAt.Format(time.RFC3339Nano)
+				}
+				return []Event{{Type: EventUpdated, Payload: payload}}, nil
 			}
-			return []Event{s.end(cur, EndCompleted, "recovered after a daemon restart", now)}, nil
-		}); err != nil && !errors.Is(err, ErrNotFound) {
+		})
+		if err != nil && !errors.Is(err, ErrNotFound) {
 			return fmt.Errorf("scheduler: recover %s: %w", sch.ID, err)
+		}
+		if err == nil && missedOnce && s.deps.Notice != nil {
+			text := fmt.Sprintf("[scheduler] Your scheduled wake-up %s (due %s) came due while the sxh daemon was down and did not run. Its prompt was: %s",
+				sch.ID, sch.NextRunAt.Format(time.RFC3339), oneLine(sch.Prompt, 500))
+			if err := s.deps.Notice(ctx, sch.SessionID, EndMissed, text); err != nil {
+				s.log.Warn("scheduler: hold missed notice", "schedule", sch.ID, "err", err)
+			}
 		}
 	}
 	return nil
+}
+
+func oneLine(s string, max int) string {
+	s = strings.Join(strings.Fields(s), " ")
+	if len(s) > max {
+		s = s[:max] + "…"
+	}
+	return s
 }
 
 // Run starts the scheduler goroutine. It returns immediately; Close

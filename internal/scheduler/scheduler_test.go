@@ -256,8 +256,13 @@ func TestRunNowMaxRunsAndCompletion(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if n := h.svc.Tick(context.Background()); n != 1 {
-		t.Fatalf("run_now fired %d, want 1", n)
+	// run_now fires during Create: the result names the turn.
+	if h.firedCount() != 1 || sch.RunCount != 1 || sch.LastTurnID != "trn_1" || sch.NextRunAt == nil ||
+		!sch.NextRunAt.Equal(h.now.Add(30*time.Second)) {
+		t.Fatalf("run_now: fired %d, %+v", h.firedCount(), sch)
+	}
+	if n := h.svc.Tick(context.Background()); n != 0 {
+		t.Fatalf("run_now fired again on the next tick: %d", n)
 	}
 	if n := h.advance(30 * time.Second); n != 1 {
 		t.Fatalf("second run fired %d", n)
@@ -644,5 +649,46 @@ func TestCron(t *testing.T) {
 	from := time.Date(2026, 12, 2, 7, 20, 0, 0, ist)
 	if got, want := cr.Next(from), time.Date(2026, 12, 2, 9, 0, 0, 0, ist); !got.Equal(want) {
 		t.Errorf("half-hour zone: got %s, want %s", got, want)
+	}
+}
+
+func TestRecoverNeverFiresMissedRuns(t *testing.T) {
+	h := newHarness(t, nil)
+	var notices []string
+	h.svc.deps.Notice = func(_ context.Context, sessionID, kind, text string) error {
+		notices = append(notices, sessionID+"|"+kind+"|"+text)
+		return nil
+	}
+	ctx := context.Background()
+	rec, _ := h.svc.Create(ctx, CreateSpec{SessionID: "ses_1", Prompt: "every minute", IntervalMS: 60_000})
+	wake, _ := h.svc.Wakeup(ctx, "ses_1", time.Minute, "check the build")
+	future, _ := h.svc.Wakeup(ctx, "ses_1", 3*time.Hour, "later")
+	// The daemon was down for two hours.
+	h.mu.Lock()
+	h.now = h.now.Add(2 * time.Hour)
+	h.mu.Unlock()
+	if err := h.svc.Recover(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if n := h.svc.Tick(ctx); n != 0 || h.firedCount() != 0 {
+		t.Fatalf("a restart fired %d schedule(s)", h.firedCount())
+	}
+	r := h.get(rec.ID)
+	if r.Ended() || r.SkippedCount != 1 || r.NextRunAt == nil || !r.NextRunAt.Equal(h.now.Add(time.Minute)) {
+		t.Fatalf("recurring after restart: %+v", r)
+	}
+	w := h.get(wake.ID)
+	if w.EndReason != EndMissed || w.RunCount != 0 {
+		t.Fatalf("missed wake-up: %+v", w)
+	}
+	if f := h.get(future.ID); f.Ended() {
+		t.Fatalf("a future wake-up was touched: %+v", f)
+	}
+	if len(notices) != 1 || !strings.Contains(notices[0], "ses_1|missed|") || !strings.Contains(notices[0], "check the build") {
+		t.Fatalf("notices: %q", notices)
+	}
+	// The recurring schedule fires again on its own time.
+	if n := h.advance(time.Minute); n != 1 {
+		t.Fatalf("recurring did not resume: %d", n)
 	}
 }

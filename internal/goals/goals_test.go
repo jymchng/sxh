@@ -82,7 +82,7 @@ func newHarness(t *testing.T, cfg Config) *harness {
 	h := &harness{t: t, store: &memStore{goals: map[string]Goal{}}, queued: map[string]bool{}}
 	svc, err := New(cfg, Deps{
 		Store: h.store,
-		Complete: func(_ context.Context, sessionID, system, user string) (string, error) {
+		Complete: func(_ context.Context, sessionID, system, user string) (Completion, error) {
 			h.mu.Lock()
 			defer h.mu.Unlock()
 			if system != EvaluatorSystemPrompt {
@@ -90,13 +90,13 @@ func newHarness(t *testing.T, cfg Config) *harness {
 			}
 			h.evalSeen = append(h.evalSeen, user)
 			if h.evalErr != nil {
-				return "", h.evalErr
+				return Completion{}, h.evalErr
 			}
 			a := h.answers[0]
 			if len(h.answers) > 1 {
 				h.answers = h.answers[1:]
 			}
-			return a, nil
+			return Completion{Text: a, Provider: "fake", Model: "m", Usage: map[string]int64{"input_tokens": 7, "output_tokens": 3}}, nil
 		},
 		Transcript: func(_ context.Context, sessionID string, max int) (string, error) {
 			return "user: do it\ntool_result: notes.txt written", nil
@@ -161,6 +161,9 @@ func TestGoalAchieved(t *testing.T) {
 	cur, _ := h.svc.Get(context.Background(), "ses_1")
 	if cur.Iterations != 1 || cur.Evaluations != 1 || cur.LastReason != "notes.txt is missing" || cur.PendingTurnID != "trn_2" {
 		t.Fatalf("after continuation: %+v", cur)
+	}
+	if p := h.store.last(EventEvaluated); p["model"] != "m" || p["usage"].(map[string]int64)["output_tokens"] != 3 {
+		t.Fatalf("evaluator provenance and usage: %v", p)
 	}
 	if p := h.store.last(EventEvaluated); p["met"] != false || p["reason"] != "notes.txt is missing" || p["turn_id"] != "trn_1" {
 		t.Fatalf("goal.evaluated: %v", p)
@@ -418,9 +421,9 @@ func TestEvalTimeoutApplies(t *testing.T) {
 	store := &memStore{goals: map[string]Goal{}}
 	svc, err := New(Config{EvalTimeout: 30 * time.Millisecond}, Deps{
 		Store: store,
-		Complete: func(ctx context.Context, _, _, _ string) (string, error) {
+		Complete: func(ctx context.Context, _, _, _ string) (Completion, error) {
 			<-ctx.Done()
-			return "", ctx.Err()
+			return Completion{}, ctx.Err()
 		},
 		Enqueue: func(context.Context, string, string, string, map[string]string) (string, error) { return "trn_1", nil },
 	})
