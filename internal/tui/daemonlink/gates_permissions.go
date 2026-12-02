@@ -1,0 +1,42 @@
+package daemonlink
+
+// Gates of the approvals, modes, plan, question, trust and todo surfaces
+// (TUI-3). The feature strings are BE-A's (docs/protocol/permissions.md,
+// docs/protocol/interactions.md), BE-D1's (docs/protocol/workspace.md),
+// BE-D2's (docs/extensions.md) and BE-E2's (docs/protocol/agents.md).
+const (
+	// GatePermissionRules: permission.rules.list/add/remove (/permissions).
+	GatePermissionRules Gate = "permission_rules"
+	// GateQuestions: ask_user_question and interaction.* (question pane).
+	GateQuestions Gate = "questions"
+	// GatePlanMode: plan mode enforced by the daemon and exit_plan_mode.
+	GatePlanMode Gate = "plan_mode"
+	// GatePlanFiles: plan.get and plan.update (ctrl+g in the plan pane).
+	GatePlanFiles Gate = "plan_files"
+	// GateTrust: workspace.trust.get/set and the -32006 create error.
+	GateTrust Gate = "workspace_trust"
+	// GatePermissionAmend: approve an edited tool input (PERM-05). No
+	// daemon advertises it yet; the surface stays gated.
+	GatePermissionAmend Gate = "permission_amend"
+	// GatePermissionBlocked: the recently blocked list (PERM-14). No
+	// daemon advertises it yet.
+	GatePermissionBlocked Gate = "permission_blocked"
+	// GateMCPApproval: project MCP server approval (mcp.approve).
+	GateMCPApproval Gate = "mcp_approval"
+)
+
+// CodeUntrusted is session.create's error for a workspace that needs a
+// trust decision (workspace.require_trust).
+const CodeUntrusted = -32006
+
+func init() {
+	RegisterGate(GatePermissionRules, []string{"permission.rules.list"})
+	RegisterGate(GateQuestions, []string{"interaction.answer"})
+	RegisterGate(GateInteractions, nil, string(GateQuestions), string(GatePlanMode))
+	RegisterGate(GatePlanMode, nil)
+	RegisterGate(GatePlanFiles, []string{"plan.get"})
+	RegisterGate(GateTrust, []string{"workspace.trust.get"})
+	RegisterGate(GatePermissionAmend, nil)
+	RegisterGate(GatePermissionBlocked, []string{"permission.blocked.list"})
+	RegisterGate(GateMCPApproval, []string{"mcp.approve"})
+}

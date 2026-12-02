@@ -37,6 +37,9 @@ type FakeLink struct {
 	SubmitFn func(sessionID, input string, o SubmitOptions) (state.Turn, error)
 	CancelFn func(sessionID, turnID string) error
 	DecideFn func(approvalID string, d Decision) (state.Approval, error)
+	// CallFn answers Call (the generic RPC escape hatch); nil returns
+	// "method not found".
+	CallFn func(method string, params, result any) error
 }
 
 var _ Link = (*FakeLink)(nil)
@@ -283,6 +286,9 @@ func (f *FakeLink) Configure(ctx context.Context, sessionID string, changes map[
 func (f *FakeLink) Call(ctx context.Context, method string, params, result any) error {
 	if err := f.record(method, params); err != nil {
 		return err
+	}
+	if f.CallFn != nil {
+		return f.CallFn(method, params, result)
 	}
 	return &RPCError{Method: method, Code: CodeMethodNotFound, Message: "method not found: " + method}
 }
