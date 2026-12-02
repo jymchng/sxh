@@ -115,7 +115,7 @@ func NewPermission(env Env, a *state.Approval, o PermissionOptions) *Permission 
 				if g.Scope == "" || g.Scope == "once" {
 					continue
 				}
-				label := g.Label
+				label := term.Sanitize(g.Label, term.Inline)
 				if label == "" {
 					label = "Yes, and don't ask again (" + g.Scope + ")"
 				}
