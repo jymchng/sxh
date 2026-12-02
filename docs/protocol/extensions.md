@@ -225,7 +225,7 @@ Result: `{workspace, trusted, off, hooks: [HookInfo], events, problems}`.
 | `PostToolUse` | `AfterToolCall` | the reason and any additional context are appended to the result the model sees (`[hook] …`) |
 | `UserPromptSubmit` | turn-start hook, user turns only | the turn ends `CANCELLED` with error `blocked: <reason>`; nothing reaches the model |
 | `Stop` | `OnTurnEnd` | none (recorded) |
-| `SessionStart` | turn-start hook of the first turn of the session in this daemon run (`source` `startup`, or `resume` after a restart) | none; additional context joins the turn |
+| `SessionStart` | turn-start hook of the first turn of the session in this daemon run (`source`, also the matcher subject: `startup`, or `resume` when the session already has turns, i.e. after a daemon restart) | none; additional context joins the turn |
 | `Notification` | listener on `permission.requested` (`notification_type` `permission_prompt`) | none |
 | `PreCompact` | exported `RunPreCompact(ctx, session, trigger)` for the compaction area | none |
 
@@ -394,8 +394,9 @@ guide.
 
 ## Session configuration
 
-`session.configure {session_id, config: {"extensions": "off"}}` turns every
-extension off for the session (safe/bare mode; the `--bare` client flag).
+`session.configure {session_id, "extensions": "off"}` turns every extension
+off for the session (safe/bare mode; a client's `--bare` flag sets it right
+after `session.create`, before the first turn).
 `"on"` or `""` restores the default. Lists then return `off: true` and no
 entries; no hook runs; no MCP tool or skill tool is offered.
 

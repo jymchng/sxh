@@ -192,9 +192,16 @@ func (m *Module) onTurnStart(ctx context.Context, t application.TurnStart) (appl
 	m.started[t.SessionID] = true
 	m.mu.Unlock()
 	if first && len(hooks.Select(snap.hooks, hooks.SessionStart, "")) > 0 {
+		// The current turn may not be stored yet (a fresh submit is
+		// inserted after the hooks ran), so look for any other turn.
 		source := "startup"
-		if turns, err := m.app.TurnList(ctx, t.SessionID, 2); err == nil && len(turns) > 1 {
-			source = "resume" // the session has earlier turns: the daemon restarted
+		if turns, err := m.app.TurnList(ctx, t.SessionID, 2); err == nil {
+			for _, tr := range turns {
+				if tr.ID != t.TurnID {
+					source = "resume" // earlier turns: the daemon restarted
+					break
+				}
+			}
 		}
 		res := m.runner.Dispatch(ctx, snap.hooks, hooks.SessionStart, source, t.WorkspacePath, hooks.Payload{
 			SessionID: t.SessionID, TurnID: t.TurnID, Source: source,

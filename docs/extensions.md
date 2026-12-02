@@ -25,8 +25,14 @@ There are two scopes.
 - **Project scope**: files inside the session workspace (`.sxh/`, `.claude/`,
   `.mcp.json`). Project files can run code and steer the model, so they load
   **only when the workspace is trusted**. In an untrusted workspace project
-  extensions are not read at all: they are absent from every list, their
-  hooks do not run and their MCP servers do not start.
+  extensions are not loaded: they are absent from every list, their hooks
+  do not run and their MCP servers do not start. (`extensions.preview`
+  lists them, without running anything, so a trust dialog can show what
+  trusting would load.)
+
+Trust is decided by the daemon's workspace-trust module. **A daemon
+without a trust module treats every workspace as untrusted**, and so does
+a failing trust check: project extensions then never load.
 
 On top of workspace trust:
 
@@ -179,7 +185,7 @@ accepted too. Only command hooks exist.
 | `PostToolUse` | After a tool ran | tool name | appends the reason to the tool result |
 | `UserPromptSubmit` | When a user turn starts, before the first model call | — | fails the turn; the reason is shown to the user and is not sent to the model |
 | `Stop` | When a turn ends | — | cannot stop anything (reported in `hook.executed`) |
-| `SessionStart` | The first turn of a session | `startup` | cannot block |
+| `SessionStart` | The first turn of a session (and the first turn after a daemon restart) | `startup` (`resume` after a restart) | cannot block |
 | `Notification` | When the session needs the user (an approval is requested) | notification type | cannot block |
 | `PreCompact` | Before conversation compaction | `manual` or `auto` | cannot block |
 
@@ -293,9 +299,12 @@ Behaviour:
   `mcp.restart` reconnects immediately. `mcp.status_changed` reports every
   change.
 - **Tools** are named `mcp__<server>__<tool>` and have the `network` effect,
-  so permission rules can target them: `mcp__github__*`, `mcp__*`. MCP tools
-  are never auto-approved by sxh; server-provided hints such as "read only"
-  are not trusted.
+  so permission rules can target them: `mcp__github__*`, `mcp__*`.
+  Server-provided hints such as "read only" are shown but never trusted:
+  whether a call asks for approval depends only on the daemon's permission
+  policy for network tools and your rules. If your policy allows tools by
+  default (`permissions.default_effect: allow`), add
+  `{"tools": ["mcp__*"], "effect": "ask"}` to be asked for every MCP call.
 - **Prompts** are slash commands named `mcp__<server>__<prompt>`: the same
   string in the menu, in completion and when run. Arguments are positional,
   in the order the server declares them.
@@ -355,7 +364,7 @@ tool names cannot contain `:`; their tools are
 
 ### Enabling a plugin
 
-Plugins are **off until enabled**, per scope (`plugin.enable`, admin role).
+Plugins are **off until enabled**, per scope (`plugin.enable`, which needs an admin connection).
 Before enabling, review what `plugin.validate` (or `plugin.list`) reports:
 every component of every kind, everything that would execute with your
 user's rights (hook commands, stdio MCP servers, executable files) and every
@@ -363,11 +372,11 @@ network host, with the undeclared ones flagged.
 
 - Enabling records the digest of the plugin's files. If any file changes,
   the plugin stops loading (`status: "changed"`) until it is enabled again.
-- A plugin never changes permission rules and its tools are never
-  auto-approved.
-- Plugin MCP servers start when the plugin is enabled (project plugin
-  servers need no extra per-server approval: enabling the plugin after
-  reviewing the listing is the approval).
+- A plugin never changes permission rules; its tools go through the same
+  permission policy as every other tool.
+- Plugin MCP servers start lazily like any other server once the plugin is
+  enabled (project plugin servers need no extra per-server approval:
+  enabling the plugin after reviewing the listing is the approval).
 - `plugin.disable` switches every component off at the next model call.
 
 There is **no installation from the network** and no marketplace: copy or

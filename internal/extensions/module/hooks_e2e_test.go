@@ -9,6 +9,7 @@ import (
 
 	"github.com/sxh-io/sxh/internal/config"
 	"github.com/sxh-io/sxh/internal/providers/fake"
+	"github.com/sxh-io/sxh/pkg/client"
 )
 
 func hookList(specs ...config.HookSpec) config.HookList { return config.HookList(specs) }
@@ -117,7 +118,9 @@ func TestPromptAndSessionHooks(t *testing.T) {
 		c.Hooks.UserPromptSubmit = hookList(config.HookSpec{
 			Command: `if grep -q forbidden; then echo "prompt rejected by policy" >&2; exit 2; fi`,
 		})
-		c.Hooks.SessionStart = hookList(config.HookSpec{Command: `echo SESSION-START-CONTEXT`})
+		c.Hooks.SessionStart = hookList(config.HookSpec{
+			Command: `echo SESSION-START-CONTEXT; sed -n 's/.*"source":"\([a-z]*\)".*/SOURCE-\1/p'`,
+		})
 		c.Hooks.Stop = hookList(config.HookSpec{Command: `cat > /dev/null; exit 0`})
 	}})
 	sid := e.session(e.c, "controller")
@@ -126,8 +129,8 @@ func TestPromptAndSessionHooks(t *testing.T) {
 	if tr := e.run(e.c, sid, "hello"); tr.Status != "COMPLETED" {
 		t.Fatalf("turn = %+v", tr)
 	}
-	if !strings.Contains(reqText(e.d.Fake().Requests()[0]), "SESSION-START-CONTEXT") {
-		t.Fatal("SessionStart context did not reach the model")
+	if txt := reqText(e.d.Fake().Requests()[0]); !strings.Contains(txt, "SESSION-START-CONTEXT") || !strings.Contains(txt, "SOURCE-startup") {
+		t.Fatalf("SessionStart context did not reach the model: %s", txt)
 	}
 
 	tr := e.run(e.c, sid, "do the forbidden thing")
@@ -145,5 +148,76 @@ func TestPromptAndSessionHooks(t *testing.T) {
 	want := []string{"SessionStart:ok", "UserPromptSubmit:ok", "Stop:ok", "UserPromptSubmit:blocked"}
 	if strings.Join(seen, ",") != strings.Join(want, ",") {
 		t.Fatalf("hook runs = %v, want %v", seen, want)
+	}
+	if m := e.events(sid, "hook.executed")[0]["matcher"]; m != "" {
+		t.Fatalf("SessionStart matcher = %v", m)
+	}
+
+	// After a daemon restart the next turn runs SessionStart again with
+	// source "resume".
+	e.d.Restart(t)
+	e.c = e.d.Client(t)
+	if _, err := e.c.SessionAttach(context.Background(), sid, "controller"); err != nil {
+		t.Fatal(err)
+	}
+	e.d.Fake().SetSteps(fake.TextStep{Chunks: []string{"back"}})
+	if tr := e.run(e.c, sid, "hello after restart"); tr.Status != "COMPLETED" {
+		t.Fatalf("turn after restart = %+v", tr)
+	}
+	var starts int
+	for _, ev := range e.events(sid, "hook.executed") {
+		if ev["event"] == "SessionStart" {
+			starts++
+		}
+	}
+	if starts != 2 {
+		t.Fatalf("SessionStart runs = %d, want 2", starts)
+	}
+	if txt := reqText(e.d.Fake().Requests()[0]); !strings.Contains(txt, "SOURCE-resume") {
+		t.Fatalf("SessionStart after restart is not a resume: %s", txt)
+	}
+}
+
+// TestNotificationHook: Notification hooks run when the session needs
+// the user (an approval is requested), once per request.
+func TestNotificationHook(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t, envOpts{configure: func(c *config.Config) {
+		c.Hooks.Notification = hookList(config.HookSpec{Matcher: "permission_prompt", Command: `cat > /dev/null; echo notified`})
+	}})
+	ctx := context.Background()
+	sid := e.session(e.c, "admin")
+	e.d.Fake().SetSteps(
+		fake.ToolCallStep{CallID: "n1", Tool: "execute_shell", Args: json.RawMessage(`{"command":"echo hi"}`)},
+		fake.TextStep{Chunks: []string{"ok"}},
+	)
+	if _, err := e.c.TurnSubmitWith(ctx, sid, "run it", client.SubmitOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "Notification hook", func() bool { return len(e.events(sid, "hook.executed")) > 0 })
+	ev := e.events(sid, "hook.executed")[0]
+	if ev["event"] != "Notification" || ev["matcher"] != "permission_prompt" || ev["blocked"] != false || ev["exit_code"] != float64(0) {
+		t.Fatalf("notification hook = %v", ev)
+	}
+	var pending struct {
+		Approvals []struct {
+			ID string `json:"id"`
+		} `json:"approvals"`
+	}
+	if err := e.c.Do(ctx, "permission.list", map[string]any{"session_id": sid, "state": "PENDING"}, &pending); err != nil {
+		t.Fatal(err)
+	}
+	if len(pending.Approvals) != 1 {
+		t.Fatalf("pending approvals = %+v", pending)
+	}
+	if _, err := e.c.Deny(ctx, pending.Approvals[0].ID, "test"); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "turn end", func() bool {
+		turns, err := e.d.App.TurnList(ctx, sid, 1)
+		return err == nil && len(turns) == 1 && turns[0].Status.String() == "COMPLETED"
+	})
+	if n := len(e.events(sid, "hook.executed")); n != 1 {
+		t.Fatalf("notification hook ran %d times", n)
 	}
 }
