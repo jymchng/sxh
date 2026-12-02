@@ -1,0 +1,690 @@
+package hub
+
+import (
+	"encoding/json"
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/sxh-io/sxh/internal/tui/anim"
+	"github.com/sxh-io/sxh/internal/tui/state"
+	"github.com/sxh-io/sxh/internal/tui/term"
+	"github.com/sxh-io/sxh/internal/tui/theme"
+	"github.com/sxh-io/sxh/internal/tui/transcript"
+)
+
+// Transcript rows of TUI-5 (design §2.3, cc captures 05, 09–11, 22, 23,
+// messaging 29–30): the task tool (a subagent), backgrounded shells, the
+// automatic inputs the daemon starts turns with (monitor events and ends,
+// process exits, schedule runs, goal turns, background agent
+// completions), delivered agent messages, and the summary-row facts that
+// are not items (goal evaluations, a stopped background task, shells
+// still running).
+
+func init() {
+	transcript.RegisterItemOverride(state.ItemToolCall, renderTaskCall)
+	transcript.RegisterItemOverride(state.ItemUser, renderNotice)
+	transcript.RegisterItemRenderer(state.ItemInbound, renderInbound)
+	transcript.RegisterSummaryExtra(summaryExtra)
+	if r, ok := transcript.LookupTool("execute_shell"); ok {
+		inner := r.Body
+		r.Body = func(call, result *state.Item, c transcript.RenderCtx) []string {
+			if rows := backgroundShellRows(call, result, c); rows != nil {
+				return rows
+			}
+			if inner != nil {
+				return inner(call, result, c)
+			}
+			return nil
+		}
+		transcript.RegisterTool("execute_shell", r)
+	}
+	transcript.RegisterTool("send_message", transcript.ToolRenderer{
+		Title: "SendMessage",
+		Arg:   func(a json.RawMessage) string { return argStr(a, "to") },
+	})
+	transcript.RegisterTool("monitor", transcript.ToolRenderer{
+		Title: "Monitor",
+		Arg:   func(a json.RawMessage) string { return argStr(a, "description") },
+	})
+}
+
+func argStr(a json.RawMessage, key string) string {
+	var m map[string]any
+	_ = json.Unmarshal(a, &m)
+	s, _ := m[key].(string)
+	return s
+}
+
+func argBool(a json.RawMessage, key string) bool {
+	var m map[string]any
+	_ = json.Unmarshal(a, &m)
+	b, _ := m[key].(bool)
+	return b
+}
+
+// resultData decodes the structured data of a tool result (top level or
+// nested under output).
+func resultData(it *state.Item) map[string]any {
+	if it == nil {
+		return nil
+	}
+	var c struct {
+		Data   map[string]any  `json:"data"`
+		Output json.RawMessage `json:"output"`
+	}
+	_ = json.Unmarshal(it.Content, &c)
+	if c.Data != nil {
+		return c.Data
+	}
+	var nested struct {
+		Data map[string]any `json:"data"`
+	}
+	_ = json.Unmarshal(c.Output, &nested)
+	return nested.Data
+}
+
+func connector(c transcript.RenderCtx) string {
+	g := c.O.Glyphs.Gutter
+	return "  " + c.O.Theme.Render(theme.Subtle, g) + strings.Repeat(" ", max(transcript.ResultIndent-2-term.Width(g), 1))
+}
+
+func indent() string { return strings.Repeat(" ", transcript.ResultIndent) }
+
+func bullet(c transcript.RenderCtx, tok theme.Token) string {
+	return c.O.Theme.Render(tok, c.O.Glyphs.Bullet) + " "
+}
+
+func clean(s string) string { return term.Sanitize(s, term.Inline) }
+
+// ---- task tool (subagents) ----
+
+// renderTaskCall renders a task tool call: `● <type>(<description>)`
+// with live activity, the backgrounded line, or the finished line.
+func renderTaskCall(it *state.Item, c transcript.RenderCtx) ([]string, bool) {
+	callID, name, args := it.ToolCall()
+	if name != "task" {
+		return nil, false
+	}
+	th, g := c.O.Theme, c.O.Glyphs
+	a := c.S.Agents()
+	child := a.ForCall(callID)
+	desc := argStr(args, "description")
+	typ := argStr(args, "subagent_type")
+	if child != nil {
+		desc = nonEmpty(desc, child.Description)
+		typ = nonEmpty(typ, child.Type)
+	}
+	typ = nonEmpty(typ, "general-purpose")
+	var result *state.Item
+	if callID != "" {
+		result = c.S.ToolResult(callID)
+	}
+	_, output, isErr := "", "", false
+	if result != nil {
+		_, output, isErr = result.ToolResult()
+	}
+	data := resultData(result)
+	bg := argBool(args, "run_in_background") || (child != nil && child.Background)
+	if v, ok := data["background"].(bool); ok {
+		bg = v
+	}
+	t := c.S.Turn(it.TurnID)
+	turnEnded := t != nil && (state.IsTerminalTurn(t.Status) || t.Status == state.TurnInterrupted)
+	tok := theme.Subtle
+	running := result == nil && !turnEnded
+	switch {
+	case result != nil && isErr:
+		tok = theme.Error
+	case result != nil:
+		tok = theme.Success
+	case turnEnded:
+		tok = theme.Error
+	}
+	b := g.Bullet
+	if running {
+		start := it.CreatedAt
+		if ts := c.S.Tool(callID); ts != nil && !ts.StartedAt.IsZero() {
+			start = ts.StartedAt
+		}
+		if !anim.BlinkOn(c.O.Now.Sub(start), c.O.Motion) {
+			b = strings.Repeat(" ", term.Width(g.Bullet))
+		}
+	}
+	head := th.Render(tok, b) + " " + th.RenderMerged(clean(typ), theme.TextStrong) + "(" + clean(desc) + ")"
+	if child != nil && child.Model != "" && c.W >= 60 {
+		head += " " + th.Render(theme.Subtle, clean(child.Model))
+	}
+	out := []string{term.TruncateWith(head, c.W, g.Ellipsis)}
+	sub := func(s string) string { return th.Render(theme.Subtle, s) }
+	switch {
+	case result != nil && isErr:
+		return append(out, transcript.OutputPreview(output, true, c)...), true
+	case result != nil && bg:
+		hint := "(↓ to manage · ctrl+o to expand)"
+		if child != nil && !child.Live() {
+			hint = "(ctrl+o to expand)"
+		}
+		out = append(out, connector(c)+sub("Backgrounded agent "+hint))
+		if c.O.Detailed {
+			out = append(out, promptRows(child, args, c)...)
+		}
+		return out, true
+	case result != nil:
+		out = append(out, connector(c)+sub(doneLine(child, c)))
+		if c.O.Detailed {
+			out = append(out, promptRows(child, args, c)...)
+			out = append(out, transcript.OutputPreview(output, false, c)...)
+		}
+		return out, true
+	case turnEnded:
+		if t.Status == state.TurnCancelled || t.Status == state.TurnInterrupted {
+			return append(out, connector(c)+th.Render(theme.Error, "Interrupted")), true
+		}
+		return append(out, connector(c)+sub("(No result)")), true
+	}
+	// Running.
+	if child == nil {
+		return append(out, connector(c)+sub("Starting"+g.Ellipsis)), true
+	}
+	act := clean(child.Activity)
+	if len(child.Attention) > 0 {
+		at := child.Attention[0]
+		what := "approval"
+		if at.Kind == "interaction" {
+			what = "an answer"
+		}
+		act = th.Render(theme.Warning, "Waiting for "+what+": "+clean(nonEmpty(at.Summary, at.Tool))+" (↓ to manage)")
+	} else if act == "" {
+		act = "Working" + g.Ellipsis
+	}
+	out = append(out, connector(c)+act)
+	out = append(out, indent()+sub(statsLine(child, c.O.Now)))
+	return out, true
+}
+
+// statsLine is `<elapsed> · ↓ <tokens> tokens` (tokens only when real).
+func statsLine(a *state.Subagent, now time.Time) string {
+	end := now
+	if !a.Live() && !a.EndedAt.IsZero() {
+		end = a.EndedAt
+	}
+	parts := []string{anim.FormatElapsed(end.Sub(a.StartedAt).Truncate(time.Second))}
+	if n := agentTokens(a); n > 0 {
+		parts = append(parts, "↓ "+anim.FormatTokens(n)+" tokens")
+	}
+	if a.Queued > 0 {
+		parts = append(parts, itoa(a.Queued)+" queued")
+	}
+	return strings.Join(parts, " · ")
+}
+
+func agentTokens(a *state.Subagent) int64 {
+	if a.Usage != nil && a.Usage.Total() > 0 {
+		return a.Usage.Total()
+	}
+	return a.Tokens
+}
+
+// doneLine is `Done (N tool uses · X tokens · 12s)`.
+func doneLine(a *state.Subagent, c transcript.RenderCtx) string {
+	if a == nil {
+		return "Done"
+	}
+	var parts []string
+	if a.Usage != nil && a.Usage.ModelCalls > 0 {
+		parts = append(parts, plural(a.Usage.ModelCalls, "model call"))
+	}
+	if n := agentTokens(a); n > 0 {
+		parts = append(parts, anim.FormatTokens(n)+" tokens")
+	}
+	if a.DurationMs > 0 {
+		parts = append(parts, anim.FormatElapsed(time.Duration(a.DurationMs)*time.Millisecond))
+	} else if !a.EndedAt.IsZero() {
+		parts = append(parts, anim.FormatElapsed(a.EndedAt.Sub(a.StartedAt).Truncate(time.Second)))
+	}
+	if a.Status == state.AgentFailed {
+		return "Failed (" + strings.Join(parts, " · ") + ")"
+	}
+	if len(parts) == 0 {
+		return "Done"
+	}
+	return "Done (" + strings.Join(parts, " · ") + ")"
+}
+
+func plural(n int, word string) string {
+	if n == 1 {
+		return "1 " + word
+	}
+	return itoa(n) + " " + word + "s"
+}
+
+func promptRows(a *state.Subagent, args json.RawMessage, c transcript.RenderCtx) []string {
+	p := argStr(args, "prompt")
+	if p == "" && a != nil {
+		p = a.Prompt
+	}
+	if p == "" {
+		return nil
+	}
+	var out []string
+	for i, l := range term.Wrap(term.Sanitize(p, term.Prose), max(c.W-transcript.ResultIndent, 10)) {
+		pre := indent()
+		if i == 0 {
+			pre = indent()
+			out = append(out, pre+c.O.Theme.Render(theme.Subtle, "Prompt:"))
+		}
+		out = append(out, pre+c.O.Theme.Render(theme.Subtle, l))
+	}
+	return out
+}
+
+// ---- background shells ----
+
+// backgroundShellRows replaces the result rows of an execute_shell call
+// that runs as a managed process (run_in_background or Ctrl+B).
+func backgroundShellRows(call, result *state.Item, c transcript.RenderCtx) []string {
+	callID, _, _ := call.ToolCall()
+	b := c.S.Background()
+	p := b.ProcessForCall(callID)
+	data := resultData(result)
+	bgFlag, _ := data["backgrounded"].(bool)
+	if p == nil && !bgFlag {
+		return nil
+	}
+	th := c.O.Theme
+	if p == nil || p.Running() {
+		line := "Running in the background (↓ to manage)"
+		if p != nil && p.Promoted {
+			line = "Moved to the background (↓ to manage)"
+		}
+		return []string{connector(c) + th.Render(theme.Subtle, line)}
+	}
+	return []string{connector(c) + th.Render(theme.Subtle, processEnd(p))}
+}
+
+// processEnd describes an ended process.
+func processEnd(p *state.Process) string {
+	switch {
+	case p.Status == state.ProcLost:
+		return "Interrupted (sxhd restarted)"
+	case p.Status == state.ProcKilled:
+		return "Stopped"
+	case p.ExitCode != nil && *p.ExitCode != 0:
+		return "Failed (exit code " + itoa(*p.ExitCode) + ")"
+	}
+	return "Completed (exit code 0)"
+}
+
+// ---- automatic inputs (notice turns) ----
+
+var (
+	monitorHead = regexp.MustCompile(`^\[monitor (\S+) "((?:[^"\\]|\\.)*)"\]\s*(.*)$`)
+	processHead = regexp.MustCompile(`^\[background process (\S+) "((?:[^"\\]|\\.)*)"\]\s*(.*)$`)
+	taskNotif   = regexp.MustCompile(`<task_notification\b([^>]*)>`)
+	attrRe      = regexp.MustCompile(`(\w+)="((?:[^"\\]|\\.)*)"`)
+	moreLinesRe = regexp.MustCompile(`\[\+(\d+) lines? not shown`)
+)
+
+// renderNotice renders the user_message of a turn the daemon started by
+// itself. Turns from the user (or of unknown origin) render normally.
+func renderNotice(it *state.Item, c transcript.RenderCtx) ([]string, bool) {
+	t := c.S.Turn(it.TurnID)
+	if t == nil || t.Metadata == nil {
+		return nil, false
+	}
+	src, kind := t.Metadata["source"], t.Metadata["kind"]
+	text := it.Text()
+	switch {
+	case src == "monitor" && kind == "monitor_event":
+		return monitorEventRows(t, text, c), true
+	case src == "monitor" && kind == "monitor_ended":
+		return monitorEndedRows(t, text, c), true
+	case src == "system" && kind == "process_exit":
+		return processExitRows(t, text, c), true
+	case src == "system" && kind == "goal_start":
+		return []string{bullet(c, theme.Subtle) + c.O.Theme.Render(theme.Subtle, "Goal set: "+clean(goalCondition(text, "Work toward this goal and stop when it is met:")))}, true
+	case src == "system" && kind == "goal_continue":
+		return []string{bullet(c, theme.Subtle) + c.O.Theme.Render(theme.Subtle, term.TruncateWith("Continuing toward the goal: "+clean(goalCondition(text, "Continue toward the goal:")), c.W-2, c.O.Glyphs.Ellipsis))}, true
+	case src == "schedule":
+		return scheduleRows(t, text, c), true
+	case src == "subagent" || taskNotif.MatchString(text) && src != "" && src != "user":
+		if rows := taskNotificationRows(text, c); rows != nil {
+			return rows, true
+		}
+	case src == "message":
+		// The delivered message renders as its inbound_message item.
+		if hasInbound(c.S, t.ID) {
+			return nil, true
+		}
+	}
+	return nil, false
+}
+
+func hasInbound(s *state.Session, turnID string) bool {
+	for _, it := range s.Items() {
+		if it.TurnID == turnID && it.Type == state.ItemInbound {
+			return true
+		}
+	}
+	return false
+}
+
+func goalCondition(text, prefix string) string {
+	first := strings.SplitN(strings.TrimSpace(text), "\n", 2)[0]
+	first = strings.TrimSpace(strings.TrimPrefix(first, prefix))
+	if i := strings.Index(first, ". Evaluator:"); i >= 0 {
+		first = first[:i]
+	}
+	return strings.TrimSuffix(first, " …")
+}
+
+func noticeBody(text string) (head string, lines []string) {
+	text = strings.TrimSpace(text)
+	if i := strings.LastIndex(text, "\n(This is an automatic"); i >= 0 {
+		text = strings.TrimSpace(text[:i])
+	}
+	parts := strings.Split(text, "\n")
+	return parts[0], parts[1:]
+}
+
+func monitorDesc(b *state.Background, id, fallback string) string {
+	if m := b.Monitor(id); m != nil && m.Description != "" {
+		return m.Description
+	}
+	return fallback
+}
+
+// monitorEventRows: `● Monitor event: <first line> · <description>` and a
+// `+N lines` row for the rest (all lines with ctrl+o).
+func monitorEventRows(t *state.Turn, text string, c transcript.RenderCtx) []string {
+	th, g := c.O.Theme, c.O.Glyphs
+	head, body := noticeBody(text)
+	id, desc := t.Metadata["monitor_id"], ""
+	if m := monitorHead.FindStringSubmatch(head); m != nil {
+		id = nonEmpty(id, m[1])
+		desc = m[2]
+	}
+	desc = monitorDesc(c.S.Background(), id, desc)
+	var lines []string
+	hidden := 0
+	for _, l := range body {
+		if m := moreLinesRe.FindStringSubmatch(l); m != nil {
+			n, _ := strconv.Atoi(m[1])
+			hidden += n
+			continue
+		}
+		if strings.TrimSpace(l) != "" {
+			lines = append(lines, l)
+		}
+	}
+	first := ""
+	if len(lines) > 0 {
+		first = lines[0]
+	}
+	row := bullet(c, theme.Subtle) + "Monitor event: " + clean(first)
+	if desc != "" {
+		row += th.Render(theme.Subtle, " "+g.Sep+" "+clean(desc))
+	}
+	out := []string{term.TruncateWith(row, c.W, g.Ellipsis)}
+	rest := len(lines) - 1 + hidden
+	if c.O.Detailed && len(lines) > 1 {
+		for _, l := range lines[1:] {
+			out = append(out, indent()+term.TruncateWith(term.Sanitize(l, term.ToolOutput), c.W-transcript.ResultIndent, g.Ellipsis))
+		}
+		if hidden > 0 {
+			out = append(out, connector(c)+th.Render(theme.Subtle, "+"+itoa(hidden)+" lines in the process log"))
+		}
+	} else if rest > 0 {
+		out = append(out, connector(c)+th.Render(theme.Subtle, "+"+itoa(rest)+" lines (ctrl+o to expand)"))
+	}
+	return out
+}
+
+// monitorEndedRows: `● Monitor "<desc>" stream ended`, `script failed
+// (exit N)` or the expiry notice.
+func monitorEndedRows(t *state.Turn, text string, c transcript.RenderCtx) []string {
+	th, g := c.O.Theme, c.O.Glyphs
+	head, body := noticeBody(text)
+	id, desc := t.Metadata["monitor_id"], ""
+	if m := monitorHead.FindStringSubmatch(head); m != nil {
+		id = nonEmpty(id, m[1])
+		desc = m[2]
+	}
+	mon := c.S.Background().Monitor(id)
+	desc = monitorDesc(c.S.Background(), id, desc)
+	reason := ""
+	if mon != nil {
+		reason = mon.EndReason
+	}
+	low := strings.ToLower(text)
+	switch {
+	case reason == "":
+		switch {
+		case strings.Contains(low, "expired"):
+			reason = state.MonReasonExpired
+		case strings.Contains(low, "script failed") || strings.Contains(low, "exit code"):
+			reason = state.MonReasonScriptFailed
+		default:
+			reason = state.MonReasonStreamEnded
+		}
+	}
+	var row string
+	tok := theme.Subtle
+	switch reason {
+	case state.MonReasonExpired:
+		msg := "Monitor \"" + clean(desc) + "\" expired"
+		for _, l := range append([]string{head}, body...) {
+			if i := strings.Index(l, "Monitor expired after"); i >= 0 {
+				msg = strings.TrimSuffix(strings.TrimSpace(l[i:]), "]")
+				break
+			}
+		}
+		row = bullet(c, tok) + "Monitor event: [" + clean(msg) + "]"
+	case state.MonReasonScriptFailed:
+		tok = theme.Error
+		code := ""
+		if mon != nil && mon.ExitCode != nil {
+			code = " (exit " + itoa(*mon.ExitCode) + ")"
+		} else if m := regexp.MustCompile(`exit(?: code)? (\d+)`).FindStringSubmatch(text); m != nil {
+			code = " (exit " + m[1] + ")"
+		}
+		row = bullet(c, tok) + "Monitor \"" + clean(desc) + "\" script failed" + code
+	default:
+		row = bullet(c, tok) + "Monitor \"" + clean(desc) + "\" stream ended"
+	}
+	out := []string{term.TruncateWith(row, c.W, g.Ellipsis)}
+	if c.O.Detailed {
+		for _, l := range body {
+			if strings.TrimSpace(l) != "" {
+				out = append(out, indent()+th.Render(theme.Subtle, term.TruncateWith(term.Sanitize(l, term.ToolOutput), c.W-transcript.ResultIndent, g.Ellipsis)))
+			}
+		}
+	}
+	return out
+}
+
+// processExitRows: `● Background command "<desc>" completed (exit code N)`.
+func processExitRows(t *state.Turn, text string, c transcript.RenderCtx) []string {
+	th, g := c.O.Theme, c.O.Glyphs
+	head, body := noticeBody(text)
+	id, name := t.Metadata["process_id"], ""
+	if m := processHead.FindStringSubmatch(head); m != nil {
+		id = nonEmpty(id, m[1])
+		name = m[2]
+	}
+	p := c.S.Background().Process(id)
+	if p != nil {
+		name = nonEmpty(name, p.Label())
+	}
+	code := -1
+	if p != nil && p.ExitCode != nil {
+		code = *p.ExitCode
+	} else if m := regexp.MustCompile(`exited with code (-?\d+)`).FindStringSubmatch(head); m != nil {
+		code, _ = strconv.Atoi(m[1])
+	}
+	verb, tok := "completed", theme.Success
+	if code != 0 {
+		verb, tok = "failed", theme.Error
+	}
+	row := bullet(c, tok) + "Background command \"" + clean(name) + "\" " + verb
+	if code >= 0 {
+		row += " (exit code " + itoa(code) + ")"
+	}
+	out := []string{term.TruncateWith(row, c.W, g.Ellipsis)}
+	if c.O.Detailed {
+		for _, l := range body {
+			out = append(out, indent()+th.Render(theme.Subtle, term.TruncateWith(term.Sanitize(l, term.ToolOutput), c.W-transcript.ResultIndent, g.Ellipsis)))
+		}
+	}
+	return out
+}
+
+// scheduleRows: `● Scheduled run · <prompt>` (wake-ups say so).
+func scheduleRows(t *state.Turn, text string, c transcript.RenderCtx) []string {
+	th, g := c.O.Theme, c.O.Glyphs
+	label := "Scheduled run"
+	if t.Metadata["kind"] == "schedule_wakeup" {
+		label = "Scheduled wake-up"
+		text = strings.TrimPrefix(text, "[scheduled wake-up you set earlier] ")
+	}
+	if sc := c.S.Background().Schedule(t.Metadata["schedule_id"]); sc != nil && sc.RunCount > 1 {
+		label += " #" + itoa(sc.RunCount)
+	}
+	first := strings.SplitN(strings.TrimSpace(text), "\n", 2)[0]
+	row := bullet(c, theme.Subtle) + th.Render(theme.Subtle, label+" "+g.Sep+" ") + clean(first)
+	return []string{term.TruncateWith(row, c.W, g.Ellipsis)}
+}
+
+// taskNotificationRows: `● Agent "<description>" finished · <elapsed>`
+// for a background agent's completion notice.
+func taskNotificationRows(text string, c transcript.RenderCtx) []string {
+	m := taskNotif.FindStringSubmatch(text)
+	if m == nil {
+		return nil
+	}
+	attrs := map[string]string{}
+	for _, a := range attrRe.FindAllStringSubmatch(m[1], -1) {
+		attrs[a[1]] = a[2]
+	}
+	th, g := c.O.Theme, c.O.Glyphs
+	child := c.S.Agents().Get(attrs["child_session"])
+	desc := attrs["description"]
+	if child != nil {
+		desc = nonEmpty(desc, child.Label())
+	}
+	status := attrs["status"]
+	verb, tok := "finished", theme.Subtle
+	switch status {
+	case state.AgentFailed:
+		verb, tok = "failed", theme.Error
+	case state.AgentCancelled:
+		verb = "was stopped"
+	}
+	row := bullet(c, tok) + "Agent \"" + clean(desc) + "\" " + verb
+	if child != nil && child.DurationMs > 0 {
+		row += " " + g.Sep + " " + anim.FormatElapsed(time.Duration(child.DurationMs)*time.Millisecond)
+	}
+	out := []string{term.TruncateWith(row, c.W, g.Ellipsis)}
+	if child != nil && child.ResultPrev != "" {
+		prev := strings.TrimSpace(term.Sanitize(child.ResultPrev, term.Prose))
+		n := 2
+		if c.O.Detailed {
+			n = 1 << 20
+		}
+		for i, l := range strings.Split(prev, "\n") {
+			if i == n {
+				out = append(out, indent()+th.Render(theme.Subtle, g.Ellipsis+" (ctrl+o to expand)"))
+				break
+			}
+			pre := connector(c)
+			if i > 0 {
+				pre = indent()
+			}
+			out = append(out, pre+th.Render(theme.Subtle, term.TruncateWith(l, c.W-transcript.ResultIndent, g.Ellipsis)))
+		}
+	}
+	return out
+}
+
+// ---- messages ----
+
+// renderInbound renders a delivered agent message (messaging 29, 30):
+// `› Message from @<name> · <preview> (ctrl+o to expand)`.
+func renderInbound(it *state.Item, c transcript.RenderCtx) []string {
+	th, g := c.O.Theme, c.O.Glyphs
+	m := it.Inbound()
+	from := nonEmpty(m.FromLabel, m.FromSession)
+	rel := ""
+	switch m.Relation {
+	case "parent":
+		rel = " (parent)"
+	case "child":
+		rel = " (subagent)"
+	}
+	text := strings.TrimSpace(term.Sanitize(m.Text, term.Prose))
+	lines := strings.Split(text, "\n")
+	head := th.Render(theme.Accent, g.Message) + " " + th.RenderMerged("Message from @"+clean(from)+rel, theme.TextStrong)
+	if c.O.Detailed || (len(lines) == 1 && term.Width(head)+term.Width(lines[0])+3 <= c.W) {
+		if !c.O.Detailed {
+			return []string{head + " " + th.Render(theme.Subtle, g.Sep) + " " + lines[0]}
+		}
+		out := []string{head}
+		for _, l := range lines {
+			for _, w := range term.Wrap(l, max(c.W-transcript.ResultIndent, 10)) {
+				out = append(out, indent()+w)
+			}
+		}
+		return out
+	}
+	tail := " (ctrl+o to expand)"
+	avail := c.W - term.Width(head) - 3 - term.Width(tail)
+	prev := term.TruncateWith(strings.Join(lines, " "), max(avail, 8), g.Ellipsis)
+	return []string{term.TruncateWith(head+" "+th.Render(theme.Subtle, g.Sep)+" "+prev+th.Render(theme.Subtle, tail), c.W, g.Ellipsis)}
+}
+
+// ---- summary extras ----
+
+// summaryExtra adds, under a finished turn: goal evaluation lines, tasks
+// stopped by the user during the turn, and `N shells still running`.
+func summaryExtra(t *state.Turn, c transcript.RenderCtx) []string {
+	th, g := c.O.Theme, c.O.Glyphs
+	b := c.S.Background()
+	var out []string
+	for _, ev := range b.MarksFor(t.ID) {
+		switch ev.Kind {
+		case state.MarkGoalAchieved:
+			row := th.Render(theme.Success, g.Check) + " Goal achieved"
+			if ev.Detail != "" {
+				row += th.Render(theme.Subtle, " ("+ev.Detail+")")
+			}
+			out = append(out, row)
+			if ev.Text != "" {
+				out = append(out, "  "+th.Render(theme.Subtle, term.TruncateWith(clean(ev.Text), c.W-2, g.Ellipsis)))
+			}
+		case state.MarkGoalNotMet:
+			out = append(out, th.Render(theme.Subtle, term.TruncateWith("◯ Goal not met yet: "+clean(ev.Text), c.W, g.Ellipsis)))
+		case state.MarkGoalCleared:
+			out = append(out, th.Render(theme.Subtle, term.TruncateWith("Goal cleared ("+ev.Detail+"): "+clean(ev.Text), c.W, g.Ellipsis)))
+		case state.MarkTaskStopped:
+			by := ""
+			if ev.Detail == "user" {
+				by = " by the user"
+			}
+			out = append(out, bullet(c, theme.Subtle)+"Task \""+clean(ev.Text)+"\" was stopped"+by)
+		}
+	}
+	if t.Status == state.TurnCompleted && t.CompletedAt != nil {
+		n := 0
+		for _, p := range b.Processes() {
+			if !p.StartedAt.After(*t.CompletedAt) && (p.EndedAt == nil || p.EndedAt.After(*t.CompletedAt)) && b.MonitorOfProcess(p.ID) == nil {
+				n++
+			}
+		}
+		if n > 0 {
+			out = append(out, th.Render(theme.Subtle, "  "+g.Sep+" "+plural(n, "shell")+" still running"))
+		}
+	}
+	return out
+}
