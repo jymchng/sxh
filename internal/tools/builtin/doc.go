@@ -27,6 +27,15 @@
 //     to ASCII letters, digits, "-", "_" and ".", with no separators or
 //     "..".
 //
+// Two more tools are not part of [RegisterAll]; the daemon's workspace
+// module offers them to every session through tool providers because they
+// write daemon-owned state rather than the workspace: todo_write
+// ([NewTodoWrite]: replaces the session's todo list, at most one item
+// in_progress) and memory ([NewMemory]: the memory-tool commands view,
+// create, str_replace, insert, delete and rename, confined to the memory
+// directories of [github.com/sxh-io/sxh/internal/memory]). Both declare
+// the read effect, so they run without approval in every permission mode.
+//
 // Tool descriptions and input schemas are the contract advertised to the
 // model and returned by the tools.list protocol method; every schema is an
 // object with additionalProperties false. Inputs are decoded strictly:
