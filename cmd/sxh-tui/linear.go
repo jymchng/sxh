@@ -26,9 +26,12 @@ func newKey() string {
 
 // runLinear is the append-only interactive path (design §6.1): one line
 // per item, `y`/`n` for approvals, a prompt per input line, `/exit` quits.
-func runLinear(ctx context.Context, link daemonlink.Link, sid string, caps term.Caps, in io.Reader, out io.Writer) int {
+func runLinear(ctx context.Context, link daemonlink.Link, sid string, role daemonlink.Role, caps term.Caps, in io.Reader, out io.Writer) int {
 	fmt.Fprintln(out, linear.Reason(caps.LinearReason))
-	snap, err := link.Attach(ctx, sid, daemonlink.RoleApprover)
+	if role == "" {
+		role = daemonlink.RoleApprover
+	}
+	snap, err := link.Attach(ctx, sid, role)
 	if err != nil {
 		fmt.Fprintln(out, "error: attach:", err)
 		return exitError

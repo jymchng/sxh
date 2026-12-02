@@ -60,6 +60,33 @@ func TestSelectSessionPickerAndFork(t *testing.T) {
 	}
 }
 
+// --role observer|controller|approver (default approver); the app keeps the
+// role honest (observer: composer disabled; controller: approval panes
+// read only, "Waiting for an approver").
+func TestParseRoleFlag(t *testing.T) {
+	o, err := parseFlags([]string{}, &bytes.Buffer{})
+	if err != nil || o.role != "approver" {
+		t.Fatalf("default: %+v %v", o, err)
+	}
+	for _, r := range []string{"observer", "controller", "approver"} {
+		o, err := parseFlags([]string{"--role", r}, &bytes.Buffer{})
+		if err != nil || o.role != r {
+			t.Fatalf("%s: %+v %v", r, o, err)
+		}
+	}
+	if _, err := parseFlags([]string{"--role", "admin"}, &bytes.Buffer{}); err == nil {
+		t.Fatal("unknown role accepted")
+	}
+	if _, err := parseFlags([]string{"--role", "observer", "-p", "hi"}, &bytes.Buffer{}); err == nil {
+		t.Fatal("observer accepted for -p")
+	}
+	var help bytes.Buffer
+	_, _ = parseFlags([]string{"-h"}, &help)
+	if !strings.Contains(help.String(), "-role") {
+		t.Fatalf("-h does not list -role:\n%s", help.String())
+	}
+}
+
 func TestParseForkSessionFlag(t *testing.T) {
 	o, err := parseFlags([]string{"-c", "--fork-session"}, &bytes.Buffer{})
 	if err != nil || !o.cont || !o.forkSession {

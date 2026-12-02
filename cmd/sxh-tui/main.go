@@ -61,6 +61,7 @@ type options struct {
 	cont         bool
 	resume       optValue
 	forkSession  bool
+	role         string
 	name         string
 	workspace    string
 	model        string
@@ -100,6 +101,7 @@ func parseFlags(args []string, stderr io.Writer) (*options, error) {
 	str(&o.model, "", "model", "model for the session (needs sxhd support)")
 	str(&o.permMode, "", "permission-mode", "permission mode: default|acceptEdits|plan (needs sxhd support)")
 	str(&o.socket, "", "socket", "sxhd socket path")
+	fs.StringVar(&o.role, "role", "approver", "attach as observer (read only), controller (prompts, no approvals) or approver")
 	str(&o.config, "", "config", "sxhd configuration file (also SXH_CONFIG)")
 	fs.BoolVar(&o.noAutostart, "no-autostart", false, "do not start sxhd when it is not running")
 	fs.BoolVar(&o.reduced, "reduced-motion", false, "reduce animation")
@@ -118,6 +120,14 @@ func parseFlags(args []string, stderr io.Writer) (*options, error) {
 		return nil, err
 	}
 	o.args = fs.Args()
+	switch o.role {
+	case "observer", "controller", "approver":
+	default:
+		return nil, fmt.Errorf("unknown --role %q (observer, controller or approver)", o.role)
+	}
+	if o.print && o.role == "observer" {
+		return nil, fmt.Errorf("--role observer cannot send a prompt (-p)")
+	}
 	if o.resume.set && o.resume.val == "" && len(o.args) > 0 && !o.print {
 		o.resume.val, o.args = o.args[0], o.args[1:]
 	}
@@ -219,10 +229,10 @@ func run(args []string) int {
 	applySessionFlags(ctx, link, caps, sid, o)
 
 	if tcaps.Linear {
-		return runLinear(ctx, link, sid, tcaps, os.Stdin, os.Stdout)
+		return runLinear(ctx, link, sid, daemonlink.Role(o.role), tcaps, os.Stdin, os.Stdout)
 	}
 
-	snap, err := link.Attach(ctx, sid, daemonlink.RoleApprover)
+	snap, err := link.Attach(ctx, sid, daemonlink.Role(o.role))
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "sxh-tui: attach:", err)
 		return exitError
@@ -290,7 +300,7 @@ func run(args []string) int {
 	}()
 
 	info, err := app.Run(runCtx, app.Options{
-		Link: link, Caps: caps, Role: daemonlink.RoleApprover, Snapshot: snap,
+		Link: link, Caps: caps, Role: daemonlink.Role(o.role), Snapshot: snap,
 		Term: tcaps, Theme: th, Keys: keys, Motion: motion,
 		Header: header, HistoryPath: filepath.Join(stateHome(), "sxh", "history.jsonl"),
 		Workspace: workspace, Version: version.String(), Socket: socket,
