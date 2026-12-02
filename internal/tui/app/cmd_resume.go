@@ -1,6 +1,7 @@
 package app
 
 import (
+	"encoding/json"
 	"strings"
 	"time"
 
@@ -48,6 +49,7 @@ func init() {
 			})
 		},
 	})
+	RegisterEventHook(refreshOnSessionUpdated)
 	RegisterMsgHandler(func(msg tea.Msg) MsgHandler {
 		switch msg.(type) {
 		case resume.Open, resume.Rename, resume.PreviewReq:
@@ -156,6 +158,17 @@ func (m *Model) switchTo(id, verb string) tea.Cmd {
 func (m *Model) renameSession(id, name string) tea.Cmd {
 	return call(m, "session.update", map[string]any{"session_id": id, "name": name}, func(m *Model, s state.SessionInfo, err error) tea.Cmd {
 		p, _ := m.dlg.Get(resume.ID).(*resume.Picker)
+		if err == nil && id == m.sid() {
+			// The mirror follows the rename at once (the daemon's answer is
+			// the renamed session); session.updated confirms it later.
+			if s.ID == "" {
+				s = m.s.Info()
+				s.Name = name
+			}
+			ch := m.s.RefreshInfo(s)
+			m.tr.Sync(m.s, ch)
+			m.syncDialogs(ch)
+		}
 		if err != nil {
 			if p != nil {
 				p.Notice("rename failed: " + err.Error())
@@ -181,4 +194,32 @@ func (m *Model) loadPreview(id string) tea.Cmd {
 		}
 		return nil
 	})
+}
+
+// refreshOnSessionUpdated re-reads the session (session.get) when
+// session.updated arrives without the name: daemons before BE-B send only
+// the status, so a rename by another client would not show otherwise.
+func refreshOnSessionUpdated(m *Model, ev state.Event) tea.Cmd {
+	if ev.Type != "session.updated" {
+		return nil
+	}
+	var p map[string]json.RawMessage
+	if ev.Decode(&p) != nil {
+		return nil
+	}
+	if _, ok := p["name"]; ok {
+		return nil
+	}
+	link, ctx, id := m.o.Link, m.ctx, m.sid()
+	return func() tea.Msg {
+		info, err := link.Session(ctx, id)
+		return later(func(m *Model) tea.Cmd {
+			if err != nil {
+				return nil // the mirror keeps what it had; nothing to report
+			}
+			ch := m.s.RefreshInfo(info)
+			m.tr.Sync(m.s, ch)
+			return m.syncDialogs(ch)
+		})
+	}
 }

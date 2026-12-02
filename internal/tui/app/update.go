@@ -95,6 +95,7 @@ func (m *Model) applyEvents(msg daemonlink.EventsMsg) tea.Cmd {
 		return nil
 	}
 	var ch state.Change
+	var hooked []tea.Cmd
 	for _, ev := range msg.Events {
 		if ev.Received.IsZero() {
 			ev.Received = m.now
@@ -103,12 +104,15 @@ func (m *Model) applyEvents(msg daemonlink.EventsMsg) tea.Cmd {
 			m.observeSkew(ev.Received.Sub(ev.OccurredAt))
 		}
 		ch = ch.Merge(m.s.Apply(ev))
+		if !msg.Replay {
+			hooked = append(hooked, m.eventHooks(ev)...)
+		}
 	}
 	if msg.Replay {
 		ch.NewItems = 0
 	}
 	m.tr.Sync(m.s, ch)
-	cmds := []tea.Cmd{m.syncDialogs(ch)}
+	cmds := append([]tea.Cmd{m.syncDialogs(ch)}, hooked...)
 	if ch.Approvals || ch.Reset {
 		m.openPendingApprovals()
 	}

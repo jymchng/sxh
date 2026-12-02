@@ -163,6 +163,34 @@ func TestRenameCommand(t *testing.T) {
 	}
 }
 
+// A rename by another client: session.updated without the name triggers
+// session.get; with the name (BE-B) the mirror follows the event alone.
+func TestSessionUpdatedRefreshesName(t *testing.T) {
+	f := resumeFixture(t)
+	f.link.List = []state.SessionInfo{{ID: "ses-1", Name: "renamed elsewhere", Status: "ACTIVE"}}
+	f.emit(f.ev("session.updated", map[string]any{"session_id": "ses-1", "status": "ACTIVE"}))
+	if len(f.link.CallsTo("session.get")) != 1 {
+		t.Fatalf("session.get not called: %v", methodNames(f.link))
+	}
+	if f.m.s.Info().Name != "renamed elsewhere" {
+		t.Fatalf("name %q", f.m.s.Info().Name)
+	}
+	f.mustContain("renamed elsewhere")
+	f.emit(f.ev("session.updated", map[string]any{"session_id": "ses-1", "status": "ACTIVE", "name": "from event"}))
+	if len(f.link.CallsTo("session.get")) != 1 || f.m.s.Info().Name != "from event" {
+		t.Fatalf("event with name: calls %v name %q", methodNames(f.link), f.m.s.Info().Name)
+	}
+}
+
+func TestRenameUpdatesMirror(t *testing.T) {
+	f := resumeFixture(t)
+	f.link.Respond("session.update", map[string]any{"id": "ses-1", "name": "new name", "status": "ACTIVE"})
+	f.command("/rename new name")
+	if f.m.s.Info().Name != "new name" {
+		t.Fatalf("mirror name %q", f.m.s.Info().Name)
+	}
+}
+
 func TestBranchSwitchesToFork(t *testing.T) {
 	f := resumeFixture(t)
 	f.link.Respond("session.fork", map[string]any{"id": "ses-fork", "name": "trybranch", "workspace_path": "/home/dev/src/calc", "status": "ACTIVE"})

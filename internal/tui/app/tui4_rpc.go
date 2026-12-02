@@ -6,6 +6,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/sxh-io/sxh/internal/tui/commands"
+	"github.com/sxh-io/sxh/internal/tui/state"
 )
 
 // Shared plumbing of the TUI-4 commands (sessions, models, context, usage,
@@ -61,3 +62,22 @@ func (m *Model) failed(what string, err error) tea.Cmd {
 
 // sid is the attached session id.
 func (m *Model) sid() string { return m.s.ID() }
+
+// EventHook reacts to a live (non-replayed) daemon event after the mirror
+// applied it, e.g. to fetch what the event does not carry.
+type EventHook func(m *Model, ev state.Event) tea.Cmd
+
+var eventHookList []EventHook
+
+// RegisterEventHook adds an event hook (call from init).
+func RegisterEventHook(h EventHook) { eventHookList = append(eventHookList, h) }
+
+func (m *Model) eventHooks(ev state.Event) []tea.Cmd {
+	var out []tea.Cmd
+	for _, h := range eventHookList {
+		if c := h(m, ev); c != nil {
+			out = append(out, c)
+		}
+	}
+	return out
+}
