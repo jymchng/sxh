@@ -1,0 +1,41 @@
+package methods
+
+// Workspace area methods (docs/protocol/workspace.md).
+const (
+	// WorkspaceFiles lists files under the session's roots (fuzzy ranked,
+	// paged).
+	WorkspaceFiles = "workspace.files"
+	// WorkspaceGitStatus returns branch, upstream, ahead/behind and entries.
+	WorkspaceGitStatus = "workspace.git_status"
+	// WorkspaceGitDiff returns the uncommitted changes, untracked files
+	// included as additions.
+	WorkspaceGitDiff = "workspace.git_diff"
+	// WorkspaceRoots lists the primary and additional roots.
+	WorkspaceRoots = "workspace.roots"
+	// SessionAddDir and SessionRemoveDir change the additional roots
+	// ("/add-dir").
+	SessionAddDir    = "session.add_dir"
+	SessionRemoveDir = "session.remove_dir"
+	// SessionCreateWorktree creates a git worktree and a session in it
+	// ("--worktree").
+	SessionCreateWorktree = "session.create_worktree"
+	// SessionShell runs a user "!" command in the workspace.
+	SessionShell = "session.shell"
+	// SessionTodos returns the session's latest todo list.
+	SessionTodos = "session.todos"
+	// InstructionsList resolves the session's instruction files.
+	InstructionsList = "instructions.list"
+	// InstructionsInitPrompt returns the "/init" prompt.
+	InstructionsInitPrompt = "instructions.init_prompt"
+	// OutputStyleList lists the output styles available to a session.
+	OutputStyleList = "output_style.list"
+)
+
+// Memory methods (docs/protocol/memory.md).
+const (
+	MemoryList     = "memory.list"
+	MemoryGet      = "memory.get"
+	MemoryPut      = "memory.put"
+	MemoryDelete   = "memory.delete"
+	MemoryRemember = "memory.remember"
+)

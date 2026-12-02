@@ -1,0 +1,232 @@
+package application
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/sxh-io/sxh/internal/domain/event"
+	"github.com/sxh-io/sxh/internal/memory"
+	"github.com/sxh-io/sxh/internal/runtime/agent"
+	"github.com/sxh-io/sxh/internal/tools"
+	"github.com/sxh-io/sxh/internal/tools/builtin"
+	"github.com/sxh-io/sxh/internal/workspace"
+)
+
+// Memory wiring of the workspace area: the memory tool, the prompt
+// section and the memory.* operations. Protocol: docs/protocol/memory.md.
+
+func isNoRows(err error) bool { return errors.Is(err, sql.ErrNoRows) }
+
+// MemoryEnabled reports whether memory is available in this daemon.
+func (s *Services) MemoryEnabled() bool {
+	if s.cfg.Memory.Disabled {
+		return false
+	}
+	_, err := s.wsModule()
+	return err == nil
+}
+
+// storeFor returns the memory store of a workspace. The repository key
+// (shared by linked worktrees) is resolved once per workspace path.
+func (m *workspaceModule) storeFor(ctx context.Context, workspacePath string) *memory.Store {
+	m.mu.Lock()
+	key, ok := m.repoKeys[workspacePath]
+	m.mu.Unlock()
+	if !ok {
+		key = workspace.RepoKey(ctx, workspacePath)
+		if ctx.Err() == nil {
+			m.mu.Lock()
+			m.repoKeys[workspacePath] = key
+			m.mu.Unlock()
+		}
+	}
+	return m.mem.Store(key)
+}
+
+func (s *Services) memoryStore(ctx context.Context, sessionID string) (*memory.Store, error) {
+	m, err := s.wsModule()
+	if err != nil {
+		return nil, err
+	}
+	if s.cfg.Memory.Disabled {
+		return nil, NewCodedError(codeUnavailable, "unavailable", "memory is disabled in the daemon configuration (memory.disabled)")
+	}
+	sess, err := s.SessionGet(ctx, sessionID)
+	if err != nil {
+		return nil, err
+	}
+	return m.storeFor(ctx, sess.WorkspacePath), nil
+}
+
+// memErr maps store errors onto protocol errors.
+func memErr(err error) error {
+	msg := strings.TrimPrefix(err.Error(), "memory: ")
+	switch {
+	case errors.Is(err, memory.ErrNotFound):
+		return fmt.Errorf("%w: %s", ErrNotFound, msg)
+	case errors.Is(err, memory.ErrExists), errors.Is(err, memory.ErrIsDirectory):
+		return fmt.Errorf("%w: %s", ErrConflict, msg)
+	case errors.Is(err, memory.ErrInvalidPath), errors.Is(err, memory.ErrTooLarge), errors.Is(err, memory.ErrUnknown):
+		return invalidParams("%s", msg)
+	}
+	return err
+}
+
+// emitMemory publishes one memory.updated per changed file. The files
+// are the durable state: a failed event write is logged, not returned.
+func (s *Services) emitMemory(ctx context.Context, sessionID, by, turnID string, changes []memory.Change) {
+	ectx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+	defer cancel()
+	for _, c := range changes {
+		payload := map[string]any{"scope": c.Scope, "path": c.Path, "op": c.Op, "by": by}
+		if turnID != "" {
+			payload["turn_id"] = turnID
+		}
+		if c.Op == memory.OpRenamed {
+			payload["from_scope"], payload["from_path"] = c.FromScope, c.FromPath
+		}
+		if err := s.events.Durable(ectx, sessionID, event.MemoryUpdated, payload); err != nil {
+			s.log.Warn("workspace: memory.updated", "session", sessionID, "error", err.Error())
+		}
+	}
+}
+
+func (m *workspaceModule) memoryProvider(_ *workspace.Workspace, info builtin.SessionInfo) ([]tools.Tool, error) {
+	if m.s.cfg.Memory.Disabled {
+		return nil, nil
+	}
+	if info.SessionID == "" {
+		return []tools.Tool{builtin.NewMemory(nil, nil)}, nil // tools.list
+	}
+	store := m.storeFor(context.Background(), info.WorkspacePath)
+	return []tools.Tool{builtin.NewMemory(store, func(ctx context.Context, changes []memory.Change) {
+		m.s.emitMemory(ctx, info.SessionID, "model", info.TurnID, changes)
+	})}, nil
+}
+
+// memorySection is the ContextBuilder for the memory guidance and index.
+func (m *workspaceModule) memorySection(ctx context.Context, info agent.TurnInfo) (string, error) {
+	if m.s.cfg.Memory.Disabled || info.WorkspacePath == "" {
+		return "", nil
+	}
+	return m.storeFor(ctx, info.WorkspacePath).Section(), nil
+}
+
+// MemoryListResult is the content of memory.list.
+type MemoryListResult struct {
+	Entries []memory.Entry
+	Roots   map[string]string
+}
+
+// MemoryList lists the memory files visible to a session.
+func (s *Services) MemoryList(ctx context.Context, sessionID string) (MemoryListResult, error) {
+	store, err := s.memoryStore(ctx, sessionID)
+	if err != nil {
+		return MemoryListResult{}, err
+	}
+	out := MemoryListResult{Entries: []memory.Entry{}, Roots: map[string]string{}}
+	for _, scope := range memory.Scopes() {
+		entries, err := store.List(scope)
+		if err != nil {
+			return MemoryListResult{}, memErr(err)
+		}
+		out.Entries = append(out.Entries, entries...)
+		out.Roots[scope] = store.Root(scope)
+	}
+	return out, nil
+}
+
+// MemoryGet reads one memory file.
+func (s *Services) MemoryGet(ctx context.Context, sessionID, scope, path string) (string, memory.Entry, error) {
+	store, err := s.memoryStore(ctx, sessionID)
+	if err != nil {
+		return "", memory.Entry{}, err
+	}
+	content, entry, err := store.Read(scope, path)
+	if err != nil {
+		return "", memory.Entry{}, memErr(err)
+	}
+	return content, entry, nil
+}
+
+// MemoryPut writes one memory file.
+func (s *Services) MemoryPut(ctx context.Context, sessionID, scope, path, content string, createOnly bool, by string) (memory.Entry, bool, error) {
+	store, err := s.memoryStore(ctx, sessionID)
+	if err != nil {
+		return memory.Entry{}, false, err
+	}
+	mode := memory.WriteAny
+	if createOnly {
+		mode = memory.WriteCreate
+	}
+	entry, created, err := store.Write(scope, path, content, mode)
+	if err != nil {
+		return memory.Entry{}, false, memErr(err)
+	}
+	op := memory.OpUpdated
+	if created {
+		op = memory.OpCreated
+	}
+	s.emitMemory(ctx, sessionID, byOr(by), "", []memory.Change{{Scope: entry.Scope, Path: entry.Path, Op: op}})
+	return entry, created, nil
+}
+
+// MemoryDelete deletes a memory file or directory and returns the paths
+// of the removed files.
+func (s *Services) MemoryDelete(ctx context.Context, sessionID, scope, path, by string) ([]string, error) {
+	store, err := s.memoryStore(ctx, sessionID)
+	if err != nil {
+		return nil, err
+	}
+	removed, err := store.Delete(scope, path)
+	if err != nil {
+		return nil, memErr(err)
+	}
+	paths := []string{}
+	var changes []memory.Change
+	for _, e := range removed {
+		if e.Dir {
+			continue
+		}
+		paths = append(paths, e.Path)
+		changes = append(changes, memory.Change{Scope: e.Scope, Path: e.Path, Op: memory.OpDeleted})
+	}
+	s.emitMemory(ctx, sessionID, byOr(by), "", changes)
+	return paths, nil
+}
+
+// MemoryRemember appends a user note to the scope's index file.
+func (s *Services) MemoryRemember(ctx context.Context, sessionID, scope, text, by string) (memory.Entry, string, error) {
+	store, err := s.memoryStore(ctx, sessionID)
+	if err != nil {
+		return memory.Entry{}, "", err
+	}
+	if scope == "" {
+		scope = memory.ScopeProject
+	}
+	line, err := memory.RememberLine(time.Now().UTC().Format("2006-01-02"), text)
+	if err != nil {
+		return memory.Entry{}, "", memErr(err)
+	}
+	entry, created, err := store.Append(scope, memory.IndexFile, line)
+	if err != nil {
+		return memory.Entry{}, "", memErr(err)
+	}
+	op := memory.OpUpdated
+	if created {
+		op = memory.OpCreated
+	}
+	s.emitMemory(ctx, sessionID, byOr(by), "", []memory.Change{{Scope: entry.Scope, Path: entry.Path, Op: op}})
+	return entry, strings.TrimSuffix(line, "\n"), nil
+}
+
+func byOr(by string) string {
+	if by == "" {
+		return "system"
+	}
+	return by
+}
