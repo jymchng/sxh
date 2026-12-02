@@ -11,6 +11,6 @@
 // registered here is live in the real daemon and in end-to-end tests.
 package all
 
-// import (
-// 	_ "github.com/sxh-io/sxh/internal/usage"
-// )
+import (
+	_ "github.com/sxh-io/sxh/internal/usage"
+)

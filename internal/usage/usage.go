@@ -265,7 +265,13 @@ func modelUsage(in []sqlite.UsageByModel) []dto.ModelUsage {
 // call. known=false records that a write happened whose delta is
 // unknown.
 func (s *Service) RecordLines(ctx context.Context, sessionID, turnID, callID, tool string, known bool, added, removed int64) error {
-	return s.repo.InsertLineChangeTx(ctx, s.db, &sqlite.LineChange{
+	return s.RecordLinesTx(ctx, s.db, sessionID, turnID, callID, tool, known, added, removed)
+}
+
+// RecordLinesTx is RecordLines through r (the transaction committing the
+// call's tool_result).
+func (s *Service) RecordLinesTx(ctx context.Context, r sqlite.Runner, sessionID, turnID, callID, tool string, known bool, added, removed int64) error {
+	return s.repo.InsertLineChangeTx(ctx, r, &sqlite.LineChange{
 		SessionID: sessionID, TurnID: turnID, CallID: callID, Tool: tool,
 		Known: known, Added: added, Removed: removed,
 	})

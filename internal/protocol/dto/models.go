@@ -65,9 +65,22 @@ type ModelListResult struct {
 // SessionModel is a session's effective model selection.
 type SessionModel struct {
 	Provider string `json:"provider"`
-	Model    string `json:"model"`
+	// Model is the canonical model id (aliases resolved).
+	Model string `json:"model"`
+	// Configured is the session's raw model setting when it differs
+	// from Model (an alias), else empty.
+	Configured string `json:"configured,omitempty"`
 	// Effort is the configured effort ("" = provider default).
 	Effort string `json:"effort,omitempty"`
+	// EffortApplies is false when the model takes no effort setting
+	// (the configured effort is then not sent).
+	EffortApplies bool `json:"effort_applies"`
+	// ContextWindow and MaxOutput describe the selected model when
+	// known.
+	ContextWindow int `json:"context_window,omitempty"`
+	MaxOutput     int `json:"max_output,omitempty"`
+	// Priced is true when the selected model has a price list.
+	Priced bool `json:"priced"`
 }
 
 // UsageTotals aggregates model usage. The four token figures are
