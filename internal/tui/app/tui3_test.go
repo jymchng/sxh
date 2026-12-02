@@ -176,7 +176,7 @@ func TestPlanInteractionFlow(t *testing.T) {
 		t.Fatalf("no sending state:\n%s", f.screen())
 	}
 	content := map[string]any{"interaction_id": "int-1", "call_id": "cp", "kind": "plan", "state": "ANSWERED",
-		"plan": "# Plan: Add mod()\n\nAdd `mod(a, b)` under div(), then extend the tests.\n",
+		"plan":   "# Plan: Add mod()\n\nAdd `mod(a, b)` under div(), then extend the tests.\n",
 		"answer": map[string]any{"approved": true, "next_mode": "acceptEdits"}, "answered_by": f.link.ClientID()}
 	upd := f.ev("message.updated", map[string]any{"item_id": "it-pi", "turn_id": "turn-1", "type": state.ItemPlan})
 	upd.Item = item("it-pi", "turn-1", state.ItemPlan, 11, content)
