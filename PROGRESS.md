@@ -4,6 +4,58 @@ Running log of the sxh-tui build (Claude Code parity terminal client for sxh).
 Newest entry first. Plan and ownership: `docs/tui/plan.md`. Requirement status:
 `docs/tui/traceability.md`. Working rules: `AGENTS.md` / `CLAUDE.md`.
 
+## 2026-12-02 23:55 — six of seven backend streams and the E2E harness merged
+
+**Landed on `main`** (each merge checked with gofmt, vet, build, traceability,
+the short suite and `make tui-e2e`):
+- BE-D2 extensions: custom commands, skills, hooks, MCP client/pool/tools,
+  plugins (off until enabled, digest-bound). Project extensions fail closed
+  without workspace trust.
+- BE-A permissions: five modes, explicit rule order, grants with scopes and
+  `then_mode`, recently blocked, questions and plan mode, workspace trust.
+  Shipped defaults: shell, write-effect and network-effect tools ask.
+- BE-C models and usage: catalog plus `/v1/models` discovery, effort levels
+  (OpenAI `reasoning_effort`, Anthropic thinking), usage and cost per call in
+  the same transaction, model fallback, reconnecting SDK `SessionStream`.
+  Live against gpt-6-luna: streaming tool calls, five effort levels, 922k
+  window discovered, priced daemon turn.
+- E2E harness: `tests/tui` on pty+vt and tmux (`-S` sockets), 4 sizes, real
+  `sxh-tui` + `sxhd`; tmux scenarios skip cleanly without tmux.
+- BE-E1 background work: managed processes, `run_in_background`,
+  `tool.background`, monitors, schedules (`/loop`), wake-ups, goals. A restart
+  never starts a model turn; lost work becomes held notices.
+- BE-B turns and history: `turn.steer`, compaction (manual, automatic,
+  ranged), context accounting, fork, rewind with file snapshots and conflict
+  detection, export, side query, `session.snapshot`, live tool-output tails,
+  `AtToolRoundBoundary` hook. Live checks against gpt-6-luna pass.
+
+**Integration fixes made while merging**
+- Workers and artifacts tests used a constant in-memory DB name, so tests
+  shared one database.
+- Hook runner: 2s stderr drain window. 500ms lost a blocking hook's reason
+  under load.
+- `pkg/client`: BE-A's and BE-C's duplicate `Approval`/`PermissionList`
+  were reconciled.
+- BE-E1's turn tag moved from `metadata.kind` to `metadata.trigger`. BE-B
+  reserves `kind` for turn runners.
+- Several test-timing assumptions hardened. E2E mode-cycle scenario now
+  passes at all four sizes.
+- Process note: I pushed the BE-C merge once before its full run finished.
+  `main` was red for about 20 minutes and is fixed in `faba37d`. Since then
+  every push waits for the checks.
+
+**In flight**
+- BE-E2 (subagents, messaging, hub backend): switching to BE-B's hook.
+- TUI-2…TUI-6 (composer/keys, approvals/modes/plan, sessions/model/context,
+  background/agents/hub, transcript/terminal/a11y): all have the merged
+  protocols.
+- BE-E1 follow-up: three tests that flake only at load average 60+.
+
+**Known gaps** (recorded in `docs/tui/traceability.json`): PERM-05 amend
+before approve, PERM-17 OS sandbox, MEM-15 memory staleness, MEM-17 memory
+CLI, EXT-02 non-command hooks, EXT-15 plugin install, BG-19/20/21, side-query
+usage totals, `/rename` auto-name.
+
 ## 2026-12-02 21:45 — BE-D1 merged
 
 - `1561647` BE-D1: workspace file listing (`@` mentions), git status/diff
