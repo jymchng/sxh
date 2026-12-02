@@ -150,7 +150,7 @@ type Completion struct {
 // Input source and metadata used with Deps.Enqueue.
 const (
 	SourceSystem     = "system"
-	MetaKind         = "kind"
+	MetaKind         = "trigger" // not "kind": turn.MetaKind selects a turn runner (BE-B)
 	KindGoalStart    = "goal_start"
 	KindGoalContinue = "goal_continue"
 )

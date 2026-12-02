@@ -244,7 +244,7 @@ func TestE1ScheduleWakeupTool(t *testing.T) {
 	})))
 	e.submit("remind me")
 	tr := e.waitSourceTurn("schedule", "wake-check")
-	if tr.Metadata["kind"] != "schedule_wakeup" {
+	if tr.Metadata["trigger"] != "schedule_wakeup" {
 		t.Fatalf("wake-up turn metadata: %v", tr.Metadata)
 	}
 	list, err := e.c.ScheduleList(context.Background(), e.sid, true)
@@ -319,7 +319,7 @@ func TestE1GoalContinuesUntilTheIterationCap(t *testing.T) {
 	e.assertQuiet(300*time.Millisecond, "cleared goal")
 	kinds := map[string]int{}
 	for _, tr := range e.turns() {
-		kinds[tr.Metadata["kind"]]++
+		kinds[tr.Metadata["trigger"]]++
 	}
 	if kinds["goal_start"] != 1 || kinds["goal_continue"] != 2 || len(e.turns()) != 3 {
 		t.Fatalf("goal turns: %v (start turn %s)", kinds, g.TurnID)

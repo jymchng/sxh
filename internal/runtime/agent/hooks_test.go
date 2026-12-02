@@ -556,7 +556,7 @@ func TestHooksMerge(t *testing.T) {
 	}
 	m := mk("a").Merge(mk("b"))
 	secs, err := m.contextSections(context.Background(), TurnInfo{})
-	if err != nil || strings.Join(secs, ",") != "a,b" || strings.Join(order, ",") != "a,b" {
+	if err != nil || len(secs) != 2 || secs[0].Text+","+secs[1].Text != "a,b" || strings.Join(order, ",") != "a,b" {
 		t.Fatalf("merge order: %v %v", secs, order)
 	}
 	msgs, _ := m.ItemMappers[conversation.Steer](conversation.Item{})

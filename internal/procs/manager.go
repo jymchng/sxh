@@ -128,7 +128,7 @@ const (
 	SourceMonitor = "monitor"
 	SourceSystem  = "system"
 
-	MetaKind          = "kind"
+	MetaKind          = "trigger" // not "kind": turn.MetaKind selects a turn runner (BE-B)
 	MetaProcessID     = "process_id"
 	MetaMonitorID     = "monitor_id"
 	KindProcessExit   = "process_exit"
