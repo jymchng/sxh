@@ -328,19 +328,20 @@ func (s *Service) Create(ctx context.Context, spec CreateSpec) (*Schedule, error
 	if live >= s.cfg.MaxPerSession {
 		return nil, fmt.Errorf("%w: %d schedules exist in this session", ErrLimit, live)
 	}
+	if spec.RunNow {
+		// Insert, fire and read under the tick lock: no tick can claim
+		// the due row first, and the result shows this run (not a later
+		// tick's) however slow the call is.
+		s.tickMu.Lock()
+		defer s.tickMu.Unlock()
+	}
 	if err := s.deps.Store.Insert(ctx, sch, Event{Type: EventCreated, Payload: map[string]any{
 		"schedule_id": sch.ID, "session_id": sch.SessionID, "schedule": sch,
 	}}); err != nil {
 		return nil, err
 	}
 	if spec.RunNow {
-		// Fire the first run now, serialized with the scheduler tick so
-		// the claim cannot race it into an empty LastTurnID.
-		// The result is read under the same lock, so it shows this run
-		// (a slow call must not report the next tick's run instead).
-		s.tickMu.Lock()
-		defer s.tickMu.Unlock()
-		s.fire(ctx, sch.ID, now)
+		s.fire(ctx, sch.ID, s.now())
 		if cur, err := s.deps.Store.Get(ctx, sch.ID); err == nil {
 			return cur, nil
 		}
