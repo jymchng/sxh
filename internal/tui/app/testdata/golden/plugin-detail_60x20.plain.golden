@@ -1,0 +1,20 @@
+────────────────────────────────────────────────────────────
+  toolkit 1.2.0
+  Status:    ◯ disabled
+  Scope:     user
+  Version:   1.2.0
+  Directory: /home/dev/.config/sxh/plugins/toolkit
+  Digest:    3f9a1c2b4d5e…
+
+  Deployment helpers
+
+  ❯ 1. Review and enable
+    2. Back to the plugin list
+
+  Components (4)
+    command toolkit:deploy  Deploy the app
+    hook PreToolUse  ./check.sh
+    MCP server plugin_toolkit_db  ./db-mcp
+  ↓ 12 more
+
+  Enter to select · Esc to go back

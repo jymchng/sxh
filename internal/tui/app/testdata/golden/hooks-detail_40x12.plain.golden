@@ -1,0 +1,12 @@
+────────────────────────────────────────
+  PreToolUse hook
+  Scope:   User
+  Source:  config:hooks
+  Matcher: execute_shell
+  Type:    command
+  Timeout: 5s
+
+  Command
+  ↓ 7 more
+
+  Enter select · Esc back

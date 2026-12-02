@@ -22,3 +22,4 @@
 [38;5;246m  /rewind                 Restore the conversation and/or code to an earlier po…[m
 [38;5;246m  /usage                  Show token usage and cost for this session (needs sxh…[m
 [38;5;246m  /branch                 Copy this conversation into a new session and switch…[m
+[38;5;246m  /mcp                    Manage MCP servers (needs sxhd mcp support)[m

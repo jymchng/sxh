@@ -1,0 +1,24 @@
+▄▀▀▀ ▀▄ ▄▀ █     sxh v0.1.0 · sxhd v0.1.0
+ ▀▀▄   █   █▀▀▄  ~/src/calc
+▀▀▀  ▄▀ ▀▄ ▀  ▀
+
+────────────────────────────────────────────────────────────────────────────────
+  Plugin validation
+  ✔ Valid plugin with 2 warnings
+  Plugin: toolkit 1.2.0
+  Path:   /home/dev/src/calc/plugins/toolkit
+  Digest: 3f9a1c2b4d5e…
+  Deployment helpers
+
+  Warnings (2)
+  ❯ plugin.json: no author
+  ❯ README.md: missing
+
+  ❯ 1. Close
+
+  Components (4)
+    command toolkit:deploy  Deploy the app
+    hook PreToolUse  ./check.sh
+  ↓ 13 more
+
+  ↑/↓ to scroll · Esc to close
