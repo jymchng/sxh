@@ -1,20 +1,24 @@
 // Package composer is sxh-tui's prompt editor: a multiline buffer with a
-// real, grapheme-aware cursor, emacs editing keys, word-grouped undo, a
-// kill ring, local prompt history (JSONL, plan D10), bracketed-paste
-// collapse (plan D4) and the "/" command menu (design §5.2–§5.4).
+// real, grapheme-aware cursor, emacs editing keys, word-grouped undo and
+// redo, a kill ring with yank-pop, local prompt history (JSONL, plan D10)
+// merged with the session's prompts, Ctrl+R reverse search with scopes,
+// a Ctrl+S stash, bracketed-paste collapse (plan D4), the "/" command
+// menu (also mid-prompt), "@" mentions, ":emoji:" shortcodes, "!" shell
+// mode and vim mode (design §5.2–§5.4, §5.8).
 //
 // The app owns key resolution: remappable actions arrive through Do (as
 // plain action strings, so this package does not depend on keymap), fixed
 // editing keys and text through HandleKey, pastes through HandlePaste.
-// The composer never talks to the daemon; a submit is returned as a
-// Submission for the app to dispatch.
+// Contexts tells the app which keymap contexts are active (composer,
+// autocomplete, historySearch, vimInsert, vimNormal, vimVisual). The
+// composer never talks to the daemon: a submit is returned as a
+// Submission, "@" completions are fetched by the app (MentionQuery,
+// SetMentions) and the external editor is run by the app (Do returns
+// Handled=false for composer:externalEditor).
 //
-// Extension seams for later work (TUI-2): AddInterceptor lets a mode
-// (vim, "!" shell mode, "@" file menu, Ctrl+R search) see keys first; the
-// exported editing primitives (InsertText, Cursor, SetCursor, KillRing)
-// let it edit the draft; Do returns Handled=false for actions not yet
-// implemented here ("composer:stash", "history:search",
-// "composer:externalEditor") so the app can route them elsewhere.
+// Extension seams: AddInterceptor lets a feature see keys first;
+// AddMenuSource adds slash-menu items; the exported editing primitives
+// (InsertText, Cursor, SetCursor, KillRing) let a feature edit the draft.
 package composer
 
 import (
@@ -36,14 +40,27 @@ const (
 	ActionNewline      = "composer:newline"
 	ActionQueueSubmit  = "composer:queueSubmit"
 	ActionUndo         = "composer:undo"
+	ActionRedo         = "composer:redo"
+	ActionExpandPaste  = "composer:expandPaste"
 	ActionHistoryPrev  = "history:prev"
 	ActionHistoryNext  = "history:next"
 	ActionMenuAccept   = "autocomplete:accept"
 	ActionMenuPrev     = "autocomplete:prev"
 	ActionMenuNext     = "autocomplete:next"
-	ActionStash        = "composer:stash"          // TUI-2
-	ActionSearch       = "history:search"          // TUI-2
-	ActionExternalEdit = "composer:externalEditor" // TUI-2
+	ActionMenuDismiss  = "autocomplete:dismiss"
+	ActionStash        = "composer:stash"
+	ActionSearch       = "history:search"
+	ActionExternalEdit = "composer:externalEditor" // run by the app
+)
+
+// Keymap contexts the composer reports in Contexts.
+const (
+	CtxComposer      = "composer"
+	CtxAutocomplete  = "autocomplete"
+	CtxHistorySearch = "historySearch"
+	CtxVimInsert     = "vimInsert"
+	CtxVimNormal     = "vimNormal"
+	CtxVimVisual     = "vimVisual"
 )
 
 // Paste collapse thresholds (plan D4).
@@ -56,11 +73,20 @@ const (
 type Options struct {
 	Glyphs      *term.GlyphSet
 	Theme       *theme.Theme
-	HistoryPath string            // JSONL file; "" disables persistence
-	Workspace   string            // history is browsed for this workspace first
-	SessionID   string            // recorded with each history entry
-	Commands    func() []MenuItem // slash menu source (the app's command registry)
-	Now         func() time.Time  // injectable clock (tests)
+	HistoryPath string // JSONL file; "" disables persistence (history, drafts, stash)
+	// DraftsPath is the drafts and stash file; "" means
+	// <dir of HistoryPath>/tui/drafts.json.
+	DraftsPath string
+	Workspace  string            // history is browsed for this workspace first
+	SessionID  string            // recorded with each history entry
+	Commands   func() []MenuItem // slash menu source (the app's command registry)
+	// SessionPrompts returns the attached session's prompts (its
+	// user_message items, typed by any client), merged into history.
+	SessionPrompts func() []HistoryEntry
+	// ShellUnavailable returns why "!" shell mode cannot run now ("" when
+	// it can). nil means shell mode is unavailable.
+	ShellUnavailable func() string
+	Now              func() time.Time // injectable clock (tests)
 }
 
 // Result is what a key, action or paste did.
@@ -77,6 +103,7 @@ type Submission struct {
 	Command string // "help" for "/help x" (lowercased, without the slash)
 	Args    string // "x"
 	Queue   bool   // composer:queueSubmit (deferred send)
+	Shell   bool   // a "!" shell command (Text is the command)
 }
 
 // Interceptor sees keys before the built-in editing keys. Returning true
@@ -84,8 +111,9 @@ type Submission struct {
 type Interceptor func(m *Model, msg tea.KeyPressMsg) (Result, bool)
 
 type snapshot struct {
-	buf []rune
-	cur int
+	buf   []rune
+	cur   int
+	shell bool
 }
 
 // Model is the composer state. It is owned by the bubbletea Update loop.
@@ -93,14 +121,20 @@ type Model struct {
 	opts    Options
 	buf     []rune
 	cur     int
+	shell   bool // "!" shell mode
 	history *History
 
-	// History browsing. histIdx is -1 when not browsing.
-	browse       []string
-	histIdx      int
-	histDraft    []rune
-	histDraftCur int
-	recall       string // draft removed by Clear; the next Up restores it
+	// History browsing (readline style: edits to a recalled entry are
+	// kept while browsing, and the draft comes back at the bottom).
+	browse    []string
+	histIdx   int // -1 when not browsing
+	histDraft *stashed
+	histEdits map[int]string
+	recalls   []HistoryEntry // drafts cleared with Ctrl+C / Esc Esc
+
+	search      *searchState
+	searchScope Scope
+	stash       *stashed
 
 	// Paste placeholders: number → content.
 	pastes    map[int]string
@@ -108,12 +142,23 @@ type Model struct {
 	lastPaste int
 
 	undo           []snapshot
+	redo           []snapshot
 	lastWordInsert bool
 	kill           *KillRing
+	lastKill       bool // the previous key killed text (consecutive kills join)
+	yank           struct {
+		active     bool
+		start, end int
+	}
+	lastDeleted []rune
 
+	sources       []func() []MenuItem
+	mentions      mentionState
 	menuSel       int
 	menuQueryLast string
 	menuDismissed bool
+
+	vim *vimState
 
 	placeholder  string
 	disabled     string
@@ -122,7 +167,7 @@ type Model struct {
 	interceptors []Interceptor
 }
 
-// New builds a composer.
+// New builds a composer and restores the session's draft and stash.
 func New(o Options) *Model {
 	if o.Glyphs == nil {
 		o.Glyphs = term.Unicode
@@ -133,13 +178,15 @@ func New(o Options) *Model {
 	if o.Now == nil {
 		o.Now = time.Now
 	}
-	return &Model{
+	m := &Model{
 		opts:    o,
 		history: NewHistory(o.HistoryPath),
 		histIdx: -1,
 		pastes:  map[int]string{},
 		kill:    &KillRing{},
 	}
+	m.loadDrafts()
+	return m
 }
 
 // SetTheme switches the theme.
@@ -156,11 +203,24 @@ func (m *Model) SetGlyphs(g *term.GlyphSet) {
 	}
 }
 
-// SetSession records the session id stored with new history entries.
-func (m *Model) SetSession(id string) { m.opts.SessionID = id }
+// SetSession records the session id stored with new history entries. On
+// a switch the old session's draft and stash are saved and the new
+// session's restored.
+func (m *Model) SetSession(id string) {
+	if id == m.opts.SessionID {
+		return
+	}
+	_ = m.SaveDraft()
+	m.opts.SessionID = id
+	m.stash = nil
+	m.loadDrafts()
+}
 
 // SetPlaceholder sets the dim text shown when the draft is empty.
 func (m *Model) SetPlaceholder(s string) { m.placeholder = s }
+
+// Placeholder returns the placeholder text.
+func (m *Model) Placeholder() string { return m.placeholder }
 
 // SetDisabled disables input with a reason shown dimmed ("" enables).
 func (m *Model) SetDisabled(reason string) { m.disabled = reason }
@@ -168,17 +228,98 @@ func (m *Model) SetDisabled(reason string) { m.disabled = reason }
 // Disabled returns the disabled reason ("" when enabled).
 func (m *Model) Disabled() string { return m.disabled }
 
-// AddInterceptor registers a key interceptor (vim mode, shell mode, …).
+// AddInterceptor registers a key interceptor.
 func (m *Model) AddInterceptor(fn Interceptor) { m.interceptors = append(m.interceptors, fn) }
 
-// History exposes the prompt history (for Ctrl+R search, TUI-2).
+// History exposes the prompt history file.
 func (m *Model) History() *History { return m.history }
 
-// KillRing exposes the kill ring (for yank-pop, TUI-2).
+// KillRing exposes the kill ring.
 func (m *Model) KillRing() *KillRing { return m.kill }
 
 func (m *Model) theme() *theme.Theme    { return m.opts.Theme }
 func (m *Model) glyphs() *term.GlyphSet { return m.opts.Glyphs }
+
+// ---- modes and contexts ----
+
+// Contexts returns the keymap contexts of the composer's state, innermost
+// first.
+func (m *Model) Contexts() []string {
+	if m.disabled != "" {
+		return []string{CtxComposer}
+	}
+	if m.search != nil {
+		return []string{CtxHistorySearch}
+	}
+	var out []string
+	if m.MenuOpen() {
+		out = append(out, CtxAutocomplete)
+	}
+	switch m.VimMode() {
+	case "insert":
+		out = append(out, CtxVimInsert)
+	case "normal":
+		out = append(out, CtxVimNormal)
+	case "visual":
+		out = append(out, CtxVimVisual)
+	default:
+		out = append(out, CtxComposer)
+	}
+	return out
+}
+
+// Mode names the input mode for the footer: "search", "shell",
+// "vim-insert", "vim-normal", "vim-visual" or "".
+func (m *Model) Mode() string {
+	switch {
+	case m.disabled != "":
+		return ""
+	case m.search != nil:
+		return "search"
+	case m.shell:
+		return "shell"
+	case m.vim != nil:
+		return "vim-" + m.VimMode()
+	}
+	return ""
+}
+
+// RuleLabel is the label the composer puts on the left of its top rule:
+// the vim mode (`-- INSERT --`, `-- NORMAL --`, `-- VISUAL --`).
+func (m *Model) RuleLabel() string {
+	if m.disabled != "" {
+		return ""
+	}
+	return m.vimLabel()
+}
+
+// RuleTitle is the right-aligned rule title the composer asks for:
+// `History N/M` while browsing history ("" otherwise, when the app shows
+// the session name).
+func (m *Model) RuleTitle() string {
+	if m.histIdx < 0 {
+		return ""
+	}
+	return fmt.Sprintf("History %d/%d", len(m.browse)-m.histIdx, len(m.browse))
+}
+
+// Escape runs the composer's part of the Esc stack (design §5.5): cancel
+// a history search, close a menu, or leave shell mode on an empty
+// command. It reports whether it consumed the key.
+func (m *Model) Escape() bool {
+	switch {
+	case m.search != nil:
+		m.cancelSearch()
+		return true
+	case m.MenuOpen():
+		m.CloseMenu()
+		return true
+	case m.shell && len(m.buf) == 0:
+		m.shell = false
+		return true
+	}
+	return false
+}
 
 // ---- draft accessors ----
 
@@ -192,14 +333,14 @@ func (m *Model) Expanded() string { return m.expand(m.buf) }
 // history browsing.
 func (m *Model) SetValue(s string) {
 	m.pushUndo(false)
+	m.endBrowse()
 	m.buf = []rune(s)
 	m.cur = len(m.buf)
-	m.histIdx = -1
 	m.changed()
 }
 
-// Empty reports an empty draft.
-func (m *Model) Empty() bool { return len(m.buf) == 0 }
+// Empty reports an empty draft (and not in shell mode).
+func (m *Model) Empty() bool { return len(m.buf) == 0 && !m.shell }
 
 // Cursor returns the caret as a rune index into Value().
 func (m *Model) Cursor() int { return m.cur }
@@ -225,18 +366,26 @@ func (m *Model) InsertText(s string) {
 	m.insertRunes([]rune(s))
 }
 
-// Clear empties the draft into the kill ring and remembers it so the next
-// Up restores it (Ctrl+C / Esc Esc clear, design §5.5).
+// Clear empties the draft into the kill ring and remembers it so Up
+// restores it (Ctrl+C / Esc Esc, design §5.5; the ten most recent cleared
+// drafts, COMP-08). Shell mode ends.
 func (m *Model) Clear() {
-	if len(m.buf) == 0 {
+	if len(m.buf) == 0 && !m.shell {
 		return
 	}
 	m.pushUndo(false)
-	m.kill.Push(string(m.buf))
-	m.recall = string(m.buf)
+	text := string(m.buf)
+	if m.shell {
+		text = "!" + text
+	}
+	m.endBrowse()
+	if len(m.buf) > 0 {
+		m.kill.Push(string(m.buf))
+	}
+	m.remember(text)
 	m.buf = nil
 	m.cur = 0
-	m.histIdx = -1
+	m.shell = false
 	m.changed()
 }
 
@@ -246,7 +395,7 @@ func (m *Model) HistoryPosition() (pos, total int, browsing bool) {
 	if m.histIdx >= 0 {
 		return len(m.browse) - m.histIdx, len(m.browse), true
 	}
-	return 0, len(m.history.Browse(m.opts.Workspace)), false
+	return 0, len(m.browseList()), false
 }
 
 // ---- actions ----
@@ -255,12 +404,32 @@ func (m *Model) HistoryPosition() (pos, total int, browsing bool) {
 func (m *Model) Do(action string) Result {
 	if m.disabled != "" {
 		switch action {
-		case ActionSubmit, ActionNewline, ActionQueueSubmit, ActionUndo, ActionHistoryPrev, ActionHistoryNext:
+		case ActionSubmit, ActionNewline, ActionQueueSubmit, ActionUndo, ActionRedo, ActionHistoryPrev,
+			ActionHistoryNext, ActionStash, ActionSearch, ActionExpandPaste:
 			return Result{Handled: true}
+		}
+		return Result{}
+	}
+	if m.search != nil {
+		if r, ok := m.searchDo(action); ok {
+			return r
+		}
+		m.acceptSearch()
+		if action == ActionSubmit {
+			return Result{Handled: true} // Enter accepts without submitting
 		}
 	}
 	switch action {
+	case ActionMenuAccept, ActionMenuPrev, ActionMenuNext:
+	default:
+		m.yank.active, m.lastKill = false, false
+	}
+	switch action {
 	case ActionSubmit:
+		if _, t, ok := m.selectedRow(); ok && t.kind != menuSlash {
+			m.acceptMenu() // Enter picks an "@", ":" or mid-prompt "/" completion
+			return Result{Handled: true}
+		}
 		return m.submit(false)
 	case ActionQueueSubmit:
 		return m.submit(true)
@@ -271,12 +440,20 @@ func (m *Model) Do(action string) Result {
 	case ActionUndo:
 		m.doUndo()
 		return Result{Handled: true}
+	case ActionRedo:
+		m.doRedo()
+		return Result{Handled: true}
+	case ActionExpandPaste:
+		return m.expandPaste()
 	case ActionHistoryPrev:
 		return Result{Handled: m.up()}
 	case ActionHistoryNext:
 		return Result{Handled: m.down()}
 	case ActionMenuAccept:
 		if !m.MenuOpen() {
+			if m.shell && m.shellComplete() {
+				return Result{Handled: true}
+			}
 			return Result{}
 		}
 		return Result{Handled: m.acceptMenu()}
@@ -290,9 +467,22 @@ func (m *Model) Do(action string) Result {
 			m.moveMenu(1)
 		}
 		return Result{Handled: true}
-	case ActionStash, ActionSearch, ActionExternalEdit:
-		// TUI-2: draft stash, Ctrl+R reverse search, $EDITOR.
-		return Result{}
+	case ActionMenuDismiss:
+		if !m.MenuOpen() {
+			return Result{}
+		}
+		m.CloseMenu()
+		return Result{Handled: true}
+	case ActionStash:
+		return m.toggleStash()
+	case ActionSearch:
+		return m.startSearch()
+	case ActionVimNormal:
+		if m.vim == nil || m.vim.mode == vimNormal {
+			return Result{}
+		}
+		m.vimToNormal()
+		return Result{Handled: true}
 	}
 	return Result{}
 }
@@ -307,6 +497,21 @@ func (m *Model) HandleKey(msg tea.KeyPressMsg) Result {
 			return r
 		}
 	}
+	if m.search != nil {
+		if r, ok := m.searchKey(msg); ok {
+			return r
+		}
+	}
+	if m.vim != nil {
+		if r, ok := m.vimHandle(msg); ok {
+			return r
+		}
+		if m.vim.mode != vimInsert && msg.Text != "" && !msg.Mod.Contains(tea.ModCtrl) && !msg.Mod.Contains(tea.ModAlt) {
+			return Result{Handled: true} // NORMAL never types
+		}
+	}
+	prevYank, prevKill := m.yank.active, m.lastKill
+	m.yank.active, m.lastKill = false, false
 	bounds := graphemeBounds(m.buf)
 	switch msg.Keystroke() {
 	case "ctrl+a", "home":
@@ -329,6 +534,10 @@ func (m *Model) HandleKey(msg tea.KeyPressMsg) Result {
 		m.cur = m.wordRight(bounds, m.cur)
 	case "backspace", "ctrl+h", "shift+backspace":
 		if m.cur == 0 {
+			if m.shell && len(m.buf) == 0 {
+				m.shell = false // Backspace on an empty command leaves shell mode
+				m.changed()
+			}
 			return Result{Handled: true}
 		}
 		m.pushUndo(false)
@@ -346,41 +555,54 @@ func (m *Model) HandleKey(msg tea.KeyPressMsg) Result {
 		}
 		if end > m.cur {
 			m.pushUndo(false)
-			m.kill.Push(string(m.buf[m.cur:end]))
+			m.killText(string(m.buf[m.cur:end]), false, prevKill)
 			m.deleteRange(m.cur, end)
 		}
 	case "ctrl+u":
 		start := lineStart(m.buf, m.cur)
 		if start < m.cur {
 			m.pushUndo(false)
-			m.kill.Push(string(m.buf[start:m.cur]))
+			m.killText(string(m.buf[start:m.cur]), true, prevKill)
 			m.deleteRange(start, m.cur)
 			return Result{Handled: true, Toast: "ctrl+y to paste deleted text", ToastFor: 5 * time.Second}
 		}
 	case "ctrl+w":
 		if start := m.wordRubout(bounds, m.cur, true); start < m.cur {
 			m.pushUndo(false)
-			m.kill.Push(string(m.buf[start:m.cur]))
+			m.killText(string(m.buf[start:m.cur]), true, prevKill)
 			m.deleteRange(start, m.cur)
 		}
 	case "alt+backspace", "ctrl+backspace":
 		if start := m.wordRubout(bounds, m.cur, false); start < m.cur {
 			m.pushUndo(false)
-			m.kill.Push(string(m.buf[start:m.cur]))
+			m.killText(string(m.buf[start:m.cur]), true, prevKill)
 			m.deleteRange(start, m.cur)
 		}
 	case "alt+d", "alt+delete":
 		if end := m.wordRight(bounds, m.cur); end > m.cur {
 			m.pushUndo(false)
-			m.kill.Push(string(m.buf[m.cur:end]))
+			m.killText(string(m.buf[m.cur:end]), false, prevKill)
 			m.deleteRange(m.cur, end)
 		}
 	case "ctrl+y":
 		if s := m.kill.Top(); s != "" {
 			m.pushUndo(false)
+			start := m.cur
 			m.insertRunes([]rune(s))
+			m.yank.active, m.yank.start, m.yank.end = true, start, m.cur
 		}
-		// TUI-2: alt+y yank-pop cycles m.kill.
+	case "alt+y":
+		// Yank-pop: straight after a yank, replace it with the next older
+		// kill (COMP-03).
+		if !prevYank || m.kill.Len() < 2 || m.yank.end > len(m.buf) {
+			return Result{Handled: true}
+		}
+		s := []rune(m.kill.Rotate())
+		nb := append(append(append([]rune{}, m.buf[:m.yank.start]...), s...), m.buf[m.yank.end:]...)
+		m.buf = nb
+		m.cur = m.yank.start + len(s)
+		m.yank.active, m.yank.end = true, m.cur
+		m.changed()
 	case "up":
 		return Result{Handled: m.up()}
 	case "down":
@@ -389,24 +611,107 @@ func (m *Model) HandleKey(msg tea.KeyPressMsg) Result {
 		if msg.Text == "" || msg.Mod.Contains(tea.ModCtrl) || msg.Mod.Contains(tea.ModAlt) || msg.Mod.Contains(tea.ModSuper) {
 			return Result{}
 		}
-		// TUI-2 seams: "@" opens the file menu, "!" on an empty draft
-		// enters shell mode (both gated on daemon capabilities).
+		if msg.Text == "!" && m.cur == 0 && len(m.buf) == 0 {
+			r, ok := m.shellBang()
+			if ok {
+				return r
+			}
+			m.InsertText(msg.Text)
+			r.Handled = true
+			return r
+		}
+		if msg.Text == ":" && m.emojiClose() {
+			return Result{Handled: true}
+		}
 		m.InsertText(msg.Text)
 	}
+	return Result{Handled: true}
+}
+
+// killText puts killed text in the ring: a kill straight after another
+// joins it (in front for backward kills), so one yank brings back both.
+func (m *Model) killText(s string, backward, join bool) {
+	if join && m.kill.Len() > 0 {
+		m.kill.AppendTop(s, backward)
+	} else {
+		m.kill.Push(s)
+	}
+	m.lastKill = true
+}
+
+// emojiClose converts ":name" before the caret into its emoji when ":" is
+// typed right after a known shortcode.
+func (m *Model) emojiClose() bool {
+	i := m.cur
+	for i > 0 && m.buf[i-1] != ':' && isShortcodeQuery(string(m.buf[i-1])) {
+		i--
+	}
+	if i == 0 || i == m.cur || m.buf[i-1] != ':' {
+		return false
+	}
+	if i >= 2 && !isSpaceRune(m.buf[i-2]) {
+		return false
+	}
+	e, ok := Emoji(string(m.buf[i:m.cur]))
+	if !ok {
+		return false
+	}
+	m.pushUndo(false)
+	start := i - 1
+	nb := append(append(append([]rune{}, m.buf[:start]...), []rune(e)...), m.buf[m.cur:]...)
+	m.buf = nb
+	m.cur = start + len([]rune(e))
+	m.changed()
+	return true
+}
+
+func isSpaceRune(r rune) bool { return r == ' ' || r == '\n' || r == '\t' }
+
+// expandPaste expands the paste placeholder at (or just before) the
+// caret, or else the last one in the draft (Alt+V, plan D4).
+func (m *Model) expandPaste() Result {
+	spans := placeholderSpans(m.buf, m.pastes)
+	if len(spans) == 0 {
+		return Result{Handled: true, Toast: "no collapsed paste to expand", ToastFor: 3 * time.Second}
+	}
+	sp := spans[len(spans)-1]
+	for _, s := range spans {
+		if m.cur >= s.start && m.cur <= s.end {
+			sp = s
+			break
+		}
+	}
+	m.pushUndo(false)
+	rs := []rune(m.pastes[sp.n])
+	nb := append(append(append([]rune{}, m.buf[:sp.start]...), rs...), m.buf[sp.end:]...)
+	m.buf = nb
+	m.cur = sp.start + len(rs)
+	if m.lastPaste == sp.n {
+		m.lastPaste = 0
+	}
+	m.changed()
 	return Result{Handled: true}
 }
 
 // HandlePaste inserts bracketed-paste content: sanitised, and collapsed
 // into a `[Pasted text #N +L lines]` placeholder when it is longer than
 // 800 characters or 3 lines. Pasting the same content again while that
-// placeholder is in the draft expands it in place.
+// placeholder is in the draft expands it in place. Invisible characters
+// (zero-width, bidi controls, tag characters) are removed with a toast.
 func (m *Model) HandlePaste(content string) Result {
 	if m.disabled != "" {
 		return Result{Handled: true}
 	}
-	s := SanitizePaste(content)
+	if m.search != nil {
+		m.acceptSearch()
+	}
+	s, removed := sanitizePasteCount(content)
+	note := ""
+	if removed > 0 {
+		note = fmt.Sprintf("removed %d invisible characters", removed)
+	}
 	if s == "" {
-		return Result{Handled: true}
+		return Result{Handled: true, Toast: note, ToastFor: 3 * time.Second}
 	}
 	if m.lastPaste > 0 && m.pastes[m.lastPaste] == s {
 		for _, sp := range placeholderSpans(m.buf, m.pastes) {
@@ -418,7 +723,6 @@ func (m *Model) HandlePaste(content string) Result {
 			nb := append(append(append([]rune{}, m.buf[:sp.start]...), rs...), m.buf[sp.end:]...)
 			m.buf = nb
 			m.cur = sp.start + len(rs)
-			delete(m.pastes, sp.n)
 			m.lastPaste = 0
 			m.changed()
 			return Result{Handled: true}
@@ -431,23 +735,38 @@ func (m *Model) HandlePaste(content string) Result {
 		m.pastes[m.pasteN] = s
 		m.lastPaste = m.pasteN
 		m.insertRunes([]rune(fmt.Sprintf("[Pasted text #%d +%d lines]", m.pasteN, lines)))
-		return Result{Handled: true, Toast: "paste again to expand", ToastFor: 4 * time.Second}
+		toast := "paste again to expand"
+		if note != "" {
+			toast += " · " + note
+		}
+		return Result{Handled: true, Toast: toast, ToastFor: 4 * time.Second}
 	}
 	m.insertRunes([]rune(s))
+	if note != "" {
+		return Result{Handled: true, Toast: note, ToastFor: 3 * time.Second}
+	}
 	return Result{Handled: true}
 }
 
 // SanitizePaste normalises pasted text: CRLF and CR become LF, escape
-// sequences, C0/C1 controls (except TAB and LF), bidi controls and stray
-// zero-width characters are removed, and tabs expand to 4-column stops
-// (the draft never holds a tab, so widths stay exact).
+// sequences, C0/C1 controls (except TAB and LF), bidi controls, stray
+// zero-width characters and Unicode tag characters are removed, and tabs
+// expand to 4-column stops (the draft never holds a tab, so widths stay
+// exact).
 func SanitizePaste(s string) string {
+	out, _ := sanitizePasteCount(s)
+	return out
+}
+
+// sanitizePasteCount is SanitizePaste plus the number of invisible
+// characters (bidi, zero-width, tags) it removed.
+func sanitizePasteCount(s string) (string, int) {
 	s = strings.ReplaceAll(s, "\r\n", "\n")
 	s = strings.ReplaceAll(s, "\r", "\n")
 	s = ansi.Strip(s)
 	rs := []rune(s)
 	var b strings.Builder
-	col := 0
+	col, removed := 0, 0
 	for i, r := range rs {
 		switch {
 		case r == '\n':
@@ -459,18 +778,38 @@ func SanitizePaste(s string) string {
 			col += n
 		case r < 0x20 || r == 0x7f || (r >= 0x80 && r <= 0x9f) || r == utf8.RuneError:
 			// dropped
-		case term.IsBidiControl(r):
-			// dropped (Trojan Source)
+		case term.IsBidiControl(r), isTagRune(r) && !inTagSequence(rs, i):
+			removed++ // Trojan Source and ASCII-smuggling characters
 		case term.IsZeroWidth(r):
 			if r == 0x200d && i > 0 && i+1 < len(rs) && isEmojiRune(rs[i-1]) && isEmojiRune(rs[i+1]) {
 				b.WriteRune(r)
+			} else {
+				removed++
 			}
 		default:
 			b.WriteRune(r)
 			col++
 		}
 	}
-	return b.String()
+	return b.String(), removed
+}
+
+// isTagRune reports Unicode tag characters (U+E0000–U+E007F), which can
+// hide instructions in otherwise invisible text.
+func isTagRune(r rune) bool { return r >= 0xe0000 && r <= 0xe007f }
+
+// inTagSequence reports a tag character that belongs to an emoji flag
+// sequence (black flag U+1F3F4 followed by tags), which is kept.
+func inTagSequence(rs []rune, i int) bool {
+	for j := i - 1; j >= 0; j-- {
+		if rs[j] == 0x1f3f4 {
+			return true
+		}
+		if !isTagRune(rs[j]) {
+			return false
+		}
+	}
+	return false
 }
 
 func isEmojiRune(r rune) bool {
@@ -528,8 +867,8 @@ func (m *Model) submit(queue bool) Result {
 		return Result{Handled: true}
 	}
 	text, removed := stripInvisible(text)
-	sub := &Submission{Text: text, Queue: queue}
-	if strings.HasPrefix(text, "/") && len(text) > 1 && text[1] != ' ' {
+	sub := &Submission{Text: text, Queue: queue, Shell: m.shell}
+	if !m.shell && strings.HasPrefix(text, "/") && len(text) > 1 && text[1] != ' ' {
 		body := text[1:]
 		name, args, _ := strings.Cut(body, " ")
 		if i := strings.IndexByte(name, '\n'); i >= 0 {
@@ -538,14 +877,18 @@ func (m *Model) submit(queue bool) Result {
 		sub.Command = strings.ToLower(name)
 		sub.Args = strings.TrimSpace(args)
 	}
-	_ = m.history.Append(HistoryEntry{TS: m.opts.Now().UTC(), Workspace: m.opts.Workspace, SessionID: m.opts.SessionID, Text: text})
+	hist := text
+	if m.shell {
+		hist = "!" + text
+	}
+	m.endBrowse()
+	_ = m.history.Append(HistoryEntry{TS: m.opts.Now().UTC(), Workspace: m.opts.Workspace, SessionID: m.opts.SessionID, Text: hist})
 	m.buf, m.cur = nil, 0
+	m.shell = false
 	m.pastes = map[int]string{}
 	m.pasteN, m.lastPaste = 0, 0
-	m.undo = nil
+	m.undo, m.redo = nil, nil
 	m.lastWordInsert = false
-	m.histIdx = -1
-	m.recall = ""
 	m.scroll = 0
 	m.changed()
 	r := Result{Handled: true, Submit: sub}
@@ -556,14 +899,15 @@ func (m *Model) submit(queue bool) Result {
 	return r
 }
 
-// stripInvisible removes bidi controls and zero-width characters (keeping
-// ZWJ inside emoji sequences) and reports how many were removed.
+// stripInvisible removes bidi controls, tag characters and zero-width
+// characters (keeping ZWJ inside emoji sequences) and reports how many
+// were removed (COMP-11).
 func stripInvisible(s string) (string, int) {
 	rs := []rune(s)
 	out := rs[:0:0]
 	removed := 0
 	for i, r := range rs {
-		if term.IsBidiControl(r) || (term.IsZeroWidth(r) && !(r == 0x200d && i > 0 && i+1 < len(rs) && isEmojiRune(rs[i-1]) && isEmojiRune(rs[i+1]))) {
+		if term.IsBidiControl(r) || (isTagRune(r) && !inTagSequence(rs, i)) || (term.IsZeroWidth(r) && !(r == 0x200d && i > 0 && i+1 < len(rs) && isEmojiRune(rs[i-1]) && isEmojiRune(rs[i+1]))) {
 			removed++
 			continue
 		}
@@ -601,7 +945,6 @@ func (m *Model) insertRunes(rs []rune) {
 	nb = append(nb, m.buf[m.cur:]...)
 	m.buf = nb
 	m.cur += len(rs)
-	m.endBrowse()
 	m.changed()
 }
 
@@ -617,22 +960,41 @@ func (m *Model) deleteRange(from, to int) {
 	}
 	m.buf = append(m.buf[:from:from], m.buf[to:]...)
 	m.cur = from
-	m.endBrowse()
 	m.changed()
 }
 
-// endBrowse stops history browsing: editing a recalled entry makes it the
-// draft.
+// endBrowse stops history browsing. A draft that is no longer shown is
+// remembered with the cleared drafts, so Up still finds it.
 func (m *Model) endBrowse() {
+	if m.histIdx >= 0 && !m.histDraft.empty() {
+		text := m.histDraft.Text
+		if m.histDraft.Shell {
+			text = "!" + text
+		}
+		if text != m.currentText() {
+			m.remember(text)
+		}
+	}
 	m.histIdx = -1
 	m.histDraft = nil
+	m.histEdits = nil
+}
+
+// currentText is the draft as history stores it ("!" marks a shell
+// command).
+func (m *Model) currentText() string {
+	if m.shell {
+		return "!" + string(m.buf)
+	}
+	return string(m.buf)
 }
 
 // changed runs after every edit: it reopens a dismissed menu and resets
 // the menu selection when the query changes.
 func (m *Model) changed() {
 	m.menuDismissed = false
-	q, _ := m.menuQuery()
+	t := m.activeToken()
+	q := fmt.Sprint(t.kind, ":", t.query)
 	if q != m.menuQueryLast {
 		m.menuSel = 0
 		m.menuQueryLast = q
@@ -761,21 +1123,23 @@ func (m *Model) moveVisual(dir int) bool {
 	return true
 }
 
-// ---- undo ----
+// ---- undo / redo ----
 
 const undoLimit = 100
 
 // pushUndo records the state before an edit. Consecutive word-character
-// inserts coalesce into one undo step (undo works word by word).
+// inserts coalesce into one undo step (undo works word by word). A new
+// edit drops the redo stack.
 func (m *Model) pushUndo(wordInsert bool) {
 	if wordInsert && m.lastWordInsert {
 		return
 	}
 	m.lastWordInsert = wordInsert
-	m.undo = append(m.undo, snapshot{buf: append([]rune(nil), m.buf...), cur: m.cur})
+	m.undo = append(m.undo, snapshot{buf: append([]rune(nil), m.buf...), cur: m.cur, shell: m.shell})
 	if len(m.undo) > undoLimit {
 		m.undo = m.undo[len(m.undo)-undoLimit:]
 	}
+	m.redo = nil
 }
 
 func (m *Model) breakGroup() { m.lastWordInsert = false }
@@ -787,9 +1151,20 @@ func (m *Model) doUndo() {
 	}
 	s := m.undo[len(m.undo)-1]
 	m.undo = m.undo[:len(m.undo)-1]
-	m.buf = s.buf
-	m.cur = s.cur
-	m.endBrowse()
+	m.redo = append(m.redo, snapshot{buf: append([]rune(nil), m.buf...), cur: m.cur, shell: m.shell})
+	m.buf, m.cur, m.shell = s.buf, s.cur, s.shell
+	m.changed()
+}
+
+func (m *Model) doRedo() {
+	m.lastWordInsert = false
+	if len(m.redo) == 0 {
+		return
+	}
+	s := m.redo[len(m.redo)-1]
+	m.redo = m.redo[:len(m.redo)-1]
+	m.undo = append(m.undo, snapshot{buf: append([]rune(nil), m.buf...), cur: m.cur, shell: m.shell})
+	m.buf, m.cur, m.shell = s.buf, s.cur, s.shell
 	m.changed()
 }
 
@@ -797,23 +1172,21 @@ func (m *Model) doUndo() {
 
 func (m *Model) historyPrev() bool {
 	if m.histIdx < 0 {
-		list := m.history.Browse(m.opts.Workspace)
-		if m.recall != "" && (len(list) == 0 || list[0] != m.recall) {
-			list = append([]string{m.recall}, list...)
-		}
+		list := m.browseList()
 		if len(list) == 0 {
 			return false
 		}
 		m.browse = list
-		m.histDraft = append([]rune(nil), m.buf...)
-		m.histDraftCur = m.cur
+		m.histDraft = m.capture()
+		m.histEdits = map[int]string{}
 		m.histIdx = 0
 	} else if m.histIdx+1 < len(m.browse) {
+		m.saveHistEdit()
 		m.histIdx++
 	} else {
 		return true // oldest entry: stay
 	}
-	m.setBrowsed(m.browse[m.histIdx])
+	m.showBrowsed()
 	return true
 }
 
@@ -821,20 +1194,45 @@ func (m *Model) historyNext() bool {
 	if m.histIdx < 0 {
 		return false
 	}
+	m.saveHistEdit()
 	if m.histIdx == 0 {
-		m.buf = m.histDraft
-		m.cur = m.histDraftCur
-		m.histIdx = -1
-		m.histDraft = nil
+		d := m.histDraft
+		m.histIdx, m.histDraft, m.histEdits = -1, nil, nil
+		m.buf, m.cur = []rune(d.Text), clamp(d.Cursor, 0, len([]rune(d.Text)))
+		m.shell = d.Shell
+		m.lastWordInsert = false
 		m.changed()
 		return true
 	}
 	m.histIdx--
-	m.setBrowsed(m.browse[m.histIdx])
+	m.showBrowsed()
 	return true
 }
 
-func (m *Model) setBrowsed(s string) {
+// saveHistEdit keeps an edit of the shown entry for when Up/Down returns
+// to it.
+func (m *Model) saveHistEdit() {
+	if m.histIdx < 0 || m.histEdits == nil {
+		return
+	}
+	if cur := m.currentText(); cur != m.browse[m.histIdx] {
+		m.histEdits[m.histIdx] = cur
+	} else {
+		delete(m.histEdits, m.histIdx)
+	}
+}
+
+// showBrowsed shows the entry at histIdx (an edited version if any). A
+// "!command" entry comes back in shell mode.
+func (m *Model) showBrowsed() {
+	s := m.browse[m.histIdx]
+	if e, ok := m.histEdits[m.histIdx]; ok {
+		s = e
+	}
+	m.shell = false
+	if strings.HasPrefix(s, "!") && m.shellReason() == "" {
+		s, m.shell = s[1:], true
+	}
 	m.buf = []rune(s)
 	m.cur = len(m.buf)
 	m.lastWordInsert = false
@@ -843,8 +1241,8 @@ func (m *Model) setBrowsed(s string) {
 
 // ---- kill ring ----
 
-// KillRing holds killed text (Ctrl+K/U/W, Alt+D, cleared drafts). Yank
-// inserts the newest entry; TUI-2 adds Alt+Y rotation.
+// KillRing holds killed text (Ctrl+K/U/W, Alt+D, cleared drafts). Ctrl+Y
+// yanks the newest entry; Alt+Y right after cycles to older ones.
 type KillRing struct{ entries []string }
 
 const killRingSize = 16
@@ -857,6 +1255,21 @@ func (k *KillRing) Push(s string) {
 	k.entries = append(k.entries, s)
 	if len(k.entries) > killRingSize {
 		k.entries = k.entries[len(k.entries)-killRingSize:]
+	}
+}
+
+// AppendTop joins s to the newest entry (before it when prepend), for
+// consecutive kills.
+func (k *KillRing) AppendTop(s string, prepend bool) {
+	if len(k.entries) == 0 {
+		k.Push(s)
+		return
+	}
+	i := len(k.entries) - 1
+	if prepend {
+		k.entries[i] = s + k.entries[i]
+	} else {
+		k.entries[i] += s
 	}
 }
 

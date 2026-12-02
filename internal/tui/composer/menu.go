@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"unicode"
 
 	"github.com/sxh-io/sxh/internal/tui/term"
 	"github.com/sxh-io/sxh/internal/tui/theme"
@@ -18,6 +19,115 @@ type MenuItem struct {
 	ArgHint     string
 	Description string
 	Unavailable string
+	// Source labels commands that do not come from the client's own
+	// registry ("project", "user", "skill", "MCP"); shown after the
+	// description.
+	Source string
+}
+
+// menuKind is what the token at the caret completes.
+type menuKind uint8
+
+const (
+	menuNone     menuKind = iota
+	menuSlash             // "/cmd" as the first token of the draft (runs on Enter)
+	menuSlashMid          // "/cmd" in the middle of a prompt (COMP-15)
+	menuMention           // "@path", "@agent-x", "@server:uri" (COMP-17/18)
+	menuEmoji             // ":smi" shortcodes (COMP-21)
+)
+
+// token is the completable word at the caret: buf[start:end) with the
+// query after its sigil.
+type token struct {
+	kind       menuKind
+	start, end int
+	query      string
+}
+
+// menuRow is one rendered menu entry.
+type menuRow struct {
+	label       string // "/clear", "+ src/a.go", "😄 :smile:"
+	desc        string
+	unavailable string
+	insert      string // replaces the token on accept
+	keepOpen    bool   // a directory: the menu stays open after accepting
+	slash       *MenuItem
+}
+
+// AddMenuSource adds slash-menu items from another source (daemon custom
+// commands, skills, MCP prompts). Registry items win over a source item
+// of the same name.
+func (m *Model) AddMenuSource(fn func() []MenuItem) { m.sources = append(m.sources, fn) }
+
+// MenuItems returns every slash-menu item: the registry, then the added
+// sources (deduplicated by name).
+func (m *Model) MenuItems() []MenuItem {
+	var out []MenuItem
+	seen := map[string]bool{}
+	add := func(items []MenuItem) {
+		for _, it := range items {
+			n := strings.ToLower(it.Name)
+			if seen[n] {
+				continue
+			}
+			seen[n] = true
+			out = append(out, it)
+		}
+	}
+	if m.opts.Commands != nil {
+		add(m.opts.Commands())
+	}
+	for _, src := range m.sources {
+		add(src())
+	}
+	return out
+}
+
+// activeToken finds the completable token at the caret.
+func (m *Model) activeToken() token {
+	if m.disabled != "" || m.search != nil || len(m.buf) == 0 || m.shell || (m.vim != nil && m.vim.mode != vimInsert) {
+		return token{}
+	}
+	if q, ok := m.menuQuery(); ok {
+		return token{kind: menuSlash, start: 0, end: m.firstTokenEnd(), query: q}
+	}
+	// The word ending at the caret (the caret must end it).
+	if m.cur < len(m.buf) && !unicode.IsSpace(m.buf[m.cur]) {
+		return token{}
+	}
+	start := m.cur
+	for start > 0 && !unicode.IsSpace(m.buf[start-1]) {
+		start--
+	}
+	if start == m.cur {
+		return token{}
+	}
+	word := m.buf[start:m.cur]
+	q := string(word[1:])
+	switch word[0] {
+	case '@':
+		return token{kind: menuMention, start: start, end: m.cur, query: q}
+	case '/':
+		if start == 0 || strings.ContainsAny(q, "/.") {
+			return token{} // a path, not a command
+		}
+		return token{kind: menuSlashMid, start: start, end: m.cur, query: strings.ToLower(q)}
+	case ':':
+		if len([]rune(q)) < 2 || !isShortcodeQuery(q) {
+			return token{}
+		}
+		return token{kind: menuEmoji, start: start, end: m.cur, query: strings.ToLower(q)}
+	}
+	return token{}
+}
+
+func isShortcodeQuery(q string) bool {
+	for _, r := range q {
+		if !(r == '_' || r == '-' || r == '+' || unicode.IsLetter(r) || unicode.IsDigit(r)) {
+			return false
+		}
+	}
+	return true
 }
 
 // menuQuery returns the command token being typed ("" + ok=false when the
@@ -27,37 +137,56 @@ func (m *Model) menuQuery() (string, bool) {
 	if m.disabled != "" || len(m.buf) == 0 || m.buf[0] != '/' {
 		return "", false
 	}
-	end := 0
-	for end < len(m.buf) && m.buf[end] != ' ' && m.buf[end] != '\n' && m.buf[end] != '\t' {
-		end++
-	}
+	end := m.firstTokenEnd()
 	if end < len(m.buf) || m.cur > end {
 		return "", false
 	}
 	return strings.ToLower(string(m.buf[1:end])), true
 }
 
-// MenuOpen reports whether the slash menu is showing.
+// MenuOpen reports whether a completion menu is showing.
 func (m *Model) MenuOpen() bool {
 	if m.menuDismissed {
 		return false
 	}
-	_, ok := m.menuQuery()
-	return ok
+	t := m.activeToken()
+	switch t.kind {
+	case menuSlash, menuMention:
+		return true
+	case menuSlashMid, menuEmoji:
+		return len(m.rowsFor(t)) > 0
+	}
+	return false
 }
 
 // CloseMenu hides the menu and keeps the text. Editing the draft reopens
 // it.
 func (m *Model) CloseMenu() { m.menuDismissed = true }
 
+// rowsFor lists the menu rows for a token.
+func (m *Model) rowsFor(t token) []menuRow {
+	switch t.kind {
+	case menuSlash, menuSlashMid:
+		items := m.menuMatches(t.query)
+		out := make([]menuRow, len(items))
+		for i := range items {
+			it := items[i]
+			out[i] = menuRow{label: "/" + it.Name, desc: menuDesc(it), unavailable: it.Unavailable, insert: "/" + it.Name + " ", slash: &it}
+		}
+		return out
+	case menuMention:
+		return m.mentionRows(t.query)
+	case menuEmoji:
+		return emojiRows(t.query)
+	}
+	return nil
+}
+
 // menuMatches ranks the command list for a query: prefix matches on the
 // name or an alias first, then substring, then fuzzy subsequence; each
 // group alphabetical.
 func (m *Model) menuMatches(q string) []MenuItem {
-	if m.opts.Commands == nil {
-		return nil
-	}
-	items := m.opts.Commands()
+	items := m.MenuItems()
 	var prefix, sub, fuzzy []MenuItem
 	for _, it := range items {
 		names := append([]string{it.Name}, it.Aliases...)
@@ -109,49 +238,80 @@ func isSubsequence(q, s string) bool {
 	return false
 }
 
-// selectedItem returns the highlighted menu item.
+// selectedRow returns the highlighted menu row.
+func (m *Model) selectedRow() (menuRow, token, bool) {
+	if m.menuDismissed {
+		return menuRow{}, token{}, false
+	}
+	t := m.activeToken()
+	rows := m.rowsFor(t)
+	if len(rows) == 0 {
+		return menuRow{}, t, false
+	}
+	return rows[clamp(m.menuSel, 0, len(rows)-1)], t, true
+}
+
+// selectedItem returns the highlighted slash command.
 func (m *Model) selectedItem() (MenuItem, bool) {
-	q, ok := m.menuQuery()
-	if !ok || m.menuDismissed {
+	r, t, ok := m.selectedRow()
+	if !ok || t.kind != menuSlash || r.slash == nil {
 		return MenuItem{}, false
 	}
-	matches := m.menuMatches(q)
-	if len(matches) == 0 {
-		return MenuItem{}, false
+	return *r.slash, true
+}
+
+func clamp(v, lo, hi int) int {
+	if v < lo {
+		return lo
 	}
-	sel := m.menuSel
-	if sel >= len(matches) {
-		sel = len(matches) - 1
+	if v > hi {
+		return hi
 	}
-	if sel < 0 {
-		sel = 0
-	}
-	return matches[sel], true
+	return v
 }
 
 func (m *Model) moveMenu(delta int) {
-	q, _ := m.menuQuery()
-	n := len(m.menuMatches(q))
+	n := len(m.rowsFor(m.activeToken()))
 	if n == 0 {
 		return
 	}
 	m.menuSel = ((m.menuSel+delta)%n + n) % n
 }
 
-// acceptMenu replaces the first token with "/<name> " (Tab).
+// acceptMenu replaces the token with the selected row's insertion (Tab):
+// "/<name> " for commands, "@path " for files, "@dir/" (menu stays open)
+// for directories, the emoji for a shortcode.
 func (m *Model) acceptMenu() bool {
-	it, ok := m.selectedItem()
+	r, t, ok := m.selectedRow()
 	if !ok {
 		return false
 	}
+	if r.unavailable != "" && t.kind == menuMention {
+		return true // an explanatory row: nothing to insert
+	}
 	m.pushUndo(false)
-	rest := m.buf[m.firstTokenEnd():]
-	nb := []rune("/" + it.Name + " ")
-	if len(rest) > 0 && rest[0] == ' ' {
+	if t.kind == menuSlash {
+		rest := m.buf[m.firstTokenEnd():]
+		nb := []rune(r.insert)
+		if len(rest) > 0 && rest[0] == ' ' {
+			rest = rest[1:]
+		}
+		m.buf = append(nb, rest...)
+		m.cur = len(nb)
+		m.changed()
+		return true
+	}
+	ins := []rune(r.insert)
+	nb := make([]rune, 0, len(m.buf)+len(ins))
+	nb = append(nb, m.buf[:t.start]...)
+	nb = append(nb, ins...)
+	rest := m.buf[t.end:]
+	if len(ins) > 0 && ins[len(ins)-1] == ' ' && len(rest) > 0 && rest[0] == ' ' {
 		rest = rest[1:]
 	}
-	m.buf = append(nb, rest...)
-	m.cur = len(nb)
+	nb = append(nb, rest...)
+	m.buf = nb
+	m.cur = t.start + len(ins)
 	m.changed()
 	return true
 }
@@ -164,7 +324,28 @@ func (m *Model) firstTokenEnd() int {
 	return end
 }
 
-// MenuView renders the slash menu for the panel below the footer: two
+// ghost returns the dim completion shown after the caret for a mid-prompt
+// "/cmd" token: the rest of the best prefix match (COMP-15).
+func (m *Model) ghost() string {
+	if m.menuDismissed {
+		return ""
+	}
+	t := m.activeToken()
+	if t.kind != menuSlashMid || t.query == "" {
+		return ""
+	}
+	rows := m.rowsFor(t)
+	if len(rows) == 0 || rows[0].slash == nil {
+		return ""
+	}
+	name := strings.ToLower(rows[0].slash.Name)
+	if !strings.HasPrefix(name, t.query) || name == t.query {
+		return ""
+	}
+	return rows[0].slash.Name[len(t.query):]
+}
+
+// MenuView renders the open menu for the panel below the footer: two
 // columns (name, description), the selected row marked with the prompt
 // glyph and its description allowed two lines, a final "↓ N more" row,
 // or `No commands match "/x"`. It returns nil when the menu is closed.
@@ -172,44 +353,62 @@ func (m *Model) MenuView(w, maxRows int) []string {
 	if !m.MenuOpen() || maxRows <= 0 || w <= 0 {
 		return nil
 	}
-	q, _ := m.menuQuery()
-	matches := m.menuMatches(q)
+	t := m.activeToken()
+	rows := m.rowsFor(t)
 	th := m.theme()
-	if len(matches) == 0 {
-		return []string{th.Render(theme.Subtle, m.clip(fmt.Sprintf("  No commands match %q", "/"+q), w))}
+	if len(rows) == 0 {
+		var msg string
+		switch t.kind {
+		case menuSlash:
+			msg = fmt.Sprintf("  No commands match %q", "/"+t.query)
+		case menuMention:
+			msg = "  " + m.mentionEmptyText(t.query)
+		}
+		if msg == "" {
+			return nil
+		}
+		return []string{th.Render(theme.Subtle, m.clip(msg, w))}
 	}
-	sel := m.menuSel
-	if sel >= len(matches) {
-		sel = len(matches) - 1
-	}
-	nameW := w * 30 / 100
-	if nameW < 18 {
-		nameW = 18
-	}
-	if nameW > 35 {
-		nameW = 35
-	}
+	sel := clamp(m.menuSel, 0, len(rows)-1)
 	const indent = 2
+	var nameW int
+	switch t.kind {
+	case menuSlash, menuSlashMid:
+		nameW = min(max(w*30/100, 18), 35)
+	default:
+		// Paths and shortcodes: as wide as the longest label (plus a gap)
+		// up to 60% of the width.
+		for _, r := range rows {
+			nameW = max(nameW, term.Width(r.label)+2)
+		}
+		nameW = min(nameW, max(w*60/100, 18))
+	}
 	descW := w - indent - nameW
-	if descW < 8 { // very narrow: no description column
+	hasDesc := false
+	for _, r := range rows {
+		if r.desc != "" {
+			hasDesc = true
+			break
+		}
+	}
+	if descW < 8 || !hasDesc { // no description column
 		descW = 0
 		nameW = w - indent
 	}
 	rowsFor := func(i int) int {
-		if i == sel && descW > 0 && term.Width(menuDesc(matches[i])) > descW {
+		if i == sel && descW > 0 && term.Width(rows[i].desc) > descW {
 			return 2
 		}
 		return 1
 	}
 	// Choose the window [start, end) containing sel that fits maxRows,
 	// reserving one row for "↓ N more" when items remain below.
-	start := 0
 	fits := func(start int) int {
 		used, end := 0, start
-		for end < len(matches) {
+		for end < len(rows) {
 			r := rowsFor(end)
 			need := used + r
-			if end+1 < len(matches) {
+			if end+1 < len(rows) {
 				need++ // room for the "↓ N more" row
 			}
 			if need > maxRows && end > start {
@@ -223,6 +422,7 @@ func (m *Model) MenuView(w, maxRows int) []string {
 		}
 		return end
 	}
+	start := 0
 	end := fits(start)
 	for sel >= end && start < sel {
 		start++
@@ -231,32 +431,34 @@ func (m *Model) MenuView(w, maxRows int) []string {
 	var out []string
 	glyph := m.glyphs().Prompt
 	for i := start; i < end; i++ {
-		it := matches[i]
-		name := "/" + it.Name
-		nameCell := term.PadRight(m.clip(name, nameW-1), nameW)
-		desc := menuDesc(it)
+		r := rows[i]
+		nameCell := term.PadRight(m.clip(r.label, nameW-1), nameW)
 		prefix := strings.Repeat(" ", indent)
 		if i == sel {
 			prefix = term.PadRight(glyph+" ", indent)
 		}
 		if descW == 0 {
-			row := prefix + m.clip(name, nameW)
-			out = append(out, m.styleRow(row, i == sel, it))
+			out = append(out, m.styleRow(prefix+m.clip(r.label, nameW), i == sel, r))
 			continue
 		}
-		if i == sel && term.Width(desc) > descW {
-			lines := term.Wrap(desc, descW)
+		if i == sel && term.Width(r.desc) > descW {
+			lines := term.Wrap(r.desc, descW)
 			first := lines[0]
 			rest := strings.Join(lines[1:], " ")
-			out = append(out, m.styleRow(prefix+nameCell+first, true, it))
-			out = append(out, m.styleRow(strings.Repeat(" ", indent+nameW)+m.clip(rest, descW), true, it))
+			out = append(out, m.styleRow(prefix+nameCell+first, true, r))
+			out = append(out, m.styleRow(strings.Repeat(" ", indent+nameW)+m.clip(rest, descW), true, r))
 			continue
 		}
-		row := prefix + nameCell + m.clip(desc, descW)
-		out = append(out, m.styleRow(row, i == sel, it))
+		out = append(out, m.styleRow(prefix+nameCell+m.clip(r.desc, descW), i == sel, r))
 	}
-	if end < len(matches) {
-		more := fmt.Sprintf("  %s %d more", m.glyphs().Down, len(matches)-end)
+	if end < len(rows) || (t.kind == menuMention && m.mentions.more) {
+		more := fmt.Sprintf("  %s %d more", m.glyphs().Down, len(rows)-end)
+		if t.kind == menuMention && m.mentions.more {
+			more = fmt.Sprintf("  %s more", m.glyphs().Down)
+			if m.mentions.total > 0 {
+				more = fmt.Sprintf("  %s %d more", m.glyphs().Down, max(m.mentions.total-end, 1))
+			}
+		}
 		out = append(out, th.Render(theme.Subtle, m.clip(more, w)))
 	}
 	if len(out) > maxRows {
@@ -285,19 +487,26 @@ func (m *Model) clip(s string, w int) string {
 }
 
 func menuDesc(it MenuItem) string {
-	if it.Unavailable == "" {
-		return it.Description
+	d := it.Description
+	if it.Source != "" {
+		if d != "" {
+			d += " "
+		}
+		d += "(" + it.Source + ")"
 	}
-	if it.Description == "" {
+	if it.Unavailable == "" {
+		return d
+	}
+	if d == "" {
 		return it.Unavailable
 	}
-	return it.Description + " (" + it.Unavailable + ")"
+	return d + " (" + it.Unavailable + ")"
 }
 
-func (m *Model) styleRow(row string, selected bool, it MenuItem) string {
+func (m *Model) styleRow(row string, selected bool, r menuRow) string {
 	th := m.theme()
 	switch {
-	case it.Unavailable != "":
+	case r.unavailable != "":
 		return th.Render(theme.Subtle, row)
 	case selected:
 		return th.Render(theme.Suggestion, row)
