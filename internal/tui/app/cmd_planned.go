@@ -13,7 +13,6 @@ func init() {
 		{Name: "tasks", Aliases: []string{"bashes"}, Description: "Show background tasks", Gate: "processes"},
 		{Name: "agents", Description: "Show sub-agents", Gate: "subagents"},
 		{Name: "todos", Description: "Show the todo list", Gate: "todos"},
-		{Name: "diff", Description: "Show uncommitted changes", Gate: "workspace_git"},
 		{Name: "memory", Description: "Edit memory files", Gate: "memory"},
 		{Name: "keybindings", Description: "Open the keybindings file", Requires: "coming soon"},
 		{Name: "approvals", Description: "Show pending approvals", Requires: "coming soon"},

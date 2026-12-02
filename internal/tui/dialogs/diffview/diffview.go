@@ -260,7 +260,7 @@ func (d *Dialog) hint(narrow bool) string {
 	if narrow {
 		return "Enter · Tab source · Esc"
 	}
-	parts := []string{"↑/↓ to select", "Enter to view"}
+	parts := []string{"Enter to view"}
 	if len(d.Sources) > 1 {
 		parts = append(parts, "Tab to change source")
 	}
@@ -341,7 +341,7 @@ func (d *Dialog) head(env dialogs.Env, w int) []string {
 }
 
 func (d *Dialog) View(env dialogs.Env, w, h int) []string {
-	narrow := w < 60 || h < 16
+	narrow := w < 80
 	f := dialogs.Frame{RuleTok: theme.Rule, Margin: 2, Hint: d.hint(narrow)}
 	if d.detail {
 		return f.Render(env, d.detailBody(env, w, h, f), w, h)
