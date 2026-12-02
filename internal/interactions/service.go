@@ -11,6 +11,7 @@ import (
 
 	"github.com/sxh-io/sxh/internal/domain"
 	"github.com/sxh-io/sxh/internal/domain/conversation"
+	"github.com/sxh-io/sxh/internal/domain/event"
 	"github.com/sxh-io/sxh/internal/storage/sqlite"
 )
 
@@ -250,7 +251,7 @@ func (s *Service) Ask(ctx context.Context, req Request) (Outcome, error) {
 			return err
 		}
 		return s.items.AppendTx(ctx, tx, item)
-	}, Event{Type: "message.created", Payload: map[string]any{"item_id": item.ID, "turn_id": in.TurnID, "type": in.Kind}},
+	}, Event{Type: event.MessageCreated, Payload: map[string]any{"item_id": item.ID, "turn_id": in.TurnID, "type": in.Kind}},
 		requestedEvent(in))
 	if err != nil {
 		return Outcome{}, fmt.Errorf("interactions: persist: %w", err)
@@ -326,7 +327,7 @@ func (s *Service) resolve(ctx context.Context, id, state, by, reason string) (*s
 			return err
 		}
 		return s.repo.SetItemContentTx(ctx, tx, in.ItemID, itemContent(in, nil))
-	}, resolvedEvent(in), Event{Type: "message.updated", Payload: map[string]any{"item_id": in.ItemID, "turn_id": in.TurnID, "type": in.Kind}})
+	}, resolvedEvent(in), Event{Type: event.MessageUpdated, Payload: map[string]any{"item_id": in.ItemID, "turn_id": in.TurnID, "type": in.Kind}})
 	if errors.Is(err, sqlite.ErrNotFound) {
 		// Lost the race against an answer or another cancellation.
 		cur, gerr := s.repo.GetTx(ctx, s.db.SQL(), id)
@@ -440,7 +441,7 @@ func (s *Service) Answer(ctx context.Context, id, by string, raw json.RawMessage
 	in.State, in.Answer, in.AnsweredBy, in.IdempotencyKey, in.ResolvedAt = sqlite.InteractionAnswered, norm, by, opts.IdempotencyKey, &now
 	evs := append([]Event{
 		resolvedEvent(in),
-		{Type: "message.updated", Payload: map[string]any{"item_id": in.ItemID, "turn_id": in.TurnID, "type": in.Kind}},
+		{Type: event.MessageUpdated, Payload: map[string]any{"item_id": in.ItemID, "turn_id": in.TurnID, "type": in.Kind}},
 	}, extra.Events...)
 	err = s.events.Commit(ctx, in.SessionID, func(tx *sqlite.Tx) error {
 		if err := s.repo.ResolveTx(ctx, tx, in); err != nil {

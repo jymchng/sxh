@@ -549,3 +549,14 @@ func TitleFor(q Query) string {
 	}
 	return "Tool use"
 }
+
+// PolicyRules returns the engine's compiled configuration rules as policy
+// rules (source config, ids "config:<n>").
+func (e *Engine) PolicyRules() []PolicyRule {
+	rules := e.Rules()
+	out := make([]PolicyRule, 0, len(rules))
+	for i, r := range rules {
+		out = append(out, PolicyRule{ID: ConfigRuleID(i), Source: SourceConfig, ToolPattern: r.Pattern, Effect: r.Effect})
+	}
+	return out
+}

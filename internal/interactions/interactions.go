@@ -15,6 +15,8 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+
+	"github.com/sxh-io/sxh/internal/domain/event"
 )
 
 // Kind is the kind of an interaction.
@@ -31,14 +33,12 @@ const (
 	ToolExitPlanMode    = "exit_plan_mode"
 )
 
-// Durable event types.
+// Durable event types (defined in internal/domain/event).
 const (
-	EventRequested = "interaction.requested"
-	EventAnswered  = "interaction.answered"
-	EventCancelled = "interaction.cancelled"
-	// EventPlanUpdated reports that a session's plan file was rewritten
-	// through plan.update. Payload: {session_id, by, bytes, path}.
-	EventPlanUpdated = "plan.updated"
+	EventRequested   = event.InteractionRequested
+	EventAnswered    = event.InteractionAnswered
+	EventCancelled   = event.InteractionCancelled
+	EventPlanUpdated = event.PlanUpdated
 )
 
 // Errors.
