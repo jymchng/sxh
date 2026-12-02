@@ -10,7 +10,6 @@
 
 
 
-
 ───────────────────────────────────────────────────────────────────── calc-mod ─
 ❯ /c
 ────────────────────────────────────────────────────────────────────────────────
@@ -22,3 +21,4 @@
   /resume                 Resume another session (picker without an argument) (…
   /rewind                 Restore the conversation and files to an earlier poin…
   /branch                 Copy this conversation into a new session and switch…
+  /mcp                    Manage MCP servers (needs sxhd mcp support)
