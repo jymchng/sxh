@@ -67,9 +67,11 @@ a conflict, and the session accepts new turns.
 ```
 
 1 to 4 questions; each has 2 to 6 options with distinct labels; question texts
-are distinct. The client adds its own free-text choice (the `{other}` answer).
-The tool result lists each question with its answer. When the user declines,
-the result says so and is an error result.
+are distinct; `header` is a short chip label (at most 40 bytes). The client
+adds its own free-text choice (the `{other}` answer). The tool result lists
+each question with its answer. When the user declines, or the interaction
+expires, the result says so and is an error result; the turn continues.
+Invalid input is an error result without an interaction.
 
 ### `exit_plan_mode`
 
@@ -77,14 +79,25 @@ the result says so and is an error result.
 {"plan": "# Plan\n1. …"}
 ```
 
-Only valid in plan mode (otherwise an error result). The daemon writes the plan
-to the session's plan file, then raises a `plan` interaction. On approval the
-session leaves plan mode and the tool result contains the plan **as it stands
-in the plan file at that moment** (the user may have edited it). On rejection
-the session stays in plan mode and the result carries the feedback.
+Only offered to the model while the session is in plan mode, and only valid
+then (otherwise an error result). In a session whose plan mode is inherited
+from its parent session it is an error result too (the child reports its plan
+to the parent). The daemon writes the plan to the session's plan file, then
+raises a `plan` interaction. On approval the session leaves plan mode (the
+answer's `next_mode`) and the tool result contains the plan **as it stands in
+the plan file at that moment** (the user may have edited it), saying whether it
+was edited. On rejection the session stays in plan mode and the (error) result
+carries the feedback.
 
 Both tools declare the `agent` effect and never need a permission approval of
-their own.
+their own (only an explicit deny rule blocks them). They are not subject to the
+tool timeout (`tools.shell_timeout`): they wait until answered, cancelled,
+expired (`permissions.interaction_timeout`) or the turn is cancelled.
+
+While the session is in plan mode, every model call's system prompt carries a
+plan-mode section: explore read-only, ask with `ask_user_question` when
+unclear, present the plan with `exit_plan_mode`, implement only after
+approval.
 
 ## Objects
 
@@ -117,8 +130,8 @@ tool call and its result.
 
 ### `interaction.list`
 
-Role: read. Params `{session_id?, state?}`. Result `{interactions: [...]}`,
-newest first.
+Role: read. Params `{session_id?, state?}` (`state` is one of the four states;
+anything else is `-32602`). Result `{interactions: [...]}`, newest first.
 
 ### `interaction.get`
 
@@ -159,9 +172,11 @@ same transaction as the answer and emits `session.config_changed`. With
 model.
 
 Errors: `-32602` malformed answer; `-32002` the interaction is already
-resolved (a retry with the `idempotency_key` of the winning answer returns the
-stored interaction instead); `-32001` unknown interaction; `-32000` not
-attached; `-32004` insufficient role.
+resolved, including after a restart cancelled it (a retry with the
+`idempotency_key` of the winning answer returns the stored interaction
+instead); `-32001` unknown interaction; `-32000` not attached; `-32004`
+insufficient role (an observer, or a controller deciding a plan); `-32005` the
+interactions module is not running.
 
 ### `interaction.cancel`
 
@@ -179,7 +194,8 @@ updated_at?}`. The plan file is `<data_dir>/plans/<session-id>.md`.
 
 Role: **controller**. Params `{session_id, content}` (at most 1 MiB). Replaces
 the plan file atomically and emits `plan.updated`. A client uses it to save the
-plan after editing it in `$EDITOR`. Result: the plan.
+plan after editing it in `$EDITOR`. Result: the plan. Errors: `-32602` missing
+`content` or too large; `-32001` unknown session.
 
 ## Events
 
@@ -195,3 +211,22 @@ All durable.
 | `session.config_changed` | emitted with a plan approval: `changed: {permission_mode}` |
 
 Timestamps in event payloads are Unix nanoseconds.
+
+## Authorization summary
+
+| Method | Attachment on the session |
+|---|---|
+| `interaction.list`, `interaction.get`, `plan.get` | — (reads) |
+| `interaction.answer`, `interaction.cancel` | controller for a question, approver for a plan (session of `interaction_id`) |
+| `plan.update` | controller (`session_id`) |
+
+## Example: a question round trip
+
+```
+→ turn.submit {session_id, input: "set up the database"}
+← event interaction.requested {interaction_id: "int_1", kind: "question", payload: {questions: [...]}, required_role: "controller"}
+← event turn.status_changed {from: "RUNNING", to: "WAITING_FOR_APPROVAL", reason: "question"}
+→ interaction.answer {interaction_id: "int_1", answer: {answers: {"Which database?": "SQLite"}}}
+← {id: "int_1", state: "ANSWERED", answer: {...}, answered_by: "tui-1", ...}
+← event interaction.answered, message.updated, turn.status_changed {to: "RUNNING", reason: "question"}
+```

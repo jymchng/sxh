@@ -16,6 +16,7 @@ shows what the daemon asks, and sends the decision of an authorised human.
 | `permission_modes` | `permission_mode` is enforced for every tool call; `runtime.capabilities.permission_modes` lists the accepted modes. |
 | `permission_grants` | `permission.approve` accepts `scope`, `rule` and `then_mode`; approvals carry `title`, `risk`, `reason`, `effects`, `grant_options`, `then_modes` and `applied`. |
 | `permission_rules` | `permission.rules.list`, `permission.rules.add` and `permission.rules.remove` exist. |
+| `permission_blocked` | Policy denials are recorded (`permission.blocked`) and listed by `permission.blocked.list`. |
 | `workspace_trust` | `workspace.trust.get` and `workspace.trust.set` exist; `session.create` may fail with `-32006`. |
 
 ## Configuration
@@ -29,6 +30,7 @@ shows what the daemon asks, and sends the decision of an authorised human.
     "interaction_timeout": "0s",
     "rules": [
       {"tools": ["execute_shell"], "effect": "ask"},
+      {"effects": ["write"], "effect": "ask"},
       {"tools": ["execute_shell"], "resources": ["git status *", "ls *"], "effect": "allow"}
     ]
   },
@@ -41,8 +43,19 @@ shows what the daemon asks, and sends the decision of an authorised human.
 | `permissions.default_mode` | `default` | Mode of a session whose `permission_mode` is not set. `bypassPermissions` is only accepted here together with `allow_bypass: true`. |
 | `permissions.allow_bypass` | `false` | Lets a controller select `bypassPermissions`. Without it only a client attached as **admin** may. |
 | `permissions.interaction_timeout` | `0s` (none) | How long a question or plan waits for an answer before it expires (see interactions.md). |
+| `permissions.rules[].tools` | none | Tool-name globs. |
+| `permissions.rules[].effects` | none | Tool effect classes (`read`, `write`, `shell`, `network`, `agent`). A rule with effects matches only tools declaring one of them. A rule needs `tools`, `effects` or both. |
 | `permissions.rules[].resources` | none | Optional resource patterns. A rule with resources matches only calls whose resource matches one of them. |
 | `workspace.require_trust` | `false` | When true, `session.create` on an untrusted workspace fails with `-32006`. |
+
+**Shipped default rules.** `default_effect` is `allow`, and two rules ask:
+`execute_shell` (every shell command) and every tool declaring the `write`
+effect (`write_file`, `edit_file`, `git_commit`, `create_worktree`,
+`remove_worktree`, and area tools that write). In `default` mode a file edit
+therefore shows an "Edit file" / "Create file" prompt; `acceptEdits` allows
+file edits without asking. Reads (`read_file`, `list_directory`, the search
+tools, `git_status`, `git_diff`) are allowed. A configuration that sets
+`permissions.rules` replaces the shipped rules.
 
 ## Permission modes
 
@@ -63,9 +76,11 @@ applies to the next tool call of a running turn.
 
 There is no `auto` mode (it needs a classifier).
 
-Errors of `session.configure` for this key: `-32602` for an unknown mode, and
-`-32004` (denied) when `bypassPermissions` is requested without an admin
-attachment and without `permissions.allow_bypass`.
+Errors of `session.configure` for this key: `-32602` for an unknown mode
+(there is no `auto`), and `-32004` (`message: "denied"`) when
+`bypassPermissions` is requested by a client whose attachment on the session is
+not **admin** and `permissions.allow_bypass` is off. Nothing in the call is
+applied then.
 
 A session whose parent session (subagent lineage) is in plan mode is treated as
 being in plan mode, whatever its own setting.
@@ -173,8 +188,8 @@ offered). `permission.rules.list` returns the protected names in `protected`.
 ## Approvals
 
 `permission.requested` (durable) and the approval objects returned by
-`permission.list`, `permission.get`, `permission.approve` and
-`permission.deny` carry, besides the Phase 0 fields (`id`/`approval_id`,
+`permission.list {session_id?, state?}`, `permission.get {approval_id}`,
+`permission.approve` and `permission.deny` carry, besides the Phase 0 fields (`id`/`approval_id`,
 `session_id`, `turn_id`, `tool`, `operation`, `resource`, `state`, `call_id`,
 `input`, `summary`, `requested_by`, `expires_at`, …):
 
@@ -185,7 +200,7 @@ offered). `permission.rules.list` returns the protected names in `protected`.
 | `reason` | string | Why the request asks (the rule, the default policy, or the protected path). |
 | `effects` | string[] | The tool's declared effects (`read`, `write`, `shell`, `network`, `agent`). |
 | `grant_options` | object[] | The scopes the daemon offers: `{scope, rule?: {tool_pattern, resource_pattern?}, label}`. Always contains `once`. Clients offer these and do not invent patterns. |
-| `then_modes` | string[] | Modes `then_mode` may switch to (`["acceptEdits"]` for file edits, else empty). |
+| `then_modes` | string[] | The "approve and switch" option to show: `["acceptEdits"]` for a file edit that is not high risk, else empty. |
 | `applied` | object | After a decision: `{scope, grant_id?, rule?, then_mode?}`. `{}` before. |
 
 ### `permission.approve`
@@ -200,11 +215,15 @@ Params:
 | `note` | string | Optional comment passed to the model. |
 | `scope` | `once`\|`session`\|`workspace` | Default `once`. `session` and `workspace` also create a grant. |
 | `rule` | `{tool_pattern, resource_pattern?}` | The grant's rule. Omitted: the rule the daemon offered for that scope in `grant_options`. A given rule must match the approved call. |
-| `then_mode` | `acceptEdits`\|`default` | Approve and switch the session's permission mode. |
+| `then_mode` | `acceptEdits`\|`default` | Approve and switch the session's permission mode. Any other value (including `bypassPermissions`) is `-32602`. |
 
 The decision, the grant (with `permission.grant_added`) and the mode change
-(with `session.config_changed`) are committed in one transaction. Result: the
-approval with `applied`.
+(with `session.config_changed {changed: {permission_mode}, by}`) are committed
+in one transaction, serialized with the session's other updates. Result: the
+approval with `applied`. A `session` grant's rule lasts as long as the
+session; a `workspace` grant applies to every session with the same workspace
+path and survives restarts. A request on a protected or critical path, or a
+high-risk command, offers `once` only.
 
 Errors: `-32602` invalid `scope`, `rule` or `then_mode`, or a scope the request
 does not offer (a high-risk request is `once` only); `-32002` the approval is
@@ -227,6 +246,12 @@ note as the reason the model sees.
 | `permission.cancelled` | yes | `reason`: the requesting execution went away (turn cancelled, daemon restart) |
 | `permission.grant_added` | yes | `{grant_id, scope, session_id, workspace_path, tool_pattern, resource_pattern, effect, created_by, source_approval_id, created_at}` |
 | `permission.grant_removed` | yes | the same plus `removed_by` |
+| `permission.blocked` | yes | a call denied without asking (deny rule, `plan`, `dontAsk`): `{session_id, turn_id, call_id, tool, resource, summary, title, reason, source, rule_id, mode, risk, effects}` |
+
+While an approval waits, the owning turn is `WAITING_FOR_APPROVAL`
+(`turn.status_changed {reason: "approval"}`), and an ephemeral
+`agent.progress {phase: "awaiting_approval", approval_id, tool, call_id,
+summary, title, risk}` is published.
 
 ## Rules
 
@@ -257,18 +282,32 @@ Role: read (no attachment). Params `{session_id}`. Result:
 ```
 
 `mode_source` is `session`, `parent` (plan mode inherited from the parent
-session) or `default`. `bypass_allowed` says whether the calling client may
-select `bypassPermissions`. Rules are listed in evaluation order.
+session) or `default`. `bypass_allowed` says whether the calling client (by its
+attachment on the session) may select `bypassPermissions`. Rules are listed in
+evaluation order. Configuration rules have ids `config:<n>`, are not removable,
+and carry `tool_effects` when they select tools by effect (the shipped write
+rule is `{"tool_pattern": "*", "tool_effects": ["write"], "effect": "ask"}`).
+Errors: `-32602` without `session_id`; `-32001` unknown session.
 
 ### `permission.rules.add`
 
 Role: **approver**. Params `{session_id, scope: session|workspace,
-tool_pattern, resource_pattern?, effect: allow|ask|deny}`. Result `{rule}`.
+tool_pattern, resource_pattern?, effect: allow|ask|deny}`. Result `{rule}`
+and the durable event `permission.grant_added` on the session.
 Adding a rule identical to an existing one returns the existing rule. A
 workspace rule applies to every session with the same workspace path and
 survives restarts; a session rule lasts as long as the session.
 
-Errors: `-32602` invalid scope, pattern or effect.
+Errors: `-32602` invalid scope, pattern or effect, or an allow rule whose
+tool pattern has no literal character (use `bypassPermissions` instead).
+
+### `permission.blocked.list`
+
+Role: read. Params `{session_id, limit?}` (default 50, at most 200). Result
+`{blocked: [...]}`, newest first: each entry is a `permission.blocked`
+payload plus `sequence` and `occurred_at` (Unix nanoseconds). A client uses it
+for a "Recently blocked" view and offers a rule (`permission.rules.add`) or a
+retry.
 
 ### `permission.rules.remove`
 
@@ -319,15 +358,45 @@ settings file), `mcp` (`.mcp.json`, `mcp.json`), `commands` (`commands/**/*.md`)
 
 ### `workspace.trust.set`
 
-Transport role: **admin**. Params `{path, trusted}`; the path must be an
-existing directory. Result: the same object as `get`.
+Transport role: **admin** (the connection's role: local connections without
+`auth.tokens` are admin; with tokens, `runtime.auth` with an admin token).
+Params `{path, trusted}`; the path must be an existing directory. Result: the
+same object as `get`. Errors: `-32602` relative path or not a directory;
+`-32000` not an admin connection.
 
 ### Enforcement
 
 With `workspace.require_trust: true`, `session.create` on a workspace that no
-trust decision covers fails with error code **`-32006`** (`untrusted
-workspace`) and `data: {"path": "<canonical path>"}`. The client shows its
-trust dialog, calls `workspace.trust.set`, and retries.
+trusting decision covers fails with error code **`-32006`**, message
+`untrusted_workspace` and `data: {"path": "<canonical path>"}`. The client
+shows its trust dialog (with the `loads` listing), calls
+`workspace.trust.set`, and retries. A workspace explicitly set to
+`trusted: false` is refused the same way.
 
 Other daemon modules (hooks, MCP, project commands) ask the `trust` application
-module whether a workspace is trusted before loading project configuration.
+module whether a workspace is trusted before loading project configuration:
+
+```go
+t, ok := app.Module("trust").(interface {
+    Trusted(ctx context.Context, path string) (bool, error)
+})
+```
+
+## Authorization summary
+
+| Method | Transport | Attachment on the session |
+|---|---|---|
+| `permission.list`, `permission.get`, `permission.rules.list`, `permission.blocked.list`, `workspace.trust.get` | — | — (reads) |
+| `permission.approve`, `permission.deny` | — | approver (session of `approval_id`) |
+| `permission.rules.add`, `permission.rules.remove` | — | approver (`session_id`) |
+| `session.configure {permission_mode: bypassPermissions}` | — | controller, and admin unless `permissions.allow_bypass` |
+| `workspace.trust.set` | admin | — |
+
+## Not implemented
+
+- Editing a request before approving it (amend the command, PERM-05).
+- Working-directory roots (`--add-dir`, PERM-16) and OS-level sandboxing of
+  shell commands (PERM-17). Shell rules match text and are not a security
+  boundary.
+- Project permission files (`.sxh/permissions.json`) are listed by
+  `workspace.trust.get` but not loaded as rules yet.
