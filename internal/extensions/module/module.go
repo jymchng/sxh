@@ -1,0 +1,539 @@
+// Package extmodule wires the extension subsystems into the daemon:
+// custom commands and skills (internal/extensions), hooks
+// (internal/hooks), MCP servers (internal/mcp) and plugins
+// (internal/plugins). It registers the "extensions" application module,
+// its protocol routes and its capability strings.
+//
+// Everything a session sees is derived from a per-workspace snapshot:
+// user-scope extensions always, project-scope extensions only when the
+// workspace is trusted, and nothing at all when the session (config key
+// "extensions" = "off") or the daemon (extensions.disabled) turns
+// extensions off.
+package extmodule
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"sort"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/sxh-io/sxh/internal/application"
+	"github.com/sxh-io/sxh/internal/config"
+	"github.com/sxh-io/sxh/internal/extensions"
+	"github.com/sxh-io/sxh/internal/extensions/store"
+	"github.com/sxh-io/sxh/internal/hooks"
+	"github.com/sxh-io/sxh/internal/mcp"
+	"github.com/sxh-io/sxh/internal/plugins"
+	"github.com/sxh-io/sxh/internal/version"
+)
+
+// ModuleName is the application module name.
+const ModuleName = "extensions"
+
+// ConfigKey is the session config key that turns extensions off
+// ("off") for one session (safe/bare mode). "on" or "" is the default.
+const ConfigKey = "extensions"
+
+// snapshotTTL bounds how stale a workspace snapshot may be; edits to
+// extension files are picked up within this time without a reload.
+const snapshotTTL = 3 * time.Second
+
+// TrustChecker is the contract of the "trust" module (BE-A). It is
+// declared here and looked up at runtime so this package does not depend
+// on the trust implementation.
+type TrustChecker interface {
+	Trusted(ctx context.Context, path string) (bool, error)
+}
+
+func init() {
+	application.RegisterModule(ModuleName, func() application.Module { return New() })
+}
+
+// Module is the extensions application module.
+type Module struct {
+	app     *application.Services
+	cfg     *config.Config
+	userDir string
+	runner  *hooks.Runner
+	pool    *mcp.Pool
+
+	mu        sync.Mutex
+	snapshots map[string]*snapshot
+	// sessions tracks which sessions use a workspace (for workspace
+	// level signals such as mcp.status_changed).
+	sessions map[string]map[string]bool
+	// announced dedupes mcp.server_approval_required per session
+	// ("session\x00server\x00fingerprint").
+	announced map[string]bool
+	// started marks sessions whose SessionStart hooks ran in this
+	// daemon run.
+	started map[string]bool
+	// seenEvents dedupes listener deliveries by envelope id.
+	seenEvents map[string]bool
+	seenOrder  []string
+	closed     bool
+
+	// loadMu serializes snapshot rebuilds per daemon (they touch the
+	// pool registration).
+	loadMu sync.Mutex
+}
+
+// New creates the module (one instance per daemon run).
+func New() *Module {
+	return &Module{
+		snapshots:  map[string]*snapshot{},
+		sessions:   map[string]map[string]bool{},
+		announced:  map[string]bool{},
+		started:    map[string]bool{},
+		seenEvents: map[string]bool{},
+	}
+}
+
+// Name implements application.Module.
+func (m *Module) Name() string { return ModuleName }
+
+// resolveUserDir picks the user extension directory: config, then the
+// environment, then $XDG_CONFIG_HOME/sxh. Under "go test" an unset
+// directory means "no user scope" so tests never read (or run hooks
+// and plugins from) the developer's real configuration.
+func resolveUserDir(cfg *config.Config) string {
+	if cfg.Extensions.UserDir != "" {
+		return cfg.Extensions.UserDir
+	}
+	if d := os.Getenv("SXH_EXTENSIONS_USER_DIR"); d != "" && filepath.IsAbs(d) {
+		return d
+	}
+	if testing.Testing() {
+		return ""
+	}
+	base, err := os.UserConfigDir()
+	if err != nil {
+		return ""
+	}
+	return filepath.Join(base, "sxh")
+}
+
+// Init implements application.Module.
+func (m *Module) Init(s *application.Services) error {
+	m.app = s
+	m.cfg = s.Config()
+	m.userDir = resolveUserDir(m.cfg)
+	m.runner = &hooks.Runner{}
+	m.pool = mcp.NewPool(mcp.PoolOptions{
+		Self:           mcp.ClientInfo{Name: "sxh", Version: version.Version},
+		StartupTimeout: m.cfg.MCP.StartupTimeout.D(),
+		CallTimeout:    m.cfg.MCP.CallTimeout.D(),
+		OnChange:       m.onMCPChange,
+	})
+
+	s.RegisterConfigValidator(ConfigKey, func(_ context.Context, c application.ConfigCheck) error {
+		switch c.Value {
+		case "", "on", "off":
+			return nil
+		}
+		return application.NewCodedError(-32602, "invalid params", `extensions must be "on" or "off"`)
+	})
+	s.AddHooks(m.loopHooks())
+	s.RegisterTurnStartHook(m.onTurnStart)
+	s.RegisterToolProvider(m.toolProvider)
+	s.OnEvent("permission.requested", m.onPermissionRequested)
+	return nil
+}
+
+// Recover implements application.Module. Extension state is derived
+// from files and from migration-0013 rows on demand, so there is nothing
+// to replay.
+func (m *Module) Recover(context.Context) error { return nil }
+
+// Close implements application.Module: stops every MCP server.
+func (m *Module) Close(context.Context) error {
+	m.mu.Lock()
+	m.closed = true
+	m.mu.Unlock()
+	if m.pool != nil {
+		m.pool.Close()
+	}
+	return nil
+}
+
+// TrustModuleName is the application module that decides workspace
+// trust (BE-A).
+const TrustModuleName = "trust"
+
+// trusted reports whether project-scope extensions of path may load.
+// The "trust" module decides. When the daemon has no trust module (or
+// it does not implement TrustChecker), or the check fails, the
+// workspace is untrusted: project files can run code, so the safe
+// default is not to load them.
+func (m *Module) trusted(ctx context.Context, path string) bool {
+	tm := m.app.Module(TrustModuleName)
+	if tm == nil {
+		return false
+	}
+	tc, ok := tm.(TrustChecker)
+	if !ok {
+		m.app.Logger().Warn("extensions: trust module does not implement Trusted; treating workspaces as untrusted")
+		return false
+	}
+	trusted, err := tc.Trusted(ctx, path)
+	if err != nil {
+		m.app.Logger().Warn("extensions: trust check failed; treating workspace as untrusted", "path", path, "err", err)
+		return false
+	}
+	return trusted
+}
+
+// Approval states of an MCP server.
+const (
+	approvalApproved    = "approved"
+	approvalPending     = "pending"
+	approvalDenied      = "denied"
+	approvalNotRequired = "not_required"
+)
+
+// serverEntry is one MCP server definition with its gate state.
+type serverEntry struct {
+	cfg mcp.ServerConfig
+	// approval is one of the approval* constants (project servers need
+	// one; other scopes are approvalNotRequired).
+	approval string
+	// enabled is false when the definition or the workspace switch
+	// (mcp.set_enabled) turns the server off.
+	enabled bool
+	// gate is "" (may run), "pending_approval", "denied" or "disabled".
+	gate string
+}
+
+func newServerEntry(c mcp.ServerConfig, approval string, enabled bool) serverEntry {
+	e := serverEntry{cfg: c, approval: approval, enabled: enabled}
+	switch {
+	case !enabled:
+		e.gate = "disabled"
+	case approval == approvalPending:
+		e.gate = "pending_approval"
+	case approval == approvalDenied:
+		e.gate = "denied"
+	}
+	return e
+}
+
+// pluginEntry is one discovered plugin with its enablement.
+type pluginEntry struct {
+	p *plugins.Plugin
+	// status is "enabled", "disabled" or "changed" (enabled for a
+	// different content digest).
+	status string
+}
+
+// snapshot is everything the extensions of one workspace provide.
+type snapshot struct {
+	workspace string
+	loadedAt  time.Time
+	// off is true when extensions are disabled (session or daemon).
+	off     bool
+	trusted bool
+
+	commands []extensions.Command
+	skills   []extensions.Skill
+	hooks    []hooks.Hook
+	servers  []serverEntry
+	plugins  []pluginEntry
+	problems []extensions.Problem
+}
+
+func (s *snapshot) skill(name string) (extensions.Skill, bool) {
+	for _, sk := range s.skills {
+		if sk.Name == name {
+			return sk, true
+		}
+	}
+	return extensions.Skill{}, false
+}
+
+func (s *snapshot) command(name string) (extensions.Command, bool) {
+	for _, c := range s.commands {
+		if c.Name == name {
+			return c, true
+		}
+	}
+	return extensions.Command{}, false
+}
+
+func (s *snapshot) server(name string) (serverEntry, bool) {
+	for _, e := range s.servers {
+		if e.cfg.Name == name {
+			return e, true
+		}
+	}
+	return serverEntry{}, false
+}
+
+// extensionsOff reports whether a session config turns extensions off.
+func (m *Module) extensionsOff(sessionConfig map[string]string) bool {
+	return m.cfg.Extensions.Disabled || sessionConfig[ConfigKey] == "off"
+}
+
+// viewFor returns the snapshot a session sees.
+func (m *Module) viewFor(ctx context.Context, sessionID, workspace string, sessionConfig map[string]string, force bool) *snapshot {
+	if m.extensionsOff(sessionConfig) {
+		return &snapshot{workspace: workspace, off: true}
+	}
+	if sessionID != "" {
+		m.mu.Lock()
+		if m.sessions[workspace] == nil {
+			m.sessions[workspace] = map[string]bool{}
+		}
+		m.sessions[workspace][sessionID] = true
+		m.mu.Unlock()
+	}
+	snap := m.snapshotFor(ctx, workspace, force)
+	if sessionID != "" {
+		m.announceApprovals(ctx, sessionID, snap)
+	}
+	return snap
+}
+
+// view resolves a session and returns its snapshot.
+func (m *Module) view(ctx context.Context, sessionID string, force bool) (*snapshot, error) {
+	sess, err := m.app.SessionGet(ctx, sessionID)
+	if err != nil {
+		return nil, err
+	}
+	return m.viewFor(ctx, sess.ID, sess.WorkspacePath, sess.Config, force), nil
+}
+
+// invalidate drops the cached snapshot of a workspace ("" = all).
+func (m *Module) invalidate(workspace string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if workspace == "" {
+		m.snapshots = map[string]*snapshot{}
+		return
+	}
+	delete(m.snapshots, workspace)
+}
+
+func (m *Module) snapshotFor(ctx context.Context, workspace string, force bool) *snapshot {
+	m.mu.Lock()
+	cached := m.snapshots[workspace]
+	m.mu.Unlock()
+	if cached != nil && !force && time.Since(cached.loadedAt) < snapshotTTL {
+		return cached
+	}
+	m.loadMu.Lock()
+	defer m.loadMu.Unlock()
+	if !force {
+		m.mu.Lock()
+		cached = m.snapshots[workspace]
+		m.mu.Unlock()
+		if cached != nil && time.Since(cached.loadedAt) < snapshotTTL {
+			return cached
+		}
+	}
+	snap := m.load(ctx, workspace)
+	m.mu.Lock()
+	closed := m.closed
+	if !closed {
+		m.snapshots[workspace] = snap
+	}
+	m.mu.Unlock()
+	if !closed {
+		m.syncPool(workspace, snap)
+	}
+	return snap
+}
+
+// load builds the snapshot of a workspace from disk, the daemon
+// configuration and the stored decisions.
+func (m *Module) load(ctx context.Context, workspace string) *snapshot {
+	snap := &snapshot{workspace: workspace, loadedAt: time.Now()}
+	snap.trusted = workspace != "" && m.trusted(ctx, workspace)
+	log := m.app.Logger()
+	db := m.app.DB().SQL()
+	problem := func(path, msg string) {
+		snap.problems = append(snap.problems, extensions.Problem{Path: path, Message: msg})
+	}
+
+	// --- plugins (decides which plugin components join below) ---
+	type scoped struct {
+		parent, scope, key string
+	}
+	var pluginDirs []scoped
+	if snap.trusted {
+		pluginDirs = append(pluginDirs, scoped{filepath.Join(workspace, ".sxh", "plugins"), plugins.ScopeProject, workspace})
+	}
+	if m.userDir != "" {
+		pluginDirs = append(pluginDirs, scoped{filepath.Join(m.userDir, "plugins"), plugins.ScopeUser, store.UserScope})
+	}
+	var enabled []*plugins.Plugin
+	seenPlugin := map[string]bool{}
+	for _, d := range pluginDirs {
+		list, probs := plugins.Discover(d.parent, d.scope)
+		for _, p := range probs {
+			problem(p.Path, p.Message)
+		}
+		states, err := store.PluginStates(ctx, db, d.key)
+		if err != nil {
+			log.Warn("extensions: plugin states", "err", err)
+		}
+		for _, p := range list {
+			e := pluginEntry{p: p, status: "disabled"}
+			if st, ok := states[p.Name]; ok && st.Enabled {
+				if st.Digest == p.Digest {
+					e.status = "enabled"
+				} else {
+					e.status = "changed"
+				}
+			}
+			if seenPlugin[p.Name] && e.status == "enabled" {
+				// A project plugin with the same name as a user plugin:
+				// the first (project) one wins.
+				e.status = "disabled"
+				problem(p.Dir, "plugin "+p.Name+" is shadowed by a plugin of the same name in another scope")
+			}
+			if e.status == "enabled" {
+				seenPlugin[p.Name] = true
+				enabled = append(enabled, p)
+			}
+			snap.plugins = append(snap.plugins, e)
+		}
+	}
+
+	// --- commands and skills ---
+	var cmdRoots, skillRoots []extensions.Root
+	if snap.trusted {
+		cmdRoots = append(cmdRoots, extensions.ProjectCommandRoots(workspace)...)
+		skillRoots = append(skillRoots, extensions.ProjectSkillRoots(workspace)...)
+	}
+	cmdRoots = append(cmdRoots, extensions.UserCommandRoots(m.userDir)...)
+	skillRoots = append(skillRoots, extensions.UserSkillRoots(m.userDir)...)
+	var probs []extensions.Problem
+	snap.commands, probs = extensions.DiscoverCommands(cmdRoots)
+	snap.problems = append(snap.problems, probs...)
+	snap.skills, probs = extensions.DiscoverSkills(skillRoots)
+	snap.problems = append(snap.problems, probs...)
+	for _, p := range enabled {
+		// Plugin components are already namespaced "<plugin>:<name>", so
+		// they cannot collide with unnamespaced ones.
+		snap.commands = append(snap.commands, p.Commands...)
+		snap.skills = append(snap.skills, p.Skills...)
+		for _, msg := range p.Problems {
+			problem(p.Dir, msg)
+		}
+	}
+	sort.SliceStable(snap.commands, func(i, j int) bool { return snap.commands[i].Name < snap.commands[j].Name })
+	sort.SliceStable(snap.skills, func(i, j int) bool { return snap.skills[i].Name < snap.skills[j].Name })
+
+	// --- hooks: user config, trusted project settings, enabled plugins ---
+	snap.hooks = hooks.FromConfig(m.cfg.Hooks.ByEvent(), "user", "config:hooks")
+	if snap.trusted {
+		list, err := hooks.LoadProjectSettings(workspace)
+		if err != nil {
+			problem(hooks.ProjectSettingsPath(workspace), err.Error())
+		}
+		snap.hooks = append(snap.hooks, list...)
+	}
+	for _, p := range enabled {
+		snap.hooks = append(snap.hooks, p.Hooks...)
+	}
+
+	// --- MCP servers ---
+	disabled, err := store.DisabledServers(ctx, db, workspace)
+	if err != nil {
+		log.Warn("extensions: mcp server states", "err", err)
+	}
+	seen := map[string]bool{}
+	add := func(c mcp.ServerConfig, approval string) {
+		if seen[c.Name] {
+			problem(c.Source, "MCP server "+c.Name+" is shadowed by a server of the same name")
+			return
+		}
+		seen[c.Name] = true
+		snap.servers = append(snap.servers, newServerEntry(c, approval, !c.Disabled && !disabled[c.Name]))
+	}
+	if snap.trusted {
+		list, errs := mcp.LoadProjectFile(workspace)
+		for _, e := range errs {
+			problem(mcp.ProjectFilePath(workspace), e.Error())
+		}
+		approvals, err := store.Approvals(ctx, db, workspace)
+		if err != nil {
+			log.Warn("extensions: mcp approvals", "err", err)
+		}
+		for _, c := range list {
+			approval := approvalPending
+			if a, ok := approvals[c.Name]; ok && a.Fingerprint == c.Fingerprint() {
+				if a.Approved {
+					approval = approvalApproved
+				} else {
+					approval = approvalDenied
+				}
+			} else if all, ok := approvals[store.AllServers]; ok && all.Approved {
+				approval = approvalApproved
+			}
+			add(c, approval)
+		}
+	}
+	for _, c := range mcp.FromConfig(m.cfg.MCP.Servers) {
+		add(c, approvalNotRequired)
+	}
+	for _, p := range enabled {
+		for _, c := range p.MCPServers {
+			// Enabling the plugin (bound to its digest) is the approval.
+			add(c, approvalNotRequired)
+		}
+	}
+	sort.SliceStable(snap.servers, func(i, j int) bool { return snap.servers[i].cfg.Name < snap.servers[j].cfg.Name })
+	return snap
+}
+
+// counts summarises a snapshot (extensions.reload result).
+func (s *snapshot) counts() map[string]int {
+	out := map[string]int{
+		"commands": len(s.commands), "skills": len(s.skills), "hooks": len(s.hooks),
+		"mcp_servers": len(s.servers), "plugins": 0, "agents": 0,
+		"output_styles": 0, "themes": 0, "problems": len(s.problems),
+	}
+	for _, e := range s.plugins {
+		if e.status != "enabled" {
+			continue
+		}
+		out["plugins"]++
+		out["agents"] += len(e.p.Agents)
+		out["output_styles"] += len(e.p.OutputStyles)
+		out["themes"] += len(e.p.Themes)
+	}
+	return out
+}
+
+// sessionsOf lists the sessions known to use a workspace.
+func (m *Module) sessionsOf(workspace string) []string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	out := make([]string, 0, len(m.sessions[workspace]))
+	for id := range m.sessions[workspace] {
+		out = append(out, id)
+	}
+	sort.Strings(out)
+	return out
+}
+
+// firstSeen records an event id and reports whether it is new
+// (listeners may be delivered the same envelope twice).
+func (m *Module) firstSeen(id string) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.seenEvents[id] {
+		return false
+	}
+	m.seenEvents[id] = true
+	m.seenOrder = append(m.seenOrder, id)
+	if len(m.seenOrder) > 4096 {
+		delete(m.seenEvents, m.seenOrder[0])
+		m.seenOrder = m.seenOrder[1:]
+	}
+	return true
+}

@@ -101,7 +101,8 @@ func keys(m map[string]bool) []string {
 }
 
 func TestCompleteCodingAgentWorkflow(t *testing.T) {
-	d := startDaemon(t)
+	// File writes ask by default; this workflow runs unattended.
+	d := startDaemon(t, rule{tools: "write_file", effect: "allow"})
 	ctx := context.Background()
 
 	// Script: agent writes a file, reads it back, then answers.
