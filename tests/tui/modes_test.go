@@ -75,6 +75,12 @@ func requireModes(t *testing.T, f *fixture, term *harness.Term, sz size, modes .
 		}
 	}
 	if f.hasFeature("permission_modes") && len(missing) == 0 {
+		// The daemon side exists (BE-A). The TUI side (TUI-3) ships the
+		// mode cycle together with the --permission-mode launch flag.
+		if !tuiHasFlag(t, "permission-mode") {
+			todo(t, "TUI-3 permission mode cycle",
+				"sxhd advertises permission_modes %v but this sxh-tui has no --permission-mode flag yet (TUI-3)", f.daemonModes())
+		}
 		return
 	}
 	term.Send(harness.KeyShiftTab)
@@ -127,7 +133,10 @@ func TestShiftTabModeCycle(t *testing.T) {
 		// The mode is session state: a prompt still works afterwards.
 		submit(term, "e2e hello")
 		term.WaitFlat("scripted fake provider.")
-		waitIdle(term)
+		// At 40 columns the mode indicator replaces "? for shortcuts", so
+		// settle on the daemon's turn state rather than the footer hint.
+		f.waitTurnsSettled(id)
+		term.WaitFor(modeAcceptEdits)
 	})
 }
 

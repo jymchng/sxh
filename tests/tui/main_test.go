@@ -291,6 +291,31 @@ func (f *fixture) turnStatuses(sessionID string) []string {
 	return out
 }
 
+// waitTurnsSettled waits until the daemon reports no active turn for the
+// session. Use it where the footer cannot show the idle hint (at narrow
+// widths a permission mode indicator takes the hint's place).
+func (f *fixture) waitTurnsSettled(sessionID string) {
+	f.t.Helper()
+	deadline := time.Now().Add(harness.DefaultTimeout())
+	for {
+		active := false
+		for _, st := range f.turnStatuses(sessionID) {
+			switch st {
+			case "COMPLETED", "FAILED", "CANCELLED", "INTERRUPTED":
+			default:
+				active = true
+			}
+		}
+		if !active {
+			return
+		}
+		if time.Now().After(deadline) {
+			f.t.Fatalf("turns still active: %v", f.turnStatuses(sessionID))
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+}
+
 // history returns the session's conversation as raw JSON text.
 func history(t *testing.T, c *client.Client, sessionID string) string {
 	t.Helper()

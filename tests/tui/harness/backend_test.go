@@ -351,6 +351,12 @@ func TestFailureArtifacts(t *testing.T) {
 			SystemProbe().SelectBackend(backend).Apply(t)
 			term := sh(t, backend, `printf '\033[31mred-marker\033[0m\n'; read -r x`)
 			term.WaitFor("red-marker")
+			// The raw output stream can lag the rendered screen (tmux
+			// pipes it asynchronously); wait for it before dumping.
+			deadline := time.Now().Add(DefaultTimeout())
+			for !strings.Contains(string(term.term.Output()), "red-marker") && time.Now().Before(deadline) {
+				time.Sleep(20 * time.Millisecond)
+			}
 			if !strings.HasPrefix(term.ArtifactDir(), filepath.Join(root, backend)) {
 				t.Fatalf("artifact dir %s is not under %s/%s", term.ArtifactDir(), root, backend)
 			}

@@ -161,9 +161,19 @@ func TestDaemonFakeScript(t *testing.T) {
 	d.Release("g1")
 	waitHistory("alpha-part omega-part")
 
-	// Unmatched prompts fall through to the echo fallback.
-	if _, err := c.TurnSubmit(ctx, id, "anything else", "t2"); err != nil {
-		t.Fatalf("turn.submit: %v", err)
+	// Unmatched prompts fall through to the echo fallback. The reply is in
+	// the history before the first turn is marked finished, so retry
+	// while the session still reports it busy (-32002).
+	deadline := time.Now().Add(DefaultTimeout())
+	for {
+		_, err := c.TurnSubmit(ctx, id, "anything else", "t2")
+		if err == nil {
+			break
+		}
+		if !strings.Contains(err.Error(), "-32002") || time.Now().After(deadline) {
+			t.Fatalf("turn.submit: %v", err)
+		}
+		time.Sleep(20 * time.Millisecond)
 	}
 	waitHistory("(fake) anything else")
 }
