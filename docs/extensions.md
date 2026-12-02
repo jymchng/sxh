@@ -1,0 +1,390 @@
+# Extensions: custom commands, skills, hooks, MCP servers, plugins
+
+sxh can be extended with files on disk. The **daemon** discovers and runs
+every extension, so all clients attached to a session see the same commands,
+skills, hooks and MCP tools. The protocol side is in
+[`protocol/extensions.md`](protocol/extensions.md).
+
+| Extension | What it is | Where it lives |
+|---|---|---|
+| Custom command | A prompt template run as `/name args` | `commands/**/*.md` |
+| Skill | Instructions the model loads on demand | `skills/<dir>/SKILL.md` |
+| Hook | A shell command run at fixed points of a session | daemon config `hooks`, `.sxh/settings.json` |
+| MCP server | External tools, prompts and resources | daemon config `mcp.servers`, `.mcp.json` |
+| Plugin | A directory bundling all of the above | `plugins/<name>/plugin.json` |
+
+## Scopes and trust
+
+There are two scopes.
+
+- **User scope**: the user extension directory, `$XDG_CONFIG_HOME/sxh`
+  (normally `~/.config/sxh`; override with the config key
+  `extensions.user_dir` or `SXH_EXTENSIONS_USER_DIR`), plus the `hooks` and
+  `mcp.servers` keys of the daemon configuration. User-scope extensions
+  always load.
+- **Project scope**: files inside the session workspace (`.sxh/`, `.claude/`,
+  `.mcp.json`). Project files can run code and steer the model, so they load
+  **only when the workspace is trusted**. In an untrusted workspace project
+  extensions are not loaded: they are absent from every list, their hooks
+  do not run and their MCP servers do not start. (`extensions.preview`
+  lists them, without running anything, so a trust dialog can show what
+  trusting would load.)
+
+Trust is decided by the daemon's workspace-trust module. **A daemon
+without a trust module treats every workspace as untrusted**, and so does
+a failing trust check: project extensions then never load.
+
+On top of workspace trust:
+
+- every **project MCP server** needs its own approval (`mcp.approve`) before
+  it is started; the approval is stored per workspace and is bound to the
+  server definition, so editing the command or URL asks again;
+- every **plugin** (user or project) is inert until it is enabled
+  (`plugin.enable`); enabling is bound to a digest of the plugin's files, so a
+  plugin that changed on disk is switched off until it is enabled again.
+
+A session started with extensions off (session config `extensions: off`, the
+client flag `--bare`) loads **no** extension of either scope: no custom
+commands, skills, hooks, MCP servers or plugins. `extensions.disabled: true`
+in the daemon configuration does the same for every session.
+
+When both scopes define the same name, the first of this order wins and the
+others are reported as shadowed: `.sxh/` (project), `.claude/` (project),
+user directory, plugins.
+
+## Custom commands
+
+A command is a Markdown file. Its name is its path below the `commands`
+directory without `.md`; a subdirectory becomes a `dir:` prefix.
+
+| File | Command |
+|---|---|
+| `.sxh/commands/review.md` | `/review` |
+| `.sxh/commands/git/commit.md` | `/git:commit` |
+| `.claude/commands/fix.md` | `/fix` (read for Claude Code compatibility) |
+| `~/.config/sxh/commands/standup.md` | `/standup` |
+
+The name shown in the command menu, the name completion inserts and the name
+that runs are always the same string.
+
+```markdown
+---
+description: Review a pull request
+argument-hint: [pr-number] [focus]
+allowed-tools: read_file, search_text, execute_shell
+model: big-model
+---
+Review pull request $1 with a focus on $2.
+
+Full request: $ARGUMENTS
+```
+
+Frontmatter keys (all optional):
+
+| Key | Meaning |
+|---|---|
+| `description` | Shown in the command menu. Defaults to the first line of the body. |
+| `argument-hint` | Shown after the name in the menu. |
+| `allowed-tools` | Tool names the command wants; returned by `commands.render` so the client can pass them to the turn. A list or a comma-separated string. |
+| `model` | Model to use for the turn; returned by `commands.render`. |
+
+Substitutions in the body:
+
+- `$ARGUMENTS` is replaced by everything typed after the command name;
+- `$1` … `$9` are replaced by the positional arguments (quotes group words:
+  `/fix "src/a b.go" fast` gives `$1` = `src/a b.go`); a missing argument
+  becomes empty;
+- when the body has no placeholder and arguments were given, they are
+  appended as a final `ARGUMENTS: …` line.
+
+**Not supported:** `` !`command` `` shell expansion. The text stays in the
+prompt literally and `commands.render` reports `shell_expansion: true` so a
+client can warn. (Running a command while rendering a template would need an
+approval flow.)
+
+## Skills
+
+A skill is a directory with a `SKILL.md` file, plus any scripts or reference
+files the instructions mention:
+
+```
+.sxh/skills/pdf/
+├── SKILL.md
+└── scripts/extract.py
+```
+
+```markdown
+---
+name: pdf-tools
+description: Extract text and tables from PDF files. Use when the user gives a .pdf.
+---
+Run `python scripts/extract.py <file>` from this skill's directory …
+```
+
+Locations: `.sxh/skills/*/SKILL.md`, `.claude/skills/*/SKILL.md` (project),
+`~/.config/sxh/skills/*/SKILL.md` (user), and plugin skills.
+
+| Key | Meaning |
+|---|---|
+| `name` | Skill name (default: the directory name). No spaces, `:` or `/`. |
+| `description` | When to use the skill. The model sees only this and the name until it loads the skill, so write it carefully. |
+| `when_to_use` | Extra trigger text appended to the description. |
+| `argument-hint` | Shown in the command menu. |
+| `allowed-tools`, `model` | As for commands; returned by `commands.render`. |
+| `disable-model-invocation: true` | Hide the skill from the model; only `/name` runs it. |
+| `user-invocable: false` | Do not list the skill as a slash command. |
+
+How a skill is used:
+
+1. Every model call carries a short list of skill names and descriptions.
+2. When a task matches, the model calls the `skill` tool with the name. The
+   tool returns the body of `SKILL.md` and the skill's directory, and the
+   session records `skill.loaded`.
+3. A user can run a skill directly as `/name args`; the body is then the
+   prompt (with the same `$ARGUMENTS` substitution as commands).
+
+Skills are reloaded with `/reload-skills` (`extensions.reload`); the daemon
+also rescans on its own within a few seconds of a change.
+
+## Hooks
+
+A hook is a shell command the daemon runs at a fixed point. Hooks are
+configured per event as a list of `{matcher, command, timeout}`.
+
+User hooks, in the daemon configuration file:
+
+```json
+{
+  "hooks": {
+    "PreToolUse": [
+      {"matcher": "execute_shell", "command": "~/.config/sxh/hooks/check-command.sh", "timeout": 5}
+    ],
+    "PostToolUse": [
+      {"matcher": "write_file|edit_file", "command": "gofmt -l . >&2 || true"}
+    ]
+  }
+}
+```
+
+Project hooks, in `<workspace>/.sxh/settings.json` under the `hooks` key
+(trusted workspaces only), with the same shape. The Claude Code shape
+`{"matcher": "...", "hooks": [{"type": "command", "command": "..."}]}` is
+accepted too. Only command hooks exist.
+
+| Field | Meaning |
+|---|---|
+| `matcher` | Which tools the hook applies to: empty or `*` for all, `|` separates alternatives, each alternative is a glob (`mcp__*`, `write_file|edit_file`). For events without a tool the matcher is compared with the trigger (see the table below). |
+| `command` | Run with `sh -c` in the workspace directory, with the daemon's environment plus `SXH_PROJECT_DIR`, `CLAUDE_PROJECT_DIR`, `SXH_HOOK_EVENT` and `SXH_SESSION_ID`. |
+| `timeout` | Seconds (number) or a duration string (`"1500ms"`). Default 60 s, maximum 10 min. On timeout the hook's whole process group is killed and the action **continues**. |
+
+### Events
+
+| Event | When | Matcher subject | A blocking hook… |
+|---|---|---|---|
+| `PreToolUse` | Before a tool runs (before the permission check) | tool name | denies the call; the model receives the reason as the tool result |
+| `PostToolUse` | After a tool ran | tool name | appends the reason to the tool result |
+| `UserPromptSubmit` | When a user turn starts, before the first model call | — | fails the turn; the reason is shown to the user and is not sent to the model |
+| `Stop` | When a turn ends | — | cannot stop anything (reported in `hook.executed`) |
+| `SessionStart` | The first turn of a session (and the first turn after a daemon restart) | `startup` (`resume` after a restart) | cannot block |
+| `Notification` | When the session needs the user (an approval is requested) | notification type | cannot block |
+| `PreCompact` | Before conversation compaction | `manual` or `auto` | cannot block |
+
+### Input and output
+
+The hook receives one JSON object on stdin. Field names follow Claude Code:
+
+```json
+{
+  "session_id": "sess_…", "turn_id": "turn_…", "cwd": "/path/to/workspace",
+  "hook_event_name": "PreToolUse",
+  "tool_name": "execute_shell", "tool_input": {"command": "rm -rf build"},
+  "tool_use_id": "call_…"
+}
+```
+
+`PostToolUse` adds `tool_response` (`{output, is_error}`), `UserPromptSubmit`
+has `prompt`, `Stop` has `last_assistant_message`, `SessionStart` has
+`source`, `Notification` has `message` and `notification_type`, `PreCompact`
+has `trigger`.
+
+The result is read from the exit code and, optionally, JSON on stdout.
+
+| Result | Effect |
+|---|---|
+| exit `0` | Continue. Stdout may be a JSON object (below). |
+| exit `2` | **Block.** Stderr is the reason. |
+| any other exit code, a timeout, a command that cannot start | Continue; the failure is recorded in `hook.executed`. |
+
+```json
+{"decision": "block", "reason": "use the staging database", "additionalContext": "…"}
+```
+
+- `decision`: `"block"` or `"deny"` blocks like exit 2 with `reason`;
+  `"allow"`/`"approve"` is recorded but **never bypasses the permission
+  system**: a hook can only make a call stricter.
+- `additionalContext`: text added for the model (to the tool result for tool
+  events, to the system prompt of the turn for `UserPromptSubmit` and
+  `SessionStart`). For those two events plain non-JSON stdout is treated as
+  additional context.
+- The Claude Code form `{"hookSpecificOutput": {"permissionDecision":
+  "deny", "permissionDecisionReason": "…"}}` and `{"continue": false,
+  "stopReason": "…"}` are understood.
+
+Example: refuse `rm -rf` in shell commands.
+
+```sh
+#!/bin/sh
+# ~/.config/sxh/hooks/check-command.sh
+cmd=$(jq -r '.tool_input.command // ""')
+case "$cmd" in
+  *"rm -rf"*) echo "rm -rf is not allowed in this project" >&2; exit 2 ;;
+esac
+exit 0
+```
+
+Every hook run is recorded in the session as a durable `hook.executed` event
+(event, matcher, command, exit code, whether it blocked, duration, message),
+so every client shows the same thing. `/hooks` lists the configured hooks
+with their scope and source file; the list is read-only (edit the file).
+
+Hooks run with the daemon user's rights. Only trust a workspace whose
+`.sxh/settings.json` you have read.
+
+## MCP servers
+
+sxh is an MCP client for **stdio** and **streamable HTTP** servers.
+
+User servers, in the daemon configuration:
+
+```json
+{
+  "mcp": {
+    "servers": {
+      "github": {"command": "github-mcp-server", "args": ["stdio"], "env": {"GITHUB_TOKEN": "${GITHUB_TOKEN}"}},
+      "docs":   {"url": "https://mcp.example.com/mcp", "headers": {"Authorization": "Bearer ${DOCS_TOKEN}"}}
+    },
+    "startup_timeout": "15s",
+    "call_timeout": "120s"
+  }
+}
+```
+
+Project servers, in `<workspace>/.mcp.json`:
+
+```json
+{"mcpServers": {"db": {"command": "./tools/db-mcp", "args": ["--readonly"], "cwd": "."}}}
+```
+
+| Field | Meaning |
+|---|---|
+| `command`, `args`, `env`, `cwd` | A stdio server process. `cwd` defaults to the workspace; a relative `cwd` is relative to it. The process gets the daemon's environment plus `env`, `SXH_PROJECT_DIR` and `CLAUDE_PROJECT_DIR`. |
+| `url`, `headers` | A streamable HTTP endpoint. |
+| `type` | Optional: `stdio` or `http`. The legacy `sse` transport is not supported. |
+| `disabled` | `true` keeps the server defined but never started. |
+
+`${VAR}` and `${VAR:-default}` in `command`, `args`, `env`, `cwd`, `url` and
+`headers` are replaced from the daemon's environment. Server names use
+letters, digits, `-` and `_`.
+
+Behaviour:
+
+- **Approval.** A project server is not started until someone with the
+  approver role decides (`mcp.approve`): use this server, use this and all
+  future servers of this project, or do not use it. Until then the session
+  shows `mcp.server_approval_required`. The decision is stored per workspace.
+  If the server's definition changes, it is asked again.
+- **Lazy start, restart.** A server starts when a session of its workspace
+  first needs it. If it fails or exits it is retried with exponential backoff
+  (1 s doubling to 60 s, five automatic attempts, then on next use).
+  `mcp.restart` reconnects immediately. `mcp.status_changed` reports every
+  change.
+- **Tools** are named `mcp__<server>__<tool>` and have the `network` effect,
+  so permission rules can target them: `mcp__github__*`, `mcp__*`.
+  Server-provided hints such as "read only" are shown but never trusted:
+  whether a call asks for approval depends only on the daemon's permission
+  policy for network tools and your rules. If your policy allows tools by
+  default (`permissions.default_effect: allow`), add
+  `{"tools": ["mcp__*"], "effect": "ask"}` to be asked for every MCP call.
+- **Prompts** are slash commands named `mcp__<server>__<prompt>`: the same
+  string in the menu, in completion and when run. Arguments are positional,
+  in the order the server declares them.
+- **Resources** can be mentioned as `@<server>:<uri>`; clients list them with
+  `mcp.resources` and read them with `mcp.read_resource`.
+
+Not supported: OAuth sign-in, the legacy SSE transport, elicitation,
+sampling and roots (server requests for them are answered with "method not
+supported").
+
+## Plugins
+
+A plugin is a directory with a `plugin.json` manifest:
+
+```
+~/.config/sxh/plugins/toolkit/
+├── plugin.json
+├── commands/deploy.md          → /toolkit:deploy
+├── skills/review/SKILL.md      → skill toolkit:review
+├── agents/helper.md            → agent toolkit:helper
+├── hooks/hooks.json
+├── .mcp.json                   → MCP server plugin_toolkit_<name>
+├── output-styles/terse.md      → output style toolkit:terse
+└── themes/night.json           → theme toolkit:night
+```
+
+```json
+{
+  "name": "toolkit",
+  "version": "1.2.0",
+  "description": "Deployment helpers",
+  "hosts": ["api.example.com", "*.internal.example"]
+}
+```
+
+| Key | Meaning |
+|---|---|
+| `name` | Required. Lowercase letters, digits, `-`, `_`. Must equal the directory name. |
+| `version`, `description` | Shown in the plugin list. |
+| `commands`, `skills`, `agents`, `outputStyles`, `themes` | Optional path or list of paths (relative, inside the plugin) replacing the default directories `commands/`, `skills/`, `agents/`, `output-styles/`, `themes/`. |
+| `hooks` | Optional path to a hooks file or an inline hooks object. Default `hooks/hooks.json`. |
+| `mcpServers` | Optional path to a server file or an inline server map. Default `.mcp.json`. |
+| `hosts` | Network hosts the plugin contacts. `plugin.validate` flags every other host it finds. |
+
+Locations: `~/.config/sxh/plugins/<name>/` (user) and
+`<workspace>/.sxh/plugins/<name>/` (project, trusted workspaces only). A
+manifest at `.claude-plugin/plugin.json` is accepted.
+
+`${SXH_PLUGIN_ROOT}` (or `${CLAUDE_PLUGIN_ROOT}`) in hook commands and MCP
+server definitions is replaced by the plugin directory. Paths that leave the
+plugin directory (absolute, `..`, symlinks to outside) are rejected.
+
+Components are namespaced with the plugin name: `/toolkit:deploy`, skill
+`toolkit:review`. MCP servers are named `plugin_<plugin>_<server>` because
+tool names cannot contain `:`; their tools are
+`mcp__plugin_toolkit_db__<tool>`.
+
+### Enabling a plugin
+
+Plugins are **off until enabled**, per scope (`plugin.enable`, which needs an admin connection).
+Before enabling, review what `plugin.validate` (or `plugin.list`) reports:
+every component of every kind, everything that would execute with your
+user's rights (hook commands, stdio MCP servers, executable files) and every
+network host, with the undeclared ones flagged.
+
+- Enabling records the digest of the plugin's files. If any file changes,
+  the plugin stops loading (`status: "changed"`) until it is enabled again.
+- A plugin never changes permission rules; its tools go through the same
+  permission policy as every other tool.
+- Plugin MCP servers start lazily like any other server once the plugin is
+  enabled (project plugin servers need no extra per-server approval:
+  enabling the plugin after reviewing the listing is the approval).
+- `plugin.disable` switches every component off at the next model call.
+
+There is **no installation from the network** and no marketplace: copy or
+clone a plugin into the plugins directory yourself. Installing code from a
+registry needs a trust design (signing, pinning, review of updates) that sxh
+does not have yet.
+
+Which components the daemon uses today: commands, skills, hooks and MCP
+servers. Agents, output styles and themes are discovered, validated and
+listed (so a client or another subsystem can use them) but the daemon does
+not act on them itself.

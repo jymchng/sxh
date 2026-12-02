@@ -1,0 +1,435 @@
+// Package hooks runs user-configured hook commands at fixed points of a
+// session (PreToolUse, PostToolUse, UserPromptSubmit, Stop, SessionStart,
+// Notification, PreCompact). A hook is a shell command that receives a
+// JSON payload on stdin; its exit code and optional JSON on stdout decide
+// whether the action continues.
+//
+// The package is pure mechanism: which hooks apply (user config, trusted
+// project settings, plugins) and what a block means for the caller is
+// decided by the application module.
+package hooks
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"path"
+	"path/filepath"
+	"strings"
+	"syscall"
+	"time"
+
+	"github.com/sxh-io/sxh/internal/config"
+)
+
+// Event names.
+const (
+	PreToolUse       = "PreToolUse"
+	PostToolUse      = "PostToolUse"
+	UserPromptSubmit = "UserPromptSubmit"
+	Stop             = "Stop"
+	SessionStart     = "SessionStart"
+	Notification     = "Notification"
+	PreCompact       = "PreCompact"
+)
+
+// DefaultTimeout bounds a hook without an explicit timeout.
+const DefaultTimeout = 60 * time.Second
+
+// maxOutput bounds captured stdout and stderr (each).
+const maxOutput = 64 << 10
+
+// maxMessage bounds the message fed to the model, the user or an event.
+const maxMessage = 8 << 10
+
+// Hook is one configured hook with its origin.
+type Hook struct {
+	Event   string
+	Matcher string
+	Command string
+	Timeout time.Duration
+	// Scope is "user", "project" or "plugin"; Source names the file or
+	// plugin that declared the hook.
+	Scope  string
+	Source string
+}
+
+// FromConfig converts configured hook lists into Hooks with an origin.
+func FromConfig(byEvent map[string][]config.HookSpec, scope, source string) []Hook {
+	var out []Hook
+	for _, ev := range config.HookEvents {
+		for _, h := range byEvent[ev] {
+			out = append(out, Hook{
+				Event: ev, Matcher: h.Matcher, Command: h.Command,
+				Timeout: h.Timeout.D(), Scope: scope, Source: source,
+			})
+		}
+	}
+	return out
+}
+
+// ProjectSettingsPath is the project hook file of a workspace.
+func ProjectSettingsPath(workspace string) string {
+	return filepath.Join(workspace, ".sxh", "settings.json")
+}
+
+// LoadProjectSettings reads the "hooks" key of
+// <workspace>/.sxh/settings.json. A missing file yields no hooks. Other
+// keys of the file are ignored (they belong to other areas).
+func LoadProjectSettings(workspace string) ([]Hook, error) {
+	p := ProjectSettingsPath(workspace)
+	b, err := os.ReadFile(p)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	byEvent, err := ParseHooksJSON(b, "hooks")
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", p, err)
+	}
+	return FromConfig(byEvent, "project", p), nil
+}
+
+// ParseHooksJSON decodes a JSON document whose key (or, when key is "",
+// the document itself) maps event names to hook lists, and validates it.
+func ParseHooksJSON(b []byte, key string) (map[string][]config.HookSpec, error) {
+	raw := json.RawMessage(b)
+	if key != "" {
+		var doc map[string]json.RawMessage
+		if err := json.Unmarshal(b, &doc); err != nil {
+			return nil, fmt.Errorf("invalid JSON: %w", err)
+		}
+		raw = doc[key]
+		if len(raw) == 0 {
+			return nil, nil
+		}
+	}
+	var lists map[string]config.HookList
+	if err := json.Unmarshal(raw, &lists); err != nil {
+		return nil, fmt.Errorf("hooks: %w", err)
+	}
+	out := map[string][]config.HookSpec{}
+	for ev, l := range lists {
+		out[ev] = l
+	}
+	if err := config.ValidateHooks(out); err != nil {
+		return nil, fmt.Errorf("hooks: %w", err)
+	}
+	return out, nil
+}
+
+// Match reports whether a matcher selects subject (a tool name, or the
+// trigger of events without tools). "" and "*" match everything;
+// alternatives are separated by "|"; each alternative is a glob.
+func Match(matcher, subject string) bool {
+	matcher = strings.TrimSpace(matcher)
+	if matcher == "" || matcher == "*" {
+		return true
+	}
+	for _, alt := range strings.Split(matcher, "|") {
+		alt = strings.TrimSpace(alt)
+		if alt == "" {
+			continue
+		}
+		if alt == subject {
+			return true
+		}
+		if ok, err := path.Match(alt, subject); err == nil && ok {
+			return true
+		}
+	}
+	return false
+}
+
+// Select returns the hooks of list that apply to event and subject, in
+// order.
+func Select(list []Hook, event, subject string) []Hook {
+	var out []Hook
+	for _, h := range list {
+		if h.Event == event && Match(h.Matcher, subject) {
+			out = append(out, h)
+		}
+	}
+	return out
+}
+
+// Payload is the JSON document written to a hook's stdin. Field names
+// follow Claude Code so existing hook scripts keep working; fields that
+// do not apply to an event are omitted.
+type Payload struct {
+	SessionID     string `json:"session_id"`
+	TurnID        string `json:"turn_id,omitempty"`
+	Cwd           string `json:"cwd"`
+	HookEventName string `json:"hook_event_name"`
+	// PreToolUse / PostToolUse.
+	ToolName     string          `json:"tool_name,omitempty"`
+	ToolInput    json.RawMessage `json:"tool_input,omitempty"`
+	ToolResponse any             `json:"tool_response,omitempty"`
+	ToolUseID    string          `json:"tool_use_id,omitempty"`
+	// UserPromptSubmit.
+	Prompt string `json:"prompt,omitempty"`
+	// Stop.
+	StopHookActive *bool  `json:"stop_hook_active,omitempty"`
+	LastMessage    string `json:"last_assistant_message,omitempty"`
+	// SessionStart ("startup") and PreCompact ("manual"|"auto").
+	Source  string `json:"source,omitempty"`
+	Trigger string `json:"trigger,omitempty"`
+	// Notification.
+	Message          string `json:"message,omitempty"`
+	NotificationType string `json:"notification_type,omitempty"`
+}
+
+// Outcome is the result of running one hook.
+type Outcome struct {
+	Hook     Hook
+	ExitCode int // -1 when the command could not start or was killed
+	// Blocked is true when the hook asked to stop the action: exit code
+	// 2, or stdout JSON with decision "block"/"deny".
+	Blocked  bool
+	TimedOut bool
+	Duration time.Duration
+	// Decision is the stdout JSON decision ("" when absent): "block",
+	// "deny", "allow" or "approve".
+	Decision string
+	// Message explains a block or a failure: the JSON reason, else
+	// stderr (exit 2), else a description of the failure. It is empty
+	// for a quiet success.
+	Message string
+	// AdditionalContext is extra text the hook wants added to the
+	// model's context.
+	AdditionalContext string
+	Stdout            string
+	Stderr            string
+}
+
+type stdoutDoc struct {
+	Decision          string `json:"decision"`
+	Reason            string `json:"reason"`
+	AdditionalContext string `json:"additionalContext"`
+	Continue          *bool  `json:"continue"`
+	StopReason        string `json:"stopReason"`
+	SystemMessage     string `json:"systemMessage"`
+	Specific          struct {
+		PermissionDecision       string `json:"permissionDecision"`
+		PermissionDecisionReason string `json:"permissionDecisionReason"`
+		AdditionalContext        string `json:"additionalContext"`
+	} `json:"hookSpecificOutput"`
+}
+
+type capBuffer struct {
+	buf bytes.Buffer
+	max int
+}
+
+func (c *capBuffer) Write(p []byte) (int, error) {
+	if room := c.max - c.buf.Len(); room > 0 {
+		if len(p) > room {
+			c.buf.Write(p[:room])
+		} else {
+			c.buf.Write(p)
+		}
+	}
+	return len(p), nil
+}
+
+func clip(s string) string {
+	s = strings.TrimSpace(s)
+	if len(s) > maxMessage {
+		s = s[:maxMessage] + "… (truncated)"
+	}
+	return s
+}
+
+// Runner executes hook commands.
+type Runner struct {
+	// Shell is the interpreter (default "sh"); it is invoked as
+	// Shell -c <command>.
+	Shell string
+	// Env is appended to the daemon's environment for every hook.
+	Env []string
+}
+
+// Run executes one hook in dir with payload on stdin and waits for it,
+// its timeout or ctx. It never returns an error: failures are described
+// by the Outcome (a hook that cannot run does not block).
+func (r *Runner) Run(ctx context.Context, h Hook, dir string, payload Payload) Outcome {
+	out := Outcome{Hook: h, ExitCode: -1}
+	timeout := h.Timeout
+	if timeout <= 0 {
+		timeout = DefaultTimeout
+	}
+	input, err := json.Marshal(payload)
+	if err != nil {
+		out.Message = "hook payload: " + err.Error()
+		return out
+	}
+	shell := "sh"
+	if r != nil && r.Shell != "" {
+		shell = r.Shell
+	}
+	runCtx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+
+	cmd := exec.Command(shell, "-c", h.Command)
+	cmd.Dir = dir
+	cmd.Env = append(os.Environ(),
+		"SXH_PROJECT_DIR="+dir,
+		"CLAUDE_PROJECT_DIR="+dir,
+		"SXH_HOOK_EVENT="+h.Event,
+		"SXH_SESSION_ID="+payload.SessionID,
+	)
+	if r != nil {
+		cmd.Env = append(cmd.Env, r.Env...)
+	}
+	cmd.Stdin = bytes.NewReader(input)
+	stdout := &capBuffer{max: maxOutput}
+	stderr := &capBuffer{max: maxOutput}
+	cmd.Stdout, cmd.Stderr = stdout, stderr
+	// Own process group so a timeout kills the whole tree; WaitDelay
+	// stops Wait from hanging on pipes inherited by grandchildren. It is
+	// also how long Wait lets the output copiers drain after the hook
+	// exits, so it must not be short: under load a 500ms window lost the
+	// stderr reason of an exit-2 block.
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	cmd.WaitDelay = 2 * time.Second
+
+	start := time.Now()
+	if err := cmd.Start(); err != nil {
+		out.Message = "hook could not start: " + err.Error()
+		return out
+	}
+	done := make(chan error, 1)
+	go func() { done <- cmd.Wait() }()
+	var waitErr error
+	select {
+	case waitErr = <-done:
+	case <-runCtx.Done():
+		_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+		waitErr = <-done
+		out.TimedOut = errors.Is(runCtx.Err(), context.DeadlineExceeded)
+	}
+	out.Duration = time.Since(start)
+	out.Stdout, out.Stderr = stdout.buf.String(), stderr.buf.String()
+
+	if runCtx.Err() != nil {
+		if out.TimedOut {
+			out.Message = fmt.Sprintf("hook timed out after %s", timeout)
+		} else {
+			out.Message = "hook cancelled"
+		}
+		return out
+	}
+	if waitErr != nil {
+		var ee *exec.ExitError
+		if errors.As(waitErr, &ee) && ee.ExitCode() >= 0 {
+			out.ExitCode = ee.ExitCode()
+		} else {
+			out.Message = "hook failed: " + waitErr.Error()
+			return out
+		}
+	} else {
+		out.ExitCode = 0
+	}
+
+	switch out.ExitCode {
+	case 0:
+		var doc stdoutDoc
+		trimmed := strings.TrimSpace(out.Stdout)
+		if strings.HasPrefix(trimmed, "{") && json.Unmarshal([]byte(trimmed), &doc) == nil {
+			out.Decision = strings.ToLower(doc.Decision)
+			reason := doc.Reason
+			if d := strings.ToLower(doc.Specific.PermissionDecision); d != "" {
+				out.Decision = d
+				if doc.Specific.PermissionDecisionReason != "" {
+					reason = doc.Specific.PermissionDecisionReason
+				}
+			}
+			if doc.Continue != nil && !*doc.Continue {
+				out.Decision = "block"
+				if reason == "" {
+					reason = doc.StopReason
+				}
+			}
+			out.AdditionalContext = clip(doc.AdditionalContext)
+			if out.AdditionalContext == "" {
+				out.AdditionalContext = clip(doc.Specific.AdditionalContext)
+			}
+			if out.Decision == "block" || out.Decision == "deny" {
+				out.Blocked = true
+				if reason == "" {
+					reason = "blocked by hook"
+				}
+			}
+			out.Message = clip(reason)
+			if out.Message == "" {
+				out.Message = clip(doc.SystemMessage)
+			}
+		} else if h.Event == UserPromptSubmit || h.Event == SessionStart {
+			// Plain stdout of these events is context for the model.
+			out.AdditionalContext = clip(out.Stdout)
+		}
+	case 2:
+		out.Blocked = true
+		out.Message = clip(out.Stderr)
+		if out.Message == "" {
+			out.Message = "blocked by hook (exit code 2)"
+		}
+	default:
+		out.Message = clip(out.Stderr)
+		if out.Message == "" {
+			out.Message = fmt.Sprintf("hook exited with code %d", out.ExitCode)
+		}
+	}
+	return out
+}
+
+// Result aggregates the hooks run for one event.
+type Result struct {
+	Outcomes []Outcome
+	// Blocked is true when a hook blocked; Reason is its message, with
+	// the label of the hook that blocked.
+	Blocked bool
+	Reason  string
+	// Context collects the additionalContext of every hook that ran.
+	Context []string
+}
+
+// Dispatch runs, in order, the hooks of list that apply to event and
+// subject, stopping at the first one that blocks. observe is called
+// after each hook (may be nil).
+func (r *Runner) Dispatch(ctx context.Context, list []Hook, event, subject, dir string, payload Payload, observe func(Outcome)) Result {
+	var res Result
+	payload.HookEventName = event
+	if payload.Cwd == "" {
+		payload.Cwd = dir
+	}
+	for _, h := range Select(list, event, subject) {
+		if ctx.Err() != nil {
+			break
+		}
+		o := r.Run(ctx, h, dir, payload)
+		res.Outcomes = append(res.Outcomes, o)
+		if observe != nil {
+			observe(o)
+		}
+		if o.AdditionalContext != "" {
+			res.Context = append(res.Context, o.AdditionalContext)
+		}
+		if o.Blocked {
+			res.Blocked = true
+			label := event
+			if subject != "" {
+				label += ":" + subject
+			}
+			res.Reason = fmt.Sprintf("%s hook blocked this: %s", label, o.Message)
+			break
+		}
+	}
+	return res
+}

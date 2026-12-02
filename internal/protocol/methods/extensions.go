@@ -1,0 +1,47 @@
+package methods
+
+// Extension methods (BE-D2): custom commands, skills, hooks, MCP servers
+// and plugins. Parameters, results, roles and events are documented in
+// docs/protocol/extensions.md.
+const (
+	// CommandsList lists the invocable slash commands of a session:
+	// custom commands, user-invocable skills and MCP prompts.
+	CommandsList = "commands.list"
+	// CommandsRender renders one command into the prompt to submit.
+	CommandsRender = "commands.render"
+	// SkillsList lists the skills of a session.
+	SkillsList = "skills.list"
+	// HooksList lists the hooks that apply to a session.
+	HooksList = "hooks.list"
+	// ExtensionsReload rescans the extension files of a session's
+	// workspace (/reload-skills, /reload-plugins).
+	ExtensionsReload = "extensions.reload"
+	// ExtensionsPreview lists what the project scope of a workspace
+	// would load if trusted (read-only; nothing runs).
+	ExtensionsPreview = "extensions.preview"
+
+	// MCPList lists the MCP servers of a session with status, tools,
+	// prompts and resources.
+	MCPList = "mcp.list"
+	// MCPRestart reconnects one server now.
+	MCPRestart = "mcp.restart"
+	// MCPApprove records the decision about a project MCP server.
+	MCPApprove = "mcp.approve"
+	// MCPSetEnabled switches a server on or off for the workspace.
+	MCPSetEnabled = "mcp.set_enabled"
+	// MCPResources lists the resources of the session's servers.
+	MCPResources = "mcp.resources"
+	// MCPReadResource reads one resource (@server:uri mentions).
+	MCPReadResource = "mcp.read_resource"
+
+	// PluginList lists the plugins of the user scope and of a session's
+	// workspace, with every component.
+	PluginList = "plugin.list"
+	// PluginEnable enables a plugin for its scope, bound to its content
+	// digest.
+	PluginEnable = "plugin.enable"
+	// PluginDisable disables a plugin for its scope.
+	PluginDisable = "plugin.disable"
+	// PluginValidate inspects a plugin directory without enabling it.
+	PluginValidate = "plugin.validate"
+)

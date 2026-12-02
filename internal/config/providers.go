@@ -22,6 +22,26 @@ type ProviderConfig struct {
 	// file is re-read when it changes. The environment variable
 	// SXH_FAKE_SCRIPT supplies a path when this is empty.
 	ScriptPath string `json:"script_path,omitempty"`
+
+	// Models lists the provider's models with their capabilities and
+	// prices (model.list, session.configure validation, cost). Without
+	// it the provider offers its single Model.
+	Models []ModelConfig `json:"models,omitempty"`
+	// FallbackModel ("model", an alias, or "provider/model") serves a
+	// turn once this provider keeps answering overloaded/unavailable
+	// after retries. Empty disables the fallback.
+	FallbackModel string `json:"fallback_model,omitempty"`
+	// DiscoverModels lists further models from the endpoint's
+	// GET /v1/models (openai and anthropic types). Results are cached;
+	// figures the endpoint reports (max_input_tokens, max_output_tokens)
+	// complete configured entries that leave them unset.
+	DiscoverModels bool `json:"discover_models,omitempty"`
+	// DiscoveryTimeout bounds one discovery request (default 3s).
+	DiscoveryTimeout Duration `json:"discovery_timeout,omitempty"`
+	// EffortMap rewrites effort levels before they reach the adapter,
+	// e.g. {"xhigh": "high"} for an endpoint that rejects xhigh. A level
+	// mapped to "" sends no effort.
+	EffortMap map[string]string `json:"effort_map,omitempty"`
 }
 
 func validateProviders(c *Config) error {
@@ -32,6 +52,10 @@ func validateProviders(c *Config) error {
 		return fmt.Errorf("config: default provider %q is not defined", c.Providers.Default)
 	}
 	seen := map[string]bool{}
+	names := map[string]bool{}
+	for name := range c.Providers.Registry {
+		names[name] = true
+	}
 	for name, p := range c.Providers.Registry {
 		switch p.Type {
 		case "fake", "openai", "anthropic":
@@ -46,6 +70,17 @@ func validateProviders(c *Config) error {
 		}
 		if p.ScriptPath != "" && p.Type != "fake" {
 			return fmt.Errorf("config: provider %q: script_path is only valid for type fake", name)
+		}
+		if err := ValidateModels(name, p.Model, p.Models, p.FallbackModel, names); err != nil {
+			return fmt.Errorf("config: %w", err)
+		}
+		if p.DiscoverModels && p.Type == "fake" {
+			return fmt.Errorf("config: provider %q: discover_models needs an openai or anthropic provider", name)
+		}
+		for k := range p.EffortMap {
+			if k == "" {
+				return fmt.Errorf("config: provider %q: effort_map has an empty level", name)
+			}
 		}
 		seen[p.Type] = true
 	}
