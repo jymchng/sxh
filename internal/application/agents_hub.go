@@ -289,3 +289,33 @@ func (m *AgentsModule) ListDefinitions(ctx context.Context, sessionID string) (*
 	out.Diagnostics = append(out.Diagnostics, set.Diagnostics...)
 	return out, nil
 }
+
+// SessionSnapshot contributes to session.snapshot (it satisfies
+// application.SessionSnapshotter structurally): `children`, the
+// session's subagent subtree as session.tree nodes (absent when it has
+// none), `queued_messages`, its undelivered message count, and for a
+// subagent session `subagent_run`, the state of its run.
+func (m *AgentsModule) SessionSnapshot(ctx context.Context, sessionID string) (map[string]any, error) {
+	r := m.s.db.SQL()
+	out := map[string]any{}
+	n, err := m.msgs.PendingCountTx(ctx, r, sessionID)
+	if err != nil {
+		return nil, err
+	}
+	out["queued_messages"] = n
+	if runs, err := m.runs.RunsByParentTx(ctx, r, sessionID); err == nil && len(runs) > 0 {
+		root, err := m.Tree(ctx, sessionID)
+		if err != nil {
+			return nil, err
+		}
+		out["children"] = root.Children
+	}
+	if run, err := m.runs.GetRunTx(ctx, r, sessionID); err == nil {
+		out["subagent_run"] = map[string]any{
+			"parent_session_id": run.ParentSessionID, "parent_call_id": run.ParentCallID,
+			"description": run.Description, "subagent_type": run.SubagentType, "background": run.Background,
+			"status": run.Status, "run": run.Runs, "stopped_by": run.StoppedBy,
+		}
+	}
+	return out, nil
+}

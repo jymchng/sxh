@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/sxh-io/sxh/internal/agents"
 	"github.com/sxh-io/sxh/internal/config"
 	"github.com/sxh-io/sxh/internal/providers"
 	"github.com/sxh-io/sxh/internal/providers/fake"
@@ -87,6 +88,15 @@ func TestForegroundSubagentReturnsResult(t *testing.T) {
 	root, err := h.c.SessionTree(h.ctx, sid)
 	if err != nil {
 		t.Fatal(err)
+	}
+	// session.snapshot contributions (module SessionSnapshot).
+	snap, err := h.d.App.Agents().SessionSnapshot(h.ctx, sid)
+	if err != nil || snap["queued_messages"] != 0 || len(snap["children"].([]*agents.Node)) != 1 || snap["subagent_run"] != nil {
+		t.Fatalf("parent snapshot %v %v", err, snap)
+	}
+	csnap, err := h.d.App.Agents().SessionSnapshot(h.ctx, child)
+	if err != nil || csnap["children"] != nil || csnap["subagent_run"].(map[string]any)["status"] != "completed" {
+		t.Fatalf("child snapshot %v %v", err, csnap)
 	}
 	if len(root.Children) != 1 || root.Children[0].Status != "completed" || root.Children[0].Usage == nil ||
 		root.Children[0].Usage.InputTokens != 10 || root.SubtreeUsage == nil || root.SubtreeUsage.InputTokens != 10 || root.Usage != nil {
