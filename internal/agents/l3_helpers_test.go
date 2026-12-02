@@ -20,11 +20,12 @@ import (
 
 // harness bundles a test daemon, an admin client and a workspace.
 type harness struct {
-	t   *testing.T
-	d   *daemontest.Daemon
-	c   *client.Client
-	ws  string
-	ctx context.Context
+	t       *testing.T
+	d       *daemontest.Daemon
+	c       *client.Client
+	ws      string
+	userDir string
+	ctx     context.Context
 }
 
 func start(t *testing.T, configure ...func(*config.Config)) *harness {
@@ -40,7 +41,7 @@ func start(t *testing.T, configure ...func(*config.Config)) *harness {
 	if err := os.MkdirAll(ws, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	h := &harness{t: t, d: d, ws: ws, ctx: context.Background()}
+	h := &harness{t: t, d: d, ws: ws, userDir: userDir, ctx: context.Background()}
 	h.c = d.Client(t, client.Options{ClientID: "owner"})
 	return h
 }
@@ -181,4 +182,14 @@ func toolResultText(m providers.Message) string {
 		}
 	}
 	return b.String()
+}
+
+// lastTurn returns the id of a session's most recent turn.
+func (h *harness) lastTurn(sessionID string) string {
+	h.t.Helper()
+	list, err := h.d.App.TurnList(h.ctx, sessionID, 1)
+	if err != nil || len(list) == 0 {
+		h.t.Fatalf("turns of %s: %v", sessionID, err)
+	}
+	return list[0].ID
 }

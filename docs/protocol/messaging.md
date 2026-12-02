@@ -74,7 +74,10 @@ Authorization:
 
 - with `from_session_id`: **controller on the sender session** (the client
   speaks for that session). The message is attributed to it and `relation` is
-  computed by the daemon from the two sessions' lineage;
+  computed by the daemon from the two sessions' lineage. The recipient must be
+  one the sender's `send_message` tool can address (its tree or
+  `message_peers`, §3.2); any other recipient also needs controller on the
+  recipient (denied otherwise);
 - without `from_session_id`: **controller on the target session**. The message
   is a client relay (`relation: "client"`, `from_label` is the client id).
   A human who wants to give a session *instructions* uses `turn.submit`; a

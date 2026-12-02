@@ -175,8 +175,9 @@ func (f Facts) lastActivity() time.Time {
 }
 
 // BuildOverview derives the overview entries. Lineage (root, depth,
-// children counts, subtree usage) is computed over the given facts;
-// parents missing from facts (filtered out) end the lineage walk. The
+// descendant counts, subtree usage) is computed over the given facts
+// through subagent links only; parents missing from facts (filtered out)
+// end the lineage walk. The
 // result is ordered by last activity, newest first.
 func BuildOverview(facts []Facts) []OverviewEntry {
 	byID := make(map[string]*Facts, len(facts))
@@ -185,10 +186,18 @@ func BuildOverview(facts []Facts) []OverviewEntry {
 		f := &facts[i]
 		byID[f.SessionID] = f
 	}
+	// Only subagent links form a tree: a fork records its origin as
+	// parent but is an independent session.
+	parentOf := func(f *Facts) string {
+		if f.Kind != "subagent" || byID[f.ParentSessionID] == nil {
+			return ""
+		}
+		return f.ParentSessionID
+	}
 	for i := range facts {
 		f := &facts[i]
-		if f.ParentSessionID != "" && byID[f.ParentSessionID] != nil {
-			kids[f.ParentSessionID] = append(kids[f.ParentSessionID], f.SessionID)
+		if p := parentOf(f); p != "" {
+			kids[p] = append(kids[p], f.SessionID)
 		}
 	}
 	type agg struct {
@@ -238,7 +247,7 @@ func BuildOverview(facts []Facts) []OverviewEntry {
 		f := &facts[i]
 		root, depth := f.SessionID, 0
 		seen := map[string]bool{f.SessionID: true}
-		for p := f.ParentSessionID; p != "" && byID[p] != nil && !seen[p]; p = byID[p].ParentSessionID {
+		for p := parentOf(f); p != "" && !seen[p]; p = parentOf(byID[p]) {
 			seen[p] = true
 			root = p
 			depth++

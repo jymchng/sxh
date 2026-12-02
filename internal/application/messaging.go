@@ -123,6 +123,10 @@ func (m *AgentsModule) SendMessage(ctx context.Context, o SendOptions) (*SendRes
 			return nil, err
 		}
 		c, err := messaging.Resolve(o.To, from.ID, cands)
+		if r, ok := messaging.AsRefusal(err); ok && r.Reason == messaging.ReasonUnknownTarget && from.Name != "" &&
+			strings.EqualFold(strings.TrimPrefix(strings.TrimSpace(o.To), "@"), from.Name) {
+			return nil, messaging.Refuse(messaging.ReasonSelf, "%q is this session's own name; a session cannot message itself", from.Name)
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -392,6 +396,25 @@ func (m *AgentsModule) addressable(ctx context.Context, from *session.Session) (
 		out = append(out, messaging.Candidate{SessionID: s.ID, Name: s.Name, Relation: messaging.RelationPeer})
 	}
 	return out, nil
+}
+
+// Addressable reports whether toID is in fromID's tree or message_peers,
+// i.e. whether fromID's send_message tool could address it.
+func (m *AgentsModule) Addressable(ctx context.Context, fromID, toID string) (bool, error) {
+	from, err := m.s.SessionGet(ctx, fromID)
+	if err != nil {
+		return false, err
+	}
+	cands, err := m.addressable(ctx, from)
+	if err != nil {
+		return false, err
+	}
+	for _, c := range cands {
+		if c.SessionID == toID {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 func splitIDs(raw string) []string {

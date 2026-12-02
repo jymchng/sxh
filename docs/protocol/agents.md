@@ -89,6 +89,10 @@ What happens:
    the child session id. When the child turn ends, a completion notice enters
    the parent as a turn input with source `subagent` (§2.2).
 
+The loop executes the tool calls of one model response one after another, so
+several foreground `task` calls in one response run their children in
+sequence; `run_in_background` is the way to run children in parallel.
+
 Tool result data (`Result.Data`): `{child_session_id, child_turn_id, status,
 background, subagent_type, description, truncated?, usage?, note?}`. `status`
 is `running` for a background start. `usage` is present only when the daemon
@@ -243,10 +247,14 @@ workspace; archived sessions are left out unless `include_archived`.
 }
 ```
 
+- `children`, `children_running` and `children_needing_input` count the
+  session's **subagent descendants** (the whole subtree, not only direct
+  children; forks are not descendants), all / running / needing input.
 - `needs_input` is true when the session has a pending approval or a pending
-  interaction (question, plan approval). `children_needing_input` counts
-  descendants in that state, so a hub can show a child's approval on the root
-  row.
+  interaction (question, plan approval). `children_needing_input` lets a hub
+  show a descendant's approval on the root row.
+- `root_session_id` and `depth` follow subagent links only (a fork is its own
+  root).
 - `pending_interactions` counts the session's pending `interactions` rows
   (written by the interactions module); without that module the field is 0.
 - `status` is the hub status, by priority: `needs_input`, `running`,

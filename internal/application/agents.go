@@ -607,7 +607,7 @@ func (m *AgentsModule) waitForeground(ctx context.Context, childID, turnID strin
 	defer poll.Stop()
 	for {
 		tr, err := m.s.repos.Turns.GetTx(context.WithoutCancel(ctx), m.s.db.SQL(), turnID)
-		if err == nil && tr.Status.Terminal() {
+		if err == nil && turnEnded(tr.Status) {
 			m.finishRun(context.WithoutCancel(ctx), childID, turnID, false)
 			return m.foregroundResult(ctx, childID, tr, data), nil
 		}
@@ -663,7 +663,11 @@ func (m *AgentsModule) signalWaiters(childID string) {
 	}
 }
 
-// runStatusOf maps a terminal turn status onto a run status.
+// turnEnded reports a turn that will not run again: terminal, or
+// INTERRUPTED (which turn.Status.Terminal leaves out).
+func turnEnded(st turn.Status) bool { return st.Terminal() || st == turn.Interrupted }
+
+// runStatusOf maps an ended turn status onto a run status.
 func runStatusOf(st turn.Status) string {
 	switch st {
 	case turn.Completed:
@@ -729,7 +733,7 @@ func (m *AgentsModule) finishRun(ctx context.Context, childID, turnID string, re
 		return
 	}
 	tr, err := m.s.repos.Turns.GetTx(ctx, m.s.db.SQL(), turnID)
-	if err != nil || !tr.Status.Terminal() {
+	if err != nil || !turnEnded(tr.Status) {
 		return
 	}
 	status := runStatusOf(tr.Status)
@@ -957,7 +961,7 @@ func (m *AgentsModule) Cancel(ctx context.Context, childID string) (cancelled bo
 		return false, "", err
 	}
 	status = agents.StatusRunning
-	if tr.Status.Terminal() {
+	if turnEnded(tr.Status) {
 		status = runStatusOf(tr.Status)
 	}
 	return true, status, nil

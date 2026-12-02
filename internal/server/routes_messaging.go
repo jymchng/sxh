@@ -55,6 +55,21 @@ func messagingRoutes(s *Server) []RouteSpec {
 			if rerr != nil {
 				return nil, rerr
 			}
+			if p.From != "" && p.From != p.To {
+				// Speaking for a session reaches what that session's
+				// send_message tool reaches; anything else also needs
+				// controller on the recipient.
+				ok, err := m.Addressable(ctx, p.From, p.To)
+				if err != nil {
+					return nil, agentsErr(err)
+				}
+				if !ok {
+					att, aerr := s.App().AttachmentFor(ctx, p.To, ClientIDFrom(ctx))
+					if aerr != nil || att.Role.Level() < attachment.Controller.Level() {
+						return nil, jsonrpc.Denied("the recipient is outside the sender's session tree and message_peers; controller role on the recipient required")
+					}
+				}
+			}
 			res, err := m.SendMessage(ctx, application.SendOptions{
 				FromSessionID: p.From, ToSessionID: p.To, Text: p.Text, Wake: p.Wake,
 				IdempotencyKey: p.IdempotencyKey, ClientID: ClientIDFrom(ctx),
