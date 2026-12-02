@@ -10,9 +10,9 @@ import (
 
 // Turn metadata keys and values this package reads.
 const (
-	MetaKind       = "kind"       // turn kind; absent = an ordinary agent turn
-	KindCompaction = "compaction" // session.compact turn
-	MetaSource     = "source"     // user (default), monitor, message, schedule, system
+	MetaKind       = turn.MetaKind       // turn kind; absent = an ordinary agent turn
+	KindCompaction = turn.KindCompaction // session.compact turn
+	MetaSource     = turn.MetaSource     // user (default), monitor, message, schedule, system
 	SourceUser     = "user"
 )
 

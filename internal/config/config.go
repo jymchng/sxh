@@ -62,6 +62,9 @@ type Config struct {
 	Agents    Agents    `json:"agents"`
 	Workspace Workspace `json:"workspace"`
 	Debug     Debug     `json:"debug"`
+	// History configures compaction, context accounting, file snapshots
+	// and tool-output tails (config/history.go).
+	History History `json:"history"`
 }
 
 // Database configures the SQLite control-plane store.

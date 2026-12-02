@@ -2,6 +2,7 @@ package application
 
 import (
 	"context"
+	"fmt"
 	"time"
 
 	"github.com/sxh-io/sxh/internal/actor/message"
@@ -53,26 +54,67 @@ func (s *Services) modelSettings(sess *session.Session) (agent.ModelSettings, er
 	}, nil
 }
 
-// startExecution hands the agent loop to the worker layer. It returns as
-// soon as the execution is registered (worker submission never blocks on
-// capacity, B15).
+// startExecution hands the turn to the worker layer: the agent loop for
+// ordinary turns, the registered TurnRunner for other kinds (compaction,
+// ...). It returns as soon as the execution is registered (worker
+// submission never blocks on capacity, B15).
 func (s *Services) startExecution(ctx context.Context, sess *session.Session, tr *turn.Turn) error {
 	initial, err := s.modelSettings(sess) // fail fast on a bad provider
 	if err != nil {
 		return err
 	}
-	ws, err := workspace.New(sess.WorkspacePath)
+	sessID := sess.ID
+	if kind := tr.Kind(); kind != turn.KindAgent {
+		runner := s.turnRunner(kind)
+		if runner == nil {
+			return fmt.Errorf("turn: no runner for turn kind %q", kind)
+		}
+		run := TurnRun{
+			SessionID: sessID, TurnID: tr.ID, WorkspacePath: sess.WorkspacePath, Input: tr.Input,
+			Meta: copyMeta(tr.Metadata), Settings: initial,
+		}
+		return s.workers.Submit(s.execCtx, tr.ID, func(jobCtx context.Context, _ workers.Lease) error {
+			result, runErr := runner(jobCtx, run)
+			s.reportTurnEnd(jobCtx, sessID, tr.ID, result, runErr)
+			return nil
+		})
+	}
+
+	loop, err := s.newLoop(sess, tr.ID, initial)
 	if err != nil {
 		return err
+	}
+	job := func(jobCtx context.Context, _ workers.Lease) error {
+		final, runErr := loop.Run(jobCtx, agent.TurnRequest{
+			SessionID:     sessID,
+			TurnID:        tr.ID,
+			WorkspacePath: sess.WorkspacePath,
+			Model:         initial.Model,
+			SystemPrompt:  initial.System,
+			Effort:        initial.Effort,
+		})
+		s.reportTurnEnd(jobCtx, sessID, tr.ID, final, runErr)
+		return nil
+	}
+	return s.workers.Submit(s.execCtx, tr.ID, job)
+}
+
+// newLoop builds the agent loop of one session execution: the session's
+// tool registry, an executor publishing live tool events, and the loop
+// hooks (core steering first, then the modules' hooks).
+func (s *Services) newLoop(sess *session.Session, turnID string, initial agent.ModelSettings) (*agent.Loop, error) {
+	ws, err := workspace.New(sess.WorkspacePath)
+	if err != nil {
+		return nil, err
 	}
 	reg, err := builtin.RegistryForSession(ws, builtin.ShellConfig{
 		Timeout:        s.shellTimeout,
 		MaxOutputBytes: int64(s.maxOutputBytes),
 	}, builtin.SessionInfo{
-		SessionID: sess.ID, TurnID: tr.ID, WorkspacePath: sess.WorkspacePath, Config: sess.Config,
+		SessionID: sess.ID, TurnID: turnID, WorkspacePath: sess.WorkspacePath, Config: sess.Config,
 	}, s.toolProviderList()...)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	executor := tools.NewExecutor(reg, s.perms, s.toolTimeout, s.log, s.metrics)
 	executor.Audit = s.events.Audit
@@ -91,43 +133,43 @@ func (s *Services) startExecution(ctx context.Context, sess *session.Session, tr
 		}
 		return s.modelSettings(cur)
 	}
-	loop := agent.New(initial.Provider, initial.ProviderName, reg, executor, s.events, artifactSink{svc: s}, agent.Config{
+	return agent.New(initial.Provider, initial.ProviderName, reg, executor, s.events, artifactSink{svc: s}, agent.Config{
 		MaxIterations: s.maxIterations,
 		RetryAttempts: 2,
 		RetryBackoff:  300 * time.Millisecond,
 		MaxOutput:     s.maxOutputBytes,
-		Hooks:         s.hooks(),
+		Hooks:         s.loopHooks(),
 		Resolve:       resolve,
-	}, s.log)
+	}, s.log), nil
+}
 
-	job := func(jobCtx context.Context, _ workers.Lease) error {
-		final, runErr := loop.Run(jobCtx, agent.TurnRequest{
-			SessionID:     sessID,
-			TurnID:        tr.ID,
-			WorkspacePath: sess.WorkspacePath,
-			Model:         initial.Model,
-			SystemPrompt:  initial.System,
-			Effort:        initial.Effort,
-		})
-		status := turn.Completed
-		errMsg := ""
-		result := final
-		switch {
-		case runErr == nil:
-		case jobCtx.Err() != nil && s.shutdown.Load():
-			status, errMsg = turn.Interrupted, "daemon shutdown"
-		case jobCtx.Err() != nil:
-			status, errMsg = turn.Cancelled, "cancelled"
-		default:
-			status, errMsg = turn.Failed, runErr.Error()
-			result = ""
-		}
-		// Fire-and-forget back to the session actor; never block the worker.
-		req := message.NewRequest(msgFinishTurn{TurnID: tr.ID, Status: status, Result: result, Err: errMsg})
-		tctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		defer cancel()
-		_ = s.engine.Tell(tctx, sessionActorID(sessID), req)
-		return nil
+// reportTurnEnd maps how an execution ended onto the turn's terminal
+// status and tells the session actor (fire-and-forget: a worker never
+// blocks on the actor).
+func (s *Services) reportTurnEnd(jobCtx context.Context, sessID, turnID, final string, runErr error) {
+	status := turn.Completed
+	errMsg := ""
+	result := final
+	switch {
+	case runErr == nil:
+	case jobCtx.Err() != nil && s.shutdown.Load():
+		status, errMsg = turn.Interrupted, "daemon shutdown"
+	case jobCtx.Err() != nil:
+		status, errMsg = turn.Cancelled, "cancelled"
+	default:
+		status, errMsg = turn.Failed, runErr.Error()
+		result = ""
 	}
-	return s.workers.Submit(s.execCtx, tr.ID, job)
+	req := message.NewRequest(msgFinishTurn{TurnID: turnID, Status: status, Result: result, Err: errMsg})
+	tctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	_ = s.engine.Tell(tctx, sessionActorID(sessID), req)
+}
+
+func copyMeta(m map[string]string) map[string]string {
+	out := make(map[string]string, len(m))
+	for k, v := range m {
+		out[k] = v
+	}
+	return out
 }

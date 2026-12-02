@@ -22,6 +22,7 @@ type extensions struct {
 	createChecks  []SessionCreateCheck
 	turnStart     []TurnStartHook
 	hooks         *agent.Hooks
+	runners       map[string]TurnRunner // turn kind -> runner (turnkinds.go)
 }
 
 // RegisterToolProvider adds a per-daemon tool provider: its tools join

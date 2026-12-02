@@ -70,6 +70,26 @@ func TransitionsFrom(from Status) []Status {
 	return out
 }
 
+// Turn metadata keys and kinds. A turn without a kind is an ordinary
+// agent turn: its input becomes a user_message and the agent loop runs.
+// Other kinds (compaction, ...) are executed by the runner registered for
+// them and contribute no user_message.
+const (
+	MetaKind   = "kind"
+	MetaSource = "source"
+
+	KindAgent      = ""
+	KindCompaction = "compaction"
+)
+
+// Kind returns the turn kind (KindAgent for ordinary turns).
+func (t *Turn) Kind() string {
+	if t == nil || t.Metadata == nil {
+		return KindAgent
+	}
+	return t.Metadata[MetaKind]
+}
+
 // Turn is the durable turn aggregate.
 type Turn struct {
 	ID          string

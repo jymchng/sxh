@@ -126,11 +126,11 @@ func (e *Executor) ExecuteCall(ctx context.Context, c Call) (Result, error) {
 			CallID: c.CallID, Input: c.Input, Summary: Summarize(tool, c.Input), Effects: def.Effects,
 		})
 		if err != nil {
-			audit("tool.execution.failed", map[string]any{"reason": err.Error()})
+			audit("tool.execution.failed", map[string]any{"reason": err.Error(), "is_error": true})
 			return Result{Output: "permission check failed: " + err.Error(), IsError: true}, nil
 		}
 		if !approved {
-			audit("tool.execution.failed", map[string]any{"reason": "denied: " + reason})
+			audit("tool.execution.failed", map[string]any{"reason": "denied: " + reason, "is_error": true})
 			return Result{Output: "denied by permission policy: " + reason, IsError: true}, nil
 		}
 	}
@@ -171,13 +171,27 @@ func (e *Executor) ExecuteCall(ctx context.Context, c Call) (Result, error) {
 	}
 	res.Data["tool"] = name
 	res.Data["duration_ms"] = res.Duration.Milliseconds()
+	// is_error and exit_code (tools that report one, such as the shell)
+	// ride on the durable completion events.
 	if res.IsError {
-		audit("tool.execution.failed", map[string]any{"reason": res.Output})
+		audit("tool.execution.failed", withExitCode(map[string]any{"reason": res.Output, "is_error": true}, res.Data))
 	} else {
-		audit("tool.execution.completed", map[string]any{"resource": resource, "duration_ms": res.Duration.Milliseconds()})
+		audit("tool.execution.completed", withExitCode(map[string]any{
+			"resource": resource, "duration_ms": res.Duration.Milliseconds(), "is_error": false,
+		}, res.Data))
 	}
 	if e.metric != nil {
 		e.metric.Observe("sxh_tool_duration_seconds", res.Duration.Seconds(), "tool", name)
 	}
 	return res, nil
+}
+
+// withExitCode copies a reported process exit code (Result.Data
+// "exit_code") into an event payload.
+func withExitCode(meta, data map[string]any) map[string]any {
+	switch v := data["exit_code"].(type) {
+	case int, int64, float64:
+		meta["exit_code"] = v
+	}
+	return meta
 }
