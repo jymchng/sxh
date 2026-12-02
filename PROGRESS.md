@@ -4,6 +4,21 @@ Running log of the sxh-tui build (Claude Code parity terminal client for sxh).
 Newest entry first. Plan and ownership: `docs/tui/plan.md`. Requirement status:
 `docs/tui/traceability.md`. Working rules: `AGENTS.md` / `CLAUDE.md`.
 
+## 2026-12-02 21:45 — BE-D1 merged
+
+- `1561647` BE-D1: workspace file listing (`@` mentions), git status/diff
+  (`/diff`), `!` user shell (busy-session output held durably in migration
+  0009 and appended at turn end, exactly once, across restarts), instruction
+  discovery with imports/rules/on-demand activation, memory file store and
+  tool, `todo_write`, output styles, extra roots, worktree sessions. SDK
+  helpers, `docs/protocol/{workspace,memory}.md`, L3 tests incl. restart and
+  authorization. Gaps recorded in traceability (MEM-15 staleness, MEM-17
+  memory CLI/viewer, role-gated `/add-dir`, no per-turn diff sources).
+- Checks on `main`: gofmt (tracked files), vet, build, traceability and full
+  `go test ./...` pass. Note: run `gofmt -l $(git ls-files '*.go')` at the
+  repo root locally, because agent worktrees live under `.claude/worktrees/`.
+- TUI-2/3/4 notified with the merged API.
+
 ## 2026-12-02 20:25 — Phase 0, TUI-1 and docs pass 1 merged; agents relaunched on Opus 5.5
 
 **Landed on `main`**

@@ -1,0 +1,325 @@
+package dto
+
+// Extension DTOs (BE-D2): see docs/protocol/extensions.md. Every list
+// result carries the session's extension state (Trusted, Off) so a
+// client can explain an empty list.
+
+// ExtProblem is a file that could not be loaded, or was shadowed.
+type ExtProblem struct {
+	Path    string `json:"path"`
+	Message string `json:"message"`
+}
+
+// ExtState says what a session loads: Off is true when extensions are
+// switched off (session config extensions=off or daemon
+// extensions.disabled); Trusted is true when the workspace is trusted,
+// so project-scope extensions load.
+type ExtState struct {
+	Workspace string `json:"workspace"`
+	Trusted   bool   `json:"trusted"`
+	Off       bool   `json:"off"`
+}
+
+// PromptArgument is one declared argument of an MCP prompt.
+type PromptArgument struct {
+	Name        string `json:"name"`
+	Description string `json:"description,omitempty"`
+	Required    bool   `json:"required,omitempty"`
+}
+
+// CommandInfo is one invocable slash command. Name is the only name:
+// the menu shows it, completion inserts it and commands.render takes it.
+type CommandInfo struct {
+	Name string `json:"name"`
+	// Kind is "command", "skill" or "mcp_prompt".
+	Kind         string `json:"kind"`
+	Description  string `json:"description,omitempty"`
+	ArgumentHint string `json:"argument_hint,omitempty"`
+	// Scope is "user", "project" or "mcp"; Source names the directory
+	// family (".sxh", ".claude", "user", "plugin:<name>") or
+	// "mcp:<server>".
+	Scope        string           `json:"scope"`
+	Source       string           `json:"source"`
+	Path         string           `json:"path,omitempty"`
+	Plugin       string           `json:"plugin,omitempty"`
+	Server       string           `json:"server,omitempty"`
+	Arguments    []PromptArgument `json:"arguments,omitempty"`
+	AllowedTools []string         `json:"allowed_tools,omitempty"`
+	Model        string           `json:"model,omitempty"`
+}
+
+// CommandsListResult is the result of commands.list.
+type CommandsListResult struct {
+	ExtState
+	Commands []CommandInfo `json:"commands"`
+	Problems []ExtProblem  `json:"problems"`
+}
+
+// CommandRender is the result of commands.render.
+type CommandRender struct {
+	Name   string `json:"name"`
+	Kind   string `json:"kind"`
+	Prompt string `json:"prompt"`
+	// AllowedTools and Model come from the frontmatter; the client may
+	// apply them to the turn it submits.
+	AllowedTools []string `json:"allowed_tools,omitempty"`
+	Model        string   `json:"model,omitempty"`
+	// ShellExpansion is true when the template contains !`cmd`, which
+	// sxh leaves literal (not supported).
+	ShellExpansion bool `json:"shell_expansion,omitempty"`
+}
+
+// SkillInfo is one skill.
+type SkillInfo struct {
+	Name         string   `json:"name"`
+	Description  string   `json:"description"`
+	WhenToUse    string   `json:"when_to_use,omitempty"`
+	ArgumentHint string   `json:"argument_hint,omitempty"`
+	AllowedTools []string `json:"allowed_tools,omitempty"`
+	Model        string   `json:"model,omitempty"`
+	Scope        string   `json:"scope"`
+	Source       string   `json:"source"`
+	Plugin       string   `json:"plugin,omitempty"`
+	Path         string   `json:"path"`
+	Dir          string   `json:"dir"`
+	// ModelInvocable is false for disable-model-invocation skills;
+	// UserInvocable is false for user-invocable: false skills.
+	ModelInvocable bool `json:"model_invocable"`
+	UserInvocable  bool `json:"user_invocable"`
+	// EstimatedTokens approximates the cost of loading the body
+	// (bytes/4).
+	EstimatedTokens int `json:"estimated_tokens"`
+}
+
+// SkillsListResult is the result of skills.list.
+type SkillsListResult struct {
+	ExtState
+	Skills   []SkillInfo  `json:"skills"`
+	Problems []ExtProblem `json:"problems"`
+}
+
+// HookInfo is one hook that applies to a session.
+type HookInfo struct {
+	Event     string `json:"event"`
+	Matcher   string `json:"matcher"`
+	Command   string `json:"command"`
+	TimeoutMS int64  `json:"timeout_ms"`
+	// Scope is "user", "project" or "plugin"; Source the file, config
+	// key or plugin that declared it.
+	Scope  string `json:"scope"`
+	Source string `json:"source"`
+}
+
+// HooksListResult is the result of hooks.list.
+type HooksListResult struct {
+	ExtState
+	Hooks []HookInfo `json:"hooks"`
+	// Events lists every supported event name.
+	Events   []string     `json:"events"`
+	Problems []ExtProblem `json:"problems"`
+}
+
+// ExtCounts counts what a workspace loads (extensions.reload).
+type ExtCounts struct {
+	Commands     int `json:"commands"`
+	Skills       int `json:"skills"`
+	Hooks        int `json:"hooks"`
+	MCPServers   int `json:"mcp_servers"`
+	Plugins      int `json:"plugins"`
+	Agents       int `json:"agents"`
+	OutputStyles int `json:"output_styles"`
+	Themes       int `json:"themes"`
+	Problems     int `json:"problems"`
+}
+
+// ExtReloadResult is the result of extensions.reload.
+type ExtReloadResult struct {
+	ExtState
+	Counts   ExtCounts    `json:"counts"`
+	Problems []ExtProblem `json:"problems"`
+}
+
+// ExtPreviewEntry is one project-scope extension found in a workspace.
+type ExtPreviewEntry struct {
+	Kind string `json:"kind"` // command | skill | hook | mcp_server | plugin
+	Name string `json:"name"`
+	Path string `json:"path,omitempty"`
+	// Detail is the hook command, the MCP server command line or URL,
+	// or a description.
+	Detail string `json:"detail,omitempty"`
+}
+
+// ExtPreviewResult is the result of extensions.preview.
+type ExtPreviewResult struct {
+	Workspace string            `json:"workspace"`
+	Trusted   bool              `json:"trusted"`
+	Entries   []ExtPreviewEntry `json:"entries"`
+	// RunsCode is true when trusting the workspace would let it run
+	// commands (hooks or stdio MCP servers after approval).
+	RunsCode bool         `json:"runs_code"`
+	Problems []ExtProblem `json:"problems"`
+}
+
+// MCPToolInfo is one tool of an MCP server.
+type MCPToolInfo struct {
+	// Name is the server's tool name; ToolName the sxh tool name
+	// ("mcp__<server>__<tool>") used in permission rules and history.
+	Name         string `json:"name"`
+	ToolName     string `json:"tool_name"`
+	Title        string `json:"title,omitempty"`
+	Description  string `json:"description,omitempty"`
+	ReadOnlyHint bool   `json:"read_only_hint,omitempty"`
+}
+
+// MCPPromptInfo is one prompt of an MCP server.
+type MCPPromptInfo struct {
+	Name string `json:"name"`
+	// Command is the slash command name ("mcp__<server>__<prompt>").
+	Command     string           `json:"command"`
+	Title       string           `json:"title,omitempty"`
+	Description string           `json:"description,omitempty"`
+	Arguments   []PromptArgument `json:"arguments,omitempty"`
+}
+
+// MCPResourceInfo is one resource of an MCP server.
+type MCPResourceInfo struct {
+	Server      string `json:"server"`
+	URI         string `json:"uri"`
+	Name        string `json:"name,omitempty"`
+	Title       string `json:"title,omitempty"`
+	Description string `json:"description,omitempty"`
+	MimeType    string `json:"mime_type,omitempty"`
+	// Mention is the "@<server>:<uri>" text a client inserts.
+	Mention string `json:"mention"`
+}
+
+// MCPServerInfo is one MCP server of a session's workspace.
+type MCPServerInfo struct {
+	Name string `json:"name"`
+	// Scope is "user", "project" or "plugin".
+	Scope     string `json:"scope"`
+	Source    string `json:"source"`
+	Plugin    string `json:"plugin,omitempty"`
+	Transport string `json:"transport"`
+	Summary   string `json:"summary"`
+	// Status: idle, connecting, connected, failed (connection states),
+	// pending_approval, denied (project servers) or disabled.
+	Status string `json:"status"`
+	// Enabled is false when the server is switched off (mcp.set_enabled
+	// or disabled: true in its definition).
+	Enabled bool `json:"enabled"`
+	// Approval is "approved", "pending" or "denied" for project servers,
+	// "not_required" otherwise.
+	Approval      string            `json:"approval"`
+	Error         string            `json:"error,omitempty"`
+	ServerName    string            `json:"server_name,omitempty"`
+	ServerVersion string            `json:"server_version,omitempty"`
+	Instructions  string            `json:"instructions,omitempty"`
+	Tools         []MCPToolInfo     `json:"tools"`
+	Prompts       []MCPPromptInfo   `json:"prompts"`
+	Resources     []MCPResourceInfo `json:"resources"`
+	Restarts      int               `json:"restarts"`
+	// NextRetryAt is when a failed server is retried automatically
+	// (RFC 3339; absent when no retry is scheduled).
+	NextRetryAt string `json:"next_retry_at,omitempty"`
+}
+
+// MCPListResult is the result of mcp.list.
+type MCPListResult struct {
+	ExtState
+	Servers  []MCPServerInfo `json:"servers"`
+	Problems []ExtProblem    `json:"problems"`
+}
+
+// MCPResourcesResult is the result of mcp.resources.
+type MCPResourcesResult struct {
+	ExtState
+	Resources []MCPResourceInfo `json:"resources"`
+}
+
+// MCPResourceContent is one content item of a read resource (text or
+// base64 blob).
+type MCPResourceContent struct {
+	URI      string `json:"uri"`
+	MimeType string `json:"mime_type,omitempty"`
+	Text     string `json:"text,omitempty"`
+	Blob     string `json:"blob,omitempty"`
+}
+
+// MCPReadResourceResult is the result of mcp.read_resource.
+type MCPReadResourceResult struct {
+	Server   string               `json:"server"`
+	URI      string               `json:"uri"`
+	Contents []MCPResourceContent `json:"contents"`
+}
+
+// MCPApproveResult is the result of mcp.approve.
+type MCPApproveResult struct {
+	Server   string        `json:"server"`
+	Approved bool          `json:"approved"`
+	All      bool          `json:"all"`
+	State    MCPServerInfo `json:"state"`
+}
+
+// PluginComponent is one thing a plugin provides.
+type PluginComponent struct {
+	Kind   string `json:"kind"`
+	Name   string `json:"name"`
+	Path   string `json:"path,omitempty"`
+	Detail string `json:"detail,omitempty"`
+}
+
+// PluginHost is a network host a plugin references.
+type PluginHost struct {
+	Host     string   `json:"host"`
+	Declared bool     `json:"declared"`
+	Where    []string `json:"where"`
+}
+
+// PluginInfo is one plugin with everything it provides.
+type PluginInfo struct {
+	Name        string `json:"name"`
+	Version     string `json:"version,omitempty"`
+	Description string `json:"description,omitempty"`
+	// Scope is "user" or "project".
+	Scope string `json:"scope"`
+	Dir   string `json:"dir"`
+	// Status is "enabled", "disabled" or "changed" (enabled for content
+	// that has since changed: not loaded until enabled again).
+	Status string `json:"status"`
+	// Digest is the current content digest; EnabledDigest the digest
+	// that was enabled (absent when never enabled).
+	Digest          string            `json:"digest"`
+	EnabledDigest   string            `json:"enabled_digest,omitempty"`
+	Components      []PluginComponent `json:"components"`
+	Counts          map[string]int    `json:"counts"`
+	Executables     []string          `json:"executables"`
+	Hosts           []PluginHost      `json:"hosts"`
+	UndeclaredHosts []string          `json:"undeclared_hosts"`
+	Problems        []string          `json:"problems"`
+}
+
+// PluginListResult is the result of plugin.list.
+type PluginListResult struct {
+	Workspace string       `json:"workspace,omitempty"`
+	Trusted   bool         `json:"trusted"`
+	Plugins   []PluginInfo `json:"plugins"`
+	Problems  []ExtProblem `json:"problems"`
+}
+
+// PluginValidateResult is the result of plugin.validate.
+type PluginValidateResult struct {
+	Path            string            `json:"path"`
+	Valid           bool              `json:"valid"`
+	Name            string            `json:"name,omitempty"`
+	Version         string            `json:"version,omitempty"`
+	Description     string            `json:"description,omitempty"`
+	Digest          string            `json:"digest,omitempty"`
+	Components      []PluginComponent `json:"components"`
+	Counts          map[string]int    `json:"counts"`
+	Executables     []string          `json:"executables"`
+	Hosts           []PluginHost      `json:"hosts"`
+	UndeclaredHosts []string          `json:"undeclared_hosts"`
+	Errors          []string          `json:"errors"`
+	Warnings        []string          `json:"warnings"`
+}

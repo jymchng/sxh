@@ -1,0 +1,295 @@
+package interactions
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"path/filepath"
+	"strings"
+
+	"github.com/sxh-io/sxh/internal/application"
+	"github.com/sxh-io/sxh/internal/domain/event"
+	"github.com/sxh-io/sxh/internal/permissions"
+	"github.com/sxh-io/sxh/internal/runtime/agent"
+	"github.com/sxh-io/sxh/internal/storage/sqlite"
+	"github.com/sxh-io/sxh/internal/tools"
+	"github.com/sxh-io/sxh/internal/tools/builtin"
+	"github.com/sxh-io/sxh/internal/workspace"
+)
+
+// ModuleName is the application module name of this area.
+const ModuleName = "interactions"
+
+func init() {
+	application.RegisterModule(ModuleName, func() application.Module { return &Module{} })
+}
+
+// Module is the interactions application module: it owns the service,
+// registers the ask_user_question and exit_plan_mode tools, hides
+// exit_plan_mode outside plan mode, and cancels interactions left pending
+// by a restart. Protocol routes (internal/server/routes_interactions.go)
+// reach it through Services.Module(ModuleName).
+type Module struct {
+	app *application.Services
+	svc *Service
+}
+
+// Name implements application.Module.
+func (m *Module) Name() string { return ModuleName }
+
+// Init implements application.Module.
+func (m *Module) Init(s *application.Services) error {
+	m.app = s
+	cfg := s.Config()
+	var plans *PlanStore
+	if cfg.DataDir != "" {
+		plans = NewPlanStore(filepath.Join(cfg.DataDir, "plans"))
+	}
+	m.svc = NewService(s.DB(), committer{ev: s.Events()}, plans, cfg.Permissions.InteractionTimeout.D())
+	m.svc.SetTurnHook(s.SetTurnWaiting)
+	m.svc.SetShutdownProbe(s.ShuttingDown)
+	s.RegisterToolProvider(func(*workspace.Workspace, builtin.SessionInfo) ([]tools.Tool, error) {
+		return []tools.Tool{builtin.NewAskUserQuestion(m.askQuestion), builtin.NewExitPlanMode(m.exitPlanMode)}, nil
+	})
+	s.AddHooks(&agent.Hooks{ToolFilters: []agent.ToolFilter{m.filterTools}})
+	return nil
+}
+
+// Recover implements application.Module: no tool survives a restart, so
+// every pending interaction is cancelled (the core interrupts its turn).
+func (m *Module) Recover(ctx context.Context) error {
+	_, err := m.svc.Recover(ctx)
+	return err
+}
+
+// Close implements application.Module.
+func (m *Module) Close(context.Context) error {
+	m.svc.SetShutdown(true)
+	return nil
+}
+
+// Service returns the interaction service.
+func (m *Module) Service() *Service { return m.svc }
+
+// committer adapts the application event service to Committer.
+type committer struct{ ev *application.EventService }
+
+func (c committer) Commit(ctx context.Context, sessionID string, fn func(tx *sqlite.Tx) error, evs ...Event) error {
+	out := make([]application.Event, 0, len(evs))
+	for _, e := range evs {
+		out = append(out, application.NewEvent(e.Type, e.Payload))
+	}
+	_, err := c.ev.Commit(ctx, sessionID, fn, out...)
+	return err
+}
+
+// filterTools offers exit_plan_mode only while the session is in plan
+// mode.
+func (m *Module) filterTools(ctx context.Context, info agent.TurnInfo, defs []tools.Definition) []tools.Definition {
+	mode, _, err := m.app.PermissionMode(ctx, info.SessionID)
+	if err == nil && mode == permissions.ModePlan {
+		return defs
+	}
+	out := defs[:0:0]
+	for _, d := range defs {
+		if d.Name != builtin.ToolExitPlanMode {
+			out = append(out, d)
+		}
+	}
+	return out
+}
+
+// Answer records an answer from an authorised client (the route checked
+// the role). Approving a plan switches the session's permission mode to
+// the answer's next_mode in the same transaction, serialized with the
+// session actor.
+func (m *Module) Answer(ctx context.Context, id, by string, raw json.RawMessage, idempotencyKey string) (*sqlite.Interaction, error) {
+	in, err := m.svc.Get(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if Kind(in.Kind) != KindPlan {
+		return m.svc.Answer(ctx, id, by, raw, AnswerOptions{IdempotencyKey: idempotencyKey})
+	}
+	opts := AnswerOptions{
+		IdempotencyKey: idempotencyKey,
+		Prepare: func(cur *sqlite.Interaction, plan *PlanAnswer) (TxExtra, error) {
+			if plan == nil || !plan.Approved {
+				return TxExtra{}, nil
+			}
+			sessionID, next := cur.SessionID, plan.NextMode
+			return TxExtra{InTx: func(ctx context.Context, tx *sqlite.Tx) error {
+				return m.app.SetPermissionModeTx(ctx, tx, sessionID, next, by)
+			}}, nil
+		},
+	}
+	out, err := m.app.RunInSession(ctx, in.SessionID, func(ctx context.Context) (any, error) {
+		return m.svc.Answer(ctx, id, by, raw, opts)
+	})
+	if err != nil {
+		return nil, err
+	}
+	return out.(*sqlite.Interaction), nil
+}
+
+// PlanUpdate replaces a session's plan file (plan.update) and records
+// plan.updated.
+func (m *Module) PlanUpdate(ctx context.Context, sessionID, content, by string) (Plan, error) {
+	if _, err := m.app.SessionGet(ctx, sessionID); err != nil {
+		return Plan{}, err
+	}
+	if m.svc.Plans() == nil {
+		return Plan{}, fmt.Errorf("%w: plan files are not configured", ErrInvalid)
+	}
+	p, err := m.svc.Plans().Write(sessionID, content)
+	if err != nil {
+		return Plan{}, err
+	}
+	if err := m.app.Events().Durable(ctx, sessionID, event.PlanUpdated, map[string]any{
+		"session_id": sessionID, "by": by, "bytes": len(content), "path": p.Path,
+	}); err != nil {
+		return Plan{}, err
+	}
+	return p, nil
+}
+
+// PlanGet returns a session's plan file (plan.get).
+func (m *Module) PlanGet(ctx context.Context, sessionID string) (Plan, error) {
+	if _, err := m.app.SessionGet(ctx, sessionID); err != nil {
+		return Plan{}, err
+	}
+	if m.svc.Plans() == nil {
+		return Plan{}, fmt.Errorf("%w: plan files are not configured", ErrInvalid)
+	}
+	return m.svc.Plans().Read(sessionID)
+}
+
+func errResult(format string, args ...any) tools.Result {
+	return tools.Result{Output: fmt.Sprintf(format, args...), IsError: true}
+}
+
+func decodeStrict(input json.RawMessage, v any) error {
+	dec := json.NewDecoder(bytes.NewReader(input))
+	dec.DisallowUnknownFields()
+	return dec.Decode(v)
+}
+
+// askQuestion implements ask_user_question.
+func (m *Module) askQuestion(ctx context.Context, input json.RawMessage) (tools.Result, error) {
+	call, ok := tools.CallFrom(ctx)
+	if !ok || call.SessionID == "" {
+		return errResult("ask_user_question needs a session"), nil
+	}
+	var p QuestionPayload
+	if err := decodeStrict(input, &p); err != nil {
+		return errResult("invalid ask_user_question input: %v", err), nil
+	}
+	if err := p.Validate(); err != nil {
+		return errResult("invalid ask_user_question input: %v", trimErr(err)), nil
+	}
+	payload, err := json.Marshal(p)
+	if err != nil {
+		return errResult("invalid ask_user_question input: %v", err), nil
+	}
+	out, err := m.svc.Ask(ctx, Request{SessionID: call.SessionID, TurnID: call.TurnID, CallID: call.CallID, Kind: KindQuestion, Payload: payload})
+	if err != nil {
+		if ctx.Err() != nil {
+			return tools.Result{}, ctx.Err()
+		}
+		return errResult("could not ask the user: %v", err), nil
+	}
+	data := map[string]any{"interaction_id": out.Interaction.ID, "state": out.State}
+	switch out.State {
+	case sqlite.InteractionAnswered:
+		var a QuestionAnswer
+		if err := json.Unmarshal(out.Answer, &a); err != nil {
+			return errResult("could not read the answer: %v", err), nil
+		}
+		data["answers"] = json.RawMessage(out.Answer)
+		return tools.Result{Output: QuestionResult(p, a), Data: data}, nil
+	case sqlite.InteractionExpired:
+		return tools.Result{Output: "Nobody answered the questions in time. Continue with your best judgment and state the assumptions you make.", Data: data, IsError: true}, nil
+	}
+	return tools.Result{Output: "The user declined to answer the questions. Do not ask them again right away; continue with what you know or ask what they want instead.", Data: data, IsError: true}, nil
+}
+
+// exitPlanMode implements exit_plan_mode.
+func (m *Module) exitPlanMode(ctx context.Context, input json.RawMessage) (tools.Result, error) {
+	call, ok := tools.CallFrom(ctx)
+	if !ok || call.SessionID == "" {
+		return errResult("exit_plan_mode needs a session"), nil
+	}
+	mode, source, err := m.app.PermissionMode(ctx, call.SessionID)
+	if err != nil {
+		return errResult("exit_plan_mode: %v", err), nil
+	}
+	if mode != permissions.ModePlan {
+		return errResult("exit_plan_mode is only available in plan mode. The session is in %s mode: go ahead with the task (changes follow the permission rules).", mode), nil
+	}
+	if source == permissions.ModeSourceParent {
+		return errResult("plan mode is inherited from the parent session and cannot be left here. Report your plan in your final answer instead."), nil
+	}
+	var in struct {
+		Plan string `json:"plan"`
+	}
+	if err := decodeStrict(input, &in); err != nil {
+		return errResult("invalid exit_plan_mode input: %v", err), nil
+	}
+	if len(in.Plan) == 0 || len(in.Plan) > MaxPlanBytes || strings.TrimSpace(in.Plan) == "" {
+		return errResult("invalid exit_plan_mode input: the plan must be non-empty Markdown of at most %d bytes", MaxPlanBytes), nil
+	}
+	payload := PlanPayload{Plan: in.Plan}
+	plans := m.svc.Plans()
+	if plans != nil {
+		written, err := plans.Write(call.SessionID, in.Plan)
+		if err != nil {
+			return errResult("could not save the plan: %v", err), nil
+		}
+		payload.PlanPath = written.Path
+	}
+	raw, err := json.Marshal(payload)
+	if err != nil {
+		return errResult("invalid plan: %v", err), nil
+	}
+	out, err := m.svc.Ask(ctx, Request{SessionID: call.SessionID, TurnID: call.TurnID, CallID: call.CallID, Kind: KindPlan, Payload: raw})
+	if err != nil {
+		if ctx.Err() != nil {
+			return tools.Result{}, ctx.Err()
+		}
+		return errResult("could not present the plan: %v", err), nil
+	}
+	data := map[string]any{"interaction_id": out.Interaction.ID, "state": out.State, "plan_path": payload.PlanPath}
+	switch out.State {
+	case sqlite.InteractionAnswered:
+		var a PlanAnswer
+		if err := json.Unmarshal(out.Answer, &a); err != nil {
+			return errResult("could not read the decision: %v", err), nil
+		}
+		content, edited := in.Plan, false
+		if plans != nil {
+			if cur, err := plans.Read(call.SessionID); err == nil && cur.Exists {
+				content, edited = cur.Content, cur.Content != in.Plan
+			}
+		}
+		data["approved"], data["next_mode"], data["edited"] = a.Approved, a.NextMode, edited
+		return tools.Result{Output: PlanResult(a, content, edited), Data: data, IsError: !a.Approved}, nil
+	case sqlite.InteractionExpired:
+		return tools.Result{Output: "Nobody reviewed the plan in time. Plan mode is still on: do not make changes; wait for the user's instructions.", Data: data, IsError: true}, nil
+	}
+	return tools.Result{Output: "The user closed the plan review without approving it. Plan mode is still on: do not make changes; wait for the user's instructions.", Data: data, IsError: true}, nil
+}
+
+// trimErr drops the package prefix of a validation error for the model.
+func trimErr(err error) string {
+	msg := err.Error()
+	prefix := ErrInvalid.Error() + ": "
+	if len(msg) > len(prefix) && msg[:len(prefix)] == prefix {
+		return msg[len(prefix):]
+	}
+	return msg
+}
+
+// IsInvalid reports whether err is a validation error (invalid params).
+func IsInvalid(err error) bool { return errors.Is(err, ErrInvalid) }

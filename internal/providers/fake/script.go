@@ -130,7 +130,7 @@ type Expect struct {
 
 var errorKinds = map[string]providers.ErrorKind{
 	"rate_limit":     providers.ErrRateLimit,
-	"overloaded":     providers.ErrServer,
+	"overloaded":     providers.ErrOverloaded,
 	"auth":           providers.ErrAuth,
 	"context_length": providers.ErrBadRequest,
 	"network":        providers.ErrNetwork,

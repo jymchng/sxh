@@ -81,7 +81,7 @@ type ConfigureOptions struct {
 	PermissionMode *string `json:"permission_mode,omitempty"`
 	Provider       *string `json:"provider,omitempty"`
 	Model          *string `json:"model,omitempty"`
-	Effort         *string `json:"effort,omitempty"` // low|medium|high|max
+	Effort         *string `json:"effort,omitempty"` // low|medium|high|xhigh|max
 	SystemPrompt   *string `json:"system_prompt,omitempty"`
 }
 
@@ -109,6 +109,9 @@ type SubmitOptions struct {
 	// QUEUED) instead of failing with a conflict while the session is
 	// busy.
 	Queue bool
+	// Effort overrides the session's reasoning effort for this turn only
+	// (low|medium|high|xhigh|max; "" = the session setting).
+	Effort string
 }
 
 // TurnSubmitWith submits one user request and returns the typed turn
@@ -120,7 +123,8 @@ func (c *Client) TurnSubmitWith(ctx context.Context, sessionID, input string, op
 		Input          string `json:"input"`
 		IdempotencyKey string `json:"idempotency_key,omitempty"`
 		Queue          bool   `json:"queue,omitempty"`
-	}{sessionID, input, opts.IdempotencyKey, opts.Queue}
+		Effort         string `json:"effort,omitempty"`
+	}{sessionID, input, opts.IdempotencyKey, opts.Queue, opts.Effort}
 	var out Turn
 	if err := c.Do(ctx, "turn.submit", params, &out); err != nil {
 		return nil, err

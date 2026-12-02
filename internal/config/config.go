@@ -62,6 +62,11 @@ type Config struct {
 	Agents    Agents    `json:"agents"`
 	Workspace Workspace `json:"workspace"`
 	Debug     Debug     `json:"debug"`
+
+	Instructions Instructions `json:"instructions"`
+	Memory       Memory       `json:"memory"`
+	// Extensions configures the on-disk extension scopes (config/extensions.go).
+	Extensions Extensions `json:"extensions"`
 }
 
 // Database configures the SQLite control-plane store.
@@ -164,7 +169,7 @@ func Default() Config {
 			},
 		},
 		Tools:       Tools{ShellTimeout: Duration(60 * time.Second), MaxOutputBytes: 1 << 20},
-		Permissions: Permissions{DefaultEffect: "allow", Rules: []RuleConfig{{Tools: []string{"execute_shell"}, Effect: "ask"}}},
+		Permissions: Permissions{DefaultEffect: "allow", Rules: DefaultPermissionRules()},
 		Artifacts:   Artifacts{Dir: filepath.Join(dataDir, "artifacts"), MaxBytes: 64 << 20},
 		Log:         Log{Level: "info", Format: "json"},
 		Auth:        Auth{Tokens: map[string]string{}},

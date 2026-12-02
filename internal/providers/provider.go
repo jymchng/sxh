@@ -108,10 +108,18 @@ type Request struct {
 	Tools       []ToolDef
 	MaxTokens   int
 	Temperature float64
-	// Effort is the session's reasoning effort: "" (provider default),
-	// "low", "medium", "high" or "max". Adapters map it to their native
-	// knob when the model supports one and ignore it otherwise.
+	// Effort is the reasoning effort for this call: "" (provider
+	// default) or one of EffortLevels (low|medium|high|xhigh|max).
+	// Adapters map it to their native knob. The caller clears it for
+	// models that take no effort (ModelInfo.SupportsEffort).
 	Effort string
+	// Thinking selects how reasoning is requested when Effort is set
+	// (ThinkingAdaptive, ThinkingBudget or "" for the adapter default).
+	// Only the Anthropic adapter distinguishes the modes.
+	Thinking string
+	// ThinkingBudget overrides the reasoning token budget derived from
+	// Effort in ThinkingBudget mode (0 = derive).
+	ThinkingBudget int
 }
 
 // Usage reports token consumption for one response. Cache figures are
@@ -156,16 +164,25 @@ const (
 	// EventReasoningDelta carries a reasoning ("thinking") text delta in
 	// StreamEvent.Delta. Reasoning is never part of the answer text.
 	EventReasoningDelta
+	// EventToolUseStart reports that the model started a tool call, as
+	// soon as its id and name are known and before its arguments are
+	// complete (StreamEvent.CallID, StreamEvent.ToolName). It is
+	// advisory: the authoritative calls are the ToolUseBlocks of the
+	// EventMessageComplete message. Consumers may ignore it.
+	EventToolUseStart
 )
 
 // StreamEvent is one streamed provider event.
 type StreamEvent struct {
 	Kind EventKind
 	// Delta is the text of EventDelta and EventReasoningDelta events.
-	Delta   string
-	Message *Message
-	Usage   *Usage
-	Err     error
+	Delta string
+	// CallID and ToolName are set on EventToolUseStart.
+	CallID   string
+	ToolName string
+	Message  *Message
+	Usage    *Usage
+	Err      error
 }
 
 // ErrStreamClosed is returned by Next after the stream is exhausted or

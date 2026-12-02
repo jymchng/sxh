@@ -1,0 +1,145 @@
+package dto
+
+import "time"
+
+// DTOs of the models/effort/usage area (docs/protocol/models.md).
+
+// ModelRef names a model of a provider.
+type ModelRef struct {
+	Provider string `json:"provider"`
+	Model    string `json:"model"`
+}
+
+// ModelPricing is a price list in USD per million tokens.
+type ModelPricing struct {
+	InputPerMTok      float64 `json:"input_per_mtok"`
+	OutputPerMTok     float64 `json:"output_per_mtok"`
+	CacheReadPerMTok  float64 `json:"cache_read_per_mtok"`
+	CacheWritePerMTok float64 `json:"cache_write_per_mtok"`
+}
+
+// Model is one entry of model.list. Unknown figures are omitted.
+type Model struct {
+	Provider         string   `json:"provider"`
+	Model            string   `json:"model"`
+	Display          string   `json:"display,omitempty"`
+	ContextWindow    int      `json:"context_window,omitempty"`
+	MaxOutput        int      `json:"max_output,omitempty"`
+	SupportsEffort   bool     `json:"supports_effort"`
+	SupportsThinking bool     `json:"supports_thinking"`
+	EffortLevels     []string `json:"effort_levels,omitempty"`
+	Aliases          []string `json:"aliases,omitempty"`
+	// Priced is true when a price list is configured (cost is reported).
+	Priced  bool          `json:"priced"`
+	Pricing *ModelPricing `json:"pricing,omitempty"`
+	// Source is config, discovery or default.
+	Source string `json:"source,omitempty"`
+	// Default marks the provider's default model.
+	Default bool `json:"default,omitempty"`
+}
+
+// ModelProvider describes one configured provider in model.list.
+type ModelProvider struct {
+	Name         string `json:"name"`
+	Type         string `json:"type"`
+	DefaultModel string `json:"default_model"`
+	// Authoritative is true when the provider's model list is complete
+	// (configured or discovered): session.configure then rejects names
+	// that are not listed. False means any model name is accepted.
+	Authoritative bool `json:"authoritative"`
+	// FallbackModel is used when the provider stays overloaded.
+	FallbackModel *ModelRef `json:"fallback_model,omitempty"`
+}
+
+// ModelListResult is the result of model.list.
+type ModelListResult struct {
+	Default      ModelRef        `json:"default"`
+	Models       []Model         `json:"models"`
+	Providers    []ModelProvider `json:"providers"`
+	EffortLevels []string        `json:"effort_levels"`
+	// Session is present when session_id was given: the provider, model
+	// and effort the session's next model call uses.
+	Session *SessionModel `json:"session,omitempty"`
+}
+
+// SessionModel is a session's effective model selection.
+type SessionModel struct {
+	Provider string `json:"provider"`
+	// Model is the canonical model id (aliases resolved).
+	Model string `json:"model"`
+	// Configured is the session's raw model setting when it differs
+	// from Model (an alias), else empty.
+	Configured string `json:"configured,omitempty"`
+	// Effort is the configured effort ("" = provider default).
+	Effort string `json:"effort,omitempty"`
+	// EffortApplies is false when the model takes no effort setting
+	// (the configured effort is then not sent).
+	EffortApplies bool `json:"effort_applies"`
+	// ContextWindow and MaxOutput describe the selected model when
+	// known.
+	ContextWindow int `json:"context_window,omitempty"`
+	MaxOutput     int `json:"max_output,omitempty"`
+	// Priced is true when the selected model has a price list.
+	Priced bool `json:"priced"`
+}
+
+// UsageTotals aggregates model usage. The four token figures are
+// disjoint: the prompt size of a call is input + cache_read +
+// cache_write. cost_micro_usd is present only when at least one request
+// was priced; priced is true when every request was.
+type UsageTotals struct {
+	Input            int64  `json:"input"`
+	Output           int64  `json:"output"`
+	CacheRead        int64  `json:"cache_read"`
+	CacheWrite       int64  `json:"cache_write"`
+	CostMicroUSD     *int64 `json:"cost_micro_usd,omitempty"`
+	Priced           bool   `json:"priced"`
+	UnpricedRequests int64  `json:"unpriced_requests,omitempty"`
+	APIMS            int64  `json:"api_ms"`
+	Requests         int64  `json:"requests"`
+}
+
+// ModelUsage is one (provider, model) aggregate.
+type ModelUsage struct {
+	Provider string `json:"provider"`
+	Model    string `json:"model"`
+	UsageTotals
+}
+
+// TurnUsage is one turn's aggregate.
+type TurnUsage struct {
+	TurnID    string    `json:"turn_id"`
+	SessionID string    `json:"session_id"`
+	At        time.Time `json:"at"`
+	UsageTotals
+}
+
+// SessionUsageResult is the result of session.usage.
+type SessionUsageResult struct {
+	SessionID string       `json:"session_id"`
+	Totals    UsageTotals  `json:"totals"`
+	ByModel   []ModelUsage `json:"by_model"`
+	ByTurn    []TurnUsage  `json:"by_turn"`
+	// WallMS is the sum of turn wall times; APIMS the time spent waiting
+	// on model calls.
+	WallMS int64 `json:"wall_ms"`
+	APIMS  int64 `json:"api_ms"`
+	// LinesAdded/LinesRemoved are present only when at least one file
+	// edit with derivable line counts was recorded. LinesPartial marks
+	// that further writes happened whose counts are unknown.
+	LinesAdded   *int64 `json:"lines_added,omitempty"`
+	LinesRemoved *int64 `json:"lines_removed,omitempty"`
+	LinesPartial bool   `json:"lines_partial,omitempty"`
+	// IncludeChildren echoes the request; Children lists the child
+	// sessions (subagents) whose usage is rolled into the figures.
+	IncludeChildren bool     `json:"include_children"`
+	Children        []string `json:"children,omitempty"`
+}
+
+// RuntimeUsageResult is the result of runtime.usage.
+type RuntimeUsageResult struct {
+	Since    *time.Time   `json:"since,omitempty"`
+	Totals   UsageTotals  `json:"totals"`
+	ByModel  []ModelUsage `json:"by_model"`
+	Sessions int64        `json:"sessions"`
+}
