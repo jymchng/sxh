@@ -95,10 +95,15 @@ type executeShell struct {
 }
 
 func (t *executeShell) Definition() tools.Definition {
+	desc, props := "Run a shell command inside the workspace. Requires approval by default.", `{"command":{"type":"string"}}`
+	if t.cfg.Runner != nil {
+		desc += " Set run_in_background to start a long-running command (server, watcher, long build) as a background process: the call returns at once with a process id, output goes to the process log (process_output), and you are notified when it exits."
+		props = `{"command":{"type":"string"},"run_in_background":{"type":"boolean","description":"Start the command as a managed background process and return immediately."}}`
+	}
 	return tools.Definition{
 		Name:        "execute_shell",
-		Description: "Run a shell command inside the workspace. Requires approval by default.",
-		InputSchema: schema(`{"command":{"type":"string"}}`),
+		Description: desc,
+		InputSchema: schema(props),
 		Effects:     []tools.Effect{tools.EffectShell},
 		ResourceKey: "command",
 	}
@@ -106,7 +111,8 @@ func (t *executeShell) Definition() tools.Definition {
 
 func (t *executeShell) Execute(ctx context.Context, input json.RawMessage) (tools.Result, error) {
 	var a struct {
-		Command string `json:"command"`
+		Command         string `json:"command"`
+		RunInBackground bool   `json:"run_in_background"`
 	}
 	if err := arg(input, &a); err != nil {
 		return tools.Result{}, err
@@ -115,14 +121,33 @@ func (t *executeShell) Execute(ctx context.Context, input json.RawMessage) (tool
 		return tools.Result{}, fmt.Errorf("command is required")
 	}
 	cc, _ := tools.CallFrom(ctx)
+	if a.RunInBackground {
+		return t.startBackground(ctx, cc, a.Command)
+	}
 	live := newLiveOutput(cc.Emit)
-	res, err := execution.RunShell(ctx, a.Command, execution.Options{
+	opts := execution.Options{
 		Dir:            t.ws.Root(),
 		Env:            append([]string{}, t.cfg.ExtraEnv...), // appended to the daemon env (B8)
 		Timeout:        t.cfg.Timeout,
 		MaxOutputBytes: t.cfg.MaxOutputBytes,
 		OnOutput:       live.write,
-	})
+	}
+	var (
+		res execution.Result
+		err error
+	)
+	if t.cfg.Runner != nil && cc.SessionID != "" {
+		// Through the process manager: the run can be promoted to the
+		// background while it runs (tool.background).
+		var bg *BackgroundProcess
+		res, bg, err = t.runManaged(ctx, cc, a.Command, opts)
+		if err == nil && bg != nil {
+			live.flush()
+			return backgroundedResult(res, bg), nil
+		}
+	} else {
+		res, err = execution.RunShell(ctx, a.Command, opts)
+	}
 	live.flush()
 	if err != nil {
 		return tools.Result{Output: err.Error(), IsError: true}, nil

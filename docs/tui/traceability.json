@@ -101,6 +101,130 @@
     "status": "partial",
     "tests": "pkg/client: TestSessionStreamSurvivesDaemonRestart, TestSessionStreamReconnectsResubscribesAndBackfills, TestSessionStreamFillsSequenceGapFromReplay, TestSessionStreamStopsOnPermanentReconnectError, TestStreamBackfillsGapsViaReplay"
   },
+  "BG-01": {
+    "impl": "execute_shell run_in_background (internal/tools/builtin/shell.go, process.go) over procs.Manager (internal/procs); process.* methods; process.started event",
+    "notes": "Daemon side done: the call returns at once with the process id; the process is owned by the session and follows the execute_shell permission rules. TUI side pending (TUI-5).",
+    "status": "partial",
+    "tests": "internal/server: TestE1RunInBackgroundAndUserStopNotice, TestE1ProcessLifecycleLogsAndGroupStop; internal/procs: TestProcessLifecycleAndLogs"
+  },
+  "BG-03": {
+    "impl": "process.list/get/stop, monitor.list/get/stop (internal/server/routes_process.go, routes_monitor.go)",
+    "notes": "Daemon side done for shells and monitors (status filter, newest first, finished items kept). Background agents belong to the agents area. TUI side pending (TUI-5).",
+    "status": "partial",
+    "tests": "internal/server: TestE1ProcessLifecycleLogsAndGroupStop, TestE1MonitorStopByUserIsSilentUntilTheNextUserTurn, TestE1ObserverCannotDriveProcessesSchedulesOrGoals"
+  },
+  "BG-04": {
+    "impl": "process.get (status, runtime_ms, exit_code, command) and process.logs (offset paging, tail_lines, eof) over the durable process log; process.output ephemeral event",
+    "notes": "Daemon side done. TUI side pending (TUI-5).",
+    "status": "partial",
+    "tests": "internal/server: TestE1ProcessLifecycleLogsAndGroupStop; internal/procs: TestLogRingKeepsOffsets, TestLogsNeverSplitARune"
+  },
+  "BG-05": {
+    "impl": "procs exit trigger (internal/procs/manager.go) via EnqueueInput, source system, kind process_exit",
+    "notes": "A turn starts when the session is idle; during a turn the notice is queued as the next turn (not injected into the running turn's next tool round). The input says it is an automatic notice, not user text. Agent-started and notify_on_exit processes only; a stop by the agent or user starts no turn.",
+    "status": "done",
+    "tests": "internal/server: TestE1ProcessExitTriggerStartsATurn, TestE1ToolBackgroundPromotesARunningShellCall; internal/procs: TestExitTrigger"
+  },
+  "BG-06": {
+    "impl": "tool.background (internal/server/routes_process.go) -> procs.Manager.Background (internal/procs/foreground.go)",
+    "notes": "Daemon side done for execute_shell: the running command becomes a managed process without restarting; the tool result says so and the turn continues. Child agents belong to the agents area. TUI side pending (TUI-5).",
+    "status": "partial",
+    "tests": "internal/server: TestE1ToolBackgroundPromotesARunningShellCall; internal/procs: TestPromoteForegroundToBackground"
+  },
+  "BG-07": {
+    "impl": "procs foreground runner promotes at the timeout (processes.auto_background_after, internal/procs/foreground.go)",
+    "notes": "No sleep exemption.",
+    "status": "done",
+    "tests": "internal/procs: TestBackgroundAtTimeoutInsteadOfKill, TestAutoBackground"
+  },
+  "BG-08": {
+    "impl": "per-process log ring capped at processes.log_cap_bytes (internal/procs/logring.go); truncated flag in process.logs",
+    "notes": "Output cap done (the oldest output is dropped, offsets stay valid, the reader is told). Gap: no idle-process reaping policy yet (remaining: config key, reaper, detail and notice).",
+    "status": "partial",
+    "tests": "internal/procs: TestLogRingKeepsOffsets"
+  },
+  "BG-09": {
+    "impl": "procs.Manager (daemon-owned processes and monitors), Recover marks running rows lost and kills verified orphans; held notice",
+    "notes": "Work survives turns and client exit. After a restart, lost work is status lost (processes) / failed with reason lost (monitors), with its id; the TUI shows it as interrupted.",
+    "status": "done",
+    "tests": "internal/server: TestE1ProcessesSurviveClientExit, TestE1RestartNeverStartsATurn; internal/procs: TestRecoverMarksLostAndKillsOrphans, TestRecoverDoesNotKillForeignProcess"
+  },
+  "BG-10": {
+    "impl": "monitor tool (internal/tools/builtin/process.go), procs monitors (internal/procs/monitor.go): stdout lines batched over monitors.batch_window, capped at monitors.max_lines with a +N count, full output in the log",
+    "notes": "Events during a turn accumulate and are delivered as one queued turn (back-pressure), not injected into the running turn. monitor.event carries the lines for the transcript row.",
+    "status": "done",
+    "tests": "internal/server: TestE1MonitorBatchesMatchingLinesIntoTurns; internal/procs: TestMonitorBatchesLinesIntoInputs, TestMonitorCapsLinesAndShowsCount, TestMonitorLongLineIsTruncated, TestMonitorBackPressureWhileQueued"
+  },
+  "BG-11": {
+    "impl": "monitors.default_deadline (5m) and monitors.max_deadline (30m), deadline_seconds on the tool",
+    "notes": "No separate headless maximum (configurable instead).",
+    "status": "done",
+    "tests": "internal/server: TestE1MonitorFilterAndDeadline; internal/procs: TestMonitorDeadlineExpires, TestMonitorDeadlineDefaultAndClamp"
+  },
+  "BG-12": {
+    "impl": "monitors table (migration 0010), monitor.* events and methods",
+    "notes": "Not re-armed after a restart: the record ends with reason lost.",
+    "status": "done",
+    "tests": "internal/server: TestE1MonitorBatchesMatchingLinesIntoTurns, TestE1RestartNeverStartsATurn; internal/storage/sqlite: TestE1RowsCascadeWithSession"
+  },
+  "BG-13": {
+    "impl": "procs monitor end states (internal/procs/monitor.go)",
+    "notes": "Stream ended, script failed and expired start a turn; stopped by the user is a held notice delivered with the next user turn.",
+    "status": "done",
+    "tests": "internal/server: TestE1MonitorBatchesMatchingLinesIntoTurns, TestE1MonitorFilterAndDeadline, TestE1MonitorStopByUserIsSilentUntilTheNextUserTurn; internal/procs: TestMonitorScriptFailed, TestStopMonitorByUserHoldsNotice"
+  },
+  "BG-14": {
+    "impl": "only stdout feeds monitors; stdout and stderr both go to the process log",
+    "notes": "Documented in docs/protocol/processes.md.",
+    "status": "done",
+    "tests": "internal/procs: TestMonitorScriptFailed"
+  },
+  "BG-15": {
+    "impl": "BeforeToolCall gate (internal/application/procs.go monitorGate): a command monitor is checked as execute_shell, operation monitor",
+    "notes": "Daemon side done: deny/ask/allow follow the execute_shell rules; a monitor on an existing process needs no shell decision. Pre-tool hooks fire for the monitor tool name, not as a shell call. A rule on the monitor tool name itself can add a second prompt. TUI side pending (TUI-5).",
+    "status": "partial",
+    "tests": "internal/server: TestE1CommandMonitorFollowsShellPermission"
+  },
+  "BG-16": {
+    "impl": "monitor pattern (regexp) filter",
+    "status": "done",
+    "tests": "internal/server: TestE1MonitorBatchesMatchingLinesIntoTurns, TestE1MonitorFilterAndDeadline; internal/procs: TestMonitorFilterSpendsNoTurnWhenSilent"
+  },
+  "BG-18": {
+    "impl": "process.stop, monitor.stop (user); process_stop, monitor_stop tools (agent)",
+    "notes": "Daemon side done: a user stop holds a notice for the next user turn (no turn spent); an agent stop is reported by its tool result. TUI side pending (TUI-5).",
+    "status": "partial",
+    "tests": "internal/server: TestE1RunInBackgroundAndUserStopNotice, TestE1AgentProcessToolsStayInTheirSession, TestE1MonitorStopByUserIsSilentUntilTheNextUserTurn"
+  },
+  "BG-19": {
+    "notes": "WebSocket monitor sources are not implemented (remaining: source kind, private-address denial, frame-to-line mapping).",
+    "status": "gap"
+  },
+  "BG-20": {
+    "notes": "Plugin-declared monitors are not implemented (needs a monitors.json loader in the plugin area that calls the procs monitor API).",
+    "status": "gap"
+  },
+  "BG-21": {
+    "notes": "UserPromptSubmit hooks (internal/extensions/module/hooks.go) run for user-source turns only, so monitor events and background notices do not fire them. Remaining: dispatch the hook once per monitor event (and per notice) of a batched turn.",
+    "status": "gap"
+  },
+  "BG-22": {
+    "impl": "scheduler (internal/scheduler), schedule.create (run_now)/list/get/update/delete, schedules table (migration 0012)",
+    "notes": "Daemon side done: run now plus recurring interval or cron, persisted, 30-day default expiry, pause/delete. Gap: no model tool to create or delete recurring schedules (only schedule_wakeup). TUI side pending (TUI-5).",
+    "status": "partial",
+    "tests": "internal/server: TestE1ScheduleRunNowFiresAndEnds, TestE1SchedulePauseUpdateDelete, TestE1RestartNeverStartsATurn; internal/scheduler: TestRunNowMaxRunsAndCompletion, TestRecoverNeverFiresMissedRuns, TestShutdownGivesTheRunBack"
+  },
+  "BG-23": {
+    "impl": "schedule_wakeup tool (internal/tools/builtin/schedule.go)",
+    "status": "done",
+    "tests": "internal/server: TestE1ScheduleWakeupTool; internal/scheduler: TestWakeup"
+  },
+  "BG-25": {
+    "impl": "goals service (internal/goals), session.goal.set/get/clear, evaluator call on turn end (internal/application/goals.go)",
+    "notes": "Daemon side done: a turn starts at once; a tool-less evaluator call (goals.provider/goals.model or the session model) checks the condition after each turn; goal.achieved gives duration_ms and turns; evaluator usage is in goal.evaluated.usage (turn tokens come from the usage events). TUI side pending (TUI-5).",
+    "status": "partial",
+    "tests": "internal/server: TestE1GoalAchieved, TestE1GoalContinuesUntilTheIterationCap, TestE1GoalClearByUser; internal/goals: TestGoalAchieved, TestGoalIterationCap"
+  },
   "CMD-05": {
     "impl": "model.list session section {provider, model, configured, effort, effort_applies, context_window, max_output, priced}",
     "notes": "Daemon side for the model and provider fields only. Provider base URL is not exposed by model.list (config only). Other /status fields come from other areas. TUI side pending (TUI team).",
@@ -143,6 +267,12 @@
     "status": "partial",
     "tests": "internal/workspace: TestDiffTrackedUntrackedAndBinary, TestDiffTruncation, TestStatusAndDiffOutsideRepository; internal/server: TestWorkspaceGitStatusAndDiff"
   },
+  "CMD-23": {
+    "impl": "process.list, monitor.list (BG-03)",
+    "notes": "Daemon methods done; read-only, so they work while a turn runs. TUI side pending (TUI-5).",
+    "status": "partial",
+    "tests": "internal/server: TestE1ProcessLifecycleLogsAndGroupStop"
+  },
   "CMD-24": {
     "impl": "daemon data: session.tree, agent.definitions.list (with source), session.peers",
     "notes": "Commands are TUI (TUI-5).",
@@ -154,6 +284,18 @@
     "notes": "/subtask needs a child forked with the full conversation; task children start from the prompt only.",
     "status": "gap",
     "tests": ""
+  },
+  "CMD-27": {
+    "impl": "session.goal.set/get/clear (BG-25)",
+    "notes": "Daemon methods done. TUI side pending (TUI-5).",
+    "status": "partial",
+    "tests": "internal/server: TestE1GoalAchieved, TestE1GoalClearByUser"
+  },
+  "CMD-28": {
+    "impl": "schedule.create with run_now (BG-22)",
+    "notes": "Daemon methods done. TUI side pending (TUI-5).",
+    "status": "partial",
+    "tests": "internal/server: TestE1ScheduleRunNowFiresAndEnds"
   },
   "CMD-34": {
     "impl": "output_style.list; session.configure key output_style (validator in internal/application/workspace.go)",
@@ -395,6 +537,12 @@
     "status": "partial",
     "tests": "internal/agents/overview_test.go:TestBuildOverviewAggregatesTrees"
   },
+  "KEY-06": {
+    "impl": "tool.background (BG-06)",
+    "notes": "Daemon side done for shell calls; child agents belong to the agents area. TUI side pending (TUI-5).",
+    "status": "partial",
+    "tests": "internal/server: TestE1ToolBackgroundPromotesARunningShellCall"
+  },
   "LAUNCH-05": {
     "impl": "daemon-owned trust record per directory (ancestor trust); workspace.require_trust gates session.create with -32006 untrusted_workspace",
     "notes": "Project config is not loaded by sxh yet, so trust gates session creation only. daemon side done (BE-A); TUI rendering pending (TUI-3).",
@@ -430,6 +578,12 @@
     "notes": "Daemon side done: linked worktree on sxh/<name> (or a given branch/path), session metadata, idempotency, project memory shared with the source repository. The daemon never removes a worktree. TUI side pending (TUI team).",
     "status": "partial",
     "tests": "internal/workspace: TestCreateSessionWorktree; internal/server: TestSessionCreateWorktree"
+  },
+  "LAUNCH-15": {
+    "impl": "process.list/monitor.list statuses after Recover (lost, with ids)",
+    "notes": "Daemon side done: running work is listed running; work lost to a restart is listed lost/failed with its id; one held notice, no generic count. TUI side pending (TUI-5).",
+    "status": "partial",
+    "tests": "internal/server: TestE1RestartNeverStartsATurn, TestE1ProcessesSurviveClientExit"
   },
   "MEM-01": {
     "impl": "internal/instructions (Discover, Render); context builder in internal/application/workspace.go",
@@ -796,6 +950,23 @@
     "notes": "Daemon side: cost (priced flag; unpriced never free), API vs wall time, lines from edit_file (write_file and shell edits are flagged lines_partial, not counted), per-model input/output/cache tokens, per-turn rows, child-session roll-up (forks excluded). Gaps: attribution by skill and MCP server (needs those areas to tag calls); cache warmth/TTL and last-activity time are not reported. TUI side pending (TUI team).",
     "status": "partial",
     "tests": "internal/usage: TestUsageRecordedCostAndSessionTotals, TestLineCountsFromEdits, TestSessionUsageIncludesChildren; internal/usage: TestSessionReport, TestRuntimeReport, TestLineDelta; internal/storage/sqlite (migrations)"
+  },
+  "STANCE-01": {
+    "impl": "procs.Manager owns processes and monitors in sxhd",
+    "notes": "A restart marks running work lost and never re-arms monitors or starts a turn.",
+    "status": "done",
+    "tests": "internal/server: TestE1ProcessesSurviveClientExit, TestE1RestartNeverStartsATurn"
+  },
+  "STANCE-03": {
+    "impl": "BE-E1 methods are attachment-role checked; all state changes are durable events seen by every client",
+    "notes": "BE-E1 part only; multi-client convergence as a whole is SESS-02.",
+    "status": "partial",
+    "tests": "internal/server: TestE1ObserverCannotDriveProcessesSchedulesOrGoals, TestE1MonitorStopByUserIsSilentUntilTheNextUserTurn"
+  },
+  "STANCE-04": {
+    "impl": "monitor pattern filter (BG-16)",
+    "status": "done",
+    "tests": "internal/server: TestE1MonitorFilterAndDeadline; internal/procs: TestMonitorFilterSpendsNoTurnWhenSilent"
   },
   "STANCE-08": {
     "impl": "workspace.git_diff synthesises untracked files as additions (untracked: true)",

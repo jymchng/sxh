@@ -11,11 +11,11 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 
 | Priority | done | partial | gap | planned | n.a. | total |
 |---|---|---|---|---|---|---|
-| P0 | 4 | 16 | 0 | 60 | 0 | 80 |
-| P1 | 12 | 58 | 0 | 97 | 0 | 167 |
-| P2 | 1 | 25 | 9 | 58 | 0 | 93 |
-| P3 | 0 | 6 | 3 | 40 | 19 | 68 |
-| all | 17 | 105 | 12 | 255 | 19 | 408 |
+| P0 | 6 | 21 | 0 | 53 | 0 | 80 |
+| P1 | 17 | 62 | 0 | 88 | 0 | 167 |
+| P2 | 5 | 30 | 9 | 49 | 0 | 93 |
+| P3 | 1 | 7 | 6 | 35 | 19 | 68 |
+| all | 29 | 120 | 15 | 225 | 19 | 408 |
 
 ## 1.1 ARCH — cross-cutting rules
 
@@ -51,7 +51,7 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | LAUNCH-12 | P2 | CLI | `--bg "<prompt>"` creates a background session, submits the prompt, prints the session id and exits without o… | planned |  |  |  |
 | LAUNCH-13 | P2 | TUI | Exit. `/exit`, `/quit`, Ctrl+D twice and Ctrl+C twice detach from the session, never stopping it, restore the… | planned |  |  |  |
 | LAUNCH-14 | P3 | TUI | Exiting while processes, monitors or agents run never stops them and shows no "stop tasks" guard. The exit li… | planned |  |  |  |
-| LAUNCH-15 | P3 | both | Reattaching (or `-c`) shows background work that is still running as running. When the daemon lost work (proc… | planned |  |  |  |
+| LAUNCH-15 | P3 | both | Reattaching (or `-c`) shows background work that is still running as running. When the daemon lost work (proc… | partial | process.list/monitor.list statuses after Recover (lost, with ids) | internal/server: TestE1RestartNeverStartsATurn, TestE1ProcessesSurviveClientExit | Daemon side done: running work is listed running; work lost to a restart is listed lost/failed with its id; one held notice, no generic count. TUI side pending (TUI-5). |
 | LAUNCH-16 | P2 | TUI | First-run onboarding. With no TUI config yet, show a theme chooser (`Choose the text style that looks best wi… | planned |  |  |  |
 | LAUNCH-17 | P1 | TUI | Welcome header, printed once at the top of a new transcript: product and version; model with effort (CC: `<mo… | planned |  |  |  |
 | LAUNCH-18 | P2 | TUI | A second footer row carries start-up and environment warnings, cut with `…`. Example: `tmux focus-events off … | planned |  |  |  |
@@ -165,12 +165,12 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | CMD-20 | P2 | TUI | `/export [file]` writes the conversation as plain text wrapped near 80 columns. Without a file, a dialog offe… | planned |  |  |  |
 | CMD-21 | P1 | TUI | `/copy [N]` copies the markdown source of the last (or Nth-latest) response to the clipboard (TERM-07). When … | planned |  |  |  |
 | CMD-22 | P1 | both | `/diff` opens the dialog `Uncommitted changes (git diff HEAD)` with `N files changed`, a file list with +/- c… | partial | workspace.git_diff (internal/workspace/git_status.go) | internal/workspace: TestDiffTrackedUntrackedAndBinary, TestDiffTruncation, TestStatusAndDiffOutsideRepository; internal/server: TestWorkspaceGitStatusAndDiff | Daemon side done for the working-tree source: per-file +/- counts, untracked files as additions with content, binary and truncation marked, non-git reason. Per-turn sources (T1, T2, ...) are not prov… |
-| CMD-23 | P0 | both | `/tasks` (`/bashes`) opens BG-03, even while a turn runs. | planned |  |  |  |
+| CMD-23 | P0 | both | `/tasks` (`/bashes`) opens BG-03, even while a turn runs. | partial | process.list, monitor.list (BG-03) | internal/server: TestE1ProcessLifecycleLogsAndGroupStop | Daemon methods done; read-only, so they work while a turn runs. TUI side pending (TUI-5). |
 | CMD-24 | P1 | both | `/agents` opens the session's agent overview (the children of AGENT-06 with their state) plus the available a… | partial | daemon data: session.tree, agent.definitions.list (with source), session.peers | internal/agents/subagents_l3_test.go:TestForegroundSubagentReturnsResult, internal/agents/subagents_l3_test.go:TestDefinitionsTrustedVsUntrusted, internal/agents/messaging_l3_test.go:TestPeersReflectTreeAndAllowList | Commands are TUI (TUI-5). |
 | CMD-25 | P2 | both | `/subtask <task>` starts a forked background child with the full conversation context; only its final result … | gap |  |  | /subtask needs a child forked with the full conversation; task children start from the prompt only. |
 | CMD-26 | P2 | both | `/btw [question]` answers a side question from the session context without adding to history. The overlay abo… | planned |  |  |  |
-| CMD-27 | P2 | both | `/goal [condition\\|clear]` runs BG-25. | planned |  |  |  |
-| CMD-28 | P2 | both | `/loop [interval] [prompt]` runs BG-22. | planned |  |  |  |
+| CMD-27 | P2 | both | `/goal [condition\\|clear]` runs BG-25. | partial | session.goal.set/get/clear (BG-25) | internal/server: TestE1GoalAchieved, TestE1GoalClearByUser | Daemon methods done. TUI side pending (TUI-5). |
+| CMD-28 | P2 | both | `/loop [interval] [prompt]` runs BG-22. | partial | schedule.create with run_now (BG-22) | internal/server: TestE1ScheduleRunNowFiresAndEnds | Daemon methods done. TUI side pending (TUI-5). |
 | CMD-29 | P3 | both | `/recap` prints a one-line summary of the session (SESS-19). | planned |  |  |  |
 | CMD-30 | P1 | both | `/config [key=value …]` opens CFG-02, or sets keys directly. | planned |  |  |  |
 | CMD-31 | P1 | TUI | `/theme` opens CFG-04. | planned |  |  |  |
@@ -207,7 +207,7 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | KEY-03 | P0 | TUI | Ctrl+O toggles the detailed transcript from any context, and Esc also leaves it. In the detailed view the foo… | planned |  |  |  |
 | KEY-04 | P1 | TUI | Ctrl+T toggles the todo checklist (PLAN-08), as CC's `app:toggleTodos`. Background work is reached with Down … | planned |  |  |  |
 | KEY-05 | P2 | both | Alt+T toggles extended thinking (a daemon session setting; no effect on models that always think). Alt+P open… | planned |  |  |  |
-| KEY-06 | P1 | both | Ctrl+B (and Ctrl+X Ctrl+B) moves the running foreground tool or child agent to the background (BG-06). | planned |  |  |  |
+| KEY-06 | P1 | both | Ctrl+B (and Ctrl+X Ctrl+B) moves the running foreground tool or child agent to the background (BG-06). | partial | tool.background (BG-06) | internal/server: TestE1ToolBackgroundPromotesARunningShellCall | Daemon side done for shell calls; child agents belong to the agents area. TUI side pending (TUI-5). |
 | KEY-07 | P2 | both | Ctrl+X Ctrl+K pressed twice within 3 s stops every running background child agent of the session. The first p… | planned |  |  |  |
 | KEY-08 | P1 | TUI | Footer navigation: Down from an empty composer focuses the footer pill (`N background tasks · enter to view t… | planned |  |  |  |
 | KEY-09 | P1 | TUI | Every binding belongs to a named context (Global, Chat/composer, Autocomplete, Confirmation, Tabs, Help, Tran… | planned |  |  |  |
@@ -311,31 +311,31 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 
 | ID | Pri | Side | Requirement | Status | Implementation | Tests | Notes |
 |---|---|---|---|---|---|---|---|
-| BG-01 | P0 | both | The model's shell tool takes a run-in-background flag. The daemon starts a managed process owned by the sessi… | planned |  |  |  |
+| BG-01 | P0 | both | The model's shell tool takes a run-in-background flag. The daemon starts a managed process owned by the sessi… | partial | execute_shell run_in_background (internal/tools/builtin/shell.go, process.go) over procs.Manager (internal/procs); process.* methods; process.started event | internal/server: TestE1RunInBackgroundAndUserStopNotice, TestE1ProcessLifecycleLogsAndGroupStop; internal/procs: TestProcessLifecycleAndLogs | Daemon side done: the call returns at once with the process id; the process is owned by the session and follows the execute_shell permission rules. TUI side pending (TUI-5). |
 | BG-02 | P1 | TUI | Footer counter: `N shell(s)` / `N monitor(s)` / `N background tasks · ↓ to manage` (shells, monitors and chil… | planned |  |  |  |
-| BG-03 | P0 | both | Tasks dialog (`/tasks`, `/bashes`, or Enter on the focused pill). Title `Background`, subtitle `N background … | planned |  |  |  |
-| BG-04 | P0 | both | Task detail view: title, kind (`shell`/`monitor`), `Status:`, `Runtime:`, `Script:`, exit code when finished,… | planned |  |  |  |
-| BG-05 | P1 | daemon | When a background process exits, the session transcript gets `● Background command "<description>" completed … | planned |  |  |  |
-| BG-06 | P1 | both | Ctrl+B (KEY-06) converts the running foreground shell tool into a managed background process without restarti… | planned |  |  |  |
-| BG-07 | P2 | daemon | A foreground shell command that reaches its timeout moves to the background instead of being killed (CC exemp… | planned |  |  |  |
-| BG-08 | P2 | daemon | Each process has an output cap (CC: 5 GB). The idle-process reaping policy is explicit, configurable and logg… | planned |  |  |  |
-| BG-09 | P0 | daemon | Background processes, monitors and their logs survive the turn, client detach, TUI exit and reattach (shown a… | planned |  |  |  |
-| BG-10 | P1 | both | Monitor tool: the model starts a command whose stdout lines become events. An event arriving while the sessio… | planned |  |  |  |
-| BG-11 | P1 | daemon | Monitor deadline: default 5 min and maximum 30 min (10 min headless). At expiry the event `● Monitor event: [… | planned |  |  |  |
-| BG-12 | P1 | daemon | The monitor record is durable: owner session, process, description, deadline, state and events-delivered coun… | planned |  |  |  |
-| BG-13 | P1 | both | Monitor end states each produce one notice: `● Monitor "<description>" stream ended` (exit 0); `● Monitor "<d… | planned |  |  |  |
-| BG-14 | P2 | daemon | Only stdout lines become monitor events. stderr is kept in the process log and is visible in the detail view … | planned |  |  |  |
-| BG-15 | P1 | both | Monitor permission follows the shell rules: the prompt is titled `Monitor` with the description, then the com… | planned |  |  |  |
-| BG-16 | P2 | daemon | Monitor line filter: an optional match pattern, so non-matching lines are logged but start no turn (CC spends… | planned |  |  |  |
+| BG-03 | P0 | both | Tasks dialog (`/tasks`, `/bashes`, or Enter on the focused pill). Title `Background`, subtitle `N background … | partial | process.list/get/stop, monitor.list/get/stop (internal/server/routes_process.go, routes_monitor.go) | internal/server: TestE1ProcessLifecycleLogsAndGroupStop, TestE1MonitorStopByUserIsSilentUntilTheNextUserTurn, TestE1ObserverCannotDriveProcessesSchedulesOrGoals | Daemon side done for shells and monitors (status filter, newest first, finished items kept). Background agents belong to the agents area. TUI side pending (TUI-5). |
+| BG-04 | P0 | both | Task detail view: title, kind (`shell`/`monitor`), `Status:`, `Runtime:`, `Script:`, exit code when finished,… | partial | process.get (status, runtime_ms, exit_code, command) and process.logs (offset paging, tail_lines, eof) over the durable process log; process.output ephemeral event | internal/server: TestE1ProcessLifecycleLogsAndGroupStop; internal/procs: TestLogRingKeepsOffsets, TestLogsNeverSplitARune | Daemon side done. TUI side pending (TUI-5). |
+| BG-05 | P1 | daemon | When a background process exits, the session transcript gets `● Background command "<description>" completed … | done | procs exit trigger (internal/procs/manager.go) via EnqueueInput, source system, kind process_exit | internal/server: TestE1ProcessExitTriggerStartsATurn, TestE1ToolBackgroundPromotesARunningShellCall; internal/procs: TestExitTrigger | A turn starts when the session is idle; during a turn the notice is queued as the next turn (not injected into the running turn's next tool round). The input says it is an automatic notice, not user … |
+| BG-06 | P1 | both | Ctrl+B (KEY-06) converts the running foreground shell tool into a managed background process without restarti… | partial | tool.background (internal/server/routes_process.go) -> procs.Manager.Background (internal/procs/foreground.go) | internal/server: TestE1ToolBackgroundPromotesARunningShellCall; internal/procs: TestPromoteForegroundToBackground | Daemon side done for execute_shell: the running command becomes a managed process without restarting; the tool result says so and the turn continues. Child agents belong to the agents area. TUI side … |
+| BG-07 | P2 | daemon | A foreground shell command that reaches its timeout moves to the background instead of being killed (CC exemp… | done | procs foreground runner promotes at the timeout (processes.auto_background_after, internal/procs/foreground.go) | internal/procs: TestBackgroundAtTimeoutInsteadOfKill, TestAutoBackground | No sleep exemption. |
+| BG-08 | P2 | daemon | Each process has an output cap (CC: 5 GB). The idle-process reaping policy is explicit, configurable and logg… | partial | per-process log ring capped at processes.log_cap_bytes (internal/procs/logring.go); truncated flag in process.logs | internal/procs: TestLogRingKeepsOffsets | Output cap done (the oldest output is dropped, offsets stay valid, the reader is told). Gap: no idle-process reaping policy yet (remaining: config key, reaper, detail and notice). |
+| BG-09 | P0 | daemon | Background processes, monitors and their logs survive the turn, client detach, TUI exit and reattach (shown a… | done | procs.Manager (daemon-owned processes and monitors), Recover marks running rows lost and kills verified orphans; held notice | internal/server: TestE1ProcessesSurviveClientExit, TestE1RestartNeverStartsATurn; internal/procs: TestRecoverMarksLostAndKillsOrphans, TestRecoverDoesNotKillForeignProcess | Work survives turns and client exit. After a restart, lost work is status lost (processes) / failed with reason lost (monitors), with its id; the TUI shows it as interrupted. |
+| BG-10 | P1 | both | Monitor tool: the model starts a command whose stdout lines become events. An event arriving while the sessio… | done | monitor tool (internal/tools/builtin/process.go), procs monitors (internal/procs/monitor.go): stdout lines batched over monitors.batch_window, capped at monitors.max_lines with a +N count, full output in the log | internal/server: TestE1MonitorBatchesMatchingLinesIntoTurns; internal/procs: TestMonitorBatchesLinesIntoInputs, TestMonitorCapsLinesAndShowsCount, TestMonitorLongLineIsTruncated, TestMonitorBackPressureWhileQueued | Events during a turn accumulate and are delivered as one queued turn (back-pressure), not injected into the running turn. monitor.event carries the lines for the transcript row. |
+| BG-11 | P1 | daemon | Monitor deadline: default 5 min and maximum 30 min (10 min headless). At expiry the event `● Monitor event: [… | done | monitors.default_deadline (5m) and monitors.max_deadline (30m), deadline_seconds on the tool | internal/server: TestE1MonitorFilterAndDeadline; internal/procs: TestMonitorDeadlineExpires, TestMonitorDeadlineDefaultAndClamp | No separate headless maximum (configurable instead). |
+| BG-12 | P1 | daemon | The monitor record is durable: owner session, process, description, deadline, state and events-delivered coun… | done | monitors table (migration 0010), monitor.* events and methods | internal/server: TestE1MonitorBatchesMatchingLinesIntoTurns, TestE1RestartNeverStartsATurn; internal/storage/sqlite: TestE1RowsCascadeWithSession | Not re-armed after a restart: the record ends with reason lost. |
+| BG-13 | P1 | both | Monitor end states each produce one notice: `● Monitor "<description>" stream ended` (exit 0); `● Monitor "<d… | done | procs monitor end states (internal/procs/monitor.go) | internal/server: TestE1MonitorBatchesMatchingLinesIntoTurns, TestE1MonitorFilterAndDeadline, TestE1MonitorStopByUserIsSilentUntilTheNextUserTurn; internal/procs: TestMonitorScriptFailed, TestStopMonitorByUserHoldsNotice | Stream ended, script failed and expired start a turn; stopped by the user is a held notice delivered with the next user turn. |
+| BG-14 | P2 | daemon | Only stdout lines become monitor events. stderr is kept in the process log and is visible in the detail view … | done | only stdout feeds monitors; stdout and stderr both go to the process log | internal/procs: TestMonitorScriptFailed | Documented in docs/protocol/processes.md. |
+| BG-15 | P1 | both | Monitor permission follows the shell rules: the prompt is titled `Monitor` with the description, then the com… | partial | BeforeToolCall gate (internal/application/procs.go monitorGate): a command monitor is checked as execute_shell, operation monitor | internal/server: TestE1CommandMonitorFollowsShellPermission | Daemon side done: deny/ask/allow follow the execute_shell rules; a monitor on an existing process needs no shell decision. Pre-tool hooks fire for the monitor tool name, not as a shell call. A rule o… |
+| BG-16 | P2 | daemon | Monitor line filter: an optional match pattern, so non-matching lines are logged but start no turn (CC spends… | done | monitor pattern (regexp) filter | internal/server: TestE1MonitorBatchesMatchingLinesIntoTurns, TestE1MonitorFilterAndDeadline; internal/procs: TestMonitorFilterSpendsNoTurnWhenSilent |  |
 | BG-17 | P1 | TUI | Monitors appear in the footer (`1 monitor · ↓ to manage`), the tasks dialog and the turn summary (`· 1 monito… | planned |  |  |  |
-| BG-18 | P1 | both | The user stops a monitor or process with `x` in the list or detail; the model stops one with a stop-task tool… | planned |  |  |  |
-| BG-19 | P3 | daemon | Monitor over a WebSocket source (text frames are events; private addresses denied). | planned |  |  |  |
-| BG-20 | P3 | daemon | Plugin-declared monitors (`monitors.json`: name, command, description, optional `when`) start with the sessio… | planned |  |  |  |
-| BG-21 | P3 | daemon | Every monitor event and background notice fires the prompt-submitted hook once (observed six hits for six eve… | planned |  |  |  |
-| BG-22 | P2 | both | `/loop [interval] <prompt>` runs the prompt now and schedules it to recur through a daemon scheduler: `⎿ Sche… | planned |  |  |  |
-| BG-23 | P3 | daemon | Self-paced loop: the model schedules its own next wake-up. | planned |  |  |  |
+| BG-18 | P1 | both | The user stops a monitor or process with `x` in the list or detail; the model stops one with a stop-task tool… | partial | process.stop, monitor.stop (user); process_stop, monitor_stop tools (agent) | internal/server: TestE1RunInBackgroundAndUserStopNotice, TestE1AgentProcessToolsStayInTheirSession, TestE1MonitorStopByUserIsSilentUntilTheNextUserTurn | Daemon side done: a user stop holds a notice for the next user turn (no turn spent); an agent stop is reported by its tool result. TUI side pending (TUI-5). |
+| BG-19 | P3 | daemon | Monitor over a WebSocket source (text frames are events; private addresses denied). | gap |  |  | WebSocket monitor sources are not implemented (remaining: source kind, private-address denial, frame-to-line mapping). |
+| BG-20 | P3 | daemon | Plugin-declared monitors (`monitors.json`: name, command, description, optional `when`) start with the sessio… | gap |  |  | Plugin-declared monitors are not implemented (needs a monitors.json loader in the plugin area that calls the procs monitor API). |
+| BG-21 | P3 | daemon | Every monitor event and background notice fires the prompt-submitted hook once (observed six hits for six eve… | gap |  |  | UserPromptSubmit hooks (internal/extensions/module/hooks.go) run for user-source turns only, so monitor events and background notices do not fire them. Remaining: dispatch the hook once per monitor e… |
+| BG-22 | P2 | both | `/loop [interval] <prompt>` runs the prompt now and schedules it to recur through a daemon scheduler: `⎿ Sche… | partial | scheduler (internal/scheduler), schedule.create (run_now)/list/get/update/delete, schedules table (migration 0012) | internal/server: TestE1ScheduleRunNowFiresAndEnds, TestE1SchedulePauseUpdateDelete, TestE1RestartNeverStartsATurn; internal/scheduler: TestRunNowMaxRunsAndCompletion, TestRecoverNeverFiresMissedRuns, TestShutdownGivesTheRunBack | Daemon side done: run now plus recurring interval or cron, persisted, 30-day default expiry, pause/delete. Gap: no model tool to create or delete recurring schedules (only schedule_wakeup). TUI side … |
+| BG-23 | P3 | daemon | Self-paced loop: the model schedules its own next wake-up. | done | schedule_wakeup tool (internal/tools/builtin/schedule.go) | internal/server: TestE1ScheduleWakeupTool; internal/scheduler: TestWakeup |  |
 | BG-24 | P3 | — | Cloud scheduled tasks (`/schedule`, routines). | n.a. |  |  | Anthropic cloud feature |
-| BG-25 | P2 | both | `/goal <condition>`: prints `⎿ Goal set: <condition>` and starts a turn at once. After every turn a small mod… | planned |  |  |  |
+| BG-25 | P2 | both | `/goal <condition>`: prints `⎿ Goal set: <condition>` and starts a turn at once. After every turn a small mod… | partial | goals service (internal/goals), session.goal.set/get/clear, evaluator call on turn end (internal/application/goals.go) | internal/server: TestE1GoalAchieved, TestE1GoalContinuesUntilTheIterationCap, TestE1GoalClearByUser; internal/goals: TestGoalAchieved, TestGoalIterationCap | Daemon side done: a turn starts at once; a tool-less evaluator call (goals.provider/goals.model or the session model) checks the condition after each turn; goal.achieved gives duration_ms and turns; … |
 
 ## 1.13 AGENT — subagents (child agents are child sessions)
 
@@ -509,10 +509,10 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 
 | ID | Pri | Side | Requirement | Status | Implementation | Tests | Notes |
 |---|---|---|---|---|---|---|---|
-| STANCE-01 | P0 | daemon | Monitors and background processes are daemon-owned. A client exit never stops them, and reattaching shows the… | planned |  |  |  |
+| STANCE-01 | P0 | daemon | Monitors and background processes are daemon-owned. A client exit never stops them, and reattaching shows the… | done | procs.Manager owns processes and monitors in sxhd | internal/server: TestE1ProcessesSurviveClientExit, TestE1RestartNeverStartsATurn | A restart marks running work lost and never re-arms monitors or starts a turn. |
 | STANCE-02 | P2 | TUI | Leaving a session (exit, Ctrl+C twice, hub) only detaches: there is no "stop tasks?" exit dialog. | planned |  |  |  |
-| STANCE-03 | P0 | both | Multi-client attach to one session is the design, and the clients converge (no corruption, no lost messages). | planned |  |  |  |
-| STANCE-04 | P2 | daemon | Monitors offer a line filter so that no model turn is started without a match. | planned |  |  |  |
+| STANCE-03 | P0 | both | Multi-client attach to one session is the design, and the clients converge (no corruption, no lost messages). | partial | BE-E1 methods are attachment-role checked; all state changes are durable events seen by every client | internal/server: TestE1ObserverCannotDriveProcessesSchedulesOrGoals, TestE1MonitorStopByUserIsSilentUntilTheNextUserTurn | BE-E1 part only; multi-client convergence as a whole is SESS-02. |
+| STANCE-04 | P2 | daemon | Monitors offer a line filter so that no model turn is started without a match. | done | monitor pattern filter (BG-16) | internal/server: TestE1MonitorFilterAndDeadline; internal/procs: TestMonitorFilterSpendsNoTurnWhenSilent |  |
 | STANCE-05 | P1 | both | A monitor burst row shows a count (`+N lines`), and the full output stays in the process log. | planned |  |  |  |
 | STANCE-06 | P2 | TUI | Reserved or invalid key bindings are reported in the help overlay and the status log. | planned |  |  |  |
 | STANCE-07 | P0 | both | Unavailable commands are listed dimmed with the missing capability, not hidden and not failing on use. | planned |  |  |  |
