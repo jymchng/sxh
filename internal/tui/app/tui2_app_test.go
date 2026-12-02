@@ -72,7 +72,9 @@ func TestSendNowGatedAndSteer(t *testing.T) {
 	}
 
 	link := newScriptLink("turn_queue", "turn_steer")
-	link.on("turn.steer", ok(nil))
+	link.on("turn.steer", func(p map[string]any) (any, error) {
+		return map[string]any{"input_id": "inp-1", "outcome": "pending", "turn_id": p["turn_id"]}, nil
+	})
 	link.on("turn.queue.remove", ok(nil))
 	f = newFixtureWith(t, fixtureOpts{link: link})
 	f.turnStarted("t1", "work")
@@ -82,16 +84,42 @@ func TestSendNowGatedAndSteer(t *testing.T) {
 	}
 	f.key("alt+s") // empty draft: the queued prompts go
 	calls := link.callsTo("turn.steer")
-	if len(calls) != 1 || calls[0].params["input"] != "and tests" || calls[0].params["turn_id"] != "t1" {
+	if len(calls) != 1 || calls[0].params["input"] != "and tests" || calls[0].params["turn_id"] != "t1" || calls[0].params["idempotency_key"] == "" {
 		t.Fatalf("turn.steer = %+v", calls)
 	}
 	if rm := link.callsTo("turn.queue.remove"); len(rm) != 1 || rm[0].params["turn_id"] != "q1" {
 		t.Fatalf("absorbed queued turn not removed: %+v", rm)
 	}
+	if f.toast() != "sent to the running turn" {
+		t.Fatalf("toast %q", f.toast())
+	}
+	// The input shows as sent until the turn takes it at its next tool
+	// round; then it is a user message in the transcript.
+	dq := f.ev("turn.cancelled", map[string]any{"turn_id": "q1"}) // the dequeued turn
+	dq.Turn = &state.Turn{ID: "q1", SessionID: "ses-1", Input: "and tests", Status: state.TurnCancelled, CreatedAt: f.clock.Now()}
+	f.emit(dq, f.ev("turn.steer_accepted", map[string]any{"turn_id": "t1", "input_id": "inp-1", "input": "and tests"}))
+	if scr := f.screen(); !strings.Contains(scr, "❯ and tests") || !strings.Contains(scr, "Sent · read after the current step") {
+		t.Fatalf("pending steer:\n%s", scr)
+	}
+	user := f.ev("message.created", map[string]any{"item_id": "it-7", "turn_id": "t1", "type": state.ItemUser})
+	user.Item = item("it-7", "t1", state.ItemUser, 7, map[string]any{"text": "and tests", "steered": true, "input_id": "inp-1"})
+	f.emit(user, f.ev("turn.steered", map[string]any{"turn_id": "t1", "input_id": "inp-1", "item_id": "it-7"}))
+	if scr := f.screen(); strings.Contains(scr, "Sent ·") || strings.Count(scr, "❯ and tests") != 1 {
+		t.Fatalf("delivered steer:\n%s", scr)
+	}
 	f.typeText("/steer faster")
 	f.key("enter")
 	if calls := link.callsTo("turn.steer"); len(calls) != 2 || calls[1].params["input"] != "faster" {
 		t.Fatalf("/steer = %+v", calls)
+	}
+	// The turn ended first: the daemon queued the input instead.
+	link.on("turn.steer", func(map[string]any) (any, error) {
+		return map[string]any{"input_id": "inp-3", "outcome": "queued", "queued_turn_id": "q9"}, nil
+	})
+	f.typeText("one more")
+	f.key("alt+s")
+	if !strings.Contains(f.toast(), "queued as the next prompt") {
+		t.Fatalf("queued outcome toast %q", f.toast())
 	}
 	// A failed steer puts the text back.
 	link.on("turn.steer", func(map[string]any) (any, error) { return nil, errors.New("turn ended") })

@@ -10,14 +10,18 @@ import (
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
 	"github.com/sxh-io/sxh/internal/tui/keymap"
 	"github.com/sxh-io/sxh/internal/tui/state"
+	"github.com/sxh-io/sxh/internal/tui/term"
+	"github.com/sxh-io/sxh/internal/tui/theme"
 )
 
 // Queued prompts (COMP-30/31, design §5.6). Enter while a turn runs queues
 // the prompt: in the daemon (turn.submit{queue:true}) when it has a turn
-// queue, else locally (submit.go). Up on an empty composer takes the
-// newest queued prompt back for editing (turn.queue.remove for a daemon
-// turn); Ctrl+X Ctrl+S / Alt+S sends the draft, or the queued prompts, to
-// the running turn now (turn.steer, gated on turn_steer). An Esc
+// queue, else locally (submit.go). Up on an empty composer takes all
+// queued prompts back for editing (turn.queue.remove for daemon turns);
+// Ctrl+X Ctrl+S / Alt+S sends the draft, or the queued prompts, to the
+// running turn now (turn.steer, gated on turn_steer): the input shows as
+// "Sent" until the turn takes it at its next tool round (turn.steered),
+// and becomes a queued turn if the turn ends first. An Esc
 // interrupt cancels only the active turn: queued turns stay queued and run
 // next.
 
@@ -26,6 +30,7 @@ const queuedPlaceholder = "Press up to edit queued messages"
 
 func init() {
 	RegisterKeyHook(takeBackQueued)
+	RegisterLiveRows(func(m *Model, w int) []string { return m.steerLiveRows(w) })
 	RegisterActionHandler(keymap.ComposerSendNow, func(m *Model, _ string) tea.Cmd { return m.sendNow() })
 	RegisterUpdateHook(func(m *Model, _ tea.Msg) tea.Cmd {
 		m.syncQueuePlaceholder()
@@ -186,23 +191,35 @@ func (m *Model) sendNow() tea.Cmd {
 
 // steer calls turn.steer, then removes the queued turns it absorbed.
 func (m *Model) steer(turnID, text string, remove []string) tea.Cmd {
-	link, ctx, sid := m.o.Link, m.ctx, m.s.ID()
+	link, ctx, sid, key := m.o.Link, m.ctx, m.s.ID(), newIdemKey()
 	return func() tea.Msg {
-		var out map[string]any
-		err := link.Call(ctx, "turn.steer", map[string]any{"session_id": sid, "turn_id": turnID, "input": text}, &out)
+		var out steerResult
+		err := link.Call(ctx, "turn.steer", map[string]any{
+			"session_id": sid, "turn_id": turnID, "input": text, "idempotency_key": key,
+		}, &out)
 		if err == nil {
 			for _, id := range remove {
 				var t state.Turn
 				_ = link.Call(ctx, "turn.queue.remove", map[string]any{"session_id": sid, "turn_id": id}, &t)
 			}
 		}
-		return steeredMsg{text: text, err: err, fromDraft: len(remove) == 0}
+		return steeredMsg{text: text, res: out, err: err, fromDraft: len(remove) == 0}
 	}
+}
+
+// steerResult is the turn.steer result: "pending" waits for the turn's
+// next tool round; "queued" means the turn ended first and the input
+// became a queued turn (queued_turn_id).
+type steerResult struct {
+	InputID      string `json:"input_id"`
+	Outcome      string `json:"outcome"`
+	QueuedTurnID string `json:"queued_turn_id"`
 }
 
 // steeredMsg is the turn.steer result.
 type steeredMsg struct {
 	text      string
+	res       steerResult
 	fromDraft bool
 	err       error
 }
@@ -215,8 +232,30 @@ func (m *Model) steered(r steeredMsg) tea.Cmd {
 		m.toasts.Show("send now failed: "+r.err.Error(), m.now, 6*time.Second)
 		return nil
 	}
+	if r.res.Outcome == "queued" {
+		m.toasts.Show("the turn had ended: queued as the next prompt", m.now, 4*time.Second)
+		return nil
+	}
 	m.toasts.Show("sent to the running turn", m.now, 3*time.Second)
 	return nil
+}
+
+// steerLiveRows shows input sent to the running turn until the turn takes
+// it at its next tool round (turn.steered), where the transcript then
+// shows it as a user message.
+func (m *Model) steerLiveRows(w int) []string {
+	ps := m.s.PendingSteers()
+	if len(ps) == 0 {
+		return nil
+	}
+	var out []string
+	for _, p := range ps {
+		for _, l := range term.WrapIndent(term.Sanitize(firstLines(p.Input, 2), term.Prose), w, m.g.Prompt+" ", "  ") {
+			out = append(out, m.th.Render(theme.Subtle, l))
+		}
+		out = append(out, m.th.Render(theme.Subtle, term.Truncate("  "+m.g.Gutter+"  Sent · read after the current step", w)))
+	}
+	return out
 }
 
 // queuedHint is the suffix of the "⎿  Queued" row: how to send now, when
