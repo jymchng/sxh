@@ -1,8 +1,9 @@
 # Protocol: inter-session messaging
 
-Status: **draft** (BE-E2). Storage, framing and target resolution are
-implemented; the method, tool, delivery hook and events are wired after Phase 0
-merges. Names and fields below are the contract the wiring implements.
+Status: **implemented** (BE-E2). Code: `internal/messaging` (framing, target
+resolution), `internal/application/messaging.go` (send, delivery, reads),
+`internal/tools/builtin/send_message.go`, routes in
+`internal/server/routes_messaging.go`; SDK helpers in `pkg/client/agents.go`.
 
 Capability string (`runtime.capabilities.features`): `messaging`.
 
@@ -37,6 +38,7 @@ Table `session_messages` (migration 0011):
 | `state` | `pending` → `delivered`, or `failed` |
 | `wake` | may start a turn on an idle recipient |
 | `idempotency_key` | unique per sender/recipient pair when set |
+| `outcome` | what the send did: `queued`, `started_turn`, `resumed` |
 | `failure` | reason when `failed` |
 | `delivered_turn_id`, `item_id` | where it was delivered |
 | `created_at`, `delivered_at` | |
@@ -59,12 +61,14 @@ Result:
 
 ```json
 {"message_id": "msg_…", "outcome": "queued|started_turn|resumed",
- "to_session_id": "ses_…", "recipient_status": "running|idle|…",
- "queued_messages": 1, "turn_id": "trn_…"}
+ "to_session_id": "ses_…", "to_name": "…", "recipient_status": "running|active|…",
+ "queued_messages": 1, "turn_id": "trn_…", "replayed": false}
 ```
 
-`turn_id` is present when a turn was started. A repeated `idempotency_key`
-returns the first result and stores nothing.
+`turn_id` is present when a turn was started. `recipient_status` is `running`
+when a turn occupies the recipient, else its lowercase session status. A
+repeated `idempotency_key` (same sender and recipient) returns the first
+message id and outcome with `replayed: true` and stores nothing.
 
 Authorization:
 
@@ -78,14 +82,16 @@ Authorization:
 
 `wake` defaults to `false` for the method.
 
-Errors: invalid params (empty or oversized text, unknown key), not found
-(unknown session), conflict with `data.reason` for a refusal (§3.3),
-unauthorized/denied.
+Errors: invalid params (empty or oversized text, missing `to_session_id`),
+not found (unknown session), conflict (`-32002`) with `data: {reason, detail}`
+for a refusal (§3.3), unauthorized/denied. SDK: `client.MessageRefusal(err)`
+returns the reason.
 
 ### 3.2 Tool `send_message`
 
-Effects: `agent`. Allowed without an approval prompt by default (a policy rule
-can still deny the tool by name).
+Effects: `agent`. Offered to every session (unless a definition's `tools`
+allow-list leaves it out). Allowed without an approval prompt by default (a
+policy rule can still deny the tool by name).
 
 ```json
 {"to": "parent | <session id> | <session name>", "text": "…", "wake": true}
@@ -96,8 +102,10 @@ id; an exact session name (case-insensitive) when exactly one addressable
 session has it. Addressable sessions are the sender's **session tree** (its
 root and every descendant: parent, children, siblings) plus the sessions
 allow-listed in the sender's session config key `message_peers`
-(comma-separated session ids, set through `session.configure`). An ambiguous
-name is refused with the candidates listed; nothing is guessed.
+(comma-separated session ids, set through `session.configure`; ids must exist
+and must not be the session itself, at most 64). An ambiguous name is refused
+with the candidates listed; nothing is guessed. Archived sessions are not
+addressable.
 
 `wake` is optional:
 
@@ -106,6 +114,9 @@ name is refused with the candidates listed; nothing is guessed.
 | omitted | a turn starts | **refused** (`target_stopped`) |
 | `true` | a turn starts | a turn starts |
 | `false` | stays queued until its next turn | stays queued |
+
+The method's `wake` defaults to `false` and is never refused for a stopped
+recipient (a human stopped it; a human-driven client may still queue a note).
 
 The tool result text tells the model what happened, and the structured data
 is the same object as the method result:
@@ -126,9 +137,9 @@ it is a conflict error with `data.reason`.
 | `ambiguous_target` | several addressable sessions share the name |
 | `self` | the sender addressed itself |
 | `target_archived` | the recipient is archived |
-| `target_not_accepting` | the recipient is paused or failed |
-| `target_stopped` | (agent senders) the recipient's last turn was stopped by a human and `wake` was not passed |
-| `queue_full` | the recipient already has `messaging.queue_cap` undelivered messages |
+| `target_not_accepting` | the recipient is paused, completed or failed |
+| `target_stopped` | (senders that are sessions) the recipient is a subagent whose last run a human stopped (`agent.cancel` / `turn.cancel`) and `wake` was not passed; cleared when a new run starts |
+| `queue_full` | the recipient already has `agents.message_queue_cap` undelivered messages |
 
 ## 4. What the model sees
 
@@ -163,17 +174,25 @@ with a fixed envelope (providers have no third role):
 
 | Recipient | What happens | Outcome |
 |---|---|---|
-| Turn running | stays `pending`; delivered before the recipient's next model call, i.e. after all tool results of the current round | `queued` |
+| Turn running (or turns queued) | stays `pending`; delivered before the recipient's next model call, i.e. after all tool results of the current round | `queued` |
 | Idle, `wake` | a turn is started (source `message`); the pending messages are delivered at its first model call | `started_turn` (`resumed` for a finished subagent) |
 | Idle, no `wake` | stays `pending`; delivered at the first model call of the recipient's next turn, whoever starts it | `queued` |
-| Turn ends while messages with `wake` are still pending | a follow-up turn is queued so they are not stranded | (already reported `queued`) |
+| Turn completes or fails while messages with `wake` are still pending | a follow-up turn is started so they are not stranded | (already reported `queued`) |
 
 Delivery of one message is one transaction: the row moves `pending →
 delivered` (compare-and-set), the `inbound_message` item is appended and the
-durable `message.delivered` event is written. A message can therefore be
-delivered at most once, including across a crash; an interrupted turn leaves
-undelivered messages `pending` for the next turn. Messages are delivered in
-send order (`created_at`, then id) and are not coalesced.
+durable `message.delivered` and `message.created` (`{item_id, turn_id, type:
+"inbound_message"}`) events are written. A message can therefore be delivered
+at most once, including across a crash; an interrupted turn leaves undelivered
+messages `pending` for the next turn. Messages are delivered in send order
+(`created_at`, then id) and are not coalesced.
+
+Implementation note: delivery runs behind a small interface
+(`DeliverAtBoundary(session, turn) → provider messages`). Until the loop's
+`AtToolRoundBoundary` hook lands (BE-B), it runs as a `BeforeModelCall` hook
+that persists the items and re-inserts them at their position in every later
+request of the turn; a later turn rebuilds them from the stored items. The
+observable contract above is the same for both.
 
 A turn started by a message has this fixed input (a `user_message` item of a
 turn whose `source` is `message`), followed by the `inbound_message` items:
@@ -188,8 +207,12 @@ session with its history and tool set; its `subagent_runs` row goes back to
 `running` (run counter +1) and the parent receives `subagent.started` /
 `subagent.completed` for the new run, as a background run.
 
-After a restart, idle sessions with pending `wake` messages get their turn
-started by the module's recovery step.
+After a restart **no turn starts automatically**: pending messages (with or
+without `wake`) stay pending and are delivered at the recipient's next turn,
+whoever starts it. A client can see them with `session.messages {state:
+"pending"}` and in the `queued_messages` counts.
+
+An archived recipient's pending messages become `failed` (`target_archived`).
 
 ## 6. Events
 
@@ -198,7 +221,7 @@ started by the module's recovery step.
 | `message.sent` (durable) | sender (not written for a client relay) | `{message_id, to_session_id, outcome, preview, wake}` |
 | `message.received` (durable) | recipient | `{message_id, from_session_id, from_label, relation, preview, wake, queued_messages}` |
 | `message.delivered` (durable) | recipient | `{message_id, from_session_id, turn_id, item_id, queued_messages}` |
-| `message.failed` (durable) | recipient | `{message_id, reason}` |
+| `message.failed` (durable) | recipient | `{message_id, reason, queued_messages}` |
 
 `preview` is the first line of the text, at most 120 characters, with control
 characters removed. `queued_messages` is the recipient's undelivered count
@@ -213,18 +236,21 @@ same count, and `session.messages` lists the rows.
 | `session.peers` | `{session_id}` | `{self, parent?, children[], tree[], peers[]}` | observer |
 
 `Message`: `{message_id, from_session_id, from_label, to_session_id, relation,
-text, state, wake, failure?, delivered_turn_id?, item_id?, created_at,
-delivered_at?}`.
+text, state, wake, outcome?, failure?, delivered_turn_id?, item_id?,
+created_at, delivered_at?}`. Newest first; `limit` defaults to 100 (max 500);
+`state` is `pending`, `delivered` or `failed`.
 
 `session.peers` returns the sessions the `send_message` tool of `session_id`
 can address, each as `{session_id, name, relation, kind, status,
-queued_messages, last_activity_at}`. It backs `/peers` and `@` completion.
+description?, queued_messages, last_activity_at}` (`relation` as seen by
+`session_id`; `self` has relation `self`; `status` is the agent status of
+`agents.md` §3.1). It backs `/peers` and `@` completion.
 
 ## 8. Configuration
 
 | Key | Default | Meaning |
 |---|---|---|
-| `messaging.queue_cap` | `50` | undelivered messages per recipient before `queue_full` |
+| `agents.message_queue_cap` | `50` | undelivered messages per recipient before `queue_full` |
 
 Session config key `message_peers` (through `session.configure`):
 comma-separated ids of sessions outside the tree that this session's

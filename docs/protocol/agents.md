@@ -1,9 +1,11 @@
 # Protocol: subagents, agent definitions, session tree, hub data
 
-Status: **draft** (BE-E2). The storage, definition and framing parts are
-implemented; methods, events and tools are wired after Phase 0 merges. Names
-and fields below are the contract the wiring implements; anything that changes
-is updated here in the same commit.
+Status: **implemented** (BE-E2). Code: `internal/application/agents.go`,
+`agents_hub.go` (module glue, registered by `internal/agents/module`),
+`internal/agents` (definitions, tree, overview), `internal/tools/builtin/task.go`,
+routes in `internal/server/routes_agents.go`, `routes_overview.go`,
+`subscribe_all.go`; SDK helpers in `pkg/client/agents.go`. Anything that
+changes is updated here in the same commit.
 
 Capability strings (`runtime.capabilities.features`): `subagents`,
 `background_agents`, `agent_definitions`, `session_tree`, `session_overview`,
@@ -33,7 +35,10 @@ description, type, background flag, status, result preview, run counter.
 ## 2. Tool `task`
 
 Effects: `agent`. Offered to every session whose depth is below
-`agents.max_depth`.
+`agents.max_depth` (a primary session has depth 0). It is allowed without an
+approval prompt by default; a policy rule can deny or ask for it by name. The
+tool has no execution timeout (a foreground call lasts as long as the child
+turn).
 
 ```json
 {
@@ -55,34 +60,48 @@ What happens:
 2. Limits are checked: depth (`agents.max_depth`) and running children of the
    session tree (`agents.max_parallel`). A refused spawn is a tool error that
    states the limit; nothing is created.
-3. A child session is created on the parent's workspace. It inherits the
-   parent's `permission_mode`, `provider`, `model` and `effort`; the definition
-   may override `model` and `permission_mode`, and the call's `model` overrides
-   both. The definition body becomes the child's `system_prompt`, and its
-   `tools` allow-list restricts the tools offered to the child. A definition
-   can never widen what the parent may do: a child's own tool calls go through
-   the same permission engine, with the child's permission mode.
+3. A child session (`kind = "subagent"`, named after `description`) is created
+   on the parent's workspace. It inherits the parent's `permission_mode`,
+   `provider`, `model` and `effort`. The definition's `model` and then the
+   call's `model` override the model. The definition's `permissionMode` may
+   only **narrow** the parent's mode (`plan` is the narrowest, `default` is
+   narrower than any other mode); a widening or unknown mode is ignored and the
+   tool result data carries a `note` saying so. The definition body becomes
+   the child's `system_prompt`. The definition's `tools` allow-list is stored
+   as the child's session config key `agent_tools` (daemon-managed, not
+   settable through `session.configure`) and restricts the tools offered to
+   the child strictly: a tool not in the list is not offered, including
+   `task` and `send_message`. A child's own tool calls go through the same
+   permission engine with the child's permission mode.
 4. Durable `subagent.started` is written in the parent together with the
    `subagent_runs` row, and the child turn is submitted through the normal
-   turn path (`prompt` is the turn input).
+   turn path (`prompt` is the turn input, turn source `subagent`).
 5. **Foreground** (default): the tool call waits for the child turn to end.
    While it waits the parent execution gives its worker slot back, so children
    run even when `workers.max_concurrent` parents are all waiting. The result
    is the child's final text, bounded to 16 KiB with a pointer to the child
    session when cut, plus status and usage.
+   The result text ends with a footer
+   `[subagent session ses_…, status completed, N input tokens, M output tokens, K model calls]`
+   (token counts only when usage was recorded). A child that did not complete
+   gives an error result: `The subagent did not complete (<status>): <error>`.
    **Background** (`run_in_background: true`): the tool returns at once with
    the child session id. When the child turn ends, a completion notice enters
    the parent as a turn input with source `subagent` (§2.2).
 
-Tool result data (`Result.Data`): `{child_session_id, status, background,
-subagent_type, truncated, usage?}`. `usage` is present only when the daemon
-recorded usage for the child.
+Tool result data (`Result.Data`): `{child_session_id, child_turn_id, status,
+background, subagent_type, description, truncated?, usage?, note?}`. `status`
+is `running` for a background start. `usage` is present only when the daemon
+recorded usage for the child turn.
 
 ### 2.1 Cancellation
 
 - Cancelling the parent turn cancels every **foreground** child turn it is
-  waiting on (cascade, recursively). Background children keep running.
-- `agent.cancel` stops one child (§3).
+  waiting on (cascade, recursively). Background children keep running. A
+  cascade records `stopped_by = "parent"` on the child run.
+- `agent.cancel` stops one child (§3). `turn.cancel` on the child's turn has
+  the same effect and is also recorded as a human stop (`stopped_by =
+  "client"`).
 - A cancelled foreground child returns a tool error result with status
   `cancelled`; the parent model continues unless its own turn was cancelled.
 
@@ -103,16 +122,21 @@ Its final report follows.
 
 If the parent is idle, a turn starts with the notice as input; if the parent is
 busy the turn is queued behind the active one (`turn.queued`). One notice per
-run: there is no repeating "still waiting" notice.
+run: there is no repeating "still waiting" notice. No notice is sent for an
+`interrupted` run, nor for a run a human started by typing into the child
+(turn source `user`); the parent still gets `subagent.completed`.
 
 ### 2.3 Restart
 
 After a daemon restart no child is reported `running` unless it is. Core
 recovery marks the turns that were executing `INTERRUPTED`; the agents module
 then finishes the matching `subagent_runs` rows as `interrupted` and writes
-`subagent.completed {status: "interrupted"}` in the parent. It does not start
-turns on its own: resuming is an explicit act (a message with `wake`, or input
-to the child).
+`subagent.completed {status: "interrupted"}` in the parent. The parent's own
+turn (which was waiting on a foreground child) is interrupted by core recovery
+too. **No turn starts automatically** after a restart: no completion notice is
+sent for these runs, and pending messages stay pending until the recipient's
+next turn. Resuming is an explicit act (a message with `wake`, or input to the
+child).
 
 ## 3. Methods
 
@@ -122,10 +146,12 @@ to the child).
 | `agent.cancel` | `{session_id}` (the child) | `{session_id, cancelled: bool, status}` | controller on the child **or** on an ancestor |
 | `agent.definitions.list` | `{session_id}` | `{definitions[], shadowed[], diagnostics[], workspace_trusted, project_skipped}` | observer |
 | `session.overview` | `{workspace_path?, include_archived?}` | `{sessions: OverviewEntry[], generated_at}` | observer |
-| `events.subscribe_all` | `{kinds?: string[]}` | `{subscription_id, kinds[]}` | observer, streaming transports |
-| `events.unsubscribe_all` | `{subscription_id}` | `{unsubscribed: bool}` | observer |
+| `events.subscribe_all` | `{kinds?: string[], buffer?: int}` | `{subscription_id, kinds[]}` | any connection, streaming transports |
+| `events.unsubscribe_all` | `{subscription_id}` | `{unsubscribed: true}` (not found when unknown) | the subscribing connection |
 
-`session.list` accepts `parent_session_id` and `kind` (Phase 0).
+`session.list` accepts `parent_session_id` and `kind` (Phase 0). "observer"
+means the method needs at least the transport's observer role; no session
+attachment is required for read methods.
 
 ### 3.1 `session.tree`
 
@@ -144,17 +170,20 @@ session. `Node`:
   "activity": "running execute_shell",
   "usage": {"input_tokens": 0, "output_tokens": 0, "cache_read_tokens": 0, "cache_write_tokens": 0, "model_calls": 0},
   "subtree_usage": { … },
-  "pending_approvals": 0, "queued_messages": 0,
+  "pending_approvals": 0, "pending_interactions": 0, "queued_messages": 0,
   "created_at": "…", "updated_at": "…",
   "children": [ Node… ]
 }
 ```
 
-`usage` is the sum of the session's durable `usage.recorded` events and is
-**absent** when there are none (never zero as a placeholder). `subtree_usage`
-adds every descendant. `activity` is the live activity text when the daemon has
-one and is otherwise derived from the latest turn status; it is empty for an
-idle session.
+`status` is the agent status: `running` while a turn is active (including
+waiting for approval), else the last run's outcome for a subagent, else
+`idle`. `usage` is the sum of the session's durable `usage.recorded` events
+and is **absent** when there are none (never zero as a placeholder).
+`subtree_usage` adds every descendant that has usage. `activity` is the live
+activity text when the daemon has one (`running execute_shell`, `thinking`,
+`responding`, `waiting for approval: <tool>`) and is otherwise derived from the
+latest turn status; it is empty for an idle session.
 
 ### 3.2 `agent.cancel`
 
@@ -162,7 +191,8 @@ Stops the child's active turn (and, through the cascade, its own foreground
 children). The stop is recorded on the run as `stopped_by = "client"`: a child
 stopped by a human refuses messages from agents until a human sends it input or
 a sender passes `wake` explicitly (see `messaging.md` §3). `cancelled` is false
-when the child had no active turn.
+when the child had no active turn; `status` is then the run status (`completed`,
+`failed`, …), else `running` (cancellation in progress) or `cancelled`.
 
 Errors: not found (unknown session), invalid params (not a subagent session),
 unauthorized/denied (no controller attachment on the child or any ancestor).
@@ -170,10 +200,11 @@ unauthorized/denied (no controller attachment on the child or any ancestor).
 ### 3.3 Authorization on child sessions (attachment inheritance)
 
 A client attached to a session holds the **same role on every subagent
-descendant** of that session, unless it has its own attachment on the
-descendant, in which case the higher of the two applies. Inheritance follows
-`parent_session_id` links of `kind = "subagent"` sessions only (forks are
-independent sessions and inherit nothing).
+descendant** of that session. Inheritance follows `parent_session_id` links of
+`kind = "subagent"` sessions only (forks are independent sessions and inherit
+nothing). It is a fallback: a client's own attachment on the descendant is used
+when it has one; otherwise the highest role it holds on any ancestor in the
+chain applies.
 
 Consequences:
 
@@ -216,8 +247,11 @@ workspace; archived sessions are left out unless `include_archived`.
   interaction (question, plan approval). `children_needing_input` counts
   descendants in that state, so a hub can show a child's approval on the root
   row.
-- `pending_interactions` comes from the interactions module when it is
-  loaded; without it the field is 0.
+- `pending_interactions` counts the session's pending `interactions` rows
+  (written by the interactions module); without that module the field is 0.
+- `status` is the hub status, by priority: `needs_input`, `running`,
+  `queued` (queued turns or a turn in `QUEUED`), `failed` (last turn failed),
+  `interrupted`, `archived`, else `idle`.
 - `usage` / `subtree_usage` follow the same absent-when-unknown rule as the
   tree.
 - `last_activity_at` is the time of the session's newest durable event.
@@ -227,13 +261,17 @@ workspace; archived sessions are left out unless `include_archived`.
 Pushes a filtered stream of **cross-session lifecycle events** over one
 subscription, so a hub updates without one subscription per session. Frames are
 ordinary `event` notifications (`{subscription_id, session_id, kind,
-envelope}`).
+envelope}`, `kind` is always `durable`). It sees every session, so it needs no
+attachment; the event payloads are the lifecycle metadata the per-session
+subscriptions carry (no conversation content). `buffer` sizes the server-side
+queue (default 1024, max 65536).
 
 `kinds` selects event types; entries are exact type names or prefixes ending in
 `.*` (for example `subagent.*`). Without `kinds` the default set is delivered:
 
 ```
 session.created  session.updated  session.archived  session.paused  session.resumed
+session.completed  session.failed
 turn.started  turn.status_changed  turn.queued  turn.completed  turn.failed  turn.cancelled  turn.interrupted
 permission.requested  permission.approved  permission.denied  permission.expired  permission.cancelled
 interaction.*  subagent.*  message.received  message.delivered
@@ -248,12 +286,17 @@ Guarantees and limits:
 - Events of **one session** arrive in sequence order. **No order is defined
   between sessions.**
 - The feed is **live only**: there is no cursor and no replay. It is bounded
-  and may drop events for a slow consumer; a dropped durable frame closes the
-  connection exactly like a per-session subscription does, so loss is never
-  silent. After connecting or reconnecting, a client reads `session.overview`
-  and then applies the feed. Treat the feed as a change signal and the
-  overview as the state: when in doubt, read the overview again.
-- It is refused on non-streaming transports (HTTP without WebSocket).
+  and may drop events for a slow consumer. Loss is never silent: when the
+  server-side queue overflows, the subscription ends with an `events.closed`
+  notification `{subscription_id, global: true, dropped, reason}` (reason
+  starts with `overflow`); the connection stays open. After connecting,
+  reconnecting or an overflow, a client reads `session.overview` and then
+  subscribes again. Treat the feed as a change signal and the overview as the
+  state: when in doubt, read the overview again.
+- It is refused on non-streaming transports (HTTP without WebSocket): invalid
+  params.
+- SDK: `Client.SubscribeAll(ctx, kinds, buffer)` returns a `GlobalStream`
+  (`C`, `Next`, `Err`, `Done`, `Close`).
 
 ## 4. Events
 
@@ -262,13 +305,20 @@ log.
 
 | Event | Payload |
 |---|---|
-| `subagent.started` | `{child_session_id, call_id, turn_id, description, subagent_type, background, model, depth, run}` |
+| `subagent.started` | `{child_session_id, call_id, turn_id, child_turn_id?, description, subagent_type, background, model, depth, run, source}` |
 | `subagent.progress` (ephemeral) | `{child_session_id, activity, tool?, phase?, tokens?}` |
-| `subagent.completed` | `{child_session_id, call_id, status, result_preview, error?, usage?, background, duration_ms, run}` |
-| `subagent.attention` | `{child_session_id, kind, state, approval_id?, interaction_id?, tool?, summary?, via_session_id?}` |
+| `subagent.completed` | `{child_session_id, call_id, child_turn_id, status, result_preview, error?, usage?, background, duration_ms, run}` |
+| `subagent.attention` | `{child_session_id, event, kind, state, approval_id?, interaction_id?, interaction_kind?, tool?, summary?, via_session_id?}` |
 
-- `subagent.started.turn_id` is the parent turn; `run` counts runs of the
-  child (1 for the spawn, +1 for every resume).
+- `subagent.started.turn_id` is the parent turn that spawned the child;
+  `child_turn_id` is the child's turn (present for a resumed run; the spawn's
+  child turn is in `subagent.completed`). `run` counts runs of the child (1
+  for the spawn, +1 for every resume). A resumed run is always reported as
+  `background: true`; `source` is the turn source that started the run
+  (`subagent` for the spawn, `message` for a wake, `user` for typed input).
+- `subagent.progress` is rate-limited to one per child every 250 ms unless
+  the activity text changed. `phase` is the child's `agent.progress` phase,
+  `thinking`, `responding` or `tool_output`.
 - `subagent.progress.tokens` is the child's input+output token total and is
   present only when usage was recorded. `activity` is a short text such as
   `running execute_shell` or `waiting for approval`.
@@ -276,7 +326,9 @@ log.
   `interrupted`. `result_preview` is at most 400 bytes of the final text.
 - `subagent.attention` mirrors a child's approval or interaction into every
   ancestor, so a client subscribed only to the root can prompt and answer.
-  `kind` is `approval` or `interaction`; `state` is `requested` or `resolved`.
+  `kind` is `approval` or `interaction`; `state` is `requested` or `resolved`;
+  `event` is the child event type mirrored (`permission.requested`,
+  `permission.approved`, `interaction.requested`, …).
   `child_session_id` is the session that needs the answer (the id to use with
   `permission.approve`); `via_session_id` is the direct child of the receiving
   session through which it was reached, when that differs. The mirror is
@@ -338,3 +390,8 @@ the list. `shadowed` lists definitions hidden by a higher-precedence one;
 | `agents.max_parallel` | `8` | running children per session tree |
 | `agents.trust_project_definitions` | `false` | fallback trust decision when no `trust` module is loaded |
 | `agents.user_dir` | `""` | override of the user agents directory |
+| `agents.message_queue_cap` | `50` | undelivered messages per recipient (see `messaging.md`) |
+
+Session config keys written by the daemon on a child: `agent_tools` (the
+definition's allow-list, not settable through `session.configure`),
+`system_prompt`, `permission_mode`, `provider`, `model`, `effort`.
