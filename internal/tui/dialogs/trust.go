@@ -148,6 +148,9 @@ func (t *Trust) View(env Env, w, h int) []string {
 		}
 	}
 	if len(loaded) > 0 {
+		if len(warn) > 0 {
+			body = append(body, "")
+		}
 		body = append(body, Indent("Trusting this folder loads "+strings.Join(loaded, ", ")+".", w, 1)...)
 	}
 	body = append(body, "")

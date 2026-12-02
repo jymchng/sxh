@@ -314,10 +314,14 @@ func (p *Plan) View(env Env, w, h int) []string {
 	sel := *p.sel
 	sel.Options = append([]Option(nil), p.sel.Options...)
 	sel.Options[2].Label = label
-	ask = append(ask, sel.View(th, g, w)...)
-	ask = append(ask, "      "+th.Render(theme.Subtle, "shift+tab to approve with this feedback"))
+	opts := sel.View(th, g, w)
+	ask = append(ask, opts...)
+	ask = append(ask, "      "+th.Render(theme.Subtle, term.Truncate("shift+tab to approve with this feedback", max1(w-6))))
+	noticeRows := 0
 	if p.notice != "" {
-		ask = append(ask, Indent(th.Render(theme.Warning, p.notice), w, 1)...)
+		nl := Indent(th.Render(theme.Warning, p.notice), w, 1)
+		noticeRows = len(nl)
+		ask = append(ask, nl...)
 	}
 	hint := "ctrl+g to edit in " + nonEmptyStr(p.o.Editor, "$EDITOR")
 	if path := p.displayPath(); path != "" {
@@ -334,6 +338,18 @@ func (p *Plan) View(env Env, w, h int) []string {
 	}
 	f := Frame{RuleTok: theme.Suggestion, Margin: 1, Hint: term.Truncate(hint, max1(w-1))}
 	fixed := f.Height(0) + len(head) + len(tail) + len(ask)
+	if h > 0 && fixed+1 > h {
+		// Short screen: the options and the hint come first (tui/43);
+		// the plan is one line away with ctrl+g.
+		head = []string{" " + th.RenderMerged("Ready to code?", theme.Suggestion, theme.TextStrong) + th.Render(theme.Subtle, " · sxh's plan:")}
+		tail = nil
+		ask = ask[len(ask)-len(opts)-1-noticeRows:]
+		fixed = f.Height(0) + len(head) + len(ask)
+		if fixed > h && noticeRows == 0 {
+			ask = ask[:len(ask)-1] // drop "shift+tab to approve with this feedback"
+			fixed--
+		}
+	}
 	if h > 0 && fixed+len(body) > h {
 		room := h - fixed
 		if room <= 1 {
