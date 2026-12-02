@@ -1,1 +1,170 @@
-{}
+{
+  "CMD-36": {
+    "impl": "internal/extensions/module/ops.go (hooks.list)",
+    "notes": "Backend for /hooks (hooks.list) done. TUI side pending (TUI-2/TUI-4).",
+    "status": "partial",
+    "tests": "internal/extensions/module/TestHookBlocksToolCall"
+  },
+  "CMD-37": {
+    "impl": "internal/extensions/module/ops.go (skills.list, extensions.reload)",
+    "notes": "Backend for /skills and /reload-skills done. TUI side pending (TUI-2/TUI-4).",
+    "status": "partial",
+    "tests": "internal/extensions/module/TestSkillTool"
+  },
+  "CMD-38": {
+    "impl": "internal/extensions/module/ops.go (plugin.*, extensions.reload)",
+    "notes": "Backend for /plugin and /reload-plugins done (no --force semantics: reload always rescans). TUI side pending (TUI-2/TUI-4).",
+    "status": "partial",
+    "tests": "internal/extensions/module/TestPlugins"
+  },
+  "CMD-39": {
+    "impl": "internal/extensions/module/ops.go (mcp.list, mcp.restart, mcp.set_enabled)",
+    "notes": "Backend for /mcp, reconnect, enable and disable done. TUI side pending (TUI-2/TUI-4).",
+    "status": "partial",
+    "tests": "internal/extensions/module/TestMCPToolThroughAgentLoop, TestMCPProjectServerApproval"
+  },
+  "CMD-46": {
+    "impl": "internal/extensions/module/ops.go (commands.list, commands.render)",
+    "notes": "Backend for custom command files done. TUI side pending (TUI-2/TUI-4).",
+    "status": "partial",
+    "tests": "internal/extensions/module/TestCustomCommands"
+  },
+  "COMP-18": {
+    "impl": "internal/extensions/module/ops.go (mcp.resources, mcp.read_resource); pkg/client ParseMCPMention",
+    "notes": "Daemon: MCP resources with @server:uri mentions, listing and reading. Agent definitions and session handles belong to other areas. TUI side pending (TUI-2/TUI-4).",
+    "status": "partial",
+    "tests": "internal/extensions/module/TestMCPPromptsAndResources"
+  },
+  "EXT-01": {
+    "impl": "internal/hooks; internal/extensions/module/hooks.go",
+    "notes": "Daemon events: PreToolUse, PostToolUse, UserPromptSubmit, Stop, SessionStart (startup/resume), Notification (permission request), PreCompact (exported RunPreCompact; the compaction area must call it). JSON stdin, exit 2 blocks, JSON decision/additionalContext, durable hook.executed. Missing: session end, subagent start/stop, post-compaction, instructions loaded, config change; activity-line progress is TUI.",
+    "status": "partial",
+    "tests": "internal/extensions/module/TestHookBlocksToolCall, TestPromptAndSessionHooks, TestNotificationHook; internal/hooks tests"
+  },
+  "EXT-02": {
+    "impl": "",
+    "notes": "Only command hooks. http/prompt/agent/mcp_tool handlers, async and onFailure are not implemented: each needs its own execution and trust design. Impact: CC hook configs of those types are rejected by validation. Remaining: design per handler type.",
+    "status": "gap",
+    "tests": ""
+  },
+  "EXT-03": {
+    "impl": "internal/extensions/module/ops.go (hooks.list)",
+    "notes": "Daemon: hooks.list returns event, matcher, command, timeout, scope (user/project/plugin) and source file; read-only. TUI side pending (TUI-2/TUI-4).",
+    "status": "partial",
+    "tests": "internal/extensions/module/TestHookBlocksToolCall"
+  },
+  "EXT-04": {
+    "impl": "internal/extensions/skills.go; internal/tools/builtin/skill.go; internal/extensions/module",
+    "notes": "Supported frontmatter: name, description, when_to_use, argument-hint, disable-model-invocation, user-invocable, allowed-tools, model. Skill tool + durable skill.loaded, index in system prompt (16 KiB cap), /name render, rescan within 3 s and extensions.reload. Not supported: effort, context: fork, paths; !`cmd` is left literal (needs an approval flow).",
+    "status": "partial",
+    "tests": "internal/extensions/module/TestSkillTool; internal/extensions tests"
+  },
+  "EXT-05": {
+    "impl": "internal/extensions/module/ops.go (skills.list, extensions.reload)",
+    "notes": "Daemon: skills.list with source, scope and estimated_tokens; extensions.reload. Usage counts are not tracked (skill.loaded events are the raw record). TUI side pending (TUI-2/TUI-4).",
+    "status": "partial",
+    "tests": "internal/extensions/module/TestSkillTool"
+  },
+  "EXT-06": {
+    "impl": "",
+    "notes": "Several skills at the start of one message are not applied together; commands.render renders one name. Remaining: a multi-name render or client-side composition.",
+    "status": "gap",
+    "tests": ""
+  },
+  "EXT-07": {
+    "impl": "internal/extensions/commands.go; internal/extensions/module/ops.go",
+    "notes": "Daemon: .sxh/commands, .claude/commands, user commands; dir:name; frontmatter; commands.list with scope/source; commands.render with $ARGUMENTS and $1..$9; shadowing reported. !`cmd` left literal (shell_expansion flag). TUI side pending (TUI-2/TUI-4).",
+    "status": "partial",
+    "tests": "internal/extensions/module/TestCustomCommands"
+  },
+  "EXT-08": {
+    "impl": "internal/mcp; internal/extensions/module/mcp.go",
+    "notes": "stdio and streamable HTTP; scopes user, project (approval) and plugin; tools mcp__<server>__<tool> with the network effect; resources via mcp.resources/read_resource; approval summary '<server> — <Title> (MCP) args'. Not supported: legacy SSE, OAuth, a separate 'local' scope. Transcript rendering is TUI.",
+    "status": "partial",
+    "tests": "internal/extensions/module/TestMCPToolThroughAgentLoop, TestMCPPromptsAndResources, TestMCPProjectServerApproval; internal/mcp tests"
+  },
+  "EXT-09": {
+    "impl": "internal/extensions/module/ops.go (mcp.list, mcp.restart, mcp.set_enabled)",
+    "notes": "Daemon: servers with scope, source, status, tools, prompts, resources, errors; reconnect; per-workspace enable/disable. No OAuth sign-in. TUI side pending (TUI-2/TUI-4).",
+    "status": "partial",
+    "tests": "internal/extensions/module/TestMCPToolThroughAgentLoop, TestMCPProjectServerApproval"
+  },
+  "EXT-10": {
+    "impl": "internal/mcp/pool.go",
+    "notes": "Live list_changed updates refresh the pool and emit mcp.status_changed. Not implemented: elicitation, channels, deferred tool definitions, auto-backgrounding long calls.",
+    "status": "partial",
+    "tests": "internal/mcp tests (list_changed)"
+  },
+  "EXT-11": {
+    "impl": "internal/extensions/module/ops.go (invocables)",
+    "notes": "Daemon: one name mcp__<server>__<prompt> in commands.list and commands.render, with argument hint. TUI side pending (TUI-2/TUI-4).",
+    "status": "partial",
+    "tests": "internal/extensions/module/TestMCPPromptsAndResources"
+  },
+  "EXT-13": {
+    "impl": "internal/plugins; internal/extensions/module/module.go",
+    "notes": "Plugin dirs with plugin.json; commands, skills, hooks and MCP servers are used; agents, output styles and themes are discovered, validated and listed but not acted on; LSP servers and monitors are not supported. Enable/disable per scope (user, project). Plugin commands use the command path, not the skill path.",
+    "status": "partial",
+    "tests": "internal/extensions/module/TestPlugins, TestProjectPlugin; internal/plugins tests"
+  },
+  "EXT-14": {
+    "impl": "internal/plugins/validate.go; internal/extensions/module/ops.go",
+    "notes": "Daemon: plugin.validate/plugin.list list every component, executable and host (undeclared flagged); enabling needs an admin connection and is bound to the reviewed content digest; plugins never change permission rules. No managed allow-list. TUI side pending (TUI-2/TUI-4).",
+    "status": "partial",
+    "tests": "internal/extensions/module/TestPlugins, TestPluginRoles"
+  },
+  "EXT-15": {
+    "impl": "",
+    "notes": "No plugin install, update or marketplace: installing code from the network is a supply-chain risk and needs a trust design (signing, pinning, update review). Users copy plugins into the plugins directory.",
+    "status": "gap",
+    "tests": ""
+  },
+  "EXT-16": {
+    "impl": "internal/extensions/module/ops.go (plugin.list/enable/disable)",
+    "notes": "Daemon: plugin.list lists every component kind with status (enabled/disabled/changed), problems listed; disable. No update/uninstall (no install). TUI side pending (TUI-2/TUI-4).",
+    "status": "partial",
+    "tests": "internal/extensions/module/TestPlugins"
+  },
+  "EXT-17": {
+    "impl": "internal/extensions/module/ops.go (extensions.reload)",
+    "notes": "extensions.reload applies changes without restart and returns counts (plugins, skills, agents, hooks, MCP servers, output styles, themes). No LSP servers or monitors.",
+    "status": "partial",
+    "tests": "internal/extensions/module/TestPlugins, TestSkillTool"
+  },
+  "EXT-18": {
+    "impl": "internal/extensions/module/ops.go (plugin.validate)",
+    "notes": "RPC plugin.validate lists components, executables and undeclared hosts. No `sxh plugin validate` CLI subcommand: cmd/sxh/main.go is a central switch, so it is not an isolated file; the CLI owner can add one case calling the SDK PluginValidate.",
+    "status": "partial",
+    "tests": "internal/extensions/module/TestPlugins"
+  },
+  "LAUNCH-06": {
+    "impl": "internal/extensions/module/ops.go (extensions.preview)",
+    "notes": "Daemon: extensions.preview lists project hooks (with commands), MCP servers, commands, skills and plugins of an untrusted workspace without running anything, plus runs_code. Pre-approved permission rules and instruction imports belong to other areas (BE-A). TUI side pending (TUI-2/TUI-4).",
+    "status": "partial",
+    "tests": "internal/extensions/module/TestUntrustedWorkspace"
+  },
+  "LAUNCH-08": {
+    "impl": "internal/extensions/module/ops.go (mcp.approve); migration 0013",
+    "notes": "Daemon: durable mcp.server_approval_required, mcp.approve with the three choices (approve, approve all future, continue without), stored per workspace, bound to the definition fingerprint, approver role, survives restart. TUI side pending (TUI-2/TUI-4).",
+    "status": "partial",
+    "tests": "internal/extensions/module/TestMCPProjectServerApproval"
+  },
+  "LAUNCH-10": {
+    "impl": "internal/extensions/module/module.go (session config extensions=off, config extensions.disabled)",
+    "notes": "Session config extensions=off disables custom commands, skills, hooks, MCP and plugins (and their agents/styles/themes); daemon-wide extensions.disabled. Instruction files, memory, keybindings and --restricted belong to other areas. The client flag sets the key after session.create. TUI side pending (TUI-2/TUI-4).",
+    "status": "partial",
+    "tests": "internal/extensions/module/TestExtensionsOff"
+  },
+  "STANCE-09": {
+    "impl": "internal/extensions/module/ops.go (plugin.list); internal/plugins",
+    "notes": "plugin.list/plugin.validate list every component kind sxh knows (command, skill, agent, hook, mcp_server, output_style, theme); sxh has no monitors kind. Uninstall does not exist (no install). TUI side pending (TUI-2/TUI-4).",
+    "status": "partial",
+    "tests": "internal/extensions/module/TestPlugins"
+  },
+  "STANCE-10": {
+    "impl": "internal/extensions/module/ops.go (invocables)",
+    "notes": "Daemon: MCP prompts have exactly one name (mcp__<server>__<prompt>) in commands.list and commands.render; names are unique across commands, skills and prompts (shadowed entries reported). TUI side pending (TUI-2/TUI-4).",
+    "status": "partial",
+    "tests": "internal/extensions/module/TestMCPPromptsAndResources"
+  }
+}

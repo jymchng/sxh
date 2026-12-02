@@ -12,10 +12,10 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | Priority | done | partial | gap | planned | n.a. | total |
 |---|---|---|---|---|---|---|
 | P0 | 0 | 0 | 0 | 80 | 0 | 80 |
-| P1 | 0 | 0 | 0 | 167 | 0 | 167 |
-| P2 | 0 | 0 | 0 | 93 | 0 | 93 |
-| P3 | 0 | 0 | 0 | 49 | 19 | 68 |
-| all | 0 | 0 | 0 | 389 | 19 | 408 |
+| P1 | 0 | 10 | 0 | 157 | 0 | 167 |
+| P2 | 0 | 10 | 0 | 83 | 0 | 93 |
+| P3 | 0 | 5 | 3 | 41 | 19 | 68 |
+| all | 0 | 25 | 3 | 361 | 19 | 408 |
 
 ## 1.1 ARCH — cross-cutting rules
 
@@ -42,11 +42,11 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | LAUNCH-03 | P1 | both | `-n/--name <name>` sets the session title at creation. The title appears in the prompt rule (COMP-34), the pi… | planned |  |  |  |
 | LAUNCH-04 | P1 | both | `--fork-session` combined with `-c`/`-r` opens a fork (new session id, copied history) instead of reusing the… | planned |  |  |  |
 | LAUNCH-05 | P1 | both | Workspace trust dialog. The first interactive launch in an untrusted workspace shows, before any project-scop… | planned |  |  |  |
-| LAUNCH-06 | P1 | both | The trust dialog lists what the folder pre-configures, from a read-only daemon listing of project policy: `⚠ … | planned |  |  |  |
+| LAUNCH-06 | P1 | both | The trust dialog lists what the folder pre-configures, from a read-only daemon listing of project policy: `⚠ … | partial | internal/extensions/module/ops.go (extensions.preview) | internal/extensions/module/TestUntrustedWorkspace | Daemon: extensions.preview lists project hooks (with commands), MCP servers, commands, skills and plugins of an untrusted workspace without running anything, plus runs_code. Pre-approved permission r… |
 | LAUNCH-07 | P1 | CLI | Non-interactive runs (`-p`, non-TTY stdout) show no trust dialog. A workspace's trust-gated project config (p… | planned |  |  |  |
-| LAUNCH-08 | P2 | both | Project MCP server approval. For each new project-declared MCP server, ask: `New MCP server found in this pro… | planned |  |  |  |
+| LAUNCH-08 | P2 | both | Project MCP server approval. For each new project-declared MCP server, ask: `New MCP server found in this pro… | partial | internal/extensions/module/ops.go (mcp.approve); migration 0013 | internal/extensions/module/TestMCPProjectServerApproval | Daemon: durable mcp.server_approval_required, mcp.approve with the three choices (approve, approve all future, continue without), stored per workspace, bound to the definition fingerprint, approver r… |
 | LAUNCH-09 | P1 | both | `--permission-mode <default\\|acceptEdits\\|plan\\|dontAsk\\|bypassPermissions>` starts the session in that mode … | planned |  |  |  |
-| LAUNCH-10 | P2 | both | Safe, bare and restricted modes. `--safe-mode` starts with every customisation disabled: instruction files, s… | planned |  |  |  |
+| LAUNCH-10 | P2 | both | Safe, bare and restricted modes. `--safe-mode` starts with every customisation disabled: instruction files, s… | partial | internal/extensions/module/module.go (session config extensions=off, config extensions.disabled) | internal/extensions/module/TestExtensionsOff | Session config extensions=off disables custom commands, skills, hooks, MCP and plugins (and their agents/styles/themes); daemon-wide extensions.disabled. Instruction files, memory, keybindings and --… |
 | LAUNCH-11 | P2 | both | `-w/--worktree [name]` creates a git worktree workspace for the new session and opens the session there. | planned |  |  |  |
 | LAUNCH-12 | P2 | CLI | `--bg "<prompt>"` creates a background session, submits the prompt, prints the session id and exits without o… | planned |  |  |  |
 | LAUNCH-13 | P2 | TUI | Exit. `/exit`, `/quit`, Ctrl+D twice and Ctrl+C twice detach from the session, never stopping it, restore the… | planned |  |  |  |
@@ -120,7 +120,7 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | COMP-15 | P3 | TUI | `/` completion in the middle of a prompt, with ghost text. | planned |  |  |  |
 | COMP-16 | P3 | TUI | After Tab on a command that takes arguments, a dim argument hint follows the cursor (e.g. `[who]`). | planned |  |  |  |
 | COMP-17 | P0 | both | `@` file mention: a fuzzy list of files and directories (marker `+`) from a daemon workspace listing, matchin… | planned |  |  |  |
-| COMP-18 | P2 | both | Other `@` targets: agent definitions (marker `*` with description; the mention runs or delegates to that agen… | planned |  |  |  |
+| COMP-18 | P2 | both | Other `@` targets: agent definitions (marker `*` with description; the mention runs or delegates to that agen… | partial | internal/extensions/module/ops.go (mcp.resources, mcp.read_resource); pkg/client ParseMCPMention | internal/extensions/module/TestMCPPromptsAndResources | Daemon: MCP resources with @server:uri mentions, listing and reading. Agent definitions and session handles belong to other areas. TUI side pending (TUI-2/TUI-4). |
 | COMP-19 | P1 | both | `!` shell mode: `!` on an empty composer changes the prompt glyph to `!` and the rule colour, and the footer … | planned |  |  |  |
 | COMP-20 | P3 | — | `#` memory quick-add. | n.a. |  |  | removed upstream (CC sends `# …` as an ordinary prompt); sxh offers `/remember` (MEM-14) |
 | COMP-21 | P3 | TUI | `:name:` emoji shortcodes, with a popup after two characters. | planned |  |  |  |
@@ -178,17 +178,17 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | CMD-33 | P2 | TUI | `/statusline` sets up CFG-07 (CC drives this through the agent). | planned |  |  |  |
 | CMD-34 | P2 | both | `/output-style [style]` runs EXT-12. | planned |  |  |  |
 | CMD-35 | P1 | both | `/memory` opens MEM-11; `/init` runs MEM-12. | planned |  |  |  |
-| CMD-36 | P2 | both | `/hooks` opens EXT-03. | planned |  |  |  |
-| CMD-37 | P1 | both | `/skills` and `/reload-skills` run EXT-05. | planned |  |  |  |
-| CMD-38 | P2 | both | `/plugin` and `/reload-plugins [--force]` run EXT-16/EXT-17. | planned |  |  |  |
-| CMD-39 | P1 | both | `/mcp [reconnect\\|enable\\|disable …]` opens EXT-09. | planned |  |  |  |
+| CMD-36 | P2 | both | `/hooks` opens EXT-03. | partial | internal/extensions/module/ops.go (hooks.list) | internal/extensions/module/TestHookBlocksToolCall | Backend for /hooks (hooks.list) done. TUI side pending (TUI-2/TUI-4). |
+| CMD-37 | P1 | both | `/skills` and `/reload-skills` run EXT-05. | partial | internal/extensions/module/ops.go (skills.list, extensions.reload) | internal/extensions/module/TestSkillTool | Backend for /skills and /reload-skills done. TUI side pending (TUI-2/TUI-4). |
+| CMD-38 | P2 | both | `/plugin` and `/reload-plugins [--force]` run EXT-16/EXT-17. | partial | internal/extensions/module/ops.go (plugin.*, extensions.reload) | internal/extensions/module/TestPlugins | Backend for /plugin and /reload-plugins done (no --force semantics: reload always rescans). TUI side pending (TUI-2/TUI-4). |
+| CMD-39 | P1 | both | `/mcp [reconnect\\|enable\\|disable …]` opens EXT-09. | partial | internal/extensions/module/ops.go (mcp.list, mcp.restart, mcp.set_enabled) | internal/extensions/module/TestMCPToolThroughAgentLoop, TestMCPProjectServerApproval | Backend for /mcp, reconnect, enable and disable done. TUI side pending (TUI-2/TUI-4). |
 | CMD-40 | P2 | both | `/sandbox` shows the execution backend and sandbox policy in tabs (CC: `Sandbox`, `Dependencies` with install… | planned |  |  |  |
 | CMD-41 | P2 | both | `/add-dir <path>` adds a working-directory root to the session; `/cd <path>` moves the session's working dire… | planned |  |  |  |
 | CMD-42 | P2 | TUI | `/scroll-speed` opens a dialog for the wheel scroll multiplier and wheel acceleration. (`/color` is COMP-34, … | planned |  |  |  |
 | CMD-43 | P2 | both | Diagnostics commands. `/doctor` checks the daemon connection, versions, terminal capabilities and config vali… | planned |  |  |  |
 | CMD-44 | P3 | daemon | Bundled skills and workflows (`/code-review`, `/review`, `/security-review`, `/simplify`, `/batch`, `/run`, `… | planned |  |  |  |
 | CMD-45 | P3 | — | Account, cloud and product commands: `/login`, `/logout`, `/upgrade`, `/usage-credits`, `/passes`, `/privacy-… | n.a. |  |  | Anthropic account, cloud or product features (sxh's multi-client protocol replaces remote/desktop/mobile) |
-| CMD-46 | P1 | both | Custom command files are covered by EXT-07 (prompt templates with `$ARGUMENTS`). | planned |  |  |  |
+| CMD-46 | P1 | both | Custom command files are covered by EXT-07 (prompt templates with `$ARGUMENTS`). | partial | internal/extensions/module/ops.go (commands.list, commands.render) | internal/extensions/module/TestCustomCommands | Backend for custom command files done. TUI side pending (TUI-2/TUI-4). |
 | CMD-47 | P3 | both | MCP prompts as commands are covered by EXT-11. | planned |  |  |  |
 | CMD-48 | P3 | both | Skill stacking (`/a /b text`, up to six skills at the start of one message) is covered by EXT-06. | planned |  |  |  |
 | CMD-49 | P0 | TUI | Submitting an unknown command prints `● Unknown command: /x` locally, without contacting the model or the dae… | planned |  |  |  |
@@ -442,24 +442,24 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 
 | ID | Pri | Side | Requirement | Status | Implementation | Tests | Notes |
 |---|---|---|---|---|---|---|---|
-| EXT-01 | P2 | daemon | Hook runner (daemon): events at session start/end, prompt submit, pre/post tool use, permission request and n… | planned |  |  |  |
-| EXT-02 | P3 | daemon | Hook handler types `http`, `prompt`, `agent`, `mcp_tool`; `async`; `onFailure`. | planned |  |  |  |
-| EXT-03 | P2 | both | `/hooks`: dialog `Hooks` with `N hooks on M events`; rows labelled `[User]`, `[Project]`, `[Plugin]` with mat… | planned |  |  |  |
-| EXT-04 | P1 | daemon | Skills: `SKILL.md` per directory (`.sxh/skills/<name>/`, with `.claude/skills/` read for compatibility, plus … | planned |  |  |  |
-| EXT-05 | P1 | both | `/skills` lists skills with source, estimated context cost and usage; `/reload-skills` reloads them. | planned |  |  |  |
-| EXT-06 | P3 | daemon | Up to six skills at the start of one message are applied together (`/a /b text`). | planned |  |  |  |
-| EXT-07 | P1 | both | Custom commands: `.sxh/commands/<name>.md` (and `.claude/commands/` for compatibility); a subdirectory become… | planned |  |  |  |
-| EXT-08 | P1 | daemon | MCP client (daemon): stdio, HTTP and SSE transports; scopes user, project (after LAUNCH-08 approval), local a… | planned |  |  |  |
-| EXT-09 | P1 | both | `/mcp`: `MCP servers · N servers`, grouped by scope with source file (`Project MCPs (<path>)`), rows `✔ <name… | planned |  |  |  |
-| EXT-10 | P3 | both | MCP elicitation (a server asks the user for input), channels, live `list_changed` updates, deferred tool defi… | planned |  |  |  |
-| EXT-11 | P3 | both | MCP prompts are slash commands under one name: the menu label, the name Tab inserts and the name that runs ar… | planned |  |  |  |
+| EXT-01 | P2 | daemon | Hook runner (daemon): events at session start/end, prompt submit, pre/post tool use, permission request and n… | partial | internal/hooks; internal/extensions/module/hooks.go | internal/extensions/module/TestHookBlocksToolCall, TestPromptAndSessionHooks, TestNotificationHook; internal/hooks tests | Daemon events: PreToolUse, PostToolUse, UserPromptSubmit, Stop, SessionStart (startup/resume), Notification (permission request), PreCompact (exported RunPreCompact; the compaction area must call it)… |
+| EXT-02 | P3 | daemon | Hook handler types `http`, `prompt`, `agent`, `mcp_tool`; `async`; `onFailure`. | gap |  |  | Only command hooks. http/prompt/agent/mcp_tool handlers, async and onFailure are not implemented: each needs its own execution and trust design. Impact: CC hook configs of those types are rejected by… |
+| EXT-03 | P2 | both | `/hooks`: dialog `Hooks` with `N hooks on M events`; rows labelled `[User]`, `[Project]`, `[Plugin]` with mat… | partial | internal/extensions/module/ops.go (hooks.list) | internal/extensions/module/TestHookBlocksToolCall | Daemon: hooks.list returns event, matcher, command, timeout, scope (user/project/plugin) and source file; read-only. TUI side pending (TUI-2/TUI-4). |
+| EXT-04 | P1 | daemon | Skills: `SKILL.md` per directory (`.sxh/skills/<name>/`, with `.claude/skills/` read for compatibility, plus … | partial | internal/extensions/skills.go; internal/tools/builtin/skill.go; internal/extensions/module | internal/extensions/module/TestSkillTool; internal/extensions tests | Supported frontmatter: name, description, when_to_use, argument-hint, disable-model-invocation, user-invocable, allowed-tools, model. Skill tool + durable skill.loaded, index in system prompt (16 KiB… |
+| EXT-05 | P1 | both | `/skills` lists skills with source, estimated context cost and usage; `/reload-skills` reloads them. | partial | internal/extensions/module/ops.go (skills.list, extensions.reload) | internal/extensions/module/TestSkillTool | Daemon: skills.list with source, scope and estimated_tokens; extensions.reload. Usage counts are not tracked (skill.loaded events are the raw record). TUI side pending (TUI-2/TUI-4). |
+| EXT-06 | P3 | daemon | Up to six skills at the start of one message are applied together (`/a /b text`). | gap |  |  | Several skills at the start of one message are not applied together; commands.render renders one name. Remaining: a multi-name render or client-side composition. |
+| EXT-07 | P1 | both | Custom commands: `.sxh/commands/<name>.md` (and `.claude/commands/` for compatibility); a subdirectory become… | partial | internal/extensions/commands.go; internal/extensions/module/ops.go | internal/extensions/module/TestCustomCommands | Daemon: .sxh/commands, .claude/commands, user commands; dir:name; frontmatter; commands.list with scope/source; commands.render with $ARGUMENTS and $1..$9; shadowing reported. !`cmd` left literal (sh… |
+| EXT-08 | P1 | daemon | MCP client (daemon): stdio, HTTP and SSE transports; scopes user, project (after LAUNCH-08 approval), local a… | partial | internal/mcp; internal/extensions/module/mcp.go | internal/extensions/module/TestMCPToolThroughAgentLoop, TestMCPPromptsAndResources, TestMCPProjectServerApproval; internal/mcp tests | stdio and streamable HTTP; scopes user, project (approval) and plugin; tools mcp__<server>__<tool> with the network effect; resources via mcp.resources/read_resource; approval summary '<server> — <Ti… |
+| EXT-09 | P1 | both | `/mcp`: `MCP servers · N servers`, grouped by scope with source file (`Project MCPs (<path>)`), rows `✔ <name… | partial | internal/extensions/module/ops.go (mcp.list, mcp.restart, mcp.set_enabled) | internal/extensions/module/TestMCPToolThroughAgentLoop, TestMCPProjectServerApproval | Daemon: servers with scope, source, status, tools, prompts, resources, errors; reconnect; per-workspace enable/disable. No OAuth sign-in. TUI side pending (TUI-2/TUI-4). |
+| EXT-10 | P3 | both | MCP elicitation (a server asks the user for input), channels, live `list_changed` updates, deferred tool defi… | partial | internal/mcp/pool.go | internal/mcp tests (list_changed) | Live list_changed updates refresh the pool and emit mcp.status_changed. Not implemented: elicitation, channels, deferred tool definitions, auto-backgrounding long calls. |
+| EXT-11 | P3 | both | MCP prompts are slash commands under one name: the menu label, the name Tab inserts and the name that runs ar… | partial | internal/extensions/module/ops.go (invocables) | internal/extensions/module/TestMCPPromptsAndResources | Daemon: one name mcp__<server>__<prompt> in commands.list and commands.render, with argument hint. TUI side pending (TUI-2/TUI-4). |
 | EXT-12 | P2 | both | Output styles: built-ins (CC: Default, Proactive, Concise, Explanatory, Learning) and custom `.sxh/output-sty… | planned |  |  |  |
-| EXT-13 | P2 | daemon | Plugins: a package directory with a manifest bundling commands, skills, agents, hooks, MCP/LSP servers, monit… | planned |  |  |  |
-| EXT-14 | P1 | both | Plugin supply-chain controls, designed in from the start: before enabling, a trust prompt lists every compone… | planned |  |  |  |
-| EXT-15 | P3 | daemon | Plugin install scopes user/project/local and marketplace files; add, remove, update and uninstall are atomic … | planned |  |  |  |
-| EXT-16 | P2 | both | `/plugin` manager: tabs (Discover, Installed by scope, Marketplaces, Errors), a detail listing **every** comp… | planned |  |  |  |
-| EXT-17 | P3 | both | `/reload-plugins` applies changes without restart and reports `Reloaded: N plugin · N skills · N agents · N h… | planned |  |  |  |
-| EXT-18 | P3 | CLI | `sxh plugin validate <path>` lists provided components and undeclared network hosts. | planned |  |  |  |
+| EXT-13 | P2 | daemon | Plugins: a package directory with a manifest bundling commands, skills, agents, hooks, MCP/LSP servers, monit… | partial | internal/plugins; internal/extensions/module/module.go | internal/extensions/module/TestPlugins, TestProjectPlugin; internal/plugins tests | Plugin dirs with plugin.json; commands, skills, hooks and MCP servers are used; agents, output styles and themes are discovered, validated and listed but not acted on; LSP servers and monitors are no… |
+| EXT-14 | P1 | both | Plugin supply-chain controls, designed in from the start: before enabling, a trust prompt lists every compone… | partial | internal/plugins/validate.go; internal/extensions/module/ops.go | internal/extensions/module/TestPlugins, TestPluginRoles | Daemon: plugin.validate/plugin.list list every component, executable and host (undeclared flagged); enabling needs an admin connection and is bound to the reviewed content digest; plugins never chang… |
+| EXT-15 | P3 | daemon | Plugin install scopes user/project/local and marketplace files; add, remove, update and uninstall are atomic … | gap |  |  | No plugin install, update or marketplace: installing code from the network is a supply-chain risk and needs a trust design (signing, pinning, update review). Users copy plugins into the plugins direc… |
+| EXT-16 | P2 | both | `/plugin` manager: tabs (Discover, Installed by scope, Marketplaces, Errors), a detail listing **every** comp… | partial | internal/extensions/module/ops.go (plugin.list/enable/disable) | internal/extensions/module/TestPlugins | Daemon: plugin.list lists every component kind with status (enabled/disabled/changed), problems listed; disable. No update/uninstall (no install). TUI side pending (TUI-2/TUI-4). |
+| EXT-17 | P3 | both | `/reload-plugins` applies changes without restart and reports `Reloaded: N plugin · N skills · N agents · N h… | partial | internal/extensions/module/ops.go (extensions.reload) | internal/extensions/module/TestPlugins, TestSkillTool | extensions.reload applies changes without restart and returns counts (plugins, skills, agents, hooks, MCP servers, output styles, themes). No LSP servers or monitors. |
+| EXT-18 | P3 | CLI | `sxh plugin validate <path>` lists provided components and undeclared network hosts. | partial | internal/extensions/module/ops.go (plugin.validate) | internal/extensions/module/TestPlugins | RPC plugin.validate lists components, executables and undeclared hosts. No `sxh plugin validate` CLI subcommand: cmd/sxh/main.go is a central switch, so it is not an isolated file; the CLI owner can … |
 | EXT-19 | P3 | CLI | `--plugin-dir <dir>` loads a plugin for one session without installing it. | planned |  |  |  |
 | EXT-20 | P3 | TUI | UI mods (bands above the prompt, panes, toasts from plugin code). | planned |  |  |  |
 | EXT-21 | P3 | both | IDE integration (selection context, diagnostics, diff in the IDE). | planned |  |  |  |
@@ -517,8 +517,8 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | STANCE-06 | P2 | TUI | Reserved or invalid key bindings are reported in the help overlay and the status log. | planned |  |  |  |
 | STANCE-07 | P0 | both | Unavailable commands are listed dimmed with the missing capability, not hidden and not failing on use. | planned |  |  |  |
 | STANCE-08 | P1 | both | `/diff` shows untracked (new) files as additions with their content, badged `untracked`. | planned |  |  |  |
-| STANCE-09 | P2 | both | `/plugin` detail lists every component kind (monitors and output styles included), and uninstall deletes the … | planned |  |  |  |
-| STANCE-10 | P3 | both | An MCP prompt has one command name everywhere: menu label, Tab insertion and accepted name. | planned |  |  |  |
+| STANCE-09 | P2 | both | `/plugin` detail lists every component kind (monitors and output styles included), and uninstall deletes the … | partial | internal/extensions/module/ops.go (plugin.list); internal/plugins | internal/extensions/module/TestPlugins | plugin.list/plugin.validate list every component kind sxh knows (command, skill, agent, hook, mcp_server, output_style, theme); sxh has no monitors kind. Uninstall does not exist (no install). TUI si… |
+| STANCE-10 | P3 | both | An MCP prompt has one command name everywhere: menu label, Tab insertion and accepted name. | partial | internal/extensions/module/ops.go (invocables) | internal/extensions/module/TestMCPPromptsAndResources | Daemon: MCP prompts have exactly one name (mcp__<server>__<prompt>) in commands.list and commands.render; names are unique across commands, skills and prompts (shadowed entries reported). TUI side pe… |
 | STANCE-11 | P0 | daemon | Plan mode is enforced by the application (daemon policy), with no model-based gate on subagent calls. | planned |  |  |  |
 | STANCE-12 | P0 | both | No auto-mode classifier is built now. The mode cycle is `default → acceptEdits → plan`, and no prompt offers … | planned |  |  |  |
 | STANCE-13 | P1 | TUI | The rewind list holds only turns that carry a prompt or changed something; slash commands are not rows. | planned |  |  |  |
