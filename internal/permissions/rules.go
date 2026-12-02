@@ -44,6 +44,9 @@ type PolicyRule struct {
 	ToolPattern     string
 	ResourcePattern string
 	Effect          Effect
+	// ToolEffects, when set, restricts the rule to tools declaring at
+	// least one of these effect classes (configuration rules only).
+	ToolEffects []string
 }
 
 // ValidateRule checks the patterns and the effect of a rule.
@@ -251,6 +254,15 @@ func matchCommand(pattern, cmd string) bool {
 func ruleMatches(r PolicyRule, q Query) bool {
 	if ok, err := path.Match(r.ToolPattern, q.Tool); err != nil || !ok {
 		return false
+	}
+	if len(r.ToolEffects) > 0 {
+		hit := false
+		for _, e := range r.ToolEffects {
+			hit = hit || hasClass(q.Effects, e)
+		}
+		if !hit {
+			return false
+		}
 	}
 	if r.ResourcePattern == "" || r.ResourcePattern == "*" {
 		return true
@@ -556,7 +568,8 @@ func (e *Engine) PolicyRules() []PolicyRule {
 	rules := e.Rules()
 	out := make([]PolicyRule, 0, len(rules))
 	for i, r := range rules {
-		out = append(out, PolicyRule{ID: ConfigRuleID(i), Source: SourceConfig, ToolPattern: r.Pattern, Effect: r.Effect})
+		out = append(out, PolicyRule{ID: ConfigRuleID(i), Source: SourceConfig, ToolPattern: r.Pattern,
+			ResourcePattern: r.Resource, Effect: r.Effect, ToolEffects: r.ToolEffects})
 	}
 	return out
 }

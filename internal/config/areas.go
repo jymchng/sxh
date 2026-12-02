@@ -17,7 +17,11 @@ type MCP struct{}
 type Agents struct{}
 
 // Workspace configures workspace trust and file listing.
-type Workspace struct{}
+type Workspace struct {
+	// RequireTrust makes session.create fail with error -32006 on a
+	// workspace no trust decision covers (see workspace.trust.set).
+	RequireTrust bool `json:"require_trust,omitempty"`
+}
 
 // Debug configures development-only switches (for example the
 // debug.fake.script RPC). Never enable in production.

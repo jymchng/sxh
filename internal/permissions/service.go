@@ -44,6 +44,11 @@ type Service struct {
 	waiters  map[string]chan decision
 	mu       sync.Mutex
 	shutdown atomic.Bool
+	// defaultMode is the mode of sessions without one (config
+	// permissions.default_mode); home is the user's home directory
+	// (critical-path checks).
+	defaultMode Mode
+	home        string
 }
 
 // EventSink publishes durable and ephemeral events (satisfied by the
@@ -62,12 +67,14 @@ func NewService(engine *Engine, db *sqlite.DB, repos *sqlite.Repos, sink EventSi
 		ttl = 5 * time.Minute
 	}
 	return &Service{
-		engine:  engine,
-		db:      db,
-		repos:   repos,
-		broker:  sink,
-		ttl:     ttl,
-		waiters: map[string]chan decision{},
+		engine:      engine,
+		db:          db,
+		repos:       repos,
+		broker:      sink,
+		ttl:         ttl,
+		waiters:     map[string]chan decision{},
+		defaultMode: ModeDefault,
+		home:        homeDir(),
 	}
 }
 
@@ -99,12 +106,16 @@ func (s *Service) wake() {
 // decision, the timeout (EXPIRED) or the requesting execution's
 // cancellation (CANCELLED).
 func (s *Service) Check(ctx context.Context, req tools.CheckRequest) (bool, string, error) {
-	d := s.engine.Evaluate(req.Tool, req.Resource)
-	switch d.Effect {
+	q, v, err := s.evaluate(ctx, req)
+	if err != nil {
+		return false, "", err
+	}
+	switch v.Effect {
 	case Allow:
-		return true, d.Reason, nil
+		return true, v.Reason, nil
 	case Deny:
-		return false, d.Reason, nil
+		s.recordBlocked(ctx, req, q, v)
+		return false, v.Reason, nil
 	}
 
 	p := permission.NewRequest(req.SessionID, req.TurnID, req.Tool, req.Operation, req.Resource, req.RequestedBy, s.ttl)
@@ -113,18 +124,18 @@ func (s *Service) Check(ctx context.Context, req tools.CheckRequest) (bool, stri
 	if len(req.Input) > 0 && json.Valid(req.Input) {
 		p.Input = append(json.RawMessage(nil), req.Input...)
 	}
-	effects := make([]string, 0, len(req.Effects))
-	for _, e := range req.Effects {
-		effects = append(effects, string(e))
-	}
+	detail := promptDetail(p.ID, q, v)
 	if err := s.db.WithTx(ctx, func(tx *sqlite.Tx) error {
 		if err := s.repos.Approvals.InsertTx(ctx, tx, p); err != nil {
+			return err
+		}
+		if err := (sqlite.ApprovalDetailRepo{}).PutTx(ctx, tx, detail); err != nil {
 			return err
 		}
 		_, err := s.repos.Events.AppendTx(ctx, tx, req.SessionID, events.NewEvent{
 			Type:    event.PermissionRequested,
 			Version: 1,
-			Payload: requestedPayload(p, effects),
+			Payload: requestedPayload(p, detail),
 		})
 		return err
 	}); err != nil {
@@ -134,7 +145,7 @@ func (s *Service) Check(ctx context.Context, req tools.CheckRequest) (bool, stri
 	if s.broker != nil {
 		s.broker.Ephemeral(ctx, req.SessionID, event.AgentProgress, map[string]any{
 			"phase": "awaiting_approval", "approval_id": p.ID, "tool": req.Tool,
-			"call_id": req.CallID, "summary": req.Summary,
+			"call_id": req.CallID, "summary": req.Summary, "title": detail.Title, "risk": detail.Risk,
 		})
 	}
 
@@ -242,11 +253,53 @@ func (s *Service) resolveSystem(ctx context.Context, approvalID string, to permi
 	return p, resolved, nil
 }
 
-// Decide records an authorised decision (approved=true/false), persists it
-// durably, publishes the lifecycle event and wakes a waiting execution if
-// one is attached to this daemon instance. Deciding a non-pending approval
-// fails with ErrAlreadyResolved (duplicate decisions are rejected).
+// Decide records an authorised decision (approved=true/false) with scope
+// "once". See DecideWith.
 func (s *Service) Decide(ctx context.Context, approvalID, resolvedBy string, approved bool, note string) (*permission.Request, error) {
+	return s.DecideWith(ctx, approvalID, resolvedBy, DecideOptions{Approved: approved, Note: note})
+}
+
+// DecideOptions describes an authorised decision.
+type DecideOptions struct {
+	Approved bool
+	Note     string
+	// Scope is once (default), session or workspace. Session and
+	// workspace also create a grant, in the decision's transaction.
+	Scope string
+	// Rule is the grant's rule; nil selects the rule the daemon offered
+	// for the scope with the request.
+	Rule *RuleSpec
+	// ThenMode is recorded in the approval's "applied" object; the mode
+	// change itself is performed by InTx (the application owns session
+	// configuration).
+	ThenMode string
+	// InTx runs inside the decision's transaction, after the approval and
+	// the grant were written; an error rolls everything back.
+	InTx func(ctx context.Context, tx *sqlite.Tx, p *permission.Request) error
+}
+
+// ErrInvalidDecision marks a decision whose scope, rule or mode cannot
+// be applied to the approval.
+var ErrInvalidDecision = errors.New("permissions: invalid decision")
+
+// DecideWith records an authorised decision, persists it durably together
+// with the grant it creates (scope session|workspace) and whatever InTx
+// writes, publishes the lifecycle events and wakes a waiting execution if
+// one is attached to this daemon instance. Deciding a non-pending approval
+// fails with ErrAlreadyResolved (the first decision wins).
+func (s *Service) DecideWith(ctx context.Context, approvalID, resolvedBy string, o DecideOptions) (*permission.Request, error) {
+	scope := o.Scope
+	if scope == "" {
+		scope = ScopeOnce
+	}
+	switch scope {
+	case ScopeOnce, ScopeSession, ScopeWorkspace:
+	default:
+		return nil, fmt.Errorf("%w: scope must be once, session or workspace", ErrInvalidDecision)
+	}
+	if !o.Approved && (scope != ScopeOnce || o.Rule != nil || o.ThenMode != "") {
+		return nil, fmt.Errorf("%w: scope, rule and then_mode apply to approvals only", ErrInvalidDecision)
+	}
 	var p *permission.Request
 	err := s.db.WithTx(ctx, func(tx *sqlite.Tx) (err error) {
 		p, err = s.repos.Approvals.GetTx(ctx, tx, approvalID)
@@ -254,21 +307,42 @@ func (s *Service) Decide(ctx context.Context, approvalID, resolvedBy string, app
 			return err
 		}
 		state := permission.Denied
-		if approved {
+		if o.Approved {
 			state = permission.Approved
 		}
-		if err := p.Resolve(state, resolvedBy, note); err != nil {
+		if err := p.Resolve(state, resolvedBy, o.Note); err != nil {
 			return fmt.Errorf("%w: %v", ErrAlreadyResolved, err)
 		}
 		if err := s.repos.Approvals.UpdateTx(ctx, tx, p); err != nil {
 			return err
 		}
+		applied := map[string]any{"scope": scope}
+		if scope != ScopeOnce {
+			g, err := s.grantForDecisionTx(ctx, tx, p, scope, o.Rule, resolvedBy)
+			if err != nil {
+				return err
+			}
+			applied["grant_id"] = g.ID
+			applied["rule"] = RuleSpec{ToolPattern: g.ToolPattern, ResourcePattern: g.ResourcePattern}
+		}
+		if o.ThenMode != "" {
+			applied["then_mode"] = o.ThenMode
+		}
+		appliedRaw := marshal(applied)
+		if err := (sqlite.ApprovalDetailRepo{}).SetAppliedTx(ctx, tx, p.ID, appliedRaw); err != nil {
+			return err
+		}
+		if o.InTx != nil {
+			if err := o.InTx(ctx, tx, p); err != nil {
+				return err
+			}
+		}
 		typ := event.PermissionDenied
-		if approved {
+		if o.Approved {
 			typ = event.PermissionApproved
 		}
 		_, err = s.repos.Events.AppendTx(ctx, tx, p.SessionID, events.NewEvent{
-			Type: typ, Version: 1, Payload: resolutionPayload(p, nil),
+			Type: typ, Version: 1, Payload: resolutionPayload(p, map[string]any{"applied": appliedRaw}),
 		})
 		return err
 	})
@@ -280,9 +354,9 @@ func (s *Service) Decide(ctx context.Context, approvalID, resolvedBy string, app
 	}
 	s.wake()
 
-	dec := decision{approved: approved, reason: "decided by " + resolvedBy}
-	if note != "" {
-		dec.reason += ": " + note
+	dec := decision{approved: o.Approved, reason: "decided by " + resolvedBy}
+	if o.Note != "" {
+		dec.reason += ": " + o.Note
 	}
 	s.notifyWaiter(approvalID, dec)
 	return p, nil
@@ -412,15 +486,18 @@ func basePayload(p *permission.Request) map[string]any {
 }
 
 // requestedPayload is the permission.requested payload (B9): it carries
-// the raw tool input and the tool's declared effects so an approver can
-// see exactly what is being approved.
-func requestedPayload(p *permission.Request, effects []string) json.RawMessage {
+// the raw tool input and the prompt details (title, risk, reason, the
+// tool's effects, the grant options offered) so an approver can see
+// exactly what is being approved and how it may be answered.
+func requestedPayload(p *permission.Request, d *sqlite.ApprovalDetail) json.RawMessage {
 	m := basePayload(p)
 	m["input"] = p.InputOrEmpty()
-	if effects == nil {
-		effects = []string{}
-	}
-	m["effects"] = effects
+	m["effects"] = d.Effects
+	m["title"] = d.Title
+	m["risk"] = d.Risk
+	m["reason"] = d.Reason
+	m["grant_options"] = d.GrantOptions
+	m["then_modes"] = ThenModes(p.Tool, d)
 	return marshal(m)
 }
 

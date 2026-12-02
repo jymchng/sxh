@@ -38,6 +38,11 @@ type Decision struct {
 type Rule struct {
 	Pattern string
 	Effect  Effect
+	// Resource optionally narrows the rule to matching resources (see
+	// PolicyRule.ResourcePattern); ToolEffects to tools declaring one of
+	// these effect classes.
+	Resource    string
+	ToolEffects []string
 }
 
 // ErrBadPattern is returned for invalid glob patterns.
@@ -123,11 +128,22 @@ func NewEngine(cfg config.Permissions) (*Engine, error) {
 		if err != nil {
 			return nil, fmt.Errorf("permissions: rule %d: %w", i, err)
 		}
-		for _, pattern := range rc.Tools {
+		tools := rc.Tools
+		if len(tools) == 0 && len(rc.Effects) > 0 {
+			tools = []string{"*"} // selected by effect only
+		}
+		resources := rc.Resources
+		if len(resources) == 0 {
+			resources = []string{""}
+		}
+		for _, pattern := range tools {
 			if _, err := path.Match(pattern, "probe"); err != nil {
 				return nil, fmt.Errorf("permissions: rule %d pattern %q: %w", i, pattern, ErrBadPattern)
 			}
-			e.rules = append(e.rules, Rule{Pattern: pattern, Effect: eff})
+			for _, res := range resources {
+				e.rules = append(e.rules, Rule{Pattern: pattern, Effect: eff, Resource: res,
+					ToolEffects: append([]string(nil), rc.Effects...)})
+			}
 		}
 	}
 	return e, nil
@@ -138,19 +154,25 @@ func NewEngine(cfg config.Permissions) (*Engine, error) {
 func DefaultEngine() *Engine {
 	e, _ := NewEngine(config.Permissions{
 		DefaultEffect: "allow",
-		Rules:         []config.RuleConfig{{Tools: []string{"execute_shell"}, Effect: "ask"}},
+		Rules:         config.DefaultPermissionRules(),
 	})
 	return e
 }
 
-// Evaluate classifies a tool execution: the most specific matching rule
-// wins, ties go to the most restrictive effect (see Engine).
+// Evaluate classifies a tool execution by tool name only: the most
+// specific matching rule wins, ties go to the most restrictive effect (see
+// Engine). Rules scoped by resource or tool effect are skipped here; the
+// service evaluates the full policy (modes, grants, resources, effects)
+// with the package-level Evaluate.
 func (e *Engine) Evaluate(tool, resource string) Decision {
 	var best *Rule
 	var bestExact bool
 	var bestLit, bestRestr int
 	for i := range e.rules {
 		r := &e.rules[i]
+		if r.Resource != "" || len(r.ToolEffects) > 0 {
+			continue // resource- and effect-scoped rules need the full policy (see Evaluate in rules.go)
+		}
 		if ok, err := path.Match(r.Pattern, tool); err != nil || !ok {
 			continue
 		}

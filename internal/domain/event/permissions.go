@@ -10,4 +10,9 @@ const (
 	// PermissionGrantRemoved reports a removed grant. Payload: the
 	// grant_added fields plus removed_by.
 	PermissionGrantRemoved = "permission.grant_removed"
+	// PermissionBlocked reports a tool call the policy denied without
+	// asking (deny rule, plan mode, dontAsk). Payload: {session_id,
+	// turn_id, call_id, tool, resource, summary, title, reason, source,
+	// rule_id, mode, risk, effects}.
+	PermissionBlocked = "permission.blocked"
 )
