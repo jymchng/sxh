@@ -1,0 +1,260 @@
+package app
+
+import (
+	"regexp"
+	"strings"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+
+	"github.com/sxh-io/sxh/internal/tui/commands"
+	"github.com/sxh-io/sxh/internal/tui/daemonlink"
+	"github.com/sxh-io/sxh/internal/tui/dialogs/modelpick"
+	"github.com/sxh-io/sxh/internal/tui/keymap"
+	"github.com/sxh-io/sxh/internal/tui/state"
+)
+
+// /model, /effort, Alt+P and the ultrathink keyword (CMD-06, CMD-07,
+// HEAD-14). Data: model.list (BE-C); switching: session.configure
+// {provider, model, effort}, which applies from the next model call.
+
+// modelList is the model.list result (BE-C dto.ModelListResult).
+type modelList struct {
+	Default struct {
+		Provider string `json:"provider"`
+		Model    string `json:"model"`
+	} `json:"default"`
+	Models       []state.ModelInfo `json:"models"`
+	EffortLevels []string          `json:"effort_levels"`
+	Session      *struct {
+		Provider string `json:"provider"`
+		Model    string `json:"model"`
+		Effort   string `json:"effort"`
+	} `json:"session"`
+}
+
+func init() {
+	commands.Register(&commands.Command{
+		Name: "model", ArgHint: "[provider/]model [effort]",
+		Description: "Switch the model for this session (applies from the next turn)",
+		Gate:        string(daemonlink.GateModelSwitch),
+		Run: func(h commands.Host, args string) tea.Cmd {
+			m := modelOf(h)
+			if m == nil {
+				return nil
+			}
+			if strings.TrimSpace(args) == "" {
+				return m.openModelPicker()
+			}
+			return m.switchModelArgs(args)
+		},
+	})
+	commands.Register(&commands.Command{
+		Name: "effort", ArgHint: "[level|auto]",
+		Description: "Set how hard the model thinks in this session",
+		Gate:        string(daemonlink.GateSessionConfigure),
+		Run: func(h commands.Host, args string) tea.Cmd {
+			m := modelOf(h)
+			if m == nil {
+				return nil
+			}
+			args = strings.ToLower(strings.TrimSpace(args))
+			if args == "" {
+				return m.openEffort()
+			}
+			if args == "auto" || args == "default" {
+				args = ""
+			}
+			return m.configure(map[string]any{"effort": args}, effortDone(args))
+		},
+	})
+	RegisterActionHandler(keymap.AppModelPicker, func(m *Model, _ string) tea.Cmd {
+		if !m.gate(string(daemonlink.GateModelSwitch)) {
+			return m.unavailable("switching models", string(daemonlink.GateModelSwitch))
+		}
+		if m.dlg.Top() != nil && m.dlg.Top().Modal() {
+			return nil
+		}
+		return m.openModelPicker()
+	})
+	RegisterMsgHandler(func(msg tea.Msg) MsgHandler {
+		if _, ok := msg.(modelpick.Chosen); !ok {
+			return nil
+		}
+		return func(m *Model, msg tea.Msg) tea.Cmd { return m.applyModelChoice(msg.(modelpick.Chosen)) }
+	})
+	// The catalogue feeds the footer's ctx N% (context window per model).
+	RegisterAttachHook(func(m *Model) tea.Cmd {
+		if !m.gate(string(daemonlink.GateModelSwitch)) {
+			return nil
+		}
+		return m.loadModels(nil)
+	})
+	RegisterSubmitHook(ultrathink)
+}
+
+// loadModels fetches model.list for the session, stores the catalogue and
+// runs then with the result.
+func (m *Model) loadModels(then func(m *Model, l modelList) tea.Cmd) tea.Cmd {
+	return call(m, "model.list", map[string]any{"session_id": m.sid()}, func(m *Model, l modelList, err error) tea.Cmd {
+		if err != nil {
+			if then != nil {
+				return m.failed("model.list", err)
+			}
+			return nil
+		}
+		p, mod := l.Default.Provider, l.Default.Model
+		if l.Session != nil && l.Session.Model != "" {
+			p, mod = l.Session.Provider, l.Session.Model
+		}
+		state.SetModelCatalog(m.s, l.Models, p, mod)
+		if then != nil {
+			return then(m, l)
+		}
+		return nil
+	})
+}
+
+func (m *Model) openModelPicker() tea.Cmd {
+	return m.loadModels(func(m *Model, l modelList) tea.Cmd {
+		provider, model := state.EffectiveModel(m.s)
+		effort := state.Effort(m.s)
+		if l.Session != nil {
+			if l.Session.Model != "" {
+				provider, model = l.Session.Provider, l.Session.Model
+			}
+			effort = l.Session.Effort
+		}
+		return m.Push(modelpick.New(l.Models, provider, model, effort, l.EffortLevels))
+	})
+}
+
+func (m *Model) openEffort() tea.Cmd {
+	current := state.Effort(m.s)
+	open := func(m *Model, levels []string, model string) tea.Cmd {
+		if len(levels) == 0 {
+			m.toast("sxhd reports no effort levels for this model", 4*time.Second)
+			return nil
+		}
+		return m.Push(modelpick.NewEffort(levels, current, model))
+	}
+	if m.gate(string(daemonlink.GateModelSwitch)) {
+		return m.loadModels(func(m *Model, l modelList) tea.Cmd {
+			p, name := state.EffectiveModel(m.s)
+			if l.Session != nil {
+				current = l.Session.Effort
+			}
+			if info, ok := state.FindModel(l.Models, p, name); ok {
+				if !info.SupportsEffort {
+					m.toast(name+" does not support effort levels", 4*time.Second)
+					return nil
+				}
+				if len(info.EffortLevels) > 0 {
+					return open(m, info.EffortLevels, name)
+				}
+			}
+			return open(m, l.EffortLevels, name)
+		})
+	}
+	// Older daemons list their effort levels in runtime.capabilities.
+	return call(m, "runtime.capabilities", nil, func(m *Model, c struct {
+		EffortLevels []string `json:"effort_levels"`
+	}, err error) tea.Cmd {
+		if err != nil {
+			return m.failed("runtime.capabilities", err)
+		}
+		_, name := state.EffectiveModel(m.s)
+		return open(m, c.EffortLevels, name)
+	})
+}
+
+// switchModelArgs handles `/model [provider/]model [effort]`.
+func (m *Model) switchModelArgs(args string) tea.Cmd {
+	f := strings.Fields(args)
+	changes := map[string]any{}
+	name := f[0]
+	if p, mod, ok := strings.Cut(name, "/"); ok && p != "" && mod != "" {
+		changes["provider"] = p
+		name = mod
+	}
+	changes["model"] = name
+	if len(f) > 1 {
+		e := strings.ToLower(f[1])
+		if e == "auto" || e == "default" {
+			e = ""
+		}
+		changes["effort"] = e
+	}
+	return m.configure(changes, func(m *Model) {
+		m.toast("Set model to "+name+" · applies from the next turn", 5*time.Second)
+	})
+}
+
+func (m *Model) applyModelChoice(c modelpick.Chosen) tea.Cmd {
+	changes := map[string]any{}
+	if c.ModelChanged {
+		changes["provider"] = c.Provider
+		changes["model"] = c.Model
+	}
+	if c.EffortChanged {
+		changes["effort"] = c.Effort
+	}
+	return m.configure(changes, func(m *Model) {
+		switch {
+		case c.ModelChanged && c.EffortChanged:
+			m.toast("Set model to "+c.Model+" with "+effortWord(c.Effort)+" effort · applies from the next turn", 5*time.Second)
+		case c.ModelChanged:
+			m.toast("Set model to "+c.Model+" · applies from the next turn", 5*time.Second)
+		default:
+			effortDone(c.Effort)(m)
+		}
+	})
+}
+
+func effortWord(e string) string { return strings.ToLower(modelpick.EffortLabel(e)) }
+
+func effortDone(e string) func(m *Model) {
+	return func(m *Model) {
+		m.toast("Set effort to "+effortWord(e)+" · applies from the next turn", 5*time.Second)
+	}
+}
+
+// configure sends session.configure; the mirror follows from the
+// session.config_changed event.
+func (m *Model) configure(changes map[string]any, done func(m *Model)) tea.Cmd {
+	if len(changes) == 0 {
+		return nil
+	}
+	if !m.gate(string(daemonlink.GateSessionConfigure)) {
+		return m.unavailable("changing the session configuration", string(daemonlink.GateSessionConfigure))
+	}
+	link, ctx, sid := m.o.Link, m.ctx, m.sid()
+	return func() tea.Msg {
+		_, err := link.Configure(ctx, sid, changes)
+		return later(func(m *Model) tea.Cmd {
+			if err != nil {
+				return m.failed("session.configure", err)
+			}
+			if done != nil {
+				done(m)
+			}
+			return nil
+		})
+	}
+}
+
+// ultrathinkRe matches the keyword as a word, case-insensitively.
+var ultrathinkRe = regexp.MustCompile(`(?i)(^|[^\pL\pN_])ultrathink($|[^\pL\pN_])`)
+
+// ultrathink maps the keyword to a per-turn effort of max (HEAD-14) when
+// the daemon accepts a per-turn effort on turn.submit.
+func ultrathink(m *Model, text string, o *daemonlink.SubmitOptions) {
+	if o.Effort != "" || !ultrathinkRe.MatchString(text) {
+		return
+	}
+	if !m.gate(string(daemonlink.GateTurnEffort)) {
+		return
+	}
+	o.Effort = "max"
+	m.toast("ultrathink · max effort for this turn", 3*time.Second)
+}

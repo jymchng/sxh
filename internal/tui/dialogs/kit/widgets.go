@@ -1,0 +1,332 @@
+package kit
+
+import (
+	"strings"
+
+	tea "charm.land/bubbletea/v2"
+
+	"github.com/sxh-io/sxh/internal/tui/dialogs"
+	"github.com/sxh-io/sxh/internal/tui/keymap"
+	"github.com/sxh-io/sxh/internal/tui/state"
+	"github.com/sxh-io/sxh/internal/tui/term"
+	"github.com/sxh-io/sxh/internal/tui/theme"
+)
+
+// SearchBox is the rounded search field of pickers (`│ ⌕ Search… │`).
+type SearchBox struct {
+	Query       string
+	Placeholder string // default "Search…"
+}
+
+// Type appends sanitised text.
+func (b *SearchBox) Type(s string) { b.Query += term.Sanitize(s, term.Inline) }
+
+// Backspace deletes the last rune; it reports whether anything changed.
+func (b *SearchBox) Backspace() bool {
+	r := []rune(b.Query)
+	if len(r) == 0 {
+		return false
+	}
+	b.Query = string(r[:len(r)-1])
+	return true
+}
+
+// HandleKey applies text input and backspace; it reports whether the key
+// was consumed.
+func (b *SearchBox) HandleKey(msg tea.KeyPressMsg) bool {
+	switch {
+	case msg.Code == tea.KeyBackspace:
+		b.Backspace()
+		return true
+	case msg.Text != "" && msg.Mod&(tea.ModCtrl|tea.ModAlt) == 0:
+		b.Type(msg.Text)
+		return true
+	}
+	return false
+}
+
+// View renders the three box rows with a 2-column margin.
+func (b *SearchBox) View(env dialogs.Env, w int, focused bool) []string {
+	ph := b.Placeholder
+	if ph == "" {
+		ph = "Search" + env.Glyphs.Ellipsis
+	}
+	text := env.Glyphs.Search + " "
+	if b.Query == "" {
+		text += Dim(env, ph)
+	} else {
+		text += b.Query
+		if focused {
+			text += "▏"
+		}
+	}
+	box := Box(env, []string{text}, max(w-2, 6), false)
+	for i := range box {
+		box[i] = "  " + box[i]
+	}
+	return box
+}
+
+// Match reports whether every whitespace-separated word of q occurs in s
+// (case-insensitive).
+func Match(q, s string) bool {
+	s = strings.ToLower(s)
+	for _, w := range strings.Fields(strings.ToLower(q)) {
+		if !strings.Contains(s, w) {
+			return false
+		}
+	}
+	return true
+}
+
+// TextPane is a read-only, scrollable pane (Placement Pane): a title,
+// optional tabs, pre-styled lines and a hint. Esc (or Enter) closes it.
+type TextPane struct {
+	PaneID   string
+	Heading  string
+	Tabs     *dialogs.Tabs // optional; OnTab switches content
+	Lines    []string
+	Hint     string
+	OnTab    func(i int) []string
+	OnAction func(a keymap.Action, key string) (bool, tea.Cmd)
+	OnKey    func(msg tea.KeyPressMsg) (bool, tea.Cmd)
+	offset   int
+	lastRoom int
+}
+
+func (p *TextPane) ID() string                   { return p.PaneID }
+func (p *TextPane) Placement() dialogs.Placement { return dialogs.Pane }
+func (p *TextPane) Modal() bool                  { return true }
+func (p *TextPane) Contexts() []keymap.Context {
+	if p.Tabs != nil {
+		return []keymap.Context{keymap.Tabs, keymap.Select}
+	}
+	return []keymap.Context{keymap.Select}
+}
+
+func (p *TextPane) HandleAction(env dialogs.Env, a keymap.Action, key string) (bool, tea.Cmd) {
+	if p.OnAction != nil {
+		if ok, cmd := p.OnAction(a, key); ok {
+			return true, cmd
+		}
+	}
+	if p.Tabs != nil && p.Tabs.Action(a) {
+		p.offset = 0
+		if p.OnTab != nil {
+			p.Lines = p.OnTab(p.Tabs.Index)
+		}
+		return true, nil
+	}
+	switch a {
+	case keymap.SelectCancel, keymap.AppEscape, keymap.SelectAccept:
+		return true, dialogs.Close(p.PaneID, "")
+	case keymap.SelectPrev, keymap.ScrollHalfPageUp:
+		step := 1
+		if a == keymap.ScrollHalfPageUp {
+			step = max(p.lastRoom/2, 1)
+		}
+		p.offset = max(p.offset-step, 0)
+		return true, nil
+	case keymap.SelectNext, keymap.ScrollHalfPageDown:
+		step := 1
+		if a == keymap.ScrollHalfPageDown {
+			step = max(p.lastRoom/2, 1)
+		}
+		if p.offset+p.lastRoom < len(p.Lines) {
+			p.offset = min(p.offset+step, max(len(p.Lines)-p.lastRoom, 0))
+		}
+		return true, nil
+	}
+	return true, nil
+}
+
+func (p *TextPane) HandleKey(env dialogs.Env, msg tea.KeyPressMsg) (bool, tea.Cmd) {
+	if p.OnKey != nil {
+		return p.OnKey(msg)
+	}
+	return true, nil
+}
+
+func (p *TextPane) Sync(env dialogs.Env, ch state.Change) tea.Cmd { return nil }
+
+func (p *TextPane) head(env dialogs.Env, w int) []string {
+	var out []string
+	if p.Tabs != nil {
+		out = append(out, p.Tabs.View(env.Theme, w), "")
+	} else if p.Heading != "" {
+		out = append(out, Title(env, p.Heading), "")
+	}
+	return out
+}
+
+func (p *TextPane) Height(env dialogs.Env, w int) int {
+	f := dialogs.Frame{Hint: p.hint()}
+	return f.Height(len(p.head(env, w)) + len(p.Lines))
+}
+
+func (p *TextPane) hint() string {
+	if p.Hint != "" {
+		return p.Hint
+	}
+	if p.Tabs != nil {
+		return "←/→ to switch · Esc to close"
+	}
+	return "Esc to close"
+}
+
+func (p *TextPane) View(env dialogs.Env, w, h int) []string {
+	head := p.head(env, w)
+	f := dialogs.Frame{RuleTok: theme.Rule, Margin: 2, Hint: p.hint()}
+	room := h - f.Height(len(head))
+	body := append([]string(nil), head...)
+	lines := p.Lines
+	if room < len(lines) && room > 2 {
+		p.lastRoom = room - 2
+		p.offset = min(p.offset, max(len(lines)-p.lastRoom, 0))
+		if p.offset > 0 {
+			body = append(body, More(env, true, p.offset, 2))
+		} else {
+			body = append(body, "")
+		}
+		end := min(p.offset+p.lastRoom, len(lines))
+		body = append(body, lines[p.offset:end]...)
+		if rest := len(lines) - end; rest > 0 {
+			body = append(body, More(env, false, rest, 2))
+		}
+	} else {
+		p.lastRoom = max(room, len(lines))
+		body = append(body, lines...)
+	}
+	return f.Render(env, body, w, h)
+}
+
+// Menu is a numbered choice pane: a title, an optional subtitle, options
+// and a hint. Enter or a digit calls Choose; Esc calls Cancel.
+type Menu struct {
+	PaneID   string
+	Heading  string
+	Subtitle []string // pre-styled rows under the title
+	Footer   []string // pre-styled rows under the options
+	Sel      *dialogs.Select
+	Hint     string
+	Choose   func(o dialogs.Option) tea.Cmd
+	Cancel   func() tea.Cmd
+	Keys     func(msg tea.KeyPressMsg) (bool, tea.Cmd)
+}
+
+func (d *Menu) ID() string                   { return d.PaneID }
+func (d *Menu) Placement() dialogs.Placement { return dialogs.Pane }
+func (d *Menu) Modal() bool                  { return true }
+func (d *Menu) Contexts() []keymap.Context   { return []keymap.Context{keymap.Select} }
+
+func (d *Menu) HandleAction(env dialogs.Env, a keymap.Action, key string) (bool, tea.Cmd) {
+	switch d.Sel.Action(a, key) {
+	case dialogs.SelectChosen:
+		o, _ := d.Sel.Current()
+		if d.Choose == nil {
+			return true, dialogs.Close(d.PaneID, "")
+		}
+		return true, d.Choose(o)
+	case dialogs.SelectCancel:
+		if d.Cancel != nil {
+			return true, d.Cancel()
+		}
+		return true, dialogs.Close(d.PaneID, "")
+	}
+	if a == keymap.AppEscape {
+		return true, dialogs.Close(d.PaneID, "")
+	}
+	return true, nil
+}
+
+func (d *Menu) HandleKey(env dialogs.Env, msg tea.KeyPressMsg) (bool, tea.Cmd) {
+	if d.Keys != nil {
+		return d.Keys(msg)
+	}
+	return true, nil
+}
+
+func (d *Menu) Sync(env dialogs.Env, ch state.Change) tea.Cmd { return nil }
+
+func (d *Menu) body(env dialogs.Env, w int) []string {
+	out := []string{Title(env, d.Heading)}
+	out = append(out, d.Subtitle...)
+	out = append(out, "")
+	for _, l := range d.Sel.View(env.Theme, env.Glyphs, w-1) {
+		out = append(out, " "+l)
+	}
+	if len(d.Footer) > 0 {
+		out = append(out, "")
+		out = append(out, d.Footer...)
+	}
+	return out
+}
+
+func (d *Menu) hint() string {
+	if d.Hint != "" {
+		return d.Hint
+	}
+	return "Enter to select · Esc to cancel"
+}
+
+func (d *Menu) Height(env dialogs.Env, w int) int {
+	return dialogs.Frame{Hint: d.hint()}.Height(len(d.body(env, w)))
+}
+
+func (d *Menu) View(env dialogs.Env, w, h int) []string {
+	return dialogs.Frame{RuleTok: theme.Rule, Margin: 2, Hint: d.hint()}.Render(env, d.body(env, w), w, h)
+}
+
+// Notice is a non-modal result panel above the composer: `  ⎿  <text>`
+// lines (a command's outcome, e.g. "Branched session …"). It leaves no
+// transcript entry (plan D17); it closes on Esc or when the conversation
+// moves on.
+type Notice struct {
+	NoticeID string
+	Text     []string // plain lines, sanitised on render
+	Tok      theme.Token
+}
+
+// NewNotice builds a notice; tok colours the text (theme.Text = plain).
+func NewNotice(id string, tok theme.Token, lines ...string) *Notice {
+	return &Notice{NoticeID: id, Text: lines, Tok: tok}
+}
+
+func (n *Notice) ID() string                   { return n.NoticeID }
+func (n *Notice) Placement() dialogs.Placement { return dialogs.Panel }
+func (n *Notice) Modal() bool                  { return false }
+func (n *Notice) Contexts() []keymap.Context   { return nil }
+func (n *Notice) HandleAction(env dialogs.Env, a keymap.Action, key string) (bool, tea.Cmd) {
+	return false, nil
+}
+func (n *Notice) HandleKey(env dialogs.Env, msg tea.KeyPressMsg) (bool, tea.Cmd) { return false, nil }
+func (n *Notice) Sync(env dialogs.Env, ch state.Change) tea.Cmd {
+	if ch.NewItems > 0 {
+		return dialogs.Close(n.NoticeID, "")
+	}
+	return nil
+}
+func (n *Notice) Height(env dialogs.Env, w int) int { return len(n.View(env, w, 1<<20)) }
+func (n *Notice) View(env dialogs.Env, w, h int) []string {
+	var out []string
+	for i, t := range n.Text {
+		first := "  " + env.Glyphs.Gutter + "  "
+		if i > 0 {
+			first = "     "
+		}
+		for j, l := range term.WrapIndent(term.Sanitize(t, term.Prose), w, first, "     ") {
+			if n.Tok != theme.Text {
+				prefix := "     "
+				if j == 0 {
+					prefix = first
+				}
+				l = prefix + env.Theme.Render(n.Tok, strings.TrimPrefix(l, prefix))
+			}
+			out = append(out, l)
+		}
+	}
+	if len(out) > h {
+		out = out[len(out)-h:]
+	}
+	return out
+}

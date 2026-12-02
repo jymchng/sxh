@@ -8,7 +8,6 @@ import "github.com/sxh-io/sxh/internal/tui/commands"
 // cmd_<name>.go with a Run function and the Gate.
 func init() {
 	planned := []commands.Command{
-		{Name: "model", ArgHint: "[name]", Description: "Switch the model for this session", Gate: "model_switch"},
 		{Name: "resume", Aliases: []string{"continue"}, ArgHint: "[session]", Description: "Resume another session", Requires: "coming soon"},
 		{Name: "rename", ArgHint: "<name>", Description: "Rename this session", Requires: "coming soon"},
 		{Name: "compact", ArgHint: "[instructions]", Description: "Free up context by summarising the conversation so far", Gate: "compaction"},

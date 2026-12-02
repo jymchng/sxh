@@ -159,7 +159,24 @@ func (m *Model) Exit() ExitInfo {
 
 // Init implements tea.Model.
 func (m *Model) Init() tea.Cmd {
-	return m.arm()
+	return tea.Batch(m.arm(), m.attached())
+}
+
+// AttachHook runs when a session is attached (program start, /clear,
+// resume, fork): features fetch their initial daemon data here.
+type AttachHook func(m *Model) tea.Cmd
+
+var attachHooks []AttachHook
+
+// RegisterAttachHook adds an AttachHook. Call from init().
+func RegisterAttachHook(h AttachHook) { attachHooks = append(attachHooks, h) }
+
+func (m *Model) attached() tea.Cmd {
+	var cmds []tea.Cmd
+	for _, h := range attachHooks {
+		cmds = append(cmds, h(m))
+	}
+	return tea.Batch(cmds...)
 }
 
 // gate reports a daemon feature gate.
