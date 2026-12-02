@@ -226,6 +226,11 @@ func toolCall(id, name string, args any) fake.ToolCall {
 	return fake.ToolCall{ID: id, Name: name, Args: raw}
 }
 
+// processGone reports whether pid no longer exists.
+func processGone(pid int) bool {
+	return errors.Is(syscall.Kill(pid, 0), syscall.ESRCH)
+}
+
 func rpcCode(err error) int {
 	var re *client.RPCError
 	if errors.As(err, &re) {
