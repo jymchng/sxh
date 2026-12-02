@@ -196,8 +196,16 @@ func TestTUI5HubPeekReplySteers(t *testing.T) {
 	f.typeText("also update the index page")
 	f.key("enter")
 	p := f.lastCall("turn.steer")
-	if p["session_id"] != "ses-3" || p["turn_id"] != "t-3" || p["text"] != "also update the index page" {
+	if p["session_id"] != "ses-3" || p["turn_id"] != "t-3" || p["input"] != "also update the index page" {
 		t.Fatalf("turn.steer %+v", p)
+	}
+	// sxhd authorizes by attachment: the hub attaches as controller.
+	controller := false
+	for _, a := range f.link.CallsTo("session.attach") {
+		controller = controller || (a.Args[0] == "ses-3" && a.Args[1] == daemonlink.RoleController)
+	}
+	if !controller {
+		t.Fatalf("no controller attachment: %+v", f.link.CallsTo("session.attach"))
 	}
 	f.has("the agent reads it at its next step")
 	// An idle session gets a new turn.
@@ -247,6 +255,10 @@ func TestTUI5HubClosedGates(t *testing.T) {
 	f.advance(0)
 	if len(f.link.CallsTo("session.list")) == 0 || len(f.link.CallsTo("session.overview")) != 0 {
 		t.Fatalf("fallback not used: %+v", f.link.Calls())
+	}
+	// sxhd parses the state before upper-casing it: "pending" is -32602.
+	if p := f.lastCall("permission.list"); p["state"] != "PENDING" {
+		t.Fatalf("permission.list %+v", p)
 	}
 	f.has("other work", "Needs you")
 	// Fork and archive are gated.

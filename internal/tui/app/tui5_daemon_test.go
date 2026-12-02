@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"encoding/json"
 	"path/filepath"
 	"strings"
@@ -11,6 +12,7 @@ import (
 	"github.com/sxh-io/sxh/internal/providers/fake"
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
 	"github.com/sxh-io/sxh/internal/tui/dialogs"
+	"github.com/sxh-io/sxh/pkg/client"
 )
 
 // TUI-5 against a real sxhd (daemontest, BE-E1): /tasks with live output
@@ -134,4 +136,107 @@ func TestLiveTUI5Loop(t *testing.T) {
 	l.typeText("/goal clear")
 	l.key("enter")
 	l.waitText("No goal is set")
+}
+
+// TestLiveTUI5Hub: the hub against sxhd. Another client's session waits
+// for an approval; the hub lists it under "Needs you" (session.list +
+// permission.list, polled), the peek approves it (TUI-3's decideEx:
+// attach as approver), a reply starts a turn there (attach as
+// controller), and x twice archives the idle session (attach as admin).
+func TestLiveTUI5Hub(t *testing.T) {
+	l := startLive(t, nil) // execute_shell asks
+	l.open(filepath.Join(l.d.Dir, "ws"))
+	ctx := context.Background()
+	other := l.d.Client(t)
+	created, err := other.SessionCreate(ctx, "refactor parser", filepath.Join(l.d.Dir, "ws"), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sid := created["id"].(string)
+	if _, err := other.SessionAttach(ctx, sid, "controller"); err != nil {
+		t.Fatal(err)
+	}
+	l.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{
+		{Name: "ask", Match: "^run the tests", Steps: []fake.ScriptStep{
+			{ToolCalls: []fake.ToolCall{shellCall("call_h1", map[string]any{"command": "echo hub-approved"})}},
+			{Text: []string{"Tests ran."}},
+		}},
+		{Name: "reply", Match: "^thanks", Steps: []fake.ScriptStep{{Text: []string{"You are welcome."}}}, Then: "repeat_last"},
+	}})
+	if _, err := other.TurnSubmitWith(ctx, sid, "run the tests", client.SubmitOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	waitFor := func(what string, ok func() bool) {
+		t.Helper()
+		deadline := time.Now().Add(10 * time.Second)
+		for !ok() {
+			if time.Now().After(deadline) {
+				t.Fatalf("timed out waiting for %s:\n%s", what, l.screen())
+			}
+			time.Sleep(50 * time.Millisecond)
+		}
+	}
+	waitFor("the approval", func() bool {
+		as, _ := other.PermissionList(ctx, client.ApprovalListOptions{SessionID: sid, State: "PENDING"})
+		return len(as) > 0
+	})
+	completed := func(n int) func() bool {
+		return func() bool {
+			ts, _ := other.TurnList(ctx, sid, 10)
+			c := 0
+			for _, tr := range ts {
+				if tr.Status == "COMPLETED" {
+					c++
+				}
+			}
+			return c >= n
+		}
+	}
+	poll := func(want string) string {
+		t.Helper()
+		var s string
+		waitFor("the hub to show "+want, func() bool {
+			l.run(l.m.pollHub(), 0)
+			s = l.screen()
+			return strings.Contains(s, want)
+		})
+		return s
+	}
+
+	l.m.openHub(false)
+	if s := poll("Needs you"); !strings.Contains(s, "refactor parser") {
+		t.Fatalf("hub:\n%s", s)
+	}
+	// The hub selects the session it came from; "Needs you" sorts first.
+	for _, k := range []string{"up", "down"} {
+		for i := 0; i < 10 && l.m.hub().Selected() != sid; i++ {
+			l.key(k)
+		}
+	}
+	if l.m.hub().Selected() != sid {
+		t.Fatalf("cannot select %s:\n%s", sid, l.screen())
+	}
+	l.key("space")
+	l.waitText("echo hub-approved")
+	l.key("a")
+	l.waitText("approved")
+	waitFor("the approved turn", completed(1))
+
+	// A reply from the peek starts a turn in the idle session.
+	poll("Idle")
+	l.typeText("thanks")
+	l.key("enter")
+	l.waitText("a new turn started")
+	waitFor("the reply turn", completed(2))
+
+	// x on an idle session asks for a second x, which archives it.
+	l.key("esc")
+	poll("Idle")
+	l.key("x")
+	l.waitText("x again to archive")
+	l.key("x")
+	l.waitText("archived")
+	if got, err := other.SessionGet(ctx, sid); err != nil || got.Status != "ARCHIVED" {
+		t.Fatalf("after x: %+v %v", got, err)
+	}
 }

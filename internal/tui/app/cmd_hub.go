@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"strings"
 	"time"
 
@@ -173,7 +174,7 @@ func (m *Model) pollHub() tea.Cmd {
 				var pr struct {
 					Approvals []state.Approval `json:"approvals"`
 				}
-				_ = link.Call(ctx, "permission.list", map[string]any{"state": "pending"}, &pr)
+				_ = link.Call(ctx, "permission.list", map[string]any{"state": state.ApprovalPending}, &pr)
 				entries = hub.FromSessions(list, pr.Approvals)
 			}
 		}
@@ -217,7 +218,7 @@ func (m *Model) pollHub() tea.Cmd {
 // hubIntent runs a hub intent.
 func (m *Model) hubIntent(msg tea.Msg) tea.Cmd {
 	h := m.hub()
-	link, ctx := m.o.Link, m.ctx
+	link, ctx, own := m.o.Link, m.ctx, m.s.ID()
 	switch r := msg.(type) {
 	case hubDecidedMsg:
 		txt := "rejected"
@@ -256,7 +257,10 @@ func (m *Model) hubIntent(msg tea.Msg) tea.Cmd {
 		return async(func() func(*Model) tea.Cmd {
 			info, err := link.CreateSession(ctx, name, ws, newIdemKey())
 			if err == nil {
-				_, err = link.Submit(ctx, info.ID, r.Text, daemonlink.SubmitOptions{IdempotencyKey: newIdemKey()})
+				err = asAttached(ctx, link, own, info.ID, daemonlink.RoleController, func() error {
+					_, err := link.Submit(ctx, info.ID, r.Text, daemonlink.SubmitOptions{IdempotencyKey: newIdemKey()})
+					return err
+				})
 			}
 			return func(m *Model) tea.Cmd {
 				h := m.hub()
@@ -283,19 +287,23 @@ func (m *Model) hubIntent(msg tea.Msg) tea.Cmd {
 		return async(func() func(*Model) tea.Cmd {
 			var err error
 			result := "sent"
-			switch {
-			case mode == "steer" && steer && r.TurnID != "":
-				err = link.Call(ctx, "turn.steer", map[string]any{"session_id": r.SessionID, "turn_id": r.TurnID, "text": r.Text}, nil)
-				result = "sent · the agent reads it at its next step"
-			case mode == "steer" && queue:
-				_, err = link.Submit(ctx, r.SessionID, r.Text, daemonlink.SubmitOptions{IdempotencyKey: newIdemKey(), Queue: true})
-				result = "queued · it runs after the current turn"
-			case mode == "steer":
-				err = errString("the session is busy and sxhd cannot queue or steer (turn_steer)")
-			default:
-				_, err = link.Submit(ctx, r.SessionID, r.Text, daemonlink.SubmitOptions{IdempotencyKey: newIdemKey()})
-				result = "sent · a new turn started"
-			}
+			err = asAttached(ctx, link, own, r.SessionID, daemonlink.RoleController, func() error {
+				var err error
+				switch {
+				case mode == "steer" && steer && r.TurnID != "":
+					err = link.Call(ctx, "turn.steer", map[string]any{"session_id": r.SessionID, "turn_id": r.TurnID, "input": r.Text, "idempotency_key": newIdemKey()}, nil)
+					result = "sent · the agent reads it at its next step"
+				case mode == "steer" && queue:
+					_, err = link.Submit(ctx, r.SessionID, r.Text, daemonlink.SubmitOptions{IdempotencyKey: newIdemKey(), Queue: true})
+					result = "queued · it runs after the current turn"
+				case mode == "steer":
+					err = errString("the session is busy and sxhd cannot queue or steer (turn_steer)")
+				default:
+					_, err = link.Submit(ctx, r.SessionID, r.Text, daemonlink.SubmitOptions{IdempotencyKey: newIdemKey()})
+					result = "sent · a new turn started"
+				}
+				return err
+			})
 			return func(m *Model) tea.Cmd {
 				if h := m.hub(); h != nil {
 					h.ReplyDone(result, err, r.Text)
@@ -329,7 +337,9 @@ func (m *Model) hubIntent(msg tea.Msg) tea.Cmd {
 			return nil
 		}
 		return async(func() func(*Model) tea.Cmd {
-			err := link.Cancel(ctx, r.SessionID, r.TurnID)
+			err := asAttached(ctx, link, own, r.SessionID, daemonlink.RoleController, func() error {
+				return link.Cancel(ctx, r.SessionID, r.TurnID)
+			})
 			return func(m *Model) tea.Cmd {
 				if h := m.hub(); h != nil {
 					if err != nil {
@@ -356,7 +366,9 @@ func (m *Model) hubIntent(msg tea.Msg) tea.Cmd {
 			return nil
 		}
 		return async(func() func(*Model) tea.Cmd {
-			err := link.Call(ctx, "session.archive", map[string]any{"session_id": r.SessionID}, nil)
+			err := asAttached(ctx, link, own, r.SessionID, daemonlink.RoleAdmin, func() error {
+				return link.Call(ctx, "session.archive", map[string]any{"session_id": r.SessionID}, nil)
+			})
 			return func(m *Model) tea.Cmd {
 				if h := m.hub(); h != nil {
 					if err != nil {
@@ -378,7 +390,9 @@ func (m *Model) hubIntent(msg tea.Msg) tea.Cmd {
 		}
 		return async(func() func(*Model) tea.Cmd {
 			var res state.SessionInfo
-			err := link.Call(ctx, "session.fork", map[string]any{"session_id": r.SessionID}, &res)
+			err := asAttached(ctx, link, own, r.SessionID, daemonlink.RoleController, func() error {
+				return link.Call(ctx, "session.fork", map[string]any{"session_id": r.SessionID}, &res)
+			})
 			return func(m *Model) tea.Cmd {
 				if h := m.hub(); h != nil {
 					if err != nil {
@@ -394,6 +408,21 @@ func (m *Model) hubIntent(msg tea.Msg) tea.Cmd {
 		})
 	}
 	return nil
+}
+
+// asAttached runs fn with an attachment of role on another session, as
+// sxhd authorizes session mutations by attachment (docs/protocol.md
+// "Authorization"), then detaches. The model's own session keeps its
+// attachment.
+func asAttached(ctx context.Context, link daemonlink.Link, own, sid string, role daemonlink.Role, fn func() error) error {
+	if sid == own {
+		return fn()
+	}
+	if _, err := link.Attach(ctx, sid, role); err != nil {
+		return err
+	}
+	defer func() { _ = link.Detach(ctx, sid) }()
+	return fn()
 }
 
 // hubDecidedMsg reports a decision made from the peek.
