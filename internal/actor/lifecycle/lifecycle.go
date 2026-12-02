@@ -1,6 +1,3 @@
-// Package lifecycle defines the explicit actor lifecycle state machine.
-// Transitions are validated centrally so every actor moves through the
-// same observable, tested set of states.
 package lifecycle
 
 import "fmt"

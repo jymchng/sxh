@@ -1,7 +1,3 @@
-// Package session defines the session aggregate: a durable coding-agent
-// conversation and its execution context, together with its lifecycle
-// state machine. Sessions are owned by the control plane and are fully
-// independent of any client connection.
 package session
 
 import (

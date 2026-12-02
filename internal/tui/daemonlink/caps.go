@@ -1,6 +1,9 @@
 package daemonlink
 
-import "sort"
+import (
+	"sort"
+	"sync"
+)
 
 // Capabilities is the decoded runtime.capabilities result.
 type Capabilities struct {
@@ -81,6 +84,23 @@ var gateMethods = map[Gate]string{
 	GateMessaging:        "session.send_message",
 }
 
+var (
+	gateMu      sync.RWMutex
+	gateExtra   = map[Gate][]string{} // extra methods per gate
+	gateAliases = map[Gate][]string{} // extra feature strings per gate
+)
+
+// RegisterGate lets a feature file declare (or extend) a gate without
+// editing this file: the gate opens when the daemon advertises any of the
+// feature strings in aliases, the gate's own name, or serves any of
+// methods. Call it from init().
+func RegisterGate(g Gate, methods []string, aliases ...string) {
+	gateMu.Lock()
+	defer gateMu.Unlock()
+	gateExtra[g] = append(gateExtra[g], methods...)
+	gateAliases[g] = append(gateAliases[g], aliases...)
+}
+
 // Gate reports whether the daemon supports a gated surface.
 func (c Capabilities) Gate(g Gate) bool {
 	if c.Features[string(g)] {
@@ -88,6 +108,18 @@ func (c Capabilities) Gate(g Gate) bool {
 	}
 	if m, ok := gateMethods[g]; ok && c.Methods[m] {
 		return true
+	}
+	gateMu.RLock()
+	defer gateMu.RUnlock()
+	for _, f := range gateAliases[g] {
+		if c.Features[f] {
+			return true
+		}
+	}
+	for _, m := range gateExtra[g] {
+		if c.Methods[m] {
+			return true
+		}
 	}
 	return false
 }

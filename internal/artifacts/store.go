@@ -1,7 +1,3 @@
-// Package artifacts implements the content-addressed artifact store.
-// Large tool outputs and binaries are stored as files (sha256-addressed,
-// deduplicated, atomically written) with metadata in SQLite; event
-// payloads carry references, never raw bytes.
 package artifacts
 
 import (

@@ -1,13 +1,3 @@
-// Package agent implements the agent execution loop: context assembly,
-// provider streaming, tool-call orchestration with permission gating,
-// checkpointing and durable lifecycle events. The loop is cancellable at
-// every stage and never blocks an actor: it runs on its own goroutine
-// inside a supervised worker.
-//
-// Extension points (see hooks.go): Config.Resolve re-selects provider,
-// model, system prompt and effort before every model call; Config.Hooks
-// adds context builders, model/tool call hooks, tool filters, turn-end
-// observers and item mappers for history reconstruction.
 package agent
 
 import (

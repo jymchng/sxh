@@ -1,7 +1,3 @@
-// Package event defines the canonical event type names of the sxh domain.
-// Durable domain events are facts about completed state transitions and are
-// persisted to the event store; ephemeral events are transient progress
-// signals that must never be required to reconstruct durable state.
 package event
 
 import (
