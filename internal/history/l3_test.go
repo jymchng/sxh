@@ -354,11 +354,11 @@ func TestL3CompactionRoundTrip(t *testing.T) {
 // Automatic compaction triggers from the provider-reported usage.
 func TestL3AutoCompactionFromUsage(t *testing.T) {
 	e := setup(t, daemontest.Options{Configure: func(c *config.Config) {
-		c.History.DefaultContextWindow = 1000
+		c.History.DefaultContextWindow = 50000
 	}})
 	f := e.d.Fake()
 	f.SetSteps(
-		fake.TextStep{Chunks: []string{"first answer"}, Usage: providers.Usage{InputTokens: 950, OutputTokens: 10}},
+		fake.TextStep{Chunks: []string{"first answer"}, Usage: providers.Usage{InputTokens: 47000, OutputTokens: 10}},
 		fake.TextStep{Chunks: []string{"AUTO-SUMMARY"}},
 		fake.TextStep{Chunks: []string{"second answer"}},
 	)
@@ -366,6 +366,9 @@ func TestL3AutoCompactionFromUsage(t *testing.T) {
 	e.run(t, "second question")
 	reqs := f.Requests()
 	if len(reqs) != 3 {
+		for i, r := range reqs {
+			t.Logf("request %d: system %.60q text %.200q", i, r.System, requestText(r))
+		}
 		t.Fatalf("requests = %d", len(reqs))
 	}
 	if reqs[1].System == reqs[2].System {
@@ -389,10 +392,13 @@ func TestL3AutoCompactionFromUsage(t *testing.T) {
 	if err := e.c.Do(ctx(t), "session.configure", map[string]any{"session_id": e.sid, "auto_compact": "false"}, nil); err != nil {
 		t.Fatal(err)
 	}
-	f.SetSteps(fake.TextStep{Chunks: []string{"third"}, Usage: providers.Usage{InputTokens: 990}}, fake.TextStep{Chunks: []string{"fourth"}})
+	f.SetSteps(fake.TextStep{Chunks: []string{"third"}, Usage: providers.Usage{InputTokens: 49000}}, fake.TextStep{Chunks: []string{"fourth"}})
 	e.run(t, "third question")
 	e.run(t, "fourth question")
 	if n := len(f.Requests()); n != 5 {
+		for i, r := range f.Requests() {
+			t.Logf("request %d: system %.60q text %.200q", i, r.System, requestText(r))
+		}
 		t.Fatalf("requests = %d (auto compaction should be off)", n)
 	}
 }
@@ -912,5 +918,53 @@ func TestL3ToolOutputArtifact(t *testing.T) {
 	}
 	if _, err := e.c.ArtifactGet(ctx(t), "art_missing", 0, 0); rpcCode(err) != jsonrpc.CodeNotFound {
 		t.Fatalf("missing artifact = %v", err)
+	}
+}
+
+// session.delete removes the area's rows (snapshots, steering inputs) and
+// rewind/fork state never blocks it.
+func TestL3SessionDeleteRemovesHistoryRows(t *testing.T) {
+	e := setup(t, daemontest.Options{})
+	if _, err := e.c.SessionAttach(ctx(t), e.sid, "admin"); err != nil {
+		t.Fatal(err)
+	}
+	f := e.d.Fake()
+	f.SetSteps(
+		fake.ScriptStep{Hold: "g", ToolCalls: []fake.ToolCall{{ID: "w", Name: "write_file", Args: writeArgs("c.txt", "x")}}},
+		fake.TextStep{Chunks: []string{"ok"}},
+		fake.TextStep{Chunks: []string{"steered turn"}},
+	)
+	t1 := e.submit(t, "write")
+	if err := f.WaitHeld(ctx(t), "g"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.c.TurnSteer(ctx(t), e.sid, t1, "more", ""); err != nil {
+		t.Fatal(err)
+	}
+	f.Release("g")
+	e.wait(t, t1, "COMPLETED")
+	if _, err := e.c.SessionRewind(ctx(t), e.sid, t1, client.RewindOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.c.SessionFork(ctx(t), e.sid, client.ForkOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	count := func(table string) int {
+		var n int
+		if err := e.d.App.DB().SQL().QueryRow("SELECT COUNT(*) FROM "+table+" WHERE session_id=?", e.sid).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	if count("file_snapshots") == 0 || count("pending_inputs") == 0 {
+		t.Fatal("no rows to delete")
+	}
+	for _, m := range []string{"session.archive", "session.delete"} {
+		if err := e.c.Do(ctx(t), m, map[string]any{"session_id": e.sid}, nil); err != nil {
+			t.Fatalf("%s: %v", m, err)
+		}
+	}
+	if n := count("file_snapshots") + count("pending_inputs"); n != 0 {
+		t.Fatalf("%d rows left", n)
 	}
 }

@@ -329,6 +329,13 @@ func (m *Module) autoCompact(ctx context.Context, cs *agent.CallState) error {
 	if !ShouldCompact(current, window, ratio) || (done && last == cs.Iteration) {
 		return nil
 	}
+	// The system prompt and tool definitions alone crossing the threshold
+	// cannot be fixed by compacting the conversation.
+	if overhead := EstimateText(cs.Request.System) + EstimateTools(cs.Request.Tools); ShouldCompact(overhead, window, ratio) {
+		m.svc.Logger().Debug("auto-compaction skipped: system prompt and tools exceed the threshold",
+			"session", cs.SessionID, "overhead", overhead, "threshold", Threshold(window, ratio))
+		return nil
+	}
 	m.mu.Lock()
 	m.autoAt[cs.TurnID] = cs.Iteration
 	m.mu.Unlock()
@@ -374,8 +381,17 @@ func (m *Module) autoRange(ctx context.Context, sessionID, turnID string) (int64
 			return 1, first - 1, items, nil
 		}
 	}
+	// Nothing before the running turn: compact the turn itself, but only
+	// once it has a completed tool round (its prompt alone is never worth
+	// a summary).
 	latest := visible[len(visible)-1].Seq
-	return 1, latest, Range(view, 1, latest), nil
+	items := Range(view, 1, latest)
+	for _, it := range items {
+		if it.Type == conversation.ToolResult && it.TurnID == turnID {
+			return 1, latest, items, nil
+		}
+	}
+	return 0, 0, nil, nil
 }
 
 // lastRealInput returns the input size (input + cache read + cache write)

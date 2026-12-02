@@ -15,7 +15,7 @@ CREATE INDEX idx_items_session_rewound ON conversation_items(session_id, rewound
 -- compares against to detect later changes.
 CREATE TABLE file_snapshots (
     id           TEXT PRIMARY KEY,
-    session_id   TEXT NOT NULL,
+    session_id   TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
     turn_id      TEXT NOT NULL,
     call_id      TEXT NOT NULL DEFAULT '',
     tool         TEXT NOT NULL DEFAULT '',

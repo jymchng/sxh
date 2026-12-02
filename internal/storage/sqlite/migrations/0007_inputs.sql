@@ -1,11 +1,12 @@
--- 0007_inputs.sql — steering inputs (turn.steer, BE-B).
+-- 0007_inputs.sql — steering inputs (turn.steer, BE-B). Rows go with
+-- their session (session.delete).
 --
 -- A row is an input a controller sent to a RUNNING turn. The agent loop
 -- drains unconsumed rows between iterations (after every tool result of
 -- the iteration is stored) and records what became of each one.
 CREATE TABLE pending_inputs (
     id          TEXT PRIMARY KEY,
-    session_id  TEXT NOT NULL,
+    session_id  TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
     turn_id     TEXT NOT NULL,
     text        TEXT NOT NULL,
     created_by  TEXT NOT NULL DEFAULT '',

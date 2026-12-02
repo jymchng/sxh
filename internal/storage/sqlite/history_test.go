@@ -131,7 +131,7 @@ func TestPendingInputs(t *testing.T) {
 	ctx := context.Background()
 	db := openTestDB(t)
 	repo := InputRepo{}
-	sid, tid := domain.NewSessionID(), domain.NewTurnID()
+	sid, tid := historySession(t, db).ID, domain.NewTurnID()
 	for i, txt := range []string{"first", "second"} {
 		in := &PendingInput{ID: domain.NewID("inp"), SessionID: sid, TurnID: tid, Text: txt, CreatedBy: "c1",
 			CreatedAt: time.Now().Add(time.Duration(i) * time.Millisecond)}
@@ -169,7 +169,7 @@ func TestFileSnapshots(t *testing.T) {
 	ctx := context.Background()
 	db := openTestDB(t)
 	repo := SnapshotRepo{}
-	sid, tid := domain.NewSessionID(), domain.NewTurnID()
+	sid, tid := historySession(t, db).ID, domain.NewTurnID()
 	mk := func(path string, seq int64, existed bool) *FileSnapshot {
 		s := &FileSnapshot{ID: domain.NewID("fsn"), SessionID: sid, TurnID: tid, CallID: "c", Tool: "write_file",
 			Path: path, Existed: existed, SHA256: "aa", Size: 3, Mode: 0o644, ItemSeq: seq,
