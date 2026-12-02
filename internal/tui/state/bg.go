@@ -1,0 +1,826 @@
+package state
+
+import (
+	"encoding/json"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// Background work mirrored from the daemon (BE-E1): managed processes,
+// monitors, schedules (/loop) and the session goal (/goal). The records
+// come from process.list / monitor.list / schedule.list / goal.get
+// (Seed*) and from the durable process.*, monitor.*, schedule.* and
+// goal.* events; live output comes from ephemeral process.output. The
+// data is kept in the session's extension map under BackgroundKey.
+
+// BackgroundKey is the Session.Ext key of the background mirror.
+const BackgroundKey = "tui5.background"
+
+// Process states (daemon strings).
+const (
+	ProcRunning = "running"
+	ProcExited  = "exited"
+	ProcKilled  = "killed"
+	ProcLost    = "lost"
+)
+
+// Monitor states and end reasons (daemon strings).
+const (
+	MonActive  = "active"
+	MonEnded   = "ended"
+	MonFailed  = "failed"
+	MonStopped = "stopped"
+	MonExpired = "expired"
+
+	MonReasonStreamEnded  = "stream_ended"
+	MonReasonScriptFailed = "script_failed"
+	MonReasonStopped      = "stopped"
+	MonReasonExpired      = "expired"
+	MonReasonLost         = "lost"
+)
+
+// ProcessTailCap bounds the live output kept per process.
+const ProcessTailCap = 32 << 10
+
+// Process is the daemon's process record plus live output.
+type Process struct {
+	ID           string     `json:"id"`
+	SessionID    string     `json:"session_id"`
+	TurnID       string     `json:"turn_id,omitempty"`
+	CallID       string     `json:"call_id,omitempty"`
+	Name         string     `json:"name,omitempty"`
+	Command      string     `json:"command"`
+	Cwd          string     `json:"cwd,omitempty"`
+	StartedBy    string     `json:"started_by,omitempty"`
+	PID          int        `json:"pid,omitempty"`
+	Status       string     `json:"status"`
+	ExitCode     *int       `json:"exit_code,omitempty"`
+	Signal       string     `json:"signal,omitempty"`
+	Detail       string     `json:"detail,omitempty"`
+	NotifyOnExit bool       `json:"notify_on_exit,omitempty"`
+	Promoted     bool       `json:"promoted,omitempty"`
+	OutputBytes  int64      `json:"output_bytes,omitempty"`
+	StartedAt    time.Time  `json:"started_at"`
+	EndedAt      *time.Time `json:"ended_at,omitempty"`
+
+	// Tail is live output seen since the client attached (ephemeral
+	// process.output), capped at ProcessTailCap. TailFrom is the log
+	// offset of its first byte (-1 when unknown).
+	Tail     string `json:"-"`
+	TailFrom int64  `json:"-"`
+	Rev      int64  `json:"-"`
+}
+
+// Running reports a live process.
+func (p *Process) Running() bool { return p != nil && (p.Status == ProcRunning || p.Status == "") }
+
+// Label is the description shown in lists: the name, else the command.
+func (p *Process) Label() string {
+	if p.Name != "" {
+		return p.Name
+	}
+	return p.Command
+}
+
+// Monitor is the daemon's monitor record.
+type Monitor struct {
+	ID          string     `json:"id"`
+	SessionID   string     `json:"session_id"`
+	TurnID      string     `json:"turn_id,omitempty"`
+	ProcessID   string     `json:"process_id"`
+	Command     string     `json:"command,omitempty"`
+	Description string     `json:"description"`
+	Pattern     string     `json:"pattern,omitempty"`
+	DeadlineAt  *time.Time `json:"deadline_at,omitempty"`
+	State       string     `json:"state"`
+	EndReason   string     `json:"end_reason,omitempty"`
+	EndDetail   string     `json:"end_detail,omitempty"`
+	FiredCount  int        `json:"fired_count"`
+	LineCount   int64      `json:"line_count"`
+	CreatedAt   time.Time  `json:"created_at"`
+	EndedAt     *time.Time `json:"ended_at,omitempty"`
+	ExitCode    *int       `json:"exit_code,omitempty"`
+	Rev         int64      `json:"-"`
+}
+
+// Active reports a live monitor.
+func (m *Monitor) Active() bool { return m != nil && (m.State == MonActive || m.State == "") }
+
+// Schedule is the daemon's schedule record (/loop).
+type Schedule struct {
+	ID         string     `json:"id"`
+	SessionID  string     `json:"session_id"`
+	Prompt     string     `json:"prompt"`
+	Kind       string     `json:"kind,omitempty"`
+	Cron       string     `json:"cron,omitempty"`
+	IntervalMS int64      `json:"interval_ms,omitempty"`
+	NextRunAt  *time.Time `json:"next_run_at,omitempty"`
+	Enabled    bool       `json:"enabled"`
+	CreatedBy  string     `json:"created_by,omitempty"`
+	ExpiresAt  *time.Time `json:"expires_at,omitempty"`
+	RunCount   int        `json:"run_count"`
+	LastRunAt  *time.Time `json:"last_run_at,omitempty"`
+	LastTurnID string     `json:"last_turn_id,omitempty"`
+	EndReason  string     `json:"end_reason,omitempty"`
+	CreatedAt  time.Time  `json:"created_at"`
+	EndedAt    *time.Time `json:"ended_at,omitempty"`
+}
+
+// Live reports a schedule that can still fire.
+func (s *Schedule) Live() bool { return s != nil && s.EndReason == "" }
+
+// Goal is the session goal (/goal).
+type Goal struct {
+	Condition     string    `json:"condition"`
+	MaxIterations int       `json:"max_iterations,omitempty"`
+	Iterations    int       `json:"iterations"`
+	Evaluations   int       `json:"evaluations"`
+	LastReason    string    `json:"last_reason,omitempty"`
+	SetAt         time.Time `json:"set_at"`
+	// Set when the goal ended (achieved or cleared).
+	Achieved    bool   `json:"-"`
+	Cleared     string `json:"-"` // cleared reason ("user", "max_iterations", …)
+	Turns       int    `json:"-"`
+	DurationMs  int64  `json:"-"`
+	AchievedMsg string `json:"-"`
+}
+
+// Background is the per-session mirror of background work.
+type Background struct {
+	procs     map[string]*Process
+	procOrder []string
+	mons      map[string]*Monitor
+	monOrder  []string
+	scheds    map[string]*Schedule
+	schOrder  []string
+	goal      *Goal
+	lastGoal  *Goal             // the most recent ended goal (achieved or cleared)
+	marks     map[string][]Mark // turn id → facts shown under its summary
+	userStops map[string]bool   // ids this client asked to stop
+	// Seeded records which lists were loaded from the daemon.
+	Seeded map[string]bool
+	Rev    int64
+}
+
+// Mark kinds: facts without an item, shown under a turn's summary row.
+const (
+	MarkGoalAchieved = "goal_achieved"
+	MarkGoalNotMet   = "goal_not_met"
+	MarkGoalCleared  = "goal_cleared"
+	MarkTaskStopped  = "task_stopped"
+)
+
+// Mark is one fact attached to a turn (Text: the condition, reason or
+// task description; Detail: a short qualifier).
+type Mark struct {
+	Kind, Text, Detail string
+	Key                string // dedupe key (event id)
+	At                 time.Time
+}
+
+// NoteUserStop records that this client asked to stop a process, monitor
+// or agent, so its end reads "stopped by the user".
+func (b *Background) NoteUserStop(id string) { b.userStops[id] = true }
+
+// UserStopped reports a stop this client asked for.
+func (b *Background) UserStopped(id string) bool { return b.userStops[id] }
+
+// MarksFor returns the facts attached to a turn.
+func (b *Background) MarksFor(turnID string) []Mark { return b.marks[turnID] }
+
+// addMark attaches a fact to turnID (or, when empty, the active turn,
+// else the latest turn) and touches the turn's last item so its summary
+// re-renders.
+func (s *Session) addMark(turnID string, m Mark) Change {
+	if turnID == "" || s.Turn(turnID) == nil {
+		if t := s.ActiveTurn(); t != nil {
+			turnID = t.ID
+		} else if ts := s.Turns(); len(ts) > 0 {
+			turnID = ts[len(ts)-1].ID
+		}
+	}
+	if turnID == "" {
+		return Change{}
+	}
+	b := s.Background()
+	for _, x := range b.marks[turnID] {
+		if m.Key != "" && x.Key == m.Key {
+			return Change{}
+		}
+	}
+	b.marks[turnID] = append(b.marks[turnID], m)
+	b.touch(s)
+	for i := len(s.items) - 1; i >= 0; i-- {
+		if it := s.items[i]; it.TurnID == turnID {
+			s.Touch(it)
+			return Change{Items: []string{it.ID}, Workers: true}
+		}
+	}
+	return Change{Workers: true}
+}
+
+// Background returns the session's background mirror (never nil).
+func (s *Session) Background() *Background {
+	if b, ok := s.Ext(BackgroundKey).(*Background); ok {
+		return b
+	}
+	b := &Background{procs: map[string]*Process{}, mons: map[string]*Monitor{}, scheds: map[string]*Schedule{},
+		marks: map[string][]Mark{}, userStops: map[string]bool{}, Seeded: map[string]bool{}}
+	s.SetExt(BackgroundKey, b)
+	return b
+}
+
+func (b *Background) touch(s *Session) { b.Rev = s.nextRev() }
+
+// Processes returns every process, oldest first.
+func (b *Background) Processes() []*Process {
+	out := make([]*Process, 0, len(b.procOrder))
+	for _, id := range b.procOrder {
+		out = append(out, b.procs[id])
+	}
+	return out
+}
+
+// Process returns one process (nil when unknown).
+func (b *Background) Process(id string) *Process { return b.procs[id] }
+
+// ProcessForCall returns the process started by (or promoted from) a tool
+// call, if any.
+func (b *Background) ProcessForCall(callID string) *Process {
+	if callID == "" {
+		return nil
+	}
+	for _, id := range b.procOrder {
+		if p := b.procs[id]; p.CallID == callID {
+			return p
+		}
+	}
+	return nil
+}
+
+// Monitors returns every monitor, oldest first.
+func (b *Background) Monitors() []*Monitor {
+	out := make([]*Monitor, 0, len(b.monOrder))
+	for _, id := range b.monOrder {
+		out = append(out, b.mons[id])
+	}
+	return out
+}
+
+// Monitor returns one monitor (nil when unknown).
+func (b *Background) Monitor(id string) *Monitor { return b.mons[id] }
+
+// MonitorOfProcess returns the monitor watching a process, if any.
+func (b *Background) MonitorOfProcess(processID string) *Monitor {
+	for _, id := range b.monOrder {
+		if m := b.mons[id]; m.ProcessID == processID {
+			return m
+		}
+	}
+	return nil
+}
+
+// Schedules returns every schedule, oldest first.
+func (b *Background) Schedules() []*Schedule {
+	out := make([]*Schedule, 0, len(b.schOrder))
+	for _, id := range b.schOrder {
+		out = append(out, b.scheds[id])
+	}
+	return out
+}
+
+// Schedule returns one schedule.
+func (b *Background) Schedule(id string) *Schedule { return b.scheds[id] }
+
+// Goal returns the active goal (nil when none).
+func (b *Background) Goal() *Goal { return b.goal }
+
+// LastGoal returns the most recently ended goal (nil when none).
+func (b *Background) LastGoal() *Goal { return b.lastGoal }
+
+// RunningShells counts running processes that are not owned by a monitor.
+func (b *Background) RunningShells() int {
+	n := 0
+	for _, p := range b.Processes() {
+		if p.Running() && b.MonitorOfProcess(p.ID) == nil {
+			n++
+		}
+	}
+	return n
+}
+
+// ActiveMonitors counts live monitors.
+func (b *Background) ActiveMonitors() int {
+	n := 0
+	for _, m := range b.Monitors() {
+		if m.Active() {
+			n++
+		}
+	}
+	return n
+}
+
+func (b *Background) putProcess(s *Session, p *Process) *Process {
+	if old := b.procs[p.ID]; old != nil {
+		p.Tail, p.TailFrom = old.Tail, old.TailFrom
+		if p.StartedAt.IsZero() {
+			p.StartedAt = old.StartedAt
+		}
+		if p.Command == "" {
+			p.Command = old.Command
+		}
+		*old = *p
+		old.Rev = s.nextRev()
+		b.touch(s)
+		return old
+	}
+	p.TailFrom = -1
+	p.Rev = s.nextRev()
+	b.procs[p.ID] = p
+	b.procOrder = append(b.procOrder, p.ID)
+	sort.SliceStable(b.procOrder, func(i, j int) bool {
+		return b.procs[b.procOrder[i]].StartedAt.Before(b.procs[b.procOrder[j]].StartedAt)
+	})
+	b.touch(s)
+	return p
+}
+
+func (b *Background) putMonitor(s *Session, m *Monitor) *Monitor {
+	if old := b.mons[m.ID]; old != nil {
+		if m.CreatedAt.IsZero() {
+			m.CreatedAt = old.CreatedAt
+		}
+		*old = *m
+		old.Rev = s.nextRev()
+		b.touch(s)
+		return old
+	}
+	m.Rev = s.nextRev()
+	b.mons[m.ID] = m
+	b.monOrder = append(b.monOrder, m.ID)
+	sort.SliceStable(b.monOrder, func(i, j int) bool {
+		return b.mons[b.monOrder[i]].CreatedAt.Before(b.mons[b.monOrder[j]].CreatedAt)
+	})
+	b.touch(s)
+	return m
+}
+
+func (b *Background) putSchedule(s *Session, sc *Schedule) {
+	if old := b.scheds[sc.ID]; old != nil {
+		*old = *sc
+	} else {
+		b.scheds[sc.ID] = sc
+		b.schOrder = append(b.schOrder, sc.ID)
+	}
+	b.touch(s)
+}
+
+// ---- seeding from list RPCs ----
+
+// SeedProcesses loads process.list results (records replace the mirror's).
+func (s *Session) SeedProcesses(ps []Process) {
+	b := s.Background()
+	for i := range ps {
+		p := ps[i]
+		b.putProcess(s, &p)
+	}
+	b.Seeded["processes"] = true
+	b.touch(s)
+}
+
+// SeedMonitors loads monitor.list results.
+func (s *Session) SeedMonitors(ms []Monitor) {
+	b := s.Background()
+	for i := range ms {
+		m := ms[i]
+		b.putMonitor(s, &m)
+	}
+	b.Seeded["monitors"] = true
+	b.touch(s)
+}
+
+// SeedSchedules loads schedule.list results.
+func (s *Session) SeedSchedules(ss []Schedule) {
+	b := s.Background()
+	for i := range ss {
+		sc := ss[i]
+		b.putSchedule(s, &sc)
+	}
+	b.Seeded["schedules"] = true
+	b.touch(s)
+}
+
+// SeedGoal loads goal.get (nil = no goal).
+func (s *Session) SeedGoal(g *Goal) {
+	b := s.Background()
+	b.goal = g
+	b.Seeded["goal"] = true
+	b.touch(s)
+}
+
+// ---- reducers ----
+
+func init() {
+	Register("process.started", reduceProcessStarted)
+	Register("process.exited", reduceProcessExited)
+	Register("process.output", reduceProcessOutput)
+	Register("monitor.started", reduceMonitorStarted)
+	Register("monitor.event", reduceMonitorEvent)
+	Register("monitor.ended", reduceMonitorEnded)
+	for _, t := range []string{"schedule.created", "schedule.updated", "schedule.deleted", "schedule.fired", "schedule.ended"} {
+		Register(t, reduceSchedule)
+	}
+	for _, t := range []string{"goal.set", "goal.evaluated", "goal.achieved", "goal.cleared"} {
+		Register(t, reduceGoal)
+	}
+}
+
+// bgChange is what background reducers report: the views read the mirror
+// on every frame, so only the session flag is raised (it also refreshes
+// tool rows that show background state).
+func bgChange(ids ...string) Change { return Change{Workers: true, Items: ids} }
+
+// touchCall bumps the tool_call item of callID so its row re-renders.
+func (s *Session) touchCall(callID string) []string {
+	if it := s.ToolCallItem(callID); it != nil {
+		s.Touch(it)
+		return []string{it.ID}
+	}
+	return nil
+}
+
+func reduceProcessStarted(s *Session, e Event) Change {
+	var p struct {
+		Process
+		ProcessID string `json:"process_id"`
+	}
+	if e.Decode(&p) != nil {
+		return Change{}
+	}
+	rec := p.Process
+	if rec.ID == "" {
+		rec.ID = p.ProcessID
+	}
+	if rec.ID == "" {
+		return Change{}
+	}
+	if rec.Status == "" {
+		rec.Status = ProcRunning
+	}
+	if rec.StartedAt.IsZero() {
+		rec.StartedAt = e.At()
+	}
+	b := s.Background()
+	if old := b.procs[rec.ID]; old != nil && !old.Running() {
+		return Change{} // a late start after the exit was applied
+	}
+	b.putProcess(s, &rec)
+	return bgChange(s.touchCall(rec.CallID)...)
+}
+
+func reduceProcessExited(s *Session, e Event) Change {
+	var p struct {
+		ProcessID  string `json:"process_id"`
+		ExitCode   *int   `json:"exit_code"`
+		Reason     string `json:"reason"`
+		Signal     string `json:"signal"`
+		Detail     string `json:"detail"`
+		Name       string `json:"name"`
+		DurationMs int64  `json:"duration_ms"`
+		Output     int64  `json:"output_bytes"`
+	}
+	if e.Decode(&p) != nil || p.ProcessID == "" {
+		return Change{}
+	}
+	b := s.Background()
+	rec := b.procs[p.ProcessID]
+	if rec == nil {
+		rec = &Process{ID: p.ProcessID, SessionID: e.SessionID}
+		if p.DurationMs > 0 {
+			rec.StartedAt = e.At().Add(-time.Duration(p.DurationMs) * time.Millisecond)
+		} else {
+			rec.StartedAt = e.At()
+		}
+		rec = b.putProcess(s, rec)
+	}
+	st := p.Reason
+	if st == "" || st == ProcRunning {
+		st = ProcExited
+	}
+	rec.Status = st
+	rec.ExitCode, rec.Signal, rec.Detail = p.ExitCode, p.Signal, p.Detail
+	if p.Name != "" {
+		rec.Name = p.Name
+	}
+	if p.Output > 0 {
+		rec.OutputBytes = p.Output
+	}
+	at := e.At()
+	rec.EndedAt = &at
+	rec.Rev = s.nextRev()
+	b.touch(s)
+	ch := bgChange(s.touchCall(rec.CallID)...)
+	if st == ProcKilled && b.userStops[rec.ID] && b.MonitorOfProcess(rec.ID) == nil && e.Sequence > 0 {
+		ch = ch.Merge(s.addMark("", Mark{Kind: MarkTaskStopped, Text: rec.Label(), Detail: "user", Key: e.ID, At: at}))
+	}
+	return ch
+}
+
+func reduceProcessOutput(s *Session, e Event) Change {
+	var p struct {
+		ProcessID string `json:"process_id"`
+		Offset    int64  `json:"offset"`
+		Chunk     string `json:"chunk"`
+	}
+	if e.Decode(&p) != nil || p.ProcessID == "" || p.Chunk == "" {
+		return Change{}
+	}
+	b := s.Background()
+	rec := b.procs[p.ProcessID]
+	if rec == nil {
+		return Change{}
+	}
+	if rec.TailFrom < 0 {
+		rec.TailFrom = p.Offset
+	}
+	rec.Tail += p.Chunk
+	if over := len(rec.Tail) - ProcessTailCap; over > 0 {
+		cut := over
+		if i := strings.IndexByte(rec.Tail[over:], '\n'); i >= 0 {
+			cut = over + i + 1
+		}
+		rec.Tail = rec.Tail[cut:]
+		rec.TailFrom += int64(cut)
+	}
+	if end := p.Offset + int64(len(p.Chunk)); end > rec.OutputBytes {
+		rec.OutputBytes = end
+	}
+	rec.Rev = s.nextRev()
+	b.touch(s)
+	return Change{Workers: true}
+}
+
+func reduceMonitorStarted(s *Session, e Event) Change {
+	var p struct {
+		Monitor
+		MonitorID string `json:"monitor_id"`
+	}
+	if e.Decode(&p) != nil {
+		return Change{}
+	}
+	m := p.Monitor
+	if m.ID == "" {
+		m.ID = p.MonitorID
+	}
+	if m.ID == "" {
+		return Change{}
+	}
+	if m.State == "" {
+		m.State = MonActive
+	}
+	if m.CreatedAt.IsZero() {
+		m.CreatedAt = e.At()
+	}
+	b := s.Background()
+	if old := b.mons[m.ID]; old != nil && !old.Active() {
+		return Change{}
+	}
+	b.putMonitor(s, &m)
+	return bgChange()
+}
+
+func reduceMonitorEvent(s *Session, e Event) Change {
+	var p struct {
+		MonitorID  string   `json:"monitor_id"`
+		Lines      []string `json:"lines"`
+		FiredCount int      `json:"fired_count"`
+	}
+	if e.Decode(&p) != nil || p.MonitorID == "" {
+		return Change{}
+	}
+	b := s.Background()
+	m := b.mons[p.MonitorID]
+	if m == nil {
+		return Change{}
+	}
+	if p.FiredCount > m.FiredCount {
+		m.FiredCount = p.FiredCount
+	}
+	m.LineCount += int64(len(p.Lines))
+	m.Rev = s.nextRev()
+	b.touch(s)
+	return bgChange()
+}
+
+func reduceMonitorEnded(s *Session, e Event) Change {
+	var p struct {
+		MonitorID  string `json:"monitor_id"`
+		ProcessID  string `json:"process_id"`
+		Reason     string `json:"reason"`
+		State      string `json:"state"`
+		FiredCount int    `json:"fired_count"`
+		LineCount  int64  `json:"line_count"`
+		Detail     string `json:"detail"`
+		ExitCode   *int   `json:"exit_code"`
+	}
+	if e.Decode(&p) != nil || p.MonitorID == "" {
+		return Change{}
+	}
+	b := s.Background()
+	m := b.mons[p.MonitorID]
+	if m == nil {
+		m = b.putMonitor(s, &Monitor{ID: p.MonitorID, SessionID: e.SessionID, ProcessID: p.ProcessID, CreatedAt: e.At()})
+	}
+	m.State = p.State
+	if m.State == "" {
+		m.State = monStateFor(p.Reason)
+	}
+	m.EndReason, m.EndDetail, m.ExitCode = p.Reason, p.Detail, p.ExitCode
+	m.FiredCount = max(m.FiredCount, p.FiredCount)
+	m.LineCount = max(m.LineCount, p.LineCount)
+	at := e.At()
+	m.EndedAt = &at
+	m.Rev = s.nextRev()
+	b.touch(s)
+	if p.Reason == MonReasonStopped && e.Sequence > 0 {
+		by := ""
+		if b.userStops[m.ID] {
+			by = "user"
+		}
+		return bgChange().Merge(s.addMark("", Mark{Kind: MarkTaskStopped, Text: m.Description, Detail: by, Key: e.ID, At: at}))
+	}
+	return bgChange()
+}
+
+func monStateFor(reason string) string {
+	switch reason {
+	case MonReasonStreamEnded:
+		return MonEnded
+	case MonReasonStopped:
+		return MonStopped
+	case MonReasonExpired:
+		return MonExpired
+	}
+	return MonFailed
+}
+
+func reduceSchedule(s *Session, e Event) Change {
+	var p struct {
+		ScheduleID string          `json:"schedule_id"`
+		Schedule   json.RawMessage `json:"schedule"`
+		Changed    map[string]any  `json:"changed"`
+		TurnID     string          `json:"turn_id"`
+		RunCount   int             `json:"run_count"`
+		Reason     string          `json:"reason"`
+		NextRunAt  *time.Time      `json:"next_run_at"`
+	}
+	if e.Decode(&p) != nil || p.ScheduleID == "" {
+		return Change{}
+	}
+	b := s.Background()
+	sc := b.scheds[p.ScheduleID]
+	if len(p.Schedule) > 0 {
+		var rec Schedule
+		if json.Unmarshal(p.Schedule, &rec) == nil && rec.ID != "" {
+			b.putSchedule(s, &rec)
+			sc = b.scheds[rec.ID]
+		}
+	}
+	if sc == nil {
+		sc = &Schedule{ID: p.ScheduleID, SessionID: e.SessionID, Enabled: true, CreatedAt: e.At()}
+		b.putSchedule(s, sc)
+	}
+	switch e.Type {
+	case "schedule.updated":
+		if v, ok := p.Changed["enabled"].(bool); ok {
+			sc.Enabled = v
+		}
+		if v, ok := p.Changed["prompt"].(string); ok {
+			sc.Prompt = v
+		}
+	case "schedule.fired":
+		at := e.At()
+		sc.LastRunAt, sc.LastTurnID = &at, p.TurnID
+		if p.RunCount > 0 {
+			sc.RunCount = p.RunCount
+		}
+	case "schedule.ended", "schedule.deleted":
+		sc.EndReason = p.Reason
+		if sc.EndReason == "" {
+			sc.EndReason = "deleted"
+		}
+		at := e.At()
+		sc.EndedAt = &at
+	}
+	if p.NextRunAt != nil {
+		sc.NextRunAt = p.NextRunAt
+	}
+	b.touch(s)
+	return bgChange()
+}
+
+func reduceGoal(s *Session, e Event) Change {
+	var p struct {
+		TurnID        string `json:"turn_id"`
+		Error         string `json:"error"`
+		Condition     string `json:"condition"`
+		MaxIterations int    `json:"max_iterations"`
+		Iteration     int    `json:"iteration"`
+		Iterations    int    `json:"iterations"`
+		Evaluations   int    `json:"evaluations"`
+		Reason        string `json:"reason"`
+		Met           bool   `json:"met"`
+		Turns         int    `json:"turns"`
+		DurationMs    int64  `json:"duration_ms"`
+	}
+	if e.Decode(&p) != nil {
+		return Change{}
+	}
+	b := s.Background()
+	switch e.Type {
+	case "goal.set":
+		b.goal = &Goal{Condition: p.Condition, MaxIterations: p.MaxIterations, SetAt: e.At()}
+	case "goal.evaluated":
+		if b.goal == nil {
+			b.goal = &Goal{Condition: p.Condition, SetAt: e.At()}
+		}
+		b.goal.Evaluations++
+		b.goal.Iterations = max(b.goal.Iterations, p.Iteration)
+		b.goal.LastReason = p.Reason
+		if p.MaxIterations > 0 {
+			b.goal.MaxIterations = p.MaxIterations
+		}
+	case "goal.achieved", "goal.cleared":
+		g := b.goal
+		if g == nil {
+			g = &Goal{Condition: p.Condition, SetAt: e.At()}
+		}
+		ended := *g
+		if p.Condition != "" {
+			ended.Condition = p.Condition
+		}
+		ended.Iterations = max(ended.Iterations, p.Iterations)
+		ended.Evaluations = max(ended.Evaluations, p.Evaluations)
+		if e.Type == "goal.achieved" {
+			ended.Achieved = true
+			ended.AchievedMsg = p.Reason
+			ended.Turns = p.Turns
+			ended.DurationMs = p.DurationMs
+		} else {
+			ended.Cleared = p.Reason
+			if ended.Cleared == "" {
+				ended.Cleared = "user"
+			}
+		}
+		b.lastGoal = &ended
+		b.goal = nil
+	}
+	b.touch(s)
+	ch := bgChange()
+	if e.Sequence > 0 {
+		switch {
+		case e.Type == "goal.evaluated" && !p.Met && p.Error == "":
+			ch = ch.Merge(s.addMark(p.TurnID, Mark{Kind: MarkGoalNotMet, Text: p.Reason, Key: e.ID, At: e.At()}))
+		case e.Type == "goal.achieved":
+			detail := ""
+			if p.DurationMs > 0 {
+				detail = formatDur(time.Duration(p.DurationMs) * time.Millisecond)
+			}
+			if p.Turns > 0 {
+				t := "1 turn"
+				if p.Turns > 1 {
+					t = itoaState(p.Turns) + " turns"
+				}
+				if detail != "" {
+					detail += " · "
+				}
+				detail += t
+			}
+			ch = ch.Merge(s.addMark(p.TurnID, Mark{Kind: MarkGoalAchieved, Text: p.Condition, Detail: detail, Key: e.ID, At: e.At()}))
+		case e.Type == "goal.cleared" && p.Reason != "" && p.Reason != "user":
+			ch = ch.Merge(s.addMark("", Mark{Kind: MarkGoalCleared, Text: p.Condition, Detail: strings.ReplaceAll(p.Reason, "_", " "), Key: e.ID, At: e.At()}))
+		}
+	}
+	return ch
+}
+
+// formatDur is a compact duration (12s, 3m 4s, 1h 2m).
+func formatDur(d time.Duration) string {
+	d = d.Truncate(time.Second)
+	switch {
+	case d < time.Minute:
+		return itoaState(int(d/time.Second)) + "s"
+	case d < time.Hour:
+		m, sec := int(d/time.Minute), int(d%time.Minute/time.Second)
+		if sec == 0 {
+			return itoaState(m) + "m"
+		}
+		return itoaState(m) + "m " + itoaState(sec) + "s"
+	}
+	h, m := int(d/time.Hour), int(d%time.Hour/time.Minute)
+	return itoaState(h) + "h " + itoaState(m) + "m"
+}
+
+func itoaState(n int) string { return strconv.Itoa(n) }
