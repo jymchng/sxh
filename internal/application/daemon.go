@@ -546,6 +546,11 @@ func (s *Services) AttachmentFor(ctx context.Context, sessionID, clientID string
 			return a, nil
 		}
 	}
+	// No direct attachment: registered resolvers may derive one (see
+	// RegisterAttachmentResolver).
+	if a := s.resolveAttachment(ctx, sessionID, clientID); a != nil {
+		return a, nil
+	}
 	return nil, ErrNotFound
 }
 

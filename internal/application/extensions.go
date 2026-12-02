@@ -22,6 +22,7 @@ type extensions struct {
 	createChecks  []SessionCreateCheck
 	turnStart     []TurnStartHook
 	hooks         *agent.Hooks
+	attResolvers  []AttachmentResolver
 }
 
 // RegisterToolProvider adds a per-daemon tool provider: its tools join

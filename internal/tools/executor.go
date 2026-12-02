@@ -135,7 +135,18 @@ func (e *Executor) ExecuteCall(ctx context.Context, c Call) (Result, error) {
 		}
 	}
 
-	tctx, cancel := context.WithTimeout(ctx, e.Timeout)
+	// A tool may bound its own execution (see TimeoutProvider): a tool
+	// that waits on other executions cannot use the short default.
+	timeout := e.Timeout
+	if tp, ok := tool.(TimeoutProvider); ok {
+		if d := tp.ToolTimeout(); d != 0 {
+			timeout = d
+		}
+	}
+	tctx, cancel := ctx, context.CancelFunc(func() {})
+	if timeout > 0 {
+		tctx, cancel = context.WithTimeout(ctx, timeout)
+	}
 	defer cancel()
 	tctx = WithCall(tctx, CallContext{
 		SessionID: c.SessionID, TurnID: c.TurnID, CallID: c.CallID, Tool: name,
@@ -159,7 +170,7 @@ func (e *Executor) ExecuteCall(ctx context.Context, c Call) (Result, error) {
 	res.Duration = time.Since(start)
 	if err != nil {
 		if tctx.Err() != nil && ctx.Err() == nil {
-			res = Result{Output: fmt.Sprintf("tool %s timed out after %s", name, e.Timeout), IsError: true, Duration: res.Duration}
+			res = Result{Output: fmt.Sprintf("tool %s timed out after %s", name, timeout), IsError: true, Duration: res.Duration}
 		} else if ctx.Err() != nil {
 			return res, ctx.Err()
 		} else {
