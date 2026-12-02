@@ -326,8 +326,16 @@ func (t *transcriptMode) helpRows(w int) []string {
 		}
 		return strings.Join(keys, "/")
 	}
+	exit := "q/ctrl+o"
+	if ks := m.keys.KeysFor(keymap.Transcript, keymap.TranscriptExit); len(ks) > 0 {
+		var fk []string
+		for _, s := range ks[:min(2, len(ks))] {
+			fk = append(fk, keymap.FormatKeys(s))
+		}
+		exit = strings.Join(fk, "/")
+	}
 	cols := [][]string{
-		{k("q", keymap.TranscriptExit) + " to exit", "? to close", "↑/↓/j/k to scroll"},
+		{exit + " to exit", "? to close", "↑/↓/j/k to scroll"},
 		{k("ctrl+u/d", keymap.TranscriptHalfPageUp, keymap.TranscriptHalfPageDown) + " to move half a page",
 			k("space/b", keymap.TranscriptPageDown, keymap.TranscriptPageUp) + " to move a page",
 			k("g/G", keymap.TranscriptTop, keymap.TranscriptBottom) + " to go to top/bottom"},

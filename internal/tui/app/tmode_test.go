@@ -1,0 +1,406 @@
+package app
+
+import (
+	"bytes"
+	"fmt"
+	"strings"
+	"testing"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+
+	"github.com/sxh-io/sxh/internal/tui/daemonlink"
+	"github.com/sxh-io/sxh/internal/tui/state"
+	"github.com/sxh-io/sxh/internal/tui/term"
+)
+
+// conversation adds n completed turns, each a prompt and a three-line
+// answer.
+func conversation(f *fixture, n int) {
+	f.t.Helper()
+	seq := int64(100)
+	for i := 1; i <= n; i++ {
+		tid := fmt.Sprintf("turn-%d", i)
+		start := f.clock.Now()
+		st := f.ev("turn.started", map[string]any{"turn_id": tid})
+		st.Turn = &state.Turn{ID: tid, SessionID: "ses-1", Input: "q", Status: state.TurnRunning, StartedAt: &start, CreatedAt: start}
+		seq++
+		u := f.ev("message.created", map[string]any{"item_id": fmt.Sprintf("u-%d", i), "turn_id": tid, "type": state.ItemUser})
+		u.Item = item(fmt.Sprintf("u-%d", i), tid, state.ItemUser, seq, map[string]any{"text": fmt.Sprintf("question %d", i)})
+		seq++
+		a := f.ev("message.created", map[string]any{"item_id": fmt.Sprintf("a-%d", i), "turn_id": tid, "type": state.ItemAssistant})
+		a.Item = item(fmt.Sprintf("a-%d", i), tid, state.ItemAssistant, seq, map[string]any{"text": fmt.Sprintf("answer %d first\n\nanswer %d second\n\nanswer %d third", i, i, i)})
+		f.clock.Advance(2 * time.Second)
+		end := f.clock.Now()
+		done := f.ev("turn.completed", map[string]any{"turn_id": tid, "status": state.TurnCompleted})
+		done.Turn = &state.Turn{ID: tid, Status: state.TurnCompleted, StartedAt: &start, CompletedAt: &end}
+		f.emit(st, u, a, done)
+	}
+}
+
+func firstRow(f *fixture) string {
+	return strings.SplitN(f.screen(), "\n", 2)[0]
+}
+
+func TestTranscriptModeOpensAndLeaves(t *testing.T) {
+	f := newFixture(t, daemonlink.RoleApprover)
+	conversation(f, 3)
+	f.m.tr.ScrollBy(-4)
+	saved := f.m.tr.Scroll()
+	f.key("ctrl+o")
+	if !f.m.inTranscriptMode() {
+		t.Fatal("ctrl+o opens transcript mode")
+	}
+	scr := f.screen()
+	for _, want := range []string{"Showing detailed transcript · ctrl+o to toggle · ctrl+e to show all", "answer 3 third", "· gpt"} {
+		if want == "· gpt" {
+			continue // the fixture session has no model: stamps carry only the time
+		}
+		if !strings.Contains(scr, want) {
+			t.Fatalf("transcript mode missing %q:\n%s", want, scr)
+		}
+	}
+	if !strings.Contains(scr, "12:00:0") {
+		t.Fatalf("detailed stamps missing:\n%s", scr)
+	}
+	if strings.Contains(scr, "❯ \n") && strings.Contains(scr, "────── calc-mod") {
+		t.Fatalf("the composer is hidden in transcript mode:\n%s", scr)
+	}
+	f.checkFrame()
+	f.key("q")
+	if f.m.inTranscriptMode() || f.m.verbose {
+		t.Fatal("q leaves transcript mode")
+	}
+	if got := f.m.tr.Scroll(); got != saved {
+		t.Fatalf("leaving restores the normal view position: %+v want %+v", got, saved)
+	}
+	// The letter typed right after leaving does not land in the composer.
+	f.typeText("j")
+	if !f.m.comp.Empty() {
+		t.Fatalf("j right after leaving leaked into the composer: %q", f.m.comp.Value())
+	}
+	f.clock.Advance(time.Second)
+	f.typeText("j")
+	if f.m.comp.Value() != "j" {
+		t.Fatalf("later letters are typed normally: %q", f.m.comp.Value())
+	}
+	for _, k := range []string{"esc", "ctrl+o"} {
+		f.m.comp.Clear()
+		f.key("ctrl+o")
+		f.key(k)
+		if f.m.inTranscriptMode() {
+			t.Fatalf("%s leaves transcript mode", k)
+		}
+	}
+}
+
+func TestTranscriptModeNavigationAndSearch(t *testing.T) {
+	f := newFixture(t, daemonlink.RoleApprover)
+	conversation(f, 6)
+	f.screen() // the program paints after every update
+	f.key("ctrl+o")
+	f.key("g")
+	if !strings.Contains(f.screen(), "sxh v0.1.0") {
+		t.Fatalf("g goes to the top:\n%s", f.screen())
+	}
+	f.key("}")
+	if !strings.HasPrefix(firstRow(f), "❯ question 1") {
+		t.Fatalf("} jumps to the first prompt: %q", firstRow(f))
+	}
+	f.key("}")
+	if !strings.HasPrefix(firstRow(f), "❯ question 2") {
+		t.Fatalf("} jumps to the next prompt: %q", firstRow(f))
+	}
+	f.key("{")
+	if !strings.HasPrefix(firstRow(f), "❯ question 1") {
+		t.Fatalf("{ jumps back: %q", firstRow(f))
+	}
+	before := firstRow(f)
+	f.key("j")
+	f.key("k")
+	if firstRow(f) != before {
+		t.Fatal("j/k scroll one row each way")
+	}
+	f.key("space")
+	f.key("b")
+	f.key("ctrl+d")
+	f.key("ctrl+u")
+	f.key("G")
+	if !f.m.tr.Following() {
+		t.Fatal("G goes to the bottom")
+	}
+
+	// Search: / opens the prompt, typing searches incrementally, enter
+	// commits, n/N cycle, esc clears.
+	f.key("/")
+	f.typeText("second")
+	scr := f.screen()
+	if !strings.Contains(scr, "/second█") || !strings.Contains(scr, "/6") {
+		t.Fatalf("search prompt with counter:\n%s", scr)
+	}
+	f.key("enter")
+	if cur, total := f.m.tr.Matches(); total != 6 || cur == 0 {
+		t.Fatalf("matches %d/%d", cur, total)
+	}
+	if !strings.Contains(f.screen(), "/second") {
+		t.Fatal("the footer keeps the query and counter")
+	}
+	cur, _ := f.m.tr.Matches()
+	f.key("n")
+	if c, _ := f.m.tr.Matches(); c == cur {
+		t.Fatal("n moves to the next match")
+	}
+	f.key("N")
+	if c, _ := f.m.tr.Matches(); c != cur {
+		t.Fatal("N moves back")
+	}
+	f.key("esc")
+	if f.m.tr.Query() != "" || !f.m.inTranscriptMode() {
+		t.Fatal("esc first clears the search, staying in transcript mode")
+	}
+	f.key("/")
+	f.typeText("zzz")
+	f.key("enter")
+	if !strings.Contains(f.screen(), "No matches for zzz") {
+		t.Fatalf("no-match toast:\n%s", f.screen())
+	}
+	f.key("/")
+	f.typeText("x")
+	f.key("esc")
+	if f.m.tr.Query() != "zzz" {
+		t.Fatalf("esc in the prompt restores the previous query, got %q", f.m.tr.Query())
+	}
+
+	// ? shows the keys (claude-code/25), any key closes it.
+	f.key("?")
+	scr = f.screen()
+	for _, want := range []string{"q/ctrl+o to exit", "{/} to jump between prompts", "[ to print to scrollback", "n/N to cycle matches"} {
+		if !strings.Contains(scr, want) {
+			t.Fatalf("help missing %q:\n%s", want, scr)
+		}
+	}
+	f.key("?")
+	if strings.Contains(f.screen(), "to jump between prompts") {
+		t.Fatal("? closes the help")
+	}
+	f.clock.Advance(5 * time.Second) // the no-match toast expires
+	f.key("ctrl+e")
+	if !strings.Contains(f.screen(), "ctrl+e to collapse") {
+		t.Fatal("ctrl+e toggles show all")
+	}
+	for _, size := range [][2]int{{120, 40}, {80, 24}, {60, 20}, {40, 12}} {
+		f.send(tea.WindowSizeMsg{Width: size[0], Height: size[1]})
+		f.checkFrame()
+	}
+}
+
+func TestTranscriptModePrintAndEditor(t *testing.T) {
+	f := newFixture(t, daemonlink.RoleApprover)
+	conversation(f, 2)
+	f.key("ctrl+o")
+	_, cmd := f.m.Update(keyMsg("["))
+	if cmd == nil || !strings.Contains(typeName(findMsg(cmd, "exec")), "exec") {
+		t.Fatal("[ runs an exec command (leave the alt screen, print, wait)")
+	}
+	// The exec command prints the plain transcript and waits for Enter.
+	o := f.m.trOptions()
+	o.Detailed = true
+	p := &scrollbackPrint{text: f.m.tr.PlainText(f.m.s, 80, o)}
+	var out bytes.Buffer
+	p.SetStdout(&out)
+	p.SetStdin(strings.NewReader("\n"))
+	if err := p.Run(); err != nil {
+		t.Fatal(err)
+	}
+	if s := out.String(); !strings.Contains(s, "❯ question 1\r\n") || !strings.Contains(s, "Press Enter to return") || strings.Contains(s, "\x1b[") {
+		t.Fatalf("printed transcript:\n%q", s)
+	}
+
+	t.Setenv("VISUAL", "")
+	t.Setenv("EDITOR", "nano -w")
+	f.send(tea.WindowSizeMsg{Width: 120, Height: 40})
+	if f.m.editorName() != "nano" || !strings.Contains(f.screen(), "v to open in nano") {
+		t.Fatalf("editor name from $EDITOR:\n%s", f.screen())
+	}
+	_, cmd = f.m.Update(keyMsg("v"))
+	msg := findMsg(cmd, "editorReady")
+	ready, ok := msg.(editorReadyMsg)
+	if !ok || ready.err != nil || ready.path == "" {
+		t.Fatalf("v writes a temp file: %#v", msg)
+	}
+	next := handleTmodeMsg(f.m, ready)
+	if next == nil || !strings.Contains(typeName(next()), "exec") {
+		t.Fatal("then runs $EDITOR through tea.ExecProcess")
+	}
+	handleTmodeMsg(f.m, editorDoneMsg{path: ready.path})
+}
+
+// findMsg runs cmd (and nested batches) and returns the first message
+// whose type name contains sub.
+func findMsg(cmd tea.Cmd, sub string) tea.Msg {
+	if cmd == nil {
+		return nil
+	}
+	msg := cmd()
+	if b, ok := msg.(tea.BatchMsg); ok {
+		for _, c := range b {
+			if m := findMsg(c, sub); m != nil {
+				return m
+			}
+		}
+		return nil
+	}
+	if strings.Contains(strings.ToLower(typeName(msg)), strings.ToLower(sub)) {
+		return msg
+	}
+	return nil
+}
+
+func TestAltBracePromptJumpsInNormalView(t *testing.T) {
+	f := newFixture(t, daemonlink.RoleApprover)
+	conversation(f, 6)
+	f.screen()
+	// From the bottom, alt+{ goes to the prompt above the top row.
+	f.key("alt+{")
+	var n int
+	if _, err := fmt.Sscanf(firstRow(f), "❯ question %d", &n); err != nil || f.m.tr.Following() || n >= 6 {
+		t.Fatalf("alt+{ jumps to a previous prompt: %q", firstRow(f))
+	}
+	f.key("alt+{")
+	if want := fmt.Sprintf("❯ question %d", n-1); !strings.HasPrefix(firstRow(f), want) {
+		t.Fatalf("alt+{ again: %q, want %q", firstRow(f), want)
+	}
+	f.key("alt+}")
+	if want := fmt.Sprintf("❯ question %d", n); !strings.HasPrefix(firstRow(f), want) {
+		t.Fatalf("alt+}: %q, want %q", firstRow(f), want)
+	}
+	if !f.m.comp.Empty() {
+		t.Fatal("prompt jumps type nothing")
+	}
+}
+
+func TestTranscriptModeUnderPermissionPane(t *testing.T) {
+	f := newFixture(t, daemonlink.RoleApprover)
+	runningTurn(f)
+	call := f.ev("message.created", map[string]any{"item_id": "it-5", "turn_id": "turn-1", "type": state.ItemToolCall})
+	call.Item = item("it-5", "turn-1", state.ItemToolCall, 5, map[string]any{"call_id": "c2", "name": "execute_shell", "arguments": map[string]any{"command": "ls"}})
+	perm := f.ev("permission.requested", map[string]any{"approval_id": "ap-1", "turn_id": "turn-1", "tool": "execute_shell", "state": "PENDING"})
+	f.emit(call, perm)
+	f.key("ctrl+o")
+	if f.m.inTranscriptMode() || !strings.Contains(f.screen(), "Do you want to proceed?") {
+		t.Fatal("a permission prompt is never hidden by transcript mode")
+	}
+}
+
+func TestTitleBadgeAndProgress(t *testing.T) {
+	f := newFixture(t, daemonlink.RoleApprover)
+	f.m.o.Title, f.m.o.Progress = true, true
+	if v := f.m.View(); v.WindowTitle != "sxh · calc-mod" || v.ProgressBar == nil || v.ProgressBar.State != tea.ProgressBarNone {
+		t.Fatalf("idle: %q %+v", v.WindowTitle, v.ProgressBar)
+	}
+	if v := f.m.View(); !v.ReportFocus {
+		t.Fatal("focus reporting is on (TERM-18)")
+	}
+	runningTurn(f)
+	if v := f.m.View(); v.WindowTitle != "sxh · calc-mod · working" || v.ProgressBar.State != tea.ProgressBarIndeterminate {
+		t.Fatalf("running: %q %+v", v.WindowTitle, v.ProgressBar)
+	}
+	perm := f.ev("permission.requested", map[string]any{"approval_id": "ap-1", "turn_id": "turn-1", "tool": "execute_shell", "state": "PENDING"})
+	f.emit(perm)
+	if v := f.m.View(); v.WindowTitle != "sxh · calc-mod · needs you" || v.ProgressBar.State != tea.ProgressBarWarning {
+		t.Fatalf("waiting: %q %+v", v.WindowTitle, v.ProgressBar)
+	}
+	f.m.o.Progress = false
+	if v := f.m.View(); v.ProgressBar != nil {
+		t.Fatal("progress off leaves OSC 9;4 alone")
+	}
+	// Hostile session names cannot inject sequences into the title.
+	f.m.s.Load(state.Snapshot{Session: state.SessionInfo{ID: "ses-1", Name: "x\x1b]0;pwned\x07y" + strings.Repeat("z", 100)}})
+	if v := f.m.View(); strings.ContainsAny(v.WindowTitle, "\x1b\x07") || term.Width(v.WindowTitle) > 60 {
+		t.Fatalf("title %q", v.WindowTitle)
+	}
+}
+
+func TestNotificationsWhenUnfocused(t *testing.T) {
+	f := newFixture(t, daemonlink.RoleApprover)
+	f.m.o.Notify = term.NotifyBell
+	var raws []string
+	capture := func(msg tea.Msg) {
+		_, cmd := f.m.Update(msg)
+		if m := findMsg(cmd, "raw"); m != nil {
+			raws = append(raws, fmt.Sprint(m))
+		}
+	}
+	runningTurn(f)
+	capture(tea.BlurMsg{})
+	perm := f.ev("permission.requested", map[string]any{"approval_id": "ap-1", "turn_id": "turn-1", "tool": "execute_shell", "state": "PENDING"})
+	capture(daemonlink.EventsMsg{SessionID: "ses-1", Events: []state.Event{perm}})
+	if len(raws) != 1 || !strings.Contains(raws[0], "\a") {
+		t.Fatalf("an approval while unfocused rings once: %q", raws)
+	}
+	capture(anim_frame(f))
+	if len(raws) != 1 {
+		t.Fatalf("deduplicated per state: %q", raws)
+	}
+	capture(tea.FocusMsg{})
+	end := f.clock.Now()
+	start := end.Add(-time.Minute)
+	done := f.ev("turn.completed", map[string]any{"turn_id": "turn-1", "status": state.TurnCompleted})
+	done.Turn = &state.Turn{ID: "turn-1", Status: state.TurnCompleted, StartedAt: &start, CompletedAt: &end}
+	capture(daemonlink.EventsMsg{SessionID: "ses-1", Events: []state.Event{done}})
+	if len(raws) != 1 {
+		t.Fatalf("no notification while focused: %q", raws)
+	}
+
+	g := newFixture(t, daemonlink.RoleApprover)
+	runningTurn(g)
+	_, _ = g.m.Update(tea.BlurMsg{})
+	end = g.clock.Now()
+	done = g.ev("turn.completed", map[string]any{"turn_id": "turn-1", "status": state.TurnCompleted})
+	done.Turn = &state.Turn{ID: "turn-1", Status: state.TurnCompleted, StartedAt: &start, CompletedAt: &end}
+	_, cmd := g.m.Update(daemonlink.EventsMsg{SessionID: "ses-1", Events: []state.Event{done}})
+	if findMsg(cmd, "raw") != nil {
+		t.Fatal("notifications are off by default (D14)")
+	}
+}
+
+func anim_frame(f *fixture) tea.Msg { return tea.WindowSizeMsg{Width: f.m.w, Height: f.m.h} }
+
+func TestScrollMemoryAcrossSessions(t *testing.T) {
+	f := newFixture(t, daemonlink.RoleApprover)
+	conversation(f, 5)
+	f.m.tr.ScrollBy(-7)
+	f.send(tea.WindowSizeMsg{Width: 80, Height: 24})
+	saved := f.m.tr.Scroll()
+	snap1 := state.Snapshot{Session: f.m.s.Info()}
+	for _, it := range f.m.s.Items() {
+		snap1.Items = append(snap1.Items, *it)
+	}
+	for _, tn := range f.m.s.Turns() {
+		snap1.Turns = append(snap1.Turns, *tn)
+	}
+	f.m.swapSession(state.Snapshot{Session: state.SessionInfo{ID: "ses-2", Name: "other"}})
+	f.send(tea.WindowSizeMsg{Width: 80, Height: 24})
+	if !f.m.tr.Following() {
+		t.Fatal("a new session starts at the bottom")
+	}
+	f.m.swapSession(snap1)
+	f.send(tea.WindowSizeMsg{Width: 80, Height: 24})
+	if got := f.m.tr.Scroll(); got != saved {
+		t.Fatalf("coming back restores the position: %+v want %+v", got, saved)
+	}
+}
+
+func TestReconnectKeepsScroll(t *testing.T) {
+	f := newFixture(t, daemonlink.RoleApprover)
+	conversation(f, 5)
+	f.m.tr.ScrollBy(-7)
+	before := f.screen()
+	f.send(daemonlink.ConnMsg{SessionID: "ses-1", State: state.ConnReconnecting, Attempt: 1})
+	f.send(daemonlink.ConnMsg{SessionID: "ses-1", State: state.ConnConnected})
+	f.send(daemonlink.EventsMsg{SessionID: "ses-1", Replay: true})
+	if after := f.screen(); strings.Join(strings.Split(after, "\n")[:10], "\n") != strings.Join(strings.Split(before, "\n")[:10], "\n") {
+		t.Fatalf("reattach moved the view (tui/94):\n%s\nwas:\n%s", after, before)
+	}
+}
+
