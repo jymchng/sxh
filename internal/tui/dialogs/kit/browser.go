@@ -360,7 +360,11 @@ func (b *Browser) listView(env dialogs.Env, w, h int) []string {
 			continue
 		}
 		nKeys++
-		textW = max(textW, term.Width(r.Text))
+		tw := term.Width(r.Text)
+		if r.Glyph != "" {
+			tw += term.Width(r.Glyph) + 1
+		}
+		textW = max(textW, tw)
 	}
 	b.cur = min(max(b.cur, 0), max(nKeys-1, 0))
 	textW = min(textW, max(w/2, 10))
@@ -391,19 +395,24 @@ func (b *Browser) listView(env dialogs.Env, w, h int) []string {
 			return term.Truncate(l, w)
 		}
 		marker := "  "
-		text := term.PadRight(term.Truncate(r.Text, textW), textW)
+		// The glyph shares the label column, so rows with and without
+		// one line up on the detail.
+		tw := textW
+		if r.Glyph != "" {
+			tw -= term.Width(r.Glyph) + 1
+		}
+		tw = max(tw, 1)
+		text := term.PadRight(term.Truncate(r.Text, tw), tw)
 		if focused {
 			marker = th.Render(theme.Suggestion, g.Prompt) + " "
 			text = th.Render(theme.Suggestion, text)
 		}
 		l := "  " + marker
-		used := 4
 		if r.Glyph != "" {
 			l += th.Render(r.Tok, r.Glyph) + " "
-			used += term.Width(r.Glyph) + 1
 		}
 		l += text
-		used += textW
+		used := 4 + textW
 		if avail := w - used - 2; r.Detail != "" && avail > 3 {
 			l += "  " + Dim(env, term.Truncate(r.Detail, avail))
 		}

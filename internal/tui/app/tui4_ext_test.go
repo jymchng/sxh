@@ -391,3 +391,182 @@ func TestHooksReloadOnExtensionsReloaded(t *testing.T) {
 	f.emit(f.eph("extensions.reloaded", obj{"reason": "reload"}))
 	f.mustContain("1 hook on 1 event", "[User] say done")
 }
+
+// --- /skills, /reload-skills ---
+
+func scriptSkills(l *daemonlink.FakeLink) {
+	l.Respond("skills.list", obj{"workspace": "/home/dev/src/calc", "trusted": true, "off": false, "skills": []obj{
+		{"name": "release-notes", "description": "Draft release notes from the git log", "when_to_use": "When the user asks for a changelog.",
+			"scope": "project", "source": ".sxh", "path": "/home/dev/src/calc/.sxh/skills/release-notes/SKILL.md", "dir": "/home/dev/src/calc/.sxh/skills/release-notes",
+			"model_invocable": true, "user_invocable": true, "estimated_tokens": 1840},
+		{"name": "pdf-tools", "description": "Extract text from PDFs", "argument_hint": "<file>", "scope": "user", "source": "user",
+			"path": "/home/dev/.config/sxh/skills/pdf/SKILL.md", "dir": "/home/dev/.config/sxh/skills/pdf",
+			"model_invocable": false, "user_invocable": true, "estimated_tokens": 312},
+		{"name": "toolkit:deploy-check", "description": "Check a deployment", "scope": "plugin", "source": "plugin:toolkit", "plugin": "toolkit",
+			"model_invocable": true, "user_invocable": true, "estimated_tokens": 95},
+	}, "problems": []obj{{"path": "/home/dev/src/calc/.sxh/skills/broken/SKILL.md", "message": "missing description"}}})
+	l.Respond("commands.list", obj{"workspace": "/home/dev/src/calc", "trusted": true, "off": false, "commands": []obj{
+		{"name": "git:commit", "kind": "command", "description": "Commit staged changes", "argument_hint": "[message]", "scope": "project",
+			"source": ".sxh", "path": "/home/dev/src/calc/.sxh/commands/git/commit.md", "allowed_tools": []string{"execute_shell"}, "model": "big-model"},
+		{"name": "hello", "kind": "command", "description": "Say hello", "scope": "user", "source": "user"},
+		{"name": "pdf-tools", "kind": "skill", "description": "Extract text from PDFs", "argument_hint": "<file>", "scope": "user", "source": "user"},
+		{"name": "mcp__test__greet", "kind": "mcp_prompt", "description": "Greet someone", "scope": "mcp", "source": "mcp:test", "server": "test",
+			"arguments": []obj{{"name": "who", "required": true}}},
+	}})
+	l.Respond("extensions.reload", obj{"workspace": "/home/dev/src/calc", "trusted": true, "off": false,
+		"counts": obj{"commands": 4, "skills": 3, "hooks": 2, "mcp_servers": 1, "plugins": 1, "agents": 1, "output_styles": 0, "themes": 0, "problems": 1}})
+}
+
+func skillsFixture(t *testing.T) *fixture {
+	return newFixtureWith(t, scriptSkills, "skills", "custom_commands", "extensions_reload")
+}
+
+func TestGoldenSkillsList(t *testing.T) {
+	goldens(t, "skills-list", skillsFixture, func(f *fixture) {
+		f.command("/skills")
+		f.key("down")
+	})
+}
+
+func TestGoldenSkillsCommands(t *testing.T) {
+	goldens(t, "skills-commands", skillsFixture, func(f *fixture) {
+		f.command("/skills")
+		f.key("right")
+	})
+}
+
+func TestGoldenSkillsDetail(t *testing.T) {
+	goldens(t, "skills-detail", skillsFixture, func(f *fixture) {
+		f.command("/skills")
+		f.key("enter")
+	})
+}
+
+func TestSkillsListSourceCostAndRealUsage(t *testing.T) {
+	f := skillsFixture(t)
+	f.send(tea.WindowSizeMsg{Width: 120, Height: 40})
+	f.command("/skills")
+	if f.topID() != "skills" {
+		t.Fatalf("top %q toast %q", f.topID(), f.toastText())
+	}
+	f.mustContain("Skills", "Commands", "3 skills · ~2.2k tokens if all were loaded (estimate)",
+		"Project skills (.sxh)", "release-notes", "~1.8k tok · Draft release notes from the git log",
+		"User skills", "pdf-tools", "~312 tok · user only · Extract text from PDFs",
+		"Plugin toolkit skills", "toolkit:deploy-check", "~95 tok", "1 problem")
+	// Usage is never invented: nothing is said until sxhd reports a load.
+	if s := f.screen(); strings.Contains(s, "used") || strings.Contains(s, "loaded 1") {
+		t.Fatalf("usage shown without data:\n%s", s)
+	}
+	f.emit(f.ev("skill.loaded", obj{"name": "pdf-tools", "path": "/x", "turn_id": "t1", "call_id": "c1"}))
+	f.emit(f.ev("skill.loaded", obj{"name": "pdf-tools", "path": "/x", "turn_id": "t2", "call_id": "c2"}))
+	f.mustContain("~312 tok · loaded 2× since attach · user only")
+	f.key("down")
+	f.key("enter")
+	f.mustContain("pdf-tools", "Context cost:", "~312 tokens when loaded (estimate)", "Usage:", "loaded 2× since attach",
+		"Invocable by:", "user only", "Arguments:", "<file>", "File:", "skills/pdf/SKILL.md", "Extract text from PDFs")
+	f.key("1") // Back
+	f.mustContain("3 skills")
+	for i := 0; i < 5; i++ {
+		f.key("down")
+	}
+	f.key("enter") // problems
+	f.mustContain("1 problem", ".sxh/skills/broken/SKILL.md", "missing description")
+}
+
+func TestSkillsCommandsTabListsOneName(t *testing.T) {
+	f := skillsFixture(t)
+	f.send(tea.WindowSizeMsg{Width: 120, Height: 40})
+	f.command("/skills")
+	f.key("right")
+	f.mustContain("4 commands", "Custom commands", "/git:commit [message]", "Commit staged changes (project)", "/hello", "Say hello (user)",
+		"Skills", "/pdf-tools <file>", "MCP prompts", "/mcp__test__greet <who>", "Greet someone (MCP test)")
+	f.key("enter")
+	f.mustContain("/git:commit [message]", "Kind:", "custom command", "Source:", "project · .sxh", "File:", "commands/git/commit.md",
+		"Model:", "big-model", "Allowed tools:", "execute_shell")
+	f.key("esc")
+	f.key("left")
+	f.mustContain("3 skills")
+	f.key("left") // wraps to Commands
+	f.mustContain("4 commands")
+}
+
+func TestSkillsCommandsTabUnavailableOrFailing(t *testing.T) {
+	// commands gate closed: the tab says so, the skills still list.
+	f := newFixtureWith(t, scriptSkills, "skills")
+	f.command("/skills")
+	f.mustContain("3 skills")
+	f.key("right")
+	f.mustContain("Listing custom commands needs sxhd support (commands).")
+	if len(f.link.CallsTo("commands.list")) != 0 {
+		t.Fatal("commands.list called behind a closed gate")
+	}
+	// commands.list failing is shown, not hidden.
+	g := newFixtureWith(t, func(l *daemonlink.FakeLink) {
+		scriptSkills(l)
+		l.Handle("commands.list", func(any) (any, error) { return nil, errors.New("internal error") })
+	}, "skills", "custom_commands")
+	g.command("/skills")
+	g.key("right")
+	g.mustContain("commands.list failed: internal error")
+}
+
+func TestSkillsGateEmptyAndError(t *testing.T) {
+	for c, gate := range map[string]string{"/skills": "skills", "/reload-skills": "extensions_reload", "/reload-plugins": "extensions_reload", "/plugin": "plugins"} {
+		g := newFixtureWith(t, nil)
+		before := len(g.link.Calls())
+		g.command(c)
+		if g.topID() != "" || !strings.Contains(g.toastText(), "needs sxhd "+gate+" support") {
+			t.Fatalf("%s behind a closed gate: top %q toast %q", c, g.topID(), g.toastText())
+		}
+		if len(g.link.Calls()) != before {
+			t.Fatalf("%s behind a closed gate called the daemon: %v", c, methodNames(g.link))
+		}
+	}
+
+	e := newFixtureWith(t, func(l *daemonlink.FakeLink) {
+		l.Respond("skills.list", obj{"trusted": true, "off": true})
+	}, "skills")
+	e.command("/skills")
+	e.mustContain("0 skills", "Extensions are off for this session (--bare): nothing is loaded.")
+
+	x := newFixtureWith(t, nil, "skills")
+	x.command("/skills")
+	if x.topID() != "" || !strings.Contains(x.toastText(), "skills.list failed") {
+		t.Fatalf("error: top %q toast %q", x.topID(), x.toastText())
+	}
+}
+
+func TestReloadSkillsReportsReturnedCounts(t *testing.T) {
+	f := skillsFixture(t)
+	f.command("/reload-skills")
+	var p struct {
+		SessionID string `json:"session_id"`
+	}
+	lastParams(t, f.link, "extensions.reload", &p)
+	if p.SessionID != "ses-1" || f.topID() != "notice" {
+		t.Fatalf("params %+v top %q", p, f.topID())
+	}
+	f.mustContain("⎿  Reloaded: 3 skills · 4 commands · 1 problem")
+
+	e := newFixtureWith(t, func(l *daemonlink.FakeLink) {
+		l.Handle("extensions.reload", func(any) (any, error) { return nil, errors.New("forbidden: controller role required") })
+	}, "extensions_reload")
+	e.command("/reload-skills")
+	if e.topID() != "" || !strings.Contains(e.toastText(), "extensions.reload failed: forbidden") {
+		t.Fatalf("top %q toast %q", e.topID(), e.toastText())
+	}
+
+	u := newFixtureWith(t, func(l *daemonlink.FakeLink) {
+		l.Respond("extensions.reload", obj{"trusted": false, "counts": obj{"skills": 1}})
+	}, "extensions_reload")
+	u.command("/reload-skills")
+	u.mustContain("Reloaded: 1 skill · 0 commands", "This workspace is not trusted: project extensions are not loaded.")
+}
+
+func TestSkillsDialogReloadsOnEvent(t *testing.T) {
+	f := skillsFixture(t)
+	f.command("/skills")
+	f.link.Respond("skills.list", obj{"trusted": true, "skills": []obj{{"name": "only", "scope": "user", "source": "user", "model_invocable": true, "user_invocable": true}}})
+	f.emit(f.eph("extensions.reloaded", obj{"reason": "reload"}))
+	f.mustContain("1 skill", "only")
+}
