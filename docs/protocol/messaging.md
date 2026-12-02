@@ -196,7 +196,7 @@ with a fixed envelope (providers have no third role):
 | Recipient | What happens | Outcome |
 |---|---|---|
 | Turn running (or turns queued) | stays `pending`; delivered before the recipient's next model call, i.e. after all tool results of the current round | `queued` |
-| Idle, `wake` | a turn is started (source `message`); the pending messages are delivered at its first model call | `started_turn` (`resumed` for a finished subagent) |
+| Idle, `wake` | a turn is started (source `message`, metadata `trigger: message_wake`); the pending messages are delivered at its first model call | `started_turn` (`resumed` for a finished subagent) |
 | Idle, no `wake` | stays `pending`; delivered at the first model call of the recipient's next turn, whoever starts it | `queued` |
 | Turn completes or fails while messages with `wake` are still pending | a follow-up turn is started so they are not stranded | (already reported `queued`) |
 

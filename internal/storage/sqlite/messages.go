@@ -229,13 +229,6 @@ func (MessageRepo) DeleteBySessionTx(ctx context.Context, r Runner, sessionID st
 	return err
 }
 
-func boolInt(b bool) int {
-	if b {
-		return 1
-	}
-	return 0
-}
-
 func queryMessages(ctx context.Context, r Runner, q string, args ...any) ([]*SessionMessage, error) {
 	rows, err := r.QueryContext(ctx, q, args...)
 	if err != nil {

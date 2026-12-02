@@ -325,7 +325,7 @@ func (m *AgentsModule) wakeRecipient(ctx context.Context, toID, messageID, fromI
 	if run, err := m.runs.GetRunTx(ctx, m.s.db.SQL(), toID); err == nil && run.Status != sqlite.RunRunning {
 		resumed = true
 	}
-	meta := map[string]string{"kind": "message_wake"}
+	meta := map[string]string{MetaTrigger: "message_wake"}
 	if messageID != "" {
 		meta["message_id"] = messageID
 	}

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/sxh-io/sxh/internal/agents"
+	"github.com/sxh-io/sxh/internal/application"
 	"github.com/sxh-io/sxh/internal/config"
 	"github.com/sxh-io/sxh/internal/providers"
 	"github.com/sxh-io/sxh/internal/providers/fake"
@@ -177,7 +178,7 @@ func TestBackgroundSubagentNotifiesParent(t *testing.T) {
 	}
 	found := false
 	for _, tr := range turns {
-		if tr.ID != tid && tr.Metadata["source"] == "subagent" && tr.Metadata["kind"] == "task_notification" {
+		if tr.ID != tid && tr.Metadata["source"] == "subagent" && tr.Metadata[application.MetaTrigger] == "task_notification" {
 			found = true
 			h.waitTurn(sid, tr.ID, "COMPLETED")
 		}
@@ -413,6 +414,9 @@ func TestDefinitionsTrustedVsUntrusted(t *testing.T) {
 					t.Fatal("task tool description does not list the user definition")
 				}
 				return
+			}
+			if len(h.d.Fake().RequestsFor("child")) == 0 {
+				t.Fatalf("no child request; parent result %q; all %d", result, len(h.d.Fake().Requests()))
 			}
 			creq := h.d.Fake().RequestsFor("child")[0]
 			if !strings.Contains(creq.System, "PROJECT REVIEWER PROMPT") {

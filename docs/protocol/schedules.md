@@ -79,7 +79,7 @@ A scheduler goroutine checks due schedules every second
 its row, so each due time fires at most once, then its prompt is
 submitted to the session queue: the turn starts at once when the
 session is idle and is queued behind a running turn. Turns carry
-`source: "schedule"` and `metadata: {kind: "schedule" | "schedule_wakeup",
+`source: "schedule"` and `metadata: {trigger: "schedule" | "schedule_wakeup",
 schedule_id}`; an agent wake-up's input is prefixed
 `[scheduled wake-up you set earlier] `.
 
@@ -137,7 +137,7 @@ result names the schedule id and the due time.
 - `session.goal.set` stores the goal (replacing an existing one) and
   **starts a turn at once** (`turn_id` in the result; queued if the
   session is busy) with the input `Work toward this goal and stop when
-  it is met: <condition> …`, `source: "system"`, `metadata.kind:
+  it is met: <condition> …`, `source: "system"`, `metadata.trigger:
   "goal_start"`. Conditions are 1 … 4000 bytes.
 
 ### Evaluation loop
@@ -154,7 +154,7 @@ fallback; anything else is an evaluator error, never "met").
   cleared.
 - **not met** → `goal.evaluated {met: false}` and a continuation turn
   `Continue toward the goal: <condition>. Evaluator: <reason>`
-  (`source: "system"`, `metadata.kind: "goal_continue"`), counted in
+  (`source: "system"`, `metadata.trigger: "goal_continue"`), counted in
   `iterations` before it is sent.
 - **cap**: when `iterations` reached `max_iterations`, the goal is
   cleared with `reason: "max_iterations"` instead of continuing.

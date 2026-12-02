@@ -204,17 +204,11 @@ func (e *EventService) Audit(eventType, sessionID, turnID, tool string, meta map
 	}
 }
 
-// agentStore implements the agent.Store facade over the event service.
+// History implements the agent.Store facade over the event service: the
+// session's visible conversation (items hidden by session.rewind are
+// never part of the model context).
 func (e *EventService) History(ctx context.Context, sessionID string) ([]conversation.Item, error) {
-	ptrs, err := e.repos.Items.ListBySessionTx(ctx, e.db.SQL(), sessionID, 0, 0)
-	if err != nil {
-		return nil, err
-	}
-	out := make([]conversation.Item, 0, len(ptrs))
-	for _, p := range ptrs {
-		out = append(out, *p)
-	}
-	return out, nil
+	return sqlite.HistoryRepo{}.VisibleTx(ctx, e.db.SQL(), sessionID)
 }
 
 func marshalPayload(m map[string]any) json.RawMessage {

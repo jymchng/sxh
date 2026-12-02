@@ -265,6 +265,15 @@ execution (`(*Hooks).Merge`). Fields (all optional, run in order):
 | `OnTurnEnd` | `func(ctx, TurnEnd)` | once per turn, every path |
 | `ToolFilters` | `func(ctx, TurnInfo, []tools.Definition) []tools.Definition` | narrow offered tools (plan mode via `Effects`) |
 | `ItemMappers` | `map[conversation.ItemType]func(conversation.Item) ([]providers.Message, bool)` | render area item types into model history |
+| `AtToolRoundBoundary` | `func(ctx, *CallState) ([]providers.Message, error)` (`RoundBoundaryHook`) | inject input before a provider call, once every tool result of the previous iteration is stored (iteration 1: after the user message). Runs before `BeforeModelCall`. Core steering (`turn.steer`) runs first, then module hooks in registration order (inter-session messages). The hook **must persist** what it injects as items first; returned messages are appended to the running conversation; an error aborts the turn |
+| `Sections` | `[]Section{Kind, Build ContextBuilder}` | labelled system-prompt sections; `Kind` (`instructions`, `memory`, other = `system`) attributes them in `session.context` |
+| `HistoryViews` | `func(ctx, sessionID, []conversation.Item) ([]conversation.Item, error)` | filter the stored items before mapping (rewind hides items, compaction replaces ranges) |
+| `ToolEvents` | `func(sessionID, eventType string, payload map[string]any)` | observe live tool events (`tool.output`) before publication |
+
+`CallState.ReloadHistory` (set by a `BeforeModelCall` hook) rebuilds the
+running messages from storage through `HistoryViews` before the call
+(automatic compaction uses it). `(*Loop).Preview` assembles the next
+request without calling the model (context accounting, side queries).
 
 The model, provider, effort and system prompt are re-resolved from the
 session config before every model call, so `session.configure` applies

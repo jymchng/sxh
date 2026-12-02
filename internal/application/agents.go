@@ -570,7 +570,7 @@ func (m *AgentsModule) runTask(ctx context.Context, req builtin.TaskRequest) (to
 
 	tr, err := m.s.TurnSubmitWith(ctx, SubmitOptions{
 		SessionID: child.ID, Input: req.Prompt, Source: SourceSubagent,
-		Meta: map[string]string{"kind": "task_prompt", "parent_session_id": parent.ID, "parent_call_id": cc.CallID},
+		Meta: map[string]string{MetaTrigger: "task_prompt", "parent_session_id": parent.ID, "parent_call_id": cc.CallID},
 	})
 	if err != nil {
 		m.finishOrphanRun(context.WithoutCancel(ctx), run, "could not start the subagent turn: "+err.Error())
@@ -688,6 +688,12 @@ func (m *AgentsModule) signalWaiters(childID string) {
 		}
 	}
 }
+
+// MetaTrigger is the turn-metadata key that labels the turns the agents
+// module starts: task_prompt (a child's run), task_notification (a
+// completion notice in the parent) and message_wake (a woken
+// recipient). Not "kind": turn.MetaKind selects a turn runner.
+const MetaTrigger = "trigger"
 
 // turnEnded reports a turn that will not run again: terminal, or
 // INTERRUPTED (which turn.Status.Terminal leaves out).
@@ -823,7 +829,7 @@ func (m *AgentsModule) finishRun(ctx context.Context, childID, turnID string, re
 	parentID := run.ParentSessionID
 	m.goAsync(func(actx context.Context) {
 		if _, err := m.s.EnqueueInput(actx, parentID, notice, SourceSubagent, map[string]string{
-			"kind": "task_notification", "child_session_id": childID, "status": status,
+			MetaTrigger: "task_notification", "child_session_id": childID, "status": status,
 		}); err != nil {
 			m.s.log.Warn("agents: completion notice not delivered", "parent", parentID, "child", childID, "err", err)
 		}

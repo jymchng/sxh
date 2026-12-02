@@ -24,6 +24,7 @@ type extensions struct {
 	hooks         *agent.Hooks
 	attResolvers  []AttachmentResolver
 	shellRunner   builtin.ShellRunner
+	runners       map[string]TurnRunner // turn kind -> runner (turnkinds.go)
 }
 
 // SetShellRunner installs the runner execute_shell uses for every

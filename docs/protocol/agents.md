@@ -77,7 +77,8 @@ What happens:
    permission engine with the child's permission mode.
 4. Durable `subagent.started` is written in the parent together with the
    `subagent_runs` row, and the child turn is submitted through the normal
-   turn path (`prompt` is the turn input, turn source `subagent`).
+   turn path (`prompt` is the turn input, turn source `subagent`, turn metadata
+   `trigger: task_prompt`, `parent_session_id`, `parent_call_id`).
 5. **Foreground** (default): the tool call waits for the child turn to end.
    While it waits the parent execution gives its worker slot back, so children
    run even when `workers.max_concurrent` parents are all waiting. The result
@@ -89,7 +90,8 @@ What happens:
    gives an error result: `The subagent did not complete (<status>): <error>`.
    **Background** (`run_in_background: true`): the tool returns at once with
    the child session id. When the child turn ends, a completion notice enters
-   the parent as a turn input with source `subagent` (§2.2).
+   the parent as a turn input with source `subagent` and metadata
+   `trigger: task_notification`, `child_session_id`, `status` (§2.2).
 
 The loop executes the tool calls of one model response one after another, so
 several foreground `task` calls in one response run their children in
