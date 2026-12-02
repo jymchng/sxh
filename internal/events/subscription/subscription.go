@@ -1,9 +1,3 @@
-// Package subscription implements the in-process ephemeral pub/sub bus
-// used for live event delivery. Subscriptions are session-scoped and
-// bounded; publishers never block and slow subscribers drop events under
-// an explicitly documented drop policy. Ephemeral and durable events flow
-// over the same bus but are distinguished by kind, and cross-session
-// leakage is impossible because subscriptions are keyed per session.
 package subscription
 
 import (
@@ -100,6 +94,7 @@ type Bus struct {
 // created without an explicit buffer size.
 const DefaultSubscriptionBuffer = 256
 
+// NewBus creates an empty bus.
 func NewBus() *Bus {
 	return &Bus{subs: map[string]map[uint64]*Subscription{}}
 }

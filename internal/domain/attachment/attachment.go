@@ -1,7 +1,3 @@
-// Package attachment defines the client-to-session relationship. An
-// attachment is independent of the transport connection and of the session
-// lifetime: disconnecting a client must never terminate the session or any
-// running execution.
 package attachment
 
 import (

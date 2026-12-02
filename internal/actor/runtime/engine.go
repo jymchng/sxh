@@ -1,16 +1,3 @@
-// Package runtime implements the native sxh actor runtime: a lightweight,
-// goroutine-per-actor engine with bounded mailboxes, explicit lifecycle,
-// one-for-one supervision, an actor registry and correlation-based Ask.
-//
-// Design rules (normative, from the PRD):
-//   - one goroutine per actor, never one goroutine per message;
-//   - actor state is owned exclusively by the actor;
-//   - mailboxes are bounded; overflow policy is configurable;
-//   - Ask uses no unbounded goroutines and leaks nothing on cancellation;
-//   - delivery is at-most-once in memory; exactly-once effects belong to
-//     the durable control plane, not the runtime;
-//   - supervision is one-for-one with restart limits, backoff, terminal
-//     stop-on-failure and escalation to a parent handler.
 package runtime
 
 import (
@@ -61,6 +48,7 @@ const (
 	FailureEscalate
 )
 
+// String returns the name of the action ("restart", "stop", "escalate").
 func (a FailureAction) String() string {
 	switch a {
 	case FailureRestart:

@@ -1,11 +1,3 @@
-// Package supervisor provides the supervision decision logic used by the
-// actor runtime's one-for-one restart policy, plus a Tracker that keeps
-// an auditable failure history per supervised actor.
-//
-// The engine itself performs restarts (see internal/actor/runtime); this
-// package owns the pure decision rules (restart budget, sliding window,
-// backoff) and the escalation bookkeeping, so both stay independently
-// testable.
 package supervisor
 
 import (
@@ -23,6 +15,7 @@ const (
 	Stop
 )
 
+// String returns "restart" or "stop".
 func (d Decision) String() string {
 	if d == Restart {
 		return "restart"

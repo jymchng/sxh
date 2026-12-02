@@ -1,10 +1,3 @@
-// Package message defines the actor messaging primitives: the Message
-// interface, request/response correlation and metadata envelopes.
-//
-// Delivery semantics (normative): in-memory delivery is at-most-once and
-// FIFO per actor mailbox. Exactly-once effects require durable commands,
-// idempotency keys and transactional state transitions at the application
-// layer; the runtime never claims exactly-once delivery.
 package message
 
 import (
