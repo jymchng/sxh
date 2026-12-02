@@ -1,4 +1,94 @@
 {
+  "AGENT-01": {
+    "impl": "task tool (internal/tools/builtin/task.go, internal/application/agents.go runTask); child = session kind=subagent with lineage; docs/protocol/agents.md \u00a72",
+    "notes": "Daemon (BE-E2): description/type/prompt/model, allowed by default, child calls under the permission engine, bounded result (16 KiB + pointer), depth (agents.max_depth) and tree concurrency (agents.max_parallel) limits answered with do-not-retry tool errors. Gap: worktree isolation (AGENT-15).",
+    "status": "partial",
+    "tests": "internal/agents/subagents_l3_test.go:TestForegroundSubagentReturnsResult, internal/agents/subagents_l3_test.go:TestParallelLimitRefusesSpawn, internal/agents/subagents_l3_test.go:TestCancelCascadesToForegroundDescendants"
+  },
+  "AGENT-02": {
+    "impl": "task {run_in_background}; foreground wait yields the worker slot (internal/workers/yield.go); subagent.progress (ephemeral) feeds the live line",
+    "notes": "Default is foreground unless the model passes run_in_background (integration decision left open by the requirement). Gap: no method to background a foreground child that is already waiting (Ctrl+B). TUI pending (TUI-5).",
+    "status": "partial",
+    "tests": "internal/agents/subagents_l3_test.go:TestBackgroundSubagentNotifiesParent, internal/agents/subagents_l3_test.go:TestForegroundChildrenDoNotDeadlockWorkers, internal/workers/yield_test.go:TestYieldLetsAWaitedJobRun"
+  },
+  "AGENT-04": {
+    "impl": "durable subagent.completed {status, error?, duration_ms, usage?, result_preview, run} in the parent; one per run",
+    "notes": "Daemon data for finished/failed notices done. Gaps: tool count per child not reported; 'waiting on its own background work' is not modelled (AGENT-11). TUI rendering pending (TUI-5).",
+    "status": "partial",
+    "tests": "internal/agents/subagents_l3_test.go:TestForegroundSubagentReturnsResult, internal/agents/subagents_l3_test.go:TestBackgroundSubagentNotifiesParent"
+  },
+  "AGENT-05": {
+    "impl": "<task_notification> turn input (source subagent) written by the daemon, child text neutralised; idle parent starts a turn, busy parent queues it (internal/messaging FrameNotification, application finishRun)",
+    "notes": "No notice for interrupted runs or runs a human started in the child (subagent.completed still written).",
+    "status": "done",
+    "tests": "internal/agents/subagents_l3_test.go:TestBackgroundSubagentNotifiesParent, internal/messaging/messaging_test.go:TestFrameNotification, internal/messaging/messaging_test.go:TestFrameNeutralisesForgedFraming"
+  },
+  "AGENT-07": {
+    "impl": "agent.cancel {session_id} (controller on the child or an ancestor), recorded as a human stop",
+    "notes": "Daemon: stop one child; stop-all is a client loop over agent.cancel; dismiss is client-side. Gap: no 'foreground' (f) operation. Keys/panel are TUI (TUI-5).",
+    "status": "partial",
+    "tests": "internal/agents/subagents_l3_test.go:TestAgentCancelIsHumanStop, internal/agents/messaging_l3_test.go:TestAgentAndMessagingAuthorization"
+  },
+  "AGENT-08": {
+    "impl": "a child is an ordinary session: turn.submit on it is user input (inherited controller role); a finished child runs a new turn, reported to the parent as run n+1 (subagent.started {source})",
+    "notes": "Daemon side done; child view and /back etc. are TUI (TUI-5).",
+    "status": "partial",
+    "tests": "internal/agents/messaging_l3_test.go:TestAgentAndMessagingAuthorization, internal/agents/subagents_l3_test.go:TestAgentCancelIsHumanStop"
+  },
+  "AGENT-09": {
+    "impl": "session.tree node {subagent_type, model, usage, activity, created_at}; child conversation via conversation.list; the task prompt is the child's first user message",
+    "notes": "Gap: no aggregated tool count per child. TUI detail view pending (TUI-5).",
+    "status": "partial",
+    "tests": "internal/agents/subagents_l3_test.go:TestForegroundSubagentReturnsResult"
+  },
+  "AGENT-10": {
+    "impl": "internal/agents (definition.go, discover.go); agent.definitions.list; docs/protocol/agents.md \u00a75",
+    "notes": "Keys name, description, tools, disallowedTools, model, permissionMode (narrowing only), color; body = system prompt. Sources: project .sxh/agents and .claude/agents (trusted workspaces only, via the trust module), user, builtin. Unknown/unsupported keys (memory, isolation) reported as warnings, bad files as diagnostics. Gaps: managed, session-JSON (--agents) and plugin sources; memory and isolation keys; @agent mentions and --agent are client/CLI work.",
+    "status": "partial",
+    "tests": "internal/agents/subagents_l3_test.go:TestDefinitionsTrustedVsUntrusted, internal/agents/subagents_l3_test.go:TestDefinitionDisallowedToolsAndWarnings, internal/agents/module/fallbacktest:TestConfigFallbackDecidesProjectDefinitions, internal/agents/agents_test.go:TestDiscoverPrecedenceAndTrust"
+  },
+  "AGENT-11": {
+    "impl": "",
+    "notes": "Background shells owned by a child are not tracked by the agents module; a child ends with its turn. Needs the background-process area to report per-session live processes.",
+    "status": "gap",
+    "tests": ""
+  },
+  "AGENT-12": {
+    "impl": "session.tree depth, session.overview {depth, children, children_running, children_needing_input}; depth-limit refusal text",
+    "notes": "Daemon data done; (+N) and \u21b3N rendering pending (TUI-5).",
+    "status": "partial",
+    "tests": "internal/agents/subagents_l3_test.go:TestCancelCascadesToForegroundDescendants, internal/agents/overview_test.go:TestBuildOverviewAggregatesTrees"
+  },
+  "AGENT-13": {
+    "impl": "AgentsModule.Recover: runs cut off by a restart finish as interrupted (subagent.completed in the parent); no turn starts automatically; resume by message with wake or user input",
+    "notes": "Core recovery interrupts every execution, so no child is 'running' after a restart.",
+    "status": "done",
+    "tests": "internal/agents/subagents_l3_test.go:TestRestartReportsInterruptedAndStartsNothing"
+  },
+  "AGENT-14": {
+    "impl": "usage per child (subagent.completed.usage, tree node usage) and rollup (subtree_usage in session.tree and session.overview), from durable usage.recorded only",
+    "notes": "Usage is absent (not zero) when no usage was recorded.",
+    "status": "done",
+    "tests": "internal/agents/subagents_l3_test.go:TestForegroundSubagentReturnsResult, internal/agents/hub_l3_test.go:TestOverviewContents, internal/agents/overview_test.go:TestBuildOverviewAggregatesTrees"
+  },
+  "AGENT-15": {
+    "impl": "",
+    "notes": "Worktree isolation is not implemented; an `isolation` key in a definition is reported as an unsupported-key warning.",
+    "status": "gap",
+    "tests": ""
+  },
+  "AGENT-16": {
+    "impl": "",
+    "notes": "Teams: later, from sessions + team_id + messaging (MSG-22).",
+    "status": "planned",
+    "tests": ""
+  },
+  "AGENT-17": {
+    "impl": "",
+    "notes": "Workflows: deferred; would build on the task tool.",
+    "status": "planned",
+    "tests": ""
+  },
   "CMD-09": {
     "impl": "permission.rules.list/add/remove, permission.blocked.list",
     "notes": "daemon side done (BE-A); TUI rendering pending (TUI-3).",
@@ -16,6 +106,18 @@
     "notes": "Daemon side done for the working-tree source: per-file +/- counts, untracked files as additions with content, binary and truncation marked, non-git reason. Per-turn sources (T1, T2, ...) are not provided by this area (needs per-turn snapshots). TUI side pending (TUI team).",
     "status": "partial",
     "tests": "internal/workspace: TestDiffTrackedUntrackedAndBinary, TestDiffTruncation, TestStatusAndDiffOutsideRepository; internal/server: TestWorkspaceGitStatusAndDiff"
+  },
+  "CMD-24": {
+    "impl": "daemon data: session.tree, agent.definitions.list (with source), session.peers",
+    "notes": "Commands are TUI (TUI-5).",
+    "status": "partial",
+    "tests": "internal/agents/subagents_l3_test.go:TestForegroundSubagentReturnsResult, internal/agents/subagents_l3_test.go:TestDefinitionsTrustedVsUntrusted, internal/agents/messaging_l3_test.go:TestPeersReflectTreeAndAllowList"
+  },
+  "CMD-25": {
+    "impl": "",
+    "notes": "/subtask needs a child forked with the full conversation; task children start from the prompt only.",
+    "status": "gap",
+    "tests": ""
   },
   "CMD-34": {
     "impl": "output_style.list; session.configure key output_style (validator in internal/application/workspace.go)",
@@ -72,10 +174,10 @@
     "tests": "internal/workspace: TestListFilesGitHonoursGitignore, TestListFilesRankingAndPaging, TestListFilesConfinedToRoots, TestListFilesNonGitWalkCapsAndSkips, TestFuzzyScore; internal/server: TestWorkspaceFilesGitRankingPagingConfinement, TestWorkspaceFilesNonGitWalk"
   },
   "COMP-18": {
-    "impl": "internal/extensions/module/ops.go (mcp.resources, mcp.read_resource); pkg/client ParseMCPMention",
-    "notes": "Daemon: MCP resources with @server:uri mentions, listing and reading. Agent definitions and session handles belong to other areas. TUI side pending (TUI-2/TUI-4).",
+    "impl": "internal/extensions/module/ops.go (mcp.resources, mcp.read_resource); pkg/client ParseMCPMention; agent.definitions.list, session.peers (BE-E2)",
+    "notes": "Daemon: MCP resources with @server:uri mentions, listing and reading. Agent definitions and session handles belong to other areas. TUI side pending (TUI-2/TUI-4). BE-E2: agent definitions for @agent completion (agent.definitions.list, with descriptions) and messaging targets (session.peers ids/names) are available.",
     "status": "partial",
-    "tests": "internal/extensions/module/TestMCPPromptsAndResources"
+    "tests": "internal/extensions/module/TestMCPPromptsAndResources, internal/agents/subagents_l3_test.go:TestDefinitionsTrustedVsUntrusted, internal/agents/messaging_l3_test.go:TestPeersReflectTreeAndAllowList"
   },
   "COMP-19": {
     "impl": "session.shell (internal/application/workspace.go, routes_workspace.go); user_shell history mapper",
@@ -127,7 +229,7 @@
   },
   "EXT-08": {
     "impl": "internal/mcp; internal/extensions/module/mcp.go",
-    "notes": "stdio and streamable HTTP; scopes user, project (approval) and plugin; tools mcp__<server>__<tool> with the network effect; resources via mcp.resources/read_resource; approval summary '<server> — <Title> (MCP) args'. Not supported: legacy SSE, OAuth, a separate 'local' scope. Transcript rendering is TUI.",
+    "notes": "stdio and streamable HTTP; scopes user, project (approval) and plugin; tools mcp__<server>__<tool> with the network effect; resources via mcp.resources/read_resource; approval summary '<server> \u2014 <Title> (MCP) args'. Not supported: legacy SSE, OAuth, a separate 'local' scope. Transcript rendering is TUI.",
     "status": "partial",
     "tests": "internal/extensions/module/TestMCPToolThroughAgentLoop, TestMCPPromptsAndResources, TestMCPProjectServerApproval; internal/mcp tests"
   },
@@ -191,6 +293,48 @@
     "status": "partial",
     "tests": "internal/extensions/module/TestPlugins"
   },
+  "HUB-01": {
+    "impl": "session.overview {workspace_path} filter",
+    "notes": "Daemon data only; hub entry and keys are TUI (TUI-5).",
+    "status": "partial",
+    "tests": "internal/agents/hub_l3_test.go:TestOverviewContents"
+  },
+  "HUB-03": {
+    "impl": "session.overview status needs_input|running|queued|failed|interrupted|idle|archived, last_activity_at, created_at",
+    "notes": "Gap: per-principal 'seen' markers (for failed/interrupted) are not stored. Grouping is TUI (TUI-5).",
+    "status": "partial",
+    "tests": "internal/agents/hub_l3_test.go:TestOverviewContents, internal/agents/overview_test.go:TestBuildOverviewAggregatesTrees"
+  },
+  "HUB-07": {
+    "impl": "peek data: session.overview (activity, pending approvals/interactions, queued counts) plus core permission.list, interaction.list, conversation.list",
+    "notes": "BE-E2 supplies the activity and counts; the peek itself is TUI (TUI-5).",
+    "status": "partial",
+    "tests": "internal/agents/hub_l3_test.go:TestOverviewContents"
+  },
+  "HUB-13": {
+    "impl": "session.tree; overview children counts; subagent.attention mirrored into every ancestor; approval of a child's request by a client attached to an ancestor (attachment fallback for kind=subagent descendants), recorded on the child",
+    "notes": "Daemon side done; tree view and root-row badge are TUI (TUI-5).",
+    "status": "partial",
+    "tests": "internal/agents/subagents_l3_test.go:TestChildApprovalMirroredAndApprovedFromParent, internal/agents/overview_test.go:TestBuildOverviewAggregatesTrees"
+  },
+  "HUB-17": {
+    "impl": "events.subscribe_all (global lifecycle feed, per-session order, overflow ends it with events.closed); session.overview (activity line, usage aggregate, child counts, needs_input, workspace filter)",
+    "notes": "Gaps: per-principal unseen markers, pins/order and notification routing (HUB-18); the global feed is live-only (re-read session.overview after a reconnect).",
+    "status": "partial",
+    "tests": "internal/agents/hub_l3_test.go:TestSubscribeAllReceivesEventsOfTwoSessions, internal/agents/hub_l3_test.go:TestOverviewContents, internal/server/subscribe_all_test.go:TestParseKinds"
+  },
+  "HUB-18": {
+    "impl": "",
+    "notes": "Per-principal hub preferences (pins, order, seen) are not stored by the daemon yet.",
+    "status": "gap",
+    "tests": ""
+  },
+  "HUB-20": {
+    "impl": "session.overview: a fork is its own root and is idle until its first turn",
+    "notes": "Rendering is TUI (TUI-5).",
+    "status": "partial",
+    "tests": "internal/agents/overview_test.go:TestBuildOverviewAggregatesTrees"
+  },
   "LAUNCH-05": {
     "impl": "daemon-owned trust record per directory (ancestor trust); workspace.require_trust gates session.create with -32006 untrusted_workspace",
     "notes": "Project config is not loaded by sxh yet, so trust gates session creation only. daemon side done (BE-A); TUI rendering pending (TUI-3).",
@@ -200,8 +344,8 @@
   "LAUNCH-06": {
     "impl": "internal/extensions/module/ops.go (extensions.preview) | workspace.trust.get lists instructions, permissions, hooks, MCP, commands, skills and settings files (detected, not executed)",
     "notes": "Daemon: extensions.preview lists project hooks (with commands), MCP servers, commands, skills and plugins of an untrusted workspace without running anything, plus runs_code. Pre-approved permission rules and instruction imports belong to other areas (BE-A). TUI side pending (TUI-2/TUI-4). | Rule texts are counted, not rendered; instruction imports outside the repository are not followed. daemon side done (BE-A); TUI rendering pending (TUI-3).",
-    "tests": "internal/extensions/module/TestUntrustedWorkspace | internal/trust/l3_test.go:TestL3TrustGatesSessionCreate; internal/trust/trust_test.go",
-    "status": "partial"
+    "status": "partial",
+    "tests": "internal/extensions/module/TestUntrustedWorkspace | internal/trust/l3_test.go:TestL3TrustGatesSessionCreate; internal/trust/trust_test.go"
   },
   "LAUNCH-08": {
     "impl": "internal/extensions/module/ops.go (mcp.approve); migration 0013",
@@ -322,6 +466,120 @@
     "notes": "",
     "status": "done",
     "tests": "internal/server: TestMemoryMethodsEventsTraversalAndAuthorization"
+  },
+  "MSG-01": {
+    "impl": "session_messages (migration 0011) + inbound_message item in the recipient's conversation; message.sent in the sender's log; docs/protocol/messaging.md \u00a72",
+    "notes": "Stored before the sender is answered; records sender, label, relation (parent/child/tree/peer/client), text, wake, hops, state pending/delivered/failed and the delivery turn/item. Gaps: kind, summary, in_reply_to; refusals store nothing (no 'refused' rows); no expiry.",
+    "status": "partial",
+    "tests": "internal/agents/messaging_l3_test.go:TestMessageDeliveredAtToolRoundBoundary, internal/agents/messaging_l3_test.go:TestSendMessageIdempotency"
+  },
+  "MSG-02": {
+    "impl": "session.send_message, session.messages; events message.received/delivered/failed/sent; refusal reasons unknown_target, ambiguous_target, self, target_archived, target_not_accepting, target_stopped, queue_full, loop_guard",
+    "notes": "Names adapted (session.send_message / session.messages). Gaps: summary, kind, in_reply_to, notify_when_idle params; message.cancel; expiry.",
+    "status": "partial",
+    "tests": "internal/agents/messaging_l3_test.go:TestMessageRefusals, internal/agents/messaging_l3_test.go:TestSendMessageIdempotency, internal/agents/messaging_l3_test.go:TestIdleWakeAndDefaults"
+  },
+  "MSG-03": {
+    "impl": "DeliverAtBoundary behind the boundaryDeliverer interface, interim BeforeModelCall re-insert until BE-B's AtToolRoundBoundary; wake start / resume; follow-up wake after the last model call",
+    "notes": "Exactly once, in order, after all tool results of a round; idle recipients start a turn when wake is set (tool default on, method default off: owner decision); messages stay queued over restarts. Gap: a parent waiting in a foreground task reads the message only when the task returns.",
+    "status": "partial",
+    "tests": "internal/agents/messaging_l3_test.go:TestMessageDeliveredAtToolRoundBoundary, internal/agents/messaging_l3_test.go:TestIdleWakeAndDefaults, internal/agents/messaging_l3_test.go:TestWakeFollowUpAfterLastModelCall, internal/agents/subagents_l3_test.go:TestRestartReportsInterruptedAndStartsNothing, internal/agents/messaging_l3_test.go:TestMessageIsNeverConsent"
+  },
+  "MSG-04": {
+    "impl": "run.stopped_by=client on agent.cancel/turn.cancel; target_stopped refusal unless wake is explicit; cleared by the next run; a cascade stop is not a human stop",
+    "notes": "Daemon side done; banner is TUI (TUI-5).",
+    "status": "partial",
+    "tests": "internal/agents/subagents_l3_test.go:TestAgentCancelIsHumanStop, internal/agents/subagents_l3_test.go:TestCancelCascadesToForegroundDescendants"
+  },
+  "MSG-05": {
+    "impl": "no code path interprets message text; approvals only through permission.approve by approver attachments; system paragraph",
+    "notes": "",
+    "status": "done",
+    "tests": "internal/agents/messaging_l3_test.go:TestMessageIsNeverConsent, internal/messaging/messaging_test.go:TestSystemParagraphStatesTheConsentRule, internal/agents/subagents_l3_test.go:TestChildApprovalMirroredAndApprovedFromParent"
+  },
+  "MSG-06": {
+    "impl": "internal/messaging Frame: <agent_message from_session name relation message_id>, user-role text for every provider; SystemParagraph context builder",
+    "notes": "Single envelope; no in_reply_to attribute (MSG-12).",
+    "status": "done",
+    "tests": "internal/messaging/messaging_test.go:TestFrameEnvelope, internal/agents/messaging_l3_test.go:TestMessageDeliveredAtToolRoundBoundary"
+  },
+  "MSG-07": {
+    "impl": "messaging.Neutralize on message text and child results (task results and notices), with the harness note",
+    "notes": "Gap: tool output in general is not neutralised by BE-E2.",
+    "status": "partial",
+    "tests": "internal/messaging/messaging_test.go:TestFrameNeutralisesForgedFraming, internal/messaging/messaging_test.go:TestFrameNotification"
+  },
+  "MSG-08": {
+    "impl": "<task_notification child_session status subagent_type description> once per run",
+    "notes": "Attribute child_session instead of delegation_id.",
+    "status": "done",
+    "tests": "internal/agents/subagents_l3_test.go:TestBackgroundSubagentNotifiesParent, internal/messaging/messaging_test.go:TestFrameNotification"
+  },
+  "MSG-09": {
+    "impl": "messaging.Resolve: parent/main, exact id, unique case-insensitive name; ambiguous_target lists candidates",
+    "notes": "Gaps: handles, prefix matching, `children` and `@reply` shortcuts.",
+    "status": "partial",
+    "tests": "internal/messaging/messaging_test.go:TestResolve, internal/agents/messaging_l3_test.go:TestMessageRefusals"
+  },
+  "MSG-10": {
+    "impl": "list_agents tool and session.peers {self, parent, children, tree, peers} with id, name, relation, kind, status, description, queued count, last activity",
+    "notes": "Gaps: no `scope` param, handles or workspace field. /peers rendering is TUI (TUI-5).",
+    "status": "partial",
+    "tests": "internal/agents/messaging_l3_test.go:TestPeersReflectTreeAndAllowList"
+  },
+  "MSG-11": {
+    "impl": "send_message and list_agents: effect agent, allowed by default; result texts (Queued/Delivered/Resumed/message refused: <reason>)",
+    "notes": "sxh wording.",
+    "status": "done",
+    "tests": "internal/agents/messaging_l3_test.go:TestIdleWakeAndDefaults, internal/agents/messaging_l3_test.go:TestMessageRefusals, internal/messaging/messaging_test.go:TestResultText"
+  },
+  "MSG-12": {
+    "impl": "framing carries from_session, so a reply goes to the sender session directly (also to a child)",
+    "notes": "Gaps: in_reply_to, @reply; a client relay (no sender session) cannot be answered by the model.",
+    "status": "partial",
+    "tests": "internal/agents/messaging_l3_test.go:TestIdleWakeAndDefaults"
+  },
+  "MSG-16": {
+    "impl": "session.messages {state: pending}; queued_messages in session.tree, session.overview, session.peers; message.received/delivered carry counts",
+    "notes": "Gap: unread markers. Rendering is TUI (TUI-5).",
+    "status": "partial",
+    "tests": "internal/agents/messaging_l3_test.go:TestMessageDeliveredAtToolRoundBoundary, internal/agents/messaging_l3_test.go:TestMessageRefusals"
+  },
+  "MSG-17": {
+    "impl": "turn.submit on a child is user input; a client relay is recorded with relation client",
+    "notes": "Daemon side done; TUI pending (TUI-5).",
+    "status": "partial",
+    "tests": "internal/agents/messaging_l3_test.go:TestAgentAndMessagingAuthorization, internal/agents/messaging_l3_test.go:TestWakeFollowUpAfterLastModelCall"
+  },
+  "MSG-18": {
+    "impl": "session.overview status derives from session/turn state and approvals only; messages add queued counts",
+    "notes": "Hub peek and replies are TUI (TUI-5).",
+    "status": "partial",
+    "tests": "internal/agents/hub_l3_test.go:TestOverviewContents"
+  },
+  "MSG-19": {
+    "impl": "",
+    "notes": "notify_when_idle is not implemented.",
+    "status": "gap",
+    "tests": ""
+  },
+  "MSG-20": {
+    "impl": "64 KiB text cap; agents.message_queue_cap (50) -> queue_full; agents.message_hop_limit (20) -> loop_guard",
+    "notes": "Gaps: burst limit per pair, duplicate suppression (beyond idempotency keys), recipient-side notice when the guard trips (the sender's tool result says it).",
+    "status": "partial",
+    "tests": "internal/agents/messaging_l3_test.go:TestMessageRefusals, internal/agents/messaging_l3_test.go:TestLoopGuardStopsAgentPingPong"
+  },
+  "MSG-22": {
+    "impl": "",
+    "notes": "Teams: later, on top of sessions and messaging.",
+    "status": "planned",
+    "tests": ""
+  },
+  "MSG-23": {
+    "impl": "",
+    "notes": "Message hooks: with the hooks mechanism (EXT).",
+    "status": "planned",
+    "tests": ""
   },
   "PERM-01": {
     "impl": "approvals carry title, summary, input, call_id, risk, reason, effects, grant_options, then_modes (internal/permissions/check.go, routes_permissions.go)",
