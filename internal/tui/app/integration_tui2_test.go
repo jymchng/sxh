@@ -38,9 +38,19 @@ func newLiveFixture(t *testing.T) *liveFixture {
 	if testing.Short() {
 		t.Skip("starts a daemon")
 	}
+	// A user-scope custom command (project scope needs a trusted workspace).
+	userDir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(userDir, "commands"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	greet := "---\ndescription: Greet someone warmly\nargument-hint: <name>\n---\nSay hello to $ARGUMENTS in one line.\n"
+	if err := os.WriteFile(filepath.Join(userDir, "commands", "greet.md"), []byte(greet), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	d := daemontest.Start(t, daemontest.Options{Configure: func(c *config.Config) {
 		c.Permissions.DefaultEffect = "allow"
 		c.Permissions.Rules = nil
+		c.Extensions.UserDir = userDir
 	}})
 	ctx := context.Background()
 	ws := filepath.Join(d.Dir, "ws")
@@ -242,6 +252,23 @@ func TestLiveSendNowSteers(t *testing.T) {
 	if strings.Contains(scr, "Sent ·") || strings.Count(scr, "use python 3.12") != 1 {
 		t.Fatalf("after delivery:\n%s", scr)
 	}
+}
+
+// A custom command from commands.list is in the / menu; submitting it
+// renders it (commands.render) and sends the prompt as a turn.
+func TestLiveCustomCommand(t *testing.T) {
+	f := newLiveFixture(t)
+	if !f.m.gate(string(daemonlink.GateCommands)) {
+		t.Skip("daemon has no commands.list")
+	}
+	f.typeText("/gre")
+	if scr := f.screen(); !strings.Contains(scr, "/greet") || !strings.Contains(scr, "Greet someone warmly") {
+		t.Fatalf("menu:\n%s", scr)
+	}
+	f.key("tab")
+	f.typeText("Ada")
+	f.key("enter")
+	f.pump("the rendered prompt as a turn", f.screenHas("Say hello to Ada in one line."))
 }
 
 // /color stores the colour in the session metadata (session.update).

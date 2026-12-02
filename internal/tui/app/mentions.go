@@ -215,11 +215,15 @@ func (m *Model) fetchMentionStatic() tea.Cmd {
 					URI         string `json:"uri"`
 					Name        string `json:"name"`
 					Description string `json:"description"`
+					Mention     string `json:"mention"` // the text to insert (BE-D2), "@server:uri"
 				} `json:"resources"`
 			}
 			if link.Call(ctx, "mcp.resources", map[string]any{"session_id": sid}, &res) == nil {
 				for _, r := range res.Resources {
-					v := r.Server + ":" + r.URI
+					v := strings.TrimPrefix(r.Mention, "@")
+					if v == "" {
+						v = r.Server + ":" + r.URI
+					}
 					desc := r.Description
 					if desc == "" {
 						desc = r.Name

@@ -290,6 +290,41 @@ func TestCustomCommands(t *testing.T) {
 	if f.m.comp.Value() != "/deploy prod" || !strings.Contains(f.toast(), "/deploy failed: no such env") {
 		t.Fatalf("render error: %q\n%s", f.m.comp.Value(), f.screen())
 	}
+	// A template with !`cmd` is sent as text, with a warning.
+	link.on("commands.render", func(map[string]any) (any, error) {
+		return map[string]any{"prompt": "Status: !`git status`", "shell_expansion": true}, nil
+	})
+	f.m.comp.SetValue("")
+	f.typeText("/deploy")
+	f.key("enter")
+	if !strings.Contains(f.toast(), "sent as text") {
+		t.Fatalf("shell expansion: toast %q", f.toast())
+	}
+}
+
+// @ agent and MCP mentions come first, from agent.definitions.list and
+// mcp.resources (the inserted text is the resource's mention field).
+func TestMentionsAgentsAndMCP(t *testing.T) {
+	link := newScriptLink("agent_definitions", "mcp_resources")
+	link.on("agent.definitions.list", func(map[string]any) (any, error) {
+		return map[string]any{"definitions": []map[string]any{{"name": "reviewer", "description": "Reviews diffs"}}}, nil
+	})
+	link.on("mcp.resources", func(map[string]any) (any, error) {
+		return map[string]any{"resources": []map[string]any{
+			{"server": "docs", "uri": "file:///readme", "name": "readme", "mention": "@docs:file:///readme"},
+		}}, nil
+	})
+	f := newFixtureWith(t, fixtureOpts{link: link})
+	f.typeText("ask @re")
+	scr := f.screen()
+	if !strings.Contains(scr, "* reviewer") || !strings.Contains(scr, "docs:file:///readme") || !strings.Contains(scr, "file search needs sxhd support") {
+		t.Fatalf("menu:\n%s", scr)
+	}
+	f.key("down") // the MCP resource
+	f.key("tab")
+	if v := f.m.comp.Value(); v != "ask @docs:file:///readme " {
+		t.Fatalf("mcp accept = %q", v)
+	}
 }
 
 func TestDidYouMean(t *testing.T) {

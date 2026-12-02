@@ -43,6 +43,7 @@ type customCmd struct {
 type renderedMsg struct {
 	name, args string
 	prompt     string
+	shellExp   bool // the template has !`cmd`, which the daemon leaves as text
 	err        error
 }
 
@@ -149,10 +150,11 @@ func (m *Model) renderCustom(name, args string) tea.Cmd {
 	link, ctx, sid := m.o.Link, m.ctx, m.s.ID()
 	return func() tea.Msg {
 		var res struct {
-			Prompt string `json:"prompt"`
+			Prompt         string `json:"prompt"`
+			ShellExpansion bool   `json:"shell_expansion"`
 		}
 		err := link.Call(ctx, "commands.render", map[string]any{"session_id": sid, "name": name, "arguments": args}, &res)
-		return renderedMsg{name: name, args: args, prompt: res.Prompt, err: err}
+		return renderedMsg{name: name, args: args, prompt: res.Prompt, shellExp: res.ShellExpansion, err: err}
 	}
 }
 
@@ -171,6 +173,9 @@ func (m *Model) rendered(r renderedMsg) tea.Cmd {
 	if strings.TrimSpace(r.prompt) == "" {
 		m.toasts.Show("/"+r.name+" rendered an empty prompt", m.now, 4*time.Second)
 		return nil
+	}
+	if r.shellExp {
+		m.toasts.Show("/"+r.name+": !`command` lines are sent as text (sxhd does not run them)", m.now, 6*time.Second)
 	}
 	return m.sendPrompt(r.prompt, false)
 }
