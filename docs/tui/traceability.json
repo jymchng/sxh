@@ -1,1 +1,164 @@
-{}
+{
+  "CMD-22": {
+    "impl": "workspace.git_diff (internal/workspace/git_status.go)",
+    "notes": "Daemon side done for the working-tree source: per-file +/- counts, untracked files as additions with content, binary and truncation marked, non-git reason. Per-turn sources (T1, T2, ...) are not provided by this area (needs per-turn snapshots). TUI side pending (TUI team).",
+    "status": "partial",
+    "tests": "internal/workspace: TestDiffTrackedUntrackedAndBinary, TestDiffTruncation, TestStatusAndDiffOutsideRepository; internal/server: TestWorkspaceGitStatusAndDiff"
+  },
+  "CMD-34": {
+    "impl": "output_style.list; session.configure key output_style (validator in internal/application/workspace.go)",
+    "notes": "Daemon side done. TUI side pending (TUI team).",
+    "status": "partial",
+    "tests": "internal/server: TestOutputStyleListConfigureAndPromptInjection"
+  },
+  "CMD-35": {
+    "impl": "memory.list/get/put/delete, instructions.list, instructions.init_prompt",
+    "notes": "Daemon side done for /memory (list, open, edit, delete files; instruction bundle with diagnostics) and /init (prompt template). TUI side pending (TUI team).",
+    "status": "partial",
+    "tests": "internal/server: TestMemoryMethodsEventsTraversalAndAuthorization, TestInstructionsChainImportsRulesAndInitPrompt"
+  },
+  "CMD-41": {
+    "impl": "session.add_dir / session.remove_dir / workspace.roots (internal/application/workspace.go, internal/workspace/roots.go)",
+    "notes": "/add-dir done on the daemon (controller role, durable in session config, event workspace.roots_changed). Gap: /cd (moving the primary root) is not implemented, and add_dir is gated by the attachment role, not by a Cd(path)-style permission rule. TUI side pending (TUI team).",
+    "status": "partial",
+    "tests": "internal/workspace: TestExtraRoots, TestListFilesConfinedToRoots; internal/server: TestSessionAddDirRootsToolsAuthorizationRestart"
+  },
+  "COMP-17": {
+    "impl": "workspace.files (internal/workspace/files.go, routes_workspace.go); docs/protocol/workspace.md",
+    "notes": "Daemon side done: fuzzy match anywhere in the path, paging, gitignore via git ls-files, confined to the session roots, include_dirs. TUI side pending (TUI team). The structured file reference on turn.submit is not part of this area.",
+    "status": "partial",
+    "tests": "internal/workspace: TestListFilesGitHonoursGitignore, TestListFilesRankingAndPaging, TestListFilesConfinedToRoots, TestListFilesNonGitWalkCapsAndSkips, TestFuzzyScore; internal/server: TestWorkspaceFilesGitRankingPagingConfinement, TestWorkspaceFilesNonGitWalk"
+  },
+  "COMP-19": {
+    "impl": "session.shell (internal/application/workspace.go, routes_workspace.go); user_shell history mapper",
+    "notes": "Daemon side done: no approval, runs in the workspace with the parent environment, streams process.output, persists a user_shell item that the next model call sees as <bash-input>/<bash-stdout>/<bash-stderr>. The daemon does not start a turn by itself: the client submits the follow-up turn. TUI side pending (TUI team).",
+    "status": "partial",
+    "tests": "internal/server: TestSessionShellItemHistoryAndAuthorization, TestSessionShellWhileTurnActiveIsDeferredToTurnEnd, TestSessionShellDeferredItemSurvivesRestart"
+  },
+  "EXT-12": {
+    "impl": "internal/outputstyles; output_style.list; session.configure output_style; context builder",
+    "notes": "Built-ins default, explanatory, learning; custom styles from .sxh/output-styles and the user dir (name, description); per-session daemon setting injected into the system prompt. Gaps: CC's Proactive/Concise built-ins, the keep-coding-instructions key and plugin styles (<plugin>:<name>). TUI side pending (TUI team).",
+    "status": "partial",
+    "tests": "internal/outputstyles: TestBuiltins, TestCustomStyles, TestKey; internal/server: TestOutputStyleListConfigureAndPromptInjection"
+  },
+  "LAUNCH-11": {
+    "impl": "session.create_worktree (internal/workspace/worktree.go, internal/application/workspace.go)",
+    "notes": "Daemon side done: linked worktree on sxh/<name> (or a given branch/path), session metadata, idempotency, project memory shared with the source repository. The daemon never removes a worktree. TUI side pending (TUI team).",
+    "status": "partial",
+    "tests": "internal/workspace: TestCreateSessionWorktree; internal/server: TestSessionCreateWorktree"
+  },
+  "MEM-01": {
+    "impl": "internal/instructions (Discover, Render); context builder in internal/application/workspace.go",
+    "notes": "Implements plan D11 (binding): user ~/.config/sxh/AGENTS.md (+ ~/.claude/CLAUDE.md with instructions.read_claude_user), then from the repository root down to the workspace: AGENTS.md, CLAUDE.md, .sxh/AGENTS.md, unscoped .sxh/rules/*.md, CLAUDE.local.md; memory index after the instructions. Not read: managed /etc/sxh file, .claude/CLAUDE.md, .sxh/instructions*.md, user rules, .claude/rules.",
+    "status": "partial",
+    "tests": "internal/instructions: TestDiscoverChainOrderAndScopes, TestDiscoverOutsideRepositoryStopsAtWorkspace; internal/server: TestInstructionsChainImportsRulesAndInitPrompt"
+  },
+  "MEM-02": {
+    "impl": "internal/instructions imports",
+    "notes": "Depth 5 per plan D11 (row says 4). Imports leaving the repository or the session roots are never loaded (external_import_untrusted); there is no workspace-trust override yet.",
+    "status": "done",
+    "tests": "internal/instructions: TestImports, TestImportDepthLimit, TestImportsCannotEscapeTheRepository; internal/server: TestInstructionsChainImportsRulesAndInitPrompt, TestInstructionsUntrustedImportAndCaps"
+  },
+  "MEM-03": {
+    "impl": "AfterToolCall hook activateOnTouch; instruction_activations table (migration 0009)",
+    "notes": "Activation is durable per session (survives compaction and restart) and emits instructions.loaded (trigger path).",
+    "status": "done",
+    "tests": "internal/instructions: TestPathRulesAndNestedFiles; internal/server: TestInstructionsChainImportsRulesAndInitPrompt"
+  },
+  "MEM-05": {
+    "impl": "internal/instructions caps; config instructions.max_file_bytes / max_total_bytes",
+    "notes": "HTML comments stripped, >4 MiB skipped (too_large), per-file cap (truncated), bundle cap (budget_exceeded), diagnostics in instructions.list. Gaps: the budget is a fixed byte cap (256 KiB), not 20% of the context window; no read-the-rest note; no instructions.exclude globs.",
+    "status": "partial",
+    "tests": "internal/instructions: TestCaps; internal/server: TestInstructionsUntrustedImportAndCaps"
+  },
+  "MEM-06": {
+    "impl": "Bundle.Render delimits each file in an <instructions> block and states that they cannot grant permissions; memory section likewise",
+    "notes": "Instructions and memory are system-prompt context only; nothing in them reaches the permission engine. Outside-repository imports are refused (no trust mechanism yet).",
+    "status": "done",
+    "tests": "internal/instructions: TestRender, TestImportsCannotEscapeTheRepository"
+  },
+  "MEM-07": {
+    "impl": "context builders run for every execution (agent.Hooks)",
+    "notes": "Every session execution, including child sessions, builds the bundle and memory index from its workspace. Not verified with subagents (that area has not landed); no agent memory scope.",
+    "status": "partial",
+    "tests": ""
+  },
+  "MEM-08": {
+    "impl": "internal/memory file store under <data_dir>/memory/{<repo-hash>,user}",
+    "notes": "Plan D12 (binding) chose daemon-managed files with Anthropic memory-tool semantics instead of a database store: scopes user and project only; no types, links, revisions or tombstones. memory.updated carries scope/path/op, never bodies.",
+    "status": "partial",
+    "tests": "internal/memory: TestStoreLayoutAndScopes, TestStoreCRUD, TestConfinement, TestSymlinksAreNeverFollowed, TestFileCountLimitAndConcurrency"
+  },
+  "MEM-09": {
+    "impl": "tool memory (internal/tools/builtin/memory.go, internal/memory/tool.go)",
+    "notes": "Commands view/create/str_replace/insert/delete/rename (plan D12), not list/search/save/link/verify. Allowed in every mode without a prompt (Effects=read), recorded like any tool call, absent with memory.disabled.",
+    "status": "partial",
+    "tests": "internal/memory: TestToolCommands; internal/tools/builtin: TestMemoryTool; internal/server: TestMemoryToolConfinedAndRecorded, TestMemoryDisabled"
+  },
+  "MEM-10": {
+    "impl": "memory context builder (Store.Section)",
+    "notes": "MEMORY.md of each scope injected after the instructions, capped at 200 lines / 25 KiB (or a file listing without an index). No per-entry line format, age buckets or automatic recall.",
+    "status": "partial",
+    "tests": "internal/memory: TestSection; internal/server: TestMemoryMethodsEventsTraversalAndAuthorization"
+  },
+  "MEM-11": {
+    "impl": "memory.list/get/put/delete, instructions.list",
+    "notes": "Daemon side covers the instruction tree with diagnostics and memory files per scope (list, open, edit, delete). No search, revisions, claim results or auto-memory settings. TUI side pending (TUI team).",
+    "status": "partial",
+    "tests": "internal/server: TestMemoryMethodsEventsTraversalAndAuthorization, TestInstructionsChainImportsRulesAndInitPrompt"
+  },
+  "MEM-12": {
+    "impl": "instructions.init_prompt (internal/instructions/init_prompt.go)",
+    "notes": "Daemon side done: the prompt targets AGENTS.md (or the existing AGENTS.md/CLAUDE.md) and asks for suggestions instead of overwriting. TUI side pending (TUI team).",
+    "status": "partial",
+    "tests": "internal/instructions: TestInitPrompt; internal/server: TestInstructionsChainImportsRulesAndInitPrompt"
+  },
+  "MEM-14": {
+    "impl": "memory.remember",
+    "notes": "Appends '- <date>: <text>' to the scope's MEMORY.md. No [type] argument and no near-duplicate check (file store, plan D12). TUI side pending (TUI team).",
+    "status": "partial",
+    "tests": "internal/memory: TestRememberLine; internal/server: TestMemoryMethodsEventsTraversalAndAuthorization"
+  },
+  "MEM-15": {
+    "impl": "",
+    "notes": "Reason: the file-based memory of plan D12 has no claim model. Impact: stale memories are not flagged. Remaining: path-claim extraction and verification on view, suspect marking.",
+    "status": "gap",
+    "tests": ""
+  },
+  "MEM-16": {
+    "impl": "instructions and memory are system-prompt sections rebuilt on every model call, never history items",
+    "notes": "Compaction cannot summarise them. Gaps: the compaction summary does not record memories_changed; no pre-compaction save turn (compaction is BE-B's area).",
+    "status": "partial",
+    "tests": "internal/server: TestInstructionsChainImportsRulesAndInitPrompt"
+  },
+  "MEM-17": {
+    "impl": "",
+    "notes": "Reason: out of BE-D1's protocol scope. Impact: no full-screen viewer or sxh memory CLI. Remaining: CLI subcommands over the memory.* methods (pkg/client helpers exist) and the TUI viewer; --no-memory per session.",
+    "status": "gap",
+    "tests": ""
+  },
+  "MEM-18": {
+    "impl": "memory content is sent only in the session's model requests and memory.get; memory.updated carries no content; no automatic import",
+    "notes": "",
+    "status": "done",
+    "tests": "internal/server: TestMemoryMethodsEventsTraversalAndAuthorization"
+  },
+  "PERM-16": {
+    "impl": "Workspace.SetExtraRoots + Resolve; one line in internal/application/execution.go",
+    "notes": "read_file, write_file, edit_file and list_directory refuse paths outside the primary and added roots. Limits: search_files/search_text and git cover the primary root only; no --add-dir launch flag or config key yet (roots come from session.add_dir).",
+    "status": "partial",
+    "tests": "internal/workspace: TestExtraRoots; internal/server: TestSessionAddDirRootsToolsAuthorizationRestart"
+  },
+  "PLAN-08": {
+    "impl": "tool todo_write (internal/tools/builtin/todo.go), todo_list item, todo.updated, session.todos",
+    "notes": "Daemon side done: full-replace list, at most one in_progress, durable item and event, survives restart and is visible to every client. Gap: a child's completion updating its assigned item needs the subagent area (BE-E). TUI side pending (TUI team).",
+    "status": "partial",
+    "tests": "internal/tools/builtin: TestNormalizeTodos, TestTodoWriteTool; internal/server: TestTodoWriteValidationEventAndRestart"
+  },
+  "STANCE-08": {
+    "impl": "workspace.git_diff synthesises untracked files as additions (untracked: true)",
+    "notes": "Daemon side done. TUI side pending (TUI team).",
+    "status": "partial",
+    "tests": "internal/workspace: TestDiffTrackedUntrackedAndBinary; internal/server: TestWorkspaceGitStatusAndDiff"
+  }
+}
