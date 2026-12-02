@@ -79,7 +79,7 @@ func (m *ProcsModule) Init(s *Services) error {
 		Emit: func(sessionID, typ string, payload map[string]any) {
 			s.events.Ephemeral(context.Background(), sessionID, typ, payload)
 		},
-		Enqueue:    s.enqueueTurnID,
+		Enqueue:    s.enqueueOrHold,
 		TurnQueued: s.turnQueued,
 		Logger:     s.log,
 	})
@@ -173,6 +173,20 @@ func (s *Services) enqueueTurnID(ctx context.Context, sessionID, input, source s
 		return "", err
 	}
 	return tr.ID, nil
+}
+
+// enqueueOrHold is the procs Enqueue callback: an exit trigger or a
+// monitor event refused because the daemon is stopping is held as a
+// notice for the next user turn instead of being lost.
+func (s *Services) enqueueOrHold(ctx context.Context, sessionID, input, source string, meta map[string]string) (string, error) {
+	id, err := s.enqueueTurnID(ctx, sessionID, input, source, meta)
+	if err != nil && s.ShuttingDown() {
+		text := fmt.Sprintf("[sxh] This automatic input (%s) arrived while the daemon was stopping; it was not run:\n%s", source, input)
+		if herr := s.holdNotice(context.WithoutCancel(ctx), sessionID, procs.NoticeDequeued, text); herr != nil {
+			s.log.Warn("procs: hold refused input", "session", sessionID, "err", herr)
+		}
+	}
+	return id, err
 }
 
 // turnQueued reports whether a turn is still waiting in its session

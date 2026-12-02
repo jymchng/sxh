@@ -116,6 +116,10 @@ var (
 	ErrConflict = errors.New("scheduler: conflict")
 	ErrInvalid  = errors.New("scheduler: invalid request")
 	ErrLimit    = errors.New("scheduler: limit reached")
+	// ErrShuttingDown is what Deps.Enqueue returns (wrapped) when the
+	// daemon is stopping: the run is then given back, not counted, and
+	// the schedule does not end.
+	ErrShuttingDown = errors.New("scheduler: the daemon is shutting down")
 )
 
 // Config tunes the service. Zero values select the defaults.
@@ -162,6 +166,8 @@ type Deps struct {
 	Store Store
 	// Enqueue injects an input into a session (Services.EnqueueInput):
 	// a turn starts when the session is idle, otherwise it is queued.
+	// While the daemon stops it returns an error wrapping
+	// ErrShuttingDown.
 	Enqueue func(ctx context.Context, sessionID, input, source string, meta map[string]string) (turnID string, err error)
 	// TurnQueued reports whether a turn is still waiting in the queue.
 	// May be nil.
@@ -330,9 +336,11 @@ func (s *Service) Create(ctx context.Context, spec CreateSpec) (*Schedule, error
 	if spec.RunNow {
 		// Fire the first run now, serialized with the scheduler tick so
 		// the claim cannot race it into an empty LastTurnID.
+		// The result is read under the same lock, so it shows this run
+		// (a slow call must not report the next tick's run instead).
 		s.tickMu.Lock()
+		defer s.tickMu.Unlock()
 		s.fire(ctx, sch.ID, now)
-		s.tickMu.Unlock()
 		if cur, err := s.deps.Store.Get(ctx, sch.ID); err == nil {
 			return cur, nil
 		}
@@ -497,7 +505,8 @@ func (s *Service) mutate(ctx context.Context, id string, fn func(*Schedule) ([]E
 // before Run. A daemon restart never starts a model turn, so nothing
 // that came due while the daemon was down fires now:
 //   - a live one-shot with no next run was claimed before a crash (it
-//     fired, or was about to): it is ended (completed);
+//     fired, or was about to; a graceful stop gives an undelivered run
+//     back instead): it is ended (completed);
 //   - a one-shot whose due time passed ends with reason missed, and a
 //     notice is held for the agent's next user-initiated turn;
 //   - a recurring schedule whose due time passed skips to its next
@@ -546,8 +555,16 @@ func (s *Service) Recover(ctx context.Context) error {
 			return fmt.Errorf("scheduler: recover %s: %w", sch.ID, err)
 		}
 		if err == nil && missedOnce && s.deps.Notice != nil {
-			text := fmt.Sprintf("[scheduler] Your scheduled wake-up %s (due %s) came due while the sxh daemon was down and did not run. Its prompt was: %s",
-				sch.ID, sch.NextRunAt.Format(time.RFC3339), oneLine(sch.Prompt, 500))
+			what := "One-shot schedule"
+			if sch.CreatedBy == CreatedByAgent {
+				what = "Your scheduled wake-up"
+			}
+			due := "its due time"
+			if sch.NextRunAt != nil {
+				due = sch.NextRunAt.Format(time.RFC3339)
+			}
+			text := fmt.Sprintf("[scheduler] %s %s (due %s) came due while the sxh daemon was down and did not run. Its prompt was: %s",
+				what, sch.ID, due, oneLine(sch.Prompt, 500))
 			if err := s.deps.Notice(ctx, sch.SessionID, EndMissed, text); err != nil {
 				s.log.Warn("scheduler: hold missed notice", "schedule", sch.ID, "err", err)
 			}
@@ -647,8 +664,10 @@ func (s *Service) fire(ctx context.Context, id string, now time.Time) bool {
 	// whole, so one due time fires at most once.
 	claimed := false
 	skipped := false
+	var prevNext, prevLast *time.Time
 	sch, err := s.mutate(ctx, id, func(sch *Schedule) ([]Event, error) {
 		claimed, skipped = false, false
+		prevNext, prevLast = sch.NextRunAt, sch.LastRunAt
 		if sch.Ended() {
 			return nil, errNoChange
 		}
@@ -691,6 +710,14 @@ func (s *Service) fire(ctx context.Context, id string, now time.Time) bool {
 	turnID, enqErr := s.deps.Enqueue(ctx, sch.SessionID, input, SourceSchedule, map[string]string{
 		MetaKind: kind, MetaScheduleID: sch.ID,
 	})
+	if enqErr != nil && (errors.Is(enqErr, ErrShuttingDown) || ctx.Err() != nil) {
+		// The daemon is stopping, which is not the schedule's fault: give
+		// the run back so the next start sees it as due while the daemon
+		// was down (a one-shot is missed with a notice, a recurring
+		// schedule skips it) instead of ending the schedule.
+		s.unclaim(ctx, id, sch.RunCount, prevNext, prevLast)
+		return false
+	}
 
 	// 3. Record the outcome with its durable event.
 	_, err = s.mutate(ctx, id, func(cur *Schedule) ([]Event, error) {
@@ -722,6 +749,24 @@ func (s *Service) fire(ctx context.Context, id string, now time.Time) bool {
 		return false
 	}
 	return true
+}
+
+// unclaim reverts a claim whose input could not be delivered because
+// the daemon is stopping.
+func (s *Service) unclaim(ctx context.Context, id string, runCount int, next, last *time.Time) {
+	rctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	defer cancel()
+	_, err := s.mutate(rctx, id, func(cur *Schedule) ([]Event, error) {
+		if cur.Ended() || cur.RunCount != runCount {
+			return nil, errNoChange
+		}
+		cur.RunCount--
+		cur.NextRunAt, cur.LastRunAt = next, last
+		return nil, nil
+	})
+	if err != nil && !errors.Is(err, ErrNotFound) {
+		s.log.Warn("scheduler: give back a run at shutdown", "schedule", id, "err", err)
+	}
 }
 
 // advance moves next_run_at past now. Runs missed while the daemon was

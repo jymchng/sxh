@@ -692,3 +692,45 @@ func TestRecoverNeverFiresMissedRuns(t *testing.T) {
 		t.Fatalf("recurring did not resume: %d", n)
 	}
 }
+
+// A run refused because the daemon is stopping is given back: the
+// schedule neither ends nor counts it, and the restart then treats the
+// due time as missed.
+func TestShutdownGivesTheRunBack(t *testing.T) {
+	h := newHarness(t, nil)
+	ctx := context.Background()
+	rec, _ := h.svc.Create(ctx, CreateSpec{SessionID: "ses_1", Prompt: "loop", IntervalMS: 60_000})
+	wake, _ := h.svc.Wakeup(ctx, "ses_1", time.Minute, "check")
+	h.mu.Lock()
+	h.enqErr = fmt.Errorf("%w: conflict", ErrShuttingDown)
+	h.mu.Unlock()
+	if n := h.advance(time.Minute); n != 0 {
+		t.Fatalf("%d runs counted while stopping", n)
+	}
+	for _, id := range []string{rec.ID, wake.ID} {
+		cur := h.get(id)
+		if cur.Ended() || cur.RunCount != 0 || cur.LastRunAt != nil || cur.NextRunAt == nil || cur.NextRunAt.After(h.now) {
+			t.Fatalf("after a refused run: %+v", cur)
+		}
+	}
+	if n := len(h.store.eventsOf(EventEnded)); n != 0 {
+		t.Fatalf("%d schedules ended by a shutdown", n)
+	}
+	// The next start: nothing fires; the one-shot is missed.
+	h.mu.Lock()
+	h.enqErr = nil
+	h.now = h.now.Add(time.Second)
+	h.mu.Unlock()
+	if err := h.svc.Recover(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if h.svc.Tick(ctx) != 0 || h.firedCount() != 0 {
+		t.Fatal("a restart fired a schedule")
+	}
+	if w := h.get(wake.ID); w.EndReason != EndMissed {
+		t.Fatalf("one-shot: %+v", w)
+	}
+	if r := h.get(rec.ID); r.Ended() || r.SkippedCount != 1 {
+		t.Fatalf("recurring: %+v", r)
+	}
+}

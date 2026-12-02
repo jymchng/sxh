@@ -2,6 +2,7 @@ package application
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/sxh-io/sxh/internal/domain/event"
 	"github.com/sxh-io/sxh/internal/events"
@@ -50,8 +51,16 @@ func (m *SchedulerModule) Init(s *Services) error {
 		Tick: c.Tick.D(), MinInterval: c.MinInterval.D(), DefaultExpiry: c.DefaultExpiry.D(),
 		MaxPerSession: c.MaxPerSession, MaxWakeup: c.MaxWakeup.D(),
 	}, scheduler.Deps{
-		Store: schedStore{s}, Enqueue: s.enqueueTurnID, TurnQueued: s.turnQueued,
-		Notice: s.holdNotice, Logger: s.log,
+		Store: schedStore{s}, Enqueue: func(ctx context.Context, sessionID, input, source string, meta map[string]string) (string, error) {
+			id, err := s.enqueueTurnID(ctx, sessionID, input, source, meta)
+			if err != nil && s.ShuttingDown() {
+				// The run is given back; Recover treats it as missed.
+				return "", fmt.Errorf("%w: %v", scheduler.ErrShuttingDown, err)
+			}
+			return id, err
+		},
+		TurnQueued: s.turnQueued,
+		Notice:     s.holdNotice, Logger: s.log,
 	})
 	if err != nil {
 		return err
