@@ -465,3 +465,383 @@ func TestMemoryUpdatedEventRereadsTheLists(t *testing.T) {
 		t.Fatalf("memory.list calls after memory.updated: %d, want 2", n)
 	}
 }
+
+// ---- /init ----
+
+func scriptInit(exists bool) func(l *daemonlink.FakeLink) {
+	return func(l *daemonlink.FakeLink) {
+		target := "AGENTS.md"
+		l.Respond("instructions.init_prompt", obj{"prompt": "Please analyze this codebase and write " + target + ".", "target": target, "exists": exists})
+	}
+}
+
+func submitted(l *daemonlink.FakeLink) []string {
+	var out []string
+	for _, c := range l.CallsTo("turn.submit") {
+		out = append(out, c.Args[1].(string))
+	}
+	return out
+}
+
+func TestGoldenInit(t *testing.T) {
+	goldens(t, "init-exists", func(t *testing.T) *fixture { return newFixtureWith(t, scriptInit(true), "instructions") },
+		func(f *fixture) { f.command("/init") })
+}
+
+func TestInitSubmitsTheDaemonPrompt(t *testing.T) {
+	f := newFixtureWith(t, scriptInit(false), "instructions")
+	f.command("/init")
+	if got := submitted(f.link); len(got) != 1 || got[0] != "Please analyze this codebase and write AGENTS.md." {
+		t.Fatalf("submitted %q", got)
+	}
+	if f.toastText() != "Asking the model to write AGENTS.md" {
+		t.Fatalf("toast %q", f.toastText())
+	}
+	var p struct {
+		SessionID string `json:"session_id"`
+	}
+	lastParams(t, f.link, "instructions.init_prompt", &p)
+	if p.SessionID != "ses-1" {
+		t.Fatalf("params %+v", p)
+	}
+}
+
+func TestInitSaysWhenTheFileExists(t *testing.T) {
+	f := newFixtureWith(t, scriptInit(true), "instructions")
+	f.command("/init")
+	if f.toastText() != "AGENTS.md exists: the model will suggest changes to it" {
+		t.Fatalf("toast %q", f.toastText())
+	}
+	if got := submitted(f.link); len(got) != 1 {
+		t.Fatalf("submitted %q", got)
+	}
+}
+
+func TestInitErrorsAndGate(t *testing.T) {
+	f := newFixtureWith(t, func(l *daemonlink.FakeLink) {
+		l.Handle("instructions.init_prompt", func(any) (any, error) { return nil, errors.New("session not found") })
+	}, "instructions")
+	f.command("/init")
+	if f.toastText() != "instructions.init_prompt failed: session not found" || len(submitted(f.link)) != 0 {
+		t.Fatalf("toast %q submitted %q", f.toastText(), submitted(f.link))
+	}
+	e := newFixtureWith(t, func(l *daemonlink.FakeLink) {
+		l.Respond("instructions.init_prompt", obj{"prompt": "  ", "target": "AGENTS.md"})
+	}, "instructions")
+	e.command("/init")
+	if !strings.Contains(e.toastText(), "nothing was sent") || len(submitted(e.link)) != 0 {
+		t.Fatalf("empty prompt: toast %q submitted %q", e.toastText(), submitted(e.link))
+	}
+	g := newFixtureWith(t, nil)
+	g.command("/init")
+	if !strings.Contains(g.toastText(), "needs sxhd init_prompt support") || len(g.link.CallsTo("instructions.init_prompt")) != 0 {
+		t.Fatalf("closed gate: toast %q", g.toastText())
+	}
+}
+
+// ---- /remember ----
+
+func scriptRemember(l *daemonlink.FakeLink) {
+	l.Handle("memory.remember", func(p any) (any, error) {
+		m := p.(map[string]any)
+		return obj{"scope": m["scope"], "path": "MEMORY.md", "line": "- 2026-12-02: " + m["text"].(string)}, nil
+	})
+}
+
+func TestGoldenRemember(t *testing.T) {
+	goldens(t, "remember-saved", func(t *testing.T) *fixture { return newFixtureWith(t, scriptRemember, "memory") },
+		func(f *fixture) { f.command("/remember prefer tabs over spaces") })
+}
+
+func TestRememberSavesToTheProjectByDefault(t *testing.T) {
+	f := newFixtureWith(t, scriptRemember, "memory")
+	f.command("/remember prefer tabs --user is not a flag here")
+	var p struct {
+		SessionID string `json:"session_id"`
+		Text      string `json:"text"`
+		Scope     string `json:"scope"`
+	}
+	lastParams(t, f.link, "memory.remember", &p)
+	if p.SessionID != "ses-1" || p.Scope != "project" || p.Text != "prefer tabs --user is not a flag here" {
+		t.Fatalf("params %+v", p)
+	}
+	if f.topID() != "notice" {
+		t.Fatalf("top %q toast %q", f.topID(), f.toastText())
+	}
+	f.mustContain("⎿  Saved memory: MEMORY.md (project)", "- 2026-12-02: prefer tabs --user is not a flag here")
+}
+
+func TestRememberUserScope(t *testing.T) {
+	for _, flag := range []string{"--user", "-u"} {
+		f := newFixtureWith(t, scriptRemember, "memory")
+		f.command("/remember " + flag + " reply in English")
+		var p struct{ Text, Scope string }
+		lastParams(t, f.link, "memory.remember", &p)
+		if p.Scope != "user" || p.Text != "reply in English" {
+			t.Fatalf("%s: params %+v", flag, p)
+		}
+		f.mustContain("Saved memory: MEMORY.md (user)")
+	}
+	if scope, text, ok := rememberArgs("--user --project  x y "); scope != "project" || text != "x y" || !ok {
+		t.Fatalf("flags: %q %q %v", scope, text, ok)
+	}
+}
+
+func TestRememberUsageErrorsAndGate(t *testing.T) {
+	f := newFixtureWith(t, scriptRemember, "memory")
+	for _, cmd := range []string{"/remember", "/remember --user"} {
+		f.command(cmd)
+		if f.toastText() != "Usage: /remember [--user] <text>" || len(f.link.CallsTo("memory.remember")) != 0 {
+			t.Fatalf("%s: toast %q", cmd, f.toastText())
+		}
+	}
+	e := newFixtureWith(t, func(l *daemonlink.FakeLink) {
+		l.Handle("memory.remember", func(any) (any, error) { return nil, errors.New("note is empty") })
+	}, "memory")
+	e.command("/remember x")
+	if e.toastText() != "memory.remember failed: note is empty" || e.topID() != "" {
+		t.Fatalf("error: top %q toast %q", e.topID(), e.toastText())
+	}
+	d := newFixtureWith(t, func(l *daemonlink.FakeLink) {
+		l.Handle("memory.remember", func(any) (any, error) {
+			return nil, &daemonlink.RPCError{Method: "memory.remember", Code: daemonlink.CodeUnavailable, Message: "memory is disabled"}
+		})
+	}, "memory")
+	d.command("/remember x")
+	d.mustContain("Nothing was saved: memory is disabled in sxhd (memory.disabled).")
+	g := newFixtureWith(t, nil)
+	g.command("/remember x")
+	if !strings.Contains(g.toastText(), "needs sxhd memory_remember support") {
+		t.Fatalf("closed gate: toast %q", g.toastText())
+	}
+}
+
+// ---- /output-style ----
+
+func scriptStyles(l *daemonlink.FakeLink) {
+	l.Respond("output_style.list", obj{
+		"styles": []obj{
+			{"name": "default", "description": "The standard sxh voice", "source": "builtin"},
+			{"name": "explanatory", "description": "Explains its choices while it works", "source": "builtin"},
+			{"name": "learning", "description": "Asks you to write small pieces yourself", "source": "builtin"},
+			{"name": "Terse", "description": "Short answers\x1b[31m, no preamble", "source": "user", "path": "/home/dev/.config/sxh/output-styles/terse.md"},
+			{"name": "Review Notes", "description": "Findings first", "source": "project", "path": "/home/dev/src/calc/.sxh/output-styles/review.md"},
+		},
+		"current":  "explanatory",
+		"problems": []obj{{"path": "/home/dev/src/calc/.sxh/output-styles/bad.md", "message": "frontmatter: missing closing ---"}},
+	})
+}
+
+func scriptMissingStyle(l *daemonlink.FakeLink) {
+	l.Respond("output_style.list", obj{
+		"styles":  []obj{{"name": "default", "description": "The standard sxh voice", "source": "builtin"}},
+		"current": "terse", "current_missing": true, "problems": []obj{},
+	})
+}
+
+func stylesFixture(t *testing.T) *fixture { return newFixtureWith(t, scriptStyles, "output_styles") }
+
+func TestGoldenOutputStylePicker(t *testing.T) {
+	goldens(t, "output-style-picker", stylesFixture, func(f *fixture) { f.command("/output-style") })
+}
+
+func TestGoldenOutputStyleMissing(t *testing.T) {
+	goldens(t, "output-style-missing", func(t *testing.T) *fixture { return newFixtureWith(t, scriptMissingStyle, "output_styles") },
+		func(f *fixture) { f.command("/output-style") })
+}
+
+func TestOutputStylePickerSelects(t *testing.T) {
+	f := stylesFixture(t)
+	f.send(tea.WindowSizeMsg{Width: 120, Height: 40})
+	f.command("/output-style")
+	if f.topID() != "output-style" {
+		t.Fatalf("top %q toast %q", f.topID(), f.toastText())
+	}
+	f.mustContain("Output style", "Built-in styles", "❯ ✔ explanatory", "current · Explains its choices while it works",
+		"User styles", "Terse", "Short answers, no preamble", "Project styles", "Review Notes", "Problems", "1 problem")
+	if s := f.screen(); strings.Contains(s, "\x1b") || strings.Contains(s, "[31m") {
+		t.Fatalf("daemon text not sanitised:\n%s", s)
+	}
+	f.key("down")
+	f.key("down")
+	f.key("down")
+	f.key("enter")
+	if ch := configureChanges(t, f.link); ch["output_style"] != "Review Notes" {
+		t.Fatalf("changes %v", ch)
+	}
+	if f.topID() != "" || f.toastText() != "Set output style to Review Notes · applies from the next turn" {
+		t.Fatalf("top %q toast %q", f.topID(), f.toastText())
+	}
+}
+
+func TestOutputStylePickerProblemsAndEsc(t *testing.T) {
+	f := stylesFixture(t)
+	f.send(tea.WindowSizeMsg{Width: 120, Height: 40})
+	f.command("/output-style")
+	for i := 0; i < 6; i++ {
+		f.key("down")
+	}
+	f.key("enter")
+	f.mustContain("1 problem", "/home/dev/src/calc/.sxh/output-styles/bad.md", "frontmatter: missing closing ---")
+	f.key("esc")
+	f.mustContain("Built-in styles")
+	f.key("esc")
+	if f.topID() != "" || len(f.link.CallsTo("session.configure")) != 0 {
+		t.Fatalf("Esc: top %q, configure calls %d", f.topID(), len(f.link.CallsTo("session.configure")))
+	}
+}
+
+func TestOutputStyleMissingCurrentIsReported(t *testing.T) {
+	f := newFixtureWith(t, scriptMissingStyle, "output_styles")
+	f.send(tea.WindowSizeMsg{Width: 120, Height: 40})
+	f.command("/output-style")
+	f.mustContain("The configured style \"terse\" is missing (its file was removed), so no style is applied.")
+	if strings.Contains(f.screen(), "✔") {
+		t.Fatalf("a style is marked current although the configured one is missing:\n%s", f.screen())
+	}
+	f.key("enter")
+	if ch := configureChanges(t, f.link); ch["output_style"] != "default" {
+		t.Fatalf("changes %v", ch)
+	}
+	if f.toastText() != "Cleared the output style (default) · applies from the next turn" {
+		t.Fatalf("toast %q", f.toastText())
+	}
+}
+
+func TestOutputStyleArgumentSetsDirectly(t *testing.T) {
+	f := stylesFixture(t)
+	f.command("/output-style review notes")
+	if ch := configureChanges(t, f.link); ch["output_style"] != "Review Notes" {
+		t.Fatalf("changes %v", ch)
+	}
+	if f.topID() != "" || f.toastText() != "Set output style to Review Notes · applies from the next turn" {
+		t.Fatalf("top %q toast %q", f.topID(), f.toastText())
+	}
+}
+
+func TestOutputStyleErrorsAndGate(t *testing.T) {
+	f := newFixtureWith(t, func(l *daemonlink.FakeLink) {
+		l.Handle("output_style.list", func(any) (any, error) { return nil, errors.New("session not found") })
+	}, "output_styles")
+	f.command("/output-style")
+	if f.topID() != "" || f.toastText() != "output_style.list failed: session not found" {
+		t.Fatalf("top %q toast %q", f.topID(), f.toastText())
+	}
+	g := newFixtureWith(t, nil)
+	g.command("/output-style")
+	if g.topID() != "" || !strings.Contains(g.toastText(), "needs sxhd output_styles support") {
+		t.Fatalf("closed gate: top %q toast %q", g.topID(), g.toastText())
+	}
+}
+
+// ---- /add-dir, /remove-dir ----
+
+func scriptRoots(l *daemonlink.FakeLink) {
+	l.Respond("workspace.roots", obj{"primary": "/home/dev/src/calc", "roots": []string{"/home/dev/src/shared"}})
+	l.Handle("session.add_dir", func(p any) (any, error) {
+		path := p.(map[string]any)["path"].(string)
+		if path == "/home/dev/src/calc/sub" {
+			return obj{"primary": "/home/dev/src/calc", "roots": []string{"/home/dev/src/shared"}}, nil
+		}
+		return obj{"primary": "/home/dev/src/calc", "roots": []string{"/home/dev/src/shared", path}, "added": path}, nil
+	})
+	l.Handle("session.remove_dir", func(p any) (any, error) {
+		return obj{"primary": "/home/dev/src/calc", "roots": []string{}, "removed": p.(map[string]any)["path"]}, nil
+	})
+}
+
+func rootsFixture(t *testing.T) *fixture { return newFixtureWith(t, scriptRoots, "workspace_roots") }
+
+func TestGoldenAddDir(t *testing.T) {
+	goldens(t, "add-dir-added", rootsFixture, func(f *fixture) { f.command("/add-dir ~/src/lib") })
+}
+
+func TestGoldenAddDirList(t *testing.T) {
+	goldens(t, "add-dir-list", rootsFixture, func(f *fixture) { f.command("/add-dir") })
+}
+
+func TestAddDirResolvesThePath(t *testing.T) {
+	for arg, want := range map[string]string{
+		"~/src/lib":        "/home/dev/src/lib",
+		"~":                "/home/dev",
+		"../shared-lib":    "/home/dev/src/shared-lib",
+		"vendor/x/":        "/home/dev/src/calc/vendor/x",
+		"/opt/data/./sets": "/opt/data/sets",
+		`"/opt/my data"`:   "/opt/my data",
+	} {
+		f := rootsFixture(t)
+		f.command("/add-dir " + arg)
+		var p struct {
+			SessionID string `json:"session_id"`
+			Path      string `json:"path"`
+		}
+		lastParams(t, f.link, "session.add_dir", &p)
+		if p.Path != want || p.SessionID != "ses-1" {
+			t.Fatalf("/add-dir %s sent %+v, want path %s", arg, p, want)
+		}
+	}
+}
+
+func TestAddDirShowsTheRoots(t *testing.T) {
+	f := rootsFixture(t)
+	f.send(tea.WindowSizeMsg{Width: 120, Height: 40})
+	f.command("/add-dir ~/src/lib")
+	if f.topID() != "notice" {
+		t.Fatalf("top %q toast %q", f.topID(), f.toastText())
+	}
+	f.mustContain("⎿  Added ~/src/lib as a working directory · applies from the next turn",
+		"Workspace roots: ~/src/calc (primary) · ~/src/shared · ~/src/lib")
+	// A no-op (already covered) is said, not reported as an addition.
+	f.command("/add-dir sub")
+	f.mustContain("~/src/calc/sub is already inside the workspace roots: nothing changed")
+	if strings.Contains(f.screen(), "Added") {
+		t.Fatalf("a no-op reported an addition:\n%s", f.screen())
+	}
+	// Without a path: the current roots.
+	f.command("/add-dir")
+	f.mustContain("Workspace roots: ~/src/calc (primary) · ~/src/shared")
+	if strings.Contains(f.screen(), "No additional directories") {
+		t.Fatalf("wrong empty note:\n%s", f.screen())
+	}
+	f.link.Respond("workspace.roots", obj{"primary": "/home/dev/src/calc", "roots": []string{}})
+	f.command("/add-dir")
+	f.mustContain("No additional directories. /add-dir <path> adds one.")
+}
+
+func TestRemoveDir(t *testing.T) {
+	f := rootsFixture(t)
+	f.send(tea.WindowSizeMsg{Width: 120, Height: 40})
+	f.command("/remove-dir ~/src/shared")
+	var p struct{ Path string }
+	lastParams(t, f.link, "session.remove_dir", &p)
+	if p.Path != "/home/dev/src/shared" {
+		t.Fatalf("params %+v", p)
+	}
+	f.mustContain("Removed ~/src/shared from the working directories · applies from the next turn", "Workspace roots: ~/src/calc (primary)")
+	f.key("esc")
+	f.command("/remove-dir")
+	if !strings.HasPrefix(f.toastText(), "Usage: /remove-dir <path>") {
+		t.Fatalf("usage toast %q", f.toastText())
+	}
+}
+
+func TestAddDirErrorsAndGate(t *testing.T) {
+	f := newFixtureWith(t, func(l *daemonlink.FakeLink) {
+		for _, method := range []string{"session.add_dir", "session.remove_dir", "workspace.roots"} {
+			l.Handle(method, func(any) (any, error) { return nil, errors.New("path is not a directory") })
+		}
+	}, "workspace_roots")
+	for cmd, method := range map[string]string{"/add-dir /nope": "session.add_dir", "/remove-dir /nope": "session.remove_dir", "/add-dir": "workspace.roots"} {
+		f.command(cmd)
+		if f.topID() != "" || f.toastText() != method+" failed: path is not a directory" {
+			t.Fatalf("%s: top %q toast %q", cmd, f.topID(), f.toastText())
+		}
+	}
+	g := newFixtureWith(t, nil)
+	for _, cmd := range []string{"/add-dir /x", "/remove-dir /x"} {
+		g.command(cmd)
+		if g.topID() != "" || !strings.Contains(g.toastText(), "needs sxhd workspace_roots support") {
+			t.Fatalf("%s closed gate: top %q toast %q", cmd, g.topID(), g.toastText())
+		}
+	}
+}
