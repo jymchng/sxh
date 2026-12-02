@@ -280,46 +280,87 @@ func TestApprovalCancelledByCaller(t *testing.T) {
 		defer close(done)
 		_, _, _ = svc.Check(ctx, tools.CheckRequest{SessionID: sid, TurnID: "trn_x", Tool: "execute_shell"})
 	}()
-	time.Sleep(50 * time.Millisecond)
+	waitPending(t, svc, sid)
 	cancel()
 	<-done
 	cancelled, _ := svc.List(context.Background(), sid, "CANCELLED")
 	if len(cancelled) != 1 || cancelled[0].State.String() != "CANCELLED" {
 		t.Fatalf("caller cancellation must cancel the approval: %+v", cancelled)
 	}
-	if evs := storeTypes(t, db, sid, event.PermissionExpired); len(evs) != 1 {
-		t.Fatalf("cancellation event missing: %d", len(evs))
+	// Cancellation is reported as permission.cancelled, never as expiry.
+	evs := storeTypes(t, db, sid, event.PermissionCancelled)
+	if len(evs) != 1 {
+		t.Fatalf("permission.cancelled missing: %d", len(evs))
+	}
+	var p map[string]any
+	_ = json.Unmarshal(evs[0].Payload, &p)
+	if p["reason"] != ReasonExecutionCancelled || p["state"] != "CANCELLED" || p["resolved_by"] != "system" {
+		t.Fatalf("cancelled payload: %v", p)
+	}
+	if n := len(storeTypes(t, db, sid, event.PermissionExpired)); n != 0 {
+		t.Fatalf("cancellation must not emit permission.expired: %d", n)
 	}
 }
 
-func TestApprovalRecoveryRepublishes(t *testing.T) {
-	svc, _, sk := newTestService(t, time.Hour, []config.RuleConfig{
+// B4: after a restart no execution can be waiting, so Recover cancels
+// every pending approval durably; a late decision is rejected.
+func TestRecoverCancelsPendingApprovals(t *testing.T) {
+	svc, db, _ := newTestService(t, time.Hour, []config.RuleConfig{
 		{Tools: []string{"execute_shell"}, Effect: "ask"},
 	}, nil)
 	sid := "ses_" + hexStr()
-	stop := make(chan struct{})
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
 	go func() {
-		_, _, _ = svc.Check(context.Background(), tools.CheckRequest{SessionID: sid, TurnID: "trn_r", Tool: "execute_shell"})
-		close(stop)
+		defer close(done)
+		_, _, _ = svc.Check(ctx, tools.CheckRequest{SessionID: sid, TurnID: "trn_r", Tool: "execute_shell"})
 	}()
-	time.Sleep(60 * time.Millisecond)
-	if err := svc.Recover(context.Background()); err != nil {
+	waitPending(t, svc, sid)
+	// Daemon shutdown: the waiting execution goes away without touching
+	// the durable record.
+	svc.SetShutdown(true)
+	cancel()
+	<-done
+	if pending, _ := svc.List(context.Background(), sid, "PENDING"); len(pending) != 1 {
+		t.Fatalf("shutdown must leave the approval pending: %d", len(pending))
+	}
+
+	// "Restart": a fresh service over the same database recovers.
+	repos := sqlite.NewRepos(db)
+	ws := &wakeSink{}
+	svc2 := NewService(svc.Engine(), db, repos, ws, time.Hour)
+	if err := svc2.Recover(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	// Recovery republishes the still-pending approval through the sink
-	// (the original went through the transactional outbox, not the sink).
-	if types := sk.durableTypes(); types[event.PermissionRequested] != 1 {
-		t.Fatalf("recover must republish: %v", types)
-	}
-	// Late decision resolves the pending approval even without a waiter.
-	pending, _ := svc.List(context.Background(), sid, "PENDING")
-	if len(pending) != 1 {
+	if pending, _ := svc2.List(context.Background(), sid, "PENDING"); len(pending) != 0 {
 		t.Fatalf("pending after recover: %d", len(pending))
 	}
-	if _, err := svc.Decide(context.Background(), pending[0].ID, "admin", true, ""); err != nil {
-		t.Fatalf("decide after recover: %v", err)
+	evs := storeTypes(t, db, sid, event.PermissionCancelled)
+	if len(evs) != 1 {
+		t.Fatalf("permission.cancelled after recover: %d", len(evs))
 	}
-	<-stop
+	var p map[string]any
+	_ = json.Unmarshal(evs[0].Payload, &p)
+	if p["reason"] != ReasonDaemonRestart || p["turn_id"] != "trn_r" {
+		t.Fatalf("recover payload: %v", p)
+	}
+	if ws.wakes() == 0 {
+		t.Fatal("recover must wake the dispatcher")
+	}
+	cancelledList, _ := svc2.List(context.Background(), sid, "CANCELLED")
+	if len(cancelledList) != 1 {
+		t.Fatalf("cancelled list: %d", len(cancelledList))
+	}
+	if _, err := svc2.Decide(context.Background(), cancelledList[0].ID, "admin", true, ""); !errors.Is(err, ErrAlreadyResolved) {
+		t.Fatalf("deciding a cancelled approval must conflict: %v", err)
+	}
+	// Recover is idempotent.
+	if err := svc2.Recover(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if n := len(storeTypes(t, db, sid, event.PermissionCancelled)); n != 1 {
+		t.Fatalf("second recover must not re-cancel: %d", n)
+	}
 }
 
 func TestUnknownApproval(t *testing.T) {

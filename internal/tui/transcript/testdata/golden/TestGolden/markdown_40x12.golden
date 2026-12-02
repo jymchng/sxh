@@ -1,0 +1,12 @@
+
+  ---
+
+  func mod(a, b int) int {
+      // remainder of a / b
+      return a % b
+  }
+
+  [image: diagram] and <b>raw html</b>
+  stay literal.
+
+✻ Rigged for 13s · done 11:59 AM

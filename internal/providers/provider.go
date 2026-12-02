@@ -52,10 +52,24 @@ type ToolResultBlock struct {
 
 func (ToolResultBlock) BlockType() string { return "tool_result" }
 
+// Stop reasons reported on assistant messages (Message.StopReason).
+// Adapters map their native values onto these; an empty value means the
+// provider did not report one.
+const (
+	StopEndTurn   = "end_turn"
+	StopToolUse   = "tool_use"
+	StopMaxTokens = "max_tokens"
+	StopSequence  = "stop_sequence"
+	StopRefusal   = "refusal"
+)
+
 // Message is one provider-neutral conversation message.
 type Message struct {
 	Role   Role
 	Blocks []ContentBlock
+	// StopReason is set on completed assistant messages (see the Stop*
+	// constants); empty when the provider did not report one.
+	StopReason string
 }
 
 // Text concatenates the text blocks of a message.
@@ -99,12 +113,39 @@ type Request struct {
 	Tools       []ToolDef
 	MaxTokens   int
 	Temperature float64
+	// Effort is the session's reasoning effort: "" (provider default),
+	// "low", "medium", "high" or "max". Adapters map it to their native
+	// knob when the model supports one and ignore it otherwise.
+	Effort string
 }
 
-// Usage reports token consumption for one response.
+// Usage reports token consumption for one response. Cache figures are
+// zero when the provider does not report them.
+//
+// The three input figures are disjoint (Anthropic semantics) on every
+// adapter: the total prompt size is
+// InputTokens + CacheReadTokens + CacheWriteTokens. Adapters whose wire
+// format reports a total that includes cached tokens (OpenAI-compatible
+// prompt_tokens) subtract the cached part from InputTokens.
 type Usage struct {
-	InputTokens  int64
+	// InputTokens counts uncached prompt tokens (neither read from nor
+	// written to the prompt cache).
+	InputTokens int64
+	// OutputTokens counts generated tokens, reasoning included.
 	OutputTokens int64
+	// CacheReadTokens counts prompt tokens served from the provider's
+	// prompt cache (Anthropic cache_read_input_tokens, OpenAI-compatible
+	// prompt_tokens_details.cached_tokens or DeepSeek-style
+	// prompt_cache_hit_tokens).
+	CacheReadTokens int64
+	// CacheWriteTokens counts prompt tokens written to the prompt cache
+	// (Anthropic cache_creation_input_tokens).
+	CacheWriteTokens int64
+}
+
+// IsZero reports whether no figure was reported at all.
+func (u Usage) IsZero() bool {
+	return u.InputTokens == 0 && u.OutputTokens == 0 && u.CacheReadTokens == 0 && u.CacheWriteTokens == 0
 }
 
 // EventKind enumerates stream event kinds.
@@ -117,11 +158,15 @@ const (
 	EventMessageComplete
 	// EventError carries a normalised provider failure.
 	EventError
+	// EventReasoningDelta carries a reasoning ("thinking") text delta in
+	// StreamEvent.Delta. Reasoning is never part of the answer text.
+	EventReasoningDelta
 )
 
 // StreamEvent is one streamed provider event.
 type StreamEvent struct {
-	Kind    EventKind
+	Kind EventKind
+	// Delta is the text of EventDelta and EventReasoningDelta events.
 	Delta   string
 	Message *Message
 	Usage   *Usage

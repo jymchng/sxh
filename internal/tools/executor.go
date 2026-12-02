@@ -27,10 +27,30 @@ type CheckRequest struct {
 	Operation   string
 	Resource    string
 	RequestedBy string
+	// Approval context (B9): the model's call id, the raw tool input, a
+	// one-line human summary (for execute_shell the command) and the
+	// tool's declared effects.
+	CallID  string
+	Input   json.RawMessage
+	Summary string
+	Effects []Effect
 }
 
 // Audit records tool lifecycle facts; wired to the durable event system.
 type Audit func(eventType string, sessionID, turnID, tool string, meta map[string]any)
+
+// EmitFunc publishes an ephemeral event for a session (live tool output).
+type EmitFunc func(sessionID, eventType string, payload map[string]any)
+
+// Call is one tool invocation.
+type Call struct {
+	SessionID   string
+	TurnID      string
+	CallID      string
+	RequestedBy string
+	Name        string
+	Input       json.RawMessage
+}
 
 // Executor runs tools under timeout, gating and audit discipline.
 type Executor struct {
@@ -41,7 +61,10 @@ type Executor struct {
 	// Audit, when set, receives tool lifecycle facts (started/completed/
 	// failed) and is wired to the durable event system by the application
 	// layer.
-	Audit   Audit
+	Audit Audit
+	// Emit, when set, receives the live events tools publish through
+	// CallContext.Emit (e.g. tool.output). Nil drops them.
+	Emit    EmitFunc
 	Timeout time.Duration
 }
 
@@ -60,20 +83,28 @@ func NewExecutor(reg *Registry, gate Gate, timeout time.Duration, logger *slog.L
 // SetGate installs the permission gate.
 func (e *Executor) SetGate(g Gate) { e.gate = g }
 
-// Execute authorises (when gated) and runs a tool, normalising every
+// Registry exposes the executor's tool registry.
+func (e *Executor) Registry() *Registry { return e.reg }
+
+// Execute runs a tool without a model call id (kept for callers that
+// predate CallContext). See ExecuteCall.
+func (e *Executor) Execute(ctx context.Context, sessionID, turnID, requestedBy, name string, input json.RawMessage) (Result, error) {
+	return e.ExecuteCall(ctx, Call{SessionID: sessionID, TurnID: turnID, RequestedBy: requestedBy, Name: name, Input: input})
+}
+
+// ExecuteCall authorises (when gated) and runs a tool, normalising every
 // failure into a Result with IsError set. The returned error is reserved
 // for infrastructure failures that must abort the turn (e.g. unknown tool
-// is NOT such a failure; it becomes an error result).
-func (e *Executor) Execute(ctx context.Context, sessionID, turnID, requestedBy, name string, input json.RawMessage) (Result, error) {
+// is NOT such a failure; it becomes an error result). The tool receives a
+// CallContext (see CallFrom) carrying the call identity and a live Emit.
+func (e *Executor) ExecuteCall(ctx context.Context, c Call) (Result, error) {
+	name := c.Name
 	tool, err := e.reg.Get(name)
 	if err != nil {
 		return Result{Output: fmt.Sprintf("unknown tool %s", name), IsError: true}, nil
 	}
-	var args struct {
-		Path string `json:"path"`
-	}
-	_ = json.Unmarshal(input, &args)
-	resource := args.Path
+	def := tool.Definition()
+	resource := ResourceOf(def, c.Input)
 
 	start := time.Now()
 	if e.metric != nil {
@@ -81,14 +112,18 @@ func (e *Executor) Execute(ctx context.Context, sessionID, turnID, requestedBy, 
 	}
 	audit := func(eventType string, meta map[string]any) {
 		if e.Audit != nil {
-			e.Audit(eventType, sessionID, turnID, name, meta)
+			if c.CallID != "" {
+				meta["call_id"] = c.CallID
+			}
+			e.Audit(eventType, c.SessionID, c.TurnID, name, meta)
 		}
 	}
 
 	if e.gate != nil {
 		approved, reason, err := e.gate.Check(ctx, CheckRequest{
-			SessionID: sessionID, TurnID: turnID, Tool: name,
-			Operation: "execute", Resource: resource, RequestedBy: requestedBy,
+			SessionID: c.SessionID, TurnID: c.TurnID, Tool: name,
+			Operation: "execute", Resource: resource, RequestedBy: c.RequestedBy,
+			CallID: c.CallID, Input: c.Input, Summary: Summarize(tool, c.Input), Effects: def.Effects,
 		})
 		if err != nil {
 			audit("tool.execution.failed", map[string]any{"reason": err.Error()})
@@ -102,9 +137,25 @@ func (e *Executor) Execute(ctx context.Context, sessionID, turnID, requestedBy, 
 
 	tctx, cancel := context.WithTimeout(ctx, e.Timeout)
 	defer cancel()
+	tctx = WithCall(tctx, CallContext{
+		SessionID: c.SessionID, TurnID: c.TurnID, CallID: c.CallID, Tool: name,
+		Emit: func(eventType string, payload map[string]any) {
+			if e.Emit == nil || c.SessionID == "" {
+				return
+			}
+			out := make(map[string]any, len(payload)+3)
+			for k, v := range payload {
+				out[k] = v
+			}
+			out["turn_id"] = c.TurnID
+			out["call_id"] = c.CallID
+			out["tool"] = name
+			e.Emit(c.SessionID, eventType, out)
+		},
+	})
 
 	audit("tool.execution.started", map[string]any{"resource": resource})
-	res, err := tool.Execute(tctx, input)
+	res, err := tool.Execute(tctx, c.Input)
 	res.Duration = time.Since(start)
 	if err != nil {
 		if tctx.Err() != nil && ctx.Err() == nil {
