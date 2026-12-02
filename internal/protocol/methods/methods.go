@@ -1,6 +1,3 @@
-// Package methods defines the public protocol method names and the
-// transport-independent handler registry. All transports (unix socket,
-// HTTP, WebSocket) share the same method definitions and DTOs.
 package methods
 
 import (
@@ -24,6 +21,9 @@ const (
 	SessionDelete  = "session.delete"
 	SessionAttach  = "session.attach"
 	SessionDetach  = "session.detach"
+	// SessionConfigure sets permission_mode, provider, model, effort and
+	// system_prompt (applied from the next model call).
+	SessionConfigure = "session.configure"
 )
 
 // Turn methods.
@@ -32,6 +32,9 @@ const (
 	TurnCancel = "turn.cancel"
 	TurnGet    = "turn.get"
 	TurnList   = "turn.list"
+	// Turn queue (QUEUED turns behind the active one).
+	TurnQueueList   = "turn.queue.list"
+	TurnQueueRemove = "turn.queue.remove"
 )
 
 // Conversation methods.
@@ -82,6 +85,13 @@ const (
 // Notification methods pushed by the daemon.
 const (
 	NotifyEvent = "event"
+	// NotifyEventsGap ends a subscription that could not deliver a
+	// contiguous durable stream: params {subscription_id, session_id,
+	// expected, got, cursor}. Clients resubscribe from cursor.
+	NotifyEventsGap = "events.gap"
+	// NotifyEventsClosed ends a subscription abnormally: params
+	// {subscription_id, session_id, reason, cursor}.
+	NotifyEventsClosed = "events.closed"
 )
 
 // Handler executes one method: params in, result out, RPC error out.

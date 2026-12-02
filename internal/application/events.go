@@ -1,6 +1,3 @@
-// Package application assembles the sxh daemon: the control-plane services
-// (sessions, turns, approvals), the event service (durable publication,
-// ephemeral signals), the session actors and the recovery procedure.
 package application
 
 import (
@@ -28,11 +25,40 @@ type EventService struct {
 	bus        *subscription.Bus
 	dispatcher *dispatcher.Dispatcher
 	logger     *slog.Logger
+	listeners  listenerSet
 }
 
 // NewEventService wires the event service.
 func NewEventService(db *sqlite.DB, repos *sqlite.Repos, bus *subscription.Bus, disp *dispatcher.Dispatcher, logger *slog.Logger) *EventService {
-	return &EventService{db: db, repos: repos, bus: bus, dispatcher: disp, logger: logger}
+	if logger == nil {
+		logger = slog.Default()
+	}
+	e := &EventService{db: db, repos: repos, bus: bus, dispatcher: disp, logger: logger}
+	if disp != nil {
+		disp.SetPublishFn(e.deliver)
+	}
+	return e
+}
+
+// CommitHook runs inside the transaction that appends a durable event of
+// the type it is registered for, on every append path (Commit, Durable,
+// CommitMessage, the permissions service, ...), just before the event row
+// is written. It may add or change payload fields — the stored and
+// delivered payload is the map after every hook ran — and write its own
+// rows through r in the same transaction (r is the *sqlite.Tx). An error
+// aborts the whole transaction: the state change and every event in it.
+// Numbers in payload are json.Number. Hooks run on the committing
+// goroutine while SQLite's write lock is held: keep them short, never
+// call out of the process, and be idempotent (a busy transaction is
+// retried, re-running the hooks).
+type CommitHook = sqlite.AppendHook
+
+// RegisterCommitHook registers a commit hook for one durable event type
+// (call it from Module.Init). Hooks of a type run in registration order.
+// Example: the usage module prices usage.recorded, adds cost fields to
+// its payload and inserts its ledger row atomically with the event.
+func (e *EventService) RegisterCommitHook(eventType string, h CommitHook) {
+	e.repos.Events.OnAppend(eventType, h)
 }
 
 // Wake nudges the outbox dispatcher.
@@ -42,20 +68,27 @@ func (e *EventService) Wake() {
 	}
 }
 
-// event0 is one pending durable event (type + marshalled payload).
-type event0 struct {
+// Event is one pending durable event (type + marshalled payload), built
+// with NewEvent and appended atomically with state changes by Commit.
+type Event struct {
 	typ     string
 	payload json.RawMessage
 }
 
-// evm builds an event0 from a payload map.
-func evm(typ string, m map[string]any) event0 {
-	return event0{typ: typ, payload: marshalPayload(m)}
+// NewEvent builds a pending durable event from a payload map.
+func NewEvent(typ string, payload map[string]any) Event { return evm(typ, payload) }
+
+// Type returns the event type.
+func (e Event) Type() string { return e.typ }
+
+// evm builds an Event from a payload map.
+func evm(typ string, m map[string]any) Event {
+	return Event{typ: typ, payload: marshalPayload(m)}
 }
 
 // Commit runs fn and appends events in ONE transaction, then wakes the
 // dispatcher. This is the atomic state-transition-plus-event primitive.
-func (e *EventService) Commit(ctx context.Context, sessionID string, fn func(tx *sqlite.Tx) error, evs ...event0) ([]events.Envelope, error) {
+func (e *EventService) Commit(ctx context.Context, sessionID string, fn func(tx *sqlite.Tx) error, evs ...Event) ([]events.Envelope, error) {
 	news := make([]events.NewEvent, 0, len(evs))
 	for _, ev := range evs {
 		news = append(news, events.NewEvent{Type: ev.typ, Version: 1, Payload: ev.payload})
@@ -104,7 +137,10 @@ func (e *EventService) Checkpoint(ctx context.Context, sessionID, turnID, stage 
 	if err != nil {
 		raw = []byte("{}")
 	}
-	cp := &sqlite.Checkpoint{SessionID: sessionID, TurnID: turnID, Stage: stage, State: string(raw)}
+	// B11: allocate the ID before building the event payload (SaveTx
+	// would assign it only inside the transaction, after the payload was
+	// marshalled with an empty checkpoint_id).
+	cp := &sqlite.Checkpoint{ID: domain.NewCheckpointID(), SessionID: sessionID, TurnID: turnID, Stage: stage, State: string(raw)}
 	_, err = e.Commit(ctx, sessionID, func(tx *sqlite.Tx) error {
 		return e.repos.Checkpoints.SaveTx(ctx, tx, cp)
 	}, evm(event.CheckpointTaken, map[string]any{"checkpoint_id": cp.ID, "turn_id": turnID, "stage": stage}))
@@ -118,6 +154,14 @@ func (e *EventService) Ephemeral(_ context.Context, sessionID, typ string, paylo
 	e.bus.Publish(sessionID, subscription.Ephemeral, envelopeOf(typ, sessionID, payload))
 }
 
+// deliver is the dispatcher's publish function: live bus first, then the
+// in-process event listeners.
+func (e *EventService) deliver(sessionID string, env events.Envelope) error {
+	e.bus.Publish(sessionID, subscription.All, env)
+	e.notify(env)
+	return nil
+}
+
 // PublishLive is used by the dispatcher-independent paths (tests).
 func (e *EventService) PublishLive(sessionID string, env events.Envelope) {
 	e.bus.Publish(sessionID, subscription.All, env)
@@ -128,7 +172,7 @@ type permSink struct{ svc *EventService }
 
 // Durable implements permissions.EventSink (raw JSON payload form).
 func (p permSink) Durable(ctx context.Context, sessionID, typ string, payload json.RawMessage) error {
-	_, err := p.svc.Commit(ctx, sessionID, nil, event0{typ: typ, payload: payload})
+	_, err := p.svc.Commit(ctx, sessionID, nil, Event{typ: typ, payload: payload})
 	return err
 }
 
@@ -136,6 +180,10 @@ func (p permSink) Durable(ctx context.Context, sessionID, typ string, payload js
 func (p permSink) Ephemeral(ctx context.Context, sessionID, typ string, payload map[string]any) {
 	p.svc.Ephemeral(ctx, sessionID, typ, payload)
 }
+
+// Wake nudges the dispatcher after the permissions service appended
+// events inside its own transaction (B16).
+func (p permSink) Wake() { p.svc.Wake() }
 
 // PermSink returns the permissions adapter.
 func (e *EventService) PermSink() permSink { return permSink{svc: e} }

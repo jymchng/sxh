@@ -1,7 +1,3 @@
-// Package openai adapts OpenAI-compatible chat-completions endpoints to
-// the provider-neutral interface. The adapter speaks streaming SSE, maps
-// tool calls, usage and errors onto the neutral types, and never leaks
-// OpenAI-specific structures beyond this package.
 package openai
 
 import (
@@ -11,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"sort"
 	"strings"
 	"time"
 
@@ -89,6 +86,36 @@ type chatRequest struct {
 	} `json:"stream_options,omitempty"`
 	MaxTokens   int     `json:"max_tokens,omitempty"`
 	Temperature float64 `json:"temperature,omitempty"`
+	// ReasoningEffort is sent only when the session sets an effort.
+	ReasoningEffort string `json:"reasoning_effort,omitempty"`
+}
+
+// reasoningEffort maps the neutral effort onto OpenAI's reasoning_effort
+// ("max" has no OpenAI equivalent and becomes "high"; other values pass
+// through, validation happens upstream).
+func reasoningEffort(effort string) string {
+	e := strings.ToLower(strings.TrimSpace(effort))
+	if e == "max" {
+		return "high"
+	}
+	return e
+}
+
+// stopReason maps an OpenAI finish_reason onto the neutral Stop*
+// constants; unknown values pass through unchanged, empty stays empty.
+func stopReason(finish string) string {
+	switch finish {
+	case "stop":
+		return providers.StopEndTurn
+	case "tool_calls", "function_call":
+		return providers.StopToolUse
+	case "length":
+		return providers.StopMaxTokens
+	case "content_filter":
+		return providers.StopRefusal
+	default:
+		return finish
+	}
 }
 
 type openTool struct {
@@ -107,10 +134,11 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 		model = a.model
 	}
 	body := chatRequest{
-		Model:       model,
-		Stream:      true,
-		MaxTokens:   req.MaxTokens,
-		Temperature: req.Temperature,
+		Model:           model,
+		Stream:          true,
+		MaxTokens:       req.MaxTokens,
+		Temperature:     req.Temperature,
+		ReasoningEffort: reasoningEffort(req.Effort),
 	}
 	body.StreamOptions = &struct {
 		IncludeUsage bool `json:"include_usage"`
@@ -189,12 +217,13 @@ type responseStream struct {
 	sse    *providers.SSE
 	closer io.Closer
 
-	text    strings.Builder
-	calls   map[int]*openToolCall
-	usage   *providers.Usage
-	done    bool
-	pending []providers.StreamEvent
-	err     error
+	text         strings.Builder
+	calls        map[int]*openToolCall
+	usage        *providers.Usage
+	finishReason string // last non-empty finish_reason (raw)
+	done         bool
+	pending      []providers.StreamEvent
+	err          error
 }
 
 func newResponseStream(name string, body io.ReadCloser) *responseStream {
@@ -209,15 +238,47 @@ func newResponseStream(name string, body io.ReadCloser) *responseStream {
 type chunk struct {
 	Choices []struct {
 		Delta struct {
-			Content   string         `json:"content"`
-			ToolCalls []openToolCall `json:"tool_calls"`
+			Content string `json:"content"`
+			// ReasoningContent is DeepSeek/vLLM-style reasoning text;
+			// Reasoning is the OpenRouter-style field. Servers send one.
+			ReasoningContent string         `json:"reasoning_content"`
+			Reasoning        string         `json:"reasoning"`
+			ToolCalls        []openToolCall `json:"tool_calls"`
 		} `json:"delta"`
 		FinishReason string `json:"finish_reason"`
 	} `json:"choices"`
-	Usage *struct {
-		PromptTokens     int64 `json:"prompt_tokens"`
-		CompletionTokens int64 `json:"completion_tokens"`
-	} `json:"usage"`
+	Usage *chunkUsage `json:"usage"`
+}
+
+type chunkUsage struct {
+	PromptTokens        int64 `json:"prompt_tokens"`
+	CompletionTokens    int64 `json:"completion_tokens"`
+	PromptTokensDetails *struct {
+		CachedTokens int64 `json:"cached_tokens"`
+	} `json:"prompt_tokens_details"`
+	// DeepSeek-style cache accounting (used when prompt_tokens_details
+	// is absent).
+	PromptCacheHitTokens int64 `json:"prompt_cache_hit_tokens"`
+}
+
+// neutral converts wire usage to the neutral form: prompt_tokens includes
+// cached tokens on the wire, InputTokens excludes them.
+func (u *chunkUsage) neutral() *providers.Usage {
+	cached := u.PromptCacheHitTokens
+	if u.PromptTokensDetails != nil {
+		cached = u.PromptTokensDetails.CachedTokens
+	}
+	if cached < 0 {
+		cached = 0
+	}
+	if cached > u.PromptTokens {
+		cached = u.PromptTokens
+	}
+	return &providers.Usage{
+		InputTokens:     u.PromptTokens - cached,
+		OutputTokens:    u.CompletionTokens,
+		CacheReadTokens: cached,
+	}
 }
 
 // Next implements providers.Stream.
@@ -265,9 +326,19 @@ func (s *responseStream) Next(ctx context.Context) (providers.StreamEvent, error
 			continue
 		}
 		if c.Usage != nil {
-			s.usage = &providers.Usage{InputTokens: c.Usage.PromptTokens, OutputTokens: c.Usage.CompletionTokens}
+			s.usage = c.Usage.neutral()
 		}
 		for _, ch := range c.Choices {
+			if ch.FinishReason != "" {
+				s.finishReason = ch.FinishReason
+			}
+			reasoning := ch.Delta.ReasoningContent
+			if reasoning == "" {
+				reasoning = ch.Delta.Reasoning
+			}
+			if reasoning != "" {
+				s.pending = append(s.pending, providers.StreamEvent{Kind: providers.EventReasoningDelta, Delta: reasoning})
+			}
 			if ch.Delta.Content != "" {
 				s.text.WriteString(ch.Delta.Content)
 				s.pending = append(s.pending, providers.StreamEvent{Kind: providers.EventDelta, Delta: ch.Delta.Content})
@@ -299,26 +370,26 @@ func (s *responseStream) finish() {
 		return
 	}
 	s.done = true
-	msg := &providers.Message{Role: providers.RoleAssistant}
+	msg := &providers.Message{Role: providers.RoleAssistant, StopReason: stopReason(s.finishReason)}
 	if txt := s.text.String(); txt != "" {
 		msg.Blocks = append(msg.Blocks, providers.TextBlock{Text: txt})
 	}
+	// Order tool calls by their wire index (indices need not start at 0
+	// or be contiguous).
 	idxs := make([]int, 0, len(s.calls))
 	for i := range s.calls {
 		idxs = append(idxs, i)
 	}
-	for i := 0; i < len(idxs); i++ { // order tool calls by index
-		for _, tc := range s.calls {
-			if tc.Index == i {
-				args := tc.Function.Arguments
-				if !json.Valid([]byte(args)) || args == "" {
-					args = "{}"
-				}
-				msg.Blocks = append(msg.Blocks, providers.ToolUseBlock{
-					CallID: tc.ID, Name: tc.Function.Name, Input: json.RawMessage(args),
-				})
-			}
+	sort.Ints(idxs)
+	for _, i := range idxs {
+		tc := s.calls[i]
+		args := tc.Function.Arguments
+		if !json.Valid([]byte(args)) || args == "" {
+			args = "{}"
 		}
+		msg.Blocks = append(msg.Blocks, providers.ToolUseBlock{
+			CallID: tc.ID, Name: tc.Function.Name, Input: json.RawMessage(args),
+		})
 	}
 	s.pending = append(s.pending, providers.StreamEvent{Kind: providers.EventMessageComplete, Message: msg, Usage: s.usage})
 }

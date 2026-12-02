@@ -1,5 +1,3 @@
-// Package version exposes the sxh build identity. The variables are
-// overridden at build time via -ldflags (see the Makefile release target).
 package version
 
 import "fmt"

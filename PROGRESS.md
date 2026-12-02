@@ -4,6 +4,53 @@ Running log of the sxh-tui build (Claude Code parity terminal client for sxh).
 Newest entry first. Plan and ownership: `docs/tui/plan.md`. Requirement status:
 `docs/tui/traceability.md`. Working rules: `AGENTS.md` / `CLAUDE.md`.
 
+## 2026-12-02 20:25 — Phase 0, TUI-1 and docs pass 1 merged; agents relaunched on Opus 5.5
+
+**Landed on `main`**
+- `dc58eba` Phase 0: blocker fixes B1–B18, extension seams (modules, route
+  modules, feature registration, commit hooks, coded errors, caller identity,
+  session-create checks, turn-start hooks, event listeners, generic
+  `session.configure`), turn queue, lineage, lossless SDK streams,
+  single-instance lock, `internal/testutil/daemontest`, seams guide.
+- `63dbc85` TUI-1: `sxh-tui` foundation vertical slice (`internal/tui/**`,
+  `cmd/sxh-tui`). Live-checked in tmux against `gpt-6-luna`: streaming, tool
+  call, real approval pane, Ctrl+O expand, resize, resume, interrupt, clean exit.
+- `bfbaf33` `daemonlink.RegisterGate` for per-feature capability gates.
+- `74c4213` docs pass 1 (Sonnet): `doc.go` for every package, SDK examples.
+- `770b536` rules: relaunch on Opus 5.5 when Fable is rate-limited.
+- Checks on `main`: gofmt clean, vet, build and full `go test ./...` pass.
+
+**In flight**
+- The Fable rate limit stopped all 14 implementation agents at ~20:15; per owner
+  instruction they were relaunched immediately on **Opus 5.5**. The seven
+  backend streams and E2E take over their previous worktrees and branches;
+  TUI-2…6 (composer/keys, approvals/modes/plan, sessions/model/context,
+  background/agents/hub, transcript/terminal/a11y) start fresh.
+- Subagent `git push` is sometimes refused by the auto-mode classifier; the
+  integration owner pushes worktree branches.
+
+## 2026-12-02 19:45 — all backend streams pre-staged; waiting on Phase 0
+
+- All seven Phase 1 backend streams finished their seam-independent work
+  (pure packages, storage, migrations 0003–0013, unit tests, protocol doc
+  drafts) and pushed; each is paused with a `WAITING FOR PHASE 0` report.
+- Phase 0 landed route modules, authz fixes, lossless outbound queue, gap
+  backfill, single-instance lock (B17); finishing `daemontest`, seams guide,
+  and follow-up seams requested by the streams (feature registration, coded
+  errors, caller identity in validators, pre-create check, generic
+  `session.configure` keys, turn-start hook, session listener, usage-event
+  enrichment, effort `xhigh`, cross-key validation, module pattern).
+- Decisions recorded: file edits ask in default mode (Claude Code parity);
+  rewind restores to before the chosen prompt; no automatic model turns after
+  a daemon restart; busy-session `!` output persisted durably; plugins off
+  until enabled and bound to a digest.
+- New on `main`: GitHub workflows (`ci.yml` with pty/tmux/no-tmux TUI E2E,
+  race, coverage, golden and traceability checks; `release.yml`; `live.yml`;
+  dependabot). tmux is the first-class E2E backend; tests skip cleanly
+  without tmux.
+- Also running: TUI-1 foundation, E2E harness (Fable), package docs pass 1
+  (Sonnet).
+
 ## 2026-12-02 19:20 — Phase 1 launched; foundations in flight
 
 **On `main`**

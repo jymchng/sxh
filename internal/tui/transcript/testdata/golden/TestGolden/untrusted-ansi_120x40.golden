@@ -1,0 +1,40 @@
+\e[48;5;237m❯ show red text evil and a bell^G                                                                                       \e[m
+
+\e[38;5;114m●\e[m \e[1mBash\e[m(echo  x)
+  \e[38;5;246m⎿\e[m  bold
+     progress 100%
+     C1 CSI^G
+     \e[38;5;246m… +1 line (ctrl+o to expand)\e[m
+
+\e[38;5;231m●\e[m A fake link, an entity [2J, \e[4;94mbad\e[m, \e]8;;https://ok.example/a\e[4;94mok\e[m\e]8;; and reversed text.
+
+\e[38;5;246m✻ Rigged for 2s · done 11:59 AM\e[m
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

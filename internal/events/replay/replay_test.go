@@ -155,6 +155,45 @@ func TestConcurrentCommitDuringHandoff(t *testing.T) {
 	}
 }
 
+// B13: when the bus drops the tail of a burst for a lagging subscriber,
+// no later live event reveals the loss; the stream must catch up from
+// the store (driven by the subscription's drop counter) instead of
+// waiting forever.
+func TestDroppedTailIsCaughtUpFromStore(t *testing.T) {
+	st := &fakeStore{events: map[string][]events.Envelope{}}
+	bus := subscription.NewBus()
+	defer bus.Close()
+	s, err := NewLiveStream(context.Background(), st, bus, "s1", 0, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	// Commit 1..5 to the store and publish them live: with a buffer of
+	// one, 2..5 are dropped for this subscriber.
+	for seq := int64(1); seq <= 5; seq++ {
+		st.add("s1", mkEnv(seq))
+		bus.Publish("s1", subscription.Durable, mkEnv(seq))
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	for want := int64(1); want <= 5; want++ {
+		ev, err := s.Next(ctx)
+		if err != nil || ev.Sequence != want {
+			t.Fatalf("want seq %d, got %d (%v)", want, ev.Sequence, err)
+		}
+	}
+	if s.CatchUps() == 0 {
+		t.Fatal("expected a store catch-up")
+	}
+	// Live delivery resumes afterwards without duplicates.
+	st.add("s1", mkEnv(6))
+	bus.Publish("s1", subscription.Durable, mkEnv(6))
+	ev, err := s.Next(ctx)
+	if err != nil || ev.Sequence != 6 {
+		t.Fatalf("live after catch-up: %v %v", ev.Sequence, err)
+	}
+}
+
 func TestGapDetection(t *testing.T) {
 	st := &fakeStore{events: map[string][]events.Envelope{}}
 	bus := subscription.NewBus()

@@ -1,9 +1,7 @@
-// Package permission defines the durable permission-request (approval)
-// aggregate. Approval requests survive daemon restarts: they are persisted
-// before they are published and resolved by authorised approvers only.
 package permission
 
 import (
+	"encoding/json"
 	"fmt"
 	"time"
 
@@ -60,6 +58,20 @@ type Request struct {
 	UpdatedAt      time.Time
 	ResolvedAt     *time.Time
 	ExpiresAt      time.Time
+	// Approval context (migration 0002): the raw tool input JSON, the
+	// model's tool call id and a one-line human summary of what is being
+	// approved (for execute_shell, the command).
+	Input   json.RawMessage
+	CallID  string
+	Summary string
+}
+
+// InputOrEmpty returns the tool input, or an empty JSON object.
+func (r *Request) InputOrEmpty() json.RawMessage {
+	if len(r.Input) == 0 || !json.Valid(r.Input) {
+		return json.RawMessage("{}")
+	}
+	return r.Input
 }
 
 // NewRequest creates a PENDING approval request.

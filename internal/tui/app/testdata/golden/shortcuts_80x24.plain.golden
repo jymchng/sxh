@@ -1,0 +1,24 @@
+▄▀▀▀ ▀▄ ▄▀ █     sxh v0.1.0 · sxhd v0.1.0
+ ▀▀▄   █   █▀▀▄  ~/src/calc
+▀▀▀  ▄▀ ▀▄ ▀  ▀
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+───────────────────────────────────────────────────────────────────── calc-mod ─
+❯
+────────────────────────────────────────────────────────────────────────────────
+  / for commands                         ctrl+o to see full transcript
+  pgup/pgdn to scroll                    \ then enter for newline
+  ctrl+end to jump to bottom             ctrl+shift+_ to undo
+  esc esc to clear input                 ctrl+z to suspend

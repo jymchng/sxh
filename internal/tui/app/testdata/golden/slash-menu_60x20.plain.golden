@@ -1,0 +1,20 @@
+▄▀▀▀ ▀▄ ▄▀ █     sxh v0.1.0 · sxhd v0.1.0
+ ▀▀▄   █   █▀▀▄  ~/src/calc
+▀▀▀  ▄▀ ▀▄ ▀  ▀
+
+
+
+
+
+───────────────────────────────────────────────── calc-mod ─
+❯ /c
+────────────────────────────────────────────────────────────
+❯ /clear            Start a new session in this workspace;
+                    the old one keeps running in sxhd
+  /compact          Free up context by summarising the conv…
+  /config           Open settings (coming soon)
+  /context          Show context usage (needs sxhd context…
+  /copy             Copy the last reply to the clipboard (c…
+  /resume           Resume another session (coming soon)
+  /rewind           Restore the conversation and files to a…
+  ↓ 2 more

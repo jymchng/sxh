@@ -1,10 +1,3 @@
-// Package permissions implements the policy engine and the durable
-// approval workflow. Policies classify tool executions as allow, deny or
-// require-approval; approval requests are persisted before they are
-// published, survive daemon restarts, time out, and can only be resolved
-// once. A client connection is never an authorisation boundary: approval
-// authority comes from the session attachment role, checked by the
-// protocol layer before Decide is called.
 package permissions
 
 import (
@@ -50,11 +43,72 @@ type Rule struct {
 // ErrBadPattern is returned for invalid glob patterns.
 var ErrBadPattern = errors.New("permissions: bad tool pattern")
 
-// Engine evaluates tool execution requests. First matching rule wins;
-// unmatched requests take the configured default effect.
+// Engine evaluates tool execution requests against ALL matching rules
+// (B18); rule order in the configuration does not matter. The winner is
+// chosen by, in order:
+//
+//  1. specificity: an exact tool name beats any glob; among globs, the
+//     pattern with more literal (non-wildcard) characters wins
+//     ("git_*" beats "g*" beats "*");
+//  2. on equal specificity, the most restrictive effect wins:
+//     deny > ask > allow.
+//
+// Requests no rule matches take the configured default effect.
 type Engine struct {
 	rules      []Rule
 	defaultEff Effect
+}
+
+// specificity ranks a pattern: exact names (no glob metacharacters) rank
+// above every glob; globs rank by their number of literal characters
+// (characters outside *, ? and [...] classes; an escaped character counts
+// as literal).
+func specificity(pattern string) (exact bool, literals int) {
+	exact = true
+	for i := 0; i < len(pattern); i++ {
+		switch c := pattern[i]; c {
+		case '*', '?':
+			exact = false
+		case '[':
+			exact = false
+			// Skip the character class (path.Match syntax was validated).
+			j := i + 1
+			if j < len(pattern) && pattern[j] == '^' {
+				j++
+			}
+			if j < len(pattern) && pattern[j] == ']' {
+				j++
+			}
+			for j < len(pattern) && pattern[j] != ']' {
+				if pattern[j] == '\\' {
+					j++
+				}
+				j++
+			}
+			i = j
+		case '\\':
+			exact = false
+			if i+1 < len(pattern) {
+				i++
+				literals++
+			}
+		default:
+			literals++
+		}
+	}
+	return exact, literals
+}
+
+// restrictiveness orders effects for tie-breaking: deny > ask > allow.
+func restrictiveness(e Effect) int {
+	switch e {
+	case Deny:
+		return 3
+	case Ask:
+		return 2
+	default:
+		return 1
+	}
 }
 
 // NewEngine builds an engine from configuration.
@@ -89,12 +143,36 @@ func DefaultEngine() *Engine {
 	return e
 }
 
-// Evaluate classifies a tool execution.
+// Evaluate classifies a tool execution: the most specific matching rule
+// wins, ties go to the most restrictive effect (see Engine).
 func (e *Engine) Evaluate(tool, resource string) Decision {
-	for _, r := range e.rules {
-		if ok, err := path.Match(r.Pattern, tool); err == nil && ok {
-			return Decision{Effect: r.Effect, Reason: fmt.Sprintf("matched rule %q", r.Pattern)}
+	var best *Rule
+	var bestExact bool
+	var bestLit, bestRestr int
+	for i := range e.rules {
+		r := &e.rules[i]
+		if ok, err := path.Match(r.Pattern, tool); err != nil || !ok {
+			continue
 		}
+		exact, lit := specificity(r.Pattern)
+		restr := restrictiveness(r.Effect)
+		better := best == nil
+		if !better {
+			switch {
+			case exact != bestExact:
+				better = exact
+			case lit != bestLit:
+				better = lit > bestLit
+			default:
+				better = restr > bestRestr
+			}
+		}
+		if better {
+			best, bestExact, bestLit, bestRestr = r, exact, lit, restr
+		}
+	}
+	if best != nil {
+		return Decision{Effect: best.Effect, Reason: fmt.Sprintf("matched rule %q", best.Pattern)}
 	}
 	return Decision{Effect: e.defaultEff, Reason: "default policy"}
 }

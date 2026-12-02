@@ -1,63 +1,128 @@
-// Package server exposes the sxh public protocol over three transports
-// (Unix socket, HTTP, WebSocket). All transports share one handler
-// registry and DTO set; the protocol is transport independent. Clients
-// are attachments, never owners: disconnecting never terminates sessions.
 package server
 
 import (
 	"context"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"github.com/sxh-io/sxh/internal/domain/attachment"
 	"github.com/sxh-io/sxh/internal/events"
 	"github.com/sxh-io/sxh/internal/events/subscription"
 )
 
-// outMsg is one outbound frame with its drop policy class.
-type outMsg struct {
-	data []byte
-	kind events.Kind
-}
+// kindResponse classifies RPC responses for the outbound queue: like
+// durable notifications they are never dropped.
+const kindResponse = events.KindDurable
 
-// outbound is a bounded, per-connection send queue. Ephemeral frames are
-// dropped under pressure; durable overflow signals the connection should
-// be closed so the client can reconnect and replay (no silent durable
-// loss).
+// DefaultStallTimeout is how long a response or durable frame may wait
+// for room in a connection's outbound queue before the connection is
+// declared stalled and closed (the client reconnects and replays).
+const DefaultStallTimeout = 60 * time.Second
+
+// writerDrainTimeout bounds how long closeConn waits for the transport
+// writer to flush queued responses before closing the socket.
+const writerDrainTimeout = time.Second
+
+// outbound is a per-connection send queue with two classes:
+//
+//   - main carries responses and durable notifications in order. They are
+//     never dropped: a full queue applies backpressure to the producer
+//     for up to the stall timeout, after which the push fails and the
+//     caller closes the connection (visible to the client, which
+//     reconnects and replays from its cursor).
+//   - eph carries ephemeral notifications, dropped (and counted) when
+//     full.
+//
+// The writer prefers main over eph.
 type outbound struct {
-	ch      chan outMsg
-	closed  atomic.Bool
-	dropped atomic.Int64
+	main      chan []byte
+	eph       chan []byte
+	done      chan struct{}
+	closeOnce sync.Once
+	dropped   atomic.Int64
+	stall     time.Duration
 }
 
-func newOutbound(capacity int) *outbound {
+func newOutbound(capacity int, stall time.Duration) *outbound {
 	if capacity <= 0 {
 		capacity = 256
 	}
-	return &outbound{ch: make(chan outMsg, capacity)}
+	if stall <= 0 {
+		stall = DefaultStallTimeout
+	}
+	return &outbound{
+		main:  make(chan []byte, capacity),
+		eph:   make(chan []byte, capacity),
+		done:  make(chan struct{}),
+		stall: stall,
+	}
 }
 
-// push enqueues a frame. It returns false when the frame could not be
-// queued: ephemeral frames are dropped, durable frames must close the
-// connection.
+// push enqueues a frame. Ephemeral frames never block (dropped when the
+// queue is full; push still reports true). Responses and durable frames
+// block up to the stall timeout; false means the frame was not queued
+// (connection closed or stalled) and the connection must be closed.
 func (o *outbound) push(data []byte, kind events.Kind) bool {
-	if o.closed.Load() {
+	select {
+	case <-o.done:
 		return false
+	default:
+	}
+	if kind == events.KindEphemeral {
+		select {
+		case o.eph <- data:
+		default:
+			o.dropped.Add(1)
+		}
+		return true
 	}
 	select {
-	case o.ch <- outMsg{data: data, kind: kind}:
+	case o.main <- data:
 		return true
 	default:
-		o.dropped.Add(1)
+	}
+	t := time.NewTimer(o.stall)
+	defer t.Stop()
+	select {
+	case o.main <- data:
+		return true
+	case <-o.done:
+		return false
+	case <-t.C:
 		return false
 	}
 }
 
-func (o *outbound) close() {
-	if o.closed.CompareAndSwap(false, true) {
-		close(o.ch)
+// next returns the next frame for the transport writer, preferring
+// responses and durable frames. After close it keeps returning queued
+// main frames (so responses already accepted are flushed) and then
+// reports false.
+func (o *outbound) next() ([]byte, bool) {
+	select {
+	case d := <-o.main:
+		return d, true
+	default:
+	}
+	select {
+	case d := <-o.main:
+		return d, true
+	case d := <-o.eph:
+		return d, true
+	case <-o.done:
+		select {
+		case d := <-o.main:
+			return d, true
+		default:
+			return nil, false
+		}
 	}
 }
+
+// pending reports whether frames are queued (writers flush when idle).
+func (o *outbound) pending() bool { return len(o.main) > 0 || len(o.eph) > 0 }
+
+func (o *outbound) close() { o.closeOnce.Do(func() { close(o.done) }) }
 
 // ConnInfo is the per-connection protocol context. It carries its own
 // lifetime context so subscription pumps outlive individual requests and
@@ -75,6 +140,41 @@ type ConnInfo struct {
 
 	mu   sync.Mutex
 	subs map[uint64]*subPump
+
+	// closeFn closes the underlying transport connection; writerDone is
+	// closed when the transport writer exits (both nil for HTTP).
+	closeFn    func()
+	writerDone <-chan struct{}
+	closeOnce  sync.Once
+}
+
+// newConnInfo creates a connection context and registers it. parentCtx
+// is the transport/server lifetime; the connection context dies when the
+// connection closes or the server shuts down.
+func (s *Server) newConnInfo(parentCtx context.Context, transport, clientID string, role attachment.Role, outCapacity int) *ConnInfo {
+	ctx, cancel := context.WithCancel(parentCtx)
+	ci := &ConnInfo{
+		clientID:  clientID,
+		transport: transport,
+		role:      role,
+		out:       newOutbound(outCapacity, s.stallTimeout),
+		srv:       s,
+		ctx:       ctx,
+		cancel:    cancel,
+		subs:      map[uint64]*subPump{},
+	}
+	s.hub.add(ci)
+	return ci
+}
+
+// bindTransport tells the connection how to close its socket and when
+// its writer has drained (B14: closing a connection closes the real
+// network connection).
+func (ci *ConnInfo) bindTransport(closeFn func(), writerDone <-chan struct{}) {
+	ci.mu.Lock()
+	defer ci.mu.Unlock()
+	ci.closeFn = closeFn
+	ci.writerDone = writerDone
 }
 
 // Ctx returns the connection-lifetime context.
@@ -86,6 +186,19 @@ type subPump struct {
 	cancel context.CancelFunc
 	stream streamLike
 	eph    *subscription.Subscription
+	once   sync.Once
+}
+
+// stop is idempotent and safe to call concurrently (the pump's own exit
+// path and closeConn/unsubscribe may race).
+func (p *subPump) stop() {
+	p.once.Do(func() {
+		p.cancel()
+		p.stream.Close()
+		if p.eph != nil {
+			p.eph.Unsubscribe()
+		}
+	})
 }
 
 // streamLike narrows replay.Stream for the server.
@@ -96,14 +209,28 @@ type streamLike interface {
 }
 
 // Send enqueues a frame for the connection writer. Ephemeral frames may
-// be dropped under pressure (counted); durable frames return false on
-// overflow, which callers treat as a close signal.
+// be dropped under pressure (counted). Responses and durable frames are
+// never dropped silently: if one cannot be queued (stalled or closed
+// connection) the connection is closed and Send returns false.
 func (ci *ConnInfo) Send(data []byte, kind events.Kind) bool {
-	return ci.out.push(data, kind)
+	if ci.out.push(data, kind) {
+		return true
+	}
+	if kind != events.KindEphemeral {
+		ci.closeConn()
+	}
+	return false
 }
 
+// Dropped reports the ephemeral frames dropped on this connection.
+func (ci *ConnInfo) Dropped() int64 { return ci.out.dropped.Load() }
+
 // ClientID returns the connection's client identity.
-func (ci *ConnInfo) ClientID() string { return ci.clientID }
+func (ci *ConnInfo) ClientID() string {
+	ci.mu.Lock()
+	defer ci.mu.Unlock()
+	return ci.clientID
+}
 
 // adopt binds the connection to an explicit protocol client identity
 // (first session.attach wins; later adoptions of a DIFFERENT id are
@@ -111,29 +238,38 @@ func (ci *ConnInfo) ClientID() string { return ci.clientID }
 // adopted.
 func (ci *ConnInfo) adopt(clientID string) bool {
 	ci.mu.Lock()
-	defer ci.mu.Unlock()
 	if clientID == "" {
+		ci.mu.Unlock()
 		return false
 	}
 	if ci.clientID == clientID {
+		ci.mu.Unlock()
 		return true
 	}
 	if ci.adopted {
+		ci.mu.Unlock()
 		return false
 	}
 	old := ci.clientID
 	ci.clientID = clientID
 	ci.adopted = true
+	ci.mu.Unlock()
 	ci.srv.hub.rename(old, ci)
 	return true
 }
 
 // Role returns the connection's transport role.
-func (ci *ConnInfo) Role() attachment.Role { return ci.role }
+func (ci *ConnInfo) Role() attachment.Role {
+	ci.mu.Lock()
+	defer ci.mu.Unlock()
+	return ci.role
+}
 
 // SetRole upgrades the transport role (runtime.auth). Upgrade only, never
 // downgrade.
 func (ci *ConnInfo) SetRole(r attachment.Role) {
+	ci.mu.Lock()
+	defer ci.mu.Unlock()
 	if r.Level() > ci.role.Level() {
 		ci.role = r
 	}
@@ -142,20 +278,35 @@ func (ci *ConnInfo) SetRole(r attachment.Role) {
 // Transport returns the transport name.
 func (ci *ConnInfo) Transport() string { return ci.transport }
 
-// closeConn tears the connection down: pumps cancelled, queue closed.
+// closeConn tears the connection down exactly once: pumps stopped,
+// context cancelled, queue closed, and — once the writer flushed the
+// responses already queued (bounded) — the network connection closed so
+// the peer observes the close instead of a silent stall.
 func (ci *ConnInfo) closeConn() {
-	ci.mu.Lock()
-	for _, p := range ci.subs {
-		p.cancel()
-		p.stream.Close()
-		if p.eph != nil {
-			p.eph.Unsubscribe()
+	ci.closeOnce.Do(func() {
+		ci.mu.Lock()
+		subs := ci.subs
+		ci.subs = map[uint64]*subPump{}
+		closeFn, writerDone := ci.closeFn, ci.writerDone
+		ci.mu.Unlock()
+		for _, p := range subs {
+			p.stop()
 		}
-	}
-	ci.subs = map[uint64]*subPump{}
-	ci.mu.Unlock()
-	ci.cancel()
-	ci.out.close()
+		ci.cancel()
+		ci.out.close()
+		if closeFn == nil {
+			return
+		}
+		go func() {
+			if writerDone != nil {
+				select {
+				case <-writerDone:
+				case <-time.After(writerDrainTimeout):
+				}
+			}
+			closeFn()
+		}()
+	})
 }
 
 // Hub tracks live connections per client.
@@ -173,19 +324,21 @@ func (h *Hub) add(ci *ConnInfo) {
 	if h.closed {
 		return
 	}
-	if h.conns[ci.clientID] == nil {
-		h.conns[ci.clientID] = map[*ConnInfo]struct{}{}
+	id := ci.ClientID()
+	if h.conns[id] == nil {
+		h.conns[id] = map[*ConnInfo]struct{}{}
 	}
-	h.conns[ci.clientID][ci] = struct{}{}
+	h.conns[id][ci] = struct{}{}
 }
 
 func (h *Hub) remove(ci *ConnInfo) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	if m := h.conns[ci.clientID]; m != nil {
+	id := ci.ClientID()
+	if m := h.conns[id]; m != nil {
 		delete(m, ci)
 		if len(m) == 0 {
-			delete(h.conns, ci.clientID)
+			delete(h.conns, id)
 		}
 	}
 }
@@ -200,10 +353,11 @@ func (h *Hub) rename(oldID string, ci *ConnInfo) {
 			delete(h.conns, oldID)
 		}
 	}
-	if h.conns[ci.clientID] == nil {
-		h.conns[ci.clientID] = map[*ConnInfo]struct{}{}
+	id := ci.ClientID()
+	if h.conns[id] == nil {
+		h.conns[id] = map[*ConnInfo]struct{}{}
 	}
-	h.conns[ci.clientID][ci] = struct{}{}
+	h.conns[id][ci] = struct{}{}
 }
 
 // Clients lists connected client IDs.
@@ -230,15 +384,20 @@ func (h *Hub) Connections() int {
 
 func (h *Hub) closeAll() {
 	h.mu.Lock()
-	defer h.mu.Unlock()
 	if h.closed {
+		h.mu.Unlock()
 		return
 	}
 	h.closed = true
+	var all []*ConnInfo
 	for _, m := range h.conns {
 		for ci := range m {
-			ci.closeConn()
+			all = append(all, ci)
 		}
 	}
 	h.conns = map[string]map[*ConnInfo]struct{}{}
+	h.mu.Unlock()
+	for _, ci := range all {
+		ci.closeConn()
+	}
 }

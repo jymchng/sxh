@@ -1,0 +1,326 @@
+package app
+
+import (
+	"strings"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+
+	"github.com/sxh-io/sxh/internal/tui/commands"
+	"github.com/sxh-io/sxh/internal/tui/composer"
+	"github.com/sxh-io/sxh/internal/tui/dialogs"
+	"github.com/sxh-io/sxh/internal/tui/keymap"
+	"github.com/sxh-io/sxh/internal/tui/layout"
+)
+
+// ActionHandler handles a keymap action the built-in router does not know
+// (extension seam: register with RegisterActionHandler from init()).
+type ActionHandler func(m *Model, key string) tea.Cmd
+
+var actionHandlers = map[keymap.Action]ActionHandler{}
+
+// RegisterActionHandler binds an action to a handler.
+func RegisterActionHandler(a keymap.Action, h ActionHandler) { actionHandlers[a] = h }
+
+// stack returns the keymap context stack for the current focus.
+func (m *Model) stack() []keymap.Context {
+	if d := m.dlg.Top(); d != nil && d.Modal() {
+		return d.Contexts()
+	}
+	if m.comp.MenuOpen() {
+		return []keymap.Context{keymap.Autocomplete, keymap.Composer}
+	}
+	return []keymap.Context{keymap.Composer}
+}
+
+// tooSmall reports the M6 state.
+func (m *Model) tooSmall() bool { return (layout.Size{W: m.w, H: m.h}).TooSmall() }
+
+func (m *Model) handleKey(msg tea.KeyPressMsg) tea.Cmd {
+	m.toasts.KeyPressed()
+	res := m.keys.Resolve(m.stack(), msg, m.now)
+	if res.Pending {
+		return nil
+	}
+	// Reserved keys work everywhere, including below the minimum size and
+	// inside modal panes.
+	switch res.Action {
+	case keymap.AppInterrupt:
+		return m.ctrlC()
+	case keymap.AppRedraw:
+		return tea.ClearScreen
+	case keymap.AppSuspend:
+		return tea.Suspend
+	}
+	if m.tooSmall() {
+		if res.Action == keymap.AppExit {
+			return m.ctrlD()
+		}
+		return nil
+	}
+
+	// The ? panel closes on any other key (the key still acts).
+	if sh := m.dlg.Get("shortcuts"); sh != nil && res.Action != keymap.AppShortcuts {
+		m.dlg.Remove("shortcuts")
+	}
+
+	if d := m.dlg.Top(); d != nil && d.Modal() {
+		env := m.env()
+		if res.Action != "" {
+			if ok, cmd := d.HandleAction(env, res.Action, res.Key); ok {
+				return cmd
+			}
+		}
+		if ok, cmd := d.HandleKey(env, msg); ok {
+			return cmd
+		}
+		// Global actions still apply under a modal pane.
+		if res.Action != "" && isGlobal(res.Action) {
+			return m.action(res.Action, res.Key, msg)
+		}
+		return nil
+	}
+
+	if res.Action != "" {
+		if cmd, ok := m.tryAction(res.Action, res.Key, msg); ok {
+			return cmd
+		}
+	}
+	return m.compResult(m.comp.HandleKey(msg))
+}
+
+// isGlobal reports app-level actions honoured under modal panes.
+func isGlobal(a keymap.Action) bool {
+	switch a {
+	case keymap.AppToggleTranscript, keymap.ScrollTop, keymap.ScrollBottom,
+		keymap.ScrollHalfPageUp, keymap.ScrollHalfPageDown:
+		return true
+	}
+	return false
+}
+
+func (m *Model) action(a keymap.Action, key string, msg tea.KeyPressMsg) tea.Cmd {
+	cmd, _ := m.tryAction(a, key, msg)
+	return cmd
+}
+
+// tryAction runs an action; ok=false lets the key fall through to the
+// composer as editing input.
+func (m *Model) tryAction(a keymap.Action, key string, msg tea.KeyPressMsg) (tea.Cmd, bool) {
+	switch a {
+	case keymap.AppExit:
+		if !m.comp.Empty() {
+			return nil, false // delete forward
+		}
+		return m.ctrlD(), true
+	case keymap.AppEscape:
+		return m.escape(), true
+	case keymap.AppShortcuts:
+		if !m.comp.Empty() {
+			return nil, false
+		}
+		if m.dlg.Get("shortcuts") != nil {
+			m.dlg.Remove("shortcuts")
+		} else {
+			m.dlg.Push(dialogs.Shortcuts{})
+		}
+		return nil, true
+	case keymap.AppToggleTranscript:
+		m.verbose = !m.verbose
+		return nil, true
+	case keymap.ScrollTop:
+		m.tr.Top()
+		return nil, true
+	case keymap.ScrollBottom:
+		m.tr.Bottom()
+		return nil, true
+	case keymap.ScrollHalfPageUp:
+		m.tr.PageUp()
+		return nil, true
+	case keymap.ScrollHalfPageDown:
+		m.tr.PageDown()
+		return nil, true
+	case keymap.AppCycleMode:
+		return m.cycleMode(), true
+	case keymap.AppModelPicker:
+		return m.unavailable("switching models", "model_switch"), true
+	case keymap.AppToggleTodos:
+		return m.unavailable("the todo list", "todos"), true
+	case keymap.AppToggleThinking:
+		return m.unavailable("thinking toggles", "thinking"), true
+	case keymap.AgentsStopAll:
+		return m.unavailable("stopping agents", "subagents"), true
+	case keymap.ComposerSendNow:
+		return m.unavailable("sending mid-turn", "turn_steer"), true
+	case keymap.ComposerPasteImage:
+		return m.unavailable("image paste", "attachments"), true
+	}
+	if h, ok := actionHandlers[a]; ok {
+		return h(m, key), true
+	}
+	if strings.HasPrefix(string(a), "command:") {
+		return m.runCommand(strings.TrimPrefix(string(a), "command:"), ""), true
+	}
+	r := m.comp.Do(string(a))
+	if !r.Handled {
+		return nil, false
+	}
+	return m.compResult(r), true
+}
+
+func (m *Model) unavailable(what, gate string) tea.Cmd {
+	m.toasts.Show(what+" needs sxhd support ("+gate+")", m.now, 3*time.Second)
+	return nil
+}
+
+// cycleMode moves default → acceptEdits → plan → default through
+// session.configure (D5), only when the daemon supports it.
+func (m *Model) cycleMode() tea.Cmd {
+	if !m.gate("session_configure") || !m.gate("permission_modes") {
+		return m.unavailable("permission modes", "permission_modes")
+	}
+	next := map[string]string{"": "acceptEdits", "default": "acceptEdits", "acceptEdits": "plan", "plan": "default"}[m.s.PermissionMode()]
+	if next == "" {
+		next = "default"
+	}
+	link, ctx, sid := m.o.Link, m.ctx, m.s.ID()
+	return m.rpc("session.configure", "", func() (any, error) {
+		return link.Configure(ctx, sid, map[string]any{"permission_mode": next})
+	})
+}
+
+// compResult applies a composer Result.
+func (m *Model) compResult(r composer.Result) tea.Cmd {
+	if r.Toast != "" {
+		m.toasts.Show(r.Toast, m.now, r.ToastFor)
+	}
+	if r.Submit != nil {
+		return m.submit(*r.Submit)
+	}
+	return nil
+}
+
+func (m *Model) handlePaste(text string) tea.Cmd {
+	if d := m.dlg.Top(); d != nil && d.Modal() {
+		if p, ok := d.(interface{ Paste(string) bool }); ok {
+			p.Paste(text)
+		}
+		return nil
+	}
+	return m.compResult(m.comp.HandlePaste(text))
+}
+
+// ctrlC: interrupt a running turn; else clear a non-empty draft; else arm
+// exit (second press within 800 ms exits). Design §5.1.
+func (m *Model) ctrlC() tea.Cmd {
+	if !m.ctrlCAt.IsZero() && m.now.Sub(m.ctrlCAt) < doublePress {
+		return quit
+	}
+	if !m.tooSmall() {
+		if t := m.s.ActiveTurn(); t != nil && m.o.Role.CanSubmit() {
+			m.ctrlCAt = m.now
+			return m.interrupt()
+		}
+		if !m.comp.Empty() {
+			m.comp.Clear()
+			return nil
+		}
+	}
+	m.ctrlCAt = m.now
+	m.toasts.Show("Press Ctrl-C again to exit", m.now, doublePress)
+	return nil
+}
+
+func (m *Model) ctrlD() tea.Cmd {
+	if !m.ctrlDAt.IsZero() && m.now.Sub(m.ctrlDAt) < doublePress {
+		return quit
+	}
+	m.ctrlDAt = m.now
+	m.toasts.Show("Press Ctrl-D again to exit", m.now, doublePress)
+	return nil
+}
+
+// escape implements the Esc stack (design §5.5; modal panes handled their
+// own Esc before this).
+func (m *Model) escape() tea.Cmd {
+	if m.comp.MenuOpen() {
+		m.comp.CloseMenu()
+		return nil
+	}
+	if d := m.dlg.TopAt(dialogs.Below); d != nil {
+		m.dlg.Remove(d.ID())
+		return nil
+	}
+	if d := m.dlg.TopAt(dialogs.Panel); d != nil {
+		m.dlg.Remove(d.ID())
+		return nil
+	}
+	if m.verbose {
+		m.verbose = false
+		return nil
+	}
+	if t := m.s.ActiveTurn(); t != nil && m.o.Role.CanSubmit() {
+		return m.interrupt()
+	}
+	if !m.comp.Empty() {
+		if !m.escAt.IsZero() && m.now.Sub(m.escAt) < doublePress {
+			m.escAt = time.Time{}
+			m.comp.Clear()
+			m.toasts.Clear()
+			return nil
+		}
+		m.escAt = m.now
+		m.toasts.Show("esc again to clear", m.now, doublePress)
+	}
+	return nil
+}
+
+// interrupt cancels the active turn (turn.cancel).
+func (m *Model) interrupt() tea.Cmd {
+	t := m.s.ActiveTurn()
+	if t == nil {
+		return nil
+	}
+	link, ctx, sid, tid := m.o.Link, m.ctx, m.s.ID(), t.ID
+	return m.rpc("turn.cancel", tid, func() (any, error) { return nil, link.Cancel(ctx, sid, tid) })
+}
+
+// submit sends a prompt or runs a slash command.
+func (m *Model) submit(sub composer.Submission) tea.Cmd {
+	if sub.Command != "" {
+		if _, ok := commands.Lookup(sub.Command); ok {
+			return m.runCommand(sub.Command, sub.Args)
+		}
+		items := m.menuItems()
+		msg := "Unknown command: /" + sub.Command
+		if s := composer.Suggest(sub.Command, items); s != "" {
+			msg += " · did you mean /" + s + "?"
+		}
+		m.toasts.Show(msg, m.now, 5*time.Second)
+		m.comp.SetValue(sub.Text)
+		return nil
+	}
+	text := strings.TrimRight(sub.Text, "\n")
+	if strings.TrimSpace(text) == "" {
+		return nil
+	}
+	return m.sendPrompt(text, sub.Queue)
+}
+
+// runCommand runs a registered command (unavailable ones toast their
+// reason).
+func (m *Model) runCommand(name, args string) tea.Cmd {
+	c, ok := commands.Lookup(name)
+	if !ok {
+		m.toasts.Show("Unknown command: /"+name, m.now, 4*time.Second)
+		return nil
+	}
+	if why := commands.Availability(c, m.gate); why != "" {
+		m.toasts.Show("/"+c.Name+" · "+why, m.now, 5*time.Second)
+		return nil
+	}
+	if c.Run == nil {
+		return nil
+	}
+	return c.Run(host{m}, args)
+}

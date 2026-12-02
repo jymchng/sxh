@@ -1,5 +1,61 @@
 # Changelog
 
+## Unreleased — Phase 0 (foundations)
+
+### Fixed
+- B1 entering/leaving the approval window emits `turn.status_changed`.
+- B2 resuming a session without an active turn makes it `IDLE`; every
+  session update bumps its version.
+- B3/B4 restart cancels orphaned pending approvals ("daemon restart")
+  and interrupts every slot-holding turn; turn cancellation cancels its
+  approvals; `INTERRUPTED` turns can be cancelled.
+- B5 the `user_message` item is written when a turn starts, never at
+  submission.
+- B6 debug prints removed from the server.
+- B8 shell tools inherit the daemon environment (`Options.Env` appends).
+- B9 approvals carry `input`, `call_id` and a human `summary`
+  (migration 0002).
+- B10 `events.replay` cursor is the last returned sequence.
+- B11 `checkpoint.taken` carries its `checkpoint_id`.
+- B12 database/socket/artifact paths derive from `data_dir`.
+- B13 subscriptions heal bus overflow from the store; otherwise they end
+  with `events.gap` / `events.closed`, never silently.
+- B14 responses and durable frames are never dropped; stalled
+  connections are closed (real socket / WebSocket).
+- B14b the SDK never drops durable events silently (`ErrConnectionLost`,
+  `ErrStreamGap`, `ErrStreamOverflow`, `Client.Done/Err`).
+- B15 `turn.submit` never blocks on worker capacity.
+- B16 the outbox dispatcher is woken after permission transactions.
+- B17 single daemon per database (`flock` on `<db>.lock`), the Unix
+  transport never unlinks a live socket or a non-socket file, and
+  `runtime.shutdown` stops the daemon.
+- B18 permission rules: deny > ask > allow, most specific rule first.
+- `worker.cancel` now requires a controller attachment; `session.create`
+  requires a controller transport.
+
+### Added
+- Turn queue: `turn.submit {queue}`, `QUEUED` status, `turn.queued`,
+  `turn.queue.list`, `turn.queue.remove`, turn `source`,
+  `EnqueueInput`.
+- `session.configure` (core keys plus any key an area registers) with
+  `session.config_changed`; SDK `SessionConfigure`.
+- Session lineage (`kind`, parents, fork origin) and `session.list`
+  filters.
+- Provider reasoning deltas, cache usage, stop reasons, `Request.Effort`;
+  durable `usage.recorded`; `message.delta` correlated by `item_id`;
+  live `tool.output`.
+- Scriptable fake provider (`ScriptStep`, holds, expectations,
+  `SXH_FAKE_SCRIPT`).
+- Extension seams (see docs/architecture.md): route modules
+  (`RouteSpec`, `RegisterRoutes`, `RegisterFeatures`), application
+  modules (`RegisterModule` + `internal/modules/all`), agent loop
+  hooks, turn-start hooks, event commit hooks and listeners, config
+  validators with cross-key checks and caller identity, effort levels,
+  session create checks, coded errors, tool providers, `CallContext`,
+  tool `Effects`, item and ephemeral event registries, config area
+  structs and validators, set-based migrations.
+- `internal/testutil/daemontest` end-to-end harness.
+
 ## v0.1.0 — 2026-12-02
 
 Initial implementation of the sxh PRD: a lightweight, event-driven,

@@ -33,8 +33,10 @@ These rules apply to every human or AI contributor, including subagents.
 
 ### Implementation agents
 
-- Implementation subagents run on the **Fable** model. Research and
-  review agents are not bound by this rule.
+- Implementation subagents run on the **Fable** model; when Fable is
+  rate-limited they are relaunched on **Opus 5.5** (owner instruction,
+  2026-12-02), taking over the stopped agent's worktree and branch.
+  Research and review agents are not bound by this rule.
 - Every implementation brief includes the git rules above and the
   acceptance checks below.
 
@@ -56,5 +58,9 @@ These rules apply to every human or AI contributor, including subagents.
   from a Rust-era project: its "sxh today" columns do not describe this Go
   repository).
 - Live LLM testing: OpenAI-compatible gateway `http://localhost:4000/v1`,
-  model `gpt-6-luna` (any dummy API key). Terminal tests use tmux with
-  `tmux -S <short private socket path>` (`tmux -L` fails on this machine).
+  model `gpt-6-luna` (any dummy API key). End-to-end terminal tests use **tmux**
+  as a first-class backend (`make tui-e2e-tmux`), with
+  `tmux -S <short private socket path>` (`tmux -L` fails on this machine);
+  a `creack/pty` + `x/vt` backend runs the same scenarios faster and is
+  the guarantee when tmux is missing: tmux scenarios skip cleanly (or fail
+  only when `SXH_E2E_REQUIRE_TMUX=1`), and the TUI never depends on tmux.

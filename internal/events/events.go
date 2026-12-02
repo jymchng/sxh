@@ -1,17 +1,3 @@
-// Package events provides the sxh event-system building blocks: the event
-// envelope, the durable store contract, the ephemeral subscription bus,
-// the transactional outbox contract, the outbox dispatcher and the
-// race-free replay-to-live stream.
-//
-// Normative rules implemented here:
-//   - durable domain events are the authoritative record of state
-//     transitions; ephemeral events are live progress signals only;
-//   - per-session durable event sequences are strictly monotonic;
-//   - ephemeral events may be dropped under pressure and never block
-//     publishers;
-//   - replay-to-live handoff registers the live subscription before the
-//     high-water mark is captured, so no committed event is lost; the
-//     client detects any gap from sequence numbers and can replay.
 package events
 
 import (
@@ -25,6 +11,8 @@ import (
 // Kind distinguishes durable domain events from ephemeral signals.
 type Kind string
 
+// KindDurable marks durable domain events (persisted, sequenced, replayable);
+// KindEphemeral marks live-only progress signals (never persisted, sequence 0).
 const (
 	KindDurable   Kind = "durable"
 	KindEphemeral Kind = "ephemeral"

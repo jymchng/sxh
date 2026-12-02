@@ -1,21 +1,3 @@
-// Package replay implements the race-free replay-to-live handoff.
-//
-// Required sequence (normative, from the PRD):
-//  1. register the live subscription;
-//  2. capture the durable event high-water mark;
-//  3. replay events after the client's requested cursor up to the
-//     high-water mark;
-//  4. deliver live durable events beyond the high-water mark.
-//
-// Because the live subscription is registered BEFORE the high-water mark
-// is read, every durable event committed after the read is already flowing
-// into the subscription buffer, and every event committed before the read
-// is included in the replay set. Duplicates across the two phases are
-// eliminated by tracking the last emitted sequence; the subscriber never
-// misses an event and never receives one twice without detection. If the
-// subscriber buffer overflows while the client is still replaying, the gap
-// is detectable: Next returns ErrGap with the expected and observed
-// sequences so the client can reconnect with a fresh cursor.
 package replay
 
 import (
@@ -33,6 +15,7 @@ type ErrGap struct {
 	Got      int64 // sequence actually observed
 }
 
+// Error describes the missed sequence range.
 func (e ErrGap) Error() string {
 	return fmt.Sprintf("replay: sequence gap: expected %d, got %d", e.Expected, e.Got)
 }
@@ -47,6 +30,10 @@ type Stream struct {
 	rp        int
 	hw        int64 // captured high-water mark
 	closed    bool
+	// st is read again whenever the live subscription dropped events.
+	st        store.Store
+	seenDrops int64
+	catchUps  int
 }
 
 // NewLiveStream subscribes to sessionID and replays events after afterSeq.
@@ -81,6 +68,7 @@ func NewLiveStream(ctx context.Context, st store.Store, bus *subscription.Bus, s
 		lastSeq:   afterSeq,
 		replay:    trimmed,
 		hw:        hw,
+		st:        st,
 	}, nil
 }
 
@@ -88,6 +76,13 @@ func NewLiveStream(ctx context.Context, st store.Store, bus *subscription.Bus, s
 // (Envelope{}, ctx.Err()) on cancellation and (Envelope{}, ErrGap) when a
 // discontinuity is detected; after a gap the stream continues from the
 // observed sequence so callers may keep streaming after replaying the gap.
+//
+// Self-healing: the bus drops events for a lagging subscriber (counted
+// per subscription). Whenever the drop counter moved, Next first catches
+// up from the store, so lost events — including a lost tail, which no
+// later live event would ever reveal — are delivered in order instead of
+// surfacing as a gap (or as a stream that silently waits forever).
+// ErrGap remains for the case where the store cannot be read.
 func (s *Stream) Next(ctx context.Context) (events.Envelope, error) {
 	for {
 		if s.rp < len(s.replay) {
@@ -98,6 +93,26 @@ func (s *Stream) Next(ctx context.Context) (events.Envelope, error) {
 			}
 			s.lastSeq = ev.Sequence
 			return ev, nil
+		}
+		if s.st != nil {
+			if d := s.sub.Dropped(); d != s.seenDrops {
+				missed, err := s.st.Replay(ctx, s.sessionID, s.lastSeq, catchUpPage, nil)
+				if err == nil {
+					s.seenDrops = d
+					s.catchUps++
+					if len(missed) == catchUpPage {
+						// More may be missing: keep the counter unseen so
+						// the next call fetches the following page.
+						s.seenDrops = d - 1
+					}
+					s.replay, s.rp = missed, 0
+					if len(missed) > 0 {
+						continue
+					}
+				} else if ctx.Err() != nil {
+					return events.Envelope{}, ctx.Err()
+				}
+			}
 		}
 		ev, ok := s.sub.Next(ctx)
 		if !ok {
@@ -118,6 +133,13 @@ func (s *Stream) Next(ctx context.Context) (events.Envelope, error) {
 		return ev, nil
 	}
 }
+
+// catchUpPage bounds one store read while catching up after drops.
+const catchUpPage = 512
+
+// CatchUps reports how many times the stream re-read the store after the
+// live subscription dropped events.
+func (s *Stream) CatchUps() int { return s.catchUps }
 
 // Cursor returns the sequence of the last delivered event; reconnecting
 // clients use it as their replay cursor.

@@ -1,10 +1,8 @@
-// Command sxhd runs the sxh daemon: control plane, actors, workers and
-// the public protocol transports. It shuts down gracefully on SIGINT and
-// SIGTERM.
 package main
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"os"
@@ -14,6 +12,8 @@ import (
 
 	"github.com/sxh-io/sxh/internal/application"
 	"github.com/sxh-io/sxh/internal/config"
+	"github.com/sxh-io/sxh/internal/lockfile"
+	_ "github.com/sxh-io/sxh/internal/modules/all"
 	"github.com/sxh-io/sxh/internal/observability"
 	"github.com/sxh-io/sxh/internal/server"
 	"github.com/sxh-io/sxh/internal/version"
@@ -60,6 +60,21 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
+	// B17: single instance per database. The lock is taken before the
+	// application starts, because startup recovery interrupts every turn
+	// that was running — a second daemon must never do that to a live one.
+	if err := os.MkdirAll(filepath.Dir(cfg.Database.Path), 0o755); err != nil {
+		fatal("data dir: %v", err)
+	}
+	lock, err := lockfile.Acquire(cfg.Database.Path + ".lock")
+	if err != nil {
+		if errors.Is(err, lockfile.ErrLocked) {
+			fatal("another sxhd is already running on %s (%v)", cfg.Database.Path, err)
+		}
+		fatal("lock: %v", err)
+	}
+	defer func() { _ = lock.Release() }()
+
 	app, err := application.New(ctx, cfg, logger)
 	if err != nil {
 		fatal("daemon: %v", err)
@@ -94,8 +109,14 @@ func main() {
 
 	logger.Info("sxh daemon started", "version", version.String(), "pid", os.Getpid())
 
-	<-ctx.Done()
-	logger.Info("shutting down")
+	// Stop on SIGINT/SIGTERM or on runtime.shutdown (B17: the RPC used to
+	// only flag the daemon, which then kept running).
+	select {
+	case <-ctx.Done():
+		logger.Info("shutting down", "reason", "signal")
+	case <-app.ShutdownRequested():
+		logger.Info("shutting down", "reason", "runtime.shutdown")
+	}
 
 	srv.Close()
 	shCtx, cancel := context.WithTimeout(context.Background(), cfg.ShutdownTimeout.D())

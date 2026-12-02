@@ -12,7 +12,7 @@ func TestValidTransitions(t *testing.T) {
 		{Active, Idle}, {Active, Paused}, {Active, Interrupted},
 		{Active, Completed}, {Active, Failed}, {Active, Archived},
 		{Idle, Active}, {Idle, Paused}, {Idle, Completed}, {Idle, Failed}, {Idle, Archived},
-		{Paused, Active}, {Paused, Interrupted}, {Paused, Failed}, {Paused, Archived},
+		{Paused, Active}, {Paused, Idle}, {Paused, Interrupted}, {Paused, Failed}, {Paused, Archived},
 		{Interrupted, Active}, {Interrupted, Failed}, {Interrupted, Archived},
 		{Completed, Archived}, {Failed, Archived},
 	}
@@ -34,7 +34,7 @@ func TestInvalidTransitions(t *testing.T) {
 	cases := []struct{ from, to Status }{
 		{Created, Created}, {Created, Idle}, {Created, Paused}, {Created, Interrupted},
 		{Created, Completed}, {Active, Created}, {Idle, Created}, {Idle, Interrupted},
-		{Paused, Idle}, {Paused, Completed}, {Interrupted, Idle}, {Interrupted, Paused},
+		{Paused, Completed}, {Interrupted, Idle}, {Interrupted, Paused},
 		{Completed, Active}, {Completed, Failed}, {Failed, Active}, {Failed, Completed},
 		{Archived, Active}, {Archived, Failed}, {Archived, Archived},
 	}

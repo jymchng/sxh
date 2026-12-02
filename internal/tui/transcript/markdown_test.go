@@ -1,0 +1,171 @@
+package transcript
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/charmbracelet/x/ansi"
+	"github.com/sxh-io/sxh/internal/tui/term"
+	"github.com/sxh-io/sxh/internal/tui/theme"
+)
+
+func md(src string, w int) []string {
+	return renderLines(renderMarkdown(term.Sanitize(src, term.Prose), w, theme.Default(), term.Unicode), theme.Spec{})
+}
+
+func mdPlain(src string, w int) string { return strings.Join(strip(md(src, w)), "\n") }
+
+func TestMarkdownInlineStyles(t *testing.T) {
+	out := strings.Join(md("**b** *i* ***bi*** ~~s~~ `c` [l](https://x.example)", 80), "\n")
+	for _, want := range []string{
+		"\x1b[1mb\x1b[m", "\x1b[3mi\x1b[m", "\x1b[1;3mbi\x1b[m", "\x1b[9ms\x1b[m", "\x1b[38;5;153mc\x1b[m",
+		ansi.SetHyperlink("https://x.example") + "\x1b[4;94ml\x1b[m" + ansi.ResetHyperlink(),
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %q in %q", want, out)
+		}
+	}
+	if strings.Contains(ansi.Strip(out), "`") || strings.Contains(ansi.Strip(out), "**") {
+		t.Errorf("markup characters left in %q", ansi.Strip(out))
+	}
+}
+
+func TestMarkdownHeadingsQuoteListsRule(t *testing.T) {
+	got := mdPlain("# One\n\n## Two\n\n> quoted **text**\n\n- a\n  - b\n    - c\n\n3. three\n4. four\n\n---\n\npara", 40)
+	want := "One\n\nTwo\n\n▎ quoted text\n\n- a\n  - b\n    - c\n\n3. three\n4. four\n\n---\n\npara"
+	if got != want {
+		t.Errorf("got:\n%s\nwant:\n%s", got, want)
+	}
+	styled := md("# One\n\n## Two\n\n> q", 40)
+	if !strings.HasPrefix(styled[0], "\x1b[1;3;4m") || !strings.HasPrefix(styled[2], "\x1b[1m") {
+		t.Errorf("heading styles: %q %q", styled[0], styled[2])
+	}
+	if !strings.Contains(styled[4], "\x1b[38;5;246m▎\x1b[m \x1b[3mq") {
+		t.Errorf("quote bar and italic text: %q", styled[4])
+	}
+}
+
+func TestMarkdownLinks(t *testing.T) {
+	long := "https://x.example/" + strings.Repeat("a", 2100)
+	cases := []struct {
+		src  string
+		link string // "" = no hyperlink expected
+	}{
+		{"[a](https://ok.example/p?q=1)", "https://ok.example/p?q=1"},
+		{"[a](http://ok.example)", "http://ok.example"},
+		{"<mailto:me@example.com>", "mailto:me@example.com"},
+		{"<me@example.com>", "mailto:me@example.com"},
+		{"[a](file:///tmp/x)", "file:///tmp/x"},
+		{"[a](javascript:alert(1))", ""},
+		{"[a](ftp://x.example)", ""},
+		{"[a](relative/path.md)", ""},
+		{"[a](" + long + ")", ""},
+		{"[a](https://x.example/&#x202e;evil)", ""},
+	}
+	for _, c := range cases {
+		out := strings.Join(md(c.src, 200), "")
+		has := strings.Contains(out, "\x1b]8;")
+		if c.link == "" && has {
+			t.Errorf("%q: unexpected hyperlink in %q", c.src, out)
+		}
+		if c.link != "" && !strings.Contains(out, ansi.SetHyperlink(c.link)) {
+			t.Errorf("%q: want hyperlink %q in %q", c.src, c.link, out)
+		}
+	}
+}
+
+func TestMarkdownCodeBlocks(t *testing.T) {
+	out := md("```python\ndef f(x):\n    return 1  # one\n```", 80)
+	if len(out) != 2 || ansi.Strip(out[0]) != "def f(x):" || ansi.Strip(out[1]) != "    return 1  # one" {
+		t.Fatalf("code block without fences, indentation kept: %q", strip(out))
+	}
+	if !strings.Contains(out[0], "\x1b[94mdef\x1b[m") || !strings.Contains(out[1], "\x1b[32m1\x1b[m") ||
+		!strings.Contains(out[1], "\x1b[3;90m# one\x1b[m") {
+		t.Errorf("chroma classes should map to the Code tokens: %q", out)
+	}
+	plain := md("```nosuchlang\nx = 1\n```", 80)
+	if plain[0] != "x = 1" {
+		t.Errorf("unknown language falls back to no colour: %q", plain[0])
+	}
+	wrapped := strip(md("```\n"+strings.Repeat("x", 25)+"\n```", 10))
+	if len(wrapped) != 3 || wrapped[0] != strings.Repeat("x", 10) || wrapped[2] != "xxxxx" {
+		t.Errorf("code is hard-wrapped: %q", wrapped)
+	}
+}
+
+func TestMarkdownTableFallback(t *testing.T) {
+	src := "| Name | Description |\n|---|---|\n| Cedar | A tall evergreen tree of the mountains |\n| Salmon | Fish |"
+	box := strip(md(src, 80))
+	if !strings.HasPrefix(box[0], "┌") || !strings.HasPrefix(box[len(box)-1], "└") || len(box) != 7 {
+		t.Fatalf("wide enough: box table, got %q", box)
+	}
+	narrow := mdPlain(src, 30)
+	want := "Name: Cedar\nDescription: A tall evergreen\ntree of the mountains\n\nName: Salmon\nDescription: Fish"
+	if narrow != want {
+		t.Errorf("too narrow: Header: value lines, got:\n%s\nwant:\n%s", narrow, want)
+	}
+	aligned := strip(md("| a | b |\n|--:|:-:|\n| 1 | 2 |\n| 333 | 4 |", 40))
+	if aligned[3] != "│   1 │ 2 │" || aligned[5] != "│ 333 │ 4 │" {
+		t.Errorf("column alignment: %q", aligned)
+	}
+}
+
+func TestMarkdownRawHTMLAndEntitiesAreText(t *testing.T) {
+	got := mdPlain("<div>\n<script>alert(1)</script>\n</div>\n\ninline <b>bold</b> &amp; &#27;[31m &rlm;x", 80)
+	for _, want := range []string{"<div>", "<script>alert(1)</script>", "inline <b>bold</b> & [31m x"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("missing %q in:\n%s", want, got)
+		}
+	}
+	if strings.ContainsAny(strings.Join(md("&#27;[31m &#x9b; &rlm;", 80), ""), "\x1b\u009b‏") {
+		t.Error("an entity decoded to a control or bidi character")
+	}
+	if img := mdPlain("![a cat](https://x/cat.png)", 80); img != "[image: a cat]" {
+		t.Errorf("image: %q", img)
+	}
+}
+
+func TestMarkdownStylesNeverCrossLines(t *testing.T) {
+	src := "**bold text that runs long enough to wrap over several lines** and " +
+		"[a link that also wraps around](https://x.example) then `code that wraps too`"
+	for _, w := range []int{12, 20, 33} {
+		for _, l := range md(src, w) {
+			if openStyle(l) || (strings.Contains(l, "\x1b]8;") && !strings.HasSuffix(sgrTail(l), ansi.ResetHyperlink())) {
+				t.Errorf("w=%d: style or link leaks past the line: %q", w, l)
+			}
+			if term.Width(l) > w {
+				t.Errorf("w=%d: %d cells: %q", w, term.Width(l), l)
+			}
+		}
+	}
+}
+
+// sgrTail drops trailing SGR resets so a line ending in a hyperlink close
+// can be checked.
+func sgrTail(l string) string {
+	for strings.HasSuffix(l, "\x1b[m") {
+		l = strings.TrimSuffix(l, "\x1b[m")
+	}
+	if i := strings.LastIndex(l, ansi.ResetHyperlink()); i >= 0 {
+		return l[:i+len(ansi.ResetHyperlink())]
+	}
+	return l
+}
+
+func TestWrapCJKAndEmoji(t *testing.T) {
+	lines := wrapSpans([]span{plainSpan("ab 日本語のテキスト 👩‍👩‍👧👩‍👩‍👧 end")}, 9, 9)
+	var got []string
+	for _, l := range lines {
+		got = append(got, l.plain())
+		if l.width() > 9 {
+			t.Errorf("%q is %d cells", l.plain(), l.width())
+		}
+	}
+	want := []string{"ab 日本語", "のテキス", "ト 👩‍👩‍👧👩‍👩‍👧", "end"}
+	if strings.Join(got, "|") != strings.Join(want, "|") {
+		t.Errorf("got %q, want %q", got, want)
+	}
+	if got := wrapRanges("  indented words here", 12, 12); len(got) != 2 || got[0] != [2]int{0, 10} {
+		t.Errorf("leading indentation is kept on the first line: %v", got)
+	}
+}

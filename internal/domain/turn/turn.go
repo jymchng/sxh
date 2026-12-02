@@ -1,6 +1,3 @@
-// Package turn defines the turn aggregate: one user request plus the
-// complete execution that results from it, governed by an explicit
-// lifecycle state machine. Turns belong to exactly one session.
 package turn
 
 import (
@@ -15,13 +12,20 @@ import (
 type Status string
 
 const (
-	Pending            Status = "PENDING"
+	Pending Status = "PENDING"
+	// Queued turns wait behind the session's active turn; their input is
+	// not part of the conversation until they start (no user_message item
+	// is written for a QUEUED turn).
+	Queued             Status = "QUEUED"
 	Running            Status = "RUNNING"
 	WaitingForApproval Status = "WAITING_FOR_APPROVAL"
 	Completed          Status = "COMPLETED"
 	Failed             Status = "FAILED"
 	Cancelled          Status = "CANCELLED"
-	Interrupted        Status = "INTERRUPTED"
+	// Interrupted marks a turn whose execution was lost (daemon shutdown
+	// or crash). It never blocks the session: a new turn may start and the
+	// interrupted turn can still be cancelled (-> CANCELLED).
+	Interrupted Status = "INTERRUPTED"
 )
 
 func (s Status) String() string { return string(s) }
@@ -31,10 +35,18 @@ func (s Status) Terminal() bool {
 	return s == Completed || s == Failed || s == Cancelled
 }
 
+// Active reports whether the turn occupies its session's single execution
+// slot (a new turn must queue or be rejected while one is active).
+// QUEUED and INTERRUPTED turns are not active.
+func (s Status) Active() bool {
+	return s == Pending || s == Running || s == WaitingForApproval
+}
+
 var transitions = map[Status][]Status{
-	Pending:            {Running, Failed, Cancelled},
+	Pending:            {Queued, Running, Failed, Cancelled},
+	Queued:             {Running, Failed, Cancelled},
 	Running:            {WaitingForApproval, Completed, Failed, Cancelled, Interrupted},
-	WaitingForApproval: {Running, Failed, Cancelled},
+	WaitingForApproval: {Running, Failed, Cancelled, Interrupted},
 	Interrupted:        {Running, Failed, Cancelled},
 	Completed:          {},
 	Failed:             {},
@@ -125,7 +137,7 @@ func (t *Turn) Transition(to Status) error {
 // ParseStatus converts a protocol string into a Status.
 func ParseStatus(s string) (Status, error) {
 	switch Status(s) {
-	case Pending, Running, WaitingForApproval, Completed, Failed, Cancelled, Interrupted:
+	case Pending, Queued, Running, WaitingForApproval, Completed, Failed, Cancelled, Interrupted:
 		return Status(s), nil
 	}
 	return "", fmt.Errorf("turn: unknown status %q", s)

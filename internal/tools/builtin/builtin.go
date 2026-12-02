@@ -1,5 +1,3 @@
-// Package builtin provides the built-in tool set: filesystem tools, shell
-// execution and git operations, all confined to the session workspace.
 package builtin
 
 import (
@@ -7,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"sync"
 	"time"
 
 	"github.com/sxh-io/sxh/internal/tools"
@@ -63,18 +62,93 @@ func arg(input json.RawMessage, dst any) error {
 
 // RegistryFor builds a fresh tool registry over one workspace. Tools are
 // workspace-bound by construction, so each session execution gets its own
-// registry; the definitions are identical for every session.
+// registry; the definitions are identical for every session. It includes
+// the tools of every globally registered ToolProvider.
 func RegistryFor(ws *workspace.Workspace, cfg ShellConfig) (*tools.Registry, error) {
+	return RegistryForSession(ws, cfg, SessionInfo{WorkspacePath: ws.Root()})
+}
+
+// SessionInfo describes the session a registry is built for. Providers
+// must tolerate empty fields (tools.list builds a registry with no
+// session).
+type SessionInfo struct {
+	SessionID     string
+	TurnID        string
+	WorkspacePath string
+	Config        map[string]string
+}
+
+// ToolProvider contributes tools to a session's registry. It runs once per
+// turn when the registry is built; returning an error fails the turn
+// start. Tools needing daemon services capture them when the provider is
+// created (per-daemon providers are passed to RegistryForSession by the
+// application; see Services.RegisterToolProvider).
+type ToolProvider func(ws *workspace.Workspace, info SessionInfo) ([]tools.Tool, error)
+
+var (
+	providersMu   sync.RWMutex
+	toolProviders []namedProvider
+)
+
+type namedProvider struct {
+	name string
+	fn   ToolProvider
+}
+
+// RegisterToolProvider adds a process-wide ToolProvider for stateless
+// tools (call it from an init() in tools/builtin/<area>.go). Registering
+// a name twice replaces the earlier provider.
+func RegisterToolProvider(name string, p ToolProvider) {
+	if name == "" || p == nil {
+		return
+	}
+	providersMu.Lock()
+	defer providersMu.Unlock()
+	for i, np := range toolProviders {
+		if np.name == name {
+			toolProviders[i].fn = p
+			return
+		}
+	}
+	toolProviders = append(toolProviders, namedProvider{name: name, fn: p})
+}
+
+// RegistryForSession builds a registry with the built-ins, the globally
+// registered providers and any extra (per-daemon) providers. Duplicate
+// tool names fail the build.
+func RegistryForSession(ws *workspace.Workspace, cfg ShellConfig, info SessionInfo, extra ...ToolProvider) (*tools.Registry, error) {
 	reg := tools.NewRegistry()
 	if err := RegisterAll(reg, ws, cfg); err != nil {
 		return nil, err
 	}
+	providersMu.RLock()
+	all := make([]ToolProvider, 0, len(toolProviders)+len(extra))
+	for _, np := range toolProviders {
+		all = append(all, np.fn)
+	}
+	providersMu.RUnlock()
+	all = append(all, extra...)
+	for _, p := range all {
+		if p == nil {
+			continue
+		}
+		list, err := p(ws, info)
+		if err != nil {
+			return nil, fmt.Errorf("builtin: tool provider: %w", err)
+		}
+		for _, t := range list {
+			if err := reg.Register(t); err != nil {
+				return nil, fmt.Errorf("builtin: register %s: %w", t.Definition().Name, err)
+			}
+		}
+	}
 	return reg, nil
 }
 
-// Definitions returns the built-in tool descriptors without binding a
-// workspace (protocol: tools.list). It always matches RegisterAll.
-func Definitions() []tools.Definition {
+// Definitions returns the tool descriptors without binding a session
+// workspace (protocol: tools.list): built-ins, global providers and the
+// given extra providers.
+func Definitions(extra ...ToolProvider) []tools.Definition {
 	tmp, err := os.MkdirTemp("", "sxh-defs-*")
 	if err != nil {
 		return nil
@@ -84,8 +158,8 @@ func Definitions() []tools.Definition {
 	if err != nil {
 		return nil
 	}
-	reg := tools.NewRegistry()
-	if err := RegisterAll(reg, ws, DefaultShellConfig()); err != nil {
+	reg, err := RegistryForSession(ws, DefaultShellConfig(), SessionInfo{}, extra...)
+	if err != nil {
 		return nil
 	}
 	return reg.List()

@@ -1,7 +1,3 @@
-// Package workers implements the execution-plane worker layer: fenced
-// leases, embedded workers and job supervision. Every authoritative write
-// performed by a worker must pass the fencing check (Validate); expired or
-// superseded workers can never mutate durable state.
 package workers
 
 import (
@@ -68,6 +64,9 @@ type runHandle struct {
 	cancel   context.CancelFunc
 	workerID string
 	done     chan struct{}
+	// started is closed once the job holds a concurrency slot (or was
+	// invoked cancelled while still queued).
+	started chan struct{}
 }
 
 // NewManager builds a manager.
@@ -97,40 +96,38 @@ func NewManager(db *sqlite.DB, repos *sqlite.Repos, cfg Config, logger *slog.Log
 }
 
 // Submit acquires a fenced lease for executionID and runs the job on a
-// dedicated worker goroutine. It returns immediately; job outcomes are
-// reported by the job itself through events and durable state.
+// dedicated worker goroutine. It never blocks on the concurrency bound
+// (B15): it returns as soon as the worker record and the lease are
+// persisted (or with an error). The job goroutine then waits for a free
+// slot; the lease heartbeat runs from the start, so a queued execution
+// keeps its lease. An execution cancelled while still queued (Cancel,
+// Stop, or ctx) is invoked with an already-cancelled context so it reports
+// its outcome through its normal path. Job outcomes are reported by the
+// job itself through events and durable state.
 func (m *Manager) Submit(ctx context.Context, executionID string, job Job) error {
 	select {
 	case <-m.stopped:
 		return fmt.Errorf("workers: manager stopped")
 	default:
 	}
-	select {
-	case m.sem <- struct{}{}:
-	case <-ctx.Done():
-		return ctx.Err()
+	if err := ctx.Err(); err != nil {
+		return err
 	}
-	release := func() { <-m.sem }
 
 	// Every execution gets its own worker identity and record.
 	w := worker.New("embedded")
 	if err := w.Transition(worker.Busy); err != nil {
-		release()
 		return err
 	}
+	w.CurrentExecution = executionID
 	if err := m.db.WithTx(ctx, func(tx *sqlite.Tx) error {
-		if err := m.repos.Workers.UpsertTx(ctx, tx, w); err != nil {
-			return err
-		}
-		return nil
+		return m.repos.Workers.UpsertTx(ctx, tx, w)
 	}); err != nil {
-		release()
 		return fmt.Errorf("workers: register worker: %w", err)
 	}
 
 	token, err := m.repos.Leases.AcquireTx(ctx, m.db.SQL(), executionID, w.ID, m.cfg.LeaseTTL)
 	if err != nil {
-		release()
 		_ = m.markWorker(ctx, w, worker.Failed, err.Error())
 		if errors.Is(err, sqlite.ErrLeaseHeld) {
 			return fmt.Errorf("workers: submit %s: %w", executionID, ErrNoCapacity)
@@ -140,24 +137,47 @@ func (m *Manager) Submit(ctx context.Context, executionID string, job Job) error
 	lease := Lease{ExecutionID: executionID, WorkerID: w.ID, Token: token, TTL: m.cfg.LeaseTTL}
 
 	jobCtx, cancel := context.WithCancel(ctx)
-	handle := &runHandle{cancel: cancel, workerID: w.ID, done: make(chan struct{})}
+	handle := &runHandle{cancel: cancel, workerID: w.ID, done: make(chan struct{}), started: make(chan struct{})}
 	m.mu.Lock()
 	m.runs[executionID] = handle
+	select {
+	case <-m.stopped:
+		// Stop ran between the entry check and registration: the job
+		// still runs (cancelled) so its owner observes the outcome.
+		cancel()
+	default:
+	}
 	m.mu.Unlock()
 
 	go func() {
+		acquired := false
 		defer func() {
 			cancel()
-			release()
+			if acquired {
+				<-m.sem
+			}
 			m.mu.Lock()
-			delete(m.runs, executionID)
+			if m.runs[executionID] == handle {
+				delete(m.runs, executionID)
+			}
 			m.mu.Unlock()
 			close(handle.done)
 		}()
-		// Heartbeat loop: renew the lease; losing it cancels the job.
+		// Heartbeat loop: renew the lease (also while queued); losing it
+		// cancels the job.
 		hbCtx, hbCancel := context.WithCancel(jobCtx)
 		defer hbCancel()
 		go heartbeat(hbCtx, m, executionID, w.ID, token)
+
+		// Wait for a concurrency slot. A cancellation while queued still
+		// invokes the job (with the cancelled context) so the owner sees
+		// a normal, prompt completion instead of a silently dropped job.
+		select {
+		case m.sem <- struct{}{}:
+			acquired = true
+		case <-jobCtx.Done():
+		}
+		close(handle.started)
 
 		runErr := job(jobCtx, lease)
 		if runErr != nil && jobCtx.Err() == nil {
@@ -216,6 +236,7 @@ func (m *Manager) markWorker(ctx context.Context, w *worker.Worker, to worker.St
 	w.LastError = lastErr
 	if to == worker.Idle || to == worker.Failed {
 		w.Heartbeat()
+		w.CurrentExecution = ""
 	}
 	// Detached context: worker bookkeeping must survive caller cancellation.
 	cctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -237,7 +258,8 @@ func (m *Manager) Cancel(executionID string) bool {
 	return true
 }
 
-// Running reports whether the execution is running.
+// Running reports whether the execution is known to the manager (running
+// or queued for a concurrency slot).
 func (m *Manager) Running(executionID string) bool {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -245,11 +267,43 @@ func (m *Manager) Running(executionID string) bool {
 	return ok
 }
 
-// ActiveCount returns the number of running executions.
+// Queued reports whether the execution is waiting for a concurrency slot.
+func (m *Manager) Queued(executionID string) bool {
+	m.mu.Lock()
+	h, ok := m.runs[executionID]
+	m.mu.Unlock()
+	if !ok {
+		return false
+	}
+	select {
+	case <-h.started:
+		return false
+	default:
+		return true
+	}
+}
+
+// ActiveCount returns the number of submitted, unfinished executions
+// (running plus queued).
 func (m *Manager) ActiveCount() int {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	return len(m.runs)
+}
+
+// QueuedCount returns the number of executions waiting for a slot.
+func (m *Manager) QueuedCount() int {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	n := 0
+	for _, h := range m.runs {
+		select {
+		case <-h.started:
+		default:
+			n++
+		}
+	}
+	return n
 }
 
 // Validate is the fencing check for authoritative writes: it must be
@@ -258,9 +312,11 @@ func (m *Manager) Validate(ctx context.Context, r sqlite.Runner, executionID str
 	return m.repos.Leases.ValidTx(ctx, r, executionID, token)
 }
 
-// Stop cancels every running execution and waits for the goroutines to
-// release their resources.
+// Stop rejects new submissions, cancels every running and queued
+// execution (queued jobs are invoked with a cancelled context) and waits
+// for the goroutines to release their resources or ctx to expire.
 func (m *Manager) Stop(ctx context.Context) {
+	m.stoppedOnce.Do(func() { close(m.stopped) })
 	m.mu.Lock()
 	handles := make([]*runHandle, 0, len(m.runs))
 	for _, h := range m.runs {
@@ -277,5 +333,4 @@ func (m *Manager) Stop(ctx context.Context) {
 			return
 		}
 	}
-	m.stoppedOnce.Do(func() { close(m.stopped) })
 }

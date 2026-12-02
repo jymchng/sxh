@@ -34,11 +34,12 @@ type ApprovalRepo struct{}
 // InsertTx stores a new approval request.
 func (ApprovalRepo) InsertTx(ctx context.Context, r Runner, p *permission.Request) error {
 	_, err := r.ExecContext(ctx, `INSERT INTO approvals
-		(id, session_id, turn_id, tool, operation, resource, state, requested_by, resolved_by, resolution_note, created_at, updated_at, resolved_at, expires_at)
-		VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+		(id, session_id, turn_id, tool, operation, resource, state, requested_by, resolved_by, resolution_note, created_at, updated_at, resolved_at, expires_at, input, call_id, summary)
+		VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 		p.ID, p.SessionID, p.TurnID, p.Tool, p.Operation, p.Resource, string(p.State),
 		p.RequestedBy, p.ResolvedBy, p.ResolutionNote,
-		nano(p.CreatedAt), nano(p.UpdatedAt), nullNano(p.ResolvedAt), nano(p.ExpiresAt))
+		nano(p.CreatedAt), nano(p.UpdatedAt), nullNano(p.ResolvedAt), nano(p.ExpiresAt),
+		string(p.InputOrEmpty()), p.CallID, p.Summary)
 	if err != nil {
 		return fmt.Errorf("sqlite: insert approval %s: %w", p.ID, err)
 	}
@@ -47,7 +48,7 @@ func (ApprovalRepo) InsertTx(ctx context.Context, r Runner, p *permission.Reques
 
 // GetTx loads one approval.
 func (ApprovalRepo) GetTx(ctx context.Context, r Runner, id string) (*permission.Request, error) {
-	row := r.QueryRowContext(ctx, `SELECT id, session_id, turn_id, tool, operation, resource, state, requested_by, resolved_by, resolution_note, created_at, updated_at, resolved_at, expires_at
+	row := r.QueryRowContext(ctx, `SELECT id, session_id, turn_id, tool, operation, resource, state, requested_by, resolved_by, resolution_note, created_at, updated_at, resolved_at, expires_at, input, call_id, summary
 		FROM approvals WHERE id=?`, id)
 	return scanApproval(row)
 }
@@ -70,13 +71,13 @@ func (ApprovalRepo) UpdateTx(ctx context.Context, r Runner, p *permission.Reques
 
 // PendingTx lists unresolved approvals.
 func (ApprovalRepo) PendingTx(ctx context.Context, r Runner) ([]*permission.Request, error) {
-	return scanApprovals(ctx, r, `SELECT id, session_id, turn_id, tool, operation, resource, state, requested_by, resolved_by, resolution_note, created_at, updated_at, resolved_at, expires_at
+	return scanApprovals(ctx, r, `SELECT id, session_id, turn_id, tool, operation, resource, state, requested_by, resolved_by, resolution_note, created_at, updated_at, resolved_at, expires_at, input, call_id, summary
 		FROM approvals WHERE state='PENDING' ORDER BY created_at`)
 }
 
 // ListBySessionTx lists a session's approvals (optionally filtered by state).
 func (ApprovalRepo) ListBySessionTx(ctx context.Context, r Runner, sessionID string, state string) ([]*permission.Request, error) {
-	q := `SELECT id, session_id, turn_id, tool, operation, resource, state, requested_by, resolved_by, resolution_note, created_at, updated_at, resolved_at, expires_at
+	q := `SELECT id, session_id, turn_id, tool, operation, resource, state, requested_by, resolved_by, resolution_note, created_at, updated_at, resolved_at, expires_at, input, call_id, summary
 		FROM approvals WHERE session_id=?`
 	args := []any{sessionID}
 	if state != "" {
@@ -134,9 +135,12 @@ func scanApproval(rs rowScanner) (*permission.Request, error) {
 		state                 string
 		created, updated, exp int64
 		resolved              sql.NullInt64
+		input                 string
 	)
 	err := rs.Scan(&p.ID, &p.SessionID, &p.TurnID, &p.Tool, &p.Operation, &p.Resource, &state,
-		&p.RequestedBy, &p.ResolvedBy, &p.ResolutionNote, &created, &updated, &resolved, &exp)
+		&p.RequestedBy, &p.ResolvedBy, &p.ResolutionNote, &created, &updated, &resolved, &exp,
+		&input, &p.CallID, &p.Summary)
+	p.Input = json.RawMessage(input)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
