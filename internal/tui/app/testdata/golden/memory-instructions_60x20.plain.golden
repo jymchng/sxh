@@ -1,0 +1,20 @@
+▄▀▀▀ ▀▄ ▄▀ █     sxh v0.1.0 · sxhd v0.1.0
+ ▀▀▄   █   █▀▀▄  ~/src/calc
+▀▀▀  ▄▀ ▀▄ ▀  ▀
+────────────────────────────────────────────────────────────
+  Memory   Instructions   Memories
+  5 files loaded · 66.9KB in the prompt · 1 file not loaded
+  User instructions
+    ~/.config/sxh/AGENTS.md  412B · loaded
+  Project instructions
+  ❯ AGENTS.md                2.2KB · loaded
+    L docs/style.md          64KB · loaded · imported by AG…
+    · L docs/naming.md       300B · loaded · imported by st…
+  Local instructions
+    CLAUDE.local.md          90B · loaded
+  Rules
+    .sxh/rules/go.md         0B · not loaded: on demand for…
+  Diagnostics
+    ⚠ 1 diagnostic           files sxhd skipped or cut
+
+  ←/→ tabs · Enter details · e edit · Esc close
