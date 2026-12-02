@@ -353,13 +353,18 @@ func TestChildApprovalMirroredAndApprovedFromParent(t *testing.T) {
 }
 
 // Definitions: user definitions always load; project definitions only in
-// a trusted workspace (config fallback without a trust module). A
-// definition shapes the child: system prompt, strict tool allow-list,
-// model.
+// a workspace the trust module trusts (the config fallback, set to trust
+// here, is ignored when the module is loaded). A definition shapes the
+// child: system prompt, strict tool allow-list.
 func TestDefinitionsTrustedVsUntrusted(t *testing.T) {
 	for _, trusted := range []bool{false, true} {
 		t.Run(fmt.Sprintf("trusted=%v", trusted), func(t *testing.T) {
-			h := start(t, func(c *config.Config) { c.Agents.TrustProjectDefinitions = trusted })
+			h := start(t, func(c *config.Config) { c.Agents.TrustProjectDefinitions = true })
+			if trusted {
+				if err := h.c.Do(h.ctx, "workspace.trust.set", map[string]any{"path": h.ws, "trusted": true}, nil); err != nil {
+					t.Fatal(err)
+				}
+			}
 			writeDef(t, filepath.Join(h.ws, ".sxh", "agents"), "reviewer", "Reviews diffs.", "read_file, send_message", "PROJECT REVIEWER PROMPT")
 			writeDef(t, h.userDir, "helper", "Helps.", "", "USER HELPER PROMPT")
 			sid := h.session("p", "controller")

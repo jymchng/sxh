@@ -37,8 +37,8 @@ description, type, background flag, status, result preview, run counter.
 Effects: `agent`. Offered to every session whose depth is below
 `agents.max_depth` (a primary session has depth 0). It is allowed without an
 approval prompt by default; a policy rule can deny or ask for it by name. The
-tool has no execution timeout (a foreground call lasts as long as the child
-turn).
+tool has no executor timeout (it implements `tools.UserWaiter`: a foreground
+call lasts as long as the child turn, which may itself wait for humans).
 
 ```json
 {
@@ -64,9 +64,11 @@ What happens:
    on the parent's workspace. It inherits the parent's `permission_mode`,
    `provider`, `model` and `effort`. The definition's `model` and then the
    call's `model` override the model. The definition's `permissionMode` may
-   only **narrow** the parent's mode (`plan` is the narrowest, `default` is
-   narrower than any other mode); a widening or unknown mode is ignored and the
-   tool result data carries a `note` saying so. The definition body becomes
+   only keep or **narrow** the parent's mode, in the order `plan` <
+   `dontAsk` < `default` < `acceptEdits` < `bypassPermissions`; a widening or
+   unsupported mode is ignored and the tool result data carries a `note`
+   saying so. (Independently, the permissions service keeps every subagent
+   descendant of a plan-mode session in plan mode.) The definition body becomes
    the child's `system_prompt`. The definition's `tools` allow-list is stored
    as the child's session config key `agent_tools` (daemon-managed, not
    settable through `session.configure`) and restricts the tools offered to
@@ -255,8 +257,8 @@ workspace; archived sessions are left out unless `include_archived`.
   show a descendant's approval on the root row.
 - `root_session_id` and `depth` follow subagent links only (a fork is its own
   root).
-- `pending_interactions` counts the session's pending `interactions` rows
-  (written by the interactions module); without that module the field is 0.
+- `pending_interactions` counts the session's pending interactions
+  (questions and plan approvals, see `interactions.md`).
 - `status` is the hub status, by priority: `needs_input`, `running`,
   `queued` (queued turns or a turn in `QUEUED`), `failed` (last turn failed),
   `interrupted`, `archived`, else `idle`.
@@ -378,9 +380,10 @@ Sources, highest precedence first:
 4. built-in `general-purpose`
 
 **Project files are read only when the workspace is trusted.** Trust is asked
-of the runtime module `trust` (`Trusted(ctx, path) (bool, error)`, provided by
-the permissions workstream); when that module is absent the config value
-`agents.trust_project_definitions` decides (default `false`). In an untrusted
+of the runtime module `trust` (`Trusted(ctx, path) (bool, error)`, decided
+with `workspace.trust.set`, see `permissions.md`); only when no trust module
+is linked does the config value `agents.trust_project_definitions` decide
+(default `false`). In an untrusted
 workspace the project directories are not opened; `project_skipped: true`
 tells the client that files exist there. A project file whose real path leaves
 the workspace (symlink) is refused.

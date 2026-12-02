@@ -146,7 +146,11 @@ func TestSessionLifecycleViaServices(t *testing.T) {
 }
 
 func TestTurnExecutionAndEventsViaServices(t *testing.T) {
-	app := newServices(t)
+	// The shipped policy asks for file writes; this test exercises the
+	// unattended path, so it allows write_file explicitly.
+	app := newServicesWith(t, func(c *config.Config) {
+		c.Permissions.Rules = append(c.Permissions.Rules, config.RuleConfig{Tools: []string{"write_file"}, Effect: "allow"})
+	})
 	ctx := context.Background()
 
 	fk, _ := app.Providers().Get("fake")
@@ -232,7 +236,8 @@ func TestTurnExecutionAndEventsViaServices(t *testing.T) {
 	}
 
 	// Tools surface.
-	if len(app.ToolsDefinitions()) != 12 {
+	// 12 core built-ins; modules registered in this package add theirs.
+	if len(app.ToolsDefinitions()) < 12 {
 		t.Fatal("tool definitions missing")
 	}
 	if _, ok := app.ToolDefinition("read_file"); !ok {

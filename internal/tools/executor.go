@@ -36,6 +36,14 @@ type CheckRequest struct {
 	Effects []Effect
 }
 
+// UserWaiter is optionally implemented by tools that block until a human
+// answers (ask_user_question, exit_plan_mode). The executor does not
+// apply its timeout to them: they end with the answer, their own expiry
+// or the turn's cancellation.
+type UserWaiter interface {
+	WaitsForUser() bool
+}
+
 // Audit records tool lifecycle facts; wired to the durable event system.
 type Audit func(eventType string, sessionID, turnID, tool string, meta map[string]any)
 
@@ -135,17 +143,10 @@ func (e *Executor) ExecuteCall(ctx context.Context, c Call) (Result, error) {
 		}
 	}
 
-	// A tool may bound its own execution (see TimeoutProvider): a tool
-	// that waits on other executions cannot use the short default.
-	timeout := e.Timeout
-	if tp, ok := tool.(TimeoutProvider); ok {
-		if d := tp.ToolTimeout(); d != 0 {
-			timeout = d
-		}
-	}
-	tctx, cancel := ctx, context.CancelFunc(func() {})
-	if timeout > 0 {
-		tctx, cancel = context.WithTimeout(ctx, timeout)
+	tctx, cancel := context.WithTimeout(ctx, e.Timeout)
+	if w, ok := tool.(UserWaiter); ok && w.WaitsForUser() {
+		cancel()
+		tctx, cancel = context.WithCancel(ctx)
 	}
 	defer cancel()
 	tctx = WithCall(tctx, CallContext{
@@ -170,7 +171,7 @@ func (e *Executor) ExecuteCall(ctx context.Context, c Call) (Result, error) {
 	res.Duration = time.Since(start)
 	if err != nil {
 		if tctx.Err() != nil && ctx.Err() == nil {
-			res = Result{Output: fmt.Sprintf("tool %s timed out after %s", name, timeout), IsError: true, Duration: res.Duration}
+			res = Result{Output: fmt.Sprintf("tool %s timed out after %s", name, e.Timeout), IsError: true, Duration: res.Duration}
 		} else if ctx.Err() != nil {
 			return res, ctx.Err()
 		} else {

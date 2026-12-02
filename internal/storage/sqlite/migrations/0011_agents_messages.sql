@@ -54,3 +54,10 @@ CREATE TABLE subagent_runs (
 );
 CREATE INDEX idx_subagent_runs_parent ON subagent_runs(parent_session_id, started_at);
 CREATE INDEX idx_subagent_runs_status ON subagent_runs(status);
+
+-- A deleted parent takes its run rows along (the child sessions and
+-- their own rows stay; child rows cascade with the child session).
+CREATE TRIGGER trg_subagent_runs_parent_delete AFTER DELETE ON sessions
+BEGIN
+    DELETE FROM subagent_runs WHERE parent_session_id = OLD.id;
+END;

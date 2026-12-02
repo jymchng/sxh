@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
-	"time"
 
 	"github.com/sxh-io/sxh/internal/tools"
 )
@@ -56,10 +55,11 @@ func (t *taskTool) Definition() tools.Definition {
 	}
 }
 
-// ToolTimeout implements tools.TimeoutProvider: a foreground task waits
-// for a whole child turn, which the shell timeout must not cut. The call
-// still ends when the parent turn is cancelled.
-func (t *taskTool) ToolTimeout() time.Duration { return -1 }
+// WaitsForUser opts out of the executor timeout (tools.UserWaiter): a
+// foreground task lasts as long as the child's turn, which itself waits
+// for humans (approvals, questions) and is bounded by its own limits.
+// The call still ends when the parent turn is cancelled.
+func (t *taskTool) WaitsForUser() bool { return true }
 
 // Summary implements the approval summary.
 func (t *taskTool) Summary(input json.RawMessage) string {

@@ -14,6 +14,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -27,6 +28,7 @@ import (
 	"github.com/sxh-io/sxh/internal/events"
 	"github.com/sxh-io/sxh/internal/events/subscription"
 	"github.com/sxh-io/sxh/internal/messaging"
+	"github.com/sxh-io/sxh/internal/permissions"
 	"github.com/sxh-io/sxh/internal/runtime/agent"
 	"github.com/sxh-io/sxh/internal/storage/sqlite"
 	"github.com/sxh-io/sxh/internal/tools"
@@ -153,7 +155,7 @@ func (m *AgentsModule) Init(s *Services) error {
 	for _, typ := range []string{
 		event.PermissionRequested, event.PermissionApproved, event.PermissionDenied,
 		event.PermissionExpired, event.PermissionCancelled,
-		"interaction.requested", "interaction.answered", "interaction.cancelled",
+		event.InteractionRequested, event.InteractionAnswered, event.InteractionCancelled,
 	} {
 		s.OnEvent(typ, m.mirrorAttention)
 	}
@@ -413,10 +415,22 @@ func taskError(format string, args ...any) (tools.Result, error) {
 	return tools.Result{Output: fmt.Sprintf(format, args...), IsError: true}, nil
 }
 
-// narrowMode returns the permission mode of a child: the definition may
-// only narrow the parent's mode (plan is the narrowest; default is
-// narrower than any mode other than plan). A widening or unknown mode is
-// ignored and reported in note.
+// modeRank orders permission modes from narrowest to widest. plan and
+// dontAsk are not strictly comparable; plan counts as the narrowest
+// (and the permissions service keeps a plan-mode parent's children in
+// plan anyway).
+var modeRank = map[string]int{
+	string(permissions.ModePlan):        0,
+	string(permissions.ModeDontAsk):     1,
+	string(permissions.ModeDefault):     2,
+	string(permissions.ModeAcceptEdits): 3,
+	string(permissions.ModeBypass):      4,
+}
+
+// narrowMode returns the permission mode of a child: a definition may
+// only keep or narrow the parent's mode. A widening, unranked or
+// unsupported mode is ignored (the parent's mode is kept) and reported
+// in note.
 func narrowMode(parent, def string, accepted []string) (mode, note string) {
 	if parent == "" {
 		parent = PermissionModeDefault
@@ -424,18 +438,12 @@ func narrowMode(parent, def string, accepted []string) (mode, note string) {
 	if def == "" || def == parent {
 		return parent, ""
 	}
-	known := false
-	for _, a := range accepted {
-		if a == def {
-			known = true
-		}
-	}
-	switch {
-	case !known:
+	if !slices.Contains(accepted, def) {
 		return parent, fmt.Sprintf("permissionMode %q is not supported by this daemon; the parent's mode %q is kept", def, parent)
-	case def == "plan":
-		return def, ""
-	case def == PermissionModeDefault && parent != "plan":
+	}
+	dr, okD := modeRank[def]
+	pr, okP := modeRank[parent]
+	if okD && okP && dr <= pr {
 		return def, ""
 	}
 	return parent, fmt.Sprintf("permissionMode %q would widen the parent's mode %q; the parent's mode is kept", def, parent)
@@ -1023,7 +1031,7 @@ func (m *AgentsModule) mirrorAttention(ctx context.Context, env events.Envelope)
 			payload["interaction_kind"] = v
 		}
 	}
-	if env.Type == event.PermissionRequested || env.Type == "interaction.requested" {
+	if env.Type == event.PermissionRequested || env.Type == event.InteractionRequested {
 		payload["state"] = "requested"
 	} else {
 		payload["state"] = "resolved"

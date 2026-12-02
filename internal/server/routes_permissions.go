@@ -1,0 +1,239 @@
+package server
+
+import (
+	"context"
+	"encoding/json"
+	"strings"
+
+	"github.com/sxh-io/sxh/internal/application"
+	"github.com/sxh-io/sxh/internal/domain/attachment"
+	"github.com/sxh-io/sxh/internal/domain/permission"
+	"github.com/sxh-io/sxh/internal/permissions"
+	"github.com/sxh-io/sxh/internal/protocol/dto"
+	"github.com/sxh-io/sxh/internal/protocol/jsonrpc"
+	"github.com/sxh-io/sxh/internal/protocol/methods"
+	"github.com/sxh-io/sxh/internal/storage/sqlite"
+)
+
+// Capability strings of the permissions area (docs/protocol/permissions.md).
+const (
+	FeaturePermissionModes   = "permission_modes"
+	FeaturePermissionGrants  = "permission_grants"
+	FeaturePermissionRules   = "permission_rules"
+	FeaturePermissionBlocked = "permission_blocked"
+)
+
+func init() {
+	RegisterRoutes("permissions", permissionRoutes)
+	RegisterFeatures(FeaturePermissionModes, FeaturePermissionGrants, FeaturePermissionRules, FeaturePermissionBlocked)
+}
+
+// permissionRoutes declares approvals (permission.list/get/approve/deny),
+// rules and grants (permission.rules.*) and recent policy denials
+// (permission.blocked.list).
+func permissionRoutes(s *Server) []RouteSpec {
+	app := s.app
+	apr := attachment.Approver
+	return []RouteSpec{
+		{Method: methods.PermissionList, Handler: func(ctx context.Context, params json.RawMessage) (any, *jsonrpc.Error) {
+			var p struct {
+				SessionID string `json:"session_id"`
+				State     string `json:"state"`
+			}
+			if err := DecodeParams(params, &p); err != nil {
+				return nil, err
+			}
+			if p.State != "" {
+				if _, err := permission.ParseState(p.State); err != nil {
+					return nil, jsonrpc.InvalidParams(err.Error())
+				}
+				p.State = strings.ToUpper(p.State)
+			}
+			list, err := app.ApprovalsList(ctx, p.SessionID, p.State)
+			if err != nil {
+				return nil, jsonrpc.InternalError(err.Error())
+			}
+			out := make([]*dto.ApprovalView, 0, len(list))
+			for _, a := range list {
+				out = append(out, approvalView(a, app.ApprovalDetail(ctx, a.ID)))
+			}
+			return map[string]any{"approvals": out}, nil
+		}},
+		{Method: methods.PermissionGet, Handler: func(ctx context.Context, params json.RawMessage) (any, *jsonrpc.Error) {
+			var p struct {
+				ApprovalID string `json:"approval_id"`
+			}
+			if err := DecodeParams(params, &p); err != nil {
+				return nil, err
+			}
+			a, err := app.ApprovalGet(ctx, p.ApprovalID)
+			if err != nil {
+				return nil, appErr(err)
+			}
+			return approvalView(a, app.ApprovalDetail(ctx, a.ID)), nil
+		}},
+		{Method: methods.PermissionApprove, Role: apr, Session: SessionFromApproval, Handler: func(ctx context.Context, params json.RawMessage) (any, *jsonrpc.Error) {
+			var p struct {
+				ApprovalID string        `json:"approval_id"`
+				Note       string        `json:"note"`
+				Scope      string        `json:"scope"`
+				Rule       *dto.RuleSpec `json:"rule"`
+				ThenMode   string        `json:"then_mode"`
+			}
+			if err := DecodeParams(params, &p); err != nil {
+				return nil, err
+			}
+			d := application.ApprovalDecision{Approved: true, Note: p.Note, Scope: p.Scope, ThenMode: p.ThenMode}
+			if p.Rule != nil {
+				d.Rule = &permissions.RuleSpec{ToolPattern: p.Rule.ToolPattern, ResourcePattern: p.Rule.ResourcePattern}
+			}
+			a, detail, err := app.ApprovalDecideWith(ctx, p.ApprovalID, clientOf(ctx), d)
+			if err != nil {
+				return nil, appErr(err)
+			}
+			return approvalView(a, detail), nil
+		}},
+		{Method: methods.PermissionDeny, Role: apr, Session: SessionFromApproval, Handler: func(ctx context.Context, params json.RawMessage) (any, *jsonrpc.Error) {
+			var p struct {
+				ApprovalID string `json:"approval_id"`
+				Note       string `json:"note"`
+			}
+			if err := DecodeParams(params, &p); err != nil {
+				return nil, err
+			}
+			a, detail, err := app.ApprovalDecideWith(ctx, p.ApprovalID, clientOf(ctx), application.ApprovalDecision{Note: p.Note})
+			if err != nil {
+				return nil, appErr(err)
+			}
+			return approvalView(a, detail), nil
+		}},
+
+		{Method: methods.PermissionRulesList, Handler: func(ctx context.Context, params json.RawMessage) (any, *jsonrpc.Error) {
+			var p struct {
+				SessionID string `json:"session_id"`
+			}
+			if err := DecodeParams(params, &p); err != nil {
+				return nil, err
+			}
+			if p.SessionID == "" {
+				return nil, jsonrpc.InvalidParams("session_id is required")
+			}
+			v, err := app.PermissionRules(ctx, p.SessionID, ClientIDFrom(ctx))
+			if err != nil {
+				return nil, appErr(err)
+			}
+			return rulesListDTO(v), nil
+		}},
+		{Method: methods.PermissionRulesAdd, Role: apr, Session: SessionParam, Handler: func(ctx context.Context, params json.RawMessage) (any, *jsonrpc.Error) {
+			var p struct {
+				SessionID       string `json:"session_id"`
+				Scope           string `json:"scope"`
+				ToolPattern     string `json:"tool_pattern"`
+				ResourcePattern string `json:"resource_pattern"`
+				Effect          string `json:"effect"`
+			}
+			if err := DecodeParams(params, &p); err != nil {
+				return nil, err
+			}
+			g, err := app.PermissionRuleAdd(ctx, p.SessionID, p.Scope,
+				permissions.RuleSpec{ToolPattern: p.ToolPattern, ResourcePattern: p.ResourcePattern}, p.Effect, clientOf(ctx))
+			if err != nil {
+				return nil, appErr(err)
+			}
+			return map[string]any{"rule": grantRuleDTO(g)}, nil
+		}},
+		{Method: methods.PermissionRulesRemove, Role: apr, Session: SessionParam, Handler: func(ctx context.Context, params json.RawMessage) (any, *jsonrpc.Error) {
+			var p struct {
+				SessionID string `json:"session_id"`
+				RuleID    string `json:"rule_id"`
+			}
+			if err := DecodeParams(params, &p); err != nil {
+				return nil, err
+			}
+			if p.RuleID == "" {
+				return nil, jsonrpc.InvalidParams("rule_id is required")
+			}
+			g, err := app.PermissionRuleRemove(ctx, p.SessionID, p.RuleID, clientOf(ctx))
+			if err != nil {
+				return nil, appErr(err)
+			}
+			return map[string]any{"removed": true, "rule": grantRuleDTO(g)}, nil
+		}},
+		{Method: methods.PermissionBlockedList, Handler: func(ctx context.Context, params json.RawMessage) (any, *jsonrpc.Error) {
+			var p struct {
+				SessionID string `json:"session_id"`
+				Limit     int    `json:"limit"`
+			}
+			if err := DecodeParams(params, &p); err != nil {
+				return nil, err
+			}
+			if p.SessionID == "" {
+				return nil, jsonrpc.InvalidParams("session_id is required")
+			}
+			list, err := app.PermissionBlocked(ctx, p.SessionID, p.Limit)
+			if err != nil {
+				return nil, appErr(err)
+			}
+			out := make([]map[string]any, 0, len(list))
+			for _, b := range list {
+				m := map[string]any{}
+				_ = json.Unmarshal(b.Payload, &m)
+				m["sequence"] = b.Sequence
+				m["occurred_at"] = b.OccurredAt
+				out = append(out, m)
+			}
+			return map[string]any{"blocked": out}, nil
+		}},
+	}
+}
+
+// approvalView joins an approval with its prompt details.
+func approvalView(p *permission.Request, d *sqlite.ApprovalDetail) *dto.ApprovalView {
+	v := &dto.ApprovalView{Approval: dto.FromApproval(p), ApprovalPrompt: dto.ApprovalPrompt{
+		Effects: []string{}, GrantOptions: json.RawMessage("[]"), ThenModes: []string{}, Applied: json.RawMessage("{}"),
+	}}
+	if d == nil {
+		return v
+	}
+	v.Title, v.Risk, v.Reason = d.Title, d.Risk, d.Reason
+	if d.Effects != nil {
+		v.Effects = d.Effects
+	}
+	if len(d.GrantOptions) > 0 && json.Valid(d.GrantOptions) {
+		v.GrantOptions = d.GrantOptions
+	}
+	if len(d.Applied) > 0 && json.Valid(d.Applied) {
+		v.Applied = d.Applied
+	}
+	v.ThenModes = permissions.ThenModes(p.Tool, d)
+	return v
+}
+
+func grantRuleDTO(g *sqlite.Grant) dto.Rule {
+	created := g.CreatedAt
+	return dto.Rule{
+		ID: g.ID, Source: g.Scope, ToolPattern: g.ToolPattern, ResourcePattern: g.ResourcePattern,
+		Effect: g.Effect, Removable: true, CreatedBy: g.CreatedBy, SourceApprovalID: g.SourceApprovalID,
+		WorkspacePath: g.WorkspacePath, CreatedAt: &created, ExpiresAt: g.ExpiresAt,
+	}
+}
+
+func rulesListDTO(v *application.PermissionRulesView) dto.RulesList {
+	dirs, files := permissions.ProtectedPaths()
+	out := dto.RulesList{
+		SessionID: v.SessionID, Mode: string(v.Mode), ModeSource: v.ModeSource, Modes: v.Modes,
+		BypassAllowed: v.BypassAllowed, DefaultEffect: string(v.DefaultEffect),
+		Rules: make([]dto.Rule, 0, len(v.Rules)), Protected: dto.ProtectedPaths{Dirs: dirs, Files: files},
+	}
+	for _, r := range v.Rules {
+		if g, ok := v.Grants[r.ID]; ok {
+			out.Rules = append(out.Rules, grantRuleDTO(g))
+			continue
+		}
+		out.Rules = append(out.Rules, dto.Rule{
+			ID: r.ID, Source: string(r.Source), ToolPattern: r.ToolPattern, ResourcePattern: r.ResourcePattern,
+			Effect: string(r.Effect), ToolEffects: r.ToolEffects,
+		})
+	}
+	return out
+}

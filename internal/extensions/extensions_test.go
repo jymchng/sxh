@@ -1,0 +1,197 @@
+package extensions
+
+import (
+	"os"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"testing"
+)
+
+func write(t *testing.T, path, content string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestParseFrontmatter(t *testing.T) {
+	doc := "---\n" +
+		"description: \"Review a PR\"\n" +
+		"argument-hint: [pr-number] [focus]\n" +
+		"allowed-tools: read_file, execute_shell(git diff:*, git log:*), search_text\n" +
+		"model: big-model\n" +
+		"tags:\n  - a\n  - 'b c'\n" +
+		"long: >\n  first line\n  second line\n" +
+		"# a comment\n" +
+		"disable-model-invocation: true\n" +
+		"---\n" +
+		"Body line 1\n---\nnot frontmatter\n"
+	fm, body := ParseFrontmatter(doc)
+	if fm.Get("description") != "Review a PR" || fm.Get("model") != "big-model" {
+		t.Fatalf("scalars: %#v", fm)
+	}
+	// An inline list used as a hint keeps its text form.
+	if got := fm.Get("argument-hint"); got != "[pr-number] [focus]" {
+		t.Fatalf("argument-hint = %q", got)
+	}
+	want := []string{"read_file", "execute_shell(git diff:*, git log:*)", "search_text"}
+	if got := fm.List("allowed-tools"); !reflect.DeepEqual(got, want) {
+		t.Fatalf("allowed-tools = %#v", got)
+	}
+	if got := fm.List("tags"); !reflect.DeepEqual(got, []string{"a", "b c"}) {
+		t.Fatalf("tags = %#v", got)
+	}
+	if fm.Get("long") != "first line second line" {
+		t.Fatalf("folded scalar = %q", fm.Get("long"))
+	}
+	if !fm.Bool("disable-model-invocation", false) || !fm.Bool("missing", true) {
+		t.Fatal("Bool")
+	}
+	if body != "Body line 1\n---\nnot frontmatter\n" {
+		t.Fatalf("body = %q", body)
+	}
+
+	for _, plain := range []string{"no frontmatter\n", "---\nunterminated: yes\n", ""} {
+		fm, body := ParseFrontmatter(plain)
+		if len(fm) != 0 || body != plain {
+			t.Fatalf("plain %q -> %#v, %q", plain, fm, body)
+		}
+	}
+	if fm, body := ParseFrontmatter("---\r\ndescription: crlf\r\n---\r\nbody\r\n"); fm.Get("description") != "crlf" || body != "body\n" {
+		t.Fatalf("crlf: %#v %q", fm, body)
+	}
+}
+
+func TestDiscoverCommandsNamespacingAndPrecedence(t *testing.T) {
+	ws, user := t.TempDir(), t.TempDir()
+	write(t, filepath.Join(ws, ".sxh/commands/hello.md"), "---\ndescription: Say hello\nargument-hint: [who]\n---\nHello $ARGUMENTS\n")
+	write(t, filepath.Join(ws, ".sxh/commands/git/commit.md"), "Commit with message $1\n")
+	write(t, filepath.Join(ws, ".sxh/commands/a/b/deep.md"), "deep\n")
+	write(t, filepath.Join(ws, ".sxh/commands/notes.txt"), "ignored\n")
+	write(t, filepath.Join(ws, ".sxh/commands/bad name.md"), "ignored\n")
+	write(t, filepath.Join(ws, ".sxh/commands/.hidden/x.md"), "ignored\n")
+	write(t, filepath.Join(ws, ".claude/commands/hello.md"), "shadowed\n")
+	write(t, filepath.Join(ws, ".claude/commands/compat.md"), "---\nallowed-tools: [read_file, search_text]\nmodel: m1\n---\ncompat body\n")
+	write(t, filepath.Join(user, "commands/mine.md"), "user body\n")
+	write(t, filepath.Join(user, "commands/hello.md"), "user hello\n")
+
+	roots := append(ProjectCommandRoots(ws), UserCommandRoots(user)...)
+	cmds, problems := DiscoverCommands(roots)
+	var names []string
+	by := map[string]Command{}
+	for _, c := range cmds {
+		names = append(names, c.Name)
+		by[c.Name] = c
+	}
+	if want := []string{"a:b:deep", "compat", "git:commit", "hello", "mine"}; !reflect.DeepEqual(names, want) {
+		t.Fatalf("names = %v, want %v", names, want)
+	}
+	h := by["hello"]
+	if h.Source != SourceSxh || h.Scope != ScopeProject || h.Description != "Say hello" || h.ArgumentHint != "[who]" {
+		t.Fatalf("hello = %+v", h)
+	}
+	if !strings.HasSuffix(h.Path, filepath.Join(".sxh", "commands", "hello.md")) || h.Body != "Hello $ARGUMENTS\n" {
+		t.Fatalf("hello path/body = %q %q", h.Path, h.Body)
+	}
+	if c := by["compat"]; c.Source != SourceClaude || c.Model != "m1" || !reflect.DeepEqual(c.AllowedTools, []string{"read_file", "search_text"}) {
+		t.Fatalf("compat = %+v", c)
+	}
+	if c := by["git:commit"]; c.Description != "Commit with message $1" {
+		t.Fatalf("description fallback = %q", c.Description)
+	}
+	if c := by["mine"]; c.Scope != ScopeUser || c.Source != SourceUser {
+		t.Fatalf("mine = %+v", c)
+	}
+	// Two shadowed hello files and one invalid name are reported.
+	if len(problems) != 3 {
+		t.Fatalf("problems = %+v", problems)
+	}
+
+	// A plugin root prefixes its namespace.
+	plug := t.TempDir()
+	write(t, filepath.Join(plug, "sub/run.md"), "x\n")
+	cmds, _ = DiscoverCommands([]Root{{Dir: plug, Scope: ScopeUser, Source: "plugin:tools", Namespace: "tools"}})
+	if len(cmds) != 1 || cmds[0].Name != "tools:sub:run" {
+		t.Fatalf("plugin commands = %+v", cmds)
+	}
+	// Missing roots are fine.
+	if cmds, problems := DiscoverCommands(ProjectCommandRoots(t.TempDir())); len(cmds) != 0 || len(problems) != 0 {
+		t.Fatalf("empty workspace: %v %v", cmds, problems)
+	}
+}
+
+func TestRenderTemplate(t *testing.T) {
+	cases := []struct{ body, args, want string }{
+		{"Hello $ARGUMENTS!", "big world", "Hello big world!"},
+		{"fix $1 in $2 ($3)", `issue-7 "src/a b.go"`, "fix issue-7 in src/a b.go ()"},
+		{"$1 and all: $ARGUMENTS", "x y", "x and all: x y"},
+		{"cost is $5 or $10 or $", "a", "cost is  or $10 or $"},
+		{"no placeholder", "extra words", "no placeholder\n\nARGUMENTS: extra words"},
+		{"no placeholder\n", "", "no placeholder\n"},
+		{"status: !`git status`", "", "status: !`git status`"},
+		{"$ARGUMENTS", "", ""},
+	}
+	for _, c := range cases {
+		if got := RenderTemplate(c.body, c.args); got != c.want {
+			t.Errorf("RenderTemplate(%q, %q) = %q, want %q", c.body, c.args, got, c.want)
+		}
+	}
+	if !HasShellExpansion("a !`ls` b") || HasShellExpansion("plain") {
+		t.Fatal("HasShellExpansion")
+	}
+	if got := SplitArguments(`a 'b c' "d \"e\"" f\ g`); !reflect.DeepEqual(got, []string{"a", "b c", `d "e"`, "f g"}) {
+		t.Fatalf("SplitArguments = %#v", got)
+	}
+}
+
+func TestDiscoverSkillsAndIndex(t *testing.T) {
+	ws, user := t.TempDir(), t.TempDir()
+	write(t, filepath.Join(ws, ".sxh/skills/pdf/SKILL.md"), "---\nname: pdf-tools\ndescription: Work with PDF files\nallowed-tools: read_file\n---\nUse scripts/extract.py on $ARGUMENTS\n")
+	write(t, filepath.Join(ws, ".sxh/skills/pdf/scripts/extract.py"), "print()\n")
+	write(t, filepath.Join(ws, ".claude/skills/review/SKILL.md"), "---\ndescription: Review code\ndisable-model-invocation: true\n---\nreview body\n")
+	write(t, filepath.Join(ws, ".claude/skills/pdf/SKILL.md"), "---\nname: pdf-tools\ndescription: shadowed\n---\nx\n")
+	write(t, filepath.Join(ws, ".sxh/skills/empty/README.md"), "no SKILL.md here\n")
+	write(t, filepath.Join(user, "skills/notes/SKILL.md"), "---\ndescription: Take notes\nuser-invocable: false\n---\nnotes body\n")
+
+	skills, problems := DiscoverSkills(append(ProjectSkillRoots(ws), UserSkillRoots(user)...))
+	if len(skills) != 3 || skills[0].Name != "notes" || skills[1].Name != "pdf-tools" || skills[2].Name != "review" {
+		t.Fatalf("skills = %+v", skills)
+	}
+	pdf := skills[1]
+	if pdf.Description != "Work with PDF files" || pdf.Scope != ScopeProject || pdf.Source != SourceSxh ||
+		pdf.Dir != filepath.Join(ws, ".sxh/skills/pdf") || pdf.EstimatedTokens() == 0 || !pdf.UserInvocable {
+		t.Fatalf("pdf = %+v", pdf)
+	}
+	if skills[0].UserInvocable || skills[0].Scope != ScopeUser || !skills[2].DisableModelInvocation {
+		t.Fatalf("flags: %+v", skills)
+	}
+	if len(problems) != 1 || !strings.Contains(problems[0].Message, "shadowed") {
+		t.Fatalf("problems = %+v", problems)
+	}
+
+	idx := SkillIndex(skills, 0)
+	if !strings.Contains(idx, "- pdf-tools: Work with PDF files") || !strings.Contains(idx, "- notes: Take notes") {
+		t.Fatalf("index = %q", idx)
+	}
+	if strings.Contains(idx, "review") {
+		t.Fatal("a disable-model-invocation skill is in the model's index")
+	}
+	if strings.Contains(idx, "extract.py") {
+		t.Fatal("the index must not carry skill bodies")
+	}
+	if SkillIndex(nil, 0) != "" {
+		t.Fatal("empty index must be empty")
+	}
+	if small := SkillIndex(skills, 30); !strings.Contains(small, "more skills omitted") {
+		t.Fatalf("bounded index = %q", small)
+	}
+
+	p := SkillPrompt(pdf, "report.pdf")
+	if !strings.Contains(p, "Base directory for this skill: "+pdf.Dir) || !strings.Contains(p, "Use scripts/extract.py on report.pdf") {
+		t.Fatalf("prompt = %q", p)
+	}
+}
