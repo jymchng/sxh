@@ -337,7 +337,9 @@ func renderNotice(it *state.Item, c transcript.RenderCtx) ([]string, bool) {
 	if t == nil || t.Metadata == nil {
 		return nil, false
 	}
-	src, kind := t.Metadata["source"], t.Metadata["kind"]
+	// BE-E1 tags automatic turns with metadata.trigger (kind belongs to
+	// turn runners such as compaction).
+	src, kind := t.Metadata["source"], t.Metadata["trigger"]
 	text := it.Text()
 	switch {
 	case src == "monitor" && kind == "monitor_event":
@@ -548,7 +550,7 @@ func processExitRows(t *state.Turn, text string, c transcript.RenderCtx) []strin
 func scheduleRows(t *state.Turn, text string, c transcript.RenderCtx) []string {
 	th, g := c.O.Theme, c.O.Glyphs
 	label := "Scheduled run"
-	if t.Metadata["kind"] == "schedule_wakeup" {
+	if t.Metadata["trigger"] == "schedule_wakeup" {
 		label = "Scheduled wake-up"
 		text = strings.TrimPrefix(text, "[scheduled wake-up you set earlier] ")
 	}

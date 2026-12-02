@@ -341,14 +341,14 @@ func TestRowsTaskToolAndInbound(t *testing.T) {
 func TestRowsScheduleAndGoal(t *testing.T) {
 	f := newFx(t)
 	f.ev("schedule.created", map[string]any{"schedule_id": "sch_1", "schedule": map[string]any{"id": "sch_1", "prompt": "check CI", "interval_ms": 300000, "enabled": true}}, nil, nil)
-	f.turn("t1", map[string]string{"source": "schedule", "kind": "schedule", "schedule_id": "sch_1"}, state.TurnRunning)
+	f.turn("t1", map[string]string{"source": "schedule", "trigger": "schedule", "schedule_id": "sch_1"}, state.TurnRunning)
 	f.item("u", "t1", state.ItemUser, map[string]any{"text": "check CI"})
-	f.turn("t1", map[string]string{"source": "schedule", "kind": "schedule", "schedule_id": "sch_1"}, state.TurnCompleted)
-	f.turn("t2", map[string]string{"source": "system", "kind": "goal_continue"}, state.TurnRunning)
+	f.turn("t1", map[string]string{"source": "schedule", "trigger": "schedule", "schedule_id": "sch_1"}, state.TurnCompleted)
+	f.turn("t2", map[string]string{"source": "system", "trigger": "goal_continue"}, state.TurnRunning)
 	f.item("u2", "t2", state.ItemUser, map[string]any{"text": "Continue toward the goal: tests pass. Evaluator: 2 fail"})
 	f.ev("goal.set", map[string]any{"condition": "tests pass"}, nil, nil)
 	f.ev("goal.evaluated", map[string]any{"turn_id": "t2", "met": false, "reason": "2 tests fail"}, nil, nil)
-	f.turn("t2", map[string]string{"source": "system", "kind": "goal_continue"}, state.TurnCompleted)
+	f.turn("t2", map[string]string{"source": "system", "trigger": "goal_continue"}, state.TurnCompleted)
 	out := f.render(100, false)
 	for _, want := range []string{"check CI", "Continuing toward the goal: tests pass", "2 tests fail"} {
 		if !strings.Contains(out, want) {
