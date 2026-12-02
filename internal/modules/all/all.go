@@ -15,4 +15,5 @@ import (
 	_ "github.com/sxh-io/sxh/internal/extensions/module"
 	_ "github.com/sxh-io/sxh/internal/interactions"
 	_ "github.com/sxh-io/sxh/internal/trust"
+	_ "github.com/sxh-io/sxh/internal/usage"
 )

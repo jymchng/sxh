@@ -1,0 +1,296 @@
+package anthropic
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"sync"
+	"testing"
+
+	"github.com/sxh-io/sxh/internal/providers"
+)
+
+func effortReq(effort, mode string) providers.Request {
+	r := userReq(effort)
+	r.Thinking = mode
+	return r
+}
+
+func TestAnthropicAdaptiveEffortMapping(t *testing.T) {
+	for _, effort := range providers.EffortLevels() {
+		var body map[string]any
+		req := effortReq(effort, providers.ThinkingAdaptive)
+		req.Temperature = 0.7
+		runStream(t, serveSSE(t, stopFixture("end_turn"), &body), req)
+		th, _ := body["thinking"].(map[string]any)
+		if th["type"] != "adaptive" || th["display"] != "summarized" {
+			t.Fatalf("effort %s: thinking = %v", effort, body["thinking"])
+		}
+		if _, has := th["budget_tokens"]; has {
+			t.Fatalf("effort %s: adaptive thinking must not carry budget_tokens", effort)
+		}
+		oc, _ := body["output_config"].(map[string]any)
+		if oc["effort"] != effort {
+			t.Fatalf("effort %s: output_config = %v", effort, body["output_config"])
+		}
+		if _, has := body["temperature"]; has {
+			t.Fatalf("effort %s: temperature must be dropped with thinking", effort)
+		}
+	}
+	// The default mode ("" from callers that know nothing about the
+	// model) is adaptive.
+	var body map[string]any
+	runStream(t, serveSSE(t, stopFixture("end_turn"), &body), effortReq("high", ""))
+	if th, _ := body["thinking"].(map[string]any); th["type"] != "adaptive" {
+		t.Fatalf("default mode: %v", body)
+	}
+}
+
+func TestAnthropicBudgetEffortMapping(t *testing.T) {
+	want := map[string]float64{"low": 2048, "medium": 8192, "high": 16384, "xhigh": 32768, "max": 60000}
+	for effort, budget := range want {
+		var body map[string]any
+		runStream(t, serveSSE(t, stopFixture("end_turn"), &body), effortReq(effort, providers.ThinkingBudget))
+		th, _ := body["thinking"].(map[string]any)
+		if th["type"] != "enabled" || th["budget_tokens"] != budget {
+			t.Fatalf("effort %s: thinking = %v", effort, body["thinking"])
+		}
+		if _, has := body["output_config"]; has {
+			t.Fatalf("effort %s: budget mode must not send output_config", effort)
+		}
+		if mt, _ := body["max_tokens"].(float64); mt <= budget {
+			t.Fatalf("effort %s: max_tokens %v must exceed the budget %v", effort, mt, budget)
+		}
+	}
+	// An explicit budget wins over the level.
+	var body map[string]any
+	req := effortReq("low", providers.ThinkingBudget)
+	req.ThinkingBudget = 5000
+	runStream(t, serveSSE(t, stopFixture("end_turn"), &body), req)
+	if th, _ := body["thinking"].(map[string]any); th["budget_tokens"] != float64(5000) {
+		t.Fatalf("explicit budget: %v", body["thinking"])
+	}
+}
+
+const thinkingToolFixture = `event: message_start
+data: {"type":"message_start","message":{"usage":{"input_tokens":10,"output_tokens":1}}}
+
+event: content_block_start
+data: {"type":"content_block_start","index":0,"content_block":{"type":"thinking","thinking":"","signature":""}}
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":"let me "}}
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":"think"}}
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":0,"delta":{"type":"signature_delta","signature":"SIG=="}}
+
+event: content_block_stop
+data: {"type":"content_block_stop","index":0}
+
+event: content_block_start
+data: {"type":"content_block_start","index":1,"content_block":{"type":"tool_use","id":"toolu_1","name":"read_file","input":{}}}
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":1,"delta":{"type":"input_json_delta","partial_json":"{\"path\":\"a\"}"}}
+
+event: content_block_stop
+data: {"type":"content_block_stop","index":1}
+
+event: message_delta
+data: {"type":"message_delta","delta":{"stop_reason":"tool_use"},"usage":{"output_tokens":20}}
+
+event: message_stop
+data: {"type":"message_stop"}
+
+`
+
+// twoCallServer answers the first request with a thinking+tool_use
+// response and records every request body.
+func twoCallServer(t *testing.T) (*httptest.Server, *[]map[string]any) {
+	t.Helper()
+	var (
+		mu     sync.Mutex
+		bodies []map[string]any
+	)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var b map[string]any
+		_ = json.NewDecoder(r.Body).Decode(&b)
+		mu.Lock()
+		bodies = append(bodies, b)
+		n := len(bodies)
+		mu.Unlock()
+		w.Header().Set("Content-Type", "text/event-stream")
+		if n == 1 {
+			_, _ = io.WriteString(w, thinkingToolFixture)
+			return
+		}
+		_, _ = io.WriteString(w, stopFixture("end_turn"))
+	}))
+	t.Cleanup(srv.Close)
+	return srv, &bodies
+}
+
+func consume(t *testing.T, a *Adapter, req providers.Request) (reasoning string, starts []providers.StreamEvent, msg *providers.Message) {
+	t.Helper()
+	st, err := a.CreateResponse(context.Background(), req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	for {
+		ev, err := st.Next(context.Background())
+		if errors.Is(err, providers.ErrStreamClosed) {
+			return
+		}
+		if err != nil {
+			t.Fatalf("next: %v", err)
+		}
+		switch ev.Kind {
+		case providers.EventReasoningDelta:
+			reasoning += ev.Delta
+		case providers.EventToolUseStart:
+			starts = append(starts, ev)
+		case providers.EventMessageComplete:
+			msg = ev.Message
+		}
+	}
+}
+
+func followUp(first *providers.Message) []providers.Message {
+	return []providers.Message{
+		{Role: providers.RoleUser, Blocks: []providers.ContentBlock{providers.TextBlock{Text: "hi"}}},
+		{Role: providers.RoleAssistant, Blocks: first.Blocks},
+		{Role: providers.RoleTool, Blocks: []providers.ContentBlock{providers.ToolResultBlock{CallID: "toolu_1", Content: "ok"}}},
+	}
+}
+
+func TestAnthropicThinkingDeltasToolStartAndBudgetReplay(t *testing.T) {
+	srv, bodies := twoCallServer(t)
+	a := New(Options{BaseURL: srv.URL, Model: "claude-old", Client: srv.Client()})
+	req := effortReq("high", providers.ThinkingBudget)
+	reasoning, starts, msg := consume(t, a, req)
+	if reasoning != "let me think" {
+		t.Fatalf("reasoning = %q", reasoning)
+	}
+	if len(starts) != 1 || starts[0].CallID != "toolu_1" || starts[0].ToolName != "read_file" {
+		t.Fatalf("tool start events = %+v", starts)
+	}
+	if msg == nil || len(msg.ToolUses()) != 1 || msg.Text() != "" {
+		t.Fatalf("message = %+v", msg)
+	}
+
+	// The follow-up replays the signed thinking block ahead of tool_use.
+	req.Messages = followUp(msg)
+	consume(t, a, req)
+	second := (*bodies)[1]
+	if th, _ := second["thinking"].(map[string]any); th["type"] != "enabled" {
+		t.Fatalf("second request must keep thinking enabled: %v", second["thinking"])
+	}
+	msgs := second["messages"].([]any)
+	content := msgs[1].(map[string]any)["content"].([]any)
+	if len(content) != 2 {
+		t.Fatalf("assistant content = %v", content)
+	}
+	th := content[0].(map[string]any)
+	if th["type"] != "thinking" || th["thinking"] != "let me think" || th["signature"] != "SIG==" {
+		t.Fatalf("replayed thinking block = %v", th)
+	}
+	if content[1].(map[string]any)["type"] != "tool_use" {
+		t.Fatalf("tool_use must follow thinking: %v", content)
+	}
+}
+
+func TestAnthropicBudgetWithoutReplayableThinkingDisablesIt(t *testing.T) {
+	srv, bodies := twoCallServer(t)
+	first := New(Options{BaseURL: srv.URL, Model: "claude-old", Client: srv.Client()})
+	req := effortReq("high", providers.ThinkingBudget)
+	_, _, msg := consume(t, first, req)
+
+	// A fresh adapter (daemon restart) has no thinking blocks to replay:
+	// thinking is left off for the continuation rather than sending a
+	// request the API rejects.
+	second := New(Options{BaseURL: srv.URL, Model: "claude-old", Client: srv.Client()})
+	req.Messages = followUp(msg)
+	consume(t, second, req)
+	body := (*bodies)[1]
+	if _, has := body["thinking"]; has {
+		t.Fatalf("thinking must be off without replayable blocks: %v", body["thinking"])
+	}
+	content := body["messages"].([]any)[1].(map[string]any)["content"].([]any)
+	if len(content) != 1 || content[0].(map[string]any)["type"] != "tool_use" {
+		t.Fatalf("assistant content = %v", content)
+	}
+}
+
+func TestAnthropicAdaptiveNeverReplaysThinking(t *testing.T) {
+	srv, bodies := twoCallServer(t)
+	a := New(Options{BaseURL: srv.URL, Model: "claude-new", Client: srv.Client()})
+	req := effortReq("max", providers.ThinkingAdaptive)
+	_, _, msg := consume(t, a, req)
+	req.Messages = followUp(msg)
+	consume(t, a, req)
+	body := (*bodies)[1]
+	if th, _ := body["thinking"].(map[string]any); th["type"] != "adaptive" {
+		t.Fatalf("thinking = %v", body["thinking"])
+	}
+	content := body["messages"].([]any)[1].(map[string]any)["content"].([]any)
+	if len(content) != 1 {
+		t.Fatalf("adaptive mode must not replay thinking: %v", content)
+	}
+}
+
+func TestAnthropicOverloadedClassification(t *testing.T) {
+	// HTTP 529 before the stream starts.
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(529)
+		_, _ = io.WriteString(w, `{"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}`)
+	}))
+	defer srv.Close()
+	a := New(Options{BaseURL: srv.URL, Model: "m", Client: srv.Client()})
+	_, err := a.CreateResponse(context.Background(), userReq(""))
+	if !providers.IsOverloaded(err) {
+		t.Fatalf("529 = %v", err)
+	}
+	if pe, _ := providers.AsError(err); !pe.Retryable {
+		t.Fatal("overload must be retryable")
+	}
+
+	// overloaded_error delivered as an SSE error event mid-stream.
+	mid := `event: message_start
+data: {"type":"message_start","message":{"usage":{"input_tokens":1,"output_tokens":0}}}
+
+event: error
+data: {"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}
+
+`
+	s2 := serveSSE(t, mid, nil)
+	a = New(Options{BaseURL: s2.URL, Model: "m", Client: s2.Client()})
+	st, err := a.CreateResponse(context.Background(), userReq(""))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	for {
+		_, err = st.Next(context.Background())
+		if err != nil {
+			break
+		}
+	}
+	if !providers.IsOverloaded(err) {
+		t.Fatalf("stream overload = %v", err)
+	}
+
+	// Other stream error types keep their own kinds.
+	if pe := streamError("p", `{"type":"error","error":{"type":"invalid_request_error","message":"x"}}`); pe.Kind != providers.ErrBadRequest || pe.Retryable {
+		t.Fatalf("invalid_request_error = %+v", pe)
+	}
+	if pe := streamError("p", `garbage`); pe.Kind != providers.ErrNetwork || !pe.Retryable {
+		t.Fatalf("unparseable error = %+v", pe)
+	}
+}

@@ -20,6 +20,10 @@ const (
 	ErrCancelled  ErrorKind = "cancelled"
 	ErrBadRequest ErrorKind = "bad_request"
 	ErrServer     ErrorKind = "server"
+	// ErrOverloaded marks a provider that is temporarily overloaded or
+	// unavailable (HTTP 503/529, Anthropic overloaded_error). It is
+	// retryable and triggers the configured fallback model.
+	ErrOverloaded ErrorKind = "overloaded"
 	ErrNetwork    ErrorKind = "network"
 	ErrUnknown    ErrorKind = "unknown"
 )
@@ -76,6 +80,8 @@ func Classify(provider string, statusCode int, err error) *Error {
 			pe.Kind, pe.Retryable = ErrTimeout, true
 		case statusCode >= 400 && statusCode < 500:
 			pe.Kind, pe.Retryable = ErrBadRequest, false
+		case statusCode == http.StatusServiceUnavailable || statusCode == 529:
+			pe.Kind, pe.Retryable = ErrOverloaded, true
 		case statusCode >= 500:
 			pe.Kind, pe.Retryable = ErrServer, true
 		default:
@@ -86,6 +92,13 @@ func Classify(provider string, statusCode int, err error) *Error {
 		pe.Kind, pe.Msg = ErrUnknown, "unknown provider error"
 	}
 	return pe
+}
+
+// IsOverloaded reports whether err is a provider failure meaning the
+// model is overloaded or temporarily unavailable.
+func IsOverloaded(err error) bool {
+	pe, ok := AsError(err)
+	return ok && pe.Kind == ErrOverloaded
 }
 
 // Sanitize truncates provider error bodies so prompt content never leaks

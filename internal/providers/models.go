@@ -1,0 +1,158 @@
+package providers
+
+import (
+	"math"
+	"sort"
+	"strings"
+)
+
+// Effort levels accepted by session.configure and turn.submit, weakest
+// first. Adapters map them onto their native knob.
+const (
+	EffortLow    = "low"
+	EffortMedium = "medium"
+	EffortHigh   = "high"
+	EffortXHigh  = "xhigh"
+	EffortMax    = "max"
+)
+
+// EffortLevels lists the effort levels, weakest first.
+func EffortLevels() []string {
+	return []string{EffortLow, EffortMedium, EffortHigh, EffortXHigh, EffortMax}
+}
+
+// ValidEffort reports whether e is one of EffortLevels.
+func ValidEffort(e string) bool {
+	switch e {
+	case EffortLow, EffortMedium, EffortHigh, EffortXHigh, EffortMax:
+		return true
+	}
+	return false
+}
+
+// Thinking modes of a model (ModelInfo.ThinkingMode, Request.Thinking).
+const (
+	// ThinkingNone: the model has no reasoning knob beyond effort.
+	ThinkingNone = ""
+	// ThinkingAdaptive: the model decides how much to reason; depth is
+	// steered by effort (Anthropic thinking:{type:"adaptive"}).
+	ThinkingAdaptive = "adaptive"
+	// ThinkingBudget: reasoning takes an explicit token budget (Anthropic
+	// thinking:{type:"enabled",budget_tokens}); derived from effort.
+	ThinkingBudget = "budget"
+)
+
+// Pricing is a model's price list in USD per million tokens.
+type Pricing struct {
+	InputPerMTok      float64
+	OutputPerMTok     float64
+	CacheReadPerMTok  float64
+	CacheWritePerMTok float64
+}
+
+// Cost prices one usage report in micro-USD.
+func (p Pricing) Cost(u Usage) int64 {
+	return p.CostMicroUSD(u.InputTokens, u.OutputTokens, u.CacheReadTokens, u.CacheWriteTokens)
+}
+
+// CostMicroUSD prices token counts in micro-USD (1e-6 USD). A price of N
+// USD per million tokens is exactly N micro-USD per token. The four
+// counts are disjoint (see Usage).
+func (p Pricing) CostMicroUSD(input, output, cacheRead, cacheWrite int64) int64 {
+	c := float64(input)*p.InputPerMTok +
+		float64(output)*p.OutputPerMTok +
+		float64(cacheRead)*p.CacheReadPerMTok +
+		float64(cacheWrite)*p.CacheWritePerMTok
+	return int64(math.Round(c))
+}
+
+// Model sources (ModelInfo.Source).
+const (
+	SourceConfig    = "config"
+	SourceDiscovery = "discovery"
+	SourceDefault   = "default" // the provider's single configured model
+)
+
+// ModelInfo describes one model of one provider. Zero numeric fields
+// mean "unknown" and are omitted from protocol results.
+type ModelInfo struct {
+	Provider      string
+	ID            string
+	Display       string
+	ContextWindow int
+	MaxOutput     int
+	// SupportsEffort: the effort setting is forwarded for this model.
+	SupportsEffort bool
+	// SupportsThinking: the model can stream reasoning.
+	SupportsThinking bool
+	// ThinkingMode is how reasoning is requested (Thinking* constants).
+	ThinkingMode string
+	// Pricing is nil when no price list is configured (usage is then
+	// recorded as unpriced; cost is never guessed).
+	Pricing *Pricing
+	Aliases []string
+	Source  string
+}
+
+// Priced reports whether a price list is known.
+func (m ModelInfo) Priced() bool { return m.Pricing != nil }
+
+// EffortLevels lists the effort levels the model accepts (nil when the
+// model takes no effort).
+func (m ModelInfo) EffortLevels() []string {
+	if !m.SupportsEffort {
+		return nil
+	}
+	return EffortLevels()
+}
+
+// GuessCapabilities fills SupportsEffort, SupportsThinking and
+// ThinkingMode for a model whose configuration does not state them, from
+// the provider type and the model id. It is a conservative heuristic;
+// configuration always wins.
+func GuessCapabilities(providerType, id string) (effort, thinking bool, mode string) {
+	l := strings.ToLower(id)
+	if i := strings.LastIndex(l, "/"); i >= 0 { // gateway prefixes: openai/gpt-5
+		l = l[i+1:]
+	}
+	switch providerType {
+	case "anthropic":
+		if !strings.HasPrefix(l, "claude") {
+			return false, false, ThinkingNone
+		}
+		// Models before the 3.7 generation have no reasoning at all.
+		for _, old := range []string{"claude-2", "claude-instant", "claude-3-opus", "claude-3-sonnet", "claude-3-haiku", "claude-3-5"} {
+			if strings.HasPrefix(l, old) {
+				return false, false, ThinkingNone
+			}
+		}
+		// Generations that take an explicit thinking budget and no
+		// effort parameter.
+		for _, legacy := range []string{
+			"claude-3-7", "claude-opus-4-0", "claude-opus-4-1", "claude-opus-4-2", "claude-opus-4-5",
+			"claude-sonnet-4-0", "claude-sonnet-4-2", "claude-sonnet-4-5", "claude-haiku-4-5",
+		} {
+			if strings.HasPrefix(l, legacy) {
+				return true, true, ThinkingBudget
+			}
+		}
+		return true, true, ThinkingAdaptive
+	case "openai":
+		for _, p := range []string{"o1", "o3", "o4", "gpt-5", "gpt-6", "gpt-7"} {
+			if strings.HasPrefix(l, p) {
+				return true, true, ThinkingNone
+			}
+		}
+	}
+	return false, false, ThinkingNone
+}
+
+// SortModels orders models by provider then id.
+func SortModels(ms []ModelInfo) {
+	sort.SliceStable(ms, func(i, j int) bool {
+		if ms[i].Provider != ms[j].Provider {
+			return ms[i].Provider < ms[j].Provider
+		}
+		return ms[i].ID < ms[j].ID
+	})
+}
