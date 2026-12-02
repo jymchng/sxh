@@ -726,3 +726,48 @@ func mustMarshal(v any) []byte {
 	}
 	return b
 }
+
+// TestTUI5DaemonRestart: after a restart sxhd marks running processes
+// lost, ends monitors with reason lost, dequeues automatic turns and
+// hands the agent held notices with the next user turn (BE-E1).
+func TestTUI5DaemonRestart(t *testing.T) {
+	f := tui5Fixture(t)
+	backgroundShell(f)
+	f.emit(f.ev("process.exited", map[string]any{"process_id": "prc_1", "reason": "lost", "detail": "daemon restart"}),
+		f.ev("monitor.ended", map[string]any{"monitor_id": "mon_1", "reason": "lost", "state": "failed"}),
+		f.ev("process.exited", map[string]any{"process_id": "prc_2", "reason": "lost"}))
+	f.has("Interrupted (sxhd restarted)")
+	f.lacks("background task")
+	// A queued monitor turn the restart dequeued shows nothing.
+	q := f.ev("turn.cancelled", map[string]any{"turn_id": "turn-q", "error": "dequeued"})
+	q.Turn = &state.Turn{ID: "turn-q", SessionID: "ses-1", Status: state.TurnCancelled, Input: "[monitor mon_1 \"ticker events\"] 2 new stdout lines",
+		Metadata: map[string]string{"source": "monitor", "kind": "monitor_event"}}
+	f.emit(q)
+	f.lacks("[monitor mon_1")
+	// The next user turn carries the held notices as one context item.
+	startTurn(f, "turn-2", "what happened?", 10)
+	held := "[sxh notices held since your last turn]\n[background process prc_1 \"make slow\"] was lost when sxhd restarted.\n\n[monitor mon_1 \"ticker events\"] ended: sxhd restarted."
+	ctx := f.ev("message.created", map[string]any{"item_id": "it-h", "turn_id": "turn-2", "type": hub.ItemContext})
+	ctx.Item = item("it-h", "turn-2", hub.ItemContext, 11, map[string]any{"text": held, "source": "turn_start_hook"})
+	f.emit(ctx)
+	f.has("sxh told the agent about 2 events since the last turn (ctrl+o to expand)")
+	f.lacks("[sxh notices held")
+	f.typeText("/tasks")
+	f.key("enter")
+	f.has("No tasks currently running", "Earlier in this session (2)")
+	f.key("enter")
+	f.has("interrupted")
+}
+
+func TestTUI5ShutdownStops(t *testing.T) {
+	f := tui5Fixture(t)
+	backgroundShell(f)
+	f.emit(f.ev("process.exited", map[string]any{"process_id": "prc_1", "reason": "killed", "detail": "daemon_shutdown", "signal": "SIGTERM"}),
+		f.ev("monitor.ended", map[string]any{"monitor_id": "mon_1", "reason": "daemon_shutdown", "state": "failed"}))
+	f.has("Stopped (sxhd shut down)")
+	f.typeText("/tasks")
+	f.key("enter")
+	f.has("Earlier in this session (2)")
+	f.key("enter")
+	f.has("stopped · sxhd shut down")
+}

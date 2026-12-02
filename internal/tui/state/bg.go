@@ -39,6 +39,12 @@ const (
 	MonReasonStopped      = "stopped"
 	MonReasonExpired      = "expired"
 	MonReasonLost         = "lost"
+	MonReasonShutdown     = "daemon_shutdown"
+	MonReasonFailed       = "failed"
+
+	// ProcDetailShutdown is the detail of processes the daemon stopped
+	// when it shut down.
+	ProcDetailShutdown = "daemon_shutdown"
 )
 
 // ProcessTailCap bounds the live output kept per process.

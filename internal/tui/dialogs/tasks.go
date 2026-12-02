@@ -245,6 +245,8 @@ func procStatus(p *state.Process) string {
 		return "running"
 	case p.Status == state.ProcLost:
 		return "interrupted"
+	case p.Status == state.ProcKilled && p.Detail == state.ProcDetailShutdown:
+		return "stopped · sxhd shut down"
 	case p.Status == state.ProcKilled:
 		return "stopped"
 	case p.ExitCode != nil && *p.ExitCode != 0:
@@ -270,6 +272,10 @@ func monStatus(m *state.Monitor) string {
 		return "expired"
 	case m.EndReason == state.MonReasonLost:
 		return "interrupted"
+	case m.EndReason == state.MonReasonShutdown:
+		return "stopped · sxhd shut down"
+	case m.EndReason == state.MonReasonFailed:
+		return "failed"
 	}
 	return nonEmptyStr(m.State, "ended")
 }

@@ -26,6 +26,7 @@ func init() {
 	transcript.RegisterItemOverride(state.ItemToolCall, renderTaskCall)
 	transcript.RegisterItemOverride(state.ItemUser, renderNotice)
 	transcript.RegisterItemRenderer(state.ItemInbound, renderInbound)
+	transcript.RegisterItemOverride(ItemContext, renderHeldNotices)
 	transcript.RegisterSummaryExtra(summaryExtra)
 	if r, ok := transcript.LookupTool("execute_shell"); ok {
 		inner := r.Body
@@ -309,6 +310,8 @@ func processEnd(p *state.Process) string {
 	switch {
 	case p.Status == state.ProcLost:
 		return "Interrupted (sxhd restarted)"
+	case p.Status == state.ProcKilled && p.Detail == state.ProcDetailShutdown:
+		return "Stopped (sxhd shut down)"
 	case p.Status == state.ProcKilled:
 		return "Stopped"
 	case p.ExitCode != nil && *p.ExitCode != 0:
@@ -687,4 +690,51 @@ func summaryExtra(t *state.Turn, c transcript.RenderCtx) []string {
 		}
 	}
 	return out
+}
+
+// ---- held notices ----
+
+// ItemContext is the daemon's extra-context item ({text, source}).
+const ItemContext = "context"
+
+// heldPrefix starts the notices sxhd held for the next user turn
+// (BE-E1 processes.md "Notices"): a user stopped a background task, the
+// daemon shut down or restarted, or automatic turns were dequeued.
+const heldPrefix = "[sxh notices held since your last turn]"
+
+// renderHeldNotices renders the turn_start_hook context item as one
+// dim line (all notices with ctrl+o). Other context items render as the
+// transcript renders them.
+func renderHeldNotices(it *state.Item, c transcript.RenderCtx) ([]string, bool) {
+	var v struct {
+		Text   string `json:"text"`
+		Source string `json:"source"`
+	}
+	if json.Unmarshal(it.Content, &v) != nil || v.Source != "turn_start_hook" || !strings.HasPrefix(strings.TrimSpace(v.Text), heldPrefix) {
+		return nil, false
+	}
+	th, g := c.O.Theme, c.O.Glyphs
+	body := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(v.Text), heldPrefix))
+	var notices []string
+	for _, n := range strings.Split(body, "\n\n") {
+		if n = strings.TrimSpace(n); n != "" {
+			notices = append(notices, n)
+		}
+	}
+	head := "sxh told the agent about " + plural(len(notices), "event") + " since the last turn"
+	if len(notices) == 0 {
+		head = "sxh told the agent what happened since the last turn"
+	}
+	if !c.O.Detailed {
+		return []string{term.TruncateWith(connector(c)+th.Render(theme.Subtle, head+" (ctrl+o to expand)"), c.W, g.Ellipsis)}, true
+	}
+	out := []string{connector(c) + th.Render(theme.Subtle, head)}
+	for _, n := range notices {
+		for _, l := range strings.Split(term.Sanitize(n, term.Prose), "\n") {
+			for _, w := range term.Wrap(l, max(c.W-transcript.ResultIndent, 10)) {
+				out = append(out, indent()+th.Render(theme.Subtle, w))
+			}
+		}
+	}
+	return out, true
 }
