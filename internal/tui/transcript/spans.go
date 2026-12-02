@@ -228,8 +228,11 @@ func wrapRanges(s string, w0, w int) [][2]int {
 			start = ws
 		}
 		rest := s[ws:wEnd]
-		for rest != "" && cw+term.Width(rest) > limit {
-			cut := len(ansi.Truncate(rest, limit-cw, ""))
+		for rest != "" {
+			cut, _, all := fitPrefix(rest, limit-cw)
+			if all {
+				break
+			}
 			if cut == 0 {
 				if cw > 0 { // only indentation on the line: break before the word
 					emit(start, ws)
@@ -278,11 +281,11 @@ func hardRanges(s string, w int) [][2]int {
 	pos := 0
 	for pos < len(s) {
 		rest := s[pos:]
-		if term.Width(rest) <= w {
+		cut, _, all := fitPrefix(rest, w)
+		if all {
 			out = append(out, [2]int{pos, len(s)})
 			break
 		}
-		cut := len(ansi.Truncate(rest, w, ""))
 		if cut == 0 {
 			cut = firstCluster(rest)
 		}
@@ -290,6 +293,29 @@ func hardRanges(s string, w int) [][2]int {
 		pos += cut
 	}
 	return out
+}
+
+// fitPrefix returns the byte length and width of the longest prefix of s
+// (sanitised text: no escape sequences) that fits in w cells, and whether
+// that is all of s. It stops at the first cluster that does not fit, so
+// cutting a 1 MB line into rows costs O(row), not O(line) per row (both
+// term.Width and ansi.Truncate scan the whole string).
+func fitPrefix(s string, w int) (n, cells int, all bool) {
+	for n < len(s) {
+		cw, size := 1, 1
+		if s[n] >= 0x80 || (n+1 < len(s) && s[n+1] >= 0x80) {
+			// Non-ASCII, or ASCII followed by a combining mark: measure
+			// the whole grapheme cluster.
+			cl, width := ansi.FirstGraphemeCluster(s[n:], ansi.GraphemeWidth)
+			cw, size = width, max(len(cl), 1)
+		}
+		if cells+cw > w {
+			return n, cells, false
+		}
+		cells += cw
+		n += size
+	}
+	return n, cells, true
 }
 
 // firstCluster is the byte length of the first grapheme cluster of s (used
