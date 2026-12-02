@@ -68,6 +68,14 @@ func (p *Printer) Prime(s *state.Session) {
 	for _, t := range s.Turns() {
 		p.printed["status:"+t.ID+":"+t.Status] = true
 	}
+	for _, it := range s.Items() {
+		if it.Type == itemQuestion || it.Type == itemPlan {
+			if in := decodeInteraction(it); in.State != "PENDING" {
+				p.printed["outcome:"+it.ID] = true
+			}
+		}
+	}
+	p.mode = s.PermissionMode()
 }
 
 func (p *Printer) line(label, text string) { p.lineRaw(label, text, "") }
@@ -84,6 +92,7 @@ func (p *Printer) lineRaw(label, text, raw string) {
 
 // Sync prints everything new in s since the last call.
 func (p *Printer) Sync(s *state.Session) {
+	p.syncMode(s)
 	for _, it := range s.Items() {
 		switch it.Type {
 		case state.ItemToolResult:
@@ -93,50 +102,26 @@ func (p *Printer) Sync(s *state.Session) {
 			}
 			p.results[cid] = true
 			p.printed[it.ID] = true
+			if call := s.ToolCallItem(cid); call != nil {
+				if _, name, _ := call.ToolCall(); interactionTool(name) {
+					continue
+				}
+			}
 			p.toolResult(s, cid, out, isErr)
 			continue
+		case itemQuestion, itemPlan:
+			if p.printed[it.ID] { // updated: answered, declined, expired
+				p.interactionOutcome(it, decodeInteraction(it))
+				continue
+			}
 		}
 		if p.printed[it.ID] {
 			continue
 		}
 		p.printed[it.ID] = true
-		switch it.Type {
-		case state.ItemUser:
-			p.line("you:", it.Text())
-		case state.ItemAssistant:
-			if t := strings.TrimSpace(it.Text()); t != "" {
-				p.line("assistant:", t)
-			}
-		case state.ItemReasoning:
-			if t := strings.TrimSpace(it.ReasoningText()); t != "" {
-				p.line("thinking:", firstLine(t))
-			}
-		case state.ItemToolCall:
-			_, name, args := it.ToolCall()
-			p.line("tool:", ToolTitle(name, args))
-		case state.ItemSystem:
-			p.line("system:", it.Text())
-		default:
-			if it.Missing {
-				p.line("warning:", "content unavailable")
-			}
-		}
+		p.item(s, it)
 	}
-	for _, a := range s.PendingApprovals() {
-		key := "approval:" + a.ID + ":" + a.State
-		if p.printed[key] {
-			continue
-		}
-		p.printed[key] = true
-		subject := a.Tool
-		if a.CallID != "" {
-			if call := s.ToolCallItem(a.CallID); call != nil {
-				_, name, args := call.ToolCall()
-				subject = ToolTitle(name, args)
-			}
-		}
-		p.line("Permission Required:", subject+" · type y to approve, n to deny")
-	}
+	p.syncPrompt(s)
 	for _, t := range s.Turns() {
 		key := "status:" + t.ID + ":" + t.Status
 		if p.printed[key] {
@@ -153,22 +138,44 @@ func (p *Printer) Sync(s *state.Session) {
 	}
 }
 
+// syncMode announces permission mode changes: "[plan mode on]".
+func (p *Printer) syncMode(s *state.Session) {
+	m := s.PermissionMode()
+	if m == p.mode {
+		return
+	}
+	prev := p.mode
+	p.mode = m
+	if prev == "" && (m == "" || m == "default") {
+		return // the default needs no announcement at start
+	}
+	p.line("", modeAnnouncement(m, prev))
+}
+
+func modeAnnouncement(mode, prev string) string {
+	switch mode {
+	case "plan":
+		return "[plan mode on]"
+	case "acceptEdits":
+		return "[accept edits on]"
+	case "bypassPermissions":
+		return "[bypass permissions on]"
+	case "", "default":
+		if prev == "plan" {
+			return "[plan mode off]"
+		}
+		return "[default permissions]"
+	}
+	return "[" + term.Sanitize(mode, term.Inline) + " mode on]"
+}
+
 func (p *Printer) toolResult(s *state.Session, callID, out string, isErr bool) {
 	out = strings.TrimSpace(term.Sanitize(out, term.ToolOutput))
 	if isErr {
 		p.line("tool error:", firstLine(out))
 		return
 	}
-	n := strings.Count(out, "\n") + 1
-	if out == "" {
-		p.line("result:", "(no output)")
-		return
-	}
-	summary := firstLine(out)
-	if n > 1 {
-		summary += fmt.Sprintf(" (+%d lines)", n-1)
-	}
-	p.line("result:", summary)
+	p.line("result:", summarise(out))
 }
 
 func statusLine(t *state.Turn) string {
