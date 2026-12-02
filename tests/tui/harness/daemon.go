@@ -34,6 +34,9 @@ type Provider struct {
 	script   string // fake script to install ("" = none)
 }
 
+// IsZero reports whether no preset was chosen.
+func (p Provider) IsZero() bool { return p.name == "" }
+
 // FakeModel is the model name of the scripted fake provider.
 const FakeModel = "sxh-fake-1"
 
@@ -47,6 +50,22 @@ func FakeScript(scriptPath string) Provider {
 		registry: map[string]any{"fake": map[string]any{"type": "fake", "model": FakeModel}},
 		script:   scriptPath,
 	}
+}
+
+// FakeScriptsSupported reports whether the daemon under test loads JSON
+// fake-provider scripts: this checkout has internal/providers/fake
+// script support (Phase 0), or a prebuilt daemon was named with
+// SXHD_BIN (assumed current).
+func FakeScriptsSupported() bool {
+	if os.Getenv(EnvDaemonBin) != "" {
+		return true
+	}
+	root, err := RepoRoot()
+	if err != nil {
+		return false
+	}
+	_, err = os.Stat(filepath.Join(root, "internal", "providers", "fake", "script.go"))
+	return err == nil
 }
 
 // LiveEnabled reports whether live-provider tests are switched on

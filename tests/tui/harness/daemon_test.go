@@ -102,23 +102,12 @@ func findString(v any, key string) string {
 	return ""
 }
 
-// scriptsSupported reports whether this checkout's fake provider loads
-// JSON scripts (Phase 0).
-func scriptsSupported(t *testing.T) bool {
-	root, err := RepoRoot()
-	if err != nil {
-		t.Fatal(err)
-	}
-	_, err = os.Stat(filepath.Join(root, "internal", "providers", "fake", "script.go"))
-	return err == nil || os.Getenv(EnvDaemonBin) != ""
-}
-
 // TestDaemonFakeScript drives a scripted turn through the real daemon:
 // a gate freezes the stream mid-answer, the test observes the partial
 // state, then releases it.
 func TestDaemonFakeScript(t *testing.T) {
 	daemonGuard(t)
-	if !scriptsSupported(t) {
+	if !FakeScriptsSupported() {
 		t.Skip("this checkout's fake provider has no JSON scripts yet (Phase 0 not merged)")
 	}
 	script := filepath.Join(t.TempDir(), "script.json")
@@ -141,6 +130,9 @@ func TestDaemonFakeScript(t *testing.T) {
 		t.Fatalf("session.create: %v", err)
 	}
 	id := findString(sess, "id")
+	if _, err := c.SessionAttach(ctx, id, "controller"); err != nil {
+		t.Fatalf("session.attach: %v", err)
+	}
 	history := func() string {
 		var out json.RawMessage
 		if err := c.Do(ctx, "conversation.history", map[string]any{"session_id": id}, &out); err != nil {

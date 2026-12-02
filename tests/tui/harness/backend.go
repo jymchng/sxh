@@ -265,3 +265,15 @@ func ShortTempDir(t testing.TB, prefix string) string {
 	t.Cleanup(func() { _ = os.RemoveAll(dir) })
 	return dir
 }
+
+// Require skips the test unless the backend the environment selects is
+// usable here (and fails it when SXH_E2E_REQUIRE_TMUX=1 demands a tmux
+// that is missing). Call it first in a scenario, before anything
+// expensive is started.
+func Require(tb testing.TB) {
+	tb.Helper()
+	SystemProbe().Select().Apply(tb)
+}
+
+// SelectedBackend returns the backend the environment selects.
+func SelectedBackend() string { return SystemProbe().Select().Backend }

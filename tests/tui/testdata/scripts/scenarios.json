@@ -1,0 +1,170 @@
+{
+  "rules": [
+    {
+      "name": "hello",
+      "match": "^e2e hello",
+      "steps": [
+        {
+          "text": ["Hello ", "from the ", "scripted fake provider."],
+          "usage": {"input": 1200, "output": 34}
+        }
+      ],
+      "then": "repeat_last"
+    },
+    {
+      "name": "stream",
+      "match": "^e2e stream",
+      "steps": [
+        {
+          "text": ["First-chunk-visible. ", "Second chunk after the gate. ", "Stream-complete-marker."],
+          "hold": "stream",
+          "hold_at": 1,
+          "usage": {"input": 2400, "output": 60}
+        }
+      ]
+    },
+    {
+      "name": "markdown",
+      "match": "^e2e markdown",
+      "steps": [
+        {
+          "text": [
+            "# Heading-marker\n\n",
+            "Some **bold-marker** text and `code-marker`.\n\n",
+            "- item-one\n- item-two\n\n",
+            "```go\nfmt.Println(\"fenced-marker\")\n```\n"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "shell",
+      "match": "^e2e shell",
+      "steps": [
+        {
+          "text": ["Running the command."],
+          "tool_calls": [
+            {"id": "call_shell", "name": "execute_shell", "args": {"command": "echo sxh-e2e-shell-ok"}}
+          ]
+        },
+        {
+          "match_tool_result": "denied",
+          "text": ["Understood, ", "I will not run it. ", "Denied-follow-up-marker."]
+        },
+        {
+          "text": ["The command printed sxh-e2e-shell-ok. ", "Approved-follow-up-marker."]
+        }
+      ]
+    },
+    {
+      "name": "plan",
+      "match": "^e2e plan",
+      "steps": [
+        {
+          "text": ["I will write the file."],
+          "tool_calls": [
+            {"id": "call_plan_write", "name": "write_file", "args": {"path": "plan-output.txt", "content": "written after plan approval\n"}}
+          ]
+        },
+        {
+          "match_tool_result": "(?i)plan mode|exit_plan_mode|denied",
+          "text": ["Plan mode blocks edits, so here is the plan."],
+          "tool_calls": [
+            {"id": "call_plan_exit", "name": "exit_plan_mode", "args": {"plan": "# Plan-title-marker\n\n1. Write plan-output.txt\n2. Report back\n"}}
+          ]
+        },
+        {
+          "text": ["Wrote the file without a plan. ", "Plan-skipped-marker."]
+        },
+        {
+          "match_tool_result": "(?i)reject|denied|keep planning",
+          "text": ["Plan rejected. ", "Plan-rejected-marker."]
+        },
+        {
+          "text": ["Plan approved, writing the file."],
+          "tool_calls": [
+            {"id": "call_plan_write2", "name": "write_file", "args": {"path": "plan-output.txt", "content": "written after plan approval\n"}}
+          ]
+        },
+        {
+          "text": ["Done. ", "Plan-executed-marker."]
+        }
+      ]
+    },
+    {
+      "name": "interrupt",
+      "match": "^e2e interrupt",
+      "steps": [
+        {
+          "text": ["Interrupt-first-chunk. ", "This part must never appear: never-shown-marker."],
+          "hold": "interrupt",
+          "hold_at": 1
+        }
+      ]
+    },
+    {
+      "name": "resize",
+      "match": "^e2e resize",
+      "steps": [
+        {
+          "text": [
+            "The quick brown fox jumps over the lazy dog while the terminal is being resized. ",
+            "Pack my box with five dozen liquor jugs and keep every word in order. ",
+            "Sphinx of black quartz, judge my vow. ",
+            "Resize-complete-marker."
+          ],
+          "hold": "resize",
+          "hold_at": 2
+        }
+      ]
+    },
+    {
+      "name": "unicode",
+      "match": "^e2e unicode",
+      "steps": [
+        {
+          "text": [
+            "CJK: 日本語のテキスト 中文字符 한국어\n\n",
+            "Emoji: 👍 🎉 ✅ ⚠️ 👨‍👩‍👧 🇯🇵 👍🏽\n\n",
+            "Combining: é ñ ü (é ñ ü)\n\n",
+            "```\n┌────────┬────────┐\n│ 中文   │ ok     │\n│ 👍     │ fine   │\n│ abc    │ plain  │\n└────────┴────────┘\n```\n\n",
+            "Unicode-complete-marker."
+          ]
+        }
+      ]
+    },
+    {
+      "name": "ansi",
+      "match": "^e2e ansi",
+      "steps": [
+        {
+          "text": ["Ansi-before-marker. Model text with escapes: \u001b]0;pwned-by-model\u0007\u001b[2J\u001b[?1049l\u009b2J‮ end-of-model-text."],
+          "tool_calls": [
+            {
+              "id": "call_ansi",
+              "name": "execute_shell",
+              "args": {"command": "printf 'tool-out-start \\033]0;pwned-by-tool\\007\\033[2J\\033[H\\033]52;c;cHduZWQ=\\007\\033[?1049l\\033]8;;http://evil.example\\007link\\033]8;;\\007 tool-out-end\\n'"}
+            }
+          ]
+        },
+        {
+          "text": ["Ansi-complete-marker."]
+        }
+      ]
+    },
+    {
+      "name": "long",
+      "match": "^e2e long",
+      "steps": [
+        {
+          "text": [
+            "Line-01 of a long answer.\n\nLine-02.\n\nLine-03.\n\nLine-04.\n\nLine-05.\n\nLine-06.\n\nLine-07.\n\nLine-08.\n\nLine-09.\n\nLine-10.\n\n",
+            "Line-11.\n\nLine-12.\n\nLine-13.\n\nLine-14.\n\nLine-15.\n\nLine-16.\n\nLine-17.\n\nLine-18.\n\nLine-19.\n\nLine-20.\n\n",
+            "Line-21.\n\nLine-22.\n\nLine-23.\n\nLine-24.\n\nLine-25.\n\nLine-26.\n\nLine-27.\n\nLine-28.\n\nLine-29.\n\nLong-complete-marker."
+          ]
+        }
+      ]
+    }
+  ],
+  "on_exhausted": "echo"
+}

@@ -28,7 +28,9 @@ const (
 // tmuxWrapper keeps the pane alive after the program exits: tmux clears
 // the pane's cursor flag and closes its tty when the pane dies, so the
 // restored terminal state could not be inspected otherwise. It also
-// holds the program back until output capture (pipe-pane) is attached.
+// holds the program back until output capture (pipe-pane) is attached,
+// and ignores keyboard signals once the program has gone, so a Ctrl+C
+// sent after the exit cannot take the pane down.
 const tmuxWrapper = `#!/bin/sh
 d=$1
 shift
@@ -36,6 +38,7 @@ while [ ! -e "$d/go" ]; do sleep 0.01; done
 "$@"
 code=$?
 printf '%s\n' "$code" >"$d/exit.tmp" && mv "$d/exit.tmp" "$d/exit"
+trap '' INT QUIT TSTP
 exec sleep 2147483647
 `
 

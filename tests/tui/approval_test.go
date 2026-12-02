@@ -1,0 +1,182 @@
+package tui
+
+import (
+	"context"
+	"testing"
+
+	"github.com/sxh-io/sxh/tests/tui/harness"
+)
+
+// askShell submits the prompt whose script calls execute_shell (an "ask"
+// tool) and waits for the permission prompt.
+func askShell(t *testing.T, term *harness.Term) harness.Screen {
+	t.Helper()
+	submit(term, "e2e shell")
+	term.WaitFor(permissionQuestion)
+	s := term.WaitFor(harness.All(optionYes, optionNo))
+	// The prompt shows what would run.
+	if !s.ContainsFlat("echo sxh-e2e-shell-ok") {
+		t.Fatalf("permission prompt does not show the command:\n%s", s.Framed())
+	}
+	return s
+}
+
+// Scenario 3a: a tool row with an approval prompt, approved.
+func TestToolApprovalApprove(t *testing.T) {
+	atSizes(t, allSizes, func(t *testing.T, sz size) {
+		f := newFixture(t)
+		term := f.start(sz)
+		askShell(t, term)
+		term.Checkpoint("permission-prompt")
+		id := f.sessionID()
+		f.pendingApproval(id)
+
+		// "1. Yes" is preselected: Enter approves.
+		term.Send(harness.KeyEnter)
+		term.WaitFlat("Approved-follow-up-marker.")
+		s := waitIdle(term)
+		term.Checkpoint("approved")
+
+		if s.Contains(permissionQuestion) {
+			t.Fatalf("permission prompt still open after approval:\n%s", s.Framed())
+		}
+		// At the smallest size the tool row may have scrolled away; the
+		// follow-up text above proves the tool ran.
+		if sz.rows >= 20 {
+			if !shellToolRow.MatchString(s.String()) || !s.Contains(resultGlyph) {
+				t.Errorf("no shell tool row with a result line:\n%s", s.Framed())
+			}
+			// The command's output is shown under the tool row (the
+			// command line itself also contains the text, hence two).
+			if s.Count("sxh-e2e-shell-ok") < 2 {
+				t.Errorf("tool output not shown:\n%s", s.Framed())
+			}
+		}
+		f.waitApprovalState(id, "APPROVED")
+		eventually(t, "the turn to complete", func() bool {
+			st := f.turnStatuses(id)
+			return len(st) == 1 && st[0] == "COMPLETED"
+		})
+	})
+}
+
+// Scenario 3b: the approval prompt, denied.
+func TestToolApprovalDeny(t *testing.T) {
+	atSizes(t, []size{normal, small}, func(t *testing.T, sz size) {
+		f := newFixture(t)
+		term := f.start(sz)
+		askShell(t, term)
+		id := f.sessionID()
+		f.pendingApproval(id)
+
+		// Move to "2. No" and confirm.
+		term.Send(harness.KeyDown)
+		term.WaitFor(harness.All(optionNo, permissionQuestion))
+		term.Checkpoint("no-selected")
+		term.Send(harness.KeyEnter)
+
+		// The model is told and answers with the scripted follow-up.
+		term.WaitFlat("Denied-follow-up-marker.")
+		s := waitIdle(term)
+		term.Checkpoint("denied")
+		if !toolRejected.MatchString(s.String()) {
+			t.Errorf("the tool row does not say it was not run:\n%s", s.Framed())
+		}
+		if s.ContainsFlat("Approved-follow-up-marker") {
+			t.Fatalf("the approved branch of the script ran after a denial:\n%s", s.Framed())
+		}
+		f.waitApprovalState(id, "DENIED")
+	})
+}
+
+// Scenario 14: two TUIs on one session; the approval is decided by the
+// other client.
+func TestTwoClientsApprovalDecidedByOther(t *testing.T) {
+	f := newFixture(t)
+	first := f.openLabelled("first", normal)
+	waitReady(first)
+	id := f.sessionID()
+
+	second := f.openLabelled("second", classic, resumeArgs(id)...)
+	waitReady(second)
+	if n := len(f.sessions()); n != 1 {
+		t.Fatalf("attaching a second TUI created a session: %d sessions", n)
+	}
+
+	// The first client asks; both show the prompt.
+	askShell(t, first)
+	second.WaitFor(permissionQuestion)
+	second.WaitFlat("echo sxh-e2e-shell-ok")
+	first.Checkpoint("prompt")
+	second.Checkpoint("prompt")
+
+	// The second client approves; the first one's prompt closes by itself.
+	second.Send(harness.KeyEnter)
+	first.WaitGone(permissionQuestion)
+	second.WaitGone(permissionQuestion)
+	for _, term := range []*harness.Term{first, second} {
+		term.WaitFlat("Approved-follow-up-marker.")
+		waitIdle(term)
+	}
+	s := first.Checkpoint("decided-elsewhere")
+	second.Checkpoint("decided-here")
+	// "⎿  Approved by <client> · 12:03 PM" on the client that did not
+	// decide (design §2.3).
+	if !approvedByPeer.MatchString(s.String()) {
+		t.Errorf("the first client does not say who approved:\n%s", s.Framed())
+	}
+	f.waitApprovalState(id, "APPROVED")
+	if n := len(f.approvals(id, "")); n != 1 {
+		t.Fatalf("%d approvals recorded, want exactly one decision", n)
+	}
+}
+
+// Scenario 3c: an SDK approver decides while the TUI's prompt is open.
+func TestApprovalDecidedBySDKClient(t *testing.T) {
+	for _, decision := range []string{"approve", "deny"} {
+		t.Run(decision, func(t *testing.T) {
+			t.Parallel()
+			f := newFixture(t)
+			term := f.start(normal)
+			askShell(t, term)
+			id := f.sessionID()
+			approval := f.pendingApproval(id)
+
+			c := f.d.Dial("approver-2")
+			ctx, cancel := context.WithTimeout(context.Background(), harness.DefaultTimeout())
+			defer cancel()
+			if _, err := c.SessionAttach(ctx, id, "approver"); err != nil {
+				t.Fatalf("session.attach as approver: %v", err)
+			}
+			var err error
+			if decision == "approve" {
+				_, err = c.Approve(ctx, approval, "looks fine")
+			} else {
+				_, err = c.Deny(ctx, approval, "not on my watch")
+			}
+			if err != nil {
+				t.Fatalf("permission.%s: %v", decision, err)
+			}
+
+			// The open prompt closes without a key press.
+			term.WaitGone(permissionQuestion)
+			if decision == "approve" {
+				term.WaitFlat("Approved-follow-up-marker.")
+				if s := waitIdle(term); !approvedByPeer.MatchString(s.String()) {
+					t.Errorf("no trace of who approved:\n%s", s.Framed())
+				}
+			} else {
+				term.WaitFlat("Denied-follow-up-marker.")
+				if s := waitIdle(term); !toolRejected.MatchString(s.String()) {
+					t.Errorf("no trace of the denial:\n%s", s.Framed())
+				}
+			}
+			term.Checkpoint("decided-by-" + decision)
+			// A late key press must not decide anything a second time.
+			term.Send(harness.KeyEnter)
+			if n := len(f.approvals(id, "")); n != 1 {
+				t.Fatalf("%d approvals, want one", n)
+			}
+		})
+	}
+}

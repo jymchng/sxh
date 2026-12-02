@@ -19,7 +19,7 @@ const (
 	EnvTUIBin    = "SXH_TUI_BIN"
 	EnvDaemonBin = "SXHD_BIN"
 	// EnvCover=1 builds the binaries with -cover; they write coverage
-	// data to EnvCoverDir (default coverage/tui in the repository).
+	// data to EnvCoverDir (default tests/tui/artifacts/coverage/data).
 	EnvCover    = "SXH_E2E_COVER"
 	EnvCoverDir = "SXH_E2E_COVERDIR"
 	// EnvRace=1 builds the binaries with -race.
@@ -168,12 +168,12 @@ func DaemonBinary(tb testing.TB) string { tb.Helper(); return Binary(tb, PkgDaem
 
 // CoverDir returns the directory instrumented binaries write coverage
 // data to, or "" when coverage is off. SXH_E2E_COVERDIR names it;
-// SXH_E2E_COVER=1 alone uses coverage/tui in the repository.
+// SXH_E2E_COVER=1 alone uses tests/tui/artifacts/coverage/data.
 func CoverDir() string {
 	dir := os.Getenv(EnvCoverDir)
 	if dir == "" && truthy(os.Getenv(EnvCover)) {
 		if root, err := RepoRoot(); err == nil {
-			dir = filepath.Join(root, "coverage", "tui")
+			dir = filepath.Join(root, "tests", "tui", "artifacts", "coverage", "data")
 		}
 	}
 	if dir == "" {
