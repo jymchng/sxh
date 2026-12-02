@@ -533,3 +533,21 @@ func TestFileEditToolRegistry(t *testing.T) {
 		t.Fatalf("registered edit tool in acceptEdits: %+v", v)
 	}
 }
+
+// An effect-scoped rule is named by its effects, not as a "*" tool rule.
+func TestRuleLabelNamesEffects(t *testing.T) {
+	cases := []struct {
+		r    PolicyRule
+		want string
+	}{
+		{PolicyRule{Source: SourceConfig, ToolPattern: "execute_shell"}, `config rule "execute_shell"`},
+		{PolicyRule{Source: SourceConfig, ToolPattern: "*", ToolEffects: []string{"write"}}, `config rule for write-effect tools`},
+		{PolicyRule{Source: SourceConfig, ToolPattern: "mcp__*", ToolEffects: []string{"network"}}, `config rule "mcp__*" for network-effect tools`},
+		{PolicyRule{Source: SourceWorkspace, ToolPattern: "edit_file", ResourcePattern: "src/**"}, `workspace rule "edit_file" on "src/**"`},
+	}
+	for _, c := range cases {
+		if got := ruleLabel(&c.r); got != c.want {
+			t.Errorf("ruleLabel(%+v) = %q, want %q", c.r, got, c.want)
+		}
+	}
+}
