@@ -18,7 +18,7 @@ func scriptContext(l *daemonlink.FakeLink) {
 		"estimated_tokens": 42000, "estimated": true, "last_input_tokens": 40100,
 		"threshold": 180000, "auto_compact": true, "auto_compact_ratio": 0.9,
 		"breakdown": map[string]any{"system": 3000, "instructions": 1500, "memory": 500, "tools": 9000, "messages": 28000, "compaction_summary": 0},
-		"items": 57, "compactions": 0,
+		"items":     57, "compactions": 0,
 	})
 	l.Respond("instructions.list", map[string]any{"files": []map[string]any{
 		{"path": "/home/dev/src/calc/AGENTS.md", "scope": "project", "bytes": 2048, "loaded": true},
