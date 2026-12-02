@@ -120,6 +120,14 @@ func parseFlags(args []string, stderr io.Writer) (*options, error) {
 		return nil, err
 	}
 	o.args = fs.Args()
+	if o.resume.set && o.resume.val == "" && len(o.args) > 0 && !o.print {
+		o.resume.val, o.args = o.args[0], o.args[1:]
+		// `-r <id> --role observer`: flags after the id still count.
+		if err := fs.Parse(o.args); err != nil {
+			return nil, err
+		}
+		o.args = fs.Args()
+	}
 	switch o.role {
 	case "observer", "controller", "approver":
 	default:
@@ -127,9 +135,6 @@ func parseFlags(args []string, stderr io.Writer) (*options, error) {
 	}
 	if o.print && o.role == "observer" {
 		return nil, fmt.Errorf("--role observer cannot send a prompt (-p)")
-	}
-	if o.resume.set && o.resume.val == "" && len(o.args) > 0 && !o.print {
-		o.resume.val, o.args = o.args[0], o.args[1:]
 	}
 	return o, nil
 }

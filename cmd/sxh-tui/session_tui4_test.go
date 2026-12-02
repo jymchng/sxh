@@ -80,6 +80,11 @@ func TestParseRoleFlag(t *testing.T) {
 	if _, err := parseFlags([]string{"--role", "observer", "-p", "hi"}, &bytes.Buffer{}); err == nil {
 		t.Fatal("observer accepted for -p")
 	}
+	// Flags after a resume id still count (`--resume <id> --role observer`).
+	o, err = parseFlags([]string{"--resume", "ses-1", "--role", "observer"}, &bytes.Buffer{})
+	if err != nil || o.resume.val != "ses-1" || o.role != "observer" || len(o.args) != 0 {
+		t.Fatalf("resume then role: %+v %v", o, err)
+	}
 	var help bytes.Buffer
 	_, _ = parseFlags([]string{"-h"}, &help)
 	if !strings.Contains(help.String(), "-role") {
