@@ -28,6 +28,10 @@ func openDB(t *testing.T) *sqlite.DB {
 	if _, err := sqlite.Migrate(context.Background(), db); err != nil {
 		t.Fatal(err)
 	}
+	// Usage rows reference their session.
+	for _, id := range []string{"s1", "s2", "s3", "other", "a", "b"} {
+		addSession(t, db, id)
+	}
 	return db
 }
 
@@ -41,7 +45,7 @@ func pricer(_ context.Context, provider, model string) *providers.Pricing {
 
 func addSession(t *testing.T, db *sqlite.DB, id string) {
 	t.Helper()
-	_, err := db.SQL().Exec(`INSERT INTO sessions (id, name, workspace_path, status, created_at, updated_at) VALUES(?,?,?,?,?,?)`,
+	_, err := db.SQL().Exec(`INSERT OR IGNORE INTO sessions (id, name, workspace_path, status, created_at, updated_at) VALUES(?,?,?,?,?,?)`,
 		id, id, "/tmp", "IDLE", 1, 1)
 	if err != nil {
 		t.Fatal(err)

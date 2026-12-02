@@ -3,9 +3,11 @@
 -- One row per completed model call. cost_micro_usd is meaningful only
 -- when priced=1 (a price list was configured for the model at call time);
 -- unpriced calls keep 0 and are reported as "unpriced", never as free.
+-- Rows go with their session (session.delete), so runtime.usage covers
+-- the sessions that still exist.
 CREATE TABLE usage_records (
     id                 TEXT PRIMARY KEY,
-    session_id         TEXT NOT NULL,
+    session_id         TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
     turn_id            TEXT NOT NULL DEFAULT '',
     iteration          INTEGER NOT NULL DEFAULT 0,
     provider           TEXT NOT NULL,
@@ -28,7 +30,7 @@ CREATE INDEX idx_usage_created ON usage_records(created_at);
 -- partial instead of being guessed).
 CREATE TABLE usage_line_changes (
     id         TEXT PRIMARY KEY,
-    session_id TEXT NOT NULL,
+    session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
     turn_id    TEXT NOT NULL DEFAULT '',
     call_id    TEXT NOT NULL DEFAULT '',
     tool       TEXT NOT NULL,

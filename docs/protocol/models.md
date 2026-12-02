@@ -157,6 +157,9 @@ TUI maps the `ultrathink` keyword to `effort: "max"`.
 ```
 
 `sessions` counts the sessions with at least one recorded call.
+Usage rows belong to their session: `session.delete` removes them, so
+runtime totals cover the sessions that still exist (archived ones
+included).
 
 ## Events
 

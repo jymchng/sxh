@@ -478,6 +478,20 @@ func TestUsageRecordedCostAndSessionTotals(t *testing.T) {
 	if err != nil || su2.Totals.Requests != 3 || *su2.Totals.CostMicroUSD != 18000 {
 		t.Fatalf("after restart = %+v (%v)", su2, err)
 	}
+
+	// Usage rows go with their session.
+	if _, err := c2.Attach(ctx, e.sid, "admin"); err != nil {
+		t.Fatal(err)
+	}
+	for _, m := range []string{"session.archive", "session.delete"} {
+		if err := c2.Do(ctx, m, map[string]any{"session_id": e.sid}, nil); err != nil {
+			t.Fatalf("%s: %v", m, err)
+		}
+	}
+	ru, err = c2.RuntimeUsage(ctx, "")
+	if err != nil || ru.Totals.Requests != 0 || ru.Sessions != 0 {
+		t.Fatalf("runtime.usage after delete = %+v (%v)", ru, err)
+	}
 }
 
 func TestFallbackModelOnOverload(t *testing.T) {
