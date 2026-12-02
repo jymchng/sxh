@@ -1,0 +1,437 @@
+package transcript
+
+import (
+	"encoding/json"
+	"strings"
+	"time"
+
+	"github.com/sxh-io/sxh/internal/tui/anim"
+	"github.com/sxh-io/sxh/internal/tui/state"
+	"github.com/sxh-io/sxh/internal/tui/term"
+	"github.com/sxh-io/sxh/internal/tui/theme"
+)
+
+// Built-in item renderers (design §2.3). Each is registered under its item
+// type and can be replaced with RegisterItemRenderer.
+
+func init() {
+	RegisterItemRenderer(state.ItemUser, renderUser)
+	RegisterItemRenderer(state.ItemAssistant, renderAssistant)
+	RegisterItemRenderer(state.ItemToolCall, renderToolCall)
+	RegisterItemRenderer(state.ItemToolResult, renderOrphanResult)
+	RegisterItemRenderer(state.ItemReasoning, renderReasoning)
+	RegisterItemRenderer(state.ItemSystem, renderSystem)
+}
+
+// interruptedText is the row under a tool or turn the user interrupted.
+const interruptedText = "What should the agent do instead?"
+
+// renderItem dispatches to the registered renderer. A Missing stub (the
+// content could not be fetched) renders as a dim placeholder.
+func renderItem(it *state.Item, c RenderCtx) []string {
+	if it.Missing {
+		return renderMissing(c)
+	}
+	if r := itemRenderer(it.Type); r != nil {
+		return r(it, c)
+	}
+	return renderUnknown(it, c)
+}
+
+func renderMissing(c RenderCtx) []string {
+	l := connector(c).prefixed()
+	l = append(l, tokSpan(c.O.Theme, theme.Subtle, "(content unavailable)"))
+	return fitLines([]sline{l}, c.W)
+}
+
+// renderUser renders "❯ <text>" on the user band across the full width.
+func renderUser(it *state.Item, c RenderCtx) []string {
+	th, g := c.O.Theme, c.O.Glyphs
+	txt := strings.TrimRight(term.Sanitize(it.Text(), term.Prose), "\n ")
+	pw := term.Width(g.Prompt) + 1
+	lines := wrapSpans([]span{{text: txt}}, c.W-pw, c.W-pw)
+	band := th.Spec(theme.UserMessageBg)
+	prompt := theme.Spec{}
+	if th.NoColor {
+		prompt.Bold = true
+	}
+	out := make([]string, len(lines))
+	for i, l := range lines {
+		if i == 0 {
+			l = l.prefixed(span{text: g.Prompt, sp: prompt}, plainSpan(" "))
+		} else {
+			l = l.prefixed(plainSpan(strings.Repeat(" ", pw)))
+		}
+		if !band.IsZero() {
+			l = l.pad(c.W)
+		}
+		out[i] = truncSpans(l, c.W, "").render(band)
+	}
+	return out
+}
+
+// renderAssistant renders "● <markdown>" with continuation indent 2.
+func renderAssistant(it *state.Item, c RenderCtx) []string {
+	txt := it.Text()
+	if strings.TrimSpace(txt) == "" {
+		return nil
+	}
+	return bulletMarkdown(txt, c)
+}
+
+// bulletMarkdown renders Markdown after a TextStrong bullet.
+func bulletMarkdown(txt string, c RenderCtx) []string {
+	th, g := c.O.Theme, c.O.Glyphs
+	bw := term.Width(g.Bullet) + 1
+	md := renderMarkdown(term.Sanitize(txt, term.Prose), c.W-bw, th, g)
+	if len(md) == 0 {
+		return nil
+	}
+	indent := plainSpan(strings.Repeat(" ", bw))
+	for i, l := range md {
+		switch {
+		case i == 0:
+			md[i] = l.prefixed(tokSpan(th, theme.TextStrong, g.Bullet), plainSpan(" "))
+		case len(l) > 0:
+			md[i] = l.prefixed(indent)
+		}
+	}
+	return fitLines(md, c.W)
+}
+
+// renderReasoning renders a reasoning item: one collapsed dim row, or in
+// Detailed mode "∴ Thinking…" and the text in dim italics.
+func renderReasoning(it *state.Item, c RenderCtx) []string {
+	th, g := c.O.Theme, c.O.Glyphs
+	sub := th.Spec(theme.Subtle)
+	if !c.O.Detailed {
+		label := g.Reasoning + " Thinking (ctrl+o to expand)"
+		if d, ok := reasoningDuration(it); ok {
+			label = "Thought for " + anim.FormatElapsed(d) + " (ctrl+o to expand)"
+		}
+		return fitLines([]sline{{plainSpan("  "), span{text: label, sp: sub}}}, c.W)
+	}
+	out := []sline{{span{text: g.Reasoning + " Thinking…", sp: sub}}}
+	txt := strings.TrimSpace(term.Sanitize(it.ReasoningText(), term.Prose))
+	if txt != "" {
+		dim := sub.Merge(theme.Spec{Italic: true})
+		for _, l := range wrapSpans([]span{{text: txt, sp: dim}}, c.W-2, c.W-2) {
+			if len(l) > 0 {
+				l = l.prefixed(plainSpan("  "))
+			}
+			out = append(out, l)
+		}
+	}
+	return fitLines(out, c.W)
+}
+
+// reasoningDuration reads an optional duration from the item content
+// (duration_ms, or started_at/ended_at). Today's daemon stores only the
+// summary, so the collapsed row usually reads "∴ Thinking".
+func reasoningDuration(it *state.Item) (time.Duration, bool) {
+	var c struct {
+		DurationMs int64      `json:"duration_ms"`
+		StartedAt  *time.Time `json:"started_at"`
+		EndedAt    *time.Time `json:"ended_at"`
+	}
+	if json.Unmarshal(it.Content, &c) != nil {
+		return 0, false
+	}
+	switch {
+	case c.DurationMs > 0:
+		return time.Duration(c.DurationMs) * time.Millisecond, true
+	case c.StartedAt != nil && c.EndedAt != nil && c.EndedAt.After(*c.StartedAt):
+		return c.EndedAt.Sub(*c.StartedAt), true
+	}
+	return 0, false
+}
+
+// renderSystem renders a system item as dim text indented 2.
+func renderSystem(it *state.Item, c RenderCtx) []string {
+	return dimIndented(it.Text(), c)
+}
+
+// renderUnknown renders an item type this client does not know as a
+// generic dim line (older clients must still show newer kinds).
+func renderUnknown(it *state.Item, c RenderCtx) []string {
+	if strings.TrimSpace(it.Text()) != "" {
+		return dimIndented(it.Text(), c)
+	}
+	return dimIndented("("+term.Sanitize(it.Type, term.Inline)+")", c)
+}
+
+func dimIndented(txt string, c RenderCtx) []string {
+	txt = strings.TrimSpace(term.Sanitize(txt, term.Prose))
+	if txt == "" {
+		return nil
+	}
+	sub := c.O.Theme.Spec(theme.Subtle)
+	ls := wrapSpans([]span{{text: txt, sp: sub}}, c.W-2, c.W-2)
+	for i, l := range ls {
+		if len(l) > 0 {
+			ls[i] = l.prefixed(plainSpan("  "))
+		}
+	}
+	return fitLines(ls, c.W)
+}
+
+// renderStream renders the active turn's streaming text as assistant
+// Markdown, after a "∴ Thinking…" row while reasoning is in progress.
+func renderStream(st *state.Stream, c RenderCtx) []string {
+	if st == nil {
+		return nil
+	}
+	var out []string
+	if st.Thinking != "" && st.ThinkingEnd.IsZero() {
+		out = append(out, fitLines([]sline{{tokSpan(c.O.Theme, theme.Subtle, c.O.Glyphs.Reasoning+" Thinking…")}}, c.W)...)
+	}
+	if strings.TrimSpace(st.Text) != "" {
+		if len(out) > 0 {
+			out = append(out, "")
+		}
+		out = append(out, bulletMarkdown(st.Text, c)...)
+	}
+	return out
+}
+
+// renderHeader renders the welcome header: the logo in the accent colour
+// beside the version, model and directory lines.
+func renderHeader(h Header, c RenderCtx) []string {
+	if h.IsZero() {
+		return nil
+	}
+	th, g := c.O.Theme, c.O.Glyphs
+	var texts []sline
+	join := func(a, b string) string {
+		switch {
+		case a == "":
+			return b
+		case b == "":
+			return a
+		}
+		return a + " " + g.Sep + " " + b
+	}
+	ver := ""
+	if h.Version != "" {
+		ver = "sxh v" + strings.TrimPrefix(term.Sanitize(h.Version, term.Inline), "v")
+	}
+	dver := ""
+	if h.DaemonVersion != "" {
+		dver = "sxhd v" + strings.TrimPrefix(term.Sanitize(h.DaemonVersion, term.Inline), "v")
+	}
+	if l := join(ver, dver); l != "" {
+		texts = append(texts, sline{tokSpan(th, theme.TextStrong, l)})
+	}
+	if l := join(term.Sanitize(h.Model, term.Inline), term.Sanitize(h.Provider, term.Inline)); l != "" {
+		texts = append(texts, sline{tokSpan(th, theme.Subtle, l)})
+	}
+	logoW := 0
+	for _, l := range g.Logo {
+		logoW = max(logoW, term.Width(l))
+	}
+	const gap = 2
+	useLogo := logoW > 0 && c.W-logoW-gap >= 16
+	tw := c.W
+	if useLogo {
+		tw = c.W - logoW - gap
+	}
+	if h.Cwd != "" {
+		texts = append(texts, sline{tokSpan(th, theme.Subtle, term.ElidePath(term.Sanitize(h.Cwd, term.Inline), tw))})
+	}
+	n := len(texts)
+	if useLogo {
+		n = max(n, len(g.Logo))
+	}
+	if n == 0 {
+		return nil
+	}
+	out := make([]sline, n)
+	for i := range n {
+		var l sline
+		if useLogo {
+			logo := ""
+			if i < len(g.Logo) {
+				logo = g.Logo[i]
+			}
+			l = sline{tokSpan(th, theme.Accent, logo), plainSpan(strings.Repeat(" ", logoW-term.Width(logo)+gap))}
+		}
+		if i < len(texts) {
+			l = append(l, truncSpans(texts[i], tw, g.Ellipsis)...)
+		}
+		out[i] = trimRightSpaces(l)
+	}
+	return fitLines(out, c.W)
+}
+
+// renderSummary renders the row after a finished turn.
+func renderSummary(t *state.Turn, s *state.Session, c RenderCtx) []string {
+	th, g := c.O.Theme, c.O.Glyphs
+	sub := th.Spec(theme.Subtle)
+	var out []sline
+	elapsed := ""
+	if t.StartedAt != nil && t.CompletedAt != nil && !t.CompletedAt.Before(*t.StartedAt) {
+		elapsed = anim.FormatElapsed(t.CompletedAt.Sub(*t.StartedAt))
+	}
+	switch t.Status {
+	case state.TurnCompleted:
+		txt := g.Summary + " " + anim.VerbFor(t.ID, c.O.PlainVerbs).Past
+		if elapsed != "" {
+			txt += " for " + elapsed
+		}
+		if t.CompletedAt != nil {
+			txt += " " + g.Sep + " done " + anim.FormatClock(t.CompletedAt.Local(), c.O.Clock24)
+		}
+		out = append(out, wrapSpans([]span{{text: txt, sp: sub}}, c.W, c.W)...)
+	case state.TurnFailed:
+		if msg := strings.TrimSpace(t.Error); msg != "" {
+			out = append(out, errorRows(msg, c)...)
+		}
+		txt := g.Summary + " Failed"
+		if elapsed != "" {
+			txt += " after " + elapsed
+		}
+		out = append(out, sline{span{text: txt, sp: sub}})
+	case state.TurnCancelled, state.TurnInterrupted:
+		if turnShowedInterrupt(t, s) {
+			return nil
+		}
+		out = append(out, interruptedRows(c)...)
+	default:
+		return nil
+	}
+	return fitLines(out, c.W)
+}
+
+// turnShowedInterrupt reports whether a tool row of the turn already
+// carries the "Interrupted" row (a call without a result).
+func turnShowedInterrupt(t *state.Turn, s *state.Session) bool {
+	for _, it := range s.Items() {
+		if it.TurnID != t.ID || it.Type != state.ItemToolCall || it.Missing {
+			continue
+		}
+		if v := inspectTool(s, it); v.phase == phaseInterrupted {
+			return true
+		}
+	}
+	return false
+}
+
+// ---- shared row helpers ----
+
+// ResultIndent is the column where tool result text starts ("  ⎿  ").
+const ResultIndent = 5
+
+// connector is the "  ⎿  " prefix of a result row.
+func connector(c RenderCtx) sline {
+	g := c.O.Glyphs.Gutter
+	pad := max(ResultIndent-2-term.Width(g), 1)
+	return sline{plainSpan("  "), tokSpan(c.O.Theme, theme.Subtle, g), plainSpan(strings.Repeat(" ", pad))}
+}
+
+// resultBlock prefixes rows with the connector (first) or the result
+// indent (rest). Empty rows stay empty.
+func resultBlock(rows []sline, c RenderCtx) []sline {
+	ind := plainSpan(strings.Repeat(" ", ResultIndent))
+	out := make([]sline, len(rows))
+	for i, r := range rows {
+		switch {
+		case i == 0:
+			out[i] = r.prefixed(connector(c)...)
+		case len(r) == 0:
+			out[i] = r
+		default:
+			out[i] = r.prefixed(ind)
+		}
+	}
+	return out
+}
+
+// ResultRows prefixes already rendered rows (each at most c.W-ResultIndent
+// cells) with the result connector, for custom tool bodies.
+func ResultRows(c RenderCtx, rows []string) []string {
+	ls := make([]sline, len(rows))
+	for i, r := range rows {
+		ls[i] = sline{{text: r, raw: true}}
+	}
+	return fitLines(resultBlock(ls, c), c.W)
+}
+
+// interruptedRows is "  ⎿  Interrupted · What should the agent do instead?".
+func interruptedRows(c RenderCtx) []sline {
+	th := c.O.Theme
+	spans := []span{
+		tokSpan(th, theme.Error, "Interrupted"),
+		tokSpan(th, theme.Subtle, " "+c.O.Glyphs.Sep+" "+interruptedText),
+	}
+	return resultBlock(wrapSpans(spans, c.W-ResultIndent, c.W-ResultIndent), c)
+}
+
+// errorRows renders "  ⎿  Error: <first line>" and up to three more lines
+// (all lines in Detailed mode) in the error colour.
+func errorRows(msg string, c RenderCtx) []sline {
+	lines := strings.Split(strings.TrimRight(term.Sanitize(msg, term.ToolOutput), "\n"), "\n")
+	lines[0] = "Error: " + lines[0]
+	return resultBlock(previewRows(lines, 4, c.O.Theme.Spec(theme.Error), c), c)
+}
+
+// previewRows shows the first limit lines (all in Detailed mode) at the
+// result width, then "… +N lines (ctrl+o to expand)". Collapsed lines are
+// truncated to one row each; detailed lines wrap.
+func previewRows(lines []string, limit int, sp theme.Spec, c RenderCtx) []sline {
+	avail := max(c.W-ResultIndent, 1)
+	shown := lines
+	if !c.O.Detailed && len(lines) > limit {
+		shown = lines[:limit]
+	}
+	var out []sline
+	for _, l := range shown {
+		if c.O.Detailed {
+			out = append(out, hardWrapSpans([]span{{text: l, sp: sp}}, avail)...)
+		} else {
+			out = append(out, truncSpans(sline{{text: l, sp: sp}}, avail, c.O.Glyphs.Ellipsis))
+		}
+	}
+	if hidden := len(lines) - len(shown); hidden > 0 {
+		out = append(out, moreRow(hidden, c))
+	}
+	return out
+}
+
+// moreRow is "… +N lines (ctrl+o to expand)" in the subtle colour.
+func moreRow(n int, c RenderCtx) sline {
+	return sline{tokSpan(c.O.Theme, theme.Subtle, c.O.Glyphs.Ellipsis+" +"+plural(n, "line")+" (ctrl+o to expand)")}
+}
+
+func plural(n int, word string) string {
+	s := itoa(n) + " " + word
+	if n != 1 {
+		s += "s"
+	}
+	return s
+}
+
+// fitLines renders lines and guarantees the width bound.
+func fitLines(ls []sline, w int) []string {
+	out := make([]string, len(ls))
+	for i, l := range ls {
+		if l.width() > w {
+			l = truncSpans(l, w, "")
+		}
+		out[i] = l.render(theme.Spec{})
+	}
+	return out
+}
+
+func trimRightSpaces(l sline) sline {
+	for len(l) > 0 {
+		last := l[len(l)-1]
+		t := strings.TrimRight(last.text, " ")
+		if t != "" {
+			last.text = t
+			l[len(l)-1] = last
+			return l
+		}
+		l = l[:len(l)-1]
+	}
+	return l
+}

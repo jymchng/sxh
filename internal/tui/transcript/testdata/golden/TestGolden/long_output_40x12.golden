@@ -1,0 +1,12 @@
+● Bash(seq 1 40)
+  ⎿  1
+     2
+     3
+     … +37 lines (ctrl+o to expand)
+
+● Bash(printf '%s\n' '--- greet search
+      ---'; grep -RInw…)
+  ⎿  --- greet search ---
+     README.md:6:- `greet.js` — a greet…
+     README.md:6:- `greet.js` — a greet…
+     … +4 lines (ctrl+o to expand)

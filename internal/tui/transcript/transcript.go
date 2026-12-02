@@ -1,0 +1,128 @@
+// Package transcript renders the conversation: the welcome header, every
+// durable item of the session mirror (internal/tui/state), turn summaries
+// and the live streaming block, inside a virtualised, anchored viewport
+// (design §2.3, §3.3, §4).
+//
+// Views are pure. Every timestamp comes from Options.Now, every string the
+// daemon sent goes through term.Sanitize, and every rendered line is at
+// most the requested width with its styles closed on the same line.
+//
+// Extension seams (for later implementers):
+//
+//   - RegisterItemRenderer replaces or adds the renderer of an item type.
+//   - RegisterTool sets the header title, argument summary and optional
+//     result body of a tool; built-in tools are registered in tool_*.go.
+//   - EditLineStart supplies real file line numbers for edit diffs.
+//   - ResultRows and OutputPreview build the "  ⎿  " rows used by the
+//     default tool body, for custom bodies that want the same look.
+package transcript
+
+import (
+	"encoding/json"
+	"sync"
+	"time"
+
+	"github.com/sxh-io/sxh/internal/tui/anim"
+	"github.com/sxh-io/sxh/internal/tui/state"
+	"github.com/sxh-io/sxh/internal/tui/term"
+	"github.com/sxh-io/sxh/internal/tui/theme"
+)
+
+// Header is the welcome header, the first block of the transcript (design
+// M1): the logo in the accent colour, then "sxh v<Version> · sxhd
+// v<DaemonVersion>", "<Model> · <Provider>" and "<Cwd>". Cwd is already
+// home-relative; it is elided to fit. Lines whose values are all empty are
+// omitted. A zero Header renders no header block.
+type Header struct {
+	Version, DaemonVersion, Model, Provider, Cwd string
+}
+
+// IsZero reports a header with no values.
+func (h Header) IsZero() bool { return h == Header{} }
+
+// Options are the render inputs that do not live in the session mirror.
+type Options struct {
+	Theme      *theme.Theme
+	Glyphs     *term.GlyphSet
+	Now        time.Time // views are pure: all time comes from here
+	Motion     anim.Motion
+	Detailed   bool // ctrl+o: every item expanded (full tool output, reasoning text, diffs untruncated)
+	Header     Header
+	Clock24    bool
+	PlainVerbs bool
+}
+
+// withDefaults fills a nil theme or glyph set.
+func (o Options) withDefaults() Options {
+	if o.Theme == nil {
+		o.Theme = theme.Default()
+	}
+	if o.Glyphs == nil {
+		o.Glyphs = term.Unicode
+	}
+	return o
+}
+
+// RenderCtx is what an item renderer gets: the session (for linked items
+// such as tool results and approvals), the block width and the options.
+type RenderCtx struct {
+	S *state.Session
+	W int
+	O Options
+}
+
+// ItemRenderer renders one item as lines of at most c.W cells, without a
+// trailing blank line (the viewport adds the spacing between blocks). It
+// returns nil to hide the item.
+type ItemRenderer func(it *state.Item, c RenderCtx) []string
+
+// ToolRenderer describes how one tool's calls look.
+type ToolRenderer struct {
+	// Title is the header name, for example "Bash" in "● Bash(make test)".
+	Title string
+	// Arg summarises the arguments for the parentheses ("" = no
+	// parentheses). The result is sanitised by the caller.
+	Arg func(args json.RawMessage) string
+	// Body renders a custom result body (diffs, written files) for a call
+	// whose result succeeded. nil, or a nil return, means the default
+	// output preview.
+	Body func(call, result *state.Item, c RenderCtx) []string
+}
+
+var (
+	regMu         sync.RWMutex
+	itemRenderers = map[string]ItemRenderer{}
+	toolRenderers = map[string]ToolRenderer{}
+)
+
+// RegisterItemRenderer sets the renderer for an item type, replacing any
+// earlier one (built-ins included).
+func RegisterItemRenderer(itemType string, r ItemRenderer) {
+	regMu.Lock()
+	defer regMu.Unlock()
+	if r == nil {
+		delete(itemRenderers, itemType)
+		return
+	}
+	itemRenderers[itemType] = r
+}
+
+// RegisterTool sets the renderer for a tool name, replacing any earlier one.
+func RegisterTool(name string, r ToolRenderer) {
+	regMu.Lock()
+	defer regMu.Unlock()
+	toolRenderers[name] = r
+}
+
+func itemRenderer(itemType string) ItemRenderer {
+	regMu.RLock()
+	defer regMu.RUnlock()
+	return itemRenderers[itemType]
+}
+
+func toolRenderer(name string) (ToolRenderer, bool) {
+	regMu.RLock()
+	defer regMu.RUnlock()
+	r, ok := toolRenderers[name]
+	return r, ok
+}

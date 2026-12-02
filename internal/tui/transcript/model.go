@@ -1,0 +1,592 @@
+package transcript
+
+import (
+	"strings"
+	"time"
+
+	"github.com/charmbracelet/x/ansi"
+	"github.com/sxh-io/sxh/internal/tui/anim"
+	"github.com/sxh-io/sxh/internal/tui/state"
+	"github.com/sxh-io/sxh/internal/tui/term"
+	"github.com/sxh-io/sxh/internal/tui/theme"
+)
+
+// The viewport is virtualised: the transcript is a list of blocks (the
+// header, items, turn summaries, the live stream), each rendered on demand
+// at the current width and cached until its revision changes. Only blocks
+// that intersect the viewport (and those walked over while scrolling) are
+// rendered. The scroll position is an anchor, a block key plus a line
+// offset, so it survives resizes and blocks being added below.
+
+type blockKind uint8
+
+const (
+	blockHeader blockKind = iota
+	blockItem
+	blockSummary
+	blockStream
+)
+
+type block struct {
+	key    string
+	kind   blockKind
+	item   *state.Item
+	turnID string
+	rev    int64 // summary: newest revision of the turn and its items
+}
+
+// headerGap is the number of blank rows after the welcome header; other
+// blocks are separated by one.
+const headerGap = 2
+
+type cacheKey struct {
+	rev, rev2 int64
+	w         int
+	gen       uint64
+	detailed  bool
+	glyphs    string
+	clock24   bool
+	plain     bool
+	motion    anim.Motion
+	blinkOff  bool  // animating block in the off phase of its blink
+	sec       int64 // animating block's elapsed seconds
+	header    Header
+}
+
+type cacheEntry struct {
+	k     cacheKey
+	lines []string
+}
+
+type callMemo struct {
+	rev    int64
+	callID string
+}
+
+// pos is a line position: block index and line offset in its slot (the
+// blank rows before the block, then its lines).
+type pos struct{ i, off int }
+
+func (a pos) before(b pos) bool { return a.i < b.i || (a.i == b.i && a.off < b.off) }
+
+// Model is the transcript: block list, per-block render cache, viewport
+// (anchor, follow) and the new-message counter for the scroll pill. It is
+// used from the UI goroutine only (not safe for concurrent use).
+type Model struct {
+	blocks []block
+	index  map[string]int
+	cache  map[string]*cacheEntry
+	calls  map[string]callMemo // item id → call id (tool calls and results)
+
+	follow    bool
+	anchorKey string
+	anchorIdx int
+	anchorOff int
+	newMsgs   int
+
+	s       *state.Session
+	built   bool
+	header  Header
+	w, h    int
+	o       Options
+	visible []string // keys of the blocks drawn by the last View
+
+	renders int // block render calls (tests)
+}
+
+// New returns an empty transcript that follows the bottom.
+func New() *Model {
+	return &Model{
+		follow: true,
+		index:  map[string]int{},
+		cache:  map[string]*cacheEntry{},
+		calls:  map[string]callMemo{},
+		o:      Options{}.withDefaults(),
+	}
+}
+
+// Sync rebuilds the block list after an Apply or Load. When the view is
+// not following, new durable items are counted for the pill. A Reset
+// (Load) drops every cached render.
+func (m *Model) Sync(s *state.Session, ch state.Change) {
+	if ch.Reset || s != m.s {
+		clear(m.cache)
+		clear(m.calls)
+	}
+	if !m.follow && !ch.Reset && ch.NewItems > 0 {
+		m.newMsgs += ch.NewItems
+	}
+	structural := ch.Reset || len(ch.Items) > 0 || ch.NewItems > 0 || ch.Turns || ch.Session
+	if s != m.s || !m.built || structural {
+		m.s = s
+		m.rebuild()
+	}
+}
+
+// rebuild recomputes the block list from the session.
+func (m *Model) rebuild() {
+	m.built = true
+	m.blocks = m.blocks[:0]
+	if !m.header.IsZero() {
+		m.blocks = append(m.blocks, block{key: "header", kind: blockHeader})
+	}
+	if s := m.s; s != nil {
+		items := s.Items()
+		active := s.ActiveTurn()
+		last := make(map[string]int, 8)
+		for i, it := range items {
+			if it.TurnID != "" {
+				last[it.TurnID] = i
+			}
+		}
+		turnRev := make(map[string]int64, 8)
+		streamed := false
+		for i, it := range items {
+			if it.Rev > turnRev[it.TurnID] {
+				turnRev[it.TurnID] = it.Rev
+			}
+			if !m.ownBlock(it) {
+				continue
+			}
+			m.blocks = append(m.blocks, block{key: it.ID, kind: blockItem, item: it, turnID: it.TurnID})
+			if it.TurnID == "" || last[it.TurnID] != i {
+				continue
+			}
+			if t := s.Turn(it.TurnID); t != nil && (state.IsTerminalTurn(t.Status) || t.Status == state.TurnInterrupted) {
+				m.blocks = append(m.blocks, block{key: "summary:" + t.ID, kind: blockSummary, turnID: t.ID, rev: max(t.Rev, turnRev[t.ID])})
+			}
+			if active != nil && active.ID == it.TurnID {
+				m.blocks = append(m.blocks, block{key: "stream:" + active.ID, kind: blockStream, turnID: active.ID})
+				streamed = true
+			}
+		}
+		if active != nil && !streamed {
+			m.blocks = append(m.blocks, block{key: "stream:" + active.ID, kind: blockStream, turnID: active.ID})
+		}
+	}
+	clear(m.index)
+	for i, b := range m.blocks {
+		m.index[b.key] = i
+	}
+	// Drop renders of blocks that are gone.
+	if len(m.cache) > 2*len(m.blocks)+16 {
+		for k := range m.cache {
+			if _, ok := m.index[k]; !ok {
+				delete(m.cache, k)
+			}
+		}
+	}
+}
+
+// ownBlock reports whether an item gets its own block: everything except
+// a tool result whose call is known (it renders under the call).
+func (m *Model) ownBlock(it *state.Item) bool {
+	if it.Type != state.ItemToolResult || it.Missing {
+		return true
+	}
+	cid := m.callID(it)
+	return cid == "" || m.s.ToolCallItem(cid) == nil
+}
+
+// callID returns the call id of a tool call or result, memoised per
+// revision (the content can be large).
+func (m *Model) callID(it *state.Item) string {
+	if c, ok := m.calls[it.ID]; ok && c.rev == it.Rev {
+		return c.callID
+	}
+	var cid string
+	switch it.Type {
+	case state.ItemToolCall:
+		cid, _, _ = it.ToolCall()
+	case state.ItemToolResult:
+		cid, _, _ = it.ToolResult()
+	}
+	m.calls[it.ID] = callMemo{rev: it.Rev, callID: cid}
+	return cid
+}
+
+// View renders exactly h lines of at most w cells. Following, the content
+// is bottom-aligned (top-aligned with blank rows below when shorter than
+// h). Scrolled up, the last row carries the pill.
+func (m *Model) View(s *state.Session, w, h int, o Options) []string {
+	o = o.withDefaults()
+	if h <= 0 {
+		return []string{}
+	}
+	w = max(w, 1)
+	if s != m.s {
+		clear(m.cache)
+		clear(m.calls)
+	}
+	if s != m.s || !m.built || o.Header != m.header {
+		m.s, m.header = s, o.Header
+		m.rebuild()
+	}
+	m.w, m.h, m.o = w, h, o
+	m.visible = m.visible[:0]
+	var rows []string
+	if !m.follow {
+		rows = m.rowsFrom(m.anchorPos())
+	}
+	if m.follow || len(rows) < h {
+		// Following, or the anchor is within the last h lines: show the
+		// bottom so the viewport stays full (the anchor itself is kept).
+		m.visible = m.visible[:0]
+		rows = m.bottomRows()
+	}
+	for len(rows) < h {
+		rows = append(rows, "")
+	}
+	rows = fitStrings(rows, w)
+	if !m.follow {
+		rows[h-1] = m.pill(rows[h-1])
+	}
+	return rows
+}
+
+// ---- blocks and slots ----
+
+// lines returns a block's rendered lines (cached).
+func (m *Model) lines(i int) []string {
+	b := &m.blocks[i]
+	k := m.key(b)
+	if e := m.cache[b.key]; e != nil && e.k == k {
+		return e.lines
+	}
+	ls := m.render(b)
+	m.cache[b.key] = &cacheEntry{k: k, lines: ls}
+	return ls
+}
+
+func (m *Model) render(b *block) []string {
+	m.renders++
+	c := RenderCtx{S: m.s, W: m.w, O: m.o}
+	var ls []string
+	switch b.kind {
+	case blockHeader:
+		ls = renderHeader(m.header, c)
+	case blockItem:
+		ls = renderItem(b.item, c)
+	case blockSummary:
+		if t := m.s.Turn(b.turnID); t != nil {
+			ls = renderSummary(t, m.s, c)
+		}
+	case blockStream:
+		ls = renderStream(m.s.Stream(b.turnID), c)
+	}
+	// Custom renderers might return embedded newlines or long lines.
+	var out []string
+	for _, l := range ls {
+		out = append(out, strings.Split(l, "\n")...)
+	}
+	return fitStrings(out, m.w)
+}
+
+// key is a block's cache key under the current width and options.
+func (m *Model) key(b *block) cacheKey {
+	o := m.o
+	k := cacheKey{
+		w: m.w, gen: o.Theme.Gen(), detailed: o.Detailed, glyphs: o.Glyphs.Name,
+		clock24: o.Clock24, plain: o.PlainVerbs, motion: o.Motion,
+	}
+	switch b.kind {
+	case blockHeader:
+		k.header = m.header
+	case blockItem:
+		k.rev = b.item.Rev
+		if t := m.s.Turn(b.item.TurnID); t != nil {
+			k.rev2 = t.Rev
+		}
+		if blinks, ticks, start := m.animation(b.item); blinks || ticks {
+			e := o.Now.Sub(start)
+			if blinks {
+				k.blinkOff = !anim.BlinkOn(e, o.Motion)
+			}
+			if ticks {
+				k.sec = int64(e / time.Second)
+			}
+		}
+	case blockSummary:
+		k.rev = b.rev
+		if t := m.s.Turn(b.turnID); t != nil {
+			k.rev2 = t.Rev
+		}
+	case blockStream:
+		k.rev = -1
+		if st := m.s.Stream(b.turnID); st != nil {
+			k.rev = st.Rev
+		}
+	}
+	return k
+}
+
+// animation reports whether a tool call item blinks (full motion only) or
+// shows a live elapsed time, and when it started.
+func (m *Model) animation(it *state.Item) (blinks, ticks bool, start time.Time) {
+	if it.Type != state.ItemToolCall || it.Missing {
+		return false, false, time.Time{}
+	}
+	cid := m.callID(it)
+	if cid != "" && m.s.ToolResult(cid) != nil {
+		return false, false, time.Time{}
+	}
+	v := inspectTool(m.s, it)
+	return v.blinks() && m.o.Motion == anim.MotionFull, v.ticks(), v.started()
+}
+
+// gapBefore is the number of blank rows before block i: none for the
+// first non-empty block, two after the header, else one.
+func (m *Model) gapBefore(i int) int {
+	if len(m.lines(i)) == 0 {
+		return 0
+	}
+	for j := i - 1; j >= 0; j-- {
+		if len(m.lines(j)) > 0 {
+			if m.blocks[j].kind == blockHeader {
+				return headerGap
+			}
+			return 1
+		}
+	}
+	return 0
+}
+
+// slot is the height of block i including the blank rows before it.
+func (m *Model) slot(i int) int {
+	n := len(m.lines(i))
+	if n == 0 {
+		return 0
+	}
+	return m.gapBefore(i) + n
+}
+
+func (m *Model) slotLine(i, off int) string {
+	g := m.gapBefore(i)
+	if off < g {
+		return ""
+	}
+	return m.lines(i)[off-g]
+}
+
+// ---- viewport ----
+
+// bottomRows collects the last h lines (fewer when the content is short).
+func (m *Model) bottomRows() []string {
+	var rev []string
+	for i := len(m.blocks) - 1; i >= 0 && len(rev) < m.h; i-- {
+		n := m.slot(i)
+		if n == 0 {
+			continue
+		}
+		m.visible = append(m.visible, m.blocks[i].key)
+		for off := n - 1; off >= 0 && len(rev) < m.h; off-- {
+			rev = append(rev, m.slotLine(i, off))
+		}
+	}
+	for a, b := 0, len(rev)-1; a < b; a, b = a+1, b-1 {
+		rev[a], rev[b] = rev[b], rev[a]
+	}
+	return rev
+}
+
+// rowsFrom collects up to h lines starting at p.
+func (m *Model) rowsFrom(p pos) []string {
+	var rows []string
+	for i := p.i; i < len(m.blocks) && len(rows) < m.h; i++ {
+		n := m.slot(i)
+		off := 0
+		if i == p.i {
+			off = p.off
+		}
+		if off >= n {
+			continue
+		}
+		m.visible = append(m.visible, m.blocks[i].key)
+		for ; off < n && len(rows) < m.h; off++ {
+			rows = append(rows, m.slotLine(i, off))
+		}
+	}
+	return rows
+}
+
+// bottomTop is the top line of the bottom-aligned view ({0,0} when the
+// content fits).
+func (m *Model) bottomTop() pos {
+	need := m.h
+	for i := len(m.blocks) - 1; i >= 0; i-- {
+		n := m.slot(i)
+		if n >= need {
+			return pos{i, n - need}
+		}
+		need -= n
+	}
+	return pos{}
+}
+
+// anchorPos resolves the anchor; a vanished block falls back to the block
+// now at its index, a shrunk block to its last line.
+func (m *Model) anchorPos() pos {
+	if len(m.blocks) == 0 {
+		return pos{}
+	}
+	i, ok := m.index[m.anchorKey]
+	off := m.anchorOff
+	if !ok {
+		i = min(max(m.anchorIdx, 0), len(m.blocks)-1)
+		off = 0
+	}
+	if n := m.slot(i); off >= n {
+		off = max(n-1, 0)
+	}
+	return pos{i, off}
+}
+
+// top is the first visible line when scrolled up: the anchor, clamped so
+// the viewport stays full when the anchor is near the end.
+func (m *Model) top() pos {
+	p := m.anchorPos()
+	if bt := m.bottomTop(); bt.before(p) {
+		return bt
+	}
+	return p
+}
+
+func (m *Model) setAnchor(p pos) {
+	m.anchorIdx, m.anchorOff, m.anchorKey = p.i, p.off, ""
+	if p.i >= 0 && p.i < len(m.blocks) {
+		m.anchorKey = m.blocks[p.i].key
+	}
+}
+
+// move moves p by n lines (n < 0 up); past the end gives {len, 0}.
+func (m *Model) move(p pos, n int) pos {
+	i, off := p.i, p.off+n
+	if n >= 0 {
+		for i < len(m.blocks) {
+			s := m.slot(i)
+			if off < s {
+				return pos{i, off}
+			}
+			off -= s
+			i++
+		}
+		return pos{len(m.blocks), 0}
+	}
+	for off < 0 {
+		i--
+		if i < 0 {
+			return pos{}
+		}
+		off += m.slot(i)
+	}
+	return pos{i, off}
+}
+
+// ScrollBy scrolls n lines (n > 0 down). Reaching the bottom re-enables
+// follow; any upward scroll disables it (a transcript that fits the
+// viewport has nothing to scroll and keeps following).
+func (m *Model) ScrollBy(n int) {
+	if n == 0 || m.s == nil || m.h <= 0 {
+		return
+	}
+	bt := m.bottomTop()
+	var p pos
+	switch {
+	case m.follow && n > 0:
+		return
+	case m.follow:
+		if bt == (pos{}) {
+			return
+		}
+		p = bt
+	default:
+		p = m.top()
+	}
+	np := m.move(p, n)
+	if n > 0 && !np.before(bt) {
+		m.Bottom()
+		return
+	}
+	m.follow = false
+	m.setAnchor(np)
+}
+
+// PageUp scrolls up half of the last viewport height.
+func (m *Model) PageUp() { m.ScrollBy(-max(m.h/2, 1)) }
+
+// PageDown scrolls down half of the last viewport height.
+func (m *Model) PageDown() { m.ScrollBy(max(m.h/2, 1)) }
+
+// Top scrolls to the first line.
+func (m *Model) Top() {
+	if m.s != nil && m.h > 0 && m.bottomTop() == (pos{}) {
+		return // everything fits
+	}
+	m.follow = false
+	m.setAnchor(pos{})
+}
+
+// Bottom re-enables follow and clears the new-message count.
+func (m *Model) Bottom() {
+	m.follow = true
+	m.newMsgs = 0
+}
+
+// Following reports whether the view sticks to the bottom.
+func (m *Model) Following() bool { return m.follow }
+
+// NewMessages is the number of durable items that arrived while scrolled up.
+func (m *Model) NewMessages() int { return m.newMsgs }
+
+// Animating reports whether a block drawn by the last View animates: a
+// pending or running tool bullet blinking (full motion), or a running
+// tool's elapsed time.
+func (m *Model) Animating(s *state.Session, o Options) bool {
+	if s == nil || s != m.s {
+		return false
+	}
+	saved := m.o
+	m.o = o.withDefaults()
+	defer func() { m.o = saved }()
+	for _, k := range m.visible {
+		i, ok := m.index[k]
+		if !ok || m.blocks[i].kind != blockItem {
+			continue
+		}
+		if blinks, ticks, _ := m.animation(m.blocks[i].item); blinks || ticks {
+			return true
+		}
+	}
+	return false
+}
+
+// pill draws the scroll pill over the last row: the new-message count
+// centred, or "Jump to bottom" at the right edge.
+func (m *Model) pill(base string) string {
+	g, th, w := m.o.Glyphs, m.o.Theme, m.w
+	var txt string
+	center := m.newMsgs > 0
+	if center {
+		txt = " " + plural(m.newMsgs, "new message") + " (ctrl+End) " + g.Down + " "
+	} else {
+		txt = " Jump to bottom (ctrl+End) " + g.Down
+	}
+	if term.Width(txt) > w {
+		txt = strings.TrimSpace(txt)
+	}
+	txt = term.Truncate(txt, w)
+	ow := term.Width(txt)
+	col := w - ow
+	if center {
+		col = (w - ow) / 2
+	}
+	left := ansi.Truncate(base, col, "")
+	if lw := term.Width(left); lw < col {
+		left += strings.Repeat(" ", col-lw)
+	}
+	right := ""
+	if term.Width(base) > col+ow {
+		right = ansi.TruncateLeft(base, col+ow, "")
+	}
+	return left + th.Render(theme.Suggestion, txt) + right
+}

@@ -1,0 +1,24 @@
+❯ run the slow job                                                              
+
+● Bash(sleep 20 && echo finished)
+  ⎿  Interrupted · What should the agent do instead?
+
+❯ try again                                                                     
+
+  ⎿  Error: provider error: 429 Too Many Requests
+     retry after 30s
+✻ Failed after 12s
+
+❯ never mind                                                                    
+
+  ∴ Thinking (ctrl+o to expand)
+
+  Session resumed after a daemon restart.
+
+  ⎿  Interrupted · What should the agent do instead?
+
+
+
+
+
+

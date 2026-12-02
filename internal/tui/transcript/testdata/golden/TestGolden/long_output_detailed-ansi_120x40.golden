@@ -1,0 +1,40 @@
+\e[48;5;237m❯ print the numbers                                                                                                     \e[m
+
+\e[38;5;246m∴ Thinking…\e[m
+  \e[3;38;5;246mUse seq to print them; the output is long.\e[m
+
+\e[38;5;114m●\e[m \e[1mBash\e[m(seq 1 12)
+  \e[38;5;246m⎿\e[m  1
+     2
+     3
+     4
+     5
+     6
+     7
+     8
+     9
+     10
+     11
+     12
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

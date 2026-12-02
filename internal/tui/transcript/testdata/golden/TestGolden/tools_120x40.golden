@@ -1,0 +1,40 @@
+❯ run the checks, then clean up                                                                                         
+
+● Bash(make test)
+  ⎿  python3 calc.py
+     5 4 16 3.0
+
+● Bash(make fail)
+  ⎿  Error: Exit code 2
+     about to fail
+     make: *** [Makefile:8: fail] Error 3
+
+● Bash(rm scratch.txt)
+  ⎿  Not run · rejected · keep the file
+
+● GitCommit(add mod())
+  ⎿  Waiting for approval…
+
+● Bash(make slow)
+  ⎿  Running… (12s)
+     tick 2
+     tick 3
+     tick 4
+
+● Read(calc.py)
+  ⎿  Waiting…
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
