@@ -1,7 +1,3 @@
-// Package domain holds the sxh domain model: aggregates, value objects
-// and the explicit state machines that govern their lifecycle. Domain
-// packages are independent of infrastructure: they never import storage,
-// transport or provider code.
 package domain
 
 import (

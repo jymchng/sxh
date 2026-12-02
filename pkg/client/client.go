@@ -1,7 +1,3 @@
-// Package client is the official Go SDK for the sxh public protocol. It
-// speaks JSON-RPC 2.0 over Unix sockets, WebSocket and HTTP, supports
-// typed session/turn helpers, durable replay and live subscriptions with
-// cursor tracking. The SDK contains no daemon business logic.
 package client
 
 import (

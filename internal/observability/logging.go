@@ -1,5 +1,3 @@
-// Package observability provides structured logging setup and a small,
-// dependency-free metrics registry used across the daemon.
 package observability
 
 import (

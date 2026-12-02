@@ -1,7 +1,3 @@
-// Package server exposes the sxh public protocol over three transports
-// (Unix socket, HTTP, WebSocket). All transports share one handler
-// registry and DTO set; the protocol is transport independent. Clients
-// are attachments, never owners: disconnecting never terminates sessions.
 package server
 
 import (

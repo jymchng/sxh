@@ -1,6 +1,3 @@
-// Command sxh is the sxh CLI. It is a thin client: every command
-// communicates with the daemon through the public protocol — the CLI
-// contains no execution implementation.
 package main
 
 import (

@@ -1,6 +1,3 @@
-// Package methods defines the public protocol method names and the
-// transport-independent handler registry. All transports (unix socket,
-// HTTP, WebSocket) share the same method definitions and DTOs.
 package methods
 
 import (
