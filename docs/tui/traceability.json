@@ -7,9 +7,15 @@
   },
   "ARCH-07": {
     "status": "partial",
-    "impl": "pkg/client EventStream (dedupe, gap backfill via events.replay, resubscribe); SessionStream (redial with backoff, re-attach same ClientID/role, resubscribe from cursor, client.disconnected/reconnected/backfilled)",
-    "tests": "pkg/client: TestSessionStreamSurvivesDaemonRestart, TestSessionStreamReconnectsResubscribesAndBackfills, TestSessionStreamFillsSequenceGapFromReplay, TestSessionStreamStopsOnPermanentReconnectError, TestStreamBackfillsGapsViaReplay",
-    "notes": "SDK side done. The TUI uses its own reconnect loop (internal/tui/daemonlink) over the plain client; TUI side pending (TUI team)."
+    "impl": "pkg/client EventStream (dedupe, gap backfill via events.replay, resubscribe); SessionStream (redial with backoff, re-attach same ClientID/role, resubscribe from cursor, client.disconnected/reconnected/backfilled); session.snapshot (cursor read first, BE-B)",
+    "tests": "pkg/client: TestSessionStreamSurvivesDaemonRestart, TestSessionStreamReconnectsResubscribesAndBackfills, TestSessionStreamFillsSequenceGapFromReplay, TestSessionStreamStopsOnPermanentReconnectError, TestStreamBackfillsGapsViaReplay; internal/history: TestL3LongHistoryResume (2000+ events over the Unix socket after a restart), TestL3SnapshotRestoreAfterRestart",
+    "notes": "SDK side done; daemon resume snapshot done (BE-B). The TUI uses its own reconnect loop (internal/tui/daemonlink) over the plain client; TUI side pending (TUI team)."
+  },
+  "ARCH-08": {
+    "status": "partial",
+    "impl": "turn.steer and session.compact take idempotency_key (actor-scoped idempotency)",
+    "tests": "internal/history (L3, daemontest over the Unix socket): TestL3SteerDrainedAfterToolResults (repeated key returns the first input_id)",
+    "notes": "BE-B methods: turn.steer and session.compact are idempotent by key. Rewind, fork and side queries are not keyed (rewind is refused while busy and a repeated rewind finds nothing more to hide). TUI side pending (TUI team)."
   },
   "CMD-05": {
     "status": "partial",
@@ -41,17 +47,65 @@
     "status": "partial",
     "tests": "internal/interactions/l3_test.go:TestL3PlanApprovalRoundTrip"
   },
+  "CMD-11": {
+    "status": "partial",
+    "impl": "session.compact (internal/history/compact.go, routes_history.go)",
+    "tests": "internal/history (L3, daemontest over the Unix socket): TestL3CompactionRoundTrip; internal/history: TestSummarize, TestViewFullCompactionStartsFromLatest",
+    "notes": "Daemon side done (compaction turn, instructions, ranged scopes). TUI side pending (TUI team)."
+  },
+  "CMD-13": {
+    "status": "partial",
+    "impl": "session.context (internal/history/context.go); agent.Loop.Preview with labelled sections",
+    "tests": "internal/history (L3, daemontest over the Unix socket): TestL3CompactionRoundTrip (context report); internal/runtime/agent: TestPreviewAttributesSections; internal/history: TestEstimates",
+    "notes": "Daemon side done; per-category figures are estimates (4 bytes/token) and labelled so, last_input_tokens is real. TUI side pending (TUI team)."
+  },
   "CMD-14": {
     "status": "partial",
     "impl": "session.usage, runtime.usage",
     "tests": "internal/usage: TestUsageRecordedCostAndSessionTotals, TestSessionUsageIncludesChildren",
     "notes": "Daemon side done (see SESS-13). TUI side pending (TUI team)."
   },
+  "CMD-15": {
+    "status": "partial",
+    "impl": "session.checkpoints, session.rewind, session.unrewind",
+    "tests": "internal/history (L3, daemontest over the Unix socket): TestL3RewindAndFork, TestL3SnapshotRestoreAfterRestart; internal/history: TestBuildCheckpoints",
+    "notes": "Daemon side done. TUI side pending (TUI team)."
+  },
+  "CMD-16": {
+    "status": "partial",
+    "impl": "session.fork (internal/history/rewind.go)",
+    "tests": "internal/history (L3, daemontest over the Unix socket): TestL3RewindAndFork",
+    "notes": "Daemon side done (fork at a turn or whole, session.forked in both sessions). TUI side pending (TUI team)."
+  },
+  "CMD-17": {
+    "status": "partial",
+    "impl": "session.fork then turn.submit on the new session",
+    "tests": "internal/history (L3, daemontest over the Unix socket): TestL3RewindAndFork",
+    "notes": "Daemon primitives exist; starting the fork with a prompt in the background is a TUI composition of session.fork + turn.submit. TUI side pending (TUI team)."
+  },
+  "CMD-19": {
+    "status": "partial",
+    "impl": "session.update {name}; session.updated carries name (and metadata on rename)",
+    "tests": "internal/history (L3, daemontest over the Unix socket): TestL3RenameBroadcast",
+    "notes": "Rename reaches every client. Gap: no daemon method generates a name when /rename has no argument (remaining work: a one-shot model call like session.side_query). TUI side pending (TUI team)."
+  },
+  "CMD-20": {
+    "status": "partial",
+    "impl": "session.export {format: text|markdown|jsonl}",
+    "tests": "internal/history (L3, daemontest over the Unix socket): TestL3ObserverDenied (export as observer); internal/history: TestExportFormats",
+    "notes": "Daemon renders the visible conversation; writing a file or the clipboard is the TUI's. TUI side pending (TUI team)."
+  },
   "CMD-22": {
     "impl": "workspace.git_diff (internal/workspace/git_status.go)",
     "notes": "Daemon side done for the working-tree source: per-file +/- counts, untracked files as additions with content, binary and truncation marked, non-git reason. Per-turn sources (T1, T2, ...) are not provided by this area (needs per-turn snapshots). TUI side pending (TUI team).",
     "status": "partial",
     "tests": "internal/workspace: TestDiffTrackedUntrackedAndBinary, TestDiffTruncation, TestStatusAndDiffOutsideRepository; internal/server: TestWorkspaceGitStatusAndDiff"
+  },
+  "CMD-26": {
+    "status": "partial",
+    "impl": "session.side_query, session.side_query.cancel; ephemeral side_query.delta; concurrent route dispatch",
+    "tests": "internal/history (L3, daemontest over the Unix socket): TestL3SideQueryNotPersisted",
+    "notes": "Daemon side done: not stored, no durable event, cancellable, does not block the connection. Gap: side-query usage is returned to the caller but not recorded in usage totals. TUI side pending (TUI team)."
   },
   "CMD-34": {
     "impl": "output_style.list; session.configure key output_style (validator in internal/application/workspace.go)",
@@ -118,6 +172,24 @@
     "notes": "Daemon side done: no approval, runs in the workspace with the parent environment, streams process.output, persists a user_shell item that the next model call sees as <bash-input>/<bash-stdout>/<bash-stderr>. The daemon does not start a turn by itself: the client submits the follow-up turn. TUI side pending (TUI team).",
     "status": "partial",
     "tests": "internal/server: TestSessionShellItemHistoryAndAuthorization, TestSessionShellWhileTurnActiveIsDeferredToTurnEnd, TestSessionShellDeferredItemSurvivesRestart"
+  },
+  "COMP-29": {
+    "status": "partial",
+    "impl": "steering leftovers become one QUEUED turn (metadata steered_from, input_ids); turn.queue.remove returns its input",
+    "tests": "internal/history (L3, daemontest over the Unix socket): TestL3SteerDrainedAfterToolResults (late steer queued), TestL3SessionSnapshotWhileBusy (queued_turns, pending_steers)",
+    "notes": "Daemon side done. TUI side pending (TUI team)."
+  },
+  "COMP-30": {
+    "status": "partial",
+    "impl": "turn.steer; core AtToolRoundBoundary hook (internal/application/steer.go); pending_inputs (migration 0007); turn.steer_accepted, turn.steered",
+    "tests": "internal/history (L3, daemontest over the Unix socket): TestL3SteerDrainedAfterToolResults, TestL3SessionSnapshotWhileBusy; internal/runtime/agent: TestAtToolRoundBoundaryOrderAndPlacement",
+    "notes": "Daemon side done: input is injected after the round's tool results, before the next model call; a turn that already ended turns it into a queued turn; restart recovery converts leftovers. TUI side pending (TUI team)."
+  },
+  "COMP-31": {
+    "status": "partial",
+    "impl": "turn.submit {queue:true} (core) plus turn.steer delivery at tool-round boundaries",
+    "tests": "internal/history (L3, daemontest over the Unix socket): TestL3SteerDrainedAfterToolResults; internal/runtime/agent: TestAtToolRoundBoundaryOrderAndPlacement",
+    "notes": "Daemon side done. TUI side pending (TUI team)."
   },
   "EXT-01": {
     "impl": "internal/hooks; internal/extensions/module/hooks.go",
@@ -527,17 +599,107 @@
     "status": "partial",
     "tests": "internal/tools/builtin: TestNormalizeTodos, TestTodoWriteTool; internal/server: TestTodoWriteValidationEventAndRestart"
   },
+  "REND-05": {
+    "status": "partial",
+    "impl": "message.delta {item_id, kind: text, index, attempt}; agent.thinking kind thinking",
+    "tests": "internal/runtime/agent: TestToolStartedAndToolResultShape, TestToolStartedAtStreamTime",
+    "notes": "Daemon side done. TUI side pending (TUI team)."
+  },
+  "REND-07": {
+    "status": "partial",
+    "impl": "tool_result {output string, truncated, full_size, artifact}; artifact.get paging",
+    "tests": "internal/history (L3, daemontest over the Unix socket): TestL3ToolOutputArtifact; internal/runtime/agent: TestOversizedOutputCarriesArtifact",
+    "notes": "Daemon side done. TUI side pending (TUI team)."
+  },
+  "REND-10": {
+    "status": "partial",
+    "impl": "tool.output (per-stream offsets), tool.output_tail with streams, snapshot tool_tails",
+    "tests": "internal/history (L3, daemontest over the Unix socket): TestL3SessionSnapshotWhileBusy (tail); internal/history: TestTailStore",
+    "notes": "Daemon side done (tails are an in-memory cache; after a restart only tool_result remains). TUI side pending (TUI team)."
+  },
+  "REND-11": {
+    "status": "partial",
+    "impl": "agent.thinking {kind: thinking}",
+    "tests": "internal/runtime/agent: TestToolStartedAndToolResultShape",
+    "notes": "Reasoning deltas stream; summaries are whatever the provider streams. TUI side pending (TUI team)."
+  },
   "REND-14": {
     "status": "partial",
-    "impl": "usage.recorded after each model call (input/output tokens, duration_ms, session_totals)",
-    "tests": "internal/usage: TestUsageRecordedCostAndSessionTotals",
-    "notes": "Daemon side: token counts are reported per completed model call, not live while a response streams, so a running call's token count is unknown until usage.recorded arrives. Activity labels are other areas. TUI side pending (TUI team)."
+    "impl": "usage.recorded after each model call (input/output tokens, duration_ms, session_totals); tool.started (stream time, BE-B), session.compacting (BE-B)",
+    "tests": "internal/usage: TestUsageRecordedCostAndSessionTotals; internal/runtime/agent: TestToolStartedAtStreamTime",
+    "notes": "Daemon side: token counts are reported per completed model call, not live while a response streams, so a running call's token count is unknown until usage.recorded arrives. tool.started announces running tools while the response streams; session.compacting marks automatic compaction. TUI side pending (TUI team)."
+  },
+  "REND-20": {
+    "status": "partial",
+    "impl": "session.changes {diff} (per-turn sources from file snapshots)",
+    "tests": "internal/history (L3, daemontest over the Unix socket): TestL3RewindAndFork, TestL3SnapshotRestoreAfterRestart; internal/history: TestBuildChanges, TestUnifiedDiff",
+    "notes": "Daemon side done for per-turn sources (complements workspace.git_diff). TUI side pending (TUI team)."
+  },
+  "SESS-01": {
+    "status": "partial",
+    "impl": "session.snapshot (cursor first), durable steering inputs, compaction and snapshots survive restart",
+    "tests": "internal/history (L3, daemontest over the Unix socket): TestL3SnapshotRestoreAfterRestart, TestL3CompactionRoundTrip (restart), TestL3LongHistoryResume",
+    "notes": "Daemon side done for the BE-B state. TUI side pending (TUI team)."
+  },
+  "SESS-05": {
+    "status": "partial",
+    "impl": "session.fork (whole conversation when at_turn_id is absent)",
+    "tests": "internal/history (L3, daemontest over the Unix socket): TestL3RewindAndFork",
+    "notes": "Daemon side done. TUI side pending (TUI team)."
+  },
+  "SESS-06": {
+    "status": "partial",
+    "impl": "session.rewind {position: before} returns the prompt; rewound items leave the model context, conversation.list and export",
+    "tests": "internal/history (L3, daemontest over the Unix socket): TestL3RewindAndFork",
+    "notes": "Daemon side done (soft-hide with session.unrewind). TUI side pending (TUI team)."
+  },
+  "SESS-07": {
+    "status": "partial",
+    "impl": "session.checkpoints (prompt or file changes per row, files_changed, unrestorable)",
+    "tests": "internal/history (L3, daemontest over the Unix socket): TestL3RewindAndFork; internal/history: TestBuildCheckpoints",
+    "notes": "Daemon side done. TUI side pending (TUI team)."
+  },
+  "SESS-08": {
+    "status": "done",
+    "impl": "file pre-image snapshots (internal/history/snapshots.go, capture.go; migration 0006), restore through os.Root with conflict detection and force",
+    "tests": "internal/history (L3, daemontest over the Unix socket): TestL3RewindAndFork, TestL3SnapshotRestoreAfterRestart, TestL3SessionDeleteRemovesHistoryRows; internal/history: TestCaptureAndRestoreRoundTrip, TestRestoreConflictAndForce, TestRestoreIsSymlinkSafe, TestRestoreDetectsCorruptSnapshot, TestCaptureSkipsAndLimits",
+    "notes": "Shell side effects are listed as not_restorable, never undone."
+  },
+  "SESS-09": {
+    "status": "partial",
+    "impl": "session.compact {from_turn_id | up_to_turn_id}",
+    "tests": "internal/history (L3, daemontest over the Unix socket): TestL3CompactionRoundTrip; internal/history: TestViewRangedCompactions",
+    "notes": "Daemon side done. TUI side pending (TUI team)."
+  },
+  "SESS-10": {
+    "status": "partial",
+    "impl": "auto-compaction in BeforeModelCall (calibrated by provider usage); history.auto_compact, auto_compact_ratio; session key auto_compact",
+    "tests": "internal/history (L3, daemontest over the Unix socket): TestL3AutoCompactionFromUsage",
+    "notes": "Daemon side done. Gap: the ratio is daemon-wide (no per-session threshold key); remaining work: a session key for the ratio. TUI side pending (TUI team)."
+  },
+  "SESS-11": {
+    "status": "partial",
+    "impl": "session.compact; compaction turn (turn.started kind compaction); session.compacting for automatic runs",
+    "tests": "internal/history (L3, daemontest over the Unix socket): TestL3CompactionRoundTrip",
+    "notes": "Daemon side done. TUI side pending (TUI team)."
+  },
+  "SESS-12": {
+    "status": "partial",
+    "impl": "session.context breakdown (system, instructions, memory, tools, messages, compaction_summary), window from catalog/config/default",
+    "tests": "internal/history (L3, daemontest over the Unix socket): TestL3CompactionRoundTrip; internal/runtime/agent: TestPreviewAttributesSections",
+    "notes": "Daemon side done; the grid is the TUI's. TUI side pending (TUI team)."
   },
   "SESS-13": {
     "status": "partial",
     "impl": "session.usage {session_id, include_children} -> {totals, by_model, by_turn, wall_ms, api_ms, lines_added?, lines_removed?, lines_partial, children}; usage_records + usage_line_changes (0008)",
     "tests": "internal/usage: TestUsageRecordedCostAndSessionTotals, TestLineCountsFromEdits, TestSessionUsageIncludesChildren; internal/usage: TestSessionReport, TestRuntimeReport, TestLineDelta; internal/storage/sqlite (migrations)",
     "notes": "Daemon side: cost (priced flag; unpriced never free), API vs wall time, lines from edit_file (write_file and shell edits are flagged lines_partial, not counted), per-model input/output/cache tokens, per-turn rows, child-session roll-up (forks excluded). Gaps: attribution by skill and MCP server (needs those areas to tag calls); cache warmth/TTL and last-activity time are not reported. TUI side pending (TUI team)."
+  },
+  "SESS-17": {
+    "status": "partial",
+    "impl": "session.context estimated_tokens and window",
+    "tests": "internal/history (L3, daemontest over the Unix socket): TestL3CompactionRoundTrip",
+    "notes": "The daemon provides the context estimate; a cost estimate before the first turn is not computed here. TUI side pending (TUI team)."
   },
   "STANCE-08": {
     "impl": "workspace.git_diff synthesises untracked files as additions (untracked: true)",
@@ -568,5 +730,11 @@
     "notes": "The mode cycle is client-side. daemon side done (BE-A); TUI rendering pending (TUI-3).",
     "status": "partial",
     "tests": "internal/permissions/l3_test.go:TestL3BypassNeedsAdminAndProtectedPathsAsk, TestL3ApprovalAuthorizationByRole"
+  },
+  "STANCE-13": {
+    "status": "partial",
+    "impl": "session.checkpoints excludes compaction turns, queued turns and turns without a prompt or changes",
+    "tests": "internal/history: TestBuildCheckpoints",
+    "notes": "Daemon builds the list; rendering is the TUI's."
   }
 }
