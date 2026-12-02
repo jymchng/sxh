@@ -89,6 +89,15 @@ func FromTurn(t *turn.Turn) *Turn {
 	}
 }
 
+// FromTurns converts a list of turns.
+func FromTurns(list []*turn.Turn) []*Turn {
+	out := make([]*Turn, 0, len(list))
+	for _, t := range list {
+		out = append(out, FromTurn(t))
+	}
+	return out
+}
+
 // Item is the public conversation item.
 type Item struct {
 	ID        string          `json:"id"`

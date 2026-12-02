@@ -316,4 +316,3 @@ func TestRestartCancelsOrphanedApprovals(t *testing.T) {
 		t.Fatalf("cancel interrupted turn: %v %+v", err, c)
 	}
 }
-
