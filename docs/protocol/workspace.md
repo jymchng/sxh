@@ -11,7 +11,7 @@ Conventions used below:
 - **Role** is the minimum attachment role on the target session. `observer`
   methods are reads and need no attachment. `controller` methods need an
   attachment with at least that role; without one the call fails with
-  `-32001 unauthorized`, with a lower role with `-32003 denied`.
+  `-32000 unauthorized`, with a lower role with `-32004 denied`.
 - Paths in results are relative to the session's primary workspace root and
   slash-separated. Paths inside an additional root are absolute. Either form
   can be passed back to the file tools.
@@ -90,7 +90,7 @@ path length, then path.
 Confinement: only the session's roots are listed. Symbolic links are never
 followed out of a root.
 
-Errors: `-32602` for an invalid cursor or an oversized query; `-32004` for an
+Errors: `-32602` for an invalid cursor or an oversized query; `-32001` (not found) for an
 unknown session.
 
 ## Git
@@ -207,7 +207,7 @@ Result: `{"primary": "…", "roots": ["…"], "added": "/home/u/shared-lib"}`
 (`added` is absent for a no-op).
 
 Errors: `-32602` for a relative, missing or non-directory path or when the
-limit is reached; `-32005` when the session is archived or deleted.
+limit is reached; `-32002` (conflict) when the session is archived or deleted.
 
 ### `session.remove_dir`
 
@@ -215,7 +215,7 @@ Role: controller. Params: `{session_id, path}`. Removes an additional root.
 The primary root cannot be removed.
 
 Result: `{"primary": "…", "roots": [], "removed": "/home/u/shared-lib"}`.
-Errors: `-32004` when `path` is not an additional root.
+Errors: `-32001` (not found) when `path` is not an additional root.
 
 ### Event `workspace.roots_changed` (durable)
 
@@ -316,7 +316,7 @@ before the turn ends, the item is written during shutdown; after a crash it
 is lost (the command itself has run).
 
 Errors: `-32602` for an empty or oversized command or an invalid timeout;
-`-32005` when the session is archived, deleted or paused.
+`-32002` (conflict) when the session is archived, deleted or paused.
 
 ## Instruction files
 

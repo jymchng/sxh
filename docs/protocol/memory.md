@@ -105,7 +105,7 @@ Role: controller. Params:
 |---|---|---|
 | `session_id`, `scope`, `path` | string | required |
 | `content` | string | the whole new file content |
-| `create_only` | bool | fail with `-32005` when the file exists |
+| `create_only` | bool | fail with `-32002` (conflict) when the file exists |
 
 Result: `{"entry": {scope, path, bytes, modified_at}, "created": true}`.
 The write is atomic (temporary file plus rename).
@@ -132,9 +132,9 @@ prefer tabs", "entry": {…}}`.
 | Code | When |
 |---|---|
 | `-32602` invalid params | unknown scope, invalid path, content too large or not text, empty note, file limit reached |
-| `-32004` not found | the file or the session does not exist |
-| `-32005` conflict | `create_only` and the file exists; the path is a directory |
-| `-32001` / `-32003` | missing attachment / insufficient role for `put`, `delete`, `remember` |
+| `-32001` not found | the file or the session does not exist |
+| `-32002` conflict | `create_only` and the file exists; the path is a directory |
+| `-32000` unauthorized / `-32004` denied | missing attachment / insufficient role for `put`, `delete`, `remember` |
 | `-32601` method not found | `memory.disabled` is set |
 
 ## Event `memory.updated` (durable)
