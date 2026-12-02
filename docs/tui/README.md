@@ -31,7 +31,12 @@ The socket comes from the first of these that is set:
 
 If none is set and only the data dir was moved, it is `<data_dir>/sxh.sock`. Client settings live in
 `$XDG_CONFIG_HOME/sxh/tui.json` (`theme`, `motion`, `clock`,
-`spinnerVerbs`, `screenReader`, `autostart`, `mouse`, `title`, `socket`). Key overrides go in
+`spinnerVerbs`, `screenReader`, `autostart`, `mouse`, `title`, `socket`, `verbose`,
+`footerStatus`, `statusLine`). `/config`, `/theme` and `/statusline` edit it in place
+(atomic writes, unknown keys kept); `/doctor` reports invalid keys. Custom themes are
+`$XDG_CONFIG_HOME/sxh/themes/<name>.json`. `statusLine {type: "command", command, padding,
+refreshInterval}` runs a shell command with the session as JSON on stdin; its first output
+line replaces the right side of the footer. Key overrides go in
 `$XDG_CONFIG_HOME/sxh/keybindings.json`.
 
 ## Packages
@@ -81,7 +86,12 @@ be added in parallel without editing a shared file.
   feature's own commands return.
 - **Status segment:** `statusline.RegisterSegment(Segment{Name, Priority, Right, Render})`
   and `RegisterWarning`. Lower priorities are dropped first when the row is
-  narrow.
+  narrow. `statusline.RegisterRightOverride` replaces the whole right side
+  (the status line command).
+- **Session change:** `app.RegisterChangeHook(func(m *Model, ch state.Change) tea.Cmd)`
+  runs after daemon events changed the mirror.
+- **Settings tab:** `app.RegisterConfigTab(name, order, build)` adds a tab to
+  `/config` (the Config tab has order 20); `Model.OpenConfig(tab)` opens one.
 - **Transcript:** `transcript.RegisterItemRenderer(itemType, fn)` and
   `transcript.RegisterTool(name, ToolRenderer{Title, Arg, Body})`, with one
   file per tool.

@@ -1,0 +1,20 @@
+ ▀▀▄   █   █▀▀▄  ~/src/calc
+▀▀▀  ▄▀ ▀▄ ▀  ▀
+────────────────────────────────────────────────────────────
+  Settings   Config
+
+  ╭────────────────────────────────────────────────────────╮
+  │ ⌕ Search settings…                                     │
+  ╰────────────────────────────────────────────────────────╯
+    Theme            dark
+  ❯ Motion           full
+    Verbose output   off
+    Time format      12h
+    Spinner verbs    whimsical
+    Mouse            off
+    Terminal title   off
+    Footer status    on
+
+  tui.json "motion" · spinner and shimmer animation
+
+  ←/→ to adjust · Esc to close

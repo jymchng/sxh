@@ -305,7 +305,7 @@ func run(args []string) int {
 		Header: header, HistoryPath: filepath.Join(stateHome(), "sxh", "history.jsonl"),
 		Workspace: workspace, Version: version.String(), Socket: socket,
 		PlainVerbs: tc.SpinnerVerbs == "plain", Clock24: tc.Clock == "24h",
-		Title: tc.Title == nil || *tc.Title, Inbox: inbox,
+		Title: tc.Title == nil || *tc.Title, ConfigDir: cfgDir, Inbox: inbox,
 	}, tea.WithContext(context.Background()))
 	if info.Err != nil && !errors.Is(info.Err, tea.ErrInterrupted) {
 		writeCrash(info.Err)

@@ -12,7 +12,10 @@ import (
 )
 
 // tuiConfig is $XDG_CONFIG_HOME/sxh/tui.json (D21). Every field is
-// optional; flags override it.
+// optional; flags override it. The app reads three more keys from the
+// same file itself (app.Options.ConfigDir): "verbose", "footerStatus" and
+// "statusLine" {type, command, padding, refreshInterval}; /config, /theme
+// and /statusline write the file, keeping keys they do not know.
 type tuiConfig struct {
 	Theme        string `json:"theme"`
 	Motion       string `json:"motion"`       // full | reduced | off
