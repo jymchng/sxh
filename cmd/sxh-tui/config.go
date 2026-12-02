@@ -1,0 +1,107 @@
+package main
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"github.com/sxh-io/sxh/internal/config"
+)
+
+// tuiConfig is $XDG_CONFIG_HOME/sxh/tui.json (D21). Every field is
+// optional; flags override it.
+type tuiConfig struct {
+	Theme        string `json:"theme"`
+	Motion       string `json:"motion"`       // full | reduced | off
+	Clock        string `json:"clock"`        // 12h | 24h
+	SpinnerVerbs string `json:"spinnerVerbs"` // whimsical | plain
+	ScreenReader bool   `json:"screenReader"`
+	Autostart    *bool  `json:"autostart"`
+	Mouse        *bool  `json:"mouse"`
+	Title        *bool  `json:"title"`
+	Socket       string `json:"socket"`
+}
+
+func configHome() string {
+	if d := os.Getenv("XDG_CONFIG_HOME"); d != "" {
+		return d
+	}
+	home, _ := os.UserHomeDir()
+	return filepath.Join(home, ".config")
+}
+
+func stateHome() string {
+	if d := os.Getenv("XDG_STATE_HOME"); d != "" {
+		return d
+	}
+	home, _ := os.UserHomeDir()
+	return filepath.Join(home, ".local", "state")
+}
+
+// sxhConfigDir is $XDG_CONFIG_HOME/sxh.
+func sxhConfigDir() string { return filepath.Join(configHome(), "sxh") }
+
+// loadTUIConfig reads tui.json; a missing file is not an error. A broken
+// file is reported as a warning and ignored.
+func loadTUIConfig(path string) (tuiConfig, error) {
+	var c tuiConfig
+	raw, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return c, nil
+	}
+	if err != nil {
+		return c, err
+	}
+	if err := json.Unmarshal(raw, &c); err != nil {
+		return tuiConfig{}, fmt.Errorf("%s: %w", path, err)
+	}
+	return c, nil
+}
+
+// daemonPaths resolves the socket and data dir the way sxh and sxhd do:
+// defaults, then the daemon config file (--config or SXH_CONFIG), then
+// SXH_* environment, then --socket. SXH_DATA_DIR without SXH_SOCKET_PATH
+// moves the socket into the data dir (audit B12: the daemon's own config
+// keeps the default socket, so sxh-tui passes -socket when it autostarts).
+func daemonPaths(cfgPath, socketFlag string) (socket, dataDir string, err error) {
+	if cfgPath == "" {
+		cfgPath = os.Getenv("SXH_CONFIG")
+	}
+	def := config.Default()
+	cfg, lerr := config.Load(cfgPath, nil)
+	if lerr != nil {
+		// The daemon's config may be invalid for unrelated reasons; the TUI
+		// only needs paths, so fall back to defaults plus environment.
+		fallback := def // a copy: def stays the reference for the B12 check
+		cfg = &fallback
+		if v := os.Getenv("SXH_DATA_DIR"); v != "" {
+			cfg.DataDir = v
+		}
+		if v := os.Getenv("SXH_SOCKET_PATH"); v != "" {
+			cfg.Socket.Path = v
+		}
+		if cfgPath != "" {
+			err = lerr
+		}
+	}
+	socket, dataDir = cfg.Socket.Path, cfg.DataDir
+	if os.Getenv("SXH_SOCKET_PATH") == "" && socket == def.Socket.Path && dataDir != def.DataDir {
+		socket = filepath.Join(dataDir, "sxh.sock")
+	}
+	if socketFlag != "" {
+		socket = socketFlag
+	}
+	return socket, dataDir, err
+}
+
+func expandHome(p string) string {
+	if strings.HasPrefix(p, "~/") {
+		if home, err := os.UserHomeDir(); err == nil {
+			return filepath.Join(home, p[2:])
+		}
+	}
+	return p
+}

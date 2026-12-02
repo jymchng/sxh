@@ -1,0 +1,169 @@
+package main
+
+import (
+	"bufio"
+	"context"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/sxh-io/sxh/internal/tui/anim"
+	"github.com/sxh-io/sxh/internal/tui/daemonlink"
+	"github.com/sxh-io/sxh/internal/tui/state"
+	"github.com/sxh-io/sxh/internal/tui/term"
+)
+
+// selection is the session the user asked for on the command line.
+type selection struct {
+	cont      bool   // -c: latest non-archived session of the workspace
+	resume    bool   // -r given
+	id        string // -r <id>
+	name      string // -n: name for a new session
+	workspace string
+}
+
+// selectSession resolves the session id: a new one by default, -c the
+// latest session for the workspace, -r <id> that session, -r alone a
+// numbered picker on stdin/stderr. It returns an exit code with errors.
+func selectSession(ctx context.Context, link daemonlink.Link, sel selection, in io.Reader, out io.Writer) (string, int, error) {
+	switch {
+	case sel.resume && sel.id != "":
+		s, err := findSession(ctx, link, sel.id)
+		if err != nil {
+			return "", exitNotFound, err
+		}
+		return s.ID, exitOK, nil
+	case sel.resume:
+		list, err := workspaceSessions(ctx, link, sel.workspace)
+		if err != nil {
+			return "", exitError, err
+		}
+		if len(list) == 0 {
+			return "", exitNotFound, fmt.Errorf("no sessions for %s", sel.workspace)
+		}
+		s, err := pick(list, in, out)
+		if err != nil {
+			return "", exitError, err
+		}
+		return s.ID, exitOK, nil
+	case sel.cont:
+		list, err := workspaceSessions(ctx, link, sel.workspace)
+		if err != nil {
+			return "", exitError, err
+		}
+		if len(list) == 0 {
+			return "", exitNotFound, fmt.Errorf("no session to continue in %s (start one with sxh-tui)", sel.workspace)
+		}
+		return list[0].ID, exitOK, nil
+	}
+	s, err := link.CreateSession(ctx, sel.name, sel.workspace, "tui-new-"+strconv.FormatInt(time.Now().UnixNano(), 36))
+	if err != nil {
+		return "", exitError, fmt.Errorf("create session: %w", err)
+	}
+	return s.ID, exitOK, nil
+}
+
+// findSession accepts a full id or a unique prefix.
+func findSession(ctx context.Context, link daemonlink.Link, id string) (state.SessionInfo, error) {
+	if s, err := link.Session(ctx, id); err == nil {
+		return s, nil
+	}
+	all, err := link.Sessions(ctx, daemonlink.SessionFilter{Limit: 1000})
+	if err != nil {
+		return state.SessionInfo{}, err
+	}
+	var hits []state.SessionInfo
+	for _, s := range all {
+		if strings.HasPrefix(s.ID, id) || s.Name == id {
+			hits = append(hits, s)
+		}
+	}
+	switch len(hits) {
+	case 1:
+		return hits[0], nil
+	case 0:
+		return state.SessionInfo{}, fmt.Errorf("session %s not found", id)
+	}
+	return state.SessionInfo{}, fmt.Errorf("session %s is ambiguous (%d matches)", id, len(hits))
+}
+
+// workspaceSessions lists non-archived sessions of the workspace, newest
+// first.
+func workspaceSessions(ctx context.Context, link daemonlink.Link, ws string) ([]state.SessionInfo, error) {
+	all, err := link.Sessions(ctx, daemonlink.SessionFilter{Limit: 1000})
+	if err != nil {
+		return nil, err
+	}
+	clean := filepath.Clean(ws)
+	var out []state.SessionInfo
+	for _, s := range all {
+		if strings.EqualFold(s.Status, "ARCHIVED") || filepath.Clean(s.WorkspacePath) != clean {
+			continue
+		}
+		out = append(out, s)
+	}
+	sort.SliceStable(out, func(i, j int) bool { return out[i].UpdatedAt.After(out[j].UpdatedAt) })
+	return out, nil
+}
+
+// pick is the simple numbered picker for `-r` without an id.
+func pick(list []state.SessionInfo, in io.Reader, out io.Writer) (state.SessionInfo, error) {
+	const maxShown = 20
+	fmt.Fprintln(out, "Resume a session:")
+	n := min(len(list), maxShown)
+	for i := 0; i < n; i++ {
+		s := list[i]
+		name := term.Sanitize(s.Name, term.Inline)
+		if name == "" {
+			name = "(unnamed)"
+		}
+		fmt.Fprintf(out, "  %2d. %-24s %s · %s · %s\n", i+1, term.Truncate(name, 24), s.ID,
+			strings.ToLower(s.Status), anim.FormatClock(s.UpdatedAt.Local(), false))
+	}
+	if len(list) > n {
+		fmt.Fprintf(out, "  … %d older sessions (use sxh-tui --resume <id>)\n", len(list)-n)
+	}
+	fmt.Fprintf(out, "Number (1-%d, Enter for 1): ", n)
+	line, err := bufio.NewReader(in).ReadString('\n')
+	if err != nil && line == "" {
+		return state.SessionInfo{}, fmt.Errorf("no session chosen")
+	}
+	line = strings.TrimSpace(line)
+	if line == "" {
+		return list[0], nil
+	}
+	k, err := strconv.Atoi(line)
+	if err != nil || k < 1 || k > n {
+		return state.SessionInfo{}, fmt.Errorf("invalid choice %q", line)
+	}
+	return list[k-1], nil
+}
+
+// applySessionFlags applies --model, --permission-mode and -n on an
+// existing session where the daemon supports it; otherwise it warns.
+func applySessionFlags(ctx context.Context, link daemonlink.Link, caps daemonlink.Capabilities, sid string, o *options) {
+	changes := map[string]any{}
+	if o.model != "" {
+		changes["model"] = o.model
+	}
+	if o.permMode != "" {
+		changes["permission_mode"] = o.permMode
+	}
+	if len(changes) > 0 {
+		if !caps.Gate(daemonlink.GateSessionConfigure) {
+			fmt.Fprintln(os.Stderr, "sxh-tui: warning: --model/--permission-mode need sxhd support (session.configure); ignored")
+		} else if _, err := link.Configure(ctx, sid, changes); err != nil {
+			fmt.Fprintln(os.Stderr, "sxh-tui: warning: session.configure:", err)
+		}
+	}
+	if o.name != "" && (o.cont || o.resume.set) {
+		if err := link.Call(ctx, "session.update", map[string]any{"session_id": sid, "name": o.name}, nil); err != nil {
+			fmt.Fprintln(os.Stderr, "sxh-tui: warning: rename:", err)
+		}
+	}
+}
