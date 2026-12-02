@@ -1,21 +1,3 @@
-// Package fake provides the deterministic fake provider used by tests and
-// offline development. No randomness, no network, no keys.
-//
-// Two scripting styles coexist:
-//
-//   - the legacy FIFO queue (New(model, steps...), SetSteps): one step per
-//     CreateResponse call, in order. While non-empty it always wins.
-//   - declarative scripts (SetScript, SetScriptPath, ParseScript): rules
-//     matched against the request (turn input, system prompt, model) with
-//     a stateless step index derived from the request itself, so parallel
-//     sessions, subagents and compaction calls select their own steps
-//     deterministically. Scripts load from JSON (config script_path or
-//     the SXH_FAKE_SCRIPT environment variable for daemons) and reload
-//     when the file changes.
-//
-// Streams are produced lazily: delays and gates honour ctx, so tests can
-// freeze a stream mid-flight (Hold/WaitHeld/Release) and cancellation
-// reaches the provider.
 package fake
 
 import (

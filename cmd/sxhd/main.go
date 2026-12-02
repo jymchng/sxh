@@ -1,7 +1,3 @@
-// Command sxhd runs the sxh daemon: control plane, actors, workers and
-// the public protocol transports. It runs as a single instance per
-// database and shuts down gracefully on SIGINT, SIGTERM and
-// runtime.shutdown.
 package main
 
 import (

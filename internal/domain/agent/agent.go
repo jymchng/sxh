@@ -1,9 +1,3 @@
-// Package agent holds shared agent-execution domain constants: the loop
-// stage labels recorded in checkpoints and the streaming phase names used
-// by ephemeral progress events. The agent loop itself lives in
-// internal/runtime/agent; this package keeps those identifiers dependency
-// free so storage and protocol code can reference them without pulling in
-// the runtime.
 package agent
 
 // LoopStage labels the agent loop stage captured by a checkpoint.
