@@ -1,0 +1,282 @@
+package procs
+
+import (
+	"bytes"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"strconv"
+	"strings"
+	"sync"
+)
+
+// ringLog is the size-capped on-disk log of one process. Offsets are
+// logical: byte N of the process's combined output keeps offset N for the
+// life of the log even after older bytes were dropped. When the file
+// grows beyond the cap its older half is dropped (cut at a line boundary
+// when one is near) and the logical offset of the file's first byte is
+// recorded in the sidecar "<path>.base", so the log stays readable with
+// the same offsets after a daemon restart.
+type ringLog struct {
+	mu   sync.Mutex
+	path string
+	f    *os.File
+	base int64 // logical offset of the first byte in the file
+	size int64 // bytes currently in the file
+	cap  int64
+}
+
+func openRingLog(path string, capBytes int64) (*ringLog, error) {
+	if capBytes < 4096 {
+		capBytes = 4096
+	}
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_TRUNC|os.O_RDWR, 0o600)
+	if err != nil {
+		return nil, fmt.Errorf("procs: open log: %w", err)
+	}
+	_ = os.Remove(path + ".base")
+	return &ringLog{path: path, f: f, cap: capBytes}, nil
+}
+
+// write appends p and returns the logical offset of its first byte.
+func (l *ringLog) write(p []byte) (int64, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	off := l.base + l.size
+	if l.f == nil {
+		return off, errors.New("procs: log closed")
+	}
+	// A single write larger than the cap keeps only its tail.
+	if int64(len(p)) > l.cap {
+		drop := int64(len(p)) - l.cap/2
+		// Prefer starting the kept part on a line boundary.
+		if i := bytes.IndexByte(p[drop:], '\n'); i >= 0 && i < 4096 && drop+int64(i)+1 < int64(len(p)) {
+			drop += int64(i) + 1
+		}
+		if err := l.resetLocked(off + drop); err != nil {
+			return off, err
+		}
+		p = p[drop:]
+	}
+	n, err := l.f.Write(p)
+	l.size += int64(n)
+	if err != nil {
+		return off, err
+	}
+	if l.size > l.cap {
+		if err := l.compactLocked(); err != nil {
+			return off, err
+		}
+	}
+	return off, nil
+}
+
+// end returns the next logical offset (total bytes ever written).
+func (l *ringLog) end() int64 {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.base + l.size
+}
+
+// resetLocked empties the file and moves the base to newBase.
+func (l *ringLog) resetLocked(newBase int64) error {
+	if err := l.f.Truncate(0); err != nil {
+		return err
+	}
+	if _, err := l.f.Seek(0, io.SeekStart); err != nil {
+		return err
+	}
+	l.base, l.size = newBase, 0
+	return writeBase(l.path, l.base)
+}
+
+// compactLocked drops the older half of the file.
+func (l *ringLog) compactLocked() error {
+	keep := l.cap / 2
+	if keep > l.size {
+		return nil
+	}
+	buf := make([]byte, keep)
+	if _, err := l.f.ReadAt(buf, l.size-keep); err != nil && !errors.Is(err, io.EOF) {
+		return err
+	}
+	// Prefer starting the kept part on a line boundary.
+	if i := bytes.IndexByte(buf, '\n'); i >= 0 && i < 4096 && i+1 < len(buf) {
+		buf = buf[i+1:]
+	}
+	newBase := l.base + l.size - int64(len(buf))
+	// The sidecar is written first: a crash between the two steps leaves
+	// a file whose offsets read too high, never content attributed to the
+	// wrong (lower) offsets being silently trusted as complete.
+	if err := writeBase(l.path, newBase); err != nil {
+		return err
+	}
+	if err := l.f.Truncate(0); err != nil {
+		return err
+	}
+	if _, err := l.f.WriteAt(buf, 0); err != nil {
+		return err
+	}
+	if _, err := l.f.Seek(int64(len(buf)), io.SeekStart); err != nil {
+		return err
+	}
+	l.base, l.size = newBase, int64(len(buf))
+	return nil
+}
+
+// read returns up to max bytes starting at logical offset.
+func (l *ringLog) read(offset int64, max int64) (LogChunk, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return readLogFile(l.path, l.base, offset, max)
+}
+
+// tail returns the last n lines within the last max bytes.
+func (l *ringLog) tail(n int, max int64) (LogChunk, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return tailLogFile(l.path, l.base, n, max)
+}
+
+func (l *ringLog) close() {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.f != nil {
+		_ = l.f.Close()
+		l.f = nil
+	}
+}
+
+// remove closes and deletes the log (foreground runs that completed).
+func (l *ringLog) remove() {
+	l.close()
+	_ = os.Remove(l.path)
+	_ = os.Remove(l.path + ".base")
+}
+
+func writeBase(path string, base int64) error {
+	tmp := path + ".base.tmp"
+	if err := os.WriteFile(tmp, []byte(strconv.FormatInt(base, 10)), 0o600); err != nil {
+		return err
+	}
+	return os.Rename(tmp, path+".base")
+}
+
+func readBase(path string) int64 {
+	raw, err := os.ReadFile(path + ".base")
+	if err != nil {
+		return 0
+	}
+	v, err := strconv.ParseInt(strings.TrimSpace(string(raw)), 10, 64)
+	if err != nil || v < 0 {
+		return 0
+	}
+	return v
+}
+
+// LogChunk is one read of a process log.
+type LogChunk struct {
+	// Chunk is the output text (combined stdout and stderr in arrival
+	// order).
+	Chunk []byte
+	// Offset is the logical offset of Chunk's first byte. It is greater
+	// than the requested offset when older output was dropped by the ring.
+	Offset int64
+	// NextOffset is the offset to pass to continue reading.
+	NextOffset int64
+	// End is the total number of bytes written so far.
+	End int64
+	// Truncated is true when bytes between the requested offset and
+	// Offset are no longer available.
+	Truncated bool
+}
+
+func readLogFile(path string, base, offset, max int64) (LogChunk, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return LogChunk{Offset: offset, NextOffset: offset}, nil
+		}
+		return LogChunk{}, err
+	}
+	defer f.Close()
+	st, err := f.Stat()
+	if err != nil {
+		return LogChunk{}, err
+	}
+	end := base + st.Size()
+	out := LogChunk{End: end}
+	if offset < 0 {
+		offset = 0
+	}
+	if offset < base {
+		out.Truncated = true
+		offset = base
+	}
+	if offset > end {
+		offset = end
+	}
+	n := end - offset
+	if n > max {
+		n = max
+	}
+	buf := make([]byte, n)
+	if n > 0 {
+		if _, err := f.ReadAt(buf, offset-base); err != nil && !errors.Is(err, io.EOF) {
+			return LogChunk{}, err
+		}
+	}
+	out.Chunk, out.Offset, out.NextOffset = buf, offset, offset+n
+	return out, nil
+}
+
+func tailLogFile(path string, base int64, lines int, max int64) (LogChunk, error) {
+	st, err := os.Stat(path)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return LogChunk{}, nil
+		}
+		return LogChunk{}, err
+	}
+	end := base + st.Size()
+	start := end - max
+	if start < base {
+		start = base
+	}
+	c, err := readLogFile(path, base, start, max)
+	if err != nil {
+		return LogChunk{}, err
+	}
+	b := c.Chunk
+	cut, found := 0, false
+	if lines > 0 {
+		// Walk newlines from the end, ignoring one trailing newline.
+		i := len(b)
+		if i > 0 && b[i-1] == '\n' {
+			i--
+		}
+		for n := 0; i > 0; {
+			j := bytes.LastIndexByte(b[:i], '\n')
+			if j < 0 {
+				break
+			}
+			n++
+			if n == lines {
+				cut, found = j+1, true
+				break
+			}
+			i = j
+		}
+	}
+	if !found && start > base {
+		// The byte window started mid-line: drop the partial first line.
+		if j := bytes.IndexByte(b, '\n'); j >= 0 && j+1 < len(b) {
+			cut = j + 1
+		}
+	}
+	c.Chunk = b[cut:]
+	c.Offset += int64(cut)
+	c.Truncated = false
+	return c, nil
+}
