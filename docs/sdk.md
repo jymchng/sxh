@@ -1,0 +1,137 @@
+# Go SDK (`pkg/client`)
+
+`github.com/sxh-io/sxh/pkg/client` is the Go client of the sxh protocol
+([protocol.md](protocol.md)). It holds no daemon logic: it dials, calls
+methods, follows event streams and, when asked to, reconnects.
+
+## Connect
+
+```go
+c, err := client.DialUnix(ctx, socketPath, client.Options{
+	ClientID:       "my-tool",        // stable identity: attachments survive reconnects
+	Token:          os.Getenv("SXH_TOKEN"), // auth-enabled daemons only
+	RequestTimeout: 30 * time.Second, // deadline for calls whose ctx has none (0 = none)
+})
+if err != nil {
+	return err
+}
+defer c.Close()
+```
+
+`DialWS` (`ws://host/ws`) and `DialHTTP` (polling, no live push) take the
+same options. `c.Done()` is closed when the client can no longer be used;
+`c.Err()` then says why (`ErrClosed` after `Close`, an error matching
+`ErrConnectionLost` when the transport failed).
+
+## Call methods
+
+Every method is reachable through `c.Do(ctx, method, params, &result)`.
+Typed helpers decode into the SDK's own structs:
+
+| Area | Helpers |
+|---|---|
+| runtime | `RuntimeHealth`, `RuntimeStatus`, `Capabilities` (`Has(feature)`, `HasMethod`) |
+| sessions | `SessionCreateWith`, `SessionGet`, `SessionList`, `SessionConfigure`, `Attach`, `Detach` |
+| turns | `TurnSubmitWith` (`SubmitOptions{IdempotencyKey, Queue, Effort}`), `TurnGet`, `TurnList`, `TurnCancelTyped`, `TurnQueueList`, `TurnQueueRemove` |
+| conversation | `ConversationList`, `ConversationGet`, `ConversationHistory` |
+| events | `Subscribe`, `EventsReplay`, `EventsLatest` |
+| permissions | `PermissionList`, `PermissionGet`, `PermissionDecide` |
+| workers, tools | `WorkerList`, `ToolsList` |
+| models, usage | `ModelList`, `SessionUsage`, `RuntimeUsage` ([protocol/models.md](protocol/models.md)) |
+
+The first helpers (`Health`, `SessionCreate`, `SessionAttach`,
+`TurnSubmit`, `TurnCancel`, `Approve`, `Deny`) still return
+`map[string]any` for source compatibility.
+
+Protocol errors are `*client.RPCError{Code, Message, Data}`; test them
+with `client.IsNotFound`, `client.IsConflict` or `errors.As`.
+
+```go
+sess, _ := c.SessionCreateWith(ctx, client.CreateOptions{Name: "demo", WorkspacePath: dir})
+_, _ = c.Attach(ctx, sess.ID, "controller")
+_, _ = c.SessionConfigure(ctx, sess.ID, client.ConfigureOptions{Model: client.String("luna"), Effort: client.String(client.EffortHigh)})
+tr, _ := c.TurnSubmitWith(ctx, sess.ID, "fix the tests", client.SubmitOptions{Effort: client.EffortMax})
+```
+
+## Follow events
+
+```go
+st, err := c.Subscribe(ctx, sess.ID, cursor, 1024)
+for {
+	env, ok := st.Next(ctx)
+	if !ok {
+		break // st.Err(): nil after Unsubscribe/Close, else *StreamClosedError{Cursor}
+	}
+	switch p := mustDecode(env).(type) {
+	case *client.DeltaEvent: // message.delta / agent.thinking (ephemeral)
+	case *client.TurnEvent: // turn.*
+	case *client.UsageRecordedEvent: // tokens, cost, session_totals
+	}
+}
+
+func mustDecode(env client.Envelope) any { v, _ := client.DecodeEvent(env); return v }
+```
+
+- Durable envelopes have `Sequence > 0` and arrive exactly once, in
+  order: the stream drops duplicates, backfills gaps through
+  `events.replay` (`seq != last+1`), and resubscribes from its cursor
+  when the server ends a subscription.
+- Ephemeral envelopes (`Sequence == 0`) are best effort and may be
+  dropped when the consumer is slow (`st.Dropped()`).
+- A stream that cannot continue ends with `*StreamClosedError`; resume
+  with `Subscribe(ctx, sessionID, err.Cursor, …)`.
+- `DecodeEvent` returns a typed pointer for every known event type and
+  the raw payload (`json.RawMessage`) for types it does not know.
+
+## Reconnect (opt-in)
+
+A plain `Client` is one connection; when it drops, calls fail and
+streams end. `OpenSessionStream` adds reconnection for one session:
+
+```go
+s, err := client.OpenSessionStream(ctx, nil, client.SessionStreamOptions{
+	SessionID: sessionID,
+	Role:      "controller", // attach now and after every reconnect ("" = don't attach)
+	Cursor:    lastSeenSequence,
+	Reconnect: true,
+	Dial:      client.UnixDialer(socketPath, client.Options{ClientID: "my-tool"}),
+	Backoff:   client.Backoff{Initial: 100 * time.Millisecond, Max: 5 * time.Second},
+})
+defer s.Close()
+for env := range s.C {
+	switch env.Type {
+	case client.EventClientDisconnected, client.EventClientReconnected, client.EventClientBackfilled:
+		// synthetic, Sequence 0, payload client.ClientEvent
+	default:
+		// daemon events, durable ones exactly once and in order
+	}
+}
+err = s.Err() // nil after Close
+```
+
+On a lost connection the stream:
+
+1. emits `client.disconnected {cursor, reason}`;
+2. redials with `Dial`, waiting `Backoff.Delay(n)` before attempt `n`
+   (`MaxAttempts` > 0 gives up after that many failures);
+3. re-attaches with the same `ClientID` and `Role`, runs `OnReconnect`
+   (e.g. to re-attach other sessions), reads `events.latest` and
+   subscribes from the last delivered durable sequence;
+4. emits `client.reconnected {cursor, attempts}`, then the durable
+   events committed while it was away, then
+   `client.backfilled {from, to, count}` once sequence `to` (the latest
+   at reconnect) has been delivered.
+
+A gap that cannot be explained by the connection (a missing sequence
+inside one subscription) is filled from `events.replay` and reported
+with `client.backfilled` as well. Errors no reconnect can cure (session
+not found, attachment denied) end the stream with that error.
+
+`s.Do(ctx, method, params, &out)` runs a call on the current
+connection, waiting for a reconnect when needed; `s.Connected(ctx)`
+returns the live `*Client`. Calls that fail because the connection
+dropped are not retried automatically (not every method is idempotent);
+retry `turn.submit` with an `idempotency_key`.
+
+The TUI uses its own reconnect loop (`internal/tui/daemonlink`) over the
+plain client; `SessionStream` is for other SDK users.

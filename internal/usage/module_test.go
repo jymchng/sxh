@@ -43,9 +43,10 @@ func fakeModels(c *config.Config) {
 }
 
 type env struct {
-	d   *daemontest.Daemon
-	c   *client.Client
-	sid string
+	d    *daemontest.Daemon
+	c    *client.Client
+	sid  string
+	wait time.Duration // runTurn deadline (default 15s)
 }
 
 func start(t *testing.T, configure func(*config.Config)) *env {
@@ -80,7 +81,11 @@ func (e *env) runTurn(t *testing.T, input string, opts client.SubmitOptions) *cl
 	if err != nil {
 		t.Fatalf("submit: %v", err)
 	}
-	deadline := time.Now().Add(15 * time.Second)
+	wait := e.wait
+	if wait == 0 {
+		wait = 15 * time.Second
+	}
+	deadline := time.Now().Add(wait)
 	for time.Now().Before(deadline) {
 		got, err := e.d.App.TurnGet(ctx, e.sid, tr.ID)
 		if err == nil && got.Status.Terminal() {
