@@ -196,6 +196,9 @@ type harness struct {
 	queued   map[string]bool
 	enqErr   error
 	nextTurn int
+	// deferred counts TurnQueued answers of true: monitor flushes that
+	// held their batch back because the previous input was still queued.
+	deferred int
 }
 
 type delivered struct {
@@ -241,7 +244,11 @@ func (h *harness) newManager(mut func(*Config)) *Manager {
 		TurnQueued: func(_ context.Context, turnID string) bool {
 			h.mu.Lock()
 			defer h.mu.Unlock()
-			return h.queued[turnID]
+			if h.queued[turnID] {
+				h.deferred++
+				return true
+			}
+			return false
 		},
 	})
 	if err != nil {
@@ -258,7 +265,9 @@ func (h *harness) delivered() []delivered {
 
 func eventually(t *testing.T, what string, cond func() bool) {
 	t.Helper()
-	deadline := time.Now().Add(10 * time.Second)
+	// Generous: it returns as soon as cond holds, and a loaded machine
+	// (dozens of parallel test processes) can stall a child for seconds.
+	deadline := time.Now().Add(time.Minute)
 	for time.Now().Before(deadline) {
 		if cond() {
 			return

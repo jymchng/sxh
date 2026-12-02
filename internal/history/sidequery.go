@@ -1,0 +1,173 @@
+package history
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+
+	"github.com/sxh-io/sxh/internal/domain"
+	"github.com/sxh-io/sxh/internal/domain/event"
+	"github.com/sxh-io/sxh/internal/providers"
+)
+
+// Side questions (/btw): answered from the session's current context with
+// the session model, never stored in the conversation and without durable
+// events. The answer streams as ephemeral side_query.delta.
+
+// sideQuerySystem is appended to the session's system prompt.
+const sideQuerySystem = "\n\nThe user is asking a side question while the main task continues. " +
+	"Answer it directly and briefly from the conversation so far. Do not call tools and do not " +
+	"continue the main task; this answer is not part of the conversation."
+
+// sideQueryPrefix marks the question in the request.
+const sideQueryPrefix = "Side question (answer only this; it is not part of the task): "
+
+// ErrSideQueryCancelled is returned for a cancelled side query.
+var ErrSideQueryCancelled = errors.New("side query cancelled")
+
+type sideQuery struct {
+	id, sessionID, clientID string
+	cancel                  context.CancelFunc
+}
+
+// SideQueryOptions is one session.side_query request.
+type SideQueryOptions struct {
+	SessionID string
+	Question  string
+	QueryID   string
+	ClientID  string
+}
+
+// SideQueryResult is the answer to a side question.
+type SideQueryResult struct {
+	QueryID  string          `json:"query_id"`
+	Answer   string          `json:"answer"`
+	Provider string          `json:"provider"`
+	Model    string          `json:"model"`
+	Usage    *SideQueryUsage `json:"usage,omitempty"`
+}
+
+// SideQueryUsage is the provider-reported usage of a side query.
+type SideQueryUsage struct {
+	InputTokens      int64 `json:"input_tokens"`
+	OutputTokens     int64 `json:"output_tokens"`
+	CacheReadTokens  int64 `json:"cache_read_tokens,omitempty"`
+	CacheWriteTokens int64 `json:"cache_write_tokens,omitempty"`
+}
+
+// SideQuery answers a side question. It blocks for the model call; cancel
+// it through ctx or CancelSideQuery.
+func (m *Module) SideQuery(ctx context.Context, opts SideQueryOptions) (*SideQueryResult, error) {
+	q := strings.TrimSpace(opts.Question)
+	if q == "" {
+		return nil, fmt.Errorf("%w: question is required", errInvalid)
+	}
+	if opts.QueryID == "" {
+		opts.QueryID = domain.NewID("sq")
+	}
+	p, err := m.svc.PreviewRequest(ctx, opts.SessionID)
+	if err != nil {
+		return nil, err
+	}
+	qctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	m.mu.Lock()
+	if _, dup := m.queries[opts.QueryID]; dup {
+		m.mu.Unlock()
+		return nil, fmt.Errorf("%w: query_id %s is already running", errInvalid, opts.QueryID)
+	}
+	m.queries[opts.QueryID] = &sideQuery{id: opts.QueryID, sessionID: opts.SessionID, clientID: opts.ClientID, cancel: cancel}
+	m.mu.Unlock()
+	defer func() {
+		m.mu.Lock()
+		delete(m.queries, opts.QueryID)
+		m.mu.Unlock()
+	}()
+
+	msgs := closedToolRounds(p.Messages)
+	question := providers.TextBlock{Text: sideQueryPrefix + q}
+	if n := len(msgs); n > 0 && msgs[n-1].Role == providers.RoleUser {
+		last := msgs[n-1]
+		last.Blocks = append(append([]providers.ContentBlock(nil), last.Blocks...), question)
+		msgs[n-1] = last
+	} else {
+		msgs = append(msgs, providers.Message{Role: providers.RoleUser, Blocks: []providers.ContentBlock{question}})
+	}
+	req := providers.Request{
+		Model: p.Model, System: p.System + sideQuerySystem, Messages: msgs, Tools: p.Tools, Effort: p.Effort,
+	}
+	ev := m.svc.Events()
+	answer, usage, err := Complete(qctx, p.Provider, req, func(d string) {
+		ev.Ephemeral(ctx, opts.SessionID, event.SideQueryDelta, map[string]any{
+			"session_id": opts.SessionID, "query_id": opts.QueryID, "client_id": opts.ClientID, "delta": d,
+		})
+	})
+	if err != nil {
+		if qctx.Err() != nil {
+			return nil, ErrSideQueryCancelled
+		}
+		return nil, err
+	}
+	out := &SideQueryResult{QueryID: opts.QueryID, Answer: strings.TrimSpace(answer), Provider: p.ProviderName, Model: p.Model}
+	if usage != nil {
+		out.Usage = &SideQueryUsage{
+			InputTokens: usage.InputTokens, OutputTokens: usage.OutputTokens,
+			CacheReadTokens: usage.CacheReadTokens, CacheWriteTokens: usage.CacheWriteTokens,
+		}
+	}
+	return out, nil
+}
+
+// CancelSideQuery cancels a running side query of a session.
+func (m *Module) CancelSideQuery(sessionID, queryID string) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	q, ok := m.queries[queryID]
+	if !ok || q.sessionID != sessionID {
+		return false
+	}
+	q.cancel()
+	return true
+}
+
+// closedToolRounds drops tool calls that have no result yet (a turn in
+// the middle of a tool round) and the tool results without their call, so
+// the request is valid for every provider.
+func closedToolRounds(msgs []providers.Message) []providers.Message {
+	results := map[string]bool{}
+	calls := map[string]bool{}
+	for _, m := range msgs {
+		for _, b := range m.Blocks {
+			switch v := b.(type) {
+			case providers.ToolResultBlock:
+				results[v.CallID] = true
+			case providers.ToolUseBlock:
+				calls[v.CallID] = true
+			}
+		}
+	}
+	out := make([]providers.Message, 0, len(msgs))
+	for _, m := range msgs {
+		var blocks []providers.ContentBlock
+		for _, b := range m.Blocks {
+			switch v := b.(type) {
+			case providers.ToolUseBlock:
+				if !results[v.CallID] {
+					continue
+				}
+			case providers.ToolResultBlock:
+				if !calls[v.CallID] {
+					continue
+				}
+			}
+			blocks = append(blocks, b)
+		}
+		if len(blocks) == 0 {
+			continue
+		}
+		m.Blocks = blocks
+		out = append(out, m)
+	}
+	return out
+}

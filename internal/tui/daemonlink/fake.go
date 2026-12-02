@@ -39,6 +39,11 @@ type FakeLink struct {
 	DecideFn func(approvalID string, d Decision) (state.Approval, error)
 	// handlers answer Call by method (see Handle in fake_calls.go).
 	handlers map[string]FakeHandler
+	// CallFn answers Call (the generic RPC escape hatch); nil returns
+	// "method not found".
+	CallFn func(method string, params, result any) error
+	// ApprovalFn answers permission.get (default: an empty approval).
+	ApprovalFn func(approvalID string) (state.Approval, error)
 }
 
 var _ Link = (*FakeLink)(nil)
@@ -261,7 +266,13 @@ func (f *FakeLink) Decide(ctx context.Context, approvalID string, d Decision) (s
 }
 
 func (f *FakeLink) Approval(ctx context.Context, approvalID string) (state.Approval, error) {
-	return state.Approval{ID: approvalID}, f.record("permission.get", approvalID)
+	if err := f.record("permission.get", approvalID); err != nil {
+		return state.Approval{}, err
+	}
+	if f.ApprovalFn != nil {
+		return f.ApprovalFn(approvalID)
+	}
+	return state.Approval{ID: approvalID}, nil
 }
 
 func (f *FakeLink) Workers(ctx context.Context) ([]state.Worker, error) {
@@ -288,6 +299,9 @@ func (f *FakeLink) Call(ctx context.Context, method string, params, result any) 
 	}
 	if h := f.handler(method); h != nil {
 		return answer(h, params, result)
+	}
+	if f.CallFn != nil {
+		return f.CallFn(method, params, result)
 	}
 	return &RPCError{Method: method, Code: CodeMethodNotFound, Message: "method not found: " + method}
 }

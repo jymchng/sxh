@@ -1,0 +1,12 @@
+
+● I'll add mod() directly under div()
+  with the same zero check.
+
+· Tailing… (12s · esc to interrupt)
+  ⎿  ✔ Read calc.py and the tests
+     ◼ Add mod() under div()
+     ◻ Run the suite with coverage
+───────────────────────────── calc-mod ─
+❯
+────────────────────────────────────────
+  ⏵⏵ accept edits on

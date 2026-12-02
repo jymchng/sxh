@@ -44,6 +44,10 @@ func headless(ctx context.Context, link daemonlink.Link, caps daemonlink.Capabil
 	}
 	sel := selection{cont: o.cont, resume: o.resume.set, id: o.resume.val, name: o.name, workspace: workspace}
 	sid, code, err := selectSession(ctx, link, sel, nil, os.Stderr)
+	if untrusted(err) {
+		workspaceTrust(ctx, link, caps, workspace, term.Caps{}, false, true, os.Stderr)
+		return exitError
+	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "sxh-tui:", err)
 		return code

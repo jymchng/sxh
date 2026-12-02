@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"sort"
 	"sync"
+	"time"
 
 	"github.com/sxh-io/sxh/internal/application"
 	"github.com/sxh-io/sxh/internal/domain/attachment"
@@ -39,7 +40,15 @@ type RouteSpec struct {
 	// NoAttachment skips the attachment check (session.attach/detach
 	// manage the attachment relationship themselves).
 	NoAttachment bool
-	Handler      methods.Handler
+	// Concurrent runs the handler on its own goroutine instead of the
+	// connection's in-order request loop (bounded per connection, see
+	// dispatch), for slow methods that must not stall the connection
+	// (model calls). Its response may overtake earlier requests'.
+	Concurrent bool
+	// Timeout bounds a Concurrent handler (0 = DefaultConcurrentTimeout);
+	// it is also cancelled when the connection closes.
+	Timeout time.Duration
+	Handler methods.Handler
 }
 
 // SessionResolver extracts the target session id of a request. It

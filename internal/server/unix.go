@@ -203,11 +203,9 @@ func (t *UnixTransport) serveConn(conn net.Conn) {
 		}
 		// Requests are handled in order on this goroutine; every handler
 		// returns quickly (long work is asynchronous by design, and
-		// turn.submit never waits for worker capacity).
-		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-		resp := t.srv.Handle(withConn(ctx, ci), ci, req)
-		cancel()
-		if resp != nil && !send(resp) {
+		// turn.submit never waits for worker capacity). Concurrent routes
+		// (model calls) run on their own goroutine.
+		if !t.srv.dispatch(ci, req, send) {
 			break
 		}
 	}

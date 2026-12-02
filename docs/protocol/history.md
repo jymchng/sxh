@@ -1,0 +1,343 @@
+# Protocol: history — compaction, context, fork, rewind, export, side questions, snapshot
+
+Status: **implemented** (BE-B). Area package `internal/history` (module
+`history`), routes `internal/server/routes_{history,snapshot}.go`,
+storage migrations `0006_history.sql` and `0007_inputs.sql`. SDK helpers:
+`pkg/client/history.go`.
+
+Capability strings (`runtime.capabilities.features`):
+
+| Feature | Methods / behaviour |
+|---|---|
+| `compaction` | `session.compact`, `session.compacted`, `compaction` items |
+| `auto_compaction` | automatic compaction at a ratio of the context window |
+| `context_accounting` | `session.context` |
+| `session_fork` | `session.fork` (also `--fork-session`) |
+| `session_rewind` | `session.rewind`, `session.unrewind`, `session.checkpoints`, `conversation.list {include_rewound}` |
+| `file_snapshots` | pre-image snapshots of write tools; `mode: code\|both` rewinds |
+| `session_changes` | `session.changes` (per-turn change sources for `/diff`) |
+| `session_export` | `session.export` |
+| `side_query` | `session.side_query`, `session.side_query.cancel` |
+| `session_snapshot` | `session.snapshot` |
+
+Error conventions: conflicts use -32002 with a stable snake_case
+`message` and structured `data` (`session_busy {turn_id}`,
+`nothing_to_compact`, `rewind_conflict {files}`, `history_diverged`).
+
+## 1. Compaction
+
+### `session.compact`
+
+Params: `{session_id, instructions?, idempotency_key?, from_turn_id? | up_to_turn_id?}`
+Role: **controller**. Result: the compaction `Turn` (metadata
+`kind: "compaction"`).
+
+The compaction runs as a turn of kind `compaction` through the worker:
+it occupies the session like any turn (`turn.started`, then
+`turn.completed`/`turn.failed`), writes **no** `user_message` and runs no
+turn-start (prompt) hooks. The session model summarises the selected
+range (one tool-less call; usage is recorded as `usage.recorded` with
+`purpose: "compaction"`). The result is a `compaction` item and durable
+`session.compacted`, in one transaction. Nothing is deleted: the model
+context is built from the latest compaction on, and rewind still works.
+
+Range:
+
+| Params | Scope | Replaced items |
+|---|---|---|
+| neither | `all` | everything visible so far |
+| `from_turn_id` | `from` | from that turn's prompt to the end ("summarize from here") |
+| `up_to_turn_id` | `up_to` | everything before that turn's prompt ("summarize up to here") |
+
+Errors: -32602 both turn params, unknown turn of the session;
+-32002 `session_busy {turn_id}` while a turn is active or queued
+(compaction never queues); -32002 `nothing_to_compact` when the range is
+empty. A failed model call ends the turn `FAILED` and stores nothing.
+
+### `compaction` item
+
+```json
+{"summary": "…", "from_seq": 1, "through_seq": 42,
+ "tokens_before": 91000, "tokens_after": 2100, "tokens_estimated": true,
+ "automatic": false, "scope": "all|from|up_to", "anchor_turn_id": "trn_…",
+ "instructions": "…", "provider": "…", "model": "…"}
+```
+
+The summary replaces the items with `from_seq <= seq <= through_seq` in
+the model context (a later compaction covering an earlier one replaces
+it too). `tokens_estimated` is false when `tokens_before` is the
+provider-reported input of the last model call; `tokens_after` is always
+an estimate (4 bytes per token) until the next call.
+
+### Automatic compaction
+
+Before every model call of an ordinary turn the daemon compares the
+context size with `context_window × history.auto_compact_ratio` (default
+0.9). The context size is the larger of the estimate of the request
+about to be sent and a calibrated figure: the provider-reported input of
+the session's previous model call (input + cache read + cache write) plus
+the growth of the estimated request since that call. The calibration is
+kept in memory (it starts empty after a daemon restart and is cleared by
+every compaction), so until the first reported usage the estimate alone
+decides. When the size crosses the threshold the daemon compacts inline,
+inside the running turn, at most once per model call:
+
+- everything before the running turn when that exists (the turn's own
+  prompt and tool rounds stay verbatim), otherwise everything so far;
+- ephemeral `session.compacting {session_id, turn_id, automatic: true, phase: "started"}`,
+  then the `compaction` item and `session.compacted {automatic: true}`;
+- the turn's next model call is built from the compacted history;
+- on failure `session.compacting {phase: "failed", error}` and the turn
+  continues uncompacted.
+
+Disable per daemon with `history.auto_compact: false`, per session with
+`session.configure {auto_compact: "false"}`.
+
+The context window comes from, in order: a registered window source
+(`history.RegisterWindowSource`; `context_window_source: "provider"`),
+the model catalog of the usage area (`model.list`: configured models
+give `"config"`, provider discovery gives `"catalog"`), the provider's
+configured models read directly when the usage area is not linked
+(`"config"`), else `history.default_context_window` (default 200000;
+`"default"`).
+
+### Events
+
+Durable `session.compacted {session_id, turn_id, item_id, from_seq, through_seq, tokens_before, tokens_after, tokens_estimated, automatic, scope, anchor_turn_id?}`.
+Ephemeral `session.compacting {session_id, turn_id, automatic, phase: started|failed, error?}`.
+
+## 2. Context accounting
+
+### `session.context`
+
+Params: `{session_id}` — role observer (read).
+
+```json
+{"session_id": "ses_…", "provider": "fake", "model": "fake-1",
+ "context_window": 200000, "context_window_source": "provider|catalog|config|default",
+ "estimated_tokens": 12345, "estimated": true,
+ "last_input_tokens": 11800, "last_input_turn_id": "trn_…",
+ "threshold": 180000, "auto_compact": true, "auto_compact_ratio": 0.9,
+ "breakdown": {"system": 900, "instructions": 300, "memory": 0,
+               "tools": 2400, "messages": 8600, "compaction_summary": 145},
+ "items": 57, "compactions": 1}
+```
+
+`estimated_tokens` and every `breakdown` figure are estimates of the next
+request (4 bytes per token) and are labelled so (`estimated: true`).
+`last_input_tokens` is real: the input + cache read + cache write tokens
+the provider reported for the session's last model call (absent when
+none was reported). It describes that call: after a later compaction or
+rewind it is history, and `estimated_tokens` is the figure for the next
+request. `instructions` and `memory` count the system-prompt sections
+registered with those kinds; everything else in the system prompt is
+`system`. `items` is the number of items in the model context and
+`compactions` the compaction summaries among them.
+
+## 3. Fork
+
+### `session.fork`
+
+Params: `{session_id, at_turn_id?, position?: "after"|"before", name?}`
+Role: **controller** on the source (and a controller-level connection).
+Result: the new `Session` (`kind: "fork"`, `parent_session_id`,
+`forked_from_turn_id`).
+
+Copies the source's visible items (rewound items are left out) through
+the end of `at_turn_id` (`position: "after"`, default) or up to its
+prompt (`"before"`), or everything when `at_turn_id` is absent (the
+TUI's `--fork-session`). Items and their turns get new ids; sequence
+numbers are kept, so compaction ranges stay valid. Configuration and
+workspace are copied. File snapshots are not: a code rewind in the fork
+covers the fork's own changes. Durable `session.forked` is appended to
+**both** sessions in the same transaction as the copy.
+
+`session.forked {session_id, parent_session_id, fork_session_id, at_turn_id, position, through_seq, items_copied, turns_copied, name}`.
+
+Errors: -32602 unknown turn; -32002 `session_busy` when `at_turn_id` is
+the active turn.
+
+## 4. Rewind
+
+Rewind is in place with retained history (plan D8): items after the
+boundary are soft-hidden (`rewound_at`), excluded from the model context,
+`conversation.list/history` and export, and recoverable with
+`session.unrewind`.
+
+### `session.rewind`
+
+Params: `{session_id, to_turn_id, mode?: "both"|"conversation"|"code", position?: "before"|"after", force?: false, dry_run?: false}`
+Role: **controller**; rejected while a turn is active (`session_busy`).
+
+- `position: "before"` (default) restores the state from before the
+  turn's prompt and returns the prompt text (`prompt`) so the composer can
+  show it again. `"after"` keeps the turn and hides what followed.
+- `mode: "conversation"` hides items; `"code"` restores files only;
+  `"both"` (default) does both.
+- Code: every path a write tool (effect `write`) touched after the
+  boundary returns to its earliest pre-image after the boundary (a file
+  that did not exist is deleted). A path whose current content differs
+  from what the agent left (edited since) is a **conflict**: without
+  `force` the whole rewind is refused with -32002 `rewind_conflict
+  {files: [{path, action: "conflict", reason}]}` and nothing changes;
+  with `force` it is overwritten. Writes go through `os.Root`, so no path
+  (or symlink) leaves the workspace. Paths without a kept pre-image
+  (too large, not a regular file) are reported `skipped`.
+- Shell commands (effect `shell`) and other side effects cannot be
+  undone; they are listed in `not_restorable`.
+- `dry_run` reports what would happen and changes nothing.
+
+Result:
+
+```json
+{"rewind_id": "rwd_…", "session_id": "ses_…", "to_turn_id": "trn_…",
+ "position": "before", "mode": "both", "boundary_seq": 41,
+ "items_hidden": 12, "prompt": "fix the parser",
+ "files": [{"path": "a.go", "action": "restored|deleted|unchanged|conflict|skipped|failed", "reason": "…"}],
+ "not_restorable": [{"turn_id": "trn_…", "call_id": "c3", "tool": "execute_shell", "summary": "go test ./...", "reason": "…"}],
+ "forced": false, "dry_run": false}
+```
+
+Durable `session.rewound` (same fields, plus `by`).
+
+### `session.unrewind`
+
+Params: `{session_id, rewind_id}` — controller, no active turn. Makes the
+items hidden by that rewind visible again (files are not touched).
+Refused with -32002 `history_diverged` when visible items were added
+after the rewind. Result `{rewind_id, items_restored}`; durable
+`session.unrewound {session_id, rewind_id, items_restored, by}`.
+
+### `session.checkpoints`
+
+Params: `{session_id}` — observer. The rewind picker: turns with a user
+prompt or file changes, oldest first (no slash-command or compaction
+rows):
+
+```json
+{"checkpoints": [{"turn_id": "trn_…", "input": "…", "input_preview": "…",
+  "source": "user", "status": "COMPLETED", "has_prompt": true,
+  "first_seq": 3, "last_seq": 9, "files_changed": ["a.go"],
+  "unrestorable": [], "created_at": "…"}]}
+```
+
+### `session.changes`
+
+Params: `{session_id, turn_id?, diff?: false, context_lines?: 3}` —
+observer. Per-turn file changes recorded by the snapshots (for `/diff`):
+
+```json
+{"turns": [{"turn_id": "trn_…", "files": [{"path": "a.go",
+  "status": "added|modified|deleted|unknown", "before_existed": true,
+  "before_sha256": "…", "before_size": 120, "after_state": "file|absent|",
+  "after_sha256": "…",
+  "calls": 2, "restorable": true, "skipped": "", "rewound": false,
+  "diff": "--- a/a.go\n+++ b/a.go\n…", "diff_unavailable": "reason"}]}]}
+```
+
+`after_state` is empty when the tool never reported back (crash,
+cancel). `diff` is a unified diff of the turn's net change when both
+sides are available (the "after" side comes from a later pre-image or the current
+file when it still matches); otherwise `diff_unavailable` says why.
+
+### `conversation.list` / `conversation.history`
+
+Gain `include_rewound?: false`. With it, rewound items are returned too
+and carry `rewound: true`.
+
+## 5. Rename and export
+
+`session.update {session_id, name?}` renames; the durable
+`session.updated` payload of a rename carries `{session_id, status, name, metadata}`,
+and every other `session.updated` (status changes) carries
+`{session_id, status, name}`, so a client never keeps a stale name.
+
+### `session.export`
+
+Params: `{session_id, format: "markdown"|"text"|"jsonl", include_tools?: true, max_tool_output?: 4000}`
+— observer. Result `{format, content, items}`. Exports the visible
+conversation: rewound items are left out; items a compaction replaced
+are included as stored, and compaction summaries appear as notes. `jsonl` writes one item
+per line (`{id, session_id, turn_id, seq, type, created_at, content}`)
+and is never shortened.
+
+## 6. Side question (`/btw`)
+
+### `session.side_query`
+
+Params: `{session_id, question, query_id?}` — role **controller**.
+Result:
+
+```json
+{"query_id": "sq_…", "answer": "…", "provider": "fake", "model": "fake-1",
+ "usage": {"input_tokens": 1200, "output_tokens": 40}}
+```
+
+Answers from the session's current context (the request the next model
+call would send, without tools being run) with the session model. It is
+**not** stored in the conversation and emits no durable event; the
+answer streams as ephemeral `side_query.delta {session_id, query_id, client_id, delta}`
+(other clients can ignore deltas of other `client_id`s). It works while
+a turn runs (unfinished tool calls are left out of the context). The
+method runs concurrently on its connection (see turns.md §4).
+
+Cancel with `session.side_query.cancel {session_id, query_id}` →
+`{cancelled}` (controller; pass your own `query_id` to be able to
+cancel), or by closing the connection. A cancelled query answers -32002
+`cancelled`. Gap: the provider usage of a side query is returned to the
+caller but not recorded durably (no event by design).
+
+## 7. Resume snapshot
+
+### `session.snapshot`
+
+Params: `{session_id}` — observer. Everything a reattaching client needs
+to paint before subscribing from `cursor`:
+
+```json
+{"session": Session, "cursor": 1234,
+ "active_turn": Turn, "queued_turns": [Turn],
+ "pending_approvals": [Approval], "pending_steers": [{"input_id", "turn_id", "input", "created_at"}],
+ "tool_tails": [{"call_id", "turn_id", "tool", "data", "offset", "total", "done", "streams"}],
+ "last_seq": 57, "latest_compaction": {"item_id", "from_seq", "through_seq", "automatic"},
+ "...": "module fields"}
+```
+
+`cursor` is the session's durable event sequence, read **before** the
+rest of the snapshot: subscribe with `events.subscribe {cursor}` to
+continue without a gap. Events after the cursor may repeat state the
+snapshot already shows (apply them idempotently, e.g. by id); none is
+missed. `last_seq` is the sequence number of the last visible
+conversation item; read the conversation with `conversation.list`
+(paged). `queued_turns` and `pending_approvals` are always present
+(possibly empty). Other absent data is omitted, never fabricated:
+`active_turn` only while a turn is active, `tool_tails` only for that
+turn's calls with live output (see turns.md), `pending_steers` only when
+steering input is waiting.
+
+Module fields come from areas whose module implements
+`application.SessionSnapshotter`
+(`SessionSnapshot(ctx, sessionID) (map[string]any, error)`); the
+documented keys are `pending_interactions`, `latest_todos`,
+`usage_totals` and `processes`, each present only when its module is
+linked and has data.
+
+## 8. Configuration
+
+```json
+"history": {
+  "auto_compact": true,
+  "auto_compact_ratio": 0.9,
+  "default_context_window": 200000,
+  "summary_max_tokens": 0,
+  "snapshot_max_file_bytes": 8388608,
+  "snapshot_retention": 5000,
+  "tail_bytes": 65536,
+  "tail_calls": 256
+}
+```
+
+Zero values select the defaults shown. `snapshot_retention` bounds the
+snapshot rows kept per session (oldest dropped first; their paths can no
+longer be restored). Session key `auto_compact` (`"true"`/`"false"`,
+`""` = daemon default) is accepted by `session.configure`.

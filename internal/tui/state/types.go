@@ -148,6 +148,7 @@ type Approval struct {
 	Summary        string          `json:"summary,omitempty"`
 	Kind           string          `json:"kind,omitempty"`
 	Scopes         []string        `json:"scopes,omitempty"` // grant scopes offered (contract D2)
+	ApprovalPrompt                 // prompt context (docs/protocol/permissions.md)
 }
 
 // Pending reports an undecided approval.

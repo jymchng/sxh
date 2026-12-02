@@ -29,44 +29,114 @@ type DecideIntent struct {
 	CancelTurn bool
 }
 
-// GateGrantScopes is the feature gate name for "don't ask again" options
-// (daemonlink.GateGrantScopes; duplicated as a string to keep dialogs free
-// of daemonlink).
-const GateGrantScopes = "permission_grants"
+// DecideExIntent is a decision DecideIntent cannot express: approve and
+// switch the permission mode (then_mode, PERM-09), approve an amended
+// input (PERM-05), or decide an approval of another session (a child
+// agent's request or one picked in /approvals; PERM-18). The app sends it
+// with permission.approve / permission.deny through Link.Call.
+type DecideExIntent struct {
+	ApprovalID string
+	SessionID  string // the approval's session when it is not the attached one
+	Approve    bool
+	Note       string
+	Scope      string
+	ThenMode   string
+	Input      json.RawMessage
+}
+
+// Gate names (daemonlink gates; strings keep dialogs free of daemonlink).
+const (
+	// GateGrantScopes: "don't ask again" options and then_mode.
+	GateGrantScopes = "permission_grants"
+	// GatePermissionAmend: approving an edited input (PERM-05).
+	GatePermissionAmend = "permission_amend"
+)
+
+// ActionEditInput edits the request's input before approving (PERM-05).
+const ActionEditInput keymap.Action = "confirm:editInput"
+
+func init() {
+	keymap.RegisterAction(keymap.ActionInfo{Name: ActionEditInput, Description: "Edit the command before approving it"})
+	keymap.RegisterBinding(keymap.Binding{Context: keymap.Confirm, Keys: "ctrl+e", Action: ActionEditInput})
+}
+
+// thenAcceptEditsLabel is Claude Code's approve-and-switch option (tui/13).
+const thenAcceptEditsLabel = "Yes, and switch to accept edits (auto-approve file edits and common file commands) for this session (shift+tab)"
+
+// noLabel is the deny option: it stops the turn so the user can say what
+// to do instead (Tab turns it into a comment that lets the turn go on).
+const noLabel = "No, and tell sxh what to do differently (esc)"
 
 // PermissionOptions configure a permission prompt.
 type PermissionOptions struct {
 	ClientID   string // our client id: decisions by others produce a toast
 	CanApprove bool   // role may decide
 	Role       string // shown to observers
+	// Foreign is an approval of another session (a child agent's request
+	// or one picked in /approvals). The pane shows this copy and decides
+	// it with DecideExIntent; the app closes the pane when the decision
+	// returns.
+	Foreign *state.Approval
+	// Agent attributes the request to a child agent (PERM-18).
+	Agent string
 }
 
-// Permission is the permission prompt pane (design §2.4.1, PERM-01..06).
+// Permission is the permission prompt pane (design §2.4.1, PERM-01..06,
+// PERM-09, PERM-15, PERM-18).
 type Permission struct {
 	id     string
 	o      PermissionOptions
 	sel    *Select
-	scopes []string // option index 1..len(scopes) map to these grant scopes
+	scopes []string // legacy scope list (contract sketch D2)
 	sent   bool     // a decision is in flight; input is ignored
+	high   bool     // high risk: an approving option needs a second press
+	armed  int      // option armed by the first press of a high-risk approval
+	notice string   // one-line notice under the options
+	// PERM-05 amend: the input field replacing the subject.
+	editing bool
+	edit    string
 }
 
 // NewPermission builds the prompt for approval a. The options are fixed at
-// creation: grant scopes appear only when the daemon advertises grants and
-// the request carries scopes (never client-invented rules).
+// creation from what the daemon offers: grant options and then_modes
+// appear only when the daemon advertises grants (never client-invented
+// rules). A high-risk request focuses "No".
 func NewPermission(env Env, a *state.Approval, o PermissionOptions) *Permission {
-	p := &Permission{id: PermissionID(a.ID), o: o}
+	p := &Permission{id: PermissionID(a.ID), o: o, armed: -1}
 	opts := []Option{{Label: "Yes", Value: "yes"}}
 	if env.HasGate(GateGrantScopes) {
-		for _, sc := range a.Scopes {
-			if sc == "" || sc == "once" {
-				continue
+		for _, m := range a.ThenModes {
+			if m == "acceptEdits" {
+				opts = append(opts, Option{Label: thenAcceptEditsLabel, Value: "then:" + m})
 			}
-			p.scopes = append(p.scopes, sc)
-			opts = append(opts, Option{Label: "Yes, and don't ask again " + scopeLabel(sc, a), Value: "scope:" + sc})
+		}
+		if len(a.GrantOptions) > 0 {
+			for _, g := range a.GrantOptions {
+				if g.Scope == "" || g.Scope == "once" {
+					continue
+				}
+				label := term.Sanitize(g.Label, term.Inline)
+				if label == "" {
+					label = "Yes, and don't ask again (" + g.Scope + ")"
+				}
+				opts = append(opts, Option{Label: label, Value: "scope:" + g.Scope})
+			}
+		} else {
+			for _, sc := range a.Scopes {
+				if sc == "" || sc == "once" {
+					continue
+				}
+				p.scopes = append(p.scopes, sc)
+				opts = append(opts, Option{Label: "Yes, and don't ask again " + scopeLabel(sc, a), Value: "scope:" + sc})
+			}
 		}
 	}
-	opts = append(opts, Option{Label: "No", Value: "no"})
+	opts = append(opts, Option{Label: noLabel, Value: "no"})
 	p.sel = NewSelect(opts)
+	p.high = a.Risk == state.RiskHigh
+	if p.high {
+		p.sel.Cursor = len(opts) - 1
+	}
 	p.sel.Inert = !o.CanApprove
 	return p
 }
@@ -103,8 +173,21 @@ func (p *Permission) Contexts() []keymap.Context {
 	return []keymap.Context{keymap.Confirm, keymap.Select}
 }
 
+// Foreign reports whether the pane decides another session's approval.
+func (p *Permission) Foreign() bool { return p.o.Foreign != nil }
+
 func (p *Permission) disabled(env Env) bool {
 	return p.sent || env.Session == nil || env.Session.Conn().State != state.ConnConnected
+}
+
+// thenOption returns the index of the approve-and-switch option (-1).
+func (p *Permission) thenOption() int {
+	for i, o := range p.sel.Options {
+		if strings.HasPrefix(o.Value, "then:") {
+			return i
+		}
+	}
+	return -1
 }
 
 // HandleAction implements Dialog.
@@ -113,7 +196,11 @@ func (p *Permission) HandleAction(env Env, a keymap.Action, key string) (bool, t
 	if ap == nil {
 		return true, Close(p.id, "")
 	}
-	if a == keymap.ConfirmAmend {
+	if p.editing {
+		return p.editAction(env, ap, a)
+	}
+	switch a {
+	case keymap.ConfirmAmend:
 		if p.sel.Inert || p.disabled(env) {
 			return true, nil
 		}
@@ -130,6 +217,19 @@ func (p *Permission) HandleAction(env Env, a keymap.Action, key string) (bool, t
 			}
 		}
 		return true, nil
+	case keymap.AppCycleMode:
+		// Shift+Tab picks "Yes, and switch to accept edits" (PERM-09).
+		i := p.thenOption()
+		if i < 0 || p.sel.Inert || p.disabled(env) || p.sel.Editing >= 0 {
+			return true, nil
+		}
+		p.sel.Cursor = i
+		return true, p.choose(ap)
+	case ActionEditInput:
+		if p.sel.Inert || p.disabled(env) {
+			return true, nil
+		}
+		return true, p.startEdit(env, ap)
 	}
 	if a == keymap.SelectCancel && p.sel.Editing >= 0 {
 		p.sel.Editing, p.sel.Field = -1, ""
@@ -142,6 +242,7 @@ func (p *Permission) HandleAction(env Env, a keymap.Action, key string) (bool, t
 	case SelectNone:
 		return false, nil
 	case SelectMoved:
+		p.armed, p.notice = -1, ""
 		return true, nil
 	case SelectCancel:
 		if p.sel.Inert || p.disabled(env) {
@@ -149,32 +250,110 @@ func (p *Permission) HandleAction(env Env, a keymap.Action, key string) (bool, t
 			return true, Close(p.id, "")
 		}
 		p.sent = true
-		return true, intent(DecideIntent{ApprovalID: ap.ID, TurnID: ap.TurnID, Approve: false, Note: "cancelled by user", CancelTurn: true})
+		// A child's request: Esc denies that one call without stopping
+		// the child (PERM-18).
+		return true, p.emit(ap, DecideIntent{ApprovalID: ap.ID, TurnID: ap.TurnID, Note: "cancelled by user", CancelTurn: !p.Foreign()}, "", nil)
 	case SelectChosen:
-		o, _ := p.sel.Current()
-		note := ""
-		if p.sel.Editing == p.sel.Cursor {
-			note = strings.TrimSpace(p.sel.Field)
+		return true, p.choose(ap)
+	}
+	return false, nil
+}
+
+// choose decides with the focused option.
+func (p *Permission) choose(ap *state.Approval) tea.Cmd {
+	o, _ := p.sel.Current()
+	note := ""
+	if p.sel.Editing == p.sel.Cursor {
+		note = strings.TrimSpace(p.sel.Field)
+	}
+	d := DecideIntent{ApprovalID: ap.ID, TurnID: ap.TurnID, Note: note}
+	thenMode := ""
+	switch {
+	case o.Value == "yes":
+		d.Approve = true
+	case strings.HasPrefix(o.Value, "scope:"):
+		d.Approve, d.Scope = true, strings.TrimPrefix(o.Value, "scope:")
+	case strings.HasPrefix(o.Value, "then:"):
+		d.Approve, thenMode = true, strings.TrimPrefix(o.Value, "then:")
+	default:
+		d.CancelTurn = note == "" && !p.Foreign()
+	}
+	if d.Approve && p.high && p.armed != p.sel.Cursor {
+		// PERM-15: a high-risk approval needs a second confirmation.
+		p.armed = p.sel.Cursor
+		p.notice = "High-risk request · press Enter again to approve"
+		return nil
+	}
+	p.sent = true
+	return p.emit(ap, d, thenMode, nil)
+}
+
+// emit turns a decision into the intent the app sends.
+func (p *Permission) emit(ap *state.Approval, d DecideIntent, thenMode string, input json.RawMessage) tea.Cmd {
+	if !p.Foreign() && thenMode == "" && len(input) == 0 {
+		return intent(d)
+	}
+	x := DecideExIntent{ApprovalID: d.ApprovalID, Approve: d.Approve, Note: d.Note, Scope: d.Scope,
+		ThenMode: thenMode, Input: input}
+	if p.Foreign() {
+		x.SessionID = ap.SessionID
+	}
+	return intent(x)
+}
+
+// startEdit opens the input field (PERM-05) when the daemon accepts an
+// amended input; otherwise it names what is missing.
+func (p *Permission) startEdit(env Env, ap *state.Approval) tea.Cmd {
+	if !env.HasGate(GatePermissionAmend) {
+		p.notice = "Editing the command before approving needs sxhd " + GatePermissionAmend + " support"
+		return nil
+	}
+	cmd, ok := shellCommand(ap, p.args(env, ap))
+	if !ok {
+		p.notice = "Only shell commands can be edited before approving"
+		return nil
+	}
+	p.editing, p.edit, p.notice = true, cmd, ""
+	return nil
+}
+
+func (p *Permission) editAction(env Env, ap *state.Approval, a keymap.Action) (bool, tea.Cmd) {
+	switch a {
+	case keymap.SelectCancel, ActionEditInput:
+		p.editing, p.edit = false, ""
+		return true, nil
+	case keymap.SelectAccept:
+		if p.disabled(env) || strings.TrimSpace(p.edit) == "" {
+			return true, nil
 		}
-		d := DecideIntent{ApprovalID: ap.ID, TurnID: ap.TurnID, Note: note}
-		switch {
-		case o.Value == "yes":
-			d.Approve = true
-		case strings.HasPrefix(o.Value, "scope:"):
-			d.Approve, d.Scope = true, strings.TrimPrefix(o.Value, "scope:")
-		default:
-			d.CancelTurn = note == ""
-		}
+		raw, _ := json.Marshal(map[string]string{"command": p.edit})
 		p.sent = true
-		return true, intent(d)
+		return true, p.emit(ap, DecideIntent{ApprovalID: ap.ID, TurnID: ap.TurnID, Approve: true}, "", raw)
 	}
 	return false, nil
 }
 
 func intent(m tea.Msg) tea.Cmd { return func() tea.Msg { return m } }
 
-// HandleKey implements Dialog: text input for the amend field.
+// HandleKey implements Dialog: text input for the comment and edit fields.
 func (p *Permission) HandleKey(env Env, msg tea.KeyPressMsg) (bool, tea.Cmd) {
+	if p.editing {
+		switch msg.String() {
+		case "backspace":
+			if r := []rune(p.edit); len(r) > 0 {
+				p.edit = string(r[:len(r)-1])
+			}
+			return true, nil
+		case "space":
+			p.edit += " "
+			return true, nil
+		}
+		if msg.Text != "" {
+			p.edit += term.Sanitize(msg.Text, term.Inline)
+			return true, nil
+		}
+		return true, nil
+	}
 	if p.sel.Editing < 0 {
 		return false, nil
 	}
@@ -190,13 +369,22 @@ func (p *Permission) HandleKey(env Env, msg tea.KeyPressMsg) (bool, tea.Cmd) {
 	return false, nil
 }
 
-// Paste adds pasted text to the amend field.
-func (p *Permission) Paste(text string) bool { return p.sel.Type(text, false) }
+// Paste adds pasted text to the active field.
+func (p *Permission) Paste(text string) bool {
+	if p.editing {
+		p.edit += term.Sanitize(text, term.Inline)
+		return true
+	}
+	return p.sel.Type(text, false)
+}
 
 // Failed re-enables input after a failed decision RPC.
 func (p *Permission) Failed() { p.sent = false }
 
 func (p *Permission) approval(env Env) *state.Approval {
+	if p.o.Foreign != nil {
+		return p.o.Foreign
+	}
 	if env.Session == nil {
 		return nil
 	}
@@ -206,6 +394,9 @@ func (p *Permission) approval(env Env) *state.Approval {
 // Sync closes the pane when the request is no longer pending, with a toast
 // when someone else decided it or it expired (PERM-06).
 func (p *Permission) Sync(env Env, ch state.Change) tea.Cmd {
+	if p.o.Foreign != nil {
+		return nil // the app closes it when the decision returns
+	}
 	a := p.approval(env)
 	if a == nil {
 		return Close(p.id, "")
@@ -213,25 +404,50 @@ func (p *Permission) Sync(env Env, ch state.Change) tea.Cmd {
 	if a.Pending() {
 		return nil
 	}
-	toast := ""
+	return Close(p.id, decidedToast(a, p.o.ClientID))
+}
+
+// decidedToast describes a decision made elsewhere ("" for our own).
+func decidedToast(a *state.Approval, self string) string {
 	switch {
 	case a.State == state.ApprovalExpired:
-		toast = "Approval expired"
-	case a.ResolvedBy != "" && a.ResolvedBy != p.o.ClientID:
+		return "Approval expired"
+	case a.State == state.ApprovalCancelled:
+		// The requesting execution went away (turn cancelled, restart).
+		if note := strings.TrimSpace(a.ResolutionNote); note != "" {
+			return "Approval cancelled · " + term.Sanitize(note, term.Inline)
+		}
+		return "Approval cancelled"
+	case a.ResolvedBy != "" && a.ResolvedBy != self:
 		verb := "Approved"
 		if a.State != state.ApprovalApproved {
 			verb = "Denied"
 		}
-		toast = fmt.Sprintf("%s by %s", verb, a.ResolvedBy)
+		t := fmt.Sprintf("%s by %s", verb, term.Sanitize(a.ResolvedBy, term.Inline))
 		if a.ResolvedAt != nil {
-			toast += " at " + anim.FormatClock(a.ResolvedAt.Local(), false)
+			t += " at " + anim.FormatClock(a.ResolvedAt.Local(), false)
 		}
+		return t
 	}
-	return Close(p.id, toast)
+	return ""
 }
 
 // Height implements Dialog.
 func (p *Permission) Height(env Env, w int) int { return len(p.View(env, w, 1<<20)) }
+
+// args returns the tool input: the tool_call item's arguments when the
+// mirror has it, else the approval's input.
+func (p *Permission) args(env Env, a *state.Approval) json.RawMessage {
+	if env.Session != nil && a.CallID != "" && p.o.Foreign == nil {
+		if call := env.Session.ToolCallItem(a.CallID); call != nil {
+			_, _, args := call.ToolCall()
+			if len(args) > 0 {
+				return args
+			}
+		}
+	}
+	return a.Input
+}
 
 // View implements Dialog.
 func (p *Permission) View(env Env, w, h int) []string {
@@ -240,31 +456,35 @@ func (p *Permission) View(env Env, w, h int) []string {
 	if a == nil {
 		return nil
 	}
-	var call *state.Item
-	if env.Session != nil && a.CallID != "" {
-		call = env.Session.ToolCallItem(a.CallID)
-	}
-	var args json.RawMessage
-	if call != nil {
-		_, _, args = call.ToolCall()
-	} else if len(a.Input) > 0 {
-		args = a.Input
-	}
-	sp := describe(a, args)
+	sp := describe(a, p.args(env, a))
 
 	var head, subj, body []string
 	title := sp.title
+	if a.Title != "" {
+		title = term.Sanitize(a.Title, term.Inline)
+	}
+	if p.o.Agent != "" {
+		title += " · from the " + term.Sanitize(p.o.Agent, term.Inline) + " agent"
+	}
 	head = append(head, " "+th.RenderMerged(term.Truncate(title, w-2), theme.Suggestion, theme.TextStrong))
-	if a.Summary != "" {
-		head = append(head, Indent(term.Sanitize(a.Summary, term.Prose), w, 1)...)
+	if sp.intent != "" {
+		// The file path (edits) or "<server> — <tool>: (MCP)".
+		head = append(head, " "+term.Truncate(term.Sanitize(sp.intent, term.Inline), w-2))
+	} else if s := strings.TrimSpace(a.Summary); s != "" && s != strings.TrimSpace(sp.subject) {
+		head = append(head, Indent(term.Sanitize(s, term.Prose), w, 1)...)
 	}
 	head = append(head, Dashed(env, w))
 	hidden := term.HiddenChars(sp.subject)
-	subject := term.Sanitize(sp.subject, term.Subject)
-	switch sp.kind {
-	case "diff":
+	switch {
+	case p.editing:
+		field := p.edit + "▏"
+		for _, wl := range term.Wrap(term.Sanitize(field, term.Subject), max1(w-3)) {
+			subj = append(subj, " "+th.Render(theme.Suggestion, "│")+" "+wl)
+		}
+	case sp.kind == "diff":
 		subj = sp.render(th, w)
 	default:
+		subject := term.Sanitize(sp.subject, term.Subject)
 		lines := strings.Split(subject, "\n")
 		gutter := ""
 		wrapped := false
@@ -299,7 +519,13 @@ func (p *Permission) View(env Env, w, h int) []string {
 		}
 		body = append(body, " "+th.Render(theme.Warning, g.Warning+" This "+sp.noun+" contains "+noun+" ("+strings.Join(names, ", ")+")"))
 	}
+	if p.high {
+		body = append(body, Indent(th.Render(theme.Warning, g.Warning+" High risk: this "+sp.noun+" can destroy data or change protected files"), w, 1)...)
+	}
 	reason := sp.reason
+	if a.Reason != "" {
+		reason = term.Sanitize(a.Reason, term.Inline)
+	}
 	if left := a.ExpiresAt.Sub(env.Now); !a.ExpiresAt.IsZero() && left < 5*time.Minute {
 		if left < 0 {
 			left = 0
@@ -314,13 +540,23 @@ func (p *Permission) View(env Env, w, h int) []string {
 	var extra []string // dropped first when the pane does not fit
 	if reason != "" {
 		extra = append(extra, Indent(reason, w, 1)...)
+		extra = append(extra, "")
 	}
-	extra = append(extra, "")
 	var ask []string
 	ask = append(ask, Indent(sp.question, w, 1)...)
 	ask = append(ask, p.sel.View(th, g, w)...)
+	if p.notice != "" {
+		ask = append(ask, Indent(th.Render(theme.Warning, p.notice), w, 1)...)
+	}
+	var warn []string // the one-line warnings, kept in the compact layout
+	for _, l := range body[1:] {
+		warn = append(warn, term.Truncate(l, w))
+	}
 
 	hint := "Esc to cancel · Tab to amend"
+	if env.HasGate(GatePermissionAmend) {
+		hint += " · ctrl+e to edit"
+	}
 	switch {
 	case !p.o.CanApprove:
 		role := p.o.Role
@@ -332,6 +568,8 @@ func (p *Permission) View(env Env, w, h int) []string {
 		hint = "Decisions are disabled while disconnected from sxhd"
 	case p.sent:
 		hint = "Sending decision…"
+	case p.editing:
+		hint = "Enter to approve the edited command · Esc to go back"
 	case p.sel.Editing >= 0:
 		hint = "Enter to send · Esc to go back"
 	}
@@ -339,13 +577,31 @@ func (p *Permission) View(env Env, w, h int) []string {
 	// When the pane does not fit, the subject shrinks first, then the
 	// reason and spacing go, so the question and the options stay visible.
 	fixed := f.Height(0) + len(head) + len(body) + len(ask)
+	if h > 0 && fixed+1 > h {
+		// Short screen (40x12): every option on one line, no dashed
+		// rules, the title alone, so that all choices stay reachable.
+		head, body, extra = head[:1], warn, nil
+		q := Indent(sp.question, w, 1)
+		var opts []string
+		for _, r := range p.sel.View(th, g, 1<<14) { // one row per option
+			opts = append(opts, term.Truncate(r, w))
+		}
+		if p.notice != "" {
+			opts = append(opts, " "+term.Truncate(th.Render(theme.Warning, p.notice), w-1))
+		}
+		if f.Height(0)+len(head)+len(body)+len(q)+len(opts)+1 > h {
+			q = []string{" " + term.Truncate(sp.question, w-1)}
+		}
+		ask = append(q, opts...)
+		fixed = f.Height(0) + len(head) + len(body) + len(ask)
+	}
 	if h > 0 && fixed+len(extra)+len(subj) > h {
 		if fixed+len(extra)+min(len(subj), 2) > h {
 			extra = nil
 		}
 		if room := h - fixed - len(extra); len(subj) > room {
 			if room <= 1 {
-				subj = subj[:1]
+				subj = subj[:min(1, len(subj))]
 			} else {
 				keep := room - 1
 				subj = append(subj[:keep:keep], " "+th.Render(theme.Subtle, fmt.Sprintf("… +%d lines", len(subj)-keep)))
@@ -410,9 +666,25 @@ func escapeLen(s string) int {
 // spec is the tool-specific text of a prompt.
 type spec struct {
 	title, subject, reason, question, noun string
+	intent                                 string // line under the title (MCP: "<server> — <tool>: (MCP)")
 	kind                                   string // "" | "diff"
 	path, old, new                         string
 	create                                 bool
+}
+
+// shellCommand returns the command of a shell request.
+func shellCommand(a *state.Approval, args json.RawMessage) (string, bool) {
+	if a.Tool != "execute_shell" {
+		return "", false
+	}
+	var in struct {
+		Command string `json:"command"`
+	}
+	_ = json.Unmarshal(args, &in)
+	if in.Command == "" {
+		in.Command = a.Resource
+	}
+	return in.Command, in.Command != ""
 }
 
 func describe(a *state.Approval, args json.RawMessage) spec {
@@ -431,14 +703,30 @@ func describe(a *state.Approval, args json.RawMessage) spec {
 	base := filepath.Base(path)
 	switch a.Tool {
 	case "execute_shell":
-		return spec{title: "Bash command", subject: in.Command, reason: "This command requires approval",
+		cmd := in.Command
+		if cmd == "" {
+			cmd = a.Resource
+		}
+		return spec{title: "Bash command", subject: cmd, reason: "This command requires approval",
 			question: "Do you want to proceed?", noun: "command"}
 	case "edit_file":
-		return spec{title: "Edit file", kind: "diff", subject: in.OldString + "\n" + in.NewString, path: path,
+		return spec{title: "Edit file", kind: "diff", subject: in.OldString + "\n" + in.NewString, path: path, intent: path,
 			old: in.OldString, new: in.NewString, question: "Do you want to make this edit to " + base + "?", noun: "edit"}
 	case "write_file":
-		return spec{title: "Create file", kind: "diff", subject: in.Content, path: path, new: in.Content, create: true,
+		return spec{title: "Create file", kind: "diff", subject: in.Content, path: path, intent: path, new: in.Content, create: true,
 			question: "Do you want to create " + base + "?", noun: "file"}
+	}
+	sp := spec{title: "Tool use", question: "Do you want to proceed?", noun: "request",
+		reason: "This tool requires approval"}
+	if server, tool, ok := mcpTool(a.Tool); ok {
+		// Claude Code cc/03: "<server> — <Tool>: (MCP)", then the arguments.
+		sp.intent = term.Sanitize(server, term.Inline) + " — " + term.Sanitize(tool, term.Inline) + ": (MCP)"
+		if len(args) > 0 && string(args) != "null" {
+			sp.subject = compactJSON(args)
+		} else {
+			sp.subject = "(no arguments)"
+		}
+		return sp
 	}
 	subj := a.Tool
 	if len(args) > 0 && string(args) != "null" {
@@ -446,8 +734,18 @@ func describe(a *state.Approval, args json.RawMessage) spec {
 	} else if a.Resource != "" {
 		subj += "(" + a.Resource + ")"
 	}
-	return spec{title: "Tool use", subject: subj, question: "Do you want to proceed?", noun: "request",
-		reason: "This tool requires approval"}
+	sp.subject = subj
+	return sp
+}
+
+// mcpTool splits "mcp__<server>__<tool>".
+func mcpTool(name string) (server, tool string, ok bool) {
+	rest, found := strings.CutPrefix(name, "mcp__")
+	if !found {
+		return "", "", false
+	}
+	server, tool, ok = strings.Cut(rest, "__")
+	return server, tool, ok && server != "" && tool != ""
 }
 
 func compactJSON(raw json.RawMessage) string {
@@ -470,68 +768,4 @@ func sortedKeys(m map[string]any) []string {
 	}
 	sort.Strings(keys)
 	return keys
-}
-
-// render draws the file subject: the path (Subtle) then numbered lines
-// (`-` removed, `+` added) with diff backgrounds. Line numbers are relative
-// to the snippet: the daemon does not report file offsets yet.
-func (sp spec) render(th *theme.Theme, w int) []string {
-	out := []string{" " + th.Render(theme.Subtle, term.Truncate(term.Sanitize(sp.path, term.Inline), w-2))}
-	var rows []diffRow
-	if !sp.create {
-		for i, l := range splitKeep(sp.old) {
-			rows = append(rows, diffRow{n: i + 1, mark: '-', text: l})
-		}
-	}
-	for i, l := range splitKeep(sp.new) {
-		rows = append(rows, diffRow{n: i + 1, mark: '+', text: l})
-	}
-	digits := len(fmt.Sprint(len(rows)))
-	const maxRows = 16
-	for i, r := range rows {
-		if i == maxRows {
-			out = append(out, " "+th.Render(theme.Subtle, fmt.Sprintf("… +%d lines", len(rows)-maxRows)))
-			break
-		}
-		num := fmt.Sprintf(" %*d ", digits, r.n)
-		mark := string(r.mark)
-		if sp.create {
-			mark = " "
-		}
-		text := term.Sanitize(r.text, term.ToolOutput)
-		avail := max1(w - term.Width(num) - 1)
-		lines := term.Wrap(text, avail)
-		if len(lines) == 0 {
-			lines = []string{""}
-		}
-		for li, l := range lines {
-			prefix := num + mark
-			if li > 0 {
-				prefix = strings.Repeat(" ", term.Width(num)+1)
-			}
-			row := term.PadRight(prefix+l, w)
-			switch {
-			case sp.create:
-				out = append(out, row)
-			case r.mark == '-':
-				out = append(out, th.RenderMerged(row, theme.DiffRemovedBg))
-			default:
-				out = append(out, th.RenderMerged(row, theme.DiffAddedBg))
-			}
-		}
-	}
-	return out
-}
-
-type diffRow struct {
-	n    int
-	mark byte
-	text string
-}
-
-func splitKeep(s string) []string {
-	if s == "" {
-		return nil
-	}
-	return strings.Split(strings.TrimSuffix(s, "\n"), "\n")
 }

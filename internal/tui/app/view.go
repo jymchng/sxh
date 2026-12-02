@@ -2,6 +2,7 @@ package app
 
 import (
 	"fmt"
+	"sort"
 	"strings"
 	"time"
 
@@ -43,7 +44,11 @@ func (m *Model) title() string {
 	if name == "" {
 		name = m.s.ID()
 	}
-	return term.SanitizeTitle("sxh · " + name)
+	t := "sxh · " + name
+	for _, d := range titleDecorators {
+		t = d(m, t)
+	}
+	return term.SanitizeTitle(t)
 }
 
 func (m *Model) trOptions() transcript.Options {
@@ -234,11 +239,50 @@ func (m *Model) liveArea(w int, paneOpen bool) []string {
 		out = append(out, m.th.Render(theme.Subtle, "  "+m.g.Gutter+"  Queued"))
 		out = append(out, "")
 	}
-	if !paneOpen && m.busy() {
-		out = append(out, m.spinnerRow(w), "")
+	spinner := !paneOpen && m.busy()
+	if spinner {
+		out = append(out, m.spinnerRow(w))
+	}
+	for _, sec := range liveSections {
+		out = append(out, sec.Render(m, w, LiveOpts{Spinner: spinner, PaneOpen: paneOpen})...)
+	}
+	if spinner {
+		out = append(out, "")
 	}
 	return out
 }
+
+// LiveOpts tells a live section what else the live area shows.
+type LiveOpts struct {
+	Spinner  bool // the spinner row is directly above the section
+	PaneOpen bool // a modal pane replaces the composer
+}
+
+// LiveSection is a block of rows in the live area (extension seam: the
+// todo checklist, the plan-file header). Sections render in priority
+// order after the spinner row; rows are shed from the bottom when the
+// screen is short.
+type LiveSection struct {
+	Name     string
+	Priority int
+	Render   func(m *Model, w int, o LiveOpts) []string
+}
+
+var liveSections []LiveSection
+
+// RegisterLiveSection adds a live-area section. Call from init().
+func RegisterLiveSection(s LiveSection) {
+	liveSections = append(liveSections, s)
+	sort.SliceStable(liveSections, func(i, j int) bool { return liveSections[i].Priority < liveSections[j].Priority })
+}
+
+// TitleDecorator rewrites the terminal title (extension seam: badges).
+type TitleDecorator func(m *Model, title string) string
+
+var titleDecorators []TitleDecorator
+
+// RegisterTitleDecorator adds a title decorator. Call from init().
+func RegisterTitleDecorator(d TitleDecorator) { titleDecorators = append(titleDecorators, d) }
 
 func (m *Model) promptBlock(w int, text, suffix string) []string {
 	var out []string

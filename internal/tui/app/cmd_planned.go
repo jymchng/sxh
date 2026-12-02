@@ -8,14 +8,10 @@ import "github.com/sxh-io/sxh/internal/tui/commands"
 // cmd_<name>.go with a Run function and the Gate.
 func init() {
 	planned := []commands.Command{
-		{Name: "permissions", Description: "Manage allow, ask and deny rules", Gate: "permission_grants"},
-		{Name: "plan", Description: "Enter plan mode", Gate: "permission_modes"},
 		{Name: "tasks", Aliases: []string{"bashes"}, Description: "Show background tasks", Gate: "processes"},
 		{Name: "agents", Description: "Show sub-agents", Gate: "subagents"},
-		{Name: "todos", Description: "Show the todo list", Gate: "todos"},
 		{Name: "memory", Description: "Edit memory files", Gate: "memory"},
 		{Name: "keybindings", Description: "Open the keybindings file", Requires: "coming soon"},
-		{Name: "approvals", Description: "Show pending approvals", Requires: "coming soon"},
 	}
 	for i := range planned {
 		c := planned[i]

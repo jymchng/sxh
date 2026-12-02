@@ -66,6 +66,7 @@ type options struct {
 	workspace    string
 	model        string
 	permMode     string
+	skipPerms    bool
 	socket       string
 	config       string
 	noAutostart  bool
@@ -99,7 +100,8 @@ func parseFlags(args []string, stderr io.Writer) (*options, error) {
 	str(&o.name, "n", "name", "name for a new session")
 	str(&o.workspace, "", "workspace", "workspace directory (default: current directory)")
 	str(&o.model, "", "model", "model for the session (needs sxhd support)")
-	str(&o.permMode, "", "permission-mode", "permission mode: default|acceptEdits|plan (needs sxhd support)")
+	str(&o.permMode, "", "permission-mode", "permission mode: default|acceptEdits|plan|dontAsk|bypassPermissions (needs sxhd support)")
+	fs.BoolVar(&o.skipPerms, "dangerously-skip-permissions", false, "start in bypassPermissions mode and allow it in the shift+tab cycle (sxhd must allow it)")
 	str(&o.socket, "", "socket", "sxhd socket path")
 	fs.StringVar(&o.role, "role", "approver", "attach as observer (read only), controller (prompts, no approvals) or approver")
 	str(&o.config, "", "config", "sxhd configuration file (also SXH_CONFIG)")
@@ -214,7 +216,8 @@ func run(args []string) int {
 
 	sel := selection{cont: o.cont, resume: o.resume.set, id: o.resume.val, name: o.name, workspace: workspace,
 		fork: o.forkSession, gate: caps.Gate}
-	if !tcaps.Linear && stdoutTTY && isatty.IsTerminal(os.Stdin.Fd()) {
+	interactive := !tcaps.Linear && stdoutTTY
+	if interactive && isatty.IsTerminal(os.Stdin.Fd()) {
 		sel.picker = func(query string) (string, error) {
 			th, _ := theme.Resolve(firstNonEmpty(o.theme, tc.Theme, "dark"), filepath.Join(cfgDir, "themes"), tcaps.NoColor)
 			keys, _ := keymap.LoadFile(filepath.Join(cfgDir, "keybindings.json"))
@@ -223,7 +226,18 @@ func run(args []string) int {
 			}, tea.WithContext(ctx))
 		}
 	}
+	if !sel.cont && !sel.resume {
+		if ok, code := workspaceTrust(ctx, link, caps, workspace, tcaps, interactive, false, os.Stderr); !ok {
+			return code
+		}
+	}
 	sid, code, err := selectSession(ctx, link, sel, os.Stdin, os.Stderr)
+	if untrusted(err) {
+		if ok, code := workspaceTrust(ctx, link, caps, workspace, tcaps, interactive, true, os.Stderr); !ok {
+			return code
+		}
+		sid, code, err = selectSession(ctx, link, sel, os.Stdin, os.Stderr)
+	}
 	if errors.Is(err, errCancelled) {
 		return exitOK
 	}
@@ -311,6 +325,7 @@ func run(args []string) int {
 		Workspace: workspace, Version: version.String(), Socket: socket,
 		PlainVerbs: tc.SpinnerVerbs == "plain", Clock24: tc.Clock == "24h",
 		Title: tc.Title == nil || *tc.Title, ConfigDir: cfgDir, Inbox: inbox,
+		AllowBypass: o.skipPerms || o.permMode == "bypassPermissions", Notify: tc.notify(),
 	}, tea.WithContext(context.Background()))
 	if info.Err != nil && !errors.Is(info.Err, tea.ErrInterrupted) {
 		writeCrash(info.Err)

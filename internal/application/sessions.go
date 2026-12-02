@@ -355,7 +355,22 @@ func (s *Services) TurnList(ctx context.Context, sessionID string, limit int) ([
 
 // ConversationList pages a session's items by sequence.
 func (s *Services) ConversationList(ctx context.Context, sessionID string, afterSeq int64, limit int) ([]*conversation.Item, error) {
-	return s.repos.Items.ListBySessionTx(ctx, s.db.SQL(), sessionID, afterSeq, limit)
+	rows, err := s.ConversationListWith(ctx, sessionID, afterSeq, limit, false)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]*conversation.Item, 0, len(rows))
+	for _, r := range rows {
+		it := r.Item
+		out = append(out, &it)
+	}
+	return out, nil
+}
+
+// ConversationListWith lists conversation items with their rewind state.
+// Items hidden by session.rewind are left out unless includeRewound.
+func (s *Services) ConversationListWith(ctx context.Context, sessionID string, afterSeq int64, limit int, includeRewound bool) ([]*sqlite.HistoryItem, error) {
+	return sqlite.HistoryRepo{}.ListTx(ctx, s.db.SQL(), sessionID, afterSeq, limit, includeRewound)
 }
 
 // ConversationGet loads one item.
