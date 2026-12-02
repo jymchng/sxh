@@ -1,0 +1,262 @@
+package config
+
+import (
+	"encoding/json"
+	"fmt"
+	"net/url"
+	"regexp"
+	"strings"
+	"time"
+)
+
+// Extensions configures the on-disk extension scopes (custom commands,
+// skills, plugins).
+type Extensions struct {
+	// UserDir is the user-scope extension directory holding commands/,
+	// skills/ and plugins/. Empty selects $XDG_CONFIG_HOME/sxh (normally
+	// ~/.config/sxh). Environment: SXH_EXTENSIONS_USER_DIR.
+	UserDir string `json:"user_dir"`
+	// Disabled turns every extension off daemon-wide (commands, skills,
+	// hooks, MCP, plugins), like a session started with extensions=off.
+	Disabled bool `json:"disabled"`
+}
+
+// HookEvents lists the supported hook event names in a stable order.
+var HookEvents = []string{
+	"PreToolUse", "PostToolUse", "UserPromptSubmit", "Stop",
+	"SessionStart", "Notification", "PreCompact",
+}
+
+// Hooks configures user-scope hooks: shell commands the daemon runs at
+// fixed points of a session. Project-scope hooks come from
+// <workspace>/.sxh/settings.json and load only for trusted workspaces.
+type Hooks struct {
+	PreToolUse       HookList `json:"PreToolUse,omitempty"`
+	PostToolUse      HookList `json:"PostToolUse,omitempty"`
+	UserPromptSubmit HookList `json:"UserPromptSubmit,omitempty"`
+	Stop             HookList `json:"Stop,omitempty"`
+	SessionStart     HookList `json:"SessionStart,omitempty"`
+	Notification     HookList `json:"Notification,omitempty"`
+	PreCompact       HookList `json:"PreCompact,omitempty"`
+}
+
+// ByEvent returns the configured hooks keyed by event name (events
+// without hooks are absent).
+func (h Hooks) ByEvent() map[string][]HookSpec {
+	out := map[string][]HookSpec{}
+	add := func(name string, l HookList) {
+		if len(l) > 0 {
+			out[name] = append([]HookSpec(nil), l...)
+		}
+	}
+	add("PreToolUse", h.PreToolUse)
+	add("PostToolUse", h.PostToolUse)
+	add("UserPromptSubmit", h.UserPromptSubmit)
+	add("Stop", h.Stop)
+	add("SessionStart", h.SessionStart)
+	add("Notification", h.Notification)
+	add("PreCompact", h.PreCompact)
+	return out
+}
+
+// HookSpec is one hook: a shell command run when the event fires and
+// the matcher selects the tool (or trigger).
+type HookSpec struct {
+	// Matcher selects tool names: "" or "*" matches everything;
+	// alternatives are separated by "|"; each alternative is a glob
+	// ("mcp__*", "write_file|edit_file").
+	Matcher string `json:"matcher,omitempty"`
+	// Command runs with "sh -c" in the workspace directory.
+	Command string `json:"command"`
+	// Timeout bounds the command (default 60s). JSON: a number of
+	// seconds or a duration string ("5s").
+	Timeout Duration `json:"timeout,omitempty"`
+}
+
+// MaxHookTimeout bounds a hook's timeout.
+const MaxHookTimeout = 10 * time.Minute
+
+// UnmarshalJSON decodes a hook, reading a numeric timeout as seconds.
+func (h *HookSpec) UnmarshalJSON(b []byte) error {
+	var raw struct {
+		Matcher string          `json:"matcher"`
+		Command string          `json:"command"`
+		Timeout json.RawMessage `json:"timeout"`
+		Type    string          `json:"type"`
+	}
+	if err := strictUnmarshal(b, &raw); err != nil {
+		return err
+	}
+	if raw.Type != "" && raw.Type != "command" {
+		return fmt.Errorf("hook type %q is not supported (only \"command\")", raw.Type)
+	}
+	d, err := parseHookTimeout(raw.Timeout)
+	if err != nil {
+		return err
+	}
+	*h = HookSpec{Matcher: raw.Matcher, Command: raw.Command, Timeout: d}
+	return nil
+}
+
+func parseHookTimeout(raw json.RawMessage) (Duration, error) {
+	s := strings.TrimSpace(string(raw))
+	if s == "" || s == "null" {
+		return 0, nil
+	}
+	var secs float64
+	if err := json.Unmarshal(raw, &secs); err == nil {
+		return Duration(time.Duration(secs * float64(time.Second))), nil
+	}
+	var str string
+	if err := json.Unmarshal(raw, &str); err != nil {
+		return 0, fmt.Errorf("hook timeout must be seconds or a duration string")
+	}
+	d, err := time.ParseDuration(str)
+	if err != nil {
+		return 0, fmt.Errorf("hook timeout %q: %w", str, err)
+	}
+	return Duration(d), nil
+}
+
+// HookList is a list of hooks. Besides the flat sxh shape
+// [{matcher, command, timeout}] it accepts the Claude Code shape
+// [{matcher, hooks: [{type: "command", command, timeout}]}], which is
+// flattened.
+type HookList []HookSpec
+
+// UnmarshalJSON implements the two accepted shapes.
+func (l *HookList) UnmarshalJSON(b []byte) error {
+	var entries []json.RawMessage
+	if err := json.Unmarshal(b, &entries); err != nil {
+		return fmt.Errorf("hooks must be a list: %w", err)
+	}
+	out := HookList{}
+	for i, e := range entries {
+		var probe struct {
+			Matcher string            `json:"matcher"`
+			Hooks   []json.RawMessage `json:"hooks"`
+		}
+		if err := json.Unmarshal(e, &probe); err != nil {
+			return fmt.Errorf("hook %d: %w", i, err)
+		}
+		if probe.Hooks == nil {
+			var h HookSpec
+			if err := json.Unmarshal(e, &h); err != nil {
+				return fmt.Errorf("hook %d: %w", i, err)
+			}
+			out = append(out, h)
+			continue
+		}
+		for j, raw := range probe.Hooks {
+			var h HookSpec
+			if err := json.Unmarshal(raw, &h); err != nil {
+				return fmt.Errorf("hook %d.%d: %w", i, j, err)
+			}
+			h.Matcher = probe.Matcher
+			out = append(out, h)
+		}
+	}
+	*l = out
+	return nil
+}
+
+func strictUnmarshal(b []byte, dst any) error {
+	dec := json.NewDecoder(strings.NewReader(string(b)))
+	dec.DisallowUnknownFields()
+	return dec.Decode(dst)
+}
+
+// ValidateHooks checks hook lists keyed by event name.
+func ValidateHooks(byEvent map[string][]HookSpec) error {
+	known := map[string]bool{}
+	for _, e := range HookEvents {
+		known[e] = true
+	}
+	for ev, list := range byEvent {
+		if !known[ev] {
+			return fmt.Errorf("unknown hook event %q (supported: %s)", ev, strings.Join(HookEvents, ", "))
+		}
+		for i, h := range list {
+			if strings.TrimSpace(h.Command) == "" {
+				return fmt.Errorf("%s[%d]: command is required", ev, i)
+			}
+			if h.Timeout < 0 || h.Timeout.D() > MaxHookTimeout {
+				return fmt.Errorf("%s[%d]: timeout must be between 0 and %s", ev, i, MaxHookTimeout)
+			}
+		}
+	}
+	return nil
+}
+
+// MCP configures Model Context Protocol servers (user scope). Project
+// servers come from <workspace>/.mcp.json, load only for trusted
+// workspaces and need a per-server approval (mcp.approve).
+type MCP struct {
+	Servers map[string]MCPServer `json:"servers,omitempty"`
+	// StartupTimeout bounds connect + initialize + listing (default 15s).
+	StartupTimeout Duration `json:"startup_timeout,omitempty"`
+	// CallTimeout bounds one tools/call, prompts/get or resources/read
+	// (default 120s).
+	CallTimeout Duration `json:"call_timeout,omitempty"`
+}
+
+// MCPServer is one server: a stdio process (command) or a streamable
+// HTTP endpoint (url). Exactly one of Command and URL is set.
+type MCPServer struct {
+	// Type is optional: "stdio" or "http" ("streamable-http" is accepted).
+	Type    string            `json:"type,omitempty"`
+	Command string            `json:"command,omitempty"`
+	Args    []string          `json:"args,omitempty"`
+	Env     map[string]string `json:"env,omitempty"`
+	// Cwd is the process directory (default: the session workspace).
+	Cwd      string            `json:"cwd,omitempty"`
+	URL      string            `json:"url,omitempty"`
+	Headers  map[string]string `json:"headers,omitempty"`
+	Disabled bool              `json:"disabled,omitempty"`
+}
+
+// IsHTTP reports whether the server uses the streamable HTTP transport.
+func (s MCPServer) IsHTTP() bool { return s.URL != "" }
+
+var mcpNameRE = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$`)
+
+// ValidMCPServerName reports whether name can be used in tool names
+// ("mcp__<server>__<tool>"): letters, digits, "-" and "_", no "__".
+func ValidMCPServerName(name string) bool {
+	return mcpNameRE.MatchString(name) && !strings.Contains(name, "__")
+}
+
+// ValidateMCPServer checks one server definition.
+func ValidateMCPServer(name string, s MCPServer) error {
+	if !ValidMCPServerName(name) {
+		return fmt.Errorf("server name %q is invalid (letters, digits, '-', '_'; no \"__\")", name)
+	}
+	switch {
+	case s.Command != "" && s.URL != "":
+		return fmt.Errorf("server %q sets both command and url", name)
+	case s.Command == "" && s.URL == "":
+		return fmt.Errorf("server %q needs a command (stdio) or a url (http)", name)
+	}
+	switch s.Type {
+	case "":
+	case "stdio":
+		if s.Command == "" {
+			return fmt.Errorf("server %q has type stdio but no command", name)
+		}
+	case "http", "streamable-http", "streamable_http":
+		if s.URL == "" {
+			return fmt.Errorf("server %q has type http but no url", name)
+		}
+	case "sse":
+		return fmt.Errorf("server %q: the legacy SSE transport is not supported; use streamable HTTP", name)
+	default:
+		return fmt.Errorf("server %q has unknown type %q", name, s.Type)
+	}
+	if s.URL != "" {
+		u, err := url.Parse(s.URL)
+		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+			return fmt.Errorf("server %q has an invalid url (http or https required)", name)
+		}
+	}
+	return nil
+}
