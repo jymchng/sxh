@@ -548,6 +548,10 @@ func (p *Permission) View(env Env, w, h int) []string {
 	if p.notice != "" {
 		ask = append(ask, Indent(th.Render(theme.Warning, p.notice), w, 1)...)
 	}
+	var warn []string // the one-line warnings, kept in the compact layout
+	for _, l := range body[1:] {
+		warn = append(warn, term.Truncate(l, w))
+	}
 
 	hint := "Esc to cancel · Tab to amend"
 	if env.HasGate(GatePermissionAmend) {
@@ -573,6 +577,24 @@ func (p *Permission) View(env Env, w, h int) []string {
 	// When the pane does not fit, the subject shrinks first, then the
 	// reason and spacing go, so the question and the options stay visible.
 	fixed := f.Height(0) + len(head) + len(body) + len(ask)
+	if h > 0 && fixed+1 > h {
+		// Short screen (40x12): every option on one line, no dashed
+		// rules, the title alone, so that all choices stay reachable.
+		head, body, extra = head[:1], warn, nil
+		q := Indent(sp.question, w, 1)
+		var opts []string
+		for _, r := range p.sel.View(th, g, 1<<14) { // one row per option
+			opts = append(opts, term.Truncate(r, w))
+		}
+		if p.notice != "" {
+			opts = append(opts, " "+term.Truncate(th.Render(theme.Warning, p.notice), w-1))
+		}
+		if f.Height(0)+len(head)+len(body)+len(q)+len(opts)+1 > h {
+			q = []string{" " + term.Truncate(sp.question, w-1)}
+		}
+		ask = append(q, opts...)
+		fixed = f.Height(0) + len(head) + len(body) + len(ask)
+	}
 	if h > 0 && fixed+len(extra)+len(subj) > h {
 		if fixed+len(extra)+min(len(subj), 2) > h {
 			extra = nil
