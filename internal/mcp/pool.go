@@ -507,6 +507,10 @@ func (p *Pool) onNotification(e *entry, gen int, method string) {
 // CallTimeout is the configured bound of one call.
 func (p *Pool) CallTimeout() time.Duration { return p.opts.CallTimeout }
 
+// StartupTimeout is the configured bound of one connection attempt
+// (connect, initialize and listing).
+func (p *Pool) StartupTimeout() time.Duration { return p.opts.StartupTimeout }
+
 // CallTool calls a tool of a server (connecting it when needed) within
 // the pool's call timeout.
 func (p *Pool) CallTool(ctx context.Context, workspace, server, tool string, arguments json.RawMessage) (CallResult, error) {

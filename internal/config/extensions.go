@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/url"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"time"
@@ -259,4 +260,26 @@ func ValidateMCPServer(name string, s MCPServer) error {
 		}
 	}
 	return nil
+}
+func init() {
+	RegisterValidator("extensions", func(c *Config) error {
+		if c.Extensions.UserDir != "" && !filepath.IsAbs(c.Extensions.UserDir) {
+			return fmt.Errorf("user_dir must be an absolute path")
+		}
+		return nil
+	})
+	RegisterValidator("hooks", func(c *Config) error {
+		return ValidateHooks(c.Hooks.ByEvent())
+	})
+	RegisterValidator("mcp", func(c *Config) error {
+		for name, s := range c.MCP.Servers {
+			if err := ValidateMCPServer(name, s); err != nil {
+				return err
+			}
+		}
+		if c.MCP.StartupTimeout < 0 || c.MCP.CallTimeout < 0 {
+			return fmt.Errorf("timeouts must not be negative")
+		}
+		return nil
+	})
 }

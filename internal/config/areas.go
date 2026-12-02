@@ -7,12 +7,6 @@ package config
 // added, so a config file cannot silently carry settings the daemon
 // ignores.
 
-// Hooks configures user/project hooks (PreToolUse, PostToolUse, ...).
-type Hooks struct{}
-
-// MCP configures Model Context Protocol servers.
-type MCP struct{}
-
 // Agents configures subagents (max depth, parallelism, ...).
 type Agents struct{}
 

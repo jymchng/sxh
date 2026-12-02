@@ -62,6 +62,8 @@ type Config struct {
 	Agents    Agents    `json:"agents"`
 	Workspace Workspace `json:"workspace"`
 	Debug     Debug     `json:"debug"`
+	// Extensions configures the on-disk extension scopes (config/extensions.go).
+	Extensions Extensions `json:"extensions"`
 }
 
 // Database configures the SQLite control-plane store.
