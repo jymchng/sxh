@@ -1,5 +1,9 @@
 # sxh
 
+[![CI](https://github.com/jymchng/sxh/actions/workflows/ci.yml/badge.svg)](https://github.com/jymchng/sxh/actions/workflows/ci.yml)
+[![Go 1.27.4](https://img.shields.io/badge/go-1.27.4-00ADD8?logo=go&logoColor=white)](go.mod)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
 **sxh** is a lightweight, production-quality, event-driven coding-agent
 platform in Go: a headless daemon that runs durable, multi-client
 autonomous coding sessions. Clients observe, control and approve sessions
