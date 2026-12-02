@@ -168,7 +168,7 @@ func (m *Model) memberKind(b *block) groupKind {
 		case state.ItemReasoning:
 			return gkThought
 		case state.ItemToolCall:
-			cid, name, _ := it.ToolCall()
+			cid, name, _ := toolCall(it)
 			k, ok := groupTools[name]
 			if !ok || cid == "" {
 				return gkNone

@@ -1,0 +1,92 @@
+package transcript
+
+import (
+	"encoding/json"
+	"sync"
+	"unicode/utf8"
+
+	"github.com/sxh-io/sxh/internal/tui/state"
+)
+
+// Decoding a tool call or result parses its JSON content, which may hold
+// megabytes (a 1 MB command, a 1 MB output). Grouping, focus view, phase
+// inspection and rendering all ask for the same decode on every rebuild,
+// so decodes are memoised per item revision: Item.Rev changes whenever
+// the content does. The cache is bounded and shared by all models (it is
+// cleared when full; a miss only costs a decode).
+
+type decodeKey struct {
+	it  *state.Item
+	rev int64
+	n   int // content length: guards items whose Rev was not bumped
+}
+
+type callDecode struct {
+	callID, name string
+	args         json.RawMessage
+}
+
+type resultDecode struct {
+	callID, output string
+	isErr          bool
+}
+
+const decodeCacheMax = 8192
+
+var decodes = struct {
+	sync.Mutex
+	calls   map[decodeKey]callDecode
+	results map[decodeKey]resultDecode
+}{calls: map[decodeKey]callDecode{}, results: map[decodeKey]resultDecode{}}
+
+func keyOf(it *state.Item) decodeKey { return decodeKey{it, it.Rev, len(it.Content)} }
+
+// toolCall is it.ToolCall(), memoised.
+func toolCall(it *state.Item) (callID, name string, args json.RawMessage) {
+	k := keyOf(it)
+	decodes.Lock()
+	d, ok := decodes.calls[k]
+	decodes.Unlock()
+	if !ok {
+		d.callID, d.name, d.args = it.ToolCall()
+		decodes.Lock()
+		if len(decodes.calls) >= decodeCacheMax {
+			clear(decodes.calls)
+		}
+		decodes.calls[k] = d
+		decodes.Unlock()
+	}
+	return d.callID, d.name, d.args
+}
+
+// toolResult is it.ToolResult(), memoised.
+func toolResult(it *state.Item) (callID, output string, isErr bool) {
+	k := keyOf(it)
+	decodes.Lock()
+	d, ok := decodes.results[k]
+	decodes.Unlock()
+	if !ok {
+		d.callID, d.output, d.isErr = it.ToolResult()
+		decodes.Lock()
+		if len(decodes.results) >= decodeCacheMax {
+			clear(decodes.results)
+		}
+		decodes.results[k] = d
+		decodes.Unlock()
+	}
+	return d.callID, d.output, d.isErr
+}
+
+// capBytes cuts s to at most n bytes at a rune boundary, reporting
+// whether it cut. Callers that show only a few rows of a text cap it
+// before sanitising and wrapping, so a 1 MB argument costs no more than
+// a short one.
+func capBytes(s string, n int) (string, bool) {
+	if len(s) <= n {
+		return s, false
+	}
+	for n > 0 && !utf8.RuneStart(s[n]) {
+		n--
+	}
+	return s[:n], true
+}

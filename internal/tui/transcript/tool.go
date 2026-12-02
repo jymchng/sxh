@@ -50,7 +50,7 @@ type toolView struct {
 // approval, and its phase.
 func inspectTool(s *state.Session, call *state.Item) toolView {
 	v := toolView{call: call}
-	v.callID, v.name, v.args = call.ToolCall()
+	v.callID, v.name, v.args = toolCall(call)
 	if v.callID != "" {
 		v.result = s.ToolResult(v.callID)
 		v.ts = s.Tool(v.callID)
@@ -59,7 +59,7 @@ func inspectTool(s *state.Session, call *state.Item) toolView {
 		v.appr = s.Approval(v.ts.ApprovalID)
 	}
 	if v.result != nil {
-		_, v.output, v.isErr = v.result.ToolResult()
+		_, v.output, v.isErr = toolResult(v.result)
 		v.exitCode = resultExitCode(v.result)
 	}
 	t := s.Turn(call.TurnID)
@@ -234,7 +234,13 @@ func toolHeader(v toolView, c RenderCtx) []sline {
 	th, g := c.O.Theme, c.O.Glyphs
 	title, arg := toolTitle(v.name, v.args)
 	title = term.Sanitize(title, term.Inline)
+	// The header keeps two rows: cap a huge argument before sanitising
+	// and wrapping it (64 bytes per cell covers any grapheme cluster).
+	arg, cut := capBytes(arg, 64*max(c.W, 20))
 	arg = term.Sanitize(arg, term.Inline)
+	if cut {
+		arg += g.Ellipsis
+	}
 	spans := []span{{text: title, sp: theme.Spec{Bold: true}}}
 	if arg != "" {
 		spans = append(spans, plainSpan("("+arg+")"))
@@ -386,7 +392,7 @@ func OutputPreview(output string, isErr bool, c RenderCtx) []string {
 // renderOrphanResult renders a tool result whose call is not in the
 // mirror. Results with a known call render under it instead.
 func renderOrphanResult(it *state.Item, c RenderCtx) []string {
-	callID, out, isErr := it.ToolResult()
+	callID, out, isErr := toolResult(it)
 	if callID != "" && c.S != nil && c.S.ToolCallItem(callID) != nil {
 		return nil
 	}

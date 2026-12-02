@@ -250,9 +250,9 @@ func (m *Model) callID(it *state.Item) string {
 	var cid string
 	switch it.Type {
 	case state.ItemToolCall:
-		cid, _, _ = it.ToolCall()
+		cid, _, _ = toolCall(it)
 	case state.ItemToolResult:
-		cid, _, _ = it.ToolResult()
+		cid, _, _ = toolResult(it)
 	}
 	m.calls[it.ID] = callMemo{rev: it.Rev, callID: cid}
 	return cid

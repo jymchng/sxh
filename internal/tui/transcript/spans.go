@@ -303,7 +303,10 @@ func hardRanges(s string, w int) [][2]int {
 func fitPrefix(s string, w int) (n, cells int, all bool) {
 	for n < len(s) {
 		cw, size := 1, 1
-		if s[n] >= 0x80 || (n+1 < len(s) && s[n+1] >= 0x80) {
+		switch {
+		case s[n] < 0x20 || s[n] == 0x7f:
+			cw = 0 // as ansi.StringWidth counts C0 controls (a tab)
+		case s[n] >= 0x80 || (n+1 < len(s) && s[n+1] >= 0x80):
 			// Non-ASCII, or ASCII followed by a combining mark: measure
 			// the whole grapheme cluster.
 			cl, width := ansi.FirstGraphemeCluster(s[n:], ansi.GraphemeWidth)
@@ -330,7 +333,18 @@ func firstCluster(s string) int {
 
 // truncSpans cuts a line to w cells, ending in tail when cut.
 func truncSpans(l sline, w int, tail string) sline {
-	if l.width() <= w {
+	// Only the first w+1 cells are measured: a 1 MB line costs as much
+	// as a short one (sline.width would scan all of it).
+	fits, used := true, 0
+	for _, s := range l {
+		_, n, all := fitPrefix(s.text, w-used)
+		used += n
+		if !all {
+			fits = false
+			break
+		}
+	}
+	if fits {
 		return l
 	}
 	tw := term.Width(tail)
@@ -339,18 +353,17 @@ func truncSpans(l sline, w int, tail string) sline {
 		room, tail = w, ""
 	}
 	var out sline
-	used := 0
+	used = 0
 	for _, s := range l {
-		sw := term.Width(s.text)
-		if used+sw <= room {
+		n, cells, all := fitPrefix(s.text, room-used)
+		if all {
 			out = append(out, s)
-			used += sw
+			used += cells
 			continue
 		}
-		cut := ansi.Truncate(s.text, room-used, "")
-		if cut != "" {
+		if n > 0 {
 			p := s
-			p.text = cut
+			p.text = s.text[:n]
 			out = append(out, p)
 		}
 		break

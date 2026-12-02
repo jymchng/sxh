@@ -20,7 +20,7 @@ func init() {
 }
 
 func readBody(call, result *state.Item, c RenderCtx) []string {
-	_, out, _ := result.ToolResult()
+	_, out, _ := toolResult(result)
 	txt := strings.TrimRight(term.Sanitize(out, term.ToolOutput), "\n")
 	n := 0
 	if txt != "" {

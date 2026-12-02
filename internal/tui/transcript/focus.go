@@ -69,7 +69,7 @@ func (m *Model) renderFocus(b *block, c RenderCtx) []string {
 	counts := map[string]*tally{}
 	agents := 0
 	for _, it := range b.focus {
-		_, name, args := it.ToolCall()
+		_, name, args := toolCall(it)
 		title, _ := toolTitle(name, args)
 		title = term.Sanitize(title, term.Inline)
 		if name == "task" || name == "spawn_agent" || name == "agent" {
