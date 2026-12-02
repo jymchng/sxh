@@ -26,10 +26,36 @@ Conventions used below:
 | `workspace_git` | `workspace.git_status`, `workspace.git_diff` |
 | `workspace_roots` | `workspace.roots`, `session.add_dir`, `session.remove_dir`, event `workspace.roots_changed` |
 | `worktree_sessions` | `session.create_worktree` |
-| `user_shell` | `session.shell`, item type `user_shell`, event `process.output` with `shell_id` |
+| `user_shell` | `session.shell`, item type `user_shell`, event `process.output` with `shell_id`, event `user_shell.deferred` |
 | `todos` | tool `todo_write`, `session.todos`, item type `todo_list`, event `todo.updated` |
 | `instructions` | `instructions.list`, `instructions.init_prompt`, event `instructions.loaded` |
 | `output_styles` | `output_style.list`, `session.configure` key `output_style` |
+
+## Methods and authorization
+
+| Method | Transport | Attachment on the session |
+|---|---|---|
+| `workspace.files`, `workspace.git_status`, `workspace.git_diff`, `workspace.roots` | — | — (reads) |
+| `session.todos`, `instructions.list`, `instructions.init_prompt`, `output_style.list` | — | — (reads) |
+| `session.add_dir`, `session.remove_dir`, `session.shell` | — | controller (`session_id`) |
+| `session.create_worktree` | controller | — (like `session.create`) |
+| `session.configure` key `output_style` | — | controller (core rule) |
+
+Every method that takes `session_id` answers `-32602` when it is missing
+and `-32001` (not found) for an unknown session.
+
+## Events
+
+| Event | Class | Payload |
+|---|---|---|
+| `workspace.roots_changed` | durable | `{session_id, roots, added?, removed?, by}` |
+| `process.output` | ephemeral | `{shell_id, command, started: true}` once, then `{shell_id, stream, chunk}` |
+| `user_shell.deferred` | durable | `{shell_id, item_id, turn_id, command, exit_code}` |
+| `message.created` | durable (core) | `{item_id, turn_id, type}`; `type` is `user_shell` (no turn) or `todo_list` |
+| `instructions.loaded` | durable | `{turn_id, trigger, files: [{path, scope, bytes}], touched?}` |
+| `todo.updated` | durable | `{turn_id, item_id, todos}` |
+
+`by` is the client id of the caller.
 
 ## Files
 
@@ -246,7 +272,7 @@ Result: the session object of `session.create` plus
 ```
 
 The same values are stored in the session `metadata` (`worktree_path`,
-`worktree_branch`, `worktree_repo`), so `session.get` shows that a session
+`worktree_branch`, `worktree_repo`, `worktree_name`), so `session.get` shows that a session
 runs in a worktree. Project memory is shared with the source repository.
 The daemon never removes a worktree by itself: archiving or deleting the
 session leaves the directory and the branch in place.
@@ -308,15 +334,34 @@ command has ended:
 
 **While a turn is active** the command still runs at once and streams its
 output, but the item is not appended in the middle of the turn (that would
-separate a tool call from its result in the history). The daemon holds the
-item and appends it when the active turn ends, before the next turn starts.
-The result then has `deferred: true`, and `message.created` follows at the
-end of the turn. A held item is in daemon memory only: if the daemon stops
-before the turn ends, the item is written during shutdown; after a crash it
-is lost (the command itself has run).
+separate a tool call from its result in the history). Instead:
 
-Errors: `-32602` for an empty or oversized command or an invalid timeout;
-`-32002` (conflict) when the session is archived, deleted or paused.
+1. The outcome is stored durably in a pending table (migration 0009), in
+   one transaction with the durable event `user_shell.deferred {shell_id,
+   item_id, turn_id, command, exit_code}`. The result has `deferred: true`.
+2. When the active turn ends (completed, failed, cancelled or
+   interrupted), the daemon appends the held items in the order the
+   commands ended, each with its `message.created`, in one transaction that
+   also removes them from the pending table. So the item lands after the
+   turn's own items and before the next turn's user message.
+3. The same flush also runs when the next turn starts (before its user
+   message is stored) and during startup recovery, so a held item survives
+   a daemon stop or crash and is appended exactly once.
+
+A command that ends while no turn is active is appended at once (after any
+items still held, so the history keeps the run order).
+
+Errors: `-32602` for an empty or oversized command, a NUL byte or an
+invalid timeout; `-32002` (conflict) when the session is archived, deleted
+or paused; `-32000` without an attachment, `-32004` with an attachment
+below controller (an observer cannot run commands); `-32005` when the
+daemon is shutting down while the command runs.
+
+### Event `user_shell.deferred` (durable)
+
+`{shell_id, item_id, turn_id, command, exit_code}`: a user command ended
+while turn `turn_id` was active; its `user_shell` item (`item_id`) follows
+with `message.created` when that turn is over.
 
 ## Instruction files
 

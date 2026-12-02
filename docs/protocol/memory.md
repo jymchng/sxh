@@ -6,8 +6,13 @@ and event classes are in [../protocol.md](../protocol.md). Instruction files
 (`AGENTS.md`, `CLAUDE.md`) are a different mechanism; see
 [workspace.md](workspace.md).
 
-Feature string in `runtime.capabilities.features`: **`memory`**. It is absent
-when the daemon config sets `memory.disabled`.
+Feature string in `runtime.capabilities.features`: **`memory`**. Feature
+strings describe what the daemon build supports, so `memory` is advertised
+even when the daemon config sets `memory.disabled`. In that case every
+`memory.*` method answers `-32005` (unavailable, `data` names
+`memory.disabled`), the `memory` tool is not offered and no memory section
+is added to the prompt. A client that gets `-32005` from `memory.list`
+should hide its memory UI.
 
 ## Model
 
@@ -70,6 +75,11 @@ Every call is recorded like any tool call (`tool_call` and `tool_result`
 items, `tool.execution.*` events).
 
 ## Methods
+
+| Method | Attachment on the session |
+|---|---|
+| `memory.list`, `memory.get` | — (reads) |
+| `memory.put`, `memory.delete`, `memory.remember` | controller (`session_id`) |
 
 All methods take `session_id`: the session selects the project scope and is
 the stream on which `memory.updated` is published.
@@ -135,7 +145,7 @@ prefer tabs", "entry": {…}}`.
 | `-32001` not found | the file or the session does not exist |
 | `-32002` conflict | `create_only` and the file exists; the path is a directory |
 | `-32000` unauthorized / `-32004` denied | missing attachment / insufficient role for `put`, `delete`, `remember` |
-| `-32601` method not found | `memory.disabled` is set |
+| `-32005` unavailable | `memory.disabled` is set |
 
 ## Event `memory.updated` (durable)
 
