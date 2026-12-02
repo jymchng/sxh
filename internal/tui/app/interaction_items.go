@@ -85,6 +85,9 @@ func renderQuestionItem(it *state.Item, c transcript.RenderCtx) []string {
 	case state.InteractionExpired:
 		return append(out, gutterRow(c, "Nobody answered in time", theme.Subtle)...)
 	case state.InteractionCancelled:
+		if in.AnsweredBy == "system" && in.Note != "" {
+			return append(out, gutterRow(c, "Cancelled "+g.Sep+" "+term.Sanitize(in.Note, term.Inline), theme.Subtle)...)
+		}
 		return append(out, gutterRow(c, "Declined", theme.Subtle)...)
 	}
 	var ans struct {
@@ -127,6 +130,12 @@ func renderPlanItem(it *state.Item, c transcript.RenderCtx) []string {
 		}
 	case in.State == state.InteractionExpired:
 		status = "Plan approval expired"
+	case in.AnsweredBy == "system":
+		// Turn cancelled or daemon restart: nobody decided.
+		status = "Plan approval cancelled"
+		if note := strings.TrimSpace(in.Note); note != "" {
+			status += " " + g.Sep + " " + note
+		}
 	default:
 		status = "Plan rejected"
 		if note := strings.TrimSpace(in.Note); note != "" && note != "plan rejected" {

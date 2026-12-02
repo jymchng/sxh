@@ -413,7 +413,11 @@ func decidedToast(a *state.Approval, self string) string {
 	case a.State == state.ApprovalExpired:
 		return "Approval expired"
 	case a.State == state.ApprovalCancelled:
-		return ""
+		// The requesting execution went away (turn cancelled, restart).
+		if note := strings.TrimSpace(a.ResolutionNote); note != "" {
+			return "Approval cancelled · " + term.Sanitize(note, term.Inline)
+		}
+		return "Approval cancelled"
 	case a.ResolvedBy != "" && a.ResolvedBy != self:
 		verb := "Approved"
 		if a.State != state.ApprovalApproved {

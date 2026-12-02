@@ -22,6 +22,9 @@ type Rule struct {
 	Removable       bool   `json:"removable"`
 	CreatedBy       string `json:"created_by,omitempty"`
 	WorkspacePath   string `json:"workspace_path,omitempty"`
+	// ToolEffects selects tools by effect (configuration rules such as
+	// {"tool_pattern": "*", "tool_effects": ["write"]}).
+	ToolEffects []string `json:"tool_effects,omitempty"`
 }
 
 // RulesList is the permission.rules.list result.
@@ -39,12 +42,17 @@ type RulesList struct {
 	} `json:"protected"`
 }
 
-// BlockedEntry is one recently blocked call (PERM-14; no daemon serves
-// it yet: the tab stays gated).
+// BlockedEntry is one recently blocked call (permission.blocked.list,
+// PERM-14): a call denied without asking by a deny rule, plan mode or
+// dontAsk.
 type BlockedEntry struct {
 	Tool     string `json:"tool"`
 	Resource string `json:"resource"`
+	Title    string `json:"title"`
+	Summary  string `json:"summary"`
 	Reason   string `json:"reason"`
+	Mode     string `json:"mode"`
+	Source   string `json:"source"`
 }
 
 // RulesRefreshIntent asks the app to (re)load the rule list.
@@ -93,6 +101,7 @@ type Permissions struct {
 	blocked []BlockedEntry
 	err     string
 	rev     int64 // grants revision the list was loaded at
+	brev    int64 // blocked revision the blocked list was loaded at
 	cursor  int
 	search  string
 	typing  bool // the search box has the focus
@@ -194,6 +203,9 @@ func (d *Permissions) hasAdd() bool {
 }
 
 func (d *Permissions) count() int {
+	if d.tabs.Index == tabBlocked {
+		return len(d.blocked)
+	}
 	n := len(d.rows())
 	if d.hasAdd() {
 		n++
@@ -210,10 +222,22 @@ func (d *Permissions) clamp() {
 
 // ruleText is `tool(resource)` or `tool`.
 func ruleText(r Rule) string {
-	if r.ResourcePattern != "" {
-		return r.ToolPattern + "(" + r.ResourcePattern + ")"
+	t := r.ToolPattern
+	if len(r.ToolEffects) > 0 {
+		t += " [" + strings.Join(r.ToolEffects, ", ") + " tools]"
 	}
-	return r.ToolPattern
+	if r.ResourcePattern != "" {
+		return t + "(" + r.ResourcePattern + ")"
+	}
+	return t
+}
+
+// blockedRule is the allow rule a blocked call suggests: tool(resource).
+func blockedRule(b BlockedEntry) string {
+	if b.Resource != "" {
+		return b.Tool + "(" + b.Resource + ")"
+	}
+	return b.Tool
 }
 
 // parseRule reads `tool(resource)` or `tool`.
@@ -290,6 +314,20 @@ func (d *Permissions) HandleAction(env Env, a keymap.Action, key string) (bool, 
 
 // activate handles Enter on the focused row.
 func (d *Permissions) activate(env Env) tea.Cmd {
+	if d.tabs.Index == tabBlocked {
+		// Offer an allow rule for the blocked call (the retry is the
+		// model's next attempt once the rule exists).
+		if d.cursor >= len(d.blocked) || d.list == nil || d.sent {
+			return nil
+		}
+		if !d.o.CanEdit {
+			d.notice = "Adding rules needs the approver role (attached as " + nonEmptyStr(d.o.Role, "observer") + ")"
+			return nil
+		}
+		d.adding, d.addText = true, blockedRule(d.blocked[d.cursor])
+		d.tabs.Index, d.cursor = tabAllow, 0
+		return nil
+	}
 	if d.list == nil || d.sent {
 		return nil
 	}
@@ -394,8 +432,9 @@ func (d *Permissions) Sync(env Env, ch state.Change) tea.Cmd {
 	if env.Session == nil || d.list == nil {
 		return nil
 	}
-	if rev := state.RulesRev(env.Session); rev != d.rev {
-		d.rev = rev
+	rev, brev := state.RulesRev(env.Session), state.BlockedRev(env.Session)
+	if rev != d.rev || brev != d.brev {
+		d.rev, d.brev = rev, brev
 		return intent(RulesRefreshIntent{})
 	}
 	return nil
@@ -431,15 +470,17 @@ func (d *Permissions) View(env Env, w, h int) []string {
 		} else if len(d.blocked) == 0 {
 			body = append(body, "  No recent blocks. Calls the rules or the mode deny will appear here.")
 		} else {
-			for _, b := range d.blocked {
-				line := term.Sanitize(b.Tool, term.Inline)
-				if b.Resource != "" {
-					line += "(" + term.Sanitize(b.Resource, term.Inline) + ")"
+			body = append(body, "  Calls denied without asking (deny rules, plan mode, dontAsk), newest first.", "")
+			for i, b := range d.blocked {
+				line := term.Sanitize(blockedRule(b), term.Inline)
+				why := b.Reason
+				if why == "" && b.Mode != "" {
+					why = b.Mode + " mode"
 				}
-				if b.Reason != "" {
-					line += th.Render(theme.Subtle, " · "+term.Sanitize(b.Reason, term.Inline))
+				if why != "" {
+					line += th.Render(theme.Subtle, " · "+term.Sanitize(why, term.Inline))
 				}
-				list = append(list, "    "+term.Truncate(line, max1(w-4)))
+				list = append(list, d.row(env, i, line, w))
 			}
 		}
 	case d.list == nil && d.err == "":
@@ -495,7 +536,7 @@ func (d *Permissions) View(env Env, w, h int) []string {
 	hint := "↓ to navigate · ←/→ to switch · / to search · Esc to close"
 	switch {
 	case d.tabs.Index == tabBlocked:
-		hint = "←/→ to switch · Esc to close"
+		hint = "Enter to allow · ←/→ to switch · Esc to close"
 	case d.adding:
 		hint = "Enter to add · ←/→ to change scope · Esc to cancel"
 	case d.typing:

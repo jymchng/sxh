@@ -269,7 +269,14 @@ func interactionToast(in *state.Interaction, self, what string) string {
 			return what + " answered by " + term.Sanitize(in.AnsweredBy, term.Inline)
 		}
 	case state.InteractionCancelled:
-		if in.AnsweredBy != "" && in.AnsweredBy != self && in.AnsweredBy != "system" {
+		switch {
+		case in.AnsweredBy == "system" || in.AnsweredBy == "":
+			// The daemon cancelled it: turn cancelled or daemon restart.
+			if note := strings.TrimSpace(in.Note); note != "" {
+				return what + " cancelled · " + term.Sanitize(note, term.Inline)
+			}
+			return what + " cancelled"
+		case in.AnsweredBy != self:
 			return what + " declined by " + term.Sanitize(in.AnsweredBy, term.Inline)
 		}
 	}

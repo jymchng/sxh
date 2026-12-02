@@ -66,7 +66,7 @@ func init() {
 				return m.loadRules()
 			}
 		case dialogs.RulesRefreshIntent:
-			return func(m *Model, _ tea.Msg) tea.Cmd { return m.loadRules() }
+			return func(m *Model, _ tea.Msg) tea.Cmd { return tea.Batch(m.loadRules(), m.loadBlocked()) }
 		case dialogs.RuleAddIntent:
 			return func(m *Model, msg tea.Msg) tea.Cmd {
 				d := msg.(dialogs.RuleAddIntent)
@@ -111,8 +111,8 @@ func (m *Model) loadRules() tea.Cmd {
 	}
 }
 
-// loadBlocked reads the recently blocked list (PERM-14) when a daemon
-// serves it; no daemon does yet, so the tab shows its gate.
+// loadBlocked reads the recently blocked list (PERM-14,
+// permission.blocked.list) when the daemon serves it.
 func (m *Model) loadBlocked() tea.Cmd {
 	if !m.gate(string(daemonlink.GatePermissionBlocked)) {
 		return nil

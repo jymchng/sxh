@@ -17,10 +17,17 @@ import (
 //     servers waiting for a human (docs/extensions.md, mcp.approve).
 
 const (
-	extRulesRev  = "permission_rules_rev"
-	extAttention = "attention"
-	extMCP       = "mcp_approvals"
+	extRulesRev   = "permission_rules_rev"
+	extBlockedRev = "permission_blocked_rev"
+	extAttention  = "attention"
+	extMCP        = "mcp_approvals"
 )
+
+// BlockedRev changes whenever a call is blocked (permission.blocked).
+func BlockedRev(s *Session) int64 {
+	r, _ := s.Ext(extBlockedRev).(int64)
+	return r
+}
 
 // RulesRev changes whenever a grant is added or removed.
 func RulesRev(s *Session) int64 {
@@ -109,6 +116,10 @@ func PendingMCP(s *Session) []MCPRequest {
 func init() {
 	Register("permission.grant_added", reduceGrant)
 	Register("permission.grant_removed", reduceGrant)
+	Register("permission.blocked", func(s *Session, e Event) Change {
+		s.SetExt(extBlockedRev, s.nextRev())
+		return Change{Session: true}
+	})
 	Register("subagent.attention", reduceAttention)
 	Register("subagent.started", reduceChildStarted)
 	Register("mcp.server_approval_required", reduceMCPApproval)

@@ -18,8 +18,8 @@ const (
 	// GatePermissionAmend: approve an edited tool input (PERM-05). No
 	// daemon advertises it yet; the surface stays gated.
 	GatePermissionAmend Gate = "permission_amend"
-	// GatePermissionBlocked: the recently blocked list (PERM-14). No
-	// daemon advertises it yet.
+	// GatePermissionBlocked: the recently blocked list (PERM-14,
+	// permission.blocked.list and the permission.blocked event).
 	GatePermissionBlocked Gate = "permission_blocked"
 	// GateMCPApproval: project MCP server approval (mcp.approve, part of
 	// BE-D2's mcp feature).
