@@ -236,7 +236,8 @@ func TestTurnExecutionAndEventsViaServices(t *testing.T) {
 	}
 
 	// Tools surface.
-	if len(app.ToolsDefinitions()) != 12 {
+	// 12 core built-ins; modules registered in this package add theirs.
+	if len(app.ToolsDefinitions()) < 12 {
 		t.Fatal("tool definitions missing")
 	}
 	if _, ok := app.ToolDefinition("read_file"); !ok {

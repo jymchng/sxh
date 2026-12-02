@@ -62,6 +62,9 @@ type Config struct {
 	Agents    Agents    `json:"agents"`
 	Workspace Workspace `json:"workspace"`
 	Debug     Debug     `json:"debug"`
+
+	Instructions Instructions `json:"instructions"`
+	Memory       Memory       `json:"memory"`
 }
 
 // Database configures the SQLite control-plane store.

@@ -26,3 +26,11 @@ CREATE TABLE interactions (
 );
 CREATE INDEX idx_interactions_session ON interactions(session_id, created_at);
 CREATE INDEX idx_interactions_state ON interactions(state);
+
+-- Interactions go with their session on session.delete. (The session's
+-- plan file under <data_dir>/plans is not removed: there is no
+-- session-delete hook yet.)
+CREATE TRIGGER trg_interactions_session_delete AFTER DELETE ON sessions
+BEGIN
+    DELETE FROM interactions WHERE session_id = OLD.id;
+END;

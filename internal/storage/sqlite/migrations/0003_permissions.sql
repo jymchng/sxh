@@ -36,3 +36,15 @@ CREATE TABLE approval_details (
     grant_options TEXT NOT NULL DEFAULT '[]',
     applied       TEXT NOT NULL DEFAULT '{}'
 );
+
+-- Rows go with their owner on session.delete: session grants with their
+-- session (workspace grants outlive sessions), prompt details with their
+-- approval.
+CREATE TRIGGER trg_permission_grants_session_delete AFTER DELETE ON sessions
+BEGIN
+    DELETE FROM permission_grants WHERE scope = 'session' AND session_id = OLD.id;
+END;
+CREATE TRIGGER trg_approval_details_approval_delete AFTER DELETE ON approvals
+BEGIN
+    DELETE FROM approval_details WHERE approval_id = OLD.id;
+END;

@@ -68,6 +68,9 @@ session resolved from the params with at least the listed role.
 | `plan.update` | — | controller (`session_id`) |
 | `workspace.trust.set` | admin | — |
 | `session.archive/delete` | — | admin (`session_id`) |
+| `workspace.files/git_status/git_diff/roots`, `session.todos`, `instructions.list/init_prompt`, `output_style.list`, `memory.list/get` ([workspace](protocol/workspace.md), [memory](protocol/memory.md)) | — | — (reads) |
+| `session.create_worktree` | controller | — |
+| `session.add_dir/remove_dir`, `session.shell`, `memory.put/delete/remember` | — | controller (`session_id`) |
 
 Without `auth.tokens` (default, local trust) every connection is admin
 at the transport level; attachments are still required for mutations.

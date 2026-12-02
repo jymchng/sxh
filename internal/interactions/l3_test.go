@@ -514,3 +514,59 @@ func TestL3ExitPlanModeOutsidePlanMode(t *testing.T) {
 		t.Fatalf("interactions = %+v", list)
 	}
 }
+
+// session.delete removes the session's interactions and session grants
+// (workspace grants outlive it).
+func TestL3SessionDeleteRemovesInteractionsAndGrants(t *testing.T) {
+	d := daemontest.Start(t, daemontest.Options{})
+	ctx := context.Background()
+	d.Fake().SetSteps(
+		fake.ToolCallStep{CallID: "c1", Tool: "ask_user_question", Args: json.RawMessage(questionArgs)},
+		fake.TextStep{Chunks: []string{"done"}},
+	)
+	c := d.Client(t)
+	sid := session(t, d, c, "admin")
+	tr, err := c.TurnSubmitWith(ctx, sid, "q", client.SubmitOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	in := pending(t, c, sid)
+	if _, err := c.InteractionAnswer(ctx, in.ID, client.QuestionAnswer{Answers: map[string]any{"Which database?": "SQLite"}}, ""); err != nil {
+		t.Fatal(err)
+	}
+	waitTurn(t, d, sid, tr.ID, "COMPLETED")
+	sessRule, err := c.PermissionRuleAdd(ctx, sid, client.ScopeSession, client.RuleSpec{ToolPattern: "read_file"}, "deny")
+	if err != nil {
+		t.Fatal(err)
+	}
+	wsRule, err := c.PermissionRuleAdd(ctx, sid, client.ScopeWorkspace, client.RuleSpec{ToolPattern: "write_file", ResourcePattern: "docs/*"}, "allow")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Do(ctx, "session.archive", map[string]any{"session_id": sid}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Do(ctx, "session.delete", map[string]any{"session_id": sid}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.InteractionGet(ctx, in.ID); !client.IsNotFound(err) {
+		t.Fatalf("interaction after delete: %v", err)
+	}
+	sid2 := session(t, d, c, "approver")
+	rules, err := c.PermissionRules(ctx, sid2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ids []string
+	for _, r := range rules.Rules {
+		ids = append(ids, r.ID)
+	}
+	joined := strings.Join(ids, ",")
+	if strings.Contains(joined, sessRule.ID) || !strings.Contains(joined, wsRule.ID) {
+		t.Fatalf("rules after delete = %v (session rule %s, workspace rule %s)", ids, sessRule.ID, wsRule.ID)
+	}
+	var n int
+	if err := d.App.DB().SQL().QueryRowContext(ctx, `SELECT COUNT(*) FROM permission_grants WHERE session_id=?`, sid).Scan(&n); err != nil || n != 0 {
+		t.Fatalf("session grants left: %d %v", n, err)
+	}
+}
