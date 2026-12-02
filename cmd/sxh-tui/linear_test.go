@@ -80,7 +80,10 @@ func TestLinearPipe(t *testing.T) {
 	}()
 	waitFor(t, "stream", fake.Streaming)
 	say := func(s string) { _, _ = io.WriteString(typing, s+"\n") }
-	see := func(s string) { t.Helper(); waitFor(t, "output "+strings.TrimSpace(s), func() bool { return strings.Contains(out.String(), s) }) }
+	see := func(s string) {
+		t.Helper()
+		waitFor(t, "output "+strings.TrimSpace(s), func() bool { return strings.Contains(out.String(), s) })
+	}
 
 	say("count the files")
 	waitFor(t, "submit", func() bool { return len(fake.CallsTo("turn.submit")) == 1 })
