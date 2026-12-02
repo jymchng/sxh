@@ -84,7 +84,7 @@ The queued turn can be taken back into the composer with
 | `message.delta` | `{turn_id, iteration, item_id, kind: "text", index, attempt, delta}` — `item_id` is the id the persisted `assistant_message` will have |
 | `agent.thinking` | same shape with `kind: "thinking"` (reasoning text) |
 | `tool.started` | `{turn_id, iteration, item_id, call_id, name, index}` — a tool call of the response `item_id`, announced before it is persisted or run (today: when the response completes; it moves to stream time when providers report tool starts) |
-| `tool.output` | `{turn_id, call_id, tool, stream: stdout\|stderr, chunk, offset}` — live output (shell), 4 KiB chunks, 2 MiB cap per call |
+| `tool.output` | `{turn_id, call_id, tool, stream: stdout\|stderr, chunk, offset}` — live output (shell), line-oriented chunks of at most 4 KiB; `offset` is the chunk's byte offset **within its stream**. Live output stops at 2 MiB per call with one event `{chunk: "", truncated: true}` (the tool result is unaffected) |
 
 ### Durable tool events
 
@@ -113,16 +113,23 @@ Result:
 
 ```json
 {"call_id": "c1", "turn_id": "trn_…", "tool": "execute_shell",
- "data": "…newest output…", "offset": 0, "total": 5120, "done": false}
+ "data": "…newest output…", "offset": 0, "total": 5120, "done": false,
+ "streams": {"stdout": 5000, "stderr": 120}}
 ```
 
-The daemon keeps the newest 64 KiB of every recent call's live output
-(256 calls) in memory, so a client attaching mid-call paints what already
-streamed and continues with `tool.output` events whose `offset` is at or
-after `offset + len(data)`. `offset > 0` means the beginning was dropped.
-Not found (-32001) when the call is unknown or the daemon restarted
-(the tail is a cache; the durable record is the `tool_result` item).
-`session.snapshot` includes the tails of the active turn's running calls.
+The daemon keeps the newest output of recent calls in memory (64 KiB per
+call, 256 calls; config `history.tail_bytes`, `history.tail_calls`), so a
+client attaching mid-call paints what already streamed. `data` holds both
+streams interleaved in arrival order; `offset` is the position of its
+first byte in that combined output and `total` the bytes seen so far
+(`offset > 0` means the beginning was dropped). To continue live, skip
+every `tool.output` event of stream `s` whose `offset` is below
+`streams[s]` (the stream offset just past the last chunk in the tail).
+`done` is true once the call finished; finished tails stay until newer
+calls push them out. Not found (-32001) when the call is unknown or the
+daemon restarted (the tail is a cache; the durable record is the
+`tool_result` item). `session.snapshot` includes the tails of the active
+turn's calls as `tool_tails`.
 
 ## 3. Artifacts
 

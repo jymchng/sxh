@@ -73,25 +73,32 @@ an estimate (4 bytes per token) until the next call.
 
 Before every model call of an ordinary turn the daemon compares the
 context size with `context_window × history.auto_compact_ratio` (default
-0.9). The context size is the provider-reported input of the previous
-call of the session (input + cache read + cache write) scaled by the
-growth of the estimated request since then; without a reported figure it
-is the estimate. When it crosses the threshold the daemon compacts
-inline, inside the running turn:
+0.9). The context size is the larger of the estimate of the request
+about to be sent and a calibrated figure: the provider-reported input of
+the session's previous model call (input + cache read + cache write) plus
+the growth of the estimated request since that call. The calibration is
+kept in memory (it starts empty after a daemon restart and is cleared by
+every compaction), so until the first reported usage the estimate alone
+decides. When the size crosses the threshold the daemon compacts inline,
+inside the running turn, at most once per model call:
 
 - everything before the running turn when that exists (the turn's own
   prompt and tool rounds stay verbatim), otherwise everything so far;
 - ephemeral `session.compacting {session_id, turn_id, automatic: true, phase: "started"}`,
   then the `compaction` item and `session.compacted {automatic: true}`;
+- the turn's next model call is built from the compacted history;
 - on failure `session.compacting {phase: "failed", error}` and the turn
   continues uncompacted.
 
 Disable per daemon with `history.auto_compact: false`, per session with
 `session.configure {auto_compact: "false"}`.
 
-The context window comes from `providers.registry.<p>.models[]`
-(`{id, context_window}`) when configured, else
-`history.default_context_window` (default 200000).
+The context window comes from, in order: a registered window source
+(`history.RegisterWindowSource`, for a model catalog;
+`context_window_source: "provider"`), the provider's configured models
+(`providers.registry.<p>.models[] {id, context_window, aliases}`;
+`"config"`), else `history.default_context_window` (default 200000;
+`"default"`).
 
 ### Events
 
@@ -106,7 +113,7 @@ Params: `{session_id}` — role observer (read).
 
 ```json
 {"session_id": "ses_…", "provider": "fake", "model": "fake-1",
- "context_window": 200000, "context_window_source": "config|default",
+ "context_window": 200000, "context_window_source": "provider|config|default",
  "estimated_tokens": 12345, "estimated": true,
  "last_input_tokens": 11800, "last_input_turn_id": "trn_…",
  "threshold": 180000, "auto_compact": true, "auto_compact_ratio": 0.9,
@@ -119,9 +126,12 @@ Params: `{session_id}` — role observer (read).
 request (4 bytes per token) and are labelled so (`estimated: true`).
 `last_input_tokens` is real: the input + cache read + cache write tokens
 the provider reported for the session's last model call (absent when
-none was reported). `instructions` and `memory` count the system-prompt
-sections registered with those kinds; everything else in the system
-prompt is `system`.
+none was reported). It describes that call: after a later compaction or
+rewind it is history, and `estimated_tokens` is the figure for the next
+request. `instructions` and `memory` count the system-prompt sections
+registered with those kinds; everything else in the system prompt is
+`system`. `items` is the number of items in the model context and
+`compactions` the compaction summaries among them.
 
 ## 3. Fork
 
@@ -183,7 +193,7 @@ Result:
  "position": "before", "mode": "both", "boundary_seq": 41,
  "items_hidden": 12, "prompt": "fix the parser",
  "files": [{"path": "a.go", "action": "restored|deleted|unchanged|conflict|skipped|failed", "reason": "…"}],
- "not_restorable": [{"turn_id": "trn_…", "call_id": "c3", "tool": "execute_shell", "summary": "go test ./..."}],
+ "not_restorable": [{"turn_id": "trn_…", "call_id": "c3", "tool": "execute_shell", "summary": "go test ./...", "reason": "…"}],
  "forced": false, "dry_run": false}
 ```
 
@@ -218,13 +228,15 @@ observer. Per-turn file changes recorded by the snapshots (for `/diff`):
 ```json
 {"turns": [{"turn_id": "trn_…", "files": [{"path": "a.go",
   "status": "added|modified|deleted|unknown", "before_existed": true,
-  "before_sha256": "…", "after_state": "file|absent|", "after_sha256": "…",
+  "before_sha256": "…", "before_size": 120, "after_state": "file|absent|",
+  "after_sha256": "…",
   "calls": 2, "restorable": true, "skipped": "", "rewound": false,
   "diff": "--- a/a.go\n+++ b/a.go\n…", "diff_unavailable": "reason"}]}]}
 ```
 
-`diff` is a unified diff of the turn's net change when both sides are
-available (the "after" side comes from a later pre-image or the current
+`after_state` is empty when the tool never reported back (crash,
+cancel). `diff` is a unified diff of the turn's net change when both
+sides are available (the "after" side comes from a later pre-image or the current
 file when it still matches); otherwise `diff_unavailable` says why.
 
 ### `conversation.list` / `conversation.history`
@@ -241,8 +253,8 @@ and carry `rewound: true`.
 
 Params: `{session_id, format: "markdown"|"text"|"jsonl", include_tools?: true, max_tool_output?: 4000}`
 — observer. Result `{format, content, items}`. Exports the visible
-conversation (rewound items and compaction-replaced items included as
-stored; compaction summaries appear as notes). `jsonl` writes one item
+conversation: rewound items are left out; items a compaction replaced
+are included as stored, and compaction summaries appear as notes. `jsonl` writes one item
 per line (`{id, session_id, turn_id, seq, type, created_at, content}`)
 and is never shortened.
 
@@ -283,16 +295,22 @@ to paint before subscribing from `cursor`:
 {"session": Session, "cursor": 1234,
  "active_turn": Turn, "queued_turns": [Turn],
  "pending_approvals": [Approval], "pending_steers": [{"input_id", "turn_id", "input", "created_at"}],
- "tool_tails": [{"call_id", "turn_id", "tool", "data", "offset", "total", "done"}],
- "last_seq": 57, "latest_compaction": {"item_id", "through_seq"},
+ "tool_tails": [{"call_id", "turn_id", "tool", "data", "offset", "total", "done", "streams"}],
+ "last_seq": 57, "latest_compaction": {"item_id", "from_seq", "through_seq", "automatic"},
  "...": "module fields"}
 ```
 
-`cursor` is the session's durable event sequence at snapshot time:
-subscribe with `events.subscribe {cursor}` to continue without a gap.
-Read the conversation with `conversation.list` (paged). Absent data is
-omitted, never fabricated: `active_turn` only while one is active,
-`tool_tails` only for running calls.
+`cursor` is the session's durable event sequence, read **before** the
+rest of the snapshot: subscribe with `events.subscribe {cursor}` to
+continue without a gap. Events after the cursor may repeat state the
+snapshot already shows (apply them idempotently, e.g. by id); none is
+missed. `last_seq` is the sequence number of the last visible
+conversation item; read the conversation with `conversation.list`
+(paged). `queued_turns` and `pending_approvals` are always present
+(possibly empty). Other absent data is omitted, never fabricated:
+`active_turn` only while a turn is active, `tool_tails` only for that
+turn's calls with live output (see turns.md), `pending_steers` only when
+steering input is waiting.
 
 Module fields come from areas whose module implements
 `application.SessionSnapshotter`
