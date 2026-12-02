@@ -1,0 +1,24 @@
+▄▀▀▀ ▀▄ ▄▀ █     sxh v0.1.0 · sxhd v0.1.0
+ ▀▀▄   █   █▀▀▄  ~/src/calc
+▀▀▀  ▄▀ ▀▄ ▀  ▀
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────
+  Permissions   Recently blocked   Allow   Ask   Deny   Workspace
+
+  sxh won't ask before using allowed tools.
+  Mode: default
+
+  ╭────────────────────────────────────────────────────────────────────────────╮
+  │ ⌕ Search…                                                                  │
+  ╰────────────────────────────────────────────────────────────────────────────╯
+  ❯ Add a new rule…
+    read_file · config
+    execute_shell(npm test *) · workspace
+
+  ↓ to navigate · ←/→ to switch · / to search · Esc to close

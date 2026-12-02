@@ -1,0 +1,135 @@
+package app
+
+import (
+	"context"
+	"strings"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+
+	"github.com/sxh-io/sxh/internal/tui/daemonlink"
+	"github.com/sxh-io/sxh/internal/tui/dialogs"
+	"github.com/sxh-io/sxh/internal/tui/keymap"
+	"github.com/sxh-io/sxh/internal/tui/term"
+	"github.com/sxh-io/sxh/internal/tui/theme"
+)
+
+// The workspace trust prompt (LAUNCH-05, LAUNCH-06; capture tui/02). It
+// runs before the session is created, as its own small program, because
+// the main screen needs an attached session. The trust record is the
+// daemon's (workspace.trust.get/set), shared by every client.
+
+// TrustOptions configure the trust prompt.
+type TrustOptions struct {
+	Link  daemonlink.Link
+	Path  string
+	Term  term.Caps
+	Theme *theme.Theme
+	Keys  *keymap.Keymap
+}
+
+// TrustNeeded reads the daemon's trust record and reports whether the
+// prompt must run before a session is created in path.
+func TrustNeeded(ctx context.Context, link daemonlink.Link, caps daemonlink.Capabilities, path string) (dialogs.TrustInfo, bool, error) {
+	var info dialogs.TrustInfo
+	if !caps.Gate(daemonlink.GateTrust) {
+		return info, false, nil
+	}
+	if err := link.Call(ctx, "workspace.trust.get", map[string]any{"path": path}, &info); err != nil {
+		return info, false, err
+	}
+	if info.Path == "" {
+		info.Path = path
+	}
+	return info, info.Required && !info.Trusted, nil
+}
+
+// trustModel hosts the trust dialog.
+type trustModel struct {
+	o       TrustOptions
+	d       *dialogs.Trust
+	w, h    int
+	trusted bool
+	done    bool
+}
+
+type trustSetMsg struct{ err error }
+
+func (t *trustModel) env() dialogs.Env {
+	return dialogs.Env{Theme: t.o.Theme, Glyphs: t.o.Term.Glyphs, Keys: t.o.Keys, Now: time.Now()}
+}
+
+func (t *trustModel) Init() tea.Cmd { return nil }
+
+func (t *trustModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	switch msg := msg.(type) {
+	case tea.WindowSizeMsg:
+		t.w, t.h = msg.Width, msg.Height
+	case tea.KeyPressMsg:
+		res := t.o.Keys.Resolve(t.d.Contexts(), msg, time.Now())
+		switch res.Action {
+		case keymap.AppInterrupt, keymap.AppExit:
+			t.done = true
+			return t, tea.Quit
+		case "":
+			return t, nil
+		}
+		_, cmd := t.d.HandleAction(t.env(), res.Action, res.Key)
+		return t, cmd
+	case dialogs.TrustDecisionMsg:
+		if !msg.Trusted {
+			t.done = true
+			return t, tea.Quit
+		}
+		link, path := t.o.Link, msg.Path
+		return t, func() tea.Msg {
+			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			defer cancel()
+			return trustSetMsg{err: link.Call(ctx, "workspace.trust.set", map[string]any{"path": path, "trusted": true}, nil)}
+		}
+	case trustSetMsg:
+		if msg.err != nil {
+			t.d.SetError("workspace.trust.set failed: " + msg.err.Error())
+			return t, nil
+		}
+		t.trusted, t.done = true, true
+		return t, tea.Quit
+	}
+	return t, nil
+}
+
+func (t *trustModel) View() tea.View {
+	if t.done {
+		return tea.View{}
+	}
+	w := t.w
+	if w <= 0 {
+		w = 80
+	}
+	h := t.h
+	if h <= 0 {
+		h = 24
+	}
+	lines := t.d.View(t.env(), w, h)
+	return tea.View{Content: strings.Join(lines, "\n")}
+}
+
+// RunTrust shows the trust dialog. It returns true when the user trusted
+// the folder and the daemon recorded it; false for "No, exit".
+func RunTrust(ctx context.Context, o TrustOptions, info dialogs.TrustInfo, popts ...tea.ProgramOption) (bool, error) {
+	if o.Theme == nil {
+		o.Theme = theme.Default()
+	}
+	if o.Keys == nil {
+		o.Keys = keymap.Default()
+	}
+	if o.Term.Glyphs == nil {
+		o.Term.Glyphs = term.Unicode
+	}
+	m := &trustModel{o: o, d: dialogs.NewTrust(info, o.Term.Home)}
+	p := tea.NewProgram(m, append([]tea.ProgramOption{tea.WithContext(ctx)}, popts...)...)
+	if _, err := p.Run(); err != nil {
+		return false, err
+	}
+	return m.trusted, nil
+}

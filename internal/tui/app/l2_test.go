@@ -46,11 +46,14 @@ type l2 struct {
 	mu   sync.Mutex
 }
 
-func startL2(t *testing.T, w, h int) *l2 {
+func startL2(t *testing.T, w, h int, setup ...func(*daemonlink.FakeLink)) *l2 {
 	t.Helper()
 	emu := vt.NewSafeEmulator(w, h)
 	link := daemonlink.NewFake()
 	link.Snap = state.Snapshot{Session: state.SessionInfo{ID: "ses-1", Name: "l2", WorkspacePath: "/w", Status: "ACTIVE"}}
+	for _, f := range setup { // capabilities and hooks before the program starts
+		f(link)
+	}
 	snap, _ := link.Attach(context.Background(), "ses-1", daemonlink.RoleApprover)
 	pr, pw := io.Pipe()
 	go func() { _, _ = io.Copy(pw, emu) }() // always drain terminal replies

@@ -33,6 +33,7 @@ type permPayload struct {
 	Note           string          `json:"note"`
 	ResolutionNote string          `json:"resolution_note"`
 	Scopes         []string        `json:"scopes"`
+	ApprovalPrompt
 }
 
 // parseTimeish accepts unix nanoseconds (today's payload) or RFC 3339.
@@ -114,6 +115,7 @@ func reducePermission(s *Session, e Event) Change {
 	if len(p.Scopes) > 0 {
 		a.Scopes = p.Scopes
 	}
+	a.ApprovalPrompt = a.ApprovalPrompt.merge(p.ApprovalPrompt)
 	if t := parseTimeish(p.ExpiresAt); !t.IsZero() {
 		a.ExpiresAt = t
 	}

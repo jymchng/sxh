@@ -108,7 +108,7 @@ func TestPermissionBashPane(t *testing.T) {
 		"",
 		" Do you want to proceed?",
 		" ❯ 1. Yes",
-		"   2. No",
+		"   2. No, and tell sxh what to do differently (esc)",
 		"",
 		" Esc to cancel · Tab to amend",
 	}, "\n")
@@ -188,7 +188,7 @@ func TestPermissionAmendFieldView(t *testing.T) {
 		t.Fatalf("amend view:\n%s", got)
 	}
 	act(t, e, p, key("esc")) // leaves the field, does not deny
-	if got := plain(p.View(e, 60, 40)); !strings.Contains(got, "❯ 2. No\n") {
+	if got := plain(p.View(e, 60, 40)); !strings.Contains(got, "❯ 2. No, and tell sxh what to do differently (esc)\n") {
 		t.Fatalf("esc should only leave the field:\n%s", got)
 	}
 }
@@ -210,7 +210,7 @@ func TestPermissionEditDiffAndNarrowWidths(t *testing.T) {
 	e := env(s)
 	p := NewPermission(e, s.Approval("ap-1"), PermissionOptions{CanApprove: true})
 	got := plain(p.View(e, 80, 40))
-	for _, want := range []string{" Edit file", " calc.py", " 1 -    return a / b", " 2 +def mod(a, b):", "Do you want to make this edit to calc.py?"} {
+	for _, want := range []string{" Edit file", " calc.py", " 1      return a / b", " 2 +def mod(a, b):", "Do you want to make this edit to calc.py?"} {
 		if !strings.Contains(got, want) {
 			t.Fatalf("missing %q:\n%s", want, got)
 		}

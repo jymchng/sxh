@@ -129,7 +129,6 @@ const (
 	hintShortcuts = "? for shortcuts"  // footer, idle only
 	hintInterrupt = "esc to interrupt" // footer, while a turn runs
 
-	modeManual      = "manual mode on" // footer mode segment for "default"
 	modeAcceptEdits = "accept edits on"
 	modePlan        = "plan mode on"
 
