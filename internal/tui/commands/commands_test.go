@@ -92,3 +92,16 @@ func TestSuggest(t *testing.T) {
 		}
 	}
 }
+
+// A planned command never blames the daemon for a feature it advertises.
+func TestAvailabilityPlannedGated(t *testing.T) {
+	register(t)
+	Register(&Command{Name: "diff", Gate: "workspace_git", Planned: true})
+	diff, _ := Lookup("diff")
+	if got := Availability(diff, nil); got != "needs sxhd workspace_git support" {
+		t.Fatalf("planned, gate closed: %q", got)
+	}
+	if got := Availability(diff, func(g string) bool { return g == "workspace_git" }); got != "not yet in sxh-tui" {
+		t.Fatalf("planned, gate open: %q", got)
+	}
+}

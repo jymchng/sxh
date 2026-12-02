@@ -346,10 +346,21 @@ func keyLess(a, b [5]int) bool {
 }
 
 func ruleLabel(r *PolicyRule) string {
-	if r.ResourcePattern == "" {
-		return fmt.Sprintf("%s rule %q", r.Source, r.ToolPattern)
+	// An effect-scoped rule ("write-effect tools ask") is named by its
+	// effects: its tool pattern is usually "*", which reads as "every tool".
+	subject := fmt.Sprintf("%q", r.ToolPattern)
+	if len(r.ToolEffects) > 0 {
+		effects := strings.Join(r.ToolEffects, "/") + "-effect tools"
+		if r.ToolPattern == "" || r.ToolPattern == "*" {
+			subject = "for " + effects
+		} else {
+			subject = fmt.Sprintf("%q for %s", r.ToolPattern, effects)
+		}
 	}
-	return fmt.Sprintf("%s rule %q on %q", r.Source, r.ToolPattern, r.ResourcePattern)
+	if r.ResourcePattern == "" {
+		return fmt.Sprintf("%s rule %s", r.Source, subject)
+	}
+	return fmt.Sprintf("%s rule %s on %q", r.Source, subject, r.ResourcePattern)
 }
 
 // Evaluate classifies a tool call. The order is explicit and independent

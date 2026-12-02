@@ -14,12 +14,10 @@ func init() {
 	}
 	for i := range planned {
 		c := planned[i]
-		// Gated entries stay unavailable even if a daemon advertises the
-		// gate, until a real implementation replaces them.
+		// Planned entries stay unavailable even if the daemon advertises
+		// the gate, until a real implementation replaces them;
+		// commands.Availability words the reason from the live gate.
 		c.Planned = true
-		if c.Requires == "" {
-			c.Requires = "needs sxhd " + c.Gate + " support"
-		}
 		commands.Register(&c)
 	}
 }
