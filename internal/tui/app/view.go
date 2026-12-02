@@ -59,6 +59,9 @@ func (m *Model) Render(w, h int) ([]string, *[2]int) {
 	if (layout.Size{W: w, H: h}).TooSmall() {
 		return m.tooSmallView(w, h), nil
 	}
+	if d := m.dlg.Top(); d != nil && d.Placement() == dialogs.Screen {
+		return m.screenView(d, w, h)
+	}
 	var bottom []string // rows below the transcript, top to bottom
 	var cursor *[2]int
 	cursorRow := -1
@@ -117,6 +120,9 @@ func (m *Model) Render(w, h int) ([]string, *[2]int) {
 		below = []string{statusline.Footer(m.statusCtx(), m.toasts.Current(m.now), w)}
 		if warning != "" {
 			below = append(below, warning)
+		}
+		for _, fn := range belowFooter {
+			below = append(below, fn(m, w)...)
 		}
 	}
 	live := m.liveArea(w, false)
@@ -185,7 +191,36 @@ func (m *Model) statusCtx() statusline.Ctx {
 		Busy:          m.spinnerShown() == false && m.busy(),
 		Chord:         m.keys.PendingKeys(m.now),
 		Role:          string(m.o.Role),
+		Ext:           m.Ext,
 	}
+}
+
+// StatusCtx returns the footer context (for features drawing footer-like
+// rows, such as a focused footer).
+func (m *Model) StatusCtx() statusline.Ctx { return m.statusCtx() }
+
+// BelowFooterFunc renders rows drawn under the footer row (the agent
+// panel); they are shed first when the screen is short. Views are pure.
+type BelowFooterFunc func(m *Model, w int) []string
+
+var belowFooter []BelowFooterFunc
+
+// RegisterBelowFooter adds rows under the footer (call from init()).
+func RegisterBelowFooter(fn BelowFooterFunc) { belowFooter = append(belowFooter, fn) }
+
+// screenView draws a full-screen dialog (the hub). A dialog that also
+// implements Cursor places the terminal cursor.
+func (m *Model) screenView(d dialogs.Dialog, w, h int) ([]string, *[2]int) {
+	env := m.env()
+	lines := layout.Fit(d.View(env, w, h), w, h)
+	if c, ok := d.(interface {
+		Cursor(env dialogs.Env, w, h int) (x, y int, ok bool)
+	}); ok {
+		if x, y, ok := c.Cursor(env, w, h); ok {
+			return lines, &[2]int{x, y}
+		}
+	}
+	return lines, nil
 }
 
 // spinnerShown reports whether the live area shows the spinner row (it
@@ -226,8 +261,23 @@ func (m *Model) liveArea(w int, paneOpen bool) []string {
 	if !paneOpen && m.busy() {
 		out = append(out, m.spinnerRow(w), "")
 	}
+	for _, fn := range liveRows {
+		if rows := fn(m, w); len(rows) > 0 {
+			out = append(out, rows...)
+			out = append(out, "")
+		}
+	}
 	return out
 }
+
+// LiveRowsFunc renders rows pinned above the composer, after the spinner
+// (status lines of features, such as background agents still running).
+type LiveRowsFunc func(m *Model, w int) []string
+
+var liveRows []LiveRowsFunc
+
+// RegisterLiveRows adds rows above the composer (call from init()).
+func RegisterLiveRows(fn LiveRowsFunc) { liveRows = append(liveRows, fn) }
 
 func (m *Model) promptBlock(w int, text, suffix string) []string {
 	var out []string

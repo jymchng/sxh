@@ -37,6 +37,17 @@ type Ctx struct {
 	Chord         string // pending chord prefix, e.g. "ctrl+x"
 	Role          string // attachment role
 	Narrow        bool   // set by Footer when segments had to be dropped
+	// Ext reads per-model feature state (nil-safe through ExtValue), so
+	// feature segments can show UI facts such as a focused footer pill.
+	Ext func(key string) any
+}
+
+// ExtValue is a nil-safe Ext lookup.
+func (c Ctx) ExtValue(key string) any {
+	if c.Ext == nil {
+		return nil
+	}
+	return c.Ext(key)
 }
 
 func (c Ctx) key(action, fallback string) string {

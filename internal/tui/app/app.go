@@ -57,6 +57,8 @@ type Options struct {
 	Title bool
 	// Ctx bounds RPCs (cancelled on exit).
 	Ctx context.Context
+	// Hub opens the agent hub as the first screen (sxh-tui agents).
+	Hub bool
 	// Inbox forwards external messages (signals) into the program.
 	Inbox <-chan tea.Msg
 }
@@ -96,6 +98,9 @@ type Model struct {
 	quiting bool
 	// restream restarts the event stream for another session (/clear).
 	restream func(sessionID string, cursor int64)
+	// ext holds feature state kept per model (extension seam: features
+	// registered from other files store their UI state here).
+	ext map[string]any
 }
 
 // ExitInfo is returned to cmd/sxh-tui after the program ends.
@@ -142,7 +147,51 @@ func New(o Options) *Model {
 	}
 	m.tr.Sync(m.s, ch)
 	m.openPendingApprovals()
+	for _, fn := range initHooks {
+		fn(m)
+	}
 	return m
+}
+
+// InitHook runs once at the end of New (extension seam: features install
+// composer interceptors or seed their per-model state). Register from
+// init().
+type InitHook func(m *Model)
+
+// AttachHook runs when a session is loaded into the model (program start,
+// a session swap, a reconnect); the command it returns typically reads
+// feature state from sxhd. Register from init().
+type AttachHook func(m *Model) tea.Cmd
+
+var (
+	initHooks   []InitHook
+	attachHooks []AttachHook
+)
+
+// RegisterInitHook adds an InitHook.
+func RegisterInitHook(fn InitHook) { initHooks = append(initHooks, fn) }
+
+// RegisterAttachHook adds an AttachHook.
+func RegisterAttachHook(fn AttachHook) { attachHooks = append(attachHooks, fn) }
+
+// runAttachHooks collects the attach hooks' commands.
+func (m *Model) runAttachHooks() tea.Cmd {
+	var cmds []tea.Cmd
+	for _, fn := range attachHooks {
+		cmds = append(cmds, fn(m))
+	}
+	return tea.Batch(cmds...)
+}
+
+// Ext returns per-model feature state stored with SetExt (nil if unset).
+func (m *Model) Ext(key string) any { return m.ext[key] }
+
+// SetExt stores per-model feature state.
+func (m *Model) SetExt(key string, v any) {
+	if m.ext == nil {
+		m.ext = map[string]any{}
+	}
+	m.ext[key] = v
 }
 
 // Session exposes the mirror (tests, linear driver).
@@ -159,7 +208,7 @@ func (m *Model) Exit() ExitInfo {
 
 // Init implements tea.Model.
 func (m *Model) Init() tea.Cmd {
-	return m.arm()
+	return tea.Batch(m.arm(), m.runAttachHooks())
 }
 
 // gate reports a daemon feature gate.

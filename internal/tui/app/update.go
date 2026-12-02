@@ -57,6 +57,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if !m.ticker.Accept(msg) {
 			return m, nil
 		}
+		cmd = m.runFrameHooks()
 	case term.PanicMsg:
 		m.exit.Err = fmt.Errorf("panic: %v\n%s", msg.Value, msg.Stack)
 		return m, tea.Quit
@@ -152,7 +153,7 @@ func (m *Model) applyConn(msg daemonlink.ConnMsg) tea.Cmd {
 	cmd := m.syncDialogs(ch)
 	if msg.State == state.ConnConnected && prev.State == state.ConnReconnecting {
 		m.toasts.Show("reconnected to sxhd", m.now, 3*time.Second)
-		return tea.Batch(cmd, m.drainQueue())
+		return tea.Batch(cmd, m.drainQueue(), m.runAttachHooks())
 	}
 	return cmd
 }
@@ -212,6 +213,9 @@ func (m *Model) arm() tea.Cmd {
 		if !a.ExpiresAt.IsZero() && a.ExpiresAt.Sub(now) < 5*time.Minute+time.Second {
 			ds = append(ds, anim.NextBoundary(a.ExpiresAt, now, time.Second))
 		}
+	}
+	for _, fn := range deadlineHooks {
+		ds = append(ds, fn(m))
 	}
 	// Deadlines in the past (e.g. the serverNow skew) are clamped by Arm.
 	d := anim.Earliest(ds...)
@@ -296,6 +300,37 @@ func (m *Model) decide(d dialogs.DecideIntent) tea.Cmd {
 		return a, err
 	})
 }
+
+// DeadlineHook reports when a feature next needs a frame (zero: never);
+// FrameHook runs on every accepted frame and may return a command (for
+// example a poll that is due). Both use the one app clock (design §4.1).
+// Register from init().
+type (
+	DeadlineHook func(m *Model) time.Time
+	FrameHook    func(m *Model) tea.Cmd
+)
+
+var (
+	deadlineHooks []DeadlineHook
+	frameHooks    []FrameHook
+)
+
+// RegisterDeadlineHook adds a DeadlineHook.
+func RegisterDeadlineHook(fn DeadlineHook) { deadlineHooks = append(deadlineHooks, fn) }
+
+// RegisterFrameHook adds a FrameHook.
+func RegisterFrameHook(fn FrameHook) { frameHooks = append(frameHooks, fn) }
+
+func (m *Model) runFrameHooks() tea.Cmd {
+	var cmds []tea.Cmd
+	for _, fn := range frameHooks {
+		cmds = append(cmds, fn(m))
+	}
+	return tea.Batch(cmds...)
+}
+
+// Now is the model's current time (the app clock at the last Update).
+func (m *Model) Now() time.Time { return m.now }
 
 // MsgHandler handles a custom message type (extension seam for later
 // features that add their own async results).

@@ -37,6 +37,11 @@ type FakeLink struct {
 	SubmitFn func(sessionID, input string, o SubmitOptions) (state.Turn, error)
 	CancelFn func(sessionID, turnID string) error
 	DecideFn func(approvalID string, d Decision) (state.Approval, error)
+	// CallFn answers Call (the result is JSON-converted into Call's
+	// result); nil keeps "method not found".
+	CallFn func(method string, params any) (any, error)
+	// AttachFn answers Attach for sessions other than Snap's.
+	AttachFn func(sessionID string, role Role) (state.Snapshot, error)
 }
 
 var _ Link = (*FakeLink)(nil)
@@ -192,6 +197,9 @@ func (f *FakeLink) Attach(ctx context.Context, sessionID string, role Role) (sta
 	if err := f.record("session.attach", sessionID, role); err != nil {
 		return state.Snapshot{}, err
 	}
+	if fn := f.AttachFn; fn != nil && f.Snap.Session.ID != "" && sessionID != f.Snap.Session.ID {
+		return fn(sessionID, role)
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.Snap.Session.ID == "" {
@@ -283,6 +291,20 @@ func (f *FakeLink) Configure(ctx context.Context, sessionID string, changes map[
 func (f *FakeLink) Call(ctx context.Context, method string, params, result any) error {
 	if err := f.record(method, params); err != nil {
 		return err
+	}
+	if f.CallFn != nil {
+		v, err := f.CallFn(method, params)
+		if err != nil {
+			return err
+		}
+		if result == nil || v == nil {
+			return nil
+		}
+		raw, err := json.Marshal(v)
+		if err != nil {
+			return err
+		}
+		return json.Unmarshal(raw, result)
 	}
 	return &RPCError{Method: method, Code: CodeMethodNotFound, Message: "method not found: " + method}
 }
