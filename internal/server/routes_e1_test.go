@@ -524,3 +524,26 @@ func TestE1AgentProcessToolsStayInTheirSession(t *testing.T) {
 		t.Fatal("a notice was held for the agent's own stop")
 	}
 }
+
+// Background work is daemon-owned: a client leaving stops nothing, and a
+// new client sees it running.
+func TestE1ProcessesSurviveClientExit(t *testing.T) {
+	e := startE1(t, nil)
+	ctx := context.Background()
+	p, err := e.c.ProcessStart(ctx, e.sid, "sleep 30", client.ProcessStartOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := e.c.Close(); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(200 * time.Millisecond)
+	e.reconnect()
+	got, err := e.c.ProcessGet(ctx, p.ID)
+	if err != nil || !got.Running() || got.PID != p.PID {
+		t.Fatalf("after the client left: %+v %v", got, err)
+	}
+	if processGone(p.PID) {
+		t.Fatal("the process died with its client")
+	}
+}
