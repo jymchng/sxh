@@ -45,7 +45,7 @@ func scriptDiff(l *daemonlink.FakeLink) {
 }
 
 func diffFixture(t *testing.T) *fixture {
-	return newFixtureWith(t, scriptDiff, "workspace_git", "session_changes")
+	return newTUI4Fixture(t, scriptDiff, "workspace_git", "session_changes")
 }
 
 func TestGoldenDiffList(t *testing.T) {
@@ -98,7 +98,7 @@ func TestDiffTurnSourceAndAsk(t *testing.T) {
 }
 
 func TestDiffNotARepoAndGates(t *testing.T) {
-	f := newFixtureWith(t, func(l *daemonlink.FakeLink) {
+	f := newTUI4Fixture(t, func(l *daemonlink.FakeLink) {
 		l.Respond("workspace.git_diff", map[string]any{"is_repo": false, "reason": "no .git directory"})
 	}, "workspace_git")
 	f.command("/diff")
@@ -106,7 +106,7 @@ func TestDiffNotARepoAndGates(t *testing.T) {
 	if strings.Contains(f.screen(), "▾") || len(f.link.CallsTo("session.changes")) != 0 {
 		t.Fatal("turn sources without the session_changes gate")
 	}
-	g := newFixtureWith(t, nil)
+	g := newTUI4Fixture(t, nil)
 	g.command("/diff")
 	if !strings.Contains(g.toastText(), "workspace_git") {
 		t.Fatalf("closed gate toast %q", g.toastText())

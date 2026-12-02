@@ -11,7 +11,6 @@ func init() {
 		{Name: "tasks", Aliases: []string{"bashes"}, Description: "Show background tasks", Gate: "processes"},
 		{Name: "agents", Description: "Show sub-agents", Gate: "subagents"},
 		{Name: "memory", Description: "Edit memory files", Gate: "memory"},
-		{Name: "keybindings", Description: "Open the keybindings file", Requires: "coming soon"},
 	}
 	for i := range planned {
 		c := planned[i]

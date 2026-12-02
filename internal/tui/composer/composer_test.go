@@ -383,7 +383,7 @@ func TestSubmitInvisibleToast(t *testing.T) {
 
 func TestDoUnknownAndDeferredActions(t *testing.T) {
 	m := newTest(t)
-	for _, a := range []string{"app:exit", "transcript:toggle", ActionStash, ActionSearch, ActionExternalEdit, ActionMenuAccept, ActionMenuNext, ActionMenuPrev} {
+	for _, a := range []string{"app:exit", "transcript:toggle", ActionExternalEdit, ActionMenuAccept, ActionMenuNext, ActionMenuPrev, ActionMenuDismiss, ActionVimNormal} {
 		if r := m.Do(a); r.Handled {
 			t.Fatalf("%s handled", a)
 		}
@@ -488,17 +488,50 @@ func TestHistoryPersistAndBrowse(t *testing.T) {
 	}
 }
 
-func TestHistoryEditEndsBrowsing(t *testing.T) {
+// Editing a recalled entry keeps browsing (readline style): the edit is
+// kept while walking, and Down still brings the draft back.
+func TestHistoryEditKeepsBrowsing(t *testing.T) {
 	m := newTest(t)
-	m.SetValue("one")
-	m.Do(ActionSubmit)
+	tick := time.Date(2026, 12, 2, 10, 0, 0, 0, time.UTC)
+	m.opts.Now = func() time.Time { tick = tick.Add(time.Second); return tick }
+	for _, s := range []string{"one", "two"} {
+		m.SetValue(s)
+		m.Do(ActionSubmit)
+	}
+	typeText(m, "draft")
 	m.Do(ActionHistoryPrev)
 	typeText(m, "!")
-	if _, _, browsing := m.HistoryPosition(); browsing {
-		t.Fatal("still browsing after edit")
+	if _, _, browsing := m.HistoryPosition(); !browsing {
+		t.Fatal("editing a recalled entry ended browsing")
 	}
-	if m.Value() != "one!" {
+	if m.Value() != "two!" {
 		t.Fatalf("value %q", m.Value())
+	}
+	m.Do(ActionHistoryPrev)
+	if m.Value() != "one" {
+		t.Fatalf("older %q", m.Value())
+	}
+	m.Do(ActionHistoryNext)
+	if m.Value() != "two!" {
+		t.Fatalf("edit not kept: %q", m.Value())
+	}
+	m.Do(ActionHistoryNext)
+	if caret(m) != "draft|" {
+		t.Fatalf("draft lost: %q", caret(m))
+	}
+	// Submitting a recalled entry keeps the hidden draft for Up.
+	m.Do(ActionHistoryPrev)
+	typeText(m, "?")
+	if r := m.Do(ActionSubmit); r.Submit == nil || r.Submit.Text != "two?" {
+		t.Fatalf("submit %+v", r.Submit)
+	}
+	m.Do(ActionHistoryPrev)
+	if m.Value() != "two?" {
+		t.Fatalf("newest %q", m.Value())
+	}
+	m.Do(ActionHistoryPrev)
+	if m.Value() != "draft" {
+		t.Fatalf("hidden draft not recallable: %q", m.Value())
 	}
 }
 
@@ -553,7 +586,8 @@ func TestPasteSmallInline(t *testing.T) {
 	m := newTest(t)
 	typeText(m, "x")
 	r := m.HandlePaste("a\r\nb\rc\td\x1b[31mred\x1b[0m‮!\x07")
-	if !r.Handled || r.Toast != "" {
+	// The bidi override is invisible: removed with a notice (COMP-11).
+	if !r.Handled || r.Toast != "removed 1 invisible characters" {
 		t.Fatalf("%+v", r)
 	}
 	if got := m.Value(); got != "xa\nb\nc   dred!" {

@@ -27,11 +27,30 @@ type tuiConfig struct {
 	Mouse        *bool  `json:"mouse"`
 	Title        *bool  `json:"title"`
 	Socket       string `json:"socket"`
+	// EditorMode is "vim" or "normal" (/vim writes it); editor_mode is
+	// accepted too.
+	EditorMode      string `json:"editorMode"`
+	EditorModeSnake string `json:"editor_mode"`
+	// VimInsertModeRemaps maps two-key INSERT sequences to keys, for
+	// example {"jj": "esc"}.
+	VimInsertModeRemaps map[string]string `json:"vimInsertModeRemaps"`
 	// ApprovalNotify alerts when a request waits for a decision: off
 	// (default, D14), bell, osc9 or osc777. ApprovalTitleBadge prefixes
 	// the window title with the number of waiting requests.
 	ApprovalNotify     string `json:"approvalNotify"`
 	ApprovalTitleBadge bool   `json:"approvalTitleBadge"`
+}
+
+// editorMode is the configured composer editing mode ("vim" or "").
+func (c tuiConfig) editorMode() string {
+	m := c.EditorMode
+	if m == "" {
+		m = c.EditorModeSnake
+	}
+	if strings.EqualFold(strings.TrimSpace(m), "vim") {
+		return "vim"
+	}
+	return ""
 }
 
 // notify is the D14 alert configuration (an unknown mode is off).

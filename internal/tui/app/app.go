@@ -12,11 +12,15 @@
 //     action in an ActionHandler registered with RegisterActionHandler;
 //   - event reducers: state.Register; transcript renderers:
 //     transcript.RegisterItemRenderer / RegisterTool; footer segments:
-//     statusline.RegisterSegment.
+//     statusline.RegisterSegment;
+//   - feature wiring without core edits: RegisterSetupHook,
+//     RegisterUpdateHook, RegisterKeyHook, RegisterSubmitHook,
+//     RegisterLiveRows, RegisterStatusValue (hooks.go).
 package app
 
 import (
 	"context"
+	"strings"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -62,6 +66,21 @@ type Options struct {
 	Ctx context.Context
 	// Inbox forwards external messages (signals) into the program.
 	Inbox <-chan tea.Msg
+
+	// KeysPath is keybindings.json (hot reload, /keybindings; "" disables
+	// both) and KeyDiagnostics the problems found loading it.
+	KeysPath       string
+	KeyDiagnostics []keymap.Diagnostic
+	// ConfigPath is tui.json (/vim stores editorMode there).
+	ConfigPath string
+	// EditorMode "vim" starts the composer in vim mode; VimRemaps maps
+	// two-key INSERT sequences to keys (for example "jj": "esc").
+	EditorMode string
+	VimRemaps  map[string]string
+	// Prompt is submitted once the session is connected (`sxh-tui
+	// "<prompt>"`, LAUNCH-01). It waits in the local queue, which the
+	// first connection drains.
+	Prompt string
 	// AllowBypass adds bypassPermissions to the Shift+Tab cycle
 	// (--dangerously-skip-permissions; the daemon still decides, D5).
 	AllowBypass bool
@@ -100,6 +119,10 @@ type Model struct {
 	// clock offset: min(receive − occurred_at) over recent live events.
 	skew      time.Duration
 	skewKnown bool
+
+	// feat holds feature-file state (feature[T]); initCmds run from Init.
+	feat     map[string]any
+	initCmds []tea.Cmd
 
 	exit    ExitInfo
 	quiting bool
@@ -154,6 +177,11 @@ func New(o Options) *Model {
 	}
 	m.tr.Sync(m.s, ch)
 	m.openPendingApprovals()
+	m.runSetupHooks()
+	if p := strings.TrimSpace(o.Prompt); p != "" && o.Role.CanSubmit() {
+		m.queue = append(m.queue, p)
+		_ = m.comp.History().Append(historyEntry(m, p))
+	}
 	return m
 }
 
@@ -171,7 +199,7 @@ func (m *Model) Exit() ExitInfo {
 
 // Init implements tea.Model.
 func (m *Model) Init() tea.Cmd {
-	return tea.Batch(m.arm(), m.attached())
+	return tea.Batch(append(m.initCmds, m.arm(), m.attached())...)
 }
 
 // AttachHook runs when a session is attached (program start, /clear,
@@ -253,6 +281,7 @@ func Run(ctx context.Context, o Options, popts ...tea.ProgramOption) (ExitInfo, 
 	}()
 	_, err := p.Run()
 	cancel()
+	_ = m.comp.SaveDraft() // the draft and stash survive a restart
 	info := m.Exit()
 	dctx, dcancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer dcancel()

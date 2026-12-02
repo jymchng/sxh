@@ -22,11 +22,11 @@
 
 
 
-
 [38;5;244m───────────────────────────────────────────────────────────────────────────────────────────────────────────── calc-mod ─[m
 [38;5;246m❯[m /c
 [38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────[m
 [38;5;153m❯ /clear                             Start a new session in this workspace; the old one keeps running in sxhd[m
+  /color                             Set the prompt bar colour for this session
 [38;5;246m  /compact                           Free up context by summarising the conversation so far (needs sxhd compaction supp…[m
   /config                            Open settings, or set sxh-tui settings directly
 [38;5;246m  /context                           Show context usage (needs sxhd context support)[m

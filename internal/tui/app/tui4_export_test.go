@@ -22,7 +22,7 @@ func fakeClipboard(t *testing.T, err error) *[]string {
 }
 
 func exportFixture(t *testing.T) *fixture {
-	return newFixtureWith(t, func(l *daemonlink.FakeLink) {
+	return newTUI4Fixture(t, func(l *daemonlink.FakeLink) {
 		l.Respond("session.export", map[string]any{"format": "text", "content": "> write a calculator\n\nDone: calc.go\n", "items": 2})
 	}, "session_export")
 }
@@ -72,7 +72,7 @@ func TestExportMenuClipboardAndFile(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(dir, "2026-12-02-calc-mod.txt")); err != nil {
 		t.Fatal(err)
 	}
-	g := newFixtureWith(t, nil)
+	g := newTUI4Fixture(t, nil)
 	g.command("/export x.txt")
 	if !strings.Contains(g.toastText(), "export") {
 		t.Fatalf("closed gate toast %q", g.toastText())
@@ -80,7 +80,7 @@ func TestExportMenuClipboardAndFile(t *testing.T) {
 }
 
 func TestExportError(t *testing.T) {
-	f := newFixtureWith(t, func(l *daemonlink.FakeLink) {
+	f := newTUI4Fixture(t, func(l *daemonlink.FakeLink) {
 		l.Handle("session.export", func(any) (any, error) { return nil, errors.New("boom") })
 	}, "session_export")
 	f.command("/export a.txt")
@@ -97,7 +97,7 @@ func reply(f *fixture, id string, seq int64, text string) {
 
 func TestCopyLastAndNthReply(t *testing.T) {
 	got := fakeClipboard(t, nil)
-	f := newFixtureWith(t, nil)
+	f := newTUI4Fixture(t, nil)
 	f.command("/copy")
 	if f.toastText() != "No reply to copy yet" {
 		t.Fatalf("toast %q", f.toastText())
@@ -117,7 +117,7 @@ func TestCopyLastAndNthReply(t *testing.T) {
 
 func TestCopyCodeBlockPicker(t *testing.T) {
 	got := fakeClipboard(t, term.ErrNoClipboardTool)
-	f := newFixtureWith(t, nil)
+	f := newTUI4Fixture(t, nil)
 	reply(f, "a1", 1, "Here:\n\n```go\nfunc main() {}\n```\n\nand\n\n```sh\ngo run .\n```\n")
 	f.command("/copy")
 	f.mustContain("Copy to clipboard", "1. Full response", "2. Code block 1 · go · 1 line", "3. Code block 2 · sh · 1 line")
@@ -131,7 +131,7 @@ func TestCopyCodeBlockPicker(t *testing.T) {
 }
 
 func TestGoldenCopyPicker(t *testing.T) {
-	goldens(t, "copy-picker", func(t *testing.T) *fixture { return newFixtureWith(t, nil) }, func(f *fixture) {
+	goldens(t, "copy-picker", func(t *testing.T) *fixture { return newTUI4Fixture(t, nil) }, func(f *fixture) {
 		reply(f, "a1", 1, "Here:\n\n```go\nfunc main() {}\n```\n")
 		f.command("/copy")
 	})

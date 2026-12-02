@@ -93,7 +93,7 @@ func init() {
 		}
 		return m.loadModels(nil)
 	})
-	RegisterSubmitHook(ultrathink)
+	RegisterSubmitOptionsHook(ultrathink)
 }
 
 // loadModels fetches model.list for the session, stores the catalogue and

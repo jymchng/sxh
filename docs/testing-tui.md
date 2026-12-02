@@ -211,22 +211,18 @@ its defect is fixed.
 
 | Id | Defect | Owner |
 |---|---|---|
-| `launch-prompt-ignored` | `sxh-tui "<prompt>"` ignores the prompt: `cmd/sxh-tui` uses positional arguments only for `-p` and `-r`, although its usage line says `[prompt]` and requirement LAUNCH-01 (P0) says the prompt is submitted. When it is fixed, the early-prompt defect below must be fixed too, or the launch prompt stays queued. | TUI (`cmd/sxh-tui`, `internal/tui/app`) |
 | `model-at-launch` | The model is not shown before the first turn. `session.get` has no `config.model` for a session on the daemon's default model and `runtime.capabilities` does not name it, so the header and the footer's model segment stay empty until a usage event arrives. | daemon (report the effective model), TUI (show it) |
 | `no-summary-after-tool-result` | A turn whose last item is a tool result gets no summary row: `transcript.Model.rebuild` appends the summary block after the turn's last item only when that item has its own block, and a tool result is folded into its tool-call block. So "No" on a permission prompt (deny and cancel) leaves no `⎿  Interrupted · What should the agent do instead?` row. Fix: compute the turn's last item over own-block items. | TUI (`internal/tui/transcript/model.go`) |
-| `shortcuts-while-busy` | The footer shows the idle-only `? for shortcuts` while a turn runs: `app.statusCtx` sets `Busy=false` whenever the spinner row is shown, and the shortcuts segment reads the same flag (design §2.1 row 6). | TUI (`internal/tui/app/view.go`) |
 | `toast-dropped-narrow` | `statusline.Footer` drops the toast rather than the `? for shortcuts` hint when both do not fit: `Press Ctrl-C again to exit` is invisible at 40 columns, `permission modes needs sxhd support` at 60. Design §2.1: toasts take precedence. | TUI (`internal/tui/statusline/statusline.go`) |
 
 ### Known defects avoided by the harness
 
-- **A prompt sent before the first event subscription is never sent.**
-  `app.applyConn` drains the local queue only on a reconnect
-  (`ConnReconnecting` to `ConnConnected`), not on the first connection
-  (`ConnConnecting` to `ConnConnected`). A prompt submitted in the few
-  milliseconds between the first frame and `events.subscribe` returning is
-  parked in the local queue and shown as `⎿ Queued` for ever. Fix: drain on
-  any transition to `ConnConnected` (`internal/tui/app/update.go`). The
-  screen does not show the connection state, so before typing the scenarios
+- **A prompt sent before the first event subscription was never sent**
+  (fixed: `app.applyConn` now drains the local queue on any transition to
+  `ConnConnected`, which also carries the `sxh-tui "<prompt>"` launch
+  prompt; `internal/tui/app/queue_test.go`). The scenarios keep the
+  readiness wait below because the screen does not show the connection
+  state and they type at once. Before typing the scenarios
   change something the TUI can only learn from its live event stream and
   wait for the screen to follow (`fixture.ready`): `session.configure`
   `permission_mode` to `default` (the footer shows `manual mode on`) and

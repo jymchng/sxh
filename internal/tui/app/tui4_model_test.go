@@ -24,7 +24,7 @@ func scriptModels(l *daemonlink.FakeLink) {
 }
 
 func modelFixture(t *testing.T) *fixture {
-	return newFixtureWith(t, scriptModels, "model_switch", "turn_effort")
+	return newTUI4Fixture(t, scriptModels, "model_switch", "turn_effort")
 }
 
 func configureChanges(t *testing.T, l *daemonlink.FakeLink) map[string]any {
@@ -97,7 +97,7 @@ func TestAltPOpensModelPicker(t *testing.T) {
 	if f.topID() != "model" {
 		t.Fatalf("alt+p: top %q", f.topID())
 	}
-	g := newFixtureWith(t, nil) // gate closed
+	g := newTUI4Fixture(t, nil) // gate closed
 	g.key("alt+p")
 	if g.topID() != "" || !strings.Contains(g.toastText(), "model_switch") {
 		t.Fatalf("closed gate: top %q toast %q", g.topID(), g.toastText())
@@ -105,7 +105,7 @@ func TestAltPOpensModelPicker(t *testing.T) {
 }
 
 func TestModelCommandGateClosedIsListedDimmed(t *testing.T) {
-	g := newFixtureWith(t, nil)
+	g := newTUI4Fixture(t, nil)
 	g.command("/model")
 	if g.topID() != "" || !strings.Contains(g.toastText(), "needs sxhd model_switch support") {
 		t.Fatalf("toast %q", g.toastText())
@@ -158,7 +158,7 @@ func TestGoldenEffortSlider(t *testing.T) {
 }
 
 func TestEffortFromCapabilitiesWithoutModelList(t *testing.T) {
-	f := newFixtureWith(t, func(l *daemonlink.FakeLink) {
+	f := newTUI4Fixture(t, func(l *daemonlink.FakeLink) {
 		l.Respond("runtime.capabilities", map[string]any{"effort_levels": []string{"low", "high"}})
 	})
 	f.command("/effort")
@@ -180,7 +180,7 @@ func TestUltrathinkMapsToMaxEffort(t *testing.T) {
 		t.Fatalf("effort %q", o.Effort)
 	}
 	// Without the daemon capability the prompt is sent unchanged.
-	g := newFixtureWith(t, nil)
+	g := newTUI4Fixture(t, nil)
 	g.typeText("ultrathink")
 	g.key("enter")
 	if o := g.link.CallsTo("turn.submit")[0].Args[2].(daemonlink.SubmitOptions); o.Effort != "" {
@@ -221,7 +221,7 @@ func TestFooterContextPercentFromUsage(t *testing.T) {
 // reports the session's effective model even when its config leaves the
 // choice to the daemon default.
 func TestFooterShowsEffectiveModelOnAttach(t *testing.T) {
-	f := newFixtureWith(t, func(l *daemonlink.FakeLink) {
+	f := newTUI4Fixture(t, func(l *daemonlink.FakeLink) {
 		scriptModels(l)
 		l.Snap.Session.Config = nil
 	}, "model_switch")

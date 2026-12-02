@@ -3,6 +3,7 @@ package keymap
 import (
 	"maps"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -56,15 +57,26 @@ func TestHintsDesignOrder(t *testing.T) {
 }
 
 func TestHintsFeatureFilter(t *testing.T) {
-	off := map[string]bool{FeatureTodos: true, FeatureFileList: true, FeatureKeybindingsCommand: true}
+	off := map[string]bool{FeatureTodos: true, FeatureFileList: true}
 	got := render(Default().Hints(func(f string) bool { return designAvail(f) && !off[f] }))
 	for _, h := range got {
-		if strings.Contains(h, "toggle tasks") || strings.Contains(h, "file paths") || strings.Contains(h, "/keybindings") {
+		if strings.Contains(h, "toggle tasks") || strings.Contains(h, "file paths") {
 			t.Errorf("gated hint shown: %q", h)
 		}
 	}
-	if len(got) != len(designPanel)-3 {
+	if len(got) != len(designPanel)-2 {
 		t.Errorf("got %d hints: %q", len(got), got)
+	}
+	// Client features (history search, stash, $EDITOR, /keybindings) are
+	// never gated: a filter that refuses everything keeps them.
+	none := render(Default().Hints(func(string) bool { return false }))
+	for _, want := range []string{"ctrl+r to search prompts", "ctrl+s to stash prompt", "ctrl+g to edit in $EDITOR", "/keybindings to customize"} {
+		if !slices.Contains(none, want) {
+			t.Errorf("client hint %q gated: %q", want, none)
+		}
+	}
+	if slices.Contains(none, "! for shell mode") || slices.Contains(none, "@ for file paths") {
+		t.Errorf("daemon hints shown without gates: %q", none)
 	}
 }
 
@@ -95,7 +107,8 @@ func TestHintsFollowRebinding(t *testing.T) {
 			t.Errorf("unbound action still hinted: %q", h)
 		case strings.HasSuffix(h, "to scroll"):
 			t.Errorf("multi-key hint with an unbound action still shown: %q", h)
-		case strings.HasSuffix(h, "in $EDITOR"):
+		case strings.HasSuffix(h, "in $EDITOR") && h != "ctrl+x ctrl+e to edit in $EDITOR":
+			// ctrl+g went to /diff; the chord still opens the editor.
 			t.Errorf("rebound key still hinted for the old action: %q", h)
 		}
 	}

@@ -19,7 +19,7 @@ func init() {
 		return c.Theme.Render(theme.Subtle, c.Chord+" …"), ""
 	}})
 	RegisterSegment(Segment{Name: "interrupt", Priority: 20, Render: func(c Ctx) (string, string) {
-		if !c.Busy || c.Chord != "" {
+		if !c.Busy || c.Chord != "" || c.Role == "observer" {
 			return "", ""
 		}
 		k := c.key("app:escape", "esc")
@@ -28,8 +28,14 @@ func init() {
 		}
 		return c.Theme.Render(theme.Subtle, k+" to interrupt"), ""
 	}})
+	RegisterSegment(Segment{Name: "shell", Priority: 5, Render: func(c Ctx) (string, string) {
+		if c.Input != "shell" {
+			return "", ""
+		}
+		return c.Theme.Render(theme.ShellBorder, "! for shell mode"), ""
+	}})
 	RegisterSegment(Segment{Name: "shortcuts", Priority: 60, Render: func(c Ctx) (string, string) {
-		if c.Busy || !c.ComposerEmpty || c.Chord != "" {
+		if c.Busy || !c.ComposerEmpty || c.Chord != "" || c.Input == "shell" {
 			return "", ""
 		}
 		k := c.key("app:shortcuts", "?")

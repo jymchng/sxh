@@ -23,7 +23,7 @@ var baseFeatures = []string{"durable_events", "ephemeral_events", "replay", "mul
 // newFixtureWith builds a fixture whose daemon advertises base features
 // plus features; prep may script the FakeLink before the model starts
 // (attach hooks run during setup).
-func newFixtureWith(t *testing.T, prep func(l *daemonlink.FakeLink), features ...string) *fixture {
+func newTUI4Fixture(t *testing.T, prep func(l *daemonlink.FakeLink), features ...string) *fixture {
 	t.Helper()
 	link := daemonlink.NewFake()
 	link.Caps = daemonlink.CapabilitiesFrom("0.1.0", nil, append(append([]string(nil), baseFeatures...), features...))

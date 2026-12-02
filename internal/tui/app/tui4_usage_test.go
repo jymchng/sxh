@@ -44,7 +44,7 @@ func scriptContext(l *daemonlink.FakeLink) {
 }
 
 func contextFixture(t *testing.T) *fixture {
-	return newFixtureWith(t, scriptContext, "context_accounting", "instructions", "memory", "usage", "runtime_usage", "compaction", "model_list")
+	return newTUI4Fixture(t, scriptContext, "context_accounting", "instructions", "memory", "usage", "runtime_usage", "compaction", "model_list")
 }
 
 func TestGoldenContextGrid(t *testing.T) {
@@ -68,7 +68,7 @@ func TestContextShowsEstimatesFilesAndBuffer(t *testing.T) {
 }
 
 func TestContextWithoutFileGates(t *testing.T) {
-	f := newFixtureWith(t, scriptContext, "context_accounting")
+	f := newTUI4Fixture(t, scriptContext, "context_accounting")
 	f.command("/context")
 	if n := len(f.link.CallsTo("instructions.list")) + len(f.link.CallsTo("memory.list")); n != 0 {
 		t.Fatalf("file lists fetched with closed gates: %d", n)
@@ -76,7 +76,7 @@ func TestContextWithoutFileGates(t *testing.T) {
 	if strings.Contains(f.screen(), "AGENTS.md") {
 		t.Fatal("instruction files listed without the gate")
 	}
-	g := newFixtureWith(t, nil)
+	g := newTUI4Fixture(t, nil)
 	g.command("/context")
 	if !strings.Contains(g.toastText(), "context") {
 		t.Fatalf("closed gate toast %q", g.toastText())
@@ -112,7 +112,7 @@ func TestUsageTabsAndAliases(t *testing.T) {
 }
 
 func TestUsageOmitsAbsentLines(t *testing.T) {
-	f := newFixtureWith(t, func(l *daemonlink.FakeLink) {
+	f := newTUI4Fixture(t, func(l *daemonlink.FakeLink) {
 		l.Respond("session.usage", map[string]any{"session_id": "ses-1", "totals": map[string]any{"priced": false, "requests": 0}})
 	}, "usage")
 	f.command("/usage")
@@ -158,7 +158,7 @@ func TestCompactBusyAndNothing(t *testing.T) {
 }
 
 func statusFixture(t *testing.T) *fixture {
-	return newFixtureWith(t, func(l *daemonlink.FakeLink) {
+	return newTUI4Fixture(t, func(l *daemonlink.FakeLink) {
 		scriptContext(l)
 		l.Respond("mcp.list", map[string]any{"servers": []map[string]any{
 			{"name": "github", "status": "connected", "enabled": true},
@@ -183,7 +183,7 @@ func TestStatusExpanded(t *testing.T) {
 	f.mustContain("Model", "gpt-6-luna", "Provider", "gateway", "Context window", "1m tokens",
 		"MCP servers", "3 server(s) · 1 connected · 1 failed · 1 awaiting approval", "Instruction files", "2 loaded of 2",
 		"Memory files", "1 · /memory", "Socket", "/tmp/sxh.sock")
-	g := newFixtureWith(t, nil)
+	g := newTUI4Fixture(t, nil)
 	g.command("/status")
 	if g.topID() != cfgdlg.ID || strings.Contains(g.screen(), "MCP servers") {
 		t.Fatalf("status without gates:\n%s", g.screen())

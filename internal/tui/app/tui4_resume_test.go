@@ -29,7 +29,7 @@ func scriptSessions(l *daemonlink.FakeLink) {
 }
 
 func resumeFixture(t *testing.T) *fixture {
-	return newFixtureWith(t, scriptSessions, "session_list", "session_rename", "fork")
+	return newTUI4Fixture(t, scriptSessions, "session_list", "session_rename", "fork")
 }
 
 func TestGoldenResumePicker(t *testing.T) {
@@ -87,7 +87,7 @@ func TestResumePickerEscAndEmptyState(t *testing.T) {
 	if f.topID() != "" || f.toastText() != "Resume cancelled" {
 		t.Fatalf("top %q toast %q", f.topID(), f.toastText())
 	}
-	g := newFixtureWith(t, func(l *daemonlink.FakeLink) {
+	g := newTUI4Fixture(t, func(l *daemonlink.FakeLink) {
 		l.Respond("session.list", map[string]any{"sessions": []any{}})
 	}, "session_list")
 	g.command("/resume")
@@ -156,7 +156,7 @@ func TestRenameCommand(t *testing.T) {
 	f.mustContain("Rename session", "Name: calc-mod")
 	f.key("esc")
 	// Gate closed: listed with its reason.
-	g := newFixtureWith(t, nil)
+	g := newTUI4Fixture(t, nil)
 	g.command("/rename x")
 	if !strings.Contains(g.toastText(), "session_rename") {
 		t.Fatalf("toast %q", g.toastText())
@@ -259,7 +259,7 @@ func TestForkInBackgroundWithPrompt(t *testing.T) {
 }
 
 func TestBranchGateClosed(t *testing.T) {
-	g := newFixtureWith(t, nil)
+	g := newTUI4Fixture(t, nil)
 	g.command("/branch")
 	if !strings.Contains(g.toastText(), "needs sxhd fork support") {
 		t.Fatalf("toast %q", g.toastText())

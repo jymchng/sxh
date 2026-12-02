@@ -11,7 +11,7 @@ import (
 // btwFixture scripts session.side_query.
 func btwFixture(_ bool) func(t *testing.T) *fixture {
 	return func(t *testing.T) *fixture {
-		return newFixtureWith(t, func(l *daemonlink.FakeLink) {
+		return newTUI4Fixture(t, func(l *daemonlink.FakeLink) {
 			l.Handle("session.side_query", func(p any) (any, error) {
 				var q struct {
 					QueryID string `json:"query_id"`
@@ -116,7 +116,7 @@ func TestBtwForkAndGates(t *testing.T) {
 	if len(f.link.CallsTo("session.fork")) != 1 || f.m.dlg.Get(btw.ID) != nil {
 		t.Fatalf("fork calls %d", len(f.link.CallsTo("session.fork")))
 	}
-	g := newFixtureWith(t, nil)
+	g := newTUI4Fixture(t, nil)
 	g.command("/btw hi")
 	if !strings.Contains(g.toastText(), "side_query") {
 		t.Fatalf("closed gate toast %q", g.toastText())

@@ -57,7 +57,7 @@ func scriptMCP(l *daemonlink.FakeLink) {
 	})
 }
 
-func mcpFixture(t *testing.T) *fixture { return newFixtureWith(t, scriptMCP, "mcp") }
+func mcpFixture(t *testing.T) *fixture { return newTUI4Fixture(t, scriptMCP, "mcp") }
 
 func TestGoldenMCPList(t *testing.T) {
 	goldens(t, "mcp-list", mcpFixture, func(f *fixture) {
@@ -189,7 +189,7 @@ func TestMCPApprovalChoices(t *testing.T) {
 }
 
 func TestMCPActionErrorIsShown(t *testing.T) {
-	f := newFixtureWith(t, func(l *daemonlink.FakeLink) {
+	f := newTUI4Fixture(t, func(l *daemonlink.FakeLink) {
 		scriptMCP(l)
 		l.Handle("mcp.restart", func(any) (any, error) { return nil, errors.New("forbidden: controller role required") })
 	}, "mcp")
@@ -237,7 +237,7 @@ func TestMCPSubcommands(t *testing.T) {
 }
 
 func TestMCPSubcommandFailures(t *testing.T) {
-	f := newFixtureWith(t, func(l *daemonlink.FakeLink) {
+	f := newTUI4Fixture(t, func(l *daemonlink.FakeLink) {
 		l.Handle("mcp.set_enabled", func(any) (any, error) { return nil, errors.New("not found: no such server") })
 		l.Respond("mcp.restart", obj{"name": "github", "status": "failed", "error": "exit status 1"})
 	}, "mcp")
@@ -264,7 +264,7 @@ func TestMCPEmptyListExplained(t *testing.T) {
 		{obj{"trusted": true, "off": true}, "Extensions are off for this session (--bare): nothing is loaded."},
 		{obj{"trusted": true, "off": false}, "No MCP servers are configured."},
 	} {
-		f := newFixtureWith(t, func(l *daemonlink.FakeLink) { l.Respond("mcp.list", tc.state) }, "mcp")
+		f := newTUI4Fixture(t, func(l *daemonlink.FakeLink) { l.Respond("mcp.list", tc.state) }, "mcp")
 		f.command("/mcp")
 		f.mustContain("MCP servers · 0 servers", tc.want)
 		f.key("enter") // nothing to open
@@ -284,7 +284,7 @@ func TestMCPFollowsStatusEvents(t *testing.T) {
 }
 
 func TestMCPGateClosed(t *testing.T) {
-	g := newFixtureWith(t, nil)
+	g := newTUI4Fixture(t, nil)
 	g.command("/mcp")
 	if g.topID() != "" || !strings.Contains(g.toastText(), "needs sxhd mcp support") {
 		t.Fatalf("top %q toast %q", g.topID(), g.toastText())
@@ -306,7 +306,7 @@ func scriptHooks(l *daemonlink.FakeLink) {
 		}})
 }
 
-func hooksFixture(t *testing.T) *fixture { return newFixtureWith(t, scriptHooks, "hooks") }
+func hooksFixture(t *testing.T) *fixture { return newTUI4Fixture(t, scriptHooks, "hooks") }
 
 func TestGoldenHooksList(t *testing.T) {
 	goldens(t, "hooks-list", hooksFixture, func(f *fixture) {
@@ -362,20 +362,20 @@ func TestHooksListAndDetailAreReadOnly(t *testing.T) {
 }
 
 func TestHooksEmptyGateAndError(t *testing.T) {
-	f := newFixtureWith(t, func(l *daemonlink.FakeLink) {
+	f := newTUI4Fixture(t, func(l *daemonlink.FakeLink) {
 		l.Respond("hooks.list", obj{"trusted": false, "events": []string{"PreToolUse", "Stop"}})
 	}, "hooks")
 	f.command("/hooks")
 	f.mustContain("0 hooks on 0 events", "This workspace is not trusted: project hooks (.sxh/settings.json) are not",
 		"No hooks are configured. Events: PreToolUse, Stop.")
 
-	g := newFixtureWith(t, nil)
+	g := newTUI4Fixture(t, nil)
 	g.command("/hooks")
 	if g.topID() != "" || !strings.Contains(g.toastText(), "needs sxhd hooks support") {
 		t.Fatalf("closed gate: top %q toast %q", g.topID(), g.toastText())
 	}
 
-	e := newFixtureWith(t, func(l *daemonlink.FakeLink) {
+	e := newTUI4Fixture(t, func(l *daemonlink.FakeLink) {
 		l.Handle("hooks.list", func(any) (any, error) { return nil, errors.New("not found: unknown session") })
 	}, "hooks")
 	e.command("/hooks")
@@ -418,7 +418,7 @@ func scriptSkills(l *daemonlink.FakeLink) {
 }
 
 func skillsFixture(t *testing.T) *fixture {
-	return newFixtureWith(t, scriptSkills, "skills", "custom_commands", "extensions_reload")
+	return newTUI4Fixture(t, scriptSkills, "skills", "custom_commands", "extensions_reload")
 }
 
 func TestGoldenSkillsList(t *testing.T) {
@@ -492,7 +492,7 @@ func TestSkillsCommandsTabListsOneName(t *testing.T) {
 
 func TestSkillsCommandsTabUnavailableOrFailing(t *testing.T) {
 	// commands gate closed: the tab says so, the skills still list.
-	f := newFixtureWith(t, scriptSkills, "skills")
+	f := newTUI4Fixture(t, scriptSkills, "skills")
 	f.command("/skills")
 	f.mustContain("3 skills")
 	f.key("right")
@@ -501,7 +501,7 @@ func TestSkillsCommandsTabUnavailableOrFailing(t *testing.T) {
 		t.Fatal("commands.list called behind a closed gate")
 	}
 	// commands.list failing is shown, not hidden.
-	g := newFixtureWith(t, func(l *daemonlink.FakeLink) {
+	g := newTUI4Fixture(t, func(l *daemonlink.FakeLink) {
 		scriptSkills(l)
 		l.Handle("commands.list", func(any) (any, error) { return nil, errors.New("internal error") })
 	}, "skills", "custom_commands")
@@ -512,7 +512,7 @@ func TestSkillsCommandsTabUnavailableOrFailing(t *testing.T) {
 
 func TestSkillsGateEmptyAndError(t *testing.T) {
 	for c, gate := range map[string]string{"/skills": "skills", "/reload-skills": "extensions_reload", "/reload-plugins": "extensions_reload", "/plugin": "plugins"} {
-		g := newFixtureWith(t, nil)
+		g := newTUI4Fixture(t, nil)
 		before := len(g.link.Calls())
 		g.command(c)
 		if g.topID() != "" || !strings.Contains(g.toastText(), "needs sxhd "+gate+" support") {
@@ -523,13 +523,13 @@ func TestSkillsGateEmptyAndError(t *testing.T) {
 		}
 	}
 
-	e := newFixtureWith(t, func(l *daemonlink.FakeLink) {
+	e := newTUI4Fixture(t, func(l *daemonlink.FakeLink) {
 		l.Respond("skills.list", obj{"trusted": true, "off": true})
 	}, "skills")
 	e.command("/skills")
 	e.mustContain("0 skills", "Extensions are off for this session (--bare): nothing is loaded.")
 
-	x := newFixtureWith(t, nil, "skills")
+	x := newTUI4Fixture(t, nil, "skills")
 	x.command("/skills")
 	if x.topID() != "" || !strings.Contains(x.toastText(), "skills.list failed") {
 		t.Fatalf("error: top %q toast %q", x.topID(), x.toastText())
@@ -548,7 +548,7 @@ func TestReloadSkillsReportsReturnedCounts(t *testing.T) {
 	}
 	f.mustContain("⎿  Reloaded: 3 skills · 4 commands · 1 problem")
 
-	e := newFixtureWith(t, func(l *daemonlink.FakeLink) {
+	e := newTUI4Fixture(t, func(l *daemonlink.FakeLink) {
 		l.Handle("extensions.reload", func(any) (any, error) { return nil, errors.New("forbidden: controller role required") })
 	}, "extensions_reload")
 	e.command("/reload-skills")
@@ -556,7 +556,7 @@ func TestReloadSkillsReportsReturnedCounts(t *testing.T) {
 		t.Fatalf("top %q toast %q", e.topID(), e.toastText())
 	}
 
-	u := newFixtureWith(t, func(l *daemonlink.FakeLink) {
+	u := newTUI4Fixture(t, func(l *daemonlink.FakeLink) {
 		l.Respond("extensions.reload", obj{"trusted": false, "counts": obj{"skills": 1}})
 	}, "extensions_reload")
 	u.command("/reload-skills")
@@ -621,7 +621,7 @@ func scriptPlugins(l *daemonlink.FakeLink) {
 }
 
 func pluginFixture(t *testing.T) *fixture {
-	return newFixtureWith(t, scriptPlugins, "plugins", "extensions_reload")
+	return newTUI4Fixture(t, scriptPlugins, "plugins", "extensions_reload")
 }
 
 func TestGoldenPluginList(t *testing.T) {
@@ -710,7 +710,7 @@ func TestPluginEnableGoesThroughTrustPromptWithDigest(t *testing.T) {
 }
 
 func TestPluginEnableRefusedIsShownAndListReread(t *testing.T) {
-	f := newFixtureWith(t, func(l *daemonlink.FakeLink) {
+	f := newTUI4Fixture(t, func(l *daemonlink.FakeLink) {
 		scriptPlugins(l)
 		l.Handle("plugin.enable", func(any) (any, error) { return nil, errors.New("conflict: plugin changed since reviewed") })
 	}, "plugins")
@@ -791,7 +791,7 @@ func TestPluginSubcommandErrors(t *testing.T) {
 			t.Fatalf("%s: toast %q top %q", cmd, f.toastText(), f.topID())
 		}
 	}
-	e := newFixtureWith(t, func(l *daemonlink.FakeLink) {
+	e := newTUI4Fixture(t, func(l *daemonlink.FakeLink) {
 		l.Respond("plugin.list", pluginList("disabled"))
 		l.Handle("plugin.disable", func(any) (any, error) { return nil, errors.New("forbidden: admin connection required") })
 	}, "plugins")
@@ -799,11 +799,11 @@ func TestPluginSubcommandErrors(t *testing.T) {
 	if !strings.Contains(e.toastText(), "plugin.disable failed: forbidden: admin connection required") {
 		t.Fatalf("toast %q", e.toastText())
 	}
-	e.command("/plugin validate /x")
+	e.command("/plugin validate /tmp/x")
 	if !strings.Contains(e.toastText(), "plugin.validate failed") || e.topID() != "" {
 		t.Fatalf("toast %q top %q", e.toastText(), e.topID())
 	}
-	x := newFixtureWith(t, nil, "plugins")
+	x := newTUI4Fixture(t, nil, "plugins")
 	x.command("/plugin")
 	if x.topID() != "" || !strings.Contains(x.toastText(), "plugin.list failed") {
 		t.Fatalf("toast %q top %q", x.toastText(), x.topID())
@@ -829,7 +829,7 @@ func TestPluginValidateListsComponentsAndProblems(t *testing.T) {
 		t.Fatalf("Esc left %q", f.topID())
 	}
 
-	g := newFixtureWith(t, func(l *daemonlink.FakeLink) {
+	g := newTUI4Fixture(t, func(l *daemonlink.FakeLink) {
 		l.Respond("plugin.validate", obj{"path": "/abs/bad", "valid": false, "errors": []string{"plugin.json: not found"}})
 	}, "plugins")
 	g.command("/plugin validate /abs/bad")
@@ -841,7 +841,7 @@ func TestPluginValidateListsComponentsAndProblems(t *testing.T) {
 }
 
 func TestPluginEmptyListExplained(t *testing.T) {
-	f := newFixtureWith(t, func(l *daemonlink.FakeLink) { l.Respond("plugin.list", obj{"trusted": false}) }, "plugins")
+	f := newTUI4Fixture(t, func(l *daemonlink.FakeLink) { l.Respond("plugin.list", obj{"trusted": false}) }, "plugins")
 	f.command("/plugin")
 	f.mustContain("Plugins · 0 plugins", "This workspace is not trusted: project plugins are not loaded.", "sxhd installs nothing from the network.")
 }

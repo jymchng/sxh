@@ -21,7 +21,7 @@ func scriptCheckpoints(l *daemonlink.FakeLink) {
 }
 
 func rewindFixture(t *testing.T) *fixture {
-	return newFixtureWith(t, scriptCheckpoints, "session_rewind", "file_snapshots", "compaction")
+	return newTUI4Fixture(t, scriptCheckpoints, "session_rewind", "file_snapshots", "compaction")
 }
 
 func TestGoldenRewindPicker(t *testing.T) {
@@ -106,7 +106,7 @@ func TestRewindActionsSummarizeAndCancel(t *testing.T) {
 }
 
 func TestRewindCodeOptionsNeedSnapshots(t *testing.T) {
-	f := newFixtureWith(t, scriptCheckpoints, "session_rewind")
+	f := newTUI4Fixture(t, scriptCheckpoints, "session_rewind")
 	f.command("/rewind")
 	f.key("enter")
 	f.mustContain("Restore code and conversation · needs sxhd file snapshots")
@@ -166,7 +166,7 @@ func TestEscEscOpensRewind(t *testing.T) {
 		t.Fatalf("Esc Esc: top %q", f.topID())
 	}
 	// Closed gate: Esc Esc does nothing.
-	g := newFixtureWith(t, scriptCheckpoints)
+	g := newTUI4Fixture(t, scriptCheckpoints)
 	g.key("esc")
 	g.key("esc")
 	if g.topID() != "" || len(g.link.CallsTo("session.checkpoints")) != 0 {

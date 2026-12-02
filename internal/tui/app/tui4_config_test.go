@@ -42,7 +42,7 @@ func cfgFixture(t *testing.T, files map[string]string, prep func(l *daemonlink.F
 			t.Fatal(err)
 		}
 	}
-	f := newFixtureWith(t, prep, features...)
+	f := newTUI4Fixture(t, prep, features...)
 	f.m.o.ConfigDir = dir
 	f.m.o.Term.Home = home
 	f.m.o.HistoryPath = filepath.Join(home, ".local", "state", "sxh", "history.jsonl")
@@ -242,7 +242,7 @@ func TestConfigBrokenFileIsNotOverwritten(t *testing.T) {
 }
 
 func TestConfigWithoutConfigDir(t *testing.T) {
-	f := newFixtureWith(t, nil)
+	f := newTUI4Fixture(t, nil)
 	f.command("/config")
 	f.mustContain("this session only (no config directory)")
 	f.key("down")
@@ -442,7 +442,7 @@ func TestThemeNewCustom(t *testing.T) {
 }
 
 func TestThemeWithoutConfigDir(t *testing.T) {
-	f := newFixtureWith(t, nil)
+	f := newTUI4Fixture(t, nil)
 	f.command("/theme")
 	if strings.Contains(f.screen(), "New custom theme") {
 		t.Fatal("New custom theme offered without a config directory")
@@ -652,7 +652,7 @@ func TestStatuslineInvalidConfigAndNoConfigDir(t *testing.T) {
 		t.Fatal("an invalid statusLine ran a command")
 	}
 
-	g := newFixtureWith(t, nil)
+	g := newTUI4Fixture(t, nil)
 	g.command("/statusline echo x")
 	if !strings.Contains(g.toastText(), "No config directory") {
 		t.Fatalf("toast %q", g.toastText())
