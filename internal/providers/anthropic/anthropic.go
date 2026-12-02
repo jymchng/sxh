@@ -115,6 +115,10 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 	if maxTokens <= 0 {
 		maxTokens = 4096
 	}
+	// TODO(models workstream): map req.Effort onto extended-thinking
+	// budgets (thinking:{type:"enabled",budget_tokens}) for models that
+	// support it; that also requires replaying signed thinking blocks with
+	// tool results. Phase 0 sends no effort knob.
 	body := anthropicRequest{
 		Model: model, System: req.System, MaxTokens: maxTokens,
 		Temperature: req.Temperature, Stream: true,
@@ -185,9 +189,62 @@ type streamState struct {
 		id   string
 		name string
 	}
-	usage  providers.Usage
-	blocks []providers.ContentBlock
-	done   bool
+	usage      providers.Usage
+	usageSeen  bool // any usage object was reported
+	stopReason string
+	blocks     []providers.ContentBlock
+	done       bool
+}
+
+// wireUsage is Anthropic's usage object (message_start carries the
+// initial figures; message_delta carries cumulative updates, at least
+// output_tokens).
+type wireUsage struct {
+	InputTokens              int64 `json:"input_tokens"`
+	OutputTokens             int64 `json:"output_tokens"`
+	CacheReadInputTokens     int64 `json:"cache_read_input_tokens"`
+	CacheCreationInputTokens int64 `json:"cache_creation_input_tokens"`
+}
+
+// merge applies non-zero figures of a cumulative usage report. Anthropic
+// input_tokens already excludes cache reads and writes, which matches the
+// neutral semantics.
+func (s *streamState) merge(u *wireUsage) {
+	if u == nil {
+		return
+	}
+	s.usageSeen = true
+	if u.InputTokens > 0 {
+		s.usage.InputTokens = u.InputTokens
+	}
+	if u.OutputTokens > 0 {
+		s.usage.OutputTokens = u.OutputTokens
+	}
+	if u.CacheReadInputTokens > 0 {
+		s.usage.CacheReadTokens = u.CacheReadInputTokens
+	}
+	if u.CacheCreationInputTokens > 0 {
+		s.usage.CacheWriteTokens = u.CacheCreationInputTokens
+	}
+}
+
+// stopReason maps Anthropic stop_reason values onto the neutral Stop*
+// constants; unknown values (e.g. pause_turn) pass through unchanged.
+func stopReason(r string) string {
+	switch r {
+	case "end_turn":
+		return providers.StopEndTurn
+	case "tool_use":
+		return providers.StopToolUse
+	case "max_tokens":
+		return providers.StopMaxTokens
+	case "stop_sequence":
+		return providers.StopSequence
+	case "refusal":
+		return providers.StopRefusal
+	default:
+		return r
+	}
 }
 
 type sseData struct {
@@ -195,9 +252,7 @@ type sseData struct {
 	Index *int   `json:"index"`
 	// message_start
 	Message struct {
-		Usage struct {
-			InputTokens int64 `json:"input_tokens"`
-		} `json:"usage"`
+		Usage *wireUsage `json:"usage"`
 	} `json:"message"`
 	// content_block_start
 	ContentBlock *struct {
@@ -205,16 +260,17 @@ type sseData struct {
 		ID   string `json:"id"`
 		Name string `json:"name"`
 	} `json:"content_block"`
-	// content_block_delta
+	// content_block_delta (text_delta, input_json_delta, thinking_delta,
+	// signature_delta) and message_delta (stop_reason)
 	Delta struct {
 		Type        string `json:"type"`
 		Text        string `json:"text"`
 		PartialJSON string `json:"partial_json"`
+		Thinking    string `json:"thinking"`
+		StopReason  string `json:"stop_reason"`
 	} `json:"delta"`
 	// message_delta
-	UsageOut *struct {
-		OutputTokens int64 `json:"output_tokens"`
-	} `json:"usage"`
+	UsageOut *wireUsage `json:"usage"`
 }
 
 // responseStream consumes Anthropic SSE.
@@ -285,8 +341,10 @@ func (s *responseStream) Next(ctx context.Context) (providers.StreamEvent, error
 		}
 		switch ev.Event {
 		case "message_start":
-			s.st.usage.InputTokens = d.Message.Usage.InputTokens
+			s.st.merge(d.Message.Usage)
 		case "content_block_start":
+			// thinking and redacted_thinking blocks carry no answer content;
+			// thinking text arrives as thinking_delta below.
 			if d.ContentBlock != nil && d.ContentBlock.Type == "tool_use" && d.Index != nil {
 				idx := *d.Index
 				s.st.toolMeta[idx] = struct {
@@ -308,11 +366,19 @@ func (s *responseStream) Next(ctx context.Context) (providers.StreamEvent, error
 						b.WriteString(d.Delta.PartialJSON)
 					}
 				}
+			case "thinking_delta":
+				if d.Delta.Thinking != "" {
+					s.pending = append(s.pending, providers.StreamEvent{Kind: providers.EventReasoningDelta, Delta: d.Delta.Thinking})
+				}
+			case "signature_delta":
+				// Thinking signatures only matter when thinking blocks are
+				// replayed to the API, which Phase 0 does not do.
 			}
 		case "message_delta":
-			if d.UsageOut != nil {
-				s.st.usage.OutputTokens = d.UsageOut.OutputTokens
+			if d.Delta.StopReason != "" {
+				s.st.stopReason = d.Delta.StopReason
 			}
+			s.st.merge(d.UsageOut)
 		case "message_stop":
 			s.finish()
 		}
@@ -346,11 +412,18 @@ func (s *responseStream) finish() {
 		}
 		s.st.blocks = append(s.st.blocks, providers.ToolUseBlock{CallID: meta.id, Name: meta.name, Input: json.RawMessage(raw)})
 	}
-	u := s.st.usage
+	var usage *providers.Usage
+	if s.st.usageSeen {
+		u := s.st.usage
+		usage = &u
+	}
 	s.pending = append(s.pending, providers.StreamEvent{
-		Kind:    providers.EventMessageComplete,
-		Message: &providers.Message{Role: providers.RoleAssistant, Blocks: s.st.blocks},
-		Usage:   &u,
+		Kind: providers.EventMessageComplete,
+		Message: &providers.Message{
+			Role: providers.RoleAssistant, Blocks: s.st.blocks,
+			StopReason: stopReason(s.st.stopReason),
+		},
+		Usage: usage,
 	})
 }
 

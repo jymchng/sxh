@@ -1,11 +1,14 @@
 package sqlite
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
 
 	"github.com/sxh-io/sxh/internal/domain"
 	"github.com/sxh-io/sxh/internal/events"
@@ -15,26 +18,107 @@ import (
 // monotonic per-session sequence, inserts the event row and its outbox
 // entry inside the caller's transaction, so the authoritative state
 // transition and the event record commit atomically.
-type EventRepo struct{}
+//
+// Append hooks (OnAppend) are per repository instance: NewRepos creates
+// the registry; a zero EventRepo runs no hooks.
+type EventRepo struct {
+	hooks *appendHooks
+}
+
+// AppendHook runs inside the transaction that appends a durable event of
+// the type it was registered for, just before the event row is written.
+// It may add or change payload fields (the stored and delivered payload
+// is the map after every hook ran) and write its own rows through r, in
+// the same transaction. Returning an error aborts the whole transaction:
+// the caller's state change and every event in it. payload is the event
+// payload decoded with json.Decoder.UseNumber (numbers are json.Number).
+// Hooks must be fast and must not call out of the process; they may run
+// more than once for one event when the transaction is retried.
+type AppendHook func(ctx context.Context, r Runner, sessionID string, payload map[string]any) error
+
+type appendHooks struct {
+	mu     sync.RWMutex
+	byType map[string][]AppendHook
+}
+
+func newEventRepo() EventRepo {
+	return EventRepo{hooks: &appendHooks{byType: map[string][]AppendHook{}}}
+}
+
+// OnAppend registers an append hook for one event type. Hooks of a type
+// run in registration order. It panics on a zero EventRepo (one not
+// built by NewRepos), where the registration would be silently lost.
+func (e EventRepo) OnAppend(eventType string, h AppendHook) {
+	if e.hooks == nil {
+		panic("sqlite: EventRepo.OnAppend on a repository not built by NewRepos")
+	}
+	if eventType == "" || h == nil {
+		return
+	}
+	e.hooks.mu.Lock()
+	defer e.hooks.mu.Unlock()
+	e.hooks.byType[eventType] = append(e.hooks.byType[eventType], h)
+}
+
+func (e EventRepo) hooksFor(eventType string) []AppendHook {
+	if e.hooks == nil {
+		return nil
+	}
+	e.hooks.mu.RLock()
+	defer e.hooks.mu.RUnlock()
+	return e.hooks.byType[eventType]
+}
+
+// runAppendHooks applies the hooks registered for eventType to payload.
+func (e EventRepo) runAppendHooks(ctx context.Context, r Runner, sessionID, eventType string, payload []byte) ([]byte, error) {
+	hs := e.hooksFor(eventType)
+	if len(hs) == 0 {
+		return payload, nil
+	}
+	m := map[string]any{}
+	dec := json.NewDecoder(bytes.NewReader(payload))
+	dec.UseNumber()
+	if err := dec.Decode(&m); err != nil {
+		return nil, fmt.Errorf("sqlite: append hook for %s: decode payload: %w", eventType, err)
+	}
+	if m == nil {
+		m = map[string]any{}
+	}
+	for _, h := range hs {
+		if err := h(ctx, r, sessionID, m); err != nil {
+			return nil, fmt.Errorf("sqlite: append hook for %s: %w", eventType, err)
+		}
+	}
+	out, err := json.Marshal(m)
+	if err != nil {
+		return nil, fmt.Errorf("sqlite: append hook for %s: encode payload: %w", eventType, err)
+	}
+	return out, nil
+}
 
 // AppendTx appends events for sessionID inside tx and returns the sealed
-// envelopes.
-func (EventRepo) AppendTx(ctx context.Context, r Runner, sessionID string, evs ...events.NewEvent) ([]events.Envelope, error) {
+// envelopes. Registered append hooks run for each event before its row
+// is written.
+func (e EventRepo) AppendTx(ctx context.Context, r Runner, sessionID string, evs ...events.NewEvent) ([]events.Envelope, error) {
 	if len(evs) == 0 {
 		return nil, nil
 	}
 	out := make([]events.Envelope, 0, len(evs))
 	for _, ev := range evs {
+		payload := ev.Payload
+		if payload == nil {
+			payload = []byte("{}")
+		}
+		payload, err := e.runAppendHooks(ctx, r, sessionID, ev.Type, payload)
+		if err != nil {
+			return nil, err
+		}
 		seq, err := nextSequence(ctx, r, "evt:"+sessionID)
 		if err != nil {
 			return nil, err
 		}
 		id := domain.NewEventID()
 		occurred := now()
-		payload := ev.Payload
-		if payload == nil {
-			payload = []byte("{}")
-		}
 		if _, err := r.ExecContext(ctx, `INSERT INTO events
 			(id, session_id, type, version, sequence, occurred_at, correlation, causation, payload)
 			VALUES(?,?,?,?,?,?,?,?,?)`,

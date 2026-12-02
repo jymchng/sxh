@@ -1,0 +1,63 @@
+# CLAUDE.md
+
+Instructions for Claude Code in this repository. `AGENTS.md` holds the same
+rules for other agents; keep the two in sync.
+
+## Working rules (from the project owner)
+
+These rules apply to every human or AI contributor, including subagents.
+
+### Git and worktrees
+
+- Parallel work happens in **git worktrees**, one branch per implementer
+  (for example `worktree-agent-<id>`). Two implementers never own the same
+  file at the same time; ownership is listed in `docs/tui/plan.md` §4.
+- Implementers **push their worktree branch to the remote often**:
+  `git push -u origin HEAD` after the first commit, then `git push` after
+  every logical commit (at least every ~30 minutes of work). Never
+  force-push.
+- Implementers never push to or merge into `main`. The integration owner
+  reviews each branch, merges it into `main`, runs the full checks, and
+  **commits and pushes `main` to the remote regularly**.
+- The local clone uses `core.fileMode=false`; file permission bits are not
+  part of commits.
+
+### Progress log
+
+- `PROGRESS.md` at the repository root is the running progress log. Update
+  it periodically (at least at every merge or milestone), commit it, and push
+  it to the remote.
+- Each entry gives the date and time, what landed (branches, commits),
+  what is in flight, test results, and blockers or decisions.
+
+### Implementation agents
+
+- Implementation subagents run on the **Fable** model. Research and
+  review agents are not bound by this rule.
+- Every implementation brief includes the git rules above and the
+  acceptance checks below.
+
+### Acceptance checks
+
+- `gofmt -l .` prints nothing; `go vet ./...`, `go build ./...` and
+  `go test ./...` pass.
+- New protocol methods and events are documented (`docs/protocol.md` or
+  `docs/protocol/<area>.md`) and advertised in `runtime.capabilities`.
+- `docs/tui/traceability.json` and `docs/tui/traceability.md`
+  (`python3 scripts/gen-traceability.py`) record the requirement IDs a
+  change implements, with tests.
+
+### Project map
+
+- Plan, decisions and ownership: `docs/tui/plan.md`.
+- Research inputs: `docs/tui/research/` (requirements, backend audit, TUI
+  design, test plan) and `docs/cc-parity/` (the Claude Code study, copied
+  from a Rust-era project: its "sxh today" columns do not describe this Go
+  repository).
+- Live LLM testing: OpenAI-compatible gateway `http://localhost:4000/v1`,
+  model `gpt-6-luna` (any dummy API key). End-to-end terminal tests use **tmux**
+  as a first-class backend (`make tui-e2e-tmux`), with
+  `tmux -S <short private socket path>` (`tmux -L` fails on this machine);
+  a `creack/pty` + `x/vt` backend runs the same scenarios faster and is
+  the guarantee when tmux is missing: tmux scenarios skip cleanly (or fail
+  only when `SXH_E2E_REQUIRE_TMUX=1`), and the TUI never depends on tmux.

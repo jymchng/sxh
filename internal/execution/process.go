@@ -10,6 +10,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"os"
 	"os/exec"
 	"syscall"
 	"time"
@@ -27,11 +28,22 @@ type Result struct {
 
 // Options configures one process run.
 type Options struct {
-	Dir            string
-	Env            []string // appended to the parent environment
-	Timeout        time.Duration
-	MaxOutputBytes int64 // per stream; excess output is truncated
+	Dir string
+	// Env entries are appended to the parent (daemon) environment; a
+	// later entry overrides an earlier one with the same key. Set
+	// ReplaceEnv to run with exactly Env instead.
+	Env        []string
+	ReplaceEnv bool
+	Timeout    time.Duration
+	// MaxOutputBytes caps the buffered Result per stream; excess output is
+	// truncated (OnOutput still sees everything).
+	MaxOutputBytes int64
 	Grace          time.Duration
+	// OnOutput, when set, receives output chunks as the child writes them
+	// ("stdout" or "stderr"), in addition to the buffered Result. It is
+	// called from the process's copy goroutines and must not block for
+	// long; p must not be retained.
+	OnOutput func(stream string, p []byte)
 }
 
 // Run executes name with args under opts. It never returns a Result with
@@ -56,8 +68,12 @@ func Run(ctx context.Context, name string, args []string, opts Options) (Result,
 	if opts.Dir != "" {
 		cmd.Dir = opts.Dir
 	}
-	if opts.Env != nil {
-		cmd.Env = opts.Env
+	// B8: the child inherits the daemon environment (HOME, PATH, ...)
+	// plus opts.Env; exec.Cmd keeps the last value of duplicate keys.
+	if opts.ReplaceEnv {
+		cmd.Env = append([]string{}, opts.Env...)
+	} else {
+		cmd.Env = append(os.Environ(), opts.Env...)
 	}
 	// Own process group so descendants can be terminated as a tree.
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
@@ -65,8 +81,13 @@ func Run(ctx context.Context, name string, args []string, opts Options) (Result,
 	var stdout, stderr limitedBuffer
 	stdout.limit = opts.MaxOutputBytes
 	stderr.limit = opts.MaxOutputBytes
-	cmd.Stdout = &stdout
-	cmd.Stderr = &stderr
+	if opts.OnOutput != nil {
+		cmd.Stdout = io.MultiWriter(&stdout, streamWriter{name: "stdout", fn: opts.OnOutput})
+		cmd.Stderr = io.MultiWriter(&stderr, streamWriter{name: "stderr", fn: opts.OnOutput})
+	} else {
+		cmd.Stdout = &stdout
+		cmd.Stderr = &stderr
+	}
 	if err := cmd.Start(); err != nil {
 		return Result{}, fmt.Errorf("execution: start %s: %w", name, err)
 	}
@@ -135,5 +156,16 @@ func (l *limitedBuffer) Write(p []byte) (int, error) {
 }
 
 func (l *limitedBuffer) data() []byte { return l.buf.Bytes() }
+
+// streamWriter forwards child output to Options.OnOutput.
+type streamWriter struct {
+	name string
+	fn   func(stream string, p []byte)
+}
+
+func (w streamWriter) Write(p []byte) (int, error) {
+	w.fn(w.name, p)
+	return len(p), nil
+}
 
 var _ io.Writer = (*limitedBuffer)(nil)

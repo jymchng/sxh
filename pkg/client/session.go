@@ -1,0 +1,155 @@
+package client
+
+import (
+	"context"
+	"time"
+)
+
+// Session is the public session representation (protocol DTO).
+type Session struct {
+	ID            string            `json:"id"`
+	Name          string            `json:"name"`
+	WorkspacePath string            `json:"workspace_path"`
+	Status        string            `json:"status"`
+	CurrentTurnID string            `json:"current_turn_id,omitempty"`
+	Config        map[string]string `json:"config"`
+	Metadata      map[string]string `json:"metadata"`
+	Version       int64             `json:"version"`
+	CreatedAt     time.Time         `json:"created_at"`
+	UpdatedAt     time.Time         `json:"updated_at"`
+	// Lineage: Kind is primary|fork|subagent.
+	Kind             string `json:"kind"`
+	ParentSessionID  string `json:"parent_session_id,omitempty"`
+	ParentTurnID     string `json:"parent_turn_id,omitempty"`
+	ParentCallID     string `json:"parent_call_id,omitempty"`
+	ForkedFromTurnID string `json:"forked_from_turn_id,omitempty"`
+}
+
+// Turn is the public turn representation (protocol DTO). Status is
+// QUEUED for a turn accepted behind the session's active turn.
+type Turn struct {
+	ID          string            `json:"id"`
+	SessionID   string            `json:"session_id"`
+	Input       string            `json:"input"`
+	Status      string            `json:"status"`
+	Result      string            `json:"result,omitempty"`
+	Error       string            `json:"error,omitempty"`
+	ExecutionID string            `json:"execution_id,omitempty"`
+	StartedAt   *time.Time        `json:"started_at,omitempty"`
+	CompletedAt *time.Time        `json:"completed_at,omitempty"`
+	CreatedAt   time.Time         `json:"created_at"`
+	UpdatedAt   time.Time         `json:"updated_at"`
+	Metadata    map[string]string `json:"metadata"`
+	// Source is who produced the input: user|monitor|message|schedule|
+	// system (empty means user).
+	Source string `json:"source,omitempty"`
+}
+
+// SessionListOptions filters session.list. Zero values mean "any".
+type SessionListOptions struct {
+	Status          string `json:"status,omitempty"`
+	Kind            string `json:"kind,omitempty"` // primary|fork|subagent
+	ParentSessionID string `json:"parent_session_id,omitempty"`
+	WorkspacePath   string `json:"workspace_path,omitempty"`
+	Limit           int    `json:"limit,omitempty"`
+}
+
+// SessionList lists sessions (most recent first) matching opts.
+func (c *Client) SessionList(ctx context.Context, opts SessionListOptions) ([]Session, error) {
+	var out struct {
+		Sessions []Session `json:"sessions"`
+	}
+	if err := c.Do(ctx, "session.list", opts, &out); err != nil {
+		return nil, err
+	}
+	return out.Sessions, nil
+}
+
+// SessionGet loads one session.
+func (c *Client) SessionGet(ctx context.Context, sessionID string) (*Session, error) {
+	var out Session
+	if err := c.Do(ctx, "session.get", map[string]any{"session_id": sessionID}, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// ConfigureOptions are the session.configure fields. A nil field is left
+// unchanged; a pointer to "" clears the value back to the daemon default.
+// Changes apply from the session's next model call.
+type ConfigureOptions struct {
+	PermissionMode *string `json:"permission_mode,omitempty"`
+	Provider       *string `json:"provider,omitempty"`
+	Model          *string `json:"model,omitempty"`
+	Effort         *string `json:"effort,omitempty"` // low|medium|high|max
+	SystemPrompt   *string `json:"system_prompt,omitempty"`
+}
+
+// String returns a pointer to v (for ConfigureOptions fields).
+func String(v string) *string { return &v }
+
+// SessionConfigure changes a session's runtime configuration (controller
+// role required) and returns the updated session.
+func (c *Client) SessionConfigure(ctx context.Context, sessionID string, opts ConfigureOptions) (*Session, error) {
+	params := struct {
+		SessionID string `json:"session_id"`
+		ConfigureOptions
+	}{SessionID: sessionID, ConfigureOptions: opts}
+	var out Session
+	if err := c.Do(ctx, "session.configure", params, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// SubmitOptions tune turn.submit.
+type SubmitOptions struct {
+	IdempotencyKey string
+	// Queue accepts the turn behind the session's active turn (status
+	// QUEUED) instead of failing with a conflict while the session is
+	// busy.
+	Queue bool
+}
+
+// TurnSubmitWith submits one user request and returns the typed turn
+// (status QUEUED when it was queued). Without Queue a busy session fails
+// with an error matching IsConflict.
+func (c *Client) TurnSubmitWith(ctx context.Context, sessionID, input string, opts SubmitOptions) (*Turn, error) {
+	params := struct {
+		SessionID      string `json:"session_id"`
+		Input          string `json:"input"`
+		IdempotencyKey string `json:"idempotency_key,omitempty"`
+		Queue          bool   `json:"queue,omitempty"`
+	}{sessionID, input, opts.IdempotencyKey, opts.Queue}
+	var out Turn
+	if err := c.Do(ctx, "turn.submit", params, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// TurnQueueList lists a session's queued turns, oldest (next to run)
+// first.
+func (c *Client) TurnQueueList(ctx context.Context, sessionID string) ([]Turn, error) {
+	var out struct {
+		Turns []Turn `json:"turns"`
+	}
+	if err := c.Do(ctx, "turn.queue.list", map[string]any{"session_id": sessionID}, &out); err != nil {
+		return nil, err
+	}
+	return out.Turns, nil
+}
+
+// TurnQueueRemove removes a queued turn (it becomes CANCELLED). sessionID
+// may be empty; the daemon resolves it from the turn.
+func (c *Client) TurnQueueRemove(ctx context.Context, sessionID, turnID string) (*Turn, error) {
+	params := struct {
+		TurnID    string `json:"turn_id"`
+		SessionID string `json:"session_id,omitempty"`
+	}{turnID, sessionID}
+	var out Turn
+	if err := c.Do(ctx, "turn.queue.remove", params, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}

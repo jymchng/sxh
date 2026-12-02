@@ -1,0 +1,242 @@
+// Package statusline renders the footer row, the persistent warning row
+// and toasts (design §2.1 rows 9–10).
+//
+// The footer is a list of registered segments. Each segment renders from a
+// Ctx (the session mirror plus local UI facts) and has a priority; at
+// narrow widths the lowest-priority left segments are dropped first.
+// Later features add segments (agents, background tasks, pending
+// approvals …) with RegisterSegment and warnings with RegisterWarning,
+// each in its own file.
+package statusline
+
+import (
+	"sort"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/sxh-io/sxh/internal/tui/state"
+	"github.com/sxh-io/sxh/internal/tui/term"
+	"github.com/sxh-io/sxh/internal/tui/theme"
+)
+
+// Ctx is what segments render from. Views are pure: time is Now.
+type Ctx struct {
+	S      *state.Session // nil before attach
+	Theme  *theme.Theme
+	Glyphs *term.GlyphSet
+	Now    time.Time
+	// Keys returns the display keys bound to an action ("" if unbound), so
+	// hints follow rebinding.
+	Keys func(action string) string
+	// Gate reports daemon feature gates.
+	Gate func(name string) bool
+	// Local UI facts.
+	ComposerEmpty bool
+	Busy          bool   // a turn is active (running or waiting)
+	Chord         string // pending chord prefix, e.g. "ctrl+x"
+	Role          string // attachment role
+	Narrow        bool   // set by Footer when segments had to be dropped
+}
+
+func (c Ctx) key(action, fallback string) string {
+	if c.Keys != nil {
+		if k := c.Keys(action); k != "" {
+			return k
+		}
+		return ""
+	}
+	return fallback
+}
+
+func (c Ctx) gate(name string) bool { return c.Gate != nil && c.Gate(name) }
+
+// Segment is one footer segment.
+type Segment struct {
+	Name string
+	// Priority orders left segments (lower = more important, shown first
+	// and dropped last). Right segments are ordered the same way, joined
+	// with " · ".
+	Priority int
+	Right    bool
+	// Detail is an optional suffix dropped first at narrow widths (e.g.
+	// "(shift+tab to cycle)" after the mode).
+	Render func(c Ctx) (text, detail string)
+}
+
+// Warning renders a persistent warning ("" = none). Lower Priority wins;
+// only one warning row is shown.
+type Warning struct {
+	Name     string
+	Priority int
+	Render   func(c Ctx) string
+}
+
+var (
+	mu       sync.RWMutex
+	segments []Segment
+	warnings []Warning
+)
+
+// RegisterSegment adds a footer segment (call from init()).
+func RegisterSegment(s Segment) {
+	mu.Lock()
+	defer mu.Unlock()
+	segments = append(segments, s)
+	sort.SliceStable(segments, func(i, j int) bool { return segments[i].Priority < segments[j].Priority })
+}
+
+// RegisterWarning adds a warning source (call from init()).
+func RegisterWarning(w Warning) {
+	mu.Lock()
+	defer mu.Unlock()
+	warnings = append(warnings, w)
+	sort.SliceStable(warnings, func(i, j int) bool { return warnings[i].Priority < warnings[j].Priority })
+}
+
+func snapshot() ([]Segment, []Warning) {
+	mu.RLock()
+	defer mu.RUnlock()
+	return append([]Segment(nil), segments...), append([]Warning(nil), warnings...)
+}
+
+const sep = " · "
+
+// Footer renders the footer row: two-column margin, left segments, and
+// either the toast or the right status right-aligned with a 2-column
+// right margin. Exactly one line of at most w cells.
+func Footer(c Ctx, toast string, w int) string {
+	segs, _ := snapshot()
+	type part struct{ text, detail string }
+	var left []part
+	var right []string
+	for _, s := range segs {
+		t, d := s.Render(c)
+		if t == "" {
+			continue
+		}
+		if s.Right {
+			right = append(right, t)
+		} else {
+			left = append(left, part{t, d})
+		}
+	}
+	join := func(ps []part, details bool) string {
+		var out []string
+		for _, p := range ps {
+			t := p.text
+			if details && p.detail != "" {
+				t += " " + p.detail
+			}
+			out = append(out, t)
+		}
+		return strings.Join(out, c.Theme.Render(theme.Subtle, sep))
+	}
+	rightText := ""
+	if toast != "" {
+		rightText = c.Theme.Render(theme.Subtle, term.Sanitize(toast, term.Inline))
+	} else if len(right) > 0 {
+		rightText = c.Theme.Render(theme.Subtle, strings.Join(right, sep))
+	}
+	const margin = 2
+	avail := w - margin
+	// Try with details, then without, then drop low-priority segments.
+	for details := true; ; details = false {
+		l := join(left, details)
+		if fits(l, rightText, avail) {
+			return compose(l, rightText, w)
+		}
+		if !details {
+			break
+		}
+	}
+	for n := len(left) - 1; n >= 1; n-- {
+		l := join(left[:n], false)
+		if fits(l, rightText, avail) {
+			return compose(l, rightText, w)
+		}
+	}
+	// Drop the right status before the most important left segment.
+	l := join(left[:min(1, len(left))], false)
+	if toast != "" && term.Width(l) == 0 {
+		return compose("", rightText, w)
+	}
+	return term.Truncate("  "+l, w)
+}
+
+func fits(left, right string, avail int) bool {
+	lw, rw := term.Width(left), term.Width(right)
+	if rw == 0 {
+		return lw <= avail
+	}
+	return lw+2+rw+2 <= avail
+}
+
+func compose(left, right string, w int) string {
+	line := "  " + left
+	if right == "" {
+		return term.Truncate(line, w)
+	}
+	gap := w - 2 - term.Width(line) - term.Width(right)
+	if gap < 2 {
+		return term.Truncate(line, w)
+	}
+	return line + strings.Repeat(" ", gap) + right
+}
+
+// WarningRow renders the highest-priority warning as `  ⚠ <text>` ("" when
+// none).
+func WarningRow(c Ctx, w int) string {
+	_, ws := snapshot()
+	for _, wr := range ws {
+		if t := wr.Render(c); t != "" {
+			return term.Truncate("  "+c.Theme.Render(theme.Warning, c.Glyphs.Warning+" "+term.Sanitize(t, term.Inline)), w)
+		}
+	}
+	return ""
+}
+
+// Toasts holds at most one transient message (design §2.1 toasts).
+type Toasts struct {
+	text  string
+	until time.Time // zero = until the next key
+}
+
+// Show replaces the current toast; d <= 0 means "until the next key".
+func (t *Toasts) Show(text string, now time.Time, d time.Duration) {
+	t.text = text
+	if d > 0 {
+		t.until = now.Add(d)
+	} else {
+		t.until = time.Time{}
+	}
+}
+
+// Current returns the visible toast at now.
+func (t *Toasts) Current(now time.Time) string {
+	if t.text == "" {
+		return ""
+	}
+	if !t.until.IsZero() && !now.Before(t.until) {
+		return ""
+	}
+	return t.text
+}
+
+// Deadline is when the toast expires (zero if none or keyed).
+func (t *Toasts) Deadline() time.Time {
+	if t.text == "" {
+		return time.Time{}
+	}
+	return t.until
+}
+
+// KeyPressed drops "until the next key" toasts.
+func (t *Toasts) KeyPressed() {
+	if t.until.IsZero() {
+		t.text = ""
+	}
+}
+
+// Clear drops the toast.
+func (t *Toasts) Clear() { t.text = "" }

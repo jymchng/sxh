@@ -27,10 +27,36 @@ import (
 type Options struct {
 	Token    string // bearer token (auth-enabled daemons)
 	ClientID string // stable client identity for attachments/reconnect
+	// MaxPendingEvents bounds, per event stream, the durable events that
+	// were received but not yet handed to the consumer. Exceeding it
+	// closes the stream with a *StreamClosedError wrapping
+	// ErrStreamOverflow (resume with replay from its Cursor). Zero selects
+	// DefaultMaxPendingEvents.
+	MaxPendingEvents int
 }
 
-// ErrClosed is returned after the client is closed.
+// ErrClosed is returned after the client is closed. Errors caused by a
+// lost connection also match ErrClosed (and ErrConnectionLost) with
+// errors.Is.
 var ErrClosed = errors.New("client: closed")
+
+// ErrConnectionLost reports that the transport failed underneath the
+// client (daemon restart, socket closed by the server, network error).
+var ErrConnectionLost = errors.New("client: connection lost")
+
+// connLostError wraps the transport failure that ended the client.
+type connLostError struct{ cause error }
+
+func (e *connLostError) Error() string {
+	if e.cause == nil {
+		return ErrConnectionLost.Error()
+	}
+	return ErrConnectionLost.Error() + ": " + e.cause.Error()
+}
+func (e *connLostError) Unwrap() error { return e.cause }
+func (e *connLostError) Is(target error) bool {
+	return target == ErrConnectionLost || target == ErrClosed
+}
 
 // wire is a bidirectional JSON transport.
 type wire interface {
@@ -51,12 +77,26 @@ type Client struct {
 
 	subsMu sync.Mutex
 	subs   map[uint64]*EventStream
-	// orphan frames arrive before Subscribe() registers the stream (the
-	// server pump starts sending replay immediately); they are buffered
-	// here and drained on registration.
-	orphans map[uint64][]events.Envelope
+	// orphans hold frames that arrive before Subscribe() registers the
+	// stream (the server pump starts sending replay immediately); they are
+	// drained on registration. Overflow is recoverable: the stream detects
+	// the resulting sequence gap and backfills through events.replay.
+	orphans     map[uint64][]streamItem
+	orphanTrunc map[uint64]bool
+	// retired subscription ids (unsubscribed, superseded by a
+	// resubscribe, or ended by the server): late frames are dropped.
+	retired       map[uint64]struct{}
+	pollSeq       uint64
+	ended         bool
+	orphanDropped atomic.Int64
 
-	closed atomic.Bool
+	closed   atomic.Bool
+	endOnce  sync.Once
+	wireOnce sync.Once
+	done     chan struct{}
+	errMu    sync.Mutex
+	err      error
+	maxPend  int
 }
 
 // New builds a client over an established wire.
@@ -64,7 +104,21 @@ func New(w wire, opts Options) *Client {
 	if opts.ClientID == "" {
 		opts.ClientID = "sdk-" + fmt.Sprintf("%d", time.Now().UnixNano())
 	}
-	c := &Client{wire: w, opts: opts, pending: map[int64]chan json.RawMessage{}, subs: map[uint64]*EventStream{}, orphans: map[uint64][]events.Envelope{}}
+	maxPend := opts.MaxPendingEvents
+	if maxPend <= 0 {
+		maxPend = DefaultMaxPendingEvents
+	}
+	c := &Client{
+		wire:        w,
+		opts:        opts,
+		pending:     map[int64]chan json.RawMessage{},
+		subs:        map[uint64]*EventStream{},
+		orphans:     map[uint64][]streamItem{},
+		orphanTrunc: map[uint64]bool{},
+		retired:     map[uint64]struct{}{},
+		done:        make(chan struct{}),
+		maxPend:     maxPend,
+	}
 	if _, isHTTP := w.(*httpWire); !isHTTP {
 		go c.readLoop()
 	} else {
@@ -118,36 +172,91 @@ func DialHTTP(ctx context.Context, baseURL string, opts Options) (*Client, error
 // ClientID returns this client's identity (attachment key).
 func (c *Client) ClientID() string { return c.opts.ClientID }
 
-// Close terminates the connection and all subscriptions.
+// Done is closed when the client can no longer be used: after Close or
+// when the connection is lost.
+func (c *Client) Done() <-chan struct{} { return c.done }
+
+// Err reports why the client ended: nil while it is usable, ErrClosed
+// after Close, or an error matching ErrConnectionLost (and ErrClosed)
+// when the transport failed.
+func (c *Client) Err() error {
+	c.errMu.Lock()
+	defer c.errMu.Unlock()
+	return c.err
+}
+
+func (c *Client) errOrClosed() error {
+	if err := c.Err(); err != nil {
+		return err
+	}
+	return ErrClosed
+}
+
+// OrphanFramesDropped counts frames for not-yet-registered subscriptions
+// that exceeded the orphan buffer (the stream recovers them by replay).
+func (c *Client) OrphanFramesDropped() int64 { return c.orphanDropped.Load() }
+
+// Close terminates the connection and all subscriptions. Streams closed
+// this way end normally (EventStream.Err returns nil).
 func (c *Client) Close() error {
-	if c.closed.CompareAndSwap(false, true) {
-		// Snapshot under the lock, then close streams WITHOUT holding it:
-		// closeOnce re-acquires subsMu internally.
-		c.subsMu.Lock()
-		streams := make([]*EventStream, 0, len(c.subs))
-		for _, s := range c.subs {
-			streams = append(streams, s)
-		}
-		c.subs = map[uint64]*EventStream{}
-		c.subsMu.Unlock()
-		for _, s := range streams {
-			s.closeOnce()
-		}
+	c.end(ErrClosed, true)
+	return c.closeWire()
+}
+
+func (c *Client) closeWire() error {
+	var err error
+	c.wireOnce.Do(func() { err = c.wire.close() })
+	return err
+}
+
+// end transitions the client to its terminal state exactly once: pending
+// calls fail, streams are stopped (user close) or ended with a visible
+// connection-lost error after delivering what they already received.
+func (c *Client) end(reason error, userClose bool) {
+	c.endOnce.Do(func() {
+		c.errMu.Lock()
+		c.err = reason
+		c.errMu.Unlock()
+		c.closed.Store(true)
+
 		c.mu.Lock()
 		for id, ch := range c.pending {
 			close(ch)
 			delete(c.pending, id)
 		}
 		c.mu.Unlock()
-		return c.wire.close()
-	}
-	return nil
+
+		c.subsMu.Lock()
+		c.ended = true
+		streams := make([]*EventStream, 0, len(c.subs))
+		for _, s := range c.subs {
+			streams = append(streams, s)
+		}
+		c.subs = map[uint64]*EventStream{}
+		c.orphans = map[uint64][]streamItem{}
+		c.orphanTrunc = map[uint64]bool{}
+		c.subsMu.Unlock()
+
+		for _, s := range streams {
+			if userClose {
+				s.stop(nil)
+				continue
+			}
+			s.push(streamItem{kind: itemEnd, err: &StreamClosedError{
+				SessionID:      s.session,
+				SubscriptionID: s.SubscriptionID(),
+				Reason:         reason.Error(),
+				Err:            reason,
+			}})
+		}
+		close(c.done)
+	})
 }
 
 // Do executes one JSON-RPC call.
 func (c *Client) Do(ctx context.Context, method string, params any, result any) error {
 	if c.closed.Load() {
-		return ErrClosed
+		return c.errOrClosed()
 	}
 	paramsRaw, err := json.Marshal(params)
 	if err != nil {
@@ -171,18 +280,25 @@ func (c *Client) Do(ctx context.Context, method string, params any, result any) 
 
 	ch := make(chan json.RawMessage, 1)
 	c.mu.Lock()
+	if c.closed.Load() {
+		c.mu.Unlock()
+		return c.errOrClosed()
+	}
 	c.pending[id] = ch
 	c.mu.Unlock()
 	if err := c.wire.send(raw); err != nil {
 		c.mu.Lock()
 		delete(c.pending, id)
 		c.mu.Unlock()
+		if c.closed.Load() {
+			return c.errOrClosed()
+		}
 		return fmt.Errorf("client: send: %w", err)
 	}
 	select {
 	case respRaw, ok := <-ch:
 		if !ok {
-			return ErrClosed
+			return c.errOrClosed()
 		}
 		var resp jsonrpc.Response
 		if err := json.Unmarshal(respRaw, &resp); err != nil {
@@ -217,7 +333,7 @@ func (c *Client) doHTTP(ctx context.Context, method string, paramsRaw json.RawMe
 		return fmt.Errorf("client: bad response: %w", err)
 	}
 	if resp.Error != nil {
-		return &RPCError{Code: resp.Error.Code, Message: resp.Error.Message}
+		return &RPCError{Code: resp.Error.Code, Message: resp.Error.Message, Data: resp.Error.Data}
 	}
 	if result != nil && resp.Result != nil {
 		b, _ := json.Marshal(resp.Result)
@@ -228,29 +344,22 @@ func (c *Client) doHTTP(ctx context.Context, method string, paramsRaw json.RawMe
 	return nil
 }
 
-// readLoop dispatches responses and event notifications.
+// readLoop dispatches responses and notifications. It never blocks on a
+// consumer: stream frames go to per-stream queues drained by each
+// stream's own goroutine. When the transport fails, every pending call
+// fails and every stream ends with an error matching ErrConnectionLost.
 func (c *Client) readLoop() {
 	for {
 		raw, err := c.wire.receive()
 		if err != nil {
-			c.closed.Store(true)
-			c.mu.Lock()
-			for id, ch := range c.pending {
-				close(ch)
-				delete(c.pending, id)
-			}
-			c.mu.Unlock()
+			c.end(&connLostError{cause: err}, false)
+			_ = c.closeWire()
 			return
 		}
 		var probe struct {
 			ID     *json.RawMessage `json:"id"`
 			Method string           `json:"method"`
 			Params json.RawMessage  `json:"params"`
-			Result json.RawMessage  `json:"result"`
-			Error  *struct {
-				Code    int    `json:"code"`
-				Message string `json:"message"`
-			} `json:"error"`
 		}
 		if err := json.Unmarshal(raw, &probe); err != nil {
 			continue
@@ -273,20 +382,36 @@ func (c *Client) readLoop() {
 			}
 			continue
 		}
-		if probe.Method == "event" {
+		switch probe.Method {
+		case notifyEvent:
 			var frame struct {
 				SubscriptionID uint64          `json:"subscription_id"`
+				Kind           string          `json:"kind"`
 				Envelope       events.Envelope `json:"envelope"`
 			}
-			if json.Unmarshal(probe.Params, &frame) == nil {
-				c.subsMu.Lock()
-				if s, ok := c.subs[frame.SubscriptionID]; ok {
-					s.enqueue(frame.Envelope)
-				} else if len(c.orphans[frame.SubscriptionID]) < 4096 {
-					c.orphans[frame.SubscriptionID] = append(c.orphans[frame.SubscriptionID], frame.Envelope)
-				}
-				c.subsMu.Unlock()
+			if json.Unmarshal(probe.Params, &frame) != nil {
+				continue
 			}
+			durable := frame.Kind == string(events.KindDurable) ||
+				(frame.Kind == "" && frame.Envelope.Sequence > 0)
+			c.route(frame.SubscriptionID, streamItem{
+				kind: itemEvent, sub: frame.SubscriptionID, durable: durable, env: frame.Envelope,
+			})
+		case notifyGap:
+			var n gapNotice
+			if json.Unmarshal(probe.Params, &n) != nil {
+				continue
+			}
+			c.route(n.SubscriptionID, streamItem{
+				kind: itemGap, sub: n.SubscriptionID,
+				reason: fmt.Sprintf("server reported gap (expected %d, got %d, cursor %d)", n.Expected, n.Got, n.Cursor),
+			})
+		case notifyClosed:
+			var n closedNotice
+			if json.Unmarshal(probe.Params, &n) != nil {
+				continue
+			}
+			c.route(n.SubscriptionID, streamItem{kind: itemClosed, sub: n.SubscriptionID, reason: n.Reason})
 		}
 	}
 }
@@ -306,15 +431,21 @@ func (e *RPCError) Error() string {
 }
 
 // IsNotFound reports a protocol not-found failure.
-func IsNotFound(err error) bool {
+func IsNotFound(err error) bool { return hasCode(err, jsonrpc.CodeNotFound) }
+
+// IsConflict reports a protocol conflict failure (e.g. turn.submit on a
+// busy session without queue).
+func IsConflict(err error) bool { return hasCode(err, jsonrpc.CodeConflict) }
+
+func hasCode(err error, code int) bool {
 	var re *RPCError
 	if errors.As(err, &re) {
-		return re.Code == jsonrpc.CodeNotFound
+		return re.Code == code
 	}
 	return false
 }
 
-// ---- typed helpers ----
+// ---- typed helpers (map results; see session.go for typed DTOs) ----
 
 // Health returns runtime health.
 func (c *Client) Health(ctx context.Context) (map[string]any, error) {
@@ -369,167 +500,6 @@ func (c *Client) Deny(ctx context.Context, approvalID, note string) (map[string]
 	var out map[string]any
 	err := c.Do(ctx, "permission.deny", map[string]any{"approval_id": approvalID, "note": note}, &out)
 	return out, err
-}
-
-// Subscribe opens a live event stream from a cursor. Over HTTP it falls
-// back to polling events.replay; gaps remain detectable via sequence
-// numbers (see docs/protocol.md).
-func (c *Client) Subscribe(ctx context.Context, sessionID string, cursor int64, buffer int) (*EventStream, error) {
-	if c.pollMode {
-		return c.pollSubscribe(ctx, sessionID, cursor)
-	}
-	var out struct {
-		SubscriptionID uint64 `json:"subscription_id"`
-		Cursor         int64  `json:"cursor"`
-	}
-	params := map[string]any{"session_id": sessionID, "cursor": cursor, "buffer": buffer}
-	if err := c.Do(ctx, "events.subscribe", params, &out); err != nil {
-		return nil, err
-	}
-	s := &EventStream{
-		C:       make(chan events.Envelope, max(buffer, 16)),
-		id:      out.SubscriptionID,
-		client:  c,
-		session: sessionID,
-		done:    make(chan struct{}),
-	}
-	s.cursor.Store(cursor)
-	c.subsMu.Lock()
-	c.subs[out.SubscriptionID] = s
-	// Drain frames that raced ahead of the registration (server pumps
-	// start replay before the subscribe response is written).
-	for _, env := range c.orphans[out.SubscriptionID] {
-		s.enqueue(env)
-	}
-	delete(c.orphans, out.SubscriptionID)
-	c.subsMu.Unlock()
-	return s, nil
-}
-
-// EventStream is a live event subscription with cursor tracking. The
-// cursor is atomic: the read loop advances it while the consumer reads.
-type EventStream struct {
-	C       chan events.Envelope
-	id      uint64
-	cursor  atomic.Int64
-	client  *Client
-	session string
-	close   sync.Once
-	done    chan struct{}
-}
-
-func (s *EventStream) enqueue(env events.Envelope) {
-	select {
-	case s.C <- env:
-		if env.Sequence > s.cursor.Load() {
-			s.cursor.Store(env.Sequence)
-		}
-	default:
-		// Local buffer overflow: the consumer is behind; record the gap.
-		// Durable events remain retrievable via Replay from Cursor().
-	}
-}
-
-// Cursor returns the highest sequence delivered so far.
-func (s *EventStream) Cursor() int64 { return s.cursor.Load() }
-
-// Next blocks for the next event; ok=false when closed or ctx cancelled.
-// Next blocks for the next event; ok=false when closed or ctx cancelled.
-// After Unsubscribe the channel is closed: buffered events drain first,
-// then Next reports ok=false (a closed channel is always "ready", so the
-// ok flag must be checked explicitly).
-func (s *EventStream) Next(ctx context.Context) (events.Envelope, bool) {
-	for {
-		select {
-		case env, ok := <-s.C:
-			if !ok {
-				return events.Envelope{}, false
-			}
-			return env, true
-		case <-s.done:
-			// Draining: keep reading until the channel itself closes.
-			select {
-			case env, ok := <-s.C:
-				if !ok {
-					return events.Envelope{}, false
-				}
-				return env, true
-			default:
-				return events.Envelope{}, false
-			}
-		case <-ctx.Done():
-			return events.Envelope{}, false
-		}
-	}
-}
-
-// Unsubscribe closes the subscription.
-func (s *EventStream) Unsubscribe() {
-	s.closeOnce()
-}
-
-func (s *EventStream) closeOnce() {
-	s.close.Do(func() {
-		if s.client != nil && !s.client.closed.Load() && !s.client.pollMode && s.id != 0 {
-			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-			defer cancel()
-			_ = s.client.Do(ctx, "events.unsubscribe", map[string]any{"subscription_id": s.id}, nil)
-		}
-		if s.client != nil {
-			s.client.subsMu.Lock()
-			delete(s.client.subs, s.id)
-			s.client.subsMu.Unlock()
-		}
-		close(s.C)
-		if s.done == nil {
-			s.done = make(chan struct{})
-		}
-		close(s.done)
-	})
-}
-
-// pollSubscribe implements subscriptions over HTTP by replay polling.
-func (c *Client) pollSubscribe(ctx context.Context, sessionID string, cursor int64) (*EventStream, error) {
-	s := &EventStream{
-		C:       make(chan events.Envelope, 64),
-		client:  c,
-		session: sessionID,
-		done:    make(chan struct{}),
-	}
-	s.cursor.Store(cursor)
-	c.subsMu.Lock()
-	c.subs[0] = s
-	c.subsMu.Unlock()
-	go func() {
-		ticker := time.NewTicker(150 * time.Millisecond)
-		defer ticker.Stop()
-		for {
-			select {
-			case <-ctx.Done():
-				return
-			case <-ticker.C:
-				var page struct {
-					Events []events.Envelope `json:"events"`
-					Cursor int64             `json:"cursor"`
-				}
-				err := c.Do(ctx, "events.replay", map[string]any{
-					"session_id": sessionID, "after": s.cursor.Load(), "limit": 256,
-				}, &page)
-				if err != nil {
-					continue
-				}
-				for _, env := range page.Events {
-					if env.Sequence > s.cursor.Load() {
-						s.enqueue(env)
-					}
-				}
-				if page.Cursor > s.cursor.Load() {
-					s.cursor.Store(page.Cursor)
-				}
-			}
-		}
-	}()
-	return s, nil
 }
 
 func max(a, b int) int {
