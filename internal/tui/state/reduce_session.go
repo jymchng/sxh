@@ -1,0 +1,71 @@
+package state
+
+import "encoding/json"
+
+// Session lifecycle and configuration events.
+
+func init() {
+	for _, typ := range []string{"session.created", "session.updated", "session.paused", "session.resumed",
+		"session.archived", "session.completed", "session.failed"} {
+		Register(typ, reduceSessionStatus)
+	}
+	Register("session.config_changed", reduceConfigChanged)
+}
+
+// reduceSessionStatus handles {session_id, status, name?, metadata?}.
+func reduceSessionStatus(s *Session, e Event) Change {
+	var p struct {
+		Status   string            `json:"status"`
+		Name     string            `json:"name"`
+		Metadata map[string]string `json:"metadata"`
+	}
+	if err := e.Decode(&p); err != nil {
+		return Change{}
+	}
+	if p.Status != "" {
+		s.info.Status = p.Status
+	}
+	if p.Name != "" {
+		s.info.Name = p.Name
+	}
+	if p.Metadata != nil {
+		s.info.Metadata = p.Metadata
+	}
+	if !e.OccurredAt.IsZero() {
+		s.info.UpdatedAt = e.OccurredAt
+	}
+	return Change{Session: true}
+}
+
+// reduceConfigChanged handles session.config_changed {changed:{key:value}}
+// (contract D1). A null value removes the key.
+func reduceConfigChanged(s *Session, e Event) Change {
+	var p struct {
+		Changed map[string]json.RawMessage `json:"changed"`
+	}
+	if err := e.Decode(&p); err != nil {
+		return Change{}
+	}
+	if s.info.Config == nil {
+		s.info.Config = map[string]string{}
+	}
+	for k, raw := range p.Changed {
+		if len(raw) == 0 || string(raw) == "null" {
+			delete(s.info.Config, k)
+			continue
+		}
+		v := string(raw)
+		var str string
+		if json.Unmarshal(raw, &str) == nil {
+			v = str
+		}
+		s.info.Config[k] = v
+		switch k {
+		case "model":
+			s.model = v
+		case "provider":
+			s.provider = v
+		}
+	}
+	return Change{Session: true}
+}

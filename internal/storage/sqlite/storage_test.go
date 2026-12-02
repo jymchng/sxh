@@ -48,16 +48,20 @@ func TestMigrationsIdempotent(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
+	all, err := loadMigrations()
+	if err != nil {
+		t.Fatal(err)
+	}
 	n1, err := Migrate(ctx, db)
-	if err != nil || n1 != 1 {
-		t.Fatalf("first migrate = %d, %v", n1, err)
+	if err != nil || n1 != len(all) {
+		t.Fatalf("first migrate = %d, %v (want %d)", n1, err, len(all))
 	}
 	n2, err := Migrate(ctx, db)
 	if err != nil || n2 != 0 {
 		t.Fatalf("second migrate = %d, %v (must be idempotent)", n2, err)
 	}
 	v, err := SchemaVersion(ctx, db)
-	if err != nil || v != 1 {
+	if err != nil || v != all[len(all)-1].version {
 		t.Fatalf("schema version = %d, %v", v, err)
 	}
 }

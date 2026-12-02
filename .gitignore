@@ -2,3 +2,6 @@ bin/
 coverage*.out
 *.test
 .sxh/
+.claude/worktrees/
+scripts/__pycache__/
+tests/tui/artifacts/

@@ -50,19 +50,32 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 		_ = conn.Close()
 	}()
 
+	stall := s.stallTimeout
+	if stall <= 0 {
+		stall = DefaultStallTimeout
+	}
 	var writeMu sync.Mutex
 	send := func(data []byte) error {
 		writeMu.Lock()
 		defer writeMu.Unlock()
+		// A peer that stops reading must not wedge the connection: the
+		// write fails after the stall timeout and the connection closes.
+		_ = conn.SetWriteDeadline(time.Now().Add(stall))
 		return conn.WriteMessage(websocket.TextMessage, data)
 	}
 
-	// Writer pump: forwards queued notifications.
+	// Writer pump: responses and notifications from the outbound queue.
 	done := make(chan struct{})
+	ci.bindTransport(func() { _ = conn.Close() }, done)
 	go func() {
 		defer close(done)
-		for msg := range ci.out.ch {
-			if err := send(msg.data); err != nil {
+		for {
+			data, ok := ci.out.next()
+			if !ok {
+				return
+			}
+			if err := send(data); err != nil {
+				ci.closeConn()
 				return
 			}
 		}
@@ -103,18 +116,23 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 		}
 		req, rerr := jsonrpc.ParseRequest(data)
 		if rerr != nil {
-			_ = send(mustJSON(jsonrpc.NewErrorResponse(nil, rerr)))
+			if !ci.Send(mustJSON(jsonrpc.NewErrorResponse(nil, rerr)), kindResponse) {
+				break
+			}
 			continue
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		resp := s.Handle(withConn(ctx, ci), ci, req)
 		cancel()
-		if resp != nil {
-			if err := send(mustJSON(resp)); err != nil {
-				break
-			}
+		// Responses travel through the same ordered queue as durable
+		// notifications; they are never dropped (a stalled connection is
+		// closed instead).
+		if resp != nil && !ci.Send(mustJSON(resp), kindResponse) {
+			break
 		}
 	}
+	ci.closeConn()
+	<-done
 }
 
 func mustJSON(v any) []byte {

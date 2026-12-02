@@ -1,0 +1,40 @@
+▄▀▀▀ ▀▄ ▄▀ █     sxh v0.1.0 · sxhd v0.1.0
+ ▀▀▄   █   █▀▀▄  claude-sonnet-4-5 · anthropic
+▀▀▀  ▄▀ ▀▄ ▀  ▀  ~/src/calc
+
+
+❯ explain the calc module and list its public functions                                                                 
+
+● The calc module is a small arithmetic helper. It exposes four functions:
+
+  - add(a, b) returns the sum
+  - sub(a, b) returns the diff
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

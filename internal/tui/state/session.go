@@ -1,0 +1,492 @@
+package state
+
+import (
+	"sort"
+	"time"
+)
+
+// Session mirrors one daemon session. All mutation goes through Load,
+// Apply, ApplyEphemeral and the connection setters; views read through
+// the accessors. It is not safe for concurrent use: the bubbletea Update
+// loop owns it.
+type Session struct {
+	info      SessionInfo
+	items     []*Item // ordered by Seq; stubs without Seq at the end
+	itemIndex map[string]*Item
+	turns     map[string]*Turn
+	turnOrder []string
+	approvals map[string]*Approval
+	apprOrder []string
+	workers   map[string]*Worker
+	tools     map[string]*ToolState // by call id
+	results   map[string]*Item      // tool_result items by call id
+	calls     map[string]*Item      // tool_call items by call id
+	streams   map[string]*Stream    // by turn id
+	usage     Usage
+	provider  string
+	model     string
+	cursor    int64
+	pending   map[int64]Event // out-of-order durable events awaiting a gap fill
+	conn      Conn
+	rev       int64
+	ext       map[string]any
+	loaded    bool
+}
+
+// New returns an empty session mirror.
+func New() *Session {
+	s := &Session{}
+	s.reset()
+	return s
+}
+
+func (s *Session) reset() {
+	s.items = nil
+	s.itemIndex = map[string]*Item{}
+	s.turns = map[string]*Turn{}
+	s.turnOrder = nil
+	s.approvals = map[string]*Approval{}
+	s.apprOrder = nil
+	s.workers = map[string]*Worker{}
+	s.tools = map[string]*ToolState{}
+	s.results = map[string]*Item{}
+	s.calls = map[string]*Item{}
+	s.streams = map[string]*Stream{}
+	s.pending = map[int64]Event{}
+	s.usage = Usage{}
+	if s.ext == nil {
+		s.ext = map[string]any{}
+	}
+}
+
+// Snapshot is the initial state loaded on attach (and after a reconnect
+// that could not be backfilled): the RPC results plus the event cursor
+// captured before they were read.
+type Snapshot struct {
+	Session   SessionInfo
+	Items     []Item
+	Turns     []Turn
+	Approvals []Approval
+	Workers   []Worker
+	Cursor    int64
+}
+
+// Load replaces the mirror with a snapshot. Extension data survives.
+func (s *Session) Load(snap Snapshot) Change {
+	s.reset()
+	s.info = snap.Session
+	if s.info.Config == nil {
+		s.info.Config = map[string]string{}
+	}
+	s.cursor = snap.Cursor
+	for i := range snap.Turns {
+		t := snap.Turns[i]
+		s.putTurn(&t)
+	}
+	for i := range snap.Items {
+		it := snap.Items[i]
+		s.upsertItem(&it)
+	}
+	for i := range snap.Approvals {
+		a := snap.Approvals[i]
+		s.putApproval(&a)
+	}
+	for i := range snap.Workers {
+		w := snap.Workers[i]
+		s.workers[w.ID] = &w
+	}
+	if p := s.info.Config["provider"]; p != "" {
+		s.provider = p
+	}
+	if m := s.info.Config["model"]; m != "" {
+		s.model = m
+	}
+	s.loaded = true
+	for _, fn := range loadHooks {
+		fn(s, snap)
+	}
+	return Change{Session: true, Turns: true, Approvals: true, Workers: true, Reset: true}
+}
+
+// ---- read accessors ----
+
+// Loaded reports whether a snapshot was loaded.
+func (s *Session) Loaded() bool { return s.loaded }
+
+// Info returns the session record.
+func (s *Session) Info() SessionInfo { return s.info }
+
+// ID returns the session id.
+func (s *Session) ID() string { return s.info.ID }
+
+// Cursor is the highest durable sequence applied.
+func (s *Session) Cursor() int64 { return s.cursor }
+
+// Items returns the conversation items in order. Callers must not mutate.
+func (s *Session) Items() []*Item { return s.items }
+
+// Item returns one item by id.
+func (s *Session) Item(id string) *Item { return s.itemIndex[id] }
+
+// ToolCallItem returns the tool_call item for a call id.
+func (s *Session) ToolCallItem(callID string) *Item { return s.calls[callID] }
+
+// ToolResult returns the tool_result item for a call id, if any.
+func (s *Session) ToolResult(callID string) *Item { return s.results[callID] }
+
+// Tool returns live state for a call id (nil when none was observed).
+func (s *Session) Tool(callID string) *ToolState { return s.tools[callID] }
+
+// Turn returns one turn.
+func (s *Session) Turn(id string) *Turn { return s.turns[id] }
+
+// Turns returns turns in creation order.
+func (s *Session) Turns() []*Turn {
+	out := make([]*Turn, 0, len(s.turnOrder))
+	for _, id := range s.turnOrder {
+		out = append(out, s.turns[id])
+	}
+	return out
+}
+
+// ActiveTurn returns the running (or approval-blocked) turn, if any.
+func (s *Session) ActiveTurn() *Turn {
+	if id := s.info.CurrentTurnID; id != "" {
+		if t := s.turns[id]; t != nil && IsActiveTurn(t.Status) {
+			return t
+		}
+	}
+	for i := len(s.turnOrder) - 1; i >= 0; i-- {
+		t := s.turns[s.turnOrder[i]]
+		if t.Status == TurnRunning || t.Status == TurnWaitingForApproval || t.Status == TurnWaitingForInput {
+			return t
+		}
+	}
+	return nil
+}
+
+// QueuedTurns returns daemon-queued turns by queue position.
+func (s *Session) QueuedTurns() []*Turn {
+	var out []*Turn
+	for _, id := range s.turnOrder {
+		if t := s.turns[id]; t.Status == TurnQueued {
+			out = append(out, t)
+		}
+	}
+	sort.SliceStable(out, func(i, j int) bool {
+		if out[i].QueuePos != out[j].QueuePos {
+			return out[i].QueuePos < out[j].QueuePos
+		}
+		return out[i].CreatedAt.Before(out[j].CreatedAt)
+	})
+	return out
+}
+
+// Approval returns one approval.
+func (s *Session) Approval(id string) *Approval { return s.approvals[id] }
+
+// PendingApprovals returns undecided approvals, oldest first.
+func (s *Session) PendingApprovals() []*Approval {
+	var out []*Approval
+	for _, id := range s.apprOrder {
+		if a := s.approvals[id]; a.Pending() {
+			out = append(out, a)
+		}
+	}
+	return out
+}
+
+// Workers returns workers sorted by id.
+func (s *Session) Workers() []*Worker {
+	out := make([]*Worker, 0, len(s.workers))
+	for _, w := range s.workers {
+		out = append(out, w)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
+	return out
+}
+
+// Stream returns the streaming overlay of a turn (nil when none).
+func (s *Session) Stream(turnID string) *Stream { return s.streams[turnID] }
+
+// Usage returns session usage totals (Known=false when never reported).
+func (s *Session) Usage() Usage { return s.usage }
+
+// Provider returns the provider the daemon last reported (agent.started,
+// usage.recorded or session config); empty when unknown.
+func (s *Session) Provider() string { return s.provider }
+
+// Model returns the model the daemon last reported; empty when unknown.
+func (s *Session) Model() string { return s.model }
+
+// PermissionMode returns the daemon-reported permission mode, or "" when
+// the daemon does not report modes (the footer then shows none).
+func (s *Session) PermissionMode() string { return s.info.Config["permission_mode"] }
+
+// Conn returns the connection state.
+func (s *Session) Conn() Conn { return s.conn }
+
+// SetConn records the connection state (from daemonlink).
+func (s *Session) SetConn(c Conn) Change {
+	if c.State != ConnConnected && s.conn.State == ConnConnected && c.Since.IsZero() {
+		c.Since = time.Now()
+	}
+	if c.State != ConnConnected && c.Since.IsZero() {
+		c.Since = s.conn.Since
+	}
+	s.conn = c
+	return Change{Conn: true}
+}
+
+// Ext returns extension data stored by a registered reducer.
+func (s *Session) Ext(key string) any { return s.ext[key] }
+
+// SetExt stores extension data (for reducers registered outside this
+// package, e.g. todos or background processes).
+func (s *Session) SetExt(key string, v any) { s.ext[key] = v }
+
+// LastUserItem returns the most recent user_message item.
+func (s *Session) LastUserItem() *Item {
+	for i := len(s.items) - 1; i >= 0; i-- {
+		if s.items[i].Type == ItemUser {
+			return s.items[i]
+		}
+	}
+	return nil
+}
+
+// ---- internal mutation helpers (used by reducers in this package) ----
+
+func (s *Session) nextRev() int64 { s.rev++; return s.rev }
+
+// Touch bumps an item's revision so render caches refresh it.
+func (s *Session) Touch(it *Item) {
+	if it != nil {
+		it.Rev = s.nextRev()
+	}
+}
+
+func (s *Session) putTurn(t *Turn) *Turn {
+	if old, ok := s.turns[t.ID]; ok {
+		// Keep derived fields.
+		t.QueuePos, t.StatusReason = old.QueuePos, old.StatusReason
+		if t.Provider == "" {
+			t.Provider = old.Provider
+		}
+		if t.Model == "" {
+			t.Model = old.Model
+		}
+		if !t.Usage.Known {
+			t.Usage = old.Usage
+		}
+		*old = *t
+		old.Rev = s.nextRev()
+		return old
+	}
+	t.Rev = s.nextRev()
+	s.turns[t.ID] = t
+	s.turnOrder = append(s.turnOrder, t.ID)
+	sort.SliceStable(s.turnOrder, func(i, j int) bool {
+		a, b := s.turns[s.turnOrder[i]], s.turns[s.turnOrder[j]]
+		if a.CreatedAt.IsZero() || b.CreatedAt.IsZero() {
+			return false
+		}
+		return a.CreatedAt.Before(b.CreatedAt)
+	})
+	return t
+}
+
+// ensureTurn returns the turn, creating a stub when the event names a
+// turn the mirror has not seen.
+func (s *Session) ensureTurn(id string, at time.Time) *Turn {
+	if t := s.turns[id]; t != nil {
+		return t
+	}
+	return s.putTurn(&Turn{ID: id, SessionID: s.info.ID, CreatedAt: at, UpdatedAt: at})
+}
+
+func (s *Session) putApproval(a *Approval) *Approval {
+	if old, ok := s.approvals[a.ID]; ok {
+		if len(a.Input) == 0 {
+			a.Input = old.Input
+		}
+		if a.CallID == "" {
+			a.CallID = old.CallID
+		}
+		if a.Summary == "" {
+			a.Summary = old.Summary
+		}
+		if a.Resource == "" {
+			a.Resource = old.Resource
+		}
+		if a.Tool == "" {
+			a.Tool = old.Tool
+		}
+		if a.TurnID == "" {
+			a.TurnID = old.TurnID
+		}
+		if a.CreatedAt.IsZero() {
+			a.CreatedAt = old.CreatedAt
+		}
+		if a.ExpiresAt.IsZero() {
+			a.ExpiresAt = old.ExpiresAt
+		}
+		*old = *a
+		s.linkApproval(old)
+		return old
+	}
+	s.approvals[a.ID] = a
+	s.apprOrder = append(s.apprOrder, a.ID)
+	s.linkApproval(a)
+	return a
+}
+
+// linkApproval associates an approval with its tool call: by call_id when
+// the daemon sends one, else with the newest unresolved call of the same
+// tool in the same turn (design §2.4.1).
+func (s *Session) linkApproval(a *Approval) {
+	call := s.calls[a.CallID]
+	if call == nil && a.CallID == "" {
+		call = s.latestOpenCall(a.TurnID, a.Tool)
+	}
+	if call == nil {
+		return
+	}
+	cid, _, _ := call.ToolCall()
+	if a.CallID == "" {
+		a.CallID = cid
+	}
+	ts := s.tool(cid)
+	ts.ApprovalID = a.ID
+	s.Touch(call)
+}
+
+func (s *Session) latestOpenCall(turnID, tool string) *Item {
+	for i := len(s.items) - 1; i >= 0; i-- {
+		it := s.items[i]
+		if it.Type != ItemToolCall || (turnID != "" && it.TurnID != turnID) {
+			continue
+		}
+		cid, name, _ := it.ToolCall()
+		if tool != "" && name != tool {
+			continue
+		}
+		if s.results[cid] == nil {
+			return it
+		}
+	}
+	return nil
+}
+
+func (s *Session) tool(callID string) *ToolState {
+	ts := s.tools[callID]
+	if ts == nil {
+		ts = &ToolState{CallID: callID}
+		s.tools[callID] = ts
+	}
+	return ts
+}
+
+// upsertItem inserts or replaces an item (idempotent by id) and maintains
+// tool call/result links. It reports whether anything changed.
+func (s *Session) upsertItem(it *Item) bool {
+	if old, ok := s.itemIndex[it.ID]; ok {
+		if !old.Missing && string(old.Content) == string(it.Content) && old.Seq == it.Seq {
+			return false
+		}
+		seqChanged := old.Seq != it.Seq
+		*old = *it
+		old.Rev = s.nextRev()
+		if seqChanged {
+			s.sortItems()
+		}
+		s.linkItem(old)
+		return true
+	}
+	it.Rev = s.nextRev()
+	s.itemIndex[it.ID] = it
+	// Insert in Seq order (append fast path).
+	if it.Seq == 0 || len(s.items) == 0 || s.items[len(s.items)-1].Seq <= it.Seq && s.items[len(s.items)-1].Seq != 0 {
+		s.items = append(s.items, it)
+	} else {
+		s.items = append(s.items, it)
+		s.sortItems()
+	}
+	s.linkItem(it)
+	return true
+}
+
+func (s *Session) sortItems() {
+	sort.SliceStable(s.items, func(i, j int) bool {
+		a, b := s.items[i].Seq, s.items[j].Seq
+		if a == 0 {
+			return false
+		}
+		if b == 0 {
+			return true
+		}
+		return a < b
+	})
+}
+
+func (s *Session) linkItem(it *Item) {
+	switch it.Type {
+	case ItemToolCall:
+		cid, _, _ := it.ToolCall()
+		if cid != "" {
+			s.calls[cid] = it
+			// An approval may have arrived before its call.
+			for _, id := range s.apprOrder {
+				if a := s.approvals[id]; a.CallID == cid || (a.CallID == "" && a.Pending() && a.TurnID == it.TurnID) {
+					s.linkApproval(a)
+				}
+			}
+		}
+	case ItemToolResult:
+		cid, _, isErr := it.ToolResult()
+		if cid == "" {
+			return
+		}
+		s.results[cid] = it
+		ts := s.tool(cid)
+		ts.Running = false
+		if isErr {
+			ts.Failed = true
+		}
+		if call := s.calls[cid]; call != nil {
+			s.Touch(call)
+		}
+	case ItemUser:
+		if t := s.turns[it.TurnID]; t != nil && t.Input == "" {
+			t.Input = it.Text()
+		}
+	}
+}
+
+func (s *Session) stream(turnID string) *Stream {
+	st := s.streams[turnID]
+	if st == nil {
+		st = &Stream{TurnID: turnID}
+		s.streams[turnID] = st
+	}
+	return st
+}
+
+// endTurn clears ephemeral state when a turn reaches a terminal status.
+func (s *Session) endTurn(t *Turn, at time.Time) {
+	delete(s.streams, t.ID)
+	for _, it := range s.items {
+		if it.TurnID != t.ID || it.Type != ItemToolCall {
+			continue
+		}
+		cid, _, _ := it.ToolCall()
+		if ts := s.tools[cid]; ts != nil && ts.Running {
+			ts.Running = false
+			ts.EndedAt = at
+			s.Touch(it)
+		}
+	}
+	if s.info.CurrentTurnID == t.ID {
+		s.info.CurrentTurnID = ""
+	}
+}

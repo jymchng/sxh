@@ -1,0 +1,293 @@
+package transcript
+
+import (
+	"bytes"
+	"encoding/json"
+	"strings"
+	"time"
+
+	"github.com/sxh-io/sxh/internal/tui/anim"
+	"github.com/sxh-io/sxh/internal/tui/state"
+	"github.com/sxh-io/sxh/internal/tui/term"
+	"github.com/sxh-io/sxh/internal/tui/theme"
+)
+
+// Tool calls: "● Title(arg)" and the "  ⎿  " rows under it (design §2.3).
+
+// toolPhase is where a tool call is in its life.
+type toolPhase uint8
+
+const (
+	phasePending     toolPhase = iota // no start seen yet: "Waiting…"
+	phaseApproval                     // blocked on a pending approval
+	phaseRunning                      // started, no result yet
+	phaseOK                           // result, not an error
+	phaseError                        // error result
+	phaseDenied                       // approval denied
+	phaseExpired                      // approval expired
+	phaseInterrupted                  // turn cancelled/interrupted before a result
+	phaseNoResult                     // turn ended otherwise without a result
+)
+
+// toolView gathers what a tool call's rendering depends on.
+type toolView struct {
+	call   *state.Item
+	callID string
+	name   string
+	args   json.RawMessage
+	result *state.Item
+	output string
+	isErr  bool
+	ts     *state.ToolState
+	appr   *state.Approval
+	phase  toolPhase
+}
+
+// inspectTool resolves a tool call's linked result, live state and
+// approval, and its phase.
+func inspectTool(s *state.Session, call *state.Item) toolView {
+	v := toolView{call: call}
+	v.callID, v.name, v.args = call.ToolCall()
+	if v.callID != "" {
+		v.result = s.ToolResult(v.callID)
+		v.ts = s.Tool(v.callID)
+	}
+	if v.ts != nil && v.ts.ApprovalID != "" {
+		v.appr = s.Approval(v.ts.ApprovalID)
+	}
+	if v.result != nil {
+		_, v.output, v.isErr = v.result.ToolResult()
+	}
+	t := s.Turn(call.TurnID)
+	ended := t != nil && (state.IsTerminalTurn(t.Status) || t.Status == state.TurnInterrupted)
+	switch {
+	case v.appr != nil && v.appr.State == state.ApprovalDenied:
+		v.phase = phaseDenied
+	case v.appr != nil && v.appr.State == state.ApprovalExpired && v.result == nil:
+		v.phase = phaseExpired
+	case v.result != nil && v.isErr:
+		v.phase = phaseError
+	case v.result != nil:
+		v.phase = phaseOK
+	case ended && (t.Status == state.TurnCancelled || t.Status == state.TurnInterrupted):
+		v.phase = phaseInterrupted
+	case ended:
+		v.phase = phaseNoResult
+	case v.appr.Pending():
+		v.phase = phaseApproval
+	case v.ts != nil && (v.ts.Running || !v.ts.StartedAt.IsZero()):
+		v.phase = phaseRunning
+	default:
+		v.phase = phasePending
+	}
+	return v
+}
+
+// started is when the call began (for the blink phase and elapsed time).
+func (v toolView) started() time.Time {
+	if v.ts != nil && !v.ts.StartedAt.IsZero() {
+		return v.ts.StartedAt
+	}
+	return v.call.CreatedAt
+}
+
+// blinks reports whether the bullet blinks (pending or running).
+func (v toolView) blinks() bool { return v.phase == phasePending || v.phase == phaseRunning }
+
+// ticks reports whether the row shows a live elapsed time.
+func (v toolView) ticks() bool {
+	return v.phase == phaseRunning && v.ts != nil && !v.ts.StartedAt.IsZero() && v.ts.EndedAt.IsZero()
+}
+
+// toolTitle returns the header title and the argument summary.
+func toolTitle(name string, args json.RawMessage) (string, string) {
+	if r, ok := toolRenderer(name); ok {
+		title := r.Title
+		if title == "" {
+			title = name
+		}
+		arg := ""
+		if r.Arg != nil {
+			arg = r.Arg(args)
+		}
+		return title, arg
+	}
+	return name, compactArgs(args)
+}
+
+// compactArgs is the fallback argument summary: compact JSON.
+func compactArgs(args json.RawMessage) string {
+	t := bytes.TrimSpace(args)
+	if len(t) == 0 || string(t) == "null" || string(t) == "{}" {
+		return ""
+	}
+	var b bytes.Buffer
+	if json.Compact(&b, t) != nil {
+		return string(t)
+	}
+	return b.String()
+}
+
+// argString reads a string field of tool arguments.
+func argString(args json.RawMessage, key string) string {
+	var m map[string]json.RawMessage
+	if json.Unmarshal(args, &m) != nil {
+		return ""
+	}
+	var s string
+	if json.Unmarshal(m[key], &s) != nil {
+		return ""
+	}
+	return s
+}
+
+// headerHang is the continuation indent of a wrapped tool header.
+const headerHang = 6
+
+// renderToolCall renders a tool call header and its result rows.
+func renderToolCall(it *state.Item, c RenderCtx) []string {
+	v := inspectTool(c.S, it)
+	out := fitLines(toolHeader(v, c), c.W)
+	if v.phase == phaseOK {
+		if r, ok := toolRenderer(v.name); ok && r.Body != nil {
+			if body := r.Body(it, v.result, c); body != nil {
+				return append(out, fitStrings(body, c.W)...)
+			}
+		}
+	}
+	return append(out, fitLines(toolRows(v, c), c.W)...)
+}
+
+// toolHeader renders "● Title(arg)": wrapped with a 6-column hanging
+// indent, cut to two lines ending in "…)".
+func toolHeader(v toolView, c RenderCtx) []sline {
+	th, g := c.O.Theme, c.O.Glyphs
+	title, arg := toolTitle(v.name, v.args)
+	title = term.Sanitize(title, term.Inline)
+	arg = term.Sanitize(arg, term.Inline)
+	spans := []span{{text: title, sp: theme.Spec{Bold: true}}}
+	if arg != "" {
+		spans = append(spans, plainSpan("("+arg+")"))
+	}
+	bw := term.Width(g.Bullet) + 1
+	hang := max(headerHang, bw)
+	lines := wrapSpans(spans, c.W-bw, c.W-hang)
+	if len(lines) > 2 {
+		tail := g.Ellipsis + ")"
+		lines = append(lines[:1], append(truncSpans(lines[1], c.W-hang-term.Width(tail), ""), plainSpan(tail)))
+	}
+	bullet := g.Bullet
+	if v.blinks() && !anim.BlinkOn(c.O.Now.Sub(v.started()), c.O.Motion) {
+		bullet = strings.Repeat(" ", term.Width(g.Bullet))
+	}
+	var bsp theme.Spec
+	switch v.phase {
+	case phaseOK:
+		bsp = th.Spec(theme.Success)
+	case phaseError, phaseDenied, phaseExpired, phaseInterrupted, phaseNoResult:
+		bsp = th.Spec(theme.Error)
+	default:
+		bsp = th.Spec(theme.Subtle)
+	}
+	ind := plainSpan(strings.Repeat(" ", hang))
+	for i, l := range lines {
+		if i == 0 {
+			lines[i] = l.prefixed(span{text: bullet, sp: bsp}, plainSpan(" "))
+		} else {
+			lines[i] = l.prefixed(ind)
+		}
+	}
+	return lines
+}
+
+// toolRows renders the default "  ⎿  " rows for a call's phase.
+func toolRows(v toolView, c RenderCtx) []sline {
+	th, g := c.O.Theme, c.O.Glyphs
+	sub := th.Spec(theme.Subtle)
+	one := func(spans ...span) []sline { return resultBlock([]sline{spans}, c) }
+	switch v.phase {
+	case phasePending:
+		return one(span{text: "Waiting" + g.Ellipsis, sp: sub})
+	case phaseApproval:
+		return one(span{text: "Waiting for approval" + g.Ellipsis, sp: sub})
+	case phaseRunning:
+		label := "Running" + g.Ellipsis
+		if v.ts != nil && !v.ts.StartedAt.IsZero() {
+			end := c.O.Now
+			if !v.ts.EndedAt.IsZero() {
+				end = v.ts.EndedAt
+			}
+			label += " (" + anim.FormatElapsed(end.Sub(v.ts.StartedAt)) + ")"
+		}
+		rows := []sline{{span{text: label, sp: sub}}}
+		if v.ts != nil && v.ts.Tail != "" {
+			tail := strings.TrimRight(term.Sanitize(v.ts.Tail, term.ToolOutput), "\n")
+			lines := strings.Split(tail, "\n")
+			if !c.O.Detailed && len(lines) > 3 {
+				lines = lines[len(lines)-3:]
+			}
+			rows = append(rows, previewRows(lines, len(lines), theme.Spec{}, c)...)
+		}
+		return resultBlock(rows, c)
+	case phaseOK:
+		return outputRows(v.output, false, c)
+	case phaseError:
+		return outputRows(v.output, true, c)
+	case phaseDenied:
+		txt := "Not run " + g.Sep + " rejected"
+		if note := strings.TrimSpace(term.Sanitize(v.appr.ResolutionNote, term.Inline)); note != "" {
+			txt += " " + g.Sep + " " + note
+		}
+		return resultBlock(wrapSpans([]span{{text: txt, sp: sub}}, c.W-ResultIndent, c.W-ResultIndent), c)
+	case phaseExpired:
+		return one(span{text: "Approval expired", sp: sub})
+	case phaseInterrupted:
+		return interruptedRows(c)
+	default:
+		return one(span{text: "(No result)", sp: sub})
+	}
+}
+
+// outputRows is the default result body: the first three lines (all in
+// Detailed mode) and a "… +N lines" row; errors start "Error: ".
+func outputRows(out string, isErr bool, c RenderCtx) []sline {
+	txt := strings.TrimRight(term.Sanitize(out, term.ToolOutput), "\n ")
+	if strings.TrimSpace(txt) == "" {
+		if isErr {
+			return errorRows("(no output)", c)
+		}
+		return resultBlock([]sline{{tokSpan(c.O.Theme, theme.Subtle, "(No output)")}}, c)
+	}
+	if isErr {
+		return errorRows(txt, c)
+	}
+	return resultBlock(previewRows(strings.Split(txt, "\n"), 3, theme.Spec{}, c), c)
+}
+
+// OutputPreview renders tool output the way the default body does
+// (connector, first lines, "… +N lines"), for custom tool bodies.
+func OutputPreview(output string, isErr bool, c RenderCtx) []string {
+	return fitLines(outputRows(output, isErr, c), c.W)
+}
+
+// renderOrphanResult renders a tool result whose call is not in the
+// mirror. Results with a known call render under it instead.
+func renderOrphanResult(it *state.Item, c RenderCtx) []string {
+	callID, out, isErr := it.ToolResult()
+	if callID != "" && c.S != nil && c.S.ToolCallItem(callID) != nil {
+		return nil
+	}
+	return fitLines(outputRows(out, isErr, c), c.W)
+}
+
+// fitStrings truncates pre-rendered lines to w cells.
+func fitStrings(ls []string, w int) []string {
+	for i, l := range ls {
+		if term.Width(l) > w {
+			ls[i] = sline{{text: l, raw: true}}.truncate(w)
+		}
+	}
+	return ls
+}
+
+func (l sline) truncate(w int) string { return truncSpans(l, w, "").render(theme.Spec{}) }

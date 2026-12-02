@@ -118,9 +118,10 @@ func TestWSWireAgainstEcho(t *testing.T) {
 }
 
 func TestEventStreamNextDone(t *testing.T) {
-	s := &EventStream{C: make(chan events.Envelope, 1), done: make(chan struct{})}
+	s := newStream(nil, "ses", 0, 1, false)
+	go s.run()
 	env := events.Envelope{ID: "e1", Sequence: 1}
-	s.enqueue(env)
+	s.push(streamItem{kind: itemEvent, durable: true, env: env})
 	got, ok := s.Next(context.Background())
 	if !ok || got.ID != "e1" {
 		t.Fatalf("next: %v %v", got, ok)
@@ -131,6 +132,9 @@ func TestEventStreamNextDone(t *testing.T) {
 	s.closeOnce()
 	if _, ok := s.Next(context.Background()); ok {
 		t.Fatal("closed stream")
+	}
+	if s.Err() != nil {
+		t.Fatalf("normal close must leave Err nil: %v", s.Err())
 	}
 	s.closeOnce() // idempotent
 }
