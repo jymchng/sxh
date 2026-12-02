@@ -1,0 +1,20 @@
+────────────────────────────────────────────────────────────
+  Help   General   Commands
+
+  sxh runs coding sessions in the sxhd daemon. Sessions
+  keep running after you quit; any number of clients can
+  attach.
+
+  Shortcuts
+  / for commands
+  pgup/pgdn to scroll
+  ctrl+end to jump to bottom
+  esc esc to clear input
+  ctrl+o to see full transcript
+  \ then enter for newline
+  ctrl+shift+_ to undo
+  ctrl+z to suspend
+
+  For more help: sxh-tui --help
+
+  ←/→ to switch · Esc to close

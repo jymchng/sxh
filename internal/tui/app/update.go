@@ -1,0 +1,317 @@
+package app
+
+import (
+	"errors"
+	"fmt"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+
+	"github.com/sxh-io/sxh/internal/tui/anim"
+	"github.com/sxh-io/sxh/internal/tui/daemonlink"
+	"github.com/sxh-io/sxh/internal/tui/dialogs"
+	"github.com/sxh-io/sxh/internal/tui/state"
+	"github.com/sxh-io/sxh/internal/tui/term"
+)
+
+// toastMsg shows a toast (from commands and async results).
+type toastMsg struct {
+	text string
+	d    time.Duration
+}
+
+func toast(text string, d time.Duration) tea.Cmd {
+	return func() tea.Msg { return toastMsg{text, d} }
+}
+
+// Update implements tea.Model.
+func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	m.now = m.clock.Now()
+	var cmd tea.Cmd
+	switch msg := msg.(type) {
+	case tea.WindowSizeMsg:
+		m.w, m.h = msg.Width, msg.Height
+	case tea.ResumeMsg:
+		cmd = tea.ClearScreen
+	case daemonlink.EventsMsg:
+		cmd = m.applyEvents(msg)
+	case daemonlink.ConnMsg:
+		cmd = m.applyConn(msg)
+	case daemonlink.GapMsg:
+		ch := m.s.SkipGap()
+		m.tr.Sync(m.s, ch)
+		m.toasts.Show(fmt.Sprintf("%d events could not be loaded from sxhd", max(msg.Got-msg.After-1, 1)), m.now, 5*time.Second)
+		cmd = m.syncDialogs(ch)
+	case rpcMsg:
+		cmd = m.rpcDone(msg)
+	case toastMsg:
+		m.toasts.Show(msg.text, m.now, msg.d)
+	case dialogs.CloseMsg:
+		m.dlg.Remove(msg.ID)
+		if msg.Toast != "" {
+			m.toasts.Show(msg.Toast, m.now, 4*time.Second)
+		}
+	case dialogs.DecideIntent:
+		cmd = m.decide(msg)
+	case anim.FrameMsg:
+		if !m.ticker.Accept(msg) {
+			return m, nil
+		}
+	case term.PanicMsg:
+		m.exit.Err = fmt.Errorf("panic: %v\n%s", msg.Value, msg.Stack)
+		return m, tea.Quit
+	case quitMsg:
+		m.quiting = true
+		return m, tea.Quit
+	case tea.KeyPressMsg:
+		cmd = m.handleKey(msg)
+	case tea.PasteMsg:
+		cmd = m.handlePaste(msg.Content)
+	case tea.MouseWheelMsg:
+		if msg.Button == tea.MouseWheelUp {
+			m.tr.ScrollBy(-3)
+		} else if msg.Button == tea.MouseWheelDown {
+			m.tr.ScrollBy(3)
+		}
+	default:
+		if h := lookupMsgHandler(msg); h != nil {
+			cmd = h(m, msg)
+		}
+	}
+	if m.quiting {
+		return m, cmd
+	}
+	return m, tea.Batch(cmd, m.arm())
+}
+
+// quitMsg ends the program after cleanup.
+type quitMsg struct{}
+
+func quit() tea.Msg { return quitMsg{} }
+
+// applyEvents feeds a daemonlink batch into the mirror.
+func (m *Model) applyEvents(msg daemonlink.EventsMsg) tea.Cmd {
+	if msg.SessionID != "" && msg.SessionID != m.s.ID() {
+		return nil
+	}
+	var ch state.Change
+	for _, ev := range msg.Events {
+		if ev.Received.IsZero() {
+			ev.Received = m.now
+		}
+		if ev.Sequence > 0 && !msg.Replay && !ev.OccurredAt.IsZero() {
+			m.observeSkew(ev.Received.Sub(ev.OccurredAt))
+		}
+		ch = ch.Merge(m.s.Apply(ev))
+	}
+	if msg.Replay {
+		ch.NewItems = 0
+	}
+	m.tr.Sync(m.s, ch)
+	cmds := []tea.Cmd{m.syncDialogs(ch)}
+	if ch.Approvals || ch.Reset {
+		m.openPendingApprovals()
+	}
+	if ch.Turns {
+		cmds = append(cmds, m.drainQueue())
+	}
+	return tea.Batch(cmds...)
+}
+
+// observeSkew tracks the client-server clock offset (design §4.4).
+func (m *Model) observeSkew(d time.Duration) {
+	if !m.skewKnown || d < m.skew {
+		m.skew, m.skewKnown = d, true
+	}
+}
+
+// serverNow converts local now to the daemon's clock for elapsed counters.
+func (m *Model) serverNow() time.Time {
+	if !m.skewKnown || m.skew < 0 {
+		return m.now
+	}
+	return m.now.Add(-m.skew)
+}
+
+func (m *Model) applyConn(msg daemonlink.ConnMsg) tea.Cmd {
+	c := state.Conn{State: msg.State, Attempt: msg.Attempt}
+	if msg.Err != nil {
+		c.Err = msg.Err.Error()
+	}
+	if msg.RetryIn > 0 {
+		c.RetryAt = m.now.Add(msg.RetryIn)
+	}
+	prev := m.s.Conn()
+	if msg.State != state.ConnConnected {
+		c.Since = prev.Since
+		if c.Since.IsZero() {
+			c.Since = m.now
+		}
+	}
+	ch := m.s.SetConn(c)
+	cmd := m.syncDialogs(ch)
+	if msg.State == state.ConnConnected && prev.State == state.ConnReconnecting {
+		m.toasts.Show("reconnected to sxhd", m.now, 3*time.Second)
+		return tea.Batch(cmd, m.drainQueue())
+	}
+	return cmd
+}
+
+// syncDialogs lets every dialog react to a state change.
+func (m *Model) syncDialogs(ch state.Change) tea.Cmd {
+	var cmds []tea.Cmd
+	env := m.env()
+	for _, d := range m.dlg.All() {
+		cmds = append(cmds, d.Sync(env, ch))
+	}
+	return tea.Batch(cmds...)
+}
+
+// openPendingApprovals pushes a permission pane for each pending approval
+// that has none yet (oldest first, so the newest is on top).
+func (m *Model) openPendingApprovals() {
+	for _, a := range m.s.PendingApprovals() {
+		id := dialogs.PermissionID(a.ID)
+		if m.dlg.Get(id) != nil {
+			continue
+		}
+		m.dlg.Push(dialogs.NewPermission(m.env(), a, dialogs.PermissionOptions{
+			ClientID:   m.o.Link.ClientID(),
+			CanApprove: m.o.Role.CanApprove(),
+			Role:       string(m.o.Role),
+		}))
+		m.comp.CloseMenu()
+	}
+}
+
+// arm schedules the next frame from every visible animation deadline.
+func (m *Model) arm() tea.Cmd {
+	now := m.now
+	var ds []time.Time
+	motion := m.o.Motion
+	if t := m.s.ActiveTurn(); t != nil {
+		start := m.turnStart(t)
+		ds = append(ds, anim.SpinnerDeadline(start, m.serverNow(), motion))
+		if motion == anim.MotionOff {
+			ds = append(ds, anim.NextBoundary(start, m.serverNow(), time.Second))
+		}
+	}
+	if m.tr.Animating(m.s, m.trOptions()) {
+		ds = append(ds, anim.NextBoundary(time.Time{}, now, anim.BlinkPeriod/2))
+	}
+	ds = append(ds, m.toasts.Deadline())
+	for _, at := range []time.Time{m.ctrlCAt, m.ctrlDAt, m.escAt} {
+		if !at.IsZero() && now.Sub(at) < doublePress {
+			ds = append(ds, at.Add(doublePress))
+		}
+	}
+	if c := m.s.Conn(); c.State == state.ConnReconnecting && !c.RetryAt.IsZero() && c.RetryAt.After(now) {
+		ds = append(ds, anim.NextBoundary(c.RetryAt, now, time.Second))
+	}
+	for _, a := range m.s.PendingApprovals() {
+		if !a.ExpiresAt.IsZero() && a.ExpiresAt.Sub(now) < 5*time.Minute+time.Second {
+			ds = append(ds, anim.NextBoundary(a.ExpiresAt, now, time.Second))
+		}
+	}
+	// Deadlines in the past (e.g. the serverNow skew) are clamped by Arm.
+	d := anim.Earliest(ds...)
+	if d.IsZero() {
+		return nil
+	}
+	if !d.After(now) {
+		d = now.Add(anim.MinInterval)
+	}
+	return m.ticker.Arm(now, d)
+}
+
+// turnStart is the turn's server start time (falling back to creation).
+func (m *Model) turnStart(t *state.Turn) time.Time {
+	if t.StartedAt != nil {
+		return *t.StartedAt
+	}
+	if !t.CreatedAt.IsZero() {
+		return t.CreatedAt
+	}
+	return m.serverNow()
+}
+
+// rpcMsg is the result of an RPC started by the app.
+type rpcMsg struct {
+	op    string
+	tag   string
+	err   error
+	value any
+}
+
+func (m *Model) rpc(op, tag string, fn func() (any, error)) tea.Cmd {
+	return func() tea.Msg {
+		v, err := fn()
+		return rpcMsg{op: op, tag: tag, err: err, value: v}
+	}
+}
+
+// rpcDone reports RPC outcomes; failures show the daemon's error text.
+func (m *Model) rpcDone(r rpcMsg) tea.Cmd {
+	switch r.op {
+	case "turn.submit":
+		m.submitDone(r)
+		if r.err != nil {
+			// Put the prompt back so nothing typed is lost.
+			if m.comp.Empty() {
+				m.comp.SetValue(r.tag)
+			}
+			m.toasts.Show("submit failed: "+r.err.Error(), m.now, 6*time.Second)
+			return nil
+		}
+		return m.drainQueue()
+	case "permission.decide":
+		var ad *daemonlink.AlreadyDecidedError
+		if errors.As(r.err, &ad) {
+			m.toasts.Show(ad.Error(), m.now, 4*time.Second)
+			m.dlg.Remove(dialogs.PermissionID(r.tag))
+			return nil
+		}
+		if r.err != nil {
+			if p, ok := m.dlg.Get(dialogs.PermissionID(r.tag)).(*dialogs.Permission); ok {
+				p.Failed()
+			}
+			m.toasts.Show("decision failed: "+r.err.Error(), m.now, 6*time.Second)
+		}
+		return nil
+	}
+	if r.err != nil {
+		m.toasts.Show(r.op+" failed: "+r.err.Error(), m.now, 6*time.Second)
+	}
+	return nil
+}
+
+// decide sends an approval decision, then cancels the turn when asked.
+func (m *Model) decide(d dialogs.DecideIntent) tea.Cmd {
+	link, ctx, sid := m.o.Link, m.ctx, m.s.ID()
+	return m.rpc("permission.decide", d.ApprovalID, func() (any, error) {
+		a, err := link.Decide(ctx, d.ApprovalID, daemonlink.Decision{Approve: d.Approve, Note: d.Note, Scope: d.Scope})
+		if err == nil && d.CancelTurn && d.TurnID != "" {
+			_ = link.Cancel(ctx, sid, d.TurnID)
+		}
+		return a, err
+	})
+}
+
+// MsgHandler handles a custom message type (extension seam for later
+// features that add their own async results).
+type MsgHandler func(m *Model, msg tea.Msg) tea.Cmd
+
+var msgHandlers []func(tea.Msg) MsgHandler
+
+// RegisterMsgHandler adds a matcher returning a handler for messages it
+// owns (nil otherwise). Call from init().
+func RegisterMsgHandler(match func(tea.Msg) MsgHandler) { msgHandlers = append(msgHandlers, match) }
+
+func lookupMsgHandler(msg tea.Msg) MsgHandler {
+	for _, f := range msgHandlers {
+		if h := f(msg); h != nil {
+			return h
+		}
+	}
+	return nil
+}

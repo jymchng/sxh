@@ -19,6 +19,7 @@ func (t *gitStatus) Definition() tools.Definition {
 		Name:        "git_status",
 		Description: "Show git working-tree status (porcelain).",
 		InputSchema: schema(`{}`),
+		Effects:     []tools.Effect{tools.EffectRead},
 	}
 }
 
@@ -44,6 +45,7 @@ func (t *gitDiff) Definition() tools.Definition {
 		Name:        "git_diff",
 		Description: "Show a diff stat of unstaged changes.",
 		InputSchema: schema(`{}`),
+		Effects:     []tools.Effect{tools.EffectRead},
 	}
 }
 
@@ -69,6 +71,8 @@ func (t *gitCommit) Definition() tools.Definition {
 		Name:        "git_commit",
 		Description: "Stage all changes and create a git commit.",
 		InputSchema: schema(`{"message":{"type":"string"}}`),
+		Effects:     []tools.Effect{tools.EffectWrite},
+		ResourceKey: "message",
 	}
 }
 
@@ -107,6 +111,8 @@ func (t *createWorktree) Definition() tools.Definition {
 		Name:        "create_worktree",
 		Description: "Create a git worktree under .sxh-worktrees/<name> with a new branch.",
 		InputSchema: schema(`{"name":{"type":"string"},"branch":{"type":"string"}}`),
+		Effects:     []tools.Effect{tools.EffectWrite},
+		ResourceKey: "name",
 	}
 }
 
@@ -149,6 +155,8 @@ func (t *removeWorktree) Definition() tools.Definition {
 		Name:        "remove_worktree",
 		Description: "Remove a git worktree previously created under .sxh-worktrees/<name>.",
 		InputSchema: schema(`{"name":{"type":"string"}}`),
+		Effects:     []tools.Effect{tools.EffectWrite},
+		ResourceKey: "name",
 	}
 }
 

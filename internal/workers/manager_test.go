@@ -150,21 +150,124 @@ func TestCancelRunningJob(t *testing.T) {
 	}
 }
 
-func TestMaxConcurrentBound(t *testing.T) {
+// B15: Submit never blocks on the concurrency bound; the second job is
+// queued (lease held, heartbeat running) and runs once a slot frees.
+func TestMaxConcurrentBoundQueuesWithoutBlocking(t *testing.T) {
+	m, db, repos := newManager(t, Config{LeaseTTL: 10 * time.Second, HeartbeatInterval: 3 * time.Second, MaxConcurrent: 1})
+	release := make(chan struct{})
+	aRunning := make(chan struct{})
+	if err := m.Submit(context.Background(), "exe_a", func(ctx context.Context, lease Lease) error {
+		close(aRunning)
+		<-release
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	<-aRunning
+	bRan := make(chan struct{})
+	start := time.Now()
+	if err := m.Submit(context.Background(), "exe_b", func(ctx context.Context, lease Lease) error {
+		close(bRan)
+		return nil
+	}); err != nil {
+		t.Fatalf("second submit must be accepted: %v", err)
+	}
+	if d := time.Since(start); d > 500*time.Millisecond {
+		t.Fatalf("Submit blocked on capacity for %s", d)
+	}
+	if !m.Queued("exe_b") || m.Queued("exe_a") || m.QueuedCount() != 1 || m.ActiveCount() != 2 {
+		t.Fatalf("queue state: queued(b)=%v queued(a)=%v queuedCount=%d active=%d",
+			m.Queued("exe_b"), m.Queued("exe_a"), m.QueuedCount(), m.ActiveCount())
+	}
+	// The queued execution already holds its lease.
+	if n, _ := repos.Leases.CountTx(context.Background(), db.SQL()); n != 2 {
+		t.Fatalf("leases = %d, want 2 (queued execution keeps its lease)", n)
+	}
+	select {
+	case <-bRan:
+		t.Fatal("queued job must not run while the slot is taken")
+	case <-time.After(100 * time.Millisecond):
+	}
+	close(release)
+	select {
+	case <-bRan:
+	case <-time.After(3 * time.Second):
+		t.Fatal("queued job did not run after the slot freed")
+	}
+}
+
+// B15: an execution cancelled while queued is invoked with a cancelled
+// context (prompt, normal completion path) and never takes a slot.
+func TestCancelWhileQueuedInvokesJobCancelled(t *testing.T) {
 	m, _, _ := newManager(t, Config{LeaseTTL: 10 * time.Second, HeartbeatInterval: 3 * time.Second, MaxConcurrent: 1})
 	release := make(chan struct{})
-	_ = m.Submit(context.Background(), "exe_a", func(ctx context.Context, lease Lease) error {
+	defer close(release)
+	aRunning := make(chan struct{})
+	_ = m.Submit(context.Background(), "exe_hold", func(ctx context.Context, lease Lease) error {
+		close(aRunning)
 		<-release
 		return nil
 	})
-	ctx, cancel := context.WithTimeout(context.Background(), 150*time.Millisecond)
-	defer cancel()
-	err := m.Submit(ctx, "exe_b", func(ctx context.Context, lease Lease) error { return nil })
-	if err == nil {
-		close(release)
-		t.Fatal("second submit must block on capacity")
+	<-aRunning
+	got := make(chan error, 1)
+	if err := m.Submit(context.Background(), "exe_q", func(ctx context.Context, lease Lease) error {
+		got <- ctx.Err()
+		return ctx.Err()
+	}); err != nil {
+		t.Fatal(err)
 	}
-	close(release)
+	if !m.Cancel("exe_q") {
+		t.Fatal("cancel must find the queued execution")
+	}
+	select {
+	case err := <-got:
+		if err != context.Canceled {
+			t.Fatalf("queued job ctx err = %v, want context.Canceled", err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("cancelled queued job was not invoked")
+	}
+	deadline := time.Now().Add(2 * time.Second)
+	for m.Running("exe_q") && time.Now().Before(deadline) {
+		time.Sleep(5 * time.Millisecond)
+	}
+	if m.Running("exe_q") {
+		t.Fatal("cancelled queued execution not cleaned up")
+	}
+}
+
+// B15: Stop cancels queued executions too and returns.
+func TestStopHandlesQueuedJobs(t *testing.T) {
+	m, _, _ := newManager(t, Config{LeaseTTL: 10 * time.Second, HeartbeatInterval: 3 * time.Second, MaxConcurrent: 1})
+	aRunning := make(chan struct{})
+	_ = m.Submit(context.Background(), "exe_r", func(ctx context.Context, lease Lease) error {
+		close(aRunning)
+		<-ctx.Done()
+		return ctx.Err()
+	})
+	<-aRunning
+	queuedErr := make(chan error, 1)
+	_ = m.Submit(context.Background(), "exe_w", func(ctx context.Context, lease Lease) error {
+		queuedErr <- ctx.Err()
+		return ctx.Err()
+	})
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	m.Stop(ctx)
+	if ctx.Err() != nil {
+		t.Fatal("Stop did not return before its deadline")
+	}
+	select {
+	case err := <-queuedErr:
+		if err == nil {
+			t.Fatal("queued job must observe cancellation")
+		}
+	default:
+		t.Fatal("queued job was not invoked before Stop returned")
+	}
+	if m.ActiveCount() != 0 {
+		t.Fatalf("active after stop = %d", m.ActiveCount())
+	}
 }
 
 func TestStopWaitsForJobs(t *testing.T) {

@@ -1,0 +1,109 @@
+package app
+
+import (
+	"crypto/rand"
+	"encoding/hex"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+
+	"github.com/sxh-io/sxh/internal/tui/daemonlink"
+	"github.com/sxh-io/sxh/internal/tui/state"
+)
+
+// inflight tracks a submitted prompt until its turn shows up in the mirror
+// (the optimistic "submitting" decoration, design §7.2).
+type inflight struct {
+	text   string
+	turnID string // known once turn.submit returns
+	at     time.Time
+}
+
+func newIdemKey() string {
+	var b [12]byte
+	_, _ = rand.Read(b[:])
+	return "tui-" + hex.EncodeToString(b[:])
+}
+
+// busy reports whether a new prompt must wait: a turn is active, a submit
+// is in flight, or the submitted turn has not finished yet.
+func (m *Model) busy() bool {
+	if m.s.ActiveTurn() != nil {
+		return true
+	}
+	if m.pending == nil {
+		return false
+	}
+	if m.pending.turnID == "" {
+		return true // turn.submit in flight
+	}
+	t := m.s.Turn(m.pending.turnID)
+	if t == nil || state.IsActiveTurn(t.Status) || t.Status == state.TurnQueued {
+		return true
+	}
+	m.pending = nil // finished
+	return false
+}
+
+// optimistic returns the prompt shown dimmed until its turn appears.
+func (m *Model) optimistic() string {
+	if m.pending == nil || (m.pending.turnID != "" && m.s.Turn(m.pending.turnID) != nil) {
+		return ""
+	}
+	return m.pending.text
+}
+
+// sendPrompt submits now, queues in the daemon (turn_queue), or queues
+// locally while a turn runs or the connection is down (D9 fallback).
+func (m *Model) sendPrompt(text string, queue bool) tea.Cmd {
+	connected := m.s.Conn().State == state.ConnConnected
+	daemonQueue := m.gate(string(daemonlink.GateTurnQueue))
+	if connected && daemonQueue && (queue || m.busy()) {
+		return m.doSubmit(text, true)
+	}
+	if !connected || queue || m.busy() {
+		m.queue = append(m.queue, text)
+		if !connected {
+			m.toasts.Show("queued until sxhd is back", m.now, 3*time.Second)
+		}
+		return nil
+	}
+	return m.doSubmit(text, false)
+}
+
+func (m *Model) doSubmit(text string, queue bool) tea.Cmd {
+	if !queue {
+		m.pending = &inflight{text: text, at: m.now}
+	}
+	link, ctx, sid := m.o.Link, m.ctx, m.s.ID()
+	key := newIdemKey()
+	return m.rpc("turn.submit", text, func() (any, error) {
+		return link.Submit(ctx, sid, text, daemonlink.SubmitOptions{IdempotencyKey: key, Queue: queue})
+	})
+}
+
+// submitDone records the submitted turn id.
+func (m *Model) submitDone(r rpcMsg) {
+	if m.pending == nil || m.pending.text != r.tag {
+		return
+	}
+	if r.err != nil {
+		m.pending = nil
+		return
+	}
+	if t, ok := r.value.(state.Turn); ok && t.ID != "" {
+		m.pending.turnID = t.ID
+	} else {
+		m.pending = nil
+	}
+}
+
+// drainQueue sends the head of the local queue when the session is idle.
+func (m *Model) drainQueue() tea.Cmd {
+	if len(m.queue) == 0 || m.s.Conn().State != state.ConnConnected || m.busy() {
+		return nil
+	}
+	head := m.queue[0]
+	m.queue = m.queue[1:]
+	return m.doSubmit(head, false)
+}

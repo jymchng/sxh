@@ -457,9 +457,13 @@ func TestRestartLimitExhaustionStops(t *testing.T) {
 		rec, err := e.Registry().Lookup("doomed")
 		return err == nil && rec.State == lifecycle.Failed
 	}, "terminal FAILED after exhaustion")
-	if _, err := e.Get("doomed"); !errors.Is(err, ErrNotFound) {
-		t.Fatalf("terminated actor must not be Get-able: %v", err)
-	}
+	// The registry flips to FAILED inside terminate(); the engine entry is
+	// removed slightly later when the run loop exits (runExit). Wait for
+	// that instead of asserting it in the same instant (timing flake).
+	waitFor(t, 3*time.Second, func() bool {
+		_, err := e.Get("doomed")
+		return errors.Is(err, ErrNotFound)
+	}, "terminated actor must not be Get-able")
 	rec, err := e.Registry().Lookup("doomed")
 	if err != nil {
 		t.Fatalf("failed record must remain inspectable: %v", err)

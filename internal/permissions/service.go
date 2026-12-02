@@ -23,6 +23,12 @@ var ErrAlreadyResolved = errors.New("permissions: approval already resolved")
 // ErrUnknownApproval is returned for unknown approval IDs.
 var ErrUnknownApproval = errors.New("permissions: unknown approval")
 
+// Cancellation reasons recorded on permission.cancelled events.
+const (
+	ReasonExecutionCancelled = "requesting execution cancelled"
+	ReasonDaemonRestart      = "daemon restart"
+)
+
 // TurnHook transitions the owning turn around the approval window.
 type TurnHook func(sessionID, turnID string, to turn.Status) error
 
@@ -41,7 +47,10 @@ type Service struct {
 }
 
 // EventSink publishes durable and ephemeral events (satisfied by the
-// application event service).
+// application event service). A sink that also implements
+// interface{ Wake() } is woken after every transaction in which the
+// service appended durable events itself (B16), so the outbox dispatcher
+// delivers them promptly instead of on its next poll.
 type EventSink interface {
 	Durable(ctx context.Context, sessionID, typ string, payload json.RawMessage) error
 	Ephemeral(ctx context.Context, sessionID, typ string, payload map[string]any)
@@ -65,18 +74,30 @@ func NewService(engine *Engine, db *sqlite.DB, repos *sqlite.Repos, sink EventSi
 // SetTurnHook installs the turn-state transition hook.
 func (s *Service) SetTurnHook(h TurnHook) { s.turnHook = h }
 
-// SetShutdown flags daemon shutdown so waiting executions stop without
-// cancelling their durable approvals.
+// SetShutdown flags daemon shutdown: waiting executions stop without
+// touching their durable approvals (the next start's Recover cancels
+// them).
 func (s *Service) SetShutdown(v bool) { s.shutdown.Store(v) }
 
 type decision struct {
 	approved bool
 	reason   string
+	// cancelled marks a system cancellation (CancelPendingForTurn): the
+	// owning turn is going away, so the turn hook is not invoked.
+	cancelled bool
+}
+
+// wake nudges the dispatcher after the service committed events itself.
+func (s *Service) wake() {
+	if w, ok := s.broker.(interface{ Wake() }); ok {
+		w.Wake()
+	}
 }
 
 // Check implements tools.Gate: evaluate the policy, then either decide
 // immediately or create a durable approval and wait for an authorised
-// decision or the timeout.
+// decision, the timeout (EXPIRED) or the requesting execution's
+// cancellation (CANCELLED).
 func (s *Service) Check(ctx context.Context, req tools.CheckRequest) (bool, string, error) {
 	d := s.engine.Evaluate(req.Tool, req.Resource)
 	switch d.Effect {
@@ -87,6 +108,15 @@ func (s *Service) Check(ctx context.Context, req tools.CheckRequest) (bool, stri
 	}
 
 	p := permission.NewRequest(req.SessionID, req.TurnID, req.Tool, req.Operation, req.Resource, req.RequestedBy, s.ttl)
+	p.CallID = req.CallID
+	p.Summary = req.Summary
+	if len(req.Input) > 0 && json.Valid(req.Input) {
+		p.Input = append(json.RawMessage(nil), req.Input...)
+	}
+	effects := make([]string, 0, len(req.Effects))
+	for _, e := range req.Effects {
+		effects = append(effects, string(e))
+	}
 	if err := s.db.WithTx(ctx, func(tx *sqlite.Tx) error {
 		if err := s.repos.Approvals.InsertTx(ctx, tx, p); err != nil {
 			return err
@@ -94,23 +124,22 @@ func (s *Service) Check(ctx context.Context, req tools.CheckRequest) (bool, stri
 		_, err := s.repos.Events.AppendTx(ctx, tx, req.SessionID, events.NewEvent{
 			Type:    event.PermissionRequested,
 			Version: 1,
-			Payload: payloadOf(p),
+			Payload: requestedPayload(p, effects),
 		})
 		return err
 	}); err != nil {
 		return false, "", fmt.Errorf("permissions: persist approval: %w", err)
 	}
+	s.wake()
 	if s.broker != nil {
 		s.broker.Ephemeral(ctx, req.SessionID, event.AgentProgress, map[string]any{
 			"phase": "awaiting_approval", "approval_id": p.ID, "tool": req.Tool,
+			"call_id": req.CallID, "summary": req.Summary,
 		})
 	}
-	if s.turnHook != nil && req.TurnID != "" {
-		if err := s.turnHook(req.SessionID, req.TurnID, turn.WaitingForApproval); err != nil {
-			return false, "", fmt.Errorf("permissions: turn hook: %w", err)
-		}
-	}
 
+	// Register the waiter before the turn hook so a decision arriving
+	// immediately is never missed.
 	ch := make(chan decision, 1)
 	s.mu.Lock()
 	s.waiters[p.ID] = ch
@@ -121,6 +150,12 @@ func (s *Service) Check(ctx context.Context, req tools.CheckRequest) (bool, stri
 		s.mu.Unlock()
 	}()
 
+	if s.turnHook != nil && req.TurnID != "" {
+		if err := s.turnHook(req.SessionID, req.TurnID, turn.WaitingForApproval); err != nil {
+			return false, "", fmt.Errorf("permissions: turn hook: %w", err)
+		}
+	}
+
 	remaining := time.Until(p.ExpiresAt)
 	if remaining <= 0 {
 		remaining = time.Second
@@ -128,70 +163,83 @@ func (s *Service) Check(ctx context.Context, req tools.CheckRequest) (bool, stri
 	timer := time.NewTimer(remaining)
 	defer timer.Stop()
 
-	select {
-	case dec := <-ch:
+	backToRunning := func() {
 		if s.turnHook != nil && req.TurnID != "" {
 			_ = s.turnHook(req.SessionID, req.TurnID, turn.Running)
 		}
+	}
+
+	select {
+	case dec := <-ch:
+		if !dec.cancelled {
+			backToRunning()
+		}
 		return dec.approved, dec.reason, nil
 	case <-timer.C:
-		if expired := s.expire(ctx, p); expired != nil {
-			if s.turnHook != nil && req.TurnID != "" {
-				_ = s.turnHook(req.SessionID, req.TurnID, turn.Running)
-			}
-			return false, "approval timed out", nil
+		cur, resolved, err := s.resolveSystem(context.Background(), p.ID, permission.Expired, "approval timeout", event.PermissionExpired, nil)
+		if err == nil && !resolved && cur != nil && cur.State == permission.Approved {
+			// A decision committed just before the timer fired.
+			backToRunning()
+			return true, "decided by " + cur.ResolvedBy, nil
 		}
+		backToRunning()
 		return false, "approval timed out", nil
 	case <-ctx.Done():
 		if s.shutdown.Load() {
-			// Daemon shutdown: the approval record SURVIVES the restart
-			// (normative). The executor is gone; an authorised decision
-			// made after the restart is still persisted and auditable.
+			// Daemon shutdown: leave the record untouched; the next
+			// start's Recover cancels it (no execution survives a
+			// restart to wait for it).
 			return false, "execution interrupted by shutdown", ctx.Err()
 		}
 		// The requesting execution is going away (turn cancel): the
-		// approval record is cancelled durably so it cannot linger.
-		if cancelled := s.cancel(ctx, p); cancelled != nil {
-			if s.turnHook != nil && req.TurnID != "" {
-				_ = s.turnHook(req.SessionID, req.TurnID, turn.Running)
-			}
-		}
+		// approval is cancelled durably so it cannot linger. The
+		// requesting context is already done, so persistence uses a
+		// detached context.
+		cctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		_, _, _ = s.resolveSystem(cctx, p.ID, permission.Cancelled, ReasonExecutionCancelled,
+			event.PermissionCancelled, map[string]any{"reason": ReasonExecutionCancelled})
 		return false, "approval cancelled", ctx.Err()
 	}
 }
 
-func (s *Service) expire(ctx context.Context, p *permission.Request) *permission.Request {
-	if err := p.Resolve(permission.Expired, "system", "approval timeout"); err != nil {
-		return nil
-	}
-	return s.persistResolution(ctx, p, event.PermissionExpired)
-}
-
-func (s *Service) cancel(_ context.Context, p *permission.Request) *permission.Request {
-	// The requesting context is already cancelled; persistence must use a
-	// detached context or the cancellation record would never be written.
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	if err := p.Resolve(permission.Cancelled, "system", "requesting execution cancelled"); err != nil {
-		return nil
-	}
-	return s.persistResolution(ctx, p, event.PermissionExpired)
-}
-
-func (s *Service) persistResolution(ctx context.Context, p *permission.Request, typ string) *permission.Request {
-	err := s.db.WithTx(ctx, func(tx *sqlite.Tx) error {
+// resolveSystem moves a still-PENDING approval to `to` and appends typ in
+// one transaction, re-reading the persisted row first so a system
+// resolution never overwrites a concurrent authorised decision. resolved
+// is false (with the current record) when the approval was no longer
+// pending.
+func (s *Service) resolveSystem(ctx context.Context, approvalID string, to permission.State, note, typ string, extra map[string]any) (*permission.Request, bool, error) {
+	var p *permission.Request
+	resolved := false
+	err := s.db.WithTx(ctx, func(tx *sqlite.Tx) (err error) {
+		p, err = s.repos.Approvals.GetTx(ctx, tx, approvalID)
+		if err != nil {
+			return err
+		}
+		if p.State != permission.Pending {
+			return nil
+		}
+		if err := p.Resolve(to, "system", note); err != nil {
+			return err
+		}
 		if err := s.repos.Approvals.UpdateTx(ctx, tx, p); err != nil {
 			return err
 		}
-		_, err := s.repos.Events.AppendTx(ctx, tx, p.SessionID, events.NewEvent{
-			Type: typ, Version: 1, Payload: payloadOf(p),
+		_, err = s.repos.Events.AppendTx(ctx, tx, p.SessionID, events.NewEvent{
+			Type: typ, Version: 1, Payload: resolutionPayload(p, extra),
 		})
+		if err == nil {
+			resolved = true
+		}
 		return err
 	})
 	if err != nil {
-		return nil
+		return nil, false, err
 	}
-	return p
+	if resolved {
+		s.wake()
+	}
+	return p, resolved, nil
 }
 
 // Decide records an authorised decision (approved=true/false), persists it
@@ -220,7 +268,7 @@ func (s *Service) Decide(ctx context.Context, approvalID, resolvedBy string, app
 			typ = event.PermissionApproved
 		}
 		_, err = s.repos.Events.AppendTx(ctx, tx, p.SessionID, events.NewEvent{
-			Type: typ, Version: 1, Payload: payloadOf(p),
+			Type: typ, Version: 1, Payload: resolutionPayload(p, nil),
 		})
 		return err
 	})
@@ -230,59 +278,101 @@ func (s *Service) Decide(ctx context.Context, approvalID, resolvedBy string, app
 		}
 		return nil, err
 	}
+	s.wake()
 
+	dec := decision{approved: approved, reason: "decided by " + resolvedBy}
+	if note != "" {
+		dec.reason += ": " + note
+	}
+	s.notifyWaiter(approvalID, dec)
+	return p, nil
+}
+
+// notifyWaiter hands a decision to the execution waiting on approvalID,
+// if one is attached to this daemon instance.
+func (s *Service) notifyWaiter(approvalID string, dec decision) {
 	s.mu.Lock()
+	defer s.mu.Unlock()
 	if ch, ok := s.waiters[approvalID]; ok {
 		delete(s.waiters, approvalID)
-		dec := decision{approved: approved, reason: "decided by " + resolvedBy}
-		if note != "" {
-			dec.reason += ": " + note
-		}
 		select {
 		case ch <- dec:
 		default:
 		}
 	}
-	s.mu.Unlock()
-	return p, nil
 }
 
-// Recover re-publishes pending approvals after a daemon restart so newly
-// attached approvers learn about them, and expires lapsed ones. Approval
-// state lives in SQLite, never in memory.
-func (s *Service) Recover(ctx context.Context) error {
-	var pending []*permission.Request
-	err := s.db.WithTx(ctx, func(tx *sqlite.Tx) (err error) {
-		pending, err = s.repos.Approvals.PendingTx(ctx, tx)
-		return err
-	})
-	if err != nil {
-		return fmt.Errorf("permissions: recover pending: %w", err)
+// CancelPendingForTurn cancels every PENDING approval of turnID with a
+// durable permission.cancelled event carrying reason, and releases any
+// execution waiting on them (Check returns not-approved without moving
+// the turn back to RUNNING). It returns the number of approvals
+// cancelled. During daemon shutdown it is a no-op.
+func (s *Service) CancelPendingForTurn(ctx context.Context, turnID, reason string) (int, error) {
+	if turnID == "" || s.shutdown.Load() {
+		return 0, nil
 	}
+	if reason == "" {
+		reason = ReasonExecutionCancelled
+	}
+	pending, err := s.repos.Approvals.PendingTx(ctx, s.db.SQL())
+	if err != nil {
+		return 0, fmt.Errorf("permissions: pending approvals: %w", err)
+	}
+	n := 0
 	for _, p := range pending {
-		if s.broker != nil {
-			// Republish through the durable path so the event survives.
-			if err := s.broker.Durable(ctx, p.SessionID, event.PermissionRequested, payloadOf(p)); err != nil {
+		if p.TurnID != turnID {
+			continue
+		}
+		_, resolved, err := s.resolveSystem(ctx, p.ID, permission.Cancelled, reason,
+			event.PermissionCancelled, map[string]any{"reason": reason})
+		if err != nil {
+			return n, fmt.Errorf("permissions: cancel approval %s: %w", p.ID, err)
+		}
+		if resolved {
+			n++
+			s.notifyWaiter(p.ID, decision{approved: false, reason: "approval cancelled: " + reason, cancelled: true})
+		}
+	}
+	return n, nil
+}
+
+// Recover runs at daemon start, before any execution exists. No execution
+// survives a restart, so nothing can be waiting for a PENDING approval:
+// every PENDING approval becomes CANCELLED with a durable
+// permission.cancelled event (reason "daemon restart"). The application
+// interrupts the owning turns. Approval state lives in SQLite, never in
+// memory.
+func (s *Service) Recover(ctx context.Context) error {
+	var cancelled int
+	err := s.db.WithTx(ctx, func(tx *sqlite.Tx) error {
+		pending, err := s.repos.Approvals.PendingTx(ctx, tx)
+		if err != nil {
+			return fmt.Errorf("permissions: recover pending: %w", err)
+		}
+		for _, p := range pending {
+			if err := p.Resolve(permission.Cancelled, "system", ReasonDaemonRestart); err != nil {
+				continue
+			}
+			if err := s.repos.Approvals.UpdateTx(ctx, tx, p); err != nil {
 				return err
 			}
-		}
-	}
-	var expired []*permission.Request
-	err = s.db.WithTx(ctx, func(tx *sqlite.Tx) (err error) {
-		expired, err = s.repos.Approvals.ExpireStaleTx(ctx, tx)
-		if err != nil {
-			return err
-		}
-		for _, p := range expired {
 			if _, err := s.repos.Events.AppendTx(ctx, tx, p.SessionID, events.NewEvent{
-				Type: event.PermissionExpired, Version: 1, Payload: payloadOf(p),
+				Type: event.PermissionCancelled, Version: 1,
+				Payload: resolutionPayload(p, map[string]any{"reason": ReasonDaemonRestart}),
 			}); err != nil {
 				return err
 			}
+			cancelled++
 		}
 		return nil
 	})
-	return err
+	if err != nil {
+		return err
+	}
+	if cancelled > 0 {
+		s.wake()
+	}
+	return nil
 }
 
 // List returns approvals, optionally filtered by session and state.
@@ -304,17 +394,53 @@ func (s *Service) Get(ctx context.Context, id string) (*permission.Request, erro
 // Engine exposes the policy engine (introspection endpoints).
 func (s *Service) Engine() *Engine { return s.engine }
 
-func payloadOf(p *permission.Request) json.RawMessage {
-	b, err := json.Marshal(map[string]any{
-		"approval_id": p.ID,
-		"session_id":  p.SessionID,
-		"turn_id":     p.TurnID,
-		"tool":        p.Tool,
-		"operation":   p.Operation,
-		"resource":    p.Resource,
-		"state":       string(p.State),
-		"expires_at":  p.ExpiresAt.UnixNano(),
-	})
+// basePayload holds the fields every approval event carries.
+func basePayload(p *permission.Request) map[string]any {
+	return map[string]any{
+		"approval_id":  p.ID,
+		"session_id":   p.SessionID,
+		"turn_id":      p.TurnID,
+		"tool":         p.Tool,
+		"operation":    p.Operation,
+		"resource":     p.Resource,
+		"state":        string(p.State),
+		"call_id":      p.CallID,
+		"summary":      p.Summary,
+		"requested_by": p.RequestedBy,
+		"expires_at":   p.ExpiresAt.UnixNano(),
+	}
+}
+
+// requestedPayload is the permission.requested payload (B9): it carries
+// the raw tool input and the tool's declared effects so an approver can
+// see exactly what is being approved.
+func requestedPayload(p *permission.Request, effects []string) json.RawMessage {
+	m := basePayload(p)
+	m["input"] = p.InputOrEmpty()
+	if effects == nil {
+		effects = []string{}
+	}
+	m["effects"] = effects
+	return marshal(m)
+}
+
+// resolutionPayload is the payload of approved/denied/expired/cancelled
+// events: the base fields plus who resolved it and the note.
+func resolutionPayload(p *permission.Request, extra map[string]any) json.RawMessage {
+	m := basePayload(p)
+	m["resolved_by"] = p.ResolvedBy
+	m["note"] = p.ResolutionNote
+	if p.ResolvedAt != nil {
+		m["resolved_at"] = p.ResolvedAt.UnixNano()
+	}
+	for k, v := range extra {
+		m[k] = v
+	}
+	return marshal(m)
+}
+
+func marshal(m map[string]any) json.RawMessage {
+	b, err := json.Marshal(m)
 	if err != nil {
 		return json.RawMessage("{}")
 	}

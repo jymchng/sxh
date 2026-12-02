@@ -158,7 +158,11 @@ func TestProtocolConformance(t *testing.T) {
 		Workers []map[string]any `json:"workers"`
 	}
 	mustDo(t, c, ctx, "worker.list", nil, &workers)
-	mustDo(t, c, ctx, "worker.cancel", map[string]any{"execution_id": "exe_zzz"}, nil)
+	// worker.cancel is authorized against the execution's session: an
+	// unknown execution is not found (it used to bypass authorization).
+	if err := c.Do(ctx, "worker.cancel", map[string]any{"execution_id": "exe_zzz"}, nil); err == nil || !strings.Contains(err.Error(), "not found") {
+		t.Fatalf("worker.cancel unknown execution: %v", err)
+	}
 	var tools struct {
 		Tools []map[string]any `json:"tools"`
 	}
