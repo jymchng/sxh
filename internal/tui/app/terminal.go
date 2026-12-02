@@ -58,6 +58,8 @@ type termState struct {
 
 	// focusView is the /focus view (TERM-10).
 	focusView bool
+	// warned: the start-up warnings were shown.
+	warned bool
 	// themeErr is the last hot-reload error (shown once).
 	themeErr string
 }
@@ -205,6 +207,11 @@ func (m *Model) progressBar() *tea.ProgressBar {
 // afterUpdate runs once at the end of every Update: notifications and the
 // per-session scroll memory.
 func (m *Model) afterUpdate() tea.Cmd {
+	if !m.ti.warned && len(m.o.Warnings) > 0 {
+		// Start-up hints (tmux options): one toast, never configuration.
+		m.ti.warned = true
+		m.toasts.Show(term.Sanitize(strings.Join(m.o.Warnings, " · "), term.Inline), m.now, 10*time.Second)
+	}
 	m.rememberScroll()
 	return m.notify()
 }

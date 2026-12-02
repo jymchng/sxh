@@ -8,7 +8,6 @@
 
 
 
-
 ───────────────────────────────────────────────────────────────────── calc-mod ─
 ❯ /c
 ────────────────────────────────────────────────────────────────────────────────
@@ -21,4 +20,5 @@
   /resume                 Resume another session (coming soon)
   /rewind                 Restore the conversation and files to an earlier poin…
   /branch                 Fork this session into a new one (needs sxhd fork sup…
+  /focus                  Show only the current turn (prompt, tool summary, ans…
   /mcp                    Manage MCP servers (needs sxhd mcp support)

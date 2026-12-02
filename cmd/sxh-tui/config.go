@@ -23,6 +23,14 @@ type tuiConfig struct {
 	Mouse        *bool  `json:"mouse"`
 	Title        *bool  `json:"title"`
 	Socket       string `json:"socket"`
+
+	// Terminal integration (TUI-6).
+	Notifications      string `json:"notifications"`      // none (default) | bell | osc9 | osc777 | auto (D14)
+	Progress           *bool  `json:"progress"`           // OSC 9;4 while a turn runs (default on where supported)
+	CopyOnSelect       *bool  `json:"copyOnSelect"`       // copy a mouse selection on release (default on)
+	SyntaxHighlighting *bool  `json:"syntaxHighlighting"` // code highlighting (default on)
+	FocusView          bool   `json:"focusView"`          // /focus, persisted
+	HighContrast       bool   `json:"highContrast"`       // stronger dim text and rules
 }
 
 func configHome() string {
