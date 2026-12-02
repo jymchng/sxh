@@ -293,3 +293,101 @@ func TestMCPGateClosed(t *testing.T) {
 		t.Fatal("called the daemon behind a closed gate")
 	}
 }
+
+// --- /hooks ---
+
+func scriptHooks(l *daemonlink.FakeLink) {
+	l.Respond("hooks.list", obj{"workspace": "/home/dev/src/calc", "trusted": true, "off": false,
+		"events": []string{"PreToolUse", "PostToolUse", "UserPromptSubmit", "Stop", "SessionStart", "Notification", "PreCompact"},
+		"hooks": []obj{
+			{"event": "PreToolUse", "matcher": "execute_shell", "command": "~/.config/sxh/hooks/check.sh", "timeout_ms": 5000, "scope": "user", "source": "config:hooks"},
+			{"event": "PreToolUse", "matcher": "", "command": "./scripts/guard.sh --strict\x1b[2J", "timeout_ms": 60000, "scope": "project", "source": ".sxh/settings.json"},
+			{"event": "UserPromptSubmit", "matcher": "", "command": "echo prompt >> log.txt", "scope": "plugin", "source": "plugin:toolkit"},
+		}})
+}
+
+func hooksFixture(t *testing.T) *fixture { return newFixtureWith(t, scriptHooks, "hooks") }
+
+func TestGoldenHooksList(t *testing.T) {
+	goldens(t, "hooks-list", hooksFixture, func(f *fixture) {
+		f.command("/hooks")
+		f.key("down")
+	})
+}
+
+func TestGoldenHooksDetail(t *testing.T) {
+	goldens(t, "hooks-detail", hooksFixture, func(f *fixture) {
+		f.command("/hooks")
+		f.key("enter")
+	})
+}
+
+func TestHooksListAndDetailAreReadOnly(t *testing.T) {
+	f := hooksFixture(t)
+	f.send(tea.WindowSizeMsg{Width: 100, Height: 40})
+	f.command("/hooks")
+	if f.topID() != "hooks" {
+		t.Fatalf("top %q toast %q", f.topID(), f.toastText())
+	}
+	f.mustContain("Hooks", "3 hooks on 2 events", "PreToolUse", "[User] ~/.config/sxh/hooks/check.sh", "execute_shell · command",
+		"[Project] ./scripts/guard.sh --strict", "(all) · command", "UserPromptSubmit", "[Plugin] echo prompt >> log.txt")
+	if strings.Contains(f.screen(), "[2J") {
+		t.Fatalf("command not sanitised:\n%s", f.screen())
+	}
+	f.key("down")
+	f.key("enter")
+	f.mustContain("PreToolUse hook", "Scope:", "Project", "Source:", ".sxh/settings.json", "Matcher:", "(all)", "Timeout:", "1m 0s",
+		"Command", "./scripts/guard.sh --strict", "To change or remove this hook, edit .sxh/settings.json in this",
+		"1. Back to the hook list")
+	f.key("enter") // Back
+	f.mustContain("3 hooks on 2 events")
+	f.key("down")
+	f.key("enter")
+	f.mustContain("UserPromptSubmit hook", "edit the plugin that provides it (plugin:toolkit)")
+	f.key("esc")
+	f.key("up")
+	f.key("up")
+	f.key("enter")
+	f.mustContain("edit the sxhd configuration (hooks.PreToolUse)", "Timeout:", "5s")
+	f.key("esc")
+	f.key("esc")
+	if f.topID() != "" {
+		t.Fatalf("still open: %q", f.topID())
+	}
+	for _, c := range f.link.Calls() {
+		if strings.HasPrefix(c.Method, "hooks.") && c.Method != "hooks.list" {
+			t.Fatalf("read-only dialog called %s", c.Method)
+		}
+	}
+}
+
+func TestHooksEmptyGateAndError(t *testing.T) {
+	f := newFixtureWith(t, func(l *daemonlink.FakeLink) {
+		l.Respond("hooks.list", obj{"trusted": false, "events": []string{"PreToolUse", "Stop"}})
+	}, "hooks")
+	f.command("/hooks")
+	f.mustContain("0 hooks on 0 events", "This workspace is not trusted: project hooks (.sxh/settings.json) are not",
+		"No hooks are configured. Events: PreToolUse, Stop.")
+
+	g := newFixtureWith(t, nil)
+	g.command("/hooks")
+	if g.topID() != "" || !strings.Contains(g.toastText(), "needs sxhd hooks support") {
+		t.Fatalf("closed gate: top %q toast %q", g.topID(), g.toastText())
+	}
+
+	e := newFixtureWith(t, func(l *daemonlink.FakeLink) {
+		l.Handle("hooks.list", func(any) (any, error) { return nil, errors.New("not found: unknown session") })
+	}, "hooks")
+	e.command("/hooks")
+	if e.topID() != "" || !strings.Contains(e.toastText(), "hooks.list failed: not found: unknown session") {
+		t.Fatalf("error: top %q toast %q", e.topID(), e.toastText())
+	}
+}
+
+func TestHooksReloadOnExtensionsReloaded(t *testing.T) {
+	f := hooksFixture(t)
+	f.command("/hooks")
+	f.link.Respond("hooks.list", obj{"trusted": true, "hooks": []obj{{"event": "Stop", "command": "say done", "scope": "user", "source": "config:hooks"}}})
+	f.emit(f.eph("extensions.reloaded", obj{"reason": "reload"}))
+	f.mustContain("1 hook on 1 event", "[User] say done")
+}

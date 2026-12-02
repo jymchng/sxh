@@ -352,7 +352,7 @@ func (d *Dialog) detail(env dialogs.Env, w int, key string) (kit.Doc, bool) {
 				head = append(head, kit.Para(env, t, w, 2, theme.Text)...)
 			}
 		}
-		return kit.Doc{Title: s.Name, Head: head, Actions: back}, true
+		return kit.Doc{Title: s.Name, Head: head, Actions: back, Top: true}, true
 	case 'c':
 		if d.data.Commands == nil || i >= len(d.data.Commands.Commands) {
 			return kit.Doc{}, false
@@ -376,7 +376,7 @@ func (d *Dialog) detail(env dialogs.Env, w int, key string) (kit.Doc, bool) {
 			head = append(head, "")
 			head = append(head, kit.Para(env, c.Description, w, 2, theme.Text)...)
 		}
-		return kit.Doc{Title: c.label(), Head: head, Actions: back}, true
+		return kit.Doc{Title: c.label(), Head: head, Actions: back, Top: true}, true
 	}
 	return kit.Doc{}, false
 }

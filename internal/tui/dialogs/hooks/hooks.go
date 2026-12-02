@@ -183,6 +183,6 @@ func (d *Dialog) detail(env dialogs.Env, w int, key string) (kit.Doc, bool) {
 	head = append(head, kit.Para(env, h.Command, w, 4, theme.Text)...)
 	head = append(head, "")
 	head = append(head, kit.Para(env, "Hooks are read-only here. To change or remove this hook, edit "+h.where()+".", w, 2, theme.Subtle)...)
-	return kit.Doc{Title: kit.Clean(h.Event) + " hook", Head: head,
+	return kit.Doc{Title: kit.Clean(h.Event) + " hook", Head: head, Top: true,
 		Actions: []dialogs.Option{kit.Back("Back to the hook list")}}, true
 }
