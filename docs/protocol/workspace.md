@@ -1,0 +1,556 @@
+# Protocol: workspace, user shell, instructions, todos, output styles
+
+This page documents the workspace area of the sxh protocol: file listing,
+git status and diff, additional workspace roots, session worktrees, the
+user `!` shell command, instruction files, the todo list and output styles.
+Memory is in [memory.md](memory.md). Envelope, errors, roles and event
+classes are in [../protocol.md](../protocol.md).
+
+Conventions used below:
+
+- **Role** is the minimum attachment role on the target session. `observer`
+  methods are reads and need no attachment. `controller` methods need an
+  attachment with at least that role; without one the call fails with
+  `-32000 unauthorized`, with a lower role with `-32004 denied`.
+- Paths in results are relative to the session's primary workspace root and
+  slash-separated. Paths inside an additional root are absolute. Either form
+  can be passed back to the file tools.
+- Every capability has a feature string in `runtime.capabilities.features`.
+  A client must check it before it offers the function.
+
+## Capability strings
+
+| Feature | Covers |
+|---|---|
+| `workspace_files` | `workspace.files` |
+| `workspace_git` | `workspace.git_status`, `workspace.git_diff` |
+| `workspace_roots` | `workspace.roots`, `session.add_dir`, `session.remove_dir`, event `workspace.roots_changed` |
+| `worktree_sessions` | `session.create_worktree` |
+| `user_shell` | `session.shell`, item type `user_shell`, event `process.output` with `shell_id`, event `user_shell.deferred` |
+| `todos` | tool `todo_write`, `session.todos`, item type `todo_list`, event `todo.updated` |
+| `instructions` | `instructions.list`, `instructions.init_prompt`, event `instructions.loaded` |
+| `output_styles` | `output_style.list`, `session.configure` key `output_style` |
+
+## Methods and authorization
+
+| Method | Transport | Attachment on the session |
+|---|---|---|
+| `workspace.files`, `workspace.git_status`, `workspace.git_diff`, `workspace.roots` | — | — (reads) |
+| `session.todos`, `instructions.list`, `instructions.init_prompt`, `output_style.list` | — | — (reads) |
+| `session.add_dir`, `session.remove_dir`, `session.shell` | — | controller (`session_id`) |
+| `session.create_worktree` | controller | — (like `session.create`) |
+| `session.configure` key `output_style` | — | controller (core rule) |
+
+Every method that takes `session_id` answers `-32602` when it is missing
+and `-32001` (not found) for an unknown session.
+
+## Events
+
+| Event | Class | Payload |
+|---|---|---|
+| `workspace.roots_changed` | durable | `{session_id, roots, added?, removed?, by}` |
+| `process.output` | ephemeral | `{shell_id, command, started: true}` once, then `{shell_id, stream, chunk}` |
+| `user_shell.deferred` | durable | `{shell_id, item_id, turn_id, command, exit_code}` |
+| `message.created` | durable (core) | `{item_id, turn_id, type}`; `type` is `user_shell` (no turn) or `todo_list` |
+| `instructions.loaded` | durable | `{turn_id, trigger, files: [{path, scope, bytes}], touched?}` |
+| `todo.updated` | durable | `{turn_id, item_id, todos}` |
+
+`by` is the client id of the caller.
+
+## Files
+
+### `workspace.files`
+
+Lists the files under the session's workspace roots, for `@` completion and
+file pickers. Role: observer.
+
+Params:
+
+| Field | Type | Meaning |
+|---|---|---|
+| `session_id` | string | required |
+| `query` | string | fuzzy filter, at most 256 bytes; empty lists everything by path |
+| `limit` | int | page size, default 200, at most 1000 |
+| `include_dirs` | bool | also return the directories that contain listed files |
+| `cursor` | string | `next_cursor` of the previous page |
+
+Result:
+
+```json
+{
+  "files": [{"path": "internal/server/routes.go", "kind": "file", "size": 6120, "score": 311}],
+  "next_cursor": "200",
+  "truncated": false,
+  "total": 1432,
+  "roots": ["/home/u/project"]
+}
+```
+
+- `kind` is `file` or `dir`. `size` is present for files that still exist.
+  `score` is present when a query was given.
+- `next_cursor` is present when more matches follow. Paging is stateless: the
+  listing is computed again for every page, so a file created between two
+  pages can shift entries. Treat the cursor as opaque.
+- `truncated` means the listing itself was cut (see below), so matches can be
+  missing regardless of paging.
+- `total` is the number of matches over all pages.
+
+Source of the listing, per root:
+
+- Inside a git work tree: `git ls-files -co --exclude-standard`, that is
+  tracked files plus untracked files that are not ignored. `.gitignore` is
+  honoured. Tracked files deleted from the work tree are left out. The cap
+  is 200,000 entries.
+- Elsewhere (or when git cannot be used): a directory walk that skips
+  `.git`, `node_modules`, `.venv`, `__pycache__` and similar directories and
+  does not follow symbolic links. It stops after 5,000 files or 2 seconds
+  and then sets `truncated`.
+
+Ranking: the query is matched as a subsequence anywhere in the path.
+Whitespace in the query is ignored. Matching is case-insensitive unless the
+query contains an upper-case letter. Consecutive runs, matches at the start
+of a path segment or word, matches in the base name and exact or prefix
+base-name hits score higher; gaps and long paths score lower. Ties order by
+path length, then path.
+
+Confinement: only the session's roots are listed. Symbolic links are never
+followed out of a root.
+
+Errors: `-32602` for an invalid cursor or an oversized query; `-32001` (not found) for an
+unknown session.
+
+## Git
+
+Git runs with a scrubbed environment: global and system git configuration
+are ignored. A repository owned by a different user than the daemon is
+therefore reported as not usable (`is_repo: false` with a `reason`) instead
+of trusting a `safe.directory` setting. When the workspace is a subdirectory
+of a repository, status and diff cover that subdirectory only and paths are
+relative to it.
+
+### `workspace.git_status`
+
+Role: observer. Params: `{session_id}`.
+
+```json
+{
+  "is_repo": true,
+  "branch": "main",
+  "head": "9f11bbb0c1…",
+  "upstream": "origin/main",
+  "ahead": 1,
+  "behind": 0,
+  "entries": [
+    {"path": "a.txt", "index": ".", "worktree": "M"},
+    {"path": "new name.txt", "orig_path": "old name.txt", "index": "R", "worktree": "."},
+    {"path": "notes/todo.md", "index": "?", "worktree": "?", "untracked": true}
+  ],
+  "truncated": false
+}
+```
+
+- `is_repo: false` comes with `reason` (for example "the workspace is not a
+  git repository") and an empty `entries`. It is a normal result, not an
+  error.
+- `branch` is absent and `detached: true` is set when HEAD is detached.
+  `head` is absent before the first commit.
+- `upstream`, `ahead` and `behind` are present only when the branch has an
+  upstream. They are never reported as 0 without one.
+- `index` and `worktree` are the porcelain status letters of the staged and
+  unstaged side: `.` unchanged, `M` modified, `A` added, `D` deleted, `R`
+  renamed, `C` copied, `T` type changed, `U` unmerged. Untracked files have
+  `?` on both sides and `untracked: true`. Conflicted files have
+  `unmerged: true`. Ignored files are not listed.
+
+### `workspace.git_diff`
+
+Role: observer.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `session_id` | string | required |
+| `staged` | bool | diff the index against HEAD (`git diff --cached`). Default: the work tree against HEAD, staged and unstaged changes together, **plus untracked files** |
+| `path` | string | limit to one file or directory (relative to the root, or absolute inside it) |
+| `stat_only` | bool | return `files` without the patch text |
+| `max_bytes` | int | cap of the patch text, default 1 MiB, at most 8 MiB |
+
+```json
+{
+  "is_repo": true,
+  "base": "HEAD",
+  "diff": "diff --git a/a.txt b/a.txt\n…",
+  "files": [
+    {"path": "a.txt", "added": 2, "removed": 1},
+    {"path": "new.txt", "added": 12, "removed": 0, "untracked": true},
+    {"path": "logo.png", "added": 0, "removed": 0, "binary": true, "untracked": true}
+  ],
+  "truncated": false
+}
+```
+
+- Untracked files are shown as additions: each gets a synthesised
+  `new file` patch of its whole content and `untracked: true` in `files`.
+  With `staged: true` untracked files are not included.
+- A binary file has `binary: true`, zero counts and a
+  `Binary files … differ` line instead of a textual patch.
+- `truncated: true` means `diff` was cut at `max_bytes` (always at a line
+  boundary) or the untracked list was cut at 200 files. `files` stays
+  complete for tracked changes even when the text is cut. An untracked file
+  larger than 256 KiB is cut by itself and marked `truncated: true` in its
+  `files` entry; its counts then cover the shown part.
+- `base` is `HEAD`, or `empty tree` in a repository without commits.
+- Outside a repository the result is `{"is_repo": false, "reason": "…",
+  "files": [], "diff": ""}`.
+
+Errors: `-32602` when `path` leaves the workspace.
+
+## Workspace roots (`/add-dir`)
+
+A session has one primary root (`workspace_path`: relative paths resolve
+there and processes run there) and any number of additional roots. The file
+tools (`read_file`, `write_file`, `edit_file`, `list_directory`) accept an
+absolute path inside an additional root exactly like a path under the
+primary root, including the symbolic-link escape check. `workspace.files`
+lists additional roots, and instruction files may import from them. The
+search tools and the git methods cover the primary root only. A change
+applies from the next turn of a running session.
+
+### `workspace.roots`
+
+Role: observer. Params: `{session_id}`.
+Result: `{"primary": "/home/u/project", "roots": ["/home/u/shared-lib"]}`
+(`roots` are the additional roots only).
+
+### `session.add_dir`
+
+Role: controller. Params: `{session_id, path}`. `path` must be an absolute
+path of an existing directory. It is stored in canonical form (symbolic
+links resolved). Adding the primary root, a directory inside a root, or a
+directory that is already a root is a no-op that returns the current list.
+At most 16 additional roots.
+
+Result: `{"primary": "…", "roots": ["…"], "added": "/home/u/shared-lib"}`
+(`added` is absent for a no-op).
+
+Errors: `-32602` for a relative, missing or non-directory path or when the
+limit is reached; `-32002` (conflict) when the session is archived or deleted.
+
+### `session.remove_dir`
+
+Role: controller. Params: `{session_id, path}`. Removes an additional root.
+The primary root cannot be removed.
+
+Result: `{"primary": "…", "roots": [], "removed": "/home/u/shared-lib"}`.
+Errors: `-32001` (not found) when `path` is not an additional root.
+
+### Event `workspace.roots_changed` (durable)
+
+`{session_id, roots: [string], added?: string, removed?: string, by}`.
+
+## Session worktrees (`--worktree`)
+
+### `session.create_worktree`
+
+Creates a linked git worktree and a session whose workspace is that
+worktree. Transport role: controller (same as `session.create`).
+
+| Field | Type | Meaning |
+|---|---|---|
+| `name` | string | session name, required |
+| `workspace_path` | string | a directory inside the source repository, required |
+| `worktree.name` | string | label of the worktree; default is generated (`wt-<8 hex>`) |
+| `worktree.branch` | string | branch to check out; an existing local branch is reused, otherwise it is created from HEAD. Default `sxh/<name>` |
+| `worktree.path` | string | absolute target directory; must not exist or be empty. Default `<data_dir>/worktrees/<repo>-<id>/<name>` |
+| `idempotency_key` | string | optional; a repeated call with the same key returns the same session and creates no second worktree |
+
+Result: the session object of `session.create` plus
+
+```json
+{"worktree": {"path": "/var/lib/sxh/worktrees/project-1a2b3c4d5e6f/wt-9f8e7d6c",
+              "name": "wt-9f8e7d6c", "branch": "sxh/wt-9f8e7d6c",
+              "repo_root": "/home/u/project", "created_branch": true}}
+```
+
+The same values are stored in the session `metadata` (`worktree_path`,
+`worktree_branch`, `worktree_repo`, `worktree_name`), so `session.get` shows that a session
+runs in a worktree. Project memory is shared with the source repository.
+The daemon never removes a worktree by itself: archiving or deleting the
+session leaves the directory and the branch in place.
+
+Errors: `-32602` when `workspace_path` is not inside a usable git
+repository, for an invalid name or branch, when the branch is checked out
+elsewhere, or when the target path exists and is not empty.
+
+## User shell (`!`)
+
+### `session.shell`
+
+Runs a shell command on behalf of the user in the session's primary
+workspace root. Role: controller. There is no approval: the command is
+user-initiated, the permission rules apply to tool calls of the model only.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `session_id` | string | required |
+| `command` | string | required, run with `/bin/sh -c`, at most 64 KiB |
+| `timeout_ms` | int | default: the daemon's shell timeout (`execution.shell_timeout`); at most 10 minutes |
+| `idempotency_key` | string | a repeated call with the same key returns the first result and does not run the command again |
+
+The command inherits the daemon's environment. The call returns when the
+command has ended:
+
+```json
+{
+  "shell_id": "shl_01J…",
+  "item_id": "itm_01J…",
+  "exit_code": 0,
+  "stdout": "…",
+  "stderr": "",
+  "truncated": false,
+  "timed_out": false,
+  "duration_ms": 412,
+  "deferred": false
+}
+```
+
+- While it runs, every attached client receives ephemeral
+  `process.output {shell_id, stream: "stdout"|"stderr", chunk}` events. The
+  first event of a command is `process.output {shell_id, command, started:
+  true}` with no chunk, so other clients can show the command at once.
+- `stdout` and `stderr` are each capped at the daemon's
+  `execution.max_output_bytes`; `truncated` reports a cut. The live events
+  are not capped.
+- `timed_out: true` means the process group was killed at the timeout;
+  `exit_code` is then `-1`.
+- The outcome is persisted as a conversation item of type `user_shell` with
+  content `{shell_id, command, stdout, stderr, exit_code, truncated,
+  timed_out, duration_ms}` and announced with the durable `message.created
+  {item_id, type: "user_shell"}`. The item has no turn.
+- The next model call sees the item as a user message:
+  `<bash-input>command</bash-input><bash-stdout>…</bash-stdout><bash-stderr>…</bash-stderr>`
+  (plus `<bash-exit-code>N</bash-exit-code>` for a non-zero exit). The
+  daemon does not start a turn by itself; a client that wants the model to
+  react submits one.
+
+**While a turn is active** the command still runs at once and streams its
+output, but the item is not appended in the middle of the turn (that would
+separate a tool call from its result in the history). Instead:
+
+1. The outcome is stored durably in a pending table (migration 0009), in
+   one transaction with the durable event `user_shell.deferred {shell_id,
+   item_id, turn_id, command, exit_code}`. The result has `deferred: true`.
+2. When the active turn ends (completed, failed, cancelled or
+   interrupted), the daemon appends the held items in the order the
+   commands ended, each with its `message.created`, in one transaction that
+   also removes them from the pending table. So the item lands after the
+   turn's own items and before the next turn's user message.
+3. The same flush also runs when the next turn starts (before its user
+   message is stored) and during startup recovery, so a held item survives
+   a daemon stop or crash and is appended exactly once.
+
+A command that ends while no turn is active is appended at once (after any
+items still held, so the history keeps the run order).
+
+Errors: `-32602` for an empty or oversized command, a NUL byte or an
+invalid timeout; `-32002` (conflict) when the session is archived, deleted
+or paused; `-32000` without an attachment, `-32004` with an attachment
+below controller (an observer cannot run commands); `-32005` when the
+daemon is shutting down while the command runs.
+
+### Event `user_shell.deferred` (durable)
+
+`{shell_id, item_id, turn_id, command, exit_code}`: a user command ended
+while turn `turn_id` was active; its `user_shell` item (`item_id`) follows
+with `message.created` when that turn is over.
+
+## Instruction files
+
+The daemon loads instruction files and adds them to the system prompt of
+every model call. They are read from disk each time and never become part
+of the conversation history, so an edit applies to the next model call and
+compaction cannot lose them. They are context only: they cannot grant a
+permission.
+
+Sources, in prompt order:
+
+1. User files: `$XDG_CONFIG_HOME/sxh/AGENTS.md` (default
+   `~/.config/sxh/AGENTS.md`), and `~/.claude/CLAUDE.md` when the daemon
+   config sets `instructions.read_claude_user`.
+2. For every directory from the repository root (the nearest ancestor with
+   a `.git` entry) down to the workspace root: `AGENTS.md`, `CLAUDE.md`,
+   `.sxh/AGENTS.md`, the rules `.sxh/rules/*.md` that have no `paths:`
+   frontmatter, then `CLAUDE.local.md`. Outside a repository only the
+   workspace root is read. All files that exist are loaded.
+3. On-demand files activated for the session, in activation order (see
+   below).
+
+Each file is followed by the files it imports.
+
+**Imports.** `@path` in a file imports another file. The token must start a
+line or follow whitespace; it is ignored inside code spans and fenced code
+blocks; `\ ` is a literal space. A relative path resolves against the
+importing file. Imports nest up to 5 levels. A file is loaded once; a cycle
+is reported. In a project file an import must resolve, after symbolic links,
+inside the repository or one of the session's roots: anything else,
+including `~/…`, is not loaded and reported as `external_import_untrusted`.
+The user's own files may import any readable file. The same rule applies to
+an instruction file that is itself a symbolic link.
+
+**On-demand files** load when a tool call of the session touches a matching
+path (`read_file`, `write_file`, `edit_file`, `list_directory`):
+
+- a rule `.sxh/rules/*.md` with a `paths:` frontmatter (a glob, a comma
+  separated list or a YAML list; `**` and `{a,b}` are supported; a pattern
+  without `/` matches the base name at any depth), matched against the path
+  relative to the directory that holds `.sxh`;
+- an `AGENTS.md`, `CLAUDE.md`, `CLAUDE.local.md` or `.sxh/AGENTS.md` in a
+  subdirectory of the workspace root that contains the touched file.
+
+An activation is durable for the session (it survives compaction and daemon
+restart) and is announced with `instructions.loaded`.
+
+**Limits.** HTML comments are removed. A file over 64 KiB is cut
+(`truncated`), over 4 MiB skipped (`too_large`). The whole bundle is limited
+to 256 KiB; files beyond it are skipped (`budget_exceeded`). Config keys
+`instructions.max_file_bytes` and `instructions.max_total_bytes` change the
+two caps.
+
+### `instructions.list`
+
+Role: observer. Params: `{session_id}`.
+
+```json
+{
+  "files": [
+    {"path": "/home/u/.config/sxh/AGENTS.md", "scope": "user", "bytes": 412, "loaded": true},
+    {"path": "/home/u/project/AGENTS.md", "scope": "project", "bytes": 2210, "loaded": true},
+    {"path": "/home/u/project/docs/style.md", "scope": "project", "bytes": 800, "loaded": true,
+     "imported_by": "/home/u/project/AGENTS.md"},
+    {"path": "/home/u/project/.sxh/rules/go.md", "scope": "rule", "bytes": 0, "loaded": false,
+     "on_demand": true, "globs": ["**/*.go"]}
+  ],
+  "diagnostics": [
+    {"path": "/home/u/secret.md", "code": "external_import_untrusted",
+     "message": "…", "imported_by": "/home/u/project/AGENTS.md"}
+  ],
+  "total_bytes": 3422
+}
+```
+
+`scope` is `user`, `project` (workspace root), `ancestor` (between the
+repository root and the workspace root), `local` (`CLAUDE.local.md`), `rule`
+or `nested` (on-demand file of a subdirectory). `loaded: false` entries are
+on-demand rules that are not activated. Diagnostic codes: `too_large`,
+`truncated`, `budget_exceeded`, `import_cycle`, `depth_exceeded`,
+`external_import_untrusted`, `import_not_found`, `unreadable`.
+
+### `instructions.init_prompt`
+
+Role: observer. Params: `{session_id}`. Returns the `/init` prompt so every
+client uses the same text. The client submits it as a normal turn.
+
+Result: `{"prompt": "Please analyze this codebase and …", "target":
+"AGENTS.md", "exists": false}`. `target` is `AGENTS.md` or `CLAUDE.md` in
+the workspace root when one exists (`exists: true`), else a new `AGENTS.md`.
+
+### Event `instructions.loaded` (durable)
+
+Emitted at the start of every turn that has instruction files, and when an
+on-demand file activates:
+
+```json
+{"turn_id": "trn_…", "trigger": "turn_start",
+ "files": [{"path": "/home/u/project/AGENTS.md", "scope": "project", "bytes": 2210}]}
+```
+
+`trigger` is `turn_start` (the whole loaded bundle) or `path` (only the
+newly activated files, with `touched` naming the path that matched). A turn
+with no instruction files emits no event.
+
+## Todo list
+
+The model keeps the session's task list with the `todo_write` tool. Every
+call replaces the whole list.
+
+Tool input: `{"todos": [{"id"?, "content", "active_form"?, "status"}]}` with
+`status` one of `pending`, `in_progress`, `completed`. Rules enforced by the
+daemon: at most one item is `in_progress`; `content` is a non-empty single
+line of at most 1000 bytes; ids are unique; at most 100 items. A missing
+`id` is assigned (`"1"`, `"2"`, …); a missing `active_form` defaults to
+`content`. A list that breaks a rule is rejected as a whole with an error
+result and the stored list does not change. The tool needs no approval and
+is available in plan mode: it changes session state only.
+
+Each accepted call persists an item of type `todo_list` with content
+`{todos: […]}` and, in the same transaction, the durable events
+`message.created {item_id, turn_id, type: "todo_list"}` and
+
+```json
+{"turn_id": "trn_…", "item_id": "itm_…",
+ "todos": [{"id": "1", "content": "Run the tests", "active_form": "Running the tests", "status": "in_progress"}]}
+```
+
+as **`todo.updated`**. The list is not sent back to the model as history; the
+tool result already tells the model the stored state.
+
+### `session.todos`
+
+Role: observer. Params: `{session_id}`. Returns the latest list:
+`{"todos": […], "item_id": "itm_…", "turn_id": "trn_…", "updated_at":
+"2026-12-02T10:00:00Z"}`. A session that never wrote a list returns
+`{"todos": []}` without the other fields.
+
+## Output styles
+
+An output style is a named system-prompt section that changes how the
+assistant communicates. Built-ins: `default` (adds nothing), `explanatory`,
+`learning`. Custom styles are markdown files with a frontmatter (`name`,
+`description`) and the prompt as body, in
+`<workspace root>/.sxh/output-styles/*.md` (source `project`) and
+`$XDG_CONFIG_HOME/sxh/output-styles/*.md` (source `user`). Without a `name`
+the file name is the name. Names compare case-insensitively with spaces as
+dashes. A project style wins over a user style, and both over a built-in of
+the same name; `default` cannot be replaced. A prompt is limited to 32 KiB.
+
+The style of a session is the session configuration key `output_style`:
+
+```json
+{"method": "session.configure", "params": {"session_id": "ses_…", "output_style": "explanatory"}}
+```
+
+An unknown name is rejected with `-32602`. An empty value or `default`
+clears the key. The change is announced by `session.config_changed` and
+applies from the next model call. Style files are read on every model call.
+If the configured style's file has been removed, no style section is added
+and `output_style.list` reports `current_missing: true`.
+
+### `output_style.list`
+
+Role: observer. Params: `{session_id}`.
+
+```json
+{
+  "styles": [
+    {"name": "default", "description": "…", "source": "builtin"},
+    {"name": "explanatory", "description": "…", "source": "builtin"},
+    {"name": "learning", "description": "…", "source": "builtin"},
+    {"name": "Terse", "description": "Short answers", "source": "user",
+     "path": "/home/u/.config/sxh/output-styles/terse.md"}
+  ],
+  "current": "default",
+  "problems": [{"path": "/home/u/project/.sxh/output-styles/bad.md", "message": "…"}]
+}
+```
+
+`problems` lists style files that were skipped and why.
+
+## Daemon configuration
+
+| Key | Default | Meaning |
+|---|---|---|
+| `instructions.disabled` | `false` | load no instruction files |
+| `instructions.read_claude_user` | `false` | also read `~/.claude/CLAUDE.md` |
+| `instructions.user_dir` | `$XDG_CONFIG_HOME/sxh` | directory of the user's `AGENTS.md` and `output-styles/` |
+| `instructions.claude_user_dir` | `~/.claude` | directory of the user's `CLAUDE.md` |
+| `instructions.max_file_bytes` | `65536` | per-file cap |
+| `instructions.max_total_bytes` | `262144` | bundle cap |

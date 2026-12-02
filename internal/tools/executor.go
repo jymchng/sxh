@@ -36,6 +36,14 @@ type CheckRequest struct {
 	Effects []Effect
 }
 
+// UserWaiter is optionally implemented by tools that block until a human
+// answers (ask_user_question, exit_plan_mode). The executor does not
+// apply its timeout to them: they end with the answer, their own expiry
+// or the turn's cancellation.
+type UserWaiter interface {
+	WaitsForUser() bool
+}
+
 // Audit records tool lifecycle facts; wired to the durable event system.
 type Audit func(eventType string, sessionID, turnID, tool string, meta map[string]any)
 
@@ -136,6 +144,10 @@ func (e *Executor) ExecuteCall(ctx context.Context, c Call) (Result, error) {
 	}
 
 	tctx, cancel := context.WithTimeout(ctx, e.Timeout)
+	if w, ok := tool.(UserWaiter); ok && w.WaitsForUser() {
+		cancel()
+		tctx, cancel = context.WithCancel(ctx)
+	}
 	defer cancel()
 	tctx = WithCall(tctx, CallContext{
 		SessionID: c.SessionID, TurnID: c.TurnID, CallID: c.CallID, Tool: name,

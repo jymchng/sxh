@@ -231,14 +231,6 @@ func processGone(pid int) bool {
 	return errors.Is(syscall.Kill(pid, 0), syscall.ESRCH)
 }
 
-func rpcCode(err error) int {
-	var re *client.RPCError
-	if errors.As(err, &re) {
-		return re.Code
-	}
-	return 0
-}
-
 // assertQuiet checks that no new turn starts for a while.
 func (e *e1) assertQuiet(d time.Duration, why string) {
 	e.t.Helper()

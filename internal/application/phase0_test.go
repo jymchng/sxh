@@ -282,7 +282,7 @@ func TestSessionConfigureAppliesFromNextModelCall(t *testing.T) {
 	if _, err := app.SessionConfigure(ctx, sess.ID, map[string]string{"provider": "ghost"}, "me"); !errors.Is(err, application.ErrInvalidConfig) {
 		t.Fatalf("unknown provider accepted: %v", err)
 	}
-	if _, err := app.SessionConfigure(ctx, sess.ID, map[string]string{"permission_mode": "plan"}, "me"); !errors.Is(err, application.ErrInvalidConfig) {
+	if _, err := app.SessionConfigure(ctx, sess.ID, map[string]string{"permission_mode": "auto"}, "me"); !errors.Is(err, application.ErrInvalidConfig) {
 		t.Fatalf("unregistered permission mode accepted: %v", err)
 	}
 	if _, err := app.SessionConfigure(ctx, sess.ID, map[string]string{"bogus_key": "x"}, "me"); !errors.Is(err, application.ErrInvalidConfig) {

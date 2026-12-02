@@ -63,6 +63,10 @@ type Config struct {
 	Workspace Workspace `json:"workspace"`
 	Debug     Debug     `json:"debug"`
 
+	Instructions Instructions `json:"instructions"`
+	Memory       Memory       `json:"memory"`
+	// Extensions configures the on-disk extension scopes (config/extensions.go).
+	Extensions Extensions `json:"extensions"`
 	// Background processes, monitors, schedules and goals (config/procs.go).
 	Processes Processes `json:"processes"`
 	Monitors  Monitors  `json:"monitors"`
@@ -170,7 +174,7 @@ func Default() Config {
 			},
 		},
 		Tools:       Tools{ShellTimeout: Duration(60 * time.Second), MaxOutputBytes: 1 << 20},
-		Permissions: Permissions{DefaultEffect: "allow", Rules: []RuleConfig{{Tools: []string{"execute_shell"}, Effect: "ask"}}},
+		Permissions: Permissions{DefaultEffect: "allow", Rules: DefaultPermissionRules()},
 		Artifacts:   Artifacts{Dir: filepath.Join(dataDir, "artifacts"), MaxBytes: 64 << 20},
 		Log:         Log{Level: "info", Format: "json"},
 		Auth:        Auth{Tokens: map[string]string{}},

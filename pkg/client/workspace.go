@@ -1,0 +1,476 @@
+package client
+
+import (
+	"context"
+	"time"
+)
+
+// Typed helpers for the workspace area (docs/protocol/workspace.md) and
+// memory (docs/protocol/memory.md). Check the feature strings in
+// runtime.capabilities first: workspace_files, workspace_git,
+// workspace_roots, worktree_sessions, user_shell, todos, instructions,
+// output_styles, memory.
+
+// ---- files ----
+
+// FilesOptions are the optional workspace.files params.
+type FilesOptions struct {
+	Query       string `json:"query,omitempty"`
+	Limit       int    `json:"limit,omitempty"` // default 200, at most 1000
+	IncludeDirs bool   `json:"include_dirs,omitempty"`
+	Cursor      string `json:"cursor,omitempty"` // NextCursor of the previous page
+}
+
+// FileEntry is one listed file or directory (Kind "file" or "dir").
+type FileEntry struct {
+	Path  string `json:"path"`
+	Kind  string `json:"kind"`
+	Size  *int64 `json:"size,omitempty"`
+	Score int    `json:"score,omitempty"`
+}
+
+// FilesPage is one page of workspace.files.
+type FilesPage struct {
+	Files []FileEntry `json:"files"`
+	// NextCursor is set when more matches follow.
+	NextCursor string `json:"next_cursor,omitempty"`
+	// Truncated means the listing itself was cut (walk cap or time
+	// budget): matches may be missing regardless of paging.
+	Truncated bool     `json:"truncated"`
+	Total     int      `json:"total"`
+	Roots     []string `json:"roots"`
+}
+
+// WorkspaceFiles lists (and fuzzy-ranks) files under the session's roots.
+func (c *Client) WorkspaceFiles(ctx context.Context, sessionID string, opts FilesOptions) (*FilesPage, error) {
+	params := struct {
+		SessionID string `json:"session_id"`
+		FilesOptions
+	}{sessionID, opts}
+	var out FilesPage
+	if err := c.Do(ctx, "workspace.files", params, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// ---- git ----
+
+// GitStatusEntry is one changed path. Index and Worktree are porcelain
+// letters ("." unchanged, "M", "A", "D", "R", "C", "T", "U", "?").
+type GitStatusEntry struct {
+	Path      string `json:"path"`
+	OrigPath  string `json:"orig_path,omitempty"`
+	Index     string `json:"index"`
+	Worktree  string `json:"worktree"`
+	Untracked bool   `json:"untracked,omitempty"`
+	Unmerged  bool   `json:"unmerged,omitempty"`
+}
+
+// GitStatus is the result of workspace.git_status. Ahead and Behind are
+// nil when the branch has no upstream.
+type GitStatus struct {
+	IsRepo    bool             `json:"is_repo"`
+	Reason    string           `json:"reason,omitempty"`
+	Branch    string           `json:"branch,omitempty"`
+	Detached  bool             `json:"detached,omitempty"`
+	Head      string           `json:"head,omitempty"`
+	Upstream  string           `json:"upstream,omitempty"`
+	Ahead     *int             `json:"ahead,omitempty"`
+	Behind    *int             `json:"behind,omitempty"`
+	Entries   []GitStatusEntry `json:"entries"`
+	Truncated bool             `json:"truncated"`
+}
+
+// WorkspaceGitStatus returns the structured git status of the primary
+// root. A non-git workspace is a normal result with IsRepo false.
+func (c *Client) WorkspaceGitStatus(ctx context.Context, sessionID string) (*GitStatus, error) {
+	var out GitStatus
+	if err := c.Do(ctx, "workspace.git_status", map[string]any{"session_id": sessionID}, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// DiffOptions are the optional workspace.git_diff params.
+type DiffOptions struct {
+	Staged   bool   `json:"staged,omitempty"`
+	Path     string `json:"path,omitempty"`
+	StatOnly bool   `json:"stat_only,omitempty"`
+	MaxBytes int64  `json:"max_bytes,omitempty"`
+}
+
+// GitDiffFile is the per-file summary of a diff.
+type GitDiffFile struct {
+	Path      string `json:"path"`
+	OrigPath  string `json:"orig_path,omitempty"`
+	Added     int    `json:"added"`
+	Removed   int    `json:"removed"`
+	Binary    bool   `json:"binary,omitempty"`
+	Untracked bool   `json:"untracked,omitempty"`
+	Truncated bool   `json:"truncated,omitempty"`
+}
+
+// GitDiff is the result of workspace.git_diff.
+type GitDiff struct {
+	IsRepo    bool          `json:"is_repo"`
+	Reason    string        `json:"reason,omitempty"`
+	Base      string        `json:"base,omitempty"`
+	Diff      string        `json:"diff"`
+	Files     []GitDiffFile `json:"files"`
+	Truncated bool          `json:"truncated"`
+}
+
+// WorkspaceGitDiff returns the uncommitted changes; without Staged,
+// untracked files are included as additions.
+func (c *Client) WorkspaceGitDiff(ctx context.Context, sessionID string, opts DiffOptions) (*GitDiff, error) {
+	params := struct {
+		SessionID string `json:"session_id"`
+		DiffOptions
+	}{sessionID, opts}
+	var out GitDiff
+	if err := c.Do(ctx, "workspace.git_diff", params, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// ---- roots and worktrees ----
+
+// WorkspaceRoots lists a session's roots; Roots are the additional ones.
+// Added/Removed are set by SessionAddDir/SessionRemoveDir when the list
+// changed.
+type WorkspaceRoots struct {
+	Primary string   `json:"primary"`
+	Roots   []string `json:"roots"`
+	Added   string   `json:"added,omitempty"`
+	Removed string   `json:"removed,omitempty"`
+}
+
+// WorkspaceRoots returns the session's roots.
+func (c *Client) WorkspaceRoots(ctx context.Context, sessionID string) (*WorkspaceRoots, error) {
+	var out WorkspaceRoots
+	if err := c.Do(ctx, "workspace.roots", map[string]any{"session_id": sessionID}, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// SessionAddDir adds an additional workspace root ("/add-dir"; controller
+// role). path must be an absolute directory.
+func (c *Client) SessionAddDir(ctx context.Context, sessionID, path string) (*WorkspaceRoots, error) {
+	var out WorkspaceRoots
+	if err := c.Do(ctx, "session.add_dir", map[string]any{"session_id": sessionID, "path": path}, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// SessionRemoveDir removes an additional workspace root (controller role).
+func (c *Client) SessionRemoveDir(ctx context.Context, sessionID, path string) (*WorkspaceRoots, error) {
+	var out WorkspaceRoots
+	if err := c.Do(ctx, "session.remove_dir", map[string]any{"session_id": sessionID, "path": path}, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// WorktreeOptions are the optional session.create_worktree fields.
+type WorktreeOptions struct {
+	Name           string `json:"name,omitempty"`   // worktree label
+	Branch         string `json:"branch,omitempty"` // default sxh/<name>
+	Path           string `json:"path,omitempty"`   // absolute; default under the data dir
+	IdempotencyKey string `json:"-"`
+}
+
+// Worktree describes a session's git worktree.
+type Worktree struct {
+	Path          string `json:"path"`
+	Name          string `json:"name"`
+	Branch        string `json:"branch"`
+	RepoRoot      string `json:"repo_root"`
+	CreatedBranch bool   `json:"created_branch"`
+}
+
+// WorktreeSession is the result of session.create_worktree.
+type WorktreeSession struct {
+	Session
+	Worktree Worktree `json:"worktree"`
+}
+
+// SessionCreateWorktree creates a linked git worktree of the repository
+// containing workspacePath and a session in it (controller transport).
+func (c *Client) SessionCreateWorktree(ctx context.Context, name, workspacePath string, opts WorktreeOptions) (*WorktreeSession, error) {
+	params := map[string]any{"name": name, "workspace_path": workspacePath, "worktree": opts}
+	if opts.IdempotencyKey != "" {
+		params["idempotency_key"] = opts.IdempotencyKey
+	}
+	var out WorktreeSession
+	if err := c.Do(ctx, "session.create_worktree", params, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// ---- user shell ----
+
+// ShellOptions are the optional session.shell params.
+type ShellOptions struct {
+	Timeout        time.Duration // 0 = the daemon default; at most 10 minutes
+	IdempotencyKey string
+}
+
+// ShellResult is the outcome of a user shell command. Deferred reports
+// that a turn was active: the user_shell item is appended when it ends.
+type ShellResult struct {
+	ShellID    string `json:"shell_id"`
+	ItemID     string `json:"item_id"`
+	ExitCode   int    `json:"exit_code"`
+	Stdout     string `json:"stdout"`
+	Stderr     string `json:"stderr"`
+	Truncated  bool   `json:"truncated"`
+	TimedOut   bool   `json:"timed_out"`
+	DurationMS int64  `json:"duration_ms"`
+	Deferred   bool   `json:"deferred"`
+}
+
+// SessionShell runs a user "!" command in the session's workspace
+// (controller role, no approval) and returns when it has ended. Live
+// output arrives as ephemeral process.output events with the shell_id.
+func (c *Client) SessionShell(ctx context.Context, sessionID, command string, opts ShellOptions) (*ShellResult, error) {
+	params := map[string]any{"session_id": sessionID, "command": command}
+	if opts.Timeout > 0 {
+		params["timeout_ms"] = opts.Timeout.Milliseconds()
+	}
+	if opts.IdempotencyKey != "" {
+		params["idempotency_key"] = opts.IdempotencyKey
+	}
+	var out ShellResult
+	if err := c.Do(ctx, "session.shell", params, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// ---- todos ----
+
+// TodoItem is one todo entry; Status is pending, in_progress or
+// completed.
+type TodoItem struct {
+	ID         string `json:"id"`
+	Content    string `json:"content"`
+	ActiveForm string `json:"active_form"`
+	Status     string `json:"status"`
+}
+
+// SessionTodos is a session's latest todo list (empty Todos and zero
+// fields when it never wrote one).
+type SessionTodos struct {
+	Todos     []TodoItem `json:"todos"`
+	ItemID    string     `json:"item_id,omitempty"`
+	TurnID    string     `json:"turn_id,omitempty"`
+	UpdatedAt *time.Time `json:"updated_at,omitempty"`
+}
+
+// SessionTodos returns the session's latest todo list.
+func (c *Client) SessionTodos(ctx context.Context, sessionID string) (*SessionTodos, error) {
+	var out SessionTodos
+	if err := c.Do(ctx, "session.todos", map[string]any{"session_id": sessionID}, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// ---- instructions and output styles ----
+
+// InstructionFile is one instruction file. Loaded is false for an
+// on-demand rule that has not been activated.
+type InstructionFile struct {
+	Path       string   `json:"path"`
+	Scope      string   `json:"scope"`
+	Bytes      int      `json:"bytes"`
+	Loaded     bool     `json:"loaded"`
+	ImportedBy string   `json:"imported_by,omitempty"`
+	Globs      []string `json:"globs,omitempty"`
+	OnDemand   bool     `json:"on_demand,omitempty"`
+	Truncated  bool     `json:"truncated,omitempty"`
+}
+
+// InstructionDiagnostic reports a skipped or cut file.
+type InstructionDiagnostic struct {
+	Path       string `json:"path"`
+	Code       string `json:"code"`
+	Message    string `json:"message"`
+	ImportedBy string `json:"imported_by,omitempty"`
+}
+
+// Instructions is the result of instructions.list.
+type Instructions struct {
+	Files       []InstructionFile       `json:"files"`
+	Diagnostics []InstructionDiagnostic `json:"diagnostics"`
+	TotalBytes  int                     `json:"total_bytes"`
+}
+
+// InstructionsList resolves the session's instruction files.
+func (c *Client) InstructionsList(ctx context.Context, sessionID string) (*Instructions, error) {
+	var out Instructions
+	if err := c.Do(ctx, "instructions.list", map[string]any{"session_id": sessionID}, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// InitPrompt is the "/init" prompt; submit Prompt as a normal turn.
+type InitPrompt struct {
+	Prompt string `json:"prompt"`
+	Target string `json:"target"`
+	Exists bool   `json:"exists"`
+}
+
+// InstructionsInitPrompt returns the "/init" prompt for the session.
+func (c *Client) InstructionsInitPrompt(ctx context.Context, sessionID string) (*InitPrompt, error) {
+	var out InitPrompt
+	if err := c.Do(ctx, "instructions.init_prompt", map[string]any{"session_id": sessionID}, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// OutputStyle is one available style (Source builtin, project or user).
+type OutputStyle struct {
+	Name        string `json:"name"`
+	Description string `json:"description"`
+	Source      string `json:"source"`
+	Path        string `json:"path,omitempty"`
+}
+
+// OutputStyleProblem is a style file that was skipped.
+type OutputStyleProblem struct {
+	Path    string `json:"path"`
+	Message string `json:"message"`
+}
+
+// OutputStyles is the result of output_style.list.
+type OutputStyles struct {
+	Styles         []OutputStyle        `json:"styles"`
+	Current        string               `json:"current"`
+	CurrentMissing bool                 `json:"current_missing,omitempty"`
+	Problems       []OutputStyleProblem `json:"problems"`
+}
+
+// OutputStyleList lists the styles available to the session.
+func (c *Client) OutputStyleList(ctx context.Context, sessionID string) (*OutputStyles, error) {
+	var out OutputStyles
+	if err := c.Do(ctx, "output_style.list", map[string]any{"session_id": sessionID}, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// SetOutputStyle sets the session's output style through
+// session.configure (controller role); "" or "default" clears it.
+func (c *Client) SetOutputStyle(ctx context.Context, sessionID, style string) (*Session, error) {
+	var out Session
+	if err := c.Do(ctx, "session.configure", map[string]any{"session_id": sessionID, "output_style": style}, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// ---- memory ----
+
+// MemoryEntry describes one memory file (Scope project or user).
+type MemoryEntry struct {
+	Scope      string    `json:"scope"`
+	Path       string    `json:"path"`
+	Bytes      int64     `json:"bytes"`
+	ModifiedAt time.Time `json:"modified_at"`
+}
+
+// MemoryList is the result of memory.list.
+type MemoryList struct {
+	Entries   []MemoryEntry     `json:"entries"`
+	Roots     map[string]string `json:"roots"`
+	IndexFile string            `json:"index_file"`
+}
+
+// MemoryList lists the memory files visible to the session.
+func (c *Client) MemoryList(ctx context.Context, sessionID string) (*MemoryList, error) {
+	var out MemoryList
+	if err := c.Do(ctx, "memory.list", map[string]any{"session_id": sessionID}, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// MemoryFile is one memory file with its content.
+type MemoryFile struct {
+	Scope      string    `json:"scope"`
+	Path       string    `json:"path"`
+	Content    string    `json:"content"`
+	Bytes      int64     `json:"bytes"`
+	ModifiedAt time.Time `json:"modified_at"`
+}
+
+// MemoryGet reads one memory file.
+func (c *Client) MemoryGet(ctx context.Context, sessionID, scope, path string) (*MemoryFile, error) {
+	var out MemoryFile
+	if err := c.Do(ctx, "memory.get", map[string]any{"session_id": sessionID, "scope": scope, "path": path}, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// MemoryPutResult is the result of memory.put.
+type MemoryPutResult struct {
+	Entry   MemoryEntry `json:"entry"`
+	Created bool        `json:"created"`
+}
+
+// MemoryPut writes a whole memory file (controller role). With createOnly
+// an existing file fails with a conflict error.
+func (c *Client) MemoryPut(ctx context.Context, sessionID, scope, path, content string, createOnly bool) (*MemoryPutResult, error) {
+	params := map[string]any{"session_id": sessionID, "scope": scope, "path": path, "content": content}
+	if createOnly {
+		params["create_only"] = true
+	}
+	var out MemoryPutResult
+	if err := c.Do(ctx, "memory.put", params, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// MemoryDelete deletes a memory file or directory (controller role) and
+// returns the paths of the removed files.
+func (c *Client) MemoryDelete(ctx context.Context, sessionID, scope, path string) ([]string, error) {
+	var out struct {
+		Deleted []string `json:"deleted"`
+	}
+	if err := c.Do(ctx, "memory.delete", map[string]any{"session_id": sessionID, "scope": scope, "path": path}, &out); err != nil {
+		return nil, err
+	}
+	return out.Deleted, nil
+}
+
+// MemoryRememberResult is the result of memory.remember.
+type MemoryRememberResult struct {
+	Scope string      `json:"scope"`
+	Path  string      `json:"path"`
+	Line  string      `json:"line"`
+	Entry MemoryEntry `json:"entry"`
+}
+
+// MemoryRemember appends a note to the scope's MEMORY.md ("/remember";
+// controller role). scope "" means project.
+func (c *Client) MemoryRemember(ctx context.Context, sessionID, text, scope string) (*MemoryRememberResult, error) {
+	params := map[string]any{"session_id": sessionID, "text": text}
+	if scope != "" {
+		params["scope"] = scope
+	}
+	var out MemoryRememberResult
+	if err := c.Do(ctx, "memory.remember", params, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}

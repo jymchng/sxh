@@ -3,6 +3,8 @@ package artifacts
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"fmt"
 	"io"
 	"os"
@@ -15,11 +17,12 @@ import (
 
 func newStore(t *testing.T, maxBytes int64) (*Store, *sqlite.Repos, string) {
 	t.Helper()
-	var b [6]byte
-	for i := range b {
-		b[i] = byte('a' + i)
+	var b [8]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		t.Fatal(err)
 	}
-	dsn := fmt.Sprintf("file:sxh_art_%s?mode=memory&cache=shared", string(b[:]))
+	// Unique per test: a constant name would share one database across tests.
+	dsn := fmt.Sprintf("file:sxh_art_%s?mode=memory&cache=shared", hex.EncodeToString(b[:]))
 	db, err := sqlite.Open(context.Background(), dsn, time.Second, 4)
 	if err != nil {
 		t.Fatal(err)
