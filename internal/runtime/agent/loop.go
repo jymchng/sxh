@@ -400,7 +400,11 @@ func (l *Loop) boundOutput(ctx context.Context, sessionID, output string) (strin
 	head := output[:cut]
 	if l.artifacts != nil {
 		if refRaw, err := l.artifacts.PutRef(ctx, sessionID, []byte(output), "text/plain"); err == nil {
-			return fmt.Sprintf("%s\n[full output stored as artifact %s]", head, refRaw), refRaw
+			var ref struct {
+				ID string `json:"id"`
+			}
+			_ = json.Unmarshal(refRaw, &ref)
+			return fmt.Sprintf("%s\n[output truncated: %d of %d bytes shown; full output stored as artifact %s]", head, len(head), len(output), ref.ID), refRaw
 		}
 	}
 	return head + "\n[output truncated]", nil
