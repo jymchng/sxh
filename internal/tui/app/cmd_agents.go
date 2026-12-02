@@ -3,7 +3,6 @@ package app
 import (
 	"errors"
 	"strings"
-	"sync"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -17,10 +16,11 @@ import (
 	"github.com/sxh-io/sxh/internal/tui/theme"
 )
 
-// Subagent glue (AGENT-*): /agents, the read-only view of a child's
-// transcript (Esc returns to the parent; typing sends the child a message
-// with session.send_message), and child approvals shown in the parent
-// through TUI-3's permission pane.
+// Subagent glue (AGENT-*): /agents, the view of a child's transcript
+// (what the user types there is user input to the child, a turn.submit on
+// the child session, per AGENT-08, MSG-17 and agents.md; /back or Esc on
+// an empty composer returns to the parent), and child approvals shown in
+// the parent through TUI-3's permission pane. /msg sends agent messages.
 
 // childViewState marks the conversation view as a child's transcript.
 type childViewState struct {
@@ -31,8 +31,6 @@ func childView(m *Model) *childViewState {
 	cv, _ := m.Ext("tui5.child").(*childViewState)
 	return cv
 }
-
-var submitOnce sync.Once
 
 func init() {
 	commands.Register(&commands.Command{
@@ -84,23 +82,18 @@ func init() {
 		}
 		return []string{m.th.Render(theme.Subtle, term.TruncateWith(txt+tail, w, g.Ellipsis))}
 	})
-	RegisterInitHook(func(m *Model) {
-		submitOnce.Do(func() {
-			prev := actionHandlers[keymap.ComposerSubmit]
-			RegisterActionHandler(keymap.ComposerSubmit, func(m *Model, key string) tea.Cmd {
-				if childView(m) == nil {
-					if prev != nil {
-						return prev(m, key)
-					}
-					return m.compResult(m.comp.Do(string(keymap.ComposerSubmit)))
-				}
-				r := m.comp.Do(string(keymap.ComposerSubmit))
-				if r.Submit == nil || r.Submit.Command != "" {
-					return m.compResult(r)
-				}
-				return m.messageChild(r.Submit.Text)
-			})
-		})
+	commands.Register(&commands.Command{
+		Name: "back", Description: "Return from a subagent's view to its parent",
+		// Only meaningful in a child's view: kept out of the slash menu.
+		Hidden: true,
+		Run: func(h commands.Host, args string) tea.Cmd {
+			m := h.(host).m
+			if childView(m) == nil {
+				m.toasts.Show("/back works in a subagent's view", m.now, 3*time.Second)
+				return nil
+			}
+			return m.returnToParent()
+		},
 	})
 }
 
@@ -167,9 +160,6 @@ func (m *Model) viewChild(childID string) tea.Cmd {
 		m.SetExt("tui5.child", cv)
 		m.dlg.Push(&childMarker{m: m})
 		m.comp.SetPlaceholder("Message @" + cv.typ + "…")
-		if !m.gate(string(daemonlink.GateMessaging)) {
-			m.comp.SetPlaceholder("read only · messaging a subagent needs sxhd messaging")
-		}
 		return nil
 	})
 }
@@ -202,20 +192,14 @@ func (d *childMarker) HandleKey(env dialogs.Env, msg tea.KeyPressMsg) (bool, tea
 func (d *childMarker) Sync(env dialogs.Env, ch state.Change) tea.Cmd { return nil }
 func (d *childMarker) View(env dialogs.Env, w, h int) []string       { return nil }
 func (d *childMarker) Height(env dialogs.Env, w int) int             { return 0 }
-func (d *childMarker) Escape() tea.Cmd                               { return d.m.returnToParent() }
 
-// messageChild sends the composer text to the viewed child.
-func (m *Model) messageChild(text string) tea.Cmd {
-	cv := childView(m)
-	text = strings.TrimRight(text, "\n")
-	if strings.TrimSpace(text) == "" {
-		return nil
+// Escape returns to the parent when the composer is empty (AGENT-08);
+// otherwise Esc does what it does in any conversation.
+func (d *childMarker) Escape() (bool, tea.Cmd) {
+	if !d.m.comp.Empty() {
+		return false, nil
 	}
-	if !m.gate(string(daemonlink.GateMessaging)) {
-		m.comp.SetValue(text)
-		return m.unavailable("messaging a subagent", string(daemonlink.GateMessaging))
-	}
-	return m.sendMessage(cv.childID, "@"+cv.typ, text)
+	return true, d.m.returnToParent()
 }
 
 // sendMessage sends text to a session (session.send_message, MSG-*).

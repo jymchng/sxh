@@ -261,11 +261,14 @@ func (m *Model) escape() tea.Cmd {
 	}
 	if d := m.dlg.TopAt(dialogs.Panel); d != nil {
 		// A panel may own its Esc (a subagent view returns to its parent).
-		if e, ok := d.(interface{ Escape() tea.Cmd }); ok {
-			return e.Escape()
+		if e, ok := d.(interface{ Escape() (bool, tea.Cmd) }); ok {
+			if handled, cmd := e.Escape(); handled {
+				return cmd
+			}
+		} else {
+			m.dlg.Remove(d.ID())
+			return nil
 		}
-		m.dlg.Remove(d.ID())
-		return nil
 	}
 	if m.verbose {
 		m.verbose = false

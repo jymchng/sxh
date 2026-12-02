@@ -206,11 +206,11 @@ func TestTUI5GoldenNotices(t *testing.T) {
 	tui5Golden(t, "notices", func(f *fixture) {
 		backgroundShell(f)
 		noticeTurn(f, "turn-2", "[monitor mon_1 \"ticker events\"] 3 new stdout lines:\ntick 1 of 5\ntick 2 of 5\ntick 3 of 5\n\n(This is an automatic monitor event, not a message from the user.)",
-			map[string]string{"source": "monitor", "kind": "monitor_event", "monitor_id": "mon_1"}, 4)
+			map[string]string{"source": "monitor", "trigger": "monitor_event", "monitor_id": "mon_1"}, 4)
 		completeTurn(f, "turn-2")
 		f.emit(f.ev("process.exited", map[string]any{"process_id": "prc_1", "reason": "exited", "exit_code": 0, "duration_ms": 20000}))
 		noticeTurn(f, "turn-3", "[background process prc_1 \"make slow\"] exited with code 0 after 20s.\n(This is an automatic notice, not a message from the user.)",
-			map[string]string{"source": "system", "kind": "process_exit", "process_id": "prc_1"}, 5)
+			map[string]string{"source": "system", "trigger": "process_exit", "process_id": "prc_1"}, 5)
 		completeTurn(f, "turn-3")
 		f.m.s.Background().NoteUserStop("mon_1")
 		f.emit(f.ev("monitor.ended", map[string]any{"monitor_id": "mon_1", "reason": "stopped", "state": "stopped"}))
@@ -572,12 +572,13 @@ func TestTUI5AgentPanelSelectAndStop(t *testing.T) {
 	}
 }
 
-func TestTUI5ChildViewMessageAndReturn(t *testing.T) {
+// TestTUI5ChildViewInputAndReturn: typing in a child's view is user
+// input to the child (turn.submit on the child session, AGENT-08,
+// MSG-17); Esc with text does not leave; /back and Esc on an empty
+// composer return to the parent with its draft.
+func TestTUI5ChildViewInputAndReturn(t *testing.T) {
 	f := tui5Fixture(t)
-	f.route(router{
-		"session.send_message": ok(map[string]any{"message_id": "msg_1", "outcome": "queued", "queued_messages": 1}),
-		"session.tree":         ok(map[string]any{"root": map[string]any{"session_id": "ses-1"}}),
-	})
+	f.route(router{"session.tree": ok(map[string]any{"root": map[string]any{"session_id": "ses-1"}})})
 	f.send(tea.WindowSizeMsg{Width: 120, Height: 40})
 	subagents(f)
 	f.typeText("draft for main")
@@ -587,17 +588,22 @@ func TestTUI5ChildViewMessageAndReturn(t *testing.T) {
 	if f.m.s.ID() != "ses-c1" || childView(f.m) == nil {
 		t.Fatalf("not viewing the child: %s", f.m.s.ID())
 	}
-	f.has("400 lines", "Viewing Explore", "subagent of calc-mod", "esc to return")
+	f.has("400 lines", "Viewing Explore", "subagent of calc-mod", "esc to return", "Message @Explore")
 	f.typeText("also report the line count of short.txt")
 	f.key("enter")
-	p := f.lastCall("session.send_message")
-	if p["to_session_id"] != "ses-c1" || p["text"] != "also report the line count of short.txt" {
-		t.Fatalf("send_message %+v", p)
+	sub := f.link.CallsTo("turn.submit")
+	if len(sub) != 1 || sub[0].Args[0] != "ses-c1" || sub[0].Args[1] != "also report the line count of short.txt" {
+		t.Fatalf("turn.submit %+v", sub)
 	}
-	if len(f.link.CallsTo("turn.submit")) != 0 {
-		t.Fatal("a child message became a turn")
+	if len(f.link.CallsTo("session.send_message")) != 0 {
+		t.Fatal("user input to a child became an agent message")
 	}
-	f.has("queued")
+	f.typeText("half")
+	f.key("esc")
+	if f.m.s.ID() != "ses-c1" {
+		t.Fatal("esc with text in the composer left the child's view")
+	}
+	f.m.comp.SetValue("")
 	f.key("esc")
 	if f.m.s.ID() != "ses-1" || childView(f.m) != nil {
 		t.Fatalf("esc did not return to the parent: %s", f.m.s.ID())
@@ -606,6 +612,13 @@ func TestTUI5ChildViewMessageAndReturn(t *testing.T) {
 		t.Fatalf("parent draft lost: %q", f.m.comp.Value())
 	}
 	f.has("Inspect long file boundaries")
+	// /back does the same.
+	f.run(f.m.viewChild("ses-c1"), 0)
+	f.typeText("/back")
+	f.key("enter")
+	if f.m.s.ID() != "ses-1" {
+		t.Fatalf("/back did not return: %s", f.m.s.ID())
+	}
 }
 
 func TestTUI5MessageRefused(t *testing.T) {
@@ -745,7 +758,7 @@ func TestTUI5DaemonRestart(t *testing.T) {
 	// A queued monitor turn the restart dequeued shows nothing.
 	q := f.ev("turn.cancelled", map[string]any{"turn_id": "turn-q", "error": "dequeued"})
 	q.Turn = &state.Turn{ID: "turn-q", SessionID: "ses-1", Status: state.TurnCancelled, Input: "[monitor mon_1 \"ticker events\"] 2 new stdout lines",
-		Metadata: map[string]string{"source": "monitor", "kind": "monitor_event"}}
+		Metadata: map[string]string{"source": "monitor", "trigger": "monitor_event"}}
 	f.emit(q)
 	f.lacks("[monitor mon_1")
 	// The next user turn carries the held notices as one context item.
