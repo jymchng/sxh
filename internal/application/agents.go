@@ -165,6 +165,9 @@ func (m *AgentsModule) Init(s *Services) error {
 	} {
 		s.OnEvent(typ, m.mirrorAttention)
 	}
+	for _, typ := range decisionEvents {
+		s.Events().RegisterCommitHook(typ, m.stampDecider)
+	}
 	s.OnEvent(event.UsageRecorded, m.onUsage)
 	s.OnEvent(event.SessionArchived, m.onArchived)
 
@@ -219,13 +222,20 @@ func (m *AgentsModule) Close(ctx context.Context) error {
 // ---- lineage ----
 
 func (m *AgentsModule) lineageOf(ctx context.Context, sessionID string) (lineageInfo, bool) {
+	return m.lineageWith(ctx, m.s.db.SQL(), sessionID)
+}
+
+// lineageWith is lineageOf reading a cache miss through r (a commit hook
+// passes its transaction so it never waits for a pool connection while
+// holding the write lock).
+func (m *AgentsModule) lineageWith(ctx context.Context, r sqlite.Runner, sessionID string) (lineageInfo, bool) {
 	m.mu.Lock()
 	li, ok := m.lineage[sessionID]
 	m.mu.Unlock()
 	if ok {
 		return li, true
 	}
-	sess, err := m.s.repos.Sessions.GetTx(ctx, m.s.db.SQL(), sessionID)
+	sess, err := m.s.repos.Sessions.GetTx(ctx, r, sessionID)
 	if err != nil {
 		return lineageInfo{}, false
 	}
@@ -242,7 +252,11 @@ func (m *AgentsModule) lineageOf(ctx context.Context, sessionID string) (lineage
 // subagentParent returns the parent of a subagent session ("" for any
 // other session).
 func (m *AgentsModule) subagentParent(ctx context.Context, sessionID string) string {
-	li, ok := m.lineageOf(ctx, sessionID)
+	return m.subagentParentWith(ctx, m.s.db.SQL(), sessionID)
+}
+
+func (m *AgentsModule) subagentParentWith(ctx context.Context, r sqlite.Runner, sessionID string) string {
+	li, ok := m.lineageWith(ctx, r, sessionID)
 	if !ok || li.kind != session.KindSubagent {
 		return ""
 	}
@@ -252,10 +266,15 @@ func (m *AgentsModule) subagentParent(ctx context.Context, sessionID string) str
 // ancestors lists the subagent ancestors of a session, nearest first
 // (forks and primaries end the chain: only subagent links count).
 func (m *AgentsModule) ancestors(ctx context.Context, sessionID string) []string {
+	return m.ancestorsWith(ctx, m.s.db.SQL(), sessionID)
+}
+
+// ancestorsWith is ancestors reading uncached sessions through r.
+func (m *AgentsModule) ancestorsWith(ctx context.Context, r sqlite.Runner, sessionID string) []string {
 	var out []string
 	seen := map[string]bool{sessionID: true}
 	for cur := sessionID; ; {
-		p := m.subagentParent(ctx, cur)
+		p := m.subagentParentWith(ctx, r, cur)
 		if p == "" || seen[p] || len(out) > 64 {
 			return out
 		}
@@ -1003,8 +1022,8 @@ func (m *AgentsModule) Cancel(ctx context.Context, childID string) (cancelled bo
 
 // resolveAttachment grants a client attached to an ancestor (through
 // kind=subagent links only) the same role on a subagent descendant. The
-// highest role found up the chain wins. A direct attachment on the
-// child is consulted first by the core and takes precedence.
+// highest role found up the chain wins; AttachmentFor then applies the
+// stronger of this and the client's direct attachment on the child.
 func (m *AgentsModule) resolveAttachment(ctx context.Context, sessionID, clientID string) *attachment.Attachment {
 	if clientID == "" {
 		return nil
@@ -1059,6 +1078,9 @@ func (m *AgentsModule) mirrorAttention(ctx context.Context, env events.Envelope)
 		payload["state"] = "requested"
 	} else {
 		payload["state"] = "resolved"
+		if v, ok := p[DecidedFromKey].(string); ok && v != "" {
+			payload[DecidedFromKey] = v
+		}
 	}
 	via := env.SessionID
 	for _, a := range anc {

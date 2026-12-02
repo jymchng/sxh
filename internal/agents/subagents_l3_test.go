@@ -295,8 +295,10 @@ func TestAgentCancelIsHumanStop(t *testing.T) {
 }
 
 // A child's approval is mirrored into the parent as subagent.attention,
-// and a client attached only to the parent as approver decides it; a
-// parent observer cannot.
+// and a client attached only to the parent as approver decides it. A
+// parent observer or controller is denied (approver required), and an
+// approver of an unrelated session or an unattached client is
+// unauthorized.
 func TestChildApprovalMirroredAndApprovedFromParent(t *testing.T) {
 	h := start(t)
 	shell, _ := json.Marshal(map[string]any{"command": "echo from-child"})
@@ -310,6 +312,18 @@ func TestChildApprovalMirroredAndApprovedFromParent(t *testing.T) {
 	sid := h.session("p", "approver")
 	observer := h.d.Client(t, client.Options{ClientID: "watcher"})
 	if _, err := observer.SessionAttach(h.ctx, sid, "observer"); err != nil {
+		t.Fatal(err)
+	}
+	driver := h.d.Client(t, client.Options{ClientID: "driver"})
+	if _, err := driver.SessionAttach(h.ctx, sid, "controller"); err != nil {
+		t.Fatal(err)
+	}
+	outsider := h.d.Client(t, client.Options{ClientID: "outsider"})
+	other, err := outsider.SessionCreate(h.ctx, "other", h.ws, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := outsider.SessionAttach(h.ctx, other["id"].(string), "approver"); err != nil {
 		t.Fatal(err)
 	}
 	tid := h.submit(sid, "go")
@@ -342,21 +356,37 @@ func TestChildApprovalMirroredAndApprovedFromParent(t *testing.T) {
 		}
 	}
 	apID := att["approval_id"].(string)
-	if _, err := observer.Approve(h.ctx, apID, ""); err == nil {
-		t.Fatal("a parent observer approved a child approval")
+	if _, err := observer.Approve(h.ctx, apID, ""); rpcCode(err) != -32004 {
+		t.Fatalf("a parent observer approved a child approval: %v", err)
+	}
+	if _, err := driver.Approve(h.ctx, apID, ""); rpcCode(err) != -32004 {
+		t.Fatalf("a parent controller approved a child approval: %v", err)
+	}
+	if _, err := driver.Deny(h.ctx, apID, ""); rpcCode(err) != -32004 {
+		t.Fatalf("a parent controller denied a child approval: %v", err)
+	}
+	if _, err := outsider.Approve(h.ctx, apID, ""); rpcCode(err) != -32000 {
+		t.Fatalf("an unrelated session's approver approved a child approval: %v", err)
 	}
 	stranger := h.d.Client(t, client.Options{ClientID: "stranger"})
-	if _, err := stranger.Approve(h.ctx, apID, ""); err == nil {
-		t.Fatal("an unattached client approved a child approval")
+	if _, err := stranger.Approve(h.ctx, apID, ""); rpcCode(err) != -32000 {
+		t.Fatalf("an unattached client approved a child approval: %v", err)
+	}
+	// None of the refused calls touched the approval.
+	if n := len(h.events(child, "permission.approved")) + len(h.events(child, "permission.denied")); n != 0 {
+		t.Fatalf("refused decisions left %d decision events", n)
 	}
 	if _, err := h.c.Approve(h.ctx, apID, "ok"); err != nil {
 		t.Fatalf("parent approver: %v", err)
 	}
 	h.waitTurn(sid, tid, "COMPLETED")
+	if v := h.decidedFrom(child, "permission.approved"); v != sid {
+		t.Fatalf("decided_from_session_id = %q, want %s", v, sid)
+	}
 	h.eventually("resolved mirror", func() bool {
 		for _, e := range h.events(sid, "subagent.attention") {
 			if p := payload(e); p["state"] == "resolved" && p["approval_id"] == apID {
-				return true
+				return p["decided_from_session_id"] == sid
 			}
 		}
 		return false
@@ -581,5 +611,61 @@ func TestDefinitionDisallowedToolsAndWarnings(t *testing.T) {
 	if hasTool(creq, "execute_shell") || !hasTool(creq, "read_file") || !hasTool(creq, "send_message") ||
 		!strings.Contains(creq.System, "SAFE PROMPT") {
 		t.Fatalf("child tools %v", toolNames(creq))
+	}
+}
+
+// agent.definitions.list, the TUI's agents picker: an observer of a
+// session lists its workspace's definitions sorted by name; a user
+// definition shadows the built-in of the same name; a file that does not
+// parse is a diagnostic, not an error; the files are read on every call
+// (no restart needed); a missing or unknown session is an error.
+func TestDefinitionsListPicker(t *testing.T) {
+	h := start(t)
+	sid := h.session("p", "controller")
+	watcher := h.d.Client(t, client.Options{ClientID: "picker"})
+	if _, err := watcher.SessionAttach(h.ctx, sid, "observer"); err != nil {
+		t.Fatal(err)
+	}
+	writeDef(t, h.userDir, "general-purpose", "My general agent.", "", "MINE")
+	writeDef(t, h.userDir, "zeta", "Last by name.", "read_file", "Z")
+	if err := os.WriteFile(filepath.Join(h.userDir, "broken.md"), []byte("no frontmatter here\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	defs, err := watcher.AgentDefinitions(h.ctx, sid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := []string{}
+	for _, d := range defs.Definitions {
+		got = append(got, d.Name+"/"+d.Source)
+	}
+	if !slices.Equal(got, []string{"general-purpose/user", "zeta/user"}) {
+		t.Fatalf("definitions %v", got)
+	}
+	if len(defs.Shadowed) != 1 || defs.Shadowed[0].Name != "general-purpose" || defs.Shadowed[0].Source != "builtin" {
+		t.Fatalf("shadowed %+v", defs.Shadowed)
+	}
+	if len(defs.Diagnostics) != 1 || filepath.Base(defs.Diagnostics[0].Path) != "broken.md" || defs.Diagnostics[0].Reason == "" {
+		t.Fatalf("diagnostics %+v", defs.Diagnostics)
+	}
+	if z := defs.Definitions[1]; z.Description != "Last by name." || !slices.Equal(z.Tools, []string{"read_file"}) || z.Path == "" {
+		t.Fatalf("zeta %+v", z)
+	}
+
+	writeDef(t, h.userDir, "alpha", "Added later.", "", "A")
+	defs, err = watcher.AgentDefinitions(h.ctx, sid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(defs.Definitions) != 3 || defs.Definitions[0].Name != "alpha" {
+		t.Fatalf("after adding a file: %+v", defs.Definitions)
+	}
+
+	if _, err := watcher.AgentDefinitions(h.ctx, ""); rpcCode(err) != -32602 {
+		t.Fatalf("missing session_id: %v", err)
+	}
+	if _, err := watcher.AgentDefinitions(h.ctx, "ses_does_not_exist"); rpcCode(err) != -32001 {
+		t.Fatalf("unknown session: %v", err)
 	}
 }

@@ -541,15 +541,21 @@ func (s *Services) AttachmentFor(ctx context.Context, sessionID, clientID string
 	if err != nil {
 		return nil, err
 	}
+	var direct *attachment.Attachment
 	for _, a := range atts {
 		if a.ClientID == clientID {
-			return a, nil
+			direct = a
+			break
 		}
 	}
-	// No direct attachment: registered resolvers may derive one (see
-	// RegisterAttachmentResolver).
-	if a := s.resolveAttachment(ctx, sessionID, clientID); a != nil {
+	// Registered resolvers may derive an attachment (see
+	// RegisterAttachmentResolver); the stronger of the two applies, so a
+	// weak direct attachment never hides a stronger derived one.
+	if a := s.resolveAttachment(ctx, sessionID, clientID); a != nil && (direct == nil || a.Role.Level() > direct.Role.Level()) {
 		return a, nil
+	}
+	if direct != nil {
+		return direct, nil
 	}
 	return nil, ErrNotFound
 }

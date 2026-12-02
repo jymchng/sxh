@@ -13,9 +13,10 @@ import (
 // authorization only and is never persisted.
 type AttachmentResolver func(ctx context.Context, sessionID, clientID string) *attachment.Attachment
 
-// RegisterAttachmentResolver adds a fallback consulted by AttachmentFor
-// after the direct lookup found nothing. Resolvers run in registration
-// order; the first non-nil result wins. Call it from Module.Init.
+// RegisterAttachmentResolver adds a resolver consulted by AttachmentFor.
+// Resolvers run in registration order; the first non-nil result is the
+// derived attachment, and AttachmentFor returns the stronger of it and
+// the client's direct attachment. Call it from Module.Init.
 func (s *Services) RegisterAttachmentResolver(r AttachmentResolver) {
 	if r == nil {
 		return

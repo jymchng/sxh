@@ -9,7 +9,8 @@ changes is updated here in the same commit.
 
 Capability strings (`runtime.capabilities.features`): `subagents`,
 `background_agents`, `agent_definitions`, `session_tree`, `session_overview`,
-`global_events`. Messaging is in [`messaging.md`](messaging.md).
+`global_events`, `hub_child_decisions` (§3.3). Messaging is in
+[`messaging.md`](messaging.md).
 
 ## 1. Model
 
@@ -213,25 +214,69 @@ unauthorized/denied (no controller attachment on the child or any ancestor).
 ### 3.3 Authorization on child sessions (attachment inheritance)
 
 A client attached to a session holds the **same role on every subagent
-descendant** of that session. Inheritance follows `parent_session_id` links of
-`kind = "subagent"` sessions only (forks are independent sessions and inherit
-nothing). It is a fallback: a client's own attachment on the descendant is used
-when it has one; otherwise the highest role it holds on any ancestor in the
-chain applies.
+descendant** of that session, at any depth. Inheritance follows
+`parent_session_id` links of `kind = "subagent"` sessions only: forks and
+primary sessions end the chain (a fork is independent and inherits nothing;
+the origin of a fork has no rights on it), and siblings get nothing from each
+other. The role that applies on a descendant is the **strongest** of the
+client's own attachment there and its attachments on the ancestors in the
+chain, so a weak direct attachment (for example an observer attachment made to
+watch a child) never hides a stronger role on an ancestor. This applies to
+every session-scoped method (attachment column of the table in
+[protocol.md](../protocol.md#authorization)).
 
-Consequences:
+**Child decisions** (capability `hub_child_decisions`): a client attached to
+the root decides any descendant's prompt with the ordinary methods, without
+attaching to the descendant. Use the ids from `subagent.attention`:
 
-- `permission.approve` / `permission.deny` with a **child's** approval id are
-  authorized against the child session, and a client attached to the parent as
-  approver passes. The decision is recorded on the child's approval; the
-  `resolved_by` is the client.
-- A client attached to the parent as observer or controller cannot approve a
-  child approval (denied: approver role required).
-- A client with no attachment in the chain is unauthorized.
+- `permission.approve` / `permission.deny` with the child's `approval_id`:
+  approver required (a controller or observer of the parent is denied, -32004).
+- `interaction.answer` / `interaction.cancel` with the child's
+  `interaction_id`: controller for a question, approver for a plan.
+- A client with no attachment in the chain is unauthorized (-32000).
+
+The decision is recorded on the descendant's approval or interaction
+(`resolved_by` / `answered_by` is the client). When the role came from an
+ancestor, the durable decision event in the descendant's log
+(`permission.approved`, `permission.denied`, `interaction.answered`,
+`interaction.cancelled`) carries **`decided_from_session_id`**, the ancestor
+whose attachment authorized it, committed atomically with the decision; the
+daemon also logs it. The `subagent.attention` `resolved` mirror in each
+ancestor copies the field. It is absent when the client was attached to the
+descendant itself with at least the role used, and on system resolutions
+(expiry, cancellation by a turn ending).
 
 ### 3.4 `agent.definitions.list`
 
-Returns the definitions the session's `task` tool can select (§5).
+Returns the definitions the session's `task` tool can select (§5): the
+source for a client's agents picker and `@agent` mentions.
+
+- Params: `{session_id}` (required). The session only selects the workspace
+  (and so whether project definitions are read, §5); no attachment is needed.
+- Result: `{definitions[], shadowed[], diagnostics[], workspace_trusted,
+  project_skipped}`.
+  - `definitions`: the effective definitions, one per name, sorted by name.
+    Entry: `{name, description, tools?, disallowed_tools?, model?,
+    permission_mode?, color?, source: project|user|builtin, path?,
+    warnings?}`. The system prompt is never returned. The built-in
+    `general-purpose` is always present unless a file of the same name
+    shadows it.
+  - `shadowed`: definitions hidden by a higher-precedence one of the same
+    name (same entry shape).
+  - `diagnostics`: `{path, reason}` for each file that did not load (parse
+    error, missing `name` or `description`, too large, duplicate name in one
+    directory, a project file whose real path leaves the workspace). A
+    broken file never fails the call.
+  - `workspace_trusted`: whether project files were read.
+    `project_skipped: true` means the workspace is untrusted and project
+    agent files exist that were not read; a client can offer trust.
+- The files are read on every call, so edits show up without a restart. The
+  `task` tool description is rebuilt from the same discovery when the
+  session's tools are assembled.
+- Errors: `-32602` without `session_id`; `-32001` for an unknown session.
+- SDK: `Client.AgentDefinitions(ctx, sessionID)`.
+- Tests: `internal/agents/subagents_l3_test.go` `TestDefinitionsListPicker`,
+  `TestDefinitionsTrustedVsUntrusted`.
 
 ### 3.5 `session.overview`
 
@@ -315,6 +360,18 @@ Guarantees and limits:
 - SDK: `Client.SubscribeAll(ctx, kinds, buffer)` returns a `GlobalStream`
   (`C`, `Next`, `Err`, `Done`, `Close`).
 
+### 3.7 `session.snapshot` fields
+
+The agents module contributes to `session.snapshot` (see
+[history.md](history.md#sessionsnapshot)):
+
+- `queued_messages`: the session's undelivered message count (always present).
+- `children`: the session's subagent subtree as `session.tree` nodes (§3.1),
+  present only when the session has spawned subagents.
+- `subagent_run`: for a subagent session, its run `{parent_session_id,
+  parent_call_id, description, subagent_type, background, status, run,
+  stopped_by}`; absent for other sessions.
+
 ## 4. Events
 
 Durable unless marked ephemeral. All are written to the **parent** session's
@@ -325,7 +382,7 @@ log.
 | `subagent.started` | `{child_session_id, call_id, turn_id, child_turn_id?, description, subagent_type, background, model, depth, run, source}` |
 | `subagent.progress` (ephemeral) | `{child_session_id, activity, tool?, phase?, tokens?}` |
 | `subagent.completed` | `{child_session_id, call_id, child_turn_id, status, result_preview, error?, usage?, background, duration_ms, run}` |
-| `subagent.attention` | `{child_session_id, event, kind, state, approval_id?, interaction_id?, interaction_kind?, tool?, summary?, via_session_id?}` |
+| `subagent.attention` | `{child_session_id, event, kind, state, approval_id?, interaction_id?, interaction_kind?, tool?, summary?, via_session_id?, decided_from_session_id?}` |
 
 - `subagent.started.turn_id` is the parent turn that spawned the child;
   `child_turn_id` is the child's turn (present for a resumed run; the spawn's
@@ -345,7 +402,9 @@ log.
   ancestor, so a client subscribed only to the root can prompt and answer.
   `kind` is `approval` or `interaction`; `state` is `requested` or `resolved`;
   `event` is the child event type mirrored (`permission.requested`,
-  `permission.approved`, `interaction.requested`, …).
+  `permission.approved`, `interaction.requested`, …). A `resolved` mirror
+  carries `decided_from_session_id` when the decision was authorized through
+  an ancestor (§3.3).
   `child_session_id` is the session that needs the answer (the id to use with
   `permission.approve`); `via_session_id` is the direct child of the receiving
   session through which it was reached, when that differs. The mirror is

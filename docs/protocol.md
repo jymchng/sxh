@@ -80,6 +80,19 @@ session resolved from the params with at least the listed role.
 | `turn.steer` | — | controller (session of `turn_id`) |
 | `session.compact/rewind/unrewind/side_query/side_query.cancel` | — | controller (`session_id`) |
 | `session.fork` | controller | controller (`session_id`, the source) |
+| `session.tree/overview/messages/peers`, `agent.definitions.list` ([agents](protocol/agents.md), [messaging](protocol/messaging.md)) | — | — (reads) |
+| `events.subscribe_all/unsubscribe_all` | — | — (reads; streaming connection required) |
+| `agent.cancel` | — | controller (`session_id`, a subagent session) |
+| `session.send_message` | — | controller on `from_session_id` when given (and, when the recipient is not addressable from it, also on `to_session_id`), else on `to_session_id` |
+
+**Subagent descendants** (`hub_child_decisions`): an attachment on a session
+also counts on its `kind = subagent` descendants at any depth (forks and
+primaries end the chain), and the strongest of the client's direct and
+ancestor attachments applies. So `permission.approve/deny` and
+`interaction.answer/cancel` accept a descendant's approval or interaction from
+an approver or controller of an ancestor, with the role listed above; the
+durable decision event then carries `decided_from_session_id` (the ancestor).
+See [agents.md §3.3](protocol/agents.md#33-authorization-on-child-sessions-attachment-inheritance).
 
 Without `auth.tokens` (default, local trust) every connection is admin
 at the transport level; attachments are still required for mutations.

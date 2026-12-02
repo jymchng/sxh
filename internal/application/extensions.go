@@ -72,6 +72,12 @@ func (s *Services) RunInSession(ctx context.Context, sessionID string, fn func(c
 	if _, err := s.SessionGet(ctx, sessionID); err != nil {
 		return nil, err
 	}
+	// fn runs on the actor's context: carry the request's caller identity
+	// so commit hooks and services see who acts.
+	if c, ok := CallerFrom(ctx); ok {
+		inner := fn
+		fn = func(actx context.Context) (any, error) { return inner(WithCaller(actx, c)) }
+	}
 	return s.askActor(ctx, sessionID, funcCommand{fn: fn})
 }
 
