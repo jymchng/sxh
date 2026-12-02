@@ -8,6 +8,7 @@ import (
 
 	"github.com/sxh-io/sxh/internal/tui/commands"
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
+	"github.com/sxh-io/sxh/internal/tui/dialogs"
 	"github.com/sxh-io/sxh/internal/tui/dialogs/kit"
 	mcpdlg "github.com/sxh-io/sxh/internal/tui/dialogs/mcp"
 	"github.com/sxh-io/sxh/internal/tui/state"
@@ -66,14 +67,7 @@ func (m *Model) mcpDialog() *mcpdlg.Dialog {
 func (m *Model) mcpCommand(f []string) tea.Cmd {
 	const usage = "Usage: /mcp [reconnect|enable|disable <name>]"
 	if len(f) == 0 {
-		return call(m, "mcp.list", map[string]any{"session_id": m.sid()}, func(m *Model, l mcpdlg.List, err error) tea.Cmd {
-			if err != nil {
-				return m.failed("mcp.list", err)
-			}
-			d := mcpdlg.New(l)
-			d.Baseline(m.s.Ext(kit.ExtRevKey))
-			return m.Push(d)
-		})
+		return extOpen(m, "mcp.list", mcpdlg.New)
 	}
 	if len(f) != 2 {
 		m.toast(usage, 5*time.Second)
@@ -162,13 +156,39 @@ func (m *Model) mcpIntent(msg tea.Msg) tea.Cmd {
 // mcpReload reads mcp.list into the open dialog and shows flash (the
 // outcome of the action that led here).
 func (m *Model) mcpReload(flash string, tok theme.Token) tea.Cmd {
-	return call(m, "mcp.list", map[string]any{"session_id": m.sid()}, func(m *Model, l mcpdlg.List, err error) tea.Cmd {
-		d := m.mcpDialog()
-		if d == nil {
+	return extReload[mcpdlg.List, *mcpdlg.Dialog](m, mcpdlg.ID, "mcp.list", flash, tok)
+}
+
+// extDialog is an extension dialog over one list result L.
+type extDialog[L any] interface {
+	dialogs.Dialog
+	Baseline(v any)
+	Set(l L)
+	Flash(text string, tok theme.Token)
+}
+
+// extOpen reads a session's extension list and opens its dialog.
+func extOpen[L any, D extDialog[L]](m *Model, method string, mk func(L) D) tea.Cmd {
+	return call(m, method, map[string]any{"session_id": m.sid()}, func(m *Model, l L, err error) tea.Cmd {
+		if err != nil {
+			return m.failed(method, err)
+		}
+		d := mk(l)
+		d.Baseline(m.s.Ext(kit.ExtRevKey))
+		return m.Push(d)
+	})
+}
+
+// extReload reads the list again into the open dialog id and shows flash
+// (the outcome of the action that led here); a failed read is shown too.
+func extReload[L any, D extDialog[L]](m *Model, id, method, flash string, tok theme.Token) tea.Cmd {
+	return call(m, method, map[string]any{"session_id": m.sid()}, func(m *Model, l L, err error) tea.Cmd {
+		d, ok := m.dlg.Get(id).(D)
+		if !ok {
 			return nil
 		}
 		if err != nil {
-			d.Flash("mcp.list failed: "+err.Error(), theme.Error)
+			d.Flash(method+" failed: "+err.Error(), theme.Error)
 			return nil
 		}
 		d.Set(l)

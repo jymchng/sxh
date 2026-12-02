@@ -73,6 +73,8 @@ type Browser struct {
 	Detail func(env dialogs.Env, w int, key string) (doc Doc, ok bool)
 	// Choose handles an action other than BackValue.
 	Choose func(key string, o dialogs.Option) tea.Cmd
+	// DocOnly panes have no list: leaving the detail closes the pane.
+	DocOnly bool
 	// Changed is called when the Ext value under Watch changes.
 	Watch   string
 	Changed func() tea.Cmd
@@ -201,8 +203,7 @@ func (b *Browser) docAction(d Doc, a keymap.Action, key string) tea.Cmd {
 		}
 		o := d.Actions[b.act]
 		if o.Value == BackValue {
-			b.open = ""
-			return nil
+			return b.leave()
 		}
 		if b.Choose == nil {
 			return nil
@@ -241,9 +242,18 @@ func (b *Browser) docAction(d Doc, a keymap.Action, key string) tea.Cmd {
 		}
 		return choose()
 	case keymap.SelectCancel, keymap.AppEscape:
-		b.open = ""
+		return b.leave()
 	}
 	b.docOff = max(b.docOff, 0)
+	return nil
+}
+
+// leave returns from the detail to the list (or closes a DocOnly pane).
+func (b *Browser) leave() tea.Cmd {
+	if b.DocOnly {
+		return dialogs.Close(b.PaneID, "")
+	}
+	b.open = ""
 	return nil
 }
 
@@ -282,6 +292,8 @@ func (b *Browser) Baseline(v any) { b.last = v }
 
 func (b *Browser) hint(w int, detail bool) string {
 	switch {
+	case detail && b.DocOnly:
+		return "↑/↓ to scroll · Esc to close"
 	case detail && w < 50:
 		return "Enter select · Esc back"
 	case detail:
