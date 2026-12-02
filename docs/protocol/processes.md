@@ -1,0 +1,281 @@
+# Protocol: background processes, monitors and `tool.background`
+
+Area BE-E1. Background processes and monitors are **owned by the daemon**,
+not by a client: they keep running when every client detaches or exits,
+every attached client sees the same records, and the records, logs and
+end states survive a daemon restart.
+
+Feature strings (`runtime.capabilities.features`):
+
+| Feature | Meaning |
+|---|---|
+| `processes` | `process.*` methods and events, `execute_shell` `run_in_background` |
+| `process_logs` | `process.logs` paging, `process.output` live events |
+| `tool_background` | `tool.background` promotes a running `execute_shell` call |
+| `process_exit_trigger` | an agent-started process that exits starts (or queues) a model turn |
+| `monitors` | `monitor.*` methods and events, the `monitor` / `monitor_stop` tools |
+| `monitor_filters` | the monitor `pattern` line filter (no turn without a match) |
+
+## Records
+
+`Process`:
+
+```
+{
+  id: "prc_…", session_id, turn_id?, call_id?,   // turn/call that started it (agent)
+  name?, command, cwd,
+  started_by: "agent" | "user" | "monitor",
+  pid,
+  status: "running" | "exited" | "killed" | "lost",
+  exit_code?,            // absent while running and for lost; 128+N when ended by signal N
+  signal?,               // "TERM", "KILL", … when ended by a signal
+  detail?,               // "stop requested", "daemon_shutdown", "daemon restart", "monitor stopped", …
+  notify_on_exit,        // the exit becomes a model turn (process-exit trigger)
+  promoted?,             // a foreground execute_shell call moved to the background
+  output_bytes,          // total output bytes so far = the log's next offset
+  log_path,              // daemon-local path of the log file
+  runtime_ms,            // now − started_at while running, ended_at − started_at after
+  started_at, ended_at?
+}
+```
+
+Status meanings: `exited` ended on its own (any exit code); `killed`
+ended after a stop request (user, agent, monitor end, daemon shutdown:
+see `detail`); `lost` was running when the daemon went away without a
+graceful shutdown (crash, `kill -9`) and was found on the next start. The
+TUI shows `lost` as *interrupted*.
+
+`Monitor`:
+
+```
+{
+  id: "mon_…", session_id, turn_id?, process_id,
+  command?,              // set for a command-based monitor (it owns its process)
+  description, pattern?, // pattern: RE2 filter on stdout lines
+  deadline_at?,
+  state: "active" | "ended" | "failed" | "stopped" | "expired",
+  end_reason?: "stream_ended" | "script_failed" | "stopped" | "expired" | "lost" | "failed" | "daemon_shutdown",
+  end_detail?,
+  fired_count,           // monitor.event deliveries
+  line_count,            // stdout lines that passed the filter
+  created_at, ended_at?
+}
+```
+
+## Methods
+
+| Method | Params | Result | Role |
+|---|---|---|---|
+| `process.start` | `{session_id, command, name?, cwd?, notify_on_exit?}` | `Process` | controller (`session_id`) |
+| `process.list` | `{session_id?, status?, limit?}` | `{processes: [Process]}` newest first | read |
+| `process.get` | `{process_id}` | `Process` | read |
+| `process.logs` | `{process_id, offset?, tail_lines?, max_bytes?}` | `{process_id, chunk, offset, next_offset, end, truncated, eof}` | read |
+| `process.stop` | `{process_id, signal?}` | `Process` | controller (session of `process_id`) |
+| `tool.background` | `{session_id, call_id}` | `Process` | controller (`session_id`) |
+| `monitor.list` | `{session_id?, state?, limit?}` | `{monitors: [Monitor]}` newest first | read |
+| `monitor.get` | `{monitor_id}` | `Monitor` | read |
+| `monitor.stop` | `{monitor_id}` | `Monitor` | controller (session of `monitor_id`) |
+
+- `process.start`: `cwd` is relative to the session workspace (default
+  the workspace root) and must stay inside it. The child runs
+  `/bin/sh -c <command>` in its own process group with the daemon's
+  environment. `notify_on_exit` defaults to `false` for user-started
+  processes. Limits: 16 running per session, 64 per daemon
+  (`processes.max_per_session`, `processes.max_running`); over the limit
+  → -32002 conflict.
+- `process.list` without `session_id` lists every session. `status`
+  filters (`running`, `exited`, `killed`, `lost`); `limit` defaults to 200.
+- `process.logs` reads the combined stdout+stderr log in arrival order.
+  Offsets are **byte offsets of the process's whole output** and stay
+  valid after a restart. `offset` (default 0) reads forward;
+  `tail_lines` (> 0) returns the last N lines instead. `max_bytes`
+  defaults to 64 KiB (max 1 MiB). The log is a ring capped at
+  `processes.log_cap_bytes` (8 MiB): when older output was dropped,
+  `offset` in the result is greater than the requested offset and
+  `truncated` is true. `end` is the total bytes written so far; `eof` is
+  true when the process has ended and the chunk reaches `end`. Page with
+  `next_offset`. `chunk` is text: invalid UTF-8 is replaced with U+FFFD
+  and a multi-byte character is never split across chunks.
+- `process.stop` sends `signal` (default `TERM`; also `INT`, `HUP`,
+  `QUIT`, `KILL`, `USR1`, `USR2`, names or numbers) to the **process
+  group**, then `SIGKILL` to the group after `processes.stop_grace` (5s)
+  if any member is still alive. It waits for the end (bounded) and
+  returns the record (`status: "killed"`). Stopping an ended process
+  returns it unchanged. A stop by a user of an agent-started process
+  holds a notice for the agent (see *Notices*).
+- `tool.background` promotes the **running** `execute_shell` call
+  `call_id` of the session to a managed process without restarting it
+  (Ctrl+B). The tool call returns to the model at once with
+  `moved to the background as process <id>` and the output so far; the
+  turn continues. The process log starts at the command's first byte of
+  output. Errors: -32001 when no shell call `call_id` is running in the
+  session (finished, or not a shell call), -32002 when the command is
+  finishing. The call id comes from `tool.execution.started`
+  `{call_id, tool: "execute_shell"}`. Durable `process.started` carries
+  `promoted: true, via: "tool.background"`.
+- `monitor.stop` ends an active monitor (`state: "stopped"`); a
+  command-based monitor's process is stopped too. No model turn is spent
+  on it; a notice is held for the agent. Stopping an ended monitor
+  returns it unchanged.
+
+Errors: -32001 unknown id, -32602 invalid params (bad signal, negative
+offset, cwd outside the workspace), -32002 conflict (limit reached,
+command already finished), -32004 denied (role).
+
+## Events
+
+| Event | Kind | Payload |
+|---|---|---|
+| `process.started` | durable | `{process_id, session_id, command, cwd, pid, started_by, notify_on_exit, name?, turn_id?, call_id?, promoted?, via?, output_bytes?}` |
+| `process.exited` | durable | `{process_id, session_id, reason: "exited" \| "killed" \| "lost", exit_code?, signal?, detail?, duration_ms?, output_bytes, name?}` |
+| `process.output` | ephemeral | `{process_id, stream: "stdout" \| "stderr", offset, chunk}` (≤ 8 KiB per event; `offset` is the log offset of `chunk`) |
+| `monitor.started` | durable | `{monitor_id, session_id, process_id, description, command?, pattern?, deadline_at?, turn_id?}` |
+| `monitor.event` | durable | `{monitor_id, session_id, process_id, lines: [string], truncated: N, fired_count}` (`truncated` = lines beyond the per-event cap, shown as `+N lines`) |
+| `monitor.ended` | durable | `{monitor_id, session_id, process_id, reason, state, fired_count, line_count, detail?, exit_code?}` |
+
+`process.output` is droppable; a client that missed chunks re-reads the
+log with `process.logs` from the last offset it has.
+
+## Agent tools
+
+All tools act only on processes and monitors of the calling session.
+
+| Tool | Input | Effects |
+|---|---|---|
+| `execute_shell` | `{command, run_in_background?: bool}` | shell |
+| `process_output` | `{process_id, tail_lines?: int (default 50, ≤ 1000), offset?: int}` | read |
+| `process_stop` | `{process_id}` | shell |
+| `monitor` | `{description, command? \| process_id?, pattern?, deadline_seconds?}` | shell |
+| `monitor_stop` | `{monitor_id}` | shell |
+
+- `execute_shell` with `run_in_background: true` starts a managed process
+  (started_by `agent`, `notify_on_exit: true`) and returns at once with
+  its id; the result `data` carries `{process_id, pid, backgrounded: true}`.
+  It is authorized exactly like a foreground `execute_shell` call.
+  The property is offered only when the daemon runs the process manager.
+- A promoted call (Ctrl+B or `processes.auto_background_after`) returns
+  `data: {process_id, backgrounded: true, auto}` with the output so far.
+- `monitor` either runs `command` as a new managed process owned by the
+  monitor (stopped when the monitor ends early) or watches the running
+  process `process_id` from now on. A command-based monitor is
+  authorized under the **`execute_shell` rules** for its command (the
+  approval request has `tool: "execute_shell"`, `operation: "monitor"`,
+  and a summary starting `Monitor: <description>`), so denying the shell
+  tool also denies monitor commands.
+- `deadline_seconds` defaults to 5 minutes and is clamped to 30 minutes
+  (`monitors.default_deadline`, `monitors.max_deadline`).
+
+## Delivery to the agent
+
+Automatic inputs are model turns submitted through the session queue
+(`EnqueueInput`): they start at once when the session is idle and are
+queued (`turn.queued`) behind a running turn. Their `Turn.source` and
+`metadata` identify them; the input text ends with
+`(This is an automatic … not a message from the user.)`.
+
+| Trigger | `source` | `metadata.kind` | other metadata |
+|---|---|---|---|
+| monitor line batch | `monitor` | `monitor_event` | `monitor_id`, `process_id` |
+| monitor end (stream ended, script failed, expired) | `monitor` | `monitor_ended` | `monitor_id`, `process_id` |
+| agent-started process exited | `system` | `process_exit` | `process_id` |
+
+- **Monitor batching**: stdout lines that arrive within a 1 s window
+  (`monitors.batch_window`) form one `monitor.event` and one input; at
+  most 200 lines (`monitors.max_lines`) are quoted, the rest are counted
+  (`truncated`, and `[+N lines not shown …]` in the input) and stay in
+  the process log. Lines are cut at 2000 bytes. While a monitor's
+  previous input still waits in the queue, new lines accumulate instead
+  of queueing another turn.
+- **Line filter** (`pattern`): lines that do not match are only logged;
+  they never form an event and never start a turn.
+- **stdout only**: only stdout lines are delivered. stderr goes to the
+  process log (visible with `process.logs` / `process_output`) but is
+  never delivered, because progress noise and warnings on stderr would
+  otherwise each cost a model turn; a script that wants a line delivered
+  prints it to stdout.
+- **End states**: `stream_ended` (exit 0) and `script_failed` (non-zero
+  exit or signal; the input names the exit code and points at the log)
+  and `expired` (`Monitor expired after <t> with N events delivered. …
+  Re-arm it if you still need the watch.`) are delivered with any
+  pending lines and start a turn. `stopped` (user or agent) starts no
+  turn. `failed` means the session could not take the input (archived or
+  paused).
+- **Process exit trigger**: when a process with `notify_on_exit` (every
+  agent-started process) **exits on its own**, the agent gets
+  `[background process <id> "<name>"] exited with code N after <t>.`
+  plus the command and the last 20 lines of output. A process stopped
+  by the agent or a user produces no turn.
+
+## Notices (never a turn)
+
+Some facts must reach the agent but must not cost a model turn. They are
+stored durably and delivered as **additional context** (a `context`
+item, `source: "procs"`) of the session's **next user-initiated turn**
+(`source: "user"`), each exactly once:
+
+- a user stopped an agent-started process (`process.stop`) or any
+  monitor (`monitor.stop`);
+- graceful daemon shutdown stopped agent-started processes and active
+  monitors;
+- crash recovery found processes and monitors lost;
+- automatic inputs (monitor, schedule, process-exit and goal
+  continuation turns) that were still queued when the daemon stopped.
+
+## Daemon restart and shutdown
+
+**A daemon restart never starts a model turn.**
+
+- **Graceful shutdown** (SIGTERM, `runtime.shutdown`), default policy
+  `processes.shutdown: "stop"`: every managed process group gets
+  `SIGTERM`, then `SIGKILL` after the grace period; each is recorded
+  `killed` with `detail: "daemon_shutdown"` (`process.exited`). Active
+  monitors end with `reason: "daemon_shutdown"` (`state: "failed"`). No
+  exit turn is started; notices are held.
+- With `processes.shutdown: "leave"` the process groups keep running
+  after the daemon exits; their records stay `running` until the next
+  start, which treats them like a crash (below).
+- **Crash recovery** (on every start): processes still recorded
+  `running` are marked `lost` (`process.exited {reason: "lost", detail:
+  "daemon restart"}`); when the recorded process group is still alive
+  and verifiably the one the daemon started (same pid **and** kernel
+  start time), it is killed (`detail` says so; `processes.keep_orphans:
+  true` leaves it alone). Active monitors end with `reason: "lost"`.
+  Monitors are **not re-armed** after a restart, command-based or not.
+  One notice per session is held.
+- Queued automatic turns (sources `monitor`, `schedule`, and `system`
+  process-exit / goal continuations) are removed from the queue on
+  start (`turn.cancelled`, error `dequeued`) and their text is held as a
+  notice instead.
+- Logs are kept in `<data_dir>/procs/<process_id>.log` (plus a `.base`
+  sidecar once the ring dropped data) and stay readable after the
+  restart.
+
+## Configuration
+
+```json
+{
+  "processes": {
+    "log_cap_bytes": 8388608,
+    "stop_grace": "5s",
+    "shutdown": "stop",
+    "keep_orphans": false,
+    "max_running": 64,
+    "max_per_session": 16,
+    "auto_background_after": "0s",
+    "exit_tail_lines": 20
+  },
+  "monitors": {
+    "default_deadline": "5m",
+    "max_deadline": "30m",
+    "batch_window": "1s",
+    "max_lines": 200,
+    "max_per_session": 16
+  }
+}
+```
+
+Zero values select the defaults shown. `processes.shutdown` is `stop`
+(default) or `leave`. `processes.auto_background_after` > 0 promotes a
+foreground `execute_shell` call that runs longer than that instead of
+waiting further; a value ≥ `tools.shell_timeout` promotes the call at
+its timeout instead of killing it.
