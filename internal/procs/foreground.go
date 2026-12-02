@@ -1,0 +1,282 @@
+package procs
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"syscall"
+	"time"
+
+	"github.com/sxh-io/sxh/internal/execution"
+)
+
+// ForegroundSpec describes a foreground shell execution (an
+// execute_shell tool call) run through the manager so that it can be
+// promoted to a managed background process while it runs.
+type ForegroundSpec struct {
+	SessionID string
+	TurnID    string
+	CallID    string
+	Command   string
+	Cwd       string
+	Env       []string
+	// Timeout kills the process group when it elapses (default 60s).
+	Timeout time.Duration
+	// MaxOutputBytes caps each buffered stream of the result (default
+	// 1 MiB). OnOutput still sees everything.
+	MaxOutputBytes int64
+	// OnOutput receives output chunks as they arrive (live tool.output).
+	// It must not block; p must not be retained.
+	OnOutput func(stream string, p []byte)
+	// AutoBackgroundAfter promotes the run to the background instead of
+	// waiting further once it has run this long; a value >= Timeout
+	// promotes it at the timeout instead of killing it. 0 disables.
+	AutoBackgroundAfter time.Duration
+}
+
+// ForegroundResult is the outcome of a foreground run.
+type ForegroundResult struct {
+	ExitCode int
+	Signal   string
+	Stdout   []byte
+	Stderr   []byte
+	Duration time.Duration
+	TimedOut bool
+	// Backgrounded is set when the run was promoted: the process keeps
+	// running as this managed process and Stdout/Stderr hold the output
+	// captured so far. ExitCode is meaningless then.
+	Backgrounded *Process
+	// Auto is true when the promotion came from AutoBackgroundAfter.
+	Auto bool
+}
+
+// fgState is the capture state of a foreground run. It is guarded by the
+// owning proc's mutex.
+type fgState struct {
+	limit    int64
+	stdout   []byte
+	stderr   []byte
+	onOutput func(string, []byte)
+	promoted chan struct{} // closed by Background
+	detached bool
+	code     int
+	signal   string
+}
+
+func (f *fgState) capture(stream string, b []byte) {
+	if f.detached {
+		return
+	}
+	dst := &f.stdout
+	if stream == "stderr" {
+		dst = &f.stderr
+	}
+	if room := f.limit - int64(len(*dst)); room > 0 {
+		if int64(len(b)) > room {
+			*dst = append(*dst, b[:room]...)
+		} else {
+			*dst = append(*dst, b...)
+		}
+	}
+	if f.onOutput != nil {
+		f.onOutput(stream, b)
+	}
+}
+
+func (f *fgState) finish(code int, signal string) { f.code, f.signal = code, signal }
+
+func fgKey(sessionID, callID string) string { return sessionID + "\x00" + callID }
+
+// RunForeground runs a shell command and waits for it. The run ends in
+// one of four ways: the process exits; the timeout elapses (the process
+// group is killed, TimedOut); ctx is cancelled (the group is killed and
+// ctx.Err() returned); or the run is promoted to the background by
+// Background or AutoBackgroundAfter (Backgrounded is set and the process
+// keeps running under the manager).
+func (m *Manager) RunForeground(ctx context.Context, spec ForegroundSpec) (ForegroundResult, error) {
+	if spec.Timeout <= 0 {
+		spec.Timeout = 60 * time.Second
+	}
+	if spec.MaxOutputBytes <= 0 {
+		spec.MaxOutputBytes = 1 << 20
+	}
+	ss := StartSpec{
+		SessionID: spec.SessionID, TurnID: spec.TurnID, CallID: spec.CallID,
+		Command: spec.Command, Cwd: spec.Cwd, Env: spec.Env, StartedBy: StartedByAgent,
+		NotifyOnExit: true,
+	}
+	if ss.SessionID == "" {
+		ss.SessionID = "-" // direct tool use outside a session: never promotable
+	}
+	if err := ss.validate(); err != nil {
+		return ForegroundResult{}, err
+	}
+	ss.SessionID = spec.SessionID
+	fg := &fgState{limit: spec.MaxOutputBytes, onOutput: spec.OnOutput, promoted: make(chan struct{})}
+	start := time.Now()
+	p, err := m.spawn(ss, fg, false, nil)
+	if err != nil {
+		return ForegroundResult{}, err
+	}
+	promotable := spec.SessionID != "" && spec.CallID != ""
+	if promotable {
+		key := fgKey(spec.SessionID, spec.CallID)
+		m.mu.Lock()
+		m.fg[key] = p
+		m.mu.Unlock()
+		defer func() {
+			m.mu.Lock()
+			if m.fg[key] == p {
+				delete(m.fg, key)
+			}
+			m.mu.Unlock()
+		}()
+	}
+
+	timeout := time.NewTimer(spec.Timeout)
+	defer timeout.Stop()
+	var auto <-chan time.Time
+	if promotable && spec.AutoBackgroundAfter > 0 && spec.AutoBackgroundAfter < spec.Timeout {
+		t := time.NewTimer(spec.AutoBackgroundAfter)
+		defer t.Stop()
+		auto = t.C
+	}
+	result := func() ForegroundResult {
+		p.mu.Lock()
+		defer p.mu.Unlock()
+		return ForegroundResult{
+			ExitCode: fg.code, Signal: fg.signal, Duration: time.Since(start),
+			Stdout: append([]byte(nil), fg.stdout...), Stderr: append([]byte(nil), fg.stderr...),
+		}
+	}
+	backgrounded := func(isAuto bool) ForegroundResult {
+		res := result()
+		p.mu.Lock()
+		rec := p.rec
+		p.mu.Unlock()
+		res.Backgrounded, res.Auto = &rec, isAuto
+		return res
+	}
+	// kill ends the group unless the run was promoted meanwhile.
+	kill := func() (promotedInstead bool) {
+		p.mu.Lock()
+		if p.managed {
+			p.mu.Unlock()
+			return true
+		}
+		pgid := p.rec.PGID
+		// Mark the run as ending so a late promotion is refused.
+		p.stopRequested = true
+		p.mu.Unlock()
+		_ = execution.SignalGroup(pgid, syscall.SIGKILL)
+		select {
+		case <-p.done:
+		case <-time.After(m.cfg.WaitDelay + shutdownExtraWait):
+		}
+		return false
+	}
+	isAuto := false
+	for {
+		select {
+		case <-p.done:
+			return result(), nil
+		case <-fg.promoted:
+			return backgrounded(isAuto), nil
+		case <-auto:
+			auto = nil
+			if _, err := m.promote(p, "auto_background"); err == nil {
+				isAuto = true
+			}
+		case <-timeout.C:
+			if promotable && spec.AutoBackgroundAfter >= spec.Timeout {
+				// Background instead of killing at the timeout.
+				if _, err := m.promote(p, "auto_background"); err == nil {
+					isAuto = true
+					continue // fg.promoted is closed: returns backgrounded
+				}
+			}
+			if kill() {
+				return backgrounded(isAuto), nil
+			}
+			res := result()
+			res.TimedOut = true
+			return res, nil
+		case <-ctx.Done():
+			// The caller's deadline (the tool executor's timeout) is the
+			// same timeout seen from outside: background instead of
+			// killing when configured to. A cancellation still kills.
+			if promotable && spec.AutoBackgroundAfter >= spec.Timeout && errors.Is(ctx.Err(), context.DeadlineExceeded) {
+				if _, err := m.promote(p, "auto_background"); err == nil {
+					return backgrounded(true), nil
+				}
+			}
+			if kill() {
+				return backgrounded(isAuto), nil
+			}
+			return result(), ctx.Err()
+		}
+	}
+}
+
+// Background promotes the running foreground execution of the given tool
+// call to a managed background process (durable process.started with
+// promoted=true). The tool call returns early; output keeps flowing into
+// the process log, which starts at the beginning of the command's output.
+func (m *Manager) Background(ctx context.Context, sessionID, callID string) (*Process, error) {
+	if sessionID == "" || callID == "" {
+		return nil, fmt.Errorf("%w: session_id and call_id are required", ErrInvalid)
+	}
+	m.mu.Lock()
+	p := m.fg[fgKey(sessionID, callID)]
+	m.mu.Unlock()
+	if p == nil {
+		return nil, fmt.Errorf("%w: no running shell execution for call %s", ErrNotFound, callID)
+	}
+	if err := m.checkLimits(sessionID); err != nil {
+		return nil, err
+	}
+	_ = ctx
+	return m.promote(p, "tool.background")
+}
+
+// ForegroundCalls lists the call ids of the session's running foreground
+// shell executions (those tool.background can promote).
+func (m *Manager) ForegroundCalls(sessionID string) []string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var out []string
+	for _, p := range m.fg {
+		if p.rec.SessionID == sessionID {
+			out = append(out, p.rec.CallID)
+		}
+	}
+	return out
+}
+
+func (m *Manager) promote(p *proc, via string) (*Process, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	switch {
+	case p.managed:
+		rec := p.rec
+		return &rec, nil // already promoted: idempotent
+	case p.exited || p.stopRequested:
+		return nil, fmt.Errorf("%w: the command already finished", ErrConflict)
+	}
+	p.rec.Promoted = true
+	rec := p.rec
+	rec.OutputBytes = p.log.end()
+	payload := startedPayload(rec)
+	payload["via"] = via
+	payload["output_bytes"] = rec.OutputBytes
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	if err := m.deps.Store.InsertProcess(ctx, &rec, Event{Type: EventProcessStarted, Payload: payload}); err != nil {
+		p.rec.Promoted = false
+		return nil, fmt.Errorf("procs: record process: %w", err)
+	}
+	p.managed = true
+	p.fg.detached = true
+	close(p.fg.promoted)
+	return &rec, nil
+}

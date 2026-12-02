@@ -1,0 +1,114 @@
+package config
+
+import (
+	"fmt"
+	"time"
+)
+
+// Area configuration of background processes, monitors, schedules and
+// goals (BE-E1, docs/protocol/processes.md and schedules.md). Zero values
+// select the documented defaults.
+
+// Processes configures managed background processes.
+type Processes struct {
+	// LogCapBytes caps one process log on disk (default 8 MiB).
+	LogCapBytes int64 `json:"log_cap_bytes"`
+	// StopGrace is the time between SIGTERM and SIGKILL (default 5s).
+	StopGrace Duration `json:"stop_grace"`
+	// Shutdown is the graceful-shutdown policy: "stop" (default) stops
+	// every process group; "leave" leaves them running (the next start
+	// records them lost).
+	Shutdown string `json:"shutdown"`
+	// KeepOrphans leaves a surviving process group found at startup
+	// alone instead of killing it.
+	KeepOrphans bool `json:"keep_orphans"`
+	// MaxRunning caps running processes per daemon (default 64);
+	// MaxPerSession per session (default 16).
+	MaxRunning    int `json:"max_running"`
+	MaxPerSession int `json:"max_per_session"`
+	// AutoBackgroundAfter promotes a foreground execute_shell call that
+	// runs longer than this to the background (0 = off; >= the shell
+	// timeout = at the timeout instead of killing it).
+	AutoBackgroundAfter Duration `json:"auto_background_after"`
+	// ExitTailLines is the number of output lines in an exit notice
+	// (default 20).
+	ExitTailLines int `json:"exit_tail_lines"`
+}
+
+// Monitors configures monitors.
+type Monitors struct {
+	DefaultDeadline Duration `json:"default_deadline"` // default 5m
+	MaxDeadline     Duration `json:"max_deadline"`     // default 30m
+	BatchWindow     Duration `json:"batch_window"`     // default 1s
+	MaxLines        int      `json:"max_lines"`        // lines per event, default 200
+	MaxPerSession   int      `json:"max_per_session"`  // active monitors, default 16
+}
+
+// Schedules configures scheduled and loop turns.
+type Schedules struct {
+	Tick          Duration `json:"tick"`           // due check period, default 1s
+	MinInterval   Duration `json:"min_interval"`   // default 10s
+	DefaultExpiry Duration `json:"default_expiry"` // default 720h (30 days)
+	MaxPerSession int      `json:"max_per_session"`
+	MaxWakeup     Duration `json:"max_wakeup"` // default 24h
+}
+
+// Goals configures the /goal evaluator.
+type Goals struct {
+	// Provider and Model select the evaluator model; empty means the
+	// session's provider and model.
+	Provider      string   `json:"provider"`
+	Model         string   `json:"model"`
+	MaxIterations int      `json:"max_iterations"` // default 20 (at most 100)
+	EvalTimeout   Duration `json:"eval_timeout"`   // default 60s
+}
+
+func init() { RegisterValidator("processes", validateProcsArea) }
+
+func validateProcsArea(c *Config) error {
+	switch c.Processes.Shutdown {
+	case "", "stop", "leave":
+	default:
+		return fmt.Errorf("processes.shutdown must be stop or leave, got %q", c.Processes.Shutdown)
+	}
+	for name, v := range map[string]int64{
+		"processes.log_cap_bytes":   c.Processes.LogCapBytes,
+		"processes.max_running":     int64(c.Processes.MaxRunning),
+		"processes.max_per_session": int64(c.Processes.MaxPerSession),
+		"processes.exit_tail_lines": int64(c.Processes.ExitTailLines),
+		"monitors.max_lines":        int64(c.Monitors.MaxLines),
+		"monitors.max_per_session":  int64(c.Monitors.MaxPerSession),
+		"schedules.max_per_session": int64(c.Schedules.MaxPerSession),
+		"goals.max_iterations":      int64(c.Goals.MaxIterations),
+	} {
+		if v < 0 {
+			return fmt.Errorf("%s must not be negative", name)
+		}
+	}
+	if c.Goals.MaxIterations > 100 {
+		return fmt.Errorf("goals.max_iterations must be at most 100")
+	}
+	for name, d := range map[string]Duration{
+		"processes.stop_grace":            c.Processes.StopGrace,
+		"processes.auto_background_after": c.Processes.AutoBackgroundAfter,
+		"monitors.default_deadline":       c.Monitors.DefaultDeadline,
+		"monitors.max_deadline":           c.Monitors.MaxDeadline,
+		"monitors.batch_window":           c.Monitors.BatchWindow,
+		"schedules.tick":                  c.Schedules.Tick,
+		"schedules.min_interval":          c.Schedules.MinInterval,
+		"schedules.default_expiry":        c.Schedules.DefaultExpiry,
+		"schedules.max_wakeup":            c.Schedules.MaxWakeup,
+		"goals.eval_timeout":              c.Goals.EvalTimeout,
+	} {
+		if d.D() < 0 {
+			return fmt.Errorf("%s must not be negative", name)
+		}
+	}
+	if md, dd := c.Monitors.MaxDeadline.D(), c.Monitors.DefaultDeadline.D(); md > 0 && dd > md {
+		return fmt.Errorf("monitors.default_deadline (%s) exceeds monitors.max_deadline (%s)", dd, md)
+	}
+	if md := c.Monitors.MaxDeadline.D(); md == 0 && c.Monitors.DefaultDeadline.D() > 30*time.Minute {
+		return fmt.Errorf("monitors.default_deadline exceeds the default max_deadline (30m)")
+	}
+	return nil
+}

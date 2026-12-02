@@ -67,6 +67,11 @@ type Config struct {
 	Memory       Memory       `json:"memory"`
 	// Extensions configures the on-disk extension scopes (config/extensions.go).
 	Extensions Extensions `json:"extensions"`
+	// Background processes, monitors, schedules and goals (config/procs.go).
+	Processes Processes `json:"processes"`
+	Monitors  Monitors  `json:"monitors"`
+	Schedules Schedules `json:"schedules"`
+	Goals     Goals     `json:"goals"`
 }
 
 // Database configures the SQLite control-plane store.
