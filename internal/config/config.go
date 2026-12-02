@@ -65,6 +65,9 @@ type Config struct {
 	// History configures compaction, context accounting, file snapshots
 	// and tool-output tails (config/history.go).
 	History History `json:"history"`
+
+	Instructions Instructions `json:"instructions"`
+	Memory       Memory       `json:"memory"`
 }
 
 // Database configures the SQLite control-plane store.
