@@ -515,7 +515,12 @@ func (d *Tasks) View(env Env, w, h int) []string {
 		sub = "No tasks currently running"
 	}
 	body = append(body, "  "+th.Render(theme.Subtle, sub), "")
-	labelW := min(50, max(w-28, 12))
+	// The label column gives way to the widest status, down to 12 cells.
+	statusW := 0
+	for _, r := range rows {
+		statusW = max(statusW, term.Width(r.status))
+	}
+	labelW := min(50, max(w-9-statusW, 12))
 	for i, r := range rows {
 		marker := "  "
 		if i == d.sel {
@@ -539,7 +544,8 @@ func (d *Tasks) View(env Env, w, h int) []string {
 			if i == d.sel {
 				label = th.Render(theme.Suggestion, label)
 			}
-			body = append(body, "  "+marker+dot+label+"   "+th.Render(theme.Subtle, r.status))
+			status := term.TruncateWith(term.Sanitize(r.status, term.Inline), max(w-9-labelW, 1), g.Ellipsis)
+			body = append(body, "  "+marker+dot+label+"   "+th.Render(theme.Subtle, status))
 		}
 	}
 	hint := "Esc to close"

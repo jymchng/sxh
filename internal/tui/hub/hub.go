@@ -839,9 +839,13 @@ func (h *Hub) header(env dialogs.Env, w, hgt int) []string {
 	}
 	if h.o.CameFrom != "" && hgt >= 16 {
 		title := term.Sanitize(nonEmpty(h.o.CameFromTitle, h.o.CameFrom), term.Inline)
-		b := "left " + title + " — still running" + sep + "enter returns" + sep + "esc returns"
-		if h.o.Root {
-			b = "left " + title + " — still running" + sep + "enter returns"
+		b := "left " + title
+		if e := h.entries[h.o.CameFrom]; e != nil && groupOf(e, true) == GroupRunning {
+			b += " — still running"
+		}
+		b += sep + "enter returns"
+		if !h.o.Root {
+			b += sep + "esc returns"
 		}
 		lines = append(lines, th.Render(theme.Subtle, term.Truncate(b, w)))
 	}

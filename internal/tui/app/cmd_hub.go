@@ -508,7 +508,11 @@ func (m *Model) showSession(snap state.Snapshot) tea.Cmd {
 		m.s = state.New()
 		ch = m.s.Load(snap)
 		m.tr = newTranscript()
-		m.comp.SetValue("")
+		draft := ""
+		if p != nil {
+			draft = p.draft // the mirror is stale, the draft is not
+		}
+		m.comp.SetValue(draft)
 	}
 	delete(st.parked, snap.Session.ID)
 	m.s.SetConn(conn)

@@ -392,7 +392,7 @@ func (m *Model) promoteShell(key string) tea.Cmd {
 		return nil
 	}
 	if !m.gate(string(daemonlink.GateToolBackground)) {
-		return m.unavailable("moving commands to the background", string(daemonlink.GateToolBackground))
+		return m.unavailable("Backgrounding", string(daemonlink.GateToolBackground))
 	}
 	if !m.o.Role.CanSubmit() {
 		m.toasts.Show("backgrounding needs a controller role", m.now, 3*time.Second)

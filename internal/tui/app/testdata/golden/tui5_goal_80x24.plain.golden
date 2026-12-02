@@ -1,0 +1,24 @@
+▄▀▀▀ ▀▄ ▄▀ █     sxh v0.1.0 · sxhd v0.1.0
+ ▀▀▄   █   █▀▀▄  ~/src/calc
+▀▀▀  ▄▀ ▀▄ ▀  ▀
+
+
+❯ create notes.txt
+
+✻ Tailed for 12s · done 12:00 PM
+✔ Goal achieved (1m 1s · 1 turn)
+  the file notes.txt exists in the current directory
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────
+  Goal
+  1m 1s · 1 turn
+  ✔ Goal achieved
+    the file notes.txt exists in the current directory
+
+  /goal <condition> to set another goal · Esc to close

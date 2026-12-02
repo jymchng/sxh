@@ -42,8 +42,9 @@ func init() {
 	})
 	commands.Register(&commands.Command{
 		Name: "subtask", ArgHint: "<task>", Description: "Start a background subagent with a task",
-		Planned:  true,
-		Requires: "needs an sxhd method to start a subagent (BE-E2 starts them only from the task tool)",
+		Planned: true,
+		// BE-E2 starts subagents only from the task tool.
+		Requires: "needs an sxhd method to start subagents",
 	})
 	RegisterMsgHandler(func(msg tea.Msg) MsgHandler {
 		switch msg.(type) {
@@ -70,12 +71,18 @@ func init() {
 			return nil
 		}
 		g := m.g
+		// The hint stays visible; the description and parent shrink.
+		tail := " " + g.Sep + " esc to return"
 		txt := g.Message + " Viewing " + cv.typ
 		if cv.desc != "" {
 			txt += " " + g.Sep + " " + cv.desc
 		}
-		txt += " " + g.Sep + " subagent of " + cv.parentTitle + " " + g.Sep + " esc to return"
-		return []string{m.th.Render(theme.Subtle, term.TruncateWith(term.Sanitize(txt, term.Inline), w, g.Ellipsis))}
+		txt += " " + g.Sep + " subagent of " + cv.parentTitle
+		txt = term.Sanitize(txt, term.Inline)
+		if term.Width(txt)+term.Width(tail) > w && w > term.Width(tail)+12 {
+			txt = term.TruncateWith(txt, w-term.Width(tail), g.Ellipsis)
+		}
+		return []string{m.th.Render(theme.Subtle, term.TruncateWith(txt+tail, w, g.Ellipsis))}
 	})
 	RegisterInitHook(func(m *Model) {
 		submitOnce.Do(func() {

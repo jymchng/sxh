@@ -103,11 +103,12 @@ func (m *Model) loop(args string) tea.Cmd {
 				m.toasts.Show("/loop failed: "+rpcErrText(err), m.now, 6*time.Second)
 				return nil
 			}
-			txt := "Scheduled " + sc.ID + " (every " + anim.FormatElapsed(d)
+			// Short enough to fit the footer at 80 columns.
+			txt := "Scheduled " + sc.ID + " every " + anim.FormatElapsed(d)
 			if sc.NextRunAt != nil {
-				txt += ", next run " + anim.FormatClock(sc.NextRunAt.Local(), m.o.Clock24)
+				txt += " · next " + anim.FormatClock(sc.NextRunAt.Local(), m.o.Clock24)
 			}
-			m.toasts.Show(txt+") · /loop to manage", m.now, 6*time.Second)
+			m.toasts.Show(txt, m.now, 6*time.Second)
 			return nil
 		}
 	})

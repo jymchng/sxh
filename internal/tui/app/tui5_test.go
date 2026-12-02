@@ -1,0 +1,728 @@
+package app
+
+import (
+	"encoding/json"
+	"fmt"
+	"strings"
+	"testing"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+
+	"github.com/sxh-io/sxh/internal/tui/daemonlink"
+	"github.com/sxh-io/sxh/internal/tui/dialogs"
+	"github.com/sxh-io/sxh/internal/tui/hub"
+	"github.com/sxh-io/sxh/internal/tui/state"
+)
+
+// TUI-5: background work, subagents, the agent hub and messaging.
+
+// tui5Features are the BE-E1 and BE-E2 feature strings.
+var tui5Features = []string{
+	"processes", "process_logs", "tool_background", "monitors", "schedules", "goals",
+	"subagents", "background_agents", "agent_definitions", "session_tree", "session_overview",
+	"messaging", "turn_steer", "turn_queue", "permission_grants",
+}
+
+var tui5Methods = []string{"session.peers", "session.archive", "agent.cancel", "turn.steer"}
+
+// tui5Fixture is a fixture whose daemon advertises the given features
+// (all TUI-5 features when none are given).
+func tui5Fixture(t *testing.T, features ...string) *fixture {
+	t.Helper()
+	f := newFixture(t, daemonlink.RoleApprover)
+	methods := tui5Methods
+	if features == nil {
+		features = tui5Features
+	} else if len(features) == 1 && features[0] == "none" {
+		features, methods = nil, nil
+	}
+	base := []string{"durable_events", "ephemeral_events", "replay", "replay_to_live", "multi_client", "approvals", "tools"}
+	f.m.o.Caps = daemonlink.CapabilitiesFrom("0.1.0", methods, append(base, features...))
+	f.link.Caps = f.m.o.Caps
+	return f
+}
+
+// router answers FakeLink.Call by method.
+type router map[string]func(params map[string]any) (any, error)
+
+func (f *fixture) route(r router) {
+	f.link.CallFn = func(method string, params any) (any, error) {
+		h, ok := r[method]
+		if !ok {
+			return nil, &daemonlink.RPCError{Method: method, Code: daemonlink.CodeMethodNotFound, Message: "method not found: " + method}
+		}
+		p, _ := params.(map[string]any)
+		return h(p)
+	}
+}
+
+func ok(v any) func(map[string]any) (any, error) {
+	return func(map[string]any) (any, error) { return v, nil }
+}
+
+func (f *fixture) lastCall(method string) map[string]any {
+	f.t.Helper()
+	cs := f.link.CallsTo(method)
+	if len(cs) == 0 {
+		f.t.Fatalf("no %s call; calls: %+v", method, f.link.Calls())
+	}
+	p, _ := cs[len(cs)-1].Args[0].(map[string]any)
+	return p
+}
+
+func (f *fixture) has(want ...string) {
+	f.t.Helper()
+	s := f.screen()
+	for _, w := range want {
+		if !strings.Contains(s, w) {
+			f.t.Fatalf("screen lacks %q:\n%s", w, s)
+		}
+	}
+}
+
+func (f *fixture) lacks(text string) {
+	f.t.Helper()
+	if s := f.screen(); strings.Contains(s, text) {
+		f.t.Fatalf("screen shows %q:\n%s", text, s)
+	}
+}
+
+// startTurn starts turn id with a user prompt.
+func startTurn(f *fixture, id, text string, seq int64) {
+	start := f.clock.Now()
+	st := f.ev("turn.started", map[string]any{"turn_id": id})
+	st.Turn = &state.Turn{ID: id, SessionID: "ses-1", Input: text, Status: state.TurnRunning, StartedAt: &start, CreatedAt: start}
+	user := f.ev("message.created", map[string]any{"item_id": id + "-u", "turn_id": id, "type": state.ItemUser})
+	user.Item = item(id+"-u", id, state.ItemUser, seq, map[string]any{"text": text})
+	f.emit(st, user)
+}
+
+func toolCall(f *fixture, turn, itemID, callID, name string, args map[string]any, seq int64) {
+	call := f.ev("message.created", map[string]any{"item_id": itemID, "turn_id": turn, "type": state.ItemToolCall})
+	call.Item = item(itemID, turn, state.ItemToolCall, seq, map[string]any{"call_id": callID, "name": name, "arguments": args})
+	f.emit(call)
+}
+
+func toolResult(f *fixture, turn, itemID, callID, out string, data map[string]any, seq int64) {
+	res := f.ev("message.created", map[string]any{"item_id": itemID, "turn_id": turn, "type": state.ItemToolResult})
+	content := map[string]any{"call_id": callID, "output": map[string]any{"output": out, "is_error": false}}
+	if data != nil {
+		content["data"] = data
+	}
+	res.Item = item(itemID, turn, state.ItemToolResult, seq, content)
+	f.emit(res)
+}
+
+func completeTurn(f *fixture, id string) {
+	end := f.clock.Now()
+	ev := f.ev("turn.completed", map[string]any{"turn_id": id})
+	start := end.Add(-12 * time.Second)
+	ev.Turn = &state.Turn{ID: id, SessionID: "ses-1", Status: state.TurnCompleted, StartedAt: &start, CompletedAt: &end, CreatedAt: start}
+	f.emit(ev)
+}
+
+// noticeTurn is a turn the daemon started by itself.
+func noticeTurn(f *fixture, id, text string, meta map[string]string, seq int64) {
+	start := f.clock.Now()
+	st := f.ev("turn.started", map[string]any{"turn_id": id})
+	st.Turn = &state.Turn{ID: id, SessionID: "ses-1", Input: text, Status: state.TurnRunning, StartedAt: &start, CreatedAt: start, Metadata: meta}
+	user := f.ev("message.created", map[string]any{"item_id": id + "-u", "turn_id": id, "type": state.ItemUser})
+	user.Item = item(id+"-u", id, state.ItemUser, seq, map[string]any{"text": text})
+	f.emit(st, user)
+}
+
+// backgroundShell: a turn that started `make slow` in the background and
+// a monitor on a ticker.
+func backgroundShell(f *fixture) {
+	startTurn(f, "turn-1", "Run make slow in the background and watch the ticker", 1)
+	toolCall(f, "turn-1", "it-2", "c1", "execute_shell", map[string]any{"command": "make slow", "run_in_background": true}, 2)
+	f.emit(f.ev("process.started", map[string]any{"process_id": "prc_1", "session_id": "ses-1", "command": "make slow", "call_id": "c1", "started_by": "agent", "pid": 4242}))
+	toolResult(f, "turn-1", "it-3", "c1", "started process prc_1", map[string]any{"process_id": "prc_1", "backgrounded": true}, 3)
+	f.emit(f.ev("monitor.started", map[string]any{"monitor_id": "mon_1", "session_id": "ses-1", "process_id": "prc_2", "description": "ticker events", "command": "bash tools/ticker.sh 40 6"}))
+	f.emit(f.ev("process.started", map[string]any{"process_id": "prc_2", "session_id": "ses-1", "command": "bash tools/ticker.sh 40 6", "started_by": "monitor"}))
+	f.emit(f.eph("process.output", map[string]any{"process_id": "prc_1", "offset": 0, "chunk": "building…\nstep 1 of 3\n"}))
+	f.advance(14 * time.Second)
+	completeTurn(f, "turn-1")
+}
+
+// subagents: a turn that started one background and one foreground child.
+func subagents(f *fixture) {
+	startTurn(f, "turn-1", "Use two Explore agents to inspect long.txt and list functions", 1)
+	toolCall(f, "turn-1", "it-2", "c1", "task", map[string]any{"description": "Inspect long file boundaries", "subagent_type": "Explore", "run_in_background": true, "prompt": "count the lines in long.txt"}, 2)
+	f.emit(f.ev("subagent.started", map[string]any{"child_session_id": "ses-c1", "call_id": "c1", "turn_id": "turn-1", "description": "Inspect long file boundaries", "subagent_type": "Explore", "background": true, "model": "gpt-6-luna", "depth": 1, "run": 1}))
+	toolResult(f, "turn-1", "it-3", "c1", "started", map[string]any{"child_session_id": "ses-c1", "status": "running", "background": true}, 3)
+	toolCall(f, "turn-1", "it-4", "c2", "task", map[string]any{"description": "List project functions", "subagent_type": "Explore"}, 4)
+	f.emit(f.ev("subagent.started", map[string]any{"child_session_id": "ses-c2", "call_id": "c2", "turn_id": "turn-1", "description": "List project functions", "subagent_type": "Explore", "background": false, "depth": 1, "run": 1}))
+	f.emit(f.eph("subagent.progress", map[string]any{"child_session_id": "ses-c2", "activity": "Searching calc.py for def", "tool": "search_text", "tokens": 1800}))
+	f.emit(f.eph("subagent.progress", map[string]any{"child_session_id": "ses-c1", "activity": "Reading long.txt", "tool": "read_file"}))
+	f.advance(9 * time.Second)
+}
+
+func tui5Golden(t *testing.T, name string, setup func(f *fixture)) {
+	t.Helper()
+	for _, sz := range goldenSizes {
+		t.Run(fmt.Sprintf("%dx%d", sz[0], sz[1]), func(t *testing.T) {
+			f := tui5Fixture(t)
+			f.send(tea.WindowSizeMsg{Width: sz[0], Height: sz[1]})
+			setup(f)
+			f.checkFrame()
+			golden(t, fmt.Sprintf("tui5_%s_%dx%d.plain", name, sz[0], sz[1]), f.screen()+"\n")
+		})
+	}
+}
+
+// ---- goldens ----
+
+func TestTUI5GoldenBackgroundShell(t *testing.T) {
+	tui5Golden(t, "bg-shell", backgroundShell)
+}
+
+func TestTUI5GoldenTasksPane(t *testing.T) {
+	tui5Golden(t, "tasks", func(f *fixture) {
+		backgroundShell(f)
+		subagents(f)
+		f.typeText("/tasks")
+		f.key("enter")
+	})
+}
+
+func TestTUI5GoldenTaskDetail(t *testing.T) {
+	tui5Golden(t, "task-detail", func(f *fixture) {
+		log := "building…\nstep 1 of 3\n"
+		f.route(router{"process.logs": ok(map[string]any{"process_id": "prc_1", "chunk": log, "offset": 0, "next_offset": len(log), "end": len(log)})})
+		backgroundShell(f)
+		f.typeText("/tasks")
+		f.key("enter")
+		f.key("enter")
+	})
+}
+
+func TestTUI5GoldenSubagents(t *testing.T) {
+	tui5Golden(t, "subagents", subagents)
+}
+
+func TestTUI5GoldenNotices(t *testing.T) {
+	tui5Golden(t, "notices", func(f *fixture) {
+		backgroundShell(f)
+		noticeTurn(f, "turn-2", "[monitor mon_1 \"ticker events\"] 3 new stdout lines:\ntick 1 of 5\ntick 2 of 5\ntick 3 of 5\n\n(This is an automatic monitor event, not a message from the user.)",
+			map[string]string{"source": "monitor", "kind": "monitor_event", "monitor_id": "mon_1"}, 4)
+		completeTurn(f, "turn-2")
+		f.emit(f.ev("process.exited", map[string]any{"process_id": "prc_1", "reason": "exited", "exit_code": 0, "duration_ms": 20000}))
+		noticeTurn(f, "turn-3", "[background process prc_1 \"make slow\"] exited with code 0 after 20s.\n(This is an automatic notice, not a message from the user.)",
+			map[string]string{"source": "system", "kind": "process_exit", "process_id": "prc_1"}, 5)
+		completeTurn(f, "turn-3")
+		f.m.s.Background().NoteUserStop("mon_1")
+		f.emit(f.ev("monitor.ended", map[string]any{"monitor_id": "mon_1", "reason": "stopped", "state": "stopped"}))
+		inb := f.ev("message.created", map[string]any{"item_id": "it-9", "turn_id": "turn-3", "type": state.ItemInbound})
+		inb.Item = item("it-9", "turn-3", state.ItemInbound, 6, map[string]any{"message_id": "msg_1", "from_label": "Explore", "relation": "child", "text": "long.txt has 400 lines; first and last lines are numbered."})
+		f.emit(inb)
+	})
+}
+
+func TestTUI5GoldenHub(t *testing.T) {
+	tui5Golden(t, "hub", func(f *fixture) {
+		f.route(router{"session.overview": ok(map[string]any{"sessions": hubEntries()})})
+		f.m.openHub(false)
+		f.advance(0)
+	})
+}
+
+func TestTUI5GoldenHubEmpty(t *testing.T) {
+	tui5Golden(t, "hub-empty", func(f *fixture) {
+		f.route(router{"session.overview": ok(map[string]any{"sessions": []any{}})})
+		f.m.openHub(true)
+		f.advance(0)
+	})
+}
+
+func TestTUI5GoldenHubPeek(t *testing.T) {
+	tui5Golden(t, "hub-peek", func(f *fixture) {
+		f.route(router{"session.overview": ok(map[string]any{"sessions": hubEntries()})})
+		f.link.AttachFn = func(id string, role daemonlink.Role) (state.Snapshot, error) {
+			return peekSnapshot(id), nil
+		}
+		f.m.openHub(false)
+		f.advance(0)
+		f.key("home")
+		f.key("down") // refactor parser, waiting for an approval
+		f.key("space")
+	})
+}
+
+func TestTUI5GoldenChildView(t *testing.T) {
+	tui5Golden(t, "child-view", func(f *fixture) {
+		subagents(f)
+		f.link.AttachFn = func(id string, role daemonlink.Role) (state.Snapshot, error) {
+			return childSnapshot(id), nil
+		}
+		f.run(f.m.viewChild("ses-c1"), 0)
+	})
+}
+
+func TestTUI5GoldenChildApproval(t *testing.T) {
+	tui5Golden(t, "child-approval", func(f *fixture) {
+		childApproval(f)
+	})
+}
+
+func TestTUI5GoldenAgentsPane(t *testing.T) {
+	tui5Golden(t, "agents", func(f *fixture) {
+		subagents(f)
+		f.route(agentsRouter())
+		f.typeText("/agents")
+		f.key("enter")
+	})
+}
+
+func TestTUI5GoldenLoopAndGoal(t *testing.T) {
+	tui5Golden(t, "loop", func(f *fixture) {
+		f.emit(f.ev("schedule.created", map[string]any{"schedule_id": "sch_1", "schedule": map[string]any{
+			"id": "sch_1", "prompt": "check the CI status and summarise failures", "interval_ms": 300000, "enabled": true, "run_count": 3,
+			"next_run_at": fixedNow.Add(4 * time.Minute)}}))
+		f.typeText("/loop")
+		f.key("enter")
+	})
+	tui5Golden(t, "goal", func(f *fixture) {
+		startTurn(f, "turn-1", "create notes.txt", 1)
+		f.emit(f.ev("goal.set", map[string]any{"condition": "the file notes.txt exists in the current directory"}))
+		completeTurn(f, "turn-1")
+		f.emit(f.ev("goal.achieved", map[string]any{"turn_id": "turn-1", "condition": "the file notes.txt exists in the current directory", "turns": 1, "duration_ms": 61000}))
+		f.typeText("/goal")
+		f.key("enter")
+	})
+}
+
+func TestTUI5GoldenPeers(t *testing.T) {
+	tui5Golden(t, "peers", func(f *fixture) {
+		f.route(router{"session.peers": ok(map[string]any{
+			"self":     map[string]any{"session_id": "ses-1", "name": "calc-mod"},
+			"children": []any{map[string]any{"session_id": "ses-c1", "name": "explore-1", "relation": "child", "status": "running", "queued_messages": 1}},
+			"peers":    []any{map[string]any{"session_id": "ses-9", "name": "docs-site", "relation": "peer", "status": "ACTIVE"}},
+		})})
+		f.typeText("/peers")
+		f.key("enter")
+	})
+}
+
+// ---- fixtures for the hub and children ----
+
+func hubEntries() []map[string]any {
+	ago := func(d time.Duration) string { return fixedNow.Add(-d).Format(time.RFC3339) }
+	return []map[string]any{
+		{"session_id": "ses-1", "name": "calc-mod", "status": "idle", "last_activity_at": ago(2 * time.Minute), "created_at": ago(time.Hour)},
+		{"session_id": "ses-2", "name": "refactor parser", "status": "needs_input", "needs_input": true, "pending_approvals": 1, "turn_id": "t-2",
+			"activity": "approve execute_shell: go test ./parser/...", "last_activity_at": ago(41 * time.Second), "created_at": ago(20 * time.Minute)},
+		{"session_id": "ses-3", "name": "docs sweep", "status": "running", "turn_id": "t-3", "activity": "Editing docs/protocol.md",
+			"children": 2, "children_running": 1, "last_activity_at": ago(time.Second), "created_at": ago(5 * time.Minute)},
+		{"session_id": "ses-4", "name": "flaky test hunt", "status": "failed", "activity": "provider error: rate limited",
+			"last_activity_at": ago(3 * time.Hour), "updated_at": ago(3 * time.Hour), "created_at": ago(4 * time.Hour)},
+		{"session_id": "ses-5", "name": "explore child", "kind": "subagent", "status": "running"},
+	}
+}
+
+func peekSnapshot(id string) state.Snapshot {
+	raw := map[string]any{"command": "go test ./parser/..."}
+	snap := state.Snapshot{Session: state.SessionInfo{ID: id, Name: "refactor parser", Status: "ACTIVE"}, Cursor: 9}
+	snap.Items = []state.Item{*item("p1", "t-2", state.ItemUser, 1, map[string]any{"text": "split the parser into lexer and parser files"}),
+		*item("p2", "t-2", state.ItemAssistant, 2, map[string]any{"text": "Split done. Running the parser tests now."})}
+	snap.Turns = []state.Turn{{ID: "t-2", SessionID: id, Status: state.TurnWaitingForApproval}}
+	in, _ := jsonRaw(raw)
+	snap.Approvals = []state.Approval{{ID: "ap-9", SessionID: id, TurnID: "t-2", Tool: "execute_shell", State: state.ApprovalPending, Input: in,
+		CreatedAt: fixedNow.Add(-41 * time.Second), ExpiresAt: fixedNow.Add(9 * time.Minute), Scopes: []string{"once", "session"}}}
+	return snap
+}
+
+func childSnapshot(id string) state.Snapshot {
+	return state.Snapshot{Session: state.SessionInfo{ID: id, Name: "Inspect long file boundaries", Status: "ACTIVE"}, Cursor: 4,
+		Items: []state.Item{*item("k1", "kt", state.ItemUser, 1, map[string]any{"text": "count the lines in long.txt and report the first and last line"}),
+			*item("k2", "kt", state.ItemAssistant, 2, map[string]any{"text": "400 lines. First: line number 1. Last: line number 400."})},
+		Turns: []state.Turn{{ID: "kt", SessionID: id, Status: state.TurnCompleted}}}
+}
+
+func childApproval(f *fixture) {
+	subagents(f)
+	in, _ := jsonRaw(map[string]any{"command": "wc -l long.txt"})
+	f.link.ApprovalFn = func(id string) (state.Approval, error) {
+		return state.Approval{ID: id, SessionID: "ses-c2", TurnID: "kt2", Tool: "execute_shell", State: state.ApprovalPending, Input: in,
+			ExpiresAt: fixedNow.Add(10 * time.Minute)}, nil
+	}
+	f.emit(f.ev("subagent.attention", map[string]any{"child_session_id": "ses-c2", "kind": "approval", "state": "requested", "approval_id": "ap-c", "tool": "execute_shell", "summary": "wc -l long.txt"}))
+}
+
+func agentsRouter() router {
+	return router{
+		"session.tree": ok(map[string]any{"root": map[string]any{"session_id": "ses-1", "children": []any{
+			map[string]any{"session_id": "ses-c1", "kind": "subagent", "status": "running", "subagent_type": "Explore", "description": "Inspect long file boundaries", "created_at": fixedNow.Add(-9 * time.Second), "background": true},
+			map[string]any{"session_id": "ses-c2", "kind": "subagent", "status": "running", "subagent_type": "Explore", "description": "List project functions", "pending_approvals": 1, "usage": map[string]any{"input_tokens": 1500, "output_tokens": 300}},
+		}}}),
+		"agent.definitions.list": ok(map[string]any{"definitions": []any{
+			map[string]any{"name": "Explore", "description": "Read-only search agent for broad sweeps", "source": "builtin"},
+			map[string]any{"name": "reviewer", "description": "Reviews diffs for bugs", "source": "project", "model": "gpt-6-luna"},
+		}, "diagnostics": []any{map[string]any{"path": ".sxh/agents/bad.md", "message": "missing description"}}}),
+	}
+}
+
+// ---- behaviour ----
+
+func TestTUI5FooterPillsAndFocus(t *testing.T) {
+	f := tui5Fixture(t)
+	f.route(router{"process.stop": ok(map[string]any{"id": "prc_1", "status": "killed"})})
+	backgroundShell(f)
+	f.has("2 background tasks", "↓ to manage", "Running in the background (↓ to manage)")
+	f.key("down")
+	if fc := f.m.focus(); fc == nil || fc.Pill != hub.PillTasks {
+		t.Fatalf("focus = %+v", fc)
+	}
+	f.has("enter to view tasks")
+	f.key("enter")
+	if _, ok := f.m.dlg.Get(dialogs.TasksID).(*dialogs.Tasks); !ok {
+		t.Fatal("enter on the tasks pill did not open /tasks")
+	}
+	f.has("Background", "2 background tasks", "make slow", "ticker events", "Earlier in this session (0)")
+	f.key("x")
+	if p := f.lastCall("process.stop"); p["process_id"] != "prc_1" {
+		t.Fatalf("process.stop %+v", p)
+	}
+	f.key("esc")
+	f.lacks("Earlier in this session")
+	// Focus, then typing returns to the composer.
+	f.key("down")
+	f.typeText("h")
+	if f.m.focus() != nil || f.m.comp.Value() != "h" {
+		t.Fatalf("typing did not return to the composer: %q", f.m.comp.Value())
+	}
+}
+
+func TestTUI5TasksDetailLogsAndMonitorStop(t *testing.T) {
+	f := tui5Fixture(t)
+	f.route(router{
+		"process.logs": func(p map[string]any) (any, error) {
+			if p["tail_lines"] != nil {
+				return map[string]any{"chunk": "line 900\nline 901\n", "offset": 9000, "next_offset": 9018, "end": 9018}, nil
+			}
+			return map[string]any{"chunk": "line 899\n", "offset": 8991, "next_offset": 9000, "end": 9018}, nil
+		},
+		"monitor.stop": ok(map[string]any{"id": "mon_1", "state": "stopped"}),
+	})
+	backgroundShell(f)
+	f.typeText("/tasks")
+	f.key("enter")
+	f.key("enter")
+	f.has("make slow", "shell", "Status:", "running", "Command:", "line 901", "Showing")
+	if p := f.lastCall("process.logs"); p["process_id"] != "prc_1" || p["tail_lines"] != 200 {
+		t.Fatalf("logs %+v", p)
+	}
+	// Scrolling past the page asks for the bytes before it.
+	for i := 0; i < 3; i++ {
+		f.key("pgup")
+	}
+	if p := f.lastCall("process.logs"); p["offset"] == nil {
+		t.Fatalf("no paging request: %+v", p)
+	}
+	f.key("left")
+	f.key("down")
+	f.key("x")
+	if p := f.lastCall("monitor.stop"); p["monitor_id"] != "mon_1" {
+		t.Fatalf("monitor.stop %+v", p)
+	}
+	if !f.m.s.Background().UserStopped("mon_1") {
+		t.Fatal("user stop not noted")
+	}
+}
+
+func TestTUI5TasksLogsGateClosed(t *testing.T) {
+	f := tui5Fixture(t, "processes", "monitors")
+	backgroundShell(f)
+	f.typeText("/tasks")
+	f.key("enter")
+	f.key("enter")
+	f.has("output needs sxhd process logs")
+	if len(f.link.CallsTo("process.logs")) != 0 {
+		t.Fatal("process.logs called with the gate closed")
+	}
+}
+
+func TestTUI5CommandsClosedGates(t *testing.T) {
+	f := tui5Fixture(t, "none")
+	// The slash menu lists each command dimmed with its reason; a typed
+	// command line toasts the reason and calls nothing.
+	for _, c := range []string{"/tasks", "/agents", "/loop", "/goal", "/peers", "/msg", "/stop-agents", "/subtask"} {
+		f.typeText(c)
+		f.has("needs")
+		f.m.comp.SetValue("")
+		f.typeText(c + " x y")
+		f.key("enter")
+		f.has(c[1:], "needs")
+		f.m.comp.SetValue("")
+	}
+	if len(f.link.Calls()) > 0 {
+		for _, c := range f.link.Calls() {
+			if strings.Contains(c.Method, ".") && c.Method != "session.attach" {
+				t.Fatalf("RPC %s with every gate closed", c.Method)
+			}
+		}
+	}
+}
+
+func TestTUI5SeedOnAttach(t *testing.T) {
+	f := tui5Fixture(t)
+	f.route(router{
+		"process.list":     ok(map[string]any{"processes": []any{map[string]any{"id": "prc_7", "command": "npm run dev", "status": "running", "started_at": fixedNow}}}),
+		"monitor.list":     ok(map[string]any{"monitors": []any{}}),
+		"schedule.list":    ok(map[string]any{"schedules": []any{}}),
+		"session.goal.get": ok(map[string]any{"goal": nil}),
+		"session.tree":     ok(map[string]any{"root": map[string]any{"session_id": "ses-1"}}),
+	})
+	f.run(f.m.Init(), 0)
+	f.has("1 shell")
+	for _, m := range []string{"process.list", "monitor.list", "schedule.list", "session.goal.get", "session.tree"} {
+		if p := f.lastCall(m); p["session_id"] != "ses-1" {
+			t.Fatalf("%s %+v", m, p)
+		}
+	}
+}
+
+func TestTUI5CtrlBPromotesShell(t *testing.T) {
+	f := tui5Fixture(t)
+	f.route(router{"tool.background": ok(map[string]any{"id": "prc_3", "status": "running", "promoted": true})})
+	runningShell(f)
+	f.key("ctrl+b")
+	if p := f.lastCall("tool.background"); p["call_id"] != "c9" || p["session_id"] != "ses-1" {
+		t.Fatalf("tool.background %+v", p)
+	}
+	// In tmux the prefix needs a second press.
+	g := tui5Fixture(t)
+	g.route(router{"tool.background": ok(map[string]any{"id": "prc_3"})})
+	g.m.o.Term.InTmux = true
+	runningShell(g)
+	g.key("ctrl+b")
+	if len(g.link.CallsTo("tool.background")) != 0 {
+		t.Fatal("one ctrl+b in tmux promoted")
+	}
+	g.has("ctrl+b again")
+	g.key("ctrl+b")
+	if len(g.link.CallsTo("tool.background")) != 1 {
+		t.Fatal("second ctrl+b did not promote")
+	}
+	// Gate closed.
+	h := tui5Fixture(t, "processes")
+	runningShell(h)
+	h.key("ctrl+b")
+	h.has("Backgrounding needs sxhd support (tool_background)")
+}
+
+func runningShell(f *fixture) {
+	startTurn(f, "turn-1", "run the slow build", 1)
+	toolCall(f, "turn-1", "it-2", "c9", "execute_shell", map[string]any{"command": "make slow"}, 2)
+	f.emit(f.ev("tool.execution.started", map[string]any{"call_id": "c9", "tool": "execute_shell", "turn_id": "turn-1"}))
+}
+
+func TestTUI5StopAllAgents(t *testing.T) {
+	f := tui5Fixture(t)
+	f.route(router{"agent.cancel": ok(map[string]any{"cancelled": true}), "session.tree": ok(map[string]any{"root": map[string]any{"session_id": "ses-1"}})})
+	subagents(f)
+	f.key("ctrl+x")
+	f.key("ctrl+k")
+	if len(f.link.CallsTo("agent.cancel")) != 0 {
+		t.Fatal("one ctrl+x ctrl+k stopped agents")
+	}
+	f.has("again to stop the turn and all agents")
+	f.key("ctrl+x")
+	f.key("ctrl+k")
+	if n := len(f.link.CallsTo("agent.cancel")); n != 2 {
+		t.Fatalf("agent.cancel calls = %d", n)
+	}
+	if len(f.link.CallsTo("turn.cancel")) != 1 {
+		t.Fatal("the running turn was not interrupted")
+	}
+	g := tui5Fixture(t)
+	g.route(router{"agent.cancel": ok(map[string]any{"cancelled": true}), "session.tree": ok(map[string]any{"root": map[string]any{"session_id": "ses-1"}})})
+	subagents(g)
+	g.typeText("/stop-agents")
+	g.key("enter")
+	if n := len(g.link.CallsTo("agent.cancel")); n != 2 {
+		t.Fatalf("/stop-agents cancel calls = %d", n)
+	}
+}
+
+func TestTUI5AgentPanelSelectAndStop(t *testing.T) {
+	f := tui5Fixture(t)
+	f.route(router{"agent.cancel": ok(map[string]any{"cancelled": true}), "session.tree": ok(map[string]any{"root": map[string]any{"session_id": "ses-1"}})})
+	f.send(tea.WindowSizeMsg{Width: 100, Height: 30})
+	subagents(f)
+	f.has("← 2 agents", "main", "Explore", "Reading long.txt", "Searching calc.py for def")
+	f.key("down")
+	if fc := f.m.focus(); fc == nil || fc.Pill != hub.PillAgents || fc.Row != 0 {
+		t.Fatalf("focus = %+v", fc)
+	}
+	f.has("↑/↓ to select")
+	f.key("down")
+	f.key("x")
+	if p := f.lastCall("agent.cancel"); p["session_id"] != "ses-c2" {
+		t.Fatalf("agent.cancel %+v", p)
+	}
+	f.key("esc")
+	if f.m.focus() != nil {
+		t.Fatal("esc did not leave the footer")
+	}
+}
+
+func TestTUI5ChildViewMessageAndReturn(t *testing.T) {
+	f := tui5Fixture(t)
+	f.route(router{
+		"session.send_message": ok(map[string]any{"message_id": "msg_1", "outcome": "queued", "queued_messages": 1}),
+		"session.tree":         ok(map[string]any{"root": map[string]any{"session_id": "ses-1"}}),
+	})
+	f.send(tea.WindowSizeMsg{Width: 120, Height: 40})
+	subagents(f)
+	f.typeText("draft for main")
+	f.link.Snap.Cursor = 1000 // the daemon is ahead of the parked mirror
+	f.link.AttachFn = func(id string, role daemonlink.Role) (state.Snapshot, error) { return childSnapshot(id), nil }
+	f.run(f.m.viewChild("ses-c1"), 0)
+	if f.m.s.ID() != "ses-c1" || childView(f.m) == nil {
+		t.Fatalf("not viewing the child: %s", f.m.s.ID())
+	}
+	f.has("400 lines", "Viewing Explore", "subagent of calc-mod", "esc to return")
+	f.typeText("also report the line count of short.txt")
+	f.key("enter")
+	p := f.lastCall("session.send_message")
+	if p["to_session_id"] != "ses-c1" || p["text"] != "also report the line count of short.txt" {
+		t.Fatalf("send_message %+v", p)
+	}
+	if len(f.link.CallsTo("turn.submit")) != 0 {
+		t.Fatal("a child message became a turn")
+	}
+	f.has("queued")
+	f.key("esc")
+	if f.m.s.ID() != "ses-1" || childView(f.m) != nil {
+		t.Fatalf("esc did not return to the parent: %s", f.m.s.ID())
+	}
+	if f.m.comp.Value() != "draft for main" {
+		t.Fatalf("parent draft lost: %q", f.m.comp.Value())
+	}
+	f.has("Inspect long file boundaries")
+}
+
+func TestTUI5MessageRefused(t *testing.T) {
+	f := tui5Fixture(t)
+	f.route(router{
+		"session.peers": ok(map[string]any{"peers": []any{map[string]any{"session_id": "ses-9", "name": "docs-site"}}}),
+		"session.send_message": func(map[string]any) (any, error) {
+			return nil, &daemonlink.RPCError{Method: "session.send_message", Code: -32002, Message: "refused", Data: map[string]any{"reason": "queue_full"}}
+		},
+	})
+	f.typeText("/msg docs-site please rebuild")
+	f.key("enter")
+	if p := f.lastCall("session.send_message"); p["to_session_id"] != "ses-9" {
+		t.Fatalf("send_message %+v", p)
+	}
+	f.has("message refused: its message queue is full")
+}
+
+func TestTUI5ChildApprovalTargetsChild(t *testing.T) {
+	f := tui5Fixture(t)
+	childApproval(f)
+	f.has("Subagent Explore · List project functions asks:", "wc -l long.txt")
+	f.key("2") // No: deny and stop the child's turn
+	cs := f.link.CallsTo("permission.decide")
+	if len(cs) != 1 || cs[0].Args[0] != "ap-c" {
+		t.Fatalf("decide %+v", cs)
+	}
+	cancel := f.link.CallsTo("turn.cancel")
+	if len(cancel) != 1 || cancel[0].Args[0] != "ses-c2" || cancel[0].Args[1] != "kt2" {
+		t.Fatalf("cancel %+v", cancel)
+	}
+	if f.m.dlg.Get("child-permission:ap-c") != nil {
+		t.Fatal("pane still open")
+	}
+}
+
+func TestTUI5AgentsPane(t *testing.T) {
+	f := tui5Fixture(t)
+	f.route(agentsRouter())
+	f.link.AttachFn = func(id string, role daemonlink.Role) (state.Snapshot, error) { return childSnapshot(id), nil }
+	subagents(f)
+	f.typeText("/agents")
+	f.key("enter")
+	f.has("In this session", "Inspect long file boundaries", "needs approval", "Definitions", "reviewer", "missing description")
+	f.key("enter")
+	if f.m.s.ID() != "ses-c1" {
+		t.Fatalf("enter did not open the child: %s", f.m.s.ID())
+	}
+}
+
+func TestTUI5LoopGoalCommands(t *testing.T) {
+	f := tui5Fixture(t)
+	f.route(router{
+		"schedule.create":    ok(map[string]any{"id": "sch_1", "prompt": "check CI", "interval_ms": 300000, "enabled": true, "run_count": 1, "next_run_at": fixedNow.Add(5 * time.Minute)}),
+		"schedule.update":    ok(map[string]any{"id": "sch_1"}),
+		"schedule.delete":    ok(map[string]any{"deleted": true}),
+		"session.goal.set":   ok(map[string]any{"condition": "tests pass"}),
+		"session.goal.clear": ok(map[string]any{"cleared": true}),
+	})
+	f.typeText("/loop 5m check CI")
+	f.key("enter")
+	p := f.lastCall("schedule.create")
+	if p["interval_ms"] != int64(300000) || p["run_now"] != true || p["prompt"] != "check CI" {
+		t.Fatalf("schedule.create %+v", p)
+	}
+	f.has("Scheduled sch_1")
+	f.emit(f.ev("schedule.created", map[string]any{"schedule_id": "sch_1", "schedule": map[string]any{"id": "sch_1", "prompt": "check CI", "interval_ms": 300000, "enabled": true}}))
+	f.typeText("/loop")
+	f.key("enter")
+	f.has("Loops", "check CI", "every 5m")
+	f.key("space")
+	if p := f.lastCall("schedule.update"); p["enabled"] != false {
+		t.Fatalf("pause %+v", p)
+	}
+	f.key("x")
+	if p := f.lastCall("schedule.delete"); p["schedule_id"] != "sch_1" {
+		t.Fatalf("delete %+v", p)
+	}
+	f.key("esc")
+	f.typeText("/loop 5s too fast")
+	f.key("enter")
+	f.has("shortest loop interval is 10s")
+
+	f.typeText("/goal tests pass")
+	f.key("enter")
+	if p := f.lastCall("session.goal.set"); p["condition"] != "tests pass" {
+		t.Fatalf("goal.set %+v", p)
+	}
+	f.typeText("/goal clear")
+	f.key("enter")
+	f.lastCall("session.goal.clear")
+	f.typeText("/goal")
+	f.key("enter")
+	f.has("Goal", "No goal set")
+}
+
+func TestTUI5LoopParse(t *testing.T) {
+	for in, want := range map[string]struct {
+		d      time.Duration
+		prompt string
+	}{
+		"5m check CI": {5 * time.Minute, "check CI"},
+		"check CI":    {defaultLoopInterval, "check CI"},
+		"2h":          {2 * time.Hour, ""},
+		"30s /status": {30 * time.Second, "/status"},
+	} {
+		d, p, _ := parseLoop(in)
+		if d != want.d || p != want.prompt {
+			t.Errorf("%q: %v %q", in, d, p)
+		}
+	}
+}
+
+func jsonRaw(v any) ([]byte, error) {
+	return mustMarshal(v), nil
+}
+
+func mustMarshal(v any) []byte {
+	b, err := json.Marshal(v)
+	if err != nil {
+		panic(err)
+	}
+	return b
+}
