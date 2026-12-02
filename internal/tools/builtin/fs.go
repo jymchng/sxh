@@ -18,6 +18,8 @@ func (t *readFile) Definition() tools.Definition {
 		Name:        "read_file",
 		Description: "Read a text file inside the workspace.",
 		InputSchema: schema(`{"path":{"type":"string"},"max_bytes":{"type":"integer"}}`),
+		Effects:     []tools.Effect{tools.EffectRead},
+		ResourceKey: "path",
 	}
 }
 
@@ -54,6 +56,8 @@ func (t *writeFile) Definition() tools.Definition {
 		Name:        "write_file",
 		Description: "Create or overwrite a file inside the workspace.",
 		InputSchema: schema(`{"path":{"type":"string"},"content":{"type":"string"}}`),
+		Effects:     []tools.Effect{tools.EffectWrite},
+		ResourceKey: "path",
 	}
 }
 
@@ -85,6 +89,8 @@ func (t *editFile) Definition() tools.Definition {
 		Name:        "edit_file",
 		Description: "Replace an exact substring in a workspace file.",
 		InputSchema: schema(`{"path":{"type":"string"},"old_string":{"type":"string"},"new_string":{"type":"string"},"replace_all":{"type":"boolean"}}`),
+		Effects:     []tools.Effect{tools.EffectWrite},
+		ResourceKey: "path",
 	}
 }
 
@@ -129,6 +135,8 @@ func (t *listDirectory) Definition() tools.Definition {
 		Name:        "list_directory",
 		Description: "List entries of a workspace directory.",
 		InputSchema: schema(`{"path":{"type":"string"}}`),
+		Effects:     []tools.Effect{tools.EffectRead},
+		ResourceKey: "path",
 	}
 }
 
@@ -162,6 +170,8 @@ func (t *searchFiles) Definition() tools.Definition {
 		Name:        "search_files",
 		Description: "Find workspace files matching a glob pattern.",
 		InputSchema: schema(`{"pattern":{"type":"string"}}`),
+		Effects:     []tools.Effect{tools.EffectRead},
+		ResourceKey: "pattern",
 	}
 }
 
@@ -187,6 +197,8 @@ func (t *searchText) Definition() tools.Definition {
 		Name:        "search_text",
 		Description: "Search file contents for a query (substring, or regex with regex=true).",
 		InputSchema: schema(`{"query":{"type":"string"},"glob":{"type":"string"},"regex":{"type":"boolean"},"max_hits":{"type":"integer"}}`),
+		Effects:     []tools.Effect{tools.EffectRead},
+		ResourceKey: "query",
 	}
 }
 

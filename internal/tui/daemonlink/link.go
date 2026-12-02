@@ -1,0 +1,205 @@
+// Package daemonlink is sxh-tui's only connection to sxhd (design §7.3,
+// §7.4). It wraps pkg/client with what the SDK lacks today: a race-free
+// attach snapshot, sequence-gap detection with events.replay backfill,
+// reconnect with backoff that re-attaches with the same client id and
+// role and resubscribes from the last cursor, item/turn enrichment so the
+// state reducer stays pure, ~16 ms delta coalescing before p.Send, a
+// capability probe that drives UI feature gates, and RPC commands that
+// return tea.Msgs carrying the daemon's error text.
+//
+// Only app and cmd/sxh-tui import this package. Wire JSON is decoded into
+// the state package's records (plan A4); internal/protocol/dto is never
+// imported.
+package daemonlink
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+
+	"github.com/sxh-io/sxh/internal/tui/state"
+)
+
+// Role is an attachment role.
+type Role string
+
+const (
+	RoleObserver   Role = "observer"
+	RoleController Role = "controller"
+	RoleApprover   Role = "approver"
+	RoleAdmin      Role = "admin"
+)
+
+// CanSubmit reports whether the role may submit/cancel turns.
+func (r Role) CanSubmit() bool { return r == RoleController || r == RoleApprover || r == RoleAdmin }
+
+// CanApprove reports whether the role may decide approvals.
+func (r Role) CanApprove() bool { return r == RoleApprover || r == RoleAdmin }
+
+// Sender delivers messages to the bubbletea program (*tea.Program).
+type Sender interface{ Send(tea.Msg) }
+
+// SenderFunc adapts a function to Sender (tests).
+type SenderFunc func(tea.Msg)
+
+// Send calls f.
+func (f SenderFunc) Send(m tea.Msg) { f(m) }
+
+// Health is the runtime.health result.
+type Health struct {
+	Status   string `json:"status"`
+	Version  string `json:"version"`
+	UptimeMs int64  `json:"uptime_ms"`
+}
+
+// SessionFilter selects sessions for Sessions.
+type SessionFilter struct {
+	Status string
+	Limit  int
+}
+
+// Decision is an approval decision.
+type Decision struct {
+	Approve bool
+	Note    string
+	Scope   string // "" | "once" | "session" | "workspace" (sent only when the daemon advertises grants)
+}
+
+// SubmitOptions are turn.submit extras.
+type SubmitOptions struct {
+	IdempotencyKey string
+	Queue          bool // turn.submit{queue:true}; only when Capabilities.Gate(GateTurnQueue)
+}
+
+// Link is the daemon adapter the app codes against; FakeLink implements it
+// for tests.
+type Link interface {
+	ClientID() string
+	Capabilities(ctx context.Context) (Capabilities, error)
+	Health(ctx context.Context) (Health, error)
+	Sessions(ctx context.Context, f SessionFilter) ([]state.SessionInfo, error)
+	Session(ctx context.Context, id string) (state.SessionInfo, error)
+	CreateSession(ctx context.Context, name, workspace, idemKey string) (state.SessionInfo, error)
+	// Attach attaches with role and loads a race-free snapshot: the event
+	// cursor is captured before the records are read.
+	Attach(ctx context.Context, sessionID string, role Role) (state.Snapshot, error)
+	Detach(ctx context.Context, sessionID string) error
+	// Stream delivers EventsMsg/ConnMsg/GapMsg to out until ctx ends. It
+	// owns reconnects: on a lost connection it redials with backoff,
+	// re-attaches with the same client id and role, backfills from the
+	// last applied sequence and resumes live delivery.
+	Stream(ctx context.Context, sessionID string, after int64, out Sender) error
+	Submit(ctx context.Context, sessionID, input string, o SubmitOptions) (state.Turn, error)
+	Cancel(ctx context.Context, sessionID, turnID string) error
+	Decide(ctx context.Context, approvalID string, d Decision) (state.Approval, error)
+	Approval(ctx context.Context, approvalID string) (state.Approval, error)
+	Workers(ctx context.Context) ([]state.Worker, error)
+	CancelWorker(ctx context.Context, executionID string) error
+	// Configure changes session config (session.configure; gated on
+	// GateSessionConfigure).
+	Configure(ctx context.Context, sessionID string, changes map[string]any) (state.SessionInfo, error)
+	// Call is the escape hatch for RPCs later features add before they get
+	// a typed method here.
+	Call(ctx context.Context, method string, params any, result any) error
+	Close() error
+}
+
+// ---- messages delivered to the program ----
+
+// EventsMsg is a batch of events for one session, in sequence order, with
+// streaming deltas coalesced. Replay marks backfilled history (the app
+// suppresses animations and new-message counting for it).
+type EventsMsg struct {
+	SessionID string
+	Events    []state.Event
+	Replay    bool
+}
+
+// ConnMsg reports a connection state change.
+type ConnMsg struct {
+	SessionID string
+	State     state.ConnState
+	Err       error
+	RetryIn   time.Duration
+	Attempt   int
+}
+
+// GapMsg reports durable events that could not be backfilled.
+type GapMsg struct {
+	SessionID string
+	After     int64
+	Got       int64
+	Err       error
+}
+
+// RPCResultMsg is the result of an RPC command (Op names it, e.g.
+// "turn.submit"). Err carries the daemon's error text.
+type RPCResultMsg struct {
+	Op    string
+	Err   error
+	Value any
+	Tag   string // caller-chosen correlation (e.g. an approval id)
+}
+
+// ---- errors ----
+
+// ErrDisconnected is returned by RPCs while the connection is down.
+var ErrDisconnected = errors.New("sxhd connection lost")
+
+// AlreadyDecidedError means another client decided the approval first
+// (daemon code -32002). It is not a failure: the UI shows who decided.
+type AlreadyDecidedError struct {
+	Approval state.Approval
+}
+
+func (e *AlreadyDecidedError) Error() string {
+	who := e.Approval.ResolvedBy
+	if who == "" {
+		who = "another client"
+	}
+	return fmt.Sprintf("%s by %s", decidedWord(e.Approval.State), who)
+}
+
+func decidedWord(st string) string {
+	switch st {
+	case state.ApprovalApproved:
+		return "Approved"
+	case state.ApprovalDenied:
+		return "Denied"
+	case state.ApprovalExpired:
+		return "Expired"
+	case state.ApprovalCancelled:
+		return "Cancelled"
+	}
+	return "Decided"
+}
+
+// RPCError is a daemon error with its JSON-RPC code; Error() is the
+// daemon's own message so the UI can show it verbatim.
+type RPCError struct {
+	Method  string
+	Code    int
+	Message string
+}
+
+func (e *RPCError) Error() string { return e.Message }
+
+// JSON-RPC application codes (docs/protocol.md).
+const (
+	CodeUnauthorized   = -32000
+	CodeNotFound       = -32001
+	CodeConflict       = -32002
+	CodeTimeout        = -32003
+	CodeDenied         = -32004
+	CodeUnavailable    = -32005
+	CodeMethodNotFound = -32601
+)
+
+// IsCode reports whether err is an RPCError with code.
+func IsCode(err error, code int) bool {
+	var re *RPCError
+	return errors.As(err, &re) && re.Code == code
+}

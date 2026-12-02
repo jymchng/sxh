@@ -82,6 +82,34 @@ func TestItemValidationFailures(t *testing.T) {
 	}
 }
 
+func TestPreRegisteredAndCustomItemTypes(t *testing.T) {
+	for _, typ := range []ItemType{UserShell, Question, Plan, TodoList, Compaction, InboundMessage, Subagent, Steer} {
+		it, err := New(validSessionID(), validTurnID(), typ, json.RawMessage(`{}`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := it.Validate(); err != nil {
+			t.Fatalf("%s must be valid: %v", typ, err)
+		}
+	}
+	const custom ItemType = "test_custom_kind"
+	if KnownType(custom) {
+		t.Fatal("custom type must start unknown")
+	}
+	RegisterItemType(custom)
+	RegisterItemType("")
+	if !KnownType(custom) || KnownType("") {
+		t.Fatal("registration broken")
+	}
+	it, _ := New(validSessionID(), validTurnID(), custom, json.RawMessage(`{}`))
+	if err := it.Validate(); err != nil {
+		t.Fatalf("registered custom type must validate: %v", err)
+	}
+	if len(Types()) < 15 {
+		t.Fatalf("types = %v", Types())
+	}
+}
+
 const hexDigits = "0123456789abcdef01234567"
 
 func validSessionID() string { return "ses_" + hexDigits }

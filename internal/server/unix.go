@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net"
 	"os"
@@ -11,13 +12,11 @@ import (
 	"time"
 
 	"github.com/sxh-io/sxh/internal/protocol/jsonrpc"
-	"github.com/sxh-io/sxh/internal/protocol/methods"
 )
 
-// unixTransport serves the newline-delimited JSON-RPC protocol on a Unix
+// UnixTransport serves the newline-delimited JSON-RPC protocol on a Unix
 // domain socket. Server-pushed notifications (method "event") travel as
 // JSON lines in the same framing.
-// UnixTransport serves the newline-delimited JSON-RPC protocol.
 type UnixTransport struct {
 	srv     *Server
 	path    string
@@ -32,13 +31,19 @@ func NewUnixTransport(srv *Server, path string) *UnixTransport {
 	return &UnixTransport{srv: srv, path: path, conns: map[net.Conn]struct{}{}}
 }
 
-// Start removes a stale socket and listens.
+// ErrSocketInUse reports that another process is serving the socket.
+var ErrSocketInUse = errors.New("unix: socket in use by another daemon")
+
+// Start listens on the socket path. An existing path is removed only
+// when it is a stale socket nobody answers on (B17): a socket with a
+// live listener fails with ErrSocketInUse, and a non-socket file is never
+// deleted.
 func (t *UnixTransport) Start() error {
 	if t.path == "" {
 		return fmt.Errorf("unix: socket path is required")
 	}
-	if err := os.Remove(t.path); err != nil && !os.IsNotExist(err) {
-		return fmt.Errorf("unix: remove stale socket: %w", err)
+	if err := removeStaleSocket(t.path); err != nil {
+		return err
 	}
 	ln, err := net.Listen("unix", t.path)
 	if err != nil {
@@ -63,6 +68,29 @@ func (t *UnixTransport) Start() error {
 			go t.serveConn(conn)
 		}
 	}()
+	return nil
+}
+
+// removeStaleSocket deletes path when it is a Unix socket without a live
+// listener. Missing paths are fine.
+func removeStaleSocket(path string) error {
+	info, err := os.Lstat(path)
+	if os.IsNotExist(err) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("unix: stat %s: %w", path, err)
+	}
+	if info.Mode()&os.ModeSocket == 0 {
+		return fmt.Errorf("unix: %s exists and is not a socket; refusing to remove it", path)
+	}
+	if c, err := net.DialTimeout("unix", path, 500*time.Millisecond); err == nil {
+		_ = c.Close()
+		return fmt.Errorf("%w: %s", ErrSocketInUse, path)
+	}
+	if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
+		return fmt.Errorf("unix: remove stale socket: %w", err)
+	}
 	return nil
 }
 
@@ -115,22 +143,43 @@ func (t *UnixTransport) serveConn(conn net.Conn) {
 		_ = conn.Close()
 	}()
 
-	// Writer goroutine: serialises notifications and responses.
-	writeCh := ci.out.ch
+	// Writer goroutine: serialises responses and notifications. It keeps
+	// flushing queued responses after the connection starts closing; the
+	// socket itself is closed by closeConn once the writer is done (B14).
 	done := make(chan struct{})
+	ci.bindTransport(func() { _ = conn.Close() }, done)
 	go func() {
 		defer close(done)
 		w := bufio.NewWriter(conn)
-		for msg := range writeCh {
-			if _, err := w.Write(append(msg.data, '\n')); err != nil {
+		for {
+			data, ok := ci.out.next()
+			if !ok {
+				_ = w.Flush()
 				return
 			}
-			if err := w.Flush(); err != nil {
+			if _, err := w.Write(data); err != nil {
 				return
+			}
+			if err := w.WriteByte('\n'); err != nil {
+				return
+			}
+			if !ci.out.pending() {
+				if err := w.Flush(); err != nil {
+					return
+				}
 			}
 		}
 	}()
 
+	send := func(resp *jsonrpc.Response) bool {
+		b, err := jsonrpc.Encode(resp)
+		if err != nil {
+			return true
+		}
+		// Responses are never dropped: if one cannot be queued the
+		// connection is closed (visible to the client).
+		return ci.Send(b, kindResponse)
+	}
 	sc := bufio.NewScanner(conn)
 	sc.Buffer(make([]byte, 64*1024), maxRequestBytes)
 	for sc.Scan() {
@@ -140,34 +189,30 @@ func (t *UnixTransport) serveConn(conn net.Conn) {
 		}
 		var raw json.RawMessage
 		if err := json.Unmarshal(line, &raw); err != nil {
-			resp := jsonrpc.NewErrorResponse(nil, jsonrpc.ParseError(err.Error()))
-			if b, err := jsonrpc.Encode(resp); err == nil {
-				ci.Send(b, "durable") // responses are never dropped
+			if !send(jsonrpc.NewErrorResponse(nil, jsonrpc.ParseError(err.Error()))) {
+				break
 			}
 			continue
 		}
 		req, rerr := jsonrpc.ParseRequest(raw)
 		if rerr != nil {
-			resp := jsonrpc.NewErrorResponse(nil, rerr)
-			if b, err := jsonrpc.Encode(resp); err == nil {
-				ci.Send(b, "durable")
+			if !send(jsonrpc.NewErrorResponse(nil, rerr)) {
+				break
 			}
 			continue
 		}
-		// Handle with a per-request timeout; heavy calls (turn submit)
-		// return quickly, long work is asynchronous by design.
+		// Requests are handled in order on this goroutine; every handler
+		// returns quickly (long work is asynchronous by design, and
+		// turn.submit never waits for worker capacity).
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		resp := t.srv.Handle(withConn(ctx, ci), ci, req)
 		cancel()
-		if resp != nil {
-			if b, err := jsonrpc.Encode(resp); err == nil {
-				ci.Send(b, "durable")
-			}
+		if resp != nil && !send(resp) {
+			break
 		}
 	}
-	// Drain path: closing the outbound queue ends the writer goroutine.
+	// Drain path: closing the outbound queue lets the writer flush and
+	// exit; closeConn then closes the socket.
 	ci.closeConn()
 	<-done
 }
-
-var _ = methods.ProtocolVersion

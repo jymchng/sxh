@@ -19,6 +19,13 @@ type Definition struct {
 	Name        string          `json:"name"`
 	Description string          `json:"description"`
 	InputSchema json.RawMessage `json:"input_schema"`
+	// Effects classifies the tool's side effects (see Effect). Every
+	// built-in declares at least one.
+	Effects []Effect `json:"effects,omitempty"`
+	// ResourceKey names the input field that identifies what the call
+	// touches (approval resource, rule matching): "path" for file tools,
+	// "command" for execute_shell. Empty defaults to "path".
+	ResourceKey string `json:"resource_key,omitempty"`
 }
 
 // Result is the structured outcome of one tool execution.

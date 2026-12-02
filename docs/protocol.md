@@ -18,21 +18,54 @@ Request: `{"jsonrpc":"2.0","id":<string|number|null>,"method":"...","params":{..
 Requests without `id` are notifications (no response). Responses carry
 exactly one of `result` / `error`.
 
-## Error codes
+Responses, durable `event` notifications and `events.gap` /
+`events.closed` share one ordered per-connection queue and are never
+dropped. If the client stops reading and the queue stays full for the
+stall timeout (60 s), the server **closes the connection** (the client
+sees EOF / a WebSocket close) instead of dropping frames; reconnect and
+resubscribe from your cursor. Ephemeral notifications may be dropped
+under pressure.
+
+## Errors
 
 | Code | Meaning |
 |---|---|
 | -32700 | parse error |
 | -32600 | invalid request (bad `jsonrpc`, missing method) |
 | -32601 | method not found |
-| -32602 | invalid params |
+| -32602 | invalid params (includes rejected `session.configure` values) |
 | -32603 | internal error |
-| -32000 | unauthorized (transport auth, not attached) |
+| -32000 | unauthorized (transport role too low, not attached to the session) |
 | -32001 | not found |
-| -32002 | conflict (invalid transition, role dominance) |
+| -32002 | conflict (invalid transition, busy session, role dominance) |
 | -32003 | timeout |
 | -32004 | denied (attachment role insufficient) |
 | -32005 | unavailable (shutting down) |
+| -32006 … -32049 | reserved for areas (`application.NewCodedError`): message is a stable snake_case reason, `data` is structured. Known: -32006 `untrusted_workspace` `{path}` |
+
+## Authorization
+
+Every method is declared with a `RouteSpec` (see
+[architecture.md](architecture.md#protocol-routes--internalserver)):
+a minimum **transport** role (the connection's role: anonymous, token or
+`runtime.auth`), then for session mutations an **attachment** on the
+session resolved from the params with at least the listed role.
+
+| Method(s) | Transport | Attachment on the session |
+|---|---|---|
+| `runtime.auth/health/status/capabilities` | — | — |
+| `runtime.shutdown` | admin | — |
+| `session.create` | controller | — |
+| `session.list/get`, `turn.get/list`, `turn.queue.list`, `conversation.*`, `events.*`, `permission.list/get`, `worker.list/get`, `tools.*` | — | — (reads) |
+| `session.attach/detach` | — | — (role dominance applies) |
+| `session.update`, `session.configure`, `turn.submit` | — | controller (`session_id`) |
+| `turn.cancel`, `turn.queue.remove` | — | controller (session of `turn_id`) |
+| `worker.cancel` | — | controller (session of `execution_id`) |
+| `permission.approve/deny` | — | approver (session of `approval_id`) |
+| `session.archive/delete` | — | admin (`session_id`) |
+
+Without `auth.tokens` (default, local trust) every connection is admin
+at the transport level; attachments are still required for mutations.
 
 ## Methods
 
@@ -40,30 +73,50 @@ exactly one of `result` / `error`.
 - `runtime.auth {token}` → `{role}` — upgrade the connection role (auth-enabled daemons)
 - `runtime.health {}` → `{status, version, uptime_ms, database}`
 - `runtime.status {}` → sessions by status, active turns, workers, outbox backlog, bus subscribers, providers, tools, policy
-- `runtime.capabilities {}` → `{protocol_version, version, methods[], transports[], roles[], features[]}`
-- `runtime.shutdown {}` — requires admin transport role
+- `runtime.capabilities {}` → `{protocol_version, version, methods[], transports[], roles[], permission_modes[], effort_levels[], features[]}` — `features` is the core list plus area-registered strings (`server.RegisterFeatures`)
+- `runtime.shutdown {}` → `{shutting_down}` — the daemon stops as on SIGTERM
 
 ### session
 - `session.create {name, workspace_path, idempotency_key?}` → `Session`
-- `session.list {status?, limit?}` → `{sessions: [Session]}`
+  (area create checks may reject with a coded error)
+- `session.list {status?, kind?, parent_session_id?, workspace_path?, limit?}` → `{sessions: [Session]}`
 - `session.get {session_id}` → `Session`
-- `session.update {session_id, name?, metadata?, pause?}` → `Session` (controller)
-- `session.archive {session_id}` → `Session` (admin attachment)
-- `session.delete {session_id}` → `{deleted}` — archived sessions only (admin)
+- `session.update {session_id, name?, metadata?, pause?}` → `Session` — resuming a session without an active turn makes it `IDLE`
+- `session.configure {session_id, <key>: <value>, …}` → `Session` —
+  sets session configuration; applies from the next model call of a
+  running turn. Core keys: `permission_mode`, `provider`, `model`,
+  `effort` (`low|medium|high|xhigh|max` + registered levels),
+  `system_prompt`; areas add keys by registering a validator. String
+  values are stored as is, `""` clears a key (daemon default), `null`
+  means "not given", other JSON values are stored as compact JSON text.
+  An unknown key fails with -32602 listing the accepted keys; any
+  rejected value rejects the whole call. Emits `session.config_changed`.
+- `session.archive {session_id}` → `Session`
+- `session.delete {session_id}` → `{deleted}` — archived sessions only
 - `session.attach {session_id, client_id?, role}` → `Attachment` — binds the
   connection identity on first use; role dominance applies under auth
 - `session.detach {session_id, client_id?}` → `{detached}`
 
-`Session = {id, name, workspace_path, status, current_turn_id?, config, metadata, version, created_at, updated_at}`
+`Session = {id, name, workspace_path, status, kind, parent_session_id?, parent_turn_id?, parent_call_id?, forked_from_turn_id?, current_turn_id?, config, metadata, version, created_at, updated_at}`
+with `kind ∈ primary | fork | subagent`.
 
 ### turn
-- `turn.submit {session_id, input, idempotency_key?}` → `Turn` (controller)
-- `turn.cancel {session_id, turn_id}` → `Turn` (controller)
+- `turn.submit {session_id, input, idempotency_key?, queue?}` → `Turn` —
+  without `queue` a busy session answers -32002; with `queue: true` the
+  turn is stored `QUEUED` and starts when the session is free (FIFO).
+  Submission never blocks on worker capacity.
+- `turn.cancel {session_id, turn_id}` → `Turn` — `PENDING`, `QUEUED` and `INTERRUPTED` turns are cancelled immediately
 - `turn.get {session_id, turn_id}` → `Turn`
 - `turn.list {session_id, limit?}` → `{turns: [Turn]}`
+- `turn.queue.list {session_id}` → `{turns: [Turn]}` — queued turns, oldest first
+- `turn.queue.remove {turn_id}` → `Turn` — dequeues (`CANCELLED`, error `dequeued`)
 
-`Turn = {id, session_id, input, status, result?, error?, execution_id?, started_at?, completed_at?, created_at, updated_at, metadata}`
-Statuses: `PENDING RUNNING WAITING_FOR_APPROVAL COMPLETED FAILED CANCELLED INTERRUPTED`.
+`Turn = {id, session_id, input, status, source, result?, error?, execution_id?, started_at?, completed_at?, created_at, updated_at, metadata}`
+Statuses: `QUEUED PENDING RUNNING WAITING_FOR_APPROVAL COMPLETED FAILED CANCELLED INTERRUPTED`.
+`source ∈ user | monitor | message | schedule | system`. The turn's
+`user_message` item is written when the turn **starts**, so rejected or
+dequeued input never enters the conversation. A turn blocked by a
+turn-start hook ends `CANCELLED` with `error: "blocked: <reason>"`.
 
 ### conversation
 - `conversation.list {session_id, after_seq?, limit?}` → `{items: [Item]}`
@@ -71,32 +124,44 @@ Statuses: `PENDING RUNNING WAITING_FOR_APPROVAL COMPLETED FAILED CANCELLED INTER
 - `conversation.history {session_id}` → `{items: [Item]}`
 
 `Item = {id, session_id, turn_id, type, content, seq, created_at}` with
-`type ∈ user_message | assistant_message | tool_call | tool_result | system | reasoning`.
+core types `user_message | assistant_message | tool_call | tool_result | system | reasoning | context`
+and area types (`user_shell, question, plan, todo_list, compaction, inbound_message, subagent, steer`, …).
+`context` = `{text, source}`: extra model context attached to the turn's user message.
 
 ### events
 - `events.subscribe {session_id, cursor?, buffer?}` → `{subscription_id, cursor}`
   — Unix/WS: race-free replay-to-live pump pushing `event` notifications.
   HTTP: returns the current page + cursor for polling (no live push).
 - `events.unsubscribe {subscription_id}`
-- `events.replay {session_id, after, limit?, types?}` → `{events: [Envelope], cursor}`
+- `events.replay {session_id, after, limit?, types?}` → `{events: [Envelope], cursor}` — `cursor` is the sequence of the last returned event (`after` when the page is empty); page until `events` is empty
 - `events.latest {session_id}` → `{sequence, exists}`
 
 `event` notification params:
 `{subscription_id, session_id, kind: durable|ephemeral, envelope}` where
 `Envelope = {id, type, version, session_id, sequence, occurred_at, correlation?, causation?, payload}`.
 
-Client-side gap detection: durable envelopes carry strictly increasing
-`sequence` per session. On a gap (dropped frame), call `events.replay`
-with your last-seen cursor. Ephemeral envelopes have `sequence == 0`.
+A subscription delivers every durable event exactly once and in order;
+it heals internal gaps from the store. It never stops silently:
+- `events.gap {subscription_id, session_id, expected, got, cursor}` —
+  events could not be recovered; the subscription is closed. Call
+  `events.replay` from `cursor` (or resubscribe with it).
+- `events.closed {subscription_id, session_id, reason, cursor}` — the
+  subscription ended for another reason; resubscribe from `cursor`.
+
+Ephemeral envelopes have `sequence == 0` and may be dropped.
 
 ### permissions
 - `permission.list {session_id?, state?}` → `{approvals: [Approval]}`
 - `permission.get {approval_id}` → `Approval`
-- `permission.approve {approval_id, note?}` → `Approval` (approver attachment; session resolved via the approval record)
+- `permission.approve {approval_id, note?}` → `Approval`
 - `permission.deny {approval_id, note?}` → `Approval`
 
-`Approval = {id, session_id, turn_id, tool, operation, resource, state, requested_by, resolved_by?, resolution_note?, created_at, updated_at, resolved_at?, expires_at}`
-States: `PENDING APPROVED DENIED EXPIRED CANCELLED`. Duplicate decisions fail with -32002.
+`Approval = {id, session_id, turn_id, call_id, tool, operation, resource, input, summary, state, requested_by, resolved_by?, resolution_note?, created_at, updated_at, resolved_at?, expires_at}`
+States: `PENDING APPROVED DENIED EXPIRED CANCELLED`. Duplicate decisions
+fail with -32002. Pending approvals are cancelled when their turn is
+cancelled or the daemon restarts (`permission.cancelled`, reason
+`"requesting execution cancelled"` or `"daemon restart"`). Rules are matched deny > ask > allow, most specific
+rule first.
 
 ### workers
 - `worker.list` → `{workers: [Worker]}`
@@ -104,15 +169,40 @@ States: `PENDING APPROVED DENIED EXPIRED CANCELLED`. Duplicate decisions fail wi
 - `worker.cancel {execution_id}` → `{cancelled}`
 
 ### tools
-- `tools.list` → `{tools: [{name, description, input_schema}]}`
+- `tools.list` → `{tools: [{name, description, input_schema, effects}]}` — `effects ⊆ read, write, shell, network, agent`
 - `tools.get {name}` → tool descriptor
+
+## Event payloads (Phase 0 additions)
+
+Durable:
+
+| Type | Payload |
+|---|---|
+| `turn.queued` | `{turn_id, session_id, position, source}` |
+| `turn.started` | `{turn_id, session_id, from, source?}` |
+| `turn.status_changed` | `{turn_id, session_id, from, to, reason?}` — approval window enter/leave |
+| `session.created` | `{session_id, status, name, workspace_path, kind, parent_session_id, parent_turn_id, parent_call_id, forked_from_turn_id}` |
+| `session.config_changed` | `{session_id, changed: {key: value}, by}` (`""` = cleared) |
+| `usage.recorded` | `{turn_id, item_id, iteration, provider, model, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, duration_ms, stop_reason}` + area fields (e.g. `cost_micro_usd`, `priced`, `session_totals`). `input_tokens` excludes cache reads/writes. |
+| `permission.requested` | adds `call_id, input, summary, effects` |
+| `permission.cancelled` | the approval resolution payload (approval fields, `resolved_by`, `note`, `resolved_at`) plus `reason`: `"requesting execution cancelled"` or `"daemon restart"` |
+| `checkpoint.taken` | carries `checkpoint_id` |
+
+Ephemeral:
+
+| Type | Payload |
+|---|---|
+| `message.delta` | `{turn_id, iteration, item_id, index, attempt, delta}` — `item_id` is the id the persisted `assistant_message` will have |
+| `agent.thinking` | same shape, reasoning text |
+| `tool.output` | `{turn_id, call_id, tool, stream: stdout|stderr, chunk, offset}` — live shell output (4 KiB chunks, 2 MiB cap per call) |
 
 ## Delivery and consistency guarantees
 
 - Durable events: per-session total order, persisted before ack, replayable.
 - Ephemeral events: best-effort, droppable, never persisted.
-- Subscriptions: no lost durable events across the replay→live handoff;
-  buffer overflow closes streaming connections (client reconnects and
-  replays) rather than silently dropping durable frames.
+- Subscriptions: no lost or duplicated durable events across the
+  replay→live handoff or bus overflow; a subscription that cannot
+  continue says so (`events.gap` / `events.closed`); a client that
+  stops reading is disconnected rather than silently skipped.
 - Idempotency: `session.create` / `turn.submit` accept client keys;
   replays return the original entity.

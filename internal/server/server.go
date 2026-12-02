@@ -3,6 +3,7 @@ package server
 import (
 	"log/slog"
 	"sync/atomic"
+	"time"
 
 	"github.com/sxh-io/sxh/internal/application"
 	"github.com/sxh-io/sxh/internal/config"
@@ -15,19 +16,28 @@ type Server struct {
 	auth      *Authorizer
 	hub       *Hub
 	reg       *methods.Registry
+	specs     map[string]RouteSpec
 	log       *slog.Logger
 	cfg       *config.Config
 	nextSubID atomic.Uint64
+	// stallTimeout bounds how long a response or durable frame waits for
+	// room in a connection's queue before the connection is closed.
+	stallTimeout time.Duration
 }
+
+// SetStallTimeout overrides DefaultStallTimeout for connections created
+// afterwards (tests use short values).
+func (s *Server) SetStallTimeout(d time.Duration) { s.stallTimeout = d }
 
 // New builds the protocol server over the assembled services.
 func New(app *application.Services, cfg *config.Config) *Server {
 	s := &Server{
-		app:  app,
-		auth: NewAuthorizer(cfg.Auth),
-		hub:  newHub(),
-		log:  app.Logger(),
-		cfg:  cfg,
+		app:          app,
+		auth:         NewAuthorizer(cfg.Auth),
+		hub:          newHub(),
+		log:          app.Logger(),
+		cfg:          cfg,
+		stallTimeout: DefaultStallTimeout,
 	}
 	s.buildRoutes()
 	return s
