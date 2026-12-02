@@ -38,7 +38,10 @@ type Focus struct {
 // FootHint carries hub facts for the footer (HUB-14): sessions elsewhere
 // waiting for the user, and until when to show `← for agents`.
 type FootHint struct {
-	NeedYou   int
+	NeedYou int
+	// Others counts other sessions known from the overview; the
+	// `← for agents` hint shows only when there are some.
+	Others    int
 	ShowUntil time.Time
 	// ChildOf is set while viewing a subagent: the parent's title.
 	ChildOf string
@@ -86,7 +89,7 @@ func agentsSegment(c statusline.Ctx) (string, string) {
 		return pill(c, txt, focused), detail
 	case h != nil && h.NeedYou > 0:
 		return c.Theme.Render(theme.Warning, left+itoa(h.NeedYou)+" need you"), ""
-	case h != nil && c.Now.Before(h.ShowUntil) && c.ComposerEmpty:
+	case h != nil && h.Others > 0 && c.Now.Before(h.ShowUntil) && c.ComposerEmpty:
 		return c.Theme.Render(theme.Subtle, left+"for agents"), ""
 	}
 	return "", ""
