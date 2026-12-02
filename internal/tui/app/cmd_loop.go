@@ -84,10 +84,7 @@ func (m *Model) loop(args string) tea.Cmd {
 		}
 		return m.Push(dialogs.NewSchedules())
 	}
-	if d < 10*time.Second {
-		m.toasts.Show("the shortest loop interval is 10s", m.now, 4*time.Second)
-		return nil
-	}
+	// The daemon enforces its minimum interval (schedules.min_interval).
 	if !m.o.Role.CanSubmit() {
 		m.toasts.Show("/loop needs a controller role", m.now, 3*time.Second)
 		return nil

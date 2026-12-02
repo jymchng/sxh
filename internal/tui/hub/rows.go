@@ -682,10 +682,12 @@ func summaryExtra(t *state.Turn, c transcript.RenderCtx) []string {
 			out = append(out, bullet(c, theme.Subtle)+"Task \""+clean(ev.Text)+"\" was stopped"+by)
 		}
 	}
-	if t.Status == state.TurnCompleted && t.CompletedAt != nil {
+	// `· N shells still running` under the latest finished turn, for the
+	// shells started by then that still run now.
+	if t.Status == state.TurnCompleted && t.CompletedAt != nil && isLastTurn(c.S, t) {
 		n := 0
 		for _, p := range b.Processes() {
-			if !p.StartedAt.After(*t.CompletedAt) && (p.EndedAt == nil || p.EndedAt.After(*t.CompletedAt)) && b.MonitorOfProcess(p.ID) == nil {
+			if p.Running() && !p.StartedAt.After(*t.CompletedAt) && b.MonitorOfProcess(p.ID) == nil {
 				n++
 			}
 		}
@@ -694,6 +696,11 @@ func summaryExtra(t *state.Turn, c transcript.RenderCtx) []string {
 		}
 	}
 	return out
+}
+
+func isLastTurn(s *state.Session, t *state.Turn) bool {
+	ts := s.Turns()
+	return len(ts) > 0 && ts[len(ts)-1].ID == t.ID
 }
 
 // ---- held notices ----

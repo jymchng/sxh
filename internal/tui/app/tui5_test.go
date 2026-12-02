@@ -687,7 +687,12 @@ func TestTUI5AgentsPane(t *testing.T) {
 func TestTUI5LoopGoalCommands(t *testing.T) {
 	f := tui5Fixture(t)
 	f.route(router{
-		"schedule.create":    ok(map[string]any{"id": "sch_1", "prompt": "check CI", "interval_ms": 300000, "enabled": true, "run_count": 1, "next_run_at": fixedNow.Add(5 * time.Minute)}),
+		"schedule.create": func(p map[string]any) (any, error) {
+			if ms, _ := p["interval_ms"].(int64); ms < 10000 {
+				return nil, &daemonlink.RPCError{Method: "schedule.create", Code: -32602, Message: "interval_ms must be at least 10000"}
+			}
+			return map[string]any{"id": "sch_1", "prompt": "check CI", "interval_ms": 300000, "enabled": true, "run_count": 1, "next_run_at": fixedNow.Add(5 * time.Minute)}, nil
+		},
 		"schedule.update":    ok(map[string]any{"id": "sch_1"}),
 		"schedule.delete":    ok(map[string]any{"deleted": true}),
 		"session.goal.set":   ok(map[string]any{"condition": "tests pass"}),
@@ -715,7 +720,7 @@ func TestTUI5LoopGoalCommands(t *testing.T) {
 	f.key("esc")
 	f.typeText("/loop 5s too fast")
 	f.key("enter")
-	f.has("shortest loop interval is 10s")
+	f.has("/loop failed: interval_ms must be at least 10000")
 
 	f.typeText("/goal tests pass")
 	f.key("enter")
