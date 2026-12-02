@@ -41,9 +41,6 @@ type Config struct {
 	// KeepOrphans disables killing a surviving process group found by
 	// Recover. Default false: orphans are killed.
 	KeepOrphans bool
-	// QuietLost disables the agent notice for processes and monitors
-	// lost in a daemon restart. Default false: the agent is told.
-	QuietLost bool
 	// MaxRunning caps running managed processes per daemon (default 64);
 	// MaxPerSession per session (default 16).
 	MaxRunning    int
@@ -154,7 +151,6 @@ type Manager struct {
 	live     map[string]*proc      // process id -> running process (managed or foreground)
 	fg       map[string]*proc      // session id + "\x00" + call id -> foreground run
 	monitors map[string]*monitorRT // monitor id -> active monitor
-	notes    map[string][]string   // session id -> notices for the agent's next model call
 	closing  bool
 	quit     chan struct{}  // closed by Close
 	wg       sync.WaitGroup // wait goroutines of processes
@@ -174,9 +170,8 @@ func NewManager(cfg Config, deps Deps) (*Manager, error) {
 	}
 	return &Manager{
 		cfg: cfg.withDefaults(), deps: deps, log: deps.Logger,
-		quit:  make(chan struct{}),
-		notes: map[string][]string{},
-		live:  map[string]*proc{}, fg: map[string]*proc{}, monitors: map[string]*monitorRT{},
+		quit: make(chan struct{}),
+		live: map[string]*proc{}, fg: map[string]*proc{}, monitors: map[string]*monitorRT{},
 	}, nil
 }
 
@@ -511,10 +506,11 @@ func (m *Manager) wait(p *proc) {
 		return
 	}
 	p.log.close()
-	if m.isClosing() {
-		// Daemon shutdown: the row stays "running" on purpose. The next
-		// start records it as lost and tells the agent (Recover), which
-		// is the single path for every kind of daemon stop.
+	if m.isClosing() && m.cfg.LeaveOnShutdown {
+		// The daemon is going away and leaves the process group running:
+		// the row stays "running" and the next start reconciles it
+		// (Recover). Without LeaveOnShutdown the end is recorded here
+		// like any other, with detail daemon_shutdown.
 		m.forget(p)
 		close(p.done)
 		return
@@ -776,29 +772,31 @@ func (m *Manager) StopSession(ctx context.Context, sessionID, detail string) {
 	}
 }
 
-// AddNote records a notice for the session's agent that is not worth a
-// turn of its own (for example "stopped by the user"). The notes are
-// handed out once by DrainNotes, which the application calls when it
-// builds the context of the session's next model call. Notes live in
-// memory only.
-func (m *Manager) AddNote(sessionID, note string) {
-	if sessionID == "" || note == "" {
+// Notice kinds (Store.AddNotice).
+const (
+	NoticeLost     = "lost"
+	NoticeShutdown = "daemon_shutdown"
+	NoticeStopped  = "stopped"
+)
+
+// AddNotice durably holds a notice for the session's agent that must
+// not start a turn of its own: work lost in a daemon restart, or a task
+// stopped by the user. The application hands the held notices to the
+// model as additional context of the session's next user-initiated turn
+// (TakeNotices).
+func (m *Manager) AddNotice(ctx context.Context, sessionID, kind, text string) {
+	if sessionID == "" || text == "" {
 		return
 	}
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	if len(m.notes[sessionID]) < 50 {
-		m.notes[sessionID] = append(m.notes[sessionID], note)
+	if err := m.deps.Store.AddNotice(ctx, sessionID, kind, text); err != nil {
+		m.log.Warn("procs: hold notice", "session", sessionID, "kind", kind, "err", err)
 	}
 }
 
-// DrainNotes returns and forgets the session's pending notes.
-func (m *Manager) DrainNotes(sessionID string) []string {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	out := m.notes[sessionID]
-	delete(m.notes, sessionID)
-	return out
+// TakeNotices returns the session's held notices, oldest first, and
+// marks them delivered.
+func (m *Manager) TakeNotices(ctx context.Context, sessionID string) ([]string, error) {
+	return m.deps.Store.TakeNotices(ctx, sessionID)
 }
 
 // notifyExit turns a process exit into an agent turn.
@@ -863,9 +861,11 @@ func oneLine(s string, max int) string {
 
 // Recover reconciles the records with reality after a daemon start:
 // processes recorded as running are marked lost (their process group is
-// killed when it is verifiably still ours), monitors that were active
-// end with reason lost, and the agent of each affected session gets one
-// notice. Call it once before serving.
+// killed when it is verifiably still ours) and monitors that were active
+// end with reason lost, each with its durable event. A restart never
+// starts a model turn: for each affected session one notice is held
+// durably and reaches the agent with the next user-initiated turn. Call
+// it once before serving.
 func (m *Manager) Recover(ctx context.Context) error {
 	running, err := m.deps.Store.RunningProcesses(ctx)
 	if err != nil {
@@ -924,23 +924,18 @@ func (m *Manager) Recover(ctx context.Context) error {
 		note(mon.SessionID).mons = append(note(mon.SessionID).mons,
 			fmt.Sprintf("- monitor %s %q", mon.ID, mon.Description))
 	}
-	if m.cfg.QuietLost || m.deps.Enqueue == nil {
-		return nil
-	}
 	for sessionID, l := range notices {
 		var b strings.Builder
-		b.WriteString("[process manager] The sxh daemon restarted. Work it was running for this session is gone:\n")
+		b.WriteString("[process manager] The sxh daemon restarted since your last turn. Work it was running for this session is gone:\n")
 		if len(l.procs) > 0 {
 			b.WriteString("Background processes no longer running (their logs are kept):\n" + strings.Join(l.procs, "\n") + "\n")
 		}
 		if len(l.mons) > 0 {
 			b.WriteString("Monitors that ended (reason: lost) and will deliver nothing more:\n" + strings.Join(l.mons, "\n") + "\n")
 		}
-		b.WriteString("Nothing was restarted automatically. Start it again if it is still needed.\n(This is an automatic notice from the process manager, not a message from the user.)")
-		if _, err := m.deps.Enqueue(ctx, sessionID, b.String(), SourceSystem, map[string]string{MetaKind: KindProcessLost}); err != nil {
-			// A closed session cannot take the notice; the records and
-			// events already tell the story.
-			m.log.Info("procs: lost notice not delivered", "session", sessionID, "err", err)
+		b.WriteString("Nothing was restarted automatically. Start it again if it is still needed.")
+		if err := m.deps.Store.AddNotice(ctx, sessionID, NoticeLost, b.String()); err != nil {
+			return fmt.Errorf("procs: hold lost notice: %w", err)
 		}
 	}
 	return nil
@@ -965,10 +960,13 @@ func (m *Manager) isOurOrphan(rec *Process) bool {
 	return true
 }
 
-// Close stops the manager: no new processes or deliveries; running
+// Close stops the manager: no new processes or deliveries. Running
 // process groups are stopped gracefully (SIGTERM, then SIGKILL after the
-// grace period) unless LeaveOnShutdown is set. Records of processes that
-// were running stay "running" and are reconciled by the next Recover.
+// grace period) and recorded as killed with detail daemon_shutdown;
+// active monitors end with reason daemon_shutdown. No turn is started:
+// a notice is held for the session's next user-initiated turn. With
+// LeaveOnShutdown the groups keep running and their records stay
+// "running" until the next Recover.
 func (m *Manager) Close(ctx context.Context) error {
 	m.mu.Lock()
 	if m.closing {
@@ -988,7 +986,7 @@ func (m *Manager) Close(ctx context.Context) error {
 	m.mu.Unlock()
 
 	for _, mon := range mons {
-		mon.shutdown()
+		mon.shutdown(!m.cfg.LeaveOnShutdown)
 	}
 	if m.cfg.LeaveOnShutdown {
 		// Foreground runs belong to tool calls that end with the daemon;
@@ -1004,7 +1002,19 @@ func (m *Manager) Close(ctx context.Context) error {
 		return nil
 	}
 	for _, p := range procs {
-		_ = execution.SignalGroup(p.rec.PGID, syscall.SIGTERM)
+		p.mu.Lock()
+		hold := p.managed && !p.exited && !p.stopRequested && p.rec.NotifyOnExit
+		if !p.exited && !p.stopRequested {
+			p.stopRequested, p.stopDetail = true, ReasonDaemonShutdown
+		}
+		rec := p.rec
+		p.mu.Unlock()
+		if hold {
+			m.AddNotice(ctx, rec.SessionID, NoticeShutdown, fmt.Sprintf(
+				"[process manager] Background process %s%s (%s) was stopped because the sxh daemon shut down. Its log is kept. Start it again if it is still needed.",
+				rec.ID, quotedName(rec.Name), oneLine(rec.Command, 200)))
+		}
+		_ = execution.SignalGroup(rec.PGID, syscall.SIGTERM)
 	}
 	done := make(chan struct{})
 	go func() {

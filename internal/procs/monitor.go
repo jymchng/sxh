@@ -450,11 +450,13 @@ func (rt *monitorRT) end(reason, detail string, exitCode *int) {
 	}
 }
 
-// shutdown silences the monitor for daemon shutdown without recording an
-// end.
-func (rt *monitorRT) shutdown() {
+// shutdown silences the monitor for daemon shutdown. With record the
+// monitor ends durably with reason daemon_shutdown and a notice is held
+// for the agent; without (processes are left running) the record stays
+// active and the next Recover ends it as lost.
+func (rt *monitorRT) shutdown(record bool) {
 	rt.mu.Lock()
-	defer rt.mu.Unlock()
+	already := rt.ended
 	rt.ended = true
 	if rt.timer != nil {
 		rt.timer.Stop()
@@ -462,6 +464,28 @@ func (rt *monitorRT) shutdown() {
 	if rt.deadline != nil {
 		rt.deadline.Stop()
 	}
+	if already || !record {
+		rt.mu.Unlock()
+		return
+	}
+	now := time.Now().UTC()
+	rt.rec.State, rt.rec.EndReason, rt.rec.EndedAt = MonitorFailed, ReasonDaemonShutdown, &now
+	rec := rt.rec
+	rt.mu.Unlock()
+	select {
+	case <-rt.ready:
+	default:
+		return // never recorded as started
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if err := rt.m.deps.Store.UpdateMonitor(ctx, &rec, Event{Type: EventMonitorEnded, Payload: endedPayload(rec)}); err != nil {
+		rt.m.log.Error("procs: record monitor end", "monitor", rec.ID, "err", err)
+		return
+	}
+	rt.m.AddNotice(ctx, rec.SessionID, NoticeShutdown, fmt.Sprintf(
+		"[process manager] Monitor %s %q ended because the sxh daemon shut down. It delivers nothing more. Start a new monitor if you still need the watch.",
+		rec.ID, rec.Description))
 }
 
 func monitorStartedPayload(rec Monitor) map[string]any {

@@ -96,6 +96,10 @@ const (
 	ReasonExpired      = "expired"
 	ReasonLost         = "lost"
 	ReasonFailed       = "failed" // delivery impossible (session closed, ...)
+	// ReasonDaemonShutdown ends a monitor when the daemon shuts down
+	// gracefully. Process.Detail carries the same word for processes
+	// stopped by the shutdown.
+	ReasonDaemonShutdown = "daemon_shutdown"
 )
 
 // Monitor is the durable record of one monitor: a watch on the stdout of
@@ -157,6 +161,12 @@ type Store interface {
 	GetMonitor(ctx context.Context, id string) (*Monitor, error)
 	ListMonitors(ctx context.Context, sessionID string) ([]*Monitor, error)
 	ActiveMonitors(ctx context.Context) ([]*Monitor, error)
+
+	// AddNotice durably holds a notice for the session's agent.
+	// TakeNotices returns the held notices oldest first and marks them
+	// delivered in one transaction, so each is handed out once.
+	AddNotice(ctx context.Context, sessionID, kind, text string) error
+	TakeNotices(ctx context.Context, sessionID string) ([]string, error)
 }
 
 // Errors returned by the manager. Transport layers map them to protocol

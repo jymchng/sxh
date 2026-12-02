@@ -241,20 +241,21 @@ func TestMonitorDeadlineDefaultAndClamp(t *testing.T) {
 	h2.m.StopSession(context.Background(), "ses_1", "")
 }
 
-func TestNotes(t *testing.T) {
+func TestNotices(t *testing.T) {
 	h := newHarness(t, nil)
-	h.m.AddNote("ses_1", "a")
-	h.m.AddNote("ses_1", "b")
-	h.m.AddNote("ses_2", "c")
-	h.m.AddNote("", "ignored")
-	if got := h.m.DrainNotes("ses_1"); fmt.Sprint(got) != "[a b]" {
-		t.Fatalf("notes: %v", got)
+	ctx := context.Background()
+	h.m.AddNotice(ctx, "ses_1", NoticeStopped, "a")
+	h.m.AddNotice(ctx, "ses_1", NoticeStopped, "b")
+	h.m.AddNotice(ctx, "ses_2", NoticeStopped, "c")
+	h.m.AddNotice(ctx, "", NoticeStopped, "ignored")
+	if got, _ := h.m.TakeNotices(ctx, "ses_1"); fmt.Sprint(got) != "[stopped: a stopped: b]" {
+		t.Fatalf("notices: %v", got)
 	}
-	if got := h.m.DrainNotes("ses_1"); len(got) != 0 {
-		t.Fatalf("notes are handed out once: %v", got)
+	if got, _ := h.m.TakeNotices(ctx, "ses_1"); len(got) != 0 {
+		t.Fatalf("notices are handed out once: %v", got)
 	}
-	if got := h.m.DrainNotes("ses_2"); fmt.Sprint(got) != "[c]" {
-		t.Fatalf("notes: %v", got)
+	if got, _ := h.m.TakeNotices(ctx, "ses_2"); fmt.Sprint(got) != "[stopped: c]" {
+		t.Fatalf("notices: %v", got)
 	}
 }
 

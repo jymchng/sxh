@@ -22,6 +22,25 @@ type memStore struct {
 	mons   map[string]Monitor
 	events []Event
 	failOn string // event type whose commit fails
+	held   map[string][]string
+}
+
+func (s *memStore) AddNotice(_ context.Context, sessionID, kind, text string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.held == nil {
+		s.held = map[string][]string{}
+	}
+	s.held[sessionID] = append(s.held[sessionID], kind+": "+text)
+	return nil
+}
+
+func (s *memStore) TakeNotices(_ context.Context, sessionID string) ([]string, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := s.held[sessionID]
+	delete(s.held, sessionID)
+	return out, nil
 }
 
 func newMemStore() *memStore {
@@ -512,25 +531,27 @@ func TestRecoverMarksLostAndKillsOrphans(t *testing.T) {
 	if len(ev) != 1 || ev[0].Payload["reason"] != "lost" {
 		t.Fatalf("exit events: %v", ev)
 	}
-	lostNotices := func() []delivered {
-		var out []delivered
-		for _, d := range h.delivered() {
-			if d.meta[MetaKind] == KindProcessLost {
-				out = append(out, d)
-			}
+	// A restart never starts a model turn: the notice is held durably
+	// for the next user-initiated turn.
+	for _, d := range h.delivered() {
+		if d.meta[MetaKind] != KindMonitorEvent {
+			t.Fatalf("recovery started a turn: %+v", d)
 		}
-		return out
 	}
-	d := lostNotices()
-	if len(d) != 1 || d[0].source != SourceSystem || !strings.Contains(d[0].input, rec.ID) || !strings.Contains(d[0].input, mon.ID) {
-		t.Fatalf("lost notice: %+v", d)
-	}
+	before := len(h.delivered())
 	// Recovery is idempotent.
 	if err := h.m.Recover(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	if len(lostNotices()) != 1 || len(h.store.eventsOf(EventProcessExited)) != 1 {
+	if len(h.store.eventsOf(EventProcessExited)) != 1 || len(h.delivered()) != before {
 		t.Fatal("second recovery must change nothing")
+	}
+	held, err := h.m.TakeNotices(context.Background(), "ses_1")
+	if err != nil || len(held) != 1 || !strings.HasPrefix(held[0], NoticeLost+": ") || !strings.Contains(held[0], rec.ID) || !strings.Contains(held[0], mon.ID) {
+		t.Fatalf("held notice: %v %v", held, err)
+	}
+	if again, _ := h.m.TakeNotices(context.Background(), "ses_1"); len(again) != 0 {
+		t.Fatalf("a notice is handed out once: %v", again)
 	}
 }
 
@@ -564,20 +585,54 @@ func TestRecoverDoesNotKillForeignProcess(t *testing.T) {
 
 func TestCloseStopsProcesses(t *testing.T) {
 	h := newHarness(t, nil)
-	rec := h.start("sleep 60", nil)
+	rec := h.start("sleep 60", func(s *StartSpec) { s.NotifyOnExit = true; s.Name = "server" })
+	quiet := h.start("sleep 60", nil)
+	mon := h.monitor(MonitorSpec{Command: "sleep 60", Description: "watch"})
 	if err := h.m.Close(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	if execution.GroupAlive(rec.PGID) {
+	if execution.GroupAlive(rec.PGID) || execution.GroupAlive(quiet.PGID) {
 		t.Fatal("the default shutdown policy stops process groups")
 	}
 	if _, err := h.m.Start(context.Background(), StartSpec{SessionID: "ses_1", Command: "true", Cwd: h.dir}); !errors.Is(err, ErrClosed) {
 		t.Fatalf("want ErrClosed after Close, got %v", err)
 	}
-	// The row is left for Recover, which is the single place that
-	// reports a daemon stop.
-	if got, _ := h.store.GetProcess(context.Background(), rec.ID); got.Status != StatusRunning {
-		t.Fatalf("row after shutdown: %+v", got)
+	// A graceful shutdown records the end with its reason.
+	for _, id := range []string{rec.ID, quiet.ID, mon.ProcessID} {
+		got, _ := h.store.GetProcess(context.Background(), id)
+		if got.Status != StatusKilled || got.Detail != ReasonDaemonShutdown || got.EndedAt == nil {
+			t.Fatalf("row after shutdown: %+v", got)
+		}
+	}
+	gotMon, _ := h.store.GetMonitor(context.Background(), mon.ID)
+	if gotMon.State != MonitorFailed || gotMon.EndReason != ReasonDaemonShutdown {
+		t.Fatalf("monitor after shutdown: %+v", gotMon)
+	}
+	for _, ev := range h.store.eventsOf(EventProcessExited) {
+		if ev.Payload["reason"] != "killed" || ev.Payload["detail"] != ReasonDaemonShutdown {
+			t.Fatalf("exit event: %v", ev.Payload)
+		}
+	}
+	// No turn is started; notices wait for the next user turn. The
+	// process nobody asked to be notified about holds none.
+	if d := h.delivered(); len(d) != 0 {
+		t.Fatalf("shutdown started a turn: %+v", d)
+	}
+	held, _ := h.store.TakeNotices(context.Background(), "ses_1")
+	if len(held) != 2 {
+		t.Fatalf("held notices: %v", held)
+	}
+	joined := strings.Join(held, "\n")
+	if !strings.Contains(joined, rec.ID) || !strings.Contains(joined, mon.ID) || strings.Contains(joined, quiet.ID) {
+		t.Fatalf("held notices: %v", held)
+	}
+	// Nothing is left for recovery to report.
+	h.m = h.newManager(nil)
+	if err := h.m.Recover(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if held, _ := h.store.TakeNotices(context.Background(), "ses_1"); len(held) != 0 {
+		t.Fatalf("recovery after a graceful shutdown held: %v", held)
 	}
 }
 
