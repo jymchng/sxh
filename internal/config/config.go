@@ -62,6 +62,9 @@ type Config struct {
 	Agents    Agents    `json:"agents"`
 	Workspace Workspace `json:"workspace"`
 	Debug     Debug     `json:"debug"`
+
+	Instructions Instructions `json:"instructions"`
+	Memory       Memory       `json:"memory"`
 	// Extensions configures the on-disk extension scopes (config/extensions.go).
 	Extensions Extensions `json:"extensions"`
 }

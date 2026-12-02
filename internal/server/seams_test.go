@@ -59,7 +59,7 @@ func TestConfigureGenericKeysAndCaller(t *testing.T) {
 	ctx := context.Background()
 	var mu sync.Mutex
 	var roles []attachment.Role
-	d.App.RegisterConfigValidator("output_style", func(ctx context.Context, c application.ConfigCheck) error {
+	d.App.RegisterConfigValidator("seam_style", func(ctx context.Context, c application.ConfigCheck) error {
 		caller, ok := application.CallerFrom(ctx)
 		mu.Lock()
 		if ok {
@@ -92,24 +92,24 @@ func TestConfigureGenericKeysAndCaller(t *testing.T) {
 	}
 	var out map[string]any
 	err = c.Do(ctx, methods.SessionConfigure, map[string]any{"session_id": sid, "extensions": []string{"a"}}, &out)
-	if err == nil || !strings.Contains(err.Error(), "unknown configuration key") || !strings.Contains(err.Error(), "output_style") {
+	if err == nil || !strings.Contains(err.Error(), "unknown configuration key") || !strings.Contains(err.Error(), "seam_style") {
 		t.Fatalf("unknown key must be rejected listing accepted keys: %v", err)
 	}
 	d.App.RegisterConfigValidator("extensions", func(context.Context, application.ConfigCheck) error { return nil })
 	err = c.Do(ctx, methods.SessionConfigure, map[string]any{
-		"session_id": sid, "output_style": "terse", "extensions": []string{"a", "b"}, "effort": "xhigh", "model": nil,
+		"session_id": sid, "seam_style": "terse", "extensions": []string{"a", "b"}, "effort": "xhigh", "model": nil,
 	}, &out)
 	if err != nil {
 		t.Fatal(err)
 	}
 	cfg := out["config"].(map[string]any)
-	if cfg["output_style"] != "terse" || cfg["extensions"] != `["a","b"]` || cfg["effort"] != "xhigh" {
+	if cfg["seam_style"] != "terse" || cfg["extensions"] != `["a","b"]` || cfg["effort"] != "xhigh" {
 		t.Fatalf("config: %+v", cfg)
 	}
 	if _, has := cfg["model"]; has {
 		t.Fatal("null must mean not given")
 	}
-	err = c.Do(ctx, methods.SessionConfigure, map[string]any{"session_id": sid, "output_style": "admin-only"}, &out)
+	err = c.Do(ctx, methods.SessionConfigure, map[string]any{"session_id": sid, "seam_style": "admin-only"}, &out)
 	if err == nil || !strings.Contains(err.Error(), "admin_required") {
 		t.Fatalf("coded validator error over the protocol: %v", err)
 	}

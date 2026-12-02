@@ -4,6 +4,46 @@ Running log of the sxh-tui build (Claude Code parity terminal client for sxh).
 Newest entry first. Plan and ownership: `docs/tui/plan.md`. Requirement status:
 `docs/tui/traceability.md`. Working rules: `AGENTS.md` / `CLAUDE.md`.
 
+## 2026-12-02 21:45 — BE-D1 merged
+
+- `1561647` BE-D1: workspace file listing (`@` mentions), git status/diff
+  (`/diff`), `!` user shell (busy-session output held durably in migration
+  0009 and appended at turn end, exactly once, across restarts), instruction
+  discovery with imports/rules/on-demand activation, memory file store and
+  tool, `todo_write`, output styles, extra roots, worktree sessions. SDK
+  helpers, `docs/protocol/{workspace,memory}.md`, L3 tests incl. restart and
+  authorization. Gaps recorded in traceability (MEM-15 staleness, MEM-17
+  memory CLI/viewer, role-gated `/add-dir`, no per-turn diff sources).
+- Checks on `main`: gofmt (tracked files), vet, build, traceability and full
+  `go test ./...` pass. Note: run `gofmt -l $(git ls-files '*.go')` at the
+  repo root locally, because agent worktrees live under `.claude/worktrees/`.
+- TUI-2/3/4 notified with the merged API.
+
+## 2026-12-02 20:25 — Phase 0, TUI-1 and docs pass 1 merged; agents relaunched on Opus 5.5
+
+**Landed on `main`**
+- `dc58eba` Phase 0: blocker fixes B1–B18, extension seams (modules, route
+  modules, feature registration, commit hooks, coded errors, caller identity,
+  session-create checks, turn-start hooks, event listeners, generic
+  `session.configure`), turn queue, lineage, lossless SDK streams,
+  single-instance lock, `internal/testutil/daemontest`, seams guide.
+- `63dbc85` TUI-1: `sxh-tui` foundation vertical slice (`internal/tui/**`,
+  `cmd/sxh-tui`). Live-checked in tmux against `gpt-6-luna`: streaming, tool
+  call, real approval pane, Ctrl+O expand, resize, resume, interrupt, clean exit.
+- `bfbaf33` `daemonlink.RegisterGate` for per-feature capability gates.
+- `74c4213` docs pass 1 (Sonnet): `doc.go` for every package, SDK examples.
+- `770b536` rules: relaunch on Opus 5.5 when Fable is rate-limited.
+- Checks on `main`: gofmt clean, vet, build and full `go test ./...` pass.
+
+**In flight**
+- The Fable rate limit stopped all 14 implementation agents at ~20:15; per owner
+  instruction they were relaunched immediately on **Opus 5.5**. The seven
+  backend streams and E2E take over their previous worktrees and branches;
+  TUI-2…6 (composer/keys, approvals/modes/plan, sessions/model/context,
+  background/agents/hub, transcript/terminal/a11y) start fresh.
+- Subagent `git push` is sometimes refused by the auto-mode classifier; the
+  integration owner pushes worktree branches.
+
 ## 2026-12-02 19:45 — all backend streams pre-staged; waiting on Phase 0
 
 - All seven Phase 1 backend streams finished their seam-independent work
