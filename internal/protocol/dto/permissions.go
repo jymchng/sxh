@@ -59,8 +59,11 @@ type Rule struct {
 	ToolPattern     string `json:"tool_pattern"`
 	ResourcePattern string `json:"resource_pattern,omitempty"`
 	Effect          string `json:"effect"` // allow|ask|deny
-	Removable       bool   `json:"removable"`
-	CreatedBy       string `json:"created_by,omitempty"`
+	// ToolEffects restricts a configuration rule to tools declaring one
+	// of these effects (read|write|shell|network|agent).
+	ToolEffects []string `json:"tool_effects,omitempty"`
+	Removable   bool     `json:"removable"`
+	CreatedBy   string   `json:"created_by,omitempty"`
 	// SourceApprovalID is the approval a grant was created with.
 	SourceApprovalID string     `json:"source_approval_id,omitempty"`
 	WorkspacePath    string     `json:"workspace_path,omitempty"`

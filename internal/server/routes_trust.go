@@ -1,0 +1,99 @@
+package server
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+
+	"github.com/sxh-io/sxh/internal/domain/attachment"
+	"github.com/sxh-io/sxh/internal/protocol/dto"
+	"github.com/sxh-io/sxh/internal/protocol/jsonrpc"
+	"github.com/sxh-io/sxh/internal/protocol/methods"
+	"github.com/sxh-io/sxh/internal/trust"
+)
+
+// FeatureWorkspaceTrust is the capability string of workspace trust
+// (docs/protocol/permissions.md).
+const FeatureWorkspaceTrust = "workspace_trust"
+
+func init() {
+	RegisterRoutes("trust", trustRoutes)
+	RegisterFeatures(FeatureWorkspaceTrust)
+}
+
+func trustModule(s *Server) (*trust.Module, *jsonrpc.Error) {
+	m, ok := s.app.Module(trust.ModuleName).(*trust.Module)
+	if !ok || m == nil {
+		return nil, jsonrpc.Unavailable("workspace trust is not enabled in this daemon")
+	}
+	return m, nil
+}
+
+func trustErr(err error) *jsonrpc.Error {
+	if errors.Is(err, trust.ErrBadPath) {
+		return jsonrpc.InvalidParams(err.Error())
+	}
+	return appErr(err)
+}
+
+func trustDTO(st trust.Status, required bool) *dto.Trust {
+	out := &dto.Trust{
+		Path: st.Path, Trusted: st.Trusted, Decided: st.Decided, DecidedPath: st.DecidedPath,
+		DecidedBy: st.DecidedBy, Inherited: st.Inherited(), Required: required, Loads: []dto.TrustEntry{},
+	}
+	if st.Decided && !st.DecidedAt.IsZero() {
+		t := st.DecidedAt
+		out.DecidedAt = &t
+	}
+	for _, e := range trust.Listing(st.Path) {
+		out.Loads = append(out.Loads, dto.TrustEntry{Kind: e.Kind, Path: e.Path, Detail: e.Detail})
+	}
+	return out
+}
+
+func trustRoutes(s *Server) []RouteSpec {
+	return []RouteSpec{
+		{Method: methods.WorkspaceTrustGet, Handler: func(ctx context.Context, params json.RawMessage) (any, *jsonrpc.Error) {
+			var p struct {
+				Path string `json:"path"`
+			}
+			if err := DecodeParams(params, &p); err != nil {
+				return nil, err
+			}
+			m, rerr := trustModule(s)
+			if rerr != nil {
+				return nil, rerr
+			}
+			st, err := m.Service().Get(ctx, p.Path)
+			if err != nil {
+				return nil, trustErr(err)
+			}
+			return trustDTO(st, m.Required()), nil
+		}},
+		// Trusting a folder lets project configuration run code: it is a
+		// decision of the machine's owner, so it needs an admin
+		// connection (local connections are admin without auth tokens).
+		{Method: methods.WorkspaceTrustSet, Transport: attachment.Admin, Handler: func(ctx context.Context, params json.RawMessage) (any, *jsonrpc.Error) {
+			var p struct {
+				Path    string `json:"path"`
+				Trusted *bool  `json:"trusted"`
+			}
+			if err := DecodeParams(params, &p); err != nil {
+				return nil, err
+			}
+			if p.Trusted == nil {
+				return nil, jsonrpc.InvalidParams("trusted is required")
+			}
+			m, rerr := trustModule(s)
+			if rerr != nil {
+				return nil, rerr
+			}
+			by := clientOf(ctx)
+			st, err := m.Service().Set(ctx, p.Path, *p.Trusted, by)
+			if err != nil {
+				return nil, trustErr(err)
+			}
+			return trustDTO(st, m.Required()), nil
+		}},
+	}
+}

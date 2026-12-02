@@ -1,0 +1,295 @@
+package application
+
+import (
+	"context"
+	"errors"
+	"fmt"
+
+	"github.com/sxh-io/sxh/internal/domain/attachment"
+	"github.com/sxh-io/sxh/internal/domain/event"
+	"github.com/sxh-io/sxh/internal/domain/permission"
+	"github.com/sxh-io/sxh/internal/events"
+	"github.com/sxh-io/sxh/internal/permissions"
+	"github.com/sxh-io/sxh/internal/runtime/agent"
+	"github.com/sxh-io/sxh/internal/storage/sqlite"
+)
+
+// The permissions module wires the permission modes, the
+// permission_mode validator (bypassPermissions needs an admin attachment
+// or permissions.allow_bypass), the configured default mode and the
+// plan-mode system-prompt section. The policy itself is enforced by the
+// permissions service in Check, for every tool call. Protocol routes live
+// in internal/server/routes_permissions.go.
+
+func init() {
+	RegisterModule("permissions", func() Module { return &permissionsModule{} })
+}
+
+// Error code of a request refused by policy (jsonrpc CodeDenied).
+const codeDenied = -32004
+
+type permissionsModule struct{}
+
+func (permissionsModule) Name() string { return "permissions" }
+
+func (permissionsModule) Init(s *Services) error {
+	mode, err := permissions.ParseMode(s.cfg.Permissions.DefaultMode)
+	if err != nil {
+		return err
+	}
+	s.perms.SetDefaultMode(mode)
+	for _, m := range permissions.Modes() {
+		s.RegisterPermissionMode(string(m))
+	}
+	s.RegisterConfigValidator(ConfigPermissionMode, s.validatePermissionMode)
+	s.AddHooks(&agent.Hooks{ContextBuilders: []agent.ContextBuilder{s.planModeContext}})
+	return nil
+}
+
+func (permissionsModule) Recover(context.Context) error { return nil }
+func (permissionsModule) Close(context.Context) error   { return nil }
+
+// BypassAllowed reports whether a caller attached with role may select
+// bypassPermissions: always with permissions.allow_bypass, otherwise
+// only an admin attachment.
+func (s *Services) BypassAllowed(role attachment.Role) bool {
+	return s.cfg.Permissions.AllowBypass || role == attachment.Admin
+}
+
+// validatePermissionMode guards bypassPermissions. The core validator
+// already rejects unknown modes.
+func (s *Services) validatePermissionMode(ctx context.Context, c ConfigCheck) error {
+	if c.Value != string(permissions.ModeBypass) {
+		return nil
+	}
+	caller, _ := CallerFrom(ctx)
+	if s.BypassAllowed(caller.Role) {
+		return nil
+	}
+	return NewCodedError(codeDenied, "denied",
+		"bypassPermissions requires an admin attachment or the permissions.allow_bypass configuration")
+}
+
+// planModeContext adds the plan-mode instructions to the system prompt
+// of every model call made while the session is in plan mode.
+func (s *Services) planModeContext(ctx context.Context, info agent.TurnInfo) (string, error) {
+	mode, _, err := s.PermissionMode(ctx, info.SessionID)
+	if err != nil || mode != permissions.ModePlan {
+		return "", nil
+	}
+	return permissions.PlanModeInstructions, nil
+}
+
+// PermissionMode returns the effective permission mode of a session and
+// where it comes from (session, parent or default).
+func (s *Services) PermissionMode(ctx context.Context, sessionID string) (permissions.Mode, string, error) {
+	sess, err := s.repos.Sessions.GetTx(ctx, s.db.SQL(), sessionID)
+	if err != nil {
+		if errors.Is(err, sqlite.ErrNotFound) {
+			return "", "", ErrNotFound
+		}
+		return "", "", err
+	}
+	m, src := s.perms.ModeOf(ctx, s.db.SQL(), sess)
+	return m, src, nil
+}
+
+// SetPermissionModeTx sets a session's permission_mode inside tx and
+// appends session.config_changed {session_id, changed: {permission_mode},
+// by}. Callers run it serialized with the session actor (RunInSession)
+// so it cannot race other session updates. Setting the current value is
+// a no-op without an event.
+func (s *Services) SetPermissionModeTx(ctx context.Context, tx *sqlite.Tx, sessionID, mode, by string) error {
+	if _, err := permissions.ParseMode(mode); err != nil {
+		return err
+	}
+	sess, err := s.repos.Sessions.GetTx(ctx, tx, sessionID)
+	if err != nil {
+		return err
+	}
+	if sess.Status.Terminal() {
+		return fmt.Errorf("%w: session %s is %s", ErrConflict, sess.ID, sess.Status)
+	}
+	if sess.Config[ConfigPermissionMode] == mode {
+		return nil
+	}
+	if sess.Config == nil {
+		sess.Config = map[string]string{}
+	}
+	sess.Config[ConfigPermissionMode] = mode
+	sess.Touch()
+	if err := s.repos.Sessions.UpdateTx(ctx, tx, sess); err != nil {
+		return err
+	}
+	if by == "" {
+		by = "system"
+	}
+	_, err = s.repos.Events.AppendTx(ctx, tx, sessionID, events.NewEvent{
+		Type: event.SessionConfigChanged, Version: 1,
+		Payload: marshalPayload(map[string]any{
+			"session_id": sessionID, "changed": map[string]any{ConfigPermissionMode: mode}, "by": by,
+		}),
+	})
+	return err
+}
+
+// ApprovalDecision is an authorised answer to an approval
+// (permission.approve / permission.deny).
+type ApprovalDecision struct {
+	Approved bool
+	Note     string
+	// Scope is once (default), session or workspace.
+	Scope string
+	// Rule overrides the rule the daemon offered for Scope.
+	Rule *permissions.RuleSpec
+	// ThenMode switches the session's permission mode (acceptEdits or
+	// default) atomically with the approval.
+	ThenMode string
+}
+
+// ApprovalDecideWith applies an authorised decision: the approval, its
+// grant (scope session|workspace) and the mode change (then_mode) are
+// committed in one transaction. Invalid scope, rule or mode is
+// ErrInvalidConfig (invalid params); a decided approval is ErrConflict.
+func (s *Services) ApprovalDecideWith(ctx context.Context, id, by string, d ApprovalDecision) (*permission.Request, *sqlite.ApprovalDetail, error) {
+	switch d.ThenMode {
+	case "", string(permissions.ModeAcceptEdits), string(permissions.ModeDefault):
+	default:
+		return nil, nil, fmt.Errorf("%w: then_mode must be acceptEdits or default", ErrInvalidConfig)
+	}
+	cur, err := s.perms.Get(ctx, id)
+	if err != nil {
+		return nil, nil, ErrNotFound
+	}
+	opts := permissions.DecideOptions{Approved: d.Approved, Note: d.Note, Scope: d.Scope, Rule: d.Rule, ThenMode: d.ThenMode}
+	if d.ThenMode != "" {
+		mode := d.ThenMode
+		opts.InTx = func(ctx context.Context, tx *sqlite.Tx, p *permission.Request) error {
+			return s.SetPermissionModeTx(ctx, tx, p.SessionID, mode, by)
+		}
+	}
+	decide := func(ctx context.Context) (any, error) { return s.perms.DecideWith(ctx, id, by, opts) }
+	var out any
+	if d.ThenMode != "" {
+		// The mode change writes the session row: serialize it with the
+		// session actor.
+		out, err = s.RunInSession(ctx, cur.SessionID, decide)
+	} else {
+		out, err = decide(ctx)
+	}
+	if err != nil {
+		switch {
+		case errors.Is(err, permissions.ErrUnknownApproval), errors.Is(err, sqlite.ErrNotFound):
+			return nil, nil, ErrNotFound
+		case errors.Is(err, permissions.ErrAlreadyResolved):
+			return nil, nil, fmt.Errorf("%w: %v", ErrConflict, err)
+		case errors.Is(err, permissions.ErrInvalidDecision), errors.Is(err, permissions.ErrInvalidGrant):
+			return nil, nil, fmt.Errorf("%w: %v", ErrInvalidConfig, err)
+		}
+		return nil, nil, err
+	}
+	p := out.(*permission.Request)
+	detail, _ := s.perms.Detail(ctx, p.ID)
+	return p, detail, nil
+}
+
+// ApprovalDetail returns the prompt details of an approval (nil when the
+// approval predates them).
+func (s *Services) ApprovalDetail(ctx context.Context, id string) *sqlite.ApprovalDetail {
+	d, err := s.perms.Detail(ctx, id)
+	if err != nil {
+		return nil
+	}
+	return d
+}
+
+// PermissionRulesView is what permission.rules.list reports.
+type PermissionRulesView struct {
+	SessionID     string
+	WorkspacePath string
+	Mode          permissions.Mode
+	ModeSource    string
+	Modes         []string
+	BypassAllowed bool
+	DefaultEffect permissions.Effect
+	// Rules are in evaluation order: session grants, workspace grants,
+	// configuration rules. Grants maps a grant rule id to its record.
+	Rules  []permissions.PolicyRule
+	Grants map[string]*sqlite.Grant
+}
+
+// PermissionRules lists the mode and every rule that applies to a
+// session, with their sources. clientID (may be empty) is the caller,
+// for BypassAllowed.
+func (s *Services) PermissionRules(ctx context.Context, sessionID, clientID string) (*PermissionRulesView, error) {
+	sess, err := s.SessionGet(ctx, sessionID)
+	if err != nil {
+		return nil, err
+	}
+	mode, src := s.perms.ModeOf(ctx, s.db.SQL(), sess)
+	rs, grants, err := s.perms.RuleSetFor(ctx, s.db.SQL(), sess.ID, sess.WorkspacePath)
+	if err != nil {
+		return nil, err
+	}
+	v := &PermissionRulesView{
+		SessionID: sess.ID, WorkspacePath: sess.WorkspacePath, Mode: mode, ModeSource: src,
+		Modes: s.PermissionModes(), DefaultEffect: rs.Default, Rules: rs.All(),
+		Grants: make(map[string]*sqlite.Grant, len(grants)),
+	}
+	for _, g := range grants {
+		v.Grants[g.ID] = g
+	}
+	var role attachment.Role
+	if clientID != "" {
+		if att, err := s.AttachmentFor(ctx, sess.ID, clientID); err == nil {
+			role = att.Role
+		}
+	}
+	v.BypassAllowed = s.BypassAllowed(role)
+	return v, nil
+}
+
+// PermissionRuleAdd creates a session or workspace rule through a
+// session (permission.rules.add). Invalid rules are ErrInvalidConfig.
+func (s *Services) PermissionRuleAdd(ctx context.Context, sessionID, scope string, rule permissions.RuleSpec, effect, by string) (*sqlite.Grant, error) {
+	sess, err := s.SessionGet(ctx, sessionID)
+	if err != nil {
+		return nil, err
+	}
+	eff, err := permissions.ParseEffect(effect)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %v", ErrInvalidConfig, err)
+	}
+	g, err := s.perms.AddGrant(ctx, permissions.GrantSpec{
+		Scope: scope, SessionID: sess.ID, WorkspacePath: sess.WorkspacePath,
+		ToolPattern: rule.ToolPattern, ResourcePattern: rule.ResourcePattern, Effect: eff, CreatedBy: by,
+	})
+	if errors.Is(err, permissions.ErrInvalidGrant) {
+		return nil, fmt.Errorf("%w: %v", ErrInvalidConfig, err)
+	}
+	return g, err
+}
+
+// PermissionRuleRemove deletes a grant that applies to the session
+// (permission.rules.remove). Unknown, foreign and configuration rules
+// are ErrNotFound.
+func (s *Services) PermissionRuleRemove(ctx context.Context, sessionID, ruleID, by string) (*sqlite.Grant, error) {
+	sess, err := s.SessionGet(ctx, sessionID)
+	if err != nil {
+		return nil, err
+	}
+	g, err := s.perms.RemoveGrant(ctx, sess.ID, sess.WorkspacePath, ruleID, by)
+	if errors.Is(err, permissions.ErrUnknownGrant) {
+		return nil, fmt.Errorf("%w: rule %s", ErrNotFound, ruleID)
+	}
+	return g, err
+}
+
+// PermissionBlocked lists a session's most recent policy denials
+// (permission.blocked events), newest first.
+func (s *Services) PermissionBlocked(ctx context.Context, sessionID string, limit int) ([]permissions.Blocked, error) {
+	if _, err := s.SessionGet(ctx, sessionID); err != nil {
+		return nil, err
+	}
+	return s.perms.RecentBlocked(ctx, sessionID, limit)
+}

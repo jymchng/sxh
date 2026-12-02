@@ -70,6 +70,15 @@ func PlanDenyReason(tool string) string {
 	return fmt.Sprintf("plan mode: %s is not allowed while planning; present your plan with exit_plan_mode and wait for approval before making changes", tool)
 }
 
+// PlanModeInstructions is the system-prompt section added to every model
+// call while a session is in plan mode. The daemon enforces the
+// restrictions in Check; this text tells the model how to work with them.
+const PlanModeInstructions = `Plan mode is active. The user wants you to plan before making any change.
+- Explore and read freely: read files, list and search them, and run read-only shell commands.
+- Do not create, edit or delete files, do not run commands that change anything, and do not commit. The daemon denies such tool calls while plan mode is on.
+- When something is unclear, ask the user with ask_user_question.
+- When your plan is ready, call exit_plan_mode with the complete plan in Markdown. The user reviews it and may edit it. Implement only after it is approved, and follow the approved version.`
+
 // interactionTools are the tools that are themselves a question to the
 // user. They never need an approval of their own (only an explicit deny
 // rule blocks them).

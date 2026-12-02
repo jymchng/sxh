@@ -53,6 +53,10 @@ type Service struct {
 	mu       sync.Mutex
 	waiters  map[string]chan outcome
 	shutdown atomic.Bool
+	// shuttingDown, when set, reports a daemon shutdown that began before
+	// SetShutdown was called (the application cancels executions before
+	// modules close).
+	shuttingDown func() bool
 }
 
 type outcome struct {
@@ -74,6 +78,15 @@ func (s *Service) SetTurnHook(h TurnHook) { s.turnHook = h }
 // SetShutdown flags daemon shutdown: waiting tools stop without touching
 // their durable interactions (the next start's Recover cancels them).
 func (s *Service) SetShutdown(v bool) { s.shutdown.Store(v) }
+
+// SetShutdownProbe installs a check for a daemon shutdown in progress:
+// a waiting tool whose context ends while it reports true leaves its
+// interaction for Recover instead of cancelling it.
+func (s *Service) SetShutdownProbe(f func() bool) { s.shuttingDown = f }
+
+func (s *Service) stopping() bool {
+	return s.shutdown.Load() || (s.shuttingDown != nil && s.shuttingDown())
+}
 
 // Plans exposes the plan store (nil when plan files are unavailable).
 func (s *Service) Plans() *PlanStore { return s.plans }
@@ -288,7 +301,7 @@ func (s *Service) Ask(ctx context.Context, req Request) (Outcome, error) {
 		// cur is the EXPIRED record, or the answer that won the race.
 		return outcomeOf(cur), nil
 	case <-ctx.Done():
-		if s.shutdown.Load() {
+		if s.stopping() {
 			return Outcome{}, ctx.Err()
 		}
 		cctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -494,7 +507,7 @@ func (s *Service) Cancel(ctx context.Context, id, by, reason string) (*sqlite.In
 // is going away and releases the tools waiting on them. It returns the
 // number cancelled. During daemon shutdown it is a no-op.
 func (s *Service) CancelPendingForTurn(ctx context.Context, turnID, reason string) (int, error) {
-	if turnID == "" || s.shutdown.Load() {
+	if turnID == "" || s.stopping() {
 		return 0, nil
 	}
 	if reason == "" {

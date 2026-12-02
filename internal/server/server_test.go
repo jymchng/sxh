@@ -151,7 +151,8 @@ func TestHTTPTransportSessionLifecycle(t *testing.T) {
 	if err := rpc(t, d, "tools.list", map[string]any{}, &tools); err != nil {
 		t.Fatalf("tools.list: %v", err)
 	}
-	if len(tools.Tools) != 12 {
+	// 12 built-ins plus ask_user_question and exit_plan_mode.
+	if len(tools.Tools) != 14 {
 		t.Fatalf("tools = %d", len(tools.Tools))
 	}
 	_ = ctx
