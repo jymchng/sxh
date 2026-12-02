@@ -66,6 +66,11 @@ session resolved from the params with at least the listed role.
 | `workspace.files/git_status/git_diff/roots`, `session.todos`, `instructions.list/init_prompt`, `output_style.list`, `memory.list/get` ([workspace](protocol/workspace.md), [memory](protocol/memory.md)) | — | — (reads) |
 | `session.create_worktree` | controller | — |
 | `session.add_dir/remove_dir`, `session.shell`, `memory.put/delete/remember` | — | controller (`session_id`) |
+| `commands.list`, `skills.list`, `hooks.list`, `mcp.list/resources`, `plugin.list` ([extensions](protocol/extensions.md)) | — | — (reads) |
+| `commands.render`, `extensions.reload`, `mcp.restart/read_resource` | — | controller (`session_id`) |
+| `mcp.approve/set_enabled` | — | approver (`session_id`) |
+| `extensions.preview` | controller | — |
+| `plugin.enable/disable/validate` | admin | — |
 
 Without `auth.tokens` (default, local trust) every connection is admin
 at the transport level; attachments are still required for mutations.
