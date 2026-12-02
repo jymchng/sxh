@@ -4,6 +4,39 @@ Running log of the sxh-tui build (Claude Code parity terminal client for sxh).
 Newest entry first. Plan and ownership: `docs/tui/plan.md`. Requirement status:
 `docs/tui/traceability.md`. Working rules: `AGENTS.md` / `CLAUDE.md`.
 
+## 2026-12-03 00:40 — TUI-3 merged; timing tests hardened
+
+**Landed on `main`** (`a86d023`; short suite and `make tui-e2e` green):
+- **TUI-3:** Shift+Tab mode cycle that waits for the daemon. The default
+  footer shows `? for shortcuts`.
+  - Approval panes with the daemon's grant scopes and `then_mode`.
+  - Compact layouts at 60x20 and 40x12.
+  - Plan mode and the plan approval pane, with Ctrl+G editing through
+    `plan.get`/`plan.update`.
+  - Question pane with tabs and multi-select; todos under the spinner.
+  - Commands and dialogs: `/permissions` (including Recently blocked),
+    `/approvals` with opt-in bell/OSC notifications, the workspace trust
+    prompt, and project MCP approval.
+  - Goldens at four sizes, L2 and daemontest tests. Strict E2E passes for
+    the mode and plan scenarios.
+- **`fix-timing-tests` (BE-E1):** monitor and submit tests now synchronise
+  explicitly instead of sleeping. They pass with `-count=20` at load
+  average 58.
+- **Docs:** the authorization table now covers models/usage and
+  processes/monitors/schedules/goals, and `docs/protocol.md` indexes all ten
+  area pages.
+
+**Traceability:** 49 done, 99 partial, 10 gap. Most partial rows have the
+daemon side done and are waiting for TUI-2/4/5/6.
+
+**In flight:** BE-E2, TUI-2, TUI-4, TUI-5, TUI-6.
+
+**Backend needs raised by TUI-3:**
+- PERM-05: an amend-before-approve call.
+- PERM-14: hook denials recorded in `permission.blocked`, and
+  approve-and-retry.
+- Answering a child's request from the root session; asked of BE-E2.
+
 ## 2026-12-02 23:55 — six of seven backend streams and the E2E harness merged
 
 **Landed on `main`** (each merge checked with gofmt, vet, build, traceability,
