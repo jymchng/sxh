@@ -167,8 +167,20 @@ func (m *Model) rebuild() {
 		}
 		turnRev := make(map[string]int64, 8)
 		streamed := false
+		// Observed reasoning is placed after the item it followed, unless
+		// the daemon persisted reasoning for that turn (the durable record
+		// replaces what was streamed).
+		persisted := map[string]bool{}
+		for _, it := range items {
+			if it.Type == state.ItemReasoning {
+				persisted[it.TurnID] = true
+			}
+		}
 		after := map[string][]*thought{}
-		for _, list := range m.thoughts {
+		for tid, list := range m.thoughts {
+			if persisted[tid] {
+				continue
+			}
 			for _, t := range list {
 				after[t.afterID] = append(after[t.afterID], t)
 			}

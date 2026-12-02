@@ -79,23 +79,33 @@ func (m *Model) observeThinking(s *state.Session) bool {
 	}
 	m.closeThoughts(t.ID)
 	st := s.Stream(t.ID)
-	if st == nil || st.ThinkingStart.IsZero() || st.Thinking == "" {
+	list := m.thoughts[t.ID]
+	var last *thought
+	if n := len(list); n > 0 {
+		last = list[n-1]
+	}
+	live := st != nil && !st.ThinkingStart.IsZero() && st.Thinking != ""
+	if last != nil && last.active() && (!live || !last.start.Equal(st.ThinkingStart)) {
+		// The segment ended without us seeing its end (the stream was
+		// reset or a new segment began): close it at the last activity.
+		last.end = m.o.Now
+		if st != nil && st.LastActivity.After(last.start) {
+			last.end = st.LastActivity
+		}
+		if st != nil && !st.ThinkingEnd.IsZero() && st.ThinkingEnd.After(last.start) && last.start.Equal(st.ThinkingStart) {
+			last.end = st.ThinkingEnd
+		}
+		last.rev++
+	}
+	if !live {
 		return false
 	}
-	list := m.thoughts[t.ID]
-	var cur *thought
-	if n := len(list); n > 0 && list[n-1].start.Equal(st.ThinkingStart) {
-		cur = list[n-1]
-	}
+	cur := last
 	started := false
-	if cur == nil {
+	if cur == nil || !cur.start.Equal(st.ThinkingStart) {
 		from := 0
-		if n := len(list); n > 0 {
-			prev := list[n-1]
-			if prev.end.IsZero() {
-				prev.end = st.ThinkingStart
-			}
-			from = prev.textFrom + len(prev.text)
+		if last != nil {
+			from = last.textFrom + len(last.text)
 		}
 		if from > len(st.Thinking) {
 			from = 0
@@ -107,7 +117,7 @@ func (m *Model) observeThinking(s *state.Session) bool {
 		m.thoughts[t.ID] = append(list, cur)
 		started = true
 	}
-	txt := st.Thinking[cur.textFrom:]
+	txt := st.Thinking[min(cur.textFrom, len(st.Thinking)):]
 	if txt != cur.text || !cur.end.Equal(st.ThinkingEnd) {
 		cur.text, cur.end = txt, st.ThinkingEnd
 		cur.rev++
