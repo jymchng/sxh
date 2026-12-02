@@ -8,9 +8,6 @@ import "github.com/sxh-io/sxh/internal/tui/commands"
 // cmd_<name>.go with a Run function and the Gate.
 func init() {
 	planned := []commands.Command{
-		{Name: "compact", ArgHint: "[instructions]", Description: "Free up context by summarising the conversation so far", Gate: "compaction"},
-		{Name: "context", Description: "Show context usage", Gate: "context"},
-		{Name: "usage", Description: "Show token usage for this session", Gate: "usage"},
 		{Name: "permissions", Description: "Manage allow, ask and deny rules", Gate: "permission_grants"},
 		{Name: "plan", Description: "Enter plan mode", Gate: "permission_modes"},
 		{Name: "rewind", Aliases: []string{"checkpoint"}, Description: "Restore the conversation and files to an earlier point", Gate: "rewind"},

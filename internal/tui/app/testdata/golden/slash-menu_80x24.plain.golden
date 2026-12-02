@@ -10,7 +10,6 @@
 
 
 
-
 ───────────────────────────────────────────────────────────────────── calc-mod ─
 ❯ /c
 ────────────────────────────────────────────────────────────────────────────────
@@ -21,4 +20,5 @@
   /copy                   Copy the last reply to the clipboard (coming soon)
   /resume                 Resume another session (picker without an argument) (…
   /rewind                 Restore the conversation and files to an earlier poin…
+  /usage                  Show token usage and cost for this session (needs sxh…
   /branch                 Copy this conversation into a new session and switch…
