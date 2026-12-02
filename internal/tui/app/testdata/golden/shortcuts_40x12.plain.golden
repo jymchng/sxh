@@ -1,0 +1,12 @@
+▄▀▀▀ ▀▄ ▄▀ █     sxh v0.1.0 · sxhd v0.1…
+ ▀▀▄   █   █▀▀▄  ~/src/calc
+▀▀▀  ▄▀ ▀▄ ▀  ▀
+
+───────────────────────────── calc-mod ─
+❯
+────────────────────────────────────────
+  / for commands
+  pgup/pgdn to scroll
+  ctrl+end to jump to bottom
+  esc esc to clear input
+  ctrl+o to see full transcript

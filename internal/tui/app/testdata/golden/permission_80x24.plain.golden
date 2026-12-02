@@ -1,0 +1,24 @@
+
+❯ add a mod() function to calc.py next to div(), then run the tests
+
+● Read(calc.py)
+  ⎿  def add(a, b):
+         return a + b
+
+     … +2 lines (ctrl+o to expand)
+
+● Bash(python -m pytest -q --cov=calc --cov-report=term-missing tests/)
+  ⎿  Waiting for approval…
+
+────────────────────────────────────────────────────────────────────────────────
+ Bash command
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+ python -m pytest -q --cov=calc --cov-report=term-missing tests/
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+ This command requires approval
+
+ Do you want to proceed?
+ ❯ 1. Yes
+   2. No
+
+ Esc to cancel · Tab to amend

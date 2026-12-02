@@ -1,0 +1,40 @@
+▄▀▀▀ ▀▄ ▄▀ █     sxh v0.1.0 · sxhd v0.1.0
+ ▀▀▄   █   █▀▀▄  ~/src/calc
+▀▀▀  ▄▀ ▀▄ ▀  ▀
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  Help   General   Commands
+
+  sxh runs coding sessions in the sxhd daemon. Sessions keep running after you quit; any number of clients can attach.
+
+  Shortcuts
+  / for commands                         esc esc to clear input                 ctrl+shift+_ to undo
+  pgup/pgdn to scroll                    ctrl+o to see full transcript          ctrl+z to suspend
+  ctrl+end to jump to bottom             \ then enter for newline
+
+  For more help: sxh-tui --help
+
+  ←/→ to switch · Esc to close
