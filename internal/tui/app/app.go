@@ -20,6 +20,7 @@ package app
 
 import (
 	"context"
+	"strings"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -73,6 +74,10 @@ type Options struct {
 	// two-key INSERT sequences to keys (for example "jj": "esc").
 	EditorMode string
 	VimRemaps  map[string]string
+	// Prompt is submitted once the session is connected (`sxh-tui
+	// "<prompt>"`, LAUNCH-01). It waits in the local queue, which the
+	// first connection drains.
+	Prompt string
 }
 
 // Model is the root tea.Model.
@@ -161,6 +166,10 @@ func New(o Options) *Model {
 	m.tr.Sync(m.s, ch)
 	m.openPendingApprovals()
 	m.runSetupHooks()
+	if p := strings.TrimSpace(o.Prompt); p != "" && o.Role.CanSubmit() {
+		m.queue = append(m.queue, p)
+		_ = m.comp.History().Append(historyEntry(m, p))
+	}
 	return m
 }
 

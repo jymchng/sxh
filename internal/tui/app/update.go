@@ -150,8 +150,12 @@ func (m *Model) applyConn(msg daemonlink.ConnMsg) tea.Cmd {
 	}
 	ch := m.s.SetConn(c)
 	cmd := m.syncDialogs(ch)
-	if msg.State == state.ConnConnected && prev.State == state.ConnReconnecting {
-		m.toasts.Show("reconnected to sxhd", m.now, 3*time.Second)
+	if msg.State == state.ConnConnected && prev.State != state.ConnConnected {
+		// Any transition to connected sends what waited: prompts typed
+		// before the first connection (and the launch prompt) too.
+		if prev.State == state.ConnReconnecting {
+			m.toasts.Show("reconnected to sxhd", m.now, 3*time.Second)
+		}
 		return tea.Batch(cmd, m.drainQueue())
 	}
 	return cmd

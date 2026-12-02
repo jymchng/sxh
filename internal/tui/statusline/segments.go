@@ -19,7 +19,7 @@ func init() {
 		return c.Theme.Render(theme.Subtle, c.Chord+" …"), ""
 	}})
 	RegisterSegment(Segment{Name: "interrupt", Priority: 20, Render: func(c Ctx) (string, string) {
-		if !c.Busy || c.Chord != "" {
+		if !c.Busy || c.Chord != "" || c.Role == "observer" {
 			return "", ""
 		}
 		k := c.key("app:escape", "esc")

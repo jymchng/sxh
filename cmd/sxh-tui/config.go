@@ -23,6 +23,25 @@ type tuiConfig struct {
 	Mouse        *bool  `json:"mouse"`
 	Title        *bool  `json:"title"`
 	Socket       string `json:"socket"`
+	// EditorMode is "vim" or "normal" (/vim writes it); editor_mode is
+	// accepted too.
+	EditorMode      string `json:"editorMode"`
+	EditorModeSnake string `json:"editor_mode"`
+	// VimInsertModeRemaps maps two-key INSERT sequences to keys, for
+	// example {"jj": "esc"}.
+	VimInsertModeRemaps map[string]string `json:"vimInsertModeRemaps"`
+}
+
+// editorMode is the configured composer editing mode ("vim" or "").
+func (c tuiConfig) editorMode() string {
+	m := c.EditorMode
+	if m == "" {
+		m = c.EditorModeSnake
+	}
+	if strings.EqualFold(strings.TrimSpace(m), "vim") {
+		return "vim"
+	}
+	return ""
 }
 
 func configHome() string {

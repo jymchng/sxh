@@ -202,18 +202,12 @@ func (m *Model) statusCtx() statusline.Ctx {
 		},
 		Gate:          m.gate,
 		ComposerEmpty: m.comp.Empty(),
-		Busy:          m.spinnerShown() == false && m.busy(),
+		Busy:          m.busy(),
 		Chord:         m.keys.PendingKeys(m.now),
 		Role:          string(m.o.Role),
 		Input:         m.comp.Mode(),
 		Value:         m.statusValue,
 	}
-}
-
-// spinnerShown reports whether the live area shows the spinner row (it
-// carries the interrupt hint, so the footer omits it).
-func (m *Model) spinnerShown() bool {
-	return m.busy() && m.dlg.TopAt(dialogs.Pane) == nil
 }
 
 // liveArea renders the rows pinned between the transcript and the
@@ -306,11 +300,8 @@ func (m *Model) spinnerRow(w int) string {
 			}
 		}
 	}
-	if m.o.Role.CanSubmit() {
-		if ks := m.keys.KeysFor(keymap.Global, keymap.AppEscape); len(ks) > 0 {
-			parts = append(parts, keymap.FormatKeys(ks[0])+" to interrupt")
-		}
-	}
+	// The interrupt hint is the footer segment `esc to interrupt`, not
+	// part of this row (design §4.4).
 	paren := "(" + strings.Join(parts, " · ") + ")"
 	row := m.th.Render(theme.Accent, glyph+" "+verb) + " " + m.th.Render(theme.Subtle, paren)
 	if term.Width(row) > w {
