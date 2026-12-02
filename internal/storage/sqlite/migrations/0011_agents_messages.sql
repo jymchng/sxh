@@ -18,6 +18,8 @@ CREATE TABLE session_messages (
     failure           TEXT NOT NULL DEFAULT '',      -- reason when state='failed'
     delivered_turn_id TEXT NOT NULL DEFAULT '',
     item_id           TEXT NOT NULL DEFAULT '',      -- the inbound_message conversation item
+    outcome           TEXT NOT NULL DEFAULT '',      -- queued|started_turn|resumed (what the sender was told)
+    outcome_turn_id   TEXT NOT NULL DEFAULT '',      -- the turn a wake started, if any
     created_at        INTEGER NOT NULL,
     delivered_at      INTEGER
 );

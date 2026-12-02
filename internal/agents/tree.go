@@ -72,12 +72,13 @@ type Node struct {
 	// Usage is present only when the daemon recorded usage for the session.
 	Usage *Usage `json:"usage,omitempty"`
 	// SubtreeUsage adds the descendants' usage (present when any is known).
-	SubtreeUsage     *Usage    `json:"subtree_usage,omitempty"`
-	PendingApprovals int       `json:"pending_approvals"`
-	QueuedMessages   int       `json:"queued_messages"`
-	CreatedAt        time.Time `json:"created_at"`
-	UpdatedAt        time.Time `json:"updated_at"`
-	Children         []*Node   `json:"children"`
+	SubtreeUsage        *Usage    `json:"subtree_usage,omitempty"`
+	PendingApprovals    int       `json:"pending_approvals"`
+	PendingInteractions int       `json:"pending_interactions"`
+	QueuedMessages      int       `json:"queued_messages"`
+	CreatedAt           time.Time `json:"created_at"`
+	UpdatedAt           time.Time `json:"updated_at"`
+	Children            []*Node   `json:"children"`
 }
 
 // BuildTree nests flat nodes under root by ParentSessionID, sets Depth

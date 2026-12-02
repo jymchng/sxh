@@ -1,0 +1,41 @@
+package event
+
+// Subagent events (BE-E2), written to the PARENT session's log. See
+// docs/protocol/agents.md §4.
+const (
+	// SubagentStarted reports a child run starting (spawn or resume).
+	// Payload: {child_session_id, call_id, turn_id, child_turn_id,
+	// description, subagent_type, background, model, depth, run, source?}.
+	SubagentStarted = "subagent.started"
+	// SubagentProgress (ephemeral) reports a running child's activity.
+	// Payload: {child_session_id, activity, tool?, phase?, tokens?}.
+	SubagentProgress = "subagent.progress"
+	// SubagentCompleted reports the end of a child run. Payload:
+	// {child_session_id, call_id, child_turn_id, status, result_preview,
+	// error?, usage?, background, duration_ms, run}.
+	SubagentCompleted = "subagent.completed"
+	// SubagentAttention mirrors a descendant's approval or interaction
+	// into every ancestor. Payload: {child_session_id, kind, state,
+	// approval_id?, interaction_id?, tool?, summary?, via_session_id?}.
+	SubagentAttention = "subagent.attention"
+)
+
+// Inter-session messaging events (BE-E2). See docs/protocol/messaging.md
+// §6.
+const (
+	// MessageSent (sender log). Payload: {message_id, to_session_id,
+	// outcome, preview, wake, turn_id?}.
+	MessageSent = "message.sent"
+	// MessageReceived (recipient log). Payload: {message_id,
+	// from_session_id, from_label, relation, preview, wake,
+	// queued_messages}.
+	MessageReceived = "message.received"
+	// MessageDelivered (recipient log). Payload: {message_id,
+	// from_session_id, turn_id, item_id, queued_messages}.
+	MessageDelivered = "message.delivered"
+	// MessageFailed (recipient log). Payload: {message_id, reason,
+	// queued_messages}.
+	MessageFailed = "message.failed"
+)
+
+func init() { RegisterEphemeral(SubagentProgress) }

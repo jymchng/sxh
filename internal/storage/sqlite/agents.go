@@ -106,12 +106,13 @@ func (AgentRepo) FinishRunTx(ctx context.Context, r Runner, childSessionID, chil
 }
 
 // RestartRunTx marks a finished run as running again for a new child
-// turn (a finished subagent resumed by a message or by user input). It
+// turn (a finished subagent resumed by a message or by user input). A
+// resumed run is always a background run: no tool call waits for it. It
 // returns false when the run is already running.
 func (AgentRepo) RestartRunTx(ctx context.Context, r Runner, childSessionID, childTurnID string, at time.Time) (bool, error) {
 	res, err := r.ExecContext(ctx, `UPDATE subagent_runs
 		SET status='running', child_turn_id=?, result_preview='', error='', stopped_by='', runs=runs+1,
-		    started_at=?, completed_at=NULL
+		    background=1, started_at=?, completed_at=NULL
 		WHERE child_session_id=? AND status<>'running'`, childTurnID, nano(at), childSessionID)
 	if err != nil {
 		return false, fmt.Errorf("sqlite: restart subagent run %s: %w", childSessionID, err)
@@ -191,6 +192,77 @@ func (AgentRepo) UsageBySessionTx(ctx context.Context, r Runner, ids []string) (
 		out[id] = u
 	}
 	return out, rows.Err()
+}
+
+// UsageByTurnTx sums the usage.recorded events of one turn (ok=false
+// when there are none).
+func (AgentRepo) UsageByTurnTx(ctx context.Context, r Runner, sessionID, turnID string) (UsageTotals, bool, error) {
+	var u UsageTotals
+	err := r.QueryRowContext(ctx, `SELECT
+		COALESCE(SUM(json_extract(payload,'$.input_tokens')),0),
+		COALESCE(SUM(json_extract(payload,'$.output_tokens')),0),
+		COALESCE(SUM(json_extract(payload,'$.cache_read_tokens')),0),
+		COALESCE(SUM(json_extract(payload,'$.cache_write_tokens')),0),
+		COUNT(*)
+		FROM events WHERE session_id=? AND type='usage.recorded' AND json_extract(payload,'$.turn_id')=?`,
+		sessionID, turnID).Scan(&u.InputTokens, &u.OutputTokens, &u.CacheReadTokens, &u.CacheWriteTokens, &u.ModelCalls)
+	if err != nil {
+		return u, false, fmt.Errorf("sqlite: usage by turn: %w", err)
+	}
+	return u, u.ModelCalls > 0, nil
+}
+
+// LastEventTimesTx returns the time of every session's newest durable
+// event.
+func (AgentRepo) LastEventTimesTx(ctx context.Context, r Runner) (map[string]time.Time, error) {
+	rows, err := r.QueryContext(ctx, `SELECT e.session_id, e.occurred_at FROM events e
+		JOIN (SELECT session_id, MAX(sequence) AS s FROM events GROUP BY session_id) m
+		  ON m.session_id = e.session_id AND m.s = e.sequence`)
+	if err != nil {
+		return nil, fmt.Errorf("sqlite: last events: %w", err)
+	}
+	defer rows.Close()
+	out := map[string]time.Time{}
+	for rows.Next() {
+		var id string
+		var at int64
+		if err := rows.Scan(&id, &at); err != nil {
+			return nil, err
+		}
+		out[id] = fromNano(at)
+	}
+	return out, rows.Err()
+}
+
+// PendingInteractionCountsTx counts pending interactions (questions,
+// plan approvals) per session. It reads the interactions table when the
+// interactions area created it, and otherwise derives the count from the
+// durable interaction.* events (requested without a later answered or
+// cancelled for the same interaction_id).
+func (AgentRepo) PendingInteractionCountsTx(ctx context.Context, r Runner) (map[string]int, error) {
+	var name string
+	err := r.QueryRowContext(ctx, `SELECT name FROM sqlite_master WHERE type='table' AND name='interactions'`).Scan(&name)
+	switch {
+	case err == nil:
+		out, err := countBy(ctx, r, `SELECT session_id, COUNT(*) FROM interactions WHERE state='PENDING' GROUP BY session_id`)
+		if err != nil {
+			return nil, fmt.Errorf("sqlite: pending interactions: %w", err)
+		}
+		return out, nil
+	case !errors.Is(err, sql.ErrNoRows):
+		return nil, fmt.Errorf("sqlite: pending interactions: %w", err)
+	}
+	out, err := countBy(ctx, r, `SELECT q.session_id, COUNT(*) FROM events q
+		WHERE q.type='interaction.requested'
+		  AND NOT EXISTS (SELECT 1 FROM events x
+		      WHERE x.session_id = q.session_id
+		        AND x.type IN ('interaction.answered','interaction.cancelled')
+		        AND json_extract(x.payload,'$.interaction_id') = json_extract(q.payload,'$.interaction_id'))
+		GROUP BY q.session_id`)
+	if err != nil {
+		return nil, fmt.Errorf("sqlite: pending interactions: %w", err)
+	}
+	return out, nil
 }
 
 // countBy runs a `SELECT key, COUNT(*) ... GROUP BY key` query.

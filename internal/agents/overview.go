@@ -1,0 +1,286 @@
+package agents
+
+import (
+	"sort"
+	"strings"
+	"time"
+)
+
+// Overview statuses (session.overview), in hub group order.
+const (
+	OverviewNeedsInput  = "needs_input"
+	OverviewRunning     = "running"
+	OverviewQueued      = "queued"
+	OverviewFailed      = "failed"
+	OverviewInterrupted = "interrupted"
+	OverviewIdle        = "idle"
+	OverviewArchived    = "archived"
+)
+
+// Facts is what the daemon knows about one session, gathered by the
+// application from durable state (sessions, turns, approvals, messages,
+// usage events) plus the live activity tap. BuildOverview and
+// BuildNodes derive the protocol shapes from it.
+type Facts struct {
+	SessionID       string
+	Name            string
+	WorkspacePath   string
+	Kind            string
+	ParentSessionID string
+	ParentTurnID    string
+	ParentCallID    string
+	SessionStatus   string // ACTIVE, IDLE, ARCHIVED, ...
+	CreatedAt       time.Time
+	UpdatedAt       time.Time
+
+	// Latest non-queued turn ("" when none).
+	TurnID     string
+	TurnStatus string
+	TurnError  string
+	// ActiveTurn: the session's current turn occupies its execution slot.
+	ActiveTurn bool
+
+	PendingApprovals    int
+	ApprovalTool        string // tool of the oldest pending approval
+	PendingInteractions int
+	QueuedTurns         int
+	QueuedMessages      int
+	Usage               *Usage // nil when no usage was recorded
+	LastEventAt         time.Time
+	LiveActivity        string // from live progress events ("" when none)
+
+	// Subagent run data (kind=subagent only).
+	Description  string
+	SubagentType string
+	Background   bool
+	Model        string
+	RunStatus    string // running|completed|... ("" when no run row)
+}
+
+// OverviewEntry is one row of session.overview.
+type OverviewEntry struct {
+	SessionID       string `json:"session_id"`
+	Name            string `json:"name"`
+	WorkspacePath   string `json:"workspace_path"`
+	Kind            string `json:"kind"`
+	ParentSessionID string `json:"parent_session_id,omitempty"`
+	RootSessionID   string `json:"root_session_id"`
+	Depth           int    `json:"depth"`
+	SessionStatus   string `json:"session_status"`
+	// Status is the hub status (OverviewNeedsInput, ...).
+	Status              string    `json:"status"`
+	TurnID              string    `json:"turn_id,omitempty"`
+	TurnStatus          string    `json:"turn_status,omitempty"`
+	Activity            string    `json:"activity,omitempty"`
+	PendingApprovals    int       `json:"pending_approvals"`
+	PendingInteractions int       `json:"pending_interactions"`
+	NeedsInput          bool      `json:"needs_input"`
+	QueuedTurns         int       `json:"queued_turns"`
+	QueuedMessages      int       `json:"queued_messages"`
+	Children            int       `json:"children"`
+	ChildrenRunning     int       `json:"children_running"`
+	ChildrenNeedInput   int       `json:"children_needing_input"`
+	Description         string    `json:"description,omitempty"`
+	SubagentType        string    `json:"subagent_type,omitempty"`
+	Usage               *Usage    `json:"usage,omitempty"`
+	SubtreeUsage        *Usage    `json:"subtree_usage,omitempty"`
+	LastActivityAt      time.Time `json:"last_activity_at"`
+	CreatedAt           time.Time `json:"created_at"`
+	UpdatedAt           time.Time `json:"updated_at"`
+}
+
+// NeedsInput reports a pending approval or interaction.
+func (f Facts) NeedsInput() bool { return f.PendingApprovals+f.PendingInteractions > 0 }
+
+// OverviewStatus derives the hub status of a session.
+func (f Facts) OverviewStatus() string {
+	switch {
+	case f.SessionStatus == "ARCHIVED":
+		return OverviewArchived
+	case f.NeedsInput():
+		return OverviewNeedsInput
+	case f.ActiveTurn:
+		return OverviewRunning
+	case f.QueuedTurns > 0:
+		return OverviewQueued
+	case f.TurnStatus == "FAILED":
+		return OverviewFailed
+	case f.TurnStatus == "INTERRUPTED" || f.SessionStatus == "INTERRUPTED":
+		return OverviewInterrupted
+	}
+	return OverviewIdle
+}
+
+// AgentStatus derives the agent status of a tree node: running while a
+// turn is active or queued, else the outcome of the latest turn.
+func (f Facts) AgentStatus() string {
+	if f.ActiveTurn || f.QueuedTurns > 0 || f.RunStatus == StatusRunning {
+		return StatusRunning
+	}
+	switch f.TurnStatus {
+	case "COMPLETED":
+		return StatusCompleted
+	case "FAILED":
+		return StatusFailed
+	case "CANCELLED":
+		return StatusCancelled
+	case "INTERRUPTED":
+		return StatusInterrupted
+	}
+	return StatusIdle
+}
+
+// Activity is the short activity text of a session ("" when idle).
+func (f Facts) Activity() string {
+	switch f.OverviewStatus() {
+	case OverviewNeedsInput:
+		if f.PendingApprovals > 0 {
+			if f.ApprovalTool != "" {
+				return "waiting for approval: " + f.ApprovalTool
+			}
+			return "waiting for approval"
+		}
+		return "waiting for an answer"
+	case OverviewRunning:
+		if f.LiveActivity != "" {
+			return f.LiveActivity
+		}
+		return "running"
+	case OverviewQueued:
+		return "queued"
+	case OverviewFailed:
+		msg := f.TurnError
+		if i := strings.IndexByte(msg, '\n'); i >= 0 {
+			msg = msg[:i]
+		}
+		if len(msg) > 120 {
+			msg = msg[:120] + "…"
+		}
+		if msg == "" {
+			return "failed"
+		}
+		return "failed: " + msg
+	case OverviewInterrupted:
+		return "interrupted"
+	}
+	return ""
+}
+
+// lastActivity is the newest of the session's last event and update.
+func (f Facts) lastActivity() time.Time {
+	if f.LastEventAt.After(f.UpdatedAt) {
+		return f.LastEventAt
+	}
+	return f.UpdatedAt
+}
+
+// BuildOverview derives the overview entries. Lineage (root, depth,
+// children counts, subtree usage) is computed over the given facts;
+// parents missing from facts (filtered out) end the lineage walk. The
+// result is ordered by last activity, newest first.
+func BuildOverview(facts []Facts) []OverviewEntry {
+	byID := make(map[string]*Facts, len(facts))
+	kids := map[string][]string{}
+	for i := range facts {
+		f := &facts[i]
+		byID[f.SessionID] = f
+	}
+	for i := range facts {
+		f := &facts[i]
+		if f.ParentSessionID != "" && byID[f.ParentSessionID] != nil {
+			kids[f.ParentSessionID] = append(kids[f.ParentSessionID], f.SessionID)
+		}
+	}
+	type agg struct {
+		total, running, needInput int
+		usage                     *Usage
+	}
+	memo := map[string]agg{}
+	var walk func(id string, guard map[string]bool) agg
+	walk = func(id string, guard map[string]bool) agg {
+		if a, ok := memo[id]; ok {
+			return a
+		}
+		guard[id] = true
+		var a agg
+		if u := byID[id].Usage; u != nil {
+			c := *u
+			a.usage = &c
+		}
+		for _, k := range kids[id] {
+			if guard[k] {
+				continue
+			}
+			kf := byID[k]
+			a.total++
+			if kf.AgentStatus() == StatusRunning {
+				a.running++
+			}
+			if kf.NeedsInput() {
+				a.needInput++
+			}
+			sub := walk(k, guard)
+			a.total += sub.total
+			a.running += sub.running
+			a.needInput += sub.needInput
+			if sub.usage != nil {
+				if a.usage == nil {
+					a.usage = &Usage{}
+				}
+				a.usage.Add(*sub.usage)
+			}
+		}
+		memo[id] = a
+		return a
+	}
+	out := make([]OverviewEntry, 0, len(facts))
+	for i := range facts {
+		f := &facts[i]
+		root, depth := f.SessionID, 0
+		seen := map[string]bool{f.SessionID: true}
+		for p := f.ParentSessionID; p != "" && byID[p] != nil && !seen[p]; p = byID[p].ParentSessionID {
+			seen[p] = true
+			root = p
+			depth++
+		}
+		a := walk(f.SessionID, map[string]bool{})
+		e := OverviewEntry{
+			SessionID: f.SessionID, Name: f.Name, WorkspacePath: f.WorkspacePath,
+			Kind: f.Kind, ParentSessionID: f.ParentSessionID, RootSessionID: root, Depth: depth,
+			SessionStatus: f.SessionStatus, Status: f.OverviewStatus(),
+			TurnID: f.TurnID, TurnStatus: f.TurnStatus, Activity: f.Activity(),
+			PendingApprovals: f.PendingApprovals, PendingInteractions: f.PendingInteractions,
+			NeedsInput: f.NeedsInput(), QueuedTurns: f.QueuedTurns, QueuedMessages: f.QueuedMessages,
+			Children: a.total, ChildrenRunning: a.running, ChildrenNeedInput: a.needInput,
+			Description: f.Description, SubagentType: f.SubagentType,
+			Usage: f.Usage, SubtreeUsage: a.usage,
+			LastActivityAt: f.lastActivity(), CreatedAt: f.CreatedAt, UpdatedAt: f.UpdatedAt,
+		}
+		if a.total == 0 {
+			e.SubtreeUsage = f.Usage
+		}
+		out = append(out, e)
+	}
+	sort.SliceStable(out, func(i, j int) bool {
+		if !out[i].LastActivityAt.Equal(out[j].LastActivityAt) {
+			return out[i].LastActivityAt.After(out[j].LastActivityAt)
+		}
+		return out[i].SessionID < out[j].SessionID
+	})
+	return out
+}
+
+// NodeOf converts facts into a (childless) tree node; BuildTree nests
+// them.
+func NodeOf(f Facts) *Node {
+	return &Node{
+		SessionID: f.SessionID, Name: f.Name, Kind: f.Kind,
+		ParentSessionID: f.ParentSessionID, ParentTurnID: f.ParentTurnID, ParentCallID: f.ParentCallID,
+		SessionStatus: f.SessionStatus, Status: f.AgentStatus(), TurnStatus: f.TurnStatus,
+		Description: f.Description, SubagentType: f.SubagentType, Background: f.Background,
+		Model: f.Model, Activity: f.Activity(), Usage: f.Usage,
+		PendingApprovals: f.PendingApprovals, PendingInteractions: f.PendingInteractions,
+		QueuedMessages: f.QueuedMessages,
+		CreatedAt:      f.CreatedAt, UpdatedAt: f.UpdatedAt,
+	}
+}

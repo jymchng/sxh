@@ -1,0 +1,1146 @@
+package application
+
+// Subagents (BE-E2, backend audit D15, plan D7): the `task` tool, the
+// subagent run lifecycle in the parent's event log, cancellation cascade,
+// attention mirroring and authorization of parent-attached clients on
+// their children. Messaging lives in messaging.go and the hub reads
+// (session.tree, session.overview, session.peers) in agents_hub.go; all
+// three belong to the one "agents" module defined here.
+//
+// Protocol contract: docs/protocol/agents.md and docs/protocol/messaging.md.
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/sxh-io/sxh/internal/agents"
+	"github.com/sxh-io/sxh/internal/domain/attachment"
+	"github.com/sxh-io/sxh/internal/domain/conversation"
+	"github.com/sxh-io/sxh/internal/domain/event"
+	"github.com/sxh-io/sxh/internal/domain/session"
+	"github.com/sxh-io/sxh/internal/domain/turn"
+	"github.com/sxh-io/sxh/internal/events"
+	"github.com/sxh-io/sxh/internal/events/subscription"
+	"github.com/sxh-io/sxh/internal/messaging"
+	"github.com/sxh-io/sxh/internal/runtime/agent"
+	"github.com/sxh-io/sxh/internal/storage/sqlite"
+	"github.com/sxh-io/sxh/internal/tools"
+	"github.com/sxh-io/sxh/internal/tools/builtin"
+	"github.com/sxh-io/sxh/internal/workspace"
+)
+
+// AgentsModuleName is the name of the subagents/messaging/hub module.
+const AgentsModuleName = "agents"
+
+// ConfigAgentTools is the session config key holding a subagent's tool
+// allow-list (comma-separated), written from its agent definition at
+// spawn. It has no validator, so clients cannot change it.
+const ConfigAgentTools = "agent_tools"
+
+// ConfigMessagePeers is the session config key listing the sessions
+// outside its tree that the session's send_message tool may address
+// (comma-separated ids; settable through session.configure).
+const ConfigMessagePeers = "message_peers"
+
+// Stop origins recorded on a subagent run (subagent_runs.stopped_by).
+const (
+	StoppedByClient = "client" // a human client cancelled the child (agent.cancel, turn.cancel)
+	StoppedByParent = "parent" // the parent turn was cancelled (cascade)
+)
+
+// NewAgentsModule builds the module. It is registered by the area package
+// internal/agents/module (linked through internal/modules/all), so a bare
+// application.New in unit tests of other packages runs without it.
+func NewAgentsModule() Module { return &AgentsModule{} }
+
+// errNoop aborts a transaction whose compare-and-set lost: someone else
+// already applied the transition.
+var errNoop = errors.New("agents: no-op")
+
+// AgentsModule implements subagents, inter-session messaging and the hub
+// reads. Look it up with Services.Agents().
+type AgentsModule struct {
+	s    *Services
+	runs sqlite.AgentRepo
+	msgs sqlite.MessageRepo
+
+	ctx    context.Context
+	cancel context.CancelFunc
+	wg     sync.WaitGroup
+
+	// spawnMu serialises the depth/parallelism checks with the run insert.
+	spawnMu sync.Mutex
+
+	mu sync.Mutex
+	// waiters are signalled when a child's run is finished.
+	waiters map[string][]chan struct{}
+	// lineage caches immutable session lineage (kind, parent).
+	lineage map[string]lineageInfo
+	// toolAllow caches subagent tool allow-lists (nil = no restriction).
+	toolAllow map[string][]string
+	// activity is the live activity of running sessions (bus tap).
+	activity map[string]liveActivity
+	// turnTokens sums the usage of running turns (subagent.progress).
+	turnTokens map[string]int64
+	// wakeLocks serialise the wake decision per recipient session.
+	wakeLocks map[string]*sync.Mutex
+
+	inj *interimInjector
+}
+
+type lineageInfo struct {
+	kind   session.Kind
+	parent string
+	name   string
+}
+
+type liveActivity struct {
+	text    string
+	tool    string
+	phase   string
+	at      time.Time
+	emitted time.Time // last subagent.progress sent for it
+	sent    string    // text of the last subagent.progress
+}
+
+// Agents returns the agents module, or nil when it is not loaded.
+func (s *Services) Agents() *AgentsModule {
+	m, _ := s.Module(AgentsModuleName).(*AgentsModule)
+	return m
+}
+
+// Name implements Module.
+func (m *AgentsModule) Name() string { return AgentsModuleName }
+
+// Init implements Module: tools, loop hooks, turn-start hook, event
+// listeners, the attachment resolver and the activity tap.
+func (m *AgentsModule) Init(s *Services) error {
+	m.s = s
+	m.ctx, m.cancel = context.WithCancel(context.Background())
+	m.waiters = map[string][]chan struct{}{}
+	m.lineage = map[string]lineageInfo{}
+	m.toolAllow = map[string][]string{}
+	m.activity = map[string]liveActivity{}
+	m.turnTokens = map[string]int64{}
+	m.wakeLocks = map[string]*sync.Mutex{}
+	m.inj = newInterimInjector()
+
+	s.RegisterToolProvider(m.toolProvider)
+	s.RegisterTurnStartHook(m.onTurnStart)
+	s.RegisterAttachmentResolver(m.resolveAttachment)
+	s.RegisterConfigValidator(ConfigMessagePeers, m.validatePeers)
+
+	hooks := &agent.Hooks{
+		ContextBuilders: []agent.ContextBuilder{func(context.Context, agent.TurnInfo) (string, error) {
+			return messaging.SystemParagraph, nil
+		}},
+		ToolFilters: []agent.ToolFilter{m.filterTools},
+		ItemMappers: map[conversation.ItemType]agent.ItemMapper{conversation.InboundMessage: mapInboundMessage},
+	}
+	// Message delivery at tool-round boundaries. Interim adapter until
+	// the loop's AtToolRoundBoundary hook lands (see interimInjector).
+	m.inj.install(hooks, m)
+	s.AddHooks(hooks)
+
+	for _, typ := range []string{event.TurnCompleted, event.TurnFailed, event.TurnCancelled, event.TurnInterrupted} {
+		s.OnEvent(typ, m.onTurnEnded)
+	}
+	for _, typ := range []string{
+		event.PermissionRequested, event.PermissionApproved, event.PermissionDenied,
+		event.PermissionExpired, event.PermissionCancelled,
+		"interaction.requested", "interaction.answered", "interaction.cancelled",
+	} {
+		s.OnEvent(typ, m.mirrorAttention)
+	}
+	s.OnEvent(event.UsageRecorded, m.onUsage)
+	s.OnEvent(event.SessionArchived, m.onArchived)
+
+	tap := s.Bus().SubscribeAll(subscription.Ephemeral, 4096)
+	m.wg.Add(1)
+	go m.runTap(tap)
+	return nil
+}
+
+// Recover implements Module. Core recovery already marked the turns that
+// were executing INTERRUPTED; every run still marked running whose child
+// turn is no longer active is finished here (subagent.completed in the
+// parent, status interrupted for a cut-off run). No turn is started:
+// resuming a child is an explicit act (a message with wake, or input).
+func (m *AgentsModule) Recover(ctx context.Context) error {
+	running, err := m.runs.RunsByStatusTx(ctx, m.s.db.SQL(), sqlite.RunRunning)
+	if err != nil {
+		return fmt.Errorf("agents: recover runs: %w", err)
+	}
+	for _, run := range running {
+		if run.ChildTurnID == "" {
+			m.finishOrphanRun(ctx, run, "daemon restart before the subagent started")
+			continue
+		}
+		tr, err := m.s.repos.Turns.GetTx(ctx, m.s.db.SQL(), run.ChildTurnID)
+		if err != nil {
+			m.finishOrphanRun(ctx, run, "child turn not found after restart")
+			continue
+		}
+		if tr.Status == turn.Queued || tr.Status.Active() {
+			continue // drained (QUEUED) after recovery; it reports normally
+		}
+		m.finishRun(ctx, run.ChildSessionID, tr.ID, true)
+	}
+	return nil
+}
+
+// Close implements Module.
+func (m *AgentsModule) Close(ctx context.Context) error {
+	if m.cancel != nil {
+		m.cancel()
+	}
+	done := make(chan struct{})
+	go func() { m.wg.Wait(); close(done) }()
+	select {
+	case <-done:
+	case <-ctx.Done():
+	}
+	return nil
+}
+
+// ---- lineage ----
+
+func (m *AgentsModule) lineageOf(ctx context.Context, sessionID string) (lineageInfo, bool) {
+	m.mu.Lock()
+	li, ok := m.lineage[sessionID]
+	m.mu.Unlock()
+	if ok {
+		return li, true
+	}
+	sess, err := m.s.repos.Sessions.GetTx(ctx, m.s.db.SQL(), sessionID)
+	if err != nil {
+		return lineageInfo{}, false
+	}
+	li = lineageInfo{kind: sess.Kind, parent: sess.ParentSessionID, name: sess.Name}
+	if li.kind == "" {
+		li.kind = session.KindPrimary
+	}
+	m.mu.Lock()
+	m.lineage[sessionID] = li
+	m.mu.Unlock()
+	return li, true
+}
+
+// subagentParent returns the parent of a subagent session ("" for any
+// other session).
+func (m *AgentsModule) subagentParent(ctx context.Context, sessionID string) string {
+	li, ok := m.lineageOf(ctx, sessionID)
+	if !ok || li.kind != session.KindSubagent {
+		return ""
+	}
+	return li.parent
+}
+
+// ancestors lists the subagent ancestors of a session, nearest first
+// (forks and primaries end the chain: only subagent links count).
+func (m *AgentsModule) ancestors(ctx context.Context, sessionID string) []string {
+	var out []string
+	seen := map[string]bool{sessionID: true}
+	for cur := sessionID; ; {
+		p := m.subagentParent(ctx, cur)
+		if p == "" || seen[p] || len(out) > 64 {
+			return out
+		}
+		seen[p] = true
+		out = append(out, p)
+		cur = p
+	}
+}
+
+// depthOf is the number of subagent links above a session (0 for a
+// primary session).
+func (m *AgentsModule) depthOf(ctx context.Context, sessionID string) int {
+	return len(m.ancestors(ctx, sessionID))
+}
+
+// rootOf returns the root of a session's subagent tree.
+func (m *AgentsModule) rootOf(ctx context.Context, sessionID string) string {
+	if a := m.ancestors(ctx, sessionID); len(a) > 0 {
+		return a[len(a)-1]
+	}
+	return sessionID
+}
+
+// descendants lists every subagent descendant of a session (breadth
+// first).
+func (m *AgentsModule) descendants(ctx context.Context, sessionID string) ([]*session.Session, error) {
+	var out []*session.Session
+	queue := []string{sessionID}
+	seen := map[string]bool{sessionID: true}
+	for len(queue) > 0 && len(out) < 10000 {
+		id := queue[0]
+		queue = queue[1:]
+		kids, err := m.s.repos.Sessions.ListFilteredTx(ctx, m.s.db.SQL(), sqlite.SessionFilter{
+			ParentSessionID: id, Kind: string(session.KindSubagent),
+		})
+		if err != nil {
+			return nil, err
+		}
+		for _, k := range kids {
+			if seen[k.ID] {
+				continue
+			}
+			seen[k.ID] = true
+			out = append(out, k)
+			queue = append(queue, k.ID)
+		}
+	}
+	return out, nil
+}
+
+// ---- agent definitions ----
+
+// trusted asks the "trust" module (permissions workstream) whether
+// project files of a workspace may be loaded; without it the config
+// fallback agents.trust_project_definitions decides (default false).
+func (m *AgentsModule) trusted(ctx context.Context, root string) bool {
+	type trustChecker interface {
+		Trusted(ctx context.Context, path string) (bool, error)
+	}
+	if t, ok := m.s.Module("trust").(trustChecker); ok {
+		ok, err := t.Trusted(ctx, root)
+		if err != nil {
+			m.s.log.Warn("agents: trust lookup failed; treating the workspace as untrusted", "path", root, "err", err)
+			return false
+		}
+		return ok
+	}
+	return m.s.cfg.Agents.TrustProjectDefinitions
+}
+
+func (m *AgentsModule) userDir() string {
+	if d := m.s.cfg.Agents.UserDir; d != "" {
+		return d
+	}
+	return agents.UserAgentsDir()
+}
+
+// Definitions discovers the agent definitions visible in a workspace.
+func (m *AgentsModule) Definitions(ctx context.Context, workspaceRoot string) agents.Set {
+	return agents.Discover(agents.Locations{
+		WorkspaceRoot: workspaceRoot, UserDir: m.userDir(), Trusted: m.trusted(ctx, workspaceRoot),
+	})
+}
+
+// DefinitionsFor lists the definitions a session's task tool can select.
+func (m *AgentsModule) DefinitionsFor(ctx context.Context, sessionID string) (agents.Set, error) {
+	sess, err := m.s.SessionGet(ctx, sessionID)
+	if err != nil {
+		return agents.Set{}, err
+	}
+	return m.Definitions(ctx, sess.WorkspacePath), nil
+}
+
+// ---- tools ----
+
+// toolProvider contributes send_message to every session and task to
+// sessions below the depth limit.
+func (m *AgentsModule) toolProvider(ws *workspace.Workspace, info builtin.SessionInfo) ([]tools.Tool, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	out := []tools.Tool{builtin.NewSendMessageTool(m.sendFromTool)}
+	depth := 0
+	if info.SessionID != "" {
+		depth = m.depthOf(ctx, info.SessionID)
+	}
+	if depth < m.s.cfg.Agents.Depth() {
+		set := m.Definitions(ctx, ws.Root())
+		out = append(out, builtin.NewTaskTool(agents.ToolDescription(set.Definitions), m.runTask))
+	}
+	return out, nil
+}
+
+// filterTools applies a subagent's tool allow-list (from its agent
+// definition). It only narrows: a definition never adds tools.
+func (m *AgentsModule) filterTools(ctx context.Context, info agent.TurnInfo, defs []tools.Definition) []tools.Definition {
+	allow := m.allowList(ctx, info.SessionID)
+	if allow == nil {
+		return defs
+	}
+	set := map[string]bool{}
+	for _, n := range allow {
+		set[n] = true
+	}
+	out := defs[:0:0]
+	for _, d := range defs {
+		if set[d.Name] {
+			out = append(out, d)
+		}
+	}
+	return out
+}
+
+func (m *AgentsModule) allowList(ctx context.Context, sessionID string) []string {
+	m.mu.Lock()
+	list, ok := m.toolAllow[sessionID]
+	m.mu.Unlock()
+	if ok {
+		return list
+	}
+	sess, err := m.s.repos.Sessions.GetTx(ctx, m.s.db.SQL(), sessionID)
+	if err != nil {
+		return nil
+	}
+	if raw := sess.Config[ConfigAgentTools]; raw != "" {
+		for _, n := range strings.Split(raw, ",") {
+			if n = strings.TrimSpace(n); n != "" {
+				list = append(list, n)
+			}
+		}
+		if list == nil {
+			list = []string{}
+		}
+	}
+	m.mu.Lock()
+	m.toolAllow[sessionID] = list
+	m.mu.Unlock()
+	return list
+}
+
+// ---- spawning ----
+
+func taskError(format string, args ...any) (tools.Result, error) {
+	return tools.Result{Output: fmt.Sprintf(format, args...), IsError: true}, nil
+}
+
+// narrowMode returns the permission mode of a child: the definition may
+// only narrow the parent's mode (plan is the narrowest; default is
+// narrower than any mode other than plan). A widening or unknown mode is
+// ignored and reported in note.
+func narrowMode(parent, def string, accepted []string) (mode, note string) {
+	if parent == "" {
+		parent = PermissionModeDefault
+	}
+	if def == "" || def == parent {
+		return parent, ""
+	}
+	known := false
+	for _, a := range accepted {
+		if a == def {
+			known = true
+		}
+	}
+	switch {
+	case !known:
+		return parent, fmt.Sprintf("permissionMode %q is not supported by this daemon; the parent's mode %q is kept", def, parent)
+	case def == "plan":
+		return def, ""
+	case def == PermissionModeDefault && parent != "plan":
+		return def, ""
+	}
+	return parent, fmt.Sprintf("permissionMode %q would widen the parent's mode %q; the parent's mode is kept", def, parent)
+}
+
+// runTask implements the `task` tool.
+func (m *AgentsModule) runTask(ctx context.Context, req builtin.TaskRequest) (tools.Result, error) {
+	cc, ok := tools.CallFrom(ctx)
+	if !ok || cc.SessionID == "" {
+		return taskError("task: no calling session")
+	}
+	parent, err := m.s.SessionGet(ctx, cc.SessionID)
+	if err != nil {
+		return taskError("task: calling session not found")
+	}
+	set := m.Definitions(ctx, parent.WorkspacePath)
+	typ := req.SubagentType
+	if typ == "" {
+		typ = agents.GeneralPurpose
+	}
+	def, ok := set.Get(typ)
+	if !ok {
+		return taskError("unknown subagent_type %q; available types: %s", typ, strings.Join(set.Names(), ", "))
+	}
+
+	m.spawnMu.Lock()
+	depth := m.depthOf(ctx, parent.ID)
+	if max := m.s.cfg.Agents.Depth(); depth+1 > max {
+		m.spawnMu.Unlock()
+		if max == 0 {
+			return taskError("Subagents are disabled in this daemon (agents.max_depth). Do not retry; do the task yourself.")
+		}
+		return taskError("Subagent depth limit reached: this session is at depth %d and agents.max_depth is %d. Do not retry; do the task yourself.", depth, max)
+	}
+	treeRunning, err := m.runningInTree(ctx, m.rootOf(ctx, parent.ID))
+	if err != nil {
+		m.spawnMu.Unlock()
+		return tools.Result{}, err
+	}
+	if max := m.s.cfg.Agents.Parallel(); treeRunning >= max {
+		m.spawnMu.Unlock()
+		return taskError("Concurrent subagent limit reached: %d subagents of this session tree are running (agents.max_parallel=%d). Do not retry now; wait for a running subagent to finish or do the task yourself.", treeRunning, max)
+	}
+
+	cfg := map[string]string{}
+	for _, k := range []string{ConfigProvider, ConfigModel, ConfigEffort} {
+		if v := parent.Config[k]; v != "" {
+			cfg[k] = v
+		}
+	}
+	if def.Model != "" {
+		cfg[ConfigModel] = def.Model
+	}
+	if req.Model != "" {
+		cfg[ConfigModel] = req.Model
+	}
+	mode, modeNote := narrowMode(parent.Config[ConfigPermissionMode], def.PermissionMode, m.s.PermissionModes())
+	if mode != PermissionModeDefault || parent.Config[ConfigPermissionMode] != "" {
+		cfg[ConfigPermissionMode] = mode
+	}
+	if p := def.SystemPrompt; p != "" {
+		if len(p) > maxSystemPrompt {
+			p = p[:maxSystemPrompt]
+		}
+		cfg[ConfigSystemPrompt] = p
+	}
+	if len(def.Tools) > 0 {
+		cfg[ConfigAgentTools] = strings.Join(def.Tools, ",")
+	}
+	model := cfg[ConfigModel]
+	if model == "" {
+		if ms, err := m.s.modelSettings(&session.Session{Config: cfg}); err == nil {
+			model = ms.Model
+		}
+	}
+	child, err := m.s.SessionCreateWith(ctx, CreateOptions{
+		Name:          req.Description,
+		WorkspacePath: parent.WorkspacePath,
+		Lineage: session.Lineage{
+			Kind: session.KindSubagent, ParentSessionID: parent.ID,
+			ParentTurnID: cc.TurnID, ParentCallID: cc.CallID,
+		},
+		Config:   cfg,
+		Metadata: map[string]string{"subagent_type": def.Name, "description": req.Description},
+	})
+	if err != nil {
+		m.spawnMu.Unlock()
+		return taskError("task: could not create the subagent session: %v", err)
+	}
+	run := &sqlite.SubagentRun{
+		ChildSessionID: child.ID, ParentSessionID: parent.ID, ParentTurnID: cc.TurnID, ParentCallID: cc.CallID,
+		Description: req.Description, SubagentType: def.Name, Model: model, Background: req.Background,
+		Status: sqlite.RunRunning, Runs: 1, StartedAt: time.Now().UTC(),
+	}
+	_, err = m.s.events.Commit(ctx, parent.ID, func(tx *sqlTx) error {
+		return m.runs.InsertRunTx(ctx, tx, run)
+	}, NewEvent(event.SubagentStarted, map[string]any{
+		"child_session_id": child.ID, "call_id": cc.CallID, "turn_id": cc.TurnID,
+		"description": req.Description, "subagent_type": def.Name, "background": req.Background,
+		"model": model, "depth": depth + 1, "run": 1, "source": SourceSubagent,
+	}))
+	m.spawnMu.Unlock()
+	if err != nil {
+		return tools.Result{}, fmt.Errorf("task: record run: %w", err)
+	}
+
+	tr, err := m.s.TurnSubmitWith(ctx, SubmitOptions{
+		SessionID: child.ID, Input: req.Prompt, Source: SourceSubagent,
+		Meta: map[string]string{"kind": "task_prompt", "parent_session_id": parent.ID, "parent_call_id": cc.CallID},
+	})
+	if err != nil {
+		m.finishOrphanRun(context.WithoutCancel(ctx), run, "could not start the subagent turn: "+err.Error())
+		return taskError("task: could not start the subagent: %v", err)
+	}
+
+	data := map[string]any{
+		"child_session_id": child.ID, "child_turn_id": tr.ID, "subagent_type": def.Name,
+		"background": req.Background, "description": req.Description,
+	}
+	if modeNote != "" {
+		data["note"] = modeNote
+	}
+	if req.Background {
+		data["status"] = agents.StatusRunning
+		return tools.Result{Output: fmt.Sprintf("Started subagent %q (session %s) in the background. "+
+			"You will be notified with its result when it finishes; do not poll it or wait for it. "+
+			"Send it more instructions with send_message (to: %q).", req.Description, child.ID, child.ID), Data: data}, nil
+	}
+	return m.waitForeground(ctx, child.ID, tr.ID, data)
+}
+
+// runningInTree counts the running runs of a session tree.
+func (m *AgentsModule) runningInTree(ctx context.Context, rootID string) (int, error) {
+	members := map[string]bool{rootID: true}
+	desc, err := m.descendants(ctx, rootID)
+	if err != nil {
+		return 0, err
+	}
+	for _, d := range desc {
+		members[d.ID] = true
+	}
+	running, err := m.runs.RunsByStatusTx(ctx, m.s.db.SQL(), sqlite.RunRunning)
+	if err != nil {
+		return 0, err
+	}
+	n := 0
+	for _, r := range running {
+		if members[r.ParentSessionID] {
+			n++
+		}
+	}
+	return n, nil
+}
+
+// waitForeground waits for a child turn without holding a worker slot and
+// returns the child's bounded final text. Cancelling the wait (the parent
+// turn was cancelled) cancels the child turn (cascade).
+func (m *AgentsModule) waitForeground(ctx context.Context, childID, turnID string, data map[string]any) (tools.Result, error) {
+	ch := make(chan struct{}, 1)
+	m.mu.Lock()
+	m.waiters[childID] = append(m.waiters[childID], ch)
+	m.mu.Unlock()
+	defer m.removeWaiter(childID, ch)
+
+	resume := m.s.workers.Yield(ctx)
+	defer resume()
+
+	poll := time.NewTicker(500 * time.Millisecond)
+	defer poll.Stop()
+	for {
+		tr, err := m.s.repos.Turns.GetTx(context.WithoutCancel(ctx), m.s.db.SQL(), turnID)
+		if err == nil && tr.Status.Terminal() {
+			m.finishRun(context.WithoutCancel(ctx), childID, turnID, false)
+			return m.foregroundResult(ctx, childID, tr, data), nil
+		}
+		select {
+		case <-ctx.Done():
+			if !m.s.ShuttingDown() {
+				m.cascadeCancel(childID, turnID)
+			}
+			return tools.Result{}, ctx.Err()
+		case <-ch:
+		case <-poll.C:
+		}
+	}
+}
+
+// cascadeCancel stops a foreground child whose parent stopped waiting.
+func (m *AgentsModule) cascadeCancel(childID, turnID string) {
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	_ = m.s.db.WithTx(ctx, func(tx *sqlTx) error {
+		return m.runs.SetRunStoppedByTx(ctx, tx, childID, StoppedByParent)
+	})
+	if _, err := m.s.TurnCancel(ctx, childID, turnID); err != nil {
+		m.s.log.Warn("agents: cascade cancel", "child", childID, "turn", turnID, "err", err)
+	}
+}
+
+func (m *AgentsModule) removeWaiter(childID string, ch chan struct{}) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	list := m.waiters[childID]
+	for i, c := range list {
+		if c == ch {
+			list = append(list[:i], list[i+1:]...)
+			break
+		}
+	}
+	if len(list) == 0 {
+		delete(m.waiters, childID)
+	} else {
+		m.waiters[childID] = list
+	}
+}
+
+func (m *AgentsModule) signalWaiters(childID string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, ch := range m.waiters[childID] {
+		select {
+		case ch <- struct{}{}:
+		default:
+		}
+	}
+}
+
+// runStatusOf maps a terminal turn status onto a run status.
+func runStatusOf(st turn.Status) string {
+	switch st {
+	case turn.Completed:
+		return agents.StatusCompleted
+	case turn.Cancelled:
+		return agents.StatusCancelled
+	case turn.Interrupted:
+		return agents.StatusInterrupted
+	}
+	return agents.StatusFailed
+}
+
+func usageMap(u sqlite.UsageTotals) map[string]any {
+	return map[string]any{
+		"input_tokens": u.InputTokens, "output_tokens": u.OutputTokens,
+		"cache_read_tokens": u.CacheReadTokens, "cache_write_tokens": u.CacheWriteTokens,
+		"model_calls": u.ModelCalls,
+	}
+}
+
+func usageOf(u sqlite.UsageTotals) agents.Usage {
+	return agents.Usage{InputTokens: u.InputTokens, OutputTokens: u.OutputTokens,
+		CacheReadTokens: u.CacheReadTokens, CacheWriteTokens: u.CacheWriteTokens, ModelCalls: u.ModelCalls}
+}
+
+// foregroundResult renders the task tool result of a finished child turn.
+func (m *AgentsModule) foregroundResult(ctx context.Context, childID string, tr *turn.Turn, data map[string]any) tools.Result {
+	status := runStatusOf(tr.Status)
+	data["status"] = status
+	u, known, _ := m.runs.UsageByTurnTx(context.WithoutCancel(ctx), m.s.db.SQL(), childID, tr.ID)
+	footer := fmt.Sprintf("[subagent session %s, status %s", childID, status)
+	if known {
+		data["usage"] = usageMap(u)
+		footer += fmt.Sprintf(", %d input tokens, %d output tokens, %d model calls", u.InputTokens, u.OutputTokens, u.ModelCalls)
+	}
+	footer += "]"
+	if status != agents.StatusCompleted {
+		msg := tr.Error
+		if msg == "" {
+			msg = status
+		}
+		data["truncated"] = false
+		return tools.Result{Output: fmt.Sprintf("The subagent did not complete (%s): %s\n%s", status, msg, footer), IsError: true, Data: data}
+	}
+	text, _ := messaging.Neutralize(tr.Result)
+	text, truncated := agents.TruncateResult(text, agents.MaxResultBytes, childID)
+	data["truncated"] = truncated
+	if strings.TrimSpace(text) == "" {
+		text = "(the subagent returned no text)"
+	}
+	return tools.Result{Output: text + "\n\n" + footer, Data: data}
+}
+
+// finishRun records the end of a child run whose turn turnID is
+// terminal: subagent_runs row and durable subagent.completed in the
+// parent, atomically, exactly once (compare-and-set). A background run
+// started by an agent (not by a human typing into the child) then
+// notifies the parent model with a <task_notification> turn input;
+// recovering suppresses that (no turn starts after a restart).
+func (m *AgentsModule) finishRun(ctx context.Context, childID, turnID string, recovering bool) {
+	run, err := m.runs.GetRunTx(ctx, m.s.db.SQL(), childID)
+	if err != nil || run.Status != sqlite.RunRunning || (run.ChildTurnID != "" && run.ChildTurnID != turnID) {
+		return
+	}
+	tr, err := m.s.repos.Turns.GetTx(ctx, m.s.db.SQL(), turnID)
+	if err != nil || !tr.Status.Terminal() {
+		return
+	}
+	status := runStatusOf(tr.Status)
+	text := tr.Result
+	errText := ""
+	if status != agents.StatusCompleted {
+		errText = tr.Error
+		if errText == "" {
+			errText = status
+		}
+		text = errText
+	}
+	now := time.Now().UTC()
+	payload := map[string]any{
+		"child_session_id": childID, "call_id": run.ParentCallID, "child_turn_id": turnID,
+		"status": status, "result_preview": agents.PreviewOf(text), "background": run.Background,
+		"duration_ms": now.Sub(run.StartedAt).Milliseconds(), "run": run.Runs,
+	}
+	if errText != "" {
+		payload["error"] = errText
+	}
+	u, known, _ := m.runs.UsageByTurnTx(ctx, m.s.db.SQL(), childID, turnID)
+	if known {
+		payload["usage"] = usageMap(u)
+	}
+	stoppedBy := ""
+	if status == agents.StatusCancelled && run.StoppedBy == "" && tr.Error == "cancelled" {
+		// Every daemon-initiated cancel records its origin first; an
+		// unattributed plain cancel came from a client (turn.cancel).
+		stoppedBy = StoppedByClient
+	}
+	_, err = m.s.events.Commit(ctx, run.ParentSessionID, func(tx *sqlTx) error {
+		ok, err := m.runs.FinishRunTx(ctx, tx, childID, turnID, status, agents.PreviewOf(text), errText, now)
+		if err != nil {
+			return err
+		}
+		if !ok {
+			return errNoop
+		}
+		if stoppedBy != "" {
+			return m.runs.SetRunStoppedByTx(ctx, tx, childID, stoppedBy)
+		}
+		return nil
+	}, NewEvent(event.SubagentCompleted, payload))
+	if errors.Is(err, errNoop) {
+		return
+	}
+	if err != nil {
+		m.s.log.Warn("agents: finish run", "child", childID, "turn", turnID, "err", err)
+		return
+	}
+	m.signalWaiters(childID)
+	if !run.Background || recovering || status == agents.StatusInterrupted || tr.Metadata["source"] == SourceUser {
+		return
+	}
+	notice := messaging.FrameNotification(messaging.Notification{
+		ChildSessionID: childID, Description: run.Description, SubagentType: run.SubagentType,
+		Status: status, Result: m.boundedResult(text, childID), Usage: usageSummary(u, known),
+	})
+	parentID := run.ParentSessionID
+	m.goAsync(func(actx context.Context) {
+		if _, err := m.s.EnqueueInput(actx, parentID, notice, SourceSubagent, map[string]string{
+			"kind": "task_notification", "child_session_id": childID, "status": status,
+		}); err != nil {
+			m.s.log.Warn("agents: completion notice not delivered", "parent", parentID, "child", childID, "err", err)
+		}
+	})
+}
+
+func usageSummary(u sqlite.UsageTotals, known bool) string {
+	if !known {
+		return ""
+	}
+	return usageOf(u).Summary()
+}
+
+func (m *AgentsModule) boundedResult(text, childID string) string {
+	out, _ := agents.TruncateResult(text, agents.MaxResultBytes, childID)
+	return out
+}
+
+// finishOrphanRun finishes a run that has no (usable) child turn.
+func (m *AgentsModule) finishOrphanRun(ctx context.Context, run *sqlite.SubagentRun, reason string) {
+	now := time.Now().UTC()
+	status := agents.StatusInterrupted
+	if !strings.HasPrefix(reason, "daemon restart") && !strings.HasSuffix(reason, "after restart") {
+		status = agents.StatusFailed
+	}
+	_, err := m.s.events.Commit(ctx, run.ParentSessionID, func(tx *sqlTx) error {
+		ok, err := m.runs.FinishRunTx(ctx, tx, run.ChildSessionID, "", status, "", reason, now)
+		if err != nil {
+			return err
+		}
+		if !ok {
+			return errNoop
+		}
+		return nil
+	}, NewEvent(event.SubagentCompleted, map[string]any{
+		"child_session_id": run.ChildSessionID, "call_id": run.ParentCallID, "child_turn_id": run.ChildTurnID,
+		"status": status, "result_preview": "", "error": reason, "background": run.Background,
+		"duration_ms": now.Sub(run.StartedAt).Milliseconds(), "run": run.Runs,
+	}))
+	if err != nil && !errors.Is(err, errNoop) {
+		m.s.log.Warn("agents: finish orphan run", "child", run.ChildSessionID, "err", err)
+	}
+	m.signalWaiters(run.ChildSessionID)
+}
+
+// goAsync runs fn on a module goroutine with a bounded context.
+func (m *AgentsModule) goAsync(fn func(ctx context.Context)) {
+	m.wg.Add(1)
+	go func() {
+		defer m.wg.Done()
+		ctx, cancel := context.WithTimeout(m.ctx, 30*time.Second)
+		defer cancel()
+		fn(ctx)
+	}()
+}
+
+// onTurnStart tracks child runs: the spawn turn binds to its run, and a
+// new turn on a finished child (resumed by a message, or input typed
+// into it) starts a new run reported in the parent.
+func (m *AgentsModule) onTurnStart(ctx context.Context, t TurnStart) (TurnStartDecision, error) {
+	if m.subagentParent(ctx, t.SessionID) == "" {
+		return TurnStartDecision{}, nil
+	}
+	run, err := m.runs.GetRunTx(ctx, m.s.db.SQL(), t.SessionID)
+	if err != nil {
+		return TurnStartDecision{}, nil
+	}
+	if run.Status == sqlite.RunRunning {
+		switch run.ChildTurnID {
+		case t.TurnID:
+			return TurnStartDecision{}, nil
+		case "":
+			if err := m.s.db.WithTx(ctx, func(tx *sqlTx) error {
+				return m.runs.SetRunTurnTx(ctx, tx, t.SessionID, t.TurnID)
+			}); err != nil {
+				m.s.log.Warn("agents: bind run turn", "child", t.SessionID, "err", err)
+			}
+			return TurnStartDecision{}, nil
+		}
+		// The previous run's turn ended but its completion was not
+		// recorded yet: record it before starting the next run.
+		m.finishRun(ctx, t.SessionID, run.ChildTurnID, false)
+		if run, err = m.runs.GetRunTx(ctx, m.s.db.SQL(), t.SessionID); err != nil || run.Status == sqlite.RunRunning {
+			return TurnStartDecision{}, nil
+		}
+	}
+	now := time.Now().UTC()
+	_, err = m.s.events.Commit(ctx, run.ParentSessionID, func(tx *sqlTx) error {
+		ok, err := m.runs.RestartRunTx(ctx, tx, t.SessionID, t.TurnID, now)
+		if err != nil {
+			return err
+		}
+		if !ok {
+			return errNoop
+		}
+		return nil
+	}, NewEvent(event.SubagentStarted, map[string]any{
+		"child_session_id": t.SessionID, "call_id": run.ParentCallID, "turn_id": run.ParentTurnID,
+		"child_turn_id": t.TurnID, "description": run.Description, "subagent_type": run.SubagentType,
+		"background": true, "model": run.Model, "depth": m.depthOf(ctx, t.SessionID), "run": run.Runs + 1,
+		"source": t.Source,
+	}))
+	if err != nil && !errors.Is(err, errNoop) {
+		m.s.log.Warn("agents: restart run", "child", t.SessionID, "err", err)
+	}
+	return TurnStartDecision{}, nil
+}
+
+// onTurnEnded finishes child runs, clears live activity and starts a
+// follow-up turn for wake messages that arrived too late for the turn.
+func (m *AgentsModule) onTurnEnded(ctx context.Context, env events.Envelope) {
+	var p struct {
+		TurnID string `json:"turn_id"`
+	}
+	if json.Unmarshal(env.Payload, &p) != nil || p.TurnID == "" {
+		return
+	}
+	m.mu.Lock()
+	delete(m.activity, env.SessionID)
+	delete(m.turnTokens, p.TurnID)
+	m.mu.Unlock()
+	if m.subagentParent(ctx, env.SessionID) != "" {
+		m.finishRun(ctx, env.SessionID, p.TurnID, false)
+	}
+	if env.Type == event.TurnCompleted || env.Type == event.TurnFailed {
+		m.wakeIfPending(ctx, env.SessionID)
+	}
+}
+
+// Cancel stops a subagent child's active turn on behalf of a client
+// (agent.cancel). The stop is recorded on the run so agents' messages
+// are refused until a human sends the child input (or a sender passes
+// wake explicitly).
+func (m *AgentsModule) Cancel(ctx context.Context, childID string) (cancelled bool, status string, err error) {
+	sess, err := m.s.SessionGet(ctx, childID)
+	if err != nil {
+		return false, "", err
+	}
+	if sess.Kind != session.KindSubagent {
+		return false, "", fmt.Errorf("%w: session %s is not a subagent session", errInvalid, childID)
+	}
+	var active *turn.Turn
+	if sess.CurrentTurnID != "" {
+		if tr, err := m.s.repos.Turns.GetTx(ctx, m.s.db.SQL(), sess.CurrentTurnID); err == nil && tr.Status.Active() {
+			active = tr
+		}
+	}
+	if active == nil {
+		run, err := m.runs.GetRunTx(ctx, m.s.db.SQL(), childID)
+		if err == nil {
+			status = run.Status
+		}
+		return false, status, nil
+	}
+	if err := m.s.db.WithTx(ctx, func(tx *sqlTx) error {
+		return m.runs.SetRunStoppedByTx(ctx, tx, childID, StoppedByClient)
+	}); err != nil {
+		return false, "", err
+	}
+	tr, err := m.s.TurnCancel(ctx, childID, active.ID)
+	if err != nil {
+		return false, "", err
+	}
+	status = agents.StatusRunning
+	if tr.Status.Terminal() {
+		status = runStatusOf(tr.Status)
+	}
+	return true, status, nil
+}
+
+// ---- authorization on children ----
+
+// resolveAttachment grants a client attached to an ancestor (through
+// kind=subagent links only) the same role on a subagent descendant. The
+// highest role found up the chain wins. A direct attachment on the
+// child is consulted first by the core and takes precedence.
+func (m *AgentsModule) resolveAttachment(ctx context.Context, sessionID, clientID string) *attachment.Attachment {
+	if clientID == "" {
+		return nil
+	}
+	var best *attachment.Attachment
+	for _, anc := range m.ancestors(ctx, sessionID) {
+		a, err := m.s.DirectAttachment(ctx, anc, clientID)
+		if err != nil || a == nil {
+			continue
+		}
+		if best == nil || a.Role.Level() > best.Role.Level() {
+			best = a
+		}
+	}
+	if best == nil {
+		return nil
+	}
+	return &attachment.Attachment{ID: best.ID, SessionID: sessionID, ClientID: clientID, Role: best.Role, AttachedAt: best.AttachedAt}
+}
+
+// ---- attention mirroring ----
+
+// mirrorAttention writes subagent.attention into every ancestor of a
+// subagent session whose approval or interaction changed state.
+func (m *AgentsModule) mirrorAttention(ctx context.Context, env events.Envelope) {
+	anc := m.ancestors(ctx, env.SessionID)
+	if len(anc) == 0 {
+		return
+	}
+	var p map[string]any
+	if json.Unmarshal(env.Payload, &p) != nil {
+		return
+	}
+	payload := map[string]any{"child_session_id": env.SessionID, "event": env.Type}
+	if strings.HasPrefix(env.Type, "permission.") {
+		payload["kind"] = "approval"
+		payload["approval_id"] = p["approval_id"]
+		if v, ok := p["tool"].(string); ok && v != "" {
+			payload["tool"] = v
+		}
+		if v, ok := p["summary"].(string); ok && v != "" {
+			payload["summary"] = v
+		}
+	} else {
+		payload["kind"] = "interaction"
+		payload["interaction_id"] = p["interaction_id"]
+		if v, ok := p["kind"].(string); ok && v != "" {
+			payload["interaction_kind"] = v
+		}
+	}
+	if env.Type == event.PermissionRequested || env.Type == "interaction.requested" {
+		payload["state"] = "requested"
+	} else {
+		payload["state"] = "resolved"
+	}
+	via := env.SessionID
+	for _, a := range anc {
+		pl := make(map[string]any, len(payload)+1)
+		for k, v := range payload {
+			pl[k] = v
+		}
+		if via != env.SessionID {
+			pl["via_session_id"] = via
+		}
+		if err := m.s.events.Durable(ctx, a, event.SubagentAttention, pl); err != nil {
+			m.s.log.Warn("agents: attention mirror", "session", a, "err", err)
+		}
+		via = a
+	}
+}
+
+// ---- live activity and progress ----
+
+func (m *AgentsModule) onUsage(ctx context.Context, env events.Envelope) {
+	if m.subagentParent(ctx, env.SessionID) == "" {
+		return
+	}
+	var p struct {
+		TurnID string `json:"turn_id"`
+		In     int64  `json:"input_tokens"`
+		Out    int64  `json:"output_tokens"`
+	}
+	if json.Unmarshal(env.Payload, &p) != nil || p.TurnID == "" {
+		return
+	}
+	m.mu.Lock()
+	m.turnTokens[p.TurnID] += p.In + p.Out
+	m.mu.Unlock()
+}
+
+// runTap follows every session's ephemeral events: it keeps the live
+// activity text shown by session.tree/session.overview and forwards a
+// child's activity to its parent as subagent.progress (at most one per
+// child every 250ms unless the activity changed).
+func (m *AgentsModule) runTap(sub *subscription.Subscription) {
+	defer m.wg.Done()
+	defer sub.Unsubscribe()
+	for {
+		env, ok := sub.Next(m.ctx)
+		if !ok {
+			return
+		}
+		if env.Type == event.SubagentProgress {
+			continue
+		}
+		var p map[string]any
+		_ = json.Unmarshal(env.Payload, &p)
+		str := func(k string) string { v, _ := p[k].(string); return v }
+		var text, tool, phase string
+		switch env.Type {
+		case event.AgentProgress:
+			phase, tool = str("phase"), str("tool")
+			switch phase {
+			case "awaiting_approval":
+				text = "waiting for approval: " + tool
+			case "":
+				continue
+			default:
+				if tool != "" {
+					text = "running " + tool
+				} else {
+					text = strings.ReplaceAll(phase, "_", " ")
+				}
+			}
+		case event.AgentThinking:
+			text, phase = "thinking", "thinking"
+		case event.MessageDelta:
+			text, phase = "responding", "responding"
+		case event.ToolOutput:
+			tool = str("tool")
+			text, phase = "running "+tool, "tool_output"
+		default:
+			continue
+		}
+		m.recordActivity(env.SessionID, str("turn_id"), text, tool, phase)
+	}
+}
+
+func (m *AgentsModule) recordActivity(sessionID, turnID, text, tool, phase string) {
+	now := time.Now()
+	m.mu.Lock()
+	a := m.activity[sessionID]
+	a.text, a.tool, a.phase, a.at = text, tool, phase, now
+	emit := a.sent != text || now.Sub(a.emitted) >= 250*time.Millisecond
+	if emit {
+		a.sent, a.emitted = text, now
+	}
+	tokens := m.turnTokens[turnID]
+	m.activity[sessionID] = a
+	m.mu.Unlock()
+	if !emit {
+		return
+	}
+	parent := m.subagentParent(m.ctx, sessionID)
+	if parent == "" {
+		return
+	}
+	payload := map[string]any{"child_session_id": sessionID, "activity": text}
+	if tool != "" {
+		payload["tool"] = tool
+	}
+	if phase != "" {
+		payload["phase"] = phase
+	}
+	if tokens > 0 {
+		payload["tokens"] = tokens
+	}
+	m.s.events.Ephemeral(m.ctx, parent, event.SubagentProgress, payload)
+}
+
+func (m *AgentsModule) liveActivity(sessionID string) string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.activity[sessionID].text
+}

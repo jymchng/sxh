@@ -14,3 +14,7 @@ package all
 // import (
 // 	_ "github.com/sxh-io/sxh/internal/usage"
 // )
+
+import (
+	_ "github.com/sxh-io/sxh/internal/agents/module"
+)

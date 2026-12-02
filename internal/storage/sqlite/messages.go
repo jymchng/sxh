@@ -24,8 +24,12 @@ type SessionMessage struct {
 	Failure         string
 	DeliveredTurnID string
 	ItemID          string
-	CreatedAt       time.Time
-	DeliveredAt     *time.Time
+	// Outcome and OutcomeTurnID record what the sender was told
+	// (idempotent replays return the same answer).
+	Outcome       string
+	OutcomeTurnID string
+	CreatedAt     time.Time
+	DeliveredAt   *time.Time
 }
 
 // Message states.
@@ -40,7 +44,7 @@ const (
 type MessageRepo struct{}
 
 const messageColumns = `id, from_session_id, from_label, to_session_id, relation, body, state, wake,
-	idempotency_key, failure, delivered_turn_id, item_id, created_at, delivered_at`
+	idempotency_key, failure, delivered_turn_id, item_id, outcome, outcome_turn_id, created_at, delivered_at`
 
 // InsertTx stores a new message.
 func (MessageRepo) InsertTx(ctx context.Context, r Runner, m *SessionMessage) error {
@@ -51,9 +55,9 @@ func (MessageRepo) InsertTx(ctx context.Context, r Runner, m *SessionMessage) er
 		m.CreatedAt = time.Now().UTC()
 	}
 	_, err := r.ExecContext(ctx, `INSERT INTO session_messages (`+messageColumns+`)
-		VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+		VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 		m.ID, m.FromSessionID, m.FromLabel, m.ToSessionID, m.Relation, m.Body, m.State, boolInt(m.Wake),
-		m.IdempotencyKey, m.Failure, m.DeliveredTurnID, m.ItemID, nano(m.CreatedAt), nullNano(m.DeliveredAt))
+		m.IdempotencyKey, m.Failure, m.DeliveredTurnID, m.ItemID, m.Outcome, m.OutcomeTurnID, nano(m.CreatedAt), nullNano(m.DeliveredAt))
 	if err != nil {
 		return fmt.Errorf("sqlite: insert message %s: %w", m.ID, err)
 	}
@@ -145,6 +149,26 @@ func (MessageRepo) MarkFailedTx(ctx context.Context, r Runner, id, reason string
 	return n == 1, nil
 }
 
+// SetOutcomeTx records what the sender of a message was told.
+func (MessageRepo) SetOutcomeTx(ctx context.Context, r Runner, id, outcome, turnID string) error {
+	_, err := r.ExecContext(ctx, `UPDATE session_messages SET outcome=?, outcome_turn_id=? WHERE id=?`, outcome, turnID, id)
+	if err != nil {
+		return fmt.Errorf("sqlite: message outcome %s: %w", id, err)
+	}
+	return nil
+}
+
+// PendingWakeCountTx counts a session's undelivered messages flagged
+// wake.
+func (MessageRepo) PendingWakeCountTx(ctx context.Context, r Runner, toSessionID string) (int, error) {
+	var n int
+	err := r.QueryRowContext(ctx, `SELECT COUNT(*) FROM session_messages WHERE to_session_id=? AND state='pending' AND wake=1`, toSessionID).Scan(&n)
+	if err != nil {
+		return 0, fmt.Errorf("sqlite: count wake messages: %w", err)
+	}
+	return n, nil
+}
+
 // PendingCountTx counts a session's undelivered messages.
 func (MessageRepo) PendingCountTx(ctx context.Context, r Runner, toSessionID string) (int, error) {
 	var n int
@@ -232,7 +256,7 @@ func scanMessage(row interface{ Scan(...any) error }) (*SessionMessage, error) {
 	var created int64
 	var delivered sql.NullInt64
 	err := row.Scan(&m.ID, &m.FromSessionID, &m.FromLabel, &m.ToSessionID, &m.Relation, &m.Body, &m.State, &wake,
-		&m.IdempotencyKey, &m.Failure, &m.DeliveredTurnID, &m.ItemID, &created, &delivered)
+		&m.IdempotencyKey, &m.Failure, &m.DeliveredTurnID, &m.ItemID, &m.Outcome, &m.OutcomeTurnID, &created, &delivered)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
