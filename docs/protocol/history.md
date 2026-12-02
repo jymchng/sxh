@@ -94,10 +94,11 @@ Disable per daemon with `history.auto_compact: false`, per session with
 `session.configure {auto_compact: "false"}`.
 
 The context window comes from, in order: a registered window source
-(`history.RegisterWindowSource`, for a model catalog;
-`context_window_source: "provider"`), the provider's configured models
-(`providers.registry.<p>.models[] {id, context_window, aliases}`;
-`"config"`), else `history.default_context_window` (default 200000;
+(`history.RegisterWindowSource`; `context_window_source: "provider"`),
+the model catalog of the usage area (`model.list`: configured models
+give `"config"`, provider discovery gives `"catalog"`), the provider's
+configured models read directly when the usage area is not linked
+(`"config"`), else `history.default_context_window` (default 200000;
 `"default"`).
 
 ### Events
@@ -113,7 +114,7 @@ Params: `{session_id}` — role observer (read).
 
 ```json
 {"session_id": "ses_…", "provider": "fake", "model": "fake-1",
- "context_window": 200000, "context_window_source": "provider|config|default",
+ "context_window": 200000, "context_window_source": "provider|catalog|config|default",
  "estimated_tokens": 12345, "estimated": true,
  "last_input_tokens": 11800, "last_input_turn_id": "trn_…",
  "threshold": 180000, "auto_compact": true, "auto_compact_ratio": 0.9,
