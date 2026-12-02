@@ -30,16 +30,16 @@ func RulesRev(s *Session) int64 {
 
 // Attention is one child request mirrored into this session.
 type Attention struct {
-	ChildSessionID string `json:"child_session_id"`
-	Kind           string `json:"kind"`  // approval | interaction
-	State          string `json:"state"` // requested | resolved
-	ApprovalID     string `json:"approval_id,omitempty"`
-	InteractionID  string `json:"interaction_id,omitempty"`
-	Tool           string `json:"tool,omitempty"`
-	Summary        string `json:"summary,omitempty"`
-	ViaSessionID   string `json:"via_session_id,omitempty"`
-	Agent          string `json:"-"` // child agent type, when known
-	At             time.Time
+	ChildSessionID string    `json:"child_session_id"`
+	Kind           string    `json:"kind"`  // approval | interaction
+	State          string    `json:"state"` // requested | resolved
+	ApprovalID     string    `json:"approval_id,omitempty"`
+	InteractionID  string    `json:"interaction_id,omitempty"`
+	Tool           string    `json:"tool,omitempty"`
+	Summary        string    `json:"summary,omitempty"`
+	ViaSessionID   string    `json:"via_session_id,omitempty"`
+	Agent          string    `json:"-"` // child agent type, when known
+	At             time.Time `json:"-"`
 }
 
 // Key identifies the mirrored request.
@@ -84,12 +84,14 @@ func PendingAttention(s *Session) []Attention {
 // ChildAgent returns the agent type of a child session ("" when unknown).
 func ChildAgent(s *Session, childID string) string { return attention(s).agents[childID] }
 
-// MCPRequest is a project MCP server waiting for approval.
+// MCPRequest is a project MCP server waiting for approval
+// (mcp.server_approval_required, docs/protocol/extensions.md).
 type MCPRequest struct {
-	Name      string `json:"name"`
-	Workspace string `json:"workspace_path,omitempty"`
-	Command   string `json:"command,omitempty"`
-	URL       string `json:"url,omitempty"`
+	Name      string `json:"server"`
+	Workspace string `json:"workspace,omitempty"`
+	Transport string `json:"transport,omitempty"`
+	Summary   string `json:"summary,omitempty"` // command line or URL
+	Source    string `json:"source,omitempty"`  // the declaring file
 	Rev       int64  `json:"-"`
 }
 
@@ -110,7 +112,8 @@ func init() {
 	Register("subagent.attention", reduceAttention)
 	Register("subagent.started", reduceChildStarted)
 	Register("mcp.server_approval_required", reduceMCPApproval)
-	Register("mcp.status_changed", reduceMCPStatus)
+	Register("mcp.server_approval_decided", reduceMCPDecided)
+	Register("mcp.status_changed", reduceMCPDecided)
 }
 
 func reduceGrant(s *Session, e Event) Change {
@@ -126,6 +129,13 @@ func reduceAttention(s *Session, e Event) Change {
 	set := attention(s)
 	if a.State == "resolved" {
 		delete(set.pending, a.Key())
+		// A child's question mirrored here is resolved too (its own
+		// events go to the child session's stream).
+		if in := InteractionByID(s, a.InteractionID); in.Pending() && in.SessionID == a.ChildSessionID {
+			in.State = InteractionAnswered
+			in.ResolvedAt = e.At()
+			in.Rev = s.nextRev()
+		}
 	} else {
 		if old, ok := set.pending[a.Key()]; ok {
 			a.At = old.At
@@ -156,10 +166,10 @@ func reduceMCPApproval(s *Session, e Event) Change {
 	}
 	if r.Name == "" {
 		var alt struct {
-			Server string `json:"server"`
+			Name string `json:"name"`
 		}
 		_ = json.Unmarshal(e.Payload, &alt)
-		r.Name = alt.Server
+		r.Name = alt.Name
 	}
 	if r.Name == "" {
 		return Change{}
@@ -174,24 +184,38 @@ func reduceMCPApproval(s *Session, e Event) Change {
 	return Change{Approvals: true}
 }
 
-// reduceMCPStatus drops a pending server once its status says it was
-// decided (any status other than one still waiting for approval).
-func reduceMCPStatus(s *Session, e Event) Change {
+// reduceMCPDecided drops a pending server once any client decided it
+// (mcp.server_approval_decided), or once its status says it is no
+// longer waiting (mcp.status_changed).
+func reduceMCPDecided(s *Session, e Event) Change {
 	var p struct {
+		Server string `json:"server"`
 		Name   string `json:"name"`
 		Status string `json:"status"`
 	}
-	if e.Decode(&p) != nil || p.Name == "" {
+	if e.Decode(&p) != nil {
 		return Change{}
 	}
+	name := p.Server
+	if name == "" {
+		name = p.Name
+	}
 	m, _ := s.Ext(extMCP).(map[string]MCPRequest)
-	if _, ok := m[p.Name]; !ok {
+	if _, ok := m[name]; !ok {
 		return Change{}
 	}
 	switch p.Status {
-	case "approval_required", "pending_approval", "needs_approval":
+	case "approval_required", "pending_approval", "needs_approval", "pending":
 		return Change{}
 	}
-	delete(m, p.Name)
+	delete(m, name)
 	return Change{Approvals: true}
+}
+
+// DropMCP forgets a pending project MCP server (decided by this client;
+// the daemon's decided event may come later).
+func DropMCP(s *Session, name string) {
+	if m, _ := s.Ext(extMCP).(map[string]MCPRequest); m != nil {
+		delete(m, name)
+	}
 }

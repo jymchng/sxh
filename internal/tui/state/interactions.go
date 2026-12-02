@@ -333,3 +333,53 @@ func setIf(dst *string, v string) {
 		*dst = v
 	}
 }
+
+// InteractionDTO is the protocol Interaction object returned by
+// interaction.list, interaction.get and interaction.answer.
+type InteractionDTO struct {
+	ID           string          `json:"id"`
+	SessionID    string          `json:"session_id"`
+	TurnID       string          `json:"turn_id"`
+	CallID       string          `json:"call_id"`
+	Kind         string          `json:"kind"`
+	State        string          `json:"state"`
+	ItemID       string          `json:"item_id"`
+	Payload      json.RawMessage `json:"payload"`
+	RequiredRole string          `json:"required_role"`
+	Answer       json.RawMessage `json:"answer"`
+	AnsweredBy   string          `json:"answered_by"`
+	Note         string          `json:"note"`
+	CreatedAt    json.RawMessage `json:"created_at"`
+	ResolvedAt   json.RawMessage `json:"resolved_at"`
+	ExpiresAt    json.RawMessage `json:"expires_at"`
+}
+
+// SeedInteractions merges protocol objects (interaction.list at attach,
+// a child's request fetched for its pane) into the mirror exactly as the
+// matching events would: the first resolution still wins.
+func SeedInteractions(s *Session, list []InteractionDTO) Change {
+	var ch Change
+	for _, d := range list {
+		if d.ID == "" {
+			continue
+		}
+		raw, err := json.Marshal(interactionPayload{
+			InteractionID: d.ID, SessionID: d.SessionID, TurnID: d.TurnID, CallID: d.CallID,
+			Kind: d.Kind, ItemID: d.ItemID, State: d.State, Payload: d.Payload,
+			RequiredRole: d.RequiredRole, Answer: d.Answer, AnsweredBy: d.AnsweredBy,
+			Reason: d.Note, CreatedAt: d.CreatedAt, ResolvedAt: d.ResolvedAt, ExpiresAt: d.ExpiresAt,
+		})
+		if err != nil {
+			continue
+		}
+		typ := "interaction.requested"
+		switch d.State {
+		case InteractionAnswered:
+			typ = "interaction.answered"
+		case InteractionCancelled, InteractionExpired:
+			typ = "interaction.cancelled"
+		}
+		ch = ch.Merge(reduceInteraction(s, Event{Type: typ, Payload: raw}))
+	}
+	return ch
+}

@@ -258,7 +258,7 @@ func (d *MCPApproval) Height(env Env, w int) int { return len(d.View(env, w, 1<<
 func (d *MCPApproval) View(env Env, w, h int) []string {
 	th, g := env.Theme, env.Glyphs
 	body := []string{"  " + th.Render(theme.TextStrong, "New MCP server found in this project: "+term.Sanitize(d.req.Name, term.Inline)), ""}
-	if def := firstNonEmpty(d.req.Command, d.req.URL); def != "" {
+	if def := d.req.Summary; def != "" {
 		body = append(body, term.WrapIndent(th.Render(theme.Subtle, term.Sanitize(def, term.Subject)), w, "  ", "  ")...)
 		body = append(body, "")
 	}
@@ -276,13 +276,4 @@ func (d *MCPApproval) View(env Env, w, h int) []string {
 	}
 	f := Frame{RuleTok: theme.Suggestion, Margin: 2, Hint: hint}
 	return f.Render(env, body, w, h)
-}
-
-func firstNonEmpty(ss ...string) string {
-	for _, s := range ss {
-		if s != "" {
-			return s
-		}
-	}
-	return ""
 }

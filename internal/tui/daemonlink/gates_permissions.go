@@ -21,7 +21,8 @@ const (
 	// GatePermissionBlocked: the recently blocked list (PERM-14). No
 	// daemon advertises it yet.
 	GatePermissionBlocked Gate = "permission_blocked"
-	// GateMCPApproval: project MCP server approval (mcp.approve).
+	// GateMCPApproval: project MCP server approval (mcp.approve, part of
+	// BE-D2's mcp feature).
 	GateMCPApproval Gate = "mcp_approval"
 )
 
@@ -38,5 +39,5 @@ func init() {
 	RegisterGate(GateTrust, []string{"workspace.trust.get"})
 	RegisterGate(GatePermissionAmend, nil)
 	RegisterGate(GatePermissionBlocked, []string{"permission.blocked.list"})
-	RegisterGate(GateMCPApproval, []string{"mcp.approve"})
+	RegisterGate(GateMCPApproval, []string{"mcp.approve"}, "mcp")
 }

@@ -288,7 +288,7 @@ func (p *Plan) View(env Env, w, h int) []string {
 		" Here is sxh's plan:",
 		Dashed(env, w),
 	}
-	body := paneMarkdown(th, p.text, w, 1)
+	body := PaneMarkdown(th, p.text, w, 1)
 	if strings.TrimSpace(p.text) == "" {
 		body = []string{" " + th.Render(theme.Subtle, "(the plan is empty)")}
 	}

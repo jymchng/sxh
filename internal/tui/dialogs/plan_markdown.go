@@ -8,13 +8,13 @@ import (
 	"github.com/sxh-io/sxh/internal/tui/theme"
 )
 
-// paneMarkdown renders the Markdown subset a plan uses inside a pane:
+// PaneMarkdown renders the Markdown subset a plan uses inside a pane:
 // headings (bold, without the #), paragraphs, bullet and numbered lists
 // with a hanging indent, block quotes, fenced code kept verbatim, and
 // inline emphasis/code markers removed (inline code keeps its colour).
 // The transcript has the full renderer; panes only need a readable plan.
 // Every line starts with a margin-column indent and is at most w cells.
-func paneMarkdown(th *theme.Theme, text string, w, margin int) []string {
+func PaneMarkdown(th *theme.Theme, text string, w, margin int) []string {
 	pad := strings.Repeat(" ", margin)
 	avail := max1(w - margin)
 	var out []string
