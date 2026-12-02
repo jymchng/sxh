@@ -8,17 +8,17 @@
 
 
 
-
-
-
 ───────────────────────────────────────────────────────────────────── calc-mod ─
 ❯ /c
 ────────────────────────────────────────────────────────────────────────────────
 ❯ /clear                  Start a new session in this workspace; the old one
                           keeps running in sxhd
   /compact                Free up context by summarising the conversation so fa…
+  /config                 Open settings, or set sxh-tui settings directly
   /context                Show context usage (needs sxhd context support)
   /copy                   Copy the last reply to the clipboard (coming soon)
   /resume                 Resume another session (picker without an argument) (…
   /rewind                 Restore the conversation and files to an earlier poin…
   /branch                 Copy this conversation into a new session and switch…
+  /doctor                 Check the daemon connection, the terminal and the con…
+  /feedback               Where to report a problem, and a local diagnostics bu…

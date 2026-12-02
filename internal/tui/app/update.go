@@ -115,6 +115,9 @@ func (m *Model) applyEvents(msg daemonlink.EventsMsg) tea.Cmd {
 	if ch.Turns {
 		cmds = append(cmds, m.drainQueue())
 	}
+	for _, h := range changeHooks {
+		cmds = append(cmds, h(m, ch))
+	}
 	return tea.Batch(cmds...)
 }
 
@@ -296,6 +299,16 @@ func (m *Model) decide(d dialogs.DecideIntent) tea.Cmd {
 		return a, err
 	})
 }
+
+// ChangeHook runs after daemon events changed the mirror (extension seam
+// for features that react to session changes, e.g. the status line
+// command).
+type ChangeHook func(m *Model, ch state.Change) tea.Cmd
+
+var changeHooks []ChangeHook
+
+// RegisterChangeHook adds a ChangeHook. Call from init().
+func RegisterChangeHook(h ChangeHook) { changeHooks = append(changeHooks, h) }
 
 // MsgHandler handles a custom message type (extension seam for later
 // features that add their own async results).

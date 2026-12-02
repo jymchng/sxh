@@ -55,6 +55,9 @@ type Options struct {
 	Clock24     bool
 	// Title sets the terminal window title from the session name.
 	Title bool
+	// ConfigDir is the sxh config directory holding tui.json, themes/ and
+	// keybindings.json ("" = settings cannot be saved).
+	ConfigDir string
 	// Ctx bounds RPCs (cancelled on exit).
 	Ctx context.Context
 	// Inbox forwards external messages (signals) into the program.
@@ -96,6 +99,9 @@ type Model struct {
 	quiting bool
 	// restream restarts the event stream for another session (/clear).
 	restream func(sessionID string, cursor int64)
+
+	// cfg is the client settings state (cmd_config.go, cmd_statusline.go).
+	cfg tuiSettings
 }
 
 // ExitInfo is returned to cmd/sxh-tui after the program ends.

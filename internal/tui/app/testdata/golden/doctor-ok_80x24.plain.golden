@@ -1,0 +1,24 @@
+▄▀▀▀ ▀▄ ▄▀ █     sxh v0.1.0 · sxhd v0.1.0
+ ▀▀▄   █   █▀▀▄  ~/src/calc
+▀▀▀  ▄▀ ▀▄ ▀  ▀
+
+────────────────────────────────────────────────────────────────────────────────
+  Doctor
+
+
+  Daemon
+  ✔ Connection        connected · /tmp/sxh.sock
+  ✔ Health            ok
+  ✔ Versions          sxh-tui 0.1.0 · sxhd 0.1.0
+  · Capabilities      protocol 1.0 · 8 features (see /status)
+
+  Terminal
+  · Colours           unknown
+  ✔ Unicode           Unicode glyphs
+  · Keyboard          kitty keyboard protocol not reported
+                      Fix: Shift+Enter may arrive as Enter: type \ then Enter
+                           for a newline.
+  · Clipboard         OSC 52 cannot be probed; a native tool is tried first
+  ↓ 8 more
+
+  Esc to close

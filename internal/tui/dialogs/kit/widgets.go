@@ -82,10 +82,13 @@ func Match(q, s string) bool {
 // TextPane is a read-only, scrollable pane (Placement Pane): a title,
 // optional tabs, pre-styled lines and a hint. Esc (or Enter) closes it.
 type TextPane struct {
-	PaneID   string
-	Heading  string
-	Tabs     *dialogs.Tabs // optional; OnTab switches content
-	Lines    []string
+	PaneID  string
+	Heading string
+	Tabs    *dialogs.Tabs // optional; OnTab switches content
+	Lines   []string
+	// Render, when set, rebuilds Lines for the pane width on every draw
+	// (width-aware content: wrapped text, aligned columns).
+	Render   func(env dialogs.Env, w int) []string
 	Hint     string
 	OnTab    func(i int) []string
 	OnAction func(a keymap.Action, key string) (bool, tea.Cmd)
@@ -160,6 +163,9 @@ func (p *TextPane) head(env dialogs.Env, w int) []string {
 }
 
 func (p *TextPane) Height(env dialogs.Env, w int) int {
+	if p.Render != nil {
+		p.Lines = p.Render(env, w)
+	}
 	f := dialogs.Frame{Hint: p.hint()}
 	return f.Height(len(p.head(env, w)) + len(p.Lines))
 }
@@ -175,6 +181,9 @@ func (p *TextPane) hint() string {
 }
 
 func (p *TextPane) View(env dialogs.Env, w, h int) []string {
+	if p.Render != nil {
+		p.Lines = p.Render(env, w)
+	}
 	head := p.head(env, w)
 	f := dialogs.Frame{RuleTok: theme.Rule, Margin: 2, Hint: p.hint()}
 	room := h - f.Height(len(head))

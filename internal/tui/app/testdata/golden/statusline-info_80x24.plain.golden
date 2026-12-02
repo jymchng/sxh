@@ -1,0 +1,24 @@
+▄▀▀▀ ▀▄ ▄▀ █     sxh v0.1.0 · sxhd v0.1.0
+ ▀▀▄   █   █▀▀▄  ~/src/calc
+▀▀▀  ▄▀ ▀▄ ▀  ▀
+
+────────────────────────────────────────────────────────────────────────────────
+  Status line
+
+
+  Command:     echo hi
+  Refresh:     on session changes (300 ms debounce)
+  Last output: hi
+  Stored in:   ~/.config/sxh/tui.json "statusLine"
+
+  /statusline <command> runs a shell command for the right side of the footer;
+  /statusline off removes it. The command gets this JSON on stdin and its first
+  output line is shown:
+
+  {
+    "session_id": "ses-1",
+    "session_name": "calc-mod",
+    "cwd": "/home/dev/src/calc",
+  ↓ 16 more
+
+  Esc to close

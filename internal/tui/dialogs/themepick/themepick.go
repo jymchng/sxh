@@ -1,0 +1,355 @@
+// Package themepick is the /theme picker (capture claude-code/15,
+// requirements CMD-31, CFG-03, CFG-04): the built-in themes, the custom
+// theme files and `New custom theme…`, over a live preview (a small diff
+// and a styled sample) drawn in the highlighted theme.
+//
+// The picker does no I/O. The app resolves every theme before it opens
+// the picker, applies the highlighted one to the whole screen (Preview),
+// saves the chosen one (Chosen), restores the previous one on Esc
+// (Cancelled) and writes the template file (NewCustom).
+package themepick
+
+import (
+	"fmt"
+	"strings"
+
+	tea "charm.land/bubbletea/v2"
+
+	"github.com/sxh-io/sxh/internal/tui/dialogs"
+	"github.com/sxh-io/sxh/internal/tui/dialogs/kit"
+	"github.com/sxh-io/sxh/internal/tui/keymap"
+	"github.com/sxh-io/sxh/internal/tui/state"
+	"github.com/sxh-io/sxh/internal/tui/term"
+	"github.com/sxh-io/sxh/internal/tui/theme"
+)
+
+// ID is the dialog id.
+const ID = "theme"
+
+// Entry is one selectable theme.
+type Entry struct {
+	Name  string // the value saved to tui.json ("auto", "dark", a file name)
+	Label string
+	Theme *theme.Theme // resolved; never nil
+	// Problem is a diagnostic of a custom theme file (shown dim).
+	Problem string
+	Custom  bool
+}
+
+// Builtins are the built-in rows in display order: tui.json name and
+// label.
+var Builtins = [][2]string{
+	{"auto", "Auto (match terminal)"},
+	{"dark", "Dark mode"},
+	{"light", "Light mode"},
+	{"dark-daltonized", "Dark mode (colorblind-friendly)"},
+	{"light-daltonized", "Light mode (colorblind-friendly)"},
+	{"ansi16", "Dark mode (ANSI colors only)"},
+	{"light-ansi", "Light mode (ANSI colors only)"},
+}
+
+// Label names a theme for messages: the built-in label, else the name.
+func Label(name string) string {
+	for _, b := range Builtins {
+		if b[0] == name {
+			return b[1]
+		}
+	}
+	return name
+}
+
+// Preview asks the app to show the screen in the highlighted theme.
+type Preview struct{ Name string }
+
+// Chosen asks the app to keep and save the theme.
+type Chosen struct{ Name string }
+
+// Cancelled asks the app to restore the theme in use before the picker.
+type Cancelled struct{}
+
+// NewCustom asks the app to write a custom theme template.
+type NewCustom struct{}
+
+// Picker is the theme picker pane.
+type Picker struct {
+	entries   []Entry
+	cur       int
+	current   string // name in use when the picker opened
+	canCreate bool   // show `New custom theme…`
+	offset    int
+}
+
+// New builds the picker with the highlight on current. canCreate adds the
+// `New custom theme…` row (it needs a config directory).
+func New(entries []Entry, current string, canCreate bool) *Picker {
+	p := &Picker{entries: entries, current: current, canCreate: canCreate}
+	for i, e := range entries {
+		if e.Name == current {
+			p.cur = i
+		}
+	}
+	return p
+}
+
+func (p *Picker) rows() int {
+	if p.canCreate {
+		return len(p.entries) + 1
+	}
+	return len(p.entries)
+}
+
+// onNew reports the highlight on `New custom theme…`.
+func (p *Picker) onNew() bool { return p.canCreate && p.cur == len(p.entries) }
+
+// Highlighted returns the highlighted entry (false on the New row).
+func (p *Picker) Highlighted() (Entry, bool) {
+	if p.cur < 0 || p.cur >= len(p.entries) {
+		return Entry{}, false
+	}
+	return p.entries[p.cur], true
+}
+
+func (p *Picker) ID() string                   { return ID }
+func (p *Picker) Placement() dialogs.Placement { return dialogs.Pane }
+func (p *Picker) Modal() bool                  { return true }
+func (p *Picker) Contexts() []keymap.Context   { return []keymap.Context{keymap.Select} }
+
+// preview is the intent for the highlighted row: its theme, or the theme
+// in use while `New custom theme…` is highlighted.
+func (p *Picker) preview() tea.Cmd {
+	name := p.current
+	if e, ok := p.Highlighted(); ok {
+		name = e.Name
+	}
+	return func() tea.Msg { return Preview{Name: name} }
+}
+
+func (p *Picker) accept() tea.Cmd {
+	var msg tea.Msg = NewCustom{}
+	if e, ok := p.Highlighted(); ok {
+		msg = Chosen{Name: e.Name}
+	}
+	return tea.Batch(dialogs.Close(ID, ""), func() tea.Msg { return msg })
+}
+
+func (p *Picker) HandleAction(env dialogs.Env, a keymap.Action, key string) (bool, tea.Cmd) {
+	n := p.rows()
+	switch a {
+	case keymap.SelectPrev:
+		if n > 0 {
+			p.cur = (p.cur - 1 + n) % n
+			return true, p.preview()
+		}
+	case keymap.SelectNext:
+		if n > 0 {
+			p.cur = (p.cur + 1) % n
+			return true, p.preview()
+		}
+	case keymap.SelectChoose:
+		var i int
+		if _, err := fmt.Sscanf(key, "%d", &i); err == nil && i >= 1 && i <= n {
+			p.cur = i - 1
+			return true, p.accept()
+		}
+	case keymap.SelectAccept:
+		if n > 0 {
+			return true, p.accept()
+		}
+	case keymap.SelectCancel, keymap.AppEscape:
+		return true, tea.Batch(dialogs.Close(ID, ""), func() tea.Msg { return Cancelled{} })
+	}
+	return true, nil
+}
+
+func (p *Picker) HandleKey(env dialogs.Env, msg tea.KeyPressMsg) (bool, tea.Cmd) { return true, nil }
+func (p *Picker) Sync(env dialogs.Env, ch state.Change) tea.Cmd                  { return nil }
+
+// shown is the theme the preview is drawn in.
+func (p *Picker) shown(env dialogs.Env) *theme.Theme {
+	if e, ok := p.Highlighted(); ok && e.Theme != nil {
+		return e.Theme
+	}
+	return env.Theme
+}
+
+func (p *Picker) listRows(env dialogs.Env, w int) []string {
+	th, g := env.Theme, env.Glyphs
+	var out []string
+	for i := 0; i < p.rows(); i++ {
+		marker := "  "
+		if i == p.cur {
+			marker = th.Render(theme.Suggestion, g.Prompt) + " "
+		}
+		check := strings.Repeat(" ", term.Width(g.Check))
+		label, problem := "New custom theme"+g.Ellipsis, ""
+		if i < len(p.entries) {
+			e := p.entries[i]
+			label, problem = kit.Clean(e.Label), e.Problem
+			if e.Name == p.current {
+				check = g.Check
+			}
+		}
+		if i == p.cur {
+			label = th.Render(theme.Suggestion, label)
+		}
+		row := "  " + marker + check + " " + label
+		if problem != "" {
+			if avail := w - term.Width(row) - 3; avail > 8 {
+				row += th.Render(theme.Subtle, " · "+term.Truncate(kit.Clean(problem), avail))
+			}
+		}
+		out = append(out, term.Truncate(row, w))
+	}
+	return out
+}
+
+// diffSample is the preview diff: number, marker and text.
+var diffSample = []struct {
+	num    string
+	marker byte
+	text   string
+	word   string // the changed word, emphasised
+}{
+	{"1", ' ', "function greet() {", ""},
+	{"2", '-', `  console.log("Hello, World!");`, "World"},
+	{"2", '+', `  console.log("Hello, sxh!");`, "sxh"},
+	{"3", ' ', "}", ""},
+}
+
+// previewRows draws the diff between dashed rules, in theme t.
+func previewRows(env dialogs.Env, t *theme.Theme, w int) []string {
+	inner := max(w-4, 8)
+	rule := "  " + t.Render(theme.RuleDashed, strings.Repeat(env.Glyphs.Dashed, inner))
+	out := []string{rule}
+	for _, l := range diffSample {
+		var bg, mk, wd theme.Token
+		switch l.marker {
+		case '+':
+			bg, mk, wd = theme.DiffAddedBg, theme.DiffAddedMarker, theme.DiffAddedWord
+		case '-':
+			bg, mk, wd = theme.DiffRemovedBg, theme.DiffRemovedMarker, theme.DiffRemovedWord
+		default:
+			text := term.Truncate(" "+l.num+"   "+l.text, inner)
+			out = append(out, "  "+t.Render(theme.DiffContext, text))
+			continue
+		}
+		head := " " + l.num + " " + string(l.marker) + " "
+		text := term.Truncate(l.text, max(inner-term.Width(head), 1))
+		pad := strings.Repeat(" ", max(inner-term.Width(head)-term.Width(text), 0))
+		row := t.RenderMerged(head, bg, mk)
+		if i := strings.Index(text, l.word); l.word != "" && i >= 0 {
+			row += t.Render(bg, text[:i]) + t.RenderMerged(l.word, bg, wd) + t.Render(bg, text[i+len(l.word):])
+		} else {
+			row += t.Render(bg, text)
+		}
+		out = append(out, "  "+row+t.Render(bg, pad))
+	}
+	return append(out, rule)
+}
+
+// sampleRow is one line showing the status and code colours of t.
+func sampleRow(env dialogs.Env, t *theme.Theme, w int) string {
+	g := env.Glyphs
+	parts := []string{
+		t.Render(theme.Accent, g.Bullet+" accent"),
+		t.Render(theme.Success, g.Check+" success"),
+		t.Render(theme.Error, g.Cross+" error"),
+		t.Render(theme.Warning, g.Warning+" warning"),
+		t.Render(theme.Suggestion, "suggestion"),
+		t.Render(theme.CodeKeyword, "func") + " " + t.Render(theme.CodeFunction, "main") + " " + t.Render(theme.CodeString, `"text"`),
+		t.Render(theme.Subtle, "subtle"),
+	}
+	row := "   "
+	for i, s := range parts {
+		add := s
+		if i > 0 {
+			add = "  " + s
+		}
+		if term.Width(row)+term.Width(add) > w-2 {
+			break
+		}
+		row += add
+	}
+	return row
+}
+
+// body builds the pane at a detail level: 0 everything, 1 without the
+// subtitle, 2 also without the sample row, 3 the list only.
+func (p *Picker) body(env dialogs.Env, w, level int) (head, list, tail []string) {
+	head = []string{kit.Title(env, "Theme"), ""}
+	if level < 1 {
+		head = append(head, kit.Para(env, "Choose the text style that looks best with your terminal", w, 2, theme.Text)...)
+		head = append(head, "")
+	}
+	list = p.listRows(env, w)
+	if level < 3 {
+		t := p.shown(env)
+		tail = append(tail, "")
+		tail = append(tail, previewRows(env, t, w)...)
+		if level < 2 {
+			tail = append(tail, sampleRow(env, t, w))
+		}
+	}
+	return head, list, tail
+}
+
+// minListRows is how much of the list stays visible next to the preview.
+const minListRows = 5
+
+func (p *Picker) hint(w int) string {
+	if w < 50 {
+		return "Enter to save · Esc to cancel"
+	}
+	return "Enter to select and save · Esc to cancel"
+}
+
+func (p *Picker) Height(env dialogs.Env, w int) int {
+	h, l, t := p.body(env, w, 0)
+	return dialogs.Frame{Hint: p.hint(w)}.Height(len(h) + len(l) + len(t))
+}
+
+func (p *Picker) View(env dialogs.Env, w, h int) []string {
+	f := dialogs.Frame{RuleTok: theme.Rule, Margin: 2, Hint: p.hint(w)}
+	var head, list, tail []string
+	for level := 0; level <= 3; level++ {
+		head, list, tail = p.body(env, w, level)
+		need := f.Height(len(head) + len(list) + len(tail))
+		// The preview is worth more than a full list: from level 2 on
+		// the list scrolls, as long as minListRows of it stay visible.
+		if level == 2 {
+			need = f.Height(len(head) + min(len(list), minListRows) + len(tail))
+		}
+		if need <= h {
+			break
+		}
+	}
+	if room := h - f.Height(len(head)+len(tail)); room < len(list) {
+		// Scroll the list around the highlight; one row says how many
+		// more there are.
+		rows := max(room-1, 1)
+		p.offset = kit.Window(len(list), p.cur, p.offset, rows)
+		end := min(p.offset+rows, len(list))
+		cut := append([]string(nil), list[p.offset:end]...)
+		switch rest := len(list) - end; {
+		case room < 2:
+		case rest > 0:
+			cut = append(cut, kit.More(env, false, rest, 6))
+		case p.offset > 0:
+			cut = append(cut, kit.More(env, true, p.offset, 6))
+		}
+		list = cut
+	}
+	body := append(append(head, list...), tail...)
+	return f.Render(env, body, w, h)
+}
+
+// Template is the custom theme file written by `New custom theme…`.
+const Template = `{
+  "base": "dark",
+  "overrides": {
+    "accent": "#d77757",
+    "suggestion": "ansi256(153)",
+    "subtle": { "fg": "ansi256(246)" }
+  }
+}
+`

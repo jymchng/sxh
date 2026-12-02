@@ -1,0 +1,40 @@
+▄▀▀▀ ▀▄ ▄▀ █     sxh v0.1.0 · sxhd v0.1.0
+ ▀▀▄   █   █▀▀▄  ~/src/calc
+▀▀▀  ▄▀ ▀▄ ▀  ▀
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  Release notes
+
+  Unreleased
+
+  Added
+  - The terminal client sxh-tui: sessions, model picker, settings and themes.
+  - `/doctor` checks the daemon connection.
+
+  Fixed
+  - Restart cancels orphaned approvals.
+
+  0.1.0
+
+  First release.
+
+  0.0.2
+
+  - Second.
+
+  1 earlier section in CHANGELOG.md
+
+  Esc to close
