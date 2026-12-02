@@ -59,6 +59,9 @@ func (t *memoryTool) Definition() tools.Definition {
 		Name:        "memory",
 		Description: memoryDescription,
 		InputSchema: memorySchema,
+		// The tool changes daemon-owned state only, never the workspace,
+		// so it is offered and allowed in every permission mode.
+		Effects: []tools.Effect{tools.EffectRead},
 	}
 }
 

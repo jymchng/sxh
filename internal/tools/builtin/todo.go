@@ -128,6 +128,9 @@ func (t *todoWrite) Definition() tools.Definition {
 		Name:        "todo_write",
 		Description: todoDescription,
 		InputSchema: todoSchema,
+		// The tool changes daemon-owned state only, never the workspace,
+		// so it is offered and allowed in every permission mode.
+		Effects: []tools.Effect{tools.EffectRead},
 	}
 }
 
