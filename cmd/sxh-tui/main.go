@@ -60,6 +60,7 @@ func (o *optValue) Set(s string) error {
 type options struct {
 	cont         bool
 	resume       optValue
+	forkSession  bool
 	name         string
 	workspace    string
 	model        string
@@ -93,6 +94,7 @@ func parseFlags(args []string, stderr io.Writer) (*options, error) {
 	both(&o.cont, "c", "continue", "continue the most recent session in this workspace")
 	fs.Var(&o.resume, "r", "resume a session by id (no id: pick one)")
 	fs.Var(&o.resume, "resume", "resume a session by id (no id: pick one)")
+	fs.BoolVar(&o.forkSession, "fork-session", false, "with -c/-r: open a fork of the session (new id, copied history)")
 	str(&o.name, "n", "name", "name for a new session")
 	str(&o.workspace, "", "workspace", "workspace directory (default: current directory)")
 	str(&o.model, "", "model", "model for the session (needs sxhd support)")
@@ -195,8 +197,21 @@ func run(args []string) int {
 		return headless(ctx, link, caps, o, workspace)
 	}
 
-	sel := selection{cont: o.cont, resume: o.resume.set, id: o.resume.val, name: o.name, workspace: workspace}
+	sel := selection{cont: o.cont, resume: o.resume.set, id: o.resume.val, name: o.name, workspace: workspace,
+		fork: o.forkSession, gate: caps.Gate}
+	if !tcaps.Linear && stdoutTTY && isatty.IsTerminal(os.Stdin.Fd()) {
+		sel.picker = func(query string) (string, error) {
+			th, _ := theme.Resolve(firstNonEmpty(o.theme, tc.Theme, "dark"), filepath.Join(cfgDir, "themes"), tcaps.NoColor)
+			keys, _ := keymap.LoadFile(filepath.Join(cfgDir, "keybindings.json"))
+			return app.PickSession(ctx, app.PickOptions{
+				Link: link, Workspace: workspace, Query: query, Term: tcaps, Theme: th, Keys: keys,
+			}, tea.WithContext(ctx))
+		}
+	}
 	sid, code, err := selectSession(ctx, link, sel, os.Stdin, os.Stderr)
+	if errors.Is(err, errCancelled) {
+		return exitOK
+	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "sxh-tui:", err)
 		return code
@@ -294,6 +309,15 @@ func run(args []string) int {
 		return exitHangup
 	}
 	return exitOK
+}
+
+func firstNonEmpty(vs ...string) string {
+	for _, v := range vs {
+		if v != "" {
+			return v
+		}
+	}
+	return ""
 }
 
 // printExitLine prints the resume hint (design §1.3).

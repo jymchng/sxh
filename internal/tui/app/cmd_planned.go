@@ -8,15 +8,12 @@ import "github.com/sxh-io/sxh/internal/tui/commands"
 // cmd_<name>.go with a Run function and the Gate.
 func init() {
 	planned := []commands.Command{
-		{Name: "resume", Aliases: []string{"continue"}, ArgHint: "[session]", Description: "Resume another session", Requires: "coming soon"},
-		{Name: "rename", ArgHint: "<name>", Description: "Rename this session", Requires: "coming soon"},
 		{Name: "compact", ArgHint: "[instructions]", Description: "Free up context by summarising the conversation so far", Gate: "compaction"},
 		{Name: "context", Description: "Show context usage", Gate: "context"},
 		{Name: "usage", Description: "Show token usage for this session", Gate: "usage"},
 		{Name: "permissions", Description: "Manage allow, ask and deny rules", Gate: "permission_grants"},
 		{Name: "plan", Description: "Enter plan mode", Gate: "permission_modes"},
 		{Name: "rewind", Aliases: []string{"checkpoint"}, Description: "Restore the conversation and files to an earlier point", Gate: "rewind"},
-		{Name: "branch", Aliases: []string{"fork"}, Description: "Fork this session into a new one", Gate: "fork"},
 		{Name: "export", ArgHint: "[file]", Description: "Export the conversation", Gate: "export"},
 		{Name: "copy", Description: "Copy the last reply to the clipboard", Requires: "coming soon"},
 		{Name: "tasks", Aliases: []string{"bashes"}, Description: "Show background tasks", Gate: "processes"},
