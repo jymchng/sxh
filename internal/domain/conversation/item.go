@@ -9,6 +9,8 @@ package conversation
 import (
 	"encoding/json"
 	"fmt"
+	"sort"
+	"sync"
 	"time"
 
 	"github.com/sxh-io/sxh/internal/domain"
@@ -27,6 +29,61 @@ const (
 	System           ItemType = "system"
 	Reasoning        ItemType = "reasoning"
 )
+
+// Item types reserved for later workstreams (Phase 0 pre-registration so
+// item.go never has to be edited again). Their content shapes are owned
+// by the workstream that produces them; the agent loop skips them unless
+// an ItemMapper is registered (internal/runtime/agent Hooks.ItemMappers).
+const (
+	UserShell      ItemType = "user_shell"      // user "!" command: {command, output, exit_code}
+	Question       ItemType = "question"        // ask_user_question interaction
+	Plan           ItemType = "plan"            // exit_plan_mode interaction
+	TodoList       ItemType = "todo_list"       // full todo snapshot
+	Compaction     ItemType = "compaction"      // {summary, through_seq, ...}
+	InboundMessage ItemType = "inbound_message" // inter-session message delivery
+	Subagent       ItemType = "subagent"        // child session reference/result
+	Steer          ItemType = "steer"           // input injected into a running turn
+)
+
+var (
+	typesMu sync.RWMutex
+	types   = map[ItemType]bool{
+		UserMessage: true, AssistantMessage: true, ToolCall: true, ToolResult: true,
+		System: true, Reasoning: true,
+		UserShell: true, Question: true, Plan: true, TodoList: true,
+		Compaction: true, InboundMessage: true, Subagent: true, Steer: true,
+	}
+)
+
+// RegisterItemType declares an additional item type as valid. Call it from
+// an init() of the package that owns the type.
+func RegisterItemType(t ItemType) {
+	if t == "" {
+		return
+	}
+	typesMu.Lock()
+	defer typesMu.Unlock()
+	types[t] = true
+}
+
+// KnownType reports whether t is a registered item type.
+func KnownType(t ItemType) bool {
+	typesMu.RLock()
+	defer typesMu.RUnlock()
+	return types[t]
+}
+
+// Types lists the registered item types, sorted.
+func Types() []ItemType {
+	typesMu.RLock()
+	defer typesMu.RUnlock()
+	out := make([]ItemType, 0, len(types))
+	for t := range types {
+		out = append(out, t)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i] < out[j] })
+	return out
+}
 
 // Item is one durable conversation entry.
 type Item struct {
@@ -97,9 +154,7 @@ func (i *Item) Validate() error {
 	if err := domain.ValidID(domain.PrefixSession, i.SessionID); err != nil {
 		return err
 	}
-	switch i.Type {
-	case UserMessage, AssistantMessage, ToolCall, ToolResult, System, Reasoning:
-	default:
+	if !KnownType(i.Type) {
 		return fmt.Errorf("conversation: unknown item type %q", i.Type)
 	}
 	if !json.Valid(i.Content) {
