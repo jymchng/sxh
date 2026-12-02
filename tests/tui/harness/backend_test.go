@@ -291,8 +291,12 @@ func TestDetectsInjectedTitleAndClear(t *testing.T) {
 			}
 			time.Sleep(20 * time.Millisecond)
 		}
-		if !strings.Contains(string(term.Output()), "\x1b]0;pwned\x07") {
-			t.Fatal("raw output log lacks the injected sequence")
+		// tmux's output log (pipe-pane into cat) may trail the screen.
+		for !strings.Contains(string(term.Output()), "\x1b]0;pwned\x07") {
+			if time.Now().After(deadline) {
+				t.Fatalf("raw output log lacks the injected sequence: %q", term.Output())
+			}
+			time.Sleep(20 * time.Millisecond)
 		}
 	})
 }

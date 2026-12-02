@@ -62,9 +62,8 @@ type fixture struct {
 	d         *harness.Daemon
 	workspace string
 	home      string
-	// subsBefore is the daemon's event-subscriber count just before each
-	// TUI was opened (see connected).
-	subsBefore map[*harness.Term]int
+	// readyN numbers the readiness probes (see connected).
+	readyN int
 }
 
 // newFixture checks the preconditions in order of cost (backend usable,
@@ -107,7 +106,6 @@ func (f *fixture) openLabelled(label string, sz size, args ...string) *harness.T
 		}
 	}
 	writeTUIConfig(f.t, home)
-	before := f.subscribers()
 	term := harness.Open(f.t, harness.Options{
 		Command: harness.Command{
 			Path: harness.TUIBinary(f.t),
@@ -117,10 +115,6 @@ func (f *fixture) openLabelled(label string, sz size, args ...string) *harness.T
 		},
 		Cols: sz.cols, Rows: sz.rows, Label: label,
 	})
-	if f.subsBefore == nil {
-		f.subsBefore = map[*harness.Term]int{}
-	}
-	f.subsBefore[term] = before
 	return term
 }
 
@@ -148,38 +142,41 @@ func waitReady(term *harness.Term) {
 	term.WaitModes("raw mode on the alternate screen", func(m harness.Modes) bool { return m.AltScreen && !m.Cooked })
 }
 
-// connected waits until the TUI has subscribed to its session's events:
-// the daemon counts more event subscribers than before the TUI started.
-// The screen does not show this, and a prompt sent earlier is parked in
-// the TUI's local queue and never sent (docs/testing-tui.md, "Known
-// defects avoided by the harness").
+// connected waits until the TUI's event stream is live. The screen does
+// not show the connection state, and a prompt sent before the TUI has
+// seen its subscription succeed is parked in its local queue and never
+// sent (docs/testing-tui.md, "Known defects avoided by the harness").
+// So the harness changes something the TUI can only learn from a live
+// event and waits for the screen to follow: it sets the session's
+// permission_mode to "default" (the footer shows "manual mode on") and
+// back to "" (the segment goes away), both through session.configure.
+// The daemon's effective mode is the default throughout, and the TUI
+// ends up as it started.
 func (f *fixture) connected(term *harness.Term) {
 	f.t.Helper()
-	before := f.subsBefore[term]
-	eventually(f.t, "the TUI's event subscription in the daemon", func() bool {
-		return f.subscribers() > before
-	})
+	id := f.sessionID()
+	c := f.d.Dial("e2e-readiness")
+	ctx, cancel := context.WithTimeout(context.Background(), harness.DefaultTimeout())
+	defer cancel()
+	if _, err := c.SessionAttach(ctx, id, "controller"); err != nil {
+		f.t.Fatalf("session.attach (readiness probe): %v", err)
+	}
+	set := func(mode string) {
+		if err := c.Do(ctx, "session.configure", map[string]any{"session_id": id, "permission_mode": mode}, nil); err != nil {
+			f.t.Fatalf("session.configure permission_mode=%q (readiness probe): %v", mode, err)
+		}
+	}
+	set("default")
+	term.WaitFor(modeManual)
+	set("")
+	term.WaitGone(modeManual)
+	_ = c.Close()
 }
 
-// exit quits a TUI with Ctrl+C twice, returns its exit code, and waits
-// until the daemon has dropped the TUI's subscription, so the next TUI's
-// subscription can be told apart.
+// exit quits a TUI with Ctrl+C twice and returns its exit code.
 func (f *fixture) exit(term *harness.Term) int {
 	f.t.Helper()
-	code := exitTwice(term)
-	before := f.subsBefore[term]
-	eventually(f.t, "the daemon to drop the TUI's event subscription", func() bool {
-		return f.subscribers() <= before
-	})
-	return code
-}
-
-// subscribers returns the daemon's live event-subscriber count
-// (runtime.status bus_subscribers).
-func (f *fixture) subscribers() int {
-	f.t.Helper()
-	v, _ := f.do("runtime.status", map[string]any{})["bus_subscribers"].(float64)
-	return int(v)
+	return exitTwice(term)
 }
 
 // submit types a prompt, waits until the composer shows it, and sends

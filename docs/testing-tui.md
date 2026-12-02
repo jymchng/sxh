@@ -226,8 +226,16 @@ its defect is fixed.
   milliseconds between the first frame and `events.subscribe` returning is
   parked in the local queue and shown as `⎿ Queued` for ever. Fix: drain on
   any transition to `ConnConnected` (`internal/tui/app/update.go`). The
-  scenarios avoid it by waiting until `runtime.status` counts the TUI's
-  subscription before typing (`fixture.ready`).
+  screen does not show the connection state, so before typing the scenarios
+  change something the TUI can only learn from its live event stream and
+  wait for the screen to follow (`fixture.ready`): `session.configure`
+  `permission_mode` to `default` (the footer shows `manual mode on`) and
+  back to empty (the segment goes away). Counting the daemon's subscribers
+  was not enough: the TUI handles its connection message some time after
+  the daemon registers the subscription, and under load a prompt still
+  slipped in between. Renaming the session does not work either, because
+  `session.updated` carries only the status (a daemon gap: other clients
+  never see a rename).
 
 ### Not built yet: TODO skips
 
@@ -253,7 +261,7 @@ instead of passing (`go test -v ./tests/tui/ | grep TODO`):
 - **Flags:** `--socket <path>`, `--no-autostart`, `--resume <id>`, `-c`, and
   later `--role observer`.
 - **Settings:** `tui.json` `motion: "off"`.
-- **Strings:** `❯`, `●`, `⎿`, `? for shortcuts`, `esc to interrupt`,
+- **Strings:** `❯`, `●`, `⎿`, `? for shortcuts`, `esc to interrupt`, `manual mode on`,
   `Do you want to proceed?`, `1. Yes`, `N. No`, `Not run · rejected`,
   `Interrupted`, `Press Ctrl-C again to exit`, `sxhd connection lost` /
   `reconnecting`, `Approved by <client>`, `needs sxhd support`,
@@ -261,6 +269,18 @@ instead of passing (`go test -v ./tests/tui/ | grep TODO`):
   menu's `/name   description` rows with `↓ N more`.
 - **Exit codes:** 0 after Ctrl+C twice, 5 for `-c` without a session, 129
   after SIGHUP.
+
+### What the scenarios need from sxhd
+
+- The fake provider's JSON scripts (`SXH_FAKE_SCRIPT`) and file gates
+  (`SXH_FAKE_GATE_DIR`), which Phase 0 provides.
+- `runtime.capabilities` `features` and `permission_modes`, and
+  `runtime.status` `tools`: the mode and plan scenarios turn themselves on
+  when `permission_modes` lists `acceptEdits` and `plan` and an
+  `exit_plan_mode` tool exists.
+- Still missing: the effective model of a session on the default model
+  (`model-at-launch`), and the name in `session.updated` events, so that a
+  rename by one client reaches the others.
 
 ## Debugging a failing scenario
 

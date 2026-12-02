@@ -129,7 +129,8 @@ const (
 	hintShortcuts = "? for shortcuts"  // footer, idle only
 	hintInterrupt = "esc to interrupt" // footer, while a turn runs
 
-	modeAcceptEdits = "accept edits on" // footer mode segment
+	modeManual      = "manual mode on" // footer mode segment for "default"
+	modeAcceptEdits = "accept edits on"
 	modePlan        = "plan mode on"
 
 	permissionQuestion = "Do you want to proceed?" // permission pane (§2.4.1)
