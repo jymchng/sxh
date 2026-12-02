@@ -566,7 +566,11 @@ func TestOverloadWithoutFallbackFailsTurn(t *testing.T) {
 }
 
 func TestLineCountsFromEdits(t *testing.T) {
-	e := start(t, nil)
+	// Write tools ask by default; this test is about line accounting, so
+	// allow edits explicitly.
+	e := start(t, func(c *config.Config) {
+		c.Permissions.Rules = append(c.Permissions.Rules, config.RuleConfig{Tools: []string{"write_file", "edit_file"}, Effect: "allow"})
+	})
 	ctx := context.Background()
 	e.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{{Match: "edit", Steps: []fake.ScriptStep{
 		{ToolCalls: []fake.ToolCall{{Name: "write_file", Args: json.RawMessage(`{"path":"a.txt","content":"one\ntwo\nthree\n"}`)}}},
