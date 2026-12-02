@@ -113,16 +113,30 @@ type Request struct {
 	Tools       []ToolDef
 	MaxTokens   int
 	Temperature float64
+	// Effort is the session's reasoning effort: "" (provider default),
+	// "low", "medium", "high" or "max". Adapters map it to their native
+	// knob when the model supports one and ignore it otherwise.
+	Effort string
 }
 
 // Usage reports token consumption for one response. Cache figures are
 // zero when the provider does not report them.
+//
+// The three input figures are disjoint (Anthropic semantics) on every
+// adapter: the total prompt size is
+// InputTokens + CacheReadTokens + CacheWriteTokens. Adapters whose wire
+// format reports a total that includes cached tokens (OpenAI-compatible
+// prompt_tokens) subtract the cached part from InputTokens.
 type Usage struct {
-	InputTokens  int64
+	// InputTokens counts uncached prompt tokens (neither read from nor
+	// written to the prompt cache).
+	InputTokens int64
+	// OutputTokens counts generated tokens, reasoning included.
 	OutputTokens int64
 	// CacheReadTokens counts prompt tokens served from the provider's
 	// prompt cache (Anthropic cache_read_input_tokens, OpenAI-compatible
-	// prompt_tokens_details.cached_tokens).
+	// prompt_tokens_details.cached_tokens or DeepSeek-style
+	// prompt_cache_hit_tokens).
 	CacheReadTokens int64
 	// CacheWriteTokens counts prompt tokens written to the prompt cache
 	// (Anthropic cache_creation_input_tokens).
