@@ -286,3 +286,39 @@ func TestInstructionsUntrustedImportAndCaps(t *testing.T) {
 		t.Fatalf("system prompt:\n%s", sys)
 	}
 }
+
+// A session whose rows in the area's tables (instruction activations,
+// held shell items) exist can still be deleted.
+func TestSessionDeleteWithActivationsAndHeldShellItems(t *testing.T) {
+	repo := gitRepo(t, map[string]string{".sxh/rules/go.md": "---\npaths: \"*.go\"\n---\nGo rule.\n", "main.go": "package main\n"})
+	d, _ := startWS(t)
+	ctx := context.Background()
+	c := d.Client(t)
+	sid := newSession(t, c, repo, "admin")
+	args, _ := json.Marshal(map[string]any{"path": "main.go"})
+	d.Fake().SetScript(&fakeScript{Steps: []fakeStep{
+		{ToolCalls: []fakeCall{{ID: "r1", Name: "read_file", Args: args}}},
+		{Text: []string{"read"}},
+	}})
+	submitAndWait(t, d, c, sid, "read main", "COMPLETED")
+	if n := len(replay(t, c, sid, "instructions.loaded")); n == 0 {
+		t.Fatal("no activation recorded")
+	}
+	turnID := heldTurn(t, d, c, sid)
+	if res, err := c.SessionShell(ctx, sid, "true", client.ShellOptions{}); err != nil || !res.Deferred {
+		t.Fatalf("held shell item: %v %+v", err, res)
+	}
+	var out map[string]any
+	if err := c.Do(ctx, "turn.cancel", map[string]any{"session_id": sid, "turn_id": turnID}, &out); err != nil {
+		t.Fatal(err)
+	}
+	waitTurn(t, d, sid, turnID, "CANCELLED")
+	if err := c.Do(ctx, "session.archive", map[string]any{"session_id": sid}, &out); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Do(ctx, "session.delete", map[string]any{"session_id": sid}, &out); err != nil {
+		t.Fatalf("delete: %v", err)
+	}
+	_, err := c.SessionGet(ctx, sid)
+	wantCode(t, err, -32001, "deleted session")
+}
