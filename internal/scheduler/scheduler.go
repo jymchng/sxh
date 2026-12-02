@@ -185,7 +185,7 @@ type Deps struct {
 const (
 	SourceSchedule = "schedule"
 	MetaScheduleID = "schedule_id"
-	MetaKind       = "kind"
+	MetaKind       = "trigger" // not "kind": turn.MetaKind selects a turn runner (BE-B)
 	KindScheduled  = "schedule"
 	KindWakeup     = "schedule_wakeup"
 )

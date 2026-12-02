@@ -173,7 +173,7 @@ queued (`turn.queued`) behind a running turn. Their `Turn.source` and
 `metadata` identify them; the input text ends with
 `(This is an automatic … not a message from the user.)`.
 
-| Trigger | `source` | `metadata.kind` | other metadata |
+| Trigger | `source` | `metadata.trigger` | other metadata |
 |---|---|---|---|
 | monitor line batch | `monitor` | `monitor_event` | `monitor_id`, `process_id` |
 | monitor end (stream ended, script failed, expired) | `monitor` | `monitor_ended` | `monitor_id`, `process_id` |

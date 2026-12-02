@@ -1,7 +1,6 @@
 package server
 
 import (
-	"context"
 	"encoding/json"
 	"net/http"
 	"sync"
@@ -121,13 +120,12 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 			}
 			continue
 		}
-		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-		resp := s.Handle(withConn(ctx, ci), ci, req)
-		cancel()
 		// Responses travel through the same ordered queue as durable
 		// notifications; they are never dropped (a stalled connection is
 		// closed instead).
-		if resp != nil && !ci.Send(mustJSON(resp), kindResponse) {
+		if !s.dispatch(ci, req, func(resp *jsonrpc.Response) bool {
+			return ci.Send(mustJSON(resp), kindResponse)
+		}) {
 			break
 		}
 	}
