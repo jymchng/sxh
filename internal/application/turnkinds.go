@@ -6,9 +6,11 @@ import (
 	"strings"
 	"time"
 
+	"github.com/sxh-io/sxh/internal/domain/conversation"
 	"github.com/sxh-io/sxh/internal/domain/event"
 	"github.com/sxh-io/sxh/internal/domain/session"
 	"github.com/sxh-io/sxh/internal/domain/turn"
+	"github.com/sxh-io/sxh/internal/providers"
 	"github.com/sxh-io/sxh/internal/runtime/agent"
 )
 
@@ -206,6 +208,12 @@ func (s *Services) PreviewRequest(ctx context.Context, sessionID string) (*agent
 		SessionID: sess.ID, TurnID: sess.CurrentTurnID, WorkspacePath: sess.WorkspacePath,
 		Model: initial.Model, SystemPrompt: initial.System, Effort: initial.Effort,
 	})
+}
+
+// HistoryMessages maps conversation items to provider messages with every
+// registered ItemMapper, as the agent loop does.
+func (s *Services) HistoryMessages(items []conversation.Item) []providers.Message {
+	return agent.HistoryToMessagesWith(items, s.loopHooks().ItemMappers)
 }
 
 // ---- session snapshot seam ----

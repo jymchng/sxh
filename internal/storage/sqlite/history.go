@@ -209,3 +209,60 @@ func scanHistoryItem(rs rowScanner) (*HistoryItem, error) {
 	it.RewoundAt = timeFromNullNano(rewound)
 	return &it, nil
 }
+
+// LatestEventsTx returns the payloads (with their sequence) of the
+// session's newest durable events of one type, newest first. Context
+// accounting reads the last usage.recorded with it.
+func (HistoryRepo) LatestEventsTx(ctx context.Context, r Runner, sessionID, typ string, limit int) ([]EventPayload, error) {
+	if limit <= 0 {
+		limit = 1
+	}
+	rows, err := r.QueryContext(ctx, `SELECT sequence, payload FROM events
+		WHERE session_id=? AND type=? ORDER BY sequence DESC LIMIT ?`, sessionID, typ, limit)
+	if err != nil {
+		return nil, fmt.Errorf("sqlite: latest events: %w", err)
+	}
+	defer rows.Close()
+	var out []EventPayload
+	for rows.Next() {
+		var (
+			ep      EventPayload
+			payload string
+		)
+		if err := rows.Scan(&ep.Sequence, &payload); err != nil {
+			return nil, err
+		}
+		ep.Payload = json.RawMessage(payload)
+		out = append(out, ep)
+	}
+	return out, rows.Err()
+}
+
+// EventPayload is one stored event's sequence and payload.
+type EventPayload struct {
+	Sequence int64
+	Payload  json.RawMessage
+}
+
+// TurnItemBoundsTx returns the first and last sequence of every turn's
+// visible items in the session.
+func (HistoryRepo) TurnItemBoundsTx(ctx context.Context, r Runner, sessionID string) (map[string][2]int64, error) {
+	rows, err := r.QueryContext(ctx, `SELECT turn_id, MIN(seq), MAX(seq) FROM conversation_items
+		WHERE session_id=? AND rewound_at IS NULL GROUP BY turn_id`, sessionID)
+	if err != nil {
+		return nil, fmt.Errorf("sqlite: turn item bounds: %w", err)
+	}
+	defer rows.Close()
+	out := map[string][2]int64{}
+	for rows.Next() {
+		var (
+			id     string
+			lo, hi int64
+		)
+		if err := rows.Scan(&id, &lo, &hi); err != nil {
+			return nil, err
+		}
+		out[id] = [2]int64{lo, hi}
+	}
+	return out, rows.Err()
+}

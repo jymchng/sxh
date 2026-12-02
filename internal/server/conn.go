@@ -146,6 +146,10 @@ type ConnInfo struct {
 	closeFn    func()
 	writerDone <-chan struct{}
 	closeOnce  sync.Once
+
+	// slots bounds the concurrent requests of the connection (dispatch).
+	slotsOnce sync.Once
+	slots     chan struct{}
 }
 
 // newConnInfo creates a connection context and registers it. parentCtx

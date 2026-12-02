@@ -347,18 +347,15 @@ func coreRoutes(s *Server) []RouteSpec {
 		// --- conversation ---
 		{Method: methods.ConversationList, Handler: func(ctx context.Context, params json.RawMessage) (any, *jsonrpc.Error) {
 			var p struct {
-				SessionID string `json:"session_id"`
-				AfterSeq  int64  `json:"after_seq"`
-				Limit     int    `json:"limit"`
+				SessionID      string `json:"session_id"`
+				AfterSeq       int64  `json:"after_seq"`
+				Limit          int    `json:"limit"`
+				IncludeRewound bool   `json:"include_rewound"`
 			}
 			if err := json.Unmarshal(params, &p); err != nil {
 				return nil, jsonrpc.InvalidParams(err.Error())
 			}
-			items, err := app.ConversationList(ctx, p.SessionID, p.AfterSeq, p.Limit)
-			if err != nil {
-				return nil, jsonrpc.InternalError(err.Error())
-			}
-			return map[string]any{"items": dto.FromItems(items)}, nil
+			return conversationItems(ctx, app, p.SessionID, p.AfterSeq, p.Limit, p.IncludeRewound)
 		}},
 		{Method: methods.ConversationGet, Handler: func(ctx context.Context, params json.RawMessage) (any, *jsonrpc.Error) {
 			var p struct {
@@ -374,15 +371,17 @@ func coreRoutes(s *Server) []RouteSpec {
 			return dto.FromItem(it), nil
 		}},
 		{Method: methods.ConversationHistory, Handler: func(ctx context.Context, params json.RawMessage) (any, *jsonrpc.Error) {
-			p, perr := sessionParams(params)
-			if perr != nil {
-				return nil, perr
+			var p struct {
+				SessionID      string `json:"session_id"`
+				IncludeRewound bool   `json:"include_rewound"`
 			}
-			items, err := app.ConversationList(ctx, p.SessionID, 0, 0)
-			if err != nil {
-				return nil, jsonrpc.InternalError(err.Error())
+			if err := json.Unmarshal(params, &p); err != nil {
+				return nil, jsonrpc.InvalidParams(err.Error())
 			}
-			return map[string]any{"items": dto.FromItems(items)}, nil
+			if p.SessionID == "" {
+				return nil, jsonrpc.InvalidParams("session_id is required")
+			}
+			return conversationItems(ctx, app, p.SessionID, 0, 0, p.IncludeRewound)
 		}},
 
 		// --- events ---
@@ -664,4 +663,24 @@ func transportRole(ci *ConnInfo) attachment.Role {
 		return attachment.Observer
 	}
 	return ci.Role()
+}
+
+// conversationItems lists items for conversation.list/history. Items
+// hidden by session.rewind are left out unless includeRewound; then they
+// carry "rewound": true.
+func conversationItems(ctx context.Context, app *application.Services, sessionID string, afterSeq int64, limit int, includeRewound bool) (any, *jsonrpc.Error) {
+	rows, err := app.ConversationListWith(ctx, sessionID, afterSeq, limit, includeRewound)
+	if err != nil {
+		return nil, jsonrpc.InternalError(err.Error())
+	}
+	type item struct {
+		*dto.Item
+		Rewound bool `json:"rewound,omitempty"`
+	}
+	out := make([]item, 0, len(rows))
+	for _, r := range rows {
+		it := r.Item
+		out = append(out, item{Item: dto.FromItem(&it), Rewound: r.RewoundAt != nil})
+	}
+	return map[string]any{"items": out}, nil
 }

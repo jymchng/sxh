@@ -28,6 +28,10 @@ type Tail struct {
 	// newer calls push it out.
 	Done      bool
 	UpdatedAt time.Time
+	// Streams maps each stream (stdout, stderr) to the stream offset just
+	// past its last chunk seen: a client continuing from the tail skips
+	// tool.output events of that stream with a smaller offset.
+	Streams map[string]int64
 }
 
 // TailStore keeps a bounded tail of the live output of recent tool calls
@@ -60,6 +64,12 @@ func NewTailStore(maxBytes, maxCalls int) *TailStore {
 
 // Append adds an output chunk of a call.
 func (s *TailStore) Append(sessionID, turnID, callID, tool, chunk string) {
+	s.AppendStream(sessionID, turnID, callID, tool, "", -1, chunk)
+}
+
+// AppendStream adds an output chunk of one stream; streamOffset is the
+// chunk's offset within that stream (negative = unknown).
+func (s *TailStore) AppendStream(sessionID, turnID, callID, tool, stream string, streamOffset int64, chunk string) {
 	if s == nil || callID == "" || chunk == "" {
 		return
 	}
@@ -74,6 +84,12 @@ func (s *TailStore) Append(sessionID, turnID, callID, tool, chunk string) {
 			delete(s.calls, s.order[0])
 			s.order = s.order[1:]
 		}
+	}
+	if stream != "" && streamOffset >= 0 {
+		if t.Streams == nil {
+			t.Streams = map[string]int64{}
+		}
+		t.Streams[stream] = streamOffset + int64(len(chunk))
 	}
 	t.buf = append(t.buf, chunk...)
 	t.Total += int64(len(chunk))
@@ -114,6 +130,7 @@ func (s *TailStore) Get(callID string) (Tail, bool) {
 	}
 	out := t.Tail
 	out.Data = string(t.buf)
+	out.Streams = copyStreams(t.Streams)
 	return out, true
 }
 
@@ -133,6 +150,7 @@ func (s *TailStore) Running(sessionID string) []Tail {
 		}
 		cp := t.Tail
 		cp.Data = string(t.buf)
+		cp.Streams = copyStreams(t.Streams)
 		out = append(out, cp)
 	}
 	return out
@@ -154,4 +172,15 @@ func (s *TailStore) DropSession(sessionID string) {
 		kept = append(kept, id)
 	}
 	s.order = kept
+}
+
+func copyStreams(m map[string]int64) map[string]int64 {
+	if len(m) == 0 {
+		return nil
+	}
+	out := make(map[string]int64, len(m))
+	for k, v := range m {
+		out[k] = v
+	}
+	return out
 }

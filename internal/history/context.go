@@ -1,0 +1,151 @@
+package history
+
+import (
+	"context"
+	"encoding/json"
+	"sync"
+
+	"github.com/sxh-io/sxh/internal/runtime/agent"
+)
+
+// Context windows. The history area looks a model's context window up in
+// this order: a registered WindowSource (the models workstream can
+// register its catalog), the configuration
+// providers.registry.<p>.models[] {id, context_window, aliases} (read
+// defensively through JSON, so it works whether or not the config struct
+// has that field yet), then history.default_context_window.
+
+// WindowSource reports a model's context window in tokens.
+type WindowSource func(provider, model string) (tokens int64, ok bool)
+
+var (
+	windowMu      sync.RWMutex
+	windowSources []WindowSource
+)
+
+// RegisterWindowSource adds a context-window source (call from init()).
+func RegisterWindowSource(f WindowSource) {
+	if f == nil {
+		return
+	}
+	windowMu.Lock()
+	defer windowMu.Unlock()
+	windowSources = append(windowSources, f)
+}
+
+func lookupWindowSource(provider, model string) (int64, bool) {
+	windowMu.RLock()
+	defer windowMu.RUnlock()
+	for _, f := range windowSources {
+		if w, ok := f(provider, model); ok && w > 0 {
+			return w, true
+		}
+	}
+	return 0, false
+}
+
+// configuredWindow reads providers.registry.<p>.models[] from a provider
+// config value of any shape.
+func configuredWindow(providerConfig any, model string) int64 {
+	raw, err := json.Marshal(providerConfig)
+	if err != nil {
+		return 0
+	}
+	var pc struct {
+		Models []struct {
+			ID            string   `json:"id"`
+			ContextWindow int64    `json:"context_window"`
+			Aliases       []string `json:"aliases"`
+		} `json:"models"`
+	}
+	if json.Unmarshal(raw, &pc) != nil {
+		return 0
+	}
+	for _, m := range pc.Models {
+		if m.ID == model {
+			return m.ContextWindow
+		}
+		for _, a := range m.Aliases {
+			if a == model {
+				return m.ContextWindow
+			}
+		}
+	}
+	return 0
+}
+
+// ContextReport is the session.context result.
+type ContextReport struct {
+	SessionID           string    `json:"session_id"`
+	Provider            string    `json:"provider"`
+	Model               string    `json:"model"`
+	ContextWindow       int64     `json:"context_window"`
+	ContextWindowSource string    `json:"context_window_source"`
+	EstimatedTokens     int64     `json:"estimated_tokens"`
+	Estimated           bool      `json:"estimated"`
+	LastInputTokens     *int64    `json:"last_input_tokens,omitempty"`
+	LastInputTurnID     string    `json:"last_input_turn_id,omitempty"`
+	Threshold           int64     `json:"threshold"`
+	AutoCompact         bool      `json:"auto_compact"`
+	AutoCompactRatio    float64   `json:"auto_compact_ratio"`
+	Breakdown           Breakdown `json:"breakdown"`
+	Items               int       `json:"items"`
+	Compactions         int       `json:"compactions"`
+}
+
+// Context reports the session's context accounting: an estimate of the
+// next request split by origin, the last provider-reported input size and
+// the automatic compaction threshold.
+func (m *Module) Context(ctx context.Context, sessionID string) (*ContextReport, error) {
+	sess, err := m.svc.SessionGet(ctx, sessionID)
+	if err != nil {
+		return nil, err
+	}
+	p, err := m.svc.PreviewRequest(ctx, sessionID)
+	if err != nil {
+		return nil, err
+	}
+	b := breakdownOf(p)
+	window, source := m.contextWindowFor(p.ProviderName, p.Model)
+	ratio := m.cfg.EffectiveRatio()
+	rep := &ContextReport{
+		SessionID: sessionID, Provider: p.ProviderName, Model: p.Model,
+		ContextWindow: window, ContextWindowSource: source,
+		EstimatedTokens: b.Total(), Estimated: true,
+		Threshold: Threshold(window, ratio), AutoCompact: m.autoCompactEnabled(sess.Config), AutoCompactRatio: ratio,
+		Breakdown: b, Items: len(p.Items),
+	}
+	for _, it := range p.Items {
+		if it.Type == ItemCompaction {
+			rep.Compactions++
+		}
+	}
+	if n, tid, ok := m.lastRealInput(ctx, sessionID); ok {
+		rep.LastInputTokens, rep.LastInputTurnID = &n, tid
+	}
+	return rep, nil
+}
+
+// breakdownOf attributes the estimate of a request preview.
+func breakdownOf(p *agent.Preview) Breakdown {
+	var b Breakdown
+	for _, part := range p.SystemParts {
+		n := EstimateText(part.Text)
+		switch part.Kind {
+		case "instructions":
+			b.Instructions += n
+		case "memory":
+			b.Memory += n
+		default:
+			b.System += n
+		}
+	}
+	b.Tools = EstimateTools(p.Tools)
+	summary := SummaryTokens(p.Items)
+	b.Messages = EstimateMessages(p.Messages) - summary
+	if b.Messages < 0 {
+		b.Messages = 0
+	}
+	b.CompactionSummary = summary
+	return b
+}
