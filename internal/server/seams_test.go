@@ -91,19 +91,19 @@ func TestConfigureGenericKeysAndCaller(t *testing.T) {
 		t.Fatal(err)
 	}
 	var out map[string]any
-	err = c.Do(ctx, methods.SessionConfigure, map[string]any{"session_id": sid, "extensions": []string{"a"}}, &out)
+	err = c.Do(ctx, methods.SessionConfigure, map[string]any{"session_id": sid, "seam_list": []string{"a"}}, &out)
 	if err == nil || !strings.Contains(err.Error(), "unknown configuration key") || !strings.Contains(err.Error(), "seam_style") {
 		t.Fatalf("unknown key must be rejected listing accepted keys: %v", err)
 	}
-	d.App.RegisterConfigValidator("extensions", func(context.Context, application.ConfigCheck) error { return nil })
+	d.App.RegisterConfigValidator("seam_list", func(context.Context, application.ConfigCheck) error { return nil })
 	err = c.Do(ctx, methods.SessionConfigure, map[string]any{
-		"session_id": sid, "seam_style": "terse", "extensions": []string{"a", "b"}, "effort": "xhigh", "model": nil,
+		"session_id": sid, "seam_style": "terse", "seam_list": []string{"a", "b"}, "effort": "xhigh", "model": nil,
 	}, &out)
 	if err != nil {
 		t.Fatal(err)
 	}
 	cfg := out["config"].(map[string]any)
-	if cfg["seam_style"] != "terse" || cfg["extensions"] != `["a","b"]` || cfg["effort"] != "xhigh" {
+	if cfg["seam_style"] != "terse" || cfg["seam_list"] != `["a","b"]` || cfg["effort"] != "xhigh" {
 		t.Fatalf("config: %+v", cfg)
 	}
 	if _, has := cfg["model"]; has {

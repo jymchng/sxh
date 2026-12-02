@@ -1,0 +1,194 @@
+package extmodule
+
+import (
+	"context"
+	"encoding/json"
+	"path/filepath"
+
+	"github.com/sxh-io/sxh/internal/domain/attachment"
+	"github.com/sxh-io/sxh/internal/protocol/jsonrpc"
+	"github.com/sxh-io/sxh/internal/protocol/methods"
+	"github.com/sxh-io/sxh/internal/server"
+)
+
+// Capability strings advertised in runtime.capabilities.features.
+var Features = []string{
+	"custom_commands", "skills", "hooks", "mcp", "mcp_prompts",
+	"mcp_resources", "plugins", "extensions_reload",
+}
+
+func init() {
+	server.RegisterRoutes("extensions", routes)
+	server.RegisterFeatures(Features...)
+}
+
+// moduleOf returns this daemon's extensions module.
+func moduleOf(s *server.Server) (*Module, *jsonrpc.Error) {
+	m, ok := s.App().Module(ModuleName).(*Module)
+	if !ok || m == nil {
+		return nil, jsonrpc.Unavailable("the extensions module is not loaded")
+	}
+	return m, nil
+}
+
+// handler adapts a typed operation to a route handler: params are
+// decoded into P and errors are mapped like the core routes do.
+func handler[P any](s *server.Server, fn func(ctx context.Context, m *Module, p P) (any, error)) func(context.Context, json.RawMessage) (any, *jsonrpc.Error) {
+	return func(ctx context.Context, raw json.RawMessage) (any, *jsonrpc.Error) {
+		m, rerr := moduleOf(s)
+		if rerr != nil {
+			return nil, rerr
+		}
+		var p P
+		if rerr := server.DecodeParams(raw, &p); rerr != nil {
+			return nil, rerr
+		}
+		out, err := fn(ctx, m, p)
+		if err != nil {
+			return nil, server.MapError(err)
+		}
+		return out, nil
+	}
+}
+
+type sessionP struct {
+	SessionID string `json:"session_id"`
+}
+
+func requireSession(id string) error {
+	if id == "" {
+		return invalid("session_id is required")
+	}
+	return nil
+}
+
+// routes declares the extension methods. Roles (docs/protocol/extensions.md):
+// reads are observer; rendering, reloading, restarting and reading
+// resources (which may contact a server) need a controller attachment;
+// workspace-wide MCP decisions need an approver attachment; plugin
+// enablement and plugin.validate (which reads any directory of the
+// daemon host) need an admin connection.
+func routes(s *server.Server) []server.RouteSpec {
+	ctl, apr, adm := attachment.Controller, attachment.Approver, attachment.Admin
+	return []server.RouteSpec{
+		{Method: methods.CommandsList, Handler: handler(s, func(ctx context.Context, m *Module, p sessionP) (any, error) {
+			if err := requireSession(p.SessionID); err != nil {
+				return nil, err
+			}
+			return m.CommandsList(ctx, p.SessionID)
+		})},
+		{Method: methods.CommandsRender, Role: ctl, Session: server.SessionParam, Handler: handler(s, func(ctx context.Context, m *Module, p struct {
+			SessionID string `json:"session_id"`
+			Name      string `json:"name"`
+			Arguments string `json:"arguments"`
+		}) (any, error) {
+			return m.CommandsRender(ctx, p.SessionID, p.Name, p.Arguments)
+		})},
+		{Method: methods.SkillsList, Handler: handler(s, func(ctx context.Context, m *Module, p sessionP) (any, error) {
+			if err := requireSession(p.SessionID); err != nil {
+				return nil, err
+			}
+			return m.SkillsList(ctx, p.SessionID)
+		})},
+		{Method: methods.HooksList, Handler: handler(s, func(ctx context.Context, m *Module, p sessionP) (any, error) {
+			if err := requireSession(p.SessionID); err != nil {
+				return nil, err
+			}
+			return m.HooksList(ctx, p.SessionID)
+		})},
+		{Method: methods.ExtensionsReload, Role: ctl, Session: server.SessionParam, Handler: handler(s, func(ctx context.Context, m *Module, p sessionP) (any, error) {
+			return m.Reload(ctx, p.SessionID)
+		})},
+		{Method: methods.ExtensionsPreview, Transport: ctl, Handler: handler(s, func(ctx context.Context, m *Module, p struct {
+			SessionID     string `json:"session_id"`
+			WorkspacePath string `json:"workspace_path"`
+		}) (any, error) {
+			ws := p.WorkspacePath
+			switch {
+			case p.SessionID != "":
+				sess, err := m.app.SessionGet(ctx, p.SessionID)
+				if err != nil {
+					return nil, err
+				}
+				ws = sess.WorkspacePath
+			case ws == "" || !filepath.IsAbs(ws):
+				return nil, invalid("session_id or an absolute workspace_path is required")
+			}
+			return m.Preview(ctx, filepath.Clean(ws))
+		})},
+
+		{Method: methods.MCPList, Handler: handler(s, func(ctx context.Context, m *Module, p sessionP) (any, error) {
+			if err := requireSession(p.SessionID); err != nil {
+				return nil, err
+			}
+			return m.MCPList(ctx, p.SessionID)
+		})},
+		{Method: methods.MCPRestart, Role: ctl, Session: server.SessionParam, Handler: handler(s, func(ctx context.Context, m *Module, p struct {
+			SessionID string `json:"session_id"`
+			Name      string `json:"name"`
+		}) (any, error) {
+			return m.MCPRestart(ctx, p.SessionID, p.Name)
+		})},
+		{Method: methods.MCPApprove, Role: apr, Session: server.SessionParam, Handler: handler(s, func(ctx context.Context, m *Module, p struct {
+			SessionID string `json:"session_id"`
+			Name      string `json:"name"`
+			Approved  *bool  `json:"approved"`
+			All       bool   `json:"all"`
+		}) (any, error) {
+			if p.Approved == nil {
+				return nil, invalid("approved is required")
+			}
+			return m.MCPApprove(ctx, p.SessionID, p.Name, *p.Approved, p.All)
+		})},
+		{Method: methods.MCPSetEnabled, Role: apr, Session: server.SessionParam, Handler: handler(s, func(ctx context.Context, m *Module, p struct {
+			SessionID string `json:"session_id"`
+			Name      string `json:"name"`
+			Enabled   *bool  `json:"enabled"`
+		}) (any, error) {
+			if p.Enabled == nil {
+				return nil, invalid("enabled is required")
+			}
+			return m.MCPSetEnabled(ctx, p.SessionID, p.Name, *p.Enabled)
+		})},
+		{Method: methods.MCPResources, Handler: handler(s, func(ctx context.Context, m *Module, p struct {
+			SessionID string `json:"session_id"`
+			Server    string `json:"server"`
+		}) (any, error) {
+			if err := requireSession(p.SessionID); err != nil {
+				return nil, err
+			}
+			return m.MCPResources(ctx, p.SessionID, p.Server)
+		})},
+		{Method: methods.MCPReadResource, Role: ctl, Session: server.SessionParam, Handler: handler(s, func(ctx context.Context, m *Module, p struct {
+			SessionID string `json:"session_id"`
+			Server    string `json:"server"`
+			URI       string `json:"uri"`
+		}) (any, error) {
+			return m.MCPReadResource(ctx, p.SessionID, p.Server, p.URI)
+		})},
+
+		{Method: methods.PluginList, Handler: handler(s, func(ctx context.Context, m *Module, p sessionP) (any, error) {
+			return m.PluginList(ctx, p.SessionID)
+		})},
+		{Method: methods.PluginEnable, Transport: adm, Handler: handler(s, func(ctx context.Context, m *Module, p struct {
+			SessionID string `json:"session_id"`
+			Name      string `json:"name"`
+			Scope     string `json:"scope"`
+			Digest    string `json:"digest"`
+		}) (any, error) {
+			return m.PluginSetEnabled(ctx, p.SessionID, p.Name, p.Scope, p.Digest, true)
+		})},
+		{Method: methods.PluginDisable, Transport: adm, Handler: handler(s, func(ctx context.Context, m *Module, p struct {
+			SessionID string `json:"session_id"`
+			Name      string `json:"name"`
+			Scope     string `json:"scope"`
+		}) (any, error) {
+			return m.PluginSetEnabled(ctx, p.SessionID, p.Name, p.Scope, "", false)
+		})},
+		{Method: methods.PluginValidate, Transport: adm, Handler: handler(s, func(_ context.Context, m *Module, p struct {
+			Path string `json:"path"`
+		}) (any, error) {
+			return m.PluginValidate(p.Path)
+		})},
+	}
+}

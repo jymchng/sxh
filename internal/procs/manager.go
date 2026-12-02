@@ -1,0 +1,1101 @@
+package procs
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"sort"
+	"strings"
+	"sync"
+	"syscall"
+	"time"
+	"unicode/utf8"
+
+	"github.com/sxh-io/sxh/internal/domain"
+	"github.com/sxh-io/sxh/internal/execution"
+)
+
+// ID prefixes of this area.
+const (
+	PrefixProcess = "prc"
+	PrefixMonitor = "mon"
+)
+
+// Config tunes the manager. Zero values select the documented defaults
+// (see Config.withDefaults).
+type Config struct {
+	// Dir holds the process logs (<data_dir>/procs).
+	Dir string
+	// LogCapBytes caps one process log on disk (default 8 MiB). Older
+	// output is dropped; offsets stay stable.
+	LogCapBytes int64
+	// StopGrace is the time between SIGTERM and SIGKILL (default 5s).
+	StopGrace time.Duration
+	// LeaveOnShutdown leaves process groups running when the daemon
+	// shuts down. Default false: they are stopped gracefully.
+	LeaveOnShutdown bool
+	// KeepOrphans disables killing a surviving process group found by
+	// Recover. Default false: orphans are killed.
+	KeepOrphans bool
+	// MaxRunning caps running managed processes per daemon (default 64);
+	// MaxPerSession per session (default 16).
+	MaxRunning    int
+	MaxPerSession int
+	// MonitorWindow is the monitor batching window (default 1s).
+	MonitorWindow time.Duration
+	// MonitorMaxLines caps the lines of one monitor event (default 200);
+	// MonitorMaxLineBytes one line (default 2000).
+	MonitorMaxLines     int
+	MonitorMaxLineBytes int
+	// MaxMonitorsPerSession caps active monitors (default 16).
+	MaxMonitorsPerSession int
+	// MonitorDefaultDeadline applies when a monitor is started without a
+	// deadline (default 5m; negative = no default deadline).
+	// MonitorMaxDeadline clamps every deadline (default 30m; negative =
+	// no maximum).
+	MonitorDefaultDeadline time.Duration
+	MonitorMaxDeadline     time.Duration
+	// ExitTailLines is the number of trailing output lines in a
+	// process-exit notice (default 20).
+	ExitTailLines int
+	// WaitDelay bounds the wait for output pipes after the process
+	// leader exited while descendants keep them open (default 2s).
+	WaitDelay time.Duration
+}
+
+func (c Config) withDefaults() Config {
+	if c.LogCapBytes <= 0 {
+		c.LogCapBytes = 8 << 20
+	}
+	if c.StopGrace <= 0 {
+		c.StopGrace = 5 * time.Second
+	}
+	if c.MaxRunning <= 0 {
+		c.MaxRunning = 64
+	}
+	if c.MaxPerSession <= 0 {
+		c.MaxPerSession = 16
+	}
+	if c.MonitorWindow <= 0 {
+		c.MonitorWindow = time.Second
+	}
+	if c.MonitorMaxLines <= 0 {
+		c.MonitorMaxLines = 200
+	}
+	if c.MonitorMaxLineBytes <= 0 {
+		c.MonitorMaxLineBytes = 2000
+	}
+	if c.MaxMonitorsPerSession <= 0 {
+		c.MaxMonitorsPerSession = 16
+	}
+	if c.MonitorDefaultDeadline == 0 {
+		c.MonitorDefaultDeadline = 5 * time.Minute
+	}
+	if c.MonitorMaxDeadline == 0 {
+		c.MonitorMaxDeadline = 30 * time.Minute
+	}
+	if c.ExitTailLines <= 0 {
+		c.ExitTailLines = 20
+	}
+	if c.WaitDelay <= 0 {
+		c.WaitDelay = 2 * time.Second
+	}
+	return c
+}
+
+// Deps are the manager's connections to the rest of the daemon.
+type Deps struct {
+	Store Store
+	// Emit publishes an ephemeral event (process.output). May be nil.
+	Emit func(sessionID, eventType string, payload map[string]any)
+	// Enqueue injects an input into a session: it starts a turn when the
+	// session is idle and queues one otherwise (Services.EnqueueInput).
+	// It returns the turn id. May be nil (no agent delivery).
+	Enqueue func(ctx context.Context, sessionID, input, source string, meta map[string]string) (string, error)
+	// TurnQueued reports whether a turn is still waiting in the queue.
+	// Monitors use it for back-pressure. May be nil.
+	TurnQueued func(ctx context.Context, turnID string) bool
+	Logger     *slog.Logger
+}
+
+// Input sources and kinds used with Deps.Enqueue.
+const (
+	SourceMonitor = "monitor"
+	SourceSystem  = "system"
+
+	MetaKind          = "kind"
+	MetaProcessID     = "process_id"
+	MetaMonitorID     = "monitor_id"
+	KindProcessExit   = "process_exit"
+	KindProcessLost   = "process_lost"
+	KindMonitorEvent  = "monitor_event"
+	KindMonitorEnded  = "monitor_ended"
+	maxOutputChunk    = 8 << 10
+	maxLineBuffer     = 64 << 10
+	maxCommandBytes   = 64 << 10
+	recoverKillGrace  = 2 * time.Second
+	shutdownExtraWait = 3 * time.Second
+)
+
+// Manager owns the managed processes and monitors of one daemon.
+type Manager struct {
+	cfg  Config
+	deps Deps
+	log  *slog.Logger
+
+	mu       sync.Mutex
+	live     map[string]*proc      // process id -> running process (managed or foreground)
+	fg       map[string]*proc      // session id + "\x00" + call id -> foreground run
+	monitors map[string]*monitorRT // monitor id -> active monitor
+	closing  bool
+	quit     chan struct{}  // closed by Close
+	wg       sync.WaitGroup // wait goroutines of processes
+	bg       sync.WaitGroup // deliveries and timers in flight
+}
+
+// NewManager builds a manager. The log directory is created on first use.
+func NewManager(cfg Config, deps Deps) (*Manager, error) {
+	if cfg.Dir == "" {
+		return nil, fmt.Errorf("procs: log directory is required")
+	}
+	if deps.Store == nil {
+		return nil, fmt.Errorf("procs: store is required")
+	}
+	if deps.Logger == nil {
+		deps.Logger = slog.Default()
+	}
+	return &Manager{
+		cfg: cfg.withDefaults(), deps: deps, log: deps.Logger,
+		quit: make(chan struct{}),
+		live: map[string]*proc{}, fg: map[string]*proc{}, monitors: map[string]*monitorRT{},
+	}, nil
+}
+
+// proc is the runtime of one child process.
+type proc struct {
+	m   *Manager
+	cmd *exec.Cmd
+	log *ringLog
+
+	mu            sync.Mutex
+	rec           Process
+	managed       bool // has a durable record (background)
+	exited        bool
+	stopRequested bool
+	stopDetail    string
+	lineBuf       []byte
+	subs          map[int]func(line string)
+	nextSub       int
+	exitSubs      []func(rec Process)
+	fg            *fgState
+	done          chan struct{} // closed after the exit was recorded
+	groupGone     chan struct{} // set by the first Stop; closed when the group is gone
+}
+
+func (p *proc) goneChan() <-chan struct{} {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.groupGone
+}
+
+// StartSpec describes a background process to start.
+type StartSpec struct {
+	SessionID string
+	TurnID    string
+	CallID    string
+	Name      string
+	Command   string
+	// Cwd is an absolute directory. The caller confines it to the
+	// session workspace.
+	Cwd string
+	// Env entries are appended to the daemon environment.
+	Env          []string
+	StartedBy    string
+	NotifyOnExit bool
+}
+
+func (s *StartSpec) validate() error {
+	if s.SessionID == "" {
+		return fmt.Errorf("%w: session_id is required", ErrInvalid)
+	}
+	if strings.TrimSpace(s.Command) == "" {
+		return fmt.Errorf("%w: command is required", ErrInvalid)
+	}
+	if len(s.Command) > maxCommandBytes {
+		return fmt.Errorf("%w: command is longer than %d bytes", ErrInvalid, maxCommandBytes)
+	}
+	if s.Cwd == "" || !filepath.IsAbs(s.Cwd) {
+		return fmt.Errorf("%w: cwd must be an absolute directory", ErrInvalid)
+	}
+	if st, err := os.Stat(s.Cwd); err != nil || !st.IsDir() {
+		return fmt.Errorf("%w: cwd %s is not a directory", ErrInvalid, s.Cwd)
+	}
+	if len(s.Name) > 200 {
+		s.Name = s.Name[:200]
+	}
+	switch s.StartedBy {
+	case StartedByAgent, StartedByUser, StartedByMonitor:
+	case "":
+		s.StartedBy = StartedByUser
+	default:
+		return fmt.Errorf("%w: unknown started_by %q", ErrInvalid, s.StartedBy)
+	}
+	return nil
+}
+
+// Start launches a managed background process and records it (durable
+// process.started).
+func (m *Manager) Start(ctx context.Context, spec StartSpec) (*Process, error) {
+	if err := spec.validate(); err != nil {
+		return nil, err
+	}
+	if err := m.checkLimits(spec.SessionID); err != nil {
+		return nil, err
+	}
+	p, err := m.spawn(spec, nil, true, nil)
+	if err != nil {
+		return nil, err
+	}
+	rec := p.snapshot()
+	return &rec, nil
+}
+
+func (p *proc) snapshot() Process {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.rec
+}
+
+func (m *Manager) checkLimits(sessionID string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.closing {
+		return ErrClosed
+	}
+	total, mine := 0, 0
+	for _, p := range m.live {
+		p.mu.Lock()
+		if p.managed && !p.exited {
+			total++
+			if p.rec.SessionID == sessionID {
+				mine++
+			}
+		}
+		p.mu.Unlock()
+	}
+	if total >= m.cfg.MaxRunning {
+		return fmt.Errorf("%w: %d background processes are running (daemon limit)", ErrLimit, total)
+	}
+	if mine >= m.cfg.MaxPerSession {
+		return fmt.Errorf("%w: %d background processes are running in this session", ErrLimit, mine)
+	}
+	return nil
+}
+
+// spawn starts the child in its own process group with the daemon
+// environment and wires its output. fg is set for foreground runs. With
+// record the process is managed from its first instant: its durable
+// record and process.started are committed before any output or the exit
+// can be observed (both wait on p.mu). pre runs before the child starts
+// (subscriptions that must not miss the first line).
+func (m *Manager) spawn(spec StartSpec, fg *fgState, record bool, pre func(p *proc)) (*proc, error) {
+	if err := os.MkdirAll(m.cfg.Dir, 0o700); err != nil {
+		return nil, fmt.Errorf("procs: create log dir: %w", err)
+	}
+	id := domain.NewID(PrefixProcess)
+	logPath := filepath.Join(m.cfg.Dir, id+".log")
+	rl, err := openRingLog(logPath, m.cfg.LogCapBytes)
+	if err != nil {
+		return nil, err
+	}
+	cmd := exec.Command("/bin/sh", "-c", spec.Command)
+	cmd.Dir = spec.Cwd
+	cmd.Env = append(os.Environ(), spec.Env...)
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	cmd.WaitDelay = m.cfg.WaitDelay
+	p := &proc{
+		m: m, cmd: cmd, log: rl, fg: fg,
+		subs: map[int]func(string){}, done: make(chan struct{}),
+		rec: Process{
+			ID: id, SessionID: spec.SessionID, TurnID: spec.TurnID, CallID: spec.CallID,
+			Name: spec.Name, Command: spec.Command, Cwd: spec.Cwd, StartedBy: spec.StartedBy,
+			Status: StatusRunning, NotifyOnExit: spec.NotifyOnExit, LogPath: logPath,
+		},
+	}
+	cmd.Stdout = procWriter{p: p, stream: "stdout"}
+	cmd.Stderr = procWriter{p: p, stream: "stderr"}
+	if pre != nil {
+		pre(p)
+	}
+
+	// p.mu is held until the record is committed. p is not reachable by
+	// anyone else yet, so taking m.mu inside cannot deadlock.
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	m.mu.Lock()
+	if m.closing {
+		m.mu.Unlock()
+		rl.remove()
+		return nil, ErrClosed
+	}
+	// Start under the manager lock so Close never misses a child.
+	if err := cmd.Start(); err != nil {
+		m.mu.Unlock()
+		rl.remove()
+		return nil, fmt.Errorf("%w: start: %v", ErrInvalid, err)
+	}
+	p.rec.PID = cmd.Process.Pid
+	p.rec.PGID = cmd.Process.Pid // Setpgid: the child leads its own group
+	p.rec.StartTicks, _ = execution.ProcessStartTicks(p.rec.PID)
+	p.rec.StartedAt = time.Now().UTC()
+	m.live[id] = p
+	m.wg.Add(1)
+	m.mu.Unlock()
+
+	go m.wait(p)
+	if record {
+		rec := p.rec
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		err := m.deps.Store.InsertProcess(ctx, &rec, Event{Type: EventProcessStarted, Payload: startedPayload(rec)})
+		cancel()
+		if err != nil {
+			// No record: the process must not outlive the failed start.
+			// It ends as an unmanaged run (no log, no events).
+			_ = execution.SignalGroup(rec.PGID, syscall.SIGKILL)
+			return nil, fmt.Errorf("procs: record process: %w", err)
+		}
+		p.managed = true
+	}
+	return p, nil
+}
+
+// procWriter receives one output stream of a child.
+type procWriter struct {
+	p      *proc
+	stream string
+}
+
+func (w procWriter) Write(b []byte) (int, error) {
+	p := w.p
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	off, err := p.log.write(b)
+	if err != nil {
+		// Keep draining: a full disk must not block the child forever.
+		p.m.log.Warn("procs: log write", "process", p.rec.ID, "err", err)
+	}
+	if p.fg != nil {
+		p.fg.capture(w.stream, b)
+	}
+	if p.managed && p.m.deps.Emit != nil {
+		for rest, o := b, off; len(rest) > 0; {
+			n := len(rest)
+			if n > maxOutputChunk {
+				n = maxOutputChunk
+			}
+			p.m.deps.Emit(p.rec.SessionID, EventProcessOutput, map[string]any{
+				"process_id": p.rec.ID, "stream": w.stream, "offset": o, "chunk": string(rest[:n]),
+			})
+			rest, o = rest[n:], o+int64(n)
+		}
+	}
+	if w.stream == "stdout" {
+		p.feedLinesLocked(b)
+	}
+	return len(b), nil
+}
+
+// feedLinesLocked splits stdout into lines for the subscribers (monitors).
+func (p *proc) feedLinesLocked(b []byte) {
+	buf := append(p.lineBuf, b...)
+	for {
+		i := bytes.IndexByte(buf, '\n')
+		if i < 0 {
+			if len(buf) < maxLineBuffer {
+				break
+			}
+			i = maxLineBuffer - 1 // an endless line is cut into pieces
+			p.dispatchLineLocked(buf[:i+1])
+			buf = buf[i+1:]
+			continue
+		}
+		p.dispatchLineLocked(buf[:i])
+		buf = buf[i+1:]
+	}
+	p.lineBuf = append(p.lineBuf[:0], buf...)
+}
+
+func (p *proc) dispatchLineLocked(line []byte) {
+	if len(p.subs) == 0 {
+		return
+	}
+	s := strings.TrimRight(string(line), "\r")
+	ids := make([]int, 0, len(p.subs))
+	for id := range p.subs {
+		ids = append(ids, id)
+	}
+	sort.Ints(ids)
+	for _, id := range ids {
+		p.subs[id](s)
+	}
+}
+
+// subscribe registers a stdout line callback and an exit callback. The
+// line callback runs on the process's output goroutine with the process
+// locked: it must be quick and must not call back into the process.
+// ok=false when the process already exited.
+func (p *proc) subscribe(onLine func(string), onExit func(Process)) (cancel func(), ok bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.exited {
+		return func() {}, false
+	}
+	return p.subscribeLocked(onLine, onExit), true
+}
+
+func (p *proc) subscribeLocked(onLine func(string), onExit func(Process)) (cancel func()) {
+	id := p.nextSub
+	p.nextSub++
+	p.subs[id] = onLine
+	p.exitSubs = append(p.exitSubs, onExit)
+	return func() {
+		p.mu.Lock()
+		delete(p.subs, id)
+		p.mu.Unlock()
+	}
+}
+
+// wait reaps the child and records its end.
+func (m *Manager) wait(p *proc) {
+	defer m.wg.Done()
+	waitErr := p.cmd.Wait()
+
+	p.mu.Lock()
+	if len(p.lineBuf) > 0 {
+		p.dispatchLineLocked(p.lineBuf)
+		p.lineBuf = nil
+	}
+	p.exited = true
+	code, sig := exitInfo(p.cmd, waitErr)
+	now := time.Now().UTC()
+	p.rec.ExitCode, p.rec.Signal, p.rec.EndedAt = &code, sig, &now
+	p.rec.OutputBytes = p.log.end()
+	if p.stopRequested {
+		p.rec.Status, p.rec.Detail = StatusKilled, p.stopDetail
+	} else {
+		p.rec.Status = StatusExited
+	}
+	managed := p.managed
+	rec := p.rec
+	exitSubs := p.exitSubs
+	p.exitSubs = nil
+	if p.fg != nil {
+		p.fg.finish(code, sig)
+	}
+	p.mu.Unlock()
+
+	if !managed {
+		// A foreground run that completed leaves no log and no record.
+		p.log.remove()
+		m.forget(p)
+		close(p.done)
+		return
+	}
+	p.log.close()
+	if m.isClosing() && m.cfg.LeaveOnShutdown {
+		// The daemon is going away and leaves the process group running:
+		// the row stays "running" and the next start reconciles it
+		// (Recover). Without LeaveOnShutdown the end is recorded here
+		// like any other, with detail daemon_shutdown.
+		m.forget(p)
+		close(p.done)
+		return
+	}
+	payload := map[string]any{
+		"process_id": rec.ID, "session_id": rec.SessionID, "exit_code": code,
+		"reason": string(rec.Status), "duration_ms": now.Sub(rec.StartedAt).Milliseconds(),
+		"output_bytes": rec.OutputBytes,
+	}
+	if sig != "" {
+		payload["signal"] = sig
+	}
+	if rec.Detail != "" {
+		payload["detail"] = rec.Detail
+	}
+	if rec.Name != "" {
+		payload["name"] = rec.Name
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	if err := m.deps.Store.UpdateProcess(ctx, &rec, Event{Type: EventProcessExited, Payload: payload}); err != nil {
+		m.log.Error("procs: record process exit", "process", rec.ID, "err", err)
+	}
+	cancel()
+	m.forget(p)
+	close(p.done)
+
+	for _, fn := range exitSubs {
+		fn(rec)
+	}
+	if rec.NotifyOnExit && rec.Status == StatusExited {
+		m.notifyExit(rec)
+	}
+}
+
+func exitInfo(cmd *exec.Cmd, waitErr error) (code int, signal string) {
+	ps := cmd.ProcessState
+	if ps == nil {
+		return -1, ""
+	}
+	if ws, ok := ps.Sys().(syscall.WaitStatus); ok && ws.Signaled() {
+		return 128 + int(ws.Signal()), execution.SignalName(ws.Signal())
+	}
+	_ = waitErr // ErrWaitDelay and ExitError carry nothing beyond ProcessState
+	return ps.ExitCode(), ""
+}
+
+func (m *Manager) forget(p *proc) {
+	m.mu.Lock()
+	delete(m.live, p.rec.ID)
+	m.mu.Unlock()
+}
+
+func (m *Manager) isClosing() bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.closing
+}
+
+func (m *Manager) liveProc(id string) *proc {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.live[id]
+}
+
+func startedPayload(rec Process) map[string]any {
+	out := map[string]any{
+		"process_id": rec.ID, "session_id": rec.SessionID, "command": rec.Command,
+		"cwd": rec.Cwd, "pid": rec.PID, "started_by": rec.StartedBy,
+		"notify_on_exit": rec.NotifyOnExit,
+	}
+	if rec.Name != "" {
+		out["name"] = rec.Name
+	}
+	if rec.TurnID != "" {
+		out["turn_id"] = rec.TurnID
+	}
+	if rec.CallID != "" {
+		out["call_id"] = rec.CallID
+	}
+	if rec.Promoted {
+		out["promoted"] = true
+	}
+	return out
+}
+
+// Get returns a process record (live state when it is running).
+func (m *Manager) Get(ctx context.Context, id string) (*Process, error) {
+	if p := m.liveProc(id); p != nil {
+		p.mu.Lock()
+		managed, rec := p.managed, p.rec
+		if !p.exited {
+			rec.OutputBytes = p.log.end()
+		}
+		p.mu.Unlock()
+		if managed {
+			return &rec, nil
+		}
+		return nil, ErrNotFound
+	}
+	return m.deps.Store.GetProcess(ctx, id)
+}
+
+// List lists the processes of a session (every session when sessionID is
+// empty), newest first.
+func (m *Manager) List(ctx context.Context, sessionID string) ([]*Process, error) {
+	list, err := m.deps.Store.ListProcesses(ctx, sessionID)
+	if err != nil {
+		return nil, err
+	}
+	for _, rec := range list {
+		if rec.Status != StatusRunning {
+			continue
+		}
+		if p := m.liveProc(rec.ID); p != nil {
+			rec.OutputBytes = p.log.end()
+		}
+	}
+	return list, nil
+}
+
+// LogsRequest selects a part of a process log.
+type LogsRequest struct {
+	// Offset is the logical byte offset to read from. Ignored when
+	// TailLines > 0.
+	Offset int64
+	// TailLines returns the last N lines instead (within MaxBytes).
+	TailLines int
+	// MaxBytes caps the chunk (default 64 KiB, at most 1 MiB).
+	MaxBytes int64
+}
+
+// Logs reads a process log. eof is true when the process has ended and
+// the chunk reaches the end of its output.
+func (m *Manager) Logs(ctx context.Context, id string, req LogsRequest) (chunk LogChunk, eof bool, err error) {
+	if req.MaxBytes <= 0 {
+		req.MaxBytes = 64 << 10
+	}
+	if req.MaxBytes > 1<<20 {
+		req.MaxBytes = 1 << 20
+	}
+	if req.Offset < 0 || req.TailLines < 0 {
+		return LogChunk{}, false, fmt.Errorf("%w: offset and tail_lines must not be negative", ErrInvalid)
+	}
+	if p := m.liveProc(id); p != nil {
+		p.mu.Lock()
+		managed, exited := p.managed, p.exited
+		p.mu.Unlock()
+		if !managed {
+			return LogChunk{}, false, ErrNotFound
+		}
+		if req.TailLines > 0 {
+			chunk, err = p.log.tail(req.TailLines, req.MaxBytes)
+		} else {
+			chunk, err = p.log.read(req.Offset, req.MaxBytes)
+		}
+		if !exited || chunk.NextOffset < chunk.End {
+			trimPartialRune(&chunk)
+		}
+		return chunk, exited && chunk.NextOffset >= chunk.End, err
+	}
+	rec, err := m.deps.Store.GetProcess(ctx, id)
+	if err != nil {
+		return LogChunk{}, false, err
+	}
+	base := readBase(rec.LogPath)
+	if req.TailLines > 0 {
+		chunk, err = tailLogFile(rec.LogPath, base, req.TailLines, req.MaxBytes)
+	} else {
+		chunk, err = readLogFile(rec.LogPath, base, req.Offset, req.MaxBytes)
+	}
+	if !rec.Status.Terminal() || chunk.NextOffset < chunk.End {
+		trimPartialRune(&chunk)
+	}
+	return chunk, rec.Status.Terminal() && chunk.NextOffset >= chunk.End, err
+}
+
+// trimPartialRune drops an incomplete UTF-8 sequence at the end of a
+// chunk that is followed by more output, so a multi-byte character is
+// never split across two reads. The chunk keeps at least one byte.
+func trimPartialRune(c *LogChunk) {
+	b := c.Chunk
+	for i := len(b) - 1; i > 0 && i >= len(b)-utf8.UTFMax; i-- {
+		if !utf8.RuneStart(b[i]) {
+			continue
+		}
+		if !utf8.FullRune(b[i:]) {
+			c.NextOffset -= int64(len(b) - i)
+			c.Chunk = b[:i]
+		}
+		return
+	}
+}
+
+// Stop asks a process to end: signal (default TERM) to its process group,
+// then SIGKILL after the grace period. It waits for the end (bounded by
+// the grace period plus a margin, and by ctx) and returns the record.
+// Stopping a process that already ended returns its record unchanged.
+func (m *Manager) Stop(ctx context.Context, id, signal, detail string) (*Process, error) {
+	sig, err := execution.ParseSignal(signal)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %v", ErrInvalid, err)
+	}
+	p := m.liveProc(id)
+	if p == nil {
+		return m.deps.Store.GetProcess(ctx, id)
+	}
+	p.mu.Lock()
+	if !p.managed {
+		p.mu.Unlock()
+		return nil, ErrNotFound
+	}
+	first := !p.stopRequested
+	if !p.exited {
+		p.stopRequested = true
+		if first {
+			if detail == "" {
+				detail = "stop requested"
+			}
+			p.stopDetail = detail
+		}
+	}
+	pgid := p.rec.PGID
+	var gone chan struct{}
+	if first {
+		gone = make(chan struct{})
+		p.groupGone = gone
+	}
+	p.mu.Unlock()
+
+	_ = execution.SignalGroup(pgid, sig)
+	if first {
+		// Escalation covers the whole group, not only the leader: a
+		// descendant that ignores the signal is killed after the grace
+		// period even when the leader already ended.
+		m.bg.Add(1)
+		go func() {
+			defer m.bg.Done()
+			defer close(gone)
+			deadline := time.Now().Add(m.cfg.StopGrace)
+			for execution.GroupAlive(pgid) {
+				if !time.Now().Before(deadline) {
+					_ = execution.SignalGroup(pgid, syscall.SIGKILL)
+					deadline = time.Now().Add(time.Hour) // signal once, keep polling
+				}
+				select {
+				case <-m.quit:
+					return
+				case <-time.After(20 * time.Millisecond):
+				}
+			}
+		}()
+	}
+	limit := time.After(m.cfg.StopGrace + m.cfg.WaitDelay + shutdownExtraWait)
+	for _, ch := range []<-chan struct{}{p.done, p.goneChan()} {
+		select {
+		case <-ch:
+		case <-limit:
+		case <-ctx.Done():
+		}
+	}
+	return m.Get(ctx, id)
+}
+
+// StopSession stops every running process and monitor of a session
+// (session archived or deleted).
+func (m *Manager) StopSession(ctx context.Context, sessionID, detail string) {
+	for _, mon := range m.activeMonitors(sessionID) {
+		_, _ = m.StopMonitor(ctx, mon.rec.ID, detail)
+	}
+	m.mu.Lock()
+	var ids []string
+	for id, p := range m.live {
+		p.mu.Lock()
+		if p.managed && p.rec.SessionID == sessionID {
+			ids = append(ids, id)
+		}
+		p.mu.Unlock()
+	}
+	m.mu.Unlock()
+	for _, id := range ids {
+		_, _ = m.Stop(ctx, id, "", detail)
+	}
+}
+
+// Notice kinds (Store.AddNotice).
+const (
+	NoticeLost     = "lost"
+	NoticeShutdown = "daemon_shutdown"
+	NoticeStopped  = "stopped"
+	// NoticeDequeued holds an automatic input that was still queued when
+	// the daemon stopped (it is not run after the restart).
+	NoticeDequeued = "dequeued"
+	// NoticeMissed holds a scheduled wake-up that came due while the
+	// daemon was down.
+	NoticeMissed = "missed"
+)
+
+// StopByUser stops a process on a user's request (process.stop). When
+// the process was running and the agent (or one of its monitors) started
+// it, or it notifies on exit, a notice is held so
+// the agent learns of it with the next user-initiated turn (a stop never
+// starts a turn of its own).
+func (m *Manager) StopByUser(ctx context.Context, id, signal string) (*Process, error) {
+	before, err := m.Get(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	rec, err := m.Stop(ctx, id, signal, "stopped by user")
+	if err != nil {
+		return nil, err
+	}
+	if before.Status == StatusRunning && (before.StartedBy != StartedByUser || before.NotifyOnExit) {
+		m.AddNotice(ctx, rec.SessionID, NoticeStopped, fmt.Sprintf(
+			"[process manager] The user stopped background process %s%s (%s). Its log is kept: read it with process_output.",
+			rec.ID, quotedName(rec.Name), oneLine(rec.Command, 200)))
+	}
+	return rec, nil
+}
+
+// AddNotice durably holds a notice for the session's agent that must
+// not start a turn of its own: work lost in a daemon restart, or a task
+// stopped by the user. The application hands the held notices to the
+// model as additional context of the session's next user-initiated turn
+// (TakeNotices).
+func (m *Manager) AddNotice(ctx context.Context, sessionID, kind, text string) {
+	if sessionID == "" || text == "" {
+		return
+	}
+	if err := m.deps.Store.AddNotice(ctx, sessionID, kind, text); err != nil {
+		m.log.Warn("procs: hold notice", "session", sessionID, "kind", kind, "err", err)
+	}
+}
+
+// TakeNotices returns the session's held notices, oldest first, and
+// marks them delivered.
+func (m *Manager) TakeNotices(ctx context.Context, sessionID string) ([]string, error) {
+	return m.deps.Store.TakeNotices(ctx, sessionID)
+}
+
+// notifyExit turns a process exit into an agent turn.
+func (m *Manager) notifyExit(rec Process) {
+	if m.deps.Enqueue == nil || m.isClosing() {
+		return
+	}
+	var b strings.Builder
+	fmt.Fprintf(&b, "[background process %s%s] ", rec.ID, quotedName(rec.Name))
+	if rec.Signal != "" {
+		fmt.Fprintf(&b, "ended by signal %s", rec.Signal)
+	} else {
+		fmt.Fprintf(&b, "exited with code %d", *rec.ExitCode)
+	}
+	fmt.Fprintf(&b, " after %s.\nCommand: %s\n", rec.EndedAt.Sub(rec.StartedAt).Round(time.Millisecond), oneLine(rec.Command, 300))
+	tail, err := tailLogFile(rec.LogPath, readBase(rec.LogPath), m.cfg.ExitTailLines, 16<<10)
+	switch {
+	case err != nil || rec.OutputBytes == 0:
+		b.WriteString("It produced no output.")
+	default:
+		if tail.Offset > 0 {
+			fmt.Fprintf(&b, "Last output lines (%d bytes in total; read all of it with process_output):\n", rec.OutputBytes)
+		} else {
+			b.WriteString("Output:\n")
+		}
+		b.WriteString(strings.TrimRight(strings.ToValidUTF8(string(tail.Chunk), "�"), "\n"))
+	}
+	b.WriteString("\n(This is an automatic notice from the process manager, not a message from the user.)")
+	m.enqueue(rec.SessionID, b.String(), SourceSystem, map[string]string{
+		MetaKind: KindProcessExit, MetaProcessID: rec.ID,
+	})
+}
+
+// enqueue delivers an input to the agent, logging failures.
+func (m *Manager) enqueue(sessionID, input, source string, meta map[string]string) (string, error) {
+	if m.deps.Enqueue == nil {
+		return "", nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	id, err := m.deps.Enqueue(ctx, sessionID, input, source, meta)
+	if err != nil {
+		m.log.Warn("procs: deliver input", "session", sessionID, "kind", meta[MetaKind], "err", err)
+	}
+	return id, err
+}
+
+func quotedName(name string) string {
+	if name == "" {
+		return ""
+	}
+	return fmt.Sprintf(" %q", name)
+}
+
+func oneLine(s string, max int) string {
+	s = strings.Join(strings.Fields(s), " ")
+	if len(s) > max {
+		s = s[:max] + "…"
+	}
+	return s
+}
+
+// Recover reconciles the records with reality after a daemon start:
+// processes recorded as running are marked lost (their process group is
+// killed when it is verifiably still ours) and monitors that were active
+// end with reason lost, each with its durable event. A restart never
+// starts a model turn: for each affected session one notice is held
+// durably and reaches the agent with the next user-initiated turn. Call
+// it once before serving.
+func (m *Manager) Recover(ctx context.Context) error {
+	running, err := m.deps.Store.RunningProcesses(ctx)
+	if err != nil {
+		return fmt.Errorf("procs: recover processes: %w", err)
+	}
+	type lost struct {
+		procs []string
+		mons  []string
+	}
+	notices := map[string]*lost{}
+	note := func(sessionID string) *lost {
+		if notices[sessionID] == nil {
+			notices[sessionID] = &lost{}
+		}
+		return notices[sessionID]
+	}
+	now := time.Now().UTC()
+	for _, rec := range running {
+		killed := false
+		if !m.cfg.KeepOrphans && m.isOurOrphan(rec) {
+			killed = execution.TerminateGroup(rec.PGID, recoverKillGrace)
+		}
+		rec.Status, rec.EndedAt = StatusLost, &now
+		rec.Detail = "daemon restart"
+		if killed {
+			rec.Detail = "daemon restart; surviving process group killed"
+		}
+		if st, err := os.Stat(rec.LogPath); err == nil {
+			rec.OutputBytes = readBase(rec.LogPath) + st.Size()
+		}
+		payload := map[string]any{
+			"process_id": rec.ID, "session_id": rec.SessionID, "reason": string(StatusLost),
+			"detail": rec.Detail, "output_bytes": rec.OutputBytes,
+		}
+		if rec.Name != "" {
+			payload["name"] = rec.Name
+		}
+		if err := m.deps.Store.UpdateProcess(ctx, rec, Event{Type: EventProcessExited, Payload: payload}); err != nil {
+			return fmt.Errorf("procs: mark %s lost: %w", rec.ID, err)
+		}
+		if rec.NotifyOnExit {
+			note(rec.SessionID).procs = append(note(rec.SessionID).procs,
+				fmt.Sprintf("- process %s%s: %s", rec.ID, quotedName(rec.Name), oneLine(rec.Command, 200)))
+		}
+	}
+	mons, err := m.deps.Store.ActiveMonitors(ctx)
+	if err != nil {
+		return fmt.Errorf("procs: recover monitors: %w", err)
+	}
+	for _, mon := range mons {
+		mon.State, mon.EndReason, mon.EndedAt = MonitorFailed, ReasonLost, &now
+		mon.EndDetail = "daemon restart"
+		if err := m.deps.Store.UpdateMonitor(ctx, mon, Event{Type: EventMonitorEnded, Payload: endedPayload(*mon)}); err != nil {
+			return fmt.Errorf("procs: mark monitor %s lost: %w", mon.ID, err)
+		}
+		note(mon.SessionID).mons = append(note(mon.SessionID).mons,
+			fmt.Sprintf("- monitor %s %q", mon.ID, mon.Description))
+	}
+	for sessionID, l := range notices {
+		var b strings.Builder
+		b.WriteString("[process manager] The sxh daemon restarted since your last turn. Work it was running for this session is gone:\n")
+		if len(l.procs) > 0 {
+			b.WriteString("Background processes no longer running (their logs are kept):\n" + strings.Join(l.procs, "\n") + "\n")
+		}
+		if len(l.mons) > 0 {
+			b.WriteString("Monitors that ended (reason: lost) and will deliver nothing more:\n" + strings.Join(l.mons, "\n") + "\n")
+		}
+		b.WriteString("Nothing was restarted automatically. Start it again if it is still needed.")
+		if err := m.deps.Store.AddNotice(ctx, sessionID, NoticeLost, b.String()); err != nil {
+			return fmt.Errorf("procs: hold lost notice: %w", err)
+		}
+	}
+	return nil
+}
+
+// isOurOrphan reports whether the recorded process group is still alive
+// and verifiably the one this daemon started (same pid AND same kernel
+// start time), so a reused pid is never signalled.
+func (m *Manager) isOurOrphan(rec *Process) bool {
+	if rec.PGID <= 1 || !execution.GroupAlive(rec.PGID) {
+		return false
+	}
+	if rec.StartTicks == 0 {
+		return false // cannot verify: leave it alone
+	}
+	ticks, ok := execution.ProcessStartTicks(rec.PID)
+	if ok {
+		return ticks == rec.StartTicks
+	}
+	// The leader is gone but the group still has members. A group id is
+	// only reusable once the group is empty, so it is still ours.
+	return true
+}
+
+// Close stops the manager: no new processes or deliveries. Running
+// process groups are stopped gracefully (SIGTERM, then SIGKILL after the
+// grace period) and recorded as killed with detail daemon_shutdown;
+// active monitors end with reason daemon_shutdown. No turn is started:
+// a notice is held for the session's next user-initiated turn. With
+// LeaveOnShutdown the groups keep running and their records stay
+// "running" until the next Recover.
+func (m *Manager) Close(ctx context.Context) error {
+	m.mu.Lock()
+	if m.closing {
+		m.mu.Unlock()
+		return nil
+	}
+	m.closing = true
+	close(m.quit)
+	procs := make([]*proc, 0, len(m.live))
+	for _, p := range m.live {
+		procs = append(procs, p)
+	}
+	mons := make([]*monitorRT, 0, len(m.monitors))
+	for _, mon := range m.monitors {
+		mons = append(mons, mon)
+	}
+	m.mu.Unlock()
+
+	for _, mon := range mons {
+		mon.shutdown(!m.cfg.LeaveOnShutdown)
+	}
+	if m.cfg.LeaveOnShutdown {
+		// Foreground runs belong to tool calls that end with the daemon;
+		// only managed processes are left.
+		for _, p := range procs {
+			p.mu.Lock()
+			managed, pgid := p.managed, p.rec.PGID
+			p.mu.Unlock()
+			if !managed {
+				_ = execution.SignalGroup(pgid, syscall.SIGKILL)
+			}
+		}
+		return nil
+	}
+	for _, p := range procs {
+		p.mu.Lock()
+		hold := p.managed && !p.exited && !p.stopRequested && p.rec.NotifyOnExit
+		if !p.exited && !p.stopRequested {
+			p.stopRequested, p.stopDetail = true, ReasonDaemonShutdown
+		}
+		rec := p.rec
+		p.mu.Unlock()
+		if hold {
+			m.AddNotice(ctx, rec.SessionID, NoticeShutdown, fmt.Sprintf(
+				"[process manager] Background process %s%s (%s) was stopped because the sxh daemon shut down. Its log is kept. Start it again if it is still needed.",
+				rec.ID, quotedName(rec.Name), oneLine(rec.Command, 200)))
+		}
+		_ = execution.SignalGroup(rec.PGID, syscall.SIGTERM)
+	}
+	done := make(chan struct{})
+	go func() {
+		m.wg.Wait()
+		close(done)
+	}()
+	// Leaders usually end on SIGTERM at once; descendants that ignore it
+	// keep the group alive and get SIGKILL after the grace period.
+	anyAlive := func() bool {
+		for _, p := range procs {
+			if execution.GroupAlive(p.rec.PGID) {
+				return true
+			}
+		}
+		return false
+	}
+	deadline := time.Now().Add(m.cfg.StopGrace)
+	for anyAlive() && time.Now().Before(deadline) && ctx.Err() == nil {
+		time.Sleep(20 * time.Millisecond)
+	}
+	for _, p := range procs {
+		if execution.GroupAlive(p.rec.PGID) {
+			_ = execution.SignalGroup(p.rec.PGID, syscall.SIGKILL)
+		}
+	}
+	select {
+	case <-done:
+		return nil
+	case <-time.After(m.cfg.WaitDelay + shutdownExtraWait):
+		return errors.New("procs: processes did not end after SIGKILL")
+	}
+}
