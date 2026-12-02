@@ -706,17 +706,18 @@ func runStatusOf(st turn.Status) string {
 	return agents.StatusFailed
 }
 
-func usageMap(u sqlite.UsageTotals) map[string]any {
+func usageMap(u sqlite.RunUsage) map[string]any {
 	return map[string]any{
 		"input_tokens": u.InputTokens, "output_tokens": u.OutputTokens,
 		"cache_read_tokens": u.CacheReadTokens, "cache_write_tokens": u.CacheWriteTokens,
-		"model_calls": u.ModelCalls,
+		"model_calls": u.ModelCalls, "cost_micro_usd": u.CostMicroUSD, "unpriced_calls": u.UnpricedCalls,
 	}
 }
 
-func usageOf(u sqlite.UsageTotals) agents.Usage {
+func usageOf(u sqlite.RunUsage) agents.Usage {
 	return agents.Usage{InputTokens: u.InputTokens, OutputTokens: u.OutputTokens,
-		CacheReadTokens: u.CacheReadTokens, CacheWriteTokens: u.CacheWriteTokens, ModelCalls: u.ModelCalls}
+		CacheReadTokens: u.CacheReadTokens, CacheWriteTokens: u.CacheWriteTokens, ModelCalls: u.ModelCalls,
+		CostMicroUSD: u.CostMicroUSD, UnpricedCalls: u.UnpricedCalls}
 }
 
 // foregroundResult renders the task tool result of a finished child turn.
@@ -829,7 +830,7 @@ func (m *AgentsModule) finishRun(ctx context.Context, childID, turnID string, re
 	})
 }
 
-func usageSummary(u sqlite.UsageTotals, known bool) string {
+func usageSummary(u sqlite.RunUsage, known bool) string {
 	if !known {
 		return ""
 	}

@@ -22,6 +22,10 @@ type AgentUsage struct {
 	CacheReadTokens  int64 `json:"cache_read_tokens"`
 	CacheWriteTokens int64 `json:"cache_write_tokens"`
 	ModelCalls       int64 `json:"model_calls"`
+	// CostMicroUSD covers priced calls only; UnpricedCalls counts calls
+	// whose cost is unknown.
+	CostMicroUSD  int64 `json:"cost_micro_usd"`
+	UnpricedCalls int64 `json:"unpriced_calls"`
 }
 
 // AgentNode is one session of a session.tree result.

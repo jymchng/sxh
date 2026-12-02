@@ -11,11 +11,11 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 
 | Priority | done | partial | gap | planned | n.a. | total |
 |---|---|---|---|---|---|---|
-| P0 | 3 | 10 | 0 | 67 | 0 | 80 |
-| P1 | 12 | 54 | 0 | 101 | 0 | 167 |
-| P2 | 1 | 24 | 9 | 59 | 0 | 93 |
+| P0 | 4 | 16 | 0 | 60 | 0 | 80 |
+| P1 | 12 | 58 | 0 | 97 | 0 | 167 |
+| P2 | 1 | 25 | 9 | 58 | 0 | 93 |
 | P3 | 0 | 6 | 3 | 40 | 19 | 68 |
-| all | 16 | 94 | 12 | 267 | 19 | 408 |
+| all | 17 | 105 | 12 | 255 | 19 | 408 |
 
 ## 1.1 ARCH — cross-cutting rules
 
@@ -24,10 +24,10 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | ARCH-01 | P0 | both | sxh-tui talks to sxhd only through `pkg/client` over the public JSON-RPC protocol (Unix socket or WebSocket).… | planned |  |  |  |
 | ARCH-02 | P0 | both | Sessions, turns, items, approvals, permission modes, plan state, questions, processes, monitors, agents, mess… | planned |  |  |  |
 | ARCH-03 | P0 | daemon | The daemon authorises every protected operation: approve/deny, mode change, plan accept, question answer, pro… | planned |  |  |  |
-| ARCH-04 | P0 | TUI | No fabricated state. The TUI never shows usage, cost, token counts, completion, permission decisions, mode, a… | planned |  |  |  |
+| ARCH-04 | P0 | TUI | No fabricated state. The TUI never shows usage, cost, token counts, completion, permission decisions, mode, a… | partial | usage.recorded {priced, cost_micro_usd?, session_totals}; session.usage/runtime.usage (internal/usage); usage_records (migration 0008) | internal/usage: TestUsageRecordedCostAndSessionTotals, TestLineCountsFromEdits, TestLiveDaemonTurnUsageAndModels (opt-in); internal/usage: TestRecordPricedAndUnpriced, TestEnrichEventPayload, TestSessionReport | Daemon side done for usage and cost: tokens come only from provider usage reports; unpriced models report priced=false with cost omitted (never 0) and unpriced_requests; lines_added/removed are omitt… |
 | ARCH-05 | P0 | both | Unimplemented means unavailable. When a daemon capability is missing (per `runtime.capabilities` methods/feat… | planned |  |  |  |
 | ARCH-06 | P0 | TUI | Rendering is event driven. One central loop multiplexes terminal input, protocol notifications, timers, resiz… | planned |  |  |  |
-| ARCH-07 | P0 | both | Reconnect and replay. Opening a session loads the conversation, then subscribes from the cursor. A gap in dur… | planned |  |  |  |
+| ARCH-07 | P0 | both | Reconnect and replay. Opening a session loads the conversation, then subscribes from the cursor. A gap in dur… | partial | pkg/client EventStream (dedupe, gap backfill via events.replay, resubscribe); SessionStream (redial with backoff, re-attach same ClientID/role, resubscribe from cursor, client.disconnected/reconnected/backfilled) | pkg/client: TestSessionStreamSurvivesDaemonRestart, TestSessionStreamReconnectsResubscribesAndBackfills, TestSessionStreamFillsSequenceGapFromReplay, TestSessionStreamStopsOnPermanentReconnectError, TestStreamBackfillsGapsViaReplay | SDK side done. The TUI uses its own reconnect loop (internal/tui/daemonlink) over the plain client; TUI side pending (TUI team). |
 | ARCH-08 | P0 | both | Every mutating request that the method allows (turn submit, approval, answer, message, dispatch) carries an i… | planned |  |  |  |
 | ARCH-09 | P0 | both | If sxhd cannot be reached, the launcher either starts it (configurable) or prints an actionable error (socket… | planned |  |  |  |
 | ARCH-10 | P1 | TUI | Performance budget. Streaming deltas arriving within 33 ms are applied and painted once (≤30 content paints/s… | planned |  |  |  |
@@ -147,16 +147,16 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | CMD-02 | P0 | both | `/clear [name]` (aliases `/new`, `/reset`) starts a new session in the same workspace with empty context, cle… | planned |  |  |  |
 | CMD-03 | P0 | TUI | `/exit` (`/quit`) detaches as in LAUNCH-13. | planned |  |  |  |
 | CMD-04 | P0 | both | `/resume [id\\|name]` opens a session directly or, without an argument, the picker (SESS-03). | planned |  |  |  |
-| CMD-05 | P0 | both | `/status` opens the settings dialog on `Status` (tabs `Status · Config · Usage · Stats`, `←/→ to switch · Esc… | planned |  |  |  |
-| CMD-06 | P0 | both | `/model [provider/]model [effort]` switches directly. Without an argument it opens a picker over the daemon m… | planned |  |  |  |
-| CMD-07 | P1 | both | `/effort [level\\|auto]` without an argument opens a slider over the levels the model supports (CC: `low mediu… | planned |  |  |  |
+| CMD-05 | P0 | both | `/status` opens the settings dialog on `Status` (tabs `Status · Config · Usage · Stats`, `←/→ to switch · Esc… | partial | model.list session section {provider, model, configured, effort, effort_applies, context_window, max_output, priced} | internal/usage: TestModelListFromConfig, TestConfigureAppliesFromNextModelCall | Daemon side for the model and provider fields only. Provider base URL is not exposed by model.list (config only). Other /status fields come from other areas. TUI side pending (TUI team). |
+| CMD-06 | P0 | both | `/model [provider/]model [effort]` switches directly. Without an argument it opens a picker over the daemon m… | partial | model.list {session_id?} (catalog: config + GET /models discovery + default); session.configure provider/model validators; aliases resolved before each model call | internal/usage: TestModelListFromConfig, TestModelListSingleModelFallback, TestModelListFromDiscovery, TestConfigureValidation, TestConfigureAppliesFromNextModelCall, TestEffortAndAliasReachTheProvider; internal/providers: TestCatalogConfigOnly, TestCatalogMergesDiscovery, TestDiscovererParsesAndCaches | Daemon side done: model list with provider, context window and prices when configured, current model marked; configure errors are -32602 with a reason; a change applies from the next model call, even… |
+| CMD-07 | P1 | both | `/effort [level\\|auto]` without an argument opens a slider over the levels the model supports (CC: `low mediu… | partial | session.configure effort (registered levels low\|medium\|high\|xhigh\|max); model.list effort_levels/supports_effort; OpenAI reasoning_effort, Anthropic adaptive thinking + output_config.effort or thinking budget | internal/usage: TestConfigureValidation, TestEffortAndAliasReachTheProvider; internal/providers/openai: TestOpenAIEffortMapOverride; internal/providers/anthropic: TestAnthropicAdaptiveEffortMapping, TestAnthropicBudgetEffortMapping | Daemon side done. Limit: effort_levels is the daemon-wide list for every model with supports_effort; per-model level subsets are not modelled (an unsupported level maps to the nearest wire value, e.g… |
 | CMD-08 | P3 | — | `/fast [on\\|off]`. | n.a. |  |  | Anthropic pricing mode |
 | CMD-09 | P1 | both | `/permissions` opens PERM-13. | partial | permission.rules.list/add/remove, permission.blocked.list | internal/permissions/l3_test.go:TestL3GrantScopesAcrossRestart | daemon side done (BE-A); TUI rendering pending (TUI-3). |
 | CMD-10 | P0 | both | `/plan [description]` enters plan mode (PLAN-01) and, with a description, starts a planning turn. | partial | session.configure {permission_mode: plan} then turn.submit | internal/interactions/l3_test.go:TestL3PlanApprovalRoundTrip | daemon side done (BE-A); TUI rendering pending (TUI-3). |
 | CMD-11 | P1 | both | `/compact [instructions]` runs SESS-11. | planned |  |  |  |
 | CMD-12 | P2 | both | `/autocompact [auto\\|<tokens>]` sets the session's auto-compaction threshold (SESS-10). | planned |  |  |  |
 | CMD-13 | P1 | both | `/context [all]` opens SESS-12. | planned |  |  |  |
-| CMD-14 | P1 | both | `/usage` (hidden aliases `/cost`, `/stats`) opens SESS-13. | planned |  |  |  |
+| CMD-14 | P1 | both | `/usage` (hidden aliases `/cost`, `/stats`) opens SESS-13. | partial | session.usage, runtime.usage | internal/usage: TestUsageRecordedCostAndSessionTotals, TestSessionUsageIncludesChildren | Daemon side done (see SESS-13). TUI side pending (TUI team). |
 | CMD-15 | P1 | both | `/rewind` (aliases `/checkpoint`, `/undo`) opens SESS-07. | planned |  |  |  |
 | CMD-16 | P1 | both | `/branch [name]` runs SESS-05. | planned |  |  |  |
 | CMD-17 | P2 | both | `/fork [prompt]` copies the conversation into a new background session, optionally starting it with the promp… | planned |  |  |  |
@@ -234,7 +234,7 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | REND-11 | P1 | both | Reasoning summaries appear as `∴ <summary>` lines in the detailed view and feed the grouped `Thought for Ns` … | planned |  |  |  |
 | REND-12 | P2 | TUI | Thinking duration: the grouped line reads `Thought for Ns`, and while reasoning the activity label is `reason… | planned |  |  |  |
 | REND-13 | P1 | both | Turn summary: a dim line after each turn with a literal verb, the duration, the wall-clock completion time, a… | planned |  |  |  |
-| REND-14 | P0 | both | Activity line above the composer while a turn runs: a spinner, a literal label (`waiting for model`, `respond… | planned |  |  |  |
+| REND-14 | P0 | both | Activity line above the composer while a turn runs: a spinner, a literal label (`waiting for model`, `respond… | partial | usage.recorded after each model call (input/output tokens, duration_ms, session_totals) | internal/usage: TestUsageRecordedCostAndSessionTotals | Daemon side: token counts are reported per completed model call, not live while a response streams, so a running call's token count is unknown until usage.recorded arrives. Activity labels are other … |
 | REND-15 | P1 | TUI | The detailed transcript (Ctrl+O) expands every group and output, stamps each assistant message right-aligned … | planned |  |  |  |
 | REND-16 | P2 | TUI | Other tool lines: skill load `● Skill(<name>)` / `⎿ Loaded skill`; MCP call while running `● Calling <server>… | planned |  |  |  |
 | REND-17 | P0 | both | Errors and warnings: provider errors, retries (with attempt and delay), context-limit and recoverable errors … | planned |  |  |  |
@@ -297,7 +297,7 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | SESS-10 | P1 | both | Automatic compaction: the daemon compacts when context use crosses the session threshold (`/autocompact`, `--… | planned |  |  |  |
 | SESS-11 | P1 | both | `/compact [instructions]` runs a compaction now, with optional focus text, shows progress in the activity lin… | planned |  |  |  |
 | SESS-12 | P1 | both | `/context [all]`: headline `<used>/<window> tokens (<pct>%)` (CC: `22.2k/1m tokens (2%)`), a 20x10 glyph grid… | planned |  |  |  |
-| SESS-13 | P1 | both | `/usage`: session cost (flagged as an estimate, or `unpriced` for unknown models), API time vs wall time, lin… | planned |  |  |  |
+| SESS-13 | P1 | both | `/usage`: session cost (flagged as an estimate, or `unpriced` for unknown models), API time vs wall time, lin… | partial | session.usage {session_id, include_children} -> {totals, by_model, by_turn, wall_ms, api_ms, lines_added?, lines_removed?, lines_partial, children}; usage_records + usage_line_changes (0008) | internal/usage: TestUsageRecordedCostAndSessionTotals, TestLineCountsFromEdits, TestSessionUsageIncludesChildren; internal/usage: TestSessionReport, TestRuntimeReport, TestLineDelta; internal/storage/sqlite (migrations) | Daemon side: cost (priced flag; unpriced never free), API vs wall time, lines from edit_file (write_file and shell edits are flagged lines_partial, not counted), per-model input/output/cache tokens, … |
 | SESS-14 | P3 | — | Rate-limit and plan-limit display (5-hour/weekly bars, extra usage). | n.a. |  |  | Anthropic subscription feature; provider rate-limit retries are REND-17 |
 | SESS-15 | P3 | — | Usage-limit wait with automatic continuation at reset. | n.a. |  |  | Anthropic subscription feature |
 | SESS-16 | P2 | both | Worktree isolation: a session (launch `-w`, the new-session form, hub dispatch, a child agent) can get its ow… | planned |  |  |  |
@@ -490,14 +490,14 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | HEAD-04 | P1 | CLI | `stream-json` events: init (session id, model, tools, permission mode), status, hook started/response, API re… | planned |  |  |  |
 | HEAD-05 | P2 | both | Unattended permissions: in a headless run, a call needing approval is denied and reported (`permission_denial… | planned |  |  |  |
 | HEAD-06 | P2 | CLI | At exit, print mode waits for its background shells, children, monitors and loop wake-ups, with a notice afte… | planned |  |  |  |
-| HEAD-07 | P0 | both | The SDK (`pkg/client`) exposes every method and event the TUI uses, so another client can do anything the TUI… | planned |  |  |  |
+| HEAD-07 | P0 | both | The SDK (`pkg/client`) exposes every method and event the TUI uses, so another client can do anything the TUI… | partial | pkg/client: Do for every method; typed helpers (types.go, typed.go, session.go, models.go) for runtime, sessions, turns, conversation, events, permissions, workers, tools, models, usage; DecodeEvent for core and model/usage events; Envelope alias (no internal types leak); SessionStream reconnect; docs/sdk.md | pkg/client: TestTypedDecodingOfRealTraffic, TestDecodeEventTypes, TestSessionStreamSurvivesDaemonRestart, TestSessionStreamReconnectsResubscribesAndBackfills, TestRequestTimeoutBoundsCalls, TestTypedHelpersOnStub | Typed coverage for the core and models/usage areas; other areas add their own helpers (e.g. pkg/client/workspace.go). Every method stays reachable through Do, and unknown event types decode as raw JS… |
 | HEAD-08 | P2 | CLI | `sxh doctor` checks the daemon, versions, config and terminal (CMD-43). | planned |  |  |  |
 | HEAD-09 | P3 | CLI | Update, install, auth and purge subcommands. | planned |  |  |  |
 | HEAD-10 | P3 | CLI | Shell completions for the CLI. | planned |  |  |  |
 | HEAD-11 | P3 | CLI | `--debug [filter]` and `--debug-file <path>` write a debug log, never to the TUI's terminal. | planned |  |  |  |
-| HEAD-12 | P0 | daemon | Several model providers (Anthropic API, OpenAI-compatible endpoints, gateways) are configured in the daemon. … | planned |  |  |  |
-| HEAD-13 | P2 | daemon | Model aliases, a plan/execute model split (the `opusplan` analogue) and a fallback model on overload, as daem… | planned |  |  |  |
-| HEAD-14 | P1 | both | Effort levels per session and per turn (CMD-07); the `ultrathink` keyword in a prompt raises effort for that … | planned |  |  |  |
+| HEAD-12 | P0 | daemon | Several model providers (Anthropic API, OpenAI-compatible endpoints, gateways) are configured in the daemon. … | done | providers.registry.<name> {type, base_url, api_key_env, model, models[], discover_models, effort_map, fallback_model}; model.list providers; session.configure provider + model | internal/usage: TestModelListFromConfig, TestModelListFromDiscovery, TestConfigureValidation, TestLiveDaemonTurnUsageAndModels (opt-in, run against the local gateway); internal/providers/openai: TestLiveOpenAIStreamingToolCallsAndUsage (opt-in) | Anthropic and OpenAI-compatible providers configured in the daemon; keys only from environment variables; no account login. provider/model input is split by the client when the prefix is a listed pro… |
+| HEAD-13 | P2 | daemon | Model aliases, a plan/execute model split (the `opusplan` analogue) and a fallback model on overload, as daem… | partial | models[].aliases; providers.registry.<name>.fallback_model; providers.WithFallback; durable model.fallback {turn_id, iteration, from, to, reason, error_kind} | internal/usage: TestEffortAndAliasReachTheProvider, TestFallbackModelOnOverload, TestOverloadWithoutFallbackFailsTurn; internal/providers: TestWithFallbackSwitchesAfterRepeatedOverload, TestWithFallbackCountsStreamOverloadsAndIgnoresOtherErrors, TestWithFallbackSuccessResetsCount | Aliases and overload fallback done (switch after 2 consecutive overloads, for the rest of the turn; usage is attributed to the fallback model). Gap: plan/execute model split (opusplan analogue) not i… |
+| HEAD-14 | P1 | both | Effort levels per session and per turn (CMD-07); the `ultrathink` keyword in a prompt raises effort for that … | partial | session.configure effort; turn.submit {effort} (turn metadata effort, every call of the turn); effort mapping in the openai and anthropic adapters | internal/usage: TestEffortAndAliasReachTheProvider, TestConfigureValidation; internal/providers/openai: TestOpenAIEffortMapOverride, TestLiveOpenAIEffortLevels (opt-in); internal/providers/anthropic: TestAnthropicAdaptiveEffortMapping, TestAnthropicBudgetEffortMapping | Daemon side done for per-session and per-turn effort. The ultrathink keyword is mapped to effort max by the TUI (TUI side pending). Levels: see CMD-07 limit. |
 | HEAD-15 | P3 | — | Fast mode. | n.a. |  |  | Anthropic pricing/serving mode |
 | HEAD-16 | P3 | — | Advisor (a second model reviewing). | n.a. |  |  | Anthropic product feature |
 | HEAD-17 | P3 | — | PR and CI integration (`/autofix-pr`, GitHub app, Slack app). | n.a. |  |  | Anthropic cloud and app integrations |

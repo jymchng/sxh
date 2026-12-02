@@ -29,6 +29,12 @@ type Options struct {
 	// ErrStreamOverflow (resume with replay from its Cursor). Zero selects
 	// DefaultMaxPendingEvents.
 	MaxPendingEvents int
+	// RequestTimeout, when positive, is the deadline applied to every
+	// call whose context has none (Do and every typed helper). A call
+	// that exceeds it returns context.DeadlineExceeded; the connection
+	// stays usable and a late response is discarded. Zero keeps calls
+	// bounded only by their context.
+	RequestTimeout time.Duration
 }
 
 // ErrClosed is returned after the client is closed. Errors caused by a
@@ -257,6 +263,13 @@ func (c *Client) Do(ctx context.Context, method string, params any, result any) 
 	if c.closed.Load() {
 		return c.errOrClosed()
 	}
+	if c.opts.RequestTimeout > 0 {
+		if _, has := ctx.Deadline(); !has {
+			var cancel context.CancelFunc
+			ctx, cancel = context.WithTimeout(ctx, c.opts.RequestTimeout)
+			defer cancel()
+		}
+	}
 	paramsRaw, err := json.Marshal(params)
 	if err != nil {
 		return fmt.Errorf("client: encode params: %w", err)
@@ -277,6 +290,9 @@ func (c *Client) Do(ctx context.Context, method string, params any, result any) 
 		return c.doHTTP(ctx, method, paramsRaw, result)
 	}
 
+	if err := ctx.Err(); err != nil {
+		return err // do not send a request nobody will wait for
+	}
 	ch := make(chan json.RawMessage, 1)
 	c.mu.Lock()
 	if c.closed.Load() {

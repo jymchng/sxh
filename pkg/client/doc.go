@@ -25,36 +25,51 @@
 // # Calling methods
 //
 // [Client.Do] performs any protocol method with JSON-encoded params and
-// decodes the result into a Go value. The typed helpers [Client.Health],
+// decodes the result into a Go value. Typed helpers return the structs of
+// types.go, typed.go, session.go and models.go: for example
+// [Client.SessionCreateWith], [Client.Attach], [Client.TurnSubmitWith],
+// [Client.TurnGet], [Client.ConversationHistory], [Client.EventsReplay],
+// [Client.PermissionDecide], [Client.Capabilities], [Client.ModelList] and
+// [Client.SessionUsage]. The older helpers [Client.Health],
 // [Client.SessionCreate], [Client.SessionAttach], [Client.TurnSubmit],
-// [Client.TurnCancel], [Client.Approve] and [Client.Deny] cover the common
-// flow and return the decoded result as a generic map; use Do with your own
-// struct for the rest of the protocol. A typical session lifecycle is:
-// create a session, attach with a role (controller to submit turns,
-// approver to resolve approvals), submit a turn, and follow the session's
-// events until the turn reaches a terminal event.
+// [Client.TurnCancel], [Client.Approve] and [Client.Deny] keep returning
+// generic maps. [Options].RequestTimeout bounds every call whose context
+// has no deadline.
 //
 // # Events
 //
 // [Client.Subscribe] starts an [EventStream] from a cursor (the last
 // durable sequence the caller has already seen, 0 for everything). The
-// daemon replays events after the cursor and then streams live ones
-// without losing or duplicating durable events at the handoff. Read events
-// with [EventStream.Next] (or the exported channel C), track progress with
-// [EventStream.Cursor], and stop with [EventStream.Unsubscribe].
-// Durable envelopes have strictly increasing per-session Sequence;
-// ephemeral ones (message deltas, tool output) have Sequence zero and are
-// best effort. If the local buffer overflows, further events are dropped
-// from the stream; detect the jump in Sequence and backfill with
-// [Client.Do] on events.replay from the last cursor.
+// daemon replays events after the cursor and then streams live ones.
+// Durable events reach the stream in sequence order without loss or
+// duplicates: duplicates are dropped, gaps are backfilled through
+// events.replay, and a failed server subscription is resumed from the
+// cursor. Read events with [EventStream.Next] (or the channel C), track
+// progress with [EventStream.Cursor], and stop with
+// [EventStream.Unsubscribe]. Ephemeral envelopes (message deltas, tool
+// output) have Sequence zero and may be dropped under pressure. A stream
+// that cannot continue ends with a [*StreamClosedError] naming the cursor
+// to resume from. [DecodeEvent] turns an [Envelope] into its typed payload
+// (for example [*TurnEvent], [*UsageRecordedEvent]).
+//
+// # Reconnecting
+//
+// [OpenSessionStream] follows one session across connection losses and
+// daemon restarts when SessionStreamOptions.Reconnect is set: it redials
+// with Dial (paced by [Backoff]), re-attaches with the same ClientID and
+// role, resubscribes from the last delivered durable sequence and emits
+// the synthetic events client.disconnected, client.reconnected and
+// client.backfilled. It is opt-in; a plain [Client] never reconnects.
 //
 // # Errors
 //
 // Protocol failures are returned as [*RPCError], carrying the JSON-RPC code
 // (for example not found, conflict, denied, unauthorized; see
-// docs/protocol.md); use [errors.As] or [IsNotFound]. After [Client.Close],
-// or once the connection drops, calls fail with [ErrClosed]. Transport and
-// decoding failures are returned wrapped with a "client:" prefix.
+// docs/protocol.md); use [errors.As] or [IsNotFound]. After [Client.Close]
+// calls fail with [ErrClosed]; once the connection drops they fail with an
+// error matching both [ErrConnectionLost] and [ErrClosed], and
+// [Client.Done] is closed. Transport and decoding failures are returned
+// wrapped with a "client:" prefix.
 //
 // # Concurrency
 //
@@ -67,8 +82,9 @@
 //
 // # Compatibility
 //
-// The client does not interpret the typed DTOs of the protocol; helper
-// results are plain maps, and [EventStream] yields the daemon's event
-// envelope (id, type, version, session_id, sequence, occurred_at,
-// correlation, causation, payload).
+// The SDK exposes only its own types; [Envelope] is an alias of the
+// daemon's envelope type so code written against earlier versions keeps
+// compiling. Decoding is tolerant: unknown result fields and unknown event
+// types (area events newer than this SDK) are ignored or returned raw.
+// See docs/sdk.md for a guided tour.
 package client

@@ -148,26 +148,39 @@ func (AgentRepo) RunningCountTx(ctx context.Context, r Runner, parentSessionID s
 	return n, nil
 }
 
-// UsageTotals is the sum of the usage.recorded events of one session.
-type UsageTotals struct {
+// RunUsage is the sum of the durable usage.recorded events of a session
+// or turn. Cost covers the calls the usage module priced
+// (payload priced=true, cost_micro_usd); UnpricedCalls counts the rest.
+type RunUsage struct {
 	InputTokens      int64
 	OutputTokens     int64
 	CacheReadTokens  int64
 	CacheWriteTokens int64
 	ModelCalls       int64
+	CostMicroUSD     int64
+	UnpricedCalls    int64
+}
+
+// runUsageSums are the aggregate columns scanned by scanRunUsage.
+const runUsageSums = `COALESCE(SUM(json_extract(payload,'$.input_tokens')),0),
+		COALESCE(SUM(json_extract(payload,'$.output_tokens')),0),
+		COALESCE(SUM(json_extract(payload,'$.cache_read_tokens')),0),
+		COALESCE(SUM(json_extract(payload,'$.cache_write_tokens')),0),
+		COUNT(*),
+		COALESCE(SUM(CASE WHEN json_extract(payload,'$.priced') THEN json_extract(payload,'$.cost_micro_usd') ELSE 0 END),0),
+		COALESCE(SUM(CASE WHEN json_extract(payload,'$.priced') THEN 0 ELSE 1 END),0)`
+
+func (u *RunUsage) dest() []any {
+	return []any{&u.InputTokens, &u.OutputTokens, &u.CacheReadTokens, &u.CacheWriteTokens, &u.ModelCalls,
+		&u.CostMicroUSD, &u.UnpricedCalls}
 }
 
 // UsageBySessionTx sums the durable usage.recorded events per session.
 // Sessions without any such event are absent from the map (usage is
 // never reported as zero when unknown). An empty ids slice means every
 // session.
-func (AgentRepo) UsageBySessionTx(ctx context.Context, r Runner, ids []string) (map[string]UsageTotals, error) {
-	q := `SELECT session_id,
-		COALESCE(SUM(json_extract(payload,'$.input_tokens')),0),
-		COALESCE(SUM(json_extract(payload,'$.output_tokens')),0),
-		COALESCE(SUM(json_extract(payload,'$.cache_read_tokens')),0),
-		COALESCE(SUM(json_extract(payload,'$.cache_write_tokens')),0),
-		COUNT(*)
+func (AgentRepo) UsageBySessionTx(ctx context.Context, r Runner, ids []string) (map[string]RunUsage, error) {
+	q := `SELECT session_id, ` + runUsageSums + `
 		FROM events WHERE type='usage.recorded'`
 	var args []any
 	if len(ids) > 0 {
@@ -182,11 +195,11 @@ func (AgentRepo) UsageBySessionTx(ctx context.Context, r Runner, ids []string) (
 		return nil, fmt.Errorf("sqlite: usage by session: %w", err)
 	}
 	defer rows.Close()
-	out := map[string]UsageTotals{}
+	out := map[string]RunUsage{}
 	for rows.Next() {
 		var id string
-		var u UsageTotals
-		if err := rows.Scan(&id, &u.InputTokens, &u.OutputTokens, &u.CacheReadTokens, &u.CacheWriteTokens, &u.ModelCalls); err != nil {
+		var u RunUsage
+		if err := rows.Scan(append([]any{&id}, u.dest()...)...); err != nil {
 			return nil, err
 		}
 		out[id] = u
@@ -196,16 +209,11 @@ func (AgentRepo) UsageBySessionTx(ctx context.Context, r Runner, ids []string) (
 
 // UsageByTurnTx sums the usage.recorded events of one turn (ok=false
 // when there are none).
-func (AgentRepo) UsageByTurnTx(ctx context.Context, r Runner, sessionID, turnID string) (UsageTotals, bool, error) {
-	var u UsageTotals
-	err := r.QueryRowContext(ctx, `SELECT
-		COALESCE(SUM(json_extract(payload,'$.input_tokens')),0),
-		COALESCE(SUM(json_extract(payload,'$.output_tokens')),0),
-		COALESCE(SUM(json_extract(payload,'$.cache_read_tokens')),0),
-		COALESCE(SUM(json_extract(payload,'$.cache_write_tokens')),0),
-		COUNT(*)
+func (AgentRepo) UsageByTurnTx(ctx context.Context, r Runner, sessionID, turnID string) (RunUsage, bool, error) {
+	var u RunUsage
+	err := r.QueryRowContext(ctx, `SELECT `+runUsageSums+`
 		FROM events WHERE session_id=? AND type='usage.recorded' AND json_extract(payload,'$.turn_id')=?`,
-		sessionID, turnID).Scan(&u.InputTokens, &u.OutputTokens, &u.CacheReadTokens, &u.CacheWriteTokens, &u.ModelCalls)
+		sessionID, turnID).Scan(u.dest()...)
 	if err != nil {
 		return u, false, fmt.Errorf("sqlite: usage by turn: %w", err)
 	}

@@ -29,6 +29,10 @@ type Usage struct {
 	CacheReadTokens  int64 `json:"cache_read_tokens"`
 	CacheWriteTokens int64 `json:"cache_write_tokens"`
 	ModelCalls       int64 `json:"model_calls"`
+	// CostMicroUSD sums the calls the usage module priced; UnpricedCalls
+	// counts the calls without a price (their cost is unknown, not 0).
+	CostMicroUSD  int64 `json:"cost_micro_usd"`
+	UnpricedCalls int64 `json:"unpriced_calls"`
 }
 
 // Add accumulates o into u.
@@ -38,6 +42,8 @@ func (u *Usage) Add(o Usage) {
 	u.CacheReadTokens += o.CacheReadTokens
 	u.CacheWriteTokens += o.CacheWriteTokens
 	u.ModelCalls += o.ModelCalls
+	u.CostMicroUSD += o.CostMicroUSD
+	u.UnpricedCalls += o.UnpricedCalls
 }
 
 // Total returns input + output tokens.

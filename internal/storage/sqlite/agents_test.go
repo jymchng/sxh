@@ -108,7 +108,7 @@ func TestAgentRepoAggregates(t *testing.T) {
 	ev := func(id, sess, typ string, seq int64, at int64, payload string) {
 		exec(`INSERT INTO events (id, session_id, type, sequence, occurred_at, payload) VALUES(?,?,?,?,?,?)`, id, sess, typ, seq, at, payload)
 	}
-	ev("evt_1", a.ID, "usage.recorded", 1, 100, `{"input_tokens":10,"output_tokens":2,"cache_read_tokens":4,"cache_write_tokens":1}`)
+	ev("evt_1", a.ID, "usage.recorded", 1, 100, `{"input_tokens":10,"output_tokens":2,"cache_read_tokens":4,"cache_write_tokens":1,"priced":true,"cost_micro_usd":250}`)
 	ev("evt_2", a.ID, "usage.recorded", 2, 200, `{"input_tokens":5,"output_tokens":3}`)
 	ev("evt_3", a.ID, "turn.completed", 3, 300, `{}`)
 	ev("evt_4", b.ID, "usage.recorded", 1, 150, `{"input_tokens":7,"output_tokens":1}`)
@@ -117,7 +117,8 @@ func TestAgentRepoAggregates(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if u := usage[a.ID]; u.InputTokens != 15 || u.OutputTokens != 5 || u.CacheReadTokens != 4 || u.CacheWriteTokens != 1 || u.ModelCalls != 2 {
+	if u := usage[a.ID]; u.InputTokens != 15 || u.OutputTokens != 5 || u.CacheReadTokens != 4 || u.CacheWriteTokens != 1 || u.ModelCalls != 2 ||
+		u.CostMicroUSD != 250 || u.UnpricedCalls != 1 {
 		t.Fatalf("usage a: %+v", u)
 	}
 	if _, ok := usage[c.ID]; ok {

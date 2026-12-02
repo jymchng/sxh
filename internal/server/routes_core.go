@@ -253,6 +253,9 @@ func coreRoutes(s *Server) []RouteSpec {
 				Input          string `json:"input"`
 				IdempotencyKey string `json:"idempotency_key"`
 				Queue          bool   `json:"queue"`
+				// Effort overrides the session effort for this turn only
+				// (turn metadata "effort"; docs/protocol/models.md).
+				Effort string `json:"effort"`
 			}
 			if err := json.Unmarshal(params, &p); err != nil {
 				return nil, jsonrpc.InvalidParams(err.Error())
@@ -260,9 +263,16 @@ func coreRoutes(s *Server) []RouteSpec {
 			if strings.TrimSpace(p.Input) == "" {
 				return nil, jsonrpc.InvalidParams("input is required")
 			}
+			var meta map[string]string
+			if p.Effort != "" {
+				if !slices.Contains(app.EffortLevels(), p.Effort) {
+					return nil, jsonrpc.InvalidParams(fmt.Sprintf("unknown effort %q (accepted: %s)", p.Effort, strings.Join(app.EffortLevels(), "|")))
+				}
+				meta = map[string]string{"effort": p.Effort}
+			}
 			tr, err := app.TurnSubmitWith(ctx, application.SubmitOptions{
 				SessionID: p.SessionID, Input: p.Input, IdempotencyKey: p.IdempotencyKey,
-				Queue: p.Queue, Source: application.SourceUser,
+				Queue: p.Queue, Source: application.SourceUser, Meta: meta,
 			})
 			if err != nil {
 				return nil, appErr(err)

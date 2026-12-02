@@ -25,7 +25,7 @@ type hubData struct {
 	queuedTurns  map[string]int
 	queuedMsgs   map[string]int
 	interactions map[string]int
-	usage        map[string]sqlite.UsageTotals
+	usage        map[string]sqlite.RunUsage
 	lastEvent    map[string]time.Time
 	runs         map[string]*sqlite.SubagentRun
 	approvals    map[string]int
