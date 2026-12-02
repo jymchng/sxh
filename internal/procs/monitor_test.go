@@ -271,6 +271,13 @@ func TestMonitorScriptFailed(t *testing.T) {
 	if !strings.Contains(in, "partial") || !strings.Contains(in, "the script failed (exit 7)") || !strings.Contains(in, "stderr") {
 		t.Fatalf("failure input:\n%s", in)
 	}
+	// Only stdout feeds the monitor; stderr is kept in the log (BG-14).
+	if strings.Contains(in, "boom") {
+		t.Fatalf("a stderr line reached the agent:\n%s", in)
+	}
+	if chunk, _, err := h.m.Logs(context.Background(), done.ProcessID, LogsRequest{}); err != nil || !strings.Contains(string(chunk.Chunk), "boom") {
+		t.Fatalf("stderr missing from the log: %q %v", chunk.Chunk, err)
+	}
 	if ended := h.store.eventsOf(EventMonitorEnded); len(ended) != 1 || ended[0].Payload["exit_code"] != 7 {
 		t.Fatalf("monitor.ended: %v", ended)
 	}
