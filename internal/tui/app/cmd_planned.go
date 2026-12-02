@@ -21,10 +21,6 @@ func init() {
 		{Name: "todos", Description: "Show the todo list", Gate: "todos"},
 		{Name: "diff", Description: "Show uncommitted changes", Gate: "workspace_git"},
 		{Name: "memory", Description: "Edit memory files", Gate: "memory"},
-		{Name: "mcp", Description: "Manage MCP servers", Gate: "mcp"},
-		{Name: "hooks", Description: "Show configured hooks", Gate: "hooks"},
-		{Name: "config", Aliases: []string{"settings"}, Description: "Open settings", Requires: "coming soon"},
-		{Name: "theme", Description: "Change the colour theme", Requires: "coming soon"},
 		{Name: "keybindings", Description: "Open the keybindings file", Requires: "coming soon"},
 		{Name: "approvals", Description: "Show pending approvals", Requires: "coming soon"},
 	}

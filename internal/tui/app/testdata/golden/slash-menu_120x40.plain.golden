@@ -26,15 +26,15 @@
 
 
 
+
+
 ───────────────────────────────────────────────────────────────────────────────────────────────────────────── calc-mod ─
 ❯ /c
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 ❯ /clear                             Start a new session in this workspace; the old one keeps running in sxhd
   /compact                           Free up context by summarising the conversation so far (needs sxhd compaction supp…
-  /config                            Open settings (coming soon)
   /context                           Show context usage (needs sxhd context support)
   /copy                              Copy the last reply to the clipboard (coming soon)
   /resume                            Resume another session (picker without an argument) (needs sxhd session_list suppo…
   /rewind                            Restore the conversation and files to an earlier point (needs sxhd rewind support)
   /branch                            Copy this conversation into a new session and switch to it (needs sxhd fork suppor…
-  /mcp                               Manage MCP servers (needs sxhd mcp support)
