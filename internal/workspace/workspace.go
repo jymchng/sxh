@@ -1,8 +1,3 @@
-// Package workspace provides session workspaces: a root directory with
-// enforced path containment for every file and process operation. All
-// filesystem tools and the shell confinement go through this package; an
-// escaping path (absolute outside root, "..", or symlink escape) is
-// rejected before it can do damage.
 package workspace
 
 import (

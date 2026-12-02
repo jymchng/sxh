@@ -1,7 +1,3 @@
-// Package store defines the durable event store contract used by replay
-// and subscription code. The SQLite implementation lives in
-// internal/storage/sqlite; sequence allocation and transactional append
-// with the outbox belong to that implementation.
 package store
 
 import (

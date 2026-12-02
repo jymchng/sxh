@@ -1,8 +1,3 @@
-// Package providers defines the provider-neutral model API used by the
-// agent runtime. Provider-specific SDKs stay isolated behind adapters
-// (openai, anthropic, fake); no provider-specific type ever reaches the
-// domain or the protocol. All adapters support streaming, tool calls,
-// usage reporting, error normalisation, timeout handling and cancellation.
 package providers
 
 import (

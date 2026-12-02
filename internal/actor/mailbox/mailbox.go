@@ -1,25 +1,3 @@
-// Package mailbox implements the bounded, policy-controlled actor mailbox.
-//
-// Semantics (normative):
-//   - Accepted messages are delivered FIFO (single slice deque under one
-//     mutex; there is no reordering anywhere in the enqueue/wait path).
-//   - Enqueue is context-aware; the Block policy waits for capacity or
-//     context cancellation, the Fail policy returns ErrFull immediately,
-//     and the Drop policy discards the incoming message (counted, with an
-//     optional hook) and reports success.
-//   - Close is deterministic: no new messages are accepted, blocked
-//     producers are released with ErrClosed, queued messages remain
-//     drainable until the mailbox is empty, and blocked consumers are
-//     released. Concurrent senders observe ErrClosed without panics.
-//   - No unbounded internal buffering exists anywhere in this package.
-//
-// Implementation note: a bare buffered channel cannot satisfy "Close
-// releases blocked producers" (a send on a closed channel panics, and a
-// producer parked on a full channel is only released by a consumer). The
-// mailbox therefore uses a mutex + condition-variable deque. Context
-// cancellation uses a transient watcher goroutine that broadcasts the
-// condition; the watcher lives only as long as the blocked wait itself,
-// so no per-message goroutines and no leaks are introduced.
 package mailbox
 
 import (
@@ -51,6 +29,7 @@ const (
 	PolicyDrop
 )
 
+// String returns the configuration name of the policy ("block", "fail", "drop").
 func (p Policy) String() string {
 	switch p {
 	case PolicyBlock:

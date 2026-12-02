@@ -1,21 +1,3 @@
-// Package replay implements the race-free replay-to-live handoff.
-//
-// Required sequence (normative, from the PRD):
-//  1. register the live subscription;
-//  2. capture the durable event high-water mark;
-//  3. replay events after the client's requested cursor up to the
-//     high-water mark;
-//  4. deliver live durable events beyond the high-water mark.
-//
-// Because the live subscription is registered BEFORE the high-water mark
-// is read, every durable event committed after the read is already flowing
-// into the subscription buffer, and every event committed before the read
-// is included in the replay set. Duplicates across the two phases are
-// eliminated by tracking the last emitted sequence; the subscriber never
-// misses an event and never receives one twice without detection. If the
-// subscriber buffer overflows while the client is still replaying, the gap
-// is detectable: Next returns ErrGap with the expected and observed
-// sequences so the client can reconnect with a fresh cursor.
 package replay
 
 import (
@@ -33,6 +15,7 @@ type ErrGap struct {
 	Got      int64 // sequence actually observed
 }
 
+// Error describes the missed sequence range.
 func (e ErrGap) Error() string {
 	return fmt.Sprintf("replay: sequence gap: expected %d, got %d", e.Expected, e.Got)
 }

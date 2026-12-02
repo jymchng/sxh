@@ -32,8 +32,10 @@ These rules apply to every human or AI contributor, including subagents.
 
 ### Implementation agents
 
-- Implementation subagents run on the **Fable** model. Research and
-  review agents are not bound by this rule.
+- Implementation subagents run on the **Fable** model; when Fable is
+  rate-limited they are relaunched on **Opus 5.5** (owner instruction,
+  2026-12-02), taking over the stopped agent's worktree and branch.
+  Research and review agents are not bound by this rule.
 - Every implementation brief includes the git rules above and the
   acceptance checks below.
 
