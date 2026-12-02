@@ -29,7 +29,7 @@ type modelList struct {
 	Providers    []struct {
 		Name string `json:"name"`
 	} `json:"providers"`
-	Session      *struct {
+	Session *struct {
 		Provider string `json:"provider"`
 		Model    string `json:"model"`
 		Effort   string `json:"effort"`
