@@ -1,6 +1,3 @@
-// Package application assembles the sxh daemon: the control-plane services
-// (sessions, turns, approvals), the event service (durable publication,
-// ephemeral signals), the session actors and the recovery procedure.
 package application
 
 import (

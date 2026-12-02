@@ -1,7 +1,3 @@
-// Package workers implements the execution-plane worker layer: fenced
-// leases, embedded workers and job supervision. Every authoritative write
-// performed by a worker must pass the fencing check (Validate); expired or
-// superseded workers can never mutate durable state.
 package workers
 
 import (

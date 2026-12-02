@@ -1,8 +1,3 @@
-// Package agent implements the agent execution loop: context assembly,
-// provider streaming, tool-call orchestration with permission gating,
-// checkpointing and durable lifecycle events. The loop is cancellable at
-// every stage and never blocks an actor: it runs on its own goroutine
-// inside a supervised worker.
 package agent
 
 import (

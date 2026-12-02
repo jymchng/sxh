@@ -1,6 +1,3 @@
-// Package config defines the explicit, typed sxh configuration: defaults,
-// file loading (JSON), environment overrides and validation. Precedence is
-// defaults < file < environment < programmatic overrides.
 package config
 
 import (
