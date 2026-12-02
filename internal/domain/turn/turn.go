@@ -1,6 +1,3 @@
-// Package turn defines the turn aggregate: one user request plus the
-// complete execution that results from it, governed by an explicit
-// lifecycle state machine. Turns belong to exactly one session.
 package turn
 
 import (

@@ -1,13 +1,3 @@
-// Package sqlite implements the sxh durable control plane on SQLite via
-// the pure-Go modernc.org/sqlite driver. Foreign keys, WAL journaling and
-// busy timeouts are configured per connection through DSN pragmas so every
-// pooled connection is correctly initialised.
-//
-// Transaction discipline (normative): a domain state transition and its
-// durable event (plus outbox entry) commit atomically inside WithTx.
-// Repositories accept a Runner (either the pool or the transaction); no
-// package outside this one touches database internals. Transactions are
-// never held open across network calls or tool execution.
 package sqlite
 
 import (

@@ -1,9 +1,3 @@
-// Package dispatcher publishes pending outbox entries to the live
-// subscription bus and marks them delivered. The durable event log remains
-// authoritative even if live delivery fails: entries that cannot be
-// delivered are retried with exponential backoff, and after MaxAttempts
-// they move to the dead state (terminal-failure visibility) without ever
-// being removed from the log.
 package dispatcher
 
 import (
