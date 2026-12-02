@@ -59,4 +59,6 @@ These rules apply to every human or AI contributor, including subagents.
   model `gpt-6-luna` (any dummy API key). End-to-end terminal tests use **tmux**
   as a first-class backend (`make tui-e2e-tmux`), with
   `tmux -S <short private socket path>` (`tmux -L` fails on this machine);
-  a `creack/pty` + `x/vt` backend runs the same scenarios faster.
+  a `creack/pty` + `x/vt` backend runs the same scenarios faster and is
+  the guarantee when tmux is missing: tmux scenarios skip cleanly (or fail
+  only when `SXH_E2E_REQUIRE_TMUX=1`), and the TUI never depends on tmux.
