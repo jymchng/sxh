@@ -54,7 +54,7 @@ type Command struct {
 	// Gate names the daemon feature gate the command needs ("" = none).
 	Gate string
 	// Requires explains the missing capability in the unavailable reason,
-	// e.g. "needs sxhd support (session.configure)". Defaults to the gate.
+	// e.g. "coming soon". Defaults to "needs sxhd <gate> support".
 	Requires string
 	// Planned marks a command registered ahead of its implementation:
 	// listed dimmed with Requires as the reason, never runnable.
@@ -133,7 +133,7 @@ func All() []*Command {
 func Availability(c *Command, gate func(string) bool) string {
 	req := c.Requires
 	if req == "" && c.Gate != "" {
-		req = "needs sxhd support (" + c.Gate + ")"
+		req = "needs sxhd " + c.Gate + " support"
 	}
 	if c.Planned {
 		if req == "" {

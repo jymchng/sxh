@@ -31,7 +31,7 @@ func TestLookupByNameAndAlias(t *testing.T) {
 func TestAvailability(t *testing.T) {
 	register(t)
 	model, _ := Lookup("model")
-	if got := Availability(model, nil); got != "needs sxhd support (model_switch)" {
+	if got := Availability(model, nil); got != "needs sxhd model_switch support" {
 		t.Fatalf("closed gate: %q", got)
 	}
 	if got := Availability(model, func(g string) bool { return g == "model_switch" }); got != "" {

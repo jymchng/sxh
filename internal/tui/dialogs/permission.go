@@ -252,18 +252,18 @@ func (p *Permission) View(env Env, w, h int) []string {
 	}
 	sp := describe(a, args)
 
-	var body []string
+	var head, subj, body []string
 	title := sp.title
-	body = append(body, " "+th.RenderMerged(term.Truncate(title, w-2), theme.Suggestion, theme.TextStrong))
+	head = append(head, " "+th.RenderMerged(term.Truncate(title, w-2), theme.Suggestion, theme.TextStrong))
 	if a.Summary != "" {
-		body = append(body, Indent(term.Sanitize(a.Summary, term.Prose), w, 1)...)
+		head = append(head, Indent(term.Sanitize(a.Summary, term.Prose), w, 1)...)
 	}
-	body = append(body, Dashed(env, w))
+	head = append(head, Dashed(env, w))
 	hidden := term.HiddenChars(sp.subject)
 	subject := term.Sanitize(sp.subject, term.Subject)
 	switch sp.kind {
 	case "diff":
-		body = append(body, sp.render(th, w)...)
+		subj = sp.render(th, w)
 	default:
 		lines := strings.Split(subject, "\n")
 		gutter := ""
@@ -279,11 +279,11 @@ func (p *Permission) View(env Env, w, h int) []string {
 		const maxLines = 12
 		for i, l := range lines {
 			if i == maxLines {
-				body = append(body, " "+th.Render(theme.Subtle, fmt.Sprintf("… +%d lines", len(lines)-maxLines)))
+				subj = append(subj, " "+th.Render(theme.Subtle, fmt.Sprintf("… +%d lines", len(lines)-maxLines)))
 				break
 			}
 			for _, wl := range term.Wrap(l, max1(w-1-term.Width(gutter))) {
-				body = append(body, " "+gutter+highlightEscapes(th, wl))
+				subj = append(subj, " "+gutter+highlightEscapes(th, wl))
 			}
 		}
 	}
@@ -311,12 +311,14 @@ func (p *Permission) View(env Env, w, h int) []string {
 			reason += " · " + exp
 		}
 	}
+	var extra []string // dropped first when the pane does not fit
 	if reason != "" {
-		body = append(body, Indent(reason, w, 1)...)
+		extra = append(extra, Indent(reason, w, 1)...)
 	}
-	body = append(body, "")
-	body = append(body, Indent(sp.question, w, 1)...)
-	body = append(body, p.sel.View(th, g, w)...)
+	extra = append(extra, "")
+	var ask []string
+	ask = append(ask, Indent(sp.question, w, 1)...)
+	ask = append(ask, p.sel.View(th, g, w)...)
 
 	hint := "Esc to cancel · Tab to amend"
 	switch {
@@ -334,7 +336,27 @@ func (p *Permission) View(env Env, w, h int) []string {
 		hint = "Enter to send · Esc to go back"
 	}
 	f := Frame{RuleTok: theme.Suggestion, Margin: 1, Hint: hint}
-	return f.Render(env, body, w, h)
+	// When the pane does not fit, the subject shrinks first, then the
+	// reason and spacing go, so the question and the options stay visible.
+	fixed := f.Height(0) + len(head) + len(body) + len(ask)
+	if h > 0 && fixed+len(extra)+len(subj) > h {
+		if fixed+len(extra)+min(len(subj), 2) > h {
+			extra = nil
+		}
+		if room := h - fixed - len(extra); len(subj) > room {
+			if room <= 1 {
+				subj = subj[:1]
+			} else {
+				keep := room - 1
+				subj = append(subj[:keep:keep], " "+th.Render(theme.Subtle, fmt.Sprintf("… +%d lines", len(subj)-keep)))
+			}
+		}
+	}
+	var all []string
+	for _, part := range [][]string{head, subj, body, extra, ask} {
+		all = append(all, part...)
+	}
+	return f.Render(env, all, w, h)
 }
 
 func max1(n int) int {

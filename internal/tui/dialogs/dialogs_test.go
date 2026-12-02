@@ -223,6 +223,21 @@ func TestPermissionEditDiffAndNarrowWidths(t *testing.T) {
 	}
 }
 
+// In a short terminal the subject shrinks so the options stay visible.
+func TestPermissionShortPaneKeepsOptions(t *testing.T) {
+	cmd := strings.Repeat("echo step; ", 30)
+	s := session(t, "execute_shell", map[string]any{"command": cmd}, nil)
+	e := env(s)
+	p := NewPermission(e, s.Approval("ap-1"), PermissionOptions{CanApprove: true})
+	for h := 10; h <= 16; h++ {
+		lines := p.View(e, 40, h)
+		got := plain(lines)
+		if len(lines) > h || !strings.Contains(got, "❯ 1. Yes") || !strings.Contains(got, "2. No") || !strings.Contains(got, "Esc to cancel") {
+			t.Fatalf("h=%d (%d lines):\n%s", h, len(lines), got)
+		}
+	}
+}
+
 func TestPermissionObserverIsInert(t *testing.T) {
 	s := session(t, "execute_shell", map[string]any{"command": "ls"}, nil)
 	e := env(s)
