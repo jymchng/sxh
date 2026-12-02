@@ -54,7 +54,44 @@ type CallState struct {
 	TurnInfo
 	Provider providers.Provider
 	Request  *providers.Request
+	// ReloadHistory, when set by a BeforeModelCall hook, makes the loop
+	// rebuild its running message list from the durable conversation
+	// (through HistoryViews and ItemMappers) and replace Request.Messages
+	// with it before the call. Compaction uses it: after the hook stored a
+	// compaction item the model must see the compacted history.
+	ReloadHistory bool
 }
+
+// Section is a labelled system-prompt section. Kind attributes the text
+// in context accounting (session.context): "instructions" and "memory"
+// have their own rows, any other kind is counted under "system".
+type Section struct {
+	Kind  string
+	Build ContextBuilder
+}
+
+// HistoryView filters or reorders the stored conversation items before
+// they are mapped to provider messages (rewind hides items, compaction
+// replaces ranges with their summary). It must not modify the items.
+type HistoryView func(ctx context.Context, sessionID string, items []conversation.Item) ([]conversation.Item, error)
+
+// RoundBoundaryHook runs at a tool-round boundary: before a provider call,
+// after every tool result of the previous iteration was stored (for
+// Iteration 1: after the turn's user message). The messages it returns
+// are appended to the loop's running message list and to the outgoing
+// request, and stay there for the rest of the turn.
+//
+// A hook MUST persist what it injects as conversation items (with an
+// ItemMapper for its item type when it is not a built-in one) before
+// returning: after a compaction or a history reload the loop rebuilds its
+// messages from the durable items, and only persisted input survives.
+// An error aborts the turn.
+type RoundBoundaryHook func(ctx context.Context, cs *CallState) ([]providers.Message, error)
+
+// ToolEventHook observes the ephemeral events tools publish through
+// tools.CallContext.Emit (tool.output, ...). The payload carries turn_id,
+// call_id and tool. It runs on the tool's goroutine: keep it fast.
+type ToolEventHook func(sessionID, eventType string, payload map[string]any)
 
 // ModelResult describes a completed model call.
 type ModelResult struct {
@@ -111,7 +148,17 @@ type ItemMapper func(it conversation.Item) (msgs []providers.Message, ok bool)
 type Hooks struct {
 	// ContextBuilders append system-prompt sections before every call.
 	ContextBuilders []ContextBuilder
+	// Sections are labelled system-prompt sections, appended after the
+	// ContextBuilders sections (see Section).
+	Sections []Section
+	// AtToolRoundBoundary hooks run before every provider call, once the
+	// tool results of the previous iteration are stored, and inject
+	// messages into the running conversation (see RoundBoundaryHook).
+	// They run in order; the steering drain is registered before
+	// inter-session message delivery, so steered input comes first.
+	AtToolRoundBoundary []RoundBoundaryHook
 	// BeforeModelCall may mutate the request; an error aborts the turn.
+	// It runs after the AtToolRoundBoundary hooks.
 	BeforeModelCall []func(ctx context.Context, cs *CallState) error
 	// AfterModelCall observes (and may modify) a completed response,
 	// including its Usage, before usage.recorded is emitted and the
@@ -133,6 +180,11 @@ type Hooks struct {
 	// ItemMappers convert item types to provider messages in history.
 	// A mapper for a built-in type replaces the built-in mapping.
 	ItemMappers map[conversation.ItemType]ItemMapper
+	// HistoryViews run in order over the stored items every time the loop
+	// (re)builds its message list.
+	HistoryViews []HistoryView
+	// ToolEvents observe the live events of executing tools.
+	ToolEvents []ToolEventHook
 }
 
 // Merge returns a new Hooks running h's hooks then o's. For ItemMappers o
@@ -144,7 +196,11 @@ func (h *Hooks) Merge(o *Hooks) *Hooks {
 			continue
 		}
 		out.ContextBuilders = append(out.ContextBuilders, x.ContextBuilders...)
+		out.Sections = append(out.Sections, x.Sections...)
+		out.AtToolRoundBoundary = append(out.AtToolRoundBoundary, x.AtToolRoundBoundary...)
 		out.BeforeModelCall = append(out.BeforeModelCall, x.BeforeModelCall...)
+		out.HistoryViews = append(out.HistoryViews, x.HistoryViews...)
+		out.ToolEvents = append(out.ToolEvents, x.ToolEvents...)
 		out.AfterModelCall = append(out.AfterModelCall, x.AfterModelCall...)
 		out.BeforeToolCall = append(out.BeforeToolCall, x.BeforeToolCall...)
 		out.AfterToolCall = append(out.AfterToolCall, x.AfterToolCall...)
@@ -167,11 +223,18 @@ func (h *Hooks) mappers() map[conversation.ItemType]ItemMapper {
 	return h.ItemMappers
 }
 
-func (h *Hooks) contextSections(ctx context.Context, info TurnInfo) ([]string, error) {
+// SystemPart is one attributed piece of an assembled system prompt.
+type SystemPart struct {
+	Kind string // "system" or a Section kind
+	Text string
+}
+
+// contextSections runs the context builders and the labelled sections.
+func (h *Hooks) contextSections(ctx context.Context, info TurnInfo) ([]SystemPart, error) {
 	if h == nil {
 		return nil, nil
 	}
-	var out []string
+	var out []SystemPart
 	for _, b := range h.ContextBuilders {
 		if b == nil {
 			continue
@@ -181,10 +244,71 @@ func (h *Hooks) contextSections(ctx context.Context, info TurnInfo) ([]string, e
 			return nil, err
 		}
 		if s != "" {
-			out = append(out, s)
+			out = append(out, SystemPart{Kind: "system", Text: s})
+		}
+	}
+	for _, sec := range h.Sections {
+		if sec.Build == nil {
+			continue
+		}
+		s, err := sec.Build(ctx, info)
+		if err != nil {
+			return nil, err
+		}
+		if s != "" {
+			kind := sec.Kind
+			if kind == "" {
+				kind = "system"
+			}
+			out = append(out, SystemPart{Kind: kind, Text: s})
 		}
 	}
 	return out, nil
+}
+
+func (h *Hooks) roundBoundary(ctx context.Context, cs *CallState) ([]providers.Message, error) {
+	if h == nil {
+		return nil, nil
+	}
+	var out []providers.Message
+	for _, f := range h.AtToolRoundBoundary {
+		if f == nil {
+			continue
+		}
+		msgs, err := f(ctx, cs)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, msgs...)
+	}
+	return out, nil
+}
+
+func (h *Hooks) viewHistory(ctx context.Context, sessionID string, items []conversation.Item) ([]conversation.Item, error) {
+	if h == nil {
+		return items, nil
+	}
+	for _, v := range h.HistoryViews {
+		if v == nil {
+			continue
+		}
+		var err error
+		if items, err = v(ctx, sessionID, items); err != nil {
+			return nil, err
+		}
+	}
+	return items, nil
+}
+
+func (h *Hooks) toolEvent(sessionID, eventType string, payload map[string]any) {
+	if h == nil {
+		return
+	}
+	for _, f := range h.ToolEvents {
+		if f != nil {
+			f(sessionID, eventType, payload)
+		}
+	}
 }
 
 func (h *Hooks) filterTools(ctx context.Context, info TurnInfo, defs []tools.Definition) []tools.Definition {

@@ -18,6 +18,7 @@ import (
 	"log/slog"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/sxh-io/sxh/internal/domain"
 	"github.com/sxh-io/sxh/internal/domain/agent"
@@ -107,6 +108,16 @@ func New(prov providers.Provider, provName string, registry *tools.Registry, exe
 	if logger == nil {
 		logger = slog.Default()
 	}
+	if executor != nil && cfg.Hooks != nil && len(cfg.Hooks.ToolEvents) > 0 {
+		// Tool-event hooks see every live tool event before it is published.
+		hooks, next := cfg.Hooks, executor.Emit
+		executor.Emit = func(sessionID, eventType string, payload map[string]any) {
+			hooks.toolEvent(sessionID, eventType, payload)
+			if next != nil {
+				next(sessionID, eventType, payload)
+			}
+		}
+	}
 	return &Loop{prov: prov, provName: provName, registry: registry, executor: executor, store: store, artifacts: arts, cfg: cfg, logger: logger}
 }
 
@@ -177,11 +188,10 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 	}); err != nil {
 		return "", err
 	}
-	history, err := l.store.History(ctx, tr.SessionID)
+	messages, err := l.loadMessages(ctx, tr.SessionID)
 	if err != nil {
-		return "", fmt.Errorf("agent: load history: %w", err)
+		return "", err
 	}
-	messages := HistoryToMessagesWith(history, hooks.mappers())
 
 	finalText := ""
 	for {
@@ -202,34 +212,48 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 			Iteration: iteration, ProviderName: settings.ProviderName, Model: settings.Model,
 		}
 
-		// Offered tools: registry, narrowed by the tool filters.
-		var defs []tools.Definition
-		if l.registry != nil {
-			defs = l.registry.List()
-		}
-		defs = hooks.filterTools(ctx, info, defs)
-		allowed := make(map[string]tools.Definition, len(defs))
-		names := make([]string, 0, len(defs))
-		for _, d := range defs {
-			allowed[d.Name] = d
-			names = append(names, d.Name)
-		}
-		sections, err := hooks.contextSections(ctx, info)
+		// Offered tools (registry narrowed by the tool filters) and the
+		// system prompt.
+		asm, err := l.assemble(ctx, info, settings.System)
 		if err != nil {
-			return fail(fmt.Errorf("agent: context builder: %w", err))
+			return fail(err)
 		}
+		allowed := asm.allowed
 
 		req := providers.Request{
 			Model:     settings.Model,
-			System:    systemPrompt(settings.System, tr.WorkspacePath, names, sections),
+			System:    asm.system,
 			Messages:  append([]providers.Message(nil), messages...),
-			Tools:     toProviderDefs(defs),
+			Tools:     toProviderDefs(asm.defs),
 			MaxTokens: tr.MaxTokens,
 			Effort:    settings.Effort,
 		}
 		cs := &CallState{TurnInfo: info, Provider: settings.Provider, Request: &req}
+
+		// Tool-round boundary: every tool result of the previous iteration
+		// is stored, nothing of this call was sent yet. Hooks inject
+		// (already persisted) input here: steering first, then messages.
+		injected, err := hooks.roundBoundary(ctx, cs)
+		if err != nil {
+			return fail(fmt.Errorf("agent: tool-round boundary: %w", err))
+		}
+		if len(injected) > 0 {
+			messages = append(messages, injected...)
+			req.Messages = append(req.Messages, injected...)
+		}
+
 		if err := hooks.beforeModel(ctx, cs); err != nil {
 			return fail(fmt.Errorf("agent: before model call: %w", err))
+		}
+		if cs.ReloadHistory {
+			// The durable history changed under the turn (compaction):
+			// rebuild the running list from storage. Injected input is
+			// persisted by contract, so nothing is lost.
+			if messages, err = l.loadMessages(ctx, tr.SessionID); err != nil {
+				return fail(err)
+			}
+			req.Messages = append([]providers.Message(nil), messages...)
+			cs.ReloadHistory = false
 		}
 
 		_ = l.store.Checkpoint(ctx, tr.SessionID, tr.TurnID, string(agent.StageModel), map[string]any{
@@ -262,6 +286,14 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 
 		text := res.Message.Text()
 		uses := res.Message.ToolUses()
+		// tool.started: the calls of this response are known; announce them
+		// before anything about them is persisted or executed.
+		for i, use := range uses {
+			l.store.Ephemeral(ctx, tr.SessionID, event.ToolStarted, map[string]any{
+				"turn_id": tr.TurnID, "iteration": iteration, "item_id": res.ItemID,
+				"call_id": use.CallID, "name": use.Name, "index": i,
+			})
+		}
 		if text != "" {
 			item, err := conversation.NewAssistantMessage(tr.SessionID, tr.TurnID, text)
 			if err == nil {
@@ -311,10 +343,8 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 				l.abandonCalls(ctx, tr, uses[i:], "turn aborted: "+err.Error())
 				return fail(fmt.Errorf("agent: before tool call: %w", err))
 			}
-			output := l.boundOutput(ctx, tr.SessionID, out.Output)
-			resultItem, _ := conversation.NewToolResult(tr.SessionID, tr.TurnID, use.CallID, mustJSON(map[string]any{
-				"output": output, "is_error": out.IsError,
-			}), out.IsError)
+			output, artifact := l.boundOutput(ctx, tr.SessionID, out.Output)
+			resultItem, _ := toolResultItem(tr, use.CallID, output, out, artifact)
 			if resultItem != nil {
 				if err := l.store.CommitMessage(ctx, tr.SessionID, tr.TurnID, resultItem); err != nil {
 					return "", fmt.Errorf("agent: persist tool result: %w", err)
@@ -366,17 +396,148 @@ func (l *Loop) runTool(ctx context.Context, hooks *Hooks, info TurnInfo, use pro
 }
 
 // boundOutput keeps model-visible tool output bounded: oversized outputs
-// become artifacts and the model sees an excerpt plus a reference.
-func (l *Loop) boundOutput(ctx context.Context, sessionID, output string) string {
+// become artifacts and the model sees an excerpt plus a reference. The
+// artifact reference (nil when the output was not stored) is returned so
+// the tool_result item can carry it for artifact.get.
+func (l *Loop) boundOutput(ctx context.Context, sessionID, output string) (string, json.RawMessage) {
 	if len(output) <= l.cfg.MaxOutput {
-		return output
+		return output, nil
 	}
+	cut := l.cfg.MaxOutput
+	for cut > 0 && cut > l.cfg.MaxOutput-utf8.UTFMax && !utf8.RuneStart(output[cut]) {
+		cut-- // do not cut inside a UTF-8 sequence
+	}
+	head := output[:cut]
 	if l.artifacts != nil {
 		if refRaw, err := l.artifacts.PutRef(ctx, sessionID, []byte(output), "text/plain"); err == nil {
-			return fmt.Sprintf("%s\n[full output stored as artifact %s]", output[:l.cfg.MaxOutput], refRaw)
+			return fmt.Sprintf("%s\n[full output stored as artifact %s]", head, refRaw), refRaw
 		}
 	}
-	return output[:l.cfg.MaxOutput] + "\n[output truncated]"
+	return head + "\n[output truncated]", nil
+}
+
+// toolResultItem builds the durable tool_result item. Content:
+// {call_id, output, is_error, exit_code?, truncated?, artifact?} where
+// output is the model-visible text as a JSON string (rows written before
+// this shape hold {"output": text, "is_error": bool} there; readers accept
+// both, see resultText).
+func toolResultItem(tr TurnRequest, callID, output string, res tools.Result, artifact json.RawMessage) (*conversation.Item, error) {
+	content := map[string]any{"call_id": callID, "output": output, "is_error": res.IsError}
+	if code, ok := ExitCode(res); ok {
+		content["exit_code"] = code
+	}
+	if len(output) != len(res.Output) {
+		content["truncated"] = true
+		content["full_size"] = len(res.Output)
+	}
+	if len(artifact) > 0 && json.Valid(artifact) {
+		content["artifact"] = artifact
+	}
+	return conversation.New(tr.SessionID, tr.TurnID, conversation.ToolResult, mustJSON(content))
+}
+
+// ExitCode extracts a process exit code a tool reported in its Data.
+func ExitCode(res tools.Result) (int, bool) {
+	switch v := res.Data["exit_code"].(type) {
+	case int:
+		return v, true
+	case int64:
+		return int(v), true
+	case float64:
+		return int(v), true
+	}
+	return 0, false
+}
+
+// loadMessages rebuilds the provider message list from the durable
+// conversation: stored items, then the history views (rewind, compaction),
+// then the item mappers.
+func (l *Loop) loadMessages(ctx context.Context, sessionID string) ([]providers.Message, error) {
+	history, err := l.store.History(ctx, sessionID)
+	if err != nil {
+		return nil, fmt.Errorf("agent: load history: %w", err)
+	}
+	if history, err = l.cfg.Hooks.viewHistory(ctx, sessionID, history); err != nil {
+		return nil, fmt.Errorf("agent: history view: %w", err)
+	}
+	return HistoryToMessagesWith(history, l.cfg.Hooks.mappers()), nil
+}
+
+// assembly is the per-call request material that does not depend on the
+// conversation: offered tools and the system prompt.
+type assembly struct {
+	defs    []tools.Definition
+	allowed map[string]tools.Definition
+	system  string
+	parts   []SystemPart
+}
+
+func (l *Loop) assemble(ctx context.Context, info TurnInfo, userSystem string) (*assembly, error) {
+	hooks := l.cfg.Hooks
+	var defs []tools.Definition
+	if l.registry != nil {
+		defs = l.registry.List()
+	}
+	defs = hooks.filterTools(ctx, info, defs)
+	asm := &assembly{defs: defs, allowed: make(map[string]tools.Definition, len(defs))}
+	names := make([]string, 0, len(defs))
+	for _, d := range defs {
+		asm.allowed[d.Name] = d
+		names = append(names, d.Name)
+	}
+	sections, err := hooks.contextSections(ctx, info)
+	if err != nil {
+		return nil, fmt.Errorf("agent: context builder: %w", err)
+	}
+	asm.system, asm.parts = systemPrompt(userSystem, info.WorkspacePath, names, sections)
+	return asm, nil
+}
+
+// Preview is the request the loop would send for the session's next model
+// call, assembled without calling the model or running the
+// AtToolRoundBoundary/BeforeModelCall hooks. Context accounting and side
+// queries are built on it.
+type Preview struct {
+	ProviderName string
+	Provider     providers.Provider
+	Model        string
+	Effort       string
+	// System is the full system prompt; SystemParts attributes its pieces
+	// ("system" plus the Section kinds). Their texts add up to System.
+	System      string
+	SystemParts []SystemPart
+	Tools       []providers.ToolDef
+	Messages    []providers.Message
+	// Items is the viewed history the messages were mapped from.
+	Items []conversation.Item
+}
+
+// Preview assembles the next request of tr's session (see Preview).
+func (l *Loop) Preview(ctx context.Context, tr TurnRequest) (*Preview, error) {
+	settings, err := l.resolve(ctx, tr)
+	if err != nil {
+		return nil, err
+	}
+	info := TurnInfo{
+		SessionID: tr.SessionID, TurnID: tr.TurnID, WorkspacePath: tr.WorkspacePath,
+		ProviderName: settings.ProviderName, Model: settings.Model,
+	}
+	asm, err := l.assemble(ctx, info, settings.System)
+	if err != nil {
+		return nil, err
+	}
+	history, err := l.store.History(ctx, tr.SessionID)
+	if err != nil {
+		return nil, fmt.Errorf("agent: load history: %w", err)
+	}
+	if history, err = l.cfg.Hooks.viewHistory(ctx, tr.SessionID, history); err != nil {
+		return nil, fmt.Errorf("agent: history view: %w", err)
+	}
+	return &Preview{
+		ProviderName: settings.ProviderName, Provider: settings.Provider, Model: settings.Model, Effort: settings.Effort,
+		System: asm.system, SystemParts: asm.parts, Tools: toProviderDefs(asm.defs),
+		Messages: HistoryToMessagesWith(history, l.cfg.Hooks.mappers()), Items: history,
+	}, nil
 }
 
 // abandonCalls records error results for persisted tool calls that will
@@ -425,10 +586,10 @@ func (l *Loop) callProvider(ctx context.Context, cs *CallState, itemID string) (
 		res := &ModelResult{ItemID: itemID, Attempts: attempt + 1}
 		var reasoning strings.Builder
 		textIdx, thinkIdx := 0, 0
-		base := func(delta string, index int) map[string]any {
+		base := func(kind, delta string, index int) map[string]any {
 			return map[string]any{
 				"turn_id": cs.TurnID, "iteration": cs.Iteration, "item_id": itemID,
-				"index": index, "attempt": attempt + 1, "delta": delta,
+				"kind": kind, "index": index, "attempt": attempt + 1, "delta": delta,
 			}
 		}
 		consumeErr := func() error {
@@ -442,11 +603,11 @@ func (l *Loop) callProvider(ctx context.Context, cs *CallState, itemID string) (
 				}
 				switch ev.Kind {
 				case providers.EventDelta:
-					l.store.Ephemeral(ctx, cs.SessionID, event.MessageDelta, base(ev.Delta, textIdx))
+					l.store.Ephemeral(ctx, cs.SessionID, event.MessageDelta, base("text", ev.Delta, textIdx))
 					textIdx++
 				case providers.EventReasoningDelta:
 					reasoning.WriteString(ev.Delta)
-					l.store.Ephemeral(ctx, cs.SessionID, event.AgentThinking, base(ev.Delta, thinkIdx))
+					l.store.Ephemeral(ctx, cs.SessionID, event.AgentThinking, base("thinking", ev.Delta, thinkIdx))
 					thinkIdx++
 				case providers.EventMessageComplete:
 					if ev.Message != nil {
@@ -491,9 +652,10 @@ func retryable(err error) error {
 }
 
 // systemPrompt assembles the system prompt: the session/user part, the
-// loop's base instructions (with the offered tool names) and the
-// ContextBuilder sections.
-func systemPrompt(user, workspacePath string, toolNames []string, sections []string) string {
+// loop's base instructions (with the offered tool names) and the context
+// sections. It also returns the prompt split into attributed parts whose
+// texts concatenate to the prompt.
+func systemPrompt(user, workspacePath string, toolNames []string, sections []SystemPart) (string, []SystemPart) {
 	var b strings.Builder
 	if user != "" {
 		b.WriteString(user)
@@ -504,14 +666,20 @@ func systemPrompt(user, workspacePath string, toolNames []string, sections []str
 		fmt.Fprintf(&b, "Available tools: %s\n", strings.Join(toolNames, ", "))
 	}
 	b.WriteString("Stay inside the workspace. Ask for approval before destructive operations.\n")
+	parts := []SystemPart{{Kind: "system", Text: b.String()}}
 	for _, s := range sections {
-		b.WriteString("\n")
-		b.WriteString(s)
-		if !strings.HasSuffix(s, "\n") {
-			b.WriteString("\n")
+		text := "\n" + s.Text
+		if !strings.HasSuffix(text, "\n") {
+			text += "\n"
+		}
+		b.WriteString(text)
+		if last := len(parts) - 1; parts[last].Kind == s.Kind {
+			parts[last].Text += text
+		} else {
+			parts = append(parts, SystemPart{Kind: s.Kind, Text: text})
 		}
 	}
-	return b.String()
+	return b.String(), parts
 }
 
 // assistantMessage is the canonical provider form of one response: text

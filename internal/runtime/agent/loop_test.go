@@ -192,11 +192,10 @@ func TestLoopPermissionDenialFeedsModel(t *testing.T) {
 	if err := last.Decode(&outer); err != nil || !outer.IsError {
 		t.Fatalf("result item wrong: %v (is_error=%v)", err, outer.IsError)
 	}
-	var inner struct {
-		Output string `json:"output"`
-	}
-	if err := json.Unmarshal(outer.Output, &inner); err != nil ||
-		!strings.Contains(inner.Output, "denied by permission policy") {
+	// output is stored as the model-visible text (a JSON string).
+	var text string
+	if err := json.Unmarshal(outer.Output, &text); err != nil ||
+		!strings.Contains(text, "denied by permission policy") {
 		t.Fatalf("denial not surfaced to model: %v %s", err, outer.Output)
 	}
 }
