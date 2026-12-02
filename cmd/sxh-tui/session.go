@@ -153,6 +153,8 @@ func applySessionFlags(ctx context.Context, link daemonlink.Link, caps daemonlin
 	}
 	if o.permMode != "" {
 		changes["permission_mode"] = o.permMode
+	} else if o.skipPerms {
+		changes["permission_mode"] = "bypassPermissions"
 	}
 	if len(changes) > 0 {
 		if !caps.Gate(daemonlink.GateSessionConfigure) {

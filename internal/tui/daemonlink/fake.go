@@ -37,10 +37,10 @@ type FakeLink struct {
 	SubmitFn func(sessionID, input string, o SubmitOptions) (state.Turn, error)
 	CancelFn func(sessionID, turnID string) error
 	DecideFn func(approvalID string, d Decision) (state.Approval, error)
-	// CallFn answers Call (the result is JSON-converted into Call's
-	// result); nil keeps "method not found".
-	CallFn func(method string, params any) (any, error)
-	// ApprovalFn answers Approval (permission.get).
+	// CallFn answers Call (the generic RPC escape hatch); nil returns
+	// "method not found".
+	CallFn func(method string, params, result any) error
+	// ApprovalFn answers permission.get (default: an empty approval).
 	ApprovalFn func(approvalID string) (state.Approval, error)
 	// AttachFn answers Attach for sessions other than Snap's.
 	AttachFn func(sessionID string, role Role) (state.Snapshot, error)
@@ -301,18 +301,7 @@ func (f *FakeLink) Call(ctx context.Context, method string, params, result any) 
 		return err
 	}
 	if f.CallFn != nil {
-		v, err := f.CallFn(method, params)
-		if err != nil {
-			return err
-		}
-		if result == nil || v == nil {
-			return nil
-		}
-		raw, err := json.Marshal(v)
-		if err != nil {
-			return err
-		}
-		return json.Unmarshal(raw, result)
+		return f.CallFn(method, params, result)
 	}
 	return &RPCError{Method: method, Code: CodeMethodNotFound, Message: "method not found: " + method}
 }

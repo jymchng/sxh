@@ -22,17 +22,10 @@ func TestL2TUI5TasksAndHub(t *testing.T) {
 		"process.logs":     ok(map[string]any{"process_id": "prc_1", "chunk": "compiling module 7 of 9\n", "offset": 0, "next_offset": 24, "end": 24}),
 		"session.overview": ok(map[string]any{"sessions": hubEntries()}),
 	}
-	x := startL2With(t, 100, 30, func(l *daemonlink.FakeLink) {
+	x := startL2(t, 100, 30, func(l *daemonlink.FakeLink) {
 		base := []string{"durable_events", "ephemeral_events", "replay", "replay_to_live", "multi_client", "approvals", "tools"}
 		l.Caps = daemonlink.CapabilitiesFrom("0.1.0", tui5Methods, append(base, tui5Features...))
-		l.CallFn = func(method string, params any) (any, error) {
-			h, found := r[method]
-			if !found {
-				return nil, &daemonlink.RPCError{Method: method, Code: daemonlink.CodeMethodNotFound, Message: "method not found"}
-			}
-			p, _ := params.(map[string]any)
-			return h(p)
-		}
+		l.CallFn = r.callFn()
 	})
 	x.waitFor("1 shell")
 	x.key(tea.KeyDown, 0)

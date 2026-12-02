@@ -2,7 +2,6 @@ package app
 
 import (
 	"errors"
-	"strings"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -19,8 +18,8 @@ import (
 // Subagent glue (AGENT-*): /agents, the view of a child's transcript
 // (what the user types there is user input to the child, a turn.submit on
 // the child session, per AGENT-08, MSG-17 and agents.md; /back or Esc on
-// an empty composer returns to the parent), and child approvals shown in
-// the parent through TUI-3's permission pane. /msg sends agent messages.
+// an empty composer returns to the parent). Child approvals and questions
+// are TUI-3's (approvals.go, followAttention). /msg sends agent messages.
 
 // childViewState marks the conversation view as a child's transcript.
 type childViewState struct {
@@ -46,24 +45,18 @@ func init() {
 	})
 	RegisterMsgHandler(func(msg tea.Msg) MsgHandler {
 		switch msg.(type) {
-		case dialogs.TaskViewAgentIntent, childDecideMsg:
+		case dialogs.TaskViewAgentIntent:
 		default:
 			return nil
 		}
 		return func(m *Model, msg tea.Msg) tea.Cmd {
-			switch r := msg.(type) {
-			case dialogs.TaskViewAgentIntent:
-				m.dlg.Remove(dialogs.TasksID)
-				m.dlg.Remove(dialogs.AgentsID)
-				return m.viewChild(r.ChildID)
-			case childDecideMsg:
-				return m.childDecide(r)
-			}
-			return nil
+			r := msg.(dialogs.TaskViewAgentIntent)
+			m.dlg.Remove(dialogs.TasksID)
+			m.dlg.Remove(dialogs.AgentsID)
+			return m.viewChild(r.ChildID)
 		}
 	})
-	RegisterChangeHook(childAttention)
-	RegisterLiveRows(func(m *Model, w int) []string {
+	RegisterLiveSection(LiveSection{Name: "child-view", Priority: 50, Render: func(m *Model, w int, o LiveOpts) []string {
 		cv := childView(m)
 		if cv == nil {
 			return nil
@@ -80,8 +73,12 @@ func init() {
 		if term.Width(txt)+term.Width(tail) > w && w > term.Width(tail)+12 {
 			txt = term.TruncateWith(txt, w-term.Width(tail), g.Ellipsis)
 		}
-		return []string{m.th.Render(theme.Subtle, term.TruncateWith(txt+tail, w, g.Ellipsis))}
-	})
+		row := m.th.Render(theme.Subtle, term.TruncateWith(txt+tail, w, g.Ellipsis))
+		if o.Spinner {
+			return []string{row}
+		}
+		return []string{row, ""}
+	}})
 	commands.Register(&commands.Command{
 		Name: "back", Description: "Return from a subagent's view to its parent",
 		// Only meaningful in a child's view: kept out of the slash menu.
@@ -264,187 +261,4 @@ func refusalText(err error) string {
 		}
 	}
 	return rpcErrText(err)
-}
-
-// ---- child approvals in the parent ----
-
-// childDecideMsg is a decision on a child's approval.
-type childDecideMsg struct {
-	d       dialogs.DecideIntent
-	childID string
-	dialog  string
-}
-
-// childAttention opens a permission pane for each open child approval
-// and toasts child questions (AGENT-10).
-func childAttention(m *Model, ch state.Change) tea.Cmd {
-	if !ch.Approvals && !ch.Workers && !ch.Reset {
-		return nil
-	}
-	st := agentUI(m)
-	var cmds []tea.Cmd
-	link, ctx := m.o.Link, m.ctx
-	for _, at := range m.s.Agents().OpenAttention() {
-		key := at.ApprovalID + "|" + at.InteractionID
-		if st.seen[key] {
-			continue
-		}
-		st.seen[key] = true
-		owner := m.s.Agents().Get(at.ChildID)
-		label := at.ChildID
-		if owner != nil {
-			label = owner.TypeName() + " · " + owner.Label()
-		}
-		if at.Kind != "approval" || at.ApprovalID == "" {
-			m.toasts.Show(clip(label, 40)+" asks a question · ↓ to open it", m.now, 6*time.Second)
-			continue
-		}
-		id, child := at.ApprovalID, at.ChildID
-		cmds = append(cmds, async(func() func(*Model) tea.Cmd {
-			a, err := link.Approval(ctx, id)
-			return func(m *Model) tea.Cmd {
-				if err != nil || !a.Pending() {
-					return nil
-				}
-				if a.SessionID == "" {
-					a.SessionID = child
-				}
-				m.dlg.Push(newChildPermission(m, a, label))
-				return nil
-			}
-		}))
-	}
-	return tea.Batch(cmds...)
-}
-
-type agentState struct{ seen map[string]bool }
-
-func agentUI(m *Model) *agentState {
-	if s, ok := m.Ext("tui5.agents").(*agentState); ok {
-		return s
-	}
-	s := &agentState{seen: map[string]bool{}}
-	m.SetExt("tui5.agents", s)
-	return s
-}
-
-// childPermission shows a child's approval with TUI-3's permission pane,
-// over a one-approval mirror of the child; decisions go to the child.
-type childPermission struct {
-	m     *Model
-	id    string
-	label string
-	child *state.Session
-	inner *dialogs.Permission
-}
-
-func newChildPermission(m *Model, a state.Approval, label string) *childPermission {
-	child := state.New()
-	child.Load(state.Snapshot{
-		Session:   state.SessionInfo{ID: a.SessionID},
-		Turns:     []state.Turn{{ID: a.TurnID, SessionID: a.SessionID, Status: state.TurnWaitingForApproval}},
-		Approvals: []state.Approval{a},
-	})
-	child.SetConn(m.s.Conn())
-	d := &childPermission{m: m, id: "child-" + dialogs.PermissionID(a.ID), label: label, child: child}
-	d.inner = dialogs.NewPermission(d.env(m.env()), &a, dialogs.PermissionOptions{
-		ClientID: m.o.Link.ClientID(), CanApprove: m.o.Role.CanApprove(), Role: string(m.o.Role),
-	})
-	return d
-}
-
-func (d *childPermission) env(env dialogs.Env) dialogs.Env {
-	d.child.SetConn(d.m.s.Conn())
-	env.Session = d.child
-	return env
-}
-
-func (d *childPermission) ID() string                   { return d.id }
-func (d *childPermission) Placement() dialogs.Placement { return dialogs.Pane }
-func (d *childPermission) Modal() bool                  { return true }
-func (d *childPermission) Contexts() []keymap.Context   { return d.inner.Contexts() }
-func (d *childPermission) HandleAction(env dialogs.Env, a keymap.Action, key string) (bool, tea.Cmd) {
-	ok, cmd := d.inner.HandleAction(d.env(env), a, key)
-	return ok, d.wrap(cmd)
-}
-func (d *childPermission) HandleKey(env dialogs.Env, msg tea.KeyPressMsg) (bool, tea.Cmd) {
-	ok, cmd := d.inner.HandleKey(d.env(env), msg)
-	return ok, d.wrap(cmd)
-}
-
-// Sync closes the pane once the parent no longer lists the request.
-func (d *childPermission) Sync(env dialogs.Env, ch state.Change) tea.Cmd {
-	apID := strings.TrimPrefix(d.id, "child-permission:")
-	for _, at := range d.m.s.Agents().OpenAttention() {
-		if at.ApprovalID == apID {
-			return nil
-		}
-	}
-	return dialogs.Close(d.id, "")
-}
-func (d *childPermission) Height(env dialogs.Env, w int) int { return len(d.View(env, w, 1<<20)) }
-func (d *childPermission) View(env dialogs.Env, w, h int) []string {
-	head := "  " + env.Theme.Render(theme.Subtle, term.TruncateWith(term.Sanitize("Subagent "+d.label+" asks:", term.Inline), w-2, env.Glyphs.Ellipsis))
-	inner := d.inner.View(d.env(env), w, max(h-1, 1))
-	if len(inner) == 0 {
-		return []string{head}
-	}
-	// Keep the inner rule on top, then the subagent line.
-	return append([]string{inner[0], head}, inner[1:]...)
-}
-
-// wrap redirects the inner pane's messages: decisions target the child,
-// a close closes this pane.
-func (d *childPermission) wrap(cmd tea.Cmd) tea.Cmd {
-	if cmd == nil {
-		return nil
-	}
-	innerID := d.inner.ID()
-	return func() tea.Msg {
-		msg := cmd()
-		switch r := msg.(type) {
-		case dialogs.DecideIntent:
-			return childDecideMsg{d: r, childID: d.child.ID(), dialog: d.id}
-		case dialogs.CloseMsg:
-			if r.ID == innerID {
-				r.ID = d.id
-			}
-			return r
-		case tea.BatchMsg:
-			out := make(tea.BatchMsg, len(r))
-			for i, c := range r {
-				out[i] = d.wrap(c)
-			}
-			return out
-		}
-		return msg
-	}
-}
-
-// childDecide decides a child's approval; a denial that stops the turn
-// cancels the child's turn, never the parent's.
-func (m *Model) childDecide(r childDecideMsg) tea.Cmd {
-	link, ctx := m.o.Link, m.ctx
-	return async(func() func(*Model) tea.Cmd {
-		_, err := link.Decide(ctx, r.d.ApprovalID, daemonlink.Decision{Approve: r.d.Approve, Note: r.d.Note, Scope: r.d.Scope})
-		if err == nil && r.d.CancelTurn && r.d.TurnID != "" {
-			_ = link.Cancel(ctx, r.childID, r.d.TurnID)
-		}
-		return func(m *Model) tea.Cmd {
-			var ad *daemonlink.AlreadyDecidedError
-			switch {
-			case errors.As(err, &ad):
-				m.toasts.Show(ad.Error(), m.now, 4*time.Second)
-				m.dlg.Remove(r.dialog)
-			case err != nil:
-				if p, ok := m.dlg.Get(r.dialog).(*childPermission); ok {
-					p.inner.Failed()
-				}
-				m.toasts.Show("decision failed: "+err.Error(), m.now, 6*time.Second)
-			default:
-				m.dlg.Remove(r.dialog)
-			}
-			return nil
-		}
-	})
 }

@@ -2,6 +2,7 @@ package tui
 
 import (
 	"context"
+	"fmt"
 	"regexp"
 	"testing"
 	"time"
@@ -62,6 +63,21 @@ func TestToolApprovalApprove(t *testing.T) {
 	})
 }
 
+// selectNo moves the focus down to the "No" option. The daemon's grant
+// options ("Yes, and don't ask again …", BE-A grant_options) come
+// between "1. Yes" and "No", so their number depends on the request.
+func selectNo(t *testing.T, term *harness.Term) {
+	t.Helper()
+	for n := 2; n <= 9; n++ {
+		term.Send(harness.KeyDown)
+		s := term.WaitFor(regexp.MustCompile(fmt.Sprintf(`❯ %d\.`, n)))
+		if regexp.MustCompile(fmt.Sprintf(`❯ %d\. No`, n)).MatchString(s.String()) {
+			return
+		}
+	}
+	t.Fatalf("no \"No\" option in the permission prompt:\n%s", term.Screen().Framed())
+}
+
 // askDeny submits the prompt whose script calls execute_shell for the
 // deny scenarios and waits for the permission prompt.
 func askDeny(t *testing.T, term *harness.Term) {
@@ -83,9 +99,8 @@ func TestToolApprovalDeny(t *testing.T) {
 		id := f.sessionID()
 		f.pendingApproval(id)
 
-		// Move to "2. No" and confirm.
-		term.Send(harness.KeyDown)
-		term.WaitFor(regexp.MustCompile(`❯ \d\. No`))
+		// Move to "No" and confirm.
+		selectNo(t, term)
 		term.Checkpoint("no-selected")
 		term.Send(harness.KeyEnter)
 
@@ -129,8 +144,7 @@ func TestToolApprovalDenyWithNote(t *testing.T) {
 		id := f.sessionID()
 		f.pendingApproval(id)
 
-		term.Send(harness.KeyDown)
-		term.WaitFor(regexp.MustCompile(`❯ \d\. No`))
+		selectNo(t, term)
 		// Tab opens the feedback field on the selected option.
 		term.Send(harness.KeyTab)
 		term.WaitFor(regexp.MustCompile(`No, `))

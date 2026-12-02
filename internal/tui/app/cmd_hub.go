@@ -8,6 +8,7 @@ import (
 
 	"github.com/sxh-io/sxh/internal/tui/commands"
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
+	"github.com/sxh-io/sxh/internal/tui/dialogs"
 	"github.com/sxh-io/sxh/internal/tui/hub"
 	"github.com/sxh-io/sxh/internal/tui/state"
 	"github.com/sxh-io/sxh/internal/tui/transcript"
@@ -109,7 +110,7 @@ func init() {
 	RegisterMsgHandler(func(msg tea.Msg) MsgHandler {
 		switch msg.(type) {
 		case hub.RefreshIntent, hub.AttachIntent, hub.PeekIntent, hub.DispatchIntent, hub.ReplyIntent,
-			hub.DecideIntent, hub.StopIntent, hub.ArchiveIntent, hub.ForkIntent, hub.LeaveIntent:
+			hub.DecideIntent, hub.StopIntent, hub.ArchiveIntent, hub.ForkIntent, hub.LeaveIntent, hubDecidedMsg:
 		default:
 			return nil
 		}
@@ -218,6 +219,19 @@ func (m *Model) hubIntent(msg tea.Msg) tea.Cmd {
 	h := m.hub()
 	link, ctx := m.o.Link, m.ctx
 	switch r := msg.(type) {
+	case hubDecidedMsg:
+		txt := "rejected"
+		if r.approve {
+			txt = "approved"
+		}
+		if h != nil {
+			h.ReplyDone(txt, r.err, "")
+		}
+		hubUI(m).pollAt = m.now
+		if r.err == nil {
+			return m.peek(r.sessionID)
+		}
+		return nil
 	case hub.RefreshIntent:
 		if hubUI(m).inflight {
 			return nil
@@ -291,23 +305,22 @@ func (m *Model) hubIntent(msg tea.Msg) tea.Cmd {
 			}
 		})
 	case hub.DecideIntent:
-		return async(func() func(*Model) tea.Cmd {
-			_, err := link.Decide(ctx, r.ApprovalID, daemonlink.Decision{Approve: r.Approve, Note: r.Note, Scope: r.Scope})
-			return func(m *Model) tea.Cmd {
-				txt := "rejected"
-				if r.Approve {
-					txt = "approved"
-				}
-				if h := m.hub(); h != nil {
-					h.ReplyDone(txt, err, "")
-				}
-				hubUI(m).pollAt = m.now
-				if err == nil {
-					return m.peek(r.SessionID)
-				}
-				return nil
+		// TUI-3's decision path (approvals.go decideEx): it attaches to
+		// the approval's session as approver, decides with the grant
+		// scope and reports an approval decided elsewhere.
+		inner := m.decideEx(dialogs.DecideExIntent{ApprovalID: r.ApprovalID, SessionID: r.SessionID, Approve: r.Approve, Scope: r.Scope, Note: r.Note})
+		return func() tea.Msg {
+			msg := inner()
+			var err error
+			switch d := msg.(type) {
+			case decidedMsg:
+				err = d.err
+			case rpcMsg:
+				err = d.err
 			}
-		})
+			done := hubDecidedMsg{sessionID: r.SessionID, approve: r.Approve, err: err}
+			return tea.BatchMsg{func() tea.Msg { return msg }, func() tea.Msg { return done }}
+		}
 	case hub.StopIntent:
 		if !m.o.Role.CanSubmit() {
 			if h != nil {
@@ -381,6 +394,13 @@ func (m *Model) hubIntent(msg tea.Msg) tea.Cmd {
 		})
 	}
 	return nil
+}
+
+// hubDecidedMsg reports a decision made from the peek.
+type hubDecidedMsg struct {
+	sessionID string
+	approve   bool
+	err       error
 }
 
 type errString string

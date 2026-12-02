@@ -61,12 +61,16 @@ func init() {
 		}
 		return hub.PanelView(m.env(), m.s, w, maxRows, viewing, main, sel)
 	})
-	RegisterLiveRows(func(m *Model, w int) []string {
-		if r := hub.WaitingRow(m.env(), m.s); r != "" {
+	RegisterLiveSection(LiveSection{Name: "agents-waiting", Priority: 40, Render: func(m *Model, w int, o LiveOpts) []string {
+		r := hub.WaitingRow(m.env(), m.s)
+		if r == "" || o.PaneOpen {
+			return nil
+		}
+		if o.Spinner {
 			return []string{r}
 		}
-		return nil
-	})
+		return []string{r, ""}
+	}})
 	RegisterDeadlineHook(func(m *Model) time.Time {
 		// Tick once per second while agents run (elapsed in the panel).
 		if m.s.Agents().Running() > 0 {

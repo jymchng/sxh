@@ -168,7 +168,7 @@ func (d *Peers) View(env Env, w, h int) []string {
 			if i == d.sel {
 				marker = th.Render(theme.Suggestion, g.Prompt) + " "
 			}
-			meta := []string{nonEmptyStr(p.Relation, "peer"), nonEmptyStr(strings.ToLower(p.Status), "idle")}
+			meta := []string{orBlank(p.Relation, "peer"), orBlank(strings.ToLower(p.Status), "idle")}
 			if p.QueuedMessages > 0 {
 				meta = append(meta, itoa(p.QueuedMessages)+" queued")
 			}

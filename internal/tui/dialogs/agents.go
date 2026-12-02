@@ -82,7 +82,7 @@ func (d *Agents) HandleKey(env Env, msg tea.KeyPressMsg) (bool, tea.Cmd) {
 	switch msg.Keystroke() {
 	case "x":
 		if r, ok := d.current(); ok && r.node.Status == state.AgentRunning {
-			return true, emitMsg(TaskStopIntent{Kind: TaskAgent, ID: r.node.SessionID, Label: nonEmptyStr(r.node.Description, r.node.Name)})
+			return true, emitMsg(TaskStopIntent{Kind: TaskAgent, ID: r.node.SessionID, Label: orBlank(r.node.Description, r.node.Name)})
 		}
 	}
 	return true, nil
@@ -168,8 +168,8 @@ func (d *Agents) View(env Env, w, h int) []string {
 		case state.AgentCompleted:
 			glyph = th.Render(theme.Success, g.Check)
 		}
-		typ := nonEmptyStr(n.SubagentType, "general-purpose")
-		meta := []string{nonEmptyStr(n.Status, "idle")}
+		typ := orBlank(n.SubagentType, "general-purpose")
+		meta := []string{orBlank(n.Status, "idle")}
 		if n.Status == state.AgentRunning && !n.CreatedAt.IsZero() {
 			meta = append(meta, anim.FormatElapsed(env.Now.Sub(n.CreatedAt).Truncate(time.Second)))
 		}
@@ -183,7 +183,7 @@ func (d *Agents) View(env Env, w, h int) []string {
 			meta = append(meta, itoa(n.QueuedMessages)+" queued")
 		}
 		left := "  " + marker + strings.Repeat("  ", r.depth) + glyph + " " + th.RenderMerged(term.Sanitize(typ, term.Inline), theme.TextStrong) + "  "
-		desc := term.Sanitize(nonEmptyStr(n.Description, n.Name), term.Inline)
+		desc := term.Sanitize(orBlank(n.Description, n.Name), term.Inline)
 		right := strings.Join(meta, " · ")
 		avail := max(w-term.Width(left)-term.Width(right)-3, 4)
 		body = append(body, left+term.PadRight(term.TruncateWith(desc, avail, g.Ellipsis), avail)+" "+th.Render(theme.Subtle, right))

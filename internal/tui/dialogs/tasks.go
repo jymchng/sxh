@@ -196,7 +196,7 @@ func (d *Tasks) rows(env Env) []taskRow {
 		}
 	}
 	for _, m := range b.Monitors() {
-		r := taskRow{kind: TaskMonitor, id: m.ID, label: nonEmptyStr(m.Description, m.Command), live: m.Active()}
+		r := taskRow{kind: TaskMonitor, id: m.ID, label: orBlank(m.Description, m.Command), live: m.Active()}
 		r.status = monStatus(m)
 		if r.live {
 			mons = append(mons, r)
@@ -277,7 +277,7 @@ func monStatus(m *state.Monitor) string {
 	case m.EndReason == state.MonReasonFailed:
 		return "failed"
 	}
-	return nonEmptyStr(m.State, "ended")
+	return orBlank(m.State, "ended")
 }
 
 func agentStatus(c *state.Subagent, now time.Time) string {
@@ -289,7 +289,7 @@ func agentStatus(c *state.Subagent, now time.Time) string {
 			parts = append(parts, "running")
 		}
 	} else {
-		parts = append(parts, nonEmptyStr(c.Status, "done"))
+		parts = append(parts, orBlank(c.Status, "done"))
 	}
 	if !c.StartedAt.IsZero() {
 		parts = append(parts, "started "+ago(now.Sub(c.StartedAt))+" ago")
@@ -309,7 +309,8 @@ func ago(d time.Duration) string {
 	return itoa(int(d/(24*time.Hour))) + "d"
 }
 
-func nonEmptyStr(s, d string) string {
+// orBlank returns d when s is blank.
+func orBlank(s, d string) string {
 	if strings.TrimSpace(s) == "" {
 		return d
 	}
@@ -690,7 +691,7 @@ func (d *Tasks) detailView(env Env, w, h int) []string {
 			meta = append(meta, c.Model)
 		}
 		body = append(body, "  "+th.Render(theme.Subtle, term.TruncateWith(term.Sanitize(strings.Join(meta, " · "), term.Inline), w-2, g.Ellipsis)), "")
-		status := nonEmptyStr(c.Status, "running")
+		status := orBlank(c.Status, "running")
 		if len(c.Attention) > 0 {
 			status = "waiting for " + map[bool]string{true: "an answer", false: "approval"}[c.Attention[0].Kind == "interaction"]
 		}

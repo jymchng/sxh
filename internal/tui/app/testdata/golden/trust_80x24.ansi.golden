@@ -1,0 +1,24 @@
+[38;5;153m────────────────────────────────────────────────────────────────────────────────[m
+ [38;5;231mAccessing workspace:[m
+
+ /home/dev/src/calc
+
+ Quick safety check: Is this a project you created or one you trust? (Like your
+ own code, a well-known open source project, or work from your team). If not,
+ take a moment to review what's in this folder first.
+
+ sxh will be able to read, edit, and execute files here.
+
+[38;5;220m ⚠ This folder pre-approves tool permissions in .sxh/permissions.json (3 rules)[m
+[38;5;220m ⚠ This folder configures hooks that can run commands without asking, declared[m
+   in .sxh/hooks.json (2 hook events)
+[38;5;220m ⚠ This folder declares MCP servers in .mcp.json (1 server); each needs its own[m
+   approval
+
+ Trusting this folder loads AGENTS.md, .sxh/permissions.json, .sxh/hooks.json,
+ .mcp.json.
+
+   [38;5;246m1. [mYes, I trust this folder
+ [38;5;153m❯[m [38;5;246m2. [m[38;5;153mNo, exit[m
+
+ [38;5;246mEnter to confirm · Esc to cancel[m

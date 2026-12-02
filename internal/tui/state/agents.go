@@ -43,9 +43,9 @@ func (u *TokenUsage) Total() int64 {
 	return u.InputTokens + u.OutputTokens
 }
 
-// Attention is a child's approval or question mirrored into this session
+// ChildRequest is a child's approval or question mirrored into this session
 // (subagent.attention).
-type Attention struct {
+type ChildRequest struct {
 	ChildID       string    `json:"child_session_id"`
 	Kind          string    `json:"kind"`  // approval | interaction
 	State         string    `json:"state"` // requested | resolved
@@ -59,35 +59,35 @@ type Attention struct {
 
 // Subagent is one child session of the viewed session.
 type Subagent struct {
-	ChildID      string      `json:"child_session_id"`
-	CallID       string      `json:"call_id,omitempty"`
-	TurnID       string      `json:"turn_id,omitempty"` // parent turn
-	Name         string      `json:"name,omitempty"`
-	Description  string      `json:"description,omitempty"`
-	Type         string      `json:"subagent_type,omitempty"`
-	Model        string      `json:"model,omitempty"`
-	Background   bool        `json:"background,omitempty"`
-	Depth        int         `json:"depth,omitempty"`
-	Run          int         `json:"run,omitempty"`
-	Status       string      `json:"status"`
-	Prompt       string      `json:"-"`
-	ResultPrev   string      `json:"result_preview,omitempty"`
-	Error        string      `json:"error,omitempty"`
-	Usage        *TokenUsage `json:"usage,omitempty"`
-	DurationMs   int64       `json:"duration_ms,omitempty"`
-	StartedAt    time.Time   `json:"-"`
-	EndedAt      time.Time   `json:"-"`
-	Activity     string      `json:"activity,omitempty"`
-	Tool         string      `json:"-"`
-	Tokens       int64       `json:"-"` // from subagent.progress (0 = unknown)
-	Progress     time.Time   `json:"-"` // last progress (local receive time)
-	Descendants  int         `json:"-"` // live descendants (session.tree)
-	Queued       int         `json:"-"` // undelivered messages to the child
-	Unread       bool        `json:"-"` // a message from the child arrived since it was viewed
-	StoppedBy    string      `json:"-"`
-	Attention    []Attention `json:"-"` // open requests (state requested)
-	ToolCalls    []string    `json:"-"` // recent tools from progress (newest last)
-	Rev          int64       `json:"-"`
+	ChildID      string         `json:"child_session_id"`
+	CallID       string         `json:"call_id,omitempty"`
+	TurnID       string         `json:"turn_id,omitempty"` // parent turn
+	Name         string         `json:"name,omitempty"`
+	Description  string         `json:"description,omitempty"`
+	Type         string         `json:"subagent_type,omitempty"`
+	Model        string         `json:"model,omitempty"`
+	Background   bool           `json:"background,omitempty"`
+	Depth        int            `json:"depth,omitempty"`
+	Run          int            `json:"run,omitempty"`
+	Status       string         `json:"status"`
+	Prompt       string         `json:"-"`
+	ResultPrev   string         `json:"result_preview,omitempty"`
+	Error        string         `json:"error,omitempty"`
+	Usage        *TokenUsage    `json:"usage,omitempty"`
+	DurationMs   int64          `json:"duration_ms,omitempty"`
+	StartedAt    time.Time      `json:"-"`
+	EndedAt      time.Time      `json:"-"`
+	Activity     string         `json:"activity,omitempty"`
+	Tool         string         `json:"-"`
+	Tokens       int64          `json:"-"` // from subagent.progress (0 = unknown)
+	Progress     time.Time      `json:"-"` // last progress (local receive time)
+	Descendants  int            `json:"-"` // live descendants (session.tree)
+	Queued       int            `json:"-"` // undelivered messages to the child
+	Unread       bool           `json:"-"` // a message from the child arrived since it was viewed
+	StoppedBy    string         `json:"-"`
+	Attention    []ChildRequest `json:"-"` // open requests (state requested)
+	ToolCalls    []string       `json:"-"` // recent tools from progress (newest last)
+	Rev          int64          `json:"-"`
 	seenStartSeq int64
 }
 
@@ -177,8 +177,8 @@ func (a *Agents) RunningBackground() int {
 }
 
 // OpenAttention returns every open child request, oldest first.
-func (a *Agents) OpenAttention() []Attention {
-	var out []Attention
+func (a *Agents) OpenAttention() []ChildRequest {
+	var out []ChildRequest
 	for _, c := range a.All() {
 		out = append(out, c.Attention...)
 	}
@@ -434,7 +434,7 @@ func reduceSubagentCompleted(s *Session, e Event) Change {
 }
 
 func reduceSubagentAttention(s *Session, e Event) Change {
-	var p Attention
+	var p ChildRequest
 	if e.Decode(&p) != nil || p.ChildID == "" {
 		return Change{}
 	}

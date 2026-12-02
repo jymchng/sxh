@@ -19,9 +19,10 @@ func hubFixture(t *testing.T, features ...string) *fixture {
 	t.Helper()
 	f := tui5Fixture(t, features...)
 	f.route(router{
-		"session.overview": ok(map[string]any{"sessions": hubEntries()}),
-		"turn.steer":       ok(map[string]any{"ok": true}),
-		"session.archive":  ok(map[string]any{"id": "ses-4", "status": "ARCHIVED"}),
+		"session.overview":   ok(map[string]any{"sessions": hubEntries()}),
+		"turn.steer":         ok(map[string]any{"ok": true}),
+		"session.archive":    ok(map[string]any{"id": "ses-4", "status": "ARCHIVED"}),
+		"permission.approve": ok(map[string]any{"id": "ap-9", "state": "APPROVED"}),
 	})
 	f.link.AttachFn = func(id string, role daemonlink.Role) (state.Snapshot, error) { return peekSnapshot(id), nil }
 	f.link.Snap.Cursor = 1000
@@ -163,10 +164,18 @@ func TestTUI5HubPeekDecide(t *testing.T) {
 		t.Fatalf("peek observer not detached: %+v", d)
 	}
 	f.key("a")
-	cs := f.link.CallsTo("permission.decide")
-	if len(cs) != 1 || cs[0].Args[0] != "ap-9" || !cs[0].Args[1].(daemonlink.Decision).Approve {
-		t.Fatalf("decide %+v", cs)
+	// TUI-3's decision path: attach as approver, approve, detach.
+	if p := f.lastCall("permission.approve"); p["approval_id"] != "ap-9" {
+		t.Fatalf("approve %+v", p)
 	}
+	approver := false
+	for _, a := range f.link.CallsTo("session.attach") {
+		approver = approver || (a.Args[0] == "ses-2" && a.Args[1] == daemonlink.RoleApprover)
+	}
+	if !approver {
+		t.Fatalf("no approver attachment: %+v", f.link.CallsTo("session.attach"))
+	}
+	f.has("approved")
 	// A reply never decides an approval.
 	f.typeText("looks fine")
 	f.key("enter")

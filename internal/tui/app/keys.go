@@ -117,6 +117,11 @@ func (m *Model) action(a keymap.Action, key string, msg tea.KeyPressMsg) tea.Cmd
 // tryAction runs an action; ok=false lets the key fall through to the
 // composer as editing input.
 func (m *Model) tryAction(a keymap.Action, key string, msg tea.KeyPressMsg) (tea.Cmd, bool) {
+	// Registered handlers win over the built-in fallbacks below, so a
+	// feature can implement an action that ships as "unavailable".
+	if h, ok := actionHandlers[a]; ok {
+		return h(m, key), true
+	}
 	switch a {
 	case keymap.AppExit:
 		if !m.comp.Empty() {
@@ -150,8 +155,6 @@ func (m *Model) tryAction(a keymap.Action, key string, msg tea.KeyPressMsg) (tea
 	case keymap.ScrollHalfPageDown:
 		m.tr.PageDown()
 		return nil, true
-	case keymap.AppCycleMode:
-		return m.cycleMode(), true
 	case keymap.AppModelPicker:
 		return m.unavailable("switching models", "model_switch"), true
 	case keymap.AppToggleTodos:
@@ -162,9 +165,6 @@ func (m *Model) tryAction(a keymap.Action, key string, msg tea.KeyPressMsg) (tea
 		return m.unavailable("sending mid-turn", "turn_steer"), true
 	case keymap.ComposerPasteImage:
 		return m.unavailable("image paste", "attachments"), true
-	}
-	if h, ok := actionHandlers[a]; ok {
-		return h(m, key), true
 	}
 	if strings.HasPrefix(string(a), "command:") {
 		return m.runCommand(strings.TrimPrefix(string(a), "command:"), ""), true
@@ -179,22 +179,6 @@ func (m *Model) tryAction(a keymap.Action, key string, msg tea.KeyPressMsg) (tea
 func (m *Model) unavailable(what, gate string) tea.Cmd {
 	m.toasts.Show(what+" needs sxhd support ("+gate+")", m.now, 3*time.Second)
 	return nil
-}
-
-// cycleMode moves default → acceptEdits → plan → default through
-// session.configure (D5), only when the daemon supports it.
-func (m *Model) cycleMode() tea.Cmd {
-	if !m.gate("session_configure") || !m.gate("permission_modes") {
-		return m.unavailable("permission modes", "permission_modes")
-	}
-	next := map[string]string{"": "acceptEdits", "default": "acceptEdits", "acceptEdits": "plan", "plan": "default"}[m.s.PermissionMode()]
-	if next == "" {
-		next = "default"
-	}
-	link, ctx, sid := m.o.Link, m.ctx, m.s.ID()
-	return m.rpc("session.configure", "", func() (any, error) {
-		return link.Configure(ctx, sid, map[string]any{"permission_mode": next})
-	})
 }
 
 // compResult applies a composer Result.

@@ -46,14 +46,26 @@ func tui5Fixture(t *testing.T, features ...string) *fixture {
 // router answers FakeLink.Call by method.
 type router map[string]func(params map[string]any) (any, error)
 
-func (f *fixture) route(r router) {
-	f.link.CallFn = func(method string, params any) (any, error) {
+func (f *fixture) route(r router) { f.link.CallFn = r.callFn() }
+
+// callFn answers FakeLink.Call from the router, JSON-converting the
+// handler's value into the caller's result.
+func (r router) callFn() func(method string, params, result any) error {
+	return func(method string, params, result any) error {
 		h, ok := r[method]
 		if !ok {
-			return nil, &daemonlink.RPCError{Method: method, Code: daemonlink.CodeMethodNotFound, Message: "method not found: " + method}
+			return &daemonlink.RPCError{Method: method, Code: daemonlink.CodeMethodNotFound, Message: "method not found: " + method}
 		}
 		p, _ := params.(map[string]any)
-		return h(p)
+		v, err := h(p)
+		if err != nil || result == nil || v == nil {
+			return err
+		}
+		raw, err := json.Marshal(v)
+		if err != nil {
+			return err
+		}
+		return json.Unmarshal(raw, result)
 	}
 }
 
@@ -637,21 +649,24 @@ func TestTUI5MessageRefused(t *testing.T) {
 	f.has("message refused: its message queue is full")
 }
 
-func TestTUI5ChildApprovalTargetsChild(t *testing.T) {
+// TestTUI5ChildApprovalUsesTUI3Pane: a child's approval surfaces in the
+// parent through TUI-3's path (subagent.attention, permission pane
+// attributed to the agent, decided after attaching to the child).
+func TestTUI5ChildApprovalUsesTUI3Pane(t *testing.T) {
 	f := tui5Fixture(t)
+	f.route(router{"permission.deny": ok(map[string]any{"id": "ap-c", "state": "DENIED"})})
 	childApproval(f)
-	f.has("Subagent Explore · List project functions asks:", "wc -l long.txt")
-	f.key("2") // No: deny and stop the child's turn
-	cs := f.link.CallsTo("permission.decide")
-	if len(cs) != 1 || cs[0].Args[0] != "ap-c" {
-		t.Fatalf("decide %+v", cs)
+	f.has("from the Explore agent", "wc -l long.txt", "Waiting for approval: wc -l long.txt")
+	f.key("2") // No
+	p := f.lastCall("permission.deny")
+	if p["approval_id"] != "ap-c" {
+		t.Fatalf("deny %+v", p)
 	}
-	cancel := f.link.CallsTo("turn.cancel")
-	if len(cancel) != 1 || cancel[0].Args[0] != "ses-c2" || cancel[0].Args[1] != "kt2" {
-		t.Fatalf("cancel %+v", cancel)
+	if a := f.link.CallsTo("session.attach"); len(a) == 0 || a[len(a)-1].Args[0] != "ses-c2" {
+		t.Fatalf("not attached to the child: %+v", a)
 	}
-	if f.m.dlg.Get("child-permission:ap-c") != nil {
-		t.Fatal("pane still open")
+	if len(f.link.CallsTo("turn.cancel")) != 0 {
+		t.Fatal("the parent's turn was cancelled")
 	}
 }
 

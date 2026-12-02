@@ -1,3 +1,4 @@
+▀▀▀  ▄▀ ▀▄ ▀  ▀
 
 
 ❯ Use two Explore agents to inspect long.txt and list functions
@@ -10,8 +11,7 @@
      9s · ↓ 1.8k tokens
 
 ────────────────────────────────────────────────────────────────────────────────
-  Subagent Explore · List project functions asks:
- Bash command
+ Bash command · from the Explore agent
 ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
  wc -l long.txt
 ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
@@ -19,6 +19,6 @@
 
  Do you want to proceed?
  ❯ 1. Yes
-   2. No
+   2. No, and tell sxh what to do differently (esc)
 
  Esc to cancel · Tab to amend
