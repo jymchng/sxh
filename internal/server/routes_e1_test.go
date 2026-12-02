@@ -459,3 +459,68 @@ func TestE1RunInBackgroundAndUserStopNotice(t *testing.T) {
 		t.Fatalf("held notices delivered as %d context items, want 1", n)
 	}
 }
+
+func TestE1AgentProcessToolsStayInTheirSession(t *testing.T) {
+	e := startE1(t, nil)
+	ctx := context.Background()
+	mine, err := e.c.ProcessStart(ctx, e.sid, "echo out-1; echo out-2; sleep 30", client.ProcessStartOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	other := e.newSession("other")
+	theirs, err := e.c.ProcessStart(ctx, other, "sleep 30", client.ProcessStartOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitUntil(t, 5*time.Second, "output", func() bool {
+		l, err := e.c.ProcessLogs(ctx, mine.ID, client.ProcessLogsOptions{})
+		return err == nil && strings.Contains(l.Chunk, "out-2")
+	})
+	e.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{{
+		Name: "tools", Match: "^use tools",
+		Steps: []fake.ScriptStep{
+			{ToolCalls: []fake.ToolCall{toolCall("c1", "process_output", map[string]any{"process_id": mine.ID, "tail_lines": 1})}},
+			{ToolCalls: []fake.ToolCall{toolCall("c2", "process_output", map[string]any{"process_id": theirs.ID})}},
+			{ToolCalls: []fake.ToolCall{toolCall("c3", "process_stop", map[string]any{"process_id": theirs.ID})}},
+			{ToolCalls: []fake.ToolCall{toolCall("c4", "process_stop", map[string]any{"process_id": mine.ID})}},
+			{Text: []string{"done"}},
+		},
+	}}})
+	e.submit("use tools")
+	reqs := e.d.Fake().RequestsFor("tools")
+	if len(reqs) != 5 {
+		t.Fatalf("%d requests", len(reqs))
+	}
+	result := func(i int) string { // the newest tool result of request i
+		msgs := reqs[i].Messages
+		for j := len(msgs) - 1; j >= 0; j-- {
+			for _, b := range msgs[j].Blocks {
+				if tr, ok := b.(providers.ToolResultBlock); ok {
+					return tr.Content
+				}
+			}
+		}
+		return ""
+	}
+	if r := result(1); !strings.HasSuffix(r, "--- output bytes 6-12 of 12 ---\nout-2") {
+		t.Fatalf("process_output tail: %q", r)
+	}
+	for _, i := range []int{2, 3} {
+		if r := result(i); !strings.Contains(r, "no process "+theirs.ID+" in this session") {
+			t.Fatalf("another session's process was reachable (request %d): %q", i, r)
+		}
+	}
+	if p, _ := e.c.ProcessGet(ctx, theirs.ID); !p.Running() {
+		t.Fatal("the agent stopped another session's process")
+	}
+	p, err := e.c.ProcessGet(ctx, mine.ID)
+	if err != nil || p.Running() || p.Detail != "stopped by agent" {
+		t.Fatalf("process_stop: %+v %v", p, err)
+	}
+	// The agent stopped it itself: no turn, no notice.
+	e.assertQuiet(300*time.Millisecond, "agent stop")
+	e.submit("next")
+	if e.noticeItems() != 0 {
+		t.Fatal("a notice was held for the agent's own stop")
+	}
+}
