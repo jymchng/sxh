@@ -1,6 +1,3 @@
-// Command sxhd runs the sxh daemon: control plane, actors, workers and
-// the public protocol transports. It shuts down gracefully on SIGINT and
-// SIGTERM.
 package main
 
 import (
