@@ -31,10 +31,10 @@
 
 
 
-
 ───────────────────────────────────────────────────────────────────────────────────────────────────────────── calc-mod ─
 ❯
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
   / for commands                         esc esc to clear input                 ctrl+shift+_ to undo
   pgup/pgdn to scroll                    ctrl+o to see full transcript          ctrl+z to suspend
-  ctrl+end to jump to bottom             \ then enter for newline
+  ctrl+r to search prompts               \ then enter for newline               ctrl+g to edit in $EDITOR
+  ctrl+end to jump to bottom             ctrl+s to stash prompt                 /keybindings to customize
