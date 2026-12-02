@@ -166,7 +166,7 @@ func TestDaemonRestartReconnect(t *testing.T) {
 		"graceful": (*harness.Daemon).Stop, // SIGTERM: clean shutdown
 	}
 	for name, stop := range stops {
-		for _, sz := range []size{normal, small} {
+		for _, sz := range []size{normal, small, tiny} {
 			t.Run(name+"/"+sz.String(), func(t *testing.T) {
 				t.Parallel()
 				f := newFixture(t)

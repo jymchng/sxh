@@ -18,6 +18,9 @@ import (
 //
 // docs/testing-tui.md lists the same table.
 var knownGaps = map[string]string{
+	"launch-prompt-ignored": "`sxh-tui \"<prompt>\"` ignores the prompt: cmd/sxh-tui uses " +
+		"positional arguments only for -p and -r, although its usage line says " +
+		"[prompt] and requirement LAUNCH-01 (P0) says the prompt is submitted",
 	"model-at-launch": "the model is not shown before the first turn: session.get has no " +
 		"config.model for a session that uses the daemon's default model, and " +
 		"runtime.capabilities does not name the default model either, so the header " +

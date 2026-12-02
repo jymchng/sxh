@@ -28,7 +28,7 @@ func TestLiveSmoke(t *testing.T) {
 	})
 	term := f.start(normal)
 	if s := term.Screen(); !s.Contains(harness.LiveModel()) {
-		t.Errorf("the live model %q is not shown:\n%s", harness.LiveModel(), s.Framed())
+		knownGap(t, "model-at-launch", "the live model %q is not shown before the first turn", harness.LiveModel())
 	}
 
 	submit(term, "Reply with exactly this one word and nothing else: pineapple")
@@ -51,8 +51,13 @@ func TestLiveSmoke(t *testing.T) {
 	term.WaitFor(func(s harness.Screen) bool {
 		return len(regexp.MustCompile(`(?i)pineapple`).FindAllString(s.String(), -1)) >= 3
 	}, liveTimeout)
-	term.WaitFor(harness.All(hintShortcuts, harness.Not(hintInterrupt)), liveTimeout)
+	s = term.WaitFor(harness.All(hintShortcuts, harness.Not(hintInterrupt)), liveTimeout)
 	term.Checkpoint("live-follow-up")
+	// After a turn the footer names the model the daemon used.
+	if !s.Contains(harness.LiveModel()) {
+		t.Errorf("the footer does not show the live model %q after two turns:\n%s", harness.LiveModel(), s.Framed())
+	}
+	t.Logf("screen after the live follow-up (%s backend):\n%s", term.Backend(), s.Framed())
 }
 
 // TestLiveToolApproval asks a real model to run a shell command and
@@ -73,7 +78,13 @@ func TestLiveToolApproval(t *testing.T) {
 	}
 	term.Send(harness.KeyEnter)
 	term.WaitGone(permissionQuestion, liveTimeout)
-	term.WaitFor(harness.All(hintShortcuts, harness.Not(hintInterrupt)), liveTimeout)
+	s = term.WaitFor(harness.All(hintShortcuts, harness.Not(hintInterrupt)), liveTimeout)
 	term.Checkpoint("live-tool-done")
 	f.waitApprovalState(f.sessionID(), "APPROVED")
+	// The command ran: its output is under the tool row, and the model's
+	// answer quotes it again.
+	if n := s.Count("live-tool-marker-42"); n < 2 {
+		t.Errorf("the command's output is not on screen (%d occurrences):\n%s", n, s.Framed())
+	}
+	t.Logf("screen after the live tool call (%s backend):\n%s", term.Backend(), s.Framed())
 }

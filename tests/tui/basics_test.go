@@ -5,6 +5,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/sxh-io/sxh/tests/tui/harness"
 )
@@ -63,6 +64,26 @@ func TestLaunchWelcome(t *testing.T) {
 			t.Errorf("session workspace %q, want the TUI's working directory %q", ws, f.workspace)
 		}
 	})
+}
+
+// Scenario 1b: `sxh-tui "<prompt>"` opens the conversation and submits
+// the prompt (requirement LAUNCH-01).
+func TestLaunchWithPrompt(t *testing.T) {
+	f := newFixture(t)
+	term := f.open(normal, "e2e hello")
+	f.ready(term)
+	if _, err := term.Terminal().WaitFor(harness.Flat("scripted fake provider."), harness.Scale(3*time.Second)); err != nil {
+		knownGap(t, "launch-prompt-ignored", "no answer to the prompt given on the command line")
+		if n := len(f.turnStatuses(f.sessionID())); n != 0 {
+			t.Fatalf("the daemon has %d turn(s) but the screen shows no answer:\n%s", n, term.Screen().Framed())
+		}
+		return
+	}
+	s := waitIdle(term)
+	term.Checkpoint("launched-with-prompt")
+	if !s.ContainsFlat(promptGlyph + "e2ehello") {
+		t.Fatalf("the launch prompt is not shown as a user message:\n%s", s.Framed())
+	}
 }
 
 // Scenario 2: submit a prompt and see the streamed answer.

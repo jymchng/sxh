@@ -83,6 +83,7 @@ exercise tmux when it is installed, whichever backend the scenarios use.
 | `SXH_E2E_ARTIFACTS=<dir>` | artifact directory (default `tests/tui/artifacts`) |
 | `SXH_E2E_RACE=1` | build the binaries with `-race` (`make tui-e2e-race`) |
 | `SXH_E2E_COVER=1`, `SXH_E2E_COVERDIR=<dir>` | build with `-cover` and collect coverage (`make tui-e2e-cover`) |
+| `SXH_E2E_STRICT=1` | fail on known TUI and daemon gaps instead of logging them (below) |
 | `SXH_LIVE_OPENAI=1` | run the live-model tests (below) |
 
 ### Coverage from the binaries
@@ -179,7 +180,7 @@ SGR-encoded (`MouseWheelUp(x, y)`, `MouseClick(x, y)`).
 
 | # | Scenario | Test | Sizes |
 |---|---|---|---|
-| 1 | launch and welcome | `TestLaunchWelcome` | all four |
+| 1 | launch and welcome; launch with a prompt | `TestLaunchWelcome`, `TestLaunchWithPrompt` | all four; 120x40 |
 | 2 | submit, streamed answer, Markdown | `TestSubmitStreamedAnswer`, `TestAnswerRendersMarkdown` | all four; 120x40, 60x20 |
 | 3a | tool call, approval prompt, approve | `TestToolApprovalApprove` | all four |
 | 3b | deny (interrupts the turn), deny with a note (turn continues) | `TestToolApprovalDeny`, `TestToolApprovalDenyWithNote` | 120x40, 60x20, 40x12 |
@@ -188,7 +189,7 @@ SGR-encoded (`MouseWheelUp(x, y)`, `MouseClick(x, y)`).
 | 5 | plan mode | `TestPlanModeFlow` | TODO skip |
 | 6 | Esc interrupt | `TestEscInterrupt` | 120x40, 60x20, 40x12 |
 | 7 | resume after exit (`--resume <id>`, `-c`) | `TestResumeAfterExit`, `TestContinueAfterExit` | 120x40, 60x20 / 40x12 |
-| 8 | daemon crash or stop, reconnect; pending approval across a crash | `TestDaemonRestartReconnect`, `TestPendingApprovalSurvivesDaemonRestart` | 120x40, 60x20 |
+| 8 | daemon crash or stop, reconnect; pending approval across a crash | `TestDaemonRestartReconnect`, `TestPendingApprovalSurvivesDaemonRestart` | 120x40, 60x20, 40x12; 120x40 |
 | 9 | resize mid-stream, below the minimum and back | `TestResizeMidStream` | 120x40 → 60x20 → 40x12 → 80x24 → 120x40 |
 | 10 | slash menu | `TestSlashCommandMenu` | 120x40, 60x20 |
 | 11 | Ctrl+C twice, terminal restored; SIGTERM, SIGHUP | `TestCtrlCTwiceExitsAndRestoresTerminal`, `TestSignalExitRestoresTerminal` | all four; 80x24 |
@@ -210,6 +211,7 @@ its defect is fixed.
 
 | Id | Defect | Owner |
 |---|---|---|
+| `launch-prompt-ignored` | `sxh-tui "<prompt>"` ignores the prompt: `cmd/sxh-tui` uses positional arguments only for `-p` and `-r`, although its usage line says `[prompt]` and requirement LAUNCH-01 (P0) says the prompt is submitted. When it is fixed, the early-prompt defect below must be fixed too, or the launch prompt stays queued. | TUI (`cmd/sxh-tui`, `internal/tui/app`) |
 | `model-at-launch` | The model is not shown before the first turn. `session.get` has no `config.model` for a session on the daemon's default model and `runtime.capabilities` does not name it, so the header and the footer's model segment stay empty until a usage event arrives. | daemon (report the effective model), TUI (show it) |
 | `no-summary-after-tool-result` | A turn whose last item is a tool result gets no summary row: `transcript.Model.rebuild` appends the summary block after the turn's last item only when that item has its own block, and a tool result is folded into its tool-call block. So "No" on a permission prompt (deny and cancel) leaves no `⎿  Interrupted · What should the agent do instead?` row. Fix: compute the turn's last item over own-block items. | TUI (`internal/tui/transcript/model.go`) |
 | `shortcuts-while-busy` | The footer shows the idle-only `? for shortcuts` while a turn runs: `app.statusCtx` sets `Busy=false` whenever the spinner row is shown, and the shortcuts segment reads the same flag (design §2.1 row 6). | TUI (`internal/tui/app/view.go`) |

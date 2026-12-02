@@ -361,7 +361,7 @@ func TestMergeEnv(t *testing.T) {
 	}
 	env := HermeticEnv("/home/x", "SXH_SOCKET_PATH=/tmp/s.sock", "TERM=dumb")
 	joined := "\n" + strings.Join(env, "\n") + "\n"
-	for _, want := range []string{"\nHOME=/home/x\n", "\nTERM=dumb\n", "\nSXH_TUI_REDUCED_MOTION=1\n", "\nSXH_TUI_MOTION=off\n", "\nSXH_SOCKET_PATH=/tmp/s.sock\n", "\nXDG_CONFIG_HOME=/home/x/.config\n"} {
+	for _, want := range []string{"\nHOME=/home/x\n", "\nTERM=dumb\n", "\nSXH_SOCKET_PATH=/tmp/s.sock\n", "\nXDG_CONFIG_HOME=/home/x/.config\n"} {
 		if !strings.Contains(joined, want) {
 			t.Errorf("HermeticEnv lacks %q:\n%s", strings.TrimSpace(want), joined)
 		}

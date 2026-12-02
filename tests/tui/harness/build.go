@@ -238,16 +238,12 @@ func baseEnv(home string) []string {
 }
 
 // HermeticEnv returns the complete environment for a program run in a
-// Terminal: baseEnv plus a pinned terminal type and animation switched
-// off, overlaid with extra ("K=V"; "K=" removes K). home is the private
-// home directory (use t.TempDir()).
+// Terminal: baseEnv plus a pinned terminal type, overlaid with extra
+// ("K=V"; "K=" removes K). home is the private home directory (use
+// t.TempDir()). Program settings such as sxh-tui's animation switch go
+// into files under home (the scenarios write $XDG_CONFIG_HOME/sxh/tui.json).
 //
 // COLORTERM and NO_COLOR are unset, so the colour profile follows TERM.
 func HermeticEnv(home string, extra ...string) []string {
-	return MergeEnv(baseEnv(home), []string{
-		"TERM=xterm-256color",
-		// Animation off: both names the TUI may honour (design §4.7).
-		"SXH_TUI_REDUCED_MOTION=1",
-		"SXH_TUI_MOTION=off",
-	}, extra)
+	return MergeEnv(baseEnv(home), []string{"TERM=xterm-256color"}, extra)
 }
