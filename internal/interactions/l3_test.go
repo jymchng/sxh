@@ -1,0 +1,516 @@
+package interactions_test
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/sxh-io/sxh/internal/config"
+	"github.com/sxh-io/sxh/internal/providers"
+	"github.com/sxh-io/sxh/internal/providers/fake"
+	"github.com/sxh-io/sxh/internal/testutil/daemontest"
+	"github.com/sxh-io/sxh/pkg/client"
+)
+
+// L3 tests: questions and plan approval over a real socket.
+
+const questionArgs = `{"questions":[{"question":"Which database?","header":"DB","options":[{"label":"SQLite","description":"embedded"},{"label":"Postgres"}]}]}`
+
+func rpcCode(err error) int {
+	var re *client.RPCError
+	if errors.As(err, &re) {
+		return re.Code
+	}
+	return 0
+}
+
+func waitFor(t *testing.T, what string, fn func() bool) {
+	t.Helper()
+	deadline := time.Now().Add(10 * time.Second)
+	for time.Now().Before(deadline) {
+		if fn() {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatalf("timed out waiting for %s", what)
+}
+
+func waitTurn(t *testing.T, d *daemontest.Daemon, sid, turnID, want string) {
+	t.Helper()
+	waitFor(t, "turn "+want, func() bool {
+		tr, err := d.App.TurnGet(context.Background(), sid, turnID)
+		return err == nil && tr.Status.String() == want
+	})
+}
+
+// session creates a session and attaches c with role.
+func session(t *testing.T, d *daemontest.Daemon, c *client.Client, role string) string {
+	t.Helper()
+	ctx := context.Background()
+	created, err := c.SessionCreate(ctx, "s", filepath.Join(d.Dir, "ws"), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sid := created["id"].(string)
+	if _, err := c.SessionAttach(ctx, sid, role); err != nil {
+		t.Fatal(err)
+	}
+	return sid
+}
+
+func attach(t *testing.T, c *client.Client, sid, role string) {
+	t.Helper()
+	if _, err := c.SessionAttach(context.Background(), sid, role); err != nil {
+		t.Fatal(err)
+	}
+}
+
+type envelope struct {
+	Type    string         `json:"type"`
+	Payload map[string]any `json:"payload"`
+}
+
+func replay(t *testing.T, c *client.Client, sid string, types ...string) []envelope {
+	t.Helper()
+	var out struct {
+		Events []envelope `json:"events"`
+	}
+	if err := c.Do(context.Background(), "events.replay", map[string]any{"session_id": sid, "after": 0, "limit": 1000, "types": types}, &out); err != nil {
+		t.Fatal(err)
+	}
+	return out.Events
+}
+
+func pending(t *testing.T, c *client.Client, sid string) *client.Interaction {
+	t.Helper()
+	var got *client.Interaction
+	waitFor(t, "a pending interaction", func() bool {
+		list, err := c.InteractionList(context.Background(), client.InteractionListOptions{SessionID: sid, State: client.InteractionPending})
+		if err != nil || len(list) == 0 {
+			return false
+		}
+		got = &list[0]
+		return true
+	})
+	return got
+}
+
+// toolResult returns the tool result the model received for callID.
+func toolResult(t *testing.T, f *fake.Fake, callID string) providers.ToolResultBlock {
+	t.Helper()
+	for _, req := range f.Requests() {
+		for _, m := range req.Messages {
+			for _, b := range m.Blocks {
+				if r, ok := b.(providers.ToolResultBlock); ok && r.CallID == callID {
+					return r
+				}
+			}
+		}
+	}
+	t.Fatalf("no tool result for %s", callID)
+	return providers.ToolResultBlock{}
+}
+
+func TestL3QuestionRoundTrip(t *testing.T) {
+	d := daemontest.Start(t, daemontest.Options{})
+	ctx := context.Background()
+	d.Fake().SetSteps(
+		fake.ToolCallStep{CallID: "c1", Tool: "ask_user_question", Args: json.RawMessage(questionArgs)},
+		fake.TextStep{Chunks: []string{"done"}},
+	)
+	ctl := d.Client(t)
+	sid := session(t, d, ctl, "controller")
+	obs := d.Client(t)
+	attach(t, obs, sid, "observer")
+	stranger := d.Client(t)
+
+	tr, err := ctl.TurnSubmitWith(ctx, sid, "pick a database", client.SubmitOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	in := pending(t, ctl, sid)
+	if in.Kind != "question" || in.RequiredRole != "controller" || in.CallID != "c1" || in.TurnID != tr.ID {
+		t.Fatalf("interaction = %+v", in)
+	}
+	qs, err := in.Questions()
+	if err != nil || len(qs) != 1 || qs[0].Header != "DB" || len(qs[0].Options) != 2 {
+		t.Fatalf("questions = %+v %v", qs, err)
+	}
+	waitTurn(t, d, sid, tr.ID, "WAITING_FOR_APPROVAL")
+
+	answer := client.QuestionAnswer{Answers: map[string]any{"Which database?": "SQLite"}}
+	// Authorization: an observer is denied, an unattached client is
+	// unauthorized.
+	if _, err := obs.InteractionAnswer(ctx, in.ID, answer, ""); rpcCode(err) != -32004 {
+		t.Fatalf("observer answer: %v", err)
+	}
+	if _, err := stranger.InteractionAnswer(ctx, in.ID, answer, ""); rpcCode(err) != -32000 {
+		t.Fatalf("unattached answer: %v", err)
+	}
+	// Validation: an unknown label is invalid params.
+	if _, err := ctl.InteractionAnswer(ctx, in.ID, client.QuestionAnswer{Answers: map[string]any{"Which database?": "Mongo"}}, ""); rpcCode(err) != -32602 {
+		t.Fatalf("bad label: %v", err)
+	}
+
+	got, err := ctl.InteractionAnswer(ctx, in.ID, answer, "k1")
+	if err != nil || got.State != client.InteractionAnswered || got.AnsweredBy != ctl.ClientID() {
+		t.Fatalf("answer: %v %+v", err, got)
+	}
+	waitTurn(t, d, sid, tr.ID, "COMPLETED")
+
+	res := toolResult(t, d.Fake(), "c1")
+	if res.IsError || !strings.Contains(res.Content, "Which database?") || !strings.Contains(res.Content, "SQLite") {
+		t.Fatalf("tool result = %+v", res)
+	}
+	// First answer wins; the winner's idempotency key replays.
+	if _, err := ctl.InteractionAnswer(ctx, in.ID, client.QuestionAnswer{Answers: map[string]any{"Which database?": "Postgres"}}, ""); !client.IsConflict(err) {
+		t.Fatalf("second answer: %v", err)
+	}
+	if again, err := ctl.InteractionAnswer(ctx, in.ID, answer, "k1"); err != nil || again.ID != in.ID {
+		t.Fatalf("idempotent replay: %v", err)
+	}
+
+	// Durable events and the turn's waiting window with its reason.
+	if n := len(replay(t, ctl, sid, "interaction.requested")); n != 1 {
+		t.Fatalf("interaction.requested = %d", n)
+	}
+	answered := replay(t, ctl, sid, "interaction.answered")
+	if len(answered) != 1 || answered[0].Payload["answered_by"] != ctl.ClientID() {
+		t.Fatalf("interaction.answered = %+v", answered)
+	}
+	var reasons []string
+	for _, e := range replay(t, ctl, sid, "turn.status_changed") {
+		if r, _ := e.Payload["reason"].(string); r == "question" {
+			reasons = append(reasons, e.Payload["from"].(string)+">"+e.Payload["to"].(string))
+		}
+	}
+	if strings.Join(reasons, ",") != "RUNNING>WAITING_FOR_APPROVAL,WAITING_FOR_APPROVAL>RUNNING" {
+		t.Fatalf("status changes = %v", reasons)
+	}
+	// The transcript renders from the question item alone.
+	var hist struct {
+		Items []struct {
+			Type    string          `json:"type"`
+			Content json.RawMessage `json:"content"`
+		} `json:"items"`
+	}
+	if err := ctl.Do(ctx, "conversation.history", map[string]any{"session_id": sid}, &hist); err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, it := range hist.Items {
+		if it.Type == "question" {
+			var c map[string]any
+			_ = json.Unmarshal(it.Content, &c)
+			found = c["state"] == "ANSWERED" && c["interaction_id"] == in.ID && c["answer"] != nil && c["questions"] != nil
+		}
+	}
+	if !found {
+		t.Fatalf("no answered question item in history")
+	}
+}
+
+func TestL3FirstAnswerWins(t *testing.T) {
+	d := daemontest.Start(t, daemontest.Options{})
+	ctx := context.Background()
+	d.Fake().SetSteps(
+		fake.ToolCallStep{CallID: "c1", Tool: "ask_user_question", Args: json.RawMessage(questionArgs)},
+		fake.TextStep{Chunks: []string{"done"}},
+	)
+	a := d.Client(t)
+	sid := session(t, d, a, "controller")
+	b := d.Client(t)
+	attach(t, b, sid, "controller")
+	tr, err := a.TurnSubmitWith(ctx, sid, "q", client.SubmitOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	in := pending(t, a, sid)
+
+	var wg sync.WaitGroup
+	errs := make([]error, 2)
+	for i, c := range []*client.Client{a, b} {
+		wg.Add(1)
+		go func(i int, c *client.Client, label string) {
+			defer wg.Done()
+			_, errs[i] = c.InteractionAnswer(ctx, in.ID, client.QuestionAnswer{Answers: map[string]any{"Which database?": label}}, "")
+		}(i, c, []string{"SQLite", "Postgres"}[i])
+	}
+	wg.Wait()
+	ok, conflicts := 0, 0
+	for _, err := range errs {
+		switch {
+		case err == nil:
+			ok++
+		case client.IsConflict(err):
+			conflicts++
+		default:
+			t.Fatalf("unexpected error: %v", err)
+		}
+	}
+	if ok != 1 || conflicts != 1 {
+		t.Fatalf("ok=%d conflicts=%d", ok, conflicts)
+	}
+	waitTurn(t, d, sid, tr.ID, "COMPLETED")
+	if n := len(replay(t, a, sid, "interaction.answered")); n != 1 {
+		t.Fatalf("answered events = %d", n)
+	}
+}
+
+func TestL3QuestionDeclineAndTurnCancel(t *testing.T) {
+	d := daemontest.Start(t, daemontest.Options{})
+	ctx := context.Background()
+	d.Fake().SetSteps(
+		fake.ToolCallStep{CallID: "c1", Tool: "ask_user_question", Args: json.RawMessage(questionArgs)},
+		fake.TextStep{Chunks: []string{"ok"}},
+		fake.ToolCallStep{CallID: "c2", Tool: "ask_user_question", Args: json.RawMessage(questionArgs)},
+	)
+	c := d.Client(t)
+	sid := session(t, d, c, "controller")
+
+	// Decline (Esc): the tool tells the model and the turn continues.
+	tr, err := c.TurnSubmitWith(ctx, sid, "q", client.SubmitOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	in := pending(t, c, sid)
+	got, err := c.InteractionCancel(ctx, in.ID, "")
+	if err != nil || got.State != client.InteractionCancelled || got.Note != "declined by user" {
+		t.Fatalf("cancel: %v %+v", err, got)
+	}
+	waitTurn(t, d, sid, tr.ID, "COMPLETED")
+	if res := toolResult(t, d.Fake(), "c1"); !res.IsError || !strings.Contains(res.Content, "declined") {
+		t.Fatalf("declined result = %+v", res)
+	}
+
+	// turn.cancel while waiting cancels the interaction durably.
+	tr2, err := c.TurnSubmitWith(ctx, sid, "q2", client.SubmitOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	in2 := pending(t, c, sid)
+	if _, err := c.TurnCancel(ctx, sid, tr2.ID); err != nil {
+		t.Fatal(err)
+	}
+	waitTurn(t, d, sid, tr2.ID, "CANCELLED")
+	waitFor(t, "interaction cancelled", func() bool {
+		cur, err := c.InteractionGet(ctx, in2.ID)
+		return err == nil && cur.State == client.InteractionCancelled && cur.Note == "requesting execution cancelled"
+	})
+}
+
+func TestL3QuestionSurvivesRestartAsCancelled(t *testing.T) {
+	d := daemontest.Start(t, daemontest.Options{})
+	ctx := context.Background()
+	d.Fake().SetSteps(fake.ToolCallStep{CallID: "c1", Tool: "ask_user_question", Args: json.RawMessage(questionArgs)})
+	c := d.Client(t, client.Options{ClientID: "tui-1"})
+	sid := session(t, d, c, "controller")
+	tr, err := c.TurnSubmitWith(ctx, sid, "q", client.SubmitOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	in := pending(t, c, sid)
+	waitTurn(t, d, sid, tr.ID, "WAITING_FOR_APPROVAL")
+
+	d.Restart(t)
+	c2 := d.Client(t, client.Options{ClientID: "tui-1"})
+	cur, err := c2.InteractionGet(ctx, in.ID)
+	if err != nil || cur.State != client.InteractionCancelled || cur.Note != "daemon restart" {
+		t.Fatalf("after restart: %v %+v", err, cur)
+	}
+	waitTurn(t, d, sid, tr.ID, "INTERRUPTED")
+	attach(t, c2, sid, "controller")
+	if _, err := c2.InteractionAnswer(ctx, in.ID, client.QuestionAnswer{Answers: map[string]any{"Which database?": "SQLite"}}, ""); !client.IsConflict(err) {
+		t.Fatalf("answer after restart: %v", err)
+	}
+	// No hang: the session accepts a new turn.
+	d.Fake().SetSteps(fake.TextStep{Chunks: []string{"fresh"}})
+	tr2, err := c2.TurnSubmitWith(ctx, sid, "again", client.SubmitOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitTurn(t, d, sid, tr2.ID, "COMPLETED")
+	if n := len(replay(t, c2, sid, "interaction.cancelled")); n != 1 {
+		t.Fatalf("interaction.cancelled events = %d", n)
+	}
+}
+
+func TestL3QuestionTimeoutExpires(t *testing.T) {
+	d := daemontest.Start(t, daemontest.Options{Configure: func(c *config.Config) {
+		c.Permissions.InteractionTimeout = config.Duration(300 * time.Millisecond)
+	}})
+	ctx := context.Background()
+	d.Fake().SetSteps(
+		fake.ToolCallStep{CallID: "c1", Tool: "ask_user_question", Args: json.RawMessage(questionArgs)},
+		fake.TextStep{Chunks: []string{"ok"}},
+	)
+	c := d.Client(t)
+	sid := session(t, d, c, "controller")
+	tr, err := c.TurnSubmitWith(ctx, sid, "q", client.SubmitOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitTurn(t, d, sid, tr.ID, "COMPLETED")
+	list, err := c.InteractionList(ctx, client.InteractionListOptions{SessionID: sid})
+	if err != nil || len(list) != 1 || list[0].State != client.InteractionExpired || list[0].ExpiresAt == nil {
+		t.Fatalf("interactions = %v %+v", err, list)
+	}
+	if res := toolResult(t, d.Fake(), "c1"); !res.IsError || !strings.Contains(res.Content, "Nobody answered") {
+		t.Fatalf("expired result = %+v", res)
+	}
+}
+
+func TestL3PlanApprovalRoundTrip(t *testing.T) {
+	d := daemontest.Start(t, daemontest.Options{})
+	ctx := context.Background()
+	const plan = "# Plan\n1. Write notes.txt"
+	d.Fake().SetSteps(
+		fake.ToolCallStep{CallID: "w1", Tool: "write_file", Args: json.RawMessage(`{"path":"notes.txt","content":"x"}`)},
+		fake.ToolCallStep{CallID: "p1", Tool: "exit_plan_mode", Args: json.RawMessage(`{"plan":"# Plan\n1. Write notes.txt"}`)},
+		fake.TextStep{Chunks: []string{"implementing"}},
+	)
+	ctl := d.Client(t)
+	sid := session(t, d, ctl, "controller")
+	apr := d.Client(t)
+	attach(t, apr, sid, "approver")
+	if _, err := ctl.SessionConfigure(ctx, sid, client.ConfigureOptions{PermissionMode: client.String(client.ModePlan)}); err != nil {
+		t.Fatal(err)
+	}
+	tr, err := ctl.TurnSubmitWith(ctx, sid, "plan the notes", client.SubmitOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	in := pending(t, ctl, sid)
+	if in.Kind != "plan" || in.RequiredRole != "approver" {
+		t.Fatalf("interaction = %+v", in)
+	}
+	pp, err := in.Plan()
+	if err != nil || pp.Plan != plan || !strings.HasSuffix(pp.PlanPath, sid+".md") {
+		t.Fatalf("plan payload = %+v %v", pp, err)
+	}
+
+	// Plan mode: the write was denied (reason names exit_plan_mode)
+	// without an approval, the system prompt carried the plan-mode
+	// section, and exit_plan_mode was offered.
+	if res := toolResult(t, d.Fake(), "w1"); !res.IsError || !strings.Contains(res.Content, "exit_plan_mode") {
+		t.Fatalf("write in plan mode = %+v", res)
+	}
+	if list, _ := ctl.PermissionList(ctx, client.ApprovalListOptions{SessionID: sid}); len(list) != 0 {
+		t.Fatalf("plan mode asked instead of denying: %+v", list)
+	}
+	reqs := d.Fake().Requests()
+	if !strings.Contains(reqs[0].System, "Plan mode is active") {
+		t.Fatalf("system prompt lacks the plan-mode section: %q", reqs[0].System)
+	}
+	offered := false
+	for _, td := range reqs[0].Tools {
+		offered = offered || td.Name == "exit_plan_mode"
+	}
+	if !offered {
+		t.Fatal("exit_plan_mode not offered in plan mode")
+	}
+
+	// The plan file: read, edit (controller), then decide (approver).
+	pf, err := ctl.PlanGet(ctx, sid)
+	if err != nil || !pf.Exists || pf.Content != plan {
+		t.Fatalf("plan.get: %v %+v", err, pf)
+	}
+	edited := plan + "\n2. Review notes.txt"
+	if _, err := ctl.PlanUpdate(ctx, sid, edited); err != nil {
+		t.Fatal(err)
+	}
+	decision := client.PlanDecision{Approved: true, NextMode: client.ModeAcceptEdits}
+	if _, err := ctl.InteractionAnswer(ctx, in.ID, decision, ""); rpcCode(err) != -32004 {
+		t.Fatalf("controller decided a plan: %v", err)
+	}
+	if _, err := apr.InteractionAnswer(ctx, in.ID, client.PlanDecision{Approved: false, NextMode: client.ModeAcceptEdits}, ""); rpcCode(err) != -32602 {
+		t.Fatalf("next_mode without approval: %v", err)
+	}
+	got, err := apr.InteractionAnswer(ctx, in.ID, decision, "")
+	if err != nil || got.State != client.InteractionAnswered {
+		t.Fatalf("approve plan: %v %+v", err, got)
+	}
+	// The mode switch is committed with the answer.
+	sess, err := ctl.SessionGet(ctx, sid)
+	if err != nil || sess.Config["permission_mode"] != client.ModeAcceptEdits {
+		t.Fatalf("mode after approval: %v %+v", err, sess)
+	}
+	waitTurn(t, d, sid, tr.ID, "COMPLETED")
+	res := toolResult(t, d.Fake(), "p1")
+	if res.IsError || !strings.Contains(res.Content, "2. Review notes.txt") || !strings.Contains(res.Content, "edited the plan") {
+		t.Fatalf("plan result = %+v", res)
+	}
+	changes := replay(t, ctl, sid, "session.config_changed")
+	last := changes[len(changes)-1]
+	if ch, _ := last.Payload["changed"].(map[string]any); ch["permission_mode"] != client.ModeAcceptEdits || last.Payload["by"] != apr.ClientID() {
+		t.Fatalf("config_changed = %+v", last)
+	}
+	if n := len(replay(t, ctl, sid, "plan.updated")); n != 1 {
+		t.Fatalf("plan.updated = %d", n)
+	}
+}
+
+func TestL3PlanRejectionKeepsPlanMode(t *testing.T) {
+	d := daemontest.Start(t, daemontest.Options{})
+	ctx := context.Background()
+	d.Fake().SetSteps(
+		fake.ToolCallStep{CallID: "p1", Tool: "exit_plan_mode", Args: json.RawMessage(`{"plan":"# Plan"}`)},
+		fake.TextStep{Chunks: []string{"revising"}},
+	)
+	c := d.Client(t)
+	sid := session(t, d, c, "approver")
+	if _, err := c.SessionConfigure(ctx, sid, client.ConfigureOptions{PermissionMode: client.String(client.ModePlan)}); err != nil {
+		t.Fatal(err)
+	}
+	tr, err := c.TurnSubmitWith(ctx, sid, "plan", client.SubmitOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	in := pending(t, c, sid)
+	if _, err := c.InteractionAnswer(ctx, in.ID, client.PlanDecision{Approved: false, Feedback: "add tests"}, ""); err != nil {
+		t.Fatal(err)
+	}
+	waitTurn(t, d, sid, tr.ID, "COMPLETED")
+	res := toolResult(t, d.Fake(), "p1")
+	if !res.IsError || !strings.Contains(res.Content, "add tests") || !strings.Contains(res.Content, "Plan mode is still on") {
+		t.Fatalf("rejection result = %+v", res)
+	}
+	if sess, _ := c.SessionGet(ctx, sid); sess.Config["permission_mode"] != client.ModePlan {
+		t.Fatalf("mode after rejection = %q", sess.Config["permission_mode"])
+	}
+}
+
+func TestL3ExitPlanModeOutsidePlanMode(t *testing.T) {
+	d := daemontest.Start(t, daemontest.Options{})
+	ctx := context.Background()
+	d.Fake().SetSteps(
+		fake.ToolCallStep{CallID: "p1", Tool: "exit_plan_mode", Args: json.RawMessage(`{"plan":"# Plan"}`)},
+		fake.TextStep{Chunks: []string{"ok"}},
+	)
+	c := d.Client(t)
+	sid := session(t, d, c, "controller")
+	tr, err := c.TurnSubmitWith(ctx, sid, "go", client.SubmitOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitTurn(t, d, sid, tr.ID, "COMPLETED")
+	// The loop refuses a tool that was not offered; the tool itself
+	// also refuses outside plan mode.
+	if res := toolResult(t, d.Fake(), "p1"); !res.IsError || !strings.Contains(res.Content, "exit_plan_mode") {
+		t.Fatalf("result = %+v", res)
+	}
+	for _, td := range d.Fake().Requests()[0].Tools {
+		if td.Name == "exit_plan_mode" {
+			t.Fatal("exit_plan_mode offered outside plan mode")
+		}
+	}
+	if list, _ := c.InteractionList(ctx, client.InteractionListOptions{SessionID: sid}); len(list) != 0 {
+		t.Fatalf("interactions = %+v", list)
+	}
+}
