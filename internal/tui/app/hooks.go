@@ -15,10 +15,6 @@ import (
 // sources). The returned command runs from Init.
 type SetupHook func(m *Model) tea.Cmd
 
-// UpdateHook runs after Update handled any message (before the frame is
-// armed): debounced fetches, reloads, placeholders.
-type UpdateHook func(m *Model, msg tea.Msg) tea.Cmd
-
 // KeyHook sees a key, with the action the keymap resolved ("" = none),
 // before the action router and the composer when no modal pane is open.
 // ok=true consumes the key.
@@ -34,7 +30,6 @@ type LiveRowsHook func(m *Model, w int) []string
 
 var (
 	setupHooks    []SetupHook
-	updateHooks   []UpdateHook
 	keyHooks      []KeyHook
 	submitHooks   []SubmitHook
 	liveRowsHooks []LiveRowsHook
@@ -43,9 +38,6 @@ var (
 
 // RegisterSetupHook adds a SetupHook.
 func RegisterSetupHook(h SetupHook) { setupHooks = append(setupHooks, h) }
-
-// RegisterUpdateHook adds an UpdateHook.
-func RegisterUpdateHook(h UpdateHook) { updateHooks = append(updateHooks, h) }
 
 // RegisterKeyHook adds a KeyHook.
 func RegisterKeyHook(h KeyHook) { keyHooks = append(keyHooks, h) }

@@ -84,6 +84,16 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return m, tea.Batch(cmd, m.runUpdateHooks(msg), m.arm())
 }
 
+// UpdateHook runs after every Update (extension seam: features that react
+// to state rather than to one message, for example opening a pane for a
+// pending daemon request). It must be cheap and idempotent.
+type UpdateHook func(m *Model, msg tea.Msg) tea.Cmd
+
+var updateHooks []UpdateHook
+
+// RegisterUpdateHook adds a hook run after every Update. Call from init().
+func RegisterUpdateHook(h UpdateHook) { updateHooks = append(updateHooks, h) }
+
 // quitMsg ends the program after cleanup.
 type quitMsg struct{}
 

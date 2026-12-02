@@ -78,6 +78,12 @@ type Options struct {
 	// "<prompt>"`, LAUNCH-01). It waits in the local queue, which the
 	// first connection drains.
 	Prompt string
+	// AllowBypass adds bypassPermissions to the Shift+Tab cycle
+	// (--dangerously-skip-permissions; the daemon still decides, D5).
+	AllowBypass bool
+	// Notify configures the alert when a request waits for a human
+	// (D14: off by default).
+	Notify NotifyOptions
 }
 
 // Model is the root tea.Model.

@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/sxh-io/sxh/internal/config"
+	"github.com/sxh-io/sxh/internal/tui/app"
 )
 
 // tuiConfig is $XDG_CONFIG_HOME/sxh/tui.json (D21). Every field is
@@ -30,6 +31,11 @@ type tuiConfig struct {
 	// VimInsertModeRemaps maps two-key INSERT sequences to keys, for
 	// example {"jj": "esc"}.
 	VimInsertModeRemaps map[string]string `json:"vimInsertModeRemaps"`
+	// ApprovalNotify alerts when a request waits for a decision: off
+	// (default, D14), bell, osc9 or osc777. ApprovalTitleBadge prefixes
+	// the window title with the number of waiting requests.
+	ApprovalNotify     string `json:"approvalNotify"`
+	ApprovalTitleBadge bool   `json:"approvalTitleBadge"`
 }
 
 // editorMode is the configured composer editing mode ("vim" or "").
@@ -42,6 +48,15 @@ func (c tuiConfig) editorMode() string {
 		return "vim"
 	}
 	return ""
+}
+
+// notify is the D14 alert configuration (an unknown mode is off).
+func (c tuiConfig) notify() app.NotifyOptions {
+	mode, err := app.ParseNotifyMode(c.ApprovalNotify)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "sxh-tui: warning: tui.json:", err)
+	}
+	return app.NotifyOptions{Mode: mode, TitleBadge: c.ApprovalTitleBadge}
 }
 
 func configHome() string {
