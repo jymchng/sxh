@@ -143,6 +143,8 @@ func (m *Model) interactionDone(r interactionDoneMsg) tea.Cmd {
 		return nil
 	}
 	if daemonlink.IsCode(r.err, daemonlink.CodeConflict) {
+		// Resolved on the daemon; its event may not have arrived yet.
+		dismissed(m.s)[id] = true
 		m.dlg.Remove(id)
 		m.toasts.Show(what+" was already answered", m.now, 4*time.Second)
 		return nil
@@ -195,7 +197,9 @@ type planSavedMsg struct {
 
 func (m *Model) planGot(r planGotMsg) tea.Cmd {
 	if r.err != nil {
-		m.toasts.Show("plan.get failed: "+r.err.Error(), m.now, 6*time.Second)
+		if r.iid != "" { // the Planning header just shows no path
+			m.toasts.Show("plan.get failed: "+r.err.Error(), m.now, 6*time.Second)
+		}
 		return nil
 	}
 	if r.doc.Path != "" {

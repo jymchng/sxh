@@ -92,6 +92,7 @@ func (m *Model) foreignDecided(r decidedMsg) tea.Cmd {
 	id := dialogs.PermissionID(r.id)
 	if r.err != nil {
 		if ad, ok := r.err.(*daemonlink.AlreadyDecidedError); ok {
+			dismissed(m.s)[id] = true
 			m.dlg.Remove(id)
 			m.toasts.Show(ad.Error(), m.now, 4*time.Second)
 			return nil
@@ -102,6 +103,8 @@ func (m *Model) foreignDecided(r decidedMsg) tea.Cmd {
 		m.toasts.Show("decision failed: "+r.err.Error(), m.now, 6*time.Second)
 		return nil
 	}
+	// Decided: the attention entry resolves later; do not reopen it.
+	dismissed(m.s)[id] = true
 	m.dlg.Remove(id)
 	delete(extSet(m.s, extAttentionPanes), r.id)
 	if r.approve {
