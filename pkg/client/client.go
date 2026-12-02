@@ -287,6 +287,9 @@ func (c *Client) Do(ctx context.Context, method string, params any, result any) 
 		return c.doHTTP(ctx, method, paramsRaw, result)
 	}
 
+	if err := ctx.Err(); err != nil {
+		return err // do not send a request nobody will wait for
+	}
 	ch := make(chan json.RawMessage, 1)
 	c.mu.Lock()
 	if c.closed.Load() {

@@ -323,18 +323,3 @@ func TestTypedDecodingOfRealTraffic(t *testing.T) {
 		t.Fatalf("approvals: %v", err)
 	}
 }
-
-func TestRequestTimeoutBoundsCalls(t *testing.T) {
-	d := daemontest.Start(t, daemontest.Options{})
-	c := d.Client(t, client.Options{RequestTimeout: time.Nanosecond})
-	err := c.Do(context.Background(), "runtime.health", map[string]any{}, nil)
-	if err != context.DeadlineExceeded {
-		t.Fatalf("err = %v, want deadline exceeded", err)
-	}
-	// An explicit context deadline wins over the default.
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	if _, err := c.RuntimeHealth(ctx); err != nil {
-		t.Fatalf("explicit deadline: %v", err)
-	}
-}

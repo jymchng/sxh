@@ -307,3 +307,36 @@ func TestDecodeEventTypes(t *testing.T) {
 }
 
 func typeName(v any) string { return fmt.Sprintf("%T", v) }
+
+func TestRequestTimeoutBoundsCalls(t *testing.T) {
+	w := newFakeWire()
+	w.handle("slow", func(json.RawMessage) (any, *jsonrpc.Error) { return noReply, nil })
+	w.handle("late", func(json.RawMessage) (any, *jsonrpc.Error) {
+		time.Sleep(100 * time.Millisecond)
+		return map[string]any{"ok": true}, nil
+	})
+	c := New(w, Options{RequestTimeout: 20 * time.Millisecond})
+	t.Cleanup(func() { _ = c.Close() })
+
+	start := time.Now()
+	if err := c.Do(context.Background(), "slow", nil, nil); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("err = %v, want deadline exceeded", err)
+	}
+	if time.Since(start) > 2*time.Second {
+		t.Fatal("timeout not applied")
+	}
+	// An explicit context deadline wins over the default.
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	var out struct{ OK bool }
+	if err := c.Do(ctx, "late", nil, &out); err != nil || !out.OK {
+		t.Fatalf("explicit deadline: %v %+v", err, out)
+	}
+	// A context that is already done sends nothing.
+	n := len(w.callsOf("slow"))
+	done, cancel2 := context.WithCancel(context.Background())
+	cancel2()
+	if err := c.Do(done, "slow", nil, nil); !errors.Is(err, context.Canceled) || len(w.callsOf("slow")) != n {
+		t.Fatalf("cancelled ctx: %v, calls %d -> %d", err, n, len(w.callsOf("slow")))
+	}
+}

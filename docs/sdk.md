@@ -118,7 +118,7 @@ On a lost connection the stream:
    (e.g. to re-attach other sessions), reads `events.latest` and
    subscribes from the last delivered durable sequence;
 4. emits `client.reconnected {cursor, attempts}`, then the durable
-   events committed while it was away, then
+   events committed while it was away and, when there were any,
    `client.backfilled {from, to, count}` once sequence `to` (the latest
    at reconnect) has been delivered.
 
