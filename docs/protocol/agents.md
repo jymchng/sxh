@@ -296,11 +296,17 @@ workspace; archived sessions are left out unless `include_archived`.
   "needs_input": true,
   "queued_turns": 0, "queued_messages": 0,
   "children": 2, "children_running": 1, "children_needing_input": 1,
+  "attached_clients": 1,
   "description": "…", "subagent_type": "…",
   "usage": { … }, "subtree_usage": { … },
   "last_activity_at": "…", "created_at": "…", "updated_at": "…"
 }
 ```
+
+- `attached_clients` counts the distinct clients attached to the session
+  and connected right now (any role, the caller included), so a hub can
+  show who else is looking at a session. An attachment kept for a client
+  whose connection dropped (it may resume) is not counted.
 
 - `children`, `children_running` and `children_needing_input` count the
   session's **subagent descendants** (the whole subtree, not only direct
