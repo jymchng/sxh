@@ -1,0 +1,12 @@
+────────────────────────────────────────
+  Hooks
+  3 hooks on 2 events
+
+  PreToolUse
+    [User] ~/.config/sx…  execute_shell…
+  ❯ [Project] ./scripts…  (all) · comma…
+
+  UserPromptSubmit
+    [Plugin] echo promp…  (all) · comma…
+
+  Enter details · Esc close

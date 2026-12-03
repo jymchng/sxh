@@ -1,0 +1,40 @@
+▄▀▀▀ ▀▄ ▄▀ █     sxh v0.1.0 · sxhd v0.1.0
+ ▀▀▄   █   █▀▀▄  gpt-6-luna · gateway
+▀▀▀  ▄▀ ▀▄ ▀  ▀  ~/src/calc
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  Doctor
+
+  Daemon
+  ✘ Connection        reconnecting · /tmp/sxh.sock
+                      Fix: sxh-tui reconnects by itself. If it does not, check that sxhd is running: sxhd -socket
+                           /tmp/sxh.sock
+  ✘ Health            runtime.health failed: fake outage
+                      Fix: Start sxhd (sxh-tui starts it unless "autostart" is false in tui.json) and check the socket
+                           path.
+  ✔ Versions          sxh-tui 0.1.0 · sxhd 0.1.0
+  · Capabilities      protocol 1.0 · 8 features (see /status)
+
+  Terminal
+  · Colours           unknown
+  ✔ Unicode           Unicode glyphs
+  · Keyboard          kitty keyboard protocol not reported
+                      Fix: Shift+Enter may arrive as Enter: type \ then Enter for a newline.
+  · Clipboard         OSC 52 cannot be probed; a native tool is tried first
+  · Mouse             off (tui.json "mouse" or SXH_TUI_DISABLE_MOUSE)
+
+  Configuration
+  ⚠ tui.json          key "motion": "fast" is not one of full, reduced, off
+                      key "colour": unknown key (ignored)
+                      Fix: Remove or correct the entry in ~/.config/sxh/tui.json (/config writes valid values).
+  ⚠ keybindings.json  nowhere: unknown context "nowhere"
+                      Fix: Correct the entry in ~/.config/sxh/keybindings.json; it is skipped until then.
+  ⚠ Theme             nosuch: open nosuch.json: no such file or directory
+                      Fix: Run /theme to pick a theme, or fix the file in ~/.config/sxh/themes.
+
+  2 problems · 3 warnings
+
+  Esc to close
+  ⚠ sxhd connection lost

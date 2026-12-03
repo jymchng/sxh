@@ -76,10 +76,24 @@ func (m *Model) doSubmit(text string, queue bool) tea.Cmd {
 		m.pending = &inflight{text: text, at: m.now}
 	}
 	link, ctx, sid := m.o.Link, m.ctx, m.s.ID()
-	key := newIdemKey()
+	o := daemonlink.SubmitOptions{IdempotencyKey: newIdemKey(), Queue: queue}
+	for _, h := range submitOptionsHooks {
+		h(m, text, &o)
+	}
 	return m.rpc("turn.submit", text, func() (any, error) {
-		return link.Submit(ctx, sid, text, daemonlink.SubmitOptions{IdempotencyKey: key, Queue: queue})
+		return link.Submit(ctx, sid, text, o)
 	})
+}
+
+// SubmitOptionsHook adjusts the turn.submit options of a prompt (e.g. a per-turn
+// effort for the ultrathink keyword). Register from init().
+type SubmitOptionsHook func(m *Model, text string, o *daemonlink.SubmitOptions)
+
+var submitOptionsHooks []SubmitOptionsHook
+
+// RegisterSubmitOptionsHook adds a SubmitOptionsHook.
+func RegisterSubmitOptionsHook(h SubmitOptionsHook) {
+	submitOptionsHooks = append(submitOptionsHooks, h)
 }
 
 // submitDone records the submitted turn id.

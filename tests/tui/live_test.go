@@ -27,9 +27,8 @@ func TestLiveSmoke(t *testing.T) {
 		Rules:    []harness.Rule{harness.Ask("execute_shell")},
 	})
 	term := f.start(normal)
-	if s := term.Screen(); !s.Contains(harness.LiveModel()) {
-		knownGap(t, "model-at-launch", "the live model %q is not shown before the first turn", harness.LiveModel())
-	}
+	// The model is named before the first turn (model.list on attach).
+	term.WaitFor(harness.LiveModel())
 
 	submit(term, "Reply with exactly this one word and nothing else: pineapple")
 	// The prompt contains the word once; the answer adds a second one.

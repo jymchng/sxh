@@ -164,8 +164,6 @@ func (m *Model) tryAction(a keymap.Action, key string, msg tea.KeyPressMsg) (tea
 	case keymap.ScrollHalfPageDown:
 		m.tr.PageDown()
 		return nil, true
-	case keymap.AppModelPicker:
-		return m.unavailable("switching models", "model_switch"), true
 	case keymap.AppToggleTodos:
 		return m.unavailable("the todo list", "todos"), true
 	case keymap.AppToggleThinking:
@@ -278,9 +276,23 @@ func (m *Model) escape() tea.Cmd {
 		}
 		m.escAt = m.now
 		m.toasts.Show("esc again to clear", m.now, doublePress)
+		return nil
+	}
+	// Esc Esc on an empty composer with no running turn: the
+	// app:doubleEscape handler (rewind, TUI-4) when one is registered.
+	if h, ok := actionHandlers[ActionDoubleEscape]; ok && !m.busy() {
+		if !m.escAt.IsZero() && m.now.Sub(m.escAt) < doublePress {
+			m.escAt = time.Time{}
+			return h(m, "esc")
+		}
+		m.escAt = m.now
 	}
 	return nil
 }
+
+// ActionDoubleEscape is the action run by Esc Esc on an empty, idle
+// composer (register a handler with RegisterActionHandler).
+const ActionDoubleEscape keymap.Action = "app:doubleEscape"
 
 // interrupt cancels the active turn (turn.cancel).
 func (m *Model) interrupt() tea.Cmd {

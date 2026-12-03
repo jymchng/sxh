@@ -62,6 +62,9 @@ type Options struct {
 	Clock24     bool
 	// Title sets the terminal window title from the session name.
 	Title bool
+	// ConfigDir is the sxh config directory holding tui.json, themes/ and
+	// keybindings.json ("" = settings cannot be saved).
+	ConfigDir string
 	// Ctx bounds RPCs (cancelled on exit).
 	Ctx context.Context
 	// Hub opens the agent hub as the first screen (sxh-tui agents).
@@ -138,6 +141,9 @@ type Model struct {
 	// restream restarts the event stream for another session (/clear).
 	restream func(sessionID string, cursor int64)
 
+	// cfg is the client settings state (cmd_config.go, cmd_statusline.go).
+	cfg tuiSettings
+
 	// ti is the terminal integration, mouse and transcript-mode state
 	// (terminal.go, mouse.go, tmode.go).
 	ti termState
@@ -181,6 +187,7 @@ func New(o Options) *Model {
 	m.comp = composer.New(composer.Options{
 		Glyphs: m.g, Theme: m.th, HistoryPath: o.HistoryPath, Workspace: o.Workspace,
 		SessionID: m.s.ID(), Commands: m.menuItems, Now: m.clock.Now,
+		IsCommand: func(n string) bool { _, ok := commands.Lookup(n); return ok },
 	})
 	if !o.Role.CanSubmit() {
 		m.comp.SetDisabled("attached as " + string(o.Role) + " · read only")

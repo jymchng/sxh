@@ -1,0 +1,20 @@
+[38;5;179m▀▀▀  ▄▀ ▀▄ ▀  ▀[m  [38;5;246m~/src/calc[m
+[38;5;244m────────────────────────────────────────────────────────────[m
+  [38;5;179mdb[m
+
+  Status:    [38;5;220m⚠ pending approval[m
+  Scope:     Project
+  Source:    /home/dev/src/calc/.mcp.json
+  Transport: stdio · ./tools/db-mcp --readonly
+  Approval:  pending
+  [38;5;246mMCP servers may execute code or access system resources.[m
+  [38;5;246mThis project server runs only after you approve it.[m
+
+    [38;5;246m1. [mUse this MCP server
+    [38;5;246m2. [mUse this and all future MCP servers in this project
+  [38;5;153m❯[m [38;5;246m3. [m[38;5;153mContinue without using this MCP server[m
+    [38;5;246m4. [mBack to the server list
+
+  [38;5;246mTools, prompts and resources are listed once the server i…[m
+
+  [38;5;246mEnter to select · Esc to go back[m

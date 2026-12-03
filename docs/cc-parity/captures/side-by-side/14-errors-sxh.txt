@@ -1,0 +1,236 @@
+# sxh-tui 120x40, tmux capture-pane -p, 2026-12-03T05:33Z. Typed /nosuchcommand (before Enter)
+# ---- screen ----
+▄▀▀▀ ▀▄ ▄▀ █     sxh v0.1.0-d405a57 · sxhd v0.1.0-d405a57
+ ▀▀▄   █   █▀▀▄  ~/.claude/jobs/c144afde/tmp/cmp2/ws
+▀▀▀  ▄▀ ▀▄ ▀  ▀
+
+
+❯ line one
+  line two
+  line three
+  line four
+
+● What would you like me to do with these four lines?
+
+✻ Lassoed for 2s · done 6:18 AM
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+───────────────────────────────────────────────────────────────────────────────────────────────────────── ws-1203-0616 ─
+❯ /nosuchcommand
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  No commands match "/nosuchcommand"
+# sxh-tui 120x40, tmux capture-pane -p, 2026-12-03T05:33Z. After Enter on /nosuchcommand
+# ---- screen ----
+▄▀▀▀ ▀▄ ▄▀ █     sxh v0.1.0-d405a57 · sxhd v0.1.0-d405a57
+ ▀▀▄   █   █▀▀▄  ~/.claude/jobs/c144afde/tmp/cmp2/ws
+▀▀▀  ▄▀ ▀▄ ▀  ▀
+
+
+❯ line one
+  line two
+  line three
+  line four
+
+● What would you like me to do with these four lines?
+
+✻ Lassoed for 2s · done 6:18 AM
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+───────────────────────────────────────────────────────────────────────────────────────────────────────── ws-1203-0616 ─
+❯ /nosuchcommand
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  No commands match "/nosuchcommand"
+# sxh-tui 120x40, tmux capture-pane -p, 2026-12-03T05:33Z. Second Enter on /nosuchcommand
+# ---- screen ----
+▄▀▀▀ ▀▄ ▄▀ █     sxh v0.1.0-d405a57 · sxhd v0.1.0-d405a57
+ ▀▀▄   █   █▀▀▄  ~/.claude/jobs/c144afde/tmp/cmp2/ws
+▀▀▀  ▄▀ ▀▄ ▀  ▀
+
+
+❯ line one
+  line two
+  line three
+  line four
+
+● What would you like me to do with these four lines?
+
+✻ Lassoed for 2s · done 6:18 AM
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+───────────────────────────────────────────────────────────────────────────────────────────────────────── ws-1203-0616 ─
+❯ /nosuchcommand
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  No commands match "/nosuchcommand"
+# sxh-tui 120x40, tmux capture-pane -p, 2026-12-03T05:33Z. Esc then Enter on /nosuchcommand
+# ---- screen ----
+▄▀▀▀ ▀▄ ▄▀ █     sxh v0.1.0-d405a57 · sxhd v0.1.0-d405a57
+ ▀▀▄   █   █▀▀▄  ~/.claude/jobs/c144afde/tmp/cmp2/ws
+▀▀▀  ▄▀ ▀▄ ▀  ▀
+
+
+❯ line one
+  line two
+  line three
+  line four
+
+● What would you like me to do with these four lines?
+
+✻ Lassoed for 2s · done 6:18 AM
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+───────────────────────────────────────────────────────────────────────────────────────────────────────── ws-1203-0616 ─
+❯ /nosuchcommand
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  No commands match "/nosuchcommand"
+# sxh-tui 120x40, tmux capture-pane -p, 2026-12-03T05:34Z. Enter on /nosuchcommand then Ctrl+U at once: the toast becomes visible
+# ---- screen ----
+▄▀▀▀ ▀▄ ▄▀ █     sxh v0.1.0-d405a57 · sxhd v0.1.0-d405a57
+ ▀▀▄   █   █▀▀▄  ~/.claude/jobs/c144afde/tmp/cmp2/ws
+▀▀▀  ▄▀ ▀▄ ▀  ▀
+
+
+❯ line one
+  line two
+  line three
+  line four
+
+● What would you like me to do with these four lines?
+
+✻ Lassoed for 2s · done 6:18 AM
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+───────────────────────────────────────────────────────────────────────────────────────────────────────── ws-1203-0616 ─
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ? for shortcuts                                                                         ctrl+y to paste deleted text
+# sxh-tui 80x24, tmux capture-pane -p, 2026-12-03T06:22Z. After Ctrl+D Ctrl+D on the empty composer (exit)
+# ---- screen ----
+▄▀▀▀ ▀▄ ▄▀ █     sxh v0.1.0-d405a57 · sxhd v0.1.0-d405a57
+ ▀▀▄   █   █▀▀▄  ~/.claude/jobs/c144afde/tmp/cmp2/ws
+▀▀▀  ▄▀ ▀▄ ▀  ▀
+
+
+❯ run exactly this one shell command: python3 -m unittest -v test_calc 2>&1 |
+  grep -E "ok|FAIL|ERROR" | sort | uniq -c | sort -rn | head -20 && echo
+  all-tests-were-listed-above-with-counts
+
+● Bash(python3 -m unittest -v test_calc 2>&1 | grep -E "ok|FAIL|ERROR" | sort |
+      uniq -c | sort -rn | head -20 && echo…)
+  ⎿  Not run · rejected · cancelled by user
+
+  ⎿  Interrupted · What should the agent do instead?
+
+! git log --oneline
+  ⎿  6185102 init
+
+
+
+───────────────────────────────────────────────────────────────── ws-1203-0711 ─
+❯
+────────────────────────────────────────────────────────────────────────────────
+  ? for shortcuts                                                   gpt-6-luna

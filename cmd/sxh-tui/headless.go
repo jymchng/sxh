@@ -42,7 +42,8 @@ func headless(ctx context.Context, link daemonlink.Link, caps daemonlink.Capabil
 		fmt.Fprintln(os.Stderr, "sxh-tui: -p with --resume needs a session id")
 		return exitError
 	}
-	sel := selection{cont: o.cont, resume: o.resume.set, id: o.resume.val, name: o.name, workspace: workspace}
+	sel := selection{cont: o.cont, resume: o.resume.set, id: o.resume.val, name: o.name, workspace: workspace,
+		worktree: o.worktree.set, worktreeName: o.worktree.val, gate: caps.Gate}
 	sid, code, err := selectSession(ctx, link, sel, nil, os.Stderr)
 	if untrusted(err) {
 		workspaceTrust(ctx, link, caps, workspace, term.Caps{}, false, true, os.Stderr)

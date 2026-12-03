@@ -1,0 +1,672 @@
+# sxh-tui 120x40, tmux capture-pane -p, 2026-12-03T06:06Z. /model then Enter
+# ---- screen ----
+  ⎿  ✔ Inspect calculator module and existing test conventions
+     ✔ Add power function and a corresponding test
+     ✔ Run the test suite
+
+● Added power(a, b) and a test verifying power(2, 3) == 8. All 4 tests pass.
+
+✻ Grepped for 56s · done 6:46 AM
+
+❯ run the shell command: sleep 25 && echo finished
+
+● Bash(sleep 25 && echo finished)
+  ⎿  finished
+
+● finished
+
+✻ Rustled for 30s · done 6:48 AM
+
+❯ queued message one
+
+● Received “queued message one.”
+
+✻ Combed for 4s · done 6:48 AM
+
+❯ queued message two
+
+● Received “queued message two.”
+
+✻ Tidepooled for 2s · done 6:48 AM
+
+❯ run the shell command: sleep 30 && echo finished
+
+● Bash(sleep 30 && echo finished)
+  ⎿  Error: context canceled
+
+  ⎿  Interrupted · What should the agent do instead?
+
+───────────────────────────────────────────────────────────────────────────────────────────────────────── ws-1203-0616 ─
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ accept edits on (shift+tab to cycle) · ? for shortcuts                                 /model: not yet in sxh-tui
+# sxh-tui 120x40, tmux capture-pane -p, 2026-12-03T06:06Z. /effort then Enter
+# ---- screen ----
+  ⎿  ✔ Inspect calculator module and existing test conventions
+     ✔ Add power function and a corresponding test
+     ✔ Run the test suite
+
+● Added power(a, b) and a test verifying power(2, 3) == 8. All 4 tests pass.
+
+✻ Grepped for 56s · done 6:46 AM
+
+❯ run the shell command: sleep 25 && echo finished
+
+● Bash(sleep 25 && echo finished)
+  ⎿  finished
+
+● finished
+
+✻ Rustled for 30s · done 6:48 AM
+
+❯ queued message one
+
+● Received “queued message one.”
+
+✻ Combed for 4s · done 6:48 AM
+
+❯ queued message two
+
+● Received “queued message two.”
+
+✻ Tidepooled for 2s · done 6:48 AM
+
+❯ run the shell command: sleep 30 && echo finished
+
+● Bash(sleep 30 && echo finished)
+  ⎿  Error: context canceled
+
+  ⎿  Interrupted · What should the agent do instead?
+
+───────────────────────────────────────────────────────────────────────────────────────────────────────── ws-1203-0616 ─
+❯ /effort
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  No commands match "/effort"
+# sxh-tui 120x40, tmux capture-pane -p, 2026-12-03T06:06Z. /context then Enter
+# ---- screen ----
+  ⎿  ✔ Inspect calculator module and existing test conventions
+     ✔ Add power function and a corresponding test
+     ✔ Run the test suite
+
+● Added power(a, b) and a test verifying power(2, 3) == 8. All 4 tests pass.
+
+✻ Grepped for 56s · done 6:46 AM
+
+❯ run the shell command: sleep 25 && echo finished
+
+● Bash(sleep 25 && echo finished)
+  ⎿  finished
+
+● finished
+
+✻ Rustled for 30s · done 6:48 AM
+
+❯ queued message one
+
+● Received “queued message one.”
+
+✻ Combed for 4s · done 6:48 AM
+
+❯ queued message two
+
+● Received “queued message two.”
+
+✻ Tidepooled for 2s · done 6:48 AM
+
+❯ run the shell command: sleep 30 && echo finished
+
+● Bash(sleep 30 && echo finished)
+  ⎿  Error: context canceled
+
+  ⎿  Interrupted · What should the agent do instead?
+
+───────────────────────────────────────────────────────────────────────────────────────────────────────── ws-1203-0616 ─
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ accept edits on (shift+tab to cycle) · ? for shortcuts                               /context: not yet in sxh-tui
+# sxh-tui 120x40, tmux capture-pane -p, 2026-12-03T06:06Z. /usage then Enter
+# ---- screen ----
+  ⎿  ✔ Inspect calculator module and existing test conventions
+     ✔ Add power function and a corresponding test
+     ✔ Run the test suite
+
+● Added power(a, b) and a test verifying power(2, 3) == 8. All 4 tests pass.
+
+✻ Grepped for 56s · done 6:46 AM
+
+❯ run the shell command: sleep 25 && echo finished
+
+● Bash(sleep 25 && echo finished)
+  ⎿  finished
+
+● finished
+
+✻ Rustled for 30s · done 6:48 AM
+
+❯ queued message one
+
+● Received “queued message one.”
+
+✻ Combed for 4s · done 6:48 AM
+
+❯ queued message two
+
+● Received “queued message two.”
+
+✻ Tidepooled for 2s · done 6:48 AM
+
+❯ run the shell command: sleep 30 && echo finished
+
+● Bash(sleep 30 && echo finished)
+  ⎿  Error: context canceled
+
+  ⎿  Interrupted · What should the agent do instead?
+
+───────────────────────────────────────────────────────────────────────────────────────────────────────── ws-1203-0616 ─
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ accept edits on (shift+tab to cycle) · ? for shortcuts                                 /usage: not yet in sxh-tui
+# sxh-tui 120x40, tmux capture-pane -p, 2026-12-03T06:07Z. /status
+# ---- screen ----
+❯ run the shell command: sleep 30 && echo finished
+
+● Bash(sleep 30 && echo finished)
+  ⎿  Error: context canceled
+
+  ⎿  Interrupted · What should the agent do instead?
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  Status
+
+  Version:         sxh-tui 0.1.0-d405a57
+  sxhd:            0.1.0-d405a57
+  Socket:          /home/ai-slave/.claude/jobs/c144afde/tmp/cmp2/state/sxh.sock
+  Client ID:       sxh-tui/ai-slave@vmi1175516/261857
+  Role:            approver
+  Connection:      connected
+
+  Session:         ws-1203-0616
+  Session ID:      ses_85504f6d4f985067270816bf
+  Status:          IDLE
+  Workspace:       /home/ai-slave/.claude/jobs/c144afde/tmp/cmp2/ws
+  Model:           gpt-6-luna · local
+  Permission mode: acceptEdits
+  Tokens:          82746 in · 1287 out · 26 calls
+  Turns:           8
+
+  Features:        agent_definitions, agent_mentions, approvals, artifacts, artifacts_read, auto_compaction,
+                   background_agents, checkpoints, compaction, context_accounting, cost, custom_commands,
+                   durable_events, effort, ephemeral_events, events_gap, extensions_reload, file_snapshots,
+                   global_events, goals, hooks, http_auth_token, hub_child_decisions, instructions, mcp, mcp_prompts,
+                   mcp_resources, memory, messaging, model_fallback, model_list, model_switch, monitor_filters,
+                   monitors, multi_client, output_styles, permission_blocked, permission_grants, permission_modes,
+                   permission_rules, plan_files, plan_mode, plugins, process_exit_trigger, process_logs, processes,
+                   questions, replay, replay_to_live, schedule_wakeup, schedules, session_changes, session_configure,
+                   session_export, session_fork, session_lineage, session_overview, session_rewind, session_snapshot,
+                   session_tree, side_query, skills, subagents, todos, tool_background, tool_output_stream, tools,
+                   turn_queue, turn_steer, usage, usage_events, user_shell, workspace_files, workspace_git,
+                   workspace_roots, workspace_trust, worktree_sessions
+
+  Esc to close
+# sxh-tui 120x40, tmux capture-pane -p, 2026-12-03T06:07Z. /help
+# ---- screen ----
+
+● finished
+
+✻ Rustled for 30s · done 6:48 AM
+
+❯ queued message one
+
+● Received “queued message one.”
+
+✻ Combed for 4s · done 6:48 AM
+
+❯ queued message two
+
+● Received “queued message two.”
+
+✻ Tidepooled for 2s · done 6:48 AM
+
+❯ run the shell command: sleep 30 && echo finished
+
+● Bash(sleep 30 && echo finished)
+  ⎿  Error: context canceled
+
+  ⎿  Interrupted · What should the agent do instead?
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  Help   General   Commands
+
+  sxh runs coding sessions in the sxhd daemon. Sessions keep running after you quit; any number of clients can attach.
+
+  Shortcuts
+  ! for shell mode                       esc esc to clear input                 ctrl+z to suspend
+  / for commands                         ctrl+o to see full transcript          alt+p to switch model
+  @ for file paths                       ctrl+t to toggle tasks                 ctrl+g to edit in $EDITOR
+  pgup/pgdn to scroll                    \ then enter for newline               /keybindings to customize
+  ctrl+r to search prompts               ctrl+s to stash prompt
+  ctrl+end to jump to bottom             ctrl+shift+_ to undo
+
+  For more help: sxh-tui --help
+
+  ←/→ to switch · Esc to close
+# sxh-tui 120x40, tmux capture-pane -p, 2026-12-03T06:07Z. /help then Right
+# ---- screen ----
+  ⎿  Error: context canceled
+
+  ⎿  Interrupted · What should the agent do instead?
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  Help   General   Commands
+
+    /agents
+    Show subagents and agent definitions
+    /approvals
+    Show pending approvals and questions across sessions
+    /branch
+    not yet in sxh-tui
+    /clear
+    Start a new session in this workspace; the old one keeps running in sxhd
+    /color <blue|cyan|green|orange|pink|purple|red|yellow|default>
+    Set the prompt bar colour for this session
+    /compact [instructions]
+    not yet in sxh-tui
+    /config
+    coming soon
+    /context
+    not yet in sxh-tui
+    /copy
+    coming soon
+    /diff
+    not yet in sxh-tui
+    /exit
+    Exit sxh-tui; the session keeps running in sxhd
+    /export [file]
+    not yet in sxh-tui
+    /focus
+    Show only the current turn (prompt, tool summary, answer)
+    /goal [condition|clear]
+    Keep working until a condition holds (no args: show the goal)
+    ↓ 26 more
+
+  For more help: sxh-tui --help
+
+  ↑/↓ to navigate · ←/→ to switch · Esc to close
+# sxh-tui 120x40, tmux capture-pane -p, 2026-12-03T06:09Z. /resume then Enter
+# ---- screen ----
+  ⎿  ✔ Inspect calculator module and existing test conventions
+     ✔ Add power function and a corresponding test
+     ✔ Run the test suite
+
+● Added power(a, b) and a test verifying power(2, 3) == 8. All 4 tests pass.
+
+✻ Grepped for 56s · done 6:46 AM
+
+❯ run the shell command: sleep 25 && echo finished
+
+● Bash(sleep 25 && echo finished)
+  ⎿  finished
+
+● finished
+
+✻ Rustled for 30s · done 6:48 AM
+
+❯ queued message one
+
+● Received “queued message one.”
+
+✻ Combed for 4s · done 6:48 AM
+
+❯ queued message two
+
+● Received “queued message two.”
+
+✻ Tidepooled for 2s · done 6:48 AM
+
+❯ run the shell command: sleep 30 && echo finished
+
+● Bash(sleep 30 && echo finished)
+  ⎿  Error: context canceled
+
+  ⎿  Interrupted · What should the agent do instead?
+
+───────────────────────────────────────────────────────────────────────────────────────────────────────── ws-1203-0616 ─
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ accept edits on (shift+tab to cycle) · ? for shortcuts                                       /resume: coming soon
+# sxh-tui 120x40, tmux capture-pane -p, 2026-12-03T06:09Z. /rewind then Enter
+# ---- screen ----
+  ⎿  ✔ Inspect calculator module and existing test conventions
+     ✔ Add power function and a corresponding test
+     ✔ Run the test suite
+
+● Added power(a, b) and a test verifying power(2, 3) == 8. All 4 tests pass.
+
+✻ Grepped for 56s · done 6:46 AM
+
+❯ run the shell command: sleep 25 && echo finished
+
+● Bash(sleep 25 && echo finished)
+  ⎿  finished
+
+● finished
+
+✻ Rustled for 30s · done 6:48 AM
+
+❯ queued message one
+
+● Received “queued message one.”
+
+✻ Combed for 4s · done 6:48 AM
+
+❯ queued message two
+
+● Received “queued message two.”
+
+✻ Tidepooled for 2s · done 6:48 AM
+
+❯ run the shell command: sleep 30 && echo finished
+
+● Bash(sleep 30 && echo finished)
+  ⎿  Error: context canceled
+
+  ⎿  Interrupted · What should the agent do instead?
+
+───────────────────────────────────────────────────────────────────────────────────────────────────────── ws-1203-0616 ─
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ accept edits on (shift+tab to cycle) · ? for shortcuts                                /rewind: not yet in sxh-tui
+# sxh-tui 120x40, tmux capture-pane -p, 2026-12-03T06:09Z. /compact then Enter
+# ---- screen ----
+  ⎿  ✔ Inspect calculator module and existing test conventions
+     ✔ Add power function and a corresponding test
+     ✔ Run the test suite
+
+● Added power(a, b) and a test verifying power(2, 3) == 8. All 4 tests pass.
+
+✻ Grepped for 56s · done 6:46 AM
+
+❯ run the shell command: sleep 25 && echo finished
+
+● Bash(sleep 25 && echo finished)
+  ⎿  finished
+
+● finished
+
+✻ Rustled for 30s · done 6:48 AM
+
+❯ queued message one
+
+● Received “queued message one.”
+
+✻ Combed for 4s · done 6:48 AM
+
+❯ queued message two
+
+● Received “queued message two.”
+
+✻ Tidepooled for 2s · done 6:48 AM
+
+❯ run the shell command: sleep 30 && echo finished
+
+● Bash(sleep 30 && echo finished)
+  ⎿  Error: context canceled
+
+  ⎿  Interrupted · What should the agent do instead?
+
+───────────────────────────────────────────────────────────────────────────────────────────────────────── ws-1203-0616 ─
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ accept edits on (shift+tab to cycle) · ? for shortcuts                               /compact: not yet in sxh-tui
+# sxh-tui 120x40, tmux capture-pane -p, 2026-12-03T06:09Z. Esc Esc on the empty composer (rewind entry point)
+# ---- screen ----
+  ⎿  ✔ Inspect calculator module and existing test conventions
+     ✔ Add power function and a corresponding test
+     ✔ Run the test suite
+
+● Added power(a, b) and a test verifying power(2, 3) == 8. All 4 tests pass.
+
+✻ Grepped for 56s · done 6:46 AM
+
+❯ run the shell command: sleep 25 && echo finished
+
+● Bash(sleep 25 && echo finished)
+  ⎿  finished
+
+● finished
+
+✻ Rustled for 30s · done 6:48 AM
+
+❯ queued message one
+
+● Received “queued message one.”
+
+✻ Combed for 4s · done 6:48 AM
+
+❯ queued message two
+
+● Received “queued message two.”
+
+✻ Tidepooled for 2s · done 6:48 AM
+
+❯ run the shell command: sleep 30 && echo finished
+
+● Bash(sleep 30 && echo finished)
+  ⎿  Error: context canceled
+
+  ⎿  Interrupted · What should the agent do instead?
+
+───────────────────────────────────────────────────────────────────────────────────────────────────────── ws-1203-0616 ─
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ accept edits on (shift+tab to cycle) · ? for shortcuts                                                 gpt-6-luna
+# sxh-tui 120x40, tmux capture-pane -p, 2026-12-03T06:09Z. Ctrl+T (todo list toggle)
+# ---- screen ----
+  ⎿  ✔ Inspect calculator module and existing test conventions
+     ✔ Add power function and a corresponding test
+     ✔ Run the test suite
+
+● Added power(a, b) and a test verifying power(2, 3) == 8. All 4 tests pass.
+
+✻ Grepped for 56s · done 6:46 AM
+
+❯ run the shell command: sleep 25 && echo finished
+
+● Bash(sleep 25 && echo finished)
+  ⎿  finished
+
+● finished
+
+✻ Rustled for 30s · done 6:48 AM
+
+❯ queued message one
+
+● Received “queued message one.”
+
+✻ Combed for 4s · done 6:48 AM
+
+❯ queued message two
+
+● Received “queued message two.”
+
+✻ Tidepooled for 2s · done 6:48 AM
+
+❯ run the shell command: sleep 30 && echo finished
+
+● Bash(sleep 30 && echo finished)
+  ⎿  Error: context canceled
+
+  ⎿  Interrupted · What should the agent do instead?
+
+───────────────────────────────────────────────────────────────────────────────────────────────────────── ws-1203-0616 ─
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ accept edits on (shift+tab to cycle) · ? for shortcuts                              Tasks hidden · ctrl+t to show
+# sxh-tui 120x40, tmux capture-pane -p, 2026-12-03T06:09Z. /todos
+# ---- screen ----
+✻ Grepped for 56s · done 6:46 AM
+
+❯ run the shell command: sleep 25 && echo finished
+
+● Bash(sleep 25 && echo finished)
+  ⎿  finished
+
+● finished
+
+✻ Rustled for 30s · done 6:48 AM
+
+❯ queued message one
+
+● Received “queued message one.”
+
+✻ Combed for 4s · done 6:48 AM
+
+❯ queued message two
+
+● Received “queued message two.”
+
+✻ Tidepooled for 2s · done 6:48 AM
+
+❯ run the shell command: sleep 30 && echo finished
+
+● Bash(sleep 30 && echo finished)
+  ⎿  Error: context canceled
+
+  ⎿  Interrupted · What should the agent do instead?
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  Todos
+
+  3/3 tasks done
+
+  ✔ Inspect calculator module and existing test conventions
+  ✔ Add power function and a corresponding test
+  ✔ Run the test suite
+
+  Esc to close
+# sxh-tui 120x40, tmux capture-pane -p, 2026-12-03T06:10Z. /clear
+# ---- screen ----
+▄▀▀▀ ▀▄ ▄▀ █     sxh v0.1.0-d405a57 · sxhd v0.1.0-d405a57
+ ▀▀▄   █   █▀▀▄  ~/.claude/jobs/c144afde/tmp/cmp2/ws
+▀▀▀  ▄▀ ▀▄ ▀  ▀
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+───────────────────────────────────────────────────────────────────────────────────────────────────────── ws-1203-0710 ─
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ? for shortcuts                                                                                  reconnected to sxhd
+# sxh-tui 120x40, tmux capture-pane -p, 2026-12-03T06:21Z. sxh-tui -r (session picker)
+# ---- screen ----
+Resume a session:
+   1. ws-1203-0711             ses_2c7aac09fd5722b27e7282c2 · idle · 7:12 AM
+   2. ws-1203-0710             ses_169cba492398990a75da89f9 · created · 7:10 AM
+   3. ws-1203-0655             ses_061c2405be6be3cfef355f6a · idle · 7:01 AM
+   4. Count calc tests         ses_e8030dae5b9cf70d6b27a263 · idle · 7:00 AM
+   5. Count calc functions     ses_a095ab1d8f9778b4e4031097 · idle · 7:00 AM
+   6. ws-1203-0616             ses_85504f6d4f985067270816bf · idle · 6:50 AM
+Number (1-6, Enter for 1):
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+# sxh-tui 120x40, tmux capture-pane -p, 2026-12-03T06:21Z. sxh-tui -r (session picker, plain numbered prompt before the TUI starts)
+# ---- screen ----
+Resume a session:
+   1. ws-1203-0711             ses_2c7aac09fd5722b27e7282c2 · idle · 7:12 AM
+   2. ws-1203-0710             ses_169cba492398990a75da89f9 · created · 7:10 AM
+   3. ws-1203-0655             ses_061c2405be6be3cfef355f6a · idle · 7:01 AM
+   4. Count calc tests         ses_e8030dae5b9cf70d6b27a263 · idle · 7:00 AM
+   5. Count calc functions     ses_a095ab1d8f9778b4e4031097 · idle · 7:00 AM
+   6. ws-1203-0616             ses_85504f6d4f985067270816bf · idle · 6:50 AM
+Number (1-6, Enter for 1):
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

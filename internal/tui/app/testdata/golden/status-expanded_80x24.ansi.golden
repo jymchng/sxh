@@ -1,0 +1,24 @@
+[38;5;179m▄▀▀▀ ▀▄ ▄▀ █   [m  [38;5;231msxh v0.1.0 · sxhd v0.1.0[m
+[38;5;179m ▀▀▄   █   █▀▀▄[m  [38;5;246mgpt-6-luna · gateway[m
+[38;5;179m▀▀▀  ▄▀ ▀▄ ▀  ▀[m  [38;5;246m~/src/calc[m
+
+[38;5;244m────────────────────────────────────────────────────────────────────────────────[m
+  [38;5;179mSettings[m  [38;5;231;48;5;24m Status [m  Config   Usage  
+
+  Version:                sxh 0.1.0 (daemon 0.1.0)
+  Session name:           calc-mod
+  Session ID:             ses-1
+  cwd:                    /home/dev/src/calc
+  Additional directories: ~/src/shared
+  Provider:               gateway
+
+  Model:                  gpt-6-luna
+  Permission mode:        Accept edits
+  Setting sources:        User settings, Project local settings
+  MCP servers:            3 server(s) · 1 connected · 1 failed · 1 awaiting
+                          approval · /mcp
+  Instruction files:      2 loaded of 2
+  Memory files:           1 · /memory
+  [38;5;246m↓ 7 more[m
+
+  [38;5;246m←/→ to switch · ↑/↓ to scroll · Esc to close[m

@@ -1,0 +1,40 @@
+[38;5;179m▄▀▀▀ ▀▄ ▄▀ █   [39m  [38;5;231msxh v0.1.0-d405a57 · sxhd v0.1.0-d405a57[39m
+[38;5;179m ▀▀▄   █   █▀▀▄[39m  [38;5;246m~/.claude/jobs/c144afde/tmp/cmp2/ws[39m
+[38;5;179m▀▀▀  ▄▀ ▀▄ ▀  ▀[39m
+
+
+[38;5;255m[48;5;237m❯ line one[39m
+[38;5;255m  line two[39m
+[38;5;255m  line three[39m
+[38;5;255m  line four[39m
+
+[38;5;231m[49m●[39m What would you like me to do with these four lines?
+
+[38;5;246m✻ Lassoed for 2s · done 6:18 AM[39m
+
+[38;5;255m[48;5;237m❯ run the tests[39m
+
+[38;5;246m[49m●[39m [1mBash[0m(ls -la && ( [ -f package.json ] && cat package.json || true ) && ( [ -f Makefile ] && cat Makefile || true ))
+  [38;5;246m⎿[39m  [38;5;246mWaiting for approval…[39m
+
+
+
+
+
+
+
+
+
+[38;5;153m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m [38;5;231mBash command[39m
+[38;5;239m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+[39m ls -la && ( [ -f package.json ] && cat package.json || true ) && ( [ -f Makefile ] && cat Makefile || true )
+[38;5;239m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+[39m matched config rule "execute_shell" · expires in 4m 58s
+
+ Do you want to proceed?
+ [38;5;153m❯[39m [38;5;246m1. [38;5;153mYes[39m
+   [38;5;246m2. [39mYes, and don't ask again this session for this exact command
+   [38;5;246m3. [39mNo, and tell sxh what to do differently (esc)
+
+ [38;5;246mEsc to cancel · Tab to amend[39m

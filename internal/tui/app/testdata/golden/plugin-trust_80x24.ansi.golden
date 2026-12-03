@@ -1,0 +1,24 @@
+[38;5;179m▄▀▀▀ ▀▄ ▄▀ █   [m  [38;5;231msxh v0.1.0 · sxhd v0.1.0[m
+[38;5;179m ▀▀▄   █   █▀▀▄[m  [38;5;246mgpt-6-luna · gateway[m
+[38;5;179m▀▀▀  ▄▀ ▀▄ ▀  ▀[m  [38;5;246m~/src/calc[m
+
+[38;5;244m────────────────────────────────────────────────────────────────────────────────[m
+  [38;5;179mEnable plugin toolkit 1.2.0?[m
+  [38;5;220mA plugin runs code with your rights: its hooks, MCP servers and executable[m
+  [38;5;220mfiles run as the user sxhd runs as. sxhd never lets a plugin approve tools or[m
+  [38;5;220mchange permissions. Enable it only if you trust everything listed here.[m
+
+  [38;5;231mComponents (4)[m
+    command toolkit:deploy  [38;5;246mDeploy the app[m
+    hook PreToolUse  [38;5;246m./check.sh[m
+    MCP server plugin_toolkit_db  [38;5;246m./db-mcp[m
+    output style toolkit:terse
+
+  [38;5;231mRuns with your rights (3)[m
+    file bin/deploy
+    hook PreToolUse: /home/dev/.config/sxh/plugins/toolkit/check.sh
+    mcp server plugin_toolkit_db: ./db-mcp
+
+  [38;5;246m↓ 11 more[m
+
+  [38;5;246mEnter to select · Esc to go back[m

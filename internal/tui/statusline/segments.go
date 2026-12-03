@@ -48,7 +48,10 @@ func init() {
 		if c.S == nil {
 			return "", ""
 		}
-		return c.S.Model(), ""
+		// The effective model: the session's configured one, else the
+		// daemon default model.list reported on attach.
+		_, model := state.EffectiveModel(c.S)
+		return model, ""
 	}})
 	RegisterSegment(Segment{Name: "context", Priority: 20, Right: true, Render: contextSegment})
 

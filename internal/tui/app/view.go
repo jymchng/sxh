@@ -133,14 +133,24 @@ func (m *Model) Render(w, h int) ([]string, *[2]int) {
 		}
 	}
 	live := m.liveArea(w, false)
+	// A Panel dialog (diff, side question, result notices) sits right
+	// above the composer rule, sized to leave the transcript 3 rows.
+	var panel []string
+	if d := m.dlg.TopAt(dialogs.Panel); d != nil {
+		room := max(h-(2+len(compLines)+len(below)+len(live))-3, 3)
+		panel = d.View(env, w, min(d.Height(env, w), room))
+	}
 
 	// Shed rows until the transcript keeps 3 (design §2.1 allocation).
-	fixed := func() int { return 2 + len(compLines) + len(below) + len(live) }
+	fixed := func() int { return 2 + len(compLines) + len(below) + len(live) + len(panel) }
 	for h-fixed() < 3 && len(below) > 3 { // menus keep 3 rows
 		below = below[:len(below)-1]
 	}
 	for h-fixed() < 3 && len(live) > 0 {
 		live = live[:len(live)-1]
+	}
+	for h-fixed() < 3 && len(panel) > 1 {
+		panel = panel[1:]
 	}
 	if h-fixed() < 3 && toastRows > 0 {
 		// Before the composer shrinks: back to the one-row footer, the
@@ -166,6 +176,7 @@ func (m *Model) Render(w, h int) ([]string, *[2]int) {
 	bottom = append(bottom, m.renderRule(layout.Rule(w, m.g.Rule)))
 	bottom = append(bottom, below...)
 
+	live = append(live, panel...)
 	transH := h - len(bottom) - len(live)
 	top := m.tr.View(m.s, w, max(transH, 0), m.trOptions())
 	m.ti.lay = screenLayout{transH: len(top), compTop: len(top) + len(live) + 1, compH: len(compLines), compMax: compMax}
