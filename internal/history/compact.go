@@ -346,7 +346,7 @@ func (m *Module) autoCompact(ctx context.Context, cs *agent.CallState) error {
 		return nil
 	}
 	window, _ := m.contextWindowFor(ctx, cs.ProviderName, cs.Request.Model)
-	ratio := m.cfg.EffectiveRatio()
+	ratio := m.ratioFor(sess.Config)
 	est := requestEstimate(cs.Request)
 	current := est
 	m.mu.Lock()

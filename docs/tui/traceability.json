@@ -2062,10 +2062,10 @@
     "tests": "TestRewindActionsSummarizeAndCancel | internal/history (L3, daemontest over the Unix socket): TestL3CompactionRoundTrip; internal/history: TestViewRangedCompactions"
   },
   "SESS-10": {
-    "impl": "auto-compaction in BeforeModelCall (calibrated by provider usage); history.auto_compact, auto_compact_ratio; session key auto_compact | internal/tui (TUI-4): app/cmd_compact.go compaction item and footer warning",
-    "notes": "auto-compaction marker line and a footer line while it runs or when it fails | daemon: Daemon side done. Gap: the ratio is daemon-wide (no per-session threshold key); remaining work: a session key for the ratio.",
+    "impl": "auto-compaction in BeforeModelCall (calibrated by provider usage); history.auto_compact, auto_compact_ratio; session key auto_compact | internal/tui (TUI-4): app/cmd_compact.go compaction item and footer warning | PART-D daemon: session key auto_compact_ratio (number in (0, 1] or \"75%\", \"\" = daemon default) sets the session's own threshold; session.context reports it (internal/history/module.go ratioFor; docs/protocol/history.md; feature session_auto_compact_ratio)",
+    "notes": "Daemon side done: per-daemon and per-session switch and threshold, marker, hooks. TUI side pending (internal/tui/app commands and cmd/sxh flags): `/autocompact` and `--autocompact` to set the session keys auto_compact / auto_compact_ratio through session.configure.",
     "status": "partial",
-    "tests": "TestCompactionItemAndAutoFooter, TestGoldenCompactionItem | internal/history (L3, daemontest over the Unix socket): TestL3AutoCompactionFromUsage"
+    "tests": "TestCompactionItemAndAutoFooter, TestGoldenCompactionItem | internal/history (L3, daemontest over the Unix socket): TestL3AutoCompactionFromUsage; internal/history (L3): TestL3SessionAutoCompactRatio"
   },
   "SESS-11": {
     "impl": "session.compact; compaction turn (turn.started kind compaction); session.compacting for automatic runs | internal/tui (TUI-4): app/cmd_compact.go",

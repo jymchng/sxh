@@ -1008,3 +1008,37 @@ func TestL3RenameBroadcast(t *testing.T) {
 		}
 	}
 }
+
+// SESS-10: the session key auto_compact_ratio sets the session's own
+// threshold (here 50 % of a 50k window instead of the daemon's 90 %);
+// session.context reports it; an out-of-range value is refused.
+func TestL3SessionAutoCompactRatio(t *testing.T) {
+	e := setup(t, daemontest.Options{Configure: func(c *config.Config) {
+		c.History.DefaultContextWindow = 50000
+	}})
+	if err := e.c.Do(ctx(t), "session.configure", map[string]any{"session_id": e.sid, "auto_compact_ratio": "1.5"}, nil); err == nil {
+		t.Fatal("auto_compact_ratio 1.5 accepted")
+	}
+	if err := e.c.Do(ctx(t), "session.configure", map[string]any{"session_id": e.sid, "auto_compact_ratio": "50%"}, nil); err != nil {
+		t.Fatal(err)
+	}
+	var rep struct {
+		Threshold        int64   `json:"threshold"`
+		AutoCompactRatio float64 `json:"auto_compact_ratio"`
+	}
+	if err := e.c.Do(ctx(t), "session.context", map[string]any{"session_id": e.sid}, &rep); err != nil || rep.AutoCompactRatio != 0.5 || rep.Threshold != 25000 {
+		t.Fatalf("session.context = %+v, %v", rep, err)
+	}
+	f := e.d.Fake()
+	f.SetSteps(
+		fake.TextStep{Chunks: []string{"first answer"}, Usage: providers.Usage{InputTokens: 30000, OutputTokens: 10}},
+		fake.TextStep{Chunks: []string{"AUTO-SUMMARY"}},
+		fake.TextStep{Chunks: []string{"second answer"}},
+	)
+	e.run(t, "first question")
+	e.run(t, "second question")
+	evs, err := e.d.App.EventsReplay(context.Background(), e.sid, 0, 0, []string{"session.compacted"})
+	if err != nil || len(evs) != 1 {
+		t.Fatalf("compacted events = %d, %v (30k of 50k is above the session's 50%% threshold)", len(evs), err)
+	}
+}
