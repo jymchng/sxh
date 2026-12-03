@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net"
+	"net/http"
 	"net/http/httptest"
 	"path/filepath"
 	"strings"
@@ -33,6 +34,15 @@ type testDaemon struct {
 	HTTP *httptest.Server
 	Dir  string
 	WS   string
+	// Token is the bearer token the HTTP transport generated in
+	// <Dir>/http.token. SDK clients find it through SXH_DATA_DIR (set to
+	// Dir); raw HTTP and WebSocket requests pass authHeader().
+	Token string
+}
+
+// authHeader carries the generated bearer token for raw requests.
+func (d *testDaemon) authHeader() http.Header {
+	return http.Header{"Authorization": []string{"Bearer " + d.Token}}
 }
 
 func newTestDaemon(t *testing.T) *testDaemon {
@@ -55,9 +65,19 @@ func newTestDaemon(t *testing.T) *testDaemon {
 	srv := New(app, &cfg)
 	t.Cleanup(srv.Close)
 
-	httpT := NewHTTPTransport(srv, "127.0.0.1:0")
+	httpT, err := NewHTTPTransport(srv, "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("NewHTTPTransport: %v", err)
+	}
 	ts := httptest.NewServer(httpT)
 	t.Cleanup(ts.Close)
+	// The SDK reads <SXH_DATA_DIR>/http.token for loopback URLs, so
+	// client.Options{} keeps working (zero-config local use).
+	t.Setenv("SXH_DATA_DIR", dir)
+	token, err := client.ReadTokenFile(httpT.TokenFile())
+	if err != nil {
+		t.Fatalf("http token: %v", err)
+	}
 
 	// Script the fake provider with a benign default for tests.
 	if p, err := app.Providers().Get("fake"); err == nil {
@@ -66,11 +86,12 @@ func newTestDaemon(t *testing.T) *testDaemon {
 		}
 	}
 	return &testDaemon{
-		App:  app,
-		Srv:  srv,
-		HTTP: ts,
-		Dir:  dir,
-		WS:   "ws://" + strings.TrimPrefix(ts.URL, "http://") + "/ws",
+		App:   app,
+		Srv:   srv,
+		HTTP:  ts,
+		Dir:   dir,
+		Token: token,
+		WS:    "ws://" + strings.TrimPrefix(ts.URL, "http://") + "/ws",
 	}
 }
 
@@ -299,7 +320,7 @@ func TestTransportIndependence(t *testing.T) {
 	if err := rpc(t, d, "runtime.capabilities", map[string]any{}, &capsHTTP); err != nil {
 		t.Fatalf("capabilities http: %v", err)
 	}
-	ws, _, err := websocket.DefaultDialer.Dial(d.WS, nil)
+	ws, _, err := websocket.DefaultDialer.Dial(d.WS, d.authHeader())
 	if err != nil {
 		t.Fatal(err)
 	}
