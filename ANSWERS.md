@@ -3,6 +3,23 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-03 12:50
+
+**Decided by the owner:**
+1. Memory stays file-based (plan D12).
+2. Instruction files load in Claude Code's exact order.
+3. `/remember` saves at once and shows similar notes after saving.
+4. The `inbound_message` item name stays.
+
+**Answer:**
+- **Memory store:** MEM-08..11 become n.a. (owner decision; D12 files kept).
+- **MEM-01:** the memory and messaging stream is establishing Claude Code 2.1.335's exact instruction-file order from the binary, documenting it in `claude-code-memory.md` and implementing it with an exact-order test.
+- **Decisions 1, 3 and 4** are being recorded in `docs/tui/plan.md` and in traceability.
+- **Open items routed to their owners:**
+  - MSG-18 (hub peek lines) to the hub stream;
+  - MEM-13 (`Recalled N memories`) to the rendering stream;
+  - MSG-21 and MEM-17 (the `sxh message`, `sxh peers` and memory CLI) to the commands stream.
+
 ## 2026-12-03 12:40
 
 **Asked:** Has agent to agent communication been implemented?
