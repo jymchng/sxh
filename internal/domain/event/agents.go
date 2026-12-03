@@ -14,6 +14,11 @@ const (
 	// {child_session_id, call_id, child_turn_id, status, result_preview,
 	// error?, usage?, background, duration_ms, run}.
 	SubagentCompleted = "subagent.completed"
+	// SubagentWaiting reports, once per ended child turn, that the run
+	// stays open on background work the child started (AGENT-11).
+	// Payload: {child_session_id, call_id, child_turn_id, description,
+	// shells, agents, descriptions?, since, run, activity, duration_ms}.
+	SubagentWaiting = "subagent.waiting"
 	// SubagentAttention mirrors a descendant's approval or interaction
 	// into every ancestor. Payload: {child_session_id, kind, state,
 	// approval_id?, interaction_id?, tool?, summary?, via_session_id?}.

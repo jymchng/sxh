@@ -9,7 +9,10 @@ changes is updated here in the same commit.
 
 Capability strings (`runtime.capabilities.features`): `subagents`,
 `background_agents`, `agent_definitions`, `session_tree`, `session_overview`,
-`global_events`, `hub_child_decisions` (§3.3), `agent_mentions` (§5.1).
+`global_events`, `hub_child_decisions` (§3.3), `agent_mentions` (§5.1),
+`subagent_waiting` (§2.4, `subagent.waiting`, `session.tree` `waiting`,
+`approval_tool`, `approval_since`, `ended_at`), `agent_tool_counts`
+(`usage.tool_calls`, §3.1).
 Messaging is in
 [`messaging.md`](messaging.md).
 
@@ -136,6 +139,29 @@ run: there is no repeating "still waiting" notice. No notice is sent for an
 `interrupted` run, nor for a run a human started by typing into the child
 (turn source `user`); the parent still gets `subagent.completed`.
 
+### 2.4 Waiting on its own background work
+
+A child whose turn **completes** while background work it started still
+runs (a managed shell it started, `started_by: agent`, still running, or a
+background subagent of its own) stays alive: its run is not finished, no
+`subagent.completed` or completion notice is written, and the parent's log
+gets one durable `subagent.waiting` for that ended turn (never repeated).
+The work's own completion notice (the process-exit turn, a monitor event,
+its subagent's `<task_notification>`) starts a turn in the child that
+**continues the same run** (no `subagent.started`, `run` unchanged). When
+that turn completes with nothing left running, the run finishes once, with
+one completion notice. A shell that ends without an exit turn (stopped, or
+started without exit notification) finishes the waiting run as soon as
+nothing else runs. A failed or cancelled turn finishes the run at once.
+Input typed by a user or a message starts a new run as before. After a
+daemon restart a waiting run is finished like any other open run (§2.3).
+
+`session.tree` shows the state: `status: "running"`, `activity:
+"waiting on 1 shell · <description>"` and `waiting {shells, agents,
+descriptions?, since}` (`since` = end of the child's last turn), so a
+client can render `waiting on 1 shell · <description> · since 4:23 PM`
+without counters.
+
 ### 2.3 Restart
 
 After a daemon restart no child is reported `running` unless it is. Core
@@ -182,6 +208,9 @@ session. `Node`:
             "cost_micro_usd": 0, "unpriced_calls": 0, "tool_calls": 0},
   "subtree_usage": { … },
   "pending_approvals": 0, "pending_interactions": 0, "queued_messages": 0,
+  "approval_tool": "execute_shell", "approval_since": "…",
+  "waiting": {"shells": 1, "agents": 0, "descriptions": ["…"], "since": "…"},
+  "ended_at": "…",
   "created_at": "…", "updated_at": "…",
   "children": [ Node… ]
 }
@@ -198,7 +227,12 @@ tool calls the model made (its `tool_call` conversation items; for
 `subagent.completed` and the task result, those of the run's turn), so a
 client can show `N tools` / `N tool uses` (AGENT-04, AGENT-09). The same object is used by
 `subagent.completed.usage`, the task tool result data and the overview.
-`subtree_usage` adds every descendant that has usage. `activity` is the live
+`subtree_usage` adds every descendant that has usage. `approval_tool` and
+`approval_since` describe the oldest pending approval (`approval: <tool> ·
+waiting 40s`). `waiting` is present while the child waits on its own
+background work (§2.4). `ended_at` is when the child's last run ended
+(absent while it runs), so a client keeps failed or stopped rows for 30 s by
+server time. `activity` is the live
 activity text when the daemon has one (`running execute_shell`, `thinking`,
 `responding`, `waiting for approval: <tool>`) and is otherwise derived from the
 latest turn status; it is empty for an idle session.
@@ -386,6 +420,7 @@ log.
 | `subagent.started` | `{child_session_id, call_id, turn_id, child_turn_id?, description, subagent_type, background, model, depth, run, source}` |
 | `subagent.progress` (ephemeral) | `{child_session_id, activity, tool?, phase?, tokens?}` |
 | `subagent.completed` | `{child_session_id, call_id, child_turn_id, status, result_preview, error?, usage?, background, duration_ms, run}` |
+| `subagent.waiting` | `{child_session_id, call_id, child_turn_id, description, shells, agents, descriptions?, since, run, activity, duration_ms}` (§2.4) |
 | `subagent.attention` | `{child_session_id, event, kind, state, approval_id?, interaction_id?, interaction_kind?, tool?, summary?, via_session_id?, decided_from_session_id?}` |
 
 - `subagent.started.turn_id` is the parent turn that spawned the child;

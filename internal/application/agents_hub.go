@@ -21,20 +21,22 @@ import (
 
 // hubData is the cross-session state one hub read is built from.
 type hubData struct {
-	latest       map[string]sqlite.TurnBrief
-	queuedTurns  map[string]int
-	queuedMsgs   map[string]int
-	interactions map[string]int
-	usage        map[string]sqlite.RunUsage
-	lastEvent    map[string]time.Time
-	runs         map[string]*sqlite.SubagentRun
-	approvals    map[string]int
-	approvalTool map[string]string
+	latest        map[string]sqlite.TurnBrief
+	queuedTurns   map[string]int
+	queuedMsgs    map[string]int
+	interactions  map[string]int
+	usage         map[string]sqlite.RunUsage
+	lastEvent     map[string]time.Time
+	runs          map[string]*sqlite.SubagentRun
+	approvals     map[string]int
+	approvalTool  map[string]string
+	approvalSince map[string]time.Time
 }
 
 func (m *AgentsModule) loadHubData(ctx context.Context) (*hubData, error) {
 	r := m.s.db.SQL()
-	d := &hubData{runs: map[string]*sqlite.SubagentRun{}, approvals: map[string]int{}, approvalTool: map[string]string{}}
+	d := &hubData{runs: map[string]*sqlite.SubagentRun{}, approvals: map[string]int{}, approvalTool: map[string]string{},
+		approvalSince: map[string]time.Time{}}
 	var err error
 	if d.latest, err = m.runs.LatestTurnsTx(ctx, r); err != nil {
 		return nil, err
@@ -71,6 +73,7 @@ func (m *AgentsModule) loadHubData(ctx context.Context) (*hubData, error) {
 		if t, ok := oldest[p.SessionID]; !ok || p.CreatedAt.Before(t) {
 			oldest[p.SessionID] = p.CreatedAt
 			d.approvalTool[p.SessionID] = p.Tool
+			d.approvalSince[p.SessionID] = p.CreatedAt
 		}
 	}
 	return d, nil
@@ -100,10 +103,19 @@ func (m *AgentsModule) factsOf(ctx context.Context, s *session.Session, d *hubDa
 		uu := usageOf(u)
 		f.Usage = &uu
 	}
+	if t, ok := d.approvalSince[s.ID]; ok {
+		t := t
+		f.ApprovalSince = &t
+	}
 	if run := d.runs[s.ID]; run != nil {
 		f.Description, f.SubagentType, f.Background, f.RunStatus = run.Description, run.SubagentType, run.Background, run.Status
 		if run.Model != "" {
 			f.Model = run.Model
+		}
+		if run.Status != sqlite.RunRunning {
+			f.RunEndedAt = run.CompletedAt
+		} else if !f.ActiveTurn && f.QueuedTurns == 0 {
+			f.Waiting = m.waitingOf(ctx, s.ID)
 		}
 	}
 	if f.ActiveTurn {

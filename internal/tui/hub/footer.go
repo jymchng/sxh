@@ -259,7 +259,14 @@ func PanelView(env dialogs.Env, s *state.Session, w, maxRows int, viewing, mainL
 			midTok = theme.Warning
 		}
 		act = nonEmpty(act, a.Label())
-		out = append(out, row(i == csel, a.ChildID == viewing, term.Sanitize(typ, term.Inline), term.Sanitize(act, term.Inline), statsLine(a, env.Now), midTok))
+		stats := statsLine(a, env.Now)
+		if !a.WaitingSince.IsZero() && a.Live() && len(a.Attention) == 0 {
+			// Blocked on its own background work: structured text, no
+			// counters (AGENT-06, cc B7).
+			act += " " + g.Sep + " since " + a.WaitingSince.Local().Format("3:04 PM")
+			stats = ""
+		}
+		out = append(out, row(i == csel, a.ChildID == viewing, term.Sanitize(typ, term.Inline), term.Sanitize(act, term.Inline), stats, midTok))
 	}
 	if more := len(rows) - end; more > 0 {
 		out = append(out, "    "+th.Render(theme.Subtle, g.Down+" "+itoa(more)+" more"))

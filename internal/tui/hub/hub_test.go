@@ -496,3 +496,22 @@ func TestStopOnCameFromSessionNeverArchives(t *testing.T) {
 		t.Fatal("no refusal hint on the attached session")
 	}
 }
+
+// AGENT-06/11: a child waiting on its own shell shows the structured
+// text with `since <clock>` and no counters; progress clears it.
+func TestPanelWaitingOnShell(t *testing.T) {
+	f := newFx(t)
+	f.ev("subagent.started", map[string]any{"child_session_id": "c1", "description": "Build", "subagent_type": "Explore", "background": true}, nil, nil)
+	f.ev("subagent.progress", map[string]any{"child_session_id": "c1", "activity": "Running make", "tokens": 4200}, nil, nil)
+	since := time.Date(2026, 12, 3, 16, 23, 0, 0, time.Local)
+	f.ev("subagent.waiting", map[string]any{"child_session_id": "c1", "activity": "waiting on 1 shell · Wait for the build",
+		"shells": 1, "since": since.UTC().Format(time.RFC3339Nano)}, nil, nil)
+	out := plain(PanelView(env(term.Unicode), f.s, 100, 6, "", "main", -1))
+	if !strings.Contains(out, "waiting on 1 shell · Wait for the build · since 4:23 PM") || strings.Contains(out, "tokens") {
+		t.Fatalf("waiting row:\n%s", out)
+	}
+	f.ev("subagent.progress", map[string]any{"child_session_id": "c1", "activity": "Reading log"}, nil, nil)
+	if out := plain(PanelView(env(term.Unicode), f.s, 100, 6, "", "main", -1)); strings.Contains(out, "since") || !strings.Contains(out, "Reading log") {
+		t.Fatalf("after progress:\n%s", out)
+	}
+}

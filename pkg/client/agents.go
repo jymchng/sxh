@@ -55,6 +55,22 @@ type AgentNode struct {
 	CreatedAt           time.Time    `json:"created_at"`
 	UpdatedAt           time.Time    `json:"updated_at"`
 	Children            []*AgentNode `json:"children"`
+	// ApprovalTool and ApprovalSince describe the oldest pending approval.
+	ApprovalTool  string     `json:"approval_tool,omitempty"`
+	ApprovalSince *time.Time `json:"approval_since,omitempty"`
+	// Waiting is set while the child's turn has ended but its run waits
+	// on background work it started (feature subagent_waiting).
+	Waiting *AgentWaiting `json:"waiting,omitempty"`
+	// EndedAt is when the child's last run ended (nil while it runs).
+	EndedAt *time.Time `json:"ended_at,omitempty"`
+}
+
+// AgentWaiting is the background work a child waits on.
+type AgentWaiting struct {
+	Shells       int       `json:"shells"`
+	Agents       int       `json:"agents"`
+	Descriptions []string  `json:"descriptions,omitempty"`
+	Since        time.Time `json:"since"`
 }
 
 // SessionTree returns the subagent tree rooted at sessionID.

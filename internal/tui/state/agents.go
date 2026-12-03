@@ -88,6 +88,9 @@ type Subagent struct {
 	StoppedBy    string         `json:"-"`
 	Attention    []ChildRequest `json:"-"` // open requests (state requested)
 	ToolCalls    []string       `json:"-"` // recent tools from progress (newest last)
+	// WaitingSince is set while the child's turn has ended but its run
+	// waits on background work it started (subagent.waiting, AGENT-11).
+	WaitingSince time.Time `json:"-"`
 	Rev          int64          `json:"-"`
 	seenStartSeq int64
 }
@@ -309,6 +312,7 @@ func init() {
 	Register("subagent.progress", reduceSubagentProgress)
 	Register("subagent.completed", reduceSubagentCompleted)
 	Register("subagent.attention", reduceSubagentAttention)
+	Register("subagent.waiting", reduceSubagentWaiting)
 	for _, t := range []string{"message.sent", "message.received", "message.delivered", "message.failed"} {
 		Register(t, reduceMessage)
 	}
@@ -349,8 +353,34 @@ func reduceSubagentStarted(s *Session, e Event) Change {
 	c.Depth, c.Run = p.Depth, max(p.Run, 1)
 	c.Status = AgentRunning
 	c.StartedAt = e.At()
-	c.EndedAt = time.Time{}
+	c.EndedAt, c.WaitingSince = time.Time{}, time.Time{}
 	c.ResultPrev, c.Error, c.StoppedBy = "", "", ""
+	c.Rev = s.nextRev()
+	a.Rev = s.nextRev()
+	return Change{Workers: true, Items: s.touchCall(c.CallID)}
+}
+
+// reduceSubagentWaiting: the child ended its turn but waits on its own
+// background work (`waiting on 1 shell · <description>`).
+func reduceSubagentWaiting(s *Session, e Event) Change {
+	var p struct {
+		ChildID  string    `json:"child_session_id"`
+		Activity string    `json:"activity"`
+		Since    time.Time `json:"since"`
+	}
+	if e.Decode(&p) != nil || p.ChildID == "" {
+		return Change{}
+	}
+	a := s.Agents()
+	c := a.byID[p.ChildID]
+	if c == nil || !c.Live() {
+		return Change{}
+	}
+	c.Activity = p.Activity
+	c.WaitingSince = p.Since
+	if c.WaitingSince.IsZero() {
+		c.WaitingSince = e.At()
+	}
 	c.Rev = s.nextRev()
 	a.Rev = s.nextRev()
 	return Change{Workers: true, Items: s.touchCall(c.CallID)}
@@ -373,6 +403,7 @@ func reduceSubagentProgress(s *Session, e Event) Change {
 		return Change{}
 	}
 	c.Activity = p.Activity
+	c.WaitingSince = time.Time{}
 	if p.Tool != "" && p.Tool != c.Tool {
 		c.ToolCalls = append(c.ToolCalls, p.Tool)
 		if len(c.ToolCalls) > 5 {

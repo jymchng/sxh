@@ -96,6 +96,9 @@ type AgentsModule struct {
 	turnTokens map[string]int64
 	// wakeLocks serialise the wake decision per recipient session.
 	wakeLocks map[string]*sync.Mutex
+	// waitNoticed maps a child waiting on its background work to the
+	// ended turn its subagent.waiting was written for (once per turn).
+	waitNoticed map[string]string
 	// hops is each session's agent-to-agent message hop count since its
 	// last client input (loop guard; in memory: a restart starts no
 	// turns, so it also ends every chain).
@@ -137,6 +140,7 @@ func (m *AgentsModule) Init(s *Services) error {
 	m.activity = map[string]liveActivity{}
 	m.turnTokens = map[string]int64{}
 	m.wakeLocks = map[string]*sync.Mutex{}
+	m.waitNoticed = map[string]string{}
 	m.hops = map[string]int{}
 
 	s.RegisterToolProvider(m.toolProvider)
@@ -169,6 +173,7 @@ func (m *AgentsModule) Init(s *Services) error {
 		s.Events().RegisterCommitHook(typ, m.stampDecider)
 	}
 	s.OnEvent(event.UsageRecorded, m.onUsage)
+	s.OnEvent(event.ProcessExited, m.onChildProcessExited)
 	s.OnEvent(event.SessionArchived, m.onArchived)
 
 	tap := s.Bus().SubscribeAll(subscription.Ephemeral, 4096)
@@ -836,6 +841,17 @@ func (m *AgentsModule) finishRun(ctx context.Context, childID, turnID string, re
 		return
 	}
 	status := runStatusOf(tr.Status)
+	if status == agents.StatusCompleted && !recovering {
+		// Background work the child started keeps the run open
+		// (AGENT-11); its completion notice continues the run.
+		if w := m.waitingOf(ctx, childID); w != nil {
+			m.enterWaiting(ctx, run, turnID, w)
+			return
+		}
+	}
+	m.mu.Lock()
+	delete(m.waitNoticed, childID)
+	m.mu.Unlock()
 	text := tr.Result
 	errText := ""
 	if status != agents.StatusCompleted {
@@ -975,6 +991,22 @@ func (m *AgentsModule) onTurnStart(ctx context.Context, t TurnStart) (TurnStartD
 				return m.runs.SetRunTurnTx(ctx, tx, t.SessionID, t.TurnID)
 			}); err != nil {
 				m.s.log.Warn("agents: bind run turn", "child", t.SessionID, "err", err)
+			}
+			return TurnStartDecision{}, nil
+		}
+		m.mu.Lock()
+		waited := m.waitNoticed[t.SessionID] == run.ChildTurnID
+		if waited && continuesWaitingRun(t) {
+			delete(m.waitNoticed, t.SessionID)
+		}
+		m.mu.Unlock()
+		if waited && continuesWaitingRun(t) {
+			// The notice of the work the child waited on continues its
+			// run (no new run, no second completion notice).
+			if err := m.s.db.WithTx(ctx, func(tx *sqlTx) error {
+				return m.runs.SetRunTurnTx(ctx, tx, t.SessionID, t.TurnID)
+			}); err != nil {
+				m.s.log.Warn("agents: continue waiting run", "child", t.SessionID, "err", err)
 			}
 			return TurnStartDecision{}, nil
 		}

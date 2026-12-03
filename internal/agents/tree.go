@@ -81,13 +81,23 @@ type Node struct {
 	// Usage is present only when the daemon recorded usage for the session.
 	Usage *Usage `json:"usage,omitempty"`
 	// SubtreeUsage adds the descendants' usage (present when any is known).
-	SubtreeUsage        *Usage    `json:"subtree_usage,omitempty"`
-	PendingApprovals    int       `json:"pending_approvals"`
-	PendingInteractions int       `json:"pending_interactions"`
-	QueuedMessages      int       `json:"queued_messages"`
-	CreatedAt           time.Time `json:"created_at"`
-	UpdatedAt           time.Time `json:"updated_at"`
-	Children            []*Node   `json:"children"`
+	SubtreeUsage     *Usage `json:"subtree_usage,omitempty"`
+	PendingApprovals int    `json:"pending_approvals"`
+	// ApprovalTool and ApprovalSince describe the oldest pending
+	// approval (`approval: <tool> · waiting 40s`).
+	ApprovalTool  string     `json:"approval_tool,omitempty"`
+	ApprovalSince *time.Time `json:"approval_since,omitempty"`
+	// Waiting is set while the child's turn has ended but its run stays
+	// open on background work it started (`waiting on 1 shell`, AGENT-11).
+	Waiting *Waiting `json:"waiting,omitempty"`
+	// EndedAt is when the child's last run ended (absent while it runs),
+	// so a client can keep failed rows for 30 s by server time.
+	EndedAt             *time.Time `json:"ended_at,omitempty"`
+	PendingInteractions int        `json:"pending_interactions"`
+	QueuedMessages      int        `json:"queued_messages"`
+	CreatedAt           time.Time  `json:"created_at"`
+	UpdatedAt           time.Time  `json:"updated_at"`
+	Children            []*Node    `json:"children"`
 }
 
 // BuildTree nests flat nodes under root by ParentSessionID, sets Depth

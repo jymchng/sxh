@@ -1,6 +1,7 @@
 package agents
 
 import (
+	"fmt"
 	"sort"
 	"strings"
 	"time"
@@ -55,6 +56,23 @@ type Facts struct {
 	Background   bool
 	Model        string
 	RunStatus    string // running|completed|... ("" when no run row)
+	RunEndedAt   *time.Time
+	// ApprovalSince is when the oldest pending approval was requested.
+	ApprovalSince *time.Time
+	// Waiting is set while a child's turn has ended but its run stays
+	// open on background work it started (AGENT-11).
+	Waiting *Waiting
+}
+
+// Waiting is the background work a child waits on after its turn ended:
+// running shells (managed processes it started) and running background
+// subagents of its own.
+type Waiting struct {
+	Shells int `json:"shells"`
+	Agents int `json:"agents"`
+	// Descriptions are the shells' descriptions (names) when given.
+	Descriptions []string  `json:"descriptions,omitempty"`
+	Since        time.Time `json:"since"`
 }
 
 // OverviewEntry is one row of session.overview.
@@ -132,6 +150,9 @@ func (f Facts) AgentStatus() string {
 
 // Activity is the short activity text of a session ("" when idle).
 func (f Facts) Activity() string {
+	if w := f.Waiting; w != nil && !f.ActiveTurn && f.QueuedTurns == 0 {
+		return w.Text()
+	}
 	switch f.OverviewStatus() {
 	case OverviewNeedsInput:
 		if f.PendingApprovals > 0 {
@@ -281,8 +302,32 @@ func BuildOverview(facts []Facts) []OverviewEntry {
 
 // NodeOf converts facts into a (childless) tree node; BuildTree nests
 // them.
+// Text is the panel form: `waiting on 1 shell · <description>`.
+func (w *Waiting) Text() string {
+	var parts []string
+	if w.Shells > 0 {
+		parts = append(parts, fmt.Sprintf("waiting on %d shell%s", w.Shells, plural(w.Shells)))
+	}
+	if w.Agents > 0 {
+		parts = append(parts, fmt.Sprintf("waiting on %d agent%s", w.Agents, plural(w.Agents)))
+	}
+	text := strings.Join(parts, ", ")
+	if len(w.Descriptions) > 0 {
+		text += " · " + w.Descriptions[0]
+	}
+	return text
+}
+
+func plural(n int) string {
+	if n == 1 {
+		return ""
+	}
+	return "s"
+}
+
 func NodeOf(f Facts) *Node {
 	return &Node{
+		Waiting: f.Waiting, ApprovalTool: f.ApprovalTool, ApprovalSince: f.ApprovalSince, EndedAt: f.RunEndedAt,
 		SessionID: f.SessionID, Name: f.Name, Kind: f.Kind,
 		ParentSessionID: f.ParentSessionID, ParentTurnID: f.ParentTurnID, ParentCallID: f.ParentCallID,
 		SessionStatus: f.SessionStatus, Status: f.AgentStatus(), TurnStatus: f.TurnStatus,
