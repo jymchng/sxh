@@ -12,8 +12,8 @@ import (
 	"github.com/sxh-io/sxh/internal/domain"
 )
 
-// MonitorSpec describes a monitor to start. Exactly one of Command and
-// ProcessID is set.
+// MonitorSpec describes a monitor to start. Exactly one of Command,
+// ProcessID and WS is set.
 type MonitorSpec struct {
 	SessionID string
 	TurnID    string
@@ -25,7 +25,11 @@ type MonitorSpec struct {
 	// ProcessID watches an existing running process of the same session.
 	// Only output written after the monitor started is delivered, and the
 	// process is left alone when the monitor ends.
-	ProcessID   string
+	ProcessID string
+	// WS opens a WebSocket instead (BG-19): each text frame is an event.
+	// The socket is a managed process of its own (no child) owned by the
+	// monitor, like a command.
+	WS          *WSSource
 	Description string
 	// Pattern is an optional RE2 filter on stdout lines.
 	Pattern string
@@ -33,6 +37,9 @@ type MonitorSpec struct {
 	// Config.MonitorDefaultDeadline; values above
 	// Config.MonitorMaxDeadline are clamped to it.
 	Deadline time.Duration
+	// Persistent monitors have no deadline: they run until their stream
+	// ends or they are stopped (plugin monitors, BG-20).
+	Persistent bool
 }
 
 // monitorRT is the runtime of one active monitor.
@@ -71,8 +78,8 @@ func (m *Manager) StartMonitor(ctx context.Context, spec MonitorSpec) (*Monitor,
 		return nil, fmt.Errorf("%w: description is required", ErrInvalid)
 	case len(spec.Description) > 500:
 		return nil, fmt.Errorf("%w: description is longer than 500 bytes", ErrInvalid)
-	case (spec.Command == "") == (spec.ProcessID == ""):
-		return nil, fmt.Errorf("%w: give exactly one of command and process_id", ErrInvalid)
+	case countSet(spec.Command != "", spec.ProcessID != "", spec.WS != nil) != 1:
+		return nil, fmt.Errorf("%w: give exactly one of command, process_id and ws", ErrInvalid)
 	case spec.Deadline < 0:
 		return nil, fmt.Errorf("%w: deadline must not be negative", ErrInvalid)
 	}
@@ -90,10 +97,13 @@ func (m *Manager) StartMonitor(ctx context.Context, spec MonitorSpec) (*Monitor,
 		return nil, fmt.Errorf("%w: %d monitors are active in this session", ErrLimit, n)
 	}
 
-	if spec.Deadline == 0 && m.cfg.MonitorDefaultDeadline > 0 {
+	switch {
+	case spec.Persistent:
+		spec.Deadline = 0
+	case spec.Deadline == 0 && m.cfg.MonitorDefaultDeadline > 0:
 		spec.Deadline = m.cfg.MonitorDefaultDeadline
 	}
-	if m.cfg.MonitorMaxDeadline > 0 && spec.Deadline > m.cfg.MonitorMaxDeadline {
+	if !spec.Persistent && m.cfg.MonitorMaxDeadline > 0 && spec.Deadline > m.cfg.MonitorMaxDeadline {
 		spec.Deadline = m.cfg.MonitorMaxDeadline
 	}
 
@@ -109,7 +119,34 @@ func (m *Manager) StartMonitor(ctx context.Context, spec MonitorSpec) (*Monitor,
 	}
 
 	var p *proc
-	if spec.Command != "" {
+	if spec.WS != nil {
+		u, err := validateWS(*spec.WS)
+		if err != nil {
+			return nil, err
+		}
+		if !m.cfg.WSAllowPrivate {
+			if err := checkWSHost(ctx, u.Hostname()); err != nil {
+				return nil, err
+			}
+		}
+		ss := StartSpec{
+			SessionID: spec.SessionID, TurnID: spec.TurnID, Command: "websocket " + u.String(), Cwd: spec.Cwd,
+			Name: "monitor: " + spec.Description, StartedBy: StartedByMonitor,
+		}
+		if err := ss.validate(); err != nil {
+			return nil, err
+		}
+		if err := m.checkLimits(spec.SessionID); err != nil {
+			return nil, err
+		}
+		rt.rec.Command = ss.Command
+		if p, err = m.spawnVirtual(ss, m.wsSource(u, spec.WS.Protocols), func(p *proc) {
+			rt.unsub = p.subscribeLocked(rt.onLine, rt.onProcessExit)
+		}); err != nil {
+			return nil, err
+		}
+		rt.ownsProc = true
+	} else if spec.Command != "" {
 		ss := StartSpec{
 			SessionID: spec.SessionID, TurnID: spec.TurnID, Command: spec.Command, Cwd: spec.Cwd, Env: spec.Env,
 			Name: "monitor: " + spec.Description, StartedBy: StartedByMonitor,
@@ -343,9 +380,9 @@ func (rt *monitorRT) onProcessExit(rec Process) {
 	case rec.Status == StatusKilled:
 		rt.end(ReasonStopped, "the process was stopped", rec.ExitCode)
 	case rec.ExitCode != nil && *rec.ExitCode == 0:
-		rt.end(ReasonStreamEnded, "", rec.ExitCode)
+		rt.end(ReasonStreamEnded, rec.Detail, rec.ExitCode)
 	default:
-		detail := ""
+		detail := rec.Detail // a virtual source's reason (WebSocket close)
 		if rec.Signal != "" {
 			detail = "signal " + rec.Signal
 		}
@@ -410,6 +447,9 @@ func (rt *monitorRT) end(reason, detail string, exitCode *int) {
 	switch reason {
 	case ReasonStreamEnded:
 		note = "Monitor ended: the stream ended (the command exited with code 0)."
+		if detail != "" {
+			note = "Monitor ended: the stream ended (" + detail + ")."
+		}
 	case ReasonScriptFailed:
 		note = "Monitor ended: the script failed"
 		if exitCode != nil {
@@ -595,4 +635,14 @@ func (m *Manager) MonitorsOfProcess(processID string) []Monitor {
 		}
 	}
 	return out
+}
+
+func countSet(flags ...bool) int {
+	n := 0
+	for _, f := range flags {
+		if f {
+			n++
+		}
+	}
+	return n
 }

@@ -93,6 +93,7 @@ var knownManifestKeys = map[string]bool{
 	"name": true, "version": true, "description": true, "commands": true, "skills": true,
 	"agents": true, "hooks": true, "mcpServers": true, "outputStyles": true, "themes": true,
 	"hosts": true, "author": true, "homepage": true, "repository": true, "license": true, "keywords": true,
+	"monitors": true,
 }
 
 // Validate inspects a plugin directory without enabling anything and
@@ -149,6 +150,9 @@ func Validate(dir string) Report {
 	execs := map[string]bool{}
 	for _, h := range p.Hooks {
 		execs["hook "+h.Event+": "+h.Command] = true
+	}
+	for _, d := range p.Monitors {
+		execs["monitor "+d.Name+" ("+d.When+"): "+d.Command] = true
 	}
 	hosts := map[string]map[string]bool{}
 	addHost := func(raw, where string) {

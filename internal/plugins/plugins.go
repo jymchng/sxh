@@ -51,7 +51,7 @@ const (
 )
 
 // Kinds lists every component kind in display order.
-var Kinds = []string{KindCommand, KindSkill, KindAgent, KindHook, KindMCPServer, KindOutputStyle, KindTheme}
+var Kinds = []string{KindCommand, KindSkill, KindAgent, KindHook, KindMCPServer, KindOutputStyle, KindTheme, KindMonitor}
 
 // Limits of a plugin directory.
 const (
@@ -94,6 +94,9 @@ type Manifest struct {
 	// Hooks and MCPServers are a path or an inline object.
 	Hooks      json.RawMessage `json:"hooks,omitempty"`
 	MCPServers json.RawMessage `json:"mcpServers,omitempty"`
+	// Monitors is a path or an inline array (default
+	// monitors/monitors.json; see monitors.go).
+	Monitors json.RawMessage `json:"monitors,omitempty"`
 
 	// Hosts declares the network hosts the plugin contacts ("*.x.com"
 	// wildcards allowed). Validate flags every other host it finds.
@@ -140,6 +143,7 @@ type Plugin struct {
 	Themes       []Component
 	Hooks        []hooks.Hook
 	MCPServers   []mcp.ServerConfig
+	Monitors     []MonitorDecl
 
 	// Problems are non-fatal findings (unreadable or invalid components).
 	Problems []string
@@ -406,6 +410,14 @@ func Load(dir, scope string) (*Plugin, error) {
 		}
 	}
 
+	if b, src := inlineOrFile("monitors", m.Monitors, "monitors/monitors.json"); b != nil {
+		decls, probs := parseMonitors(b, dir)
+		for _, pr := range probs {
+			problem("monitors: %s: %s", src, pr)
+		}
+		p.Monitors = decls
+	}
+
 	digest, err := digestDir(dir)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", dir, err)
@@ -484,6 +496,9 @@ func (p *Plugin) Components() []Component {
 	}
 	out = append(out, p.OutputStyles...)
 	out = append(out, p.Themes...)
+	for _, d := range p.Monitors {
+		out = append(out, Component{Kind: KindMonitor, Name: p.Name + ":" + d.Name, Path: p.monitorSource(), Detail: d.Description})
+	}
 	order := map[string]int{}
 	for i, k := range Kinds {
 		order[k] = i
@@ -506,6 +521,17 @@ func (p *Plugin) hookSource() string {
 		return p.ManifestPath
 	}
 	return filepath.Join(p.Dir, "hooks", "hooks.json")
+}
+
+func (p *Plugin) monitorSource() string {
+	var s string
+	if json.Unmarshal(p.Manifest.Monitors, &s) == nil && s != "" {
+		return filepath.Join(p.Dir, filepath.FromSlash(s))
+	}
+	if len(p.Manifest.Monitors) > 0 {
+		return p.ManifestPath
+	}
+	return filepath.Join(p.Dir, "monitors", "monitors.json")
 }
 
 // Counts returns the number of components per kind (every kind present,

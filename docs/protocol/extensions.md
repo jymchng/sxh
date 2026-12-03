@@ -32,6 +32,7 @@ Methods, events, tools and capability strings of the extensions area
 | `mcp_oauth` | `mcp.authenticate`, `mcp.complete_auth`, `mcp.clear_auth`; status `needs_auth`; `auth`, `auth_url`, `auth_error` in `MCPServerInfo` |
 | `mcp_sse` | MCP servers with `type: "sse"` (legacy HTTP+SSE transport) |
 | `mcp_local` | local-scope MCP servers (`mcp-local.json`, scope `local`) |
+| `plugin_monitors` | enabled plugins' `monitors/monitors.json` entries run as session monitors (component kind `monitor`; [extensions.md](../extensions.md#plugin-monitors)) |
 
 `extensions.preview` is listed in `runtime.capabilities.methods`.
 
@@ -312,9 +313,9 @@ while it runs (default `running <Event> hooks`).
 
 | Event | Point | Effect of a block |
 |---|---|---|
-| `PreToolUse` | agent-loop `BeforeToolCall`, before the permission check | the call is denied: the tool does not run, the model gets the reason as an error tool result (`data.blocked_by = "hook"`), and `hook.executed {blocked: true, tool, call_id}` records it durably |
+| `PreToolUse` | agent-loop `BeforeToolCall`, before the permission check. A `monitor` call with a `command` also runs the hooks whose matcher matches `execute_shell` (and not `monitor`) with `tool_name: "execute_shell"`: a monitor command is a shell command (Claude Code fires `Bash` hooks for Monitor; BG-15) | the call is denied: the tool does not run, the model gets the reason as an error tool result (`data.blocked_by = "hook"`), and `hook.executed {blocked: true, tool, call_id}` records it durably |
 | `PostToolUse` | `AfterToolCall` | the reason and any additional context are appended to the result the model sees (`[hook] …`) |
-| `UserPromptSubmit` | turn-start hook, user turns only | the turn ends `CANCELLED` with error `blocked: <reason>`; nothing reaches the model |
+| `UserPromptSubmit` | turn-start hook of every turn: user turns, and once per automatic input (monitor event or end, process exit, agent completion, scheduled prompt, peer message; BG-21). For an automatic input the payload's `source` is its trigger (`monitor_event`, `monitor_ended`, `process_exit`, `schedule`, …) or its turn source; a typed prompt has no `source` | the turn ends `CANCELLED` with error `blocked: <reason>`; nothing reaches the model |
 | `Stop` | `OnTurnEnd` of a session that is not a subagent; `stop_hook_active` is true when the ending turn was started by a blocking `Stop` hook | when the turn completed, the session continues: `Stop hook feedback:\n[<command>]: <message>` is queued as its next input (source `system`, turn metadata `stop_hook_blocks` = blocks in a row). After `CLAUDE_CODE_STOP_HOOK_BLOCK_CAP` (default 8; `SXH_STOP_HOOK_BLOCK_CAP` wins; ≤ 0 = no cap) blocks in a row the block is overridden and the durable `hook.stop_overridden {turn_id, blocks, message}` carries Claude Code's warning. A cancelled or failed turn is never continued |
 | `SubagentStart` | turn-start hook of the first turn of a subagent session; matcher subject and `agent_type` are the agent type, `agent_id` the child session, `session_id` the parent. No `SessionStart` runs for a subagent | none; stdout / additional context joins the subagent's first turn |
 | `SubagentStop` | `OnTurnEnd` of a subagent session (instead of `Stop`); `agent_id`, `agent_type`, `agent_transcript_path`, `last_assistant_message` | none (recorded) |
@@ -481,7 +482,7 @@ trusted workspace.
   "scope": "user", "dir": "/home/u/.config/sxh/plugins/toolkit",
   "status": "enabled", "digest": "3f9a…(32 hex)", "enabled_digest": "3f9a…",
   "components": [{"kind": "command", "name": "toolkit:deploy", "path": "...", "detail": "..."}],
-  "counts": {"command": 1, "skill": 0, "agent": 0, "hook": 1, "mcp_server": 1, "output_style": 0, "theme": 0},
+  "counts": {"command": 1, "skill": 0, "agent": 0, "hook": 1, "mcp_server": 1, "output_style": 0, "theme": 0, "monitor": 0},
   "executables": ["file bin/deploy", "hook PreToolUse: /home/u/.config/sxh/plugins/toolkit/check.sh", "mcp server plugin_toolkit_db: ./db-mcp"],
   "hosts": [{"host": "api.example.com", "declared": true, "where": ["commands/deploy.md"]}],
   "undeclared_hosts": [],
