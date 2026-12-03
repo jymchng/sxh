@@ -215,7 +215,7 @@ func (l *Client) backfill(ctx context.Context, c *client.Client, sessionID strin
 			progressed = true
 		}
 		if !progressed {
-			return cur, fmt.Errorf("events %d..%d are not available from sxhd", cur+1, upto)
+			return cur, fmt.Errorf("events %d..%d are not available from sxh-daemon", cur+1, upto)
 		}
 	}
 	return cur, nil

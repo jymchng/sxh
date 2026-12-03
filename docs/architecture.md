@@ -5,7 +5,7 @@ what is implemented in v0.1.0 and where each guarantee lives.
 
 ## Deployment shape
 
-One `sxhd` daemon, one SQLite database (WAL), an embedded actor runtime,
+One `sxh-daemon` daemon, one SQLite database (WAL), an embedded actor runtime,
 embedded execution workers, local clients over Unix socket / HTTP /
 WebSocket. No Redis, Kafka, external broker or orchestrator. **(N)**
 Internal boundaries (control plane vs execution plane, event system,
@@ -157,7 +157,7 @@ integrity verification) and events carry references, never bytes. **(N)**
 
 ## Recovery
 
-`sxhd` holds an exclusive `flock` on `<database>.lock` for its lifetime
+`sxh-daemon` holds an exclusive `flock` on `<database>.lock` for its lifetime
 and takes it *before* recovery, so a second daemon on the same database
 exits instead of interrupting the live one's turns; the Unix transport
 never unlinks a socket a live daemon answers on (or a non-socket file).
@@ -205,7 +205,7 @@ editing shared ones. Rules of thumb:
 - Per-daemon registrations (anything that needs `*Services` or keeps
   state) are made in `Module.Init`.
 - An area package is linked into the binary by one blank import in
-  `internal/modules/all/all.go` (append-only, sorted). `cmd/sxhd` and
+  `internal/modules/all/all.go` (append-only, sorted). `cmd/sxh-daemon` and
   the test harness import that package; `internal/application` never
   imports an area package, so there are no import cycles.
 

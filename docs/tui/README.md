@@ -1,6 +1,6 @@
-# sxh-tui
+# sxh
 
-`sxh-tui` is the terminal client for `sxhd`. It follows Claude Code's screen
+`sxh` is the terminal client for `sxh-daemon`. It follows Claude Code's screen
 grammar (`❯` prompt between rules, `●` bullets, `⎿` gutters, the spinner row,
 the `╌` permission pane) over the public protocol. The daemon owns all
 session state; the TUI mirrors it.
@@ -12,15 +12,15 @@ coverage is in [traceability.md](traceability.md).
 ## Build and run
 
 ```sh
-make build                # bin/sxh, bin/sxhd, bin/sxh-tui
-bin/sxh-tui               # new session in this directory (starts sxhd if needed)
-bin/sxh-tui -c            # continue the newest session for this directory
-bin/sxh-tui -r [id|name]  # resume a session (numbered picker without an argument)
-bin/sxh-tui -p "prompt"   # headless: print the reply, exit 11 on a pending approval
-bin/sxh-tui --linear      # plain append-only output for screen readers and pipes
+make build                # bin/sxh, bin/sxh-daemon, bin/sxh
+bin/sxh               # new session in this directory (starts sxh-daemon if needed)
+bin/sxh -c            # continue the newest session for this directory
+bin/sxh -r [id|name]  # resume a session (numbered picker without an argument)
+bin/sxh -p "prompt"   # headless: print the reply, exit 11 on a pending approval
+bin/sxh --linear      # plain append-only output for screen readers and pipes
 ```
 
-Exit codes: 0 ok, 1 error (including sxhd unreachable), 2 bad flags,
+Exit codes: 0 ok, 1 error (including sxh-daemon unreachable), 2 bad flags,
 5 session not found, 10 turn failed, 11 approval pending (headless),
 129 SIGHUP, 130 interrupted.
 
@@ -55,7 +55,7 @@ All of them are under `internal/tui/`.
 | `linear` | append-only labelled output | `state`, leaves |
 | `app` | the bubbletea model that wires everything together | everything |
 
-Only `app` and `cmd/sxh-tui` import `daemonlink`. Feature packages never
+Only `app` and `cmd/sxh` import `daemonlink`. Feature packages never
 import each other.
 
 ## Extension seams
@@ -88,7 +88,7 @@ be added in parallel without editing a shared file.
 
 ## Feature gates
 
-Features the daemon does not support yet stay hidden or are marked "needs sxhd
+Features the daemon does not support yet stay hidden or are marked "needs sxh-daemon
 <gate> support". A gate opens when `runtime.capabilities` lists its feature
 string, or when the method appears in `runtime.methods`. See
 `daemonlink/caps.go`:
@@ -108,7 +108,7 @@ messaging/session.send_message
 ## Tests
 
 ```sh
-go test ./internal/tui/... ./cmd/sxh-tui/...
+go test ./internal/tui/... ./cmd/sxh/...
 go test ./internal/tui/app/ -run TestGolden -update      # rewrite app goldens
 go test ./internal/tui/transcript/ -run TestGolden -update
 ```
@@ -122,6 +122,6 @@ go test ./internal/tui/transcript/ -run TestGolden -update
   - resize in the middle of a stream;
   - Esc interrupt;
   - double Ctrl+C restoring the terminal.
-- `daemonlink/integration_test.go` runs against an in-process sxhd with a
+- `daemonlink/integration_test.go` runs against an in-process sxh-daemon with a
   scripted provider. It covers approval, a duplicate decision, and reconnect
   with backfill.

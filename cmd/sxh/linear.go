@@ -81,7 +81,7 @@ func runLinear(ctx context.Context, link daemonlink.Link, sid string, caps term.
 				p.Sync(s)
 			case daemonlink.ConnMsg:
 				if m.State == state.ConnReconnecting {
-					fmt.Fprintln(out, "warning: sxhd connection lost · reconnecting")
+					fmt.Fprintln(out, "warning: sxh-daemon connection lost · reconnecting")
 				} else if m.State == state.ConnConnected {
 					fmt.Fprintln(out, "status: connected")
 				}

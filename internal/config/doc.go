@@ -2,7 +2,7 @@
 // defaults, loading from a JSON file, environment overrides, programmatic
 // overrides and validation.
 //
-// The daemon (sxhd) and the CLI (sxh) start here: [Load] produces a validated [*Config]
+// The daemon (sxh-daemon) and the CLI (sxh) start here: [Load] produces a validated [*Config]
 // that the application layer
 // ([github.com/sxh-io/sxh/internal/application]) uses to build every
 // component (storage, actors, workers, providers, tools, permissions,

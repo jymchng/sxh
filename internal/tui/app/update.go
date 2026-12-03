@@ -40,7 +40,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case daemonlink.GapMsg:
 		ch := m.s.SkipGap()
 		m.tr.Sync(m.s, ch)
-		m.toasts.Show(fmt.Sprintf("%d events could not be loaded from sxhd", max(msg.Got-msg.After-1, 1)), m.now, 5*time.Second)
+		m.toasts.Show(fmt.Sprintf("%d events could not be loaded from sxh-daemon", max(msg.Got-msg.After-1, 1)), m.now, 5*time.Second)
 		cmd = m.syncDialogs(ch)
 	case rpcMsg:
 		cmd = m.rpcDone(msg)
@@ -164,7 +164,7 @@ func (m *Model) applyConn(msg daemonlink.ConnMsg) tea.Cmd {
 		// Any transition to connected sends what waited: prompts typed
 		// before the first connection (and the launch prompt) too.
 		if prev.State == state.ConnReconnecting {
-			m.toasts.Show("reconnected to sxhd", m.now, 3*time.Second)
+			m.toasts.Show("reconnected to sxh-daemon", m.now, 3*time.Second)
 		}
 		return tea.Batch(cmd, m.drainQueue())
 	}

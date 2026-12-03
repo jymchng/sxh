@@ -107,7 +107,7 @@ func TestWarningRow(t *testing.T) {
 		t.Fatal("no warning expected")
 	}
 	s.SetConn(state.Conn{State: state.ConnReconnecting, RetryAt: now.Add(4 * time.Second)})
-	if got := plain(WarningRow(c, 80)); got != "  ⚠ sxhd connection lost · reconnecting in 4s" {
+	if got := plain(WarningRow(c, 80)); got != "  ⚠ sxh-daemon connection lost · reconnecting in 4s" {
 		t.Fatalf("got %q", got)
 	}
 	s.SetConn(state.Conn{State: state.ConnConnected})

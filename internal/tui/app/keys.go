@@ -171,7 +171,7 @@ func (m *Model) tryAction(a keymap.Action, key string, msg tea.KeyPressMsg) (tea
 }
 
 func (m *Model) unavailable(what, gate string) tea.Cmd {
-	m.toasts.Show(what+" needs sxhd support ("+gate+")", m.now, 3*time.Second)
+	m.toasts.Show(what+" needs daemon support ("+gate+")", m.now, 3*time.Second)
 	return nil
 }
 

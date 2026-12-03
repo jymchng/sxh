@@ -42,7 +42,7 @@ type Client struct {
 
 var _ Link = (*Client)(nil)
 
-// Dial connects to sxhd. It does not autostart the daemon (see
+// Dial connects to sxh-daemon. It does not autostart the daemon (see
 // EnsureDaemon).
 func Dial(ctx context.Context, o Options) (*Client, error) {
 	if o.Dial == nil {
@@ -108,7 +108,7 @@ func translate(method string, err error) error {
 		return ErrDisconnected
 	}
 	if errors.Is(err, context.DeadlineExceeded) {
-		return fmt.Errorf("%s: sxhd did not answer in time", method)
+		return fmt.Errorf("%s: sxh-daemon did not answer in time", method)
 	}
 	return err
 }

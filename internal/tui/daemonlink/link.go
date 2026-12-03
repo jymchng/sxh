@@ -1,4 +1,4 @@
-// Package daemonlink is sxh-tui's only connection to sxhd (design §7.3,
+// Package daemonlink is sxh's only connection to sxh-daemon (design §7.3,
 // §7.4). It wraps pkg/client with what the SDK lacks today: a race-free
 // attach snapshot, sequence-gap detection with events.replay backfill,
 // reconnect with backoff that re-attaches with the same client id and
@@ -7,7 +7,7 @@
 // capability probe that drives UI feature gates, and RPC commands that
 // return tea.Msgs carrying the daemon's error text.
 //
-// Only app and cmd/sxh-tui import this package. Wire JSON is decoded into
+// Only app and cmd/sxh import this package. Wire JSON is decoded into
 // the state package's records (plan A4); internal/protocol/dto is never
 // imported.
 package daemonlink
@@ -147,7 +147,7 @@ type RPCResultMsg struct {
 // ---- errors ----
 
 // ErrDisconnected is returned by RPCs while the connection is down.
-var ErrDisconnected = errors.New("sxhd connection lost")
+var ErrDisconnected = errors.New("sxh-daemon connection lost")
 
 // AlreadyDecidedError means another client decided the approval first
 // (daemon code -32002). It is not a failure: the UI shows who decided.

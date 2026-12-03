@@ -1,4 +1,4 @@
-# sxh-tui implementation plan (integrated)
+# sxh implementation plan (integrated)
 
 Status: **active** — owner: integration owner (this document is the single
 source of truth for decisions, ownership and sequencing). Research inputs, all
@@ -17,7 +17,7 @@ Go repository; the Go repository had no TUI when this plan started).
 
 ## 1. Goal
 
-Ship `sxh-tui`, a terminal client for the sxh daemon with Claude Code feature
+Ship `sxh`, a terminal client for the sxh daemon with Claude Code feature
 and UI/UX parity for every applicable requirement, implemented over the public
 protocol with daemon-authoritative state. Unimplementable rows are documented
 with reason, impact and remaining work in `docs/tui/traceability.md`; the
@@ -27,7 +27,7 @@ result is not called 100% complete while any applicable row is open.
 
 | # | Decision |
 |---|---|
-| D1 | Binary `sxh-tui` (`cmd/sxh-tui`). `sxh tui …` execs it. The hub is a screen inside `sxh-tui` (`←` from an empty composer, `sxh-tui agents` opens it directly). |
+| D1 | Binary `sxh` (`cmd/sxh`). `sxh tui …` execs it. The hub is a screen inside `sxh` (`←` from an empty composer, `sxh agents` opens it directly). |
 | D2 | **Ctrl+T toggles the todo checklist** (Claude Code). Background work: `↓` focuses footer pills, `/tasks` (alias `/bashes`) opens the tasks pane. |
 | D3 | Hub keys follow Claude Code where observed (`←`/`→`, Enter attach, Space peek, `x` stop, Ctrl+T/R/X as documented in HUB research); no Ctrl+Q. |
 | D4 | Paste collapse: `[Pasted text #N +L lines]` when a paste is **> 800 chars or > 3 lines** (Claude Code documented); expanded on send; Alt+V expands in place. |
@@ -41,7 +41,7 @@ result is not called 100% complete while any applicable row is open.
 | D12 | Memory: daemon-managed **files** (Anthropic memory-tool semantics) under `<data_dir>/memory/<workspace-hash>/` and `<data_dir>/memory/user/`; `/memory` lists and opens them; `#` is not a shortcut (removed upstream); `/remember <text>` adds a note. |
 | D13 | Messaging: no inbound gating; every message is framed as data, never as user consent (approvals still go to humans). |
 | D14 | Desktop notifications off by default; bell/OSC 9/777 opt-in in config. Terminal title on by default. |
-| D15 | Headless `sxh-tui -p "<prompt>"`: text/json/stream-json output, exit codes 0 ok / 1 error / 5 not found / 10 turn failed / 11 approval needed but unavailable / 130 interrupted; does not wait for background processes (they stay daemon-owned; the result lists them). |
+| D15 | Headless `sxh -p "<prompt>"`: text/json/stream-json output, exit codes 0 ok / 1 error / 5 not found / 10 turn failed / 11 approval needed but unavailable / 130 interrupted; does not wait for background processes (they stay daemon-owned; the result lists them). |
 | D16 | Composer bounded to max(3, rows/3) with internal scroll; `@` completion limited to workspace roots. |
 | D17 | Dialog dismissal leaves no transcript line (sxh rule: no local-only transcript entries); a toast is shown when useful. |
 | D18 | Managed tmux mode: out of scope (no Claude Code counterpart). |
@@ -76,7 +76,7 @@ shape in `docs/protocol.md` and advertise a `runtime.capabilities.features`
 string per capability; the TUI feature-detects with those strings and shows the
 unavailable form (dimmed, reason named) when absent.
 
-### 3.3 TUI (`cmd/sxh-tui`, `internal/tui/…`)
+### 3.3 TUI (`cmd/sxh`, `internal/tui/…`)
 
 Package layout, dependency rule, state ownership, message flow and contracts:
 `tui-design.md` §7. Key rules: views are pure; the UI never mutates daemon
@@ -94,7 +94,7 @@ docs/protocol.md sections) are small and merged by the integration owner.
 | Wave | ID | Scope | Owns | Depends on |
 |---|---|---|---|---|
 | 0 | **BE-0** Phase 0 | bug fixes B1–B17, seams, queue core, lineage schema, provider usage/reasoning, `session.configure`, fake scripts, `daemontest` | hot files listed in audit §7.0 | — |
-| 0 | **TUI-1** foundation | vertical slice: `cmd/sxh-tui`, `term theme layout anim keymap state daemonlink transcript composer statusline app`, permission pane, help/`?`, slash menu framework, linear mode skeleton, headless program tests | `cmd/sxh-tui`, `internal/tui/**` | existing protocol (feature-gates new capabilities) |
+| 0 | **TUI-1** foundation | vertical slice: `cmd/sxh`, `term theme layout anim keymap state daemonlink transcript composer statusline app`, permission pane, help/`?`, slash menu framework, linear mode skeleton, headless program tests | `cmd/sxh`, `internal/tui/**` | existing protocol (feature-gates new capabilities) |
 | 1 | **BE-A** permissions & interactions | D1 modes, D2 grants/rules/approval context, D3 questions + plan approval (`ask_user_question`, `exit_plan_mode`, `WAITING_FOR_INPUT`), D4 trust | `internal/permissions/*`, `internal/interactions/*`, routes/dto/methods/events `*_permissions.go`, `*_interactions.go`, migrations 0003–0005 | BE-0 |
 | 1 | **BE-B** turn control & history | D22 remainder, D23 steering, D9 compaction + context, D11 fork/rewind/snapshots, D12 rename/export, D24 server + `session.snapshot`, `artifact.get` | `loop.go`, `actors.go`, `turn.go` (sole owner), `internal/history/*`, migrations 0006–0007 | BE-0 |
 | 1 | **BE-C** models, usage, SDK | D8 model list/effort/provider switch, D10 usage records + cost + `session.usage`, D24 SDK (`pkg/client` typed API, reconnect, sequence checks) | `internal/providers/*` adapters, `pkg/client/*`, migration 0008 | BE-0 |

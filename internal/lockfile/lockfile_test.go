@@ -8,7 +8,7 @@ import (
 )
 
 func TestSingleInstance(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "sxhd.lock")
+	path := filepath.Join(t.TempDir(), "sxh-daemon.lock")
 	first, err := Acquire(path)
 	if err != nil {
 		t.Fatal(err)

@@ -1,4 +1,4 @@
-// Package app is sxh-tui's root bubbletea model: it routes daemon events
+// Package app is sxh's root bubbletea model: it routes daemon events
 // into the state mirror, keys through the keymap to the focused component,
 // component intents to daemonlink RPCs, and composes the regions of the
 // screen (design §2.1, §7.3).
@@ -74,7 +74,7 @@ type Options struct {
 	// two-key INSERT sequences to keys (for example "jj": "esc").
 	EditorMode string
 	VimRemaps  map[string]string
-	// Prompt is submitted once the session is connected (`sxh-tui
+	// Prompt is submitted once the session is connected (`sxh
 	// "<prompt>"`, LAUNCH-01). It waits in the local queue, which the
 	// first connection drains.
 	Prompt string
@@ -127,7 +127,7 @@ type Model struct {
 	restream func(sessionID string, cursor int64)
 }
 
-// ExitInfo is returned to cmd/sxh-tui after the program ends.
+// ExitInfo is returned to cmd/sxh after the program ends.
 type ExitInfo struct {
 	SessionID string
 	Name      string

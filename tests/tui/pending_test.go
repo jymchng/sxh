@@ -45,7 +45,7 @@ func TestTODOTodoPanel(t *testing.T) {
 // TUI-4: sessions, model, context.
 
 func TestTODOResumePicker(t *testing.T) {
-	todo(t, "TUI-4", "`sxh-tui -r` without an id: the full-screen picker with preview and rename")
+	todo(t, "TUI-4", "`sxh -r` without an id: the full-screen picker with preview and rename")
 }
 
 func TestTODOModelPicker(t *testing.T) {

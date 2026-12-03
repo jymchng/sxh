@@ -4,7 +4,7 @@
 // exactly once: no cursor addressing, no rewrites, no colour, no spinner.
 //
 // The driver (reading input lines, deciding approvals, submitting) lives
-// in cmd/sxh-tui, because only app and cmd may talk to the daemon.
+// in cmd/sxh, because only app and cmd may talk to the daemon.
 package linear
 
 import (

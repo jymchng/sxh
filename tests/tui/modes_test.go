@@ -79,7 +79,7 @@ func requireModes(t *testing.T, f *fixture, term *harness.Term, sz size, modes .
 		// mode cycle together with the --permission-mode launch flag.
 		if !tuiHasFlag(t, "permission-mode") {
 			todo(t, "TUI-3 permission mode cycle",
-				"sxhd advertises permission_modes %v but this sxh-tui has no --permission-mode flag yet (TUI-3)", f.daemonModes())
+				"sxh-daemon advertises permission_modes %v but this sxh has no --permission-mode flag yet (TUI-3)", f.daemonModes())
 		}
 		return
 	}
@@ -87,14 +87,14 @@ func requireModes(t *testing.T, f *fixture, term *harness.Term, sz size, modes .
 	if sz.cols >= 80 {
 		term.WaitFor(needsSupport)
 	} else if _, err := term.Terminal().WaitFor(needsSupport, 2*time.Second); err != nil {
-		knownGap(t, "toast-dropped-narrow", "no %q toast after Shift+Tab at %s", "permission modes needs sxhd support", sz)
+		knownGap(t, "toast-dropped-narrow", "no %q toast after Shift+Tab at %s", "permission modes needs daemon support", sz)
 	}
 	if s := term.WaitStable(); anyModeOn.MatchString(s.String()) {
 		t.Fatalf("the TUI shows a permission mode the daemon does not have:\n%s", s.Framed())
 	}
 	todo(t, "TUI-3+BE-A permission_modes",
 		"the daemon does not advertise the permission_modes feature or lacks modes %v (accepts %v); "+
-			"Shift+Tab correctly reports \"needs sxhd support\"", missing, f.daemonModes())
+			"Shift+Tab correctly reports \"needs daemon support\"", missing, f.daemonModes())
 }
 
 // Scenario 4: Shift+Tab cycles default → accept edits → plan → default

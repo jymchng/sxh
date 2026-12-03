@@ -4,7 +4,7 @@
 
 ```
 cmd/sxh          CLI (thin client over the public protocol)
-cmd/sxhd         daemon binary
+cmd/sxh-daemon         daemon binary
 internal/
   actor/         runtime: engine, mailbox, message, lifecycle, registry, supervisor
   application/   daemon assembly, event service, session actors, recovery
@@ -39,7 +39,7 @@ import nothing infrastructural.
 ## Build, test, verify
 
 ```sh
-make build          # bin/sxh, bin/sxhd
+make build          # bin/sxh, bin/sxh-daemon
 make test           # go test ./...
 make race           # go test -race ./...
 make coverage       # union coverage across all suites -> coverage.merged.out

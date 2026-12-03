@@ -1,10 +1,10 @@
-# sxh-tui design: Claude Code UI/UX parity in Go (workstream 3)
+# sxh design: Claude Code UI/UX parity in Go (workstream 3)
 
-Status: design proposal, 2026-12-02. Target: a new binary `cmd/sxh-tui` and packages under
+Status: design proposal, 2026-12-02. Target: a new binary `cmd/sxh` and packages under
 `internal/tui/...` in module `github.com/sxh-io/sxh`. The TUI uses charm.land/bubbletea/v2 v2.2.0,
 charm.land/lipgloss/v2 v2.1.1, charm.land/bubbles/v2 v2.2.2 where it helps,
 github.com/alecthomas/chroma/v2 and github.com/yuin/goldmark. It talks to the headless daemon
-`sxhd` only through JSON-RPC, using the SDK in `pkg/client`.
+`sxh-daemon` only through JSON-RPC, using the SDK in `pkg/client`.
 
 ## 0. Conventions and sources
 
@@ -71,7 +71,7 @@ Daemon facts this design relies on (read from the repo, src):
 
 ### 1.1 Decision
 
-sxh-tui has **one interactive renderer: fullscreen on the alternate screen**
+sxh has **one interactive renderer: fullscreen on the alternate screen**
 (`tea.View.AltScreen = true`). It has:
 
 - a virtualised transcript;
@@ -109,7 +109,7 @@ input line. It is a second output path over the same state, not a second layout 
 | Native find | Transcript mode `/` search with `n`/`N` (§1.4.4). |
 | tmux copy mode and terminal scrollback | `[` prints the transcript to the main screen (§1.4.5); `v` opens it in `$EDITOR`; `/export [path]`. |
 | Screen-reader friendliness | Linear mode (§6.1). |
-| Output left in the shell after exit | On exit the TUI prints one line to the main screen [I]: `Session <name> keeps running in sxhd · resume: sxh-tui --resume <id>`. Printed only if the session is still active; otherwise `Session <name> · <status>`. |
+| Output left in the shell after exit | On exit the TUI prints one line to the main screen [I]: `Session <name> keeps running in sxh-daemon · resume: sxh --resume <id>`. Printed only if the session is still active; otherwise `Session <name> · <status>`. |
 
 ### 1.4 Implications
 
@@ -186,7 +186,7 @@ Ctrl+O switches the main view to transcript mode [O tui/12, cc/25].
   1. Run a custom `tea.Exec` command. bubbletea releases the terminal: it leaves the alt screen
      and restores cooked mode [D src `exec.go`].
   2. The command writes the linear rendering (§6.1) of the whole transcript to stdout.
-  3. It prints `── end of transcript · press Enter to return to sxh-tui ──` and waits for Enter.
+  3. It prints `── end of transcript · press Enter to return to sxh ──` and waits for Enter.
   4. bubbletea restores the alt screen.
 
   While the command waits, native scrollback, selection and tmux copy mode all work. `tea.Println`
@@ -269,7 +269,7 @@ order (lowest-priority segments are dropped first at narrow widths):
 
 Right side, in priority order: toast, then `ctx N%`, then the model name [I]. Claude Code's stock
 footer has no model or context status. It appears only in a user statusLine:
-`[sb] gpt-6-luna | ctx 4% | sandbox-cc` [O cc/24]. Context % is a gap, so sxh-tui shows it only
+`[sb] gpt-6-luna | ctx 4% | sandbox-cc` [O cc/24]. Context % is a gap, so sxh shows it only
 when the daemon reports usage (Appendix A). The right status keeps 2 columns of right margin
 [O tui/51]. It needs at least 2 spaces of gap from the left side, or it is dropped.
 
@@ -297,7 +297,7 @@ of rows.
 transcript. The composer is pinned to the bottom (fullscreen). The warning row reports the role.
 
 ```text
-▄▀▀▚ ▞█    sxh v0.1.0 · sxhd v0.1.0
+▄▀▀▚ ▞█    sxh v0.1.0 · sxh-daemon v0.1.0
 ▀▀▄ █ █▀▄  claude-sonnet-4-5 · anthropic
 ▀▀ ▞ ▚▀ ▀  ~/src/calc
 
@@ -345,7 +345,7 @@ a queued prompt, the spinner with a tip, a composer draft, and the footer with m
 hint and right status.
 
 ```text
-▄▀▀▚ ▞█    sxh v0.1.0 · sxhd v0.1.0
+▄▀▀▚ ▞█    sxh v0.1.0 · sxh-daemon v0.1.0
 ▀▀▄ █ █▀▄  claude-sonnet-4-5 · anthropic
 ▀▀ ▞ ▚▀ ▀  ~/src/calc
 
@@ -473,7 +473,7 @@ Ctrl+D and Ctrl+Z work.
 
 
   Terminal too small: 36×9
-  sxh-tui needs at least 40×12
+  sxh needs at least 40×12
 
   The session keeps running.
   ctrl+c twice to exit
@@ -709,7 +709,7 @@ supports effort.
   Enter to switch · Esc to cancel
 ```
 
-#### 2.4.5 Session picker / resume (Pane; also `sxh-tui --resume` with no id)
+#### 2.4.5 Session picker / resume (Pane; also `sxh --resume` with no id)
 
 Shape from [O tui/29, tui/52]: search box, workspace heading, two-line rows. Claude Code's
 second line is `15 seconds ago · main · 23.1KB`. sxh shows the daemon-backed facts instead
@@ -780,7 +780,7 @@ reads `  ⎿  Help dialog dismissed`.
 ────────────────────────────────────────────────────────────────────────────────
   Help  General   Commands
 
-  sxh runs coding sessions in the sxhd daemon. Sessions keep running after you
+  sxh runs coding sessions in the sxh-daemon daemon. Sessions keep running after you
   quit; any number of clients can attach.
 
   Shortcuts
@@ -793,7 +793,7 @@ reads `  ⎿  Help dialog dismissed`.
   ctrl+o to see full transcript  /keybindings to customize
   ctrl+t to toggle tasks
 
-  For more help: sxh-tui --help
+  For more help: sxh --help
 
   ←/→ to switch · Esc to close
 ```
@@ -869,7 +869,7 @@ Shape from [O tui/35, tui/31, cc/06]. Data: `worker.list`, `worker.cancel`, plus
   `permission.list` calls; a daemon aggregate or a global event stream is a gap.
 
 ```text
-▄▀▀▚ ▞█    sxh v0.1.0 · sxhd v0.1.0
+▄▀▀▚ ▞█    sxh v0.1.0 · sxh-daemon v0.1.0
 ▀▀▄ █ █▀▄  New sessions: claude-sonnet-4-5 · ~/src/calc
 ▀▀ ▞ ▚▀ ▀  1 awaiting input · 2 working · 3 completed
 
@@ -937,7 +937,7 @@ locally when the workspace path exists on this machine. Otherwise `/diff` report
 - Grid shape from [O tui/28]: 20x10 cells and a legend.
 - Claude Code glyphs: `⛀` partly used, `⛁` used, `⛶` free, `⛝` compaction buffer.
 - sxh shows only the categories the daemon reports. Until usage exists the command prints
-  `  ⎿  Context usage is not reported by sxhd 0.1.0` instead.
+  `  ⎿  Context usage is not reported by sxh-daemon 0.1.0` instead.
 
 ```text
 ❯ /context
@@ -953,7 +953,7 @@ locally when the workspace path exists on this machine. Otherwise `/diff` report
      ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶
      ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶
 
-     Per-category breakdown is not available from sxhd 0.1.0
+     Per-category breakdown is not available from sxh-daemon 0.1.0
 ```
 
 #### 2.4.12 Usage (Pane, the Usage tab of Settings)
@@ -969,8 +969,8 @@ written out as such, never estimated [I].
   Turns:           7 (6 completed, 1 cancelled)
   Wall time:       14m 03s across turns
   Tool calls:      23 (1 denied)
-  Tokens:          not reported by sxhd 0.1.0
-  Cost:            not reported by sxhd 0.1.0
+  Tokens:          not reported by sxh-daemon 0.1.0
+  Cost:            not reported by sxh-daemon 0.1.0
 
   ←/→ to switch · Esc to close
 ```
@@ -1136,7 +1136,7 @@ All measures are in terminal cells [O unless marked]:
     (ambiguous = narrow) rule.
 - **Ambiguous-wide locales.** When `RUNEWIDTH_EASTASIAN=1`, or the locale is CJK and
   `ui.ambiguousWide` is not set to false, ambiguous characters (`●`, `·`, `…`, `─`, `│`, `◯`,
-  `⛶`) may render 2 cells wide. sxh-tui then switches to the ASCII glyph set below. Wrapping
+  `⛶`) may render 2 cells wide. sxh then switches to the ASCII glyph set below. Wrapping
   1-cell glyphs that render as 2 cells corrupts layout.
 
 **ASCII fallback [I].** Selected by `SXH_TUI_ASCII=1`, `ui.glyphs: "ascii"`, or the rule above.
@@ -1161,7 +1161,7 @@ The `ascii` set is width-checked like the Unicode one.
 [D src]:
 
 - `NO_COLOR` (any true value) wins over `CLICOLOR_FORCE` and gives the `Ascii` profile.
-- `TERM=dumb` gives `NoTTY`, which sxh-tui maps to linear mode.
+- `TERM=dumb` gives `NoTTY`, which sxh maps to linear mode.
 - tmux is special-cased.
 
 Under NO_COLOR [I]:
@@ -1347,7 +1347,7 @@ Columns in the tables below:
 | Esc | `app:escape` | The Esc stack (§5.5) | O |
 | Ctrl+O | `app:toggleTranscript` | Prompt view ↔ transcript mode | O |
 | Ctrl+T | `app:toggleTodos` | Show or hide the todo block (gap) | O |
-| Shift+Tab | `app:cycleMode` | Cycle permission modes. Only when the daemon reports modes (gap); otherwise the toast `permission modes need sxhd support`. | O |
+| Shift+Tab | `app:cycleMode` | Cycle permission modes. Only when the daemon reports modes (gap); otherwise the toast `permission modes need sxh-daemon support`. | O |
 | Alt+P | `app:modelPicker` | Open the model picker | D |
 | Alt+T | `app:toggleThinking` | Toggle reasoning display (gap for request-side thinking) | D |
 | Ctrl+L | `app:redraw` | `tea.ClearScreen` and a full repaint | D |
@@ -1389,13 +1389,13 @@ Columns in the tables below:
 | Tab | `autocomplete:accept` | With a menu open: accept. Otherwise insert the ghost text if any. Otherwise nothing; a literal tab needs Ctrl+V Tab [I]. | O |
 | `/` at column 0 | (menu) | Open the slash menu | O |
 | `@` | (menu) | Open the file menu | O |
-| `!` at column 0 of an empty draft | `composer:shellMode` | Gap (no direct exec RPC). Shows `! shell mode needs sxhd support`. | O |
+| `!` at column 0 of an empty draft | `composer:shellMode` | Gap (no direct exec RPC). Shows `! shell mode needs sxh-daemon support`. | O |
 
 The fixed (text-editing) keys are not remappable, as in Claude Code [D].
 
 ### 5.3 Paste and multiline
 
-- **Bracketed paste.** Always on (bubbletea default). sxh-tui handles `PasteStartMsg`,
+- **Bracketed paste.** Always on (bubbletea default). sxh handles `PasteStartMsg`,
   `PasteMsg` and `PasteEndMsg` [D src].
 - **Collapse rule.** A paste of more than 800 characters or more than 3 lines is inserted as one
   atomic placeholder `[Pasted text #N +L lines]` with the toast `paste again to expand` [O tui
@@ -1457,7 +1457,7 @@ At 80 columns, with the second match selected:
 ────────────────────────────────────────────────────────────────────────────────
   /clear                  Start a new session in this workspace; the old one …
 ❯ /compact                Free up context by summarising the conversation so
-                          far (needs sxhd support)
+                          far (needs sxh-daemon support)
   /context                Show context usage
   /copy                   Copy the last reply to the clipboard
   ↓ 12 more
@@ -1493,7 +1493,7 @@ At 80 columns, with the second match selected:
 
 - **Exiting never stops the session.** It is daemon-owned, so Claude Code's exit guard
   `Background work is running` [O cc/12] is not needed.
-- **On exit**, sxh-tui:
+- **On exit**, sxh:
   1. detaches (`session.detach`);
   2. restores the terminal;
   3. prints the one-line resume hint from §1.3.
@@ -1505,7 +1505,7 @@ At 80 columns, with the second match selected:
 ### 5.7 Kitty keyboard, modifyOtherKeys, Shift+Enter
 
 - **Enhancements.** bubbletea v2 always sends modifyOtherKeys 2 and pushes a kitty keyboard
-  entry [D src `cursed_renderer.go`]. sxh-tui sets
+  entry [D src `cursed_renderer.go`]. sxh sets
   `View.KeyboardEnhancements.ReportAlternateKeys = true`, which gives kitty flags 5 like Claude
   Code's `>5u` [O anim §2].
 - **Detection.**
@@ -1517,7 +1517,7 @@ At 80 columns, with the second match selected:
     one-time tip appears [I]:
     `shift+enter needs kitty keyboard or tmux extended-keys · use \ then enter, ctrl+j or alt+enter`.
 - **tmux [O ux §7; D].**
-  - When `$TMUX` is set, sxh-tui runs `tmux show-options -gv extended-keys` and
+  - When `$TMUX` is set, sxh runs `tmux show-options -gv extended-keys` and
     `show-options -gv focus-events` once at start-up.
   - It shows a warning row, in the same format as Claude Code's
     `⚠ tmux focus-events off · add 'set -g focus-events on' …` [O tui/53]. Wording [I]:
@@ -1656,7 +1656,7 @@ bound. Claude Code ignores such a binding silently [O T-KEY-01]. sxh reports it 
   `/keybindings`.
 - A broken file never prevents start-up. The defaults stay in force for the broken entries.
 
-**Introspection [I].** `sxh-tui --print-keybindings` prints the effective table as JSON.
+**Introspection [I].** `sxh --print-keybindings` prints the effective table as JSON.
 `/help` and the `?` panel are generated from that table, so they never disagree with the
 bindings.
 
@@ -1673,7 +1673,7 @@ bindings.
 - automatically when stdout is not a TTY, or when `TERM` is `dumb` or unset.
 
 Claude Code's equivalent forces the classic renderer and prints its activation reason first:
-`[Screen Reader Mode: on via flag]` [D]. sxh-tui does the same, with
+`[Screen Reader Mode: on via flag]` [D]. sxh does the same, with
 `via flag | via env | via config | via TERM=dumb | via pipe`.
 
 **Output rules** [D for the Claude Code behaviour; I where marked]:
@@ -1764,11 +1764,11 @@ length-capped strings.
 | SIGTERM | bubbletea sends `QuitMsg`, then the normal restore. | D src |
 | SIGHUP | **Not handled by bubbletea** [D src]. Go's default would exit without restoring. `main` calls `signal.Notify(SIGHUP)`, then `p.Quit()`, persists the draft and queue, and calls `os.Exit(129)` if `Run` has not returned within 500 ms. Writes to a hung-up TTY fail with EIO and are ignored. | D src; I |
 | SIGQUIT | Go's default (goroutine dump, no restore) is kept for debugging. The documented recovery string covers it. | I |
-| Ctrl+Z key | `tea.Suspend`: bubbletea releases the terminal, sends SIGTSTP to the process group, and on SIGCONT restores it and delivers `ResumeMsg`. On `ResumeMsg` sxh-tui requests the window size and background colour again and forces a full repaint. | D src |
+| Ctrl+Z key | `tea.Suspend`: bubbletea releases the terminal, sends SIGTSTP to the process group, and on SIGCONT restores it and delivers `ResumeMsg`. On `ResumeMsg` sxh requests the window size and background colour again and forces a full repaint. | D src |
 | External SIGTSTP (`kill -TSTP`) | **Not caught.** bubbletea's own suspend stops the process by sending SIGTSTP to the process group (`tty_unix.go`). A `signal.Notify(SIGTSTP)` would swallow that signal and break Ctrl+Z. In raw mode ISIG is off, so the terminal never generates SIGTSTP; only an external `kill` does, and the process then stops with the terminal still in alt-screen/raw state. Mitigation: `signal.Notify(SIGCONT)` in `main` sends `ResumeMsg`-equivalent handling (re-request size, full repaint) so `fg` recovers the screen. | D src; I |
 | Child processes (`$EDITOR`, `[` print) | `tea.Exec`/`tea.ExecProcess` release and restore the terminal. | D src |
-| Daemon unreachable at start | Connect **before** creating the program, with a 3 s timeout and `Connecting to sxhd at <addr>…` on stderr. On failure, print the error and exit 1 without touching the terminal modes. | I |
-| Recovery for a wrecked terminal | Crash output and `sxh-tui --help` print a one-liner: `printf '\e[?1049l\e[?25h\e[<u\e[>4;0m\e[?2004l\e[?1000l\e[?1002l\e[?1003l\e[?1006l\e[?1004l'; stty sane` | I |
+| Daemon unreachable at start | Connect **before** creating the program, with a 3 s timeout and `Connecting to sxh-daemon at <addr>…` on stderr. On failure, print the error and exit 1 without touching the terminal modes. | I |
+| Recovery for a wrecked terminal | Crash output and `sxh --help` print a one-liner: `printf '\e[?1049l\e[?25h\e[<u\e[>4;0m\e[?2004l\e[?1000l\e[?1002l\e[?1003l\e[?1006l\e[?1004l'; stty sane` | I |
 
 **Draft persistence [I].** The composer draft and the local queue are written to
 `$XDG_STATE_HOME/sxh/drafts/<session_id>.json`:
@@ -1795,7 +1795,7 @@ notice most.
 ### 7.1 Package layout
 
 ```text
-cmd/sxh-tui/main.go          flags, config, caps probe, dial daemon, signals, program, exit line
+cmd/sxh/main.go          flags, config, caps probe, dial daemon, signals, program, exit line
 internal/tui/
   app/          root tea.Model: screen router (chat | transcript | hub), pane stack,
                 focus, global keys, region allocation, composition of View
@@ -1832,7 +1832,7 @@ internal/tui/
 - `state` imports only `internal/events` (envelope type) and the standard library.
 - `transcript`, `composer`, `dialogs/*`, `statusline`, `hub` and `linear` import the leaf
   packages and `state`, never each other, and never `daemonlink`.
-- Only `app` and `cmd/sxh-tui` import `daemonlink`.
+- Only `app` and `cmd/sxh` import `daemonlink`.
 - Nothing in `internal/tui` imports daemon internals (`internal/application`, `internal/runtime`
   and so on). Wire types are decoded in `daemonlink` from JSON (the SDK returns `map[string]any`).
   Contract tests compare them against `internal/protocol/dto` JSON fixtures.
@@ -1866,7 +1866,7 @@ This lets separate implementers own `transcript`, `composer`, `dialogs/*`, `stat
 ### 7.3 Message flow
 
 ```text
-            ┌──────────── cmd/sxh-tui ────────────┐
+            ┌──────────── cmd/sxh ────────────┐
             │ dial → attach → snapshot → program  │
             └─────────────────────────────────────┘
 pkg/client ──EventStream──▶ daemonlink.reader ──coalesce 16ms──▶ p.Send(EventsMsg / DeltaMsg / GapMsg / ConnMsg)
@@ -1895,7 +1895,7 @@ tea.KeyPressMsg/Mouse/Paste/Focus/WindowSize ───────────�
 
 **Reconnect [I].** Exponential backoff: 0.5 s, 1 s, 2 s, 4 s, then 8 s (cap), with ±20% jitter.
 
-- The footer shows `⚠ sxhd connection lost · reconnecting in 4s` as a warning row.
+- The footer shows `⚠ sxh-daemon connection lost · reconnecting in 4s` as a warning row.
 - The composer stays editable, and submits are queued locally.
 - Approvals stay visible but are disabled, with the reason `disconnected`.
 
@@ -2027,11 +2027,11 @@ surface in §2 checks its gate and renders the honest unavailable form. Nothing 
 - **Mockup parity.** M1–M6 and the §2.4 overlays become golden fixtures. A test checks every line
   of every golden against `term.Width(line) <= w` and the exact row count.
 - **Reducer tests** feed recorded event streams from `testutil/fixtures/*.jsonl` (captured from a
-  real `sxhd` with the fake provider) to `state.Apply`. They assert idempotency (applying twice
+  real `sxh-daemon` with the fake provider) to `state.Apply`. They assert idempotency (applying twice
   gives the same state) and order independence across a replay boundary.
 - **End to end.** `teatest/v2` (in the module cache) runs the real `app.Model` against
   `testutil.FakeLink`. It sends keys, waits for frames and compares the final golden. One
-  integration test runs the real `sxhd` with the fake provider over a Unix socket.
+  integration test runs the real `sxh-daemon` with the fake provider over a Unix socket.
 - **Sanitiser fuzzing.** `go test -fuzz` on `term.Sanitize`. The invariant: output contains no
   ESC, C1, bidi or zero-width characters (prose context) and
   `term.Width(out) == len(cells)` stays consistent.

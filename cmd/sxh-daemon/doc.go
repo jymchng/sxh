@@ -1,4 +1,4 @@
-// Command sxhd is the sxh daemon: the long-running process that hosts the
+// Command sxh-daemon is the sxh daemon: the long-running process that hosts the
 // control plane (sessions, turns, approvals, events), the embedded actor
 // runtime and execution workers, the SQLite store, and the public
 // JSON-RPC transports. Clients ([github.com/sxh-io/sxh/pkg/client], the sxh
@@ -6,8 +6,8 @@
 //
 // # Usage
 //
-//	sxhd [-config file] [-db path] [-socket path] [-http addr] [-log-level level]
-//	sxhd -version
+//	sxh-daemon [-config file] [-db path] [-socket path] [-http addr] [-log-level level]
+//	sxh-daemon -version
 //
 // The flags, all optional, are:
 //
@@ -22,19 +22,19 @@
 // in this order: built-in defaults, the JSON file, SXH_* environment
 // variables, then the -db, -socket and -http flags. The -log-level flag is
 // applied afterwards by rebuilding the logger with the configured format.
-// sxhd does not read SXH_CONFIG; the config file is only taken from
+// sxh-daemon does not read SXH_CONFIG; the config file is only taken from
 // -config. See docs/configuration.md for every setting.
 //
 // # Startup
 //
-// sxhd builds the logger, then calls
+// sxh-daemon builds the logger, then calls
 // [github.com/sxh-io/sxh/internal/application.New], which opens and
 // migrates the database, runs crash recovery and starts the actors,
 // dispatcher and workers. It then writes its process ID to
 // <data_dir>/sxh.pid, starts the Unix socket transport and, if
 // http.enabled is set, the HTTP and WebSocket transport (both from
 // [github.com/sxh-io/sxh/internal/server]). A failure at any of these
-// steps prints "sxhd: ..." to standard error, releases what was started
+// steps prints "sxh-daemon: ..." to standard error, releases what was started
 // and exits with status 1.
 //
 // # Shutdown
@@ -47,7 +47,7 @@
 //
 // # Single instance
 //
-// sxhd holds an exclusive lock next to its database, so a second daemon on
+// sxh-daemon holds an exclusive lock next to its database, so a second daemon on
 // the same data fails fast instead of corrupting state. runtime.shutdown
 // (admin) stops the daemon gracefully, like SIGINT and SIGTERM.
 package main

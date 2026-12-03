@@ -51,14 +51,13 @@ func validateProviders(c *Config) error {
 	if _, ok := c.Providers.Registry[c.Providers.Default]; !ok {
 		return fmt.Errorf("config: default provider %q is not defined", c.Providers.Default)
 	}
-	seen := map[string]bool{}
 	names := map[string]bool{}
 	for name := range c.Providers.Registry {
 		names[name] = true
 	}
 	for name, p := range c.Providers.Registry {
 		switch p.Type {
-		case "fake", "openai", "anthropic":
+		case "fake", "openai", "anthropic", ProviderTypeUnconfigured:
 		default:
 			return fmt.Errorf("config: provider %q has unsupported type %q", name, p.Type)
 		}
@@ -82,10 +81,6 @@ func validateProviders(c *Config) error {
 				return fmt.Errorf("config: provider %q: effort_map has an empty level", name)
 			}
 		}
-		seen[p.Type] = true
-	}
-	if !seen["fake"] {
-		return fmt.Errorf("config: the deterministic fake provider must remain configured")
 	}
 	return nil
 }

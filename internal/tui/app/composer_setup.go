@@ -43,7 +43,7 @@ func (m *Model) sessionPrompts() []composer.HistoryEntry {
 // shellUnavailable is why "!" shell mode cannot run ("" when it can).
 func (m *Model) shellUnavailable() string {
 	if !m.gate(string(daemonlink.GateShell)) {
-		return "! shell mode needs sxhd support (" + string(daemonlink.GateShell) + ")"
+		return "! shell mode needs daemon support (" + string(daemonlink.GateShell) + ")"
 	}
 	if !m.o.Role.CanSubmit() {
 		return "! shell mode needs a controller attachment"

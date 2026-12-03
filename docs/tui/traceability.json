@@ -791,7 +791,7 @@
   },
   "LAUNCH-01": {
     "impl": "internal/tui (TUI-2)",
-    "notes": "sxh-tui \"prompt\" submits after the first attach",
+    "notes": "sxh \"prompt\" submits after the first attach",
     "status": "done",
     "tests": "TestLaunchPromptSubmittedAfterAttach; E2E TestLaunchWithPrompt"
   },
@@ -1306,7 +1306,7 @@
     "tests": "internal/history (L3, daemontest over the Unix socket): TestL3CompactionRoundTrip"
   },
   "STANCE-01": {
-    "impl": "procs.Manager owns processes and monitors in sxhd",
+    "impl": "procs.Manager owns processes and monitors in sxh-daemon",
     "notes": "A restart marks running work lost and never re-arms monitors or starts a turn.",
     "status": "done",
     "tests": "internal/server: TestE1ProcessesSurviveClientExit, TestE1RestartNeverStartsATurn"

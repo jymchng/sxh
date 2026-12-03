@@ -79,9 +79,9 @@ func (m *Model) setMode(target string) tea.Cmd {
 func modeError(target string, err error) string {
 	switch {
 	case daemonlink.IsCode(err, daemonlink.CodeDenied) && target == ModeBypass:
-		return "sxhd does not allow bypass permissions for this client"
+		return "sxh-daemon does not allow bypass permissions for this client"
 	case daemonlink.IsCode(err, codeInvalidParams):
-		return "sxhd does not support the " + target + " mode: " + err.Error()
+		return "sxh-daemon does not support the " + target + " mode: " + err.Error()
 	}
 	return "mode change failed: " + err.Error()
 }

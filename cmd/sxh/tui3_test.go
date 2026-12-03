@@ -87,7 +87,7 @@ func TestNotifyConfig(t *testing.T) {
 	}
 }
 
-// LAUNCH-05: the trust prompt runs only when sxhd needs a decision; a
+// LAUNCH-05: the trust prompt runs only when sxh-daemon needs a decision; a
 // non-interactive launch explains instead of hanging.
 func TestWorkspaceTrustGate(t *testing.T) {
 	ctx := context.Background()

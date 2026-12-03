@@ -1,4 +1,4 @@
-▄▀▀▀ ▀▄ ▄▀ █     sxh v0.1.0 · sxhd v0.1.0
+▄▀▀▀ ▀▄ ▄▀ █     sxh v0.1.0 · sxh-daemon v0.1.0
  ▀▀▄   █   █▀▀▄  ~/src/calc
 ▀▀▀  ▄▀ ▀▄ ▀  ▀
 
@@ -28,13 +28,13 @@
 ───────────────────────────────────────────────────────────────────────────────────────────────────────────── calc-mod ─
 ❯ /c
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-❯ /clear                             Start a new session in this workspace; the old one keeps running in sxhd
+❯ /clear                             Start a new session in this workspace; the old one keeps running in sxh-daemon
   /color                             Set the prompt bar colour for this session
-  /compact                           Free up context by summarising the conversation so far (needs sxhd compaction supp…
+  /compact                           Free up context by summarising the conversation so far (needs daemon compaction su…
   /config                            Open settings (coming soon)
-  /context                           Show context usage (needs sxhd context support)
+  /context                           Show context usage (needs daemon context support)
   /copy                              Copy the last reply to the clipboard (coming soon)
   /resume                            Resume another session (coming soon)
-  /rewind                            Restore the conversation and files to an earlier point (needs sxhd rewind support)
-  /branch                            Fork this session into a new one (needs sxhd fork support)
-  /mcp                               Manage MCP servers (needs sxhd mcp support)
+  /rewind                            Restore the conversation and files to an earlier point (needs daemon rewind suppor…
+  /branch                            Fork this session into a new one (needs daemon fork support)
+  /mcp                               Manage MCP servers (needs daemon mcp support)

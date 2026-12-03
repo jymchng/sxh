@@ -31,7 +31,7 @@ var knownGaps = map[string]string{
 		"(internal/tui/transcript/model.go rebuild: compute last over own-block items)",
 	"toast-dropped-narrow": "statusline.Footer drops the toast instead of the \"? for " +
 		"shortcuts\" hint when both do not fit, so \"Press Ctrl-C again to exit\" is " +
-		"invisible at 40 columns and \"permission modes needs sxhd support\" at 60 " +
+		"invisible at 40 columns and \"permission modes needs daemon support\" at 60 " +
 		"(internal/tui/statusline/statusline.go Footer; design §2.1: toasts replace " +
 		"the right status and take precedence)",
 }

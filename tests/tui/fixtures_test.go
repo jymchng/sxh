@@ -15,7 +15,7 @@ import (
 // The tests in this file prove the scenario script itself, through the
 // SDK and without a terminal: every rule the scenarios rely on produces
 // the turn it is meant to, on the real daemon. A scenario failure is
-// then a TUI defect, not a broken fixture. They need no sxh-tui binary.
+// then a TUI defect, not a broken fixture. They need no sxh binary.
 
 func TestScenarioScriptIsValidJSON(t *testing.T) {
 	b, err := os.ReadFile(scenarioScript)

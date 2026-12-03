@@ -49,7 +49,7 @@ Requirements: Go 1.22+ (tested on 1.27), git (for the git tools).
 
 ```sh
 git clone <this repo> sxh && cd sxh
-make build          # ./bin/sxh and ./bin/sxhd
+make build          # ./bin/sxh and ./bin/sxh-daemon
 ```
 
 No CGO, no external services: one daemon + one SQLite file.
@@ -58,7 +58,7 @@ No CGO, no external services: one daemon + one SQLite file.
 
 ```sh
 # terminal 1
-./bin/sxhd --log-level info
+./bin/sxh-daemon --log-level info
 
 # terminal 2
 ./bin/sxh daemon status

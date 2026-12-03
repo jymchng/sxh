@@ -1,4 +1,4 @@
-▄▀▀▀ ▀▄ ▄▀ █     sxh v0.1.0 · sxhd v0.1.0
+▄▀▀▀ ▀▄ ▄▀ █     sxh v0.1.0 · sxh-daemon v0.1.0
  ▀▀▄   █   █▀▀▄  ~/src/calc
 ▀▀▀  ▄▀ ▀▄ ▀  ▀
 
@@ -10,11 +10,11 @@
 ❯ /c
 ────────────────────────────────────────────────────────────
 ❯ /clear            Start a new session in this workspace;
-                    the old one keeps running in sxhd
+                    the old one keeps running in sxh-daemon
   /color            Set the prompt bar colour for this sess…
   /compact          Free up context by summarising the conv…
   /config           Open settings (coming soon)
-  /context          Show context usage (needs sxhd context…
+  /context          Show context usage (needs daemon contex…
   /copy             Copy the last reply to the clipboard (c…
   /resume           Resume another session (coming soon)
   ↓ 3 more

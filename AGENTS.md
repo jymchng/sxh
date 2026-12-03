@@ -1,8 +1,8 @@
 # AGENTS.md
 
 Guidance for AI agents and contributors working in this repository (sxh: a
-headless Go coding-agent daemon `sxhd`, CLI `sxh`, SDK `pkg/client`, and the
-`sxh-tui` terminal client being built to Claude Code parity).
+headless Go coding-agent daemon `sxh-daemon`, CLI `sxh`, SDK `pkg/client`, and the
+`sxh` terminal client being built to Claude Code parity).
 
 ## Working rules (from the project owner)
 

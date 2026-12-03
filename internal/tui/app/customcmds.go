@@ -175,7 +175,7 @@ func (m *Model) rendered(r renderedMsg) tea.Cmd {
 		return nil
 	}
 	if r.shellExp {
-		m.toasts.Show("/"+r.name+": !`command` lines are sent as text (sxhd does not run them)", m.now, 6*time.Second)
+		m.toasts.Show("/"+r.name+": !`command` lines are sent as text (sxh-daemon does not run them)", m.now, 6*time.Second)
 	}
 	return m.sendPrompt(r.prompt, false)
 }

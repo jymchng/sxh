@@ -44,8 +44,8 @@ func (m *Model) statusLines() [][2]string {
 		name = "(unnamed)"
 	}
 	rows := [][2]string{
-		{"Version", "sxh-tui " + m.o.Version},
-		{"sxhd", nonEmpty(m.o.Caps.Version, "unknown")},
+		{"Version", "sxh " + m.o.Version},
+		{"sxh-daemon", nonEmpty(m.o.Caps.Version, "unknown")},
 		{"Socket", m.o.Socket},
 		{"Client ID", m.o.Link.ClientID()},
 		{"Role", string(m.o.Role)},
@@ -93,7 +93,7 @@ type newSessionMsg struct {
 
 // newSession creates a session in the same workspace, attaches with the
 // same role and swaps the mirror (/clear). The old session keeps running
-// in sxhd and stays resumable.
+// in sxh-daemon and stays resumable.
 func (m *Model) newSession() tea.Cmd {
 	link, ctx, role := m.o.Link, m.ctx, m.o.Role
 	ws := m.s.Info().WorkspacePath
@@ -142,7 +142,7 @@ func (m *Model) swapSession(snap state.Snapshot) tea.Cmd {
 	m.comp.SetSession(m.s.ID())
 	m.tr = newTranscript()
 	m.tr.Sync(m.s, ch)
-	m.toasts.Show("New session · the previous one stays in sxhd", m.now, 4*time.Second)
+	m.toasts.Show("New session · the previous one stays in sxh-daemon", m.now, 4*time.Second)
 	if m.restream != nil {
 		m.restream(m.s.ID(), m.s.Cursor())
 	}

@@ -64,7 +64,7 @@ func (m *Model) sendPrompt(text string, queue bool) tea.Cmd {
 	if !connected || queue || m.busy() {
 		m.queue = append(m.queue, text)
 		if !connected {
-			m.toasts.Show("queued until sxhd is back", m.now, 3*time.Second)
+			m.toasts.Show("queued until sxh-daemon is back", m.now, 3*time.Second)
 		}
 		return nil
 	}

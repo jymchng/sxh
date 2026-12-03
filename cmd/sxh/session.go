@@ -58,7 +58,7 @@ func selectSession(ctx context.Context, link daemonlink.Link, sel selection, in 
 			return "", exitError, err
 		}
 		if len(list) == 0 {
-			return "", exitNotFound, fmt.Errorf("no session to continue in %s (start one with sxh-tui)", sel.workspace)
+			return "", exitNotFound, fmt.Errorf("no session to continue in %s (start one with sxh)", sel.workspace)
 		}
 		return list[0].ID, exitOK, nil
 	}
@@ -127,7 +127,7 @@ func pick(list []state.SessionInfo, in io.Reader, out io.Writer) (state.SessionI
 			strings.ToLower(s.Status), anim.FormatClock(s.UpdatedAt.Local(), false))
 	}
 	if len(list) > n {
-		fmt.Fprintf(out, "  … %d older sessions (use sxh-tui --resume <id>)\n", len(list)-n)
+		fmt.Fprintf(out, "  … %d older sessions (use sxh --resume <id>)\n", len(list)-n)
 	}
 	fmt.Fprintf(out, "Number (1-%d, Enter for 1): ", n)
 	line, err := bufio.NewReader(in).ReadString('\n')
@@ -167,7 +167,7 @@ func applySessionFlags(ctx context.Context, link daemonlink.Link, caps daemonlin
 		var err error
 		switch {
 		case !caps.Gate(daemonlink.GateSessionConfigure):
-			err = errors.New("needs sxhd support (session.configure)")
+			err = errors.New("needs daemon support (session.configure)")
 		default:
 			// session.configure needs a controller attachment; the caller's
 			// own attach later replaces this one.
@@ -177,18 +177,18 @@ func applySessionFlags(ctx context.Context, link daemonlink.Link, caps daemonlin
 		}
 		if err != nil {
 			if mode != "" {
-				fmt.Fprintf(os.Stderr, "sxh-tui: cannot start in %s mode: %v\n", mode, err)
+				fmt.Fprintf(os.Stderr, "sxh: cannot start in %s mode: %v\n", mode, err)
 				if mode == "bypassPermissions" {
-					fmt.Fprintln(os.Stderr, `sxh-tui: hint: set "permissions": {"allow_bypass": true} in the sxhd config and restart sxhd`)
+					fmt.Fprintln(os.Stderr, `sxh: hint: set "permissions": {"allow_bypass": true} in the sxh-daemon config and restart sxh-daemon`)
 				}
 				return exitError
 			}
-			fmt.Fprintln(os.Stderr, "sxh-tui: warning: --model ignored:", err)
+			fmt.Fprintln(os.Stderr, "sxh: warning: --model ignored:", err)
 		}
 	}
 	if o.name != "" && (o.cont || o.resume.set) {
 		if err := link.Call(ctx, "session.update", map[string]any{"session_id": sid, "name": o.name}, nil); err != nil {
-			fmt.Fprintln(os.Stderr, "sxh-tui: warning: rename:", err)
+			fmt.Fprintln(os.Stderr, "sxh: warning: rename:", err)
 		}
 	}
 	return 0

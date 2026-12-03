@@ -189,14 +189,8 @@ func Default() Config {
 func Load(path string, overrides func(*Config)) (*Config, error) {
 	cfg := Default()
 	if path != "" {
-		raw, err := os.ReadFile(path)
-		if err != nil {
-			return nil, fmt.Errorf("config: read %s: %w", path, err)
-		}
-		dec := json.NewDecoder(strings.NewReader(string(raw)))
-		dec.DisallowUnknownFields()
-		if err := dec.Decode(&cfg); err != nil {
-			return nil, fmt.Errorf("config: parse %s: %w", path, err)
+		if err := decodeFile(path, &cfg); err != nil {
+			return nil, err
 		}
 	}
 	applyEnv(&cfg)
