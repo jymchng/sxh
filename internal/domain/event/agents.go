@@ -14,6 +14,10 @@ const (
 	// {child_session_id, call_id, child_turn_id, status, result_preview,
 	// error?, usage?, background, duration_ms, run}.
 	SubagentCompleted = "subagent.completed"
+	// SubagentBackgrounded reports a foreground run moved to the
+	// background (agent.background). Payload: {child_session_id,
+	// call_id, turn_id, description, subagent_type}.
+	SubagentBackgrounded = "subagent.backgrounded"
 	// SubagentAttention mirrors a descendant's approval or interaction
 	// into every ancestor. Payload: {child_session_id, kind, state,
 	// approval_id?, interaction_id?, tool?, summary?, via_session_id?}.

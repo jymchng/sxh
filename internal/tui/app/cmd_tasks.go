@@ -401,12 +401,20 @@ func itoaApp(n int) string {
 // (Ctrl+B is tmux's prefix).
 func (m *Model) promoteShell(key string) tea.Cmd {
 	call := m.runningShellCall()
+	child := ""
 	if call == "" {
-		m.toasts.Show("No shell command is running in the foreground", m.now, 2*time.Second)
+		child = m.runningForegroundAgent()
+	}
+	if call == "" && child == "" {
+		m.toasts.Show("No shell command or agent is running in the foreground", m.now, 2*time.Second)
 		return nil
 	}
-	if !m.gate(string(daemonlink.GateToolBackground)) {
-		return m.unavailable("Backgrounding", string(daemonlink.GateToolBackground))
+	gate := daemonlink.GateToolBackground
+	if child != "" {
+		gate = daemonlink.GateAgentBackground
+	}
+	if !m.gate(string(gate)) {
+		return m.unavailable("Backgrounding", string(gate))
 	}
 	if !m.o.Role.CanSubmit() {
 		m.toasts.Show("backgrounding needs a controller role", m.now, 3*time.Second)
@@ -422,6 +430,31 @@ func (m *Model) promoteShell(key string) tea.Cmd {
 	}
 	st.ctrlBAt = time.Time{}
 	link, ctx, sid := m.o.Link, m.ctx, m.s.ID()
+	if child != "" {
+		// A foreground agent (BG-06): agent.background, authorised as
+		// controller here (the parent of the child).
+		own, scope := m.agentScope(true)
+		return async(func() func(*Model) tea.Cmd {
+			var res struct {
+				Backgrounded bool   `json:"backgrounded"`
+				Status       string `json:"status"`
+			}
+			err := asAttached(ctx, link, own, scope, daemonlink.RoleController, func() error {
+				return callInto(link, ctx, "agent.background", map[string]any{"session_id": child}, &res)
+			})
+			return func(m *Model) tea.Cmd {
+				switch {
+				case err != nil:
+					m.toasts.Show("could not move to the background: "+rpcErrText(err), m.now, 5*time.Second)
+				case !res.Backgrounded:
+					m.toasts.Show("The agent is no longer running in the foreground", m.now, 3*time.Second)
+				default:
+					m.toasts.Show("Moved to the background · ↓ to manage", m.now, 3*time.Second)
+				}
+				return nil
+			}
+		})
+	}
 	return async(func() func(*Model) tea.Cmd {
 		var p state.Process
 		err := callInto(link, ctx, "tool.background", map[string]any{"session_id": sid, "call_id": call}, &p)
@@ -434,6 +467,30 @@ func (m *Model) promoteShell(key string) tea.Cmd {
 			return nil
 		}
 	})
+}
+
+// runningForegroundAgent returns the child session of the running
+// foreground task call of the active turn (the newest one).
+func (m *Model) runningForegroundAgent() string {
+	t := m.s.ActiveTurn()
+	if t == nil {
+		return ""
+	}
+	items := m.s.Items()
+	for i := len(items) - 1; i >= 0; i-- {
+		it := items[i]
+		if it.TurnID != t.ID || it.Type != state.ItemToolCall {
+			continue
+		}
+		cid, name, _ := it.ToolCall()
+		if name != "task" || m.s.ToolResult(cid) != nil {
+			continue
+		}
+		if c := m.s.Agents().ForCall(cid); c != nil && c.Live() && !c.Background {
+			return c.ChildID
+		}
+	}
+	return ""
 }
 
 // runningShellCall returns the call id of the running execute_shell call

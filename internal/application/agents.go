@@ -90,6 +90,9 @@ type AgentsModule struct {
 	mu sync.Mutex
 	// waiters are signalled when a child's run is finished.
 	waiters map[string][]chan struct{}
+	// backgrounders move a waiting foreground child to the background
+	// (agent.background, BG-06): one per child with a foreground wait.
+	backgrounders map[string]chan struct{}
 	// lineage caches immutable session lineage (kind, parent).
 	lineage map[string]lineageInfo
 	// toolAllow caches subagent tool restrictions (agent_tools,
@@ -140,6 +143,7 @@ func (m *AgentsModule) Init(s *Services) error {
 	m.s = s
 	m.ctx, m.cancel = context.WithCancel(context.Background())
 	m.waiters = map[string][]chan struct{}{}
+	m.backgrounders = map[string]chan struct{}{}
 	m.lineage = map[string]lineageInfo{}
 	m.toolAllow = map[string]toolFilter{}
 	m.activity = map[string]liveActivity{}
@@ -679,10 +683,19 @@ func (m *AgentsModule) runningInTree(ctx context.Context, rootID string) (int, e
 // turn was cancelled) cancels the child turn (cascade).
 func (m *AgentsModule) waitForeground(ctx context.Context, childID, turnID string, data map[string]any) (tools.Result, error) {
 	ch := make(chan struct{}, 1)
+	bg := make(chan struct{})
 	m.mu.Lock()
 	m.waiters[childID] = append(m.waiters[childID], ch)
+	m.backgrounders[childID] = bg
 	m.mu.Unlock()
 	defer m.removeWaiter(childID, ch)
+	defer func() {
+		m.mu.Lock()
+		if m.backgrounders[childID] == bg {
+			delete(m.backgrounders, childID)
+		}
+		m.mu.Unlock()
+	}()
 
 	resume := m.s.workers.Yield(ctx)
 	defer resume()
@@ -701,10 +714,75 @@ func (m *AgentsModule) waitForeground(ctx context.Context, childID, turnID strin
 				m.cascadeCancel(childID, turnID)
 			}
 			return tools.Result{}, ctx.Err()
+		case <-bg:
+			// The user moved the child to the background (Ctrl+B): the
+			// call returns now and the run reports when it ends.
+			data["background"], data["backgrounded"], data["status"] = true, true, agents.StatusRunning
+			desc, _ := data["description"].(string)
+			return tools.Result{Output: fmt.Sprintf("The user moved subagent %q (session %s) to the background. It keeps running; "+
+				"you will be notified with its result when it finishes; do not poll it or wait for it. "+
+				"Send it more instructions with send_message (to: %q).", desc, childID, childID), Data: data}, nil
 		case <-ch:
 		case <-poll.C:
 		}
 	}
+}
+
+// Background moves a foreground subagent run to the background on
+// behalf of a client (agent.background, Claude Code's Ctrl+B on a
+// running agent): the parent's task call returns at once, the child
+// keeps running, and its completion becomes a task notification of the
+// parent like a background run. backgrounded is false (with the run's
+// status) when the run is not a running foreground run.
+func (m *AgentsModule) Background(ctx context.Context, childID string) (backgrounded bool, status string, err error) {
+	sess, err := m.s.SessionGet(ctx, childID)
+	if err != nil {
+		return false, "", err
+	}
+	if sess.Kind != session.KindSubagent {
+		return false, "", fmt.Errorf("%w: session %s is not a subagent session", errInvalid, childID)
+	}
+	run, err := m.runs.GetRunTx(ctx, m.s.db.SQL(), childID)
+	if err != nil {
+		return false, "", err
+	}
+	if run.Status != sqlite.RunRunning || run.Background {
+		return false, run.Status, nil
+	}
+	m.mu.Lock()
+	bg := m.backgrounders[childID]
+	m.mu.Unlock()
+	if bg == nil {
+		// No task call waits for it (it is ending, or the daemon
+		// restarted): nothing to move.
+		return false, run.Status, nil
+	}
+	_, err = m.s.events.Commit(ctx, run.ParentSessionID, func(tx *sqlTx) error {
+		ok, err := m.runs.SetRunBackgroundTx(ctx, tx, childID)
+		if err != nil {
+			return err
+		}
+		if !ok {
+			return errNoop
+		}
+		return nil
+	}, NewEvent(event.SubagentBackgrounded, map[string]any{
+		"child_session_id": childID, "call_id": run.ParentCallID, "turn_id": run.ParentTurnID,
+		"description": run.Description, "subagent_type": run.SubagentType,
+	}))
+	if errors.Is(err, errNoop) {
+		return false, agents.StatusRunning, nil
+	}
+	if err != nil {
+		return false, "", err
+	}
+	m.mu.Lock()
+	if m.backgrounders[childID] == bg {
+		delete(m.backgrounders, childID)
+		close(bg)
+	}
+	m.mu.Unlock()
+	return true, agents.StatusRunning, nil
 }
 
 // cascadeCancel stops a foreground child whose parent stopped waiting.

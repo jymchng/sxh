@@ -143,6 +143,23 @@ func (c *Client) AgentCancel(ctx context.Context, childSessionID string) (*Agent
 	return &out, nil
 }
 
+// AgentBackgroundResult is the answer of agent.background.
+type AgentBackgroundResult struct {
+	SessionID    string `json:"session_id"`
+	Backgrounded bool   `json:"backgrounded"`
+	Status       string `json:"status"`
+}
+
+// AgentBackground moves a foreground subagent run to the background:
+// the parent's task call returns and the run reports when it ends.
+func (c *Client) AgentBackground(ctx context.Context, childSessionID string) (*AgentBackgroundResult, error) {
+	var out AgentBackgroundResult
+	if err := c.Do(ctx, "agent.background", map[string]any{"session_id": childSessionID}, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
 // AgentDefinition is one agent type (system prompt not included).
 type AgentDefinition struct {
 	Name           string   `json:"name"`

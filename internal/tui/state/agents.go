@@ -311,6 +311,7 @@ func init() {
 	Register("subagent.started", reduceSubagentStarted)
 	Register("subagent.progress", reduceSubagentProgress)
 	Register("subagent.completed", reduceSubagentCompleted)
+	Register("subagent.backgrounded", reduceSubagentBackgrounded)
 	Register("subagent.attention", reduceSubagentAttention)
 	for _, t := range []string{"message.sent", "message.received", "message.delivered", "message.failed",
 		"message.expired", "message.cancelled"} {
@@ -355,6 +356,26 @@ func reduceSubagentStarted(s *Session, e Event) Change {
 	c.StartedAt = e.At()
 	c.EndedAt = time.Time{}
 	c.ResultPrev, c.Error, c.StoppedBy = "", "", ""
+	c.Rev = s.nextRev()
+	a.Rev = s.nextRev()
+	return Change{Workers: true, Items: s.touchCall(c.CallID)}
+}
+
+// reduceSubagentBackgrounded: a foreground run was moved to the
+// background (agent.background, BG-06).
+func reduceSubagentBackgrounded(s *Session, e Event) Change {
+	var p struct {
+		ChildID string `json:"child_session_id"`
+	}
+	if e.Decode(&p) != nil || p.ChildID == "" {
+		return Change{}
+	}
+	a := s.Agents()
+	c := a.byID[p.ChildID]
+	if c == nil {
+		return Change{}
+	}
+	c.Background = true
 	c.Rev = s.nextRev()
 	a.Rev = s.nextRev()
 	return Change{Workers: true, Items: s.touchCall(c.CallID)}

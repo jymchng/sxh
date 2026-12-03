@@ -9,7 +9,8 @@ changes is updated here in the same commit.
 
 Capability strings (`runtime.capabilities.features`): `subagents`,
 `background_agents`, `agent_definitions`, `session_tree`, `session_overview`,
-`global_events`, `hub_child_decisions` (§3.3), `agent_mentions` (§5.1).
+`global_events`, `hub_child_decisions` (§3.3), `agent_mentions` (§5.1),
+`agent_background` (`agent.background`, §3.2a).
 Messaging is in
 [`messaging.md`](messaging.md).
 
@@ -154,6 +155,7 @@ child).
 |---|---|---|---|
 | `session.tree` | `{session_id}` | `{root: Node}` | observer |
 | `agent.cancel` | `{session_id}` (the child) | `{session_id, cancelled: bool, status}` | controller on the child **or** on an ancestor |
+| `agent.background` | `{session_id}` (the child) | `{session_id, backgrounded: bool, status}` | controller on the child **or** on an ancestor |
 | `agent.definitions.list` | `{session_id}` | `{definitions[], shadowed[], diagnostics[], workspace_trusted, project_skipped}` | observer |
 | `session.overview` | `{workspace_path?, include_archived?}` | `{sessions: OverviewEntry[], generated_at}` | observer |
 | `events.subscribe_all` | `{kinds?: string[], buffer?: int}` | `{subscription_id, kinds[]}` | any connection, streaming transports |
@@ -211,6 +213,24 @@ when the child had no active turn; `status` is then the run status (`completed`,
 
 Errors: not found (unknown session), invalid params (not a subagent session),
 unauthorized/denied (no controller attachment on the child or any ancestor).
+
+### 3.2a `agent.background` (BG-06)
+
+Moves a **foreground** child run to the background, as Claude Code's Ctrl+B
+does for a running agent. The parent's waiting `task` call returns at once
+with `The user moved subagent "<description>" (session <id>) to the
+background. It keeps running; you will be notified with its result when it
+finishes; …` and `data {background: true, backgrounded: true, status:
+"running", child_session_id, …}`; the parent turn continues. The run is
+stored as a background run, a durable `subagent.backgrounded` is written to
+the parent, and the child's end produces `subagent.completed {background:
+true}` and the `<task_notification>` turn of §2.2. Cancelling the parent turn
+no longer cascades to the child.
+
+`backgrounded` is false (and `status` is the run status) when the run is not
+a running foreground run waited on by a `task` call: it already ended, it
+was started in the background, or it was already moved. Errors as
+`agent.cancel`.
 
 ### 3.3 Authorization on child sessions (attachment inheritance)
 
@@ -389,6 +409,7 @@ log.
 | `subagent.started` | `{child_session_id, call_id, turn_id, child_turn_id?, description, subagent_type, background, model, depth, run, source}` |
 | `subagent.progress` (ephemeral) | `{child_session_id, activity, tool?, phase?, tokens?}` |
 | `subagent.completed` | `{child_session_id, call_id, child_turn_id, status, result_preview, error?, usage?, background, duration_ms, run}` |
+| `subagent.backgrounded` | `{child_session_id, call_id, turn_id, description, subagent_type}` (a foreground run moved to the background, §3.2a) |
 | `subagent.attention` | `{child_session_id, event, kind, state, approval_id?, interaction_id?, interaction_kind?, tool?, summary?, via_session_id?, decided_from_session_id?}` |
 
 - `subagent.started.turn_id` is the parent turn that spawned the child;

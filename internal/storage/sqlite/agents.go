@@ -134,6 +134,17 @@ func (AgentRepo) SetRunStoppedByTx(ctx context.Context, r Runner, childSessionID
 	return err
 }
 
+// SetRunBackgroundTx marks a running foreground run as a background run
+// (agent.background). It reports false when no such run exists.
+func (AgentRepo) SetRunBackgroundTx(ctx context.Context, r Runner, childSessionID string) (bool, error) {
+	res, err := r.ExecContext(ctx, `UPDATE subagent_runs SET background=1 WHERE child_session_id=? AND status='running' AND background=0`, childSessionID)
+	if err != nil {
+		return false, fmt.Errorf("sqlite: background subagent run: %w", err)
+	}
+	n, err := res.RowsAffected()
+	return n == 1, err
+}
+
 // RunningCountTx counts running children of a parent ("" = all parents).
 func (AgentRepo) RunningCountTx(ctx context.Context, r Runner, parentSessionID string) (int, error) {
 	q, args := `SELECT COUNT(*) FROM subagent_runs WHERE status='running'`, []any{}

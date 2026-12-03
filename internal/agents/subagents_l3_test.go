@@ -724,3 +724,50 @@ func TestAgentMentionAsksForDelegation(t *testing.T) {
 		t.Fatal("a message from another session added the section")
 	}
 }
+
+// BG-06: agent.background moves a foreground child to the background
+// (Ctrl+B): the parent's task call returns at once, the run becomes a
+// background run (subagent.backgrounded), and its completion notifies
+// the parent like a background spawn.
+func TestAgentBackgroundMovesForegroundChild(t *testing.T) {
+	h := start(t)
+	h.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{
+		{Name: "parent", Match: "^fg$", Steps: []fake.ScriptStep{calls(taskCall("c1", "long review", "FGCHILD go", false)), text("moved on")}},
+		{Name: "child", Match: "^FGCHILD", Steps: []fake.ScriptStep{{Text: []string{"fg result"}, Hold: "fg-child"}}},
+		{Name: "notice", Match: "task_notification", Steps: []fake.ScriptStep{text("noted")}},
+	}})
+	sid := h.session("p", "controller")
+	tid := h.submit(sid, "fg")
+	ctx, cancel := context.WithTimeout(h.ctx, 15*time.Second)
+	defer cancel()
+	if err := h.d.Fake().WaitHeld(ctx, "fg-child"); err != nil {
+		t.Fatal(err)
+	}
+	child := h.children(sid)[0]
+	// Not a subagent: refused.
+	if _, err := h.c.AgentBackground(h.ctx, sid); err == nil {
+		t.Fatal("agent.background on a top-level session")
+	}
+	res, err := h.c.AgentBackground(h.ctx, child)
+	if err != nil || !res.Backgrounded || res.Status != "running" {
+		t.Fatalf("agent.background: %v %+v", err, res)
+	}
+	h.waitTurn(sid, tid, "COMPLETED") // the parent no longer waits
+	reqs := h.d.Fake().RequestsFor("parent")
+	if got := toolResultText(reqs[1].Messages[len(reqs[1].Messages)-1]); !strings.Contains(got, "moved subagent \"long review\"") || !strings.Contains(got, "to the background") {
+		t.Fatalf("tool result after backgrounding: %q", got)
+	}
+	if ev := h.events(sid, "subagent.backgrounded"); len(ev) != 1 || payload(ev[0])["child_session_id"] != child || payload(ev[0])["call_id"] != "c1" {
+		t.Fatalf("subagent.backgrounded: %v", ev)
+	}
+	// A second request has nothing to move.
+	if res, err := h.c.AgentBackground(h.ctx, child); err != nil || res.Backgrounded {
+		t.Fatalf("second agent.background: %v %+v", err, res)
+	}
+	h.d.Fake().Release("fg-child")
+	h.eventually("the completion notice", func() bool { return len(h.d.Fake().RequestsFor("notice")) == 1 })
+	c := h.events(sid, "subagent.completed")
+	if len(c) != 1 || payload(c[0])["background"] != true || payload(c[0])["status"] != "completed" {
+		t.Fatalf("subagent.completed: %v", c)
+	}
+}

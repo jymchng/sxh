@@ -9,6 +9,8 @@ const (
 	SessionOverview = "session.overview"
 	// AgentCancel stops a subagent child's active turn.
 	AgentCancel = "agent.cancel"
+	// AgentBackground moves a foreground subagent run to the background.
+	AgentBackground = "agent.background"
 	// AgentDefinitionsList lists the agent definitions a session's task
 	// tool can select.
 	AgentDefinitionsList = "agent.definitions.list"
