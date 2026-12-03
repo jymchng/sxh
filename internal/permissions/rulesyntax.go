@@ -1,0 +1,368 @@
+package permissions
+
+import (
+	"errors"
+	"fmt"
+	"net/url"
+	"path"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"sync"
+)
+
+// Settings rules (PERM-11): the "Tool" and "Tool(specifier)" strings of
+// the permissions.allow / ask / deny arrays of the settings files
+// (docs/config.md). ParseRule turns one string into policy rules.
+//
+// Forms:
+//
+//	Tool                       every call of the tool
+//	Tool(*)                    the same
+//	Bash(npm run test:*)       shell prefix: "npm run test" and "npm run test <anything>"
+//	Bash(npm run *)            shell wildcard ("*" matches any run of characters;
+//	                           a trailing " *" also matches the bare command)
+//	Read(src/**), Edit(/docs/*.md), Read(~/.ssh/**), Edit(//etc/hosts)
+//	                           gitignore-style file rules (see below)
+//	WebFetch(domain:example.com)
+//	                           the host of the call's URL
+//	mcp__server                every tool of an MCP server
+//	mcp__server__tool          one MCP tool
+//	Agent(Explore)             a tool whose resource is a name: exact text, "*" wildcards
+//
+// Tool names are sxh tool names (execute_shell, read_file, git_*, ...) or
+// the Claude Code names, which are aliases (see ToolAliases).
+//
+// File rules follow .gitignore: "*" and "?" stay inside one path
+// component, "**" crosses components, and a pattern that names a
+// directory covers everything below it. Anchors:
+//
+//	//path     an absolute path
+//	~/path     relative to the home directory
+//	/path      relative to the workspace root
+//	./path     relative to the workspace root
+//	path       with a "/" inside: relative to the workspace root;
+//	           without one: matches at any depth below the workspace root
+
+// Rule match kinds (PolicyRule.Match).
+const (
+	// MatchPath marks a gitignore-style file rule: ResourcePattern is an
+	// absolute path pattern.
+	MatchPath = "path"
+	// MatchDomain marks a web rule: ResourcePattern is a host name
+	// ("example.com", "*.example.com").
+	MatchDomain = "domain"
+)
+
+// SourceSettings is a rule from a settings file (user, project, local or
+// managed scope; PolicyRule.Scope says which).
+const SourceSettings Source = "settings"
+
+// RuleContext anchors relative file rules.
+type RuleContext struct {
+	// WorkspaceRoot is the workspace the rules apply to.
+	WorkspaceRoot string
+	// Home is the user's home directory.
+	Home string
+}
+
+// toolAliases maps Claude Code tool names to the sxh tools they govern.
+var toolAliases = map[string][]string{
+	"Bash":            {"execute_shell"},
+	"Read":            {"read_file", "list_directory", "search_files", "search_text"},
+	"Write":           {"write_file"},
+	"MultiEdit":       {"edit_file"},
+	"LS":              {"list_directory"},
+	"Glob":            {"search_files"},
+	"Grep":            {"search_text"},
+	"WebFetch":        {"web_fetch"},
+	"WebSearch":       {"web_search"},
+	"Agent":           {"task"},
+	"Task":            {"task"},
+	"Skill":           {"skill"},
+	"TodoWrite":       {"todo_write"},
+	"ExitPlanMode":    {"exit_plan_mode"},
+	"AskUserQuestion": {"ask_user_question"},
+	"SendMessage":     {"send_message"},
+	"Monitor":         {"monitor"},
+	"BashOutput":      {"process_output"},
+	"KillShell":       {"process_stop"},
+	"KillBash":        {"process_stop"},
+}
+
+// pathTools are the tools whose resource is a file path: a specifier on
+// them is a file rule.
+var pathTools = map[string]bool{"read_file": true, "list_directory": true, "write_file": true, "edit_file": true}
+
+// ToolAliases returns the Claude Code tool names accepted in settings
+// rules with the sxh tools each one stands for. "Edit" and
+// "NotebookEdit" stand for every registered file edit tool.
+func ToolAliases() map[string][]string {
+	out := make(map[string][]string, len(toolAliases)+2)
+	for k, v := range toolAliases {
+		out[k] = append([]string(nil), v...)
+	}
+	out["Edit"] = FileEditTools()
+	out["NotebookEdit"] = FileEditTools()
+	return out
+}
+
+// resolveToolName maps the tool part of a rule to tool patterns.
+func resolveToolName(name string) []string {
+	switch name {
+	case "Edit", "NotebookEdit":
+		return FileEditTools()
+	}
+	if t, ok := toolAliases[name]; ok {
+		return t
+	}
+	// "mcp__server" covers every tool of the server.
+	if strings.HasPrefix(name, "mcp__") {
+		if rest := strings.TrimPrefix(name, "mcp__"); rest != "" && !strings.Contains(rest, "__") && !strings.ContainsAny(rest, "*?[") {
+			return []string{name + "__*"}
+		}
+	}
+	return []string{name}
+}
+
+// SplitRule splits "Tool(specifier)" into its parts. The specifier of a
+// bare "Tool" is empty.
+func SplitRule(text string) (tool, spec string, err error) {
+	text = strings.TrimSpace(text)
+	if text == "" {
+		return "", "", fmt.Errorf("%w: empty rule", ErrBadRule)
+	}
+	open := strings.IndexByte(text, '(')
+	if open < 0 {
+		if strings.ContainsAny(text, ") \t\n") {
+			return "", "", fmt.Errorf("%w: %q is not Tool or Tool(specifier)", ErrBadRule, text)
+		}
+		return text, "", nil
+	}
+	if !strings.HasSuffix(text, ")") {
+		return "", "", fmt.Errorf("%w: %q is missing its closing parenthesis", ErrBadRule, text)
+	}
+	tool, spec = text[:open], text[open+1:len(text)-1]
+	if tool == "" || strings.ContainsAny(tool, " \t\n") {
+		return "", "", fmt.Errorf("%w: %q has no tool name before the parenthesis", ErrBadRule, text)
+	}
+	if strings.TrimSpace(spec) == "" {
+		return "", "", fmt.Errorf("%w: %q has an empty specifier (write %s to cover every call)", ErrBadRule, text, tool)
+	}
+	return tool, spec, nil
+}
+
+// ErrBadRule marks a settings rule string that cannot be parsed.
+var ErrBadRule = errors.New("permissions: invalid rule")
+
+// ParseRule converts one settings rule string into policy rules of the
+// given effect (one per tool the rule's name stands for). The rules have
+// source SourceSettings and Text set to the string as written; the caller
+// fills ID, Scope and File.
+func ParseRule(text string, effect Effect, rc RuleContext) ([]PolicyRule, error) {
+	if _, err := ParseEffect(string(effect)); err != nil {
+		return nil, err
+	}
+	text = strings.TrimSpace(text)
+	name, spec, err := SplitRule(text)
+	if err != nil {
+		return nil, err
+	}
+	tools := resolveToolName(name)
+	if len(tools) == 0 {
+		return nil, fmt.Errorf("%w: %q names no tool", ErrBadRule, text)
+	}
+	if spec == "*" {
+		spec = ""
+	}
+	_, isAlias := toolAliases[name]
+	isAlias = isAlias || name == "Edit" || name == "NotebookEdit"
+	var out []PolicyRule
+	for _, tool := range tools {
+		r := PolicyRule{Source: SourceSettings, ToolPattern: tool, Effect: effect, Text: text}
+		switch {
+		case spec == "":
+		case strings.HasPrefix(spec, "domain:"):
+			host := strings.ToLower(strings.TrimSpace(strings.TrimPrefix(spec, "domain:")))
+			if host == "" || strings.ContainsAny(host, "/ \t") {
+				return nil, fmt.Errorf("%w: %q needs a host name after domain:", ErrBadRule, text)
+			}
+			r.Match, r.ResourcePattern = MatchDomain, host
+		case pathTools[tool] || isFileEditTool(tool):
+			pat, err := anchorPathSpec(spec, rc)
+			if err != nil {
+				return nil, fmt.Errorf("%w: %q: %v", ErrBadRule, text, err)
+			}
+			r.Match, r.ResourcePattern = MatchPath, pat
+		case isAlias && (tool == "search_files" || tool == "search_text"):
+			// Read(path) is a file rule; the search tools take a pattern
+			// or a query, not a path, so it does not extend to them.
+			continue
+		default:
+			// Shell commands and named resources. "prefix:*" is the
+			// prefix form: the command itself or the command followed by
+			// arguments.
+			if strings.HasSuffix(spec, ":*") {
+				spec = strings.TrimSuffix(spec, ":*") + " *"
+			}
+			r.ResourcePattern = spec
+		}
+		if err := ValidateRule(r); err != nil {
+			return nil, fmt.Errorf("%w: %q: %v", ErrBadRule, text, err)
+		}
+		if effect == Allow {
+			if _, literals := rankPattern(r.ToolPattern); literals == 0 {
+				return nil, fmt.Errorf("%w: %q: an allow rule must name a tool (use the bypassPermissions mode to allow everything)", ErrBadRule, text)
+			}
+		}
+		out = append(out, r)
+	}
+	if len(out) == 0 {
+		return nil, fmt.Errorf("%w: %q names no tool that takes a specifier", ErrBadRule, text)
+	}
+	return out, nil
+}
+
+// anchorPathSpec turns a gitignore-style file specifier into an absolute
+// path pattern.
+func anchorPathSpec(spec string, rc RuleContext) (string, error) {
+	spec = filepath.ToSlash(strings.TrimSpace(spec))
+	root := filepath.ToSlash(rc.WorkspaceRoot)
+	if root == "" {
+		root = "/"
+	}
+	join := func(base, rest string) string {
+		return strings.TrimSuffix(base, "/") + "/" + strings.TrimPrefix(rest, "/")
+	}
+	var pat string
+	switch {
+	case strings.HasPrefix(spec, "//"):
+		pat = "/" + strings.TrimLeft(spec, "/")
+	case spec == "~" || strings.HasPrefix(spec, "~/"):
+		if rc.Home == "" {
+			return "", fmt.Errorf("no home directory to resolve ~")
+		}
+		pat = join(filepath.ToSlash(rc.Home), strings.TrimPrefix(spec, "~"))
+	case strings.HasPrefix(spec, "/"):
+		pat = join(root, spec)
+	case strings.HasPrefix(spec, "./"):
+		pat = join(root, strings.TrimPrefix(spec, "./"))
+	case strings.Contains(strings.TrimSuffix(spec, "/"), "/"):
+		pat = join(root, spec)
+	default:
+		pat = join(root, "**/"+spec)
+	}
+	if len(pat) > 1 {
+		pat = strings.TrimSuffix(pat, "/")
+	}
+	if strings.Contains(pat, "/../") || strings.HasSuffix(pat, "/..") {
+		return "", fmt.Errorf("a file rule must not contain ..")
+	}
+	return pat, nil
+}
+
+var pathGlobCache sync.Map // pattern -> *regexp.Regexp (nil when invalid)
+
+// pathGlobRegexp compiles an absolute gitignore-style pattern: "**"
+// crosses "/", "*" and "?" do not, and the pattern also covers everything
+// below what it names.
+func pathGlobRegexp(pattern string) *regexp.Regexp {
+	if v, ok := pathGlobCache.Load(pattern); ok {
+		re, _ := v.(*regexp.Regexp)
+		return re
+	}
+	var b strings.Builder
+	b.WriteString("^")
+	p := pattern
+	for i := 0; i < len(p); i++ {
+		switch c := p[i]; c {
+		case '*':
+			if i+1 < len(p) && p[i+1] == '*' {
+				// "**/" matches zero or more directories; "**" anything.
+				j := i + 2
+				if j < len(p) && p[j] == '/' {
+					b.WriteString("(?:.*/)?")
+					i = j
+				} else {
+					b.WriteString(".*")
+					i = j - 1
+				}
+			} else {
+				b.WriteString("[^/]*")
+			}
+		case '?':
+			b.WriteString("[^/]")
+		case '\\':
+			if i+1 < len(p) {
+				i++
+				b.WriteString(regexp.QuoteMeta(string(p[i])))
+			}
+		default:
+			b.WriteString(regexp.QuoteMeta(string(c)))
+		}
+	}
+	b.WriteString("(?:/.*)?$")
+	re, err := regexp.Compile(b.String())
+	if err != nil {
+		re = nil
+	}
+	pathGlobCache.Store(pattern, re)
+	return re
+}
+
+// absResource returns the absolute, cleaned form of a path resource.
+func absResource(root, resource string) string {
+	r := filepath.ToSlash(resource)
+	if r == "" {
+		return ""
+	}
+	if !path.IsAbs(r) {
+		if root == "" {
+			return ""
+		}
+		r = filepath.ToSlash(root) + "/" + r
+	}
+	return path.Clean(r)
+}
+
+// MatchPathRule reports whether an absolute gitignore-style pattern
+// covers the path resource of a call in the given workspace.
+func MatchPathRule(pattern, workspaceRoot, resource string) bool {
+	abs := absResource(workspaceRoot, resource)
+	if abs == "" {
+		return false
+	}
+	re := pathGlobRegexp(pattern)
+	return re != nil && re.MatchString(abs)
+}
+
+// MatchDomainRule reports whether a host pattern ("example.com",
+// "*.example.com") covers the host of a URL resource.
+func MatchDomainRule(pattern, resource string) bool {
+	raw := strings.TrimSpace(resource)
+	if raw == "" {
+		return false
+	}
+	if !strings.Contains(raw, "://") {
+		raw = "https://" + raw
+	}
+	u, err := url.Parse(raw)
+	if err != nil {
+		return false
+	}
+	host := strings.ToLower(u.Hostname())
+	if host == "" {
+		return false
+	}
+	pattern = strings.ToLower(pattern)
+	if rest, ok := strings.CutPrefix(pattern, "*."); ok {
+		return strings.HasSuffix(host, "."+rest)
+	}
+	return host == pattern
+}
+
+// exactPathRule reports whether a file rule names exactly the resource of
+// q (no wildcard, not one of its parent directories).
+func exactPathRule(r PolicyRule, q Query) bool {
+	return literalPattern(r.ResourcePattern) && r.ResourcePattern == absResource(q.WorkspaceRoot, q.Resource)
+}
