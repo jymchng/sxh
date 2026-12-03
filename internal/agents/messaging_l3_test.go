@@ -39,7 +39,8 @@ func TestMessageDeliveredAtToolRoundBoundary(t *testing.T) {
 	}})
 	sender := h.session("sender", "controller")
 	recv := h.session("recv", "controller")
-	// The recipient is in the sender's message_peers (session.configure).
+	// message_peers is deprecated (every live session is addressable);
+	// the key is still accepted.
 	if err := h.c.Do(h.ctx, "session.configure", map[string]any{"session_id": sender, "message_peers": recv}, nil); err != nil {
 		t.Fatal(err)
 	}
@@ -78,7 +79,7 @@ func TestMessageDeliveredAtToolRoundBoundary(t *testing.T) {
 		t.Fatalf("inbox %v %+v", err, inbox)
 	}
 	m := inbox.Messages[0]
-	if m.State != "delivered" || m.DeliveredTurnID != tid || m.ItemID == "" || m.Relation != "peer" || m.FromLabel != "sender" {
+	if m.State != "delivered" || m.DeliveredTurnID != tid || m.ItemID == "" || m.Relation != "other" || m.FromLabel != "sender" {
 		t.Fatalf("message row %+v", m)
 	}
 	out, err := h.c.SessionMessages(h.ctx, sender, client.MessagesOptions{Direction: "sent"})
@@ -185,7 +186,7 @@ func assertFramedAfterToolResult(t *testing.T, msgs []providers.Message, sender 
 		t.Fatalf("message after the tool call is not its result: %+v", msgs[useAt+1])
 	}
 	framed := msgs[framedAt]
-	if framed.Role != providers.RoleUser || !strings.Contains(framed.Text(), `<agent_message from_session="`+sender+`" name="sender" relation="peer"`) ||
+	if framed.Role != providers.RoleUser || !strings.Contains(framed.Text(), `<agent_message from_session="`+sender+`" name="sender" relation="other"`) ||
 		!strings.Contains(framed.Text(), "please also check X") {
 		t.Fatalf("framed message %q", framed.Text())
 	}
@@ -217,7 +218,7 @@ func TestIdleWakeAndDefaults(t *testing.T) {
 	wr := h.d.Fake().RequestsFor("b-woken")[0]
 	n := len(wr.Messages)
 	if !strings.HasPrefix(wr.Messages[n-2].Text(), "[sxh automated notice, not from the user]") ||
-		!strings.Contains(wr.Messages[n-1].Text(), `relation="peer"`) {
+		!strings.Contains(wr.Messages[n-1].Text(), `relation="other"`) {
 		t.Fatalf("woken request tail %q / %q", wr.Messages[n-2].Text(), wr.Messages[n-1].Text())
 	}
 	tb := h.lastTurn(b)
@@ -443,7 +444,7 @@ func TestPeersReflectTreeAndAllowList(t *testing.T) {
 	h.waitTurn(p, who.ID, "COMPLETED")
 	wr := h.d.Fake().RequestsFor("who")[1]
 	listed := toolResultText(wr.Messages[len(wr.Messages)-1])
-	for _, want := range []string{`"alpha", child`, `"beta", child`, other + ` @outsider "outsider", peer`} {
+	for _, want := range []string{"@alpha (" + alpha + "): child", "@beta (", "): child", "@outsider (" + other + "): other"} {
 		if !strings.Contains(listed, want) {
 			t.Fatalf("list_agents output lacks %q:\n%s", want, listed)
 		}
@@ -461,7 +462,7 @@ func TestPeersReflectTreeAndAllowList(t *testing.T) {
 		t.Fatal(err)
 	}
 	if ap.Parent == nil || ap.Parent.SessionID != p || ap.Parent.Relation != "parent" || len(ap.Tree) != 1 || ap.Tree[0].Name != "beta" ||
-		len(ap.Children) != 0 || len(ap.Peers) != 0 || ap.Self.Kind != "subagent" || ap.Self.Description != "alpha" {
+		len(ap.Children) != 0 || len(ap.Peers) != 1 || ap.Peers[0].SessionID != other || ap.Self.Kind != "subagent" || ap.Self.Description != "alpha" {
 		t.Fatalf("alpha peers %+v", ap)
 	}
 }
@@ -532,14 +533,10 @@ func TestAgentAndMessagingAuthorization(t *testing.T) {
 	if _, err := ctl.SendMessage(h.ctx, child, "x", client.SendMessageOptions{FromSessionID: p}); err != nil {
 		t.Fatalf("controller speaking for the parent to its child: %v", err)
 	}
-	if _, err := ctl.SendMessage(h.ctx, z, "x", client.SendMessageOptions{FromSessionID: p}); code(err) != jsonrpc.CodeDenied {
-		t.Fatalf("speaking for the parent outside its reach: %v", err)
-	}
-	if err := h.c.Do(h.ctx, "session.configure", map[string]any{"session_id": p, "message_peers": z}, nil); err != nil {
-		t.Fatal(err)
-	}
+	// Every live session is in reach of the parent's send_message tool
+	// (owner decision D13), so controller on the sender is enough.
 	if _, err := ctl.SendMessage(h.ctx, z, "x", client.SendMessageOptions{FromSessionID: p}); err != nil {
-		t.Fatalf("speaking for the parent to an allow-listed peer: %v", err)
+		t.Fatalf("speaking for the parent to an unrelated session: %v", err)
 	}
 	if _, err := ctl.SendMessage(h.ctx, child, "x", client.SendMessageOptions{FromSessionID: child}); code(err) != jsonrpc.CodeConflict {
 		t.Fatalf("self send: %v", err)

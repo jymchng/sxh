@@ -16,7 +16,7 @@ import (
 
 func init() {
 	RegisterRoutes("messaging", messagingRoutes)
-	RegisterFeatures("messaging", "message_handles", "message_replies", "message_cancel", "message_expiry", "message_idle_notice")
+	RegisterFeatures("messaging", "message_any_session", "message_handles", "message_replies", "message_cancel", "message_expiry", "message_idle_notice")
 }
 
 // SessionFromSender resolves the session a session.send_message call is
@@ -64,8 +64,9 @@ func messagingRoutes(s *Server) []RouteSpec {
 			}
 			if p.From != "" && p.To != "" && p.From != p.To {
 				// Speaking for a session reaches what that session's
-				// send_message tool reaches; anything else also needs
-				// controller on the recipient.
+				// send_message tool reaches (every live session); an
+				// archived recipient also needs controller on it (and is
+				// then refused as target_archived).
 				ok, err := m.Addressable(ctx, p.From, p.To)
 				if err != nil {
 					return nil, agentsErr(err)
@@ -73,7 +74,7 @@ func messagingRoutes(s *Server) []RouteSpec {
 				if !ok {
 					att, aerr := s.App().AttachmentFor(ctx, p.To, ClientIDFrom(ctx))
 					if aerr != nil || att.Role.Level() < attachment.Controller.Level() {
-						return nil, jsonrpc.Denied("the recipient is outside the sender's session tree and message_peers; controller role on the recipient required")
+						return nil, jsonrpc.Denied("the recipient is not a live session the sender can address; controller role on the recipient required")
 					}
 				}
 			}

@@ -628,14 +628,28 @@ func TestTUI5StopAllAgents(t *testing.T) {
 	if len(f.link.CallsTo("agent.cancel")) != 0 {
 		t.Fatal("one ctrl+x ctrl+k stopped agents")
 	}
-	f.has("again to stop the turn and all agents")
+	f.has("Press ctrl+x ctrl+k again to stop background agents")
+	// KEY-07: Claude Code's window is 3 s; the turn keeps running.
+	f.advance(2900 * time.Millisecond)
 	f.key("ctrl+x")
 	f.key("ctrl+k")
 	if n := len(f.link.CallsTo("agent.cancel")); n != 2 {
 		t.Fatalf("agent.cancel calls = %d", n)
 	}
-	if len(f.link.CallsTo("turn.cancel")) != 1 {
-		t.Fatal("the running turn was not interrupted")
+	if n := len(f.link.CallsTo("turn.cancel")); n != 0 {
+		t.Fatalf("stopping the agents interrupted the turn (%d)", n)
+	}
+	// After the window a press only arms again.
+	h := tui5Fixture(t)
+	h.route(router{"agent.cancel": okv(map[string]any{"cancelled": true}), "session.tree": okv(map[string]any{"root": map[string]any{"session_id": "ses-1"}})})
+	subagents(h)
+	h.key("ctrl+x")
+	h.key("ctrl+k")
+	h.advance(3100 * time.Millisecond)
+	h.key("ctrl+x")
+	h.key("ctrl+k")
+	if n := len(h.link.CallsTo("agent.cancel")); n != 0 {
+		t.Fatalf("a press after 3 s stopped agents (%d)", n)
 	}
 	g := tui5Fixture(t)
 	g.route(router{"agent.cancel": okv(map[string]any{"cancelled": true}), "session.tree": okv(map[string]any{"root": map[string]any{"session_id": "ses-1"}})})

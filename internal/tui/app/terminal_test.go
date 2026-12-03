@@ -153,13 +153,34 @@ func TestThemeReloadOnFocus(t *testing.T) {
 	}
 }
 
-func TestStartupWarningsToast(t *testing.T) {
+// LAUNCH-18: start-up warnings are a second footer row, right-aligned
+// under the footer hints (which stay), kept past any toast lifetime and
+// cut with "…" when the terminal is narrow.
+func TestStartupWarningsFooterRow(t *testing.T) {
 	f := newFixture(t, daemonlink.RoleApprover)
-	f.m.o.Warnings = []string{"tmux: set -g focus-events on"}
-	f.m.ti.warned = false
-	f.send(tea.WindowSizeMsg{Width: 100, Height: 24})
-	if !strings.Contains(f.screen(), "tmux: set -g focus-events on") {
-		t.Fatalf("tmux hint toast:\n%s", f.screen())
+	hint := "tmux focus-events off · add 'set -g focus-events on' to ~/.tmux.conf and reattach for focus tracking"
+	f.m.o.Warnings = []string{hint}
+	f.send(tea.WindowSizeMsg{Width: 120, Height: 24})
+	check := func(when string) {
+		t.Helper()
+		rows := strings.Split(f.screen(), "\n")
+		last, footer := rows[len(rows)-1], rows[len(rows)-2]
+		if !strings.HasSuffix(strings.TrimRight(last, " "), hint) || !strings.HasPrefix(last, "    ") {
+			t.Fatalf("%s: the warning is not the right-aligned last row:\n%s", when, f.screen())
+		}
+		if !strings.Contains(footer, "? for shortcuts") {
+			t.Fatalf("%s: the footer hints are hidden by the warning:\n%s", when, f.screen())
+		}
+	}
+	check("at start")
+	f.advance(11 * time.Second)
+	check("after 11 s")
+
+	f.send(tea.WindowSizeMsg{Width: 60, Height: 24})
+	rows := strings.Split(f.screen(), "\n")
+	last := strings.TrimRight(rows[len(rows)-1], " ")
+	if !strings.HasPrefix(last, "  tmux focus-events off") || !strings.HasSuffix(last, "…") || ansi.StringWidth(last) > 60 {
+		t.Fatalf("narrow: want one row cut with …, got %q", last)
 	}
 }
 

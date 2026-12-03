@@ -8,6 +8,7 @@ import (
 	"os/signal"
 	"strings"
 	"syscall"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/mattn/go-isatty"
@@ -16,6 +17,7 @@ import (
 	"github.com/sxh-io/sxh/internal/tui/linear"
 	"github.com/sxh-io/sxh/internal/tui/state"
 	"github.com/sxh-io/sxh/internal/tui/term"
+	"github.com/sxh-io/sxh/pkg/client"
 )
 
 // headless runs `sxh -p "<prompt>"` (D15): submit, wait for the turn,
@@ -33,9 +35,8 @@ func headless(ctx context.Context, link daemonlink.Link, caps daemonlink.Capabil
 		fmt.Fprintln(os.Stderr, "sxh: -p needs a prompt (argument or stdin)")
 		return exitError
 	}
-	if o.outputFormat != "text" {
-		// TODO(TUI): json and stream-json output formats (D15).
-		fmt.Fprintf(os.Stderr, "sxh: --output-format %s is not supported yet (text only)\n", o.outputFormat)
+	if !validOutputFormat(o.outputFormat) {
+		fmt.Fprintf(os.Stderr, "sxh: --output-format %s: want text, json or stream-json\n", o.outputFormat)
 		return exitError
 	}
 	if o.resume.set && o.resume.val == "" {
@@ -59,7 +60,7 @@ func headless(ctx context.Context, link daemonlink.Link, caps daemonlink.Capabil
 	if code := applySettingsFlags(ctx, link, caps, sid, o, os.Stderr); code != 0 {
 		return code
 	}
-	r := headlessRun{link: link, sid: sid, out: os.Stdout, errw: os.Stderr}
+	r := headlessRun{link: link, sid: sid, out: os.Stdout, errw: os.Stderr, format: o.outputFormat}
 	sigs := make(chan os.Signal, 1)
 	signal.Notify(sigs, os.Interrupt, syscall.SIGTERM)
 	defer signal.Stop(sigs)
@@ -67,10 +68,11 @@ func headless(ctx context.Context, link daemonlink.Link, caps daemonlink.Capabil
 }
 
 type headlessRun struct {
-	link daemonlink.Link
-	sid  string
-	out  io.Writer
-	errw io.Writer
+	link   daemonlink.Link
+	sid    string
+	out    io.Writer
+	errw   io.Writer
+	format string // text (""), json or stream-json
 }
 
 func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Signal) int {
@@ -93,16 +95,36 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 			}
 		}))
 	}()
+	structured := r.format == formatJSON || r.format == formatStreamJSON
+	start := time.Now()
+	var before *client.SessionUsage
+	if structured {
+		before = r.usageSnap(ctx)
+	}
 	turn, err := r.link.Submit(ctx, r.sid, prompt, daemonlink.SubmitOptions{IdempotencyKey: newKey()})
 	if err != nil {
 		fmt.Fprintln(r.errw, "sxh: submit:", err)
 		return exitError
+	}
+	if r.format == formatStreamJSON {
+		r.streamInit(turn.ID)
+	}
+	finish := func(subtype string, pending []headlessApproval) {
+		if structured {
+			res := r.result(context.Background(), s, turn.ID, subtype, start, before)
+			res.PendingApprovals = pending
+			r.writeLine(res)
+		}
+		if note := backgroundNote(s, r.sid); note != "" {
+			fmt.Fprintln(r.errw, note)
+		}
 	}
 	for {
 		select {
 		case <-sigs:
 			_ = r.link.Cancel(context.Background(), r.sid, turn.ID)
 			fmt.Fprintln(r.errw, "sxh: interrupted")
+			finish("error_interrupted", nil)
 			return exitInterrupted
 		case m := <-msgs:
 			ev, ok := m.(daemonlink.EventsMsg)
@@ -112,6 +134,10 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 			for _, e := range ev.Events {
 				s.Apply(e)
 			}
+			if r.format == formatStreamJSON {
+				r.streamEvents(ev.Events)
+			}
+			var pending []headlessApproval
 			for _, a := range s.PendingApprovals() {
 				if a.TurnID != turn.ID {
 					continue
@@ -121,23 +147,32 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 					_, name, args := call.ToolCall()
 					subject = linear.ToolTitle(name, args)
 				}
-				fmt.Fprintf(r.errw, "sxh: approval needed: %s\napprove it with: sxh --resume %s\n", term.Sanitize(subject, term.Inline), r.sid)
+				pending = append(pending, headlessApproval{ApprovalID: a.ID, Tool: a.Tool, Subject: subject})
+			}
+			if len(pending) > 0 {
+				fmt.Fprintf(r.errw, "sxh: approval needed: %s\napprove it with: sxh --resume %s\n", term.Sanitize(pending[0].Subject, term.Inline), r.sid)
+				finish("error_approval_needed", pending)
 				return exitNeedsApprov
 			}
 			t := s.Turn(turn.ID)
 			if t == nil || !(state.IsTerminalTurn(t.Status) || t.Status == state.TurnInterrupted) {
 				continue
 			}
-			r.printReply(s, turn.ID)
+			if !structured {
+				r.printReply(s, turn.ID)
+			}
 			switch t.Status {
 			case state.TurnCompleted:
+				finish("success", nil)
 				return exitOK
 			case state.TurnFailed:
 				if t.Error != "" {
 					fmt.Fprintln(r.errw, "sxh: turn failed:", term.Sanitize(t.Error, term.Inline))
 				}
+				finish("error_during_execution", nil)
 				return exitTurnFailed
 			default:
+				finish("error_interrupted", nil)
 				return exitInterrupted
 			}
 		}

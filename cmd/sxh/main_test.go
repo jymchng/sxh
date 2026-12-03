@@ -95,16 +95,25 @@ func TestSelectSession(t *testing.T) {
 	}
 }
 
+// LAUNCH-13, LAUNCH-14: the exit line names the reattach command, says
+// when a turn is still running and counts the background work.
 func TestPrintExitLine(t *testing.T) {
-	var b bytes.Buffer
-	printExitLine(&b, app.ExitInfo{SessionID: "ses-1", Name: "calc\x1b[31m", Active: true})
-	if b.String() != "Session calc keeps running in sxh-daemon · resume: sxh --resume ses-1\n" {
-		t.Fatalf("got %q", b.String())
-	}
-	b.Reset()
-	printExitLine(&b, app.ExitInfo{SessionID: "ses-1"})
-	if b.String() != "Resume this session with: sxh --resume ses-1\n" {
-		t.Fatalf("got %q", b.String())
+	for _, tc := range []struct {
+		info app.ExitInfo
+		want string
+	}{
+		{app.ExitInfo{SessionID: "ses-1"}, "Resume this session with: sxh --resume ses-1\n"},
+		{app.ExitInfo{SessionID: "ses-1", Name: "calc\x1b[31m", Active: true}, "Resume this session with: sxh --resume ses-1 (still running)\n"},
+		{app.ExitInfo{SessionID: "ses-1", Shells: 2, Agents: 1}, "Resume this session with: sxh --resume ses-1\n2 processes and 1 agent keep running in sxh-daemon\n"},
+		{app.ExitInfo{SessionID: "ses-1", Active: true, Monitors: 1}, "Resume this session with: sxh --resume ses-1 (still running)\n1 monitor keeps running in sxh-daemon\n"},
+		{app.ExitInfo{SessionID: "ses-1", Shells: 1, Monitors: 2, Agents: 3}, "Resume this session with: sxh --resume ses-1\n1 process, 2 monitors and 3 agents keep running in sxh-daemon\n"},
+		{app.ExitInfo{}, ""},
+	} {
+		var b bytes.Buffer
+		printExitLine(&b, tc.info)
+		if b.String() != tc.want {
+			t.Fatalf("%+v: got %q want %q", tc.info, b.String(), tc.want)
+		}
 	}
 }
 
