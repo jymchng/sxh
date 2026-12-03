@@ -246,6 +246,10 @@ func (c *Client) route(id uint64, it streamItem) {
 		s.push(it)
 		return
 	}
+	if g, ok := c.global[id]; ok {
+		g.push(it)
+		return
+	}
 	if _, dead := c.retired[id]; dead || c.ended {
 		return
 	}
