@@ -2,6 +2,7 @@ package app
 
 import (
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -342,5 +343,57 @@ func TestCdCommand(t *testing.T) {
 	f.command("/cd")
 	if !strings.Contains(f.toastText(), "Usage: /cd <path>") {
 		t.Fatalf("usage toast %q", f.toastText())
+	}
+}
+
+// COMP-04: a long draft grows the composer to max(3, rows/3) rows and
+// then scrolls inside it: both rules and the caret row stay on screen,
+// and the draft survives dialogs and transcript mode.
+func TestComposerCapAndDraftKept(t *testing.T) {
+	for _, size := range [][2]int{{100, 30}, {80, 24}, {60, 12}} {
+		f := newFixture(t, daemonlink.RoleApprover)
+		f.send(tea.WindowSizeMsg{Width: size[0], Height: size[1]})
+		var b strings.Builder
+		for i := 1; i <= 45; i++ {
+			fmt.Fprintf(&b, "draft line %02d\n", i)
+		}
+		b.WriteString("caret line")
+		f.m.comp.SetValue(b.String())
+		f.send(tea.WindowSizeMsg{Width: size[0], Height: size[1]})
+		f.checkFrame()
+		rows := strings.Split(f.screen(), "\n")
+		top, bottom := -1, -1
+		for i, r := range rows {
+			if strings.HasPrefix(r, "────") || strings.HasPrefix(r, "──") && strings.HasSuffix(r, "─") {
+				if top >= 0 && bottom < 0 && i > top+1 {
+					bottom = i
+				} else if top < 0 || bottom < 0 {
+					top = i
+				}
+			}
+		}
+		if top < 0 || bottom < 0 {
+			t.Fatalf("%v: composer rules not found:\n%s", size, f.screen())
+		}
+		capRows := max(3, size[1]/3)
+		if h := bottom - top - 1; h != capRows {
+			t.Fatalf("%v: composer is %d rows, want the cap %d:\n%s", size, h, capRows, f.screen())
+		}
+		if !strings.Contains(strings.Join(rows[top:bottom], "\n"), "caret line") {
+			t.Fatalf("%v: the caret row scrolled away:\n%s", size, f.screen())
+		}
+	}
+
+	f := newFixture(t, daemonlink.RoleApprover)
+	f.typeText("keep this draft")
+	f.key("f1")
+	if !strings.Contains(f.screen(), "General") {
+		t.Fatalf("help did not open:\n%s", f.screen())
+	}
+	f.key("esc")
+	f.key("ctrl+o")
+	f.key("ctrl+o")
+	if got := f.m.comp.Value(); got != "keep this draft" || !strings.Contains(f.screen(), "❯ keep this draft") {
+		t.Fatalf("draft after a dialog and transcript mode: %q\n%s", got, f.screen())
 	}
 }
