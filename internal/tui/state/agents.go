@@ -60,38 +60,38 @@ type ChildRequest struct {
 
 // Subagent is one child session of the viewed session.
 type Subagent struct {
-	ChildID      string         `json:"child_session_id"`
-	CallID       string         `json:"call_id,omitempty"`
-	TurnID       string         `json:"turn_id,omitempty"` // parent turn
-	Name         string         `json:"name,omitempty"`
-	Description  string         `json:"description,omitempty"`
-	Type         string         `json:"subagent_type,omitempty"`
-	Model        string         `json:"model,omitempty"`
-	Background   bool           `json:"background,omitempty"`
-	Depth        int            `json:"depth,omitempty"`
-	Run          int            `json:"run,omitempty"`
-	Status       string         `json:"status"`
-	Prompt       string         `json:"-"`
-	ResultPrev   string         `json:"result_preview,omitempty"`
-	Error        string         `json:"error,omitempty"`
-	Usage        *TokenUsage    `json:"usage,omitempty"`
-	DurationMs   int64          `json:"duration_ms,omitempty"`
-	StartedAt    time.Time      `json:"-"`
-	EndedAt      time.Time      `json:"-"`
-	Activity     string         `json:"activity,omitempty"`
-	Tool         string         `json:"-"`
-	Tokens       int64          `json:"-"` // from subagent.progress (0 = unknown)
-	Progress     time.Time      `json:"-"` // last progress (local receive time)
-	Descendants  int            `json:"-"` // live descendants (session.tree)
-	Queued       int            `json:"-"` // undelivered messages to the child
-	Unread       bool           `json:"-"` // a message from the child arrived since it was viewed
-	StoppedBy    string         `json:"-"`
-	Attention    []ChildRequest `json:"-"` // open requests (state requested)
-	ToolCalls    []string       `json:"-"` // recent tools from progress (newest last)
+	ChildID     string         `json:"child_session_id"`
+	CallID      string         `json:"call_id,omitempty"`
+	TurnID      string         `json:"turn_id,omitempty"` // parent turn
+	Name        string         `json:"name,omitempty"`
+	Description string         `json:"description,omitempty"`
+	Type        string         `json:"subagent_type,omitempty"`
+	Model       string         `json:"model,omitempty"`
+	Background  bool           `json:"background,omitempty"`
+	Depth       int            `json:"depth,omitempty"`
+	Run         int            `json:"run,omitempty"`
+	Status      string         `json:"status"`
+	Prompt      string         `json:"-"`
+	ResultPrev  string         `json:"result_preview,omitempty"`
+	Error       string         `json:"error,omitempty"`
+	Usage       *TokenUsage    `json:"usage,omitempty"`
+	DurationMs  int64          `json:"duration_ms,omitempty"`
+	StartedAt   time.Time      `json:"-"`
+	EndedAt     time.Time      `json:"-"`
+	Activity    string         `json:"activity,omitempty"`
+	Tool        string         `json:"-"`
+	Tokens      int64          `json:"-"` // from subagent.progress (0 = unknown)
+	Progress    time.Time      `json:"-"` // last progress (local receive time)
+	Descendants int            `json:"-"` // live descendants (session.tree)
+	Queued      int            `json:"-"` // undelivered messages to the child
+	Unread      bool           `json:"-"` // a message from the child arrived since it was viewed
+	StoppedBy   string         `json:"-"`
+	Attention   []ChildRequest `json:"-"` // open requests (state requested)
+	ToolCalls   []string       `json:"-"` // recent tools from progress (newest last)
 	// WaitingSince is set while the child's turn has ended but its run
 	// waits on background work it started (subagent.waiting, AGENT-11).
 	WaitingSince time.Time `json:"-"`
-	Rev          int64          `json:"-"`
+	Rev          int64     `json:"-"`
 	seenStartSeq int64
 }
 
