@@ -17,6 +17,18 @@ type Skill struct {
 	ArgumentHint string
 	AllowedTools []string
 	Model        string
+	// Effort is the reasoning effort while the skill is active ("" keeps
+	// the session's).
+	Effort string
+	// Fork is true for "context: fork": the skill runs in a subagent and
+	// only its result returns to the conversation. Agent names the
+	// subagent type ("" = general-purpose).
+	Fork  bool
+	Agent string
+	// Paths are glob patterns: when set, the model is offered the skill
+	// only once a file matching one of them is in play in the session.
+	// The user can always run it as /name.
+	Paths []string
 	// DisableModelInvocation hides the skill from the model's list (it
 	// stays invocable by the user as /name).
 	DisableModelInvocation bool
@@ -106,6 +118,9 @@ func DiscoverSkills(roots []Root) ([]Skill, []Problem) {
 				ArgumentHint:           fm.Get("argument-hint"),
 				AllowedTools:           fm.List("allowed-tools"),
 				Model:                  fm.Get("model"),
+				Effort:                 strings.ToLower(fm.Get("effort")),
+				Agent:                  fm.Get("agent"),
+				Paths:                  fm.List("paths"),
 				DisableModelInvocation: fm.Bool("disable-model-invocation", false),
 				UserInvocable:          fm.Bool("user-invocable", true),
 				Source:                 root.Source,
@@ -113,6 +128,13 @@ func DiscoverSkills(roots []Root) ([]Skill, []Problem) {
 				Path:                   p,
 				Dir:                    dir,
 				Body:                   body,
+			}
+			switch ctx := strings.ToLower(fm.Get("context")); ctx {
+			case "":
+			case "fork":
+				s.Fork = true
+			default:
+				problems = append(problems, Problem{Path: p, Message: fmt.Sprintf("context: %q is not supported (only \"fork\"); the skill runs inline", ctx)})
 			}
 			if s.Description == "" {
 				s.Description = firstLine(body)
@@ -129,10 +151,33 @@ func DiscoverSkills(roots []Root) ([]Skill, []Problem) {
 // SkillPrompt is the text given to the model when a skill is loaded,
 // either by the skill tool or by "/name" invocation.
 func SkillPrompt(s Skill, arguments string) string {
-	var b strings.Builder
-	fmt.Fprintf(&b, "Skill: %s\nBase directory for this skill: %s\n\n", s.Name, s.Dir)
-	b.WriteString(RenderTemplate(s.Body, arguments))
-	return b.String()
+	out, _ := SkillPromptWith(s, arguments, nil)
+	return out
+}
+
+// SkillPromptWith is SkillPrompt with the skill's shell expansions run
+// by run (see Render).
+func SkillPromptWith(s Skill, arguments string, run ShellFunc) (string, error) {
+	body, err := Render(s.Body, arguments, run)
+	if err != nil {
+		return "", err
+	}
+	return fmt.Sprintf("Skill: %s\nBase directory for this skill: %s\n\n", s.Name, s.Dir) + body, nil
+}
+
+// MatchesPath reports whether a workspace-relative path (slashes)
+// activates the skill: it has no paths, or one of its globs matches.
+// match is the glob matcher ("**" spans directories).
+func (s Skill) MatchesPath(rel string, match func(pattern, name string) bool) bool {
+	if len(s.Paths) == 0 {
+		return true
+	}
+	for _, g := range s.Paths {
+		if match(strings.TrimPrefix(g, "./"), rel) {
+			return true
+		}
+	}
+	return false
 }
 
 // SkillIndex renders the system-prompt section listing the skills the

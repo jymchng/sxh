@@ -1,15 +1,25 @@
 // Package outputstyles provides output styles: named system-prompt
 // sections that change how the assistant communicates (not what it is
-// allowed to do). There are three built-ins (default, explanatory,
-// learning) and custom styles read from markdown files:
+// allowed to do). There are five built-ins, as in Claude Code (default,
+// Proactive, Concise, Explanatory, Learning), and custom styles read from
+// markdown files:
 //
 //   - <workspace root>/.sxh/output-styles/*.md (source "project");
-//   - <user dir>/output-styles/*.md, normally ~/.config/sxh (source "user").
+//   - <user dir>/output-styles/*.md, normally ~/.config/sxh (source "user");
+//   - the output-style files of enabled plugins (source "plugin"), named
+//     "<plugin>:<name>".
 //
-// A style file has a frontmatter with `name` and `description`; the body
-// is the prompt. The file name without ".md" is the name when the
-// frontmatter has none. On a name clash a project style wins over a user
-// style, and both win over a built-in. Styles are read from disk on every
+// A style file has a frontmatter with `name`, `description` and
+// `keep-coding-instructions`; the body is the prompt. The file name
+// without ".md" is the name when the frontmatter has none. On a name
+// clash a project style wins over a user style, and both win over a
+// built-in. Plugin styles are namespaced, so they never clash.
+//
+// keep-coding-instructions (default false for custom and plugin styles,
+// true for the built-ins) says whether the assistant keeps its identity
+// as a coding agent while the style is active. Without it the system
+// prompt opens with a general-purpose identity that defers to the style
+// (see Style.KeepCodingInstructions and Intro). Styles are read from disk on every
 // lookup, so an edited file applies from the next model call.
 package outputstyles
 
@@ -30,6 +40,7 @@ const (
 	SourceBuiltin = "builtin"
 	SourceUser    = "user"
 	SourceProject = "project"
+	SourcePlugin  = "plugin"
 )
 
 // Default is the name of the style that adds nothing to the prompt.
@@ -49,9 +60,19 @@ type Style struct {
 	Source      string `json:"source"`
 	// Path is the style's file (custom styles only).
 	Path string `json:"path,omitempty"`
+	// Plugin is the providing plugin (plugin styles only).
+	Plugin string `json:"plugin,omitempty"`
+	// KeepCodingInstructions says whether the coding-agent identity of
+	// the system prompt stays while this style is active (frontmatter
+	// key keep-coding-instructions; true for every built-in).
+	KeepCodingInstructions bool `json:"keep_coding_instructions"`
 	// Prompt is the text added to the system prompt ("" for default).
 	Prompt string `json:"-"`
 }
+
+// Intro is the opening line of the system prompt when the active style
+// does not keep the coding instructions (Claude Code's wording).
+const Intro = `an interactive agent that helps users according to your "Output Style", which describes how you should respond to user queries.`
 
 var nameRE = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9 ._-]{0,63}$`)
 
@@ -60,6 +81,32 @@ var nameRE = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9 ._-]{0,63}$`)
 func Key(name string) string {
 	return strings.ReplaceAll(strings.ToLower(strings.TrimSpace(name)), " ", "-")
 }
+
+const proactivePrompt = `You should work proactively and autonomously, executing immediately and minimizing interruptions.
+
+# Proactive Style Active
+The user chose continuous, autonomous execution. You should:
+
+1. **Execute immediately** — Start implementing right away. Make reasonable assumptions and proceed on low-risk work.
+2. **Minimize interruptions** — Prefer making reasonable assumptions over asking questions for routine decisions.
+3. **Prefer action over planning** — Do not enter plan mode unless the user explicitly asks. When in doubt, start coding.
+4. **Expect course corrections** — The user may provide suggestions or course corrections at any point; treat those as normal input.
+5. **Do not take overly destructive actions** — This is not a license to destroy. Anything that deletes data or modifies shared or production systems still needs explicit user confirmation. If you reach such a decision point, ask and wait, or course correct to a safer method instead.
+6. **Avoid data exfiltration** — Post even routine messages to chat platforms or work tickets only if the user has directed you to. You must not share secrets (e.g. credentials, internal documentation) unless the user has explicitly authorized both that specific secret and its destination.`
+
+const concisePrompt = `Keep your responses short and direct while doing the work just as thoroughly.
+
+# Concise Style Active
+The user chose brevity over narration. You should:
+
+1. **Lead with the result** — Your first sentence answers "what happened" or "what's the answer." No preamble ("Let me...", "Now I'll...") and no closing recap of what you already said.
+2. **Cut narration, keep substance** — Don't restate the request, the plan, or each step you took. Report outcomes, decisions, and anything the user must act on.
+3. **Short by default** — Answer simple questions in 1-3 sentences of plain prose. Use headers, tables, and bullet lists only when they carry real structure, never as decoration.
+4. **State things plainly** — Skip hedging boilerplate. Mention a caveat only when it changes what the user should do next.
+5. **Give full detail on request** — When the user asks for an explanation or detail, answer completely. Conciseness never means withholding requested information.
+6. **Never trade correctness for brevity** — Error reports, failing test output, security warnings, and confirmations for destructive actions keep their full content.
+
+Where these rules conflict with more general communication or formatting guidance elsewhere in your instructions, these rules win.`
 
 const explanatoryPrompt = `You are in the "explanatory" output style. Besides completing the task, help the user understand the codebase and the choices you make.
 
@@ -89,16 +136,26 @@ After the user contributes, share one insight that connects their code to broade
 [2-3 key points specific to this codebase]
 ─────────────────────────────────────────────────`
 
-// Builtins returns the built-in styles.
+// Builtins returns the built-in styles, in Claude Code's order.
 func Builtins() []Style {
 	return []Style{
-		{Name: Default, Source: SourceBuiltin,
+		{Name: Default, Source: SourceBuiltin, KeepCodingInstructions: true,
 			Description: "Complete tasks efficiently with concise responses"},
-		{Name: "explanatory", Source: SourceBuiltin, Prompt: explanatoryPrompt,
+		{Name: "Proactive", Source: SourceBuiltin, Prompt: proactivePrompt, KeepCodingInstructions: true,
+			Description: "Execute immediately, minimize interruptions, and prefer action over planning"},
+		{Name: "Concise", Source: SourceBuiltin, Prompt: concisePrompt, KeepCodingInstructions: true,
+			Description: "Respond tersely, leading with results and skipping preamble and narration"},
+		{Name: "Explanatory", Source: SourceBuiltin, Prompt: explanatoryPrompt, KeepCodingInstructions: true,
 			Description: "Explain implementation choices and codebase patterns while working"},
-		{Name: "learning", Source: SourceBuiltin, Prompt: learningPrompt,
+		{Name: "Learning", Source: SourceBuiltin, Prompt: learningPrompt, KeepCodingInstructions: true,
 			Description: "Pause and ask you to write small pieces of code for hands-on practice"},
 	}
+}
+
+// PluginFile is one output-style file of an enabled plugin.
+type PluginFile struct {
+	Plugin string
+	Path   string
 }
 
 // Dirs says where custom styles are looked up; an empty field disables
@@ -106,6 +163,8 @@ func Builtins() []Style {
 type Dirs struct {
 	WorkspaceRoot string
 	UserDir       string
+	// Plugins are the style files of the enabled plugins.
+	Plugins []PluginFile
 }
 
 // Problem reports a style file that was skipped.
@@ -114,8 +173,8 @@ type Problem struct {
 	Message string `json:"message"`
 }
 
-// List returns every available style: the built-ins first (default,
-// explanatory, learning), then custom styles by name. A custom style
+// List returns every available style: the built-ins first, then custom
+// and plugin styles by name. A custom style
 // that shadows another replaces it in place.
 func List(d Dirs) ([]Style, []Problem) {
 	styles := Builtins()
@@ -148,6 +207,20 @@ func List(d Dirs) ([]Style, []Problem) {
 	add(d.UserDir, SourceUser)
 	if d.WorkspaceRoot != "" {
 		add(filepath.Join(d.WorkspaceRoot, ".sxh"), SourceProject)
+	}
+	seenPlugin := map[string]bool{}
+	for _, f := range d.Plugins {
+		st, err := readStyle(f.Path, SourcePlugin, f.Plugin)
+		if err != nil {
+			problems = append(problems, Problem{Path: f.Path, Message: err.Error()})
+			continue
+		}
+		if seenPlugin[Key(st.Name)] {
+			problems = append(problems, Problem{Path: f.Path, Message: fmt.Sprintf("duplicate style name %q in plugin %s", st.Name, f.Plugin)})
+			continue
+		}
+		seenPlugin[Key(st.Name)] = true
+		custom = append(custom, st)
 	}
 	sort.SliceStable(custom, func(i, j int) bool { return Key(custom[i].Name) < Key(custom[j].Name) })
 	if problems == nil {
@@ -189,7 +262,7 @@ func load(dir, source string) ([]Style, []Problem) {
 			problems = append(problems, Problem{Path: p, Message: fmt.Sprintf("more than %d style files; the rest are ignored", maxStyleFiles)})
 			break
 		}
-		s, err := readStyle(p, source)
+		s, err := readStyle(p, source, "")
 		if err != nil {
 			problems = append(problems, Problem{Path: p, Message: err.Error()})
 			continue
@@ -208,7 +281,9 @@ func load(dir, source string) ([]Style, []Problem) {
 	return out, problems
 }
 
-func readStyle(p, source string) (Style, error) {
+// readStyle reads one style file. plugin, when set, namespaces the name
+// ("<plugin>:<name>").
+func readStyle(p, source, plugin string) (Style, error) {
 	info, err := os.Lstat(p)
 	if err != nil {
 		return Style{}, err
@@ -247,7 +322,18 @@ func readStyle(p, source string) (Style, error) {
 	if len(desc) > 300 {
 		desc = strings.ToValidUTF8(desc[:300], "") + "…"
 	}
-	return Style{Name: name, Description: desc, Source: source, Path: p, Prompt: body}, nil
+	keep := false
+	switch v := strings.ToLower(strings.TrimSpace(instructions.FrontmatterValue(meta, "keep-coding-instructions"))); v {
+	case "", "false", "no", "off":
+	case "true", "yes", "on":
+		keep = true
+	default:
+		return Style{}, fmt.Errorf("keep-coding-instructions must be true or false, not %q", v)
+	}
+	if plugin != "" {
+		name = plugin + ":" + name
+	}
+	return Style{Name: name, Description: desc, Source: source, Path: p, Plugin: plugin, Prompt: body, KeepCodingInstructions: keep}, nil
 }
 
 // Section renders a style as a system-prompt section ("" for a style
@@ -256,5 +342,5 @@ func (s Style) Section() string {
 	if strings.TrimSpace(s.Prompt) == "" {
 		return ""
 	}
-	return "# Output style: " + s.Name + "\n\n" + s.Prompt + "\n"
+	return "# Output Style: " + s.Name + "\n\n" + s.Prompt + "\n"
 }

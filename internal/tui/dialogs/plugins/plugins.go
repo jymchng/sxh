@@ -94,6 +94,32 @@ type Plugin struct {
 	Status        string `json:"status"`
 	EnabledDigest string `json:"enabled_digest"`
 	Problems      Texts  `json:"problems"`
+	// Policy is "allowed" or "blocked" under a managed plugin policy.
+	Policy       string `json:"policy"`
+	PolicyReason string `json:"policy_reason"`
+}
+
+// Policy is the managed plugin policy of plugin.list (EXT-14).
+type Policy struct {
+	Source    string   `json:"source"`
+	AllowList bool     `json:"allow_list"`
+	Allowed   []string `json:"allowed"`
+	Blocked   []string `json:"blocked"`
+	Error     string   `json:"error"`
+}
+
+// summary words the policy for the list's notes.
+func (p Policy) summary() string {
+	src := kit.Clean(p.Source)
+	switch {
+	case p.Error != "":
+		return "Managed plugin policy " + src + " cannot be read (" + kit.Clean(p.Error) + "): no plugin can be enabled until an administrator fixes it."
+	case p.AllowList && len(p.Allowed) == 0:
+		return "Managed plugin policy (" + src + "): no plugin may be enabled."
+	case p.AllowList:
+		return "Managed plugin policy (" + src + "): only " + kit.Clean(strings.Join(p.Allowed, ", ")) + " may be enabled."
+	}
+	return "Managed plugin policy (" + src + "): " + kit.Clean(strings.Join(p.Blocked, ", ")) + " may not be enabled."
 }
 
 // List is the plugin.list result.
@@ -101,6 +127,7 @@ type List struct {
 	kit.State
 	Plugins  []Plugin      `json:"plugins"`
 	Problems []kit.Problem `json:"problems"`
+	Policy   *Policy       `json:"policy"`
 }
 
 // Validation is the plugin.validate result.
@@ -289,6 +316,9 @@ func (d *Dialog) find(k string) (Plugin, bool) {
 
 func status(env dialogs.Env, p Plugin) (string, theme.Token, string) {
 	g := env.Glyphs
+	if p.Policy == "blocked" {
+		return g.Cross, theme.Error, "blocked by managed policy"
+	}
 	switch p.Status {
 	case "enabled":
 		return g.Check, theme.Success, "enabled"
@@ -339,7 +369,11 @@ func (d *Dialog) notes(env dialogs.Env, w int) []string {
 	if len(d.list.Plugins) == 0 {
 		empty = "No plugins found. Put a plugin directory under plugins/ in the user extension directory or under .sxh/plugins/ in the workspace; check one with /plugin validate <path>. sxh-daemon installs nothing from the network."
 	}
-	return kit.StateNotes(env, w, d.list.State, "project plugins", empty)
+	notes := kit.StateNotes(env, w, d.list.State, "project plugins", empty)
+	if d.list.Policy != nil {
+		notes = append(notes, kit.Para(env, d.list.Policy.summary(), w, 2, theme.Warning)...)
+	}
+	return notes
 }
 
 func (d *Dialog) detail(env dialogs.Env, w int, k string) (kit.Doc, bool) {
@@ -380,14 +414,16 @@ func (d *Dialog) detail(env dialogs.Env, w int, k string) (kit.Doc, bool) {
 	if p.Status == "changed" {
 		head = append(head, kit.Para(env, "The files changed since this plugin was enabled, so sxh-daemon does not load it. Review it and enable it again.", w, 2, theme.Warning)...)
 	}
+	if p.Policy == "blocked" {
+		head = append(head, kit.Para(env, "Blocked by your administrator: "+p.PolicyReason+". sxh-daemon does not load it and refuses to enable it.", w, 2, theme.Error)...)
+	}
 	doc := kit.Doc{Title: p.title(), Head: head}
-	switch p.Status {
-	case "enabled":
+	switch {
+	case p.Policy == "blocked" && (p.Status == "blocked" || p.Status == "changed"):
 		doc.Actions = []dialogs.Option{{Label: "Disable plugin", Value: "disable"}}
-	case "changed":
-		doc.Actions = []dialogs.Option{{Label: "Review and enable again", Value: "review"}, {Label: "Disable plugin", Value: "disable"}}
+	case p.Policy == "blocked":
 	default:
-		doc.Actions = []dialogs.Option{{Label: "Review and enable", Value: "review"}}
+		doc.Actions = statusActions(p.Status)
 	}
 	doc.Actions = append(doc.Actions, kit.Back("Back to the plugin list"))
 	doc.Tail = p.review(env, w)
@@ -396,6 +432,19 @@ func (d *Dialog) detail(env dialogs.Env, w int, k string) (kit.Doc, bool) {
 		doc.Tail = append(doc.Tail, texts(env, w, theme.Warning, p.Problems)...)
 	}
 	return doc, true
+}
+
+func statusActions(status string) []dialogs.Option {
+	doc := kit.Doc{}
+	switch status {
+	case "enabled":
+		doc.Actions = []dialogs.Option{{Label: "Disable plugin", Value: "disable"}}
+	case "changed":
+		doc.Actions = []dialogs.Option{{Label: "Review and enable again", Value: "review"}, {Label: "Disable plugin", Value: "disable"}}
+	default:
+		doc.Actions = []dialogs.Option{{Label: "Review and enable", Value: "review"}}
+	}
+	return doc.Actions
 }
 
 // trustPrompt is the review before enabling (EXT-14): everything the
@@ -424,6 +473,9 @@ func (d *Dialog) choose(k string, o dialogs.Option) tea.Cmd {
 	}
 	switch o.Value {
 	case "review":
+		if p.Policy == "blocked" {
+			return nil
+		}
 		d.Review(p)
 	case "cancel":
 		d.Open(k)
