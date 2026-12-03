@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 
+	tea "charm.land/bubbletea/v2"
+
 	"github.com/sxh-io/sxh/internal/config"
 	"github.com/sxh-io/sxh/internal/providers/fake"
 
@@ -25,6 +27,7 @@ var tui4Gates = map[daemonlink.Gate][]string{
 	daemonlink.GateModelSwitch:      {"model.list"},
 	daemonlink.GateEffort:           {"session.configure"},
 	daemonlink.GateTurnEffort:       {"turn.submit"},
+	daemonlink.GateSettings:         {"settings.get"},
 	daemonlink.GateSessionConfigure: {"session.configure"},
 	daemonlink.GateUsage:            {"session.usage"},
 	daemonlink.GateRuntimeUsage:     {"runtime.usage"},
@@ -215,5 +218,23 @@ func TestDaemonUltrathinkNeedsAnEffortModel(t *testing.T) {
 	f.rpc("turn.list", nil, &r)
 	if len(r.Turns) != 1 || r.Turns[0].Metadata["effort"] != "" {
 		t.Fatalf("turns %+v, want one turn without a per-turn effort", r.Turns)
+	}
+}
+
+// /status against sxhd: Claude Code's rows, the setting sources from
+// settings.get, and no Features row for what sxhd serves.
+func TestDaemonStatus(t *testing.T) {
+	f := newDaemonFixture(t, nil, nil)
+	f.send(tea.WindowSizeMsg{Width: 140, Height: 60})
+	f.command("/status")
+	f.wait("the Status tab", func() bool { return strings.Contains(f.screen(), "Daemon:") })
+	scr := f.screen()
+	for _, want := range []string{"Version:", "Session name:", "Session ID:", "cwd:", "Model:", "Attached as:"} {
+		if !strings.Contains(scr, want) {
+			t.Errorf("no %q:\n%s", want, scr)
+		}
+	}
+	if s := f.m.unavailableFeatures(); s != "" {
+		t.Errorf("sxhd lacks features in the Status tab: %s", s)
 	}
 }
