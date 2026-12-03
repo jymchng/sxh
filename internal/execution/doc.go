@@ -7,7 +7,9 @@
 // In the sxh architecture this is the lowest layer of the execution plane:
 // the shell tool of [github.com/sxh-io/sxh/internal/tools/builtin]
 // (execute_shell) is its caller, running inside an embedded worker (see
-// internal/workers). The package knows nothing about sessions, permissions
+// internal/workers). Which shell runs a command, its snapshot and its
+// working directory are decided above this package, in internal/shellenv:
+// callers hand [Run] a ready argument vector. The package knows nothing about sessions, permissions
 // or events; the tool executor gates and audits the call before it gets
 // here.
 //

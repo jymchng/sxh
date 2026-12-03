@@ -1,0 +1,65 @@
+package config
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+func TestShellToolsDefaultsAndValidation(t *testing.T) {
+	c := Default()
+	if c.Tools.ShellTimeout.D() != 2*time.Minute || c.Tools.MaxTimeout() != 10*time.Minute ||
+		c.Tools.SnapshotTimeout() != 10*time.Second || c.Tools.SnapshotTTL() != 24*time.Hour ||
+		c.Tools.OutputLimit() != 30000 || c.Tools.ShellSnapshot != nil {
+		t.Fatalf("defaults: %+v", c.Tools)
+	}
+	if err := c.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	// The maximum never falls below the default timeout.
+	c.Tools.ShellTimeout = Duration(15 * time.Minute)
+	if c.Tools.MaxTimeout() != 15*time.Minute {
+		t.Fatalf("MaxTimeout = %s", c.Tools.MaxTimeout())
+	}
+	bad := map[string]func(*Config){
+		"shell_max_timeout":      func(c *Config) { c.Tools.ShellMaxTimeout = Duration(time.Second) },
+		"shell_snapshot_timeout": func(c *Config) { c.Tools.ShellSnapshotTimeout = Duration(-time.Second) },
+		"shell_output_limit":     func(c *Config) { c.Tools.ShellOutputLimit = -1 },
+		"not an executable":      func(c *Config) { c.Tools.Shell = "/nonexistent/shell" },
+		"LD_PRELOAD":             func(c *Config) { c.Tools.ShellEnvAllow = []string{"LD_PRELOAD"} },
+		"not a variable name":    func(c *Config) { c.Tools.ShellEnvAllow = []string{"A B"} },
+	}
+	for want, mutate := range bad {
+		c := Default()
+		mutate(&c)
+		if err := c.Validate(); err == nil || !strings.Contains(err.Error(), want) {
+			t.Fatalf("%s: %v", want, err)
+		}
+	}
+}
+
+func TestShellToolsFromFileAndEnv(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "sxh.json")
+	raw := `{"tools": {"shell_timeout": "90s", "shell_max_timeout": "5m", "shell": "/bin/sh", "shell_snapshot": false,
+		"shell_snapshot_timeout": "3s", "shell_snapshot_ttl": "1h", "shell_output_limit": 5000, "shell_env_allow": ["MY_VAR"]}}`
+	if err := os.WriteFile(path, []byte(raw), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	c, err := Load(path, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tl := c.Tools
+	if tl.ShellTimeout.D() != 90*time.Second || tl.MaxTimeout() != 5*time.Minute || tl.Shell != "/bin/sh" ||
+		tl.ShellSnapshot == nil || *tl.ShellSnapshot || tl.SnapshotTimeout() != 3*time.Second ||
+		tl.SnapshotTTL() != time.Hour || tl.OutputLimit() != 5000 || len(tl.ShellEnvAllow) != 1 || tl.MaxOutputBytes != 1<<20 {
+		t.Fatalf("loaded: %+v", tl)
+	}
+	t.Setenv("SXH_SHELL_MAX_TIMEOUT", "20m")
+	t.Setenv("SXH_SHELL_SNAPSHOT", "1")
+	if c, err = Load(path, nil); err != nil || c.Tools.MaxTimeout() != 20*time.Minute || !*c.Tools.ShellSnapshot {
+		t.Fatalf("env overrides: %+v %v", c.Tools, err)
+	}
+}
