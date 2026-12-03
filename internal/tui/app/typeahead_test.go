@@ -120,4 +120,16 @@ func TestTypeAheadEndsOnSubmit(t *testing.T) {
 	if n := len(f.link.CallsTo("permission.decide")); n != 1 || !f.m.comp.Empty() {
 		t.Fatalf("digit after submit: decisions %d, draft %q", n, f.m.comp.Value())
 	}
+
+	// Enter (the preselected Yes) right after a submit answers too: the
+	// submit Enter goes through the submit action, not the composer.
+	g := newFixture(t, daemonlink.RoleApprover)
+	g.typeText("list the files")
+	g.key("enter")
+	g.advance(200 * time.Millisecond) // the turn asks at once (runningTurn would move the clock 12 s)
+	raisePrompt(g)
+	g.key("enter")
+	if n := len(g.link.CallsTo("permission.decide")); n != 1 {
+		t.Fatalf("Enter after submit: decisions %d, toast %q", n, g.toastText())
+	}
 }

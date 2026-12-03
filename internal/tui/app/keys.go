@@ -97,6 +97,9 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) tea.Cmd {
 		return nil
 	}
 
+	if msg.String() == "enter" {
+		m.noteTyped(msg) // a submit ends type-ahead before the submit action runs
+	}
 	if cmd, ok := m.runKeyHooks(msg, res.Action); ok {
 		return cmd
 	}
