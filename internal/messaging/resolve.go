@@ -202,6 +202,23 @@ func TargetKeyword(to string) string {
 // allow-listed peers), without the sender itself.
 func Resolve(to, selfID string, candidates []Candidate) (Candidate, error) {
 	to = strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(to), "@"))
+	// "name [ref]" (as list_agents prints colliding names) narrows the
+	// candidates to the session whose short ref matches.
+	if name, ref, ok := splitRef(to); ok {
+		var narrowed []Candidate
+		for _, c := range candidates {
+			if strings.EqualFold(Ref(c.SessionID), ref) {
+				narrowed = append(narrowed, c)
+			}
+		}
+		if len(narrowed) == 0 {
+			return Candidate{}, Refuse(ReasonUnknownTarget, "no session with ref [%s]%s", ref, known(candidates))
+		}
+		to, candidates = strings.TrimPrefix(name, "@"), narrowed
+		if len(narrowed) == 1 && to == "" {
+			return narrowed[0], nil
+		}
+	}
 	if to == "" {
 		return Candidate{}, Refuse(ReasonUnknownTarget, "`to` is required")
 	}
@@ -248,10 +265,38 @@ func Resolve(to, selfID string, candidates []Candidate) (Candidate, error) {
 		for _, m := range matches {
 			parts = append(parts, describe(m))
 		}
-		return Candidate{}, Refuse(ReasonAmbiguousTarget, "%d sessions %s %q: %s; use the session id",
+		return Candidate{}, Refuse(ReasonAmbiguousTarget, "%d sessions %s %q: %s; use the session id or \"name [ref]\"",
 			len(matches), step.what, to, strings.Join(parts, "; "))
 	}
-	return Candidate{}, Refuse(ReasonUnknownTarget, "no session %q in this session's tree or peer list%s", to, known(candidates))
+	return Candidate{}, Refuse(ReasonUnknownTarget, "no live session %q%s", to, known(candidates))
+}
+
+// RefLen is the length of a session's short ref.
+const RefLen = 6
+
+// Ref is the short ref of a session id: its last RefLen characters
+// (list_agents appends " [ref]" to names that collide).
+func Ref(sessionID string) string {
+	if len(sessionID) <= RefLen {
+		return sessionID
+	}
+	return sessionID[len(sessionID)-RefLen:]
+}
+
+// splitRef splits "name [ref]" (or "[ref]" alone).
+func splitRef(to string) (name, ref string, ok bool) {
+	if !strings.HasSuffix(to, "]") {
+		return "", "", false
+	}
+	i := strings.LastIndex(to, "[")
+	if i < 0 {
+		return "", "", false
+	}
+	ref = strings.TrimSpace(to[i+1 : len(to)-1])
+	if ref == "" || strings.ContainsAny(ref, " []") {
+		return "", "", false
+	}
+	return strings.TrimSpace(to[:i]), ref, true
 }
 
 // describe is one candidate of an ambiguous_target refusal.
@@ -261,6 +306,7 @@ func describe(c Candidate) string {
 	if c.Handle != "" {
 		b.WriteString(" @" + c.Handle)
 	}
+	b.WriteString(" [" + Ref(c.SessionID) + "]")
 	if c.Name != "" {
 		fmt.Fprintf(&b, " %q", c.Name)
 	}

@@ -15,9 +15,9 @@ func TestFrameEnvelope(t *testing.T) {
 	if got != want {
 		t.Fatalf("frame:\n%s\nwant:\n%s", got, want)
 	}
-	// A client relay has no sender session; the relation defaults to peer.
+	// Without a relation the frame says "other" (an unrelated session).
 	got = Frame(Envelope{MessageID: "msg_2", Body: "hi"})
-	if strings.Contains(got, "from_session") || !strings.Contains(got, `relation="peer"`) {
+	if strings.Contains(got, "from_session") || !strings.Contains(got, `relation="other"`) {
 		t.Fatalf("relay frame: %s", got)
 	}
 }

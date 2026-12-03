@@ -346,6 +346,7 @@ type Peer struct {
 	SessionID      string    `json:"session_id"`
 	Name           string    `json:"name"`
 	Handle         string    `json:"handle,omitempty"`
+	Ref            string    `json:"ref,omitempty"` // short ref when the handle or title collides
 	Workspace      string    `json:"workspace"`
 	Relation       string    `json:"relation"`
 	Kind           string    `json:"kind"`
@@ -362,9 +363,10 @@ type Peers struct {
 	Children []Peer `json:"children"`
 	Tree     []Peer `json:"tree"`
 	Siblings []Peer `json:"siblings"`
-	Peers    []Peer `json:"peers"`
-	// Sessions is filled for scope "all": live sessions outside the
-	// send_message tool's reach.
+	// Peers are the other live sessions (relation "other").
+	Peers []Peer `json:"peers"`
+	// Sessions is kept for older daemons (scope "all"); it is empty now
+	// that every live session is addressable.
 	Sessions []Peer `json:"sessions,omitempty"`
 }
 

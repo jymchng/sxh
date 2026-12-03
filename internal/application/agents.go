@@ -53,9 +53,11 @@ const ConfigAgentDisallowedTools = "agent_disallowed_tools"
 // its definition's `memory:` key at spawn (daemon-managed, MEM-07).
 const ConfigAgentMemory = "agent_memory"
 
-// ConfigMessagePeers is the session config key listing the sessions
-// outside its tree that the session's send_message tool may address
-// (comma-separated ids; settable through session.configure).
+// ConfigMessagePeers is the deprecated session config key that listed
+// the sessions outside its tree that the session's send_message tool
+// could address. Every live session is addressable now (owner decision
+// D13, Claude Code parity); the key is still validated and stored but
+// has no effect.
 const ConfigMessagePeers = "message_peers"
 
 // Stop origins recorded on a subagent run (subagent_runs.stopped_by).

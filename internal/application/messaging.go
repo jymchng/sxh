@@ -643,12 +643,15 @@ func (m *AgentsModule) relationOf(ctx context.Context, from, to *session.Session
 	case m.rootOf(ctx, from.ID) == m.rootOf(ctx, to.ID):
 		return messaging.RelationTree
 	}
-	return messaging.RelationPeer
+	return messaging.RelationOther
 }
 
 // addressable lists the sessions a session's send_message tool can
-// address: its session tree (root and every subagent descendant) plus
-// the allow-listed peers, without itself. Relation is the candidate as
+// address: every live (not archived) session of the daemon but itself.
+// Its session tree (root and every subagent descendant) comes first,
+// then the other sessions (relation "other") by most recent activity.
+// No session is gated (owner decision D13; Claude Code's cross-session
+// messaging reaches every local session). Relation is the candidate as
 // seen by the sender.
 func (m *AgentsModule) addressable(ctx context.Context, from *session.Session) ([]messaging.Candidate, error) {
 	root := m.rootOf(ctx, from.ID)
@@ -679,16 +682,16 @@ func (m *AgentsModule) addressable(ctx context.Context, from *session.Session) (
 		}
 		out = append(out, candidateOf(s, rel))
 	}
-	for _, id := range splitIDs(from.Config[ConfigMessagePeers]) {
-		if seen[id] {
+	all, err := m.s.repos.Sessions.ListFilteredTx(ctx, m.s.db.SQL(), sqlite.SessionFilter{})
+	if err != nil {
+		return nil, err
+	}
+	for _, s := range all {
+		if seen[s.ID] || s.Status == session.Archived {
 			continue
 		}
-		s, err := m.s.SessionGet(ctx, id)
-		if err != nil || s.Status == session.Archived {
-			continue
-		}
-		seen[id] = true
-		out = append(out, candidateOf(s, messaging.RelationPeer))
+		seen[s.ID] = true
+		out = append(out, candidateOf(s, messaging.RelationOther))
 	}
 	return out, nil
 }
@@ -698,8 +701,8 @@ func candidateOf(s *session.Session, rel string) messaging.Candidate {
 		Workspace: s.WorkspacePath, State: strings.ToLower(s.Status.String())}
 }
 
-// Addressable reports whether toID is in fromID's tree or message_peers,
-// i.e. whether fromID's send_message tool could address it.
+// Addressable reports whether fromID's send_message tool could address
+// toID: any live session but itself.
 func (m *AgentsModule) Addressable(ctx context.Context, fromID, toID string) (bool, error) {
 	from, err := m.s.SessionGet(ctx, fromID)
 	if err != nil {
@@ -829,16 +832,26 @@ func (m *AgentsModule) listFromTool(ctx context.Context) (tools.Result, error) {
 		return tools.Result{}, err
 	}
 	var b strings.Builder
+	now := time.Now()
 	line := func(e Peer) {
-		name := messaging.CleanLabel(e.Name)
+		name := e.Handle
 		if name == "" {
-			name = "(unnamed)"
+			name = e.SessionID
 		}
-		fmt.Fprintf(&b, "- %s", e.SessionID)
-		if e.Handle != "" {
-			fmt.Fprintf(&b, " @%s", e.Handle)
+		b.WriteString("- @" + name)
+		if e.Ref != "" {
+			b.WriteString(" [" + e.Ref + "]")
 		}
-		fmt.Fprintf(&b, " %q, %s, %s", name, e.Relation, e.Status)
+		if title := messaging.CleanLabel(e.Name); title != "" && title != e.Handle {
+			fmt.Fprintf(&b, " %q", title)
+		}
+		fmt.Fprintf(&b, " (%s): %s, %s", e.SessionID, e.Relation, e.Status)
+		if e.Relation == messaging.RelationOther && e.Workspace != "" {
+			fmt.Fprintf(&b, ", workspace %s", e.Workspace)
+		}
+		if !e.LastActivityAt.IsZero() {
+			fmt.Fprintf(&b, ", last active %s", ago(now.Sub(e.LastActivityAt)))
+		}
 		if e.Description != "" {
 			fmt.Fprintf(&b, ", task: %s", messaging.Preview(e.Description))
 		}
@@ -847,26 +860,61 @@ func (m *AgentsModule) listFromTool(ctx context.Context) (tools.Result, error) {
 		}
 		b.WriteString("\n")
 	}
-	fmt.Fprintf(&b, "You are %s @%s %q. Sessions you can message (send_message to: session id, @handle, title, \"parent\", \"children\" or \"@reply\"):\n",
-		p.Self.SessionID, p.Self.Handle, messaging.CleanLabel(p.Self.Name))
+	fmt.Fprintf(&b, "You are @%s %q (%s). Sessions you can message: pass the name after @ as send_message `to` (with \" [ref]\" when shown), or a session id, \"parent\", \"children\" or \"@reply\":\n",
+		orStr(p.Self.Handle, p.Self.SessionID), messaging.CleanLabel(p.Self.Name), p.Self.SessionID)
 	n := 0
 	if p.Parent != nil {
 		line(*p.Parent)
 		n++
 	}
-	for _, list := range [][]Peer{p.Children, p.Tree, p.Peers} {
+	for _, list := range [][]Peer{p.Children, p.Tree} {
 		for _, e := range list {
 			line(e)
 			n++
 		}
 	}
+	if len(p.Peers) > 0 {
+		b.WriteString("Other sessions on this daemon (most recently active first):\n")
+		for i, e := range p.Peers {
+			if i == listAgentsOthersMax {
+				fmt.Fprintf(&b, "… %d more (address them by session id or name)\n", len(p.Peers)-i)
+				break
+			}
+			line(e)
+			n++
+		}
+	}
 	if n == 0 {
-		b.WriteString("(none: this session has no parent, subagents, tree members or allow-listed peers)\n")
+		b.WriteString("(none: no other live session on this daemon)\n")
 	}
 	data := map[string]any{}
 	raw, _ := json.Marshal(p)
 	_ = json.Unmarshal(raw, &data)
 	return tools.Result{Output: strings.TrimRight(b.String(), "\n"), Data: data}, nil
+}
+
+// listAgentsOthersMax bounds the unrelated sessions list_agents prints.
+const listAgentsOthersMax = 50
+
+func orStr(a, b string) string {
+	if a != "" {
+		return a
+	}
+	return b
+}
+
+// ago renders an age for list_agents ("just now", "4m ago", "3h ago",
+// "2d ago").
+func ago(d time.Duration) string {
+	switch {
+	case d < time.Minute:
+		return "just now"
+	case d < time.Hour:
+		return fmt.Sprintf("%dm ago", int(d/time.Minute))
+	case d < 48*time.Hour:
+		return fmt.Sprintf("%dh ago", int(d/time.Hour))
+	}
+	return fmt.Sprintf("%dd ago", int(d/(24*time.Hour)))
 }
 
 // ---- delivery ----
