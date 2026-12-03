@@ -183,7 +183,7 @@ func FromSchedules(list []*scheduler.Schedule) []*Schedule {
 type Goal struct {
 	SessionID     string    `json:"session_id"`
 	Condition     string    `json:"condition"`
-	MaxIterations int       `json:"max_iterations"`
+	MaxIterations uint64    `json:"max_iterations"` // 0 = no limit
 	Iterations    int       `json:"iterations"`
 	Evaluations   int       `json:"evaluations"`
 	SetBy         string    `json:"set_by,omitempty"`
