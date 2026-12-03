@@ -37,6 +37,19 @@ type ShellConfig struct {
 	// (promotable foreground runs, run_in_background). nil runs the
 	// command directly and offers no run_in_background.
 	Runner ShellRunner
+	// Sandbox, when Enabled, tells the model its commands run inside the
+	// command sandbox (the tool description explains the restrictions).
+	Sandbox ShellSandbox
+}
+
+// ShellSandbox describes the command sandbox to the model.
+type ShellSandbox struct {
+	Enabled bool
+	// AllowEscape offers the dangerously_disable_sandbox parameter.
+	AllowEscape bool
+	// Network describes what sandboxed commands reach ("no network
+	// access", "only these hosts: ...").
+	Network string
 }
 
 // DefaultShellConfig matches the documented daemon defaults.

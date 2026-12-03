@@ -97,6 +97,7 @@ session resolved from the params with at least the listed role.
 | `session.add_dir/remove_dir`, `session.shell`, `memory.put/delete/remember` | — | controller (`session_id`) |
 | `shell.status` ([shell](protocol/shell.md)) | — | — (read) |
 | `shell.snapshot.refresh` | controller | — |
+| `sandbox.status` ([sandbox](protocol/sandbox.md)) | — | — (read) |
 | `session.cwd.set` | — | controller (`session_id`) |
 | `session.env.set` | — | approver (`session_id`) |
 | `session.create` with `env` (the launch environment) | approver | — |
@@ -148,14 +149,14 @@ area: [workspace](protocol/workspace.md), [memory](protocol/memory.md),
 [extensions](protocol/extensions.md), [permissions](protocol/permissions.md),
 [interactions](protocol/interactions.md), [models and usage](protocol/models.md),
 [turns](protocol/turns.md), [history](protocol/history.md),
-[the local shell](protocol/shell.md), [processes and monitors](protocol/processes.md), [schedules and goals](protocol/schedules.md),
+[the local shell](protocol/shell.md), [the command sandbox](protocol/sandbox.md), [processes and monitors](protocol/processes.md), [schedules and goals](protocol/schedules.md),
 [agents and hub](protocol/agents.md), [messaging](protocol/messaging.md).
 
 ### runtime
 - `runtime.auth {token}` → `{role}` — upgrade the connection role (auth-enabled daemons)
 - `runtime.health {}` → `{status, version, uptime_ms, database}`
 - `runtime.status {}` → sessions by status, active turns, workers, outbox backlog, bus subscribers, providers, tools, policy
-- `runtime.capabilities {}` → `{protocol_version, version, methods[], transports[], roles[], permission_modes[], effort_levels[], features[]}` — `features` is the core list plus area-registered strings (`server.RegisterFeatures`); `transports` is `["unix"]`, plus `"http"` and `"ws"` only when `http.enabled` is set
+- `runtime.capabilities {}` → `{protocol_version, version, methods[], transports[], roles[], permission_modes[], effort_levels[], features[], sandbox}` — `features` is the core list plus area-registered strings (`server.RegisterFeatures`); `transports` is `["unix"]`, plus `"http"` and `"ws"` only when `http.enabled` is set; `sandbox` is `{enabled, available, probed, platform, backend, tested, missing[], errors[]}` ([sandbox](protocol/sandbox.md))
 - `runtime.shutdown {}` → `{shutting_down}` — the daemon stops as on SIGTERM
 
 ### session

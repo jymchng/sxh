@@ -379,6 +379,12 @@ func renderNotice(it *state.Item, c transcript.RenderCtx) ([]string, bool) {
 			return nil, true
 		}
 	}
+	if !t.FromUser() {
+		// Any other input the daemon delivered by itself is never a user
+		// prompt: one dim line.
+		head, _ := noticeBody(text)
+		return []string{bullet(c, theme.Subtle) + c.O.Theme.Render(theme.Subtle, term.TruncateWith(clean(head), c.W-2, c.O.Glyphs.Ellipsis))}, true
+	}
 	return nil, false
 }
 

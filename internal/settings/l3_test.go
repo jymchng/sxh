@@ -594,12 +594,18 @@ func TestL3UpdateAuthorizationAndRefusals(t *testing.T) {
 // defaultMode, model, env and disableBypassPermissionsMode reach the
 // session; explicit session configuration still wins.
 func TestL3DefaultsReachTheSession(t *testing.T) {
-	e := start(t, func(c *config.Config) { c.Permissions.AllowBypass = true })
+	e := start(t, func(c *config.Config) {
+		c.Permissions.AllowBypass = true
+		yes := true
+		p := c.Providers.Registry["fake"]
+		p.Models = append(p.Models, config.ModelConfig{ID: "settings-model", SupportsEffort: &yes}, config.ModelConfig{ID: "session-model", SupportsEffort: &yes})
+		c.Providers.Registry["fake"] = p
+	})
 	ctx := context.Background()
 	extra := t.TempDir()
 	put(t, filepath.Join(extra, "note.txt"), "outside-content")
 	put(t, e.user, `{
-  "model": "settings-model",
+  "model": "settings-model", "effortLevel": "high",
   "env": {"SXH_SETTINGS_PROBE": "from-settings"},
   "permissions": {"defaultMode": "acceptEdits", "allow": ["Bash(printenv:*)"], "deny": ["git_commit"],
     "additionalDirectories": ["`+extra+`"]}
@@ -624,6 +630,9 @@ func TestL3DefaultsReachTheSession(t *testing.T) {
 	if reqs[0].Model != "settings-model" {
 		t.Fatalf("model = %q, want the settings default", reqs[0].Model)
 	}
+	if reqs[0].Effort != "high" {
+		t.Fatalf("effort = %q, want the settings default (effortLevel)", reqs[0].Effort)
+	}
 
 	for _, td := range reqs[0].Tools {
 		if td.Name == "git_commit" {
@@ -635,7 +644,7 @@ func TestL3DefaultsReachTheSession(t *testing.T) {
 	}
 
 	// The session's own configuration wins over the settings defaults.
-	if _, err := c.SessionConfigure(ctx, sid, client.ConfigureOptions{Model: client.String("session-model"), PermissionMode: client.String(client.ModeDefault)}); err != nil {
+	if _, err := c.SessionConfigure(ctx, sid, client.ConfigureOptions{Model: client.String("session-model"), Effort: client.String("low"), PermissionMode: client.String(client.ModeDefault)}); err != nil {
 		t.Fatal(err)
 	}
 	e.d.Fake().SetSteps(say("ok"))
@@ -643,6 +652,9 @@ func TestL3DefaultsReachTheSession(t *testing.T) {
 	reqs = e.d.Fake().Requests()
 	if got := reqs[len(reqs)-1].Model; got != "session-model" {
 		t.Fatalf("model = %q, want the session's", got)
+	}
+	if got := reqs[len(reqs)-1].Effort; got != "low" {
+		t.Fatalf("effort = %q, want the session's", got)
 	}
 	if rules, _ = c.PermissionRules(ctx, sid); rules.Mode != client.ModeDefault || rules.ModeSource != "session" {
 		t.Fatalf("session mode: %+v", rules)

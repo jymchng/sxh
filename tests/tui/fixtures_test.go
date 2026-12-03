@@ -40,7 +40,7 @@ func TestScenarioScriptIsValidJSON(t *testing.T) {
 		}
 		seen[r.Name] = true
 	}
-	for _, name := range []string{"hello", "stream", "markdown", "shell", "deny", "plan", "interrupt", "resize", "unicode", "ansi", "long"} {
+	for _, name := range []string{"hello", "stream", "markdown", "shell", "deny", "plan", "interrupt", "resize", "unicode", "ansi", "long", "background"} {
 		if !seen[name] {
 			t.Errorf("rule %q used by the scenarios is missing", name)
 		}

@@ -189,6 +189,21 @@
           ]
         }
       ]
+    },
+    {
+      "name": "background",
+      "match": "^e2e background",
+      "steps": [
+        {
+          "text": ["Starting it in the background."],
+          "tool_calls": [
+            {"id": "call_bg", "name": "execute_shell", "args": {"command": "sleep 45", "run_in_background": true}}
+          ]
+        },
+        {
+          "text": ["Background-started-marker."]
+        }
+      ]
     }
   ],
   "on_exhausted": "echo"

@@ -17,7 +17,7 @@ import (
 func init() {
 	RegisterRoutes("shell", shellRoutes)
 	RegisterFeatures("shell_user", "shell_snapshot", "shell_cwd", "shell_call_timeout", "shell_description",
-		"shell_launch_env", "shell_output_file")
+		"shell_launch_env", "shell_output_file", "sandbox")
 }
 
 func shellRoutes(s *Server) []RouteSpec {
@@ -42,6 +42,19 @@ func shellRoutes(s *Server) []RouteSpec {
 					masked[k] = settings.RedactedValue
 				}
 				st.Env = masked
+			}
+			return st, nil
+		}},
+		{Method: methods.SandboxStatus, Handler: func(ctx context.Context, params json.RawMessage) (any, *jsonrpc.Error) {
+			var p struct {
+				SessionID string `json:"session_id"`
+			}
+			if rerr := DecodeParams(params, &p); rerr != nil {
+				return nil, rerr
+			}
+			st, err := app.SandboxStatus(ctx, p.SessionID)
+			if err != nil {
+				return nil, MapError(err)
 			}
 			return st, nil
 		}},

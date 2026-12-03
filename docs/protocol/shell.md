@@ -8,7 +8,8 @@ methods and events around it.
 
 Related pages: [turns](turns.md) for `tool.output`, [processes](processes.md)
 for background commands and `tool.background`, [workspace](workspace.md) for
-roots and the user `!` shell, [permissions](permissions.md) for approvals.
+roots and the user `!` shell, [permissions](permissions.md) for approvals,
+[sandbox](sandbox.md) for the command sandbox.
 
 Feature strings (`runtime.capabilities.features`):
 
@@ -29,7 +30,8 @@ Feature strings (`runtime.capabilities.features`):
   command: string,              // required
   timeout?: integer,            // milliseconds; default tools.shell_timeout, at most tools.shell_max_timeout
   description?: string,         // short active-voice summary, shown to the user (at most 200 bytes are kept)
-  run_in_background?: boolean   // see processes.md
+  run_in_background?: boolean,  // see processes.md
+  dangerously_disable_sandbox?: boolean  // only while the sandbox is active; see sandbox.md
 }
 ```
 
@@ -45,6 +47,7 @@ Result data (in the tool result's `data`, and `exit_code` on the durable
 | `cwd` | the working directory after the command (where the next one starts) |
 | `cwd_reset` | `true` when the directory was reset to the primary root |
 | `truncated`, `output_bytes`, `output_file` | set when the output was longer than the limit |
+| `sandboxed`, `sandbox_blocked_hosts`, `sandbox_note` | the command sandbox ([sandbox](sandbox.md)) |
 
 ### Shell
 
@@ -228,6 +231,7 @@ Every `tool.output` event of an `execute_shell` call also carries:
 | `cwd` | the directory the command started in |
 | `timeout_ms` | the timeout that applies |
 | `description` | the call's description, when given |
+| `sandboxed` | `true` when the command runs inside the sandbox |
 
 Two events have an empty `chunk`:
 
@@ -319,8 +323,9 @@ Both are durable.
 
 ## Not covered
 
-- An OS-level sandbox for shell commands (PERM-17, CMD-40) is not implemented.
-  Shell permission rules match command text and are not a security boundary.
+- Shell permission rules match command text and are not a security boundary.
+  The OS-level boundary is the command sandbox (`sandbox.enabled`, off by
+  default; [sandbox](sandbox.md)).
 - Monitor commands and `process.start` run in the user's shell with the
   snapshot and the session's environment, but start in the directory the
   caller gives (the primary root by default), not in the session's working

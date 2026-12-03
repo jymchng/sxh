@@ -163,7 +163,7 @@ func (s *Service) evaluate(ctx context.Context, req tools.CheckRequest) (Query, 
 	if err != nil {
 		return q, Verdict{}, fmt.Errorf("permissions: load rules: %w", err)
 	}
-	return q, Evaluate(q, rs), nil
+	return q, s.applySandbox(ctx, req, q, rs, Evaluate(q, rs)), nil
 }
 
 // promptDetail builds what the approval prompt shows for a request.
