@@ -198,7 +198,10 @@ func TestFailureNotices(t *testing.T) {
 
 // REND-10 (tui/21): after about 15 s a running command shows the hint to
 // move it to the background on its own row; the text is the caller's (the
-// key comes from the keymap).
+// key comes from the keymap). Claude Code draws the hint outside the tool
+// row, so a command folded into a group (REND-24) shows it under the
+// group's hint line; the call's own row (detailed view, expanded group)
+// shows it under "Running…".
 func TestBackgroundHintAfterFifteenSeconds(t *testing.T) {
 	m := New()
 	f := newFx(t).withModel(m)
@@ -206,7 +209,17 @@ func TestBackgroundHintAfterFifteenSeconds(t *testing.T) {
 	f.startTurn("T1", "wait")
 	f.call("T1", "c1", "execute_shell", map[string]any{"command": "sleep 20 && echo finished", "timeout": 30})
 	f.toolStarted("T1", "c1", "execute_shell")
+	collapsed := opts()
+	collapsed.BackgroundHint = "ctrl+b ctrl+b (twice) to run in background"
+	if scr := screenText(m, f.s, 80, 10, collapsed); strings.Contains(scr, "run in background") || !strings.Contains(scr, "  ⎿  $ sleep 20 && echo finished (9s)") {
+		t.Fatalf("collapsed, no hint before 15 s:\n%s", scr)
+	}
+	collapsed.Now = t0.Add(6 * time.Second)
+	if scr := screenText(m, f.s, 80, 10, collapsed); !strings.Contains(scr, "Running 1 shell command · 15s… (ctrl+o to expand)\n  ⎿  $ sleep 20 && echo finished (15s)\n     (ctrl+b ctrl+b (twice) to run in background)") {
+		t.Fatalf("collapsed tui/21 hint rows:\n%s", scr)
+	}
 	o := opts()
+	o.Detailed = true
 	o.BackgroundHint = "ctrl+b ctrl+b (twice) to run in background"
 	if scr := screenText(m, f.s, 80, 10, o); strings.Contains(scr, "run in background") || !strings.Contains(scr, "Running… (9s · timeout 30s)") {
 		t.Fatalf("no hint before 15 s:\n%s", scr)
@@ -233,10 +246,17 @@ func TestBackgroundHintAfterFifteenSeconds(t *testing.T) {
 	if scr := screenText(m, f.s, 80, 10, o); !strings.Contains(scr, "(ctrl+b to run in background)\n     tick 1") {
 		t.Fatalf("hint above the tail:\n%s", scr)
 	}
+	collapsed.BackgroundHint = o.BackgroundHint
+	if scr := screenText(m, f.s, 80, 10, collapsed); !strings.Contains(scr, "  ⎿  $ sleep 20 && echo finished (15s · 1 line)\n     (ctrl+b to run in background)") || strings.Contains(scr, "tick 1") {
+		t.Fatalf("collapsed hint with output (the tail shows expanded):\n%s", scr)
+	}
 	f.result("T1", "c1", "finished", false)
 	f.toolEnded("T1", "c1", "execute_shell", false)
 	if scr := screenText(m, f.s, 80, 10, o); strings.Contains(scr, "run in background") {
 		t.Fatalf("hint after the command ended:\n%s", scr)
+	}
+	if scr := screenText(m, f.s, 80, 10, collapsed); strings.Contains(scr, "run in background") {
+		t.Fatalf("collapsed hint after the command ended:\n%s", scr)
 	}
 	// Only shell commands can move to the background.
 	f.call("T1", "c2", "read_file", map[string]any{"path": "a"})
@@ -244,6 +264,10 @@ func TestBackgroundHintAfterFifteenSeconds(t *testing.T) {
 	o.Now = o.Now.Add(time.Minute)
 	if scr := screenText(m, f.s, 80, 14, o); strings.Contains(scr, "run in background") {
 		t.Fatalf("hint under a tool that is not a shell command:\n%s", scr)
+	}
+	collapsed.Now = o.Now
+	if scr := screenText(m, f.s, 80, 14, collapsed); strings.Contains(scr, "run in background") {
+		t.Fatalf("collapsed hint under a tool that is not a shell command:\n%s", scr)
 	}
 }
 
@@ -270,7 +294,10 @@ func TestRunningCommandDescriptionAndCwd(t *testing.T) {
 
 // shell.md "Client rendering of shell calls": a running command outside
 // the primary root says where it runs in every view, and the timeout is
-// the one that applies.
+// the one that applies. Collapsed, the command is a group (REND-24): its
+// hint line carries Claude Code's "(<elapsed>)" and the directory follows
+// it; the timeout shows on the call's own row (detailed view, expanded
+// group), as in Claude Code.
 func TestRunningCommandOutsideRootAndAppliedTimeout(t *testing.T) {
 	m := New()
 	f := newFx(t).withModel(m)
@@ -280,13 +307,25 @@ func TestRunningCommandOutsideRootAndAppliedTimeout(t *testing.T) {
 	f.toolStarted("T1", "c1", "execute_shell")
 	f.sync(f.live("tool.output", map[string]any{"call_id": "c1", "stream": "stdout", "chunk": "", "started": true,
 		"timeout_ms": 600000, "cwd": "/home/dev/src/calc/sub"}))
-	if scr := screenText(m, f.s, 80, 10, opts()); !strings.Contains(scr, "  ⎿  Running… (3s · timeout 10m)\n     in /home/dev/src/calc/sub") {
+	if scr := screenText(m, f.s, 80, 10, opts()); !strings.Contains(scr, "  ⎿  $ make (3s)\n     in /home/dev/src/calc/sub") {
+		t.Fatalf("collapsed, running outside the root:\n%s", scr)
+	}
+	o := opts()
+	o.Detailed = true
+	if scr := screenText(m, f.s, 80, 10, o); !strings.Contains(scr, "  ⎿  Running… (3s · timeout 10m)\n     in /home/dev/src/calc/sub") {
 		t.Fatalf("running outside the root:\n%s", scr)
+	}
+	// Inside the root, collapsed: no directory row.
+	f.sync(f.live("tool.output", map[string]any{"call_id": "c1", "stream": "stdout", "chunk": "", "cwd": f.s.Info().WorkspacePath}))
+	if scr := screenText(m, f.s, 80, 10, opts()); strings.Contains(scr, "     in ") {
+		t.Fatalf("collapsed, running in the root:\n%s", scr)
 	}
 }
 
 // A finished command's shell data render as rows under the result, in
-// place of the bracketed notes of the model-visible output.
+// place of the bracketed notes of the model-visible output. They belong
+// to the call's own row (detailed view, expanded group); collapsed, the
+// failed command counts in its group's "· 1 failed" (REND-24).
 func TestShellResultNotes(t *testing.T) {
 	m := New()
 	f := newFx(t).withModel(m)
@@ -299,7 +338,12 @@ func TestShellResultNotes(t *testing.T) {
 		"timed_out": true, "timeout_ms": 600000, "timeout_clamped": true, "sandbox_note": "bubblewrap is not installed",
 		"sandbox_blocked_hosts": []string{"example.com"}, "output_bytes": 2 << 20, "output_file": "/tmp/out.txt"})
 	f.toolEnded("T1", "c1", "execute_shell", true)
-	scr := screenText(m, f.s, 100, 30, opts())
+	if scr := screenText(m, f.s, 100, 30, opts()); !strings.Contains(scr, "  Ran 1 shell command · 1 failed (ctrl+o to expand)") || strings.Contains(scr, "[") {
+		t.Fatalf("collapsed:\n%s", scr)
+	}
+	o := opts()
+	o.Detailed = true
+	scr := screenText(m, f.s, 100, 30, o)
 	for _, want := range []string{
 		"  ⎿  Error: Exit code 124\n     hi\n",
 		"  ⎿  (timeout 10m)\n",
@@ -329,7 +373,9 @@ func TestShellNotesNeedData(t *testing.T) {
 	f.toolStarted("T1", "c1", "execute_shell")
 	f.resultWith("T1", "c1", "[cwd reset to /x: gone]", false, nil)
 	f.toolEnded("T1", "c1", "execute_shell", false)
-	if scr := screenText(m, f.s, 100, 20, opts()); !strings.Contains(scr, "[cwd reset to /x: gone]") || strings.Contains(scr, "Shell cwd") {
+	o := opts()
+	o.Detailed = true
+	if scr := screenText(m, f.s, 100, 20, o); !strings.Contains(scr, "[cwd reset to /x: gone]") || strings.Contains(scr, "Shell cwd") {
 		t.Fatalf("no data:\n%s", scr)
 	}
 }

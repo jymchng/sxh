@@ -313,6 +313,41 @@ func toolHeader(v toolView, c RenderCtx) []sline {
 	return lines
 }
 
+// backgroundHintRows is REND-10's (tui/21) hint to move a command that
+// has run for BackgroundHintAfter to the background, on its own dim row
+// (Claude Code's ToolProgressHint, 5 columns in). A running group shows
+// it under its hint line.
+func backgroundHintRows(v toolView, c RenderCtx) []sline {
+	if c.O.BackgroundHint == "" || v.name != "execute_shell" || !v.ticks() || c.O.Now.Sub(v.ts.StartedAt) < BackgroundHintAfter {
+		return nil
+	}
+	sub := c.O.Theme.Spec(theme.Subtle)
+	return wrapSpans([]span{{text: "(" + c.O.BackgroundHint + ")", sp: sub}}, c.W-ResultIndent, c.W-ResultIndent)
+}
+
+// shellWhereRows names what a running command is for and where it runs
+// (the call's description and cwd, from tool.output). The directory
+// shows in every view when it is not the session's primary root
+// (shell.md); the description only in the detailed view (Claude Code's
+// row is the command).
+func shellWhereRows(v toolView, c RenderCtx) []sline {
+	if v.ts == nil {
+		return nil
+	}
+	var about []string
+	if d := strings.TrimSpace(term.Sanitize(v.ts.Description, term.Inline)); d != "" && c.O.Detailed {
+		about = append(about, d)
+	}
+	if d := strings.TrimSpace(term.Sanitize(v.ts.Cwd, term.Inline)); d != "" && (c.O.Detailed || !sameDir(d, c.S.Info().WorkspacePath)) {
+		about = append(about, "in "+d)
+	}
+	if len(about) == 0 {
+		return nil
+	}
+	sub := c.O.Theme.Spec(theme.Subtle)
+	return wrapSpans([]span{{text: strings.Join(about, " "+c.O.Glyphs.Sep+" "), sp: sub}}, c.W-ResultIndent, c.W-ResultIndent)
+}
+
 // toolRows renders the default "  ⎿  " rows for a call's phase.
 func toolRows(v toolView, c RenderCtx) []sline {
 	th, g := c.O.Theme, c.O.Glyphs
@@ -350,28 +385,8 @@ func toolRows(v toolView, c RenderCtx) []sline {
 			}
 		}
 		rows := []sline{{span{text: "Running" + g.Ellipsis + paren, sp: sub}}}
-		// REND-10 (tui/21): after about 15 s, the hint to move the
-		// command to the background, on its own row.
-		if c.O.BackgroundHint != "" && v.name == "execute_shell" && v.ticks() && c.O.Now.Sub(v.ts.StartedAt) >= BackgroundHintAfter {
-			rows = append(rows, wrapSpans([]span{{text: "(" + c.O.BackgroundHint + ")", sp: sub}}, c.W-ResultIndent, c.W-ResultIndent)...)
-		}
-		// The detailed view names what the command is for and where it
-		// runs (the call's description and cwd, from tool.output).
-		// The directory shows in every view when it is not the session's
-		// primary root (shell.md); the description only in the detailed
-		// view (Claude Code's row is the command).
-		if v.ts != nil {
-			var about []string
-			if d := strings.TrimSpace(term.Sanitize(v.ts.Description, term.Inline)); d != "" && c.O.Detailed {
-				about = append(about, d)
-			}
-			if d := strings.TrimSpace(term.Sanitize(v.ts.Cwd, term.Inline)); d != "" && (c.O.Detailed || !sameDir(d, c.S.Info().WorkspacePath)) {
-				about = append(about, "in "+d)
-			}
-			if len(about) > 0 {
-				rows = append(rows, wrapSpans([]span{{text: strings.Join(about, " "+g.Sep+" "), sp: sub}}, c.W-ResultIndent, c.W-ResultIndent)...)
-			}
-		}
+		rows = append(rows, backgroundHintRows(v, c)...)
+		rows = append(rows, shellWhereRows(v, c)...)
 		if len(lines) == 0 {
 			return resultBlock(rows, c)
 		}

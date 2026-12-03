@@ -51,22 +51,24 @@ func TestClickExpandsAndCollapses(t *testing.T) {
 	f := newFixture(t, daemonlink.RoleApprover)
 	f.m.o.Term.Mouse, f.m.o.Term.MouseClicks = true, true
 	longToolTurn(f)
-	y := rowOf(f, "Bash(seq 1 9)")
-	if y < 0 || !strings.Contains(f.screen(), "… +6 lines") {
-		t.Fatalf("collapsed tool expected:\n%s", f.screen())
+	// The shell command folds into a group (REND-24); a click expands it.
+	const group = "Ran 1 shell command (ctrl+o to expand)"
+	y := rowOf(f, group)
+	if y < 0 {
+		t.Fatalf("collapsed group expected:\n%s", f.screen())
 	}
 	click(f, 4, y)
-	if scr := f.screen(); strings.Contains(scr, "… +6 lines") || !strings.Contains(scr, "     9") {
-		t.Fatalf("a click expands the item (claude-code/24):\n%s", scr)
+	if scr := f.screen(); strings.Contains(scr, group) || !strings.Contains(scr, "Bash(seq 1 9)") || !strings.Contains(scr, "     9") {
+		t.Fatalf("a click expands the group (claude-code/24):\n%s", scr)
 	}
 	click(f, 4, rowOf(f, "Bash(seq 1 9)"))
-	if !strings.Contains(f.screen(), "… +6 lines") {
+	if !strings.Contains(f.screen(), group) {
 		t.Fatal("a second click collapses it")
 	}
 	// Clicks off: only the wheel works.
 	f.m.o.Term.MouseClicks = false
-	click(f, 4, rowOf(f, "Bash(seq 1 9)"))
-	if !strings.Contains(f.screen(), "… +6 lines") {
+	click(f, 4, rowOf(f, group))
+	if !strings.Contains(f.screen(), group) {
 		t.Fatal("SXH_TUI_DISABLE_MOUSE_CLICKS ignores clicks")
 	}
 }

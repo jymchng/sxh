@@ -1,0 +1,12 @@
+
+● Bash(make slow)
+  ⎿  Running… (12s)
+     for i in 1 2 3 4 5 6 7 8; do echo t
+     ick $i; sleep 1; done
+     tick 1
+     tick 2
+     tick 3
+     tick 4
+
+● Read(calc.py)
+  ⎿  Waiting…

@@ -236,7 +236,14 @@ func TestInterruptedToolHidesCancellationText(t *testing.T) {
 	f.resultWith("T1", "c1", "boom", true, map[string]any{"exit_code": 1})
 	f.toolEnded("T1", "c1", "execute_shell", true)
 	f.finish("T1", state.TurnCancelled, "")
-	if got := bottomText(m, f, 80, 24); !strings.Contains(got, "Error: Exit code 1") {
+	// Collapsed, the failure folds into its group as "· 1 failed"
+	// (REND-24); its own row, expanded, keeps the error.
+	if got := bottomText(m, f, 80, 24); !strings.Contains(got, "  Ran 1 shell command · 1 failed (ctrl+o to expand)") {
+		t.Errorf("a failed call of a cancelled turn counts as failed:\n%s", got)
+	}
+	o := opts()
+	o.Detailed = true
+	if got := strings.Join(strip(m.View(f.s, 80, 24, o)), "\n"); !strings.Contains(got, "● Bash(false)\n  ⎿  Error: Exit code 1") {
 		t.Errorf("a failed call of a cancelled turn keeps its error:\n%s", got)
 	}
 }

@@ -1,19 +1,19 @@
 ❯ print the numbers                                                             
 
-● Bash(seq 1 40)
-  ⎿  1
-     2
-     3
-     … +37 lines (ctrl+o to expand)
-
-● Bash(printf '%s\n' '--- greet search ---'; grep -RInw --exclude-dir=.git
-      'greet' . || true; printf '%s\n' '--- files (glob) ---'; shopt -s globst…)
-  ⎿  --- greet search ---
-     README.md:6:- `greet.js` — a greeting helper with a rather long descriptio…
-     README.md:6:- `greet.js` — a greeting helper with a rather long descriptio…
-     … +4 lines (ctrl+o to expand)
+  Ran 2 shell commands (ctrl+o to expand)
 
 ✻ Rigged for 4s · done 11:59 AM
+
+
+
+
+
+
+
+
+
+
+
 
 
 

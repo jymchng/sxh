@@ -50,26 +50,7 @@ var scenarios = []scenario{
 		f.assistant("T1", markdownAnswer)
 		f.finish("T1", state.TurnCompleted, "")
 	}},
-	{"tools", func(f *fx, o *Options) {
-		f.at = t0.Add(-40 * time.Second)
-		f.startTurn("T1", "run the checks, then clean up")
-		f.runTool("T1", "c1", "execute_shell", map[string]any{"command": "make test"}, "python3 calc.py\n5 4 16 3.0\n", false)
-		f.runTool("T1", "c2", "execute_shell", map[string]any{"command": "make fail"},
-			"Exit code 2\nabout to fail\nmake: *** [Makefile:8: fail] Error 3\n", true)
-		f.call("T1", "c3", "execute_shell", map[string]any{"command": "rm scratch.txt"})
-		f.permission("permission.requested", "a1", "T1", "execute_shell", "c3", "")
-		f.permission("permission.denied", "a1", "T1", "execute_shell", "c3", "keep the file")
-		f.result("T1", "c3", "permission denied", true)
-		f.call("T1", "c4", "git_commit", map[string]any{"message": "add mod()"})
-		f.permission("permission.requested", "a2", "T1", "git_commit", "c4", "")
-		f.at = t0.Add(-12 * time.Second) // running 12s at t0: blink on
-		f.call("T1", "c5", "execute_shell", map[string]any{"command": "make slow"})
-		f.toolStarted("T1", "c5", "execute_shell")
-		f.toolOutput("c5", "for i in 1 2 3 4 5 6 7 8; do echo tick $i; sleep 1; done\n")
-		f.toolOutput("c5", "tick 1\ntick 2\ntick 3\ntick 4\n")
-		f.at = t0.Add(-1200 * time.Millisecond) // pending 1.2s at t0: blink on
-		f.call("T1", "c6", "read_file", map[string]any{"path": "calc.py"})
-	}},
+	{"tools", toolsScenario},
 	{"edit_write", func(f *fx, o *Options) {
 		f.at = t0.Add(-28 * time.Second)
 		f.startTurn("T1", "add mod() after mul and create scratch.txt")
@@ -143,6 +124,56 @@ var scenarios = []scenario{
 		f.tick(2 * time.Second)
 		f.finish("T3", state.TurnInterrupted, "")
 	}},
+	// tools_detailed is the tools scenario in the detailed view (ctrl+o):
+	// the grouped shell commands and the read get their own rows, with the
+	// output, the exit status and the live tail (REND-06, REND-10).
+	{"tools_detailed", func(f *fx, o *Options) {
+		toolsScenario(f, o)
+		o.Detailed = true
+	}},
+	// tool_groups: a finished group of every kind with a failure, broken
+	// by assistant text, then a running group naming its shell command
+	// (REND-24).
+	{"tool_groups", func(f *fx, o *Options) {
+		f.at = t0.Add(-60 * time.Second)
+		f.startTurn("T1", "find the failing test and rerun it")
+		f.runTool("T1", "c1", "search_text", map[string]any{"query": "func TestDiv"}, "calc_test.go:12: func TestDiv", false)
+		f.runTool("T1", "c2", "read_file", map[string]any{"path": "calc_test.go"}, "package calc\n", false)
+		f.runTool("T1", "c3", "read_file", map[string]any{"path": "calc.go"}, "package calc\n", false)
+		f.runTool("T1", "c4", "read_file", map[string]any{"path": "calc.go"}, "package calc\n", false)
+		f.runTool("T1", "c5", "execute_shell", map[string]any{"command": "ls internal"}, "calc\n", false)
+		f.runTool("T1", "c6", "execute_shell", map[string]any{"command": "go vet ./..."}, "", false)
+		f.runTool("T1", "c7", "execute_shell", map[string]any{"command": "go test ./..."}, "FAIL calc 0.01s\n", true)
+		f.assistant("T1", "TestDiv fails on a zero divisor. Rerunning it alone:")
+		f.at = t0.Add(-7 * time.Second)
+		f.call("T1", "c8", "execute_shell", map[string]any{"command": "go test -run TestDiv ./...\n# verbose\ngo test -v -run TestDiv ./..."})
+		f.toolStarted("T1", "c8", "execute_shell")
+		f.toolOutput("c8", "=== RUN   TestDiv\n--- FAIL: TestDiv (0.00s)\n")
+	}},
+}
+
+// toolsScenario has a call per phase: ok and failed shell commands, a
+// denied call, a call waiting for approval, a running command with a live
+// tail and a pending read.
+func toolsScenario(f *fx, o *Options) {
+	f.at = t0.Add(-40 * time.Second)
+	f.startTurn("T1", "run the checks, then clean up")
+	f.runTool("T1", "c1", "execute_shell", map[string]any{"command": "make test"}, "python3 calc.py\n5 4 16 3.0\n", false)
+	f.runTool("T1", "c2", "execute_shell", map[string]any{"command": "make fail"},
+		"Exit code 2\nabout to fail\nmake: *** [Makefile:8: fail] Error 3\n", true)
+	f.call("T1", "c3", "execute_shell", map[string]any{"command": "rm scratch.txt"})
+	f.permission("permission.requested", "a1", "T1", "execute_shell", "c3", "")
+	f.permission("permission.denied", "a1", "T1", "execute_shell", "c3", "keep the file")
+	f.result("T1", "c3", "permission denied", true)
+	f.call("T1", "c4", "git_commit", map[string]any{"message": "add mod()"})
+	f.permission("permission.requested", "a2", "T1", "git_commit", "c4", "")
+	f.at = t0.Add(-12 * time.Second) // running 12s at t0: blink on
+	f.call("T1", "c5", "execute_shell", map[string]any{"command": "make slow"})
+	f.toolStarted("T1", "c5", "execute_shell")
+	f.toolOutput("c5", "for i in 1 2 3 4 5 6 7 8; do echo tick $i; sleep 1; done\n")
+	f.toolOutput("c5", "tick 1\ntick 2\ntick 3\ntick 4\n")
+	f.at = t0.Add(-1200 * time.Millisecond) // pending 1.2s at t0: blink on
+	f.call("T1", "c6", "read_file", map[string]any{"path": "calc.py"})
 }
 
 func numbers(n int) string {
