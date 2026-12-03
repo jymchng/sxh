@@ -23,6 +23,8 @@ package app
 
 import (
 	"context"
+	"io"
+	"os"
 	"strings"
 	"time"
 
@@ -286,7 +288,10 @@ func Run(ctx context.Context, o Options, popts ...tea.ProgramOption) (ExitInfo, 
 			}
 		}
 	}()
-	_, err := p.Run()
+	err := withSavedTitle(titleOut, o.Title && !o.Term.Linear, func() error {
+		_, err := p.Run()
+		return err
+	})
 	cancel()
 	_ = m.comp.SaveDraft() // the draft and stash survive a restart
 	info := m.Exit()
@@ -297,3 +302,18 @@ func Run(ctx context.Context, o Options, popts ...tea.ProgramOption) (ExitInfo, 
 }
 
 func newTranscript() *transcript.Model { return transcript.New() }
+
+// titleOut is where the program paints (bubbletea's default output).
+var titleOut io.Writer = os.Stdout
+
+// withSavedTitle runs fn between a push and a pop of the terminal's title
+// stack when sxh sets the title (TERM-14): the title the user had is back
+// after exit instead of cleared.
+func withSavedTitle(w io.Writer, enabled bool, fn func() error) error {
+	if !enabled {
+		return fn()
+	}
+	_, _ = io.WriteString(w, term.PushTitle)
+	defer func() { _, _ = io.WriteString(w, term.PopTitle) }()
+	return fn()
+}
