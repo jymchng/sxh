@@ -49,7 +49,7 @@
   },
   "AGENT-11": {
     "impl": "",
-    "notes": "Background shells owned by a child are not tracked by the agents module; a child ends with its turn. Needs the background-process area to report per-session live processes.",
+    "notes": "Not implemented: a child's run ends with its turn; background shells it started are not tracked by the agents module. Impact: subagent.completed can report a child as finished while a shell it started is still running, and the panel cannot show 'waiting on 1 shell'. Remaining: now that BE-D3's process area is merged, keep a run open while process.list {session_id: child, status: running} is non-empty, finish it on the last process.exited, and expose a waiting state in subagent.progress and session.tree.",
     "status": "gap",
     "tests": ""
   },
@@ -73,7 +73,7 @@
   },
   "AGENT-15": {
     "impl": "",
-    "notes": "Worktree isolation is not implemented; an `isolation` key in a definition is reported as an unsupported-key warning.",
+    "notes": "Not implemented: worktree isolation for subagents; an `isolation` key in a definition loads with an unsupported-key warning. Impact: children share the parent's working tree, so parallel children can edit the same files. Remaining: create the child on a worktree (the workspace area's session.create_worktree) when the definition asks for it, and remove it when the child leaves no changes.",
     "status": "gap",
     "tests": ""
   },
@@ -329,7 +329,7 @@
   },
   "CMD-25": {
     "impl": "",
-    "notes": "/subtask needs a child forked with the full conversation; task children start from the prompt only.",
+    "notes": "Not implemented: /subtask (a child that starts from the full conversation). Impact: task children start from their prompt only, so /subtask cannot be offered. Remaining: spawn the child from a session.fork of the parent (BE-B) with kind=subagent lineage, then run it as a task child.",
     "status": "gap",
     "tests": ""
   },
@@ -737,7 +737,7 @@
   },
   "HUB-18": {
     "impl": "",
-    "notes": "Per-principal hub preferences (pins, order, seen) are not stored by the daemon yet.",
+    "notes": "Not implemented: per-principal hub preferences (pins, order, seen markers) are not stored by the daemon. Impact: the hub cannot keep pins, ordering or unseen badges across clients or restarts; a client may keep them locally. Remaining: a small per-client-id preferences table with get/set methods, and seen markers advanced by the hub.",
     "status": "gap",
     "tests": ""
   },
@@ -1025,7 +1025,7 @@
   },
   "MSG-19": {
     "impl": "",
-    "notes": "notify_when_idle is not implemented.",
+    "notes": "Not implemented: notify_when_idle on session.send_message. Impact: a sender cannot ask to be told when the recipient goes idle; it must poll session.overview or subscribe to events. Remaining: record the subscription with the message and, when the recipient's turn ends with no queued work, deliver a notice to the sender through EnqueueInput.",
     "status": "gap",
     "tests": ""
   },
