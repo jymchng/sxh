@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -17,6 +18,7 @@ import (
 	"github.com/sxh-io/sxh/internal/tui/dialogs"
 	"github.com/sxh-io/sxh/internal/tui/hub"
 	"github.com/sxh-io/sxh/internal/tui/state"
+	"github.com/sxh-io/sxh/internal/tui/term"
 	"github.com/sxh-io/sxh/internal/tui/transcript"
 )
 
@@ -497,6 +499,12 @@ func (m *Model) hubIntent(msg tea.Msg) tea.Cmd {
 			err = asAttached(ctx, link, own, r.SessionID, daemonlink.RoleController, func() error {
 				var err error
 				switch {
+				case mode == "shell":
+					var res struct {
+						ExitCode int `json:"exit_code"`
+					}
+					err = link.Call(ctx, "session.shell", map[string]any{"session_id": r.SessionID, "command": r.Text, "idempotency_key": newIdemKey()}, &res)
+					result = "! " + r.Text + " exited " + strconv.Itoa(res.ExitCode)
 				case mode == "steer" && steer && r.TurnID != "":
 					err = link.Call(ctx, "turn.steer", map[string]any{"session_id": r.SessionID, "turn_id": r.TurnID, "input": r.Text, "idempotency_key": newIdemKey()}, nil)
 					result = "sent · the agent reads it at its next step"
@@ -513,7 +521,11 @@ func (m *Model) hubIntent(msg tea.Msg) tea.Cmd {
 			})
 			return func(m *Model) tea.Cmd {
 				if h := m.hub(); h != nil {
-					h.ReplyDone(result, err, r.Text)
+					sent := r.Text
+					if mode == "shell" {
+						sent = "!" + sent // a failed command comes back as typed
+					}
+					h.ReplyDone(result, err, sent)
 				}
 				hubUI(m).pollAt = m.now.Add(300 * time.Millisecond)
 				return nil
@@ -653,19 +665,38 @@ func dispatchTitle(text string) string {
 
 // peek loads the peek panel data of a session.
 func (m *Model) peek(id string) tea.Cmd {
-	if id == m.s.ID() {
-		if h := m.hub(); h != nil {
-			h.SetPeek(peekFrom(m.s))
-		}
-		return nil
-	}
 	link, ctx := m.o.Link, m.ctx
+	inbox, handles := m.gate(string(daemonlink.GateSessionMessages)), m.gate("message_handles")
+	if id == m.s.ID() {
+		d := peekFrom(m.s)
+		d.SessionID = id
+		h := m.hub()
+		if h == nil {
+			return nil
+		}
+		h.SetPeek(d)
+		if e := h.Entry(id); !inbox || e == nil || e.QueuedMessages == 0 {
+			return nil
+		}
+		// Already attached: only the waiting messages are read (MSG-18).
+		return async(func() func(*Model) tea.Cmd {
+			q := queuedFrom(ctx, link, id, handles)
+			return func(m *Model) tea.Cmd {
+				if h := m.hub(); h != nil && q != nil {
+					d.Queued = q
+					h.SetPeek(d)
+				}
+				return nil
+			}
+		})
+	}
 	tree := m.gate(string(daemonlink.GateSessionTree))
 	changes := m.gate(string(daemonlink.GateChanges))
 	return async(func() func(*Model) tea.Cmd {
 		snap, err := link.Attach(ctx, id, daemonlink.RoleObserver)
 		var qs []state.InteractionDTO
 		var files []string
+		var queued []hub.QueuedFrom
 		if err == nil && changes && len(snap.Turns) > 0 {
 			// HUB-07: an idle session's latest turn and the files it changed.
 			last := snap.Turns[len(snap.Turns)-1]
@@ -693,6 +724,9 @@ func (m *Model) peek(id string) tea.Cmd {
 			if link.Call(ctx, "interaction.list", map[string]any{"session_id": id, "state": state.InteractionPending}, &out) == nil {
 				qs = out.Interactions
 			}
+			if inbox {
+				queued = queuedFrom(ctx, link, id, handles)
+			}
 			_ = link.Detach(ctx, id)
 		}
 		var child []state.Approval
@@ -718,6 +752,7 @@ func (m *Model) peek(id string) tea.Cmd {
 			d.Approvals = append(d.Approvals, child...)
 			d.ChildTitles = titles
 			d.FilesChanged = files
+			d.Queued = queued
 			if root != nil && len(root.Children) > 0 {
 				d.Tree = root
 			}
@@ -725,6 +760,75 @@ func (m *Model) peek(id string) tea.Cmd {
 			return nil
 		}
 	})
+}
+
+// queuedFrom reads the messages waiting for a session (session.messages
+// {state: pending}, observer) and counts them by sender, most first
+// (MSG-18). Senders are named by their messaging handle (session.peers
+// scope all, when sxh-daemon has handles), else by the label stored with
+// the message. nil when nothing waits or the read fails.
+func queuedFrom(ctx context.Context, link daemonlink.Link, id string, handles bool) []hub.QueuedFrom {
+	var r struct {
+		Messages []struct {
+			FromSessionID string `json:"from_session_id"`
+			FromLabel     string `json:"from_label"`
+		} `json:"messages"`
+	}
+	if link.Call(ctx, "session.messages", map[string]any{"session_id": id, "direction": "inbox", "state": "pending", "limit": 500}, &r) != nil || len(r.Messages) == 0 {
+		return nil
+	}
+	handle := map[string]string{}
+	if handles {
+		type peer struct {
+			SessionID string `json:"session_id"`
+			Handle    string `json:"handle"`
+		}
+		var p struct {
+			Self     peer   `json:"self"`
+			Parent   *peer  `json:"parent"`
+			Children []peer `json:"children"`
+			Tree     []peer `json:"tree"`
+			Peers    []peer `json:"peers"`
+			Sessions []peer `json:"sessions"`
+		}
+		if link.Call(ctx, "session.peers", map[string]any{"session_id": id, "scope": "all"}, &p) == nil {
+			all := append(append(append(append([]peer{p.Self}, p.Children...), p.Tree...), p.Peers...), p.Sessions...)
+			if p.Parent != nil {
+				all = append(all, *p.Parent)
+			}
+			for _, x := range all {
+				if x.Handle != "" {
+					handle[x.SessionID] = x.Handle
+				}
+			}
+		}
+	}
+	var out []hub.QueuedFrom
+	at := map[string]int{}
+	// Newest first from sxh-daemon: walk oldest first so ties keep the
+	// order the senders started writing.
+	for i := len(r.Messages) - 1; i >= 0; i-- {
+		msg := r.Messages[i]
+		from := msg.FromLabel
+		if h := handle[msg.FromSessionID]; h != "" {
+			from = "@" + h
+		}
+		if from == "" {
+			from = msg.FromSessionID
+		}
+		if from == "" {
+			from = "a client"
+		}
+		from = term.Sanitize(from, term.Inline)
+		if j, ok := at[from]; ok {
+			out[j].N++
+			continue
+		}
+		at[from] = len(out)
+		out = append(out, hub.QueuedFrom{From: from, N: 1})
+	}
+	sort.SliceStable(out, func(i, j int) bool { return out[i].N > out[j].N })
+	return out
 }
 
 // childApprovals reads the pending approvals of a session's subagent

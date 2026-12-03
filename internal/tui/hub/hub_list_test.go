@@ -580,3 +580,35 @@ func TestHubSlashMenu(t *testing.T) {
 		t.Fatalf("isolate without support: %+v", h.Defaults())
 	}
 }
+
+// MSG-18: waiting messages are listed per sender, at most three lines
+// then one line for the rest; a `!` reply asks to run the command; with
+// no sender data the overview count stays.
+func TestHubPeekQueuedFrom(t *testing.T) {
+	h, e := newHub(Options{CanShell: true, CanSubmit: true})
+	es := entries()
+	es[0].QueuedMessages = 9
+	h.SetOverview(es, "", t0, false)
+	h.sel = es[0].SessionID
+	kx(h, e, "space")
+	if out := plain(h.View(e, 100, 40)); !strings.Contains(out, "queued 9 message(s)") {
+		t.Fatalf("no count before the senders are read:\n%s", out)
+	}
+	h.SetPeek(PeekData{SessionID: es[0].SessionID, Queued: []QueuedFrom{{"@a", 4}, {"@b", 2}, {"ci", 1}, {"@d", 1}, {"@e", 1}}})
+	out := plain(h.View(e, 100, 40))
+	for _, want := range []string{"queued 4 · from @a", "queued 2 · from @b", "queued 1 · from ci", "queued 2 · from 2 other senders"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("peek lacks %q:\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, "queued 9 message(s)") || strings.Contains(out, "from @d") {
+		t.Errorf("peek shows the count or a fourth sender:\n%s", out)
+	}
+	for _, r := range "!ls -la" {
+		kx(h, e, string(r))
+	}
+	m, ok := kx(h, e, "enter").(ReplyIntent)
+	if !ok || m.Mode != "shell" || m.Text != "ls -la" {
+		t.Fatalf("! reply: %#v", m)
+	}
+}
