@@ -115,6 +115,28 @@ has running **background subagents** the call is refused (`IsError`,
 child's completion notification starts the next turn by itself, so a
 wake-up to check on them only adds turns.
 
+### Agent tools `schedule_create`, `schedule_list`, `schedule_delete`
+
+Claude Code's CronCreate, CronList and CronDelete (BG-22), scoped to the
+calling session:
+
+- `schedule_create {prompt, cron? | interval_seconds?, run_now?}` (effects:
+  agent) creates a recurring schedule (`created_by: "agent"`), as `/loop`
+  does: exactly one of a 5-field cron expression and `interval_seconds`
+  (at least `schedules.min_interval`). It expires after
+  `schedules.default_expiry` (30 days). The result is `Scheduled <id>
+  (<timing>, next run <time>, expires <time>).`, data `{schedule_id,
+  next_run_at, expires_at}`.
+- `schedule_list {}` (effects: read) lists the session's live schedules,
+  one line each: id, timing, active or paused, next run, creator, run
+  count and prompt; data `{schedules: [...]}`.
+- `schedule_delete {schedule_id}` (effects: agent) deletes one of the
+  session's schedules (its own, a `/loop` job or a wake-up): `Cancelled
+  <id>` and durable `schedule.deleted`. A schedule of another session is
+  answered as unknown (`No schedule "<id>" in this session.`, `IsError`).
+
+Feature string: `schedule_tools`.
+
 ## Goals
 
 `Goal` (at most one per session):

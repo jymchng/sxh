@@ -347,10 +347,10 @@
     "status": "gap"
   },
   "BG-22": {
-    "impl": "scheduler (internal/scheduler), schedule.create (run_now)/list/get/update/delete, schedules table (migration 0012); TUI (TUI-5): /loop [interval] [prompt] (schedule.create run_now), bare /loop lists loops with x to cancel (dialogs/schedules.go), `Running scheduled task` rows",
-    "notes": "Daemon side done: run now plus recurring interval or cron, persisted, 30-day default expiry, pause/delete. Gap: no model tool to create or delete recurring schedules (only schedule_wakeup). TUI (TUI-5): done; the remaining gap is the daemon's (no model tool for recurring schedules).",
-    "status": "partial",
-    "tests": "internal/server: TestE1ScheduleRunNowFiresAndEnds, TestE1SchedulePauseUpdateDelete, TestE1RestartNeverStartsATurn; internal/scheduler: TestRunNowMaxRunsAndCompletion, TestRecoverNeverFiresMissedRuns, TestShutdownGivesTheRunBack; internal/tui/app: TestTUI5LoopGoalCommands, TestTUI5LoopParse, TestTUI5GoldenLoopAndGoal, TestLiveTUI5Loop; internal/tui/dialogs: TestSchedulesPane; internal/tui/hub: TestRowsScheduleAndGoal"
+    "impl": "scheduler (internal/scheduler), schedule.create (run_now)/list/get/update/delete, schedules table (migration 0012); TUI (TUI-5): /loop [interval] [prompt] (schedule.create run_now), bare /loop lists loops with x to cancel (dialogs/schedules.go), `Running scheduled task` rows | PART-D: model tools schedule_create (cron or interval, run_now, 30-day expiry), schedule_list and schedule_delete (`Cancelled <id>`), scoped to the calling session (internal/tools/builtin/schedule.go; docs/protocol/schedules.md; feature schedule_tools)",
+    "notes": "Every clause done: /loop runs now and recurs, activity label, listed and cancellable by the user and the model, persisted, 30-day expiry.",
+    "status": "done",
+    "tests": "internal/server: TestE1ScheduleRunNowFiresAndEnds, TestE1SchedulePauseUpdateDelete, TestE1RestartNeverStartsATurn; internal/scheduler: TestRunNowMaxRunsAndCompletion, TestRecoverNeverFiresMissedRuns, TestShutdownGivesTheRunBack; internal/tui/app: TestTUI5LoopGoalCommands, TestTUI5LoopParse, TestTUI5GoldenLoopAndGoal, TestLiveTUI5Loop; internal/tui/dialogs: TestSchedulesPane; internal/tui/hub: TestRowsScheduleAndGoal; internal/server: TestE1RecurringScheduleTools"
   },
   "BG-23": {
     "impl": "schedule_wakeup tool (internal/tools/builtin/schedule.go)",

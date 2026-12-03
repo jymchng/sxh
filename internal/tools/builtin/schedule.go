@@ -22,12 +22,27 @@ type ScheduleToolOptions struct {
 }
 
 // ScheduleTools returns the agent's scheduling tools for one session:
-// schedule_wakeup (the self-paced loop).
+// schedule_wakeup (the self-paced loop) and the recurring-schedule tools
+// schedule_create, schedule_list and schedule_delete (Claude Code's
+// CronCreate, CronList and CronDelete; BG-22).
 func ScheduleTools(svc *scheduler.Service, info SessionInfo, opts ScheduleToolOptions) []tools.Tool {
 	if svc == nil {
 		return nil
 	}
-	return []tools.Tool{&scheduleWakeup{svc: svc, sessionID: info.SessionID, agents: opts.BackgroundAgents}}
+	return []tools.Tool{
+		&scheduleWakeup{svc: svc, sessionID: info.SessionID, agents: opts.BackgroundAgents},
+		&scheduleCreate{svc: svc, sessionID: info.SessionID},
+		&scheduleList{svc: svc, sessionID: info.SessionID},
+		&scheduleDelete{svc: svc, sessionID: info.SessionID},
+	}
+}
+
+// callSession is the session of the call (the tool's own by default).
+func callSession(ctx context.Context, own string) string {
+	if cc, ok := tools.CallFrom(ctx); ok && cc.SessionID != "" {
+		return cc.SessionID
+	}
+	return own
 }
 
 type scheduleWakeup struct {
@@ -92,4 +107,165 @@ func (t *scheduleWakeup) Execute(ctx context.Context, input json.RawMessage) (to
 		Output: fmt.Sprintf("Wake-up %s scheduled for %s (in %s). End your turn now; the prompt will come back to you then.", sch.ID, due, time.Duration(a.DelaySeconds)*time.Second),
 		Data:   map[string]any{"schedule_id": sch.ID, "next_run_at": due},
 	}, nil
+}
+
+// ---- recurring schedules (BG-22) ----
+
+type scheduleCreate struct {
+	svc       *scheduler.Service
+	sessionID string
+}
+
+func (t *scheduleCreate) Definition() tools.Definition {
+	return tools.Definition{
+		Name: "schedule_create",
+		Description: "Schedule a prompt to run in this session on a recurring schedule, as /loop does: give a 5-field cron expression " +
+			"(minute hour day-of-month month day-of-week, daemon local time) or interval_seconds. Each run comes back to you as an automatic turn. " +
+			"Set run_now to also run it once right away. Recurring schedules expire after 30 days unless deleted earlier. " +
+			"Use it only when the user asks for something to happen repeatedly; for a single later check use schedule_wakeup, " +
+			"and never to wait for subagents you started (their notifications start your next turn by themselves).",
+		InputSchema: schema(`{"prompt":{"type":"string","description":"What to do on each run."},` +
+			`"cron":{"type":"string","description":"5-field cron expression, e.g. */5 * * * *"},` +
+			`"interval_seconds":{"type":"integer","minimum":1,"description":"Run every N seconds (instead of cron)."},` +
+			`"run_now":{"type":"boolean","description":"Also run it once now."}}`),
+		Effects:     []tools.Effect{tools.EffectAgent},
+		ResourceKey: "prompt",
+	}
+}
+
+func (t *scheduleCreate) Execute(ctx context.Context, input json.RawMessage) (tools.Result, error) {
+	var a struct {
+		Prompt          string `json:"prompt"`
+		Cron            string `json:"cron"`
+		IntervalSeconds int64  `json:"interval_seconds"`
+		RunNow          bool   `json:"run_now"`
+	}
+	if err := arg(input, &a); err != nil {
+		return tools.Result{}, err
+	}
+	sid := callSession(ctx, t.sessionID)
+	if sid == "" {
+		return tools.Result{Output: "schedule_create needs a session", IsError: true}, nil
+	}
+	if (a.Cron == "") == (a.IntervalSeconds == 0) {
+		return tools.Result{Output: "give exactly one of cron and interval_seconds", IsError: true}, nil
+	}
+	sch, err := t.svc.Create(ctx, scheduler.CreateSpec{
+		SessionID: sid, Prompt: a.Prompt, Cron: a.Cron, IntervalMS: a.IntervalSeconds * 1000,
+		RunNow: a.RunNow, CreatedBy: scheduler.CreatedByAgent,
+	})
+	if err != nil {
+		return tools.Result{Output: "could not create the schedule: " + err.Error(), IsError: true}, nil
+	}
+	next, expires := stamp(sch.NextRunAt), stamp(sch.ExpiresAt)
+	out := fmt.Sprintf("Scheduled %s (%s, next run %s, expires %s).", sch.ID, timing(sch), nonEmptyStr(next, "none"), nonEmptyStr(expires, "never"))
+	if a.RunNow {
+		out += " It also runs once now, as a separate turn after this one."
+	}
+	return tools.Result{Output: out, Data: map[string]any{"schedule_id": sch.ID, "next_run_at": next, "expires_at": expires}}, nil
+}
+
+type scheduleList struct {
+	svc       *scheduler.Service
+	sessionID string
+}
+
+func (t *scheduleList) Definition() tools.Definition {
+	return tools.Definition{
+		Name:        "schedule_list",
+		Description: "List this session's live schedules (recurring schedules, /loop jobs and pending wake-ups) with their ids, timing and next run.",
+		InputSchema: schema(`{}`),
+		Effects:     []tools.Effect{tools.EffectRead},
+	}
+}
+
+func (t *scheduleList) Execute(ctx context.Context, _ json.RawMessage) (tools.Result, error) {
+	sid := callSession(ctx, t.sessionID)
+	list, err := t.svc.List(ctx, sid, false)
+	if err != nil {
+		return tools.Result{Output: "could not list schedules: " + err.Error(), IsError: true}, nil
+	}
+	if len(list) == 0 {
+		return tools.Result{Output: "No schedules in this session.", Data: map[string]any{"schedules": []any{}}}, nil
+	}
+	var b strings.Builder
+	rows := make([]map[string]any, 0, len(list))
+	for _, sch := range list {
+		state := "active"
+		if !sch.Enabled {
+			state = "paused"
+		}
+		fmt.Fprintf(&b, "%s  %s  %s  next %s  by %s  runs %d  %q\n", sch.ID, timing(sch), state,
+			nonEmptyStr(stamp(sch.NextRunAt), "none"), sch.CreatedBy, sch.RunCount, truncateRunes(sch.Prompt, 80))
+		rows = append(rows, map[string]any{"schedule_id": sch.ID, "kind": sch.Kind, "cron": sch.Cron, "interval_ms": sch.IntervalMS,
+			"enabled": sch.Enabled, "next_run_at": stamp(sch.NextRunAt), "created_by": sch.CreatedBy, "run_count": sch.RunCount})
+	}
+	return tools.Result{Output: strings.TrimRight(b.String(), "\n"), Data: map[string]any{"schedules": rows}}, nil
+}
+
+type scheduleDelete struct {
+	svc       *scheduler.Service
+	sessionID string
+}
+
+func (t *scheduleDelete) Definition() tools.Definition {
+	return tools.Definition{
+		Name:        "schedule_delete",
+		Description: "Cancel one of this session's schedules (a recurring schedule, a /loop job or a pending wake-up) by its id.",
+		InputSchema: schema(`{"schedule_id":{"type":"string"}}`),
+		Effects:     []tools.Effect{tools.EffectAgent},
+		ResourceKey: "schedule_id",
+	}
+}
+
+func (t *scheduleDelete) Execute(ctx context.Context, input json.RawMessage) (tools.Result, error) {
+	var a struct {
+		ID string `json:"schedule_id"`
+	}
+	if err := arg(input, &a); err != nil {
+		return tools.Result{}, err
+	}
+	sid := callSession(ctx, t.sessionID)
+	sch, err := t.svc.Get(ctx, a.ID)
+	if err != nil || sch.SessionID != sid {
+		// Another session's schedule is reported as unknown.
+		return tools.Result{Output: fmt.Sprintf("No schedule %q in this session.", a.ID), IsError: true}, nil
+	}
+	if _, err := t.svc.Delete(ctx, sch.ID); err != nil {
+		return tools.Result{Output: "could not cancel the schedule: " + err.Error(), IsError: true}, nil
+	}
+	return tools.Result{Output: "Cancelled " + sch.ID, Data: map[string]any{"schedule_id": sch.ID}}, nil
+}
+
+// timing describes when a schedule runs.
+func timing(sch *scheduler.Schedule) string {
+	switch {
+	case sch.Cron != "":
+		return "cron " + sch.Cron
+	case sch.IntervalMS > 0:
+		return "every " + (time.Duration(sch.IntervalMS) * time.Millisecond).String()
+	}
+	return "once"
+}
+
+func stamp(t *time.Time) string {
+	if t == nil {
+		return ""
+	}
+	return t.UTC().Format(time.RFC3339)
+}
+
+func nonEmptyStr(s, def string) string {
+	if s == "" {
+		return def
+	}
+	return s
+}
+
+func truncateRunes(s string, n int) string {
+	r := []rune(s)
+	if len(r) <= n {
+		return s
+	}
+	return string(r[:n]) + "…"
 }
