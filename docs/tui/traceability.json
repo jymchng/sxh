@@ -276,10 +276,10 @@
     "tests": "internal/procs: TestBackgroundAtTimeoutInsteadOfKill, TestAutoBackground; internal/server: TestShellCallTimeoutIsClampedAndAutoBackgrounds, TestShellTimeoutKillsWithoutAutoBackground"
   },
   "BG-08": {
-    "impl": "per-process log ring capped at processes.log_cap_bytes (internal/procs/logring.go); truncated flag in process.logs",
-    "notes": "Output cap done (the oldest output is dropped, offsets stay valid, the reader is told). Gap: no idle-process reaping policy yet (remaining: config key, reaper, detail and notice).",
-    "status": "partial",
-    "tests": "internal/procs: TestLogRingKeepsOffsets"
+    "impl": "per-process log ring capped at processes.log_cap_bytes (internal/procs/log.go); log_truncated on the record, process.exited and the exit notice; idle reaper (internal/procs/reap.go, processes.idle_reap_after, off by default): stop with detail `reaped: idle for <d> (processes.idle_reap_after)`, INFO log, held notice kind `reaped`; TUI: `stopped · idle for <d>` (dialogs/tasks.go), `Stopped (idle for <d>)` (hub/rows.go), `older output dropped (log cap)` in the detail",
+    "notes": "Reaping is an explicit, configurable policy and never on by default (sxh does not stop background work on its own; CC 2.1.231 reaped after the turn). Processes watched by an active monitor are exempt. Documented in docs/protocol/processes.md (Output cap and idle reaping) and docs/configuration.md.",
+    "status": "done",
+    "tests": "internal/procs: TestIdleReapStopsQuietProcesses, TestLogCapIsReported, TestLogRingKeepsOffsets"
   },
   "BG-09": {
     "impl": "procs.Manager (daemon-owned processes and monitors), Recover marks running rows lost and kills verified orphans; held notice",
@@ -318,10 +318,10 @@
     "tests": "internal/procs: TestMonitorScriptFailed"
   },
   "BG-15": {
-    "impl": "BeforeToolCall gate (internal/application/procs.go monitorGate): a command monitor is checked as execute_shell, operation monitor; TUI (TUI-5): the monitor approval opens TUI-3's permission pane",
-    "notes": "Daemon side done: deny/ask/allow follow the execute_shell rules; a monitor on an existing process needs no shell decision. Pre-tool hooks fire for the monitor tool name, not as a shell call. A rule on the monitor tool name itself can add a second prompt. TUI (TUI-5): no TUI-5 surface of its own; the `Monitor` title and dashed-rule layout of cc/04 were not checked in this workstream.",
-    "status": "partial",
-    "tests": "internal/server: TestE1CommandMonitorFollowsShellPermission; internal/tui/app: TestTUI5ChildApprovalUsesTUI3Pane"
+    "impl": "BeforeToolCall gate (internal/application/procs.go monitorGate): a command monitor is checked as execute_shell, operation monitor, approval title `Monitor` (internal/permissions/service.go); shell PreToolUse hooks run for monitor commands with tool_name execute_shell (internal/extensions/module/hooks.go monitorShellHooks); TUI permission pane: title `Monitor`, the description, the command between dashed rules, `This command requires approval`, the daemon's shell grant options, No (dialogs/permission.go describe)",
+    "notes": "Deny/ask/allow follow the execute_shell rules; a monitor on an existing process or a ws source needs no shell decision. Hooks matching both execute_shell and monitor run once. An older daemon's `Bash command` title is replaced by `Monitor` in the TUI.",
+    "status": "done",
+    "tests": "internal/tui/dialogs: TestPermissionMonitorPrompt; internal/extensions/module: TestMonitorHooksAsShell; internal/server: TestE1MonitorBatchesMatchingLinesIntoTurns"
   },
   "BG-16": {
     "impl": "monitor pattern (regexp) filter",
@@ -341,22 +341,28 @@
     "tests": "internal/server: TestE1RunInBackgroundAndUserStopNotice, TestE1AgentProcessToolsStayInTheirSession, TestE1MonitorStopByUserIsSilentUntilTheNextUserTurn; internal/tui/app: TestTUI5TasksDetailLogsAndMonitorStop, TestTUI5AgentPanelSelectAndStop; internal/tui/state: TestBackgroundMonitorsAndUserStopMark; internal/tui/hub: TestRowsStillRunningAndStopTask"
   },
   "BG-19": {
-    "notes": "WebSocket monitor sources are not implemented (remaining: source kind, private-address denial, frame-to-line mapping).",
-    "status": "gap"
+    "impl": "monitor tool `ws` {url, protocols} (internal/tools/builtin/process.go) -> procs virtual process (internal/procs/ws.go spawnVirtual, wsSource; gorilla/websocket): text frames are stdout lines, binary frames `[binary frame, N bytes]`, close code in the detail (`WebSocket closed: <code> <reason>`), 1 MiB frame limit; private/loopback/link-local/CGNAT/multicast/metadata addresses refused before the record and at dial time (no proxy); monitors.ws_allow_private; feature monitor_ws",
+    "notes": "The socket is a managed process without a child (pid 0, no process group), so it has the record, log, stop and detail view of a command monitor. Close 1000/1001/1005 ends the monitor stream_ended, others script_failed. Documented in docs/protocol/processes.md.",
+    "status": "done",
+    "tests": "internal/procs: TestWSMonitorFramesBecomeEvents, TestWSMonitorStop, TestDeniedAddr; internal/server: TestBGMonitorWebSocketSource, TestBGMonitorWebSocketPrivateDenied"
   },
   "BG-20": {
-    "notes": "Plugin-declared monitors are not implemented (needs a monitors.json loader in the plugin area that calls the procs monitor API).",
-    "status": "gap"
+    "impl": "plugin manifest `monitors` (path or inline array, default monitors/monitors.json; internal/plugins/monitors.go): name, command, description, when always | on-skill-invoke:<skill>; component kind monitor in plugin.validate/list (executables list the commands); internal/extensions/module/monitors.go arms them through procs.StartMonitor (Persistent: no deadline) on the session's first turn, on extensions.reload and on the first use of the skill (skill tool or /plugin:skill), deduped per session and name; feature plugin_monitors",
+    "notes": "No permission prompt: enabling the plugin after reviewing plugin.validate is the consent. Commands run in the session workspace with SXH_/CLAUDE_PLUGIN_ROOT and SXH_/CLAUDE_PROJECT_DIR. Documented in docs/extensions.md (Plugin monitors).",
+    "status": "done",
+    "tests": "internal/plugins: TestParseMonitors, TestValidateListsEveryComponentExecutableAndHost, TestLoadNamespacesEveryComponent; internal/extensions/module: TestPluginMonitors"
   },
   "BG-21": {
-    "notes": "UserPromptSubmit hooks (internal/extensions/module/hooks.go) run for user-source turns only, so monitor events and background notices do not fire them. Remaining: dispatch the hook once per monitor event (and per notice) of a batched turn.",
-    "status": "gap"
+    "impl": "hooks module onTurnStart (internal/extensions/module/hooks.go): UserPromptSubmit runs for every turn, once per automatic input (monitor event and end, process exit, agent completion, scheduled prompt, peer message) with payload `source` = the trigger (monitor_event, monitor_ended, process_exit, …)",
+    "notes": "Each automatic input is its own turn in sxh, so the hook fires once per input. Mid-turn delivery of queued inputs (QUEUE-MT) is another stream: when inputs are merged into a running turn, that path must also fire the hook per input. A blocking hook cancels the automatic turn like a typed one.",
+    "status": "done",
+    "tests": "internal/extensions/module: TestMonitorHooksAsShell, TestPromptAndSessionHooks"
   },
   "BG-22": {
-    "impl": "scheduler (internal/scheduler), schedule.create (run_now)/list/get/update/delete, schedules table (migration 0012); TUI (TUI-5): /loop [interval] [prompt] (schedule.create run_now), bare /loop lists loops with x to cancel (dialogs/schedules.go), `Running scheduled task` rows | PART-D: model tools schedule_create (cron or interval, run_now, 30-day expiry), schedule_list and schedule_delete (`Cancelled <id>`), scoped to the calling session (internal/tools/builtin/schedule.go; docs/protocol/schedules.md; feature schedule_tools)",
-    "notes": "Every clause done: /loop runs now and recurs, activity label, listed and cancellable by the user and the model, persisted, 30-day expiry.",
+    "impl": "scheduler (internal/scheduler), schedule.create (run_now)/list/get/update/delete, schedules table (migration 0012); TUI (TUI-5): /loop [interval] [prompt] (schedule.create run_now), bare /loop lists loops with x to cancel (dialogs/schedules.go), `Running scheduled task` rows | model tools cron_create (5-field cron, recurring or one-shot, 30-day expiry, CC result and error wording), cron_list and cron_delete (`Cancelled job <id>.`), scoped to the calling session, on the shared scheduler (internal/tools/builtin/cron.go; schedtext.HumanCron; docs/protocol/schedules.md; feature cron_tools); TUI rows CronCreate / CronList / CronDelete (hub/cron.go)",
+    "notes": "Every clause done: /loop runs now and recurs, activity label, listed and cancellable by the user and the model, persisted, 30-day expiry. Model tools carry Claude Code's names (CronCreate/CronList/CronDelete -> cron_create/cron_list/cron_delete); the interim schedule_create/schedule_list/schedule_delete set was folded into them (interval and run_now remain /loop and schedule.create features).",
     "status": "done",
-    "tests": "internal/server: TestE1ScheduleRunNowFiresAndEnds, TestE1SchedulePauseUpdateDelete, TestE1RestartNeverStartsATurn; internal/scheduler: TestRunNowMaxRunsAndCompletion, TestRecoverNeverFiresMissedRuns, TestShutdownGivesTheRunBack; internal/tui/app: TestTUI5LoopGoalCommands, TestTUI5LoopParse, TestTUI5GoldenLoopAndGoal, TestLiveTUI5Loop; internal/tui/dialogs: TestSchedulesPane; internal/tui/hub: TestRowsScheduleAndGoal; internal/server: TestE1RecurringScheduleTools"
+    "tests": "internal/server: TestE1ScheduleRunNowFiresAndEnds, TestE1SchedulePauseUpdateDelete, TestE1RestartNeverStartsATurn; internal/scheduler: TestRunNowMaxRunsAndCompletion, TestRecoverNeverFiresMissedRuns, TestShutdownGivesTheRunBack; internal/tui/app: TestTUI5LoopGoalCommands, TestTUI5LoopParse, TestTUI5GoldenLoopAndGoal, TestLiveTUI5Loop; internal/tui/dialogs: TestSchedulesPane; internal/tui/hub: TestRowsScheduleAndGoal; internal/server: TestE1RecurringScheduleTools; internal/server: TestBGCronToolsCreateListDelete, TestBGCronCreateOneShot; internal/schedtext: TestHumanCron; internal/tui/hub: TestRowsCronTools"
   },
   "BG-23": {
     "impl": "schedule_wakeup tool (internal/tools/builtin/schedule.go)",
@@ -380,6 +386,18 @@
     "notes": "Active and paused indicators done: the daemon now pauses a goal the agent cannot progress on without the user, and the footer shows the static `◎ /goal paused`.",
     "status": "done",
     "tests": "internal/tui/statusline/goal_test.go; internal/tui/app/goal_indicator_test.go (goldens tui5_goal-indicator_*); tests/tui/goal_test.go (E2E); internal/goals: TestGoalPausesWhenBlockedOnTheUser; internal/server: TestE1GoalPausedUntilTheUserReplies; internal/tui/state: TestGoalPausedAndResumed"
+  },
+  "BG-27": {
+    "impl": "TUI: tasks pane (dialogs/tasks.go) `Scheduled` section from state.Background schedules (label = prompt, scheduleWhen: cron/interval in words via schedtext.HumanCron/HumanInterval, `runs once in <t>`, `paused`), stop confirmation `Stop this scheduled task?` / `No, keep running` / `Yes, stop`, then schedule.delete (app/cmd_tasks.go stopTask); heading `Background agents` (was `Agents`)",
+    "notes": "Enter opens no detail (as Claude Code); x always confirms first.",
+    "status": "done",
+    "tests": "internal/tui/dialogs: TestTasksScheduledAndGoalSections, TestScheduleWhen, TestTasksPaneSizesAndKeys; internal/tui/app: TestStopScheduledTaskAndGoal, TestTUI5GoldenTasksPane"
+  },
+  "BG-28": {
+    "impl": "TUI: tasks pane `Goal` section (condition; active / waiting / paused), `Stop the goal?` confirmation, then session.goal.clear; goal.cleared with reason user adds a mark rendered `Goal cleared: <condition≤60>` under the turn (state/bg.go reduceGoal, hub/rows.go)",
+    "notes": "`paused` shows once the daemon reports a paused goal (BG-26, PART-D).",
+    "status": "done",
+    "tests": "internal/tui/dialogs: TestTasksScheduledAndGoalSections; internal/tui/app: TestStopScheduledTaskAndGoal"
   },
   "CFG-01": {
     "impl": "Daemon side (CFG-1 phase A): internal/settings (scopes managed > local > project > user > system, merge with sources, diagnostics with file/line/column, atomic writes keeping unknown keys, hot reload with last valid values); internal/application/settings.go (feeds permission rules, defaultMode, disableBypassPermissionsMode, env, model, outputStyle, additionalDirectories; settings.changed); settings.get / settings.update (internal/server/routes_settings.go, docs/protocol/settings.md); reference docs/config.md; SDK pkg/client/settings.go | internal/tui (TUI-4): dialogs/config store (tui.json under the sxh config directory), cmd/sxh config.go",
@@ -1024,10 +1042,10 @@
     "tests": "TestGoldenOutputStylePicker, TestGoldenOutputStyleMissing, TestOutputStylePickerSelects, TestOutputStyleMissingCurrentIsReported, TestDaemonOutputStyle | internal/outputstyles: TestBuiltins, TestCustomStyles, TestKeepCodingInstructions, TestPluginStyles, TestKey; internal/server: TestOutputStyleListConfigureAndPromptInjection; internal/extensions/module: TestPluginOutputStyles"
   },
   "EXT-13": {
-    "impl": "internal/plugins; internal/extensions/module/module.go; internal/extensions/module/skills.go (plugin agents, plugin commands as skills); internal/application/extensions.go (RegisterAgentProvider, RegisterOutputStyleProvider); internal/tui (PART-R): app/plugin_themes.go: /theme lists the theme files of enabled plugins (plugin.list components of kind theme) as `<theme> (<plugin> plugin)` after the custom themes, previews and saves them as `<plugin>:<theme>`; a saved plugin theme is applied once plugin.list arrives at attach (theme.Resolve draws the default meanwhile without a missing-file error), re-read on focus and on extensions.reloaded; one no longer offered is reported",
-    "notes": "Plugin dirs with plugin.json; namespaced <plugin>:<name>; enable/disable per scope (user, project). Used: commands (through the skill path: listed for the model and loaded by the skill tool, and /plugin:name), skills, hooks, MCP servers, agents (task tool, @agent, agent.definitions.list; permissionMode ignored) and output styles. Themes are loaded by the TUI's /theme (PART-R, app/plugin_themes.go). Remaining gaps: (1) LSP servers: the daemon has no LSP client, so there is nothing to start; (2) monitors: sxh monitors are started by the model's monitor tool, a manifest cannot declare one. plugin.validate warns that those manifest keys are ignored.",
+    "impl": "internal/plugins; internal/extensions/module/module.go; internal/extensions/module/skills.go (plugin agents, plugin commands as skills); internal/application/extensions.go (RegisterAgentProvider, RegisterOutputStyleProvider); internal/tui (PART-R): app/plugin_themes.go: /theme lists the theme files of enabled plugins (plugin.list components of kind theme) as `<theme> (<plugin> plugin)` after the custom themes, previews and saves them as `<plugin>:<theme>`; a saved plugin theme is applied once plugin.list arrives at attach (theme.Resolve draws the default meanwhile without a missing-file error), re-read on focus and on extensions.reloaded; one no longer offered is reported; internal/plugins/monitors.go and internal/extensions/module/monitors.go (plugin monitors, BG-20)",
+    "notes": "Plugin dirs with plugin.json; namespaced <plugin>:<name>; enable/disable per scope (user, project). Used: commands (through the skill path: listed for the model and loaded by the skill tool, and /plugin:name), skills, hooks, MCP servers, agents (task tool, @agent, agent.definitions.list; permissionMode ignored), output styles and monitors (monitors/monitors.json, BG-20). Themes are loaded by the TUI's /theme (PART-R, app/plugin_themes.go). Remaining gaps: (1) LSP servers: the daemon has no LSP client, so there is nothing to start. plugin.validate warns that the lspServers key is ignored.",
     "status": "partial",
-    "tests": "internal/extensions/module/TestPlugins, TestProjectPlugin, TestPluginAgentsAndCommandSkills, TestPluginOutputStyles; internal/plugins tests; internal/tui/app: TestThemePickerListsPluginThemes, TestSavedPluginThemeAppliedAtAttach, TestResolvePluginThemeName"
+    "tests": "internal/extensions/module/TestPlugins, TestProjectPlugin, TestPluginAgentsAndCommandSkills, TestPluginOutputStyles; internal/plugins tests; internal/tui/app: TestThemePickerListsPluginThemes, TestSavedPluginThemeAppliedAtAttach, TestResolvePluginThemeName; internal/plugins: TestParseMonitors; internal/extensions/module: TestPluginMonitors"
   },
   "EXT-14": {
     "impl": "internal/plugins/validate.go; internal/plugins/policy.go; internal/extensions/module/ops.go | internal/tui (TUI-4): dialogs/plugins trust prompt and policy note, app/cmd_plugin.go",
@@ -1288,10 +1306,10 @@
     "tests": "internal/tui/keymap: TestResolvePerContext (alt+p resolves to app:modelPicker), TestDefaultTables"
   },
   "KEY-06": {
-    "impl": "tool.background (BG-06); TUI (TUI-5): Ctrl+B / Ctrl+X Ctrl+B (BG-06)",
-    "notes": "Daemon side done for shell calls; child agents belong to the agents area. TUI (TUI-5): shells done; child agents: no daemon method (AGENT-02).",
-    "status": "partial",
-    "tests": "internal/server: TestE1ToolBackgroundPromotesARunningShellCall; internal/tui/app: TestTUI5CtrlBPromotesShell, TestLiveTUI5CtrlBPromotes"
+    "impl": "tool.background (BG-06); agent.background (AGENT-02, PART-D); TUI (TUI-5): Ctrl+B / Ctrl+X Ctrl+B on the running shell call, else on the foreground child agent (app/cmd_tasks.go promoteShell)",
+    "notes": "Shell calls via tool.background, foreground child agents via agent.background.",
+    "status": "done",
+    "tests": "internal/server: TestE1ToolBackgroundPromotesARunningShellCall; internal/agents: TestAgentBackgroundAndForeground; internal/tui/app: TestTUI5CtrlBPromotesShell, TestLiveTUI5CtrlBPromotes, TestTUI5CtrlBBackgroundsForegroundAgent"
   },
   "KEY-07": {
     "impl": "internal/tui/app/cmd_tasks.go: keymap.AgentsStopAll handler (Claude Code's chat:killAgents): the first press toasts `Press ctrl+x ctrl+k again to stop background agents` for 3 s (CC GZe=3000); a second press within 3 s calls stopAllAgents (agent.cancel for every live child); the turn keeps running; /stop-agents command",

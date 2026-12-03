@@ -311,8 +311,9 @@ func (t *monitorTool) Definition() tools.Definition {
 		Description: "Watch a command's stdout and get new lines back as automatic turns. Give either command (started now as a background process owned by the monitor) or process_id (an already running background process of this session; only new output is watched). " +
 			"Lines that arrive together are batched into one event (at most 200 lines are quoted, the rest are counted and stay in the log). Only stdout is delivered; stderr goes to the process log. " +
 			"pattern is an optional regular expression: non-matching lines are logged but never start a turn, so a quiet watch costs nothing. " +
-			"The monitor ends when the stream ends, when the command fails, at its deadline (deadline_seconds, default 300, at most 1800) or with monitor_stop. Running a command requires the same approval as execute_shell.",
-		InputSchema: schema(`{"description":{"type":"string","description":"What is watched, shown to the user."},"command":{"type":"string"},"process_id":{"type":"string"},"pattern":{"type":"string","description":"RE2 regular expression; only matching stdout lines are delivered."},"deadline_seconds":{"type":"integer","minimum":1}}`),
+			"The monitor ends when the stream ends, when the command fails, at its deadline (deadline_seconds, default 300, at most 1800) or with monitor_stop. Running a command requires the same approval as execute_shell. " +
+			"ws source: instead of a command, give ws {url, protocols?} to open a WebSocket and get each incoming text frame as an event (no shell, no polling; binary frames are reported as [binary frame, N bytes]; the socket closing ends the watch with its close code). Addresses in private, loopback, link-local or cloud-metadata ranges are refused.",
+		InputSchema: schema(`{"description":{"type":"string","description":"What is watched, shown to the user."},"command":{"type":"string"},"process_id":{"type":"string"},"ws":{"type":"object","description":"WebSocket to open. Each text frame is an event; binary frames are reported as a placeholder line. Socket close ends the watch. Cannot be combined with command.","properties":{"url":{"type":"string","description":"ws:// or wss:// URL"},"protocols":{"type":"array","items":{"type":"string"}}},"required":["url"]},"pattern":{"type":"string","description":"RE2 regular expression; only matching stdout lines are delivered."},"deadline_seconds":{"type":"integer","minimum":1}}`),
 		Effects:     []tools.Effect{tools.EffectShell},
 		ResourceKey: "command",
 	}
@@ -321,13 +322,18 @@ func (t *monitorTool) Definition() tools.Definition {
 // Summary describes a monitor call for approvals.
 func (t *monitorTool) Summary(input json.RawMessage) string {
 	var a struct {
-		Description string `json:"description"`
-		Command     string `json:"command"`
-		ProcessID   string `json:"process_id"`
+		Description string          `json:"description"`
+		Command     string          `json:"command"`
+		ProcessID   string          `json:"process_id"`
+		WS          *procs.WSSource `json:"ws"`
 	}
 	_ = json.Unmarshal(input, &a)
 	target := a.Command
-	if target == "" {
+	switch {
+	case target != "":
+	case a.WS != nil:
+		target = "websocket " + a.WS.URL
+	default:
 		target = "process " + a.ProcessID
 	}
 	return "Monitor: " + a.Description + "\n" + target
@@ -340,6 +346,10 @@ func (t *monitorTool) Execute(ctx context.Context, input json.RawMessage) (tools
 		ProcessID       string `json:"process_id"`
 		Pattern         string `json:"pattern"`
 		DeadlineSeconds int    `json:"deadline_seconds"`
+		WS              *struct {
+			URL       string   `json:"url"`
+			Protocols []string `json:"protocols"`
+		} `json:"ws"`
 	}
 	if err := arg(input, &a); err != nil {
 		return tools.Result{}, err
@@ -356,7 +366,10 @@ func (t *monitorTool) Execute(ctx context.Context, input json.RawMessage) (tools
 		SessionID: sid, TurnID: cc.TurnID, Command: a.Command, ProcessID: a.ProcessID,
 		Description: a.Description, Pattern: a.Pattern, Deadline: time.Duration(a.DeadlineSeconds) * time.Second,
 	}
-	if a.Command != "" {
+	if a.WS != nil {
+		spec.WS = &procs.WSSource{URL: a.WS.URL, Protocols: a.WS.Protocols}
+	}
+	if a.Command != "" || a.WS != nil {
 		spec.Cwd = t.ws.Root()
 	}
 	mon, err := t.m.StartMonitor(ctx, spec)

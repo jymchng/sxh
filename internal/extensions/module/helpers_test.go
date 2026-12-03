@@ -73,6 +73,8 @@ type envOpts struct {
 	// files are written before the daemon starts: path relative to the
 	// workspace, or "~/" + path relative to the user directory.
 	files map[string]string
+	// modules are extra application modules (e.g. processes) to run.
+	modules func() []application.Module
 }
 
 // newEnv starts a daemon running only the core, the extensions module
@@ -96,6 +98,9 @@ func newEnv(t *testing.T, o envOpts) *env {
 			mods := []application.Module{ext}
 			if !o.noTrustModule {
 				mods = append(mods, e.trust)
+			}
+			if o.modules != nil {
+				mods = append(mods, o.modules()...)
 			}
 			return mods
 		},

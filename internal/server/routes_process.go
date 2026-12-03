@@ -21,7 +21,7 @@ import (
 // Background processes and tool.background (docs/protocol/processes.md).
 func init() {
 	RegisterRoutes("process", processRoutes)
-	RegisterFeatures("processes", "process_logs", "tool_background", "process_exit_trigger")
+	RegisterFeatures("processes", "process_logs", "tool_background", "process_exit_trigger", "idle_reaping")
 }
 
 // e1Err maps BE-E1 area errors (procs, scheduler, goals) onto protocol

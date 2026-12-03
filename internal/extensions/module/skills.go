@@ -262,6 +262,9 @@ func (l *skillLoader) Load(ctx context.Context, name, arguments string) (builtin
 	if !ok {
 		return builtin.LoadedSkill{}, false
 	}
+	if l.sessionID != "" {
+		l.m.armPluginMonitors(ctx, l.sessionID, l.snap, sk.Name) // BG-20: on-skill-invoke
+	}
 	out := builtin.LoadedSkill{Name: sk.Name, Dir: sk.Dir, Path: sk.Path}
 	cc, inCall := tools.CallFrom(ctx)
 	run := extensions.ShellFunc(nil)
