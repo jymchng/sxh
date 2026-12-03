@@ -3,6 +3,19 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-03 15:05
+
+**Asked:** "Fix the queued messages not delivered to agent at turn boundary … Follow how claude code does it please." / "Can you update the cc parity repo with your new learnings?" / "Have the rename been successful?"
+
+**Answer:**
+- **Queued messages:** fixed in the Claude Code way (study in `docs/cc-parity/research/composer-keys.md` §9, read from the 2.1.335 binary).
+  - At every tool boundary of a running turn, the daemon takes the typed prompts waiting in the queue. The model receives each one, inside a `<system-reminder>`, as "The user sent a new message while you were working: … Address the message above as you continue this turn." (Claude Code's text with the product name).
+  - The `Queued` row disappears and the prompt appears in the transcript where it was taken.
+  - Slash commands, `!` commands and daemon notices (monitors, messages, subagent results) still wait for the end of the turn, as in Claude Code. After Esc nothing more is delivered mid-turn; the queued prompts run next.
+  - In sxh-test since `0.1.0-preview-46dcc4a` (restart the daemon).
+- **Parity repo:** `jymchng/claude-code-parity-research` updated (e1bd15a). It now has mid-turn delivery, tool groups ("Ran N shell commands"), the exact CLAUDE.md order, runtime dirs, and refreshed requirements and traceability, plus a changelog in the README.
+- **Rename:** complete. Only `cmd/sxh` and `cmd/sxh-daemon` exist, and the last two user-visible `sxhd` strings (hub archive messages) are fixed. The remaining mentions are rename notes. sxh-test keeps `bin/sxh-tui` and `bin/sxhd` shims.
+
 ## 2026-12-03 14:20
 
 **Asked:** (paste) `bin/sxh daemon stop -config config.json` → `pid file: open /root/.local/share/sxh/sxh.pid: no such file or directory`.
