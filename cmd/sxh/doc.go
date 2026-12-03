@@ -31,8 +31,8 @@
 // The CLI loads configuration with
 // [github.com/sxh-io/sxh/internal/config.Load] (defaults, the JSON file
 // named by SXH_CONFIG, then SXH_* environment variables) and connects with
-// [github.com/sxh-io/sxh/pkg/client.DialUnix] to socket.path (by default
-// <data_dir>/sxh.sock). The environment variable SXH_AUTH_TOKEN, if set, is
+// [github.com/sxh-io/sxh/pkg/client.DialUnix] to socket.path (by default sxh.sock in
+// the runtime directory, see internal/runtimedir). SXH_AUTH_TOKEN, if set, is
 // sent as the bearer token to authenticate against daemons that enable
 // auth.tokens. The CLI only uses the Unix socket transport.
 //

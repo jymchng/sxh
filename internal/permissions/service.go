@@ -49,6 +49,9 @@ type Service struct {
 	// (critical-path checks).
 	defaultMode Mode
 	home        string
+	// daemon lists the daemon's own paths, which tools never write
+	// (daemonstate.go).
+	daemon *DaemonState
 	// settings is the settings-file layer (nil without the settings
 	// module).
 	settings SettingsSource

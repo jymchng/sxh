@@ -121,17 +121,18 @@ func (l *Client) Call(ctx context.Context, method string, params, result any) er
 // Capabilities probes runtime.capabilities.
 func (l *Client) Capabilities(ctx context.Context) (Capabilities, error) {
 	var out struct {
-		ProtocolVersion string   `json:"protocol_version"`
-		Version         string   `json:"version"`
-		Methods         []string `json:"methods"`
-		Features        []string `json:"features"`
-		Roles           []string `json:"roles"`
+		ProtocolVersion string     `json:"protocol_version"`
+		Version         string     `json:"version"`
+		Methods         []string   `json:"methods"`
+		Features        []string   `json:"features"`
+		Roles           []string   `json:"roles"`
+		Runtime         RuntimeDir `json:"runtime"`
 	}
 	if err := l.do(ctx, "runtime.capabilities", map[string]any{}, &out); err != nil {
 		return Capabilities{}, err
 	}
 	c := CapabilitiesFrom(out.Version, out.Methods, out.Features)
-	c.ProtocolVersion, c.Roles = out.ProtocolVersion, out.Roles
+	c.ProtocolVersion, c.Roles, c.Runtime = out.ProtocolVersion, out.Roles, out.Runtime
 	return c, nil
 }
 

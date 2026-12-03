@@ -31,6 +31,7 @@ import (
 	"github.com/sxh-io/sxh/internal/providers/anthropic"
 	"github.com/sxh-io/sxh/internal/providers/fake"
 	"github.com/sxh-io/sxh/internal/providers/openai"
+	"github.com/sxh-io/sxh/internal/runtimedir"
 	"github.com/sxh-io/sxh/internal/storage/sqlite"
 	"github.com/sxh-io/sxh/internal/tools"
 	"github.com/sxh-io/sxh/internal/tools/builtin"
@@ -125,6 +126,9 @@ func NewWithOptions(ctx context.Context, cfg *config.Config, logger *slog.Logger
 	}
 	permSvc := permissions.NewService(permEngine, db, repos, events.PermSink(), cfg.Workers.ApprovalWaitTimeout.D())
 	// The turn-state hook is wired after Services exists (below).
+	// Tools never write the daemon's own state (PERM-20).
+	stateDirs, stateFiles, stateOpen := runtimedir.ProtectedPaths(cfg)
+	permSvc.SetDaemonState(permissions.NewDaemonState(stateDirs, stateFiles, stateOpen...))
 
 	artStore, err := artifacts.New(cfg.Artifacts.Dir, repos, cfg.Artifacts.MaxBytes)
 	if err != nil {

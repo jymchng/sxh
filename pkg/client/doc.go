@@ -16,7 +16,7 @@
 // single-shot request/response, so [Client.Subscribe] polls events.replay
 // instead.
 //
-//	c, err := client.DialUnix(ctx, "/home/me/.local/share/sxh/sxh.sock", client.Options{})
+//	c, err := client.DialUnix(ctx, "/run/user/1000/sxh/3f9a1c2e/sxh.sock", client.Options{})
 //	if err != nil {
 //		return err
 //	}

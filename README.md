@@ -76,7 +76,8 @@ the file itself).
 
 ## Transports and security
 
-The Unix socket (`~/.local/share/sxh/sxh.sock`) is the local transport;
+The Unix socket (`sxh.sock` in a private [runtime directory](docs/configuration.md#runtime-directory),
+for example `$XDG_RUNTIME_DIR/sxh/<id>/`) is the local transport;
 `sxh`, `sxh-tui` and the SDK use it without configuration. The
 HTTP/WebSocket transport is **off by default** (`http.enabled`). When
 enabled it requires a bearer token on every request, also on loopback:
