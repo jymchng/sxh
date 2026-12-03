@@ -1,0 +1,71 @@
+package agents_test
+
+import (
+	"testing"
+
+	"github.com/sxh-io/sxh/internal/providers/fake"
+	"github.com/sxh-io/sxh/pkg/client"
+)
+
+// HUB-07: a failed turn carries an error code and a retryable flag in
+// turn.failed, turn.get and session.overview.
+func TestFailedTurnCarriesErrorCodeAndRetryable(t *testing.T) {
+	h := start(t)
+	if caps, err := h.c.Capabilities(h.ctx); err != nil || !caps.Has("turn_error_codes") {
+		t.Fatalf("runtime.capabilities lacks turn_error_codes (%v)", err)
+	}
+	h.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{
+		{Name: "limited", Match: "^limited$", Then: "repeat_last", Steps: []fake.ScriptStep{
+			{Error: &fake.ErrorSpec{Kind: "rate_limit", Retryable: true, Message: "slow down"}},
+		}},
+		{Name: "bad", Match: "^bad$", Steps: []fake.ScriptStep{
+			{Error: &fake.ErrorSpec{Kind: "bad_request", Message: "malformed"}},
+		}},
+	}})
+	for _, tc := range []struct {
+		input, code string
+		retryable   bool
+	}{
+		{"limited", "rate_limit", true},
+		{"bad", "bad_request", false},
+	} {
+		sid := h.session(tc.input, "controller")
+		tid := h.submit(sid, tc.input)
+		h.waitTurn(sid, tid, "FAILED")
+
+		evs := h.events(sid, "turn.failed")
+		if len(evs) != 1 {
+			t.Fatalf("%s: turn.failed events %d", tc.input, len(evs))
+		}
+		p := payload(evs[0])
+		if p["error_code"] != tc.code || p["retryable"] != tc.retryable || p["error"] == "" {
+			t.Fatalf("%s: turn.failed payload %v", tc.input, p)
+		}
+
+		tr, err := h.c.TurnGet(h.ctx, sid, tid)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if tr.ErrorCode != tc.code || tr.Retryable != tc.retryable {
+			t.Fatalf("%s: turn.get %+v", tc.input, tr)
+		}
+
+		ov, err := h.c.SessionOverview(h.ctx, client.OverviewOptions{WorkspacePath: h.ws})
+		if err != nil {
+			t.Fatal(err)
+		}
+		found := false
+		for _, e := range ov.Sessions {
+			if e.SessionID != sid {
+				continue
+			}
+			found = true
+			if e.Status != "failed" || e.ErrorCode != tc.code || e.Retryable != tc.retryable || e.Error == "" {
+				t.Fatalf("%s: overview %+v", tc.input, e)
+			}
+		}
+		if !found {
+			t.Fatalf("%s: session missing from the overview", tc.input)
+		}
+	}
+}

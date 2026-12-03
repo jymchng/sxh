@@ -6,6 +6,7 @@ package sqlite
 type Repos struct {
 	DB          *DB
 	Sessions    SessionRepo
+	Prefs       PrefsRepo
 	Turns       TurnRepo
 	Items       ItemRepo
 	Events      EventRepo

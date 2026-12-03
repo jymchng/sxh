@@ -2,6 +2,7 @@ package client
 
 import (
 	"context"
+	"encoding/json"
 	"time"
 )
 
@@ -43,6 +44,9 @@ type Turn struct {
 	// Source is who produced the input: user|monitor|message|schedule|
 	// system (empty means user).
 	Source string `json:"source,omitempty"`
+	// ErrorCode and Retryable classify a FAILED turn (HUB-07).
+	ErrorCode string `json:"error_code,omitempty"`
+	Retryable bool   `json:"retryable,omitempty"`
 }
 
 // SessionListOptions filters session.list. Zero values mean "any".
@@ -166,6 +170,80 @@ func (c *Client) TurnQueueRemove(ctx context.Context, sessionID, turnID string) 
 	}{turnID, sessionID}
 	var out Turn
 	if err := c.Do(ctx, "turn.queue.remove", params, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// TerminateResult is the answer of session.terminate.
+type TerminateResult struct {
+	SessionID string `json:"session_id"`
+	// Terminated is false when the session was already closed.
+	Terminated     bool     `json:"terminated"`
+	Status         string   `json:"status"`
+	CancelledTurns int      `json:"cancelled_turns"`
+	Children       []string `json:"children"`
+}
+
+// SessionTerminate stops a session for good (feature session_terminate,
+// admin role): its turns are cancelled, its subagents terminated, its
+// processes, monitors, schedules and goal stopped, and it moves to
+// COMPLETED, which takes no further turns. History is kept.
+// SessionArchive archives a session; reason is "" (= "other"), "clear",
+// "resume", "logout" or "prompt_input_exit" (feature
+// session_archive_reason; the SessionEnd hook's reason).
+func (c *Client) SessionArchive(ctx context.Context, sessionID, reason string) (*Session, error) {
+	params := map[string]any{"session_id": sessionID}
+	if reason != "" {
+		params["reason"] = reason
+	}
+	var out Session
+	if err := c.Do(ctx, "session.archive", params, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+func (c *Client) SessionTerminate(ctx context.Context, sessionID string) (*TerminateResult, error) {
+	var out TerminateResult
+	if err := c.Do(ctx, "session.terminate", map[string]any{"session_id": sessionID}, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// ClientPrefs is a per-principal preference document (client.prefs.get /
+// client.prefs.set, feature client_prefs).
+type ClientPrefs struct {
+	Key       string          `json:"key"`
+	Principal string          `json:"principal"`
+	Value     json.RawMessage `json:"value"`
+	Revision  int64           `json:"revision"`
+	UpdatedAt *time.Time      `json:"updated_at,omitempty"`
+	UpdatedBy string          `json:"updated_by,omitempty"`
+	Unchanged bool            `json:"unchanged,omitempty"`
+}
+
+// ClientPrefsGet reads the caller's principal's document under key
+// (Revision 0 and Value null when none was written).
+func (c *Client) ClientPrefsGet(ctx context.Context, key string) (*ClientPrefs, error) {
+	var out ClientPrefs
+	if err := c.Do(ctx, "client.prefs.get", map[string]any{"key": key}, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// ClientPrefsSet writes the document under key. expectedRevision < 0
+// writes unconditionally; otherwise a stale revision is a -32002
+// revision_mismatch.
+func (c *Client) ClientPrefsSet(ctx context.Context, key string, value any, expectedRevision int64) (*ClientPrefs, error) {
+	params := map[string]any{"key": key, "value": value}
+	if expectedRevision >= 0 {
+		params["expected_revision"] = expectedRevision
+	}
+	var out ClientPrefs
+	if err := c.Do(ctx, "client.prefs.set", params, &out); err != nil {
 		return nil, err
 	}
 	return &out, nil

@@ -290,7 +290,7 @@ func (m *AgentsModule) SendMessage(ctx context.Context, o SendOptions) (*SendRes
 	switch {
 	case to.Status == session.Archived:
 		return nil, messaging.Refuse(messaging.ReasonArchived, "session %s is archived", toID)
-	case to.Status == session.Paused || to.Status.Terminal():
+	case to.Status == session.Paused || to.Status.Terminal() || to.Closed():
 		return refuse(messaging.Refuse(messaging.ReasonNotAccepting, "session %s is %s", toID, strings.ToLower(to.Status.String())))
 	}
 	run, _ := m.runs.GetRunTx(ctx, m.s.db.SQL(), toID)
@@ -1097,13 +1097,23 @@ func (m *AgentsModule) atBoundary(ctx context.Context, cs *agent.CallState) ([]p
 
 // onArchived fails the pending messages of an archived session.
 func (m *AgentsModule) onArchived(ctx context.Context, env events.Envelope) {
+	m.failPending(ctx, env, messaging.ReasonArchived)
+}
+
+// onTerminated fails the pending messages of a session closed by
+// session.terminate (it reads no further input).
+func (m *AgentsModule) onTerminated(ctx context.Context, env events.Envelope) {
+	m.failPending(ctx, env, messaging.ReasonNotAccepting)
+}
+
+func (m *AgentsModule) failPending(ctx context.Context, env events.Envelope, reason string) {
 	pending, err := m.msgs.PendingForTx(ctx, m.s.db.SQL(), env.SessionID)
 	if err != nil {
 		return
 	}
 	for i, msg := range pending {
 		_, err := m.s.events.Commit(ctx, env.SessionID, func(tx *sqlTx) error {
-			ok, err := m.msgs.MarkFailedTx(ctx, tx, msg.ID, messaging.ReasonArchived)
+			ok, err := m.msgs.MarkFailedTx(ctx, tx, msg.ID, reason)
 			if err != nil {
 				return err
 			}
@@ -1112,7 +1122,7 @@ func (m *AgentsModule) onArchived(ctx context.Context, env events.Envelope) {
 			}
 			return nil
 		}, NewEvent(event.MessageFailed, map[string]any{
-			"message_id": msg.ID, "reason": messaging.ReasonArchived, "queued_messages": len(pending) - i - 1,
+			"message_id": msg.ID, "reason": reason, "queued_messages": len(pending) - i - 1,
 		}))
 		if err != nil && !errors.Is(err, errNoop) {
 			m.s.log.Warn("messaging: fail on archive", "message", msg.ID, "err", err)

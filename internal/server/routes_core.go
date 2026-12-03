@@ -44,6 +44,7 @@ func coreRoutes(s *Server) []RouteSpec {
 				return nil, jsonrpc.Unauthorized("unknown token")
 			}
 			ci.SetRole(role)
+			ci.setPrincipalToken(p.Token)
 			return map[string]any{"role": string(ci.Role())}, nil
 		}},
 
@@ -204,7 +205,11 @@ func coreRoutes(s *Server) []RouteSpec {
 			if perr != nil {
 				return nil, perr
 			}
-			sess, err := app.SessionArchive(ctx, p.SessionID)
+			var r struct {
+				Reason string `json:"reason"`
+			}
+			_ = json.Unmarshal(params, &r)
+			sess, err := app.SessionArchiveFor(ctx, p.SessionID, r.Reason)
 			if err != nil {
 				return nil, appErr(err)
 			}

@@ -612,3 +612,25 @@ func TestHubPeekQueuedFrom(t *testing.T) {
 		t.Fatalf("! reply: %#v", m)
 	}
 }
+
+// HUB-07: the failed peek shows the daemon's error code and retryable flag.
+func TestHubPeekFailedCodeAndRetryable(t *testing.T) {
+	h, e := newHub(Options{CanShell: true, CanSubmit: true})
+	es := entries()
+	h.SetOverview(es, "", t0, false)
+	h.sel = "d"
+	kx(h, e, "space")
+	h.SetPeek(PeekData{SessionID: "d", Turn: &state.Turn{ID: "td", Status: state.TurnFailed, Error: "provider fake: rate_limit: slow down",
+		Metadata: map[string]string{"error_code": "rate_limit", "error_retryable": "true"}}})
+	out := plain(h.View(e, 100, 40))
+	for _, want := range []string{"failed: provider fake: rate_limit: slow down", "code rate_limit · retryable"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("peek lacks %q:\n%s", want, out)
+		}
+	}
+	h.SetPeek(PeekData{SessionID: "d", Turn: &state.Turn{ID: "td", Status: state.TurnFailed, Error: "malformed",
+		Metadata: map[string]string{"error_code": "bad_request", "error_retryable": "false"}}})
+	if out := plain(h.View(e, 100, 40)); !strings.Contains(out, "code bad_request · not retryable") {
+		t.Errorf("peek lacks the non-retryable code:\n%s", out)
+	}
+}

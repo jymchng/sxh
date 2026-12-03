@@ -54,7 +54,10 @@ func (m *Module) stopChain(ctx context.Context, turnID string) (active bool, blo
 
 // stopFeedback is the input that continues the session: Claude Code's
 // "Stop hook feedback:" with each blocking hook's command and message.
-func stopFeedback(res hooks.Result) string {
+func stopFeedback(res hooks.Result) string { return hookFeedback(hooks.Stop, res) }
+
+// hookFeedback is Claude Code's "<event> hook feedback:" input.
+func hookFeedback(event string, res hooks.Result) string {
 	var lines []string
 	for _, o := range res.Outcomes {
 		if o.Blocked {
@@ -68,7 +71,7 @@ func stopFeedback(res hooks.Result) string {
 	if len(lines) == 0 {
 		lines = append(lines, res.Reason)
 	}
-	return "Stop hook feedback:\n" + strings.Join(lines, "\n")
+	return event + " hook feedback:\n" + strings.Join(lines, "\n")
 }
 
 // afterStop continues the session when its Stop hooks blocked a turn
@@ -81,13 +84,7 @@ func (m *Module) afterStop(ctx context.Context, sessionID, turnID string, res ho
 	}
 	n := prior + 1
 	ctx = context.WithoutCancel(ctx)
-	if limit := stopHookCap(); limit > 0 && n > limit {
-		msg := fmt.Sprintf("A hook blocked the turn from ending %d consecutive times\u2014overriding and ending turn. "+
-			"For Stop/SubagentStop hooks, check stop_hook_active in the input and return success while it's true. "+
-			"Set CLAUDE_CODE_STOP_HOOK_BLOCK_CAP to raise this limit.", n)
-		_ = m.app.Events().Durable(ctx, sessionID, EventHookStopOverridden, map[string]any{
-			"turn_id": turnID, "blocks": n, "message": msg,
-		})
+	if m.stopCapReached(ctx, sessionID, turnID, n) {
 		return
 	}
 	input := stopFeedback(res)
@@ -98,4 +95,40 @@ func (m *Module) afterStop(ctx context.Context, sessionID, turnID string, res ho
 			m.app.Logger().Warn("hooks: continue after a blocking Stop hook", "session", sessionID, "err", err)
 		}
 	}()
+}
+
+// afterSubagentStop continues a subagent whose SubagentStop hooks
+// blocked a turn that completed: the hook's reason is the child's next
+// input and the run stays open, so the parent gets the result of the
+// continued turn (Claude Code: a blocking SubagentStop hook makes the
+// subagent continue). Same block cap as Stop hooks.
+func (m *Module) afterSubagentStop(ctx context.Context, childID, turnID string, res hooks.Result, ended error, prior int) {
+	if !res.Blocked || ended != nil {
+		return
+	}
+	n := prior + 1
+	ctx = context.WithoutCancel(ctx)
+	if m.stopCapReached(ctx, childID, turnID, n) {
+		return
+	}
+	err := m.app.Agents().ContinueRun(ctx, childID, turnID, hookFeedback(hooks.SubagentStop, res),
+		map[string]string{MetaStopHook: strconv.Itoa(n), "stop_hook_after_turn": turnID})
+	if err != nil {
+		m.app.Logger().Warn("hooks: continue after a blocking SubagentStop hook", "session", childID, "err", err)
+	}
+}
+
+// stopCapReached overrides the n-th consecutive block past the cap
+// (durable hook.stop_overridden) and reports it.
+func (m *Module) stopCapReached(ctx context.Context, sessionID, turnID string, n int) bool {
+	if limit := stopHookCap(); limit > 0 && n > limit {
+		msg := fmt.Sprintf("A hook blocked the turn from ending %d consecutive times\u2014overriding and ending turn. "+
+			"For Stop/SubagentStop hooks, check stop_hook_active in the input and return success while it's true. "+
+			"Set CLAUDE_CODE_STOP_HOOK_BLOCK_CAP to raise this limit.", n)
+		_ = m.app.Events().Durable(ctx, sessionID, EventHookStopOverridden, map[string]any{
+			"turn_id": turnID, "blocks": n, "message": msg,
+		})
+		return true
+	}
+	return false
 }

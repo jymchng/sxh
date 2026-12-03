@@ -87,18 +87,26 @@ func (c *Client) SessionTree(ctx context.Context, sessionID string) (*AgentNode,
 
 // OverviewEntry is one session of session.overview.
 type OverviewEntry struct {
-	SessionID           string      `json:"session_id"`
-	Name                string      `json:"name"`
-	WorkspacePath       string      `json:"workspace_path"`
-	Kind                string      `json:"kind"`
-	ParentSessionID     string      `json:"parent_session_id,omitempty"`
-	RootSessionID       string      `json:"root_session_id"`
-	Depth               int         `json:"depth"`
-	SessionStatus       string      `json:"session_status"`
-	Status              string      `json:"status"`
-	TurnID              string      `json:"turn_id,omitempty"`
-	TurnStatus          string      `json:"turn_status,omitempty"`
-	Activity            string      `json:"activity,omitempty"`
+	SessionID       string `json:"session_id"`
+	Name            string `json:"name"`
+	WorkspacePath   string `json:"workspace_path"`
+	Kind            string `json:"kind"`
+	ParentSessionID string `json:"parent_session_id,omitempty"`
+	RootSessionID   string `json:"root_session_id"`
+	Depth           int    `json:"depth"`
+	SessionStatus   string `json:"session_status"`
+	Status          string `json:"status"`
+	TurnID          string `json:"turn_id,omitempty"`
+	TurnStatus      string `json:"turn_status,omitempty"`
+	Activity        string `json:"activity,omitempty"`
+	// Error, ErrorCode and Retryable describe a failed session (HUB-07).
+	Error     string `json:"error,omitempty"`
+	ErrorCode string `json:"error_code,omitempty"`
+	Retryable bool   `json:"retryable,omitempty"`
+	// Stalled: the running turn made no progress for the daemon's stall
+	// threshold; StalledSince is its last progress (HUB-03).
+	Stalled             bool        `json:"stalled,omitempty"`
+	StalledSince        *time.Time  `json:"stalled_since,omitempty"`
 	PendingApprovals    int         `json:"pending_approvals"`
 	PendingInteractions int         `json:"pending_interactions"`
 	NeedsInput          bool        `json:"needs_input"`

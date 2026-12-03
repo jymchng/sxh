@@ -35,6 +35,10 @@ type msgFinishTurn struct {
 	Status turn.Status
 	Result string
 	Err    string
+	// Code and Retryable classify a FAILED turn (HUB-07); an empty
+	// Code is recorded as ErrCodeInternal.
+	Code      string
+	Retryable bool
 }
 
 func (msgFinishTurn) Type() string { return "session/finish-turn" }
@@ -233,7 +237,7 @@ func (a *sessionActor) startTurn(ctx context.Context, tr *turn.Turn, insert bool
 	}
 	switch {
 	case herr != nil:
-		return a.finishTurn(ctx, msgFinishTurn{TurnID: tr.ID, Status: turn.Failed, Err: "turn start hook: " + herr.Error()})
+		return a.finishTurn(ctx, msgFinishTurn{TurnID: tr.ID, Status: turn.Failed, Err: "turn start hook: " + herr.Error(), Code: ErrCodeHook})
 	case decision.Block:
 		reason := decision.Reason
 		if reason == "" {
@@ -344,6 +348,9 @@ func (a *sessionActor) finish(ctx context.Context, m msgFinishTurn) error {
 	}
 	tr.Result = m.Result
 	tr.Error = m.Err
+	if tr.Status == turn.Failed {
+		setTurnErrorCode(tr, m.Code, m.Retryable)
+	}
 	sess, err := a.loadSession(ctx)
 	if err != nil {
 		return err
@@ -392,7 +399,7 @@ func (a *sessionActor) drainQueue(ctx context.Context) {
 	}
 	for _, next := range queued {
 		sess, err := a.loadSession(ctx)
-		if err != nil || sess.Status == session.Paused || sess.Status.Terminal() || a.activeTurn(ctx, sess) != nil {
+		if err != nil || sess.Status == session.Paused || sess.Status.Terminal() || sess.Closed() || a.activeTurn(ctx, sess) != nil {
 			return
 		}
 		err = a.startTurn(ctx, next, false)
@@ -534,6 +541,9 @@ func turnFinishedEvent(tr *turn.Turn) Event {
 	payload := map[string]any{"turn_id": tr.ID, "session_id": tr.SessionID, "status": tr.Status.String()}
 	if tr.Error != "" {
 		payload["error"] = tr.Error
+	}
+	if code, retryable, ok := TurnErrorCode(tr); ok {
+		payload["error_code"], payload["retryable"] = code, retryable
 	}
 	return evm(typ, payload)
 }

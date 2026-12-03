@@ -42,6 +42,13 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ci := s.newConnInfo(r.Context(), "ws", clientID, role, 256)
+	if s.auth.Enabled() {
+		tok := BearerToken(r.Header.Get("Authorization"))
+		if tok == "" {
+			tok = r.URL.Query().Get("token")
+		}
+		ci.setPrincipalToken(tok)
+	}
 	defer func() {
 		ci.closeConn()
 		s.hub.remove(ci)

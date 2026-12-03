@@ -281,7 +281,8 @@ func (AgentRepo) UsageByTurnTx(ctx context.Context, r Runner, sessionID, turnID 
 // event.
 func (AgentRepo) LastEventTimesTx(ctx context.Context, r Runner) (map[string]time.Time, error) {
 	rows, err := r.QueryContext(ctx, `SELECT e.session_id, e.occurred_at FROM events e
-		JOIN (SELECT session_id, MAX(sequence) AS s FROM events GROUP BY session_id) m
+		JOIN (SELECT session_id, MAX(sequence) AS s FROM events
+		      WHERE type NOT IN ('session.stalled','session.unstalled') GROUP BY session_id) m
 		  ON m.session_id = e.session_id AND m.s = e.sequence`)
 	if err != nil {
 		return nil, fmt.Errorf("sqlite: last events: %w", err)
@@ -372,6 +373,10 @@ type TurnBrief struct {
 	Status    string
 	Error     string
 	Source    string // metadata.source ("" when absent)
+	// ErrorCode and Retryable classify a FAILED turn (metadata
+	// error_code / error_retryable; "" for older turns).
+	ErrorCode string
+	Retryable bool
 	CreatedAt time.Time
 	UpdatedAt time.Time
 }
@@ -380,7 +385,9 @@ type TurnBrief struct {
 // that is not QUEUED. Sessions without turns are absent.
 func (AgentRepo) LatestTurnsTx(ctx context.Context, r Runner) (map[string]TurnBrief, error) {
 	rows, err := r.QueryContext(ctx, `SELECT t.session_id, t.id, t.status, t.error,
-			COALESCE(json_extract(t.metadata,'$.source'),''), t.created_at, t.updated_at
+			COALESCE(json_extract(t.metadata,'$.source'),''),
+			COALESCE(json_extract(t.metadata,'$.error_code'),''),
+			COALESCE(json_extract(t.metadata,'$.error_retryable'),''), t.created_at, t.updated_at
 		FROM turns t
 		JOIN (SELECT session_id, MAX(created_at) AS mc FROM turns WHERE status<>'QUEUED' GROUP BY session_id) m
 		  ON m.session_id = t.session_id AND m.mc = t.created_at
@@ -393,9 +400,11 @@ func (AgentRepo) LatestTurnsTx(ctx context.Context, r Runner) (map[string]TurnBr
 	for rows.Next() {
 		var b TurnBrief
 		var created, updated int64
-		if err := rows.Scan(&b.SessionID, &b.TurnID, &b.Status, &b.Error, &b.Source, &created, &updated); err != nil {
+		var retryable string
+		if err := rows.Scan(&b.SessionID, &b.TurnID, &b.Status, &b.Error, &b.Source, &b.ErrorCode, &retryable, &created, &updated); err != nil {
 			return nil, err
 		}
+		b.Retryable = retryable == "true"
 		b.CreatedAt, b.UpdatedAt = fromNano(created), fromNano(updated)
 		out[b.SessionID] = b
 	}
@@ -406,7 +415,8 @@ func (AgentRepo) LatestTurnsTx(ctx context.Context, r Runner) (map[string]TurnBr
 // (ok=false when it has none).
 func (AgentRepo) LastEventTimeTx(ctx context.Context, r Runner, sessionID string) (time.Time, bool, error) {
 	var at int64
-	err := r.QueryRowContext(ctx, `SELECT occurred_at FROM events WHERE session_id=? ORDER BY sequence DESC LIMIT 1`, sessionID).Scan(&at)
+	err := r.QueryRowContext(ctx, `SELECT occurred_at FROM events WHERE session_id=?
+		AND type NOT IN ('session.stalled','session.unstalled') ORDER BY sequence DESC LIMIT 1`, sessionID).Scan(&at)
 	if errors.Is(err, sql.ErrNoRows) {
 		return time.Time{}, false, nil
 	}

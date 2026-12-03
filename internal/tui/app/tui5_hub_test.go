@@ -422,3 +422,38 @@ func TestTUI5HubDispatchSendsLaunchEnv(t *testing.T) {
 		t.Fatalf("no launch environment: %d env calls", n)
 	}
 }
+
+// HUB-12: Alt+Shift+x asks, then terminates the session for good
+// (session.terminate); without the daemon feature it says so.
+func TestTUI5HubTerminateAfterConfirmation(t *testing.T) {
+	f := hubFixture(t)
+	f.m.o.Caps.Methods["session.terminate"] = true
+	f.route(router{
+		"session.overview":  okv(map[string]any{"sessions": hubEntries()}),
+		"session.terminate": okv(map[string]any{"session_id": "ses-3", "terminated": true, "children": []any{"ses-9"}}),
+	})
+	f.m.openHub(false)
+	f.advance(0)
+	f.selectRow("ses-3")
+	f.key("alt+shift+x")
+	f.has("Terminate", "enter or y to terminate")
+	if len(f.link.CallsTo("session.terminate")) != 0 {
+		t.Fatal("terminated before the confirmation")
+	}
+	f.key("y")
+	if p := f.lastCall("session.terminate"); p["session_id"] != "ses-3" {
+		t.Fatalf("terminate %+v", p)
+	}
+	f.has("and 1 subagent")
+	// Esc cancels the question.
+	f.key("alt+shift+x")
+	f.key("esc")
+	if n := len(f.link.CallsTo("session.terminate")); n != 1 {
+		t.Fatalf("esc still terminated (%d calls)", n)
+	}
+	// Without the daemon method the key is refused with the reason.
+	delete(f.m.o.Caps.Methods, "session.terminate")
+	f.key("alt+shift+x")
+	f.key("y")
+	f.has("terminating needs daemon support (session_terminate)")
+}

@@ -78,3 +78,33 @@ func panelSel(s harness.Screen) int {
 	}
 	return -1
 }
+
+// AGENT-02 (Claude Code parity): subagents run in the background by
+// default. The model launches two agents without run_in_background, the
+// parent turn ends at once, the idle session reads `Waiting for 2
+// background agents to finish`, and when the children finish their
+// notification turn runs and the line goes away.
+func TestBackgroundAgentsByDefaultWaitingLine(t *testing.T) {
+	f := newFixture(t)
+	term := f.start(classic)
+	released := false
+	defer func() {
+		if !released {
+			f.d.Release("default-agents")
+		}
+	}()
+	submit(term, "e2e default agents")
+	term.WaitFor("Default-agents-launched.")
+	s := term.WaitFor("Waiting for 2 background agents to finish")
+	if rows := panelRows(s); len(rows) != 3 || !strings.Contains(rows[0], "main") {
+		t.Fatalf("agent panel while the children run:\n%s", s.Framed())
+	}
+	term.Checkpoint("background-default-waiting")
+
+	f.d.Release("default-agents")
+	released = true
+	// The notification turn (the script echoes it: "(fake) <notice>").
+	term.WaitFor("(fake)")
+	term.WaitGone("Waiting for")
+	term.Checkpoint("background-default-done")
+}

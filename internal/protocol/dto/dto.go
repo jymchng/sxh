@@ -89,6 +89,10 @@ type Turn struct {
 	// Source is who produced the input: user|monitor|message|schedule|
 	// system (metadata key "source"; empty means user).
 	Source string `json:"source,omitempty"`
+	// ErrorCode and Retryable classify a FAILED turn (metadata keys
+	// error_code / error_retryable; HUB-07).
+	ErrorCode string `json:"error_code,omitempty"`
+	Retryable bool   `json:"retryable,omitempty"`
 }
 
 // FromTurn converts a domain turn.
@@ -101,7 +105,8 @@ func FromTurn(t *turn.Turn) *Turn {
 		Result: t.Result, Error: t.Error, ExecutionID: t.ExecutionID,
 		StartedAt: t.StartedAt, CompletedAt: t.CompletedAt,
 		CreatedAt: t.CreatedAt, UpdatedAt: t.UpdatedAt, Metadata: t.Metadata,
-		Source: t.Metadata["source"],
+		Source:    t.Metadata["source"],
+		ErrorCode: t.Metadata["error_code"], Retryable: t.Metadata["error_retryable"] == "true",
 	}
 }
 

@@ -132,6 +132,9 @@ type ConnInfo struct {
 	adopted   bool
 	transport string
 	role      attachment.Role
+	// principal keys per-principal state (client.prefs): "local" unless
+	// the connection presented a configured auth token (routes_prefs.go).
+	principal string
 	out       *outbound
 	srv       *Server
 

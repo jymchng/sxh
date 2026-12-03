@@ -430,6 +430,7 @@ backs `/peers` and `@` completion.
 | `agents.message_burst` | `20` | messages one sender may store for one recipient per minute (negative: no limit) |
 | `agents.message_dedupe_seconds` | `30` | duplicate-suppression window (negative: off) |
 | `agents.message_ttl_seconds` | `604800` (7 days) | undelivered messages expire after it (negative: never) |
+| `agents.stall_after_seconds` | `120` | a running turn without progress this long is `stalled` in `session.overview` (agents.md §3.5; negative: off) |
 
 Session config keys (through `session.configure`): `handle`, the session's
 messaging handle (§3.2); `message_peers` (deprecated, no effect: every live

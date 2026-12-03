@@ -138,7 +138,7 @@ func (s *Services) newLoop(sess *session.Session, turnID string, initial agent.M
 // blocks on the actor).
 func (s *Services) reportTurnEnd(jobCtx context.Context, sessID, turnID, final string, runErr error) {
 	status := turn.Completed
-	errMsg := ""
+	errMsg, code, retryable := "", "", false
 	result := final
 	switch {
 	case runErr == nil:
@@ -148,9 +148,10 @@ func (s *Services) reportTurnEnd(jobCtx context.Context, sessID, turnID, final s
 		status, errMsg = turn.Cancelled, "cancelled"
 	default:
 		status, errMsg = turn.Failed, runErr.Error()
+		code, retryable = ClassifyTurnError(runErr)
 		result = ""
 	}
-	req := message.NewRequest(msgFinishTurn{TurnID: turnID, Status: status, Result: result, Err: errMsg})
+	req := message.NewRequest(msgFinishTurn{TurnID: turnID, Status: status, Result: result, Err: errMsg, Code: code, Retryable: retryable})
 	tctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	_ = s.engine.Tell(tctx, sessionActorID(sessID), req)

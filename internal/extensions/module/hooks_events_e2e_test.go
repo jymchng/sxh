@@ -405,3 +405,74 @@ collect:
 		t.Fatalf("hook.progress\n got %s\nwant %s", got, wantSeen)
 	}
 }
+
+// TestSessionEndReason (EXT-01): session.archive carries Claude Code's
+// SessionEnd reason; the hook whose matcher is that reason runs, the
+// event says it, and an unknown reason is refused.
+func TestSessionEndReason(t *testing.T) {
+	t.Parallel()
+	log := hookLog{t: t, dir: t.TempDir()}
+	e := fullEnv(t, nil, func(c *config.Config) {
+		c.Hooks.SessionEnd = hookList(log.spec("SessionEnd-logout", "logout", ""), log.spec("SessionEnd-other", "other", ""))
+	})
+	ctx := context.Background()
+	if _, err := e.c.WorkspaceTrustSet(ctx, e.ws, true); err != nil {
+		t.Fatal(err)
+	}
+	sid := e.session(e.c, "admin")
+	err := e.c.Do(ctx, "session.archive", map[string]any{"session_id": sid, "reason": "bored"}, nil)
+	if code := rpcCode(err); code != -32602 {
+		t.Fatalf("unknown reason: %v", err)
+	}
+	if _, err := e.c.SessionArchive(ctx, sid, "logout"); err != nil {
+		t.Fatal(err)
+	}
+	se := log.wait("SessionEnd-logout", 1)
+	if se[0]["reason"] != "logout" || se[0]["session_id"] != sid {
+		t.Fatalf("SessionEnd payload = %v", se)
+	}
+	if log.read("SessionEnd-other") != nil {
+		t.Fatal("the hook for reason other ran for logout")
+	}
+	if ev := e.events(sid, "session.archived"); len(ev) != 1 || ev[0]["reason"] != "logout" {
+		t.Fatalf("session.archived = %v", ev)
+	}
+}
+
+// TestConfigChangeHookVetoes (EXT-01): ConfigChange hooks run before
+// settings.update writes the change; exit 2 vetoes it (the call fails
+// with the hook's reason and the file is unchanged); a hook that lets it
+// through sees the change once for the session that made it.
+func TestConfigChangeHookVetoes(t *testing.T) {
+	t.Parallel()
+	log := hookLog{t: t, dir: t.TempDir()}
+	e := fullEnv(t, nil, func(c *config.Config) {
+		c.Hooks.ConfigChange = hookList(log.spec("ConfigChange", "local_settings",
+			`case "$(cat '`+filepath.Join(log.dir, "ConfigChange.jsonl")+`' | wc -l)" in *1) echo "no style changes today" >&2; exit 2;; esac`))
+	})
+	ctx := context.Background()
+	if _, err := e.c.WorkspaceTrustSet(ctx, e.ws, true); err != nil {
+		t.Fatal(err)
+	}
+	sid := e.session(e.c, "admin")
+	local := filepath.Join(e.ws, ".sxh", "settings.local.json")
+
+	_, err := e.c.SettingsUpdate(ctx, sid, "local", "outputStyle", "set", "Concise")
+	if code := rpcCode(err); code != -32004 || !strings.Contains(err.Error(), "no style changes today") {
+		t.Fatalf("vetoed update: %v", err)
+	}
+	if b, _ := os.ReadFile(local); strings.Contains(string(b), "Concise") {
+		t.Fatalf("the vetoed change was written: %s", b)
+	}
+
+	if _, err := e.c.SettingsUpdate(ctx, sid, "local", "outputStyle", "set", "Concise"); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(local); !strings.Contains(string(b), "Concise") {
+		t.Fatalf("the allowed change was not written: %s", b)
+	}
+	time.Sleep(300 * time.Millisecond) // a second (observer) run would land here
+	if runs := log.read("ConfigChange"); len(runs) != 2 || runs[1]["file_path"] != local || runs[1]["source"] != "local_settings" {
+		t.Fatalf("ConfigChange runs = %v", runs)
+	}
+}

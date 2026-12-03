@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -231,8 +232,26 @@ func (s *Services) SessionPause(ctx context.Context, id string, resume bool) (*s
 	return s.SessionGet(ctx, id)
 }
 
-// SessionArchive archives a session (terminal transition).
+// ArchiveReasons are the reasons session.archive accepts, Claude Code's
+// SessionEnd reasons: "" means "other".
+var ArchiveReasons = []string{"clear", "resume", "logout", "prompt_input_exit", "other"}
+
+// SessionArchive archives a session (terminal transition) for the
+// reason "other".
 func (s *Services) SessionArchive(ctx context.Context, id string) (*session.Session, error) {
+	return s.SessionArchiveFor(ctx, id, "")
+}
+
+// SessionArchiveFor archives a session; reason (ArchiveReasons, ""
+// = "other") rides on session.archived and is the SessionEnd hook's
+// reason (EXT-01).
+func (s *Services) SessionArchiveFor(ctx context.Context, id, reason string) (*session.Session, error) {
+	if reason == "" {
+		reason = "other"
+	}
+	if !slices.Contains(ArchiveReasons, reason) {
+		return nil, fmt.Errorf("%w: reason must be one of %s", ErrInvalidConfig, strings.Join(ArchiveReasons, ", "))
+	}
 	sess, err := s.SessionGet(ctx, id)
 	if err != nil {
 		return nil, err
@@ -242,10 +261,14 @@ func (s *Services) SessionArchive(ctx context.Context, id string) (*session.Sess
 	}
 	if _, err := s.events.Commit(ctx, id, func(tx *sqlTx) error {
 		return s.repos.Sessions.UpdateTx(ctx, tx, sess)
-	}, sessionStatusEvent(sess, event.SessionArchived)); err != nil {
+	}, archivedEvent(sess, reason)); err != nil {
 		return nil, err
 	}
 	return sess, nil
+}
+
+func archivedEvent(sess *session.Session, reason string) Event {
+	return evm(event.SessionArchived, map[string]any{"session_id": sess.ID, "status": sess.Status.String(), "name": sess.Name, "reason": reason})
 }
 
 // SessionDelete removes an archived session and its dependent rows.

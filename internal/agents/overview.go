@@ -38,6 +38,9 @@ type Facts struct {
 	TurnID     string
 	TurnStatus string
 	TurnError  string
+	// TurnErrorCode and TurnRetryable classify a FAILED latest turn.
+	TurnErrorCode string
+	TurnRetryable bool
 	// ActiveTurn: the session's current turn occupies its execution slot.
 	ActiveTurn bool
 
@@ -66,6 +69,9 @@ type Facts struct {
 	// Waiting is set while a child's turn has ended but its run stays
 	// open on background work it started (AGENT-11).
 	Waiting *Waiting
+	// StalledSince is set while the running turn has made no progress
+	// for the stall threshold: the time of its last progress (HUB-03).
+	StalledSince *time.Time
 }
 
 // Waiting is the background work a child waits on after its turn ended:
@@ -90,26 +96,36 @@ type OverviewEntry struct {
 	Depth           int    `json:"depth"`
 	SessionStatus   string `json:"session_status"`
 	// Status is the hub status (OverviewNeedsInput, ...).
-	Status              string    `json:"status"`
-	TurnID              string    `json:"turn_id,omitempty"`
-	TurnStatus          string    `json:"turn_status,omitempty"`
-	Activity            string    `json:"activity,omitempty"`
-	PendingApprovals    int       `json:"pending_approvals"`
-	PendingInteractions int       `json:"pending_interactions"`
-	NeedsInput          bool      `json:"needs_input"`
-	QueuedTurns         int       `json:"queued_turns"`
-	QueuedMessages      int       `json:"queued_messages"`
-	Children            int       `json:"children"`
-	ChildrenRunning     int       `json:"children_running"`
-	ChildrenNeedInput   int       `json:"children_needing_input"`
-	AttachedClients     int       `json:"attached_clients"`
-	Description         string    `json:"description,omitempty"`
-	SubagentType        string    `json:"subagent_type,omitempty"`
-	Usage               *Usage    `json:"usage,omitempty"`
-	SubtreeUsage        *Usage    `json:"subtree_usage,omitempty"`
-	LastActivityAt      time.Time `json:"last_activity_at"`
-	CreatedAt           time.Time `json:"created_at"`
-	UpdatedAt           time.Time `json:"updated_at"`
+	Status     string `json:"status"`
+	TurnID     string `json:"turn_id,omitempty"`
+	TurnStatus string `json:"turn_status,omitempty"`
+	Activity   string `json:"activity,omitempty"`
+	// Error, ErrorCode and Retryable describe the failure of a session
+	// whose status is failed (HUB-07); ErrorCode is empty for a turn
+	// that failed before codes were recorded.
+	Error     string `json:"error,omitempty"`
+	ErrorCode string `json:"error_code,omitempty"`
+	Retryable bool   `json:"retryable,omitempty"`
+	// Stalled is true while a running turn has made no progress for
+	// agents.stall_after_seconds; StalledSince is its last progress.
+	Stalled             bool       `json:"stalled,omitempty"`
+	StalledSince        *time.Time `json:"stalled_since,omitempty"`
+	PendingApprovals    int        `json:"pending_approvals"`
+	PendingInteractions int        `json:"pending_interactions"`
+	NeedsInput          bool       `json:"needs_input"`
+	QueuedTurns         int        `json:"queued_turns"`
+	QueuedMessages      int        `json:"queued_messages"`
+	Children            int        `json:"children"`
+	ChildrenRunning     int        `json:"children_running"`
+	ChildrenNeedInput   int        `json:"children_needing_input"`
+	AttachedClients     int        `json:"attached_clients"`
+	Description         string     `json:"description,omitempty"`
+	SubagentType        string     `json:"subagent_type,omitempty"`
+	Usage               *Usage     `json:"usage,omitempty"`
+	SubtreeUsage        *Usage     `json:"subtree_usage,omitempty"`
+	LastActivityAt      time.Time  `json:"last_activity_at"`
+	CreatedAt           time.Time  `json:"created_at"`
+	UpdatedAt           time.Time  `json:"updated_at"`
 }
 
 // NeedsInput reports a pending approval or interaction.
@@ -294,6 +310,12 @@ func BuildOverview(facts []Facts) []OverviewEntry {
 		}
 		if a.total == 0 {
 			e.SubtreeUsage = f.Usage
+		}
+		if f.StalledSince != nil && e.Status == OverviewRunning {
+			e.Stalled, e.StalledSince = true, f.StalledSince
+		}
+		if e.Status == OverviewFailed {
+			e.Error, e.ErrorCode, e.Retryable = f.TurnError, f.TurnErrorCode, f.TurnRetryable
 		}
 		out = append(out, e)
 	}

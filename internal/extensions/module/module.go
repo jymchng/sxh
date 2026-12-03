@@ -190,6 +190,7 @@ func (m *Module) Init(s *application.Services) error {
 	s.OnEvent(event.SessionArchived, m.onSessionArchived)
 	s.OnEvent(event.InstructionsLoaded, m.onInstructionsLoaded)
 	s.RegisterConfigChangeObserver(m.onConfigChange)
+	s.RegisterConfigChangeGate(m.gateConfigChange)
 	return nil
 }
 

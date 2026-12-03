@@ -13,8 +13,11 @@ const (
 	SessionPaused    = "session.paused"
 	SessionResumed   = "session.resumed"
 	SessionCompleted = "session.completed"
-	SessionArchived  = "session.archived"
-	SessionFailed    = "session.failed"
+	// SessionTerminated follows session.completed when session.terminate
+	// closed the session for good (HUB-12).
+	SessionTerminated = "session.terminated"
+	SessionArchived   = "session.archived"
+	SessionFailed     = "session.failed"
 
 	TurnStarted     = "turn.started"
 	TurnCompleted   = "turn.completed"

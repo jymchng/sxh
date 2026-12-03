@@ -24,6 +24,7 @@ const (
 	GatePeers            Gate = "peers"             // method session.peers
 	GateSessionMessages  Gate = "session_messages"  // method session.messages
 	GateArchive          Gate = "session_archive"   // method session.archive
+	GateTerminate        Gate = "session_terminate" // feature session_terminate | method session.terminate
 )
 
 func init() {
@@ -45,4 +46,5 @@ func init() {
 	RegisterGate(GatePeers, []string{"session.peers"}, "messaging")
 	RegisterGate(GateSessionMessages, []string{"session.messages"}, "messaging")
 	RegisterGate(GateArchive, []string{"session.archive"})
+	RegisterGate(GateTerminate, []string{"session.terminate"}, "session_terminate")
 }

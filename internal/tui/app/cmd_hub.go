@@ -118,7 +118,7 @@ func init() {
 	RegisterMsgHandler(func(msg tea.Msg) MsgHandler {
 		switch msg.(type) {
 		case hub.RefreshIntent, hub.AttachIntent, hub.PeekIntent, hub.DispatchIntent, hub.ReplyIntent,
-			hub.DecideIntent, hub.StopIntent, hub.ArchiveIntent, hub.ForkIntent, hub.LeaveIntent, hubDecidedMsg,
+			hub.DecideIntent, hub.StopIntent, hub.ArchiveIntent, hub.TerminateIntent, hub.ForkIntent, hub.LeaveIntent, hubDecidedMsg,
 			hub.AttachChildIntent, hub.TreeIntent, hub.RenameIntent, hub.ArchiveManyIntent, hub.SessionsIntent,
 			hub.ApprovalsIntent, hub.PrefsIntent, hub.QuestionIntent:
 		default:
@@ -604,6 +604,44 @@ func (m *Model) hubIntent(msg tea.Msg) tea.Cmd {
 						h.Toast("archive failed: "+rpcErrText(err), m.now)
 					} else {
 						h.Toast("archived · it stays in sxh-daemon and can be restored", m.now)
+					}
+				}
+				hubUI(m).pollAt = m.now
+				return nil
+			}
+		})
+	case hub.TerminateIntent:
+		if !m.gate(string(daemonlink.GateTerminate)) {
+			if h != nil {
+				h.Toast("terminating needs daemon support (session_terminate)", m.now)
+			}
+			return nil
+		}
+		if r.SessionID == m.s.ID() {
+			if h != nil {
+				h.Toast("cannot terminate the session you are attached to", m.now)
+			}
+			return nil
+		}
+		return async(func() func(*Model) tea.Cmd {
+			var res struct {
+				Terminated bool     `json:"terminated"`
+				Children   []string `json:"children"`
+			}
+			err := asAttached(ctx, link, own, r.SessionID, daemonlink.RoleAdmin, func() error {
+				return link.Call(ctx, "session.terminate", map[string]any{"session_id": r.SessionID}, &res)
+			})
+			return func(m *Model) tea.Cmd {
+				if h := m.hub(); h != nil {
+					switch {
+					case err != nil:
+						h.Toast("terminate failed: "+rpcErrText(err), m.now)
+					case !res.Terminated:
+						h.Toast(r.Name+" was already closed", m.now)
+					case len(res.Children) > 0:
+						h.Toast("terminated "+r.Name+" and "+strconv.Itoa(len(res.Children))+" "+plural(len(res.Children), "subagent"), m.now)
+					default:
+						h.Toast("terminated "+r.Name, m.now)
 					}
 				}
 				hubUI(m).pollAt = m.now

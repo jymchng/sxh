@@ -23,7 +23,7 @@ func TestChildrenShareInstructionsAndAgentMemoryScope(t *testing.T) {
 		t.Fatal(err)
 	}
 	task := func(id, typ, prompt string) fake.ToolCall {
-		args, _ := json.Marshal(map[string]any{"description": typ + " run", "prompt": prompt, "subagent_type": typ})
+		args, _ := json.Marshal(map[string]any{"description": typ + " run", "prompt": prompt, "subagent_type": typ, "run_in_background": false})
 		return fake.ToolCall{ID: id, Name: "task", Args: args}
 	}
 	write, _ := json.Marshal(map[string]any{"command": "create", "path": "/memories/agent/notes.md", "file_text": "- learned: AGENT-FACT-42\n"})

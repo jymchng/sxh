@@ -165,14 +165,21 @@ func TestDiscoverRefusesSymlinkOutOfWorkspace(t *testing.T) {
 }
 
 func TestToolDescriptionListsTypes(t *testing.T) {
-	desc := ToolDescription([]Definition{
+	defs := []Definition{
 		{Name: "general-purpose", Description: "does\n things"},
 		{Name: "reviewer", Description: "reviews", Tools: []string{"read_file"}},
-	})
-	for _, want := range []string{"- general-purpose: does things", "- reviewer: reviews (tools: read_file)", "run_in_background"} {
+	}
+	desc := ToolDescription(defs, true)
+	for _, want := range []string{"- general-purpose: does things", "- reviewer: reviews (tools: read_file)",
+		"Subagents run in the background by default; you'll be notified when one completes.",
+		"Pass `run_in_background: false` only when your very next action depends on the result"} {
 		if !strings.Contains(desc, want) {
 			t.Errorf("description lacks %q:\n%s", want, desc)
 		}
+	}
+	// With background tasks disabled: only synchronous subagents.
+	if desc := ToolDescription(defs, false); !strings.Contains(desc, "only synchronous subagents") || strings.Contains(desc, "by default") {
+		t.Errorf("disabled description:\n%s", desc)
 	}
 }
 

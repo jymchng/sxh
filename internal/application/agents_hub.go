@@ -115,6 +115,7 @@ func (m *AgentsModule) factsOf(ctx context.Context, s *session.Session, d *hubDa
 	}
 	if b, ok := d.latest[s.ID]; ok {
 		f.TurnID, f.TurnStatus, f.TurnError = b.TurnID, b.Status, b.Error
+		f.TurnErrorCode, f.TurnRetryable = b.ErrorCode, b.Retryable
 		st := turn.Status(b.Status)
 		f.ActiveTurn = st.Active() && s.CurrentTurnID == b.TurnID
 	}
@@ -140,6 +141,9 @@ func (m *AgentsModule) factsOf(ctx context.Context, s *session.Session, d *hubDa
 	}
 	if f.ActiveTurn {
 		f.LiveActivity = m.liveActivity(s.ID)
+		if b := d.latest[s.ID]; turn.Status(b.Status) == turn.Running && f.PendingApprovals+f.PendingInteractions == 0 {
+			f.StalledSince = m.stalledSince(s.ID, f.LastEventAt, time.Now())
+		}
 	}
 	return f
 }

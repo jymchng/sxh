@@ -23,6 +23,10 @@ const (
 	// foreground child to the background (agent.background). Payload:
 	// {child_session_id, call_id, turn_id, description, by_client}.
 	SubagentBackgrounded = "subagent.backgrounded"
+	// SessionStalled / SessionUnstalled: a running turn made no progress
+	// for agents.stall_after_seconds, and later progressed again (HUB-03).
+	SessionStalled   = "session.stalled"
+	SessionUnstalled = "session.unstalled"
 	// SubagentForegrounded reports that a client brought a running
 	// background child to the foreground (agent.foreground). Payload:
 	// {child_session_id, call_id, description, by_client}.

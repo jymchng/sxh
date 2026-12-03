@@ -99,6 +99,9 @@ func (m *ProcsModule) Init(s *Services) error {
 	s.OnEvent(event.SessionArchived, func(ctx context.Context, env events.Envelope) {
 		mgr.StopSession(ctx, env.SessionID, "session archived")
 	})
+	s.OnEvent(event.SessionTerminated, func(ctx context.Context, env events.Envelope) {
+		mgr.StopSession(ctx, env.SessionID, "session terminated")
+	})
 	return nil
 }
 

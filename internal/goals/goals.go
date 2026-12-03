@@ -79,6 +79,7 @@ const (
 	ClearedTurnCancelled = "turn_cancelled"
 	ClearedUndeliverable = "undeliverable" // the session cannot take a continuation
 	ClearedArchived      = "session_archived"
+	ClearedTerminated    = "session_terminated"
 )
 
 // Store persists goals. Writes commit the record change and the given

@@ -15,7 +15,7 @@ import (
 
 func init() {
 	RegisterRoutes("overview", overviewRoutes)
-	RegisterFeatures("session_overview")
+	RegisterFeatures("session_overview", "session_stall")
 }
 
 func overviewRoutes(s *Server) []RouteSpec {

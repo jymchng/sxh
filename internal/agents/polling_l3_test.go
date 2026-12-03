@@ -18,7 +18,11 @@ import (
 // refused too (it would resume the child for a status ping, then notify
 // again). The child runs once, the parent gets one notice and one
 // notification turn. After the notice, a message resumes the child (a real
-// follow-up, Claude Code's SendMessage).
+// follow-up, Claude Code's SendMessage); the resumed run notifies the
+// parent again when it ends (as in Claude Code), and that is the end of it.
+// The fake answers a notification turn from its first position again, so
+// each notice gets its own rule (one that sent again would resume the
+// child in a loop).
 func TestParentPollingIsRefusedAndNoticeIsSingle(t *testing.T) {
 	h := start(t)
 	wake, _ := json.Marshal(map[string]any{"delay_seconds": 30, "prompt": "check on pollee"})
@@ -30,10 +34,11 @@ func TestParentPollingIsRefusedAndNoticeIsSingle(t *testing.T) {
 			text("waiting"),
 		}},
 		{Name: "child", Match: "^POLLEE", Steps: []fake.ScriptStep{{Text: []string{"pollee result"}, Hold: "pollee"}}},
-		{Name: "notice", Match: "task_notification", Steps: []fake.ScriptStep{
+		{Name: "notice", Match: "(?s)task_notification.*pollee result", Steps: []fake.ScriptStep{
 			calls(sendCall("s2", "pollee", "now also do X", nil)),
 			text("noted"),
 		}},
+		{Name: "notice-followup", Match: "(?s)task_notification.*did X", Steps: []fake.ScriptStep{text("X is done")}},
 		{Name: "followup", Match: "agent_message", Steps: []fake.ScriptStep{text("did X")}},
 	}})
 	sid := h.session("p", "controller")
@@ -63,28 +68,39 @@ func TestParentPollingIsRefusedAndNoticeIsSingle(t *testing.T) {
 		t.Fatalf("message to a finished child with an unread notice: %q", got)
 	}
 
-	// Exactly one notification turn; from it, a message resumes the child.
-	var notice string
-	h.eventually("one notification turn", func() bool {
+	// One notification turn for the first run; from it, a message resumes
+	// the child, whose run notifies the parent once more.
+	notices := func() (first, second []string) {
 		turns, err := h.d.App.TurnList(h.ctx, sid, 20)
 		if err != nil {
-			return false
+			return nil, nil
 		}
-		n := 0
 		for _, tr := range turns {
-			if tr.Metadata[application.MetaTrigger] == "task_notification" {
-				n++
-				notice = tr.ID
+			if tr.Metadata[application.MetaTrigger] != "task_notification" {
+				continue
+			}
+			if strings.Contains(tr.Input, "did X") {
+				second = append(second, tr.ID)
+			} else {
+				first = append(first, tr.ID)
 			}
 		}
-		return n == 1
+		return first, second
+	}
+	var second []string
+	h.eventually("the follow-up's notification turn", func() bool {
+		_, second = notices()
+		return len(second) == 1
 	})
-	h.waitTurn(sid, notice, "COMPLETED")
+	h.waitTurn(sid, second[0], "COMPLETED")
+	if first, second := notices(); len(first) != 1 || len(second) != 1 {
+		t.Fatalf("notification turns: %d for the first run, %d for the follow-up (want 1 and 1)", len(first), len(second))
+	}
 	child := h.children(sid)[0]
-	h.eventually("the follow-up resumed the child once", func() bool {
-		st, done := h.events(sid, "subagent.started"), h.events(sid, "subagent.completed")
-		return len(st) == 2 && len(done) == 2 && payload(st[1])["source"] == "message"
-	})
+	st, done := h.events(sid, "subagent.started"), h.events(sid, "subagent.completed")
+	if len(st) != 2 || len(done) != 2 || payload(st[1])["source"] != "message" {
+		t.Fatalf("runs: %d started, %d completed (want the first run and one resume by message)", len(st), len(done))
+	}
 	if r := h.d.Fake().RequestsFor("notice"); len(r) < 2 || !strings.Contains(toolResultText(r[1].Messages[len(r[1].Messages)-1]), "Resumed") {
 		t.Fatalf("follow-up from the notification turn was not a resume")
 	}

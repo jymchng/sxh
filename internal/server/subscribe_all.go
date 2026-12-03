@@ -35,7 +35,7 @@ func init() {
 // without kinds.
 var DefaultGlobalKinds = []string{
 	event.SessionCreated, event.SessionUpdated, event.SessionArchived, event.SessionPaused, event.SessionResumed,
-	event.SessionCompleted, event.SessionFailed,
+	event.SessionCompleted, event.SessionFailed, event.SessionStalled, event.SessionUnstalled,
 	event.TurnStarted, event.TurnStatusChanged, event.TurnQueued, event.TurnCompleted, event.TurnFailed,
 	event.TurnCancelled, event.TurnInterrupted,
 	event.PermissionRequested, event.PermissionApproved, event.PermissionDenied, event.PermissionExpired,

@@ -18,9 +18,15 @@ const (
 	SessionGet     = "session.get"
 	SessionUpdate  = "session.update"
 	SessionArchive = "session.archive"
-	SessionDelete  = "session.delete"
-	SessionAttach  = "session.attach"
-	SessionDetach  = "session.detach"
+	// ClientPrefsGet / ClientPrefsSet read and write per-principal client
+	// preferences (HUB-18).
+	ClientPrefsGet = "client.prefs.get"
+	ClientPrefsSet = "client.prefs.set"
+	// SessionTerminate stops a session for good (HUB-12).
+	SessionTerminate = "session.terminate"
+	SessionDelete    = "session.delete"
+	SessionAttach    = "session.attach"
+	SessionDetach    = "session.detach"
 	// SessionConfigure sets permission_mode, provider, model, effort and
 	// system_prompt (applied from the next model call).
 	SessionConfigure = "session.configure"
@@ -92,6 +98,9 @@ const (
 	// NotifyEventsClosed ends a subscription abnormally: params
 	// {subscription_id, session_id, reason, cursor}.
 	NotifyEventsClosed = "events.closed"
+	// NotifyClientPrefsChanged tells a principal's other connections that
+	// a preference document changed: params {key, revision, updated_by}.
+	NotifyClientPrefsChanged = "client.prefs.changed"
 )
 
 // Handler executes one method: params in, result out, RPC error out.

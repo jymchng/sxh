@@ -91,7 +91,7 @@ session resolved from the params with at least the listed role.
 | `interaction.answer/cancel` | — | controller for a question, approver for a plan (session of `interaction_id`) |
 | `plan.update` | — | controller (`session_id`) |
 | `workspace.trust.set` | admin | — |
-| `session.archive/delete` | — | admin (`session_id`) |
+| `session.archive/delete`, `session.terminate` | — | admin (`session_id`) |
 | `workspace.files/git_status/git_diff/roots`, `session.todos`, `instructions.list/init_prompt`, `output_style.list`, `memory.list/get` ([workspace](protocol/workspace.md), [memory](protocol/memory.md)) | — | — (reads) |
 | `session.create_worktree` | controller | — |
 | `session.add_dir/remove_dir`, `session.shell`, `memory.put/delete/remember` | — | controller (`session_id`) |
@@ -177,8 +177,29 @@ area: [workspace](protocol/workspace.md), [memory](protocol/memory.md),
   means "not given", other JSON values are stored as compact JSON text.
   An unknown key fails with -32602 listing the accepted keys; any
   rejected value rejects the whole call. Emits `session.config_changed`.
-- `session.archive {session_id}` → `Session`
+- `session.archive {session_id, reason?}` → `Session` — `reason` (feature
+  `session_archive_reason`, EXT-01) is Claude Code's SessionEnd reason:
+  `clear`, `resume`, `logout`, `prompt_input_exit` or `other` (default);
+  another value is `-32602`. It rides on `session.archived {…, reason}` and
+  is the `SessionEnd` hook's reason and matcher subject.
 - `session.delete {session_id}` → `{deleted}` — archived sessions only
+- `session.terminate {session_id}` → `{session_id, terminated, status,
+  cancelled_turns, children}` (feature `session_terminate`, HUB-12) — stops
+  the session for good, as opposed to `turn.cancel` (one turn) and
+  `session.archive` (hides it). In one serialized step its queued turns are
+  cancelled (`turn.cancelled`, error `terminated`), its running turn is asked
+  to stop (`turn.cancelled` follows when the execution ends) and the session
+  moves to `COMPLETED` with no current turn (`session.completed`, then
+  `session.terminated {session_id, status, by_client_id, cancelled_turns}`).
+  Then each subagent child is stopped (as `agent.cancel`: a human stop) and
+  terminated in turn; `children` lists every descendant terminated. Modules
+  react to `session.terminated`: the session's processes and monitors stop,
+  its schedules are deleted, its goal is cleared (`session_terminated`) and
+  its undelivered inbound messages fail (`target_not_accepting`). A
+  `COMPLETED` session refuses `turn.submit` and messages (-32002) and stays
+  listed (hub status `idle`, `session_status: COMPLETED`) until archived;
+  history, conversation and events are kept. Calling it on a `COMPLETED` or
+  `FAILED` session answers `terminated: false`; on an archived one, -32002.
 - `session.attach {session_id, client_id?, role}` → `Attachment` — binds the
   connection identity on first use; role dominance applies under auth
 - `session.detach {session_id, client_id?}` → `{detached}`
@@ -290,6 +311,35 @@ Area page: [protocol/profiles.md](protocol/profiles.md); concept:
 - `profiles.delete {session_id, name, scope}` → removes a profile file.
 - Session configuration keys `profile` and `settings`
   (`session.configure`, approver).
+
+### client preferences
+
+Per-principal client state (feature `client_prefs`, HUB-18): one JSON object
+per `(principal, key)`, shared by every client of the principal so they agree
+across clients and restarts. The principal is `local` for every connection
+that presented no configured auth token (on a local daemon all clients belong
+to the user who owns the socket); a connection that authenticated with a
+configured token (`runtime.auth`, or the HTTP/WebSocket bearer token when
+`auth.tokens` is set) has the principal `token:<digest>` (a SHA-256 prefix,
+never the token). No attachment or role is needed: a client reads and writes
+only its own principal's documents.
+
+- `client.prefs.get {key}` → `{key, principal, value, revision, updated_at?,
+  updated_by?}` — `value` is `null` and `revision` 0 when nothing was written.
+- `client.prefs.set {key, value, expected_revision?}` → the stored document,
+  `unchanged: true` when the value equals the stored one (no new revision).
+  `value` must be a JSON object (at most 256 KiB compacted); `key` is 1-64 of
+  `a-z 0-9 _ . -`. With `expected_revision` the write applies only when the
+  stored revision (0 when none) matches, else -32002 `{reason:
+  "revision_mismatch", revision}`; without it the last writer wins.
+- Notification `client.prefs.changed {key, revision, updated_by}` goes to the
+  principal's other live connections after a write (droppable: a client also
+  re-reads when it opens the view the document belongs to).
+
+Key `hub` holds the hub's choices (the shape the TUI writes; the daemon does
+not interpret it): `{pinned: [session_id], order: {group: [session_id]},
+collapsed: [group], group_by: "" | "workspace", seen: {session_id:
+last_activity_at}, warned: [workspace_path]}`.
 
 ### workers
 - `worker.list` → `{workers: [Worker]}`

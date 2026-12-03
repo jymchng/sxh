@@ -69,6 +69,11 @@ func (m *GoalsModule) Init(s *Services) error {
 			s.log.Warn("goals: clear on archive", "session", env.SessionID, "err", err)
 		}
 	})
+	s.OnEvent(event.SessionTerminated, func(ctx context.Context, env events.Envelope) {
+		if _, err := svc.Clear(ctx, env.SessionID, goals.ClearedTerminated); err != nil {
+			s.log.Warn("goals: clear on terminate", "session", env.SessionID, "err", err)
+		}
+	})
 	return nil
 }
 

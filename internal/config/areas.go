@@ -21,6 +21,11 @@ type Agents struct {
 	// task call and agent definition give none ("" = the parent's;
 	// env SXH_SUBAGENT_EFFORT; Claude Code CLAUDE_CODE_SUBAGENT_EFFORT).
 	SubagentEffort string `json:"subagent_effort,omitempty"`
+	// DisableBackgroundTasks runs every subagent in the foreground
+	// (run_in_background is ignored; env SXH_DISABLE_BACKGROUND_TASKS;
+	// Claude Code CLAUDE_CODE_DISABLE_BACKGROUND_TASKS). By default
+	// subagents run in the background.
+	DisableBackgroundTasks bool `json:"disable_background_tasks,omitempty"`
 	// TrustProjectDefinitions is the fallback trust decision for project
 	// agent files (.sxh/agents, .claude/agents) when no "trust" module
 	// is loaded. Default false: project files are not read.
@@ -49,6 +54,11 @@ type Agents struct {
 	// MessageTTLSeconds is how long an undelivered message waits before
 	// it expires (0 = default 7 days; negative = never).
 	MessageTTLSeconds int `json:"message_ttl_seconds"`
+	// StallAfterSeconds is how long a running turn may go without
+	// progress (no durable event and no live stream, tool output or child
+	// progress) before session.overview marks it stalled and
+	// session.stalled is recorded (0 = default 120; negative = off).
+	StallAfterSeconds int `json:"stall_after_seconds,omitempty"`
 }
 
 // Workspace configures workspace trust and file listing.

@@ -122,6 +122,9 @@ func (t *HTTPTransport) handleRPC(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ci := t.srv.newConnInfo(r.Context(), "http", t.clientIDOf(r), role, 1)
+	if t.srv.auth.Enabled() {
+		ci.setPrincipalToken(BearerToken(r.Header.Get("Authorization")))
+	}
 	defer func() {
 		ci.closeConn()
 		t.srv.hub.remove(ci)

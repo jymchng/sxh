@@ -99,6 +99,11 @@ type AgentsModule struct {
 	toolAllow map[string]toolFilter
 	// activity is the live activity of running sessions (bus tap).
 	activity map[string]liveActivity
+	// progressAt: last live progress of a session that is not an
+	// activity change (other ephemeral events, child progress); stalled:
+	// the stalls recorded by stallLoop (agents_stall.go).
+	progressAt map[string]time.Time
+	stalled    map[string]stallMark
 	// turnTokens sums the usage of running turns (subagent.progress).
 	turnTokens map[string]int64
 	// wakeLocks serialise the wake decision per recipient session.
@@ -106,6 +111,13 @@ type AgentsModule struct {
 	// waitNoticed maps a child waiting on its background work to the
 	// ended turn its subagent.waiting was written for (once per turn).
 	waitNoticed map[string]string
+	// continuing maps a child whose run goes on past an ended turn (a
+	// blocking SubagentStop hook, ContinueRun) to that turn.
+	continuing map[string]string
+	// followed maps such an ended turn to the turn that continued it,
+	// for the parent's foreground wait (removed when read; a link is
+	// rare: at most the Stop-hook block cap per chain).
+	followed map[string]string
 	// foreground marks running background children a client brought to
 	// the foreground (agent.foreground).
 	foreground map[string]bool
@@ -154,9 +166,13 @@ func (m *AgentsModule) Init(s *Services) error {
 	m.turnTokens = map[string]int64{}
 	m.wakeLocks = map[string]*sync.Mutex{}
 	m.waitNoticed = map[string]string{}
+	m.continuing = map[string]string{}
+	m.followed = map[string]string{}
 	m.foreground = map[string]bool{}
 	m.hops = map[string]int{}
 	m.loopNoticed = map[string]bool{}
+	m.progressAt = map[string]time.Time{}
+	m.stalled = map[string]stallMark{}
 
 	s.RegisterToolProvider(m.toolProvider)
 	s.RegisterTurnStartHook(m.onTurnStart)
@@ -192,12 +208,15 @@ func (m *AgentsModule) Init(s *Services) error {
 	s.OnEvent(event.UsageRecorded, m.onUsage)
 	s.OnEvent(event.ProcessExited, m.onChildProcessExited)
 	s.OnEvent(event.SessionArchived, m.onArchived)
+	s.OnEvent(event.SessionTerminated, m.onTerminated)
 
 	tap := s.Bus().SubscribeAll(subscription.Ephemeral, 4096)
 	m.wg.Add(1)
 	go m.runTap(tap)
 	m.wg.Add(1)
 	go m.expiryLoop()
+	m.wg.Add(1)
+	go m.stallLoop()
 	return nil
 }
 
@@ -433,7 +452,7 @@ func (m *AgentsModule) toolProvider(ws *workspace.Workspace, info builtin.Sessio
 	}
 	if depth < m.s.cfg.Agents.Depth() {
 		set := m.Definitions(ctx, ws.Root())
-		out = append(out, builtin.NewTaskTool(agents.ToolDescription(set.Definitions), m.runTask))
+		out = append(out, builtin.NewTaskTool(agents.ToolDescription(set.Definitions, !m.s.cfg.Agents.DisableBackgroundTasks), m.runTask))
 	}
 	return out, nil
 }
@@ -532,6 +551,9 @@ func narrowMode(parent, def string, accepted []string) (mode, note string) {
 
 // runTask implements the `task` tool.
 func (m *AgentsModule) runTask(ctx context.Context, req builtin.TaskRequest) (tools.Result, error) {
+	if m.s.cfg.Agents.DisableBackgroundTasks {
+		req.Background = false // only synchronous subagents
+	}
 	cc, ok := tools.CallFrom(ctx)
 	if !ok || cc.SessionID == "" {
 		return taskError("task: no calling session")
@@ -750,12 +772,20 @@ func (m *AgentsModule) waitForeground(ctx context.Context, childID, turnID strin
 		tr, err := m.s.repos.Turns.GetTx(context.WithoutCancel(ctx), m.s.db.SQL(), turnID)
 		if err == nil && turnEnded(tr.Status) {
 			m.finishRun(context.WithoutCancel(ctx), childID, turnID, false)
-			if run, err := m.runs.GetRunTx(context.WithoutCancel(ctx), m.s.db.SQL(), childID); err == nil && run.Background {
+			run, err := m.runs.GetRunTx(context.WithoutCancel(ctx), m.s.db.SQL(), childID)
+			switch {
+			case err == nil && run.Background:
 				// Moved to the background just before it ended: the
 				// completion notice carries the result.
 				return backgroundedResult(childID, data), nil
+			case err == nil && m.followedTo(turnID) != "":
+				turnID = m.takeFollowed(turnID) // a blocking SubagentStop hook continued the child
+				continue
+			case err == nil && run.Status == sqlite.RunRunning && m.continuedFrom(childID, turnID):
+				// Continued; its next turn is not bound yet: wait for it.
+			default:
+				return m.foregroundResult(ctx, childID, tr, data), nil
 			}
-			return m.foregroundResult(ctx, childID, tr, data), nil
 		}
 		if run, err := m.runs.GetRunTx(context.WithoutCancel(ctx), m.s.db.SQL(), childID); err == nil && run.Background {
 			return backgroundedResult(childID, data), nil // agent.background
@@ -894,6 +924,9 @@ func (m *AgentsModule) finishRun(ctx context.Context, childID, turnID string, re
 		return
 	}
 	status := runStatusOf(tr.Status)
+	if status == agents.StatusCompleted && !recovering && m.continuedFrom(childID, turnID) {
+		return // a blocking SubagentStop hook continues the run
+	}
 	if status == agents.StatusCompleted && !recovering {
 		// Background work the child started keeps the run open
 		// (AGENT-11); its completion notice continues the run.
@@ -1049,7 +1082,14 @@ func (m *AgentsModule) onTurnStart(ctx context.Context, t TurnStart) (TurnStartD
 			return TurnStartDecision{}, nil
 		}
 		m.mu.Lock()
-		waited := m.waitNoticed[t.SessionID] == run.ChildTurnID
+		continued := m.continuing[t.SessionID] == run.ChildTurnID && t.Source == SourceSystem
+		if continued {
+			delete(m.continuing, t.SessionID)
+			if !run.Background {
+				m.followed[run.ChildTurnID] = t.TurnID
+			}
+		}
+		waited := continued || m.waitNoticed[t.SessionID] == run.ChildTurnID
 		if waited && continuesWaitingRun(t) {
 			delete(m.waitNoticed, t.SessionID)
 		}
@@ -1062,6 +1102,7 @@ func (m *AgentsModule) onTurnStart(ctx context.Context, t TurnStart) (TurnStartD
 			}); err != nil {
 				m.s.log.Warn("agents: continue waiting run", "child", t.SessionID, "err", err)
 			}
+			m.signalWaiters(t.SessionID) // a foreground wait follows the run to this turn
 			return TurnStartDecision{}, nil
 		}
 		// The previous run's turn ended but its completion was not
@@ -1270,6 +1311,7 @@ func (m *AgentsModule) runTap(sub *subscription.Subscription) {
 			return
 		}
 		if env.Type == event.SubagentProgress {
+			m.touchProgress(env.SessionID) // a child's progress is the waiting parent's
 			continue
 		}
 		var p map[string]any
@@ -1299,6 +1341,7 @@ func (m *AgentsModule) runTap(sub *subscription.Subscription) {
 			tool = str("tool")
 			text, phase = "running "+tool, "tool_output"
 		default:
+			m.touchProgress(env.SessionID)
 			continue
 		}
 		m.recordActivity(env.SessionID, str("turn_id"), text, tool, phase)
