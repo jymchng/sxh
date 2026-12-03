@@ -272,3 +272,64 @@ func TestLiveTUI5Goal(t *testing.T) {
 		}
 	}
 }
+
+// TestLiveTUI5Subagents: subagents and messaging against sxhd (BE-E2).
+// The model starts a background agent with the task tool: the spawn
+// block, the mirror and the finished notice come from subagent.* events;
+// /agents lists it from session.tree; the child view shows its own
+// transcript; /msg relays a message to it (controller inherited from the
+// parent attachment) and /peers lists it.
+func TestLiveTUI5Subagents(t *testing.T) {
+	l := startTUI5Live(t)
+	for _, g := range []daemonlink.Gate{daemonlink.GateSubAgents, daemonlink.GateSessionTree, daemonlink.GateAgentCancel,
+		daemonlink.GateMessaging, daemonlink.GatePeers, daemonlink.GateOverview, daemonlink.GateAgentDefinitions} {
+		if !l.m.o.Caps.Gate(g) {
+			t.Fatalf("sxhd does not advertise %s", g)
+		}
+	}
+	args, _ := json.Marshal(map[string]any{"description": "Inspect long file", "prompt": "BGCHILD inspect long.txt", "run_in_background": true})
+	l.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{
+		{Name: "parent", Match: "^spawn an agent$", Steps: []fake.ScriptStep{
+			{ToolCalls: []fake.ToolCall{{ID: "c1", Name: "task", Args: args}}},
+			{Text: []string{"Started a background agent."}},
+		}},
+		{Name: "child", Match: "^BGCHILD", Steps: []fake.ScriptStep{
+			{ToolCalls: []fake.ToolCall{shellCall("k1", map[string]any{"command": "sleep 0.5; echo 400"})}},
+			{Text: []string{"long.txt has 400 lines."}, Usage: &fake.UsageSpec{Input: 30, Output: 12}},
+		}},
+		{Name: "notified", Match: "task_notification", Then: "repeat_last", Steps: []fake.ScriptStep{{Text: []string{"The agent reported 400 lines."}}}},
+	}})
+	l.typeText("spawn an agent")
+	l.key("enter")
+	l.waitText("Backgrounded agent")
+	l.waitFor("the child in the mirror", func(string) bool { return len(l.m.s.Agents().All()) == 1 })
+	child := l.m.s.Agents().All()[0].ChildID
+	l.waitText(`Agent "Inspect long file" finished`)
+	l.waitText("The agent reported 400 lines.")
+
+	// /agents: the running tree (session.tree) and the definitions.
+	l.typeText("/agents")
+	l.key("enter")
+	l.waitText("general-purpose")
+	l.waitText("Inspect long file")
+	l.key("esc")
+
+	// The child's own transcript, read-only header, Esc returns.
+	l.run(l.m.viewChild(child), 0)
+	l.waitText("long.txt has 400 lines.")
+	l.waitText("Viewing general-purpose")
+	l.key("esc")
+	l.waitFor("the parent view", func(string) bool { return l.m.s.ID() != child })
+	l.waitText("The agent reported 400 lines.")
+
+	// /msg relays a message to the idle child: queued (wake is off for
+	// the method), no attach needed (inherited controller).
+	l.typeText("/msg " + child + " also count short.txt")
+	l.key("enter")
+	l.waitText("Message to @Inspect long file queued")
+
+	// /peers lists the child.
+	l.typeText("/peers")
+	l.key("enter")
+	l.waitText("Inspect long file")
+}

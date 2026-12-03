@@ -204,7 +204,13 @@ func (d *childMarker) Escape() (bool, tea.Cmd) {
 // sendMessage sends text to a session (session.send_message, MSG-*).
 // A refusal puts the text back in the composer.
 func (m *Model) sendMessage(to, label, text string) tea.Cmd {
-	link, ctx := m.o.Link, m.ctx
+	link, ctx, own := m.o.Link, m.ctx, m.s.ID()
+	// A client relay needs controller on the recipient (messaging.md
+	// 3.1). Our subagents inherit our attachment (agents.md 3.3); any
+	// other session is attached to for the call.
+	if m.s.Agents().Get(to) != nil {
+		own = to
+	}
 	return async(func() func(*Model) tea.Cmd {
 		var r struct {
 			MessageID       string `json:"message_id"`
@@ -212,9 +218,11 @@ func (m *Model) sendMessage(to, label, text string) tea.Cmd {
 			RecipientStatus string `json:"recipient_status"`
 			QueuedMessages  int    `json:"queued_messages"`
 		}
-		err := link.Call(ctx, "session.send_message", map[string]any{
-			"to_session_id": to, "text": text, "idempotency_key": newIdemKey(),
-		}, &r)
+		err := asAttached(ctx, link, own, to, daemonlink.RoleController, func() error {
+			return link.Call(ctx, "session.send_message", map[string]any{
+				"to_session_id": to, "text": text, "idempotency_key": newIdemKey(),
+			}, &r)
+		})
 		return func(m *Model) tea.Cmd {
 			if err != nil {
 				if m.comp.Empty() {

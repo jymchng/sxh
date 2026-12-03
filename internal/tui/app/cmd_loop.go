@@ -213,8 +213,12 @@ func (m *Model) msgCommand(args string) tea.Cmd {
 	}
 	link, ctx, sid := m.o.Link, m.ctx, m.s.ID()
 	peers := m.gate(string(daemonlink.GatePeers))
+	label := "@" + target
+	if c := m.s.Agents().Get(target); c != nil {
+		label = "@" + c.Label() // a subagent named by id reads as its description
+	}
 	return async(func() func(*Model) tea.Cmd {
-		id, label := target, "@"+target
+		id, label := target, label
 		if peers {
 			var r dialogs.PeersResult
 			if link.Call(ctx, "session.peers", map[string]any{"session_id": sid}, &r) == nil {
@@ -236,6 +240,9 @@ func (m *Model) msgCommand(args string) tea.Cmd {
 				}
 				if len(hits) == 1 {
 					id = hits[0].SessionID
+					if hits[0].Name != "" {
+						label = "@" + hits[0].Name
+					}
 				} else if len(hits) > 1 {
 					return func(m *Model) tea.Cmd {
 						m.toasts.Show("several sessions are named "+target+"; use the session id", m.now, 5*time.Second)
