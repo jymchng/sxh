@@ -2,6 +2,7 @@ package app
 
 import (
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -97,12 +98,11 @@ func init() {
 		return m.loadModels(nil)
 	})
 	RegisterSubmitOptionsHook(ultrathink)
-	// The keyword is drawn as a rainbow in the composer while it will
-	// apply (a prompt, and sxhd takes a per-turn effort), as in Claude
-	// Code.
+	// The keyword is drawn as a rainbow in the composer only while it
+	// will apply (a prompt, and ultrathinkApplies), as in Claude Code.
 	RegisterSetupHook(func(m *Model) tea.Cmd {
 		m.comp.AddMarker(func(buf []rune) []composer.Mark {
-			if len(buf) == 0 || buf[0] == '/' || buf[0] == '!' || !m.gate(string(daemonlink.GateTurnEffort)) {
+			if len(buf) == 0 || buf[0] == '/' || buf[0] == '!' || !m.ultrathinkApplies() {
 				return nil
 			}
 			return ultrathinkMarks(buf)
@@ -309,15 +309,42 @@ func (m *Model) configure(changes map[string]any, done func(m *Model)) tea.Cmd {
 // ultrathinkRe matches the keyword as a word, case-insensitively.
 var ultrathinkRe = regexp.MustCompile(`(?i)(^|[^\pL\pN_])ultrathink($|[^\pL\pN_])`)
 
-// ultrathink maps the keyword to a per-turn effort of max (HEAD-14) when
-// the daemon accepts a per-turn effort on turn.submit.
+// ultrathinkEffort is the per-turn effort the keyword asks for (Claude
+// Code: "typing ultrathink runs the turn at xhigh effort").
+const ultrathinkEffort = "xhigh"
+
+// ultrathink maps the keyword to turn.submit{effort: "xhigh"} for this
+// turn only (HEAD-14), when ultrathinkApplies.
 func ultrathink(m *Model, text string, o *daemonlink.SubmitOptions) {
-	if o.Effort != "" || !ultrathinkRe.MatchString(text) {
+	if o.Effort != "" || !ultrathinkRe.MatchString(text) || !m.ultrathinkApplies() {
 		return
 	}
+	o.Effort = ultrathinkEffort
+	m.toast("ultrathink · xhigh effort for this turn", 3*time.Second)
+}
+
+// ultrathinkApplies reports whether the keyword changes the next turn:
+// sxhd takes a per-turn effort (GateTurnEffort), the session is not
+// already at xhigh or max (the turn then stays as it is), and the
+// session's model is not known to lack xhigh (model.list: no effort
+// support, or a level list without xhigh). A model missing from the
+// catalogue is not refused: sxhd validates the level.
+func (m *Model) ultrathinkApplies() bool {
 	if !m.gate(string(daemonlink.GateTurnEffort)) {
-		return
+		return false
 	}
-	o.Effort = "max"
-	m.toast("ultrathink · max effort for this turn", 3*time.Second)
+	switch state.Effort(m.s) {
+	case "xhigh", "max":
+		return false
+	}
+	p, name := state.EffectiveModel(m.s)
+	if info, ok := state.FindModel(state.ModelCatalog(m.s), p, name); ok {
+		if !info.SupportsEffort {
+			return false
+		}
+		if len(info.EffortLevels) > 0 && !slices.Contains(info.EffortLevels, ultrathinkEffort) {
+			return false
+		}
+	}
+	return true
 }
