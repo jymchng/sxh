@@ -70,12 +70,17 @@ type Cancelled struct{}
 // NewCustom asks the app to write a custom theme template.
 type NewCustom struct{}
 
+// ToggleSyntax asks the app to turn code highlighting on or off (Ctrl+T,
+// REND-04); the app saves it and calls SetSyntax.
+type ToggleSyntax struct{}
+
 // Picker is the theme picker pane.
 type Picker struct {
 	entries   []Entry
 	cur       int
 	current   string // name in use when the picker opened
 	canCreate bool   // show `New custom theme…`
+	syntaxOff bool   // code highlighting is off (the preview's code is plain)
 	offset    int
 }
 
@@ -90,6 +95,9 @@ func New(entries []Entry, current string, canCreate bool) *Picker {
 	}
 	return p
 }
+
+// SetSyntax tells the picker whether code highlighting is on.
+func (p *Picker) SetSyntax(on bool) { p.syntaxOff = !on }
 
 func (p *Picker) rows() int {
 	if p.canCreate {
@@ -133,6 +141,9 @@ func (p *Picker) accept() tea.Cmd {
 }
 
 func (p *Picker) HandleAction(env dialogs.Env, a keymap.Action, key string) (bool, tea.Cmd) {
+	if key == "ctrl+t" {
+		return true, func() tea.Msg { return ToggleSyntax{} }
+	}
 	n := p.rows()
 	switch a {
 	case keymap.SelectPrev:
@@ -161,8 +172,13 @@ func (p *Picker) HandleAction(env dialogs.Env, a keymap.Action, key string) (boo
 	return true, nil
 }
 
-func (p *Picker) HandleKey(env dialogs.Env, msg tea.KeyPressMsg) (bool, tea.Cmd) { return true, nil }
-func (p *Picker) Sync(env dialogs.Env, ch state.Change) tea.Cmd                  { return nil }
+func (p *Picker) HandleKey(env dialogs.Env, msg tea.KeyPressMsg) (bool, tea.Cmd) {
+	if msg.String() == "ctrl+t" {
+		return true, func() tea.Msg { return ToggleSyntax{} }
+	}
+	return true, nil
+}
+func (p *Picker) Sync(env dialogs.Env, ch state.Change) tea.Cmd { return nil }
 
 // shown is the theme the preview is drawn in.
 func (p *Picker) shown(env dialogs.Env) *theme.Theme {
@@ -247,8 +263,16 @@ func previewRows(env dialogs.Env, t *theme.Theme, w int) []string {
 	return append(out, rule)
 }
 
+// code is the sample's code fragment, plain when highlighting is off.
+func code(t *theme.Theme, syntax bool) string {
+	if !syntax {
+		return `func main "text"`
+	}
+	return t.Render(theme.CodeKeyword, "func") + " " + t.Render(theme.CodeFunction, "main") + " " + t.Render(theme.CodeString, `"text"`)
+}
+
 // sampleRow is one line showing the status and code colours of t.
-func sampleRow(env dialogs.Env, t *theme.Theme, w int) string {
+func sampleRow(env dialogs.Env, t *theme.Theme, w int, syntax bool) string {
 	g := env.Glyphs
 	parts := []string{
 		t.Render(theme.Accent, g.Bullet+" accent"),
@@ -256,7 +280,7 @@ func sampleRow(env dialogs.Env, t *theme.Theme, w int) string {
 		t.Render(theme.Error, g.Cross+" error"),
 		t.Render(theme.Warning, g.Warning+" warning"),
 		t.Render(theme.Suggestion, "suggestion"),
-		t.Render(theme.CodeKeyword, "func") + " " + t.Render(theme.CodeFunction, "main") + " " + t.Render(theme.CodeString, `"text"`),
+		code(t, syntax),
 		t.Render(theme.Subtle, "subtle"),
 	}
 	row := "   "
@@ -287,8 +311,15 @@ func (p *Picker) body(env dialogs.Env, w, level int) (head, list, tail []string)
 		tail = append(tail, "")
 		tail = append(tail, previewRows(env, t, w)...)
 		if level < 2 {
-			tail = append(tail, sampleRow(env, t, w))
+			tail = append(tail, sampleRow(env, t, w, !p.syntaxOff))
 		}
+		// Claude Code: "Syntax theme: <name> (ctrl+t to disable)"; sxh's
+		// code colours belong to the theme, so the row names the state.
+		syn := "Syntax highlighting on (ctrl+t to disable)"
+		if p.syntaxOff {
+			syn = "Syntax highlighting disabled (ctrl+t to enable)"
+		}
+		tail = append(tail, "  "+t.Render(theme.Subtle, term.Truncate(syn, max(w-2, 1))))
 	}
 	return head, list, tail
 }

@@ -12,10 +12,10 @@
     "tests": "TestProbeASCIIGlyphs"
   },
   "A11Y-03": {
-    "impl": "internal/tui (TUI-6): linear mode (--linear/--screen-reader, TERM=dumb, non-TTY stdout): append-only labelled lines for every item kind, `[Screen Reader Mode: on via …]`, numbered approvals, questions and plans answered by typing numbers (interaction.answer/cancel), no animation, no box drawing",
-    "notes": "Gaps: no bell on completion and no OSC 133 turn markers in linear mode yet; the user-setting switch (and refusing it from project config) is not wired.",
-    "status": "partial",
-    "tests": "TestLinearPipe, TestProbeLinearReasons, TestLinearTranscriptIsAppendOnly, TestLinearLabelsEveryKind, TestLinearNumberedApprovalWithScopes, TestLinearQuestionByNumbers, TestLinearQuestionFreeTextAndDecline, TestLinearPlanApproval, TestLinearHistoryInteractionsAndPrime"
+    "impl": "internal/tui (TUI-6, PART-R): linear mode (--linear/--screen-reader, SXH_TUI_SCREEN_READER, tui.json screenReader in the user config directory, TERM=dumb, non-TTY stdout): append-only labelled lines for every item kind, `[Screen Reader Mode: on via …]`, numbered approvals, questions and plans answered by typing numbers (interaction.answer/cancel), no animation, no box drawing; a BEL ends a completed turn's status line; in a terminal OSC 133 marks frame each turn (C at its output, D;<code> at its end, then A and B), never into a pipe",
+    "notes": "The flag is `--screen-reader` (alias of `--linear`), not CC's `--ax-screen-reader`. Only the user's tui.json is read for screenReader; project configuration cannot enable it. The hub's footer hint does not exist in linear mode.",
+    "status": "done",
+    "tests": "TestLinearPipe, TestProbeLinearReasons, TestLinearTranscriptIsAppendOnly, TestLinearLabelsEveryKind, TestLinearNumberedApprovalWithScopes, TestLinearQuestionByNumbers, TestLinearQuestionFreeTextAndDecline, TestLinearPlanApproval, TestLinearHistoryInteractionsAndPrime, TestLinearTurnMarks, E2E TestScreenReaderUserSettingAndTurnMarks"
   },
   "A11Y-04": {
     "impl": "internal/tui (TUI-6): every state has a word or glyph (Error: Exit code N, Not run · rejected, Waiting for approval…, Running… (Ns), Interrupted, no response for Ns); NO_COLOR and ansi16 keep bold/reverse cues",
@@ -24,10 +24,10 @@
     "tests": "TestNoColourOnlySignalsInGoldens (greps every ANSI golden with styles stripped), TestColourOnlyCheckCatchesColourOnlyState, TestNoColorKeepsCues, TestProbeNoColor, TestSpinnerRowMotionAndColour"
   },
   "A11Y-05": {
-    "impl": "internal/tui (TUI-6) surfaces: every mouse action has a key (Ctrl+O expand, Ctrl+End, transcript-mode keys, Ctrl+Shift+C after a selection); the generated help is TUI-2's (KEY-14)",
-    "notes": "Keyboard selection (TERM-07) is still missing, so copying a transcript range needs the mouse or transcript-mode `v`/`[`.",
-    "status": "partial",
-    "tests": "TestTranscriptModeNavigationAndSearch, TestAltBracePromptJumpsInNormalView, TestPillAndNewMessages"
+    "impl": "internal/tui (TUI-6) surfaces: every mouse action has a key (Ctrl+O expand, Ctrl+End, transcript-mode keys, Ctrl+Shift+C after a selection); the generated help is TUI-2's (KEY-14); PART-R: keyboard selection in transcript mode (TERM-07) and Ctrl+click's keyboard equivalents (Ctrl+O expand); every mouse action now has a key",
+    "notes": "Done.",
+    "status": "done",
+    "tests": "TestTranscriptModeNavigationAndSearch, TestAltBracePromptJumpsInNormalView, TestPillAndNewMessages, TestKeyboardSelectionInTranscriptMode"
   },
   "A11Y-06": {
     "impl": "internal/tui (TUI-6) surfaces: footer toasts wrap to a second row at 40/60 columns, tables degrade to key/value rows when narrow, transcript-mode help is one column",
@@ -1024,10 +1024,10 @@
     "tests": "TestGoldenOutputStylePicker, TestGoldenOutputStyleMissing, TestOutputStylePickerSelects, TestOutputStyleMissingCurrentIsReported, TestDaemonOutputStyle | internal/outputstyles: TestBuiltins, TestCustomStyles, TestKeepCodingInstructions, TestPluginStyles, TestKey; internal/server: TestOutputStyleListConfigureAndPromptInjection; internal/extensions/module: TestPluginOutputStyles"
   },
   "EXT-13": {
-    "impl": "internal/plugins; internal/extensions/module/module.go; internal/extensions/module/skills.go (plugin agents, plugin commands as skills); internal/application/extensions.go (RegisterAgentProvider, RegisterOutputStyleProvider)",
-    "notes": "Plugin dirs with plugin.json; namespaced <plugin>:<name>; enable/disable per scope (user, project). Used: commands (through the skill path: listed for the model and loaded by the skill tool, and /plugin:name), skills, hooks, MCP servers, agents (task tool, @agent, agent.definitions.list; permissionMode ignored) and output styles. Remaining gaps: (1) themes are discovered, validated and listed but the terminal client does not load them (the theme picker and theme resolution in internal/tui/app/cmd_theme.go and internal/tui/theme read only the user's theme directory); (2) LSP servers: the daemon has no LSP client, so there is nothing to start; (3) monitors: sxh monitors are started by the model's monitor tool, a manifest cannot declare one. plugin.validate warns that those manifest keys are ignored.",
+    "impl": "internal/plugins; internal/extensions/module/module.go; internal/extensions/module/skills.go (plugin agents, plugin commands as skills); internal/application/extensions.go (RegisterAgentProvider, RegisterOutputStyleProvider); internal/tui (PART-R): app/plugin_themes.go: /theme lists the theme files of enabled plugins (plugin.list components of kind theme) as `<theme> (<plugin> plugin)` after the custom themes, previews and saves them as `<plugin>:<theme>`; a saved plugin theme is applied once plugin.list arrives at attach (theme.Resolve draws the default meanwhile without a missing-file error), re-read on focus and on extensions.reloaded; one no longer offered is reported",
+    "notes": "Plugin dirs with plugin.json; namespaced <plugin>:<name>; enable/disable per scope (user, project). Used: commands (through the skill path: listed for the model and loaded by the skill tool, and /plugin:name), skills, hooks, MCP servers, agents (task tool, @agent, agent.definitions.list; permissionMode ignored) and output styles. Themes are loaded by the TUI's /theme (PART-R, app/plugin_themes.go). Remaining gaps: (1) LSP servers: the daemon has no LSP client, so there is nothing to start; (2) monitors: sxh monitors are started by the model's monitor tool, a manifest cannot declare one. plugin.validate warns that those manifest keys are ignored.",
     "status": "partial",
-    "tests": "internal/extensions/module/TestPlugins, TestProjectPlugin, TestPluginAgentsAndCommandSkills, TestPluginOutputStyles; internal/plugins tests"
+    "tests": "internal/extensions/module/TestPlugins, TestProjectPlugin, TestPluginAgentsAndCommandSkills, TestPluginOutputStyles; internal/plugins tests; internal/tui/app: TestThemePickerListsPluginThemes, TestSavedPluginThemeAppliedAtAttach, TestResolvePluginThemeName"
   },
   "EXT-14": {
     "impl": "internal/plugins/validate.go; internal/plugins/policy.go; internal/extensions/module/ops.go | internal/tui (TUI-4): dialogs/plugins trust prompt and policy note, app/cmd_plugin.go",
@@ -1541,7 +1541,7 @@
   },
   "MEM-13": {
     "impl": "internal/tui (TUI-4): app/cmd_remember.go",
-    "notes": "'Saved memory: <path> (<scope>)' after /remember. Gap: 'Recalled N memories' grouping of memory tool calls (transcript, TUI-1) Reason (PART-X): the grouping lives in internal/tui/transcript/group.go (PART-R), whose group kinds are keyed by tool name only; memory calls need kinds by command (view vs create/str_replace) — a small seam there (a registration of group kinds by tool input) would let a memory renderer add 'recalled N memories, wrote N memories'.",
+    "notes": "'Saved memory: <path> (<scope>)' after /remember. Gap: 'Recalled N memories' grouping of memory tool calls (transcript, TUI-1) Reason (PART-X): the grouping lives in internal/tui/transcript/group.go (PART-R), whose group kinds are keyed by tool name only; memory calls need kinds by command (view vs create/str_replace) — a small seam there (a registration of group kinds by tool input) would let a memory renderer add 'recalled N memories, wrote N memories'. PART-R (2026-12-03): still blocked: the hook belongs in transcript/group.go, which the REND-24 stream is rewriting (new kinds gkShell/gkCount, toolGroupKind(name, args)); after it lands a memory kind classified by the `command` argument (view = recalled; create/str_replace/insert/delete/rename = wrote) is a few lines in toolGroupKind and label().",
     "status": "partial",
     "tests": "TestGoldenRemember, TestRememberSavesToTheProjectByDefault"
   },
@@ -1906,28 +1906,28 @@
     "tests": "TestMarkdownInlineStyles, TestMarkdownHeadingsQuoteListsRule, TestMarkdownLinks, TestMarkdownCodeBlocks, TestMarkdownTableFallback, TestMarkdownRawHTMLAndEntitiesAreText, TestMarkdownStylesNeverCrossLines"
   },
   "REND-04": {
-    "impl": "internal/tui (TUI-6): chroma highlighting for code blocks; results live in the per-block render cache, so a block is highlighted once per revision/width; tui.json syntaxHighlighting toggles it",
-    "notes": "Gaps: highlighting runs in the render (cached), not on a worker; no Ctrl+T theme-picker toggle. chroma gives each regex 250 ms, so on a starved CPU a block can fall back to plain code until it re-renders.",
+    "impl": "internal/tui (TUI-6): chroma highlighting for code blocks; results live in the per-block render cache, so a block is highlighted once per revision/width; tui.json syntaxHighlighting toggles it; PART-R: Ctrl+T in the /theme picker turns code highlighting off and on (`Syntax highlighting on (ctrl+t to disable)` / `Syntax highlighting disabled (ctrl+t to enable)` under the preview, whose code sample follows it), applies it at once and saves tui.json syntaxHighlighting",
+    "notes": "Gap: highlighting is computed in the render and cached per block revision and width, not on a worker; a first render of a large block pays chroma's cost on the UI goroutine. sxh has no separate syntax theme (code colours are theme tokens), so the row names the state instead of `Syntax theme: <name>`.",
     "status": "partial",
-    "tests": "TestHyperlinkFallbackAndSyntaxToggle, TestMarkdownCodeBlocks"
+    "tests": "TestHyperlinkFallbackAndSyntaxToggle, TestMarkdownCodeBlocks, TestThemePickerTogglesSyntax, TestGoldenTheme"
   },
   "REND-05": {
-    "impl": "message.delta {item_id, kind: text, index, attempt}; agent.thinking kind thinking | internal/tui (TUI-6): live stream rendered incrementally (closed Markdown blocks cached, only the open block re-parsed), stable scroll, responsive composer; the durable item replaces the stream in one frame",
-    "notes": "Daemon side done. TUI: Done except the open-item caret ▍ (an sxh addition), not drawn yet.",
-    "status": "partial",
-    "tests": "internal/runtime/agent: TestToolStartedAndToolResultShape, TestToolStartedAtStreamTime | TestStreamIncrementalMatchesWholeRender, TestStreamRendersOnlyTheOpenBlock, TestStreamCacheResets, TestStreamReplacedByDurableItem, TestL2ResizeMidStream, TestKeypressLatency10kItems"
+    "impl": "message.delta {item_id, kind: text, index, attempt}; agent.thinking kind thinking | internal/tui (TUI-6, PART-R): live stream rendered incrementally (closed Markdown blocks cached, only the open block re-parsed), stable scroll, responsive composer; the durable item replaces the stream in one frame; transcript/stream.go withCaret ends the open item with a steady caret `▍` (ASCII `_`, glyph Caret) after the last character, or on its own row when the row is full",
+    "notes": "Daemon side done. TUI done; the caret is the sxh addition of AN §8.9.",
+    "status": "done",
+    "tests": "internal/runtime/agent: TestToolStartedAndToolResultShape, TestToolStartedAtStreamTime | TestStreamIncrementalMatchesWholeRender, TestStreamRendersOnlyTheOpenBlock, TestStreamCacheResets, TestStreamCaret, TestStreamReplacedByDurableItem, TestL2ResizeMidStream, TestKeypressLatency10kItems, transcript TestGolden streaming"
   },
   "REND-06": {
-    "impl": "internal/tui/transcript/tool.go (toolPhase pending/approval/running/ok/error/denied/expired/interrupted; toolRows: `Waiting…`, `Waiting for approval…`, `Running… (Ns · timeout T)`, `Not run · rejected`, exitRows `Error: Exit code N` in the error colour), items.go (interruptedRows `Interrupted · What should the agent do instead?`, errorRows), tool_edit.go (`Update(<path>)`, `Added N lines, removed M lines`, numbered word diff), tool_write.go (`Wrote N lines to <path>` + numbered content), header bullet and two-line cut; internal/tui/hub/rows.go (`Running in the background (↓ to manage)`)",
-    "notes": "Gap: a rejected edit renders `Not run · rejected` instead of `Rejected update to <file>` with the diff kept; the edit diff compares old_string with new_string only, without 3 lines of file context and with hunk-relative line numbers (the daemon does not report the start line; EditLineStart seam).",
-    "status": "partial",
-    "tests": "internal/tui/transcript: TestGolden (tools, edit_write, turn_endings), TestToolHeaderWrapsAndCuts, TestToolBulletBlinks, TestExitCodeAndReadLines, TestRunningTailAndTimeout, TestEditDiffLayoutAndStartSeam, TestWriteBodyTruncates, TestEditErrorShowsError; internal/tui/app: TestTUI5GoldenBackgroundShell"
+    "impl": "edit_file results carry `edit {path, replacements, hunks: [{old_start, new_start, old_lines, new_lines}]}` with file line numbers and 3 context lines; tools.Previewer publishes them as ephemeral tool.preview before the permission check, and a denied call keeps them (internal/tools/builtin/edit_hunks.go, internal/tools/executor.go; feature edit_hunks) | internal/tui/transcript/tool.go (toolPhase pending/approval/running/ok/error/denied/expired/interrupted; toolRows: `Waiting…`, `Waiting for approval…`, `Running… (Ns · timeout T)`, `Not run · rejected`, exitRows `Error: Exit code N` in the error colour), items.go (interruptedRows `Interrupted · What should the agent do instead?`, errorRows; a call cut short by an interrupt never shows `Error: context canceled`), tool_edit.go (`Update(<path>)`, `Added N lines, removed M lines`, the daemon's hunks with file line numbers and 3 context lines, `...` between hunks; `Rejected update to <file>` / `Rejected write to <file>` keep the refused diff), tool_write.go (`Wrote N lines to <path>` + numbered content), header bullet and two-line cut; internal/tui/hub/rows.go (`Running in the background (↓ to manage)`)",
+    "notes": "Daemon and TUI done. Results from a daemon without edit_hunks fall back to the old_string/new_string diff.",
+    "status": "done",
+    "tests": "internal/tools/builtin: TestEditHunksLineNumbersAndContext, TestEditHunksFileEdgesAndNoTrailingNewline, TestEditHunksReplaceAllMergesAndShifts, TestEditFilePreviewAndResultData; internal/tools: TestExecutorPreviewEventAndDeniedData; internal/runtime/agent: TestEditResultCarriesHunks, TestInterruptedToolResultIsMarked; internal/history (L3): TestL3EditHunksPreviewAndEstimates | internal/tui/transcript: TestGolden (tools, edit_write, turn_endings), TestEditDiffFileLineNumbersAndContext, TestEditDiffReplacedLineAndHunkSeparator, TestEditDiffFallbackWithoutHunks, TestRejectedEditKeepsDiff, TestRejectedEditNoteAndRejectedWrite, TestInterruptedToolHidesCancellationText, TestToolHeaderWrapsAndCuts, TestToolBulletBlinks, TestExitCodeAndReadLines, TestRunningTailAndTimeout, TestWriteBodyTruncates, TestEditErrorShowsError; internal/tui/state: TestToolPreviewStored; internal/tui/app: TestTUI5GoldenBackgroundShell"
   },
   "REND-07": {
-    "impl": "tool_result {output string, truncated, full_size, artifact}; artifact.get paging | internal/tui (TUI-6): shell and read output show the first lines then `… +N lines (ctrl+o to expand)`; Ctrl+O or a click expands",
-    "notes": "Daemon side done. TUI: Gap: truncated output is not fetched in full from artifact.get on expand; the TUI shows what tool_result carries.",
+    "impl": "tool_result {output string, truncated, full_size, artifact}; artifact.get paging | internal/tui (TUI-6, PART-R): shell and read output show the first lines then `… +N lines (ctrl+o to expand)`; Ctrl+O, transcript mode or a click expands; an expanded call whose result is the excerpt pages the artifact in with artifact.get (app/full_output.go, 256 KiB pages, 8 MiB client cap with a `… output cut at` row, `Loading the full output…` meanwhile, failures shown and not retried) and shows it in place of the excerpt; collapsed calls never fetch",
+    "notes": "Daemon side done. TUI: Gap: no keyboard focus on transcript items, so `Enter on the focused item` does not exist; one item expands by a click, all by Ctrl+O.",
     "status": "partial",
-    "tests": "internal/history (L3, daemontest over the Unix socket): TestL3ToolOutputArtifact; internal/runtime/agent: TestOversizedOutputCarriesArtifact | transcript TestGolden long_output, long_output_detailed, TestRunningTailAndTimeout, TestClickExpandsCollapsedTool"
+    "tests": "internal/history (L3, daemontest over the Unix socket): TestL3ToolOutputArtifact; internal/runtime/agent: TestOversizedOutputCarriesArtifact | transcript TestGolden long_output, long_output_detailed, TestRunningTailAndTimeout, TestFullOutputStates, TestClickExpandsCollapsedTool; app TestFullOutputFetchedOnExpand, TestFullOutputClickAndFailure, TestFullOutputNeedsFeature"
   },
   "REND-08": {
     "impl": "internal/tui (TUI-6): numbered diffs with dim numbers, +/- on green/red backgrounds, word-level emphasis for changed words; shared by edit prompts and results",
@@ -1942,10 +1942,10 @@
     "tests": "TestGroupReadsAndSearches, TestGroupRunningShowsLatest, TestThoughtSegments"
   },
   "REND-10": {
-    "impl": "tool.output (per-stream offsets), tool.output_tail with streams, snapshot tool_tails; execute_shell tool.output events carry timeout_ms, cwd and description, with a started and a done event (internal/tools/builtin/shell.go) | internal/tui (TUI-6): a running command shows its latest lines live with `Running… (9s · timeout 30s)` ticking each second, then collapses",
-    "notes": "Daemon side done (tails are an in-memory cache; after a restart only tool_result remains). TUI: Gap: the `(ctrl+b ctrl+b (twice) to run in background)` hint after ~15 s is not shown; the TUI does not yet show the call's description, cwd or sandbox state; stream PART-R owns that, and docs/protocol/shell.md \"Client rendering of shell calls\" lists the fields to render.",
-    "status": "partial",
-    "tests": "internal/history (L3, daemontest over the Unix socket): TestL3SessionSnapshotWhileBusy (tail); internal/history: TestTailStore; internal/tools/builtin: TestShellDescriptionAndMetadataInEvents | TestRunningTailAndTimeout, transcript TestGolden tools"
+    "impl": "tool.output (per-stream offsets), tool.output_tail with streams, snapshot tool_tails; execute_shell tool.output events carry timeout_ms, cwd and description, with a started and a done event (internal/tools/builtin/shell.go) | internal/tui (TUI-6, PART-R): a running command shows its latest lines live with `Running… (9s · timeout 30s)` ticking each second, then collapses to the 3-line preview; after 15 s `(ctrl+b ctrl+b (twice) to run in background)` on its own row (app/display.go backgroundHint: the key bound to task:background, twice only inside tmux, hidden without tool_background or the role to ask); the detailed view names the call's description and cwd from tool.output; PART-R: the daemon copies execute_shell result data (cwd, cwd_reset, timed_out, timeout_ms, timeout_clamped, sandboxed, sandbox_blocked_hosts, sandbox_note, output_bytes, output_file) into the tool_result item (docs/protocol/turns.md); the TUI renders them the Claude Code way: `in <cwd>` when outside the workspace, the applied timeout only when the call asked for one, and dim rows for timed out, timeout reduced, output saved to a file, sandbox-blocked hosts, not sandboxed, cwd reset",
+    "notes": "Daemon side done (tails are an in-memory cache; after a restart only tool_result remains). TUI done.",
+    "status": "done",
+    "tests": "internal/history (L3, daemontest over the Unix socket): TestL3SessionSnapshotWhileBusy (tail); internal/history: TestTailStore; internal/tools/builtin: TestShellDescriptionAndMetadataInEvents | TestRunningTailAndTimeout, TestBackgroundHintAfterFifteenSeconds, TestRunningCommandDescriptionAndCwd, TestBackgroundHintKeyAndTmux, TestBackgroundHintOnScreen, TestToolOutputShellMetadata, transcript TestGolden tools, TestRunningCommandOutsideRootAndAppliedTimeout, TestShellResultNotes, TestShellNotesNeedData, internal/history (L3): TestL3ShellResultDataInItem"
   },
   "REND-11": {
     "impl": "agent.thinking {kind: thinking} | internal/tui (TUI-6): `∴ Thinking…` live from reasoning deltas, `Thought for Ns`, ∴ lines in the detailed view; persisted reasoning replaces observed segments",
@@ -1960,16 +1960,16 @@
     "tests": "TestThoughtSegments, TestPersistedReasoningReplacesObserved, TestSpinnerRowThinkingPhraseAndRamp"
   },
   "REND-13": {
-    "impl": "internal/tui (TUI-6): `✻ <Verb> for 12s · done 12:58` after each turn, tokens and cost when reported; failed/interrupted endings; the closing row also after a turn whose last item is a tool result",
-    "notes": "Gap: `· N shell(s) still running` is not appended yet.",
-    "status": "partial",
-    "tests": "TestTurnSummaryVariants, TestClosingRowAfterToolResult, E2E TestToolApprovalDeny"
+    "impl": "internal/tui (TUI-6, PART-R): `✻ <Verb> for 12s · done 12:58` after each turn, tokens and cost when reported; failed/interrupted endings; the closing row also after a turn whose last item is a tool result; `· 1 shell still running` / `· 2 shells, 1 monitor still running` on the row when it fits; the row is hidden while the turn's background agents run (the live `Waiting for N background agents to finish` row replaces it); tui.json showTurnDuration false hides it (/config lists it)",
+    "notes": "",
+    "status": "done",
+    "tests": "TestTurnSummaryVariants, TestClosingRowAfterToolResult, TestSummaryStillRunningOnTheSummaryRow, TestSummaryStillRunningPlural, TestSummaryYieldsToWaitingForAgents, TestHideTurnDuration, TestShowTurnDurationSetting, E2E TestToolApprovalDeny"
   },
   "REND-14": {
-    "impl": "usage.recorded after each model call (input/output tokens, duration_ms, session_totals); tool.started (stream time, BE-B), session.compacting (BE-B) | internal/tui (TUI-6): spinner row `✽ Verb… (41s · ↓ 1.2k tokens · thinking)`, stall wording `no response for Ns`, waiting for approval/input, footer `esc to interrupt`",
-    "notes": "Daemon side: token counts are reported per completed model call, not live while a response streams, so a running call's token count is unknown until usage.recorded arrives. tool.started announces running tools while the response streams; session.compacting marks automatic compaction. TUI: The label is a verb rather than the literal `waiting for model`/`responding`/`running <tool>` list; tokens only from usage.recorded (not live).",
+    "impl": "usage.recorded after each model call (input/output tokens, duration_ms, session_totals); usage.estimated {turn_id, output_tokens, approximate} while a response streams (streamed characters / 4, tool-call input included; feature usage_estimates); tool.started (stream time, BE-B), session.compacting (BE-B) | internal/tui (TUI-6, PART-R): spinner row `✽ Verb… (41s · ↓ 1.2k tokens · thinking)`; `↓ N tokens` = recorded output + the daemon's estimate of the call streaming now, reset at each turn start and after a compaction in the turn, hidden until output arrives and dropped whole when the row is narrow (screen-reader mode has no activity row); phrases `running <tool>`, `waiting for approval`, `reconnecting`, retries; with tui.json spinnerVerbs \"plain\" the label is literal: `Waiting for model`, `Reasoning`, `Responding`, `Running <tool>`, `Compacting conversation`, `Reconnecting`; nothing spins while the turn waits on a person; stall wording `no response for Ns`",
+    "notes": "Owner decision A1 (plan.md): the default label is sxh's own verb list, as Claude Code; the literal labels are the plain setting. Gaps: running hooks have no `(<hook status>… n/m)` because the daemon publishes no hook progress events (hooks are PART-X's); foreground child sessions' output is not in the count (the daemon's estimate covers the session's own calls); no `recovering runtime` signal from the daemon.",
     "status": "partial",
-    "tests": "internal/usage: TestUsageRecordedCostAndSessionTotals; internal/runtime/agent: TestToolStartedAtStreamTime | TestSpinnerRowFormat, TestSpinnerRowThinkingPhraseAndRamp, TestSpinnerRowStall, TestSpinnerRowMotionAndColour, TestFlowSubmitStreamToolApprove"
+    "tests": "internal/usage: TestUsageRecordedCostAndSessionTotals; internal/runtime/agent: TestToolStartedAtStreamTime, TestUsageEstimatedWhileStreaming, TestUsageEstimatedCountsToolInput | TestSpinnerRowFormat, TestSpinnerRowThinkingPhraseAndRamp, TestSpinnerRowStall, TestSpinnerRowMotionAndColour, TestFlowSubmitStreamToolApprove, TestSpinnerLiveTokenEstimate, TestSpinnerStillWhileWaitingOnAPerson, TestSpinnerPlainLabels, TestSpinnerTokensResetAfterCompaction"
   },
   "REND-15": {
     "impl": "internal/tui (TUI-6): Ctrl+O detailed view expands groups and outputs, stamps assistant messages `HH:MM:SS · <model>` from server time, shows ∴ reasoning",
@@ -1978,28 +1978,28 @@
     "tests": "TestDetailedStampRow, TestTranscriptModeOpensAndLeaves, transcript TestGolden long_output_detailed"
   },
   "REND-16": {
-    "impl": "internal/tui (TUI-6): registered tool renderers (Bash, Read, Update/Write, Grep/Glob, GitCommit, …) and a generic `Name(args)` fallback",
-    "notes": "Gap: skill, MCP (`Calling <server>…`/`Called <server> N times`), cron and monitor lines are not specialised yet; they render with the generic header (owners: TUI-4/5 via transcript.RegisterTool).",
+    "impl": "internal/tui (TUI-6): registered tool renderers (Bash, Read, Update/Write, Grep/Glob, GitCommit, …) and a generic `Name(args)` fallback; PART-R (transcript/tool_more.go): `Skill(name)` with `⎿ Loaded skill`; schedule_wakeup `ScheduleWakeup(in 5m: prompt)` with `⎿ Scheduled <id> (next run HH:MM)`; monitor `Monitor started · task <id> · timeout 5m` (wrapping the hub's renderer); MCP calls `<server> - <tool> (MCP)(k: v, …)`",
+    "notes": "Gap: MCP grouping (`Calling <server>…` / `Called <server> N times`) lives in transcript/group.go, which another stream (REND-24) is rewriting; left to that change. The daemon has no cron tool (schedule_wakeup is the analogue, rendered).",
     "status": "partial",
-    "tests": "TestRenderersRespectWidth, TestToolHeaderWrapsAndCuts"
+    "tests": "TestRenderersRespectWidth, TestToolHeaderWrapsAndCuts, TestOtherToolLines, TestMonitorRendererHasStartedLine"
   },
   "REND-17": {
-    "impl": "internal/tui (TUI-6): turn errors render as `⎿  Error: …` and a `Failed after Ns` summary; failure is never shown as success",
-    "notes": "Gap: retries (attempt and delay) and context-limit notices have no distinct rendering or retry action yet.",
-    "status": "partial",
-    "tests": "transcript TestGolden turn_endings, TestTurnSummaryVariants, TestExitCodeAndReadLines"
+    "impl": "provider.retrying {turn_id, attempt, max_attempts, delay_ms, kind, error} before each retry of a model call (internal/runtime/agent/loop.go; feature provider_retry_events) | internal/tui (TUI-6, PART-R): turn errors render as `⎿  Error: …` and a `Failed after Ns` summary; the activity row shows retries as `rate limited · retrying in 4s (attempt 2/3)` (the delay counts down); failed turns are worded by kind: `Rate limited by provider …`, `Context limit reached · /compact or /clear to continue`, and `Retries ran out · press up then enter to send the prompt again` for retryable failures; failure is never shown as success",
+    "notes": "The daemon has no turn-retry method, so the retry action is the resend hint (up recalls the prompt).",
+    "status": "done",
+    "tests": "internal/runtime/agent: TestProviderRetryingEvent | transcript TestGolden turn_endings, TestTurnSummaryVariants, TestExitCodeAndReadLines, TestFailureNotices; app TestSpinnerRetryPhrase, TestSpinnerRetryDelayCountsDown; state TestUsageEstimateAndRetry"
   },
   "REND-18": {
-    "impl": "internal/tui (TUI-6): one clock; spinner ping-pong, verb shimmer, stall colour, blinking running-tool bullet (steady while waiting for approval), time-based phases, static equivalents; ticker only while animating",
-    "notes": "Gap: no completion flash (an sxh addition).",
-    "status": "partial",
-    "tests": "TestSpinnerGlyphPingPong, TestShimmerSweeps, TestPulseAndRamp, TestStallLevel, TestSpinnerDeadlines, TestToolBulletBlinks, TestAnimating, TestIdleSchedulesNoTicks"
+    "impl": "internal/tui (TUI-6): one clock; spinner ping-pong, verb shimmer, stall colour, blinking running-tool bullet (steady while waiting for approval), time-based phases, static equivalents; ticker only while animating; PART-R: completion flash: a tool's bullet shows bright and bold for 450 ms when its live completion or failure event arrives (anim.FlashDuration; event hook, so replayed history never flashes)",
+    "notes": "Done (the flash is an sxh addition).",
+    "status": "done",
+    "tests": "TestSpinnerGlyphPingPong, TestShimmerSweeps, TestPulseAndRamp, TestStallLevel, TestSpinnerDeadlines, TestToolBulletBlinks, TestAnimating, TestIdleSchedulesNoTicks, TestToolCompletionFlash, TestCompletionFlashOnLiveEndsOnly"
   },
   "REND-19": {
-    "impl": "internal/tui (TUI-6): tui.json clock 12h/24h, spinnerVerbs plain, Ctrl+O verbose view",
-    "notes": "Gap: no setting to hide turn durations.",
-    "status": "partial",
-    "tests": "TestDetailedStampRow, TestTurnSummaryVariants"
+    "impl": "internal/tui (TUI-6, PART-R): tui.json clock 12h/24h, spinnerVerbs plain, verbose (detailed transcript by default, /config `Verbose output`), showTurnDuration (default true; false hides the `Worked for …` row, /config)",
+    "notes": "Tips: sxh shows none, so the setting is omitted (allowed by the row).",
+    "status": "done",
+    "tests": "TestDetailedStampRow, TestTurnSummaryVariants, TestHideTurnDuration, TestShowTurnDurationSetting"
   },
   "REND-20": {
     "impl": "session.changes {diff} (per-turn sources from file snapshots)",
@@ -2008,10 +2008,10 @@
     "tests": "internal/history (L3, daemontest over the Unix socket): TestL3RewindAndFork, TestL3SnapshotRestoreAfterRestart; internal/history: TestBuildChanges, TestUnifiedDiff"
   },
   "REND-21": {
-    "impl": "internal/tui (TUI-6): OSC 8 links from parsed Markdown when the terminal supports them (term.ProbeHyperlinks), else `text (url)`",
-    "notes": "Gaps: no override setting, no owner/repo#123 linking, no PR badge.",
+    "impl": "internal/tui (TUI-6): OSC 8 links from parsed Markdown when the terminal supports them (term.ProbeHyperlinks), else `text (url)`; PART-R: owner/repo#123 in prose links to https://github.com/owner/repo/issues/123 when OSC 8 is on (not in code or link text); tui.json `hyperlinks` and SXH_TUI_HYPERLINKS override the probe",
+    "notes": "Gap: no PR badge (needs the daemon to report the branch's pull request: a gh/GitHub lookup the daemon does not do).",
     "status": "partial",
-    "tests": "TestHyperlinkFallbackAndSyntaxToggle, TestMarkdownLinks, TestProbeHyperlinksAndProgress"
+    "tests": "TestHyperlinkFallbackAndSyntaxToggle, TestMarkdownLinks, TestProbeHyperlinksAndProgress, TestMarkdownIssueReferences, TestHyperlinksOverride"
   },
   "REND-22": {
     "impl": "",
@@ -2259,22 +2259,22 @@
     "tests": "TestFollowScrollAndBottom, TestShortTranscriptKeepsFollowing, TestPillAndNewMessages, TestAnchorSurvivesResize, TestClickPillAndComposer"
   },
   "TERM-05": {
-    "impl": "internal/tui (TUI-6): term.Probe enables SGR mouse by default; SXH_TUI_DISABLE_MOUSE, SXH_TUI_DISABLE_MOUSE_CLICKS and tui.json mouse opt out",
-    "notes": "Gap: the ? help does not yet say that Shift+drag gives native selection (the help panel is TUI-2's; one line to add). The wheel scrolls the transcript; list dialogs scroll by keys.",
-    "status": "partial",
-    "tests": "TestProbeMouseAndTmux, TestProbeMouseClicksOptOut, TestClickExpandsAndCollapses"
+    "impl": "internal/tui (TUI-6): term.Probe enables SGR mouse by default; SXH_TUI_DISABLE_MOUSE, SXH_TUI_DISABLE_MOUSE_CLICKS and tui.json mouse opt out; PART-R: the ? panel lists `shift+drag for native text selection` while sxh captures the mouse (client gate tui:mouse_capture in app/mouse.go)",
+    "notes": "Done. The wheel scrolls the transcript; list dialogs scroll by keys.",
+    "status": "done",
+    "tests": "TestProbeMouseAndTmux, TestProbeMouseClicksOptOut, TestClickExpandsAndCollapses, TestShortcutPanelShiftDragHint"
   },
   "TERM-06": {
-    "impl": "internal/tui (TUI-6): app/mouse.go: click toggles a collapsed tool, group or thought; click in the composer places the caret; the pill jumps to the bottom; the sticky header jumps to its prompt; overlay options act on press; drag selects; double and triple click select a word and a row",
-    "notes": "Gap: Ctrl+click does not open a URL or path yet (needs an opener allow-list; OSC 8 links already open from the terminal itself).",
-    "status": "partial",
-    "tests": "TestClickExpandsAndCollapses, TestClickPillAndComposer, TestDragSelectCopiesOnRelease, TestDragInTranscriptMode, TestClickExpandsCollapsedTool, TestSelectionText"
+    "impl": "internal/tui (TUI-6): app/mouse.go: click toggles a collapsed tool, group or thought; click in the composer places the caret; the pill jumps to the bottom; the sticky header jumps to its prompt; overlay options act on press; drag selects; double and triple click select a word and a row; PART-R: Ctrl+click opens the http(s) URL or path under the pointer with the system opener (xdg-open/open, detached; app/opener.go). Allow-list: http and https URLs, and existing files or directories inside the session workspace (`path:12` suffixes dropped); other schemes, paths outside the workspace and plain words are refused; a toast reports `Opened <target>` or the error",
+    "notes": "Done.",
+    "status": "done",
+    "tests": "TestClickExpandsAndCollapses, TestClickPillAndComposer, TestDragSelectCopiesOnRelease, TestDragInTranscriptMode, TestClickExpandsCollapsedTool, TestSelectionText, TestCtrlClickOpens"
   },
   "TERM-07": {
-    "impl": "internal/tui (TUI-6): copy on release (tui.json copyOnSelect), Ctrl+Shift+C; clipboard chain: native tool (wl-copy, xclip/xsel, pbcopy), then the tmux buffer only when $TMUX is set, then OSC 52",
-    "notes": "Gap: no keyboard selection (Shift+arrows, Shift+Home/End) in the transcript; selection is by mouse only.",
-    "status": "partial",
-    "tests": "TestDragSelectCopiesOnRelease, TestCopyFallsBackToOSC52, TestClipboardChain, TestCopyFallsThroughToOSC52, TestTerminalOptions"
+    "impl": "internal/tui (TUI-6): copy on release (tui.json copyOnSelect), Ctrl+Shift+C; clipboard chain: native tool (wl-copy, xclip/xsel, pbcopy), then the tmux buffer only when $TMUX is set, then OSC 52; PART-R: keyboard selection in transcript mode: Shift+Up/Down/Left/Right extend the selection (anchored at the start of the last row in view), Shift+Home/End go to the row's edges, the view follows the head, y/Ctrl+Shift+C copy, Esc drops the selection before leaving the mode (transcript/keysel.go, app/tmode.go; listed in the transcript-mode help)",
+    "notes": "Done.",
+    "status": "done",
+    "tests": "TestDragSelectCopiesOnRelease, TestCopyFallsBackToOSC52, TestClipboardChain, TestCopyFallsThroughToOSC52, TestTerminalOptions, TestKeyboardSelectionInTranscriptMode"
   },
   "TERM-08": {
     "impl": "internal/tui (TUI-6): app/tmode.go full-screen dialog: `Showing detailed transcript · ctrl+o to toggle`, / search with n/N and highlighted wrapping matches, j/k, g/G, Ctrl+U/D, Space/b, {/} prompt jumps (Alt+{/} in the normal view), [ prints to the main-screen scrollback and waits for a key, v opens $EDITOR, ? keys, q/Esc/Ctrl+O leave",
@@ -2307,16 +2307,16 @@
     "tests": "TestCtrlLRedraws"
   },
   "TERM-13": {
-    "impl": "internal/tui (TUI-6): bubbletea v2 queries DEC 2026 at start and wraps paints when supported; the app records the mode report (SyncOutput)",
-    "notes": "Gap: no full-repaint fallback setting for terminals that misreport 2026.",
-    "status": "partial",
-    "tests": "TestL2SynchronizedOutputDetection, TestSyncOutputReportRecorded"
+    "impl": "internal/tui (TUI-6, PART-R): bubbletea v2 queries DEC 2026 at start and wraps paints when supported; the app records the mode report (SyncOutput); fallback: tui.json \"synchronizedOutput\": false or SXH_TUI_SYNC_OUTPUT=0 drops the 2026 answer with a program filter (app/terminal.go), so every paint is written plainly; Ctrl+L clears and repaints in full",
+    "notes": "",
+    "status": "done",
+    "tests": "TestL2SynchronizedOutputDetection, TestSyncOutputReportRecorded, TestSyncOutputFallback"
   },
   "TERM-14": {
-    "impl": "internal/tui (TUI-6): View.WindowTitle `sxh · <session>` plus a state badge (needs you, working, offline), TUI-3's title decorators, sanitised, at most 60 cells",
-    "notes": "Gap: the previous title is not pushed/popped (XTWINOPS 22/23), so it is cleared rather than restored on exit; the hub title belongs to the hub stream.",
-    "status": "partial",
-    "tests": "TestTitleBadgeAndProgress, TestSanitizeTitle"
+    "impl": "internal/tui (TUI-6, PART-R): View.WindowTitle `sxh · <session>` plus a state badge (needs you, working, offline), TUI-3's title decorators, sanitised, at most 60 cells; app.Run pushes the title stack (XTWINOPS 22) before the first paint and pops it (23) after the renderer's last write, so the user's title is restored on exit (tui.json title false: neither)",
+    "notes": "The hub title (`N need you · sxh agents`) is the hub stream's (TUI-5).",
+    "status": "done",
+    "tests": "TestTitleBadgeAndProgress, TestSanitizeTitle, TestTitleStackAroundRun, E2E TestTitleStackSavedAndRestored"
   },
   "TERM-15": {
     "impl": "internal/tui (TUI-6): View.ProgressBar indeterminate OSC 9;4 while a turn runs, when the terminal supports it; tui.json progress turns it off",
@@ -2343,10 +2343,10 @@
     "tests": "TestL2FocusReportingEnabled, TestBlurFreezesAnimation, TestNotificationsWhenUnfocused, TestThemeReloadOnFocus"
   },
   "TERM-19": {
-    "impl": "internal/tui (TUI-6): kitty keyboard and modifyOtherKeys detection (KeyboardEnhancementsMsg) so Shift+Enter inserts a newline where distinguishable; the `\\ then enter` fallback is the composer's (TUI-2)",
-    "notes": "Gap: no /terminal-setup command yet; the tmux extended-keys hint is a start-up toast.",
-    "status": "partial",
-    "tests": "TestKeyboardEnhancementDetection, TestTmuxWarnings"
+    "impl": "internal/tui (TUI-6): kitty keyboard and modifyOtherKeys detection (KeyboardEnhancementsMsg) so Shift+Enter inserts a newline where distinguishable; the `\\ then enter` fallback is the composer's (TUI-2); PART-R: /terminal-setup (app/cmd_terminal_setup.go) says whether this terminal reports Shift+Enter, the fallbacks (\\ then Enter, Ctrl+J), and inside tmux the extended-keys lines to add with the current value; the start-up tmux toast points to it. sxh does not write terminal or tmux configuration (Claude Code edits VS Code/iTerm2 settings)",
+    "notes": "Done. Differs from Claude Code on purpose: explains instead of writing other programs' configuration.",
+    "status": "done",
+    "tests": "TestKeyboardEnhancementDetection, TestTmuxWarnings, TestTerminalSetupCommand"
   },
   "TERM-20": {
     "impl": "internal/tui (TUI-6) with bubbletea: restoration on normal exit, error, panic (term.Go recovers goroutine panics), SIGINT/SIGTERM/SIGHUP, and around $EDITOR (tea.ExecProcess)",
@@ -2355,10 +2355,10 @@
     "tests": "E2E TestSignalExitRestoresTerminal (SIGTERM, SIGHUP, subprocess), E2E TestCtrlCTwiceExitsAndRestoresTerminal, TestGoRecoversPanic, TestTranscriptModePrintAndEditor"
   },
   "TERM-21": {
-    "impl": "internal/tui (foundation): keymap app:suspend returns tea.Suspend; bubbletea restores the terminal and repaints on resume (ResumeMsg clears the screen)",
-    "notes": "No dedicated test of SIGTSTP/SIGCONT yet.",
-    "status": "partial",
-    "tests": ""
+    "impl": "internal/tui (foundation): keymap app:suspend returns tea.Suspend; bubbletea releases the terminal, sends SIGTSTP and waits for SIGCONT; cmd/sxh forwards SIGCONT as ResumeMsg and the app clears and repaints in full (ResumeMsg → ClearScreen). Undo is Ctrl+_ / Ctrl+/",
+    "notes": "",
+    "status": "done",
+    "tests": "TestCtrlZSuspends, E2E TestCtrlZSuspendAndResume (pty: ctrl+z releases raw mode, alternate screen and paste mode; SIGCONT takes them back and repaints; the TUI stays usable)"
   },
   "TERM-22": {
     "impl": "internal/tui (TUI-6): $TMUX detection; start-up hints only (focus-events, extended-keys) via `tmux show-options`, never writing tmux configuration",

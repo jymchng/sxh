@@ -1,9 +1,13 @@
 package state
 
+import "time"
+
 // Usage, workers and events the TUI records but does not render.
 
 func init() {
 	Register("usage.recorded", reduceUsage)
+	Register("usage.estimated", reduceUsageEstimated)
+	Register("provider.retrying", reduceProviderRetrying)
 	for _, typ := range []string{"worker.started", "worker.stopped", "worker.failed", "worker.recovered"} {
 		Register(typ, reduceWorker)
 	}
@@ -36,7 +40,60 @@ func reduceUsage(s *Session, e Event) Change {
 		}
 		t.Rev = s.nextRev()
 	}
+	// The record replaces the estimate of the call it reports.
+	if st := s.streams[r.TurnID]; st != nil && st.EstTokens != 0 {
+		st.EstTokens = 0
+		st.Rev = s.nextRev()
+	}
 	return Change{Usage: true, Turns: true}
+}
+
+// reduceUsageEstimated handles ephemeral usage.estimated {turn_id,
+// output_tokens, approximate}: the output of the model call streaming
+// now, as the daemon estimates it (plan D19: the figure is the daemon's).
+func reduceUsageEstimated(s *Session, e Event) Change {
+	var p struct {
+		TurnID       string `json:"turn_id"`
+		OutputTokens int64  `json:"output_tokens"`
+	}
+	_ = e.Decode(&p)
+	if p.TurnID == "" || p.OutputTokens <= 0 {
+		return Change{}
+	}
+	if t := s.turns[p.TurnID]; t != nil && IsTerminalTurn(t.Status) {
+		return Change{}
+	}
+	st := s.stream(p.TurnID)
+	st.EstTokens = p.OutputTokens
+	st.Retry = nil
+	st.Rev = s.nextRev()
+	return Change{Stream: true}
+}
+
+// reduceProviderRetrying handles ephemeral provider.retrying {turn_id,
+// attempt, max_attempts, delay_ms, kind, error}.
+func reduceProviderRetrying(s *Session, e Event) Change {
+	var p struct {
+		TurnID  string `json:"turn_id"`
+		Attempt int    `json:"attempt"`
+		Max     int    `json:"max_attempts"`
+		DelayMs int64  `json:"delay_ms"`
+		Kind    string `json:"kind"`
+		Error   string `json:"error"`
+	}
+	_ = e.Decode(&p)
+	if p.TurnID == "" {
+		return Change{}
+	}
+	if t := s.turns[p.TurnID]; t != nil && IsTerminalTurn(t.Status) {
+		return Change{}
+	}
+	st := s.stream(p.TurnID)
+	// The failed attempt's partial output is void.
+	st.EstTokens = 0
+	st.Retry = &Retry{Attempt: p.Attempt, Max: p.Max, Delay: time.Duration(p.DelayMs) * time.Millisecond, Kind: p.Kind, Error: p.Error, At: e.At()}
+	st.Rev = s.nextRev()
+	return Change{Stream: true}
 }
 
 // reduceWorker handles worker.* {worker_id|id, status, current_execution}.

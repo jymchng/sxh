@@ -124,7 +124,15 @@ func (t *editFile) Execute(ctx context.Context, input json.RawMessage) (tools.Re
 	if err := t.ws.WriteFile(a.Path, []byte(updated)); err != nil {
 		return tools.Result{Output: err.Error(), IsError: true}, nil
 	}
-	return tools.Result{Output: fmt.Sprintf("edited %s", a.Path), Data: map[string]any{"path": a.Path}}, nil
+	out := map[string]any{"path": a.Path}
+	if hunks := editHunks(content, a.OldString, a.NewString, a.ReplaceAll); hunks != nil {
+		n := 1
+		if a.ReplaceAll {
+			n = strings.Count(content, a.OldString)
+		}
+		out["edit"] = editData(a.Path, hunks, n)
+	}
+	return tools.Result{Output: fmt.Sprintf("edited %s", a.Path), Data: out}, nil
 }
 
 // listDirectory lists one directory.

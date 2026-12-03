@@ -1,0 +1,49 @@
+package transcript
+
+import (
+	"encoding/json"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/sxh-io/sxh/internal/tui/state"
+)
+
+// REND-16: skill, wake-up, monitor and MCP calls have their own lines.
+func TestOtherToolLines(t *testing.T) {
+	RegisterTool("monitor_test", ToolRenderer{Title: "Monitor", Arg: func(a json.RawMessage) string { return argString(a, "description") }, Body: MonitorBody})
+	m := New()
+	f := newFx(t).withModel(m)
+	f.at = t0.Add(-time.Minute)
+	f.startTurn("T1", "x")
+	run := func(id, name string, args map[string]any, out string) {
+		f.call("T1", id, name, args)
+		f.toolStarted("T1", id, name)
+		f.resultWith("T1", id, out, false, nil)
+		f.toolEnded("T1", id, name, false)
+	}
+	run("c1", "skill", map[string]any{"name": "review"}, "Skill: review\n...")
+	at := time.Date(2026, 12, 3, 12, 58, 0, 0, time.Local)
+	run("c2", "schedule_wakeup", map[string]any{"delay_seconds": 300, "prompt": "check the build"},
+		"Wake-up sch_1 scheduled for "+at.Format(time.RFC3339)+" (in 5m0s). End your turn now; the prompt will come back to you then.")
+	run("c3", "monitor_test", map[string]any{"description": "build log"},
+		"Monitor mon_1 started on process proc_2, deadline 5m0s. New stdout lines will come back to you as automatic turns; you do not need to poll. Stop it with monitor_stop.")
+	run("c4", "mcp__github__create_issue", map[string]any{"title": "Crash", "labels": []string{"bug"}}, "created #12")
+	o := opts()
+	o.Clock24 = true
+	scr := screenText(m, f.s, 100, 40, o)
+	for _, want := range []string{
+		"● Skill(review)\n  ⎿  Loaded skill",
+		"● ScheduleWakeup(in 5m: check the build)\n  ⎿  Scheduled sch_1 (next run 12:58)",
+		"● Monitor(build log)\n  ⎿  Monitor started · task mon_1 · timeout 5m",
+		`● github - create_issue (MCP)(labels: ["bug"], title: "Crash")` + "\n  ⎿  created #12",
+	} {
+		if !strings.Contains(scr, want) {
+			t.Fatalf("missing %q:\n%s", want, scr)
+		}
+	}
+	if ToolDisplayName("mcp__github__create_issue") != "github - create_issue (MCP)" {
+		t.Fatal(ToolDisplayName("mcp__github__create_issue"))
+	}
+	_ = state.ItemToolCall
+}
