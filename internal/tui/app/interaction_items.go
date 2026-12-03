@@ -1,0 +1,159 @@
+package app
+
+import (
+	"encoding/json"
+	"fmt"
+	"strings"
+
+	"github.com/sxh-io/sxh/internal/tui/dialogs"
+	"github.com/sxh-io/sxh/internal/tui/state"
+	"github.com/sxh-io/sxh/internal/tui/term"
+	"github.com/sxh-io/sxh/internal/tui/theme"
+	"github.com/sxh-io/sxh/internal/tui/transcript"
+)
+
+// Transcript forms of questions and plans. The tool call
+// (ask_user_question, exit_plan_mode) shows its header and the daemon's
+// result; the question item adds nothing while its call is shown, and
+// the plan item keeps a decided plan in a rounded box (PLAN-04).
+
+// planPreviewRows is how much of a decided plan the transcript shows
+// before ctrl+o expands it.
+const planPreviewRows = 12
+
+func init() {
+	transcript.RegisterTool("ask_user_question", transcript.ToolRenderer{
+		Title: "Question",
+		Arg: func(args json.RawMessage) string {
+			var in struct {
+				Questions []state.Question `json:"questions"`
+			}
+			if json.Unmarshal(args, &in) != nil || len(in.Questions) == 0 {
+				return ""
+			}
+			q := in.Questions[0]
+			s := q.Header
+			if s == "" {
+				s = q.Question
+			}
+			if n := len(in.Questions); n > 1 {
+				s += fmt.Sprintf(" +%d", n-1)
+			}
+			return s
+		},
+	})
+	transcript.RegisterTool("exit_plan_mode", transcript.ToolRenderer{Title: "Plan"})
+
+	transcript.RegisterItemRenderer(state.ItemQuestion, renderQuestionItem)
+	transcript.RegisterItemRenderer(state.ItemPlan, renderPlanItem)
+}
+
+// callShown reports whether the interaction's tool call is in the mirror
+// (its header and result already tell the story).
+func callShown(s *state.Session, in *state.Interaction) bool {
+	return s != nil && in.CallID != "" && s.ToolCallItem(in.CallID) != nil
+}
+
+func gutterRow(c transcript.RenderCtx, text string, tok theme.Token) []string {
+	th, g := c.O.Theme, c.O.Glyphs
+	lead := "  " + th.Render(theme.Subtle, g.Gutter) + "  "
+	var out []string
+	for i, l := range term.Wrap(text, max(c.W-5, 1)) {
+		if i > 0 {
+			lead = "     "
+		}
+		out = append(out, lead+th.Render(tok, l))
+	}
+	return out
+}
+
+func renderQuestionItem(it *state.Item, c transcript.RenderCtx) []string {
+	in := state.InteractionOfItem(c.S, it)
+	if in == nil || callShown(c.S, in) {
+		return nil
+	}
+	th, g := c.O.Theme, c.O.Glyphs
+	qs := in.Questions()
+	title := "Question"
+	if len(qs) > 0 {
+		title += ": " + qs[0].Question
+	}
+	out := []string{th.Render(theme.Subtle, g.Bullet) + " " + th.Render(theme.TextStrong, term.Truncate(term.Sanitize(title, term.Inline), max(c.W-2, 1)))}
+	switch in.State {
+	case state.InteractionPending:
+		return append(out, gutterRow(c, "Waiting for an answer"+g.Ellipsis, theme.Subtle)...)
+	case state.InteractionExpired:
+		return append(out, gutterRow(c, "Nobody answered in time", theme.Subtle)...)
+	case state.InteractionCancelled:
+		if in.AnsweredBy == "system" && in.Note != "" {
+			return append(out, gutterRow(c, "Cancelled "+g.Sep+" "+term.Sanitize(in.Note, term.Inline), theme.Subtle)...)
+		}
+		return append(out, gutterRow(c, "Declined", theme.Subtle)...)
+	}
+	var ans struct {
+		Answers map[string]json.RawMessage `json:"answers"`
+	}
+	_ = json.Unmarshal(in.Answer, &ans)
+	for _, q := range qs {
+		line := g.Bullet + " " + q.Question + " " + g.Right + " " + answerValue(ans.Answers[q.Question])
+		out = append(out, gutterRow(c, term.Sanitize(line, term.Inline), theme.Text)...)
+	}
+	return out
+}
+
+func renderPlanItem(it *state.Item, c transcript.RenderCtx) []string {
+	in := state.InteractionOfItem(c.S, it)
+	if in == nil || in.Pending() {
+		return nil // the plan pane shows a pending plan
+	}
+	th, g := c.O.Theme, c.O.Glyphs
+	plan, _ := in.Plan()
+	var ans struct {
+		Approved bool   `json:"approved"`
+		NextMode string `json:"next_mode"`
+		Feedback string `json:"feedback"`
+	}
+	_ = json.Unmarshal(in.Answer, &ans)
+	var status string
+	tok := theme.Subtle
+	switch {
+	case in.State == state.InteractionAnswered && ans.Approved:
+		status = "Plan approved"
+		if ans.NextMode == ModeAcceptEdits {
+			status += " " + g.Sep + " accept edits on"
+		}
+		tok = theme.Success
+	case in.State == state.InteractionAnswered:
+		status = "Plan rejected"
+		if fb := strings.TrimSpace(ans.Feedback); fb != "" {
+			status += ": " + fb
+		}
+	case in.State == state.InteractionExpired:
+		status = "Plan approval expired"
+	case in.AnsweredBy == "system":
+		// Turn cancelled or daemon restart: nobody decided.
+		status = "Plan approval cancelled"
+		if note := strings.TrimSpace(in.Note); note != "" {
+			status += " " + g.Sep + " " + note
+		}
+	default:
+		status = "Plan rejected"
+		if note := strings.TrimSpace(in.Note); note != "" && note != "plan rejected" {
+			status += " " + g.Sep + " " + note
+		}
+	}
+	// The plan in a rounded box.
+	inner := max(c.W-4, 8)
+	body := dialogs.PaneMarkdown(th, plan, inner, 0)
+	if !c.O.Detailed && len(body) > planPreviewRows {
+		more := len(body) - planPreviewRows + 1
+		body = append(body[:planPreviewRows-1:planPreviewRows-1], th.Render(theme.Subtle, fmt.Sprintf("%s +%d lines (ctrl+o to expand)", g.Ellipsis, more)))
+	}
+	rule := th.Render(theme.Rule, g.RoundTL+strings.Repeat(g.BoxH, inner+2)+g.RoundTR)
+	out := []string{rule}
+	for _, l := range body {
+		out = append(out, th.Render(theme.Rule, g.BoxV)+" "+term.PadRight(term.Truncate(l, inner), inner)+" "+th.Render(theme.Rule, g.BoxV))
+	}
+	out = append(out, th.Render(theme.Rule, g.RoundBL+strings.Repeat(g.BoxH, inner+2)+g.RoundBR))
+	return append(out, gutterRow(c, term.Sanitize(status, term.Inline), tok)...)
+}

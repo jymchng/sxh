@@ -1,0 +1,40 @@
+[38;5;179m▄▀▀▀ ▀▄ ▄▀ █   [m  [38;5;231msxh v0.1.0 · sxhd v0.1.0[m
+[38;5;179m ▀▀▄   █   █▀▀▄[m  [38;5;246m~/src/calc[m
+[38;5;179m▀▀▀  ▄▀ ▀▄ ▀  ▀[m
+
+
+[48;5;237m❯ add a mod() function to calc.py next to div(), then run the tests                                                     [m
+
+[38;5;114m●[m [1mRead[m(calc.py)
+  [38;5;246m⎿[m  def add(a, b):
+         return a + b
+     
+     [38;5;246m… +2 lines (ctrl+o to expand)[m
+
+[38;5;246m●[m [1mPlan[m
+  [38;5;246m⎿[m  [38;5;246mWaiting…[m
+
+
+
+
+
+
+[38;5;153m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────[m
+ [38;5;231mReady to code?[m
+
+ Here is sxh's plan:
+[38;5;239m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌[m
+ [1;3;4;38;5;231mPlan: Add mod()[m
+
+ Add [38;5;153mmod(a, b)[m under div(), then extend the tests.
+[38;5;239m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌[m
+
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────[m
+ sxh has written up a plan and is ready to execute. Would you like to proceed?
+
+ [38;5;153m❯[m [38;5;246m1. [m[38;5;153mYes, and auto-accept edits[m
+   [38;5;246m2. [mYes, manually approve edits
+   [38;5;246m3. [mTell sxh what to change
+      [38;5;246mshift+tab to approve with this feedback[m
+
+ [38;5;246mctrl+g to edit in $EDITOR · ~/.local/share/sxh/plans/ses-1.md[m

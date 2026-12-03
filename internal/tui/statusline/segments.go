@@ -19,7 +19,7 @@ func init() {
 		return c.Theme.Render(theme.Subtle, c.Chord+" …"), ""
 	}})
 	RegisterSegment(Segment{Name: "interrupt", Priority: 20, Render: func(c Ctx) (string, string) {
-		if !c.Busy || c.Chord != "" {
+		if !c.Busy || c.Chord != "" || c.Role == "observer" {
 			return "", ""
 		}
 		k := c.key("app:escape", "esc")
@@ -28,8 +28,14 @@ func init() {
 		}
 		return c.Theme.Render(theme.Subtle, k+" to interrupt"), ""
 	}})
+	RegisterSegment(Segment{Name: "shell", Priority: 5, Render: func(c Ctx) (string, string) {
+		if c.Input != "shell" {
+			return "", ""
+		}
+		return c.Theme.Render(theme.ShellBorder, "! for shell mode"), ""
+	}})
 	RegisterSegment(Segment{Name: "shortcuts", Priority: 60, Render: func(c Ctx) (string, string) {
-		if c.Busy || !c.ComposerEmpty || c.Chord != "" {
+		if c.Busy || !c.ComposerEmpty || c.Chord != "" || c.Input == "shell" {
 			return "", ""
 		}
 		k := c.key("app:shortcuts", "?")
@@ -55,8 +61,11 @@ func init() {
 	}})
 }
 
-// modeSegment shows the permission mode only when the daemon reports one
-// (session config "permission_mode"; design §2.1 priority 1).
+// modeSegment shows the permission mode the daemon reports (session config
+// "permission_mode"; design §2.1 priority 1, PERM-08). The default (manual)
+// mode shows nothing, as in Claude Code without auto mode: the footer
+// keeps "? for shortcuts". Bypass has no cycle hint (it leaves the cycle
+// only through Shift+Tab when launched with it).
 func modeSegment(c Ctx) (string, string) {
 	if c.S == nil {
 		return "", ""
@@ -64,24 +73,23 @@ func modeSegment(c Ctx) (string, string) {
 	mode := c.S.PermissionMode()
 	var glyph, text string
 	tok := theme.ModeManual
+	cycle := true
 	switch mode {
-	case "":
+	case "", "default", "manual":
 		return "", ""
-	case "default", "manual":
-		glyph, text = c.Glyphs.Pause, "manual mode on"
 	case "acceptEdits":
 		glyph, text, tok = c.Glyphs.AcceptEdits, "accept edits on", theme.ModeAcceptEdits
 	case "plan":
 		glyph, text, tok = c.Glyphs.Pause, "plan mode on", theme.ModePlan
 	case "dontAsk":
-		glyph, text, tok = c.Glyphs.Pause, "don't ask mode on", theme.ModeManual
+		glyph, text = c.Glyphs.Pause, "don't ask mode on"
 	case "bypassPermissions":
-		glyph, text, tok = c.Glyphs.AcceptEdits, "bypass permissions on", theme.Error
+		glyph, text, tok, cycle = c.Glyphs.AcceptEdits, "bypass permissions on", theme.Error, false
 	default:
 		glyph, text = c.Glyphs.Pause, mode+" mode on"
 	}
 	detail := ""
-	if k := c.key("app:cycleMode", "shift+tab"); k != "" && c.gate("session_configure") {
+	if k := c.key("app:cycleMode", "shift+tab"); k != "" && cycle && c.gate("session_configure") {
 		detail = c.Theme.Render(theme.Subtle, "("+k+" to cycle)")
 	}
 	return c.Theme.Render(tok, glyph+" "+text), detail

@@ -2,6 +2,7 @@ package app
 
 import (
 	"fmt"
+	"sort"
 	"strings"
 	"time"
 
@@ -20,7 +21,7 @@ import (
 
 // View implements tea.Model.
 func (m *Model) View() tea.View {
-	v := tea.View{AltScreen: true}
+	v := tea.View{AltScreen: true, ReportFocus: true}
 	if m.o.Term.Mouse {
 		v.MouseMode = tea.MouseModeCellMotion
 	}
@@ -43,7 +44,11 @@ func (m *Model) title() string {
 	if name == "" {
 		name = m.s.ID()
 	}
-	return term.SanitizeTitle("sxh · " + name)
+	t := "sxh · " + name
+	for _, d := range titleDecorators {
+		t = d(m, t)
+	}
+	return term.SanitizeTitle(t)
 }
 
 func (m *Model) trOptions() transcript.Options {
@@ -113,6 +118,9 @@ func (m *Model) Render(w, h int) ([]string, *[2]int) {
 	} else if m.comp.MenuOpen() {
 		below = m.comp.MenuView(w, max(h/2-1, 3))
 	}
+	if len(below) == 0 && m.comp.Searching() {
+		below = []string{m.comp.SearchLine(w)} // `search prompts (<scope>): <query>`
+	}
 	if len(below) == 0 {
 		below = []string{statusline.Footer(m.statusCtx(), m.toasts.Current(m.now), w)}
 		if warning != "" {
@@ -145,7 +153,7 @@ func (m *Model) Render(w, h int) ([]string, *[2]int) {
 	bottom = append(bottom, m.composerRule(w))
 	cursorRow = len(bottom) + cy
 	bottom = append(bottom, compLines...)
-	bottom = append(bottom, m.th.Render(theme.Rule, layout.Rule(w, m.g.Rule)))
+	bottom = append(bottom, m.renderRule(layout.Rule(w, m.g.Rule)))
 	bottom = append(bottom, below...)
 
 	transH := h - len(bottom) - len(live)
@@ -157,16 +165,33 @@ func (m *Model) Render(w, h int) ([]string, *[2]int) {
 	return layout.Fit(out, w, h), cursor
 }
 
-// composerRule is the top rule: the session name right-aligned, or
+// composerRule is the top rule: the composer's mode label on the left
+// (`-- INSERT --` in vim mode), the session name right-aligned, or
 // "History N/M" while browsing history.
 func (m *Model) composerRule(w int) string {
-	title := ""
-	if pos, total, browsing := m.comp.HistoryPosition(); browsing {
-		title = fmt.Sprintf("History %d/%d", pos, total)
-	} else if n := m.s.Info().Name; n != "" {
+	title := m.comp.RuleTitle()
+	if n := m.s.Info().Name; title == "" && n != "" {
 		title = term.Sanitize(n, term.Inline)
 	}
-	return m.th.Render(theme.Rule, layout.TitledRule(w, m.g.Rule, title))
+	rule := layout.TitledRule(w, m.g.Rule, title)
+	if label := m.comp.RuleLabel(); label != "" && w-term.Width(title) >= term.Width(label)+12 {
+		// "── -- INSERT -- ─────── calc-mod ─"
+		lead := m.g.Rule + m.g.Rule + " " + label + " "
+		rule = lead + layout.TitledRule(w-term.Width(lead), m.g.Rule, title)
+	}
+	return m.renderRule(rule)
+}
+
+// renderRule styles a composer rule: the shellBorder colour in "!" mode,
+// else the session colour (/color), else the theme's rule colour.
+func (m *Model) renderRule(rule string) string {
+	if m.comp.ShellMode() {
+		return m.th.Render(theme.ShellBorder, rule)
+	}
+	if sp, ok := m.sessionColor(); ok {
+		return sp.Render(rule)
+	}
+	return m.th.Render(theme.Rule, rule)
 }
 
 // statusCtx builds the footer context.
@@ -182,22 +207,22 @@ func (m *Model) statusCtx() statusline.Ctx {
 		},
 		Gate:          m.gate,
 		ComposerEmpty: m.comp.Empty(),
-		Busy:          m.spinnerShown() == false && m.busy(),
+		Busy:          m.busy(),
 		Chord:         m.keys.PendingKeys(m.now),
 		Role:          string(m.o.Role),
+		Input:         m.comp.Mode(),
+		Value:         m.statusValue,
 	}
-}
-
-// spinnerShown reports whether the live area shows the spinner row (it
-// carries the interrupt hint, so the footer omits it).
-func (m *Model) spinnerShown() bool {
-	return m.busy() && m.dlg.TopAt(dialogs.Pane) == nil
 }
 
 // liveArea renders the rows pinned between the transcript and the
 // composer: queued prompts, the spinner row, blank separators.
 func (m *Model) liveArea(w int, paneOpen bool) []string {
 	out := []string{""}
+	if rows := m.liveRows(w); len(rows) > 0 {
+		out = append(out, rows...)
+		out = append(out, "")
+	}
 	var queued []string
 	if t := m.optimistic(); t != "" {
 		out = append(out, m.promptBlock(w, t, "")...)
@@ -220,14 +245,53 @@ func (m *Model) liveArea(w int, paneOpen bool) []string {
 				out = append(out, m.th.Render(theme.Subtle, l))
 			}
 		}
-		out = append(out, m.th.Render(theme.Subtle, "  "+m.g.Gutter+"  Queued"))
+		out = append(out, m.th.Render(theme.Subtle, "  "+m.g.Gutter+"  Queued"+m.queuedHint()))
 		out = append(out, "")
 	}
-	if !paneOpen && m.busy() {
-		out = append(out, m.spinnerRow(w), "")
+	spinner := !paneOpen && m.busy()
+	if spinner {
+		out = append(out, m.spinnerRow(w))
+	}
+	for _, sec := range liveSections {
+		out = append(out, sec.Render(m, w, LiveOpts{Spinner: spinner, PaneOpen: paneOpen})...)
+	}
+	if spinner {
+		out = append(out, "")
 	}
 	return out
 }
+
+// LiveOpts tells a live section what else the live area shows.
+type LiveOpts struct {
+	Spinner  bool // the spinner row is directly above the section
+	PaneOpen bool // a modal pane replaces the composer
+}
+
+// LiveSection is a block of rows in the live area (extension seam: the
+// todo checklist, the plan-file header). Sections render in priority
+// order after the spinner row; rows are shed from the bottom when the
+// screen is short.
+type LiveSection struct {
+	Name     string
+	Priority int
+	Render   func(m *Model, w int, o LiveOpts) []string
+}
+
+var liveSections []LiveSection
+
+// RegisterLiveSection adds a live-area section. Call from init().
+func RegisterLiveSection(s LiveSection) {
+	liveSections = append(liveSections, s)
+	sort.SliceStable(liveSections, func(i, j int) bool { return liveSections[i].Priority < liveSections[j].Priority })
+}
+
+// TitleDecorator rewrites the terminal title (extension seam: badges).
+type TitleDecorator func(m *Model, title string) string
+
+var titleDecorators []TitleDecorator
+
+// RegisterTitleDecorator adds a title decorator. Call from init().
+func RegisterTitleDecorator(d TitleDecorator) { titleDecorators = append(titleDecorators, d) }
 
 func (m *Model) promptBlock(w int, text, suffix string) []string {
 	var out []string
@@ -280,11 +344,8 @@ func (m *Model) spinnerRow(w int) string {
 			}
 		}
 	}
-	if m.o.Role.CanSubmit() {
-		if ks := m.keys.KeysFor(keymap.Global, keymap.AppEscape); len(ks) > 0 {
-			parts = append(parts, keymap.FormatKeys(ks[0])+" to interrupt")
-		}
-	}
+	// The interrupt hint is the footer segment `esc to interrupt`, not
+	// part of this row (design §4.4).
 	paren := "(" + strings.Join(parts, " · ") + ")"
 	row := m.th.Render(theme.Accent, glyph+" "+verb) + " " + m.th.Render(theme.Subtle, paren)
 	if term.Width(row) > w {

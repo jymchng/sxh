@@ -1,0 +1,589 @@
+package dialogs
+
+import (
+	"fmt"
+	"strings"
+
+	tea "charm.land/bubbletea/v2"
+
+	"github.com/sxh-io/sxh/internal/tui/keymap"
+	"github.com/sxh-io/sxh/internal/tui/state"
+	"github.com/sxh-io/sxh/internal/tui/term"
+	"github.com/sxh-io/sxh/internal/tui/theme"
+)
+
+// Rule is one permission rule (permission.rules.list).
+type Rule struct {
+	ID              string `json:"id"`
+	Source          string `json:"source"` // session | workspace | config
+	ToolPattern     string `json:"tool_pattern"`
+	ResourcePattern string `json:"resource_pattern,omitempty"`
+	Effect          string `json:"effect"` // allow | ask | deny
+	Removable       bool   `json:"removable"`
+	CreatedBy       string `json:"created_by,omitempty"`
+	WorkspacePath   string `json:"workspace_path,omitempty"`
+	// ToolEffects selects tools by effect (configuration rules such as
+	// {"tool_pattern": "*", "tool_effects": ["write"]}).
+	ToolEffects []string `json:"tool_effects,omitempty"`
+}
+
+// RulesList is the permission.rules.list result.
+type RulesList struct {
+	SessionID     string   `json:"session_id"`
+	Mode          string   `json:"mode"`
+	ModeSource    string   `json:"mode_source"`
+	Modes         []string `json:"modes"`
+	BypassAllowed bool     `json:"bypass_allowed"`
+	DefaultEffect string   `json:"default_effect"`
+	Rules         []Rule   `json:"rules"`
+	Protected     struct {
+		Dirs  []string `json:"dirs"`
+		Files []string `json:"files"`
+	} `json:"protected"`
+}
+
+// BlockedEntry is one recently blocked call (permission.blocked.list,
+// PERM-14): a call denied without asking by a deny rule, plan mode or
+// dontAsk.
+type BlockedEntry struct {
+	Tool     string `json:"tool"`
+	Resource string `json:"resource"`
+	Title    string `json:"title"`
+	Summary  string `json:"summary"`
+	Reason   string `json:"reason"`
+	Mode     string `json:"mode"`
+	Source   string `json:"source"`
+}
+
+// RulesRefreshIntent asks the app to (re)load the rule list.
+type RulesRefreshIntent struct{}
+
+// RuleAddIntent adds a rule (permission.rules.add).
+type RuleAddIntent struct {
+	Scope           string // session | workspace
+	ToolPattern     string
+	ResourcePattern string
+	Effect          string // allow | ask | deny
+}
+
+// RuleRemoveIntent removes a grant (permission.rules.remove).
+type RuleRemoveIntent struct{ RuleID string }
+
+// GatePermissionBlocked is the recently-blocked list gate.
+const GatePermissionBlocked = "permission_blocked"
+
+// ActionRulesSearch focuses the search box of /permissions.
+const ActionRulesSearch keymap.Action = "permissions:search"
+
+// ContextPermissions is the /permissions key context.
+const ContextPermissions keymap.Context = "permissions"
+
+func init() {
+	keymap.RegisterContext(ContextPermissions, keymap.Tabs)
+	keymap.RegisterAction(keymap.ActionInfo{Name: ActionRulesSearch, Description: "Search permission rules"})
+	keymap.RegisterBinding(keymap.Binding{Context: ContextPermissions, Keys: "/", Action: ActionRulesSearch})
+}
+
+// PermissionsOptions configure /permissions.
+type PermissionsOptions struct {
+	CanEdit   bool   // approver role: may add and remove rules
+	Role      string // shown when it may not
+	Workspace string // the session's workspace path
+}
+
+// Permissions is the /permissions dialog (capture tui/27, PERM-13): tabs
+// Recently blocked, Allow, Ask, Deny and Workspace, a search box, "Add a
+// new rule…" and each rule with its source. Edits go through the daemon.
+type Permissions struct {
+	o       PermissionsOptions
+	tabs    Tabs
+	list    *RulesList
+	blocked []BlockedEntry
+	err     string
+	rev     int64 // grants revision the list was loaded at
+	brev    int64 // blocked revision the blocked list was loaded at
+	cursor  int
+	search  string
+	typing  bool // the search box has the focus
+	// add form
+	adding   bool
+	addText  string
+	addScope string
+	// remove confirmation
+	confirm string // rule id awaiting confirmation
+	notice  string
+	sent    bool
+}
+
+const (
+	tabBlocked = iota
+	tabAllow
+	tabAsk
+	tabDeny
+	tabWorkspace
+)
+
+// NewPermissions opens on the Allow tab, loading.
+func NewPermissions(o PermissionsOptions) *Permissions {
+	return &Permissions{o: o, addScope: "session",
+		tabs: Tabs{Title: "Permissions", Labels: []string{"Recently blocked", "Allow", "Ask", "Deny", "Workspace"}, Index: tabAllow}}
+}
+
+// SetRules installs a loaded rule list (rev is the grant revision it was
+// requested at).
+func (d *Permissions) SetRules(l RulesList, rev int64) {
+	d.list, d.err, d.rev, d.sent = &l, "", rev, false
+	d.clamp()
+}
+
+// SetBlocked installs the recently blocked list.
+func (d *Permissions) SetBlocked(b []BlockedEntry) { d.blocked = b }
+
+// SetError shows a failed load or edit.
+func (d *Permissions) SetError(err string) { d.err, d.sent = err, false }
+
+// Mode returns the effective mode the daemon reported ("" before load).
+func (d *Permissions) Mode() string {
+	if d.list == nil {
+		return ""
+	}
+	return d.list.Mode
+}
+
+func (d *Permissions) ID() string           { return "permissions" }
+func (d *Permissions) Placement() Placement { return Pane }
+func (d *Permissions) Modal() bool          { return true }
+func (d *Permissions) Contexts() []keymap.Context {
+	return []keymap.Context{ContextPermissions, keymap.Tabs, keymap.Select}
+}
+
+func (d *Permissions) effect() string {
+	switch d.tabs.Index {
+	case tabAllow:
+		return "allow"
+	case tabAsk:
+		return "ask"
+	case tabDeny:
+		return "deny"
+	}
+	return ""
+}
+
+// rows returns the rules shown on the current tab (filtered).
+func (d *Permissions) rows() []Rule {
+	if d.list == nil {
+		return nil
+	}
+	q := strings.ToLower(d.search)
+	var out []Rule
+	for _, r := range d.list.Rules {
+		switch d.tabs.Index {
+		case tabWorkspace:
+			if r.Source != "workspace" {
+				continue
+			}
+		case tabAllow, tabAsk, tabDeny:
+			if r.Effect != d.effect() {
+				continue
+			}
+		default:
+			continue
+		}
+		if q != "" && !strings.Contains(strings.ToLower(ruleText(r)+" "+r.Source), q) {
+			continue
+		}
+		out = append(out, r)
+	}
+	return out
+}
+
+// hasAdd reports whether the tab starts with "Add a new rule…".
+func (d *Permissions) hasAdd() bool {
+	return d.tabs.Index == tabAllow || d.tabs.Index == tabAsk || d.tabs.Index == tabDeny
+}
+
+func (d *Permissions) count() int {
+	if d.tabs.Index == tabBlocked {
+		return len(d.blocked)
+	}
+	n := len(d.rows())
+	if d.hasAdd() {
+		n++
+	}
+	return n
+}
+
+func (d *Permissions) clamp() {
+	n := d.count()
+	if d.cursor >= n {
+		d.cursor = max(n-1, 0)
+	}
+}
+
+// ruleText is `tool(resource)` or `tool`.
+func ruleText(r Rule) string {
+	t := r.ToolPattern
+	if len(r.ToolEffects) > 0 {
+		t += " [" + strings.Join(r.ToolEffects, ", ") + " tools]"
+	}
+	if r.ResourcePattern != "" {
+		return t + "(" + r.ResourcePattern + ")"
+	}
+	return t
+}
+
+// blockedRule is the allow rule a blocked call suggests: tool(resource).
+func blockedRule(b BlockedEntry) string {
+	if b.Resource != "" {
+		return b.Tool + "(" + b.Resource + ")"
+	}
+	return b.Tool
+}
+
+// parseRule reads `tool(resource)` or `tool`.
+func parseRule(s string) (tool, resource string, ok bool) {
+	s = strings.TrimSpace(s)
+	if i := strings.IndexByte(s, '('); i > 0 && strings.HasSuffix(s, ")") {
+		return strings.TrimSpace(s[:i]), s[i+1 : len(s)-1], true
+	}
+	if s == "" || strings.ContainsAny(s, "()") {
+		return "", "", false
+	}
+	return s, "", true
+}
+
+// HandleAction implements Dialog.
+func (d *Permissions) HandleAction(env Env, a keymap.Action, key string) (bool, tea.Cmd) {
+	if d.adding {
+		return d.addAction(a)
+	}
+	if d.confirm != "" {
+		switch a {
+		case keymap.SelectAccept:
+			id := d.confirm
+			d.confirm, d.sent = "", true
+			return true, intent(RuleRemoveIntent{RuleID: id})
+		case keymap.SelectCancel:
+			d.confirm = ""
+		}
+		return true, nil
+	}
+	if d.typing {
+		switch a {
+		case keymap.SelectCancel:
+			d.typing, d.search = false, ""
+			d.clamp()
+			return true, nil
+		case keymap.SelectAccept, keymap.SelectNext:
+			if key == "enter" || key == "down" {
+				d.typing = false
+				return true, nil
+			}
+		}
+		return false, nil // text
+	}
+	switch a {
+	case keymap.SelectCancel:
+		return true, Close(d.ID(), "")
+	case ActionRulesSearch:
+		if d.tabs.Index != tabBlocked {
+			d.typing = true
+		}
+		return true, nil
+	case keymap.TabsPrev, keymap.TabsNext:
+		d.tabs.Action(a)
+		d.cursor, d.notice = 0, ""
+		return true, nil
+	case keymap.SelectPrev:
+		if n := d.count(); n > 0 {
+			d.cursor = (d.cursor - 1 + n) % n
+		}
+		d.notice = ""
+		return true, nil
+	case keymap.SelectNext:
+		if n := d.count(); n > 0 {
+			d.cursor = (d.cursor + 1) % n
+		}
+		d.notice = ""
+		return true, nil
+	case keymap.SelectAccept:
+		return true, d.activate(env)
+	}
+	return true, nil
+}
+
+// activate handles Enter on the focused row.
+func (d *Permissions) activate(env Env) tea.Cmd {
+	if d.tabs.Index == tabBlocked {
+		// Offer an allow rule for the blocked call (the retry is the
+		// model's next attempt once the rule exists).
+		if d.cursor >= len(d.blocked) || d.list == nil || d.sent {
+			return nil
+		}
+		if !d.o.CanEdit {
+			d.notice = "Adding rules needs the approver role (attached as " + nonEmptyStr(d.o.Role, "observer") + ")"
+			return nil
+		}
+		d.adding, d.addText = true, blockedRule(d.blocked[d.cursor])
+		d.tabs.Index, d.cursor = tabAllow, 0
+		return nil
+	}
+	if d.list == nil || d.sent {
+		return nil
+	}
+	i := d.cursor
+	if d.hasAdd() {
+		if i == 0 {
+			if !d.o.CanEdit {
+				d.notice = "Adding rules needs the approver role (attached as " + nonEmptyStr(d.o.Role, "observer") + ")"
+				return nil
+			}
+			d.adding, d.addText = true, ""
+			return nil
+		}
+		i--
+	}
+	rows := d.rows()
+	if i < 0 || i >= len(rows) {
+		return nil
+	}
+	r := rows[i]
+	switch {
+	case !r.Removable:
+		d.notice = "Rules from the sxhd configuration cannot be removed here"
+	case !d.o.CanEdit:
+		d.notice = "Removing rules needs the approver role (attached as " + nonEmptyStr(d.o.Role, "observer") + ")"
+	default:
+		d.confirm = r.ID
+	}
+	return nil
+}
+
+func (d *Permissions) addAction(a keymap.Action) (bool, tea.Cmd) {
+	switch a {
+	case keymap.SelectCancel:
+		d.adding, d.notice = false, ""
+		return true, nil
+	case keymap.TabsPrev, keymap.TabsNext:
+		if d.addScope == "session" {
+			d.addScope = "workspace"
+		} else {
+			d.addScope = "session"
+		}
+		return true, nil
+	case keymap.SelectAccept:
+		tool, res, ok := parseRule(d.addText)
+		if !ok {
+			d.notice = "Write the rule as tool or tool(pattern), for example execute_shell(npm test *)"
+			return true, nil
+		}
+		d.adding, d.sent, d.notice = false, true, ""
+		return true, intent(RuleAddIntent{Scope: d.addScope, ToolPattern: tool, ResourcePattern: res, Effect: d.effect()})
+	}
+	return false, nil // text input
+}
+
+// HandleKey implements Dialog: text for the search box and the add form.
+func (d *Permissions) HandleKey(env Env, msg tea.KeyPressMsg) (bool, tea.Cmd) {
+	var field *string
+	switch {
+	case d.adding:
+		field = &d.addText
+	case d.typing:
+		field = &d.search
+	default:
+		return false, nil
+	}
+	switch msg.String() {
+	case "backspace":
+		if r := []rune(*field); len(r) > 0 {
+			*field = string(r[:len(r)-1])
+		}
+	case "space":
+		*field += " "
+	default:
+		if msg.Text == "" {
+			return false, nil
+		}
+		*field += term.Sanitize(msg.Text, term.Inline)
+	}
+	if d.typing {
+		d.cursor = 0
+		d.clamp()
+	}
+	return true, nil
+}
+
+// Paste adds text to the active field.
+func (d *Permissions) Paste(text string) bool {
+	switch {
+	case d.adding:
+		d.addText += term.Sanitize(text, term.Inline)
+	case d.typing:
+		d.search += term.Sanitize(text, term.Inline)
+	default:
+		return false
+	}
+	return true
+}
+
+// Sync asks for a reload when grants changed.
+func (d *Permissions) Sync(env Env, ch state.Change) tea.Cmd {
+	if env.Session == nil || d.list == nil {
+		return nil
+	}
+	rev, brev := state.RulesRev(env.Session), state.BlockedRev(env.Session)
+	if rev != d.rev || brev != d.brev {
+		d.rev, d.brev = rev, brev
+		return intent(RulesRefreshIntent{})
+	}
+	return nil
+}
+
+func (d *Permissions) Height(env Env, w int) int { return len(d.View(env, w, 1<<20)) }
+
+var tabIntro = map[int]string{
+	tabAllow:     "sxh won't ask before using allowed tools.",
+	tabAsk:       "sxh will always ask before using these tools.",
+	tabDeny:      "sxh will never use denied tools.",
+	tabWorkspace: "Rules saved for this workspace apply to every session in it and survive restarts.",
+}
+
+// View implements Dialog.
+func (d *Permissions) View(env Env, w, h int) []string {
+	th, g := env.Theme, env.Glyphs
+	body := []string{d.tabs.View(th, w), ""}
+	var list []string // the rows (cut first when short)
+	mode := ""
+	if d.list != nil {
+		mode = d.list.Mode
+		if mode == "" {
+			mode = "default"
+		}
+	} else if env.Session != nil {
+		mode = env.Session.PermissionMode()
+	}
+	switch {
+	case d.tabs.Index == tabBlocked:
+		if !env.HasGate(GatePermissionBlocked) {
+			body = append(body, "  "+th.Render(theme.Subtle, "Recently blocked calls need sxhd "+GatePermissionBlocked+" support."))
+		} else if len(d.blocked) == 0 {
+			body = append(body, "  No recent blocks. Calls the rules or the mode deny will appear here.")
+		} else {
+			body = append(body, "  Calls denied without asking (deny rules, plan mode, dontAsk), newest first.", "")
+			for i, b := range d.blocked {
+				line := term.Sanitize(blockedRule(b), term.Inline)
+				why := b.Reason
+				if why == "" && b.Mode != "" {
+					why = b.Mode + " mode"
+				}
+				if why != "" {
+					line += th.Render(theme.Subtle, " · "+term.Sanitize(why, term.Inline))
+				}
+				list = append(list, d.row(env, i, line, w))
+			}
+		}
+	case d.list == nil && d.err == "":
+		body = append(body, "  "+th.Render(theme.Subtle, "Loading rules…"))
+	default:
+		body = append(body, "  "+tabIntro[d.tabs.Index])
+		if mode != "" {
+			m := "  " + th.Render(theme.Subtle, "Mode: "+mode)
+			if d.list != nil && d.list.ModeSource == "parent" {
+				m += th.Render(theme.Subtle, " (inherited from the parent session)")
+			}
+			body = append(body, m)
+		}
+		if d.tabs.Index == tabWorkspace && d.o.Workspace != "" {
+			body = append(body, "  "+th.Render(theme.Subtle, "Workspace: "+term.Sanitize(d.o.Workspace, term.Inline)))
+		}
+		body = append(body, "")
+		body = append(body, d.searchBox(env, w)...)
+		if d.hasAdd() {
+			label := "Add a new rule…"
+			if d.adding {
+				label = "Add " + d.effect() + " rule: " + d.addText + "▏" + th.Render(theme.Subtle, "  ("+d.addScope+" · ←/→ to change)")
+			}
+			list = append(list, d.row(env, 0, label, w))
+		}
+		off := 0
+		if d.hasAdd() {
+			off = 1
+		}
+		rows := d.rows()
+		for i, r := range rows {
+			label := term.Sanitize(ruleText(r), term.Inline) + th.Render(theme.Subtle, " · "+r.Source)
+			if d.confirm == r.ID {
+				label += th.Render(theme.Warning, "  remove? Enter to confirm · Esc to keep")
+			}
+			list = append(list, d.row(env, i+off, label, w))
+		}
+		if len(rows) == 0 && d.search != "" {
+			list = append(list, "    "+th.Render(theme.Subtle, "No rules match"))
+		}
+		if d.tabs.Index == tabWorkspace && d.list != nil && len(d.list.Protected.Dirs)+len(d.list.Protected.Files) > 0 {
+			prot := append(append([]string{}, d.list.Protected.Dirs...), d.list.Protected.Files...)
+			list = append(list, "")
+			list = append(list, term.WrapIndent(th.Render(theme.Subtle, "Protected paths always ask: "+strings.Join(prot, ", ")), w, "  ", "  ")...)
+		}
+	}
+	if d.err != "" {
+		list = append(list, "  "+th.Render(theme.Error, term.Truncate(term.Sanitize(d.err, term.Inline), max1(w-2))))
+	}
+	if d.notice != "" {
+		list = append(list, "  "+th.Render(theme.Warning, term.Truncate(d.notice, max1(w-2))))
+	}
+	hint := "↓ to navigate · ←/→ to switch · / to search · Esc to close"
+	switch {
+	case d.tabs.Index == tabBlocked:
+		hint = "Enter to allow · ←/→ to switch · Esc to close"
+	case d.adding:
+		hint = "Enter to add · ←/→ to change scope · Esc to cancel"
+	case d.typing:
+		hint = "Type to filter · Enter to keep · Esc to clear"
+	case d.sent:
+		hint = "Saving…"
+	}
+	f := Frame{RuleTok: theme.Rule, Margin: 2, Hint: hint}
+	if h > 0 {
+		if room := h - f.Height(len(body)); len(list) > room {
+			// Keep the focused row in view.
+			start := 0
+			if room > 1 {
+				start = min(max(d.cursor-room+2, 0), len(list)-room+1)
+				list = append(list[start:start+room-1:start+room-1], "  "+th.Render(theme.Subtle, fmt.Sprintf("%s %d more", g.Down, len(list)-room+1)))
+			} else {
+				list = list[:max(room, 0)]
+			}
+		}
+	}
+	return f.Render(env, append(body, list...), w, h)
+}
+
+func (d *Permissions) row(env Env, i int, label string, w int) string {
+	th, g := env.Theme, env.Glyphs
+	if i == d.cursor && !d.typing {
+		return "  " + th.Render(theme.Suggestion, g.Prompt) + " " + term.Truncate(label, max1(w-4))
+	}
+	return "    " + term.Truncate(label, max1(w-4))
+}
+
+// searchBox is the rounded search field (tui/27).
+func (d *Permissions) searchBox(env Env, w int) []string {
+	th, g := env.Theme, env.Glyphs
+	inner := max1(w - 6)
+	text := g.Search + " "
+	if d.search == "" && !d.typing {
+		text += th.Render(theme.Subtle, "Search…")
+	} else {
+		text += d.search
+		if d.typing {
+			text += "▏"
+		}
+	}
+	return []string{
+		"  " + g.RoundTL + strings.Repeat(g.BoxH, inner+2) + g.RoundTR,
+		"  " + g.BoxV + " " + term.PadRight(term.Truncate(text, inner), inner) + " " + g.BoxV,
+		"  " + g.RoundBL + strings.Repeat(g.BoxH, inner+2) + g.RoundBR,
+	}
+}

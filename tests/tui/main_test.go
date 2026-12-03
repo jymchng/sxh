@@ -148,10 +148,11 @@ func waitReady(term *harness.Term) {
 // sent (docs/testing-tui.md, "Known defects avoided by the harness").
 // So the harness changes something the TUI can only learn from a live
 // event and waits for the screen to follow: it sets the session's
-// permission_mode to "default" (the footer shows "manual mode on") and
-// back to "" (the segment goes away), both through session.configure.
-// The daemon's effective mode is the default throughout, and the TUI
-// ends up as it started.
+// permission_mode to "acceptEdits" (the footer shows "accept edits on")
+// and back to "" (the segment goes away), both through
+// session.configure. The default mode shows no segment (Claude Code
+// parity), so it cannot serve as the probe. No turn runs meanwhile, and
+// the TUI ends up as it started.
 func (f *fixture) connected(term *harness.Term) {
 	f.t.Helper()
 	id := f.sessionID()
@@ -166,10 +167,10 @@ func (f *fixture) connected(term *harness.Term) {
 			f.t.Fatalf("session.configure permission_mode=%q (readiness probe): %v", mode, err)
 		}
 	}
-	set("default")
-	term.WaitFor(modeManual)
+	set("acceptEdits")
+	term.WaitFor(modeAcceptEdits)
 	set("")
-	term.WaitGone(modeManual)
+	term.WaitGone(modeAcceptEdits)
 	_ = c.Close()
 }
 
@@ -187,9 +188,10 @@ func submit(term *harness.Term, prompt string) {
 	term.Send(harness.KeyEnter)
 }
 
-// waitIdle waits until no turn is running.
+// waitIdle waits until no turn is running. On a narrow screen a
+// permission mode indicator takes the place of "? for shortcuts".
 func waitIdle(term *harness.Term) harness.Screen {
-	return term.WaitFor(harness.All(hintShortcuts, harness.Not(hintInterrupt)))
+	return term.WaitFor(harness.All(harness.Any(hintShortcuts, anyModeOn), harness.Not(hintInterrupt)))
 }
 
 // ---- daemon-side assertions through the SDK ----

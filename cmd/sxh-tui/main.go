@@ -64,6 +64,7 @@ type options struct {
 	workspace    string
 	model        string
 	permMode     string
+	skipPerms    bool
 	socket       string
 	config       string
 	noAutostart  bool
@@ -96,7 +97,8 @@ func parseFlags(args []string, stderr io.Writer) (*options, error) {
 	str(&o.name, "n", "name", "name for a new session")
 	str(&o.workspace, "", "workspace", "workspace directory (default: current directory)")
 	str(&o.model, "", "model", "model for the session (needs sxhd support)")
-	str(&o.permMode, "", "permission-mode", "permission mode: default|acceptEdits|plan (needs sxhd support)")
+	str(&o.permMode, "", "permission-mode", "permission mode: default|acceptEdits|plan|dontAsk|bypassPermissions (needs sxhd support)")
+	fs.BoolVar(&o.skipPerms, "dangerously-skip-permissions", false, "start in bypassPermissions mode and allow it in the shift+tab cycle (sxhd must allow it)")
 	str(&o.socket, "", "socket", "sxhd socket path")
 	str(&o.config, "", "config", "sxhd configuration file (also SXH_CONFIG)")
 	fs.BoolVar(&o.noAutostart, "no-autostart", false, "do not start sxhd when it is not running")
@@ -196,7 +198,19 @@ func run(args []string) int {
 	}
 
 	sel := selection{cont: o.cont, resume: o.resume.set, id: o.resume.val, name: o.name, workspace: workspace}
+	interactive := !tcaps.Linear && stdoutTTY
+	if !sel.cont && !sel.resume {
+		if ok, code := workspaceTrust(ctx, link, caps, workspace, tcaps, interactive, false, os.Stderr); !ok {
+			return code
+		}
+	}
 	sid, code, err := selectSession(ctx, link, sel, os.Stdin, os.Stderr)
+	if untrusted(err) {
+		if ok, code := workspaceTrust(ctx, link, caps, workspace, tcaps, interactive, true, os.Stderr); !ok {
+			return code
+		}
+		sid, code, err = selectSession(ctx, link, sel, os.Stdin, os.Stderr)
+	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "sxh-tui:", err)
 		return code
@@ -230,7 +244,8 @@ func run(args []string) int {
 			th = t
 		}
 	}
-	keys, diags := keymap.LoadFile(filepath.Join(cfgDir, "keybindings.json"))
+	keysPath := filepath.Join(cfgDir, "keybindings.json")
+	keys, diags := keymap.LoadFile(keysPath)
 	for _, d := range diags {
 		fmt.Fprintln(os.Stderr, "sxh-tui: keybindings:", d)
 	}
@@ -281,6 +296,10 @@ func run(args []string) int {
 		Workspace: workspace, Version: version.String(), Socket: socket,
 		PlainVerbs: tc.SpinnerVerbs == "plain", Clock24: tc.Clock == "24h",
 		Title: tc.Title == nil || *tc.Title, Inbox: inbox,
+		KeysPath: keysPath, KeyDiagnostics: diags, ConfigPath: filepath.Join(cfgDir, "tui.json"),
+		EditorMode: tc.editorMode(), VimRemaps: tc.VimInsertModeRemaps,
+		Prompt:      strings.Join(o.args, " "),
+		AllowBypass: o.skipPerms || o.permMode == "bypassPermissions", Notify: tc.notify(),
 	}, tea.WithContext(context.Background()))
 	if info.Err != nil && !errors.Is(info.Err, tea.ErrInterrupted) {
 		writeCrash(info.Err)

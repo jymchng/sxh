@@ -22,15 +22,18 @@ var actionHandlers = map[keymap.Action]ActionHandler{}
 // RegisterActionHandler binds an action to a handler.
 func RegisterActionHandler(a keymap.Action, h ActionHandler) { actionHandlers[a] = h }
 
-// stack returns the keymap context stack for the current focus.
+// stack returns the keymap context stack for the current focus: a modal
+// pane's contexts, else the composer's (autocomplete, historySearch, the
+// vim modes, composer).
 func (m *Model) stack() []keymap.Context {
 	if d := m.dlg.Top(); d != nil && d.Modal() {
 		return d.Contexts()
 	}
-	if m.comp.MenuOpen() {
-		return []keymap.Context{keymap.Autocomplete, keymap.Composer}
+	var out []keymap.Context
+	for _, c := range m.comp.Contexts() {
+		out = append(out, keymap.Context(c))
 	}
-	return []keymap.Context{keymap.Composer}
+	return out
 }
 
 // tooSmall reports the M6 state.
@@ -81,6 +84,9 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) tea.Cmd {
 		return nil
 	}
 
+	if cmd, ok := m.runKeyHooks(msg, res.Action); ok {
+		return cmd
+	}
 	if res.Action != "" {
 		if cmd, ok := m.tryAction(res.Action, res.Key, msg); ok {
 			return cmd
@@ -107,6 +113,11 @@ func (m *Model) action(a keymap.Action, key string, msg tea.KeyPressMsg) tea.Cmd
 // tryAction runs an action; ok=false lets the key fall through to the
 // composer as editing input.
 func (m *Model) tryAction(a keymap.Action, key string, msg tea.KeyPressMsg) (tea.Cmd, bool) {
+	// Registered handlers win over the built-in fallbacks below, so a
+	// feature can implement an action that ships as "unavailable".
+	if h, ok := actionHandlers[a]; ok {
+		return h(m, key), true
+	}
 	switch a {
 	case keymap.AppExit:
 		if !m.comp.Empty() {
@@ -140,8 +151,6 @@ func (m *Model) tryAction(a keymap.Action, key string, msg tea.KeyPressMsg) (tea
 	case keymap.ScrollHalfPageDown:
 		m.tr.PageDown()
 		return nil, true
-	case keymap.AppCycleMode:
-		return m.cycleMode(), true
 	case keymap.AppModelPicker:
 		return m.unavailable("switching models", "model_switch"), true
 	case keymap.AppToggleTodos:
@@ -150,13 +159,6 @@ func (m *Model) tryAction(a keymap.Action, key string, msg tea.KeyPressMsg) (tea
 		return m.unavailable("thinking toggles", "thinking"), true
 	case keymap.AgentsStopAll:
 		return m.unavailable("stopping agents", "subagents"), true
-	case keymap.ComposerSendNow:
-		return m.unavailable("sending mid-turn", "turn_steer"), true
-	case keymap.ComposerPasteImage:
-		return m.unavailable("image paste", "attachments"), true
-	}
-	if h, ok := actionHandlers[a]; ok {
-		return h(m, key), true
 	}
 	if strings.HasPrefix(string(a), "command:") {
 		return m.runCommand(strings.TrimPrefix(string(a), "command:"), ""), true
@@ -171,22 +173,6 @@ func (m *Model) tryAction(a keymap.Action, key string, msg tea.KeyPressMsg) (tea
 func (m *Model) unavailable(what, gate string) tea.Cmd {
 	m.toasts.Show(what+" needs sxhd support ("+gate+")", m.now, 3*time.Second)
 	return nil
-}
-
-// cycleMode moves default → acceptEdits → plan → default through
-// session.configure (D5), only when the daemon supports it.
-func (m *Model) cycleMode() tea.Cmd {
-	if !m.gate("session_configure") || !m.gate("permission_modes") {
-		return m.unavailable("permission modes", "permission_modes")
-	}
-	next := map[string]string{"": "acceptEdits", "default": "acceptEdits", "acceptEdits": "plan", "plan": "default"}[m.s.PermissionMode()]
-	if next == "" {
-		next = "default"
-	}
-	link, ctx, sid := m.o.Link, m.ctx, m.s.ID()
-	return m.rpc("session.configure", "", func() (any, error) {
-		return link.Configure(ctx, sid, map[string]any{"permission_mode": next})
-	})
 }
 
 // compResult applies a composer Result.
@@ -217,6 +203,10 @@ func (m *Model) ctrlC() tea.Cmd {
 		return quit
 	}
 	if !m.tooSmall() {
+		if m.comp.Searching() {
+			m.comp.Escape() // Ctrl+C cancels a history search
+			return nil
+		}
 		if t := m.s.ActiveTurn(); t != nil && m.o.Role.CanSubmit() {
 			m.ctrlCAt = m.now
 			return m.interrupt()
@@ -243,8 +233,7 @@ func (m *Model) ctrlD() tea.Cmd {
 // escape implements the Esc stack (design §5.5; modal panes handled their
 // own Esc before this).
 func (m *Model) escape() tea.Cmd {
-	if m.comp.MenuOpen() {
-		m.comp.CloseMenu()
+	if m.comp.Escape() { // history search, a menu, an empty "!" command
 		return nil
 	}
 	if d := m.dlg.TopAt(dialogs.Below); d != nil {
@@ -287,11 +276,14 @@ func (m *Model) interrupt() tea.Cmd {
 
 // submit sends a prompt or runs a slash command.
 func (m *Model) submit(sub composer.Submission) tea.Cmd {
+	if cmd, ok := m.runSubmitHooks(sub); ok {
+		return cmd
+	}
 	if sub.Command != "" {
 		if _, ok := commands.Lookup(sub.Command); ok {
 			return m.runCommand(sub.Command, sub.Args)
 		}
-		items := m.menuItems()
+		items := m.comp.MenuItems()
 		msg := "Unknown command: /" + sub.Command
 		if s := composer.Suggest(sub.Command, items); s != "" {
 			msg += " · did you mean /" + s + "?"

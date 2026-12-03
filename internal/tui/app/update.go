@@ -81,8 +81,18 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if m.quiting {
 		return m, cmd
 	}
-	return m, tea.Batch(cmd, m.arm())
+	return m, tea.Batch(cmd, m.runUpdateHooks(msg), m.arm())
 }
+
+// UpdateHook runs after every Update (extension seam: features that react
+// to state rather than to one message, for example opening a pane for a
+// pending daemon request). It must be cheap and idempotent.
+type UpdateHook func(m *Model, msg tea.Msg) tea.Cmd
+
+var updateHooks []UpdateHook
+
+// RegisterUpdateHook adds a hook run after every Update. Call from init().
+func RegisterUpdateHook(h UpdateHook) { updateHooks = append(updateHooks, h) }
 
 // quitMsg ends the program after cleanup.
 type quitMsg struct{}
@@ -150,8 +160,12 @@ func (m *Model) applyConn(msg daemonlink.ConnMsg) tea.Cmd {
 	}
 	ch := m.s.SetConn(c)
 	cmd := m.syncDialogs(ch)
-	if msg.State == state.ConnConnected && prev.State == state.ConnReconnecting {
-		m.toasts.Show("reconnected to sxhd", m.now, 3*time.Second)
+	if msg.State == state.ConnConnected && prev.State != state.ConnConnected {
+		// Any transition to connected sends what waited: prompts typed
+		// before the first connection (and the launch prompt) too.
+		if prev.State == state.ConnReconnecting {
+			m.toasts.Show("reconnected to sxhd", m.now, 3*time.Second)
+		}
 		return tea.Batch(cmd, m.drainQueue())
 	}
 	return cmd

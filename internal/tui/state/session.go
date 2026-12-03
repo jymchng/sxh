@@ -331,6 +331,7 @@ func (s *Session) putApproval(a *Approval) *Approval {
 		if a.ExpiresAt.IsZero() {
 			a.ExpiresAt = old.ExpiresAt
 		}
+		a.ApprovalPrompt = old.ApprovalPrompt.merge(a.ApprovalPrompt)
 		*old = *a
 		s.linkApproval(old)
 		return old

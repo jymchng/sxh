@@ -1,0 +1,40 @@
+▄▀▀▀ ▀▄ ▄▀ █     sxh v0.1.0 · sxhd v0.1.0
+ ▀▀▄   █   █▀▀▄  ~/src/calc
+▀▀▀  ▄▀ ▀▄ ▀  ▀
+
+
+❯ add a mod() function to calc.py next to div(), then run the tests
+
+● Read(calc.py)
+  ⎿  def add(a, b):
+         return a + b
+
+     … +2 lines (ctrl+o to expand)
+
+● I'll add mod() directly under div() with the same zero check.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+· Tailing… (12s)
+  ⎿  ✔ Read calc.py and the tests
+     ◼ Add mod() under div()
+     ◻ Run the suite with coverage
+
+───────────────────────────────────────────────────────────────────────────────────────────────────────────── calc-mod ─
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ accept edits on (shift+tab to cycle) · esc to interrupt · ctrl+t to hide tasks

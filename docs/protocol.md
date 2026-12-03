@@ -80,6 +80,12 @@ session resolved from the params with at least the listed role.
 | `turn.steer` | — | controller (session of `turn_id`) |
 | `session.compact/rewind/unrewind/side_query/side_query.cancel` | — | controller (`session_id`) |
 | `session.fork` | controller | controller (`session_id`, the source) |
+| `model.list`, `session.usage`, `runtime.usage` ([models](protocol/models.md)) | — | — (reads) |
+| `process.list/get/logs`, `monitor.list/get`, `schedule.list/get`, `session.goal.get` ([processes](protocol/processes.md), [schedules](protocol/schedules.md)) | — | — (reads) |
+| `process.start`, `tool.background`, `schedule.create`, `session.goal.set/clear` | — | controller (`session_id`) |
+| `process.stop` | — | controller (session of `process_id`) |
+| `monitor.stop` | — | controller (session of `monitor_id`) |
+| `schedule.update/delete` | — | controller (session of `schedule_id`) |
 | `session.tree/overview/messages/peers`, `agent.definitions.list` ([agents](protocol/agents.md), [messaging](protocol/messaging.md)) | — | — (reads) |
 | `events.subscribe_all/unsubscribe_all` | — | — (reads; streaming connection required) |
 | `agent.cancel` | — | controller (`session_id`, a subagent session) |
@@ -98,6 +104,14 @@ Without `auth.tokens` (default, local trust) every connection is admin
 at the transport level; attachments are still required for mutations.
 
 ## Methods
+
+Area pages give the full parameters, results, events and errors of each
+area: [workspace](protocol/workspace.md), [memory](protocol/memory.md),
+[extensions](protocol/extensions.md), [permissions](protocol/permissions.md),
+[interactions](protocol/interactions.md), [models and usage](protocol/models.md),
+[turns](protocol/turns.md), [history](protocol/history.md),
+[processes and monitors](protocol/processes.md), [schedules and goals](protocol/schedules.md),
+[agents and hub](protocol/agents.md), [messaging](protocol/messaging.md).
 
 ### runtime
 - `runtime.auth {token}` → `{role}` — upgrade the connection role (auth-enabled daemons)
