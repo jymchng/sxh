@@ -162,10 +162,10 @@
     "tests": "internal/server: TestE1ToolBackgroundPromotesARunningShellCall; internal/procs: TestPromoteForegroundToBackground; internal/tui/app: TestTUI5CtrlBPromotesShell, TestLiveTUI5CtrlBPromotes"
   },
   "BG-07": {
-    "impl": "procs foreground runner promotes at the timeout (processes.auto_background_after, internal/procs/foreground.go)",
-    "notes": "No sleep exemption.",
+    "impl": "procs foreground runner promotes at the timeout (processes.auto_background_after, internal/procs/foreground.go); the promotion follows the call's own timeout (execute_shell timeout parameter, internal/application/procs.go autoBackgroundAfter)",
+    "notes": "No sleep exemption. Off by default: a command is killed at its timeout unless processes.auto_background_after is at or above tools.shell_timeout.",
     "status": "done",
-    "tests": "internal/procs: TestBackgroundAtTimeoutInsteadOfKill, TestAutoBackground"
+    "tests": "internal/procs: TestBackgroundAtTimeoutInsteadOfKill, TestAutoBackground; internal/server: TestShellCallTimeoutIsClampedAndAutoBackgrounds, TestShellTimeoutKillsWithoutAutoBackground"
   },
   "BG-08": {
     "impl": "per-process log ring capped at processes.log_cap_bytes (internal/procs/logring.go); truncated flag in process.logs",
@@ -423,11 +423,17 @@
     "status": "partial",
     "tests": "internal/extensions/module/TestMCPToolThroughAgentLoop, TestMCPProjectServerApproval"
   },
+  "CMD-40": {
+    "impl": "shell.status reports the execution backend today: the shell, its snapshot, timeouts and the launch-environment allow-list (internal/server/routes_shell.go)",
+    "notes": "Gap: no sandbox exists, so there is no sandbox policy or dependency list to show, and no sandbox.status method (SHELL-1 phase B, with PERM-17). The /sandbox view itself is TUI work.",
+    "status": "gap",
+    "tests": "internal/server: TestShellStatusSnapshotAndCapabilities"
+  },
   "CMD-41": {
-    "impl": "session.add_dir / session.remove_dir / workspace.roots (internal/application/workspace.go, internal/workspace/roots.go)",
-    "notes": "/add-dir done on the daemon (controller role, durable in session config, event workspace.roots_changed). Gap: /cd (moving the primary root) is not implemented, and add_dir is gated by the attachment role, not by a Cd(path)-style permission rule. TUI side pending (TUI team).",
+    "impl": "session.add_dir / session.remove_dir / workspace.roots (internal/application/workspace.go, internal/workspace/roots.go); session.cwd.set moves the working directory of the session's shell commands (internal/application/shell.go SessionSetCwd)",
+    "notes": "/add-dir done on the daemon (controller role, durable in session config, event workspace.roots_changed). /cd on the daemon: session.cwd.set (controller role) moves the shell working directory inside the session's roots, durable in session config (shell.cwd), event shell.cwd_changed; a cd in a shell command does the same. Gaps: /cd does not move the primary root (file tools keep resolving relative paths against it), and both methods are gated by the attachment role, not by a Cd(path)-style permission rule. TUI side pending (TUI team).",
     "status": "partial",
-    "tests": "internal/workspace: TestExtraRoots, TestListFilesConfinedToRoots; internal/server: TestSessionAddDirRootsToolsAuthorizationRestart"
+    "tests": "internal/workspace: TestExtraRoots, TestListFilesConfinedToRoots; internal/server: TestSessionAddDirRootsToolsAuthorizationRestart; internal/server: TestShellUserCommandsShareTheWorkingDirectory"
   },
   "CMD-46": {
     "impl": "internal/extensions/module/ops.go (commands.list, commands.render)",
@@ -1288,14 +1294,14 @@
     "tests": "TestPermissionHighRiskTwoStep | internal/permissions/policy_test.go:TestProtectedFloor, TestCriticalRemoval, TestRisk; internal/permissions/l3_test.go:TestL3BypassNeedsAdminAndProtectedPathsAsk"
   },
   "PERM-16": {
-    "impl": "Workspace.SetExtraRoots + Resolve; one line in internal/application/execution.go",
-    "notes": "read_file, write_file, edit_file and list_directory refuse paths outside the primary and added roots. Limits: search_files/search_text and git cover the primary root only; no --add-dir launch flag or config key yet (roots come from session.add_dir).",
+    "impl": "Workspace.SetExtraRoots + Resolve; one line in internal/application/execution.go; the shell working directory is confined to the same roots (internal/shellenv/cwd.go, internal/application/shell.go)",
+    "notes": "read_file, write_file, edit_file and list_directory refuse paths outside the primary and added roots. Limits: search_files/search_text and git cover the primary root only; no --add-dir launch flag or config key yet (roots come from session.add_dir). SHELL-1: a cd that ends outside the roots is reset to the primary root (symlinks resolved); the shell command itself is not confined, which is what the sandbox (PERM-17) is for.",
     "status": "partial",
-    "tests": "internal/workspace: TestExtraRoots; internal/server: TestSessionAddDirRootsToolsAuthorizationRestart"
+    "tests": "internal/workspace: TestExtraRoots; internal/server: TestSessionAddDirRootsToolsAuthorizationRestart; internal/shellenv: TestCwdOutsideRootsResets; internal/server: TestShellCwdPersistsInsideRootsAndSurvivesRestart"
   },
   "PERM-17": {
     "impl": "",
-    "notes": "Not implemented: OS-level sandbox of shell execution. Impact: shell rules are text matching, not a security boundary (documented). Remaining: an execution backend policy (bubblewrap/seccomp).",
+    "notes": "Not implemented: OS-level sandbox of shell execution. Planned as SHELL-1 phase B (bubblewrap on Linux, sandbox-exec on macOS, config sandbox{enabled, network, excluded_commands, auto_allow}, sandbox.status), after the owner's go-ahead. Impact: shell rules are text matching, not a security boundary (documented in docs/protocol/shell.md).",
     "status": "gap",
     "tests": ""
   },
@@ -1372,10 +1378,10 @@
     "tests": "internal/history (L3, daemontest over the Unix socket): TestL3ToolOutputArtifact; internal/runtime/agent: TestOversizedOutputCarriesArtifact"
   },
   "REND-10": {
-    "impl": "tool.output (per-stream offsets), tool.output_tail with streams, snapshot tool_tails",
+    "impl": "tool.output (per-stream offsets), tool.output_tail with streams, snapshot tool_tails; execute_shell tool.output events carry timeout_ms, cwd and description, with a started and a done event (internal/tools/builtin/shell.go)",
     "notes": "Daemon side done (tails are an in-memory cache; after a restart only tool_result remains). TUI side pending (TUI team).",
     "status": "partial",
-    "tests": "internal/history (L3, daemontest over the Unix socket): TestL3SessionSnapshotWhileBusy (tail); internal/history: TestTailStore"
+    "tests": "internal/history (L3, daemontest over the Unix socket): TestL3SessionSnapshotWhileBusy (tail); internal/history: TestTailStore; internal/tools/builtin: TestShellDescriptionAndMetadataInEvents"
   },
   "REND-11": {
     "impl": "agent.thinking {kind: thinking}",
