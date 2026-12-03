@@ -46,6 +46,9 @@ func (s *Services) modelSettings(sess *session.Session) (agent.ModelSettings, er
 	}
 	model := sess.Config[ConfigModel]
 	if model == "" {
+		model = s.settingsDefault(sess, ConfigModel) // settings files: "model"
+	}
+	if model == "" {
 		model = s.providerModel(provName)
 	}
 	return agent.ModelSettings{
@@ -111,6 +114,7 @@ func (s *Services) newLoop(sess *session.Session, turnID string, initial agent.M
 	reg, err := builtin.RegistryForSession(ws, builtin.ShellConfig{
 		Timeout:        s.shellTimeout,
 		MaxOutputBytes: int64(s.maxOutputBytes),
+		ExtraEnv:       s.settingsEnv(sess), // settings files: "env"
 		Runner:         s.shellRunner(),
 	}, builtin.SessionInfo{
 		SessionID: sess.ID, TurnID: turnID, WorkspacePath: sess.WorkspacePath, Config: sess.Config,

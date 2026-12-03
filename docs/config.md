@@ -1,0 +1,241 @@
+# Settings reference
+
+sxh has two kinds of configuration:
+
+| What | Where | Holds |
+|---|---|---|
+| **Daemon configuration** | one JSON file for the machine ([configuration.md](configuration.md)) | infrastructure: data directory, socket, HTTP and auth, providers, limits |
+| **Settings** (this page) | layered `settings.json` files | session behaviour: permission rules and default mode, environment, default model, hooks, output style |
+| **Client preferences** | `$XDG_CONFIG_HOME/sxh/tui.json`, `keybindings.json` | theme, keybindings, editor mode, motion, mouse |
+
+Settings follow Claude Code's `settings.json` model with sxh names. The
+daemon is the only writer and the only reader of the settings files: it
+merges and validates them, applies them, watches them for changes and
+serves them over the protocol ([protocol/settings.md](protocol/settings.md)).
+Clients change them with `settings.update`; you may also edit the files
+by hand.
+
+## Scopes and precedence
+
+| Scope | File | Who sets it | Loads |
+|---|---|---|---|
+| `managed` | `/etc/sxh/managed-settings.json` (macOS: `/Library/Application Support/sxh/managed-settings.json`) | the machine's administrator; read-only for the daemon | always |
+| `local` | `<workspace>/.sxh/settings.local.json` | you, for one workspace; git-ignored | trusted workspaces only |
+| `project` | `<workspace>/.sxh/settings.json` | the team; checked in | trusted workspaces only |
+| `user` | `$XDG_CONFIG_HOME/sxh/settings.json` (default `~/.config/sxh/settings.json`) | you, for every workspace | always |
+| `system` | the daemon configuration file (`permissions` section) | the machine's owner | always |
+
+Precedence, highest first: **managed > local > project > user > system**.
+
+- A **scalar** key (`model`, `permissions.defaultMode`, …) takes the value
+  of the highest scope that sets it.
+- A **list** key (`permissions.allow`, `ask`, `deny`,
+  `additionalDirectories`, the MCP lists) is the union of every scope.
+- A **map** key (`env`) merges per entry; for the same entry the highest
+  scope wins.
+- **Hooks** of every scope run.
+
+A session's own configuration (`session.configure`, launch flags such as
+`--model` or `--permission-mode`) is not a file scope: it applies to one
+session and wins over the `model`, `outputStyle` and
+`permissions.defaultMode` settings, which are defaults for sessions that
+set nothing. `permissions.deny` and
+`permissions.disableBypassPermissionsMode` cannot be overridden by a
+session.
+
+Project and local files are read only when the workspace is trusted
+(`workspace.trust.set`); until then `settings.get` lists them as skipped.
+`SXH_SETTINGS_USER_FILE` (an absolute path) replaces the user file.
+
+Differences from Claude Code: there is no `--settings` command-line scope
+(use `session.configure` for one session), and the `system` layer exists
+so that the daemon configuration keeps working.
+
+## Keys
+
+Keys the daemon applies:
+
+| Key | Type | Merge | Effect |
+|---|---|---|---|
+| `permissions.allow` | list of rules | union | Matching tool calls run without asking. |
+| `permissions.ask` | list of rules | union | Matching tool calls always ask, in every mode; no grant or allow rule silences them. |
+| `permissions.deny` | list of rules | union | Matching tool calls are refused. A deny rule of any scope beats every allow rule. |
+| `permissions.defaultMode` | `default`, `acceptEdits`, `plan`, `dontAsk`, `bypassPermissions` | highest scope | Permission mode of sessions that have none set. `bypassPermissions` is honoured only in the user and managed scopes. |
+| `permissions.additionalDirectories` | list of directories | union | Extra roots for the file tools, besides the workspace root. `~/` is the home directory; a relative path is relative to the workspace root. Applies from the next turn. |
+| `permissions.disableBypassPermissionsMode` | `"disable"` | highest scope | No session of the workspace runs in `bypassPermissions`: selecting it is refused and a session already in it falls back to `default`. |
+| `env` | object of strings | per variable | Variables added to the environment of commands the shell tool runs. Applies from the next turn. |
+| `model` | string | highest scope | Model of sessions that have none set. Applies from the next model call. |
+| `outputStyle` | string | highest scope | Output style of sessions that have none set. |
+| `hooks` | object: event → list of `{matcher?, command, timeout?}` | all scopes run | Hook commands ([extensions.md](extensions.md)). |
+
+Keys the daemon validates, merges, serves and writes but does not act on
+(`settings.get` reports them with `status: "stored"` and a note):
+
+| Key | Type | Status |
+|---|---|---|
+| `statusLine` | `{type: "command", command, padding?, refreshInterval?}` | For clients: the TUI reads it through `settings.get` (CFG-07). |
+| `includeCoAuthoredBy` | boolean | Gap: `git_commit` adds no co-author trailer yet. |
+| `cleanupPeriodDays` | whole number | Gap: there is no transcript retention job yet. |
+| `enableAllProjectMcpServers`, `enabledMcpjsonServers`, `disabledMcpjsonServers` | boolean, lists | Gap: project MCP servers are approved per server with `mcp.approve` (stored in the daemon database); these keys are not consulted. |
+
+Any other key is kept in the file untouched and reported as a warning
+(`unknown key`). `$schema` is ignored.
+
+## Permission rules
+
+A rule is `Tool` or `Tool(specifier)`.
+
+| Form | Meaning |
+|---|---|
+| `Bash` | every shell command. In `deny`, a rule without a specifier also removes the tool from what the model is offered. |
+| `Bash(npm run test:*)` | prefix: `npm run test` alone or followed by arguments |
+| `Bash(npm run *)` | wildcard: `*` matches any run of characters. The space matters: `Bash(ls *)` covers `ls -la` but not `lsof`; `Bash(ls*)` covers both. |
+| `Read(src/**)`, `Edit(/docs/*.md)` | file rules, see below |
+| `WebFetch(domain:example.com)` | the host of the call's URL (`*.example.com` covers subdomains only) |
+| `mcp__github` | every tool of the MCP server `github` |
+| `mcp__github__create_issue` | one MCP tool |
+| `Agent(Explore)` | a subagent type |
+| `git_*` | sxh tool names, with `*` wildcards in the name |
+
+**Shell rules** match per command. An allow rule covers a compound
+command (`a && b`, pipes) only when every part matches and nothing is
+redirected to a file or hidden in a substitution; a deny or ask rule
+applies as soon as one part matches. Wrappers (`timeout`, `nohup`,
+`time`, `nice`) are stripped before matching. Shell rules match text and
+are not a security boundary.
+
+**File rules** follow `.gitignore`: `*` and `?` stay inside one path
+component, `**` crosses components, and a rule naming a directory covers
+everything below it.
+
+| Anchor | Resolved against |
+|---|---|
+| `//path` | the filesystem root (an absolute path) |
+| `~/path` | the home directory |
+| `/path`, `./path` | the workspace root |
+| `dir/file` (a `/` inside) | the workspace root |
+| `name` (no `/`) | any depth below the workspace root |
+
+**Tool names.** Rules take sxh tool names; Claude Code names are aliases:
+
+| Claude Code name | sxh tools |
+|---|---|
+| `Bash` | `execute_shell` |
+| `Read` | `read_file`, `list_directory`, and without a specifier also `search_files`, `search_text` |
+| `Edit`, `NotebookEdit` | every file edit tool (`edit_file`, `write_file`) |
+| `Write` | `write_file` |
+| `MultiEdit` | `edit_file` |
+| `LS`, `Glob`, `Grep` | `list_directory`, `search_files`, `search_text` |
+| `Agent`, `Task` | `task` |
+| `Skill`, `TodoWrite`, `SendMessage`, `Monitor` | `skill`, `todo_write`, `send_message`, `monitor` |
+| `BashOutput`, `KillShell` | `process_output`, `process_stop` |
+| `WebFetch`, `WebSearch` | `web_fetch`, `web_search` (no built-in tool has these names yet; the rules apply to a tool so named) |
+
+`Read(path)` does not restrict `search_text` and `search_files`: their
+argument is a query, not a path.
+
+**Evaluation order** for a tool call:
+
+1. a deny rule from any source denies;
+2. plan mode denies tools that write or execute;
+3. a settings `ask` rule asks;
+4. `bypassPermissions` allows; `acceptEdits` allows file edits;
+5. session grants, then workspace grants ("don't ask again");
+6. a settings `allow` rule allows;
+7. the rules of the daemon configuration file, then its default effect.
+
+Among settings rules there is no "most specific wins": deny beats ask
+beats allow. Protected paths (`.git`, `.sxh`, shell start-up files, …)
+still ask unless an allow rule names exactly that file. An allow rule
+must name a tool: `*` is refused (use the `bypassPermissions` mode).
+
+## Hot reload and invalid files
+
+The daemon checks the files about once a second. A change applies from
+the next tool call (rules, modes), model call (`model`) or turn (`env`,
+directories), never in the middle of a call, and is announced with the
+`settings.changed` event. Hooks are re-read with the other extension
+files (within a few seconds, or at once with `extensions.reload`).
+
+An invalid file never stops the daemon:
+
+- a file that is not a JSON object keeps the values of its last valid
+  version;
+- a key with an invalid value keeps its last valid value; the other keys
+  of the file apply;
+- an invalid entry of a list (a malformed rule) is dropped; the other
+  entries apply.
+
+Each problem is reported by `settings.get` with file, line, column, key
+and message. After a daemon restart there is no "last valid version": an
+invalid key contributes nothing until it is fixed.
+
+## Writing
+
+`settings.update` (and the clients built on it) writes one key of one
+scope: `set`, `unset`, and `add` / `remove` for lists; one `env` variable
+is addressed as `env.NAME`. The write is atomic, keeps every key the
+daemon does not know, and keeps the order of keys. It is refused when:
+
+- the scope is `managed` (read-only);
+- the scope is `project` or `local` and the workspace is not trusted;
+- the caller is not an approver on a session of the workspace;
+- the value is invalid, or the file on disk has syntax errors (the daemon
+  does not overwrite what it cannot read back);
+- it would make `bypassPermissions` the default without the right to
+  select that mode (an admin attachment, or `permissions.allow_bypass` in
+  the daemon configuration).
+
+When the daemon creates `settings.local.json` in a git repository it adds
+the file to the clone's `info/exclude`, so git ignores it without any
+tracked file changing. New user and local files are created with mode
+`0600` (they may hold `env` values), project files with `0644`.
+
+## Example
+
+`~/.config/sxh/settings.json`:
+
+```json
+{
+  "model": "gpt-6-luna",
+  "permissions": {
+    "defaultMode": "acceptEdits",
+    "allow": ["Bash(git status)", "Bash(git diff:*)", "Read(~/notes/**)"],
+    "deny": ["Read(.env)", "Read(~/.ssh/**)", "Bash(curl:*)"]
+  },
+  "env": {"EDITOR": "vim"}
+}
+```
+
+`<workspace>/.sxh/settings.json`:
+
+```json
+{
+  "permissions": {
+    "allow": ["Bash(make:*)", "Bash(go test:*)", "Edit(/docs/**)"],
+    "ask": ["Bash(git push:*)"]
+  },
+  "hooks": {"PostToolUse": [{"matcher": "edit_file|write_file", "command": "gofmt -l ."}]}
+}
+```
+
+With both files and a trusted workspace: `make test` runs silently,
+`git push origin main` asks even after "don't ask again", and reading
+`config/.env` is refused.
+
+## Migrating from the daemon configuration
+
+Nothing has to change: the `permissions` section of the daemon
+configuration keeps working as the **system** layer, below every settings
+file.
+
+| Daemon configuration | Becomes | Notes |
+|---|---|---|
+| `permissions.default_mode` | `permissions.defaultMode` in a settings file | The settings value wins when both are set. |
+| `permissions.rules[]` `{tools, resources, effect}` | `permissions.allow` / `ask` / `deny` entries | `{"tools": ["execute_shell"], "resources": ["npm test *"], "effect": "allow"}` becomes `"Bash(npm test *)"` in `allow`. Settings rules are consulted before configuration rules, so they can relax a configuration `ask`; a configuration `deny` still denies. |
+| `permissions.rules[]` selected by `effects` (`write`, `network`, …) | stays in the daemon configuration | Settings rules select tools by name only. The shipped defaults (shell, writes and network ask) are such rules. |
+| `permissions.default_effect` | stays in the daemon configuration | |
+| `permissions.allow_bypass` | stays in the daemon configuration | A settings file can only restrict (`disableBypassPermissionsMode`). |
+| `hooks` | `hooks` in a settings file | Same shape. Both sources run. |
+| `<workspace>/.sxh/settings.json` with `hooks` only | unchanged | The file is now the project scope and takes the other keys too. |
+| "Don't ask again in this workspace" grants | unchanged | They stay in the daemon database (`permission.rules.*`), separate from the settings files. |
