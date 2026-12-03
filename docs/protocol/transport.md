@@ -8,7 +8,7 @@ in who can reach them and how a caller is authenticated.
 | Unix socket (`socket.path`) | on | the daemon's user (filesystem permissions) | none without `auth.tokens` (admin); with tokens, anonymous is observer and `runtime.auth` upgrades |
 | HTTP `POST /rpc` and WebSocket `GET /ws` (`http.listen`) | **off** | every local process, every local user, and web pages in a local browser | **bearer token on every request**, plus Host and Origin checks |
 
-The Unix socket is the local transport: `sxh`, `sxh` and
+The Unix socket is the local transport: `sxh` (UI and subcommands) and
 `client.DialUnix` use it and need no configuration. Enable HTTP only for
 a client that cannot use a Unix socket (a remote machine, a browser):
 

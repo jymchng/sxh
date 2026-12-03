@@ -178,7 +178,7 @@ used only when the configuration names it (`"providers": {"default":
 ## Transports and security
 
 The Unix socket (`~/.local/share/sxh/sxh.sock`) is the local transport;
-`sxh`, `sxh` and the SDK use it without configuration. The
+`sxh` (the terminal UI and its subcommands) and the SDK use it without configuration. The
 HTTP/WebSocket transport is **off by default** (`http.enabled`). When
 enabled it requires a bearer token on every request, also on loopback:
 a token from `auth.tokens`, or the one the daemon generates in
