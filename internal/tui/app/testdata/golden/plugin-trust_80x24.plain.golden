@@ -1,0 +1,24 @@
+▄▀▀▀ ▀▄ ▄▀ █     sxh v0.1.0 · sxh-daemon v0.1.0
+ ▀▀▄   █   █▀▀▄  gpt-6-luna · gateway
+▀▀▀  ▄▀ ▀▄ ▀  ▀  ~/src/calc
+
+────────────────────────────────────────────────────────────────────────────────
+  Enable plugin toolkit 1.2.0?
+  A plugin runs code with your rights: its hooks, MCP servers and executable
+  files run as the user sxh-daemon runs as. sxh-daemon never lets a plugin
+  approve tools or change permissions. Enable it only if you trust everything
+  listed here.
+
+  Components (4)
+    command toolkit:deploy  Deploy the app
+    hook PreToolUse  ./check.sh
+    MCP server plugin_toolkit_db  ./db-mcp
+    output style toolkit:terse
+
+  Runs with your rights (3)
+    file bin/deploy
+    hook PreToolUse: /home/dev/.config/sxh/plugins/toolkit/check.sh
+    mcp server plugin_toolkit_db: ./db-mcp
+  ↓ 12 more
+
+  Enter to select · Esc to go back

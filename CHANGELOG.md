@@ -54,6 +54,17 @@
   at startup). A non-loopback listener refuses to start without
   `auth.tokens`.
 
+- SEC-2: the daemon's state is private to its user whatever the umask.
+  The Unix socket is `0600` (it was group-writable under umask 0002,
+  which made every group member admin), state directories are `0700`,
+  the database, WAL, SHM and lock files are `0600` (they were `0644`:
+  other local users could read every conversation). Existing
+  installations are tightened at startup when the daemon's user owns
+  the paths; a state directory writable by other users that the daemon
+  cannot make private is reported with a WARN.
+- `runtime.capabilities.transports` lists `http` and `ws` only when
+  `http.enabled` is set.
+
 ### Changed (breaking for HTTP/WS clients)
 - Set `http.enabled: true` (or `SXH_HTTP_ENABLED=true`) to keep using
   HTTP/WS, and send `Authorization: Bearer <token>`.

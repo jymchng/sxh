@@ -1,0 +1,20 @@
+▄▀▀▀ ▀▄ ▄▀ █     sxh v0.1.0 · sxh-daemon v0.1.0
+ ▀▀▄   █   █▀▀▄  gpt-6-luna · gateway
+▀▀▀  ▄▀ ▀▄ ▀  ▀  ~/src/calc
+
+
+
+────────────────────────────────────────────────────────────
+  Rewind
+  run the tests
+  Files changed since: parse.go
+  ⚠ Not undone by a code restore: execute_shell: go test ./.
+
+  ❯ 1. Restore code and conversation
+    2. Restore conversation
+    3. Restore code
+    4. Summarize from here
+    5. Summarize up to here
+    6. Never mind
+
+  Enter to select · Esc to cancel

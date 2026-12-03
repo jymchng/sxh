@@ -1,0 +1,40 @@
+▄▀▀▀ ▀▄ ▄▀ █     sxh v0.1.0 · sxh-daemon v0.1.0
+ ▀▀▄   █   █▀▀▄  gpt-6-luna · gateway
+▀▀▀  ▄▀ ▀▄ ▀  ▀  ~/src/calc
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  Theme
+
+  Choose the text style that looks best with your terminal
+
+      Auto (match terminal)
+    ✔ Dark mode
+  ❯   Light mode
+      Dark mode (colorblind-friendly)
+      Light mode (colorblind-friendly)
+      Dark mode (ANSI colors only)
+      Light mode (ANSI colors only)
+      broken (custom) · unknown token "nope" (did you mean "rule"?)
+      solar (custom)
+      New custom theme…
+
+  ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+   1   function greet() {
+   2 -   console.log("Hello, World!");
+   2 +   console.log("Hello, sxh!");
+   3   }
+  ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+   ● accent  ✔ success  ✘ error  ⚠ warning  suggestion  func main "text"  subtle
+
+  Enter to select and save · Esc to cancel

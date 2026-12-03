@@ -108,6 +108,35 @@ type Turn struct {
 	Rev          int64  `json:"-"`
 }
 
+// SourceUser is the source of a turn the user submitted.
+const SourceUser = "user"
+
+// Source is who produced the turn's input (metadata "source"): "user"
+// (also when the daemon does not say), or "monitor", "message",
+// "schedule", "system", "subagent" for inputs the daemon enqueued itself.
+func (t *Turn) Source() string {
+	if s := t.Metadata["source"]; s != "" {
+		return s
+	}
+	return SourceUser
+}
+
+// FromUser reports a turn whose input the user typed. Only those are the
+// user's to see as queued prompts, edit, remove or send now.
+func (t *Turn) FromUser() bool { return t.Source() == SourceUser }
+
+// noteSource records the source an event payload carries when the turn
+// itself came without metadata.
+func (t *Turn) noteSource(src string) {
+	if src == "" || t.Metadata["source"] != "" {
+		return
+	}
+	if t.Metadata == nil {
+		t.Metadata = map[string]string{}
+	}
+	t.Metadata["source"] = src
+}
+
 // Item is the daemon's conversation Item DTO.
 type Item struct {
 	ID        string          `json:"id"`

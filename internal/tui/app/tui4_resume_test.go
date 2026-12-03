@@ -1,0 +1,294 @@
+package app
+
+import (
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/sxh-io/sxh/internal/tui/daemonlink"
+	"github.com/sxh-io/sxh/internal/tui/dialogs/resume"
+	"github.com/sxh-io/sxh/internal/tui/state"
+)
+
+func scriptSessions(l *daemonlink.FakeLink) {
+	ws := "/home/dev/src/calc"
+	l.Respond("session.list", map[string]any{"sessions": []map[string]any{
+		{"id": "ses-1", "name": "calc-mod", "workspace_path": ws, "status": "ACTIVE", "updated_at": fixedNow.Add(-15 * time.Second)},
+		{"id": "ses-2", "name": "fix flaky test", "workspace_path": ws, "status": "ACTIVE", "updated_at": fixedNow.Add(-2 * time.Hour),
+			"metadata": map[string]string{"worktree_branch": "main"}, "size_bytes": 23654, "current_turn_id": "t9"},
+		{"id": "ses-3", "name": "explore parser", "workspace_path": ws, "status": "PAUSED", "updated_at": fixedNow.Add(-30 * time.Hour), "kind": "fork"},
+		{"id": "ses-4", "name": "other project", "workspace_path": "/home/dev/src/other", "status": "ACTIVE", "updated_at": fixedNow.Add(-time.Minute)},
+		{"id": "ses-5", "name": "old", "workspace_path": ws, "status": "ARCHIVED", "updated_at": fixedNow.Add(-time.Hour)},
+	}})
+	l.Respond("conversation.list", map[string]any{"items": []map[string]any{
+		{"id": "i1", "type": "user_message", "content": map[string]any{"text": "fix the flaky test in parser_test.go"}},
+		{"id": "i2", "type": "tool_call", "content": map[string]any{"name": "read_file"}},
+		{"id": "i3", "type": "assistant_message", "content": map[string]any{"text": "The test races on the shared map.\nI added a mutex."}},
+	}})
+	l.Respond("session.update", map[string]any{"id": "ses-2", "name": "renamed"})
+}
+
+func resumeFixture(t *testing.T) *fixture {
+	return newTUI4Fixture(t, scriptSessions, "session_list", "session_rename", "fork")
+}
+
+func TestGoldenResumePicker(t *testing.T) {
+	goldens(t, "resume-picker", resumeFixture, func(f *fixture) {
+		f.command("/resume")
+		f.key("down")
+	})
+}
+
+func TestGoldenResumePickerPreview(t *testing.T) {
+	goldens(t, "resume-preview", resumeFixture, func(f *fixture) {
+		f.command("/resume")
+		f.key("down")
+		f.key("space")
+	})
+}
+
+func TestResumePickerListsWorkspaceAndAttaches(t *testing.T) {
+	f := resumeFixture(t)
+	f.command("/resume")
+	if f.topID() != resume.ID {
+		t.Fatalf("top %q", f.topID())
+	}
+	f.mustContain("Resume session", "⌕ Search…", "~/src/calc", "calc-mod", "15 seconds ago", "current",
+		"fix flaky test", "2 hours ago · main · 23.1KB · running", "explore parser", "yesterday · paused · fork")
+	s := f.screen()
+	if strings.Contains(s, "other project") || strings.Contains(s, "old") {
+		t.Fatalf("other workspace or archived listed:\n%s", s)
+	}
+	f.key("ctrl+a")
+	f.mustContain("All workspaces", "other project", "~/src/other")
+	f.key("ctrl+a")
+	// Type to search, Enter attaches.
+	f.typeText("flaky")
+	if strings.Contains(f.screen(), "explore parser") {
+		t.Fatal("search did not filter")
+	}
+	f.link.Snap = state.Snapshot{Session: state.SessionInfo{ID: "ses-2", Name: "fix flaky test", WorkspacePath: "/home/dev/src/calc", Status: "ACTIVE"}}
+	f.key("enter")
+	if f.m.s.ID() != "ses-2" {
+		t.Fatalf("not switched: %s; calls %v", f.m.s.ID(), methodNames(f.link))
+	}
+	if len(f.link.CallsTo("session.detach")) == 0 {
+		t.Fatal("old session not detached")
+	}
+	if !strings.Contains(f.toastText(), "Resumed fix flaky test") {
+		t.Fatalf("toast %q", f.toastText())
+	}
+}
+
+func TestResumePickerEscAndEmptyState(t *testing.T) {
+	f := resumeFixture(t)
+	f.command("/resume")
+	f.key("esc")
+	if f.topID() != "" || f.toastText() != "Resume cancelled" {
+		t.Fatalf("top %q toast %q", f.topID(), f.toastText())
+	}
+	g := newTUI4Fixture(t, func(l *daemonlink.FakeLink) {
+		l.Respond("session.list", map[string]any{"sessions": []any{}})
+	}, "session_list")
+	g.command("/resume")
+	g.mustContain("No sessions in this workspace yet")
+}
+
+func TestResumePickerRenameAndPreview(t *testing.T) {
+	f := resumeFixture(t)
+	f.command("/resume")
+	f.key("down")
+	f.key("space")
+	f.mustContain("Preview · fix flaky test", "❯ fix the flaky test in parser_test.go", "● The test races on the shared map.")
+	f.key("ctrl+r")
+	for range "fix flaky test" {
+		f.key("backspace")
+	}
+	f.typeText("renamed")
+	f.key("enter")
+	var p struct{ SessionID, Name string }
+	lastParams(t, f.link, "session.update", &struct {
+		SessionID *string `json:"session_id"`
+		Name      *string `json:"name"`
+	}{&p.SessionID, &p.Name})
+	if p.SessionID != "ses-2" || p.Name != "renamed" {
+		t.Fatalf("params %+v", p)
+	}
+	f.mustContain("renamed")
+}
+
+func TestResumeWithArgument(t *testing.T) {
+	f := resumeFixture(t)
+	f.link.Snap = state.Snapshot{Session: state.SessionInfo{ID: "ses-3", Name: "explore parser", Status: "PAUSED"}}
+	f.command("/resume explore parser")
+	if f.m.s.ID() != "ses-3" {
+		t.Fatalf("not resumed by name: %s", f.m.s.ID())
+	}
+	g := resumeFixture(t)
+	g.command("/resume nothing-like-this")
+	if !strings.Contains(g.toastText(), "No session matches") {
+		t.Fatalf("toast %q", g.toastText())
+	}
+	h := resumeFixture(t)
+	h.command("/resume ses-") // ambiguous prefix -> picker with the query
+	if h.topID() != resume.ID {
+		t.Fatalf("ambiguous: top %q", h.topID())
+	}
+}
+
+func TestRenameCommand(t *testing.T) {
+	f := resumeFixture(t)
+	f.command("/rename better name")
+	var p struct {
+		SessionID string `json:"session_id"`
+		Name      string `json:"name"`
+	}
+	lastParams(t, f.link, "session.update", &p)
+	if p.SessionID != "ses-1" || p.Name != "better name" {
+		t.Fatalf("params %+v", p)
+	}
+	f.mustContain("⎿  Session renamed to: better name")
+	// Without an argument a name field opens.
+	f.command("/rename")
+	if f.topID() != "rename" {
+		t.Fatalf("top %q", f.topID())
+	}
+	f.mustContain("Rename session", "Name: calc-mod")
+	f.key("esc")
+	// Gate closed: listed with its reason.
+	g := newTUI4Fixture(t, nil)
+	g.command("/rename x")
+	if !strings.Contains(g.toastText(), "session_rename") {
+		t.Fatalf("toast %q", g.toastText())
+	}
+}
+
+// A rename by another client: session.updated without the name triggers
+// session.get; with the name (BE-B) the mirror follows the event alone.
+func TestSessionUpdatedRefreshesName(t *testing.T) {
+	f := resumeFixture(t)
+	f.link.List = []state.SessionInfo{{ID: "ses-1", Name: "renamed elsewhere", Status: "ACTIVE"}}
+	f.emit(f.ev("session.updated", map[string]any{"session_id": "ses-1", "status": "ACTIVE"}))
+	if len(f.link.CallsTo("session.get")) != 1 {
+		t.Fatalf("session.get not called: %v", methodNames(f.link))
+	}
+	if f.m.s.Info().Name != "renamed elsewhere" {
+		t.Fatalf("name %q", f.m.s.Info().Name)
+	}
+	f.mustContain("renamed elsewhere")
+	f.emit(f.ev("session.updated", map[string]any{"session_id": "ses-1", "status": "ACTIVE", "name": "from event"}))
+	if len(f.link.CallsTo("session.get")) != 1 || f.m.s.Info().Name != "from event" {
+		t.Fatalf("event with name: calls %v name %q", methodNames(f.link), f.m.s.Info().Name)
+	}
+	f.mustContain("from event")
+	// Metadata (another client's /color) follows the event too, and an
+	// empty map clears it.
+	f.emit(f.ev("session.updated", map[string]any{"session_id": "ses-1", "status": "ACTIVE", "name": "from event",
+		"metadata": map[string]string{"color": "red"}}))
+	if f.m.s.Info().Metadata["color"] != "red" || len(f.link.CallsTo("session.get")) != 1 {
+		t.Fatalf("metadata %v", f.m.s.Info().Metadata)
+	}
+	f.emit(f.ev("session.updated", map[string]any{"session_id": "ses-1", "status": "ACTIVE", "name": "from event",
+		"metadata": map[string]string{}}))
+	if len(f.m.s.Info().Metadata) != 0 {
+		t.Fatalf("metadata not cleared: %v", f.m.s.Info().Metadata)
+	}
+}
+
+func TestRenameUpdatesMirror(t *testing.T) {
+	f := resumeFixture(t)
+	f.link.Respond("session.update", map[string]any{"id": "ses-1", "name": "new name", "status": "ACTIVE"})
+	f.command("/rename new name")
+	if f.m.s.Info().Name != "new name" {
+		t.Fatalf("mirror name %q", f.m.s.Info().Name)
+	}
+}
+
+func TestBranchSwitchesToFork(t *testing.T) {
+	f := resumeFixture(t)
+	f.link.Respond("session.fork", map[string]any{"id": "ses-fork", "name": "trybranch", "workspace_path": "/home/dev/src/calc", "status": "ACTIVE"})
+	f.link.Snap = state.Snapshot{Session: state.SessionInfo{ID: "ses-fork", Name: "trybranch", WorkspacePath: "/home/dev/src/calc", Status: "ACTIVE"}}
+	f.command("/branch trybranch")
+	var p struct {
+		SessionID string `json:"session_id"`
+		Name      string `json:"name"`
+	}
+	lastParams(t, f.link, "session.fork", &p)
+	if p.SessionID != "ses-1" || p.Name != "trybranch" {
+		t.Fatalf("params %+v", p)
+	}
+	if f.m.s.ID() != "ses-fork" {
+		t.Fatalf("not switched: %s", f.m.s.ID())
+	}
+	f.mustContain(`Branched session "trybranch". You're now in the new one (ses-fork).`, "/resume ses-1")
+}
+
+func TestGoldenBranchResult(t *testing.T) {
+	goldens(t, "branch-result", resumeFixture, func(f *fixture) {
+		f.link.Respond("session.fork", map[string]any{"id": "ses-fork", "name": "trybranch"})
+		f.link.Snap = state.Snapshot{Session: state.SessionInfo{ID: "ses-fork", Name: "trybranch", WorkspacePath: "/home/dev/src/calc", Status: "ACTIVE"}}
+		f.command("/branch trybranch")
+	})
+}
+
+func TestForkInBackgroundWithPrompt(t *testing.T) {
+	f := resumeFixture(t)
+	f.link.Respond("session.fork", map[string]any{"id": "ses-fork-1234567890", "name": "long.txt chunk synopsis"})
+	f.command("/fork summarise the chunks")
+	if f.m.s.ID() != "ses-1" {
+		t.Fatal("/fork must keep the user in the current session")
+	}
+	subs := f.link.CallsTo("turn.submit")
+	if len(subs) != 1 || subs[0].Args[0] != "ses-fork-1234567890" || subs[0].Args[1] != "summarise the chunks" {
+		t.Fatalf("submit %+v", subs)
+	}
+	f.mustContain("⎿  session running · long.txt chunk synopsis · ses-fork-123")
+	// Without a prompt: no turn.
+	g := resumeFixture(t)
+	g.link.Respond("session.fork", map[string]any{"id": "ses-f2", "name": "copy"})
+	g.command("/fork")
+	if len(g.link.CallsTo("turn.submit")) != 0 {
+		t.Fatal("/fork without a prompt must not start a turn")
+	}
+	g.mustContain("session idle · copy · ses-f2")
+	// The notice closes when the conversation moves on.
+	g.key("esc")
+	if g.topID() != "" {
+		t.Fatalf("notice not closed by Esc: %q", g.topID())
+	}
+}
+
+func TestBranchGateClosed(t *testing.T) {
+	g := newTUI4Fixture(t, nil)
+	g.command("/branch")
+	if !strings.Contains(g.toastText(), "needs daemon fork support") {
+		t.Fatalf("toast %q", g.toastText())
+	}
+}
+
+// CMD-02: /clear starts a new session in the same workspace and only
+// detaches the old one: nothing archives or deletes it, so it stays
+// resumable (sxh -r, /resume).
+func TestClearKeepsTheOldSessionResumable(t *testing.T) {
+	f := newTUI4Fixture(t, nil)
+	f.link.Snap = state.Snapshot{Session: state.SessionInfo{ID: "ses-2", WorkspacePath: "/home/dev/src/calc", Status: "ACTIVE"}}
+	f.command("/clear")
+	if f.m.s.ID() != "ses-2" {
+		t.Fatalf("attached %q", f.m.s.ID())
+	}
+	create := f.link.CallsTo("session.create")
+	if len(create) != 1 || create[0].Args[1] != "/home/dev/src/calc" {
+		t.Fatalf("session.create %+v", create)
+	}
+	if d := f.link.CallsTo("session.detach"); len(d) != 1 || d[0].Args[0] != "ses-1" {
+		t.Fatalf("session.detach %+v", d)
+	}
+	for _, m := range []string{"session.archive", "session.delete"} {
+		if len(f.link.CallsTo(m)) != 0 {
+			t.Fatalf("/clear called %s", m)
+		}
+	}
+	if !strings.Contains(f.toastText(), "the previous one stays in sxh-daemon") {
+		t.Fatalf("toast %q", f.toastText())
+	}
+}

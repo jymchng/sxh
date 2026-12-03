@@ -17,7 +17,8 @@
 // Handled=false for composer:externalEditor).
 //
 // Extension seams: AddInterceptor lets a feature see keys first;
-// AddMenuSource adds slash-menu items; the exported editing primitives
+// AddMenuSource adds slash-menu items; AddMarker styles ranges of the
+// draft (a keyword highlight); the exported editing primitives
 // (InsertText, Cursor, SetCursor, KillRing) let a feature edit the draft.
 package composer
 
@@ -80,6 +81,11 @@ type Options struct {
 	Workspace  string            // history is browsed for this workspace first
 	SessionID  string            // recorded with each history entry
 	Commands   func() []MenuItem // slash menu source (the app's command registry)
+	// IsCommand reports whether name (no slash) is a command or alias the
+	// app runs, hidden ones included. Enter on such a name typed in full
+	// runs it as typed even when the menu, which does not list hidden
+	// commands, highlights another match ("/back" vs "/feedback").
+	IsCommand func(name string) bool
 	// SessionPrompts returns the attached session's prompts (its
 	// user_message items, typed by any client), merged into history.
 	SessionPrompts func() []HistoryEntry
@@ -131,6 +137,9 @@ type Model struct {
 	histDraft *stashed
 	histEdits map[int]string
 	recalls   []HistoryEntry // drafts cleared with Ctrl+C / Esc Esc
+	// clearedPending: the newest cleared draft has not been restored yet
+	// (the next Up on the empty composer restores it first).
+	clearedPending bool
 
 	search      *searchState
 	searchScope Scope
@@ -165,6 +174,7 @@ type Model struct {
 	scroll       int
 	lastAvail    int // text width of the last View (for visual Up/Down)
 	interceptors []Interceptor
+	markers      []Marker
 }
 
 // New builds a composer and restores the session's draft and stash.
@@ -238,6 +248,20 @@ func (m *Model) Disabled() string { return m.disabled }
 
 // AddInterceptor registers a key interceptor.
 func (m *Model) AddInterceptor(fn Interceptor) { m.interceptors = append(m.interceptors, fn) }
+
+// Mark styles the draft's runes [Start, End) with Tok in the view.
+type Mark struct {
+	Start, End int
+	Tok        theme.Token
+}
+
+// Marker returns the marks for a draft (for example a keyword the app
+// treats specially). It must be cheap and pure: it runs on every View.
+type Marker func(buf []rune) []Mark
+
+// AddMarker registers a Marker. The composer's own marks (paste
+// placeholders, the search match, the vim selection) are drawn over it.
+func (m *Model) AddMarker(fn Marker) { m.markers = append(m.markers, fn) }
 
 // History exposes the prompt history file.
 func (m *Model) History() *History { return m.history }
@@ -342,6 +366,7 @@ func (m *Model) Expanded() string { return m.expand(m.buf) }
 func (m *Model) SetValue(s string) {
 	m.pushUndo(false)
 	m.endBrowse()
+	m.clearedPending = false
 	m.buf = []rune(s)
 	m.cur = len(m.buf)
 	m.changed()
@@ -391,6 +416,7 @@ func (m *Model) Clear() {
 		m.kill.Push(string(m.buf))
 	}
 	m.remember(text)
+	m.clearedPending = strings.TrimSpace(text) != ""
 	m.buf = nil
 	m.cur = 0
 	m.shell = false
@@ -848,6 +874,23 @@ func isWordText(s string) bool {
 
 // ---- submit ----
 
+// typedHiddenCommand reports that the command token is exactly the name
+// of a command the menu does not list (IsCommand).
+func (m *Model) typedHiddenCommand() bool {
+	q, ok := m.menuQuery()
+	if !ok || q == "" || m.opts.IsCommand == nil || !m.opts.IsCommand(q) {
+		return false
+	}
+	for _, it := range m.MenuItems() {
+		for _, n := range append([]string{it.Name}, it.Aliases...) {
+			if strings.EqualFold(n, q) {
+				return false // listed: the menu's own exact match applies
+			}
+		}
+	}
+	return true
+}
+
 func (m *Model) submit(queue bool) Result {
 	// "\" then Enter inserts a newline (design §5.2).
 	if m.cur > 0 && m.buf[m.cur-1] == '\\' && lineEnd(m.buf, m.cur) == m.cur {
@@ -856,7 +899,7 @@ func (m *Model) submit(queue bool) Result {
 		m.changed()
 		return Result{Handled: true}
 	}
-	if m.MenuOpen() {
+	if m.MenuOpen() && !m.typedHiddenCommand() {
 		if it, ok := m.selectedItem(); ok {
 			if it.Unavailable != "" {
 				// The command cannot run, so its text has no further use:
@@ -894,6 +937,7 @@ func (m *Model) submit(queue bool) Result {
 		hist = "!" + text
 	}
 	m.endBrowse()
+	m.clearedPending = false
 	_ = m.history.Append(HistoryEntry{TS: m.opts.Now().UTC(), Workspace: m.opts.Workspace, SessionID: m.opts.SessionID, Text: hist})
 	m.buf, m.cur = nil, 0
 	m.shell = false
@@ -1183,6 +1227,7 @@ func (m *Model) doRedo() {
 // ---- history ----
 
 func (m *Model) historyPrev() bool {
+	m.clearedPending = false
 	if m.histIdx < 0 {
 		list := m.browseList()
 		if len(list) == 0 {
@@ -1198,7 +1243,7 @@ func (m *Model) historyPrev() bool {
 	} else {
 		return true // oldest entry: stay
 	}
-	m.showBrowsed()
+	m.showBrowsed(true)
 	return true
 }
 
@@ -1210,14 +1255,16 @@ func (m *Model) historyNext() bool {
 	if m.histIdx == 0 {
 		d := m.histDraft
 		m.histIdx, m.histDraft, m.histEdits = -1, nil, nil
-		m.buf, m.cur = []rune(d.Text), clamp(d.Cursor, 0, len([]rune(d.Text)))
+		// The draft comes back with the caret at its start, like every
+		// entry reached with Down (Claude Code; composer-keys.md row H5).
+		m.buf, m.cur = []rune(d.Text), 0
 		m.shell = d.Shell
 		m.lastWordInsert = false
 		m.changed()
 		return true
 	}
 	m.histIdx--
-	m.showBrowsed()
+	m.showBrowsed(false)
 	return true
 }
 
@@ -1235,8 +1282,10 @@ func (m *Model) saveHistEdit() {
 }
 
 // showBrowsed shows the entry at histIdx (an edited version if any). A
-// "!command" entry comes back in shell mode.
-func (m *Model) showBrowsed() {
+// "!command" entry comes back in shell mode. The caret goes to the end
+// when walking up and to the start when walking down, so the next press
+// of the same key continues the walk through a multi-line entry.
+func (m *Model) showBrowsed(atEnd bool) {
 	s := m.browse[m.histIdx]
 	if e, ok := m.histEdits[m.histIdx]; ok {
 		s = e
@@ -1246,7 +1295,10 @@ func (m *Model) showBrowsed() {
 		s, m.shell = s[1:], true
 	}
 	m.buf = []rune(s)
-	m.cur = len(m.buf)
+	m.cur = 0
+	if atEnd {
+		m.cur = len(m.buf)
+	}
 	m.lastWordInsert = false
 	m.changed()
 }

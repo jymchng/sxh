@@ -5,3 +5,7 @@ coverage*.out
 .claude/worktrees/
 scripts/__pycache__/
 tests/tui/artifacts/
+/sxh
+/sxh
+/sxh-daemon
+/sxh-daemon

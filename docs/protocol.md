@@ -14,7 +14,9 @@ structures; every payload is a versioned DTO. **(PRD normative)**
 
 ## Transport security
 
-The Unix socket is the local transport and is always on. **HTTP and
+The Unix socket is the local transport and is always on. It is created
+with mode `0600` (state directories `0700`, database files `0600`): file
+modes are its trust boundary. **HTTP and
 WebSocket are off by default** (`http.enabled`). When enabled, every
 request and every WebSocket upgrade must pass, before the protocol is
 reached:
@@ -93,6 +95,12 @@ session resolved from the params with at least the listed role.
 | `workspace.files/git_status/git_diff/roots`, `session.todos`, `instructions.list/init_prompt`, `output_style.list`, `memory.list/get` ([workspace](protocol/workspace.md), [memory](protocol/memory.md)) | — | — (reads) |
 | `session.create_worktree` | controller | — |
 | `session.add_dir/remove_dir`, `session.shell`, `memory.put/delete/remember` | — | controller (`session_id`) |
+| `shell.status` ([shell](protocol/shell.md)) | — | — (read) |
+| `shell.snapshot.refresh` | controller | — |
+| `sandbox.status` ([sandbox](protocol/sandbox.md)) | — | — (read) |
+| `session.cwd.set` | — | controller (`session_id`) |
+| `session.env.set` | — | approver (`session_id`) |
+| `session.create` with `env` (the launch environment) | approver | — |
 | `commands.list`, `skills.list`, `hooks.list`, `mcp.list/resources`, `plugin.list` ([extensions](protocol/extensions.md)) | — | — (reads) |
 | `commands.render`, `extensions.reload`, `mcp.restart/read_resource` | — | controller (`session_id`) |
 | `mcp.approve/set_enabled` | — | approver (`session_id`) |
@@ -111,6 +119,8 @@ session resolved from the params with at least the listed role.
 | `session.tree/overview/messages/peers`, `agent.definitions.list` ([agents](protocol/agents.md), [messaging](protocol/messaging.md)) | — | — (reads) |
 | `events.subscribe_all/unsubscribe_all` | — | — (reads; streaming connection required) |
 | `agent.cancel` | — | controller (`session_id`, a subagent session) |
+| `settings.get` ([settings](protocol/settings.md)) | — | — (read; `env` values are hidden below a controller connection) |
+| `settings.update` | — | approver (`session_id`) |
 | `session.send_message` | — | controller on `from_session_id` when given (and, when the recipient is not addressable from it, also on `to_session_id`), else on `to_session_id` |
 
 **Subagent descendants** (`hub_child_decisions`): an attachment on a session
@@ -135,14 +145,14 @@ area: [workspace](protocol/workspace.md), [memory](protocol/memory.md),
 [extensions](protocol/extensions.md), [permissions](protocol/permissions.md),
 [interactions](protocol/interactions.md), [models and usage](protocol/models.md),
 [turns](protocol/turns.md), [history](protocol/history.md),
-[processes and monitors](protocol/processes.md), [schedules and goals](protocol/schedules.md),
+[the local shell](protocol/shell.md), [the command sandbox](protocol/sandbox.md), [processes and monitors](protocol/processes.md), [schedules and goals](protocol/schedules.md),
 [agents and hub](protocol/agents.md), [messaging](protocol/messaging.md).
 
 ### runtime
 - `runtime.auth {token}` → `{role}` — upgrade the connection role (auth-enabled daemons)
 - `runtime.health {}` → `{status, version, uptime_ms, database}`
 - `runtime.status {}` → sessions by status, active turns, workers, outbox backlog, bus subscribers, providers, tools, policy
-- `runtime.capabilities {}` → `{protocol_version, version, methods[], transports[], roles[], permission_modes[], effort_levels[], features[]}` — `features` is the core list plus area-registered strings (`server.RegisterFeatures`)
+- `runtime.capabilities {}` → `{protocol_version, version, methods[], transports[], roles[], permission_modes[], effort_levels[], features[], sandbox}` — `features` is the core list plus area-registered strings (`server.RegisterFeatures`); `transports` is `["unix"]`, plus `"http"` and `"ws"` only when `http.enabled` is set; `sandbox` is `{enabled, available, probed, platform, backend, tested, missing[], errors[]}` ([sandbox](protocol/sandbox.md))
 - `runtime.shutdown {}` → `{shutting_down}` — the daemon stops as on SIGTERM
 
 ### session
@@ -241,9 +251,22 @@ States: `PENDING APPROVED DENIED EXPIRED CANCELLED`. Duplicate decisions
 fail with -32002. Pending approvals are cancelled when their turn is
 cancelled or the daemon restarts (`permission.cancelled`, reason
 `"requesting execution cancelled"` or `"daemon restart"`). Evaluation
-order: explicit deny > permission mode > session grants > workspace
-grants > configuration rules > default effect; within a layer the most
+order: explicit deny > plan mode > settings ask rules > the other modes >
+session grants > workspace grants > settings allow rules > configuration
+rules > default effect; within a grant or configuration layer the most
 specific rule wins (see [protocol/permissions.md](protocol/permissions.md#evaluation-order)).
+
+### settings
+Area page: [protocol/settings.md](protocol/settings.md); file format and
+keys: [config.md](config.md). Capability: `settings`.
+
+- `settings.get {session_id? | workspace_path?}` → the effective value of
+  every settings key with the scope and file it comes from, the scope
+  files and their diagnostics.
+- `settings.update {session_id, scope, key, op?, value?}` → writes one key
+  of a scope file (`set`, `unset`, `add`, `remove`).
+- Event `settings.changed` (ephemeral): a settings file of the session's
+  workspace changed.
 
 ### workers
 - `worker.list` → `{workers: [Worker]}`
@@ -276,7 +299,7 @@ Ephemeral:
 |---|---|
 | `message.delta` | `{turn_id, iteration, item_id, index, attempt, delta}` — `item_id` is the id the persisted `assistant_message` will have |
 | `agent.thinking` | same shape, reasoning text |
-| `tool.output` | `{turn_id, call_id, tool, stream: stdout|stderr, chunk, offset}` — live shell output (4 KiB chunks, 2 MiB cap per call) |
+| `tool.output` | `{turn_id, call_id, tool, stream: stdout|stderr, chunk, offset}` — live shell output (4 KiB chunks, 2 MiB cap per call). `execute_shell` events also carry `cwd`, `timeout_ms` and `description` ([shell](protocol/shell.md)) |
 
 ## Delivery and consistency guarantees
 

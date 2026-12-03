@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
+	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/sxh-io/sxh/internal/actor/lifecycle"
@@ -22,6 +24,7 @@ import (
 	"github.com/sxh-io/sxh/internal/events/dispatcher"
 	"github.com/sxh-io/sxh/internal/events/outbox"
 	"github.com/sxh-io/sxh/internal/events/subscription"
+	"github.com/sxh-io/sxh/internal/fsperm"
 	"github.com/sxh-io/sxh/internal/observability"
 	"github.com/sxh-io/sxh/internal/permissions"
 	"github.com/sxh-io/sxh/internal/providers"
@@ -66,7 +69,7 @@ func NewWithOptions(ctx context.Context, cfg *config.Config, logger *slog.Logger
 	if err := cfg.Validate(); err != nil {
 		return nil, err
 	}
-	if err := ensureDirs(cfg); err != nil {
+	if err := ensureDirs(cfg, logger); err != nil {
 		return nil, err
 	}
 	db, err := sqlite.Open(ctx, cfg.Database.Path, cfg.Database.BusyTimeout.D(), cfg.Database.MaxConns)
@@ -202,16 +205,17 @@ func NewWithOptions(ctx context.Context, cfg *config.Config, logger *slog.Logger
 	return s, nil
 }
 
-func ensureDirs(cfg *config.Config) error {
-	for _, dir := range []string{cfg.DataDir, cfg.Artifacts.Dir} {
-		if dir == "" {
-			continue
-		}
-		if err := mkdirAll(dir); err != nil {
-			return err
+// ensureDirs creates the state directories private to the daemon's user
+// (0700) and tightens the ones an older daemon created with wider modes;
+// see internal/fsperm and docs/protocol/transport.md ("Unix socket").
+func ensureDirs(cfg *config.Config, logger *slog.Logger) error {
+	st := fsperm.State{Private: []string{cfg.DataDir, cfg.Artifacts.Dir}}
+	for _, file := range []string{cfg.Database.Path, cfg.Socket.Path} {
+		if file != "" && !strings.Contains(file, ":") {
+			st.Shared = append(st.Shared, filepath.Dir(file))
 		}
 	}
-	return nil
+	return fsperm.SecureState(logger, st)
 }
 
 func actorPolicy(cfg *config.Config) (mailbox.Policy, error) {

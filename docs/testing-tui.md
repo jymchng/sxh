@@ -211,9 +211,7 @@ its defect is fixed.
 
 | Id | Defect | Owner |
 |---|---|---|
-| `model-at-launch` | The model is not shown before the first turn. `session.get` has no `config.model` for a session on the daemon's default model and `runtime.capabilities` does not name it, so the header and the footer's model segment stay empty until a usage event arrives. | daemon (report the effective model), TUI (show it) |
-| `no-summary-after-tool-result` | A turn whose last item is a tool result gets no summary row: `transcript.Model.rebuild` appends the summary block after the turn's last item only when that item has its own block, and a tool result is folded into its tool-call block. So "No" on a permission prompt (deny and cancel) leaves no `⎿  Interrupted · What should the agent do instead?` row. Fix: compute the turn's last item over own-block items. | TUI (`internal/tui/transcript/model.go`) |
-| `toast-dropped-narrow` | `statusline.Footer` drops the toast rather than the `? for shortcuts` hint when both do not fit: `Press Ctrl-C again to exit` is invisible at 40 columns, `permission modes needs daemon support` at 60. Design §2.1: toasts take precedence. | TUI (`internal/tui/statusline/statusline.go`) |
+| none | No known gap is open. | |
 
 ### Known defects avoided by the harness
 
@@ -274,8 +272,7 @@ instead of passing (`go test -v ./tests/tui/ | grep TODO`):
   `runtime.status` `tools`: the mode and plan scenarios turn themselves on
   when `permission_modes` lists `acceptEdits` and `plan` and an
   `exit_plan_mode` tool exists.
-- Still missing: the effective model of a session on the default model
-  (`model-at-launch`), and the name in `session.updated` events, so that a
+- Still missing: the name in `session.updated` events, so that a
   rename by one client reaches the others.
 
 ## Debugging a failing scenario

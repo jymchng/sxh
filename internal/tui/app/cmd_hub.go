@@ -341,6 +341,8 @@ func (m *Model) hubIntent(msg tea.Msg) tea.Cmd {
 				if h := m.hub(); h != nil {
 					if err != nil {
 						h.Toast("stop failed: " + rpcErrText(err))
+					} else if r.SessionID == m.s.ID() {
+						h.Toast("stopped")
 					} else {
 						h.Toast("stopped · x again to archive")
 					}

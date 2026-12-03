@@ -233,6 +233,7 @@ func rulesListDTO(v *application.PermissionRulesView) dto.RulesList {
 		out.Rules = append(out.Rules, dto.Rule{
 			ID: r.ID, Source: string(r.Source), ToolPattern: r.ToolPattern, ResourcePattern: r.ResourcePattern,
 			Effect: string(r.Effect), ToolEffects: r.ToolEffects,
+			Rule: r.Text, Scope: r.Scope, File: r.File, Match: r.Match,
 		})
 	}
 	return out

@@ -1,0 +1,20 @@
+[38;5;179m▄▀▀▀ ▀▄ ▄▀ █   [m  [38;5;231msxh v0.1.0 · sxh-daemon v0.1.0[m
+[38;5;179m ▀▀▄   █   █▀▀▄[m  [38;5;246mgpt-6-luna · gateway[m
+[38;5;179m▀▀▀  ▄▀ ▀▄ ▀  ▀[m  [38;5;246m~/src/calc[m
+
+
+
+
+
+
+
+
+[38;5;244m────────────────────────────────────────────────────────────[m
+  [38;5;179mExport conversation[m
+  [38;5;246mPlain text of the visible conversation (rewound messages a[m
+
+  [38;5;153m❯[m [38;5;246m1. [m[38;5;153mCopy to clipboard[m
+    [38;5;246m2. [mSave to file
+    [38;5;246m3. [mCancel
+
+  [38;5;246mEnter to select · Esc to cancel[m

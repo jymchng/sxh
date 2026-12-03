@@ -1,4 +1,4 @@
-\e[48;5;237m❯ print the numbers                                                                                                     \e[m
+\e[38;5;252;48;5;236m❯ print the numbers                                                                                                     \e[m
 
 \e[38;5;114m●\e[m \e[1mBash\e[m(seq 1 40)
   \e[38;5;246m⎿\e[m  1
@@ -13,7 +13,7 @@
      README.md:6:- `greet.js` — a greeting helper with a rather long description line
      \e[38;5;246m… +4 lines (ctrl+o to expand)\e[m
 
-
+\e[38;5;246m✻ Rigged for 4s · done 11:59 AM\e[m
 
 
 

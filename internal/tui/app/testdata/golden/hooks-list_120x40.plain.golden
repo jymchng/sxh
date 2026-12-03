@@ -1,0 +1,40 @@
+▄▀▀▀ ▀▄ ▄▀ █     sxh v0.1.0 · sxh-daemon v0.1.0
+ ▀▀▄   █   █▀▀▄  gpt-6-luna · gateway
+▀▀▀  ▄▀ ▀▄ ▀  ▀  ~/src/calc
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  Hooks
+  3 hooks on 2 events
+
+  PreToolUse
+    [User] ~/.config/sxh/hooks/check.sh    execute_shell · command
+  ❯ [Project] ./scripts/guard.sh --strict  (all) · command
+
+  UserPromptSubmit
+    [Plugin] echo prompt >> log.txt        (all) · command
+
+  Enter for details · Esc to close

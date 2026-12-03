@@ -1,0 +1,24 @@
+▄▀▀▀ ▀▄ ▄▀ █     sxh v0.1.0 · sxh-daemon v0.1.0
+ ▀▀▄   █   █▀▀▄  gpt-6-luna · gateway
+▀▀▀  ▄▀ ▀▄ ▀  ▀  ~/src/calc
+
+────────────────────────────────────────────────────────────────────────────────
+  Settings   Status   Config   Usage
+
+  Version:                sxh 0.1.0 (daemon 0.1.0)
+  Session name:           calc-mod
+  Session ID:             ses-1
+  cwd:                    /home/dev/src/calc
+  Additional directories: ~/src/shared
+  Provider:               gateway
+
+  Model:                  gpt-6-luna
+  Permission mode:        Accept edits
+  Setting sources:        User settings, Project local settings
+  MCP servers:            3 server(s) · 1 connected · 1 failed · 1 awaiting
+                          approval · /mcp
+  Instruction files:      2 loaded of 2
+  Memory files:           1 · /memory
+  ↓ 7 more
+
+  ←/→ to switch · ↑/↓ to scroll · Esc to close

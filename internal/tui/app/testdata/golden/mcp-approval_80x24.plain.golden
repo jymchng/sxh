@@ -1,0 +1,24 @@
+▄▀▀▀ ▀▄ ▄▀ █     sxh v0.1.0 · sxh-daemon v0.1.0
+ ▀▀▄   █   █▀▀▄  gpt-6-luna · gateway
+▀▀▀  ▄▀ ▀▄ ▀  ▀  ~/src/calc
+
+
+────────────────────────────────────────────────────────────────────────────────
+  db
+
+  Status:    ⚠ pending approval
+  Scope:     Project
+  Source:    /home/dev/src/calc/.mcp.json
+  Transport: stdio · ./tools/db-mcp --readonly
+  Approval:  pending
+  MCP servers may execute code or access system resources. This project server
+  runs only after you approve it.
+
+    1. Use this MCP server
+    2. Use this and all future MCP servers in this project
+  ❯ 3. Continue without using this MCP server
+    4. Back to the server list
+
+  Tools, prompts and resources are listed once the server is connected.
+
+  Enter to select · Esc to go back

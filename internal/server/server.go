@@ -43,6 +43,15 @@ func New(app *application.Services, cfg *config.Config) *Server {
 	return s
 }
 
+// transports lists the transports this daemon serves
+// (runtime.capabilities): "http" and "ws" only when http.enabled is set.
+func (s *Server) transports() []string {
+	if s.cfg != nil && s.cfg.HTTP.Enabled {
+		return []string{"unix", "http", "ws"}
+	}
+	return []string{"unix"}
+}
+
 // Hub exposes the connection hub.
 func (s *Server) Hub() *Hub { return s.hub }
 

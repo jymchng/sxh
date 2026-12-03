@@ -1,0 +1,12 @@
+────────────────────────────────────────
+  Release notes
+
+  Unreleased
+
+  Added
+  - The terminal client sxh: sessions,
+    model picker, settings and themes.
+  - `/doctor` checks the daemon
+  ↓ 14 more
+
+  Esc to close

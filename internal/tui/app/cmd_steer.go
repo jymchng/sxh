@@ -61,7 +61,7 @@ func (m *Model) unqueueNewest() tea.Cmd {
 		m.toasts.Show("removed from the queue: "+firstLine(text), m.now, 4*time.Second)
 		return nil
 	}
-	qs := m.s.QueuedTurns()
+	qs := m.s.QueuedUserTurns()
 	if len(qs) == 0 {
 		m.toasts.Show("nothing is queued", m.now, 3*time.Second)
 		return nil

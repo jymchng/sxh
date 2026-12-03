@@ -14,7 +14,7 @@ type Session struct {
 	items     []*Item // ordered by Seq; stubs without Seq at the end
 	itemIndex map[string]*Item
 	turns     map[string]*Turn
-	turnOrder []string
+	turnOrder []*Turn // creation order; the pointers are the map values
 	approvals map[string]*Approval
 	apprOrder []string
 	workers   map[string]*Worker
@@ -142,11 +142,7 @@ func (s *Session) Turn(id string) *Turn { return s.turns[id] }
 
 // Turns returns turns in creation order.
 func (s *Session) Turns() []*Turn {
-	out := make([]*Turn, 0, len(s.turnOrder))
-	for _, id := range s.turnOrder {
-		out = append(out, s.turns[id])
-	}
-	return out
+	return append([]*Turn(nil), s.turnOrder...)
 }
 
 // ActiveTurn returns the running (or approval-blocked) turn, if any.
@@ -157,8 +153,7 @@ func (s *Session) ActiveTurn() *Turn {
 		}
 	}
 	for i := len(s.turnOrder) - 1; i >= 0; i-- {
-		t := s.turns[s.turnOrder[i]]
-		if t.Status == TurnRunning || t.Status == TurnWaitingForApproval || t.Status == TurnWaitingForInput {
+		if t := s.turnOrder[i]; t.Status == TurnRunning || t.Status == TurnWaitingForApproval || t.Status == TurnWaitingForInput {
 			return t
 		}
 	}
@@ -168,8 +163,8 @@ func (s *Session) ActiveTurn() *Turn {
 // QueuedTurns returns daemon-queued turns by queue position.
 func (s *Session) QueuedTurns() []*Turn {
 	var out []*Turn
-	for _, id := range s.turnOrder {
-		if t := s.turns[id]; t.Status == TurnQueued {
+	for _, t := range s.turnOrder {
+		if t.Status == TurnQueued {
 			out = append(out, t)
 		}
 	}
@@ -179,6 +174,21 @@ func (s *Session) QueuedTurns() []*Turn {
 		}
 		return out[i].CreatedAt.Before(out[j].CreatedAt)
 	})
+	return out
+}
+
+// QueuedUserTurns returns the daemon-queued turns the user submitted, by
+// queue position. Inputs the daemon enqueued itself (a subagent's
+// completion notice, monitor and process notices, wakeups, messages) wait
+// in the same queue but are not the user's queued prompts: they are never
+// listed, edited, removed or sent now from the composer.
+func (s *Session) QueuedUserTurns() []*Turn {
+	var out []*Turn
+	for _, t := range s.QueuedTurns() {
+		if t.FromUser() {
+			out = append(out, t)
+		}
+	}
 	return out
 }
 
@@ -285,15 +295,23 @@ func (s *Session) putTurn(t *Turn) *Turn {
 	}
 	t.Rev = s.nextRev()
 	s.turns[t.ID] = t
-	s.turnOrder = append(s.turnOrder, t.ID)
-	sort.SliceStable(s.turnOrder, func(i, j int) bool {
-		a, b := s.turns[s.turnOrder[i]], s.turns[s.turnOrder[j]]
-		if a.CreatedAt.IsZero() || b.CreatedAt.IsZero() {
-			return false
-		}
-		return a.CreatedAt.Before(b.CreatedAt)
-	})
+	s.turnOrder = append(s.turnOrder, t)
+	if n := len(s.turnOrder); n > 1 && turnBefore(t, s.turnOrder[n-2]) {
+		// Out of order: re-sort. Turns arriving in creation order (a
+		// snapshot load, live turns) skip this, so loading n turns is
+		// O(n), not O(n² log n).
+		sort.SliceStable(s.turnOrder, func(i, j int) bool { return turnBefore(s.turnOrder[i], s.turnOrder[j]) })
+	}
 	return t
+}
+
+// turnBefore orders turns by creation time; a turn without one keeps its
+// place.
+func turnBefore(a, b *Turn) bool {
+	if a.CreatedAt.IsZero() || b.CreatedAt.IsZero() {
+		return false
+	}
+	return a.CreatedAt.Before(b.CreatedAt)
 }
 
 // ensureTurn returns the turn, creating a stub when the event names a

@@ -1,11 +1,11 @@
+▄▀▀▀ ▀▄ ▄▀ █     sxh v0.1.0 · sxh-daemon v0.1.0
+ ▀▀▄   █   █▀▀▄  ~/src/calc
+▀▀▀  ▄▀ ▀▄ ▀  ▀
+
 
 ❯ add a mod() function to calc.py next to div(), then run the tests
 
-● Read(calc.py)
-  ⎿  def add(a, b):
-         return a + b
-
-     … +2 lines (ctrl+o to expand)
+  Read 1 file (ctrl+o to expand)
 
 ● Bash(python -m pytest -q --cov=calc --cov-report=term-missing tests/)
   ⎿  Waiting for approval…

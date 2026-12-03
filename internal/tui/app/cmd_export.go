@@ -1,0 +1,284 @@
+package app
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+
+	"github.com/sxh-io/sxh/internal/tui/commands"
+	"github.com/sxh-io/sxh/internal/tui/daemonlink"
+	"github.com/sxh-io/sxh/internal/tui/dialogs"
+	"github.com/sxh-io/sxh/internal/tui/dialogs/kit"
+	"github.com/sxh-io/sxh/internal/tui/state"
+	"github.com/sxh-io/sxh/internal/tui/term"
+	"github.com/sxh-io/sxh/internal/tui/theme"
+)
+
+// /export [file] (CMD-20, SESS-18) and /copy [N] (CMD-21, TERM-07).
+// /export asks sxh-daemon for the conversation (session.export) and writes it
+// to a local file or the clipboard. /copy copies the markdown source of
+// the last (or Nth-latest) reply, or one of its code blocks. The
+// clipboard is OSC 52 (through the terminal) plus a native tool
+// (wl-copy, xclip, pbcopy; the tmux buffer only inside tmux).
+
+// nativeCopy copies with a native tool; tests replace it.
+var nativeCopy = func(s string) error { return term.CopyNative(term.OSEnv, s) }
+
+func init() {
+	commands.Register(&commands.Command{
+		Name: "export", ArgHint: "[file]", Description: "Export the conversation to a file or the clipboard",
+		Gate: string(daemonlink.GateExport),
+		Run: func(h commands.Host, args string) tea.Cmd {
+			m := modelOf(h)
+			if m == nil {
+				return nil
+			}
+			if f := strings.TrimSpace(args); f != "" {
+				return m.exportTo(f)
+			}
+			return m.exportMenu()
+		},
+	})
+	commands.Register(&commands.Command{
+		Name: "copy", ArgHint: "[N]", Description: "Copy the last reply (or the Nth-latest) to the clipboard",
+		Run: func(h commands.Host, args string) tea.Cmd {
+			m := modelOf(h)
+			if m == nil {
+				return nil
+			}
+			return m.copyReply(strings.TrimSpace(args))
+		},
+	})
+	RegisterMsgHandler(func(msg tea.Msg) MsgHandler {
+		if _, ok := msg.(exportCopiedMsg); ok {
+			return func(m *Model, msg tea.Msg) tea.Cmd {
+				c := msg.(exportCopiedMsg)
+				switch {
+				case c.err == nil:
+					m.toast(c.what+" copied to clipboard", 4*time.Second)
+				case errors.Is(c.err, term.ErrNoClipboardTool):
+					m.toast(c.what+" sent to the terminal clipboard (OSC 52) · if nothing was copied, your terminal does not support it", 6*time.Second)
+				default:
+					m.toast("Copy failed: "+c.err.Error(), 6*time.Second)
+				}
+				return nil
+			}
+		}
+		return nil
+	})
+}
+
+// exportCopiedMsg reports the native copy result.
+type exportCopiedMsg struct {
+	what string
+	err  error
+}
+
+// copyText puts text on the clipboard: OSC 52 through the terminal and a
+// native tool off the Update loop.
+func copyText(text, what string) tea.Cmd {
+	return tea.Batch(tea.SetClipboard(text), func() tea.Msg {
+		return exportCopiedMsg{what: what, err: nativeCopy(text)}
+	})
+}
+
+// exportFormat picks the export format from a file name.
+func exportFormat(name string) string {
+	switch strings.ToLower(filepath.Ext(name)) {
+	case ".md", ".markdown":
+		return "markdown"
+	case ".jsonl", ".ndjson":
+		return "jsonl"
+	}
+	return "text"
+}
+
+var slugRe = regexp.MustCompile(`[^a-z0-9]+`)
+
+// defaultExportName is <date>-<session name>.txt.
+func (m *Model) defaultExportName() string {
+	slug := strings.Trim(slugRe.ReplaceAllString(strings.ToLower(m.s.Info().Name), "-"), "-")
+	if slug == "" {
+		slug = "conversation"
+	}
+	if len(slug) > 40 {
+		slug = strings.Trim(slug[:40], "-")
+	}
+	return m.now.Format("2006-01-02") + "-" + slug + ".txt"
+}
+
+func (m *Model) exportMenu() tea.Cmd {
+	opts := []dialogs.Option{
+		{Label: "Copy to clipboard", Value: "clipboard"},
+		{Label: "Save to file", Value: "file"},
+		{Label: "Cancel", Value: "cancel"},
+	}
+	return m.Push(&kit.Menu{
+		PaneID: "export", Heading: "Export conversation",
+		Subtitle: []string{"  " + kit.Dim(m.env(), "Plain text of the visible conversation (rewound messages are left out).")},
+		Sel:      dialogs.NewSelect(opts),
+		Choose: func(o dialogs.Option) tea.Cmd {
+			switch o.Value {
+			case "clipboard":
+				return tea.Batch(dialogs.Close("export", ""), m.exportClipboard())
+			case "file":
+				return tea.Batch(dialogs.Close("export", ""), m.Push(&kit.Input{
+					InputID: "export-file", Heading: "Save conversation", Label: "File: ", Field: m.defaultExportName(),
+					Help:   []string{"  " + kit.Dim(m.env(), ".md saves Markdown, .jsonl one item per line, anything else plain text.")},
+					Hint:   "Enter to save · Esc to cancel",
+					Submit: func(v string) tea.Cmd { return m.exportTo(v) },
+				}))
+			}
+			return dialogs.Close("export", "Export cancelled")
+		},
+		Cancel: func() tea.Cmd { return dialogs.Close("export", "Export cancelled") },
+	})
+}
+
+type exportResult struct {
+	Format  string `json:"format"`
+	Content string `json:"content"`
+	Items   int    `json:"items"`
+}
+
+func (m *Model) export(format string, then func(m *Model, r exportResult) tea.Cmd) tea.Cmd {
+	return call(m, "session.export", map[string]any{"session_id": m.sid(), "format": format}, func(m *Model, r exportResult, err error) tea.Cmd {
+		if err != nil {
+			return m.failed("export", err)
+		}
+		return then(m, r)
+	})
+}
+
+func (m *Model) exportClipboard() tea.Cmd {
+	return m.export("text", func(m *Model, r exportResult) tea.Cmd {
+		return copyText(r.Content, "Conversation")
+	})
+}
+
+// exportTo writes the export to a local file (relative to the
+// workspace). The file is written by this client, not by sxh-daemon.
+func (m *Model) exportTo(name string) tea.Cmd {
+	path := name
+	if strings.HasPrefix(path, "~/") && m.o.Term.Home != "" {
+		path = filepath.Join(m.o.Term.Home, path[2:])
+	}
+	if !filepath.IsAbs(path) {
+		base := m.o.Workspace
+		if base == "" {
+			base = m.s.Info().WorkspacePath
+		}
+		path = filepath.Join(base, path)
+	}
+	return m.export(exportFormat(path), func(m *Model, r exportResult) tea.Cmd {
+		content := r.Content
+		return func() tea.Msg {
+			err := os.WriteFile(path, []byte(content), 0o644)
+			return later(func(m *Model) tea.Cmd {
+				if err != nil {
+					return m.failed("export", err)
+				}
+				return m.Push(kit.NewNotice("notice", theme.Text,
+					fmt.Sprintf("Conversation exported to: %s (%d items, %s)", term.HomeRel(path, m.o.Term.Home), r.Items, r.Format)))
+			})
+		}
+	})
+}
+
+// assistantReplies lists the assistant messages, newest first.
+func assistantReplies(s *state.Session) []*state.Item {
+	var out []*state.Item
+	items := s.Items()
+	for i := len(items) - 1; i >= 0; i-- {
+		if items[i].Type == state.ItemAssistant && strings.TrimSpace(items[i].Text()) != "" {
+			out = append(out, items[i])
+		}
+	}
+	return out
+}
+
+// codeBlock is a fenced block of a reply.
+type codeBlock struct {
+	lang string
+	body string
+}
+
+var fenceRe = regexp.MustCompile("(?m)^\\s*(```+|~~~+)\\s*([\\w+.-]*)[^\\n]*\\n")
+
+// codeBlocks extracts fenced code blocks from markdown.
+func codeBlocks(md string) []codeBlock {
+	var out []codeBlock
+	rest := md
+	for {
+		loc := fenceRe.FindStringSubmatchIndex(rest)
+		if loc == nil {
+			return out
+		}
+		fence := rest[loc[2]:loc[3]]
+		lang := rest[loc[4]:loc[5]]
+		after := rest[loc[1]:]
+		endRe := regexp.MustCompile("(?m)^\\s*" + regexp.QuoteMeta(fence) + "\\s*$")
+		end := endRe.FindStringIndex(after)
+		if end == nil {
+			out = append(out, codeBlock{lang, strings.TrimRight(after, "\n")})
+			return out
+		}
+		out = append(out, codeBlock{lang, strings.TrimRight(after[:end[0]], "\n")})
+		rest = after[end[1]:]
+	}
+}
+
+// copyReply copies the Nth-latest reply; with code blocks it asks which
+// part to copy.
+func (m *Model) copyReply(arg string) tea.Cmd {
+	n := 1
+	if arg != "" {
+		v, err := strconv.Atoi(arg)
+		if err != nil || v < 1 {
+			m.toast("Usage: /copy [N] · N counts replies back from the latest (1 = latest)", 5*time.Second)
+			return nil
+		}
+		n = v
+	}
+	replies := assistantReplies(m.s)
+	if len(replies) == 0 {
+		m.toast("No reply to copy yet", 4*time.Second)
+		return nil
+	}
+	if n > len(replies) {
+		m.toast(fmt.Sprintf("Only %d repl%s in this session", len(replies), map[bool]string{true: "y", false: "ies"}[len(replies) == 1]), 5*time.Second)
+		return nil
+	}
+	text := replies[n-1].Text()
+	blocks := codeBlocks(text)
+	if len(blocks) == 0 {
+		return copyText(text, "Reply")
+	}
+	opts := []dialogs.Option{{Label: "Full response", Value: "all", Detail: kit.Plural(strings.Count(text, "\n")+1, "line")}}
+	for i, b := range blocks {
+		label := fmt.Sprintf("Code block %d", i+1)
+		detail := kit.Plural(strings.Count(b.body, "\n")+1, "line")
+		if b.lang != "" {
+			detail = kit.Clean(b.lang) + " · " + detail
+		}
+		opts = append(opts, dialogs.Option{Label: label, Value: strconv.Itoa(i), Detail: detail})
+	}
+	return m.Push(&kit.Menu{
+		PaneID: "copy", Heading: "Copy to clipboard", Sel: dialogs.NewSelect(opts),
+		Subtitle: []string{"  " + kit.Dim(m.env(), "This reply has code blocks. What should be copied?")},
+		Choose: func(o dialogs.Option) tea.Cmd {
+			if o.Value == "all" {
+				return tea.Batch(dialogs.Close("copy", ""), copyText(text, "Reply"))
+			}
+			i, _ := strconv.Atoi(o.Value)
+			return tea.Batch(dialogs.Close("copy", ""), copyText(blocks[i].body, fmt.Sprintf("Code block %d", i+1)))
+		},
+	})
+}

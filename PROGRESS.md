@@ -4,6 +4,61 @@ Running log of the sxh-tui build (Claude Code parity terminal client for sxh).
 Newest entry first. Plan and ownership: `docs/tui/plan.md`. Requirement status:
 `docs/tui/traceability.md`. Working rules: `AGENTS.md` / `CLAUDE.md`.
 
+## 2026-12-03 08:50
+
+**Landed on main (pushed, `5cb4a78`):**
+- TUI-4: `/model`, the `/effort` slider, `/usage`, `/context`, `/status` with CC names, `/config`, `/rewind`, `/resume` picker, `/export`, status line, `ultrathink` → xhigh, `-w`/`--effort`/`--add-dir`. An accidentally committed binary was filtered out of the merged copy; `.gitignore` now covers root binaries.
+- Softer user band (252 on 236); the sticky header is drawn on the band (owner).
+- COMP-Q: queued-message keys at CC parity; system notices are no longer queued prompts.
+- SHELL-1 phase B: bubblewrap sandbox for `execute_shell`, `sandbox.status`, `dangerouslyDisableSandbox`. The macOS backend is untested.
+- Traceability audit: 41 rows gained statuses; CMD-04 is done.
+- Side-by-side research (48 differences, 10 bugs).
+- `craft-exchange.md`: dedupe with craft. Craft replied (its `docs/research/sxh-exchange.md`); sxh's RUNDIR-1 is the reference for the daemon-dir study.
+
+**Parity:** 426 rows: 190 done, 153 partial, 33 gap, 29 planned, 21 n.a. All 80 P0 rows are started.
+
+**Checks:** short and `make tui-e2e` pass. Known load flakes (load average around 60): `TestE1SchedulePauseUpdateDelete` (PART-D fixes it), harness tmux timeouts.
+
+**In flight:**
+- Owner asked to work harder on partial rows. New streams, each with a row list:
+  - PART-X: EXT, MEM, MSG (33 rows);
+  - PART-R: REND, TERM, A11Y (23);
+  - PART-D: daemon-side SESS, ARCH, STANCE, CFG, PERM, BG, AGENT (42), plus bugs (`sxhd` ignores `SXH_CONFIG`, SQLITE_BUSY, the schedule flake, subagent polling).
+  - PART-C: CMD, COMP, KEY, LAUNCH, HEAD (42) and the side-by-side bugs start after REL-1 merges.
+  - TUI-5 takes the 13 HUB rows after agent-panel parity.
+- REL-1: merging current `main` (many `cmd/` rename conflicts), then merges into `main`.
+- CFG-1: profiles (daemon side) done; redacting env values in `session.get`. Phase B (CLI and TUI) follows REL-1.
+- RUNDIR-1: CC runtime and socket directory study and implementation.
+
+**Blocked on the owner:** creating the private research repo (the permission classifier refused it). The command is in the chat.
+
+## 2026-12-03 07:15
+
+**Landed on main (pushed, `d4ec721`):**
+- Integration merge `5049c93`: TUI-6 (transcript rendering, motion, focus view), SEC-2 (socket 0600, dirs 0700, db 0600, `transports` capability), CFG-1 phase A (layered settings managed > local > project > user, CC rule syntax, `settings.*`, hot reload).
+- `afd82bb`: `transcript.fitPrefix` skips whole escape sequences. Styled override lines were cut about 20 columns early after TUI-5 and TUI-6 met. The TUI-5 goldens gained only TUI-6's closing row.
+- `06c4d90`: hub cursor stays on the input when a hint shows; `x` on the attached session never arms an archive.
+- `aa143b4`: SHELL-1 phase A, the daemon's user shell (snapshot, persistent cwd, per-call timeout, description, launch environment, large output saved to a file).
+- `053d11b`: flaky `TestShellLargeOutputGoesToAFile` fixed (stdout and stderr ordering).
+- `07af774`: `/usage` research (`docs/cc-parity/research/usage.md`). 11 rows refined, 7 new (SESS-23..27, HEAD-22, EXT-24); 423 requirements. `scripts/req-counts.py` recomputes the §3 counts.
+- `263fc8c`: live Claude Code agent-panel run, owner-requested (`research/agents-panel-live.md`, captures); AGENT-07/08 refined, now partial.
+- `d4ec721`: bypass always in the Shift+Tab cycle (owner decision, D5). A refused bypass moves on to default.
+
+**Checks:** gofmt clean; vet, short suite and `make tui-e2e` exit 0; traceability fresh; counts verified.
+
+**sxh-test:** binaries rebuilt at `0.1.0-d4ec721`. The running daemon is the old build; restart it (`./sxh daemon stop`, then `./tui`).
+
+**In flight:**
+- TUI-5 (Opus): hub multi-line inputs, then agent-panel parity (panel stays in a child view, `main` row, focus stays after Enter).
+- COMP-Q: Up/Down with queued messages, plus system notices no longer shown as queued prompts. Restarted after an API error.
+- TUI-4: `/effort`, `/usage`, settings dialog, `/status` relabelled to CC's Status tab.
+- CFG-1: Profiles, daemon side. Profiles are an sxh feature on CC's `--settings` flag scope; CC has none.
+- SHELL-1 phase B: sandbox, Opus takeover after two Fable API errors.
+- Research: sxh in tmux compared with CC captures.
+- REL-1 (rename): merges last.
+
+**Decisions:** bypass always offered by Shift+Tab (owner). Profiles built as the flag-settings scope (`managed > flag > local > project > user`).
+
 ## 2026-12-03 03:55: SEC-1 and TUI-5 merged; connect fix; CFG-1 and SHELL-1 started
 
 **Landed on `main`** (`cf51e67`; gofmt, vet, the short suite and `make tui-e2e` pass; traceability is current):

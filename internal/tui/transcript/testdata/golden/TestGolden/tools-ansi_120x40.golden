@@ -1,4 +1,4 @@
-\e[48;5;237m❯ run the checks, then clean up                                                                                         \e[m
+\e[38;5;252;48;5;236m❯ run the checks, then clean up                                                                                         \e[m
 
 \e[38;5;114m●\e[m \e[1mBash\e[m(make test)
   \e[38;5;246m⎿\e[m  python3 calc.py
@@ -17,13 +17,13 @@
 
 \e[38;5;246m●\e[m \e[1mBash\e[m(make slow)
   \e[38;5;246m⎿\e[m  \e[38;5;246mRunning… (12s)\e[m
+     \e[38;5;246m… +2 lines\e[m
      tick 2
      tick 3
      tick 4
 
-\e[38;5;246m●\e[m \e[1mRead\e[m(calc.py)
-  \e[38;5;246m⎿\e[m  \e[38;5;246mWaiting…\e[m
-
+\e[38;5;246m●\e[m \e[38;5;231mReading 1 file…\e[m\e[38;5;246m (ctrl+o to expand)\e[m
+  \e[38;5;246m⎿\e[m  \e[38;5;246mcalc.py\e[m
 
 
 

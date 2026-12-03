@@ -32,11 +32,15 @@ type ShellRunner interface {
 type ShellRequest struct {
 	SessionID, TurnID, CallID string
 	Command                   string
-	Dir                       string
-	Env                       []string
-	Timeout                   time.Duration
-	MaxOutputBytes            int64
-	OnOutput                  func(stream string, p []byte)
+	// Argv, when set, runs the command (the shell wrapped it already);
+	// Description is the call's short summary (the process name).
+	Argv           []string
+	Description    string
+	Dir            string
+	Env            []string
+	Timeout        time.Duration
+	MaxOutputBytes int64
+	OnOutput       func(stream string, p []byte)
 }
 
 // BackgroundProcess identifies a managed process started or promoted by
@@ -57,23 +61,35 @@ func (t *executeShell) request(cc tools.CallContext, command string, opts execut
 	}
 }
 
-func (t *executeShell) runManaged(ctx context.Context, cc tools.CallContext, command string, opts execution.Options) (execution.Result, *BackgroundProcess, error) {
-	return t.cfg.Runner.RunShell(ctx, t.request(cc, command, opts))
-}
-
-func (t *executeShell) startBackground(ctx context.Context, cc tools.CallContext, command string) (tools.Result, error) {
+// startBackground starts the command as a managed process in the
+// session's current working directory. A background command does not
+// move that directory.
+func (t *executeShell) startBackground(ctx context.Context, cc tools.CallContext, a shellArgs) (tools.Result, error) {
 	if t.cfg.Runner == nil || cc.SessionID == "" {
 		return tools.Result{Output: "run_in_background is not available here: no process manager runs this session", IsError: true}, nil
 	}
-	bg, err := t.cfg.Runner.StartBackground(ctx, t.request(cc, command, execution.Options{
-		Dir: t.ws.Root(), Env: append([]string{}, t.cfg.ExtraEnv...),
-	}))
+	run, err := t.prepare(ctx, cc, a, false)
+	if err != nil {
+		return tools.Result{Output: "could not prepare the shell: " + err.Error(), IsError: true}, nil
+	}
+	req := t.request(cc, a.Command, execution.Options{Dir: run.Dir, Env: run.Env})
+	req.Argv, req.Description = run.Argv, a.Description
+	bg, err := t.cfg.Runner.StartBackground(ctx, req)
 	if err != nil {
 		return tools.Result{Output: "could not start the background process: " + err.Error(), IsError: true}, nil
 	}
+	data := map[string]any{"process_id": bg.ID, "pid": bg.PID, "backgrounded": true, "cwd": run.Dir}
+	if run.Sandboxed {
+		data["sandboxed"] = true
+	} else if run.SandboxNote != "" {
+		data["sandbox_note"] = run.SandboxNote
+	}
+	if a.Description != "" {
+		data["description"] = a.Description
+	}
 	return tools.Result{
 		Output: fmt.Sprintf("Started background process %s (pid %d). Its output goes to the process log: read it with process_output {\"process_id\":%q}, stop it with process_stop. You will get an automatic notice when it exits.", bg.ID, bg.PID, bg.ID),
-		Data:   map[string]any{"process_id": bg.ID, "pid": bg.PID, "backgrounded": true},
+		Data:   data,
 	}, nil
 }
 

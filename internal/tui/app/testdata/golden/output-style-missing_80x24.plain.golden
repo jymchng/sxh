@@ -1,0 +1,24 @@
+▄▀▀▀ ▀▄ ▄▀ █     sxh v0.1.0 · sxh-daemon v0.1.0
+ ▀▀▄   █   █▀▀▄  gpt-6-luna · gateway
+▀▀▀  ▄▀ ▀▄ ▀  ▀  ~/src/calc
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────
+  Output style
+  Changes how the assistant communicates · applies from the next turn
+
+  Built-in styles
+  ❯ default  The standard sxh voice
+
+  The configured style "terse" is missing (its file was removed), so no style
+  is applied. Choose another one, or default to clear it.
+
+  Enter to select · Esc to cancel

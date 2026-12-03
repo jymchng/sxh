@@ -1,0 +1,574 @@
+// Package resume is the session picker (/resume, `sxh -r` without an
+// id; design §2.4.5, captures tui/29 and tui/52, requirements SESS-03,
+// CMD-04, CMD-19, LAUNCH-02): a search box, the sessions of this
+// workspace (or all, or worktrees) with age, branch, size and state, a
+// preview of the highlighted session, and Ctrl+R to rename it. Enter
+// returns an Open intent; the app attaches.
+package resume
+
+import (
+	"path/filepath"
+	"sort"
+	"strconv"
+	"strings"
+
+	tea "charm.land/bubbletea/v2"
+
+	"github.com/sxh-io/sxh/internal/tui/dialogs"
+	"github.com/sxh-io/sxh/internal/tui/dialogs/kit"
+	"github.com/sxh-io/sxh/internal/tui/keymap"
+	"github.com/sxh-io/sxh/internal/tui/state"
+	"github.com/sxh-io/sxh/internal/tui/term"
+	"github.com/sxh-io/sxh/internal/tui/theme"
+)
+
+// ID is the dialog id.
+const ID = "resume"
+
+// Key context and actions of the picker (the search box has focus, so
+// letters type; j/k do not move).
+const (
+	Context       keymap.Context = "resume"
+	ActRename     keymap.Action  = "resume:rename"
+	ActAll        keymap.Action  = "resume:all"
+	ActWorktrees  keymap.Action  = "resume:worktrees"
+	ActBranch     keymap.Action  = "resume:branch"
+	ActPreview    keymap.Action  = "resume:preview"
+	ActRenameDesc                = "Rename the highlighted session"
+)
+
+func init() {
+	keymap.RegisterContext(Context, keymap.Global)
+	for _, b := range []struct {
+		keys string
+		a    keymap.Action
+		desc string
+	}{
+		{"up", keymap.SelectPrev, ""}, {"ctrl+p", keymap.SelectPrev, ""},
+		{"down", keymap.SelectNext, ""}, {"ctrl+n", keymap.SelectNext, ""},
+		{"enter", keymap.SelectAccept, ""}, {"esc", keymap.SelectCancel, ""},
+		{"ctrl+r", ActRename, ActRenameDesc},
+		{"ctrl+a", ActAll, "Show sessions of every workspace"},
+		{"ctrl+w", ActWorktrees, "Show worktree sessions of this repository"},
+		{"ctrl+b", ActBranch, "Show only sessions on the current branch"},
+		{"space", ActPreview, "Preview the highlighted session"},
+	} {
+		if b.desc != "" {
+			keymap.RegisterAction(keymap.ActionInfo{Name: b.a, Description: b.desc})
+		}
+		keymap.RegisterBinding(keymap.Binding{Context: Context, Keys: b.keys, Action: b.a})
+	}
+}
+
+// Session is one session.list row with the optional facts newer daemons
+// add (branch, size, attached clients); absent facts are not shown.
+type Session struct {
+	state.SessionInfo
+	Kind            string `json:"kind,omitempty"`
+	ParentSessionID string `json:"parent_session_id,omitempty"`
+	Branch          string `json:"branch,omitempty"`
+	GitBranch       string `json:"git_branch,omitempty"`
+	SizeBytes       *int64 `json:"size_bytes,omitempty"`
+	Clients         *int   `json:"attached_clients,omitempty"`
+	Preview         string `json:"preview,omitempty"`
+}
+
+// BranchName returns the git branch the daemon reports for the session.
+func (s Session) BranchName() string {
+	switch {
+	case s.Branch != "":
+		return s.Branch
+	case s.GitBranch != "":
+		return s.GitBranch
+	}
+	return s.Metadata["worktree_branch"]
+}
+
+// Intents.
+type (
+	// Open asks the app to attach to a session.
+	Open struct{ ID string }
+	// Rename asks the app to rename a session (session.update).
+	Rename struct{ ID, Name string }
+	// PreviewReq asks the app for a session's recent messages.
+	PreviewReq struct{ ID string }
+)
+
+// Filter is the list scope.
+type Filter int
+
+const (
+	FilterWorkspace Filter = iota
+	FilterAll
+	FilterWorktrees
+)
+
+// Options configure the picker.
+type Options struct {
+	Workspace string // this workspace (default filter)
+	Current   string // the attached session (marked, not openable)
+	Home      string // for ~ in workspace headings
+	Query     string // initial search (`-r <name>` with several matches)
+	Branch    string // current branch (Ctrl+B), "" when unknown
+	// Standalone pickers (sxh -r) say "Esc to exit".
+	Standalone bool
+}
+
+// Picker is the session picker pane.
+type Picker struct {
+	o        Options
+	all      []Session
+	search   kit.SearchBox
+	filter   Filter
+	branch   bool
+	cur      int
+	offset   int
+	renaming string // session id being renamed ("" = none)
+	field    string
+	preview  bool
+	prevID   string
+	prevText []string
+	prevErr  string
+	notice   string
+}
+
+// New builds the picker over session.list results.
+func New(list []Session, o Options) *Picker {
+	p := &Picker{o: o, all: list}
+	p.search.Query = o.Query
+	sort.SliceStable(p.all, func(i, j int) bool { return p.all[i].UpdatedAt.After(p.all[j].UpdatedAt) })
+	if len(p.visible()) == 0 && len(list) > 0 && o.Query == "" {
+		p.filter = FilterAll // nothing here: show every workspace
+	}
+	return p
+}
+
+func sameDir(a, b string) bool {
+	return a != "" && b != "" && filepath.Clean(a) == filepath.Clean(b)
+}
+
+func (p *Picker) visible() []Session {
+	var out []Session
+	for _, s := range p.all {
+		if strings.EqualFold(s.Status, "ARCHIVED") || strings.EqualFold(s.Status, "DELETED") || s.Kind == "subagent" {
+			continue
+		}
+		switch p.filter {
+		case FilterWorkspace:
+			if !sameDir(s.WorkspacePath, p.o.Workspace) {
+				continue
+			}
+		case FilterWorktrees:
+			if s.Metadata["worktree_path"] == "" || (s.Metadata["worktree_repo"] != "" && !sameDir(s.Metadata["worktree_repo"], p.o.Workspace)) {
+				continue
+			}
+		}
+		if p.branch && p.o.Branch != "" && s.BranchName() != p.o.Branch {
+			continue
+		}
+		if q := p.search.Query; q != "" && !kit.Match(q, s.Name+" "+s.ID+" "+s.WorkspacePath+" "+s.BranchName()+" "+s.Preview) {
+			continue
+		}
+		out = append(out, s)
+	}
+	return out
+}
+
+func (p *Picker) focused() (Session, bool) {
+	v := p.visible()
+	if p.cur < 0 || p.cur >= len(v) {
+		return Session{}, false
+	}
+	return v[p.cur], true
+}
+
+func (p *Picker) clamp() {
+	n := len(p.visible())
+	p.cur = min(max(p.cur, 0), max(n-1, 0))
+}
+
+func (p *Picker) ID() string                   { return ID }
+func (p *Picker) Placement() dialogs.Placement { return dialogs.Pane }
+func (p *Picker) Modal() bool                  { return true }
+func (p *Picker) Contexts() []keymap.Context   { return []keymap.Context{Context} }
+
+func (p *Picker) HandleAction(env dialogs.Env, a keymap.Action, key string) (bool, tea.Cmd) {
+	if p.renaming != "" {
+		switch a {
+		case keymap.SelectAccept:
+			id, name := p.renaming, strings.TrimSpace(p.field)
+			p.renaming = ""
+			if name == "" {
+				return true, nil
+			}
+			return true, func() tea.Msg { return Rename{ID: id, Name: name} }
+		case keymap.SelectCancel, keymap.AppEscape:
+			p.renaming = ""
+			return true, nil
+		}
+		return false, nil // text goes to the field
+	}
+	switch a {
+	case keymap.SelectPrev:
+		p.cur = max(p.cur-1, 0)
+		p.refreshPreview()
+	case keymap.SelectNext:
+		p.cur = min(p.cur+1, max(len(p.visible())-1, 0))
+		p.refreshPreview()
+	case keymap.SelectAccept:
+		s, ok := p.focused()
+		if !ok {
+			return true, nil
+		}
+		if s.ID == p.o.Current {
+			return true, dialogs.Close(ID, "Already in this session")
+		}
+		return true, tea.Batch(dialogs.Close(ID, ""), func() tea.Msg { return Open{ID: s.ID} })
+	case keymap.SelectCancel, keymap.AppEscape:
+		return true, dialogs.Close(ID, "Resume cancelled")
+	case ActAll:
+		p.setFilter(FilterAll, FilterWorkspace)
+	case ActWorktrees:
+		p.setFilter(FilterWorktrees, FilterWorkspace)
+	case ActBranch:
+		if p.o.Branch == "" {
+			p.notice = "the current branch is not known"
+			return true, nil
+		}
+		p.branch = !p.branch
+		p.cur, p.offset = 0, 0
+	case ActRename:
+		if s, ok := p.focused(); ok {
+			p.renaming, p.field = s.ID, s.Name
+		}
+	case ActPreview:
+		p.preview = !p.preview
+		if p.preview {
+			return true, p.refreshPreview()
+		}
+	default:
+		return false, nil
+	}
+	return true, nil
+}
+
+func (p *Picker) setFilter(f, otherwise Filter) {
+	if p.filter == f {
+		p.filter = otherwise
+	} else {
+		p.filter = f
+	}
+	p.cur, p.offset = 0, 0
+	p.refreshPreview()
+}
+
+// refreshPreview asks for the focused session's preview when it is shown.
+func (p *Picker) refreshPreview() tea.Cmd {
+	if !p.preview {
+		return nil
+	}
+	s, ok := p.focused()
+	if !ok || s.ID == p.prevID {
+		return nil
+	}
+	p.prevID, p.prevText, p.prevErr = s.ID, nil, ""
+	return func() tea.Msg { return PreviewReq{ID: s.ID} }
+}
+
+func (p *Picker) HandleKey(env dialogs.Env, msg tea.KeyPressMsg) (bool, tea.Cmd) {
+	if p.renaming != "" {
+		switch {
+		case msg.Code == tea.KeyBackspace:
+			if r := []rune(p.field); len(r) > 0 {
+				p.field = string(r[:len(r)-1])
+			}
+		case msg.Code == tea.KeySpace:
+			p.field += " "
+		case msg.Text != "" && msg.Mod&(tea.ModCtrl|tea.ModAlt) == 0:
+			p.field += term.Sanitize(msg.Text, term.Inline)
+		}
+		return true, nil
+	}
+	if p.search.HandleKey(msg) {
+		p.cur, p.offset = 0, 0
+		return true, p.refreshPreview()
+	}
+	return true, nil
+}
+
+// Paste types into the search box or the rename field.
+func (p *Picker) Paste(text string) bool {
+	text = term.Sanitize(strings.ReplaceAll(text, "\n", " "), term.Inline)
+	if p.renaming != "" {
+		p.field += text
+	} else {
+		p.search.Type(text)
+		p.cur, p.offset = 0, 0
+	}
+	return true
+}
+
+func (p *Picker) Sync(env dialogs.Env, ch state.Change) tea.Cmd { return nil }
+
+// Renamed updates a row after the daemon accepted a rename.
+func (p *Picker) Renamed(id, name string) {
+	for i := range p.all {
+		if p.all[i].ID == id {
+			p.all[i].Name = name
+		}
+	}
+}
+
+// SetPreview stores the preview of a session (lines of recent messages).
+func (p *Picker) SetPreview(id string, lines []string, err error) {
+	if id != p.prevID {
+		return
+	}
+	p.prevText = lines
+	if err != nil {
+		p.prevErr = err.Error()
+	}
+}
+
+// Notice shows a one-line message under the list (e.g. a failed rename).
+func (p *Picker) Notice(text string) { p.notice = text }
+
+func (p *Picker) heading(env dialogs.Env) string {
+	switch p.filter {
+	case FilterAll:
+		return "All workspaces"
+	case FilterWorktrees:
+		return "Worktrees of " + term.HomeRel(p.o.Workspace, p.o.Home)
+	}
+	h := term.HomeRel(p.o.Workspace, p.o.Home)
+	if p.branch {
+		h += " · " + p.o.Branch
+	}
+	return h
+}
+
+func (p *Picker) meta(env dialogs.Env, s Session) string {
+	var parts []string
+	if a := kit.Age(env.Now, s.UpdatedAt); a != "" {
+		parts = append(parts, a)
+	}
+	if b := s.BranchName(); b != "" {
+		parts = append(parts, kit.Clean(b))
+	}
+	if s.SizeBytes != nil {
+		parts = append(parts, kit.Bytes(*s.SizeBytes))
+	}
+	if st := statusWord(s); st != "" {
+		parts = append(parts, st)
+	}
+	if s.Clients != nil && *s.Clients > 0 {
+		if *s.Clients == 1 {
+			parts = append(parts, "1 client attached")
+		} else {
+			parts = append(parts, strconv.Itoa(*s.Clients)+" clients attached")
+		}
+	}
+	if s.Kind == "fork" {
+		parts = append(parts, "fork")
+	}
+	if p.filter != FilterWorkspace && !sameDir(s.WorkspacePath, p.o.Workspace) {
+		parts = append(parts, term.HomeRel(s.WorkspacePath, p.o.Home))
+	}
+	if s.ID == p.o.Current {
+		parts = append(parts, "current")
+	}
+	return strings.Join(parts, " · ")
+}
+
+func statusWord(s Session) string {
+	if s.CurrentTurnID != "" {
+		return "running"
+	}
+	switch strings.ToUpper(s.Status) {
+	case "", "ACTIVE", "IDLE":
+		return ""
+	case "PAUSED":
+		return "paused"
+	case "COMPLETED":
+		return "completed"
+	case "FAILED":
+		return "failed"
+	}
+	return strings.ToLower(s.Status)
+}
+
+func (p *Picker) title(s Session) string {
+	if s.Name != "" {
+		return kit.Clean(s.Name)
+	}
+	if s.Preview != "" {
+		return kit.FirstLine(s.Preview)
+	}
+	id := s.ID
+	if len(id) > 12 {
+		id = id[:12]
+	}
+	return "(unnamed) " + id
+}
+
+func (p *Picker) hint() string {
+	if p.renaming != "" {
+		return "Enter to save · Esc to cancel"
+	}
+	parts := []string{}
+	if p.filter == FilterAll {
+		parts = append(parts, "Ctrl+A to show this workspace")
+	} else {
+		parts = append(parts, "Ctrl+A to show all workspaces")
+	}
+	if p.o.Branch != "" {
+		parts = append(parts, "Ctrl+B to only show current branch")
+	}
+	parts = append(parts, "Ctrl+W for worktrees", "Space to preview", "Ctrl+R to rename", "Type to search", "Enter to resume")
+	if p.o.Standalone {
+		parts = append(parts, "Esc to exit")
+	} else {
+		parts = append(parts, "Esc to close")
+	}
+	return strings.Join(parts, " · ")
+}
+
+// shortHint is the hint of narrow terminals.
+func (p *Picker) shortHint() string {
+	if p.renaming != "" {
+		return "Enter to save · Esc to cancel"
+	}
+	return "Enter to resume · Esc · Ctrl+A all"
+}
+
+func (p *Picker) Height(env dialogs.Env, w int) int {
+	n := len(p.visible())
+	body := 1 + 3 + 2 + max(2*n, 1)
+	if p.preview {
+		body += 8
+	}
+	return dialogs.Frame{Hint: p.hint()}.Height(body) + len(term.Wrap(p.hint(), max(w-2, 10))) - 1
+}
+
+func (p *Picker) View(env dialogs.Env, w, h int) []string {
+	th, g := env.Theme, env.Glyphs
+	p.clamp()
+	head := []string{kit.Title(env, "Resume session")}
+	head = append(head, p.search.View(env, w, p.renaming == "")...)
+	head = append(head, "    "+kit.Dim(env, term.Truncate(p.heading(env), max(w-4, 4))), "")
+	hintLines := term.Wrap(p.hint(), max(w-2, 10))
+	if len(hintLines) > 2 || (h < 16 && len(hintLines) > 1) {
+		hintLines = term.Wrap(p.shortHint(), max(w-2, 10))
+	}
+	var tail []string
+	if p.notice != "" {
+		tail = append(tail, "  "+th.Render(theme.Warning, term.Truncate(p.notice, w-2)))
+	}
+	var prev []string
+	if p.preview {
+		prev = p.previewLines(env, w)
+	}
+	room := h - 1 - len(head) - len(tail) - len(prev) - 1 - len(hintLines)
+	vis := p.visible()
+	var body []string
+	if len(vis) == 0 {
+		empty := "No sessions in this workspace yet"
+		switch {
+		case p.search.Query != "":
+			empty = "No sessions match " + `"` + p.search.Query + `"`
+		case p.filter == FilterAll:
+			empty = "No sessions yet"
+		case p.filter == FilterWorktrees:
+			empty = "No worktree sessions for this repository"
+		}
+		body = append(body, "  "+empty)
+	} else {
+		per := 2
+		rows, more := len(vis), false
+		switch {
+		case len(vis)*per <= room:
+		case room >= 2+per:
+			rows, more = (room-2)/per, true
+		default:
+			rows = max(room/per, 1)
+		}
+		p.offset = kit.Window(len(vis), p.cur, p.offset, rows)
+		if p.offset > 0 && more {
+			body = append(body, kit.More(env, true, p.offset, 4))
+		}
+		end := min(p.offset+rows, len(vis))
+		for i := p.offset; i < end; i++ {
+			s := vis[i]
+			marker := "  "
+			title := p.title(s)
+			if s.ID == p.renaming {
+				title = "Rename: " + p.field + "▏"
+			}
+			title = term.Truncate(title, max(w-4, 4))
+			if i == p.cur {
+				marker = th.Render(theme.Suggestion, g.Prompt) + " "
+				title = th.Render(theme.Suggestion, title)
+			}
+			body = append(body, "  "+marker+title)
+			body = append(body, "    "+kit.Dim(env, term.Truncate(p.meta(env, s), max(w-4, 4))))
+		}
+		if rest := len(vis) - end; rest > 0 && more {
+			body = append(body, kit.More(env, false, rest, 4))
+		}
+	}
+	all := append(head, body...)
+	all = append(all, prev...)
+	all = append(all, tail...)
+	all = append(all, "")
+	for _, l := range hintLines {
+		all = append(all, "  "+kit.Dim(env, l))
+	}
+	return dialogs.Frame{RuleTok: theme.Rule, Margin: 2}.Render(env, all, w, h)
+}
+
+func (p *Picker) previewLines(env dialogs.Env, w int) []string {
+	out := []string{""}
+	s, ok := p.focused()
+	if !ok {
+		return nil
+	}
+	out = append(out, "  "+env.Theme.Render(theme.TextStrong, "Preview · "+term.Truncate(p.title(s), max(w-14, 4))))
+	switch {
+	case p.prevErr != "":
+		out = append(out, "  "+env.Theme.Render(theme.Error, term.Truncate("preview failed: "+p.prevErr, w-2)))
+	case p.prevText == nil:
+		out = append(out, "  "+kit.Dim(env, "Loading"+env.Glyphs.Ellipsis))
+	case len(p.prevText) == 0:
+		out = append(out, "  "+kit.Dim(env, "No messages yet"))
+	default:
+		for _, l := range p.prevText {
+			out = append(out, "  "+term.Truncate(l, max(w-2, 4)))
+		}
+	}
+	return out
+}
+
+// PreviewText formats recent conversation items for the preview: the
+// last few user prompts and assistant replies, one line each.
+func PreviewText(items []state.Item, g *term.GlyphSet, n int) []string {
+	var out []string
+	for i := len(items) - 1; i >= 0 && len(out) < n; i-- {
+		it := items[i]
+		var prefix string
+		switch it.Type {
+		case state.ItemUser:
+			prefix = g.Prompt + " "
+		case state.ItemAssistant:
+			prefix = g.Bullet + " "
+		default:
+			continue
+		}
+		if t := kit.FirstLine(it.Text()); t != "" {
+			out = append(out, prefix+t)
+		}
+	}
+	for i, j := 0, len(out)-1; i < j; i, j = i+1, j-1 {
+		out[i], out[j] = out[j], out[i]
+	}
+	return out
+}

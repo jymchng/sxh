@@ -75,6 +75,8 @@ type Config struct {
 	Monitors  Monitors  `json:"monitors"`
 	Schedules Schedules `json:"schedules"`
 	Goals     Goals     `json:"goals"`
+	// Sandbox confines the model's shell commands (config/sandbox.go).
+	Sandbox Sandbox `json:"sandbox"`
 }
 
 // Database configures the SQLite control-plane store.
@@ -137,6 +139,7 @@ type Workers struct {
 type Tools struct {
 	ShellTimeout   Duration `json:"shell_timeout"`
 	MaxOutputBytes int      `json:"max_output_bytes"`
+	ShellTools              // tools.shell*, see shell.go
 }
 
 // Artifacts configures the content-addressed artifact store.
@@ -191,7 +194,7 @@ func Default() Config {
 				"fake": {Type: "fake", Model: "sxh-fake-1", Timeout: Duration(60 * time.Second)},
 			},
 		},
-		Tools:       Tools{ShellTimeout: Duration(60 * time.Second), MaxOutputBytes: 1 << 20},
+		Tools:       Tools{ShellTimeout: Duration(DefaultShellTimeout), MaxOutputBytes: 1 << 20},
 		Permissions: Permissions{DefaultEffect: "allow", Rules: DefaultPermissionRules()},
 		Artifacts:   Artifacts{Dir: filepath.Join(dataDir, "artifacts"), MaxBytes: 64 << 20},
 		Log:         Log{Level: "info", Format: "json"},
@@ -262,6 +265,8 @@ func applyEnv(c *Config) {
 	envStr("SXH_PROVIDER_DEFAULT", &c.Providers.Default)
 	envDur("SXH_SHELL_TIMEOUT", &c.Tools.ShellTimeout)
 	envInt("SXH_MAX_OUTPUT_BYTES", &c.Tools.MaxOutputBytes)
+	applyShellEnv(c)
+	applySandboxEnv(c)
 	envStr("SXH_DEFAULT_EFFECT", &c.Permissions.DefaultEffect)
 	envStr("SXH_ARTIFACTS_DIR", &c.Artifacts.Dir)
 	envStr("SXH_LOG_LEVEL", &c.Log.Level)

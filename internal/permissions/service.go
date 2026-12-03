@@ -49,6 +49,11 @@ type Service struct {
 	// (critical-path checks).
 	defaultMode Mode
 	home        string
+	// settings is the settings-file layer (nil without the settings
+	// module).
+	settings SettingsSource
+	// sandbox is the command-sandbox hook (sandbox.go; nil without one).
+	sandbox SandboxFunc
 }
 
 // EventSink publishes durable and ephemeral events (satisfied by the

@@ -1,0 +1,40 @@
+▄▀▀▀ ▀▄ ▄▀ █     sxh v0.1.0 · sxh-daemon v0.1.0
+ ▀▀▄   █   █▀▀▄  gpt-6-luna · gateway
+▀▀▀  ▄▀ ▀▄ ▀  ▀  ~/src/calc
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  test
+
+  Status:    ✔ connected
+  Scope:     Project
+  Source:    /home/dev/src/calc/.mcp.json
+  Transport: stdio · ./tools/mcp --stdio
+  Server:    test-server 1.0
+  Approval:  approved
+
+  ❯ 1. Restart (reconnect now)
+    2. Disable
+    3. Back to the server list
+
+  Tools (2)
+    echo  Echo text
+    sum  Add numbers · read-only hint
+
+  Prompts (1)
+    /mcp__test__greet <who>  Greet someone
+
+  Resources (1)
+    @test:test://hello  hello · text/plain
+
+  Enter to select · Esc to go back

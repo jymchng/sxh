@@ -1,0 +1,19 @@
+package methods
+
+// Shell area methods (docs/protocol/shell.md).
+const (
+	// ShellStatus reports the shell commands run in, the shell snapshot,
+	// the timeouts and, for a session, its working directory and launch
+	// environment.
+	ShellStatus = "shell.status"
+	// ShellSnapshotRefresh captures the shell snapshot again.
+	ShellSnapshotRefresh = "shell.snapshot.refresh"
+	// SessionEnvSet replaces the session's launch environment (approver).
+	SessionEnvSet = "session.env.set"
+	// SandboxStatus reports the command sandbox: configuration,
+	// availability, dependencies, blocked hosts (docs/protocol/sandbox.md).
+	SandboxStatus = "sandbox.status"
+	// SessionCwdSet moves the working directory of the session's shell
+	// commands ("/cd").
+	SessionCwdSet = "session.cwd.set"
+)

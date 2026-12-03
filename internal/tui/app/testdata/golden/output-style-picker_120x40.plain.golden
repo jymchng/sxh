@@ -1,0 +1,40 @@
+▄▀▀▀ ▀▄ ▄▀ █     sxh v0.1.0 · sxh-daemon v0.1.0
+ ▀▀▄   █   █▀▀▄  gpt-6-luna · gateway
+▀▀▀  ▄▀ ▀▄ ▀  ▀  ~/src/calc
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  Output style
+  Changes how the assistant communicates · applies from the next turn
+
+  Built-in styles
+    default        The standard sxh voice
+  ❯ ✔ explanatory  current · Explains its choices while it works
+    learning       Asks you to write small pieces yourself
+
+  User styles
+    Terse          Short answers, no preamble
+
+  Project styles
+    Review Notes   Findings first
+
+  Problems
+    ⚠ 1 problem    files sxh-daemon could not load
+
+  Enter to select · Esc to cancel

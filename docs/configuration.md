@@ -19,16 +19,22 @@ daemon (autostart or `sxh daemon start`) it passes the resolved file and
 socket explicitly, so both sides agree. The daemon reads the file and the
 environment once, at start: run `sxh daemon stop` after changing them.
 
+This file configures the daemon itself. Session behaviour (permission
+rules per user, project and workspace, default mode and model,
+environment, hooks) is configured in the layered settings files:
+see [config.md](config.md). The `permissions` section below keeps
+working as the lowest ("system") layer under those files.
+
 ## Top level
 
 | Key | Env | Default | Meaning |
 |---|---|---|---|
-| `data_dir` | `SXH_DATA_DIR` | `~/.local/share/sxh` | state directory (db, socket, pid) |
+| `data_dir` | `SXH_DATA_DIR` | `~/.local/share/sxh` | state directory (db, socket, pid); created and kept at mode `0700` |
 | `shutdown_timeout` | `SXH_SHUTDOWN_TIMEOUT` | `20s` | graceful drain budget |
-| `database.path` | `SXH_DB_PATH` | `<data>/sxh.db` | SQLite file (WAL) |
+| `database.path` | `SXH_DB_PATH` | `<data>/sxh.db` | SQLite file (WAL), mode `0600` |
 | `database.busy_timeout` | `SXH_DB_BUSY_TIMEOUT` | `5s` | per-connection busy pragma |
 | `database.max_conns` | `SXH_DB_MAX_CONNS` | `8` | pool size |
-| `socket.path` | `SXH_SOCKET_PATH` | `<data>/sxh.sock` | Unix transport |
+| `socket.path` | `SXH_SOCKET_PATH` | `<data>/sxh.sock` | Unix transport, mode `0600` ([file modes](protocol/transport.md#unix-socket)) |
 | `http.enabled` | `SXH_HTTP_ENABLED` | `false` | HTTP/WS transport (opt-in, see [http](#http)) |
 | `http.listen` | `SXH_HTTP_LISTEN` | `127.0.0.1:7600` | bind address |
 | `http.allowed_hosts` | `SXH_HTTP_ALLOWED_HOSTS` | `[]` | extra accepted `Host` header values |
@@ -122,8 +128,47 @@ Programs that build a configuration with `config.Default()` or
 
 | Key | Env | Default |
 |---|---|---|
-| `tools.shell_timeout` | `SXH_SHELL_TIMEOUT` | `60s` |
+| `tools.shell_timeout` | `SXH_SHELL_TIMEOUT` | `2m` |
+| `tools.shell_max_timeout` | `SXH_SHELL_MAX_TIMEOUT` | `10m` |
+| `tools.shell` | `SXH_SHELL` | the user's shell |
+| `tools.shell_snapshot` | `SXH_SHELL_SNAPSHOT` | `true` |
+| `tools.shell_snapshot_timeout` | `SXH_SHELL_SNAPSHOT_TIMEOUT` | `10s` |
+| `tools.shell_snapshot_ttl` | — | `24h` |
+| `tools.shell_output_limit` | — | `30000` |
+| `tools.shell_env_allow` | — | `[]` |
 | `tools.max_output_bytes` | `SXH_MAX_OUTPUT_BYTES` | `1MiB` |
+
+## sandbox
+
+```json
+{ "sandbox": {
+    "enabled": true,
+    "auto_allow": true,
+    "excluded_commands": ["docker *"],
+    "network": { "allowed_domains": ["github.com", "*.npmjs.org"], "denied_domains": [] },
+    "filesystem": { "allow_write": ["~/.cache/go-build"] }
+} }
+```
+
+Confines the model's `execute_shell` commands at the operating-system level
+(bubblewrap on Linux; `sandbox-exec` on macOS, untested). Off by default.
+Semantics, backends and the `sandbox.status` method:
+[protocol/sandbox.md](protocol/sandbox.md).
+
+| Key | Env | Default | Meaning |
+|---|---|---|---|
+| `sandbox.enabled` | `SXH_SANDBOX` | `false` | Run `execute_shell` commands in the sandbox: writes only below the session's roots, its private `$TMPDIR` and `filesystem.allow_write`; no network except `network.allowed_domains`. |
+| `sandbox.auto_allow` | — | `false` | Sandboxed commands run without a permission prompt (Claude Code's `autoAllowBashIfSandboxed`). Deny rules, plan mode, `dontAsk`, ask rules that name a command and protected or critical paths still apply. |
+| `sandbox.allow_unsandboxed_commands` | — | `true` | Offer the model `dangerously_disable_sandbox`; such a call always asks. `false` ignores the parameter. |
+| `sandbox.fail_if_unavailable` | — | `false` | When enabled but the sandbox cannot start (no `bwrap`, user namespaces off, unsupported platform), refuse shell commands instead of running them unsandboxed. |
+| `sandbox.excluded_commands` | — | `[]` | Command patterns (shell permission-rule syntax, `docker *`) that run outside the sandbox, through the normal permission flow. |
+| `sandbox.network.allowed_domains` | — | `[]` | Hosts sandboxed commands reach through the daemon's proxy: `host`, `*.domain` (subdomains only), IP or `localhost`, optional `:port`. Empty means no network. |
+| `sandbox.network.denied_domains` | — | `[]` | Always refused, even when an allowed entry matches; a bare `*` is accepted. |
+| `sandbox.filesystem.allow_write` | — | `[]` | Extra writable directories (absolute or `~/`), for example build caches. |
+| `sandbox.bwrap_path` | — | `bwrap` on `PATH` | The bubblewrap binary (absolute). |
+
+Invalid domain patterns, empty excluded patterns and relative
+`allow_write` entries are rejected at startup.
 
 ## permissions
 

@@ -9,6 +9,8 @@ import (
 	"fmt"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/charmbracelet/x/ansi"
 )
 
 // SanitizeContext selects how untrusted text is neutralised (design §6.4).
@@ -49,7 +51,10 @@ func Sanitize(s string, ctx SanitizeContext) string {
 	}
 	var b strings.Builder
 	b.Grow(len(s))
-	col := 0 // column within the current line, for tab expansion
+	col := 0 // display column within the current line, for tab expansion
+	// Tab stops are measured in cells, so a wide (CJK) character before a
+	// tab counts 2: columns of tab-separated output line up on screen.
+	tabs := strings.IndexByte(s, '\t') >= 0
 	rs := decodeRunes(s)
 	for i := 0; i < len(rs); i++ {
 		r := rs[i]
@@ -142,7 +147,9 @@ func Sanitize(s string, ctx SanitizeContext) string {
 			}
 		default:
 			b.WriteRune(r)
-			col++
+			if tabs {
+				col += runeCells(r)
+			}
 		}
 	}
 	out := b.String()
@@ -150,6 +157,14 @@ func Sanitize(s string, ctx SanitizeContext) string {
 		out = collapseOverwrites(out)
 	}
 	return out
+}
+
+// runeCells is the display width of one rune (0 for combining marks).
+func runeCells(r rune) int {
+	if r < 0x300 {
+		return 1
+	}
+	return ansi.StringWidth(string(r))
 }
 
 // HiddenChars reports the bidi, zero-width and control code points in s

@@ -1,0 +1,627 @@
+package application
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/sxh-io/sxh/internal/domain/attachment"
+	"github.com/sxh-io/sxh/internal/domain/event"
+	"github.com/sxh-io/sxh/internal/domain/session"
+	"github.com/sxh-io/sxh/internal/events"
+	"github.com/sxh-io/sxh/internal/sandbox"
+	"github.com/sxh-io/sxh/internal/shellenv"
+	"github.com/sxh-io/sxh/internal/tools/builtin"
+)
+
+// The shell area: the user's shell and its snapshot, the working
+// directory a session's commands share, the launch environment a client
+// passes for a session, and the injection point for settings-provided
+// environment. Protocol: docs/protocol/shell.md.
+
+// Session configuration keys owned by the shell area. No validator is
+// registered for them, so session.configure rejects both: they change
+// only through the methods of this file.
+const (
+	// ConfigShellCwd is the directory the session's next shell command
+	// starts in. Absent means the primary workspace root.
+	ConfigShellCwd = "shell.cwd"
+	// ConfigShellEnv is the session's launch environment: a JSON object
+	// of allow-listed variables, set by an approver.
+	ConfigShellEnv = "shell.env"
+)
+
+const shellModuleName = "shell"
+
+func init() {
+	RegisterModule(shellModuleName, func() Module { return &shellModule{} })
+}
+
+// shellOutputRetention is how long the saved output of a command is kept.
+const shellOutputRetention = 7 * 24 * time.Hour
+
+type shellModule struct {
+	s     *Services
+	shell shellenv.Shell
+	snap  *shellenv.Snapshotter
+	dir   string // <data_dir>/shell
+	sb    *sandboxState
+}
+
+func (m *shellModule) Name() string { return shellModuleName }
+
+func (m *shellModule) Init(s *Services) error {
+	m.s = s
+	t := s.cfg.Tools
+	m.dir = filepath.Join(s.cfg.DataDir, "shell")
+	m.shell = shellenv.Detect(t.Shell, os.Getenv("SHELL"))
+	// The snapshot runs the rc files of whoever runs the daemon. Under
+	// "go test" that would make every test daemon depend on the
+	// developer's shell setup, so there it is on only when asked for.
+	disabled := testing.Testing()
+	if t.ShellSnapshot != nil {
+		disabled = !*t.ShellSnapshot
+	}
+	m.snap = shellenv.NewSnapshotter(shellenv.SnapshotOptions{
+		Shell: m.shell, Dir: m.dir, Timeout: t.SnapshotTimeout(), TTL: t.SnapshotTTL(), Disabled: disabled,
+		Logf: func(format string, args ...any) { s.log.Info("shell: " + fmt.Sprintf(format, args...)) },
+	})
+	// Working-directory reports of commands a previous run did not see end.
+	_ = os.RemoveAll(m.tmpDir())
+	m.pruneOutput()
+	m.snap.Start()
+	m.initSandbox()
+	s.OnEvent(event.SessionArchived, func(_ context.Context, env events.Envelope) {
+		_ = os.RemoveAll(m.outputDir(env.SessionID))
+		m.sb.removeSessionTmp(env.SessionID)
+	})
+	return nil
+}
+
+func (m *shellModule) Recover(context.Context) error { return nil }
+
+func (m *shellModule) Close(context.Context) error {
+	// A capture still running (a slow rc file) must not outlive the
+	// daemon: its shell runs in its own session and would keep writing
+	// below the data directory.
+	m.snap.Close(2 * time.Second)
+	m.closeSandbox()
+	return nil
+}
+
+func (m *shellModule) tmpDir() string { return filepath.Join(m.dir, "tmp") }
+
+func (m *shellModule) outputDir(sessionID string) string {
+	return filepath.Join(m.dir, "output", sessionID)
+}
+
+// pruneOutput drops saved command output older than the retention.
+func (m *shellModule) pruneOutput() {
+	root := filepath.Join(m.dir, "output")
+	sessions, _ := os.ReadDir(root)
+	for _, d := range sessions {
+		dir := filepath.Join(root, d.Name())
+		files, _ := os.ReadDir(dir)
+		kept := 0
+		for _, f := range files {
+			if fi, err := f.Info(); err == nil && time.Since(fi.ModTime()) > shellOutputRetention {
+				_ = os.Remove(filepath.Join(dir, f.Name()))
+				continue
+			}
+			kept++
+		}
+		if kept == 0 {
+			_ = os.Remove(dir)
+		}
+	}
+}
+
+func (s *Services) shellMod() *shellModule {
+	m, _ := s.Module(shellModuleName).(*shellModule)
+	return m
+}
+
+// configureShell completes the execute_shell configuration of a session
+// registry (builtin.ConfigureShell): the limits, and the user's shell,
+// snapshot, working directory and launch environment. Without the shell
+// module commands run in the workspace root and nothing carries over.
+func (s *Services) configureShell(c *builtin.ShellConfig) {
+	t := s.cfg.Tools
+	c.MaxTimeout, c.OutputLimit, c.Shell = t.MaxTimeout(), t.OutputLimit(), t.Shell
+	if m := s.shellMod(); m != nil {
+		c.Env = m
+		c.Sandbox = m.describeSandbox()
+	}
+}
+
+// ---- environment ----
+
+// ShellEnvProvider contributes KEY=VALUE entries to the environment of a
+// session's shell commands. Entries of later providers win; all of them
+// win over the session's launch environment and over what the shell
+// snapshot exports. Precedence, lowest first: daemon environment, shell
+// snapshot, launch environment, providers, builtin.ShellConfig.ExtraEnv
+// (the settings "env" map of execute_shell).
+type ShellEnvProvider func(ctx context.Context, sessionID string) []string
+
+// RegisterShellEnvProvider adds an environment provider. It applies to
+// execute_shell (foreground and background), monitors, process.start and
+// the user "!" shell from the next command on.
+func (s *Services) RegisterShellEnvProvider(p ShellEnvProvider) {
+	if p == nil {
+		return
+	}
+	s.ext.mu.Lock()
+	defer s.ext.mu.Unlock()
+	s.ext.shellEnv = append(s.ext.shellEnv, p)
+}
+
+// LaunchEnv returns the launch environment that applies to a session:
+// its own, or the one of the nearest ancestor that has one (subagents
+// and forks run in their parent's environment).
+func (s *Services) LaunchEnv(ctx context.Context, sess *session.Session) map[string]string {
+	extra := s.cfg.Tools.ShellEnvAllow
+	for depth := 0; sess != nil && depth < 16; depth++ {
+		if raw := sess.Config[ConfigShellEnv]; raw != "" {
+			out := map[string]string{}
+			for k, v := range shellenv.DecodeEnv(raw) {
+				// Vetted again at use: the allow-list may have changed.
+				if shellenv.Allowed(k, extra) {
+					out[k] = v
+				}
+			}
+			return out
+		}
+		if sess.ParentSessionID == "" {
+			break
+		}
+		parent, err := s.repos.Sessions.GetTx(ctx, s.db.SQL(), sess.ParentSessionID)
+		if err != nil {
+			break
+		}
+		sess = parent
+	}
+	return nil
+}
+
+// sessionShellEnv assembles the entries exported for a session's
+// commands, lowest precedence first.
+func (s *Services) sessionShellEnv(ctx context.Context, sess *session.Session) []string {
+	env := shellenv.Entries(s.LaunchEnv(ctx, sess))
+	s.ext.mu.RLock()
+	providers := append([]ShellEnvProvider(nil), s.ext.shellEnv...)
+	s.ext.mu.RUnlock()
+	for _, p := range providers {
+		for _, kv := range p(ctx, sess.ID) {
+			if k, _, ok := strings.Cut(kv, "="); ok && shellenv.ValidName(k) {
+				env = append(env, kv)
+			}
+		}
+	}
+	return env
+}
+
+// LaunchEnvConfig vets a client environment given at session creation
+// and returns the session configuration that stores it (nil for an empty
+// environment). The caller must hold the approver role on its
+// connection: a PATH from a weaker client would change what the commands
+// an approver allows actually run.
+func (s *Services) LaunchEnvConfig(ctx context.Context, env map[string]string) (map[string]string, error) {
+	if len(env) == 0 {
+		return nil, nil
+	}
+	if c, ok := CallerFrom(ctx); ok && c.TransportRole.Level() < attachment.Approver.Level() {
+		return nil, NewCodedError(codeDenied, "denied", "approver role required to set a session environment")
+	}
+	vetted, err := shellenv.FilterClientEnv(env, s.cfg.Tools.ShellEnvAllow)
+	if err != nil {
+		return nil, invalidParams("%s", err.Error())
+	}
+	if len(vetted.Env) == 0 {
+		return nil, nil
+	}
+	return map[string]string{ConfigShellEnv: shellenv.EncodeEnv(vetted.Env)}, nil
+}
+
+// SessionEnvResult is the outcome of SessionSetEnv.
+type SessionEnvResult struct {
+	Env     map[string]string
+	Ignored []string
+}
+
+// SessionSetEnv replaces the launch environment of a session (an empty
+// env clears it). Names off the allow-list are dropped and reported;
+// refused names fail the call. The route requires the approver role.
+func (s *Services) SessionSetEnv(ctx context.Context, sessionID string, env map[string]string, by string) (SessionEnvResult, error) {
+	vetted, err := shellenv.FilterClientEnv(env, s.cfg.Tools.ShellEnvAllow)
+	if err != nil {
+		return SessionEnvResult{}, invalidParams("%s", err.Error())
+	}
+	if by == "" {
+		by = "system"
+	}
+	_, err = s.RunInSession(ctx, sessionID, func(ctx context.Context) (any, error) {
+		sess, err := s.repos.Sessions.GetTx(ctx, s.db.SQL(), sessionID)
+		if err != nil {
+			return nil, ErrNotFound
+		}
+		if sess.Status.Terminal() {
+			return nil, fmt.Errorf("%w: session %s is %s", ErrConflict, sess.ID, sess.Status)
+		}
+		next := shellenv.EncodeEnv(vetted.Env)
+		if sess.Config[ConfigShellEnv] == next {
+			return nil, nil
+		}
+		if next == "" {
+			delete(sess.Config, ConfigShellEnv)
+		} else {
+			sess.Config[ConfigShellEnv] = next
+		}
+		sess.Touch()
+		keys := make([]string, 0, len(vetted.Env))
+		for k := range vetted.Env {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		// The event names the variables, not their values.
+		_, err = s.events.Commit(ctx, sess.ID, func(tx *sqlTx) error {
+			return s.repos.Sessions.UpdateTx(ctx, tx, sess)
+		}, evm(event.ShellEnvChanged, map[string]any{"session_id": sess.ID, "keys": keys, "by": by}))
+		return nil, err
+	})
+	if err != nil {
+		return SessionEnvResult{}, err
+	}
+	if vetted.Ignored == nil {
+		vetted.Ignored = []string{}
+	}
+	return SessionEnvResult{Env: vetted.Env, Ignored: vetted.Ignored}, nil
+}
+
+// ---- working directory ----
+
+// SessionCwd returns the directory the session's next shell command
+// starts in and whether it is the primary root.
+func SessionCwd(sess *session.Session) string {
+	if sess == nil {
+		return ""
+	}
+	if cwd := sess.Config[ConfigShellCwd]; cwd != "" {
+		return cwd
+	}
+	return sess.WorkspacePath
+}
+
+// CwdResult describes a session's working directory.
+type CwdResult struct {
+	Cwd     string
+	Primary string
+	Changed bool
+}
+
+// SessionSetCwd moves the session's working directory (the "/cd"
+// command). path may be relative to the current directory; it must be an
+// existing directory inside the session's roots.
+func (s *Services) SessionSetCwd(ctx context.Context, sessionID, path, by string) (CwdResult, error) {
+	sess, err := s.SessionGet(ctx, sessionID)
+	if err != nil {
+		return CwdResult{}, err
+	}
+	if strings.TrimSpace(path) == "" {
+		return CwdResult{}, invalidParams("path is required")
+	}
+	if strings.HasPrefix(path, "~") {
+		return CwdResult{}, invalidParams("path must be absolute or relative to the working directory")
+	}
+	if !filepath.IsAbs(path) {
+		path = filepath.Join(SessionCwd(sess), path)
+	}
+	real, err := filepath.EvalSymlinks(path)
+	if err != nil {
+		return CwdResult{}, invalidParams("%s is not an existing directory", path)
+	}
+	if !shellenv.InRoots(real, sess.WorkspacePath, ExtraRoots(sess)) {
+		return CwdResult{}, invalidParams("%s is not a directory inside the session's workspace roots (add it with session.add_dir first)", path)
+	}
+	if by == "" {
+		by = "system"
+	}
+	changed, err := s.setShellCwd(ctx, sessionID, real, map[string]any{"by": by})
+	if err != nil {
+		return CwdResult{}, err
+	}
+	return CwdResult{Cwd: real, Primary: sess.WorkspacePath, Changed: changed}, nil
+}
+
+// setShellCwd persists the session's working directory with its durable
+// event, on the session actor. It reports whether anything changed.
+func (s *Services) setShellCwd(ctx context.Context, sessionID, dir string, extra map[string]any) (bool, error) {
+	out, err := s.RunInSession(ctx, sessionID, func(ctx context.Context) (any, error) {
+		sess, err := s.repos.Sessions.GetTx(ctx, s.db.SQL(), sessionID)
+		if err != nil {
+			return false, ErrNotFound
+		}
+		prev := SessionCwd(sess)
+		if prev == dir {
+			return false, nil
+		}
+		if sess.Status.Terminal() {
+			return false, fmt.Errorf("%w: session %s is %s", ErrConflict, sess.ID, sess.Status)
+		}
+		if dir == sess.WorkspacePath {
+			delete(sess.Config, ConfigShellCwd)
+		} else {
+			sess.Config[ConfigShellCwd] = dir
+		}
+		sess.Touch()
+		payload := map[string]any{"session_id": sess.ID, "cwd": dir, "previous": prev}
+		for k, v := range extra {
+			payload[k] = v
+		}
+		_, err = s.events.Commit(ctx, sess.ID, func(tx *sqlTx) error {
+			return s.repos.Sessions.UpdateTx(ctx, tx, sess)
+		}, evm(event.ShellCwdChanged, payload))
+		return err == nil, err
+	})
+	changed, _ := out.(bool)
+	return changed, err
+}
+
+// ---- running commands ----
+
+// shellCommand is a prepared command of a session.
+type shellCommand struct {
+	*shellenv.Prepared
+	Env     []string
+	Root    string
+	Session *session.Session
+}
+
+// prepare resolves one command of a session. extraEnv entries come last
+// (highest precedence); roots, when not nil, are the additional roots to
+// confine the working directory to instead of the session's own list.
+// cwdDir holds the working-directory report ("" = the shell area's own
+// temporary directory).
+func (m *shellModule) prepare(ctx context.Context, sessionID, command string, track bool, extraEnv, roots []string, cwdDir string) (*shellCommand, error) {
+	s := m.s
+	sess, err := s.repos.Sessions.GetTx(ctx, s.db.SQL(), sessionID)
+	if err != nil {
+		return nil, ErrNotFound
+	}
+	env := append(s.sessionShellEnv(ctx, sess), extraEnv...)
+	if cwdDir == "" {
+		cwdDir = m.tmpDir()
+	}
+	if roots == nil {
+		roots = ExtraRoots(sess)
+	}
+	p, err := shellenv.Prepare(shellenv.PrepareOptions{
+		Shell: m.shell, Snapshot: m.snap.Path(ctx), Export: env, Command: command,
+		Cwd: sess.Config[ConfigShellCwd], Primary: sess.WorkspacePath, Roots: roots,
+		Track: track, TmpDir: cwdDir,
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &shellCommand{Prepared: p, Env: env, Root: sess.WorkspacePath, Session: sess}, nil
+}
+
+// finish reads the directory the command ended in and persists it. The
+// write is bounded: a busy session actor costs the carry-over of this
+// one command, never the tool result.
+func (m *shellModule) finish(ctx context.Context, c *shellCommand, extra map[string]any) (dir string, reset bool) {
+	cwd, reset, ok := c.Finish()
+	if !ok {
+		if !c.StartReset {
+			return "", false
+		}
+		// The carried-over directory was unusable and the command left
+		// no report: the session is back at its root.
+		cwd, reset = c.Root, false
+	}
+	payload := map[string]any{}
+	for k, v := range extra {
+		if v != "" {
+			payload[k] = v
+		}
+	}
+	if reset || c.StartReset {
+		payload["reset"] = true
+	}
+	pctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+	defer cancel()
+	if _, err := m.s.setShellCwd(pctx, c.Session.ID, cwd, payload); err != nil {
+		m.s.log.Warn("shell: persist working directory", "session", c.Session.ID, "error", err.Error())
+	}
+	return cwd, reset
+}
+
+// PrepareShell implements builtin.ShellEnv for execute_shell. When the
+// sandbox is enabled the command is wrapped in it (sandbox.go), unless
+// it is excluded, asked to leave it, or the sandbox cannot start.
+func (m *shellModule) PrepareShell(ctx context.Context, req builtin.ShellPrepare) (*builtin.ShellRun, error) {
+	mode, note := m.sb.classify(req.Command, req.Unsandboxed)
+	if mode == sbUnavailable && m.sb.cfg.FailIfUnavailable {
+		return nil, fmt.Errorf("%s, and sandbox.fail_if_unavailable refuses to run commands without it", note)
+	}
+	if mode != sbSandboxed {
+		c, err := m.prepare(ctx, req.SessionID, req.Command, req.Track, req.Env, req.Roots, "")
+		if err != nil {
+			return nil, err
+		}
+		run := m.shellRun(req, c)
+		run.SandboxNote = note
+		return run, nil
+	}
+	return m.prepareSandboxed(ctx, req)
+}
+
+func (m *shellModule) shellRun(req builtin.ShellPrepare, c *shellCommand) *builtin.ShellRun {
+	run := &builtin.ShellRun{
+		Argv: c.Argv, Dir: c.Dir, Env: c.Env, Root: c.Root, StartReset: c.StartReset,
+		OutputDir: m.outputDir(req.SessionID),
+	}
+	if req.Track {
+		run.Finish = func(ctx context.Context) builtin.ShellCwd {
+			dir, reset := m.finish(ctx, c, map[string]any{"turn_id": req.TurnID, "call_id": req.CallID, "by": "agent"})
+			return builtin.ShellCwd{Dir: dir, Reset: reset}
+		}
+		run.Abandon = c.Abandon
+	}
+	return run
+}
+
+// prepareSandboxed prepares a command that runs inside the sandbox: a
+// private TMPDIR, the proxy variables when domains are allowed, and the
+// wrapped argument vector.
+func (m *shellModule) prepareSandboxed(ctx context.Context, req builtin.ShellPrepare) (*builtin.ShellRun, error) {
+	sb := m.sb
+	tmp, err := sb.sessionTmp(req.SessionID)
+	if err != nil {
+		return nil, fmt.Errorf("sandbox: private temporary directory: %w", err)
+	}
+	root, _ := sb.privateRoot()
+	var proxy *sandbox.Proxy
+	if len(sb.cfg.Network.AllowedDomains) > 0 {
+		if proxy, err = sb.proxyFor(); err != nil {
+			return nil, err
+		}
+	}
+	sess, err := m.s.repos.Sessions.GetTx(ctx, m.s.db.SQL(), req.SessionID)
+	if err != nil {
+		return nil, ErrNotFound
+	}
+	roots := req.Roots
+	if roots == nil {
+		roots = ExtraRoots(sess)
+	}
+	spec := m.sandboxSpec(append([]string{sess.WorkspacePath}, roots...), tmp)
+	if proxy != nil {
+		sb.mu.Lock()
+		spec.ProxySocket, spec.ProxyPort = sb.proxySock, sb.proxyPort
+		sb.mu.Unlock()
+	}
+	env := append(append([]string(nil), req.Env...), "TMPDIR="+tmp, "TMP="+tmp, "TEMP="+tmp, "SXH_SANDBOX=1")
+	env = append(env, sb.backend.Env(spec)...)
+	c, err := m.prepare(ctx, req.SessionID, req.Command, req.Track, env, roots, filepath.Join(root, "cwd"))
+	if err != nil {
+		return nil, err
+	}
+	if f := c.CwdFile(); f != "" {
+		spec.WriteFiles = append(spec.WriteFiles, f)
+	}
+	if snap := m.snap.Path(ctx); snap != "" {
+		spec.ReadFiles = append(spec.ReadFiles, snap)
+	}
+	spec.Argv = c.Argv
+	w, err := sb.backend.Wrap(spec)
+	if err != nil {
+		c.Abandon()
+		return nil, err
+	}
+	c.Argv = w.Argv
+	sb.holdGuards(w.Guards)
+	run := m.shellRun(req, c)
+	run.Sandboxed = true
+	var once sync.Once
+	run.Cleanup = func() { once.Do(func() { sb.releaseGuards(w.Guards) }) }
+	if proxy != nil {
+		since := time.Now()
+		run.Blocked = func() []string { return proxy.BlockedSince(since) }
+	}
+	return run, nil
+}
+
+// shellArgvFor is the process manager's shell hook (procs.Config.Shell):
+// monitors and process.start run in the user's shell with the snapshot
+// and the session's environment. They do not move the working directory.
+func (s *Services) shellArgvFor(sessionID, command string) (argv, env []string) {
+	m := s.shellMod()
+	if m == nil {
+		return nil, nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	sess, err := s.repos.Sessions.GetTx(ctx, s.db.SQL(), sessionID)
+	if err != nil {
+		return m.shell.Argv(shellenv.WrapOptions{Command: command, Snapshot: m.snap.Path(ctx)}), nil
+	}
+	env = s.sessionShellEnv(ctx, sess)
+	return m.shell.Argv(shellenv.WrapOptions{Command: command, Snapshot: m.snap.Path(ctx), Export: env}), env
+}
+
+// userShellCommand prepares a user "!" command: same shell, snapshot,
+// environment and working directory as the model's commands. finish
+// carries the final directory over; it must be called once.
+func (s *Services) userShellCommand(ctx context.Context, sess *session.Session, command, by string) (argv []string, dir string, env []string, finish func()) {
+	m := s.shellMod()
+	if m != nil {
+		if c, err := m.prepare(ctx, sess.ID, command, true, nil, nil, ""); err == nil {
+			return c.Argv, c.Dir, c.Env, func() { m.finish(ctx, c, map[string]any{"by": by}) }
+		}
+	}
+	return []string{"/bin/sh", "-c", command}, sess.WorkspacePath, nil, func() {}
+}
+
+// ---- status ----
+
+// ShellStatus describes shell execution for shell.status.
+type ShellStatus struct {
+	Shell            shellenv.Shell          `json:"shell"`
+	Snapshot         shellenv.SnapshotStatus `json:"snapshot"`
+	DefaultTimeoutMS int64                   `json:"default_timeout_ms"`
+	MaxTimeoutMS     int64                   `json:"max_timeout_ms"`
+	OutputLimit      int                     `json:"output_limit"`
+	EnvAllow         []string                `json:"env_allow"`
+	// Session fields, present when a session is named.
+	SessionID string            `json:"session_id,omitempty"`
+	Cwd       string            `json:"cwd,omitempty"`
+	Primary   string            `json:"primary,omitempty"`
+	Env       map[string]string `json:"env,omitempty"`
+}
+
+func (s *Services) shellStatus(m *shellModule) ShellStatus {
+	t := s.cfg.Tools
+	return ShellStatus{
+		Shell: m.shell, Snapshot: m.snap.Status(),
+		DefaultTimeoutMS: t.ShellTimeout.D().Milliseconds(), MaxTimeoutMS: t.MaxTimeout().Milliseconds(),
+		OutputLimit: t.OutputLimit(), EnvAllow: shellenv.AllowedNames(t.ShellEnvAllow),
+	}
+}
+
+// ShellStatus reports the shell, its snapshot and the limits; with a
+// session id also that session's working directory and launch
+// environment.
+func (s *Services) ShellStatus(ctx context.Context, sessionID string) (ShellStatus, error) {
+	m := s.shellMod()
+	if m == nil {
+		return ShellStatus{}, NewCodedError(codeUnavailable, "unavailable", "the shell area is not loaded in this daemon")
+	}
+	st := s.shellStatus(m)
+	if sessionID != "" {
+		sess, err := s.SessionGet(ctx, sessionID)
+		if err != nil {
+			return ShellStatus{}, err
+		}
+		st.SessionID, st.Cwd, st.Primary = sess.ID, SessionCwd(sess), sess.WorkspacePath
+		st.Env = s.LaunchEnv(ctx, sess)
+	}
+	return st, nil
+}
+
+// ShellSnapshotRefresh captures the shell snapshot again and waits for
+// the outcome (bounded by the snapshot timeout).
+func (s *Services) ShellSnapshotRefresh(ctx context.Context) (ShellStatus, error) {
+	m := s.shellMod()
+	if m == nil {
+		return ShellStatus{}, NewCodedError(codeUnavailable, "unavailable", "the shell area is not loaded in this daemon")
+	}
+	m.snap.Refresh(ctx)
+	return s.shellStatus(m), nil
+}

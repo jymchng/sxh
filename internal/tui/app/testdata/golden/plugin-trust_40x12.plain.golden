@@ -1,0 +1,12 @@
+────────────────────────────────────────
+  Enable plugin toolkit 1.2.0?
+  A plugin runs code with your rights:
+  its hooks, MCP servers and executable
+  files run as the user sxh-daemon runs
+  as. sxh-daemon never lets a plugin
+  approve tools or change permissions.
+  Enable it only if you trust everything
+  listed here.
+  ↓ 24 more
+
+  Enter select · Esc back

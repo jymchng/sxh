@@ -1,0 +1,314 @@
+package statusline
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os/exec"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/sxh-io/sxh/internal/tui/term"
+	"github.com/sxh-io/sxh/internal/tui/theme"
+)
+
+// The custom status line (requirements CFG-07, CFG-08): tui.json
+//
+//	"statusLine": {"type": "command", "command": "~/.config/sxh/statusline.sh",
+//	               "padding": 0, "refreshInterval": 0}
+//
+// names a shell command. The app runs it (RunCommand) with the session as
+// JSON on stdin (Input) whenever the session changes, and stores the
+// first line of its output in the session mirror under ExtCommand. The
+// footer then shows that line in place of its built-in right side
+// (model · ctx N%). ExtHideRight hides the built-in right side without a
+// command (the "footer status" setting).
+
+// RightOverride replaces the footer's right side: ok=false leaves the
+// registered Right segments in place; ok=true shows text (already styled;
+// "" shows nothing). Toasts still take precedence.
+type RightOverride func(c Ctx) (text string, ok bool)
+
+var (
+	overrideMu sync.RWMutex
+	overrides  []RightOverride
+)
+
+// RegisterRightOverride adds an override (call from init()). The first one
+// that reports ok wins.
+func RegisterRightOverride(o RightOverride) {
+	overrideMu.Lock()
+	defer overrideMu.Unlock()
+	overrides = append(overrides, o)
+}
+
+func rightOverride(c Ctx) (string, bool) {
+	overrideMu.RLock()
+	defer overrideMu.RUnlock()
+	for _, o := range overrides {
+		if t, ok := o(c); ok {
+			return t, true
+		}
+	}
+	return "", false
+}
+
+// Session extension keys.
+const (
+	// ExtCommand holds *CommandState: the last result of the status line
+	// command.
+	ExtCommand = "statusline.command"
+	// ExtHideRight (bool) hides the built-in right side of the footer.
+	ExtHideRight = "statusline.hide_right"
+)
+
+// CommandState is the last outcome of the status line command.
+type CommandState struct {
+	Text    string // first output line, sanitised (SGR colours kept)
+	Err     string // why the last run failed ("" = it worked)
+	Padding int    // extra columns right of the text
+}
+
+func init() {
+	RegisterRightOverride(func(c Ctx) (string, bool) {
+		if c.S == nil {
+			return "", false
+		}
+		if st, ok := c.S.Ext(ExtCommand).(*CommandState); ok && st != nil {
+			pad := strings.Repeat(" ", min(max(st.Padding, 0), 20))
+			if st.Err != "" {
+				// The full error is in /statusline and /doctor.
+				msg := term.Truncate("statusline: "+term.Sanitize(st.Err, term.Inline), maxErrCells)
+				return c.Theme.Render(theme.Subtle, msg) + pad, true
+			}
+			if st.Text == "" {
+				return "", true
+			}
+			if strings.Contains(st.Text, "\x1b") {
+				return st.Text + pad, true
+			}
+			return c.Theme.Render(theme.Subtle, st.Text) + pad, true
+		}
+		if hide, _ := c.S.Ext(ExtHideRight).(bool); hide {
+			return "", true
+		}
+		return "", false
+	})
+}
+
+// CommandConfig is tui.json's statusLine object.
+type CommandConfig struct {
+	Type    string `json:"type"`
+	Command string `json:"command"`
+	// Padding is the number of extra columns right of the output.
+	Padding int `json:"padding,omitempty"`
+	// RefreshInterval re-runs the command every N seconds (0 = only when
+	// the session changes).
+	RefreshInterval int `json:"refreshInterval,omitempty"`
+}
+
+// ParseCommandConfig decodes and validates a statusLine value. A nil or
+// JSON null value is "not configured": the zero config and no error.
+func ParseCommandConfig(raw json.RawMessage) (CommandConfig, error) {
+	var c CommandConfig
+	if len(bytes.TrimSpace(raw)) == 0 || string(bytes.TrimSpace(raw)) == "null" {
+		return c, nil
+	}
+	if err := json.Unmarshal(raw, &c); err != nil {
+		return CommandConfig{}, fmt.Errorf("statusLine: %w", err)
+	}
+	if c.Type == "" {
+		c.Type = "command"
+	}
+	switch {
+	case c.Type != "command":
+		return CommandConfig{}, fmt.Errorf("statusLine.type: %q is not supported (use \"command\")", c.Type)
+	case strings.TrimSpace(c.Command) == "":
+		return CommandConfig{}, errors.New("statusLine.command: empty")
+	case c.Padding < 0:
+		return CommandConfig{}, errors.New("statusLine.padding: must be 0 or more")
+	case c.RefreshInterval < 0:
+		return CommandConfig{}, errors.New("statusLine.refreshInterval: must be 0 or more seconds")
+	}
+	return c, nil
+}
+
+// Enabled reports a usable command.
+func (c CommandConfig) Enabled() bool {
+	return c.Type == "command" && strings.TrimSpace(c.Command) != ""
+}
+
+// Input is the JSON document the command reads on stdin. It carries real
+// values only: anything the TUI does not know is omitted.
+type Input struct {
+	SessionID     string          `json:"session_id"`
+	SessionName   string          `json:"session_name,omitempty"`
+	Cwd           string          `json:"cwd,omitempty"`
+	Model         *InputModel     `json:"model,omitempty"`
+	Effort        *InputEffort    `json:"effort,omitempty"`
+	Workspace     *InputWorkspace `json:"workspace,omitempty"`
+	Version       string          `json:"version,omitempty"`
+	Cost          *InputCost      `json:"cost,omitempty"`
+	ContextWindow *InputContext   `json:"context_window,omitempty"`
+	Sxh           *InputSxh       `json:"sxh,omitempty"`
+}
+
+// InputModel names the session's model.
+type InputModel struct {
+	ID          string `json:"id"`
+	DisplayName string `json:"display_name,omitempty"`
+	Provider    string `json:"provider,omitempty"`
+}
+
+// InputEffort is the session's configured effort.
+type InputEffort struct {
+	Level string `json:"level"`
+}
+
+// InputWorkspace holds the session's directory and the directory sxh
+// was started for.
+type InputWorkspace struct {
+	CurrentDir string `json:"current_dir,omitempty"`
+	ProjectDir string `json:"project_dir,omitempty"`
+}
+
+// InputCost is the session's cost so far, from the daemon's usage totals.
+type InputCost struct {
+	TotalCostUSD       *float64 `json:"total_cost_usd,omitempty"`
+	TotalAPIDurationMS int64    `json:"total_api_duration_ms,omitempty"`
+}
+
+// InputContext is the context window fill, from the last model call.
+type InputContext struct {
+	ContextWindowSize int64  `json:"context_window_size,omitempty"`
+	UsedPercentage    *int64 `json:"used_percentage,omitempty"`
+	TotalInputTokens  int64  `json:"total_input_tokens"`
+	TotalOutputTokens int64  `json:"total_output_tokens"`
+}
+
+// InputSxh carries sxh-specific facts.
+type InputSxh struct {
+	SessionState     string `json:"session_state,omitempty"`
+	PermissionMode   string `json:"permission_mode,omitempty"`
+	PendingApprovals int    `json:"pending_approvals"`
+	Connection       string `json:"connection,omitempty"`
+	DaemonVersion    string `json:"daemon_version,omitempty"`
+}
+
+// DefaultTimeout bounds one run of the command.
+const DefaultTimeout = 5 * time.Second
+
+// Debounce is the quiet period after a session change before the command
+// runs (CFG-07).
+const Debounce = 300 * time.Millisecond
+
+// maxOutput caps what is read from the command.
+const maxOutput = 16 << 10
+
+// RunCommand runs command through `sh -c` with input on stdin and returns
+// the first non-empty line of its stdout, sanitised. It blocks until the
+// command ends or timeout passes: call it off the Update loop.
+func RunCommand(ctx context.Context, command string, input []byte, timeout time.Duration) (string, error) {
+	if timeout <= 0 {
+		timeout = DefaultTimeout
+	}
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "sh", "-c", command)
+	cmd.Stdin = bytes.NewReader(input)
+	var stdout, stderr capped
+	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	// A grandchild keeping the pipes open must not hold the run past the
+	// timeout.
+	cmd.WaitDelay = 200 * time.Millisecond
+	err := cmd.Run()
+	if ctx.Err() == context.DeadlineExceeded {
+		return "", fmt.Errorf("timed out after %s", timeout)
+	}
+	if err != nil {
+		msg := err.Error()
+		if l := firstLine(stderr.String()); l != "" {
+			msg += ": " + term.Sanitize(l, term.Inline)
+		}
+		return "", errors.New(msg)
+	}
+	return SanitizeOutput(firstLine(stdout.String())), nil
+}
+
+func firstLine(s string) string {
+	for _, l := range strings.Split(s, "\n") {
+		if l = strings.TrimSpace(strings.TrimRight(l, "\r")); l != "" {
+			return l
+		}
+	}
+	return ""
+}
+
+// capped is a writer that keeps the first maxOutput bytes.
+type capped struct{ b bytes.Buffer }
+
+func (c *capped) Write(p []byte) (int, error) {
+	if room := maxOutput - c.b.Len(); room > 0 {
+		c.b.Write(p[:min(len(p), room)])
+	}
+	return len(p), nil
+}
+
+func (c *capped) String() string { return c.b.String() }
+
+// maxCells caps the width of the output; maxErrCells that of an error.
+const (
+	maxCells    = 120
+	maxErrCells = 48
+)
+
+// SanitizeOutput makes one line of command output safe to draw: SGR
+// colour sequences (ESC [ … m) are kept, every other escape sequence and
+// control character is removed (term.Sanitize), and a reset is appended
+// when any colour was set.
+func SanitizeOutput(line string) string {
+	var b strings.Builder
+	styled := false
+	width := 0
+	flush := func(text string) {
+		if text == "" || width >= maxCells {
+			return
+		}
+		text = term.Sanitize(text, term.Inline)
+		if w := term.Width(text); width+w > maxCells {
+			text = term.Truncate(text, maxCells-width)
+		}
+		width += term.Width(text)
+		b.WriteString(text)
+	}
+	rest := line
+	for {
+		i := strings.Index(rest, "\x1b[")
+		if i < 0 {
+			flush(rest)
+			break
+		}
+		// A CSI sequence: parameter and intermediate bytes, then one
+		// final byte. Only plain SGR (digits, ';', ':' then 'm') is kept.
+		j, sgr := i+2, true
+		for j < len(rest) && rest[j] >= 0x20 && rest[j] <= 0x3f {
+			if !(rest[j] >= '0' && rest[j] <= '9' || rest[j] == ';' || rest[j] == ':') {
+				sgr = false
+			}
+			j++
+		}
+		flush(rest[:i])
+		if j < len(rest) && rest[j] == 'm' && sgr {
+			b.WriteString(rest[i : j+1])
+			styled = true
+		}
+		rest = rest[min(j+1, len(rest)):]
+	}
+	if styled {
+		b.WriteString("\x1b[m")
+	}
+	return b.String()
+}

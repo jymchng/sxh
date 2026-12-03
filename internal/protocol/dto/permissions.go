@@ -54,11 +54,20 @@ type Rule struct {
 	// Configuration rules have ids of the form "config:<n>" and cannot be
 	// removed through the protocol.
 	ID string `json:"id"`
-	// Source is session|workspace|config.
+	// Source is session|workspace|settings|config.
 	Source          string `json:"source"`
 	ToolPattern     string `json:"tool_pattern"`
 	ResourcePattern string `json:"resource_pattern,omitempty"`
-	Effect          string `json:"effect"` // allow|ask|deny
+	// Rule, Scope and File describe a settings rule (source "settings"):
+	// the rule as written ("Bash(npm run *)"), its settings scope
+	// (user|project|local|managed) and that scope's file. Match says how
+	// resource_pattern is matched: "" (glob), "path" or "domain". Such
+	// rules are changed with settings.update, not permission.rules.*.
+	Rule   string `json:"rule,omitempty"`
+	Scope  string `json:"scope,omitempty"`
+	File   string `json:"file,omitempty"`
+	Match  string `json:"match,omitempty"`
+	Effect string `json:"effect"` // allow|ask|deny
 	// ToolEffects restricts a configuration rule to tools declaring one
 	// of these effects (read|write|shell|network|agent).
 	ToolEffects []string `json:"tool_effects,omitempty"`
@@ -92,8 +101,8 @@ type RulesList struct {
 	BypassAllowed bool     `json:"bypass_allowed"`
 	// DefaultEffect applies when no rule matches.
 	DefaultEffect string `json:"default_effect"`
-	// Rules are listed in evaluation order: session grants, workspace
-	// grants, configuration rules.
+	// Rules are listed by layer: session grants, workspace grants,
+	// settings rules (deny, ask, allow), configuration rules.
 	Rules     []Rule         `json:"rules"`
 	Protected ProtectedPaths `json:"protected"`
 }

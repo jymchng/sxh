@@ -20,20 +20,19 @@ const (
 	ModeDontAsk     = "dontAsk"
 )
 
-// nextMode is the Shift+Tab cycle (PERM-01, KEY-02): default → accept
-// edits → plan → default; bypass joins after plan only when the TUI was
-// started with --dangerously-skip-permissions. dontAsk (set by config,
-// not by the cycle) leaves to default.
-func nextMode(cur string, bypass bool) string {
+// nextMode is the Shift+Tab cycle (PERM-08, KEY-02): default → accept
+// edits → plan → bypass → default. Bypass is always in the cycle (owner
+// decision 2026-12-03, D5; Claude Code offers it only after a launch
+// flag); sxh-daemon still decides, and a refusal moves on to default.
+// dontAsk (set by config, not by the cycle) leaves to default.
+func nextMode(cur string) string {
 	switch cur {
 	case "", ModeDefault, "manual":
 		return ModeAcceptEdits
 	case ModeAcceptEdits:
 		return ModePlan
 	case ModePlan:
-		if bypass {
-			return ModeBypass
-		}
+		return ModeBypass
 	}
 	return ModeDefault
 }
@@ -56,10 +55,15 @@ func (m *Model) modeTarget() string {
 type modeResultMsg struct {
 	target string
 	err    error
+	cycle  bool // asked for by Shift+Tab
 }
 
 // setMode asks the daemon for a permission mode.
-func (m *Model) setMode(target string) tea.Cmd {
+func (m *Model) setMode(target string) tea.Cmd { return m.requestMode(target, false) }
+
+// requestMode asks the daemon for a permission mode; cycle marks a
+// Shift+Tab step, which moves past a refused bypass instead of stopping.
+func (m *Model) requestMode(target string, cycle bool) tea.Cmd {
 	if !m.gate(string(daemonlink.GateSessionConfigure)) || !m.gate(string(daemonlink.GatePermissionModes)) {
 		return m.unavailable("permission modes", string(daemonlink.GatePermissionModes))
 	}
@@ -71,7 +75,7 @@ func (m *Model) setMode(target string) tea.Cmd {
 	link, ctx, sid := m.o.Link, m.ctx, m.s.ID()
 	return func() tea.Msg {
 		_, err := link.Configure(ctx, sid, map[string]any{"permission_mode": target})
-		return modeResultMsg{target: target, err: err}
+		return modeResultMsg{target: target, err: err, cycle: cycle}
 	}
 }
 
@@ -88,7 +92,7 @@ func modeError(target string, err error) string {
 
 func init() {
 	RegisterActionHandler(keymap.AppCycleMode, func(m *Model, _ string) tea.Cmd {
-		return m.setMode(nextMode(m.modeTarget(), m.o.AllowBypass))
+		return m.requestMode(nextMode(m.modeTarget()), true)
 	})
 	RegisterMsgHandler(func(msg tea.Msg) MsgHandler {
 		if _, ok := msg.(modeResultMsg); !ok {
@@ -105,6 +109,11 @@ func init() {
 			m.toasts.Show(modeError(r.target, r.err), m.now, 6*time.Second)
 			if r.target == ModePlan {
 				m.planSubmitFailed()
+			}
+			// A refused bypass in the cycle goes on to default, so
+			// Shift+Tab never gets stuck on plan.
+			if r.cycle && r.target == ModeBypass {
+				return m.requestMode(ModeDefault, true)
 			}
 			return nil
 		}

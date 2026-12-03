@@ -5,7 +5,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/sxh-io/sxh/tests/tui/harness"
 )
@@ -84,11 +83,9 @@ func requireModes(t *testing.T, f *fixture, term *harness.Term, sz size, modes .
 		return
 	}
 	term.Send(harness.KeyShiftTab)
-	if sz.cols >= 80 {
-		term.WaitFor(needsSupport)
-	} else if _, err := term.Terminal().WaitFor(needsSupport, 2*time.Second); err != nil {
-		knownGap(t, "toast-dropped-narrow", "no %q toast after Shift+Tab at %s", "permission modes needs daemon support", sz)
-	}
+	// At every size: a toast too long for the footer row wraps onto a
+	// second row rather than being dropped.
+	term.WaitFor(needsSupport)
 	if s := term.WaitStable(); anyModeOn.MatchString(s.String()) {
 		t.Fatalf("the TUI shows a permission mode the daemon does not have:\n%s", s.Framed())
 	}

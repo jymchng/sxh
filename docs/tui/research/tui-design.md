@@ -1795,7 +1795,7 @@ notice most.
 ### 7.1 Package layout
 
 ```text
-cmd/sxh/main.go          flags, config, caps probe, dial daemon, signals, program, exit line
+cmd/sxh/tui.go          flags, config, caps probe, dial daemon, signals, program, exit line
 internal/tui/
   app/          root tea.Model: screen router (chat | transcript | hub), pane stack,
                 focus, global keys, region allocation, composition of View

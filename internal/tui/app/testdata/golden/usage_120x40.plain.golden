@@ -1,0 +1,40 @@
+▄▀▀▀ ▀▄ ▄▀ █     sxh v0.1.0 · sxh-daemon v0.1.0
+ ▀▀▄   █   █▀▀▄  gpt-6-luna · gateway
+▀▀▀  ▄▀ ▀▄ ▀  ▀  ~/src/calc
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  Usage   Session   All sessions
+
+  Total cost:            $0.0092
+  Total duration (API):  4s
+  Total duration (wall): 9s
+  Total code changes:    12 lines added, 3 lines removed
+  Requests:              3
+  Usage by model:
+      gateway/gpt-6-luna: 1.2k input, 340 output, 5k cache read, 0 cache write ($0.0092)
+
+  ←/→ to switch · Esc to close

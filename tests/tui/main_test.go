@@ -64,6 +64,8 @@ type fixture struct {
 	home      string
 	// readyN numbers the readiness probes (see connected).
 	readyN int
+	// env is added to the environment of every TUI opened ("K=V").
+	env []string
 }
 
 // newFixture checks the preconditions in order of cost (backend usable,
@@ -110,7 +112,7 @@ func (f *fixture) openLabelled(label string, sz size, args ...string) *harness.T
 		Command: harness.Command{
 			Path: harness.TUIBinary(f.t),
 			Args: tuiArgs(f.d, args...),
-			Env:  tuiEnv(f.d, home),
+			Env:  append(tuiEnv(f.d, home), f.env...),
 			Dir:  f.workspace,
 		},
 		Cols: sz.cols, Rows: sz.rows, Label: label,

@@ -4,15 +4,12 @@ import (
 	"fmt"
 	"sort"
 	"strings"
-	"time"
 
 	tea "charm.land/bubbletea/v2"
 
-	"github.com/sxh-io/sxh/internal/tui/anim"
 	"github.com/sxh-io/sxh/internal/tui/dialogs"
 	"github.com/sxh-io/sxh/internal/tui/keymap"
 	"github.com/sxh-io/sxh/internal/tui/layout"
-	"github.com/sxh-io/sxh/internal/tui/state"
 	"github.com/sxh-io/sxh/internal/tui/statusline"
 	"github.com/sxh-io/sxh/internal/tui/term"
 	"github.com/sxh-io/sxh/internal/tui/theme"
@@ -26,8 +23,9 @@ func (m *Model) View() tea.View {
 		v.MouseMode = tea.MouseModeCellMotion
 	}
 	if m.o.Title {
-		v.WindowTitle = m.title()
+		v.WindowTitle = m.windowTitle()
 	}
+	v.ProgressBar = m.progressBar()
 	if m.quiting {
 		return v
 	}
@@ -39,22 +37,14 @@ func (m *Model) View() tea.View {
 	return v
 }
 
-func (m *Model) title() string {
-	name := m.s.Info().Name
-	if name == "" {
-		name = m.s.ID()
-	}
-	t := "sxh · " + name
-	for _, d := range titleDecorators {
-		t = d(m, t)
-	}
-	return term.SanitizeTitle(t)
-}
+// title is the window title (kept for callers of the TUI-3 seam).
+func (m *Model) title() string { return m.windowTitle() }
 
 func (m *Model) trOptions() transcript.Options {
 	return transcript.Options{
-		Theme: m.th, Glyphs: m.g, Now: m.now, Motion: m.o.Motion, Detailed: m.verbose,
+		Theme: m.th, Glyphs: m.g, Now: m.now, Motion: m.motion(), Detailed: m.verbose,
 		Header: m.o.Header, Clock24: m.o.Clock24, PlainVerbs: m.o.PlainVerbs,
+		Hyperlinks: m.o.Term.Hyperlinks, NoSyntax: m.o.NoSyntax, Focus: m.ti.focusView && !m.verbose,
 	}
 }
 
@@ -62,9 +52,14 @@ func (m *Model) trOptions() transcript.Options {
 // composer cursor position (nil when hidden). Pure given the model.
 func (m *Model) Render(w, h int) ([]string, *[2]int) {
 	if (layout.Size{W: w, H: h}).TooSmall() {
+		m.ti.lay = screenLayout{compTop: -1}
 		return m.tooSmallView(w, h), nil
 	}
 	if d := m.dlg.Top(); d != nil && d.Placement() == dialogs.Screen {
+		// A full-screen dialog (transcript mode, agents and hub views): it
+		// starts at the top row and leaves a rule and a footer; the dialog
+		// may place the cursor.
+		m.ti.lay = screenLayout{transH: max(h-2, 1), compTop: -1, screen: true}
 		return m.screenView(d, w, h)
 	}
 	var bottom []string // rows below the transcript, top to bottom
@@ -105,6 +100,7 @@ func (m *Model) Render(w, h int) ([]string, *[2]int) {
 		if transH > 0 {
 			top = m.tr.View(m.s, w, transH, m.trOptions())
 		}
+		m.ti.lay = screenLayout{transH: len(top), compTop: -1}
 		out := append(append(top, live...), bottom...)
 		return layout.Fit(out, w, h), nil
 	}
@@ -124,8 +120,11 @@ func (m *Model) Render(w, h int) ([]string, *[2]int) {
 	if len(below) == 0 && m.comp.Searching() {
 		below = []string{m.comp.SearchLine(w)} // `search prompts (<scope>): <query>`
 	}
+	toastRows := 0 // footer rows beyond the first, from a wrapped toast
 	if len(below) == 0 {
-		below = []string{statusline.Footer(m.statusCtx(), m.toasts.Current(m.now), w)}
+		// A toast too long for one row wraps onto a second (narrow terminals).
+		below = statusline.FooterRows(m.statusCtx(), m.toasts.Current(m.now), w)
+		toastRows = len(below) - 1
 		if warning != "" {
 			below = append(below, warning)
 		}
@@ -134,14 +133,29 @@ func (m *Model) Render(w, h int) ([]string, *[2]int) {
 		}
 	}
 	live := m.liveArea(w, false)
+	// A Panel dialog (diff, side question, result notices) sits right
+	// above the composer rule, sized to leave the transcript 3 rows.
+	var panel []string
+	if d := m.dlg.TopAt(dialogs.Panel); d != nil {
+		room := max(h-(2+len(compLines)+len(below)+len(live))-3, 3)
+		panel = d.View(env, w, min(d.Height(env, w), room))
+	}
 
 	// Shed rows until the transcript keeps 3 (design §2.1 allocation).
-	fixed := func() int { return 2 + len(compLines) + len(below) + len(live) }
+	fixed := func() int { return 2 + len(compLines) + len(below) + len(live) + len(panel) }
 	for h-fixed() < 3 && len(below) > 3 { // menus keep 3 rows
 		below = below[:len(below)-1]
 	}
 	for h-fixed() < 3 && len(live) > 0 {
 		live = live[:len(live)-1]
+	}
+	for h-fixed() < 3 && len(panel) > 1 {
+		panel = panel[1:]
+	}
+	if h-fixed() < 3 && toastRows > 0 {
+		// Before the composer shrinks: back to the one-row footer, the
+		// toast cut with "…".
+		below = append([]string{statusline.Footer(m.statusCtx(), m.toasts.Current(m.now), w)}, below[toastRows+1:]...)
 	}
 	for h-fixed() < 3 && len(compLines) > 1 {
 		// Keep the caret line.
@@ -162,8 +176,10 @@ func (m *Model) Render(w, h int) ([]string, *[2]int) {
 	bottom = append(bottom, m.renderRule(layout.Rule(w, m.g.Rule)))
 	bottom = append(bottom, below...)
 
+	live = append(live, panel...)
 	transH := h - len(bottom) - len(live)
 	top := m.tr.View(m.s, w, max(transH, 0), m.trOptions())
+	m.ti.lay = screenLayout{transH: len(top), compTop: len(top) + len(live) + 1, compH: len(compLines), compMax: compMax}
 	out := append(append(top, live...), bottom...)
 	if cx >= 0 && cy >= 0 && m.comp.Disabled() == "" {
 		cursor = &[2]int{cx, len(top) + len(live) + cursorRow}
@@ -250,25 +266,22 @@ func (m *Model) liveArea(w int, paneOpen bool) []string {
 	}
 	var queued []string
 	if t := m.optimistic(); t != "" {
-		out = append(out, m.promptBlock(w, t, "")...)
+		out = append(out, transcript.UserPrompt(t, w, m.trOptions(), transcript.UserPromptStyle{Glyph: true, MaxLines: 3})...)
 		out = append(out, "")
 	}
-	for _, t := range m.s.QueuedTurns() {
+	for _, t := range m.s.QueuedUserTurns() { // never the daemon's own notices
 		queued = append(queued, t.Input)
 	}
 	queued = append(queued, m.queue...)
 	if len(queued) > 0 {
+		// A selected queued prompt (queue.go) carries the pointer and the
+		// selection colour; the others lose their pointer meanwhile.
+		sel := m.queueSelIndex()
 		for i, q := range queued {
-			glyph := m.g.Prompt + " "
-			if i > 0 {
-				glyph = "  "
-			}
-			for j, l := range term.WrapIndent(term.Sanitize(firstLines(q, 2), term.Prose), w, glyph, "  ") {
-				if j > 0 || i > 0 {
-					l = "  " + strings.TrimPrefix(l, "  ")
-				}
-				out = append(out, m.th.Render(theme.Subtle, l))
-			}
+			// The pointer is on the first queued prompt, or on the
+			// selected one while a selection is active (queue.go).
+			st := transcript.UserPromptStyle{Glyph: i == 0 && sel < 0 || i == sel, Dim: i != sel, Selected: i == sel, MaxLines: 2}
+			out = append(out, transcript.UserPrompt(q, w, m.trOptions(), st)...)
 		}
 		out = append(out, m.th.Render(theme.Subtle, "  "+m.g.Gutter+"  Queued"+m.queuedHint()))
 		out = append(out, "")
@@ -318,65 +331,11 @@ var titleDecorators []TitleDecorator
 // RegisterTitleDecorator adds a title decorator. Call from init().
 func RegisterTitleDecorator(d TitleDecorator) { titleDecorators = append(titleDecorators, d) }
 
-func (m *Model) promptBlock(w int, text, suffix string) []string {
-	var out []string
-	for _, l := range term.WrapIndent(term.Sanitize(firstLines(text, 3), term.Prose), w, m.g.Prompt+" ", "  ") {
-		out = append(out, m.th.Render(theme.Subtle, l))
-	}
-	return out
-}
-
-func firstLines(s string, n int) string {
-	lines := strings.Split(s, "\n")
-	if len(lines) > n {
-		lines = append(lines[:n], fmt.Sprintf("… +%d lines", len(lines)-n))
-	}
-	return strings.Join(lines, "\n")
-}
-
-// spinnerRow is `✽ Unfurling… (41s · ↓ 1.2k tokens · thinking · esc to
-// interrupt)`. Elapsed is server-based; tokens only from real usage.
+// spinnerRow is `✽ Unfurling… (41s · ↓ 1.2k tokens · thinking)`, drawn by
+// statusline.SpinnerRow. Elapsed is server-based; tokens only from real
+// usage; the interrupt hint is in the footer (design §4.4).
 func (m *Model) spinnerRow(w int) string {
-	t := m.s.ActiveTurn()
-	var start time.Time
-	turnID := ""
-	now := m.serverNow()
-	if t != nil {
-		start, turnID = m.turnStart(t), t.ID
-	} else if m.pending != nil {
-		start, now = m.pending.at, m.now
-		turnID = m.pending.turnID
-	}
-	elapsed := now.Sub(start)
-	if elapsed < 0 {
-		elapsed = 0
-	}
-	glyph := anim.SpinnerGlyph(m.g.Spinner, elapsed, m.o.Motion)
-	verb := anim.VerbFor(turnID, m.o.PlainVerbs).Present + m.g.Ellipsis
-	parts := []string{anim.FormatElapsed(elapsed.Truncate(time.Second))}
-	if t != nil && t.Usage.Known && t.Usage.Output > 0 {
-		parts = append(parts, "↓ "+anim.FormatTokens(t.Usage.Output)+" tokens")
-	}
-	if t != nil {
-		switch {
-		case t.Status == state.TurnWaitingForApproval:
-			parts = append(parts, "waiting for approval")
-		case t.Status == state.TurnWaitingForInput:
-			parts = append(parts, "waiting for input")
-		default:
-			if st := m.s.Stream(t.ID); st != nil && st.Thinking != "" && st.ThinkingEnd.IsZero() {
-				parts = append(parts, "thinking")
-			}
-		}
-	}
-	// The interrupt hint is the footer segment `esc to interrupt`, not
-	// part of this row (design §4.4).
-	paren := "(" + strings.Join(parts, " · ") + ")"
-	row := m.th.Render(theme.Accent, glyph+" "+verb) + " " + m.th.Render(theme.Subtle, paren)
-	if term.Width(row) > w {
-		row = term.Truncate(row, w)
-	}
-	return row
+	return m.spinner().Render(w)
 }
 
 // tooSmallView is mockup M6.

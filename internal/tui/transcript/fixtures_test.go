@@ -196,7 +196,7 @@ func (f *fx) finish(turnID, status, errText string) {
 // opts are the golden render options: dark theme, Unicode glyphs, full
 // motion, fixed clock.
 func opts() Options {
-	return Options{Theme: theme.Default(), Glyphs: term.Unicode, Now: t0, Motion: anim.MotionFull}
+	return Options{Theme: theme.Default(), Glyphs: term.Unicode, Now: t0, Motion: anim.MotionFull, Hyperlinks: true}
 }
 
 var testHeader = Header{Version: "0.1.0", DaemonVersion: "0.1.0", Model: "claude-sonnet-4-5", Provider: "anthropic", Cwd: "~/src/calc"}

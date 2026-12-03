@@ -457,3 +457,38 @@ func TestPanelQueuedAndUnread(t *testing.T) {
 		t.Fatalf("read marker kept:\n%s", out)
 	}
 }
+
+// The cursor sits on the input row whether or not a hint row is shown
+// (owner report: it jumped to the rule below the input with a hint).
+func TestCursorOnInputRowWithHint(t *testing.T) {
+	e := env(term.Unicode)
+	h := New(Options{CanSubmit: true})
+	h.SetOverview(entries(), "", t0, false)
+	for _, hint := range []string{"", "cannot archive the session you are attached to"} {
+		h.Toast(hint)
+		lines := h.View(e, 80, 24)
+		_, y, ok := h.Cursor(e, 80, 24)
+		if !ok || !strings.Contains(lines[y], "start a task") {
+			t.Fatalf("hint %q: cursor row %d is %q, not the input", hint, y, lines[y])
+		}
+	}
+}
+
+// x on the session the user came from never arms an archive that the app
+// refuses: an idle one says so at once, and a second x does not archive.
+func TestStopOnCameFromSessionNeverArchives(t *testing.T) {
+	e := env(term.Unicode)
+	h := New(Options{CanSubmit: true, CameFrom: "a", CameFromTitle: "idle one"})
+	h.SetOverview(entries(), "", t0, false)
+	if h.Selected() != "a" {
+		t.Fatalf("selected %q", h.Selected())
+	}
+	for i := 0; i < 2; i++ {
+		if m := key(h, e, "x"); m != nil {
+			t.Fatalf("x #%d on the attached session emitted %#v", i+1, m)
+		}
+	}
+	if !strings.Contains(strings.Join(h.View(e, 80, 24), "\n"), "cannot archive the session you are attached to") {
+		t.Fatal("no refusal hint on the attached session")
+	}
+}

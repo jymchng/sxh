@@ -47,6 +47,16 @@ type PolicyRule struct {
 	// ToolEffects, when set, restricts the rule to tools declaring at
 	// least one of these effect classes (configuration rules only).
 	ToolEffects []string
+	// Match selects how ResourcePattern is matched: "" (the glob described
+	// above), MatchPath (gitignore-style file rule) or MatchDomain (host
+	// of a URL). Settings rules only.
+	Match string
+	// Text is a settings rule as written ("Bash(npm run *)"); Scope the
+	// settings scope it comes from (user, project, local, managed) and
+	// File that scope's file.
+	Text  string
+	Scope string
+	File  string
 }
 
 // ValidateRule checks the patterns and the effect of a rule.
@@ -184,15 +194,20 @@ type Query struct {
 type RuleSet struct {
 	Session   []PolicyRule
 	Workspace []PolicyRule
-	Config    []PolicyRule
-	Default   Effect
+	// Settings are the rules of the settings files (every scope merged).
+	// Unlike the other layers they are evaluated in the fixed order deny,
+	// ask, allow, whatever their specificity (see Evaluate).
+	Settings []PolicyRule
+	Config   []PolicyRule
+	Default  Effect
 }
 
 // All returns every rule, most significant layer first.
 func (rs RuleSet) All() []PolicyRule {
-	out := make([]PolicyRule, 0, len(rs.Session)+len(rs.Workspace)+len(rs.Config))
+	out := make([]PolicyRule, 0, len(rs.Session)+len(rs.Workspace)+len(rs.Settings)+len(rs.Config))
 	out = append(out, rs.Session...)
 	out = append(out, rs.Workspace...)
+	out = append(out, rs.Settings...)
 	return append(out, rs.Config...)
 }
 
@@ -264,8 +279,14 @@ func ruleMatches(r PolicyRule, q Query) bool {
 			return false
 		}
 	}
-	if r.ResourcePattern == "" || r.ResourcePattern == "*" {
+	if r.ResourcePattern == "" || (r.ResourcePattern == "*" && r.Match == "") {
 		return true
+	}
+	switch r.Match {
+	case MatchPath:
+		return MatchPathRule(r.ResourcePattern, q.WorkspaceRoot, q.Resource)
+	case MatchDomain:
+		return MatchDomainRule(r.ResourcePattern, q.Resource)
 	}
 	if !isShellTool(q.Effects) {
 		for _, cand := range normalizePathResource(q.WorkspaceRoot, q.Resource) {
@@ -329,6 +350,16 @@ func bestMatch(rules []PolicyRule, q Query, only func(PolicyRule) bool) *PolicyR
 	return best
 }
 
+// firstMatch returns the first rule of the given effect that covers q.
+func firstMatch(rules []PolicyRule, q Query, effect Effect) *PolicyRule {
+	for i := range rules {
+		if rules[i].Effect == effect && ruleMatches(rules[i], q) {
+			return &rules[i]
+		}
+	}
+	return nil
+}
+
 func b2i(b bool) int {
 	if b {
 		return 1
@@ -346,6 +377,12 @@ func keyLess(a, b [5]int) bool {
 }
 
 func ruleLabel(r *PolicyRule) string {
+	if r.Text != "" {
+		if r.Scope != "" {
+			return fmt.Sprintf("%s settings rule %s", r.Scope, r.Text)
+		}
+		return "settings rule " + r.Text
+	}
 	// An effect-scoped rule ("write-effect tools ask") is named by its
 	// effects: its tool pattern is usually "*", which reads as "every tool".
 	subject := fmt.Sprintf("%q", r.ToolPattern)
@@ -366,18 +403,25 @@ func ruleLabel(r *PolicyRule) string {
 // Evaluate classifies a tool call. The order is explicit and independent
 // of the order rules were written in:
 //
-//  1. an explicit deny rule from any source (session, workspace, config);
-//  2. the permission mode: plan denies tools that write or execute (a
-//     read-only shell command continues below), bypassPermissions allows,
-//     acceptEdits allows file edits and workspace file commands;
-//  3. session grants;
-//  4. workspace grants;
-//  5. configuration rules;
-//  6. the configured default effect.
+//  1. an explicit deny rule from any source (session, workspace,
+//     settings, config);
+//  2. plan mode denies tools that write or execute (a read-only shell
+//     command continues below);
+//  3. an ask rule of the settings files: it asks in every mode, and no
+//     grant or allow rule silences it;
+//  4. the other modes: bypassPermissions allows, acceptEdits allows file
+//     edits and workspace file commands;
+//  5. session grants;
+//  6. workspace grants;
+//  7. allow rules of the settings files;
+//  8. configuration rules (the daemon config file);
+//  9. the configured default effect.
 //
-// Within one layer the most specific matching rule wins (exact tool name
-// over glob, more literal characters over fewer, then resource
-// specificity), ties going to the most restrictive effect.
+// Within the session, workspace and configuration layers the most
+// specific matching rule wins (exact tool name over glob, more literal
+// characters over fewer, then resource specificity), ties going to the
+// most restrictive effect. Settings rules have no specificity: deny beats
+// ask beats allow, as in Claude Code.
 //
 // Two adjustments apply to the result: a request on a protected or
 // critical path is never allowed without asking unless an allow rule names
@@ -393,7 +437,7 @@ func Evaluate(q Query, rs RuleSet) Verdict {
 
 	// 1. explicit deny, anywhere.
 	isDeny := func(r PolicyRule) bool { return r.Effect == Deny }
-	for _, layer := range [][]PolicyRule{rs.Session, rs.Workspace, rs.Config} {
+	for _, layer := range [][]PolicyRule{rs.Session, rs.Workspace, rs.Settings, rs.Config} {
 		if r := bestMatch(layer, q, isDeny); r != nil {
 			return set(Deny, r.Source, r.ID, "denied by "+ruleLabel(r))
 		}
@@ -407,7 +451,10 @@ func Evaluate(q Query, rs RuleSet) Verdict {
 	// exactAllow: an allow rule naming exactly this resource lifts a floor.
 	exactAllow := func() *PolicyRule {
 		return bestMatch(rs.All(), q, func(r PolicyRule) bool {
-			return r.Effect == Allow && literalPattern(r.ResourcePattern)
+			if r.Match == MatchPath {
+				return r.Effect == Allow && exactPathRule(r, q)
+			}
+			return r.Effect == Allow && r.Match == "" && literalPattern(r.ResourcePattern)
 		})
 	}
 	finish := func(e Effect, src Source, id, reason string) Verdict {
@@ -426,15 +473,21 @@ func Evaluate(q Query, rs RuleSet) Verdict {
 		return set(e, src, id, reason)
 	}
 
-	// 2. mode.
-	switch q.Mode {
-	case ModePlan:
-		if mutates(q.Effects) {
-			readOnlyShell := isShellTool(q.Effects) && !hasClass(q.Effects, EffectClassWrite) && ReadOnlyShellCommand(q.Resource)
-			if !readOnlyShell {
-				return set(Deny, SourceMode, "", PlanDenyReason(q.Tool))
-			}
+	// 2. plan mode.
+	if q.Mode == ModePlan && mutates(q.Effects) {
+		readOnlyShell := isShellTool(q.Effects) && !hasClass(q.Effects, EffectClassWrite) && ReadOnlyShellCommand(q.Resource)
+		if !readOnlyShell {
+			return set(Deny, SourceMode, "", PlanDenyReason(q.Tool))
 		}
+	}
+
+	// 3. settings ask rules.
+	if r := firstMatch(rs.Settings, q, Ask); r != nil {
+		return finish(Ask, r.Source, r.ID, "matched "+ruleLabel(r))
+	}
+
+	// 4. the other modes.
+	switch q.Mode {
 	case ModeBypass:
 		return finish(Allow, SourceMode, "", bypassReason)
 	case ModeAcceptEdits:
@@ -445,15 +498,22 @@ func Evaluate(q Query, rs RuleSet) Verdict {
 		}
 	}
 
-	// 3-5. grants and configuration rules, layer by layer.
+	// 5-8. grants, settings allow rules and configuration rules, layer
+	// by layer.
 	notDeny := func(r PolicyRule) bool { return r.Effect != Deny }
-	for _, layer := range [][]PolicyRule{rs.Session, rs.Workspace, rs.Config} {
+	for _, layer := range [][]PolicyRule{rs.Session, rs.Workspace} {
 		if r := bestMatch(layer, q, notDeny); r != nil {
 			return finish(r.Effect, r.Source, r.ID, "matched "+ruleLabel(r))
 		}
 	}
+	if r := firstMatch(rs.Settings, q, Allow); r != nil {
+		return finish(Allow, r.Source, r.ID, "matched "+ruleLabel(r))
+	}
+	if r := bestMatch(rs.Config, q, notDeny); r != nil {
+		return finish(r.Effect, r.Source, r.ID, "matched "+ruleLabel(r))
+	}
 
-	// 6. default.
+	// 9. default.
 	def := rs.Default
 	if def == "" {
 		def = Ask

@@ -77,8 +77,13 @@ func TestModeCycleWaitsForDaemon(t *testing.T) {
 		t.Fatalf("plan footer:\n%s", f.screen())
 	}
 	f.key("shift+tab")
-	if got := configured(f); strings.Join(got, ",") != "acceptEdits,plan,default" {
-		t.Fatalf("configure = %v (bypass must stay out of the cycle)", got)
+	if got := configured(f); strings.Join(got, ",") != "acceptEdits,plan,bypassPermissions" {
+		t.Fatalf("configure = %v (bypass follows plan, D5)", got)
+	}
+	f.configChanged(ModeBypass)
+	f.key("shift+tab")
+	if got := configured(f); strings.Join(got, ",") != "acceptEdits,plan,bypassPermissions,default" {
+		t.Fatalf("configure = %v (default follows bypass)", got)
 	}
 	f.configChanged("default")
 	if s := f.screen(); strings.Contains(s, "mode on") || !strings.Contains(s, "? for shortcuts") {
@@ -86,20 +91,42 @@ func TestModeCycleWaitsForDaemon(t *testing.T) {
 	}
 }
 
-// PERM-08, LAUNCH-09: bypass joins the cycle only when allowed at launch,
-// and a refusal (-32004) is shown, not applied.
+// PERM-08, D5: bypass is always in the cycle, whatever the launch flags;
+// a refusal (-32004) is shown, not applied, and the cycle moves on to
+// default so Shift+Tab never sticks on plan.
 func TestModeCycleBypassAndRefusal(t *testing.T) {
 	f := newFixture(t, daemonlink.RoleApprover)
 	withCaps(f, tui3Features...)
-	f.m.o.AllowBypass = true
 	f.configChanged("plan")
+	// Only the bypass request is refused: run the key's command with the
+	// error set, then feed its result back with the error cleared.
 	f.link.SetError(&daemonlink.RPCError{Method: "session.configure", Code: daemonlink.CodeDenied, Message: "denied"})
-	f.key("shift+tab")
-	f.link.SetError(nil)
-	if got := configured(f); strings.Join(got, ",") != ModeBypass {
-		t.Fatalf("configure = %v, want bypassPermissions after plan", got)
+	_, cmd := f.m.Update(keyMsg("shift+tab"))
+	var results []tea.Msg
+	var collect func(tea.Cmd)
+	collect = func(c tea.Cmd) {
+		if c == nil {
+			return
+		}
+		switch msg := c().(type) {
+		case tea.BatchMsg:
+			for _, c := range msg {
+				collect(c)
+			}
+		case nil:
+		default:
+			results = append(results, msg)
+		}
 	}
-	if s := f.screen(); !strings.Contains(s, "sxh-daemon does not allow bypass permissions for this client") || !strings.Contains(s, "plan mode on") {
+	collect(cmd)
+	f.link.SetError(nil)
+	for _, msg := range results {
+		f.send(msg)
+	}
+	if got := configured(f); strings.Join(got, ",") != "bypassPermissions,default" {
+		t.Fatalf("configure = %v, want bypassPermissions then default after a refusal", got)
+	}
+	if s := f.screen(); !strings.Contains(s, "sxh-daemon does not allow bypass permissions for this client") {
 		t.Fatalf("refusal:\n%s", s)
 	}
 	f.configChanged(ModeBypass)

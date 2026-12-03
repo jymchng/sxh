@@ -1,0 +1,40 @@
+[38;5;179m▄▀▀▀ ▀▄ ▄▀ █   [m  [38;5;231msxh v0.1.0 · sxh-daemon v0.1.0[m
+[38;5;179m ▀▀▄   █   █▀▀▄[m  [38;5;246mgpt-6-luna · gateway[m
+[38;5;179m▀▀▀  ▄▀ ▀▄ ▀  ▀[m  [38;5;246m~/src/calc[m
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────[m
+  [38;5;179mrelease-notes[m
+
+  Source:       project · .sxh
+  Context cost: ~1.8k tokens when loaded (estimate)
+  Invocable by: model and user
+  File:         /home/dev/src/calc/.sxh/skills/release-notes/SKILL.md
+
+  Draft release notes from the git log
+
+  When the user asks for a changelog.
+
+  [38;5;153m❯[m [38;5;246m1. [m[38;5;153mBack to the list[m
+
+  [38;5;246mEnter to select · Esc to go back[m

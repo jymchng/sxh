@@ -1,0 +1,40 @@
+▄▀▀▀ ▀▄ ▄▀ █     sxh v0.1.0 · sxh-daemon v0.1.0
+ ▀▀▄   █   █▀▀▄  ~/src/calc
+▀▀▀  ▄▀ ▀▄ ▀  ▀
+
+
+❯ add a mod() function to calc.py next to div(), then run the tests
+
+  Read 1 file (ctrl+o to expand)
+
+● I'll add mod() directly under div() with the same zero check.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+❯ also add a docstring
+  ⎿  Queued
+
+· Tailing… (12s · no response for 12s)
+
+───────────────────────────────────────────────────────────────────────────────────────────────────────────── calc-mod ─
+❯ Press up to edit queued messages
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  esc to interrupt

@@ -21,20 +21,20 @@
 
 
 
-
-
-
-
 ───────────────────────────────────────────────────────────────────────────────────────────────────────────── calc-mod ─
 ❯ /c
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 ❯ /clear                             Start a new session in this workspace; the old one keeps running in sxh-daemon
   /color                             Set the prompt bar colour for this session
   /compact                           Free up context by summarising the conversation so far (needs daemon compaction su…
-  /config                            Open settings (coming soon)
+  /config                            Open settings, or set sxh settings directly
   /context                           Show context usage (needs daemon context support)
-  /copy                              Copy the last reply to the clipboard (coming soon)
-  /resume                            Resume another session (coming soon)
-  /rewind                            Restore the conversation and files to an earlier point (needs daemon rewind suppor…
-  /branch                            Fork this session into a new one (needs daemon fork support)
+  /copy                              Copy the last reply (or the Nth-latest) to the clipboard
+  /resume                            Resume another session (picker without an argument) (needs daemon session_list sup…
+  /rewind                            Restore the conversation and/or code to an earlier point (needs daemon rewind supp…
+  /usage                             Show token usage and cost for this session (needs daemon usage support)
+  /branch                            Copy this conversation into a new session and switch to it (needs daemon fork supp…
+  /doctor                            Check the daemon connection, the terminal and the configuration
+  /feedback                          Where to report a problem, and a local diagnostics bundle
+  /focus                             Show only the current turn (prompt, tool summary, answer)
   /mcp                               Manage MCP servers (needs daemon mcp support)

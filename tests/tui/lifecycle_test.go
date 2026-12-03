@@ -325,16 +325,9 @@ func TestCtrlCTwiceExitsAndRestoresTerminal(t *testing.T) {
 		// One Ctrl+C only arms the exit: the hint shows and the TUI keeps
 		// running.
 		term.Send(harness.KeyCtrlC)
-		var s harness.Screen
-		if sz.cols >= 60 {
-			s = term.WaitFor(exitHint)
-		} else {
-			// The toast lasts the 800 ms double-press window.
-			var err error
-			if s, err = term.Terminal().WaitFor(exitHint, 700*time.Millisecond); err != nil {
-				knownGap(t, "toast-dropped-narrow", "no %q toast after one Ctrl+C at %s", "Press Ctrl-C again to exit", sz)
-			}
-		}
+		// The toast lasts the 800 ms double-press window and shows at
+		// every size (it outranks the footer hints).
+		s := term.WaitFor(exitHint)
 		term.Checkpoint("exit-hint")
 		if !s.Contains(promptGlyph) || !term.Modes().AltScreen {
 			t.Fatalf("the TUI left after a single Ctrl+C:\n%s", s.Framed())

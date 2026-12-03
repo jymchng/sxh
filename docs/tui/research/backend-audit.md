@@ -416,7 +416,7 @@ How tests script it today: they start the daemon in-process (`application.New` p
 
 ## 5. CLI, configuration and discovery
 
-- **`cmd/sxh/main.go` commands:**
+- **`cmd/sxh/tui.go` commands:**
   - `daemon start` runs `sxh-daemon` from beside the binary or from PATH as a child process, without setsid. Its stdout and stderr are inherited and it polls health for 10s.
   - `daemon stop` sends SIGTERM to the pid in `<data_dir>/sxh.pid`. `daemon status` calls health.
   - `session create|list|get|attach|archive`. `attach` uses the fixed `client_id "cli"` and tails events from the latest sequence.
