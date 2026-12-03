@@ -97,15 +97,26 @@ func TestUntrustedANSINeutralised(t *testing.T) {
 		s := waitIdle(term)
 		term.Checkpoint("ansi")
 
-		// Nothing was erased: the earlier exchange, the text before the
-		// escapes and the tool output on both sides of them are there.
-		for _, want := range []string{"Ansi-before-marker.", "end-of-model-text.", "tool-out-start", "tool-out-end"} {
+		// Nothing was erased: the earlier exchange and the text before the
+		// escapes are there.
+		for _, want := range []string{"Ansi-before-marker.", "end-of-model-text."} {
 			if !s.ContainsFlat(want) {
 				t.Errorf("%q is missing: an injected sequence erased or swallowed text:\n%s", want, s.Framed())
 			}
 		}
 		if sz.rows >= 40 && !s.ContainsFlat("scripted fake provider.") {
 			t.Errorf("the earlier exchange is gone (screen cleared?):\n%s", s.Framed())
+		}
+		// The shell command folds into a group (REND-24); transcript mode
+		// (ctrl+o) shows its output on both sides of the escapes.
+		term.Send(harness.Ctrl('o'))
+		term.WaitFlat("tool-out-end")
+		s = term.WaitStable(300 * time.Millisecond)
+		term.Checkpoint("ansi-expanded")
+		for _, want := range []string{"tool-out-start", "tool-out-end"} {
+			if !s.ContainsFlat(want) {
+				t.Errorf("%q is missing: an injected sequence erased or swallowed text:\n%s", want, s.Framed())
+			}
 		}
 		// Still the TUI's own screen, and its own title.
 		if m := term.Modes(); !m.AltScreen {

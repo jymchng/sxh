@@ -30,6 +30,7 @@ import (
 	"github.com/sxh-io/sxh/internal/mcp"
 	"github.com/sxh-io/sxh/internal/outputstyles"
 	"github.com/sxh-io/sxh/internal/plugins"
+	"github.com/sxh-io/sxh/internal/runtime/agent"
 	"github.com/sxh-io/sxh/internal/settings"
 	"github.com/sxh-io/sxh/internal/version"
 )
@@ -96,6 +97,10 @@ type Module struct {
 	closed     bool
 	// auth holds the MCP OAuth sign-ins in progress (mcp_auth.go).
 	auth authFlows
+	// calls tracks MCP tool calls in flight and MCP tasks (EXT-10,
+	// mcp_calls.go); search the deferred-tool state (mcp_toolsearch.go).
+	calls  mcpCalls
+	search toolSearchState
 
 	// loadMu serializes snapshot rebuilds per daemon (they touch the
 	// pool registration).
@@ -160,6 +165,8 @@ func (m *Module) Init(s *application.Services) error {
 		CallTimeout:    m.cfg.MCP.CallTimeout.D(),
 		Tokens:         m.tokenStore(),
 		OnChange:       m.onMCPChange,
+		OnRequest:      m.onMCPRequest,
+		OnNotification: m.onMCPNotification,
 	})
 
 	s.RegisterConfigValidator(ConfigKey, func(_ context.Context, c application.ConfigCheck) error {
@@ -170,6 +177,10 @@ func (m *Module) Init(s *application.Services) error {
 		return application.NewCodedError(-32602, "invalid params", `extensions must be "on" or "off"`)
 	})
 	s.AddHooks(m.loopHooks())
+	s.AddHooks(&agent.Hooks{
+		ToolFilters: []agent.ToolFilter{m.filterDeferred, m.filterTaskStop},
+		Sections:    []agent.Section{{Kind: deferredSectionKind, Build: m.deferredSection}},
+	})
 	s.RegisterTurnStartHook(m.onTurnStart)
 	s.RegisterMidTurnPromptHook(m.onMidTurnPrompt)
 	s.RegisterToolProvider(m.toolProvider)
@@ -192,6 +203,7 @@ func (m *Module) Close(context.Context) error {
 	m.mu.Lock()
 	m.closed = true
 	m.mu.Unlock()
+	m.stopAllTasks()
 	if m.pool != nil {
 		m.pool.Close()
 	}

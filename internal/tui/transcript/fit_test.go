@@ -42,11 +42,14 @@ func TestHugeLineRendersFast(t *testing.T) {
 	m := New()
 	f := newFx(t).withModel(m)
 	f.startTurn("T1", "x")
-	f.call("T1", "c1", "execute_shell", map[string]any{"command": p})
+	f.call("T1", "c1", "run_script", map[string]any{"script": p})
 	f.result("T1", "c1", p, false)
+	// A running shell command shows its command as the group's hint.
+	f.call("T1", "c2", "execute_shell", map[string]any{"command": p})
 	start := time.Now()
 	lines := m.View(f.s, 40, 12, opts())
-	// Collapsed: a two-row header and a one-row preview of the output.
+	// Collapsed: a two-row header and a one-row preview of the output,
+	// then the group and its hint.
 	if d := time.Since(start); d > 5*time.Second {
 		t.Fatalf("collapsed 1 MB render took %v", d)
 	}
@@ -55,8 +58,12 @@ func TestHugeLineRendersFast(t *testing.T) {
 			t.Fatalf("line wider than 40: %d", ansi.StringWidth(l))
 		}
 	}
-	if s := ansi.Strip(strings.Join(lines, "\n")); !strings.Contains(s, "Bash(AAAA") || !strings.Contains(s, "…") {
-		t.Fatalf("header and cut marker:\n%s", ansi.Strip(s))
+	s := ansi.Strip(strings.Join(lines, "\n"))
+	if !strings.Contains(s, `run_script({"script":"AAA`) || !strings.Contains(s, "…") {
+		t.Fatalf("header and cut marker:\n%s", s)
+	}
+	if !strings.Contains(s, "⎿  $ AAAA") {
+		t.Fatalf("group hint:\n%s", s)
 	}
 }
 

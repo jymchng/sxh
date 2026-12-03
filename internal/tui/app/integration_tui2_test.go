@@ -216,42 +216,53 @@ func TestLiveQueueTakeBack(t *testing.T) {
 	}
 }
 
-// Alt+S while a tool runs sends the draft to the turn (turn.steer): it
-// shows as Sent, then lands as a user message at the next tool round.
-func TestLiveSendNowSteers(t *testing.T) {
+// Alt+S while a tool runs sends the draft to the turn now (turn.send_now,
+// COMP-30): the draft is queued, the running shell moves to the background
+// without stopping, and the prompt lands as a user message of the same
+// turn at once.
+func TestLiveSendNowMovesShell(t *testing.T) {
 	f := newLiveFixture(t)
-	if !f.m.gate(string(daemonlink.GateSteer)) {
-		t.Skip("daemon does not advertise turn_steer")
+	if !f.m.gate(string(daemonlink.GateSendNow)) {
+		t.Skip("daemon does not advertise turn_send_now")
 	}
 	f.d.Fake().SetSteps(
-		fake.ToolCallStep{CallID: "c1", Tool: "execute_shell", Args: []byte(`{"command":"sleep 2"}`)},
-		fake.TextStep{Chunks: []string{"steered answer"}},
+		fake.ToolCallStep{CallID: "c1", Tool: "execute_shell", Args: []byte(`{"command":"sleep 30"}`)},
+		fake.TextStep{Chunks: []string{"sent-now answer"}},
 	)
 	f.typeText("first")
 	f.key("enter")
-	f.pump("the running tool", func() bool { return f.m.s.ActiveTurn() != nil && strings.Contains(f.screen(), "sleep 2") })
+	f.pump("the running tool", func() bool { return f.m.s.ActiveTurn() != nil && strings.Contains(f.screen(), "sleep 30") })
 	f.typeText("use python 3.12")
 	f.key("alt+s")
-	if f.toast() != "sent to the running turn" || !f.m.comp.Empty() {
-		t.Fatalf("send now: toast %q draft %q", f.toast(), f.m.comp.Value())
+	if !f.m.comp.Empty() {
+		t.Fatalf("send now: draft %q", f.m.comp.Value())
 	}
-	f.pump("the pending steer", f.screenHas("Sent · read after the current step"))
-	f.pump("the delivered steer", func() bool {
-		if len(f.m.s.PendingSteers()) != 0 {
-			return false
-		}
+	f.pump("the moved notice", func() bool { return strings.HasPrefix(f.toast(), "Moved 1 running tool call to the background") })
+	f.pump("the delivered prompt", func() bool {
 		for _, it := range f.m.s.Items() {
-			if it.Type == state.ItemUser && strings.Contains(string(it.Content), "use python 3.12") {
+			if it.Type == state.ItemUser && strings.Contains(string(it.Content), "use python 3.12") && strings.Contains(string(it.Content), "mid_turn") {
 				return true
 			}
 		}
 		return false
 	})
-	f.pump("the answer", f.screenHas("steered answer"))
-	scr := f.screen()
-	if strings.Contains(scr, "Sent ·") || strings.Count(scr, "use python 3.12") != 1 {
+	f.pump("the answer", f.screenHas("sent-now answer"))
+	if scr := f.screen(); strings.Count(scr, "use python 3.12") != 1 {
 		t.Fatalf("after delivery:\n%s", scr)
 	}
+	var procs struct {
+		Processes []map[string]any `json:"processes"`
+	}
+	if err := f.link.Call(context.Background(), "process.list", map[string]any{"session_id": f.sid}, &procs); err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range procs.Processes {
+		if p["call_id"] == "c1" && p["status"] == "running" {
+			_ = f.link.Call(context.Background(), "process.stop", map[string]any{"process_id": p["id"], "signal": "KILL"}, nil)
+			return
+		}
+	}
+	t.Fatalf("the shell is not running in the background: %+v", procs.Processes)
 }
 
 // A custom command from commands.list is in the / menu; submitting it

@@ -179,6 +179,7 @@ func (m *Module) toolProvider(ws *workspace.Workspace, info builtin.SessionInfo)
 	}
 	m.connectAll(ctx, snap)
 	seen := map[string]bool{}
+	var mcpTools []*mcpTool
 	for _, st := range m.pool.States(snap.workspace) {
 		if st.Status != mcp.StatusConnected {
 			continue
@@ -190,8 +191,14 @@ func (m *Module) toolProvider(ws *workspace.Workspace, info builtin.SessionInfo)
 				continue
 			}
 			seen[name] = true
-			out = append(out, &mcpTool{m: m, workspace: snap.workspace, server: st.Name, tool: t, name: name})
+			mt := &mcpTool{m: m, workspace: snap.workspace, server: st.Name, tool: t, name: name}
+			mcpTools = append(mcpTools, mt)
+			out = append(out, mt)
 		}
+	}
+	if len(mcpTools) > 0 {
+		// Offered per model call by filterDeferred and filterTaskStop.
+		out = append(out, &toolSearchTool{m: m, tools: mcpTools}, &mcpTaskStopTool{m: m})
 	}
 	return out, nil
 }
@@ -240,20 +247,10 @@ func (t *mcpTool) Summary(input json.RawMessage) string {
 	return fmt.Sprintf("%s — %s (MCP) %s", t.server, title, args)
 }
 
+// Execute runs the call (mcp_calls.go: elicitation routing and
+// auto-backgrounding).
 func (t *mcpTool) Execute(ctx context.Context, input json.RawMessage) (tools.Result, error) {
-	data := map[string]any{"server": t.server, "tool": t.tool.Name}
-	res, err := t.m.pool.CallTool(ctx, t.workspace, t.server, t.tool.Name, input)
-	if err != nil {
-		if ctx.Err() != nil {
-			return tools.Result{}, ctx.Err()
-		}
-		return tools.Result{Output: fmt.Sprintf("MCP server %s: %v", t.server, err), IsError: true, Data: data}, nil
-	}
-	out := mcp.ContentText(res.Content)
-	if out == "" && len(res.StructuredContent) > 0 {
-		out = string(res.StructuredContent)
-	}
-	return tools.Result{Output: out, IsError: res.IsError, Data: data}, nil
+	return t.execute(ctx, input)
 }
 
 // skillLoader implements builtin.SkillLoader over a snapshot.

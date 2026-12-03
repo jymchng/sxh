@@ -233,6 +233,10 @@ func TestL2SubmitStreamToolApprove(t *testing.T) {
 	res := x.link.Event("message.created", map[string]any{"item_id": "it-3", "turn_id": "turn-1", "type": state.ItemToolResult})
 	res.Item = item("it-3", "turn-1", state.ItemToolResult, res.Sequence, map[string]any{"call_id": "c1", "output": map[string]any{"output": "go.mod\nmain.go", "is_error": false}})
 	x.link.Emit(res)
+	// The finished listing folds into a group (REND-24); ctrl+o shows the
+	// call with its result.
+	x.waitFor("Listed 1 directory (ctrl+o to expand)")
+	x.key('o', tea.ModCtrl)
 	scr = x.waitFor("main.go")
 	if !strings.Contains(scr, "⎿  go.mod") {
 		t.Fatalf("tool result not rendered under the call:\n%s", scr)

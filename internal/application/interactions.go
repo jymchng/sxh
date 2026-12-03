@@ -16,6 +16,9 @@ import (
 const (
 	TurnWaitReasonQuestion = "question"
 	TurnWaitReasonPlan     = "plan"
+	// TurnWaitReasonElicitation: an MCP server asks the user for input
+	// during a tool call (EXT-10).
+	TurnWaitReasonElicitation = "elicitation"
 )
 
 type cmdTurnWaiting struct {
@@ -51,7 +54,7 @@ func (c cmdTurnWaiting) run(ctx context.Context, a *sessionActor) (any, error) {
 // that already left the window (cancelled, finished) is left alone.
 func (s *Services) SetTurnWaiting(ctx context.Context, sessionID, turnID string, waiting bool, reason string) error {
 	switch reason {
-	case TurnWaitReasonQuestion, TurnWaitReasonPlan:
+	case TurnWaitReasonQuestion, TurnWaitReasonPlan, TurnWaitReasonElicitation:
 	default:
 		return fmt.Errorf("application: unknown turn wait reason %q", reason)
 	}

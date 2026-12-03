@@ -46,6 +46,44 @@ func init() {
 
 	transcript.RegisterItemRenderer(state.ItemQuestion, renderQuestionItem)
 	transcript.RegisterItemRenderer(state.ItemPlan, renderPlanItem)
+	transcript.RegisterItemRenderer(state.ItemElicitation, renderElicitationItem)
+}
+
+// renderElicitationItem shows how an MCP server's request for input was
+// resolved (the pane shows a pending one): `● MCP server “x” requested
+// input` with the outcome under it.
+func renderElicitationItem(it *state.Item, c transcript.RenderCtx) []string {
+	in := state.InteractionOfItem(c.S, it)
+	if in == nil || in.Pending() {
+		return nil
+	}
+	th, g := c.O.Theme, c.O.Glyphs
+	var p struct {
+		Server string `json:"server"`
+	}
+	_ = json.Unmarshal(in.Payload, &p)
+	title := "MCP server “" + p.Server + "” requested input"
+	out := []string{th.Render(theme.Subtle, g.Bullet) + " " + th.Render(theme.TextStrong, term.Truncate(term.Sanitize(title, term.Inline), max(c.W-2, 1)))}
+	var ans struct {
+		Action  string                     `json:"action"`
+		Content map[string]json.RawMessage `json:"content"`
+	}
+	_ = json.Unmarshal(in.Answer, &ans)
+	switch {
+	case in.State == state.InteractionAnswered && ans.Action == dialogs.ElicitAccept:
+		line := "Accepted"
+		if vals := dialogs.ElicitationSummary(in.Payload, ans.Content); vals != "" {
+			line += " " + g.Sep + " " + vals
+		}
+		return append(out, gutterRow(c, term.Sanitize(line, term.Inline), theme.Text)...)
+	case in.State == state.InteractionAnswered:
+		return append(out, gutterRow(c, "Declined", theme.Subtle)...)
+	case in.State == state.InteractionExpired:
+		return append(out, gutterRow(c, "Nobody answered in time", theme.Subtle)...)
+	case in.AnsweredBy == "system" && in.Note != "":
+		return append(out, gutterRow(c, "Cancelled "+g.Sep+" "+term.Sanitize(in.Note, term.Inline), theme.Subtle)...)
+	}
+	return append(out, gutterRow(c, "Cancelled", theme.Subtle)...)
 }
 
 // callShown reports whether the interaction's tool call is in the mirror

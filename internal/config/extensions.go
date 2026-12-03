@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -223,6 +224,72 @@ type MCP struct {
 	// CallTimeout bounds one tools/call, prompts/get or resources/read
 	// (default 120s).
 	CallTimeout Duration `json:"call_timeout,omitempty"`
+	// ToolSearch defers MCP tool definitions behind the ToolSearch tool
+	// (Claude Code's ENABLE_TOOL_SEARCH): "auto" (the default: only when
+	// the MCP tool definitions take 10% of the model's context window or
+	// more), "auto:N" (N percent), "true" (always) or "false" (never).
+	ToolSearch string `json:"tool_search,omitempty"`
+	// AutoBackground moves an MCP tool call that is still running after
+	// this delay to the background as an MCP task (default "2m"; "off"
+	// or "0" disables it).
+	AutoBackground string `json:"auto_background,omitempty"`
+	// BackgroundTimeout bounds a call moved to the background (default
+	// 30m, never less than CallTimeout).
+	BackgroundTimeout Duration `json:"background_timeout,omitempty"`
+	// Channels lists the MCP servers whose channel messages
+	// (notifications/claude/channel, Claude Code's --channels) are
+	// delivered to the sessions of their workspace.
+	Channels []string `json:"channels,omitempty"`
+}
+
+// DefaultMCPAutoBackground is the delay after which a running MCP tool
+// call moves to the background (Claude Code: 120 s).
+const DefaultMCPAutoBackground = 2 * time.Minute
+
+// DefaultMCPBackgroundTimeout bounds a backgrounded MCP call.
+const DefaultMCPBackgroundTimeout = 30 * time.Minute
+
+// AutoBackgroundDelay returns the auto-background delay (0 = off).
+func (m MCP) AutoBackgroundDelay() time.Duration {
+	switch strings.TrimSpace(m.AutoBackground) {
+	case "":
+		return DefaultMCPAutoBackground
+	case "off", "false", "0":
+		return 0
+	}
+	d, err := time.ParseDuration(strings.TrimSpace(m.AutoBackground))
+	if err != nil || d < 0 {
+		return DefaultMCPAutoBackground
+	}
+	return d
+}
+
+// ToolSearchMode parses ToolSearch: mode "off", "on" or "auto" with the
+// auto threshold in percent of the context window (default 10).
+func (m MCP) ToolSearchMode() (mode string, percent int, err error) {
+	v := strings.ToLower(strings.TrimSpace(m.ToolSearch))
+	switch v {
+	case "", "auto":
+		return "auto", 10, nil
+	case "true", "on", "1", "force":
+		return "on", 0, nil
+	case "false", "off", "0":
+		return "off", 0, nil
+	}
+	if n, ok := strings.CutPrefix(v, "auto:"); ok {
+		p, perr := strconv.Atoi(n)
+		if perr != nil {
+			return "auto", 10, fmt.Errorf("invalid tool_search value %q: expected auto:N where N is a number", m.ToolSearch)
+		}
+		switch {
+		case p <= 0:
+			return "on", 0, nil
+		case p >= 100:
+			return "off", 0, nil
+		}
+		return "auto", p, nil
+	}
+	return "auto", 10, fmt.Errorf("invalid tool_search value %q: expected auto, auto:N, true or false", m.ToolSearch)
 }
 
 // MCPServer is one server: a stdio process (command) or a streamable
@@ -326,8 +393,23 @@ func init() {
 				return err
 			}
 		}
-		if c.MCP.StartupTimeout < 0 || c.MCP.CallTimeout < 0 {
+		if c.MCP.StartupTimeout < 0 || c.MCP.CallTimeout < 0 || c.MCP.BackgroundTimeout < 0 {
 			return fmt.Errorf("timeouts must not be negative")
+		}
+		if _, _, err := c.MCP.ToolSearchMode(); err != nil {
+			return err
+		}
+		switch v := strings.TrimSpace(c.MCP.AutoBackground); v {
+		case "", "off", "false", "0":
+		default:
+			if d, err := time.ParseDuration(v); err != nil || d < 0 {
+				return fmt.Errorf("auto_background must be a duration or \"off\"")
+			}
+		}
+		for _, n := range c.MCP.Channels {
+			if !ValidMCPServerName(n) {
+				return fmt.Errorf("channels: %q is not a valid server name", n)
+			}
 		}
 		return nil
 	})

@@ -16,6 +16,7 @@ Capability strings (`runtime.capabilities.features`):
 | `provider_retry_events` | ephemeral `provider.retrying` before each retry of a model call |
 | `queue_mid_turn` | queued user prompts are delivered to the running turn at its next tool-round boundary (`turn.queued_delivered`); `turn.submit {delivery}` |
 | `cancel_drops_prompt` | a user turn cancelled before any output is dropped from the conversation: `session.rewound {reason: "cancelled_before_output"}` follows `turn.cancelled` ("Cancel before output") |
+| `turn_send_now` | `turn.send_now`: the queued prompts go to the running turn at once (running shells and subagents move to the background, else the turn is interrupted); ephemeral `turn.send_now` |
 
 The turn queue itself (`turn.submit {queue:true}`, `turn.queue.list`,
 `turn.queue.remove`, `turn.queued`) is core (feature `turn_queue`, see
@@ -142,6 +143,59 @@ to end: the running turn takes it at its next tool-round boundary.
   a delivered turn is no longer `QUEUED` (-32002). The per-turn `effort`
   of a prompt delivered mid-turn is not applied.
 
+### Send now (`turn.send_now`)
+
+Feature `turn_send_now` (Claude Code parity: COMP-30,
+`docs/cc-parity/research/composer-keys.md` §9.7; Claude Code's
+Ctrl+X Ctrl+S, `sendQueuedNow`). Clients call it for their send-now key
+after queueing the draft with `turn.submit {queue: true}`.
+
+Params: `{session_id, interrupt?}`. Role: **controller** (`session_id`).
+Result: `{session_id, turn_id?, outcome, queued_turn_ids?}`:
+
+| `outcome` | Meaning |
+|---|---|
+| `nothing_to_send` | No running agent turn, or no queued prompt it can take (the mid-turn rules above: user prompts, not `delivery: "turn_end"`). Nothing changes. |
+| `delivering` | The prompts in `queued_turn_ids` are raised; the daemon works until they are delivered or the turn ends (below). |
+| `interrupted` | `interrupt: true`: the turn was cancelled at once (`turn.cancel`); the queue runs next. Claude Code's empty-Enter path. |
+
+Raised prompts are re-checked at once and then every 200 ms:
+
+1. The turn waits for an approval or a question: wait.
+2. A tool call runs. An `execute_shell` call is promoted to a managed
+   background process (as `tool.background`; durable `process.started`
+   with `promoted`), a foreground `task` child is moved to the background
+   (as `agent.background`; durable `subagent.backgrounded`, `by_client:
+   "send_now"`). Neither is stopped. The call returns at once, the tool
+   round ends and the prompts are delivered at its boundary, inside the
+   running turn (mid-turn delivery above; durable
+   `turn.queued_delivered`). A moved call that has not returned yet is
+   waited for (at most 8 checks).
+3. A tool call that cannot move: wait two checks (an `execute_shell` or
+   `task` call that has not started its process or child yet: up to 5 s),
+   then interrupt.
+4. A model call is in flight: interrupt (as Claude Code, which aborts the
+   request so the raised prompt runs at once).
+5. Otherwise (between steps): wait.
+
+Interrupting is `turn.cancel`: the turn ends `CANCELLED` and the queued
+prompts start as the next turn, oldest first. When the turn ends by
+itself first, the queue runs next as usual.
+
+Progress is the ephemeral event `turn.send_now`
+`{session_id, turn_id, outcome, queued_turn_ids?, moved?, call_ids?,
+tool?, reason?, via?}` with `outcome`: `raised`, `moved` (`moved` calls,
+`call_ids`), `fell_back_to_cancel` (`reason`: `sampling` or `unmovable`;
+`via: "interrupt"` for `{interrupt: true}`), `delivered_early`,
+`turn_ended` or `withdrawn` (the prompts left the queue another way). The
+TUI shows Claude Code's sentence on `moved`: "Moved 1 running tool call to
+the background without stopping it, so that round no longer waits for
+it."
+
+`turn.steer` stays: it injects new text at the next boundary without
+moving anything (clients of daemons without `turn_send_now`, and SDK
+callers that steer with text that is not queued).
+
 ## 2. Streaming
 
 ### Ephemeral events
@@ -156,6 +210,7 @@ to end: the running turn takes it at its next tool-round boundary.
 | `tool.preview` | `{turn_id, call_id, tool, preview}` — what the call would do, sent **before** its permission check so a prompt can show it. `edit_file`: `preview = {edit}` ("Edit hunks" below), computed from the file as it is then; absent when `old_string` does not occur |
 | `usage.estimated` | `{turn_id, iteration, item_id, attempt, output_tokens, approximate: true}` — the output of the model call that is streaming now, estimated as streamed characters ÷ 4 (text and reasoning deltas; tool-call input is added when the response completes). At most one every 250 ms per call, and only when the figure changed. `usage.recorded` for the same call replaces it: a client shows the turn's recorded output tokens plus the estimate of the call in flight, and drops the estimate when `usage.recorded` arrives or a later `attempt`/`iteration` starts |
 | `provider.retrying` | `{turn_id, iteration, attempt, max_attempts, delay_ms, kind, error}` — a model call failed with a retryable error (`kind`: `rate_limit`, `overloaded`, `timeout`, `server`, `network`, …) and attempt `attempt` of `max_attempts` starts after `delay_ms`. Not sent for the first attempt. The turn's own failure, when the retries run out, is the durable `turn.failed` |
+| `turn.send_now` | progress of `turn.send_now` (§1, "Send now") |
 
 ### Durable tool events
 

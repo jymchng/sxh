@@ -206,6 +206,12 @@ func validatePayload(kind Kind, raw json.RawMessage) error {
 			return fmt.Errorf("%w: plan is empty", ErrInvalid)
 		}
 		return nil
+	case KindElicitation:
+		var p ElicitationPayload
+		if err := json.Unmarshal(raw, &p); err != nil {
+			return fmt.Errorf("%w: elicitation payload: %v", ErrInvalid, err)
+		}
+		return p.Validate()
 	}
 	return fmt.Errorf("%w: unknown interaction kind %q", ErrInvalid, kind)
 }
@@ -424,6 +430,14 @@ func (s *Service) Answer(ctx context.Context, id, by string, raw json.RawMessage
 			return nil, fmt.Errorf("interactions: stored payload: %w", err)
 		}
 		if _, norm, err = ParseQuestionAnswer(p, raw); err != nil {
+			return nil, err
+		}
+	case KindElicitation:
+		var p ElicitationPayload
+		if err := json.Unmarshal(in.Payload, &p); err != nil {
+			return nil, fmt.Errorf("interactions: stored payload: %w", err)
+		}
+		if _, norm, err = ParseElicitationAnswer(p, raw); err != nil {
 			return nil, err
 		}
 	case KindPlan:

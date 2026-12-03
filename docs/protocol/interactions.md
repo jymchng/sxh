@@ -1,11 +1,13 @@
 # Protocol: questions and plan approval
 
-An **interaction** is a durable request from the model to the humans attached
-to a session. There are two kinds:
+An **interaction** is a durable request from the model, or from one of its
+MCP servers, to the humans attached to a session. There are three kinds:
 
 - `question`: the model called `ask_user_question`.
 - `plan`: the model called `exit_plan_mode` and waits for its plan to be
   approved.
+- `elicitation`: an MCP server asked for input (`elicitation/create`) while
+  one of its tools ran (EXT-10; see [Elicitation](#elicitation)).
 
 The tool call blocks until an authorised client answers through
 `interaction.answer`. Nothing else produces an answer: not a timeout, not a
@@ -21,14 +23,17 @@ Permission modes, including plan mode enforcement, are in
 | `questions` | The `ask_user_question` tool and the `interaction.*` methods exist. |
 | `plan_mode` | Plan mode is enforced by the daemon and `exit_plan_mode` exists. |
 | `plan_files` | `plan.get` and `plan.update` exist. |
+| `mcp_elicitation` | Interactions of kind `elicitation` exist (MCP servers can ask for input). |
 
 ## Lifecycle
 
 1. The tool validates its input and the daemon commits, in one transaction:
-   the interaction (`PENDING`), a conversation item of type `question` or
-   `plan`, `message.created` for that item, and `interaction.requested`.
+   the interaction (`PENDING`), a conversation item of type `question`,
+   `plan` or `elicitation`, `message.created` for that item, and
+   `interaction.requested`.
 2. The turn moves to `WAITING_FOR_APPROVAL` with `turn.status_changed {from:
-   "RUNNING", to: "WAITING_FOR_APPROVAL", reason: "question" | "plan"}`.
+   "RUNNING", to: "WAITING_FOR_APPROVAL", reason: "question" | "plan" |
+   "elicitation"}`.
 3. A client answers (`interaction.answer`) or declines
    (`interaction.cancel`). The daemon commits the new state, the updated item
    (`message.updated`) and `interaction.answered` or `interaction.cancelled`.
@@ -108,8 +113,8 @@ approval.
 |---|---|---|
 | `id` | string | `int_…` |
 | `session_id`, `turn_id`, `call_id` | string | Where it comes from. |
-| `kind` | `question`\|`plan` | |
-| `payload` | object | Question: `{questions: [...]}` as in the tool input. Plan: `{plan, plan_path}`. |
+| `kind` | `question`\|`plan`\|`elicitation` | |
+| `payload` | object | Question: `{questions: [...]}` as in the tool input. Plan: `{plan, plan_path}`. Elicitation: `{server, message, requested_schema, mode, tool}`. |
 | `state` | `PENDING`\|`ANSWERED`\|`CANCELLED`\|`EXPIRED` | |
 | `answer` | object | Present when `ANSWERED`. |
 | `answered_by` | string | Client id that answered or cancelled (`system` for the daemon). |
@@ -120,7 +125,7 @@ approval.
 
 ### Conversation items
 
-Items of type `question` and `plan` hold the payload fields plus
+Items of type `question`, `plan` and `elicitation` hold the payload fields plus
 `interaction_id`, `call_id`, `kind`, `state`, and after resolution `answer`,
 `answered_by` and `note`. A transcript therefore renders from
 `conversation.history` alone. A decided plan item holds the plan as it stood
@@ -143,8 +148,8 @@ when unknown.
 
 Params `{interaction_id, answer, idempotency_key?}`. Result: the interaction.
 
-Role: **controller** for a question, **approver** for a plan, on the
-interaction's session.
+Role: **controller** for a question or an elicitation, **approver** for a
+plan, on the interaction's session.
 
 Question answer:
 
@@ -165,6 +170,16 @@ Plan answer:
 ```json
 {"approved": true, "next_mode": "acceptEdits", "feedback": "optional"}
 ```
+
+Elicitation answer:
+
+```json
+{"action": "accept", "content": {"name": "Ada", "age": 36, "subscribe": true}}
+```
+
+`action` is `accept` (with `content`, validated against `requested_schema`) or
+`decline`. Cancelling (Esc) is `interaction.cancel`; see
+[Elicitation](#elicitation).
 
 `next_mode` is `acceptEdits` or `default` (the default) and only valid with
 `approved: true`. Approving switches the session's `permission_mode` in the
@@ -208,7 +223,7 @@ All durable.
 | `interaction.answered` | `{interaction_id, session_id, turn_id, call_id, kind, item_id, state: "ANSWERED", answer, answered_by, resolved_at}` |
 | `interaction.cancelled` | `{interaction_id, session_id, turn_id, call_id, kind, item_id, state: "CANCELLED" \| "EXPIRED", reason, cancelled_by, resolved_at}` |
 | `plan.updated` | `{session_id, by, bytes, path}` |
-| `turn.status_changed` | `reason` is `question` or `plan` while an interaction holds the turn |
+| `turn.status_changed` | `reason` is `question`, `plan` or `elicitation` while an interaction holds the turn |
 | `session.config_changed` | emitted with a plan approval: `changed: {permission_mode}` |
 
 Timestamps in event payloads are Unix nanoseconds.
@@ -218,8 +233,39 @@ Timestamps in event payloads are Unix nanoseconds.
 | Method | Attachment on the session |
 |---|---|
 | `interaction.list`, `interaction.get`, `plan.get` | — (reads) |
-| `interaction.answer`, `interaction.cancel` | controller for a question, approver for a plan (session of `interaction_id`) |
+| `interaction.answer`, `interaction.cancel` | controller for a question or an elicitation, approver for a plan (session of `interaction_id`) |
 | `plan.update` | controller (`session_id`) |
+
+## Elicitation
+
+An MCP server may ask the user for structured input while one of its tools
+runs (MCP `elicitation/create`, form mode; Claude Code's "MCP server “name”
+requests your input" dialog). sxh-daemon declares the `elicitation`
+capability to every MCP server it connects to.
+
+- **Routing.** MCP connections are shared by the sessions of a workspace, so
+  the request goes to the session, turn and call of the server's tool call in
+  flight (the latest one when several run). With none in flight it goes to the
+  session that used the server last, without a turn. When no session ever
+  used the server, the server gets `{action: "cancel"}`.
+- **Payload.** `{server, message, requested_schema, mode: "form", tool}`.
+  `requested_schema` is the server's form: `{type: "object", properties,
+  required?}` with flat properties of type `string` (optional `title`,
+  `description`, `minLength`, `maxLength`, `format` of `email`, `uri`, `date`
+  or `date-time`, `default`), `string` with `enum` (and `enumNames` or
+  `oneOf` titles), `number` or `integer` (`minimum`, `maximum`), `boolean`,
+  and `array` of string enums (`minItems`, `maxItems`). A request with another
+  shape is refused (`-32602` to the server). URL-mode requests are refused the
+  same way.
+- **Answer.** `{action: "accept", content}` or `{action: "decline"}`. The
+  daemon validates `content` (types, bounds, enums, required fields, no
+  unknown fields) and returns `-32602` for an invalid form, leaving the
+  interaction pending.
+- **Result to the server.** Answered: the answer as given. Cancelled with
+  `interaction.cancel`, expired, or ended because the tool call ended:
+  `{action: "cancel"}`.
+- While an elicitation waits, the call it belongs to is not moved to the
+  background (`mcp.auto_background`).
 
 ## Example: a question round trip
 

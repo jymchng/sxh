@@ -314,8 +314,8 @@ func TestRenderCache(t *testing.T) {
 	r1 := m.renders
 	o.Now = o.Now.Add(anim.BlinkPeriod) // blink phase flips for the pending and running bullets
 	m.View(f.s, 80, 40, o)
-	if d := m.renders - r1; d != 2 {
-		t.Fatalf("a blink flip re-rendered %d blocks, want 2 (running and pending calls)", d)
+	if d := m.renders - r1; d != 1 {
+		t.Fatalf("a blink flip re-rendered %d blocks, want 1 (the group of the running and pending calls)", d)
 	}
 
 	r2 := m.renders
@@ -384,6 +384,7 @@ func TestToolBulletBlinks(t *testing.T) {
 	f.startTurn("T1", "list it")
 	f.call("T1", "c1", "execute_shell", map[string]any{"command": "ls"})
 	o := opts()
+	o.Detailed = true // collapsed, the call is a group (TestGroupRunningShowsLatest)
 	row := func(o Options) string {
 		for _, l := range strip(m.View(f.s, 80, 24, o)) {
 			if strings.Contains(l, "Bash(ls)") {
@@ -412,7 +413,9 @@ func TestToolHeaderWrapsAndCuts(t *testing.T) {
 	f.at = t0.Add(-time.Minute)
 	f.startTurn("T1", "x")
 	f.runTool("T1", "c1", "execute_shell", map[string]any{"command": strings.Repeat("echo word && ", 30) + "true"}, "ok", false)
-	lines := strip(m.View(f.s, 60, 12, opts()))
+	o := opts()
+	o.Detailed = true // collapsed, the call is a group
+	lines := strip(m.View(f.s, 60, 12, o))
 	var hdr []string
 	for i, l := range lines {
 		if strings.HasPrefix(l, "● Bash(") {
@@ -472,8 +475,23 @@ func TestUntrustedTextNeutralised(t *testing.T) {
 	if scenarios[8].name != "untrusted" {
 		t.Fatal("scenario order changed")
 	}
+	// The shell call folds into a group: check the detailed view too, which
+	// shows its command and output, and a running group's hint.
+	o2 := o
+	o2.Detailed = true
+	f := newFx(t)
+	f.startTurn("T1", "x")
+	f.call("T1", "c1", "execute_shell", map[string]any{"command": "echo \x1b[2J\x1b]0;pwned\x07 ⁦x⁩\n‮evil‬ \u009b31m"})
+	m3 := New()
+	views := [][]string{}
 	for _, sz := range goldenSizes {
-		for _, l := range m.View(s, sz[0], sz[1], o) {
+		views = append(views, m.View(s, sz[0], sz[1], o), m.View(s, sz[0], sz[1], o2), m3.View(f.s, sz[0], sz[1], o))
+	}
+	if hint := strings.Join(strip(views[2]), "\n"); !strings.Contains(hint, "⎿  $ echo") || !strings.Contains(hint, "evil") {
+		t.Fatalf("running group hint:\n%s", hint)
+	}
+	for _, v := range views {
+		for _, l := range v {
 			// Remove the sequences sxh itself emits: SGR and OSC 8.
 			rest := sgrRE(l)
 			if strings.ContainsAny(rest, "\x1b\x07\u009b‮‬⁦⁩​") {

@@ -1,8 +1,11 @@
 package transcript
 
 import (
+	"encoding/json"
+	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/sxh-io/sxh/internal/tui/anim"
 	"github.com/sxh-io/sxh/internal/tui/state"
@@ -10,20 +13,24 @@ import (
 	"github.com/sxh-io/sxh/internal/tui/theme"
 )
 
-// Activity groups (REND-09, captures tui/08 and tui/11): consecutive
-// reads, listings, searches and reasoning of one turn fold into a single
-// line. While something in the group runs:
+// Activity groups (REND-09, REND-24; captures tui/08 and tui/11; research
+// docs/cc-parity/research/tool-groups.md): consecutive reads, listings,
+// searches, shell commands and reasoning of one turn fold into a single
+// line, as in Claude Code's fullscreen mode. While something in the group
+// runs:
 //
 //	● Thinking for 7s, reading 2 files… (ctrl+o to expand)
 //	  ⎿  README.md
+//	● Running 2 shell commands · 4s… (ctrl+o to expand)
+//	  ⎿  $ go test ./... (4s · 12 lines)
 //
 // and when everything finished, dim and without a bullet:
 //
-//	  Thought for 25s, read 2 files (ctrl+o to expand)
+//	  Searched for 1 pattern, read 2 files, ran 6 shell commands · 1 failed (ctrl+o to expand)
 //
 // The detailed view (ctrl+o) and a click expand a group into its members.
-// Failed calls, calls waiting for approval and interrupted calls are never
-// grouped: an error must stay visible.
+// Failed calls stay in the group ("· N failed"); calls waiting for
+// approval, denied, expired and interrupted calls are never grouped.
 
 // groupKind classifies a member for the group label.
 type groupKind uint8
@@ -34,15 +41,111 @@ const (
 	gkRead
 	gkList
 	gkSearch
+	gkShell
+	gkMCP
+	gkMemRead   // memory tool: view of a file ("recalled N memories")
+	gkMemSearch // memory tool: view of a directory ("searched memories")
+	gkMemWrite  // memory tool: create, str_replace, insert, delete, rename
+	gkCount
 )
 
-// groupTools maps tool names to their group kind (read-only tools whose
-// output the user rarely needs to see).
+// memoryKind classifies a call of the memory tool by its command (CC:
+// a Read of a memory file is a memory read, a Grep or Glob over the
+// memory directory a memory search, an Edit or Write of a memory file a
+// memory write).
+func memoryKind(args json.RawMessage) groupKind {
+	switch argString(args, "command") {
+	case "view":
+		if memoryDir(argString(args, "path")) {
+			return gkMemSearch
+		}
+		return gkMemRead
+	case "create", "str_replace", "insert", "delete", "rename":
+		return gkMemWrite
+	}
+	return gkNone
+}
+
+// memoryDir reports whether a memory path names a directory: a scope
+// root, a trailing slash, or a last segment without an extension (the
+// tool keeps notes in files such as MEMORY.md).
+func memoryDir(p string) bool {
+	p = strings.TrimSpace(p)
+	if p == "" || strings.HasSuffix(p, "/") {
+		return true
+	}
+	base := p[strings.LastIndexByte(p, '/')+1:]
+	return !strings.Contains(base, ".")
+}
+
+// mcpServer is the server of an MCP tool "mcp__<server>__<tool>" ("" for
+// other tools).
+func mcpServer(name string) string {
+	rest, ok := strings.CutPrefix(name, "mcp__")
+	if !ok {
+		return ""
+	}
+	server, _, ok := strings.Cut(rest, "__")
+	if !ok || server == "" {
+		return ""
+	}
+	return server
+}
+
+// groupTools maps read-only tool names to their group kind (tools whose
+// output the user rarely needs to see). execute_shell is classified per
+// command (toolGroupKind).
 var groupTools = map[string]groupKind{
 	"read_file":      gkRead,
 	"list_directory": gkList,
 	"search_files":   gkSearch,
 	"search_text":    gkSearch,
+}
+
+// backgroundShell reports a shell call that runs as a managed background
+// process (run_in_background or promoted with Ctrl+B). It keeps its own
+// row: the row tells where the process went and how it ended ("Running in
+// the background (↓ to manage)", "Interrupted (sxh-daemon restarted)"),
+// which a group would hide (an sxh adaptation, research tool-groups.md §9).
+func backgroundShell(s *state.Session, callID string, args json.RawMessage) bool {
+	var a struct {
+		Background bool `json:"run_in_background"`
+	}
+	if json.Unmarshal(args, &a) == nil && a.Background {
+		return true
+	}
+	if s == nil {
+		return false
+	}
+	if s.Background().ProcessForCall(callID) != nil {
+		return true
+	}
+	res := s.ToolResult(callID)
+	if res == nil {
+		return false
+	}
+	var r struct {
+		Data   struct{ Backgrounded bool } `json:"data"`
+		Output struct {
+			Data struct{ Backgrounded bool } `json:"data"`
+		} `json:"output"`
+	}
+	_ = json.Unmarshal(res.Content, &r)
+	return r.Data.Backgrounded || r.Output.Data.Backgrounded
+}
+
+// toolGroupKind is a tool call's group kind (gkNone: not groupable).
+func toolGroupKind(name string, args json.RawMessage) groupKind {
+	if name == "execute_shell" {
+		return classifyShell(argString(args, "command"))
+	}
+	if mcpServer(name) != "" {
+		return gkMCP
+	}
+	if name == "memory" {
+		return memoryKind(args)
+	}
+	return groupTools[name]
 }
 
 // thought is a reasoning segment observed on the live stream. The daemon
@@ -168,13 +271,13 @@ func (m *Model) memberKind(b *block) groupKind {
 		case state.ItemReasoning:
 			return gkThought
 		case state.ItemToolCall:
-			cid, name, _ := toolCall(it)
-			k, ok := groupTools[name]
-			if !ok || cid == "" {
+			cid, name, args := toolCall(it)
+			k := toolGroupKind(name, args)
+			if k == gkNone || cid == "" || (name == "execute_shell" && backgroundShell(m.s, cid, args)) {
 				return gkNone
 			}
 			switch inspectTool(m.s, it).phase {
-			case phaseOK, phaseRunning, phasePending:
+			case phaseOK, phaseError, phaseRunning, phasePending:
 				return k
 			}
 		}
@@ -218,13 +321,29 @@ type groupState struct {
 	running  bool          // a member runs or waits to start
 	thinking bool          // a thought segment is still open
 	thought  time.Duration // total reasoning time
-	counts   [5]int        // members per kind
-	latest   string        // argument of the newest tool member
-	startAt  time.Time     // for the blink phase
+	counts   [gkCount]int  // members per kind (reads: read operations)
+	paths    []string      // distinct paths read (CC counts files, not reads)
+	servers  []string      // MCP servers called, in call order
+	memPaths []string      // distinct memory files viewed
+	failed   int           // members whose result is an error
+	hint     []string      // hint lines of the running (else newest) call
+	shell    *toolView     // that call, when it is a running shell command
+	startAt  time.Time     // start of the newest live member (blink phase)
+	runAt    time.Time     // server start of the newest started call (elapsed)
+}
+
+// reads is the "read N files" count: distinct paths, or the number of
+// read operations when no call named a path (cat through the shell).
+func (g groupState) reads() int {
+	if len(g.paths) > 0 {
+		return len(g.paths)
+	}
+	return g.counts[gkRead]
 }
 
 func (m *Model) inspectGroup(b *block, now time.Time) groupState {
 	var g groupState
+	hintRank := 0
 	for i := range b.members {
 		mb := &b.members[i]
 		switch mb.kind {
@@ -245,62 +364,232 @@ func (m *Model) inspectGroup(b *block, now time.Time) groupState {
 				continue
 			}
 			v := inspectTool(m.s, it)
-			k := groupTools[v.name]
+			k := toolGroupKind(v.name, v.args)
 			g.counts[k]++
-			if a := toolArg(it); a != "" {
-				g.latest = a
+			if v.name == "read_file" {
+				if p := toolArg(it); p != "" && !slices.Contains(g.paths, p) {
+					g.paths = append(g.paths, p)
+				}
 			}
-			if v.phase == phaseRunning || v.phase == phasePending {
+			if k == gkMemRead {
+				if p := argString(v.args, "path"); !slices.Contains(g.memPaths, p) {
+					g.memPaths = append(g.memPaths, p)
+				}
+			}
+			if k == gkMCP {
+				if sv := term.Sanitize(mcpServer(v.name), term.Inline); !slices.Contains(g.servers, sv) {
+					g.servers = append(g.servers, sv)
+				}
+			}
+			if v.phase == phaseError {
+				g.failed++
+			}
+			live := v.phase == phaseRunning || v.phase == phasePending
+			if live {
 				g.running = true
 				g.startAt = v.started()
+			}
+			if v.ticks() {
+				g.runAt = v.ts.StartedAt
+			}
+			// The hint names the newest running call, else the newest
+			// waiting one, else the newest call (CC: the running call's
+			// display hint).
+			rank := 0
+			switch v.phase {
+			case phaseRunning:
+				rank = 2
+			case phasePending:
+				rank = 1
+			}
+			// A call without a hint (an MCP call without a query) keeps
+			// the previous one (CC keeps its latest display hint).
+			if h := toolHint(v, it, m.o.Glyphs); rank >= hintRank && h != nil {
+				g.hint, g.shell, hintRank = h, nil, rank
+				if rank == 2 && v.name == "execute_shell" {
+					g.shell = &v
+				}
 			}
 		}
 	}
 	return g
 }
 
-// label builds "Thought for 25s, read 2 files" (done) or "Thinking for
-// 7s, reading 2 files" (running).
-func (g groupState) label() string {
-	var parts []string
-	if n := g.counts[gkThought]; n > 0 {
-		switch {
-		case g.thinking:
-			parts = append(parts, "thinking for "+anim.FormatElapsed(g.thought.Truncate(time.Second)))
-		case g.thought >= time.Second:
-			parts = append(parts, "thought for "+anim.FormatElapsed(g.thought.Truncate(time.Second)))
-		default:
-			parts = append(parts, "thought")
-		}
+// hintScan bounds how much of a command the hint looks at.
+const hintScan = 4 << 10
+
+// toolHint is what a running group shows under its header for a call:
+// the path read or listed, the pattern in quotes, "$ <command>".
+func toolHint(v toolView, it *state.Item, g *term.GlyphSet) []string {
+	if g == nil {
+		g = term.Unicode
 	}
+	if v.name == "execute_shell" {
+		cmd := argString(v.args, "command")
+		if len(cmd) > hintScan {
+			// The hint keeps 300 characters: do not sanitise a huge command.
+			cut := hintScan
+			for cut > 0 && !utf8.RuneStart(cmd[cut]) {
+				cut--
+			}
+			cmd = cmd[:cut]
+		}
+		return shellHint(term.Sanitize(cmd, term.Prose), g.Ellipsis)
+	}
+	if v.name == "memory" {
+		// CC: memory reads, searches and writes leave the hint as it was.
+		return nil
+	}
+	if mcpServer(v.name) != "" {
+		// CC: the query argument in quotes, nothing otherwise.
+		q := strings.TrimSpace(term.Sanitize(argString(v.args, "query"), term.Inline))
+		if q == "" {
+			return nil
+		}
+		return []string{`"` + q + `"`}
+	}
+	a := toolArg(it)
+	if a == "" {
+		return nil
+	}
+	if groupTools[v.name] == gkSearch {
+		a = `"` + a + `"`
+	}
+	return []string{a}
+}
+
+// groupPart is one comma-separated part of a group label: a verb, an
+// object, a bold count and a noun ("read 2 files", "called github 3
+// times"), or a verb alone ("thought for 3s").
+type groupPart struct {
+	verb  string
+	count int // < 0: no count
+	noun  string
+	obj   string // between the verb and the count
+}
+
+// parts lists the label parts in Claude Code's order: reasoning,
+// searches, reads, listings, MCP calls, shell commands, memory.
+func (g groupState) parts() []groupPart {
+	var ps []groupPart
 	verb := func(present, past string) string {
 		if g.running {
 			return present
 		}
 		return past
 	}
-	if n := g.counts[gkRead]; n > 0 {
-		parts = append(parts, verb("reading ", "read ")+plural(n, "file"))
-	}
-	if n := g.counts[gkList]; n > 0 {
-		w := "directory"
-		if n != 1 {
-			w = "directories"
+	noun := func(n int, one, many string) string {
+		if n == 1 {
+			return one
 		}
-		parts = append(parts, verb("listing ", "listed ")+itoa(n)+" "+w)
+		return many
+	}
+	if g.counts[gkThought] > 0 {
+		switch {
+		case g.thinking:
+			ps = append(ps, groupPart{verb: "thinking for " + anim.FormatElapsed(g.thought.Truncate(time.Second)), count: -1})
+		case g.thought > 0:
+			ps = append(ps, groupPart{verb: "thought for " + anim.FormatElapsed(max(g.thought, time.Second).Truncate(time.Second)), count: -1})
+		default:
+			ps = append(ps, groupPart{verb: "thought", count: -1})
+		}
 	}
 	if n := g.counts[gkSearch]; n > 0 {
-		w := "search"
-		if n != 1 {
-			w = "searches"
-		}
-		parts = append(parts, verb("running ", "ran ")+itoa(n)+" "+w)
+		ps = append(ps, groupPart{verb: verb("searching for", "searched for"), count: n, noun: noun(n, "pattern", "patterns")})
 	}
-	s := strings.Join(parts, ", ")
-	if s == "" {
+	if n := g.reads(); n > 0 {
+		ps = append(ps, groupPart{verb: verb("reading", "read"), count: n, noun: noun(n, "file", "files")})
+	}
+	if n := g.counts[gkList]; n > 0 {
+		ps = append(ps, groupPart{verb: verb("listing", "listed"), count: n, noun: noun(n, "directory", "directories")})
+	}
+	if n := g.counts[gkMCP]; n > 0 {
+		// "called github", "called github 3 times", "called github, linear 2 times".
+		p := groupPart{verb: verb("calling", "called"), obj: strings.Join(g.servers, ", "), count: -1}
+		if p.obj == "" {
+			p.obj = "MCP"
+		}
+		if n > 1 {
+			p.count, p.noun = n, "times"
+		}
+		ps = append(ps, p)
+	}
+	if n := g.counts[gkShell]; n > 0 {
+		ps = append(ps, groupPart{verb: verb("running", "ran"), count: n, noun: noun(n, "shell command", "shell commands")})
+	}
+	// Memory parts close the label (CC "mem-read", "mem-search",
+	// "mem-write"): recalled counts distinct files, a search has no count.
+	if n := len(g.memPaths); n > 0 {
+		ps = append(ps, groupPart{verb: verb("recalling", "recalled"), count: n, noun: noun(n, "memory", "memories")})
+	}
+	if g.counts[gkMemSearch] > 0 {
+		ps = append(ps, groupPart{verb: verb("searching", "searched"), obj: "memories", count: -1})
+	}
+	if n := g.counts[gkMemWrite]; n > 0 {
+		ps = append(ps, groupPart{verb: verb("writing", "wrote"), count: n, noun: noun(n, "memory", "memories")})
+	}
+	return ps
+}
+
+// labelSpans joins the parts with ", ", the first capitalised and the
+// counts in bold.
+func (g groupState) labelSpans(sp theme.Spec) []span {
+	var out []span
+	bold := sp.Merge(theme.Spec{Bold: true})
+	for i, p := range g.parts() {
+		v := p.verb
+		if i == 0 {
+			v = strings.ToUpper(v[:1]) + v[1:]
+		} else {
+			out = append(out, span{text: ", ", sp: sp})
+		}
+		if p.obj != "" {
+			v += " " + p.obj
+		}
+		if p.count < 0 {
+			out = append(out, span{text: v, sp: sp})
+			continue
+		}
+		out = append(out, span{text: v + " ", sp: sp}, span{text: itoa(p.count), sp: bold}, span{text: " " + p.noun, sp: sp})
+	}
+	return out
+}
+
+// label is the label as text: "Thought for 25s, read 2 files" (done) or
+// "Thinking for 7s, reading 2 files" (running).
+func (g groupState) label() string {
+	return sline(g.labelSpans(theme.Spec{})).plain()
+}
+
+// groupElapsed is a running group's " · 4s": the time since the newest
+// running call started, from two seconds on. Nothing while reasoning (the
+// label ticks itself) or with motion off (the row would not tick).
+func groupElapsed(gs groupState, o Options) string {
+	if !gs.running || gs.thinking || gs.runAt.IsZero() || o.Motion == anim.MotionOff {
 		return ""
 	}
-	return strings.ToUpper(s[:1]) + s[1:]
+	d := o.Now.Sub(gs.runAt)
+	if d < 2*time.Second {
+		return ""
+	}
+	return " " + o.Glyphs.Sep + " " + anim.FormatElapsed(d)
+}
+
+// shellMeta is a running shell command's " (4s · 12 lines)" after its
+// hint, from two seconds on (lines: of the live tail).
+func shellMeta(v *toolView, o Options) string {
+	if v == nil || v.ts == nil || v.ts.StartedAt.IsZero() || o.Motion == anim.MotionOff {
+		return ""
+	}
+	d := o.Now.Sub(v.ts.StartedAt)
+	if d < 2*time.Second {
+		return ""
+	}
+	meta := anim.FormatElapsed(d)
+	if tail := strings.TrimRight(v.ts.Tail, "\n"); tail != "" {
+		meta += " " + o.Glyphs.Sep + " " + plural(strings.Count(tail, "\n")+1, "line")
+	}
+	return " (" + meta + ")"
 }
 
 // renderGroup renders a group collapsed, or its members when expanded.
@@ -321,32 +610,76 @@ func (m *Model) renderGroup(b *block, c RenderCtx) []string {
 	}
 	th, g := c.O.Theme, c.O.Glyphs
 	gs := m.inspectGroup(b, c.O.Now)
-	label := gs.label()
-	if label == "" {
+	sub := th.Spec(theme.Subtle)
+	const hint = " (ctrl+o to expand)"
+	flash := m.groupFlashing(b)
+	flashSp := th.Spec(theme.TextStrong)
+	flashSp.Bold = true
+	if !gs.running {
+		// Done: dim, no bullet, counts in bold, failures in the error colour.
+		label := gs.labelSpans(sub)
+		if len(label) == 0 {
+			return nil
+		}
+		spans := label
+		if gs.failed > 0 {
+			spans = append(spans, span{text: " " + g.Sep + " ", sp: sub}, tokSpan(th, theme.Error, itoa(gs.failed)+" failed"))
+		}
+		spans = append(spans, span{text: hint, sp: sub})
+		lines := wrapSpans(spans, c.W-2, c.W-2)
+		for i, l := range lines {
+			if i == 0 && flash && term.Width(g.Bullet) == 1 {
+				// REND-18: the member that just ended flashes the
+				// group's bullet, which then goes (Claude Code's done
+				// group has none).
+				lines[i] = l.prefixed(span{text: g.Bullet, sp: flashSp}, plainSpan(" "))
+				continue
+			}
+			lines[i] = l.prefixed(plainSpan("  "))
+		}
+		return fitLines(lines, c.W)
+	}
+	label := gs.labelSpans(th.Spec(theme.TextStrong))
+	if len(label) == 0 {
 		return nil
 	}
-	sub := th.Spec(theme.Subtle)
-	hint := " (ctrl+o to expand)"
-	if !gs.running {
-		return fitLines(wrapSpans([]span{plainSpan("  "), {text: label + hint, sp: sub}}, c.W, c.W-2), c.W)
-	}
-	bullet := g.Bullet
-	if !anim.BlinkOn(c.O.Now.Sub(gs.startAt), c.O.Motion) {
+	bullet, bsp := g.Bullet, sub
+	if flash {
+		bsp = flashSp
+	} else if !anim.BlinkOn(c.O.Now.Sub(gs.startAt), c.O.Motion) {
 		bullet = strings.Repeat(" ", term.Width(g.Bullet))
 	}
 	bw := term.Width(g.Bullet) + 1
-	head := wrapSpans([]span{{text: label + g.Ellipsis, sp: th.Spec(theme.TextStrong)}, {text: hint, sp: sub}}, c.W-bw, c.W-bw)
+	spans := append(label, span{text: groupElapsed(gs, c.O), sp: sub},
+		span{text: g.Ellipsis, sp: th.Spec(theme.TextStrong)}, span{text: hint, sp: sub})
+	head := wrapSpans(spans, c.W-bw, c.W-bw)
 	for i, l := range head {
 		if i == 0 {
-			head[i] = l.prefixed(span{text: bullet, sp: sub}, plainSpan(" "))
+			head[i] = l.prefixed(span{text: bullet, sp: bsp}, plainSpan(" "))
 		} else {
 			head[i] = l.prefixed(plainSpan(strings.Repeat(" ", bw)))
 		}
 	}
 	out := fitLines(head, c.W)
-	if gs.latest != "" {
-		row := truncSpans(sline{{text: gs.latest, sp: sub}}, c.W-ResultIndent, g.Ellipsis)
-		out = append(out, fitLines(resultBlock([]sline{row}, c), c.W)...)
+	if len(gs.hint) > 0 {
+		rows := make([]sline, len(gs.hint))
+		for i, h := range gs.hint {
+			l := sline{{text: h, sp: sub}}
+			if i == len(gs.hint)-1 {
+				l = append(l, span{text: shellMeta(gs.shell, c.O), sp: sub})
+			}
+			rows[i] = truncSpans(l, c.W-ResultIndent, g.Ellipsis)
+		}
+		// A running shell command keeps the rows its own row would show
+		// under the hint: where it runs when that is outside the
+		// workspace (shell.md, every view) and, after 15 s, the hint to
+		// move it to the background (REND-10; Claude Code draws that
+		// hint outside the tool row, so the group does not hide it).
+		if gs.shell != nil {
+			rows = append(rows, shellWhereRows(*gs.shell, c)...)
+			rows = append(rows, backgroundHintRows(*gs.shell, c)...)
+		}
+		out = append(out, fitLines(resultBlock(rows, c), c.W)...)
 	}
 	return out
 }
@@ -357,6 +690,7 @@ func (m *Model) renderMember(b *block, c RenderCtx) []string {
 	case blockThought:
 		return renderThought(b.thought, c)
 	case blockItem:
+		c.flash = m.flashing(b.item)
 		return renderItem(b.item, c)
 	}
 	return nil
@@ -428,8 +762,9 @@ func reasoningTime(s *state.Session, it *state.Item) (time.Duration, bool) {
 }
 
 // groupAnimating reports whether a group or thought block changes with
-// time, and since when: a live "thinking for Ns" counter ticks unless
-// motion is off; a running group's bullet blinks only with full motion.
+// time, and since when: a live "thinking for Ns" counter and a running
+// group's elapsed time tick unless motion is off; a running group's bullet
+// blinks only with full motion.
 func (m *Model) groupAnimating(b *block, o Options) (bool, time.Time) {
 	if o.Motion == anim.MotionOff {
 		return false, time.Time{}
@@ -438,8 +773,11 @@ func (m *Model) groupAnimating(b *block, o Options) (bool, time.Time) {
 	case blockThought:
 		return b.thought.active(), b.thought.start
 	case blockGroup:
+		// A running group's bullet blinks with full motion; its elapsed
+		// time ticks once a call has started (a waiting call is static
+		// with reduced motion, as a tool row is).
 		gs := m.inspectGroup(b, o.Now)
-		return gs.thinking || (gs.running && o.Motion == anim.MotionFull), gs.startAt
+		return gs.thinking || (gs.running && o.Motion == anim.MotionFull) || !gs.runAt.IsZero(), gs.startAt
 	}
 	return false, time.Time{}
 }

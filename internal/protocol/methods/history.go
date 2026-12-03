@@ -3,6 +3,7 @@ package methods
 // Turn control and streaming methods (BE-B, docs/protocol/turns.md).
 const (
 	TurnSteer      = "turn.steer"
+	TurnSendNow    = "turn.send_now"
 	ToolOutputTail = "tool.output_tail"
 	ArtifactGet    = "artifact.get"
 )

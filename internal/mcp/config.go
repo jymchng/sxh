@@ -230,11 +230,11 @@ func FromConfig(servers map[string]config.MCPServer) []ServerConfig {
 // is the default working directory of a stdio server. onNotification
 // receives server notifications and must not block.
 func Dial(ctx context.Context, cfg ServerConfig, workspace string, self ClientInfo, httpClient *http.Client, onNotification func(method string, params json.RawMessage)) (*Client, error) {
-	return dial(ctx, cfg, workspace, self, httpClient, nil, onNotification)
+	return dial(ctx, cfg, workspace, self, httpClient, nil, Handlers{Notification: onNotification})
 }
 
 // dial is Dial with the server's OAuth grant (nil: none).
-func dial(ctx context.Context, cfg ServerConfig, workspace string, self ClientInfo, httpClient *http.Client, auth *authState, onNotification func(method string, params json.RawMessage)) (*Client, error) {
+func dial(ctx context.Context, cfg ServerConfig, workspace string, self ClientInfo, httpClient *http.Client, auth *authState, h Handlers) (*Client, error) {
 	var t transport
 	if cfg.IsSSE() {
 		t = newSSETransport(cfg.URL, cfg.Headers, httpClient, auth)
@@ -258,7 +258,7 @@ func dial(ctx context.Context, cfg ServerConfig, workspace string, self ClientIn
 		}
 		t = newStdioTransport(cfg.Command, cfg.Args, env, dir)
 	}
-	c, err := newClient(t, onNotification)
+	c, err := newClient(t, h)
 	if err != nil {
 		return nil, err
 	}
