@@ -3,9 +3,11 @@
 ## Repository layout
 
 ```
-cmd/sxh          CLI (thin client over the public protocol)
-cmd/sxh-daemon         daemon binary
+cmd/sxh          the sxh binary: terminal UI by default, CLI subcommands (internal/cli)
+cmd/sxh-daemon   daemon binary
+install.sh       release installer (tests/install)
 internal/
+  cli/           the sxh subcommands (thin client over the public protocol)
   actor/         runtime: engine, mailbox, message, lifecycle, registry, supervisor
   application/   daemon assembly, event service, session actors, recovery
   artifacts/     content-addressed artifact store

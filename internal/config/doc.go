@@ -25,6 +25,12 @@
 //     ~/.local/share/sxh, HTTP is enabled on 127.0.0.1:7600, and the
 //     deterministic "fake" provider is the default provider.
 //   - [Load] builds the final configuration, and [Config.Validate] checks it.
+//   - [LoadRuntime] is what the sxh binaries use: it finds the file with
+//     [ResolvePath] (flag, SXH_CONFIG, $XDG_CONFIG_HOME/sxh/config.json),
+//     does not build in the fake provider, detects a provider from
+//     ANTHROPIC_API_KEY or OPENAI_API_KEY when none is configured, and
+//     otherwise installs the "unconfigured" placeholder
+//     ([Config.Unconfigured]).
 //
 // # Precedence
 //
@@ -64,9 +70,9 @@
 // other things: non-empty data directory, database path and socket path;
 // positive database, actor, worker, tool and shutdown limits; a mailbox
 // policy of block, fail or drop; a default provider that exists in the
-// registry; provider types fake, openai or anthropic, each with a model
-// (and api_key_env for the two network types); at least one fake provider
-// to remain configured; permission effects allow, deny or ask, and no rule
+// registry; provider types fake, openai, anthropic or the unconfigured
+// placeholder, each with a model (and api_key_env for the two network
+// types); permission effects allow, deny or ask, and no rule
 // without tools; a log level of debug, info, warn or error and a format of
 // json or text; and token roles observer, controller, approver or admin.
 //

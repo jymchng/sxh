@@ -1,6 +1,6 @@
 {
   "AGENT-01": {
-    "impl": "task tool (internal/tools/builtin/task.go, internal/application/agents.go runTask); child = session kind=subagent with lineage; docs/protocol/agents.md \u00a72",
+    "impl": "task tool (internal/tools/builtin/task.go, internal/application/agents.go runTask); child = session kind=subagent with lineage; docs/protocol/agents.md §2",
     "notes": "Daemon (BE-E2): description/type/prompt/model, allowed by default, child calls under the permission engine, bounded result (16 KiB + pointer), depth (agents.max_depth) and tree concurrency (agents.max_parallel) limits answered with do-not-retry tool errors. Gap: worktree isolation (AGENT-15).",
     "status": "partial",
     "tests": "internal/agents/subagents_l3_test.go:TestForegroundSubagentReturnsResult, internal/agents/subagents_l3_test.go:TestParallelLimitRefusesSpawn, internal/agents/subagents_l3_test.go:TestCancelCascadesToForegroundDescendants"
@@ -42,7 +42,7 @@
     "tests": "internal/agents/subagents_l3_test.go:TestForegroundSubagentReturnsResult"
   },
   "AGENT-10": {
-    "impl": "internal/agents (definition.go, discover.go); agent.definitions.list (sorted, shadowed, diagnostics, re-read per call); docs/protocol/agents.md \u00a73.4, \u00a75",
+    "impl": "internal/agents (definition.go, discover.go); agent.definitions.list (sorted, shadowed, diagnostics, re-read per call); docs/protocol/agents.md §3.4, §5",
     "notes": "Keys name, description, tools, disallowedTools, model, permissionMode (narrowing only), color; body = system prompt. Sources: project .sxh/agents and .claude/agents (trusted workspaces only, via the trust module), user, builtin. Unknown/unsupported keys (memory, isolation) reported as warnings, bad files as diagnostics. Gaps: managed, session-JSON (--agents) and plugin sources; memory and isolation keys; @agent mentions and --agent are client/CLI work.",
     "status": "partial",
     "tests": "internal/agents/subagents_l3_test.go:TestDefinitionsTrustedVsUntrusted, internal/agents/subagents_l3_test.go:TestDefinitionDisallowedToolsAndWarnings, internal/agents/module/fallbacktest:TestConfigFallbackDecidesProjectDefinitions, internal/agents/agents_test.go:TestDiscoverPrecedenceAndTrust, internal/agents/subagents_l3_test.go:TestDefinitionsListPicker"
@@ -55,7 +55,7 @@
   },
   "AGENT-12": {
     "impl": "session.tree depth, session.overview {depth, children, children_running, children_needing_input}; depth-limit refusal text",
-    "notes": "Daemon data done; (+N) and \u21b3N rendering pending (TUI-5).",
+    "notes": "Daemon data done; (+N) and ↳N rendering pending (TUI-5).",
     "status": "partial",
     "tests": "internal/agents/subagents_l3_test.go:TestCancelCascadesToForegroundDescendants, internal/agents/overview_test.go:TestBuildOverviewAggregatesTrees"
   },
@@ -490,7 +490,7 @@
     "tests": "TestMentionsRowsAndAccept, TestMentionsWorkspaceFilesPaging, TestMentionsGatedNote, TestLiveMentionFiles; internal/workspace: TestListFilesGitHonoursGitignore, TestListFilesRankingAndPaging, TestListFilesConfinedToRoots, TestListFilesNonGitWalkCapsAndSkips, TestFuzzyScore; internal/server: TestWorkspaceFilesGitRankingPagingConfinement, TestWorkspaceFilesNonGitWalk"
   },
   "COMP-18": {
-    "impl": "internal/extensions/module/ops.go (mcp.resources, mcp.read_resource); pkg/client ParseMCPMention | internal/tui (TUI-2) | BE-E2: agent.definitions.list, session.peers; @agent mentions (internal/agents/mention.go, AgentsModule.mentionContext: a user turn naming @agent-<name> or @\"<name> (agent)\" gets a system section asking the model to delegate with task; capability agent_mentions; docs/protocol/agents.md \u00a75.1)",
+    "impl": "internal/extensions/module/ops.go (mcp.resources, mcp.read_resource); pkg/client ParseMCPMention | internal/tui (TUI-2) | BE-E2: agent.definitions.list, session.peers; @agent mentions (internal/agents/mention.go, AgentsModule.mentionContext: a user turn naming @agent-<name> or @\"<name> (agent)\" gets a system section asking the model to delegate with task; capability agent_mentions; docs/protocol/agents.md §5.1)",
     "notes": "@ MCP resources done; @ agents gated on the agent_definitions capability (advertised by BE-E2) | daemon: MCP resources with @server:uri mentions, listing and reading; BE-E2: agent definitions for @agent completion (agent.definitions.list, with descriptions), the mention delegates (the model is told to call task with that subagent_type; user input only), messaging targets (session.peers ids/names). Gaps: session handles as @ targets (MSG-13); scoped plugin agent names (no plugin agent source).",
     "status": "partial",
     "tests": "TestMentionsAgentsAndMCP, internal/extensions/module/TestMCPPromptsAndResources, internal/agents/subagents_l3_test.go:TestDefinitionsTrustedVsUntrusted, internal/agents/messaging_l3_test.go:TestPeersReflectTreeAndAllowList, internal/agents/subagents_l3_test.go:TestDefinitionsListPicker, internal/agents/agents_test.go:TestMentionedAgents, internal/agents/subagents_l3_test.go:TestAgentMentionAsksForDelegation"
@@ -617,7 +617,7 @@
   },
   "EXT-08": {
     "impl": "internal/mcp; internal/extensions/module/mcp.go",
-    "notes": "stdio and streamable HTTP; scopes user, project (approval) and plugin; tools mcp__<server>__<tool> with the network effect; resources via mcp.resources/read_resource; approval summary '<server> \u2014 <Title> (MCP) args'. Not supported: legacy SSE, OAuth, a separate 'local' scope. Transcript rendering is TUI.",
+    "notes": "stdio and streamable HTTP; scopes user, project (approval) and plugin; tools mcp__<server>__<tool> with the network effect; resources via mcp.resources/read_resource; approval summary '<server> — <Title> (MCP) args'. Not supported: legacy SSE, OAuth, a separate 'local' scope. Transcript rendering is TUI.",
     "status": "partial",
     "tests": "internal/extensions/module/TestMCPToolThroughAgentLoop, TestMCPPromptsAndResources, TestMCPProjectServerApproval; internal/mcp tests"
   },
@@ -749,7 +749,7 @@
   },
   "KEY-02": {
     "impl": "internal/tui (TUI-3)",
-    "notes": "Shift+Tab cycles default\u2192acceptEdits\u2192plan via session.configure; footer only after session.config_changed",
+    "notes": "Shift+Tab cycles default→acceptEdits→plan via session.configure; footer only after session.config_changed",
     "status": "done",
     "tests": "TestModeCycleWaitsForDaemon, TestL2ShiftTabModeFooter, TestLiveModesTodosQuestion; E2E TestShiftTabModeCycle"
   },
@@ -791,9 +791,9 @@
   },
   "LAUNCH-01": {
     "impl": "internal/tui (TUI-2)",
-    "notes": "sxh \"prompt\" submits after the first attach",
+    "notes": "sxh \"prompt\" submits after the first attach | REL-1: the TUI is the default action of the sxh binary (cmd/sxh/dispatch.go)",
     "status": "done",
-    "tests": "TestLaunchPromptSubmittedAfterAttach; E2E TestLaunchWithPrompt"
+    "tests": "TestLaunchPromptSubmittedAfterAttach; E2E TestLaunchWithPrompt | cmd/sxh TestDispatchRouting"
   },
   "LAUNCH-05": {
     "impl": "daemon-owned trust record per directory (ancestor trust); workspace.require_trust gates session.create with -32006 untrusted_workspace | internal/tui (TUI-3)",
@@ -836,6 +836,24 @@
     "notes": "Daemon side done: running work is listed running; work lost to a restart is listed lost/failed with its id; one held notice, no generic count. TUI side pending (TUI-5).",
     "status": "partial",
     "tests": "internal/server: TestE1RestartNeverStartsATurn, TestE1ProcessesSurviveClientExit"
+  },
+  "LAUNCH-20": {
+    "impl": "cmd/sxh/dispatch.go (first argument selects a subcommand), internal/cli (the former cmd/sxh), cmd/sxh-daemon (the former cmd/sxhd); internal/tui/daemonlink/autostart.go FindDaemon looks for sxh-daemon",
+    "notes": "sxh-tui became sxh, sxhd became sxh-daemon, the old CLI commands are subcommands. `sxh config` is a verb table (validate) that CFG-1 extends. No compatibility symlinks for the old names.",
+    "status": "done",
+    "tests": "cmd/sxh: TestDispatchRouting, TestPromptNamedLikeASubcommand, TestHelpListsCommandsAndFlags; internal/cli: TestCommands, TestConfigValidate, TestDaemonStartForwardsConfigAndSocket; tests/tui: TestDaemonStartHonoursSXHConfig"
+  },
+  "LAUNCH-21": {
+    "impl": "install.sh; .github/workflows/release.yml (archives with sxh and sxh-daemon for linux/darwin on amd64/arm64, per-archive .sha256, checksums.txt, install.sh as an asset)",
+    "notes": "Gaps: no Windows build (the script refuses and points to WSL), no Homebrew or distro packages, no signature beyond SHA-256 (the checksum comes from the same release), no uninstall command (remove the two binaries). The release workflow has not run since the rename: the first v* tag after this merge is the first release install.sh can install.",
+    "status": "done",
+    "tests": "tests/install: TestInstallLatestThenUpgrade, TestInstallPinnedVersionAndDir, TestInstallChecksumMismatchAborts, TestInstallRefusesWithoutChecksum, TestInstallIncompleteArchive, TestInstallNoReleaseYet, TestInstallUnsupportedPlatform, TestInstallShellcheck, TestInstallParsesUnderDash"
+  },
+  "LAUNCH-22": {
+    "impl": "internal/config/discovery.go (ResolvePath, LoadRuntime, provider detection, the unconfigured placeholder); internal/providers/unconfigured.go; internal/application/turns.go (turn.submit rejected); cmd/sxh/firstrun.go + internal/tui/app/firstrun.go + transcript Header.Notice; internal/cli (daemon start forwards -config and -socket)",
+    "notes": "No new protocol method or capability: clients detect the state from model.list (default provider of type `unconfigured`, docs/protocol/models.md). A daemon that is already running keeps its provider until restarted (sxh daemon stop). Default models: claude-opus-5-5 for ANTHROPIC_API_KEY, gpt-5 for OPENAI_API_KEY (SXH_PROVIDER_MODEL overrides). At 40x12 the notice is longer than the screen and starts scrolled to its end. No interactive provider setup or login flow.",
+    "status": "done",
+    "tests": "internal/config: TestResolvePathOrder, TestLoadRuntimeReadsDiscoveredFile, TestLoadRuntimeUnconfigured, TestLoadRuntimeDetectsProviderFromEnv, TestLoadRuntimeConfiguredProviderWins, TestLoadRuntimeFakeOnlyWhenNamed; cmd/sxh: TestFirstRunDetection; internal/tui/app: TestFirstRunNoticeGolden (first-run_*.plain.golden), TestFirstRunNoticeContent; tests/tui: TestFirstRunWithoutProvider, TestFirstRunDetectsAPIKey"
   },
   "MEM-01": {
     "impl": "internal/instructions (Discover, Render); context builder in internal/application/workspace.go",
@@ -934,7 +952,7 @@
     "tests": "internal/server: TestMemoryMethodsEventsTraversalAndAuthorization"
   },
   "MSG-01": {
-    "impl": "session_messages (migration 0011) + inbound_message item in the recipient's conversation; message.sent in the sender's log; docs/protocol/messaging.md \u00a72",
+    "impl": "session_messages (migration 0011) + inbound_message item in the recipient's conversation; message.sent in the sender's log; docs/protocol/messaging.md §2",
     "notes": "Stored before the sender is answered; records sender, label, relation (parent/child/tree/peer/client), text, wake, hops, state pending/delivered/failed and the delivery turn/item. Gaps: kind, summary, in_reply_to; refusals store nothing (no 'refused' rows); no expiry.",
     "status": "partial",
     "tests": "internal/agents/messaging_l3_test.go:TestMessageDeliveredAtToolRoundBoundary, internal/agents/messaging_l3_test.go:TestSendMessageIdempotency"

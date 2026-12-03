@@ -45,7 +45,7 @@ func firstRunFixture(t *testing.T) *fixture {
 	return f
 }
 
-// LAUNCH-11: a fresh install without a provider says so on the first
+// LAUNCH-22: a fresh install without a provider says so on the first
 // screen, names both environment variables and the configuration file,
 // and shows a minimal example with an OpenAI-compatible base_url.
 func TestFirstRunNoticeGolden(t *testing.T) {

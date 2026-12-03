@@ -53,7 +53,7 @@ func stopDaemon(t *testing.T, env []string) {
 	_ = cmd.Run()
 }
 
-// LAUNCH-11: a fresh install with no provider configured starts, says so
+// LAUNCH-22: a fresh install with no provider configured starts, says so
 // on the first screen, and never answers from a fake model.
 func TestFirstRunWithoutProvider(t *testing.T) {
 	harness.Require(t)

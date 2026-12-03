@@ -11,19 +11,26 @@
 //
 // The flags, all optional, are:
 //
-//	-config file     JSON configuration file
+//	-config file     JSON configuration file (default: $SXH_CONFIG, then ~/.config/sxh/config.json)
 //	-db path         override database.path
 //	-socket path     override socket.path
 //	-http addr       override http.listen (it does not enable the transport)
 //	-log-level lvl   override log.level
 //	-version         print the version and exit
 //
-// Configuration is resolved by [github.com/sxh-io/sxh/internal/config.Load]
-// in this order: built-in defaults, the JSON file, SXH_* environment
-// variables, then the -db, -socket and -http flags. The -log-level flag is
-// applied afterwards by rebuilding the logger with the configured format.
-// sxh-daemon does not read SXH_CONFIG; the config file is only taken from
-// -config. See docs/configuration.md for every setting.
+// Configuration is resolved by
+// [github.com/sxh-io/sxh/internal/config.LoadRuntime] in this order:
+// built-in defaults, the JSON file, SXH_* environment variables, then the
+// -db, -socket and -http flags. The file is the one named by -config, else
+// by SXH_CONFIG, else $XDG_CONFIG_HOME/sxh/config.json when it exists.
+// The -log-level flag is applied afterwards by rebuilding the logger with
+// the configured format. See docs/configuration.md for every setting.
+//
+// When no model provider is configured, one is detected from
+// ANTHROPIC_API_KEY, then OPENAI_API_KEY. With neither, the daemon starts
+// with the "unconfigured" placeholder provider: it serves clients and
+// rejects turn.submit with an explanation. The deterministic fake
+// provider is used only when the configuration names it.
 //
 // # Startup
 //

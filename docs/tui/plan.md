@@ -27,7 +27,7 @@ result is not called 100% complete while any applicable row is open.
 
 | # | Decision |
 |---|---|
-| D1 | Binary `sxh` (`cmd/sxh`). `sxh tui …` execs it. The hub is a screen inside `sxh` (`←` from an empty composer, `sxh agents` opens it directly). |
+| D1 | Binary `sxh` (`cmd/sxh`): the TUI is its default action and the former CLI commands are its subcommands (REL-1, owner decision 2026-12-03; it was a separate `sxh-tui` binary before, and the daemon `sxhd` is now `sxh-daemon`). The hub is a screen inside `sxh` (`←` from an empty composer, `sxh agents` opens it directly). |
 | D2 | **Ctrl+T toggles the todo checklist** (Claude Code). Background work: `↓` focuses footer pills, `/tasks` (alias `/bashes`) opens the tasks pane. |
 | D3 | Hub keys follow Claude Code where observed (`←`/`→`, Enter attach, Space peek, `x` stop, Ctrl+T/R/X as documented in HUB research); no Ctrl+Q. |
 | D4 | Paste collapse: `[Pasted text #N +L lines]` when a paste is **> 800 chars or > 3 lines** (Claude Code documented); expanded on send; Alt+V expands in place. |

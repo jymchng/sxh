@@ -34,7 +34,7 @@ ephemeral bus, race-free replay-to-live, multi-client attachments with
 roles, durable approvals (survive restarts), worker leases with fencing
 tokens, agent loop with streaming + tool calls + checkpoints,
 fake/OpenAI/Anthropic providers, 12 built-in tools, JSON-RPC over
-unix/http/ws, Go SDK, CLI, graceful shutdown, recovery.
+unix/http/ws, Go SDK, CLI, terminal UI, graceful shutdown, recovery.
 
 **Known gap:** union statement coverage is **84.7%** (strict per-package
 73.9%); the PRD gate is >90%. The gate (`make check-coverage`,
@@ -45,40 +45,141 @@ default in the Makefile stays at 90 per the PRD.
 
 ## Install
 
-Requirements: Go 1.22+ (tested on 1.27), git (for the git tools).
+```sh
+curl -fsSL https://raw.githubusercontent.com/jymchng/sxh/main/install.sh | sh
+```
+
+The script detects your OS and CPU (Linux or macOS, amd64 or arm64),
+downloads the latest release archive, verifies its SHA-256 checksum and
+installs two binaries into `~/.local/bin`, without sudo:
+
+| Binary | What it is |
+|---|---|
+| `sxh` | the terminal UI (the default action) and the command-line client (`sxh daemon …`, `sxh session …`) |
+| `sxh-daemon` | the daemon; `sxh` starts it on demand |
+
+If `~/.local/bin` is not on your `PATH`, the script prints the line to
+add. Options are environment variables:
+
+| Variable | Meaning |
+|---|---|
+| `SXH_VERSION` | install this release (`v0.2.0` or `0.2.0`) instead of the latest |
+| `SXH_INSTALL_DIR` | install here instead of `~/.local/bin` |
+| `SXH_DOWNLOAD_BASE` | release base URL, for a mirror (default `https://github.com/jymchng/sxh/releases`) |
 
 ```sh
-git clone <this repo> sxh && cd sxh
+curl -fsSL https://raw.githubusercontent.com/jymchng/sxh/main/install.sh | SXH_VERSION=v0.2.0 sh
+```
+
+**Upgrade:** run the same command again; it replaces both binaries. A
+daemon that is already running keeps the old version until you stop it:
+`sxh daemon stop` (the next `sxh` starts the new one; sessions are kept).
+
+**Uninstall:** `sxh daemon stop; rm ~/.local/bin/sxh ~/.local/bin/sxh-daemon`.
+Sessions and logs live in `~/.local/share/sxh`, settings in
+`~/.config/sxh` and `~/.local/state/sxh`; remove them to erase everything.
+
+**From source** (Go 1.22+, tested on 1.27; git for the git tools):
+
+```sh
+git clone https://github.com/jymchng/sxh && cd sxh
 make build          # ./bin/sxh and ./bin/sxh-daemon
 ```
 
-No CGO, no external services: one daemon + one SQLite file.
+No CGO, no external services: one daemon and one SQLite file. There is
+no Windows build (use WSL) and no Homebrew formula yet.
 
 ## Quick start
 
 ```sh
-# terminal 1
-./bin/sxh-daemon --log-level info
-
-# terminal 2
-./bin/sxh daemon status
-./bin/sxh session create --name demo --workspace /tmp/project
-./bin/sxh session attach --id ses_... --role controller
-# in another shell:
-./bin/sxh turn submit --session ses_... --input "list the files and summarise"
-./bin/sxh events replay --session ses_...
+export ANTHROPIC_API_KEY=...      # or OPENAI_API_KEY=...
+cd your/project
+sxh                               # opens the terminal UI
+sxh "explain this repository"     # ...with a first prompt
+sxh -c                            # continue the latest session here
+sxh -p "list the TODOs"           # headless: print the answer and exit
 ```
 
-The default provider is the deterministic `fake` provider (scripted),
-so the daemon is fully functional offline. Configure OpenAI/Anthropic in
-the config file (`providers.registry`, keys via `api_key_env`, never in
-the file itself).
+`sxh` starts `sxh-daemon` in the background when it is not running.
+Sessions belong to the daemon: quitting the UI never stops them, and
+`sxh --resume <id>` reattaches. See [docs/tui/README.md](docs/tui/README.md).
+
+### Model provider
+
+sxh needs a model provider. The daemon picks one in this order:
+
+1. the provider configured in the configuration file (below);
+2. `ANTHROPIC_API_KEY` in its environment: Anthropic, model `claude-opus-5-5`;
+3. `OPENAI_API_KEY`: OpenAI, model `gpt-5` (`OPENAI_BASE_URL` and
+   `ANTHROPIC_BASE_URL` are honoured; `SXH_PROVIDER_MODEL` picks another model).
+
+With none of these, `sxh` still starts and tells you what to set; it does
+not answer prompts and never falls back to a fake model. API keys are
+only ever referenced by the name of their environment variable
+(`api_key_env`); sxh does not write them to disk.
+
+The configuration file is `$SXH_CONFIG`, else `~/.config/sxh/config.json`
+(`$XDG_CONFIG_HOME/sxh/config.json`). A minimal file for an
+OpenAI-compatible endpoint (a gateway, a local server):
+
+```json
+{
+  "providers": {
+    "default": "main",
+    "registry": {
+      "main": {
+        "type": "openai",
+        "model": "your-model",
+        "base_url": "http://localhost:4000/v1",
+        "api_key_env": "OPENAI_API_KEY"
+      }
+    }
+  }
+}
+```
+
+`type` is `anthropic` or `openai`. The daemon reads the file and the
+environment when it starts: after changing either, run `sxh daemon stop`
+and start `sxh` again. `sxh config validate` checks the file.
+
+### Commands
+
+```sh
+sxh daemon start|stop|status
+sxh session create --name demo --workspace /tmp/project
+sxh session list
+sxh session attach --id ses_... --role controller
+sxh turn submit --session ses_... --input "list the files and summarise"
+sxh events replay --session ses_...
+sxh permission list
+sxh config validate
+sxh version
+```
+
+The first argument selects a command; anything else is the terminal UI.
+To send a prompt that is also a command name, put `--` first:
+`sxh -- session`. `sxh --help` lists the commands and the UI flags.
+
+### Migrating from 0.1
+
+| Before | Now |
+|---|---|
+| `sxh-tui` | `sxh` |
+| `sxhd` | `sxh-daemon` |
+| `sxh daemon …`, `sxh session …` and the other CLI commands | unchanged: they are subcommands of the same `sxh` |
+
+Environment variables (`SXH_*`), the data directory and the socket path
+are unchanged. Two things behave differently: `sxh-daemon` now reads
+`$SXH_CONFIG` and `~/.config/sxh/config.json` on its own, and the
+deterministic `fake` provider is no longer the built-in default. It is
+used only when the configuration names it (`"providers": {"default":
+"fake"}`), as the tests do.
 
 ## Configuration
 
-Precedence: defaults < JSON file (`--config`) < environment (`SXH_*`) <
-flags. Full reference: [docs/configuration.md](docs/configuration.md).
-Validate with `sxh config validate --config sxh.json`.
+Precedence: defaults < JSON file (`--config`, else `$SXH_CONFIG`, else
+`~/.config/sxh/config.json`) < environment (`SXH_*`) < flags. Full
+reference: [docs/configuration.md](docs/configuration.md).
 
 ## Development
 

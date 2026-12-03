@@ -15,7 +15,7 @@ import (
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
 )
 
-// LAUNCH-10: the first argument alone decides between the command-line
+// LAUNCH-20: the first argument alone decides between the command-line
 // client and the terminal UI.
 func TestDispatchRouting(t *testing.T) {
 	for _, c := range []struct {
@@ -92,7 +92,7 @@ func TestHelpListsCommandsAndFlags(t *testing.T) {
 	}
 }
 
-// LAUNCH-11: sxh learns from model.list that the daemon has no model
+// LAUNCH-22: sxh learns from model.list that the daemon has no model
 // provider, and the daemon refuses prompts in that state.
 func TestFirstRunDetection(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", "/home/dev/.config")

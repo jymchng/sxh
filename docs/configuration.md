@@ -1,8 +1,23 @@
 # Configuration reference
 
-JSON file (see `sxh.json.example`), `SXH_*` environment variables and
+JSON file, `SXH_*` environment variables and
 flags; precedence **defaults < file < environment < flags**. Validate
-with `sxh config validate --config <file>`.
+with `sxh config validate [--config <file>]`.
+
+## Which file is read
+
+`sxh-daemon`, the `sxh` subcommands and the terminal UI resolve the same
+file, in this order:
+
+1. the `-config` flag (`sxh-daemon -config`, `sxh --config`, `sxh daemon start --config`);
+2. `$SXH_CONFIG`;
+3. `$XDG_CONFIG_HOME/sxh/config.json` (normally `~/.config/sxh/config.json`), when it exists.
+
+With none of them the built-in defaults and the environment apply. A file
+named by the flag or by `SXH_CONFIG` must exist. When `sxh` starts the
+daemon (autostart or `sxh daemon start`) it passes the resolved file and
+socket explicitly, so both sides agree. The daemon reads the file and the
+environment once, at start: run `sxh daemon stop` after changing them.
 
 ## Top level
 
@@ -51,24 +66,54 @@ redacted in logs/errors.
 ```json
 {
   "providers": {
-    "default": "fake",
+    "default": "claude",
     "registry": {
-      "fake":       { "type": "fake", "model": "sxh-fake-1" },
-      "gpt":        { "type": "openai", "model": "gpt-4o-mini",
-                      "base_url": "https://api.openai.com/v1",
-                      "api_key_env": "OPENAI_API_KEY", "timeout": "60s" },
-      "claude":     { "type": "anthropic", "model": "claude-sonnet-4-20250514",
+      "claude":     { "type": "anthropic", "model": "claude-opus-5-5",
                       "base_url": "https://api.anthropic.com",
-                      "api_key_env": "ANTHROPIC_API_KEY", "timeout": "60s" }
+                      "api_key_env": "ANTHROPIC_API_KEY", "timeout": "10m" },
+      "gateway":    { "type": "openai", "model": "your-model",
+                      "base_url": "http://localhost:4000/v1",
+                      "api_key_env": "OPENAI_API_KEY", "timeout": "60s" }
     }
   }
 }
 ```
 
-Env overrides target the default provider: `SXH_PROVIDER_TYPE`,
-`SXH_PROVIDER_MODEL`, `SXH_PROVIDER_BASE_URL`, `SXH_PROVIDER_API_KEY_ENV`.
-The `fake` provider must remain configured (offline operation + tests).
-Per-session selection: `session.config.provider` / `session.config.model`.
+`type` is `anthropic`, `openai` (any OpenAI-compatible endpoint through
+`base_url`) or `fake`. `default` may be omitted when the registry has one
+entry. Env overrides target the default provider: `SXH_PROVIDER_TYPE`,
+`SXH_PROVIDER_MODEL`, `SXH_PROVIDER_BASE_URL`, `SXH_PROVIDER_API_KEY_ENV`;
+`SXH_PROVIDER_DEFAULT` names it. Per-session selection:
+`session.config.provider` / `session.config.model`.
+
+### When no provider is configured
+
+If neither the file nor `SXH_PROVIDER_DEFAULT`/`SXH_PROVIDER_TYPE` names
+a provider, the daemon detects one from its environment:
+
+| Variable set | Provider | Model | Base URL |
+|---|---|---|---|
+| `ANTHROPIC_API_KEY` | `anthropic` | `claude-opus-5-5` | `ANTHROPIC_BASE_URL`, else the Anthropic API |
+| `OPENAI_API_KEY` (and no Anthropic key) | `openai` | `gpt-5` | `OPENAI_BASE_URL`, else the OpenAI API |
+
+`SXH_PROVIDER_MODEL` selects another model. The key is referenced by the
+variable's name (`api_key_env`) and is never written anywhere.
+
+With no key either, the daemon still starts, with the placeholder
+provider `unconfigured` (type `unconfigured`) as its default. It serves
+sessions and history, rejects `turn.submit` with an explanation, and
+`sxh` shows a first-run notice naming the variables and the file. There
+is no silent fallback to a canned model.
+
+### The fake provider
+
+`fake` is the deterministic, scripted provider the tests use
+(`script_path`, `SXH_FAKE_SCRIPT`). It is not part of an installed
+daemon's configuration: it exists only when the file defines an entry of
+type `fake`, or names `"default": "fake"` (the built-in entry
+`sxh-fake-1` is then supplied), or `SXH_PROVIDER_TYPE=fake` is set.
+Programs that build a configuration with `config.Default()` or
+`config.Load` (in-process test daemons) still get it as the default.
 
 ## tools
 

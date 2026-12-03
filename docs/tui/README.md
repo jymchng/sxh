@@ -9,16 +9,66 @@ Decisions, ownership and sequencing are in [plan.md](plan.md). The design
 spec is [research/tui-design.md](research/tui-design.md), and requirement
 coverage is in [traceability.md](traceability.md).
 
-## Build and run
+## Install and run
 
 ```sh
-make build                # bin/sxh, bin/sxh-daemon, bin/sxh
-bin/sxh               # new session in this directory (starts sxh-daemon if needed)
-bin/sxh -c            # continue the newest session for this directory
-bin/sxh -r [id|name]  # resume a session (numbered picker without an argument)
-bin/sxh -p "prompt"   # headless: print the reply, exit 11 on a pending approval
-bin/sxh --linear      # plain append-only output for screen readers and pipes
+curl -fsSL https://raw.githubusercontent.com/jymchng/sxh/main/install.sh | sh
 ```
+
+installs `sxh` and `sxh-daemon` into `~/.local/bin` (the root
+[README](../../README.md#install) covers options, upgrading and
+uninstalling). From a checkout, `make build` writes `bin/sxh` and
+`bin/sxh-daemon`.
+
+```sh
+sxh                   # new session in this directory (starts sxh-daemon if needed)
+sxh "fix the tests"   # ...and submit a first prompt
+sxh -c                # continue the newest session for this directory
+sxh -r [id|name]      # resume a session (numbered picker without an argument)
+sxh -p "prompt"       # headless: print the reply, exit 11 on a pending approval
+sxh --linear          # plain append-only output for screen readers and pipes
+sxh --help            # the subcommands and these flags
+```
+
+The same binary is the command-line client: when the first argument is
+`daemon`, `session`, `turn`, `events`, `worker`, `permission`, `config`
+or `version`, that subcommand runs instead of the UI. A prompt equal to
+one of those names goes after `--` (`sxh -- session`) or after a flag.
+Until 0.1 the UI was a separate `sxh-tui` binary and the daemon was
+`sxhd`; they are now `sxh` and `sxh-daemon`.
+
+### First run and the model provider
+
+`sxh` finds `sxh-daemon` next to its own executable, then on `PATH`, and
+starts it detached with the resolved configuration file (`--config`, else
+`$SXH_CONFIG`, else `~/.config/sxh/config.json`) and socket. The daemon's
+log is `<data_dir>/sxh-daemon.log`.
+
+The daemon chooses the provider (docs/configuration.md): the configured
+one, else `ANTHROPIC_API_KEY`, else `OPENAI_API_KEY` from its
+environment. When there is none, `model.list` reports the default
+provider with type `unconfigured` and the UI shows this under the welcome
+header instead of running prompts on a fake model:
+
+```
+No model provider is configured, so sxh cannot answer prompts yet.
+
+Set an API key, then restart the daemon:
+  export ANTHROPIC_API_KEY=...    (or OPENAI_API_KEY=...)
+  sxh daemon stop && sxh
+
+Or describe a provider in ~/.config/sxh/config.json, for example an
+OpenAI-compatible endpoint:
+  {"providers": {"default": "main", "registry": {"main": {
+    "type": "openai", "model": "your-model",
+    "base_url": "http://localhost:4000/v1",
+    "api_key_env": "OPENAI_API_KEY"}}}}
+```
+
+A prompt sent in that state is refused by the daemon and put back into
+the composer; `sxh -p` prints the notice and exits 1. The daemon reads
+its environment when it starts, which is why a running daemon has to be
+stopped (`sxh daemon stop`; sessions are kept) to pick up a new key.
 
 Exit codes: 0 ok, 1 error (including sxh-daemon unreachable), 2 bad flags,
 5 session not found, 10 turn failed, 11 approval pending (headless),

@@ -213,7 +213,7 @@ its defect is fixed.
 |---|---|---|
 | `model-at-launch` | The model is not shown before the first turn. `session.get` has no `config.model` for a session on the daemon's default model and `runtime.capabilities` does not name it, so the header and the footer's model segment stay empty until a usage event arrives. | daemon (report the effective model), TUI (show it) |
 | `no-summary-after-tool-result` | A turn whose last item is a tool result gets no summary row: `transcript.Model.rebuild` appends the summary block after the turn's last item only when that item has its own block, and a tool result is folded into its tool-call block. So "No" on a permission prompt (deny and cancel) leaves no `⎿  Interrupted · What should the agent do instead?` row. Fix: compute the turn's last item over own-block items. | TUI (`internal/tui/transcript/model.go`) |
-| `toast-dropped-narrow` | `statusline.Footer` drops the toast rather than the `? for shortcuts` hint when both do not fit: `Press Ctrl-C again to exit` is invisible at 40 columns, `permission modes needs sxh-daemon support` at 60. Design §2.1: toasts take precedence. | TUI (`internal/tui/statusline/statusline.go`) |
+| `toast-dropped-narrow` | `statusline.Footer` drops the toast rather than the `? for shortcuts` hint when both do not fit: `Press Ctrl-C again to exit` is invisible at 40 columns, `permission modes needs daemon support` at 60. Design §2.1: toasts take precedence. | TUI (`internal/tui/statusline/statusline.go`) |
 
 ### Known defects avoided by the harness
 
@@ -241,7 +241,7 @@ instead of passing (`go test -v ./tests/tui/ | grep TODO`):
 - `TestShiftTabModeCycle` and `TestPlanModeFlow` skip until the daemon
   advertises the `permission_modes` feature with `acceptEdits` and `plan`
   (and, for plan mode, an `exit_plan_mode` tool). Before skipping they check
-  that Shift+Tab says `needs sxh-daemon support` and shows no mode.
+  that Shift+Tab says `needs daemon support` and shows no mode.
 - `TestObserverCannotSubmit` skips until `sxh` has a `--role` flag; it
   always attaches as approver today. The scenario turns itself on when
   `sxh -h` lists `-role`.
@@ -260,7 +260,7 @@ instead of passing (`go test -v ./tests/tui/ | grep TODO`):
 - **Strings:** `❯`, `●`, `⎿`, `? for shortcuts`, `esc to interrupt`, `manual mode on`,
   `Do you want to proceed?`, `1. Yes`, `N. No`, `Not run · rejected`,
   `Interrupted`, `Press Ctrl-C again to exit`, `sxh-daemon connection lost` /
-  `reconnecting`, `Approved by <client>`, `needs sxh-daemon support`,
+  `reconnecting`, `Approved by <client>`, `needs daemon support`,
   `Terminal too small`, the exit line `sxh --resume <id>`, and the slash
   menu's `/name   description` rows with `↓ N more`.
 - **Exit codes:** 0 after Ctrl+C twice, 5 for `-c` without a session, 129

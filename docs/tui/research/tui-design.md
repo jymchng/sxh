@@ -1389,7 +1389,7 @@ Columns in the tables below:
 | Tab | `autocomplete:accept` | With a menu open: accept. Otherwise insert the ghost text if any. Otherwise nothing; a literal tab needs Ctrl+V Tab [I]. | O |
 | `/` at column 0 | (menu) | Open the slash menu | O |
 | `@` | (menu) | Open the file menu | O |
-| `!` at column 0 of an empty draft | `composer:shellMode` | Gap (no direct exec RPC). Shows `! shell mode needs sxh-daemon support`. | O |
+| `!` at column 0 of an empty draft | `composer:shellMode` | Gap (no direct exec RPC). Shows `! shell mode needs daemon support`. | O |
 
 The fixed (text-editing) keys are not remappable, as in Claude Code [D].
 
@@ -1457,7 +1457,7 @@ At 80 columns, with the second match selected:
 ────────────────────────────────────────────────────────────────────────────────
   /clear                  Start a new session in this workspace; the old one …
 ❯ /compact                Free up context by summarising the conversation so
-                          far (needs sxh-daemon support)
+                          far (needs daemon support)
   /context                Show context usage
   /copy                   Copy the last reply to the clipboard
   ↓ 12 more

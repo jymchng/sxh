@@ -37,7 +37,7 @@ under pressure.
 | -32603 | internal error |
 | -32000 | unauthorized (transport role too low, not attached to the session) |
 | -32001 | not found |
-| -32002 | conflict (invalid transition, busy session, role dominance) |
+| -32002 | conflict (invalid transition, busy session, role dominance, `turn.submit` when no model provider is configured: docs/protocol/models.md) |
 | -32003 | timeout |
 | -32004 | denied (attachment role insufficient) |
 | -32005 | unavailable (shutting down) |

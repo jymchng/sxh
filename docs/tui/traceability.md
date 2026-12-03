@@ -12,16 +12,16 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | Priority | done | partial | gap | planned | n.a. | total |
 |---|---|---|---|---|---|---|
 | P0 | 22 | 17 | 0 | 41 | 0 | 80 |
-| P1 | 39 | 67 | 0 | 61 | 0 | 167 |
+| P1 | 42 | 67 | 0 | 61 | 0 | 170 |
 | P2 | 13 | 34 | 10 | 36 | 0 | 93 |
 | P3 | 6 | 8 | 8 | 27 | 19 | 68 |
-| all | 80 | 126 | 18 | 165 | 19 | 408 |
+| all | 83 | 126 | 18 | 165 | 19 | 411 |
 
 ## 1.1 ARCH — cross-cutting rules
 
 | ID | Pri | Side | Requirement | Status | Implementation | Tests | Notes |
 |---|---|---|---|---|---|---|---|
-| ARCH-01 | P0 | both | sxh talks to sxh-daemon only through `pkg/client` over the public JSON-RPC protocol (Unix socket or WebSocket).… | planned |  |  |  |
+| ARCH-01 | P0 | both | sxh talks to sxh-daemon only through `pkg/client` over the public JSON-RPC protocol (Unix socket or WebSocket… | planned |  |  |  |
 | ARCH-02 | P0 | both | Sessions, turns, items, approvals, permission modes, plan state, questions, processes, monitors, agents, mess… | planned |  |  |  |
 | ARCH-03 | P0 | daemon | The daemon authorises every protected operation: approve/deny, mode change, plan accept, question answer, pro… | planned |  |  |  |
 | ARCH-04 | P0 | TUI | No fabricated state. The TUI never shows usage, cost, token counts, completion, permission decisions, mode, a… | partial | usage.recorded {priced, cost_micro_usd?, session_totals}; session.usage/runtime.usage (internal/usage); usage_records (migration 0008) | internal/usage: TestUsageRecordedCostAndSessionTotals, TestLineCountsFromEdits, TestLiveDaemonTurnUsageAndModels (opt-in); internal/usage: TestRecordPricedAndUnpriced, TestEnrichEventPayload, TestSessionReport | Daemon side done for usage and cost: tokens come only from provider usage reports; unpriced models report priced=false with cost omitted (never 0) and unpriced_requests; lines_added/removed are omitt… |
@@ -29,7 +29,7 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | ARCH-06 | P0 | TUI | Rendering is event driven. One central loop multiplexes terminal input, protocol notifications, timers, resiz… | planned |  |  |  |
 | ARCH-07 | P0 | both | Reconnect and replay. Opening a session loads the conversation, then subscribes from the cursor. A gap in dur… | partial | pkg/client EventStream (dedupe, gap backfill via events.replay, resubscribe); SessionStream (redial with backoff, re-attach same ClientID/role, resubscribe from cursor, client.disconnected/reconnected/backfilled); session.snapshot (cursor read first, BE-B) | pkg/client: TestSessionStreamSurvivesDaemonRestart, TestSessionStreamReconnectsResubscribesAndBackfills, TestSessionStreamFillsSequenceGapFromReplay, TestSessionStreamStopsOnPermanentReconnectError, TestStreamBackfillsGapsViaReplay; internal/history: TestL3LongHistoryResume (2000+ events over the Unix socket after a restart), TestL3SnapshotRestoreAfterRestart | SDK side done; daemon resume snapshot done (BE-B). The TUI uses its own reconnect loop (internal/tui/daemonlink) over the plain client; TUI side pending (TUI team). |
 | ARCH-08 | P0 | both | Every mutating request that the method allows (turn submit, approval, answer, message, dispatch) carries an i… | partial | turn.steer and session.compact take idempotency_key (actor-scoped idempotency) | internal/history (L3, daemontest over the Unix socket): TestL3SteerDrainedAfterToolResults (repeated key returns the first input_id) | BE-B methods: turn.steer and session.compact are idempotent by key. Rewind, fork and side queries are not keyed (rewind is refused while busy and a repeated rewind finds nothing more to hide). TUI si… |
-| ARCH-09 | P0 | both | If sxh-daemon cannot be reached, the launcher either starts it (configurable) or prints an actionable error (socket… | planned |  |  |  |
+| ARCH-09 | P0 | both | If sxh-daemon cannot be reached, the launcher either starts it (configurable) or prints an actionable error (… | planned |  |  |  |
 | ARCH-10 | P1 | TUI | Performance budget. Streaming deltas arriving within 33 ms are applied and painted once (≤30 content paints/s… | planned |  |  |  |
 | ARCH-11 | P1 | TUI | All elapsed and age values come from daemon timestamps (`started_at`, `created_at`, wait start), never from w… | planned |  |  |  |
 
@@ -37,7 +37,7 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 
 | ID | Pri | Side | Requirement | Status | Implementation | Tests | Notes |
 |---|---|---|---|---|---|---|---|
-| LAUNCH-01 | P0 | both | Launching the TUI with no subcommand opens a conversation straight away in the current directory's workspace … | done | internal/tui (TUI-2) | TestLaunchPromptSubmittedAfterAttach; E2E TestLaunchWithPrompt | sxh "prompt" submits after the first attach |
+| LAUNCH-01 | P0 | both | Launching the TUI with no subcommand opens a conversation straight away in the current directory's workspace … | done | internal/tui (TUI-2) | TestLaunchPromptSubmittedAfterAttach; E2E TestLaunchWithPrompt \| cmd/sxh TestDispatchRouting | sxh "prompt" submits after the first attach \| REL-1: the TUI is the default action of the sxh binary (cmd/sxh/dispatch.go) |
 | LAUNCH-02 | P0 | both | `-c/--continue` opens the most recent session of the cwd workspace. `-r/--resume [value]` with no value opens… | planned |  |  |  |
 | LAUNCH-03 | P1 | both | `-n/--name <name>` sets the session title at creation. The title appears in the prompt rule (COMP-34), the pi… | planned |  |  |  |
 | LAUNCH-04 | P1 | both | `--fork-session` combined with `-c`/`-r` opens a fork (new session id, copied history) instead of reusing the… | planned |  |  |  |
@@ -56,6 +56,9 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | LAUNCH-17 | P1 | TUI | Welcome header, printed once at the top of a new transcript: product and version; model with effort (CC: `<mo… | planned |  |  |  |
 | LAUNCH-18 | P2 | TUI | A second footer row carries start-up and environment warnings, cut with `…`. Example: `tmux focus-events off … | planned |  |  |  |
 | LAUNCH-19 | P2 | CLI | Other launch flags that map to sxh: `--model`, `--effort`, `--add-dir`, `--agent <name>` (session runs as tha… | planned |  |  |  |
+| LAUNCH-20 | P1 | CLI | One binary, Claude Code style. `sxh` with no subcommand opens the TUI; `sxh daemon\\|session\\|turn\\|events\\|wo… | done | cmd/sxh/dispatch.go (first argument selects a subcommand), internal/cli (the former cmd/sxh), cmd/sxh-daemon (the former cmd/sxhd); internal/tui/daemonlink/autostart.go FindDaemon looks for sxh-daemon | cmd/sxh: TestDispatchRouting, TestPromptNamedLikeASubcommand, TestHelpListsCommandsAndFlags; internal/cli: TestCommands, TestConfigValidate, TestDaemonStartForwardsConfigAndSocket; tests/tui: TestDaemonStartHonoursSXHConfig | sxh-tui became sxh, sxhd became sxh-daemon, the old CLI commands are subcommands. `sxh config` is a verb table (validate) that CFG-1 extends. No compatibility symlinks for the old names. |
+| LAUNCH-21 | P1 | CLI | Install with one command: `curl -fsSL https://raw.githubusercontent.com/jymchng/sxh/main/install.sh \\| sh` de… | done | install.sh; .github/workflows/release.yml (archives with sxh and sxh-daemon for linux/darwin on amd64/arm64, per-archive .sha256, checksums.txt, install.sh as an asset) | tests/install: TestInstallLatestThenUpgrade, TestInstallPinnedVersionAndDir, TestInstallChecksumMismatchAborts, TestInstallRefusesWithoutChecksum, TestInstallIncompleteArchive, TestInstallNoReleaseYet, TestInstallUnsupportedPlatform, TestInstallShellcheck, TestInstallParsesUnderDash | Gaps: no Windows build (the script refuses and points to WSL), no Homebrew or distro packages, no signature beyond SHA-256 (the checksum comes from the same release), no uninstall command (remove the… |
+| LAUNCH-22 | P1 | both | A working first run. The daemon and the clients read `$SXH_CONFIG`, else `$XDG_CONFIG_HOME/sxh/config.json`. … | done | internal/config/discovery.go (ResolvePath, LoadRuntime, provider detection, the unconfigured placeholder); internal/providers/unconfigured.go; internal/application/turns.go (turn.submit rejected); cmd/sxh/firstrun.go + internal/tui/app/firstrun.go + transcript Header.Notice; internal/cli (daemon start forwards -config and -socket) | internal/config: TestResolvePathOrder, TestLoadRuntimeReadsDiscoveredFile, TestLoadRuntimeUnconfigured, TestLoadRuntimeDetectsProviderFromEnv, TestLoadRuntimeConfiguredProviderWins, TestLoadRuntimeFakeOnlyWhenNamed; cmd/sxh: TestFirstRunDetection; internal/tui/app: TestFirstRunNoticeGolden (first-run_*.plain.golden), TestFirstRunNoticeContent; tests/tui: TestFirstRunWithoutProvider, TestFirstRunDetectsAPIKey | No new protocol method or capability: clients detect the state from model.list (default provider of type `unconfigured`, docs/protocol/models.md). A daemon that is already running keeps its provider … |
 
 ## 1.3 TERM — terminal, renderer, scrolling, mouse, clipboard, tmux
 
@@ -83,7 +86,7 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | TERM-20 | P0 | TUI | Terminal restoration: raw mode, alternate screen, mouse, bracketed paste, focus reporting, keyboard-protocol … | planned |  |  |  |
 | TERM-21 | P3 | TUI | Ctrl+Z suspends to the shell (SIGTSTP) with the terminal restored, and repaints fully on SIGCONT. Undo stays … | planned |  |  |  |
 | TERM-22 | P2 | TUI | tmux awareness: detect `$TMUX`, give hints only (focus-events, doubled Ctrl+B prefix in background hints, ext… | planned |  |  |  |
-| TERM-23 | P0 | TUI | sxh is fully usable without tmux. tmux is never a runtime dependency, and inside a user's tmux session no… | planned |  |  |  |
+| TERM-23 | P0 | TUI | sxh is fully usable without tmux. tmux is never a runtime dependency, and inside a user's tmux session nothin… | planned |  |  |  |
 | TERM-24 | P3 | TUI | Optional managed tmux mode (explicit opt-in, `/tmux`): create and attach a dedicated tmux session; windows an… | planned |  |  |  |
 | TERM-25 | P0 | TUI | Untrusted text sanitiser. All model, tool, process, hook, MCP, message and memory text is rendered through on… | planned |  |  |  |
 | TERM-26 | P0 | TUI | Wrapping, cursor placement and truncation are grapheme-cluster and display-width aware (CJK wide, emoji, ZWJ,… | planned |  |  |  |
@@ -364,7 +367,7 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 
 | ID | Pri | Side | Requirement | Status | Implementation | Tests | Notes |
 |---|---|---|---|---|---|---|---|
-| HUB-01 | P1 | both | Entry. `sxh agents` (or `sxh agents`) opens the hub as the first screen, optionally scoped by `--workspac… | partial | session.overview {workspace_path} filter | internal/agents/hub_l3_test.go:TestOverviewContents | Daemon data only; hub entry and keys are TUI (TUI-5). |
+| HUB-01 | P1 | both | Entry. `sxh agents` (or `sxh agents`) opens the hub as the first screen, optionally scoped by `--workspace <p… | partial | session.overview {workspace_path} filter | internal/agents/hub_l3_test.go:TestOverviewContents | Daemon data only; hub entry and keys are TUI (TUI-5). |
 | HUB-02 | P1 | TUI | Leaving to the hub detaches only: no hand-off, no new session id, no waiting for the current tool, nothing st… | planned |  |  |  |
 | HUB-03 | P1 | both | Groups, in this order: `Pinned`; `Needs you` (waiting for approval or input; failed or interrupted and not ye… | partial | session.overview status needs_input\|running\|queued\|failed\|interrupted\|idle\|archived, last_activity_at, created_at | internal/agents/hub_l3_test.go:TestOverviewContents, internal/agents/overview_test.go:TestBuildOverviewAggregatesTrees | Gap: per-principal 'seen' markers (for failed/interrupted) are not stored. Grouping is TUI (TUI-5). |
 | HUB-04 | P1 | TUI | Counts line `2 need you · 3 running · 1 failed · 12 idle` (zeros omitted; `nothing running` when nothing is l… | planned |  |  |  |
