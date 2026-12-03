@@ -1,6 +1,7 @@
 package transcript
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 	"time"
@@ -180,5 +181,65 @@ func TestGroupMCPWording(t *testing.T) {
 	scr = screenText(m, f.s, 80, 12, opts())
 	if !strings.Contains(scr, "Calling github 2 times… (ctrl+o to expand)") || !strings.Contains(scr, `  ⎿  "flaky test"`) {
 		t.Fatalf("running MCP group:\n%s", scr)
+	}
+}
+
+// Memory tool calls fold by command (MEM-13): a view of a file is a
+// recall (distinct files), a view of a directory a search (no count),
+// the other commands writes; they close the label and set no hint.
+func TestGroupMemoryWording(t *testing.T) {
+	for _, c := range []struct {
+		args map[string]any
+		want groupKind
+	}{
+		{map[string]any{"command": "view", "path": "/memories"}, gkMemSearch},
+		{map[string]any{"command": "view", "path": "/memories/project/"}, gkMemSearch},
+		{map[string]any{"command": "view", "path": "/memories/user/prefs.md"}, gkMemRead},
+		{map[string]any{"command": "create", "path": "/memories/project/a.md"}, gkMemWrite},
+		{map[string]any{"command": "str_replace"}, gkMemWrite},
+		{map[string]any{"command": "insert"}, gkMemWrite},
+		{map[string]any{"command": "delete"}, gkMemWrite},
+		{map[string]any{"command": "rename"}, gkMemWrite},
+		{map[string]any{"command": "frobnicate"}, gkNone},
+	} {
+		raw, _ := json.Marshal(c.args)
+		if got := toolGroupKind("memory", raw); got != c.want {
+			t.Errorf("%v: kind %d, want %d", c.args, got, c.want)
+		}
+	}
+
+	m := New()
+	f := newFx(t).withModel(m)
+	f.at = t0.Add(-time.Minute)
+	f.startTurn("T1", "remember")
+	f.runTool("T1", "c1", "read_file", map[string]any{"path": "a.go"}, "x", false)
+	f.runTool("T1", "c2", "memory", map[string]any{"command": "view", "path": "/memories"}, "x", false)
+	f.runTool("T1", "c3", "memory", map[string]any{"command": "view", "path": "/memories/project/MEMORY.md"}, "x", false)
+	f.runTool("T1", "c4", "memory", map[string]any{"command": "view", "path": "/memories/project/MEMORY.md"}, "x", false)
+	f.runTool("T1", "c5", "memory", map[string]any{"command": "view", "path": "/memories/user/prefs.md"}, "x", false)
+	f.runTool("T1", "c6", "memory", map[string]any{"command": "str_replace", "path": "/memories/project/MEMORY.md"}, "x", false)
+	f.assistant("T1", "Noted.")
+	f.runTool("T1", "c7", "memory", map[string]any{"command": "create", "path": "/memories/project/b.md"}, "x", false)
+	f.finish("T1", state.TurnCompleted, "")
+	scr := screenText(m, f.s, 120, 20, opts())
+	for _, want := range []string{
+		"  Read 1 file, recalled 2 memories, searched memories, wrote 1 memory (ctrl+o to expand)",
+		"  Wrote 1 memory (ctrl+o to expand)",
+	} {
+		if !strings.Contains(scr, want) {
+			t.Fatalf("missing %q:\n%s", want, scr)
+		}
+	}
+
+	m = New()
+	f = newFx(t).withModel(m)
+	f.at = t0.Add(-time.Second)
+	f.startTurn("T1", "remember")
+	f.runTool("T1", "c1", "read_file", map[string]any{"path": "notes.txt"}, "x", false)
+	f.call("T1", "c2", "memory", map[string]any{"command": "view", "path": "/memories/user/prefs.md"})
+	f.toolStarted("T1", "c2", "memory")
+	scr = screenText(m, f.s, 80, 12, opts())
+	if !strings.Contains(scr, "Reading 1 file, recalling 1 memory… (ctrl+o to expand)") || !strings.Contains(scr, "  ⎿  notes.txt") {
+		t.Fatalf("running memory group (the hint stays on the last file read):\n%s", scr)
 	}
 }

@@ -44,7 +44,8 @@ that draws it.
 | Bash / PowerShell, read-only command | search, read or list | classifier `nZi` (§2.1) |
 | Bash / PowerShell, any other command | shell command | **only in fullscreen mode**: `isCollapsible: de \|\| (gm() ? isBashTool : false)`, `isBash: gm() ? !de && isBashTool : void 0`, with `vd=[Bash, PowerShell]` (Binary @30413673) |
 | MCP tool | MCP call | "called <server> N times"; a failed call of an unknown server pops out of the group |
-| memory reads/writes, scratchpad edits, REPL helpers | memory / scratchpad / absorbed | not applicable to sxh |
+| Read of a memory file / Grep or Glob over the memory directory / Edit or Write of a memory file | memory read / search / write | `recalled N memor(y\|ies)` (distinct files), `searched memories` (no count), `wrote N memor(y\|ies)`; no display hint |
+| scratchpad edits, REPL helpers | scratchpad / absorbed | not applicable to sxh |
 | Edit, Write, Agent, TaskStop, Monitor, WebFetch, everything else | **not collapsible** | they keep their own rows |
 
 Edits are **not** grouped in the normal transcript. `editFileCount`,
@@ -145,7 +146,7 @@ running):
 | 8 | agents | `ran N agents` | `running …` |
 | 9 | other | `called N tools` | `calling …` |
 | 10 | shell (fullscreen) | `ran N shell command(s)` | `running N shell command(s)` |
-| 11 | memory | `recalled N memories`, `searched memories`, `wrote N memories` | `recalling`, `searching`, `writing` |
+| 11 | memory | `recalled N memor(y\|ies)`, `searched memories`, `wrote N memor(y\|ies)` | `recalling`, `searching`, `writing` |
 
 Examples: `Read 3 files`, `Searched for 2 patterns, read 4 files`,
 `Ran 6 shell commands`, `Thought for 12s, searched for 1 pattern, read 2
@@ -225,6 +226,7 @@ panel and teammate rows (`TBr`), not by the transcript.
 | (LS) | `list_directory` | list |
 | Bash | `execute_shell` | search/read/list by §2.2, else shell command |
 | MCP tool | `mcp__<server>__<tool>` | MCP (server label) |
+| memory files (Read / Grep / Edit) | `memory` by `command`: `view` of a file / `view` of a directory / `create`, `str_replace`, `insert`, `delete`, `rename` | memory read / search / write |
 | Edit / Write | `edit_file`, `write_file` | not grouped |
 | git through Bash | `git_status`, `git_diff`, `git_commit` | not grouped (sxh has dedicated git tools with their own rows) |
 
@@ -253,9 +255,18 @@ Decisions and gaps for sxh:
   a call without a query keeps the previous hint. sxh labels a call with the
   server segment of the tool name (CC: the server's display name, with a
   `claude.ai ` prefix dropped).
+- Memory parts close the label (`BM`, Binary @59027184, keys `mem-read`,
+  `mem-search`, `mem-write`): `recalled <n> memor(y|ies)` counts the distinct
+  memory files read (`memoryReadFilePaths`), `searched memories` has no
+  count, `wrote <n> memor(y|ies)` counts write calls. Memory calls do not
+  change the hint. sxh's `memory` tool is classified by its `command`: a
+  `view` of a directory (a scope root, a trailing `/`, or a last segment
+  without an extension) is a memory search, a `view` of a file a memory
+  read, every other command a write. CC's `local ` prefix (account memory)
+  and cloud memory-save parts do not apply.
 - **Adaptation:** a failed MCP call stays in the group and counts in
   `· N failed`. CC pops a failed call of an unknown server out of the group
   (`popsOutOnError`); sxh always knows the server from the tool name.
 - Not done: git-op parts (`committed <sha>`, …: sxh commits through
-  `git_commit`), memory parts, the `bashEditDiff` pop-out (sxh's shell results carry no edit diff),
+  `git_commit`), the `bashEditDiff` pop-out (sxh's shell results carry no edit diff),
   PreToolUse hook counts.

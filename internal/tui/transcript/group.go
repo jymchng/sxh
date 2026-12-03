@@ -43,8 +43,40 @@ const (
 	gkSearch
 	gkShell
 	gkMCP
+	gkMemRead   // memory tool: view of a file ("recalled N memories")
+	gkMemSearch // memory tool: view of a directory ("searched memories")
+	gkMemWrite  // memory tool: create, str_replace, insert, delete, rename
 	gkCount
 )
+
+// memoryKind classifies a call of the memory tool by its command (CC:
+// a Read of a memory file is a memory read, a Grep or Glob over the
+// memory directory a memory search, an Edit or Write of a memory file a
+// memory write).
+func memoryKind(args json.RawMessage) groupKind {
+	switch argString(args, "command") {
+	case "view":
+		if memoryDir(argString(args, "path")) {
+			return gkMemSearch
+		}
+		return gkMemRead
+	case "create", "str_replace", "insert", "delete", "rename":
+		return gkMemWrite
+	}
+	return gkNone
+}
+
+// memoryDir reports whether a memory path names a directory: a scope
+// root, a trailing slash, or a last segment without an extension (the
+// tool keeps notes in files such as MEMORY.md).
+func memoryDir(p string) bool {
+	p = strings.TrimSpace(p)
+	if p == "" || strings.HasSuffix(p, "/") {
+		return true
+	}
+	base := p[strings.LastIndexByte(p, '/')+1:]
+	return !strings.Contains(base, ".")
+}
 
 // mcpServer is the server of an MCP tool "mcp__<server>__<tool>" ("" for
 // other tools).
@@ -109,6 +141,9 @@ func toolGroupKind(name string, args json.RawMessage) groupKind {
 	}
 	if mcpServer(name) != "" {
 		return gkMCP
+	}
+	if name == "memory" {
+		return memoryKind(args)
 	}
 	return groupTools[name]
 }
@@ -289,6 +324,7 @@ type groupState struct {
 	counts   [gkCount]int  // members per kind (reads: read operations)
 	paths    []string      // distinct paths read (CC counts files, not reads)
 	servers  []string      // MCP servers called, in call order
+	memPaths []string      // distinct memory files viewed
 	failed   int           // members whose result is an error
 	hint     []string      // hint lines of the running (else newest) call
 	shell    *toolView     // that call, when it is a running shell command
@@ -333,6 +369,11 @@ func (m *Model) inspectGroup(b *block, now time.Time) groupState {
 			if v.name == "read_file" {
 				if p := toolArg(it); p != "" && !slices.Contains(g.paths, p) {
 					g.paths = append(g.paths, p)
+				}
+			}
+			if k == gkMemRead {
+				if p := argString(v.args, "path"); !slices.Contains(g.memPaths, p) {
+					g.memPaths = append(g.memPaths, p)
 				}
 			}
 			if k == gkMCP {
@@ -395,6 +436,10 @@ func toolHint(v toolView, it *state.Item, g *term.GlyphSet) []string {
 		}
 		return shellHint(term.Sanitize(cmd, term.Prose), g.Ellipsis)
 	}
+	if v.name == "memory" {
+		// CC: memory reads, searches and writes leave the hint as it was.
+		return nil
+	}
 	if mcpServer(v.name) != "" {
 		// CC: the query argument in quotes, nothing otherwise.
 		q := strings.TrimSpace(term.Sanitize(argString(v.args, "query"), term.Inline))
@@ -424,7 +469,7 @@ type groupPart struct {
 }
 
 // parts lists the label parts in Claude Code's order: reasoning,
-// searches, reads, listings, MCP calls, shell commands.
+// searches, reads, listings, MCP calls, shell commands, memory.
 func (g groupState) parts() []groupPart {
 	var ps []groupPart
 	verb := func(present, past string) string {
@@ -471,6 +516,17 @@ func (g groupState) parts() []groupPart {
 	}
 	if n := g.counts[gkShell]; n > 0 {
 		ps = append(ps, groupPart{verb: verb("running", "ran"), count: n, noun: noun(n, "shell command", "shell commands")})
+	}
+	// Memory parts close the label (CC "mem-read", "mem-search",
+	// "mem-write"): recalled counts distinct files, a search has no count.
+	if n := len(g.memPaths); n > 0 {
+		ps = append(ps, groupPart{verb: verb("recalling", "recalled"), count: n, noun: noun(n, "memory", "memories")})
+	}
+	if g.counts[gkMemSearch] > 0 {
+		ps = append(ps, groupPart{verb: verb("searching", "searched"), obj: "memories", count: -1})
+	}
+	if n := g.counts[gkMemWrite]; n > 0 {
+		ps = append(ps, groupPart{verb: verb("writing", "wrote"), count: n, noun: noun(n, "memory", "memories")})
 	}
 	return ps
 }
