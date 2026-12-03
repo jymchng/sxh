@@ -309,6 +309,10 @@ type Instructions struct {
 	Files       []InstructionFile       `json:"files"`
 	Diagnostics []InstructionDiagnostic `json:"diagnostics"`
 	TotalBytes  int                     `json:"total_bytes"`
+	// BudgetBytes caps TotalBytes; BudgetSource is "context_window",
+	// "config" or "default".
+	BudgetBytes  int    `json:"budget_bytes"`
+	BudgetSource string `json:"budget_source,omitempty"`
 }
 
 // InstructionsList resolves the session's instruction files.
@@ -459,10 +463,38 @@ func (c *Client) MemoryDelete(ctx context.Context, sessionID, scope, path string
 
 // MemoryRememberResult is the result of memory.remember.
 type MemoryRememberResult struct {
-	Scope string      `json:"scope"`
-	Path  string      `json:"path"`
-	Line  string      `json:"line"`
-	Entry MemoryEntry `json:"entry"`
+	Scope          string      `json:"scope"`
+	Path           string      `json:"path"`
+	Line           string      `json:"line"`
+	Entry          MemoryEntry `json:"entry"`
+	Saved          bool        `json:"saved"`
+	NearDuplicates []string    `json:"near_duplicates"`
+}
+
+// MemoryRememberOptions are the optional memory.remember params.
+type MemoryRememberOptions struct {
+	Scope string // "" = project
+	Type  string // user | feedback | project | reference ("" = untyped)
+	Check bool   // report near-duplicates without saving
+}
+
+// MemoryRememberWith is MemoryRemember with a type and a check mode.
+func (c *Client) MemoryRememberWith(ctx context.Context, sessionID, text string, o MemoryRememberOptions) (*MemoryRememberResult, error) {
+	params := map[string]any{"session_id": sessionID, "text": text}
+	if o.Scope != "" {
+		params["scope"] = o.Scope
+	}
+	if o.Type != "" {
+		params["type"] = o.Type
+	}
+	if o.Check {
+		params["check"] = true
+	}
+	var out MemoryRememberResult
+	if err := c.Do(ctx, "memory.remember", params, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
 }
 
 // MemoryRemember appends a note to the scope's MEMORY.md ("/remember";

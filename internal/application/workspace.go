@@ -859,11 +859,45 @@ func (s *Services) userConfigDir() string {
 	return ""
 }
 
-func (s *Services) instructionOptions(ctx context.Context, sess *session.Session) instructions.Options {
+// contextWindower is implemented by the history module (looked up by
+// name so the areas stay independent).
+type contextWindower interface {
+	ContextWindow(ctx context.Context, provider, model string) int64
+}
+
+// instructionWindow resolves the context window the instruction budget
+// is a share of: the window of the given provider and model, or of the
+// session's configured ones when they are empty. 0 = unknown.
+func (s *Services) instructionWindow(ctx context.Context, sess *session.Session, provider, model string) int64 {
+	cw, ok := s.Module("history").(contextWindower)
+	if !ok {
+		return 0
+	}
+	if provider == "" {
+		ms, err := s.modelSettings(sess)
+		if err != nil {
+			return 0
+		}
+		provider, model = ms.ProviderName, ms.Model
+	}
+	return cw.ContextWindow(ctx, provider, model)
+}
+
+// instructionOptions builds the discovery options of a session. provider
+// and model name the model of the running call ("" = the session's
+// configured model); they only matter when no byte budget is configured.
+func (s *Services) instructionOptions(ctx context.Context, sess *session.Session, provider, model string) instructions.Options {
 	cfg := s.cfg.Instructions
 	opts := instructions.Options{
 		WorkspaceRoot: sess.WorkspacePath, ExtraRoots: ExtraRoots(sess), UserDir: s.userConfigDir(),
 		MaxFileBytes: cfg.MaxFileBytes, MaxTotalBytes: cfg.MaxTotalBytes,
+		ManagedFile: cfg.ManagedFile, Exclude: cfg.Exclude,
+	}
+	if opts.ManagedFile == "" {
+		opts.ManagedFile = instructions.DefaultManagedFile
+	}
+	if opts.MaxTotalBytes <= 0 {
+		opts.ContextWindow = s.instructionWindow(ctx, sess, provider, model)
 	}
 	if home, err := os.UserHomeDir(); err == nil {
 		opts.HomeDir = home
@@ -907,7 +941,7 @@ func (m *workspaceModule) instructionsSection(ctx context.Context, info agent.Tu
 	if err != nil {
 		return "", nil // no session (tests driving the loop directly)
 	}
-	bundle := instructions.Discover(s.instructionOptions(ctx, sess))
+	bundle := instructions.Discover(s.instructionOptions(ctx, sess, info.ProviderName, info.Model))
 	if info.Iteration == 1 && len(bundle.Files) > 0 {
 		if err := s.events.Durable(ctx, info.SessionID, event.InstructionsLoaded, map[string]any{
 			"turn_id": info.TurnID, "trigger": "turn_start", "files": fileRefs(bundle.Files),
@@ -938,7 +972,7 @@ func (m *workspaceModule) activateOnTouch(ctx context.Context, call *agent.ToolC
 	if err != nil {
 		return
 	}
-	opts := s.instructionOptions(ctx, sess)
+	opts := s.instructionOptions(ctx, sess, "", "")
 	fresh := instructions.OnDemandFor(opts, path)
 	if len(fresh) == 0 {
 		return
@@ -982,7 +1016,7 @@ func (s *Services) InstructionsList(ctx context.Context, sessionID string) (inst
 	if s.cfg.Instructions.Disabled {
 		return instructions.Bundle{Files: []instructions.File{}, Available: []instructions.File{}, Diagnostics: []instructions.Diagnostic{}}, nil
 	}
-	return instructions.Discover(s.instructionOptions(ctx, sess)), nil
+	return instructions.Discover(s.instructionOptions(ctx, sess, "", "")), nil
 }
 
 // InstructionsInitPrompt returns the "/init" prompt for a session.
@@ -996,8 +1030,8 @@ func (s *Services) InstructionsInitPrompt(ctx context.Context, sessionID string)
 		root = real
 	}
 	var existing []string
-	for _, f := range instructions.Discover(s.instructionOptions(ctx, sess)).Files {
-		if f.Scope != instructions.ScopeUser && f.ImportedBy == "" {
+	for _, f := range instructions.Discover(s.instructionOptions(ctx, sess, "", "")).Files {
+		if f.ImportedBy == "" && f.Scope != instructions.ScopeUser && f.Scope != instructions.ScopeUserRule && f.Scope != instructions.ScopeManaged {
 			existing = append(existing, f.Path)
 		}
 	}

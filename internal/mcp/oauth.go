@@ -313,13 +313,13 @@ func tokenRequest(ctx context.Context, client *http.Client, endpoint string, for
 	defer resp.Body.Close()
 	body, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 	var r struct {
-		AccessToken  string          `json:"access_token"`
-		RefreshToken string          `json:"refresh_token"`
-		TokenType    string          `json:"token_type"`
-		ExpiresIn    json.Number     `json:"expires_in"`
-		Scope        string          `json:"scope"`
-		Error        string          `json:"error"`
-		Description  string          `json:"error_description"`
+		AccessToken  string      `json:"access_token"`
+		RefreshToken string      `json:"refresh_token"`
+		TokenType    string      `json:"token_type"`
+		ExpiresIn    json.Number `json:"expires_in"`
+		Scope        string      `json:"scope"`
+		Error        string      `json:"error"`
+		Description  string      `json:"error_description"`
 	}
 	_ = json.Unmarshal(body, &r)
 	if resp.StatusCode != http.StatusOK || r.AccessToken == "" {
@@ -490,14 +490,14 @@ type Flow struct {
 	AuthorizeURL string
 	RedirectURI  string
 
-	client   *http.Client
-	meta     AuthServerMetadata
-	clientID string
-	secret   string
-	resource string
+	client    *http.Client
+	meta      AuthServerMetadata
+	clientID  string
+	secret    string
+	resource  string
 	serverURL string
-	state    string
-	verifier string
+	state     string
+	verifier  string
 
 	ln     net.Listener
 	srv    *http.Server

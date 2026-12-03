@@ -42,7 +42,9 @@ type ArtifactSink interface {
 
 // Config bounds loop behaviour.
 type Config struct {
-	MaxIterations int
+	// MaxIterations caps the model calls of one turn; 0 means no limit
+	// (the default, as in Claude Code's interactive mode).
+	MaxIterations uint64
 	RetryAttempts int
 	RetryBackoff  time.Duration
 	MaxOutput     int // truncation of model-visible tool output (bytes)
@@ -57,7 +59,7 @@ type Config struct {
 
 // DefaultConfig matches the documented daemon defaults.
 func DefaultConfig() Config {
-	return Config{MaxIterations: 25, RetryAttempts: 2, RetryBackoff: 300 * time.Millisecond, MaxOutput: 16 << 10}
+	return Config{MaxIterations: 0, RetryAttempts: 2, RetryBackoff: 300 * time.Millisecond, MaxOutput: 16 << 10}
 }
 
 // TurnRequest is one agent execution request.
@@ -84,13 +86,12 @@ type Loop struct {
 	logger    *slog.Logger
 }
 
-// New builds a loop. A Config with MaxIterations <= 0 takes the
-// DefaultConfig bounds (Hooks and Resolve are kept).
+// New builds a loop. MaxIterations 0 means no limit; zero retry and
+// output settings take the DefaultConfig values.
 func New(prov providers.Provider, provName string, registry *tools.Registry, executor *tools.Executor, store Store, arts ArtifactSink, cfg Config, logger *slog.Logger) *Loop {
-	if cfg.MaxIterations <= 0 {
+	if cfg.RetryAttempts <= 0 && cfg.RetryBackoff <= 0 {
 		d := DefaultConfig()
-		d.Hooks, d.Resolve = cfg.Hooks, cfg.Resolve
-		cfg = d
+		cfg.RetryAttempts, cfg.RetryBackoff = d.RetryAttempts, d.RetryBackoff
 	}
 	if cfg.MaxOutput <= 0 {
 		cfg.MaxOutput = DefaultConfig().MaxOutput
@@ -186,7 +187,7 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 	finalText := ""
 	for {
 		iteration++
-		if iteration > l.cfg.MaxIterations {
+		if l.cfg.MaxIterations > 0 && uint64(iteration) > l.cfg.MaxIterations {
 			return fail(fmt.Errorf("agent: iteration limit %d reached", l.cfg.MaxIterations))
 		}
 		if err := ctx.Err(); err != nil {

@@ -183,6 +183,10 @@ func TestDaemonRememberThenMemory(t *testing.T) {
 	}
 	f.mustContain("Saved memory: MEMORY.md (project)", "prefer tabs over spaces")
 	f.key("esc")
+	// MEM-14: a typed note; near-duplicates already saved are shown first.
+	f.command("/remember feedback prefer tabs over spaces always")
+	f.mustContain("Similar memories already saved:", ": prefer tabs over spaces", "Saved memory: MEMORY.md (project)", "(feedback): prefer tabs over spaces always")
+	f.key("esc")
 	f.command("/remember --user answer briefly")
 	f.mustContain("Saved memory: MEMORY.md (user)", "answer briefly")
 	f.key("esc")

@@ -51,7 +51,6 @@ func TestValidateRejectsBadValues(t *testing.T) {
 		"shutdown timeout":  func(c *Config) { c.ShutdownTimeout = 0 },
 		"supervision zero":  func(c *Config) { c.Actor.Supervision.BackoffInitial = 0 },
 		"supervision minus": func(c *Config) { c.Actor.Supervision.MaxRestarts = -2 },
-		"iteration limit":   func(c *Config) { c.Workers.MaxTurnIterations = 0 },
 		"approval timeout":  func(c *Config) { c.Workers.ApprovalWaitTimeout = 0 },
 	}
 	for name, mutate := range cases {

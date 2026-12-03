@@ -140,11 +140,14 @@ func (s *Schedule) Live() bool { return s != nil && s.EndReason == "" }
 // Goal is the session goal (/goal).
 type Goal struct {
 	Condition     string    `json:"condition"`
-	MaxIterations int       `json:"max_iterations,omitempty"`
+	MaxIterations uint64    `json:"max_iterations,omitempty"` // 0 = no limit
 	Iterations    int       `json:"iterations"`
 	Evaluations   int       `json:"evaluations"`
 	LastReason    string    `json:"last_reason,omitempty"`
 	SetAt         time.Time `json:"set_at"` // zero when unknown
+	// Paused is a goal the model paused because only the user can unblock
+	// it (Claude Code). sxhd has no such state today: nothing sets it.
+	Paused bool `json:"paused,omitempty"`
 	// Tokens is input plus output tokens of the turns since goal.set and
 	// of the evaluator calls (schedules.md "Goals"). TokensKnown is true
 	// only when this mirror saw goal.set and every record since; a goal
@@ -767,7 +770,7 @@ func reduceGoal(s *Session, e Event) Change {
 		TurnID        string `json:"turn_id"`
 		Error         string `json:"error"`
 		Condition     string `json:"condition"`
-		MaxIterations int    `json:"max_iterations"`
+		MaxIterations uint64 `json:"max_iterations"`
 		Iteration     int    `json:"iteration"`
 		Iterations    int    `json:"iterations"`
 		Evaluations   int    `json:"evaluations"`

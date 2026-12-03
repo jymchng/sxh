@@ -29,6 +29,8 @@ Conventions used below:
 | `user_shell` | `session.shell`, item type `user_shell`, event `process.output` with `shell_id`, event `user_shell.deferred` |
 | `todos` | tool `todo_write`, `session.todos`, item type `todo_list`, event `todo.updated` |
 | `instructions` | `instructions.list`, `instructions.init_prompt`, event `instructions.loaded` |
+| `instructions_sources` | the managed file, user rules, `.claude/CLAUDE.md`, `.sxh/instructions(.local).md`, `.claude/rules`, recursive rule folders; scopes `managed` and `user_rule`; config `instructions.exclude` and diagnostic `excluded` |
+| `instructions_budget` | `budget_bytes` and `budget_source` in `instructions.list`; the bundle cap is 20% of the context window; on-demand files cut at 40,000 characters |
 | `output_styles` | `output_style.list`, `session.configure` key `output_style` |
 
 ## Methods and authorization
@@ -373,18 +375,31 @@ permission.
 
 Sources, in prompt order:
 
-1. User files: `$XDG_CONFIG_HOME/sxh/AGENTS.md` (default
-   `~/.config/sxh/AGENTS.md`), and `~/.claude/CLAUDE.md` when the daemon
-   config sets `instructions.read_claude_user`.
-2. For every directory from the repository root (the nearest ancestor with
-   a `.git` entry) down to the workspace root: `AGENTS.md`, `CLAUDE.md`,
-   `.sxh/AGENTS.md`, the rules `.sxh/rules/*.md` that have no `paths:`
-   frontmatter, then `CLAUDE.local.md`. Outside a repository only the
+1. The managed file `/etc/sxh/instructions.md` (config
+   `instructions.managed_file`), written by the administrator of the
+   machine. It cannot be excluded.
+2. User files in `$XDG_CONFIG_HOME/sxh` (default `~/.config/sxh`):
+   `instructions.md`, `AGENTS.md`, then the rules `rules/**/*.md` that have
+   no `paths:` frontmatter. When the daemon config sets
+   `instructions.read_claude_user`: `~/.claude/CLAUDE.md` and
+   `~/.claude/rules/**/*.md`.
+3. For every directory from the repository root (the nearest ancestor with
+   a `.git` entry) down to the workspace root, in this order:
+   1. `AGENTS.md`, `CLAUDE.md`, `.claude/CLAUDE.md`, `.sxh/instructions.md`,
+      `.sxh/AGENTS.md`;
+   2. the rules `.sxh/rules/**/*.md`, then `.claude/rules/**/*.md`, that
+      have no `paths:` frontmatter (rule folders are read recursively, in
+      path order);
+   3. the local files `CLAUDE.local.md` and `.sxh/instructions.local.md`.
+
+   The walk stops at the repository root; outside a repository only the
    workspace root is read. All files that exist are loaded.
-3. On-demand files activated for the session, in activation order (see
+4. On-demand files activated for the session, in activation order (see
    below).
 
-Each file is followed by the files it imports.
+Each file is followed by the files it imports. The memory index follows the
+instruction files (see [memory.md](memory.md)). `instructions.list` returns
+the files in exactly this order.
 
 **Imports.** `@path` in a file imports another file. The token must start a
 line or follow whitespace; it is ignored inside code spans and fenced code
@@ -399,21 +414,33 @@ an instruction file that is itself a symbolic link.
 **On-demand files** load when a tool call of the session touches a matching
 path (`read_file`, `write_file`, `edit_file`, `list_directory`):
 
-- a rule `.sxh/rules/*.md` with a `paths:` frontmatter (a glob, a comma
-  separated list or a YAML list; `**` and `{a,b}` are supported; a pattern
-  without `/` matches the base name at any depth), matched against the path
-  relative to the directory that holds `.sxh`;
-- an `AGENTS.md`, `CLAUDE.md`, `CLAUDE.local.md` or `.sxh/AGENTS.md` in a
-  subdirectory of the workspace root that contains the touched file.
+- a rule (`.sxh/rules/**/*.md`, `.claude/rules/**/*.md` or a user rule)
+  with a `paths:` frontmatter (a glob, a comma separated list or a YAML
+  list; `**` and `{a,b}` are supported; a pattern without `/` matches the
+  base name at any depth), matched against the path relative to the
+  directory that holds `.sxh` or `.claude` (relative to the workspace root
+  for a user rule);
+- an `AGENTS.md`, `CLAUDE.md`, `CLAUDE.local.md`, `.claude/CLAUDE.md`,
+  `.sxh/instructions.md`, `.sxh/instructions.local.md` or `.sxh/AGENTS.md`
+  in a subdirectory of the workspace root that contains the touched file.
 
 An activation is durable for the session (it survives compaction and daemon
 restart) and is announced with `instructions.loaded`.
 
 **Limits.** HTML comments are removed. A file over 64 KiB is cut
-(`truncated`), over 4 MiB skipped (`too_large`). The whole bundle is limited
-to 256 KiB; files beyond it are skipped (`budget_exceeded`). Config keys
-`instructions.max_file_bytes` and `instructions.max_total_bytes` change the
-two caps.
+(`truncated`), over 4 MiB skipped (`too_large`). An on-demand file is also
+cut at 40,000 characters. A cut file ends with the note `[truncated: read
+the rest of <path> with the file tools]`. The whole bundle is limited to
+20% of the model's context window (counted at 4 bytes per token: 160,000
+bytes for a 200,000-token window); files beyond it are skipped
+(`budget_exceeded`). Config keys `instructions.max_file_bytes` and
+`instructions.max_total_bytes` change the two caps; a configured
+`max_total_bytes` replaces the window share.
+
+**Exclusions.** `instructions.exclude` lists globs (same syntax as `paths:`)
+matched against the absolute path of every file, imports included. A
+matching file is not loaded and is reported as `excluded`. The managed file
+cannot be excluded.
 
 ### `instructions.list`
 
@@ -433,16 +460,23 @@ Role: observer. Params: `{session_id}`.
     {"path": "/home/u/secret.md", "code": "external_import_untrusted",
      "message": "…", "imported_by": "/home/u/project/AGENTS.md"}
   ],
-  "total_bytes": 3422
+  "total_bytes": 3422,
+  "budget_bytes": 160000,
+  "budget_source": "context_window"
 }
 ```
 
-`scope` is `user`, `project` (workspace root), `ancestor` (between the
-repository root and the workspace root), `local` (`CLAUDE.local.md`), `rule`
-or `nested` (on-demand file of a subdirectory). `loaded: false` entries are
-on-demand rules that are not activated. Diagnostic codes: `too_large`,
-`truncated`, `budget_exceeded`, `import_cycle`, `depth_exceeded`,
-`external_import_untrusted`, `import_not_found`, `unreadable`.
+`scope` is `managed`, `user`, `user_rule`, `project` (workspace root),
+`ancestor` (between the repository root and the workspace root), `local`
+(`CLAUDE.local.md`, `.sxh/instructions.local.md`), `rule` or `nested`
+(on-demand file of a subdirectory). `loaded: false` entries are on-demand
+rules that are not activated. `budget_bytes` is the cap on `total_bytes`
+and `budget_source` where it comes from: `context_window` (20% of the
+window of the session's model), `config` (`instructions.max_total_bytes`)
+or `default` (256 KiB, the window is unknown). Diagnostic codes:
+`too_large`, `truncated`, `budget_exceeded`, `import_cycle`,
+`depth_exceeded`, `external_import_untrusted`, `import_not_found`,
+`unreadable`, `excluded`.
 
 ### `instructions.init_prompt`
 
@@ -577,4 +611,6 @@ Role: observer. Params: `{session_id}`.
 | `instructions.user_dir` | `$XDG_CONFIG_HOME/sxh` | directory of the user's `AGENTS.md` and `output-styles/` |
 | `instructions.claude_user_dir` | `~/.claude` | directory of the user's `CLAUDE.md` |
 | `instructions.max_file_bytes` | `65536` | per-file cap |
-| `instructions.max_total_bytes` | `262144` | bundle cap |
+| `instructions.max_total_bytes` | `0` | bundle cap; `0` = 20% of the model's context window |
+| `instructions.managed_file` | `/etc/sxh/instructions.md` | the administrator's file, loaded first |
+| `instructions.exclude` | `[]` | globs on absolute paths of instruction files that are not loaded |
