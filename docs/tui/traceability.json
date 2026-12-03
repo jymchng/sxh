@@ -1657,7 +1657,7 @@
     "impl": "session.messages {state: pending}; queued_messages in session.tree, session.overview, session.peers; message.received/delivered carry counts; TUI (TUI-5): panel rows `N queued` and `new message` for an unread message from that child; PART-X: internal/tui/app/msg_inbox.go draws the viewed session's undelivered messages above the composer (session.messages {state: pending}, re-read on message events)",
     "notes": "Waiting messages show dim above the queued prompts: `› @<from> [(task)] · <summary or first line>` (at most 3) and `⎿ N messages waiting · read at the next tool round | when this session next runs`. The panel row shows `N queued` and an unread marker (`new message`; sxh's own glyph set, owner decision on visual identity).",
     "status": "done",
-    "tests": "internal/agents/messaging_l3_test.go:TestMessageDeliveredAtToolRoundBoundary, internal/agents/messaging_l3_test.go:TestMessageRefusals; internal/tui/hub: TestPanelQueuedAndUnread; internal/tui/app: TestInboxShowsWaitingMessages (golden partx_msg_inbox), TestInboxNeedsTheMethod"
+    "tests": "internal/agents/messaging_l3_test.go:TestMessageDeliveredAtToolRoundBoundary, internal/agents/messaging_l3_test.go:TestMessageRefusals; internal/tui/hub: TestPanelQueuedAndUnread; internal/tui/app: TestInboxShowsWaitingMessages (golden partx_msg_inbox), TestInboxNeedsTheMethod; tests/tui: TestInboxShowsUndeliveredMessage (e2e)"
   },
   "MSG-17": {
     "impl": "turn.submit on a child is user input; a client relay is recorded with relation client; TUI (TUI-5): typing in a child's view is turn.submit to the child; /msg is a client relay",
