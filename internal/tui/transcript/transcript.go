@@ -89,6 +89,56 @@ type ToolRenderer struct {
 	Body func(call, result *state.Item, c RenderCtx) []string
 }
 
+// LookupTool returns a tool's registered renderer (to wrap it).
+func LookupTool(name string) (ToolRenderer, bool) { return toolRenderer(name) }
+
+// SummaryExtra adds rows under a finished turn's summary row (facts that
+// belong to the turn but are not items: a goal evaluation, a background
+// task stopped during the turn). Producers must Touch an item of the turn
+// when their data changes so the block re-renders.
+type SummaryExtra func(t *state.Turn, c RenderCtx) []string
+
+var summaryExtras []SummaryExtra
+
+// RegisterSummaryExtra adds a SummaryExtra.
+func RegisterSummaryExtra(fn SummaryExtra) {
+	regMu.Lock()
+	defer regMu.Unlock()
+	summaryExtras = append(summaryExtras, fn)
+}
+
+func extrasFor(t *state.Turn, c RenderCtx) []string {
+	regMu.RLock()
+	fns := summaryExtras
+	regMu.RUnlock()
+	var out []string
+	for _, fn := range fns {
+		out = append(out, fn(t, c)...)
+	}
+	return out
+}
+
+// ItemOverride renders an item instead of its type's renderer when ok is
+// true (for example a user_message whose turn was started by a monitor or
+// a background notice, which is not user text).
+type ItemOverride func(it *state.Item, c RenderCtx) (lines []string, ok bool)
+
+var itemOverrides = map[string][]ItemOverride{}
+
+// RegisterItemOverride adds an override for an item type; overrides run
+// in registration order before the type's renderer.
+func RegisterItemOverride(itemType string, fn ItemOverride) {
+	regMu.Lock()
+	defer regMu.Unlock()
+	itemOverrides[itemType] = append(itemOverrides[itemType], fn)
+}
+
+func overridesFor(itemType string) []ItemOverride {
+	regMu.RLock()
+	defer regMu.RUnlock()
+	return itemOverrides[itemType]
+}
+
 var (
 	regMu         sync.RWMutex
 	itemRenderers = map[string]ItemRenderer{}

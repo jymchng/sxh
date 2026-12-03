@@ -1,0 +1,441 @@
+package app
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"strings"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+
+	"github.com/sxh-io/sxh/internal/tui/commands"
+	"github.com/sxh-io/sxh/internal/tui/daemonlink"
+	"github.com/sxh-io/sxh/internal/tui/dialogs"
+	"github.com/sxh-io/sxh/internal/tui/keymap"
+	"github.com/sxh-io/sxh/internal/tui/state"
+)
+
+// Background tasks glue (TUI-5): seeding the background and subagent
+// mirrors from sxhd on attach, the /tasks pane, its stop and log intents,
+// Ctrl+B promotion (tool.background), /stop and Ctrl+X Ctrl+K stop-all.
+
+// GateBackgroundWork opens /tasks: any of processes, monitors, subagents.
+const GateBackgroundWork daemonlink.Gate = "background_work"
+
+func init() {
+	daemonlink.RegisterGate(GateBackgroundWork, []string{"process.list", "monitor.list", "session.tree"},
+		"processes", "monitors", "subagents")
+}
+
+// asyncMsg carries a function the UI goroutine applies after an RPC.
+type asyncMsg struct{ apply func(m *Model) tea.Cmd }
+
+// async runs work off the UI goroutine; its returned function runs on the
+// UI goroutine with the model (work must not touch the model).
+func async(work func() func(m *Model) tea.Cmd) tea.Cmd {
+	return func() tea.Msg {
+		fn := work()
+		if fn == nil {
+			return nil
+		}
+		return asyncMsg{apply: fn}
+	}
+}
+
+// callInto calls a method and decodes the result into out.
+func callInto(link daemonlink.Link, ctx context.Context, method string, params, out any) error {
+	return link.Call(ctx, method, params, out)
+}
+
+// rpcErrText is the daemon's error text, without the method prefix.
+func rpcErrText(err error) string {
+	var re *daemonlink.RPCError
+	if errors.As(err, &re) && re.Message != "" {
+		return re.Message
+	}
+	return err.Error()
+}
+
+// Actions of this area.
+const (
+	ActBackground keymap.Action = "task:background" // ctrl+b (twice inside tmux), ctrl+x ctrl+b
+)
+
+func init() {
+	keymap.RegisterAction(keymap.ActionInfo{Name: ActBackground, Description: "Move the running shell command to the background"})
+	keymap.RegisterBinding(keymap.Binding{Context: keymap.Global, Keys: "ctrl+b", Action: ActBackground})
+	keymap.RegisterBinding(keymap.Binding{Context: keymap.Global, Keys: "ctrl+x ctrl+b", Action: ActBackground})
+
+	RegisterMsgHandler(func(msg tea.Msg) MsgHandler {
+		if _, ok := msg.(asyncMsg); !ok {
+			return nil
+		}
+		return func(m *Model, msg tea.Msg) tea.Cmd { return msg.(asyncMsg).apply(m) }
+	})
+	RegisterAttachHook(seedBackground)
+
+	commands.Register(&commands.Command{
+		Name: "tasks", Aliases: []string{"bashes"}, Description: "Show background tasks",
+		Gate: string(GateBackgroundWork),
+		Run: func(h commands.Host, args string) tea.Cmd {
+			m := h.(host).m
+			return m.Push(dialogs.NewTasks())
+		},
+	})
+	commands.Register(&commands.Command{
+		// /stop is already the alias of /interrupt (core); stopping every
+		// subagent is /stop-agents and Ctrl+X Ctrl+K twice.
+		Name: "stop-agents", Description: "Stop all running subagents",
+		Gate: string(daemonlink.GateAgentCancel),
+		Run: func(h commands.Host, args string) tea.Cmd {
+			return h.(host).m.stopAllAgents()
+		},
+	})
+
+	RegisterActionHandler(keymap.AgentsStopAll, func(m *Model, key string) tea.Cmd {
+		if m.s.ActiveTurn() == nil && m.s.Agents().Running() == 0 {
+			m.toasts.Show("Nothing to stop", m.now, 2*time.Second)
+			return nil
+		}
+		st := bgUI(m)
+		if !st.stopAllAt.IsZero() && m.now.Sub(st.stopAllAt) < 2*time.Second {
+			st.stopAllAt = time.Time{}
+			var cmds []tea.Cmd
+			if m.s.ActiveTurn() != nil && m.o.Role.CanSubmit() {
+				cmds = append(cmds, m.interrupt())
+			}
+			cmds = append(cmds, m.stopAllAgents())
+			return tea.Batch(cmds...)
+		}
+		st.stopAllAt = m.now
+		m.toasts.Show("Press "+keyFor(m, keymap.Global, keymap.AgentsStopAll, "ctrl+x ctrl+k")+" again to stop the turn and all agents", m.now, 2*time.Second)
+		return nil
+	})
+	RegisterActionHandler(ActBackground, func(m *Model, key string) tea.Cmd { return m.promoteShell(key) })
+
+	RegisterMsgHandler(func(msg tea.Msg) MsgHandler {
+		switch msg.(type) {
+		case dialogs.TaskStopIntent, dialogs.TaskLogsIntent, dialogs.TaskStopAllIntent:
+		default:
+			return nil
+		}
+		return func(m *Model, msg tea.Msg) tea.Cmd {
+			switch r := msg.(type) {
+			case dialogs.TaskStopIntent:
+				return m.stopTask(r)
+			case dialogs.TaskLogsIntent:
+				return m.readLogs(r)
+			case dialogs.TaskStopAllIntent:
+				return m.stopAllAgents()
+			}
+			return nil
+		}
+	})
+}
+
+func keyFor(m *Model, ctx keymap.Context, a keymap.Action, def string) string {
+	if ks := m.keys.KeysFor(ctx, a); len(ks) > 0 {
+		return ks[0]
+	}
+	return def
+}
+
+// bgState is per-model UI state of this area.
+type bgState struct {
+	stopAllAt time.Time
+	ctrlBAt   time.Time
+}
+
+func bgUI(m *Model) *bgState { return feature[bgState](m, "tui5.bg") }
+
+// seedBackground reads the background lists and the subagent tree of the
+// attached session (events before the attach cursor are not replayed).
+func seedBackground(m *Model) tea.Cmd {
+	link, ctx, sid := m.o.Link, m.ctx, m.s.ID()
+	if sid == "" {
+		return nil
+	}
+	var cmds []tea.Cmd
+	type listed struct {
+		Processes []state.Process  `json:"processes"`
+		Monitors  []state.Monitor  `json:"monitors"`
+		Schedules []state.Schedule `json:"schedules"`
+	}
+	if m.gate(string(daemonlink.GateProcesses)) {
+		cmds = append(cmds, async(func() func(*Model) tea.Cmd {
+			var r listed
+			if err := callInto(link, ctx, "process.list", map[string]any{"session_id": sid}, &r); err != nil {
+				return nil
+			}
+			return func(m *Model) tea.Cmd {
+				if m.s.ID() == sid {
+					m.s.SeedProcesses(r.Processes)
+				}
+				return nil
+			}
+		}))
+	}
+	if m.gate(string(daemonlink.GateMonitors)) {
+		cmds = append(cmds, async(func() func(*Model) tea.Cmd {
+			var r listed
+			if err := callInto(link, ctx, "monitor.list", map[string]any{"session_id": sid}, &r); err != nil {
+				return nil
+			}
+			return func(m *Model) tea.Cmd {
+				if m.s.ID() == sid {
+					m.s.SeedMonitors(r.Monitors)
+				}
+				return nil
+			}
+		}))
+	}
+	if m.gate(string(daemonlink.GateSchedules)) {
+		cmds = append(cmds, async(func() func(*Model) tea.Cmd {
+			var r listed
+			if err := callInto(link, ctx, "schedule.list", map[string]any{"session_id": sid}, &r); err != nil {
+				return nil
+			}
+			return func(m *Model) tea.Cmd {
+				if m.s.ID() == sid {
+					m.s.SeedSchedules(r.Schedules)
+				}
+				return nil
+			}
+		}))
+	}
+	if m.gate(string(daemonlink.GateGoals)) {
+		cmds = append(cmds, async(func() func(*Model) tea.Cmd {
+			var r struct {
+				Goal *state.Goal `json:"goal"`
+			}
+			if err := callInto(link, ctx, "session.goal.get", map[string]any{"session_id": sid}, &r); err != nil {
+				return nil
+			}
+			return func(m *Model) tea.Cmd {
+				if m.s.ID() == sid {
+					m.s.SeedGoal(r.Goal)
+				}
+				return nil
+			}
+		}))
+	}
+	if m.gate(string(daemonlink.GateSessionTree)) {
+		cmds = append(cmds, refreshTree(m))
+	}
+	return tea.Batch(cmds...)
+}
+
+// refreshTree reads session.tree for the viewed session.
+func refreshTree(m *Model) tea.Cmd {
+	link, ctx, sid := m.o.Link, m.ctx, m.s.ID()
+	return async(func() func(*Model) tea.Cmd {
+		var r struct {
+			Root state.TreeNode `json:"root"`
+		}
+		if err := callInto(link, ctx, "session.tree", map[string]any{"session_id": sid}, &r); err != nil {
+			return nil
+		}
+		return func(m *Model) tea.Cmd {
+			if m.s.ID() == sid {
+				m.s.SeedTree(r.Root)
+			}
+			return nil
+		}
+	})
+}
+
+// stopTask stops a process, a monitor or a subagent.
+func (m *Model) stopTask(r dialogs.TaskStopIntent) tea.Cmd {
+	if !m.o.Role.CanSubmit() {
+		m.toasts.Show("stopping tasks needs a controller role", m.now, 3*time.Second)
+		return nil
+	}
+	method, params := "", map[string]any{}
+	switch r.Kind {
+	case dialogs.TaskShell:
+		method, params["process_id"] = "process.stop", r.ID
+	case dialogs.TaskMonitor:
+		method, params["monitor_id"] = "monitor.stop", r.ID
+	case dialogs.TaskAgent:
+		if !m.gate(string(daemonlink.GateAgentCancel)) {
+			return m.unavailable("stopping agents", string(daemonlink.GateAgentCancel))
+		}
+		method, params["session_id"] = "agent.cancel", r.ID
+	default:
+		return nil
+	}
+	m.s.Background().NoteUserStop(r.ID)
+	link, ctx := m.o.Link, m.ctx
+	label := r.Label
+	return async(func() func(*Model) tea.Cmd {
+		err := callInto(link, ctx, method, params, nil)
+		return func(m *Model) tea.Cmd {
+			if err != nil {
+				m.toasts.Show("stop failed: "+rpcErrText(err), m.now, 5*time.Second)
+				return nil
+			}
+			m.toasts.Show("Stopped "+clip(label, 40), m.now, 3*time.Second)
+			if r.Kind == dialogs.TaskAgent {
+				return refreshTree(m)
+			}
+			return nil
+		}
+	})
+}
+
+func clip(s string, n int) string {
+	rs := []rune(strings.TrimSpace(s))
+	if len(rs) > n {
+		return string(rs[:n-1]) + "…"
+	}
+	return string(rs)
+}
+
+// readLogs reads a log page for the tasks pane.
+func (m *Model) readLogs(r dialogs.TaskLogsIntent) tea.Cmd {
+	link, ctx := m.o.Link, m.ctx
+	params := map[string]any{"process_id": r.ProcessID}
+	if r.TailLines > 0 {
+		params["tail_lines"] = r.TailLines
+	} else {
+		params["offset"] = r.Offset
+		if r.MaxBytes > 0 {
+			params["max_bytes"] = r.MaxBytes
+		}
+	}
+	return async(func() func(*Model) tea.Cmd {
+		var res struct {
+			Chunk      string `json:"chunk"`
+			Offset     int64  `json:"offset"`
+			NextOffset int64  `json:"next_offset"`
+			End        int64  `json:"end"`
+			EOF        bool   `json:"eof"`
+		}
+		err := callInto(link, ctx, "process.logs", params, &res)
+		return func(m *Model) tea.Cmd {
+			d, ok := m.dlg.Get(dialogs.TasksID).(*dialogs.Tasks)
+			if !ok {
+				return nil
+			}
+			msg := ""
+			if err != nil {
+				msg = rpcErrText(err)
+			}
+			d.SetLogs(r.ProcessID, res.Chunk, res.Offset, res.NextOffset, res.End, res.EOF, msg)
+			return nil
+		}
+	})
+}
+
+// stopAllAgents cancels every running subagent of the viewed session.
+func (m *Model) stopAllAgents() tea.Cmd {
+	if !m.gate(string(daemonlink.GateAgentCancel)) {
+		return m.unavailable("stopping agents", string(daemonlink.GateAgentCancel))
+	}
+	if !m.o.Role.CanSubmit() {
+		m.toasts.Show("stopping agents needs a controller role", m.now, 3*time.Second)
+		return nil
+	}
+	var ids []string
+	for _, c := range m.s.Agents().All() {
+		if c.Live() {
+			ids = append(ids, c.ChildID)
+		}
+	}
+	if len(ids) == 0 {
+		m.toasts.Show("No agents are running", m.now, 3*time.Second)
+		return nil
+	}
+	for _, id := range ids {
+		m.s.Background().NoteUserStop(id)
+	}
+	link, ctx := m.o.Link, m.ctx
+	return async(func() func(*Model) tea.Cmd {
+		failed := 0
+		var last error
+		for _, id := range ids {
+			if err := callInto(link, ctx, "agent.cancel", map[string]any{"session_id": id}, nil); err != nil {
+				failed++
+				last = err
+			}
+		}
+		return func(m *Model) tea.Cmd {
+			if failed > 0 {
+				m.toasts.Show("could not stop "+itoaApp(failed)+" agent(s): "+rpcErrText(last), m.now, 5*time.Second)
+			} else {
+				m.toasts.Show("Stopped "+itoaApp(len(ids))+" agent(s)", m.now, 3*time.Second)
+			}
+			return refreshTree(m)
+		}
+	})
+}
+
+func itoaApp(n int) string {
+	b, _ := json.Marshal(n)
+	return string(b)
+}
+
+// promoteShell moves the running foreground execute_shell call to the
+// background (BG-06, KEY-06). Inside tmux the key must be pressed twice
+// (Ctrl+B is tmux's prefix).
+func (m *Model) promoteShell(key string) tea.Cmd {
+	call := m.runningShellCall()
+	if call == "" {
+		m.toasts.Show("No shell command is running in the foreground", m.now, 2*time.Second)
+		return nil
+	}
+	if !m.gate(string(daemonlink.GateToolBackground)) {
+		return m.unavailable("Backgrounding", string(daemonlink.GateToolBackground))
+	}
+	if !m.o.Role.CanSubmit() {
+		m.toasts.Show("backgrounding needs a controller role", m.now, 3*time.Second)
+		return nil
+	}
+	st := bgUI(m)
+	if m.o.Term.InTmux && key == "ctrl+b" {
+		if st.ctrlBAt.IsZero() || m.now.Sub(st.ctrlBAt) > doublePress {
+			st.ctrlBAt = m.now
+			m.toasts.Show("ctrl+b again to run in the background", m.now, doublePress)
+			return nil
+		}
+	}
+	st.ctrlBAt = time.Time{}
+	link, ctx, sid := m.o.Link, m.ctx, m.s.ID()
+	return async(func() func(*Model) tea.Cmd {
+		var p state.Process
+		err := callInto(link, ctx, "tool.background", map[string]any{"session_id": sid, "call_id": call}, &p)
+		return func(m *Model) tea.Cmd {
+			if err != nil {
+				m.toasts.Show("could not move to the background: "+rpcErrText(err), m.now, 5*time.Second)
+				return nil
+			}
+			m.toasts.Show("Moved to the background · ↓ to manage", m.now, 3*time.Second)
+			return nil
+		}
+	})
+}
+
+// runningShellCall returns the call id of the running execute_shell call
+// of the active turn.
+func (m *Model) runningShellCall() string {
+	t := m.s.ActiveTurn()
+	if t == nil {
+		return ""
+	}
+	items := m.s.Items()
+	for i := len(items) - 1; i >= 0; i-- {
+		it := items[i]
+		if it.TurnID != t.ID || it.Type != state.ItemToolCall {
+			continue
+		}
+		cid, name, _ := it.ToolCall()
+		if name != "execute_shell" || m.s.ToolResult(cid) != nil {
+			continue
+		}
+		if ts := m.s.Tool(cid); ts != nil && ts.Running {
+			return cid
+		}
+	}
+	return ""
+}

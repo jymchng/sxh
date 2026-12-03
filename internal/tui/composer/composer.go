@@ -81,6 +81,11 @@ type Options struct {
 	Workspace  string            // history is browsed for this workspace first
 	SessionID  string            // recorded with each history entry
 	Commands   func() []MenuItem // slash menu source (the app's command registry)
+	// IsCommand reports whether name (no slash) is a command or alias the
+	// app runs, hidden ones included. Enter on such a name typed in full
+	// runs it as typed even when the menu, which does not list hidden
+	// commands, highlights another match ("/back" vs "/feedback").
+	IsCommand func(name string) bool
 	// SessionPrompts returns the attached session's prompts (its
 	// user_message items, typed by any client), merged into history.
 	SessionPrompts func() []HistoryEntry
@@ -864,6 +869,23 @@ func isWordText(s string) bool {
 
 // ---- submit ----
 
+// typedHiddenCommand reports that the command token is exactly the name
+// of a command the menu does not list (IsCommand).
+func (m *Model) typedHiddenCommand() bool {
+	q, ok := m.menuQuery()
+	if !ok || q == "" || m.opts.IsCommand == nil || !m.opts.IsCommand(q) {
+		return false
+	}
+	for _, it := range m.MenuItems() {
+		for _, n := range append([]string{it.Name}, it.Aliases...) {
+			if strings.EqualFold(n, q) {
+				return false // listed: the menu's own exact match applies
+			}
+		}
+	}
+	return true
+}
+
 func (m *Model) submit(queue bool) Result {
 	// "\" then Enter inserts a newline (design §5.2).
 	if m.cur > 0 && m.buf[m.cur-1] == '\\' && lineEnd(m.buf, m.cur) == m.cur {
@@ -872,7 +894,7 @@ func (m *Model) submit(queue bool) Result {
 		m.changed()
 		return Result{Handled: true}
 	}
-	if m.MenuOpen() {
+	if m.MenuOpen() && !m.typedHiddenCommand() {
 		if it, ok := m.selectedItem(); ok {
 			if it.Unavailable != "" {
 				// The command cannot run, so its text has no further use:

@@ -44,6 +44,8 @@ type FakeLink struct {
 	CallFn func(method string, params, result any) error
 	// ApprovalFn answers permission.get (default: an empty approval).
 	ApprovalFn func(approvalID string) (state.Approval, error)
+	// AttachFn answers Attach for sessions other than Snap's.
+	AttachFn func(sessionID string, role Role) (state.Snapshot, error)
 }
 
 var _ Link = (*FakeLink)(nil)
@@ -198,6 +200,9 @@ func (f *FakeLink) CreateSession(ctx context.Context, name, workspace, idemKey s
 func (f *FakeLink) Attach(ctx context.Context, sessionID string, role Role) (state.Snapshot, error) {
 	if err := f.record("session.attach", sessionID, role); err != nil {
 		return state.Snapshot{}, err
+	}
+	if fn := f.AttachFn; fn != nil && f.Snap.Session.ID != "" && sessionID != f.Snap.Session.ID {
+		return fn(sessionID, role)
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()

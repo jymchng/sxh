@@ -71,8 +71,11 @@ func TestInputOmitsWhatIsUnknown(t *testing.T) {
 
 func TestRunCommand(t *testing.T) {
 	ctx := context.Background()
+	// Commands that should finish get a generous budget: a loaded machine
+	// (the full parallel test run) can take over a second to start a shell.
+	const budget = 10 * time.Second
 	// stdin reaches the command; the first non-empty line is the result.
-	out, err := RunCommand(ctx, `printf '\n\n'; cat | tr a-z A-Z; echo; echo second`, []byte(`{"session_id":"x"}`), time.Second)
+	out, err := RunCommand(ctx, `printf '\n\n'; cat | tr a-z A-Z; echo; echo second`, []byte(`{"session_id":"x"}`), budget)
 	if err != nil || out != `{"SESSION_ID":"X"}` {
 		t.Fatalf("%q %v", out, err)
 	}
@@ -81,11 +84,11 @@ func TestRunCommand(t *testing.T) {
 		t.Fatalf("%q %v", out, err)
 	}
 	// A failing command reports its status and the first stderr line.
-	_, err = RunCommand(ctx, `echo partial; printf 'bad \033[31mthing\033[0m\nmore\n' >&2; exit 4`, nil, time.Second)
+	_, err = RunCommand(ctx, `echo partial; printf 'bad \033[31mthing\033[0m\nmore\n' >&2; exit 4`, nil, budget)
 	if err == nil || err.Error() != "exit status 4: bad thing" {
 		t.Fatalf("error %v", err)
 	}
-	if _, err = RunCommand(ctx, "/nonexistent/sxh-statusline", nil, time.Second); err == nil || !strings.Contains(err.Error(), "exit status 127") {
+	if _, err = RunCommand(ctx, "/nonexistent/sxh-statusline", nil, budget); err == nil || !strings.Contains(err.Error(), "exit status 127") {
 		t.Fatalf("error %v", err)
 	}
 	// A slow command is stopped at the timeout, even with a child that

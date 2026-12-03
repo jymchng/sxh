@@ -23,7 +23,9 @@
 //     use the same framing.
 //   - [HTTPTransport] ([NewHTTPTransport]) serves POST /rpc (one request and
 //     one response per exchange), GET /ws (WebSocket text frames), GET
-//     /healthz, GET /metrics (Prometheus text) and a JSON index at /.
+//     /healthz, GET /metrics (Prometheus text) and a JSON index at /. It
+//     is off by default; every request passes a security gate first (see
+//     "HTTP transport security" below).
 //   - [ConnInfo] is the per-connection context: client identity, transport
 //     name, transport role, the bounded outbound queue and the live
 //     subscriptions. It has its own lifetime context, so subscription pumps
@@ -36,14 +38,23 @@
 // Two independent layers apply to every request.
 //
 // Transport role. With no tokens configured the [Authorizer] is disabled
-// and every connection is trusted as admin (local development default).
-// With tokens configured, an anonymous connection is an observer and
-// upgrades through the runtime.auth method; an upgrade never lowers a role.
-// Tokens come from the Authorization: Bearer header (HTTP and WebSocket) or
-// a "token" query parameter (WebSocket); the Unix transport has no handshake
-// token and relies on runtime.auth. An unknown token on the HTTP or
-// WebSocket handshake silently falls back to the anonymous role, while
-// runtime.auth reports "unauthorized".
+// and every Unix-socket connection is trusted as admin (local default).
+// With tokens configured, an anonymous Unix-socket connection is an
+// observer and upgrades through the runtime.auth method; an upgrade never
+// lowers a role. The Unix transport has no handshake token and relies on
+// runtime.auth.
+//
+// HTTP transport security. HTTP and WebSocket requests are never
+// anonymous. Before any handler runs, the gate checks the Host header
+// (loopback, the listen address or http.allowed_hosts), refuses every
+// Origin that is not in http.allowed_origins, and requires a bearer token
+// (401 otherwise): a token of auth.tokens with its role, or, when none
+// are configured, the token the daemon generates in <data_dir>/http.token
+// (admin). Tokens come from the Authorization: Bearer header or, on the
+// WebSocket endpoint, a "token" query parameter. POST /rpc requires
+// Content-Type: application/json (415). http.insecure_no_auth turns the
+// token off on a loopback listener only. A non-loopback listener needs
+// auth.tokens. See docs/protocol/transport.md.
 //
 // Attachment role. Roles are ordered observer < controller < approver <
 // admin. runtime.auth, session.attach and session.detach manage identity
@@ -119,7 +130,8 @@
 //	defer unix.Stop(ctx)
 //
 //	if cfg.HTTP.Enabled {
-//		h := server.NewHTTPTransport(srv, cfg.HTTP.Listen)
+//		h, err := server.NewHTTPTransport(srv, cfg.HTTP.Listen)
+//		if err != nil { ... }
 //		if err := h.Start(); err != nil { ... }
 //		defer h.Stop(ctx)
 //	}

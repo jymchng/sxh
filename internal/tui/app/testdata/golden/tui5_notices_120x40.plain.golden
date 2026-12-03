@@ -1,0 +1,40 @@
+▄▀▀▀ ▀▄ ▄▀ █     sxh v0.1.0 · sxhd v0.1.0
+ ▀▀▄   █   █▀▀▄  ~/src/calc
+▀▀▀  ▄▀ ▀▄ ▀  ▀
+
+
+❯ Run make slow in the background and watch the ticker
+
+● Bash(make slow)
+  ⎿  Completed (exit code 0)
+
+❯ [monitor mon_1 "ticker events"] 3 new stdout lines:
+  tick 1 of 5
+  tick 2 of 5
+  tick 3 of 5
+
+  (This is an automatic monitor event, not a message from the user.)
+
+✻ Scribbled for 12s · done 12:00 PM
+
+❯ [background process prc_1 "make slow"] exited with code 0 after 20s.
+  (This is an automatic notice, not a message from the user.)
+
+› Message from @Explore (subagent) · long.txt has 400 lines; first and last lines are numbered.
+
+✻ Wove for 12s · done 12:00 PM
+● Task "ticker events" was stopped by the user
+
+
+
+
+
+
+
+
+
+
+───────────────────────────────────────────────────────────────────────────────────────────────────────────── calc-mod ─
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ? for shortcuts

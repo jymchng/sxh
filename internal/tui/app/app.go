@@ -15,7 +15,10 @@
 //     statusline.RegisterSegment;
 //   - feature wiring without core edits: RegisterSetupHook,
 //     RegisterUpdateHook, RegisterKeyHook, RegisterSubmitHook,
-//     RegisterLiveRows, RegisterStatusValue (hooks.go).
+//     RegisterLiveRows, RegisterStatusValue, RegisterAttachHook,
+//     RegisterDeadlineHook, RegisterFrameHook, RegisterChangeHook,
+//     RegisterBelowFooter (hooks.go); full-screen dialogs use
+//     dialogs.Screen placement.
 package app
 
 import (
@@ -64,6 +67,8 @@ type Options struct {
 	ConfigDir string
 	// Ctx bounds RPCs (cancelled on exit).
 	Ctx context.Context
+	// Hub opens the agent hub as the first screen (sxh-tui agents).
+	Hub bool
 	// Inbox forwards external messages (signals) into the program.
 	Inbox <-chan tea.Msg
 
@@ -171,6 +176,7 @@ func New(o Options) *Model {
 	m.comp = composer.New(composer.Options{
 		Glyphs: m.g, Theme: m.th, HistoryPath: o.HistoryPath, Workspace: o.Workspace,
 		SessionID: m.s.ID(), Commands: m.menuItems, Now: m.clock.Now,
+		IsCommand: func(n string) bool { _, ok := commands.Lookup(n); return ok },
 	})
 	if !o.Role.CanSubmit() {
 		m.comp.SetDisabled("attached as " + string(o.Role) + " · read only")
@@ -199,24 +205,7 @@ func (m *Model) Exit() ExitInfo {
 
 // Init implements tea.Model.
 func (m *Model) Init() tea.Cmd {
-	return tea.Batch(append(m.initCmds, m.arm(), m.attached())...)
-}
-
-// AttachHook runs when a session is attached (program start, /clear,
-// resume, fork): features fetch their initial daemon data here.
-type AttachHook func(m *Model) tea.Cmd
-
-var attachHooks []AttachHook
-
-// RegisterAttachHook adds an AttachHook. Call from init().
-func RegisterAttachHook(h AttachHook) { attachHooks = append(attachHooks, h) }
-
-func (m *Model) attached() tea.Cmd {
-	var cmds []tea.Cmd
-	for _, h := range attachHooks {
-		cmds = append(cmds, h(m))
-	}
-	return tea.Batch(cmds...)
+	return tea.Batch(append(m.initCmds, m.arm(), m.runAttachHooks())...)
 }
 
 // gate reports a daemon feature gate.

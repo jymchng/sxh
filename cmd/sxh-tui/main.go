@@ -127,7 +127,7 @@ func parseFlags(args []string, stderr io.Writer) (*options, error) {
 	fs.StringVar(&o.outputFormat, "output-format", "text", "headless output: text (json, stream-json: not yet)")
 	fs.BoolVar(&o.version, "version", false, "print the version and exit")
 	fs.Usage = func() {
-		fmt.Fprintf(stderr, "Usage: sxh-tui [flags] [prompt]\n\n")
+		fmt.Fprintf(stderr, "Usage: sxh-tui [flags] [prompt]\n       sxh-tui agents   (open the agent hub)\n\n")
 		fs.PrintDefaults()
 		fmt.Fprintf(stderr, "\nIf the terminal is left in a bad state:\n  %s\n", term.RecoveryHint)
 	}
@@ -231,7 +231,14 @@ func run(args []string) int {
 		return headless(ctx, link, caps, o, workspace)
 	}
 
-	sel := selection{cont: o.cont, resume: o.resume.set, id: o.resume.val, name: o.name, workspace: workspace,
+	// `sxh-tui agents` opens the agent hub first (HUB-01); the latest
+	// session of the workspace (or a new one) sits behind it. With -w the
+	// session behind the hub is a new worktree session instead.
+	hubStart := len(o.args) > 0 && o.args[0] == "agents"
+	if hubStart {
+		o.args = o.args[1:]
+	}
+	sel := selection{cont: o.cont || (hubStart && !o.worktree.set), resume: o.resume.set, id: o.resume.val, name: o.name, workspace: workspace,
 		fork: o.forkSession, worktree: o.worktree.set, worktreeName: o.worktree.val, gate: caps.Gate}
 	interactive := !tcaps.Linear && stdoutTTY
 	if interactive && isatty.IsTerminal(os.Stdin.Fd()) {
@@ -249,6 +256,14 @@ func run(args []string) int {
 		}
 	}
 	sid, code, err := selectSession(ctx, link, sel, os.Stdin, os.Stderr)
+	if hubStart && err != nil && code == exitNotFound && !o.cont {
+		// Nothing to continue: a new session sits behind the hub.
+		sel.cont = false
+		if ok, code := workspaceTrust(ctx, link, caps, workspace, tcaps, interactive, false, os.Stderr); !ok {
+			return code
+		}
+		sid, code, err = selectSession(ctx, link, sel, os.Stdin, os.Stderr)
+	}
 	if untrusted(err) {
 		if ok, code := workspaceTrust(ctx, link, caps, workspace, tcaps, interactive, true, os.Stderr); !ok {
 			return code
@@ -344,7 +359,7 @@ func run(args []string) int {
 		Header: header, HistoryPath: filepath.Join(stateHome(), "sxh", "history.jsonl"),
 		Workspace: workspace, Version: version.String(), Socket: socket,
 		PlainVerbs: tc.SpinnerVerbs == "plain", Clock24: tc.Clock == "24h",
-		Title: tc.Title == nil || *tc.Title, ConfigDir: cfgDir, Inbox: inbox,
+		Title: tc.Title == nil || *tc.Title, ConfigDir: cfgDir, Inbox: inbox, Hub: hubStart,
 		KeysPath: keysPath, KeyDiagnostics: diags, ConfigPath: filepath.Join(cfgDir, "tui.json"),
 		EditorMode: tc.editorMode(), VimRemaps: tc.VimInsertModeRemaps,
 		Prompt:      strings.Join(o.args, " "),

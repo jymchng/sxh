@@ -1,6 +1,7 @@
 package app
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 
@@ -127,7 +128,7 @@ func TestRewindConflictOffersForce(t *testing.T) {
 		calls++
 		if calls == 1 {
 			return nil, &daemonlink.RPCError{Code: daemonlink.CodeConflict, Message: "rewind_conflict",
-				Data: []byte(`{"files":[{"path":"parse.go","action":"conflict","reason":"modified since the agent wrote it"}]}`)}
+				Data: json.RawMessage(`{"files":[{"path":"parse.go","action":"conflict","reason":"modified since the agent wrote it"}]}`)}
 		}
 		return map[string]any{"rewind_id": "rwd-2", "items_hidden": 3, "prompt": "fix the parser", "files": []map[string]any{{"path": "parse.go", "action": "restored"}}}, nil
 	})
@@ -150,7 +151,7 @@ func TestGoldenRewindConflict(t *testing.T) {
 	goldens(t, "rewind-conflict", rewindFixture, func(f *fixture) {
 		f.link.Handle("session.rewind", func(any) (any, error) {
 			return nil, &daemonlink.RPCError{Code: daemonlink.CodeConflict, Message: "rewind_conflict",
-				Data: []byte(`{"files":[{"path":"parse.go","reason":"modified since"}]}`)}
+				Data: json.RawMessage(`{"files":[{"path":"parse.go","reason":"modified since"}]}`)}
 		})
 		f.command("/rewind")
 		f.key("enter")

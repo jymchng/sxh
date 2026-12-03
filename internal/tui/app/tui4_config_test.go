@@ -47,7 +47,7 @@ func cfgFixture(t *testing.T, files map[string]string, prep func(l *daemonlink.F
 	f.m.o.Term.Home = home
 	f.m.o.HistoryPath = filepath.Join(home, ".local", "state", "sxh", "history.jsonl")
 	f.m.cfg = tuiSettings{}
-	f.run(f.m.attached(), 0)
+	f.run(f.m.runAttachHooks(), 0)
 	return f
 }
 
