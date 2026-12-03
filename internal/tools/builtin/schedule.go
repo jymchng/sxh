@@ -12,12 +12,14 @@ import (
 )
 
 // ScheduleTools returns the agent's scheduling tools for one session:
-// schedule_wakeup (the self-paced loop).
+// schedule_wakeup (the self-paced loop) and cron_create, cron_list and
+// cron_delete (Claude Code's CronCreate, CronList and CronDelete; BG-22).
 func ScheduleTools(svc *scheduler.Service, info SessionInfo) []tools.Tool {
 	if svc == nil {
 		return nil
 	}
-	return []tools.Tool{&scheduleWakeup{svc: svc, sessionID: info.SessionID}}
+	b := cronBase{svc: svc, sessionID: info.SessionID}
+	return []tools.Tool{&scheduleWakeup{svc: svc, sessionID: info.SessionID}, &cronCreate{b}, &cronList{b}, &cronDelete{b}}
 }
 
 type scheduleWakeup struct {

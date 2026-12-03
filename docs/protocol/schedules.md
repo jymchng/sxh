@@ -10,6 +10,7 @@ Feature strings (`runtime.capabilities.features`):
 |---|---|
 | `schedules` | `schedule.*` methods and events (recurring and one-shot turns) |
 | `schedule_wakeup` | the `schedule_wakeup` agent tool (self-paced loop) |
+| `cron_tools` | the `cron_create`, `cron_list` and `cron_delete` agent tools |
 | `goals` | `session.goal.*` methods and `goal.*` events |
 
 ## Schedules
@@ -110,6 +111,39 @@ creates a one-shot schedule (`created_by: "agent"`) for the calling
 session: after the delay `prompt` comes back to the agent as a turn.
 This is the self-paced loop: the agent decides when it runs next. The
 result names the schedule id and the due time.
+
+### Agent tools `cron_create`, `cron_list`, `cron_delete` (BG-22)
+
+Claude Code's CronCreate, CronList and CronDelete over the same
+schedules, for the calling session only. Feature string: `cron_tools`.
+
+- `cron_create {cron: string, prompt: string, recurring?: bool = true}`
+  (effects: agent). `cron` is a 5-field expression in the daemon's local
+  time zone. A recurring job fires on every match until deleted or
+  expired (`schedules.default_expiry`, 30 days); `recurring: false`
+  fires once at the next match (`max_runs: 1`) and then ends. Result:
+  `Scheduled recurring job <id> (<when>). Next run: <time>. Kept by
+  sxh-daemon (...). Auto-expires after 30 days. Use cron_delete to
+  cancel sooner.` or `Scheduled one-shot task <id> (...) ... It will fire
+  once then auto-delete.`; data `{id, cron, human_schedule, recurring,
+  durable: true, next_run_at?, expires_at?}`. Errors use Claude Code's
+  words: `Invalid cron expression '<c>'. Expected 5 fields: M H DoM Mon
+  DoW.`, `Cron expression '<c>' does not match any calendar date in the
+  next year.`, `Too many scheduled jobs (max N). Cancel one first.`
+- `cron_list {}` (effects: read) lists the session's live schedules
+  (cron jobs, `/loop` intervals and wake-ups): `<id> — <when>
+  (recurring|one-shot), next run <time>: <prompt>` per line, or `No
+  scheduled jobs.`; data `{jobs: [{id, human_schedule, recurring, prompt,
+  enabled, next_run_at?}]}`.
+- `cron_delete {id}` (effects: agent) deletes one of the session's
+  schedules: `Cancelled job <id>.`, or `No scheduled job with id '<id>'`.
+
+`<when>` is Claude Code's wording (`Every minute`, `Every 5 minutes`,
+`Every hour at :15`, `Every day at 9:00 AM`, `Weekdays at 9:00 AM`,
+`Every Monday at 9:00 AM`; other expressions as written). The TUI shows
+the calls as `CronCreate(<cron>: <prompt>)` with `⎿ Scheduled <id>
+(<when>, next run <time>)`, `CronList` and `CronDelete(<id>)` with
+`⎿ Cancelled <id>`.
 
 ## Goals
 
