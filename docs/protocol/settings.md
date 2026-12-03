@@ -157,6 +157,7 @@ Refusals:
 | `permissions.defaultMode = bypassPermissions` by a caller who may not select that mode (needs an admin attachment or `permissions.allow_bypass`) | `-32004` denied |
 | unknown scope, unknown key, invalid value or rule, `add`/`remove` on a key that is not a list, an allow rule naming no tool, `bypassPermissions` as default in the project or local scope | `-32602` |
 | the file on disk has syntax errors (it is not overwritten) | `-32002` conflict |
+| a `ConfigChange` hook of the session vetoed the change (exit 2 or `{"decision": "block"}`; it runs before the write; docs/protocol/extensions.md) | `-32004` `blocked by a ConfigChange hook: <reason>`, data `{reason: "blocked_by_hook", hook_event: "ConfigChange", message}` |
 | unknown session | `-32001` |
 
 ## Event `settings.changed`

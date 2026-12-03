@@ -176,7 +176,11 @@ area: [workspace](protocol/workspace.md), [memory](protocol/memory.md),
   means "not given", other JSON values are stored as compact JSON text.
   An unknown key fails with -32602 listing the accepted keys; any
   rejected value rejects the whole call. Emits `session.config_changed`.
-- `session.archive {session_id}` → `Session`
+- `session.archive {session_id, reason?}` → `Session` — `reason` (feature
+  `session_archive_reason`, EXT-01) is Claude Code's SessionEnd reason:
+  `clear`, `resume`, `logout`, `prompt_input_exit` or `other` (default);
+  another value is `-32602`. It rides on `session.archived {…, reason}` and
+  is the `SessionEnd` hook's reason and matcher subject.
 - `session.delete {session_id}` → `{deleted}` — archived sessions only
 - `session.terminate {session_id}` → `{session_id, terminated, status,
   cancelled_turns, children}` (feature `session_terminate`, HUB-12) — stops

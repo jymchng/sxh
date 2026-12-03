@@ -111,6 +111,13 @@ type AgentsModule struct {
 	// waitNoticed maps a child waiting on its background work to the
 	// ended turn its subagent.waiting was written for (once per turn).
 	waitNoticed map[string]string
+	// continuing maps a child whose run goes on past an ended turn (a
+	// blocking SubagentStop hook, ContinueRun) to that turn.
+	continuing map[string]string
+	// followed maps such an ended turn to the turn that continued it,
+	// for the parent's foreground wait (removed when read; a link is
+	// rare: at most the Stop-hook block cap per chain).
+	followed map[string]string
 	// foreground marks running background children a client brought to
 	// the foreground (agent.foreground).
 	foreground map[string]bool
@@ -159,6 +166,8 @@ func (m *AgentsModule) Init(s *Services) error {
 	m.turnTokens = map[string]int64{}
 	m.wakeLocks = map[string]*sync.Mutex{}
 	m.waitNoticed = map[string]string{}
+	m.continuing = map[string]string{}
+	m.followed = map[string]string{}
 	m.foreground = map[string]bool{}
 	m.hops = map[string]int{}
 	m.loopNoticed = map[string]bool{}
@@ -763,12 +772,20 @@ func (m *AgentsModule) waitForeground(ctx context.Context, childID, turnID strin
 		tr, err := m.s.repos.Turns.GetTx(context.WithoutCancel(ctx), m.s.db.SQL(), turnID)
 		if err == nil && turnEnded(tr.Status) {
 			m.finishRun(context.WithoutCancel(ctx), childID, turnID, false)
-			if run, err := m.runs.GetRunTx(context.WithoutCancel(ctx), m.s.db.SQL(), childID); err == nil && run.Background {
+			run, err := m.runs.GetRunTx(context.WithoutCancel(ctx), m.s.db.SQL(), childID)
+			switch {
+			case err == nil && run.Background:
 				// Moved to the background just before it ended: the
 				// completion notice carries the result.
 				return backgroundedResult(childID, data), nil
+			case err == nil && m.followedTo(turnID) != "":
+				turnID = m.takeFollowed(turnID) // a blocking SubagentStop hook continued the child
+				continue
+			case err == nil && run.Status == sqlite.RunRunning && m.continuedFrom(childID, turnID):
+				// Continued; its next turn is not bound yet: wait for it.
+			default:
+				return m.foregroundResult(ctx, childID, tr, data), nil
 			}
-			return m.foregroundResult(ctx, childID, tr, data), nil
 		}
 		if run, err := m.runs.GetRunTx(context.WithoutCancel(ctx), m.s.db.SQL(), childID); err == nil && run.Background {
 			return backgroundedResult(childID, data), nil // agent.background
@@ -907,6 +924,9 @@ func (m *AgentsModule) finishRun(ctx context.Context, childID, turnID string, re
 		return
 	}
 	status := runStatusOf(tr.Status)
+	if status == agents.StatusCompleted && !recovering && m.continuedFrom(childID, turnID) {
+		return // a blocking SubagentStop hook continues the run
+	}
 	if status == agents.StatusCompleted && !recovering {
 		// Background work the child started keeps the run open
 		// (AGENT-11); its completion notice continues the run.
@@ -1062,7 +1082,14 @@ func (m *AgentsModule) onTurnStart(ctx context.Context, t TurnStart) (TurnStartD
 			return TurnStartDecision{}, nil
 		}
 		m.mu.Lock()
-		waited := m.waitNoticed[t.SessionID] == run.ChildTurnID
+		continued := m.continuing[t.SessionID] == run.ChildTurnID && t.Source == SourceSystem
+		if continued {
+			delete(m.continuing, t.SessionID)
+			if !run.Background {
+				m.followed[run.ChildTurnID] = t.TurnID
+			}
+		}
+		waited := continued || m.waitNoticed[t.SessionID] == run.ChildTurnID
 		if waited && continuesWaitingRun(t) {
 			delete(m.waitNoticed, t.SessionID)
 		}
@@ -1075,6 +1102,7 @@ func (m *AgentsModule) onTurnStart(ctx context.Context, t TurnStart) (TurnStartD
 			}); err != nil {
 				m.s.log.Warn("agents: continue waiting run", "child", t.SessionID, "err", err)
 			}
+			m.signalWaiters(t.SessionID) // a foreground wait follows the run to this turn
 			return TurnStartDecision{}, nil
 		}
 		// The previous run's turn ended but its completion was not

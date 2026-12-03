@@ -317,15 +317,15 @@ while it runs (default `running <Event> hooks`).
 | `UserPromptSubmit` | turn-start hook, user turns only | the turn ends `CANCELLED` with error `blocked: <reason>`; nothing reaches the model |
 | `Stop` | `OnTurnEnd` of a session that is not a subagent; `stop_hook_active` is true when the ending turn was started by a blocking `Stop` hook | when the turn completed, the session continues: `Stop hook feedback:\n[<command>]: <message>` is queued as its next input (source `system`, turn metadata `stop_hook_blocks` = blocks in a row). After `CLAUDE_CODE_STOP_HOOK_BLOCK_CAP` (default 8; `SXH_STOP_HOOK_BLOCK_CAP` wins; ≤ 0 = no cap) blocks in a row the block is overridden and the durable `hook.stop_overridden {turn_id, blocks, message}` carries Claude Code's warning. A cancelled or failed turn is never continued |
 | `SubagentStart` | turn-start hook of the first turn of a subagent session; matcher subject and `agent_type` are the agent type, `agent_id` the child session, `session_id` the parent. No `SessionStart` runs for a subagent | none; stdout / additional context joins the subagent's first turn |
-| `SubagentStop` | `OnTurnEnd` of a subagent session (instead of `Stop`); `agent_id`, `agent_type`, `agent_transcript_path`, `last_assistant_message` | none (recorded) |
+| `SubagentStop` | `OnTurnEnd` of a subagent session (instead of `Stop`); `agent_id`, `agent_type`, `agent_transcript_path`, `last_assistant_message`; `stop_hook_active` as for `Stop` | when the child's turn completed, the subagent continues: `SubagentStop hook feedback:\n[<command>]: <message>` is queued as the child's next input (source `system`, turn metadata `stop_hook_blocks`) and its run stays open, so the parent gets the result of the continued turn (the foreground `task` result or one task notification; no second `subagent.started`). Same block cap and `hook.stop_overridden` (in the child) as `Stop` |
 | `SessionStart` | turn-start hook of the first turn of the session in this daemon run (`source`, also the matcher subject: `startup`, or `resume` when the session already has turns, i.e. after a daemon restart) | none; additional context joins the turn |
 | `PermissionRequest` | listener on `permission.requested`, before `Notification`; matcher subject and `tool_name` are the tool, `tool_input` its input | exit 2 or `decision.behavior: "deny"` denies the request (note: the hook message); `hookSpecificOutput.decision.behavior: "allow"` approves it. Either decision is made by `hook:PermissionRequest` (`resolved_by`), and no `Notification` hook runs. Otherwise the prompt waits for a client |
 | `Notification` | listener on `permission.requested` (`notification_type` `permission_prompt`) | none |
-| `SessionEnd` | listener on `session.archived`; `reason` (also the matcher subject) is always `other` | none |
+| `SessionEnd` | listener on `session.archived`; `reason` (also the matcher subject) is `session.archive`'s `reason`: `clear`, `resume`, `logout`, `prompt_input_exit` or `other` (the default) | none |
 | `PreCompact` | compaction, before the summary is requested; matcher subject and `trigger` are `manual` or `auto`, `custom_instructions` is the `/compact` text or `null` | the compaction fails with `compaction blocked: <reason>` and the history is unchanged |
 | `PostCompact` | compaction, after the summary was committed; `trigger`, `compact_summary` | none |
 | `InstructionsLoaded` | listener on `instructions.loaded`, once per file and session (again after a compaction); `file_path`, `memory_type`, `load_reason` (`session_start`, `nested_traversal`, `path_glob_match`, `compact`; also the matcher subject), `globs`, `trigger_file_path`, `parent_file_path`; in a subagent `agent_id` and `agent_type` | none |
-| `ConfigChange` | settings changed for the session (file edit or `settings.update`); `source` (also the matcher subject) is `user_settings`, `project_settings`, `local_settings` or `policy_settings`, `file_path` the file; `skills` when a `SKILL.md` was added, edited or removed (seen when the workspace's extensions are reloaded), with the skill file. One run per changed file; a trust change does not run it | none: the change is already applied (Claude Code can veto it; sxh cannot) |
+| `ConfigChange` | settings changed for the session (file edit or `settings.update`); `source` (also the matcher subject) is `user_settings`, `project_settings`, `local_settings` or `policy_settings`, `file_path` the file; `skills` when a `SKILL.md` was added, edited or removed (seen when the workspace's extensions are reloaded), with the skill file. One run per changed file; a trust change does not run it. For `settings.update` the hooks of the calling session run **before** the file is written (and not again after) | `settings.update`: the change is vetoed, nothing is written and the call fails with `-32004` `blocked by a ConfigChange hook: <reason>` (data `{reason: "blocked_by_hook", hook_event, message}`). A file edited outside sxh-daemon is already in force when the hook runs: none |
 
 A blocking hook's reason reads `<Event>:<subject> hook error:
 [<command>]: <message>` (Claude Code's wording). While hooks of an event
@@ -616,10 +616,11 @@ The module is the application module `"extensions"`
 - Shell expansions do not get extra permissions from a skill's
   `allowed-tools` (Claude Code pre-approves the listed commands): every
   command goes through the session's own rules.
-- `SubagentStop` hooks cannot make the subagent continue (a subagent's
-  result is returned when its turn ends), and `ConfigChange` cannot veto a
-  change (it is applied before the hook runs); `SessionEnd` always reports
-  reason `other` (`session.archive` carries no reason).
+- `ConfigChange` cannot veto a settings file edited outside sxh-daemon
+  (the daemon reloads it before the hook runs); only `settings.update`
+  changes can be vetoed. sxh clients never archive a session for `clear`
+  (`/clear` keeps the old session running), so that reason comes only from
+  clients that pass it.
 - Skill activation by `paths` is not persisted across a daemon restart.
 - MCP: no elicitation, sampling or roots; no confidential OAuth clients
   (a pre-registered client secret); no WebSocket transport.

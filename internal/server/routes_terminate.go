@@ -14,7 +14,7 @@ import (
 
 func init() {
 	RegisterRoutes("terminate", terminateRoutes)
-	RegisterFeatures("session_terminate")
+	RegisterFeatures("session_terminate", "session_archive_reason")
 }
 
 func terminateRoutes(s *Server) []RouteSpec {

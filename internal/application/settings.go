@@ -303,6 +303,9 @@ type settingsChange struct {
 	// this name; Session to one session.
 	Profile string
 	Session string
+	// Gated is the session whose ConfigChange hooks already ran for this
+	// change (settings.update's gate).
+	Gated string
 }
 
 // publish sends settings.changed to the live sessions of the affected
@@ -340,7 +343,8 @@ func (m *settingsModule) publish(ctx context.Context, workspace string, c settin
 				payload["by"] = c.By
 			}
 			m.s.events.Ephemeral(ctx, sess.ID, event.SettingsChanged, payload)
-			m.s.notifyConfigChange(ConfigChange{SessionID: sess.ID, Workspace: ws, Scopes: c.Scopes, Files: c.Files, Reason: c.Reason})
+			m.s.notifyConfigChange(ConfigChange{SessionID: sess.ID, Workspace: ws, Scopes: c.Scopes, Files: c.Files, Reason: c.Reason,
+				Gated: c.Gated != "" && c.Gated == sess.ID})
 		}
 	}
 }
@@ -438,6 +442,14 @@ func (s *Services) SettingsUpdate(ctx context.Context, req SettingsUpdateRequest
 			}
 		}
 	}
+	// ConfigChange hooks run before the change is written and may veto
+	// it (Claude Code parity, EXT-01).
+	gate := ConfigChange{SessionID: sess.ID, Workspace: ws, Scopes: []string{string(scope)},
+		Files: []string{scopeFile(m.store.Paths(), ws, scope)}, Reason: "update"}
+	if blocked, reason := s.gateConfigChange(ctx, gate); blocked {
+		return nil, nil, NewCodedError(codeDenied, "blocked by a ConfigChange hook: "+reason,
+			map[string]any{"reason": "blocked_by_hook", "hook_event": "ConfigChange", "message": reason})
+	}
 	res, err := m.store.Update(ws, scope, req.Key, op, req.Value)
 	if err != nil {
 		switch {
@@ -457,11 +469,24 @@ func (s *Services) SettingsUpdate(ctx context.Context, req SettingsUpdateRequest
 		}
 		m.publish(ctx, target, settingsChange{
 			Scopes: []string{string(scope)}, Files: []string{res.Path}, Keys: []string{key.Name},
-			Errors: countErrors(res.File), Reason: "update", By: req.By,
+			Errors: countErrors(res.File), Reason: "update", By: req.By, Gated: sess.ID,
 		})
 		s.log.Info("settings: updated", "scope", scope, "file", res.Path, "key", req.Key, "op", req.Op, "by", req.By, "session", sess.ID)
 	}
 	return res, m.sessionSnapshot(ctx, sess.ID, ws), nil
+}
+
+// scopeFile is the file of a writable scope for a workspace.
+func scopeFile(p settings.Paths, ws string, scope settings.Scope) string {
+	switch scope {
+	case settings.ScopeUser:
+		return p.User
+	case settings.ScopeProject:
+		return settings.ProjectPath(ws)
+	case settings.ScopeLocal:
+		return settings.LocalPath(ws)
+	}
+	return ""
 }
 
 func countErrors(f *settings.File) int {

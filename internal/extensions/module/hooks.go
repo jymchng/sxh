@@ -232,8 +232,9 @@ func (m *Module) postToolUse(ctx context.Context, call *agent.ToolCallInfo, resu
 }
 
 // onTurnEnd runs Stop hooks, or SubagentStop hooks when the turn was a
-// subagent's. A blocking Stop hook continues the session (stophook.go);
-// SubagentStop outcomes are recorded only.
+// subagent's. A blocking Stop hook continues the session, a blocking
+// SubagentStop hook the subagent, whose parent then gets the result of
+// the continued turn (stophook.go).
 func (m *Module) onTurnEnd(ctx context.Context, end agent.TurnEnd) {
 	m.clearTurnEffort(end.TurnID)
 	snap := m.sessionView(ctx, end.SessionID)
@@ -246,11 +247,13 @@ func (m *Module) onTurnEnd(ctx context.Context, end agent.TurnEnd) {
 		if len(hooks.Select(snap.hooks, hooks.SubagentStop, agentType)) == 0 {
 			return
 		}
-		m.run(ctx, snap, hookRun{log: end.SessionID, turnID: end.TurnID, cannotBlock: "SubagentStop hooks cannot block in sxh"},
+		active, prior := m.stopChain(ctx, end.TurnID)
+		res := m.run(ctx, snap, hookRun{log: end.SessionID, turnID: end.TurnID},
 			hooks.SubagentStop, agentType, snap.workspace, hooks.Payload{
 				SessionID: parent, TurnID: end.TurnID, StopHookActive: &active, LastMessage: last,
 				AgentID: end.SessionID, AgentType: agentType,
 			})
+		m.afterSubagentStop(ctx, end.SessionID, end.TurnID, res, end.Err, prior)
 		return
 	}
 	if len(hooks.Select(snap.hooks, hooks.Stop, "")) == 0 {
@@ -465,14 +468,21 @@ func (m *Module) RunPostCompact(ctx context.Context, sessionID, turnID, trigger,
 }
 
 // onSessionArchived runs SessionEnd hooks: archiving is how a session
-// ends in sxh-daemon (a daemon session otherwise outlives its clients). The
-// reason is always "other"; Claude Code's "clear", "resume", "logout"
-// and "prompt_input_exit" describe a CLI process, which sxh has not.
+// ends in sxh-daemon (a daemon session otherwise outlives its clients).
+// The reason is session.archive's (Claude Code's "clear", "resume",
+// "logout", "prompt_input_exit" or "other"; "other" when none was given).
 func (m *Module) onSessionArchived(ctx context.Context, env events.Envelope) {
 	if !m.firstSeen(env.ID) {
 		return
 	}
-	const reason = "other"
+	var p struct {
+		Reason string `json:"reason"`
+	}
+	_ = json.Unmarshal(env.Payload, &p)
+	reason := p.Reason
+	if reason == "" {
+		reason = "other"
+	}
 	sess, err := m.app.SessionGet(ctx, env.SessionID)
 	if err != nil || sess.Kind == session.KindSubagent {
 		return // a subagent ends with SubagentStop
@@ -593,12 +603,13 @@ func configSource(scope string) string {
 }
 
 // onConfigChange runs ConfigChange hooks when a settings file that
-// applies to a session changed (application.ConfigChangeObserver). The
-// change is already in force when sxh-daemon learns of it, so the hook
-// observes; it cannot veto.
+// applies to a session changed (application.ConfigChangeObserver). A
+// file edited outside sxh-daemon is already in force when it learns of
+// it, so the hook observes; a settings.update change was gated before
+// it was written (gateConfigChange), on the session that made it.
 func (m *Module) onConfigChange(ctx context.Context, c application.ConfigChange) {
-	if c.Reason == "trust" {
-		return // no file changed: the workspace's trust did
+	if c.Reason == "trust" || c.Gated {
+		return // no file changed (the workspace's trust did), or already run
 	}
 	for i, scope := range c.Scopes {
 		source := configSource(scope)
@@ -611,6 +622,31 @@ func (m *Module) onConfigChange(ctx context.Context, c application.ConfigChange)
 		}
 		m.configChanged(ctx, c.SessionID, source, file)
 	}
+}
+
+// gateConfigChange runs ConfigChange hooks before settings.update writes
+// a change (application.ConfigChangeGate): exit 2 or {"decision":
+// "block"} vetoes it, as in Claude Code ("policy_settings" changes are
+// never blocked there, and the managed scope is read-only here).
+func (m *Module) gateConfigChange(ctx context.Context, c application.ConfigChange) (bool, string) {
+	if len(c.Scopes) == 0 {
+		return false, ""
+	}
+	source := configSource(c.Scopes[0])
+	if source == "" {
+		return false, ""
+	}
+	file := ""
+	if len(c.Files) > 0 {
+		file = c.Files[0]
+	}
+	snap, err := m.view(ctx, c.SessionID, true)
+	if err != nil || snap.off || len(hooks.Select(snap.hooks, hooks.ConfigChange, source)) == 0 {
+		return false, ""
+	}
+	res := m.run(ctx, snap, hookRun{log: c.SessionID},
+		hooks.ConfigChange, source, snap.workspace, hooks.Payload{SessionID: c.SessionID, Source: source, FilePath: file})
+	return res.Blocked, res.Reason
 }
 
 // configChanged dispatches ConfigChange for one session and source.

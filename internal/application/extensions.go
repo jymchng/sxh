@@ -36,6 +36,7 @@ type extensions struct {
 	styleProvs    []OutputStyleProvider
 	agentProvs    []AgentProvider
 	configObs     []ConfigChangeObserver
+	configGates   []ConfigChangeGate
 }
 
 // ConfigChange describes a settings change that applies to one session
@@ -47,6 +48,40 @@ type ConfigChange struct {
 	Files     []string
 	// Reason is "file", "update" or "trust".
 	Reason string
+	// Gated: the change came through settings.update on this session,
+	// whose ConfigChange hooks already ran before it was written
+	// (ConfigChangeGate); observers do not run them again.
+	Gated bool
+}
+
+// ConfigChangeGate runs before settings.update writes a change to a
+// scope file (ConfigChange hooks, which may veto it as in Claude Code,
+// EXT-01). blocked refuses the change; reason says why.
+type ConfigChangeGate func(ctx context.Context, c ConfigChange) (blocked bool, reason string)
+
+// RegisterConfigChangeGate adds a gate; every gate must let the change
+// through.
+func (s *Services) RegisterConfigChangeGate(g ConfigChangeGate) {
+	if g == nil {
+		return
+	}
+	s.ext.mu.Lock()
+	defer s.ext.mu.Unlock()
+	s.ext.configGates = append(s.ext.configGates, g)
+}
+
+// gateConfigChange runs the gates in registration order and returns the
+// first refusal.
+func (s *Services) gateConfigChange(ctx context.Context, c ConfigChange) (bool, string) {
+	s.ext.mu.RLock()
+	gates := append([]ConfigChangeGate(nil), s.ext.configGates...)
+	s.ext.mu.RUnlock()
+	for _, g := range gates {
+		if blocked, reason := g(ctx, c); blocked {
+			return true, reason
+		}
+	}
+	return false, ""
 }
 
 // ConfigChangeObserver is told of settings changes (ConfigChange hooks,

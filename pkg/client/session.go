@@ -189,6 +189,21 @@ type TerminateResult struct {
 // admin role): its turns are cancelled, its subagents terminated, its
 // processes, monitors, schedules and goal stopped, and it moves to
 // COMPLETED, which takes no further turns. History is kept.
+// SessionArchive archives a session; reason is "" (= "other"), "clear",
+// "resume", "logout" or "prompt_input_exit" (feature
+// session_archive_reason; the SessionEnd hook's reason).
+func (c *Client) SessionArchive(ctx context.Context, sessionID, reason string) (*Session, error) {
+	params := map[string]any{"session_id": sessionID}
+	if reason != "" {
+		params["reason"] = reason
+	}
+	var out Session
+	if err := c.Do(ctx, "session.archive", params, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
 func (c *Client) SessionTerminate(ctx context.Context, sessionID string) (*TerminateResult, error) {
 	var out TerminateResult
 	if err := c.Do(ctx, "session.terminate", map[string]any{"session_id": sessionID}, &out); err != nil {
