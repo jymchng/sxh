@@ -205,6 +205,36 @@
       ]
     },
     {
+      "name": "default-agents",
+      "match": "^e2e default agents",
+      "steps": [
+        {
+          "text": ["Launching two agents."],
+          "tool_calls": [
+            {"id": "call_default_a", "name": "task", "args": {"description": "default-alpha task", "prompt": "e2e default-child alpha"}},
+            {"id": "call_default_b", "name": "task", "args": {"description": "default-beta task", "prompt": "e2e default-child beta"}}
+          ]
+        },
+        {"text": ["Default-agents-launched."]}
+      ]
+    },
+    {
+      "name": "default-child",
+      "match": "^e2e default-child",
+      "steps": [
+        {"text": ["Default child working. ", "default-child-done"], "hold": "default-agents", "hold_at": 1}
+      ],
+      "then": "repeat_last"
+    },
+    {
+      "name": "default-notice",
+      "match": "task_notification[^>]*description=\"default-",
+      "steps": [
+        {"text": ["Default-agents-noted."]}
+      ],
+      "then": "repeat_last"
+    },
+    {
       "name": "panel-child",
       "match": "^e2e panel-child",
       "steps": [

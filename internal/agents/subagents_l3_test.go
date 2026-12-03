@@ -434,7 +434,7 @@ func TestDefinitionsTrustedVsUntrusted(t *testing.T) {
 				t.Fatalf("definitions %v trusted=%v skipped=%v", names, defs.WorkspaceTrusted, defs.ProjectSkipped)
 			}
 
-			args, _ := json.Marshal(map[string]any{"description": "review", "prompt": "REVIEW", "subagent_type": "reviewer"})
+			args, _ := json.Marshal(map[string]any{"description": "review", "prompt": "REVIEW", "subagent_type": "reviewer", "run_in_background": false})
 			h.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{
 				{Name: "parent", Match: "^spawn$", Steps: []fake.ScriptStep{calls(fake.ToolCall{ID: "c1", Name: "task", Args: args}), text("done")}},
 				{Name: "child", Match: "^REVIEW$", Steps: []fake.ScriptStep{text("reviewed")}},
@@ -608,7 +608,7 @@ func TestDefinitionDisallowedToolsAndWarnings(t *testing.T) {
 	if safe == nil || len(safe.Warnings) != 1 || !strings.Contains(safe.Warnings[0], "isolation") || len(safe.DisallowedTools) != 2 {
 		t.Fatalf("definition %+v", safe)
 	}
-	args, _ := json.Marshal(map[string]any{"description": "safe job", "prompt": "SAFEJOB", "subagent_type": "safe"})
+	args, _ := json.Marshal(map[string]any{"description": "safe job", "prompt": "SAFEJOB", "subagent_type": "safe", "run_in_background": false})
 	h.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{
 		{Name: "parent", Match: "^go$", Steps: []fake.ScriptStep{calls(fake.ToolCall{ID: "c1", Name: "task", Args: args}), text("done")}},
 		{Name: "child", Match: "^SAFEJOB$", Steps: []fake.ScriptStep{text("ok")}},
@@ -685,7 +685,7 @@ func TestDefinitionsListPicker(t *testing.T) {
 func TestAgentMentionAsksForDelegation(t *testing.T) {
 	h := start(t)
 	writeDef(t, h.userDir, "reviewer", "Reviews diffs.", "", "REVIEWER PROMPT")
-	args, _ := json.Marshal(map[string]any{"description": "review", "prompt": "REVIEWJOB @agent-reviewer", "subagent_type": "reviewer"})
+	args, _ := json.Marshal(map[string]any{"description": "review", "prompt": "REVIEWJOB @agent-reviewer", "subagent_type": "reviewer", "run_in_background": false})
 	h.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{
 		{Name: "mention", Match: "^@agent-reviewer check", Steps: []fake.ScriptStep{
 			calls(fake.ToolCall{ID: "c1", Name: "task", Args: args}), text("delegated"),

@@ -221,13 +221,25 @@ func insideRoot(root, path string) error {
 
 // ToolDescription renders the `task` tool description listing the agent
 // types available to a session.
-func ToolDescription(defs []Definition) string {
+//
+// background says whether subagents may run in the background (false
+// when agents.disable_background_tasks / SXH_DISABLE_BACKGROUND_TASKS is
+// set); the wording follows Claude Code's Agent tool.
+func ToolDescription(defs []Definition, background bool) string {
 	var b strings.Builder
 	b.WriteString("Delegate a self-contained task to a subagent that runs in its own child session " +
-		"with its own context. By default the call waits and returns the subagent's final report; " +
-		"set run_in_background to true to get the child session id at once and be notified when it " +
-		"finishes. The subagent does not see this conversation: put everything it needs in `prompt`. " +
-		"Available subagent types (subagent_type):\n")
+		"with its own context. The subagent does not see this conversation: put everything it needs in `prompt`.\n")
+	if background {
+		b.WriteString("- Subagents run in the background by default; you'll be notified when one completes. " +
+			"Pass `run_in_background: false` only when your very next action depends on the result and nothing " +
+			"else could usefully happen while it runs \u2014 otherwise background it so the user can interject. " +
+			"Never fabricate or predict a pending agent's results \u2014 the notification is never something you " +
+			"write yourself; if the user asks before it arrives, say it's still running.\n")
+	} else {
+		b.WriteString("- `run_in_background` is unavailable here \u2014 only synchronous subagents: the call " +
+			"waits and returns the subagent's final report.\n")
+	}
+	b.WriteString("Available subagent types (subagent_type):\n")
 	for _, d := range defs {
 		desc := strings.Join(strings.Fields(d.Description), " ")
 		if len(desc) > 400 {

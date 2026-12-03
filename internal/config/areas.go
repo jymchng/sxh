@@ -21,6 +21,11 @@ type Agents struct {
 	// task call and agent definition give none ("" = the parent's;
 	// env SXH_SUBAGENT_EFFORT; Claude Code CLAUDE_CODE_SUBAGENT_EFFORT).
 	SubagentEffort string `json:"subagent_effort,omitempty"`
+	// DisableBackgroundTasks runs every subagent in the foreground
+	// (run_in_background is ignored; env SXH_DISABLE_BACKGROUND_TASKS;
+	// Claude Code CLAUDE_CODE_DISABLE_BACKGROUND_TASKS). By default
+	// subagents run in the background.
+	DisableBackgroundTasks bool `json:"disable_background_tasks,omitempty"`
 	// TrustProjectDefinitions is the fallback trust decision for project
 	// agent files (.sxh/agents, .claude/agents) when no "trust" module
 	// is loaded. Default false: project files are not read.

@@ -53,12 +53,24 @@ call lasts as long as the child turn, which may itself wait for humans).
   "subagent_type": "general-purpose",
   "model": "optional model override",
   "effort": "optional effort: a named level (low … max) or an integer",
-  "run_in_background": false
+  "run_in_background": true
 }
 ```
 
 `description` and `prompt` are required. The tool description lists the agent
 types available to the session (§5).
+
+`run_in_background` defaults to **true** (Claude Code parity, AGENT-02): the
+tool description says, as Claude Code's Agent tool does, "Subagents run in the
+background by default; you'll be notified when one completes. Pass
+`run_in_background: false` only when your very next action depends on the
+result and nothing else could usefully happen while it runs — otherwise
+background it so the user can interject. Never fabricate or predict a pending
+agent's results …". With `agents.disable_background_tasks` (env
+`SXH_DISABLE_BACKGROUND_TASKS`; Claude Code's
+`CLAUDE_CODE_DISABLE_BACKGROUND_TASKS`) every subagent runs in the foreground,
+`run_in_background` is ignored and the description says "only synchronous
+subagents".
 
 What happens:
 
@@ -93,7 +105,7 @@ What happens:
    `subagent_runs` row, and the child turn is submitted through the normal
    turn path (`prompt` is the turn input, turn source `subagent`, turn metadata
    `trigger: task_prompt`, `parent_session_id`, `parent_call_id`).
-5. **Foreground** (default): the tool call waits for the child turn to end.
+5. **Foreground** (`run_in_background: false`): the tool call waits for the child turn to end.
    While it waits the parent execution gives its worker slot back, so children
    run even when `workers.max_concurrent` parents are all waiting. The result
    is the child's final text, bounded to 16 KiB with a pointer to the child
@@ -102,8 +114,10 @@ What happens:
    `[subagent session ses_…, status completed, N input tokens, M output tokens, K model calls]`
    (token counts only when usage was recorded). A child that did not complete
    gives an error result: `The subagent did not complete (<status>): <error>`.
-   **Background** (`run_in_background: true`): the tool returns at once with
-   the child session id. When the child turn ends, a completion notice enters
+   **Background** (the default): the tool returns at once with
+   the child session id; the parent's turn usually ends right after, and its
+   clients show `Waiting for N background agents to finish` while the session
+   is idle and children run. When the child turn ends, a completion notice enters
    the parent as a turn input with source `subagent` and metadata
    `trigger: task_notification`, `child_session_id`, `status` (§2.2).
 
@@ -599,6 +613,7 @@ daemon does not spawn the child itself: the model writes the child's
 |---|---|---|
 | `agents.max_depth` | `1` | how deep `task` may nest. 1: a primary session may spawn children, children may not spawn |
 | `agents.max_parallel` | `8` | running children per session tree |
+| `agents.disable_background_tasks` | `false` | every subagent runs in the foreground; `run_in_background` is ignored (env `SXH_DISABLE_BACKGROUND_TASKS`) |
 | `agents.subagent_effort` | `""` | default effort of subagents without their own (env `SXH_SUBAGENT_EFFORT`; `""` = the parent's) |
 | `agents.trust_project_definitions` | `false` | fallback trust decision when no `trust` module is loaded |
 | `agents.user_dir` | `""` | override of the user agents directory |

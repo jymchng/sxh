@@ -441,7 +441,7 @@ func (m *AgentsModule) toolProvider(ws *workspace.Workspace, info builtin.Sessio
 	}
 	if depth < m.s.cfg.Agents.Depth() {
 		set := m.Definitions(ctx, ws.Root())
-		out = append(out, builtin.NewTaskTool(agents.ToolDescription(set.Definitions), m.runTask))
+		out = append(out, builtin.NewTaskTool(agents.ToolDescription(set.Definitions, !m.s.cfg.Agents.DisableBackgroundTasks), m.runTask))
 	}
 	return out, nil
 }
@@ -540,6 +540,9 @@ func narrowMode(parent, def string, accepted []string) (mode, note string) {
 
 // runTask implements the `task` tool.
 func (m *AgentsModule) runTask(ctx context.Context, req builtin.TaskRequest) (tools.Result, error) {
+	if m.s.cfg.Agents.DisableBackgroundTasks {
+		req.Background = false // only synchronous subagents
+	}
 	cc, ok := tools.CallFrom(ctx)
 	if !ok || cc.SessionID == "" {
 		return taskError("task: no calling session")

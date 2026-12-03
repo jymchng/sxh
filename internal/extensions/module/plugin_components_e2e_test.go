@@ -50,7 +50,7 @@ func TestPluginAgentsAndCommandSkills(t *testing.T) {
 		t.Fatalf("kit:scout = %+v (found %v)", d, ok)
 	}
 
-	taskArgs, _ := json.Marshal(map[string]any{"description": "scout it", "prompt": "CHILD scout the repo", "subagent_type": "kit:scout"})
+	taskArgs, _ := json.Marshal(map[string]any{"description": "scout it", "prompt": "CHILD scout the repo", "subagent_type": "kit:scout", "run_in_background": false})
 	e.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{
 		{Name: "agent", Match: "^use the scout$", Steps: []fake.ScriptStep{
 			{ToolCalls: []fake.ToolCall{{ID: "c1", Name: "task", Args: taskArgs}}},

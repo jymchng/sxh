@@ -18,7 +18,11 @@ type TaskRequest struct {
 	Prompt       string
 	SubagentType string
 	Model        string
-	Background   bool
+	// Background: the call returns at once and the parent is notified
+	// when the child finishes. True unless the call passes
+	// run_in_background: false (Claude Code parity: background by
+	// default; AGENT-02).
+	Background bool
 	// Effort is the child's effort level ("" = the agent definition's,
 	// else agents.subagent_effort, else the parent's; AGENT-19).
 	Effort string
@@ -52,7 +56,7 @@ func (t *taskTool) Definition() tools.Definition {
 			"subagent_type":{"type":"string","description":"agent type to use (default general-purpose)"},
 			"model":{"type":"string","description":"optional model override for the subagent"},
 			"effort":{"type":["string","integer"],"description":"optional effort level for the subagent: a named level (low, medium, high, xhigh, max) or an integer"},
-			"run_in_background":{"type":"boolean","description":"return at once with the child session id; you are notified when it finishes"}
+			"run_in_background":{"type":"boolean","description":"Agents run in the background by default; you will be notified when one completes. Set to false only when your very next action depends on this agent's result and nothing else could usefully happen while it runs — otherwise leave it in the background so the user can hand you other work."}
 		},"required":["description","prompt"]`),
 		Effects:     []tools.Effect{tools.EffectAgent},
 		ResourceKey: "subagent_type",
@@ -85,7 +89,7 @@ func (t *taskTool) Execute(ctx context.Context, input json.RawMessage) (tools.Re
 		Prompt          string          `json:"prompt"`
 		SubagentType    string          `json:"subagent_type"`
 		Model           string          `json:"model"`
-		RunInBackground bool            `json:"run_in_background"`
+		RunInBackground *bool           `json:"run_in_background"`
 		Effort          json.RawMessage `json:"effort"`
 	}
 	if err := arg(input, &in); err != nil {
@@ -107,7 +111,7 @@ func (t *taskTool) Execute(ctx context.Context, input json.RawMessage) (tools.Re
 	return t.run(ctx, TaskRequest{
 		Description: in.Description, Prompt: in.Prompt,
 		SubagentType: strings.TrimSpace(in.SubagentType), Model: strings.TrimSpace(in.Model),
-		Background: in.RunInBackground, Effort: effortArg(in.Effort),
+		Background: in.RunInBackground == nil || *in.RunInBackground, Effort: effortArg(in.Effort),
 	})
 }
 

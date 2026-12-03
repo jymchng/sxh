@@ -14,7 +14,7 @@ import (
 )
 
 func effortTaskCall(id, description, typ string, effort any) fake.ToolCall {
-	m := map[string]any{"description": description, "prompt": "EFFORT " + description}
+	m := map[string]any{"description": description, "prompt": "EFFORT " + description, "run_in_background": false}
 	if typ != "" {
 		m["subagent_type"] = typ
 	}
