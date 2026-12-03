@@ -10,7 +10,7 @@ import (
 )
 
 func md(src string, w int) []string {
-	return renderLines(renderMarkdown(term.Sanitize(src, term.Prose), w, theme.Default(), term.Unicode), theme.Spec{})
+	return renderLines(renderMarkdown(term.Sanitize(src, term.Prose), w, theme.Default(), term.Unicode, mdOpts{links: true}), theme.Spec{})
 }
 
 func mdPlain(src string, w int) string { return strings.Join(strip(md(src, w)), "\n") }

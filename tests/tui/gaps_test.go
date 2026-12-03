@@ -23,17 +23,6 @@ var knownGaps = map[string]string{
 		"runtime.capabilities does not name the default model either, so the header " +
 		"and the footer's model segment are empty until a usage event arrives " +
 		"(daemon: report the effective model; TUI: header Model, statusline model segment)",
-	"no-summary-after-tool-result": "a turn whose last item is a tool result gets no summary " +
-		"row: transcript.Model.rebuild appends the summary block after the turn's last " +
-		"item only when that item has its own block, and a tool result is folded into " +
-		"its tool-call block. So \"No\" on a permission prompt (deny and cancel) leaves " +
-		"no \"⎿  Interrupted · What should the agent do instead?\" row " +
-		"(internal/tui/transcript/model.go rebuild: compute last over own-block items)",
-	"toast-dropped-narrow": "statusline.Footer drops the toast instead of the \"? for " +
-		"shortcuts\" hint when both do not fit, so \"Press Ctrl-C again to exit\" is " +
-		"invisible at 40 columns and \"permission modes needs sxhd support\" at 60 " +
-		"(internal/tui/statusline/statusline.go Footer; design §2.1: toasts replace " +
-		"the right status and take precedence)",
 }
 
 // strict reports whether known gaps fail the test (SXH_E2E_STRICT=1).

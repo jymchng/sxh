@@ -8,6 +8,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/sxh-io/sxh/internal/fsperm"
+
 	// Pure-Go SQLite driver; registered as "sqlite".
 	_ "modernc.org/sqlite"
 )
@@ -48,6 +50,16 @@ func Open(ctx context.Context, path string, busyTimeout time.Duration, maxConns 
 	if busyTimeout <= 0 {
 		busyTimeout = 5 * time.Second
 	}
+	// The database holds every conversation: its files are private to the
+	// daemon's user. SQLite gives the WAL and SHM files the mode of the
+	// main file, so the main file is created 0600 before SQLite opens it;
+	// files of an older daemon (0644) are tightened after the open.
+	file := diskFile(path)
+	if file != "" {
+		if err := fsperm.CreateFile(file); err != nil {
+			return nil, fmt.Errorf("sqlite: create %s: %w", file, err)
+		}
+	}
 	sep := "?"
 	if strings.Contains(path, "?") {
 		sep = "&"
@@ -64,7 +76,27 @@ func Open(ctx context.Context, path string, busyTimeout time.Duration, maxConns 
 		_ = inner.Close()
 		return nil, fmt.Errorf("sqlite: ping %s: %w", path, err)
 	}
+	if file != "" {
+		for _, suffix := range []string{"", "-wal", "-shm"} {
+			if err := fsperm.TightenFile(file + suffix); err != nil {
+				_ = inner.Close()
+				return nil, fmt.Errorf("sqlite: chmod %s: %w", file+suffix, err)
+			}
+		}
+	}
 	return &DB{inner: inner, path: path}, nil
+}
+
+// diskFile returns the file behind a database path, or "" for in-memory
+// databases and URI names.
+func diskFile(path string) string {
+	if strings.HasPrefix(path, "file:") || strings.Contains(path, ":memory:") || strings.Contains(path, "mode=memory") {
+		return ""
+	}
+	if i := strings.IndexByte(path, '?'); i >= 0 {
+		path = path[:i]
+	}
+	return path
 }
 
 // Path returns the configured database path.

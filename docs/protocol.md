@@ -14,7 +14,9 @@ structures; every payload is a versioned DTO. **(PRD normative)**
 
 ## Transport security
 
-The Unix socket is the local transport and is always on. **HTTP and
+The Unix socket is the local transport and is always on. It is created
+with mode `0600` (state directories `0700`, database files `0600`): file
+modes are its trust boundary. **HTTP and
 WebSocket are off by default** (`http.enabled`). When enabled, every
 request and every WebSocket upgrade must pass, before the protocol is
 reached:
@@ -111,6 +113,8 @@ session resolved from the params with at least the listed role.
 | `session.tree/overview/messages/peers`, `agent.definitions.list` ([agents](protocol/agents.md), [messaging](protocol/messaging.md)) | — | — (reads) |
 | `events.subscribe_all/unsubscribe_all` | — | — (reads; streaming connection required) |
 | `agent.cancel` | — | controller (`session_id`, a subagent session) |
+| `settings.get` ([settings](protocol/settings.md)) | — | — (read; `env` values are hidden below a controller connection) |
+| `settings.update` | — | approver (`session_id`) |
 | `session.send_message` | — | controller on `from_session_id` when given (and, when the recipient is not addressable from it, also on `to_session_id`), else on `to_session_id` |
 
 **Subagent descendants** (`hub_child_decisions`): an attachment on a session
@@ -142,7 +146,7 @@ area: [workspace](protocol/workspace.md), [memory](protocol/memory.md),
 - `runtime.auth {token}` → `{role}` — upgrade the connection role (auth-enabled daemons)
 - `runtime.health {}` → `{status, version, uptime_ms, database}`
 - `runtime.status {}` → sessions by status, active turns, workers, outbox backlog, bus subscribers, providers, tools, policy
-- `runtime.capabilities {}` → `{protocol_version, version, methods[], transports[], roles[], permission_modes[], effort_levels[], features[]}` — `features` is the core list plus area-registered strings (`server.RegisterFeatures`)
+- `runtime.capabilities {}` → `{protocol_version, version, methods[], transports[], roles[], permission_modes[], effort_levels[], features[]}` — `features` is the core list plus area-registered strings (`server.RegisterFeatures`); `transports` is `["unix"]`, plus `"http"` and `"ws"` only when `http.enabled` is set
 - `runtime.shutdown {}` → `{shutting_down}` — the daemon stops as on SIGTERM
 
 ### session
@@ -241,9 +245,22 @@ States: `PENDING APPROVED DENIED EXPIRED CANCELLED`. Duplicate decisions
 fail with -32002. Pending approvals are cancelled when their turn is
 cancelled or the daemon restarts (`permission.cancelled`, reason
 `"requesting execution cancelled"` or `"daemon restart"`). Evaluation
-order: explicit deny > permission mode > session grants > workspace
-grants > configuration rules > default effect; within a layer the most
+order: explicit deny > plan mode > settings ask rules > the other modes >
+session grants > workspace grants > settings allow rules > configuration
+rules > default effect; within a grant or configuration layer the most
 specific rule wins (see [protocol/permissions.md](protocol/permissions.md#evaluation-order)).
+
+### settings
+Area page: [protocol/settings.md](protocol/settings.md); file format and
+keys: [config.md](config.md). Capability: `settings`.
+
+- `settings.get {session_id? | workspace_path?}` → the effective value of
+  every settings key with the scope and file it comes from, the scope
+  files and their diagnostics.
+- `settings.update {session_id, scope, key, op?, value?}` → writes one key
+  of a scope file (`set`, `unset`, `add`, `remove`).
+- Event `settings.changed` (ephemeral): a settings file of the session's
+  workspace changed.
 
 ### workers
 - `worker.list` → `{workers: [Worker]}`

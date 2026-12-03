@@ -1031,10 +1031,17 @@ func (m *workspaceModule) validateOutputStyle(_ context.Context, c ConfigCheck) 
 func (m *workspaceModule) outputStyleSection(ctx context.Context, info agent.TurnInfo) (string, error) {
 	s := m.s
 	sess, err := s.repos.Sessions.GetTx(ctx, s.db.SQL(), info.SessionID)
-	if err != nil || sess.Config[ConfigOutputStyle] == "" {
+	if err != nil {
 		return "", nil
 	}
-	style, ok := outputstyles.Get(s.styleDirs(sess), sess.Config[ConfigOutputStyle])
+	name := sess.Config[ConfigOutputStyle]
+	if name == "" {
+		name = s.settingsDefault(sess, ConfigOutputStyle) // settings files: "outputStyle"
+	}
+	if name == "" {
+		return "", nil
+	}
+	style, ok := outputstyles.Get(s.styleDirs(sess), name)
 	if !ok {
 		return "", nil // the style file was removed; see output_style.list
 	}

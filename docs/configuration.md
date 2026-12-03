@@ -4,16 +4,22 @@ JSON file (see `sxh.json.example`), `SXH_*` environment variables and
 flags; precedence **defaults < file < environment < flags**. Validate
 with `sxh config validate --config <file>`.
 
+This file configures the daemon itself. Session behaviour (permission
+rules per user, project and workspace, default mode and model,
+environment, hooks) is configured in the layered settings files:
+see [config.md](config.md). The `permissions` section below keeps
+working as the lowest ("system") layer under those files.
+
 ## Top level
 
 | Key | Env | Default | Meaning |
 |---|---|---|---|
-| `data_dir` | `SXH_DATA_DIR` | `~/.local/share/sxh` | state directory (db, socket, pid) |
+| `data_dir` | `SXH_DATA_DIR` | `~/.local/share/sxh` | state directory (db, socket, pid); created and kept at mode `0700` |
 | `shutdown_timeout` | `SXH_SHUTDOWN_TIMEOUT` | `20s` | graceful drain budget |
-| `database.path` | `SXH_DB_PATH` | `<data>/sxh.db` | SQLite file (WAL) |
+| `database.path` | `SXH_DB_PATH` | `<data>/sxh.db` | SQLite file (WAL), mode `0600` |
 | `database.busy_timeout` | `SXH_DB_BUSY_TIMEOUT` | `5s` | per-connection busy pragma |
 | `database.max_conns` | `SXH_DB_MAX_CONNS` | `8` | pool size |
-| `socket.path` | `SXH_SOCKET_PATH` | `<data>/sxh.sock` | Unix transport |
+| `socket.path` | `SXH_SOCKET_PATH` | `<data>/sxh.sock` | Unix transport, mode `0600` ([file modes](protocol/transport.md#unix-socket)) |
 | `http.enabled` | `SXH_HTTP_ENABLED` | `false` | HTTP/WS transport (opt-in, see [http](#http)) |
 | `http.listen` | `SXH_HTTP_LISTEN` | `127.0.0.1:7600` | bind address |
 | `http.allowed_hosts` | `SXH_HTTP_ALLOWED_HOSTS` | `[]` | extra accepted `Host` header values |

@@ -1,12 +1,12 @@
-
 ● GitCommit(add mod())
   ⎿  Waiting for approval…
 
 ● Bash(make slow)
   ⎿  Running… (12s)
+     … +2 lines
      tick 2
      tick 3
      tick 4
 
-● Read(calc.py)
-  ⎿  Waiting…
+● Reading 1 file… (ctrl+o to expand)
+  ⎿  calc.py

@@ -1,0 +1,128 @@
+package transcript
+
+import (
+	"encoding/json"
+	"strings"
+	"sync"
+	"unicode/utf8"
+
+	"github.com/sxh-io/sxh/internal/tui/state"
+	"github.com/sxh-io/sxh/internal/tui/term"
+)
+
+// Decoding a tool call or result parses its JSON content, which may hold
+// megabytes (a 1 MB command, a 1 MB output). Grouping, focus view, phase
+// inspection and rendering all ask for the same decode on every rebuild,
+// so decodes are memoised per item revision: Item.Rev changes whenever
+// the content does. The cache is bounded and shared by all models (it is
+// cleared when full; a miss only costs a decode).
+
+type decodeKey struct {
+	it  *state.Item
+	rev int64
+	n   int // content length: guards items whose Rev was not bumped
+}
+
+type callDecode struct {
+	callID, name string
+	args         json.RawMessage
+}
+
+type resultDecode struct {
+	callID, output string
+	isErr          bool
+	exitCode       *int
+}
+
+const decodeCacheMax = 8192
+
+var decodes = struct {
+	sync.Mutex
+	calls   map[decodeKey]callDecode
+	results map[decodeKey]resultDecode
+	args    map[decodeKey]string
+}{calls: map[decodeKey]callDecode{}, results: map[decodeKey]resultDecode{}, args: map[decodeKey]string{}}
+
+func keyOf(it *state.Item) decodeKey { return decodeKey{it, it.Rev, len(it.Content)} }
+
+// toolCall is it.ToolCall(), memoised.
+func toolCall(it *state.Item) (callID, name string, args json.RawMessage) {
+	k := keyOf(it)
+	decodes.Lock()
+	d, ok := decodes.calls[k]
+	decodes.Unlock()
+	if !ok {
+		d.callID, d.name, d.args = it.ToolCall()
+		decodes.Lock()
+		if len(decodes.calls) >= decodeCacheMax {
+			clear(decodes.calls)
+		}
+		decodes.calls[k] = d
+		decodes.Unlock()
+	}
+	return d.callID, d.name, d.args
+}
+
+// toolArg is a tool call's argument summary (toolTitle's second value),
+// sanitised to one trimmed line and memoised: group labels ask for it on
+// every frame ("Reading 3 files · calc.py").
+func toolArg(call *state.Item) string {
+	k := keyOf(call)
+	decodes.Lock()
+	a, ok := decodes.args[k]
+	decodes.Unlock()
+	if !ok {
+		_, name, args := toolCall(call)
+		_, arg := toolTitle(name, args)
+		a = strings.TrimSpace(term.Sanitize(arg, term.Inline))
+		decodes.Lock()
+		if len(decodes.args) >= decodeCacheMax {
+			clear(decodes.args)
+		}
+		decodes.args[k] = a
+		decodes.Unlock()
+	}
+	return a
+}
+
+// toolResult is it.ToolResult(), memoised.
+func toolResult(it *state.Item) (callID, output string, isErr bool) {
+	d := resultOf(it)
+	return d.callID, d.output, d.isErr
+}
+
+// resultExitCode is the exit code a tool result reports (nil if none),
+// memoised with the result decode.
+func resultExitCode(it *state.Item) *int { return resultOf(it).exitCode }
+
+func resultOf(it *state.Item) resultDecode {
+	k := keyOf(it)
+	decodes.Lock()
+	d, ok := decodes.results[k]
+	decodes.Unlock()
+	if !ok {
+		d.callID, d.output, d.isErr = it.ToolResult()
+		d.exitCode = decodeExitCode(it)
+		decodes.Lock()
+		if len(decodes.results) >= decodeCacheMax {
+			clear(decodes.results)
+		}
+		decodes.results[k] = d
+		decodes.Unlock()
+	}
+	return d
+}
+
+// capBytes cuts s to at most n bytes at a rune boundary, reporting
+// whether it cut. Callers that show only a few rows of a text cap it
+// before sanitising and wrapping, so a 1 MB argument costs no more than
+// a short one.
+func capBytes(s string, n int) (string, bool) {
+	if len(s) <= n {
+		return s, false
+	}
+	for n > 0 && !utf8.RuneStart(s[n]) {
+		n--
+	}
+	return s[:n], true
+}

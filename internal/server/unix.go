@@ -45,7 +45,7 @@ func (t *UnixTransport) Start() error {
 	if err := removeStaleSocket(t.path); err != nil {
 		return err
 	}
-	ln, err := net.Listen("unix", t.path)
+	ln, err := listenPrivate(t.path)
 	if err != nil {
 		return fmt.Errorf("unix: listen %s: %w", t.path, err)
 	}

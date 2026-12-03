@@ -49,53 +49,183 @@ func renderMissing(c RenderCtx) []string {
 	return fitLines([]sline{l}, c.W)
 }
 
-// renderUser renders "❯ <text>" on the user band across the full width.
+// renderUser renders a user message (REND-02): `❯ ` then the text, with
+// continuation lines indented two columns, every row on the
+// UserMessageBg band at the full width.
 func renderUser(it *state.Item, c RenderCtx) []string {
-	th, g := c.O.Theme, c.O.Glyphs
-	txt := strings.TrimRight(term.Sanitize(it.Text(), term.Prose), "\n ")
+	return UserPrompt(it.Text(), c.W, c.O, UserPromptStyle{Glyph: true})
+}
+
+// UserPromptStyle varies a user prompt drawn outside the transcript.
+type UserPromptStyle struct {
+	// Glyph starts the first row with the prompt glyph; without it the
+	// first row is indented like the others (a second queued prompt).
+	Glyph bool
+	// Dim draws the text in the subtle colour on the band (queued).
+	Dim bool
+	// MaxLines keeps the first n lines of the text and adds
+	// "… +N lines" (0 keeps all).
+	MaxLines int
+}
+
+// UserPrompt renders text the way the transcript draws a user message:
+// the prompt glyph, the text wrapped to w with a two-column indent,
+// backticked spans coloured as inline code, and every row padded to w on
+// the UserMessageBg band. Under NO_COLOR the band is empty and the glyph
+// is bold. The app uses it for prompts that are sent or queued but not
+// yet in the transcript, so they do not change look when they land.
+func UserPrompt(text string, w int, o Options, st UserPromptStyle) []string {
+	o = o.withDefaults()
+	th, g := o.Theme, o.Glyphs
+	txt := strings.TrimRight(term.Sanitize(text, term.Prose), "\n ")
+	if st.MaxLines > 0 {
+		if ls := strings.Split(txt, "\n"); len(ls) > st.MaxLines {
+			txt = strings.Join(ls[:st.MaxLines], "\n") + "\n… +" + itoa(len(ls)-st.MaxLines) + " lines"
+		}
+	}
 	pw := term.Width(g.Prompt) + 1
-	lines := wrapSpans([]span{{text: txt}}, c.W-pw, c.W-pw)
+	lines := wrapSpans(userSpans(txt, th), w-pw, w-pw)
 	band := th.Spec(theme.UserMessageBg)
+	if st.Dim {
+		// Subtle text on the band; in 16 colours subtle is bright black,
+		// the band itself, so the text is faint instead.
+		if sub := th.Spec(theme.Subtle).FG; sub != nil && !th.ANSI16 {
+			band.FG = sub
+		} else {
+			band.Faint = true
+		}
+	}
 	prompt := theme.Spec{}
 	if th.NoColor {
 		prompt.Bold = true
 	}
 	out := make([]string, len(lines))
 	for i, l := range lines {
-		if i == 0 {
+		if i == 0 && st.Glyph {
 			l = l.prefixed(span{text: g.Prompt, sp: prompt}, plainSpan(" "))
 		} else {
 			l = l.prefixed(plainSpan(strings.Repeat(" ", pw)))
 		}
 		if !band.IsZero() {
-			l = l.pad(c.W)
+			l = l.pad(w)
 		}
-		out[i] = truncSpans(l, c.W, "").render(band)
+		out[i] = truncSpans(l, w, "").render(band)
 	}
 	return out
 }
 
-// renderAssistant renders "● <markdown>" with continuation indent 2.
+// userSpans colours backticked runs as inline code (as Markdown code
+// spans in answers), keeping the backticks: the text stays what the user
+// typed. A run closes at the next run of the same length on the same
+// line; an unmatched run is plain text.
+func userSpans(txt string, th *theme.Theme) []span {
+	code := th.Spec(theme.Suggestion)
+	var out []span
+	plain := 0
+	for i := 0; i < len(txt); {
+		if txt[i] != '`' {
+			i++
+			continue
+		}
+		n := 1
+		for i+n < len(txt) && txt[i+n] == '`' {
+			n++
+		}
+		end := closeTicks(txt, i+n, n)
+		if end < 0 {
+			i += n
+			continue
+		}
+		if plain < i {
+			out = append(out, span{text: txt[plain:i]})
+		}
+		out = append(out, span{text: txt[i:end], sp: code})
+		plain, i = end, end
+	}
+	if plain < len(txt) {
+		out = append(out, span{text: txt[plain:]})
+	}
+	return out
+}
+
+// closeTicks returns the end of the run of exactly n backticks closing a
+// code span opened before from, or -1 when the line has none.
+func closeTicks(txt string, from, n int) int {
+	for j := from; j < len(txt) && txt[j] != '\n'; {
+		if txt[j] != '`' {
+			j++
+			continue
+		}
+		k := j
+		for k < len(txt) && txt[k] == '`' {
+			k++
+		}
+		if k-j == n {
+			return k
+		}
+		j = k
+	}
+	return -1
+}
+
+// renderAssistant renders "● <markdown>" with continuation indent 2. The
+// detailed view stamps it first, right-aligned: "12:58:03 · <model>"
+// (server time, REND-15).
 func renderAssistant(it *state.Item, c RenderCtx) []string {
 	txt := it.Text()
 	if strings.TrimSpace(txt) == "" {
 		return nil
 	}
-	return bulletMarkdown(txt, c)
+	out := bulletMarkdown(txt, c)
+	if c.O.Detailed && !it.CreatedAt.IsZero() {
+		out = append([]string{stampRow(it, c)}, out...)
+	}
+	return out
+}
+
+// stampRow is the right-aligned "HH:MM:SS · model" row of the detailed view.
+func stampRow(it *state.Item, c RenderCtx) string {
+	stamp := it.CreatedAt.Local().Format("15:04:05")
+	if !c.O.Clock24 {
+		stamp = it.CreatedAt.Local().Format("03:04:05 PM")
+	}
+	model := ""
+	if c.S != nil {
+		if t := c.S.Turn(it.TurnID); t != nil && t.Model != "" {
+			model = t.Model
+		} else {
+			model = c.S.Model()
+		}
+	}
+	if model = term.Sanitize(model, term.Inline); model != "" {
+		stamp += " " + c.O.Glyphs.Sep + " " + model
+	}
+	stamp = term.Truncate(stamp, c.W)
+	return c.O.Theme.Render(theme.Subtle, term.PadLeft(stamp, c.W))
 }
 
 // bulletMarkdown renders Markdown after a TextStrong bullet.
 func bulletMarkdown(txt string, c RenderCtx) []string {
-	th, g := c.O.Theme, c.O.Glyphs
-	bw := term.Width(g.Bullet) + 1
-	md := renderMarkdown(term.Sanitize(txt, term.Prose), c.W-bw, th, g)
+	return bulletLines(bulletMD(txt, c), true, c)
+}
+
+// bulletMD renders sanitised Markdown at the width left beside the bullet.
+func bulletMD(txt string, c RenderCtx) []sline {
+	bw := term.Width(c.O.Glyphs.Bullet) + 1
+	return renderMarkdown(term.Sanitize(txt, term.Prose), c.W-bw, c.O.Theme, c.O.Glyphs, mdOpts{links: c.O.Hyperlinks, noSyntax: c.O.NoSyntax})
+}
+
+// bulletLines puts the bullet before the first line (when first) and
+// indents the others, then fits them to the width.
+func bulletLines(md []sline, first bool, c RenderCtx) []string {
 	if len(md) == 0 {
 		return nil
 	}
-	indent := plainSpan(strings.Repeat(" ", bw))
+	th, g := c.O.Theme, c.O.Glyphs
+	indent := plainSpan(strings.Repeat(" ", term.Width(g.Bullet)+1))
 	for i, l := range md {
 		switch {
-		case i == 0:
+		case i == 0 && first:
 			md[i] = l.prefixed(tokSpan(th, theme.TextStrong, g.Bullet), plainSpan(" "))
 		case len(l) > 0:
 			md[i] = l.prefixed(indent)
@@ -111,12 +241,18 @@ func renderReasoning(it *state.Item, c RenderCtx) []string {
 	sub := th.Spec(theme.Subtle)
 	if !c.O.Detailed {
 		label := g.Reasoning + " Thinking (ctrl+o to expand)"
-		if d, ok := reasoningDuration(it); ok {
-			label = "Thought for " + anim.FormatElapsed(d) + " (ctrl+o to expand)"
+		if d, ok := reasoningTime(c.S, it); ok && d >= time.Second {
+			label = "Thought for " + anim.FormatElapsed(d.Truncate(time.Second)) + " (ctrl+o to expand)"
 		}
 		return fitLines([]sline{{plainSpan("  "), span{text: label, sp: sub}}}, c.W)
 	}
-	out := []sline{{span{text: g.Reasoning + " Thinking…", sp: sub}}}
+	// A persisted reasoning item is complete: "∴ Thought for 5s" when its
+	// duration is known (the live "∴ Thinking…" is a thought block).
+	head := g.Reasoning + " Thinking"
+	if d, ok := reasoningTime(c.S, it); ok && d >= time.Second {
+		head = g.Reasoning + " Thought for " + anim.FormatElapsed(d.Truncate(time.Second))
+	}
+	out := []sline{{span{text: head, sp: sub}}}
 	txt := strings.TrimSpace(term.Sanitize(it.ReasoningText(), term.Prose))
 	if txt != "" {
 		dim := sub.Merge(theme.Spec{Italic: true})
@@ -178,25 +314,6 @@ func dimIndented(txt string, c RenderCtx) []string {
 		}
 	}
 	return fitLines(ls, c.W)
-}
-
-// renderStream renders the active turn's streaming text as assistant
-// Markdown, after a "∴ Thinking…" row while reasoning is in progress.
-func renderStream(st *state.Stream, c RenderCtx) []string {
-	if st == nil {
-		return nil
-	}
-	var out []string
-	if st.Thinking != "" && st.ThinkingEnd.IsZero() {
-		out = append(out, fitLines([]sline{{tokSpan(c.O.Theme, theme.Subtle, c.O.Glyphs.Reasoning+" Thinking…")}}, c.W)...)
-	}
-	if strings.TrimSpace(st.Text) != "" {
-		if len(out) > 0 {
-			out = append(out, "")
-		}
-		out = append(out, bulletMarkdown(st.Text, c)...)
-	}
-	return out
 }
 
 // renderHeader renders the welcome header: the logo in the accent colour

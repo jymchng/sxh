@@ -52,7 +52,7 @@ type Hook struct {
 	Matcher string
 	Command string
 	Timeout time.Duration
-	// Scope is "user", "project" or "plugin"; Source names the file or
+	// Scope is "user", "project", "local", "managed" or "plugin"; Source names the file or
 	// plugin that declared the hook.
 	Scope  string
 	Source string
@@ -81,7 +81,13 @@ func ProjectSettingsPath(workspace string) string {
 // <workspace>/.sxh/settings.json. A missing file yields no hooks. Other
 // keys of the file are ignored (they belong to other areas).
 func LoadProjectSettings(workspace string) ([]Hook, error) {
-	p := ProjectSettingsPath(workspace)
+	return LoadSettingsFile(ProjectSettingsPath(workspace), "project")
+}
+
+// LoadSettingsFile reads the "hooks" key of one settings file (any scope
+// of docs/config.md: user, project, local, managed) and labels the hooks
+// with that scope. A missing file yields no hooks.
+func LoadSettingsFile(p, scope string) ([]Hook, error) {
 	b, err := os.ReadFile(p)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil
@@ -93,7 +99,7 @@ func LoadProjectSettings(workspace string) ([]Hook, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", p, err)
 	}
-	return FromConfig(byEvent, "project", p), nil
+	return FromConfig(byEvent, scope, p), nil
 }
 
 // ParseHooksJSON decodes a JSON document whose key (or, when key is "",

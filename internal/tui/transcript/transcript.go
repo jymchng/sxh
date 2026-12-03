@@ -50,6 +50,15 @@ type Options struct {
 	Header     Header
 	Clock24    bool
 	PlainVerbs bool
+	// ShowAll (ctrl+e in transcript mode) also shows what stays summarised
+	// in the detailed view, such as the content of files read.
+	ShowAll bool
+	// Hyperlinks emits OSC 8 links; without it a link reads "text (url)".
+	Hyperlinks bool
+	// NoSyntax turns code highlighting off (the syntax-highlighting toggle).
+	NoSyntax bool
+	// Focus is the focus view (/focus): only the current turn.
+	Focus bool
 }
 
 // withDefaults fills a nil theme or glyph set.
@@ -168,6 +177,15 @@ func itemRenderer(itemType string) ItemRenderer {
 	regMu.RLock()
 	defer regMu.RUnlock()
 	return itemRenderers[itemType]
+}
+
+// ToolDisplayName is the header title of a tool ("Bash" for
+// execute_shell), the name itself for unknown tools.
+func ToolDisplayName(name string) string {
+	if r, ok := toolRenderer(name); ok && r.Title != "" {
+		return r.Title
+	}
+	return term.Sanitize(name, term.Inline)
 }
 
 func toolRenderer(name string) (ToolRenderer, bool) {
