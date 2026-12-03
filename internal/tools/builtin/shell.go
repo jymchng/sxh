@@ -123,6 +123,10 @@ type ShellPrepare struct {
 	// Roots are the additional workspace roots of the tool's workspace:
 	// the working directory may move into them.
 	Roots []string
+	// Unsandboxed is set when the call asked to run outside the command
+	// sandbox (dangerously_disable_sandbox). The ShellEnv honours it only
+	// when the configuration allows it.
+	Unsandboxed bool
 }
 
 // ShellRun is one prepared command.
@@ -144,6 +148,15 @@ type ShellRun struct {
 	// end is not awaited. Both may be nil.
 	Finish  func(ctx context.Context) ShellCwd
 	Abandon func()
+	// Sandboxed reports that Argv runs inside the command sandbox;
+	// SandboxNote says why it does not although the sandbox is enabled
+	// ("" otherwise). Blocked, when set, lists the hosts the sandbox's
+	// network proxy refused since the command was prepared. Cleanup, when
+	// set, is called once the command has ended.
+	Sandboxed   bool
+	SandboxNote string
+	Blocked     func() []string
+	Cleanup     func()
 }
 
 // ShellCwd is the working directory after a command.
@@ -192,6 +205,21 @@ type shellArgs struct {
 	Timeout         float64 `json:"timeout"`
 	Description     string  `json:"description"`
 	RunInBackground bool    `json:"run_in_background"`
+	// DisableSandbox runs this one command outside the command sandbox;
+	// the call always asks for approval. The camelCase spelling is Claude
+	// Code's and is accepted as well.
+	DisableSandbox   bool `json:"dangerously_disable_sandbox"`
+	DisableSandboxCC bool `json:"dangerouslyDisableSandbox"`
+}
+
+func (a shellArgs) unsandboxed() bool { return a.DisableSandbox || a.DisableSandboxCC }
+
+// ShellAsksUnsandboxed reports whether an execute_shell input asks to
+// run outside the command sandbox.
+func ShellAsksUnsandboxed(input json.RawMessage) bool {
+	var a shellArgs
+	_ = json.Unmarshal(input, &a)
+	return a.unsandboxed()
 }
 
 func (t *executeShell) defaultTimeout() time.Duration {
@@ -251,6 +279,15 @@ func (t *executeShell) Definition() tools.Definition {
 		desc += " Set run_in_background to start a long-running command (server, watcher, long build) as a background process: the call returns at once with a process id, output goes to the process log (process_output), and you are notified when it exits."
 		props += `,"run_in_background":{"type":"boolean","description":"Start the command as a managed background process and return immediately."}`
 	}
+	if sb := t.cfg.Sandbox; sb.Enabled {
+		desc += " Commands run inside a sandbox: they can read files anywhere but write only below the session's workspace roots and $TMPDIR (write temporary files there, not to /tmp), and they have " + sb.Network + "."
+		if sb.AllowEscape {
+			desc += " Always run commands in the sandbox first. Set dangerously_disable_sandbox only when the user explicitly asks for it, or when a command just failed and the failure shows the sandbox caused it (\"Read-only file system\" or \"Operation not permitted\" on a path outside the workspace, a refused connection or a proxy 403 for a host that is not allowed); such a call always asks the user for approval. Decide for each command on its own: one unsandboxed command does not make the next one unsandboxed. If the sandbox blocks something the task does not need, tell the user instead of leaving the sandbox."
+			props += `,"dangerously_disable_sandbox":{"type":"boolean","description":"Run this command outside the sandbox. Always asks the user for approval. Use it only after a sandbox restriction made the command fail, or when the user asks."}`
+		} else {
+			desc += " Commands cannot leave the sandbox in this configuration: if a sandbox restriction makes a command the task needs fail, tell the user which restriction it hit."
+		}
+	}
 	return tools.Definition{
 		Name:        "execute_shell",
 		Description: desc,
@@ -270,12 +307,14 @@ func (t *executeShell) CallTimeout(input json.RawMessage) time.Duration {
 }
 
 // prepare resolves shell, directory and environment of one command.
-func (t *executeShell) prepare(ctx context.Context, cc tools.CallContext, command string, track bool) (*ShellRun, error) {
+func (t *executeShell) prepare(ctx context.Context, cc tools.CallContext, a shellArgs, track bool) (*ShellRun, error) {
+	command := a.Command
 	var run *ShellRun
 	if t.cfg.Env != nil && cc.SessionID != "" {
 		r, err := t.cfg.Env.PrepareShell(ctx, ShellPrepare{
 			SessionID: cc.SessionID, TurnID: cc.TurnID, CallID: cc.CallID, Command: command, Track: track,
 			Env: t.cfg.ExtraEnv, Roots: append([]string{}, t.ws.ExtraRoots()...),
+			Unsandboxed: a.unsandboxed(),
 		})
 		if err != nil {
 			return nil, err
@@ -313,11 +352,17 @@ func (t *executeShell) Execute(ctx context.Context, input json.RawMessage) (tool
 		return t.startBackground(ctx, cc, a)
 	}
 	timeout, clamped := t.timeoutFor(a.Timeout)
-	run, err := t.prepare(ctx, cc, a.Command, true)
+	run, err := t.prepare(ctx, cc, a, true)
 	if err != nil {
 		return tools.Result{Output: "could not prepare the shell: " + err.Error(), IsError: true}, nil
 	}
+	if run.Cleanup != nil {
+		defer run.Cleanup()
+	}
 	meta := map[string]any{"cwd": run.Dir, "timeout_ms": timeout.Milliseconds()}
+	if run.Sandboxed {
+		meta["sandboxed"] = true
+	}
 	if a.Description != "" {
 		meta["description"] = a.Description
 	}
@@ -356,6 +401,7 @@ func (t *executeShell) Execute(ctx context.Context, input json.RawMessage) (tool
 			if run.Abandon != nil {
 				run.Abandon()
 			}
+			run.Cleanup = nil // the command still runs
 			out := backgroundedResult(res, bg)
 			emit(map[string]any{"stream": "stdout", "chunk": "", "done": true, "backgrounded": true, "process_id": bg.ID})
 			return out, nil
@@ -404,6 +450,18 @@ func (t *executeShell) Execute(ctx context.Context, input json.RawMessage) (tool
 		}
 	}
 	var notes []string
+	if run.Sandboxed {
+		data["sandboxed"] = true
+		if run.Blocked != nil {
+			if hosts := run.Blocked(); len(hosts) > 0 {
+				data["sandbox_blocked_hosts"] = hosts
+				notes = append(notes, fmt.Sprintf("[sandbox: network access to %s was blocked; the allowed hosts are set in sandbox.network.allowed_domains]", strings.Join(hosts, ", ")))
+			}
+		}
+	} else if run.SandboxNote != "" {
+		data["sandbox_note"] = run.SandboxNote
+		notes = append(notes, "[not sandboxed: "+run.SandboxNote+"]")
+	}
 	if res.TimedOut {
 		notes = append(notes, "[command timed out]")
 	}

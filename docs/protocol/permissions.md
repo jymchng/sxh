@@ -76,6 +76,12 @@ applies to the next tool call of a running turn.
 
 There is no `auto` mode (it needs a classifier).
 
+With the command sandbox on (`sandbox.enabled`, [sandbox](sandbox.md)),
+`sandbox.auto_allow` turns the *ask* of a shell command that runs sandboxed
+into *allow* (verdict source `sandbox`), and `dangerously_disable_sandbox`
+makes a shell call ask in every mode. Deny rules, plan mode and `dontAsk`
+are never relaxed.
+
 Errors of `session.configure` for this key: `-32602` for an unknown mode
 (there is no `auto`), and `-32004` (`message: "denied"`) when
 `bypassPermissions` is requested by a client whose attachment on the session is

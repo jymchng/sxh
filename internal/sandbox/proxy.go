@@ -1,0 +1,359 @@
+package sandbox
+
+import (
+	"context"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"os"
+	"strconv"
+	"strings"
+	"sync"
+	"syscall"
+	"time"
+)
+
+// Domain patterns ("sandbox.network.allowed_domains"): a host name
+// ("github.com"), a wildcard for its subdomains ("*.npmjs.org", which
+// does not match npmjs.org itself), an IP literal or "localhost", each
+// with an optional ":port" that restricts the entry to that port.
+
+// ValidDomain checks one pattern. A bare "*" is accepted only where deny
+// is set (deny everything); allowing every host would be no filter.
+func ValidDomain(pattern string, deny bool) error {
+	host, port := splitPattern(pattern)
+	if port != "" {
+		if n, err := strconv.Atoi(port); err != nil || n < 1 || n > 65535 {
+			return fmt.Errorf("%q: %s is not a port", pattern, port)
+		}
+	}
+	switch {
+	case host == "":
+		return fmt.Errorf("%q: empty host", pattern)
+	case host == "*":
+		if !deny {
+			return fmt.Errorf("%q: a bare * is not accepted in an allow list", pattern)
+		}
+		return nil
+	case strings.ContainsAny(host, "/ \t@") || strings.Contains(host, "://"):
+		return fmt.Errorf("%q: give a host name, not a URL", pattern)
+	}
+	rest := strings.TrimPrefix(host, "*.")
+	if strings.Contains(rest, "*") {
+		return fmt.Errorf("%q: a wildcard is only accepted as a leading \"*.\"", pattern)
+	}
+	if rest == "" || strings.HasPrefix(rest, ".") || strings.HasSuffix(rest, ".") {
+		return fmt.Errorf("%q: not a host name", pattern)
+	}
+	return nil
+}
+
+// splitPattern separates an optional ":port" from a pattern. IPv6
+// literals are written in brackets when they carry a port.
+func splitPattern(pattern string) (host, port string) {
+	p := strings.ToLower(strings.TrimSpace(pattern))
+	if strings.HasPrefix(p, "[") {
+		if h, pt, err := net.SplitHostPort(p); err == nil {
+			return h, pt
+		}
+		return strings.Trim(p, "[]"), ""
+	}
+	if strings.Count(p, ":") == 1 {
+		i := strings.IndexByte(p, ':')
+		return p[:i], p[i+1:]
+	}
+	return p, ""
+}
+
+// MatchDomain reports whether pattern covers host:port.
+func MatchDomain(pattern, host string, port int) bool {
+	ph, pp := splitPattern(pattern)
+	if pp != "" && pp != strconv.Itoa(port) {
+		return false
+	}
+	host = strings.TrimSuffix(strings.ToLower(host), ".")
+	switch {
+	case ph == "*":
+		return true
+	case strings.HasPrefix(ph, "*."):
+		return strings.HasSuffix(host, ph[1:]) && len(host) > len(ph)-1
+	}
+	return host == ph
+}
+
+func matchAny(patterns []string, host string, port int) string {
+	for _, p := range patterns {
+		if MatchDomain(p, host, port) {
+			return p
+		}
+	}
+	return ""
+}
+
+// Blocked is one connection the proxy refused.
+type Blocked struct {
+	Host   string    `json:"host"`
+	Port   int       `json:"port"`
+	Reason string    `json:"reason"`
+	At     time.Time `json:"at"`
+	Count  int       `json:"count"`
+}
+
+// Rules supplies the current allow and deny lists.
+type Rules func() (allowed, denied []string)
+
+// Proxy is the daemon's filtering HTTP proxy for sandboxed commands. It
+// serves CONNECT (HTTPS and anything else tunnelled) and plain HTTP
+// requests, and lets a request through only when its host matches an
+// allowed pattern and no denied one. It never reads request bodies or
+// tunnelled bytes.
+type Proxy struct {
+	rules Rules
+
+	mu        sync.Mutex
+	blocked   []Blocked
+	listeners []net.Listener
+	servers   []*http.Server
+	client    *http.Client
+	dialer    *net.Dialer
+}
+
+// maxBlocked bounds the list of refused hosts kept for sandbox.status.
+const maxBlocked = 50
+
+// NewProxy returns a proxy reading its lists from rules on every request.
+func NewProxy(rules Rules) *Proxy {
+	p := &Proxy{rules: rules}
+	p.dialer = &net.Dialer{Timeout: 30 * time.Second, KeepAlive: 30 * time.Second}
+	p.client = &http.Client{
+		Transport: &http.Transport{
+			Proxy:                 nil,
+			DialContext:           p.dial,
+			ResponseHeaderTimeout: 2 * time.Minute,
+			// Every request is checked and dialled on its own: a pooled
+			// connection must not outlive the rule that let it through.
+			DisableKeepAlives: true,
+		},
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	}
+	return p
+}
+
+type literalKey struct{}
+
+// dial connects to an allowed host. A host name that resolves to a
+// loopback, link-local or unspecified address is refused: an allowed
+// domain must not become a way to reach the machine's own services or a
+// cloud metadata endpoint. An address written literally in the allow
+// list ("localhost", "127.0.0.1") is the user's explicit choice.
+func (p *Proxy) dial(ctx context.Context, network, addr string) (net.Conn, error) {
+	d := *p.dialer
+	if lit, _ := ctx.Value(literalKey{}).(bool); !lit {
+		d.Control = func(_, address string, _ syscall.RawConn) error {
+			host, _, err := net.SplitHostPort(address)
+			if err != nil {
+				return err
+			}
+			ip := net.ParseIP(host)
+			if ip == nil || ip.IsLoopback() || ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() || ip.IsUnspecified() {
+				return fmt.Errorf("sandbox proxy: %s is a local address", host)
+			}
+			return nil
+		}
+	}
+	return d.DialContext(ctx, network, addr)
+}
+
+// ListenUnix serves on a Unix socket (bound into Linux sandboxes).
+func (p *Proxy) ListenUnix(path string) error {
+	_ = os.Remove(path)
+	ln, err := net.Listen("unix", path)
+	if err != nil {
+		return err
+	}
+	_ = os.Chmod(path, 0o600)
+	p.serve(ln)
+	return nil
+}
+
+// ListenTCP serves on a loopback port and returns it (macOS).
+func (p *Proxy) ListenTCP() (int, error) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		return 0, err
+	}
+	p.serve(ln)
+	return ln.Addr().(*net.TCPAddr).Port, nil
+}
+
+func (p *Proxy) serve(ln net.Listener) {
+	srv := &http.Server{Handler: p, ReadHeaderTimeout: 30 * time.Second}
+	p.mu.Lock()
+	p.listeners = append(p.listeners, ln)
+	p.servers = append(p.servers, srv)
+	p.mu.Unlock()
+	go func() { _ = srv.Serve(ln) }()
+}
+
+// Close stops the proxy.
+func (p *Proxy) Close() {
+	p.mu.Lock()
+	servers := p.servers
+	p.servers, p.listeners = nil, nil
+	p.mu.Unlock()
+	for _, s := range servers {
+		_ = s.Close()
+	}
+}
+
+// Blocked lists the hosts refused so far, most recent first.
+func (p *Proxy) Blocked() []Blocked {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	out := make([]Blocked, 0, len(p.blocked))
+	for i := len(p.blocked) - 1; i >= 0; i-- {
+		out = append(out, p.blocked[i])
+	}
+	return out
+}
+
+// BlockedSince lists the hosts ("host:port") refused at or after t.
+func (p *Proxy) BlockedSince(t time.Time) []string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	var out []string
+	for _, b := range p.blocked {
+		if !b.At.Before(t) {
+			out = append(out, net.JoinHostPort(b.Host, strconv.Itoa(b.Port)))
+		}
+	}
+	return out
+}
+
+func (p *Proxy) note(host string, port int, reason string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	for i, b := range p.blocked {
+		if b.Host == host && b.Port == port {
+			b.Count++
+			b.At, b.Reason = time.Now().UTC(), reason
+			p.blocked = append(append(p.blocked[:i:i], p.blocked[i+1:]...), b)
+			return
+		}
+	}
+	p.blocked = append(p.blocked, Blocked{Host: host, Port: port, Reason: reason, At: time.Now().UTC(), Count: 1})
+	if len(p.blocked) > maxBlocked {
+		p.blocked = p.blocked[len(p.blocked)-maxBlocked:]
+	}
+}
+
+// check decides one destination. literal is set when the matching allow
+// entry names the host exactly (no wildcard).
+func (p *Proxy) check(host string, port int) (ok, literal bool, reason string) {
+	allowed, denied := p.rules()
+	if e := matchAny(denied, host, port); e != "" {
+		return false, false, "request blocked by policy: " + net.JoinHostPort(host, strconv.Itoa(port)) + " matches the denied entry " + e
+	}
+	e := matchAny(allowed, host, port)
+	if e == "" {
+		return false, false, "request blocked: no rule or allowlist entry allows host " + host
+	}
+	ph, _ := splitPattern(e)
+	return true, ph != "*" && !strings.HasPrefix(ph, "*."), ""
+}
+
+func hostPort(hostport, defaultPort string) (string, int, error) {
+	host, port, err := net.SplitHostPort(hostport)
+	if err != nil {
+		host, port = hostport, defaultPort
+	}
+	n, err := strconv.Atoi(port)
+	if err != nil || host == "" {
+		return "", 0, fmt.Errorf("bad destination %q", hostport)
+	}
+	return strings.Trim(host, "[]"), n, nil
+}
+
+// ServeHTTP implements the proxy.
+func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if r.Method == http.MethodConnect {
+		p.connect(w, r)
+		return
+	}
+	if r.URL == nil || !r.URL.IsAbs() || r.URL.Scheme != "http" {
+		http.Error(w, "sxh sandbox proxy: only proxied http requests and CONNECT are served", http.StatusBadRequest)
+		return
+	}
+	host, port, err := hostPort(r.URL.Host, "80")
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	ok, literal, reason := p.check(host, port)
+	if !ok {
+		p.note(host, port, reason)
+		http.Error(w, reason, http.StatusForbidden)
+		return
+	}
+	out := r.Clone(context.WithValue(r.Context(), literalKey{}, literal))
+	out.RequestURI = ""
+	for _, h := range []string{"Proxy-Connection", "Proxy-Authorization", "Connection", "Keep-Alive", "Te", "Trailer", "Transfer-Encoding", "Upgrade"} {
+		out.Header.Del(h)
+	}
+	resp, err := p.client.Do(out)
+	if err != nil {
+		http.Error(w, "sxh sandbox proxy: "+err.Error(), http.StatusBadGateway)
+		return
+	}
+	defer resp.Body.Close()
+	for k, vs := range resp.Header {
+		for _, v := range vs {
+			w.Header().Add(k, v)
+		}
+	}
+	w.WriteHeader(resp.StatusCode)
+	_, _ = io.Copy(w, resp.Body)
+}
+
+func (p *Proxy) connect(w http.ResponseWriter, r *http.Request) {
+	host, port, err := hostPort(r.Host, "443")
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	ok, literal, reason := p.check(host, port)
+	if !ok {
+		p.note(host, port, reason)
+		http.Error(w, reason, http.StatusForbidden)
+		return
+	}
+	ctx := context.WithValue(r.Context(), literalKey{}, literal)
+	up, err := p.dial(ctx, "tcp", net.JoinHostPort(host, strconv.Itoa(port)))
+	if err != nil {
+		http.Error(w, "sxh sandbox proxy: "+err.Error(), http.StatusBadGateway)
+		return
+	}
+	hj, okh := w.(http.Hijacker)
+	if !okh {
+		_ = up.Close()
+		http.Error(w, "sxh sandbox proxy: cannot tunnel", http.StatusInternalServerError)
+		return
+	}
+	down, buf, err := hj.Hijack()
+	if err != nil {
+		_ = up.Close()
+		return
+	}
+	_, _ = down.Write([]byte("HTTP/1.1 200 Connection established\r\n\r\n"))
+	// Bytes the client sent right behind the CONNECT request.
+	if n := buf.Reader.Buffered(); n > 0 {
+		b, _ := buf.Reader.Peek(n)
+		_, _ = up.Write(b)
+	}
+	go func() {
+		defer down.Close()
+		defer up.Close()
+		pipe(down, up)
+	}()
+}
