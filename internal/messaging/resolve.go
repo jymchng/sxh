@@ -36,6 +36,9 @@ const (
 	ReasonQueueFull       = "queue_full"
 	ReasonLoopGuard       = "loop_guard"
 	ReasonOutOfScope      = "out_of_scope"
+	// ReasonResultPending: the parent messaged a finished background
+	// child whose completion notification it has not read yet.
+	ReasonResultPending = "result_pending"
 	// ReasonNoReplyTarget: "@reply" with nothing to answer.
 	ReasonNoReplyTarget = "no_reply_target"
 	// ReasonBurst: the sender stored agents.message_burst messages for

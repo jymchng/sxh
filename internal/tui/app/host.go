@@ -177,10 +177,16 @@ func (m *Model) newSession() tea.Cmd {
 	link, ctx, role := m.o.Link, m.ctx, m.o.Role
 	ws := m.s.Info().WorkspacePath
 	old := m.s.ID()
+	caps, environ := m.o.Caps, m.launchEnviron()
 	return func() tea.Msg {
 		info, err := link.CreateSession(ctx, "", ws, newIdemKey())
 		if err != nil {
 			return newSessionMsg{err: err}
+		}
+		if environ != nil {
+			// The launch environment (SHELL-1); a failure leaves the
+			// daemon's environment, as for the launcher.
+			_, _ = daemonlink.ApplyLaunchEnv(ctx, link, caps, info.ID, environ)
 		}
 		snap, err := link.Attach(ctx, info.ID, role)
 		if err != nil {
@@ -226,4 +232,13 @@ func (m *Model) swapSession(snap state.Snapshot) tea.Cmd {
 		m.restream(m.s.ID(), m.s.Cursor())
 	}
 	return m.runAttachHooks()
+}
+
+// launchEnviron is the environment passed to sessions this TUI creates
+// (nil: none; only an approver may set one).
+func (m *Model) launchEnviron() []string {
+	if m.o.LaunchEnviron == nil || m.o.Role != daemonlink.RoleApprover {
+		return nil
+	}
+	return m.o.LaunchEnviron
 }

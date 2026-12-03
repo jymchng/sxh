@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strconv"
+	"strings"
 	"sync"
 
 	"github.com/sxh-io/sxh/internal/application"
@@ -18,8 +20,12 @@ import (
 // ModuleName is the application module name of the history area.
 const ModuleName = "history"
 
-// Session config key (session.configure) overriding history.auto_compact.
-const ConfigAutoCompact = "auto_compact"
+// Session config keys (session.configure) overriding history.auto_compact
+// and history.auto_compact_ratio.
+const (
+	ConfigAutoCompact      = "auto_compact"
+	ConfigAutoCompactRatio = "auto_compact_ratio"
+)
 
 func init() {
 	application.RegisterModule(ModuleName, func() application.Module { return New() })
@@ -107,7 +113,39 @@ func (m *Module) Init(s *application.Services) error {
 		}
 		return fmt.Errorf("auto_compact must be \"true\", \"false\" or \"\" (daemon default)")
 	})
+	s.RegisterConfigValidator(ConfigAutoCompactRatio, func(_ context.Context, c application.ConfigCheck) error {
+		if c.Value == "" {
+			return nil
+		}
+		if _, ok := parseRatio(c.Value); !ok {
+			return fmt.Errorf("auto_compact_ratio must be a number in (0, 1], or \"\" (daemon default)")
+		}
+		return nil
+	})
 	return nil
+}
+
+// parseRatio reads a session's auto_compact_ratio ("0.8"; also "80%").
+func parseRatio(v string) (float64, bool) {
+	v = strings.TrimSpace(v)
+	pct := strings.HasSuffix(v, "%")
+	f, err := strconv.ParseFloat(strings.TrimSuffix(v, "%"), 64)
+	if err != nil {
+		return 0, false
+	}
+	if pct {
+		f /= 100
+	}
+	return f, f > 0 && f <= 1
+}
+
+// ratioFor is the compaction threshold ratio of a session: its
+// auto_compact_ratio key, else history.auto_compact_ratio (SESS-10).
+func (m *Module) ratioFor(sessCfg map[string]string) float64 {
+	if r, ok := parseRatio(sessCfg[ConfigAutoCompactRatio]); ok {
+		return r
+	}
+	return m.cfg.EffectiveRatio()
 }
 
 // Recover converts the steering input of turns a restart interrupted into

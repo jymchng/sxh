@@ -17,6 +17,10 @@ type Agents struct {
 	// MaxParallel bounds the running children of one session tree
 	// (0 = default 8).
 	MaxParallel int `json:"max_parallel"`
+	// SubagentEffort is the default effort level of subagents whose
+	// task call and agent definition give none ("" = the parent's;
+	// env SXH_SUBAGENT_EFFORT; Claude Code CLAUDE_CODE_SUBAGENT_EFFORT).
+	SubagentEffort string `json:"subagent_effort,omitempty"`
 	// TrustProjectDefinitions is the fallback trust decision for project
 	// agent files (.sxh/agents, .claude/agents) when no "trust" module
 	// is loaded. Default false: project files are not read.

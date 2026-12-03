@@ -35,7 +35,7 @@ func fakeModels(c *config.Config) {
 			SupportsEffort: boolp(true), Pricing: pricing(3, 15)},
 		{ID: "fake-think", SupportsEffort: boolp(true), SupportsThinking: boolp(true)},
 		{ID: "fake-plain"},
-		{ID: "fake-backup", Pricing: pricing(1, 5)},
+		{ID: "fake-backup", Pricing: &config.ModelPricing{InputPerMTok: 1, OutputPerMTok: 5, Multiplier: f64p(0.8)}},
 	}
 	p.FallbackModel = "fake-backup"
 	p.EffortMap = map[string]string{"xhigh": "high"}
@@ -136,6 +136,10 @@ func TestModelListFromConfig(t *testing.T) {
 		len(m.EffortLevels) != 5 {
 		t.Fatalf("sxh-fake-1 = %+v (pricing %+v)", m, m.Pricing)
 	}
+	if b, _ := l.Find("fake", "fake-backup"); b.Pricing == nil || b.Pricing.Multiplier == nil || *b.Pricing.Multiplier != 0.8 ||
+		m.Pricing.Multiplier != nil {
+		t.Fatalf("pricing multiplier: backup %+v, default %+v", b.Pricing, m.Pricing)
+	}
 	if p, _ := l.Find("fake", "fake-plain"); p.SupportsEffort || p.Priced || p.EffortLevels != nil || p.Default {
 		t.Fatalf("fake-plain = %+v", p)
 	}
@@ -228,6 +232,11 @@ func TestModelListFromDiscovery(t *testing.T) {
 	}
 	if len(gw) != 3 {
 		t.Fatalf("gw models = %+v", gw)
+	}
+	for _, p := range l.Providers {
+		if want := map[string]string{"gw": srv.URL + "/v1", "fake": ""}[p.Name]; p.BaseURL != want {
+			t.Fatalf("provider %s base_url = %q, want %q", p.Name, p.BaseURL, want)
+		}
 	}
 	// Configured first (discovery completes the unset figures), then the
 	// discovered ones by id.
@@ -641,5 +650,36 @@ func TestCapabilitiesAdvertised(t *testing.T) {
 		if !have[f] {
 			t.Fatalf("feature %s missing from %v", f, caps.Features)
 		}
+	}
+}
+
+// TestRuntimeStatsOverSocket (SESS-24): runtime.usage {stats, timezone}
+// over the Unix socket after one turn.
+func TestRuntimeStatsOverSocket(t *testing.T) {
+	e := start(t, fakeModels)
+	ctx := context.Background()
+	e.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{
+		{Match: "hello", Steps: []fake.ScriptStep{{Text: []string{"ok"}, Usage: &fake.UsageSpec{Input: 100, Output: 20}}}},
+	}})
+	e.runTurn(t, "hello", client.SubmitOptions{})
+	res, err := e.c.RuntimeStats(ctx, "7d", "Asia/Kolkata")
+	if err != nil {
+		t.Fatal(err)
+	}
+	st := res.Stats
+	if st == nil || st.Timezone != "Asia/Kolkata" || len(st.Days) != 1 || st.ActiveDays != 1 || st.RangeDays != 8 ||
+		st.Sessions != 1 || st.CurrentStreak != 1 || st.LongestStreak != 1 || st.PeakHour == nil || st.FavoriteModel == nil ||
+		st.Days[0].Requests != res.Totals.Requests || len(st.Hours) != 24 {
+		t.Fatalf("stats: %+v", st)
+	}
+	today := time.Now().In(func() *time.Location { l, _ := time.LoadLocation("Asia/Kolkata"); return l }()).Format("2006-01-02")
+	if st.Days[0].Date != today {
+		t.Fatalf("day %s, want %s", st.Days[0].Date, today)
+	}
+	if plain, err := e.c.RuntimeUsage(ctx, ""); err != nil || plain.Stats != nil {
+		t.Fatalf("stats without asking: %+v %v", plain, err)
+	}
+	if _, err := e.c.RuntimeStats(ctx, "", "Mars/Olympus"); rpcCode(err) != -32602 {
+		t.Fatalf("bad timezone: %v", err)
 	}
 }

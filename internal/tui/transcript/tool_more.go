@@ -1,0 +1,124 @@
+package transcript
+
+import (
+	"bytes"
+	"encoding/json"
+	"regexp"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/sxh-io/sxh/internal/tui/anim"
+	"github.com/sxh-io/sxh/internal/tui/state"
+	"github.com/sxh-io/sxh/internal/tui/theme"
+)
+
+// Other tool lines (REND-16, Claude Code's wording):
+//
+//	● Skill(review)
+//	  ⎿  Loaded skill
+//	● ScheduleWakeup(in 5m: check the build)
+//	  ⎿  Scheduled sch_1 (next run 12:58)
+//	● Monitor(build log)
+//	  ⎿  Monitor started · task mon_1 · timeout 5m
+//	● github - create_issue (MCP)(title: "Crash", body: "…")
+//
+// The monitor renderer is registered by the hub stream; the app wraps it
+// with MonitorBody.
+func init() {
+	RegisterTool("skill", ToolRenderer{
+		Title: "Skill",
+		Arg:   func(a json.RawMessage) string { return strings.TrimPrefix(argString(a, "name"), "/") },
+		Body: func(_, _ *state.Item, c RenderCtx) []string {
+			return oneResultRow("Loaded skill", theme.Spec{}, c)
+		},
+	})
+	RegisterTool("schedule_wakeup", ToolRenderer{
+		Title: "ScheduleWakeup",
+		Arg:   wakeupArg,
+		Body:  wakeupBody,
+	})
+}
+
+// oneResultRow is a single "  ⎿  <text>" row.
+func oneResultRow(txt string, sp theme.Spec, c RenderCtx) []string {
+	return fitLines(resultBlock(wrapSpans([]span{{text: txt, sp: sp}}, c.W-ResultIndent, c.W-ResultIndent), c), c.W)
+}
+
+func wakeupArg(a json.RawMessage) string {
+	var v struct {
+		Delay  float64 `json:"delay_seconds"`
+		Prompt string  `json:"prompt"`
+	}
+	_ = json.Unmarshal(a, &v)
+	if v.Delay <= 0 {
+		return v.Prompt
+	}
+	return "in " + formatTimeout(time.Duration(v.Delay)*time.Second) + ": " + v.Prompt
+}
+
+var wakeupRe = regexp.MustCompile(`^Wake-up (\S+) scheduled for (\S+)`)
+
+// wakeupBody: "Scheduled <id> (next run <time>)" from the tool's output.
+func wakeupBody(_, result *state.Item, c RenderCtx) []string {
+	_, out, _ := toolResult(result)
+	m := wakeupRe.FindStringSubmatch(out)
+	if m == nil {
+		return nil
+	}
+	txt := "Scheduled " + m[1]
+	if at, err := time.Parse(time.RFC3339, strings.TrimSuffix(m[2], ".")); err == nil {
+		txt += " (next run " + anim.FormatClock(at.Local(), c.O.Clock24) + ")"
+	}
+	return oneResultRow(txt, theme.Spec{}, c)
+}
+
+var monitorRe = regexp.MustCompile(`^Monitor (\S+) started on process \S+?(?:, deadline (\S+?))?[,.]`)
+
+// MonitorBody renders a started monitor as Claude Code does:
+// "Monitor started · task <id> · timeout <t>" (nil: the default body).
+func MonitorBody(_, result *state.Item, c RenderCtx) []string {
+	_, out, _ := toolResult(result)
+	m := monitorRe.FindStringSubmatch(out)
+	if m == nil || strings.Contains(out, "It already ended") {
+		return nil
+	}
+	g := c.O.Glyphs
+	txt := "Monitor started " + g.Sep + " task " + m[1]
+	if d, err := time.ParseDuration(m[2]); err == nil && d > 0 {
+		txt += " " + g.Sep + " timeout " + formatTimeout(d)
+	}
+	return oneResultRow(txt, theme.Spec{}, c)
+}
+
+// mcpTitle is the header of an MCP tool call, `mcp__<server>__<tool>`:
+// "<server> - <tool> (MCP)" with the arguments as `key: value` pairs.
+func mcpTitle(name string, args json.RawMessage) (title, arg string, ok bool) {
+	rest, found := strings.CutPrefix(name, "mcp__")
+	if !found {
+		return "", "", false
+	}
+	server, tool, found := strings.Cut(rest, "__")
+	if !found || server == "" || tool == "" {
+		return "", "", false
+	}
+	var m map[string]json.RawMessage
+	if json.Unmarshal(args, &m) == nil {
+		keys := make([]string, 0, len(m))
+		for k := range m {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		parts := make([]string, 0, len(keys))
+		for _, k := range keys {
+			var b bytes.Buffer
+			if json.Compact(&b, m[k]) != nil {
+				b.Reset()
+				b.Write(m[k])
+			}
+			parts = append(parts, k+": "+b.String())
+		}
+		arg = strings.Join(parts, ", ")
+	}
+	return server + " - " + tool + " (MCP)", arg, true
+}

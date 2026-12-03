@@ -26,6 +26,8 @@ type AgentUsage struct {
 	// whose cost is unknown.
 	CostMicroUSD  int64 `json:"cost_micro_usd"`
 	UnpricedCalls int64 `json:"unpriced_calls"`
+	// ToolCalls counts the tool calls the model made.
+	ToolCalls int64 `json:"tool_calls"`
 }
 
 // AgentNode is one session of a session.tree result.
@@ -43,6 +45,7 @@ type AgentNode struct {
 	Description         string       `json:"description,omitempty"`
 	SubagentType        string       `json:"subagent_type,omitempty"`
 	Background          bool         `json:"background,omitempty"`
+	Foreground          bool         `json:"foreground,omitempty"`
 	Model               string       `json:"model,omitempty"`
 	Activity            string       `json:"activity,omitempty"`
 	Usage               *AgentUsage  `json:"usage,omitempty"`
@@ -53,6 +56,22 @@ type AgentNode struct {
 	CreatedAt           time.Time    `json:"created_at"`
 	UpdatedAt           time.Time    `json:"updated_at"`
 	Children            []*AgentNode `json:"children"`
+	// ApprovalTool and ApprovalSince describe the oldest pending approval.
+	ApprovalTool  string     `json:"approval_tool,omitempty"`
+	ApprovalSince *time.Time `json:"approval_since,omitempty"`
+	// Waiting is set while the child's turn has ended but its run waits
+	// on background work it started (feature subagent_waiting).
+	Waiting *AgentWaiting `json:"waiting,omitempty"`
+	// EndedAt is when the child's last run ended (nil while it runs).
+	EndedAt *time.Time `json:"ended_at,omitempty"`
+}
+
+// AgentWaiting is the background work a child waits on.
+type AgentWaiting struct {
+	Shells       int       `json:"shells"`
+	Agents       int       `json:"agents"`
+	Descriptions []string  `json:"descriptions,omitempty"`
+	Since        time.Time `json:"since"`
 }
 
 // SessionTree returns the subagent tree rooted at sessionID.
@@ -586,4 +605,35 @@ func (g *GlobalStream) run() {
 			return
 		}
 	}
+}
+
+// AgentMoveResult is the result of agent.background and agent.foreground.
+// Moved is false when the child already was there or its run is not
+// running (Status then says how it ended).
+type AgentMoveResult struct {
+	SessionID  string `json:"session_id"`
+	Moved      bool   `json:"moved"`
+	Background bool   `json:"background"`
+	Status     string `json:"status"`
+}
+
+// AgentBackground moves a running foreground child to the background: the
+// parent's waiting task call returns and the parent is notified when the
+// child finishes (feature agent_background; Ctrl+B).
+func (c *Client) AgentBackground(ctx context.Context, childSessionID string) (*AgentMoveResult, error) {
+	var out AgentMoveResult
+	if err := c.Do(ctx, "agent.background", map[string]any{"session_id": childSessionID}, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// AgentForeground brings a running background child to the foreground of
+// the parent's clients (feature agent_foreground; `f` in the tasks dialog).
+func (c *Client) AgentForeground(ctx context.Context, childSessionID string) (*AgentMoveResult, error) {
+	var out AgentMoveResult
+	if err := c.Do(ctx, "agent.foreground", map[string]any{"session_id": childSessionID}, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
 }

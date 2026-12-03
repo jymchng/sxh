@@ -201,7 +201,7 @@ func (s *Service) Session(ctx context.Context, sessionID string, includeChildren
 	if err != nil {
 		return nil, err
 	}
-	out.ByModel = modelUsage(bm)
+	out.ByModel = s.modelUsage(ctx, bm)
 
 	bt, err := s.repo.ByTurnTx(ctx, s.db, ids, MaxByTurn)
 	if err != nil {
@@ -245,7 +245,7 @@ func (s *Service) Runtime(ctx context.Context, since time.Time) (*dto.RuntimeUsa
 	if err != nil {
 		return nil, err
 	}
-	out := &dto.RuntimeUsageResult{Totals: Totals(t), ByModel: modelUsage(bm), Sessions: sessions}
+	out := &dto.RuntimeUsageResult{Totals: Totals(t), ByModel: s.modelUsage(ctx, bm), Sessions: sessions}
 	if !since.IsZero() {
 		u := since.UTC()
 		out.Since = &u
@@ -253,10 +253,33 @@ func (s *Service) Runtime(ctx context.Context, since time.Time) (*dto.RuntimeUsa
 	return out, nil
 }
 
-func modelUsage(in []sqlite.UsageByModel) []dto.ModelUsage {
+// Cost bases of a per-model usage row (SESS-27).
+const (
+	CostConfigured = "configured"
+	CostPartial    = "partial"
+	CostUnpriced   = "unpriced"
+)
+
+func (s *Service) modelUsage(ctx context.Context, in []sqlite.UsageByModel) []dto.ModelUsage {
 	out := make([]dto.ModelUsage, 0, len(in))
 	for _, m := range in {
-		out = append(out, dto.ModelUsage{Provider: m.Provider, Model: m.Model, UsageTotals: Totals(m.UsageTotals)})
+		row := dto.ModelUsage{Provider: m.Provider, Model: m.Model, UsageTotals: Totals(m.UsageTotals)}
+		switch {
+		case m.PricedRequests == 0:
+			row.CostBasis = CostUnpriced
+		case m.PricedRequests < m.Requests:
+			row.CostBasis = CostPartial
+		default:
+			row.CostBasis = CostConfigured
+		}
+		if s.pricer != nil {
+			if p := s.pricer(ctx, m.Provider, m.Model); p != nil {
+				if f := p.Factor(); f != 1 {
+					row.Multiplier = &f
+				}
+			}
+		}
+		out = append(out, row)
 	}
 	return out
 }

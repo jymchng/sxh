@@ -22,4 +22,6 @@ const (
 	GoalEvaluated = "goal.evaluated"
 	GoalAchieved  = "goal.achieved"
 	GoalCleared   = "goal.cleared"
+	GoalPaused    = "goal.paused"
+	GoalResumed   = "goal.resumed"
 )

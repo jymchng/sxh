@@ -130,7 +130,7 @@ func init() {
 			return m.now.Truncate(time.Second).Add(time.Second)
 		}
 		st := foot(m)
-		var next time.Time
+		next := hub.NextLinger(m.panelSession(), m.now) // a finished row leaves
 		for _, t := range []time.Time{st.showUntil, st.doneUntil} {
 			if m.now.Before(t) && (next.IsZero() || t.Before(next)) {
 				next = t
@@ -163,7 +163,9 @@ func (m *Model) viewing() string {
 }
 
 // panelRows are the panel's agent rows (row i+1 of the focus; 0 = main).
-func (m *Model) panelRows() []*state.Subagent { return hub.PanelRows(m.panelSession(), m.viewing()) }
+func (m *Model) panelRows() []*state.Subagent {
+	return hub.PanelRowsAt(m.panelSession(), m.viewing(), m.now)
+}
 
 // pills are the footer pills shown.
 func (m *Model) pills() []string { return hub.Pills(m.s, len(m.panelRows())) }

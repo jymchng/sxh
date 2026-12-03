@@ -43,6 +43,18 @@ const (
 	// persisted or executed. Payload: {turn_id, iteration, item_id,
 	// call_id, name, index}.
 	ToolStarted = "tool.started"
+	// ToolPreview carries what a tool call would do, before its
+	// permission check (edit_file: diff hunks with file line numbers).
+	// Payload: {turn_id, call_id, tool, preview}.
+	ToolPreview = "tool.preview"
+	// UsageEstimated is the approximate output of the model call that is
+	// streaming now (streamed characters / 4). Payload: {turn_id,
+	// iteration, item_id, attempt, output_tokens, approximate: true}.
+	UsageEstimated = "usage.estimated"
+	// ProviderRetrying reports that a model call failed with a retryable
+	// error and will be tried again. Payload: {turn_id, iteration,
+	// attempt, max_attempts, delay_ms, kind, error}.
+	ProviderRetrying = "provider.retrying"
 	// SessionCompacting reports compaction progress. Payload:
 	// {session_id, turn_id, automatic, phase: started|failed, error?}.
 	SessionCompacting = "session.compacting"
@@ -52,5 +64,5 @@ const (
 )
 
 func init() {
-	RegisterEphemeral(ToolStarted, SessionCompacting, SideQueryDelta)
+	RegisterEphemeral(ToolStarted, ToolPreview, UsageEstimated, ProviderRetrying, SessionCompacting, SideQueryDelta)
 }

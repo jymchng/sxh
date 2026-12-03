@@ -8,10 +8,10 @@
 
 
 
-────────────────────────────────────────────────────────────
+
   /btw what does Add do?
 
-  Add returns a+b; it lives in calc.go.
+    Add returns a+b; it lives in calc.go.
 
   c to copy · f to fork · Esc to close
 ───────────────────────────────────────────────── calc-mod ─

@@ -1,32 +1,72 @@
 package dialogs
 
 import (
+	"encoding/json"
 	"fmt"
 	"strings"
 
+	"github.com/sxh-io/sxh/internal/tui/state"
 	"github.com/sxh-io/sxh/internal/tui/term"
 	"github.com/sxh-io/sxh/internal/tui/theme"
 )
 
 // The edit/create subject of a permission prompt (captures tui/13, tui/14,
-// tui/43): a numbered line diff of the tool input between the dashed
-// rules. Line numbers are relative to the snippet: the daemon does not
-// report file offsets.
+// tui/43): a numbered line diff between the dashed rules. With the
+// daemon's edit hunks (tool.preview, feature edit_hunks) the numbers are
+// the file's and each change has three lines of context; without them the
+// diff is the tool input's old text against its new text, numbered from 1.
 
-// paneDiffRow is one rendered diff line: kind ' ', '-' or '+'.
+// paneDiffRow is one rendered diff line: kind ' ', '-' or '+'; kind 0 is
+// the "..." row between two regions of the file.
 type paneDiffRow struct {
 	kind byte
-	n    int // 1-based line number on its side
+	n    int // 1-based line number on its side (the old side for '-')
 	text string
+}
+
+// paneHunk is a region of the file before and after the edit; the starts
+// are 1-based line numbers.
+type paneHunk struct {
+	OldStart int      `json:"old_start"`
+	NewStart int      `json:"new_start"`
+	OldLines []string `json:"old_lines"`
+	NewLines []string `json:"new_lines"`
 }
 
 // maxPaneDiffCells bounds the LCS table; larger inputs show all removed
 // lines then all added lines.
 const maxPaneDiffCells = 1_000_000
 
+// paneDiffContext is the unchanged lines shown on each side of a change.
+const paneDiffContext = 3
+
+// previewHunks returns the edit hunks the daemon sent for approval a's
+// call (tool.preview), or nil.
+func previewHunks(env Env, a *state.Approval) []paneHunk {
+	if env.Session == nil || a == nil || a.CallID == "" {
+		return nil
+	}
+	ts := env.Session.Tool(a.CallID)
+	if ts == nil || len(ts.Preview) == 0 {
+		return nil
+	}
+	var p struct {
+		Edit struct {
+			Hunks []paneHunk `json:"hunks"`
+		} `json:"edit"`
+	}
+	if json.Unmarshal(ts.Preview, &p) != nil {
+		return nil
+	}
+	return p.Edit.Hunks
+}
+
 // paneLineDiff diffs old against new line by line (common prefix and
-// suffix as context, LCS in between).
-func paneLineDiff(old, nw []string) []paneDiffRow {
+// suffix as context, LCS in between). oldStart and newStart are the
+// 1-based numbers of the first lines. A changed run lists its removed
+// lines before its added lines, as Claude Code does.
+func paneLineDiff(old, nw []string, oldStart, newStart int) []paneDiffRow {
+	oldStart, newStart = max(oldStart, 1), max(newStart, 1)
 	pre := 0
 	for pre < len(old) && pre < len(nw) && old[pre] == nw[pre] {
 		pre++
@@ -37,16 +77,16 @@ func paneLineDiff(old, nw []string) []paneDiffRow {
 	}
 	var rows []paneDiffRow
 	for i := 0; i < pre; i++ {
-		rows = append(rows, paneDiffRow{kind: ' ', n: i + 1, text: nw[i]})
+		rows = append(rows, paneDiffRow{kind: ' ', n: newStart + i, text: nw[i]})
 	}
 	a, b := old[pre:len(old)-suf], nw[pre:len(nw)-suf]
 	n, m := len(a), len(b)
 	if n == 0 || m == 0 || n*m > maxPaneDiffCells {
 		for i, l := range a {
-			rows = append(rows, paneDiffRow{kind: '-', n: pre + i + 1, text: l})
+			rows = append(rows, paneDiffRow{kind: '-', n: oldStart + pre + i, text: l})
 		}
 		for j, l := range b {
-			rows = append(rows, paneDiffRow{kind: '+', n: pre + j + 1, text: l})
+			rows = append(rows, paneDiffRow{kind: '+', n: newStart + pre + j, text: l})
 		}
 	} else {
 		// lcs[i][j] = LCS length of a[i:], b[j:].
@@ -63,35 +103,95 @@ func paneLineDiff(old, nw []string) []paneDiffRow {
 				}
 			}
 		}
+		// A changed run collects its removals and additions apart, so
+		// the removed lines always come first.
+		var del, add []paneDiffRow
+		flush := func() {
+			rows = append(append(rows, del...), add...)
+			del, add = nil, nil
+		}
 		i, j := 0, 0
 		for i < n || j < m {
 			switch {
 			case i < n && j < m && a[i] == b[j]:
-				rows = append(rows, paneDiffRow{kind: ' ', n: pre + j + 1, text: b[j]})
+				flush()
+				rows = append(rows, paneDiffRow{kind: ' ', n: newStart + pre + j, text: b[j]})
 				i++
 				j++
-			case j < m && (i == n || lcs[i][j+1] >= lcs[i+1][j]):
-				rows = append(rows, paneDiffRow{kind: '+', n: pre + j + 1, text: b[j]})
+			case j < m && (i == n || lcs[i][j+1] > lcs[i+1][j]):
+				add = append(add, paneDiffRow{kind: '+', n: newStart + pre + j, text: b[j]})
 				j++
 			default:
-				rows = append(rows, paneDiffRow{kind: '-', n: pre + i + 1, text: a[i]})
+				del = append(del, paneDiffRow{kind: '-', n: oldStart + pre + i, text: a[i]})
 				i++
 			}
 		}
+		flush()
 	}
 	for k := 0; k < suf; k++ {
 		ni := len(nw) - suf + k
-		rows = append(rows, paneDiffRow{kind: ' ', n: ni + 1, text: nw[ni]})
+		rows = append(rows, paneDiffRow{kind: ' ', n: newStart + ni, text: nw[ni]})
 	}
 	return rows
+}
+
+// paneContext keeps the changed rows and up to n unchanged rows on each
+// side of them; a gap inside the rows becomes a "..." row. Rows without a
+// change are returned whole.
+func paneContext(rows []paneDiffRow, n int) []paneDiffRow {
+	keep := make([]bool, len(rows))
+	changed := false
+	for i, r := range rows {
+		if r.kind == ' ' {
+			continue
+		}
+		changed = true
+		for j := max(i-n, 0); j <= min(i+n, len(rows)-1); j++ {
+			keep[j] = true
+		}
+	}
+	if !changed {
+		return rows
+	}
+	var out []paneDiffRow
+	gap := false
+	for i, r := range rows {
+		if !keep[i] {
+			gap = len(out) > 0
+			continue
+		}
+		if gap {
+			out = append(out, paneDiffRow{})
+			gap = false
+		}
+		out = append(out, r)
+	}
+	return out
 }
 
 // maxPaneDiffRows is how many diff rows the pane shows before "… +N lines".
 const maxPaneDiffRows = 16
 
-// render draws the file subject: numbered lines with diff backgrounds (`-` removed, `+` added), or the new file's
-// numbered content for a create.
-func (sp spec) render(th *theme.Theme, w int) []string {
+// diffRows are the rows of an edit: one region per daemon hunk, or the
+// tool input's old text against its new text.
+func (sp spec) diffRows(hunks []paneHunk) []paneDiffRow {
+	if len(hunks) == 0 {
+		return paneContext(paneLineDiff(splitKeep(sp.old), splitKeep(sp.new), 1, 1), paneDiffContext)
+	}
+	var rows []paneDiffRow
+	for i, h := range hunks {
+		if i > 0 {
+			rows = append(rows, paneDiffRow{})
+		}
+		rows = append(rows, paneContext(paneLineDiff(h.OldLines, h.NewLines, h.OldStart, h.NewStart), paneDiffContext)...)
+	}
+	return rows
+}
+
+// render draws the file subject: numbered lines with diff backgrounds (`-`
+// removed, `+` added), or the new file's numbered content for a create.
+// hunks are the daemon's edit hunks for the call (nil without them).
+func (sp spec) render(th *theme.Theme, w int, hunks []paneHunk) []string {
 	var out []string
 	var rows []paneDiffRow
 	if sp.create {
@@ -99,7 +199,7 @@ func (sp spec) render(th *theme.Theme, w int) []string {
 			rows = append(rows, paneDiffRow{kind: ' ', n: i + 1, text: l})
 		}
 	} else {
-		rows = paneLineDiff(splitKeep(sp.old), splitKeep(sp.new))
+		rows = sp.diffRows(hunks)
 	}
 	maxN := 1
 	for _, r := range rows {
@@ -110,6 +210,10 @@ func (sp spec) render(th *theme.Theme, w int) []string {
 		if i == maxPaneDiffRows {
 			out = append(out, " "+th.Render(theme.Subtle, fmt.Sprintf("… +%d lines", len(rows)-maxPaneDiffRows)))
 			break
+		}
+		if r.kind == 0 {
+			out = append(out, " "+th.Render(theme.Subtle, strings.Repeat(" ", max(digits-3, 0))+"..."))
+			continue
 		}
 		var prefix string
 		if sp.create {

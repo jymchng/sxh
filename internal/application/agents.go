@@ -103,6 +103,12 @@ type AgentsModule struct {
 	turnTokens map[string]int64
 	// wakeLocks serialise the wake decision per recipient session.
 	wakeLocks map[string]*sync.Mutex
+	// waitNoticed maps a child waiting on its background work to the
+	// ended turn its subagent.waiting was written for (once per turn).
+	waitNoticed map[string]string
+	// foreground marks running background children a client brought to
+	// the foreground (agent.foreground).
+	foreground map[string]bool
 	// hops is each session's agent-to-agent message hop count since its
 	// last client input (loop guard; in memory: a restart starts no
 	// turns, so it also ends every chain).
@@ -147,6 +153,8 @@ func (m *AgentsModule) Init(s *Services) error {
 	m.activity = map[string]liveActivity{}
 	m.turnTokens = map[string]int64{}
 	m.wakeLocks = map[string]*sync.Mutex{}
+	m.waitNoticed = map[string]string{}
+	m.foreground = map[string]bool{}
 	m.hops = map[string]int{}
 	m.loopNoticed = map[string]bool{}
 
@@ -182,6 +190,7 @@ func (m *AgentsModule) Init(s *Services) error {
 		s.Events().RegisterCommitHook(typ, m.stampDecider)
 	}
 	s.OnEvent(event.UsageRecorded, m.onUsage)
+	s.OnEvent(event.ProcessExited, m.onChildProcessExited)
 	s.OnEvent(event.SessionArchived, m.onArchived)
 
 	tap := s.Bus().SubscribeAll(subscription.Ephemeral, 4096)
@@ -569,6 +578,26 @@ func (m *AgentsModule) runTask(ctx context.Context, req builtin.TaskRequest) (to
 	if def.Model != "" {
 		cfg[ConfigModel] = def.Model
 	}
+	// Effort (AGENT-19): the task call's, else the definition's, else
+	// agents.subagent_effort, else the parent's (inherited above).
+	effort, effortFrom := req.Effort, "task"
+	if effort == "" {
+		effort, effortFrom = def.Effort, "definition"
+	}
+	if effort == "" {
+		effort, effortFrom = strings.ToLower(strings.TrimSpace(m.s.cfg.Agents.SubagentEffort)), "config"
+	}
+	if effort != "" {
+		if !m.s.knownEffort(effort) {
+			if effortFrom == "task" {
+				m.spawnMu.Unlock()
+				return taskError("unknown effort %q; accepted levels: %s", effort, strings.Join(m.s.EffortLevels(), ", "))
+			}
+			m.s.log.Warn("agents: unknown subagent effort ignored", "effort", effort, "from", effortFrom, "type", def.Name)
+		} else {
+			cfg[ConfigEffort] = effort
+		}
+	}
 	if req.Model != "" {
 		cfg[ConfigModel] = req.Model
 	}
@@ -623,7 +652,7 @@ func (m *AgentsModule) runTask(ctx context.Context, req builtin.TaskRequest) (to
 		return m.runs.InsertRunTx(ctx, tx, run)
 	}, NewEvent(event.SubagentStarted, map[string]any{
 		"child_session_id": child.ID, "call_id": cc.CallID, "turn_id": cc.TurnID,
-		"description": req.Description, "subagent_type": def.Name, "background": req.Background,
+		"description": req.Description, "subagent_type": def.Name, "background": req.Background, "effort": cfg[ConfigEffort],
 		"model": model, "depth": depth + 1, "run": 1, "source": SourceSubagent,
 	}))
 	m.spawnMu.Unlock()
@@ -649,11 +678,34 @@ func (m *AgentsModule) runTask(ctx context.Context, req builtin.TaskRequest) (to
 	}
 	if req.Background {
 		data["status"] = agents.StatusRunning
+		// Claude Code's async-launch wording: the parent must not poll.
 		return tools.Result{Output: fmt.Sprintf("Started subagent %q (session %s) in the background. "+
-			"You will be notified with its result when it finishes; do not poll it or wait for it. "+
-			"Send it more instructions with send_message (to: %q).", req.Description, child.ID, child.ID), Data: data}, nil
+			"You will be notified automatically when it completes; the notification starts your next turn. "+
+			"You know nothing about its results until that notification arrives: do not report, assume, or predict them. "+
+			"Do not poll it: no send_message or schedule_wakeup to check on it. Continue other work or end your turn. "+
+			"Send it more instructions with send_message (to: %q) only if the task changes.", req.Description, child.ID, child.ID), Data: data}, nil
 	}
 	return m.waitForeground(ctx, child.ID, tr.ID, data)
+}
+
+// runningBackgroundAgents counts the running background subagents that
+// sessionID started (schedule_wakeup refuses while any runs).
+func (s *Services) runningBackgroundAgents(ctx context.Context, sessionID string) int {
+	m := s.Agents()
+	if m == nil {
+		return 0
+	}
+	runs, err := m.runs.RunsByParentTx(ctx, s.db.SQL(), sessionID)
+	if err != nil {
+		return 0
+	}
+	n := 0
+	for _, r := range runs {
+		if r.Background && r.Status == sqlite.RunRunning {
+			n++
+		}
+	}
+	return n
 }
 
 // runningInTree counts the running runs of a session tree.
@@ -698,7 +750,15 @@ func (m *AgentsModule) waitForeground(ctx context.Context, childID, turnID strin
 		tr, err := m.s.repos.Turns.GetTx(context.WithoutCancel(ctx), m.s.db.SQL(), turnID)
 		if err == nil && turnEnded(tr.Status) {
 			m.finishRun(context.WithoutCancel(ctx), childID, turnID, false)
+			if run, err := m.runs.GetRunTx(context.WithoutCancel(ctx), m.s.db.SQL(), childID); err == nil && run.Background {
+				// Moved to the background just before it ended: the
+				// completion notice carries the result.
+				return backgroundedResult(childID, data), nil
+			}
 			return m.foregroundResult(ctx, childID, tr, data), nil
+		}
+		if run, err := m.runs.GetRunTx(context.WithoutCancel(ctx), m.s.db.SQL(), childID); err == nil && run.Background {
+			return backgroundedResult(childID, data), nil // agent.background
 		}
 		select {
 		case <-ctx.Done():
@@ -780,13 +840,14 @@ func usageMap(u sqlite.RunUsage) map[string]any {
 		"input_tokens": u.InputTokens, "output_tokens": u.OutputTokens,
 		"cache_read_tokens": u.CacheReadTokens, "cache_write_tokens": u.CacheWriteTokens,
 		"model_calls": u.ModelCalls, "cost_micro_usd": u.CostMicroUSD, "unpriced_calls": u.UnpricedCalls,
+		"tool_calls": u.ToolCalls,
 	}
 }
 
 func usageOf(u sqlite.RunUsage) agents.Usage {
 	return agents.Usage{InputTokens: u.InputTokens, OutputTokens: u.OutputTokens,
 		CacheReadTokens: u.CacheReadTokens, CacheWriteTokens: u.CacheWriteTokens, ModelCalls: u.ModelCalls,
-		CostMicroUSD: u.CostMicroUSD, UnpricedCalls: u.UnpricedCalls}
+		CostMicroUSD: u.CostMicroUSD, UnpricedCalls: u.UnpricedCalls, ToolCalls: u.ToolCalls}
 }
 
 // foregroundResult renders the task tool result of a finished child turn.
@@ -797,7 +858,7 @@ func (m *AgentsModule) foregroundResult(ctx context.Context, childID string, tr 
 	footer := fmt.Sprintf("[subagent session %s, status %s", childID, status)
 	if known {
 		data["usage"] = usageMap(u)
-		footer += fmt.Sprintf(", %d input tokens, %d output tokens, %d model calls", u.InputTokens, u.OutputTokens, u.ModelCalls)
+		footer += fmt.Sprintf(", %d input tokens, %d output tokens, %d model calls, %d tool calls", u.InputTokens, u.OutputTokens, u.ModelCalls, u.ToolCalls)
 	}
 	footer += "]"
 	if status != agents.StatusCompleted {
@@ -833,6 +894,18 @@ func (m *AgentsModule) finishRun(ctx context.Context, childID, turnID string, re
 		return
 	}
 	status := runStatusOf(tr.Status)
+	if status == agents.StatusCompleted && !recovering {
+		// Background work the child started keeps the run open
+		// (AGENT-11); its completion notice continues the run.
+		if w := m.waitingOf(ctx, childID); w != nil {
+			m.enterWaiting(ctx, run, turnID, w)
+			return
+		}
+	}
+	m.mu.Lock()
+	delete(m.waitNoticed, childID)
+	delete(m.foreground, childID)
+	m.mu.Unlock()
 	text := tr.Result
 	errText := ""
 	if status != agents.StatusCompleted {
@@ -972,6 +1045,22 @@ func (m *AgentsModule) onTurnStart(ctx context.Context, t TurnStart) (TurnStartD
 				return m.runs.SetRunTurnTx(ctx, tx, t.SessionID, t.TurnID)
 			}); err != nil {
 				m.s.log.Warn("agents: bind run turn", "child", t.SessionID, "err", err)
+			}
+			return TurnStartDecision{}, nil
+		}
+		m.mu.Lock()
+		waited := m.waitNoticed[t.SessionID] == run.ChildTurnID
+		if waited && continuesWaitingRun(t) {
+			delete(m.waitNoticed, t.SessionID)
+		}
+		m.mu.Unlock()
+		if waited && continuesWaitingRun(t) {
+			// The notice of the work the child waited on continues its
+			// run (no new run, no second completion notice).
+			if err := m.s.db.WithTx(ctx, func(tx *sqlTx) error {
+				return m.runs.SetRunTurnTx(ctx, tx, t.SessionID, t.TurnID)
+			}); err != nil {
+				m.s.log.Warn("agents: continue waiting run", "child", t.SessionID, "err", err)
 			}
 			return TurnStartDecision{}, nil
 		}

@@ -76,6 +76,9 @@ func pricing(p *config.ModelPricing) *providers.Pricing {
 	if p.CacheWritePerMTok != nil {
 		out.CacheWritePerMTok = *p.CacheWritePerMTok
 	}
+	if p.Multiplier != nil {
+		out.Multiplier = *p.Multiplier
+	}
 	return out
 }
 

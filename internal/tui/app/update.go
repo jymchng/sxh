@@ -69,6 +69,9 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.PasteMsg:
 		cmd = m.handlePaste(msg.Content)
 	case tea.MouseWheelMsg:
+		if m.wheelPanel(msg) {
+			break
+		}
 		if msg.Button == tea.MouseWheelUp {
 			m.tr.ScrollBy(-3)
 		} else if msg.Button == tea.MouseWheelDown {

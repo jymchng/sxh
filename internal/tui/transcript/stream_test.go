@@ -8,6 +8,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/sxh-io/sxh/internal/tui/state"
+	"github.com/sxh-io/sxh/internal/tui/term"
 )
 
 // streamDocs are answers whose Markdown crosses the split rules: loose
@@ -101,7 +102,7 @@ func TestStreamIncrementalMatchesWholeRender(t *testing.T) {
 						got := m.renderStream(st, c)
 						want := []string(nil)
 						if strings.TrimSpace(text) != "" {
-							want = bulletMarkdown(text, c)
+							want = withCaret(bulletMarkdown(text, c), c)
 						}
 						if strings.Join(got, "\n") != strings.Join(want, "\n") {
 							t.Fatalf("%s w=%d links=%v max=%d delta %d (%d bytes): incremental render differs\n--- whole\n%s\n--- incremental\n%s",
@@ -137,7 +138,7 @@ func TestStreamCacheResets(t *testing.T) {
 		{"links", &state.Stream{TurnID: "T1", Text: doc}, streamCtx(m, s, 30, true)},
 	} {
 		got := m.renderStream(tc.st, tc.c)
-		if strings.Join(got, "\n") != strings.Join(bulletMarkdown(tc.st.Text, tc.c), "\n") {
+		if strings.Join(got, "\n") != strings.Join(withCaret(bulletMarkdown(tc.st.Text, tc.c), tc.c), "\n") {
 			t.Fatalf("%s: stale cache", tc.name)
 		}
 	}
@@ -158,5 +159,28 @@ func TestStreamRendersOnlyTheOpenBlock(t *testing.T) {
 	open := len(text) - m.stream.closed
 	if open > 200 {
 		t.Fatalf("open region is %d bytes of %d: closed blocks are re-rendered", open, len(text))
+	}
+}
+
+// REND-05: the open item ends with the caret, on the last row when it
+// fits and on a row of its own otherwise; the durable item has none.
+func TestStreamCaret(t *testing.T) {
+	m := New()
+	s := state.New()
+	m.s = s
+	c := streamCtx(m, s, 20, false)
+	got := strip(m.renderStream(&state.Stream{TurnID: "T1", Text: "short"}, c))
+	if len(got) != 1 || got[0] != "● short ▍" {
+		t.Fatalf("caret after the text: %q", got)
+	}
+	got = strip(m.renderStream(&state.Stream{TurnID: "T2", Text: "abcdefghijklmnopqr"}, c))
+	if len(got) != 2 || got[1] != "  ▍" {
+		t.Fatalf("caret on its own row: %q", got)
+	}
+	c.O.Glyphs = term.ASCIIGlyphs
+	m = New()
+	m.s = s
+	if got := strip(m.renderStream(&state.Stream{TurnID: "T1", Text: "short"}, c)); got[0] != "* short _" {
+		t.Fatalf("ASCII caret: %q", got)
 	}
 }

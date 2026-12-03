@@ -133,3 +133,46 @@ func indexOf(s, sub string) int {
 	}
 	return -1
 }
+
+// previewTool is a stub that previews its call.
+type previewTool struct{ stubTool }
+
+func (p *previewTool) Preview(_ context.Context, input json.RawMessage) map[string]any {
+	return map[string]any{"edit": map[string]any{"path": "f"}}
+}
+
+// A Previewer's value is published as tool.preview before the permission
+// check and stays with a denied call's result.
+func TestExecutorPreviewEventAndDeniedData(t *testing.T) {
+	reg := NewRegistry()
+	_ = reg.Register(&previewTool{})
+	gate := &stubGate{approve: false}
+	exec := NewExecutor(reg, gate, time.Second, observability.NewNopLogger(), nil)
+	var events []map[string]any
+	var gateCallsAtEmit int32
+	exec.Emit = func(sessionID, eventType string, payload map[string]any) {
+		if eventType == PreviewEvent {
+			gateCallsAtEmit = gate.calls.Load()
+			events = append(events, payload)
+		}
+	}
+	res, err := exec.ExecuteCall(context.Background(), Call{SessionID: "ses", TurnID: "trn", CallID: "c1", Name: "stub", Input: json.RawMessage(`{}`)})
+	if err != nil || !res.IsError {
+		t.Fatalf("denied call: %v %+v", err, res)
+	}
+	if len(events) != 1 || events[0]["call_id"] != "c1" || events[0]["turn_id"] != "trn" || events[0]["tool"] != "stub" || events[0]["preview"] == nil {
+		t.Fatalf("tool.preview = %v", events)
+	}
+	if gateCallsAtEmit != 0 {
+		t.Fatal("tool.preview must precede the permission check")
+	}
+	if res.Data["edit"] == nil {
+		t.Fatalf("denied result lost the preview: %+v", res.Data)
+	}
+	// An approved call publishes the preview too; its data is the tool's.
+	gate.approve = true
+	res, err = exec.ExecuteCall(context.Background(), Call{SessionID: "ses", TurnID: "trn", CallID: "c2", Name: "stub", Input: json.RawMessage(`{}`)})
+	if err != nil || res.IsError || len(events) != 2 || res.Data["edit"] != nil {
+		t.Fatalf("approved call: %v %+v (%d events)", err, res, len(events))
+	}
+}

@@ -45,6 +45,8 @@ type Definition struct {
 	PermissionMode string `json:"permission_mode,omitempty"`
 	// Color is carried for clients (row tint); the daemon does not use it.
 	Color string `json:"color,omitempty"`
+	// Effort is the child's effort level ("" = the default, AGENT-19).
+	Effort string `json:"effort,omitempty"`
 	// Memory gives every run of this agent type its own memory scope
 	// (agent): "user" (one directory for every project), "project" or
 	// "local" (one directory per project). "" = no agent scope; the run
@@ -64,6 +66,7 @@ type Definition struct {
 var knownKeys = map[string]bool{
 	"name": true, "description": true, "tools": true, "disallowedtools": true, "disallowed_tools": true,
 	"model": true, "permissionmode": true, "permission_mode": true, "color": true, "memory": true,
+	"effort": true,
 }
 
 // unsupportedKeys are keys of the agent file format that this daemon
@@ -135,6 +138,7 @@ func ParseDefinition(data []byte) (Definition, error) {
 		def.PermissionMode = fields.scalar("permission_mode")
 	}
 	def.Color = fields.scalar("color")
+	def.Effort = strings.ToLower(fields.scalar("effort"))
 	switch mem := strings.ToLower(fields.scalar("memory")); mem {
 	case "", "none", "false":
 	case "user", "project", "local":

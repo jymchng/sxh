@@ -23,6 +23,9 @@ free. Line counts exist only for edits whose delta is derivable.
 | `usage` | `session.usage`, `runtime.usage`, `usage.recorded.session_totals` |
 | `cost` | prices from configuration; `cost_micro_usd` / `priced` fields |
 | `model_fallback` | `fallback_model` configuration and the `model.fallback` event |
+| `provider_base_url` | `model.list` `providers[].base_url` |
+| `usage_stats` | `runtime.usage {stats: true, timezone?}` returns the Stats tab aggregate |
+| `cost_basis` | `by_model[].cost_basis` / `multiplier` in `session.usage` and `runtime.usage`; `pricing.multiplier` in `model.list` |
 
 `usage_events` (core) only says that `usage.recorded` is emitted.
 
@@ -44,7 +47,7 @@ free. Line counts exist only for edits whose delta is derivable.
   "effort_levels": ["low", "medium", "high", "xhigh", "max"],
   "providers": [
     {"name": "openai", "type": "openai", "default_model": "gpt-6-luna",
-     "authoritative": true,
+     "authoritative": true, "base_url": "https://api.openai.com/v1",
      "fallback_model": {"provider": "openai", "model": "gpt-6-mini"}}
   ],
   "models": [
@@ -72,6 +75,10 @@ free. Line counts exist only for edits whose delta is derivable.
   omitted. Discovery fills them for configured entries that leave them
   unset.
 - `default: true` marks each provider's default model.
+- `providers[].base_url`: the endpoint the adapter calls: the configured
+  `base_url`, else the adapter default (`https://api.openai.com/v1`,
+  `https://api.anthropic.com`), with user info, query and fragment
+  removed so no credential reaches a client; omitted for `fake`.
 - `providers[].authoritative`: the provider's list is complete
   (configured entries or a successful discovery). Only then does
   `session.configure` reject model names that are not listed. A
@@ -160,6 +167,13 @@ does not list `xhigh`.
 | `api_ms` | time spent in model calls (request to end of stream, successful attempt) |
 | `requests` | completed model calls that reported usage |
 
+Each `by_model[]` row also carries its **cost basis** (SESS-27):
+`cost_basis` is `configured` (every request priced from the config price
+table), `partial` (some requests were recorded while the model had no
+price) or `unpriced` (none: `cost_micro_usd` is omitted, never 0), and
+`multiplier` is the model's configured price multiplier when one applies
+(omitted when 1). The same rows appear in `runtime.usage`.
+
 - `wall_ms` is the sum of the session's own turn wall times (start to
   completion; a running turn counts up to now).
 - `by_turn` holds the latest 500 turns, oldest first.
@@ -186,6 +200,44 @@ does not list `xhigh`.
 ```
 
 `sessions` counts the sessions with at least one recorded call.
+
+**Stats** (feature `usage_stats`, SESS-24). `{since?, stats: true,
+timezone?}` adds `stats`, the activity aggregate of the Stats tab.
+`timezone` is an IANA name (default `UTC`; unknown: -32602) that sets
+the calendar days and hours. Tokens count input, output, cache reads and
+cache writes. Usage records are folded from 15-minute slots, so zones
+with a 30 or 45 minute offset land on the right day. The figures cover
+every session on the daemon (the Unix socket is per user, so these are
+the principal's sessions).
+
+```json
+"stats": {
+  "timezone": "Europe/Paris",
+  "days": [{"date": "2026-12-01", "input": 1200, "output": 300, "cache_read": 9000,
+            "cache_write": 0, "tokens": 10500, "requests": 4, "sessions": 2,
+            "by_model": [{"provider": "openai", "model": "gpt-6-luna", "tokens": 10500}]}],
+  "hours": [0, 0, …, 4, …],          // 24 request counts, hour of day
+  "total_tokens": 10500, "sessions": 2,
+  "active_days": 1, "range_days": 7,
+  "current_streak": 1, "longest_streak": 1,
+  "favorite_model": {"provider": "openai", "model": "gpt-6-luna", "tokens": 10500},
+  "most_active_day": {"date": "2026-12-01", "tokens": 10500},
+  "peak_hour": 14,
+  "longest_session": {"session_id": "ses_…", "duration_ms": 5400000}
+}
+```
+
+- `days` lists active days only, oldest first; `by_model` is sorted by
+  tokens, largest first.
+- `range_days` counts the days of the range, today included: from
+  `since`, else from the first active day (`Active days N/M` is
+  `active_days`/`range_days`).
+- `current_streak` counts consecutive active days ending today, or
+  ending yesterday while today has no activity yet; `longest_streak` is
+  the longest run in the range.
+- `favorite_model`, `most_active_day`, `peak_hour` and `longest_session`
+  are omitted when nothing was recorded. `longest_session` is the span
+  between a session's first and last model call in the range.
 Usage rows belong to their session: `session.delete` removes them, so
 runtime totals cover the sessions that still exist (archived ones
 included).
@@ -234,7 +286,7 @@ included).
 | `models[]` | `{id, display?, context_window?, max_output?, supports_effort?, supports_thinking?, thinking_mode?, pricing?, aliases?}`. Ids and aliases are unique per provider. |
 | `models[].supports_effort`, `supports_thinking` | unset: derived from the id (Claude 3.7+ and OpenAI o-series/gpt-5+ take effort) |
 | `models[].thinking_mode` | Anthropic only: `adaptive` (`thinking:{type:"adaptive"}` plus `output_config.effort`; current models) or `budget` (`thinking:{type:"enabled", budget_tokens}`; Claude 3.7 to the 4.5 generation). Unset: derived from the id. |
-| `models[].pricing` | `{input_per_mtok, output_per_mtok, cache_read_per_mtok?, cache_write_per_mtok?}` in USD per million tokens. Unset cache prices are charged at the input price. Without `pricing` the model is unpriced. |
+| `models[].pricing` | `{input_per_mtok, output_per_mtok, cache_read_per_mtok?, cache_write_per_mtok?, multiplier?}` in USD per million tokens. Unset cache prices are charged at the input price. `multiplier` (positive, default 1) scales every rate, for contracted or discounted prices; `model.list` reports it in `pricing.multiplier` and usage rows in `by_model[].multiplier`. Without `pricing` the model is unpriced. |
 | `fallback_model` | a model id or alias of this provider, or `"<provider>/<model>"`; must differ from the default model |
 | `discover_models` | list further models from `GET <base_url>/models` (openai) or `GET <base_url>/v1/models` (anthropic); cached for 10 minutes, a failed fetch is retried after a minute, each fetch bounded by `discovery_timeout` (default 3s). `max_input_tokens`/`context_length` and `max_output_tokens`/`max_tokens` fill `context_window` and `max_output`. |
 | `effort_map` | rewrites levels before they reach the adapter, e.g. `{"xhigh": "high"}` for an endpoint that rejects `xhigh`; a level mapped to `""` sends no effort |

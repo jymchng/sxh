@@ -401,11 +401,18 @@ func itoaApp(n int) string {
 // (Ctrl+B is tmux's prefix).
 func (m *Model) promoteShell(key string) tea.Cmd {
 	call := m.runningShellCall()
+	child := ""
 	if call == "" {
-		m.toasts.Show("No shell command is running in the foreground", m.now, 2*time.Second)
+		child = m.foregroundChild()
+	}
+	if call == "" && child == "" {
+		m.toasts.Show("No shell command or agent is running in the foreground", m.now, 2*time.Second)
 		return nil
 	}
-	if !m.gate(string(daemonlink.GateToolBackground)) {
+	if child != "" && !m.gate(string(daemonlink.GateAgentBackground)) {
+		return m.unavailable("Backgrounding an agent", string(daemonlink.GateAgentBackground))
+	}
+	if child == "" && !m.gate(string(daemonlink.GateToolBackground)) {
 		return m.unavailable("Backgrounding", string(daemonlink.GateToolBackground))
 	}
 	if !m.o.Role.CanSubmit() {
@@ -422,6 +429,24 @@ func (m *Model) promoteShell(key string) tea.Cmd {
 	}
 	st.ctrlBAt = time.Time{}
 	link, ctx, sid := m.o.Link, m.ctx, m.s.ID()
+	if child != "" {
+		// A foreground subagent (AGENT-02): the parent's task call
+		// returns and the parent is notified when the child finishes.
+		return async(func() func(*Model) tea.Cmd {
+			var r struct {
+				Moved bool `json:"moved"`
+			}
+			err := callInto(link, ctx, "agent.background", map[string]any{"session_id": child}, &r)
+			return func(m *Model) tea.Cmd {
+				if err != nil {
+					m.toasts.Show("could not move the agent to the background: "+rpcErrText(err), m.now, 5*time.Second)
+					return nil
+				}
+				m.toasts.Show("Agent moved to the background · ↓ to manage", m.now, 3*time.Second)
+				return nil
+			}
+		})
+	}
 	return async(func() func(*Model) tea.Cmd {
 		var p state.Process
 		err := callInto(link, ctx, "tool.background", map[string]any{"session_id": sid, "call_id": call}, &p)
@@ -434,6 +459,21 @@ func (m *Model) promoteShell(key string) tea.Cmd {
 			return nil
 		}
 	})
+}
+
+// foregroundChild returns the running foreground subagent the active turn
+// waits on ("" when none).
+func (m *Model) foregroundChild() string {
+	t := m.s.ActiveTurn()
+	if t == nil {
+		return ""
+	}
+	for _, a := range m.s.Agents().All() {
+		if a.Live() && !a.Background && a.TurnID == t.ID {
+			return a.ChildID
+		}
+	}
+	return ""
 }
 
 // runningShellCall returns the call id of the running execute_shell call

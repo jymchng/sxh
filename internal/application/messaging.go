@@ -58,6 +58,8 @@ type SendOptions struct {
 	ClientID string
 	// ViaTool marks a send from the send_message tool.
 	ViaTool bool
+	// FromTurnID is the sender's turn for a tool send ("" otherwise).
+	FromTurnID string
 
 	// notice marks a daemon-written idle notice (kind notice; counted by
 	// the loop guard like a tool send).
@@ -296,6 +298,18 @@ func (m *AgentsModule) SendMessage(ctx context.Context, o SendOptions) (*SendRes
 		return refuse(messaging.Refuse(messaging.ReasonStopped,
 			"%s was stopped by a user; it accepts agent messages again after a user sends it input, or pass wake explicitly", toID))
 	}
+	// Only a send that would wake the finished child (a resume with a
+	// second completion notice) is refused; wake: false just queues it.
+	if from != nil && o.ViaTool && (o.Wake == nil || *o.Wake) && run != nil && m.resultUnread(ctx, run, from.ID, o.FromTurnID) {
+		name := to.Name
+		if name == "" {
+			name = toID
+		}
+		return refuse(messaging.Refuse(messaging.ReasonResultPending,
+			"%s already finished (%s). Its result is in a completion notification queued for you, which starts your next turn. "+
+				"Do not message it to ask for its status or result (that would resume it and notify you again); "+
+				"end your turn to read the notification, and message it afterwards only to give it new work", name, run.Status))
+	}
 	now := msg.CreatedAt
 	// Duplicate suppression: the same text from the same sender still
 	// waiting for this recipient is answered with the first message.
@@ -397,6 +411,49 @@ func (m *AgentsModule) SendMessage(ctx context.Context, o SendOptions) (*SendRes
 	res.QueuedMessages, _ = m.msgs.PendingCountTx(ctx, m.s.db.SQL(), toID)
 	res.RecipientStatus = m.recipientStatus(ctx, toID)
 	return res, nil
+}
+
+// resultUnread reports whether a finished background run's completion
+// notification has not reached the parent model yet: the notification is
+// still a queued turn of the parent, or the parent's calling turn started
+// before the run finished (the notification is being queued). A message
+// from the parent then would resume the child for a status ping and
+// produce a second completion notice and an extra parent turn (AGENT-20,
+// side-by-side 2026-12-03 row 11.3). A send from the notification turn of
+// that child, or after it, is a real follow-up and resumes the child.
+func (m *AgentsModule) resultUnread(ctx context.Context, run *sqlite.SubagentRun, parentID, callingTurnID string) bool {
+	if run.ParentSessionID != parentID || !run.Background || run.Status == sqlite.RunRunning ||
+		run.Status == sqlite.RunInterrupted || run.StoppedBy != "" || run.CompletedAt == nil {
+		return false
+	}
+	db := m.s.db.SQL()
+	if q, err := m.s.repos.Turns.QueuedBySessionTx(ctx, db, parentID); err == nil {
+		for _, tr := range q {
+			if isNoticeOf(tr, run.ChildSessionID) {
+				return true
+			}
+		}
+	}
+	if callingTurnID == "" {
+		return false
+	}
+	tr, err := m.s.repos.Turns.GetTx(ctx, db, callingTurnID)
+	if err != nil || tr.StartedAt == nil || isNoticeOf(tr, run.ChildSessionID) {
+		return false
+	}
+	if c, err := m.s.repos.Turns.GetTx(ctx, db, run.ChildTurnID); err == nil && c.Metadata[metaSource] == SourceUser {
+		return false // a human ran the child: no notification is sent
+	}
+	return tr.StartedAt.Before(*run.CompletedAt)
+}
+
+// metaSource is the turn metadata key holding the input source.
+const metaSource = "source"
+
+// isNoticeOf reports whether tr is the completion-notification turn of
+// the given child.
+func isNoticeOf(tr *turn.Turn, childID string) bool {
+	return tr.Metadata[MetaTrigger] == "task_notification" && tr.Metadata["child_session_id"] == childID
 }
 
 // addMsgFields adds the optional fields of a message to an event payload.
@@ -754,7 +811,7 @@ func (m *AgentsModule) sendFromTool(ctx context.Context, req builtin.SendRequest
 	if !ok || cc.SessionID == "" {
 		return tools.Result{Output: "message refused: no calling session", IsError: true}, nil
 	}
-	o := SendOptions{FromSessionID: cc.SessionID, To: req.To, Text: req.Text, Wake: req.Wake, ViaTool: true,
+	o := SendOptions{FromSessionID: cc.SessionID, To: req.To, Text: req.Text, Wake: req.Wake, ViaTool: true, FromTurnID: cc.TurnID,
 		Summary: req.Summary, Kind: req.Kind, InReplyTo: req.InReplyTo, NotifyWhenIdle: req.NotifyWhenIdle}
 	if messaging.TargetKeyword(req.To) == messaging.TargetChildren {
 		return m.sendChildrenFromTool(ctx, o)

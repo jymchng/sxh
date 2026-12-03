@@ -259,6 +259,7 @@ func (c *Config) DerivePaths() {
 
 func applyEnv(c *Config) {
 	envStr("SXH_DATA_DIR", &c.DataDir)
+	envStr("SXH_SUBAGENT_EFFORT", &c.Agents.SubagentEffort)
 	envDur("SXH_SHUTDOWN_TIMEOUT", &c.ShutdownTimeout)
 	envStr("SXH_DB_PATH", &c.Database.Path)
 	envDur("SXH_DB_BUSY_TIMEOUT", &c.Database.BusyTimeout)

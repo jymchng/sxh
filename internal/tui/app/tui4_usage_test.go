@@ -303,3 +303,15 @@ func TestCompactionItemAndAutoFooter(t *testing.T) {
 	f.emit(f.eph("session.compacting", map[string]any{"session_id": "ses-1", "automatic": true, "phase": "failed", "error": "model overloaded"}))
 	f.mustContain("Auto-compaction failed: model overloaded")
 }
+
+// SESS-27: a model row priced with a configured multiplier says so.
+func TestUsageShowsPriceMultiplier(t *testing.T) {
+	f := newTUI4Fixture(t, func(l *daemonlink.FakeLink) {
+		l.Respond("session.usage", map[string]any{"session_id": "ses-1",
+			"totals": map[string]any{"input": 1000, "output": 100, "cost_micro_usd": 800, "priced": true, "requests": 1},
+			"by_model": []map[string]any{{"provider": "gw", "model": "m1", "input": 1000, "output": 100, "cost_micro_usd": 800,
+				"priced": true, "requests": 1, "cost_basis": "configured", "multiplier": 0.8}}})
+	}, "usage")
+	f.command("/usage")
+	f.mustContain("gw/m1: 1k input", "configured rates ×0.8")
+}
