@@ -1086,3 +1086,35 @@ func TestTUI5CtrlBBackgroundsForegroundAgent(t *testing.T) {
 	g.key("ctrl+b")
 	g.has("needs daemon support (agent_background)")
 }
+
+// AGENT-07 `f` in the tasks dialog: a running background child is opened
+// and brought to the foreground (agent.foreground); a foreground child is
+// only opened.
+func TestTUI5TasksFForegroundsBackgroundAgent(t *testing.T) {
+	f := tui5Fixture(t, append(append([]string(nil), tui5Features...), "agent_foreground")...)
+	f.route(router{
+		"agent.foreground": okv(map[string]any{"session_id": "ses-c1", "moved": true, "background": false, "status": "running"}),
+		"session.tree":     okv(map[string]any{"root": map[string]any{"session_id": "ses-1"}}),
+	})
+	subagents(f)
+	f.typeText("/tasks")
+	f.key("enter")
+	selected := func() string {
+		for _, l := range strings.Split(f.screen(), "\n") {
+			if strings.Contains(l, "❯") && !strings.Contains(l, "Use two Explore") {
+				return l
+			}
+		}
+		return ""
+	}
+	for i := 0; i < 4 && !strings.Contains(selected(), "Inspect long"); i++ {
+		f.key("down")
+	}
+	if !strings.Contains(selected(), "Inspect long") {
+		t.Fatalf("background child not selectable:\n%s", f.screen())
+	}
+	f.key("f")
+	if p := f.lastCall("agent.foreground"); p["session_id"] != "ses-c1" {
+		t.Fatalf("agent.foreground %+v", p)
+	}
+}
