@@ -333,6 +333,7 @@ func (m *AgentsModule) SendMessage(ctx context.Context, o SendOptions) (*SendRes
 			r := messaging.Refuse(messaging.ReasonLoopGuard,
 				"%d agent-to-agent messages followed each other without input from a user (agents.message_hop_limit=%d); "+
 					"stop messaging and finish or report to the user", hops-1, limit)
+			msg.Hops = hops
 			m.recordRefusal(ctx, msg, r)
 			m.loopGuardNotice(ctx, to, msg, hops-1)
 			return nil, r
