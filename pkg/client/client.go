@@ -21,8 +21,15 @@ import (
 
 // Options configure a client connection.
 type Options struct {
-	Token    string // bearer token (auth-enabled daemons)
-	ClientID string // stable client identity for attachments/reconnect
+	// Token is the bearer token. The HTTP and WebSocket transports always
+	// need one; the Unix socket only with auth.tokens (runtime.auth).
+	Token string
+	// TokenFile names a file to read the token from when Token is empty
+	// (DialHTTP and DialWS). When both are empty and the URL is a
+	// loopback address, DefaultTokenFile() is tried: the token the local
+	// daemon generated in <data_dir>/http.token.
+	TokenFile string
+	ClientID  string // stable client identity for attachments/reconnect
 	// MaxPendingEvents bounds, per event stream, the durable events that
 	// were received but not yet handed to the consumer. Exceeding it
 	// closes the stream with a *StreamClosedError wrapping
@@ -91,6 +98,9 @@ type Client struct {
 	pollSeq       uint64
 	ended         bool
 	orphanDropped atomic.Int64
+	// global routes frames of events.subscribe_all subscriptions (see
+	// agents.go); nil until the first SubscribeAll. Guarded by subsMu.
+	global map[uint64]*GlobalStream
 
 	closed   atomic.Bool
 	endOnce  sync.Once
@@ -141,6 +151,9 @@ func DialUnix(ctx context.Context, path string, opts Options) (*Client, error) {
 
 // DialWS connects over the WebSocket transport.
 func DialWS(ctx context.Context, rawURL string, opts Options) (*Client, error) {
+	if err := resolveToken(&opts, rawURL); err != nil {
+		return nil, err
+	}
 	h := http.Header{}
 	if opts.Token != "" {
 		h.Set("Authorization", "Bearer "+opts.Token)
@@ -154,8 +167,14 @@ func DialWS(ctx context.Context, rawURL string, opts Options) (*Client, error) {
 	if opts.ClientID != "" {
 		u += sep + "client_id=" + opts.ClientID
 	}
-	conn, _, err := dialer.DialContext(ctx, u, h)
+	conn, resp, err := dialer.DialContext(ctx, u, h)
 	if err != nil {
+		if resp != nil {
+			if rerr := refusalFrom(resp); rerr != nil {
+				err = rerr
+			}
+			_ = resp.Body.Close()
+		}
 		return nil, fmt.Errorf("client: dial ws %s: %w", rawURL, err)
 	}
 	return New(&wsWire{conn: conn}, opts), nil
@@ -164,6 +183,9 @@ func DialWS(ctx context.Context, rawURL string, opts Options) (*Client, error) {
 // DialHTTP connects over the HTTP transport (polling subscriptions).
 func DialHTTP(ctx context.Context, baseURL string, opts Options) (*Client, error) {
 	baseURL = strings.TrimSuffix(baseURL, "/")
+	if err := resolveToken(&opts, baseURL); err != nil {
+		return nil, err
+	}
 	w := &httpWire{baseURL: baseURL, opts: opts, hc: &http.Client{Timeout: 30 * time.Second}}
 	if _, err := w.post(ctx, "runtime.health", map[string]any{}); err != nil {
 		return nil, fmt.Errorf("client: dial http %s: %w", baseURL, err)
@@ -593,6 +615,9 @@ func (h *httpWire) post(ctx context.Context, method string, params any) (json.Ra
 		return nil, err
 	}
 	defer resp.Body.Close()
+	if rerr := refusalFrom(resp); rerr != nil {
+		return nil, rerr
+	}
 	var out json.RawMessage
 	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
 		return nil, err

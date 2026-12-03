@@ -271,3 +271,53 @@ func TestHistoryToMessages(t *testing.T) {
 	}
 	_ = event.AgentStarted
 }
+
+// A tool call left without a result (a turn cancelled at an approval, a
+// crash mid-tool) gets an error result once the conversation moves on, so
+// the next turn's provider request stays valid. A trailing call is left
+// alone: its turn may still be running.
+func TestHistoryHealsToolCallsWithoutResults(t *testing.T) {
+	sid, tid := "ses_h", "trn_h"
+	user, _ := conversation.NewUserMessage(sid, tid, "fix it")
+	asst, _ := conversation.NewAssistantMessage(sid, tid, "running two")
+	c1, _ := conversation.NewToolCall(sid, tid, "c1", "read_file", json.RawMessage(`{}`))
+	c2, _ := conversation.NewToolCall(sid, tid, "c2", "execute_shell", json.RawMessage(`{}`))
+	r1, _ := conversation.NewToolResult(sid, tid, "c1", json.RawMessage(`"data"`), false)
+	next, _ := conversation.NewUserMessage(sid, "trn_2", "use python3 instead")
+	c3, _ := conversation.NewToolCall(sid, "trn_2", "c3", "execute_shell", json.RawMessage(`{}`))
+	late, _ := conversation.NewToolResult(sid, tid, "c2", json.RawMessage(`"late"`), false)
+
+	results := func(m providers.Message) map[string]providers.ToolResultBlock {
+		got := map[string]providers.ToolResultBlock{}
+		for _, b := range m.Blocks {
+			if r, ok := b.(providers.ToolResultBlock); ok {
+				got[r.CallID] = r
+			}
+		}
+		return got
+	}
+
+	// c2 never got a result: it is closed before the next user message,
+	// in the same tool message as c1's result.
+	msgs := HistoryToMessages([]conversation.Item{*user, *asst, *c1, *c2, *r1, *next})
+	if len(msgs) != 4 || msgs[2].Role != providers.RoleTool || msgs[3].Role != providers.RoleUser {
+		t.Fatalf("roles: %+v", msgs)
+	}
+	got := results(msgs[2])
+	if got["c1"].IsError || got["c1"].Content != "data" || !got["c2"].IsError || got["c2"].Content != MissingResultText {
+		t.Fatalf("results: %+v", got)
+	}
+
+	// No result at all: a tool message is added; a late result for a
+	// closed call is dropped (no result without its call).
+	msgs = HistoryToMessages([]conversation.Item{*user, *asst, *c2, *next, *late})
+	if len(msgs) != 4 || msgs[2].Role != providers.RoleTool || !results(msgs[2])["c2"].IsError {
+		t.Fatalf("no result: %+v", msgs)
+	}
+
+	// A trailing call without a result is left for its running turn.
+	msgs = HistoryToMessages([]conversation.Item{*next, *c3})
+	if len(msgs) != 2 || msgs[1].Role != providers.RoleAssistant {
+		t.Fatalf("trailing: %+v", msgs)
+	}
+}

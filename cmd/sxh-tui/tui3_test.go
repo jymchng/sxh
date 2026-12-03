@@ -35,7 +35,9 @@ func TestPermissionModeFlags(t *testing.T) {
 		}
 		f := daemonlink.NewFake()
 		f.Caps = daemonlink.CapabilitiesFrom("1", []string{"session.configure"}, nil)
-		applySessionFlags(context.Background(), f, f.Caps, "ses-1", o)
+		if code := applySessionFlags(context.Background(), f, f.Caps, "ses-1", o); code != 0 {
+			t.Fatalf("%v: exit %d", c.args, code)
+		}
 		calls := f.CallsTo("session.configure")
 		got := ""
 		if len(calls) == 1 {
@@ -44,6 +46,28 @@ func TestPermissionModeFlags(t *testing.T) {
 		if got != c.want {
 			t.Fatalf("%v: permission_mode %q, want %q", c.args, got, c.want)
 		}
+		// session.configure needs a controller attachment (the daemon
+		// answers "unauthorized" otherwise): attach comes first.
+		if c.want != "" {
+			all := f.Calls()
+			if len(all) < 2 || all[0].Method != "session.attach" || all[0].Args[1] != daemonlink.RoleController {
+				t.Fatalf("%v: calls %+v, want attach as controller before configure", c.args, all)
+			}
+		}
+	}
+}
+
+// A permission mode the daemon refuses stops the launch with an error
+// instead of running in another mode than the user asked for.
+func TestRefusedPermissionModeExits(t *testing.T) {
+	o, err := parseFlags([]string{"--dangerously-skip-permissions"}, io.Discard)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := daemonlink.NewFake()
+	f.Caps = daemonlink.CapabilitiesFrom("1", nil, nil) // no session.configure
+	if code := applySessionFlags(context.Background(), f, f.Caps, "ses-1", o); code != exitError {
+		t.Fatalf("exit %d, want %d", code, exitError)
 	}
 }
 

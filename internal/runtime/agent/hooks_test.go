@@ -24,7 +24,10 @@ import (
 )
 
 // richStore is a single-session Store recording event payloads.
+// honorCtx makes CommitMessage refuse a cancelled context, as the SQLite
+// store does.
 type richStore struct {
+	honorCtx  bool
 	mu        sync.Mutex
 	items     []conversation.Item
 	durable   []recEvent
@@ -42,7 +45,10 @@ func (s *richStore) History(context.Context, string) ([]conversation.Item, error
 	return append([]conversation.Item{}, s.items...), nil
 }
 
-func (s *richStore) CommitMessage(_ context.Context, sessionID, turnID string, it *conversation.Item) error {
+func (s *richStore) CommitMessage(ctx context.Context, sessionID, turnID string, it *conversation.Item) error {
+	if s.honorCtx && ctx.Err() != nil {
+		return ctx.Err()
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	it.SessionID, it.TurnID = sessionID, turnID
@@ -505,9 +511,13 @@ func TestItemMapperFeedsHistory(t *testing.T) {
 	}
 }
 
-// Cancelling mid-response still leaves a result for every persisted call.
+// Cancelling mid-response still leaves a result for every persisted call,
+// including the call that was running when the turn was cancelled (an
+// approval answered "No, and tell sxh what to do differently" denies the
+// call and cancels the turn): the store refuses a cancelled context.
 func TestCancelledTurnKeepsHistoryWellFormed(t *testing.T) {
 	env := newP0Env(t)
+	env.store.honorCtx = true
 	f := fake.New("fake-1", fake.MultiToolCallStep{Calls: []fake.ToolCall{
 		{ID: "c1", Name: "list_directory", Args: json.RawMessage(`{}`)},
 		{ID: "c2", Name: "list_directory", Args: json.RawMessage(`{}`)},

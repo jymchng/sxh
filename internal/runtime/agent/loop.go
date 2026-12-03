@@ -337,10 +337,17 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 				l.abandonCalls(ctx, tr, uses[i:], "turn aborted: "+err.Error())
 				return fail(fmt.Errorf("agent: before tool call: %w", err))
 			}
-			output, artifact := l.boundOutput(ctx, tr.SessionID, out.Output)
+			// The call ran (or was denied): its result is recorded even when
+			// the turn is being cancelled, e.g. an approval answered "No, and
+			// tell sxh what to do differently" denies the call and cancels
+			// the turn. A tool_use without a tool_result makes every later
+			// turn of the session fail at the provider.
+			keep := context.WithoutCancel(ctx)
+			output, artifact := l.boundOutput(keep, tr.SessionID, out.Output)
 			resultItem, _ := toolResultItem(tr, use.CallID, output, out, artifact)
 			if resultItem != nil {
-				if err := l.store.CommitMessage(ctx, tr.SessionID, tr.TurnID, resultItem); err != nil {
+				if err := l.store.CommitMessage(keep, tr.SessionID, tr.TurnID, resultItem); err != nil {
+					l.abandonCalls(ctx, tr, uses[i+1:], "turn aborted: could not record an earlier result")
 					return "", fmt.Errorf("agent: persist tool result: %w", err)
 				}
 			}

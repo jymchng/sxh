@@ -12,6 +12,28 @@ structures; every payload is a versioned DTO. **(PRD normative)**
 - WebSocket: `GET /ws` text frames; server pushes notifications with
   method `event`
 
+## Transport security
+
+The Unix socket is the local transport and is always on. **HTTP and
+WebSocket are off by default** (`http.enabled`). When enabled, every
+request and every WebSocket upgrade must pass, before the protocol is
+reached:
+
+1. a `Host` check (loopback, the listen address or `http.allowed_hosts`;
+   `403`);
+2. an `Origin` check (any `Origin` not in `http.allowed_origins` is
+   refused; `403`);
+3. a bearer token, `Authorization: Bearer <token>` (`401`): a token of
+   `auth.tokens`, or, when none are configured, the token the daemon
+   generates in `<data_dir>/http.token` (mode `0600`, reused across
+   restarts);
+4. `Content-Type: application/json` on `POST /rpc` (`415`).
+
+`http.insecure_no_auth: true` disables check 3 on a loopback listener
+only. A non-loopback listener does not start without `auth.tokens`.
+Capability string: `http_auth_token`. Full description, the token file,
+browser clients and the limits: [transport security](protocol/transport.md).
+
 ## Framing
 
 Request: `{"jsonrpc":"2.0","id":<string|number|null>,"method":"...","params":{...}}`.
@@ -86,9 +108,25 @@ session resolved from the params with at least the listed role.
 | `process.stop` | — | controller (session of `process_id`) |
 | `monitor.stop` | — | controller (session of `monitor_id`) |
 | `schedule.update/delete` | — | controller (session of `schedule_id`) |
+| `session.tree/overview/messages/peers`, `agent.definitions.list` ([agents](protocol/agents.md), [messaging](protocol/messaging.md)) | — | — (reads) |
+| `events.subscribe_all/unsubscribe_all` | — | — (reads; streaming connection required) |
+| `agent.cancel` | — | controller (`session_id`, a subagent session) |
+| `session.send_message` | — | controller on `from_session_id` when given (and, when the recipient is not addressable from it, also on `to_session_id`), else on `to_session_id` |
 
-Without `auth.tokens` (default, local trust) every connection is admin
-at the transport level; attachments are still required for mutations.
+**Subagent descendants** (`hub_child_decisions`): an attachment on a session
+also counts on its `kind = subagent` descendants at any depth (forks and
+primaries end the chain), and the strongest of the client's direct and
+ancestor attachments applies. So `permission.approve/deny` and
+`interaction.answer/cancel` accept a descendant's approval or interaction from
+an approver or controller of an ancestor, with the role listed above; the
+durable decision event then carries `decided_from_session_id` (the ancestor).
+See [agents.md §3.3](protocol/agents.md#33-authorization-on-child-sessions-attachment-inheritance).
+
+Without `auth.tokens` (default, local trust) every Unix-socket
+connection is admin at the transport level; attachments are still
+required for mutations. HTTP and WebSocket connections are never
+anonymous: they carry a configured token (with its role) or the
+generated token (admin); see [transport security](protocol/transport.md).
 
 ## Methods
 
@@ -97,7 +135,8 @@ area: [workspace](protocol/workspace.md), [memory](protocol/memory.md),
 [extensions](protocol/extensions.md), [permissions](protocol/permissions.md),
 [interactions](protocol/interactions.md), [models and usage](protocol/models.md),
 [turns](protocol/turns.md), [history](protocol/history.md),
-[processes and monitors](protocol/processes.md), [schedules and goals](protocol/schedules.md).
+[processes and monitors](protocol/processes.md), [schedules and goals](protocol/schedules.md),
+[agents and hub](protocol/agents.md), [messaging](protocol/messaging.md).
 
 ### runtime
 - `runtime.auth {token}` → `{role}` — upgrade the connection role (auth-enabled daemons)
