@@ -161,9 +161,52 @@ redacted in logs/errors.
 `type` is `anthropic`, `openai` (any OpenAI-compatible endpoint through
 `base_url`) or `fake`. `default` may be omitted when the registry has one
 entry. Env overrides target the default provider: `SXH_PROVIDER_TYPE`,
-`SXH_PROVIDER_MODEL`, `SXH_PROVIDER_BASE_URL`, `SXH_PROVIDER_API_KEY_ENV`;
-`SXH_PROVIDER_DEFAULT` names it. Per-session selection:
-`session.config.provider` / `session.config.model`.
+`SXH_PROVIDER_MODEL`, `SXH_PROVIDER_BASE_URL`, `SXH_PROVIDER_API_KEY_ENV`,
+`SXH_PROVIDER_CUSTOM_HEADERS` (see below); `SXH_PROVIDER_DEFAULT` names
+it. Per-session selection: `session.config.provider` /
+`session.config.model`.
+
+The `openai` type speaks the OpenAI **Chat Completions** API
+(`POST {base_url}/chat/completions`, streamed), so it works with any
+compatible endpoint: OpenAI, LiteLLM and other gateways, OpenRouter,
+DeepSeek, vLLM, Ollama. The `anthropic` type speaks the Messages API.
+
+### Custom request headers
+
+Some endpoints want extra headers, or the key in a header other than
+`Authorization: Bearer <api_key_env>`. Three settings per provider add
+headers to every model and model-list request, in this order (later wins):
+
+| Key | Value | Use for |
+|---|---|---|
+| `headers` | `{"Name": "value"}` | values that are not secret (they live in the file) |
+| `header_env` | `{"Name": "ENV_VAR"}` | secrets: the header's value is read from `ENV_VAR` when the daemon starts; an unset variable adds no header |
+| `custom_headers_env` | `"ENV_VAR"` | an environment variable holding `Name: Value` lines, Claude Code's `ANTHROPIC_CUSTOM_HEADERS` format (you can name that variable itself) |
+
+`SXH_PROVIDER_CUSTOM_HEADERS`, in the same `Name: Value` format, gives the
+default provider headers without editing the file.
+
+- An `Authorization` header (for `anthropic`, also `x-api-key`) **replaces**
+  the key header sxh builds from `api_key_env`; it is sent once. With such
+  a header, `api_key_env` is optional.
+- `Host`, `Content-Length`, `Content-Type`, `Transfer-Encoding` and
+  `Connection` cannot be set. Names must be valid header names; values
+  must not contain line breaks. Errors are reported at start-up and never
+  repeat a value.
+- Header values are never written to the database, the log or any
+  protocol response.
+
+Example: a gateway whose key variable already holds `Bearer …`:
+
+```json
+"commandcode": {
+  "type": "openai",
+  "model": "deepseek/deepseek-v4.1-flash",
+  "base_url": "https://api.commandcode.ai/provider/v1",
+  "header_env": {"Authorization": "CMD_API_KEY"},
+  "timeout": "120s"
+}
+```
 
 ### When no provider is configured
 

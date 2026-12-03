@@ -42,6 +42,16 @@ type ProviderConfig struct {
 	// e.g. {"xhigh": "high"} for an endpoint that rejects xhigh. A level
 	// mapped to "" sends no effort.
 	EffortMap map[string]string `json:"effort_map,omitempty"`
+
+	// Headers are extra request headers with literal values (not for
+	// secrets). HeaderEnv maps a header to the environment variable that
+	// holds its value. CustomHeadersEnv names an environment variable of
+	// "Name: Value" lines, Claude Code's ANTHROPIC_CUSTOM_HEADERS format.
+	// An Authorization (or, for anthropic, x-api-key) header replaces the
+	// key header built from api_key_env. See headers.go.
+	Headers          map[string]string `json:"headers,omitempty"`
+	HeaderEnv        map[string]string `json:"header_env,omitempty"`
+	CustomHeadersEnv string            `json:"custom_headers_env,omitempty"`
 }
 
 func validateProviders(c *Config) error {
@@ -64,8 +74,11 @@ func validateProviders(c *Config) error {
 		if p.Model == "" {
 			return fmt.Errorf("config: provider %q requires a model", name)
 		}
-		if (p.Type == "openai" || p.Type == "anthropic") && p.APIKeyEnv == "" {
-			return fmt.Errorf("config: provider %q of type %s requires api_key_env", name, p.Type)
+		if (p.Type == "openai" || p.Type == "anthropic") && p.APIKeyEnv == "" && !p.hasAuthHeader() {
+			return fmt.Errorf("config: provider %q of type %s requires api_key_env or an authorization header (header_env, custom_headers_env)", name, p.Type)
+		}
+		if err := validateHeaders(name, p); err != nil {
+			return err
 		}
 		if p.ScriptPath != "" && p.Type != "fake" {
 			return fmt.Errorf("config: provider %q: script_path is only valid for type fake", name)
