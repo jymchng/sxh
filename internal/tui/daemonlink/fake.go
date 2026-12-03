@@ -37,6 +37,8 @@ type FakeLink struct {
 	SubmitFn func(sessionID, input string, o SubmitOptions) (state.Turn, error)
 	CancelFn func(sessionID, turnID string) error
 	DecideFn func(approvalID string, d Decision) (state.Approval, error)
+	// handlers answer Call by method (see Handle in fake_calls.go).
+	handlers map[string]FakeHandler
 	// CallFn answers Call (the generic RPC escape hatch); nil returns
 	// "method not found".
 	CallFn func(method string, params, result any) error
@@ -299,6 +301,9 @@ func (f *FakeLink) Configure(ctx context.Context, sessionID string, changes map[
 func (f *FakeLink) Call(ctx context.Context, method string, params, result any) error {
 	if err := f.record(method, params); err != nil {
 		return err
+	}
+	if h := f.handler(method); h != nil {
+		return answer(h, params, result)
 	}
 	if f.CallFn != nil {
 		return f.CallFn(method, params, result)

@@ -1,0 +1,20 @@
+▄▀▀▀ ▀▄ ▄▀ █     sxh v0.1.0 · sxhd v0.1.0
+ ▀▀▄   █   █▀▀▄  gpt-6-luna · gateway
+▀▀▀  ▄▀ ▀▄ ▀  ▀  ~/src/calc
+
+
+
+
+
+────────────────────────────────────────────────────────────
+  Select model
+  Applies to this session from the next turn. New sessions
+  use the daemon default.
+
+    1. gpt-6-luna ✔       gateway · 1m context · unpriced …
+  ❯ 2. claude-opus-5-5    Opus 5.5 · anthropic · 200k cont…
+    3. fake               fake · unpriced
+
+  ◉ High effort ←/→ to adjust
+
+  Enter to switch · Esc to cancel

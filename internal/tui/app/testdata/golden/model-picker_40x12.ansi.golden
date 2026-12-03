@@ -1,0 +1,12 @@
+[38;5;179m ▀▀▄   █   █▀▀▄[m  [38;5;246mgpt-6-luna · gateway[m
+[38;5;179m▀▀▀  ▄▀ ▀▄ ▀  ▀[m  [38;5;246m~/src/calc[m
+[38;5;244m────────────────────────────────────────[m
+  [38;5;179mSelect model[m
+
+    1. gpt-6-luna ✔     [38;5;246mgateway · 1m c…[m
+  [38;5;153m❯[m [38;5;153m2. claude-opus-5-5  [m[38;5;246mOpus 5.5 · ant…[m
+    3. fake             [38;5;246mfake · unpriced[m
+
+  [38;5;179m◉ High effort[m [38;5;246m←/→ to adjust[m
+
+  [38;5;246mEnter to switch · Esc to cancel[m

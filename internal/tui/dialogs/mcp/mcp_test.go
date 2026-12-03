@@ -1,0 +1,92 @@
+package mcp
+
+import (
+	"encoding/json"
+	"strings"
+	"testing"
+
+	"github.com/sxh-io/sxh/internal/tui/dialogs"
+	"github.com/sxh-io/sxh/internal/tui/keymap"
+	"github.com/sxh-io/sxh/internal/tui/term"
+	"github.com/sxh-io/sxh/internal/tui/theme"
+)
+
+func env(g *term.GlyphSet) dialogs.Env {
+	return dialogs.Env{Theme: theme.Default(), Glyphs: g, Keys: keymap.Default()}
+}
+
+func screen(d *Dialog, e dialogs.Env) string {
+	return term.StripANSI(strings.Join(d.View(e, 100, 40), "\n"))
+}
+
+// The protocol document's example decodes into the dialog's structs.
+func TestDecodeProtocolExample(t *testing.T) {
+	const doc = `{"workspace": "/abs/ws", "trusted": true, "off": false, "servers": [{
+	  "name": "test", "scope": "project", "source": "/abs/ws/.mcp.json", "plugin": "",
+	  "transport": "stdio", "summary": "./tools/mcp --stdio",
+	  "status": "connected", "enabled": true, "approval": "approved", "error": "",
+	  "server_name": "test-server", "server_version": "1.0", "instructions": "",
+	  "tools": [{"name": "echo", "tool_name": "mcp__test__echo", "title": "", "description": "Echo text", "read_only_hint": false}],
+	  "prompts": [{"name": "greet", "command": "mcp__test__greet", "description": "...", "arguments": [{"name": "who", "required": true}]}],
+	  "resources": [{"server": "test", "uri": "test://hello", "name": "hello", "mime_type": "text/plain", "mention": "@test:test://hello"}],
+	  "restarts": 0, "next_retry_at": ""}], "problems": [{"path": "/p", "message": "m"}]}`
+	var l List
+	if err := json.Unmarshal([]byte(doc), &l); err != nil {
+		t.Fatal(err)
+	}
+	s := l.Servers[0]
+	if !l.Trusted || l.Workspace != "/abs/ws" || s.Tools[0].ToolName != "mcp__test__echo" || !s.Prompts[0].Arguments[0].Required ||
+		s.Resources[0].Mention != "@test:test://hello" || l.Problems[0].Message != "m" {
+		t.Fatalf("decoded %+v", l)
+	}
+}
+
+func TestStatusWordsGlyphsAndOutcome(t *testing.T) {
+	for status, want := range map[string]string{
+		"connected": "✔", "failed": "✘", "pending_approval": "⚠", "denied": "✘", "disabled": "◯", "idle": "◯", "connecting": "◯", "weird\x1b[1m": "◯",
+	} {
+		d := New(List{Servers: []Server{{Name: "s", Scope: "user", Status: status, Enabled: true}}})
+		if s := screen(d, env(term.Unicode)); !strings.Contains(s, want+" s") || strings.Contains(s, "\x1b") {
+			t.Fatalf("%s: glyph %s missing or escape leaked:\n%s", status, want, s)
+		}
+	}
+	// The ASCII glyph set has no Unicode status marks.
+	d := New(List{Servers: []Server{{Name: "s", Scope: "user", Status: "connected"}}})
+	if s := screen(d, env(term.ASCIIGlyphs)); !strings.Contains(s, "+ s") || strings.Contains(s, "✔") {
+		t.Fatalf("ascii:\n%s", s)
+	}
+	if text, ok := Outcome(Server{Name: "a", Status: "connected", Tools: make([]Tool, 2)}); text != "a: connected · 2 tools" || !ok {
+		t.Fatalf("%q %v", text, ok)
+	}
+	if text, ok := Outcome(Server{Name: "a", Status: "failed", Error: "boom\nstack"}); text != "a: failed · boom" || ok {
+		t.Fatalf("%q %v", text, ok)
+	}
+	if !(Server{Status: "pending_approval"}).Gated() || (Server{Status: "failed"}).Gated() {
+		t.Fatal("Gated")
+	}
+}
+
+func TestDeniedServerCanStillBeApproved(t *testing.T) {
+	d := New(List{Servers: []Server{{Name: "db", Scope: "project", Status: "denied", Approval: "denied", Enabled: true}}})
+	e := env(term.Unicode)
+	d.View(e, 100, 40)
+	d.HandleAction(e, keymap.SelectAccept, "enter")
+	s := screen(d, e)
+	if !strings.Contains(s, "1. Use this MCP server") || strings.Contains(s, "Continue without") || strings.Contains(s, "Restart") {
+		t.Fatalf("denied detail:\n%s", s)
+	}
+	_, cmd := d.HandleAction(e, keymap.SelectChoose, "2")
+	if cmd == nil {
+		t.Fatal("no intent")
+	}
+	if a, ok := cmd().(Approve); !ok || !a.Approved || !a.All || a.Name != "db" {
+		t.Fatalf("intent %#v", cmd())
+	}
+	// A server that vanished from the list closes its detail.
+	d.HandleAction(e, keymap.SelectCancel, "esc")
+	d.HandleAction(e, keymap.SelectAccept, "enter")
+	d.Set(List{})
+	if s := screen(d, e); !strings.Contains(s, "MCP servers · 0 servers") {
+		t.Fatalf("stale detail:\n%s", s)
+	}
+}

@@ -1,14 +1,15 @@
 package app
 
 import (
-	"fmt"
 	"strings"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/sxh-io/sxh/internal/tui/commands"
+	"github.com/sxh-io/sxh/internal/tui/daemonlink"
 	"github.com/sxh-io/sxh/internal/tui/dialogs"
+	"github.com/sxh-io/sxh/internal/tui/dialogs/kit"
 	"github.com/sxh-io/sxh/internal/tui/state"
 )
 
@@ -36,46 +37,121 @@ func (h host) Commands() []commands.Entry { return commands.Entries(h.m.gate) }
 func (h host) NewSession() tea.Cmd        { return h.m.newSession() }
 func (h host) StatusLines() [][2]string   { return h.m.statusLines() }
 
-// statusLines is the /status report: only facts the TUI knows.
+// statusLines is the /status report from what the TUI already knows, in
+// Claude Code's Status order and wording (version, session name and id,
+// cwd, model, permission mode, features), then sxh's own daemon rows.
+// statusReport adds the facts /status fetches (roots, settings sources,
+// MCP, instruction and memory files).
 func (m *Model) statusLines() [][2]string {
+	return m.statusRows(&statusExtra{})
+}
+
+func (m *Model) statusRows(x *statusExtra) [][2]string {
 	info := m.s.Info()
-	name := info.Name
+	name := kit.Clean(info.Name)
 	if name == "" {
-		name = "(unnamed)"
+		name = "/rename to add a name"
 	}
+	version := "sxh " + m.o.Version + " (daemon " + nonEmpty(m.o.Caps.Version, "unknown") + ")"
 	rows := [][2]string{
-		{"Version", "sxh-tui " + m.o.Version},
-		{"sxhd", nonEmpty(m.o.Caps.Version, "unknown")},
-		{"Socket", m.o.Socket},
-		{"Client ID", m.o.Link.ClientID()},
-		{"Role", string(m.o.Role)},
-		{"Connection", m.s.Conn().State.String()},
-		{"", ""},
-		{"Session", name},
+		{"Version", version},
+		{"Session name", name},
 		{"Session ID", info.ID},
-		{"Status", info.Status},
-		{"Workspace", info.WorkspacePath},
+		{"cwd", info.WorkspacePath},
 	}
-	if v := m.s.Model(); v != "" {
-		p := m.s.Provider()
-		if p != "" {
-			v += " · " + p
-		}
-		rows = append(rows, [2]string{"Model", v})
+	if len(x.roots) > 0 {
+		rows = append(rows, [2]string{"Additional directories", strings.Join(x.roots, ", ")})
+	}
+	provider, model := state.EffectiveModel(m.s)
+	if provider != "" {
+		// The provider's base URL would follow (Claude Code's "Anthropic
+		// base URL" row); sxhd does not report it (CMD-05 gap).
+		rows = append(rows, [2]string{"Provider", kit.Clean(provider)})
+	}
+	rows = append(rows, [2]string{"", ""})
+	if model != "" {
+		rows = append(rows, [2]string{"Model", kit.Clean(model)})
 	}
 	if mode := m.s.PermissionMode(); mode != "" {
-		rows = append(rows, [2]string{"Permission mode", mode})
+		rows = append(rows, [2]string{"Permission mode", permissionModeName(mode)})
 	}
-	if u := m.s.Usage(); u.Known {
-		rows = append(rows, [2]string{"Tokens", fmt.Sprintf("%d in · %d out · %d calls", u.Input, u.Output, u.Calls)})
+	if len(x.sources) > 0 {
+		rows = append(rows, [2]string{"Setting sources", strings.Join(x.sources, ", ")})
 	}
-	turns := m.s.Turns()
-	rows = append(rows, [2]string{"Turns", fmt.Sprint(len(turns))})
-	if q := len(m.s.QueuedTurns()) + len(m.queue); q > 0 {
-		rows = append(rows, [2]string{"Queued", fmt.Sprint(q)})
+	rows = append(rows, statusExtraRows(x)...)
+	if f := m.unavailableFeatures(); f != "" {
+		rows = append(rows, [2]string{"Features", f})
 	}
-	rows = append(rows, [2]string{"", ""}, [2]string{"Features", strings.Join(m.o.Caps.FeatureList(), ", ")})
+	rows = append(rows, [2]string{"", ""},
+		[2]string{"Daemon", m.s.Conn().State.String() + " · " + nonEmpty(m.o.Socket, "unknown socket")},
+		[2]string{"Attached as", string(m.o.Role)})
+	if m.verbose {
+		rows = append(rows, [2]string{"Client ID", m.o.Link.ClientID()},
+			[2]string{"Capabilities", strings.Join(m.o.Caps.FeatureList(), ", ")})
+	}
 	return rows
+}
+
+// permissionModeName is Claude Code's display name of a permission mode.
+func permissionModeName(mode string) string {
+	switch mode {
+	case "default", "manual":
+		return "Default"
+	case "acceptEdits":
+		return "Accept edits"
+	case "plan":
+		return "Plan mode"
+	case "bypassPermissions":
+		return "Bypass permissions"
+	case "dontAsk":
+		return "Don't ask"
+	}
+	return kit.Clean(mode)
+}
+
+// featureNames are the daemon features whose absence a person notices,
+// in words (the Features row names the closed ones; Ctrl+O, verbose,
+// lists every capability string).
+var featureNames = []struct {
+	gate daemonlink.Gate
+	name string
+}{
+	{daemonlink.GateModelSwitch, "model switching"},
+	{daemonlink.GatePermissionModes, "permission modes"},
+	{daemonlink.GateProcesses, "background shells"},
+	{daemonlink.GateShell, "shell commands"},
+	{daemonlink.GateRewind, "checkpoints"},
+	{daemonlink.GateCompaction, "compaction"},
+	{daemonlink.GateContext, "context usage"},
+	{daemonlink.GateUsage, "usage reports"},
+	{daemonlink.GateFork, "session forks"},
+	{daemonlink.GateExport, "export"},
+	{daemonlink.GateSubAgents, "subagents"},
+	{daemonlink.GateMCP, "MCP servers"},
+	{daemonlink.GateHooks, "hooks"},
+	{daemonlink.GateSkills, "skills"},
+	{daemonlink.GatePlugins, "plugins"},
+	{daemonlink.GateInstructions, "instruction files"},
+	{daemonlink.GateMemory, "memory"},
+	{daemonlink.GateSettings, "settings files"},
+}
+
+// unavailableFeatures is Claude Code's Features sentence: what this
+// daemon cannot do, named in words; "" when everything is there.
+func (m *Model) unavailableFeatures() string {
+	var off []string
+	for _, f := range featureNames {
+		if !m.o.Caps.Gate(f.gate) {
+			off = append(off, f.name)
+		}
+	}
+	switch len(off) {
+	case 0:
+		return ""
+	case 1:
+		return off[0] + " isn't available on this daemon"
+	}
+	return strings.Join(off[:len(off)-1], ", ") + " and " + off[len(off)-1] + " aren't available on this daemon"
 }
 
 func nonEmpty(s, d string) string {

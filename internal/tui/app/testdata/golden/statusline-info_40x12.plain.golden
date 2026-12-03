@@ -1,0 +1,12 @@
+────────────────────────────────────────
+  Status line
+
+  Command:     echo hi
+  Refresh:     on session changes (300
+               ms debounce)
+  Last output: hi
+  Stored in:   ~/.config/sxh/tui.json
+               "statusLine"
+  ↓ 27 more
+
+  Esc to close
