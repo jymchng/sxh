@@ -57,9 +57,18 @@ func (o *optValue) Set(s string) error {
 	return nil
 }
 
+// listValue is a repeatable string flag (--add-dir a --add-dir b).
+type listValue []string
+
+func (l *listValue) String() string     { return strings.Join(*l, ",") }
+func (l *listValue) Set(s string) error { *l = append(*l, s); return nil }
+
 type options struct {
 	cont         bool
 	resume       optValue
+	worktree     optValue // -w [name]: a new session in a new git worktree
+	effort       string
+	addDirs      listValue
 	forkSession  bool
 	role         string
 	name         string
@@ -100,6 +109,10 @@ func parseFlags(args []string, stderr io.Writer) (*options, error) {
 	str(&o.name, "n", "name", "name for a new session")
 	str(&o.workspace, "", "workspace", "workspace directory (default: current directory)")
 	str(&o.model, "", "model", "model for the session (needs sxhd support)")
+	str(&o.effort, "", "effort", "reasoning effort for the session: low|medium|high|xhigh|max (needs sxhd support)")
+	fs.Var(&o.addDirs, "add-dir", "extra working directory for the session (repeatable; needs sxhd workspace_roots)")
+	fs.Var(&o.worktree, "w", "start a new session in a new git worktree of this repository (optional worktree name)")
+	fs.Var(&o.worktree, "worktree", "start a new session in a new git worktree of this repository (optional worktree name)")
 	str(&o.permMode, "", "permission-mode", "permission mode: default|acceptEdits|plan|dontAsk|bypassPermissions (needs sxhd support)")
 	fs.BoolVar(&o.skipPerms, "dangerously-skip-permissions", false, "start in bypassPermissions mode and allow it in the shift+tab cycle (sxhd must allow it)")
 	str(&o.socket, "", "socket", "sxhd socket path")
@@ -122,8 +135,12 @@ func parseFlags(args []string, stderr io.Writer) (*options, error) {
 		return nil, err
 	}
 	o.args = fs.Args()
-	if o.resume.set && o.resume.val == "" && len(o.args) > 0 && !o.print {
-		o.resume.val, o.args = o.args[0], o.args[1:]
+	// `-r <id>` and `-w <name>` take the next argument as their value.
+	for _, v := range []*optValue{&o.resume, &o.worktree} {
+		if !v.set || v.val != "" || len(o.args) == 0 || o.print || strings.HasPrefix(o.args[0], "-") {
+			continue
+		}
+		v.val, o.args = o.args[0], o.args[1:]
 		// `-r <id> --role observer`: flags after the id still count.
 		if err := fs.Parse(o.args); err != nil {
 			return nil, err
@@ -215,7 +232,7 @@ func run(args []string) int {
 	}
 
 	sel := selection{cont: o.cont, resume: o.resume.set, id: o.resume.val, name: o.name, workspace: workspace,
-		fork: o.forkSession, gate: caps.Gate}
+		fork: o.forkSession, worktree: o.worktree.set, worktreeName: o.worktree.val, gate: caps.Gate}
 	interactive := !tcaps.Linear && stdoutTTY
 	if interactive && isatty.IsTerminal(os.Stdin.Fd()) {
 		sel.picker = func(query string) (string, error) {
