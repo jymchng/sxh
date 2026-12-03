@@ -223,7 +223,16 @@ func (m *Model) Init() tea.Cmd {
 }
 
 // gate reports a daemon feature gate.
-func (m *Model) gate(name string) bool { return m.o.Caps.Gate(daemonlink.Gate(name)) }
+func (m *Model) gate(name string) bool {
+	if fn, ok := clientGates[name]; ok {
+		return fn(m)
+	}
+	return m.o.Caps.Gate(daemonlink.Gate(name))
+}
+
+// clientGates are gates on this client's state rather than the daemon's
+// features (for ? panel hints): "tui:mouse_capture".
+var clientGates = map[string]func(m *Model) bool{}
 
 // menuItems feeds the composer's slash menu from the command registry.
 func (m *Model) menuItems() []composer.MenuItem {

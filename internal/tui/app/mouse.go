@@ -50,7 +50,13 @@ func init() {
 		return nil
 	})
 	RegisterActionHandler(keymap.SelectionCopy, func(m *Model, _ string) tea.Cmd { return m.copySelection() })
+	// TERM-05: while sxh captures the mouse the terminal's own selection
+	// needs Shift (Option on macOS terminals); the ? panel says so.
+	clientGates[gateMouseCapture] = func(m *Model) bool { return m.o.Term.Mouse }
+	keymap.RegisterHint(keymap.Hint{Keys: "shift+drag", Text: "for native text selection", Feature: gateMouseCapture, Order: 140})
 }
+
+const gateMouseCapture = "tui:mouse_capture"
 
 func handleMouseMsg(m *Model, msg tea.Msg) tea.Cmd {
 	if c, ok := msg.(copiedMsg); ok {

@@ -11,6 +11,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
+	"github.com/sxh-io/sxh/internal/tui/dialogs"
 	"github.com/sxh-io/sxh/internal/tui/state"
 	"github.com/sxh-io/sxh/internal/tui/term"
 	"github.com/sxh-io/sxh/internal/tui/transcript"
@@ -183,4 +184,28 @@ func TestTerminalSetupCommand(t *testing.T) {
 	f.typeText("/terminal-setup")
 	f.key("enter")
 	f.mustContain("Terminal setup", "set -s extended-keys on", "(now: off)", "tmux source-file ~/.tmux.conf", "Ctrl+J")
+}
+
+// TERM-05: with mouse capture on, the ? panel says Shift+drag gives the
+// terminal's own selection; without capture it does not.
+func TestShortcutPanelShiftDragHint(t *testing.T) {
+	f := newFixtureWith(t, fixtureOpts{})
+	f.send(tea.WindowSizeMsg{Width: 120, Height: 40})
+	has := func() bool {
+		for _, e := range dialogs.ShortcutEntries(f.m.env()) {
+			if e == "shift+drag for native text selection" {
+				return true
+			}
+		}
+		return false
+	}
+	if has() {
+		t.Fatal("hint without mouse capture")
+	}
+	f.m.o.Term.Mouse = true
+	if !has() {
+		t.Fatalf("no hint with mouse capture: %v", dialogs.ShortcutEntries(f.m.env()))
+	}
+	f.key("?")
+	f.mustContain("shift+drag for native text selection")
 }
