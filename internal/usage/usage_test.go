@@ -361,3 +361,80 @@ func TestParseSince(t *testing.T) {
 		}
 	}
 }
+
+// TestPriceMultiplierAndCostBasis (SESS-27): a configured multiplier
+// scales the cost, and every per-model row says how it was priced.
+func TestPriceMultiplierAndCostBasis(t *testing.T) {
+	db := openDB(t)
+	ctx := context.Background()
+	contracted := func(_ context.Context, provider, model string) *providers.Pricing {
+		switch {
+		case provider == "gw" && model == "priced":
+			return &providers.Pricing{InputPerMTok: 2, OutputPerMTok: 10, CacheReadPerMTok: 0.5, CacheWritePerMTok: 2.5, Multiplier: 0.5}
+		case provider == "gw" && model == "list":
+			return &providers.Pricing{InputPerMTok: 1}
+		}
+		return nil
+	}
+	s := New(db.SQL(), contracted)
+	rec, err := s.RecordTx(ctx, db.SQL(), Call{SessionID: "s1", TurnID: "t1", Provider: "gw", Model: "priced",
+		InputTokens: 1000, OutputTokens: 100, CacheReadTokens: 4000, CacheWriteTokens: 200})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rec.CostMicroUSD != 2750 { // 5500 at list price, times 0.5
+		t.Fatalf("multiplied cost = %d, want 2750", rec.CostMicroUSD)
+	}
+	for _, c := range []Call{
+		{SessionID: "s1", TurnID: "t1", Iteration: 2, Provider: "gw", Model: "list", InputTokens: 10},
+		{SessionID: "s1", TurnID: "t1", Iteration: 3, Provider: "gw", Model: "mystery", InputTokens: 10},
+	} {
+		if _, err := s.RecordTx(ctx, db.SQL(), c); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// A model that was unpriced when called and is priced now: partial.
+	if _, err := New(db.SQL(), nil).RecordTx(ctx, db.SQL(), Call{SessionID: "s1", TurnID: "t1", Iteration: 4, Provider: "gw", Model: "list", InputTokens: 10}); err != nil {
+		t.Fatal(err)
+	}
+	rep, err := s.Session(ctx, "s1", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]string{}
+	for _, m := range rep.ByModel {
+		mult := ""
+		if m.Multiplier != nil {
+			mult = fmt.Sprint(*m.Multiplier)
+		}
+		got[m.Model] = m.CostBasis + "/" + mult
+		if m.CostBasis == CostUnpriced && m.CostMicroUSD != nil {
+			t.Fatalf("unpriced row carries a cost: %+v", m)
+		}
+	}
+	want := map[string]string{"priced": "configured/0.5", "list": "partial/", "mystery": "unpriced/"}
+	for k, v := range want {
+		if got[k] != v {
+			t.Fatalf("rows %v, want %v", got, want)
+		}
+	}
+	rt, err := s.Runtime(ctx, time.Time{})
+	if err != nil || len(rt.ByModel) != 3 || rt.ByModel[0].CostBasis == "" {
+		t.Fatalf("runtime rows: %+v %v", rt, err)
+	}
+}
+
+func TestPublicBaseURLHidesCredentials(t *testing.T) {
+	for _, c := range []struct{ typ, in, want string }{
+		{"openai", "", "https://api.openai.com/v1"},
+		{"anthropic", "", "https://api.anthropic.com"},
+		{"fake", "", ""},
+		{"openai", "http://localhost:4000/v1/", "http://localhost:4000/v1"},
+		{"openai", "https://user:secret@gw.example/v1?key=sk-1#x", "https://gw.example/v1"},
+		{"openai", "not a url", ""},
+	} {
+		if got := publicBaseURL(c.typ, c.in); got != c.want {
+			t.Errorf("publicBaseURL(%q, %q) = %q, want %q", c.typ, c.in, got, c.want)
+		}
+	}
+}

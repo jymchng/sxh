@@ -29,6 +29,8 @@ type ModelPricing struct {
 	OutputPerMTok     float64 `json:"output_per_mtok"`
 	CacheReadPerMTok  float64 `json:"cache_read_per_mtok"`
 	CacheWritePerMTok float64 `json:"cache_write_per_mtok"`
+	// Multiplier scales the rates (contracted prices); nil means 1.
+	Multiplier *float64 `json:"multiplier,omitempty"`
 }
 
 // Model is one entry of model.list. Zero figures are unknown.
@@ -58,6 +60,8 @@ type ModelProvider struct {
 	// rejects unlisted model names.
 	Authoritative bool      `json:"authoritative"`
 	FallbackModel *ModelRef `json:"fallback_model,omitempty"`
+	// BaseURL is the endpoint the provider adapter calls (no credentials).
+	BaseURL string `json:"base_url,omitempty"`
 }
 
 // SessionModel is a session's effective model selection.
@@ -130,6 +134,10 @@ type ModelUsage struct {
 	Provider string `json:"provider"`
 	Model    string `json:"model"`
 	UsageTotals
+	// CostBasis is "configured", "partial" or "unpriced" (SESS-27).
+	CostBasis string `json:"cost_basis"`
+	// Multiplier is the model's configured price multiplier (nil: 1).
+	Multiplier *float64 `json:"multiplier,omitempty"`
 }
 
 // TurnUsage is one turn's aggregate.

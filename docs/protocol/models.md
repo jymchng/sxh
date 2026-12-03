@@ -23,6 +23,8 @@ free. Line counts exist only for edits whose delta is derivable.
 | `usage` | `session.usage`, `runtime.usage`, `usage.recorded.session_totals` |
 | `cost` | prices from configuration; `cost_micro_usd` / `priced` fields |
 | `model_fallback` | `fallback_model` configuration and the `model.fallback` event |
+| `provider_base_url` | `model.list` `providers[].base_url` |
+| `cost_basis` | `by_model[].cost_basis` / `multiplier` in `session.usage` and `runtime.usage`; `pricing.multiplier` in `model.list` |
 
 `usage_events` (core) only says that `usage.recorded` is emitted.
 
@@ -44,7 +46,7 @@ free. Line counts exist only for edits whose delta is derivable.
   "effort_levels": ["low", "medium", "high", "xhigh", "max"],
   "providers": [
     {"name": "openai", "type": "openai", "default_model": "gpt-6-luna",
-     "authoritative": true,
+     "authoritative": true, "base_url": "https://api.openai.com/v1",
      "fallback_model": {"provider": "openai", "model": "gpt-6-mini"}}
   ],
   "models": [
@@ -72,6 +74,10 @@ free. Line counts exist only for edits whose delta is derivable.
   omitted. Discovery fills them for configured entries that leave them
   unset.
 - `default: true` marks each provider's default model.
+- `providers[].base_url`: the endpoint the adapter calls: the configured
+  `base_url`, else the adapter default (`https://api.openai.com/v1`,
+  `https://api.anthropic.com`), with user info, query and fragment
+  removed so no credential reaches a client; omitted for `fake`.
 - `providers[].authoritative`: the provider's list is complete
   (configured entries or a successful discovery). Only then does
   `session.configure` reject model names that are not listed. A
@@ -138,6 +144,13 @@ does not list `xhigh`.
 | `unpriced_requests` | requests without a price list (omitted when 0) |
 | `api_ms` | time spent in model calls (request to end of stream, successful attempt) |
 | `requests` | completed model calls that reported usage |
+
+Each `by_model[]` row also carries its **cost basis** (SESS-27):
+`cost_basis` is `configured` (every request priced from the config price
+table), `partial` (some requests were recorded while the model had no
+price) or `unpriced` (none: `cost_micro_usd` is omitted, never 0), and
+`multiplier` is the model's configured price multiplier when one applies
+(omitted when 1). The same rows appear in `runtime.usage`.
 
 - `wall_ms` is the sum of the session's own turn wall times (start to
   completion; a running turn counts up to now).
@@ -213,7 +226,7 @@ included).
 | `models[]` | `{id, display?, context_window?, max_output?, supports_effort?, supports_thinking?, thinking_mode?, pricing?, aliases?}`. Ids and aliases are unique per provider. |
 | `models[].supports_effort`, `supports_thinking` | unset: derived from the id (Claude 3.7+ and OpenAI o-series/gpt-5+ take effort) |
 | `models[].thinking_mode` | Anthropic only: `adaptive` (`thinking:{type:"adaptive"}` plus `output_config.effort`; current models) or `budget` (`thinking:{type:"enabled", budget_tokens}`; Claude 3.7 to the 4.5 generation). Unset: derived from the id. |
-| `models[].pricing` | `{input_per_mtok, output_per_mtok, cache_read_per_mtok?, cache_write_per_mtok?}` in USD per million tokens. Unset cache prices are charged at the input price. Without `pricing` the model is unpriced. |
+| `models[].pricing` | `{input_per_mtok, output_per_mtok, cache_read_per_mtok?, cache_write_per_mtok?, multiplier?}` in USD per million tokens. Unset cache prices are charged at the input price. `multiplier` (positive, default 1) scales every rate, for contracted or discounted prices; `model.list` reports it in `pricing.multiplier` and usage rows in `by_model[].multiplier`. Without `pricing` the model is unpriced. |
 | `fallback_model` | a model id or alias of this provider, or `"<provider>/<model>"`; must differ from the default model |
 | `discover_models` | list further models from `GET <base_url>/models` (openai) or `GET <base_url>/v1/models` (anthropic); cached for 10 minutes, a failed fetch is retried after a minute, each fetch bounded by `discovery_timeout` (default 3s). `max_input_tokens`/`context_length` and `max_output_tokens`/`max_tokens` fill `context_window` and `max_output`. |
 | `effort_map` | rewrites levels before they reach the adapter, e.g. `{"xhigh": "high"}` for an endpoint that rejects `xhigh`; a level mapped to `""` sends no effort |

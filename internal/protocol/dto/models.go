@@ -16,6 +16,8 @@ type ModelPricing struct {
 	OutputPerMTok     float64 `json:"output_per_mtok"`
 	CacheReadPerMTok  float64 `json:"cache_read_per_mtok"`
 	CacheWritePerMTok float64 `json:"cache_write_per_mtok"`
+	// Multiplier scales the rates above (contracted prices); omitted when 1.
+	Multiplier *float64 `json:"multiplier,omitempty"`
 }
 
 // Model is one entry of model.list. Unknown figures are omitted.
@@ -49,6 +51,10 @@ type ModelProvider struct {
 	Authoritative bool `json:"authoritative"`
 	// FallbackModel is used when the provider stays overloaded.
 	FallbackModel *ModelRef `json:"fallback_model,omitempty"`
+	// BaseURL is the endpoint the adapter calls (the configured base_url,
+	// else the adapter's default), without credentials or query; omitted
+	// for the fake provider.
+	BaseURL string `json:"base_url,omitempty"`
 }
 
 // ModelListResult is the result of model.list.
@@ -104,6 +110,14 @@ type ModelUsage struct {
 	Provider string `json:"provider"`
 	Model    string `json:"model"`
 	UsageTotals
+	// CostBasis says how the row's cost was computed (SESS-27):
+	// "configured" (every request priced from the config price table),
+	// "partial" (some requests were recorded while the model had no
+	// price) or "unpriced" (none; cost_micro_usd is then omitted).
+	CostBasis string `json:"cost_basis"`
+	// Multiplier is the configured price multiplier of the model now,
+	// omitted when none applies (1).
+	Multiplier *float64 `json:"multiplier,omitempty"`
 }
 
 // TurnUsage is one turn's aggregate.

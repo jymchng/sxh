@@ -35,7 +35,7 @@ func fakeModels(c *config.Config) {
 			SupportsEffort: boolp(true), Pricing: pricing(3, 15)},
 		{ID: "fake-think", SupportsEffort: boolp(true), SupportsThinking: boolp(true)},
 		{ID: "fake-plain"},
-		{ID: "fake-backup", Pricing: pricing(1, 5)},
+		{ID: "fake-backup", Pricing: &config.ModelPricing{InputPerMTok: 1, OutputPerMTok: 5, Multiplier: f64p(0.8)}},
 	}
 	p.FallbackModel = "fake-backup"
 	p.EffortMap = map[string]string{"xhigh": "high"}
@@ -136,6 +136,10 @@ func TestModelListFromConfig(t *testing.T) {
 		len(m.EffortLevels) != 5 {
 		t.Fatalf("sxh-fake-1 = %+v (pricing %+v)", m, m.Pricing)
 	}
+	if b, _ := l.Find("fake", "fake-backup"); b.Pricing == nil || b.Pricing.Multiplier == nil || *b.Pricing.Multiplier != 0.8 ||
+		m.Pricing.Multiplier != nil {
+		t.Fatalf("pricing multiplier: backup %+v, default %+v", b.Pricing, m.Pricing)
+	}
 	if p, _ := l.Find("fake", "fake-plain"); p.SupportsEffort || p.Priced || p.EffortLevels != nil || p.Default {
 		t.Fatalf("fake-plain = %+v", p)
 	}
@@ -228,6 +232,11 @@ func TestModelListFromDiscovery(t *testing.T) {
 	}
 	if len(gw) != 3 {
 		t.Fatalf("gw models = %+v", gw)
+	}
+	for _, p := range l.Providers {
+		if want := map[string]string{"gw": srv.URL + "/v1", "fake": ""}[p.Name]; p.BaseURL != want {
+			t.Fatalf("provider %s base_url = %q, want %q", p.Name, p.BaseURL, want)
+		}
 	}
 	// Configured first (discovery completes the unset figures), then the
 	// discovered ones by id.
