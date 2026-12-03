@@ -10,6 +10,8 @@ import (
 	"os"
 	"strconv"
 	"strings"
+
+	"github.com/sxh-io/sxh/internal/fsperm"
 )
 
 // ErrLocked reports that another process holds the lock.
@@ -25,10 +27,12 @@ type Lock struct {
 // holder's pid in the file. It returns an error wrapping ErrLocked when
 // another process (or another open of the same file) holds it.
 func Acquire(path string) (*Lock, error) {
-	f, err := os.OpenFile(path, os.O_RDWR|os.O_CREATE, 0o644)
+	f, err := os.OpenFile(path, os.O_RDWR|os.O_CREATE, fsperm.FileMode)
 	if err != nil {
 		return nil, fmt.Errorf("lockfile: open %s: %w", path, err)
 	}
+	// A lock file of an older daemon was 0644.
+	_ = fsperm.TightenFile(path)
 	if err := lockFile(f); err != nil {
 		_ = f.Close()
 		if errors.Is(err, ErrLocked) {
