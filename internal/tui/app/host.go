@@ -71,7 +71,7 @@ func (m *Model) statusLines() [][2]string {
 	}
 	turns := m.s.Turns()
 	rows = append(rows, [2]string{"Turns", fmt.Sprint(len(turns))})
-	if q := len(m.s.QueuedTurns()) + len(m.queue); q > 0 {
+	if q := m.queuedCount(); q > 0 {
 		rows = append(rows, [2]string{"Queued", fmt.Sprint(q)})
 	}
 	rows = append(rows, [2]string{"", ""}, [2]string{"Features", strings.Join(m.o.Caps.FeatureList(), ", ")})

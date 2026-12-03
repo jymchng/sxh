@@ -81,6 +81,10 @@ func (p *Printer) Sync(s *state.Session) {
 		p.printed[it.ID] = true
 		switch it.Type {
 		case state.ItemUser:
+			if tr := s.Turn(it.TurnID); tr != nil && !tr.FromUser() {
+				p.line("notice:", firstLine(it.Text()))
+				break
+			}
 			p.line("you:", it.Text())
 		case state.ItemAssistant:
 			if t := strings.TrimSpace(it.Text()); t != "" {

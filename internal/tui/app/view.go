@@ -253,21 +253,27 @@ func (m *Model) liveArea(w int, paneOpen bool) []string {
 		out = append(out, m.promptBlock(w, t, "")...)
 		out = append(out, "")
 	}
-	for _, t := range m.s.QueuedTurns() {
+	for _, t := range m.s.QueuedUserTurns() { // never the daemon's own notices
 		queued = append(queued, t.Input)
 	}
 	queued = append(queued, m.queue...)
 	if len(queued) > 0 {
+		// A selected queued prompt (queue.go) carries the pointer and the
+		// selection colour; the others lose their pointer meanwhile.
+		sel := m.queueSelIndex()
 		for i, q := range queued {
-			glyph := m.g.Prompt + " "
-			if i > 0 {
+			glyph, tok := m.g.Prompt+" ", theme.Subtle
+			if i > 0 || sel >= 0 {
 				glyph = "  "
 			}
+			if i == sel {
+				glyph, tok = m.g.Prompt+" ", theme.Suggestion
+			}
 			for j, l := range term.WrapIndent(term.Sanitize(firstLines(q, 2), term.Prose), w, glyph, "  ") {
-				if j > 0 || i > 0 {
+				if j > 0 || glyph == "  " {
 					l = "  " + strings.TrimPrefix(l, "  ")
 				}
-				out = append(out, m.th.Render(theme.Subtle, l))
+				out = append(out, m.th.Render(tok, l))
 			}
 		}
 		out = append(out, m.th.Render(theme.Subtle, "  "+m.g.Gutter+"  Queued"+m.queuedHint()))

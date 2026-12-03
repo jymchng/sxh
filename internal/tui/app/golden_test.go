@@ -55,6 +55,14 @@ var scenarios = []scenario{
 		f.typeText("also add a docstring")
 		f.key("enter")
 	}},
+	// One prompt of the user and one notice the daemon queued itself (a
+	// finished background subagent): only the prompt is a queued message.
+	{name: "queued-notice", role: daemonlink.RoleApprover, setup: func(f *fixture) {
+		runningTurn(f)
+		f.typeText("also add a docstring")
+		f.key("enter")
+		queuedNotice(f, "q-notice", 1)
+	}},
 	{name: "permission", role: daemonlink.RoleApprover, setup: func(f *fixture) {
 		runningTurn(f)
 		call := f.ev("message.created", map[string]any{"item_id": "it-5", "turn_id": "turn-1", "type": state.ItemToolCall})

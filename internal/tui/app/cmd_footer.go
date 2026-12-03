@@ -16,7 +16,7 @@ import (
 // Footer focus, the agent panel and the ← entry to the hub (BG-02,
 // AGENT-06, KEY rows for footer focus, HUB-01/14).
 //
-// ↓ on an empty composer focuses the footer: the agents panel when
+// ↓ on the last row of the composer (outside history) focuses the footer: the agents panel when
 // agents run, else the tasks pill. ←/→ move between pills, ↑ goes back,
 // Enter opens (the tasks pane, a child's transcript), x stops. Any other
 // key returns to the composer and acts there.
@@ -124,18 +124,23 @@ func (m *Model) focus() *hub.Focus { return foot(m).focus }
 
 // footerIntercept sees composer keys first.
 func (m *Model) footerIntercept(msg tea.KeyPressMsg) (composer.Result, bool) {
-	if !m.comp.Empty() || m.comp.MenuOpen() {
+	if m.comp.MenuOpen() {
 		return composer.Result{}, false
 	}
 	switch msg.Keystroke() {
 	case "down":
-		if _, _, browsing := m.comp.HistoryPosition(); browsing {
+		// Down past the last row of the draft, outside history, whatever
+		// the draft holds (Claude Code; composer-keys.md row D4).
+		if m.comp.Browsing() || m.comp.Searching() || !m.comp.OnLastRow() {
 			return composer.Result{}, false
 		}
 		if m.focusFooter() {
 			return composer.Result{Handled: true}, true
 		}
 	case "left":
+		if !m.comp.Empty() {
+			return composer.Result{}, false
+		}
 		return m.leftPressed(), true
 	}
 	return composer.Result{}, false
