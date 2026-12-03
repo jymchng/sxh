@@ -197,6 +197,9 @@ func applySettingsFlags(ctx context.Context, link daemonlink.Link, caps daemonli
 // deleting need the admin role).
 func discardSession(ctx context.Context, link daemonlink.Link, sid string) {
 	ctx = context.WithoutCancel(ctx)
+	if _, err := link.Attach(ctx, sid, daemonlink.RoleAdmin); err != nil {
+		return
+	}
 	if err := link.Call(ctx, "session.archive", map[string]any{"session_id": sid}, nil); err == nil {
 		_ = link.Call(ctx, "session.delete", map[string]any{"session_id": sid}, nil)
 	}

@@ -127,8 +127,16 @@ func TestApplySettingsFlags(t *testing.T) {
 	if code := applySettingsFlags(context.Background(), h, f.Caps, "ses-1", o, &stderr); code != exitError || !strings.Contains(stderr.String(), `--profile "review", --setting-sources: `) {
 		t.Fatalf("refused: exit %d %q", code, stderr.String())
 	}
-	if n := len(h.CallsTo("session.archive")); n != 1 {
-		t.Fatalf("the new session was not discarded: %d archive calls", n)
+	h.SetError(nil)
+	h.Respond("session.archive", map[string]any{})
+	h.Respond("session.delete", map[string]any{})
+	stderr.Reset()
+	// The fake has no session.configure: "method not found".
+	if code := applySettingsFlags(context.Background(), h, f.Caps, "ses-1", o, &stderr); code != exitError || !strings.Contains(stderr.String(), "sxh profile list") {
+		t.Fatalf("unknown profile: exit %d %q", code, stderr.String())
+	}
+	if n, d := len(h.CallsTo("session.archive")), len(h.CallsTo("session.delete")); n != 1 || d != 1 {
+		t.Fatalf("the new session was not discarded: %d archive, %d delete calls", n, d)
 	}
 	resumed, _ := parseFlags([]string{"--resume", "ses-1", "--profile", "review"}, &bytes.Buffer{})
 	if code := applySettingsFlags(context.Background(), h, f.Caps, "ses-1", resumed, &stderr); code != exitError || len(h.CallsTo("session.archive")) != 1 {
