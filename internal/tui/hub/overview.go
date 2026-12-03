@@ -1,0 +1,245 @@
+// Package hub is sxh-tui's agent hub (HUB-*, design §2.4.9) and the
+// conversation surfaces for subagents and background work that share its
+// data: the agent panel under the footer, the footer pills, and the
+// transcript rows of the task, send_message and notice items.
+//
+// The hub screen is a dialogs.Dialog with Placement Screen. Like every
+// dialog it never calls the daemon: it returns intents (the *Intent
+// messages below) that the app turns into RPCs, and the app feeds the
+// results back with the Set* methods. Its data is session.overview (BE-E2)
+// polled while visible, or session.list plus permission.list on daemons
+// without the overview; there is no global event feed in the SDK yet, so
+// the hub always polls and says so.
+//
+// Dependencies: state, dialogs (the Dialog contract), transcript and
+// statusline (renderer and segment registration), keymap and the leaf
+// packages. Never daemonlink.
+package hub
+
+import (
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/sxh-io/sxh/internal/tui/state"
+)
+
+// Overview statuses (session.overview "status").
+const (
+	StatusNeedsInput  = "needs_input"
+	StatusRunning     = "running"
+	StatusQueued      = "queued"
+	StatusFailed      = "failed"
+	StatusInterrupted = "interrupted"
+	StatusIdle        = "idle"
+	StatusArchived    = "archived"
+	StatusStarting    = "starting" // client-side: dispatched, first poll not back yet
+)
+
+// Entry is one session.overview entry.
+type Entry struct {
+	SessionID            string            `json:"session_id"`
+	Name                 string            `json:"name"`
+	WorkspacePath        string            `json:"workspace_path"`
+	Kind                 string            `json:"kind"`
+	ParentSessionID      string            `json:"parent_session_id"`
+	RootSessionID        string            `json:"root_session_id"`
+	Depth                int               `json:"depth"`
+	SessionStatus        string            `json:"session_status"`
+	Status               string            `json:"status"`
+	TurnID               string            `json:"turn_id"`
+	TurnStatus           string            `json:"turn_status"`
+	Activity             string            `json:"activity"`
+	PendingApprovals     int               `json:"pending_approvals"`
+	PendingInteractions  int               `json:"pending_interactions"`
+	NeedsInput           bool              `json:"needs_input"`
+	QueuedTurns          int               `json:"queued_turns"`
+	QueuedMessages       int               `json:"queued_messages"`
+	Children             int               `json:"children"`
+	ChildrenRunning      int               `json:"children_running"`
+	ChildrenNeedingInput int               `json:"children_needing_input"`
+	Description          string            `json:"description"`
+	SubagentType         string            `json:"subagent_type"`
+	Usage                *state.TokenUsage `json:"usage,omitempty"`
+	SubtreeUsage         *state.TokenUsage `json:"subtree_usage,omitempty"`
+	LastActivityAt       time.Time         `json:"last_activity_at"`
+	CreatedAt            time.Time         `json:"created_at"`
+	UpdatedAt            time.Time         `json:"updated_at"`
+	ForkedFrom           string            `json:"forked_from_turn_id,omitempty"`
+	// WaitSince is when the session started waiting (needs-you age); the
+	// app fills it from the oldest pending approval when known.
+	WaitSince time.Time `json:"-"`
+	// WaitDetail names what is waiting ("approve execute_shell: ls").
+	WaitDetail string `json:"-"`
+}
+
+// Title is the row title: the name, else the description, else the id.
+func (e *Entry) Title() string {
+	switch {
+	case strings.TrimSpace(e.Name) != "":
+		return e.Name
+	case e.Description != "":
+		return e.Description
+	}
+	return e.SessionID
+}
+
+// Group is a hub section (HUB-03).
+type Group int
+
+const (
+	GroupNeedsYou Group = iota
+	GroupRunning
+	GroupFailed
+	GroupIdle
+)
+
+func (g Group) String() string {
+	switch g {
+	case GroupNeedsYou:
+		return "Needs you"
+	case GroupRunning:
+		return "Running"
+	case GroupFailed:
+		return "Failed"
+	}
+	return "Idle"
+}
+
+// groupOf derives a row's group from the overview status and whether this
+// client has seen a failure (HUB-03: failed or interrupted sessions not
+// yet seen need you).
+func groupOf(e *Entry, seen bool) Group {
+	switch {
+	case e.NeedsInput || e.Status == StatusNeedsInput || e.ChildrenNeedingInput > 0:
+		return GroupNeedsYou
+	case e.Status == StatusRunning || e.Status == StatusQueued || e.Status == StatusStarting:
+		return GroupRunning
+	case e.Status == StatusFailed && !seen, e.Status == StatusInterrupted && !seen:
+		return GroupNeedsYou
+	case e.Status == StatusFailed:
+		return GroupFailed
+	}
+	return GroupIdle
+}
+
+// reasonChip is the `Needs you` chip (HUB-03): approval ×N, question,
+// failed, interrupted.
+func reasonChip(e *Entry) string {
+	switch {
+	case e.PendingApprovals > 0:
+		return "approval ×" + itoa(e.PendingApprovals)
+	case e.PendingInteractions > 0:
+		return "question"
+	case e.ChildrenNeedingInput > 0:
+		return "approval ×" + itoa(e.ChildrenNeedingInput) + " from a subagent"
+	case e.Status == StatusFailed:
+		return "failed"
+	case e.Status == StatusInterrupted:
+		return "interrupted"
+	}
+	return ""
+}
+
+// sortGroup orders rows inside a group with a key that does not change
+// while the user looks (HUB-03): oldest wait first, creation time,
+// newest failure, last activity.
+func sortGroup(g Group, rows []*Entry) {
+	sort.SliceStable(rows, func(i, j int) bool {
+		a, b := rows[i], rows[j]
+		switch g {
+		case GroupNeedsYou:
+			wa, wb := waitStart(a), waitStart(b)
+			if !wa.Equal(wb) {
+				return wa.Before(wb)
+			}
+		case GroupRunning:
+			if !a.CreatedAt.Equal(b.CreatedAt) {
+				return a.CreatedAt.Before(b.CreatedAt)
+			}
+		case GroupFailed:
+			if !a.UpdatedAt.Equal(b.UpdatedAt) {
+				return a.UpdatedAt.After(b.UpdatedAt)
+			}
+		default:
+			la, lb := lastActive(a), lastActive(b)
+			if !la.Equal(lb) {
+				return la.After(lb)
+			}
+		}
+		return a.SessionID < b.SessionID
+	})
+}
+
+func waitStart(e *Entry) time.Time {
+	if !e.WaitSince.IsZero() {
+		return e.WaitSince
+	}
+	return lastActive(e)
+}
+
+func lastActive(e *Entry) time.Time {
+	if !e.LastActivityAt.IsZero() {
+		return e.LastActivityAt
+	}
+	if !e.UpdatedAt.IsZero() {
+		return e.UpdatedAt
+	}
+	return e.CreatedAt
+}
+
+// FromSessions builds coarse entries from session.list (daemons without
+// session.overview): running when a turn is current, idle otherwise; the
+// pending approvals of permission.list mark needs-you rows.
+func FromSessions(list []state.SessionInfo, pending []state.Approval) []Entry {
+	waiting := map[string][]state.Approval{}
+	for _, a := range pending {
+		if a.State == "" || a.State == state.ApprovalPending {
+			waiting[a.SessionID] = append(waiting[a.SessionID], a)
+		}
+	}
+	var out []Entry
+	for _, s := range list {
+		if strings.EqualFold(s.Status, "ARCHIVED") {
+			continue
+		}
+		e := Entry{SessionID: s.ID, Name: s.Name, WorkspacePath: s.WorkspacePath, SessionStatus: s.Status,
+			Status: StatusIdle, TurnID: s.CurrentTurnID, CreatedAt: s.CreatedAt, UpdatedAt: s.UpdatedAt, LastActivityAt: s.UpdatedAt}
+		if s.CurrentTurnID != "" {
+			e.Status, e.Activity = StatusRunning, "running"
+		}
+		if strings.EqualFold(s.Status, "FAILED") {
+			e.Status = StatusFailed
+		}
+		if ws := waiting[s.ID]; len(ws) > 0 {
+			e.Status, e.NeedsInput, e.PendingApprovals = StatusNeedsInput, true, len(ws)
+			sort.Slice(ws, func(i, j int) bool { return ws[i].CreatedAt.Before(ws[j].CreatedAt) })
+			e.WaitSince = ws[0].CreatedAt
+			e.Activity = "waiting for approval: " + ws[0].Tool
+		}
+		out = append(out, e)
+	}
+	return out
+}
+
+func itoa(n int) string {
+	if n == 0 {
+		return "0"
+	}
+	neg := n < 0
+	if neg {
+		n = -n
+	}
+	var b [20]byte
+	i := len(b)
+	for n > 0 {
+		i--
+		b[i] = byte('0' + n%10)
+		n /= 10
+	}
+	if neg {
+		i--
+		b[i] = '-'
+	}
+	return string(b[i:])
+}

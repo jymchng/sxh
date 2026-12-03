@@ -18,8 +18,6 @@ func init() {
 		{Name: "branch", Aliases: []string{"fork"}, Description: "Fork this session into a new one", Gate: "fork"},
 		{Name: "export", ArgHint: "[file]", Description: "Export the conversation", Gate: "export"},
 		{Name: "copy", Description: "Copy the last reply to the clipboard", Requires: "coming soon"},
-		{Name: "tasks", Aliases: []string{"bashes"}, Description: "Show background tasks", Gate: "processes"},
-		{Name: "agents", Description: "Show sub-agents", Gate: "subagents"},
 		{Name: "diff", Description: "Show uncommitted changes", Gate: "workspace_git"},
 		{Name: "memory", Description: "Edit memory files", Gate: "memory"},
 		{Name: "mcp", Description: "Manage MCP servers", Gate: "mcp"},

@@ -15,7 +15,10 @@
 //     statusline.RegisterSegment;
 //   - feature wiring without core edits: RegisterSetupHook,
 //     RegisterUpdateHook, RegisterKeyHook, RegisterSubmitHook,
-//     RegisterLiveRows, RegisterStatusValue (hooks.go).
+//     RegisterLiveRows, RegisterStatusValue, RegisterAttachHook,
+//     RegisterDeadlineHook, RegisterFrameHook, RegisterChangeHook,
+//     RegisterBelowFooter (hooks.go); full-screen dialogs use
+//     dialogs.Screen placement.
 package app
 
 import (
@@ -61,6 +64,8 @@ type Options struct {
 	Title bool
 	// Ctx bounds RPCs (cancelled on exit).
 	Ctx context.Context
+	// Hub opens the agent hub as the first screen (sxh-tui agents).
+	Hub bool
 	// Inbox forwards external messages (signals) into the program.
 	Inbox <-chan tea.Msg
 
@@ -193,7 +198,7 @@ func (m *Model) Exit() ExitInfo {
 
 // Init implements tea.Model.
 func (m *Model) Init() tea.Cmd {
-	return tea.Batch(append(m.initCmds, m.arm())...)
+	return tea.Batch(append(m.initCmds, m.arm(), m.runAttachHooks())...)
 }
 
 // gate reports a daemon feature gate.
