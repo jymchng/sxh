@@ -182,7 +182,11 @@ func (m *Module) skillContext(ctx context.Context, info agent.TurnInfo) (string,
 // denial to every client.
 func (m *Module) preToolUse(ctx context.Context, call *agent.ToolCallInfo) (*tools.Result, error) {
 	snap := m.sessionView(ctx, call.SessionID)
-	if snap == nil || snap.off || len(hooks.Select(snap.hooks, hooks.PreToolUse, call.Name)) == 0 {
+	if snap == nil || snap.off {
+		return nil, nil
+	}
+	shell := monitorShellHooks(snap.hooks, call)
+	if len(shell) == 0 && len(hooks.Select(snap.hooks, hooks.PreToolUse, call.Name)) == 0 {
 		return nil, nil
 	}
 	res := m.run(ctx, snap, hookRun{log: call.SessionID, turnID: call.TurnID, tool: call.Name, callID: call.CallID},
@@ -192,6 +196,22 @@ func (m *Module) preToolUse(ctx context.Context, call *agent.ToolCallInfo) (*too
 		})
 	if ctx.Err() != nil {
 		return nil, ctx.Err()
+	}
+	if !res.Blocked && len(shell) > 0 {
+		// BG-15: a Monitor command is a shell command, so the shell's
+		// PreToolUse hooks run for it too, as in Claude Code (where a
+		// "Bash" matcher fires for Monitor with tool_name Bash). Hooks
+		// that also match "monitor" already ran above.
+		only := *snap
+		only.hooks = shell
+		res = m.run(ctx, &only, hookRun{log: call.SessionID, turnID: call.TurnID, tool: call.Name, callID: call.CallID},
+			hooks.PreToolUse, shellToolName, call.WorkspacePath, hooks.Payload{
+				SessionID: call.SessionID, TurnID: call.TurnID,
+				ToolName: shellToolName, ToolInput: call.Input, ToolUseID: call.CallID,
+			})
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
 	}
 	if res.Blocked {
 		return &tools.Result{
@@ -285,6 +305,11 @@ func (m *Module) onTurnStart(ctx context.Context, t application.TurnStart) (appl
 	first := !m.started[t.SessionID]
 	m.started[t.SessionID] = true
 	m.mu.Unlock()
+	if first {
+		// Plugin monitors start with the session (BG-20), off the session
+		// actor (starting one commits records and spawns a process).
+		go m.armPluginMonitors(context.WithoutCancel(ctx), t.SessionID, snap, "")
+	}
 	parent, agentType, isSubagent := "", "", false
 	if first {
 		parent, agentType, isSubagent = m.subagentOf(ctx, t.SessionID)
@@ -320,7 +345,12 @@ func (m *Module) onTurnStart(ctx context.Context, t application.TurnStart) (appl
 		extra = append(extra, res.Context...)
 	}
 
-	if t.Source == application.SourceUser {
+	// BG-21: as in Claude Code, UserPromptSubmit also fires for every
+	// automatic input that reaches the model as a prompt (a monitor event
+	// or end, a process-exit or agent-completion notice, a scheduled
+	// prompt, a peer message), once per input; "source" tells it from a
+	// typed prompt.
+	{
 		d := m.userPromptSubmit(ctx, snap, t)
 		if d.Block {
 			return d, nil
@@ -350,7 +380,7 @@ func (m *Module) userPromptSubmit(ctx context.Context, snap *snapshot, t applica
 		return application.TurnStartDecision{}
 	}
 	res := m.runner.Dispatch(ctx, snap.hooks, hooks.UserPromptSubmit, "", t.WorkspacePath, hooks.Payload{
-		SessionID: t.SessionID, TurnID: t.TurnID, Prompt: t.Input,
+		SessionID: t.SessionID, TurnID: t.TurnID, Prompt: t.Input, Source: promptSource(t),
 	}, func(o hooks.Outcome) { m.record(t.SessionID, t.TurnID, "", "", o) })
 	if res.Blocked {
 		return application.TurnStartDecision{Block: true, Reason: res.Reason}
@@ -658,4 +688,39 @@ func (m *Module) configChanged(ctx context.Context, sessionID, source, file stri
 	}
 	m.run(ctx, snap, hookRun{log: sessionID, cannotBlock: "ConfigChange hooks cannot block in sxh (the change is already applied)"},
 		hooks.ConfigChange, source, snap.workspace, hooks.Payload{SessionID: sessionID, Source: source, FilePath: file})
+}
+
+// monitorShellHooks returns the PreToolUse hooks of the shell tool that
+// a command-based monitor call must also run: those matching
+// execute_shell and not already matching the monitor tool.
+func monitorShellHooks(list []hooks.Hook, call *agent.ToolCallInfo) []hooks.Hook {
+	if call.Name != "monitor" {
+		return nil
+	}
+	var in struct {
+		Command string `json:"command"`
+	}
+	if json.Unmarshal(call.Input, &in) != nil || strings.TrimSpace(in.Command) == "" {
+		return nil
+	}
+	var out []hooks.Hook
+	for _, h := range list {
+		if h.Event == hooks.PreToolUse && hooks.Match(h.Matcher, shellToolName) && !hooks.Match(h.Matcher, call.Name) {
+			out = append(out, h)
+		}
+	}
+	return out
+}
+
+// promptSource is the UserPromptSubmit "source" of a turn: empty for a
+// typed prompt, otherwise the input's trigger (monitor_event,
+// monitor_ended, process_exit, schedule, …) or its source.
+func promptSource(t application.TurnStart) string {
+	if t.Source == application.SourceUser || t.Source == "" {
+		return ""
+	}
+	if tr := t.Meta["trigger"]; tr != "" {
+		return tr
+	}
+	return t.Source
 }

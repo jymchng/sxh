@@ -477,7 +477,7 @@ func TestCursorOnInputRowWithHint(t *testing.T) {
 	h := New(Options{CanSubmit: true})
 	h.SetOverview(entries(), "", t0, false)
 	for _, hint := range []string{"", "cannot archive the session you are attached to"} {
-		h.Toast(hint)
+		h.Toast(hint, t0)
 		lines := h.View(e, 80, 24)
 		_, y, ok := h.Cursor(e, 80, 24)
 		if !ok || !strings.Contains(lines[y], "start a task") {

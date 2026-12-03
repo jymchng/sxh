@@ -243,20 +243,18 @@ func (m *Model) pollHub() tea.Cmd {
 						need++
 					}
 					status[e.SessionID] = e.Status
-					// A turn that ended since the last poll (never on the
-					// first one): `← N done` (HUB-14).
+					// A turn that ended well since the last poll (never on
+					// the first one): `← N done` (HUB-14; Claude Code
+					// counts succeeded sessions only).
 					if prev, ok := fs.status[e.SessionID]; ok && (prev == hub.StatusRunning || prev == hub.StatusQueued) &&
-						(e.Status == hub.StatusIdle || e.Status == hub.StatusFailed || e.Status == hub.StatusInterrupted) {
+						e.Status == hub.StatusIdle {
 						done++
 					}
 				}
-				if fs.status != nil && done > 0 {
-					if !m.now.Before(fs.doneUntil) {
-						fs.done = 0
-					}
-					fs.done += done
-					fs.doneUntil = m.now.Add(doneFor)
+				if fs.status == nil {
+					done = 0
 				}
+				fs.noteOverview(need, done, m.now, m.reducedMotion())
 				fs.status = status
 				fs.needYou, fs.others = need, others
 			}
@@ -325,7 +323,7 @@ func (m *Model) hubIntent(msg tea.Msg) tea.Cmd {
 				if h := m.hub(); h != nil {
 					if err != nil {
 						h.TreeFailed(id, rpcErrText(err))
-						h.Toast("could not read the subagents: " + rpcErrText(err))
+						h.Toast("could not read the subagents: "+rpcErrText(err), m.now)
 					} else {
 						h.SetTree(id, res.Root)
 					}
@@ -341,9 +339,9 @@ func (m *Model) hubIntent(msg tea.Msg) tea.Cmd {
 			return func(m *Model) tea.Cmd {
 				if h := m.hub(); h != nil {
 					if err != nil {
-						h.Toast("rename failed: " + rpcErrText(err))
+						h.Toast("rename failed: "+rpcErrText(err), m.now)
 					} else {
-						h.Toast("renamed")
+						h.Toast("renamed", m.now)
 					}
 				}
 				hubUI(m).pollAt = m.now
@@ -353,7 +351,7 @@ func (m *Model) hubIntent(msg tea.Msg) tea.Cmd {
 	case hub.ArchiveManyIntent:
 		if !m.gate(string(daemonlink.GateArchive)) {
 			if h != nil {
-				h.Toast("archiving needs daemon support (session.archive)")
+				h.Toast("archiving needs daemon support (session.archive)", m.now)
 			}
 			return nil
 		}
@@ -377,9 +375,9 @@ func (m *Model) hubIntent(msg tea.Msg) tea.Cmd {
 			return func(m *Model) tea.Cmd {
 				if h := m.hub(); h != nil {
 					if failed > 0 {
-						h.Toast("archived " + itoaApp(len(ids)-failed) + " of " + itoaApp(len(ids)) + " in " + label + ": " + rpcErrText(last))
+						h.Toast("archived "+itoaApp(len(ids)-failed)+" of "+itoaApp(len(ids))+" in "+label+": "+rpcErrText(last), m.now)
 					} else {
-						h.Toast("archived " + itoaApp(len(ids)) + " in " + label + " · they stay in sxh-daemon and can be restored")
+						h.Toast("archived "+itoaApp(len(ids))+" in "+label+" · they stay in sxh-daemon and can be restored", m.now)
 					}
 				}
 				hubUI(m).pollAt = m.now
@@ -489,7 +487,7 @@ func (m *Model) hubIntent(msg tea.Msg) tea.Cmd {
 				if h != nil {
 					h.Dispatched(info.ID, name, m.now)
 					if shellExit != nil {
-						h.Toast("! " + r.Text + " exited " + strconv.Itoa(*shellExit))
+						h.Toast("! "+r.Text+" exited "+strconv.Itoa(*shellExit), m.now)
 					}
 				}
 				if r.Attach {
@@ -561,7 +559,7 @@ func (m *Model) hubIntent(msg tea.Msg) tea.Cmd {
 	case hub.StopIntent:
 		if !m.o.Role.CanSubmit() {
 			if h != nil {
-				h.Toast("stopping needs a controller role")
+				h.Toast("stopping needs a controller role", m.now)
 			}
 			return nil
 		}
@@ -572,11 +570,11 @@ func (m *Model) hubIntent(msg tea.Msg) tea.Cmd {
 			return func(m *Model) tea.Cmd {
 				if h := m.hub(); h != nil {
 					if err != nil {
-						h.Toast("stop failed: " + rpcErrText(err))
+						h.Toast("stop failed: "+rpcErrText(err), m.now)
 					} else if r.SessionID == m.s.ID() {
-						h.Toast("stopped")
+						h.Toast("stopped", m.now)
 					} else {
-						h.Toast("stopped · x again to archive")
+						h.Stopped(r.SessionID, m.now)
 					}
 				}
 				hubUI(m).pollAt = m.now
@@ -586,13 +584,13 @@ func (m *Model) hubIntent(msg tea.Msg) tea.Cmd {
 	case hub.ArchiveIntent:
 		if !m.gate(string(daemonlink.GateArchive)) {
 			if h != nil {
-				h.Toast("archiving needs daemon support (session.archive)")
+				h.Toast("archiving needs daemon support (session.archive)", m.now)
 			}
 			return nil
 		}
 		if r.SessionID == m.s.ID() {
 			if h != nil {
-				h.Toast("cannot archive the session you are attached to")
+				h.Toast("cannot archive the session you are attached to", m.now)
 			}
 			return nil
 		}
@@ -603,9 +601,9 @@ func (m *Model) hubIntent(msg tea.Msg) tea.Cmd {
 			return func(m *Model) tea.Cmd {
 				if h := m.hub(); h != nil {
 					if err != nil {
-						h.Toast("archive failed: " + rpcErrText(err))
+						h.Toast("archive failed: "+rpcErrText(err), m.now)
 					} else {
-						h.Toast("archived · it stays in sxh-daemon and can be restored")
+						h.Toast("archived · it stays in sxh-daemon and can be restored", m.now)
 					}
 				}
 				hubUI(m).pollAt = m.now
@@ -653,7 +651,7 @@ func (m *Model) hubIntent(msg tea.Msg) tea.Cmd {
 	case hub.ForkIntent:
 		if !m.gate(string(daemonlink.GateFork)) {
 			if h != nil {
-				h.Toast("forking needs daemon support (fork)")
+				h.Toast("forking needs daemon support (fork)", m.now)
 			}
 			return nil
 		}
@@ -665,10 +663,10 @@ func (m *Model) hubIntent(msg tea.Msg) tea.Cmd {
 			return func(m *Model) tea.Cmd {
 				if h := m.hub(); h != nil {
 					if err != nil {
-						h.Toast("fork failed: " + rpcErrText(err))
+						h.Toast("fork failed: "+rpcErrText(err), m.now)
 					} else {
 						h.Dispatched(res.ID, res.Name, m.now)
-						h.Toast("forked · send a prompt to start")
+						h.Toast("forked · send a prompt to start", m.now)
 					}
 				}
 				hubUI(m).pollAt = m.now
@@ -976,7 +974,7 @@ func (m *Model) switchTo(id string, after func(m *Model) tea.Cmd) tea.Cmd {
 			if err != nil {
 				msg := "could not open the session: " + rpcErrText(err)
 				if h := m.hub(); h != nil {
-					h.Toast(msg)
+					h.Toast(msg, m.now)
 				} else {
 					m.toasts.Show(msg, m.now, 5*time.Second)
 				}

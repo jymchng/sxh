@@ -100,6 +100,9 @@ type Module struct {
 	// loadMu serializes snapshot rebuilds per daemon (they touch the
 	// pool registration).
 	loadMu sync.Mutex
+
+	// monitors are the plugin monitors armed per session (BG-20).
+	monitors pluginMonitors
 }
 
 // New creates the module (one instance per daemon run).

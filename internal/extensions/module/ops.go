@@ -238,6 +238,7 @@ func (m *Module) CommandsRender(ctx context.Context, sessionID, name, arguments 
 		}
 	case e.skill != nil:
 		out.ShellExpansion = extensions.HasShellExpansion(e.skill.Body)
+		m.armPluginMonitors(ctx, sessionID, snap, e.skill.Name) // BG-20: on-skill-invoke
 		out.Effort, out.Agent = m.effortOf(*e.skill), e.skill.Agent
 		if e.skill.Fork && runShell {
 			// A forked skill is run by skills.run, which renders it.
@@ -401,6 +402,7 @@ func (m *Module) Reload(ctx context.Context, sessionID string) (dto.ExtReloadRes
 	snap := m.viewFor(ctx, sess.ID, sess.WorkspacePath, sess.Config, true)
 	if !snap.off {
 		m.notifyWorkspace(ctx, sess.WorkspacePath, "reload")
+		m.armPluginMonitors(ctx, sess.ID, snap, "") // BG-20: re-arm on reload
 	}
 	return dto.ExtReloadResult{ExtState: stateOf(snap), Counts: countsOf(snap), Problems: problemsOf(snap.problems)}, nil
 }

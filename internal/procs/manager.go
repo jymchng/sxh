@@ -66,6 +66,12 @@ type Config struct {
 	// WaitDelay bounds the wait for output pipes after the process
 	// leader exited while descendants keep them open (default 2s).
 	WaitDelay time.Duration
+	// IdleReapAfter stops a managed process that wrote no output for
+	// this long (0 = never; see reap.go).
+	IdleReapAfter time.Duration
+	// WSAllowPrivate lets WebSocket monitors connect to private,
+	// loopback and link-local addresses (default false; see ws.go).
+	WSAllowPrivate bool
 	// Shell, when set, decides how a command of a session runs when its
 	// spec carries no Argv: the argument vector (the user's shell with
 	// its snapshot) and environment entries placed before the spec's
@@ -174,11 +180,13 @@ func NewManager(cfg Config, deps Deps) (*Manager, error) {
 	if deps.Logger == nil {
 		deps.Logger = slog.Default()
 	}
-	return &Manager{
+	m := &Manager{
 		cfg: cfg.withDefaults(), deps: deps, log: deps.Logger,
 		quit: make(chan struct{}),
 		live: map[string]*proc{}, fg: map[string]*proc{}, monitors: map[string]*monitorRT{},
-	}, nil
+	}
+	m.startReaper()
+	return m, nil
 }
 
 // proc is the runtime of one child process.
@@ -198,6 +206,8 @@ type proc struct {
 	nextSub       int
 	exitSubs      []func(rec Process)
 	fg            *fgState
+	virt          *virtualRun   // set for a source without a child process (WebSocket monitor)
+	lastOutput    time.Time     // start, then the last output write (idle reaping)
 	done          chan struct{} // closed after the exit was recorded
 	groupGone     chan struct{} // set by the first Stop; closed when the group is gone
 }
@@ -371,6 +381,7 @@ func (m *Manager) spawn(spec StartSpec, fg *fgState, record bool, pre func(p *pr
 	p.rec.PGID = cmd.Process.Pid // Setpgid: the child leads its own group
 	p.rec.StartTicks, _ = execution.ProcessStartTicks(p.rec.PID)
 	p.rec.StartedAt = time.Now().UTC()
+	p.lastOutput = time.Now()
 	m.live[id] = p
 	m.wg.Add(1)
 	m.mu.Unlock()
@@ -402,6 +413,7 @@ func (w procWriter) Write(b []byte) (int, error) {
 	p := w.p
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	p.lastOutput = time.Now()
 	off, err := p.log.write(b)
 	if err != nil {
 		// Keep draining: a full disk must not block the child forever.
@@ -492,21 +504,29 @@ func (p *proc) subscribeLocked(onLine func(string), onExit func(Process)) (cance
 func (m *Manager) wait(p *proc) {
 	defer m.wg.Done()
 	waitErr := p.cmd.Wait()
+	code, sig := exitInfo(p.cmd, waitErr)
+	m.finish(p, code, sig, "")
+}
 
+// finish records the end of a process (a child that was reaped, or a
+// virtual source that returned): the line buffer is flushed, the record
+// and durable process.exited committed, and the subscribers told.
+// detail qualifies an end nobody asked for (a virtual source's reason).
+func (m *Manager) finish(p *proc, code int, sig, detail string) {
 	p.mu.Lock()
 	if len(p.lineBuf) > 0 {
 		p.dispatchLineLocked(p.lineBuf)
 		p.lineBuf = nil
 	}
 	p.exited = true
-	code, sig := exitInfo(p.cmd, waitErr)
 	now := time.Now().UTC()
 	p.rec.ExitCode, p.rec.Signal, p.rec.EndedAt = &code, sig, &now
 	p.rec.OutputBytes = p.log.end()
+	p.rec.LogTruncated = p.log.dropped()
 	if p.stopRequested {
 		p.rec.Status, p.rec.Detail = StatusKilled, p.stopDetail
 	} else {
-		p.rec.Status = StatusExited
+		p.rec.Status, p.rec.Detail = StatusExited, detail
 	}
 	managed := p.managed
 	rec := p.rec
@@ -538,6 +558,9 @@ func (m *Manager) wait(p *proc) {
 		"process_id": rec.ID, "session_id": rec.SessionID, "exit_code": code,
 		"reason": string(rec.Status), "duration_ms": now.Sub(rec.StartedAt).Milliseconds(),
 		"output_bytes": rec.OutputBytes,
+	}
+	if rec.LogTruncated {
+		payload["log_truncated"] = true
 	}
 	if sig != "" {
 		payload["signal"] = sig
@@ -622,6 +645,7 @@ func (m *Manager) Get(ctx context.Context, id string) (*Process, error) {
 		managed, rec := p.managed, p.rec
 		if !p.exited {
 			rec.OutputBytes = p.log.end()
+			rec.LogTruncated = p.log.dropped()
 		}
 		p.mu.Unlock()
 		if managed {
@@ -629,7 +653,11 @@ func (m *Manager) Get(ctx context.Context, id string) (*Process, error) {
 		}
 		return nil, ErrNotFound
 	}
-	return m.deps.Store.GetProcess(ctx, id)
+	rec, err := m.deps.Store.GetProcess(ctx, id)
+	if err == nil {
+		rec.LogTruncated = readBase(rec.LogPath) > 0
+	}
+	return rec, err
 }
 
 // List lists the processes of a session (every session when sessionID is
@@ -641,10 +669,12 @@ func (m *Manager) List(ctx context.Context, sessionID string) ([]*Process, error
 	}
 	for _, rec := range list {
 		if rec.Status != StatusRunning {
+			rec.LogTruncated = readBase(rec.LogPath) > 0
 			continue
 		}
 		if p := m.liveProc(rec.ID); p != nil {
 			rec.OutputBytes = p.log.end()
+			rec.LogTruncated = p.log.dropped()
 		}
 	}
 	return list, nil
@@ -757,7 +787,11 @@ func (m *Manager) Stop(ctx context.Context, id, signal, detail string) (*Process
 		gone = make(chan struct{})
 		p.groupGone = gone
 	}
+	virt := p.virt
 	p.mu.Unlock()
+	if virt != nil {
+		virt.cancel() // no process group: the source ends when cancelled
+	}
 
 	_ = execution.SignalGroup(pgid, sig)
 	if first {
@@ -895,7 +929,9 @@ func (m *Manager) notifyExit(rec Process) {
 	case err != nil || rec.OutputBytes == 0:
 		b.WriteString("It produced no output.")
 	default:
-		if tail.Offset > 0 {
+		if rec.LogTruncated {
+			fmt.Fprintf(&b, "Last output lines (%d bytes in total; the log was capped (processes.log_cap_bytes), so the oldest output was dropped; read what is kept with process_output):\n", rec.OutputBytes)
+		} else if tail.Offset > 0 {
 			fmt.Fprintf(&b, "Last output lines (%d bytes in total; read all of it with process_output):\n", rec.OutputBytes)
 		} else {
 			b.WriteString("Output:\n")
@@ -1065,6 +1101,19 @@ func (m *Manager) Close(ctx context.Context) error {
 
 	for _, mon := range mons {
 		mon.shutdown(!m.cfg.LeaveOnShutdown)
+	}
+	// Virtual sources (WebSocket monitors) live in the daemon: they end
+	// with it whatever the shutdown policy.
+	for _, p := range procs {
+		p.mu.Lock()
+		virt := p.virt
+		if virt != nil && !p.exited && !p.stopRequested && !m.cfg.LeaveOnShutdown {
+			p.stopRequested, p.stopDetail = true, ReasonDaemonShutdown
+		}
+		p.mu.Unlock()
+		if virt != nil {
+			virt.cancel()
+		}
 	}
 	if m.cfg.LeaveOnShutdown {
 		// Foreground runs belong to tool calls that end with the daemon;

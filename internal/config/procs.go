@@ -33,6 +33,11 @@ type Processes struct {
 	// ExitTailLines is the number of output lines in an exit notice
 	// (default 20).
 	ExitTailLines int `json:"exit_tail_lines"`
+	// IdleReapAfter stops a background process that wrote no output for
+	// this long (0, the default, = never: sxh does not reap idle
+	// processes unless asked to). A reap is logged, recorded in the
+	// process detail and held as a notice for the agent (BG-08).
+	IdleReapAfter Duration `json:"idle_reap_after"`
 }
 
 // Monitors configures monitors.
@@ -42,6 +47,9 @@ type Monitors struct {
 	BatchWindow     Duration `json:"batch_window"`     // default 1s
 	MaxLines        int      `json:"max_lines"`        // lines per event, default 200
 	MaxPerSession   int      `json:"max_per_session"`  // active monitors, default 16
+	// WSAllowPrivate lets WebSocket monitors connect to private,
+	// loopback and link-local addresses (default false: refused).
+	WSAllowPrivate bool `json:"ws_allow_private"`
 }
 
 // Schedules configures scheduled and loop turns.
@@ -87,6 +95,7 @@ func validateProcsArea(c *Config) error {
 	for name, d := range map[string]Duration{
 		"processes.stop_grace":            c.Processes.StopGrace,
 		"processes.auto_background_after": c.Processes.AutoBackgroundAfter,
+		"processes.idle_reap_after":       c.Processes.IdleReapAfter,
 		"monitors.default_deadline":       c.Monitors.DefaultDeadline,
 		"monitors.max_deadline":           c.Monitors.MaxDeadline,
 		"monitors.batch_window":           c.Monitors.BatchWindow,

@@ -29,6 +29,8 @@ var Features = []string{
 	// (hook.stop_overridden past the cap). permission_request_hook:
 	// PermissionRequest hooks answer permission prompts.
 	"stop_hook_continue", "permission_request_hook",
+	// plugin_monitors: monitors/monitors.json (BG-20).
+	"plugin_monitors",
 }
 
 func init() {

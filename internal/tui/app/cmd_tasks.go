@@ -267,8 +267,26 @@ func (m *Model) stopTask(r dialogs.TaskStopIntent) tea.Cmd {
 			return m.unavailable("stopping agents", string(daemonlink.GateAgentCancel))
 		}
 		method, params["session_id"] = "agent.cancel", r.ID
+	case dialogs.TaskScheduled:
+		method, params["schedule_id"] = "schedule.delete", r.ID
+	case dialogs.TaskGoal:
+		method, params["session_id"] = "session.goal.clear", m.s.ID()
 	default:
 		return nil
+	}
+	if r.Kind == dialogs.TaskScheduled || r.Kind == dialogs.TaskGoal {
+		// Confirmed in the dialog; the transcript says "Goal cleared:
+		// <condition>" when goal.cleared arrives (BG-27).
+		link, ctx := m.o.Link, m.ctx
+		return async(func() func(*Model) tea.Cmd {
+			err := link.Call(ctx, method, params, nil)
+			return func(m *Model) tea.Cmd {
+				if err != nil {
+					m.toasts.Show("stop failed: "+rpcErrText(err), m.now, 5*time.Second)
+				}
+				return nil
+			}
+		})
 	}
 	m.s.Background().NoteUserStop(r.ID)
 	link, ctx := m.o.Link, m.ctx

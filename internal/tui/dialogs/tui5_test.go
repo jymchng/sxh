@@ -46,7 +46,7 @@ func TestTasksPaneSizesAndKeys(t *testing.T) {
 	}
 	d := NewTasks()
 	out := plain(d.View(e, 80, 24))
-	for _, want := range []string{"3 background tasks", "Shells", "npm run dev", "Monitors", "CI status", "Agents", "Review the diff", "Earlier in this session (1)"} {
+	for _, want := range []string{"5 background tasks", "Shells", "npm run dev", "Monitors", "CI status", "Background agents", "Review the diff", "Scheduled", "Earlier in this session (1)"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("missing %q:\n%s", want, out)
 		}

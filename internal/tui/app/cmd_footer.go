@@ -6,6 +6,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/sxh-io/sxh/internal/tui/anim"
 	"github.com/sxh-io/sxh/internal/tui/composer"
 	"github.com/sxh-io/sxh/internal/tui/dialogs"
 	"github.com/sxh-io/sxh/internal/tui/hub"
@@ -37,15 +38,52 @@ type footState struct {
 	// until showUntil when there are some.
 	needYou, others int
 	showUntil       time.Time
-	// done counts the other sessions that finished a turn since doneFrom
-	// (`← N done` until doneUntil); status is each one's last hub status.
+	// done is how many other sessions finished a turn successfully at
+	// the last overview that had any (`← N done` until doneUntil, while
+	// none needs the user); status is each one's last hub status.
 	done      int
 	doneUntil time.Time
 	status    map[string]string
+	// cue colours the need-you count until cueUntil: "awaiting" (the
+	// count changed) or "done" (a session finished); dim otherwise.
+	// needKnown is false until the first overview.
+	cue       string
+	cueUntil  time.Time
+	needKnown bool
 }
 
-// doneFor is how long `← N done` shows after completions (HUB-14).
-const doneFor = 10 * time.Second
+// cueFor is how long `← N done` and the coloured need-you count show:
+// Claude Code's footer hint (hee, 2.5 s; agents-panel-live.md §7).
+const cueFor = 2500 * time.Millisecond
+
+// reducedMotion reports the motion setting is not full (Claude Code's
+// prefersReducedMotion: no footer cues).
+func (m *Model) reducedMotion() bool { return m.o.Motion != anim.MotionFull }
+
+// noteOverview updates the footer cues from an overview: need sessions
+// wait for the user and succeeded finished a turn since the last one
+// (Claude Code's $G). Nothing is cued on the first overview or with
+// reduced motion.
+func (st *footState) noteOverview(need, succeeded int, now time.Time, reduced bool) {
+	needChanged := st.needKnown && need != st.needYou
+	st.needKnown = true
+	if need == 0 && succeeded > 0 && !reduced {
+		st.cue, st.cueUntil = "", time.Time{}
+		st.done, st.doneUntil = succeeded, now.Add(cueFor)
+		return
+	}
+	if need == 0 || (!needChanged && succeeded == 0) || reduced {
+		return
+	}
+	if !needChanged && st.cue == "awaiting" && now.Before(st.cueUntil) {
+		return
+	}
+	st.done, st.doneUntil = 0, time.Time{}
+	st.cue, st.cueUntil = "done", now.Add(cueFor)
+	if needChanged {
+		st.cue = "awaiting"
+	}
+}
 
 func foot(m *Model) *footState { return feature[footState](m, "tui5.footer") }
 
@@ -76,8 +114,14 @@ func init() {
 		return ""
 	})
 	RegisterStatusValue(hub.ValDone, func(m *Model) string {
-		if st := foot(m); st.done > 0 && m.now.Before(st.doneUntil) {
+		if st := foot(m); st.done > 0 && st.needYou == 0 && m.now.Before(st.doneUntil) {
 			return strconv.Itoa(st.done)
+		}
+		return ""
+	})
+	RegisterStatusValue(hub.ValNeedCue, func(m *Model) string {
+		if st := foot(m); st.needYou > 0 && m.now.Before(st.cueUntil) {
+			return st.cue
 		}
 		return ""
 	})
@@ -131,7 +175,7 @@ func init() {
 		}
 		st := foot(m)
 		next := hub.NextLinger(m.panelSession(), m.now) // a finished row leaves
-		for _, t := range []time.Time{st.showUntil, st.doneUntil} {
+		for _, t := range []time.Time{st.showUntil, st.doneUntil, st.cueUntil} {
 			if m.now.Before(t) && (next.IsZero() || t.Before(next)) {
 				next = t
 			}

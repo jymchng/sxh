@@ -16,7 +16,7 @@ import (
 // Schedules and wake-ups (docs/protocol/schedules.md).
 func init() {
 	RegisterRoutes("schedule", scheduleRoutes)
-	RegisterFeatures("schedules", "schedule_wakeup", "schedule_tools")
+	RegisterFeatures("schedules", "schedule_wakeup", "cron_tools")
 }
 
 func schedSvc(s *Server) (*scheduler.Service, *jsonrpc.Error) {

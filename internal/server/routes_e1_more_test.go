@@ -462,28 +462,28 @@ func TestE1RestartNeverStartsATurn(t *testing.T) {
 }
 
 // BG-22: the model creates, lists and cancels recurring schedules of its
-// own session (schedule_create, schedule_list, schedule_delete); another
-// session's schedule is unknown to it.
+// own session (cron_create, cron_list, cron_delete); another session's
+// schedule is unknown to it.
 func TestE1RecurringScheduleTools(t *testing.T) {
 	e := startE1(t, nil)
 	ctx := context.Background()
 	e.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{{
 		Name: "create", Match: "^every five minutes",
 		Steps: []fake.ScriptStep{
-			{ToolCalls: []fake.ToolCall{toolCall("c1", "schedule_create", map[string]any{"cron": "*/5 * * * *", "prompt": "check the build"})}},
-			{ToolCalls: []fake.ToolCall{toolCall("c2", "schedule_create", map[string]any{"cron": "* * * * *", "interval_seconds": 60, "prompt": "x"})}},
-			{ToolCalls: []fake.ToolCall{toolCall("c3", "schedule_list", map[string]any{})}},
+			{ToolCalls: []fake.ToolCall{toolCall("c1", "cron_create", map[string]any{"cron": "*/5 * * * *", "prompt": "check the build"})}},
+			{ToolCalls: []fake.ToolCall{toolCall("c2", "cron_create", map[string]any{"cron": "* * *", "prompt": "x"})}},
+			{ToolCalls: []fake.ToolCall{toolCall("c3", "cron_list", map[string]any{})}},
 			{Text: []string{"scheduled"}},
 		},
 	}}})
 	e.submit("every five minutes check the build")
 	list, err := e.c.ScheduleList(ctx, e.sid, false)
 	if err != nil || len(list) != 1 || list[0].Cron != "*/5 * * * *" || list[0].CreatedBy != "agent" || list[0].Kind != "recurring" || list[0].ExpiresAt == nil {
-		t.Fatalf("schedules after schedule_create: %+v %v", list, err)
+		t.Fatalf("schedules after cron_create: %+v %v", list, err)
 	}
 	id := list[0].ID
-	if got := e.lastRequest(); !strings.Contains(got, "Scheduled "+id) || !strings.Contains(got, "exactly one of cron and interval_seconds") ||
-		!strings.Contains(got, id+"  cron */5 * * * *  active") {
+	if got := e.lastRequest(); !strings.Contains(got, "Scheduled recurring job "+id+" (Every 5 minutes)") ||
+		!strings.Contains(got, "Invalid cron expression '* * *'") || !strings.Contains(got, id+" — Every 5 minutes (recurring)") {
 		t.Fatalf("tool results:\n%s", got)
 	}
 
@@ -495,13 +495,13 @@ func TestE1RecurringScheduleTools(t *testing.T) {
 	e.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{{
 		Name: "delete", Match: "^stop it",
 		Steps: []fake.ScriptStep{
-			{ToolCalls: []fake.ToolCall{toolCall("d1", "schedule_delete", map[string]any{"schedule_id": foreign.ID})}},
-			{ToolCalls: []fake.ToolCall{toolCall("d2", "schedule_delete", map[string]any{"schedule_id": id})}},
+			{ToolCalls: []fake.ToolCall{toolCall("d1", "cron_delete", map[string]any{"id": foreign.ID})}},
+			{ToolCalls: []fake.ToolCall{toolCall("d2", "cron_delete", map[string]any{"id": id})}},
 			{Text: []string{"stopped"}},
 		},
 	}}})
 	e.submit("stop it")
-	if got := e.lastRequest(); !strings.Contains(got, "Cancelled "+id) || !strings.Contains(got, `No schedule "`+foreign.ID+`" in this session.`) {
+	if got := e.lastRequest(); !strings.Contains(got, "Cancelled job "+id+".") || !strings.Contains(got, "No scheduled job with id '"+foreign.ID+"'") {
 		t.Fatalf("delete results:\n%s", got)
 	}
 	if _, err := e.c.ScheduleGet(ctx, id); rpcCode(err) != -32001 {

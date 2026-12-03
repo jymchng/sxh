@@ -74,6 +74,8 @@ func (m *ProcsModule) Init(s *Services) error {
 		MonitorDefaultDeadline: c.Monitors.DefaultDeadline.D(),
 		MonitorMaxDeadline:     c.Monitors.MaxDeadline.D(),
 		ExitTailLines:          c.Processes.ExitTailLines,
+		IdleReapAfter:          c.Processes.IdleReapAfter.D(),
+		WSAllowPrivate:         c.Monitors.WSAllowPrivate,
 		Shell:                  s.shellArgvFor, // the user's shell, snapshot and session env (shell.go)
 	}, procs.Deps{
 		Store: procStore{s},

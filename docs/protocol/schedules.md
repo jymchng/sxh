@@ -10,7 +10,7 @@ Feature strings (`runtime.capabilities.features`):
 |---|---|
 | `schedules` | `schedule.*` methods and events (recurring and one-shot turns) |
 | `schedule_wakeup` | the `schedule_wakeup` agent tool (self-paced loop) |
-| `schedule_tools` | the `schedule_create`, `schedule_list` and `schedule_delete` agent tools |
+| `cron_tools` | the `cron_create`, `cron_list` and `cron_delete` agent tools |
 | `goals` | `session.goal.*` methods and `goal.*` events |
 | `goal_pause` | a goal blocked on the user pauses (`paused*` fields, `goal.paused`, `goal.resumed`) |
 
@@ -117,27 +117,41 @@ has running **background subagents** the call is refused (`IsError`,
 child's completion notification starts the next turn by itself, so a
 wake-up to check on them only adds turns.
 
-### Agent tools `schedule_create`, `schedule_list`, `schedule_delete`
+### Agent tools `cron_create`, `cron_list`, `cron_delete` (BG-22)
 
-Claude Code's CronCreate, CronList and CronDelete (BG-22), scoped to the
-calling session:
+Claude Code's CronCreate, CronList and CronDelete over the same
+schedules, for the calling session only (a subagent's calls act on the
+subagent's own session). These are the only recurring-schedule agent
+tools; the description tells the model never to use them to wait for
+subagents it started. Feature string: `cron_tools`.
 
-- `schedule_create {prompt, cron? | interval_seconds?, run_now?}` (effects:
-  agent) creates a recurring schedule (`created_by: "agent"`), as `/loop`
-  does: exactly one of a 5-field cron expression and `interval_seconds`
-  (at least `schedules.min_interval`). It expires after
-  `schedules.default_expiry` (30 days). The result is `Scheduled <id>
-  (<timing>, next run <time>, expires <time>).`, data `{schedule_id,
-  next_run_at, expires_at}`.
-- `schedule_list {}` (effects: read) lists the session's live schedules,
-  one line each: id, timing, active or paused, next run, creator, run
-  count and prompt; data `{schedules: [...]}`.
-- `schedule_delete {schedule_id}` (effects: agent) deletes one of the
-  session's schedules (its own, a `/loop` job or a wake-up): `Cancelled
-  <id>` and durable `schedule.deleted`. A schedule of another session is
-  answered as unknown (`No schedule "<id>" in this session.`, `IsError`).
+- `cron_create {cron: string, prompt: string, recurring?: bool = true}`
+  (effects: agent). `cron` is a 5-field expression in the daemon's local
+  time zone. A recurring job fires on every match until deleted or
+  expired (`schedules.default_expiry`, 30 days); `recurring: false`
+  fires once at the next match (`max_runs: 1`) and then ends. Result:
+  `Scheduled recurring job <id> (<when>). Next run: <time>. Kept by
+  sxh-daemon (...). Auto-expires after 30 days. Use cron_delete to
+  cancel sooner.` or `Scheduled one-shot task <id> (...) ... It will fire
+  once then auto-delete.`; data `{id, cron, human_schedule, recurring,
+  durable: true, next_run_at?, expires_at?}`. Errors use Claude Code's
+  words: `Invalid cron expression '<c>'. Expected 5 fields: M H DoM Mon
+  DoW.`, `Cron expression '<c>' does not match any calendar date in the
+  next year.`, `Too many scheduled jobs (max N). Cancel one first.`
+- `cron_list {}` (effects: read) lists the session's live schedules
+  (cron jobs, `/loop` intervals and wake-ups): `<id> — <when>
+  (recurring|one-shot), next run <time>: <prompt>` per line, or `No
+  scheduled jobs.`; data `{jobs: [{id, human_schedule, recurring, prompt,
+  enabled, next_run_at?}]}`.
+- `cron_delete {id}` (effects: agent) deletes one of the session's
+  schedules: `Cancelled job <id>.`, or `No scheduled job with id '<id>'`.
 
-Feature string: `schedule_tools`.
+`<when>` is Claude Code's wording (`Every minute`, `Every 5 minutes`,
+`Every hour at :15`, `Every day at 9:00 AM`, `Weekdays at 9:00 AM`,
+`Every Monday at 9:00 AM`; other expressions as written). The TUI shows
+the calls as `CronCreate(<cron>: <prompt>)` with `⎿ Scheduled <id>
+(<when>, next run <time>)`, `CronList` and `CronDelete(<id>)` with
+`⎿ Cancelled <id>`.
 
 ## Goals
 

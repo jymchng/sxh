@@ -26,6 +26,7 @@ const (
 	ValForAgents = "tui5.foragents" // "1" while `← for agents` shows
 	ValAgents    = "tui5.agents"    // running agents of the panel's session ("" = the viewed session's)
 	ValDone      = "tui5.done"      // other sessions that just finished (HUB-14: `← N done`)
+	ValNeedCue   = "tui5.needcue"   // "awaiting" or "done" while the need-you count is coloured (HUB-14)
 )
 
 // Pills.
@@ -86,7 +87,7 @@ func agentsSegment(c statusline.Ctx) (string, string) {
 	case n > 0:
 		txt := left + plural(n, "agent")
 		if needYou > 0 {
-			txt += " · " + c.Theme.Render(theme.Warning, capped(needYou)+" need you")
+			txt += " · " + needCount(c, needYou) + " need you"
 		}
 		if done > 0 {
 			txt += " · " + c.Theme.Render(theme.Success, capped(done)+" done")
@@ -102,17 +103,27 @@ func agentsSegment(c statusline.Ctx) (string, string) {
 		}
 		return pill(c, txt, focused), detail
 	case needYou > 0:
-		txt := c.Theme.Render(theme.Warning, left+capped(needYou)+" need you")
-		if done > 0 {
-			txt += c.Theme.Render(theme.Subtle, " · ") + c.Theme.Render(theme.Success, capped(done)+" done")
-		}
-		return txt, ""
+		// Claude Code: the count is coloured for 2.5 s when it changes
+		// (warning) or a session finishes (success), then dim.
+		return c.Theme.Render(theme.Subtle, left) + needCount(c, needYou) + c.Theme.Render(theme.Subtle, " need you"), ""
 	case done > 0:
-		return c.Theme.Render(theme.Success, left+capped(done)+" done"), ""
+		return c.Theme.Render(theme.Subtle, left) + c.Theme.Render(theme.Success, capped(done)) + c.Theme.Render(theme.Subtle, " done"), ""
 	case c.Val(ValForAgents) == "1" && c.ComposerEmpty:
 		return c.Theme.Render(theme.Subtle, left+"for agents"), ""
 	}
 	return "", ""
+}
+
+// needCount is the need-you count in its cue colour (dim when none).
+func needCount(c statusline.Ctx, n int) string {
+	tok := theme.Subtle
+	switch c.Val(ValNeedCue) {
+	case "awaiting":
+		tok = theme.Warning
+	case "done":
+		tok = theme.Success
+	}
+	return c.Theme.Render(tok, capped(n))
 }
 
 // capped writes n, or 99+ above 99 (`← 99+ need you`).

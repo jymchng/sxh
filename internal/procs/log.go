@@ -79,6 +79,13 @@ func (l *ringLog) end() int64 {
 	return l.base + l.size
 }
 
+// dropped reports whether older output was dropped (the cap was hit).
+func (l *ringLog) dropped() bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.base > 0
+}
+
 // resetLocked empties the file and moves the base to newBase.
 func (l *ringLog) resetLocked(newBase int64) error {
 	if err := l.f.Truncate(0); err != nil {

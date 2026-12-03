@@ -133,6 +133,11 @@ func (s *Service) Check(ctx context.Context, req tools.CheckRequest) (bool, stri
 		p.Input = append(json.RawMessage(nil), req.Input...)
 	}
 	detail := promptDetail(p.ID, q, v)
+	if req.Operation == "monitor" && isShellTool(q.Effects) {
+		// A Monitor command is authorized as a shell command but titled
+		// as Claude Code titles it (BG-15).
+		detail.Title = "Monitor"
+	}
 
 	// Register the waiter before the approval is committed: a client
 	// sees the approval as soon as it is committed and may decide it (or
