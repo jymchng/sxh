@@ -226,7 +226,9 @@ func (s *Services) FlagScopeConfig(ctx context.Context, workspace, profile strin
 			return nil, invalidParams("profile: %s", err.Error())
 		}
 		out[ConfigProfile] = profile
-	} else if def, _ := m.snapshot(ctx, workspace).String(settings.KeyDefaultProf); def != "" {
+	} else if def, _ := m.store.Snapshot("", false).String(settings.KeyDefaultProf); def != "" {
+		// (The user and managed files only: no trust lookup for sessions
+		// that have nothing to do with profiles.)
 		if _, err := m.usableProfile(ctx, def, workspace); err == nil {
 			out[ConfigProfile] = def
 		} else {

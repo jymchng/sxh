@@ -10,6 +10,7 @@ import (
 	"github.com/sxh-io/sxh/internal/protocol/dto"
 	"github.com/sxh-io/sxh/internal/protocol/jsonrpc"
 	"github.com/sxh-io/sxh/internal/protocol/methods"
+	"github.com/sxh-io/sxh/internal/settings"
 )
 
 // FeatureSettings is the capability string of the layered settings files
@@ -47,15 +48,14 @@ func settingsRoutes(s *Server) []RouteSpec {
 			if p.SessionID != "" && p.WorkspacePath != "" {
 				return nil, jsonrpc.InvalidParams("give session_id or workspace_path, not both")
 			}
-			ws := p.WorkspacePath
+			var snap *settings.Snapshot
+			var err error
 			if p.SessionID != "" {
-				sess, err := app.SessionGet(ctx, p.SessionID)
-				if err != nil {
-					return nil, appErr(err)
-				}
-				ws = sess.WorkspacePath
+				// With the session's flag scope (profile, --settings).
+				snap, err = app.SettingsForSession(ctx, p.SessionID)
+			} else {
+				snap, err = app.Settings(ctx, p.WorkspacePath)
 			}
-			snap, err := app.Settings(ctx, ws)
 			if err != nil {
 				return nil, settingsErr(err)
 			}

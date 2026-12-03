@@ -227,7 +227,7 @@ func TestL3SettingsGet(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.WorkspacePath != e.ws || got.Trusted || strings.Join(got.Precedence, ">") != "managed>local>project>user>system" {
+	if got.WorkspacePath != e.ws || got.Trusted || strings.Join(got.Precedence, ">") != "managed>flag>profile>local>project>user>system" {
 		t.Fatalf("view: %+v", got)
 	}
 	scopes := map[string]client.SettingsScopeFile{}
