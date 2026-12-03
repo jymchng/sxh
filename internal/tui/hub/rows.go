@@ -229,6 +229,10 @@ func statsLine(a *state.Subagent, now time.Time) string {
 	if a.Queued > 0 {
 		parts = append(parts, itoa(a.Queued)+" queued")
 	}
+	if a.Unread {
+		// MSG-16's unread marker, in words (no envelope glyph in every set).
+		parts = append(parts, "new message")
+	}
 	return strings.Join(parts, " · ")
 }
 

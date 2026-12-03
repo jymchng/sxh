@@ -440,3 +440,20 @@ func TestRowsStillRunningAndStopTask(t *testing.T) {
 		}
 	}
 }
+
+// TestPanelQueuedAndUnread: a child's panel row counts the messages
+// waiting for it and marks an unread message from it (MSG-16).
+func TestPanelQueuedAndUnread(t *testing.T) {
+	f := newFx(t)
+	f.ev("subagent.started", map[string]any{"child_session_id": "c1", "description": "Look around", "subagent_type": "Explore", "background": true}, nil, nil)
+	f.ev("message.received", map[string]any{"message_id": "m1", "from_session_id": "c1", "from_label": "Explore", "relation": "child", "preview": "found it", "queued_messages": 0}, nil, nil)
+	f.s.SetChildQueued("c1", 2)
+	out := plain(PanelView(env(term.Unicode), f.s, 100, 6, "", "main", -1))
+	if !strings.Contains(out, "2 queued · new message") {
+		t.Fatalf("panel:\n%s", out)
+	}
+	f.s.MarkChildRead("c1")
+	if out := plain(PanelView(env(term.Unicode), f.s, 100, 6, "", "main", -1)); strings.Contains(out, "new message") {
+		t.Fatalf("read marker kept:\n%s", out)
+	}
+}
