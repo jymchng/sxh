@@ -3,6 +3,10 @@
 ## Unreleased — no iteration limits by default
 
 ### Changed
+- `sxh daemon stop` accepts `-config` and `-socket` after the subcommand,
+  and stops a daemon that has no pid file (one the TUI auto-started, or an
+  older daemon) through its socket (`runtime.shutdown`). It returns once
+  the socket stops answering. `sxh daemon status` honours the same flags.
 - A turn no longer fails with `agent: iteration limit 25 reached`:
   `workers.max_turn_iterations` (`SXH_MAX_TURN_ITERATIONS`) now defaults
   to `0`, meaning no limit, as in Claude Code's interactive mode.

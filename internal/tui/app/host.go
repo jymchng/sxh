@@ -24,7 +24,7 @@ func (h host) Toast(text string)       { h.m.toasts.Show(text, h.m.now, 4*time.S
 func (h host) Push(d dialogs.Dialog) tea.Cmd {
 	return h.m.Push(d)
 }
-func (h host) Submit(text string) tea.Cmd { return h.m.sendPrompt(text, false) }
+func (h host) Submit(text string) tea.Cmd { return h.m.sendCommandPrompt(text) }
 func (h host) Interrupt() tea.Cmd {
 	if h.m.s.ActiveTurn() == nil {
 		h.Toast("No turn is running")
@@ -77,6 +77,9 @@ func (m *Model) statusRows(x *statusExtra) [][2]string {
 	}
 	if len(x.sources) > 0 {
 		rows = append(rows, [2]string{"Setting sources", strings.Join(x.sources, ", ")})
+	}
+	if x.profile != "" {
+		rows = append(rows, [2]string{"Profile", x.profile})
 	}
 	rows = append(rows, statusExtraRows(x)...)
 	if f := m.unavailableFeatures(); f != "" {

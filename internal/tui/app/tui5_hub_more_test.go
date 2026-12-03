@@ -1,0 +1,423 @@
+package app
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+
+	"github.com/sxh-io/sxh/internal/tui/daemonlink"
+	"github.com/sxh-io/sxh/internal/tui/dialogs/resume"
+	"github.com/sxh-io/sxh/internal/tui/hub"
+	"github.com/sxh-io/sxh/internal/tui/state"
+)
+
+// The hub's list keys, peek questions, dispatch defaults and the footer's
+// `← N done`, through the app with a FakeLink (HUB-03, 05, 06, 07, 08,
+// 10, 11, 12, 13, 14).
+
+// selectKey moves the hub selection to a row key (a session id or a
+// group header such as "§h:running").
+func (f *fixture) selectKey(k string) {
+	f.t.Helper()
+	f.key("home")
+	f.key("alt+up")
+	for i := 0; i < 20 && f.hub().Selected() != k; i++ {
+		f.key("down")
+	}
+	if f.hub().Selected() != k {
+		f.t.Fatalf("could not select %s (at %s)", k, f.hub().Selected())
+	}
+}
+
+func TestTUI5HubTabChildrenOpensChildView(t *testing.T) {
+	f := hubFixture(t)
+	entries := hubEntries()
+	entries[0]["children"], entries[0]["children_running"] = 2, 2
+	r := agentsRouter()
+	r["session.overview"] = okv(map[string]any{"sessions": entries})
+	f.route(r)
+	f.link.AttachFn = func(id string, role daemonlink.Role) (state.Snapshot, error) {
+		if id == "ses-1" {
+			return f.link.Snap, nil
+		}
+		return childSnapshot(id), nil
+	}
+	f.send(tea.WindowSizeMsg{Width: 120, Height: 40})
+	f.m.openHub(false)
+	f.advance(0)
+	f.selectKey("ses-1")
+	f.key("tab")
+	if p := f.lastCall("session.tree"); p["session_id"] != "ses-1" {
+		t.Fatalf("session.tree %+v", p)
+	}
+	f.has("Explore: Inspect long fil", "Explore: List project fun", "waiting for approval")
+	f.key("down")
+	if f.hub().Selected() != "§c:ses-1/ses-c1" && !strings.Contains(f.hub().Selected(), "ses-c1") {
+		t.Fatalf("down from the root selected %q", f.hub().Selected())
+	}
+	f.key("enter")
+	if f.m.hub() != nil || f.m.s.ID() != "ses-c1" || childView(f.m) == nil {
+		t.Fatalf("enter on a child row: hub open %v, session %s", f.m.hub() != nil, f.m.s.ID())
+	}
+}
+
+func TestTUI5HubRenameAndArchiveGroup(t *testing.T) {
+	f := hubFixture(t)
+	f.route(router{
+		"session.overview": okv(map[string]any{"sessions": hubEntries()}),
+		"session.update":   okv(map[string]any{"id": "ses-3", "name": "docs pass"}),
+		"session.archive":  okv(map[string]any{"status": "ARCHIVED"}),
+	})
+	f.send(tea.WindowSizeMsg{Width: 120, Height: 40})
+	f.m.openHub(false)
+	f.advance(0)
+	f.selectKey("ses-3")
+	f.key("alt+r")
+	f.has("enter to save · esc to cancel")
+	for i := 0; i < len("docs sweep"); i++ {
+		f.key("backspace")
+	}
+	f.typeText("docs pass")
+	f.key("enter")
+	if p := f.lastCall("session.update"); p["session_id"] != "ses-3" || p["name"] != "docs pass" {
+		t.Fatalf("session.update %+v", p)
+	}
+	controller := false
+	for _, a := range f.link.CallsTo("session.attach") {
+		controller = controller || (a.Args[0] == "ses-3" && a.Args[1] == daemonlink.RoleController)
+	}
+	if !controller {
+		t.Fatal("rename without a controller attachment")
+	}
+	f.has("docs pass", "renamed")
+	// x on the Needs you header archives the group after a confirmation.
+	f.selectKey("§h:needs-you")
+	f.key("x")
+	f.has("Archive 2 sessions in Needs you?")
+	if len(f.link.CallsTo("session.archive")) != 0 {
+		t.Fatal("archived before the confirmation")
+	}
+	f.key("y")
+	var ids []string
+	for _, c := range f.link.CallsTo("session.archive") {
+		p, _ := c.Args[0].(map[string]any)
+		ids = append(ids, p["session_id"].(string))
+	}
+	if strings.Join(ids, ",") != "ses-2,ses-4" && strings.Join(ids, ",") != "ses-4,ses-2" {
+		t.Fatalf("archived %v", ids)
+	}
+	f.has("archived 2 in Needs you")
+}
+
+func TestTUI5HubSessionsApprovalsAndPrefs(t *testing.T) {
+	f := hubFixture(t)
+	f.route(router{
+		"session.overview": okv(map[string]any{"sessions": hubEntries()}),
+		"session.list":     okv(map[string]any{"sessions": []any{map[string]any{"id": "ses-1", "name": "calc-mod", "status": "IDLE"}}}),
+		"permission.list":  okv(map[string]any{"approvals": []any{}}),
+	})
+	f.send(tea.WindowSizeMsg{Width: 120, Height: 40})
+	f.m.openHub(false)
+	f.advance(0)
+	f.key("ctrl+s")
+	if f.m.dlg.Get(resume.ID) == nil {
+		t.Fatalf("ctrl+s did not open the sessions browser:\n%s", f.screen())
+	}
+	f.key("esc")
+	f.key("alt+a")
+	if f.m.dlg.Get("approvals") == nil {
+		t.Fatalf("alt+a did not open the approvals overlay:\n%s", f.screen())
+	}
+	f.key("esc")
+	// Pins and grouping are stored in <state>/tui/hub.json and come back.
+	f.selectKey("ses-4")
+	f.key("alt+p")
+	f.key("alt+g")
+	path := filepath.Join(filepath.Dir(f.m.o.HistoryPath), "tui", "hub.json")
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var p hub.Prefs
+	if err := json.Unmarshal(raw, &p); err != nil || len(p.Pinned) != 1 || p.Pinned[0] != "ses-4" || p.GroupBy != hub.GroupByWorkspace {
+		t.Fatalf("stored prefs %s (%v)", raw, err)
+	}
+	f.key("esc")
+	f.m.openHub(false)
+	f.advance(0)
+	f.has("Pinned (1)")
+	if got := f.m.hub().Prefs(); got.GroupBy != hub.GroupByWorkspace {
+		t.Fatalf("prefs not reloaded: %+v", got)
+	}
+}
+
+func TestTUI5HubPeekAnswersQuestion(t *testing.T) {
+	f := hubFixture(t)
+	entries := hubEntries()
+	entries[1]["pending_approvals"], entries[1]["pending_interactions"] = 0, 1
+	q := map[string]any{"id": "in-1", "session_id": "ses-2", "kind": state.KindQuestion, "state": state.InteractionPending,
+		"payload": map[string]any{"questions": []any{map[string]any{"question": "Which parser?", "options": []any{
+			map[string]any{"label": "hand-written"}, map[string]any{"label": "generated", "description": "from the grammar"}}}}}}
+	f.route(router{
+		"session.overview":   okv(map[string]any{"sessions": entries}),
+		"interaction.list":   okv(map[string]any{"interactions": []any{q}}),
+		"interaction.answer": okv(map[string]any{"id": "in-1", "state": "answered"}),
+	})
+	f.link.AttachFn = func(id string, role daemonlink.Role) (state.Snapshot, error) {
+		s := peekSnapshot(id)
+		s.Approvals = nil
+		return s, nil
+	}
+	f.send(tea.WindowSizeMsg{Width: 120, Height: 40})
+	f.m.openHub(false)
+	f.advance(0)
+	f.selectKey("ses-2")
+	f.key("space")
+	f.has("Which parser?", "1. hand-written", "2. generated — from the grammar")
+	f.key("2")
+	f.key("enter")
+	p := f.lastCall("interaction.answer")
+	ans, _ := p["answer"].(map[string]any)
+	answers, _ := ans["answers"].(map[string]any)
+	if p["interaction_id"] != "in-1" || answers["Which parser?"] != "generated" || p["idempotency_key"] == "" {
+		t.Fatalf("interaction.answer %+v", p)
+	}
+	f.has("answered")
+}
+
+func TestTUI5HubDispatchDefaultsWorktreeAndShell(t *testing.T) {
+	f := hubFixture(t)
+	f.m.o.Caps.Methods["session.create_worktree"] = true
+	f.m.o.Caps.Methods["session.shell"] = true
+	f.m.o.Caps.Methods["session.configure"] = true
+	f.route(router{
+		"session.overview":        okv(map[string]any{"sessions": hubEntries()}),
+		"session.create_worktree": okv(map[string]any{"id": "ses-w", "name": "wt", "workspace_path": "/wt", "status": "IDLE"}),
+		"session.shell":           okv(map[string]any{"shell_id": "shl-1", "exit_code": 0}),
+	})
+	f.send(tea.WindowSizeMsg{Width: 120, Height: 40})
+	f.m.openHub(false)
+	f.advance(0)
+	f.has("new: default model · default effort", "shared workspace", "! for a shell job")
+	for _, c := range []string{"/model big-model", "/effort high", "/mode plan", "/isolate worktree"} {
+		f.typeText(c)
+		f.key("enter")
+	}
+	f.has("new: big-model · effort high · plan · /home/dev/src/calc · new worktree")
+	if len(f.link.CallsTo("session.configure")) != 0 {
+		t.Fatal("a hub default changed the open session")
+	}
+	f.typeText("refactor the lexer")
+	f.key("enter")
+	if p := f.lastCall("session.create_worktree"); p["workspace_path"] != "/home/dev/src/calc" || p["name"] != "refactor the lexer" {
+		t.Fatalf("create_worktree %+v", p)
+	}
+	cfg := f.link.CallsTo("session.configure")
+	if len(cfg) != 1 || cfg[0].Args[0] != "ses-w" {
+		t.Fatalf("configure %+v", cfg)
+	}
+	ch, _ := cfg[0].Args[1].(map[string]any)
+	if ch["model"] != "big-model" || ch["effort"] != "high" || ch["permission_mode"] != "plan" {
+		t.Fatalf("configure changes %+v", ch)
+	}
+	if sub := f.link.CallsTo("turn.submit"); len(sub) != 1 || sub[0].Args[0] != "ses-w" {
+		t.Fatalf("turn.submit %+v", sub)
+	}
+	// /isolate ask: y worktree, n shared.
+	f.typeText("/isolate ask")
+	f.key("enter")
+	f.typeText("second task")
+	f.key("enter")
+	f.has("Start it in a new git worktree?")
+	f.key("n")
+	if len(f.link.CallsTo("session.create")) != 1 || len(f.link.CallsTo("session.create_worktree")) != 1 {
+		t.Fatalf("n did not start a shared session: %d / %d", len(f.link.CallsTo("session.create")), len(f.link.CallsTo("session.create_worktree")))
+	}
+	// "!": a shell job in a new session.
+	f.typeText("/isolate shared")
+	f.key("enter")
+	f.typeText("!")
+	f.typeText("make test")
+	f.key("enter")
+	if p := f.lastCall("session.shell"); p["command"] != "make test" || p["idempotency_key"] == "" {
+		t.Fatalf("session.shell %+v", p)
+	}
+	f.has("! make test exited 0")
+	// Unknown and invalid commands keep the text.
+	f.typeText("/effort huge")
+	f.key("enter")
+	f.has("/effort low | medium | high | xhigh | max | auto")
+	if f.hub().Input() != "/effort huge" {
+		t.Fatalf("invalid command lost the text: %q", f.hub().Input())
+	}
+}
+
+func TestTUI5HubAtCompletion(t *testing.T) {
+	f := hubFixture(t)
+	entries := hubEntries()
+	entries[3]["workspace_path"] = "/home/dev/src/web"
+	r := agentsRouter()
+	r["session.overview"] = okv(map[string]any{"sessions": entries})
+	f.route(r)
+	f.send(tea.WindowSizeMsg{Width: 120, Height: 40})
+	f.m.openHub(false)
+	f.advance(0)
+	f.typeText("@rev")
+	f.has("* reviewer", "Reviews diffs for bugs")
+	f.key("tab")
+	if f.hub().Input() != "@agent-reviewer " {
+		t.Fatalf("tab inserted %q", f.hub().Input())
+	}
+	f.typeText("check the diff in @web")
+	f.has("+ /home/dev/src/web")
+	f.key("enter") // picks the workspace
+	f.typeText("please")
+	f.key("enter")
+	cs := f.link.CallsTo("session.create")
+	if len(cs) != 1 || cs[0].Args[1] != "/home/dev/src/web" {
+		t.Fatalf("session.create %+v", cs)
+	}
+	if sub := f.link.CallsTo("turn.submit"); len(sub) != 1 || sub[0].Args[1] != "@agent-reviewer check the diff in please" {
+		t.Fatalf("turn.submit %+v", sub)
+	}
+}
+
+func TestTUI5FooterDone(t *testing.T) {
+	f := hubFixture(t)
+	entries := hubEntries()
+	f.route(router{"session.overview": func(map[string]any) (any, error) { return map[string]any{"sessions": entries}, nil }})
+	f.send(tea.WindowSizeMsg{Width: 120, Height: 40})
+	f.m.openHub(false)
+	f.advance(0)
+	f.key("esc")
+	entries[2]["status"] = "idle" // docs sweep finished
+	f.m.openHub(false)
+	f.advance(0)
+	f.key("esc")
+	if !strings.Contains(f.screen(), "← 1 need you · 1 done") {
+		t.Fatalf("no `← 1 done`:\n%s", f.screen())
+	}
+	if foot(f.m).done != 1 {
+		t.Fatalf("done = %d", foot(f.m).done)
+	}
+	f.advance(11 * time.Second)
+	if strings.Contains(f.screen(), "done") {
+		t.Fatalf("`← N done` did not expire:\n%s", f.screen())
+	}
+	// Only other sessions waiting: `← N need you` alone; nothing waits and
+	// one finished: `← 1 done`.
+	entries[1]["status"], entries[1]["needs_input"] = "running", false
+	f.m.openHub(false)
+	f.advance(0)
+	f.key("esc")
+	entries[1]["status"] = "idle"
+	f.m.openHub(false)
+	f.advance(0)
+	f.key("esc")
+	if !strings.Contains(f.screen(), "← 1 done") {
+		t.Fatalf("no `← 1 done`:\n%s", f.screen())
+	}
+}
+
+func TestTUI5HubAttachedBadge(t *testing.T) {
+	f := hubFixture(t)
+	entries := hubEntries()
+	entries[2]["attached_clients"] = 2
+	entries[0]["attached_clients"] = 1 // only this client
+	f.route(router{"session.overview": okv(map[string]any{"sessions": entries})})
+	f.send(tea.WindowSizeMsg{Width: 120, Height: 40})
+	f.m.openHub(false)
+	f.advance(0)
+	f.has("docs sweep ● 2")
+	if strings.Contains(f.screen(), "calc-mod ●") {
+		t.Fatalf("this client counted as another:\n%s", f.screen())
+	}
+}
+
+// HUB-17: with events.subscribe_all the hub says `live`, re-reads the
+// overview right after a lifecycle event and polls only as a safety net;
+// a lost feed falls back to polling and is reopened.
+func TestTUI5HubLiveFeed(t *testing.T) {
+	var feed <-chan string
+	old := feedWait
+	feedWait = func(ch <-chan string) tea.Cmd { feed = ch; return nil }
+	t.Cleanup(func() { feedWait = old })
+	f := hubFixture(t)
+	f.m.o.Caps.Methods["events.subscribe_all"] = true
+	f.link.Global = make(chan string, 4)
+	entries := hubEntries()
+	f.route(router{"session.overview": func(map[string]any) (any, error) { return map[string]any{"sessions": entries}, nil }})
+	f.send(tea.WindowSizeMsg{Width: 120, Height: 40})
+	f.m.openHub(false)
+	f.advance(0)
+	f.advance(0)
+	if feed == nil || len(f.link.CallsTo("events.subscribe_all")) != 1 {
+		t.Fatalf("no feed: %+v", f.link.CallsTo("events.subscribe_all"))
+	}
+	f.has("· live")
+	f.lacks("refreshing every 2s")
+	n := len(f.link.CallsTo("session.overview"))
+	f.advance(2100 * time.Millisecond)
+	if len(f.link.CallsTo("session.overview")) != n {
+		t.Fatal("a live hub still polls every 2 s")
+	}
+	entries[2]["status"], entries[2]["activity"] = "idle", ""
+	f.send(feedEventMsg{ch: feed, ok: true})
+	f.advance(300 * time.Millisecond)
+	if len(f.link.CallsTo("session.overview")) != n+1 {
+		t.Fatal("a feed event did not refresh the overview")
+	}
+	if _, run, _, _ := f.hub().Counts(); run != 0 {
+		t.Fatalf("running = %d after the refresh", run)
+	}
+	// The feed ends: polling again, then a new subscription.
+	f.send(feedEventMsg{ch: feed})
+	f.has("refreshing every 2s")
+	f.advance(5100 * time.Millisecond)
+	f.advance(0)
+	if len(f.link.CallsTo("events.subscribe_all")) != 2 {
+		t.Fatalf("the feed was not reopened: %d", len(f.link.CallsTo("events.subscribe_all")))
+	}
+	f.has("· live")
+}
+
+// HUB-07: a parent's peek counts its children (`1 running · 1 needs input
+// · 1 done`) and shows two of them, the waiting one first; a finished
+// turn lists the files it changed (session.changes).
+func TestTUI5HubPeekChildrenAndFiles(t *testing.T) {
+	f := hubFixture(t)
+	f.m.o.Caps.Methods["session.changes"] = true
+	f.route(router{
+		"session.overview": okv(map[string]any{"sessions": hubEntries()}),
+		"session.tree": okv(map[string]any{"root": map[string]any{"session_id": "ses-3", "children": []any{
+			map[string]any{"session_id": "k1", "kind": "subagent", "status": "completed", "subagent_type": "Explore", "description": "map the docs"},
+			map[string]any{"session_id": "k2", "kind": "subagent", "status": "running", "subagent_type": "Explore", "description": "check links", "activity": "Reading index.md"},
+			map[string]any{"session_id": "k3", "kind": "subagent", "status": "running", "pending_approvals": 1, "description": "fix anchors"},
+		}}}),
+		"permission.list":  okv(map[string]any{"approvals": []any{}}),
+		"interaction.list": okv(map[string]any{"interactions": []any{}}),
+		"session.changes": okv(map[string]any{"turns": []any{map[string]any{"turn_id": "t-3", "files": []any{
+			map[string]any{"path": "docs/a.md"}, map[string]any{"path": "docs/b.md"}}}}}),
+	})
+	f.link.AttachFn = func(id string, role daemonlink.Role) (state.Snapshot, error) {
+		s := peekSnapshot(id)
+		s.Turns = []state.Turn{{ID: "t-3", SessionID: id, Status: state.TurnCompleted}}
+		return s, nil
+	}
+	f.send(tea.WindowSizeMsg{Width: 120, Height: 40})
+	f.m.openHub(false)
+	f.advance(0)
+	f.selectKey("ses-3")
+	f.key("space")
+	f.has("1 running · 1 needs input · 1 done", "fix anchors · waiting for approval", "Explore: check links · Reading index.md",
+		"done: 2 files changed (docs/a.md, docs/b.md)")
+	f.lacks("map the docs")
+	if p := f.lastCall("session.changes"); p["turn_id"] != "t-3" {
+		t.Fatalf("session.changes %+v", p)
+	}
+}

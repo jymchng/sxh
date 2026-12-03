@@ -15,6 +15,6 @@ nothing running · refreshing every 2s
   sxh-daemon. Sessions keep working after you leave; the
   ones that need you are listed first.
 ────────────────────────────────────────────────────────────
-❯ start a task in a new session · @ and ! are not available…
+❯ start a task · @ for agent or workspace
 ────────────────────────────────────────────────────────────
-  type a task and press enter · esc to quit
+  type a task and press enter · ? for keys · esc to quit

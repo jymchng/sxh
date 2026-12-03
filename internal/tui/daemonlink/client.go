@@ -255,6 +255,9 @@ func (l *Client) Submit(ctx context.Context, sessionID, input string, o SubmitOp
 	if o.Effort != "" {
 		params["effort"] = o.Effort
 	}
+	if o.Delivery != "" {
+		params["delivery"] = o.Delivery
+	}
 	var t state.Turn
 	err := l.do(ctx, "turn.submit", params, &t)
 	return t, err

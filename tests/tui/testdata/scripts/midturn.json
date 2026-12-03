@@ -1,0 +1,23 @@
+{
+  "rules": [
+    {
+      "name": "midturn",
+      "match": "^e2e midturn",
+      "steps": [
+        {
+          "text": ["Midturn-working. ", "Calling the tool."],
+          "hold": "midturn",
+          "hold_at": 1,
+          "tool_calls": [{"id": "call_midturn", "name": "execute_shell", "args": {"command": "echo midturn-tool-ok"}}]
+        },
+        {"text": ["Midturn-not-delivered-marker."]}
+      ]
+    },
+    {
+      "name": "midturn-delivered",
+      "match": "^<system-reminder>\\nThe user sent a new message while you were working:\\nmidturn-queued-msg\\n",
+      "steps": [{"text": ["Midturn-ack-marker: read at the tool round."]}]
+    }
+  ],
+  "on_exhausted": "echo"
+}

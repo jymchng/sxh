@@ -2,12 +2,17 @@ package app
 
 import (
 	"context"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/sxh-io/sxh/internal/tui/commands"
+	"github.com/sxh-io/sxh/internal/tui/composer"
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
 	"github.com/sxh-io/sxh/internal/tui/dialogs"
 	"github.com/sxh-io/sxh/internal/tui/hub"
@@ -25,9 +30,11 @@ type hubState struct {
 	leftAt     time.Time
 	pollAt     time.Time // next poll (zero: due now)
 	inflight   bool
+	again      bool      // a feed event arrived during the read in flight
 	bgPollAt   time.Time // background poll for the footer (needs you)
 	parked     map[string]*parkedSession
 	errBackoff time.Duration
+	prefs      hub.Prefs // the hub choices when no state directory is set (tests)
 }
 
 type parkedSession struct {
@@ -109,7 +116,9 @@ func init() {
 	RegisterMsgHandler(func(msg tea.Msg) MsgHandler {
 		switch msg.(type) {
 		case hub.RefreshIntent, hub.AttachIntent, hub.PeekIntent, hub.DispatchIntent, hub.ReplyIntent,
-			hub.DecideIntent, hub.StopIntent, hub.ArchiveIntent, hub.ForkIntent, hub.LeaveIntent, hubDecidedMsg:
+			hub.DecideIntent, hub.StopIntent, hub.ArchiveIntent, hub.ForkIntent, hub.LeaveIntent, hubDecidedMsg,
+			hub.AttachChildIntent, hub.TreeIntent, hub.RenameIntent, hub.ArchiveManyIntent, hub.SessionsIntent,
+			hub.ApprovalsIntent, hub.PrefsIntent, hub.QuestionIntent:
 		default:
 			return nil
 		}
@@ -137,7 +146,9 @@ func (m *Model) openHub(root bool) {
 	o := hub.Options{
 		Workspace: m.s.Info().WorkspacePath, Model: m.s.Model(), Version: m.o.Version,
 		DaemonVersion: m.o.Caps.Version, CanSubmit: m.o.Role.CanSubmit(), CanApprove: m.o.Role.CanApprove(),
-		Root: root, Live: false, Motion: m.o.Motion,
+		Root: root, Live: m.feedLive(), Motion: m.o.Motion, Prefs: m.loadHubPrefs(),
+		Effort: m.s.Info().Config["effort"], Mode: m.s.PermissionMode(),
+		CanShell: m.gate(string(daemonlink.GateShell)), CanWorktree: m.gate(string(daemonlink.GateWorktreeSessions)),
 	}
 	if o.Workspace == "" {
 		o.Workspace = m.o.Workspace
@@ -156,9 +167,29 @@ func (m *Model) pollHub() tea.Cmd {
 	st.inflight = true
 	link, ctx := m.o.Link, m.ctx
 	overview := m.gate(string(daemonlink.GateOverview))
+	// The "@" agents, once per hub (agent.definitions.list).
+	agentsFor := ""
+	if h := m.hub(); h != nil && h.WantsAgents() && m.gate(string(daemonlink.GateAgentDefinitions)) {
+		agentsFor = m.s.ID()
+	}
 	return async(func() func(*Model) tea.Cmd {
 		var entries []hub.Entry
 		var err error
+		var agents []composer.Mention
+		if agentsFor != "" {
+			var res struct {
+				Definitions []struct {
+					Name        string `json:"name"`
+					Description string `json:"description"`
+				} `json:"definitions"`
+			}
+			if link.Call(ctx, "agent.definitions.list", map[string]any{"session_id": agentsFor}, &res) == nil {
+				agents = []composer.Mention{}
+				for _, d := range res.Definitions {
+					agents = append(agents, composer.Mention{Kind: composer.MentionAgent, Value: "agent-" + d.Name, Label: d.Name, Description: firstLine(d.Description)})
+				}
+			}
+		}
 		if overview {
 			var r struct {
 				Sessions []hub.Entry `json:"sessions"`
@@ -187,10 +218,19 @@ func (m *Model) pollHub() tea.Cmd {
 				st.errBackoff = 0
 			}
 			next := hub.PollEvery + st.errBackoff
+			if m.feedLive() && err == nil {
+				next = livePoll // the feed brings changes; polling is the safety net
+			}
 			st.pollAt = m.now.Add(next)
 			st.bgPollAt = m.now.Add(30*time.Second + st.errBackoff)
+			if st.again {
+				st.again = false
+				st.pollAt, st.bgPollAt = m.now.Add(feedDebounce), m.now.Add(feedDebounce)
+			}
 			if err == nil {
-				need, others := 0, 0
+				need, others, done := 0, 0, 0
+				fs := foot(m)
+				status := make(map[string]string, len(entries))
 				for i := range entries {
 					e := &entries[i]
 					if e.SessionID == m.s.ID() || e.Kind == "subagent" || e.Status == hub.StatusArchived {
@@ -200,12 +240,32 @@ func (m *Model) pollHub() tea.Cmd {
 					if e.NeedsInput || e.Status == hub.StatusNeedsInput {
 						need++
 					}
+					status[e.SessionID] = e.Status
+					// A turn that ended since the last poll (never on the
+					// first one): `← N done` (HUB-14).
+					if prev, ok := fs.status[e.SessionID]; ok && (prev == hub.StatusRunning || prev == hub.StatusQueued) &&
+						(e.Status == hub.StatusIdle || e.Status == hub.StatusFailed || e.Status == hub.StatusInterrupted) {
+						done++
+					}
 				}
-				fs := foot(m)
+				if fs.status != nil && done > 0 {
+					if !m.now.Before(fs.doneUntil) {
+						fs.done = 0
+					}
+					fs.done += done
+					fs.doneUntil = m.now.Add(doneFor)
+				}
+				fs.status = status
 				fs.needYou, fs.others = need, others
 			}
 			if h := m.hub(); h != nil {
 				h.SetOverview(entries, errText, m.now, !overview)
+				if agents != nil {
+					h.SetAgents(agents)
+				}
+				if h.TakePrefsDirty() {
+					m.saveHubPrefs(h.Prefs())
+				}
 			}
 			return nil
 		}
@@ -243,25 +303,172 @@ func (m *Model) hubIntent(msg tea.Msg) tea.Cmd {
 		return nil
 	case hub.AttachIntent:
 		return m.attachFromHub(r.SessionID)
+	case hub.AttachChildIntent:
+		// A Tab-expanded subagent: its root, then the child's view (the
+		// agent panel lists its siblings, AGENT-08).
+		child := r.ChildID
+		if r.RootID == m.s.ID() {
+			m.dlg.Remove(hub.ID)
+			return m.viewChild(child)
+		}
+		return m.switchTo(r.RootID, func(m *Model) tea.Cmd { return m.viewChild(child) })
+	case hub.TreeIntent:
+		id := r.SessionID
+		return async(func() func(*Model) tea.Cmd {
+			var res struct {
+				Root state.TreeNode `json:"root"`
+			}
+			err := link.Call(ctx, "session.tree", map[string]any{"session_id": id}, &res)
+			return func(m *Model) tea.Cmd {
+				if h := m.hub(); h != nil {
+					if err != nil {
+						h.TreeFailed(id, rpcErrText(err))
+						h.Toast("could not read the subagents: " + rpcErrText(err))
+					} else {
+						h.SetTree(id, res.Root)
+					}
+				}
+				return nil
+			}
+		})
+	case hub.RenameIntent:
+		return async(func() func(*Model) tea.Cmd {
+			err := asAttached(ctx, link, own, r.SessionID, daemonlink.RoleController, func() error {
+				return link.Call(ctx, "session.update", map[string]any{"session_id": r.SessionID, "name": r.Name}, nil)
+			})
+			return func(m *Model) tea.Cmd {
+				if h := m.hub(); h != nil {
+					if err != nil {
+						h.Toast("rename failed: " + rpcErrText(err))
+					} else {
+						h.Toast("renamed")
+					}
+				}
+				hubUI(m).pollAt = m.now
+				return nil
+			}
+		})
+	case hub.ArchiveManyIntent:
+		if !m.gate(string(daemonlink.GateArchive)) {
+			if h != nil {
+				h.Toast("archiving needs daemon support (session.archive)")
+			}
+			return nil
+		}
+		ids := r.SessionIDs
+		label := r.Label
+		return async(func() func(*Model) tea.Cmd {
+			failed := 0
+			var last error
+			for _, id := range ids {
+				if id == own {
+					continue
+				}
+				err := asAttached(ctx, link, own, id, daemonlink.RoleAdmin, func() error {
+					return link.Call(ctx, "session.archive", map[string]any{"session_id": id}, nil)
+				})
+				if err != nil {
+					failed++
+					last = err
+				}
+			}
+			return func(m *Model) tea.Cmd {
+				if h := m.hub(); h != nil {
+					if failed > 0 {
+						h.Toast("archived " + itoaApp(len(ids)-failed) + " of " + itoaApp(len(ids)) + " in " + label + ": " + rpcErrText(last))
+					} else {
+						h.Toast("archived " + itoaApp(len(ids)) + " in " + label + " · they stay in sxh-daemon and can be restored")
+					}
+				}
+				hubUI(m).pollAt = m.now
+				return nil
+			}
+		})
+	case hub.SessionsIntent:
+		// The sessions browser (TUI-4's /resume picker) over the hub:
+		// picking a session attaches to it (switchTo closes the hub).
+		return m.resumeCommand("")
+	case hub.ApprovalsIntent:
+		return tea.Batch(m.Push(dialogs.NewApprovals()), m.loadApprovals())
+	case hub.PrefsIntent:
+		m.saveHubPrefs(r.Prefs)
+		return nil
+	case hub.QuestionIntent:
+		return async(func() func(*Model) tea.Cmd {
+			err := asAttached(ctx, link, own, r.SessionID, daemonlink.RoleController, func() error {
+				return link.Call(ctx, "interaction.answer", map[string]any{"interaction_id": r.InteractionID,
+					"answer": map[string]any{"answers": r.Answers}, "idempotency_key": newIdemKey()}, nil)
+			})
+			return func(m *Model) tea.Cmd {
+				if h := m.hub(); h != nil {
+					if daemonlink.IsCode(err, daemonlink.CodeConflict) {
+						h.ReplyDone("", errString("the question was already answered"), "")
+					} else {
+						h.ReplyDone("answered", err, "")
+					}
+				}
+				hubUI(m).pollAt = m.now
+				if err == nil {
+					return m.peek(r.SessionID)
+				}
+				return nil
+			}
+		})
 	case hub.PeekIntent:
 		return m.peek(r.SessionID)
 	case hub.DispatchIntent:
-		ws := m.s.Info().WorkspacePath
+		ws := r.Workspace
+		if ws == "" {
+			ws = m.s.Info().WorkspacePath
+		}
 		if ws == "" {
 			ws = m.o.Workspace
 		}
 		name := dispatchTitle(r.Text)
+		if r.Shell {
+			name = dispatchTitle("! " + r.Text)
+		}
+		changes := map[string]any{}
+		for k, v := range map[string]string{"model": r.Model, "effort": r.Effort, "permission_mode": r.Mode} {
+			if v != "" {
+				changes[k] = v
+			}
+		}
 		caps, environ := m.o.Caps, m.launchEnviron()
 		return async(func() func(*Model) tea.Cmd {
-			info, err := link.CreateSession(ctx, name, ws, newIdemKey())
+			var info state.SessionInfo
+			var err error
+			if r.Worktree {
+				// HUB-10 /isolate worktree: a new git worktree and a session in it.
+				err = link.Call(ctx, "session.create_worktree", map[string]any{"name": name, "workspace_path": ws, "idempotency_key": newIdemKey()}, &info)
+			} else {
+				info, err = link.CreateSession(ctx, name, ws, newIdemKey())
+			}
 			envErr := error(nil)
 			if err == nil && environ != nil {
 				// Before the first turn: its commands see this shell's
 				// PATH, virtualenv, ... as the launcher's session does.
 				_, envErr = daemonlink.ApplyLaunchEnv(ctx, link, caps, info.ID, environ)
 			}
+			var shellExit *int
 			if err == nil {
 				err = asAttached(ctx, link, own, info.ID, daemonlink.RoleController, func() error {
+					if len(changes) > 0 {
+						if _, err := link.Configure(ctx, info.ID, changes); err != nil {
+							return err
+						}
+					}
+					if r.Shell {
+						// HUB-10 "!": a shell job in its own session.
+						var res struct {
+							ExitCode int `json:"exit_code"`
+						}
+						if err := link.Call(ctx, "session.shell", map[string]any{"session_id": info.ID, "command": r.Text, "idempotency_key": newIdemKey()}, &res); err != nil {
+							return err
+						}
+						shellExit = &res.ExitCode
+						return nil
+					}
 					_, err := link.Submit(ctx, info.ID, r.Text, daemonlink.SubmitOptions{IdempotencyKey: newIdemKey()})
 					return err
 				})
@@ -270,7 +477,7 @@ func (m *Model) hubIntent(msg tea.Msg) tea.Cmd {
 				h := m.hub()
 				if err != nil {
 					if h != nil {
-						h.DispatchFailed(r.Text, rpcErrText(err))
+						h.DispatchFailed(r.Text, rpcErrText(err), r.Shell)
 					}
 					return nil
 				}
@@ -279,6 +486,9 @@ func (m *Model) hubIntent(msg tea.Msg) tea.Cmd {
 				}
 				if h != nil {
 					h.Dispatched(info.ID, name, m.now)
+					if shellExit != nil {
+						h.Toast("! " + r.Text + " exited " + strconv.Itoa(*shellExit))
+					}
 				}
 				if r.Attach {
 					return m.attachFromHub(info.ID)
@@ -461,15 +671,45 @@ func (m *Model) peek(id string) tea.Cmd {
 	}
 	link, ctx := m.o.Link, m.ctx
 	tree := m.gate(string(daemonlink.GateSessionTree))
+	changes := m.gate(string(daemonlink.GateChanges))
 	return async(func() func(*Model) tea.Cmd {
 		snap, err := link.Attach(ctx, id, daemonlink.RoleObserver)
+		var qs []state.InteractionDTO
+		var files []string
+		if err == nil && changes && len(snap.Turns) > 0 {
+			// HUB-07: an idle session's latest turn and the files it changed.
+			last := snap.Turns[len(snap.Turns)-1]
+			if last.Status == state.TurnCompleted {
+				var ch struct {
+					Turns []struct {
+						Files []struct {
+							Path string `json:"path"`
+						} `json:"files"`
+					} `json:"turns"`
+				}
+				if link.Call(ctx, "session.changes", map[string]any{"session_id": id, "turn_id": last.ID}, &ch) == nil {
+					for _, t := range ch.Turns {
+						for _, f := range t.Files {
+							files = append(files, f.Path)
+						}
+					}
+				}
+			}
+		}
 		if err == nil {
+			var out struct {
+				Interactions []state.InteractionDTO `json:"interactions"`
+			}
+			if link.Call(ctx, "interaction.list", map[string]any{"session_id": id, "state": state.InteractionPending}, &out) == nil {
+				qs = out.Interactions
+			}
 			_ = link.Detach(ctx, id)
 		}
 		var child []state.Approval
 		var titles map[string]string
+		var root *state.TreeNode
 		if err == nil && tree {
-			child, titles = childApprovals(ctx, link, id)
+			child, titles, root = childApprovals(ctx, link, id)
 		}
 		return func(m *Model) tea.Cmd {
 			h := m.hub()
@@ -482,10 +722,15 @@ func (m *Model) peek(id string) tea.Cmd {
 			}
 			s := state.New()
 			s.Load(snap)
+			state.SeedInteractions(s, qs)
 			d := peekFrom(s)
 			d.SessionID = id
 			d.Approvals = append(d.Approvals, child...)
 			d.ChildTitles = titles
+			d.FilesChanged = files
+			if root != nil && len(root.Children) > 0 {
+				d.Tree = root
+			}
 			h.SetPeek(d)
 			return nil
 		}
@@ -497,12 +742,12 @@ func (m *Model) peek(id string) tea.Cmd {
 // the peek of a root row can show and decide them (HUB-13). Deciding goes
 // through TUI-3's path, which attaches to the child as approver; the
 // decision is recorded against the child.
-func childApprovals(ctx context.Context, link daemonlink.Link, id string) ([]state.Approval, map[string]string) {
+func childApprovals(ctx context.Context, link daemonlink.Link, id string) ([]state.Approval, map[string]string, *state.TreeNode) {
 	var r struct {
 		Root state.TreeNode `json:"root"`
 	}
 	if link.Call(ctx, "session.tree", map[string]any{"session_id": id}, &r) != nil {
-		return nil, nil
+		return nil, nil, nil
 	}
 	var out []state.Approval
 	titles := map[string]string{}
@@ -528,7 +773,7 @@ func childApprovals(ctx context.Context, link daemonlink.Link, id string) ([]sta
 		}
 	}
 	walk(&r.Root)
-	return out, titles
+	return out, titles, &r.Root
 }
 
 func peekFrom(s *state.Session) hub.PeekData {
@@ -550,6 +795,15 @@ func peekFrom(s *state.Session) hub.PeekData {
 	if ts := s.Turns(); len(ts) > 0 {
 		t := *ts[len(ts)-1]
 		d.Turn = &t
+	}
+	for _, in := range state.PendingInteractions(s) {
+		if in.Kind == state.KindQuestion {
+			q := *in
+			if q.SessionID == "" {
+				q.SessionID = s.ID()
+			}
+			d.Questions = append(d.Questions, q)
+		}
 	}
 	return d
 }
@@ -654,4 +908,47 @@ func sessionTitle(s *state.Session) string {
 		return n
 	}
 	return s.ID()
+}
+
+// hubPrefsPath is where the hub's choices are kept ("" in tests without a
+// state directory): $XDG_STATE_HOME/sxh/tui/hub.json.
+func (m *Model) hubPrefsPath() string {
+	if m.o.HistoryPath == "" {
+		return ""
+	}
+	return filepath.Join(filepath.Dir(m.o.HistoryPath), "tui", "hub.json")
+}
+
+// loadHubPrefs reads the stored hub choices (empty on any error).
+func (m *Model) loadHubPrefs() hub.Prefs {
+	var p hub.Prefs
+	path := m.hubPrefsPath()
+	if path == "" {
+		return hubUI(m).prefs
+	}
+	if b, err := os.ReadFile(path); err == nil {
+		_ = json.Unmarshal(b, &p)
+	}
+	return p
+}
+
+// saveHubPrefs stores the hub choices; seen markers of sessions that are
+// gone are dropped by the hub before it asks.
+func (m *Model) saveHubPrefs(p hub.Prefs) {
+	hubUI(m).prefs = p
+	path := m.hubPrefsPath()
+	if path == "" {
+		return
+	}
+	b, err := json.MarshalIndent(p, "", "  ")
+	if err != nil {
+		return
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return
+	}
+	tmp := path + ".tmp"
+	if os.WriteFile(tmp, append(b, '\n'), 0o600) == nil {
+		_ = os.Rename(tmp, path)
+	}
 }

@@ -420,7 +420,11 @@ func peekSnapshot(id string) state.Snapshot {
 }
 
 func childSnapshot(id string) state.Snapshot {
-	return state.Snapshot{Session: state.SessionInfo{ID: id, Name: "Inspect long file boundaries", Status: "ACTIVE"}, Cursor: 4,
+	name := "Inspect long file boundaries" // sxhd names a child after its description
+	if id == "ses-c2" {
+		name = "List project functions"
+	}
+	return state.Snapshot{Session: state.SessionInfo{ID: id, Name: name, Status: "ACTIVE"}, Cursor: 4,
 		Items: []state.Item{*item("k1", "kt", state.ItemUser, 1, map[string]any{"text": "count the lines in long.txt and report the first and last line"}),
 			*item("k2", "kt", state.ItemAssistant, 2, map[string]any{"text": "400 lines. First: line number 1. Last: line number 400."})},
 		Turns: []state.Turn{{ID: "kt", SessionID: id, Status: state.TurnCompleted}}}
@@ -778,7 +782,7 @@ func TestTUI5SwitchLeavesChildView(t *testing.T) {
 	if f.m.s.ID() != "ses-other" || childView(f.m) != nil {
 		t.Fatalf("viewing %s, child view %+v", f.m.s.ID(), childView(f.m))
 	}
-	f.lacks("Viewing Explore")
+	f.lacks("Message @Explore")
 	f.lacks("◯ main")
 }
 
@@ -814,8 +818,8 @@ func TestTUI5PanelKeepsViewedFinishedChild(t *testing.T) {
 }
 
 // TestTUI5EscStopsRunningChild: in a child's view Esc interrupts the
-// child's running turn (cc `esc to stop`); on an idle child with an empty
-// composer it returns to the parent.
+// child's running turn; the footer reads `esc to stop` (Claude Code), not
+// `esc to interrupt`, and no line says "Viewing".
 func TestTUI5EscStopsRunningChild(t *testing.T) {
 	f := tui5Fixture(t)
 	f.route(router{"session.tree": okv(map[string]any{"root": map[string]any{"session_id": "ses-1"}})})
@@ -828,6 +832,8 @@ func TestTUI5EscStopsRunningChild(t *testing.T) {
 	}
 	f.run(f.m.viewChild("ses-c1"), 0)
 	f.has("esc to stop")
+	f.lacks("esc to interrupt")
+	f.lacks("Viewing")
 	f.key("esc")
 	if f.m.s.ID() != "ses-c1" {
 		t.Fatalf("esc left a running child: %s", f.m.s.ID())
@@ -839,8 +845,9 @@ func TestTUI5EscStopsRunningChild(t *testing.T) {
 
 // TestTUI5ChildViewInputAndReturn: typing in a child's view is user
 // input to the child (turn.submit on the child session, AGENT-08,
-// MSG-17); Esc with text does not leave; /back and Esc on an empty
-// composer return to the parent with its draft.
+// MSG-17). As in Claude Code there is no "Viewing" line and Esc never
+// leaves the view (on an idle child it does nothing); /back returns to
+// the parent with its draft.
 func TestTUI5ChildViewInputAndReturn(t *testing.T) {
 	f := tui5Fixture(t)
 	f.route(router{"session.tree": okv(map[string]any{"root": map[string]any{"session_id": "ses-1"}})})
@@ -853,7 +860,10 @@ func TestTUI5ChildViewInputAndReturn(t *testing.T) {
 	if f.m.s.ID() != "ses-c1" || childView(f.m) == nil {
 		t.Fatalf("not viewing the child: %s", f.m.s.ID())
 	}
-	f.has("400 lines", "Viewing Explore", "subagent of calc-mod", "esc to return", "Message @Explore")
+	f.has("400 lines", "Inspect long file boundaries", "Message @Explore")
+	for _, gone := range []string{"Viewing", "subagent of", "esc to return", "esc to stop"} {
+		f.lacks(gone)
+	}
 	f.typeText("also report the line count of short.txt")
 	f.key("enter")
 	sub := f.link.CallsTo("turn.submit")
@@ -870,22 +880,26 @@ func TestTUI5ChildViewInputAndReturn(t *testing.T) {
 	}
 	f.m.comp.SetValue("")
 	f.key("esc")
+	f.key("esc")
+	if f.m.s.ID() != "ses-c1" || childView(f.m) == nil {
+		t.Fatalf("esc on an idle child left its view: %s", f.m.s.ID())
+	}
+	if f.m.dlg.Len() != 1 {
+		t.Fatalf("esc on an idle child opened something:\n%s", f.screen())
+	}
+	// /back (not advertised) returns with the parent's draft.
+	f.typeText("/back")
+	f.key("enter")
 	if f.m.s.ID() != "ses-1" || childView(f.m) != nil {
-		t.Fatalf("esc did not return to the parent: %s", f.m.s.ID())
+		t.Fatalf("/back did not return: %s\n%s", f.m.s.ID(), f.screen())
 	}
 	if f.m.comp.Value() != "draft for main" {
 		t.Fatalf("parent draft lost: %q", f.m.comp.Value())
 	}
 	f.has("Inspect long file boundaries")
-	// /back does the same.
 	f.run(f.m.viewChild("ses-c1"), 0)
 	if v := f.m.comp.Value(); v != "" {
 		t.Fatalf("the parent's draft followed into the child: %q", v)
-	}
-	f.typeText("/back")
-	f.key("enter")
-	if f.m.s.ID() != "ses-1" {
-		t.Fatalf("/back did not return: %s\n%s", f.m.s.ID(), f.screen())
 	}
 }
 

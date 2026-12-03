@@ -602,7 +602,6 @@ func TestL3SessionSnapshotWhileBusy(t *testing.T) {
 	f.SetSteps(
 		fake.ToolCallStep{CallID: "s1", Tool: "execute_shell", Args: json.RawMessage(`{"command":"echo hi"}`)},
 		fake.TextStep{Chunks: []string{"done"}},
-		fake.TextStep{Chunks: []string{"second"}},
 	)
 	t1 := e.submit(t, "run shell")
 	deadline := time.Now().Add(10 * time.Second)
@@ -656,10 +655,18 @@ func TestL3SessionSnapshotWhileBusy(t *testing.T) {
 		t.Fatal(err)
 	}
 	e.wait(t, t1, "COMPLETED")
-	e.wait(t, t2, "COMPLETED")
-	// The steer reached turn 1 (after the shell result).
-	if !strings.Contains(requestText(f.Requests()[1]), "steer while waiting") {
-		t.Fatal("steer not delivered")
+	// The queued prompt was taken by turn 1 at its tool round (mid-turn
+	// delivery, COMP-31) instead of running as a turn of its own.
+	e.wait(t, t2, "CANCELLED")
+	// The steer and the queued prompt reached turn 1 (after the shell
+	// result), the steer first.
+	second := requestText(f.Requests()[1])
+	si, qi := strings.Index(second, "steer while waiting"), strings.Index(second, "while you were working:\nqueued one")
+	if si < 0 || qi < si {
+		t.Fatalf("steer at %d, queued prompt at %d:\n%s", si, qi, second)
+	}
+	if n := len(f.Requests()); n != 2 {
+		t.Fatalf("requests = %d, want 2", n)
 	}
 	tail, err := e.c.ToolOutputTailGet(ctx(t), e.sid, "s1")
 	if err != nil || !tail.Done || !strings.Contains(tail.Data, "hi") {

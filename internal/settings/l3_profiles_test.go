@@ -761,3 +761,97 @@ func TestL3LaunchEnvValuesAreHiddenBelowApprover(t *testing.T) {
 		t.Fatalf("the launch environment no longer reaches the shell: %+v", r)
 	}
 }
+
+// session.configure {setting_sources} (--setting-sources, CFG-15): the
+// approver role, the canonical form, which files load and whose rules
+// apply, settings.get sources, the event, and restart.
+func TestL3SettingSources(t *testing.T) {
+	e := start(t, nil)
+	ctx := context.Background()
+	put(t, e.user, `{"model": "user-model", "permissions": {"deny": ["Bash(echo:*)"]}}`)
+	put(t, filepath.Join(e.ws, ".sxh", "settings.json"), `{"outputStyle": "project-style"}`)
+	put(t, e.userProfile("work"), `{"effortLevel": "high"}`)
+	c := e.d.Client(t)
+	if _, err := c.WorkspaceTrustSet(ctx, e.ws, true); err != nil {
+		t.Fatal(err)
+	}
+	sess := e.create(t, c, "approver", client.CreateOptions{Profile: "work"})
+	sid := sess.ID
+	ch := watch(t, c, sid)
+	ctl := e.d.Client(t)
+	if _, err := ctl.SessionAttach(ctx, sid, "controller"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ctl.SessionConfigure(ctx, sid, client.ConfigureOptions{SettingSources: client.String("project")}); rpcCode(err) != -32004 {
+		t.Fatalf("controller limits the setting sources: %v", err)
+	}
+	for _, bad := range []string{"policy", "project,user", "user,project,local", "user,"} {
+		if _, err := c.SessionConfigure(ctx, sid, client.ConfigureOptions{SettingSources: client.String(bad)}); rpcCode(err) != -32602 {
+			t.Errorf("setting_sources %q: %v", bad, err)
+		}
+	}
+	loaded := func(v *client.Settings, scope string) bool {
+		for _, s := range v.Scopes {
+			if s.Scope == scope {
+				return s.Loaded
+			}
+		}
+		return false
+	}
+	view, err := c.SettingsGet(ctx, sid)
+	if err != nil || strings.Join(view.Sources, ",") != "user,project,local" || !loaded(view, "user") || !loaded(view, "project") {
+		t.Fatalf("default sources: %v %v", view.Sources, err)
+	}
+
+	// Only the project file: the user model and deny rule are gone; the
+	// profile still loads.
+	after, err := c.SessionConfigure(ctx, sid, client.ConfigureOptions{SettingSources: client.String("project")})
+	if err != nil || after.Config["setting_sources"] != "project" {
+		t.Fatalf("configure: %+v %v", after, err)
+	}
+	p := ch.wait(t, "sources change", func(p client.SettingsChangedPayload) bool { return p.Reason == "profile" && has(p.Scopes, "user") })
+	if !has(p.Scopes, "project") || !has(p.Scopes, "local") {
+		t.Fatalf("settings.changed: %+v", p)
+	}
+	view, _ = c.SettingsGet(ctx, sid)
+	if strings.Join(view.Sources, ",") != "project" || loaded(view, "user") || !loaded(view, "project") || !loaded(view, "profile") {
+		t.Fatalf("limited view: sources %v scopes %+v", view.Sources, view.Scopes)
+	}
+	if view.Entry("model").Set || string(view.Entry("outputStyle").Value) != `"project-style"` || string(view.Entry("effortLevel").Value) != `"high"` {
+		t.Fatalf("limited values: model %+v outputStyle %s", view.Entry("model"), view.Entry("outputStyle").Value)
+	}
+	for _, s := range view.Scopes {
+		if s.Scope == "user" && s.Skipped != settings.SkippedBySources {
+			t.Fatalf("user scope: %+v", s)
+		}
+	}
+	rules, err := c.PermissionRules(ctx, sid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range rules.Rules {
+		if r.Source == "settings" && r.Scope == "user" {
+			t.Fatalf("an excluded user rule applies: %+v", r)
+		}
+	}
+
+	// "none", then restart: the limit is part of the session.
+	if _, err := c.SessionConfigure(ctx, sid, client.ConfigureOptions{SettingSources: client.String("none")}); err != nil {
+		t.Fatal(err)
+	}
+	e.d.Restart(t)
+	c = e.d.Client(t)
+	if _, err := c.SessionAttach(ctx, sid, "approver"); err != nil {
+		t.Fatal(err)
+	}
+	if view, err = c.SettingsGet(ctx, sid); err != nil || len(view.Sources) != 0 || loaded(view, "project") || !loaded(view, "profile") {
+		t.Fatalf("after restart: %v sources %v", err, view.Sources)
+	}
+	// "" clears the limit.
+	if _, err := c.SessionConfigure(ctx, sid, client.ConfigureOptions{SettingSources: client.String("")}); err != nil {
+		t.Fatal(err)
+	}
+	if view, _ = c.SettingsGet(ctx, sid); strings.Join(view.Sources, ",") != "user,project,local" || string(view.Entry("model").Value) != `"user-model"` {
+		t.Fatalf("cleared: sources %v model %s", view.Sources, view.Entry("model").Value)
+	}
+}

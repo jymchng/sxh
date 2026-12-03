@@ -78,8 +78,8 @@
     "tests": "internal/agents/subagents_l3_test.go:TestAgentCancelIsHumanStop, internal/agents/messaging_l3_test.go:TestAgentAndMessagingAuthorization; internal/tui/app: TestTUI5AgentPanelSelectAndStop, TestTUI5PanelStaysInChildView, TestTUI5StopAllAgents, TestTUI5FooterPillsAndFocus; tests/tui: TestAgentPanelStaysInChildView; internal/agents: TestAgentBackgroundAndForeground; internal/tui/app: TestTUI5TasksFForegroundsBackgroundAgent"
   },
   "AGENT-08": {
-    "impl": "a child is an ordinary session: turn.submit on it is user input (inherited controller role); a finished child runs a new turn, reported to the parent as run n+1 (subagent.started {source}); TUI (TUI-5): child view: the child's transcript with `› Viewing <type> · <description> · subagent of <parent> · esc to return` (`esc to stop` while the child runs), rule title, placeholder `Message @<type>…`; typing is turn.submit to the child; the agent panel stays, built from the root (`◯ main` and every sibling, the viewed child `●` and bold), kept fresh by session.tree on the root every second (no attachment); a viewed child that finishes stays with its timer frozen until the user leaves it; Esc interrupts a running child's turn; /back and Esc on an idle child with an empty composer return with the parent's draft; daemonlink: cancelling a stream for a session switch unsubscribes it without closing the shared connection; any other switch (hub, /resume) leaves the child view",
-    "notes": "Daemon side done. TUI (TUI-5): Gap: /btw from a child's view is not wired (side query is BE-B/TUI-4). Remaining: route /btw to the viewed child. Esc returning from an idle child is an sxh addition (CC only leaves through the panel).",
+    "impl": "a child is an ordinary session: turn.submit on it is user input (inherited controller role); a finished child runs a new turn, reported to the parent as run n+1 (subagent.started {source}); TUI (TUI-5): child view (Claude Code parity, no `Viewing` line): the child's transcript, the rule titled with the child's description, placeholder `Message @<type>…`, footer `esc to stop · ← N agents · ↓ to manage` while the child runs; typing is turn.submit to the child; the agent panel stays, built from the root (`◯ main` and every sibling, the viewed child `●` and bold), kept fresh by session.tree on the root every second (no attachment); a viewed child that finishes stays with its timer frozen until the user leaves it; Esc interrupts a running child's turn and otherwise does nothing (it never leaves the view); the panel's `main` row returns with the parent's draft (/back too, not advertised); daemonlink: cancelling a stream for a session switch unsubscribes it without closing the shared connection; any other switch (hub, /resume) leaves the child view",
+    "notes": "Daemon side done. TUI (TUI-5): Gap: /btw from a child's view is not wired (side query is BE-B/TUI-4). Remaining: route /btw to the viewed child. The earlier adaptations (a `› Viewing … · esc to return` line, Esc returning from an idle child) were removed on the owner's report (2026-12-03): Claude Code shows no such line and only the panel leaves a child's view.",
     "status": "partial",
     "tests": "internal/agents/messaging_l3_test.go:TestAgentAndMessagingAuthorization, internal/agents/subagents_l3_test.go:TestAgentCancelIsHumanStop; internal/tui/app: TestTUI5ChildViewInputAndReturn, TestTUI5GoldenChildView, TestTUI5PanelStaysInChildView, TestTUI5PanelKeepsViewedFinishedChild, TestTUI5EscStopsRunningChild, TestTUI5SwitchLeavesChildView, TestTUI5GoldenPanelChildViewed, TestTUI5GoldenPanelMainSelected, TestLiveTUI5Subagents; internal/tui/daemonlink: TestIntegrationRestreamKeepsConnection; tests/tui: TestAgentPanelStaysInChildView"
   },
@@ -454,10 +454,10 @@
     "tests": "internal/settings/profiles_test.go:TestFlagScopePrecedence, TestBypassOnlyFromUserProfiles; internal/settings/l3_profiles_test.go:TestL3InlineSettingsDefaultProfileAndProjectProfiles, TestL3ProfileSwitchHotReloadAndRestart, TestL3EnvValuesAreHiddenBelowApprover"
   },
   "CFG-13": {
-    "impl": "internal/application/profiles.go (FlagScopeConfig for session.create with approver transport role and defaultProfile; validators of the `profile` and `settings` session configuration keys: approver role, existence, validity, bypass guard; selection inherited from parent sessions; flagScopeChanged); internal/server/routes_core.go (session.create profile/settings); internal/application/configure.go (settings.changed after a switch)",
-    "notes": "Daemon side done. Gap: no client sends `profile` yet (`--profile`, `SXH_PROFILE`); reason: launcher work is CFG-1 phase B, after REL-1's rename; impact: profiles are selected through the protocol or `defaultProfile`; remaining: launcher flag and environment variable (CFG-15).",
-    "status": "partial",
-    "tests": "internal/settings/l3_profiles_test.go:TestL3ProfileSwitchHotReloadAndRestart, TestL3InlineSettingsDefaultProfileAndProjectProfiles, TestL3FlagScopeTransportRoleAndInheritance"
+    "impl": "internal/application/profiles.go (FlagScopeConfig for session.create with approver transport role and defaultProfile; validators of the `profile` and `settings` session configuration keys: approver role, existence, validity, bypass guard; selection inherited from parent sessions; flagScopeChanged); internal/server/routes_core.go (session.create profile/settings); internal/application/configure.go (settings.changed after a switch); cmd/sxh/profile.go (--profile, SXH_PROFILE for new sessions)",
+    "notes": "Daemon side, and the clients that select a profile: `--profile` / `SXH_PROFILE` (cmd/sxh/profile.go) and `/profile` (CFG-15).",
+    "status": "done",
+    "tests": "internal/settings/l3_profiles_test.go:TestL3ProfileSwitchHotReloadAndRestart, TestL3InlineSettingsDefaultProfileAndProjectProfiles, TestL3FlagScopeTransportRoleAndInheritance; cmd/sxh/profile_test.go:TestSettingsFlagsParseAndEnv, TestApplySettingsFlags; E2E tests/tui/profile_test.go:TestLaunchWithProfile"
   },
   "CFG-14": {
     "impl": "internal/server/routes_profiles.go (profiles.list/get/save/delete, capability `profiles`); internal/protocol/methods/profiles.go; internal/protocol/dto/profiles.go; internal/application/profiles.go (ProfileSave, ProfileDelete, Profiles, ProfileGet); internal/settings/profiles.go (SaveProfile atomic 0600, DeleteProfile); hot reload in store.go Refresh and settings.go tick/publish (per-profile targeting); pkg/client/profiles.go; docs/protocol/profiles.md",
@@ -466,10 +466,10 @@
     "tests": "internal/settings/l3_profiles_test.go:TestL3ProfilesSaveListGetDelete, TestL3ProfileSwitchHotReloadAndRestart; internal/settings/profiles_test.go:TestProfileSaveDeleteAndReload; internal/settings/l3_profiles_test.go:TestL3EnvValuesAreHiddenBelowApprover"
   },
   "CFG-15": {
-    "impl": "",
-    "notes": "Gap: no `sxh profile` subcommands, launcher flags or TUI `/profile` picker. Reason: REL-1's branch deletes cmd/sxh/main.go and moves the CLI to internal/cli, so the CLI would conflict; the TUI side was excluded from this step. Impact: profiles are managed with profiles.* over the protocol (SDK pkg/client/profiles.go) or by editing the files. Remaining: CFG-1 phase B.",
-    "status": "gap",
-    "tests": ""
+    "impl": "internal/cli/profile.go (`sxh profile list|show [--effective]|create [--from-current]|edit|delete`, --scope, --workspace, --session, --json; writes through profiles.save/delete on a temporary or given session); cmd/sxh/profile.go (--profile, SXH_PROFILE, --settings <file-or-json>, --setting-sources <list>: session.configure as approver before the TUI or -p starts; a refusal exits 1); internal/settings/store.go (Request.Sources, ParseSources, files left out are skipped 'excluded by setting sources'); internal/application/profiles.go (session key setting_sources: approver role, canonical form, inherited by children, settings.changed); internal/protocol/dto/settings.go (settings.get sources); internal/tui/dialogs/profilepick (picker: scopes, active/default/invalid/shadowed/untrusted, detail with Switch to / Show settings); internal/tui/app/cmd_profile.go (/profile [name|none|show [name]]); internal/tui/app/cmd_status.go (Setting sources names `Profile <name> (<scope>)` and `Command line arguments`; a Profile row when the active profile is missing); docs/protocol/profiles.md (Clients, setting_sources), docs/protocol/settings.md (sources), docs/config.md",
+    "notes": "Adapted: the launcher flags are stored with the session (sxh-daemon applies them), so resuming a session without the flags keeps its profile, settings and sources, while Claude Code's flags last one process. When they are refused, the launcher exits 1 and archives and deletes the session it just created (best effort: needs the admin role).",
+    "status": "done",
+    "tests": "internal/cli/profile_test.go:TestProfileCommandLifecycle, TestProfileCreateFromCurrent (L3 over the socket); cmd/sxh/profile_test.go:TestSettingsFlagValues, TestSettingsFlagsParseAndEnv, TestApplySettingsFlags; internal/settings/profiles_test.go:TestSettingSources; internal/settings/l3_profiles_test.go:TestL3SettingSources; internal/tui/app/cfg15_profile_test.go:TestProfilePickerListsAndSwitches, TestProfilePickerNoneAndInvalid, TestProfileArgumentsAndShow, TestStatusNamesTheProfile; E2E tests/tui/profile_test.go:TestLaunchWithProfile"
   },
   "CMD-01": {
     "impl": "internal/tui/app/cmd_help.go (/help from the command registry); internal/tui/dialogs/help.go (Help pane: tabs General and Commands, intro, shortcut columns from keymap hints, two-line command entries with ↑/↓ N more, hints `↑/↓ to navigate · ←/→ to switch · Esc to close`)",
@@ -910,10 +910,10 @@
     "tests": "TestSendNowGatedAndSteer, TestLiveSendNowSteers; internal/history (L3, daemontest over the Unix socket): TestL3SteerDrainedAfterToolResults, TestL3SessionSnapshotWhileBusy; internal/runtime/agent: TestAtToolRoundBoundaryOrderAndPlacement"
   },
   "COMP-31": {
-    "impl": "turn.submit {queue:true} (core) plus turn.steer delivery at tool-round boundaries | internal/tui (TUI-2)",
-    "notes": "Ctrl+X Enter bound; no test yet | daemon: Daemon side done. TUI side pending (TUI team).",
+    "impl": "daemon: mid-turn delivery of queued prompts at every tool-round boundary after the first model call (internal/application/midturn.go, core AtToolRoundBoundary hook after steering; agent.MidTurnText wrapper; turn.queued_delivered; turn.submit {delivery}; feature queue_mid_turn; UserPromptSubmit hooks via RegisterMidTurnPromptHook) | internal/tui/app/midturn.go (slash-command prompts submitted with delivery turn_end)",
+    "notes": "Claude Code study: docs/cc-parity/research/composer-keys.md §9. Slash-command prompts, `!` input, the daemon's own notices and anything queued while the turn is cancelled wait for the turn end. Not done: Ctrl+X Enter binding; folding queued prompts into a turn's first request (Claude Code batches them).",
     "status": "partial",
-    "tests": "internal/history (L3, daemontest over the Unix socket): TestL3SteerDrainedAfterToolResults; internal/runtime/agent: TestAtToolRoundBoundaryOrderAndPlacement"
+    "tests": "internal/history (L3, daemontest over the Unix socket): TestL3QueuedPromptDeliveredMidTurn, TestL3SessionSnapshotWhileBusy, TestL3QueuedTurnEndWaitsForTurn, TestL3QueuedPromptAfterTextOnlyTurn; internal/runtime/agent: TestMidTurnText, TestHistoryWrapsMidTurnPrompt; internal/tui/app: TestMidTurnDeliveryMovesQueuedPrompt, TestMidTurnCommandPromptsWaitForTurnEnd, TestMidTurnDeliveryOptionNeedsFeature; tests/tui: TestQueuedMessageDeliveredAtToolRound, TestQueuedMessageRunsAfterTextOnlyTurn"
   },
   "COMP-32": {
     "impl": "internal/tui/app/keys.go (escape: Esc stack closes menus, Below panels and panels first, then interrupt → turn.cancel through daemonlink); internal/tui/transcript/items.go (interruptedRows: `⎿  Interrupted · What should the agent do instead?`); modal dialogs handle their own Esc",
@@ -1150,10 +1150,10 @@
     "tests": "internal/tui/app: TestTUI5HubOpenDoubleLeftAndLeave, TestTUI5GoldenHub"
   },
   "HUB-03": {
-    "impl": "session.overview status needs_input|running|queued|failed|interrupted|idle|archived, last_activity_at, created_at; TUI (TUI-5): groups Needs you / Running / Failed / Idle in order (hub/overview.go groupOf), archived hidden",
-    "notes": "Gap: per-principal 'seen' markers (for failed/interrupted) are not stored. TUI (TUI-5): Gaps: Pinned group and per-principal seen markers (HUB-18).",
+    "impl": "session.overview status needs_input|running|queued|failed|interrupted|idle|archived, last_activity_at, created_at; TUI (TUI-5): groups Needs you / Running / Failed / Idle in order (hub/overview.go groupOf), archived hidden; TUI (HUB partials): a `Pinned` group first (Alt+p); a failure or interruption the user looked at (peek or attach) leaves `Needs you` for `Failed` / `Idle` until a newer one (seen markers keyed by the session's last activity); order within a group is stable and Shift+↑/↓ reorders it; pins, order, collapsed groups and seen markers are stored in <state>/tui/hub.json and reloaded",
+    "notes": "Remaining: the `stalled` chip. sxhd reports no stall signal (no runtime heartbeat or stall state in session.overview or session.tree), so no row is marked stalled rather than guessing one from silence. Pins, order and seen markers are kept per user on this machine (local file), not per principal in sxhd (HUB-18).",
     "status": "partial",
-    "tests": "internal/agents/hub_l3_test.go:TestOverviewContents, internal/agents/overview_test.go:TestBuildOverviewAggregatesTrees; internal/tui/hub: TestGroupOf, TestHubGroupsGlyphsAndCounts"
+    "tests": "internal/agents/hub_l3_test.go:TestOverviewContents, internal/agents/overview_test.go:TestBuildOverviewAggregatesTrees; internal/tui/hub: TestGroupOf, TestHubGroupsGlyphsAndCounts; internal/tui/hub: TestHubPinAndReorder, TestHubSeenFailure, TestHubHeaderCollapseAndAltDigit; internal/tui/app: TestTUI5HubSessionsApprovalsAndPrefs"
   },
   "HUB-04": {
     "impl": "TUI (TUI-5): counts line (zeros omitted, `nothing running`) and the terminal title `N need you · sxh agents`",
@@ -1162,64 +1162,64 @@
     "tests": "internal/tui/hub: TestHubGroupsGlyphsAndCounts; internal/tui/app: TestTUI5HubCommandAndCounts"
   },
   "HUB-05": {
-    "impl": "TUI (TUI-5): rows: selection and came-from marks, state glyph, title, activity, reason chip, `↳n`, age",
-    "notes": "Gaps: attachment badge `● n` and the cost column. Remaining: attachment counts in session.overview; cost from usage.cost_micro_usd.",
-    "status": "partial",
-    "tests": "internal/tui/hub: TestHubGroupsGlyphsAndCounts, TestReasonChipsAndAge; internal/tui/app: TestTUI5GoldenHub"
+    "impl": "TUI (TUI-5): rows: selection and came-from marks, state glyph, title, activity, reason chip, `↳n`, age; TUI (HUB partials): attachment badge `● n` after the title (other clients: session.overview attached_clients, which counts distinct clients attached and connected, minus this client on the session it came from); cost column above 100 columns, only when sxhd priced calls (`$0.42`, `+` when some calls had no price); workspace column at 160 columns; `shared` chip; sxhd: session.overview attached_clients (docs/protocol/agents.md §3.5)",
+    "notes": "",
+    "status": "done",
+    "tests": "internal/tui/hub: TestHubGroupsGlyphsAndCounts, TestReasonChipsAndAge; internal/tui/app: TestTUI5GoldenHub; internal/tui/hub: TestHubWideColumns; internal/tui/app: TestTUI5HubAttachedBadge; internal/agents/hub_l3_test.go:TestOverviewContents"
   },
   "HUB-06": {
-    "impl": "TUI (TUI-5): Enter or → attaches (snapshot, then the stream from the cursor), restoring a parked draft and mirror; ← from a session reached through the hub returns",
-    "notes": "Gaps: group-header collapse and Alt+1..9.",
-    "status": "partial",
-    "tests": "internal/tui/app: TestTUI5HubAttachKeepsDraft, TestTUI5HubOpenDoubleLeftAndLeave"
+    "impl": "TUI (TUI-5): Enter or → attaches (snapshot, then the stream from the cursor), restoring a parked draft and mirror; ← from a session reached through the hub returns; TUI (HUB partials): group headers are rows: Enter collapses or expands the group (`▸ Running · 2 sessions hidden`, stored); Alt+1..9 attach the n-th session row drawn; Enter on a Tab-expanded subagent row opens it in its root's child view",
+    "notes": "",
+    "status": "done",
+    "tests": "internal/tui/app: TestTUI5HubAttachKeepsDraft, TestTUI5HubOpenDoubleLeftAndLeave; internal/tui/hub: TestHubHeaderCollapseAndAltDigit; internal/tui/app: TestTUI5HubTabChildrenOpensChildView"
   },
   "HUB-07": {
-    "impl": "peek data: session.overview (activity, pending approvals/interactions, queued counts) plus core permission.list, interaction.list, conversation.list; TUI (TUI-5): Space peeks (last items, running activity, the pending approval with expiry and `from <child>`)",
-    "notes": "TUI (TUI-5): Gaps: risk and other attached clients are not shown; questions are not shown in the peek.",
+    "impl": "peek data: session.overview (activity, pending approvals/interactions, queued counts) plus core permission.list, interaction.list, conversation.list; TUI (TUI-5): Space peeks (last items, running activity, the pending approval with expiry and `from <child>`); TUI (HUB partials): approval peek adds risk and reason (high risk names the second press), effects, offered options with their keys, and `N other clients attached`; a pending question shows its header, question and numbered options; a parent shows `N running · N needs input · N done` from session.tree plus up to two children (waiting first); a finished turn lists the files it changed (session.changes)",
+    "notes": "Remaining: the failed peek shows the error message only; sxhd keeps no error code or retryable flag on a failed turn (turn.Error is a string), so neither can be shown.",
     "status": "partial",
-    "tests": "internal/agents/hub_l3_test.go:TestOverviewContents; internal/tui/app: TestTUI5HubPeekDecide, TestTUI5GoldenHubPeek, TestTUI5HubPeekChildApproval"
+    "tests": "internal/agents/hub_l3_test.go:TestOverviewContents; internal/tui/app: TestTUI5HubPeekDecide, TestTUI5GoldenHubPeek, TestTUI5HubPeekChildApproval; internal/tui/hub: TestHubPeekQuestion, TestHubPeekCommentDigitsAndHighRisk; internal/tui/app: TestTUI5HubPeekAnswersQuestion, TestTUI5HubPeekChildrenAndFiles"
   },
   "HUB-08": {
-    "impl": "TUI (TUI-5): reply from the peek: turn.steer to a running session, turn.submit (or queue) to an idle one, `/interrupt` `/archive` `/fork`; never decides an approval; the reply is the conversation's composer too: multi-line (same newline keys), paste, editing; it grows inside the peek (up to 5 rows) with the terminal cursor on its caret; while it holds text, Up/Down move the caret and never move the peek",
-    "notes": "Gap: answering a question from the peek (it asks to attach).",
-    "status": "partial",
-    "tests": "internal/tui/app: TestTUI5HubPeekReplySteers, TestTUI5HubPeekDecide, TestLiveTUI5Hub; internal/tui/hub: TestPeekReplyMultiline; internal/tui/app: TestTUI5GoldenHubPeekReply"
+    "impl": "TUI (TUI-5): reply from the peek: turn.steer to a running session, turn.submit (or queue) to an idle one, `/interrupt` `/archive` `/fork`; never decides an approval; the reply is the conversation's composer too: multi-line (same newline keys), paste, editing; it grows inside the peek (up to 5 rows) with the terminal cursor on its caret; while it holds text, Up/Down move the caret and never move the peek; TUI (HUB partials): a waiting question is answered from the peek: a number picks an option (marked `❯`), Enter sends it; typed text answers as `other`; interaction.answer as controller with an idempotency key",
+    "notes": "",
+    "status": "done",
+    "tests": "internal/tui/app: TestTUI5HubPeekReplySteers, TestTUI5HubPeekDecide, TestLiveTUI5Hub; internal/tui/hub: TestPeekReplyMultiline; internal/tui/app: TestTUI5GoldenHubPeekReply; internal/tui/hub: TestHubPeekQuestion; internal/tui/app: TestTUI5HubPeekAnswersQuestion"
   },
   "HUB-09": {
-    "impl": "TUI (TUI-5): a / s / r decide the first pending approval through TUI-3's decision path when the whole subject is visible; `already decided` reported",
-    "notes": "Gaps: `c` comment, digit options and the high-risk two-step confirmation.",
-    "status": "partial",
-    "tests": "internal/tui/app: TestTUI5HubPeekDecide, TestTUI5HubPeekChildApproval, TestLiveTUI5Hub"
+    "impl": "TUI (TUI-5): a / s / r decide the first pending approval through TUI-3's decision path when the whole subject is visible; `already decided` reported; TUI (HUB partials): `c` opens a comment sent with the decision (Enter rejects with it, Ctrl+Enter approves with it); digits pick an option (approve, the offered grant scopes, reject); a high-risk approval needs a second press of the same key (TUI-3 PERM-15 rule)",
+    "notes": "",
+    "status": "done",
+    "tests": "internal/tui/app: TestTUI5HubPeekDecide, TestTUI5HubPeekChildApproval, TestLiveTUI5Hub; internal/tui/hub: TestHubPeekCommentDigitsAndHighRisk"
   },
   "HUB-10": {
-    "impl": "TUI (TUI-5): dispatch input (session.create + turn.submit), defaults line; the input is the conversation's composer (internal/tui/composer): multi-line text with Shift+Enter, Ctrl+J, Alt+Enter and \\ then Enter, multi-line paste (long pastes collapse to a placeholder and are sent in full), word and line editing, undo/redo, kill ring (Ctrl+Y); it grows a row per line up to max(3, rows/3) and the list gives way; Ctrl+Enter dispatches and attaches; a failed dispatch puts the text back (or on the kill ring when the user typed on)",
-    "notes": "Adapted: dispatch-and-attach is Ctrl+Enter (Claude Code's agent view key) because Alt+Enter is a newline, as in the conversation (owner request 2026-12-03); terminals without the kitty keyboard protocol send Ctrl+Enter as Enter, so there it dispatches without attaching (Enter on the new row attaches). Gaps: hub-only /model /effort /mode /isolate defaults, `@` completion and `!` jobs (shown as not available yet); Ctrl+G external editor in the hub inputs.",
-    "status": "partial",
-    "tests": "internal/tui/app: TestTUI5HubDispatch, TestTUI5GoldenHubEmpty, TestTUI5GoldenHubMultiline; internal/tui/hub: TestDispatchInputMultiline, TestDispatchAndOpenKey, TestDispatchUpDownCaretVersusList, TestDispatchUpDownInWrappedLine, TestDispatchPaste, TestCursorRowMultiline, TestDispatchFailedRestores; internal/tui/composer: TestCaretRow; tests/tui: TestHubMultilineDispatch"
+    "impl": "TUI (TUI-5): dispatch input (session.create + turn.submit), defaults line; the input is the conversation's composer (internal/tui/composer): multi-line text with Shift+Enter, Ctrl+J, Alt+Enter and \\ then Enter, multi-line paste (long pastes collapse to a placeholder and are sent in full), word and line editing, undo/redo, kill ring (Ctrl+Y); it grows a row per line up to max(3, rows/3) and the list gives way; Ctrl+Enter dispatches and attaches; a failed dispatch puts the text back (or on the kill ring when the user typed on); TUI (HUB partials): placeholder `start a task · @ for agent or workspace, ! for a shell job` (the `!` part only when sxhd runs user shells); defaults line `new: <model> · <effort> · [mode ·] <workspace> · <isolation>`; `/model`, `/effort`, `/mode`, `/isolate worktree|shared|ask` (slash menu) change hub-only defaults applied with session.configure on the new session (never the open one); `/isolate worktree` uses session.create_worktree, `ask` asks y/n per dispatch; `/new` opens a form for all defaults (model, effort, mode, isolation, workspace); `@` completes agents (`@agent-<name>`, agent.definitions.list) and known workspaces (an `@<workspace>` token starts the session there); `!cmd` runs a shell job in a new session (session.shell) and reports its exit code; two live sessions on one workspace get a `shared` chip and a one-time warning `2 sessions edit the same workspace` (stored)",
+    "notes": "Adapted: dispatch-and-attach is Ctrl+Enter (Claude Code's agent view key) because Alt+Enter is a newline, as in the conversation (owner request 2026-12-03); terminals without the kitty keyboard protocol send Ctrl+Enter as Enter, so there it dispatches without attaching (Enter on the new row attaches). A `!` job runs inside its own session (sxhd has no session-less processes: HUB-19). Ctrl+G external editor is not offered in the hub inputs.",
+    "status": "done",
+    "tests": "internal/tui/app: TestTUI5HubDispatch, TestTUI5GoldenHubEmpty, TestTUI5GoldenHubMultiline; internal/tui/hub: TestDispatchInputMultiline, TestDispatchAndOpenKey, TestDispatchUpDownCaretVersusList, TestDispatchUpDownInWrappedLine, TestDispatchPaste, TestCursorRowMultiline, TestDispatchFailedRestores; internal/tui/composer: TestCaretRow; tests/tui: TestHubMultilineDispatch; internal/tui/hub: TestHubNewForm, TestHubSlashMenu, TestHubWideColumns; internal/tui/app: TestTUI5HubDispatchDefaultsWorktreeAndShell, TestTUI5HubAtCompletion"
   },
   "HUB-11": {
-    "impl": "TUI (TUI-5): hub keymap context with ↑/↓, Home/End/PgUp/PgDn, Alt+↑/↓, Enter, →, Space, x/Alt+x, Alt+f, Alt+l, Ctrl+Enter, Esc (all rebindable, listed in help); while an input holds text, Home/End, → and Alt+f edit it, and Up/Down move the caret inside a multi-row input (the list moves with Up/Down only when the dispatch input is one row); the composer's newline, undo, redo and expand-paste bindings apply (keymap context composer)",
-    "notes": "Gaps: Tab tree, pin, rename, reorder, grouping switch, find, sessions browser, approvals overview.",
-    "status": "partial",
-    "tests": "internal/tui/hub: TestHubKeysEmitIntents; internal/tui/app: TestTUI5HubCommandAndCounts; internal/tui/hub: TestDispatchUpDownCaretVersusList, TestPeekReplyMultiline"
+    "impl": "TUI (TUI-5): hub keymap context with ↑/↓, Home/End/PgUp/PgDn, Alt+↑/↓, Enter, →, Space, x/Alt+x, Alt+f, Alt+l, Ctrl+Enter, Esc (all rebindable, listed in help); while an input holds text, Home/End, → and Alt+f edit it, and Up/Down move the caret inside a multi-row input (the list moves with Up/Down only when the dispatch input is one row); the composer's newline, undo, redo and expand-paste bindings apply (keymap context composer); TUI (HUB partials): Tab expands or folds a row's subagents; Alt+p pin; Alt+r rename in place (session.update); Shift+↑/↓ reorder; Alt+g state or workspace grouping; Ctrl+f find with `state:`, `name:`, `ws:`, `agent:` and `tag:` tokens and free words (`N of M`, Esc clears); Ctrl+s sessions browser (the /resume picker); Alt+a approvals overlay; Ctrl+l refresh; `?`/F1 help generated from the keymap (rebindings included); Ctrl+q exits; the Esc ladder closes help, confirmations, comments and modes first",
+    "notes": "",
+    "status": "done",
+    "tests": "internal/tui/hub: TestHubKeysEmitIntents; internal/tui/app: TestTUI5HubCommandAndCounts; internal/tui/hub: TestDispatchUpDownCaretVersusList, TestPeekReplyMultiline; internal/tui/hub: TestHubKeysEmitIntents, TestHubPinAndReorder, TestHubRenameInPlace, TestHubFind, TestHubGroupByWorkspace, TestHubTabChildren, TestHubHelpAndOverlays; internal/tui/app: TestTUI5HubRenameAndArchiveGroup, TestTUI5HubSessionsApprovalsAndPrefs"
   },
   "HUB-12": {
-    "impl": "TUI (TUI-5): x (and Alt+x) interrupts, a second press within 2 s archives (session.archive); the attached session is never archived",
-    "notes": "Gaps: archiving a whole group and Alt+Shift+x terminate.",
+    "impl": "TUI (TUI-5): x (and Alt+x) interrupts, a second press within 2 s archives (session.archive); the attached session is never archived; TUI (HUB partials): x on a group header asks `Archive N sessions in <group>?` (Enter or y) and archives them all (session.archive each, the session the user came from left out), reporting `archived N in <group>`; the hub offers no hard delete",
+    "notes": "Remaining: Alt+Shift+x terminate. sxhd has no runtime to terminate apart from the session (no session.terminate or runtime stop method), so the key is not bound.",
     "status": "partial",
-    "tests": "internal/tui/app: TestTUI5HubStopThenArchive, TestTUI5HubClosedGates, TestLiveTUI5Hub"
+    "tests": "internal/tui/app: TestTUI5HubStopThenArchive, TestTUI5HubClosedGates, TestLiveTUI5Hub; internal/tui/hub: TestHubArchiveGroupConfirm; internal/tui/app: TestTUI5HubRenameAndArchiveGroup"
   },
   "HUB-13": {
-    "impl": "session.tree; overview children counts; subagent.attention mirrored into every ancestor; hub_child_decisions: a client attached to an ancestor decides a descendant's approval or interaction with permission.approve/deny and interaction.answer/cancel without attaching (subagent links only, strongest of direct and ancestor role), recorded on the child with decided_from_session_id in the durable decision event and its attention mirror; TUI (TUI-5): `approval ×N from a subagent` on the root row; the peek reads session.tree and the waiting child's approvals and decides them against the child",
-    "notes": "TUI (TUI-5): Gap: Tab-expanded child rows (tree view).",
-    "status": "partial",
-    "tests": "internal/agents/subagents_l3_test.go:TestChildApprovalMirroredAndApprovedFromParent, internal/agents/overview_test.go:TestBuildOverviewAggregatesTrees, internal/agents/decisions_l3_test.go:TestRootControllerAnswersGrandchildQuestion, internal/agents/decisions_l3_test.go:TestChildPlanNeedsApproverOnParent, internal/agents/decisions_l3_test.go:TestChildDecisionsDenyForkOriginAndSibling; internal/tui/hub: TestReasonChipsAndAge; internal/tui/app: TestTUI5HubPeekChildApproval"
+    "impl": "session.tree; overview children counts; subagent.attention mirrored into every ancestor; hub_child_decisions: a client attached to an ancestor decides a descendant's approval or interaction with permission.approve/deny and interaction.answer/cancel without attaching (subagent links only, strongest of direct and ancestor role), recorded on the child with decided_from_session_id in the durable decision event and its attention mirror; TUI (TUI-5): `approval ×N from a subagent` on the root row; the peek reads session.tree and the waiting child's approvals and decides them against the child; TUI (HUB partials): Tab on a parent row reads session.tree and lists its subagents below it, indented by depth, with glyph, type, description, activity and age; Enter opens a child in its root's child view (AGENT-08), Tab folds",
+    "notes": "",
+    "status": "done",
+    "tests": "internal/agents/subagents_l3_test.go:TestChildApprovalMirroredAndApprovedFromParent, internal/agents/overview_test.go:TestBuildOverviewAggregatesTrees, internal/agents/decisions_l3_test.go:TestRootControllerAnswersGrandchildQuestion, internal/agents/decisions_l3_test.go:TestChildPlanNeedsApproverOnParent, internal/agents/decisions_l3_test.go:TestChildDecisionsDenyForkOriginAndSibling; internal/tui/hub: TestReasonChipsAndAge; internal/tui/app: TestTUI5HubPeekChildApproval; internal/tui/hub: TestHubTabChildren; internal/tui/app: TestTUI5HubTabChildrenOpensChildView"
   },
   "HUB-14": {
-    "impl": "TUI (TUI-5): `← for agents` for 10 s, then `← N need you` from a background overview poll",
-    "notes": "Gaps: `← N done`, row flashes, screen-reader hiding.",
-    "status": "partial",
-    "tests": "internal/tui/app: TestTUI5HubCommandAndCounts"
+    "impl": "TUI (TUI-5): `← for agents` for 10 s, then `← N need you` from a background overview poll; TUI (HUB partials): `← N done` (green) for 10 s after other sessions finish a turn, beside `← N need you` when both apply; counts above 99 show `99+`; with events.subscribe_all the counts refresh within 250 ms of a lifecycle event (HUB-17); a row entering Needs you flashes 240 ms, one entering Failed 400 ms (never on the first overview or with reduced motion); screen-reader mode is the linear output (term.Probe: --linear, SXH_TUI_SCREEN_READER or tui.json screenReader), which draws no footer or hub, so the routing hints are hidden there",
+    "notes": "Terminal notifications follow TERM-16.",
+    "status": "done",
+    "tests": "internal/tui/app: TestTUI5HubCommandAndCounts; internal/tui/app: TestTUI5FooterDone, TestTUI5HubLiveFeed; internal/tui/hub: TestHubRowFlash; internal/tui/term: TestProbeLinearReasons"
   },
   "HUB-15": {
     "impl": "TUI (TUI-5): one clock, spinner only on active rows, steady glyphs when quiet, nothing animates when idle, reduced motion and ASCII",
@@ -1228,16 +1228,16 @@
     "tests": "internal/tui/app: TestTUI5HubReducedMotionAndASCII"
   },
   "HUB-16": {
-    "impl": "TUI (TUI-5): 120x40, 80x24, 60x20 and 40x12 layouts",
-    "notes": "Gap: the 160x50 three-line header with workspace and cost columns.",
-    "status": "partial",
-    "tests": "internal/tui/app: TestTUI5GoldenHub, TestTUI5GoldenHubEmpty, TestTUI5GoldenHubPeek"
+    "impl": "TUI (TUI-5): 120x40, 80x24, 60x20 and 40x12 layouts; TUI (HUB partials): at 160 columns the rows add the workspace column and, above 100 columns, the cost column (only when reported); the three-line header (product, defaults, counts) from 100x30 up",
+    "notes": "",
+    "status": "done",
+    "tests": "internal/tui/app: TestTUI5GoldenHub, TestTUI5GoldenHubEmpty, TestTUI5GoldenHubPeek; internal/tui/hub: TestHubWideColumns"
   },
   "HUB-17": {
-    "impl": "events.subscribe_all (global lifecycle feed, per-session order, overflow ends it with events.closed); session.overview (activity line, usage aggregate, child counts, needs_input, workspace filter); TUI (TUI-5): session.overview polled every 2 s while open (30 s in the background for the footer), backoff on error with the reason shown; session.list + permission.list fallback with a visible note",
-    "notes": "Gaps: per-principal unseen markers, pins/order and notification routing (HUB-18); the global feed is live-only (re-read session.overview after a reconnect). TUI (TUI-5): events.subscribe_all is not used yet (polling only).",
+    "impl": "events.subscribe_all (global lifecycle feed, per-session order, overflow ends it with events.closed); session.overview (activity line, usage aggregate, child counts, needs_input, workspace filter); TUI (TUI-5): session.overview polled every 2 s while open (30 s in the background for the footer), backoff on error with the reason shown; session.list + permission.list fallback with a visible note; TUI (HUB partials): with events.subscribe_all (daemonlink GlobalFeed) the hub says `live`, re-reads session.overview 250 ms after any lifecycle event (also for the footer counts), and polls only every 10 s as a safety net; a feed that ends (overflow, lost connection) falls back to 2 s polling and is reopened after 5 s, then the overview is read again; pins, order and seen markers are kept by the TUI (HUB-03)",
+    "notes": "Remaining (sxhd): per-principal unseen markers, pins and order, and notification routing (HUB-18); the global feed is live-only (the TUI re-reads session.overview after a reconnect).",
     "status": "partial",
-    "tests": "internal/agents/hub_l3_test.go:TestSubscribeAllReceivesEventsOfTwoSessions, internal/agents/hub_l3_test.go:TestOverviewContents, internal/server/subscribe_all_test.go:TestParseKinds; internal/tui/hub: TestHubErrorAndFallback, TestHubLiveSaysNoPolling; internal/tui/app: TestTUI5HubClosedGates, TestLiveTUI5Hub"
+    "tests": "internal/agents/hub_l3_test.go:TestSubscribeAllReceivesEventsOfTwoSessions, internal/agents/hub_l3_test.go:TestOverviewContents, internal/server/subscribe_all_test.go:TestParseKinds; internal/tui/hub: TestHubErrorAndFallback, TestHubLiveSaysNoPolling; internal/tui/app: TestTUI5HubClosedGates, TestLiveTUI5Hub; internal/tui/app: TestTUI5HubLiveFeed; internal/tui/daemonlink: TestIntegrationSubscribeAll"
   },
   "HUB-18": {
     "impl": "",
@@ -1468,14 +1468,14 @@
     "tests": "internal/config: TestResolvePathOrder, TestLoadRuntimeReadsDiscoveredFile, TestLoadRuntimeUnconfigured, TestLoadRuntimeDetectsProviderFromEnv, TestLoadRuntimeConfiguredProviderWins, TestLoadRuntimeFakeOnlyWhenNamed; cmd/sxh: TestFirstRunDetection; internal/tui/app: TestFirstRunNoticeGolden (first-run_*.plain.golden), TestFirstRunNoticeContent; tests/tui: TestFirstRunWithoutProvider, TestFirstRunDetectsAPIKey"
   },
   "MEM-01": {
-    "impl": "internal/instructions (Discover, rulesUnder, Render); context builder and options in internal/application/workspace.go; config instructions.managed_file",
-    "notes": "Order (instructions.list returns it, the prompt and instructions.loaded follow it): managed /etc/sxh/instructions.md (config instructions.managed_file); user instructions.md, AGENTS.md, rules/**/*.md (+ ~/.claude/CLAUDE.md and ~/.claude/rules/** with instructions.read_claude_user); then for each directory from the repository root down to the workspace root: AGENTS.md, CLAUDE.md, .claude/CLAUDE.md, .sxh/instructions.md, .sxh/AGENTS.md (plan D11), unscoped .sxh/rules/**/*.md then .claude/rules/**/*.md, then CLAUDE.local.md and .sxh/instructions.local.md; memory index after the instructions. Steps 3-5 of the row are applied per directory (a parent's rules and local file come before the child's files), which is Claude Code's order and plan D11's; the row can also be read as three global passes: owner to confirm.",
+    "impl": "internal/instructions (Discover, rulesUnder in directory order, ruleFile/ruleGlobs, mainRepository/noProject, OnDemandFor), context builder in internal/application/workspace.go; config instructions.managed_file; research docs/cc-parity/research/claude-code-memory.md §7 (from the 2.1.335 binary)",
+    "notes": "Owner decision 2026-12-03: Claude Code 2.1.335's exact order and passes. (1) managed file, then its unscoped rules (<managed dir>/rules); (2) user instructions.md, AGENTS.md, unscoped rules; ~/.claude/CLAUDE.md and ~/.claude/rules with instructions.read_claude_user; (3) every directory from the top of the filesystem (/ excluded) down to the workspace, not stopping at the git root: CLAUDE.md, .claude/CLAUDE.md, then sxh's AGENTS.md, .sxh/instructions.md, .sxh/AGENTS.md (Claude Code's extra-name slot, empty in 2.1.335), then .claude/rules and .sxh/rules (directory order, unsorted as Bun's readdir; subfolders in place; .md case-sensitive), then CLAUDE.local.md, .sxh/instructions.local.md; a git worktree nested inside its main repository skips the main repository's project files and rules, not its local files; (4) activated on-demand files in activation order, where one touch gives managed then user `paths:` rules, then each nested directory shallowest first (files, local files, unscoped rules, matching `paths:` rules), then the chain's matching `paths:` rules top down; memory index last. Imports follow their file, depth first, 4 levels (MEM-02); the first occurrence of a file wins. `paths:` globs drop a trailing /**, match parent directories (gitignore), all-`**` means unconditional. sxh differences kept: AGENTS.md and .sxh files, no remote/policy managed text, external imports refused (no approval prompt), cycle and depth diagnostics.",
     "status": "done",
-    "tests": "internal/instructions: TestResolverFullOrder, TestClaudeUserRules, TestPathScopedRulesInEveryRuleFolder, TestDiscoverChainOrderAndScopes, TestDiscoverOutsideRepositoryStopsAtWorkspace; internal/server: TestInstructionsResolverOrderOverTheProtocol, TestInstructionsChainImportsRulesAndInitPrompt"
+    "tests": "internal/instructions: TestResolverFullOrder, TestNestedWorktreeSkipsMainRepositoryProjectFiles, TestOnDemandOrderForOneTouch, TestDiscoverChainOrderAndScopes, TestDiscoverOutsideRepositoryReadsParents, TestClaudeUserRules, TestPathScopedRulesInEveryRuleFolder, TestPathRulesAndNestedFiles; internal/server: TestInstructionsResolverOrderOverTheProtocol, TestInstructionsChainImportsRulesAndInitPrompt"
   },
   "MEM-02": {
     "impl": "internal/instructions imports",
-    "notes": "Depth 5 per plan D11 (row says 4). Imports leaving the repository or the session roots are never loaded (external_import_untrusted); there is no workspace-trust override yet.",
+    "notes": "Depth 4 as Claude Code (files at depth 1 to 4 below a discovered file; jjs=5) and as the row; a deeper import is depth_exceeded. Imports leaving the repository or the session roots are never loaded (external_import_untrusted); Claude Code asks for approval instead, sxh has no workspace-trust override yet. A file already loaded is skipped (first occurrence wins).",
     "status": "done",
     "tests": "internal/instructions: TestImports, TestImportDepthLimit, TestImportsCannotEscapeTheRepository; internal/server: TestInstructionsChainImportsRulesAndInitPrompt, TestInstructionsUntrustedImportAndCaps"
   },

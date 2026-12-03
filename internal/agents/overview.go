@@ -49,6 +49,7 @@ type Facts struct {
 	Usage               *Usage // nil when no usage was recorded
 	LastEventAt         time.Time
 	LiveActivity        string // from live progress events ("" when none)
+	AttachedClients     int    // distinct clients attached now
 
 	// Subagent run data (kind=subagent only).
 	Description  string
@@ -101,6 +102,7 @@ type OverviewEntry struct {
 	Children            int       `json:"children"`
 	ChildrenRunning     int       `json:"children_running"`
 	ChildrenNeedInput   int       `json:"children_needing_input"`
+	AttachedClients     int       `json:"attached_clients"`
 	Description         string    `json:"description,omitempty"`
 	SubagentType        string    `json:"subagent_type,omitempty"`
 	Usage               *Usage    `json:"usage,omitempty"`
@@ -285,7 +287,8 @@ func BuildOverview(facts []Facts) []OverviewEntry {
 			PendingApprovals: f.PendingApprovals, PendingInteractions: f.PendingInteractions,
 			NeedsInput: f.NeedsInput(), QueuedTurns: f.QueuedTurns, QueuedMessages: f.QueuedMessages,
 			Children: a.total, ChildrenRunning: a.running, ChildrenNeedInput: a.needInput,
-			Description: f.Description, SubagentType: f.SubagentType,
+			AttachedClients: f.AttachedClients,
+			Description:     f.Description, SubagentType: f.SubagentType,
 			Usage: f.Usage, SubtreeUsage: a.usage,
 			LastActivityAt: f.lastActivity(), CreatedAt: f.CreatedAt, UpdatedAt: f.UpdatedAt,
 		}

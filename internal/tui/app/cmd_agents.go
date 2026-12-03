@@ -11,14 +11,14 @@ import (
 	"github.com/sxh-io/sxh/internal/tui/dialogs"
 	"github.com/sxh-io/sxh/internal/tui/keymap"
 	"github.com/sxh-io/sxh/internal/tui/state"
-	"github.com/sxh-io/sxh/internal/tui/term"
-	"github.com/sxh-io/sxh/internal/tui/theme"
+	"github.com/sxh-io/sxh/internal/tui/statusline"
 )
 
 // Subagent glue (AGENT-*): /agents, the view of a child's transcript
 // (what the user types there is user input to the child, a turn.submit on
-// the child session, per AGENT-08, MSG-17 and agents.md; /back or Esc on
-// an empty composer returns to the parent). Child approvals and questions
+// the child session, per AGENT-08, MSG-17 and agents.md; the panel's
+// `main` row returns to the parent, as in Claude Code, and /back too).
+// Child approvals and questions
 // are TUI-3's (approvals.go, followAttention). /msg sends agent messages.
 
 // childViewState marks the conversation view as a child's transcript.
@@ -106,34 +106,15 @@ func init() {
 		}
 		return m.pollRootTree()
 	})
-	RegisterLiveSection(LiveSection{Name: "child-view", Priority: 50, Render: func(m *Model, w int, o LiveOpts) []string {
-		cv := childView(m)
-		if cv == nil {
-			return nil
+	// Claude Code draws no line for the child view: the rule carries the
+	// child's description and the placeholder its type (AGENT-08). While
+	// the child runs, the footer's Esc hint reads `esc to stop`.
+	RegisterStatusValue(statusline.ValInterruptVerb, func(m *Model) string {
+		if childView(m) != nil {
+			return "stop"
 		}
-		g := m.g
-		// The hint stays visible; the description and parent shrink. Esc
-		// stops a running child (as in the main view) and returns from an
-		// idle one; the panel (↓, main, Enter) returns at any time.
-		tail := " " + g.Sep + " esc to return"
-		if m.s.ActiveTurn() != nil {
-			tail = " " + g.Sep + " esc to stop"
-		}
-		txt := g.Message + " Viewing " + cv.typ
-		if cv.desc != "" {
-			txt += " " + g.Sep + " " + cv.desc
-		}
-		txt += " " + g.Sep + " subagent of " + cv.parentTitle
-		txt = term.Sanitize(txt, term.Inline)
-		if term.Width(txt)+term.Width(tail) > w && w > term.Width(tail)+12 {
-			txt = term.TruncateWith(txt, w-term.Width(tail), g.Ellipsis)
-		}
-		row := m.th.Render(theme.Subtle, term.TruncateWith(txt+tail, w, g.Ellipsis))
-		if o.Spinner {
-			return []string{row}
-		}
-		return []string{row, ""}
-	}})
+		return ""
+	})
 	commands.Register(&commands.Command{
 		Name: "back", Description: "Return from a subagent's view to its parent",
 		// Only meaningful in a child's view: kept out of the slash menu.
@@ -296,14 +277,15 @@ func (d *childMarker) Sync(env dialogs.Env, ch state.Change) tea.Cmd { return ni
 func (d *childMarker) View(env dialogs.Env, w, h int) []string       { return nil }
 func (d *childMarker) Height(env dialogs.Env, w int) int             { return 0 }
 
-// Escape returns to the parent when the composer is empty and the child
-// is idle (AGENT-08, an sxh addition); otherwise Esc does what it does in
-// any conversation (it interrupts a running child, cc `esc to stop`).
+// Escape in a child's view is Claude Code's `esc to stop`: it interrupts
+// the running child (the conversation's own Esc) and otherwise does
+// nothing; it never leaves the view (the way back is the panel's `main`).
+// A non-empty composer keeps its own Esc.
 func (d *childMarker) Escape() (bool, tea.Cmd) {
 	if !d.m.comp.Empty() || d.m.s.ActiveTurn() != nil {
 		return false, nil
 	}
-	return true, d.m.returnToParent()
+	return true, nil
 }
 
 // sendMessage sends text to a session (session.send_message, MSG-*).

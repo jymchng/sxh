@@ -186,9 +186,12 @@ area: [workspace](protocol/workspace.md), [memory](protocol/memory.md),
 with `kind ∈ primary | fork | subagent`.
 
 ### turn
-- `turn.submit {session_id, input, idempotency_key?, queue?}` → `Turn` —
+- `turn.submit {session_id, input, idempotency_key?, queue?, effort?, delivery?}` → `Turn` —
   without `queue` a busy session answers -32002; with `queue: true` the
   turn is stored `QUEUED` and starts when the session is free (FIFO).
+  A queued user prompt may instead be taken by the running turn at its
+  next tool-round boundary (feature `queue_mid_turn`; `delivery:
+  "turn_end"` opts out; [turns](protocol/turns.md#mid-turn-delivery)).
   Submission never blocks on worker capacity.
 - `turn.cancel {session_id, turn_id}` → `Turn` — `PENDING`, `QUEUED` and `INTERRUPTED` turns are cancelled immediately
 - `turn.get {session_id, turn_id}` → `Turn`

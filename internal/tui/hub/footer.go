@@ -25,6 +25,7 @@ const (
 	ValNeedYou   = "tui5.needyou"   // other sessions waiting for the user (HUB-14)
 	ValForAgents = "tui5.foragents" // "1" while `← for agents` shows
 	ValAgents    = "tui5.agents"    // running agents of the panel's session ("" = the viewed session's)
+	ValDone      = "tui5.done"      // other sessions that just finished (HUB-14: `← N done`)
 )
 
 // Pills.
@@ -80,23 +81,46 @@ func agentsSegment(c statusline.Ctx) (string, string) {
 		n, _ = strconv.Atoi(v) // the root's agents while a child is viewed
 	}
 	needYou, _ := strconv.Atoi(c.Val(ValNeedYou))
+	done, _ := strconv.Atoi(c.Val(ValDone))
 	switch {
 	case n > 0:
 		txt := left + plural(n, "agent")
 		if needYou > 0 {
-			txt += " · " + c.Theme.Render(theme.Warning, itoa(needYou)+" need you")
+			txt += " · " + c.Theme.Render(theme.Warning, capped(needYou)+" need you")
+		}
+		if done > 0 {
+			txt += " · " + c.Theme.Render(theme.Success, capped(done)+" done")
 		}
 		detail := ""
-		if focused {
+		switch {
+		case focused:
 			detail = c.Theme.Render(theme.Subtle, "enter to select · ↓ to manage")
+		case f == nil && c.ComposerEmpty:
+			// Claude Code: `← 3 agents · ↓ to manage` (↓ from an empty
+			// composer enters the panel), in main and in a child's view.
+			detail = c.Theme.Render(theme.Subtle, c.Glyphs.Sep+" "+c.Glyphs.Down+" to manage")
 		}
 		return pill(c, txt, focused), detail
 	case needYou > 0:
-		return c.Theme.Render(theme.Warning, left+itoa(needYou)+" need you"), ""
+		txt := c.Theme.Render(theme.Warning, left+capped(needYou)+" need you")
+		if done > 0 {
+			txt += c.Theme.Render(theme.Subtle, " · ") + c.Theme.Render(theme.Success, capped(done)+" done")
+		}
+		return txt, ""
+	case done > 0:
+		return c.Theme.Render(theme.Success, left+capped(done)+" done"), ""
 	case c.Val(ValForAgents) == "1" && c.ComposerEmpty:
 		return c.Theme.Render(theme.Subtle, left+"for agents"), ""
 	}
 	return "", ""
+}
+
+// capped writes n, or 99+ above 99 (`← 99+ need you`).
+func capped(n int) string {
+	if n > 99 {
+		return "99+"
+	}
+	return itoa(n)
 }
 
 // tasksSegment is `1 shell`, `2 monitors`, `N background tasks`.

@@ -71,6 +71,10 @@ func (c Ctx) Val(name string) string {
 // hints, which a toast outranks.
 const StatePriority = 15
 
+// ValInterruptVerb names the verb of the interrupt hint (`esc to <verb>`);
+// empty means "interrupt".
+const ValInterruptVerb = "interrupt.verb"
+
 // minToast is the fewest cells a toast is cut to beside a state segment;
 // narrower, the toast takes the row alone.
 const minToast = 12
