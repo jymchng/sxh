@@ -236,6 +236,15 @@ Decisions and gaps for sxh:
 - Calls waiting for approval, denied, expired and interrupted calls keep their
   own rows (sxh draws approvals inline). Errors stay in the group as
   `· N failed`.
+- **Adaptation, owner to confirm:** a shell command that runs as a managed
+  background process (`run_in_background`, or promoted with Ctrl+B) keeps its
+  own row, because that row carries the process lifecycle (`Running in the
+  background (↓ to manage)`, `Interrupted (sxh-daemon restarted)`,
+  `Stopped (sxh-daemon shut down)`). CC's fold has no such exception: a
+  backgrounded Bash call is an ordinary Bash call there.
+- The elapsed time and the `(<elapsed> · N lines)` suffix are not shown with
+  motion off (the row does not tick then). The line count comes from the live
+  tail, which the TUI caps at 16 KiB.
 - Not done: git-op parts (`committed <sha>`, …: sxh commits through
   `git_commit`), MCP parts (sxh has no MCP tool rows in groups yet), memory
   parts, the `bashEditDiff` pop-out (sxh's shell results carry no edit diff),

@@ -1919,7 +1919,7 @@
   },
   "REND-07": {
     "impl": "tool_result {output string, truncated, full_size, artifact}; artifact.get paging | internal/tui (TUI-6): shell and read output show the first lines then `… +N lines (ctrl+o to expand)`; Ctrl+O or a click expands",
-    "notes": "Daemon side done. TUI: Gap: truncated output is not fetched in full from artifact.get on expand; the TUI shows what tool_result carries.",
+    "notes": "Daemon side done. TUI: Gap: truncated output is not fetched in full from artifact.get on expand; the TUI shows what tool_result carries. Shell commands fold into activity groups (REND-24, CC fullscreen): their output preview shows in the detailed view (ctrl+o) or when the group is expanded.",
     "status": "partial",
     "tests": "internal/history (L3, daemontest over the Unix socket): TestL3ToolOutputArtifact; internal/runtime/agent: TestOversizedOutputCarriesArtifact | transcript TestGolden long_output, long_output_detailed, TestRunningTailAndTimeout, TestClickExpandsCollapsedTool"
   },
@@ -1930,14 +1930,14 @@
     "tests": "TestLineDiff, TestLineDiffNumbers, TestWordDiff, TestEditDiffLayoutAndStartSeam, TestEditErrorShowsError, TestWriteBodyTruncates"
   },
   "REND-09": {
-    "impl": "internal/tui (TUI-6): consecutive reads, searches, listings and reasoning fold into one row; running: `● Reading 2 files… (ctrl+o to expand)` with the latest argument; done: dim `Read 2 files, ran 1 search`",
+    "impl": "internal/tui (TUI-6): consecutive reads, searches, listings, shell commands and reasoning fold into one row; running: `● Reading 2 files… (ctrl+o to expand)` with the running call's argument; done: dim `Searched for 1 pattern, read 2 files, ran 3 shell commands` (exact rules: REND-24)",
     "notes": "",
     "status": "done",
-    "tests": "TestGroupReadsAndSearches, TestGroupRunningShowsLatest, TestThoughtSegments"
+    "tests": "TestGroupReadsAndSearches, TestGroupRunningShowsLatest, TestThoughtSegments, TestGroupShellWording"
   },
   "REND-10": {
     "impl": "tool.output (per-stream offsets), tool.output_tail with streams, snapshot tool_tails; execute_shell tool.output events carry timeout_ms, cwd and description, with a started and a done event (internal/tools/builtin/shell.go) | internal/tui (TUI-6): a running command shows its latest lines live with `Running… (9s · timeout 30s)` ticking each second, then collapses",
-    "notes": "Daemon side done (tails are an in-memory cache; after a restart only tool_result remains). TUI: Gap: the `(ctrl+b ctrl+b (twice) to run in background)` hint after ~15 s is not shown; the TUI does not yet show the call's description, cwd or sandbox state; stream PART-R owns that, and docs/protocol/shell.md \"Client rendering of shell calls\" lists the fields to render.",
+    "notes": "Daemon side done (tails are an in-memory cache; after a restart only tool_result remains). TUI: Gap: the `(ctrl+b ctrl+b (twice) to run in background)` hint after ~15 s is not shown; the TUI does not yet show the call's description, cwd or sandbox state; stream PART-R owns that, and docs/protocol/shell.md \"Client rendering of shell calls\" lists the fields to render. Collapsed, a running command is a group whose hint reads `$ <command> (<elapsed> · N lines)` (REND-24); the live tail shows in the detailed view or when the group is expanded.",
     "status": "partial",
     "tests": "internal/history (L3, daemontest over the Unix socket): TestL3SessionSnapshotWhileBusy (tail); internal/history: TestTailStore; internal/tools/builtin: TestShellDescriptionAndMetadataInEvents | TestRunningTailAndTimeout, transcript TestGolden tools"
   },
@@ -2012,6 +2012,12 @@
     "notes": "Not built (P3): no response-width cap; prose uses the full width.",
     "status": "gap",
     "tests": ""
+  },
+  "REND-24": {
+    "impl": "internal/tui/transcript (group.go, group_shell.go): every execute_shell call joins the activity group (CC fullscreen); read-only commands count as searches, reads or listings (CC's command sets, no file redirection); parts in CC order (thought, searched for N patterns, read N files with distinct paths, listed N directories, ran N shell commands), counts bold; done: dim, no bullet, `· N failed` in the error colour; running: blinking bullet, `· <elapsed>` from 2 s, `…`, and `⎿  <hint>` for the running call (path, \"pattern\", `$ <command>` up to 5 lines with `(<elapsed> · N lines)`); failed calls stay in the group; ctrl+o and a click expand the members. Research: docs/cc-parity/research/tool-groups.md",
+    "notes": "sxh adaptations: managed background shells (run_in_background, Ctrl+B) keep their own rows (lifecycle line); calls waiting for approval, denied, expired and interrupted calls stay out of groups. Gaps: git parts (`committed <sha>`, `pushed to`), MCP parts (`called <server> N times`), memory parts, the edited-files pop-out of a shell command (no edit diff in shell results), PreToolUse hook counts; the line count of a running command is counted from the capped live tail.",
+    "status": "partial",
+    "tests": "TestGroupReadsAndSearches, TestGroupRunningShowsLatest, TestClassifyShell, TestGroupShellWording, TestGroupBackgroundShellKeepsRow, TestRunningTailAndTimeout, TestClickExpandsCollapsedTool, TestUntrustedTextNeutralised, transcript TestGolden tool_groups, tools, tools_detailed; app TestClickExpandsAndCollapses, TestFlowSubmitStreamToolApprove, TestL2SubmitStreamToolApprove"
   },
   "SESS-01": {
     "impl": "session.snapshot (cursor first), durable steering inputs, compaction and snapshots survive restart | internal/tui (TUI-4): app/cmd_resume.go resumeSession over the hub's switchTo (/resume reattach replays from the snapshot; the previous session is parked and detached)",

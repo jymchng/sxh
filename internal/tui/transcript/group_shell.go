@@ -47,7 +47,7 @@ func classifyShell(cmd string) groupKind {
 	var search, read, list, seen bool
 	for _, seg := range splitShell(cmd) {
 		f := strings.Fields(seg)
-		if len(f) == 0 || shellNeutralCmds[f[0]] {
+		if len(f) == 0 || shellNeutralCmds[f[0]] || strings.HasPrefix(f[0], "#") {
 			continue
 		}
 		w := f[0]
@@ -132,6 +132,8 @@ func splitShell(cmd string) []string {
 			b.WriteByte(c)
 			i++
 			c = cmd[i]
+		case c == '&' && (i > 0 && (cmd[i-1] == '>' || cmd[i-1] == '<') || i+1 < len(cmd) && cmd[i+1] == '>'):
+			// 2>&1, <&3, &>file: a redirection, not a separator.
 		case c == '|' || c == '&' || c == ';' || c == '\n':
 			out = append(out, b.String())
 			b.Reset()
