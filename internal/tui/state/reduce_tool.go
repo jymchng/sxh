@@ -53,6 +53,9 @@ func reduceToolStarted(s *Session, e Event) Change {
 		Name   string `json:"name"`
 		TurnID string `json:"turn_id"`
 		CallID string `json:"call_id"`
+		// AmendedInput: the approver edited the input (PERM-05); the
+		// call ran with it.
+		AmendedInput json.RawMessage `json:"amended_input"`
 	}
 	_ = e.Decode(&p)
 	if p.Tool == "" {
@@ -72,6 +75,16 @@ func reduceToolStarted(s *Session, e Event) Change {
 	}
 	ts.Running = true
 	ts.StartedAt = e.At()
+	if call != nil && len(p.AmendedInput) > 0 && p.AmendedInput[0] == '{' {
+		// The row shows what ran, not what the model asked for.
+		var c map[string]json.RawMessage
+		if json.Unmarshal(call.Content, &c) == nil && c != nil {
+			c["arguments"] = p.AmendedInput
+			if b, err := json.Marshal(c); err == nil {
+				call.Content = b
+			}
+		}
+	}
 	ch := Change{}
 	if call != nil {
 		s.Touch(call)

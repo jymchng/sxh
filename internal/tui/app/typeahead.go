@@ -66,6 +66,11 @@ func guardedPrompt(d dialogs.Dialog) string {
 	if d == nil || !d.Modal() {
 		return ""
 	}
+	if f, ok := d.(interface{ InTextField() bool }); ok && f.InTextField() {
+		// The user opened a field of the prompt (ctrl+e edit, Tab
+		// comment): keys are its text, never type-ahead.
+		return ""
+	}
 	id := d.ID()
 	for _, p := range []string{"permission:", "plan:", "question:"} {
 		if strings.HasPrefix(id, p) {

@@ -15,8 +15,8 @@ const (
 	GatePlanFiles Gate = "plan_files"
 	// GateTrust: workspace.trust.get/set and the -32006 create error.
 	GateTrust Gate = "workspace_trust"
-	// GatePermissionAmend: approve an edited tool input (PERM-05). No
-	// daemon advertises it yet; the surface stays gated.
+	// GatePermissionAmend: approve an edited tool input (PERM-05,
+	// permission.approve {updated_input}).
 	GatePermissionAmend Gate = "permission_amend"
 	// GatePermissionBlocked: the recently blocked list (PERM-14,
 	// permission.blocked.list and the permission.blocked event).

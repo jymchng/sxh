@@ -2,6 +2,7 @@ package application
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 
@@ -145,6 +146,8 @@ type ApprovalDecision struct {
 	// ThenMode switches the session's permission mode (acceptEdits or
 	// default) atomically with the approval.
 	ThenMode string
+	// Input amends the tool input before approving (PERM-05).
+	Input json.RawMessage
 }
 
 // ApprovalDecideWith applies an authorised decision: the approval, its
@@ -161,7 +164,7 @@ func (s *Services) ApprovalDecideWith(ctx context.Context, id, by string, d Appr
 	if err != nil {
 		return nil, nil, ErrNotFound
 	}
-	opts := permissions.DecideOptions{Approved: d.Approved, Note: d.Note, Scope: d.Scope, Rule: d.Rule, ThenMode: d.ThenMode}
+	opts := permissions.DecideOptions{Approved: d.Approved, Note: d.Note, Scope: d.Scope, Rule: d.Rule, ThenMode: d.ThenMode, Input: d.Input}
 	if d.ThenMode != "" {
 		mode := d.ThenMode
 		opts.InTx = func(ctx context.Context, tx *sqlite.Tx, p *permission.Request) error {

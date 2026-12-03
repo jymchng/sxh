@@ -42,6 +42,9 @@ type Service struct {
 	ttl      time.Duration
 	turnHook TurnHook
 	waiters  map[string]chan decision
+	// amenders rebuild a waiting request for an amended input (PERM-05),
+	// by approval id.
+	amenders map[string]func(json.RawMessage) (tools.CheckRequest, error)
 	mu       sync.Mutex
 	shutdown atomic.Bool
 	// defaultMode is the mode of sessions without one (config
@@ -81,6 +84,7 @@ func NewService(engine *Engine, db *sqlite.DB, repos *sqlite.Repos, sink EventSi
 		broker:      sink,
 		ttl:         ttl,
 		waiters:     map[string]chan decision{},
+		amenders:    map[string]func(json.RawMessage) (tools.CheckRequest, error){},
 		defaultMode: ModeDefault,
 		home:        homeDir(),
 	}
@@ -100,6 +104,8 @@ type decision struct {
 	// cancelled marks a system cancellation (CancelPendingForTurn): the
 	// owning turn is going away, so the turn hook is not invoked.
 	cancelled bool
+	// input is the amended input of an approval (PERM-05).
+	input json.RawMessage
 }
 
 // wake nudges the dispatcher after the service committed events itself.
@@ -114,16 +120,29 @@ func (s *Service) wake() {
 // decision, the timeout (EXPIRED) or the requesting execution's
 // cancellation (CANCELLED).
 func (s *Service) Check(ctx context.Context, req tools.CheckRequest) (bool, string, error) {
+	d, err := s.CheckAmended(ctx, req)
+	return d.Approved, d.Reason, err
+}
+
+// CheckAmended implements tools.AmendingGate: Check, where an approval
+// may carry an amended input (PERM-05) that req.Amend rebuilt and the
+// policy re-checked; the decision returns it.
+func (s *Service) CheckAmended(ctx context.Context, req tools.CheckRequest) (tools.GateDecision, error) {
+	approved, reason, input, err := s.check(ctx, req)
+	return tools.GateDecision{Approved: approved, Reason: reason, Input: input}, err
+}
+
+func (s *Service) check(ctx context.Context, req tools.CheckRequest) (bool, string, json.RawMessage, error) {
 	q, v, err := s.evaluate(ctx, req)
 	if err != nil {
-		return false, "", err
+		return false, "", nil, err
 	}
 	switch v.Effect {
 	case Allow:
-		return true, v.Reason, nil
+		return true, v.Reason, nil, nil
 	case Deny:
 		s.recordBlocked(ctx, req, q, v)
-		return false, v.Reason, nil
+		return false, v.Reason, nil, nil
 	}
 
 	p := permission.NewRequest(req.SessionID, req.TurnID, req.Tool, req.Operation, req.Resource, req.RequestedBy, s.ttl)
@@ -146,10 +165,14 @@ func (s *Service) Check(ctx context.Context, req tools.CheckRequest) (bool, stri
 	ch := make(chan decision, 1)
 	s.mu.Lock()
 	s.waiters[p.ID] = ch
+	if req.Amend != nil {
+		s.amenders[p.ID] = req.Amend
+	}
 	s.mu.Unlock()
 	defer func() {
 		s.mu.Lock()
 		delete(s.waiters, p.ID)
+		delete(s.amenders, p.ID)
 		s.mu.Unlock()
 	}()
 
@@ -167,7 +190,7 @@ func (s *Service) Check(ctx context.Context, req tools.CheckRequest) (bool, stri
 		})
 		return err
 	}); err != nil {
-		return false, "", fmt.Errorf("permissions: persist approval: %w", err)
+		return false, "", nil, fmt.Errorf("permissions: persist approval: %w", err)
 	}
 	s.wake()
 	if s.broker != nil {
@@ -179,7 +202,7 @@ func (s *Service) Check(ctx context.Context, req tools.CheckRequest) (bool, stri
 
 	if s.turnHook != nil && req.TurnID != "" {
 		if err := s.turnHook(req.SessionID, req.TurnID, turn.WaitingForApproval); err != nil {
-			return false, "", fmt.Errorf("permissions: turn hook: %w", err)
+			return false, "", nil, fmt.Errorf("permissions: turn hook: %w", err)
 		}
 	}
 
@@ -201,22 +224,22 @@ func (s *Service) Check(ctx context.Context, req tools.CheckRequest) (bool, stri
 		if !dec.cancelled {
 			backToRunning()
 		}
-		return dec.approved, dec.reason, nil
+		return dec.approved, dec.reason, dec.input, nil
 	case <-timer.C:
 		cur, resolved, err := s.resolveSystem(context.Background(), p.ID, permission.Expired, "approval timeout", event.PermissionExpired, nil)
 		if err == nil && !resolved && cur != nil && cur.State == permission.Approved {
 			// A decision committed just before the timer fired.
 			backToRunning()
-			return true, "decided by " + cur.ResolvedBy, nil
+			return true, "decided by " + cur.ResolvedBy, nil, nil
 		}
 		backToRunning()
-		return false, "approval timed out", nil
+		return false, "approval timed out", nil, nil
 	case <-ctx.Done():
 		if s.shutdown.Load() {
 			// Daemon shutdown: leave the record untouched; the next
 			// start's Recover cancels it (no execution survives a
 			// restart to wait for it).
-			return false, "execution interrupted by shutdown", ctx.Err()
+			return false, "execution interrupted by shutdown", nil, ctx.Err()
 		}
 		// The requesting execution is going away (turn cancel): the
 		// approval is cancelled durably so it cannot linger. The
@@ -226,7 +249,7 @@ func (s *Service) Check(ctx context.Context, req tools.CheckRequest) (bool, stri
 		defer cancel()
 		_, _, _ = s.resolveSystem(cctx, p.ID, permission.Cancelled, ReasonExecutionCancelled,
 			event.PermissionCancelled, map[string]any{"reason": ReasonExecutionCancelled})
-		return false, "approval cancelled", ctx.Err()
+		return false, "approval cancelled", nil, ctx.Err()
 	}
 }
 
@@ -292,6 +315,12 @@ type DecideOptions struct {
 	// InTx runs inside the decision's transaction, after the approval and
 	// the grant were written; an error rolls everything back.
 	InTx func(ctx context.Context, tx *sqlite.Tx, p *permission.Request) error
+	// Input amends the tool input before approving it (PERM-05). The
+	// amended input is validated against the tool's schema and
+	// re-checked against the policy (a deny refuses the decision and
+	// leaves the approval pending); the approval keeps the original
+	// input and records the amended one in "applied". Once only.
+	Input json.RawMessage
 }
 
 // ErrInvalidDecision marks a decision whose scope, rule or mode cannot
@@ -319,8 +348,12 @@ func (s *Service) DecideWith(ctx context.Context, approvalID, resolvedBy string,
 	if scope == ScopeOnce && o.Rule != nil {
 		return nil, fmt.Errorf("%w: a rule needs scope session or workspace", ErrInvalidDecision)
 	}
+	amended, err := s.amendment(ctx, approvalID, scope, o)
+	if err != nil {
+		return nil, err
+	}
 	var p *permission.Request
-	err := s.db.WithTx(ctx, func(tx *sqlite.Tx) (err error) {
+	err = s.db.WithTx(ctx, func(tx *sqlite.Tx) (err error) {
 		p, err = s.repos.Approvals.GetTx(ctx, tx, approvalID)
 		if err != nil {
 			return err
@@ -346,6 +379,9 @@ func (s *Service) DecideWith(ctx context.Context, approvalID, resolvedBy string,
 		}
 		if o.ThenMode != "" {
 			applied["then_mode"] = o.ThenMode
+		}
+		for k, v := range amended.applied() {
+			applied[k] = v
 		}
 		appliedRaw := marshal(applied)
 		if err := (sqlite.ApprovalDetailRepo{}).SetAppliedTx(ctx, tx, p.ID, appliedRaw); err != nil {
@@ -373,7 +409,7 @@ func (s *Service) DecideWith(ctx context.Context, approvalID, resolvedBy string,
 	}
 	s.wake()
 
-	dec := decision{approved: o.Approved, reason: "decided by " + resolvedBy}
+	dec := decision{approved: o.Approved, reason: "decided by " + resolvedBy, input: amended.input}
 	if o.Note != "" {
 		dec.reason += ": " + o.Note
 	}

@@ -326,7 +326,15 @@ func (p *Permission) editAction(env Env, ap *state.Approval, a keymap.Action) (b
 		if p.disabled(env) || strings.TrimSpace(p.edit) == "" {
 			return true, nil
 		}
-		raw, _ := json.Marshal(map[string]string{"command": p.edit})
+		// The edited command replaces the original's; the call's other
+		// fields (timeout, description, run_in_background) stay.
+		in := map[string]any{}
+		_ = json.Unmarshal(p.args(env, ap), &in)
+		if in == nil {
+			in = map[string]any{}
+		}
+		in["command"] = p.edit
+		raw, _ := json.Marshal(in)
 		p.sent = true
 		return true, p.emit(ap, DecideIntent{ApprovalID: ap.ID, TurnID: ap.TurnID, Approve: true}, "", raw)
 	}
@@ -334,6 +342,10 @@ func (p *Permission) editAction(env Env, ap *state.Approval, a keymap.Action) (b
 }
 
 func intent(m tea.Msg) tea.Cmd { return func() tea.Msg { return m } }
+
+// InTextField reports whether the edit (ctrl+e) or comment (Tab) field
+// is open: keys are its text, never type-ahead.
+func (p *Permission) InTextField() bool { return p.editing || p.sel.Editing >= 0 }
 
 // HandleKey implements Dialog: text input for the comment and edit fields.
 func (p *Permission) HandleKey(env Env, msg tea.KeyPressMsg) (bool, tea.Cmd) {

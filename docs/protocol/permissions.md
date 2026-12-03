@@ -17,6 +17,7 @@ shows what the daemon asks, and sends the decision of an authorised human.
 | `permission_grants` | `permission.approve` accepts `scope`, `rule` and `then_mode`; approvals carry `title`, `risk`, `reason`, `effects`, `grant_options`, `then_modes` and `applied`. |
 | `permission_rules` | `permission.rules.list`, `permission.rules.add` and `permission.rules.remove` exist. |
 | `permission_blocked` | Policy denials are recorded (`permission.blocked`) and listed by `permission.blocked.list`. |
+| `permission_amend` | `permission.approve` accepts `updated_input`: approve an amended tool input (PERM-05). |
 | `workspace_trust` | `workspace.trust.get` and `workspace.trust.set` exist; `session.create` may fail with `-32006`. |
 
 ## Configuration
@@ -216,7 +217,7 @@ offered). `permission.rules.list` returns the protected names in `protected`.
 | `effects` | string[] | The tool's declared effects (`read`, `write`, `shell`, `network`, `agent`). |
 | `grant_options` | object[] | The scopes the daemon offers: `{scope, rule?: {tool_pattern, resource_pattern?}, label}`. Always contains `once`. Clients offer these and do not invent patterns. |
 | `then_modes` | string[] | The "approve and switch" option to show: `["acceptEdits"]` for a file edit that is not high risk, else empty. |
-| `applied` | object | After a decision: `{scope, grant_id?, rule?, then_mode?}`. `{}` before. |
+| `applied` | object | After a decision: `{scope, grant_id?, rule?, then_mode?, amended_input?, amended_resource?, amended_summary?, amended_risk?}`. `{}` before. |
 
 ### `permission.approve`
 
@@ -231,6 +232,25 @@ Params:
 | `scope` | `once`\|`session`\|`workspace` | Default `once`. `session` and `workspace` also create a grant. |
 | `rule` | `{tool_pattern, resource_pattern?}` | The grant's rule (`session` and `workspace` only). Omitted: the rule the daemon offered for that scope in `grant_options`. A given rule must match the approved call. |
 | `then_mode` | `acceptEdits`\|`default` | Approve and switch the session's permission mode. Any other value (including `bypassPermissions`) is `-32602`. |
+| `updated_input` | object | Feature `permission_amend` (PERM-05). Approve an amended tool input instead of the model's: see below. |
+
+**Amended input** (`updated_input`, Claude Code's permission-handler
+`updatedInput`). The daemon validates it against the tool's input schema (a
+JSON object; the tool's resource field — `command` for `execute_shell`,
+`path` for file tools — present; no unknown field; field types right), then
+re-checks the rebuilt call against the policy: mode, rules, protected and
+critical paths, sandbox. A deny refuses the decision with `-32602` and the
+approval stays pending (approve the original, amend again or deny). An
+amendment is approved `once`: `scope` other than `once` and `rule` are
+`-32602`. An input equal to the original is a plain approval. The approval
+keeps the original `input` and `resource`; `applied` records
+`amended_input`, `amended_resource`, `amended_summary` and `amended_risk`,
+and so does `permission.approved`. The call runs with the amended input:
+`tool.execution.started` carries `resource` (the amended one) and
+`amended_input`, and the model's tool result starts with
+`[The user edited this tool call before approving it. It ran with this
+input instead: <json>]`. Only a request whose execution waits in this
+daemon can be amended.
 
 The decision, the grant (with `permission.grant_added`) and the mode change
 (with `session.config_changed {changed: {permission_mode}, by}`) are committed
@@ -416,7 +436,6 @@ t, ok := app.Module("trust").(interface {
 
 ## Not implemented
 
-- Editing a request before approving it (amend the command, PERM-05).
 - OS-level sandboxing of shell commands (PERM-17). Shell rules match text
   and are not a security boundary. (Working-directory roots are the
   workspace area's `session.add_dir`.)

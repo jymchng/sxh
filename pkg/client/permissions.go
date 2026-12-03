@@ -107,6 +107,10 @@ type ApproveOptions struct {
 	// ThenMode switches the session's mode (acceptEdits|default) in the
 	// same transaction.
 	ThenMode string `json:"then_mode,omitempty"`
+	// UpdatedInput amends the tool input before approving (PERM-05,
+	// feature permission_amend): validated against the tool's schema and
+	// re-checked by the policy; approved once.
+	UpdatedInput json.RawMessage `json:"updated_input,omitempty"`
 }
 
 // PermissionApprove approves a pending request (approver role).

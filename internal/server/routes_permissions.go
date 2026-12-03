@@ -21,11 +21,14 @@ const (
 	FeaturePermissionGrants  = "permission_grants"
 	FeaturePermissionRules   = "permission_rules"
 	FeaturePermissionBlocked = "permission_blocked"
+	// FeaturePermissionAmend: permission.approve takes updated_input
+	// (PERM-05).
+	FeaturePermissionAmend = "permission_amend"
 )
 
 func init() {
 	RegisterRoutes("permissions", permissionRoutes)
-	RegisterFeatures(FeaturePermissionModes, FeaturePermissionGrants, FeaturePermissionRules, FeaturePermissionBlocked)
+	RegisterFeatures(FeaturePermissionModes, FeaturePermissionGrants, FeaturePermissionRules, FeaturePermissionBlocked, FeaturePermissionAmend)
 }
 
 // permissionRoutes declares approvals (permission.list/get/approve/deny),
@@ -79,11 +82,13 @@ func permissionRoutes(s *Server) []RouteSpec {
 				Scope      string        `json:"scope"`
 				Rule       *dto.RuleSpec `json:"rule"`
 				ThenMode   string        `json:"then_mode"`
+				// UpdatedInput amends the tool input (PERM-05).
+				UpdatedInput json.RawMessage `json:"updated_input"`
 			}
 			if err := DecodeParams(params, &p); err != nil {
 				return nil, err
 			}
-			d := application.ApprovalDecision{Approved: true, Note: p.Note, Scope: p.Scope, ThenMode: p.ThenMode}
+			d := application.ApprovalDecision{Approved: true, Note: p.Note, Scope: p.Scope, ThenMode: p.ThenMode, Input: p.UpdatedInput}
 			if p.Rule != nil {
 				d.Rule = &permissions.RuleSpec{ToolPattern: p.Rule.ToolPattern, ResourcePattern: p.Rule.ResourcePattern}
 			}

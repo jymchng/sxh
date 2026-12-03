@@ -35,6 +35,26 @@ type CheckRequest struct {
 	Input   json.RawMessage
 	Summary string
 	Effects []Effect
+	// Amend rebuilds the request for an amended input (PERM-05): an
+	// approver may replace the tool input when approving, and the gate
+	// re-checks the amended request against its policy. Nil: the call
+	// cannot be amended.
+	Amend func(input json.RawMessage) (CheckRequest, error) `json:"-"`
+}
+
+// GateDecision is the outcome of an AmendingGate check.
+type GateDecision struct {
+	Approved bool
+	Reason   string
+	// Input, when set, replaces the call's input: the approver amended
+	// it and the gate re-checked it (PERM-05).
+	Input json.RawMessage
+}
+
+// AmendingGate is optionally implemented by gates whose approvals may
+// replace the tool input (PERM-05). The executor prefers it to Check.
+type AmendingGate interface {
+	CheckAmended(ctx context.Context, req CheckRequest) (GateDecision, error)
 }
 
 // UserWaiter is optionally implemented by tools that block until a human
@@ -146,19 +166,36 @@ func (e *Executor) ExecuteCall(ctx context.Context, c Call) (Result, error) {
 		}
 	}
 
+	var amended json.RawMessage
 	if e.gate != nil {
-		approved, reason, err := e.gate.Check(ctx, CheckRequest{
-			SessionID: c.SessionID, TurnID: c.TurnID, Tool: name,
-			Operation: "execute", Resource: resource, RequestedBy: c.RequestedBy,
-			CallID: c.CallID, Input: c.Input, Summary: Summarize(tool, c.Input), Effects: def.Effects,
-		})
+		req := checkRequest(c, tool, c.Input)
+		var dec GateDecision
+		var err error
+		if ag, ok := e.gate.(AmendingGate); ok {
+			req.Amend = func(input json.RawMessage) (CheckRequest, error) {
+				if err := ValidateInput(def, input); err != nil {
+					return CheckRequest{}, err
+				}
+				return checkRequest(c, tool, input), nil
+			}
+			dec, err = ag.CheckAmended(ctx, req)
+		} else {
+			dec.Approved, dec.Reason, err = e.gate.Check(ctx, req)
+		}
 		if err != nil {
 			audit("tool.execution.failed", map[string]any{"reason": err.Error(), "is_error": true})
 			return Result{Output: "permission check failed: " + err.Error(), IsError: true}, nil
 		}
-		if !approved {
-			audit("tool.execution.failed", map[string]any{"reason": "denied: " + reason, "is_error": true})
-			return Result{Output: "denied by permission policy: " + reason, IsError: true, Data: maps.Clone(preview)}, nil
+		if !dec.Approved {
+			audit("tool.execution.failed", map[string]any{"reason": "denied: " + dec.Reason, "is_error": true})
+			return Result{Output: "denied by permission policy: " + dec.Reason, IsError: true, Data: maps.Clone(preview)}, nil
+		}
+		if len(dec.Input) > 0 {
+			// PERM-05: the approver amended the input; the call runs
+			// with it.
+			amended = dec.Input
+			c.Input = amended
+			resource = ResourceOf(def, c.Input)
 		}
 	}
 
@@ -191,7 +228,11 @@ func (e *Executor) ExecuteCall(ctx context.Context, c Call) (Result, error) {
 		},
 	})
 
-	audit("tool.execution.started", map[string]any{"resource": resource})
+	started := map[string]any{"resource": resource}
+	if amended != nil {
+		started["amended_input"] = amended
+	}
+	audit("tool.execution.started", started)
 	res, err := tool.Execute(tctx, c.Input)
 	res.Duration = time.Since(start)
 	if err != nil {
@@ -205,6 +246,11 @@ func (e *Executor) ExecuteCall(ctx context.Context, c Call) (Result, error) {
 	}
 	if res.Data == nil {
 		res.Data = map[string]any{}
+	}
+	if amended != nil {
+		// The model asked for the original input: tell it what ran.
+		res.Data["amended_input"] = amended
+		res.Output = AmendedNote(amended) + "\n\n" + res.Output
 	}
 	res.Data["tool"] = name
 	res.Data["duration_ms"] = res.Duration.Milliseconds()
