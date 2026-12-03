@@ -64,9 +64,34 @@ type CommandRender struct {
 	// apply them to the turn it submits.
 	AllowedTools []string `json:"allowed_tools,omitempty"`
 	Model        string   `json:"model,omitempty"`
-	// ShellExpansion is true when the template contains !`cmd`, which
-	// sxh leaves literal (not supported).
-	ShellExpansion bool `json:"shell_expansion,omitempty"`
+	// Effort is the skill's effort; the client submits the turn with it.
+	Effort string `json:"effort,omitempty"`
+	// Fork is true for a "context: fork" skill: Prompt is empty and the
+	// client runs it with skills.run. Agent is its subagent type.
+	Fork  bool   `json:"fork,omitempty"`
+	Agent string `json:"agent,omitempty"`
+	// ShellExpansion is true when the template contains !`cmd` or a
+	// "```!" block. With run_shell the commands ran (ShellRan lists
+	// them) and Prompt holds their output; without it they are left as
+	// written.
+	ShellExpansion bool             `json:"shell_expansion,omitempty"`
+	ShellRan       []ShellExpansion `json:"shell_ran,omitempty"`
+}
+
+// ShellExpansion is one shell command a command or skill ran while it
+// was rendered.
+type ShellExpansion struct {
+	Command string `json:"command"`
+	IsError bool   `json:"is_error,omitempty"`
+}
+
+// SkillRun is the result of skills.run.
+type SkillRun struct {
+	Name           string           `json:"name"`
+	Agent          string           `json:"agent,omitempty"`
+	ChildSessionID string           `json:"child_session_id"`
+	ChildTurnID    string           `json:"child_turn_id"`
+	ShellRan       []ShellExpansion `json:"shell_ran,omitempty"`
 }
 
 // SkillInfo is one skill.
@@ -77,11 +102,19 @@ type SkillInfo struct {
 	ArgumentHint string   `json:"argument_hint,omitempty"`
 	AllowedTools []string `json:"allowed_tools,omitempty"`
 	Model        string   `json:"model,omitempty"`
-	Scope        string   `json:"scope"`
-	Source       string   `json:"source"`
-	Plugin       string   `json:"plugin,omitempty"`
-	Path         string   `json:"path"`
-	Dir          string   `json:"dir"`
+	// Effort, Context ("fork"), Agent and Paths are the frontmatter
+	// fields of the same names. Active is false for a skill with paths
+	// that no file of the session matched yet (not offered to the model).
+	Effort  string   `json:"effort,omitempty"`
+	Context string   `json:"context,omitempty"`
+	Agent   string   `json:"agent,omitempty"`
+	Paths   []string `json:"paths,omitempty"`
+	Active  bool     `json:"active"`
+	Scope   string   `json:"scope"`
+	Source  string   `json:"source"`
+	Plugin  string   `json:"plugin,omitempty"`
+	Path    string   `json:"path"`
+	Dir     string   `json:"dir"`
 	// ModelInvocable is false for disable-model-invocation skills;
 	// UserInvocable is false for user-invocable: false skills.
 	ModelInvocable bool `json:"model_invocable"`

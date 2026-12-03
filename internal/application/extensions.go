@@ -2,12 +2,14 @@ package application
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"sync"
 
 	"github.com/sxh-io/sxh/internal/domain/session"
 	"github.com/sxh-io/sxh/internal/outputstyles"
 	"github.com/sxh-io/sxh/internal/runtime/agent"
+	"github.com/sxh-io/sxh/internal/tools"
 	"github.com/sxh-io/sxh/internal/tools/builtin"
 )
 
@@ -201,3 +203,36 @@ func (s *Services) DB() DBX { return s.db }
 
 // Config exposes the daemon configuration.
 func (s *Services) Config() Config { return s.cfg }
+
+// RunSessionTool runs one tool call for a session outside the agent
+// loop, through the same registry, permission gate, audit events and
+// sandbox as a call made by the model: a call the session's rules do
+// not allow waits for an approval or is denied. turnID and callID may
+// be empty (a call made for a client request rather than within a
+// turn). The extensions module uses it for the shell expansions of
+// commands and skills (EXT-04).
+func (s *Services) RunSessionTool(ctx context.Context, sessionID, turnID, callID, requestedBy, name string, input json.RawMessage) (tools.Result, error) {
+	sess, err := s.SessionGet(ctx, sessionID)
+	if err != nil {
+		return tools.Result{}, err
+	}
+	_, executor, err := s.sessionExecutor(sess, turnID)
+	if err != nil {
+		return tools.Result{}, err
+	}
+	return executor.ExecuteCall(ctx, tools.Call{
+		SessionID: sessionID, TurnID: turnID, CallID: callID, RequestedBy: requestedBy, Name: name, Input: input,
+	})
+}
+
+// RunSubagent runs a subagent for the tool call in ctx (tools.CallFrom),
+// exactly as the task tool does: the child session is spawned under the
+// calling session and, unless req.Background, its result is returned.
+// The extensions module uses it for "context: fork" skills (EXT-04).
+func (s *Services) RunSubagent(ctx context.Context, req builtin.TaskRequest) (tools.Result, error) {
+	m, _ := s.Module(AgentsModuleName).(*AgentsModule)
+	if m == nil {
+		return tools.Result{Output: "subagents are not available in this daemon", IsError: true}, nil
+	}
+	return m.runTask(ctx, req)
+}

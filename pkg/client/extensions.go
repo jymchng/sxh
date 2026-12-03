@@ -67,9 +67,42 @@ type RenderedCommand struct {
 	Prompt       string   `json:"prompt"`
 	AllowedTools []string `json:"allowed_tools,omitempty"`
 	Model        string   `json:"model,omitempty"`
-	// ShellExpansion is true when the template contains !`cmd`, which
-	// the daemon leaves literal (not supported).
-	ShellExpansion bool `json:"shell_expansion,omitempty"`
+	// Effort is the skill's effort; submit the turn with it.
+	Effort string `json:"effort,omitempty"`
+	// Fork is true for a "context: fork" skill rendered with RunShell:
+	// Prompt is empty, run it with SkillsRun. Agent is its subagent type.
+	Fork  bool   `json:"fork,omitempty"`
+	Agent string `json:"agent,omitempty"`
+	// ShellExpansion is true when the template contains !`cmd` or a
+	// "```!" block. They are left as written unless the command was
+	// rendered with RunShell; ShellRan then lists the commands that ran.
+	ShellExpansion bool             `json:"shell_expansion,omitempty"`
+	ShellRan       []ShellExpansion `json:"shell_ran,omitempty"`
+}
+
+// ShellExpansion is one shell command a command or skill ran while it
+// was rendered.
+type ShellExpansion struct {
+	Command string `json:"command"`
+	IsError bool   `json:"is_error,omitempty"`
+}
+
+// RenderOptions are the options of CommandsRenderWith.
+type RenderOptions struct {
+	// RunShell runs the template's shell expansions as execute_shell
+	// calls of the session, under its permission rules: the call waits
+	// for an approval when one is needed and fails when a command is
+	// denied or fails.
+	RunShell bool
+}
+
+// SkillRun is the result of SkillsRun.
+type SkillRun struct {
+	Name           string           `json:"name"`
+	Agent          string           `json:"agent,omitempty"`
+	ChildSessionID string           `json:"child_session_id"`
+	ChildTurnID    string           `json:"child_turn_id"`
+	ShellRan       []ShellExpansion `json:"shell_ran,omitempty"`
 }
 
 // SkillInfo is one skill.
@@ -80,6 +113,11 @@ type SkillInfo struct {
 	ArgumentHint    string   `json:"argument_hint,omitempty"`
 	AllowedTools    []string `json:"allowed_tools,omitempty"`
 	Model           string   `json:"model,omitempty"`
+	Effort          string   `json:"effort,omitempty"`
+	Context         string   `json:"context,omitempty"`
+	Agent           string   `json:"agent,omitempty"`
+	Paths           []string `json:"paths,omitempty"`
+	Active          bool     `json:"active"`
 	Scope           string   `json:"scope"`
 	Source          string   `json:"source"`
 	Plugin          string   `json:"plugin,omitempty"`
@@ -347,8 +385,28 @@ func (c *Client) CommandsList(ctx context.Context, sessionID string) (*CommandLi
 // CommandsRender renders a command into the prompt to submit (controller).
 // arguments is the raw text after the command name.
 func (c *Client) CommandsRender(ctx context.Context, sessionID, name, arguments string) (*RenderedCommand, error) {
+	return c.CommandsRenderWith(ctx, sessionID, name, arguments, RenderOptions{})
+}
+
+// CommandsRenderWith is CommandsRender with options.
+func (c *Client) CommandsRenderWith(ctx context.Context, sessionID, name, arguments string, o RenderOptions) (*RenderedCommand, error) {
 	var out RenderedCommand
-	err := c.Do(ctx, "commands.render", map[string]any{"session_id": sessionID, "name": name, "arguments": arguments}, &out)
+	params := map[string]any{"session_id": sessionID, "name": name, "arguments": arguments}
+	if o.RunShell {
+		params["run_shell"] = true
+	}
+	if err := c.Do(ctx, "commands.render", params, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// SkillsRun runs a "context: fork" skill in a background subagent of
+// the session (controller). The result arrives in the session as the
+// subagent's completion notice.
+func (c *Client) SkillsRun(ctx context.Context, sessionID, name, arguments string) (*SkillRun, error) {
+	var out SkillRun
+	err := c.Do(ctx, "skills.run", map[string]any{"session_id": sessionID, "name": name, "arguments": arguments}, &out)
 	if err != nil {
 		return nil, err
 	}

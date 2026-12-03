@@ -557,6 +557,9 @@ func (m *AgentsModule) runTask(ctx context.Context, req builtin.TaskRequest) (to
 	if req.Model != "" {
 		cfg[ConfigModel] = req.Model
 	}
+	if req.Effort != "" {
+		cfg[ConfigEffort] = req.Effort
+	}
 	mode, modeNote := narrowMode(parent.Config[ConfigPermissionMode], def.PermissionMode, m.s.PermissionModes())
 	if mode != PermissionModeDefault || parent.Config[ConfigPermissionMode] != "" {
 		cfg[ConfigPermissionMode] = mode

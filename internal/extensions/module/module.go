@@ -85,6 +85,11 @@ type Module struct {
 	// whose next load follows a compaction.
 	instrSeen      map[string]map[string]bool
 	instrCompacted map[string]bool
+	// skillActive holds, per session, the skills with paths that a file
+	// of the session activated; skillEffort the effort a loaded skill set
+	// for a turn (skills.go).
+	skillActive map[string]map[string]bool
+	skillEffort map[string]string
 	// seenEvents dedupes listener deliveries by envelope id.
 	seenEvents map[string]bool
 	seenOrder  []string
@@ -609,9 +614,4 @@ func (m *Module) pluginOutputStyles(ctx context.Context, sess *session.Session) 
 		}
 	}
 	return out
-}
-
-// offeredSkills is the skill list a session's model is offered.
-func (m *Module) offeredSkills(_ context.Context, _ string, snap *snapshot) []extensions.Skill {
-	return snap.skills
 }

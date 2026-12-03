@@ -11,6 +11,8 @@ const (
 	CommandsRender = "commands.render"
 	// SkillsList lists the skills of a session.
 	SkillsList = "skills.list"
+	// SkillsRun runs a "context: fork" skill in a background subagent.
+	SkillsRun = "skills.run"
 	// HooksList lists the hooks that apply to a session.
 	HooksList = "hooks.list"
 	// ExtensionsReload rescans the extension files of a session's

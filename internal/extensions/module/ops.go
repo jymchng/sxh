@@ -190,7 +190,7 @@ func (m *Module) CommandsList(ctx context.Context, sessionID string) (dto.Comman
 }
 
 // CommandsRender implements commands.render.
-func (m *Module) CommandsRender(ctx context.Context, sessionID, name, arguments string) (dto.CommandRender, error) {
+func (m *Module) CommandsRender(ctx context.Context, sessionID, name, arguments string, runShell bool) (dto.CommandRender, error) {
 	name = strings.TrimPrefix(strings.TrimSpace(name), "/")
 	if name == "" {
 		return dto.CommandRender{}, invalid("name is required")
@@ -228,11 +228,29 @@ func (m *Module) CommandsRender(ctx context.Context, sessionID, name, arguments 
 	out := dto.CommandRender{Name: e.info.Name, Kind: e.info.Kind, AllowedTools: e.info.AllowedTools, Model: e.info.Model}
 	switch {
 	case e.command != nil:
-		out.Prompt = extensions.RenderTemplate(e.command.Body, arguments)
 		out.ShellExpansion = extensions.HasShellExpansion(e.command.Body)
+		var run extensions.ShellFunc
+		if runShell && out.ShellExpansion {
+			run = m.shellRunner(ctx, sessionID, "", "", "command:"+e.info.Name, &out.ShellRan)
+		}
+		if out.Prompt, err = extensions.Render(e.command.Body, arguments, run); err != nil {
+			return dto.CommandRender{}, renderError(ctx, err)
+		}
 	case e.skill != nil:
-		out.Prompt = extensions.SkillPrompt(*e.skill, arguments)
 		out.ShellExpansion = extensions.HasShellExpansion(e.skill.Body)
+		out.Effort, out.Agent = m.effortOf(*e.skill), e.skill.Agent
+		if e.skill.Fork && runShell {
+			// A forked skill is run by skills.run, which renders it.
+			out.Fork = true
+			break
+		}
+		var run extensions.ShellFunc
+		if runShell && out.ShellExpansion {
+			run = m.shellRunner(ctx, sessionID, "", "", "skill:"+e.skill.Name, &out.ShellRan)
+		}
+		if out.Prompt, err = extensions.SkillPromptWith(*e.skill, arguments, run); err != nil {
+			return dto.CommandRender{}, renderError(ctx, err)
+		}
 	default:
 		args, err := promptArguments(e.prompt, arguments)
 		if err != nil {
@@ -248,6 +266,14 @@ func (m *Module) CommandsRender(ctx context.Context, sessionID, name, arguments 
 		out.Prompt = promptText(res)
 	}
 	return out, nil
+}
+
+// renderError maps a failed shell expansion onto an RPC error.
+func renderError(ctx context.Context, err error) error {
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	return conflict("%v", err)
 }
 
 // promptArguments maps positional arguments onto the prompt's declared
@@ -295,9 +321,14 @@ func (m *Module) SkillsList(ctx context.Context, sessionID string) (dto.SkillsLi
 	}
 	res := dto.SkillsListResult{ExtState: stateOf(snap), Skills: []dto.SkillInfo{}, Problems: problemsOf(snap.problems)}
 	for _, s := range snap.skills {
+		context := ""
+		if s.Fork {
+			context = "fork"
+		}
 		res.Skills = append(res.Skills, dto.SkillInfo{
 			Name: s.Name, Description: s.Description, WhenToUse: s.WhenToUse,
 			ArgumentHint: s.ArgumentHint, AllowedTools: s.AllowedTools, Model: s.Model,
+			Effort: s.Effort, Context: context, Agent: s.Agent, Paths: s.Paths, Active: m.skillOffered(sessionID, s),
 			Scope: string(s.Scope), Source: s.Source, Plugin: pluginOf(s.Source),
 			Path: s.Path, Dir: s.Dir, ModelInvocable: !s.DisableModelInvocation,
 			UserInvocable: s.UserInvocable, EstimatedTokens: s.EstimatedTokens(),

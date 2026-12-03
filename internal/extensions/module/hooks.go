@@ -157,7 +157,8 @@ func (m *Module) loopHooks() *agent.Hooks {
 	return &agent.Hooks{
 		ContextBuilders: []agent.ContextBuilder{m.skillContext},
 		BeforeToolCall:  []func(context.Context, *agent.ToolCallInfo) (*tools.Result, error){m.preToolUse},
-		AfterToolCall:   []func(context.Context, *agent.ToolCallInfo, *tools.Result){m.postToolUse},
+		BeforeModelCall: []func(context.Context, *agent.CallState) error{m.skillEffortHook},
+		AfterToolCall:   []func(context.Context, *agent.ToolCallInfo, *tools.Result){m.skillPaths, m.postToolUse},
 		OnTurnEnd:       []func(context.Context, agent.TurnEnd){m.onTurnEnd},
 	}
 }
@@ -230,6 +231,7 @@ func (m *Module) postToolUse(ctx context.Context, call *agent.ToolCallInfo, resu
 // subagent's. The turn is over, so nothing can be blocked; outcomes are
 // recorded.
 func (m *Module) onTurnEnd(ctx context.Context, end agent.TurnEnd) {
+	m.clearTurnEffort(end.TurnID)
 	snap := m.sessionView(ctx, end.SessionID)
 	if snap == nil || snap.off {
 		return

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"path/filepath"
+	"strings"
 
 	"github.com/sxh-io/sxh/internal/domain/attachment"
 	"github.com/sxh-io/sxh/internal/protocol/jsonrpc"
@@ -15,6 +16,11 @@ import (
 var Features = []string{
 	"custom_commands", "skills", "hooks", "mcp", "mcp_prompts",
 	"mcp_resources", "plugins", "extensions_reload",
+	// plugin_policy: managed plugin allow-list (plugin.list policy).
+	// hook_progress: the hook.progress event. skill_shell: commands.render
+	// run_shell. skill_fork: context: fork skills and skills.run.
+	// skill_paths, skill_effort: the frontmatter fields.
+	"plugin_policy", "hook_progress", "skill_shell", "skill_fork", "skill_paths", "skill_effort",
 }
 
 func init() {
@@ -77,12 +83,28 @@ func routes(s *server.Server) []server.RouteSpec {
 			}
 			return m.CommandsList(ctx, p.SessionID)
 		})},
-		{Method: methods.CommandsRender, Role: ctl, Session: server.SessionParam, Handler: handler(s, func(ctx context.Context, m *Module, p struct {
+		// Concurrent: a render with run_shell may wait for an approval, which
+		// the same connection must be able to decide.
+		{Method: methods.CommandsRender, Role: ctl, Session: server.SessionParam, Concurrent: true, Handler: handler(s, func(ctx context.Context, m *Module, p struct {
+			SessionID string `json:"session_id"`
+			Name      string `json:"name"`
+			Arguments string `json:"arguments"`
+			// RunShell runs the template's shell expansions (as
+			// execute_shell calls of the session, under its permission
+			// rules) instead of leaving them as text.
+			RunShell bool `json:"run_shell"`
+		}) (any, error) {
+			return m.CommandsRender(ctx, p.SessionID, p.Name, p.Arguments, p.RunShell)
+		})},
+		{Method: methods.SkillsRun, Role: ctl, Session: server.SessionParam, Concurrent: true, Handler: handler(s, func(ctx context.Context, m *Module, p struct {
 			SessionID string `json:"session_id"`
 			Name      string `json:"name"`
 			Arguments string `json:"arguments"`
 		}) (any, error) {
-			return m.CommandsRender(ctx, p.SessionID, p.Name, p.Arguments)
+			if strings.TrimSpace(p.Name) == "" {
+				return nil, invalid("name is required")
+			}
+			return m.SkillsRun(ctx, p.SessionID, p.Name, p.Arguments)
 		})},
 		{Method: methods.SkillsList, Handler: handler(s, func(ctx context.Context, m *Module, p sessionP) (any, error) {
 			if err := requireSession(p.SessionID); err != nil {

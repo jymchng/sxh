@@ -271,18 +271,24 @@ func SplitArguments(s string) []string {
 // and "$1".."$9" with the positional arguments (missing ones become
 // empty). When the template has no placeholder and arguments were
 // given, they are appended as a final "ARGUMENTS: ..." line so they are
-// never dropped silently. "!`cmd`" shell expansion is NOT performed: the
-// text stays literal.
+// never dropped silently. "!`cmd`" shell expansions are left as text;
+// Render runs them.
 func RenderTemplate(body, arguments string) string {
-	args := SplitArguments(arguments)
+	out, _ := Render(body, arguments, nil)
+	return out
+}
+
+// substitute replaces the argument placeholders of text and reports
+// whether there was one.
+func substitute(text, arguments string, args []string) (string, bool) {
 	used := false
 	var b strings.Builder
-	for i := 0; i < len(body); i++ {
-		if body[i] != '$' {
-			b.WriteByte(body[i])
+	for i := 0; i < len(text); i++ {
+		if text[i] != '$' {
+			b.WriteByte(text[i])
 			continue
 		}
-		rest := body[i+1:]
+		rest := text[i+1:]
 		if strings.HasPrefix(rest, "ARGUMENTS") {
 			b.WriteString(arguments)
 			i += len("ARGUMENTS")
@@ -299,15 +305,134 @@ func RenderTemplate(body, arguments string) string {
 		}
 		b.WriteByte('$')
 	}
+	return b.String(), used
+}
+
+// Segment is a piece of a template: literal text, or a shell expansion
+// ("!`cmd`" after whitespace or at the start of a line, or a fenced
+// block opened by "```!").
+type Segment struct {
+	Text string
+	// Shell is true for an expansion; Text is then the command and Raw
+	// the expansion as written.
+	Shell bool
+	Raw   string
+}
+
+// SplitShell splits a template into text and shell-expansion segments.
+// It works on the template as written, before any argument is
+// substituted, so argument text can never add an expansion.
+func SplitShell(body string) []Segment {
+	var out []Segment
+	text := func(s string) {
+		if s == "" {
+			return
+		}
+		if n := len(out); n > 0 && !out[n-1].Shell {
+			out[n-1].Text += s
+			return
+		}
+		out = append(out, Segment{Text: s})
+	}
+	i, start := 0, 0
+	lineStart := true
+	for i < len(body) {
+		// Fenced block: a line "```!" up to the closing "```" line.
+		if lineStart && strings.HasPrefix(body[i:], "```!") {
+			nl := strings.IndexByte(body[i:], '\n')
+			if nl >= 0 && strings.TrimSpace(body[i+4:i+nl]) == "" {
+				rest := body[i+nl+1:]
+				end, closed := 0, false
+				for end < len(rest) {
+					eol := strings.IndexByte(rest[end:], '\n')
+					line := rest[end:]
+					if eol >= 0 {
+						line = rest[end : end+eol]
+					}
+					if strings.TrimSpace(line) == "```" {
+						closed = true
+						break
+					}
+					if eol < 0 {
+						end = len(rest)
+						break
+					}
+					end += eol + 1
+				}
+				if closed {
+					cmd := strings.TrimRight(rest[:end], "\n")
+					stop := i + nl + 1 + end + strings.Index(rest[end:], "```") + 3
+					text(body[start:i])
+					if strings.TrimSpace(cmd) != "" {
+						out = append(out, Segment{Text: cmd, Shell: true, Raw: body[i:stop]})
+					}
+					i, start, lineStart = stop, stop, false
+					continue
+				}
+			}
+		}
+		if body[i] == '!' && i+1 < len(body) && body[i+1] == '`' && (i == 0 || body[i-1] == ' ' || body[i-1] == '\t' || body[i-1] == '\n') {
+			if end := strings.IndexByte(body[i+2:], '`'); end > 0 && !strings.Contains(body[i+2:i+2+end], "\n") {
+				stop := i + 2 + end + 1
+				text(body[start:i])
+				out = append(out, Segment{Text: body[i+2 : i+2+end], Shell: true, Raw: body[i:stop]})
+				i, start, lineStart = stop, stop, false
+				continue
+			}
+		}
+		lineStart = body[i] == '\n'
+		i++
+	}
+	text(body[start:])
+	return out
+}
+
+// ShellFunc runs one shell expansion and returns its output. An error
+// aborts the rendering (for example a command the user did not allow).
+type ShellFunc func(command string) (string, error)
+
+// Render renders a template: arguments are substituted (see
+// RenderTemplate) and, when run is not nil, every shell expansion is
+// replaced by the output of its command. Arguments are substituted into
+// a command before it runs, so what run receives is the exact command.
+// With a nil run expansions stay as written.
+func Render(body, arguments string, run ShellFunc) (string, error) {
+	args := SplitArguments(arguments)
+	used := false
+	var b strings.Builder
+	for _, seg := range SplitShell(body) {
+		if !seg.Shell || run == nil {
+			src := seg.Text
+			if seg.Shell {
+				src = seg.Raw
+			}
+			t, u := substitute(src, arguments, args)
+			used = used || u
+			b.WriteString(t)
+			continue
+		}
+		cmd, u := substitute(seg.Text, arguments, args)
+		used = used || u
+		out, err := run(cmd)
+		if err != nil {
+			return "", err
+		}
+		b.WriteString(strings.TrimRight(out, "\n"))
+	}
 	out := b.String()
 	if !used && strings.TrimSpace(arguments) != "" {
 		out = strings.TrimRight(out, "\n") + "\n\nARGUMENTS: " + arguments
 	}
-	return out
+	return out, nil
 }
 
-// HasShellExpansion reports whether a template contains "!`cmd`"
-// expansions, which sxh leaves literal (known gap).
+// HasShellExpansion reports whether a template contains shell
+// expansions ("!`cmd`" or a "```!" block).
 func HasShellExpansion(body string) bool {
-	return strings.Contains(body, "!`")
+	for _, seg := range SplitShell(body) {
+		if seg.Shell {
+			return true
+		}
+	}
+	return false
 }
