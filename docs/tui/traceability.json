@@ -370,10 +370,10 @@
     "tests": "internal/server: TestE1GoalAchieved, TestE1GoalContinuesUntilTheIterationCap, TestE1GoalClearByUser; internal/goals: TestGoalAchieved, TestGoalIterationCap; internal/tui/state: TestBackgroundSchedulesAndGoal, TestGoalTokensAndElapsed; internal/tui/dialogs: TestGoalPane; internal/tui/app: TestTUI5GoldenLoopAndGoal, TestTUI5LoopGoalCommands, TestLiveTUI5Goal; internal/tui/hub: TestRowsScheduleAndGoal"
   },
   "BG-26": {
-    "impl": "internal/tui/statusline/goal.go (segment, text, breathing frames, deadline), internal/tui/app/goal_indicator.go (clock, motion and true-colour gating)",
-    "notes": "Active indicator done as in Claude Code 2.1.335. Partial: the daemon has no paused-goal state (Claude Code lets the model pause a goal only the user can unblock), so `/goal paused` is rendered only if state.Goal.Paused is ever set; daemon gap for PART-D.",
-    "status": "partial",
-    "tests": "internal/tui/statusline/goal_test.go; internal/tui/app/goal_indicator_test.go (goldens tui5_goal-indicator_*); tests/tui/goal_test.go (E2E)"
+    "impl": "internal/tui/statusline/goal.go (segment, text, breathing frames, deadline), internal/tui/app/goal_indicator.go (clock, motion and true-colour gating) | PART-D daemon: paused goals (internal/goals: evaluator verdict \"blocked\" pauses the goal, goal.paused / goal.resumed, the user's next turn resumes it; goals.paused_at/paused_reason, migration 0016; session.goal.get paused/paused_at/paused_reason; feature goal_pause; docs/protocol/schedules.md); TUI state reduces goal.paused/goal.resumed into Goal.Paused",
+    "notes": "Active and paused indicators done: the daemon now pauses a goal the agent cannot progress on without the user, and the footer shows the static `◎ /goal paused`.",
+    "status": "done",
+    "tests": "internal/tui/statusline/goal_test.go; internal/tui/app/goal_indicator_test.go (goldens tui5_goal-indicator_*); tests/tui/goal_test.go (E2E); internal/goals: TestGoalPausesWhenBlockedOnTheUser; internal/server: TestE1GoalPausedUntilTheUserReplies; internal/tui/state: TestGoalPausedAndResumed"
   },
   "CFG-01": {
     "impl": "Daemon side (CFG-1 phase A): internal/settings (scopes managed > local > project > user > system, merge with sources, diagnostics with file/line/column, atomic writes keeping unknown keys, hot reload with last valid values); internal/application/settings.go (feeds permission rules, defaultMode, disableBypassPermissionsMode, env, model, outputStyle, additionalDirectories; settings.changed); settings.get / settings.update (internal/server/routes_settings.go, docs/protocol/settings.md); reference docs/config.md; SDK pkg/client/settings.go | internal/tui (TUI-4): dialogs/config store (tui.json under the sxh config directory), cmd/sxh config.go",

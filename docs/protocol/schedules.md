@@ -12,6 +12,7 @@ Feature strings (`runtime.capabilities.features`):
 | `schedule_wakeup` | the `schedule_wakeup` agent tool (self-paced loop) |
 | `schedule_tools` | the `schedule_create`, `schedule_list` and `schedule_delete` agent tools |
 | `goals` | `session.goal.*` methods and `goal.*` events |
+| `goal_pause` | a goal blocked on the user pauses (`paused*` fields, `goal.paused`, `goal.resumed`) |
 
 ## Schedules
 
@@ -149,7 +150,8 @@ Feature string: `schedule_tools`.
   iterations,            // continuation turns sent so far
   evaluations,           // evaluator calls so far
   set_by?, last_reason?, pending_turn_id?,
-  set_at, updated_at
+  set_at, updated_at,
+  paused?, paused_at?, paused_reason?   // while blocked on the user (goal_pause)
 }
 ```
 
@@ -183,6 +185,16 @@ fallback; anything else is an evaluator error, never "met").
   `Continue toward the goal: <condition>. Evaluator: <reason>`
   (`source: "system"`, `metadata.trigger: "goal_continue"`), counted in
   `iterations` before it is sent.
+- **blocked** → the evaluator may add `"blocked": true` (with `"met":
+  false`) when the agent cannot progress without the user (it asked a
+  question it needs answered, or needs a decision, credentials or access
+  only the user can give): `goal.evaluated {met: false, blocked: true}`
+  and `goal.paused {reason}`; no continuation is sent and the goal shows
+  `paused` (a client renders Claude Code's `◎ /goal paused`). While
+  paused, turns not started by the user (monitors, notices, schedules)
+  are not evaluated. The next turn **the user** starts resumes it:
+  `goal.resumed`, then that turn is evaluated as usual. `/goal clear`
+  still clears it.
 - **cap**: when `max_iterations` is not 0 and `iterations` reached it, the
   goal is cleared with `reason: "max_iterations"` instead of continuing.
   With `0` (the default) there is no cap. Any value up to the largest
@@ -206,8 +218,10 @@ session's provider and model). Its token usage is reported in
 | Event | Payload |
 |---|---|
 | `goal.set` | `{session_id, condition, max_iterations, replaced?}` |
-| `goal.evaluated` | `{session_id, turn_id, condition, met, reason, iteration, max_iterations, error?, provider?, model?, usage?: {input_tokens, output_tokens, cache_read_tokens, cache_write_tokens}}` |
+| `goal.evaluated` | `{session_id, turn_id, condition, met, blocked?, reason, iteration, max_iterations, error?, provider?, model?, usage?: {input_tokens, output_tokens, cache_read_tokens, cache_write_tokens}}` |
 | `goal.achieved` | `{session_id, turn_id, condition, reason, iterations, turns, evaluations, duration_ms}` |
+| `goal.paused` | `{session_id, turn_id, condition, reason, iterations, evaluations}` |
+| `goal.resumed` | `{session_id, turn_id, condition}` (the user's turn that resumed it) |
 | `goal.cleared` | `{session_id, condition, reason: "user" \| "max_iterations" \| "turn_failed" \| "turn_cancelled" \| "undeliverable" \| "session_archived", iterations, evaluations, detail?}` |
 
 `turns` in `goal.achieved` counts the start turn plus the

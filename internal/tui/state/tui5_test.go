@@ -279,3 +279,19 @@ func TestGoalTokensAndElapsed(t *testing.T) {
 		t.Fatal("an evaluator error made the count unknown")
 	}
 }
+
+// BG-26: goal.paused marks the goal paused (footer `◎ /goal paused`);
+// goal.resumed clears it.
+func TestGoalPausedAndResumed(t *testing.T) {
+	s := load(t, userItem("u1", "t1", 1, "go"))
+	s.Apply(durable(2, "goal.set", obj{"condition": "deploy"}))
+	s.Apply(durable(3, "goal.paused", obj{"turn_id": "t1", "condition": "deploy", "reason": "needs the API key"}))
+	g := s.Background().Goal()
+	if g == nil || !g.Paused || g.LastReason != "needs the API key" {
+		t.Fatalf("paused goal = %+v", g)
+	}
+	s.Apply(durable(4, "goal.resumed", obj{"turn_id": "t2", "condition": "deploy"}))
+	if g := s.Background().Goal(); g == nil || g.Paused {
+		t.Fatalf("resumed goal = %+v", g)
+	}
+}

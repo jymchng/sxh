@@ -511,3 +511,46 @@ func TestE1RecurringScheduleTools(t *testing.T) {
 		t.Fatalf("another session's schedule was deleted: %v", err)
 	}
 }
+
+// BG-26 over the socket: the evaluator finds the agent blocked on the
+// user, the goal pauses (goal.paused, goal.get paused), no continuation
+// is sent, and the user's next turn resumes it (goal.resumed) and is
+// evaluated.
+func TestE1GoalPausedUntilTheUserReplies(t *testing.T) {
+	e := startE1(t, nil)
+	ctx := context.Background()
+	blocked, _ := json.Marshal(map[string]any{"met": false, "blocked": true, "reason": "the agent asked which region to deploy to"})
+	met, _ := json.Marshal(map[string]any{"met": true, "reason": "deployed to eu-west"})
+	// The verdict turns to met once the transcript holds the user's answer.
+	e.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{
+		{Name: "judge-met", MatchSystem: "strict completion checker", Match: "eu-west", Then: "repeat_last",
+			Steps: []fake.ScriptStep{{Text: []string{string(met)}}}},
+		{Name: "judge", MatchSystem: "strict completion checker", Then: "repeat_last",
+			Steps: []fake.ScriptStep{{Text: []string{string(blocked)}}}},
+	}})
+	g, err := e.c.GoalSet(ctx, e.sid, "the app is deployed", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.waitTurn(g.TurnID, "COMPLETED")
+	waitUntil(t, 10*time.Second, "the goal to pause", func() bool {
+		cur, err := e.c.GoalGet(ctx, e.sid)
+		return err == nil && cur != nil && cur.Paused
+	})
+	cur, _ := e.c.GoalGet(ctx, e.sid)
+	if cur.PausedReason != "the agent asked which region to deploy to" || cur.PausedAt == nil {
+		t.Fatalf("paused goal: %+v", cur)
+	}
+	e.assertQuiet(400*time.Millisecond, "paused goal")
+	if n := len(e.turns()); n != 1 {
+		t.Fatalf("%d turns while paused, want 1", n)
+	}
+	e.submit("eu-west")
+	waitUntil(t, 10*time.Second, "the goal to be achieved", func() bool {
+		cur, err := e.c.GoalGet(ctx, e.sid)
+		return err == nil && cur == nil
+	})
+	if n := e.eventTypes("goal.paused", "goal.resumed", "goal.achieved"); n["goal.paused"] != 1 || n["goal.resumed"] != 1 || n["goal.achieved"] != 1 {
+		t.Fatalf("goal events: %v", n)
+	}
+}

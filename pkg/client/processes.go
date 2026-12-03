@@ -324,6 +324,11 @@ type Goal struct {
 	UpdatedAt     time.Time `json:"updated_at"`
 	// TurnID is set by GoalSet: the turn started toward the goal.
 	TurnID string `json:"turn_id,omitempty"`
+	// Paused (feature goal_pause): the agent is blocked on the user; no
+	// continuation is sent until the user starts a turn.
+	Paused       bool       `json:"paused,omitempty"`
+	PausedAt     *time.Time `json:"paused_at,omitempty"`
+	PausedReason string     `json:"paused_reason,omitempty"`
 }
 
 // GoalSet sets the session's goal and starts a turn toward it
