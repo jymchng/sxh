@@ -46,10 +46,11 @@ type streamKey struct {
 	glyphs   string
 	links    bool
 	noSyntax bool
+	prose    int
 }
 
 func streamKeyOf(c RenderCtx) streamKey {
-	return streamKey{w: c.W, gen: c.O.Theme.Gen(), glyphs: c.O.Glyphs.Name, links: c.O.Hyperlinks, noSyntax: c.O.NoSyntax}
+	return streamKey{w: c.W, gen: c.O.Theme.Gen(), glyphs: c.O.Glyphs.Name, links: c.O.Hyperlinks, noSyntax: c.O.NoSyntax, prose: c.O.MaxProseWidth}
 }
 
 // renderStream renders the active turn's streaming text as assistant

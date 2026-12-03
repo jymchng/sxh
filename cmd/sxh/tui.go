@@ -383,7 +383,7 @@ func run(args []string) int {
 		Workspace: workspace, Version: version.String(), Socket: socket,
 		PlainVerbs: tc.SpinnerVerbs == "plain", Clock24: tc.Clock == "24h",
 		Title: tc.Title == nil || *tc.Title, ConfigDir: cfgDir, Inbox: inbox, Hub: hubStart,
-		TurnNotify: ts.notify, Progress: ts.progress, CopyOnSelect: ts.copyOnSelect, NoSyntax: ts.noSyntax,
+		TurnNotify: ts.notify, Progress: ts.progress, CopyOnSelect: ts.copyOnSelect, NoSyntax: ts.noSyntax, MaxProseWidth: proseWidth(tc.MaxProseWidth),
 		FocusView: ts.focusView, SaveFocus: saveFocusView(filepath.Join(cfgDir, "tui.json")),
 		ReloadTheme: loadTheme, Warnings: warnings,
 		KeysPath: keysPath, KeyDiagnostics: diags, ConfigPath: filepath.Join(cfgDir, "tui.json"),

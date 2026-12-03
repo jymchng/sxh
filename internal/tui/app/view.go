@@ -44,7 +44,7 @@ func (m *Model) trOptions() transcript.Options {
 	return transcript.Options{
 		Theme: m.th, Glyphs: m.g, Now: m.now, Motion: m.motion(), Detailed: m.verbose,
 		Header: m.o.Header, Clock24: m.o.Clock24, PlainVerbs: m.o.PlainVerbs,
-		Hyperlinks: m.o.Term.Hyperlinks, NoSyntax: m.o.NoSyntax, Focus: m.ti.focusView && !m.verbose,
+		Hyperlinks: m.o.Term.Hyperlinks, NoSyntax: m.o.NoSyntax, MaxProseWidth: m.o.MaxProseWidth, Focus: m.ti.focusView && !m.verbose,
 		HideTurnDuration: display(m).hideTurnDuration, BackgroundHint: m.backgroundHint(),
 	}
 }

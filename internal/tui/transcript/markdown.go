@@ -36,6 +36,18 @@ type mdRenderer struct {
 type mdOpts struct {
 	links    bool // emit OSC 8 hyperlinks (else "text (url)")
 	noSyntax bool // no code highlighting
+	// maxProse caps the width of prose (paragraphs, headings, lists,
+	// blockquotes; REND-22, Claude Code maxProseWidth); code blocks,
+	// tables and raw blocks keep the full width. 0 = no cap.
+	maxProse int
+}
+
+// prose is the width prose wraps at under the maxProseWidth cap.
+func (o mdOpts) prose(w int) int {
+	if o.maxProse > 0 && o.maxProse < w {
+		return o.maxProse
+	}
+	return w
 }
 
 // renderMarkdown renders sanitised Markdown into lines of at most w cells,
@@ -78,13 +90,15 @@ func (r *mdRenderer) blocks(n ast.Node, w int, tight bool) []sline {
 func (r *mdRenderer) block(n ast.Node, w int) []sline {
 	switch n := n.(type) {
 	case *ast.Paragraph, *ast.TextBlock:
-		return wrapSpans(r.inlines(n, theme.Spec{}), w, w)
+		pw := r.o.prose(w)
+		return wrapSpans(r.inlines(n, theme.Spec{}), pw, pw)
 	case *ast.Heading:
 		tok := theme.Heading
 		if n.Level == 1 {
 			tok = theme.Heading1
 		}
-		return wrapSpans(r.inlines(n, r.th.Spec(tok)), w, w)
+		pw := r.o.prose(w)
+		return wrapSpans(r.inlines(n, r.th.Spec(tok)), pw, pw)
 	case *ast.ThematicBreak:
 		return []sline{{plainSpan("---")}}
 	case *ast.FencedCodeBlock:
@@ -96,9 +110,10 @@ func (r *mdRenderer) block(n ast.Node, w int) []sline {
 	case *ast.CodeBlock:
 		return r.code(r.lines(n.Lines()), "", w)
 	case *ast.Blockquote:
-		return r.quote(n, w)
+		return r.quote(n, r.o.prose(w))
 	case *ast.List:
-		return r.list(n, w)
+		// Claude Code: a list's room is min(width, maxProseWidth).
+		return r.list(n, r.o.prose(w))
 	case *ast.HTMLBlock:
 		raw := r.lines(n.Lines())
 		if n.HasClosure() {

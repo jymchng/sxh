@@ -73,6 +73,15 @@ func terminalOptions(tc tuiConfig, tcaps term.Caps, getenv func(string) string) 
 	return s
 }
 
+// proseWidth is the effective maxProseWidth: Claude Code's schema is an
+// integer of at least 40 and drops anything else (".min(40).catch").
+func proseWidth(n int) int {
+	if n < 40 {
+		return 0
+	}
+	return n
+}
+
 // themeLoader re-resolves the configured theme (custom theme files may
 // change while sxh runs; reloaded on focus).
 func themeLoader(name, dir string, noColor, ansi16, highContrast bool) func() (*theme.Theme, error) {

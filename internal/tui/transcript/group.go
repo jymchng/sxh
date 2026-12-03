@@ -723,7 +723,8 @@ func renderThought(t *thought, c RenderCtx) []string {
 	txt := strings.TrimSpace(term.Sanitize(t.text, term.Prose))
 	if txt != "" {
 		dim := sub.Merge(theme.Spec{Italic: true})
-		for _, l := range wrapSpans([]span{{text: txt, sp: dim}}, c.W-2, c.W-2) {
+		pw := mdOpts{maxProse: c.O.MaxProseWidth}.prose(c.W - 2) // REND-22: thinking is prose
+		for _, l := range wrapSpans([]span{{text: txt, sp: dim}}, pw, pw) {
 			if len(l) > 0 {
 				l = l.prefixed(plainSpan("  "))
 			}

@@ -221,7 +221,7 @@ func bulletMarkdown(txt string, c RenderCtx) []string {
 // bulletMD renders sanitised Markdown at the width left beside the bullet.
 func bulletMD(txt string, c RenderCtx) []sline {
 	bw := term.Width(c.O.Glyphs.Bullet) + 1
-	return renderMarkdown(term.Sanitize(txt, term.Prose), c.W-bw, c.O.Theme, c.O.Glyphs, mdOpts{links: c.O.Hyperlinks, noSyntax: c.O.NoSyntax})
+	return renderMarkdown(term.Sanitize(txt, term.Prose), c.W-bw, c.O.Theme, c.O.Glyphs, mdOpts{links: c.O.Hyperlinks, noSyntax: c.O.NoSyntax, maxProse: c.O.MaxProseWidth})
 }
 
 // bulletLines puts the bullet before the first line (when first) and

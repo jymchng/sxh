@@ -46,8 +46,12 @@ type tuiConfig struct {
 	Progress           *bool  `json:"progress"`           // OSC 9;4 while a turn runs (default on where supported)
 	CopyOnSelect       *bool  `json:"copyOnSelect"`       // copy a mouse selection on release (default on)
 	SyntaxHighlighting *bool  `json:"syntaxHighlighting"` // code highlighting (default on)
-	FocusView          bool   `json:"focusView"`          // /focus, persisted
-	HighContrast       bool   `json:"highContrast"`       // stronger dim text and rules
+	// MaxProseWidth caps the prose of responses at N columns (Claude
+	// Code maxProseWidth: minimum 40; a smaller or invalid value is
+	// ignored, as Claude Code's schema drops it).
+	MaxProseWidth int  `json:"maxProseWidth"`
+	FocusView     bool `json:"focusView"`    // /focus, persisted
+	HighContrast  bool `json:"highContrast"` // stronger dim text and rules
 }
 
 // editorMode is the configured composer editing mode ("vim" or "").

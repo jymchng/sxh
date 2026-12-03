@@ -67,6 +67,11 @@ type Options struct {
 	Hyperlinks bool
 	// NoSyntax turns code highlighting off (the syntax-highlighting toggle).
 	NoSyntax bool
+	// MaxProseWidth caps the width of assistant prose (paragraphs,
+	// headings, lists, blockquotes and reasoning) in wide terminals;
+	// code blocks and tables keep the full width. 0 = full width
+	// (REND-22, tui.json maxProseWidth, minimum 40).
+	MaxProseWidth int
 	// Focus is the focus view (/focus): only the current turn.
 	Focus bool
 	// HideTurnDuration drops the "Worked for 10s · done 12:58" row of a

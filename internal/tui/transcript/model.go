@@ -53,6 +53,7 @@ type cacheKey struct {
 	showAll   bool
 	links     bool
 	noSyntax  bool
+	prose     int
 	glyphs    string
 	clock24   bool
 	plain     bool
@@ -376,7 +377,7 @@ func (m *Model) key(b *block) cacheKey {
 	k := cacheKey{
 		w: m.w, gen: o.Theme.Gen(), detailed: o.Detailed || m.expanded[b.key], glyphs: o.Glyphs.Name,
 		clock24: o.Clock24, plain: o.PlainVerbs, motion: o.Motion,
-		showAll: o.ShowAll, links: o.Hyperlinks, noSyntax: o.NoSyntax,
+		showAll: o.ShowAll, links: o.Hyperlinks, noSyntax: o.NoSyntax, prose: o.MaxProseWidth,
 		hideDur: o.HideTurnDuration, bgHint: o.BackgroundHint,
 	}
 	switch b.kind {
