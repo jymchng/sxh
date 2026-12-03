@@ -596,10 +596,13 @@ func TestL3UpdateAuthorizationAndRefusals(t *testing.T) {
 func TestL3DefaultsReachTheSession(t *testing.T) {
 	e := start(t, func(c *config.Config) { c.Permissions.AllowBypass = true })
 	ctx := context.Background()
+	extra := t.TempDir()
+	put(t, filepath.Join(extra, "note.txt"), "outside-content")
 	put(t, e.user, `{
   "model": "settings-model",
   "env": {"SXH_SETTINGS_PROBE": "from-settings"},
-  "permissions": {"defaultMode": "acceptEdits", "allow": ["Bash(printenv:*)"]}
+  "permissions": {"defaultMode": "acceptEdits", "allow": ["Bash(printenv:*)"], "deny": ["git_commit"],
+    "additionalDirectories": ["`+extra+`"]}
 }`)
 	c := e.d.Client(t)
 	sid := e.session(t, c, "admin")
@@ -608,7 +611,8 @@ func TestL3DefaultsReachTheSession(t *testing.T) {
 		t.Fatalf("default mode: %v %+v", err, rules)
 	}
 	args, _ := json.Marshal(map[string]string{"path": "a.txt", "content": "x"})
-	e.d.Fake().SetSteps(fake.ToolCallStep{CallID: "w1", Tool: "write_file", Args: args}, shell("c1", "printenv SXH_SETTINGS_PROBE"), say("done"))
+	e.d.Fake().SetSteps(fake.ToolCallStep{CallID: "w1", Tool: "write_file", Args: args}, shell("c1", "printenv SXH_SETTINGS_PROBE"),
+		fake.ToolCallStep{CallID: "r1", Tool: "read_file", Args: json.RawMessage(`{"path":"` + filepath.Join(extra, "note.txt") + `"}`)}, say("done"))
 	e.run(t, c, sid, "go", "COMPLETED")
 	if len(approvals(t, c, sid)) != 0 {
 		t.Fatal("acceptEdits from settings still asked for the write")
@@ -619,6 +623,15 @@ func TestL3DefaultsReachTheSession(t *testing.T) {
 	reqs := e.d.Fake().Requests()
 	if reqs[0].Model != "settings-model" {
 		t.Fatalf("model = %q, want the settings default", reqs[0].Model)
+	}
+
+	for _, td := range reqs[0].Tools {
+		if td.Name == "git_commit" {
+			t.Fatal("a tool denied as a whole is still offered to the model")
+		}
+	}
+	if r := toolResult(t, e.d.Fake(), "r1"); r.IsError || !strings.Contains(r.Content, "outside-content") {
+		t.Fatalf("additionalDirectories did not reach read_file: %+v", r)
 	}
 
 	// The session's own configuration wins over the settings defaults.

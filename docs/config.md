@@ -87,7 +87,7 @@ A rule is `Tool` or `Tool(specifier)`.
 
 | Form | Meaning |
 |---|---|
-| `Bash` | every shell command |
+| `Bash` | every shell command. In `deny`, a rule without a specifier also removes the tool from what the model is offered. |
 | `Bash(npm run test:*)` | prefix: `npm run test` alone or followed by arguments |
 | `Bash(npm run *)` | wildcard: `*` matches any run of characters. The space matters: `Bash(ls *)` covers `ls -la` but not `lsof`; `Bash(ls*)` covers both. |
 | `Read(src/**)`, `Edit(/docs/*.md)` | file rules, see below |
@@ -154,7 +154,8 @@ must name a tool: `*` is refused (use the `bypassPermissions` mode).
 The daemon checks the files about once a second. A change applies from
 the next tool call (rules, modes), model call (`model`) or turn (`env`,
 directories), never in the middle of a call, and is announced with the
-`settings.changed` event.
+`settings.changed` event. Hooks are re-read with the other extension
+files (within a few seconds, or at once with `extensions.reload`).
 
 An invalid file never stops the daemon:
 

@@ -110,9 +110,7 @@ func (s *Services) newLoop(sess *session.Session, turnID string, initial agent.M
 	if err != nil {
 		return nil, err
 	}
-	// session.add_dir (see workspace.go) and the settings files'
-	// permissions.additionalDirectories.
-	ws.SetExtraRoots(append(ExtraRoots(sess), s.settingsDirs(sess)...))
+	ws.SetExtraRoots(ExtraRoots(sess)) // session.add_dir (see workspace.go)
 	reg, err := builtin.RegistryForSession(ws, builtin.ShellConfig{
 		Timeout:        s.shellTimeout,
 		MaxOutputBytes: int64(s.maxOutputBytes),

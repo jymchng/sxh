@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -15,7 +16,11 @@ import (
 	"github.com/sxh-io/sxh/internal/domain/event"
 	"github.com/sxh-io/sxh/internal/domain/session"
 	"github.com/sxh-io/sxh/internal/permissions"
+	"github.com/sxh-io/sxh/internal/runtime/agent"
 	"github.com/sxh-io/sxh/internal/settings"
+	"github.com/sxh-io/sxh/internal/tools"
+	"github.com/sxh-io/sxh/internal/tools/builtin"
+	"github.com/sxh-io/sxh/internal/workspace"
 )
 
 // The settings module makes the layered settings files (docs/config.md)
@@ -75,6 +80,20 @@ func (m *settingsModule) Init(s *Services) error {
 	m.store = settings.NewStore(settings.ResolvePaths(), system, m.home)
 	s.perms.SetSettingsSource(m.policy)
 	s.RegisterConfigValidator(ConfigPermissionMode, m.validatePermissionMode)
+	// permissions.additionalDirectories: providers run while a turn's
+	// tool registry is built, before the workspace is shared, which is
+	// when extra roots may be set.
+	s.RegisterToolProvider(func(ws *workspace.Workspace, info builtin.SessionInfo) ([]tools.Tool, error) {
+		if ws != nil && info.SessionID != "" && info.WorkspacePath != "" {
+			if dirs := m.dirs(info.WorkspacePath); len(dirs) > 0 {
+				ws.SetExtraRoots(append(ws.ExtraRoots(), dirs...))
+			}
+		}
+		return nil, nil
+	})
+	// A deny rule on a whole tool ("Bash", no specifier) removes the tool
+	// from what the model is offered, as in Claude Code.
+	s.AddHooks(&agent.Hooks{ToolFilters: []agent.ToolFilter{m.filterDenied}})
 	m.stop, m.done = make(chan struct{}), make(chan struct{})
 	go m.poll(SettingsPollInterval)
 	return nil
@@ -133,6 +152,37 @@ func (m *settingsModule) policy(ctx context.Context, workspace string) permissio
 		v.DisableBypass = true
 	}
 	return v
+}
+
+// filterDenied drops the tools a settings deny rule without a specifier
+// covers.
+func (m *settingsModule) filterDenied(ctx context.Context, info agent.TurnInfo, defs []tools.Definition) []tools.Definition {
+	if info.WorkspacePath == "" {
+		return defs
+	}
+	var whole []string
+	for _, r := range m.snapshot(ctx, info.WorkspacePath).Rules {
+		if r.Effect == permissions.Deny && r.ResourcePattern == "" {
+			whole = append(whole, r.ToolPattern)
+		}
+	}
+	if len(whole) == 0 {
+		return defs
+	}
+	out := make([]tools.Definition, 0, len(defs))
+	for _, d := range defs {
+		denied := false
+		for _, pat := range whole {
+			if ok, err := path.Match(pat, d.Name); err == nil && ok {
+				denied = true
+				break
+			}
+		}
+		if !denied {
+			out = append(out, d)
+		}
+	}
+	return out
 }
 
 // validatePermissionMode refuses bypassPermissions where a settings file
@@ -413,16 +463,12 @@ func (s *Services) settingsEnv(sess *session.Session) []string {
 	return out
 }
 
-// settingsDirs returns permissions.additionalDirectories of a session's
-// workspace as absolute paths ("~/" is the home directory, a relative
-// path is relative to the workspace root).
-func (s *Services) settingsDirs(sess *session.Session) []string {
-	m := s.settingsMod()
-	if m == nil || sess == nil {
-		return nil
-	}
+// dirs returns permissions.additionalDirectories of a workspace as
+// absolute paths ("~/" is the home directory, a relative path is relative
+// to the workspace root).
+func (m *settingsModule) dirs(workspacePath string) []string {
 	var out []string
-	for _, d := range m.snapshot(context.Background(), sess.WorkspacePath).Strings(settings.KeyAdditionalDir) {
+	for _, d := range m.snapshot(context.Background(), workspacePath).Strings(settings.KeyAdditionalDir) {
 		switch {
 		case d == "~" || strings.HasPrefix(d, "~/"):
 			if m.home == "" {
@@ -430,7 +476,7 @@ func (s *Services) settingsDirs(sess *session.Session) []string {
 			}
 			d = filepath.Join(m.home, strings.TrimPrefix(d, "~"))
 		case !filepath.IsAbs(d):
-			d = filepath.Join(sess.WorkspacePath, d)
+			d = filepath.Join(workspacePath, d)
 		}
 		out = append(out, filepath.Clean(d))
 	}
