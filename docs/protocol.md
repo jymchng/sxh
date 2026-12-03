@@ -14,7 +14,9 @@ structures; every payload is a versioned DTO. **(PRD normative)**
 
 ## Transport security
 
-The Unix socket is the local transport and is always on. **HTTP and
+The Unix socket is the local transport and is always on. It is created
+with mode `0600` (state directories `0700`, database files `0600`): file
+modes are its trust boundary. **HTTP and
 WebSocket are off by default** (`http.enabled`). When enabled, every
 request and every WebSocket upgrade must pass, before the protocol is
 reached:
@@ -142,7 +144,7 @@ area: [workspace](protocol/workspace.md), [memory](protocol/memory.md),
 - `runtime.auth {token}` → `{role}` — upgrade the connection role (auth-enabled daemons)
 - `runtime.health {}` → `{status, version, uptime_ms, database}`
 - `runtime.status {}` → sessions by status, active turns, workers, outbox backlog, bus subscribers, providers, tools, policy
-- `runtime.capabilities {}` → `{protocol_version, version, methods[], transports[], roles[], permission_modes[], effort_levels[], features[]}` — `features` is the core list plus area-registered strings (`server.RegisterFeatures`)
+- `runtime.capabilities {}` → `{protocol_version, version, methods[], transports[], roles[], permission_modes[], effort_levels[], features[]}` — `features` is the core list plus area-registered strings (`server.RegisterFeatures`); `transports` is `["unix"]`, plus `"http"` and `"ws"` only when `http.enabled` is set
 - `runtime.shutdown {}` → `{shutting_down}` — the daemon stops as on SIGTERM
 
 ### session

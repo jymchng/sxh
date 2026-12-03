@@ -553,7 +553,7 @@ func coreRoutes(s *Server) []RouteSpec {
 				"protocol_version": methods.ProtocolVersion,
 				"version":          version.String(),
 				"methods":          s.reg.Names(),
-				"transports":       []string{"unix", "http", "ws"},
+				"transports":       s.transports(),
 				"roles":            []string{"observer", "controller", "approver", "admin"},
 				"permission_modes": app.PermissionModes(),
 				"effort_levels":    app.EffortLevels(),

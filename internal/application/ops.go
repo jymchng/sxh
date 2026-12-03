@@ -49,6 +49,4 @@ func envOr(name string) string {
 	return os.Getenv(name)
 }
 
-func mkdirAll(dir string) error { return os.MkdirAll(dir, 0o755) }
-
 func versionString() string { return version.String() }
