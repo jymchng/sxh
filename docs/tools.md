@@ -51,7 +51,7 @@ error results anyway).
 | `list_directory` | sorted entries |
 | `search_files` | glob (`**` recursion supported) |
 | `search_text` | substring or regex, glob filter, caps, binary skip |
-| `execute_shell` | process group, hard timeout, output caps — `ask` by default |
+| `execute_shell` | the user's shell with its snapshot, a working directory that carries over, per-call `timeout`, `description`, process group, output saved to a file past 30000 bytes — `ask` by default ([shell](protocol/shell.md)) |
 | `git_status` / `git_diff` / `git_commit` | porcelain/stat/commit |
 | `create_worktree` / `remove_worktree` | managed under `.sxh-worktrees/` |
 

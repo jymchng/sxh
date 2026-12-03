@@ -83,7 +83,14 @@ Per-session selection: `session.config.provider` / `session.config.model`.
 
 | Key | Env | Default |
 |---|---|---|
-| `tools.shell_timeout` | `SXH_SHELL_TIMEOUT` | `60s` |
+| `tools.shell_timeout` | `SXH_SHELL_TIMEOUT` | `2m` |
+| `tools.shell_max_timeout` | `SXH_SHELL_MAX_TIMEOUT` | `10m` |
+| `tools.shell` | `SXH_SHELL` | the user's shell |
+| `tools.shell_snapshot` | `SXH_SHELL_SNAPSHOT` | `true` |
+| `tools.shell_snapshot_timeout` | `SXH_SHELL_SNAPSHOT_TIMEOUT` | `10s` |
+| `tools.shell_snapshot_ttl` | — | `24h` |
+| `tools.shell_output_limit` | — | `30000` |
+| `tools.shell_env_allow` | — | `[]` |
 | `tools.max_output_bytes` | `SXH_MAX_OUTPUT_BYTES` | `1MiB` |
 
 ## permissions

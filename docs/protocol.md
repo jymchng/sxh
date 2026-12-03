@@ -95,6 +95,11 @@ session resolved from the params with at least the listed role.
 | `workspace.files/git_status/git_diff/roots`, `session.todos`, `instructions.list/init_prompt`, `output_style.list`, `memory.list/get` ([workspace](protocol/workspace.md), [memory](protocol/memory.md)) | — | — (reads) |
 | `session.create_worktree` | controller | — |
 | `session.add_dir/remove_dir`, `session.shell`, `memory.put/delete/remember` | — | controller (`session_id`) |
+| `shell.status` ([shell](protocol/shell.md)) | — | — (read) |
+| `shell.snapshot.refresh` | controller | — |
+| `session.cwd.set` | — | controller (`session_id`) |
+| `session.env.set` | — | approver (`session_id`) |
+| `session.create` with `env` (the launch environment) | approver | — |
 | `commands.list`, `skills.list`, `hooks.list`, `mcp.list/resources`, `plugin.list` ([extensions](protocol/extensions.md)) | — | — (reads) |
 | `commands.render`, `extensions.reload`, `mcp.restart/read_resource` | — | controller (`session_id`) |
 | `mcp.approve/set_enabled` | — | approver (`session_id`) |
@@ -139,7 +144,7 @@ area: [workspace](protocol/workspace.md), [memory](protocol/memory.md),
 [extensions](protocol/extensions.md), [permissions](protocol/permissions.md),
 [interactions](protocol/interactions.md), [models and usage](protocol/models.md),
 [turns](protocol/turns.md), [history](protocol/history.md),
-[processes and monitors](protocol/processes.md), [schedules and goals](protocol/schedules.md),
+[the local shell](protocol/shell.md), [processes and monitors](protocol/processes.md), [schedules and goals](protocol/schedules.md),
 [agents and hub](protocol/agents.md), [messaging](protocol/messaging.md).
 
 ### runtime
@@ -293,7 +298,7 @@ Ephemeral:
 |---|---|
 | `message.delta` | `{turn_id, iteration, item_id, index, attempt, delta}` — `item_id` is the id the persisted `assistant_message` will have |
 | `agent.thinking` | same shape, reasoning text |
-| `tool.output` | `{turn_id, call_id, tool, stream: stdout|stderr, chunk, offset}` — live shell output (4 KiB chunks, 2 MiB cap per call) |
+| `tool.output` | `{turn_id, call_id, tool, stream: stdout|stderr, chunk, offset}` — live shell output (4 KiB chunks, 2 MiB cap per call). `execute_shell` events also carry `cwd`, `timeout_ms` and `description` ([shell](protocol/shell.md)) |
 
 ## Delivery and consistency guarantees
 
