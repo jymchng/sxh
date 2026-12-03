@@ -22,6 +22,7 @@ import (
 
 	"github.com/sxh-io/sxh/internal/application"
 	"github.com/sxh-io/sxh/internal/config"
+	"github.com/sxh-io/sxh/internal/domain/event"
 	"github.com/sxh-io/sxh/internal/domain/session"
 	"github.com/sxh-io/sxh/internal/extensions"
 	"github.com/sxh-io/sxh/internal/extensions/store"
@@ -79,6 +80,11 @@ type Module struct {
 	// started marks sessions whose SessionStart hooks ran in this
 	// daemon run.
 	started map[string]bool
+	// instrSeen holds, per session, the instruction files already
+	// reported to InstructionsLoaded hooks; instrCompacted marks sessions
+	// whose next load follows a compaction.
+	instrSeen      map[string]map[string]bool
+	instrCompacted map[string]bool
 	// seenEvents dedupes listener deliveries by envelope id.
 	seenEvents map[string]bool
 	seenOrder  []string
@@ -97,6 +103,9 @@ func New() *Module {
 		announced:  map[string]bool{},
 		started:    map[string]bool{},
 		seenEvents: map[string]bool{},
+
+		instrSeen:      map[string]map[string]bool{},
+		instrCompacted: map[string]bool{},
 	}
 }
 
@@ -154,6 +163,9 @@ func (m *Module) Init(s *application.Services) error {
 	s.RegisterToolProvider(m.toolProvider)
 	s.RegisterOutputStyleProvider(m.pluginOutputStyles)
 	s.OnEvent("permission.requested", m.onPermissionRequested)
+	s.OnEvent(event.SessionArchived, m.onSessionArchived)
+	s.OnEvent(event.InstructionsLoaded, m.onInstructionsLoaded)
+	s.RegisterConfigChangeObserver(m.onConfigChange)
 	return nil
 }
 
@@ -597,4 +609,9 @@ func (m *Module) pluginOutputStyles(ctx context.Context, sess *session.Session) 
 		}
 	}
 	return out
+}
+
+// offeredSkills is the skill list a session's model is offered.
+func (m *Module) offeredSkills(_ context.Context, _ string, snap *snapshot) []extensions.Skill {
+	return snap.skills
 }

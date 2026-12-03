@@ -40,7 +40,7 @@ func TestHookBlocksToolCall(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(hl.Hooks) != 3 || len(hl.Events) != 7 {
+	if len(hl.Hooks) != 3 || len(hl.Events) != 13 {
 		t.Fatalf("hooks.list = %+v", hl)
 	}
 	if h := hl.Hooks[0]; h.Event != "PreToolUse" || h.Matcher != "read_file" || h.Scope != "user" || h.Source != "config:hooks" || h.TimeoutMS != 60000 {

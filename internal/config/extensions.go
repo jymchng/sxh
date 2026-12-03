@@ -26,6 +26,8 @@ type Extensions struct {
 var HookEvents = []string{
 	"PreToolUse", "PostToolUse", "UserPromptSubmit", "Stop",
 	"SessionStart", "Notification", "PreCompact",
+	"SessionEnd", "SubagentStart", "SubagentStop", "PostCompact",
+	"InstructionsLoaded", "ConfigChange",
 }
 
 // Hooks configures user-scope hooks: shell commands the daemon runs at
@@ -39,6 +41,13 @@ type Hooks struct {
 	SessionStart     HookList `json:"SessionStart,omitempty"`
 	Notification     HookList `json:"Notification,omitempty"`
 	PreCompact       HookList `json:"PreCompact,omitempty"`
+
+	SessionEnd         HookList `json:"SessionEnd,omitempty"`
+	SubagentStart      HookList `json:"SubagentStart,omitempty"`
+	SubagentStop       HookList `json:"SubagentStop,omitempty"`
+	PostCompact        HookList `json:"PostCompact,omitempty"`
+	InstructionsLoaded HookList `json:"InstructionsLoaded,omitempty"`
+	ConfigChange       HookList `json:"ConfigChange,omitempty"`
 }
 
 // ByEvent returns the configured hooks keyed by event name (events
@@ -57,6 +66,12 @@ func (h Hooks) ByEvent() map[string][]HookSpec {
 	add("SessionStart", h.SessionStart)
 	add("Notification", h.Notification)
 	add("PreCompact", h.PreCompact)
+	add("SessionEnd", h.SessionEnd)
+	add("SubagentStart", h.SubagentStart)
+	add("SubagentStop", h.SubagentStop)
+	add("PostCompact", h.PostCompact)
+	add("InstructionsLoaded", h.InstructionsLoaded)
+	add("ConfigChange", h.ConfigChange)
 	return out
 }
 
@@ -72,6 +87,9 @@ type HookSpec struct {
 	// Timeout bounds the command (default 60s). JSON: a number of
 	// seconds or a duration string ("5s").
 	Timeout Duration `json:"timeout,omitempty"`
+	// StatusMessage replaces the default activity-line text shown while
+	// the hook runs ("running <Event> hooks").
+	StatusMessage string `json:"statusMessage,omitempty"`
 }
 
 // MaxHookTimeout bounds a hook's timeout.
@@ -84,6 +102,7 @@ func (h *HookSpec) UnmarshalJSON(b []byte) error {
 		Command string          `json:"command"`
 		Timeout json.RawMessage `json:"timeout"`
 		Type    string          `json:"type"`
+		Status  string          `json:"statusMessage"`
 	}
 	if err := strictUnmarshal(b, &raw); err != nil {
 		return err
@@ -95,7 +114,7 @@ func (h *HookSpec) UnmarshalJSON(b []byte) error {
 	if err != nil {
 		return err
 	}
-	*h = HookSpec{Matcher: raw.Matcher, Command: raw.Command, Timeout: d}
+	*h = HookSpec{Matcher: raw.Matcher, Command: raw.Command, Timeout: d, StatusMessage: raw.Status}
 	return nil
 }
 
@@ -180,6 +199,9 @@ func ValidateHooks(byEvent map[string][]HookSpec) error {
 		for i, h := range list {
 			if strings.TrimSpace(h.Command) == "" {
 				return fmt.Errorf("%s[%d]: command is required", ev, i)
+			}
+			if len(h.StatusMessage) > 200 {
+				return fmt.Errorf("%s[%d]: statusMessage is longer than 200 bytes", ev, i)
 			}
 			if h.Timeout < 0 || h.Timeout.D() > MaxHookTimeout {
 				return fmt.Errorf("%s[%d]: timeout must be between 0 and %s", ev, i, MaxHookTimeout)

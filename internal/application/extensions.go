@@ -29,6 +29,72 @@ type extensions struct {
 	shellEnv      []ShellEnvProvider    // shell.go
 	runners       map[string]TurnRunner // turn kind -> runner (turnkinds.go)
 	styleProvs    []OutputStyleProvider
+	configObs     []ConfigChangeObserver
+}
+
+// ConfigChange describes a settings change that applies to one session
+// (the content of settings.changed). Scopes and Files are parallel.
+type ConfigChange struct {
+	SessionID string
+	Workspace string
+	Scopes    []string
+	Files     []string
+	// Reason is "file", "update" or "trust".
+	Reason string
+}
+
+// ConfigChangeObserver is told of settings changes (ConfigChange hooks,
+// EXT-01). It is called on its own goroutine.
+type ConfigChangeObserver func(ctx context.Context, c ConfigChange)
+
+// RegisterConfigChangeObserver adds a settings-change observer.
+func (s *Services) RegisterConfigChangeObserver(o ConfigChangeObserver) {
+	if o == nil {
+		return
+	}
+	s.ext.mu.Lock()
+	defer s.ext.mu.Unlock()
+	s.ext.configObs = append(s.ext.configObs, o)
+}
+
+// notifyConfigChange hands a settings change to the observers, off the
+// caller's goroutine (a hook may run for a while).
+func (s *Services) notifyConfigChange(c ConfigChange) {
+	s.ext.mu.RLock()
+	obs := append([]ConfigChangeObserver(nil), s.ext.configObs...)
+	s.ext.mu.RUnlock()
+	if len(obs) == 0 {
+		return
+	}
+	go func() {
+		for _, o := range obs {
+			o(context.Background(), c)
+		}
+	}()
+}
+
+// CompactionHooks is implemented by the module that runs PreCompact and
+// PostCompact hooks (the "extensions" module). The compaction code looks
+// it up with Services.CompactionHooks.
+type CompactionHooks interface {
+	// RunPreCompact runs before the summary call; blocked cancels the
+	// compaction.
+	RunPreCompact(ctx context.Context, sessionID, turnID, trigger, instructions string) (blocked bool, reason string)
+	// RunPostCompact runs after the compaction item was stored.
+	RunPostCompact(ctx context.Context, sessionID, turnID, trigger, summary string)
+}
+
+// CompactionHooks returns the registered compaction hooks (nil when no
+// module provides them).
+func (s *Services) CompactionHooks() CompactionHooks {
+	s.ext.mu.RLock()
+	defer s.ext.mu.RUnlock()
+	for _, m := range s.ext.modules {
+		if h, ok := m.(CompactionHooks); ok {
+			return h
+		}
+	}
+	return nil
 }
 
 // OutputStyleProvider lists the output-style files that plugins enabled
