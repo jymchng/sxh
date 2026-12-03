@@ -31,7 +31,7 @@ func TestLookupByNameAndAlias(t *testing.T) {
 func TestAvailability(t *testing.T) {
 	register(t)
 	model, _ := Lookup("model")
-	if got := Availability(model, nil); got != "needs sxhd model_switch support" {
+	if got := Availability(model, nil); got != "needs daemon model_switch support" {
 		t.Fatalf("closed gate: %q", got)
 	}
 	if got := Availability(model, func(g string) bool { return g == "model_switch" }); got != "" {
@@ -98,10 +98,10 @@ func TestAvailabilityPlannedGated(t *testing.T) {
 	register(t)
 	Register(&Command{Name: "diff", Gate: "workspace_git", Planned: true})
 	diff, _ := Lookup("diff")
-	if got := Availability(diff, nil); got != "needs sxhd workspace_git support" {
+	if got := Availability(diff, nil); got != "needs daemon workspace_git support" {
 		t.Fatalf("planned, gate closed: %q", got)
 	}
-	if got := Availability(diff, func(g string) bool { return g == "workspace_git" }); got != "not yet in sxh-tui" {
+	if got := Availability(diff, func(g string) bool { return g == "workspace_git" }); got != "not yet in sxh" {
 		t.Fatalf("planned, gate open: %q", got)
 	}
 }

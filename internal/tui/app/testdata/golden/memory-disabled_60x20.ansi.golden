@@ -13,8 +13,8 @@
   [38;5;231mRules[m
     .sxh/rules/go.md         [38;5;246m0B · not loaded: on demand for…[m
   [38;5;231mDiagnostics[m
-    [38;5;220m⚠[m 1 diagnostic           [38;5;246mfiles sxhd skipped or cut[m
-  [38;5;220mMemory is disabled in sxhd (memory.disabled): there are[m
-  [38;5;220mno memory files to show.[m
+    [38;5;220m⚠[m 1 diagnostic           [38;5;246mfiles sxh-daemon skipped or cut[m
+  [38;5;220mMemory is disabled in sxh-daemon (memory.disabled):[m
+  [38;5;220mthere are no memory files to show.[m
 
   [38;5;246mEnter for details · e to edit · Esc to close[m

@@ -1,4 +1,4 @@
-// Package theme defines sxh-tui's colour tokens and built-in themes
+// Package theme defines sxh's colour tokens and built-in themes
 // (design §3.1). Components never use raw colours: they ask the active
 // *Theme for a token's style. Themes are values; switching theme bumps
 // Gen() so render caches keyed by it invalidate.

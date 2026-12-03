@@ -3,8 +3,8 @@
 // view that lists every component of every kind, what would run with the
 // user's rights and the network hosts, and enable/disable. Enabling goes
 // through a trust prompt that shows all of that and sends the digest the
-// user reviewed, so sxhd refuses when the files changed since. There is
-// no marketplace: sxhd installs nothing from the network. Data:
+// user reviewed, so sxh-daemon refuses when the files changed since. There is
+// no marketplace: sxh-daemon installs nothing from the network. Data:
 // plugin.list and plugin.validate (docs/protocol/extensions.md).
 package plugins
 
@@ -337,7 +337,7 @@ func (d *Dialog) rows(env dialogs.Env) []kit.Row {
 func (d *Dialog) notes(env dialogs.Env, w int) []string {
 	empty := ""
 	if len(d.list.Plugins) == 0 {
-		empty = "No plugins found. Put a plugin directory under plugins/ in the user extension directory or under .sxh/plugins/ in the workspace; check one with /plugin validate <path>. sxhd installs nothing from the network."
+		empty = "No plugins found. Put a plugin directory under plugins/ in the user extension directory or under .sxh/plugins/ in the workspace; check one with /plugin validate <path>. sxh-daemon installs nothing from the network."
 	}
 	return kit.StateNotes(env, w, d.list.State, "project plugins", empty)
 }
@@ -378,7 +378,7 @@ func (d *Dialog) detail(env dialogs.Env, w int, k string) (kit.Doc, bool) {
 		head = append(head, kit.Para(env, p.Description, w, 2, theme.Text)...)
 	}
 	if p.Status == "changed" {
-		head = append(head, kit.Para(env, "The files changed since this plugin was enabled, so sxhd does not load it. Review it and enable it again.", w, 2, theme.Warning)...)
+		head = append(head, kit.Para(env, "The files changed since this plugin was enabled, so sxh-daemon does not load it. Review it and enable it again.", w, 2, theme.Warning)...)
 	}
 	doc := kit.Doc{Title: p.title(), Head: head}
 	switch p.Status {
@@ -402,11 +402,11 @@ func (d *Dialog) detail(env dialogs.Env, w int, k string) (kit.Doc, bool) {
 // plugin contains, then the choice. It opens at the top so the list is
 // read first; Cancel is the default.
 func (d *Dialog) trustPrompt(env dialogs.Env, w int, p Plugin) kit.Doc {
-	head := kit.Para(env, "A plugin runs code with your rights: its hooks, MCP servers and executable files run as the user sxhd runs as. sxhd never lets a plugin approve tools or change permissions. Enable it only if you trust everything listed here.", w, 2, theme.Warning)
+	head := kit.Para(env, "A plugin runs code with your rights: its hooks, MCP servers and executable files run as the user sxh-daemon runs as. sxh-daemon never lets a plugin approve tools or change permissions. Enable it only if you trust everything listed here.", w, 2, theme.Warning)
 	head = append(head, "")
 	head = append(head, p.review(env, w)...)
 	head = append(head, "")
-	head = append(head, kit.Para(env, "Digest "+shortDigest(p.Digest)+" ("+kit.Clean(p.Scope)+" scope). sxhd refuses to enable it if the files changed after this review.", w, 2, theme.Subtle)...)
+	head = append(head, kit.Para(env, "Digest "+shortDigest(p.Digest)+" ("+kit.Clean(p.Scope)+" scope). sxh-daemon refuses to enable it if the files changed after this review.", w, 2, theme.Subtle)...)
 	return kit.Doc{
 		Title: "Enable plugin " + p.title() + "?", Head: head, Top: true, Default: 1,
 		Actions: []dialogs.Option{{Label: "Enable " + kit.Clean(p.Name), Value: "enable"}, {Label: "Cancel", Value: "cancel"}},

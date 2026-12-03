@@ -261,14 +261,14 @@ func TestForkInBackgroundWithPrompt(t *testing.T) {
 func TestBranchGateClosed(t *testing.T) {
 	g := newTUI4Fixture(t, nil)
 	g.command("/branch")
-	if !strings.Contains(g.toastText(), "needs sxhd fork support") {
+	if !strings.Contains(g.toastText(), "needs daemon fork support") {
 		t.Fatalf("toast %q", g.toastText())
 	}
 }
 
 // CMD-02: /clear starts a new session in the same workspace and only
 // detaches the old one: nothing archives or deletes it, so it stays
-// resumable (sxh-tui -r, /resume).
+// resumable (sxh -r, /resume).
 func TestClearKeepsTheOldSessionResumable(t *testing.T) {
 	f := newTUI4Fixture(t, nil)
 	f.link.Snap = state.Snapshot{Session: state.SessionInfo{ID: "ses-2", WorkspacePath: "/home/dev/src/calc", Status: "ACTIVE"}}
@@ -288,7 +288,7 @@ func TestClearKeepsTheOldSessionResumable(t *testing.T) {
 			t.Fatalf("/clear called %s", m)
 		}
 	}
-	if !strings.Contains(f.toastText(), "the previous one stays in sxhd") {
+	if !strings.Contains(f.toastText(), "the previous one stays in sxh-daemon") {
 		t.Fatalf("toast %q", f.toastText())
 	}
 }

@@ -64,7 +64,7 @@ type Peers struct {
 	gate bool
 }
 
-// NewPeers builds the pane (gate: sxhd serves session.peers).
+// NewPeers builds the pane (gate: sxh-daemon serves session.peers).
 func NewPeers(gate bool) *Peers { return &Peers{gate: gate} }
 
 // Set stores the result.
@@ -158,7 +158,7 @@ func (d *Peers) View(env Env, w, h int) []string {
 	body := []string{"  " + th.Render(theme.TextStrong, "Sessions you can message")}
 	switch {
 	case !d.gate:
-		body = append(body, "  "+th.Render(theme.Subtle, "needs sxhd messaging (session.peers)"))
+		body = append(body, "  "+th.Render(theme.Subtle, "needs daemon messaging (session.peers)"))
 	case d.err != "":
 		body = append(body, "  "+th.Render(theme.Error, "could not load: "+term.Sanitize(d.err, term.Inline)))
 	case d.res == nil:

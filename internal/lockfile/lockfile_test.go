@@ -8,7 +8,7 @@ import (
 )
 
 func TestSingleInstance(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "sxhd.lock")
+	path := filepath.Join(t.TempDir(), "sxh-daemon.lock")
 	first, err := Acquire(path)
 	if err != nil {
 		t.Fatal(err)
@@ -37,7 +37,7 @@ func TestSingleInstance(t *testing.T) {
 // The lock file is private; one left 0644 by an older daemon is
 // tightened.
 func TestLockFileIsPrivate(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "sxhd.lock")
+	path := filepath.Join(t.TempDir(), "sxh-daemon.lock")
 	if err := os.WriteFile(path, nil, 0o644); err != nil {
 		t.Fatal(err)
 	}

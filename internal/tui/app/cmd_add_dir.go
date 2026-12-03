@@ -17,7 +17,7 @@ import (
 
 // /add-dir [path] and /remove-dir <path> (the /add-dir half of CMD-41):
 // session.add_dir, session.remove_dir and workspace.roots (BE-D1,
-// docs/protocol/workspace.md). sxhd wants an absolute path of a directory
+// docs/protocol/workspace.md). sxh-daemon wants an absolute path of a directory
 // on its host: `~` is expanded and a relative path is resolved against
 // the session's workspace here; whether the directory exists is the
 // daemon's call. A change applies from the next turn.

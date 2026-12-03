@@ -48,7 +48,7 @@ func init() {
 		}
 		return nil
 	})
-	// Extension state changed in sxhd: open extension dialogs read their
+	// Extension state changed in sxh-daemon: open extension dialogs read their
 	// list again (they watch kit.ExtRevKey).
 	for _, typ := range []string{"mcp.status_changed", "extensions.reloaded"} {
 		state.Register(typ, func(s *state.Session, e state.Event) state.Change {

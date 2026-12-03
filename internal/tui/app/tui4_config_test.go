@@ -694,7 +694,7 @@ func TestDoctorReportsProblemsWithFixes(t *testing.T) {
 		t.Fatalf("runtime.health calls: %v", methodNames(f.link))
 	}
 	f.mustContain(
-		"Daemon", "✔ Connection", "connected · /tmp/sxh.sock", "✔ Health", "sxh-tui 0.1.0 · sxhd 0.1.0",
+		"Daemon", "✔ Connection", "connected · /tmp/sxh.sock", "✔ Health", "sxh 0.1.0 · sxh-daemon 0.1.0",
 		"Terminal", "Unicode glyphs", "kitty keyboard protocol not reported",
 		"Configuration",
 		`key "motion": "fast" is not one of full, reduced, off`,
@@ -712,7 +712,7 @@ func TestDoctorReportsProblemsWithFixes(t *testing.T) {
 	// A daemon that does not answer is a problem with a fix, not a crash.
 	f.link.SetError(daemonlink.ErrFakeOutage)
 	f.command("/doctor")
-	f.mustContain("✘ Health", "runtime.health failed: fake outage", "Start sxhd")
+	f.mustContain("✘ Health", "runtime.health failed: fake outage", "Start sxh-daemon")
 }
 
 func TestDoctorVersionMismatch(t *testing.T) {
@@ -720,7 +720,7 @@ func TestDoctorVersionMismatch(t *testing.T) {
 	f.m.o.Version = "0.2.0"
 	f.send(tea.WindowSizeMsg{Width: 100, Height: 50})
 	f.command("/doctor")
-	f.mustContain("⚠ Versions", "sxh-tui 0.2.0 · sxhd 0.1.0", "restart sxhd", "1 warning")
+	f.mustContain("⚠ Versions", "sxh 0.2.0 · sxh-daemon 0.1.0", "restart sxh-daemon", "1 warning")
 }
 
 // ---- /release-notes ----
@@ -730,7 +730,7 @@ const sampleChangelog = `# Changelog
 ## Unreleased
 
 ### Added
-- The terminal client sxh-tui: sessions, model picker, settings and
+- The terminal client sxh: sessions, model picker, settings and
   themes.
 - ` + "`/doctor`" + ` checks the daemon connection.
 
@@ -765,7 +765,7 @@ func TestReleaseNotes(t *testing.T) {
 	f.send(tea.WindowSizeMsg{Width: 80, Height: 40})
 	f.command("/release-notes")
 	f.mustContain("Release notes", "Unreleased", "Added",
-		"- The terminal client sxh-tui: sessions, model picker, settings and themes.",
+		"- The terminal client sxh: sessions, model picker, settings and themes.",
 		"0.1.0", "First release.", "0.0.2", "1 earlier section in CHANGELOG.md")
 	if strings.Contains(f.screen(), "0.0.1") {
 		t.Fatal("more than the recent sections are shown")

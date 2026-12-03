@@ -57,18 +57,18 @@ func selectSession(ctx context.Context, link daemonlink.Link, sel selection, in 
 		return id, code, err
 	}
 	if !sel.cont && !sel.resume {
-		fmt.Fprintln(out, "sxh-tui: warning: --fork-session needs -c or -r; starting a new session")
+		fmt.Fprintln(out, "sxh: warning: --fork-session needs -c or -r; starting a new session")
 		return id, code, nil
 	}
 	return forkSession(ctx, link, sel, id)
 }
 
 // worktreeSession creates a session in a new linked git worktree of the
-// workspace's repository (-w [name], LAUNCH-11). sxhd names the worktree
+// workspace's repository (-w [name], LAUNCH-11). sxh-daemon names the worktree
 // when no name is given; the session takes -n, else the worktree name.
 func worktreeSession(ctx context.Context, link daemonlink.Link, sel selection) (string, int, error) {
 	if sel.gate != nil && !sel.gate(daemonlink.GateWorktreeSessions) {
-		return "", exitError, fmt.Errorf("-w needs sxhd worktree support (session.create_worktree)")
+		return "", exitError, fmt.Errorf("-w needs daemon worktree support (session.create_worktree)")
 	}
 	name := firstNonEmpty(sel.name, sel.worktreeName, "worktree")
 	params := map[string]any{
@@ -89,7 +89,7 @@ func worktreeSession(ctx context.Context, link daemonlink.Link, sel selection) (
 		return "", exitError, fmt.Errorf("create worktree session: %w", err)
 	}
 	if r.ID == "" {
-		return "", exitError, errors.New("create worktree session: sxhd returned no session")
+		return "", exitError, errors.New("create worktree session: sxh-daemon returned no session")
 	}
 	return r.ID, exitOK, nil
 }
@@ -97,7 +97,7 @@ func worktreeSession(ctx context.Context, link daemonlink.Link, sel selection) (
 // forkSession opens a fork of id (--fork-session, LAUNCH-04).
 func forkSession(ctx context.Context, link daemonlink.Link, sel selection, id string) (string, int, error) {
 	if sel.gate != nil && !sel.gate(daemonlink.GateFork) {
-		return "", exitError, fmt.Errorf("--fork-session needs sxhd fork support (session.fork)")
+		return "", exitError, fmt.Errorf("--fork-session needs daemon fork support (session.fork)")
 	}
 	var forked state.SessionInfo
 	params := map[string]any{"session_id": id}
@@ -108,7 +108,7 @@ func forkSession(ctx context.Context, link daemonlink.Link, sel selection, id st
 		return "", exitError, fmt.Errorf("fork session %s: %w", id, err)
 	}
 	if forked.ID == "" {
-		return "", exitError, fmt.Errorf("fork session %s: sxhd returned no session", id)
+		return "", exitError, fmt.Errorf("fork session %s: sxh-daemon returned no session", id)
 	}
 	return forked.ID, exitOK, nil
 }
@@ -147,7 +147,7 @@ func chooseSession(ctx context.Context, link daemonlink.Link, sel selection, in 
 			return "", exitError, err
 		}
 		if len(list) == 0 {
-			return "", exitNotFound, fmt.Errorf("no session to continue in %s (start one with sxh-tui)", sel.workspace)
+			return "", exitNotFound, fmt.Errorf("no session to continue in %s (start one with sxh)", sel.workspace)
 		}
 		return list[0].ID, exitOK, nil
 	}
@@ -237,7 +237,7 @@ func pick(list []state.SessionInfo, in io.Reader, out io.Writer) (state.SessionI
 			strings.ToLower(s.Status), anim.FormatClock(s.UpdatedAt.Local(), false))
 	}
 	if len(list) > n {
-		fmt.Fprintf(out, "  … %d older sessions (use sxh-tui --resume <id>)\n", len(list)-n)
+		fmt.Fprintf(out, "  … %d older sessions (use sxh --resume <id>)\n", len(list)-n)
 	}
 	fmt.Fprintf(out, "Number (1-%d, Enter for 1): ", n)
 	line, err := bufio.NewReader(in).ReadString('\n')
@@ -280,7 +280,7 @@ func applySessionFlags(ctx context.Context, link daemonlink.Link, caps daemonlin
 		var err error
 		switch {
 		case !caps.Gate(daemonlink.GateSessionConfigure):
-			err = errors.New("needs sxhd support (session.configure)")
+			err = errors.New("needs daemon support (session.configure)")
 		default:
 			// session.configure needs a controller attachment; the caller's
 			// own attach later replaces this one.
@@ -290,19 +290,19 @@ func applySessionFlags(ctx context.Context, link daemonlink.Link, caps daemonlin
 		}
 		if err != nil {
 			if mode != "" {
-				fmt.Fprintf(os.Stderr, "sxh-tui: cannot start in %s mode: %v\n", mode, err)
+				fmt.Fprintf(os.Stderr, "sxh: cannot start in %s mode: %v\n", mode, err)
 				if mode == "bypassPermissions" {
-					fmt.Fprintln(os.Stderr, `sxh-tui: hint: set "permissions": {"allow_bypass": true} in the sxhd config and restart sxhd`)
+					fmt.Fprintln(os.Stderr, `sxh: hint: set "permissions": {"allow_bypass": true} in the sxh-daemon config and restart sxh-daemon`)
 				}
 				return exitError
 			}
-			fmt.Fprintln(os.Stderr, "sxh-tui: warning: "+configFlags(o)+" ignored:", err)
+			fmt.Fprintln(os.Stderr, "sxh: warning: "+configFlags(o)+" ignored:", err)
 		}
 	}
 	applyAddDirs(ctx, link, caps, sid, o)
 	if o.name != "" && (o.cont || o.resume.set) {
 		if err := link.Call(ctx, "session.update", map[string]any{"session_id": sid, "name": o.name}, nil); err != nil {
-			fmt.Fprintln(os.Stderr, "sxh-tui: warning: rename:", err)
+			fmt.Fprintln(os.Stderr, "sxh: warning: rename:", err)
 		}
 	}
 	return 0
@@ -321,7 +321,7 @@ func configFlags(o *options) string {
 }
 
 // applyAddDirs adds each --add-dir directory to the session's workspace
-// roots (session.add_dir, controller attachment). sxhd wants absolute
+// roots (session.add_dir, controller attachment). sxh-daemon wants absolute
 // paths on its host: a relative path is resolved against the workspace.
 // A refused directory is a warning; the session still starts.
 func applyAddDirs(ctx context.Context, link daemonlink.Link, caps daemonlink.Capabilities, sid string, o *options) {
@@ -329,11 +329,11 @@ func applyAddDirs(ctx context.Context, link daemonlink.Link, caps daemonlink.Cap
 		return
 	}
 	if !caps.Gate(daemonlink.GateRoots) {
-		fmt.Fprintln(os.Stderr, "sxh-tui: warning: --add-dir ignored: needs sxhd workspace_roots support (session.add_dir)")
+		fmt.Fprintln(os.Stderr, "sxh: warning: --add-dir ignored: needs daemon workspace_roots support (session.add_dir)")
 		return
 	}
 	if _, err := link.Attach(ctx, sid, daemonlink.RoleController); err != nil {
-		fmt.Fprintln(os.Stderr, "sxh-tui: warning: --add-dir ignored:", err)
+		fmt.Fprintln(os.Stderr, "sxh: warning: --add-dir ignored:", err)
 		return
 	}
 	ws := firstNonEmpty(o.workspace, ".")
@@ -351,7 +351,7 @@ func applyAddDirs(ctx context.Context, link daemonlink.Link, caps daemonlink.Cap
 			p = abs
 		}
 		if err := link.Call(ctx, "session.add_dir", map[string]any{"session_id": sid, "path": p}, nil); err != nil {
-			fmt.Fprintf(os.Stderr, "sxh-tui: warning: --add-dir %s: %v\n", d, err)
+			fmt.Fprintf(os.Stderr, "sxh: warning: --add-dir %s: %v\n", d, err)
 		}
 	}
 }

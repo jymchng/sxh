@@ -126,7 +126,7 @@ func TestModeCycleBypassAndRefusal(t *testing.T) {
 	if got := configured(f); strings.Join(got, ",") != "bypassPermissions,default" {
 		t.Fatalf("configure = %v, want bypassPermissions then default after a refusal", got)
 	}
-	if s := f.screen(); !strings.Contains(s, "sxhd does not allow bypass permissions for this client") {
+	if s := f.screen(); !strings.Contains(s, "sxh-daemon does not allow bypass permissions for this client") {
 		t.Fatalf("refusal:\n%s", s)
 	}
 	f.configChanged(ModeBypass)
@@ -139,7 +139,7 @@ func TestModeCycleBypassAndRefusal(t *testing.T) {
 func TestModeCycleGateClosed(t *testing.T) {
 	f := newFixture(t, daemonlink.RoleApprover)
 	f.key("shift+tab")
-	if s := f.screen(); !strings.Contains(s, "permission modes needs sxhd support (permission_modes)") {
+	if s := f.screen(); !strings.Contains(s, "permission modes needs daemon support (permission_modes)") {
 		t.Fatalf("screen:\n%s", s)
 	}
 	if len(f.link.CallsTo("session.configure")) != 0 {
@@ -462,7 +462,7 @@ func TestTodosClearedWhenAllCompleted(t *testing.T) {
 func TestTodosGateClosed(t *testing.T) {
 	f := newFixture(t, daemonlink.RoleApprover)
 	f.key("ctrl+t")
-	if s := f.screen(); !strings.Contains(s, "the todo list needs sxhd support (todos)") {
+	if s := f.screen(); !strings.Contains(s, "the todo list needs daemon support (todos)") {
 		t.Fatalf("screen:\n%s", s)
 	}
 }

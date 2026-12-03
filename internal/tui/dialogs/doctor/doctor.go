@@ -154,15 +154,15 @@ func Build(f Facts) Report {
 	default:
 		d.Checks = append(d.Checks, Check{Name: "Connection", Status: Fail,
 			Detail: nonEmpty(f.Connection, "not connected") + " · " + f.Socket,
-			Fix:    "sxh-tui reconnects by itself. If it does not, check that sxhd is running: sxhd -socket " + f.Socket})
+			Fix:    "sxh reconnects by itself. If it does not, check that sxh-daemon is running: sxh-daemon -socket " + f.Socket})
 	}
 	switch {
 	case f.HealthErr != "":
 		d.Checks = append(d.Checks, Check{Name: "Health", Status: Fail, Detail: "runtime.health failed: " + f.HealthErr,
-			Fix: "Start sxhd (sxh-tui starts it unless \"autostart\" is false in tui.json) and check the socket path."})
+			Fix: "Start sxh-daemon (sxh starts it unless \"autostart\" is false in tui.json) and check the socket path."})
 	case f.HealthStatus != "" && f.HealthStatus != "ok":
-		d.Checks = append(d.Checks, Check{Name: "Health", Status: Warn, Detail: "sxhd reports " + f.HealthStatus,
-			Fix: "Look at the sxhd log for the cause."})
+		d.Checks = append(d.Checks, Check{Name: "Health", Status: Warn, Detail: "sxh-daemon reports " + f.HealthStatus,
+			Fix: "Look at the sxh-daemon log for the cause."})
 	default:
 		detail := nonEmpty(f.HealthStatus, "ok")
 		if f.UptimeMs > 0 {
@@ -170,10 +170,10 @@ func Build(f Facts) Report {
 		}
 		d.Checks = append(d.Checks, Check{Name: "Health", Detail: detail})
 	}
-	ver := Check{Name: "Versions", Detail: "sxh-tui " + nonEmpty(f.TUIVersion, "unknown") + " · sxhd " + nonEmpty(f.DaemonVersion, "unknown")}
+	ver := Check{Name: "Versions", Detail: "sxh " + nonEmpty(f.TUIVersion, "unknown") + " · sxh-daemon " + nonEmpty(f.DaemonVersion, "unknown")}
 	if f.DaemonVersion != "" && f.TUIVersion != "" && f.DaemonVersion != f.TUIVersion {
 		ver.Status = Warn
-		ver.Fix = "Build both from the same source and restart sxhd, so every feature of this client is available."
+		ver.Fix = "Build both from the same source and restart sxh-daemon, so every feature of this client is available."
 	}
 	d.Checks = append(d.Checks, ver)
 	if f.Protocol != "" || f.Features > 0 {
@@ -187,7 +187,7 @@ func Build(f Facts) Report {
 		if len(f.RuntimeRefused) > 0 {
 			rt.Status = Warn
 			rt.Detail += " · refused: " + strings.Join(f.RuntimeRefused, "; ")
-			rt.Fix = "Point SXH_RUNTIME_DIR or XDG_RUNTIME_DIR at a private (0700) directory you own, then restart sxhd."
+			rt.Fix = "Point SXH_RUNTIME_DIR or XDG_RUNTIME_DIR at a private (0700) directory you own, then restart sxh-daemon."
 		}
 		d.Checks = append(d.Checks, rt)
 	}

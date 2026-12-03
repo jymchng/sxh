@@ -250,7 +250,7 @@ func (m *Model) pushMentions() {
 		items = append(items, composer.Mention{Kind: composer.MentionNote, Label: st.err})
 	case !m.gate(string(daemonlink.GateFileList)):
 		items = append(items, composer.Mention{Kind: composer.MentionNote,
-			Label: "@ file search needs sxhd support (" + string(daemonlink.GateFileList) + ")"})
+			Label: "@ file search needs daemon support (" + string(daemonlink.GateFileList) + ")"})
 	default:
 		items = append(items, st.files...)
 	}

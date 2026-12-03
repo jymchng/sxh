@@ -24,7 +24,7 @@ import (
 	"github.com/sxh-io/sxh/internal/tui/theme"
 )
 
-// live drives the root model against a real sxhd (daemontest): RPCs go
+// live drives the root model against a real sxh-daemon (daemontest): RPCs go
 // to the daemon and the event stream feeds Update, as in app.Run, but
 // synchronously so the test can read the screen between steps.
 type live struct {
@@ -154,7 +154,7 @@ func toolStep(id, tool string, args any) fake.ToolCallStep {
 	return fake.ToolCallStep{CallID: id, Tool: tool, Args: b}
 }
 
-// Against sxhd: Shift+Tab sets the mode through session.configure and the
+// Against sxh-daemon: Shift+Tab sets the mode through session.configure and the
 // footer follows session.config_changed (KEY-02, PERM-08); todo_write
 // drives the checklist (PLAN-08); ask_user_question opens the question
 // pane and the answer reaches the model (PLAN-06).
@@ -163,7 +163,7 @@ func TestLiveModesTodosQuestion(t *testing.T) {
 	l.open(filepath.Join(l.d.Dir, "ws"))
 	for _, g := range []daemonlink.Gate{daemonlink.GatePermissionModes, daemonlink.GateTodos, daemonlink.GateQuestions, daemonlink.GatePlanMode} {
 		if !l.m.o.Caps.Gate(g) {
-			t.Fatalf("sxhd does not advertise %s", g)
+			t.Fatalf("sxh-daemon does not advertise %s", g)
 		}
 	}
 
@@ -205,7 +205,7 @@ func TestLiveModesTodosQuestion(t *testing.T) {
 	l.waitFor("hidden tasks", func(s string) bool { return !strings.Contains(s, "1/3 tasks done") })
 }
 
-// Against sxhd: plan mode, exit_plan_mode, the plan pane, and approval
+// Against sxh-daemon: plan mode, exit_plan_mode, the plan pane, and approval
 // switching the mode in the same transaction (PLAN-01, PLAN-04).
 func TestLivePlanApproval(t *testing.T) {
 	l := startLive(t, nil)
@@ -229,7 +229,7 @@ func TestLivePlanApproval(t *testing.T) {
 	}
 }
 
-// Against sxhd: a workspace that needs trust refuses session.create with
+// Against sxh-daemon: a workspace that needs trust refuses session.create with
 // -32006; the trust prompt records "Yes" and the retry succeeds
 // (LAUNCH-05, LAUNCH-06).
 func TestLiveWorkspaceTrust(t *testing.T) {
@@ -271,7 +271,7 @@ func TestLiveWorkspaceTrust(t *testing.T) {
 	}
 }
 
-// Against sxhd: a file edit asks in default mode with the daemon's
+// Against sxh-daemon: a file edit asks in default mode with the daemon's
 // options; shift+tab approves and switches to accept edits (PERM-01,
 // PERM-03, PERM-09).
 func TestLiveEditApprovalThenMode(t *testing.T) {

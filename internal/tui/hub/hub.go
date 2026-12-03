@@ -131,7 +131,7 @@ type Options struct {
 	// CameFrom is the session the user left (selected and marked).
 	CameFrom      string
 	CameFromTitle string
-	// Root is true when the hub is the first screen (sxh-tui agents):
+	// Root is true when the hub is the first screen (sxh agents):
 	// Esc quits instead of returning.
 	Root bool
 	// Live reports a global event feed; without it the hub polls and
@@ -535,7 +535,7 @@ func (h *Hub) HandleAction(env dialogs.Env, a keymap.Action, key string) (bool, 
 			return true, nil
 		}
 		if h.sel == "" || !env.HasGate("fork") {
-			h.hint = "forking needs sxhd fork support"
+			h.hint = "forking needs daemon fork support"
 			return true, nil
 		}
 		return true, emit(ForkIntent{SessionID: h.sel})
@@ -559,7 +559,7 @@ func (h *Hub) HandleAction(env dialogs.Env, a keymap.Action, key string) (bool, 
 }
 
 // Interrupt handles Ctrl+C in the hub (HUB-11): clear the input, then a
-// double press leaves sxh-tui.
+// double press leaves sxh.
 func (h *Hub) Interrupt(env dialogs.Env) (bool, tea.Cmd) {
 	switch {
 	case h.peekOpen && !h.rep.Empty():
@@ -573,7 +573,7 @@ func (h *Hub) Interrupt(env dialogs.Env) (bool, tea.Cmd) {
 		return true, emit(LeaveIntent{Quit: true})
 	}
 	h.ctrlC = env.Now
-	h.hint = "Press Ctrl-C again to exit · sessions keep running in sxhd"
+	h.hint = "Press Ctrl-C again to exit · sessions keep running in sxh-daemon"
 	return true, nil
 }
 
@@ -984,7 +984,7 @@ func (h *Hub) header(env dialogs.Env, w, hgt int) []string {
 	sep := " " + g.Sep + " "
 	counts := h.countsLine()
 	if h.err != "" {
-		counts += sep + "sxhd unreachable: " + h.err
+		counts += sep + "sxh-daemon unreachable: " + h.err
 	} else if !h.o.Live && !h.loading {
 		counts += sep + "refreshing every 2s"
 	}
@@ -994,7 +994,7 @@ func (h *Hub) header(env dialogs.Env, w, hgt int) []string {
 		product += sep + "sxh v" + strings.TrimPrefix(h.o.Version, "v")
 	}
 	if h.o.DaemonVersion != "" {
-		product += sep + "sxhd v" + strings.TrimPrefix(h.o.DaemonVersion, "v")
+		product += sep + "sxh-daemon v" + strings.TrimPrefix(h.o.DaemonVersion, "v")
 	}
 	var lines []string
 	switch {
@@ -1059,7 +1059,7 @@ func (h *Hub) Title() string {
 
 var groupHelp = map[Group]string{
 	GroupNeedsYou: "Sessions waiting for an approval, an answer, or a look at a failure",
-	GroupRunning:  "Sessions at work; they keep running in sxhd after you leave",
+	GroupRunning:  "Sessions at work; they keep running in sxh-daemon after you leave",
 	GroupIdle:     "Finished sessions, ready for the next prompt",
 }
 
@@ -1166,9 +1166,9 @@ func (h *Hub) emptyView(env dialogs.Env, w, room int) []string {
 		}
 		out = append(out, "")
 	}
-	expl := "Start a task below and it runs in its own session in sxhd. Sessions keep working after you leave; the ones that need you are listed first."
+	expl := "Start a task below and it runs in its own session in sxh-daemon. Sessions keep working after you leave; the ones that need you are listed first."
 	if h.loading {
-		expl = "Loading sessions from sxhd…"
+		expl = "Loading sessions from sxh-daemon…"
 	}
 	for _, l := range term.Wrap(expl, max(w-4, 10)) {
 		out = append(out, "  "+th.Render(theme.Subtle, l))

@@ -74,7 +74,7 @@ func TestTasksPaneLogsGateClosed(t *testing.T) {
 	if m := act(t, e, d, key("enter")); m != nil {
 		t.Fatalf("enter asked for logs with the gate closed: %#v", m)
 	}
-	if out := plain(d.View(e, 80, 24)); !strings.Contains(out, "output needs sxhd process logs") {
+	if out := plain(d.View(e, 80, 24)); !strings.Contains(out, "output needs daemon process logs") {
 		t.Fatalf("detail:\n%s", out)
 	}
 }
@@ -217,7 +217,7 @@ func TestAgentsPane(t *testing.T) {
 		t.Fatalf("enter: %#v", m)
 	}
 	closed := NewAgents(false, false)
-	if out := plain(closed.View(env(s), 80, 24)); !strings.Contains(out, "needs sxhd subagent support (session_tree)") {
+	if out := plain(closed.View(env(s), 80, 24)); !strings.Contains(out, "needs daemon subagent support (session_tree)") {
 		t.Fatalf("closed gates:\n%s", out)
 	}
 }

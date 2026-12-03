@@ -1,10 +1,10 @@
 ────────────────────────────────────────────────────────────
   Enable plugin toolkit 1.2.0?
   A plugin runs code with your rights: its hooks, MCP
-  servers and executable files run as the user sxhd runs as.
-  sxhd never lets a plugin approve tools or change
-  permissions. Enable it only if you trust everything listed
-  here.
+  servers and executable files run as the user sxh-daemon
+  runs as. sxh-daemon never lets a plugin approve tools or
+  change permissions. Enable it only if you trust everything
+  listed here.
 
   Components (4)
     command toolkit:deploy  Deploy the app

@@ -142,7 +142,7 @@ func (p *Plan) HandleAction(env Env, a keymap.Action, key string) (bool, tea.Cmd
 	switch a {
 	case ActionPlanEdit:
 		if !env.HasGate(GatePlanFiles) {
-			p.notice = "Editing the plan needs sxhd " + GatePlanFiles + " support"
+			p.notice = "Editing the plan needs daemon " + GatePlanFiles + " support"
 			return true, nil
 		}
 		return true, intent(PlanEditIntent{InteractionID: p.iid})
@@ -332,7 +332,7 @@ func (p *Plan) View(env Env, w, h int) []string {
 		role := nonEmptyStr(p.o.Role, "observer")
 		hint = "Waiting for an approver · you are attached as " + role
 	case env.Session != nil && env.Session.Conn().State != state.ConnConnected:
-		hint = "Answers are disabled while disconnected from sxhd"
+		hint = "Answers are disabled while disconnected from sxh-daemon"
 	case p.sent:
 		hint = "Sending answer…"
 	}

@@ -1,6 +1,6 @@
 // Package keymap turns key presses into named actions (design §5).
 //
-// Every remappable key of sxh-tui is a Binding of a keystroke (or a chord of
+// Every remappable key of sxh is a Binding of a keystroke (or a chord of
 // keystrokes such as "ctrl+x ctrl+k") to an Action inside a Context. The app
 // resolves a key against its active context stack (innermost first, then
 // each context's parents, then Global); the first match wins. Fixed

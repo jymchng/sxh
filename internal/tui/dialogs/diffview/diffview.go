@@ -408,7 +408,7 @@ func (d *Dialog) detailBody(env dialogs.Env, w, h int, f dialogs.Frame) []string
 	default:
 		lines = Render(env, file.Diff, w-2)
 		if file.Truncated {
-			lines = append(lines, "  "+kit.Dim(env, "… diff truncated by sxhd"))
+			lines = append(lines, "  "+kit.Dim(env, "… diff truncated by sxh-daemon"))
 		}
 	}
 	room := h - f.Height(len(head))

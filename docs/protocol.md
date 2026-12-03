@@ -61,7 +61,7 @@ under pressure.
 | -32603 | internal error |
 | -32000 | unauthorized (transport role too low, not attached to the session) |
 | -32001 | not found |
-| -32002 | conflict (invalid transition, busy session, role dominance) |
+| -32002 | conflict (invalid transition, busy session, role dominance, `turn.submit` when no model provider is configured: docs/protocol/models.md) |
 | -32003 | timeout |
 | -32004 | denied (attachment role insufficient) |
 | -32005 | unavailable (shutting down) |
@@ -119,8 +119,12 @@ session resolved from the params with at least the listed role.
 | `session.tree/overview/messages/peers`, `agent.definitions.list` ([agents](protocol/agents.md), [messaging](protocol/messaging.md)) | — | — (reads) |
 | `events.subscribe_all/unsubscribe_all` | — | — (reads; streaming connection required) |
 | `agent.cancel` | — | controller (`session_id`, a subagent session) |
-| `settings.get` ([settings](protocol/settings.md)) | — | — (read; `env` values are hidden below a controller connection) |
+| `settings.get` ([settings](protocol/settings.md)) | — | — (read; `env` values only for approvers, names for everyone) |
 | `settings.update` | — | approver (`session_id`) |
+| `profiles.list`, `profiles.get` ([profiles](protocol/profiles.md)) | — | — (reads; `env` values only for approvers, names for everyone) |
+| `profiles.save`, `profiles.delete` | — | approver (`session_id`) |
+| `session.create` with `profile` or `settings` (the flag scope) | approver | — |
+| `session.configure` with `profile` or `settings` | — | approver (`session_id`) |
 | `session.send_message` | — | controller on `from_session_id` when given (and, when the recipient is not addressable from it, also on `to_session_id`), else on `to_session_id` |
 
 **Subagent descendants** (`hub_child_decisions`): an attachment on a session
@@ -156,8 +160,10 @@ area: [workspace](protocol/workspace.md), [memory](protocol/memory.md),
 - `runtime.shutdown {}` → `{shutting_down}` — the daemon stops as on SIGTERM
 
 ### session
-- `session.create {name, workspace_path, idempotency_key?}` → `Session`
-  (area create checks may reject with a coded error)
+- `session.create {name, workspace_path, idempotency_key?, env?, profile?, settings?}` → `Session`
+  (area create checks may reject with a coded error). `profile` and
+  `settings` are the session's flag scope
+  ([protocol/profiles.md](protocol/profiles.md)).
 - `session.list {status?, kind?, parent_session_id?, workspace_path?, limit?}` → `{sessions: [Session]}`
 - `session.get {session_id}` → `Session`
 - `session.update {session_id, name?, metadata?, pause?}` → `Session` — resuming a session without an active turn makes it `IDLE`
@@ -267,6 +273,19 @@ keys: [config.md](config.md). Capability: `settings`.
   of a scope file (`set`, `unset`, `add`, `remove`).
 - Event `settings.changed` (ephemeral): a settings file of the session's
   workspace changed.
+
+### profiles
+Area page: [protocol/profiles.md](protocol/profiles.md); concept:
+[config.md](config.md#profiles). Capability: `profiles`.
+
+- `profiles.list {session_id? | workspace_path?}` → `{profiles: [Profile], active, default, …}`
+- `profiles.get {name, scope?, session_id? | workspace_path?}` → the
+  profile's content and the settings that would result from it.
+- `profiles.save {session_id, name, scope, content}` → validates and
+  writes a profile file (mode 0600, atomically).
+- `profiles.delete {session_id, name, scope}` → removes a profile file.
+- Session configuration keys `profile` and `settings`
+  (`session.configure`, approver).
 
 ### workers
 - `worker.list` → `{workers: [Worker]}`

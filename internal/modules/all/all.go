@@ -6,7 +6,7 @@
 // in here by one blank import.
 //
 // APPEND-ONLY: each workstream adds exactly one import line for its area
-// package; keep the list sorted. cmd/sxhd and the test harness
+// package; keep the list sorted. cmd/sxh-daemon and the test harness
 // (internal/testutil/daemontest) import this package, so an area
 // registered here is live in the real daemon and in end-to-end tests.
 package all

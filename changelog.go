@@ -1,7 +1,7 @@
 // Package sxh is the module root. It exists to embed files that live at
 // the repository root: go:embed cannot reach parent directories, so the
 // changelog is embedded here and imported by the packages that show it
-// (sxh-tui's /release-notes).
+// (sxh's /release-notes).
 package sxh
 
 import _ "embed"

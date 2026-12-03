@@ -106,7 +106,7 @@ func init() {
 	state.RegisterLoadHook(func(s *state.Session, _ state.Snapshot) { s.SetExt(skillsdlg.UsesKey, map[string]int(nil)) })
 }
 
-// loadSkills reads skills.list and, when sxhd serves it, commands.list.
+// loadSkills reads skills.list and, when sxh-daemon serves it, commands.list.
 // A failing commands.list does not hide the skills: the Commands tab says
 // what went wrong.
 func (m *Model) loadSkills(done func(m *Model, data skillsdlg.Data, err error) tea.Cmd) tea.Cmd {
@@ -117,7 +117,7 @@ func (m *Model) loadSkills(done func(m *Model, data skillsdlg.Data, err error) t
 		}
 		data := skillsdlg.Data{Skills: sl}
 		if !m.gate(string(daemonlink.GateCommands)) {
-			data.CommandsNote = "Listing custom commands needs sxhd support (commands)."
+			data.CommandsNote = "Listing custom commands needs daemon support (commands)."
 			return done(m, data, nil)
 		}
 		return call(m, "commands.list", p, func(m *Model, cl skillsdlg.CommandList, err error) tea.Cmd {
@@ -131,7 +131,7 @@ func (m *Model) loadSkills(done func(m *Model, data skillsdlg.Data, err error) t
 	})
 }
 
-// reloadExtensions calls extensions.reload and reports the counts sxhd
+// reloadExtensions calls extensions.reload and reports the counts sxh-daemon
 // returned (parts picks the ones the command is about).
 func (m *Model) reloadExtensions(parts func(r reloadResult) []string) tea.Cmd {
 	return call(m, "extensions.reload", map[string]any{"session_id": m.sid()}, func(m *Model, r reloadResult, err error) tea.Cmd {

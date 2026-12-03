@@ -1,7 +1,6 @@
-▄▀▀▀ ▀▄ ▄▀ █     sxh v0.1.0 · sxhd v0.1.0
+▄▀▀▀ ▀▄ ▄▀ █     sxh v0.1.0 · sxh-daemon v0.1.0
  ▀▀▄   █   █▀▀▄  gpt-6-luna · gateway
 ▀▀▀  ▄▀ ▀▄ ▀  ▀  ~/src/calc
-
 
 
 
@@ -12,8 +11,9 @@
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
   Enable plugin toolkit 1.2.0?
 
-  A plugin runs code with your rights: its hooks, MCP servers and executable files run as the user sxhd runs as. sxhd
-  never lets a plugin approve tools or change permissions. Enable it only if you trust everything listed here.
+  A plugin runs code with your rights: its hooks, MCP servers and executable files run as the user sxh-daemon runs as.
+  sxh-daemon never lets a plugin approve tools or change permissions. Enable it only if you trust everything listed
+  here.
 
   Components (4)
     command toolkit:deploy  Deploy the app
@@ -32,7 +32,7 @@
   Undeclared hosts (1)
     evil.example.net
 
-  Digest 3f9a1c2b4d5e… (user scope). sxhd refuses to enable it if the files changed after this review.
+  Digest 3f9a1c2b4d5e… (user scope). sxh-daemon refuses to enable it if the files changed after this review.
 
     1. Enable toolkit
   ❯ 2. Cancel

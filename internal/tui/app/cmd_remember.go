@@ -80,7 +80,7 @@ func init() {
 			}, err error) tea.Cmd {
 				switch {
 				case daemonlink.IsCode(err, daemonlink.CodeUnavailable):
-					return m.Push(kit.NewNotice("notice", theme.Error, "Nothing was saved: memory is disabled in sxhd (memory.disabled)."))
+					return m.Push(kit.NewNotice("notice", theme.Error, "Nothing was saved: memory is disabled in sxh-daemon (memory.disabled)."))
 				case err != nil:
 					return m.failed("memory.remember", err)
 				}

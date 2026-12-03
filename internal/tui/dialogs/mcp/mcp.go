@@ -255,7 +255,7 @@ func (d *Dialog) rows(env dialogs.Env) []kit.Row {
 func (d *Dialog) notes(env dialogs.Env, w int) []string {
 	empty := ""
 	if len(d.list.Servers) == 0 {
-		empty = "No MCP servers are configured. Add them to .mcp.json in the workspace or to mcp.servers in the sxhd configuration."
+		empty = "No MCP servers are configured. Add them to .mcp.json in the workspace or to mcp.servers in the sxh-daemon configuration."
 	}
 	return kit.StateNotes(env, w, d.list.State, "project servers (.mcp.json)", empty)
 }

@@ -22,7 +22,7 @@ import (
 )
 
 func main() {
-	cfgPath := flag.String("config", "", "configuration file (JSON)")
+	cfgPath := flag.String("config", "", "configuration file (JSON); default: $SXH_CONFIG, then $XDG_CONFIG_HOME/sxh/config.json")
 	dbPath := flag.String("db", "", "override database path")
 	socketPath := flag.String("socket", "", "override unix socket path")
 	httpListen := flag.String("http", "", "override HTTP listen address")
@@ -35,7 +35,7 @@ func main() {
 		return
 	}
 
-	cfg, err := config.Load(*cfgPath, func(c *config.Config) {
+	cfg, err := config.LoadRuntime(*cfgPath, func(c *config.Config) {
 		if *dbPath != "" {
 			c.Database.Path = *dbPath
 		}
@@ -76,7 +76,7 @@ func main() {
 	lock, err := lockfile.Acquire(cfg.Database.Path + ".lock")
 	if err != nil {
 		if errors.Is(err, lockfile.ErrLocked) {
-			fatal("another sxhd is already running on %s (%v)", cfg.Database.Path, err)
+			fatal("another sxh-daemon is already running on %s (%v)", cfg.Database.Path, err)
 		}
 		fatal("lock: %v", err)
 	}
@@ -119,7 +119,11 @@ func main() {
 		logger.Info("http transport listening", "addr", httpT.Addr(), "token_file", httpT.TokenFile())
 	}
 
-	logger.Info("sxh daemon started", "version", version.String(), "pid", os.Getpid())
+	logger.Info("sxh daemon started", "version", version.String(), "pid", os.Getpid(),
+		"config", config.ResolvePath(*cfgPath), "provider", cfg.Providers.Default)
+	if cfg.Unconfigured() {
+		logger.Warn(config.UnconfiguredMessage())
+	}
 
 	// Stop on SIGINT/SIGTERM or on runtime.shutdown (B17: the RPC used to
 	// only flag the daemon, which then kept running).
@@ -145,6 +149,6 @@ func main() {
 }
 
 func fatal(format string, args ...any) {
-	fmt.Fprintf(os.Stderr, "sxhd: "+format+"\n", args...)
+	fmt.Fprintf(os.Stderr, "sxh-daemon: "+format+"\n", args...)
 	os.Exit(1)
 }

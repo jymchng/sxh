@@ -1,4 +1,4 @@
-▄▀▀▀ ▀▄ ▄▀ █     sxh v0.1.0 · sxhd v0.1.0
+▄▀▀▀ ▀▄ ▄▀ █     sxh v0.1.0 · sxh-daemon v0.1.0
  ▀▀▄   █   █▀▀▄  gpt-6-luna · gateway
 ▀▀▀  ▄▀ ▀▄ ▀  ▀  ~/src/calc
 
@@ -19,7 +19,7 @@
   Daemon
   ✔ Connection        connected · /tmp/sxh.sock
   ✔ Health            ok
-  ✔ Versions          sxh-tui 0.1.0 · sxhd 0.1.0
+  ✔ Versions          sxh 0.1.0 · sxh-daemon 0.1.0
   · Capabilities      protocol 1.0 · 8 features (see /status)
 
   Terminal

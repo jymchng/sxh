@@ -246,7 +246,7 @@ var knownKeys = map[string]keySpec{
 	"statusLine":   {kind: "object"},
 }
 
-// KnownKeys lists the keys sxh-tui reads, sorted.
+// KnownKeys lists the keys sxh reads, sorted.
 func KnownKeys() []string {
 	out := make([]string, 0, len(knownKeys))
 	for k := range knownKeys {

@@ -6,6 +6,6 @@ coverage*.out
 scripts/__pycache__/
 tests/tui/artifacts/
 /sxh
-/sxh-tui
-/sxhd
+/sxh
+/sxh-daemon
 /sxh-daemon

@@ -111,7 +111,7 @@ func (m *Model) writeFeedbackBundle() tea.Cmd {
 	}
 	b := feedbackBundle{
 		GeneratedAt: m.now.UTC().Format(time.RFC3339),
-		Note:        "Written by sxh-tui /feedback. Contains no conversation content.",
+		Note:        "Written by sxh /feedback. Contains no conversation content.",
 		TUIVersion:  m.o.Version,
 		Daemon: map[string]any{
 			"version": m.o.Caps.Version, "protocol_version": m.o.Caps.ProtocolVersion,

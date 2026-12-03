@@ -211,7 +211,7 @@ func TestTUI5HubPeekReplySteers(t *testing.T) {
 	if p["session_id"] != "ses-3" || p["turn_id"] != "t-3" || p["input"] != "also update the index page" {
 		t.Fatalf("turn.steer %+v", p)
 	}
-	// sxhd authorizes by attachment: the hub attaches as controller.
+	// sxh-daemon authorizes by attachment: the hub attaches as controller.
 	controller := false
 	for _, a := range f.link.CallsTo("session.attach") {
 		controller = controller || (a.Args[0] == "ses-3" && a.Args[1] == daemonlink.RoleController)
@@ -268,7 +268,7 @@ func TestTUI5HubClosedGates(t *testing.T) {
 	if len(f.link.CallsTo("session.list")) == 0 || len(f.link.CallsTo("session.overview")) != 0 {
 		t.Fatalf("fallback not used: %+v", f.link.Calls())
 	}
-	// sxhd parses the state before upper-casing it: "pending" is -32602.
+	// sxh-daemon parses the state before upper-casing it: "pending" is -32602.
 	if p := f.lastCall("permission.list"); p["state"] != "PENDING" {
 		t.Fatalf("permission.list %+v", p)
 	}
@@ -276,10 +276,10 @@ func TestTUI5HubClosedGates(t *testing.T) {
 	// Fork and archive are gated.
 	f.selectRow("ses-7")
 	f.key("alt+f")
-	f.has("forking needs sxhd fork support")
+	f.has("forking needs daemon fork support")
 	f.key("x")
 	f.key("x")
-	f.has("archiving needs sxhd support (session.archive)")
+	f.has("archiving needs daemon support (session.archive)")
 	if len(f.link.CallsTo("session.archive")) != 0 {
 		t.Fatal("archive called with the gate closed")
 	}

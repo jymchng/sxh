@@ -352,7 +352,7 @@ func LoadFile(path string) (*Keymap, []Diagnostic) {
 }
 
 // JSON returns the effective table in the keybindings.json shape (for
-// `sxh-tui --print-keybindings`): every context with bindings, Global
+// `sxh --print-keybindings`): every context with bindings, Global
 // first, user bindings before defaults. Unbound defaults are simply absent.
 // Applying the default table's JSON to Default() is a silent no-op.
 func (k *Keymap) JSON() []byte {

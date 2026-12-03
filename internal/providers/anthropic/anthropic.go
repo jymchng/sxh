@@ -23,6 +23,9 @@ type Options struct {
 	Model   string
 	Timeout time.Duration
 	Client  *http.Client
+	// Header holds custom request headers. An x-api-key or Authorization
+	// header replaces the x-api-key built from APIKey.
+	Header http.Header
 }
 
 // Adapter is the Anthropic provider.
@@ -34,6 +37,7 @@ type Adapter struct {
 	model   string
 	client  *http.Client
 	think   *thinkingCache
+	header  http.Header
 }
 
 // New builds an adapter.
@@ -57,7 +61,7 @@ func New(opts Options) *Adapter {
 	if opts.Timeout > 0 {
 		client = &http.Client{Timeout: opts.Timeout}
 	}
-	return &Adapter{name: name, baseURL: base, apiKey: opts.APIKey, version: version, model: opts.Model, client: client, think: newThinkingCache(256)}
+	return &Adapter{name: name, baseURL: base, apiKey: opts.APIKey, version: version, model: opts.Model, client: client, think: newThinkingCache(256), header: opts.Header.Clone()}
 }
 
 // Name implements providers.Provider.
@@ -200,6 +204,7 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 	if a.apiKey != "" {
 		httpReq.Header.Set("x-api-key", a.apiKey)
 	}
+	providers.ApplyHeaders(httpReq, a.header, "x-api-key", "x-api-key", "Authorization")
 	resp, err := a.client.Do(httpReq)
 	if err != nil {
 		return nil, providers.Classify(a.name, 0, err)

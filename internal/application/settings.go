@@ -66,6 +66,8 @@ type settingsModule struct {
 	// trust change is reported as a settings change.
 	trust      map[string]bool
 	trustCache map[string]trustAnswer
+	// sel caches the flag scope selection of sessions (profiles.go).
+	sel map[string]selAnswer
 }
 
 func (m *settingsModule) Name() string { return SettingsModuleName }
@@ -75,6 +77,7 @@ func (m *settingsModule) Init(s *Services) error {
 	m.home, _ = os.UserHomeDir()
 	m.trust = map[string]bool{}
 	m.trustCache = map[string]trustAnswer{}
+	m.sel = map[string]selAnswer{}
 	var system []settings.SystemValue
 	if mode := s.cfg.Permissions.DefaultMode; mode != "" {
 		system = append(system, settings.SystemValue{Key: settings.KeyDefaultMode, Value: mode, File: "daemon configuration (permissions.default_mode)"})
@@ -82,12 +85,14 @@ func (m *settingsModule) Init(s *Services) error {
 	m.store = settings.NewStore(settings.ResolvePaths(), system, m.home)
 	s.perms.SetSettingsSource(m.policy)
 	s.RegisterConfigValidator(ConfigPermissionMode, m.validatePermissionMode)
+	s.RegisterConfigValidator(ConfigProfile, m.validateProfile)
+	s.RegisterConfigValidator(ConfigSettings, m.validateInline)
 	// permissions.additionalDirectories: providers run while a turn's
 	// tool registry is built, before the workspace is shared, which is
 	// when extra roots may be set.
 	s.RegisterToolProvider(func(ws *workspace.Workspace, info builtin.SessionInfo) ([]tools.Tool, error) {
 		if ws != nil && info.SessionID != "" && info.WorkspacePath != "" {
-			if dirs := m.dirs(info.WorkspacePath); len(dirs) > 0 {
+			if dirs := m.dirs(info.SessionID, info.WorkspacePath); len(dirs) > 0 {
 				ws.SetExtraRoots(append(ws.ExtraRoots(), dirs...))
 			}
 		}
@@ -165,8 +170,8 @@ func (m *settingsModule) snapshot(ctx context.Context, workspace string) *settin
 }
 
 // policy implements permissions.SettingsSource.
-func (m *settingsModule) policy(ctx context.Context, workspace string) permissions.SettingsView {
-	snap := m.snapshot(ctx, workspace)
+func (m *settingsModule) policy(ctx context.Context, sessionID, workspace string) permissions.SettingsView {
+	snap := m.sessionSnapshot(ctx, sessionID, workspace)
 	v := permissions.SettingsView{Rules: snap.Rules}
 	if mode, scope := snap.String(settings.KeyDefaultMode); mode != "" && scope != settings.ScopeSystem {
 		// The system layer is the service's own default mode.
@@ -187,7 +192,7 @@ func (m *settingsModule) filterDenied(ctx context.Context, info agent.TurnInfo, 
 		return defs
 	}
 	var whole []string
-	for _, r := range m.snapshot(ctx, info.WorkspacePath).Rules {
+	for _, r := range m.sessionSnapshot(ctx, info.SessionID, info.WorkspacePath).Rules {
 		if r.Effect == permissions.Deny && r.ResourcePattern == "" {
 			whole = append(whole, r.ToolPattern)
 		}
@@ -217,7 +222,7 @@ func (m *settingsModule) validatePermissionMode(ctx context.Context, c ConfigChe
 	if c.Value != string(permissions.ModeBypass) || c.Session == nil {
 		return nil
 	}
-	snap := m.snapshot(ctx, c.Session.WorkspacePath)
+	snap := m.sessionSnapshot(ctx, c.Session.ID, c.Session.WorkspacePath)
 	if d, scope := snap.String(settings.KeyDisableBypass); d == "disable" {
 		return NewCodedError(codeDenied, "denied",
 			fmt.Sprintf("bypassPermissions is disabled by the %s settings (permissions.disableBypassPermissionsMode)", scope))
@@ -252,6 +257,7 @@ func (m *settingsModule) tick() {
 		}
 		m.publish(ctx, c.Workspace, settingsChange{
 			Scopes: []string{string(c.Scope)}, Files: []string{c.Path}, Keys: c.Keys, Errors: c.Errors, Reason: "file",
+			Profile: c.Profile,
 		})
 	}
 	watched := m.store.Workspaces()
@@ -292,6 +298,10 @@ type settingsChange struct {
 	Errors int
 	Reason string
 	By     string
+	// Profile limits the event to the sessions whose active profile has
+	// this name; Session to one session.
+	Profile string
+	Session string
 }
 
 // publish sends settings.changed to the live sessions of the affected
@@ -313,7 +323,15 @@ func (m *settingsModule) publish(ctx context.Context, workspace string, c settin
 			continue
 		}
 		for _, sess := range sessions {
+			if c.Session != "" && sess.ID != c.Session {
+				continue
+			}
+			active := m.selection(ctx, sess.ID).profile
+			if c.Profile != "" && active != c.Profile {
+				continue
+			}
 			payload := map[string]any{
+				"profile":    active,
 				"session_id": sess.ID, "workspace_path": ws, "scopes": c.Scopes, "files": c.Files,
 				"keys": c.Keys, "errors": c.Errors, "reason": c.Reason,
 			}
@@ -353,11 +371,15 @@ func (s *Services) Settings(ctx context.Context, workspace string) (*settings.Sn
 // SettingsForSession returns the merged settings of a session's
 // workspace.
 func (s *Services) SettingsForSession(ctx context.Context, sessionID string) (*settings.Snapshot, error) {
+	m := s.settingsMod()
+	if m == nil {
+		return nil, ErrSettingsUnavailable
+	}
 	sess, err := s.SessionGet(ctx, sessionID)
 	if err != nil {
 		return nil, err
 	}
-	return s.Settings(ctx, sess.WorkspacePath)
+	return m.sessionSnapshot(ctx, sess.ID, sess.WorkspacePath), nil
 }
 
 // SettingsUpdateRequest is one settings.update call. The caller is
@@ -437,7 +459,7 @@ func (s *Services) SettingsUpdate(ctx context.Context, req SettingsUpdateRequest
 		})
 		s.log.Info("settings: updated", "scope", scope, "file", res.Path, "key", req.Key, "op", req.Op, "by", req.By, "session", sess.ID)
 	}
-	return res, m.snapshot(ctx, ws), nil
+	return res, m.sessionSnapshot(ctx, sess.ID, ws), nil
 }
 
 func countErrors(f *settings.File) int {
@@ -454,7 +476,7 @@ func countErrors(f *settings.File) int {
 }
 
 // settingsDefault returns the settings-file default of a session config
-// key ("" when no scope sets it): model and output_style.
+// key ("" when no scope sets it): model, effort and output_style.
 func (s *Services) settingsDefault(sess *session.Session, key string) string {
 	m := s.settingsMod()
 	if m == nil || sess == nil {
@@ -466,10 +488,12 @@ func (s *Services) settingsDefault(sess *session.Session, key string) string {
 		name = settings.KeyModel
 	case ConfigOutputStyle:
 		name = settings.KeyOutputStyle
+	case ConfigEffort:
+		name = settings.KeyEffort
 	default:
 		return ""
 	}
-	v, _ := m.snapshot(context.Background(), sess.WorkspacePath).String(name)
+	v, _ := m.sessionSnapshot(context.Background(), sess.ID, sess.WorkspacePath).String(name)
 	return v
 }
 
@@ -480,7 +504,7 @@ func (s *Services) settingsEnv(sess *session.Session) []string {
 	if m == nil || sess == nil {
 		return nil
 	}
-	env := m.snapshot(context.Background(), sess.WorkspacePath).Map(settings.KeyEnv)
+	env := m.sessionSnapshot(context.Background(), sess.ID, sess.WorkspacePath).Map(settings.KeyEnv)
 	out := make([]string, 0, len(env))
 	for k, v := range env {
 		out = append(out, k+"="+v)
@@ -492,9 +516,9 @@ func (s *Services) settingsEnv(sess *session.Session) []string {
 // dirs returns permissions.additionalDirectories of a workspace as
 // absolute paths ("~/" is the home directory, a relative path is relative
 // to the workspace root).
-func (m *settingsModule) dirs(workspacePath string) []string {
+func (m *settingsModule) dirs(sessionID, workspacePath string) []string {
 	var out []string
-	for _, d := range m.snapshot(context.Background(), workspacePath).Strings(settings.KeyAdditionalDir) {
+	for _, d := range m.sessionSnapshot(context.Background(), sessionID, workspacePath).Strings(settings.KeyAdditionalDir) {
 		switch {
 		case d == "~" || strings.HasPrefix(d, "~/"):
 			if m.home == "" {

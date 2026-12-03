@@ -107,7 +107,7 @@ func TestPermissionAmendInputGate(t *testing.T) {
 	if msg := act(t, e, p, ctrlE); msg != nil {
 		t.Fatalf("gate closed: %#v", msg)
 	}
-	if got := plain(p.View(e, 100, 40)); !strings.Contains(got, "needs sxhd permission_amend support") {
+	if got := plain(p.View(e, 100, 40)); !strings.Contains(got, "needs daemon permission_amend support") {
 		t.Fatalf("no gate notice:\n%s", got)
 	}
 	e = env(s, GatePermissionAmend)
@@ -552,7 +552,7 @@ func TestPermissionsDialog(t *testing.T) {
 		t.Fatalf("observer:\n%s", got)
 	}
 	act(t, e, d, tea.KeyPressMsg{Code: tea.KeyLeft})
-	if got := plain(d.View(e, 80, 30)); !strings.Contains(got, "Recently blocked calls need sxhd permission_blocked support.") {
+	if got := plain(d.View(e, 80, 30)); !strings.Contains(got, "Recently blocked calls need sxh-daemon permission_blocked support.") {
 		t.Fatalf("blocked tab:\n%s", got)
 	}
 	for _, w := range []int{120, 80, 60, 40} {

@@ -80,7 +80,7 @@ func ContextLines(env dialogs.Env, c Context, o ContextOptions, w int) []string 
 	win := c.ContextWindow
 	var out []string
 	if win <= 0 {
-		out = append(out, "  "+kit.Dim(env, "sxhd did not report a context window for this model."))
+		out = append(out, "  "+kit.Dim(env, "sxh-daemon did not report a context window for this model."))
 		return out
 	}
 	// 10×10 cells, one per percent of the window.

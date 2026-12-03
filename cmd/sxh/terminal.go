@@ -74,7 +74,7 @@ func terminalOptions(tc tuiConfig, tcaps term.Caps, getenv func(string) string) 
 }
 
 // themeLoader re-resolves the configured theme (custom theme files may
-// change while sxh-tui runs; reloaded on focus).
+// change while sxh runs; reloaded on focus).
 func themeLoader(name, dir string, noColor, ansi16, highContrast bool) func() (*theme.Theme, error) {
 	return func() (*theme.Theme, error) {
 		th, err := theme.Resolve(name, dir, noColor)

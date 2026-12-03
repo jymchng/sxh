@@ -1,4 +1,4 @@
-// Package resume is the session picker (/resume, `sxh-tui -r` without an
+// Package resume is the session picker (/resume, `sxh -r` without an
 // id; design §2.4.5, captures tui/29 and tui/52, requirements SESS-03,
 // CMD-04, CMD-19, LAUNCH-02): a search box, the sessions of this
 // workspace (or all, or worktrees) with age, branch, size and state, a
@@ -110,7 +110,7 @@ type Options struct {
 	Home      string // for ~ in workspace headings
 	Query     string // initial search (`-r <name>` with several matches)
 	Branch    string // current branch (Ctrl+B), "" when unknown
-	// Standalone pickers (sxh-tui -r) say "Esc to exit".
+	// Standalone pickers (sxh -r) say "Esc to exit".
 	Standalone bool
 }
 
