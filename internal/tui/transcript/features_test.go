@@ -1,6 +1,8 @@
 package transcript
 
 import (
+	"github.com/sxh-io/sxh/internal/tui/term"
+	"github.com/sxh-io/sxh/internal/tui/theme"
 	"strings"
 	"testing"
 	"time"
@@ -191,6 +193,18 @@ func TestPromptJumpsAndStickyHeader(t *testing.T) {
 	rows = strip(m.View(f.s, w, h, o))
 	if !strings.HasPrefix(rows[0], "❯ question 2") || m.HitTest(0).Kind != HitSticky {
 		t.Fatalf("sticky header (TERM-09): %q", rows[0])
+	}
+	// The sticky header is a user message: it sits on the user band
+	// (REND-02), full width, like the prompt it stands for.
+	raw := m.View(f.s, w, h, o)
+	bg := o.Theme.Spec(theme.UserMessageBg).BG
+	on, _, _ := strings.Cut(theme.Spec{BG: bg}.Style().Styled("x"), "x")
+	params := strings.TrimSuffix(strings.TrimPrefix(on, "\x1b["), "m") // e.g. 48;5;236
+	if bg == nil || params == "" || !strings.Contains(raw[0], params+"m") {
+		t.Fatalf("sticky header without the user band: %q", raw[0])
+	}
+	if got := term.Width(raw[0]); got != w {
+		t.Fatalf("sticky header is %d cells, want the full width %d", got, w)
 	}
 	if !m.JumpToSticky() {
 		t.Fatal("a click on the sticky header jumps to its prompt")
