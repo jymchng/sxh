@@ -254,6 +254,23 @@ func TestLoopMaxIterations(t *testing.T) {
 	}
 }
 
+// The default has no iteration limit (owner, 2026-12-03; Claude Code's
+// interactive mode has none): 40 tool rounds then a final answer complete.
+func TestLoopNoIterationLimitByDefault(t *testing.T) {
+	steps := make([]fake.Step, 0, 41)
+	for i := 0; i < 40; i++ {
+		steps = append(steps, fake.ToolCallStep{CallID: fmt.Sprintf("c%d", i), Tool: "list_directory", Args: json.RawMessage(`{}`)})
+	}
+	steps = append(steps, fake.TextStep{Chunks: []string{"done"}})
+	loop, _, _, ws := newLoopEnv(t, steps...)
+	if loop.cfg.MaxIterations != 0 {
+		t.Fatalf("default MaxIterations = %d, want 0 (no limit)", loop.cfg.MaxIterations)
+	}
+	if _, err := loop.Run(context.Background(), TurnRequest{SessionID: "ses_n", TurnID: "trn_n", WorkspacePath: ws.Root()}); err != nil {
+		t.Fatalf("a long turn must not hit a limit: %v", err)
+	}
+}
+
 func TestHistoryToMessages(t *testing.T) {
 	sid, tid := "ses_h", "trn_h"
 	user, _ := conversation.NewUserMessage(sid, tid, "hello")

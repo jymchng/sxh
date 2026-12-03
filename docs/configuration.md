@@ -138,7 +138,16 @@ redacted in logs/errors.
 | `workers.lease_ttl` | `SXH_LEASE_TTL` | `30s` |
 | `workers.heartbeat_interval` | `SXH_HEARTBEAT_INTERVAL` | `10s` |
 | `workers.approval_wait_timeout` | `SXH_APPROVAL_WAIT_TIMEOUT` | `5m` |
-| `workers.max_turn_iterations` | `SXH_MAX_TURN_ITERATIONS` | `25` |
+| `workers.max_turn_iterations` | `SXH_MAX_TURN_ITERATIONS` | `0` (no limit) |
+
+`workers.max_turn_iterations` caps the model calls of one turn (each tool
+round is one call). `0`, the default, means no limit, as in Claude Code's
+interactive mode; any value up to `18446744073709551615` (the largest
+unsigned 64-bit integer) sets a cap, and a turn that reaches it fails with
+`agent: iteration limit N reached`. `goals.max_iterations` is the same
+kind of limit for `/goal` continuation turns: `0` (default) means a goal
+keeps going until its condition holds, the user clears it, or a turn fails
+or is interrupted.
 
 ## providers
 
