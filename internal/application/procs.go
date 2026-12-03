@@ -74,6 +74,7 @@ func (m *ProcsModule) Init(s *Services) error {
 		MonitorDefaultDeadline: c.Monitors.DefaultDeadline.D(),
 		MonitorMaxDeadline:     c.Monitors.MaxDeadline.D(),
 		ExitTailLines:          c.Processes.ExitTailLines,
+		Shell:                  s.shellArgvFor, // the user's shell, snapshot and session env (shell.go)
 	}, procs.Deps{
 		Store: procStore{s},
 		Emit: func(sessionID, typ string, payload map[string]any) {
@@ -87,7 +88,7 @@ func (m *ProcsModule) Init(s *Services) error {
 		return err
 	}
 	m.mgr = mgr
-	s.SetShellRunner(procShellRunner{mgr: mgr, autoAfter: c.Processes.AutoBackgroundAfter.D()})
+	s.SetShellRunner(procShellRunner{mgr: mgr, autoAfter: c.Processes.AutoBackgroundAfter.D(), defaultTimeout: c.Tools.ShellTimeout.D()})
 	s.RegisterToolProvider(func(ws *workspace.Workspace, info builtin.SessionInfo) ([]tools.Tool, error) {
 		return builtin.ProcessTools(mgr, ws, info), nil
 	})
@@ -356,13 +357,29 @@ func (st procStore) TakeNotices(ctx context.Context, sessionID string) ([]string
 type procShellRunner struct {
 	mgr       *procs.Manager
 	autoAfter time.Duration
+	// defaultTimeout is tools.shell_timeout: an auto_background_after at
+	// or above it means "at the timeout".
+	defaultTimeout time.Duration
+}
+
+// autoBackgroundAfter resolves processes.auto_background_after for a
+// call with its own timeout. "At the timeout instead of killing" (a
+// value at or above the default timeout) follows the call's timeout, so
+// a longer timeout the model asked for is not cut short, and a shorter
+// one still backgrounds instead of killing (BG-07).
+func (r procShellRunner) autoBackgroundAfter(callTimeout time.Duration) time.Duration {
+	if r.autoAfter > 0 && r.defaultTimeout > 0 && r.autoAfter >= r.defaultTimeout && callTimeout > r.autoAfter {
+		return callTimeout
+	}
+	return r.autoAfter
 }
 
 func (r procShellRunner) RunShell(ctx context.Context, req builtin.ShellRequest) (execution.Result, *builtin.BackgroundProcess, error) {
 	res, err := r.mgr.RunForeground(ctx, procs.ForegroundSpec{
 		SessionID: req.SessionID, TurnID: req.TurnID, CallID: req.CallID, Command: req.Command,
+		Name: req.Description, Argv: req.Argv,
 		Cwd: req.Dir, Env: req.Env, Timeout: req.Timeout, MaxOutputBytes: req.MaxOutputBytes,
-		OnOutput: req.OnOutput, AutoBackgroundAfter: r.autoAfter,
+		OnOutput: req.OnOutput, AutoBackgroundAfter: r.autoBackgroundAfter(req.Timeout),
 	})
 	out := execution.Result{ExitCode: res.ExitCode, Stdout: res.Stdout, Stderr: res.Stderr, Duration: res.Duration, TimedOut: res.TimedOut}
 	if err != nil {
@@ -377,6 +394,7 @@ func (r procShellRunner) RunShell(ctx context.Context, req builtin.ShellRequest)
 func (r procShellRunner) StartBackground(ctx context.Context, req builtin.ShellRequest) (*builtin.BackgroundProcess, error) {
 	rec, err := r.mgr.Start(ctx, procs.StartSpec{
 		SessionID: req.SessionID, TurnID: req.TurnID, CallID: req.CallID, Command: req.Command,
+		Name: req.Description, Argv: req.Argv,
 		Cwd: req.Dir, Env: req.Env, StartedBy: procs.StartedByAgent, NotifyOnExit: true,
 	})
 	if err != nil {

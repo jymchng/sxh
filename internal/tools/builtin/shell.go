@@ -5,10 +5,14 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/sxh-io/sxh/internal/execution"
+	"github.com/sxh-io/sxh/internal/shellenv"
 	"github.com/sxh-io/sxh/internal/tools"
 	"github.com/sxh-io/sxh/internal/workspace"
 )
@@ -25,8 +29,9 @@ const (
 )
 
 // liveOutput turns process output into line-oriented tool.output events.
-// Lines are emitted as soon as they complete; partial lines are emitted
-// when they exceed liveChunkMax or when the process ends.
+// Lines are emitted as soon as they complete (lines that arrive together
+// share an event); partial lines are emitted when they exceed
+// liveChunkMax or when the process ends.
 type liveOutput struct {
 	mu      sync.Mutex
 	emit    func(string, map[string]any)
@@ -44,13 +49,23 @@ func (l *liveOutput) write(stream string, p []byte) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	buf := append(l.pending[stream], p...)
+	// Complete lines that arrived together travel together, in chunks of
+	// at most liveChunkMax cut at line ends: bulk output costs one event
+	// per chunk, not one per line.
 	for {
-		i := bytes.IndexByte(buf, '\n')
-		if i < 0 {
+		end := bytes.LastIndexByte(buf, '\n') + 1
+		if end == 0 {
 			break
 		}
-		l.send(stream, buf[:i+1])
-		buf = buf[i+1:]
+		if end > liveChunkMax {
+			if i := bytes.LastIndexByte(buf[:liveChunkMax], '\n'); i >= 0 {
+				end = i + 1
+			} else if end = bytes.IndexByte(buf, '\n') + 1; end > liveChunkMax {
+				end = liveChunkMax // one over-long line
+			}
+		}
+		l.send(stream, buf[:end])
+		buf = buf[end:]
 	}
 	for len(buf) >= liveChunkMax {
 		l.send(stream, buf[:liveChunkMax])
@@ -85,91 +100,480 @@ func (l *liveOutput) send(stream string, chunk []byte) {
 	l.sent += int64(len(chunk))
 }
 
-// executeShell runs a shell command inside the workspace root. The child
-// runs in its own process group with a hard timeout and output caps. The
-// child inherits the daemon environment; output streams live as
-// tool.output events through the executor's CallContext.
+// ShellEnv resolves how a session's shell commands run: the user's shell
+// with its snapshot, the working directory carried over from the previous
+// command and the session's environment. The application installs one in
+// ShellConfig.Env; without it execute_shell runs in the detected shell in
+// the workspace root and nothing persists between calls.
+type ShellEnv interface {
+	PrepareShell(ctx context.Context, req ShellPrepare) (*ShellRun, error)
+}
+
+// ShellPrepare describes one command for ShellEnv.
+type ShellPrepare struct {
+	SessionID, TurnID, CallID string
+	Command                   string
+	// Track asks for the final working directory to be carried over to
+	// the session's next command (foreground runs only).
+	Track bool
+	// Env holds KEY=VALUE entries with the highest precedence
+	// (ShellConfig.ExtraEnv): they win over the shell snapshot and the
+	// session's launch environment.
+	Env []string
+	// Roots are the additional workspace roots of the tool's workspace:
+	// the working directory may move into them.
+	Roots []string
+}
+
+// ShellRun is one prepared command.
+type ShellRun struct {
+	// Argv runs the command; Dir is where it starts; Env is appended to
+	// the daemon environment.
+	Argv []string
+	Dir  string
+	Env  []string
+	// Root is the session's primary root. StartReset reports that the
+	// carried-over directory was unusable and the command starts in Root.
+	Root       string
+	StartReset bool
+	// OutputDir receives the full output of a command whose output is
+	// too long for the model ("" = the system temp directory).
+	OutputDir string
+	// Finish reads back and persists the final working directory after
+	// the command ended; Abandon drops the tracking of a command whose
+	// end is not awaited. Both may be nil.
+	Finish  func(ctx context.Context) ShellCwd
+	Abandon func()
+}
+
+// ShellCwd is the working directory after a command.
+type ShellCwd struct {
+	// Dir is the directory the next command starts in ("" = unknown:
+	// unchanged). Reset reports that the command ended outside the
+	// session's roots and Dir is the primary root again.
+	Dir   string
+	Reset bool
+}
+
+// ConfigureShell lets the application complete the execute_shell
+// configuration of a freshly built registry (limits, ShellConfig.Env),
+// before the registry is used. It is a no-op when the registry has no
+// execute_shell.
+func ConfigureShell(reg *tools.Registry, set func(*ShellConfig)) {
+	if reg == nil || set == nil {
+		return
+	}
+	if t, err := reg.Get("execute_shell"); err == nil {
+		if sh, ok := t.(*executeShell); ok {
+			set(&sh.cfg)
+		}
+	}
+}
+
+// DefaultOutputLimit is the default number of bytes of command output the
+// model sees (ShellConfig.OutputLimit).
+const DefaultOutputLimit = 30000
+
+// timeoutGrace is how much longer than the command's own timeout the
+// executor waits, so the shell tool reports the timeout itself (or moves
+// the command to the background) before the executor gives up on it.
+const timeoutGrace = 10 * time.Second
+
+// executeShell runs a shell command in the session's workspace. The child
+// runs in its own process group with a timeout and output caps; output
+// streams live as tool.output events through the executor's CallContext.
 type executeShell struct {
 	ws  *workspace.Workspace
 	cfg ShellConfig
 }
 
+type shellArgs struct {
+	Command         string  `json:"command"`
+	Timeout         float64 `json:"timeout"`
+	Description     string  `json:"description"`
+	RunInBackground bool    `json:"run_in_background"`
+}
+
+func (t *executeShell) defaultTimeout() time.Duration {
+	if t.cfg.Timeout > 0 {
+		return t.cfg.Timeout
+	}
+	return DefaultShellConfig().Timeout
+}
+
+func (t *executeShell) maxTimeout() time.Duration {
+	m := t.cfg.MaxTimeout
+	if m <= 0 {
+		m = DefaultShellConfig().MaxTimeout
+	}
+	if d := t.defaultTimeout(); m < d {
+		m = d
+	}
+	return m
+}
+
+// timeoutFor resolves the timeout of one call: the requested one (ms),
+// clamped to the maximum, or the default.
+func (t *executeShell) timeoutFor(ms float64) (d time.Duration, clamped bool) {
+	if ms <= 0 {
+		return t.defaultTimeout(), false
+	}
+	max := t.maxTimeout()
+	if ms >= float64(max/time.Millisecond) {
+		return max, ms > float64(max/time.Millisecond)
+	}
+	d = time.Duration(ms) * time.Millisecond
+	if d < time.Millisecond {
+		d = time.Millisecond
+	}
+	return d, false
+}
+
+func (t *executeShell) outputLimit() int {
+	if t.cfg.OutputLimit > 0 {
+		return t.cfg.OutputLimit
+	}
+	return DefaultOutputLimit
+}
+
 func (t *executeShell) Definition() tools.Definition {
-	desc, props := "Run a shell command inside the workspace. Requires approval by default.", `{"command":{"type":"string"}}`
+	desc := fmt.Sprintf("Run a shell command on the user's machine, in the session's workspace. It runs in the user's shell (bash or zsh when available) with their aliases, functions and PATH, so bash syntax works. "+
+		"The working directory persists between calls while it stays inside the session's workspace roots (cd into a subdirectory once, then run commands there); a cd outside them is reset to the workspace root. Environment variables, shell options and other shell state do not persist. "+
+		"The command is stopped after %s unless you pass timeout (milliseconds, at most %d). "+
+		"Output longer than %d characters is saved to a file: you get its beginning, its end and the file's path. "+
+		"Give description: a short, active-voice summary of what the command does (5-10 words), shown to the user. Requires approval by default.",
+		t.defaultTimeout(), t.maxTimeout().Milliseconds(), t.outputLimit())
+	props := fmt.Sprintf(`"command":{"type":"string","description":"The command line to run."},`+
+		`"timeout":{"type":"integer","minimum":1,"maximum":%d,"description":"Optional timeout in milliseconds (default %d)."},`+
+		`"description":{"type":"string","description":"Short active-voice summary of what the command does, shown to the user."}`,
+		t.maxTimeout().Milliseconds(), t.defaultTimeout().Milliseconds())
 	if t.cfg.Runner != nil {
 		desc += " Set run_in_background to start a long-running command (server, watcher, long build) as a background process: the call returns at once with a process id, output goes to the process log (process_output), and you are notified when it exits."
-		props = `{"command":{"type":"string"},"run_in_background":{"type":"boolean","description":"Start the command as a managed background process and return immediately."}}`
+		props += `,"run_in_background":{"type":"boolean","description":"Start the command as a managed background process and return immediately."}`
 	}
 	return tools.Definition{
 		Name:        "execute_shell",
 		Description: desc,
-		InputSchema: schema(props),
+		InputSchema: schema(`{` + props + `}`),
 		Effects:     []tools.Effect{tools.EffectShell},
 		ResourceKey: "command",
 	}
 }
 
-func (t *executeShell) Execute(ctx context.Context, input json.RawMessage) (tools.Result, error) {
-	var a struct {
-		Command         string `json:"command"`
-		RunInBackground bool   `json:"run_in_background"`
+// CallTimeout implements tools.CallTimeouter: the executor waits for the
+// call's own timeout plus a grace period.
+func (t *executeShell) CallTimeout(input json.RawMessage) time.Duration {
+	var a shellArgs
+	_ = json.Unmarshal(input, &a)
+	d, _ := t.timeoutFor(a.Timeout)
+	return d + timeoutGrace
+}
+
+// prepare resolves shell, directory and environment of one command.
+func (t *executeShell) prepare(ctx context.Context, cc tools.CallContext, command string, track bool) (*ShellRun, error) {
+	var run *ShellRun
+	if t.cfg.Env != nil && cc.SessionID != "" {
+		r, err := t.cfg.Env.PrepareShell(ctx, ShellPrepare{
+			SessionID: cc.SessionID, TurnID: cc.TurnID, CallID: cc.CallID, Command: command, Track: track,
+			Env: t.cfg.ExtraEnv, Roots: append([]string{}, t.ws.ExtraRoots()...),
+		})
+		if err != nil {
+			return nil, err
+		}
+		return r, nil
 	}
+	p, err := shellenv.Prepare(shellenv.PrepareOptions{
+		Shell: shellenv.Detect(t.cfg.Shell, os.Getenv("SHELL")), Command: command, Primary: t.ws.Root(),
+		Export: t.cfg.ExtraEnv,
+	})
+	if err != nil {
+		return nil, err
+	}
+	run = &ShellRun{Argv: p.Argv, Dir: p.Dir, Root: t.ws.Root(), Env: append([]string{}, t.cfg.ExtraEnv...)}
+	return run, nil
+}
+
+func (t *executeShell) Execute(ctx context.Context, input json.RawMessage) (tools.Result, error) {
+	var a shellArgs
 	if err := arg(input, &a); err != nil {
 		return tools.Result{}, err
 	}
 	if strings.TrimSpace(a.Command) == "" {
 		return tools.Result{}, fmt.Errorf("command is required")
 	}
+	if a.Timeout < 0 {
+		return tools.Result{}, fmt.Errorf("timeout must be a positive number of milliseconds")
+	}
+	a.Description = strings.TrimSpace(a.Description)
+	if len(a.Description) > 200 {
+		a.Description = strings.ToValidUTF8(a.Description[:200], "")
+	}
 	cc, _ := tools.CallFrom(ctx)
 	if a.RunInBackground {
-		return t.startBackground(ctx, cc, a.Command)
+		return t.startBackground(ctx, cc, a)
 	}
-	live := newLiveOutput(cc.Emit)
+	timeout, clamped := t.timeoutFor(a.Timeout)
+	run, err := t.prepare(ctx, cc, a.Command, true)
+	if err != nil {
+		return tools.Result{Output: "could not prepare the shell: " + err.Error(), IsError: true}, nil
+	}
+	meta := map[string]any{"cwd": run.Dir, "timeout_ms": timeout.Milliseconds()}
+	if a.Description != "" {
+		meta["description"] = a.Description
+	}
+	emit := func(payload map[string]any) {
+		for k, v := range meta {
+			if _, set := payload[k]; !set {
+				payload[k] = v
+			}
+		}
+		cc.Emit(ToolOutputEvent, payload)
+	}
+	emit(map[string]any{"stream": "stdout", "chunk": "", "offset": int64(0), "started": true, "command": a.Command})
+	live := newLiveOutput(func(_ string, payload map[string]any) { emit(payload) })
+	spool := newOutputSpool(t.outputLimit(), run.OutputDir, cc.CallID)
 	opts := execution.Options{
-		Dir:            t.ws.Root(),
-		Env:            append([]string{}, t.cfg.ExtraEnv...), // appended to the daemon env (B8)
-		Timeout:        t.cfg.Timeout,
+		Dir:            run.Dir,
+		Env:            run.Env, // appended to the daemon env (B8)
+		Timeout:        timeout,
 		MaxOutputBytes: t.cfg.MaxOutputBytes,
-		OnOutput:       live.write,
+		OnOutput: func(stream string, p []byte) {
+			live.write(stream, p)
+			spool.write(p)
+		},
 	}
-	var (
-		res execution.Result
-		err error
-	)
+	var res execution.Result
 	if t.cfg.Runner != nil && cc.SessionID != "" {
 		// Through the process manager: the run can be promoted to the
 		// background while it runs (tool.background).
 		var bg *BackgroundProcess
-		res, bg, err = t.runManaged(ctx, cc, a.Command, opts)
+		req := t.request(cc, a.Command, opts)
+		req.Argv, req.Description = run.Argv, a.Description
+		res, bg, err = t.cfg.Runner.RunShell(ctx, req)
 		if err == nil && bg != nil {
 			live.flush()
-			return backgroundedResult(res, bg), nil
+			spool.discard()
+			if run.Abandon != nil {
+				run.Abandon()
+			}
+			out := backgroundedResult(res, bg)
+			emit(map[string]any{"stream": "stdout", "chunk": "", "done": true, "backgrounded": true, "process_id": bg.ID})
+			return out, nil
 		}
 	} else {
-		res, err = execution.RunShell(ctx, a.Command, opts)
+		res, err = execution.Run(ctx, run.Argv[0], run.Argv[1:], opts)
 	}
 	live.flush()
+	spool.close()
+	// The final working directory is read back even when the caller is
+	// gone: the command ran, and the next one must start where it ended.
+	var cwd ShellCwd
+	if run.Finish != nil {
+		cwd = run.Finish(context.WithoutCancel(ctx))
+	}
 	if err != nil {
+		spool.discard()
 		return tools.Result{Output: err.Error(), IsError: true}, nil
 	}
-	out := strings.TrimSpace(string(res.Stdout))
-	if errOut := strings.TrimSpace(string(res.Stderr)); errOut != "" {
-		if out != "" {
-			out += "\n--- stderr ---\n" + errOut
-		} else {
-			out = errOut
+
+	data := map[string]any{"exit_code": res.ExitCode, "timed_out": res.TimedOut, "timeout_ms": timeout.Milliseconds()}
+	if a.Description != "" {
+		data["description"] = a.Description
+	}
+	if next := cwd.Dir; next != "" {
+		data["cwd"] = next
+	} else {
+		data["cwd"] = run.Dir
+	}
+	out, truncated := spool.excerpt()
+	if truncated {
+		data["truncated"] = true
+		data["output_bytes"] = spool.total
+		if spool.path != "" {
+			data["output_file"] = spool.path
+		}
+	} else {
+		spool.discard()
+		out = strings.TrimSpace(string(res.Stdout))
+		if errOut := strings.TrimSpace(string(res.Stderr)); errOut != "" {
+			if out != "" {
+				out += "\n--- stderr ---\n" + errOut
+			} else {
+				out = errOut
+			}
 		}
 	}
+	var notes []string
 	if res.TimedOut {
-		return tools.Result{
-			Output:  out + "\n[command timed out]",
-			Data:    map[string]any{"exit_code": res.ExitCode, "timed_out": true},
-			IsError: true,
-		}, nil
+		notes = append(notes, "[command timed out]")
 	}
-	return tools.Result{
-		Output:  out,
-		Data:    map[string]any{"exit_code": res.ExitCode, "timed_out": false},
-		IsError: res.ExitCode != 0,
-	}, nil
+	if clamped {
+		data["timeout_clamped"] = true
+		notes = append(notes, fmt.Sprintf("[the requested timeout was reduced to the maximum of %s]", timeout))
+	}
+	switch {
+	case cwd.Reset:
+		data["cwd_reset"] = true
+		notes = append(notes, fmt.Sprintf("[cwd reset to %s: the command ended outside the session's workspace roots]", cwd.Dir))
+	case run.StartReset:
+		data["cwd_reset"] = true
+		notes = append(notes, fmt.Sprintf("[cwd reset to %s: the previous working directory is gone or outside the session's workspace roots]", run.Root))
+	}
+	if len(notes) > 0 {
+		out += "\n" + strings.Join(notes, "\n")
+		if !res.TimedOut {
+			out = strings.TrimLeft(out, "\n")
+		}
+	}
+	emit(map[string]any{"stream": "stdout", "chunk": "", "done": true, "cwd": data["cwd"], "exit_code": res.ExitCode})
+	return tools.Result{Output: out, Data: data, IsError: res.TimedOut || res.ExitCode != 0}, nil
+}
+
+// outputSpool keeps the head and the tail of a command's output (stdout
+// and stderr interleaved, as a terminal shows them) and, once the output
+// exceeds the model-visible limit, writes all of it to a file.
+type outputSpool struct {
+	mu    sync.Mutex
+	limit int
+	dir   string
+	name  string
+	head  []byte // the first limit bytes
+	tail  []byte // the most recent bytes (at least limit/3 once that many exist)
+	total int64
+	f     *os.File
+	path  string
+	ferr  error
+}
+
+// spoolFileCap bounds one output file.
+const spoolFileCap = 256 << 20
+
+func newOutputSpool(limit int, dir, callID string) *outputSpool {
+	return &outputSpool{limit: limit, dir: dir, name: callID}
+}
+
+func (s *outputSpool) tailSize() int { return s.limit / 3 }
+
+func (s *outputSpool) write(p []byte) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	before := s.total
+	s.total += int64(len(p))
+	if room := s.limit - len(s.head); room > 0 {
+		if len(p) <= room {
+			s.head = append(s.head, p...)
+		} else {
+			s.head = append(s.head, p[:room]...)
+		}
+	}
+	s.tail = append(s.tail, p...)
+	if n := s.tailSize(); len(s.tail) > 2*n+4096 {
+		s.tail = append([]byte(nil), s.tail[len(s.tail)-n:]...)
+	}
+	if s.total <= int64(s.limit) || s.ferr != nil {
+		return
+	}
+	if s.f == nil {
+		s.open()
+		if s.ferr != nil {
+			return
+		}
+		// Everything before this chunk is still in head (before <= limit).
+		if _, err := s.f.Write(s.head[:before]); err != nil {
+			s.ferr = err
+			return
+		}
+	}
+	if s.total > spoolFileCap {
+		return
+	}
+	if _, err := s.f.Write(p); err != nil {
+		s.ferr = err
+	}
+}
+
+func (s *outputSpool) open() {
+	dir := s.dir
+	if dir == "" {
+		dir = filepath.Join(os.TempDir(), "sxh-shell-output")
+	}
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		s.ferr = err
+		return
+	}
+	var f *os.File
+	var err error
+	if s.name != "" && !strings.ContainsAny(s.name, "/\\\x00") {
+		f, err = os.OpenFile(filepath.Join(dir, s.name+".log"), os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
+	} else {
+		f, err = os.CreateTemp(dir, "output-*.log")
+	}
+	if err != nil {
+		s.ferr = err
+		return
+	}
+	s.f, s.path = f, f.Name()
+}
+
+func (s *outputSpool) close() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.f != nil {
+		if err := s.f.Close(); err != nil && s.ferr == nil {
+			s.ferr = err
+		}
+		s.f = nil
+	}
+}
+
+// discard removes the output file (short output, a failed run, or a run
+// that moved to the background, whose output lives in the process log).
+func (s *outputSpool) discard() {
+	s.close()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.path != "" {
+		_ = os.Remove(s.path)
+		s.path = ""
+	}
+}
+
+// excerpt returns the model-visible text of an output that exceeds the
+// limit: its head, a note naming the file, and its tail. ok is false
+// when the output fits.
+func (s *outputSpool) excerpt() (text string, ok bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.total <= int64(s.limit) {
+		return "", false
+	}
+	tailN := s.tailSize()
+	headN := s.limit - tailN
+	head := s.head
+	if len(head) > headN {
+		head = head[:headN]
+	}
+	// Prefer to cut at line ends, without giving up more than a fifth.
+	if i := bytes.LastIndexByte(head, '\n'); i >= len(head)*4/5 {
+		head = head[:i+1]
+	}
+	tail := s.tail
+	if len(tail) > tailN {
+		tail = tail[len(tail)-tailN:]
+	}
+	if i := bytes.IndexByte(tail, '\n'); i >= 0 && i < len(tail)/5 {
+		tail = tail[i+1:]
+	}
+	omitted := s.total - int64(len(head)) - int64(len(tail))
+	var note string
+	switch {
+	case s.path != "" && s.ferr == nil && s.total <= spoolFileCap:
+		note = fmt.Sprintf("[... %d characters omitted. The full output (%d characters) is saved to %s; read the part you need with grep, head, tail or sed -n rather than printing all of it ...]", omitted, s.total, s.path)
+	case s.path != "":
+		note = fmt.Sprintf("[... %d characters omitted. The output (%d characters) is saved, incompletely, to %s ...]", omitted, s.total, s.path)
+	default:
+		note = fmt.Sprintf("[... %d characters omitted; the full output (%d characters) could not be saved to a file ...]", omitted, s.total)
+	}
+	clean := func(b []byte) string { return strings.TrimRight(strings.ToValidUTF8(string(b), ""), "\n") }
+	return clean(head) + "\n\n" + note + "\n\n" + strings.TrimLeft(clean(tail), "\n"), true
 }

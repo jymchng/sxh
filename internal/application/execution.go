@@ -118,6 +118,7 @@ func (s *Services) newLoop(sess *session.Session, turnID string, initial agent.M
 	if err != nil {
 		return nil, err
 	}
+	builtin.ConfigureShell(reg, s.configureShell) // user shell, cwd, launch env and limits (shell.go)
 	executor := tools.NewExecutor(reg, s.perms, s.toolTimeout, s.log, s.metrics)
 	executor.Audit = s.events.Audit
 	executor.Emit = func(sessionID, eventType string, payload map[string]any) {

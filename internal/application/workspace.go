@@ -535,8 +535,11 @@ func (s *Services) SessionShell(ctx context.Context, opts ShellOptions) (*ShellR
 	if limit <= 0 {
 		limit = 1 << 20
 	}
-	res, runErr := execution.RunShell(runCtx, opts.Command, execution.Options{
-		Dir: sess.WorkspacePath, Timeout: timeout, MaxOutputBytes: limit,
+	// The user's shell, snapshot, environment and working directory are
+	// the ones the model's commands use (shell.go).
+	argv, dir, env, finishCwd := s.userShellCommand(runCtx, sess, opts.Command, opts.By)
+	res, runErr := execution.Run(runCtx, argv[0], argv[1:], execution.Options{
+		Dir: dir, Env: env, Timeout: timeout, MaxOutputBytes: limit,
 		OnOutput: func(stream string, p []byte) {
 			outMu.Lock()
 			written[stream] += int64(len(p))
@@ -546,6 +549,7 @@ func (s *Services) SessionShell(ctx context.Context, opts ShellOptions) (*ShellR
 			})
 		},
 	})
+	finishCwd()
 	if runErr != nil && runCtx.Err() != nil {
 		return nil, NewCodedError(codeUnavailable, "unavailable", "the daemon is shutting down; the command was stopped")
 	}
