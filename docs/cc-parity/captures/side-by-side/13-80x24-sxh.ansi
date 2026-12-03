@@ -1,0 +1,24 @@
+
+
+[38;5;255m[48;5;237m❯ run exactly this one shell command: python3 -m unittest -v test_calc 2>&1 |[39m
+[38;5;255m  grep -E "ok|FAIL|ERROR" | sort | uniq -c | sort -rn | head -20 && echo[39m
+[38;5;255m  all-tests-were-listed-above-with-counts[39m
+
+[38;5;246m[49m●[39m [1mBash[0m(python3 -m unittest -v test_calc 2>&1 | grep -E "ok|FAIL|ERROR" | sort |
+      uniq -c | sort -rn | head -20 && echo…)
+  [38;5;246m⎿[39m  [38;5;246mWaiting for approval…[39m
+
+[38;5;153m────────────────────────────────────────────────────────────────────────────────
+[39m [38;5;231mBash command[39m
+[38;5;239m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+[39m [38;5;246m│[39m python3 -m unittest -v test_calc 2>&1 | grep -E "ok|FAIL|ERROR" | sort | uniq
+ [38;5;246m│[39m -c | sort -rn | head -20 && echo all-tests-were-listed-above-with-counts
+[38;5;239m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+[39m matched config rule "execute_shell" · expires in 4m 58s
+
+ Do you want to proceed?
+ [38;5;153m❯[39m [38;5;246m1. [38;5;153mYes[39m
+   [38;5;246m2. [39mYes, and don't ask again this session for this exact command
+   [38;5;246m3. [39mNo, and tell sxh what to do differently (esc)
+
+ [38;5;246mEsc to cancel · Tab to amend[39m
