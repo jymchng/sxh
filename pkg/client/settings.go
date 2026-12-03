@@ -89,7 +89,9 @@ type Settings struct {
 	WorkspacePath string `json:"workspace_path"`
 	Trusted       bool   `json:"trusted"`
 	// Profile is the session's active profile ("" = none).
-	Profile     string               `json:"profile"`
+	Profile string `json:"profile"`
+	// Sources lists which of user, project and local load.
+	Sources     []string             `json:"sources"`
 	Precedence  []string             `json:"precedence"`
 	Scopes      []SettingsScopeFile  `json:"scopes"`
 	Settings    []SettingsEntry      `json:"settings"`

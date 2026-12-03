@@ -40,6 +40,7 @@ type snapKey struct {
 	trusted   bool
 	profile   string
 	inline    string
+	sources   string
 }
 
 // Request selects the settings of one session: its workspace and trust,
@@ -50,6 +51,63 @@ type Request struct {
 	Trusted   bool
 	Profile   string
 	Inline    string
+	// Sources limits the user, project and local files that load
+	// ("--setting-sources"): a canonical list from ParseSources. "" loads
+	// all three. The managed policy, the flag scope and the system layer
+	// always load.
+	Sources string
+}
+
+// SourcesNone is the Sources value that loads none of the user, project
+// and local files.
+const SourcesNone = "none"
+
+// ParseSources validates a --setting-sources value: a comma-separated
+// list of user, project and local (Claude Code's flag), or "none". It
+// returns the canonical form: "" when all three are named, else the
+// names in the order user, project, local.
+func ParseSources(s string) (string, error) {
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return "", nil
+	}
+	if s == SourcesNone {
+		return SourcesNone, nil
+	}
+	seen := map[Scope]bool{}
+	for _, part := range strings.Split(s, ",") {
+		switch sc := Scope(strings.TrimSpace(part)); sc {
+		case ScopeUser, ScopeProject, ScopeLocal:
+			seen[sc] = true
+		default:
+			return "", fmt.Errorf("%w: setting source %q (valid: user, project, local)", ErrInvalid, strings.TrimSpace(part))
+		}
+	}
+	var out []string
+	for _, sc := range []Scope{ScopeUser, ScopeProject, ScopeLocal} {
+		if seen[sc] {
+			out = append(out, string(sc))
+		}
+	}
+	if len(out) == 3 {
+		return "", nil
+	}
+	return strings.Join(out, ","), nil
+}
+
+// SkippedBySources is FileInfo.Skipped of a file left out by Sources.
+const SkippedBySources = "excluded by setting sources"
+
+func sourceLoads(sources string, scope Scope) bool {
+	if sources == "" || (scope != ScopeUser && scope != ScopeProject && scope != ScopeLocal) {
+		return true
+	}
+	for _, part := range strings.Split(sources, ",") {
+		if Scope(part) == scope {
+			return true
+		}
+	}
+	return false
 }
 
 // FlagPath is the pseudo file name of a session's inline settings.
@@ -203,7 +261,7 @@ func (st *Store) SnapshotFor(req Request) *Snapshot {
 	if workspace != "" {
 		st.used[workspace] = time.Now()
 	}
-	key := snapKey{workspace, trusted, req.Profile, req.Inline}
+	key := snapKey{workspace, trusted, req.Profile, req.Inline, req.Sources}
 	if s, ok := st.snaps[key]; ok {
 		return s
 	}
@@ -246,10 +304,17 @@ func (st *Store) SnapshotFor(req Request) *Snapshot {
 				fi.Skipped = "untrusted workspace"
 			}
 		}
+		if !sourceLoads(req.Sources, scope) {
+			fi.Loaded = false
+			if fi.Exists {
+				fi.Skipped = SkippedBySources
+			}
+		}
 		files = append(files, fi)
 	}
 	s := Merge(workspace, trusted, files, st.system, st.home)
 	s.Profile = req.Profile
+	s.Sources = req.Sources
 	s.Diagnostics = append(s.Diagnostics, extra...)
 	st.snaps[key] = s
 	return s

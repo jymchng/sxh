@@ -78,6 +78,9 @@ func (m *Model) statusRows(x *statusExtra) [][2]string {
 	if len(x.sources) > 0 {
 		rows = append(rows, [2]string{"Setting sources", strings.Join(x.sources, ", ")})
 	}
+	if x.profile != "" {
+		rows = append(rows, [2]string{"Profile", x.profile})
+	}
 	rows = append(rows, statusExtraRows(x)...)
 	if f := m.unavailableFeatures(); f != "" {
 		rows = append(rows, [2]string{"Features", f})

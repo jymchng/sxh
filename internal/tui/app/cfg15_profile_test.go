@@ -1,0 +1,148 @@
+package app
+
+import (
+	"strings"
+	"testing"
+
+	tea "charm.land/bubbletea/v2"
+
+	"github.com/sxh-io/sxh/internal/tui/daemonlink"
+	"github.com/sxh-io/sxh/internal/tui/dialogs/profilepick"
+)
+
+// /profile (CFG-15): the picker lists profiles by scope with the active
+// one marked, switches through session.configure {profile}, clears with
+// "No profile", and shows a profile's file; /status names the profile.
+
+func scriptProfiles(l *daemonlink.FakeLink) {
+	l.Respond("profiles.list", obj{
+		"trusted": true, "active": "review", "default": "base",
+		"user_dir": "/home/dev/.config/sxh/profiles", "project_dir": "/home/dev/src/calc/.sxh/profiles",
+		"profiles": []obj{
+			{"name": "release", "scope": "project", "path": "/home/dev/src/calc/.sxh/profiles/release.json", "description": "Release work\x1b[31m", "valid": true},
+			{"name": "base", "scope": "user", "path": "/home/dev/.config/sxh/profiles/base.json", "description": "Everyday", "valid": true},
+			{"name": "old", "scope": "user", "path": "/home/dev/.config/sxh/profiles/old.json", "valid": false, "error": "old.json:3:12: model: must be a string"},
+			{"name": "release", "scope": "user", "path": "/home/dev/.config/sxh/profiles/release.json", "valid": true, "shadowed": true},
+			{"name": "review", "scope": "user", "path": "/home/dev/.config/sxh/profiles/review.json", "description": "Review only", "valid": true},
+		},
+	})
+	l.Respond("profiles.get", obj{
+		"profile":     obj{"name": "review", "scope": "user", "path": "/home/dev/.config/sxh/profiles/review.json", "valid": true},
+		"active":      true,
+		"text":        "{\n  \"description\": \"Review only\",\n  \"model\": \"gpt-6-luna\"\n}\n",
+		"diagnostics": []obj{{"severity": "warning", "message": "hooks are not run from a profile", "key": "hooks", "line": 4}},
+	})
+}
+
+func profilesFixture(t *testing.T) *fixture { return newTUI4Fixture(t, scriptProfiles, "profiles") }
+
+func TestProfilePickerListsAndSwitches(t *testing.T) {
+	f := profilesFixture(t)
+	f.send(tea.WindowSizeMsg{Width: 120, Height: 40})
+	f.command("/profile")
+	if f.topID() != profilepick.ID {
+		t.Fatalf("top %q toast %q", f.topID(), f.toastText())
+	}
+	f.mustContain("Profile", "No profile", "Project profiles", "release", "Release work", "User profiles",
+		"base", "default · Everyday", "old", "invalid", "shadowed by the project profile", "❯ ✔ review", "active · Review only")
+	if s := f.screen(); strings.Contains(s, "[31m") {
+		t.Fatalf("daemon text not sanitised:\n%s", s)
+	}
+	// Up to the project profile "release": details, then switch.
+	f.key("up")
+	f.key("up")
+	f.key("up")
+	f.key("up")
+	f.key("enter")
+	f.mustContain("Scope", "project", "/home/dev/src/calc/.sxh/profiles/release.json", "Switch to release", "Show settings", "Back")
+	f.key("enter")
+	if ch := configureChanges(t, f.link); ch["profile"] != "release" {
+		t.Fatalf("changes %v", ch)
+	}
+	if f.topID() != "" || f.toastText() != "Switched to profile release · applies from the next tool call" {
+		t.Fatalf("top %q toast %q", f.topID(), f.toastText())
+	}
+}
+
+func TestProfilePickerNoneAndInvalid(t *testing.T) {
+	f := profilesFixture(t)
+	f.send(tea.WindowSizeMsg{Width: 120, Height: 40})
+	f.command("/profile")
+	// The invalid profile offers no switch.
+	f.key("up")
+	f.key("up")
+	f.key("enter")
+	f.mustContain("old.json:3:12: model: must be a string", "Show settings")
+	if strings.Contains(f.screen(), "Switch to old") {
+		t.Fatalf("an invalid profile offers a switch:\n%s", f.screen())
+	}
+	f.key("esc")
+	for i := 0; i < 5; i++ {
+		f.key("up")
+	}
+	f.key("enter") // No profile
+	if ch := configureChanges(t, f.link); ch["profile"] != "" {
+		t.Fatalf("changes %v", ch)
+	}
+	if f.toastText() != "Stopped using a profile · applies from the next tool call" {
+		t.Fatalf("toast %q", f.toastText())
+	}
+}
+
+func TestProfileArgumentsAndShow(t *testing.T) {
+	f := profilesFixture(t)
+	f.send(tea.WindowSizeMsg{Width: 120, Height: 40})
+	f.command("/profile base")
+	if ch := configureChanges(t, f.link); ch["profile"] != "base" {
+		t.Fatalf("changes %v", ch)
+	}
+	f.command("/profile none")
+	if ch := configureChanges(t, f.link); ch["profile"] != "" {
+		t.Fatalf("changes %v", ch)
+	}
+	f.command("/profile show")
+	if f.topID() != profilepick.ShowID {
+		t.Fatalf("top %q toast %q", f.topID(), f.toastText())
+	}
+	f.mustContain("Profile review", "user profile · active", `"model": "gpt-6-luna"`, "hooks are not run from a profile (hooks, line 4)")
+	calls := f.link.CallsTo("profiles.get")
+	var p struct{ Name string }
+	if len(calls) != 1 || daemonlink.Params(calls[0], &p) != nil || p.Name != "review" {
+		t.Fatalf("profiles.get calls %+v", calls)
+	}
+	f.key("esc")
+	f.command("/profile a b")
+	if !strings.Contains(f.toastText(), "Usage: /profile") {
+		t.Fatalf("toast %q", f.toastText())
+	}
+	// Without the gate the command is unavailable and calls nothing.
+	g := newTUI4Fixture(t, scriptProfiles)
+	g.command("/profile")
+	if len(g.link.CallsTo("profiles.list")) != 0 || g.topID() == profilepick.ID {
+		t.Fatalf("closed gate: top %q calls %v", g.topID(), methodNames(g.link))
+	}
+}
+
+func TestStatusNamesTheProfile(t *testing.T) {
+	scopes := func(extra ...obj) func(l *daemonlink.FakeLink) {
+		return func(l *daemonlink.FakeLink) {
+			s := []obj{
+				{"scope": "user", "exists": true, "loaded": true},
+				{"scope": "project", "exists": true, "loaded": false, "skipped": "excluded by setting sources"},
+			}
+			l.Respond("settings.get", obj{"profile": "review", "scopes": append(s, extra...)})
+		}
+	}
+	f := newTUI4Fixture(t, scopes(obj{"scope": "profile", "exists": true, "loaded": true, "profile": "review", "profile_scope": "user"},
+		obj{"scope": "flag", "exists": true, "loaded": true}), "settings")
+	f.send(tea.WindowSizeMsg{Width: 120, Height: 50})
+	f.command("/status")
+	f.mustContain("Setting sources:", "User settings, Profile review (user), Command line arguments")
+	if strings.Contains(f.screen(), "Project settings") {
+		t.Fatalf("an excluded source is listed:\n%s", f.screen())
+	}
+	g := newTUI4Fixture(t, scopes(), "settings")
+	g.send(tea.WindowSizeMsg{Width: 120, Height: 50})
+	g.command("/status")
+	g.mustContain("Profile:", "review (missing: it applies nothing)")
+}

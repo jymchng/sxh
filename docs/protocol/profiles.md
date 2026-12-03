@@ -60,9 +60,20 @@ keeps and applies the real values.
 {"method": "session.configure", "params": {"session_id": "ses_…", "settings": {"outputStyle": "terse"}}}
 ```
 
+- `setting_sources` (session.configure only): which of the user, project
+  and local settings files load for the session, as Claude Code's
+  `--setting-sources`: a comma-separated list in the order `user`,
+  `project`, `local` (for example `"user,local"`), or `"none"`. `""`
+  clears the limit (all three load). Other spellings, unknown names and
+  the full list are `-32602` (the error names the canonical form). The
+  managed policy, the flag scope, the profile and the daemon defaults
+  always load. Leaving a file out drops its rules, deny rules included,
+  so this key needs the approver role too. `settings.get` reports the
+  result as `sources`; the change sends `settings.changed` with
+  `reason: "profile"` and `scopes: ["user", "project", "local"]`.
 - `profile: ""` and `settings: ""` clear the key. The same checks as at
   creation apply.
-- These two keys need the **approver** attachment role on the session
+- These keys (`profile`, `settings`, `setting_sources`) need the **approver** attachment role on the session
   (`-32004` for a controller), because they can change the permission
   rules. The other keys of the same call keep their own rules; one refused
   key rejects the whole call.
@@ -197,10 +208,37 @@ lists their rules with `source: "settings"` and that scope.
 | `session.create` with `profile` or `settings` | approver | — |
 | `session.configure` with `profile` or `settings` | — | approver (`session_id`) |
 
+## Clients
+
+- **Launcher** (`sxh`): `--profile <name>` (else `SXH_PROFILE` for a new
+  session; `--profile ""` clears), `--settings <file-or-json>` (Claude
+  Code's flag: a value starting with `{` is a JSON object, anything else
+  the path of a JSON file, sent as `settings`) and `--setting-sources
+  <list>` (Claude Code's flag; `""` loads none of the three files). The
+  launcher sends them with `session.configure` as approver after
+  selecting the session, before the TUI or `-p` starts; a refusal ends
+  the launch with exit status 1 (a session the launcher just created is
+  archived and deleted). Unlike Claude Code, whose flags last one
+  process, the values are stored with the session: resuming it without
+  the flags keeps them.
+- **CLI**: `sxh profile list | show <name> [--effective] | create <name>
+  [--from-current] [--description TEXT] [--force] | edit <name> |
+  delete <name>`, with `--scope user|project`, `--workspace DIR`,
+  `--session ID` and `--json`. Writes go through `profiles.save` and
+  `profiles.delete` on `--session` or a temporary session that the
+  command removes. `create --from-current` copies the model, effort,
+  permission mode, output style and session settings of `--session` (or
+  the newest session of the workspace). `edit` opens `$VISUAL`/`$EDITOR`
+  and saves through the daemon, which validates the result.
+- **TUI**: `/profile` lists the profiles by scope (active, default,
+  invalid, shadowed and untrusted ones marked); Enter shows a profile
+  with "Switch to", "Show settings" and "Back"; "No profile" clears.
+  `/profile <name>`, `/profile none` and `/profile show [name]` do the
+  same directly. `/status` names the active profile among the setting
+  sources (`Profile review (user)`), and a `Profile` row when the active
+  profile's file is missing.
+
 ## Not implemented
 
 - `hooks` in a profile or in session settings are not run (ignored with a
   warning): hooks are loaded per workspace, not per session.
-- Client side: `sxh profile list|show|create|edit|delete`, the launcher
-  flags `--profile` / `SXH_PROFILE`, `--settings` and `--setting-sources`,
-  and the TUI `/profile` picker (phase B of CFG-1).
