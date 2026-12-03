@@ -38,10 +38,6 @@ func profileRoutes(s *Server) []RouteSpec {
 		}
 		return application.ProfileContext{SessionID: w.SessionID, Workspace: w.WorkspacePath}, nil
 	}
-	redactFor := func(ctx context.Context) bool {
-		caller, _ := application.CallerFrom(ctx)
-		return caller.TransportRole.Level() < attachment.Controller.Level()
-	}
 	return []RouteSpec{
 		{Method: methods.ProfilesList, Handler: func(ctx context.Context, params json.RawMessage) (any, *jsonrpc.Error) {
 			var p where
@@ -78,7 +74,7 @@ func profileRoutes(s *Server) []RouteSpec {
 			if err != nil {
 				return nil, settingsErr(err)
 			}
-			return dto.FromProfileDetail(d, p.SessionID, redactFor(ctx)), nil
+			return dto.FromProfileDetail(d, p.SessionID, !s.seesEnv(ctx, p.SessionID)), nil
 		}},
 		{Method: methods.ProfilesSave, Role: attachment.Approver, Session: SessionParam, Handler: func(ctx context.Context, params json.RawMessage) (any, *jsonrpc.Error) {
 			var p struct {

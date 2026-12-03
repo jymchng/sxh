@@ -62,8 +62,8 @@ type ProfileDetail struct {
 	// valid JSON; Text has the file as stored either way).
 	Content json.RawMessage `json:"content"`
 	Text    string          `json:"text"`
-	// Redacted reports that the values of env were hidden (connections
-	// below the controller role).
+	// Redacted reports that the values of env were hidden (callers
+	// below the approver role).
 	Redacted    bool                  `json:"redacted,omitempty"`
 	Diagnostics []settings.Diagnostic `json:"diagnostics"`
 	// Effective is what settings.get would return with this profile
@@ -81,27 +81,20 @@ func FromProfileDetail(d *application.ProfileDetail, sessionID string, redactEnv
 	}
 	var obj map[string]json.RawMessage
 	if json.Unmarshal(d.Content, &obj) != nil || obj == nil {
+		// Not a JSON object: nothing can be told apart, so a reader who
+		// may not see env values gets no text at all.
 		if !redactEnv {
 			out.Text = string(d.Content)
 		}
-		out.Redacted = redactEnv
+		out.Redacted = redactEnv && len(d.Content) > 0
 		return out
 	}
-	if _, has := obj[settings.KeyEnv]; has && redactEnv {
-		var env map[string]json.RawMessage
-		if json.Unmarshal(obj[settings.KeyEnv], &env) == nil {
-			masked := make(map[string]string, len(env))
-			for k := range env {
-				masked[k] = redactedValue
-			}
-			obj[settings.KeyEnv], _ = json.Marshal(masked)
-		} else {
-			obj[settings.KeyEnv] = json.RawMessage(`"` + redactedValue + `"`)
+	if redactEnv {
+		if text, hidden := settings.RedactEnv(string(d.Content)); hidden {
+			out.Redacted = true
+			out.Content, out.Text = json.RawMessage(text), text
+			return out
 		}
-		out.Redacted = true
-		out.Content, _ = json.Marshal(obj)
-		out.Text = string(out.Content)
-		return out
 	}
 	out.Content, out.Text = json.RawMessage(d.Content), string(d.Content)
 	return out

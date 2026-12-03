@@ -2,6 +2,7 @@ package dto
 
 import (
 	"encoding/json"
+	"github.com/sxh-io/sxh/internal/settings"
 	"time"
 
 	"github.com/sxh-io/sxh/internal/domain/attachment"
@@ -43,10 +44,20 @@ func FromSession(s *session.Session) *Session {
 	if kind == "" {
 		kind = string(session.KindPrimary)
 	}
+	config := s.Config
+	// Session settings ("--settings") may carry secrets in env: every
+	// reader of the session gets the variable names only.
+	if text, hidden := settings.RedactEnv(config["settings"]); hidden {
+		config = make(map[string]string, len(s.Config))
+		for k, v := range s.Config {
+			config[k] = v
+		}
+		config["settings"] = text
+	}
 	return &Session{
 		ID: s.ID, Name: s.Name, WorkspacePath: s.WorkspacePath,
 		Status: s.Status.String(), CurrentTurnID: s.CurrentTurnID,
-		Config: s.Config, Metadata: s.Metadata,
+		Config: config, Metadata: s.Metadata,
 		Version: s.Version, CreatedAt: s.CreatedAt, UpdatedAt: s.UpdatedAt,
 		Kind: kind, ParentSessionID: s.ParentSessionID, ParentTurnID: s.ParentTurnID,
 		ParentCallID: s.ParentCallID, ForkedFromTurnID: s.ForkedFromTurnID,

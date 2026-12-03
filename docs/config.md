@@ -215,8 +215,9 @@ settings unless they have their own.
 settings object of its own (`session.create {settings}`,
 `session.configure {settings}`; a launcher resolves a file path to its
 content). It ranks above the profile. It is stored in the session
-configuration, so do not put secrets in it: `session.get` shows it to
-every client that can read the session.
+configuration; `session.get` and events show the names of its `env`
+variables, never their values. Values of `env` from any scope are served
+to approvers only (`settings.get`, `profiles.get`).
 
 A profile that is deleted, or a project profile whose workspace loses its
 trust, contributes nothing; the session keeps the name and `settings.get`

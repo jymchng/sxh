@@ -548,3 +548,139 @@ func TestL3FlagScopeTransportRoleAndInheritance(t *testing.T) {
 		t.Fatalf("child settings: profile %q model %s", view.Profile, view.Entry("model").Value)
 	}
 }
+
+// env values of session settings and profiles are for approvers: every
+// other reader gets the variable names and their source, never the
+// values, from session.get, events, settings.get and profiles.get.
+func TestL3EnvValuesAreHiddenBelowApprover(t *testing.T) {
+	e := start(t, nil)
+	ctx := context.Background()
+	put(t, e.user, `{"env": {"USER_TOKEN": "s3cret-user"}}`)
+	put(t, e.userProfile("work"), `{"model": "m", "env": {"PROFILE_TOKEN": "s3cret-profile"}}`)
+	owner := e.d.Client(t)
+	sess := e.create(t, owner, "approver", client.CreateOptions{Profile: "work",
+		Settings: map[string]any{"model": "flag-model", "env": map[string]string{"FLAG_TOKEN": "s3cret-flag"}}})
+	sid := sess.ID
+	obs, ctl, stranger := e.d.Client(t), e.d.Client(t), e.d.Client(t)
+	for c, role := range map[*client.Client]string{obs: "observer", ctl: "controller"} {
+		if _, err := c.SessionAttach(ctx, sid, role); err != nil {
+			t.Fatal(err)
+		}
+	}
+	secrets := []string{"s3cret-user", "s3cret-profile", "s3cret-flag", "s3cret-new"}
+	leaks := func(v any) string {
+		raw, _ := json.Marshal(v)
+		for _, s := range secrets {
+			if strings.Contains(string(raw), s) {
+				return s + " in " + string(raw)
+			}
+		}
+		return ""
+	}
+	low := map[string]*client.Client{"observer": obs, "controller": ctl, "unattached": stranger}
+
+	// The session record (readable by observers): names only, for
+	// everyone, the creator included.
+	if l := leaks(sess); l != "" || !strings.Contains(sess.Config["settings"], `"FLAG_TOKEN":"<redacted>"`) || !strings.Contains(sess.Config["settings"], "flag-model") {
+		t.Fatalf("session.create result: %q %s", sess.Config["settings"], l)
+	}
+	for name, c := range map[string]*client.Client{"observer": obs, "controller": ctl, "approver": owner, "unattached": stranger} {
+		got, err := c.SessionGet(ctx, sid)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if l := leaks(got); l != "" || !strings.Contains(got.Config["settings"], "FLAG_TOKEN") {
+			t.Errorf("session.get for %s: %q %s", name, got.Config["settings"], l)
+		}
+	}
+
+	// settings.get: keys and source layers for everyone, values for the
+	// approver only.
+	for name, c := range low {
+		view, err := c.SettingsGet(ctx, sid)
+		if err != nil {
+			t.Fatal(err)
+		}
+		env := view.Entry("env")
+		origin := map[string]string{}
+		for _, it := range env.Items {
+			origin[it.Name] = it.Value + "/" + it.Scope
+		}
+		if l := leaks(view); l != "" || !env.Redacted || origin["FLAG_TOKEN"] != "<redacted>/flag" ||
+			origin["PROFILE_TOKEN"] != "<redacted>/profile" || origin["USER_TOKEN"] != "<redacted>/user" {
+			t.Errorf("settings.get for %s: %v %s", name, origin, l)
+		}
+		if view.Entry("model").Redacted || string(view.Entry("model").Value) != `"flag-model"` {
+			t.Errorf("settings.get for %s hides more than env: %+v", name, view.Entry("model"))
+		}
+	}
+	view, err := owner.SettingsGet(ctx, sid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	seen := map[string]string{}
+	for _, it := range view.Entry("env").Items {
+		seen[it.Name] = it.Value
+	}
+	if view.Entry("env").Redacted || seen["FLAG_TOKEN"] != "s3cret-flag" || seen["PROFILE_TOKEN"] != "s3cret-profile" || seen["USER_TOKEN"] != "s3cret-user" {
+		t.Fatalf("settings.get for the approver: %v", seen)
+	}
+
+	// profiles.get: content, text and effective settings.
+	for name, c := range low {
+		d, err := c.ProfilesGet(ctx, sid, "work", "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		var body struct {
+			Env map[string]string `json:"env"`
+		}
+		_ = json.Unmarshal(d.Content, &body)
+		if l := leaks(d); l != "" || !d.Redacted || body.Env["PROFILE_TOKEN"] != "<redacted>" || !strings.Contains(d.Text, `"PROFILE_TOKEN":"<redacted>"`) {
+			t.Errorf("profiles.get for %s: %s %s", name, d.Content, l)
+		}
+	}
+	d, err := owner.ProfilesGet(ctx, sid, "work", "")
+	if err != nil || d.Redacted || !strings.Contains(string(d.Content), "s3cret-profile") || !strings.Contains(d.Text, "s3cret-profile") {
+		t.Fatalf("profiles.get for the approver: %+v %v", d, err)
+	}
+	// A profile that is not valid JSON gives such readers no text at all.
+	put(t, e.userProfile("broken"), `{"env": {"X": "s3cret-new"} oops`)
+	if d, err = obs.ProfilesGet(ctx, sid, "broken", ""); err != nil || leaks(d) != "" || d.Text != "" || !d.Redacted {
+		t.Fatalf("profiles.get of a broken profile for an observer: %+v %v", d, err)
+	}
+
+	// session.configure {settings}: the answer and the durable event.
+	if err := owner.Do(ctx, "session.configure", map[string]any{"session_id": sid,
+		"settings": map[string]any{"outputStyle": "x", "env": map[string]string{"NEW_TOKEN": "s3cret-new"}}}, &sess); err != nil {
+		t.Fatal(err)
+	}
+	if l := leaks(sess); l != "" {
+		t.Fatalf("session.configure result: %s", l)
+	}
+	page, err := obs.EventsReplay(ctx, sid, 0, 500)
+	if err != nil {
+		t.Fatal(err)
+	}
+	named := false
+	for _, ev := range page.Events {
+		if l := leaks(ev); l != "" {
+			t.Errorf("event %s: %s", ev.Type, l)
+		}
+		if ev.Type == "session.config_changed" && strings.Contains(string(ev.Payload), "NEW_TOKEN") {
+			named = true
+		}
+	}
+	if !named {
+		t.Fatal("session.config_changed does not name the changed variable")
+	}
+	// The value is in effect all the same.
+	if view, _ = owner.SettingsGet(ctx, sid); string(view.Entry("outputStyle").Value) != `"x"` {
+		t.Fatalf("session settings after the change: %+v", view.Entry("outputStyle"))
+	}
+	for _, it := range view.Entry("env").Items {
+		if it.Name == "NEW_TOKEN" && it.Value != "s3cret-new" {
+			t.Fatalf("the stored value was redacted, not only the view: %+v", it)
+		}
+	}
+}

@@ -30,6 +30,22 @@ func settingsErr(err error) *jsonrpc.Error {
 	return appErr(err)
 }
 
+// seesEnv reports whether the caller may read the values of env settings
+// (they often hold tokens): the approver role or above, on the connection
+// and, when the call names a session, on the caller's attachment to it.
+// Everybody else gets the variable names and where they come from.
+func (s *Server) seesEnv(ctx context.Context, sessionID string) bool {
+	caller, _ := application.CallerFrom(ctx)
+	if caller.TransportRole.Level() < attachment.Approver.Level() {
+		return false
+	}
+	if sessionID == "" {
+		return true
+	}
+	att, err := s.app.AttachmentFor(ctx, sessionID, caller.ClientID)
+	return err == nil && att.Role.Level() >= attachment.Approver.Level()
+}
+
 // settingsRoutes declares settings.get (a read) and settings.update.
 // Every settings key shapes what a session may do (permission rules, the
 // environment of commands, hooks), so settings.update needs the approver
@@ -59,11 +75,7 @@ func settingsRoutes(s *Server) []RouteSpec {
 			if err != nil {
 				return nil, settingsErr(err)
 			}
-			// env may hold secrets: connections below controller see the
-			// variable names only.
-			caller, _ := application.CallerFrom(ctx)
-			redact := caller.TransportRole.Level() < attachment.Controller.Level()
-			return dto.FromSettings(snap, p.SessionID, redact), nil
+			return dto.FromSettings(snap, p.SessionID, !s.seesEnv(ctx, p.SessionID)), nil
 		}},
 		{Method: methods.SettingsUpdate, Role: attachment.Approver, Session: SessionParam, Handler: func(ctx context.Context, params json.RawMessage) (any, *jsonrpc.Error) {
 			var p struct {

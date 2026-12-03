@@ -63,7 +63,7 @@ type SettingsEntry struct {
 	// ByScope is the value each scope sets, before merging.
 	ByScope map[string]any `json:"by_scope"`
 	// Redacted reports that the values were hidden from this connection
-	// (env, for connections below the controller role).
+	// (env, for callers below the approver role).
 	Redacted bool `json:"redacted,omitempty"`
 }
 
@@ -103,7 +103,7 @@ type SettingsUpdateResult struct {
 	Settings  *SettingsView `json:"settings"`
 }
 
-const redactedValue = "***"
+const redactedValue = settings.RedactedValue
 
 func settingsValue(v any) any {
 	if raw, ok := v.(json.RawMessage); ok {

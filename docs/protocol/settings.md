@@ -91,9 +91,15 @@ is `-32602`.
   daemon runs) or `warning` (unknown key, or a value not honoured in that
   scope). `line` and `column` are 1-based and absent for an unreadable
   file.
-- `env` values may be secrets: on a connection below the controller
-  transport role they are replaced by `"***"` and the entry has
-  `redacted: true`.
+- `env` values may be secrets and are for approvers. A caller sees them
+  only with the approver role (or above) on the connection and, when the
+  call names a session, on its attachment to that session. For every
+  other caller (observers, controllers, unattached clients) each value is
+  replaced by `"<redacted>"` in `value`, `items` and `by_scope`, and the
+  entry has `redacted: true`. The variable names and the scope and file
+  each comes from are always reported. The same rule applies to
+  `profiles.get` ([profiles.md](profiles.md)); `session.get` never shows
+  the `env` values of session settings.
 
 Errors: `-32602` relative `workspace_path` or both selectors; `-32001`
 unknown session; `-32005` the daemon runs without the settings module.
@@ -196,7 +202,7 @@ middle of a call.
 
 | Method | Transport | Attachment on the session |
 |---|---|---|
-| `settings.get` | — | — (read; `env` values need a controller connection) |
+| `settings.get` | — | — (read; `env` values need the approver role, names are shown to everyone) |
 | `settings.update` | — | approver (`session_id`) |
 
 ## Not implemented

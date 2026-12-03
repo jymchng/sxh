@@ -383,9 +383,9 @@
   },
   "CFG-12": {
     "impl": "internal/settings/store.go (SnapshotFor: layers managed > flag > profile > local > project > user > system), keys.go (ScopeFlag, ScopeProfile, effortLevel, defaultProfile), file.go (scope restrictions); internal/application/profiles.go (sessionSnapshot feeds permissions, mode, env, model, effort, output style, directories per session); internal/permissions/check.go (SettingsSource takes the session); settings.get (internal/server/routes_settings.go, dto: profile, flag and profile layers)",
-    "notes": "Daemon side. The launcher flag `--settings` that feeds it is CFG-15. Session settings are stored in the session configuration and shown by session.get to every reader (no env redaction there).",
+    "notes": "Daemon side. The launcher flag `--settings` that feeds it is CFG-15. env values of session settings are never shown in Session records or session.config_changed (names only, `<redacted>`); settings.get and profiles.get give env values to approvers only.",
     "status": "done",
-    "tests": "internal/settings/profiles_test.go:TestFlagScopePrecedence, TestBypassOnlyFromUserProfiles; internal/settings/l3_profiles_test.go:TestL3InlineSettingsDefaultProfileAndProjectProfiles, TestL3ProfileSwitchHotReloadAndRestart"
+    "tests": "internal/settings/profiles_test.go:TestFlagScopePrecedence, TestBypassOnlyFromUserProfiles; internal/settings/l3_profiles_test.go:TestL3InlineSettingsDefaultProfileAndProjectProfiles, TestL3ProfileSwitchHotReloadAndRestart, TestL3EnvValuesAreHiddenBelowApprover"
   },
   "CFG-13": {
     "impl": "internal/application/profiles.go (FlagScopeConfig for session.create with approver transport role and defaultProfile; validators of the `profile` and `settings` session configuration keys: approver role, existence, validity, bypass guard; selection inherited from parent sessions; flagScopeChanged); internal/server/routes_core.go (session.create profile/settings); internal/application/configure.go (settings.changed after a switch)",
@@ -397,7 +397,7 @@
     "impl": "internal/server/routes_profiles.go (profiles.list/get/save/delete, capability `profiles`); internal/protocol/methods/profiles.go; internal/protocol/dto/profiles.go; internal/application/profiles.go (ProfileSave, ProfileDelete, Profiles, ProfileGet); internal/settings/profiles.go (SaveProfile atomic 0600, DeleteProfile); hot reload in store.go Refresh and settings.go tick/publish (per-profile targeting); pkg/client/profiles.go; docs/protocol/profiles.md",
     "notes": "",
     "status": "done",
-    "tests": "internal/settings/l3_profiles_test.go:TestL3ProfilesSaveListGetDelete, TestL3ProfileSwitchHotReloadAndRestart; internal/settings/profiles_test.go:TestProfileSaveDeleteAndReload"
+    "tests": "internal/settings/l3_profiles_test.go:TestL3ProfilesSaveListGetDelete, TestL3ProfileSwitchHotReloadAndRestart; internal/settings/profiles_test.go:TestProfileSaveDeleteAndReload; internal/settings/l3_profiles_test.go:TestL3EnvValuesAreHiddenBelowApprover"
   },
   "CFG-15": {
     "impl": "",

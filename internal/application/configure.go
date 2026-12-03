@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/sxh-io/sxh/internal/settings"
 	"sort"
 	"strings"
 
@@ -300,6 +301,11 @@ func (c cmdConfigure) run(ctx context.Context, a *sessionActor) (any, error) {
 			sess.Config[k] = v
 		}
 		changed[k] = v
+		if k == ConfigSettings {
+			// The event is durable and readable by observers: variable
+			// names only (as shell.env_changed).
+			changed[k], _ = settings.RedactEnv(v)
+		}
 	}
 	if len(changed) == 0 {
 		return nil, nil

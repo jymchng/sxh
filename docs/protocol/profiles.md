@@ -44,8 +44,16 @@ themselves are in [settings.md](settings.md).
 
 Both are stored in the session configuration (`Session.config.profile`,
 `Session.config.settings` as JSON text) and survive a daemon restart.
-`session.get` returns them to every client that can read the session: do
-not put secrets in session settings.
+
+**Redaction.** `env` often carries tokens, and the session record is
+readable by observers. Wherever a `Session` is returned (`session.get`,
+`session.list`, the results of `session.create` and `session.configure`,
+…), `config.settings` has every `env` value replaced by `"<redacted>"`;
+the variable names and all other keys stay. This holds for every caller,
+the creator included: read the values with `settings.get` as an approver.
+The durable `session.config_changed` event carries the same redacted text
+(as `shell.env_changed` names variables without values). The daemon
+keeps and applies the real values.
 
 ```json
 {"method": "session.configure", "params": {"session_id": "ses_…", "profile": "release"}}
@@ -124,9 +132,14 @@ does (project profile of a trusted workspace, else user). A read.
   workspace) with this profile active, including the session's own
   session settings. It is computed by name: for a user profile that a
   project profile shadows, it shows the project profile's effect.
-- On a connection below the controller role the values of `env` are
-  replaced by `"***"` in `content`, `text` and `effective`
-  (`redacted: true`).
+- `env` values are for approvers. A caller sees them only with the
+  approver role (or above) on the connection and, when the call names a
+  session, on its attachment to that session. Every other caller
+  (observers, controllers, unattached clients) gets `"<redacted>"` in
+  place of each `env` value in `content`, `text` and `effective`, with
+  the variable names kept and `redacted: true`. For such a caller `text`
+  is the redacted object re-serialized, not the file's bytes; when the
+  file is not valid JSON, `text` is empty.
 - Errors: unknown profile `-32001`; bad name or scope `-32602`.
 
 ## `profiles.save`
@@ -179,7 +192,7 @@ lists their rules with `source: "settings"` and that scope.
 
 | Method | Transport | Attachment on the session |
 |---|---|---|
-| `profiles.list`, `profiles.get` | — | — (reads; `env` values need a controller connection) |
+| `profiles.list`, `profiles.get` | — | — (reads; `env` values need the approver role, see `profiles.get`) |
 | `profiles.save`, `profiles.delete` | — | approver (`session_id`) |
 | `session.create` with `profile` or `settings` | approver | — |
 | `session.configure` with `profile` or `settings` | — | approver (`session_id`) |
@@ -191,5 +204,3 @@ lists their rules with `source: "settings"` and that scope.
 - Client side: `sxh profile list|show|create|edit|delete`, the launcher
   flags `--profile` / `SXH_PROFILE`, `--settings` and `--setting-sources`,
   and the TUI `/profile` picker (phase B of CFG-1).
-- Session settings are visible in `session.get` to every client that can
-  read the session (no redaction of `env` there).

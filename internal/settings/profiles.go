@@ -20,6 +20,51 @@ import (
 // only); a project profile shadows a user profile of the same name. The
 // active profile of a session is the ScopeProfile layer of its snapshot.
 
+// RedactedValue replaces the value of an env variable shown to a reader
+// who may not see it; the variable names stay.
+const RedactedValue = "<redacted>"
+
+// RedactEnv returns settings JSON text (a profile, session settings) with
+// every value of its "env" object replaced by RedactedValue. The second
+// result reports whether anything was hidden. Text that is not a JSON
+// object is replaced as a whole when it is not empty.
+func RedactEnv(text string) (string, bool) {
+	if strings.TrimSpace(text) == "" {
+		return text, false
+	}
+	var obj map[string]json.RawMessage
+	if json.Unmarshal([]byte(text), &obj) != nil || obj == nil {
+		return `"` + RedactedValue + `"`, true
+	}
+	raw, has := obj[KeyEnv]
+	if !has {
+		return text, false
+	}
+	shown := make(map[string]any, len(obj))
+	for k, v := range obj {
+		shown[k] = v
+	}
+	var env map[string]json.RawMessage
+	if json.Unmarshal(raw, &env) == nil {
+		if len(env) == 0 {
+			return text, false
+		}
+		masked := make(map[string]string, len(env))
+		for k := range env {
+			masked[k] = RedactedValue
+		}
+		shown[KeyEnv] = masked
+	} else {
+		shown[KeyEnv] = RedactedValue
+	}
+	// No HTML escaping: "<redacted>" must read as written.
+	var out bytes.Buffer
+	enc := json.NewEncoder(&out)
+	enc.SetEscapeHTML(false)
+	_ = enc.Encode(shown)
+	return strings.TrimSuffix(out.String(), "\n"), true
+}
+
 // ProfilesDirName is the directory of profile files in a scope.
 const ProfilesDirName = "profiles"
 
