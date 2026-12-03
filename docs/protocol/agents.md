@@ -179,7 +179,7 @@ session. `Node`:
   "description": "…", "subagent_type": "…", "background": false, "model": "…",
   "activity": "running execute_shell",
   "usage": {"input_tokens": 0, "output_tokens": 0, "cache_read_tokens": 0, "cache_write_tokens": 0, "model_calls": 0,
-            "cost_micro_usd": 0, "unpriced_calls": 0},
+            "cost_micro_usd": 0, "unpriced_calls": 0, "tool_calls": 0},
   "subtree_usage": { … },
   "pending_approvals": 0, "pending_interactions": 0, "queued_messages": 0,
   "created_at": "…", "updated_at": "…",
@@ -193,7 +193,10 @@ waiting for approval), else the last run's outcome for a subagent, else
 and is **absent** when there are none (never zero as a placeholder).
 `cost_micro_usd` sums the calls the usage module priced (`priced: true` in the
 event); `unpriced_calls` counts calls without a price, whose cost is unknown
-(a cost with `unpriced_calls > 0` is a lower bound). The same object is used by
+(a cost with `unpriced_calls > 0` is a lower bound). `tool_calls` counts the
+tool calls the model made (its `tool_call` conversation items; for
+`subagent.completed` and the task result, those of the run's turn), so a
+client can show `N tools` / `N tool uses` (AGENT-04, AGENT-09). The same object is used by
 `subagent.completed.usage`, the task tool result data and the overview.
 `subtree_usage` adds every descendant that has usage. `activity` is the live
 activity text when the daemon has one (`running execute_shell`, `thinking`,

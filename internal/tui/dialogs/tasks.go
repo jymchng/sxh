@@ -684,7 +684,9 @@ func (d *Tasks) detailView(env Env, w, h int) []string {
 		if n := agentTokens(c); n > 0 {
 			meta = append(meta, anim.FormatTokens(n)+" tokens")
 		}
-		if c.Usage != nil && c.Usage.ModelCalls > 0 {
+		if c.Usage != nil && c.Usage.ToolCalls > 0 {
+			meta = append(meta, plural(c.Usage.ToolCalls, "tool"))
+		} else if c.Usage != nil && c.Usage.ModelCalls > 0 {
 			meta = append(meta, plural(c.Usage.ModelCalls, "model call"))
 		}
 		if c.Model != "" {

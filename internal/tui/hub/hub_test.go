@@ -331,11 +331,11 @@ func TestRowsTaskToolAndInbound(t *testing.T) {
 		}
 	}
 	f.ev("subagent.completed", map[string]any{"child_session_id": "ch", "call_id": "k1", "status": "completed", "result_preview": "400 lines", "duration_ms": 15000,
-		"usage": map[string]any{"input_tokens": 3000, "output_tokens": 500}}, nil, nil)
+		"usage": map[string]any{"input_tokens": 3000, "output_tokens": 500, "tool_calls": 7}}, nil, nil)
 	f.item("r", "t1", state.ItemToolResult, map[string]any{"call_id": "k1", "output": map[string]any{"output": "400 lines"}})
 	f.item("m", "t1", state.ItemInbound, map[string]any{"message_id": "m1", "from_label": "reviewer", "relation": "peer", "text": "LGTM"})
 	out = f.render(80, false)
-	for _, want := range []string{"Done", "Message from @reviewer · LGTM"} {
+	for _, want := range []string{"Done (7 tool uses", "Message from @reviewer · LGTM"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("missing %q:\n%s", want, out)
 		}

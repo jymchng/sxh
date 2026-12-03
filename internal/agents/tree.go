@@ -33,6 +33,8 @@ type Usage struct {
 	// counts the calls without a price (their cost is unknown, not 0).
 	CostMicroUSD  int64 `json:"cost_micro_usd"`
 	UnpricedCalls int64 `json:"unpriced_calls"`
+	// ToolCalls counts the tool calls the model made.
+	ToolCalls int64 `json:"tool_calls"`
 }
 
 // Add accumulates o into u.
@@ -44,6 +46,7 @@ func (u *Usage) Add(o Usage) {
 	u.ModelCalls += o.ModelCalls
 	u.CostMicroUSD += o.CostMicroUSD
 	u.UnpricedCalls += o.UnpricedCalls
+	u.ToolCalls += o.ToolCalls
 }
 
 // Total returns input + output tokens.
@@ -51,7 +54,7 @@ func (u Usage) Total() int64 { return u.InputTokens + u.OutputTokens }
 
 // Summary renders a one-line usage text for the model.
 func (u Usage) Summary() string {
-	return fmt.Sprintf("Usage: %d input tokens, %d output tokens, %d model calls.", u.InputTokens, u.OutputTokens, u.ModelCalls)
+	return fmt.Sprintf("Usage: %d input tokens, %d output tokens, %d model calls, %d tool calls.", u.InputTokens, u.OutputTokens, u.ModelCalls, u.ToolCalls)
 }
 
 // Node is one session of a session tree.

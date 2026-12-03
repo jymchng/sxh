@@ -33,6 +33,7 @@ type TokenUsage struct {
 	CacheReadTokens  int64 `json:"cache_read_tokens"`
 	CacheWriteTokens int64 `json:"cache_write_tokens"`
 	ModelCalls       int   `json:"model_calls"`
+	ToolCalls        int   `json:"tool_calls"`
 }
 
 // Total is input plus output tokens.

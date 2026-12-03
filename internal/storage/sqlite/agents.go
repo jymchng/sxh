@@ -159,6 +159,8 @@ type RunUsage struct {
 	ModelCalls       int64
 	CostMicroUSD     int64
 	UnpricedCalls    int64
+	// ToolCalls counts the tool_call conversation items (AGENT-04/09).
+	ToolCalls int64
 }
 
 // runUsageSums are the aggregate columns scanned by scanRunUsage.
@@ -204,7 +206,41 @@ func (AgentRepo) UsageBySessionTx(ctx context.Context, r Runner, ids []string) (
 		}
 		out[id] = u
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	rows.Close()
+	return out, addToolCalls(ctx, r, ids, out)
+}
+
+// addToolCalls adds the tool_call item count of every session already in
+// out (sessions without usage stay absent).
+func addToolCalls(ctx context.Context, r Runner, ids []string, out map[string]RunUsage) error {
+	q := `SELECT session_id, COUNT(*) FROM conversation_items WHERE type='tool_call'`
+	var args []any
+	if len(ids) > 0 {
+		q += ` AND session_id IN (?` + strings.Repeat(",?", len(ids)-1) + `)`
+		for _, id := range ids {
+			args = append(args, id)
+		}
+	}
+	rows, err := r.QueryContext(ctx, q+` GROUP BY session_id`, args...)
+	if err != nil {
+		return fmt.Errorf("sqlite: tool calls by session: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id string
+		var n int64
+		if err := rows.Scan(&id, &n); err != nil {
+			return err
+		}
+		if u, ok := out[id]; ok {
+			u.ToolCalls = n
+			out[id] = u
+		}
+	}
+	return rows.Err()
 }
 
 // UsageByTurnTx sums the usage.recorded events of one turn (ok=false
@@ -216,6 +252,10 @@ func (AgentRepo) UsageByTurnTx(ctx context.Context, r Runner, sessionID, turnID 
 		sessionID, turnID).Scan(u.dest()...)
 	if err != nil {
 		return u, false, fmt.Errorf("sqlite: usage by turn: %w", err)
+	}
+	if err := r.QueryRowContext(ctx, `SELECT COUNT(*) FROM conversation_items WHERE session_id=? AND turn_id=? AND type='tool_call'`,
+		sessionID, turnID).Scan(&u.ToolCalls); err != nil {
+		return u, false, fmt.Errorf("sqlite: tool calls by turn: %w", err)
 	}
 	return u, u.ModelCalls > 0, nil
 }

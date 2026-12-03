@@ -782,13 +782,14 @@ func usageMap(u sqlite.RunUsage) map[string]any {
 		"input_tokens": u.InputTokens, "output_tokens": u.OutputTokens,
 		"cache_read_tokens": u.CacheReadTokens, "cache_write_tokens": u.CacheWriteTokens,
 		"model_calls": u.ModelCalls, "cost_micro_usd": u.CostMicroUSD, "unpriced_calls": u.UnpricedCalls,
+		"tool_calls": u.ToolCalls,
 	}
 }
 
 func usageOf(u sqlite.RunUsage) agents.Usage {
 	return agents.Usage{InputTokens: u.InputTokens, OutputTokens: u.OutputTokens,
 		CacheReadTokens: u.CacheReadTokens, CacheWriteTokens: u.CacheWriteTokens, ModelCalls: u.ModelCalls,
-		CostMicroUSD: u.CostMicroUSD, UnpricedCalls: u.UnpricedCalls}
+		CostMicroUSD: u.CostMicroUSD, UnpricedCalls: u.UnpricedCalls, ToolCalls: u.ToolCalls}
 }
 
 // foregroundResult renders the task tool result of a finished child turn.
@@ -799,7 +800,7 @@ func (m *AgentsModule) foregroundResult(ctx context.Context, childID string, tr 
 	footer := fmt.Sprintf("[subagent session %s, status %s", childID, status)
 	if known {
 		data["usage"] = usageMap(u)
-		footer += fmt.Sprintf(", %d input tokens, %d output tokens, %d model calls", u.InputTokens, u.OutputTokens, u.ModelCalls)
+		footer += fmt.Sprintf(", %d input tokens, %d output tokens, %d model calls, %d tool calls", u.InputTokens, u.OutputTokens, u.ModelCalls, u.ToolCalls)
 	}
 	footer += "]"
 	if status != agents.StatusCompleted {

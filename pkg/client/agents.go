@@ -26,6 +26,8 @@ type AgentUsage struct {
 	// whose cost is unknown.
 	CostMicroUSD  int64 `json:"cost_micro_usd"`
 	UnpricedCalls int64 `json:"unpriced_calls"`
+	// ToolCalls counts the tool calls the model made.
+	ToolCalls int64 `json:"tool_calls"`
 }
 
 // AgentNode is one session of a session.tree result.
