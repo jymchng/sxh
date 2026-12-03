@@ -48,6 +48,11 @@ const ConfigAgentTools = "agent_tools"
 // a subagent definition removes (daemon-managed like agent_tools).
 const ConfigAgentDisallowedTools = "agent_disallowed_tools"
 
+// ConfigAgentMemory is the session config key giving a subagent its
+// agent memory scope: "<agent type>:<user|project|local>", written from
+// its definition's `memory:` key at spawn (daemon-managed, MEM-07).
+const ConfigAgentMemory = "agent_memory"
+
 // ConfigMessagePeers is the session config key listing the sessions
 // outside its tree that the session's send_message tool may address
 // (comma-separated ids; settable through session.configure).
@@ -580,6 +585,9 @@ func (m *AgentsModule) runTask(ctx context.Context, req builtin.TaskRequest) (to
 	}
 	if len(def.DisallowedTools) > 0 {
 		cfg[ConfigAgentDisallowedTools] = strings.Join(def.DisallowedTools, ",")
+	}
+	if def.Memory != "" {
+		cfg[ConfigAgentMemory] = def.Name + ":" + def.Memory
 	}
 	model := cfg[ConfigModel]
 	if model == "" {

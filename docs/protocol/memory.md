@@ -24,6 +24,17 @@ writes:
 | `project` | `<data_dir>/memory/<workspace-hash>/` | every session of one repository, including its linked git worktrees. Outside a repository: every session of the same workspace directory |
 | `user` | `<data_dir>/memory/user/` | every project |
 
+A subagent whose agent definition has `memory: user|project|local`
+(`agents.md` §6) has a third scope, `agent`, shared by every run of that
+agent type: `<data_dir>/memory/agents/<agent>/user/` (`memory: user`) or
+`<data_dir>/memory/agents/<agent>/<workspace-hash>/` (`project`, `local`;
+daemon-managed files are never committed, so the two are the same here). Its
+memory section adds a short "Persistent agent memory" guidance and the
+`/memories/agent/` index; `memory.list` and the tool accept the scope for
+that session. Every session, subagents included, gets the same instruction
+bundle and user/project memory index as its workspace's main session (there
+is no `omitClaudeMd`-style skip).
+
 `<workspace-hash>` is a hash of the canonical repository location. Files are
 created with mode `0600` in directories with mode `0700`.
 

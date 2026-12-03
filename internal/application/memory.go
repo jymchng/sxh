@@ -47,6 +47,27 @@ func (m *workspaceModule) storeFor(ctx context.Context, workspacePath string) *m
 	return m.mem.Store(key)
 }
 
+// storeForSession is storeFor plus the agent scope of a subagent whose
+// definition asked for its own memory (session config agent_memory).
+func (m *workspaceModule) storeForSession(ctx context.Context, sessionID, workspacePath string) *memory.Store {
+	st := m.storeFor(ctx, workspacePath)
+	if sessionID == "" {
+		return st
+	}
+	sess, err := m.s.SessionGet(ctx, sessionID)
+	if err != nil {
+		return st
+	}
+	agentType, mode, ok := strings.Cut(sess.Config[ConfigAgentMemory], ":")
+	if !ok {
+		return st
+	}
+	m.mu.Lock()
+	key := m.repoKeys[workspacePath]
+	m.mu.Unlock()
+	return m.mem.AgentStore(key, agentType, mode)
+}
+
 func (s *Services) memoryStore(ctx context.Context, sessionID string) (*memory.Store, error) {
 	m, err := s.wsModule()
 	if err != nil {
@@ -59,7 +80,7 @@ func (s *Services) memoryStore(ctx context.Context, sessionID string) (*memory.S
 	if err != nil {
 		return nil, err
 	}
-	return m.storeFor(ctx, sess.WorkspacePath), nil
+	return m.storeForSession(ctx, sess.ID, sess.WorkspacePath), nil
 }
 
 // memErr maps store errors onto protocol errors.
@@ -102,7 +123,7 @@ func (m *workspaceModule) memoryProvider(_ *workspace.Workspace, info builtin.Se
 	if info.SessionID == "" {
 		return []tools.Tool{builtin.NewMemory(nil, nil)}, nil // tools.list
 	}
-	store := m.storeFor(context.Background(), info.WorkspacePath)
+	store := m.storeForSession(context.Background(), info.SessionID, info.WorkspacePath)
 	return []tools.Tool{builtin.NewMemory(store, func(ctx context.Context, changes []memory.Change) {
 		m.s.emitMemory(ctx, info.SessionID, "model", info.TurnID, changes)
 	})}, nil
@@ -113,7 +134,7 @@ func (m *workspaceModule) memorySection(ctx context.Context, info agent.TurnInfo
 	if m.s.cfg.Memory.Disabled || info.WorkspacePath == "" {
 		return "", nil
 	}
-	return m.storeFor(ctx, info.WorkspacePath).Section(), nil
+	return m.storeForSession(ctx, info.SessionID, info.WorkspacePath).Section(), nil
 }
 
 // MemoryListResult is the content of memory.list.
