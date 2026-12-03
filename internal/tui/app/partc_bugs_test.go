@@ -274,3 +274,35 @@ func TestHelpTabsAndMCPPromptCommand(t *testing.T) {
 		t.Fatalf("turn.submit = %+v", calls)
 	}
 }
+
+// COMP-32: Esc on a turn that has produced nothing puts its prompt back
+// into the composer when the daemon confirms the cancel; a turn that
+// already produced output leaves the composer alone.
+func TestInterruptBeforeOutputRestoresPrompt(t *testing.T) {
+	start := func(f *fixture) {
+		now := f.clock.Now()
+		st := f.ev("turn.started", map[string]any{"turn_id": "turn-1"})
+		st.Turn = &state.Turn{ID: "turn-1", SessionID: "ses-1", Input: "explain calc.py", Status: state.TurnRunning, StartedAt: &now, CreatedAt: now}
+		user := f.ev("message.created", map[string]any{"item_id": "it-1", "turn_id": "turn-1", "type": state.ItemUser})
+		user.Item = item("it-1", "turn-1", state.ItemUser, 1, map[string]any{"text": "explain calc.py"})
+		f.emit(st, user)
+	}
+	f := newFixture(t, daemonlink.RoleApprover)
+	start(f)
+	f.key("esc")
+	if len(f.link.CallsTo("turn.cancel")) != 1 {
+		t.Fatal("Esc did not cancel the turn")
+	}
+	f.emit(f.ev("turn.cancelled", map[string]any{"turn_id": "turn-1"}))
+	if got := f.m.comp.Value(); got != "explain calc.py" {
+		t.Fatalf("draft after the cancel = %q", got)
+	}
+
+	f = newFixture(t, daemonlink.RoleApprover)
+	runningTurn(f) // has a tool call and a result
+	f.key("esc")
+	f.emit(f.ev("turn.cancelled", map[string]any{"turn_id": "turn-1"}))
+	if !f.m.comp.Empty() {
+		t.Fatalf("a turn with output restored its prompt: %q", f.m.comp.Value())
+	}
+}

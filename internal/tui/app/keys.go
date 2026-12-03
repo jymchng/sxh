@@ -307,6 +307,7 @@ func (m *Model) interrupt() tea.Cmd {
 	if t == nil {
 		return nil
 	}
+	m.noteInterrupt(t) // COMP-32
 	link, ctx, sid, tid := m.o.Link, m.ctx, m.s.ID(), t.ID
 	return m.rpc("turn.cancel", tid, func() (any, error) { return nil, link.Cancel(ctx, sid, tid) })
 }
