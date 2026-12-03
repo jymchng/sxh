@@ -115,6 +115,9 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 			res.PendingApprovals = pending
 			r.writeLine(res)
 		}
+		if note := backgroundNote(s, r.sid); note != "" {
+			fmt.Fprintln(r.errw, note)
+		}
 	}
 	for {
 		select {
