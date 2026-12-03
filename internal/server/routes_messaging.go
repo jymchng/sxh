@@ -9,6 +9,7 @@ import (
 
 	"github.com/sxh-io/sxh/internal/application"
 	"github.com/sxh-io/sxh/internal/domain/attachment"
+	"github.com/sxh-io/sxh/internal/messaging"
 	"github.com/sxh-io/sxh/internal/protocol/jsonrpc"
 	"github.com/sxh-io/sxh/internal/protocol/methods"
 )
@@ -23,14 +24,15 @@ func init() {
 // speaks for a session, else the recipient (to_session_id).
 func SessionFromSender(_ context.Context, _ *Server, params json.RawMessage) (string, *jsonrpc.Error) {
 	var p struct {
-		From string `json:"from_session_id"`
-		To   string `json:"to_session_id"`
+		From   string `json:"from_session_id"`
+		To     string `json:"to_session_id"`
+		Target string `json:"to"`
 	}
 	if err := DecodeParams(params, &p); err != nil {
 		return "", err
 	}
-	if p.To == "" {
-		return "", jsonrpc.InvalidParams("to_session_id is required")
+	if p.To == "" && (p.Target == "" || p.From == "") {
+		return "", jsonrpc.InvalidParams("to_session_id is required (or from_session_id with to)")
 	}
 	if p.From != "" {
 		return p.From, nil
@@ -43,8 +45,13 @@ func messagingRoutes(s *Server) []RouteSpec {
 		{Method: methods.SessionSendMessage, Role: attachment.Controller, Session: SessionFromSender, Handler: func(ctx context.Context, params json.RawMessage) (any, *jsonrpc.Error) {
 			var p struct {
 				To             string `json:"to_session_id"`
+				Target         string `json:"to"`
 				From           string `json:"from_session_id"`
 				Text           string `json:"text"`
+				Summary        string `json:"summary"`
+				Kind           string `json:"kind"`
+				InReplyTo      string `json:"in_reply_to"`
+				NotifyWhenIdle bool   `json:"notify_when_idle"`
 				Wake           *bool  `json:"wake"`
 				IdempotencyKey string `json:"idempotency_key"`
 			}
@@ -55,7 +62,7 @@ func messagingRoutes(s *Server) []RouteSpec {
 			if rerr != nil {
 				return nil, rerr
 			}
-			if p.From != "" && p.From != p.To {
+			if p.From != "" && p.To != "" && p.From != p.To {
 				// Speaking for a session reaches what that session's
 				// send_message tool reaches; anything else also needs
 				// controller on the recipient.
@@ -70,10 +77,34 @@ func messagingRoutes(s *Server) []RouteSpec {
 					}
 				}
 			}
-			res, err := m.SendMessage(ctx, application.SendOptions{
+			o := application.SendOptions{
 				FromSessionID: p.From, ToSessionID: p.To, Text: p.Text, Wake: p.Wake,
+				Summary: p.Summary, Kind: p.Kind, InReplyTo: p.InReplyTo, NotifyWhenIdle: p.NotifyWhenIdle,
 				IdempotencyKey: p.IdempotencyKey, ClientID: ClientIDFrom(ctx),
-			})
+			}
+			if p.To == "" {
+				// A target string resolved like the sender's send_message
+				// tool: it only reaches what that tool reaches.
+				o.To = p.Target
+				if messaging.TargetKeyword(p.Target) == messaging.TargetChildren {
+					sends, err := m.SendToChildren(ctx, o)
+					if err != nil {
+						return nil, agentsErr(err)
+					}
+					out := make([]map[string]any, 0, len(sends))
+					for _, c := range sends {
+						e := map[string]any{"session_id": c.SessionID}
+						if c.Refusal != nil {
+							e["reason"], e["detail"] = c.Refusal.Reason, c.Refusal.Error()
+						} else {
+							e["result"] = c.Result
+						}
+						out = append(out, e)
+					}
+					return map[string]any{"children": out}, nil
+				}
+			}
+			res, err := m.SendMessage(ctx, o)
 			if err != nil {
 				return nil, agentsErr(err)
 			}
@@ -105,6 +136,7 @@ func messagingRoutes(s *Server) []RouteSpec {
 		{Method: methods.SessionPeers, Handler: func(ctx context.Context, params json.RawMessage) (any, *jsonrpc.Error) {
 			var p struct {
 				SessionID string `json:"session_id"`
+				Scope     string `json:"scope"`
 			}
 			if err := DecodeParams(params, &p); err != nil {
 				return nil, err
@@ -116,11 +148,51 @@ func messagingRoutes(s *Server) []RouteSpec {
 			if rerr != nil {
 				return nil, rerr
 			}
-			out, err := m.Peers(ctx, p.SessionID)
+			out, err := m.PeersScoped(ctx, p.SessionID, p.Scope)
 			if err != nil {
 				return nil, agentsErr(err)
 			}
 			return out, nil
 		}},
+		{Method: methods.SessionCancelMessage, Role: attachment.Controller, Session: SessionFromMessage, Handler: func(ctx context.Context, params json.RawMessage) (any, *jsonrpc.Error) {
+			var p struct {
+				MessageID string `json:"message_id"`
+			}
+			if err := DecodeParams(params, &p); err != nil {
+				return nil, err
+			}
+			m, rerr := agentsModule(s)
+			if rerr != nil {
+				return nil, rerr
+			}
+			v, err := m.CancelMessage(ctx, p.MessageID, ClientIDFrom(ctx))
+			if err != nil {
+				return nil, agentsErr(err)
+			}
+			return map[string]any{"message": v}, nil
+		}},
 	}
+}
+
+// SessionFromMessage authorizes session.cancel_message against the
+// message's recipient (the queue it waits in).
+func SessionFromMessage(ctx context.Context, s *Server, params json.RawMessage) (string, *jsonrpc.Error) {
+	var p struct {
+		MessageID string `json:"message_id"`
+	}
+	if err := DecodeParams(params, &p); err != nil {
+		return "", err
+	}
+	if p.MessageID == "" {
+		return "", jsonrpc.InvalidParams("message_id is required")
+	}
+	m, rerr := agentsModule(s)
+	if rerr != nil {
+		return "", rerr
+	}
+	id, err := m.MessageRecipient(ctx, p.MessageID)
+	if err != nil {
+		return "", agentsErr(err)
+	}
+	return id, nil
 }

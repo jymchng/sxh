@@ -100,6 +100,9 @@ type AgentsModule struct {
 	// last client input (loop guard; in memory: a restart starts no
 	// turns, so it also ends every chain).
 	hops map[string]int
+	// loopNoticed marks sessions shown the loop guard notice since their
+	// last user turn.
+	loopNoticed map[string]bool
 }
 
 type lineageInfo struct {
@@ -138,18 +141,21 @@ func (m *AgentsModule) Init(s *Services) error {
 	m.turnTokens = map[string]int64{}
 	m.wakeLocks = map[string]*sync.Mutex{}
 	m.hops = map[string]int{}
+	m.loopNoticed = map[string]bool{}
 
 	s.RegisterToolProvider(m.toolProvider)
 	s.RegisterTurnStartHook(m.onTurnStart)
 	s.RegisterAttachmentResolver(m.resolveAttachment)
 	s.RegisterConfigValidator(ConfigMessagePeers, m.validatePeers)
+	s.RegisterConfigValidator(ConfigHandle, m.validateHandle)
 
 	hooks := &agent.Hooks{
 		ContextBuilders: []agent.ContextBuilder{func(context.Context, agent.TurnInfo) (string, error) {
 			return messaging.SystemParagraph, nil
 		}, m.mentionContext},
-		ToolFilters: []agent.ToolFilter{m.filterTools},
-		ItemMappers: map[conversation.ItemType]agent.ItemMapper{conversation.InboundMessage: mapInboundMessage},
+		ToolFilters:   []agent.ToolFilter{m.filterTools},
+		ItemMappers:   map[conversation.ItemType]agent.ItemMapper{conversation.InboundMessage: mapInboundMessage},
+		AfterToolCall: []func(context.Context, *agent.ToolCallInfo, *tools.Result){neutralizeToolOutput},
 	}
 	// Message delivery at tool-round boundaries (after core steering).
 	hooks.AtToolRoundBoundary = []agent.RoundBoundaryHook{m.atBoundary}
@@ -174,6 +180,8 @@ func (m *AgentsModule) Init(s *Services) error {
 	tap := s.Bus().SubscribeAll(subscription.Ephemeral, 4096)
 	m.wg.Add(1)
 	go m.runTap(tap)
+	m.wg.Add(1)
+	go m.expiryLoop()
 	return nil
 }
 
@@ -1001,6 +1009,9 @@ func (m *AgentsModule) onTurnEnded(ctx context.Context, env events.Envelope) {
 	}
 	if env.Type == event.TurnCompleted || env.Type == event.TurnFailed {
 		m.wakeIfPending(ctx, env.SessionID)
+	}
+	if tr, err := m.s.repos.Turns.GetTx(ctx, m.s.db.SQL(), p.TurnID); err == nil {
+		m.notifyIfIdle(ctx, env.SessionID, tr)
 	}
 }
 

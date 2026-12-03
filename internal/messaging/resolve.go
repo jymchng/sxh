@@ -38,6 +38,9 @@ const (
 	ReasonOutOfScope      = "out_of_scope"
 	// ReasonNoReplyTarget: "@reply" with nothing to answer.
 	ReasonNoReplyTarget = "no_reply_target"
+	// ReasonBurst: the sender stored agents.message_burst messages for
+	// this recipient in the last minute.
+	ReasonBurst = "burst_limit"
 )
 
 // OutcomeAnsweredClient: a reply to a message relayed by a client (no
@@ -305,6 +308,8 @@ func ResultText(outcome, name string, queued int) string {
 		return fmt.Sprintf("Delivered: %s was idle and started a turn with your message. Any answer arrives as a separate message; do not wait for it by polling.", name)
 	case OutcomeResumed:
 		return fmt.Sprintf("Resumed %s with your message. Its answer arrives as a notification; wait for that before resending.", name)
+	case OutcomeAnsweredClient:
+		return fmt.Sprintf("Answered %s. The message came from a client without a session, so your reply is recorded in this session, where that client reads it.", name)
 	default:
 		return fmt.Sprintf("Queued for %s (%d waiting). It is read at the recipient's next tool round, or at its next turn if it is idle. Do not resend.", name, queued)
 	}
