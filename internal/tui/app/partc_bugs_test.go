@@ -548,3 +548,56 @@ func TestFooterCtrlNAndForegroundKey(t *testing.T) {
 		t.Fatalf("viewing %q", f.m.viewing())
 	}
 }
+
+// CMD-40: /sandbox shows sandbox.status in CC's tabs, read-only in CC's
+// managed form; the slash menu describes the live state; a sandbox that
+// cannot start shows the Dependencies tab alone.
+func TestSandboxCommand(t *testing.T) {
+	status := map[string]any{
+		"platform": "linux", "backend": "bwrap", "available": true, "tested": true,
+		"dependencies": []map[string]any{
+			{"name": "bwrap", "found": true, "required": true, "version": "0.9.0"},
+			{"name": "socat", "found": false, "required": false, "install": "apt install socat"},
+		},
+		"errors": []string{}, "warnings": []string{"no seccomp filter on this architecture"},
+		"enabled": true, "active": true, "auto_allow": true, "allow_unsandboxed_commands": true,
+		"excluded_commands": []string{"docker *"},
+		"network":           map[string]any{"mode": "proxy", "allowed_domains": []string{"github.com", "*.npmjs.org"}, "denied_domains": []string{}, "blocked": []map[string]any{{"host": "evil.example", "port": 443, "count": 2}}},
+		"filesystem":        map[string]any{"allow_write": []string{"/tmp/cache"}, "protected": []string{".git/hooks"}, "hidden": []string{"/home/u/.local/share/sxh"}},
+		"session_id":        "ses-1", "writable_dirs": []string{"/home/u/src/calc"},
+	}
+	link := newScriptLink("sandbox")
+	link.on("sandbox.status", func(map[string]any) (any, error) { return status, nil })
+	f := newFixtureWith(t, fixtureOpts{link: link})
+	f.send(tea.WindowSizeMsg{Width: 100, Height: 40})
+	f.typeText("/sandb")
+	f.mustContain("/sandbox", "✔ sandbox enabled (auto-allow), fallback allowed (⏎ to configure)")
+	f.m.comp.SetValue("")
+	f.command("/sandbox")
+	f.mustContain("Mode", "Dependencies", "Overrides", "Config", "Current setting:", "Sandbox commands, with auto-allow", "sandbox.enabled, sandbox.auto_allow")
+	f.key("tab")
+	f.mustContain("bwrap", "✔ installed", "socat (optional)", "✘ not installed · apt install socat", "⚠ no seccomp filter")
+	f.key("tab")
+	f.mustContain("Allow unsandboxed fallback", "Strict sandbox mode:")
+	f.key("tab")
+	f.mustContain("Excluded commands:", "docker *", "Writes allowed:", "/home/u/src/calc, /tmp/cache", "Writes denied:", ".git/hooks",
+		"Reads denied:", "Hosts allowed:", "github.com, *.npmjs.org", "Recently blocked:", "evil.example")
+	f.key("esc")
+
+	// Disabled, then unavailable: ◯ / ⚠ and the Dependencies tab alone.
+	status["enabled"], status["active"] = false, false
+	f.command("/sandbox")
+	f.mustContain("No sandbox")
+	f.key("left")
+	f.mustContain("Sandbox is not enabled")
+	f.key("esc")
+	f.typeText("/sandb")
+	f.mustContain("◯ sandbox disabled (⏎ to configure)")
+	f.m.comp.SetValue("")
+	status["available"], status["errors"] = false, []string{"bwrap is not installed"}
+	f.command("/sandbox")
+	f.mustContain("Dependencies", "✘ bwrap is not installed")
+	if strings.Contains(f.screen(), "Overrides") {
+		t.Fatalf("an unavailable sandbox shows more than Dependencies:\n%s", f.screen())
+	}
+}

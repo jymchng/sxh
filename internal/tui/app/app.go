@@ -252,13 +252,21 @@ var clientGates = map[string]func(m *Model) bool{}
 func (m *Model) menuItems() []composer.MenuItem {
 	var out []composer.MenuItem
 	for _, e := range commands.Entries(m.gate) {
+		desc := e.Description
+		if fn := commandDescs[e.Name]; fn != nil && e.Unavailable == "" {
+			desc = nonEmpty(fn(m), desc)
+		}
 		out = append(out, composer.MenuItem{
 			Name: e.Name, Aliases: e.Aliases, ArgHint: e.ArgHint,
-			Description: e.Description, Unavailable: e.Unavailable,
+			Description: desc, Unavailable: e.Unavailable,
 		})
 	}
 	return out
 }
+
+// commandDescs give a command a live description in the slash menu
+// ("" keeps the static one), e.g. /sandbox's state (CMD-40).
+var commandDescs = map[string]func(m *Model) string{}
 
 // env is the dialog environment.
 func (m *Model) env() dialogs.Env {

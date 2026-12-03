@@ -700,10 +700,10 @@
     "tests": "TestGoldenMCPList, TestMCPDetailShowsToolsAndRestarts, TestMCPEnableDisableFromDetail, TestMCPSubcommands, TestMCPGateClosed | internal/extensions/module/TestMCPToolThroughAgentLoop, TestMCPProjectServerApproval"
   },
   "CMD-40": {
-    "impl": "sandbox.status (internal/server/routes_shell.go, internal/application/sandbox.go SandboxStatus): backend, availability, dependencies with install hints (bwrap required, socat informational), errors and warnings, policy (auto_allow, excluded commands, domains, writable/protected/hidden paths), recently blocked hosts, per-session writable dirs and TMPDIR; runtime.capabilities sandbox {enabled, available, probed, missing}; shell.status for the shell backend",
-    "notes": "Daemon side of /sandbox done (Sandbox and Dependencies tabs have their data). Gap: the TUI /sandbox view and its live command description are not built (TUI work, after REL-1); the view is read-only (no daemon method changes sandbox settings at runtime).",
-    "status": "partial",
-    "tests": "internal/server: TestSandboxConfinesAutoAllowedShellCommands, TestSandboxDisabledAdvertisesDependencies, TestSandboxUnavailable, TestShellStatusSnapshotAndCapabilities"
+    "impl": "sandbox.status (internal/server/routes_shell.go, internal/application/sandbox.go SandboxStatus): backend, availability, dependencies with install hints (bwrap required, socat informational), errors and warnings, policy (auto_allow, excluded commands, domains, writable/protected/hidden paths), recently blocked hosts, per-session writable dirs and TMPDIR; runtime.capabilities sandbox {enabled, available, probed, missing}; shell.status for the shell backend; TUI (PART-C): internal/tui/app/cmd_sandbox.go: /sandbox opens CC's tabbed Sandbox pane over sandbox.status {session_id}: Mode, Dependencies (only with warnings), Overrides, Config; Dependencies alone when the sandbox has errors. Each setting is shown in CC's managed (read-only) form, 'Current setting: …', naming the sxh-daemon config key; Config uses CC's rows (Excluded commands, Reads denied, Writes allowed, Writes denied, Hosts allowed, Hosts denied) plus recently blocked hosts. The slash-menu description is live (app.go commandDescs): '✔ sandbox enabled (auto-allow), fallback allowed (⏎ to configure)', '◯ sandbox disabled …', '⚠ …' when it cannot start; fetched at attach and on open",
+    "notes": "Read-only by design (requirement: adapted): sxh-daemon reads sandbox settings at start and has no method to change them, so the tabs show CC's managed form instead of CC's selectable options.",
+    "status": "done",
+    "tests": "internal/server: TestSandboxConfinesAutoAllowedShellCommands, TestSandboxDisabledAdvertisesDependencies, TestSandboxUnavailable, TestShellStatusSnapshotAndCapabilities, internal/tui/app: TestSandboxCommand"
   },
   "CMD-41": {
     "impl": "session.add_dir / session.remove_dir / workspace.roots; session.cwd.set (internal/application/shell.go SessionSetCwd) | internal/tui/app/cmd_add_dir.go (/add-dir, /remove-dir); internal/tui/app/cmd_cd.go (/cd <path> over session.cwd.set: ~ expanded, relative paths left to the daemon, `Working directory: <cwd>` notice, errors shown); sxh --add-dir",
@@ -718,10 +718,10 @@
     "tests": "TestGoldenDoctor, TestDoctorReportsProblemsWithFixes, TestDoctorVersionMismatch, TestReleaseNotes, TestReleaseNotesEmbedTheRepositoryChangelog, TestFeedbackWritesALocalBundle"
   },
   "CMD-46": {
-    "impl": "internal/extensions/module/ops.go (commands.list, commands.render)",
-    "notes": "Backend for custom command files done. TUI side pending (TUI-2/TUI-4).",
-    "status": "partial",
-    "tests": "internal/extensions/module/TestCustomCommands"
+    "impl": "internal/extensions/module/ops.go (commands.list, commands.render); TUI: covered by EXT-07: commands.list in the slash menu with source, commands.render with arguments on submit (internal/tui/app/customcmds.go), /skills Commands tab",
+    "notes": "Done through EXT-07 (daemon and TUI).",
+    "status": "done",
+    "tests": "internal/extensions/module/TestCustomCommands, internal/tui/app: TestCustomCommands, TestGoldenSkillsCommands"
   },
   "CMD-47": {
     "impl": "internal/extensions/module/ops.go (commands.list / commands.render expose MCP prompts as mcp__<server>__<prompt>); internal/tui/app/customcmds.go (loadCustomCmds: kind mcp_prompt listed in the / menu labelled `(MCP)`, run through commands.render); /help Custom commands tab",
