@@ -83,6 +83,10 @@ type Snapshotter struct {
 	st        SnapshotStatus
 	running   chan struct{} // non-nil while a capture runs
 	lastCheck time.Time
+	// stop is closed by Close: a running capture is killed and no new
+	// one starts.
+	stop     chan struct{}
+	stopOnce sync.Once
 }
 
 // NewSnapshotter builds a snapshotter. Nothing runs until [Snapshotter.Start],
@@ -100,7 +104,7 @@ func NewSnapshotter(o SnapshotOptions) *Snapshotter {
 	if o.Home == "" {
 		o.Home = lookupEnv(o.Env, "HOME")
 	}
-	s := &Snapshotter{opts: o}
+	s := &Snapshotter{opts: o, stop: make(chan struct{})}
 	switch {
 	case o.Disabled:
 		s.st.State = StateDisabled
@@ -110,8 +114,41 @@ func NewSnapshotter(o SnapshotOptions) *Snapshotter {
 		s.file = filepath.Join(o.Dir, fmt.Sprintf("snapshot-%s-%d.sh", o.Shell.Kind, os.Getuid()))
 		s.st.State = StatePending
 		s.adopt()
+		// Capture directories of a daemon that was killed mid-capture.
+		if old, _ := filepath.Glob(filepath.Join(o.Dir, "capture-*")); len(old) > 0 {
+			for _, d := range old {
+				_ = os.RemoveAll(d)
+			}
+		}
 	}
 	return s
+}
+
+// Close kills a running capture (its whole process group) and waits for
+// it, at most for timeout; later calls of Start, Path and Refresh start
+// nothing. Call it when the daemon stops, so that no shell started for
+// the snapshot outlives it.
+func (s *Snapshotter) Close(timeout time.Duration) {
+	s.stopOnce.Do(func() { close(s.stop) })
+	s.mu.Lock()
+	done := s.running
+	s.mu.Unlock()
+	if done == nil {
+		return
+	}
+	select {
+	case <-done:
+	case <-time.After(timeout):
+	}
+}
+
+func (s *Snapshotter) stopped() bool {
+	select {
+	case <-s.stop:
+		return true
+	default:
+		return false
+	}
 }
 
 func lookupEnv(env []string, key string) string {
@@ -249,6 +286,9 @@ func (s *Snapshotter) Refresh(ctx context.Context) SnapshotStatus {
 	}
 	wait := s.running
 	s.mu.Unlock()
+	if wait == nil {
+		return s.Status() // closed
+	}
 	select {
 	case <-wait:
 	case <-ctx.Done():
@@ -293,7 +333,7 @@ func (s *Snapshotter) staleLocked() bool {
 
 // beginLocked starts a capture goroutine unless one runs.
 func (s *Snapshotter) beginLocked() {
-	if s.running != nil {
+	if s.running != nil || s.stopped() {
 		return
 	}
 	done := make(chan struct{})
@@ -397,6 +437,9 @@ func (s *Snapshotter) capture() (SnapshotStatus, error) {
 		} else {
 			firstErr = fmt.Errorf("%v; %s shell: %w", firstErr, mode, err)
 		}
+		if s.stopped() {
+			break
+		}
 	}
 	return SnapshotStatus{}, firstErr
 }
@@ -443,6 +486,11 @@ func (s *Snapshotter) runShell(mode string) (body string, env map[string]string,
 		_ = cmd.Process.Kill()
 		<-waited
 		return "", nil, fmt.Errorf("timed out after %s (an rc file hangs or waits for input)", s.opts.Timeout)
+	case <-s.stop:
+		_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+		_ = cmd.Process.Kill()
+		<-waited
+		return "", nil, errors.New("the daemon is stopping")
 	}
 	// Anything the rc files left running goes with the shell.
 	_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)

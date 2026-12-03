@@ -180,6 +180,9 @@ type Capabilities struct {
 	PermissionModes []string `json:"permission_modes"`
 	EffortLevels    []string `json:"effort_levels"`
 	Features        []string `json:"features"`
+	// Sandbox reports the command sandbox's availability and missing
+	// dependencies (nil from a daemon without one).
+	Sandbox *SandboxCapability `json:"sandbox,omitempty"`
 }
 
 // Has reports whether the daemon advertises a feature string.

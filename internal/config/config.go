@@ -75,6 +75,8 @@ type Config struct {
 	Monitors  Monitors  `json:"monitors"`
 	Schedules Schedules `json:"schedules"`
 	Goals     Goals     `json:"goals"`
+	// Sandbox confines the model's shell commands (config/sandbox.go).
+	Sandbox Sandbox `json:"sandbox"`
 }
 
 // Database configures the SQLite control-plane store.
@@ -270,6 +272,7 @@ func applyEnv(c *Config) {
 	envDur("SXH_SHELL_TIMEOUT", &c.Tools.ShellTimeout)
 	envInt("SXH_MAX_OUTPUT_BYTES", &c.Tools.MaxOutputBytes)
 	applyShellEnv(c)
+	applySandboxEnv(c)
 	envStr("SXH_DEFAULT_EFFECT", &c.Permissions.DefaultEffect)
 	envStr("SXH_ARTIFACTS_DIR", &c.Artifacts.Dir)
 	envStr("SXH_LOG_LEVEL", &c.Log.Level)
