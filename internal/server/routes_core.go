@@ -56,6 +56,10 @@ func coreRoutes(s *Server) []RouteSpec {
 				// Env is the launch environment (approver transport
 				// role; docs/protocol/shell.md).
 				Env map[string]string `json:"env"`
+				// Profile and Settings are the session's flag scope
+				// (approver transport role; docs/protocol/profiles.md).
+				Profile  string          `json:"profile"`
+				Settings json.RawMessage `json:"settings"`
 			}
 			if err := json.Unmarshal(params, &p); err != nil {
 				return nil, jsonrpc.InvalidParams(err.Error())
@@ -66,6 +70,16 @@ func coreRoutes(s *Server) []RouteSpec {
 			envCfg, err := app.LaunchEnvConfig(ctx, p.Env)
 			if err != nil {
 				return nil, appErr(err)
+			}
+			flagCfg, err := app.FlagScopeConfig(ctx, p.WorkspacePath, p.Profile, p.Settings)
+			if err != nil {
+				return nil, settingsErr(err)
+			}
+			for k, v := range flagCfg {
+				if envCfg == nil {
+					envCfg = map[string]string{}
+				}
+				envCfg[k] = v
 			}
 			sess, err := app.SessionCreateWith(ctx, application.CreateOptions{
 				Name: p.Name, WorkspacePath: p.WorkspacePath, IdempotencyKey: p.IdempotencyKey, Config: envCfg,

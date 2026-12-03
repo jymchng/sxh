@@ -18,6 +18,13 @@ type Scope string
 
 const (
 	ScopeManaged Scope = "managed"
+	// ScopeFlag is the settings a client gave for one session
+	// ("--settings"); ScopeProfile the session's active profile
+	// (profiles.go). Together they are Claude Code's flag scope: above the
+	// local file, below the managed policy. Neither is written by
+	// settings.update.
+	ScopeFlag    Scope = "flag"
+	ScopeProfile Scope = "profile"
 	ScopeLocal   Scope = "local"
 	ScopeProject Scope = "project"
 	ScopeUser    Scope = "user"
@@ -27,7 +34,7 @@ const (
 )
 
 // Precedence lists the file scopes, highest first.
-var Precedence = []Scope{ScopeManaged, ScopeLocal, ScopeProject, ScopeUser}
+var Precedence = []Scope{ScopeManaged, ScopeFlag, ScopeProfile, ScopeLocal, ScopeProject, ScopeUser}
 
 // ParseScope converts a protocol string into a file scope.
 func ParseScope(s string) (Scope, error) {
@@ -99,6 +106,8 @@ const (
 	KeyEnableAllMCP  = "enableAllProjectMcpServers"
 	KeyEnabledMCP    = "enabledMcpjsonServers"
 	KeyDisabledMCP   = "disabledMcpjsonServers"
+	KeyEffort        = "effortLevel"
+	KeyDefaultProf   = "defaultProfile"
 )
 
 var envNameRE = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
@@ -170,6 +179,16 @@ var keys = []*Key{
 			return nil
 		},
 		Description: "Model of sessions that have none set."},
+	{Name: KeyEffort, Type: TypeEnum, Enum: []string{"low", "medium", "high", "xhigh", "max"}, Status: StatusApplied,
+		Description: "Reasoning effort of sessions that have none set."},
+	{Name: KeyDefaultProf, Type: TypeString, Status: StatusApplied,
+		check: func(v any) error {
+			if !ValidProfileName(v.(string)) {
+				return fmt.Errorf("not a profile name (lowercase letters, digits, - and _, at most 64 characters)")
+			}
+			return nil
+		},
+		Description: "Profile of sessions that select none (user and managed scopes only)."},
 	{Name: KeyOutputStyle, Type: TypeString, Status: StatusApplied,
 		check: func(v any) error {
 			if s := v.(string); strings.TrimSpace(s) == "" || len(s) > 128 || strings.ContainsAny(s, "\n\r\t/") {

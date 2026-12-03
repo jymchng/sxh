@@ -48,17 +48,20 @@ type SettingsView struct {
 
 // SettingsSource returns the settings view of a workspace path. It is
 // called for every policy evaluation and must be fast (cached).
-type SettingsSource func(ctx context.Context, workspacePath string) SettingsView
+//
+// sessionID selects the session's flag scope (its active profile and the
+// settings its client gave); "" asks for the workspace's files only.
+type SettingsSource func(ctx context.Context, sessionID, workspacePath string) SettingsView
 
 // SetSettingsSource installs the settings layer (the settings module).
 // Call it before the daemon serves requests.
 func (s *Service) SetSettingsSource(f SettingsSource) { s.settings = f }
 
-func (s *Service) settingsFor(ctx context.Context, workspacePath string) SettingsView {
+func (s *Service) settingsFor(ctx context.Context, sessionID, workspacePath string) SettingsView {
 	if s.settings == nil || workspacePath == "" {
 		return SettingsView{}
 	}
-	return s.settings(ctx, workspacePath)
+	return s.settings(ctx, sessionID, workspacePath)
 }
 
 // modeDefaults returns the default mode of a workspace's sessions and
@@ -89,7 +92,7 @@ const maxLineageDepth = 16
 // is in plan mode itself: children spawned while planning inherit the
 // plan restrictions.
 func (s *Service) ModeOf(ctx context.Context, r sqlite.Runner, sess *session.Session) (Mode, string) {
-	view := s.settingsFor(ctx, sess.WorkspacePath)
+	view := s.settingsFor(ctx, sess.ID, sess.WorkspacePath)
 	m, src := s.modeOf(ctx, r, sess, view)
 	if m == ModeBypass && view.DisableBypass {
 		return ModeDefault, ModeSourceSettings
@@ -113,7 +116,7 @@ func (s *Service) modeOf(ctx context.Context, r sqlite.Runner, sess *session.Ses
 		if err != nil {
 			break
 		}
-		pm, _ := s.modeDefaults(s.settingsFor(ctx, parent.WorkspacePath))
+		pm, _ := s.modeDefaults(s.settingsFor(ctx, parent.ID, parent.WorkspacePath))
 		if raw := parent.Config[SessionConfigKey]; raw != "" {
 			if m, err := ParseMode(raw); err == nil {
 				pm = m
