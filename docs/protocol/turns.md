@@ -113,6 +113,14 @@ because its turn was cancelled or interrupted (the `output` is then the
 tool's cancellation text, such as `context canceled`): clients show the
 call as interrupted, not as failed.
 
+An `execute_shell` result also carries the fields of its result data that
+a client renders (`docs/protocol/shell.md`, "Client rendering of shell
+calls"), when the tool reported them: `cwd`, `cwd_reset`, `timed_out`,
+`timeout_ms`, `timeout_clamped`, `sandboxed`, `sandbox_blocked_hosts`,
+`sandbox_note`, `output_bytes`, `output_file`. They are part of the
+`shell_description` / `edit_hunks` era of the item and need no feature of
+their own: a client reads them when present.
+
 #### Edit hunks
 
 An `edit_file` result that applied, the result of a **denied** `edit_file`

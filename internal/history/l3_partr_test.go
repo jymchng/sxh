@@ -172,3 +172,51 @@ func TestL3EditHunksPreviewAndEstimates(t *testing.T) {
 		}
 	}
 }
+
+// The execute_shell result data a client renders (docs/protocol/shell.md,
+// "Client rendering of shell calls") is in the durable tool_result item:
+// a command that leaves the workspace roots reports cwd_reset and the
+// directory it was reset to, the timeout that applied, and whether it
+// ran in the sandbox.
+func TestL3ShellResultDataInItem(t *testing.T) {
+	e := setup(t, daemontest.Options{Configure: func(c *config.Config) {
+		c.Permissions.Rules = []config.RuleConfig{{Tools: []string{"execute_shell"}, Effect: "allow"}}
+	}})
+	e.d.Fake().SetSteps(
+		fake.ToolCallStep{CallID: "sh", Tool: "execute_shell", Args: json.RawMessage(`{"command":"cd / && echo hi","timeout":30000,"description":"Leave the workspace"}`)},
+		fake.TextStep{Chunks: []string{"ok"}},
+	)
+	e.run(t, "leave")
+	var c struct {
+		Output        string `json:"output"`
+		Cwd           string `json:"cwd"`
+		CwdReset      bool   `json:"cwd_reset"`
+		TimeoutMs     int64  `json:"timeout_ms"`
+		TimedOut      *bool  `json:"timed_out"`
+		Sandboxed     bool   `json:"sandboxed"`
+		SandboxNote   string `json:"sandbox_note"`
+		ExitCode      *int   `json:"exit_code"`
+		Interrupted   bool   `json:"interrupted"`
+		TimeoutCapped bool   `json:"timeout_clamped"`
+	}
+	found := false
+	for _, it := range e.items(t, false) {
+		if it.Type != "tool_result" {
+			continue
+		}
+		found = true
+		if err := json.Unmarshal(it.Content, &c); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if !found {
+		t.Fatal("no tool_result")
+	}
+	ws, _ := filepath.EvalSymlinks(e.ws)
+	if !c.CwdReset || (c.Cwd != e.ws && c.Cwd != ws) || c.TimeoutMs != 30000 || c.TimedOut == nil || *c.TimedOut || c.ExitCode == nil || *c.ExitCode != 0 || c.TimeoutCapped {
+		t.Fatalf("shell result data = %+v", c)
+	}
+	if c.Sandboxed && c.SandboxNote != "" {
+		t.Fatalf("sandboxed with a note: %+v", c)
+	}
+}

@@ -455,7 +455,20 @@ func toolResultItem(tr TurnRequest, callID, output string, res tools.Result, art
 	if edit, ok := res.Data["edit"]; ok && edit != nil {
 		content["edit"] = edit
 	}
+	for _, k := range shellResultKeys {
+		if v, ok := res.Data[k]; ok && v != nil {
+			content[k] = v
+		}
+	}
 	return conversation.New(tr.SessionID, tr.TurnID, conversation.ToolResult, mustJSON(content))
+}
+
+// shellResultKeys are the execute_shell result data a client renders
+// (docs/protocol/shell.md, "Client rendering of shell calls"): copied into
+// the tool_result item so every client, live or replaying, sees them.
+var shellResultKeys = []string{
+	"cwd", "cwd_reset", "timed_out", "timeout_ms", "timeout_clamped",
+	"sandboxed", "sandbox_blocked_hosts", "sandbox_note", "output_bytes", "output_file",
 }
 
 // ExitCode extracts a process exit code a tool reported in its Data.
