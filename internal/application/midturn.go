@@ -206,6 +206,9 @@ func (c cmdMidTurn) run(ctx context.Context, a *sessionActor) (any, error) {
 			reject = append(reject, msgFinishTurn{TurnID: q.ID, Status: turn.Cancelled, Err: "blocked: " + reason})
 			continue
 		}
+		if err := q.Transition(turn.Cancelled); err != nil {
+			continue
+		}
 		raw, _ := json.Marshal(map[string]any{"text": q.Input, "delivered": DeliveryMidTurn, "queued_turn_id": q.ID})
 		item, err := conversation.New(a.sessID, tr.ID, conversation.UserMessage, raw)
 		if err != nil {
@@ -222,9 +225,6 @@ func (c cmdMidTurn) run(ctx context.Context, a *sessionActor) (any, error) {
 			items = append(items, ci)
 			evs = append(evs, evm(event.MessageCreated, map[string]any{"item_id": ci.ID, "turn_id": tr.ID, "type": string(ci.Type)}))
 			msg.Blocks = append(msg.Blocks, providers.TextBlock{Text: dec.AdditionalContext})
-		}
-		if err := q.Transition(turn.Cancelled); err != nil {
-			continue
 		}
 		q.Error = ErrDeliveredMidTurn
 		q.Metadata["delivered_to"] = tr.ID

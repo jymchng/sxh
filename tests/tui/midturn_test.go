@@ -32,7 +32,7 @@ func TestQueuedMessageDeliveredAtToolRound(t *testing.T) {
 	submit(term, "midturn-queued-msg")
 	term.WaitFor(func(s harness.Screen) bool {
 		r := s.Row("midturn-queued-msg")
-		return r >= 0 && s.Row(queuedRowMark) == r+1
+		return r >= 0 && s.LastRow(queuedRowMark) == r+1 // the test name in the header path holds "Queued"
 	})
 	term.Checkpoint("queued")
 
@@ -40,7 +40,7 @@ func TestQueuedMessageDeliveredAtToolRound(t *testing.T) {
 	s := term.WaitFlat("Midturn-ack-marker: read at the tool round.")
 	s = waitIdle(term)
 	term.Checkpoint("delivered")
-	if s.Contains(queuedRowMark) {
+	if s.Contains(" Queued ·") {
 		t.Fatalf("the Queued row stayed after delivery:\n%s", s.Framed())
 	}
 	if s.ContainsFlat("Midturn-not-delivered-marker") || s.ContainsFlat("(fake) midturn-queued-msg") {
