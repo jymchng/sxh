@@ -212,7 +212,7 @@ func (p *Picker) body(env dialogs.Env, w int, compact bool) []string {
 	}
 	out = append(out, "")
 	if len(p.models) == 0 {
-		return append(out, "  "+kit.Dim(env, "sxhd reports no models"))
+		return append(out, "  "+kit.Dim(env, "sxh-daemon reports no models"))
 	}
 	nameW := 0
 	for i, m := range p.models {

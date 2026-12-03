@@ -1,4 +1,4 @@
-▄▀▀▀ ▀▄ ▄▀ █     sxh v0.1.0 · sxhd v0.1.0
+▄▀▀▀ ▀▄ ▄▀ █     sxh v0.1.0 · sxh-daemon v0.1.0
  ▀▀▄   █   █▀▀▄  gpt-6-luna · gateway
 ▀▀▀  ▄▀ ▀▄ ▀  ▀  ~/src/calc
 
@@ -21,7 +21,7 @@
   Unreleased
 
   Added
-  - The terminal client sxh-tui: sessions, model picker, settings and themes.
+  - The terminal client sxh: sessions, model picker, settings and themes.
   - `/doctor` checks the daemon connection.
 
   Fixed

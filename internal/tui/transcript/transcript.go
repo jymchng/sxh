@@ -30,12 +30,18 @@ import (
 )
 
 // Header is the welcome header, the first block of the transcript (design
-// M1): the logo in the accent colour, then "sxh v<Version> · sxhd
+// M1): the logo in the accent colour, then "sxh v<Version> · sxh-daemon
 // v<DaemonVersion>", "<Model> · <Provider>" and "<Cwd>". Cwd is already
 // home-relative; it is elided to fit. Lines whose values are all empty are
 // omitted. A zero Header renders no header block.
+//
+// Notice is an optional message shown under the header, separated by a
+// blank line (the first-run "no model provider is configured" text). Its
+// first line is drawn in the warning colour; lines are wrapped, and lines
+// that start with a space keep their indentation (examples).
 type Header struct {
 	Version, DaemonVersion, Model, Provider, Cwd string
+	Notice                                       string
 }
 
 // IsZero reports a header with no values.

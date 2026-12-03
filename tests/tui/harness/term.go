@@ -269,7 +269,7 @@ func ArtifactRoot() string {
 	if root, err := RepoRoot(); err == nil {
 		return filepath.Join(root, "tests", "tui", "artifacts")
 	}
-	return filepath.Join(os.TempDir(), "sxh-tui-artifacts")
+	return filepath.Join(os.TempDir(), "sxh-e2e-artifacts")
 }
 
 // artifactDir returns <root>/<backend>/<test>[/<label>], emptied of

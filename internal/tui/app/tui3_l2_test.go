@@ -9,7 +9,7 @@ import (
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
 )
 
-// KEY-02, PERM-08 (L2): in the real program, shift+tab asks sxhd and the
+// KEY-02, PERM-08 (L2): in the real program, shift+tab asks sxh-daemon and the
 // footer indicator changes in the frame after session.config_changed.
 func TestL2ShiftTabModeFooter(t *testing.T) {
 	x := startL2(t, 100, 30, func(l *daemonlink.FakeLink) {

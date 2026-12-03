@@ -17,7 +17,7 @@ import (
 // /plugin [validate <path>|enable <name>|disable <name>] and
 // /reload-plugins (CMD-38, EXT-14, EXT-16, EXT-17). Data and actions:
 // plugin.list, plugin.enable (with the reviewed digest), plugin.disable,
-// plugin.validate, extensions.reload (BE-D2). sxhd has no marketplace.
+// plugin.validate, extensions.reload (BE-D2). sxh-daemon has no marketplace.
 
 func init() {
 	commands.Register(&commands.Command{
@@ -41,7 +41,7 @@ func init() {
 			if m == nil {
 				return nil
 			}
-			// --force (Claude Code) is accepted: sxhd always rescans.
+			// --force (Claude Code) is accepted: sxh-daemon always rescans.
 			return m.reloadExtensions(func(r reloadResult) []string {
 				c := r.Counts
 				return []string{
@@ -84,7 +84,7 @@ func (m *Model) pluginCommand(args string) tea.Cmd {
 	if verb == "validate" {
 		path := rest
 		if !filepath.IsAbs(path) {
-			// sxhd wants an absolute path of its host: relative paths are
+			// sxh-daemon wants an absolute path of its host: relative paths are
 			// taken from the session's workspace.
 			path = filepath.Join(m.s.Info().WorkspacePath, path)
 		}

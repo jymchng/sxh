@@ -200,7 +200,7 @@ func TestStatusExpanded(t *testing.T) {
 		"Features:", "background shells", "aren't available on",
 		"Daemon:", "connected · /tmp/sxh.sock", "Attached as:", "approver")
 	scr := f.screen()
-	for _, gone := range []string{"Status:", "Tokens", "Turns", "Workspace:", "sxhd:", "Socket:", "Role:", "Client ID", "Connection:", "durable_events"} {
+	for _, gone := range []string{"Status:", "Tokens", "Turns", "Workspace:", "sxh-daemon:", "Socket:", "Role:", "Client ID", "Connection:", "durable_events"} {
 		if strings.Contains(scr, gone) {
 			t.Errorf("/status still shows %q:\n%s", gone, scr)
 		}

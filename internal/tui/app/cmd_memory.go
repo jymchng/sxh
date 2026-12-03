@@ -19,10 +19,10 @@ import (
 // /memory (CMD-35, MEM-11; the TUI viewer part of MEM-17). Data:
 // instructions.list, memory.list, memory.get and memory.delete (BE-D1,
 // docs/protocol/workspace.md and docs/protocol/memory.md). Files open in
-// $EDITOR only when they exist on this machine; sxhd may run elsewhere.
+// $EDITOR only when they exist on this machine; sxh-daemon may run elsewhere.
 
 // memoryDisabledNote is shown when memory.list answers -32005.
-const memoryDisabledNote = "Memory is disabled in sxhd (memory.disabled): there are no memory files to show."
+const memoryDisabledNote = "Memory is disabled in sxh-daemon (memory.disabled): there are no memory files to show."
 
 // execEditor suspends the TUI and runs the editor (a seam for tests).
 var execEditor = func(c *exec.Cmd, done func(err error) tea.Msg) tea.Cmd {
@@ -41,7 +41,7 @@ func init() {
 		Name:        "memory",
 		Description: "View and edit instruction and memory files",
 		Gate:        string(daemonlink.GateMemoryView),
-		Requires:    "needs sxhd instructions or memory support",
+		Requires:    "needs daemon instructions or memory support",
 		Run: func(h commands.Host, args string) tea.Cmd {
 			m := modelOf(h)
 			if m == nil {
@@ -110,7 +110,7 @@ func (m *Model) loadMemory(done func(m *Model, data memdlg.Data) tea.Cmd) tea.Cm
 				data.Instructions = &in
 			}
 		} else {
-			data.InstructionsNote = "Listing instruction files needs sxhd support (instructions)."
+			data.InstructionsNote = "Listing instruction files needs daemon support (instructions)."
 		}
 		if mem {
 			var l memdlg.List
@@ -123,7 +123,7 @@ func (m *Model) loadMemory(done func(m *Model, data memdlg.Data) tea.Cmd) tea.Cm
 				data.Memory = &l
 			}
 		} else {
-			data.MemoryNote = "Listing memory files needs sxhd support (memory)."
+			data.MemoryNote = "Listing memory files needs daemon support (memory)."
 		}
 		if data.Instructions != nil {
 			for _, f := range data.Instructions.Files {
@@ -219,13 +219,13 @@ func memoryEditorCmd(path string) *exec.Cmd {
 }
 
 // editFile opens a file of this machine in the editor and reads the lists
-// again when the editor exits. A path that is not here is on the sxhd
+// again when the editor exits. A path that is not here is on the sxh-daemon
 // host: that is said instead.
 func (m *Model) editFile(path string) tea.Cmd {
 	d := m.memoryDialog()
 	if !statLocal(path) {
 		if d != nil {
-			d.Flash(term.HomeRel(path, m.o.Term.Home)+" is not on this machine: it lives on the sxhd host", theme.Warning)
+			d.Flash(term.HomeRel(path, m.o.Term.Home)+" is not on this machine: it lives on the sxh-daemon host", theme.Warning)
 		}
 		return nil
 	}

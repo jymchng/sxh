@@ -13,7 +13,7 @@
     ~/.config/sxh/hooks/check.sh
 
   Hooks are read-only here. To change or remove this hook,
-  edit the sxhd configuration (hooks.PreToolUse).
+  edit the sxh-daemon configuration (hooks.PreToolUse).
 
   ❯ 1. Back to the hook list
 

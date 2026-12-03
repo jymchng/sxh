@@ -15,7 +15,7 @@ import (
 	"github.com/sxh-io/sxh/pkg/client"
 )
 
-// TUI-5 against a real sxhd (daemontest, BE-E1): /tasks with live output
+// TUI-5 against a real sxh-daemon (daemontest, BE-E1): /tasks with live output
 // and stop, Ctrl+B promotion, and /loop.
 
 func startTUI5Live(t *testing.T) *live {
@@ -29,7 +29,7 @@ func startTUI5Live(t *testing.T) *live {
 	l.open(filepath.Join(l.d.Dir, "ws"))
 	for _, g := range []daemonlink.Gate{daemonlink.GateProcesses, daemonlink.GateProcessLogs, daemonlink.GateToolBackground, daemonlink.GateSchedules, daemonlink.GateGoals} {
 		if !l.m.o.Caps.Gate(g) {
-			t.Fatalf("sxhd does not advertise %s", g)
+			t.Fatalf("sxh-daemon does not advertise %s", g)
 		}
 	}
 	return l
@@ -138,7 +138,7 @@ func TestLiveTUI5Loop(t *testing.T) {
 	l.waitText("No goal is set")
 }
 
-// TestLiveTUI5Hub: the hub against sxhd. Another client's session waits
+// TestLiveTUI5Hub: the hub against sxh-daemon. Another client's session waits
 // for an approval; the hub lists it under "Needs you" (session.list +
 // permission.list, polled), the peek approves it (TUI-3's decideEx:
 // attach as approver), a reply starts a turn there (attach as
@@ -241,7 +241,7 @@ func TestLiveTUI5Hub(t *testing.T) {
 	}
 }
 
-// TestLiveTUI5Goal: /goal against sxhd (BE-E1). The goal turn and the
+// TestLiveTUI5Goal: /goal against sxh-daemon (BE-E1). The goal turn and the
 // evaluator report real usage; the transcript line and the /goal panel
 // show the daemon's turns and the summed tokens (800+150 turn + 40+9
 // evaluator = 999), as in cc capture 23.
@@ -273,7 +273,7 @@ func TestLiveTUI5Goal(t *testing.T) {
 	}
 }
 
-// TestLiveTUI5Subagents: subagents and messaging against sxhd (BE-E2).
+// TestLiveTUI5Subagents: subagents and messaging against sxh-daemon (BE-E2).
 // The model starts a background agent with the task tool: the spawn
 // block, the mirror and the finished notice come from subagent.* events;
 // /agents lists it from session.tree; the child view shows its own
@@ -284,7 +284,7 @@ func TestLiveTUI5Subagents(t *testing.T) {
 	for _, g := range []daemonlink.Gate{daemonlink.GateSubAgents, daemonlink.GateSessionTree, daemonlink.GateAgentCancel,
 		daemonlink.GateMessaging, daemonlink.GatePeers, daemonlink.GateOverview, daemonlink.GateAgentDefinitions} {
 		if !l.m.o.Caps.Gate(g) {
-			t.Fatalf("sxhd does not advertise %s", g)
+			t.Fatalf("sxh-daemon does not advertise %s", g)
 		}
 	}
 	args, _ := json.Marshal(map[string]any{"description": "Inspect long file", "prompt": "BGCHILD inspect long.txt", "run_in_background": true})

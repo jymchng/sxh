@@ -15,7 +15,7 @@ import (
 	"github.com/sxh-io/sxh/internal/tui/state"
 )
 
-// The TUI-4 gates against a real in-process sxhd: sxhd's feature strings
+// The TUI-4 gates against a real in-process sxh-daemon: sxh-daemon's feature strings
 // differ from several gate names (context_accounting, session_rewind,
 // session_fork, session_export, tool_output_stream, custom_commands,
 // effort for per-turn effort), so each gate must open on what the daemon
@@ -71,10 +71,10 @@ var tui4Commands = []string{
 	"statusline", "theme", "usage",
 }
 
-// Every TUI-4 gate whose method sxhd serves reports open, both on the
+// Every TUI-4 gate whose method sxh-daemon serves reports open, both on the
 // full capabilities and on the advertised feature strings alone (a
 // daemon may advertise a feature before listing its methods; the alias
-// table is what maps sxhd's names to the gates).
+// table is what maps sxh-daemon's names to the gates).
 func TestDaemonOpensEveryTUI4Gate(t *testing.T) {
 	f := newDaemonFixture(t, nil, nil)
 	featuresOnly := daemonlink.CapabilitiesFrom(f.caps.Version, nil, f.caps.FeatureList())
@@ -90,25 +90,25 @@ func TestDaemonOpensEveryTUI4Gate(t *testing.T) {
 			served = served || f.caps.HasMethod(m)
 		}
 		if !served {
-			t.Errorf("sxhd does not serve %v for gate %s: the table or the daemon changed", tui4Gates[g], g)
+			t.Errorf("sxh-daemon does not serve %v for gate %s: the table or the daemon changed", tui4Gates[g], g)
 			continue
 		}
 		if !f.caps.Gate(g) {
-			t.Errorf("gate %s is closed against sxhd although it serves %v", g, tui4Gates[g])
+			t.Errorf("gate %s is closed against sxh-daemon although it serves %v", g, tui4Gates[g])
 		}
-		// Gates that open only on a method (no sxhd feature names them).
+		// Gates that open only on a method (no sxh-daemon feature names them).
 		switch g {
 		case daemonlink.GateRename, daemonlink.GateSessionList, daemonlink.GateRuntimeUsage:
 			continue
 		}
 		if !featuresOnly.Gate(g) {
-			t.Errorf("gate %s does not open on sxhd's feature strings %v", g, f.caps.FeatureList())
+			t.Errorf("gate %s does not open on sxh-daemon's feature strings %v", g, f.caps.FeatureList())
 		}
 	}
 }
 
-// Every TUI-4 command is available against a real sxhd (no dimmed entry
-// in the slash menu, no "needs sxhd … support" reason).
+// Every TUI-4 command is available against a real sxh-daemon (no dimmed entry
+// in the slash menu, no "needs daemon … support" reason).
 func TestDaemonTUI4CommandsAreAvailable(t *testing.T) {
 	f := newDaemonFixture(t, nil, nil)
 	gate := func(s string) bool { return f.caps.Gate(daemonlink.Gate(s)) }
@@ -122,12 +122,12 @@ func TestDaemonTUI4CommandsAreAvailable(t *testing.T) {
 			t.Errorf("/%s is still a planned placeholder", name)
 		}
 		if why := commands.Availability(c, gate); why != "" {
-			t.Errorf("/%s unavailable against sxhd: %s", name, why)
+			t.Errorf("/%s unavailable against sxh-daemon: %s", name, why)
 		}
 	}
 }
 
-// ultrathink reaches sxhd as turn.submit{effort: "xhigh"}: the daemon
+// ultrathink reaches sxh-daemon as turn.submit{effort: "xhigh"}: the daemon
 // stores the per-turn effort as turn metadata (docs/protocol/models.md).
 // The session's model must take effort (model.list supports_effort).
 func TestDaemonUltrathinkSubmitsXHighEffort(t *testing.T) {
@@ -170,7 +170,7 @@ func TestDaemonUltrathinkSubmitsXHighEffort(t *testing.T) {
 }
 
 // model-at-launch: before any turn, the header and the footer name the
-// model sxhd reports for the session (model.list's session entry), even
+// model sxh-daemon reports for the session (model.list's session entry), even
 // though session.get has no config.model for a session on the default.
 func TestDaemonModelShownAtAttach(t *testing.T) {
 	f := newDaemonFixture(t, nil, nil)
@@ -182,7 +182,7 @@ func TestDaemonModelShownAtAttach(t *testing.T) {
 	}
 	f.rpc("model.list", nil, &l)
 	if l.Session == nil || l.Session.Model == "" {
-		t.Fatalf("sxhd reports no session model: %+v", l)
+		t.Fatalf("sxh-daemon reports no session model: %+v", l)
 	}
 	if got := f.m.s.Info().Config["model"]; got != "" {
 		t.Logf("session config names the model %q already", got)
@@ -199,7 +199,7 @@ func TestDaemonModelShownAtAttach(t *testing.T) {
 	}
 }
 
-// Against sxhd's default fake model, which takes no effort, ultrathink
+// Against sxh-daemon's default fake model, which takes no effort, ultrathink
 // sends no per-turn effort and the word is not coloured.
 func TestDaemonUltrathinkNeedsAnEffortModel(t *testing.T) {
 	f := newDaemonFixture(t, nil, nil)
@@ -221,8 +221,8 @@ func TestDaemonUltrathinkNeedsAnEffortModel(t *testing.T) {
 	}
 }
 
-// /status against sxhd: Claude Code's rows, the setting sources from
-// settings.get, and no Features row for what sxhd serves.
+// /status against sxh-daemon: Claude Code's rows, the setting sources from
+// settings.get, and no Features row for what sxh-daemon serves.
 func TestDaemonStatus(t *testing.T) {
 	f := newDaemonFixture(t, nil, nil)
 	f.send(tea.WindowSizeMsg{Width: 140, Height: 60})
@@ -235,6 +235,6 @@ func TestDaemonStatus(t *testing.T) {
 		}
 	}
 	if s := f.m.unavailableFeatures(); s != "" {
-		t.Errorf("sxhd lacks features in the Status tab: %s", s)
+		t.Errorf("sxh-daemon lacks features in the Status tab: %s", s)
 	}
 }

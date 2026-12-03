@@ -26,12 +26,24 @@ type childViewState struct {
 	childID, parentID, parentTitle, desc, typ string
 }
 
-// childSlot holds the child view state (feature[T]; nil: not a child).
-type childSlot struct{ cv *childViewState }
+// childSlot holds the child view state (feature[T]; nil: not a child)
+// and the poll of the root's tree that keeps the panel fresh while a
+// child is viewed (the root's mirror is parked and not streamed).
+type childSlot struct {
+	cv      *childViewState
+	pollAt  time.Time // next root tree poll (zero: due now)
+	polling bool
+}
+
+// treePollEvery is the root tree refresh cadence while a child is viewed.
+const treePollEvery = time.Second
 
 func childView(m *Model) *childViewState { return feature[childSlot](m, "tui5.child").cv }
 
-func setChildView(m *Model, cv *childViewState) { feature[childSlot](m, "tui5.child").cv = cv }
+func setChildView(m *Model, cv *childViewState) {
+	slot := feature[childSlot](m, "tui5.child")
+	slot.cv, slot.pollAt = cv, time.Time{}
+}
 
 func init() {
 	commands.Register(&commands.Command{
@@ -43,7 +55,7 @@ func init() {
 		Name: "subtask", ArgHint: "<task>", Description: "Start a background subagent with a task",
 		Planned: true,
 		// BE-E2 starts subagents only from the task tool.
-		Requires: "needs an sxhd method to start subagents",
+		Requires: "needs an sxh-daemon method to start subagents",
 	})
 	RegisterMsgHandler(func(msg tea.Msg) MsgHandler {
 		switch msg.(type) {
@@ -58,14 +70,33 @@ func init() {
 			return m.viewChild(r.ChildID)
 		}
 	})
+	RegisterDeadlineHook(func(m *Model) time.Time {
+		slot := feature[childSlot](m, "tui5.child")
+		if slot.cv == nil || slot.polling || !m.gate(string(daemonlink.GateSessionTree)) {
+			return time.Time{}
+		}
+		return slot.pollAt
+	})
+	RegisterFrameHook(func(m *Model) tea.Cmd {
+		slot := feature[childSlot](m, "tui5.child")
+		if slot.cv == nil || slot.polling || m.now.Before(slot.pollAt) {
+			return nil
+		}
+		return m.pollRootTree()
+	})
 	RegisterLiveSection(LiveSection{Name: "child-view", Priority: 50, Render: func(m *Model, w int, o LiveOpts) []string {
 		cv := childView(m)
 		if cv == nil {
 			return nil
 		}
 		g := m.g
-		// The hint stays visible; the description and parent shrink.
+		// The hint stays visible; the description and parent shrink. Esc
+		// stops a running child (as in the main view) and returns from an
+		// idle one; the panel (↓, main, Enter) returns at any time.
 		tail := " " + g.Sep + " esc to return"
+		if m.s.ActiveTurn() != nil {
+			tail = " " + g.Sep + " esc to stop"
+		}
 		txt := g.Message + " Viewing " + cv.typ
 		if cv.desc != "" {
 			txt += " " + g.Sep + " " + cv.desc
@@ -143,7 +174,13 @@ func (m *Model) openAgents() tea.Cmd {
 }
 
 // viewChild shows a child's transcript (AGENT-07); Esc returns.
-func (m *Model) viewChild(childID string) tea.Cmd {
+func (m *Model) viewChild(childID string) tea.Cmd { return m.openChild(childID, false) }
+
+// viewChildFocused shows a child from the agent panel: the focus stays in
+// the panel, on the child's row (AGENT-07).
+func (m *Model) viewChildFocused(childID string) tea.Cmd { return m.openChild(childID, true) }
+
+func (m *Model) openChild(childID string, keepFocus bool) tea.Cmd {
 	if cv := childView(m); cv != nil && cv.childID == childID {
 		return nil
 	}
@@ -151,27 +188,72 @@ func (m *Model) viewChild(childID string) tea.Cmd {
 	if prev := childView(m); prev != nil {
 		cv.parentID, cv.parentTitle = prev.parentID, prev.parentTitle
 	}
-	if c := m.s.Agents().Get(childID); c != nil {
+	// From a child's view the sibling is in the root's mirror.
+	if ps := m.panelSession(); ps.Agents().Get(childID) != nil {
+		c := ps.Agents().Get(childID)
 		cv.desc, cv.typ = c.Label(), c.TypeName()
-		m.s.MarkChildRead(childID)
+		ps.MarkChildRead(childID)
 	}
 	return m.switchTo(childID, func(m *Model) tea.Cmd {
 		setChildView(m, cv)
 		m.dlg.Push(&childMarker{m: m})
 		m.comp.SetPlaceholder("Message @" + cv.typ + "…")
-		return nil
+		if keepFocus {
+			m.refocusPanel(childID)
+		}
+		return m.pollRootTree()
 	})
 }
 
 // returnToParent leaves a child's view.
-func (m *Model) returnToParent() tea.Cmd {
+func (m *Model) returnToParent() tea.Cmd { return m.leaveChild(false) }
+
+// returnToParentFocused is Enter on `main` in the agent panel: the focus
+// stays in the panel, on `main`.
+func (m *Model) returnToParentFocused() tea.Cmd { return m.leaveChild(true) }
+
+func (m *Model) leaveChild(keepFocus bool) tea.Cmd {
 	cv := childView(m)
 	if cv == nil {
 		return nil
 	}
 	return m.switchTo(cv.parentID, func(m *Model) tea.Cmd {
 		setChildView(m, nil)
+		if keepFocus {
+			m.refocusPanel("")
+		}
 		return refreshTree(m)
+	})
+}
+
+// pollRootTree reads the root's session.tree into its parked mirror while
+// a child is viewed, so the panel shows its siblings' live state (no
+// attachment needed: agents.md §3). The deadline and frame hooks below
+// repeat it every treePollEvery.
+func (m *Model) pollRootTree() tea.Cmd {
+	cv := childView(m)
+	slot := feature[childSlot](m, "tui5.child")
+	if cv == nil || slot.polling || !m.gate(string(daemonlink.GateSessionTree)) {
+		return nil
+	}
+	slot.polling = true
+	link, ctx, root := m.o.Link, m.ctx, cv.parentID
+	return async(func() func(*Model) tea.Cmd {
+		var r struct {
+			Root state.TreeNode `json:"root"`
+		}
+		err := callInto(link, ctx, "session.tree", map[string]any{"session_id": root}, &r)
+		return func(m *Model) tea.Cmd {
+			slot := feature[childSlot](m, "tui5.child")
+			slot.polling = false
+			slot.pollAt = m.now.Add(treePollEvery)
+			if cv := childView(m); err == nil && cv != nil && cv.parentID == root {
+				if p := hubUI(m).parked[root]; p != nil {
+					p.s.SeedTree(r.Root)
+				}
+			}
+			return m.arm()
+		}
 	})
 }
 
@@ -192,10 +274,11 @@ func (d *childMarker) Sync(env dialogs.Env, ch state.Change) tea.Cmd { return ni
 func (d *childMarker) View(env dialogs.Env, w, h int) []string       { return nil }
 func (d *childMarker) Height(env dialogs.Env, w int) int             { return 0 }
 
-// Escape returns to the parent when the composer is empty (AGENT-08);
-// otherwise Esc does what it does in any conversation.
+// Escape returns to the parent when the composer is empty and the child
+// is idle (AGENT-08, an sxh addition); otherwise Esc does what it does in
+// any conversation (it interrupts a running child, cc `esc to stop`).
 func (d *childMarker) Escape() (bool, tea.Cmd) {
-	if !d.m.comp.Empty() {
+	if !d.m.comp.Empty() || d.m.s.ActiveTurn() != nil {
 		return false, nil
 	}
 	return true, d.m.returnToParent()

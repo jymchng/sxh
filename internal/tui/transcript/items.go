@@ -348,7 +348,7 @@ func renderHeader(h Header, c RenderCtx) []string {
 	}
 	dver := ""
 	if h.DaemonVersion != "" {
-		dver = "sxhd v" + strings.TrimPrefix(term.Sanitize(h.DaemonVersion, term.Inline), "v")
+		dver = "sxh-daemon v" + strings.TrimPrefix(term.Sanitize(h.DaemonVersion, term.Inline), "v")
 	}
 	if l := join(ver, dver); l != "" {
 		texts = append(texts, sline{tokSpan(th, theme.TextStrong, l)})
@@ -373,7 +373,7 @@ func renderHeader(h Header, c RenderCtx) []string {
 	if useLogo {
 		n = max(n, len(g.Logo))
 	}
-	if n == 0 {
+	if n == 0 && h.Notice == "" {
 		return nil
 	}
 	out := make([]sline, n)
@@ -390,6 +390,33 @@ func renderHeader(h Header, c RenderCtx) []string {
 			l = append(l, truncSpans(texts[i], tw, g.Ellipsis)...)
 		}
 		out[i] = trimRightSpaces(l)
+	}
+	return append(fitLines(out, c.W), headerNotice(h.Notice, len(out) > 0, c)...)
+}
+
+// headerNotice renders Header.Notice: wrapped lines under a blank line.
+func headerNotice(notice string, sep bool, c RenderCtx) []string {
+	if notice == "" {
+		return nil
+	}
+	th := c.O.Theme
+	var out []sline
+	if sep {
+		out = append(out, sline{})
+	}
+	for i, raw := range strings.Split(term.Sanitize(notice, term.Prose), "\n") {
+		tok := theme.Text
+		if i == 0 {
+			tok = theme.Warning
+		}
+		if raw == "" {
+			out = append(out, sline{})
+			continue
+		}
+		indent := raw[:len(raw)-len(strings.TrimLeft(raw, " "))]
+		for _, l := range term.WrapIndent(strings.TrimLeft(raw, " "), c.W, indent, indent) {
+			out = append(out, sline{tokSpan(th, tok, l)})
+		}
 	}
 	return fitLines(out, c.W)
 }

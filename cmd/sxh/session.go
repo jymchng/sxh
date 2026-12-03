@@ -1,0 +1,357 @@
+package main
+
+import (
+	"bufio"
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/sxh-io/sxh/internal/tui/anim"
+	"github.com/sxh-io/sxh/internal/tui/daemonlink"
+	"github.com/sxh-io/sxh/internal/tui/state"
+	"github.com/sxh-io/sxh/internal/tui/term"
+)
+
+// selection is the session the user asked for on the command line.
+type selection struct {
+	cont      bool   // -c: latest non-archived session of the workspace
+	resume    bool   // -r given
+	id        string // -r <id>
+	name      string // -n: name for a new session
+	workspace string
+	fork      bool // --fork-session: open a fork of the -c/-r session
+	// worktree (-w [name]): a new session in a new git worktree of the
+	// workspace's repository (session.create_worktree, LAUNCH-11).
+	worktree     bool
+	worktreeName string
+	// picker runs the full-screen session picker (a TTY is needed); nil
+	// falls back to the numbered picker on in/out. It returns "" when the
+	// user cancelled.
+	picker func(query string) (string, error)
+	// gate reports daemon feature gates (--fork-session needs "fork").
+	gate func(daemonlink.Gate) bool
+}
+
+// errCancelled ends the launch without a session (the picker was left).
+var errCancelled = errors.New("no session chosen")
+
+// selectSession resolves the session id: a new one by default, -c the
+// latest session for the workspace, -r <id> that session, -r alone a
+// numbered picker on stdin/stderr. It returns an exit code with errors.
+func selectSession(ctx context.Context, link daemonlink.Link, sel selection, in io.Reader, out io.Writer) (string, int, error) {
+	if sel.worktree {
+		if sel.cont || sel.resume || sel.fork {
+			return "", exitError, errors.New("-w starts a new session: it cannot be combined with -c, -r or --fork-session")
+		}
+		return worktreeSession(ctx, link, sel)
+	}
+	id, code, err := chooseSession(ctx, link, sel, in, out)
+	if err != nil || !sel.fork {
+		return id, code, err
+	}
+	if !sel.cont && !sel.resume {
+		fmt.Fprintln(out, "sxh: warning: --fork-session needs -c or -r; starting a new session")
+		return id, code, nil
+	}
+	return forkSession(ctx, link, sel, id)
+}
+
+// worktreeSession creates a session in a new linked git worktree of the
+// workspace's repository (-w [name], LAUNCH-11). sxh-daemon names the worktree
+// when no name is given; the session takes -n, else the worktree name.
+func worktreeSession(ctx context.Context, link daemonlink.Link, sel selection) (string, int, error) {
+	if sel.gate != nil && !sel.gate(daemonlink.GateWorktreeSessions) {
+		return "", exitError, fmt.Errorf("-w needs daemon worktree support (session.create_worktree)")
+	}
+	name := firstNonEmpty(sel.name, sel.worktreeName, "worktree")
+	params := map[string]any{
+		"name": name, "workspace_path": sel.workspace,
+		"idempotency_key": "tui-wt-" + strconv.FormatInt(time.Now().UnixNano(), 36),
+	}
+	if sel.worktreeName != "" {
+		params["worktree"] = map[string]any{"name": sel.worktreeName}
+	}
+	var r struct {
+		ID       string `json:"id"`
+		Worktree struct {
+			Path   string `json:"path"`
+			Branch string `json:"branch"`
+		} `json:"worktree"`
+	}
+	if err := link.Call(ctx, "session.create_worktree", params, &r); err != nil {
+		return "", exitError, fmt.Errorf("create worktree session: %w", err)
+	}
+	if r.ID == "" {
+		return "", exitError, errors.New("create worktree session: sxh-daemon returned no session")
+	}
+	return r.ID, exitOK, nil
+}
+
+// forkSession opens a fork of id (--fork-session, LAUNCH-04).
+func forkSession(ctx context.Context, link daemonlink.Link, sel selection, id string) (string, int, error) {
+	if sel.gate != nil && !sel.gate(daemonlink.GateFork) {
+		return "", exitError, fmt.Errorf("--fork-session needs daemon fork support (session.fork)")
+	}
+	var forked state.SessionInfo
+	params := map[string]any{"session_id": id}
+	if sel.name != "" {
+		params["name"] = sel.name
+	}
+	if err := link.Call(ctx, "session.fork", params, &forked); err != nil {
+		return "", exitError, fmt.Errorf("fork session %s: %w", id, err)
+	}
+	if forked.ID == "" {
+		return "", exitError, fmt.Errorf("fork session %s: sxh-daemon returned no session", id)
+	}
+	return forked.ID, exitOK, nil
+}
+
+func chooseSession(ctx context.Context, link daemonlink.Link, sel selection, in io.Reader, out io.Writer) (string, int, error) {
+	switch {
+	case sel.resume && sel.id != "":
+		s, err := findSession(ctx, link, sel.id)
+		var amb *ambiguousError
+		if errors.As(err, &amb) && sel.picker != nil {
+			// Several matches: the picker, filtered by the name.
+			return picked(sel.picker(sel.id))
+		}
+		if err != nil {
+			return "", exitNotFound, err
+		}
+		return s.ID, exitOK, nil
+	case sel.resume && sel.picker != nil:
+		return picked(sel.picker(""))
+	case sel.resume:
+		list, err := workspaceSessions(ctx, link, sel.workspace)
+		if err != nil {
+			return "", exitError, err
+		}
+		if len(list) == 0 {
+			return "", exitNotFound, fmt.Errorf("no sessions for %s", sel.workspace)
+		}
+		s, err := pick(list, in, out)
+		if err != nil {
+			return "", exitError, err
+		}
+		return s.ID, exitOK, nil
+	case sel.cont:
+		list, err := workspaceSessions(ctx, link, sel.workspace)
+		if err != nil {
+			return "", exitError, err
+		}
+		if len(list) == 0 {
+			return "", exitNotFound, fmt.Errorf("no session to continue in %s (start one with sxh)", sel.workspace)
+		}
+		return list[0].ID, exitOK, nil
+	}
+	s, err := link.CreateSession(ctx, sel.name, sel.workspace, "tui-new-"+strconv.FormatInt(time.Now().UnixNano(), 36))
+	if err != nil {
+		return "", exitError, fmt.Errorf("create session: %w", err)
+	}
+	return s.ID, exitOK, nil
+}
+
+// findSession accepts a full id or a unique prefix.
+func findSession(ctx context.Context, link daemonlink.Link, id string) (state.SessionInfo, error) {
+	if s, err := link.Session(ctx, id); err == nil {
+		return s, nil
+	}
+	all, err := link.Sessions(ctx, daemonlink.SessionFilter{Limit: 1000})
+	if err != nil {
+		return state.SessionInfo{}, err
+	}
+	var hits []state.SessionInfo
+	for _, s := range all {
+		if strings.HasPrefix(s.ID, id) || s.Name == id {
+			hits = append(hits, s)
+		}
+	}
+	switch len(hits) {
+	case 1:
+		return hits[0], nil
+	case 0:
+		return state.SessionInfo{}, fmt.Errorf("session %s not found", id)
+	}
+	return state.SessionInfo{}, &ambiguousError{id: id, n: len(hits)}
+}
+
+// ambiguousError is a -r value matching several sessions.
+type ambiguousError struct {
+	id string
+	n  int
+}
+
+func (e *ambiguousError) Error() string {
+	return fmt.Sprintf("session %s is ambiguous (%d matches)", e.id, e.n)
+}
+
+// picked maps a picker result to selectSession's results.
+func picked(id string, err error) (string, int, error) {
+	switch {
+	case err != nil:
+		return "", exitError, err
+	case id == "":
+		return "", exitOK, errCancelled
+	}
+	return id, exitOK, nil
+}
+
+// workspaceSessions lists non-archived sessions of the workspace, newest
+// first.
+func workspaceSessions(ctx context.Context, link daemonlink.Link, ws string) ([]state.SessionInfo, error) {
+	all, err := link.Sessions(ctx, daemonlink.SessionFilter{Limit: 1000})
+	if err != nil {
+		return nil, err
+	}
+	clean := filepath.Clean(ws)
+	var out []state.SessionInfo
+	for _, s := range all {
+		if strings.EqualFold(s.Status, "ARCHIVED") || filepath.Clean(s.WorkspacePath) != clean {
+			continue
+		}
+		out = append(out, s)
+	}
+	sort.SliceStable(out, func(i, j int) bool { return out[i].UpdatedAt.After(out[j].UpdatedAt) })
+	return out, nil
+}
+
+// pick is the simple numbered picker for `-r` without an id.
+func pick(list []state.SessionInfo, in io.Reader, out io.Writer) (state.SessionInfo, error) {
+	const maxShown = 20
+	fmt.Fprintln(out, "Resume a session:")
+	n := min(len(list), maxShown)
+	for i := 0; i < n; i++ {
+		s := list[i]
+		name := term.Sanitize(s.Name, term.Inline)
+		if name == "" {
+			name = "(unnamed)"
+		}
+		fmt.Fprintf(out, "  %2d. %-24s %s · %s · %s\n", i+1, term.Truncate(name, 24), s.ID,
+			strings.ToLower(s.Status), anim.FormatClock(s.UpdatedAt.Local(), false))
+	}
+	if len(list) > n {
+		fmt.Fprintf(out, "  … %d older sessions (use sxh --resume <id>)\n", len(list)-n)
+	}
+	fmt.Fprintf(out, "Number (1-%d, Enter for 1): ", n)
+	line, err := bufio.NewReader(in).ReadString('\n')
+	if err != nil && line == "" {
+		return state.SessionInfo{}, fmt.Errorf("no session chosen")
+	}
+	line = strings.TrimSpace(line)
+	if line == "" {
+		return list[0], nil
+	}
+	k, err := strconv.Atoi(line)
+	if err != nil || k < 1 || k > n {
+		return state.SessionInfo{}, fmt.Errorf("invalid choice %q", line)
+	}
+	return list[k-1], nil
+}
+
+// applySessionFlags applies --model, --permission-mode,
+// --dangerously-skip-permissions and -n to the selected session, before the
+// caller attaches for the run (so the snapshot shows them). A model the
+// daemon refuses is a warning; a permission mode it refuses is an error
+// (exit code returned, 0 = go on): the user asked for that mode
+// explicitly, and running in another one would mislead them.
+func applySessionFlags(ctx context.Context, link daemonlink.Link, caps daemonlink.Capabilities, sid string, o *options) int {
+	changes := map[string]any{}
+	if o.model != "" {
+		changes["model"] = o.model
+	}
+	if o.effort != "" {
+		changes["effort"] = o.effort
+	}
+	mode := o.permMode
+	if mode == "" && o.skipPerms {
+		mode = "bypassPermissions"
+	}
+	if mode != "" {
+		changes["permission_mode"] = mode
+	}
+	if len(changes) > 0 {
+		var err error
+		switch {
+		case !caps.Gate(daemonlink.GateSessionConfigure):
+			err = errors.New("needs daemon support (session.configure)")
+		default:
+			// session.configure needs a controller attachment; the caller's
+			// own attach later replaces this one.
+			if _, err = link.Attach(ctx, sid, daemonlink.RoleController); err == nil {
+				_, err = link.Configure(ctx, sid, changes)
+			}
+		}
+		if err != nil {
+			if mode != "" {
+				fmt.Fprintf(os.Stderr, "sxh: cannot start in %s mode: %v\n", mode, err)
+				if mode == "bypassPermissions" {
+					fmt.Fprintln(os.Stderr, `sxh: hint: set "permissions": {"allow_bypass": true} in the sxh-daemon config and restart sxh-daemon`)
+				}
+				return exitError
+			}
+			fmt.Fprintln(os.Stderr, "sxh: warning: "+configFlags(o)+" ignored:", err)
+		}
+	}
+	applyAddDirs(ctx, link, caps, sid, o)
+	if o.name != "" && (o.cont || o.resume.set) {
+		if err := link.Call(ctx, "session.update", map[string]any{"session_id": sid, "name": o.name}, nil); err != nil {
+			fmt.Fprintln(os.Stderr, "sxh: warning: rename:", err)
+		}
+	}
+	return 0
+}
+
+// configFlags names the session.configure flags given, for warnings.
+func configFlags(o *options) string {
+	var f []string
+	if o.model != "" {
+		f = append(f, "--model")
+	}
+	if o.effort != "" {
+		f = append(f, "--effort")
+	}
+	return strings.Join(f, " and ")
+}
+
+// applyAddDirs adds each --add-dir directory to the session's workspace
+// roots (session.add_dir, controller attachment). sxh-daemon wants absolute
+// paths on its host: a relative path is resolved against the workspace.
+// A refused directory is a warning; the session still starts.
+func applyAddDirs(ctx context.Context, link daemonlink.Link, caps daemonlink.Capabilities, sid string, o *options) {
+	if len(o.addDirs) == 0 {
+		return
+	}
+	if !caps.Gate(daemonlink.GateRoots) {
+		fmt.Fprintln(os.Stderr, "sxh: warning: --add-dir ignored: needs daemon workspace_roots support (session.add_dir)")
+		return
+	}
+	if _, err := link.Attach(ctx, sid, daemonlink.RoleController); err != nil {
+		fmt.Fprintln(os.Stderr, "sxh: warning: --add-dir ignored:", err)
+		return
+	}
+	ws := firstNonEmpty(o.workspace, ".")
+	for _, d := range o.addDirs {
+		p := d
+		if strings.HasPrefix(p, "~/") {
+			if home, err := os.UserHomeDir(); err == nil {
+				p = filepath.Join(home, p[2:])
+			}
+		}
+		if !filepath.IsAbs(p) {
+			p = filepath.Join(ws, p)
+		}
+		if abs, err := filepath.Abs(p); err == nil {
+			p = abs
+		}
+		if err := link.Call(ctx, "session.add_dir", map[string]any{"session_id": sid, "path": p}, nil); err != nil {
+			fmt.Fprintf(os.Stderr, "sxh: warning: --add-dir %s: %v\n", d, err)
+		}
+	}
+}

@@ -67,7 +67,7 @@ func TestSendNowGatedAndSteer(t *testing.T) {
 	f.turnStarted("t1", "work")
 	f.typeText("go left")
 	f.key("alt+s")
-	if !strings.Contains(f.toast(), "needs sxhd support (turn_steer)") || f.m.comp.Value() != "go left" {
+	if !strings.Contains(f.toast(), "needs daemon support (turn_steer)") || f.m.comp.Value() != "go left" {
 		t.Fatalf("ungated send now:\n%s", f.screen())
 	}
 
@@ -140,7 +140,7 @@ func TestUnqueueAndImagePasteGate(t *testing.T) {
 		t.Fatalf("unqueue: %v\n%s", f.m.queue, f.screen())
 	}
 	f.key("ctrl+v")
-	if !strings.Contains(f.toast(), "image paste needs sxhd support (image_input)") {
+	if !strings.Contains(f.toast(), "image paste needs daemon support (image_input)") {
 		t.Fatalf("image paste gate:\n%s", f.screen())
 	}
 }
@@ -246,7 +246,7 @@ func TestMentionsWorkspaceFilesPaging(t *testing.T) {
 func TestMentionsGatedNote(t *testing.T) {
 	f := newFixtureWith(t, fixtureOpts{})
 	f.typeText("@ma")
-	if !strings.Contains(f.screen(), "needs sxhd support (workspace_files)") {
+	if !strings.Contains(f.screen(), "needs daemon support (workspace_files)") {
 		t.Fatalf("gated note:\n%s", f.screen())
 	}
 	f.key("enter") // the note row inserts nothing, and Enter does not send
@@ -317,7 +317,7 @@ func TestMentionsAgentsAndMCP(t *testing.T) {
 	f := newFixtureWith(t, fixtureOpts{link: link})
 	f.typeText("ask @re")
 	scr := f.screen()
-	if !strings.Contains(scr, "* reviewer") || !strings.Contains(scr, "docs:file:///readme") || !strings.Contains(scr, "file search needs sxhd support") {
+	if !strings.Contains(scr, "* reviewer") || !strings.Contains(scr, "docs:file:///readme") || !strings.Contains(scr, "file search needs daemon support") {
 		t.Fatalf("menu:\n%s", scr)
 	}
 	f.key("down") // the MCP resource

@@ -1,0 +1,226 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/sxh-io/sxh/internal/tui/app"
+	"github.com/sxh-io/sxh/internal/tui/daemonlink"
+	"github.com/sxh-io/sxh/internal/tui/state"
+)
+
+func TestParseFlags(t *testing.T) {
+	cases := []struct {
+		args          []string
+		resume, id    string
+		print, cont   bool
+		rest          []string
+		set           bool
+		linear        bool
+		theme, socket string
+	}{
+		{args: []string{"-r"}, set: true},
+		{args: []string{"-r", "ses-1"}, set: true, id: "ses-1"},
+		{args: []string{"--resume=ses-2"}, set: true, id: "ses-2"},
+		{args: []string{"-c", "--theme", "light"}, cont: true, theme: "light"},
+		{args: []string{"-p", "-r", "list files"}, set: true, print: true, rest: []string{"list files"}},
+		{args: []string{"--screen-reader", "--socket", "/tmp/s.sock"}, linear: true, socket: "/tmp/s.sock"},
+	}
+	for _, c := range cases {
+		o, err := parseFlags(c.args, io.Discard)
+		if err != nil {
+			t.Fatalf("%v: %v", c.args, err)
+		}
+		if o.resume.set != c.set || o.resume.val != c.id || o.print != c.print || o.cont != c.cont ||
+			o.linear != c.linear || o.theme != c.theme || o.socket != c.socket || strings.Join(o.args, "|") != strings.Join(c.rest, "|") {
+			t.Fatalf("%v: got %+v", c.args, o)
+		}
+	}
+	if _, err := parseFlags([]string{"--nope"}, io.Discard); err == nil {
+		t.Fatal("unknown flag accepted")
+	}
+}
+
+func fakeWithSessions() *daemonlink.FakeLink {
+	f := daemonlink.NewFake()
+	at := time.Date(2026, 12, 2, 12, 0, 0, 0, time.UTC)
+	f.List = []state.SessionInfo{
+		{ID: "ses-aaa1", Name: "old", WorkspacePath: "/w/calc", Status: "ACTIVE", UpdatedAt: at.Add(-time.Hour)},
+		{ID: "ses-aaa2", Name: "new", WorkspacePath: "/w/calc/", Status: "IDLE", UpdatedAt: at},
+		{ID: "ses-bbb1", Name: "archived", WorkspacePath: "/w/calc", Status: "ARCHIVED", UpdatedAt: at.Add(time.Hour)},
+		{ID: "ses-ccc1", Name: "other", WorkspacePath: "/w/other", Status: "ACTIVE", UpdatedAt: at},
+	}
+	return f
+}
+
+func TestSelectSession(t *testing.T) {
+	ctx := context.Background()
+	cases := []struct {
+		name  string
+		sel   selection
+		input string
+		want  string
+		code  int
+	}{
+		{"continue picks the newest live session of the workspace", selection{cont: true, workspace: "/w/calc"}, "", "ses-aaa2", exitOK},
+		{"continue with no session", selection{cont: true, workspace: "/w/none"}, "", "", exitNotFound},
+		{"resume by full id", selection{resume: true, id: "ses-ccc1"}, "", "ses-ccc1", exitOK},
+		{"resume by unique prefix", selection{resume: true, id: "ses-b"}, "", "ses-bbb1", exitOK},
+		{"resume by name", selection{resume: true, id: "other"}, "", "ses-ccc1", exitOK},
+		{"ambiguous prefix", selection{resume: true, id: "ses-aaa"}, "", "", exitNotFound},
+		{"picker default", selection{resume: true, workspace: "/w/calc"}, "\n", "ses-aaa2", exitOK},
+		{"picker second", selection{resume: true, workspace: "/w/calc"}, "2\n", "ses-aaa1", exitOK},
+		{"picker invalid", selection{resume: true, workspace: "/w/calc"}, "9\n", "", exitError},
+		{"new session", selection{name: "x", workspace: "/w/calc"}, "", "ses-fake", exitOK},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			var out bytes.Buffer
+			got, code, err := selectSession(ctx, fakeWithSessions(), c.sel, strings.NewReader(c.input), &out)
+			if got != c.want || code != c.code || (code == exitOK) != (err == nil) {
+				t.Fatalf("got %q code %d err %v\n%s", got, code, err, out.String())
+			}
+		})
+	}
+	var out bytes.Buffer
+	_, _, _ = selectSession(ctx, fakeWithSessions(), selection{resume: true, workspace: "/w/calc"}, strings.NewReader("\n"), &out)
+	if !strings.Contains(out.String(), " 1. new") || strings.Contains(out.String(), "archived") {
+		t.Fatalf("picker:\n%s", out.String())
+	}
+}
+
+func TestPrintExitLine(t *testing.T) {
+	var b bytes.Buffer
+	printExitLine(&b, app.ExitInfo{SessionID: "ses-1", Name: "calc\x1b[31m", Active: true})
+	if b.String() != "Session calc keeps running in sxh-daemon · resume: sxh --resume ses-1\n" {
+		t.Fatalf("got %q", b.String())
+	}
+	b.Reset()
+	printExitLine(&b, app.ExitInfo{SessionID: "ses-1"})
+	if b.String() != "Resume this session with: sxh --resume ses-1\n" {
+		t.Fatalf("got %q", b.String())
+	}
+}
+
+func TestDaemonPathsFollowDataDir(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("SXH_CONFIG", filepath.Join(dir, "missing.json"))
+	t.Setenv("SXH_DATA_DIR", dir)
+	t.Setenv("SXH_SOCKET_PATH", "")
+	// Without a configured socket: the runtime directory decides, in a
+	// folder of its own for this data dir (ARCH-12).
+	rt := filepath.Join(dir, "rt")
+	t.Setenv("SXH_RUNTIME_DIR", rt)
+	socket, data, _ := daemonPaths("", "")
+	if data != dir || filepath.Dir(filepath.Dir(socket)) != rt || filepath.Base(socket) != "sxh.sock" {
+		t.Fatalf("socket %q data %q", socket, data)
+	}
+	if fi, err := os.Stat(filepath.Dir(socket)); err != nil || fi.Mode().Perm() != 0o700 {
+		t.Fatalf("runtime dir: %v %v", fi, err)
+	}
+	t.Setenv("SXH_SOCKET_PATH", filepath.Join(dir, "explicit.sock"))
+	if socket, _, _ = daemonPaths("", ""); socket != filepath.Join(dir, "explicit.sock") {
+		t.Fatalf("SXH_SOCKET_PATH ignored: %q", socket)
+	}
+	if socket, _, _ = daemonPaths("", "/tmp/flag.sock"); socket != "/tmp/flag.sock" {
+		t.Fatalf("flag ignored: %q", socket)
+	}
+}
+
+func TestLoadTUIConfig(t *testing.T) {
+	dir := t.TempDir()
+	if c, err := loadTUIConfig(filepath.Join(dir, "none.json")); err != nil || c.Theme != "" {
+		t.Fatalf("missing file: %+v %v", c, err)
+	}
+	p := filepath.Join(dir, "tui.json")
+	if err := os.WriteFile(p, []byte(`{"theme":"light","motion":"reduced","autostart":false}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	c, err := loadTUIConfig(p)
+	if err != nil || c.Theme != "light" || c.Motion != "reduced" || c.Autostart == nil || *c.Autostart {
+		t.Fatalf("got %+v %v", c, err)
+	}
+	if err := os.WriteFile(p, []byte(`{"theme":`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := loadTUIConfig(p); err == nil {
+		t.Fatal("broken tui.json accepted")
+	}
+}
+
+// runHeadless drives headlessRun against a FakeLink with scripted events.
+func runHeadless(t *testing.T, script func(f *daemonlink.FakeLink)) (int, string, string) {
+	t.Helper()
+	f := daemonlink.NewFake()
+	f.Snap = state.Snapshot{Session: state.SessionInfo{ID: "ses-1", Name: "calc"}}
+	var out, errw bytes.Buffer
+	r := headlessRun{link: f, sid: "ses-1", out: &out, errw: &errw}
+	done := make(chan int, 1)
+	go func() { done <- r.run(context.Background(), "list files", make(chan os.Signal)) }()
+	for len(f.CallsTo("turn.submit")) == 0 || !f.Streaming() {
+		time.Sleep(time.Millisecond)
+	}
+	script(f)
+	select {
+	case code := <-done:
+		return code, out.String(), errw.String()
+	case <-time.After(5 * time.Second):
+		t.Fatal("headless run did not finish")
+		return 0, "", ""
+	}
+}
+
+func turnEvent(f *daemonlink.FakeLink, typ string, status string) state.Event {
+	e := f.Event(typ, map[string]any{"turn_id": "turn-1", "status": status})
+	e.Turn = &state.Turn{ID: "turn-1", SessionID: "ses-1", Status: status}
+	return e
+}
+
+func assistant(f *daemonlink.FakeLink, text string) state.Event {
+	e := f.Event("message.created", map[string]any{"item_id": "it-2", "turn_id": "turn-1", "type": state.ItemAssistant})
+	e.Item = &state.Item{ID: "it-2", SessionID: "ses-1", TurnID: "turn-1", Type: state.ItemAssistant, Content: []byte(`{"text":"` + text + `"}`), Seq: e.Sequence}
+	return e
+}
+
+func TestHeadlessPrintsReply(t *testing.T) {
+	code, out, _ := runHeadless(t, func(f *daemonlink.FakeLink) {
+		f.Emit(turnEvent(f, "turn.started", state.TurnRunning), assistant(f, "calc.py and README.md"))
+		f.Emit(turnEvent(f, "turn.completed", state.TurnCompleted))
+	})
+	if code != exitOK || out != "calc.py and README.md\n" {
+		t.Fatalf("code %d out %q", code, out)
+	}
+}
+
+func TestHeadlessLeavesApprovalPending(t *testing.T) {
+	var fake *daemonlink.FakeLink
+	code, _, errw := runHeadless(t, func(f *daemonlink.FakeLink) {
+		fake = f
+		f.Emit(turnEvent(f, "turn.started", state.TurnRunning),
+			f.Event("permission.requested", map[string]any{"approval_id": "ap-1", "turn_id": "turn-1", "tool": "execute_shell", "state": "PENDING"}))
+	})
+	if code != exitNeedsApprov || !strings.Contains(errw, "approval needed") || !strings.Contains(errw, "sxh --resume ses-1") {
+		t.Fatalf("code %d stderr %q", code, errw)
+	}
+	if len(fake.CallsTo("permission.decide")) != 0 || len(fake.CallsTo("turn.cancel")) != 0 {
+		t.Fatal("headless mode must leave the approval for another client")
+	}
+}
+
+func TestHeadlessTurnFailed(t *testing.T) {
+	code, _, errw := runHeadless(t, func(f *daemonlink.FakeLink) {
+		started := turnEvent(f, "turn.started", state.TurnRunning)
+		failed := turnEvent(f, "turn.completed", state.TurnFailed)
+		failed.Turn.Error = "provider unavailable"
+		f.Emit(started, failed)
+	})
+	if code != exitTurnFailed || !strings.Contains(errw, "provider unavailable") {
+		t.Fatalf("code %d stderr %q", code, errw)
+	}
+}

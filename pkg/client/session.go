@@ -83,6 +83,9 @@ type ConfigureOptions struct {
 	Model          *string `json:"model,omitempty"`
 	Effort         *string `json:"effort,omitempty"` // low|medium|high|xhigh|max
 	SystemPrompt   *string `json:"system_prompt,omitempty"`
+	// Profile switches the session's settings profile ("" = none);
+	// approver role (docs/protocol/profiles.md).
+	Profile *string `json:"profile,omitempty"`
 }
 
 // String returns a pointer to v (for ConfigureOptions fields).

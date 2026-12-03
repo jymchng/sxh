@@ -13,8 +13,8 @@
   Rules
     .sxh/rules/go.md         0B · not loaded: on demand for…
   Diagnostics
-    ⚠ 1 diagnostic           files sxhd skipped or cut
-  Memory is disabled in sxhd (memory.disabled): there are
-  no memory files to show.
+    ⚠ 1 diagnostic           files sxh-daemon skipped or cut
+  Memory is disabled in sxh-daemon (memory.disabled):
+  there are no memory files to show.
 
   Enter for details · e to edit · Esc to close

@@ -3,6 +3,7 @@ package application
 import (
 	"context"
 	"fmt"
+	"github.com/sxh-io/sxh/internal/providers"
 	"strings"
 	"time"
 
@@ -77,6 +78,13 @@ func (s *Services) TurnSubmitWith(ctx context.Context, opts SubmitOptions) (*tur
 	}
 	if sess.Status.Terminal() || sess.Status == session.Paused {
 		return nil, fmt.Errorf("%w: session %s is %s", ErrConflict, sess.ID, sess.Status)
+	}
+	// No model provider configured (first run): reject before a turn
+	// exists instead of starting one that can only fail.
+	if ms, err := s.modelSettings(sess); err == nil {
+		if u, ok := ms.Provider.(*providers.Unconfigured); ok {
+			return nil, fmt.Errorf("%w: %s", ErrConflict, u.Message())
+		}
 	}
 	res, err := s.askActorWithin(ctx, opts.SessionID, cmdSubmit{opts: opts}, s.turnStartAskTimeout())
 	if err != nil {

@@ -1,6 +1,6 @@
 // Package memory is the /memory dialog (requirements CMD-35, MEM-11 and
 // the TUI viewer part of MEM-17; capture tui/memory/11): one tab with the
-// instruction files sxhd resolved for the session (scope, size, loaded or
+// instruction files sxh-daemon resolved for the session (scope, size, loaded or
 // why not, import markers, on-demand globs, diagnostics) and one with the
 // memory files, grouped by scope, whose content is read on demand.
 //
@@ -40,7 +40,7 @@ type File struct {
 	Truncated  bool     `json:"truncated"`
 }
 
-// Diagnostic is an instruction file sxhd skipped or cut.
+// Diagnostic is an instruction file sxh-daemon skipped or cut.
 type Diagnostic struct {
 	Path       string `json:"path"`
 	Code       string `json:"code"`
@@ -229,7 +229,7 @@ func (d *Dialog) entry(key string) (Entry, bool) {
 	return Entry{}, false
 }
 
-// AbsPath is the daemon-host path of a memory file ("" when sxhd did not
+// AbsPath is the daemon-host path of a memory file ("" when sxh-daemon did not
 // report the scope's root).
 func (l *List) AbsPath(scope, p string) string {
 	root := l.Roots[scope]
@@ -385,7 +385,7 @@ func (d *Dialog) instructionRows(env dialogs.Env) []kit.Row {
 	}
 	if n := len(in.Diagnostics); n > 0 {
 		out = append(out, kit.Row{Text: "Diagnostics"}, kit.Row{Key: diagKey, Glyph: env.Glyphs.Warning, Tok: theme.Warning,
-			Text: kit.Plural(n, "diagnostic"), Detail: "files sxhd skipped or cut"})
+			Text: kit.Plural(n, "diagnostic"), Detail: "files sxh-daemon skipped or cut"})
 	}
 	return out
 }
@@ -485,7 +485,7 @@ func (d *Dialog) remote(env dialogs.Env, w int, abs string) []string {
 	if abs != "" && d.data.Local[abs] {
 		return nil
 	}
-	return append([]string{""}, kit.Para(env, "This file is not on this machine: it lives on the sxhd host and cannot be opened in $EDITOR from here.", w, 2, theme.Subtle)...)
+	return append([]string{""}, kit.Para(env, "This file is not on this machine: it lives on the sxh-daemon host and cannot be opened in $EDITOR from here.", w, 2, theme.Subtle)...)
 }
 
 func (d *Dialog) detail(env dialogs.Env, w int, key string) (kit.Doc, bool) {
@@ -543,7 +543,7 @@ func (d *Dialog) detail(env dialogs.Env, w int, key string) (kit.Doc, bool) {
 		if !ok {
 			return kit.Doc{}, false
 		}
-		head := kit.Para(env, "This deletes the "+kit.Clean(e.Scope)+" memory file "+kit.Clean(e.Path)+" on the sxhd host. It cannot be restored from here.", w, 2, theme.Text)
+		head := kit.Para(env, "This deletes the "+kit.Clean(e.Scope)+" memory file "+kit.Clean(e.Path)+" on the sxh-daemon host. It cannot be restored from here.", w, 2, theme.Text)
 		return kit.Doc{Title: "Delete memory " + kit.Clean(e.Path) + "?", Head: head, Actions: []dialogs.Option{
 			{Label: "No, keep it", Value: actKeep},
 			{Label: "Yes, delete it", Value: actConfirm},
@@ -639,9 +639,9 @@ func (d *Dialog) HandleKey(env dialogs.Env, msg tea.KeyPressMsg) (bool, tea.Cmd)
 	p := d.target(key)
 	switch {
 	case p == "":
-		d.Flash("sxhd did not report where this file is stored", theme.Warning)
+		d.Flash("sxh-daemon did not report where this file is stored", theme.Warning)
 	case !d.data.Local[p]:
-		d.Flash(term.HomeRel(p, d.data.Home)+" is not on this machine: it lives on the sxhd host", theme.Warning)
+		d.Flash(term.HomeRel(p, d.data.Home)+" is not on this machine: it lives on the sxh-daemon host", theme.Warning)
 	default:
 		return true, func() tea.Msg { return Edit{Path: p} }
 	}

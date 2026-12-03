@@ -350,7 +350,7 @@ func (d *Permissions) activate(env Env) tea.Cmd {
 	r := rows[i]
 	switch {
 	case !r.Removable:
-		d.notice = "Rules from the sxhd configuration cannot be removed here"
+		d.notice = "Rules from the sxh-daemon configuration cannot be removed here"
 	case !d.o.CanEdit:
 		d.notice = "Removing rules needs the approver role (attached as " + nonEmptyStr(d.o.Role, "observer") + ")"
 	default:
@@ -466,7 +466,7 @@ func (d *Permissions) View(env Env, w, h int) []string {
 	switch {
 	case d.tabs.Index == tabBlocked:
 		if !env.HasGate(GatePermissionBlocked) {
-			body = append(body, "  "+th.Render(theme.Subtle, "Recently blocked calls need sxhd "+GatePermissionBlocked+" support."))
+			body = append(body, "  "+th.Render(theme.Subtle, "Recently blocked calls need sxh-daemon "+GatePermissionBlocked+" support."))
 		} else if len(d.blocked) == 0 {
 			body = append(body, "  No recent blocks. Calls the rules or the mode deny will appear here.")
 		} else {

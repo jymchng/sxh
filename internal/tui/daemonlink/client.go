@@ -42,7 +42,7 @@ type Client struct {
 
 var _ Link = (*Client)(nil)
 
-// Dial connects to sxhd. It does not autostart the daemon (see
+// Dial connects to sxh-daemon. It does not autostart the daemon (see
 // EnsureDaemon).
 func Dial(ctx context.Context, o Options) (*Client, error) {
 	if o.Dial == nil {
@@ -108,7 +108,7 @@ func translate(method string, err error) error {
 		return ErrDisconnected
 	}
 	if errors.Is(err, context.DeadlineExceeded) {
-		return fmt.Errorf("%s: sxhd did not answer in time", method)
+		return fmt.Errorf("%s: sxh-daemon did not answer in time", method)
 	}
 	return err
 }
@@ -121,17 +121,18 @@ func (l *Client) Call(ctx context.Context, method string, params, result any) er
 // Capabilities probes runtime.capabilities.
 func (l *Client) Capabilities(ctx context.Context) (Capabilities, error) {
 	var out struct {
-		ProtocolVersion string   `json:"protocol_version"`
-		Version         string   `json:"version"`
-		Methods         []string `json:"methods"`
-		Features        []string `json:"features"`
-		Roles           []string `json:"roles"`
+		ProtocolVersion string     `json:"protocol_version"`
+		Version         string     `json:"version"`
+		Methods         []string   `json:"methods"`
+		Features        []string   `json:"features"`
+		Roles           []string   `json:"roles"`
+		Runtime         RuntimeDir `json:"runtime"`
 	}
 	if err := l.do(ctx, "runtime.capabilities", map[string]any{}, &out); err != nil {
 		return Capabilities{}, err
 	}
 	c := CapabilitiesFrom(out.Version, out.Methods, out.Features)
-	c.ProtocolVersion, c.Roles = out.ProtocolVersion, out.Roles
+	c.ProtocolVersion, c.Roles, c.Runtime = out.ProtocolVersion, out.Roles, out.Runtime
 	return c, nil
 }
 

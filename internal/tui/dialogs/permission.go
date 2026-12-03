@@ -305,7 +305,7 @@ func (p *Permission) emit(ap *state.Approval, d DecideIntent, thenMode string, i
 // amended input; otherwise it names what is missing.
 func (p *Permission) startEdit(env Env, ap *state.Approval) tea.Cmd {
 	if !env.HasGate(GatePermissionAmend) {
-		p.notice = "Editing the command before approving needs sxhd " + GatePermissionAmend + " support"
+		p.notice = "Editing the command before approving needs daemon " + GatePermissionAmend + " support"
 		return nil
 	}
 	cmd, ok := shellCommand(ap, p.args(env, ap))
@@ -565,7 +565,7 @@ func (p *Permission) View(env Env, w, h int) []string {
 		}
 		hint = "Waiting for an approver · you are attached as " + role
 	case env.Session != nil && env.Session.Conn().State != state.ConnConnected:
-		hint = "Decisions are disabled while disconnected from sxhd"
+		hint = "Decisions are disabled while disconnected from sxh-daemon"
 	case p.sent:
 		hint = "Sending decision…"
 	case p.editing:

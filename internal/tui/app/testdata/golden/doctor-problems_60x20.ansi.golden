@@ -3,18 +3,18 @@
 
   [38;5;231mDaemon[m
   [38;5;211m✘[m Connection        reconnecting · /tmp/sxh.sock
-                      [38;5;246mFix: sxh-tui reconnects by itself. If[m
-                      [38;5;246m     it does not, check that sxhd is[m
-                      [38;5;246m     running: sxhd -socket[m
+                      [38;5;246mFix: sxh reconnects by itself. If it[m
+                      [38;5;246m     does not, check that sxh-daemon[m
+                      [38;5;246m     is running: sxh-daemon -socket[m
                       [38;5;246m     /tmp/sxh.sock[m
   [38;5;211m✘[m Health            runtime.health failed: fake outage
-                      [38;5;246mFix: Start sxhd (sxh-tui starts it[m
+                      [38;5;246mFix: Start sxh-daemon (sxh starts it[m
                       [38;5;246m     unless "autostart" is false in[m
                       [38;5;246m     tui.json) and check the socket[m
                       [38;5;246m     path.[m
-  [38;5;114m✔[m Versions          sxh-tui 0.1.0 · sxhd 0.1.0
+  [38;5;114m✔[m Versions          sxh 0.1.0 · sxh-daemon 0.1.0
   [38;5;246m·[m Capabilities      protocol 1.0 · 8 features (see
   [38;5;246m↓ 31 more[m
 
   [38;5;246mEsc to close[m
-  [38;5;220m⚠ sxhd connection lost[m
+  [38;5;220m⚠ sxh-daemon connection lost[m

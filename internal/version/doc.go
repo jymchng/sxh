@@ -3,7 +3,7 @@
 // "unknown"); they are plain variables so they can be overridden at link
 // time:
 //
-//	go build -ldflags "-X github.com/sxh-io/sxh/internal/version.Version=1.2.3" ./cmd/sxhd
+//	go build -ldflags "-X github.com/sxh-io/sxh/internal/version.Version=1.2.3" ./cmd/sxh-daemon
 //
 // [String] returns the semantic version and [Full] a human-readable
 // multi-field description. The daemon reports the version through

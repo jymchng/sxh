@@ -47,7 +47,7 @@ func init() {
 		if !m.gate(string(daemonlink.GateImageInput)) {
 			return m.unavailable("image paste", string(daemonlink.GateImageInput))
 		}
-		m.toasts.Show("image paste is not supported by this sxh-tui yet", m.now, 3*time.Second)
+		m.toasts.Show("image paste is not supported by this sxh yet", m.now, 3*time.Second)
 		return nil
 	})
 }

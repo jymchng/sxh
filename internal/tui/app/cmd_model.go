@@ -173,7 +173,7 @@ func (m *Model) openEffort() tea.Cmd {
 	current := state.Effort(m.s)
 	open := func(m *Model, levels []string, model string) tea.Cmd {
 		if len(levels) == 0 {
-			m.toast("sxhd reports no effort levels for this model", 4*time.Second)
+			m.toast("sxh-daemon reports no effort levels for this model", 4*time.Second)
 			return nil
 		}
 		return m.Push(modelpick.NewEffort(levels, current, model))
@@ -324,11 +324,11 @@ func ultrathink(m *Model, text string, o *daemonlink.SubmitOptions) {
 }
 
 // ultrathinkApplies reports whether the keyword changes the next turn:
-// sxhd takes a per-turn effort (GateTurnEffort), the session is not
+// sxh-daemon takes a per-turn effort (GateTurnEffort), the session is not
 // already at xhigh or max (the turn then stays as it is), and the
 // session's model is not known to lack xhigh (model.list: no effort
 // support, or a level list without xhigh). A model missing from the
-// catalogue is not refused: sxhd validates the level.
+// catalogue is not refused: sxh-daemon validates the level.
 func (m *Model) ultrathinkApplies() bool {
 	if !m.gate(string(daemonlink.GateTurnEffort)) {
 		return false

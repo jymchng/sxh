@@ -1,0 +1,71 @@
+// Package cli implements the sxh subcommands (`sxh daemon ...`, `sxh
+// session ...` and so on). It is a thin client: every subcommand is a
+// JSON-RPC call to a running sxh-daemon through
+// [github.com/sxh-io/sxh/pkg/client], and the CLI contains no execution
+// logic of its own. Results are printed as indented JSON unless noted.
+//
+// cmd/sxh calls [Run] when its first argument is one of [Commands];
+// otherwise it starts the terminal UI.
+//
+// # Usage
+//
+//	sxh daemon start [-config FILE] [-socket PATH] [-db PATH] [-http ADDR] [-log-level LEVEL]
+//	sxh daemon stop|status
+//	sxh session create -name N -workspace DIR
+//	sxh session list
+//	sxh session get -id ID
+//	sxh session attach -id ID [-role observer]
+//	sxh session archive -id ID
+//	sxh turn submit -session ID -input TEXT
+//	sxh turn cancel -session ID -turn TURN_ID
+//	sxh events replay -session ID [-after SEQ] [-limit 100]
+//	sxh events subscribe -session ID
+//	sxh worker list
+//	sxh permission list
+//	sxh permission approve|deny -id APPROVAL_ID [-note TEXT]
+//	sxh config validate [-config FILE]
+//	sxh version
+//
+// Flags use the standard library flag package, so -flag and --flag are
+// equivalent. A subcommand without its action prints usage and exits with
+// status 2; errors exit with status 1 and a message "sxh: ..." on
+// standard error.
+//
+// # Connection and configuration
+//
+// The CLI loads configuration with
+// [github.com/sxh-io/sxh/internal/config.LoadRuntime]: defaults, the JSON
+// file found by [github.com/sxh-io/sxh/internal/config.ResolvePath]
+// (SXH_CONFIG, else $XDG_CONFIG_HOME/sxh/config.json when it exists),
+// then SXH_* environment variables. It connects with
+// [github.com/sxh-io/sxh/pkg/client.DialUnix] to socket.path (by default sxh.sock in
+// the runtime directory, see internal/runtimedir). SXH_AUTH_TOKEN, if set, is
+// sent as the bearer token to authenticate against daemons that enable
+// auth.tokens. The CLI only uses the Unix socket transport.
+//
+// # Subcommands
+//
+// daemon start launches the sxh-daemon binary found next to the sxh
+// executable (or else in PATH), detached, with its output appended to
+// <data_dir>/sxh-daemon.log. It always passes the resolved configuration
+// file (-config) and socket (-socket), so the daemon listens where the
+// CLI looks. It waits up to 10 seconds for health checks and otherwise
+// fails with the log path; when a daemon already answers on the socket
+// it says so and starts nothing. daemon stop sends SIGTERM to the process
+// recorded in <data_dir>/sxh.pid. daemon status prints runtime.health.
+//
+// session attach attaches as client "cli" with the given role (observer by
+// default), then streams durable and ephemeral events live, from the
+// current high-water mark, until interrupted; it does not replay history.
+// events subscribe does the same without attaching. events replay pages
+// durable history after a sequence cursor.
+//
+// turn submit and turn cancel first attach to the session as controller
+// (ignoring attach errors), then call turn.submit or turn.cancel.
+// permission approve and deny, and session archive, call the protocol
+// methods directly without attaching first. The daemon authorises them
+// through the connection's session attachment (approver or admin role), so
+// they succeed only when the connection already holds that role. config
+// validate loads and validates the configuration without contacting the
+// daemon.
+package cli
