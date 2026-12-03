@@ -3,6 +3,19 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-03 17:10
+
+**Asked:** "It seems like the notifications of the Agent Hub in sxh do not disappear. Can you fix it if claude code notifications disappear?"
+
+**Answer:** An agent is checking how Claude Code 2.1.335 retires hub and agents-view notifications. That covers toasts, the `← N done` / `N need input` badges, finished-row flashes and "Agent finished" notices: their timeouts, and whether time, a keypress or viewing the session dismisses them. It records the findings in `docs/cc-parity/research/agents-panel-live.md` and fixes sxh to expire them the same way.
+
+Status given with it:
+- Merging: PART-D (subagent background/foreground, `/goal paused`, schedule tools, usage stats), `/btw` scrolling, PART-R (rendering, terminal, plugin themes), and a boundary fix (`sxh plugin validate` now runs inside `sxh-daemon`). Next: tool groups ("Ran N shell commands", Claude Code's wording).
+- Decisions asked of the owner:
+  1. Tool-group exceptions (backgrounded shells, failed MCP calls and calls awaiting approval keep their own rows or stay in the group): OK, or match Claude Code exactly?
+  2. `/terminal-setup` explains without writing other programs' config: OK?
+  3. REND-20 (side diff panel) and REND-21 (PR badge, which needs a git-hosting lookup): schedule or drop?
+
 ## 2026-12-03 15:30
 
 **Asked:** "The /btw answer is not scrollable, what does claude code do in this case?"
