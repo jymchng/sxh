@@ -421,3 +421,58 @@ func TestTUI5HubPeekChildrenAndFiles(t *testing.T) {
 		t.Fatalf("session.changes %+v", p)
 	}
 }
+
+// MSG-18: the peek lists the session's waiting messages by sender,
+// `queued N · from @<handle>` (handles from session.peers scope all, the
+// stored label for a client relay), and a `!` reply runs the command in
+// the session (session.shell as controller), never an approval.
+func TestTUI5HubPeekQueuedFromAndShell(t *testing.T) {
+	f := hubFixture(t)
+	f.m.o.Caps.Methods["session.messages"] = true
+	f.m.o.Caps.Methods["session.shell"] = true
+	if f.m.o.Caps.Features == nil {
+		f.m.o.Caps.Features = map[string]bool{}
+	}
+	f.m.o.Caps.Features["message_handles"] = true
+	entries := hubEntries()
+	entries[0]["queued_messages"] = 3
+	f.route(router{
+		"session.overview": okv(map[string]any{"sessions": entries}),
+		"interaction.list": okv(map[string]any{"interactions": []any{}}),
+		"permission.list":  okv(map[string]any{"approvals": []any{}}),
+		"session.messages": func(p map[string]any) (any, error) {
+			if p["session_id"] != "ses-1" || p["state"] != "pending" || p["direction"] != "inbox" {
+				t.Errorf("session.messages %+v", p)
+			}
+			return map[string]any{"queued_messages": 3, "messages": []any{
+				map[string]any{"message_id": "m3", "from_session_id": "", "from_label": "ci-bot"},
+				map[string]any{"message_id": "m2", "from_session_id": "ses-3", "from_label": "docs sweep"},
+				map[string]any{"message_id": "m1", "from_session_id": "ses-3", "from_label": "docs sweep"},
+			}}, nil
+		},
+		"session.peers": func(p map[string]any) (any, error) {
+			if p["scope"] != "all" {
+				t.Errorf("session.peers %+v", p)
+			}
+			return map[string]any{"self": map[string]any{"session_id": "ses-1", "handle": "calc-mod"},
+				"sessions": []any{map[string]any{"session_id": "ses-3", "handle": "docs-sweep"}}}, nil
+		},
+		"session.shell": okv(map[string]any{"exit_code": 2}),
+	})
+	f.send(tea.WindowSizeMsg{Width: 120, Height: 40})
+	f.m.openHub(false)
+	f.advance(0)
+	f.selectKey("ses-1")
+	f.key("space")
+	f.has("queued 2 · from @docs-sweep", "queued 1 · from ci-bot")
+	f.typeText("!make test")
+	f.key("enter")
+	p := f.lastCall("session.shell")
+	if p["session_id"] != "ses-1" || p["command"] != "make test" {
+		t.Fatalf("session.shell %+v", p)
+	}
+	f.has("! make test exited 2")
+	if len(f.link.CallsTo("turn.submit")) != 0 {
+		t.Fatal("a ! reply became a prompt")
+	}
+}

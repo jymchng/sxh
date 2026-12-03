@@ -19,7 +19,13 @@ const (
 	StatusConnecting Status = "connecting" // handshake in progress
 	StatusConnected  Status = "connected"
 	StatusFailed     Status = "failed" // last attempt failed or the connection dropped
+	// StatusNeedsAuth: the server refused sxh (HTTP 401); it waits for
+	// an OAuth sign-in (StartAuth) and is not retried on its own.
+	StatusNeedsAuth Status = "needs_auth"
 )
+
+// ErrNeedsAuth is returned for a server waiting for an OAuth sign-in.
+var ErrNeedsAuth = errors.New("mcp: server needs authentication; sign in from /mcp")
 
 // State is a snapshot of one pooled server.
 type State struct {
@@ -41,6 +47,11 @@ type State struct {
 	// when no retry is scheduled).
 	Restarts  int
 	NextRetry time.Time
+	// Challenge is the server's last 401 (StatusNeedsAuth).
+	Challenge *AuthRequiredError
+	// Authenticated is true when an OAuth grant is stored for the
+	// server.
+	Authenticated bool
 }
 
 // PoolOptions configures a Pool. Zero values select the defaults.
@@ -54,6 +65,8 @@ type PoolOptions struct {
 	// Restart or a successful connection resets the count.
 	MaxAutoRestarts int
 	HTTPClient      *http.Client
+	// Tokens stores OAuth grants of remote servers (nil: no OAuth).
+	Tokens TokenStore
 	// OnChange is called (outside pool locks) after every state change.
 	OnChange func(State)
 }
@@ -121,6 +134,10 @@ func (e *entry) snapshot() State {
 	s.Tools = append([]Tool(nil), s.Tools...)
 	s.Prompts = append([]Prompt(nil), s.Prompts...)
 	s.Resources = append([]Resource(nil), s.Resources...)
+	if s.Challenge != nil {
+		c := *s.Challenge
+		s.Challenge = &c
+	}
 	return s
 }
 
@@ -309,6 +326,10 @@ func (p *Pool) connect(ctx context.Context, workspace, name string, force bool) 
 		e.mu.Unlock()
 		return c, e.snapshot(), nil
 	}
+	if !force && e.state.Status == StatusNeedsAuth {
+		e.mu.Unlock()
+		return nil, e.snapshot(), fmt.Errorf("%w (%s)", ErrNeedsAuth, name)
+	}
 	if !force && e.state.Status == StatusFailed && time.Now().Before(e.state.NextRetry) {
 		msg := e.state.Error
 		e.mu.Unlock()
@@ -329,7 +350,14 @@ func (p *Pool) connect(ctx context.Context, workspace, name string, force bool) 
 
 	startCtx, cancel := context.WithTimeout(ctx, p.opts.StartupTimeout)
 	defer cancel()
-	client, err := Dial(startCtx, cfg, workspace, p.opts.Self, p.opts.HTTPClient, func(method string, _ json.RawMessage) {
+	var auth *authState
+	if cfg.IsHTTP() {
+		auth = newAuthState(p.opts.Tokens, TokenKey(cfg), p.opts.HTTPClient)
+	}
+	e.mu.Lock()
+	e.state.Authenticated = auth != nil && auth.tok != nil
+	e.mu.Unlock()
+	client, err := dial(startCtx, cfg, workspace, p.opts.Self, p.opts.HTTPClient, auth, func(method string, _ json.RawMessage) {
 		p.onNotification(e, gen, method)
 	})
 	var tools []Tool
@@ -361,6 +389,7 @@ func (p *Pool) connect(ctx context.Context, workspace, name string, force bool) 
 	e.failures = 0
 	e.state.Status = StatusConnected
 	e.state.Error = ""
+	e.state.Challenge = nil
 	e.state.Server = client.Info()
 	e.state.Tools, e.state.Prompts, e.state.Resources = tools, prompts, resources
 	e.mu.Unlock()
@@ -371,8 +400,27 @@ func (p *Pool) connect(ctx context.Context, workspace, name string, force bool) 
 }
 
 // failLocked records a failure and schedules an automatic retry. e.mu
-// must be held.
+// must be held. A 401 is not retried: the server waits for a sign-in.
 func (p *Pool) failLocked(e *entry, gen int, err error) {
+	var challenge *AuthRequiredError
+	if errors.As(err, &challenge) {
+		c := e.client
+		e.client = nil
+		if c != nil {
+			go func() { _ = c.Close() }()
+		}
+		e.failures = 0
+		e.state.Status = StatusNeedsAuth
+		e.state.Error = challenge.Error()
+		e.state.Challenge = challenge
+		e.state.Tools, e.state.Prompts, e.state.Resources = nil, nil, nil
+		e.state.NextRetry = time.Time{}
+		if e.timer != nil {
+			e.timer.Stop()
+			e.timer = nil
+		}
+		return
+	}
 	e.client = nil
 	e.failures++
 	e.state.Status = StatusFailed
@@ -520,7 +568,8 @@ func (p *Pool) CallTool(ctx context.Context, workspace, server, tool string, arg
 	}
 	ctx, cancel := context.WithTimeout(ctx, p.opts.CallTimeout)
 	defer cancel()
-	return c.CallTool(ctx, tool, arguments)
+	r, err := c.CallTool(ctx, tool, arguments)
+	return r, p.checkAuth(workspace, server, c, err)
 }
 
 // GetPrompt renders a prompt of a server.
@@ -531,7 +580,8 @@ func (p *Pool) GetPrompt(ctx context.Context, workspace, server, prompt string, 
 	}
 	ctx, cancel := context.WithTimeout(ctx, p.opts.CallTimeout)
 	defer cancel()
-	return c.GetPrompt(ctx, prompt, arguments)
+	r, err := c.GetPrompt(ctx, prompt, arguments)
+	return r, p.checkAuth(workspace, server, c, err)
 }
 
 // ReadResource reads a resource of a server.
@@ -542,7 +592,115 @@ func (p *Pool) ReadResource(ctx context.Context, workspace, server, uri string) 
 	}
 	ctx, cancel := context.WithTimeout(ctx, p.opts.CallTimeout)
 	defer cancel()
-	return c.ReadResource(ctx, uri)
+	r, err := c.ReadResource(ctx, uri)
+	return r, p.checkAuth(workspace, server, c, err)
+}
+
+// checkAuth turns a server that refused a call with a 401 (a revoked or
+// expired grant that could not be refreshed) into a server waiting for
+// a sign-in. It returns err.
+func (p *Pool) checkAuth(workspace, name string, c *Client, err error) error {
+	if err == nil || !IsAuthRequired(err) {
+		return err
+	}
+	e := p.entry(workspace, name)
+	if e == nil {
+		return err
+	}
+	e.mu.Lock()
+	if e.client != c {
+		e.mu.Unlock()
+		return err
+	}
+	e.gen++
+	p.failLocked(e, e.gen, err)
+	e.mu.Unlock()
+	p.changed(e)
+	return err
+}
+
+// Authenticate starts an OAuth sign-in for a remote server. The caller
+// runs Flow.Wait and then SaveGrant.
+func (p *Pool) Authenticate(ctx context.Context, workspace, name string) (*Flow, error) {
+	e := p.entry(workspace, name)
+	if e == nil {
+		return nil, fmt.Errorf("%w: %s", ErrUnknownServer, name)
+	}
+	if p.opts.Tokens == nil {
+		return nil, errors.New("mcp: OAuth is not available (no token store)")
+	}
+	e.mu.Lock()
+	cfg := e.cfg
+	var challenge AuthRequiredError
+	if e.state.Challenge != nil {
+		challenge = *e.state.Challenge
+	}
+	e.mu.Unlock()
+	if !cfg.IsHTTP() {
+		return nil, fmt.Errorf("mcp: server %s is a local (stdio) server; only remote servers sign in", name)
+	}
+	o := AuthOptions{HTTPClient: p.opts.HTTPClient, ServerURL: cfg.URL, ResourceMetadata: challenge.ResourceMetadata,
+		Scope: challenge.Scope, ClientName: p.opts.Self.Name}
+	if cfg.OAuth != nil {
+		o.ClientID, o.CallbackPort = cfg.OAuth.ClientID, cfg.OAuth.CallbackPort
+		if cfg.OAuth.Scope != "" {
+			o.Scope = cfg.OAuth.Scope
+		}
+	}
+	return StartAuth(ctx, o)
+}
+
+// SaveGrant stores a grant obtained by Authenticate and reconnects the
+// server with it.
+func (p *Pool) SaveGrant(ctx context.Context, workspace, name string, t *Token) (State, error) {
+	e := p.entry(workspace, name)
+	if e == nil {
+		return State{}, fmt.Errorf("%w: %s", ErrUnknownServer, name)
+	}
+	e.mu.Lock()
+	cfg := e.cfg
+	e.mu.Unlock()
+	if t.ServerURL != cfg.URL {
+		return e.snapshot(), fmt.Errorf("mcp: server %s changed its URL during the sign-in", name)
+	}
+	if err := p.opts.Tokens.Save(TokenKey(cfg), t); err != nil {
+		return e.snapshot(), err
+	}
+	return p.Restart(ctx, workspace, name)
+}
+
+// ClearAuth deletes a server's stored grant and disconnects it; the
+// next connection asks for a sign-in again if the server requires one.
+func (p *Pool) ClearAuth(workspace, name string) (State, error) {
+	e := p.entry(workspace, name)
+	if e == nil {
+		return State{}, fmt.Errorf("%w: %s", ErrUnknownServer, name)
+	}
+	if p.opts.Tokens == nil {
+		return e.snapshot(), nil
+	}
+	e.mu.Lock()
+	cfg := e.cfg
+	e.mu.Unlock()
+	if err := p.opts.Tokens.Delete(TokenKey(cfg)); err != nil {
+		return e.snapshot(), err
+	}
+	p.stop(e, false)
+	e.mu.Lock()
+	e.state.Authenticated = false
+	e.state.Challenge = nil
+	e.mu.Unlock()
+	p.changed(e)
+	return e.snapshot(), nil
+}
+
+// HasGrant reports whether a grant is stored for a server.
+func (p *Pool) HasGrant(cfg ServerConfig) bool {
+	if p.opts.Tokens == nil || !cfg.IsHTTP() {
+		return false
+	}
+	t, _ := p.opts.Tokens.Load(TokenKey(cfg))
+	return t != nil
 }
 
 // Close stops every server. The pool cannot be used afterwards.

@@ -236,7 +236,7 @@ func TestDispatchStopsAtFirstBlockAndCollectsContext(t *testing.T) {
 	res := (&Runner{}).Dispatch(context.Background(), list, PreToolUse, "execute_shell", dir, Payload{}, func(o Outcome) {
 		seen = append(seen, o.Hook.Command)
 	})
-	if !res.Blocked || res.Reason != "PreToolUse:execute_shell hook blocked this: denied" {
+	if !res.Blocked || res.Reason != "PreToolUse:execute_shell hook error: ["+res.Outcomes[len(res.Outcomes)-1].Hook.Command+"]: denied" {
 		t.Fatalf("result = %+v", res)
 	}
 	if len(res.Outcomes) != 2 || len(seen) != 2 || len(res.Context) != 1 || res.Context[0] != "ctx-1" {

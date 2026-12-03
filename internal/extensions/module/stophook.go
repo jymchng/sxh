@@ -1,0 +1,101 @@
+package extmodule
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"strconv"
+	"strings"
+
+	"github.com/sxh-io/sxh/internal/application"
+	"github.com/sxh-io/sxh/internal/hooks"
+)
+
+// Stop hooks that block (EXT-01): as in Claude Code, a Stop hook that
+// exits 2 (or answers {"decision": "block", "reason": …}) keeps the agent
+// working. The turn has already ended in sxh's loop, so the feedback is
+// sent as the session's next input (source system, turn metadata
+// stop_hook_blocks), and that turn's Stop hooks get stop_hook_active: true.
+// After CLAUDE_CODE_STOP_HOOK_BLOCK_CAP (default 8; SXH_STOP_HOOK_BLOCK_CAP
+// wins) consecutive blocks the block is overridden and the session is
+// told why.
+
+// MetaStopHook marks a turn started by a blocking Stop hook; its value
+// is the number of consecutive blocks that led to it.
+const MetaStopHook = "stop_hook_blocks"
+
+// defaultStopHookCap is Claude Code's default cap.
+const defaultStopHookCap = 8
+
+// stopHookCap is the number of consecutive blocks honoured (0 or less:
+// no cap).
+func stopHookCap() int {
+	for _, k := range []string{"SXH_STOP_HOOK_BLOCK_CAP", "CLAUDE_CODE_STOP_HOOK_BLOCK_CAP"} {
+		if v := strings.TrimSpace(os.Getenv(k)); v != "" {
+			if n, err := strconv.Atoi(v); err == nil {
+				return n
+			}
+		}
+	}
+	return defaultStopHookCap
+}
+
+// stopChain reports whether the turn was started by a blocking Stop
+// hook (Claude Code's stop_hook_active) and how many blocks in a row led
+// to it. It reads the turn's metadata, so it holds across restarts.
+func (m *Module) stopChain(ctx context.Context, turnID string) (active bool, blocks int) {
+	tr, err := m.app.TurnLookup(ctx, turnID)
+	if err != nil || tr.Metadata[MetaStopHook] == "" {
+		return false, 0
+	}
+	n, _ := strconv.Atoi(tr.Metadata[MetaStopHook])
+	return true, n
+}
+
+// stopFeedback is the input that continues the session: Claude Code's
+// "Stop hook feedback:" with each blocking hook's command and message.
+func stopFeedback(res hooks.Result) string {
+	var lines []string
+	for _, o := range res.Outcomes {
+		if o.Blocked {
+			msg := strings.TrimSpace(o.Message)
+			if msg == "" {
+				msg = "No stderr output"
+			}
+			lines = append(lines, fmt.Sprintf("[%s]: %s", o.Hook.Command, msg))
+		}
+	}
+	if len(lines) == 0 {
+		lines = append(lines, res.Reason)
+	}
+	return "Stop hook feedback:\n" + strings.Join(lines, "\n")
+}
+
+// afterStop continues the session when its Stop hooks blocked a turn
+// that completed (a cancelled or failed turn is never continued).
+// prior is the number of blocks that led to this turn. The input is
+// queued from a goroutine: the turn's session is still busy ending it.
+func (m *Module) afterStop(ctx context.Context, sessionID, turnID string, res hooks.Result, ended error, prior int) {
+	if !res.Blocked || ended != nil {
+		return
+	}
+	n := prior + 1
+	ctx = context.WithoutCancel(ctx)
+	if limit := stopHookCap(); limit > 0 && n > limit {
+		msg := fmt.Sprintf("A hook blocked the turn from ending %d consecutive times\u2014overriding and ending turn. "+
+			"For Stop/SubagentStop hooks, check stop_hook_active in the input and return success while it's true. "+
+			"Set CLAUDE_CODE_STOP_HOOK_BLOCK_CAP to raise this limit.", n)
+		_ = m.app.Events().Durable(ctx, sessionID, EventHookStopOverridden, map[string]any{
+			"turn_id": turnID, "blocks": n, "message": msg,
+		})
+		return
+	}
+	input := stopFeedback(res)
+	go func() {
+		_, err := m.app.EnqueueInput(ctx, sessionID, input, application.SourceSystem,
+			map[string]string{MetaStopHook: strconv.Itoa(n), "stop_hook_after_turn": turnID})
+		if err != nil {
+			m.app.Logger().Warn("hooks: continue after a blocking Stop hook", "session", sessionID, "err", err)
+		}
+	}()
+}

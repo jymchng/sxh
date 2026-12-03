@@ -9,7 +9,7 @@ import (
 
 // dispatch chooses between the two faces of the sxh binary. When the
 // first argument is a subcommand name (daemon, session, turn, events,
-// worker, permission, config, version) the command-line client runs;
+// worker, permission, config, plugin, version) the command-line client runs;
 // anything else (no arguments, flags, a prompt) starts the terminal UI.
 //
 // Only the first argument is examined, so a prompt that equals a

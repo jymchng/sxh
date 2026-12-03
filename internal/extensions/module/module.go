@@ -22,10 +22,13 @@ import (
 
 	"github.com/sxh-io/sxh/internal/application"
 	"github.com/sxh-io/sxh/internal/config"
+	"github.com/sxh-io/sxh/internal/domain/event"
+	"github.com/sxh-io/sxh/internal/domain/session"
 	"github.com/sxh-io/sxh/internal/extensions"
 	"github.com/sxh-io/sxh/internal/extensions/store"
 	"github.com/sxh-io/sxh/internal/hooks"
 	"github.com/sxh-io/sxh/internal/mcp"
+	"github.com/sxh-io/sxh/internal/outputstyles"
 	"github.com/sxh-io/sxh/internal/plugins"
 	"github.com/sxh-io/sxh/internal/settings"
 	"github.com/sxh-io/sxh/internal/version"
@@ -61,6 +64,11 @@ type Module struct {
 	runner  *hooks.Runner
 	pool    *mcp.Pool
 
+	// PolicyFile is the managed plugin policy file (EXT-14). Empty means
+	// plugins.PolicyFileName next to the managed settings file; tests
+	// set it before Init.
+	PolicyFile string
+
 	mu        sync.Mutex
 	snapshots map[string]*snapshot
 	// sessions tracks which sessions use a workspace (for workspace
@@ -72,10 +80,22 @@ type Module struct {
 	// started marks sessions whose SessionStart hooks ran in this
 	// daemon run.
 	started map[string]bool
+	// instrSeen holds, per session, the instruction files already
+	// reported to InstructionsLoaded hooks; instrCompacted marks sessions
+	// whose next load follows a compaction.
+	instrSeen      map[string]map[string]bool
+	instrCompacted map[string]bool
+	// skillActive holds, per session, the skills with paths that a file
+	// of the session activated; skillEffort the effort a loaded skill set
+	// for a turn (skills.go).
+	skillActive map[string]map[string]bool
+	skillEffort map[string]string
 	// seenEvents dedupes listener deliveries by envelope id.
 	seenEvents map[string]bool
 	seenOrder  []string
 	closed     bool
+	// auth holds the MCP OAuth sign-ins in progress (mcp_auth.go).
+	auth authFlows
 
 	// loadMu serializes snapshot rebuilds per daemon (they touch the
 	// pool registration).
@@ -90,6 +110,9 @@ func New() *Module {
 		announced:  map[string]bool{},
 		started:    map[string]bool{},
 		seenEvents: map[string]bool{},
+
+		instrSeen:      map[string]map[string]bool{},
+		instrCompacted: map[string]bool{},
 	}
 }
 
@@ -123,10 +146,16 @@ func (m *Module) Init(s *application.Services) error {
 	m.cfg = s.Config()
 	m.userDir = resolveUserDir(m.cfg)
 	m.runner = &hooks.Runner{}
+	if m.PolicyFile == "" {
+		if managed := settings.ResolvePaths().Managed; managed != "" {
+			m.PolicyFile = filepath.Join(filepath.Dir(managed), plugins.PolicyFileName)
+		}
+	}
 	m.pool = mcp.NewPool(mcp.PoolOptions{
 		Self:           mcp.ClientInfo{Name: "sxh", Version: version.Version},
 		StartupTimeout: m.cfg.MCP.StartupTimeout.D(),
 		CallTimeout:    m.cfg.MCP.CallTimeout.D(),
+		Tokens:         m.tokenStore(),
 		OnChange:       m.onMCPChange,
 	})
 
@@ -141,7 +170,12 @@ func (m *Module) Init(s *application.Services) error {
 	s.RegisterTurnStartHook(m.onTurnStart)
 	s.RegisterMidTurnPromptHook(m.onMidTurnPrompt)
 	s.RegisterToolProvider(m.toolProvider)
+	s.RegisterOutputStyleProvider(m.pluginOutputStyles)
+	s.RegisterAgentProvider(m.pluginAgents)
 	s.OnEvent("permission.requested", m.onPermissionRequested)
+	s.OnEvent(event.SessionArchived, m.onSessionArchived)
+	s.OnEvent(event.InstructionsLoaded, m.onInstructionsLoaded)
+	s.RegisterConfigChangeObserver(m.onConfigChange)
 	return nil
 }
 
@@ -225,8 +259,9 @@ func newServerEntry(c mcp.ServerConfig, approval string, enabled bool) serverEnt
 // pluginEntry is one discovered plugin with its enablement.
 type pluginEntry struct {
 	p *plugins.Plugin
-	// status is "enabled", "disabled" or "changed" (enabled for a
-	// different content digest).
+	// status is "enabled", "disabled", "changed" (enabled for a
+	// different content digest) or "blocked" (enabled, refused by the
+	// managed plugin policy).
 	status string
 }
 
@@ -338,14 +373,52 @@ func (m *Module) snapshotFor(ctx context.Context, workspace string, force bool) 
 	snap := m.load(ctx, workspace)
 	m.mu.Lock()
 	closed := m.closed
+	prev := m.snapshots[workspace]
 	if !closed {
 		m.snapshots[workspace] = snap
 	}
 	m.mu.Unlock()
 	if !closed {
 		m.syncPool(workspace, snap)
+		if prev != nil {
+			if changed := changedSkills(prev.skills, snap.skills); len(changed) > 0 {
+				go m.skillsChanged(context.WithoutCancel(ctx), workspace, changed)
+			}
+		}
 	}
 	return snap
+}
+
+// changedSkills lists the SKILL.md files added, removed or edited
+// between two snapshots.
+func changedSkills(old, cur []extensions.Skill) []string {
+	before := make(map[string]string, len(old))
+	for _, s := range old {
+		before[s.Path] = s.Body + "\x00" + s.Description + "\x00" + s.Name
+	}
+	var out []string
+	for _, s := range cur {
+		if v, ok := before[s.Path]; !ok || v != s.Body+"\x00"+s.Description+"\x00"+s.Name {
+			out = append(out, s.Path)
+		}
+		delete(before, s.Path)
+	}
+	for p := range before {
+		out = append(out, p)
+	}
+	sort.Strings(out)
+	return out
+}
+
+// skillsChanged runs ConfigChange hooks with source "skills" (Claude
+// Code's source for skill files) in every session of the workspace, once
+// per changed SKILL.md.
+func (m *Module) skillsChanged(ctx context.Context, workspace string, files []string) {
+	for _, sid := range m.sessionsOf(workspace) {
+		for _, f := range files {
+			m.configChanged(ctx, sid, "skills", f)
+		}
+	}
 }
 
 // load builds the snapshot of a workspace from disk, the daemon
@@ -372,6 +445,10 @@ func (m *Module) load(ctx context.Context, workspace string) *snapshot {
 	}
 	var enabled []*plugins.Plugin
 	seenPlugin := map[string]bool{}
+	policy := plugins.LoadPolicy(m.PolicyFile)
+	if policy.Err != "" {
+		problem(policy.Source, "managed plugin policy: "+policy.Err+" (no plugin is loaded until it is fixed)")
+	}
 	for _, d := range pluginDirs {
 		list, probs := plugins.Discover(d.parent, d.scope)
 		for _, p := range probs {
@@ -388,6 +465,14 @@ func (m *Module) load(ctx context.Context, workspace string) *snapshot {
 					e.status = "enabled"
 				} else {
 					e.status = "changed"
+				}
+			}
+			if e.status == "enabled" {
+				// The managed policy also covers plugins enabled before
+				// it was written: they stop loading.
+				if ok, reason := policy.Check(p.Name, p.Digest); !ok {
+					e.status = "blocked"
+					problem(p.Dir, reason)
 				}
 			}
 			if seenPlugin[p.Name] && e.status == "enabled" {
@@ -467,6 +552,19 @@ func (m *Module) load(ctx context.Context, workspace string) *snapshot {
 		}
 		seen[c.Name] = true
 		snap.servers = append(snap.servers, newServerEntry(c, approval, !c.Disabled && !disabled[c.Name]))
+	}
+	// Local servers (the user's own, for this project) come first: they
+	// shadow project and user servers of the same name, as in Claude
+	// Code.
+	if m.userDir != "" {
+		lp := filepath.Join(m.userDir, mcp.LocalFileName)
+		list, errs := mcp.LoadLocalFile(lp, workspace)
+		for _, e := range errs {
+			problem(lp, e.Error())
+		}
+		for _, c := range list {
+			add(c, approvalNotRequired)
+		}
 	}
 	if snap.trusted {
 		list, errs := mcp.LoadProjectFile(workspace)
@@ -550,4 +648,26 @@ func (m *Module) firstSeen(id string) bool {
 		m.seenOrder = m.seenOrder[1:]
 	}
 	return true
+}
+
+// pluginOutputStyles lists the output-style files of the plugins
+// enabled for a session's workspace ("<plugin>:<name>" styles, EXT-12).
+func (m *Module) pluginOutputStyles(ctx context.Context, sess *session.Session) []outputstyles.PluginFile {
+	if sess == nil {
+		return nil
+	}
+	snap := m.viewFor(ctx, "", sess.WorkspacePath, sess.Config, false)
+	if snap.off {
+		return nil
+	}
+	var out []outputstyles.PluginFile
+	for _, e := range snap.plugins {
+		if e.status != "enabled" {
+			continue
+		}
+		for _, c := range e.p.OutputStyles {
+			out = append(out, outputstyles.PluginFile{Plugin: e.p.Name, Path: c.Path})
+		}
+	}
+	return out
 }
