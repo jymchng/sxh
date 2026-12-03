@@ -316,28 +316,92 @@ the captures, the owner gave `/tmp/cc-socks-1000` to uid 1000 (LS at 08:40:
 | # | Claude Code | sxh before RUNDIR-1 | sxh after RUNDIR-1 |
 |---|---|---|---|
 | 1 | Sockets live outside the config directory, in a runtime or temp directory. | Socket at `<data_dir>/sxh.sock`, next to the database. | Socket at `<runtime dir>/sxh.sock`. |
-| 2 | `$XDG_RUNTIME_DIR/cc-socks`, else `$CLAUDE_CODE_TMPDIR`/tmp, else `/tmp/cc-socks-<uid>`. | No runtime directory. | `$SXH_RUNTIME_DIR`, else `$XDG_RUNTIME_DIR/sxh`, else `<os.TempDir()>/sxh-<uid>`, else `<data_dir>/run`. |
-| 3 | One folder per config directory under the per-uid daemon folder (8 hex of its hash). | One socket per data directory, by construction. | A non-default data directory gets `<runtime dir>/<8 hex of sha256(data_dir)>/sxh.sock`; the default data directory uses the runtime directory itself. |
+| 2 | `$XDG_RUNTIME_DIR/cc-socks`, else `$CLAUDE_CODE_TMPDIR`/tmp, else `/tmp/cc-socks-<uid>`. | No runtime directory. | `$SXH_RUNTIME_DIR/<id>`, else `$XDG_RUNTIME_DIR/sxh/<id>`, else `<os.TempDir()>/sxh-<uid>/<id>`, else `<data_dir>/run`. Every candidate is tried in turn (§2.9: Claude Code's single fixed fallback leaves its own remedy ineffective). |
+| 3 | One folder per config directory under the per-uid daemon folder (8 hex of its hash). | One socket per data directory, by construction. | The same: `<id>` is 8 hex digits of `sha256(data_dir path)`, for every data directory, the default one included (two homes of one uid would otherwise share `/tmp/sxh-<uid>/sxh.sock`). The folder is removed when the daemon stops and it is empty. |
 | 4 | Leaf: real directory, owned by the uid, tightened to 0700. Ancestors: owned by the user or root, not group/world-writable unless sticky; foreign symlinks refused. | SEC-2: data dirs 0700, WARN (not refusal) for a directory others can write. | Same checks as Claude Code for the runtime directory. The uid-namespace check is not ported (gap). |
 | 5 | A refused directory falls back once, then the feature is off with a message naming path, owner, mode and the fix. | n.a. | Each refused candidate is logged with Claude Code's wording; the next candidate is tried; `<data_dir>/run` is last. The daemon needs its socket, so when every candidate is refused it exits with all the refusals. |
-| 6 | An explicit path wins and its errors are fatal. | `socket.path`, `SXH_SOCKET_PATH`, `--socket`. | Unchanged: explicit paths win and are not vetted beyond SEC-2 (creation 0600 in a staged 0700 directory, WARN on loose directories). |
+| 6 | An explicit path wins and its errors are fatal. | `socket.path`, `SXH_SOCKET_PATH`, `--socket`. | Explicit paths win. One that points into a candidate runtime directory is verified like the default and a failure is fatal (the TUI starts the daemon with `--socket <resolved path>`). Others are not vetted beyond SEC-2 (creation 0600 in a staged 0700 directory, WARN on loose directories): unlike Claude Code, a loose explicit directory is not refused. |
 | 7 | Socket 0600; key files 0600 in a 0700 folder. | SEC-2: socket 0600; `http.token` 0600. | Unchanged. |
 | 8 | A socket is unlinked only after a failed connect; a live one is never removed. | B17: `removeStaleSocket`. | Reused unchanged at the new path. |
 | 9 | (No old location to migrate from.) | n.a. | Clients that find no socket at the new default connect to a live daemon at `<data_dir>/sxh.sock`. |
-| 10 | File tools refuse the daemon, jobs, shell-snapshots and session-env folders and `daemon.json`, with a reason, in every mode. | Protected paths (`.git`, `.sxh`, rc files) always ask; nothing covers the daemon's own state. | Writes into the runtime directories and the daemon's state (`sxh.pid`, database and lock, `http.token`, `sxhd.log`, `<data_dir>/shell`, `<data_dir>/procs`, `<data_dir>/run`) are denied in every mode, links resolved. |
+| 10 | File tools refuse the daemon, jobs, shell-snapshots and session-env folders and `daemon.json`, with a reason, in every mode. | Protected paths (`.git`, `.sxh`, rc files) always ask; nothing covers the daemon's own state. | Writes into the runtime directories and the daemon's state (`sxh.pid`, database and lock, `http.token`, `sxhd.log`, `<data_dir>/shell` except its `output` folder, `<data_dir>/procs`, `<data_dir>/run`) are denied in every mode, links resolved. Shell commands are covered for redirections and file commands. |
 | 11 | `claude daemon status` prints `sock dir:` and `control.sock:` reachability. | `/doctor` shows the socket path. | `runtime.capabilities.runtime` reports the runtime directory, its source, the socket path and the refused candidates; `/doctor` shows them. |
 | 12 | Per-process sockets, peer keys, moved-aside siblings, uid-namespace detection, Windows pipes. | n.a. | Not ported: sxh has one daemon socket, not one per session. |
 
-## 4. Proposed requirement rows
+## 4. What a port needs (specification)
 
-Next free IDs on `main` at 2026-12-03: ARCH-12, PERM-20 (LAUNCH-20..22 are
+For craft, and for anyone re-implementing this. Each step cites the
+finding it comes from. sxh's implementation is `internal/runtimedir`
+(resolution and checks) and `internal/permissions/daemonstate.go`
+(protected state).
+
+1. **Candidates** (§2.1, §2.2, §2.9). An ordered list of directories: an
+   own override variable, `$XDG_RUNTIME_DIR/<app>`, `<tmp>/<app>-<uid>`,
+   and a folder inside the persistent state directory. Append one folder
+   per state directory (8 hex of `sha256(path)`), as `TVe` does. Try every
+   candidate in order; do not stop after one fallback.
+2. **Length** (§2.1). Skip a candidate whose socket path exceeds 103 bytes.
+3. **Ancestors** (§2.3). For each existing ancestor, from the parent up to
+   the root, `lstat`:
+   - a symlink must be owned by the user or root; then check its target's
+     chain the same way, at most 16 levels;
+   - anything else must be a directory owned by the user or root;
+   - not world-writable unless sticky; group-writable only when sticky, or
+     when the user owns it, its gid is the user's gid, and gid == uid.
+4. **Create** (§2.3). `mkdir` each missing level with mode 0700. After
+   `EEXIST`, `lstat` again: it must be a directory the user owns
+   (`raced` otherwise).
+5. **Leaf** (§2.3). `lstat` the directory: not a symlink, a directory,
+   owned by the user. If its mode is not 0700, `chmod 0700` (Claude Code's
+   daemon uses `open(O_DIRECTORY|O_NOFOLLOW)` + `fchmod`, which is
+   race-free; sxh uses `chmod` after the `lstat`).
+6. **Errors** (§2.4, §2.9). `EACCES`, `EPERM`, `EROFS`, `ENOSPC`,
+   `EDQUOT`, `ENOTDIR` on any step refuse the candidate and move on. The
+   observed case is `EACCES` at `lstat` under another user's
+   `XDG_RUNTIME_DIR`.
+7. **Message** (§2.4). One line: the quoted path of the component that
+   failed (characters outside `[A-Za-z0-9._/ ~+=:@,#%-]` shown as `?`),
+   what is wrong, `(owner <uid>:<gid>, mode <4 octal digits>)`, then the
+   remedy naming the variables and the flag. Show it where the user looks
+   for status (§2.9), not only in a log.
+8. **Bind** (§2.3, §2.6). Bind, then `chmod 0600` the socket (or bind in a
+   0700 staging folder and rename, as sxh does). On `EADDRINUSE`, connect
+   with a short timeout (Claude Code: 250 ms): unlink and rebind only when
+   nobody answers; never remove a live socket.
+9. **Exit** (§2.6). Unlink the socket; remove the per-instance folder when
+   it is empty.
+10. **Keys** (§2.5). Secrets never go in the socket directory: 0600 files
+    in a 0700 folder of the persistent state directory.
+11. **Protected state** (§2.8). The model's file tools refuse the daemon's
+    folders in every permission mode, resolving links ("in, or leads
+    into"), and refuse when the target cannot be resolved. The refusal
+    names the folder, why it is sensitive, and what a person can do.
+12. **Not required for a single-daemon design** (§2.1, §2.5, §2.6):
+    per-process socket names, moved-aside sibling sockets, the session
+    registry (`<config dir>/sessions/<pid>.json` records
+    `messagingSocketPath`, `pid`, `procStart`, `pidDomain`: peers find a
+    session's socket there, not by listing the socket directory; CRAFT
+    `D-claudetmpdir-only/session-record.json`, key names only), peer and
+    child tokens.
+13. **Open in both projects**: the user-namespace check (`uid_collapse`,
+    §2.3). Claude Code reads `/proc/self/uid_map` and
+    `/proc/sys/kernel/overflowuid` and refuses when its own uid reads as
+    the overflow uid.
+
+## 5. Requirement rows
+
+Added to `docs/tui/research/requirements.md` by RUNDIR-1 (with a starred
+priority, as non-matrix rows).
+
+
+Free IDs on `main` at 2026-12-03: ARCH-12..14, PERM-20 (LAUNCH-20..22 are
 taken by the release stream).
 
 | ID | Requirement | Evidence | Class | Applicability | Pri | Side |
 |---|---|---|---|---|---|---|
-| ARCH-12 | The daemon's socket lives in a runtime directory separate from persistent data: `$SXH_RUNTIME_DIR`, else `$XDG_RUNTIME_DIR/sxh`, else `<temp dir>/sxh-<uid>`, else `<data_dir>/run`. A non-default data directory gets its own subfolder (8 hex digits of the hash of its path). One resolver decides the default socket path for the daemon, the CLI and the TUI; an explicit `socket.path`, `SXH_SOCKET_PATH` or `--socket` wins. | RD §2.1–2.2 (`g8d`, `nxl`, `TVe`) | observed | adapted: Claude Code has one socket per session and a fixed `/tmp/cc-daemon-<uid>` for its daemon; sxh has one daemon socket | P1 | both |
+| ARCH-12 | The daemon's socket lives in a runtime directory separate from persistent data: `$SXH_RUNTIME_DIR/<id>`, else `$XDG_RUNTIME_DIR/sxh/<id>`, else `<temp dir>/sxh-<uid>/<id>`, else `<data_dir>/run`, where `<id>` is 8 hex digits of the hash of the data directory path. One resolver decides the default socket path for the daemon, the CLI and the TUI; an explicit `socket.path`, `SXH_SOCKET_PATH` or `--socket` wins. | RD §2.1–2.2 (`g8d`, `nxl`, `TVe`) | observed | adapted: Claude Code has one socket per session and a fixed `/tmp/cc-daemon-<uid>` for its daemon; sxh has one daemon socket | P1 | both |
 | ARCH-13 | A runtime directory is used only after it is verified: a real directory (not a symlink) owned by the current user, mode 0700 (created so, or tightened when the user owns it), under ancestors owned by the user or root that others cannot write unless sticky. A refused directory is never used: the daemon logs which path was refused, its owner and mode and the settings that fix it (`SXH_RUNTIME_DIR`, `XDG_RUNTIME_DIR`, `--socket`), and tries the next candidate. `runtime.capabilities` and `/doctor` report the directory in use and each refusal. | RD §2.3–2.4 (`Ae`, `xe`; the start-up warning) | observed | adapted: the daemon cannot run without a socket, so it exits when every candidate is refused instead of turning a feature off | P1 | both |
 | ARCH-14 | Moving the socket does not strand a running daemon: a client that finds no live socket at the default path connects to a live daemon at the previous default `<data_dir>/sxh.sock`. A socket file is removed only after a failed connect shows nobody listens on it. | RD §2.6 (`_e`, `on`) | inferred | applicable | P1 | both |
-| PERM-20 | The model's tools cannot write the daemon's own state: the runtime directories and, in the data directory, the pid file, database and lock, HTTP token, daemon log and the `shell`, `procs` and `run` folders. The write is denied in every permission mode, bypassPermissions included, and no allow rule lifts it. A path that leads there through a link counts. The reason names the folder and says the daemon acts on its files. | RD §2.8 ("This path is in, or leads into, the daemon folder …") | observed | adapted: sxh's folder list replaces Claude Code's daemon, jobs, shell-snapshots and session-env folders | P1 | daemon |
+| PERM-20 | The model's tools cannot write the daemon's own state: the runtime directories and, in the data directory, the pid file, database and lock, HTTP token, daemon log and the `shell` (except saved output), `procs` and `run` folders. The write is denied in every permission mode, bypassPermissions included, and no allow rule lifts it. A path that leads there through a link counts. The reason names the folder and says the daemon acts on its files. | RD §2.8 ("This path is in, or leads into, the daemon folder …") | observed | adapted: sxh's folder list replaces Claude Code's daemon, jobs, shell-snapshots and session-env folders | P1 | daemon |
 
 (RD = this document.)
