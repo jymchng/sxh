@@ -3,7 +3,7 @@ package theme
 import "testing"
 
 // Every theme draws user prompts on a band with its own text colour
-// (REND-02; Claude Code draws rgb(55,55,55), sxh a softer 236), the
+// (REND-02; Claude Code draws rgb(55,55,55), sxh a darker 235, owner choice), the
 // 16-colour themes included: TERM=xterm selects ansi16, and a band left
 // to downsampling would vanish. NO_COLOR drops the band; the prompt glyph
 // is bold instead (transcript.TestUserPromptBandEveryTheme).

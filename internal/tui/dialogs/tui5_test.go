@@ -74,7 +74,7 @@ func TestTasksPaneLogsGateClosed(t *testing.T) {
 	if m := act(t, e, d, key("enter")); m != nil {
 		t.Fatalf("enter asked for logs with the gate closed: %#v", m)
 	}
-	if out := plain(d.View(e, 80, 24)); !strings.Contains(out, "output needs sxhd process logs") {
+	if out := plain(d.View(e, 80, 24)); !strings.Contains(out, "output needs daemon process logs") {
 		t.Fatalf("detail:\n%s", out)
 	}
 }
@@ -217,7 +217,7 @@ func TestAgentsPane(t *testing.T) {
 		t.Fatalf("enter: %#v", m)
 	}
 	closed := NewAgents(false, false)
-	if out := plain(closed.View(env(s), 80, 24)); !strings.Contains(out, "needs sxhd subagent support (session_tree)") {
+	if out := plain(closed.View(env(s), 80, 24)); !strings.Contains(out, "needs daemon subagent support (session_tree)") {
 		t.Fatalf("closed gates:\n%s", out)
 	}
 }
@@ -237,4 +237,26 @@ func runAll(m tea.Msg) []tea.Msg {
 		return nil
 	}
 	return []tea.Msg{m}
+}
+
+// MSG-09/MSG-10: the pane shows and /msg prefills the daemon's handle.
+func TestPeersPaneUsesDaemonHandles(t *testing.T) {
+	e := env(nil, "peers")
+	d := NewPeers(true)
+	d.Set(&PeersResult{
+		Self:  &Peer{SessionID: "ses-1", Name: "main", Addr: "main"},
+		Peers: []Peer{{SessionID: "ses-9", Name: "Docs site", Addr: "docs-site", Relation: "peer"}},
+	}, "")
+	if out := plain(d.View(e, 80, 24)); !strings.Contains(out, "@docs-site") {
+		t.Fatalf("handle not shown:\n%s", out)
+	}
+	for _, m := range runAll(act(t, e, d, key("enter"))) {
+		if p, ok := m.(PrefillIntent); ok {
+			if p.Text != "/msg docs-site " {
+				t.Fatalf("prefill %q", p.Text)
+			}
+			return
+		}
+	}
+	t.Fatal("no prefill")
 }

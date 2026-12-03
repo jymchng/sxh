@@ -110,7 +110,7 @@ func TestRewindCodeOptionsNeedSnapshots(t *testing.T) {
 	f := newTUI4Fixture(t, scriptCheckpoints, "session_rewind")
 	f.command("/rewind")
 	f.key("enter")
-	f.mustContain("Restore code and conversation · needs sxhd file snapshots")
+	f.mustContain("Restore code and conversation · needs daemon file snapshots")
 	f.key("enter") // the cursor starts on the first enabled option
 	var p struct {
 		Mode string `json:"mode"`

@@ -3,7 +3,7 @@
     "impl": "internal/tui (TUI-6): motion full|reduced|off from --motion, --reduced-motion, SXH_TUI_MOTION and tui.json motion; reduced: static spinner and no shimmer, elapsed still ticks at 1 Hz; off: no animation ticks",
     "notes": "The env var is SXH_TUI_MOTION=reduced|off (the row's SXH_REDUCED_MOTION is an example name).",
     "status": "done",
-    "tests": "TestResolveMotion (cmd/sxh-tui and anim), TestMotionFlagParses, TestSpinnerStaticUnderReducedMotion, TestSpinnerRowMotionAndColour, TestIdleSchedulesNoTicks"
+    "tests": "TestResolveMotion (cmd/sxh and anim), TestMotionFlagParses, TestSpinnerStaticUnderReducedMotion, TestSpinnerRowMotionAndColour, TestIdleSchedulesNoTicks"
   },
   "A11Y-02": {
     "impl": "internal/tui (foundation, TUI-6): term.ASCII glyph set for every glyph, chosen by locale/TERM",
@@ -67,7 +67,7 @@
   },
   "AGENT-06": {
     "impl": "TUI (TUI-5): agent panel under the footer (hub/footer.go PanelView): `main` plus one row per live child in start order (attention first), type, (+N) descendants, the live activity once the child works and its description before that, elapsed, tokens when real, `N queued`, at most 5 rows then `↓ N more`; a child waiting for approval or an answer says so; the viewed row is `●` and bold, the others `◯` and dim; the selected row has `❯` in column 0 and the suggestion colour; a focused panel has the hint row above it (`enter to view · x to stop · ctrl+x ctrl+k to stop all agents` on a child, `↑/↓ to select · enter to view` on main while a child is viewed, `↑/↓ to select · ctrl+x ctrl+k to stop all agents` on the viewed child, `↑/↓ to select` on main while main is viewed; cc live captures 2026-12-03)",
-    "notes": "Gaps: `waiting on 1 shell` (AGENT-11, not modelled by sxhd); failed children are not kept visible for 30 s. Remaining: AGENT-11 in the daemon; a 30 s linger for failed rows.",
+    "notes": "Gaps: `waiting on 1 shell` (AGENT-11, not modelled by sxh-daemon); failed children are not kept visible for 30 s. Remaining: AGENT-11 in the daemon; a 30 s linger for failed rows.",
     "status": "partial",
     "tests": "internal/tui/hub: TestPillsAndPanel, TestPanelQueuedAndUnread; internal/tui/app: TestTUI5GoldenSubagents, TestTUI5AgentPanelSelectAndStop, TestTUI5GoldenPanelFocus, TestTUI5GoldenPanelChildViewed, TestTUI5GoldenPanelMainSelected; tests/tui: TestAgentPanelStaysInChildView"
   },
@@ -144,14 +144,14 @@
     "tests": ""
   },
   "ARCH-01": {
-    "impl": "internal/tui/daemonlink (client.go, stream.go, autostart.go) wraps pkg/client (DialUnix, JSON-RPC calls and event streams); cmd/sxh-tui imports no daemon package except internal/config (socket and data-dir paths) and the event-name constants in internal/events; `go list -deps ./cmd/sxh-tui` shows no internal/storage, internal/application or internal/server",
-    "notes": "The TUI reaches sxhd only over the Unix socket through pkg/client; it reads the daemon config file only to find the socket path. Gap: no test or lint guards the import boundary (a future import of a daemon store would not fail CI); the WebSocket transport is not used by sxh-tui (Unix socket only).",
+    "impl": "internal/tui/daemonlink (client.go, stream.go, autostart.go) wraps pkg/client (DialUnix, JSON-RPC calls and event streams); cmd/sxh imports no daemon package except internal/config (socket and data-dir paths) and the event-name constants in internal/events; `go list -deps ./cmd/sxh` shows no internal/storage, internal/application or internal/server",
+    "notes": "The TUI reaches sxh-daemon only over the Unix socket through pkg/client; it reads the daemon config file only to find the socket path. Gap: no test or lint guards the import boundary (a future import of a daemon store would not fail CI); the WebSocket transport is not used by sxh (Unix socket only).",
     "status": "partial",
-    "tests": "internal/tui/daemonlink: TestIntegrationTurnApprovalAndReconnect (real sxhd over the Unix socket); E2E tests/tui: TestResumeAfterExit, TestContinueAfterExit, TestDaemonRestartReconnect"
+    "tests": "internal/tui/daemonlink: TestIntegrationTurnApprovalAndReconnect (real sxh-daemon over the Unix socket); E2E tests/tui: TestResumeAfterExit, TestContinueAfterExit, TestDaemonRestartReconnect"
   },
   "ARCH-02": {
     "impl": "Daemon-owned stores (sessions, turns, items, approvals, modes, plans, questions, processes, agents, messages, memory, trust, grants); internal/tui/state is a mirror rebuilt from session.snapshot + events; the TUI writes only its own view state and caches: tui.json, keybindings.json, prompt history (composer/history.go), stash (composer/stash.go), crash logs",
-    "notes": "Exiting or crashing the TUI leaves every entity in sxhd; resume and a second client rebuild the same state from the daemon.",
+    "notes": "Exiting or crashing the TUI leaves every entity in sxh-daemon; resume and a second client rebuild the same state from the daemon.",
     "status": "done",
     "tests": "E2E tests/tui: TestResumeAfterExit, TestContinueAfterExit, TestDaemonRestartReconnect, TestPendingApprovalSurvivesDaemonRestart, TestTwoClientsApprovalDecidedByOther; internal/server: TestE1ProcessesSurviveClientExit; internal/tui/app: TestL2DoubleCtrlCRestoresTerminal (exit detaches)"
   },
@@ -168,7 +168,7 @@
     "tests": "internal/usage: TestUsageRecordedCostAndSessionTotals, TestLineCountsFromEdits, TestLiveDaemonTurnUsageAndModels (opt-in); internal/usage: TestRecordPricedAndUnpriced, TestEnrichEventPayload, TestSessionReport"
   },
   "ARCH-05": {
-    "impl": "internal/tui/commands (Command.Gate/Requires/Planned, Availability, Entries); internal/tui/composer/menu.go (unavailable rows dimmed with the reason, not runnable); internal/tui/daemonlink/caps.go + gates_*.go (gates from runtime.capabilities features or methods); internal/tui/app/keys.go (a gated key shows `<what> needs sxhd support (<gate>)`); app/cmd_planned.go (commands registered ahead of their implementation, dimmed)",
+    "impl": "internal/tui/commands (Command.Gate/Requires/Planned, Availability, Entries); internal/tui/composer/menu.go (unavailable rows dimmed with the reason, not runnable); internal/tui/daemonlink/caps.go + gates_*.go (gates from runtime.capabilities features or methods); internal/tui/app/keys.go (a gated key shows `<what> needs daemon support (<gate>)`); app/cmd_planned.go (commands registered ahead of their implementation, dimmed)",
     "notes": "Commands and the ! shell mode are listed dimmed with the missing capability; a gated key answers with a toast naming the gate. Gap: the ? panel and /help omit the key hints of unavailable features (keymap Hint.Feature) instead of listing them dimmed with the reason.",
     "status": "partial",
     "tests": "internal/tui/commands: TestAvailability, TestAvailabilityPlannedGated; internal/tui/composer: TestMenuView, TestMenuSubmitSelected; internal/tui/dialogs: TestHelpAndShortcuts; internal/tui/daemonlink: TestGatesFromFeaturesOrMethods; internal/tui/app: TestShellUnavailableAndFailure"
@@ -192,10 +192,10 @@
     "tests": "internal/history (L3, daemontest over the Unix socket): TestL3SteerDrainedAfterToolResults (repeated key returns the first input_id)"
   },
   "ARCH-09": {
-    "impl": "internal/tui/daemonlink/autostart.go (EnsureDaemon: spawns sxhd detached, log to <data_dir>/sxhd.log, health poll; StartError with an actionable hint: socket path, `sxh daemon start`, --no-autostart); configurable by --no-autostart and tui.json \"autostart\"; cmd/sxh-tui/main.go exits 1 before taking the terminal; status line warning row `⚠ sxhd connection lost · reconnecting in Ns` (internal/tui/statusline/segments.go)",
-    "notes": "Gap: the autostart spawn path and the not-running / --no-autostart error message have no test (the busy-daemon case is tested); the wording is `sxhd connection lost` rather than `daemon unreachable`.",
+    "impl": "internal/tui/daemonlink/autostart.go (EnsureDaemon: spawns sxh-daemon detached, log to <data_dir>/sxh-daemon.log, health poll; StartError with an actionable hint: socket path, `sxh daemon start`, --no-autostart); configurable by --no-autostart and tui.json \"autostart\"; cmd/sxh/tui.go exits 1 before taking the terminal; status line warning row `⚠ sxh-daemon connection lost · reconnecting in Ns` (internal/tui/statusline/segments.go)",
+    "notes": "Gap: the autostart spawn path and the not-running / --no-autostart error message have no test (the busy-daemon case is tested); the wording is `sxh-daemon connection lost` rather than `daemon unreachable`.",
     "status": "partial",
-    "tests": "internal/tui/daemonlink: TestPingBusyDaemonIsNotUnreachable, TestIntegrationTurnApprovalAndReconnect; cmd/sxh-tui: TestLoadTUIConfig (autostart=false); internal/tui/statusline: TestWarningRow; internal/tui/state: TestConn; E2E tests/tui: TestDaemonRestartReconnect"
+    "tests": "internal/tui/daemonlink: TestPingBusyDaemonIsNotUnreachable, TestIntegrationTurnApprovalAndReconnect; cmd/sxh: TestLoadTUIConfig (autostart=false); internal/tui/statusline: TestWarningRow; internal/tui/state: TestConn; E2E tests/tui: TestDaemonRestartReconnect"
   },
   "ARCH-10": {
     "impl": "internal/tui (TUI-6): tea.WithFPS(30) caps content paints; daemonlink batches deltas per 16 ms; the ticker is armed only while something animates; the live stream re-parses only its open Markdown block; turn scans are pointer walks",
@@ -208,6 +208,24 @@
     "notes": "",
     "status": "done",
     "tests": "TestElapsedFromDaemonTimestamps, TestSpinnerRowFormat, TestDetailedStampRow"
+  },
+  "ARCH-12": {
+    "impl": "internal/runtimedir (RUNDIR-1): Candidates/Resolve, ForDaemon/ForClient; config.SocketDefault; cmd/sxh-daemon, cmd/sxh, cmd/sxh call it",
+    "notes": "",
+    "status": "done",
+    "tests": "TestCandidatesOrder, TestResolveCreatesPrivateDirectory, TestForDaemonPutsSocketInRuntimeDir, TestForDaemonKeepsExplicitSocket, TestDaemonPathsFollowDataDir, TestDaemonSocketInXDGRuntimeDir"
+  },
+  "ARCH-13": {
+    "impl": "internal/runtimedir (RUNDIR-1): Vet, Refusal.Message; runtime.capabilities runtime + feature runtime_dir (internal/server/runtimeinfo.go); /doctor Runtime directory check",
+    "notes": "Not ported from Claude Code: detection of a user namespace without a uid mapping (ownership cannot be verified there). Impact: in such a container the checks compare against the overflow uid. Remaining: read /proc/self/uid_map and refuse. | Refusals reach the user through the daemon log, runtime.capabilities and /doctor; the TUI has no start-up banner for them.",
+    "status": "partial",
+    "tests": "TestVetRefusesForeignOwner, TestVetRefusesSymlinkAndFile, TestVetAncestorRules, TestVetRefusesForeignSymlinkAncestor, TestVetTightensOwnDirectory, TestResolveFallsBackFromRootOwnedXDGRuntimeDir, TestResolveWithRealForeignXDGRuntimeDir, TestResolveFallsBackToDataDirThenFails, TestResolveSkipsTooLongPath, TestForDaemonLogsRefusalAndFallsBack, TestForDaemonVerifiesExplicitSocketInRuntimeDir, TestForDaemonFailsWhenEveryCandidateIsRefused, TestCapabilitiesReportRuntimeDir, TestRuntimeDirectoryCheck, TestDaemonFallsBackFromUnusableXDGRuntimeDir"
+  },
+  "ARCH-14": {
+    "impl": "internal/runtimedir (RUNDIR-1): ClientSocket, Live, removeDeadSocket; internal/server removeStaleSocket (B17) at the new path",
+    "notes": "A client whose environment differs from the daemon's (another XDG_RUNTIME_DIR or TMPDIR) resolves another path and does not find the daemon; set SXH_SOCKET_PATH or SXH_RUNTIME_DIR for both. Remaining: a pointer file in data_dir naming the live socket.",
+    "status": "done",
+    "tests": "TestClientConnectsToLiveLegacySocket, TestLegacySocketCleanup, TestDaemonSocketInXDGRuntimeDir (stale socket after SIGKILL)"
   },
   "BG-01": {
     "impl": "execute_shell run_in_background (internal/tools/builtin/shell.go, process.go) over procs.Manager (internal/procs); process.* methods; process.started event; TUI (TUI-5): tool row `Running in the background (↓ to manage)`, footer pill, `· N shells still running` under the turn (hub/rows.go)",
@@ -228,7 +246,7 @@
     "tests": "internal/server: TestE1ProcessLifecycleLogsAndGroupStop, TestE1MonitorStopByUserIsSilentUntilTheNextUserTurn, TestE1ObserverCannotDriveProcessesSchedulesOrGoals; internal/tui/dialogs: TestTasksPaneSizesAndKeys; internal/tui/app: TestTUI5GoldenTasksPane, TestLiveTUI5BackgroundShellTasks, TestL2TUI5TasksAndHub"
   },
   "BG-04": {
-    "impl": "process.get (status, runtime_ms, exit_code, command) and process.logs (offset paging, tail_lines, eof) over the durable process log; process.output ephemeral event; TUI (TUI-5): task detail: status, runtime, script, exit code, bordered Output from process.logs (paged) plus the process.output tail, refreshed only while open; closed gate shows `output needs sxhd process logs`",
+    "impl": "process.get (status, runtime_ms, exit_code, command) and process.logs (offset paging, tail_lines, eof) over the durable process log; process.output ephemeral event; TUI (TUI-5): task detail: status, runtime, script, exit code, bordered Output from process.logs (paged) plus the process.output tail, refreshed only while open; closed gate shows `output needs daemon process logs`",
     "notes": "Daemon side done. TUI (TUI-5): done.",
     "status": "done",
     "tests": "internal/server: TestE1ProcessLifecycleLogsAndGroupStop; internal/procs: TestLogRingKeepsOffsets, TestLogsNeverSplitARune; internal/tui/app: TestTUI5GoldenTaskDetail, TestTUI5TasksDetailLogsAndMonitorStop, TestTUI5TasksLogsGateClosed, TestLiveTUI5BackgroundShellTasks; internal/tui/dialogs: TestTasksPaneLogsGateClosed"
@@ -241,7 +259,7 @@
   },
   "BG-06": {
     "impl": "tool.background (internal/server/routes_process.go) -> procs.Manager.Background (internal/procs/foreground.go); TUI (TUI-5): Ctrl+B (twice inside tmux, where it is the prefix) and Ctrl+X Ctrl+B call tool.background for the running execute_shell call (app/cmd_tasks.go)",
-    "notes": "Daemon side done for execute_shell: the running command becomes a managed process without restarting; the tool result says so and the turn continues. Child agents belong to the agents area. TUI (TUI-5): shell calls done. Gap: a foreground child agent cannot be backgrounded (sxhd has no method, AGENT-02); the key reports that no shell is running. Remaining: a daemon method, then the key.",
+    "notes": "Daemon side done for execute_shell: the running command becomes a managed process without restarting; the tool result says so and the turn continues. Child agents belong to the agents area. TUI (TUI-5): shell calls done. Gap: a foreground child agent cannot be backgrounded (sxh-daemon has no method, AGENT-02); the key reports that no shell is running. Remaining: a daemon method, then the key.",
     "status": "partial",
     "tests": "internal/server: TestE1ToolBackgroundPromotesARunningShellCall; internal/procs: TestPromoteForegroundToBackground; internal/tui/app: TestTUI5CtrlBPromotesShell, TestLiveTUI5CtrlBPromotes"
   },
@@ -351,11 +369,17 @@
     "status": "done",
     "tests": "internal/server: TestE1GoalAchieved, TestE1GoalContinuesUntilTheIterationCap, TestE1GoalClearByUser; internal/goals: TestGoalAchieved, TestGoalIterationCap; internal/tui/state: TestBackgroundSchedulesAndGoal, TestGoalTokensAndElapsed; internal/tui/dialogs: TestGoalPane; internal/tui/app: TestTUI5GoldenLoopAndGoal, TestTUI5LoopGoalCommands, TestLiveTUI5Goal; internal/tui/hub: TestRowsScheduleAndGoal"
   },
-  "CFG-01": {
-    "impl": "Daemon side (CFG-1 phase A): internal/settings (scopes managed > local > project > user > system, merge with sources, diagnostics with file/line/column, atomic writes keeping unknown keys, hot reload with last valid values); internal/application/settings.go (feeds permission rules, defaultMode, disableBypassPermissionsMode, env, model, outputStyle, additionalDirectories; settings.changed); settings.get / settings.update (internal/server/routes_settings.go, docs/protocol/settings.md); reference docs/config.md; SDK pkg/client/settings.go | internal/tui (TUI-4): dialogs/config store (tui.json under the sxh config directory), cmd/sxh-tui config.go",
-    "notes": "TUI-only settings in tui.json; session behaviour stays with sxhd. Daemon layered settings (CFG-1 phase A): Gaps. (1) Keys stored but not acted on: includeCoAuthoredBy (git_commit adds no trailer), cleanupPeriodDays (no retention job), enableAllProjectMcpServers / enabledMcpjsonServers / disabledMcpjsonServers (MCP approval stays in the daemon database, mcp.approve); impact: setting them changes nothing, settings.get says so (status stored + note); remaining: wire each into its area. (2) No `--settings` command-line scope; impact: one-off overrides go through session.configure; remaining: a launch flag that feeds a session-scoped layer. (3) `sxh config get|set|list|add|remove` and the TUI surfaces are CFG-1 phase B (waiting for REL-1, SEC-1, TUI-4 on main). (4) The TUI still keeps client-only preferences in tui.json (unchanged, by design).",
+  "BG-26": {
+    "impl": "internal/tui/statusline/goal.go (segment, text, breathing frames, deadline), internal/tui/app/goal_indicator.go (clock, motion and true-colour gating)",
+    "notes": "Active indicator done as in Claude Code 2.1.335. Partial: the daemon has no paused-goal state (Claude Code lets the model pause a goal only the user can unblock), so `/goal paused` is rendered only if state.Goal.Paused is ever set; daemon gap for PART-D.",
     "status": "partial",
-    "tests": "dialogs/config TestStoreKeepsUnknownKeysAndOrder, TestStoreRefusesBrokenFiles, TestConfigStartupSettings, cmd/sxh-tui TestLoadTUIConfig, TestTUIConfigEditorMode | internal/settings/settings_test.go:TestPrecedenceOfScalars, TestArraysMergeAcrossScopes, TestTrustGating, TestDiagnosticsWithLocation, TestInvalidFileKeepsLastGoodValues, TestUpdatePreservesUnknownKeys, TestUpdateRefusals, TestLocalFileIsGitIgnored; internal/settings/l3_test.go:TestL3SettingsGet, TestL3RulesApplyAndHotReload, TestL3ProjectScopeNeedsTrust, TestL3UpdateAuthorizationAndRefusals, TestL3DefaultsReachTheSession, TestL3SettingsGetRedactsEnvForObservers"
+    "tests": "internal/tui/statusline/goal_test.go; internal/tui/app/goal_indicator_test.go (goldens tui5_goal-indicator_*); tests/tui/goal_test.go (E2E)"
+  },
+  "CFG-01": {
+    "impl": "Daemon side (CFG-1 phase A): internal/settings (scopes managed > local > project > user > system, merge with sources, diagnostics with file/line/column, atomic writes keeping unknown keys, hot reload with last valid values); internal/application/settings.go (feeds permission rules, defaultMode, disableBypassPermissionsMode, env, model, outputStyle, additionalDirectories; settings.changed); settings.get / settings.update (internal/server/routes_settings.go, docs/protocol/settings.md); reference docs/config.md; SDK pkg/client/settings.go | internal/tui (TUI-4): dialogs/config store (tui.json under the sxh config directory), cmd/sxh config.go",
+    "notes": "TUI-only settings in tui.json; session behaviour stays with sxh-daemon. Daemon layered settings (CFG-1 phase A): Gaps. (1) Keys stored but not acted on: includeCoAuthoredBy (git_commit adds no trailer), cleanupPeriodDays (no retention job), enableAllProjectMcpServers / enabledMcpjsonServers / disabledMcpjsonServers (MCP approval stays in the daemon database, mcp.approve); impact: setting them changes nothing, settings.get says so (status stored + note); remaining: wire each into its area. (2) The `--settings` scope exists in the daemon (CFG-12, session.create {settings}); the launcher flag is phase B (CFG-15). (3) `sxh config get|set|list|add|remove` and the TUI surfaces are CFG-1 phase B (waiting for REL-1, SEC-1, TUI-4 on main). (4) The TUI still keeps client-only preferences in tui.json (unchanged, by design).",
+    "status": "partial",
+    "tests": "dialogs/config TestStoreKeepsUnknownKeysAndOrder, TestStoreRefusesBrokenFiles, TestConfigStartupSettings, cmd/sxh TestLoadTUIConfig, TestTUIConfigEditorMode | internal/settings/settings_test.go:TestPrecedenceOfScalars, TestArraysMergeAcrossScopes, TestTrustGating, TestDiagnosticsWithLocation, TestInvalidFileKeepsLastGoodValues, TestUpdatePreservesUnknownKeys, TestUpdateRefusals, TestLocalFileIsGitIgnored; internal/settings/l3_test.go:TestL3SettingsGet, TestL3RulesApplyAndHotReload, TestL3ProjectScopeNeedsTrust, TestL3UpdateAuthorizationAndRefusals, TestL3DefaultsReachTheSession, TestL3SettingsGetRedactsEnvForObservers"
   },
   "CFG-02": {
     "impl": "Daemon side only: settings.get returns every key with type, enum, description, effective value and the scope/file that stores it; settings.update writes a key at a scope (docs/protocol/settings.md) | internal/tui (TUI-4): dialogs/config Settings tab",
@@ -389,7 +413,7 @@
   },
   "CFG-07": {
     "impl": "Daemon side only: the `statusLine` settings key is validated ({type: command, command, padding, refreshInterval}), merged across scopes and served by settings.get (internal/settings/keys.go) | internal/tui (TUI-4): app/cmd_statusline.go, statusline/command.go",
-    "notes": "statusLine.command with session JSON on stdin, 300 ms debounce, sanitised output. Gap: the command is configured with /statusline in tui.json; the daemon's layered `statusLine` settings key (settings.get, CFG-1 phase A) is not read yet. Impact: a statusLine in settings.json has no effect in sxh-tui. Remaining: read statusLine from settings.get (CFG-1 phase B), keeping tui.json as the client fallback.",
+    "notes": "statusLine.command with session JSON on stdin, 300 ms debounce, sanitised output. Gap: the command is configured with /statusline in tui.json; the daemon's layered `statusLine` settings key (settings.get, CFG-1 phase A) is not read yet. Impact: a statusLine in settings.json has no effect in sxh. Remaining: read statusLine from settings.get (CFG-1 phase B), keeping tui.json as the client fallback.",
     "status": "partial",
     "tests": "TestGoldenStatuslineFooter, TestStatuslineCommandGetsSessionJSON, TestStatuslineDebounceAndRefresh, TestStatuslineRunsOneAtATime, TestStatuslineFailureIsShownDim, TestStatuslineOutputIsSanitised, statusline TestRunCommand, TestSanitizeOutput | internal/settings/settings_test.go:TestHooksMergeAndObjects, TestUpdateRefusals"
   },
@@ -407,13 +431,43 @@
   },
   "CFG-10": {
     "impl": "internal/usage/module.go (session effort from session.configure {effort}, per-turn override turn.submit {effort} as turn metadata, effortFor: cleared for models without effort, provider effort_map); model.list {session_id} reports the session's effort and effort_applies (internal/usage/routes.go; docs/protocol/models.md)",
-    "notes": "Daemon resolves the session pick and reports the effective session effort. Gap: no saved default (effortLevel, modelSettings.<model>.effortLevel), no maxEffortLevel cap (top-level or per model), no environment override, no source of the effective level in the report; the precedence chain cap > env > session > saved per-model > saved global > model default is not implemented.",
+    "notes": "Daemon resolves the session pick and reports the effective session effort. The saved global default `effortLevel` of the settings files (all scopes, profiles) applies to sessions without their own effort (CFG-1; internal/application/settings.go settingsDefault). Gap: model.list does not report that default as the session's effort; no per-model saved default (modelSettings.<model>.effortLevel), no maxEffortLevel cap (top-level or per model), no environment override, no source of the effective level in the report; the precedence chain cap > env > session > saved per-model > saved global > model default is not implemented.",
     "status": "partial",
-    "tests": "internal/usage: TestConfigureValidation, TestEffortAndAliasReachTheProvider"
+    "tests": "internal/usage: TestConfigureValidation, TestEffortAndAliasReachTheProvider; internal/settings/l3_test.go:TestL3DefaultsReachTheSession (effortLevel)"
+  },
+  "CFG-11": {
+    "impl": "internal/settings/profiles.go (profile files in the user and project profile directories, name rule, description, shadowing, trust gating, validation, listing); internal/settings/file.go (parseAs: a project profile is restricted like the project scope); docs/config.md (Profiles)",
+    "notes": "Limit: `hooks` in a profile are not run (hooks load per workspace, not per session); the key is ignored with a warning diagnostic. `statusLine` is served to clients through settings.get like every stored key.",
+    "status": "done",
+    "tests": "internal/settings/profiles_test.go:TestProfileNames, TestProjectProfilesNeedTrustAndShadowUserProfiles, TestProfileSaveDeleteAndReload; internal/settings/l3_profiles_test.go:TestL3ProfilesSaveListGetDelete, TestL3InlineSettingsDefaultProfileAndProjectProfiles"
+  },
+  "CFG-12": {
+    "impl": "internal/settings/store.go (SnapshotFor: layers managed > flag > profile > local > project > user > system), keys.go (ScopeFlag, ScopeProfile, effortLevel, defaultProfile), file.go (scope restrictions); internal/application/profiles.go (sessionSnapshot feeds permissions, mode, env, model, effort, output style, directories per session); internal/permissions/check.go (SettingsSource takes the session); settings.get (internal/server/routes_settings.go, dto: profile, flag and profile layers)",
+    "notes": "Daemon side. The launcher flag `--settings` that feeds it is CFG-15. env values of session settings are never shown in Session records or session.config_changed (names only, `<redacted>`); settings.get and profiles.get give env values to approvers only.",
+    "status": "done",
+    "tests": "internal/settings/profiles_test.go:TestFlagScopePrecedence, TestBypassOnlyFromUserProfiles; internal/settings/l3_profiles_test.go:TestL3InlineSettingsDefaultProfileAndProjectProfiles, TestL3ProfileSwitchHotReloadAndRestart, TestL3EnvValuesAreHiddenBelowApprover"
+  },
+  "CFG-13": {
+    "impl": "internal/application/profiles.go (FlagScopeConfig for session.create with approver transport role and defaultProfile; validators of the `profile` and `settings` session configuration keys: approver role, existence, validity, bypass guard; selection inherited from parent sessions; flagScopeChanged); internal/server/routes_core.go (session.create profile/settings); internal/application/configure.go (settings.changed after a switch)",
+    "notes": "Daemon side done. Gap: no client sends `profile` yet (`--profile`, `SXH_PROFILE`); reason: launcher work is CFG-1 phase B, after REL-1's rename; impact: profiles are selected through the protocol or `defaultProfile`; remaining: launcher flag and environment variable (CFG-15).",
+    "status": "partial",
+    "tests": "internal/settings/l3_profiles_test.go:TestL3ProfileSwitchHotReloadAndRestart, TestL3InlineSettingsDefaultProfileAndProjectProfiles, TestL3FlagScopeTransportRoleAndInheritance"
+  },
+  "CFG-14": {
+    "impl": "internal/server/routes_profiles.go (profiles.list/get/save/delete, capability `profiles`); internal/protocol/methods/profiles.go; internal/protocol/dto/profiles.go; internal/application/profiles.go (ProfileSave, ProfileDelete, Profiles, ProfileGet); internal/settings/profiles.go (SaveProfile atomic 0600, DeleteProfile); hot reload in store.go Refresh and settings.go tick/publish (per-profile targeting); pkg/client/profiles.go; docs/protocol/profiles.md",
+    "notes": "",
+    "status": "done",
+    "tests": "internal/settings/l3_profiles_test.go:TestL3ProfilesSaveListGetDelete, TestL3ProfileSwitchHotReloadAndRestart; internal/settings/profiles_test.go:TestProfileSaveDeleteAndReload; internal/settings/l3_profiles_test.go:TestL3EnvValuesAreHiddenBelowApprover"
+  },
+  "CFG-15": {
+    "impl": "",
+    "notes": "Gap: no `sxh profile` subcommands, launcher flags or TUI `/profile` picker. Reason: REL-1's branch deletes cmd/sxh/main.go and moves the CLI to internal/cli, so the CLI would conflict; the TUI side was excluded from this step. Impact: profiles are managed with profiles.* over the protocol (SDK pkg/client/profiles.go) or by editing the files. Remaining: CFG-1 phase B.",
+    "status": "gap",
+    "tests": ""
   },
   "CMD-01": {
     "impl": "internal/tui/app/cmd_help.go (/help from the command registry); internal/tui/dialogs/help.go (Help pane: tabs General and Commands, intro, shortcut columns from keymap hints, two-line command entries with ↑/↓ N more, hints `↑/↓ to navigate · ←/→ to switch · Esc to close`)",
-    "notes": "Gap: no F1 binding; no `Custom commands` tab (custom commands and skills appear only in the / menu); the General tab ends with `For more help: sxh-tui --help`, not a docs link.",
+    "notes": "Gap: no F1 binding; no `Custom commands` tab (custom commands and skills appear only in the / menu); the General tab ends with `For more help: sxh --help`, not a docs link.",
     "status": "partial",
     "tests": "internal/tui/dialogs: TestHelpAndShortcuts; internal/tui/app: TestGoldenScreens (help at 4 sizes); E2E tests/tui: TestSlashCommandMenu (/help opens the dialog, Esc closes it)"
   },
@@ -421,13 +475,13 @@
     "impl": "internal/tui (TUI-4): internal/tui/app/host.go newSession/swapSession (foundation), kept by TUI-4",
     "notes": "/clear creates a session in the same workspace, detaches (never archives or deletes) the old one, which stays resumable; the header follows the new session; the exit line names the session to resume",
     "status": "done",
-    "tests": "TestClearKeepsTheOldSessionResumable, TestHeaderFollowsSessionSwap, cmd/sxh-tui TestPrintExitLine"
+    "tests": "TestClearKeepsTheOldSessionResumable, TestHeaderFollowsSessionSwap, cmd/sxh TestPrintExitLine"
   },
   "CMD-03": {
-    "impl": "internal/tui/app/cmd_exit.go (/exit, alias /quit → host.Exit → quit); internal/tui/app/app.go (Exit: detach, ExitInfo); cmd/sxh-tui/main.go (printExitLine)",
-    "notes": "Gap: no test types /exit or /quit (the shared quit path is tested through Ctrl+C twice). The exit line for an active turn reads `Session <name> keeps running in sxhd · resume: sxh-tui --resume <id>` rather than LAUNCH-13's `... (still running)` form.",
+    "impl": "internal/tui/app/cmd_exit.go (/exit, alias /quit → host.Exit → quit); internal/tui/app/app.go (Exit: detach, ExitInfo); cmd/sxh/tui.go (printExitLine)",
+    "notes": "Gap: no test types /exit or /quit (the shared quit path is tested through Ctrl+C twice). The exit line for an active turn reads `Session <name> keeps running in sxh-daemon · resume: sxh --resume <id>` rather than LAUNCH-13's `... (still running)` form.",
     "status": "partial",
-    "tests": "cmd/sxh-tui: TestPrintExitLine; internal/tui/app: TestL2DoubleCtrlCRestoresTerminal (same quit path); E2E tests/tui: TestResumeAfterExit (exit line names the session, the session survives)"
+    "tests": "cmd/sxh: TestPrintExitLine; internal/tui/app: TestL2DoubleCtrlCRestoresTerminal (same quit path); E2E tests/tui: TestResumeAfterExit (exit line names the session, the session survives)"
   },
   "CMD-04": {
     "impl": "internal/tui/app/cmd_resume.go (TUI-4): /resume (alias /continue) [session]: with an argument attaches by id or name through the hub's switchTo; without one opens the session picker over session.list (SESS-03)",
@@ -437,7 +491,7 @@
   },
   "CMD-05": {
     "impl": "model.list session section {provider, model, configured, effort, effort_applies, context_window, max_output, priced}; settings.get scopes; workspace.roots | internal/tui (TUI-4): app/host.go statusRows (Claude Code order and names, Features sentence, daemon rows), cmd_status.go (fetches roots, setting sources, MCP, instruction and memory files), cmd_status_tabs.go (Settings · Status · Config · Usage tabs)",
-    "notes": "/status in Claude Code's wording: Version (sxh and daemon), Session name, Session ID, cwd, Additional directories, Provider, Model, Permission mode (CC display names), Setting sources (settings.get loaded scopes), MCP servers, instruction and memory files, Features (only what is unavailable, in words), then Daemon (connection · socket) and Attached as; Client ID and capability IDs in verbose mode. Gaps: (1) provider base URL: sxhd does not expose it; impact: the Provider row has no URL; remaining: a daemon field. (2) No Stats tab (CC's per-day stats); impact: /stats opens /usage; remaining: SESS-13 history data. | daemon: Daemon side for the model and provider fields only. Provider base URL is not exposed by model.list (config only). Other /status fields come from other areas.",
+    "notes": "/status in Claude Code's wording: Version (sxh and daemon), Session name, Session ID, cwd, Additional directories, Provider, Model, Permission mode (CC display names), Setting sources (settings.get loaded scopes), MCP servers, instruction and memory files, Features (only what is unavailable, in words), then Daemon (connection · socket) and Attached as; Client ID and capability IDs in verbose mode. Gaps: (1) provider base URL: sxh-daemon does not expose it; impact: the Provider row has no URL; remaining: a daemon field. (2) No Stats tab (CC's per-day stats); impact: /stats opens /usage; remaining: SESS-13 history data. | daemon: Daemon side for the model and provider fields only. Provider base URL is not exposed by model.list (config only). Other /status fields come from other areas.",
     "status": "partial",
     "tests": "TestGoldenStatusExpanded, TestStatusExpanded, TestStatusFeaturesSentenceAndModeNames, TestStatusUsageTab, TestDaemonStatus | internal/usage: TestModelListFromConfig, TestConfigureAppliesFromNextModelCall"
   },
@@ -538,7 +592,7 @@
     "tests": "internal/agents/subagents_l3_test.go:TestForegroundSubagentReturnsResult, internal/agents/subagents_l3_test.go:TestDefinitionsTrustedVsUntrusted, internal/agents/messaging_l3_test.go:TestPeersReflectTreeAndAllowList, internal/agents/subagents_l3_test.go:TestDefinitionsListPicker; internal/tui/dialogs: TestAgentsPane, TestPeersPane; internal/tui/app: TestTUI5AgentsPane, TestTUI5GoldenAgentsPane, TestTUI5GoldenPeers, TestLiveTUI5Subagents"
   },
   "CMD-25": {
-    "impl": "TUI (TUI-5): listed dimmed: `needs an sxhd method to start subagents`",
+    "impl": "TUI (TUI-5): listed dimmed: `needs an sxh-daemon method to start subagents`",
     "notes": "Not implemented: /subtask (a child that starts from the full conversation). Impact: task children start from their prompt only, so /subtask cannot be offered. Remaining: spawn the child from a session.fork of the parent (BE-B) with kind=subagent lineage, then run it as a task child. TUI (TUI-5): unavailable until the daemon gap above is closed.",
     "status": "gap",
     "tests": "internal/tui/app: TestTUI5CommandsClosedGates"
@@ -628,14 +682,14 @@
     "tests": "internal/server: TestSandboxConfinesAutoAllowedShellCommands, TestSandboxDisabledAdvertisesDependencies, TestSandboxUnavailable, TestShellStatusSnapshotAndCapabilities"
   },
   "CMD-41": {
-    "impl": "session.add_dir / session.remove_dir / workspace.roots (internal/application/workspace.go, internal/workspace/roots.go); session.cwd.set moves the working directory of the session's shell commands (internal/application/shell.go SessionSetCwd) | internal/tui (TUI-4): app/cmd_add_dir.go (/add-dir, /remove-dir); sxh-tui --add-dir",
-    "notes": "/add-dir and /remove-dir through session.add_dir/remove_dir; sxh-tui --add-dir. Gap: no /cd command in the TUI yet (sxhd now has session.cwd.set); impact: the shell directory moves only through a cd in a shell command; remaining: a /cd command over session.cwd.set | daemon: /add-dir done on the daemon (controller role, durable in session config, event workspace.roots_changed). /cd on the daemon: session.cwd.set (controller role) moves the shell working directory inside the session's roots, durable in session config (shell.cwd), event shell.cwd_changed; a cd in a shell command does the same. Gaps: /cd does not move the primary root (file tools keep resolving relative paths against it), and both methods are gated by the attachment role, not by a Cd(path)-style permission rule. TUI side pending (TUI team).",
+    "impl": "session.add_dir / session.remove_dir / workspace.roots (internal/application/workspace.go, internal/workspace/roots.go); session.cwd.set moves the working directory of the session's shell commands (internal/application/shell.go SessionSetCwd) | internal/tui (TUI-4): app/cmd_add_dir.go (/add-dir, /remove-dir); sxh --add-dir",
+    "notes": "/add-dir and /remove-dir through session.add_dir/remove_dir; sxh --add-dir. Gap: no /cd command in the TUI yet (sxh-daemon now has session.cwd.set); impact: the shell directory moves only through a cd in a shell command; remaining: a /cd command over session.cwd.set | daemon: /add-dir done on the daemon (controller role, durable in session config, event workspace.roots_changed). /cd on the daemon: session.cwd.set (controller role) moves the shell working directory inside the session's roots, durable in session config (shell.cwd), event shell.cwd_changed; a cd in a shell command does the same. Gaps: /cd does not move the primary root (file tools keep resolving relative paths against it), and both methods are gated by the attachment role, not by a Cd(path)-style permission rule. TUI side pending (TUI team).",
     "status": "partial",
-    "tests": "TestGoldenAddDir, TestAddDirResolvesThePath, TestAddDirShowsTheRoots, TestRemoveDir, TestAddDirErrorsAndGate, TestDaemonAddDir, cmd/sxh-tui TestLaunchFlagsAgainstDaemon | internal/workspace: TestExtraRoots, TestListFilesConfinedToRoots; internal/server: TestSessionAddDirRootsToolsAuthorizationRestart; internal/server: TestShellUserCommandsShareTheWorkingDirectory"
+    "tests": "TestGoldenAddDir, TestAddDirResolvesThePath, TestAddDirShowsTheRoots, TestRemoveDir, TestAddDirErrorsAndGate, TestDaemonAddDir, cmd/sxh TestLaunchFlagsAgainstDaemon | internal/workspace: TestExtraRoots, TestListFilesConfinedToRoots; internal/server: TestSessionAddDirRootsToolsAuthorizationRestart; internal/server: TestShellUserCommandsShareTheWorkingDirectory"
   },
   "CMD-43": {
     "impl": "internal/tui (TUI-4): app/cmd_doctor.go (dialogs/doctor), cmd_release_notes.go (CHANGELOG.md embedded), cmd_feedback.go",
-    "notes": "/doctor (daemon, capabilities, socket, config validation, terminal caps, fixes), /release-notes, /feedback (issue URL and a local bundle, nothing uploaded). Gap: /debug (no debug log toggle in sxh-tui)",
+    "notes": "/doctor (daemon, capabilities, socket, config validation, terminal caps, fixes), /release-notes, /feedback (issue URL and a local bundle, nothing uploaded). Gap: /debug (no debug log toggle in sxh)",
     "status": "partial",
     "tests": "TestGoldenDoctor, TestDoctorReportsProblemsWithFixes, TestDoctorVersionMismatch, TestReleaseNotes, TestReleaseNotesEmbedTheRepositoryChangelog, TestFeedbackWritesALocalBundle"
   },
@@ -755,7 +809,7 @@
   },
   "COMP-13": {
     "impl": "internal/tui/commands/commands.go (Command.Gate/Requires/Planned, Availability, Entries); internal/tui/composer/menu.go (menuDesc appends `(<reason>)`, styleRow renders unavailable rows Subtle); internal/tui/app/keys.go (runCommand toasts `/name · <reason>` and calls nothing); internal/tui/dialogs/help.go (Commands tab shows the reason dimmed)",
-    "notes": "The reason names the daemon gate (`needs sxhd <gate> support`); commands sxh-tui has not built yet say `coming soon` or `not yet in sxh-tui` instead of blaming the daemon.",
+    "notes": "The reason names the daemon gate (`needs daemon <gate> support`); commands sxh has not built yet say `coming soon` or `not yet in sxh` instead of blaming the daemon.",
     "status": "done",
     "tests": "internal/tui/commands: TestAvailability, TestAvailabilityPlannedGated; internal/tui/composer: TestMenuSubmitSelected; internal/tui/app: TestTUI5CommandsClosedGates, TestGoldenScreens (slash-menu ansi); internal/tui/dialogs: TestHelpAndShortcuts"
   },
@@ -833,7 +887,7 @@
   },
   "COMP-28": {
     "impl": "internal/tui (TUI-2) | COMP-Q: internal/tui/app/queue.go (queuePlaceholder, syncQueuePlaceholder) | state.Turn.Source/FromUser, Session.QueuedUserTurns; queue.go, view.go, cmd_steer.go, host.go use them",
-    "notes": "queued prompts drain after the active turn and on first connect | COMP-Q: the placeholder follows Claude Code's hint logic (composer-keys.md §4); Enter on an empty composer leaves the queue alone (row E2). Gap: the hint is always shown (Claude Code retires it after three uses) | COMP-Q (owner bug 2026-12-03, \"system messages are queued\"): inputs the daemon enqueues itself (Turn.source other than user) are no longer shown, counted, hinted at, taken back, removed or sent now; delivered ones never render as a user prompt (hub/rows.go fallback line) or enter the prompt history. Live test against sxhd: TestLiveQueuedSubagentNoticeIsHidden",
+    "notes": "queued prompts drain after the active turn and on first connect | COMP-Q: the placeholder follows Claude Code's hint logic (composer-keys.md §4); Enter on an empty composer leaves the queue alone (row E2). Gap: the hint is always shown (Claude Code retires it after three uses) | COMP-Q (owner bug 2026-12-03, \"system messages are queued\"): inputs the daemon enqueues itself (Turn.source other than user) are no longer shown, counted, hinted at, taken back, removed or sent now; delivered ones never render as a user prompt (hub/rows.go fallback line) or enter the prompt history. Live test against sxh-daemon: TestLiveQueuedSubagentNoticeIsHidden",
     "status": "done",
     "tests": "TestQueueDrainsOnFirstConnect, TestTakeBackDaemonQueuedTurns; internal/tui/app: TestQueueRowU4TakeAllAboveDraft, TestQueueRowE2EmptyEnter, TestQueueUpNotForObserversOrShellDrafts; tests/tui (pty): TestComposerQueueTakeAllBack; internal/tui/app: TestQueuedNoticeIsNotAQueuedPrompt, TestQueuedNoticeBesideUserPrompt, TestQueuedNoticeSourceFromPayload, TestDeliveredNoticeIsNotAUserPrompt, TestLiveQueuedSubagentNoticeIsHidden, TestGoldenScreens/queued-notice"
   },
@@ -995,13 +1049,13 @@
   },
   "EXT-18": {
     "impl": "internal/extensions/module/ops.go (plugin.validate)",
-    "notes": "RPC plugin.validate lists components, executables and undeclared hosts. No `sxh plugin validate` CLI subcommand: cmd/sxh/main.go is a central switch, so it is not an isolated file; the CLI owner can add one case calling the SDK PluginValidate.",
+    "notes": "RPC plugin.validate lists components, executables and undeclared hosts. No `sxh plugin validate` CLI subcommand: cmd/sxh/tui.go is a central switch, so it is not an isolated file; the CLI owner can add one case calling the SDK PluginValidate.",
     "status": "partial",
     "tests": "internal/extensions/module/TestPlugins"
   },
   "EXT-20": {
     "impl": "",
-    "notes": "Reason: deferred until sxh-tui has a sandboxed extension API (requirement adaptation). Impact: no plugin UI mods. Remaining: design the sandboxed API",
+    "notes": "Reason: deferred until sxh has a sandboxed extension API (requirement adaptation). Impact: no plugin UI mods. Remaining: design the sandboxed API",
     "status": "gap",
     "tests": ""
   },
@@ -1018,28 +1072,28 @@
     "tests": ""
   },
   "HEAD-01": {
-    "impl": "cmd/sxh-tui/headless.go headless/headlessRun (-p, prompt from args or stdin, submit through sxhd, wait for the turn, print the assistant text); --output-format text",
+    "impl": "cmd/sxh/headless.go headless/headlessRun (-p, prompt from args or stdin, submit through sxh-daemon, wait for the turn, print the assistant text); --output-format text",
     "notes": "Gap: --output-format json and stream-json exit with `not supported yet (text only)` (D15 plans them): no result object with session_id, num_turns, durations, total_cost_usd, usage or model_usage.",
     "status": "partial",
-    "tests": "cmd/sxh-tui: TestHeadlessPrintsReply, TestHeadlessTurnFailed, TestHeadlessLeavesApprovalPending, TestWorkspaceTrustGate (no dialog when not interactive)"
+    "tests": "cmd/sxh: TestHeadlessPrintsReply, TestHeadlessTurnFailed, TestHeadlessLeavesApprovalPending, TestWorkspaceTrustGate (no dialog when not interactive)"
   },
   "HEAD-02": {
-    "impl": "cmd/sxh-tui/headless.go: -p with -c or -r <id> goes through selectSession (session.go); -p -r without an id is refused",
+    "impl": "cmd/sxh/headless.go: -p with -c or -r <id> goes through selectSession (session.go); -p -r without an id is refused",
     "notes": "Covered by parts (flag parsing and session selection); no end-to-end -p -c run.",
     "status": "done",
-    "tests": "cmd/sxh-tui: TestParseFlags (-p -r), TestSelectSession (continue, resume by id, prefix and name)"
+    "tests": "cmd/sxh: TestParseFlags (-p -r), TestSelectSession (continue, resume by id, prefix and name)"
   },
   "HEAD-05": {
-    "impl": "cmd/sxh-tui/headless.go headlessRun.run: an approval for the run's turn leaves it pending in sxhd, prints `approval needed: <tool>` and `approve it with: sxh-tui --resume <id>`, exits 11 (D15); rules and modes still allow calls without asking",
+    "impl": "cmd/sxh/headless.go headlessRun.run: an approval for the run's turn leaves it pending in sxh-daemon, prints `approval needed: <tool>` and `approve it with: sxh --resume <id>`, exits 11 (D15); rules and modes still allow calls without asking",
     "notes": "sxh's unattended answer is a delegated approver: the approval stays pending for another client. Gap: no permission_denials report (needs json output), no approval wait with a timeout, no --permission-prompt-tool equivalent.",
     "status": "partial",
-    "tests": "cmd/sxh-tui: TestHeadlessLeavesApprovalPending"
+    "tests": "cmd/sxh: TestHeadlessLeavesApprovalPending"
   },
   "HEAD-06": {
-    "impl": "cmd/sxh-tui/headless.go returns at the turn end without waiting for background work (D15: it stays daemon-owned)",
-    "notes": "Deliberate (D15): print mode never waits; background shells, agents and monitors keep running in sxhd. Gap: the exit output does not name them, and there is no option to wait (with the 5 s notice).",
+    "impl": "cmd/sxh/headless.go returns at the turn end without waiting for background work (D15: it stays daemon-owned)",
+    "notes": "Deliberate (D15): print mode never waits; background shells, agents and monitors keep running in sxh-daemon. Gap: the exit output does not name them, and there is no option to wait (with the 5 s notice).",
     "status": "partial",
-    "tests": "cmd/sxh-tui: TestHeadlessPrintsReply; internal/server: TestE1ProcessesSurviveClientExit"
+    "tests": "cmd/sxh: TestHeadlessPrintsReply; internal/server: TestE1ProcessesSurviveClientExit"
   },
   "HEAD-07": {
     "impl": "pkg/client: Do for every method; typed helpers (types.go, typed.go, session.go, models.go) for runtime, sessions, turns, conversation, events, permissions, workers, tools, models, usage; DecodeEvent for core and model/usage events; Envelope alias (no internal types leak); SessionStream reconnect; docs/sdk.md",
@@ -1060,16 +1114,16 @@
     "tests": "internal/usage: TestEffortAndAliasReachTheProvider, TestFallbackModelOnOverload, TestOverloadWithoutFallbackFailsTurn; internal/providers: TestWithFallbackSwitchesAfterRepeatedOverload, TestWithFallbackCountsStreamOverloadsAndIgnoresOtherErrors, TestWithFallbackSuccessResetsCount"
   },
   "HEAD-14": {
-    "impl": "session.configure effort; turn.submit {effort} (turn metadata effort, every call of the turn); effort mapping in the openai and anthropic adapters | internal/tui (TUI-4): app/cmd_model.go ultrathink submit hook (xhigh) and composer rainbow (composer.AddMarker), both under ultrathinkApplies; gate turn_effort opens on sxhd's effort feature",
-    "notes": "ultrathink (a word) → turn.submit {effort: xhigh} for that turn only, as in Claude Code; it does not apply (no per-turn effort, no rainbow) when the session is already at xhigh or max, when the session's model takes no effort or lists levels without xhigh (model.list), or when sxhd does not take a per-turn effort (turn_effort gate) | daemon: Daemon side done for per-session and per-turn effort; the TUI sends the ultrathink level. Levels: see CMD-07 limit.",
+    "impl": "session.configure effort; turn.submit {effort} (turn metadata effort, every call of the turn); effort mapping in the openai and anthropic adapters | internal/tui (TUI-4): app/cmd_model.go ultrathink submit hook (xhigh) and composer rainbow (composer.AddMarker), both under ultrathinkApplies; gate turn_effort opens on sxh-daemon's effort feature",
+    "notes": "ultrathink (a word) → turn.submit {effort: xhigh} for that turn only, as in Claude Code; it does not apply (no per-turn effort, no rainbow) when the session is already at xhigh or max, when the session's model takes no effort or lists levels without xhigh (model.list), or when sxh-daemon does not take a per-turn effort (turn_effort gate) | daemon: Daemon side done for per-session and per-turn effort; the TUI sends the ultrathink level. Levels: see CMD-07 limit.",
     "status": "done",
     "tests": "TestUltrathinkMapsToXHighEffort, TestUltrathinkRainbowInComposer, TestDaemonUltrathinkSubmitsXHighEffort, TestDaemonUltrathinkNeedsAnEffortModel | internal/usage: TestEffortAndAliasReachTheProvider, TestConfigureValidation; internal/providers/openai: TestOpenAIEffortMapOverride, TestLiveOpenAIEffortLevels (opt-in); internal/providers/anthropic: TestAnthropicAdaptiveEffortMapping, TestAnthropicBudgetEffortMapping"
   },
   "HEAD-20": {
-    "impl": "cmd/sxh-tui/main.go exit codes (D15): 0 ok, 1 error (daemon unreachable included), 2 bad flags, 5 not found, 10 turn failed, 11 approval needed, 130 interrupted, 129 hang-up",
+    "impl": "cmd/sxh/tui.go exit codes (D15): 0 ok, 1 error (daemon unreachable included), 2 bad flags, 5 not found, 10 turn failed, 11 approval needed, 130 interrupted, 129 hang-up",
     "notes": "Distinct codes decided in D15; daemon-unreachable shares 1. Exit 130 (interrupted) has no test.",
     "status": "done",
-    "tests": "cmd/sxh-tui: TestHeadlessPrintsReply (0), TestHeadlessTurnFailed (10), TestHeadlessLeavesApprovalPending (11), TestSelectSession (5); E2E tests/tui: TestContinueAfterExit (5)"
+    "tests": "cmd/sxh: TestHeadlessPrintsReply (0), TestHeadlessTurnFailed (10), TestHeadlessLeavesApprovalPending (11), TestSelectSession (5); E2E tests/tui: TestContinueAfterExit (5)"
   },
   "HEAD-22": {
     "impl": "",
@@ -1078,7 +1132,7 @@
     "tests": ""
   },
   "HUB-01": {
-    "impl": "session.overview {workspace_path} filter; TUI (TUI-5): `sxh-tui agents` opens the hub first (cmd/sxh-tui), ← twice within 3 s on an empty composer (`press ← again for the agent list`), /hub",
+    "impl": "session.overview {workspace_path} filter; TUI (TUI-5): `sxh agents` opens the hub first (cmd/sxh), ← twice within 3 s on an empty composer (`press ← again for the agent list`), /hub",
     "notes": "TUI (TUI-5): --workspace scoping not offered (the hub lists every workspace).",
     "status": "done",
     "tests": "internal/agents/hub_l3_test.go:TestOverviewContents; internal/tui/app: TestTUI5HubOpenDoubleLeftAndLeave, TestTUI5HubRootCtrlC, TestL2TUI5TasksAndHub"
@@ -1187,7 +1241,7 @@
   },
   "HUB-19": {
     "impl": "TUI (TUI-5): `!` is listed as not available in the dispatch placeholder",
-    "notes": "Not implemented: session-less shell jobs (no workspace-scoped processes in sxhd). Remaining: daemon support, then a hub row.",
+    "notes": "Not implemented: session-less shell jobs (no workspace-scoped processes in sxh-daemon). Remaining: daemon support, then a hub row.",
     "status": "gap",
     "tests": "internal/tui/app: TestTUI5GoldenHubEmpty"
   },
@@ -1222,7 +1276,7 @@
     "tests": "TestTodosSeedToggle"
   },
   "KEY-05": {
-    "impl": "internal/tui/keymap/defaults.go: alt+t app:toggleThinking and alt+p app:modelPicker are bound; internal/tui/app/keys.go (tryAction) answers both with an unavailable toast (`thinking toggles needs sxhd support (thinking)`, `switching models needs sxhd support (model_switch)`)",
+    "impl": "internal/tui/keymap/defaults.go: alt+t app:toggleThinking and alt+p app:modelPicker are bound; internal/tui/app/keys.go (tryAction) answers both with an unavailable toast (`thinking toggles needs daemon support (thinking)`, `switching models needs daemon support (model_switch)`)",
     "notes": "Gap: neither key does its job yet. Reason: the daemon has no session setting to toggle extended thinking (only effort), and the TUI model picker (CMD-06 TUI side) is not built (/model is a planned command). Impact: the keys only report the missing support (ARCH-05). Remaining: a daemon thinking session key, then the toggle; the /model picker, then Alt+P opens it.",
     "status": "gap",
     "tests": "internal/tui/keymap: TestResolvePerContext (alt+p resolves to app:modelPicker), TestDefaultTables"
@@ -1289,27 +1343,27 @@
   },
   "LAUNCH-01": {
     "impl": "internal/tui (TUI-2)",
-    "notes": "sxh-tui \"prompt\" submits after the first attach",
+    "notes": "sxh \"prompt\" submits after the first attach | REL-1: the TUI is the default action of the sxh binary (cmd/sxh/dispatch.go)",
     "status": "done",
-    "tests": "TestLaunchPromptSubmittedAfterAttach; E2E TestLaunchWithPrompt"
+    "tests": "TestLaunchPromptSubmittedAfterAttach; E2E TestLaunchWithPrompt | cmd/sxh TestDispatchRouting"
   },
   "LAUNCH-02": {
-    "impl": "internal/tui (TUI-4): cmd/sxh-tui session.go selectSession (-c, -r [id|name], picker)",
+    "impl": "internal/tui (TUI-4): cmd/sxh session.go selectSession (-c, -r [id|name], picker)",
     "notes": "-c latest of the workspace; -r alone opens the picker; -r <id|prefix|name>, ambiguous values open the picker filtered",
     "status": "done",
-    "tests": "cmd/sxh-tui TestSelectSession, TestSelectSessionPickerAndFork, TestParseRoleFlag"
+    "tests": "cmd/sxh TestSelectSession, TestSelectSessionPickerAndFork, TestParseRoleFlag"
   },
   "LAUNCH-03": {
-    "impl": "internal/tui (TUI-4): cmd/sxh-tui -n/--name (session.create name; session.update with -c/-r)",
+    "impl": "internal/tui (TUI-4): cmd/sxh -n/--name (session.create name; session.update with -c/-r)",
     "notes": "-n names a new session, or renames the resumed one",
     "status": "done",
-    "tests": "cmd/sxh-tui TestParseFlags, TestSelectSession"
+    "tests": "cmd/sxh TestParseFlags, TestSelectSession"
   },
   "LAUNCH-04": {
-    "impl": "internal/tui (TUI-4): cmd/sxh-tui --fork-session (session.fork)",
+    "impl": "internal/tui (TUI-4): cmd/sxh --fork-session (session.fork)",
     "notes": "with -c/-r opens a fork; gate closed is an error",
     "status": "done",
-    "tests": "cmd/sxh-tui TestSelectSessionPickerAndFork, TestParseForkSessionFlag"
+    "tests": "cmd/sxh TestSelectSessionPickerAndFork, TestParseForkSessionFlag"
   },
   "LAUNCH-05": {
     "impl": "daemon-owned trust record per directory (ancestor trust); workspace.require_trust gates session.create with -32006 untrusted_workspace | internal/tui (TUI-3)",
@@ -1324,10 +1378,10 @@
     "tests": "TestTrustDialog; golden trust; internal/trust tests | internal/extensions/module/TestUntrustedWorkspace | internal/trust/l3_test.go:TestL3TrustGatesSessionCreate; internal/trust/trust_test.go"
   },
   "LAUNCH-07": {
-    "impl": "cmd/sxh-tui/trust.go workspaceTrust (non-interactive: prints `<path> is not trusted yet; run sxh-tui there once…`, exits 1, no dialog), headless.go (-p never shows the dialog), main.go (interactive only with a TTY stdout and not linear); daemon: workspace.require_trust refuses session.create with -32006; project commands, skills, hooks, MCP servers and plugins are not loaded in an untrusted workspace",
+    "impl": "cmd/sxh/trust.go workspaceTrust (non-interactive: prints `<path> is not trusted yet; run sxh there once…`, exits 1, no dialog), headless.go (-p never shows the dialog), main.go (interactive only with a TTY stdout and not linear); daemon: workspace.require_trust refuses session.create with -32006; project commands, skills, hooks, MCP servers and plugins are not loaded in an untrusted workspace",
     "notes": "Gap: no explicit flag trusts a workspace for one headless run.",
     "status": "partial",
-    "tests": "cmd/sxh-tui: TestWorkspaceTrustGate; internal/trust: TestL3TrustGatesSessionCreate; internal/extensions/module: TestUntrustedWorkspace"
+    "tests": "cmd/sxh: TestWorkspaceTrustGate; internal/trust: TestL3TrustGatesSessionCreate; internal/extensions/module: TestUntrustedWorkspace"
   },
   "LAUNCH-08": {
     "impl": "internal/extensions/module/ops.go (mcp.approve); migration 0013 | internal/tui (TUI-3)",
@@ -1348,20 +1402,20 @@
     "tests": "internal/extensions/module/TestExtensionsOff"
   },
   "LAUNCH-11": {
-    "impl": "session.create_worktree (internal/workspace/worktree.go, internal/application/workspace.go) | internal/tui (TUI-4): cmd/sxh-tui -w/--worktree [name] (session.create_worktree, gate worktree_sessions)",
+    "impl": "session.create_worktree (internal/workspace/worktree.go, internal/application/workspace.go) | internal/tui (TUI-4): cmd/sxh -w/--worktree [name] (session.create_worktree, gate worktree_sessions)",
     "notes": "new session in a new linked worktree; refused with -c/-r/--fork-session or without the gate | daemon: Daemon side done: linked worktree on sxh/<name> (or a given branch/path), session metadata, idempotency, project memory shared with the source repository. The daemon never removes a worktree.",
     "status": "done",
-    "tests": "cmd/sxh-tui TestWorktreeFlagAndSession, TestLaunchFlagsAgainstDaemon | internal/workspace: TestCreateSessionWorktree; internal/server: TestSessionCreateWorktree"
+    "tests": "cmd/sxh TestWorktreeFlagAndSession, TestLaunchFlagsAgainstDaemon | internal/workspace: TestCreateSessionWorktree; internal/server: TestSessionCreateWorktree"
   },
   "LAUNCH-13": {
-    "impl": "internal/tui/app/cmd_exit.go (/exit, alias /quit), keys.go ctrlC/ctrlD (800 ms double press, `Press Ctrl-C again to exit` / `Press Ctrl-D again to exit`), quit detaches; cmd/sxh-tui/main.go printExitLine",
-    "notes": "Exit line: `Resume this session with: sxh-tui --resume <id>`, or `Session <name> keeps running in sxhd · resume: sxh-tui --resume <id>` while a turn runs (wording differs from the `(still running)` suffix in the requirement). Gap: /exit, /quit and Ctrl+D twice have no test.",
+    "impl": "internal/tui/app/cmd_exit.go (/exit, alias /quit), keys.go ctrlC/ctrlD (800 ms double press, `Press Ctrl-C again to exit` / `Press Ctrl-D again to exit`), quit detaches; cmd/sxh/tui.go printExitLine",
+    "notes": "Exit line: `Resume this session with: sxh --resume <id>`, or `Session <name> keeps running in sxh-daemon · resume: sxh --resume <id>` while a turn runs (wording differs from the `(still running)` suffix in the requirement). Gap: /exit, /quit and Ctrl+D twice have no test.",
     "status": "partial",
-    "tests": "internal/tui/app: TestL2DoubleCtrlCRestoresTerminal (alt screen and cursor restored, detach sent); cmd/sxh-tui: TestPrintExitLine; E2E tests/tui: TestCtrlCTwiceExitsAndRestoresTerminal, TestResumeAfterExit"
+    "tests": "internal/tui/app: TestL2DoubleCtrlCRestoresTerminal (alt screen and cursor restored, detach sent); cmd/sxh: TestPrintExitLine; E2E tests/tui: TestCtrlCTwiceExitsAndRestoresTerminal, TestResumeAfterExit"
   },
   "LAUNCH-14": {
     "impl": "Exit only detaches (internal/tui/app quit; no stop-tasks guard anywhere); processes, monitors and agents are daemon-owned",
-    "notes": "Gap: the exit line does not count what keeps running (e.g. `2 processes and 1 agent keep running in sxhd`).",
+    "notes": "Gap: the exit line does not count what keeps running (e.g. `2 processes and 1 agent keep running in sxh-daemon`).",
     "status": "partial",
     "tests": "internal/server: TestE1ProcessesSurviveClientExit; internal/tui/app: TestL2DoubleCtrlCRestoresTerminal"
   },
@@ -1372,7 +1426,7 @@
     "tests": "internal/server: TestE1RestartNeverStartsATurn, TestE1ProcessesSurviveClientExit"
   },
   "LAUNCH-17": {
-    "impl": "internal/tui (TUI-6): welcome header (logo, sxh and sxhd versions, model · provider, workspace) printed once and scrolled away | internal/tui (TUI-4): app/tui4_header.go (header model from state.EffectiveModel at attach)",
+    "impl": "internal/tui (TUI-6): welcome header (logo, sxh and sxh-daemon versions, model · provider, workspace) printed once and scrolled away | internal/tui (TUI-4): app/tui4_header.go (header model from state.EffectiveModel at attach)",
     "notes": "The header names the session model and provider at attach (model.list session entry; TUI-4 model-at-launch) and follows session swaps. Gap: effort is not shown.",
     "status": "partial",
     "tests": "transcript TestGolden header_only, TestViewShape, TestFooterShowsEffectiveModelOnAttach, TestHeaderFollowsSessionSwap, TestDaemonModelShownAtAttach"
@@ -1384,16 +1438,34 @@
     "tests": "TestStartupWarningsToast, TestTmuxWarnings"
   },
   "LAUNCH-19": {
-    "impl": "internal/tui (TUI-4): cmd/sxh-tui --model, --effort, --add-dir, --permission-mode",
-    "notes": "--model and --effort through session.configure, --add-dir through session.add_dir. Gap: --agent, --append-system-prompt/--system-prompt, --allowedTools/--disallowedTools (no session keys in sxhd yet)",
+    "impl": "internal/tui (TUI-4): cmd/sxh --model, --effort, --add-dir, --permission-mode",
+    "notes": "--model and --effort through session.configure, --add-dir through session.add_dir. Gap: --agent, --append-system-prompt/--system-prompt, --allowedTools/--disallowedTools (no session keys in sxh-daemon yet)",
     "status": "partial",
-    "tests": "cmd/sxh-tui TestEffortAndAddDirFlags, TestLaunchFlagsAgainstDaemon, TestPermissionModeFlags"
+    "tests": "cmd/sxh TestEffortAndAddDirFlags, TestLaunchFlagsAgainstDaemon, TestPermissionModeFlags"
+  },
+  "LAUNCH-20": {
+    "impl": "cmd/sxh/dispatch.go (first argument selects a subcommand), internal/cli (the former cmd/sxh), cmd/sxh-daemon (the former cmd/sxhd); internal/tui/daemonlink/autostart.go FindDaemon looks for sxh-daemon",
+    "notes": "sxh-tui became sxh, sxhd became sxh-daemon, the old CLI commands are subcommands. `sxh config` is a verb table (validate) that CFG-1 extends. No compatibility symlinks for the old names.",
+    "status": "done",
+    "tests": "cmd/sxh: TestDispatchRouting, TestPromptNamedLikeASubcommand, TestHelpListsCommandsAndFlags; internal/cli: TestCommands, TestConfigValidate, TestDaemonStartForwardsConfigAndSocket; tests/tui: TestDaemonStartHonoursSXHConfig"
+  },
+  "LAUNCH-21": {
+    "impl": "install.sh; .github/workflows/release.yml (archives with sxh and sxh-daemon for linux/darwin on amd64/arm64, per-archive .sha256, checksums.txt, install.sh as an asset)",
+    "notes": "Gaps: no Windows build (the script refuses and points to WSL), no Homebrew or distro packages, no signature beyond SHA-256 (the checksum comes from the same release), no uninstall command (remove the two binaries). The release workflow has not run since the rename: the first v* tag after this merge is the first release install.sh can install.",
+    "status": "done",
+    "tests": "tests/install: TestInstallLatestThenUpgrade, TestInstallPinnedVersionAndDir, TestInstallChecksumMismatchAborts, TestInstallRefusesWithoutChecksum, TestInstallIncompleteArchive, TestInstallNoReleaseYet, TestInstallUnsupportedPlatform, TestInstallShellcheck, TestInstallParsesUnderDash"
+  },
+  "LAUNCH-22": {
+    "impl": "internal/config/discovery.go (ResolvePath, LoadRuntime, provider detection, the unconfigured placeholder); internal/providers/unconfigured.go; internal/application/turns.go (turn.submit rejected); cmd/sxh/firstrun.go + internal/tui/app/firstrun.go + transcript Header.Notice; internal/cli (daemon start forwards -config and -socket)",
+    "notes": "No new protocol method or capability: clients detect the state from model.list (default provider of type `unconfigured`, docs/protocol/models.md). A daemon that is already running keeps its provider until restarted (sxh daemon stop). Default models: claude-opus-5-5 for ANTHROPIC_API_KEY, gpt-5 for OPENAI_API_KEY (SXH_PROVIDER_MODEL overrides). At 40x12 the notice is longer than the screen and starts scrolled to its end. No interactive provider setup or login flow.",
+    "status": "done",
+    "tests": "internal/config: TestResolvePathOrder, TestLoadRuntimeReadsDiscoveredFile, TestLoadRuntimeUnconfigured, TestLoadRuntimeDetectsProviderFromEnv, TestLoadRuntimeConfiguredProviderWins, TestLoadRuntimeFakeOnlyWhenNamed; cmd/sxh: TestFirstRunDetection; internal/tui/app: TestFirstRunNoticeGolden (first-run_*.plain.golden), TestFirstRunNoticeContent; tests/tui: TestFirstRunWithoutProvider, TestFirstRunDetectsAPIKey"
   },
   "MEM-01": {
-    "impl": "internal/instructions (Discover, Render); context builder in internal/application/workspace.go",
-    "notes": "Implements plan D11 (binding): user ~/.config/sxh/AGENTS.md (+ ~/.claude/CLAUDE.md with instructions.read_claude_user), then from the repository root down to the workspace: AGENTS.md, CLAUDE.md, .sxh/AGENTS.md, unscoped .sxh/rules/*.md, CLAUDE.local.md; memory index after the instructions. Not read: managed /etc/sxh file, .claude/CLAUDE.md, .sxh/instructions*.md, user rules, .claude/rules.",
-    "status": "partial",
-    "tests": "internal/instructions: TestDiscoverChainOrderAndScopes, TestDiscoverOutsideRepositoryStopsAtWorkspace; internal/server: TestInstructionsChainImportsRulesAndInitPrompt"
+    "impl": "internal/instructions (Discover, rulesUnder, Render); context builder and options in internal/application/workspace.go; config instructions.managed_file",
+    "notes": "Order (instructions.list returns it, the prompt and instructions.loaded follow it): managed /etc/sxh/instructions.md (config instructions.managed_file); user instructions.md, AGENTS.md, rules/**/*.md (+ ~/.claude/CLAUDE.md and ~/.claude/rules/** with instructions.read_claude_user); then for each directory from the repository root down to the workspace root: AGENTS.md, CLAUDE.md, .claude/CLAUDE.md, .sxh/instructions.md, .sxh/AGENTS.md (plan D11), unscoped .sxh/rules/**/*.md then .claude/rules/**/*.md, then CLAUDE.local.md and .sxh/instructions.local.md; memory index after the instructions. Steps 3-5 of the row are applied per directory (a parent's rules and local file come before the child's files), which is Claude Code's order and plan D11's; the row can also be read as three global passes: owner to confirm.",
+    "status": "done",
+    "tests": "internal/instructions: TestResolverFullOrder, TestClaudeUserRules, TestPathScopedRulesInEveryRuleFolder, TestDiscoverChainOrderAndScopes, TestDiscoverOutsideRepositoryStopsAtWorkspace; internal/server: TestInstructionsResolverOrderOverTheProtocol, TestInstructionsChainImportsRulesAndInitPrompt"
   },
   "MEM-02": {
     "impl": "internal/instructions imports",
@@ -1414,10 +1486,10 @@
     "tests": ""
   },
   "MEM-05": {
-    "impl": "internal/instructions caps; config instructions.max_file_bytes / max_total_bytes",
-    "notes": "HTML comments stripped, >4 MiB skipped (too_large), per-file cap (truncated), bundle cap (budget_exceeded), diagnostics in instructions.list. Gaps: the budget is a fixed byte cap (256 KiB), not 20% of the context window; no read-the-rest note; no instructions.exclude globs.",
-    "status": "partial",
-    "tests": "internal/instructions: TestCaps; internal/server: TestInstructionsUntrustedImportAndCaps"
+    "impl": "internal/instructions caps (Budget, cutChars, excludedBy); config instructions.max_file_bytes / max_total_bytes / exclude; history.Module.ContextWindow; instructions.list budget_bytes/budget_source | internal/tui/dialogs/memory (budget in the summary, diagnostics detail)",
+    "notes": "HTML comments stripped; >4 MiB skipped (too_large); per-file cap 64 KiB and, for on-demand files, 40,000 characters (truncated), each with the note '[truncated: read the rest of <path> with the file tools]'; bundle cap = 20% of the model's context window at 4 bytes per token (budget_exceeded), replaced by instructions.max_total_bytes when set; instructions.exclude globs on absolute paths (excluded; the managed file is exempt). All codes reach instructions.list and the /memory Diagnostics view. Extra codes beyond the row: budget_exceeded, import_not_found. The 40,000 cap is not scaled with the window (Claude Code raises it on 1M windows).",
+    "status": "done",
+    "tests": "internal/instructions: TestCaps, TestBudgetFromContextWindow, TestOnDemandFilesAreCappedInCharacters, TestExclude, TestEveryDiagnosticCode; internal/server: TestInstructionsBudgetExcludeAndOnDemandCap, TestInstructionsUntrustedImportAndCaps; internal/tui/dialogs/memory: TestEveryDiagnosticCodeIsShown"
   },
   "MEM-06": {
     "impl": "Bundle.Render delimits each file in an <instructions> block and states that they cannot grant permissions; memory section likewise",
@@ -1426,33 +1498,33 @@
     "tests": "internal/instructions: TestRender, TestImportsCannotEscapeTheRepository"
   },
   "MEM-07": {
-    "impl": "context builders run for every execution (agent.Hooks)",
-    "notes": "Every session execution, including child sessions, builds the bundle and memory index from its workspace. Not verified with subagents (that area has not landed); no agent memory scope.",
-    "status": "partial",
-    "tests": ""
+    "impl": "context builders run for every execution (agent.Hooks); agents.Definition.Memory (`memory:` key) -> child config agent_memory; memory.Manager.AgentStore; workspaceModule.storeForSession",
+    "notes": "Every session execution, subagents included, builds the same instruction bundle and memory index from its workspace (no omitClaudeMd-style skip). A definition with memory: user|project|local adds the agent scope /memories/agent/ (<data_dir>/memory/agents/<agent>/user or /<project>/), shared by every run of that type. Forks and teammates do not exist yet (AGENT-16); they would use the same builders.",
+    "status": "done",
+    "tests": "internal/agents/memory_l3_test.go:TestChildrenShareInstructionsAndAgentMemoryScope, internal/agents/agents_test.go:TestParseDefinitionDisallowedToolsAndWarnings"
   },
   "MEM-08": {
     "impl": "internal/memory file store under <data_dir>/memory/{<repo-hash>,user}",
-    "notes": "Plan D12 (binding) chose daemon-managed files with Anthropic memory-tool semantics instead of a database store: scopes user and project only; no types, links, revisions or tombstones. memory.updated carries scope/path/op, never bodies.",
-    "status": "partial",
+    "notes": "owner decision 2026-12-03: D12 file store kept. Plan D12 (binding) chose daemon-managed files with Anthropic memory-tool semantics instead of a database store: scopes user and project only; no types, links, revisions or tombstones. memory.updated carries scope/path/op, never bodies. Reason (PART-X): plan D12 (binding) chose daemon-managed files; a database store with types, links, revisions and tombstones would reverse that decision: owner to decide.",
+    "status": "n.a.",
     "tests": "internal/memory: TestStoreLayoutAndScopes, TestStoreCRUD, TestConfinement, TestSymlinksAreNeverFollowed, TestFileCountLimitAndConcurrency"
   },
   "MEM-09": {
     "impl": "tool memory (internal/tools/builtin/memory.go, internal/memory/tool.go)",
-    "notes": "Commands view/create/str_replace/insert/delete/rename (plan D12), not list/search/save/link/verify. Allowed in every mode without a prompt (Effects=read), recorded like any tool call, absent with memory.disabled.",
-    "status": "partial",
+    "notes": "owner decision 2026-12-03: D12 file store kept. Commands view/create/str_replace/insert/delete/rename (plan D12), not list/search/save/link/verify. Allowed in every mode without a prompt (Effects=read), recorded like any tool call, absent with memory.disabled. Reason (PART-X): the command set follows plan D12 (Anthropic memory-tool semantics); list/search/save/link/verify belong to the MEM-08 store.",
+    "status": "n.a.",
     "tests": "internal/memory: TestToolCommands; internal/tools/builtin: TestMemoryTool; internal/server: TestMemoryToolConfinedAndRecorded, TestMemoryDisabled"
   },
   "MEM-10": {
     "impl": "memory context builder (Store.Section)",
-    "notes": "MEMORY.md of each scope injected after the instructions, capped at 200 lines / 25 KiB (or a file listing without an index). No per-entry line format, age buckets or automatic recall.",
-    "status": "partial",
+    "notes": "owner decision 2026-12-03: D12 file store kept. MEMORY.md of each scope injected after the instructions, capped at 200 lines / 25 KiB (or a file listing without an index). No per-entry line format, age buckets or automatic recall. Reason (PART-X): per-entry lines, age buckets and auto-recall need the MEM-08 entry store (plan D12 keeps MEMORY.md as the index).",
+    "status": "n.a.",
     "tests": "internal/memory: TestSection; internal/server: TestMemoryMethodsEventsTraversalAndAuthorization"
   },
   "MEM-11": {
     "impl": "memory.list/get/put/delete, instructions.list | internal/tui (TUI-4): app/cmd_memory.go, dialogs/memory",
-    "notes": "Instructions tab (tree, scope, diagnostics, not-loaded reasons) and Memory files tab (content, delete with confirm); local files open in $EDITOR, files on the sxhd host say so | daemon: Daemon side covers the instruction tree with diagnostics and memory files per scope (list, open, edit, delete). No search, revisions, claim results or auto-memory settings.",
-    "status": "partial",
+    "notes": "owner decision 2026-12-03: D12 file store kept. Instructions tab (tree, scope, diagnostics, not-loaded reasons) and Memory files tab (content, delete with confirm); local files open in $EDITOR, files on the sxh-daemon host say so | daemon: Daemon side covers the instruction tree with diagnostics and memory files per scope (list, open, edit, delete). No search, revisions, claim results or auto-memory settings. Since PART-X the agent scope of a subagent with memory: is listed too. Remaining (needs MEM-08): search, revisions, claim results, auto-memory settings.",
+    "status": "n.a.",
     "tests": "TestGoldenMemoryInstructions, TestGoldenMemoryInstructionDetail, TestGoldenMemoryMemories, TestMemoryInstructionsTab, TestMemoryMemoriesTabReadsContent, TestMemoryDeleteAsksFirst, TestMemoryEditOpensEditorAndRereads, TestMemoryFilesOnTheDaemonHost, TestMemoryDisabledHidesTheMemoriesTab, TestMemoryUpdatedEventRereadsTheLists, TestDaemonRememberThenMemory, TestDaemonMemoryDisabled | internal/server: TestMemoryMethodsEventsTraversalAndAuthorization, TestInstructionsChainImportsRulesAndInitPrompt"
   },
   "MEM-12": {
@@ -1463,15 +1535,15 @@
   },
   "MEM-13": {
     "impl": "internal/tui (TUI-4): app/cmd_remember.go",
-    "notes": "'Saved memory: <path> (<scope>)' after /remember. Gap: 'Recalled N memories' grouping of memory tool calls (transcript, TUI-1)",
+    "notes": "'Saved memory: <path> (<scope>)' after /remember. Gap: 'Recalled N memories' grouping of memory tool calls (transcript, TUI-1) Reason (PART-X): the grouping lives in internal/tui/transcript/group.go (PART-R), whose group kinds are keyed by tool name only; memory calls need kinds by command (view vs create/str_replace) — a small seam there (a registration of group kinds by tool input) would let a memory renderer add 'recalled N memories, wrote N memories'.",
     "status": "partial",
     "tests": "TestGoldenRemember, TestRememberSavesToTheProjectByDefault"
   },
   "MEM-14": {
-    "impl": "memory.remember | internal/tui (TUI-4): app/cmd_remember.go /remember [--user] <text>",
-    "notes": "memory.remember; the result is shown | daemon: Appends '- <date>: <text>' to the scope's MEMORY.md. No [type] argument and no near-duplicate check (file store, plan D12).",
-    "status": "partial",
-    "tests": "TestGoldenRemember, TestRememberSavesToTheProjectByDefault, TestRememberUserScope, TestRememberUsageErrorsAndGate, TestDaemonRememberThenMemory | internal/memory: TestRememberLine; internal/server: TestMemoryMethodsEventsTraversalAndAuthorization"
+    "impl": "memory.remember {text, scope?, type?, check?} -> {…, saved, near_duplicates} (internal/memory/remember.go: RememberTypedLine, NearDuplicates) | internal/tui (TUI-4, PART-X): app/cmd_remember.go /remember [--user] [user|feedback|project|reference] <text>",
+    "notes": "The note is one dated line in the scope's MEMORY.md (file store, plan D12), tagged `(type)` when a type is given. Near-duplicates (word-overlap ≥ 0.5, at most 3) are found before saving and shown first, above `Saved memory: <path> (<scope>)`; the note is saved directly (no confirmation step), as the row says. `check: true` reports them without saving. owner approved 2026-12-03 (save at once, similar notes shown after).",
+    "status": "done",
+    "tests": "TestGoldenRemember, TestRememberSavesToTheProjectByDefault, TestRememberUserScope, TestRememberUsageErrorsAndGate, TestRememberTypeAndNearDuplicates, TestDaemonRememberThenMemory | internal/memory: TestRememberLine, TestRememberTypedLine, TestNearDuplicates; internal/server: TestMemoryMethodsEventsTraversalAndAuthorization"
   },
   "MEM-15": {
     "impl": "",
@@ -1481,13 +1553,13 @@
   },
   "MEM-16": {
     "impl": "instructions and memory are system-prompt sections rebuilt on every model call, never history items",
-    "notes": "Compaction cannot summarise them. Gaps: the compaction summary does not record memories_changed; no pre-compaction save turn (compaction is BE-B's area).",
+    "notes": "Compaction cannot summarise them. Gaps: the compaction summary does not record memories_changed; no pre-compaction save turn (compaction is BE-B's area). Reason (PART-X): memories_changed in the compaction summary and the pre-compaction save turn belong to compaction (internal/history, the SESS/PART-D area); instructions and memory are already rebuilt every call.",
     "status": "partial",
     "tests": "internal/server: TestInstructionsChainImportsRulesAndInitPrompt"
   },
   "MEM-17": {
     "impl": "internal/tui (TUI-4): app/cmd_memory.go (the TUI viewer part)",
-    "notes": "the /memory pane lists memory files by scope with content; no revisions, type filter or CLI | daemon: Reason: out of BE-D1's protocol scope. Impact: no full-screen viewer or sxh memory CLI. Remaining: CLI subcommands over the memory.* methods (pkg/client helpers exist) and the TUI viewer; --no-memory per session.",
+    "notes": "the /memory pane lists memory files by scope with content; no revisions, type filter or CLI | daemon: Reason: out of BE-D1's protocol scope. Impact: no full-screen viewer or sxh memory CLI. Remaining: CLI subcommands over the memory.* methods (pkg/client helpers exist) and the TUI viewer; --no-memory per session. Reason (PART-X): the CLI is cmd/** (REL-1 is renaming it); the SDK helpers (pkg/client MemoryList/Get/Put/Delete/RememberWith) are ready for it.",
     "status": "partial",
     "tests": "TestGoldenMemoryMemories, TestMemoryMemoriesTabReadsContent"
   },
@@ -1498,28 +1570,28 @@
     "tests": "internal/server: TestMemoryMethodsEventsTraversalAndAuthorization"
   },
   "MSG-01": {
-    "impl": "session_messages (migration 0011) + inbound_message item in the recipient's conversation; message.sent in the sender's log; docs/protocol/messaging.md §2",
-    "notes": "Stored before the sender is answered; records sender, label, relation (parent/child/tree/peer/client), text, wake, hops, state pending/delivered/failed and the delivery turn/item. Gaps: kind, summary, in_reply_to; refusals store nothing (no 'refused' rows); no expiry.",
-    "status": "partial",
-    "tests": "internal/agents/messaging_l3_test.go:TestMessageDeliveredAtToolRoundBoundary, internal/agents/messaging_l3_test.go:TestSendMessageIdempotency"
+    "impl": "session_messages (migrations 0011, 0015) + inbound_message item in the recipient's conversation; message.sent in the sender's log; docs/protocol/messaging.md §2",
+    "notes": "Stored before the sender is answered. Records sender session and label, relation (parent/child/tree/peer/client: `tree` covers siblings and other tree members, `client` is the row's client_relay), kind (text/task/notice/protocol; senders may use text and task), text, summary, in_reply_to, hops, state pending(=queued)/delivered/refused/expired (plus failed on archive and cancelled), delivery turn and round (delivered_round, item.round, message.delivered.round). Refusals against a known live recipient are stored as `refused` rows with message.refused. Item type name adapted: inbound_message (not agent_message). Clients that do not know the item type show the generic item line. owner approved 2026-12-03 (inbound_message item name; tree relation covers siblings).",
+    "status": "done",
+    "tests": "internal/agents/messaging_l3_test.go:TestMessageDeliveredAtToolRoundBoundary, internal/agents/messaging_l3_test.go:TestSendMessageIdempotency, internal/agents/messaging_l3_test.go:TestMessageRefusals, internal/agents/messaging2_l3_test.go:TestReplyKindSummaryAndClientRelay, internal/agents/messaging2_l3_test.go:TestBurstAndDuplicateGuards, internal/agents/messaging2_l3_test.go:TestCancelAndExpiry; internal/storage/sqlite: TestMessages*"
   },
   "MSG-02": {
-    "impl": "session.send_message, session.messages; events message.received/delivered/failed/sent; refusal reasons unknown_target, ambiguous_target, self, target_archived, target_not_accepting, target_stopped, queue_full, loop_guard",
-    "notes": "Names adapted (session.send_message / session.messages). Gaps: summary, kind, in_reply_to, notify_when_idle params; message.cancel; expiry.",
-    "status": "partial",
-    "tests": "internal/agents/messaging_l3_test.go:TestMessageRefusals, internal/agents/messaging_l3_test.go:TestSendMessageIdempotency, internal/agents/messaging_l3_test.go:TestIdleWakeAndDefaults"
+    "impl": "session.send_message {to_session_id|to, text, from_session_id?, summary?, kind?, in_reply_to?, notify_when_idle?, wake?, idempotency_key?}; session.messages {session_id, direction?, state?}; session.cancel_message {message_id}; events message.received/delivered{turn_id, round}/refused/expired/cancelled/failed/sent",
+    "notes": "Names adapted: session.send_message / session.messages / session.cancel_message; message.received is the row's message.queued; result {message_id, outcome, to_session_id (recipient_session_id), recipient_status, queued_messages (queue_depth), to_handle, in_reply_to, duplicate}. Outcomes queued/started_turn/resumed (+answered_client for a reply to a client relay). Refusal reasons: unknown_target (no_such_target), ambiguous_target, target_archived, target_stopped (cancelled_by_user), queue_full, loop_guard, plus self, target_not_accepting, burst_limit, no_reply_target. Idempotent retries return the first outcome. All events are durable and replayable.",
+    "status": "done",
+    "tests": "internal/agents/messaging_l3_test.go:TestMessageRefusals, internal/agents/messaging_l3_test.go:TestSendMessageIdempotency, internal/agents/messaging_l3_test.go:TestIdleWakeAndDefaults, internal/agents/messaging2_l3_test.go:TestCancelAndExpiry, internal/agents/messaging2_l3_test.go:TestReplyKindSummaryAndClientRelay, internal/agents/messaging2_l3_test.go:TestChildrenTarget, internal/agents/messaging2_l3_test.go:TestBurstAndDuplicateGuards"
   },
   "MSG-03": {
     "impl": "DeliverAtBoundary as the agents module's AtToolRoundBoundary loop hook (after core steering: steered input first, then messages; persisted before injection); wake start / resume; follow-up wake after the last model call",
-    "notes": "Exactly once, in order, after all tool results of a round; idle recipients start a turn when wake is set (tool default on, method default off: owner decision); messages stay queued over restarts. Gap: a parent waiting in a foreground task reads the message only when the task returns.",
+    "notes": "Exactly once, in order, after all tool results of a round; idle recipients start a turn when wake is set (tool default on, method default off: owner decision); messages stay queued over restarts. Gap: a parent waiting in a foreground task reads the message only when the task returns. Still open (PART-X): a parent blocked in a foreground task tool call is inside one tool round, so a message to it waits for the task to return; waking it would need the task call to move to the background, which only a client may do (COMP-30).",
     "status": "partial",
     "tests": "internal/agents/messaging_l3_test.go:TestMessageDeliveredAtToolRoundBoundary, internal/agents/messaging_l3_test.go:TestIdleWakeAndDefaults, internal/agents/messaging_l3_test.go:TestWakeFollowUpAfterLastModelCall, internal/agents/subagents_l3_test.go:TestRestartReportsInterruptedAndStartsNothing, internal/agents/messaging_l3_test.go:TestMessageIsNeverConsent, internal/agents/messaging_l3_test.go:TestSteeringPrecedesMessagesAtBoundary"
   },
   "MSG-04": {
-    "impl": "run.stopped_by=client on agent.cancel/turn.cancel; target_stopped refusal unless wake is explicit; cleared by the next run; a cascade stop is not a human stop; TUI (TUI-5): a refused send restores the text and names the reason (cancelled_by_user and the other refusals)",
-    "notes": "TUI (TUI-5): Gap: the child-view banner `messages from agents are refused until you send something`.",
-    "status": "partial",
-    "tests": "internal/agents/subagents_l3_test.go:TestAgentCancelIsHumanStop, internal/agents/subagents_l3_test.go:TestCancelCascadesToForegroundDescendants; internal/tui/app: TestTUI5MessageRefused"
+    "impl": "run.stopped_by=client on agent.cancel/turn.cancel; target_stopped refusal unless wake is explicit; cleared by the next run; a cascade stop is not a human stop; TUI (TUI-5): a refused send restores the text and names the reason (cancelled_by_user and the other refusals); daemon (PART-X): session.messages agent_messages_refused; TUI (PART-X): internal/tui/app/msg_inbox.go banner",
+    "notes": "A human stop refuses agents' sends (target_stopped) until a human sends input or a sender passes wake; a cascade (agent) stop does not. The viewed session shows `⚠ messages from agents are refused until you send something` while session.messages reports agent_messages_refused; it clears when a new run starts.",
+    "status": "done",
+    "tests": "internal/agents/subagents_l3_test.go:TestAgentCancelIsHumanStop, internal/agents/subagents_l3_test.go:TestCancelCascadesToForegroundDescendants; internal/tui/app: TestTUI5MessageRefused; internal/tui/app: TestInboxRefusedBanner (golden partx_msg_refused_banner)"
   },
   "MSG-05": {
     "impl": "no code path interprets message text; approvals only through permission.approve by approver attachments; system paragraph",
@@ -1529,15 +1601,15 @@
   },
   "MSG-06": {
     "impl": "internal/messaging Frame: <agent_message from_session name relation message_id>, user-role text for every provider; SystemParagraph context builder",
-    "notes": "Single envelope; no in_reply_to attribute (MSG-12).",
+    "notes": "Single envelope; kind (when not text) and in_reply_to attributes are written.",
     "status": "done",
-    "tests": "internal/messaging/messaging_test.go:TestFrameEnvelope, internal/agents/messaging_l3_test.go:TestMessageDeliveredAtToolRoundBoundary"
+    "tests": "internal/messaging/messaging_test.go:TestFrameEnvelope, internal/agents/messaging_l3_test.go:TestMessageDeliveredAtToolRoundBoundary, internal/messaging/resolve2_test.go:TestValidKindAndFrameAttributes"
   },
   "MSG-07": {
-    "impl": "messaging.Neutralize on message text and child results (task results and notices), with the harness note",
-    "notes": "Gap: tool output in general is not neutralised by BE-E2.",
-    "status": "partial",
-    "tests": "internal/messaging/messaging_test.go:TestFrameNeutralisesForgedFraming, internal/messaging/messaging_test.go:TestFrameNotification"
+    "impl": "messaging.Neutralize on message text and child results; messaging.NeutralizeOutput as the agents module's AfterToolCall hook on every tool output (send_message, list_agents and task exempt: daemon text / already neutralised)",
+    "notes": "A file, page or command output with <agent_message>/<task_notification>/system-reminder-like tags reaches the model with &lt; and the harness note.",
+    "status": "done",
+    "tests": "internal/messaging/messaging_test.go:TestFrameNeutralisesForgedFraming, internal/messaging/messaging_test.go:TestFrameNotification, internal/messaging/resolve2_test.go:TestNeutralizeOutputAndBodyCap, internal/agents/messaging2_l3_test.go:TestToolOutputIsNeutralised"
   },
   "MSG-08": {
     "impl": "<task_notification child_session status subagent_type description> once per run",
@@ -1546,16 +1618,16 @@
     "tests": "internal/agents/subagents_l3_test.go:TestBackgroundSubagentNotifiesParent, internal/messaging/messaging_test.go:TestFrameNotification"
   },
   "MSG-09": {
-    "impl": "messaging.Resolve: parent/main, exact id, unique case-insensitive name; ambiguous_target lists candidates",
-    "notes": "Gaps: handles, prefix matching, `children` and `@reply` shortcuts.",
-    "status": "partial",
-    "tests": "internal/messaging/messaging_test.go:TestResolve, internal/agents/messaging_l3_test.go:TestMessageRefusals"
+    "impl": "messaging.Resolve/Slug/ValidHandle/TargetKeyword; session config key `handle` (validated, unique among live sessions); SendToChildren; replyTarget",
+    "notes": "Handle = configured `handle`, else a slug of the title. Order: parent/main, exact id, exact handle, unique handle prefix, unique title; ambiguity at the deciding step is refused listing id, @handle, title, relation, state and workspace. Shortcuts parent, main, children (one send per child), @reply.",
+    "status": "done",
+    "tests": "internal/messaging/resolve2_test.go:TestSlugAndValidHandle, internal/messaging/resolve2_test.go:TestTargetKeyword, internal/messaging/resolve2_test.go:TestResolveHandlesAndPrefixes, internal/agents/messaging2_l3_test.go:TestHandlesAndTargetResolution, internal/agents/messaging2_l3_test.go:TestChildrenTarget"
   },
   "MSG-10": {
-    "impl": "list_agents tool and session.peers {self, parent, children, tree, peers} with id, name, relation, kind, status, description, queued count, last activity; TUI (TUI-5): /list-agents (/peers) pane: parent, subagents, tree and other sessions with state and queued count",
-    "notes": "Gaps: no `scope` param, handles or workspace field. TUI (TUI-5): rendering done; handles are a daemon gap.",
-    "status": "partial",
-    "tests": "internal/agents/messaging_l3_test.go:TestPeersReflectTreeAndAllowList; internal/tui/dialogs: TestPeersPane; internal/tui/app: TestTUI5GoldenPeers, TestLiveTUI5Subagents"
+    "impl": "list_agents tool and session.peers {session_id, scope?} → {self, parent, children, tree, siblings, peers, sessions (scope all)} with id, handle, title, relation, kind, state, workspace, description, queued count, last activity (computed per call); TUI (TUI-5): /list-agents (/peers) pane; PART-X: the pane and /msg use handles",
+    "notes": "scope: addressable (default) | all. list_agents lines carry @handle.",
+    "status": "done",
+    "tests": "internal/agents/messaging_l3_test.go:TestPeersReflectTreeAndAllowList, internal/agents/messaging2_l3_test.go:TestHandlesAndTargetResolution; internal/tui/dialogs: TestPeersPane, TestPeersPaneUsesDaemonHandles; internal/tui/app: TestTUI5GoldenPeers, TestLiveTUI5Subagents"
   },
   "MSG-11": {
     "impl": "send_message and list_agents: effect agent, allowed by default; result texts (Queued/Delivered/Resumed/message refused: <reason>)",
@@ -1564,14 +1636,14 @@
     "tests": "internal/agents/messaging_l3_test.go:TestIdleWakeAndDefaults, internal/agents/messaging_l3_test.go:TestMessageRefusals, internal/messaging/messaging_test.go:TestResultText"
   },
   "MSG-12": {
-    "impl": "framing carries from_session, so a reply goes to the sender session directly (also to a child)",
-    "notes": "Gaps: in_reply_to, @reply; a client relay (no sender session) cannot be answered by the model.",
-    "status": "partial",
-    "tests": "internal/agents/messaging_l3_test.go:TestIdleWakeAndDefaults"
+    "impl": "in_reply_to on send (validated between the two parties), `@reply` (last delivered message, or in_reply_to) in the tool and the method; framing in_reply_to attribute; answered_client for client relays",
+    "notes": "A reply to a child goes to the child session itself. A reply to a client relay (no sender session) is recorded in the replying session's log as message.sent {outcome: answered_client, to_client, text, in_reply_to}, where that client reads it.",
+    "status": "done",
+    "tests": "internal/agents/messaging2_l3_test.go:TestReplyKindSummaryAndClientRelay, internal/agents/messaging_l3_test.go:TestIdleWakeAndDefaults"
   },
   "MSG-13": {
     "impl": "TUI (TUI-5): none",
-    "notes": "Not implemented: `@` session-handle completion in the composer (the composer is TUI-2's; sxhd has no handles, MSG-09). Remaining: handles in sxhd, then a mention source.",
+    "notes": "Not implemented: `@` session-handle completion in the composer (the composer is TUI-2's; sxh-daemon has no handles, MSG-09). Remaining: handles in sxh-daemon, then a mention source.",
     "status": "gap",
     "tests": ""
   },
@@ -1588,10 +1660,10 @@
     "tests": "internal/tui/hub: TestRowsSentMessage"
   },
   "MSG-16": {
-    "impl": "session.messages {state: pending}; queued_messages in session.tree, session.overview, session.peers; message.received/delivered carry counts; TUI (TUI-5): panel rows `N queued` and `new message` for an unread message from that child",
-    "notes": "Gap: unread markers. TUI (TUI-5): Gap: the viewed session's queued messages are not drawn above the composer. Remaining: read session.messages {state: queued} and draw them like queued input.",
-    "status": "partial",
-    "tests": "internal/agents/messaging_l3_test.go:TestMessageDeliveredAtToolRoundBoundary, internal/agents/messaging_l3_test.go:TestMessageRefusals; internal/tui/hub: TestPanelQueuedAndUnread"
+    "impl": "session.messages {state: pending}; queued_messages in session.tree, session.overview, session.peers; message.received/delivered carry counts; TUI (TUI-5): panel rows `N queued` and `new message` for an unread message from that child; PART-X: internal/tui/app/msg_inbox.go draws the viewed session's undelivered messages above the composer (session.messages {state: pending}, re-read on message events)",
+    "notes": "Waiting messages show dim above the queued prompts: `› @<from> [(task)] · <summary or first line>` (at most 3) and `⎿ N messages waiting · read at the next tool round | when this session next runs`. The panel row shows `N queued` and an unread marker (`new message`; sxh's own glyph set, owner decision on visual identity).",
+    "status": "done",
+    "tests": "internal/agents/messaging_l3_test.go:TestMessageDeliveredAtToolRoundBoundary, internal/agents/messaging_l3_test.go:TestMessageRefusals; internal/tui/hub: TestPanelQueuedAndUnread; internal/tui/app: TestInboxShowsWaitingMessages (golden partx_msg_inbox), TestInboxNeedsTheMethod; tests/tui: TestInboxShowsUndeliveredMessage (e2e)"
   },
   "MSG-17": {
     "impl": "turn.submit on a child is user input; a client relay is recorded with relation client; TUI (TUI-5): typing in a child's view is turn.submit to the child; /msg is a client relay",
@@ -1601,21 +1673,21 @@
   },
   "MSG-18": {
     "impl": "session.overview status derives from session/turn state and approvals only; messages add queued counts; TUI (TUI-5): peek replies are user input (steer, submit, queue), /stop and /interrupt stop, never an approval",
-    "notes": "TUI (TUI-5): Gap: `queued N · from <handle>` lines in the peek.",
+    "notes": "TUI (TUI-5): Gap: `queued N · from <handle>` lines in the peek. Reason (PART-X): the hub peek is internal/tui/hub (TUI-5's files); the daemon data is available (session.messages {state: pending} with from_label, session.peers handles).",
     "status": "partial",
     "tests": "internal/agents/hub_l3_test.go:TestOverviewContents; internal/tui/app: TestTUI5HubPeekReplySteers, TestTUI5HubPeekDecide"
   },
   "MSG-19": {
-    "impl": "",
-    "notes": "Not implemented: notify_when_idle on session.send_message. Impact: a sender cannot ask to be told when the recipient goes idle; it must poll session.overview or subscribe to events. Remaining: record the subscription with the message and, when the recipient's turn ends with no queued work, deliver a notice to the sender through EnqueueInput.",
-    "status": "gap",
-    "tests": ""
+    "impl": "notify_when_idle on session.send_message and the send_message tool (column notify_when_idle, migration 0015); AgentsModule.notifyIfIdle on turn end; message_notice item idle_notice_sent",
+    "notes": "When the recipient's turn ends with no active or queued turn and no undelivered wake message, each delivered message that asked gets one notice: a kind=notice message to the sender (wake, in_reply_to the original) `@<handle> is idle (last turn <status>): <first line>`, and the watched session shows a notice item naming who asked. Allowed on children. A client relay sender gets the item only.",
+    "status": "done",
+    "tests": "internal/agents/messaging2_l3_test.go:TestNotifyWhenIdle, internal/messaging/resolve2_test.go:TestNoticeTexts"
   },
   "MSG-20": {
-    "impl": "64 KiB text cap; agents.message_queue_cap (50) -> queue_full; agents.message_hop_limit (20) -> loop_guard",
-    "notes": "Gaps: burst limit per pair, duplicate suppression (beyond idempotency keys), recipient-side notice when the guard trips (the sender's tool result says it).",
-    "status": "partial",
-    "tests": "internal/agents/messaging_l3_test.go:TestMessageRefusals, internal/agents/messaging_l3_test.go:TestLoopGuardStopsAgentPingPong"
+    "impl": "agents.message_max_bytes (64 KiB), agents.message_queue_cap (50) -> queue_full, agents.message_burst (20/min per pair) -> burst_limit, agents.message_dedupe_seconds (30) duplicate suppression, agents.message_hop_limit (20) -> loop_guard with a loop_guard message_notice in the recipient",
+    "notes": "Settings adapted: `[messaging] max_bytes, queue_cap, burst, hop_limit` are agents.message_* keys. A duplicate (same sender, recipient and text still pending) returns the first message with duplicate: true. The loop-guard notice `Agent messages paused: @<sender> … Send a message to this session to continue.` is shown once per chain.",
+    "status": "done",
+    "tests": "internal/agents/messaging_l3_test.go:TestMessageRefusals, internal/agents/messaging_l3_test.go:TestLoopGuardStopsAgentPingPong, internal/agents/messaging2_l3_test.go:TestBurstAndDuplicateGuards"
   },
   "MSG-21": {
     "impl": "TUI (TUI-5): none",
@@ -1755,6 +1827,12 @@
     "status": "done",
     "tests": "TestApprovalsOverlay, TestApprovalsCommand, TestApprovalNotify, TestNotifyConfig | internal/permissions/l3_test.go:TestL3WriteAsksThenAcceptEdits"
   },
+  "PERM-20": {
+    "impl": "internal/permissions/daemonstate.go (RUNDIR-1): DaemonState, Evaluate step 0; runtimedir.ProtectedPaths; wired in internal/application/daemon.go",
+    "notes": "Shell commands are matched by redirections and file-command arguments; a command that hides its target (variable, script, interpreter) is not recognised.",
+    "status": "done",
+    "tests": "TestDaemonStateReason, TestDaemonStateThroughLinksAndRelativePaths, TestEvaluateDeniesDaemonStateInEveryMode, TestProtectedPaths, TestToolsCannotWriteDaemonState"
+  },
   "PLAN-01": {
     "impl": "plan mode denies write and shell tools (reason names exit_plan_mode) except read-only shell commands, which follow the rules; plan-mode system-prompt section; default_mode config | internal/tui (TUI-3)",
     "notes": "/plan [text] enters plan mode, plan-mode context builder (BE-A)",
@@ -1799,9 +1877,9 @@
   },
   "PLAN-08": {
     "impl": "tool todo_write (internal/tools/builtin/todo.go), todo_list item, todo.updated, session.todos | internal/tui (TUI-3)",
-    "notes": "todo checklist under the spinner, Ctrl+T, /todos, todo_list items | daemon: Daemon side done: full-replace list, at most one in_progress, durable item and event, survives restart and is visible to every client. Gap: a child's completion updating its assigned item needs the subagent area (BE-E). TUI side pending (TUI team).",
+    "notes": "todo checklist under the spinner, Ctrl+T, /todos, todo_list items | daemon: Daemon side done: full-replace list, at most one in_progress, durable item and event, survives restart and is visible to every client. Gap: a child's completion updating its assigned item needs the subagent area (BE-E). TUI side pending (TUI team). A list whose items are all completed is cleared (todo.updated todos [], session.todos []), as Claude Code does; the TUI applies the same rule for older daemons and history.",
     "status": "done",
-    "tests": "TestTodoBlock, TestTodosSeedToggle, TestTodosGateClosed, TestLiveModesTodosQuestion; server TestTodoWriteValidationEventAndRestart | internal/tools/builtin: TestNormalizeTodos, TestTodoWriteTool; internal/server: TestTodoWriteValidationEventAndRestart"
+    "tests": "TestTodoBlock, TestTodosSeedToggle, TestTodosGateClosed, TestLiveModesTodosQuestion; server TestTodoWriteValidationEventAndRestart | internal/tools/builtin: TestNormalizeTodos, TestTodoWriteTool; internal/server: TestTodoWriteValidationEventAndRestart; internal/tui/app/tui3_test.go:TestTodosClearedWhenAllCompleted"
   },
   "REND-01": {
     "impl": "internal/tui (TUI-6): one bottom-anchored column; header scrolls away; panes replace the composer with the transcript above",
@@ -1859,7 +1937,7 @@
   },
   "REND-10": {
     "impl": "tool.output (per-stream offsets), tool.output_tail with streams, snapshot tool_tails; execute_shell tool.output events carry timeout_ms, cwd and description, with a started and a done event (internal/tools/builtin/shell.go) | internal/tui (TUI-6): a running command shows its latest lines live with `Running… (9s · timeout 30s)` ticking each second, then collapses",
-    "notes": "Daemon side done (tails are an in-memory cache; after a restart only tool_result remains). TUI: Gap: the `(ctrl+b ctrl+b (twice) to run in background)` hint after ~15 s is not shown; the TUI does not yet show the call's description or cwd from tool.output (SHELL-1 phase B).",
+    "notes": "Daemon side done (tails are an in-memory cache; after a restart only tool_result remains). TUI: Gap: the `(ctrl+b ctrl+b (twice) to run in background)` hint after ~15 s is not shown; the TUI does not yet show the call's description, cwd or sandbox state; stream PART-R owns that, and docs/protocol/shell.md \"Client rendering of shell calls\" lists the fields to render.",
     "status": "partial",
     "tests": "internal/history (L3, daemontest over the Unix socket): TestL3SessionSnapshotWhileBusy (tail); internal/history: TestTailStore; internal/tools/builtin: TestShellDescriptionAndMetadataInEvents | TestRunningTailAndTimeout, transcript TestGolden tools"
   },
@@ -1943,7 +2021,7 @@
   },
   "SESS-02": {
     "impl": "Daemon: attachments with editor/controller, observer and approver roles (internal/domain/attachment); every attached client receives the same durable event stream; turn.submit is queued FIFO by the daemon; approvals are authorised by role | TUI: every client renders the shared stream; a decision made elsewhere closes the open prompt and reads `Approved by <client>` (internal/tui/daemonlink/link.go, internal/tui/dialogs/permission.go)",
-    "notes": "Two TUIs on one session converge and an approval decided by one closes on the other with the decider named. Gap: a user message submitted by another client is not marked with that client in the transcript. Gap: sxh-tui always attaches as approver (no `--role` flag), so the observer UI cannot be chosen from the command line; E2E TestObserverCannotSubmit skips as a todo until it can.",
+    "notes": "Two TUIs on one session converge and an approval decided by one closes on the other with the decider named. Gap: a user message submitted by another client is not marked with that client in the transcript. Gap: sxh always attaches as approver (no `--role` flag), so the observer UI cannot be chosen from the command line; E2E TestObserverCannotSubmit skips as a todo until it can.",
     "status": "partial",
     "tests": "internal/domain/attachment: TestRolePermissionMatrix; internal/permissions: TestL3ApprovalAuthorizationByRole; internal/application: TestTurnQueueFIFOAndRejectedSubmitLeavesNoTrace; internal/tui/daemonlink: TestAlreadyDecidedMessage; E2E tests/tui: TestTwoClientsApprovalDecidedByOther"
   },
@@ -1951,13 +2029,13 @@
     "impl": "internal/tui (TUI-4): dialogs/resume (picker), app/pick.go (launch picker), app/cmd_resume.go",
     "notes": "search, age · branch · size · state rows, preview pane, Ctrl+R rename, filters this workspace / all / worktrees, Enter attaches",
     "status": "done",
-    "tests": "TestGoldenResumePicker, TestGoldenResumePickerPreview, TestResumePickerListsWorkspaceAndAttaches, TestResumePickerEscAndEmptyState, TestResumePickerRenameAndPreview, TestResumeWithArgument, cmd/sxh-tui TestSelectSessionPickerAndFork"
+    "tests": "TestGoldenResumePicker, TestGoldenResumePickerPreview, TestResumePickerListsWorkspaceAndAttaches, TestResumePickerEscAndEmptyState, TestResumePickerRenameAndPreview, TestResumeWithArgument, cmd/sxh TestSelectSessionPickerAndFork"
   },
   "SESS-05": {
-    "impl": "session.fork (whole conversation when at_turn_id is absent) | internal/tui (TUI-4): app/cmd_branch.go; sxh-tui --fork-session",
+    "impl": "session.fork (whole conversation when at_turn_id is absent) | internal/tui (TUI-4): app/cmd_branch.go; sxh --fork-session",
     "notes": "/branch and --fork-session | daemon: Daemon side done.",
     "status": "done",
-    "tests": "TestBranchSwitchesToFork, TestGoldenBranchResult, cmd/sxh-tui TestSelectSessionPickerAndFork | internal/history (L3, daemontest over the Unix socket): TestL3RewindAndFork"
+    "tests": "TestBranchSwitchesToFork, TestGoldenBranchResult, cmd/sxh TestSelectSessionPickerAndFork | internal/history (L3, daemontest over the Unix socket): TestL3RewindAndFork"
   },
   "SESS-06": {
     "impl": "session.rewind {position: before} returns the prompt; rewound items leave the model context, conversation.list and export | internal/tui (TUI-4): app/cmd_rewind.go",
@@ -2003,15 +2081,15 @@
   },
   "SESS-13": {
     "impl": "session.usage {session_id, include_children} -> {totals, by_model, by_turn, wall_ms, api_ms, lines_added?, lines_removed?, lines_partial, children}; usage_records + usage_line_changes (0008) | internal/tui (TUI-4): app/cmd_usage.go, dialogs/usageview",
-    "notes": "cost or 'unpriced', API vs wall time, lines, per-model tokens; nothing shown that sxhd does not report | daemon: Daemon side: cost (priced flag; unpriced never free), API vs wall time, lines from edit_file (write_file and shell edits are flagged lines_partial, not counted), per-model input/output/cache tokens, per-turn rows, child-session roll-up (forks excluded). Gaps: attribution by skill and MCP server (needs those areas to tag calls); cache warmth/TTL and last-activity time are not reported.",
+    "notes": "cost or 'unpriced', API vs wall time, lines, per-model tokens; nothing shown that sxh-daemon does not report | daemon: Daemon side: cost (priced flag; unpriced never free), API vs wall time, lines from edit_file (write_file and shell edits are flagged lines_partial, not counted), per-model input/output/cache tokens, per-turn rows, child-session roll-up (forks excluded). Gaps: attribution by skill and MCP server (needs those areas to tag calls); cache warmth/TTL and last-activity time are not reported.",
     "status": "partial",
     "tests": "TestGoldenUsage, TestUsageTabsAndAliases, TestUsageOmitsAbsentLines | internal/usage: TestUsageRecordedCostAndSessionTotals, TestLineCountsFromEdits, TestSessionUsageIncludesChildren; internal/usage: TestSessionReport, TestRuntimeReport, TestLineDelta; internal/storage/sqlite (migrations)"
   },
   "SESS-16": {
-    "impl": "internal/tui (TUI-4): sxh-tui -w/--worktree; resume picker worktree filter (Ctrl+W) and branch column",
+    "impl": "internal/tui (TUI-4): sxh -w/--worktree; resume picker worktree filter (Ctrl+W) and branch column",
     "notes": "-w creates the session in a new worktree (session.create_worktree). Gap: worktree choice in a new-session form and hub dispatch (no such TUI surface yet)",
     "status": "partial",
-    "tests": "cmd/sxh-tui TestWorktreeFlagAndSession, TestLaunchFlagsAgainstDaemon, TestResumePickerListsWorkspaceAndAttaches"
+    "tests": "cmd/sxh TestWorktreeFlagAndSession, TestLaunchFlagsAgainstDaemon, TestResumePickerListsWorkspaceAndAttaches"
   },
   "SESS-17": {
     "impl": "session.context estimated_tokens and window",
@@ -2021,7 +2099,7 @@
   },
   "SESS-20": {
     "impl": "",
-    "notes": "Reason: sxhd reports no cache warmth or TTL (SESS-13 daemon gap). Impact: no prompt-cache indicator. Remaining: daemon fields, then a /usage line and a footer segment",
+    "notes": "Reason: sxh-daemon reports no cache warmth or TTL (SESS-13 daemon gap). Impact: no prompt-cache indicator. Remaining: daemon fields, then a /usage line and a footer segment",
     "status": "gap",
     "tests": ""
   },
@@ -2062,7 +2140,7 @@
     "tests": ""
   },
   "STANCE-01": {
-    "impl": "procs.Manager owns processes and monitors in sxhd; TUI (TUI-5): reattach shows daemon-owned work running (process.list / monitor.list seed on attach)",
+    "impl": "procs.Manager owns processes and monitors in sxh-daemon; TUI (TUI-5): reattach shows daemon-owned work running (process.list / monitor.list seed on attach)",
     "notes": "A restart marks running work lost and never re-arms monitors or starts a turn. TUI (TUI-5): done.",
     "status": "done",
     "tests": "internal/server: TestE1ProcessesSurviveClientExit, TestE1RestartNeverStartsATurn; internal/tui/app: TestTUI5SeedOnAttach, TestTUI5DaemonRestart"

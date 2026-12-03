@@ -17,7 +17,7 @@ import (
 	"github.com/sxh-io/sxh/internal/tui/theme"
 )
 
-// PickOptions configure the standalone session picker of `sxh-tui -r`
+// PickOptions configure the standalone session picker of `sxh -r`
 // without an id (LAUNCH-02, SESS-03).
 type PickOptions struct {
 	Link      daemonlink.Link

@@ -22,6 +22,9 @@ type Options struct {
 	Model   string        // default model when Request.Model is empty
 	Timeout time.Duration // request timeout (0 = none beyond ctx)
 	Client  *http.Client  // optional override (tests)
+	// Header holds custom request headers (config headers, header_env,
+	// custom_headers_env). An Authorization header replaces the bearer key.
+	Header http.Header
 	// EffortMap overrides the reasoning_effort value sent for an effort
 	// level (e.g. {"xhigh": "high"} for endpoints that reject xhigh). A
 	// level mapped to "" sends no reasoning_effort.
@@ -36,6 +39,7 @@ type Adapter struct {
 	model   string
 	client  *http.Client
 	effort  map[string]string
+	header  http.Header
 }
 
 // New builds an adapter.
@@ -55,7 +59,7 @@ func New(opts Options) *Adapter {
 	if opts.Timeout > 0 {
 		client = &http.Client{Timeout: opts.Timeout}
 	}
-	return &Adapter{name: name, baseURL: base, apiKey: opts.APIKey, model: opts.Model, client: client, effort: opts.EffortMap}
+	return &Adapter{name: name, baseURL: base, apiKey: opts.APIKey, model: opts.Model, client: client, effort: opts.EffortMap, header: opts.Header.Clone()}
 }
 
 // Name implements providers.Provider.
@@ -209,6 +213,7 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 	if a.apiKey != "" {
 		httpReq.Header.Set("Authorization", "Bearer "+a.apiKey)
 	}
+	providers.ApplyHeaders(httpReq, a.header, "Authorization", "Authorization")
 	resp, err := a.client.Do(httpReq)
 	if err != nil {
 		return nil, providers.Classify(a.name, 0, err)

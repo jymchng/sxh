@@ -9,8 +9,7 @@ COVERAGE_THRESHOLD ?= 90
 
 build:
 	$(GO) build -ldflags "$(LDFLAGS)" -o $(BINARY_DIR)/sxh ./cmd/sxh
-	$(GO) build -ldflags "$(LDFLAGS)" -o $(BINARY_DIR)/sxhd ./cmd/sxhd
-	$(GO) build -ldflags "$(LDFLAGS)" -o $(BINARY_DIR)/sxh-tui ./cmd/sxh-tui
+	$(GO) build -ldflags "$(LDFLAGS)" -o $(BINARY_DIR)/sxh-daemon ./cmd/sxh-daemon
 
 test:
 	$(GO) test ./...
@@ -45,7 +44,7 @@ e2e:
 test-short:
 	$(GO) test -short ./...
 
-# Terminal-driven end-to-end tests of sxh-tui (docs/testing-tui.md).
+# Terminal-driven end-to-end tests of sxh (docs/testing-tui.md).
 # tui-e2e uses the pty + vt backend and never needs tmux. tui-e2e-tmux runs
 # the same scenarios in tmux: without tmux >= 3.0 they skip, or fail when
 # SXH_E2E_REQUIRE_TMUX=1. Captures land in tests/tui/artifacts/.
@@ -61,7 +60,7 @@ tui-e2e-tmux:
 tui-e2e-race:
 	SXH_E2E_RACE=1 $(GO) test -race -count=1 -timeout 1800s $(TUI_E2E_PKGS)
 
-# Coverage of the sxh-tui and sxhd binaries while the scenarios drive them
+# Coverage of the sxh and sxh-daemon binaries while the scenarios drive them
 # (go build -cover + GOCOVERDIR), as a profile merge-coverage.py accepts.
 tui-e2e-cover:
 	rm -rf $(TUI_E2E_COVERDIR)

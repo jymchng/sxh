@@ -22,7 +22,7 @@ import (
 	"github.com/sxh-io/sxh/internal/tui/state"
 )
 
-// daemon is an in-process sxhd (the tests/e2e pattern) whose socket
+// daemon is an in-process sxh-daemon (the tests/e2e pattern) whose socket
 // transport can be stopped and restarted to drop every connection.
 type daemon struct {
 	app    *application.Services

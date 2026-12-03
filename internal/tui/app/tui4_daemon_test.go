@@ -22,7 +22,7 @@ import (
 	"github.com/sxh-io/sxh/internal/tui/transcript"
 )
 
-// TUI-4 commands against a real in-process sxhd (internal/testutil/
+// TUI-4 commands against a real in-process sxh-daemon (internal/testutil/
 // daemontest): the app Model is attached through a real daemonlink.Client
 // and driven like the FakeLink fixtures; RPCs run synchronously in the
 // test goroutine and stream events are pumped in with wait(). Each test
@@ -80,7 +80,7 @@ func (f *daemonFixture) need(gates ...daemonlink.Gate) {
 	f.t.Helper()
 	for _, g := range gates {
 		if !f.caps.Gate(g) {
-			f.t.Skipf("sxhd does not advertise %s", g.Requirement())
+			f.t.Skipf("sxh-daemon does not advertise %s", g.Requirement())
 		}
 	}
 }
@@ -183,6 +183,10 @@ func TestDaemonRememberThenMemory(t *testing.T) {
 	}
 	f.mustContain("Saved memory: MEMORY.md (project)", "prefer tabs over spaces")
 	f.key("esc")
+	// MEM-14: a typed note; near-duplicates already saved are shown first.
+	f.command("/remember feedback prefer tabs over spaces always")
+	f.mustContain("Similar memories already saved:", ": prefer tabs over spaces", "Saved memory: MEMORY.md (project)", "(feedback): prefer tabs over spaces always")
+	f.key("esc")
 	f.command("/remember --user answer briefly")
 	f.mustContain("Saved memory: MEMORY.md (user)", "answer briefly")
 	f.key("esc")
@@ -237,14 +241,14 @@ func TestDaemonMemoryDisabled(t *testing.T) {
 	if f.topID() != "memory" {
 		t.Fatalf("top %q toast %q", f.topID(), f.toastText())
 	}
-	f.mustContain("Instructions", "Memory is disabled in sxhd (memory.disabled)")
+	f.mustContain("Instructions", "Memory is disabled in sxh-daemon (memory.disabled)")
 	if strings.Contains(f.screen(), "Memories") {
 		t.Fatalf("Memories tab shown with memory disabled:\n%s", f.screen())
 	}
 	f.key("esc")
 	if f.caps.Gate(daemonlink.GateRemember) {
 		f.command("/remember x")
-		f.mustContain("Nothing was saved: memory is disabled in sxhd (memory.disabled).")
+		f.mustContain("Nothing was saved: memory is disabled in sxh-daemon (memory.disabled).")
 	}
 }
 
@@ -412,7 +416,7 @@ func TestDaemonContext(t *testing.T) {
 	f := newDaemonFixture(t, nil, func(ws, _ string) { writeFile(t, filepath.Join(ws, "AGENTS.md"), "# Project\n") })
 	f.need(daemonlink.GateContext)
 	if !f.caps.HasMethod("session.context") {
-		t.Skip("sxhd does not serve session.context")
+		t.Skip("sxh-daemon does not serve session.context")
 	}
 	f.command("/context")
 	if f.topID() != "context" {

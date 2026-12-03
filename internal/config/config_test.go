@@ -38,15 +38,8 @@ func TestValidateRejectsBadValues(t *testing.T) {
 			p.Type = "sorcery"
 			c.Providers.Registry["fake"] = p
 		},
-		"provider model":   func(c *Config) { p := c.Providers.Registry["fake"]; p.Model = ""; c.Providers.Registry["fake"] = p },
-		"provider api key": func(c *Config) { c.Providers.Registry["gpt"] = ProviderConfig{Type: "openai", Model: "gpt-4o"} },
-		"no fake provider": func(c *Config) {
-			// Remove every fake-typed provider entirely.
-			c.Providers.Default = "other"
-			c.Providers.Registry = map[string]ProviderConfig{
-				"other": {Type: "openai", Model: "m", APIKeyEnv: "K"},
-			}
-		},
+		"provider model":    func(c *Config) { p := c.Providers.Registry["fake"]; p.Model = ""; c.Providers.Registry["fake"] = p },
+		"provider api key":  func(c *Config) { c.Providers.Registry["gpt"] = ProviderConfig{Type: "openai", Model: "gpt-4o"} },
 		"shell timeout":     func(c *Config) { c.Tools.ShellTimeout = 0 },
 		"default effect":    func(c *Config) { c.Permissions.DefaultEffect = "maybe" },
 		"rule effect":       func(c *Config) { c.Permissions.Rules = []RuleConfig{{Tools: []string{"x"}, Effect: "perhaps"}} },
@@ -58,7 +51,6 @@ func TestValidateRejectsBadValues(t *testing.T) {
 		"shutdown timeout":  func(c *Config) { c.ShutdownTimeout = 0 },
 		"supervision zero":  func(c *Config) { c.Actor.Supervision.BackoffInitial = 0 },
 		"supervision minus": func(c *Config) { c.Actor.Supervision.MaxRestarts = -2 },
-		"iteration limit":   func(c *Config) { c.Workers.MaxTurnIterations = 0 },
 		"approval timeout":  func(c *Config) { c.Workers.ApprovalWaitTimeout = 0 },
 	}
 	for name, mutate := range cases {

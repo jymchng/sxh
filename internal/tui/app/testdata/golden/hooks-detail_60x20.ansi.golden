@@ -13,7 +13,7 @@
     ~/.config/sxh/hooks/check.sh
 
   [38;5;246mHooks are read-only here. To change or remove this hook,[m
-  [38;5;246medit the sxhd configuration (hooks.PreToolUse).[m
+  [38;5;246medit the sxh-daemon configuration (hooks.PreToolUse).[m
 
   [38;5;153m❯[m [38;5;246m1. [m[38;5;153mBack to the hook list[m
 

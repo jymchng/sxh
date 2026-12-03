@@ -28,8 +28,8 @@ const (
 
 // Main packages the harness knows how to build.
 const (
-	PkgTUI    = "./cmd/sxh-tui"
-	PkgDaemon = "./cmd/sxhd"
+	PkgTUI    = "./cmd/sxh"
+	PkgDaemon = "./cmd/sxh-daemon"
 	PkgDemo   = "./tests/tui/harness/demotui"
 )
 
@@ -160,10 +160,10 @@ func Binary(tb testing.TB, pkg string) string {
 	return b.path
 }
 
-// TUIBinary returns the sxh-tui binary ($SXH_TUI_BIN or built once).
+// TUIBinary returns the sxh binary ($SXH_TUI_BIN or built once).
 func TUIBinary(tb testing.TB) string { tb.Helper(); return Binary(tb, PkgTUI) }
 
-// DaemonBinary returns the sxhd binary ($SXHD_BIN or built once).
+// DaemonBinary returns the sxh-daemon binary ($SXHD_BIN or built once).
 func DaemonBinary(tb testing.TB) string { tb.Helper(); return Binary(tb, PkgDaemon) }
 
 // CoverDir returns the directory instrumented binaries write coverage
@@ -230,6 +230,9 @@ func baseEnv(home string) []string {
 		"XDG_CACHE_HOME=" + filepath.Join(home, ".cache"),
 		"XDG_DATA_HOME=" + filepath.Join(home, ".local", "share"),
 		"TMPDIR=" + os.TempDir(),
+		// The daemon's socket goes under the private home, not in the
+		// shared per-user directory of the temp dir.
+		"XDG_RUNTIME_DIR=" + filepath.Join(home, ".run"),
 	}
 	if dir := CoverDir(); dir != "" {
 		env = append(env, "GOCOVERDIR="+dir)
@@ -240,7 +243,7 @@ func baseEnv(home string) []string {
 // HermeticEnv returns the complete environment for a program run in a
 // Terminal: baseEnv plus a pinned terminal type, overlaid with extra
 // ("K=V"; "K=" removes K). home is the private home directory (use
-// t.TempDir()). Program settings such as sxh-tui's animation switch go
+// t.TempDir()). Program settings such as sxh's animation switch go
 // into files under home (the scenarios write $XDG_CONFIG_HOME/sxh/tui.json).
 //
 // COLORTERM and NO_COLOR are unset, so the colour profile follows TERM.

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/sxh-io/sxh/internal/settings"
 	"sort"
 	"strings"
 
@@ -195,7 +196,8 @@ func (s *Services) SessionConfigure(ctx context.Context, sessionID string, chang
 	if len(changes) == 0 {
 		return nil, fmt.Errorf("session.configure: no changes")
 	}
-	if _, err := s.SessionGet(ctx, sessionID); err != nil {
+	before, err := s.SessionGet(ctx, sessionID)
+	if err != nil {
 		return nil, err
 	}
 	cmd := cmdConfigure{changes: changes, by: by}
@@ -203,7 +205,11 @@ func (s *Services) SessionConfigure(ctx context.Context, sessionID string, chang
 	if _, err := s.askActor(ctx, sessionID, cmd); err != nil {
 		return nil, err
 	}
-	return s.SessionGet(ctx, sessionID)
+	after, err := s.SessionGet(ctx, sessionID)
+	if err == nil {
+		s.flagScopeChanged(ctx, before, after, by) // settings.changed (profiles.go)
+	}
+	return after, err
 }
 
 // ConfigKeys lists the configuration keys accepted by session.configure
@@ -295,6 +301,11 @@ func (c cmdConfigure) run(ctx context.Context, a *sessionActor) (any, error) {
 			sess.Config[k] = v
 		}
 		changed[k] = v
+		if k == ConfigSettings {
+			// The event is durable and readable by observers: variable
+			// names only (as shell.env_changed).
+			changed[k], _ = settings.RedactEnv(v)
+		}
 	}
 	if len(changed) == 0 {
 		return nil, nil

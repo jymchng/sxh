@@ -1,4 +1,4 @@
-// Package hub is sxh-tui's agent hub (HUB-*, design §2.4.9) and the
+// Package hub is sxh's agent hub (HUB-*, design §2.4.9) and the
 // conversation surfaces for subagents and background work that share its
 // data: the agent panel under the footer, the footer pills, and the
 // transcript rows of the task, send_message and notice items.

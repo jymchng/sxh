@@ -312,7 +312,8 @@ func init() {
 	Register("subagent.progress", reduceSubagentProgress)
 	Register("subagent.completed", reduceSubagentCompleted)
 	Register("subagent.attention", reduceSubagentAttention)
-	for _, t := range []string{"message.sent", "message.received", "message.delivered", "message.failed"} {
+	for _, t := range []string{"message.sent", "message.received", "message.delivered", "message.failed",
+		"message.expired", "message.cancelled"} {
 		Register(t, reduceMessage)
 	}
 }
@@ -481,7 +482,7 @@ func reduceMessage(s *Session, e Event) Change {
 	}
 	a := s.Agents()
 	switch e.Type {
-	case "message.received", "message.delivered", "message.failed":
+	case "message.received", "message.delivered", "message.failed", "message.expired", "message.cancelled":
 		// Events of the viewed session's own inbox.
 		if p.Queued != nil {
 			a.queuedIn = *p.Queued

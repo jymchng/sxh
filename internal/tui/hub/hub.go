@@ -99,7 +99,7 @@ var hubBindings = []struct {
 	{ActDispOpen, "Dispatch the typed task and attach", []string{"ctrl+enter"}},
 	{ActHelp, "Show the hub keys", []string{"?", "f1"}},
 	{ActBack, "Close the peek, clear the input, or leave the hub", []string{"esc"}},
-	{ActQuit, "Quit sxh-tui (sessions keep running in sxhd)", []string{"ctrl+q"}},
+	{ActQuit, "Quit sxh (sessions keep running in sxh-daemon)", []string{"ctrl+q"}},
 }
 
 func init() {
@@ -185,7 +185,7 @@ type Options struct {
 	// CameFrom is the session the user left (selected and marked).
 	CameFrom      string
 	CameFromTitle string
-	// Root is true when the hub is the first screen (sxh-tui agents):
+	// Root is true when the hub is the first screen (sxh agents):
 	// Esc quits instead of returning.
 	Root bool
 	// Live reports a global event feed; without it the hub polls and
@@ -335,7 +335,7 @@ func New(o Options) *Hub {
 			if h.o.CanShell {
 				return ""
 			}
-			return "! shell jobs need sxhd support (user_shell)"
+			return "! shell jobs need sxh-daemon support (user_shell)"
 		},
 	})
 	return h
@@ -950,7 +950,7 @@ func (h *Hub) HandleAction(env dialogs.Env, a keymap.Action, key string) (bool, 
 		}
 		e := h.selEntry()
 		if e == nil || !env.HasGate("fork") {
-			h.hint = "forking needs sxhd fork support and a selected session"
+			h.hint = "forking needs daemon fork support and a selected session"
 			return true, nil
 		}
 		return true, emit(ForkIntent{SessionID: e.SessionID})
@@ -1059,7 +1059,7 @@ func (h *Hub) answerConfirm(yes bool) tea.Cmd {
 }
 
 // Interrupt handles Ctrl+C in the hub (HUB-11): clear the input, then a
-// double press leaves sxh-tui.
+// double press leaves sxh.
 func (h *Hub) Interrupt(env dialogs.Env) (bool, tea.Cmd) {
 	switch {
 	case h.confirm != nil:
@@ -1083,7 +1083,7 @@ func (h *Hub) Interrupt(env dialogs.Env) (bool, tea.Cmd) {
 		return true, emit(LeaveIntent{Quit: true})
 	}
 	h.ctrlC = env.Now
-	h.hint = "Press Ctrl-C again to exit · sessions keep running in sxhd"
+	h.hint = "Press Ctrl-C again to exit · sessions keep running in sxh-daemon"
 	return true, nil
 }
 
@@ -1305,7 +1305,7 @@ func (h *Hub) hubCommand(name, args, typed string) tea.Cmd {
 		switch strings.ToLower(arg) {
 		case "worktree", "ask":
 			if !h.o.CanWorktree {
-				h.hint = "worktree sessions need sxhd support (session.create_worktree)"
+				h.hint = "worktree sessions need sxh-daemon support (session.create_worktree)"
 				return nil
 			}
 			h.def.Isolate = strings.ToLower(arg)
@@ -2078,7 +2078,7 @@ func (h *Hub) header(env dialogs.Env, w, hgt int) ([]string, int, int) {
 	sep := " " + g.Sep + " "
 	counts := h.countsLine()
 	if h.err != "" {
-		counts += sep + "sxhd unreachable: " + h.err
+		counts += sep + "sxh-daemon unreachable: " + h.err
 	} else if h.o.Live {
 		counts += sep + "live"
 	} else if !h.loading {
@@ -2090,7 +2090,7 @@ func (h *Hub) header(env dialogs.Env, w, hgt int) ([]string, int, int) {
 		product += sep + "sxh v" + strings.TrimPrefix(h.o.Version, "v")
 	}
 	if h.o.DaemonVersion != "" {
-		product += sep + "sxhd v" + strings.TrimPrefix(h.o.DaemonVersion, "v")
+		product += sep + "sxh-daemon v" + strings.TrimPrefix(h.o.DaemonVersion, "v")
 	}
 	var lines []string
 	switch {
@@ -2218,7 +2218,7 @@ func (h *Hub) Title() string {
 
 var groupHelp = map[Group]string{
 	GroupNeedsYou: "Sessions waiting for an approval, an answer, or a look at a failure",
-	GroupRunning:  "Sessions at work; they keep running in sxhd after you leave",
+	GroupRunning:  "Sessions at work; they keep running in sxh-daemon after you leave",
 	GroupIdle:     "Finished sessions, ready for the next prompt",
 }
 
@@ -2417,9 +2417,9 @@ func (h *Hub) emptyView(env dialogs.Env, w, room int) []string {
 		}
 		out = append(out, "")
 	}
-	expl := "Start a task below and it runs in its own session in sxhd. Sessions keep working after you leave; the ones that need you are listed first."
+	expl := "Start a task below and it runs in its own session in sxh-daemon. Sessions keep working after you leave; the ones that need you are listed first."
 	if h.loading {
-		expl = "Loading sessions from sxhd…"
+		expl = "Loading sessions from sxh-daemon…"
 	}
 	for _, l := range term.Wrap(expl, max(w-4, 10)) {
 		out = append(out, "  "+th.Render(theme.Subtle, l))
@@ -3231,7 +3231,7 @@ func (h *Hub) formView(env dialogs.Env, w, room int) ([]string, int, int) {
 		out = append(out, term.Truncate(head+val, w))
 	}
 	if !h.o.CanWorktree {
-		out = append(out, "", "  "+th.Render(theme.Subtle, "worktree isolation needs sxhd support (session.create_worktree)"))
+		out = append(out, "", "  "+th.Render(theme.Subtle, "worktree isolation needs sxh-daemon support (session.create_worktree)"))
 	}
 	if len(out) > room {
 		out = out[:room]

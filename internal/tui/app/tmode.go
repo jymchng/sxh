@@ -401,7 +401,7 @@ func (p *scrollbackPrint) Run() error {
 		out = os.Stdout
 	}
 	text := strings.ReplaceAll(p.text, "\n", "\r\n")
-	if _, err := io.WriteString(out, "\r\n"+text+"\r\n  Press Enter to return to sxh-tui "); err != nil {
+	if _, err := io.WriteString(out, "\r\n"+text+"\r\n  Press Enter to return to sxh "); err != nil {
 		return err
 	}
 	if p.stdin != nil {

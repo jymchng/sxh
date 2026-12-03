@@ -20,7 +20,7 @@ import (
 	"github.com/sxh-io/sxh/internal/tui/transcript"
 )
 
-// Agent hub glue (HUB-*): opening the hub (double ←, /agents-hub, `sxh-tui
+// Agent hub glue (HUB-*): opening the hub (double ←, /agents-hub, `sxh
 // agents`), polling session.overview (or session.list + permission.list),
 // running the hub's intents, and switching the conversation view between
 // sessions while keeping each one's draft and scroll position.
@@ -351,7 +351,7 @@ func (m *Model) hubIntent(msg tea.Msg) tea.Cmd {
 	case hub.ArchiveManyIntent:
 		if !m.gate(string(daemonlink.GateArchive)) {
 			if h != nil {
-				h.Toast("archiving needs sxhd support (session.archive)")
+				h.Toast("archiving needs sxh-daemon support (session.archive)")
 			}
 			return nil
 		}
@@ -377,7 +377,7 @@ func (m *Model) hubIntent(msg tea.Msg) tea.Cmd {
 					if failed > 0 {
 						h.Toast("archived " + itoaApp(len(ids)-failed) + " of " + itoaApp(len(ids)) + " in " + label + ": " + rpcErrText(last))
 					} else {
-						h.Toast("archived " + itoaApp(len(ids)) + " in " + label + " · they stay in sxhd and can be restored")
+						h.Toast("archived " + itoaApp(len(ids)) + " in " + label + " · they stay in sxh-daemon and can be restored")
 					}
 				}
 				hubUI(m).pollAt = m.now
@@ -504,7 +504,7 @@ func (m *Model) hubIntent(msg tea.Msg) tea.Cmd {
 					_, err = link.Submit(ctx, r.SessionID, r.Text, daemonlink.SubmitOptions{IdempotencyKey: newIdemKey(), Queue: true})
 					result = "queued · it runs after the current turn"
 				case mode == "steer":
-					err = errString("the session is busy and sxhd cannot queue or steer (turn_steer)")
+					err = errString("the session is busy and sxh-daemon cannot queue or steer (turn_steer)")
 				default:
 					_, err = link.Submit(ctx, r.SessionID, r.Text, daemonlink.SubmitOptions{IdempotencyKey: newIdemKey()})
 					result = "sent · a new turn started"
@@ -564,7 +564,7 @@ func (m *Model) hubIntent(msg tea.Msg) tea.Cmd {
 	case hub.ArchiveIntent:
 		if !m.gate(string(daemonlink.GateArchive)) {
 			if h != nil {
-				h.Toast("archiving needs sxhd support (session.archive)")
+				h.Toast("archiving needs daemon support (session.archive)")
 			}
 			return nil
 		}
@@ -583,7 +583,7 @@ func (m *Model) hubIntent(msg tea.Msg) tea.Cmd {
 					if err != nil {
 						h.Toast("archive failed: " + rpcErrText(err))
 					} else {
-						h.Toast("archived · it stays in sxhd and can be restored")
+						h.Toast("archived · it stays in sxh-daemon and can be restored")
 					}
 				}
 				hubUI(m).pollAt = m.now
@@ -593,7 +593,7 @@ func (m *Model) hubIntent(msg tea.Msg) tea.Cmd {
 	case hub.ForkIntent:
 		if !m.gate(string(daemonlink.GateFork)) {
 			if h != nil {
-				h.Toast("forking needs sxhd support (fork)")
+				h.Toast("forking needs daemon support (fork)")
 			}
 			return nil
 		}
@@ -620,7 +620,7 @@ func (m *Model) hubIntent(msg tea.Msg) tea.Cmd {
 }
 
 // asAttached runs fn with an attachment of role on another session, as
-// sxhd authorizes session mutations by attachment (docs/protocol.md
+// sxh-daemon authorizes session mutations by attachment (docs/protocol.md
 // "Authorization"), then detaches. The model's own session keeps its
 // attachment.
 func asAttached(ctx context.Context, link daemonlink.Link, own, sid string, role daemonlink.Role, fn func() error) error {

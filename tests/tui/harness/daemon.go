@@ -133,11 +133,11 @@ type DaemonOptions struct {
 	Config map[string]any
 	// Env adds environment variables ("K=V") to the daemon process.
 	Env []string
-	// Bin overrides the sxhd binary (default: $SXHD_BIN or built once).
+	// Bin overrides the sxh-daemon binary (default: $SXHD_BIN or built once).
 	Bin string
 }
 
-// Daemon is a real sxhd subprocess with a private data directory and a
+// Daemon is a real sxh-daemon subprocess with a private data directory and a
 // short Unix socket path.
 type Daemon struct {
 	tb  testing.TB
@@ -169,7 +169,7 @@ func mergeMaps(dst, src map[string]any) {
 	}
 }
 
-// StartDaemon starts sxhd and waits until it answers runtime.health. The
+// StartDaemon starts sxh-daemon and waits until it answers runtime.health. The
 // daemon is stopped, and its log attached to a failing test, when the
 // test ends.
 func StartDaemon(tb testing.TB, o DaemonOptions) *Daemon {
@@ -180,14 +180,14 @@ func StartDaemon(tb testing.TB, o DaemonOptions) *Daemon {
 	}
 	// A short directory: the socket path must stay under the sun_path
 	// limit (104-108 bytes), which t.TempDir() can exceed.
-	dir := ShortTempDir(tb, "sxhd-")
+	dir := ShortTempDir(tb, "sxh-daemon-")
 	d := &Daemon{
 		tb: tb, bin: bin,
 		Dir:        dir,
 		Socket:     filepath.Join(dir, "s.sock"),
 		DataDir:    filepath.Join(dir, "data"),
 		ConfigPath: filepath.Join(dir, "config.json"),
-		LogPath:    filepath.Join(dir, "sxhd.log"),
+		LogPath:    filepath.Join(dir, "sxh-daemon.log"),
 		GateDir:    filepath.Join(dir, "gates"),
 		scriptPath: filepath.Join(dir, "script.json"),
 	}
@@ -261,7 +261,7 @@ func (d *Daemon) start() {
 	cmd.Stdout, cmd.Stderr = logf, logf
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	if err := cmd.Start(); err != nil {
-		d.tb.Fatalf("start sxhd: %v", err)
+		d.tb.Fatalf("start sxh-daemon: %v", err)
 	}
 	d.cmd, d.exited = cmd, make(chan struct{})
 	exited := d.exited
@@ -290,11 +290,11 @@ func (d *Daemon) waitHealthy() {
 		last = err
 		select {
 		case <-d.exited:
-			d.tb.Fatalf("sxhd exited during start-up; log:\n%s", d.Logs())
+			d.tb.Fatalf("sxh-daemon exited during start-up; log:\n%s", d.Logs())
 		default:
 		}
 		if time.Now().After(deadline) {
-			d.tb.Fatalf("sxhd not healthy on %s: %v; log:\n%s", d.Socket, last, d.Logs())
+			d.tb.Fatalf("sxh-daemon not healthy on %s: %v; log:\n%s", d.Socket, last, d.Logs())
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
@@ -372,11 +372,11 @@ func (d *Daemon) Logs() string {
 func (d *Daemon) attachLog() {
 	logs := d.Logs()
 	dir := filepath.Join(ArtifactRoot(), "daemon", safeName(strings.ReplaceAll(d.tb.Name(), "/", "__")))
-	path := filepath.Join(dir, "sxhd.log")
+	path := filepath.Join(dir, "sxh-daemon.log")
 	if err := os.MkdirAll(dir, 0o755); err == nil {
 		_ = os.WriteFile(path, []byte(logs), 0o644)
 	}
-	d.tb.Logf("sxhd log: %s; last lines:\n%s", path, tail([]byte(logs), 4096))
+	d.tb.Logf("sxh-daemon log: %s; last lines:\n%s", path, tail([]byte(logs), 4096))
 }
 
 // SetScript installs a fake-provider script (the provider re-reads the
@@ -411,7 +411,7 @@ func (d *Daemon) WaitHeld(gate string, timeout ...time.Duration) {
 			return
 		}
 		if time.Now().After(deadline) {
-			d.tb.Fatalf("timeout waiting for a stream to park on gate %q; sxhd log tail:\n%s", gate, tail([]byte(d.Logs()), 2048))
+			d.tb.Fatalf("timeout waiting for a stream to park on gate %q; sxh-daemon log tail:\n%s", gate, tail([]byte(d.Logs()), 2048))
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
@@ -440,7 +440,7 @@ func (d *Daemon) Dial(clientID string) *client.Client {
 	defer cancel()
 	c, err := client.DialUnix(ctx, d.Socket, client.Options{ClientID: clientID})
 	if err != nil {
-		d.tb.Fatalf("dial sxhd: %v", err)
+		d.tb.Fatalf("dial sxh-daemon: %v", err)
 	}
 	d.tb.Cleanup(func() { _ = c.Close() })
 	return c
@@ -453,7 +453,7 @@ func (d *Daemon) Do(method string, params any) (map[string]any, error) {
 	defer cancel()
 	c, err := client.DialUnix(ctx, d.Socket, client.Options{ClientID: "e2e-probe"})
 	if err != nil {
-		return nil, fmt.Errorf("dial sxhd: %w", err)
+		return nil, fmt.Errorf("dial sxh-daemon: %w", err)
 	}
 	defer c.Close()
 	var out map[string]any

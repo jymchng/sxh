@@ -1,4 +1,4 @@
-// Package composer is sxh-tui's prompt editor: a multiline buffer with a
+// Package composer is sxh's prompt editor: a multiline buffer with a
 // real, grapheme-aware cursor, emacs editing keys, word-grouped undo and
 // redo, a kill ring with yank-pop, local prompt history (JSONL, plan D10)
 // merged with the session's prompts, Ctrl+R reverse search with scopes,

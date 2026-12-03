@@ -34,7 +34,7 @@ import (
 //	func init() { application.RegisterModule("usage", func() application.Module { return &Module{} }) }
 //
 // The package is linked into the daemon by one blank import in
-// internal/modules/all (imported by cmd/sxhd and the test harness).
+// internal/modules/all (imported by cmd/sxh-daemon and the test harness).
 // application never imports module packages.
 type Module interface {
 	Name() string

@@ -109,7 +109,7 @@ func TestIntents(t *testing.T) {
 	if _, cmd = d.HandleKey(env, tea.KeyPressMsg{Code: 'e', Text: "e"}); cmd != nil {
 		t.Fatal("edit intent for a file that is not on this machine")
 	}
-	if s := plain(d, 80, 24); !strings.Contains(s, "/remote/AGENTS.md is not on this machine: it lives on the sxhd host") {
+	if s := plain(d, 80, 24); !strings.Contains(s, "/remote/AGENTS.md is not on this machine: it lives on the sxh-daemon host") {
 		t.Fatalf("flash:\n%s", s)
 	}
 	// Other keys are swallowed (the pane is modal) and do nothing.
@@ -185,5 +185,43 @@ func TestFramesFitEverySize(t *testing.T) {
 			t.Fatalf("%dx%d detail: %d lines", sz[0], sz[1], len(lines))
 		}
 		d.Back()
+	}
+}
+
+// MEM-05: every warning sxhd reports is shown, with the file it is about,
+// and the new sources have their own groups.
+func TestEveryDiagnosticCodeIsShown(t *testing.T) {
+	codes := []string{"too_large", "truncated", "budget_exceeded", "import_cycle", "depth_exceeded",
+		"external_import_untrusted", "import_not_found", "unreadable", "excluded"}
+	in := &Instructions{TotalBytes: 2048, BudgetBytes: 160000, BudgetSource: "context_window", Files: []File{
+		{Path: "/etc/sxh/instructions.md", Scope: "managed", Bytes: 10, Loaded: true},
+		{Path: "/home/u/.config/sxh/rules/a.md", Scope: "user_rule", Bytes: 10, Loaded: true},
+		{Path: "/ws/AGENTS.md", Scope: "project", Bytes: 2028, Loaded: true},
+	}}
+	for _, c := range codes {
+		in.Diagnostics = append(in.Diagnostics, Diagnostic{Path: "/ws/docs/" + c + ".md", Code: c, Message: "why " + c})
+	}
+	d := New(Data{Instructions: in, Workspace: "/ws", Home: "/home/u"})
+	list := plain(d, 110, 40)
+	for _, want := range []string{"Managed instructions", "User rules", "Project instructions", "9 diagnostics",
+		"budget 156.2KB, 20% of the context window"} {
+		if !strings.Contains(list, want) {
+			t.Fatalf("list lacks %q:\n%s", want, list)
+		}
+	}
+	if strings.Index(list, "Managed instructions") > strings.Index(list, "User rules") ||
+		strings.Index(list, "User rules") > strings.Index(list, "Project instructions") {
+		t.Fatalf("the groups are not in resolution order:\n%s", list)
+	}
+	env := testEnv()
+	for i := 0; i < 3; i++ {
+		d.HandleAction(env, keymap.SelectNext, "down")
+	}
+	d.HandleAction(env, keymap.SelectAccept, "enter")
+	detail := plain(d, 110, 60)
+	for _, c := range codes {
+		if !strings.Contains(detail, "docs/"+c+".md") || !strings.Contains(detail, c+" · why "+c) {
+			t.Fatalf("detail lacks %s:\n%s", c, detail)
+		}
 	}
 }

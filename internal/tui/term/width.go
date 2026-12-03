@@ -10,7 +10,7 @@ import (
 )
 
 // Width is the display width of s in terminal cells. It is grapheme-aware
-// and ignores ANSI escape sequences. Every layout computation in sxh-tui
+// and ignores ANSI escape sequences. Every layout computation in sxh
 // uses this one function so layout and renderer agree (design §3.4).
 func Width(s string) int { return ansi.StringWidth(s) }
 

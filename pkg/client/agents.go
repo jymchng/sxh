@@ -193,6 +193,13 @@ type SendMessageOptions struct {
 	// false).
 	Wake           *bool
 	IdempotencyKey string
+	// Kind is text (default) or task; Summary a short preview label;
+	// InReplyTo the message this answers; NotifyWhenIdle asks the
+	// recipient for one idle notice (needs FromSessionID to receive it).
+	Kind           string
+	Summary        string
+	InReplyTo      string
+	NotifyWhenIdle bool
 }
 
 // SendMessageResult is the result of session.send_message.
@@ -205,6 +212,11 @@ type SendMessageResult struct {
 	QueuedMessages  int    `json:"queued_messages"`
 	TurnID          string `json:"turn_id,omitempty"`
 	Replayed        bool   `json:"replayed,omitempty"`
+	ToHandle        string `json:"to_handle,omitempty"`
+	InReplyTo       string `json:"in_reply_to,omitempty"`
+	// Duplicate: an identical message was still waiting; its id is
+	// returned and nothing new was stored.
+	Duplicate bool `json:"duplicate,omitempty"`
 }
 
 // SendMessage sends text to a session. A refusal is an RPC conflict
@@ -219,6 +231,18 @@ func (c *Client) SendMessage(ctx context.Context, toSessionID, text string, o Se
 	}
 	if o.IdempotencyKey != "" {
 		params["idempotency_key"] = o.IdempotencyKey
+	}
+	if o.Kind != "" {
+		params["kind"] = o.Kind
+	}
+	if o.Summary != "" {
+		params["summary"] = o.Summary
+	}
+	if o.InReplyTo != "" {
+		params["in_reply_to"] = o.InReplyTo
+	}
+	if o.NotifyWhenIdle {
+		params["notify_when_idle"] = true
 	}
 	var out SendMessageResult
 	if err := c.Do(ctx, "session.send_message", params, &out); err != nil {
@@ -260,12 +284,31 @@ type SessionMessage struct {
 	ItemID          string     `json:"item_id,omitempty"`
 	CreatedAt       time.Time  `json:"created_at"`
 	DeliveredAt     *time.Time `json:"delivered_at,omitempty"`
+	Kind            string     `json:"kind"` // text | task | notice | protocol
+	Summary         string     `json:"summary,omitempty"`
+	InReplyTo       string     `json:"in_reply_to,omitempty"`
+	NotifyWhenIdle  bool       `json:"notify_when_idle,omitempty"`
+	DeliveredRound  int        `json:"delivered_round,omitempty"`
+	ExpiresAt       *time.Time `json:"expires_at,omitempty"`
+}
+
+// CancelMessage withdraws a message that is still pending
+// (session.cancel_message; controller on the recipient). A message that is
+// no longer pending is a conflict.
+func (c *Client) CancelMessage(ctx context.Context, messageID string) (*SessionMessage, error) {
+	var out struct {
+		Message SessionMessage `json:"message"`
+	}
+	if err := c.Do(ctx, "session.cancel_message", map[string]any{"message_id": messageID}, &out); err != nil {
+		return nil, err
+	}
+	return &out.Message, nil
 }
 
 // MessagesOptions filters SessionMessages.
 type MessagesOptions struct {
 	Direction string // inbox (default) | sent
-	State     string // pending | delivered | failed ("" = all)
+	State     string // pending (alias queued) | delivered | failed | refused | expired | cancelled ("" = all)
 	Limit     int
 }
 
@@ -273,6 +316,9 @@ type MessagesOptions struct {
 type SessionMessages struct {
 	Messages       []SessionMessage `json:"messages"`
 	QueuedMessages int              `json:"queued_messages"`
+	// AgentMessagesRefused: a human stopped this subagent; agents'
+	// messages are refused until a human sends it input.
+	AgentMessagesRefused bool `json:"agent_messages_refused"`
 }
 
 // SessionMessages lists a session's inbox or sent messages (newest
@@ -299,6 +345,8 @@ func (c *Client) SessionMessages(ctx context.Context, sessionID string, o Messag
 type Peer struct {
 	SessionID      string    `json:"session_id"`
 	Name           string    `json:"name"`
+	Handle         string    `json:"handle,omitempty"`
+	Workspace      string    `json:"workspace"`
 	Relation       string    `json:"relation"`
 	Kind           string    `json:"kind"`
 	Status         string    `json:"status"`
@@ -313,14 +361,28 @@ type Peers struct {
 	Parent   *Peer  `json:"parent,omitempty"`
 	Children []Peer `json:"children"`
 	Tree     []Peer `json:"tree"`
+	Siblings []Peer `json:"siblings"`
 	Peers    []Peer `json:"peers"`
+	// Sessions is filled for scope "all": live sessions outside the
+	// send_message tool's reach.
+	Sessions []Peer `json:"sessions,omitempty"`
 }
 
 // SessionPeers lists the sessions a session's send_message tool can
 // address (/peers, @ completion).
 func (c *Client) SessionPeers(ctx context.Context, sessionID string) (*Peers, error) {
+	return c.SessionPeersScoped(ctx, sessionID, "")
+}
+
+// SessionPeersScoped is SessionPeers with a scope: "addressable"
+// (default) or "all".
+func (c *Client) SessionPeersScoped(ctx context.Context, sessionID, scope string) (*Peers, error) {
+	params := map[string]any{"session_id": sessionID}
+	if scope != "" {
+		params["scope"] = scope
+	}
 	var out Peers
-	if err := c.Do(ctx, "session.peers", map[string]any{"session_id": sessionID}, &out); err != nil {
+	if err := c.Do(ctx, "session.peers", params, &out); err != nil {
 		return nil, err
 	}
 	return &out, nil

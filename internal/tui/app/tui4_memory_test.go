@@ -254,7 +254,7 @@ func TestMemoryDeleteAsksFirst(t *testing.T) {
 	f.key("down")
 	f.key("enter")
 	f.key("2")
-	f.mustContain("Delete memory topics/build.md?", "This deletes the project memory file topics/build.md on the sxhd host.",
+	f.mustContain("Delete memory topics/build.md?", "This deletes the project memory file topics/build.md on the sxh-daemon host.",
 		"1. No, keep it", "2. Yes, delete it")
 	f.key("enter") // the default keeps the file
 	if n := len(f.link.CallsTo("memory.delete")); n != 0 {
@@ -357,9 +357,9 @@ func TestMemoryFilesOnTheDaemonHost(t *testing.T) {
 	f.send(tea.WindowSizeMsg{Width: 120, Height: 40})
 	f.command("/memory")
 	f.typeText("e")
-	f.mustContain("~/.config/sxh/AGENTS.md is not on this machine: it lives on the sxhd host")
+	f.mustContain("~/.config/sxh/AGENTS.md is not on this machine: it lives on the sxh-daemon host")
 	f.key("enter")
-	f.mustContain("This file is not on this machine: it lives on the sxhd host and cannot be opened in $EDITOR from here.")
+	f.mustContain("This file is not on this machine: it lives on the sxh-daemon host and cannot be opened in $EDITOR from here.")
 	f.key("1") // the disabled action
 	f.typeText("e")
 	if len(*ran) != 0 {
@@ -389,7 +389,7 @@ func TestMemoryDisabledHidesTheMemoriesTab(t *testing.T) {
 	}, "instructions", "memory")
 	f.send(tea.WindowSizeMsg{Width: 120, Height: 40})
 	f.command("/memory")
-	f.mustContain("Instructions", "User instructions", "Memory is disabled in sxhd (memory.disabled): there are no memory files to show.")
+	f.mustContain("Instructions", "User instructions", "Memory is disabled in sxh-daemon (memory.disabled): there are no memory files to show.")
 	if strings.Contains(f.screen(), "Memories") {
 		t.Fatalf("Memories tab shown although memory is disabled:\n%s", f.screen())
 	}
@@ -414,14 +414,14 @@ func TestMemoryGates(t *testing.T) {
 	// Closed: the command says what it needs.
 	g := newTUI4Fixture(t, nil)
 	g.command("/memory")
-	if g.topID() != "" || !strings.Contains(g.toastText(), "needs sxhd instructions or memory support") {
+	if g.topID() != "" || !strings.Contains(g.toastText(), "needs daemon instructions or memory support") {
 		t.Fatalf("closed gate: top %q toast %q", g.topID(), g.toastText())
 	}
 	// Only memory: one tab, and the pane says why instructions are missing.
 	f := newTUI4Fixture(t, scriptMemory, "memory")
 	f.send(tea.WindowSizeMsg{Width: 120, Height: 40})
 	f.command("/memory")
-	f.mustContain("Memories", "User memory", "Listing instruction files needs sxhd support (instructions).")
+	f.mustContain("Memories", "User memory", "Listing instruction files needs daemon support (instructions).")
 	if n := len(f.link.CallsTo("instructions.list")); n != 0 {
 		t.Fatalf("instructions.list called with its gate closed")
 	}
@@ -429,7 +429,7 @@ func TestMemoryGates(t *testing.T) {
 	h := newTUI4Fixture(t, scriptMemory, "instructions")
 	h.send(tea.WindowSizeMsg{Width: 120, Height: 40})
 	h.command("/memory")
-	h.mustContain("User instructions", "Listing memory files needs sxhd support (memory).")
+	h.mustContain("User instructions", "Listing memory files needs daemon support (memory).")
 	if n := len(h.link.CallsTo("memory.list")); n != 0 {
 		t.Fatalf("memory.list called with its gate closed")
 	}
@@ -534,7 +534,7 @@ func TestInitErrorsAndGate(t *testing.T) {
 	}
 	g := newTUI4Fixture(t, nil)
 	g.command("/init")
-	if !strings.Contains(g.toastText(), "needs sxhd init_prompt support") || len(g.link.CallsTo("instructions.init_prompt")) != 0 {
+	if !strings.Contains(g.toastText(), "needs daemon init_prompt support") || len(g.link.CallsTo("instructions.init_prompt")) != 0 {
 		t.Fatalf("closed gate: toast %q", g.toastText())
 	}
 }
@@ -571,6 +571,34 @@ func TestRememberSavesToTheProjectByDefault(t *testing.T) {
 	f.mustContain("⎿  Saved memory: MEMORY.md (project)", "- 2026-12-02: prefer tabs --user is not a flag here")
 }
 
+// MEM-14: a leading type word is sent as type; a type word alone is the
+// note itself; near-duplicates are listed before the saved line.
+func TestRememberTypeAndNearDuplicates(t *testing.T) {
+	for in, want := range map[string][3]string{
+		"feedback prefer tabs":       {"project", "feedback", "prefer tabs"},
+		"--user Reference docs at x": {"user", "reference", "docs at x"},
+		"feedback":                   {"project", "", "feedback"},
+		"projects are fun":           {"project", "", "projects are fun"},
+	} {
+		scope, typ, text, ok := rememberArgsTyped(in)
+		if !ok || [3]string{scope, typ, text} != want {
+			t.Errorf("rememberArgsTyped(%q) = %q %q %q", in, scope, typ, text)
+		}
+	}
+	f := newTUI4Fixture(t, func(l *daemonlink.FakeLink) {
+		l.Handle("memory.remember", func(p any) (any, error) {
+			m := p.(map[string]any)
+			if m["type"] != "feedback" {
+				t.Errorf("type %v", m["type"])
+			}
+			return obj{"scope": "project", "path": "MEMORY.md", "line": "- 2026-12-03 (feedback): " + m["text"].(string),
+				"near_duplicates": []string{"- 2026-12-01: prefer tabs"}}, nil
+		})
+	}, "memory")
+	f.command("/remember feedback prefer tabs please")
+	f.mustContain("Similar memories already saved:", "- 2026-12-01: prefer tabs", "Saved memory: MEMORY.md (project)", "(feedback): prefer tabs please")
+}
+
 func TestRememberUserScope(t *testing.T) {
 	for _, flag := range []string{"--user", "-u"} {
 		f := newTUI4Fixture(t, scriptRemember, "memory")
@@ -591,7 +619,7 @@ func TestRememberUsageErrorsAndGate(t *testing.T) {
 	f := newTUI4Fixture(t, scriptRemember, "memory")
 	for _, cmd := range []string{"/remember", "/remember --user"} {
 		f.command(cmd)
-		if f.toastText() != "Usage: /remember [--user] <text>" || len(f.link.CallsTo("memory.remember")) != 0 {
+		if f.toastText() != rememberUsage || len(f.link.CallsTo("memory.remember")) != 0 {
 			t.Fatalf("%s: toast %q", cmd, f.toastText())
 		}
 	}
@@ -608,10 +636,10 @@ func TestRememberUsageErrorsAndGate(t *testing.T) {
 		})
 	}, "memory")
 	d.command("/remember x")
-	d.mustContain("Nothing was saved: memory is disabled in sxhd (memory.disabled).")
+	d.mustContain("Nothing was saved: memory is disabled in sxh-daemon (memory.disabled).")
 	g := newTUI4Fixture(t, nil)
 	g.command("/remember x")
-	if !strings.Contains(g.toastText(), "needs sxhd memory_remember support") {
+	if !strings.Contains(g.toastText(), "needs daemon memory_remember support") {
 		t.Fatalf("closed gate: toast %q", g.toastText())
 	}
 }
@@ -729,7 +757,7 @@ func TestOutputStyleErrorsAndGate(t *testing.T) {
 	}
 	g := newTUI4Fixture(t, nil)
 	g.command("/output-style")
-	if g.topID() != "" || !strings.Contains(g.toastText(), "needs sxhd output_styles support") {
+	if g.topID() != "" || !strings.Contains(g.toastText(), "needs daemon output_styles support") {
 		t.Fatalf("closed gate: top %q toast %q", g.topID(), g.toastText())
 	}
 }
@@ -840,7 +868,7 @@ func TestAddDirErrorsAndGate(t *testing.T) {
 	g := newTUI4Fixture(t, nil)
 	for _, cmd := range []string{"/add-dir /x", "/remove-dir /x"} {
 		g.command(cmd)
-		if g.topID() != "" || !strings.Contains(g.toastText(), "needs sxhd workspace_roots support") {
+		if g.topID() != "" || !strings.Contains(g.toastText(), "needs daemon workspace_roots support") {
 			t.Fatalf("%s closed gate: top %q toast %q", cmd, g.topID(), g.toastText())
 		}
 	}

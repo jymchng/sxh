@@ -33,13 +33,40 @@ type SessionMessage struct {
 	Hops        int
 	CreatedAt   time.Time
 	DeliveredAt *time.Time
+	// Kind is text | task | notice | protocol ("" reads as text).
+	Kind string
+	// Summary is the sender's short label for previews.
+	Summary string
+	// InReplyTo is the id of the message this one answers.
+	InReplyTo string
+	// DeliveredRound is the model-call number, within DeliveredTurnID,
+	// before which the message was injected (0 while undelivered).
+	DeliveredRound int
+	// ExpiresAt, when set, is when an undelivered message expires.
+	ExpiresAt *time.Time
+	// Notify is NotifyRequested when the sender asked for one idle
+	// notice from the recipient and NotifySent once it was sent.
+	Notify int
 }
+
+// Idle-notice states of a message (column notify_when_idle).
+const (
+	NotifyRequested = 1
+	NotifySent      = 2
+)
 
 // Message states.
 const (
 	MessagePending   = "pending"
 	MessageDelivered = "delivered"
 	MessageFailed    = "failed"
+	// MessageRefused: the send was refused (reason in Failure); the row
+	// records the attempt in the recipient's inbox and is never delivered.
+	MessageRefused = "refused"
+	// MessageExpired: still undelivered at ExpiresAt.
+	MessageExpired = "expired"
+	// MessageCancelled: withdrawn while pending (session.cancel_message).
+	MessageCancelled = "cancelled"
 )
 
 // MessageRepo persists inter-session messages. It is not part of Repos
@@ -47,7 +74,8 @@ const (
 type MessageRepo struct{}
 
 const messageColumns = `id, from_session_id, from_label, to_session_id, relation, body, state, wake,
-	idempotency_key, failure, delivered_turn_id, item_id, outcome, outcome_turn_id, hops, created_at, delivered_at`
+	idempotency_key, failure, delivered_turn_id, item_id, outcome, outcome_turn_id, hops, created_at, delivered_at,
+	kind, summary, in_reply_to, delivered_round, expires_at, notify_when_idle`
 
 // InsertTx stores a new message.
 func (MessageRepo) InsertTx(ctx context.Context, r Runner, m *SessionMessage) error {
@@ -57,10 +85,14 @@ func (MessageRepo) InsertTx(ctx context.Context, r Runner, m *SessionMessage) er
 	if m.CreatedAt.IsZero() {
 		m.CreatedAt = time.Now().UTC()
 	}
+	if m.Kind == "" {
+		m.Kind = "text"
+	}
 	_, err := r.ExecContext(ctx, `INSERT INTO session_messages (`+messageColumns+`)
-		VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+		VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 		m.ID, m.FromSessionID, m.FromLabel, m.ToSessionID, m.Relation, m.Body, m.State, boolInt(m.Wake),
-		m.IdempotencyKey, m.Failure, m.DeliveredTurnID, m.ItemID, m.Outcome, m.OutcomeTurnID, m.Hops, nano(m.CreatedAt), nullNano(m.DeliveredAt))
+		m.IdempotencyKey, m.Failure, m.DeliveredTurnID, m.ItemID, m.Outcome, m.OutcomeTurnID, m.Hops, nano(m.CreatedAt), nullNano(m.DeliveredAt),
+		m.Kind, m.Summary, m.InReplyTo, m.DeliveredRound, nullNano(m.ExpiresAt), m.Notify)
 	if err != nil {
 		return fmt.Errorf("sqlite: insert message %s: %w", m.ID, err)
 	}
@@ -129,10 +161,10 @@ func (MessageRepo) ListTx(ctx context.Context, r Runner, f MessageFilter) ([]*Se
 // (and changes nothing) when the message is no longer pending, which makes
 // delivery idempotent: only the transaction that wins the update may
 // append the conversation item.
-func (MessageRepo) MarkDeliveredTx(ctx context.Context, r Runner, id, turnID, itemID string, at time.Time) (bool, error) {
+func (MessageRepo) MarkDeliveredTx(ctx context.Context, r Runner, id, turnID, itemID string, round int, at time.Time) (bool, error) {
 	res, err := r.ExecContext(ctx, `UPDATE session_messages
-		SET state='delivered', delivered_turn_id=?, item_id=?, delivered_at=?
-		WHERE id=? AND state='pending'`, turnID, itemID, nano(at), id)
+		SET state='delivered', delivered_turn_id=?, item_id=?, delivered_round=?, delivered_at=?
+		WHERE id=? AND state='pending'`, turnID, itemID, round, nano(at), id)
 	if err != nil {
 		return false, fmt.Errorf("sqlite: deliver message %s: %w", id, err)
 	}
@@ -142,11 +174,90 @@ func (MessageRepo) MarkDeliveredTx(ctx context.Context, r Runner, id, turnID, it
 
 // MarkFailedTx moves a pending message to failed with a reason. It
 // returns false when the message is no longer pending.
-func (MessageRepo) MarkFailedTx(ctx context.Context, r Runner, id, reason string) (bool, error) {
-	res, err := r.ExecContext(ctx, `UPDATE session_messages SET state='failed', failure=?
-		WHERE id=? AND state='pending'`, reason, id)
+func (r0 MessageRepo) MarkFailedTx(ctx context.Context, r Runner, id, reason string) (bool, error) {
+	return r0.MarkEndedTx(ctx, r, id, MessageFailed, reason)
+}
+
+// MarkEndedTx moves a pending message to a final undelivered state
+// (failed, expired or cancelled) with a reason. It returns false when the
+// message is no longer pending.
+func (MessageRepo) MarkEndedTx(ctx context.Context, r Runner, id, state, reason string) (bool, error) {
+	res, err := r.ExecContext(ctx, `UPDATE session_messages SET state=?, failure=?
+		WHERE id=? AND state='pending'`, state, reason, id)
 	if err != nil {
-		return false, fmt.Errorf("sqlite: fail message %s: %w", id, err)
+		return false, fmt.Errorf("sqlite: end message %s: %w", id, err)
+	}
+	n, _ := res.RowsAffected()
+	return n == 1, nil
+}
+
+// ExpiredDueTx lists pending messages whose expiry has passed, oldest
+// first; toSessionID "" means every recipient.
+func (MessageRepo) ExpiredDueTx(ctx context.Context, r Runner, toSessionID string, now time.Time) ([]*SessionMessage, error) {
+	q := `SELECT ` + messageColumns + ` FROM session_messages WHERE state='pending' AND expires_at IS NOT NULL AND expires_at<=?`
+	args := []any{nano(now)}
+	if toSessionID != "" {
+		q += ` AND to_session_id=?`
+		args = append(args, toSessionID)
+	}
+	return queryMessages(ctx, r, q+` ORDER BY created_at, id`, args...)
+}
+
+// PruneRefusedTx keeps the newest keep refused rows of a recipient.
+func (MessageRepo) PruneRefusedTx(ctx context.Context, r Runner, toSessionID string, keep int) error {
+	_, err := r.ExecContext(ctx, `DELETE FROM session_messages WHERE to_session_id=? AND state='refused' AND id NOT IN (
+		SELECT id FROM session_messages WHERE to_session_id=? AND state='refused' ORDER BY created_at DESC, id DESC LIMIT ?)`,
+		toSessionID, toSessionID, keep)
+	if err != nil {
+		return fmt.Errorf("sqlite: prune refused messages: %w", err)
+	}
+	return nil
+}
+
+// PairCountSinceTx counts the accepted messages (any state but refused)
+// one sender stored for one recipient since a time (burst guard).
+// fromLabel narrows client relays (fromSessionID ""), which share the
+// empty sender id.
+func (MessageRepo) PairCountSinceTx(ctx context.Context, r Runner, fromSessionID, fromLabel, toSessionID string, since time.Time) (int, error) {
+	var n int
+	err := r.QueryRowContext(ctx, `SELECT COUNT(*) FROM session_messages
+		WHERE from_session_id=? AND to_session_id=? AND state<>'refused' AND created_at>=?
+		AND (?<>'' OR from_label=?)`, fromSessionID, toSessionID, nano(since), fromSessionID, fromLabel).Scan(&n)
+	if err != nil {
+		return 0, fmt.Errorf("sqlite: count pair messages: %w", err)
+	}
+	return n, nil
+}
+
+// PendingDuplicateTx finds a still-undelivered message with the same
+// sender, recipient and text stored since a time (duplicate guard).
+func (MessageRepo) PendingDuplicateTx(ctx context.Context, r Runner, fromSessionID, fromLabel, toSessionID, body string, since time.Time) (*SessionMessage, error) {
+	return scanMessage(r.QueryRowContext(ctx, `SELECT `+messageColumns+` FROM session_messages
+		WHERE from_session_id=? AND to_session_id=? AND state='pending' AND created_at>=? AND body=?
+		AND (?<>'' OR from_label=?) ORDER BY created_at, id LIMIT 1`,
+		fromSessionID, toSessionID, nano(since), body, fromSessionID, fromLabel))
+}
+
+// LastDeliveredToTx returns the message most recently delivered to a
+// session (the default target of `@reply`).
+func (MessageRepo) LastDeliveredToTx(ctx context.Context, r Runner, toSessionID string) (*SessionMessage, error) {
+	return scanMessage(r.QueryRowContext(ctx, `SELECT `+messageColumns+` FROM session_messages
+		WHERE to_session_id=? AND state='delivered' ORDER BY delivered_at DESC, created_at DESC, id DESC LIMIT 1`, toSessionID))
+}
+
+// NotifyDueTx lists the delivered messages of a recipient whose sender
+// asked for an idle notice that was not sent yet, in send order.
+func (MessageRepo) NotifyDueTx(ctx context.Context, r Runner, toSessionID string) ([]*SessionMessage, error) {
+	return queryMessages(ctx, r, `SELECT `+messageColumns+` FROM session_messages
+		WHERE to_session_id=? AND state='delivered' AND notify_when_idle=1 ORDER BY created_at, id`, toSessionID)
+}
+
+// MarkNotifiedTx records that the idle notice of a message was sent. It
+// returns false when it was not (or no longer) requested.
+func (MessageRepo) MarkNotifiedTx(ctx context.Context, r Runner, id string) (bool, error) {
+	res, err := r.ExecContext(ctx, `UPDATE session_messages SET notify_when_idle=2 WHERE id=? AND notify_when_idle=1`, id)
+	if err != nil {
+		return false, fmt.Errorf("sqlite: notify message %s: %w", id, err)
 	}
 	n, _ := res.RowsAffected()
 	return n == 1, nil
@@ -250,9 +361,10 @@ func scanMessage(row interface{ Scan(...any) error }) (*SessionMessage, error) {
 	var m SessionMessage
 	var wake int
 	var created int64
-	var delivered sql.NullInt64
+	var delivered, expires sql.NullInt64
 	err := row.Scan(&m.ID, &m.FromSessionID, &m.FromLabel, &m.ToSessionID, &m.Relation, &m.Body, &m.State, &wake,
-		&m.IdempotencyKey, &m.Failure, &m.DeliveredTurnID, &m.ItemID, &m.Outcome, &m.OutcomeTurnID, &m.Hops, &created, &delivered)
+		&m.IdempotencyKey, &m.Failure, &m.DeliveredTurnID, &m.ItemID, &m.Outcome, &m.OutcomeTurnID, &m.Hops, &created, &delivered,
+		&m.Kind, &m.Summary, &m.InReplyTo, &m.DeliveredRound, &expires, &m.Notify)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -264,6 +376,10 @@ func scanMessage(row interface{ Scan(...any) error }) (*SessionMessage, error) {
 	if delivered.Valid {
 		t := fromNano(delivered.Int64)
 		m.DeliveredAt = &t
+	}
+	if expires.Valid {
+		t := fromNano(expires.Int64)
+		m.ExpiresAt = &t
 	}
 	return &m, nil
 }

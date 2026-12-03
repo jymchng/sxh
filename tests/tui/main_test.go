@@ -1,6 +1,6 @@
 // Package tui holds the terminal-driven end-to-end scenarios for
-// sxh-tui: the real sxh-tui binary in a real terminal (pty+vt by
-// default, tmux with SXH_E2E_TMUX=1) against a real sxhd subprocess with
+// sxh: the real sxh binary in a real terminal (pty+vt by
+// default, tmux with SXH_E2E_TMUX=1) against a real sxh-daemon subprocess with
 // the scripted fake provider. See docs/testing-tui.md.
 //
 // Scenarios match on stable semantic text (design §2), never on exact
@@ -55,7 +55,7 @@ func atSizes(t *testing.T, sizes []size, fn func(t *testing.T, sz size)) {
 	}
 }
 
-// fixture is one scenario's world: a private sxhd, a workspace directory
+// fixture is one scenario's world: a private sxh-daemon, a workspace directory
 // and a home directory for the TUI.
 type fixture struct {
 	t         *testing.T
@@ -69,7 +69,7 @@ type fixture struct {
 }
 
 // newFixture checks the preconditions in order of cost (backend usable,
-// sxh-tui binary present) and then starts a daemon on the scenario
+// sxh binary present) and then starts a daemon on the scenario
 // script. Without options execute_shell asks for approval, as in the
 // daemon's default configuration.
 func newFixture(t *testing.T, o ...harness.DaemonOptions) *fixture {
@@ -91,7 +91,7 @@ func newFixture(t *testing.T, o ...harness.DaemonOptions) *fixture {
 	return f
 }
 
-// open starts sxh-tui in a terminal of the given size.
+// open starts sxh in a terminal of the given size.
 func (f *fixture) open(sz size, args ...string) *harness.Term {
 	f.t.Helper()
 	return f.openLabelled("", sz, args...)

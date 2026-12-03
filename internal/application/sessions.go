@@ -51,7 +51,7 @@ type Services struct {
 	toolTimeout    time.Duration
 	shellTimeout   time.Duration
 	maxOutputBytes int
-	maxIterations  int
+	maxIterations  uint64
 
 	start    time.Time
 	shutdown atomic.Bool

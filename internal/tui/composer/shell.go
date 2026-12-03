@@ -28,7 +28,7 @@ func (m *Model) SetShellMode(on bool) {
 
 func (m *Model) shellReason() string {
 	if m.opts.ShellUnavailable == nil {
-		return "! shell mode needs sxhd support (user_shell)"
+		return "! shell mode needs daemon support (user_shell)"
 	}
 	return m.opts.ShellUnavailable()
 }

@@ -1,0 +1,163 @@
+# Answers to the owner
+
+Every answer given to the project owner in the chat is also recorded here,
+newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
+
+## 2026-12-03 13:20
+
+**Asked:** What is "merge the child-view fix and the hub rows" about?
+
+**Answer:** Two finished pieces of work from the hub agent, waiting to be merged into `main`.
+
+- **Child-view fix.** It answers the owner's report that the subagent view's "› Viewing … · esc to return" line is wrong.
+  - The line is removed.
+  - Opening a subagent shows its transcript, its description on the line above the composer, the placeholder `Message @<type>…`, and the agent list.
+  - Esc stops a running subagent and never leaves the view. The way back is ↓, then `◯ main`, then Enter, as in Claude Code.
+  - The footer shows `← N agents · ↓ to manage`.
+- **Hub rows.** These are partly-done requirements for sxh's agent hub (`sxh agents` / `/hub`). 9 of 13 are now done.
+  - The other 4 wait on daemon features: a stall signal, error codes on failed turns, `session.terminate`, and HUB-18.
+- **When.** Both are merged after the current full test run; then `main` is pushed and `sxh-test` rebuilt.
+
+## 2026-12-03 12:50
+
+**Decided by the owner:**
+1. Memory stays file-based (plan D12).
+2. Instruction files load in Claude Code's exact order.
+3. `/remember` saves at once and shows similar notes after saving.
+4. The `inbound_message` item name stays.
+
+**Answer:**
+- **Memory store:** MEM-08..11 become n.a. (owner decision; D12 files kept).
+- **MEM-01:** the memory and messaging stream is establishing Claude Code 2.1.335's exact instruction-file order from the binary, documenting it in `claude-code-memory.md` and implementing it with an exact-order test.
+- **Decisions 1, 3 and 4** are being recorded in `docs/tui/plan.md` and in traceability.
+- **Open items routed to their owners:**
+  - MSG-18 (hub peek lines) to the hub stream;
+  - MEM-13 (`Recalled N memories`) to the rendering stream;
+  - MSG-21 and MEM-17 (the `sxh message`, `sxh peers` and memory CLI) to the commands stream.
+
+## 2026-12-03 12:40
+
+**Asked:** Has agent to agent communication been implemented?
+
+**Answer:** Yes. The core is in `main`, and most of the rest was just finished.
+
+- **In `main`:**
+  - The model tools `send_message` and `list_agents` let any session message any other session on the daemon (parent, child, sibling, peer). They need no permission prompt.
+  - Messages are stored durably in the recipient's log.
+  - Delivery happens at the recipient's next tool-round boundary, in order and exactly once. An idle recipient is woken with a new turn.
+  - A finished child sends its parent a `<task_notification>`.
+  - A message is never the user's consent. Framing tags are escaped, and size and queue caps apply.
+  - The TUI shows `› Message from …` and `⎿ Queued for …` / `⎿ Resumed …` lines.
+- **Finished by the memory and messaging stream, merging now:** 12 more MSG rows done.
+  - handles and `children`/`@reply` addressing;
+  - `in_reply_to`;
+  - `notify_when_idle`;
+  - burst, duplicate and loop guards;
+  - expiry and cancelling a queued message;
+  - the refused-messages banner;
+  - the waiting-messages list above the composer.
+- **Still missing:**
+  - MSG-03: a parent blocked on a foreground task reads messages only when the task returns.
+  - MSG-13: `@` handle completion in the composer.
+  - MSG-18: "queued N · from …" lines in the hub peek.
+  - MSG-21: the `sxh message` and `sxh peers` CLI.
+  - MSG-22: teams (planned).
+  - MSG-23: message hooks (planned).
+- **Different from Claude Code by design:** Claude Code links separate processes through per-session sockets. sxh sessions share one daemon, so no sockets are needed. Cross-machine relay and inbound gating are n.a. by owner decision.
+
+## 2026-12-03 12:10
+
+**Asked:**
+- a goal indicator;
+- fix `agent: iteration limit 25 reached`, then keep the limits configurable (0 = no limit, maximum u64::MAX);
+- the subagent view's "esc to return" is wrong;
+- a darker user-message band;
+- queued messages are never sent at a tool boundary.
+
+**Answer:**
+- **Goal indicator.** It comes from the Claude Code 2.1.335 binary.
+  - While a goal is active, the footer shows `◎ /goal active (<elapsed>)` in the permission colour, after the permission mode and separated by ` · `. The elapsed time uses its largest unit only (`45s`, `3m`, `1h`).
+  - The colour "breathes" toward black: 20 frames over 4 s, at most 18 %. With reduced or no motion it is quieter or static.
+  - A paused goal shows `◎ /goal paused`. sxh's daemon has no paused-goal state yet.
+  - sxh's version is built and tested and is being merged (BG-26).
+- **Iteration limits.** `workers.max_turn_iterations` (`SXH_MAX_TURN_ITERATIONS`) and `goals.max_iterations` are now unsigned 64-bit values.
+  - The default is 0, meaning no limit, as in Claude Code's interactive mode.
+  - Any value up to 18446744073709551615 sets a cap. The old 100 maximum for goals is gone, and a goal may still set its own cap.
+  - Goals set before the change keep their stored cap.
+  - Merged into `main`; the full checks are running.
+- **Subagent view.** Claude Code has no "› Viewing … · esc to return" line.
+  - In an agent view it shows the agent's transcript, the agent's description on the rule above the composer, the placeholder `Message @<type>…`, and the agent panel.
+  - Esc stops a running agent; it never returns to main. You return through the panel: ↓, select `◯ main`, Enter.
+  - The hub stream is removing the line and the Esc-to-return adaptation.
+- **User band.** It is a full-width background. It is now darker: 252 on 235 on dark themes (it was 236; Claude Code uses about 237).
+- **Queued messages.** Claude Code delivers queued prompts mid-turn: after each batch of tool results, before the next model call, it attaches them to the request as "The user sent a new message while you were working: …". sxh holds them until the turn ends.
+  - The QUEUE-MT stream (Opus) is confirming the exact rules in the binary, updating `composer-keys.md` and the requirement rows, and implementing it in the daemon so every client sees it.
+- **Fable is out of quota until Dec 9, 9 pm (Berlin).** Every implementation agent now runs on Opus 5.5:
+  - profiles CLI and TUI;
+  - commands, composer and keys;
+  - extensions;
+  - queued delivery;
+  - memory and messaging;
+  - daemon side;
+  - rendering;
+  - hub.
+
+## 2026-12-03 10:50
+
+**Asked:** do you support OpenAI Chat Completions?
+
+**Answer:** Yes. The `openai` provider type is a Chat Completions client.
+- **Request:** sxh calls `POST {base_url}/chat/completions` with `stream: true` and `stream_options.include_usage`.
+- **Tools:** sent as `tools` with `type: function`. Streamed `tool_calls` deltas are reassembled.
+- **Reasoning:** `/effort` maps to `reasoning_effort`, adjustable per provider with `effort_map`. Reasoning text streamed as `reasoning_content` or `reasoning` is read.
+- **Usage:** read from the final chunk, including cached-token counts (`prompt_tokens_details.cached_tokens` and DeepSeek's `prompt_cache_hit_tokens`).
+- **Other options:** `discover_models` lists models from `GET {base_url}/models`. Custom headers work as in the previous answer.
+- **Not supported:** OpenAI's newer Responses API (`/responses`) and image inputs.
+
+## 2026-12-03 10:40
+
+**Asked:** add the provider custom-header option; does sxh support OpenAI
+Chat Completions; update the sxh-test config and give the command to run
+it in `/root/typescript_projects/larpable`; record answers in ANSWERS.md.
+
+**Answer:**
+- **Custom headers are in `main`.** Per provider:
+  - `headers` holds literal values that aren't secret.
+  - `header_env` maps a header name to the environment variable holding its value, so keys stay out of the file.
+  - `custom_headers_env` names a variable of `Name: Value` lines, in Claude Code's `ANTHROPIC_CUSTOM_HEADERS` format.
+  - `SXH_PROVIDER_CUSTOM_HEADERS` does the same for the default provider.
+- **How they apply.**
+  - A configured `Authorization` header (for anthropic, also `x-api-key`) replaces the key header and is sent once. `api_key_env` is then optional.
+  - The headers are also sent when sxh lists a provider's models.
+  - Values never appear in error messages, the log, the database or protocol responses.
+  - Details are in `docs/configuration.md`, "Custom request headers".
+- **Chat Completions:** yes. The `openai` provider type uses `POST {base_url}/chat/completions` with streaming.
+- **sxh-test** is rebuilt. Its `config.json` has a new default provider `commandcode`; `local` (gpt-6-luna) stays available through `/model`:
+  ```json
+  "commandcode": {"type": "openai", "model": "deepseek/deepseek-v4.1-flash",
+    "base_url": "https://api.commandcode.ai/provider/v1",
+    "header_env": {"Authorization": "CMD_API_KEY"}, "timeout": "120s"}
+  ```
+  `CMD_API_KEY` already holds `Bearer …`, so sxh sends it as is.
+- **Run on larpable:**
+  ```sh
+  /root/golang_projects/sxh-test/sxh daemon stop
+  cd /root/typescript_projects/larpable
+  export CMD_API_KEY="Bearer <your key>"
+  /root/golang_projects/sxh-test/bin/sxh --config /root/golang_projects/sxh-test/config.json --workspace "$PWD"
+  ```
+- **Cautions about larpable.**
+  - It has uncommitted changes in `docs/evidence/ports/`; commit first or use a branch.
+  - It has a `.env.local` that the model can read.
+  - No request was sent to Command Code while testing, because that would have used your key.
+
+## 2026-12-03 09:40
+
+**Asked:** completed tasks kept showing under the spinner; how is configuration management going; how to use an OpenAI-compatible provider (Command Code, DeepSeek) in sxh.
+
+**Answer:**
+- **Finished todo lists are cleared,** as in Claude Code, in both the daemon and the TUI (`38580d5`). The transcript's Update Todos block keeps the finished list.
+- **Configuration:** 5 of 10 CFG rows are done and 5 partly done.
+  - Profiles are on `main` (`5404f63`), with env values redacted below approver.
+  - Still to come after the binary rename: the `sxh profile` CLI, the `--profile`, `--settings` and `--setting-sources` flags, `/profile`, and the profile shown in `/status`.
+- **Provider setup:** answered above. The custom-header option it needed is now in `main`.

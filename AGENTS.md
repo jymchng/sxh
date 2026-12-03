@@ -1,8 +1,8 @@
 # AGENTS.md
 
 Guidance for AI agents and contributors working in this repository (sxh: a
-headless Go coding-agent daemon `sxhd`, CLI `sxh`, SDK `pkg/client`, and the
-`sxh-tui` terminal client being built to Claude Code parity).
+headless Go coding-agent daemon `sxh-daemon`, CLI `sxh`, SDK `pkg/client`, and the
+`sxh` terminal client being built to Claude Code parity).
 
 ## Working rules (from the project owner)
 
@@ -30,6 +30,16 @@ These rules apply to every human or AI contributor, including subagents.
   it to the remote.
 - Each entry gives the date and time, what landed (branches, commits),
   what is in flight, test results, and blockers or decisions.
+
+### Answers to the owner
+
+- Every answer to the owner goes both in the chat and in `ANSWERS.md` at
+  the repository root (owner instruction, 2026-12-03). Add a new entry at
+  the top with the date and time, the owner's question (quoted or briefly
+  restated), and the answer as given in the chat. Commit it and push it
+  with the next push of `main`.
+- This applies to the integration owner, who talks to the owner.
+  Subagents report to the integration owner, not to `ANSWERS.md`.
 
 ### Implementation agents
 

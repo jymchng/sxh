@@ -59,7 +59,7 @@ type Goals struct {
 	// session's provider and model.
 	Provider      string   `json:"provider"`
 	Model         string   `json:"model"`
-	MaxIterations int      `json:"max_iterations"` // default 20 (at most 100)
+	MaxIterations uint64   `json:"max_iterations"` // 0 (default) = no limit
 	EvalTimeout   Duration `json:"eval_timeout"`   // default 60s
 }
 
@@ -79,14 +79,10 @@ func validateProcsArea(c *Config) error {
 		"monitors.max_lines":        int64(c.Monitors.MaxLines),
 		"monitors.max_per_session":  int64(c.Monitors.MaxPerSession),
 		"schedules.max_per_session": int64(c.Schedules.MaxPerSession),
-		"goals.max_iterations":      int64(c.Goals.MaxIterations),
 	} {
 		if v < 0 {
 			return fmt.Errorf("%s must not be negative", name)
 		}
-	}
-	if c.Goals.MaxIterations > 100 {
-		return fmt.Errorf("goals.max_iterations must be at most 100")
 	}
 	for name, d := range map[string]Duration{
 		"processes.stop_grace":            c.Processes.StopGrace,

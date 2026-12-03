@@ -45,6 +45,11 @@ type Definition struct {
 	PermissionMode string `json:"permission_mode,omitempty"`
 	// Color is carried for clients (row tint); the daemon does not use it.
 	Color string `json:"color,omitempty"`
+	// Memory gives every run of this agent type its own memory scope
+	// (agent): "user" (one directory for every project), "project" or
+	// "local" (one directory per project). "" = no agent scope; the run
+	// still has the user and project memory of its workspace.
+	Memory string `json:"memory,omitempty"`
 	// SystemPrompt is the file body.
 	SystemPrompt string `json:"system_prompt,omitempty"`
 	// Source is builtin, user or project; Path is the file ("" for builtin).
@@ -58,13 +63,12 @@ type Definition struct {
 // knownKeys are the frontmatter keys ParseDefinition uses.
 var knownKeys = map[string]bool{
 	"name": true, "description": true, "tools": true, "disallowedtools": true, "disallowed_tools": true,
-	"model": true, "permissionmode": true, "permission_mode": true, "color": true,
+	"model": true, "permissionmode": true, "permission_mode": true, "color": true, "memory": true,
 }
 
 // unsupportedKeys are keys of the agent file format that this daemon
 // does not implement yet; they are reported, not silently dropped.
 var unsupportedKeys = map[string]string{
-	"memory":    "per-agent memory is not supported",
 	"isolation": "worktree isolation is not supported",
 }
 
@@ -131,6 +135,13 @@ func ParseDefinition(data []byte) (Definition, error) {
 		def.PermissionMode = fields.scalar("permission_mode")
 	}
 	def.Color = fields.scalar("color")
+	switch mem := strings.ToLower(fields.scalar("memory")); mem {
+	case "", "none", "false":
+	case "user", "project", "local":
+		def.Memory = mem
+	default:
+		def.Warnings = append(def.Warnings, fmt.Sprintf("frontmatter key \"memory\" ignored: %q is not user, project or local", mem))
+	}
 	def.Tools = fields.list("tools")
 	def.DisallowedTools = fields.list("disallowedtools")
 	if def.DisallowedTools == nil {

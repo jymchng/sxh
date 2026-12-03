@@ -219,7 +219,7 @@ func Footer(c Ctx, toast string, w int) string {
 }
 
 // FooterRows is Footer for the main screen: one row, except that a toast
-// the row would cut (`permission modes needs sxhd support (…)` at 40
+// the row would cut (`permission modes needs daemon support (…)` at 40
 // columns) wraps onto a second row instead, beside the most important
 // state segment when there is room, so narrow terminals show it whole.
 // Never more than maxToastRows rows; a toast longer than that ends in

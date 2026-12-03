@@ -275,7 +275,7 @@ func shellBlock(u userShell, c transcript.RenderCtx) []string {
 		notes = append(notes, fmt.Sprintf("exit code %d", u.ExitCode))
 	}
 	if u.Truncated {
-		notes = append(notes, "output truncated by sxhd")
+		notes = append(notes, "output truncated by sxh-daemon")
 	}
 	if len(notes) > 0 {
 		tok := theme.Subtle

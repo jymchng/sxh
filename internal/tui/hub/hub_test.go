@@ -226,7 +226,7 @@ func TestHubKeysEmitIntents(t *testing.T) {
 		t.Fatal("alt+l did not refresh")
 	}
 	key(h, e, "alt+f")
-	if !strings.Contains(plain(h.View(e, 100, 30)), "forking needs sxhd fork support") {
+	if !strings.Contains(plain(h.View(e, 100, 30)), "forking needs daemon fork support") {
 		t.Fatal("fork gate hint missing")
 	}
 	key(h, e, "alt+down")

@@ -15,7 +15,7 @@ import (
 // composer keeps its prompt row, and the frame stays exactly h rows of at
 // most w cells.
 func TestToastVisibleAtNarrowSizes(t *testing.T) {
-	const long = "permission modes needs sxhd support (permission_modes)"
+	const long = "permission modes needs daemon support (permission_modes)"
 	for _, sz := range [][2]int{{40, 12}, {60, 20}} {
 		f := newFixture(t, daemonlink.RoleController)
 		f.send(tea.WindowSizeMsg{Width: sz[0], Height: sz[1]})
@@ -46,7 +46,7 @@ func TestToastVisibleAtNarrowSizes(t *testing.T) {
 		}
 		// Once the toast expires the footer is one row again.
 		f.advance(4 * time.Second)
-		if scr := f.screen(); strings.Contains(scr, "needs sxhd") || strings.Contains(scr, "Ctrl-C again") {
+		if scr := f.screen(); strings.Contains(scr, "needs sxh-daemon") || strings.Contains(scr, "Ctrl-C again") {
 			t.Fatalf("%dx%d: toast did not expire:\n%s", sz[0], sz[1], scr)
 		}
 	}

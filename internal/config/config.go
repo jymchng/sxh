@@ -75,6 +75,14 @@ type Config struct {
 	Monitors  Monitors  `json:"monitors"`
 	Schedules Schedules `json:"schedules"`
 	Goals     Goals     `json:"goals"`
+
+	// SocketDefault is set by Load when no socket path was configured
+	// (file, SXH_SOCKET_PATH, override). Socket.Path then holds the legacy
+	// path <data_dir>/sxh.sock until runtimedir.ForDaemon or ForClient
+	// replaces it with the path in the runtime directory.
+	SocketDefault bool `json:"-"`
+	// Runtime describes the socket's directory (config/runtime.go).
+	Runtime RuntimeInfo `json:"-"`
 	// Sandbox confines the model's shell commands (config/sandbox.go).
 	Sandbox Sandbox `json:"sandbox"`
 }
@@ -132,7 +140,7 @@ type Workers struct {
 	LeaseTTL            Duration `json:"lease_ttl"`
 	HeartbeatInterval   Duration `json:"heartbeat_interval"`
 	ApprovalWaitTimeout Duration `json:"approval_wait_timeout"`
-	MaxTurnIterations   int      `json:"max_turn_iterations"`
+	MaxTurnIterations   uint64   `json:"max_turn_iterations"`
 }
 
 // Tools configures builtin tool execution limits.
@@ -186,7 +194,7 @@ func Default() Config {
 			LeaseTTL:            Duration(30 * time.Second),
 			HeartbeatInterval:   Duration(10 * time.Second),
 			ApprovalWaitTimeout: Duration(5 * time.Minute),
-			MaxTurnIterations:   25,
+			MaxTurnIterations:   0, // no limit
 		},
 		Providers: Providers{
 			Default: "fake",
@@ -206,20 +214,19 @@ func Default() Config {
 // path (if non-empty), then environment variables, then the override hook.
 func Load(path string, overrides func(*Config)) (*Config, error) {
 	cfg := Default()
+	cfg.Socket.Path = "" // stays empty unless configured: see SocketDefault
 	if path != "" {
-		raw, err := os.ReadFile(path)
-		if err != nil {
-			return nil, fmt.Errorf("config: read %s: %w", path, err)
-		}
-		dec := json.NewDecoder(strings.NewReader(string(raw)))
-		dec.DisallowUnknownFields()
-		if err := dec.Decode(&cfg); err != nil {
-			return nil, fmt.Errorf("config: parse %s: %w", path, err)
+		if err := decodeFile(path, &cfg); err != nil {
+			return nil, err
 		}
 	}
 	applyEnv(&cfg)
 	if overrides != nil {
 		overrides(&cfg)
+	}
+	if cfg.Socket.Path == "" {
+		cfg.SocketDefault = true
+		cfg.Socket.Path = LegacySocketPath(cfg.DataDir)
 	}
 	cfg.DerivePaths()
 	if err := cfg.Validate(); err != nil {
@@ -267,7 +274,7 @@ func applyEnv(c *Config) {
 	envDur("SXH_LEASE_TTL", &c.Workers.LeaseTTL)
 	envDur("SXH_HEARTBEAT_INTERVAL", &c.Workers.HeartbeatInterval)
 	envDur("SXH_APPROVAL_WAIT_TIMEOUT", &c.Workers.ApprovalWaitTimeout)
-	envInt("SXH_MAX_TURN_ITERATIONS", &c.Workers.MaxTurnIterations)
+	envUint64("SXH_MAX_TURN_ITERATIONS", &c.Workers.MaxTurnIterations)
 	envStr("SXH_PROVIDER_DEFAULT", &c.Providers.Default)
 	envDur("SXH_SHELL_TIMEOUT", &c.Tools.ShellTimeout)
 	envInt("SXH_MAX_OUTPUT_BYTES", &c.Tools.MaxOutputBytes)
@@ -308,6 +315,9 @@ func applyProviderEnv(c *Config) {
 	if v, ok := os.LookupEnv("SXH_PROVIDER_API_KEY_ENV"); ok && v != "" {
 		p.APIKeyEnv = v
 	}
+	if v, ok := os.LookupEnv(CustomHeadersEnvOverride); ok && v != "" {
+		p.CustomHeadersEnv = CustomHeadersEnvOverride
+	}
 	c.Providers.Registry[name] = p
 }
 
@@ -320,6 +330,15 @@ func envStr(name string, dst *string) {
 func envInt(name string, dst *int) {
 	if v, ok := os.LookupEnv(name); ok {
 		if n, err := strconv.Atoi(v); err == nil {
+			*dst = n
+		}
+	}
+}
+
+// envUint64 reads an unsigned limit (0 = none, at most 18446744073709551615).
+func envUint64(name string, dst *uint64) {
+	if v, ok := os.LookupEnv(name); ok {
+		if n, err := strconv.ParseUint(strings.TrimSpace(v), 10, 64); err == nil {
 			*dst = n
 		}
 	}
@@ -378,8 +397,8 @@ func (c *Config) Validate() error {
 	if c.Workers.LeaseTTL.D() <= 0 || c.Workers.HeartbeatInterval.D() <= 0 {
 		return fmt.Errorf("config: workers lease_ttl and heartbeat_interval must be positive")
 	}
-	if c.Workers.ApprovalWaitTimeout.D() <= 0 || c.Workers.MaxTurnIterations <= 0 {
-		return fmt.Errorf("config: workers approval_wait_timeout and max_turn_iterations must be positive")
+	if c.Workers.ApprovalWaitTimeout.D() <= 0 {
+		return fmt.Errorf("config: workers approval_wait_timeout must be positive")
 	}
 	// Providers and permissions run first (historical error order); the
 	// remaining area validators run after the core checks below.

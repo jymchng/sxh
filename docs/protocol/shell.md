@@ -170,11 +170,54 @@ Rules:
 - **PATH.** Empty and relative `PATH` entries are removed.
 - **Limits.** At most 64 variables, 16 KiB per value, 64 KiB in total.
 - **Storage.** The environment is stored in the session configuration as
-  `shell.env` (a JSON object), shown by `session.get`. `session.configure`
+  `shell.env` (a JSON object).
+- **Redaction.** Wherever a `Session` is returned (`session.get`,
+  `session.list`, the result of `session.create`, …), `config["shell.env"]`
+  has every value replaced by `"<redacted>"`, names kept, for every caller.
+  `shell.status` gives the values only to a caller with the approver role on
+  the connection and on its attachment to the session, and names with
+  `"<redacted>"` to everyone else. `shell.env_changed` carries names only. `session.configure`
   cannot set it. A subagent or fork without its own uses its parent's.
 
 The SDK's `client.LaunchEnv(os.Environ())` picks the allow-listed variables,
 so a launcher sends nothing else.
+
+#### The `sxh` launcher
+
+`sxh` (TUI, `--linear` and `-p`) passes its own environment to the session it
+runs, as Claude Code's Bash tool inherits the shell that started it
+(`cmd/sxh/launchenv.go`):
+
+- **When.** After the session is chosen: a new session, `-c`, `-r`,
+  `--fork-session` and `-w` alike, before the run attaches. A resumed
+  session takes the environment of the shell that resumes it (an
+  identical environment changes nothing and emits no event).
+- **What.** The variables of `os.Environ()` on the daemon's allow-list as
+  `shell.status` reports it (`env_allow`, so `tools.shell_env_allow` names
+  are included; the built-in list when `shell.status` fails), with empty
+  values, refused names and relative `PATH` entries dropped, and cut to the
+  limits above (`PATH` first, then by name), so the request cannot fail
+  on size (`shellenv.LaunchEnvFor`).
+- **How.** `session.attach` as approver with the run's client id, then
+  `session.env.set`. The run's own attach replaces that attachment with
+  its `--role`.
+- **Who.** Only with `--role approver` (the default): a controller or
+  observer cannot set a session's environment, and sends nothing.
+- **Opt out.** `--no-shell-env` sends nothing; the session keeps the
+  environment it had (or none: the daemon's).
+- **Older daemons** without `shell_launch_env` get nothing and no warning.
+  Any other failure is a warning on stderr
+  (`sxh: warning: the session's commands do not get this shell's environment: …`);
+  the session still starts.
+
+The values are not echoed anywhere by the launcher. The redaction rules
+above apply unchanged: session records show `<redacted>`, `shell.status`
+gives values only to approvers.
+
+Not covered: sessions created inside a running TUI (the hub's new-session
+and dispatch actions in `internal/tui`) do not send an environment yet;
+their commands see the daemon's environment. The `sxh session create` CLI
+subcommand sends none either.
 
 ### Timeout
 
@@ -235,6 +278,48 @@ Two events have an empty `chunk`:
 
 Complete lines that arrive together share one event of at most 4 KiB.
 
+## Client rendering of shell calls
+
+What a client (the TUI tool row, stream PART-R in `internal/tui/transcript`)
+has to show an `execute_shell` call. Every field below is set by the daemon
+today.
+
+From the call's arguments (the `tool_call` item and `permission.requested`
+`input`):
+
+| Field | Render |
+|---|---|
+| `command` | the row's subject, as now |
+| `description` | the call's one-line intent: in the approval prompt above the command (PERM-01, Claude Code's intent line), and as the row's label when set; background task rows and the exit notice already use it |
+| `timeout` | the requested timeout (ms). Show it only when the call asked for one; prefer the effective `timeout_ms` below |
+| `run_in_background` | the row says the command runs in the background |
+| `dangerously_disable_sandbox` (or `dangerouslyDisableSandbox`) | the approval prompt says the command runs **outside the sandbox** |
+
+From `tool.output` events of the call (first event: `started: true`,
+`command`; last event: `done: true`):
+
+| Field | Render |
+|---|---|
+| `cwd` | the directory the command started in. Show it when it is not the session's primary root (the TUI knows the root from the session), e.g. a dim `in <path>` after the command |
+| `timeout_ms` | the timeout that applies, while the command runs, e.g. `timeout 2m` beside the running spinner |
+| `description` | as above |
+| `sandboxed` | `true`: a small sandbox marker on the row |
+| last event `cwd`, `exit_code` | the final directory and exit code; `backgrounded: true` with `process_id` when it moved to the background |
+
+From the tool result `data` (`tool.execution.completed`, the result item):
+
+| Field | Render |
+|---|---|
+| `exit_code`, `timed_out` | as now; `timed_out` as `timed out after <timeout_ms>` |
+| `timeout_clamped` | a note: the requested timeout was reduced to the maximum |
+| `cwd`, `cwd_reset` | with `cwd_reset`, a line `Shell cwd was reset to <cwd>` (Claude Code's wording) under the result |
+| `truncated`, `output_bytes`, `output_file` | `… <N> bytes, full output in <output_file>` |
+| `sandboxed`, `sandbox_blocked_hosts`, `sandbox_note` | blocked hosts as a note (`network access to <hosts> blocked by the sandbox`); `sandbox_note` as `not sandboxed: <note>` |
+
+The model-visible output already ends with bracketed notes
+(`[cwd reset to …]`, `[command timed out]`, `[sandbox: …]`); a client that
+renders the fields above may hide those trailing lines.
+
 ## Methods
 
 | Method | Transport role | Attachment role |
@@ -269,7 +354,7 @@ Result:
 ```
 
 `env` is the launch environment that applies to the session (its own, or its
-nearest ancestor's).
+nearest ancestor's). Below the approver role each value is `"<redacted>"`.
 
 ### `shell.snapshot.refresh`
 

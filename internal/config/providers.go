@@ -42,6 +42,16 @@ type ProviderConfig struct {
 	// e.g. {"xhigh": "high"} for an endpoint that rejects xhigh. A level
 	// mapped to "" sends no effort.
 	EffortMap map[string]string `json:"effort_map,omitempty"`
+
+	// Headers are extra request headers with literal values (not for
+	// secrets). HeaderEnv maps a header to the environment variable that
+	// holds its value. CustomHeadersEnv names an environment variable of
+	// "Name: Value" lines, Claude Code's ANTHROPIC_CUSTOM_HEADERS format.
+	// An Authorization (or, for anthropic, x-api-key) header replaces the
+	// key header built from api_key_env. See headers.go.
+	Headers          map[string]string `json:"headers,omitempty"`
+	HeaderEnv        map[string]string `json:"header_env,omitempty"`
+	CustomHeadersEnv string            `json:"custom_headers_env,omitempty"`
 }
 
 func validateProviders(c *Config) error {
@@ -51,22 +61,24 @@ func validateProviders(c *Config) error {
 	if _, ok := c.Providers.Registry[c.Providers.Default]; !ok {
 		return fmt.Errorf("config: default provider %q is not defined", c.Providers.Default)
 	}
-	seen := map[string]bool{}
 	names := map[string]bool{}
 	for name := range c.Providers.Registry {
 		names[name] = true
 	}
 	for name, p := range c.Providers.Registry {
 		switch p.Type {
-		case "fake", "openai", "anthropic":
+		case "fake", "openai", "anthropic", ProviderTypeUnconfigured:
 		default:
 			return fmt.Errorf("config: provider %q has unsupported type %q", name, p.Type)
 		}
 		if p.Model == "" {
 			return fmt.Errorf("config: provider %q requires a model", name)
 		}
-		if (p.Type == "openai" || p.Type == "anthropic") && p.APIKeyEnv == "" {
-			return fmt.Errorf("config: provider %q of type %s requires api_key_env", name, p.Type)
+		if (p.Type == "openai" || p.Type == "anthropic") && p.APIKeyEnv == "" && !p.hasAuthHeader() {
+			return fmt.Errorf("config: provider %q of type %s requires api_key_env or an authorization header (header_env, custom_headers_env)", name, p.Type)
+		}
+		if err := validateHeaders(name, p); err != nil {
+			return err
 		}
 		if p.ScriptPath != "" && p.Type != "fake" {
 			return fmt.Errorf("config: provider %q: script_path is only valid for type fake", name)
@@ -82,10 +94,6 @@ func validateProviders(c *Config) error {
 				return fmt.Errorf("config: provider %q: effort_map has an empty level", name)
 			}
 		}
-		seen[p.Type] = true
-	}
-	if !seen["fake"] {
-		return fmt.Errorf("config: the deterministic fake provider must remain configured")
 	}
 	return nil
 }

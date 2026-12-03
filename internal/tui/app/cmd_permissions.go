@@ -13,7 +13,7 @@ import (
 
 // /permissions (CMD-09, PERM-13; capture tui/27): the rules the daemon
 // applies to this session, by effect, with add and remove for approvers.
-// The rules live in sxhd (permission.rules.list/add/remove); the client
+// The rules live in sxh-daemon (permission.rules.list/add/remove); the client
 // never edits settings files (PERM-12).
 func init() {
 	commands.Register(&commands.Command{
