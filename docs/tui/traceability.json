@@ -143,11 +143,35 @@
     "status": "gap",
     "tests": ""
   },
+  "ARCH-01": {
+    "impl": "internal/tui/daemonlink (client.go, stream.go, autostart.go) wraps pkg/client (DialUnix, JSON-RPC calls and event streams); cmd/sxh-tui imports no daemon package except internal/config (socket and data-dir paths) and the event-name constants in internal/events; `go list -deps ./cmd/sxh-tui` shows no internal/storage, internal/application or internal/server",
+    "notes": "The TUI reaches sxhd only over the Unix socket through pkg/client; it reads the daemon config file only to find the socket path. Gap: no test or lint guards the import boundary (a future import of a daemon store would not fail CI); the WebSocket transport is not used by sxh-tui (Unix socket only).",
+    "status": "partial",
+    "tests": "internal/tui/daemonlink: TestIntegrationTurnApprovalAndReconnect (real sxhd over the Unix socket); E2E tests/tui: TestResumeAfterExit, TestContinueAfterExit, TestDaemonRestartReconnect"
+  },
+  "ARCH-02": {
+    "impl": "Daemon-owned stores (sessions, turns, items, approvals, modes, plans, questions, processes, agents, messages, memory, trust, grants); internal/tui/state is a mirror rebuilt from session.snapshot + events; the TUI writes only its own view state and caches: tui.json, keybindings.json, prompt history (composer/history.go), stash (composer/stash.go), crash logs",
+    "notes": "Exiting or crashing the TUI leaves every entity in sxhd; resume and a second client rebuild the same state from the daemon.",
+    "status": "done",
+    "tests": "E2E tests/tui: TestResumeAfterExit, TestContinueAfterExit, TestDaemonRestartReconnect, TestPendingApprovalSurvivesDaemonRestart, TestTwoClientsApprovalDecidedByOther; internal/server: TestE1ProcessesSurviveClientExit; internal/tui/app: TestL2DoubleCtrlCRestoresTerminal (exit detaches)"
+  },
+  "ARCH-03": {
+    "impl": "internal/domain/attachment (role matrix observer < controller < approver < admin) checked by each daemon method; internal/server/auth.go (token roles); the TUI hides or dims actions by role (Role.CanSubmit/CanApprove in internal/tui/app, dialogs, hub) but the daemon decides",
+    "notes": "Approve/deny, mode change (bypass needs admin), plan accept, question answer, process stop, agent cancel, memory write, trust grant and message send are refused by the daemon for a role that lacks them.",
+    "status": "done",
+    "tests": "internal/domain/attachment: TestRolePermissionMatrix; internal/permissions: TestL3ApprovalAuthorizationByRole, TestL3BypassNeedsAdminAndProtectedPathsAsk; internal/usage: TestConfigureValidation (observer cannot configure or submit); internal/interactions: TestL3QuestionRoundTrip (observer answer denied); internal/agents: TestChildPlanNeedsApproverOnParent, TestAgentAndMessagingAuthorization; internal/server: TestE1ObserverCannotDriveProcessesSchedulesOrGoals, TestMemoryMethodsEventsTraversalAndAuthorization; internal/trust: TestL3TrustOptionalByDefaultAndSetNeedsAdmin; internal/history: TestL3ObserverDenied; internal/tui/dialogs: TestPermissionObserverIsInert; internal/tui/hub: TestHubObserverCannotAct"
+  },
   "ARCH-04": {
     "impl": "usage.recorded {priced, cost_micro_usd?, session_totals}; session.usage/runtime.usage (internal/usage); usage_records (migration 0008)",
     "notes": "Daemon side done for usage and cost: tokens come only from provider usage reports; unpriced models report priced=false with cost omitted (never 0) and unpriced_requests; lines_added/removed are omitted when unknown and flagged lines_partial when some writes are uncounted. Other ARCH-04 subjects (permissions, mode, agent state) belong to other areas. TUI side pending (TUI team).",
     "status": "partial",
     "tests": "internal/usage: TestUsageRecordedCostAndSessionTotals, TestLineCountsFromEdits, TestLiveDaemonTurnUsageAndModels (opt-in); internal/usage: TestRecordPricedAndUnpriced, TestEnrichEventPayload, TestSessionReport"
+  },
+  "ARCH-05": {
+    "impl": "internal/tui/commands (Command.Gate/Requires/Planned, Availability, Entries); internal/tui/composer/menu.go (unavailable rows dimmed with the reason, not runnable); internal/tui/daemonlink/caps.go + gates_*.go (gates from runtime.capabilities features or methods); internal/tui/app/keys.go (a gated key shows `<what> needs sxhd support (<gate>)`); app/cmd_planned.go (commands registered ahead of their implementation, dimmed)",
+    "notes": "Commands and the ! shell mode are listed dimmed with the missing capability; a gated key answers with a toast naming the gate. Gap: the ? panel and /help omit the key hints of unavailable features (keymap Hint.Feature) instead of listing them dimmed with the reason.",
+    "status": "partial",
+    "tests": "internal/tui/commands: TestAvailability, TestAvailabilityPlannedGated; internal/tui/composer: TestMenuView, TestMenuSubmitSelected; internal/tui/dialogs: TestHelpAndShortcuts; internal/tui/daemonlink: TestGatesFromFeaturesOrMethods; internal/tui/app: TestShellUnavailableAndFailure"
   },
   "ARCH-06": {
     "impl": "internal/tui (TUI-6): one bubbletea loop for input, events, ticks, resize and signals; View is pure (no I/O); clipboard, editor, notifications run as tea.Cmds",
@@ -166,6 +190,12 @@
     "notes": "BE-B methods: turn.steer and session.compact are idempotent by key. Rewind, fork and side queries are not keyed (rewind is refused while busy and a repeated rewind finds nothing more to hide). TUI side pending (TUI team).",
     "status": "partial",
     "tests": "internal/history (L3, daemontest over the Unix socket): TestL3SteerDrainedAfterToolResults (repeated key returns the first input_id)"
+  },
+  "ARCH-09": {
+    "impl": "internal/tui/daemonlink/autostart.go (EnsureDaemon: spawns sxhd detached, log to <data_dir>/sxhd.log, health poll; StartError with an actionable hint: socket path, `sxh daemon start`, --no-autostart); configurable by --no-autostart and tui.json \"autostart\"; cmd/sxh-tui/main.go exits 1 before taking the terminal; status line warning row `⚠ sxhd connection lost · reconnecting in Ns` (internal/tui/statusline/segments.go)",
+    "notes": "Gap: the autostart spawn path and the not-running / --no-autostart error message have no test (the busy-daemon case is tested); the wording is `sxhd connection lost` rather than `daemon unreachable`.",
+    "status": "partial",
+    "tests": "internal/tui/daemonlink: TestPingBusyDaemonIsNotUnreachable, TestIntegrationTurnApprovalAndReconnect; cmd/sxh-tui: TestLoadTUIConfig (autostart=false); internal/tui/statusline: TestWarningRow; internal/tui/state: TestConn; E2E tests/tui: TestDaemonRestartReconnect"
   },
   "ARCH-10": {
     "impl": "internal/tui (TUI-6): tea.WithFPS(30) caps content paints; daemonlink batches deltas per 16 ms; the ticker is armed only while something animates; the live stream re-parses only its open Markdown block; turn scans are pointer walks",
@@ -921,6 +951,30 @@
     "status": "gap",
     "tests": ""
   },
+  "HEAD-01": {
+    "impl": "cmd/sxh-tui/headless.go headless/headlessRun (-p, prompt from args or stdin, submit through sxhd, wait for the turn, print the assistant text); --output-format text",
+    "notes": "Gap: --output-format json and stream-json exit with `not supported yet (text only)` (D15 plans them): no result object with session_id, num_turns, durations, total_cost_usd, usage or model_usage.",
+    "status": "partial",
+    "tests": "cmd/sxh-tui: TestHeadlessPrintsReply, TestHeadlessTurnFailed, TestHeadlessLeavesApprovalPending, TestWorkspaceTrustGate (no dialog when not interactive)"
+  },
+  "HEAD-02": {
+    "impl": "cmd/sxh-tui/headless.go: -p with -c or -r <id> goes through selectSession (session.go); -p -r without an id is refused",
+    "notes": "Covered by parts (flag parsing and session selection); no end-to-end -p -c run.",
+    "status": "done",
+    "tests": "cmd/sxh-tui: TestParseFlags (-p -r), TestSelectSession (continue, resume by id, prefix and name)"
+  },
+  "HEAD-05": {
+    "impl": "cmd/sxh-tui/headless.go headlessRun.run: an approval for the run's turn leaves it pending in sxhd, prints `approval needed: <tool>` and `approve it with: sxh-tui --resume <id>`, exits 11 (D15); rules and modes still allow calls without asking",
+    "notes": "sxh's unattended answer is a delegated approver: the approval stays pending for another client. Gap: no permission_denials report (needs json output), no approval wait with a timeout, no --permission-prompt-tool equivalent.",
+    "status": "partial",
+    "tests": "cmd/sxh-tui: TestHeadlessLeavesApprovalPending"
+  },
+  "HEAD-06": {
+    "impl": "cmd/sxh-tui/headless.go returns at the turn end without waiting for background work (D15: it stays daemon-owned)",
+    "notes": "Deliberate (D15): print mode never waits; background shells, agents and monitors keep running in sxhd. Gap: the exit output does not name them, and there is no option to wait (with the 5 s notice).",
+    "status": "partial",
+    "tests": "cmd/sxh-tui: TestHeadlessPrintsReply; internal/server: TestE1ProcessesSurviveClientExit"
+  },
   "HEAD-07": {
     "impl": "pkg/client: Do for every method; typed helpers (types.go, typed.go, session.go, models.go) for runtime, sessions, turns, conversation, events, permissions, workers, tools, models, usage; DecodeEvent for core and model/usage events; Envelope alias (no internal types leak); SessionStream reconnect; docs/sdk.md",
     "notes": "Typed coverage for the core and models/usage areas; other areas add their own helpers (e.g. pkg/client/workspace.go). Every method stays reachable through Do, and unknown event types decode as raw JSON.",
@@ -944,6 +998,12 @@
     "notes": "Daemon side done for per-session and per-turn effort. The ultrathink keyword is mapped to effort max by the TUI (TUI side pending). Levels: see CMD-07 limit.",
     "status": "partial",
     "tests": "internal/usage: TestEffortAndAliasReachTheProvider, TestConfigureValidation; internal/providers/openai: TestOpenAIEffortMapOverride, TestLiveOpenAIEffortLevels (opt-in); internal/providers/anthropic: TestAnthropicAdaptiveEffortMapping, TestAnthropicBudgetEffortMapping"
+  },
+  "HEAD-20": {
+    "impl": "cmd/sxh-tui/main.go exit codes (D15): 0 ok, 1 error (daemon unreachable included), 2 bad flags, 5 not found, 10 turn failed, 11 approval needed, 130 interrupted, 129 hang-up",
+    "notes": "Distinct codes decided in D15; daemon-unreachable shares 1. Exit 130 (interrupted) has no test.",
+    "status": "done",
+    "tests": "cmd/sxh-tui: TestHeadlessPrintsReply (0), TestHeadlessTurnFailed (10), TestHeadlessLeavesApprovalPending (11), TestSelectSession (5); E2E tests/tui: TestContinueAfterExit (5)"
   },
   "HEAD-22": {
     "impl": "",
@@ -1161,6 +1221,24 @@
     "status": "done",
     "tests": "TestLaunchPromptSubmittedAfterAttach; E2E TestLaunchWithPrompt"
   },
+  "LAUNCH-02": {
+    "impl": "cmd/sxh-tui/main.go parseFlags (-c/--continue, -r/--resume with an optional value), session.go selectSession, findSession (id, unique prefix or title), workspaceSessions, pick (numbered picker on stdin/stderr)",
+    "notes": "-c opens the newest non-archived session of the workspace; -r <id|prefix|title> opens it; an unknown id/name exits 5 with `session … not found` before the TUI takes the terminal. Gap: -r without a value is a numbered text picker before the TUI starts, not the SESS-03 picker; several title matches exit with `ambiguous` instead of opening the picker filtered by the name.",
+    "status": "partial",
+    "tests": "cmd/sxh-tui: TestParseFlags, TestSelectSession; E2E tests/tui: TestResumeAfterExit, TestContinueAfterExit (exit 5 with no session, alternate screen not left on)"
+  },
+  "LAUNCH-03": {
+    "impl": "cmd/sxh-tui: -n/--name passed to session.create (selectSession) and to session.update with -c/-r (applySessionFlags); internal/tui/app/view.go composerRule (name right-aligned on the top rule); app/terminal.go windowTitle `sxh · <name>`; session.go pick lists the name",
+    "notes": "Gap: no test checks that -n reaches session.create or renames on -c/-r.",
+    "status": "partial",
+    "tests": "internal/tui/app: TestGoldenScreens (welcome golden: `calc-mod` on the prompt rule), TestTitleBadgeAndProgress; cmd/sxh-tui: TestSelectSession (picker shows the name)"
+  },
+  "LAUNCH-04": {
+    "impl": "Daemon side only: session.fork (whole visible conversation when at_turn_id is absent; docs/protocol/history.md); pkg/client SessionFork, ForkOptions",
+    "notes": "Gap: sxh-tui has no --fork-session flag; remaining: parse it and call session.fork on the session chosen by -c/-r before attaching.",
+    "status": "partial",
+    "tests": "internal/history (L3, daemontest over the Unix socket): TestL3RewindAndFork"
+  },
   "LAUNCH-05": {
     "impl": "daemon-owned trust record per directory (ancestor trust); workspace.require_trust gates session.create with -32006 untrusted_workspace | internal/tui (TUI-3)",
     "notes": "trust prompt at launch and on -32006, daemon-owned trust",
@@ -1172,6 +1250,12 @@
     "notes": "trust dialog lists what trusting loads (workspace.trust.get)",
     "status": "done",
     "tests": "TestTrustDialog; golden trust; internal/trust tests | internal/extensions/module/TestUntrustedWorkspace | internal/trust/l3_test.go:TestL3TrustGatesSessionCreate; internal/trust/trust_test.go"
+  },
+  "LAUNCH-07": {
+    "impl": "cmd/sxh-tui/trust.go workspaceTrust (non-interactive: prints `<path> is not trusted yet; run sxh-tui there once…`, exits 1, no dialog), headless.go (-p never shows the dialog), main.go (interactive only with a TTY stdout and not linear); daemon: workspace.require_trust refuses session.create with -32006; project commands, skills, hooks, MCP servers and plugins are not loaded in an untrusted workspace",
+    "notes": "Gap: no explicit flag trusts a workspace for one headless run.",
+    "status": "partial",
+    "tests": "cmd/sxh-tui: TestWorkspaceTrustGate; internal/trust: TestL3TrustGatesSessionCreate; internal/extensions/module: TestUntrustedWorkspace"
   },
   "LAUNCH-08": {
     "impl": "internal/extensions/module/ops.go (mcp.approve); migration 0013 | internal/tui (TUI-3)",
@@ -1197,6 +1281,18 @@
     "status": "partial",
     "tests": "internal/workspace: TestCreateSessionWorktree; internal/server: TestSessionCreateWorktree"
   },
+  "LAUNCH-13": {
+    "impl": "internal/tui/app/cmd_exit.go (/exit, alias /quit), keys.go ctrlC/ctrlD (800 ms double press, `Press Ctrl-C again to exit` / `Press Ctrl-D again to exit`), quit detaches; cmd/sxh-tui/main.go printExitLine",
+    "notes": "Exit line: `Resume this session with: sxh-tui --resume <id>`, or `Session <name> keeps running in sxhd · resume: sxh-tui --resume <id>` while a turn runs (wording differs from the `(still running)` suffix in the requirement). Gap: /exit, /quit and Ctrl+D twice have no test.",
+    "status": "partial",
+    "tests": "internal/tui/app: TestL2DoubleCtrlCRestoresTerminal (alt screen and cursor restored, detach sent); cmd/sxh-tui: TestPrintExitLine; E2E tests/tui: TestCtrlCTwiceExitsAndRestoresTerminal, TestResumeAfterExit"
+  },
+  "LAUNCH-14": {
+    "impl": "Exit only detaches (internal/tui/app quit; no stop-tasks guard anywhere); processes, monitors and agents are daemon-owned",
+    "notes": "Gap: the exit line does not count what keeps running (e.g. `2 processes and 1 agent keep running in sxhd`).",
+    "status": "partial",
+    "tests": "internal/server: TestE1ProcessesSurviveClientExit; internal/tui/app: TestL2DoubleCtrlCRestoresTerminal"
+  },
   "LAUNCH-15": {
     "impl": "process.list/monitor.list statuses after Recover (lost, with ids)",
     "notes": "Daemon side done: running work is listed running; work lost to a restart is listed lost/failed with its id; one held notice, no generic count. TUI side pending (TUI-5).",
@@ -1214,6 +1310,12 @@
     "notes": "The tmux hints use a toast rather than the persistent second footer row.",
     "status": "partial",
     "tests": "TestStartupWarningsToast, TestTmuxWarnings"
+  },
+  "LAUNCH-19": {
+    "impl": "cmd/sxh-tui: --model (applySessionFlags → session.configure; a refused model is a warning); daemon backs --effort (session.configure effort) and --add-dir (session.add_dir)",
+    "notes": "Gap: --model has no CLI test; --effort, --add-dir, --agent, --append-system-prompt/--system-prompt, --allowedTools/--disallowedTools/--tools, --settings, --debug/--debug-file, --verbose and --session-id are not sxh-tui flags.",
+    "status": "partial",
+    "tests": "internal/usage: TestConfigureValidation; internal/server: TestSessionAddDirRootsToolsAuthorizationRestart"
   },
   "MEM-01": {
     "impl": "internal/instructions (Discover, Render); context builder in internal/application/workspace.go",
@@ -1886,6 +1988,12 @@
     "notes": "A restart marks running work lost and never re-arms monitors or starts a turn. TUI (TUI-5): done.",
     "status": "done",
     "tests": "internal/server: TestE1ProcessesSurviveClientExit, TestE1RestartNeverStartsATurn; internal/tui/app: TestTUI5SeedOnAttach, TestTUI5DaemonRestart"
+  },
+  "STANCE-02": {
+    "impl": "internal/tui/app: /exit, Ctrl+C twice, Ctrl+D twice and the hub only detach (quit → session.detach); no stop-tasks dialog exists",
+    "notes": "",
+    "status": "done",
+    "tests": "internal/tui/app: TestL2DoubleCtrlCRestoresTerminal (detach on exit); E2E tests/tui: TestResumeAfterExit (session survives exit); internal/server: TestE1ProcessesSurviveClientExit"
   },
   "STANCE-03": {
     "impl": "BE-E1 methods are attachment-role checked; all state changes are durable events seen by every client",
