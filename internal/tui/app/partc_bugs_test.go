@@ -1,6 +1,7 @@
 package app
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -215,7 +216,7 @@ func TestPlanResultFixedWording(t *testing.T) {
 	if strings.Contains(s, "Plan mode is off") || strings.Contains(s, "You can start implementing") {
 		t.Fatalf("model-facing prose shown:\n%s", s)
 	}
-	if !strings.Contains(s, "⎿  User approved the plan") || !strings.Contains(s, "Plan approved · accept edits on") {
+	if !strings.Contains(s, "⎿  Approved the plan") || !strings.Contains(s, "Plan approved · accept edits on") {
 		t.Fatalf("no fixed approval row:\n%s", s)
 	}
 }
@@ -395,5 +396,27 @@ func TestComposerCapAndDraftKept(t *testing.T) {
 	f.key("ctrl+o")
 	if got := f.m.comp.Value(); got != "keep this draft" || !strings.Contains(f.screen(), "❯ keep this draft") {
 		t.Fatalf("draft after a dialog and transcript mode: %q\n%s", got, f.screen())
+	}
+}
+
+// Owner decision 2026-12-03: Claude Code's plan-result wording with
+// "the plan" for "Claude's plan".
+func TestPlanCallTextWording(t *testing.T) {
+	ans := func(st string, answer string) *state.Interaction {
+		return &state.Interaction{State: st, Answer: json.RawMessage(answer)}
+	}
+	for _, c := range []struct {
+		in   *state.Interaction
+		want string
+	}{
+		{nil, "Exited plan mode"},
+		{ans(state.InteractionAnswered, `{"approved":true}`), "Approved the plan"},
+		{ans(state.InteractionAnswered, `{"approved":false}`), "Rejected the plan:"},
+		{ans(state.InteractionCancelled, ``), "Interrupted · no decision saved on the plan:"},
+		{ans(state.InteractionExpired, ``), "Interrupted · no decision saved on the plan:"},
+	} {
+		if got, _ := planCallText(c.in); got != c.want {
+			t.Errorf("%+v: %q, want %q", c.in, got, c.want)
+		}
 	}
 }

@@ -164,18 +164,32 @@ func renderPlanItem(it *state.Item, c transcript.RenderCtx) []string {
 // plan box and the decision details.
 func planCallBody(call, _ *state.Item, c transcript.RenderCtx) []string {
 	callID, _, _ := call.ToolCall()
-	text := "Exited plan mode"
-	if in := planOfCall(c.S, callID); in != nil && in.State == state.InteractionAnswered {
+	text, tok := planCallText(planOfCall(c.S, callID))
+	return gutterRow(c, text, tok)
+}
+
+// planCallText is Claude Code's wording with "the plan" for "Claude's
+// plan": `Approved Claude's plan` (plan colour), `Rejected Claude's
+// plan:` and `Interrupted · no decision saved on Claude's plan:` (dim;
+// the plan item below shows the plan), `Exited plan mode` without a
+// plan.
+func planCallText(in *state.Interaction) (string, theme.Token) {
+	switch {
+	case in == nil:
+		return "Exited plan mode", theme.Subtle
+	case in.State == state.InteractionAnswered:
 		var ans struct {
 			Approved bool `json:"approved"`
 		}
 		_ = json.Unmarshal(in.Answer, &ans)
-		text = "User rejected the plan"
 		if ans.Approved {
-			text = "User approved the plan"
+			return "Approved the plan", theme.ModePlan
 		}
+		return "Rejected the plan:", theme.Subtle
+	case in.State == state.InteractionCancelled || in.State == state.InteractionExpired:
+		return "Interrupted · no decision saved on the plan:", theme.Subtle
 	}
-	return gutterRow(c, text, theme.Subtle)
+	return "Exited plan mode", theme.Subtle
 }
 
 // planOfCall is the plan interaction raised by an exit_plan_mode call.

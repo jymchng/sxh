@@ -1865,9 +1865,9 @@
   },
   "PLAN-04": {
     "impl": "exit_plan_mode raises a plan interaction; interaction.answer {approved, next_mode, feedback} (approver) switches the mode atomically | internal/tui (TUI-3)",
-    "notes": "plan approval pane: auto-accept, manual, feedback; mode switch in the same transaction | PART-C: the exit_plan_mode call row shows `⎿  User approved the plan` / `User rejected the plan` / `Exited plan mode`, never the model-facing tool result (side-by-side 2026-12-03 B8; internal/tui/app/interaction_items.go planCallBody; TestPlanResultFixedWording).",
+    "notes": "plan approval pane: auto-accept, manual, feedback; mode switch in the same transaction | PART-C: the exit_plan_mode call row uses CC's wording with \"the plan\" for \"Claude's plan\" (owner decision 2026-12-03): `⎿  Approved the plan` (plan colour) / `Rejected the plan:` / `Interrupted · no decision saved on the plan:` / `Exited plan mode`, never the model-facing tool result (side-by-side 2026-12-03 B8; internal/tui/app/interaction_items.go planCallBody; TestPlanResultFixedWording, TestPlanCallTextWording).",
     "status": "done",
-    "tests": "TestPlanPane, TestPlanPaneInertAndDecidedElsewhere, TestPlanInteractionFlow, TestLivePlanApproval | internal/interactions/l3_test.go:TestL3PlanApprovalRoundTrip, TestL3PlanRejectionKeepsPlanMode"
+    "tests": "TestPlanPane, TestPlanPaneInertAndDecidedElsewhere, TestPlanInteractionFlow, TestLivePlanApproval | internal/interactions/l3_test.go:TestL3PlanApprovalRoundTrip, TestL3PlanRejectionKeepsPlanMode, TestPlanCallTextWording"
   },
   "PLAN-05": {
     "impl": "a child of a plan-mode session is in plan mode (mode_source parent); no classifier",
