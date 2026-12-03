@@ -79,7 +79,7 @@ The socket comes from the first of these that is set:
 2. `tui.json`;
 3. the daemon config (`SXH_SOCKET_PATH`, `socket.path`).
 
-If none is set and only the data dir was moved, it is `<data_dir>/sxh.sock`. Client settings live in
+If none is set, it is `sxh.sock` in the runtime directory (for example `$XDG_RUNTIME_DIR/sxh/<id>/`; see [configuration](../configuration.md#runtime-directory)). Client settings live in
 `$XDG_CONFIG_HOME/sxh/tui.json` (`theme`, `motion`, `clock`,
 `spinnerVerbs`, `screenReader`, `autostart`, `mouse`, `title`, `socket`, `verbose`,
 `footerStatus`, `statusLine`). `/config`, `/theme` and `/statusline` edit it in place

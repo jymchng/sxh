@@ -6,6 +6,8 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/sxh-io/sxh/internal/runtimedir"
 )
 
 // isolate gives the test a private home and clears what configuration
@@ -16,8 +18,9 @@ func isolate(t *testing.T) (xdg string) {
 	xdg = filepath.Join(home, ".config")
 	t.Setenv("HOME", home)
 	t.Setenv("XDG_CONFIG_HOME", xdg)
+	t.Setenv("XDG_RUNTIME_DIR", filepath.Join(home, ".run"))
 	for _, k := range []string{
-		"SXH_CONFIG", "SXH_DATA_DIR", "SXH_SOCKET_PATH", "SXH_DB_PATH", "SXH_HTTP_ENABLED",
+		"SXH_CONFIG", "SXH_DATA_DIR", "SXH_SOCKET_PATH", "SXH_RUNTIME_DIR", "SXH_DB_PATH", "SXH_HTTP_ENABLED",
 		"SXH_PROVIDER_DEFAULT", "SXH_PROVIDER_TYPE", "SXH_PROVIDER_MODEL",
 		"ANTHROPIC_API_KEY", "OPENAI_API_KEY",
 	} {
@@ -50,18 +53,19 @@ func TestDaemonStartForwardsConfigAndSocket(t *testing.T) {
 	writeConfig(t, envCfg, envDir)
 	writeConfig(t, flagCfg, flagDir)
 
-	// Nothing configured: no -config, the default socket.
+	// Nothing configured: no -config, the default socket (sxh.sock in
+	// the runtime directory of the data dir).
 	opts, err := startPlan(startFlags{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if opts.ConfigPath != "" || opts.Socket != filepath.Join(os.Getenv("HOME"), ".local", "share", "sxh", "sxh.sock") {
+	if opts.ConfigPath != "" || opts.Socket != runtimedir.ClientSocket(filepath.Join(os.Getenv("HOME"), ".local", "share", "sxh")) || !strings.HasPrefix(opts.Socket, os.Getenv("XDG_RUNTIME_DIR")) {
 		t.Fatalf("bare: config %q socket %q", opts.ConfigPath, opts.Socket)
 	}
 
 	// The default file, once it exists.
 	writeConfig(t, defCfg, defDir)
-	if opts, err = startPlan(startFlags{}); err != nil || opts.ConfigPath != defCfg || opts.Socket != filepath.Join(defDir, "sxh.sock") {
+	if opts, err = startPlan(startFlags{}); err != nil || opts.ConfigPath != defCfg || opts.Socket != runtimedir.ClientSocket(defDir) {
 		t.Fatalf("default file: %v config %q socket %q", err, opts.ConfigPath, opts.Socket)
 	}
 
@@ -71,7 +75,7 @@ func TestDaemonStartForwardsConfigAndSocket(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if opts.ConfigPath != envCfg || opts.Socket != filepath.Join(envDir, "sxh.sock") || opts.DataDir != envDir {
+	if opts.ConfigPath != envCfg || opts.Socket != runtimedir.ClientSocket(envDir) || opts.DataDir != envDir {
 		t.Fatalf("SXH_CONFIG: config %q socket %q data %q", opts.ConfigPath, opts.Socket, opts.DataDir)
 	}
 	if opts.Disabled || opts.Wait <= 0 {

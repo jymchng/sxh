@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/sxh-io/sxh/internal/config"
+	"github.com/sxh-io/sxh/internal/runtimedir"
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
 	"github.com/sxh-io/sxh/internal/version"
 	"github.com/sxh-io/sxh/pkg/client"
@@ -63,6 +64,8 @@ func Run(args []string) int {
 	if cfgErr != nil {
 		fatal("config: %v", cfgErr)
 	}
+	runtimedir.ForClient(cfg) // the default socket is in the runtime directory
+
 	switch cmd {
 	case "session":
 		sessionCmd(ctx, cfg, args)
@@ -120,6 +123,7 @@ func startPlan(f startFlags) (opts daemonlink.AutostartOptions, err error) {
 	if err != nil {
 		return opts, err
 	}
+	runtimedir.ForClient(cfg) // the default socket is in the runtime directory
 	var extra []string
 	for _, kv := range [][2]string{{"-db", f.db}, {"-http", f.http}, {"-log-level", f.logLevel}} {
 		if kv[1] != "" {

@@ -76,6 +76,26 @@ func TestTodoWriteValidationEventAndRestart(t *testing.T) {
 	if err != nil || persisted.ItemID != got.ItemID || len(persisted.Todos) != 2 {
 		t.Fatalf("todos after restart: %v %+v", err, persisted)
 	}
+
+	// PLAN-08: as in Claude Code, a list whose items are all completed is
+	// cleared; the item keeps the finished list for the transcript.
+	if _, err := c.SessionAttach(ctx, sid, "controller"); err != nil {
+		t.Fatal(err)
+	}
+	done := json.RawMessage(`{"todos":[{"id":"1","content":"Run the tests","status":"completed"},{"id":"2","content":"Fix the bug","status":"completed"}]}`)
+	d.Fake().SetScript(&fakeScript{Steps: []fakeStep{
+		{ToolCalls: []fakeCall{{ID: "t3", Name: "todo_write", Args: done}}},
+		{Text: []string{"all done"}},
+	}})
+	submitAndWait(t, d, c, sid, "finish", "COMPLETED")
+	cleared, err := c.SessionTodos(ctx, sid)
+	if err != nil || len(cleared.Todos) != 0 || cleared.ItemID == persisted.ItemID {
+		t.Fatalf("an all-completed list must clear session.todos: %v %+v", err, cleared)
+	}
+	ev = replay(t, c, sid, "todo.updated")
+	if last, _ := ev[len(ev)-1].Payload["todos"].([]any); len(ev) != 2 || len(last) != 0 {
+		t.Fatalf("the last todo.updated must carry an empty list: %+v", ev)
+	}
 }
 
 // ---- output styles ----

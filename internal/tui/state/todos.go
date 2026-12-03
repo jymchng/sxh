@@ -51,6 +51,17 @@ func (l TodoList) Done() int {
 // Open reports whether any item is not completed.
 func (l TodoList) Open() bool { return len(l.Todos) > l.Done() }
 
+// current applies Claude Code's rule: a list whose items are all completed
+// is cleared (daemons before the rule still send the finished list).
+func current(todos []Todo) []Todo {
+	for _, t := range todos {
+		if t.Status != TodoCompleted {
+			return todos
+		}
+	}
+	return []Todo{}
+}
+
 const extTodos = "todos"
 
 // Todos returns the session's todo list.
@@ -67,6 +78,7 @@ func SeedTodos(s *Session, l TodoList) Change {
 		return Change{}
 	}
 	l.Known = true
+	l.Todos = current(l.Todos)
 	l.Rev = s.nextRev()
 	s.SetExt(extTodos, l)
 	return Change{Session: true}
@@ -82,9 +94,7 @@ func reduceTodos(s *Session, e Event) Change {
 	if e.Decode(&p) != nil {
 		return Change{}
 	}
-	if p.Todos == nil {
-		p.Todos = []Todo{}
-	}
+	p.Todos = current(p.Todos)
 	p.Known = true
 	p.Seq = e.Sequence
 	p.UpdatedAt = e.At()
@@ -110,9 +120,6 @@ func loadTodos(s *Session, snap Snapshot) {
 		Todos []Todo `json:"todos"`
 	}
 	_ = json.Unmarshal(best.Content, &c)
-	if c.Todos == nil {
-		c.Todos = []Todo{}
-	}
-	s.SetExt(extTodos, TodoList{Todos: c.Todos, ItemID: best.ID, TurnID: best.TurnID, UpdatedAt: best.CreatedAt,
+	s.SetExt(extTodos, TodoList{Todos: current(c.Todos), ItemID: best.ID, TurnID: best.TurnID, UpdatedAt: best.CreatedAt,
 		Known: true, Seq: best.Seq, Rev: s.nextRev()})
 }

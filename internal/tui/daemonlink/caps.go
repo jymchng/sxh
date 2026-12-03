@@ -12,6 +12,24 @@ type Capabilities struct {
 	Methods         map[string]bool
 	Features        map[string]bool
 	Roles           []string
+	// Runtime is where the daemon's socket lives and how the directory
+	// was chosen (feature runtime_dir; zero from older daemons).
+	Runtime RuntimeDir
+}
+
+// RuntimeDir is the "runtime" object of runtime.capabilities.
+type RuntimeDir struct {
+	Dir     string           `json:"dir"`
+	Source  string           `json:"source"`
+	Socket  string           `json:"socket"`
+	Refused []RuntimeRefusal `json:"refused"`
+}
+
+// RuntimeRefusal is a runtime directory the daemon would not use.
+type RuntimeRefusal struct {
+	Dir    string `json:"dir"`
+	Source string `json:"source"`
+	Reason string `json:"reason"`
 }
 
 // Gate is a UI feature gate (design §7.4). Each gate is satisfied by a

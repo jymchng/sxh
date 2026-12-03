@@ -113,9 +113,16 @@ func TestDaemonPathsFollowDataDir(t *testing.T) {
 	t.Setenv("SXH_CONFIG", filepath.Join(dir, "missing.json"))
 	t.Setenv("SXH_DATA_DIR", dir)
 	t.Setenv("SXH_SOCKET_PATH", "")
+	// Without a configured socket: the runtime directory decides, in a
+	// folder of its own for this data dir (ARCH-12).
+	rt := filepath.Join(dir, "rt")
+	t.Setenv("SXH_RUNTIME_DIR", rt)
 	socket, data, _ := daemonPaths("", "")
-	if data != dir || socket != filepath.Join(dir, "sxh.sock") {
+	if data != dir || filepath.Dir(filepath.Dir(socket)) != rt || filepath.Base(socket) != "sxh.sock" {
 		t.Fatalf("socket %q data %q", socket, data)
+	}
+	if fi, err := os.Stat(filepath.Dir(socket)); err != nil || fi.Mode().Perm() != 0o700 {
+		t.Fatalf("runtime dir: %v %v", fi, err)
 	}
 	t.Setenv("SXH_SOCKET_PATH", filepath.Join(dir, "explicit.sock"))
 	if socket, _, _ = daemonPaths("", ""); socket != filepath.Join(dir, "explicit.sock") {

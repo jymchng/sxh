@@ -83,6 +83,7 @@ func fileExists(p string) bool {
 // Load keeps the fake default for programmatic use and tests.
 func LoadRuntime(path string, overrides func(*Config)) (*Config, error) {
 	cfg := Default()
+	cfg.Socket.Path = "" // stays empty unless configured: see SocketDefault
 	cfg.Providers = Providers{Registry: map[string]ProviderConfig{}}
 	path = ResolvePath(path)
 	if path != "" {
@@ -97,6 +98,10 @@ func LoadRuntime(path string, overrides func(*Config)) (*Config, error) {
 	applyEnv(&cfg)
 	if overrides != nil {
 		overrides(&cfg)
+	}
+	if cfg.Socket.Path == "" {
+		cfg.SocketDefault = true
+		cfg.Socket.Path = LegacySocketPath(cfg.DataDir)
 	}
 	cfg.DerivePaths()
 	if err := cfg.Validate(); err != nil {

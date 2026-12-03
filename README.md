@@ -168,8 +168,11 @@ To send a prompt that is also a command name, put `--` first:
 | `sxhd` | `sxh-daemon` |
 | `sxh daemon …`, `sxh session …` and the other CLI commands | unchanged: they are subcommands of the same `sxh` |
 
-Environment variables (`SXH_*`), the data directory and the socket path
-are unchanged. Two things behave differently: `sxh-daemon` now reads
+Environment variables (`SXH_*`) and the data directory are unchanged. The
+default socket is now `sxh.sock` in a private
+[runtime directory](docs/configuration.md#runtime-directory); an explicit
+`socket.path`, `SXH_SOCKET_PATH` or `--socket` works as before. Two more
+things behave differently: `sxh-daemon` now reads
 `$SXH_CONFIG` and `~/.config/sxh/config.json` on its own, and the
 deterministic `fake` provider is no longer the built-in default. It is
 used only when the configuration names it (`"providers": {"default":
@@ -177,7 +180,8 @@ used only when the configuration names it (`"providers": {"default":
 
 ## Transports and security
 
-The Unix socket (`~/.local/share/sxh/sxh.sock`) is the local transport;
+The Unix socket (`sxh.sock` in a private [runtime directory](docs/configuration.md#runtime-directory),
+for example `$XDG_RUNTIME_DIR/sxh/<id>/`) is the local transport;
 `sxh` (the terminal UI and its subcommands) and the SDK use it without configuration. The
 HTTP/WebSocket transport is **off by default** (`http.enabled`). When
 enabled it requires a bearer token on every request, also on loopback:

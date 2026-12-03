@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/sxh-io/sxh/internal/config"
+	"github.com/sxh-io/sxh/internal/runtimedir"
 	"github.com/sxh-io/sxh/internal/tui/app"
 )
 
@@ -108,37 +109,36 @@ func loadTUIConfig(path string) (tuiConfig, error) {
 
 // daemonPaths resolves the socket and data dir the way sxh and sxh-daemon do:
 // defaults, then the daemon config file (--config, SXH_CONFIG or the
-// default file: config.ResolvePath), then
-// SXH_* environment, then --socket. SXH_DATA_DIR without SXH_SOCKET_PATH
-// moves the socket into the data dir (audit B12: the daemon's own config
-// keeps the default socket, so sxh passes -socket when it autostarts).
+// default file: config.ResolvePath), then SXH_* environment, then
+// --socket. Without a configured socket path it is the one
+// internal/runtimedir decides for the data dir (sxh passes it as -socket
+// when it autostarts the daemon).
 func daemonPaths(cfgPath, socketFlag string) (socket, dataDir string, err error) {
 	cfgPath = config.ResolvePath(cfgPath)
-	def := config.Default()
 	cfg, lerr := config.LoadRuntime(cfgPath, nil)
 	if lerr != nil {
 		// The daemon's config may be invalid for unrelated reasons; the TUI
 		// only needs paths, so fall back to defaults plus environment.
-		fallback := def // a copy: def stays the reference for the B12 check
+		fallback := config.Default()
 		cfg = &fallback
 		if v := os.Getenv("SXH_DATA_DIR"); v != "" {
 			cfg.DataDir = v
 		}
+		cfg.SocketDefault = true
 		if v := os.Getenv("SXH_SOCKET_PATH"); v != "" {
-			cfg.Socket.Path = v
+			cfg.Socket.Path, cfg.SocketDefault = v, false
 		}
 		if cfgPath != "" {
 			err = lerr
 		}
 	}
-	socket, dataDir = cfg.Socket.Path, cfg.DataDir
-	if os.Getenv("SXH_SOCKET_PATH") == "" && socket == def.Socket.Path && dataDir != def.DataDir {
-		socket = filepath.Join(dataDir, "sxh.sock")
-	}
 	if socketFlag != "" {
-		socket = socketFlag
+		return socketFlag, cfg.DataDir, err
 	}
-	return socket, dataDir, err
+	// Without a configured path: the socket in the runtime directory, or
+	// the one a daemon of an older version still serves in the data dir.
+	runtimedir.ForClient(cfg)
+	return cfg.Socket.Path, cfg.DataDir, err
 }
 
 func expandHome(p string) string {

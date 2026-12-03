@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/sxh-io/sxh/internal/runtimedir"
 	"github.com/sxh-io/sxh/pkg/client"
 	"github.com/sxh-io/sxh/tests/tui/harness"
 )
@@ -22,6 +23,16 @@ func installEnv(t *testing.T, home string, extra ...string) []string {
 	t.Helper()
 	path := filepath.Dir(harness.DaemonBinary(t)) + string(os.PathListSeparator) + os.Getenv("PATH")
 	return harness.HermeticEnv(home, append([]string{"PATH=" + path}, extra...)...)
+}
+
+// defaultSocket is the socket an install under home resolves for the data
+// dir when none is configured: sxh.sock in the runtime directory that
+// harness.HermeticEnv gives the binaries.
+func defaultSocket(t *testing.T, home, data string) string {
+	t.Helper()
+	t.Setenv("XDG_RUNTIME_DIR", filepath.Join(home, ".run"))
+	t.Setenv("SXH_RUNTIME_DIR", "")
+	return runtimedir.ClientSocket(data)
 }
 
 // runSxh runs an sxh subcommand to completion.
@@ -84,7 +95,7 @@ func TestFirstRunWithoutProvider(t *testing.T) {
 	// The autostarted daemon reports the placeholder, not a fake model.
 	ctx, cancel := context.WithTimeout(context.Background(), harness.DefaultTimeout())
 	defer cancel()
-	c, err := client.DialUnix(ctx, filepath.Join(data, "sxh.sock"), client.Options{ClientID: "e2e-first-run"})
+	c, err := client.DialUnix(ctx, defaultSocket(t, home, data), client.Options{ClientID: "e2e-first-run"})
 	if err != nil {
 		t.Fatalf("the TUI did not start a daemon on the resolved socket: %v", err)
 	}
@@ -151,7 +162,7 @@ func TestFirstRunDetectsAPIKey(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), harness.DefaultTimeout())
 	defer cancel()
-	c, err := client.DialUnix(ctx, filepath.Join(data, "sxh.sock"), client.Options{ClientID: "e2e-first-run"})
+	c, err := client.DialUnix(ctx, defaultSocket(t, home, data), client.Options{ClientID: "e2e-first-run"})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -76,6 +76,9 @@ UI strings in backticks are quoted from captures or trial notes. Where Claude Co
 | ARCH-09 | If sxh-daemon cannot be reached, the launcher either starts it (configurable) or prints an actionable error (socket path, how to start `sxh-daemon`) and exits non-zero with the terminal restored. Connection state is always visible in the status line (`daemon unreachable`, `reconnecting`). | HUB §10.5 (unreachable segment); PM2.10/01 (Rust CLI autostart, design reference only) | inferred | applicable | P0* | both |
 | ARCH-10 | Performance budget. Streaming deltas arriving within 33 ms are applied and painted once (≤30 content paints/s). The animation tick (80 ms) runs only while an animation is active. Idle means zero timers and zero paints. Markdown re-parsing is limited to the open block. Key echo is painted on the next loop turn, not on a tick. | AN §8.1–8.2, §8.7; PRD §6.2, §7.1 | inferred | applicable | P1* | TUI |
 | ARCH-11 | All elapsed and age values come from daemon timestamps (`started_at`, `created_at`, wait start), never from when the client first saw an event, so reattaching clients and two clients show the same numbers. | AN §8.4; SUB §3.4; HUB §10.4 | inferred | applicable | P1* | TUI |
+| ARCH-12 | The daemon's socket lives in a runtime directory separate from persistent data: `$SXH_RUNTIME_DIR/<id>`, else `$XDG_RUNTIME_DIR/sxh/<id>`, else `<temp dir>/sxh-<uid>/<id>`, else `<data_dir>/run`, where `<id>` is 8 hex digits of the hash of the data directory path (one folder per data directory). One resolver decides the default socket path for the daemon, the CLI and the TUI; an explicit `socket.path`, `SXH_SOCKET_PATH` or `--socket` wins. | RD §2.1–2.2 (`g8d`, `nxl`, `TVe`) | observed | adapted: Claude Code has one messaging socket per session and a fixed `/tmp/cc-daemon-<uid>/<hash>` for its daemon; sxh has one daemon socket | P1* | both |
+| ARCH-13 | A runtime directory is used only after it is verified: a real directory (not a symlink) owned by the current user, mode 0700 (created so, or tightened when the user owns it), under ancestors owned by the user or root that others cannot write unless sticky. A refused directory is never used: the daemon logs which path was refused, its owner and mode and the settings that fix it (`SXH_RUNTIME_DIR`, `XDG_RUNTIME_DIR`, `--socket`), and tries the next candidate. `runtime.capabilities` and `/doctor` report the directory in use and each refusal. | RD §2.3–2.4, §2.9 (`Ae`, `xe`; the start-up warning; craft captures) | observed | adapted: the daemon cannot run without a socket, so it exits when every candidate is refused instead of turning one feature off | P1* | both |
+| ARCH-14 | Moving the socket does not strand a running daemon: a client that finds no live socket at the default path connects to a live daemon at the previous default `<data_dir>/sxh.sock`. A socket file is removed only after a failed connect shows that nobody listens on it; a live socket is never removed. | RD §2.6 (`_e`, `on`) | inferred | applicable | P1* | both |
 
 ### 1.2 LAUNCH — launch, onboarding, trust, exit
 
@@ -323,6 +326,7 @@ Rows that only route to another area's requirement are kept short; the behaviour
 | PERM-17 | Sandbox: optional OS-level confinement of shell execution (Linux bubblewrap or seccomp, network proxy with domain rules) as an execution-backend policy; `/sandbox` shows it (CMD-40). Shell rules match text and are not a security boundary. | PM2.6/19; FI §2.9, §2.23 | documented | applicable | P2 | daemon |
 | PERM-18 | Child attribution: a child agent's approval shows `· from the <name> agent` in the title and appears in the root session's prompt surface and approvals overlay, while the decision is recorded against the child's request. Esc denies that one call without stopping the child. | PM2.6/21; T-AGENT-01; T-BG-04; UX §9.4; SUB A18, §3.1 item 2; cap tui/33 | observed | adapted: the child is a session with its own approvals | P1 | both |
 | PERM-19 | Waiting approval signal: a highlighted pending-approvals count in the status line (with a key to open `/approvals`), a toast, an optional bell or OSC notification (TERM-16), and a notification hook event (EXT-01). | PM2.6/22; T-HOOK-01 (`Notification` fired on prompts); HUB §10.9 | observed | applicable | P1 | both |
+| PERM-20 | The model's tools cannot write the daemon's own state: the runtime directories and, in the data directory, the pid file, database and lock, HTTP token, daemon log and the `shell` (except saved output), `procs` and `run` folders. The write is denied in every permission mode, bypassPermissions included, and no allow rule lifts it. A path that leads there through a link counts. The reason names the folder and says the daemon acts on its files. | RD §2.8 ("This path is in, or leads into, the daemon folder …") | observed | adapted: sxh's list replaces Claude Code's daemon, jobs, shell-snapshots and session-env folders | P1* | daemon |
 
 ### 1.10 PLAN — plan mode, questions, todo checklist
 
@@ -608,7 +612,7 @@ Generated by script from the tables above. Each cell is **applicable / adapted /
 
 | Area | P0 | P1 | P2 | P3 | Total (appl. / adapt. / n.a.) | Rows |
 |---|---|---|---|---|---|---|
-| ARCH | 9/0/0 | 2/0/0 | — | — | 11/0/0 | 11 |
+| ARCH | 9/0/0 | 3/2/0 | — | — | 12/2/0 | 14 |
 | LAUNCH | 1/1/0 | 2/5/0 | 2/6/0 | 0/2/0 | 5/14/0 | 19 |
 | TERM | 9/0/0 | 4/0/0 | 7/2/0 | 1/1/2 | 21/3/2 | 26 |
 | A11Y | 1/0/0 | 2/2/0 | 0/1/0 | — | 3/3/0 | 6 |
@@ -616,7 +620,7 @@ Generated by script from the tables above. Each cell is **applicable / adapted /
 | CMD | 7/3/0 | 18/5/0 | 13/2/0 | 3/1/4 | 41/11/4 | 56 |
 | KEY | 3/0/0 | 6/0/0 | 5/2/0 | — | 14/2/0 | 16 |
 | REND | 5/5/0 | 5/2/0 | 2/1/0 | 2/1/0 | 14/9/0 | 23 |
-| PERM | 3/4/0 | 1/6/0 | 3/0/0 | 0/1/1 | 7/11/1 | 19 |
+| PERM | 3/4/0 | 1/7/0 | 3/0/0 | 0/1/1 | 7/12/1 | 20 |
 | PLAN | 1/2/0 | 2/2/0 | 1/0/0 | — | 4/4/0 | 8 |
 | SESS | 1/2/0 | 5/6/0 | 2/3/0 | 1/4/3 | 9/15/3 | 27 |
 | BG | 3/1/0 | 9/1/0 | 3/3/0 | 4/0/1 | 19/5/1 | 25 |
@@ -628,9 +632,9 @@ Generated by script from the tables above. Each cell is **applicable / adapted /
 | CFG | — | 7/1/0 | 1/1/0 | — | 8/2/0 | 10 |
 | HEAD | 1/2/0 | 3/1/0 | 3/3/0 | 2/3/4 | 9/9/4 | 22 |
 | STANCE | 0/6/0 | 0/3/0 | 0/5/0 | 0/1/0 | 0/15/0 | 15 |
-| **All** | **52/28/0** (80) | **111/59/0** (170) | **60/42/0** (102) | **31/23/20** (74) | **254/152/20** | **426** |
+| **All** | **52/28/0** (80) | **112/62/0** (174) | **60/42/0** (102) | **31/23/20** (74) | **255/155/20** | **430** |
 
-- Requirements: **426** in 20 areas (411 area rows + 15 stance rows).
+- Requirements: **430** in 20 areas (415 area rows + 15 stance rows).
 - Matrix coverage: all **278** matrix rows are cited by at least one requirement (50 by more than one); Appendix A gives the reverse map. 300 requirements cite matrix rows; 131 rows carry a starred (assigned) priority.
 - Evidence class: observed 241, documented 107, inferred 16, unverified-claim 3, sxh-design 41, binary 14.
 - Side: TUI 130, daemon 69, both 178, CLI 15, — 19 (`—` = n.a.).

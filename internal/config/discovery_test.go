@@ -214,3 +214,17 @@ func TestLoadRuntimeFakeOnlyWhenNamed(t *testing.T) {
 		t.Fatalf("SXH_PROVIDER_*: %+v", cfg.Providers)
 	}
 }
+
+// LoadRuntime marks an unconfigured socket the way Load does, so that
+// internal/runtimedir moves it to the runtime directory (RUNDIR-1).
+func TestLoadRuntimeSocketDefault(t *testing.T) {
+	cleanEnv(t)
+	cfg, err := LoadRuntime("", nil)
+	if err != nil || !cfg.SocketDefault || cfg.Socket.Path != LegacySocketPath(cfg.DataDir) {
+		t.Fatalf("unconfigured: %v default=%v path=%q", err, cfg.SocketDefault, cfg.Socket.Path)
+	}
+	t.Setenv("SXH_SOCKET_PATH", "/tmp/x.sock")
+	if cfg, err = LoadRuntime("", nil); err != nil || cfg.SocketDefault || cfg.Socket.Path != "/tmp/x.sock" {
+		t.Fatalf("SXH_SOCKET_PATH: %v default=%v path=%q", err, cfg.SocketDefault, cfg.Socket.Path)
+	}
+}
