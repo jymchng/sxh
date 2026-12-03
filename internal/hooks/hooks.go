@@ -1,6 +1,7 @@
 // Package hooks runs user-configured hook commands at fixed points of a
 // session (PreToolUse, PostToolUse, UserPromptSubmit, Stop, SessionStart,
-// Notification, PreCompact). A hook is a shell command that receives a
+// SessionEnd, Notification, SubagentStart, SubagentStop, PreCompact,
+// PostCompact, InstructionsLoaded, ConfigChange). A hook is a shell command that receives a
 // JSON payload on stdin; its exit code and optional JSON on stdout decide
 // whether the action continues.
 //
@@ -35,7 +36,36 @@ const (
 	SessionStart     = "SessionStart"
 	Notification     = "Notification"
 	PreCompact       = "PreCompact"
+
+	SessionEnd         = "SessionEnd"
+	SubagentStart      = "SubagentStart"
+	SubagentStop       = "SubagentStop"
+	PostCompact        = "PostCompact"
+	InstructionsLoaded = "InstructionsLoaded"
+	ConfigChange       = "ConfigChange"
+	// PermissionRequest runs when a permission prompt is raised; a hook
+	// may answer it (hookSpecificOutput.decision.behavior allow/deny, or
+	// exit 2 to deny).
+	PermissionRequest = "PermissionRequest"
 )
+
+// MatcherSubject says what the matcher of an event is compared with
+// (Claude Code's matcher semantics); events not listed have no matcher
+// subject and run every hook.
+var MatcherSubject = map[string]string{
+	PreToolUse:         "tool_name",
+	PostToolUse:        "tool_name",
+	SessionStart:       "source",
+	SessionEnd:         "reason",
+	Notification:       "notification_type",
+	SubagentStart:      "agent_type",
+	SubagentStop:       "agent_type",
+	PreCompact:         "trigger",
+	PostCompact:        "trigger",
+	InstructionsLoaded: "load_reason",
+	ConfigChange:       "source",
+	PermissionRequest:  "tool_name",
+}
 
 // DefaultTimeout bounds a hook without an explicit timeout.
 const DefaultTimeout = 60 * time.Second
@@ -56,6 +86,18 @@ type Hook struct {
 	// plugin that declared the hook.
 	Scope  string
 	Source string
+	// StatusMessage is the activity-line text while the hook runs ("" =
+	// the default, see StatusText).
+	StatusMessage string
+}
+
+// StatusText is the activity-line text of a hook: its statusMessage, or
+// "running <Event> hooks" (the client appends "… n/m").
+func (h Hook) StatusText() string {
+	if s := strings.TrimSpace(h.StatusMessage); s != "" {
+		return s
+	}
+	return "running " + h.Event + " hooks"
 }
 
 // FromConfig converts configured hook lists into Hooks with an origin.
@@ -66,6 +108,7 @@ func FromConfig(byEvent map[string][]config.HookSpec, scope, source string) []Ho
 			out = append(out, Hook{
 				Event: ev, Matcher: h.Matcher, Command: h.Command,
 				Timeout: h.Timeout.D(), Scope: scope, Source: source,
+				StatusMessage: h.StatusMessage,
 			})
 		}
 	}
@@ -183,12 +226,48 @@ type Payload struct {
 	// Stop.
 	StopHookActive *bool  `json:"stop_hook_active,omitempty"`
 	LastMessage    string `json:"last_assistant_message,omitempty"`
-	// SessionStart ("startup") and PreCompact ("manual"|"auto").
-	Source  string `json:"source,omitempty"`
+	// SessionStart ("startup"|"resume") and ConfigChange
+	// ("user_settings"|"project_settings"|"local_settings"|
+	// "policy_settings"|"skills").
+	Source string `json:"source,omitempty"`
+	// PreCompact and PostCompact ("manual"|"auto").
 	Trigger string `json:"trigger,omitempty"`
+	// PreCompact: the user's compaction instructions (JSON null when
+	// there are none, as in Claude Code).
+	CustomInstructions *NullableString `json:"custom_instructions,omitempty"`
+	// PostCompact: the summary the compaction produced.
+	CompactSummary string `json:"compact_summary,omitempty"`
 	// Notification.
 	Message          string `json:"message,omitempty"`
 	NotificationType string `json:"notification_type,omitempty"`
+	// SessionEnd ("clear"|"resume"|"logout"|"prompt_input_exit"|"other").
+	Reason string `json:"reason,omitempty"`
+	// SubagentStart / SubagentStop. session_id is the parent session;
+	// agent_id is the subagent's own session.
+	AgentID             string `json:"agent_id,omitempty"`
+	AgentType           string `json:"agent_type,omitempty"`
+	AgentTranscriptPath string `json:"agent_transcript_path,omitempty"`
+	// InstructionsLoaded and ConfigChange.
+	FilePath string `json:"file_path,omitempty"`
+	// InstructionsLoaded: memory_type is "User", "Project", "Local" or
+	// "Managed"; load_reason is "session_start", "nested_traversal",
+	// "path_glob_match", "include" or "compact".
+	MemoryType      string   `json:"memory_type,omitempty"`
+	LoadReason      string   `json:"load_reason,omitempty"`
+	Globs           []string `json:"globs,omitempty"`
+	TriggerFilePath string   `json:"trigger_file_path,omitempty"`
+	ParentFilePath  string   `json:"parent_file_path,omitempty"`
+}
+
+// NullableString marshals as its text, or as JSON null when empty.
+type NullableString string
+
+// MarshalJSON implements json.Marshaler.
+func (n NullableString) MarshalJSON() ([]byte, error) {
+	if n == "" {
+		return []byte("null"), nil
+	}
+	return json.Marshal(string(n))
 }
 
 // Outcome is the result of running one hook.
@@ -225,6 +304,11 @@ type stdoutDoc struct {
 		PermissionDecision       string `json:"permissionDecision"`
 		PermissionDecisionReason string `json:"permissionDecisionReason"`
 		AdditionalContext        string `json:"additionalContext"`
+		// Decision answers a PermissionRequest.
+		Decision *struct {
+			Behavior string `json:"behavior"`
+			Message  string `json:"message"`
+		} `json:"decision"`
 	} `json:"hookSpecificOutput"`
 }
 
@@ -356,6 +440,12 @@ func (r *Runner) Run(ctx context.Context, h Hook, dir string, payload Payload) O
 					reason = doc.Specific.PermissionDecisionReason
 				}
 			}
+			if dd := doc.Specific.Decision; dd != nil && h.Event == PermissionRequest {
+				out.Decision = strings.ToLower(dd.Behavior)
+				if dd.Message != "" {
+					reason = dd.Message
+				}
+			}
 			if doc.Continue != nil && !*doc.Continue {
 				out.Decision = "block"
 				if reason == "" {
@@ -376,7 +466,7 @@ func (r *Runner) Run(ctx context.Context, h Hook, dir string, payload Payload) O
 			if out.Message == "" {
 				out.Message = clip(doc.SystemMessage)
 			}
-		} else if h.Event == UserPromptSubmit || h.Event == SessionStart {
+		} else if h.Event == UserPromptSubmit || h.Event == SessionStart || h.Event == SubagentStart {
 			// Plain stdout of these events is context for the model.
 			out.AdditionalContext = clip(out.Stdout)
 		}
@@ -406,34 +496,57 @@ type Result struct {
 	Context []string
 }
 
+// Observer follows a dispatch: Start is called before each hook runs
+// (index is 1-based, total the number of selected hooks), Done after it.
+// Either may be nil.
+type Observer struct {
+	Start func(index, total int, h Hook)
+	Done  func(o Outcome)
+}
+
 // Dispatch runs, in order, the hooks of list that apply to event and
 // subject, stopping at the first one that blocks. observe is called
 // after each hook (may be nil).
 func (r *Runner) Dispatch(ctx context.Context, list []Hook, event, subject, dir string, payload Payload, observe func(Outcome)) Result {
+	return r.DispatchObserved(ctx, list, event, subject, dir, payload, Observer{Done: observe})
+}
+
+// BlockReason words a blocking hook the way Claude Code shows it:
+// "<Event>:<subject> hook error: [<command>]: <message>".
+func BlockReason(event, subject string, o Outcome) string {
+	label := event
+	if subject != "" {
+		label += ":" + subject
+	}
+	return fmt.Sprintf("%s hook error: [%s]: %s", label, o.Hook.Command, o.Message)
+}
+
+// DispatchObserved is Dispatch with a start callback (hook progress).
+func (r *Runner) DispatchObserved(ctx context.Context, list []Hook, event, subject, dir string, payload Payload, obs Observer) Result {
 	var res Result
 	payload.HookEventName = event
 	if payload.Cwd == "" {
 		payload.Cwd = dir
 	}
-	for _, h := range Select(list, event, subject) {
+	selected := Select(list, event, subject)
+	for i, h := range selected {
 		if ctx.Err() != nil {
 			break
 		}
+		if obs.Start != nil {
+			obs.Start(i+1, len(selected), h)
+		}
 		o := r.Run(ctx, h, dir, payload)
 		res.Outcomes = append(res.Outcomes, o)
-		if observe != nil {
-			observe(o)
+		if obs.Done != nil {
+			obs.Done(o)
 		}
 		if o.AdditionalContext != "" {
 			res.Context = append(res.Context, o.AdditionalContext)
 		}
 		if o.Blocked {
 			res.Blocked = true
-			label := event
-			if subject != "" {
-				label += ":" + subject
-			}
-			res.Reason = fmt.Sprintf("%s hook blocked this: %s", label, o.Message)
+			res.Reason = BlockReason(event, subject, o)
 			break
 		}
 	}

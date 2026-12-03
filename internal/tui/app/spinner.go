@@ -43,6 +43,7 @@ func (m *Model) spinner() statusline.SpinnerRow {
 	r.Verb = anim.VerbFor(turnID, m.o.PlainVerbs).Present
 	r.Anim = anim.Spinner{Start: start, Motion: m.motion(), Colorful: true}
 	if t == nil {
+		r.Phase = m.hookPhase(turnID) // SessionStart / UserPromptSubmit hooks
 		return r
 	}
 	st := m.s.Stream(t.ID)
@@ -61,6 +62,10 @@ func (m *Model) spinner() statusline.SpinnerRow {
 		r.Anim.Stallable = t.Status == state.TurnRunning
 		if st != nil && st.Phase == "tool_call" && st.Tool != "" {
 			r.Phase = "running " + transcript.ToolDisplayName(st.Tool)
+		}
+		// Hooks running for this turn (EXT-01): "<status>… n/m".
+		if hp := m.hookPhase(t.ID); hp != "" {
+			r.Phase = hp
 		}
 	}
 	if st != nil {

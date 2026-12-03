@@ -64,9 +64,34 @@ type CommandRender struct {
 	// apply them to the turn it submits.
 	AllowedTools []string `json:"allowed_tools,omitempty"`
 	Model        string   `json:"model,omitempty"`
-	// ShellExpansion is true when the template contains !`cmd`, which
-	// sxh leaves literal (not supported).
-	ShellExpansion bool `json:"shell_expansion,omitempty"`
+	// Effort is the skill's effort; the client submits the turn with it.
+	Effort string `json:"effort,omitempty"`
+	// Fork is true for a "context: fork" skill: Prompt is empty and the
+	// client runs it with skills.run. Agent is its subagent type.
+	Fork  bool   `json:"fork,omitempty"`
+	Agent string `json:"agent,omitempty"`
+	// ShellExpansion is true when the template contains !`cmd` or a
+	// "```!" block. With run_shell the commands ran (ShellRan lists
+	// them) and Prompt holds their output; without it they are left as
+	// written.
+	ShellExpansion bool             `json:"shell_expansion,omitempty"`
+	ShellRan       []ShellExpansion `json:"shell_ran,omitempty"`
+}
+
+// ShellExpansion is one shell command a command or skill ran while it
+// was rendered.
+type ShellExpansion struct {
+	Command string `json:"command"`
+	IsError bool   `json:"is_error,omitempty"`
+}
+
+// SkillRun is the result of skills.run.
+type SkillRun struct {
+	Name           string           `json:"name"`
+	Agent          string           `json:"agent,omitempty"`
+	ChildSessionID string           `json:"child_session_id"`
+	ChildTurnID    string           `json:"child_turn_id"`
+	ShellRan       []ShellExpansion `json:"shell_ran,omitempty"`
 }
 
 // SkillInfo is one skill.
@@ -77,11 +102,19 @@ type SkillInfo struct {
 	ArgumentHint string   `json:"argument_hint,omitempty"`
 	AllowedTools []string `json:"allowed_tools,omitempty"`
 	Model        string   `json:"model,omitempty"`
-	Scope        string   `json:"scope"`
-	Source       string   `json:"source"`
-	Plugin       string   `json:"plugin,omitempty"`
-	Path         string   `json:"path"`
-	Dir          string   `json:"dir"`
+	// Effort, Context ("fork"), Agent and Paths are the frontmatter
+	// fields of the same names. Active is false for a skill with paths
+	// that no file of the session matched yet (not offered to the model).
+	Effort  string   `json:"effort,omitempty"`
+	Context string   `json:"context,omitempty"`
+	Agent   string   `json:"agent,omitempty"`
+	Paths   []string `json:"paths,omitempty"`
+	Active  bool     `json:"active"`
+	Scope   string   `json:"scope"`
+	Source  string   `json:"source"`
+	Plugin  string   `json:"plugin,omitempty"`
+	Path    string   `json:"path"`
+	Dir     string   `json:"dir"`
 	// ModelInvocable is false for disable-model-invocation skills;
 	// UserInvocable is false for user-invocable: false skills.
 	ModelInvocable bool `json:"model_invocable"`
@@ -202,8 +235,9 @@ type MCPServerInfo struct {
 	Plugin    string `json:"plugin,omitempty"`
 	Transport string `json:"transport"`
 	Summary   string `json:"summary"`
-	// Status: idle, connecting, connected, failed (connection states),
-	// pending_approval, denied (project servers) or disabled.
+	// Status: idle, connecting, connected, failed, needs_auth
+	// (connection states), pending_approval, denied (project servers) or
+	// disabled.
 	Status string `json:"status"`
 	// Enabled is false when the server is switched off (mcp.set_enabled
 	// or disabled: true in its definition).
@@ -222,6 +256,23 @@ type MCPServerInfo struct {
 	// NextRetryAt is when a failed server is retried automatically
 	// (RFC 3339; absent when no retry is scheduled).
 	NextRetryAt string `json:"next_retry_at,omitempty"`
+	// Auth is the OAuth state of a remote server: "none" (no grant
+	// stored), "needs_auth" (the server refused sxh: status is
+	// needs_auth), "signing_in" (mcp.authenticate is waiting for the
+	// browser; AuthURL is the page to open) or "authenticated". Absent
+	// for stdio servers.
+	Auth      string `json:"auth,omitempty"`
+	AuthURL   string `json:"auth_url,omitempty"`
+	AuthError string `json:"auth_error,omitempty"`
+}
+
+// MCPAuthResult is the result of mcp.authenticate: the page the user
+// opens to sign in and the loopback address the browser returns to.
+type MCPAuthResult struct {
+	Server       string        `json:"server"`
+	AuthorizeURL string        `json:"authorize_url"`
+	RedirectURI  string        `json:"redirect_uri"`
+	State        MCPServerInfo `json:"state"`
 }
 
 // MCPListResult is the result of mcp.list.
@@ -284,9 +335,16 @@ type PluginInfo struct {
 	// Scope is "user" or "project".
 	Scope string `json:"scope"`
 	Dir   string `json:"dir"`
-	// Status is "enabled", "disabled" or "changed" (enabled for content
-	// that has since changed: not loaded until enabled again).
+	// Status is "enabled", "disabled", "changed" (enabled for content
+	// that has since changed: not loaded until enabled again) or
+	// "blocked" (enabled, but the managed plugin policy refuses it: not
+	// loaded).
 	Status string `json:"status"`
+	// Policy is the managed policy's verdict for this plugin: "allowed"
+	// or "blocked" (absent when no policy is in force). PolicyReason
+	// explains a block and names the policy file.
+	Policy       string `json:"policy,omitempty"`
+	PolicyReason string `json:"policy_reason,omitempty"`
 	// Digest is the current content digest; EnabledDigest the digest
 	// that was enabled (absent when never enabled).
 	Digest          string            `json:"digest"`
@@ -305,6 +363,22 @@ type PluginListResult struct {
 	Trusted   bool         `json:"trusted"`
 	Plugins   []PluginInfo `json:"plugins"`
 	Problems  []ExtProblem `json:"problems"`
+	// Policy is the managed plugin policy (absent when none is in force).
+	Policy *PluginPolicy `json:"policy,omitempty"`
+}
+
+// PluginPolicy is the managed plugin policy (EXT-14): an administrator's
+// allow-list and block-list of plugins.
+type PluginPolicy struct {
+	// Source is the policy file.
+	Source string `json:"source"`
+	// AllowList is true when only the Allowed plugins may be enabled.
+	AllowList bool `json:"allow_list"`
+	// Allowed entries are "name" or "name@digest".
+	Allowed []string `json:"allowed"`
+	Blocked []string `json:"blocked"`
+	// Error is set when the file cannot be used (then nothing is allowed).
+	Error string `json:"error,omitempty"`
 }
 
 // PluginValidateResult is the result of plugin.validate.

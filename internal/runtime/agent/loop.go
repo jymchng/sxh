@@ -740,6 +740,11 @@ func retryable(err error) error {
 	return err
 }
 
+// CodingIdentity is the opening line of the loop's base instructions. An
+// output style without keep-coding-instructions replaces it (see
+// internal/outputstyles).
+const CodingIdentity = "You are sxh, an autonomous coding agent."
+
 // systemPrompt assembles the system prompt: the session/user part, the
 // loop's base instructions (with the offered tool names) and the context
 // sections. It also returns the prompt split into attributed parts whose
@@ -750,7 +755,7 @@ func systemPrompt(user, workspacePath string, toolNames []string, sections []Sys
 		b.WriteString(user)
 		b.WriteString("\n\n")
 	}
-	fmt.Fprintf(&b, "You are sxh, an autonomous coding agent.\nWorkspace root: %s\n", workspacePath)
+	fmt.Fprintf(&b, "%s\nWorkspace root: %s\n", CodingIdentity, workspacePath)
 	if len(toolNames) > 0 {
 		fmt.Fprintf(&b, "Available tools: %s\n", strings.Join(toolNames, ", "))
 	}

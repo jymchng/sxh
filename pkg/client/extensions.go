@@ -67,9 +67,42 @@ type RenderedCommand struct {
 	Prompt       string   `json:"prompt"`
 	AllowedTools []string `json:"allowed_tools,omitempty"`
 	Model        string   `json:"model,omitempty"`
-	// ShellExpansion is true when the template contains !`cmd`, which
-	// the daemon leaves literal (not supported).
-	ShellExpansion bool `json:"shell_expansion,omitempty"`
+	// Effort is the skill's effort; submit the turn with it.
+	Effort string `json:"effort,omitempty"`
+	// Fork is true for a "context: fork" skill rendered with RunShell:
+	// Prompt is empty, run it with SkillsRun. Agent is its subagent type.
+	Fork  bool   `json:"fork,omitempty"`
+	Agent string `json:"agent,omitempty"`
+	// ShellExpansion is true when the template contains !`cmd` or a
+	// "```!" block. They are left as written unless the command was
+	// rendered with RunShell; ShellRan then lists the commands that ran.
+	ShellExpansion bool             `json:"shell_expansion,omitempty"`
+	ShellRan       []ShellExpansion `json:"shell_ran,omitempty"`
+}
+
+// ShellExpansion is one shell command a command or skill ran while it
+// was rendered.
+type ShellExpansion struct {
+	Command string `json:"command"`
+	IsError bool   `json:"is_error,omitempty"`
+}
+
+// RenderOptions are the options of CommandsRenderWith.
+type RenderOptions struct {
+	// RunShell runs the template's shell expansions as execute_shell
+	// calls of the session, under its permission rules: the call waits
+	// for an approval when one is needed and fails when a command is
+	// denied or fails.
+	RunShell bool
+}
+
+// SkillRun is the result of SkillsRun.
+type SkillRun struct {
+	Name           string           `json:"name"`
+	Agent          string           `json:"agent,omitempty"`
+	ChildSessionID string           `json:"child_session_id"`
+	ChildTurnID    string           `json:"child_turn_id"`
+	ShellRan       []ShellExpansion `json:"shell_ran,omitempty"`
 }
 
 // SkillInfo is one skill.
@@ -80,6 +113,11 @@ type SkillInfo struct {
 	ArgumentHint    string   `json:"argument_hint,omitempty"`
 	AllowedTools    []string `json:"allowed_tools,omitempty"`
 	Model           string   `json:"model,omitempty"`
+	Effort          string   `json:"effort,omitempty"`
+	Context         string   `json:"context,omitempty"`
+	Agent           string   `json:"agent,omitempty"`
+	Paths           []string `json:"paths,omitempty"`
+	Active          bool     `json:"active"`
 	Scope           string   `json:"scope"`
 	Source          string   `json:"source"`
 	Plugin          string   `json:"plugin,omitempty"`
@@ -190,10 +228,10 @@ type MCPServer struct {
 	Scope     string `json:"scope"` // user | project | local | managed | plugin
 	Source    string `json:"source"`
 	Plugin    string `json:"plugin,omitempty"`
-	Transport string `json:"transport"` // stdio | http
+	Transport string `json:"transport"` // stdio | http | sse
 	Summary   string `json:"summary"`
-	// Status: idle, connecting, connected, failed, pending_approval,
-	// denied or disabled.
+	// Status: idle, connecting, connected, failed, needs_auth,
+	// pending_approval, denied or disabled.
 	Status  string `json:"status"`
 	Enabled bool   `json:"enabled"`
 	// Approval: approved, pending, denied or not_required.
@@ -207,6 +245,20 @@ type MCPServer struct {
 	Resources     []MCPResource `json:"resources"`
 	Restarts      int           `json:"restarts"`
 	NextRetryAt   string        `json:"next_retry_at,omitempty"`
+	// Auth (remote servers): none, needs_auth, signing_in (AuthURL is
+	// the page to open) or authenticated; AuthError is the last failed
+	// sign-in.
+	Auth      string `json:"auth,omitempty"`
+	AuthURL   string `json:"auth_url,omitempty"`
+	AuthError string `json:"auth_error,omitempty"`
+}
+
+// MCPAuthStart is the result of mcp.authenticate.
+type MCPAuthStart struct {
+	Server       string    `json:"server"`
+	AuthorizeURL string    `json:"authorize_url"`
+	RedirectURI  string    `json:"redirect_uri"`
+	State        MCPServer `json:"state"`
 }
 
 // MCPServerList is the result of mcp.list.
@@ -269,7 +321,12 @@ type Plugin struct {
 	Dir         string `json:"dir"`
 	// Status: enabled, disabled, or changed (enabled for content that has
 	// changed since; not loaded until enabled again).
-	Status          string            `json:"status"`
+	// "blocked": enabled, but refused by the managed plugin policy.
+	Status string `json:"status"`
+	// Policy is "allowed" or "blocked" when a managed plugin policy is
+	// in force; PolicyReason explains a block.
+	Policy          string            `json:"policy,omitempty"`
+	PolicyReason    string            `json:"policy_reason,omitempty"`
 	Digest          string            `json:"digest"`
 	EnabledDigest   string            `json:"enabled_digest,omitempty"`
 	Components      []PluginComponent `json:"components"`
@@ -280,12 +337,22 @@ type Plugin struct {
 	Problems        []string          `json:"problems"`
 }
 
+// PluginPolicy is the managed plugin policy reported by plugin.list.
+type PluginPolicy struct {
+	Source    string   `json:"source"`
+	AllowList bool     `json:"allow_list"`
+	Allowed   []string `json:"allowed"`
+	Blocked   []string `json:"blocked"`
+	Error     string   `json:"error,omitempty"`
+}
+
 // PluginList is the result of plugin.list.
 type PluginList struct {
 	Workspace string             `json:"workspace,omitempty"`
 	Trusted   bool               `json:"trusted"`
 	Plugins   []Plugin           `json:"plugins"`
 	Problems  []ExtensionProblem `json:"problems"`
+	Policy    *PluginPolicy      `json:"policy,omitempty"`
 }
 
 // PluginReport is the result of plugin.validate.
@@ -332,8 +399,28 @@ func (c *Client) CommandsList(ctx context.Context, sessionID string) (*CommandLi
 // CommandsRender renders a command into the prompt to submit (controller).
 // arguments is the raw text after the command name.
 func (c *Client) CommandsRender(ctx context.Context, sessionID, name, arguments string) (*RenderedCommand, error) {
+	return c.CommandsRenderWith(ctx, sessionID, name, arguments, RenderOptions{})
+}
+
+// CommandsRenderWith is CommandsRender with options.
+func (c *Client) CommandsRenderWith(ctx context.Context, sessionID, name, arguments string, o RenderOptions) (*RenderedCommand, error) {
 	var out RenderedCommand
-	err := c.Do(ctx, "commands.render", map[string]any{"session_id": sessionID, "name": name, "arguments": arguments}, &out)
+	params := map[string]any{"session_id": sessionID, "name": name, "arguments": arguments}
+	if o.RunShell {
+		params["run_shell"] = true
+	}
+	if err := c.Do(ctx, "commands.render", params, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// SkillsRun runs a "context: fork" skill in a background subagent of
+// the session (controller). The result arrives in the session as the
+// subagent's completion notice.
+func (c *Client) SkillsRun(ctx context.Context, sessionID, name, arguments string) (*SkillRun, error) {
+	var out SkillRun
+	err := c.Do(ctx, "skills.run", map[string]any{"session_id": sessionID, "name": name, "arguments": arguments}, &out)
 	if err != nil {
 		return nil, err
 	}
@@ -400,6 +487,37 @@ func (c *Client) MCPList(ctx context.Context, sessionID string) (*MCPServerList,
 func (c *Client) MCPRestart(ctx context.Context, sessionID, name string) (*MCPServer, error) {
 	var out MCPServer
 	if err := c.Do(ctx, "mcp.restart", map[string]any{"session_id": sessionID, "name": name}, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// MCPAuthenticate starts an OAuth sign-in for a remote server
+// (approver). The user opens AuthorizeURL; the sign-in finishes in the
+// background and is announced with mcp.status_changed.
+func (c *Client) MCPAuthenticate(ctx context.Context, sessionID, name string) (*MCPAuthStart, error) {
+	var out MCPAuthStart
+	if err := c.Do(ctx, "mcp.authenticate", map[string]any{"session_id": sessionID, "name": name}, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// MCPCompleteAuth finishes a sign-in with the URL the browser was
+// redirected to (approver).
+func (c *Client) MCPCompleteAuth(ctx context.Context, sessionID, name, callbackURL string) (*MCPServer, error) {
+	var out MCPServer
+	err := c.Do(ctx, "mcp.complete_auth", map[string]any{"session_id": sessionID, "name": name, "callback_url": callbackURL}, &out)
+	if err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// MCPClearAuth forgets a server's stored OAuth grant (approver).
+func (c *Client) MCPClearAuth(ctx context.Context, sessionID, name string) (*MCPServer, error) {
+	var out MCPServer
+	if err := c.Do(ctx, "mcp.clear_auth", map[string]any{"session_id": sessionID, "name": name}, &out); err != nil {
 		return nil, err
 	}
 	return &out, nil
