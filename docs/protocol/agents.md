@@ -507,10 +507,11 @@ You review code. …
 | `model` | no | model override; `inherit` or empty inherits |
 | `permissionMode` | no | permission mode override (must be a mode the daemon accepts) |
 | `color` | no | carried to clients |
+| `memory` | no | `user`, `project` or `local`: every run of this type gets the `agent` memory scope (`memory.md`); stored as the daemon-managed child config key `agent_memory` (`<name>:<mode>`); another value is a warning |
 
 Other keys do not stop a file from loading (files written for other tools
 still load) but are reported in the definition's `warnings`: unknown keys, and
-keys of the format this daemon does not implement (`memory`, `isolation`).
+keys of the format this daemon does not implement (`isolation`).
 Files larger than 256 KiB are rejected (a `diagnostics` entry).
 
 Sources, highest precedence first:

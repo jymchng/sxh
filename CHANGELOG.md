@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased — no iteration limits by default
+
+### Changed
+- A turn no longer fails with `agent: iteration limit 25 reached`:
+  `workers.max_turn_iterations` (`SXH_MAX_TURN_ITERATIONS`) now defaults
+  to `0`, meaning no limit, as in Claude Code's interactive mode.
+- `/goal` no longer stops after 20 continuations: `goals.max_iterations`
+  defaults to `0` (no limit), and the 100 maximum is gone.
+- Both stay configurable, up to the largest unsigned 64-bit integer; a
+  goal may still set its own `max_iterations`. Goals set before this
+  change keep the cap they were stored with.
+
 ## Unreleased — custom provider headers
 
 ### Added

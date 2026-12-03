@@ -49,6 +49,15 @@ const (
 	// MessageFailed (recipient log). Payload: {message_id, reason,
 	// queued_messages}.
 	MessageFailed = "message.failed"
+	// MessageRefused (recipient log). Payload: {message_id,
+	// from_session_id, from_label, relation, reason, preview, kind, ...}.
+	MessageRefused = "message.refused"
+	// MessageExpired (recipient log). Payload: {message_id,
+	// from_session_id, queued_messages}.
+	MessageExpired = "message.expired"
+	// MessageCancelled (recipient log). Payload: {message_id,
+	// from_session_id, queued_messages, by_client_id}.
+	MessageCancelled = "message.cancelled"
 )
 
 func init() { RegisterEphemeral(SubagentProgress) }
