@@ -57,6 +57,9 @@ type Facts struct {
 	Model        string
 	RunStatus    string // running|completed|... ("" when no run row)
 	RunEndedAt   *time.Time
+	// Foreground: a client brought this background child to the
+	// foreground (agent.foreground).
+	Foreground bool
 	// ApprovalSince is when the oldest pending approval was requested.
 	ApprovalSince *time.Time
 	// Waiting is set while a child's turn has ended but its run stays
@@ -327,7 +330,7 @@ func plural(n int) string {
 
 func NodeOf(f Facts) *Node {
 	return &Node{
-		Waiting: f.Waiting, ApprovalTool: f.ApprovalTool, ApprovalSince: f.ApprovalSince, EndedAt: f.RunEndedAt,
+		Foreground: f.Foreground, Waiting: f.Waiting, ApprovalTool: f.ApprovalTool, ApprovalSince: f.ApprovalSince, EndedAt: f.RunEndedAt,
 		SessionID: f.SessionID, Name: f.Name, Kind: f.Kind,
 		ParentSessionID: f.ParentSessionID, ParentTurnID: f.ParentTurnID, ParentCallID: f.ParentCallID,
 		SessionStatus: f.SessionStatus, Status: f.AgentStatus(), TurnStatus: f.TurnStatus,

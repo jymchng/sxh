@@ -1064,3 +1064,25 @@ func TestTUI5ShutdownStops(t *testing.T) {
 	f.key("enter")
 	f.has("stopped · sxhd shut down")
 }
+
+// Ctrl+B with no foreground shell but a foreground subagent moves the
+// agent to the background (BG-06, AGENT-02: agent.background).
+func TestTUI5CtrlBBackgroundsForegroundAgent(t *testing.T) {
+	f := tui5Fixture(t, append(append([]string(nil), tui5Features...), "agent_background")...)
+	f.route(router{"agent.background": okv(map[string]any{"session_id": "ses-c2", "moved": true, "background": true, "status": "running"})})
+	subagents(f)
+	f.key("ctrl+b")
+	if p := f.lastCall("agent.background"); p["session_id"] != "ses-c2" {
+		t.Fatalf("agent.background %+v", p)
+	}
+	f.has("Agent moved to the background")
+	f.emit(f.ev("subagent.backgrounded", map[string]any{"child_session_id": "ses-c2", "call_id": "c2"}))
+	if a := f.m.s.Agents().Get("ses-c2"); a == nil || !a.Background {
+		t.Fatalf("child not marked background: %+v", a)
+	}
+	// Gate closed: the key names the missing capability.
+	g := tui5Fixture(t)
+	subagents(g)
+	g.key("ctrl+b")
+	g.has("needs sxhd support (agent_background)")
+}

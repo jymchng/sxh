@@ -12,7 +12,8 @@ Capability strings (`runtime.capabilities.features`): `subagents`,
 `global_events`, `hub_child_decisions` (§3.3), `agent_mentions` (§5.1),
 `subagent_waiting` (§2.4, `subagent.waiting`, `session.tree` `waiting`,
 `approval_tool`, `approval_since`, `ended_at`), `agent_tool_counts`
-(`usage.tool_calls`, §3.1).
+(`usage.tool_calls`, §3.1), `agent_background` and `agent_foreground`
+(§3.2a).
 Messaging is in
 [`messaging.md`](messaging.md).
 
@@ -249,6 +250,35 @@ when the child had no active turn; `status` is then the run status (`completed`,
 Errors: not found (unknown session), invalid params (not a subagent session),
 unauthorized/denied (no controller attachment on the child or any ancestor).
 
+### 3.2a `agent.background` and `agent.foreground`
+
+`{session_id}` (a subagent child; controller on the child or an ancestor,
+as `agent.cancel`) → `{session_id, moved, background, status}`.
+
+- `agent.background` (feature `agent_background`; Claude Code Ctrl+B on a
+  running agent, BG-06/AGENT-02) moves a running **foreground** child to the
+  background: the run's `background` flag is set, the parent's waiting
+  `task` call returns at once (`The user moved this subagent … to the
+  background`, data `moved_to_background: true`), the parent's turn goes
+  on, and the parent is notified when the child finishes (§2.2), exactly as
+  for a child started with `run_in_background`. Durable
+  `subagent.backgrounded {child_session_id, call_id, turn_id, description,
+  by_client}` in the parent.
+- `agent.foreground` (feature `agent_foreground`; `f` in the tasks dialog,
+  AGENT-07) brings a running **background** child to the foreground of every
+  client of the parent: durable `subagent.foregrounded {child_session_id,
+  call_id, description, by_client}`, and `session.tree` reports
+  `foreground: true` until the run ends or the child is backgrounded again
+  (kept in memory; a daemon restart clears it). The parent's model already
+  received its launch result and is still notified when the child finishes;
+  the move changes what clients show (the child's live progress as the
+  parent's activity), not what the model sees.
+- `moved` is false when the child already is where it was asked to go, or
+  its run is not running (`status` then says how it ended).
+
+Errors: not found, invalid params (not a subagent session), unauthorized or
+denied (no controller attachment on the child or an ancestor).
+
 ### 3.3 Authorization on child sessions (attachment inheritance)
 
 A client attached to a session holds the **same role on every subagent
@@ -420,6 +450,8 @@ log.
 | `subagent.started` | `{child_session_id, call_id, turn_id, child_turn_id?, description, subagent_type, background, model, depth, run, source}` |
 | `subagent.progress` (ephemeral) | `{child_session_id, activity, tool?, phase?, tokens?}` |
 | `subagent.completed` | `{child_session_id, call_id, child_turn_id, status, result_preview, error?, usage?, background, duration_ms, run}` |
+| `subagent.backgrounded` | `{child_session_id, call_id, turn_id, description, by_client}` (§3.2a) |
+| `subagent.foregrounded` | `{child_session_id, call_id, description, by_client}` (§3.2a) |
 | `subagent.waiting` | `{child_session_id, call_id, child_turn_id, description, shells, agents, descriptions?, since, run, activity, duration_ms}` (§2.4) |
 | `subagent.attention` | `{child_session_id, event, kind, state, approval_id?, interaction_id?, interaction_kind?, tool?, summary?, via_session_id?, decided_from_session_id?}` |
 

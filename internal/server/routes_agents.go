@@ -16,7 +16,7 @@ import (
 func init() {
 	RegisterRoutes("agents", agentRoutes)
 	RegisterFeatures("subagents", "background_agents", "agent_definitions", "session_tree", "hub_child_decisions", "agent_mentions",
-		"subagent_waiting", "agent_tool_counts")
+		"subagent_waiting", "agent_tool_counts", "agent_background", "agent_foreground")
 }
 
 // agentsModule returns the loaded agents module or an unavailable error.
@@ -79,6 +79,12 @@ func agentRoutes(s *Server) []RouteSpec {
 			}
 			return map[string]any{"session_id": p.SessionID, "cancelled": cancelled, "status": status}, nil
 		}},
+		{Method: methods.AgentBackground, Role: attachment.Controller, Session: SessionParam, Handler: func(ctx context.Context, params json.RawMessage) (any, *jsonrpc.Error) {
+			return agentMove(ctx, s, params, true)
+		}},
+		{Method: methods.AgentForeground, Role: attachment.Controller, Session: SessionParam, Handler: func(ctx context.Context, params json.RawMessage) (any, *jsonrpc.Error) {
+			return agentMove(ctx, s, params, false)
+		}},
 		{Method: methods.AgentDefinitionsList, Handler: func(ctx context.Context, params json.RawMessage) (any, *jsonrpc.Error) {
 			var p struct {
 				SessionID string `json:"session_id"`
@@ -100,4 +106,36 @@ func agentRoutes(s *Server) []RouteSpec {
 			return out, nil
 		}},
 	}
+}
+
+// agentMove implements agent.background (background=true) and
+// agent.foreground.
+func agentMove(ctx context.Context, s *Server, params json.RawMessage, background bool) (any, *jsonrpc.Error) {
+	var p struct {
+		SessionID string `json:"session_id"`
+	}
+	if err := DecodeParams(params, &p); err != nil {
+		return nil, err
+	}
+	m, rerr := agentsModule(s)
+	if rerr != nil {
+		return nil, rerr
+	}
+	clientID := ""
+	if ci := connFrom(ctx); ci != nil {
+		clientID = ci.ClientID()
+	}
+	var (
+		res *application.MoveResult
+		err error
+	)
+	if background {
+		res, err = m.Background(ctx, p.SessionID, clientID)
+	} else {
+		res, err = m.Foreground(ctx, p.SessionID, clientID)
+	}
+	if err != nil {
+		return nil, agentsErr(err)
+	}
+	return res, nil
 }

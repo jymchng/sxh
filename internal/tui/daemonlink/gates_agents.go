@@ -13,6 +13,7 @@ const (
 	GateMonitors         Gate = "monitors"          // feature monitors | method monitor.list
 	GateProcessLogs      Gate = "process_logs"      // method process.logs (task detail output)
 	GateToolBackground   Gate = "tool_background"   // method tool.background (Ctrl+B)
+	GateAgentBackground  Gate = "agent_background"  // method agent.background (Ctrl+B on a foreground child)
 	GateGoals            Gate = "goals"             // feature goals | method session.goal.set
 	GateBackgroundAgents Gate = "background_agents" // feature background_agents
 	GateAgentCancel      Gate = "agent_cancel"      // method agent.cancel
@@ -29,6 +30,7 @@ func init() {
 	RegisterGate(GateMonitors, []string{"monitor.list"}, "monitor")
 	RegisterGate(GateProcessLogs, []string{"process.logs"})
 	RegisterGate(GateToolBackground, []string{"tool.background"}, "background_tools")
+	RegisterGate(GateAgentBackground, []string{"agent.background"}, "agent_background")
 	RegisterGate(GateSchedules, []string{"schedule.create"}, "schedule", "loop")
 	RegisterGate(GateGoals, []string{"session.goal.set"}, "goal")
 	RegisterGate(GateSubAgents, []string{"agent.cancel"}, "session_tree")

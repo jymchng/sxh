@@ -127,6 +127,23 @@ func (AgentRepo) SetRunTurnTx(ctx context.Context, r Runner, childSessionID, chi
 	return err
 }
 
+// SetRunBackgroundTx changes the background flag of a running run
+// (agent.background); ok is false when the run is not running or already
+// has that flag.
+func (AgentRepo) SetRunBackgroundTx(ctx context.Context, r Runner, childSessionID string, background bool) (bool, error) {
+	v := 0
+	if background {
+		v = 1
+	}
+	res, err := r.ExecContext(ctx, `UPDATE subagent_runs SET background=? WHERE child_session_id=? AND status='running' AND background<>?`,
+		v, childSessionID, v)
+	if err != nil {
+		return false, fmt.Errorf("sqlite: set run background: %w", err)
+	}
+	n, _ := res.RowsAffected()
+	return n == 1, nil
+}
+
 // SetRunStoppedByTx records who asked a child to stop ("client" for a
 // human client, "agent" for a parent agent, "" to clear).
 func (AgentRepo) SetRunStoppedByTx(ctx context.Context, r Runner, childSessionID, by string) error {

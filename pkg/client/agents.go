@@ -45,6 +45,7 @@ type AgentNode struct {
 	Description         string       `json:"description,omitempty"`
 	SubagentType        string       `json:"subagent_type,omitempty"`
 	Background          bool         `json:"background,omitempty"`
+	Foreground          bool         `json:"foreground,omitempty"`
 	Model               string       `json:"model,omitempty"`
 	Activity            string       `json:"activity,omitempty"`
 	Usage               *AgentUsage  `json:"usage,omitempty"`
@@ -539,4 +540,35 @@ func (g *GlobalStream) run() {
 			return
 		}
 	}
+}
+
+// AgentMoveResult is the result of agent.background and agent.foreground.
+// Moved is false when the child already was there or its run is not
+// running (Status then says how it ended).
+type AgentMoveResult struct {
+	SessionID  string `json:"session_id"`
+	Moved      bool   `json:"moved"`
+	Background bool   `json:"background"`
+	Status     string `json:"status"`
+}
+
+// AgentBackground moves a running foreground child to the background: the
+// parent's waiting task call returns and the parent is notified when the
+// child finishes (feature agent_background; Ctrl+B).
+func (c *Client) AgentBackground(ctx context.Context, childSessionID string) (*AgentMoveResult, error) {
+	var out AgentMoveResult
+	if err := c.Do(ctx, "agent.background", map[string]any{"session_id": childSessionID}, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// AgentForeground brings a running background child to the foreground of
+// the parent's clients (feature agent_foreground; `f` in the tasks dialog).
+func (c *Client) AgentForeground(ctx context.Context, childSessionID string) (*AgentMoveResult, error) {
+	var out AgentMoveResult
+	if err := c.Do(ctx, "agent.foreground", map[string]any{"session_id": childSessionID}, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
 }

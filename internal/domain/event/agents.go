@@ -19,6 +19,14 @@ const (
 	// Payload: {child_session_id, call_id, child_turn_id, description,
 	// shells, agents, descriptions?, since, run, activity, duration_ms}.
 	SubagentWaiting = "subagent.waiting"
+	// SubagentBackgrounded reports that a client moved a running
+	// foreground child to the background (agent.background). Payload:
+	// {child_session_id, call_id, turn_id, description, by_client}.
+	SubagentBackgrounded = "subagent.backgrounded"
+	// SubagentForegrounded reports that a client brought a running
+	// background child to the foreground (agent.foreground). Payload:
+	// {child_session_id, call_id, description, by_client}.
+	SubagentForegrounded = "subagent.foregrounded"
 	// SubagentAttention mirrors a descendant's approval or interaction
 	// into every ancestor. Payload: {child_session_id, kind, state,
 	// approval_id?, interaction_id?, tool?, summary?, via_session_id?}.

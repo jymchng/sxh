@@ -118,7 +118,7 @@ session resolved from the params with at least the listed role.
 | `schedule.update/delete` | — | controller (session of `schedule_id`) |
 | `session.tree/overview/messages/peers`, `agent.definitions.list` ([agents](protocol/agents.md), [messaging](protocol/messaging.md)) | — | — (reads) |
 | `events.subscribe_all/unsubscribe_all` | — | — (reads; streaming connection required) |
-| `agent.cancel` | — | controller (`session_id`, a subagent session) |
+| `agent.cancel`, `agent.background`, `agent.foreground` | — | controller (`session_id`, a subagent session) |
 | `settings.get` ([settings](protocol/settings.md)) | — | — (read; `env` values are hidden below a controller connection) |
 | `settings.update` | — | approver (`session_id`) |
 | `session.send_message` | — | controller on `from_session_id` when given (and, when the recipient is not addressable from it, also on `to_session_id`), else on `to_session_id` |

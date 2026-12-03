@@ -99,6 +99,9 @@ type AgentsModule struct {
 	// waitNoticed maps a child waiting on its background work to the
 	// ended turn its subagent.waiting was written for (once per turn).
 	waitNoticed map[string]string
+	// foreground marks running background children a client brought to
+	// the foreground (agent.foreground).
+	foreground map[string]bool
 	// hops is each session's agent-to-agent message hop count since its
 	// last client input (loop guard; in memory: a restart starts no
 	// turns, so it also ends every chain).
@@ -141,6 +144,7 @@ func (m *AgentsModule) Init(s *Services) error {
 	m.turnTokens = map[string]int64{}
 	m.wakeLocks = map[string]*sync.Mutex{}
 	m.waitNoticed = map[string]string{}
+	m.foreground = map[string]bool{}
 	m.hops = map[string]int{}
 
 	s.RegisterToolProvider(m.toolProvider)
@@ -705,7 +709,15 @@ func (m *AgentsModule) waitForeground(ctx context.Context, childID, turnID strin
 		tr, err := m.s.repos.Turns.GetTx(context.WithoutCancel(ctx), m.s.db.SQL(), turnID)
 		if err == nil && turnEnded(tr.Status) {
 			m.finishRun(context.WithoutCancel(ctx), childID, turnID, false)
+			if run, err := m.runs.GetRunTx(context.WithoutCancel(ctx), m.s.db.SQL(), childID); err == nil && run.Background {
+				// Moved to the background just before it ended: the
+				// completion notice carries the result.
+				return backgroundedResult(childID, data), nil
+			}
 			return m.foregroundResult(ctx, childID, tr, data), nil
+		}
+		if run, err := m.runs.GetRunTx(context.WithoutCancel(ctx), m.s.db.SQL(), childID); err == nil && run.Background {
+			return backgroundedResult(childID, data), nil // agent.background
 		}
 		select {
 		case <-ctx.Done():
@@ -851,6 +863,7 @@ func (m *AgentsModule) finishRun(ctx context.Context, childID, turnID string, re
 	}
 	m.mu.Lock()
 	delete(m.waitNoticed, childID)
+	delete(m.foreground, childID)
 	m.mu.Unlock()
 	text := tr.Result
 	errText := ""

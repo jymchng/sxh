@@ -75,7 +75,10 @@ type Node struct {
 	Description  string `json:"description,omitempty"`
 	SubagentType string `json:"subagent_type,omitempty"`
 	Background   bool   `json:"background,omitempty"`
-	Model        string `json:"model,omitempty"`
+	// Foreground: a running background child a client brought to the
+	// foreground (agent.foreground).
+	Foreground bool   `json:"foreground,omitempty"`
+	Model      string `json:"model,omitempty"`
 	// Activity is the current activity text ("" when idle/unknown).
 	Activity string `json:"activity,omitempty"`
 	// Usage is present only when the daemon recorded usage for the session.
