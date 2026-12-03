@@ -240,3 +240,34 @@ func TestParseDefinitionDisallowedToolsAndWarnings(t *testing.T) {
 		t.Fatalf("warnings %v", def.Warnings)
 	}
 }
+
+func TestMentionedAgents(t *testing.T) {
+	defs := []Definition{{Name: "reviewer"}, {Name: "general-purpose"}, {Name: "db_admin"}}
+	cases := []struct {
+		in   string
+		want []string
+	}{
+		{"@agent-reviewer check the diff", []string{"reviewer"}},
+		{"please (@agent-reviewer) and @agent-db_admin, then @agent-reviewer again", []string{"reviewer", "db_admin"}},
+		{`ask @"general-purpose (agent)" to look`, []string{"general-purpose"}},
+		{"@agent-nobody is unknown", nil},
+		{"mail me at x@agent-reviewer.example", nil},
+		{"@agent-plugin:reviewer is scoped", nil},
+		{"@agent-reviewers is another name", nil},
+		{"no mention here", nil},
+		{"@agent-reviewer.", []string{"reviewer"}},
+	}
+	for _, c := range cases {
+		got := MentionedAgents(c.in, defs)
+		if strings.Join(got, ",") != strings.Join(c.want, ",") {
+			t.Errorf("MentionedAgents(%q) = %v, want %v", c.in, got, c.want)
+		}
+	}
+	if MentionSection(nil) != "" {
+		t.Error("section for no mention")
+	}
+	s := MentionSection([]string{"reviewer", "db_admin"})
+	if !strings.Contains(s, `"reviewer", "db_admin"`) || !strings.Contains(s, "subagent_type") {
+		t.Errorf("section %q", s)
+	}
+}

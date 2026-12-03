@@ -9,7 +9,8 @@ changes is updated here in the same commit.
 
 Capability strings (`runtime.capabilities.features`): `subagents`,
 `background_agents`, `agent_definitions`, `session_tree`, `session_overview`,
-`global_events`, `hub_child_decisions` (§3.3). Messaging is in
+`global_events`, `hub_child_decisions` (§3.3), `agent_mentions` (§5.1).
+Messaging is in
 [`messaging.md`](messaging.md).
 
 ## 1. Model
@@ -463,6 +464,29 @@ disallowed_tools?, model?, permission_mode?, color?, source, path?,
 warnings?}`. `system_prompt` is not returned by
 the list. `shadowed` lists definitions hidden by a higher-precedence one;
 `diagnostics` lists files that failed to load with the reason.
+
+### 5.1 `@agent` mentions (capability `agent_mentions`)
+
+A user prompt can ask for an agent explicitly by naming it as
+`@agent-<name>` (the text a client's `@` completion inserts, from
+`agent.definitions.list`) or `@"<name> (agent)"`. When a turn's input holds
+such a mention of a definition the session's `task` tool can select, every
+model call of that turn gets a system-prompt section, `# Requested agents`,
+telling the model to delegate to the named agents with `task`
+(`subagent_type` set to the name) unless it already did in the turn. The
+daemon does not spawn the child itself: the model writes the child's
+`prompt`, and the call goes through the permission engine as any `task` call.
+
+- Only the turn's own input counts, and only for user input (`source` user):
+  a task prompt, an inter-agent message, a notice, a monitor or a schedule
+  never asks for an agent with user authority. Mentions in later steering
+  input are not read.
+- Unknown names are ignored, as are scoped names (`@agent-plugin:name`; no
+  plugin agent source exists), mentions inside words or e-mail addresses
+  (a mention starts the input or follows whitespace, a bracket or a quote),
+  and sessions without the `task` tool (at the depth limit, or `task`
+  removed by the session's agent definition).
+- The input text is not changed: the model also sees the mention as typed.
 
 ## 6. Configuration
 

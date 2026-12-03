@@ -15,7 +15,7 @@ import (
 
 func init() {
 	RegisterRoutes("agents", agentRoutes)
-	RegisterFeatures("subagents", "background_agents", "agent_definitions", "session_tree", "hub_child_decisions")
+	RegisterFeatures("subagents", "background_agents", "agent_definitions", "session_tree", "hub_child_decisions", "agent_mentions")
 }
 
 // agentsModule returns the loaded agents module or an unavailable error.

@@ -669,3 +669,51 @@ func TestDefinitionsListPicker(t *testing.T) {
 		t.Fatalf("unknown session: %v", err)
 	}
 }
+
+// An @agent mention in the user's input (COMP-18) adds a system section
+// telling the model to delegate to that agent, on every model call of
+// the turn; the model's task call then runs the definition. Unknown
+// names, the child's own turn (a task prompt, not user input) and a
+// message from another session carrying the same text get no section.
+func TestAgentMentionAsksForDelegation(t *testing.T) {
+	h := start(t)
+	writeDef(t, h.userDir, "reviewer", "Reviews diffs.", "", "REVIEWER PROMPT")
+	args, _ := json.Marshal(map[string]any{"description": "review", "prompt": "REVIEWJOB @agent-reviewer", "subagent_type": "reviewer"})
+	h.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{
+		{Name: "mention", Match: "^@agent-reviewer check", Steps: []fake.ScriptStep{
+			calls(fake.ToolCall{ID: "c1", Name: "task", Args: args}), text("delegated"),
+		}},
+		{Name: "child", Match: "^REVIEWJOB", Steps: []fake.ScriptStep{text("reviewed")}},
+		{Name: "unknown", Match: "^@agent-nobody", Steps: []fake.ScriptStep{text("plain")}},
+		{Name: "relay", Match: "relay-mention", Steps: []fake.ScriptStep{text("noted")}},
+	}})
+	sid := h.session("p", "controller")
+	h.waitTurn(sid, h.submit(sid, "@agent-reviewer check the diff"), "COMPLETED")
+
+	reqs := h.d.Fake().RequestsFor("mention")
+	if len(reqs) != 2 {
+		t.Fatalf("mention requests = %d", len(reqs))
+	}
+	for i, r := range reqs {
+		if !strings.Contains(r.System, "# Requested agents") || !strings.Contains(r.System, `agent "reviewer"`) {
+			t.Fatalf("request %d system lacks the mention section:\n%s", i, r.System)
+		}
+	}
+	creq := h.d.Fake().RequestsFor("child")
+	if len(creq) != 1 || !strings.Contains(creq[0].System, "REVIEWER PROMPT") || strings.Contains(creq[0].System, "# Requested agents") {
+		t.Fatalf("child requests %d", len(creq))
+	}
+
+	h.waitTurn(sid, h.submit(sid, "@agent-nobody check"), "COMPLETED")
+	if r := h.d.Fake().RequestsFor("unknown"); len(r) != 1 || strings.Contains(r[0].System, "# Requested agents") {
+		t.Fatal("an unknown agent name added the section")
+	}
+
+	if _, err := h.c.SendMessage(h.ctx, sid, "@agent-reviewer relay-mention", client.SendMessageOptions{Wake: boolp(true)}); err != nil {
+		t.Fatal(err)
+	}
+	h.eventually("relay turn", func() bool { return len(h.d.Fake().RequestsFor("relay")) == 1 })
+	if r := h.d.Fake().RequestsFor("relay")[0]; strings.Contains(r.System, "# Requested agents") {
+		t.Fatal("a message from another session added the section")
+	}
+}

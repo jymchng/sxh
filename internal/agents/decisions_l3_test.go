@@ -66,7 +66,7 @@ func TestRootControllerAnswersGrandchildQuestion(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, f := range []string{"subagents", "background_agents", "agent_definitions", "session_tree",
-		"session_overview", "global_events", "messaging", "hub_child_decisions"} {
+		"session_overview", "global_events", "messaging", "hub_child_decisions", "agent_mentions"} {
 		if !caps.Has(f) {
 			t.Errorf("runtime.capabilities lacks %q", f)
 		}

@@ -147,7 +147,7 @@ func (m *AgentsModule) Init(s *Services) error {
 	hooks := &agent.Hooks{
 		ContextBuilders: []agent.ContextBuilder{func(context.Context, agent.TurnInfo) (string, error) {
 			return messaging.SystemParagraph, nil
-		}},
+		}, m.mentionContext},
 		ToolFilters: []agent.ToolFilter{m.filterTools},
 		ItemMappers: map[conversation.ItemType]agent.ItemMapper{conversation.InboundMessage: mapInboundMessage},
 	}
@@ -366,6 +366,33 @@ func (m *AgentsModule) DefinitionsFor(ctx context.Context, sessionID string) (ag
 		return agents.Set{}, err
 	}
 	return m.Definitions(ctx, sess.WorkspacePath), nil
+}
+
+// mentionContext is the ContextBuilder for @agent mentions (COMP-18):
+// when a user turn's input names an agent definition the session's task
+// tool can select, the model is told to delegate to it. Only user input
+// counts (a message, notice or task prompt is never a user request), and
+// only sessions that have the task tool (below the depth limit, task not
+// filtered out) get the section.
+func (m *AgentsModule) mentionContext(ctx context.Context, info agent.TurnInfo) (string, error) {
+	if info.TurnID == "" {
+		return "", nil
+	}
+	tr, err := m.s.repos.Turns.GetTx(ctx, m.s.db.SQL(), info.TurnID)
+	if err != nil || !agents.HasMentionSyntax(tr.Input) {
+		return "", nil
+	}
+	if src := tr.Metadata["source"]; src != "" && src != SourceUser {
+		return "", nil
+	}
+	if m.depthOf(ctx, info.SessionID) >= m.s.cfg.Agents.Depth() {
+		return "", nil
+	}
+	if f := m.toolFilterOf(ctx, info.SessionID); (f.allow != nil && !f.allow["task"]) || f.deny["task"] {
+		return "", nil
+	}
+	set := m.Definitions(ctx, info.WorkspacePath)
+	return agents.MentionSection(agents.MentionedAgents(tr.Input, set.Definitions)), nil
 }
 
 // ---- tools ----
