@@ -1210,8 +1210,8 @@
     "tests": "internal/agents/subagents_l3_test.go:TestChildApprovalMirroredAndApprovedFromParent, internal/agents/overview_test.go:TestBuildOverviewAggregatesTrees, internal/agents/decisions_l3_test.go:TestRootControllerAnswersGrandchildQuestion, internal/agents/decisions_l3_test.go:TestChildPlanNeedsApproverOnParent, internal/agents/decisions_l3_test.go:TestChildDecisionsDenyForkOriginAndSibling; internal/tui/hub: TestReasonChipsAndAge; internal/tui/app: TestTUI5HubPeekChildApproval; internal/tui/hub: TestHubTabChildren; internal/tui/app: TestTUI5HubTabChildrenOpensChildView"
   },
   "HUB-14": {
-    "impl": "TUI (TUI-5): `← for agents` for 10 s, then `← N need you` from a background overview poll; TUI (HUB partials): `← N done` (green) for 10 s after other sessions finish a turn, beside `← N need you` when both apply; counts above 99 show `99+`; with events.subscribe_all the counts refresh within 250 ms of a lifecycle event (HUB-17); a row entering Needs you flashes 240 ms, one entering Failed 400 ms (never on the first overview or with reduced motion); screen-reader mode is the linear output (term.Probe: --linear, SXH_TUI_SCREEN_READER or tui.json screenReader), which draws no footer or hub, so the routing hints are hidden there",
-    "notes": "Terminal notifications follow TERM-16.",
+    "impl": "TUI (TUI-5): `← for agents` for 10 s, then `← N need you` from a background overview poll; TUI (HUB partials): `← N done` for 2.5 s (Claude Code's hee) when other sessions finish a turn well: the rise since the last overview, failures not counted, hidden while anything waits; the need-you count is coloured 2.5 s when it changes (warning) or a session finishes (success), then dim; no cue with reduced motion (app/cmd_footer.go noteOverview, hub/footer.go needCount); counts above 99 show `99+`; with events.subscribe_all the counts refresh within 250 ms of a lifecycle event (HUB-17); a row entering Needs you flashes 240 ms, one entering Failed 400 ms (never on the first overview or with reduced motion); screen-reader mode is the linear output (term.Probe: --linear, SXH_TUI_SCREEN_READER or tui.json screenReader), which draws no footer or hub, so the routing hints are hidden there",
+    "notes": "Terminal notifications follow TERM-16. Timings from Claude Code 2.1.335 (docs/cc-parity/research/agents-panel-live.md §7).",
     "status": "done",
     "tests": "internal/tui/app: TestTUI5HubCommandAndCounts; internal/tui/app: TestTUI5FooterDone, TestTUI5HubLiveFeed; internal/tui/hub: TestHubRowFlash; internal/tui/term: TestProbeLinearReasons"
   },
@@ -1250,6 +1250,12 @@
     "notes": "TUI (TUI-5): done.",
     "status": "done",
     "tests": "internal/agents/overview_test.go:TestBuildOverviewAggregatesTrees; internal/tui/app: TestTUI5HubClosedGates, TestTUI5HubDispatch"
+  },
+  "HUB-21": {
+    "impl": "internal/tui/statusline/notices.go: Notices, Claude Code's notification store (one shown, queue by priority, 8 s HRo default or own timeout, immediate preempts, same key dropped or folded, invalidates, pinned, long notices give way; pure At/Deadline for views); internal/tui/hub: the hint line is a Notices queue (key feedback immediate, app results via Toast queued high and ending progress, x-again arm 2 s, Ctrl-C 800 ms, progress until its result, dispatch failures fold, typing clears), NextFrame wakes at the notice's end",
+    "notes": "Owner report 2026-12-03: hub notices never disappeared. Main-view toasts keep per-site durations (agents-panel-live.md §7.2).",
+    "status": "done",
+    "tests": "internal/tui/statusline: TestNoticeExpires, TestNoticeQueue, TestNoticeImmediatePreempts, TestNoticeKeyFold, TestNoticeInvalidatesRemoveKeysLong; internal/tui/hub: TestHubNoticeExpires, TestHubArmNoticeFollowsTheArm, TestHubNoticeQueueAndFold; tests/tui: TestHubNoticeLeaves"
   },
   "KEY-01": {
     "impl": "internal/tui/keymap/defaults.go (defaultBindings, defaultHints): enter submit; ctrl+j/alt+enter/shift+enter newline; fixed composer editing keys; ctrl+p/ctrl+n and up/down history; esc and ctrl+c interrupt; ctrl+c/ctrl+d twice quit; shift+tab app:cycleMode; ctrl+o app:toggleTranscript; ctrl+t app:toggleTodos; ctrl+s composer:stash; ctrl+r history:search; ? app:shortcuts; ! shell mode hint; esc esc clear hint | internal/tui/app/keys.go (handleKey, tryAction, ctrlC, ctrlD, escape: Esc stack and Esc Esc clear); internal/tui/app/cmd_footer.go (footerIntercept: Down on an empty composer focuses the footer pill)",
