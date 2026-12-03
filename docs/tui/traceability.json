@@ -73,13 +73,13 @@
   },
   "AGENT-07": {
     "impl": "agent.cancel {session_id} (controller on the child or an ancestor), recorded as a human stop; TUI (TUI-5): panel keys ↑/↓, Enter (child view), x (agent.cancel), Esc; Ctrl+X Ctrl+K twice stops the turn and every agent; /stop-agents",
-    "notes": "Daemon: stop one child; stop-all is a client loop over agent.cancel; dismiss is client-side. Gap: no 'foreground' (f) operation. TUI (TUI-5): Gaps: `f` foreground (no daemon operation); the dirty-worktree confirmation (no isolation, AGENT-15); dismissing a finished row. `/stop` stays core's interrupt alias, so stopping all agents is `/stop-agents`.",
+    "notes": "Daemon: stop one child; stop-all is a client loop over agent.cancel; dismiss is client-side. Gap: no 'foreground' (f) operation. TUI (TUI-5): Gaps: `f` foreground (no daemon operation); the dirty-worktree confirmation (no isolation, AGENT-15); dismissing a finished row. `/stop` stays core's interrupt alias, so stopping all agents is `/stop-agents`. Live CC run 2026-12-03 (research/agents-panel-live.md): focus stays in the panel after Enter, `main` is a selectable row, ↑ from `main` leaves the panel, the hint follows the selection; not yet in sxh.",
     "status": "partial",
     "tests": "internal/agents/subagents_l3_test.go:TestAgentCancelIsHumanStop, internal/agents/messaging_l3_test.go:TestAgentAndMessagingAuthorization; internal/tui/app: TestTUI5AgentPanelSelectAndStop, TestTUI5StopAllAgents, TestTUI5FooterPillsAndFocus"
   },
   "AGENT-08": {
     "impl": "a child is an ordinary session: turn.submit on it is user input (inherited controller role); a finished child runs a new turn, reported to the parent as run n+1 (subagent.started {source}); TUI (TUI-5): child view: the child's transcript with `› Viewing <type> · <description> · subagent of <parent> · esc to return`, rule title, placeholder `Message @<type>…`; typing is turn.submit to the child; /back and Esc on an empty composer return with the parent's draft",
-    "notes": "Daemon side done; child view and /back etc. TUI (TUI-5): Gap: /btw from a child's view is not wired (side query is BE-B/TUI-4). Remaining: route /btw to the viewed child.",
+    "notes": "Daemon side done; child view and /back etc. TUI (TUI-5): Gap: /btw from a child's view is not wired (side query is BE-B/TUI-4). Remaining: route /btw to the viewed child. Gap (owner report and live CC run 2026-12-03): sxh shows no panel in a child view (it lists children of the viewed session); CC keeps `◯ main` and the siblings with the viewed child bold, so the user can return or move between agents.",
     "status": "partial",
     "tests": "internal/agents/messaging_l3_test.go:TestAgentAndMessagingAuthorization, internal/agents/subagents_l3_test.go:TestAgentCancelIsHumanStop; internal/tui/app: TestTUI5ChildViewInputAndReturn, TestTUI5GoldenChildView, TestLiveTUI5Subagents"
   },
