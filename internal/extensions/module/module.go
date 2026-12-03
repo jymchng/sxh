@@ -22,10 +22,12 @@ import (
 
 	"github.com/sxh-io/sxh/internal/application"
 	"github.com/sxh-io/sxh/internal/config"
+	"github.com/sxh-io/sxh/internal/domain/session"
 	"github.com/sxh-io/sxh/internal/extensions"
 	"github.com/sxh-io/sxh/internal/extensions/store"
 	"github.com/sxh-io/sxh/internal/hooks"
 	"github.com/sxh-io/sxh/internal/mcp"
+	"github.com/sxh-io/sxh/internal/outputstyles"
 	"github.com/sxh-io/sxh/internal/plugins"
 	"github.com/sxh-io/sxh/internal/settings"
 	"github.com/sxh-io/sxh/internal/version"
@@ -140,6 +142,7 @@ func (m *Module) Init(s *application.Services) error {
 	s.AddHooks(m.loopHooks())
 	s.RegisterTurnStartHook(m.onTurnStart)
 	s.RegisterToolProvider(m.toolProvider)
+	s.RegisterOutputStyleProvider(m.pluginOutputStyles)
 	s.OnEvent("permission.requested", m.onPermissionRequested)
 	return nil
 }
@@ -549,4 +552,26 @@ func (m *Module) firstSeen(id string) bool {
 		m.seenOrder = m.seenOrder[1:]
 	}
 	return true
+}
+
+// pluginOutputStyles lists the output-style files of the plugins
+// enabled for a session's workspace ("<plugin>:<name>" styles, EXT-12).
+func (m *Module) pluginOutputStyles(ctx context.Context, sess *session.Session) []outputstyles.PluginFile {
+	if sess == nil {
+		return nil
+	}
+	snap := m.viewFor(ctx, "", sess.WorkspacePath, sess.Config, false)
+	if snap.off {
+		return nil
+	}
+	var out []outputstyles.PluginFile
+	for _, e := range snap.plugins {
+		if e.status != "enabled" {
+			continue
+		}
+		for _, c := range e.p.OutputStyles {
+			out = append(out, outputstyles.PluginFile{Plugin: e.p.Name, Path: c.Path})
+		}
+	}
+	return out
 }

@@ -309,18 +309,20 @@ func TestDaemonOutputStyle(t *testing.T) {
 	if f.topID() != "output-style" {
 		t.Fatalf("top %q toast %q", f.topID(), f.toastText())
 	}
-	f.mustContain("Built-in styles", "✔ default", "explanatory", "learning", "User styles", "Brief", "Short answers only")
-	f.key("down") // explanatory
+	f.mustContain("Built-in styles", "✔ default", "Proactive", "Concise", "Explanatory", "Learning", "User styles", "Brief", "Short answers only")
+	f.key("down") // Proactive
+	f.key("down") // Concise
+	f.key("down") // Explanatory
 	f.key("enter")
-	if f.topID() != "" || f.toastText() != "Set output style to explanatory · applies from the next turn" {
+	if f.topID() != "" || f.toastText() != "Set output style to Explanatory · applies from the next turn" {
 		t.Fatalf("top %q toast %q", f.topID(), f.toastText())
 	}
-	if got := current(); got != "explanatory" {
+	if got := current(); got != "Explanatory" {
 		t.Fatalf("daemon's current style %q", got)
 	}
 	f.pump()
 	f.command("/output-style")
-	f.mustContain("❯ ✔ explanatory")
+	f.mustContain("❯ ✔ Explanatory")
 	f.key("esc")
 
 	// With an argument, in any spelling the daemon accepts.

@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"sync"
 
+	"github.com/sxh-io/sxh/internal/domain/session"
+	"github.com/sxh-io/sxh/internal/outputstyles"
 	"github.com/sxh-io/sxh/internal/runtime/agent"
 	"github.com/sxh-io/sxh/internal/tools/builtin"
 )
@@ -26,6 +28,32 @@ type extensions struct {
 	shellRunner   builtin.ShellRunner
 	shellEnv      []ShellEnvProvider    // shell.go
 	runners       map[string]TurnRunner // turn kind -> runner (turnkinds.go)
+	styleProvs    []OutputStyleProvider
+}
+
+// OutputStyleProvider lists the output-style files that plugins enabled
+// for a session's workspace provide (EXT-12, EXT-13).
+type OutputStyleProvider func(ctx context.Context, sess *session.Session) []outputstyles.PluginFile
+
+// RegisterOutputStyleProvider adds a source of plugin output styles.
+func (s *Services) RegisterOutputStyleProvider(p OutputStyleProvider) {
+	if p == nil {
+		return
+	}
+	s.ext.mu.Lock()
+	defer s.ext.mu.Unlock()
+	s.ext.styleProvs = append(s.ext.styleProvs, p)
+}
+
+func (s *Services) pluginOutputStyles(ctx context.Context, sess *session.Session) []outputstyles.PluginFile {
+	s.ext.mu.RLock()
+	provs := append([]OutputStyleProvider(nil), s.ext.styleProvs...)
+	s.ext.mu.RUnlock()
+	var out []outputstyles.PluginFile
+	for _, p := range provs {
+		out = append(out, p(ctx, sess)...)
+	}
+	return out
 }
 
 // SetShellRunner installs the runner execute_shell uses for every

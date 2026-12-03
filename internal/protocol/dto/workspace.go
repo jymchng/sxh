@@ -254,6 +254,11 @@ type OutputStyle struct {
 	Description string `json:"description"`
 	Source      string `json:"source"`
 	Path        string `json:"path,omitempty"`
+	// Plugin is the providing plugin (source "plugin").
+	Plugin string `json:"plugin,omitempty"`
+	// KeepCodingInstructions: the style keeps the coding-agent identity
+	// of the system prompt (frontmatter keep-coding-instructions).
+	KeepCodingInstructions bool `json:"keep_coding_instructions"`
 }
 
 // OutputStyleProblem is a style file that was skipped.
@@ -277,7 +282,10 @@ func FromOutputStyles(styles []outputstyles.Style, problems []outputstyles.Probl
 		Problems: make([]OutputStyleProblem, 0, len(problems)),
 	}
 	for _, s := range styles {
-		out.Styles = append(out.Styles, OutputStyle{Name: s.Name, Description: s.Description, Source: s.Source, Path: s.Path})
+		out.Styles = append(out.Styles, OutputStyle{
+			Name: s.Name, Description: s.Description, Source: s.Source, Path: s.Path,
+			Plugin: s.Plugin, KeepCodingInstructions: s.KeepCodingInstructions,
+		})
 	}
 	for _, p := range problems {
 		out.Problems = append(out.Problems, OutputStyleProblem(p))

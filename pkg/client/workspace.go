@@ -342,6 +342,10 @@ type OutputStyle struct {
 	Description string `json:"description"`
 	Source      string `json:"source"`
 	Path        string `json:"path,omitempty"`
+	// Plugin is the providing plugin (source "plugin").
+	Plugin string `json:"plugin,omitempty"`
+	// KeepCodingInstructions: the style keeps the coding-agent identity.
+	KeepCodingInstructions bool `json:"keep_coding_instructions"`
 }
 
 // OutputStyleProblem is a style file that was skipped.
