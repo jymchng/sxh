@@ -61,7 +61,7 @@ jobs:
           cp LICENSE README.md "dist/$OUT/"
           tar -C dist -czf "dist/$OUT.tar.gz" "$OUT"
           (cd dist && sha256sum "$OUT.tar.gz" > "$OUT.tar.gz.sha256")
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: dist-${{ matrix.goos }}-${{ matrix.goarch }}
           path: |

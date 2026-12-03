@@ -47,7 +47,7 @@ jobs:
           SXH_LIVE_OPENAI: "1"
         run: |
           go test -count=1 -timeout 1200s -run Live ./internal/providers/... ./pkg/... ./tests/...
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always() && steps.cfg.outputs.enabled == 'true'
         with:
           name: live-tui-captures
