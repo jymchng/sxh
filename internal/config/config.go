@@ -321,6 +321,9 @@ func applyProviderEnv(c *Config) {
 	if v, ok := os.LookupEnv("SXH_PROVIDER_API_KEY_ENV"); ok && v != "" {
 		p.APIKeyEnv = v
 	}
+	if v, ok := os.LookupEnv(CustomHeadersEnvOverride); ok && v != "" {
+		p.CustomHeadersEnv = CustomHeadersEnvOverride
+	}
 	c.Providers.Registry[name] = p
 }
 

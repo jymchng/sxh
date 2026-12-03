@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased — custom provider headers
+
+### Added
+- Providers accept custom request headers: `headers` (literal values),
+  `header_env` (header name to an environment variable) and
+  `custom_headers_env` (a variable of `Name: Value` lines, Claude Code's
+  `ANTHROPIC_CUSTOM_HEADERS` format), plus `SXH_PROVIDER_CUSTOM_HEADERS`
+  for the default provider. A configured `Authorization` (or, for
+  anthropic, `x-api-key`) header replaces the key header, and
+  `api_key_env` is then optional. See `docs/configuration.md`.
+
 ## Unreleased — runtime directory for the socket (RUNDIR-1)
 
 ### Changed
