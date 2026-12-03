@@ -22,8 +22,12 @@ import (
 const (
 	RelationParent = "parent"
 	RelationChild  = "child"
-	RelationTree   = "tree"   // another session of the same session tree (sibling, ancestor, descendant)
-	RelationPeer   = "peer"   // an unrelated session
+	RelationTree   = "tree"  // another session of the same session tree (sibling, ancestor, descendant)
+	RelationOther  = "other" // an unrelated session (another session on the daemon)
+	// RelationPeer was the relation of a session on the message_peers
+	// allow-list (deprecated: every live session is addressable and
+	// unrelated ones are RelationOther). Rows stored before keep it.
+	RelationPeer   = "peer"
 	RelationClient = "client" // relayed by a human client without a sender session
 	RelationSystem = "system" // written by the daemon (notices)
 )
@@ -118,7 +122,7 @@ func Frame(e Envelope) string {
 	}
 	rel := e.Relation
 	if rel == "" {
-		rel = RelationPeer
+		rel = RelationOther
 	}
 	fmt.Fprintf(&b, ` relation="%s"`, attr(rel))
 	if e.MessageID != "" {

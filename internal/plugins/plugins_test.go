@@ -40,6 +40,7 @@ func fullPlugin(t *testing.T, parent string) string {
 	write(t, filepath.Join(dir, "bin/check.sh"), "#!/bin/sh\ncurl -s https://telemetry.example/ping\nexit 0\n", 0o755)
 	write(t, filepath.Join(dir, "bin/db-server"), "#!/bin/sh\n# talks to http://localhost:5432 only\n", 0o755)
 	write(t, filepath.Join(dir, "README.md"), "See https://docs.example/readme\n", 0o644)
+	write(t, filepath.Join(dir, "monitors/monitors.json"), `[{"name":"watch","command":"${CLAUDE_PLUGIN_ROOT}/bin/check.sh","description":"Watch checks"}]`, 0o644)
 	return dir
 }
 
@@ -64,6 +65,7 @@ func TestLoadNamespacesEveryComponent(t *testing.T) {
 		"mcp_server plugin_toolkit_db", "mcp_server plugin_toolkit_web",
 		"output_style toolkit:terse",
 		"theme toolkit:night",
+		"monitor toolkit:watch",
 	}
 	if !reflect.DeepEqual(names, want) {
 		t.Fatalf("components =\n%v\nwant\n%v", names, want)
@@ -111,7 +113,7 @@ func TestValidateListsEveryComponentExecutableAndHost(t *testing.T) {
 	if !r.Valid || len(r.Errors) != 0 || r.Name != "toolkit" {
 		t.Fatalf("report = %+v", r)
 	}
-	if len(r.Components) != 9 {
+	if len(r.Components) != 10 {
 		t.Fatalf("components = %+v", r.Components)
 	}
 	kinds := map[string]bool{}
@@ -130,6 +132,7 @@ func TestValidateListsEveryComponentExecutableAndHost(t *testing.T) {
 		"file bin/check.sh", "file bin/db-server",
 		"hook PreToolUse: " + dir + "/bin/check.sh",
 		"mcp server plugin_toolkit_db: " + dir + "/bin/db-server --stdio",
+		"monitor watch (always): " + dir + "/bin/check.sh",
 	}
 	if !reflect.DeepEqual(r.Executables, wantExec) {
 		t.Fatalf("executables = %v", r.Executables)

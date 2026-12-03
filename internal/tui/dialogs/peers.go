@@ -24,6 +24,7 @@ type Peer struct {
 	SessionID      string    `json:"session_id"`
 	Name           string    `json:"name"`
 	Addr           string    `json:"handle"` // the daemon's messaging handle (MSG-09)
+	Ref            string    `json:"ref"`    // short ref when the handle collides
 	Workspace      string    `json:"workspace"`
 	Relation       string    `json:"relation"`
 	Kind           string    `json:"kind"`
@@ -33,8 +34,12 @@ type Peer struct {
 }
 
 // Handle is how /msg addresses the peer: its daemon handle, else its
-// name, else its id.
+// name, else its id. A handle shared with another session (Ref set) is
+// not an address: the id is used.
 func (p Peer) Handle() string {
+	if p.Ref != "" {
+		return p.SessionID
+	}
 	if p.Addr != "" {
 		return p.Addr
 	}
@@ -121,7 +126,7 @@ func (d *Peers) groups() []peerGroup {
 		}
 	}
 	if len(other) > 0 {
-		gs = append(gs, peerGroup{"Allowed sessions", other})
+		gs = append(gs, peerGroup{"Other sessions", other})
 	}
 	return gs
 }
@@ -174,13 +179,17 @@ func (d *Peers) View(env Env, w, h int) []string {
 			if i == d.sel {
 				marker = th.Render(theme.Suggestion, g.Prompt) + " "
 			}
-			meta := []string{orBlank(p.Relation, "peer"), orBlank(strings.ToLower(p.Status), "idle")}
+			meta := []string{orBlank(p.Relation, "other"), orBlank(strings.ToLower(p.Status), "idle")}
 			if p.QueuedMessages > 0 {
 				meta = append(meta, itoa(p.QueuedMessages)+" queued")
 			}
 			right := strings.Join(meta, " · ")
 			avail := max(w-6-term.Width(right)-3, 8)
-			name := term.PadRight(term.TruncateWith(term.Sanitize("@"+p.Handle(), term.Inline), avail, g.Ellipsis), avail)
+			label := "@" + p.Handle()
+			if p.Ref != "" && p.Addr != "" {
+				label = "@" + p.Addr + " [" + p.Ref + "]"
+			}
+			name := term.PadRight(term.TruncateWith(term.Sanitize(label, term.Inline), avail, g.Ellipsis), avail)
 			body = append(body, "  "+marker+name+"   "+th.Render(theme.Subtle, right))
 			i++
 		}

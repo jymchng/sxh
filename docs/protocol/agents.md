@@ -189,6 +189,7 @@ child).
 |---|---|---|---|
 | `session.tree` | `{session_id}` | `{root: Node}` | observer |
 | `agent.cancel` | `{session_id}` (the child) | `{session_id, cancelled: bool, status}` | controller on the child **or** on an ancestor |
+| `agent.background` | `{session_id}` (the child) | `{session_id, backgrounded: bool, status}` | controller on the child **or** on an ancestor |
 | `agent.definitions.list` | `{session_id}` | `{definitions[], shadowed[], diagnostics[], workspace_trusted, project_skipped}` | observer |
 | `session.overview` | `{workspace_path?, include_archived?}` | `{sessions: OverviewEntry[], generated_at}` | observer |
 | `events.subscribe_all` | `{kinds?: string[], buffer?: int}` | `{subscription_id, kinds[]}` | any connection, streaming transports |

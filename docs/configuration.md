@@ -260,6 +260,18 @@ Programs that build a configuration with `config.Default()` or
 | `tools.shell_env_allow` | — | `[]` |
 | `tools.max_output_bytes` | `SXH_MAX_OUTPUT_BYTES` | `1MiB` |
 
+## processes and monitors
+
+Background processes and monitors (all keys and their meaning:
+[protocol/processes.md](protocol/processes.md#configuration)). Keys
+added for background-task parity:
+
+| Key | Default | Meaning |
+|---|---|---|
+| `processes.idle_reap_after` | `0s` (off) | Stop a background process that wrote no output for this long. Off by default: sxh never stops a background process on its own. Monitored processes are exempt. A reap is logged at INFO, recorded in the process detail (`reaped: idle for <d> …`) and held as a notice for the agent's next user turn. |
+| `processes.log_cap_bytes` | `8388608` (8 MiB) | Per-process log cap; older output is dropped and the record says `log_truncated`. |
+| `monitors.ws_allow_private` | `false` | Let `monitor` `ws` sources connect to private, loopback and link-local addresses (refused by default). |
+
 ## sandbox
 
 ```json

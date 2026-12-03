@@ -14,7 +14,7 @@ import (
 // Monitors (docs/protocol/processes.md).
 func init() {
 	RegisterRoutes("monitor", monitorRoutes)
-	RegisterFeatures("monitors", "monitor_filters")
+	RegisterFeatures("monitors", "monitor_filters", "monitor_ws")
 }
 
 // SessionFromMonitor resolves the session owning params.monitor_id.
