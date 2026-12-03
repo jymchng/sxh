@@ -568,10 +568,10 @@
     "tests": "TestExportToFile, TestGoldenExportMenu, TestExportMenuClipboardAndFile, TestExportError | internal/history (L3, daemontest over the Unix socket): TestL3ObserverDenied (export as observer); internal/history: TestExportFormats"
   },
   "CMD-21": {
-    "impl": "internal/tui (TUI-4): app/cmd_export.go /copy [N]; term.Copy (OSC 52, wl-copy/xclip/pbcopy, tmux load-buffer only inside tmux)",
-    "notes": "last or Nth-latest reply, code block picker. Gap: no setting to skip the picker; remaining: a tui.json key",
-    "status": "partial",
-    "tests": "TestCopyLastAndNthReply, TestCopyCodeBlockPicker, TestGoldenCopyPicker, internal/tui/term TestOSC52, TestCopyNativeNoTools"
+    "impl": "internal/tui (TUI-4): app/cmd_export.go /copy [N] (picker Full response · Code block N · Always copy the full response; copyFullResponse in tui.json skips it); app/cmd_config.go (`Skip the /copy picker`, /config copyFullResponse=on|off); term.Copy (OSC 52, wl-copy/xclip/pbcopy, tmux load-buffer only inside tmux)",
+    "notes": "done. Setting name and label as in CC 2.1.335 (copyFullResponse, \"Skip the /copy picker\").",
+    "status": "done",
+    "tests": "TestCopyLastAndNthReply, TestCopyCodeBlockPicker, TestCopySkipPickerSetting, TestGoldenCopyPicker, TestGoldenConfig, internal/tui/term TestOSC52, TestCopyNativeNoTools"
   },
   "CMD-22": {
     "impl": "workspace.git_diff (internal/workspace/git_status.go) | internal/tui (TUI-4): app/cmd_diff.go, dialogs/diffview",
