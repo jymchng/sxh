@@ -1042,10 +1042,10 @@
     "tests": "TestReloadPluginsReportsReturnedCounts, TestPluginDialogReloadsOnEvent | internal/extensions/module/TestPlugins, TestSkillTool"
   },
   "EXT-18": {
-    "impl": "internal/extensions/module/ops.go (plugin.validate)",
-    "notes": "RPC plugin.validate lists components, executables and undeclared hosts. No `sxh plugin validate` CLI subcommand: cmd/sxh/tui.go is a central switch, so it is not an isolated file; the CLI owner can add one case calling the SDK PluginValidate.",
-    "status": "partial",
-    "tests": "internal/extensions/module/TestPlugins"
+    "impl": "internal/cli/plugin.go (sxh plugin validate); internal/plugins/validate.go; internal/extensions/module/ops.go (plugin.validate)",
+    "notes": "`sxh plugin validate [--json] <dir|plugin.json>` runs without a daemon and prints CC's layout: 'Validating plugin manifest: <path>', errors/warnings, 'Provides:' (every component), 'Runs (with your user's rights):', 'Hosts:' with '(declared)' and 'Hosts not declared:', then '✔ Validation passed [with warnings]' (exit 0) or '✘ Validation failed' (exit 1); --json prints the plugin.validate report. RPC plugin.validate gives the same report.",
+    "status": "done",
+    "tests": "internal/cli/TestPluginValidateCLI | internal/extensions/module/TestPlugins"
   },
   "EXT-20": {
     "impl": "",

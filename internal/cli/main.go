@@ -21,7 +21,7 @@ import (
 
 // Commands are the subcommand names, in usage order. cmd/sxh runs the
 // CLI when its first argument is one of them.
-var Commands = []string{"daemon", "session", "turn", "events", "worker", "permission", "config", "version"}
+var Commands = []string{"daemon", "session", "turn", "events", "worker", "permission", "config", "plugin", "version"}
 
 // IsCommand reports whether name is a subcommand.
 func IsCommand(name string) bool {
@@ -49,6 +49,8 @@ func Run(args []string) int {
 	case "config":
 		configCmd(args)
 		return 0
+	case "plugin":
+		return pluginCmd(args, os.Stdout, os.Stderr)
 	}
 	if len(args) == 0 {
 		args = []string{""} // the subcommand prints its usage
@@ -420,5 +422,6 @@ const Usage = `Commands:
   sxh worker list
   sxh permission list|approve|deny
   sxh config validate [--config FILE]
+  sxh plugin validate [--json] <path>
   sxh version
 `

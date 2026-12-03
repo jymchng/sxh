@@ -14,8 +14,8 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | P0 | 51 | 29 | 0 | 0 | 0 | 80 |
 | P1 | 103 | 71 | 2 | 5 | 0 | 181 |
 | P2 | 40 | 41 | 12 | 10 | 0 | 103 |
-| P3 | 8 | 11 | 20 | 14 | 21 | 74 |
-| all | 202 | 152 | 34 | 29 | 21 | 438 |
+| P3 | 9 | 10 | 20 | 14 | 21 | 74 |
+| all | 203 | 151 | 34 | 29 | 21 | 438 |
 
 ## 1.1 ARCH — cross-cutting rules
 
@@ -480,7 +480,7 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | EXT-15 | P3 | daemon | Plugin install scopes user/project/local and marketplace files; add, remove, update and uninstall are atomic … | gap |  |  | No plugin install, update or marketplace: installing code from the network is a supply-chain risk and needs a trust design (signing, pinning, update review). Users copy plugins into the plugins direc… |
 | EXT-16 | P2 | both | `/plugin` manager: tabs (Discover, Installed by scope, Marketplaces, Errors), a detail listing **every** comp… | partial | internal/extensions/module/ops.go (plugin.list/enable/disable) \| internal/tui (TUI-4): app/cmd_plugin.go, dialogs/plugins | TestGoldenPluginList, TestGoldenPluginDetail, TestPluginListByScopeAndDetailListsEveryComponent, TestPluginDisable, TestPluginValidateListsComponentsAndProblems, TestPluginEmptyListExplained \| internal/extensions/module/TestPlugins | installed plugins by scope, every component in the detail, enable/disable/validate; a managed policy and blocked plugins are shown. Remaining gap: no Discover and Marketplaces tabs and no Update / Un… |
 | EXT-17 | P3 | both | `/reload-plugins` applies changes without restart and reports `Reloaded: N plugin · N skills · N agents · N h… | partial | internal/extensions/module/ops.go (extensions.reload) \| internal/tui (TUI-4): app/cmd_plugin.go /reload-plugins | TestReloadPluginsReportsReturnedCounts, TestPluginDialogReloadsOnEvent \| internal/extensions/module/TestPlugins, TestSkillTool | 'Reloaded: …' from the counts extensions.reload returns \| daemon: extensions.reload applies changes without restart and returns counts (plugins, skills, agents, hooks, MCP servers, output styles, the… |
-| EXT-18 | P3 | CLI | `sxh plugin validate <path>` lists provided components and undeclared network hosts. | partial | internal/extensions/module/ops.go (plugin.validate) | internal/extensions/module/TestPlugins | RPC plugin.validate lists components, executables and undeclared hosts. No `sxh plugin validate` CLI subcommand: cmd/sxh/tui.go is a central switch, so it is not an isolated file; the CLI owner can a… |
+| EXT-18 | P3 | CLI | `sxh plugin validate <path>` lists provided components and undeclared network hosts. | done | internal/cli/plugin.go (sxh plugin validate); internal/plugins/validate.go; internal/extensions/module/ops.go (plugin.validate) | internal/cli/TestPluginValidateCLI \| internal/extensions/module/TestPlugins | `sxh plugin validate [--json] <dir\|plugin.json>` runs without a daemon and prints CC's layout: 'Validating plugin manifest: <path>', errors/warnings, 'Provides:' (every component), 'Runs (with your u… |
 | EXT-19 | P3 | CLI | `--plugin-dir <dir>` loads a plugin for one session without installing it. | planned |  |  |  |
 | EXT-20 | P3 | TUI | UI mods (bands above the prompt, panes, toasts from plugin code). | gap |  |  | Reason: deferred until sxh has a sandboxed extension API (requirement adaptation). Impact: no plugin UI mods. Remaining: design the sandboxed API |
 | EXT-21 | P3 | both | IDE integration (selection context, diagnostics, diff in the IDE). | n.a. |  |  | An IDE is another protocol client; no /ide in the TUI |

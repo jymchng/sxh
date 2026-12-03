@@ -379,6 +379,18 @@ every component of every kind, everything that would execute with your
 user's rights (hook commands, stdio MCP servers, executable files) and every
 network host, with the undeclared ones flagged.
 
+The same report is available without a daemon from the command line:
+
+```
+sxh plugin validate [--json] <plugin directory | path to plugin.json>
+```
+
+It prints `Provides:` (every component, as `<manifest key>: <name>`),
+`Runs (with your user's rights):`, `Hosts:` with `Hosts not declared:`, the
+errors and warnings, and `✔ Validation passed` (exit 0, also "with
+warnings") or `✘ Validation failed` (exit 1). `--json` prints the
+`plugin.validate` report.
+
 - Enabling records the digest of the plugin's files. If any file changes,
   the plugin stops loading (`status: "changed"`) until it is enabled again.
 - A plugin never changes permission rules; its tools go through the same
