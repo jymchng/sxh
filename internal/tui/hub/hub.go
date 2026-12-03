@@ -197,12 +197,12 @@ type Options struct {
 	// Prefs are the stored hub choices (pins, order, grouping, seen).
 	Prefs Prefs
 	// Effort and Mode are the session defaults shown on the defaults line
-	// ("" when sxhd decides).
+	// ("" when the daemon decides).
 	Effort, Mode string
-	// CanShell: sxhd runs user shell commands (session.shell), so "!"
+	// CanShell: the daemon runs user shell commands (session.shell), so "!"
 	// starts a shell job.
 	CanShell bool
-	// CanWorktree: sxhd creates worktree sessions (/isolate worktree).
+	// CanWorktree: the daemon creates worktree sessions (/isolate worktree).
 	CanWorktree bool
 }
 
@@ -327,7 +327,7 @@ type Hub struct {
 	comment bool
 	armed   int
 	qPick   int
-	grants  bool // sxhd offers grant scopes (permission_grants)
+	grants  bool // the daemon offers grant scopes (permission_grants)
 
 	starting map[string]time.Time // dispatched sessions not yet in an overview
 }
@@ -346,7 +346,7 @@ func New(o Options) *Hub {
 			if h.o.CanShell {
 				return ""
 			}
-			return "! shell jobs need sxh-daemon support (user_shell)"
+			return "! shell jobs need daemon support (user_shell)"
 		},
 	})
 	return h
@@ -403,7 +403,7 @@ func (h *Hub) workspaces() []string {
 }
 
 // syncMentions fills the "@" menu of the dispatch input: agents
-// (`@agent-<name>`, read by sxhd's mention handling) and workspaces (the
+// (`@agent-<name>`, read by the daemon's mention handling) and workspaces (the
 // session starts there).
 func (h *Hub) syncMentions() {
 	q, ok := h.in.MentionQuery()
@@ -1316,7 +1316,7 @@ func (h *Hub) hubCommand(name, args, typed string) tea.Cmd {
 		switch strings.ToLower(arg) {
 		case "worktree", "ask":
 			if !h.o.CanWorktree {
-				h.hint = "worktree sessions need sxh-daemon support (session.create_worktree)"
+				h.hint = "worktree sessions need daemon support (session.create_worktree)"
 				return nil
 			}
 			h.def.Isolate = strings.ToLower(arg)
@@ -1601,7 +1601,7 @@ func (h *Hub) sendReply(withApprove bool) tea.Cmd {
 		cmd = strings.TrimSpace(cmd)
 		switch {
 		case !h.o.CanShell:
-			h.result = "! commands need sxh-daemon support (user_shell)"
+			h.result = "! commands need daemon support (user_shell)"
 			return nil
 		case !h.o.CanSubmit:
 			h.result = "running a command needs a controller role"
@@ -2550,7 +2550,7 @@ func (h *Hub) rowView(env dialogs.Env, r listRow, w int, now time.Time, animate 
 	return line
 }
 
-// others counts the other clients attached to a session: sxhd counts
+// others counts the other clients attached to a session: the daemon counts
 // this client too while it is attached to the session it came from.
 func (h *Hub) others(e *Entry) int {
 	n := e.AttachedClients
@@ -3273,7 +3273,7 @@ func (h *Hub) formView(env dialogs.Env, w, room int) ([]string, int, int) {
 		out = append(out, term.Truncate(head+val, w))
 	}
 	if !h.o.CanWorktree {
-		out = append(out, "", "  "+th.Render(theme.Subtle, "worktree isolation needs sxh-daemon support (session.create_worktree)"))
+		out = append(out, "", "  "+th.Render(theme.Subtle, "worktree isolation needs daemon support (session.create_worktree)"))
 	}
 	if len(out) > room {
 		out = out[:room]

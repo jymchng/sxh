@@ -576,7 +576,7 @@ func TestHubSlashMenu(t *testing.T) {
 	h.in.Clear()
 	typeIn(h, e, "/isolate worktree")
 	kx(h, e, "enter")
-	if h.Defaults().Isolate != "shared" || !strings.Contains(plain(h.View(e, 100, 30)), "worktree sessions need sxh-daemon support") {
+	if h.Defaults().Isolate != "shared" || !strings.Contains(plain(h.View(e, 100, 30)), "worktree sessions need daemon support") {
 		t.Fatalf("isolate without support: %+v", h.Defaults())
 	}
 }

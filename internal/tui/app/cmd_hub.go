@@ -353,7 +353,7 @@ func (m *Model) hubIntent(msg tea.Msg) tea.Cmd {
 	case hub.ArchiveManyIntent:
 		if !m.gate(string(daemonlink.GateArchive)) {
 			if h != nil {
-				h.Toast("archiving needs sxh-daemon support (session.archive)")
+				h.Toast("archiving needs daemon support (session.archive)")
 			}
 			return nil
 		}
