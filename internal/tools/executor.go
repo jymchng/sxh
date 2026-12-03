@@ -44,6 +44,13 @@ type UserWaiter interface {
 	WaitsForUser() bool
 }
 
+// CallTimeouter is optionally implemented by tools whose calls carry
+// their own timeout (execute_shell's timeout parameter). A positive
+// value replaces the executor's timeout for that call.
+type CallTimeouter interface {
+	CallTimeout(input json.RawMessage) time.Duration
+}
+
 // Audit records tool lifecycle facts; wired to the durable event system.
 type Audit func(eventType string, sessionID, turnID, tool string, meta map[string]any)
 
@@ -143,7 +150,13 @@ func (e *Executor) ExecuteCall(ctx context.Context, c Call) (Result, error) {
 		}
 	}
 
-	tctx, cancel := context.WithTimeout(ctx, e.Timeout)
+	timeout := e.Timeout
+	if ct, ok := tool.(CallTimeouter); ok {
+		if d := ct.CallTimeout(c.Input); d > 0 {
+			timeout = d
+		}
+	}
+	tctx, cancel := context.WithTimeout(ctx, timeout)
 	if w, ok := tool.(UserWaiter); ok && w.WaitsForUser() {
 		cancel()
 		tctx, cancel = context.WithCancel(ctx)
@@ -171,7 +184,7 @@ func (e *Executor) ExecuteCall(ctx context.Context, c Call) (Result, error) {
 	res.Duration = time.Since(start)
 	if err != nil {
 		if tctx.Err() != nil && ctx.Err() == nil {
-			res = Result{Output: fmt.Sprintf("tool %s timed out after %s", name, e.Timeout), IsError: true, Duration: res.Duration}
+			res = Result{Output: fmt.Sprintf("tool %s timed out after %s", name, timeout), IsError: true, Duration: res.Duration}
 		} else if ctx.Err() != nil {
 			return res, ctx.Err()
 		} else {

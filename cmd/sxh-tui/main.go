@@ -20,7 +20,6 @@ import (
 	"github.com/charmbracelet/colorprofile"
 	"github.com/mattn/go-isatty"
 
-	"github.com/sxh-io/sxh/internal/tui/anim"
 	"github.com/sxh-io/sxh/internal/tui/app"
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
 	"github.com/sxh-io/sxh/internal/tui/keymap"
@@ -69,6 +68,7 @@ type options struct {
 	config       string
 	noAutostart  bool
 	reduced      bool
+	motion       string
 	theme        string
 	linear       bool
 	print        bool
@@ -103,6 +103,7 @@ func parseFlags(args []string, stderr io.Writer) (*options, error) {
 	str(&o.config, "", "config", "sxhd configuration file (also SXH_CONFIG)")
 	fs.BoolVar(&o.noAutostart, "no-autostart", false, "do not start sxhd when it is not running")
 	fs.BoolVar(&o.reduced, "reduced-motion", false, "reduce animation")
+	fs.StringVar(&o.motion, "motion", "", "animation: full|reduced|off (also SXH_TUI_MOTION, tui.json \"motion\")")
 	str(&o.theme, "", "theme", "theme: "+strings.Join(theme.Names(), ", ")+" or a custom theme name")
 	fs.BoolVar(&o.linear, "linear", false, "append-only output (screen readers, logs)")
 	fs.BoolVar(&o.linear, "screen-reader", false, "alias of --linear")
@@ -250,27 +251,26 @@ func run(args []string) int {
 	if themeName == "" {
 		themeName = "dark"
 	}
-	th, terr := theme.Resolve(themeName, filepath.Join(cfgDir, "themes"), tcaps.NoColor)
+	ts := terminalOptions(tc, tcaps, os.Getenv)
+	loadTheme := themeLoader(themeName, filepath.Join(cfgDir, "themes"), tcaps.NoColor,
+		tcaps.Profile == colorprofile.ANSI, ts.highContrast) // 16-colour terminals follow the palette
+	th, terr := loadTheme()
 	if terr != nil {
 		fmt.Fprintln(os.Stderr, "sxh-tui: theme:", terr)
-	}
-	if tcaps.Profile == colorprofile.ANSI && themeName == "dark" {
-		// 16-colour terminals: follow the terminal palette.
-		if t, ok := theme.Builtin("ansi16"); ok {
-			th = t
-		}
+		th, _ = theme.Resolve("dark", "", tcaps.NoColor)
 	}
 	keysPath := filepath.Join(cfgDir, "keybindings.json")
 	keys, diags := keymap.LoadFile(keysPath)
 	for _, d := range diags {
 		fmt.Fprintln(os.Stderr, "sxh-tui: keybindings:", d)
 	}
-	motion := anim.MotionFull
-	if m, ok := anim.ParseMotion(tc.Motion); ok {
-		motion = m
+	motion, merr := resolveMotion(o.motion, o.reduced, os.Getenv, tc.Motion)
+	if merr != nil {
+		fmt.Fprintln(os.Stderr, "sxh-tui:", merr)
 	}
-	if o.reduced {
-		motion = anim.MotionReduced
+	var warnings []string
+	if tcaps.InTmux {
+		warnings = term.TmuxWarnings(term.OSEnv, term.ExecTmux)
 	}
 	if tc.Mouse != nil {
 		tcaps.Mouse = tcaps.Mouse && *tc.Mouse
@@ -312,6 +312,9 @@ func run(args []string) int {
 		Workspace: workspace, Version: version.String(), Socket: socket,
 		PlainVerbs: tc.SpinnerVerbs == "plain", Clock24: tc.Clock == "24h",
 		Title: tc.Title == nil || *tc.Title, Inbox: inbox, Hub: hubStart,
+		TurnNotify: ts.notify, Progress: ts.progress, CopyOnSelect: ts.copyOnSelect, NoSyntax: ts.noSyntax,
+		FocusView: ts.focusView, SaveFocus: saveFocusView(filepath.Join(cfgDir, "tui.json")),
+		ReloadTheme: loadTheme, Warnings: warnings,
 		KeysPath: keysPath, KeyDiagnostics: diags, ConfigPath: filepath.Join(cfgDir, "tui.json"),
 		EditorMode: tc.editorMode(), VimRemaps: tc.VimInsertModeRemaps,
 		Prompt:      strings.Join(o.args, " "),

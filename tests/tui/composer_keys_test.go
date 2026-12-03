@@ -34,7 +34,10 @@ func queueTwo(f *fixture, term *harness.Term) {
 	term.WaitFlat(streamFirstChunk)
 	for _, p := range []string{"queued-alpha", "queued-beta"} {
 		submit(term, p)
-		term.WaitFor(harness.All(queuedRowMark, func(s harness.Screen) bool { return s.Row(p) >= 0 }))
+		// Queued in the daemon, not only sent: the prompt is the row
+		// right above the "Queued" line (a prompt still on its way is
+		// drawn above the queue, a blank row apart).
+		term.WaitFor(func(s harness.Screen) bool { r := s.Row(p); return r >= 0 && s.Row(queuedRowMark) == r+1 })
 	}
 }
 

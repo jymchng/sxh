@@ -3,20 +3,20 @@
 [38;5;179m▀▀▀  ▄▀ ▀▄ ▀  ▀[m
 
 
-[48;5;237m❯ add a mod() function to calc.py next to div(), then run the tests             [m
+[38;5;255;48;5;237m❯ add a mod() function to calc.py next to div(), then run the tests             [m
 
-[38;5;114m●[m [1mRead[m(calc.py)
-  [38;5;246m⎿[m  def add(a, b):
-         return a + b
-     
-     [38;5;246m… +2 lines (ctrl+o to expand)[m
+  [38;5;246mRead 1 file (ctrl+o to expand)[m
 
 [38;5;231m●[m I'll add [38;5;153mmod()[m directly under [38;5;153mdiv()[m with the same zero check.
 
-[38;5;246m❯ also add a docstring[m
+
+
+
+
+[38;5;246;48;5;237m❯ also add a docstring                                                          [m
 [38;5;246m  ⎿  Queued[m
 
-[38;5;179m· Tailing…[m [38;5;246m(12s)[m
+[38;5;210m· [m[38;5;210mTailing…[m [38;5;246m(12s · no response for 12s)[m
 
 [38;5;244m───────────────────────────────────────────────────────────────────── calc-mod ─[m
 [38;5;246m❯[m [38;5;246mPress up to edit queued messages[m

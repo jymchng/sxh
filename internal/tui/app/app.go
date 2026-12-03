@@ -89,6 +89,16 @@ type Options struct {
 	// Notify configures the alert when a request waits for a human
 	// (D14: off by default).
 	Notify NotifyOptions
+
+	// Terminal integration (terminal.go, TUI-6).
+	TurnNotify   term.NotifyChannel           // TERM-16: turn finished while unfocused, off by default (D14)
+	Progress     bool                         // OSC 9;4 while a turn runs (TERM-15)
+	CopyOnSelect bool                         // copy a mouse selection on release (TERM-07)
+	NoSyntax     bool                         // code highlighting off
+	FocusView    bool                         // start in the /focus view (TERM-10)
+	SaveFocus    func(on bool) error          // persists /focus (nil: not persisted)
+	ReloadTheme  func() (*theme.Theme, error) // re-read on focus (nil: no hot reload)
+	Warnings     []string                     // start-up hints (tmux), shown as toasts
 }
 
 // Model is the root tea.Model.
@@ -130,6 +140,10 @@ type Model struct {
 	quiting bool
 	// restream restarts the event stream for another session (/clear).
 	restream func(sessionID string, cursor int64)
+
+	// ti is the terminal integration, mouse and transcript-mode state
+	// (terminal.go, mouse.go, tmode.go).
+	ti termState
 }
 
 // ExitInfo is returned to cmd/sxh-tui after the program ends.
@@ -176,6 +190,7 @@ func New(o Options) *Model {
 	}
 	m.tr.Sync(m.s, ch)
 	m.openPendingApprovals()
+	m.ti.focusView = o.FocusView
 	m.runSetupHooks()
 	if p := strings.TrimSpace(o.Prompt); p != "" && o.Role.CanSubmit() {
 		m.queue = append(m.queue, p)
@@ -228,13 +243,19 @@ func (m *Model) Push(d dialogs.Dialog) tea.Cmd {
 	return m.arm()
 }
 
+// PaintFPS caps content paints (ARCH-10, design §1.4.6): deltas applied
+// within one 33 ms frame reach the terminal in one paint. Key echo is
+// painted on the next frame.
+const PaintFPS = 30
+
 // Run builds the program, starts the event stream and blocks until exit.
+// popts come after the paint cap, so a caller can override it.
 func Run(ctx context.Context, o Options, popts ...tea.ProgramOption) (ExitInfo, error) {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	o.Ctx = ctx
 	m := New(o)
-	p := tea.NewProgram(m, popts...)
+	p := tea.NewProgram(m, append([]tea.ProgramOption{tea.WithFPS(PaintFPS)}, popts...)...)
 	var stop context.CancelFunc
 	m.restream = func(sid string, cursor int64) {
 		if stop != nil {

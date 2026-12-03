@@ -18,9 +18,21 @@ func schema(props string) json.RawMessage {
 
 // ShellConfig configures execute_shell.
 type ShellConfig struct {
-	Timeout        time.Duration
+	// Timeout is the default timeout of one command (2m); MaxTimeout the
+	// longest a call may ask for through its timeout parameter (10m).
+	Timeout    time.Duration
+	MaxTimeout time.Duration
+	// MaxOutputBytes caps the buffered output per stream (1 MiB);
+	// OutputLimit is what the model sees at most (30000 bytes): longer
+	// output goes to a file.
 	MaxOutputBytes int64
+	OutputLimit    int
 	ExtraEnv       []string
+	// Shell overrides the detected shell when no Env is installed.
+	Shell string
+	// Env resolves the user's shell, the session's working directory and
+	// its environment (see ShellEnv). nil runs in the workspace root.
+	Env ShellEnv
 	// Runner runs execute_shell through the daemon's process manager
 	// (promotable foreground runs, run_in_background). nil runs the
 	// command directly and offers no run_in_background.
@@ -29,7 +41,7 @@ type ShellConfig struct {
 
 // DefaultShellConfig matches the documented daemon defaults.
 func DefaultShellConfig() ShellConfig {
-	return ShellConfig{Timeout: 60 * time.Second, MaxOutputBytes: 1 << 20}
+	return ShellConfig{Timeout: 2 * time.Minute, MaxTimeout: 10 * time.Minute, MaxOutputBytes: 1 << 20, OutputLimit: DefaultOutputLimit}
 }
 
 // RegisterAll installs the complete built-in tool set over the workspace.

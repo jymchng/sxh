@@ -1,0 +1,195 @@
+# Protocol: settings
+
+The layered settings files (user, project, local, managed) and what the
+daemon makes of them. The file format, keys, rule syntax and precedence
+are in [../config.md](../config.md); this page is the protocol.
+
+The daemon is authoritative: it reads, merges, validates, applies and
+writes the settings files. Clients never touch them; they call
+`settings.get` and `settings.update`. Client-only preferences (theme,
+keybindings, editor mode) are not settings and stay in the client's own
+files.
+
+## Capability string
+
+`runtime.capabilities.features` contains `settings` when the daemon has
+`settings.get`, `settings.update` and the `settings.changed` event.
+
+## `settings.get`
+
+Role: read (no attachment). Params: `{session_id}` or `{workspace_path}`
+(absolute), or neither for the user and managed scopes only. Giving both
+is `-32602`.
+
+```json
+{
+  "session_id": "ses_…",
+  "workspace_path": "/work/proj",
+  "trusted": true,
+  "precedence": ["managed", "local", "project", "user", "system"],
+  "scopes": [
+    {"scope": "managed", "path": "/etc/sxh/managed-settings.json", "exists": false, "loaded": true, "writable": false, "errors": 0},
+    {"scope": "local", "path": "/work/proj/.sxh/settings.local.json", "exists": true, "loaded": true, "writable": true, "errors": 0},
+    {"scope": "project", "path": "/work/proj/.sxh/settings.json", "exists": true, "loaded": true, "writable": true, "errors": 1},
+    {"scope": "user", "path": "/home/u/.config/sxh/settings.json", "exists": true, "loaded": true, "writable": true, "errors": 0}
+  ],
+  "settings": [
+    {"key": "permissions.allow", "type": "string_list", "status": "applied",
+     "description": "Rules for tool calls that run without asking.",
+     "set": true, "value": ["Bash(make test *)", "Read"],
+     "items": [
+       {"value": "Bash(make test *)", "scope": "local", "file": "/work/proj/.sxh/settings.local.json"},
+       {"value": "Read", "scope": "user", "file": "/home/u/.config/sxh/settings.json"}
+     ],
+     "by_scope": {"local": ["Bash(make test *)"], "user": ["Read"]}},
+    {"key": "permissions.defaultMode", "type": "enum",
+     "enum": ["default", "acceptEdits", "plan", "dontAsk", "bypassPermissions"],
+     "status": "applied", "description": "…", "set": true, "value": "acceptEdits",
+     "scope": "user", "file": "/home/u/.config/sxh/settings.json",
+     "by_scope": {"user": "acceptEdits", "system": "default"}},
+    {"key": "env", "type": "string_map", "status": "applied", "description": "…",
+     "set": true, "value": {"EDITOR": "vim"},
+     "items": [{"name": "EDITOR", "value": "vim", "scope": "user", "file": "…"}],
+     "by_scope": {"user": {"EDITOR": "vim"}}},
+    {"key": "statusLine", "type": "object", "status": "stored",
+     "note": "Read by clients (the TUI status line, CFG-07); the daemon only stores and serves it.",
+     "description": "…", "set": false, "value": null, "by_scope": {}}
+  ],
+  "diagnostics": [
+    {"scope": "project", "file": "/work/proj/.sxh/settings.json", "line": 4, "column": 15,
+     "key": "permissions.allow[1]", "severity": "error",
+     "message": "\"Bash(\" is missing its closing parenthesis (this entry is ignored)"}
+  ],
+  "tool_aliases": {"Bash": ["execute_shell"], "Edit": ["edit_file", "write_file"], "…": []}
+}
+```
+
+- `scopes` lists the scope files, highest precedence first. `loaded` is
+  false for the project and local files of an untrusted workspace
+  (`skipped: "untrusted workspace"` when the file exists). `writable`
+  says whether `settings.update` accepts the scope for this workspace.
+  A scope without a file here (no workspace given) is left out.
+- `settings` has one entry per known key, set or not, in a stable order.
+  `type` is `string`, `bool`, `int`, `enum`, `string_list`, `string_map`
+  or `object`. `status` is `applied` (the daemon uses the value) or
+  `stored` (validated, merged, served and written only; `note` says why).
+- A scalar or object entry carries the `scope` and `file` its value comes
+  from; `scope` is `system` when it comes from the daemon configuration
+  file. Lists and maps carry the origin of each element in `items`
+  (`name` is the entry of a map). `by_scope` is what each scope sets
+  before merging.
+- `diagnostics` are the problems of the loaded files: `severity` `error`
+  (the value is not used; a key keeps its last valid value while the
+  daemon runs) or `warning` (unknown key, or a value not honoured in that
+  scope). `line` and `column` are 1-based and absent for an unreadable
+  file.
+- `env` values may be secrets: on a connection below the controller
+  transport role they are replaced by `"***"` and the entry has
+  `redacted: true`.
+
+Errors: `-32602` relative `workspace_path` or both selectors; `-32001`
+unknown session; `-32005` the daemon runs without the settings module.
+
+## `settings.update`
+
+Role: **approver** on `session_id`, a session of the workspace whose
+settings are written. Every key shapes what sessions may do (permission
+rules, the environment of commands, hooks), so the role is required for
+every key and every scope, the user scope included.
+
+Params:
+
+| Field | |
+|---|---|
+| `session_id` | required; selects the workspace and carries the authorization |
+| `scope` | `user`, `project` or `local` (`managed` is refused) |
+| `key` | a key name (`permissions.allow`, `model`, …) or one entry of a map key (`env.NAME`) |
+| `op` | `set` (default), `unset`, `add`, `remove` |
+| `value` | `set`: the JSON value of the key (a string for `env.NAME`). `add` / `remove` (list keys only): a string or a list of strings. Ignored by `unset`. |
+
+Result:
+
+```json
+{"scope": "local", "path": "/work/proj/.sxh/settings.local.json", "key": "permissions.allow",
+ "changed": true, "created": true, "git_ignore": "added", "settings": { "…": "as settings.get" }}
+```
+
+`changed` is false when the file already had the requested content
+(nothing is written, no event). `created` says the file did not exist.
+`git_ignore` is present when the local file was created: `added` (the
+file was appended to the clone's `info/exclude`), `already_ignored`,
+`not_a_repository` or `failed`. `settings` is the merged view after the
+write, as `settings.get` returns it for the session.
+
+The write is atomic (temporary file and rename), keeps the keys the
+daemon does not know and the order of keys, and takes effect immediately:
+the next tool call sees it.
+
+Refusals:
+
+| Case | Error |
+|---|---|
+| caller attached below approver | `-32004` denied |
+| caller not attached to the session | `-32000` unauthorized |
+| `scope: managed` | `-32004` denied (read-only) |
+| `project` or `local` scope of an untrusted workspace | `-32006` `untrusted_workspace` `{path}` |
+| `permissions.defaultMode = bypassPermissions` by a caller who may not select that mode (needs an admin attachment or `permissions.allow_bypass`) | `-32004` denied |
+| unknown scope, unknown key, invalid value or rule, `add`/`remove` on a key that is not a list, an allow rule naming no tool, `bypassPermissions` as default in the project or local scope | `-32602` |
+| the file on disk has syntax errors (it is not overwritten) | `-32002` conflict |
+| unknown session | `-32001` |
+
+## Event `settings.changed`
+
+Ephemeral, sent on the event stream of every live session of the affected
+workspace (for the user and managed files: every workspace the daemon has
+been asked about). A client that missed it reads `settings.get`.
+
+```json
+{"session_id": "ses_…", "workspace_path": "/work/proj", "scopes": ["project"],
+ "files": ["/work/proj/.sxh/settings.json"], "keys": ["permissions.allow"],
+ "errors": 0, "reason": "file", "by": "cli-1"}
+```
+
+- `reason`: `file` (the file changed on disk), `update`
+  (`settings.update`; `by` is the client) or `trust` (the workspace's
+  trust changed, so the project and local scopes started or stopped
+  loading).
+- `keys`: the keys whose value in that file changed. Empty when only
+  diagnostics changed (for example the file became invalid and keeps its
+  last valid values).
+- `errors`: the number of error diagnostics of the file now.
+
+The daemon polls the files about once a second. New values apply from the
+next tool call (rules and modes), the next model call (`model`) or the
+next turn (`env`, `permissions.additionalDirectories`), never in the
+middle of a call.
+
+## Effect on other methods
+
+- `permission.rules.list` lists the settings rules after the grants, with
+  `source: "settings"`, the rule as written in `rule`, its `scope` and
+  `file`, and `match` (`""`, `path` or `domain`). They are not removable
+  through `permission.rules.remove`; use `settings.update`. `mode_source`
+  is `settings` when the mode comes from `permissions.defaultMode` or was
+  forced back to `default` by `permissions.disableBypassPermissionsMode`.
+- `session.configure {permission_mode: bypassPermissions}` is `-32004`
+  when a settings scope disables that mode.
+- `hooks.list` reports hooks of the settings files with scope `user`,
+  `project`, `local` or `managed`.
+- Evaluation order with settings rules:
+  [permissions.md](permissions.md#evaluation-order).
+
+## Authorization summary
+
+| Method | Transport | Attachment on the session |
+|---|---|---|
+| `settings.get` | — | — (read; `env` values need a controller connection) |
+| `settings.update` | — | approver (`session_id`) |
+
+## Not implemented
+
+- A command-line `--settings` scope.
+- `sxh config get|set|list|add|remove` and the TUI `/config` and
+  `/permissions` panels on top of these methods (phase B of CFG-1).
+- Keys reported with `status: "stored"` have no effect in the daemon yet
+  (see [../config.md](../config.md#keys)).

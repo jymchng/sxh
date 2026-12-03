@@ -53,6 +53,9 @@ func coreRoutes(s *Server) []RouteSpec {
 				Name           string `json:"name"`
 				WorkspacePath  string `json:"workspace_path"`
 				IdempotencyKey string `json:"idempotency_key"`
+				// Env is the launch environment (approver transport
+				// role; docs/protocol/shell.md).
+				Env map[string]string `json:"env"`
 			}
 			if err := json.Unmarshal(params, &p); err != nil {
 				return nil, jsonrpc.InvalidParams(err.Error())
@@ -60,7 +63,13 @@ func coreRoutes(s *Server) []RouteSpec {
 			if p.Name == "" || p.WorkspacePath == "" {
 				return nil, jsonrpc.InvalidParams("name and workspace_path are required")
 			}
-			sess, err := app.SessionCreate(ctx, p.Name, p.WorkspacePath, p.IdempotencyKey)
+			envCfg, err := app.LaunchEnvConfig(ctx, p.Env)
+			if err != nil {
+				return nil, appErr(err)
+			}
+			sess, err := app.SessionCreateWith(ctx, application.CreateOptions{
+				Name: p.Name, WorkspacePath: p.WorkspacePath, IdempotencyKey: p.IdempotencyKey, Config: envCfg,
+			})
 			if err != nil {
 				return nil, appErr(err)
 			}
@@ -553,7 +562,7 @@ func coreRoutes(s *Server) []RouteSpec {
 				"protocol_version": methods.ProtocolVersion,
 				"version":          version.String(),
 				"methods":          s.reg.Names(),
-				"transports":       []string{"unix", "http", "ws"},
+				"transports":       s.transports(),
 				"roles":            []string{"observer", "controller", "approver", "admin"},
 				"permission_modes": app.PermissionModes(),
 				"effort_levels":    app.EffortLevels(),

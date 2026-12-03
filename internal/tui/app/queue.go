@@ -13,6 +13,7 @@ import (
 	"github.com/sxh-io/sxh/internal/tui/state"
 	"github.com/sxh-io/sxh/internal/tui/term"
 	"github.com/sxh-io/sxh/internal/tui/theme"
+	"github.com/sxh-io/sxh/internal/tui/transcript"
 )
 
 // Queued prompts (COMP-28..31, COMP-36, COMP-37; design §5.6; the key
@@ -454,9 +455,7 @@ func (m *Model) steerLiveRows(w int) []string {
 	}
 	var out []string
 	for _, p := range ps {
-		for _, l := range term.WrapIndent(term.Sanitize(firstLines(p.Input, 2), term.Prose), w, m.g.Prompt+" ", "  ") {
-			out = append(out, m.th.Render(theme.Subtle, l))
-		}
+		out = append(out, transcript.UserPrompt(p.Input, w, m.trOptions(), transcript.UserPromptStyle{Glyph: true, Dim: true, MaxLines: 2})...)
 		out = append(out, m.th.Render(theme.Subtle, term.Truncate("  "+m.g.Gutter+"  Sent · read after the current step", w)))
 	}
 	return out

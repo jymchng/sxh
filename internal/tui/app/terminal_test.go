@@ -1,0 +1,194 @@
+package app
+
+import (
+	"errors"
+	"strings"
+	"testing"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
+
+	"github.com/sxh-io/sxh/internal/tui/anim"
+	"github.com/sxh-io/sxh/internal/tui/daemonlink"
+	"github.com/sxh-io/sxh/internal/tui/state"
+	"github.com/sxh-io/sxh/internal/tui/theme"
+)
+
+// countingTicker counts scheduled frames.
+func countingTicker(f *fixture) *int {
+	n := 0
+	f.m.ticker = anim.Ticker{Schedule: func(time.Duration, func(time.Time) tea.Msg) tea.Cmd { n++; return nil }}
+	return &n
+}
+
+// ARCH-10: idle produces zero ticks.
+func TestIdleSchedulesNoTicks(t *testing.T) {
+	f := newFixture(t, daemonlink.RoleApprover)
+	conversation(f, 2)
+	f.clock.Advance(10 * time.Second) // toasts and double-press windows expire
+	n := countingTicker(f)
+	for i := 0; i < 5; i++ {
+		f.send(tea.WindowSizeMsg{Width: 80, Height: 24})
+		f.send(tea.FocusMsg{})
+		f.key("ctrl+l")
+	}
+	if *n != 0 {
+		t.Fatalf("idle scheduled %d ticks", *n)
+	}
+	runningTurn(f)
+	f.m.ticker = anim.Ticker{Schedule: func(time.Duration, func(time.Time) tea.Msg) tea.Cmd { *n++; return nil }}
+	f.send(tea.WindowSizeMsg{Width: 80, Height: 24})
+	if *n == 0 {
+		t.Fatal("a running turn schedules frames")
+	}
+}
+
+// TERM-18: blur freezes animation after 2 s; focus resumes it.
+func TestBlurFreezesAnimation(t *testing.T) {
+	f := newFixture(t, daemonlink.RoleApprover)
+	runningTurn(f)
+	f.send(tea.BlurMsg{})
+	if f.m.frozen() || f.m.Focused() {
+		t.Fatal("not frozen right after blur, but unfocused")
+	}
+	f.clock.Advance(2500 * time.Millisecond)
+	n := countingTicker(f)
+	f.send(tea.WindowSizeMsg{Width: 80, Height: 24})
+	if !f.m.frozen() || *n != 0 {
+		t.Fatalf("frozen=%v ticks=%d after 2.5 s unfocused", f.m.frozen(), *n)
+	}
+	if f.m.motion() != anim.MotionOff {
+		t.Fatal("frozen motion is off")
+	}
+	f.send(tea.FocusMsg{})
+	if f.m.frozen() || *n == 0 {
+		t.Fatalf("focus resumes (ticks=%d)", *n)
+	}
+}
+
+// TERM-12: ctrl+l forces a full redraw, also below the minimum size.
+func TestCtrlLRedraws(t *testing.T) {
+	f := newFixture(t, daemonlink.RoleApprover)
+	_, cmd := f.m.Update(keyMsg("ctrl+l"))
+	if findMsg(cmd, "clearscreen") == nil {
+		t.Fatal("ctrl+l returns tea.ClearScreen")
+	}
+	f.send(tea.WindowSizeMsg{Width: 30, Height: 8})
+	_, cmd = f.m.Update(keyMsg("ctrl+l"))
+	if findMsg(cmd, "clearscreen") == nil {
+		t.Fatal("ctrl+l works below the minimum size")
+	}
+}
+
+// TERM-11: below 40x12 a notice replaces the screen; enlarging recovers.
+func TestTooSmallRecovers(t *testing.T) {
+	f := newFixture(t, daemonlink.RoleApprover)
+	conversation(f, 1)
+	f.typeText("draft")
+	f.send(tea.WindowSizeMsg{Width: 39, Height: 12})
+	scr := f.screen()
+	if !strings.Contains(scr, "Terminal too small: 39×12") || !strings.Contains(scr, "needs at least 40×12") {
+		t.Fatalf("too-small notice:\n%s", scr)
+	}
+	f.checkFrame()
+	f.typeText("x") // keys keep working but do not edit
+	f.send(tea.WindowSizeMsg{Width: 40, Height: 11})
+	if !strings.Contains(f.screen(), "40×11") {
+		t.Fatal("height below 12 is too small")
+	}
+	f.send(tea.WindowSizeMsg{Width: 40, Height: 12})
+	scr = f.screen()
+	if strings.Contains(scr, "too small") || !strings.Contains(scr, "❯ draft") {
+		t.Fatalf("enlarging recovers with the draft kept:\n%s", scr)
+	}
+}
+
+// TERM-19 detection: the terminal's keyboard enhancement report.
+func TestKeyboardEnhancementDetection(t *testing.T) {
+	f := newFixture(t, daemonlink.RoleApprover)
+	if ok, known := f.m.KeyDisambiguation(); ok || known {
+		t.Fatal("unknown until the terminal reports")
+	}
+	f.send(tea.KeyboardEnhancementsMsg{Flags: 0})
+	if ok, known := f.m.KeyDisambiguation(); ok || !known || f.m.o.Term.KittyKeys {
+		t.Fatal("flags 0: shift+enter is not distinguishable")
+	}
+	f.send(tea.KeyboardEnhancementsMsg{Flags: ansi.KittyDisambiguateEscapeCodes})
+	if ok, _ := f.m.KeyDisambiguation(); !ok || !f.m.o.Term.KittyKeys {
+		t.Fatal("disambiguation reported")
+	}
+}
+
+func TestSyncOutputReportRecorded(t *testing.T) {
+	f := newFixture(t, daemonlink.RoleApprover)
+	f.send(tea.ModeReportMsg{Mode: ansi.ModeSynchronizedOutput, Value: ansi.ModeReset})
+	if ok, known := f.m.SyncOutput(); !ok || !known {
+		t.Fatal("DEC 2026 reset = supported")
+	}
+	f.send(tea.ModeReportMsg{Mode: ansi.ModeSynchronizedOutput, Value: ansi.ModeNotRecognized})
+	if ok, _ := f.m.SyncOutput(); ok {
+		t.Fatal("not recognised = unsupported")
+	}
+}
+
+func TestThemeReloadOnFocus(t *testing.T) {
+	f := newFixture(t, daemonlink.RoleApprover)
+	light, _ := theme.Builtin("light")
+	fail := false
+	f.m.o.ReloadTheme = func() (*theme.Theme, error) {
+		if fail {
+			return nil, errors.New("themes/mine.json: unknown token \"acent\" (did you mean \"accent\"?)")
+		}
+		return light, nil
+	}
+	f.send(tea.FocusMsg{})
+	if f.m.th != light {
+		t.Fatal("focus reloads the theme")
+	}
+	fail = true
+	f.send(tea.FocusMsg{})
+	if f.m.th != light || !strings.Contains(f.screen(), "Theme not reloaded") {
+		t.Fatalf("a broken theme file keeps the current theme and says why:\n%s", f.screen())
+	}
+}
+
+func TestStartupWarningsToast(t *testing.T) {
+	f := newFixture(t, daemonlink.RoleApprover)
+	f.m.o.Warnings = []string{"tmux: set -g focus-events on"}
+	f.m.ti.warned = false
+	f.send(tea.WindowSizeMsg{Width: 100, Height: 24})
+	if !strings.Contains(f.screen(), "tmux: set -g focus-events on") {
+		t.Fatalf("tmux hint toast:\n%s", f.screen())
+	}
+}
+
+func TestFocusCommand(t *testing.T) {
+	f := newFixture(t, daemonlink.RoleApprover)
+	conversation(f, 2)
+	var saved []bool
+	f.m.o.SaveFocus = func(on bool) error { saved = append(saved, on); return nil }
+	f.typeText("/focus")
+	f.key("enter")
+	scr := f.screen()
+	if !strings.Contains(scr, "Focus view enabled") || strings.Contains(scr, "question 1") || !strings.Contains(scr, "question 2") {
+		t.Fatalf("/focus shows only the current turn:\n%s", scr)
+	}
+	f.typeText("/focus")
+	f.key("enter")
+	if scr = f.screen(); !strings.Contains(scr, "Focus view disabled") || !strings.Contains(scr, "question 1") {
+		t.Fatalf("/focus again restores:\n%s", scr)
+	}
+	if len(saved) != 2 || !saved[0] || saved[1] {
+		t.Fatalf("persisted: %v", saved)
+	}
+}
+
+func TestObserverFooterHasNoInterrupt(t *testing.T) {
+	f := newFixture(t, daemonlink.RoleObserver)
+	runningTurn(f)
+	if strings.Contains(f.screen(), "esc to interrupt") {
+		t.Fatal("observers cannot interrupt")
+	}
+	_ = state.TurnRunning
+}

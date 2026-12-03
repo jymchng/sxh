@@ -671,8 +671,20 @@ func (h *Hub) stop(now time.Time) tea.Cmd {
 		h.hint = ""
 		return emit(ArchiveIntent{SessionID: e.SessionID})
 	}
+	running := e.TurnID != "" && (e.Status == StatusRunning || e.Status == StatusNeedsInput || e.Status == StatusQueued)
+	if e.SessionID == h.o.CameFrom {
+		// The session the user left stays attached, so it cannot be
+		// archived from here: never promise a second x that is refused.
+		h.stopID = ""
+		if running {
+			h.hint = ""
+			return emit(StopIntent{SessionID: e.SessionID, TurnID: e.TurnID})
+		}
+		h.hint = "cannot archive the session you are attached to"
+		return nil
+	}
 	h.stopID, h.stopAt = e.SessionID, now
-	if e.TurnID != "" && (e.Status == StatusRunning || e.Status == StatusNeedsInput || e.Status == StatusQueued) {
+	if running {
 		h.hint = "x again to archive"
 		return emit(StopIntent{SessionID: e.SessionID, TurnID: e.TurnID})
 	}
@@ -769,7 +781,17 @@ func (h *Hub) Cursor(env dialogs.Env, w, hgt int) (int, int, bool) {
 	if x >= w {
 		x = w - 1
 	}
-	return x, hgt - 3, true
+	return x, max(min(h.inputRow(hgt), hgt-1), 0), true
+}
+
+// inputRow is the screen row of the input line: View ends with a rule,
+// the input, a rule, an optional hint row and the footer.
+func (h *Hub) inputRow(hgt int) int {
+	below := 3 // rule, footer, and the input's own row counted from 1
+	if h.hint != "" {
+		below++
+	}
+	return hgt - below
 }
 
 // View implements dialogs.Dialog.

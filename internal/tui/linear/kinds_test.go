@@ -1,0 +1,295 @@
+package linear
+
+import (
+	"bytes"
+	"errors"
+	"reflect"
+	"strings"
+	"testing"
+
+	"github.com/sxh-io/sxh/internal/tui/state"
+)
+
+type lin struct {
+	t   *testing.T
+	s   *state.Session
+	out *bytes.Buffer
+	p   *Printer
+	seq int64
+}
+
+func newLin(t *testing.T) *lin {
+	s := state.New()
+	s.Load(state.Snapshot{Session: state.SessionInfo{ID: "s"}})
+	var out bytes.Buffer
+	return &lin{t: t, s: s, out: &out, p: New(&out), seq: 0}
+}
+
+func (l *lin) add(id, typ string, c map[string]any) {
+	l.seq++
+	l.s.Apply(created(l.seq, state.Item{ID: id, TurnID: "t1", Type: typ, Content: content(c)}))
+}
+
+func (l *lin) update(id, typ string, c map[string]any) {
+	l.seq++
+	e := created(l.seq, state.Item{ID: id, TurnID: "t1", Type: typ, Content: content(c)})
+	e.Type = "message.updated"
+	l.s.Apply(e)
+}
+
+func (l *lin) event(typ string, payload any) {
+	l.seq++
+	l.s.Apply(ev(l.seq, typ, payload))
+}
+
+// flush syncs and returns what was printed since the last flush.
+func (l *lin) flush() string {
+	l.p.Sync(l.s)
+	got := l.out.String()
+	l.out.Reset()
+	return got
+}
+
+func (l *lin) want(got string, lines ...string) {
+	l.t.Helper()
+	w := strings.Join(lines, "\n") + "\n"
+	if got != w {
+		l.t.Fatalf("got:\n%s\nwant:\n%s", got, w)
+	}
+}
+
+func TestLinearLabelsEveryKind(t *testing.T) {
+	l := newLin(t)
+	l.add("u", state.ItemUser, map[string]any{"text": "go"})
+	l.add("r", state.ItemReasoning, map[string]any{"summary": "Planning the change\nmore"})
+	l.add("a", state.ItemAssistant, map[string]any{"text": "Results:\n\n| Name | Size |\n|---|---:|\n| a.go | 10 |\n| b.go | 20 |\n\nDone."})
+	l.add("c", state.ItemToolCall, map[string]any{"call_id": "c1", "name": "edit_file", "arguments": map[string]any{"path": "calc.py", "old_string": "def f():\n    return 1\n", "new_string": "def f():\n    return 2\n"}})
+	l.add("cr", state.ItemToolResult, map[string]any{"call_id": "c1", "output": "ok"})
+	l.add("b", state.ItemToolCall, map[string]any{"call_id": "c2", "name": "execute_shell", "arguments": map[string]any{"command": "false"}})
+	l.add("br", state.ItemToolResult, map[string]any{"call_id": "c2", "output": map[string]any{"output": "boom\nmore", "is_error": true}})
+	l.add("sys", state.ItemSystem, map[string]any{"text": "Model switched to luna"})
+	l.add("sh", itemUserShell, map[string]any{"command": "git status", "stdout": "clean\n", "exit_code": 0})
+	l.add("sh2", itemUserShell, map[string]any{"command": "make", "stderr": "no rule\n", "exit_code": 2})
+	l.add("td", itemTodoList, map[string]any{"todos": []map[string]any{
+		{"content": "Write tests", "status": "completed"},
+		{"content": "Fix bug", "active_form": "Fixing bug", "status": "in_progress"},
+		{"content": "Ship", "status": "pending"}}})
+	l.add("cp", itemCompaction, map[string]any{"summary": "…"})
+	l.add("st", itemSteer, map[string]any{"text": "also update docs"})
+	l.add("in", itemInbound, map[string]any{"text": "from parent: hurry"})
+	l.add("sa", itemSubagent, map[string]any{"name": "explorer", "status": "completed", "summary": "Found 3 call sites"})
+	l.add("cx", itemContext, map[string]any{"text": "hidden model context"})
+	l.add("zz", "future_kind", map[string]any{"text": "something new"})
+	l.want(l.flush(),
+		"you: go",
+		"thinking: Planning the change",
+		"assistant: Results:",
+		"  table, 2 rows:",
+		"  row 1: Name: a.go; Size: 10",
+		"  row 2: Name: b.go; Size: 20",
+		"  Done.",
+		"tool: Update(calc.py)",
+		"  removed line 2:     return 1",
+		"  added line 2:     return 2",
+		"result: ok",
+		"tool: Bash(false)",
+		"tool error: boom",
+		"system: Model switched to luna",
+		"shell: !git status",
+		"result: clean",
+		"shell: !make",
+		"tool error: exit code 2: no rule",
+		"todos: 1 of 3 done",
+		"  done: Write tests",
+		"  in progress: Fixing bug",
+		"  pending: Ship",
+		"status: conversation compacted",
+		"you (while running): also update docs",
+		"message: from parent: hurry",
+		"agent: explorer · completed",
+		"agent result: Found 3 call sites",
+		"future_kind: something new",
+	)
+}
+
+func TestLinearNumberedApprovalWithScopes(t *testing.T) {
+	l := newLin(t)
+	l.p.Grants = true
+	l.add("c", state.ItemToolCall, map[string]any{"call_id": "c1", "name": "execute_shell", "arguments": map[string]any{"command": "npm test"}})
+	l.event("permission.requested", map[string]any{"approval_id": "a1", "turn_id": "t1", "call_id": "c1", "tool": "execute_shell", "state": "PENDING", "scopes": []string{"once", "session", "workspace"}})
+	l.want(l.flush(),
+		"tool: Bash(npm test)",
+		"Permission Required: Bash(npm test)",
+		"  1. Yes",
+		"  2. Yes, and don't ask again for this command this session",
+		"  3. Yes, and don't ask again for this command in this workspace",
+		"  4. No",
+		"Type 1-4 and Enter (y or n also work).",
+	)
+	if !l.p.Pending() {
+		t.Fatal("a prompt waits")
+	}
+	if r, ok := l.p.Input(l.s, "7"); !ok || r != nil || !strings.Contains(l.out.String(), "warning: type a number from 1 to 4") {
+		t.Fatalf("out of range: %v %v %q", r, ok, l.out.String())
+	}
+	cases := map[string]Reply{
+		"1": {Kind: ReplyDecide, ID: "a1", Approve: true},
+		"y": {Kind: ReplyDecide, ID: "a1", Approve: true},
+		"3": {Kind: ReplyDecide, ID: "a1", Approve: true, Scope: "workspace"},
+		"4": {Kind: ReplyDecide, ID: "a1", Note: "denied in linear mode"},
+		"N": {Kind: ReplyDecide, ID: "a1", Note: "denied in linear mode"},
+	}
+	for in, want := range cases {
+		if r, ok := l.p.Input(l.s, in); !ok || r == nil || !reflect.DeepEqual(*r, want) {
+			t.Fatalf("%q: %+v", in, r)
+		}
+	}
+	if _, ok := l.p.Input(l.s, "/exit"); ok {
+		t.Fatal("commands pass through a prompt")
+	}
+	l.out.Reset()
+	l.p.Rejected(l.s, errors.New("approval already decided"))
+	if !strings.Contains(l.out.String(), "error: approval already decided") || !strings.Contains(l.out.String(), "  1. Yes") {
+		t.Fatalf("rejected reply re-shows the prompt: %q", l.out.String())
+	}
+}
+
+func questionContent(state string, answer any) map[string]any {
+	c := map[string]any{
+		"interaction_id": "int_1", "kind": "question", "state": state,
+		"questions": []map[string]any{
+			{"question": "Which database?", "header": "Database", "options": []map[string]any{
+				{"label": "SQLite", "description": "Embedded"}, {"label": "Postgres"}}},
+			{"question": "Which features?", "multi_select": true, "options": []map[string]any{
+				{"label": "auth"}, {"label": "export"}, {"label": "audit"}}},
+		},
+	}
+	if answer != nil {
+		c["answer"] = answer
+	}
+	return c
+}
+
+func TestLinearQuestionByNumbers(t *testing.T) {
+	l := newLin(t)
+	l.add("tc", state.ItemToolCall, map[string]any{"call_id": "q1", "name": "ask_user_question", "arguments": map[string]any{"questions": []any{}}})
+	l.add("q", itemQuestion, questionContent("PENDING", nil))
+	l.want(l.flush(),
+		"Question 1 of 2: Database: Which database?",
+		"  1. SQLite - Embedded",
+		"  2. Postgres",
+		"  3. Type something else",
+		"Type 1-3 and Enter, or type your own answer. 0 declines.",
+	)
+	if r, ok := l.p.Input(l.s, "2"); !ok || r != nil {
+		t.Fatalf("first of two questions: %+v", r)
+	}
+	l.want(l.out.String(),
+		"Question 2 of 2: Which features?",
+		"  1. auth",
+		"  2. export",
+		"  3. audit",
+		"  4. Type something else",
+		"Type one or more of 1-4 separated by commas, or your own answer. 0 declines.",
+	)
+	l.out.Reset()
+	r, _ := l.p.Input(l.s, "1, 3")
+	want := map[string]any{"answers": map[string]any{"Which database?": "Postgres", "Which features?": []string{"auth", "audit"}}}
+	if r == nil || r.Kind != ReplyAnswer || r.ID != "int_1" || !reflect.DeepEqual(r.Answer, want) {
+		t.Fatalf("answer: %+v", r)
+	}
+	// The daemon records the answer; the tool call and result stay silent.
+	l.update("q", itemQuestion, questionContent("ANSWERED", map[string]any{"answers": map[string]any{"Which database?": "Postgres", "Which features?": []string{"auth", "audit"}}}))
+	l.add("tr", state.ItemToolResult, map[string]any{"call_id": "q1", "output": "Which database? Postgres"})
+	l.want(l.flush(),
+		"answer: Database: Postgres",
+		"answer: Which features?: auth, audit",
+	)
+	if l.p.Pending() {
+		t.Fatal("answered: no prompt")
+	}
+}
+
+func TestLinearQuestionFreeTextAndDecline(t *testing.T) {
+	l := newLin(t)
+	l.add("q", itemQuestion, questionContent("PENDING", nil))
+	l.flush()
+	if r, _ := l.p.Input(l.s, "3"); r != nil || !strings.Contains(l.out.String(), "Type your answer") {
+		t.Fatal("the last option asks for text")
+	}
+	l.p.Input(l.s, "MariaDB")
+	r, _ := l.p.Input(l.s, "ship it all") // own answer typed directly
+	want := map[string]any{"answers": map[string]any{"Which database?": map[string]any{"other": "MariaDB"}, "Which features?": map[string]any{"other": "ship it all"}}}
+	if r == nil || !reflect.DeepEqual(r.Answer, want) {
+		t.Fatalf("free text: %+v", r)
+	}
+	l2 := newLin(t)
+	l2.add("q", itemQuestion, questionContent("PENDING", nil))
+	l2.flush()
+	if r, _ := l2.p.Input(l2.s, "0"); r == nil || r.Kind != ReplyCancel || r.ID != "int_1" {
+		t.Fatalf("0 declines: %+v", r)
+	}
+	l2.update("q", itemQuestion, map[string]any{"interaction_id": "int_1", "kind": "question", "state": "CANCELLED", "note": "declined by user"})
+	l2.want(l2.flush(), "status: question declined (declined by user)")
+}
+
+func TestLinearPlanApproval(t *testing.T) {
+	l := newLin(t)
+	l.event("session.config_changed", map[string]any{"changed": map[string]any{"permission_mode": "plan"}})
+	l.add("p", itemPlan, map[string]any{"interaction_id": "int_2", "kind": "plan", "state": "PENDING", "plan": "# Plan\n1. Add tests\n2. Fix bug"})
+	l.want(l.flush(),
+		"[plan mode on]",
+		"plan: Ready to code? Here is the plan:",
+		"  # Plan",
+		"  1. Add tests",
+		"  2. Fix bug",
+		"  1. Yes, and auto-accept edits",
+		"  2. Yes, and manually approve edits",
+		"  3. No, keep planning",
+		"Type 1-3 and Enter. After 3 you can say what to change.",
+	)
+	if r, _ := l.p.Input(l.s, "1"); r == nil || !reflect.DeepEqual(r.Answer, map[string]any{"approved": true, "next_mode": "acceptEdits"}) {
+		t.Fatalf("approve: %+v", r)
+	}
+	if r, _ := l.p.Input(l.s, "3"); r != nil {
+		t.Fatal("3 asks for feedback first")
+	}
+	if r, _ := l.p.Input(l.s, "split step 2"); r == nil || !reflect.DeepEqual(r.Answer, map[string]any{"approved": false, "feedback": "split step 2"}) {
+		t.Fatalf("reject: %+v", r)
+	}
+	if !strings.Contains(l.out.String(), "What should change?") {
+		t.Fatal("feedback is asked for")
+	}
+	l.out.Reset()
+	l.update("p", itemPlan, map[string]any{"interaction_id": "int_2", "kind": "plan", "state": "ANSWERED", "answer": map[string]any{"approved": true, "next_mode": "acceptEdits"}})
+	l.event("session.config_changed", map[string]any{"changed": map[string]any{"permission_mode": "acceptEdits"}})
+	l.want(l.flush(), "[accept edits on]", "status: plan approved")
+}
+
+func TestLinearHistoryInteractionsAndPrime(t *testing.T) {
+	l := newLin(t)
+	l.add("q", itemQuestion, questionContent("ANSWERED", map[string]any{"answers": map[string]any{"Which database?": "SQLite", "Which features?": []string{"auth"}}}))
+	l.want(l.flush(),
+		"Question: Database: Which database?",
+		"Question: Which features?",
+		"answer: Database: SQLite",
+		"answer: Which features?: auth",
+	)
+	// A primed (attached) session does not repeat resolved questions but
+	// shows one still pending.
+	l2 := newLin(t)
+	l2.add("q", itemQuestion, questionContent("ANSWERED", map[string]any{"answers": map[string]any{}}))
+	l2.add("q2", itemQuestion, map[string]any{"interaction_id": "int_9", "kind": "question", "state": "PENDING",
+		"questions": []map[string]any{{"question": "Proceed?", "options": []map[string]any{{"label": "yes"}, {"label": "no"}}}}})
+	l2.p.Prime(l2.s)
+	if got := l2.flush(); !strings.HasPrefix(got, "Question: Proceed?\n  1. yes\n") || strings.Contains(got, "Which database") {
+		t.Fatalf("primed: %q", got)
+	}
+}
+
+func TestPlainMarkdownLeavesCodeAlone(t *testing.T) {
+	md := "```\n| a | b |\n|---|---|\n```\nplain | pipe"
+	if got := plainMarkdown(md); got != md {
+		t.Fatalf("fenced tables and lone pipes stay: %q", got)
+	}
+}

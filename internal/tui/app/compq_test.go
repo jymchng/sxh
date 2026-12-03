@@ -10,6 +10,7 @@ import (
 	"github.com/sxh-io/sxh/internal/tui/hub"
 	"github.com/sxh-io/sxh/internal/tui/state"
 	"github.com/sxh-io/sxh/internal/tui/theme"
+	"github.com/sxh-io/sxh/internal/tui/transcript"
 )
 
 // The tests below follow the decision table of
@@ -251,9 +252,19 @@ func TestQueueSelectedRowColour(t *testing.T) {
 	f, _ := queueFixture(t, true)
 	f.key("up")
 	rows := strings.Join(f.m.liveArea(80, false), "\n")
-	for _, want := range []string{f.m.th.Render(theme.Suggestion, f.m.g.Prompt+" fix b"), f.m.th.Render(theme.Subtle, "  fix a")} {
+	o := f.m.trOptions()
+	sel := transcript.UserPrompt("fix b", 80, o, transcript.UserPromptStyle{Glyph: true, Selected: true, MaxLines: 2})[0]
+	other := transcript.UserPrompt("fix a", 80, o, transcript.UserPromptStyle{Dim: true, MaxLines: 2})[0]
+	plain := transcript.UserPrompt("fix b", 80, o, transcript.UserPromptStyle{Glyph: true, MaxLines: 2})[0]
+	if f.m.th.Spec(theme.Suggestion).FG == nil || sel == plain {
+		t.Fatalf("the selected row is not in the suggestion colour: %q", sel)
+	}
+	if strings.Contains(other, f.m.g.Prompt) {
+		t.Fatalf("an unselected row keeps the pointer: %q", other)
+	}
+	for _, want := range []string{sel, other} {
 		if !strings.Contains(rows, want) {
-			t.Fatalf("queue view lacks %q:\n%s", want, rows)
+			t.Fatalf("queue view lacks %q:\n%q", want, rows)
 		}
 	}
 }
