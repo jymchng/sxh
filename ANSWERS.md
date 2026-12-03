@@ -3,6 +3,26 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-03 15:30
+
+**Asked:** "The /btw answer is not scrollable, what does claude code do in this case?"
+
+**Answer:** From Claude Code 2.1.335's `/btw` panel code:
+- **Layout:** the answer sits in a scroll box whose height is capped at the space left above the composer.
+- **Footer:** when the answer is taller than the box, the footer reads `↑/↓ to scroll · c to copy · f to fork · Esc to close`.
+- **Scrolling:** `↑`/`↓` (Ctrl+P/Ctrl+N) scroll 3 lines; PgUp/PgDn scroll a page; Home/End jump to the top or bottom; the mouse wheel scrolls in fullscreen.
+- **Closing:** Esc, Enter, Space, Ctrl+C or Ctrl+D.
+- **Earlier questions:** the panel keeps the last 5 `/btw` exchanges, listed dimmed above the current one with `(+N earlier /btw)` when there are more. `⇧←/→` (also `[`/`]`, Tab) browses them and `x` clears them. The footer then adds `⇧←/→ to browse` and `x to clear history`.
+- **Status lines:** `Answering…` while waiting (with a retry countdown), `Copied to clipboard` after `c`, and `Forking…` after `f`.
+
+sxh truncated the answer at `… +8 lines`. An agent is recording the study (`docs/cc-parity/research/btw.md`) and implementing the panel this way.
+
+## 2026-12-03 15:20
+
+**Asked:** (status) Is the queued-message fix in sxh-test?
+
+**Answer:** Yes. Main eb410af has the final mid-turn delivery, profiles (CFG-1 phase B: `sxh profile …`, `/profile`, `--profile`, `--settings`, `--setting-sources`) and the rename cleanup. sxh-test is rebuilt as `0.1.0-eb410af`; restart the daemon to use it.
+
 ## 2026-12-03 15:05
 
 **Asked:** "Fix the queued messages not delivered to agent at turn boundary … Follow how claude code does it please." / "Can you update the cc parity repo with your new learnings?" / "Have the rename been successful?"

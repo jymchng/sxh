@@ -1678,10 +1678,10 @@
     "tests": "internal/agents/messaging_l3_test.go:TestAgentAndMessagingAuthorization, internal/agents/messaging_l3_test.go:TestWakeFollowUpAfterLastModelCall; internal/tui/app: TestTUI5ChildViewInputAndReturn, TestLiveTUI5Subagents"
   },
   "MSG-18": {
-    "impl": "session.overview status derives from session/turn state and approvals only; messages add queued counts; TUI (TUI-5): peek replies are user input (steer, submit, queue), /stop and /interrupt stop, never an approval",
-    "notes": "TUI (TUI-5): Gap: `queued N · from <handle>` lines in the peek. Reason (PART-X): the hub peek is internal/tui/hub (TUI-5's files); the daemon data is available (session.messages {state: pending} with from_label, session.peers handles).",
-    "status": "partial",
-    "tests": "internal/agents/hub_l3_test.go:TestOverviewContents; internal/tui/app: TestTUI5HubPeekReplySteers, TestTUI5HubPeekDecide"
+    "impl": "session.overview status derives from session/turn state and approvals only; messages add queued counts; TUI (TUI-5): peek replies are user input (steer, submit, queue), /stop and /interrupt stop, never an approval; TUI (MSG-18): the peek lists the session's waiting messages by sender, `queued N · from @<handle>` (session.messages {direction: inbox, state: pending} as observer; handles from session.peers scope all when sxh-daemon advertises message_handles, else the label stored with the message), most first, three senders then `queued N · from M other senders`; the overview count stays until they are read; the children block (`N running · N needs input · N done` plus two children, HUB-07) is the child summary; a `!` reply runs the command in the session (session.shell as controller, `! cmd exited N`), never an approval",
+    "notes": "TUI: done. Messages never change a row's group or the counts: the hub groups by the overview status, which sxh-daemon derives from session and turn state and approvals only.",
+    "status": "done",
+    "tests": "internal/agents/hub_l3_test.go:TestOverviewContents; internal/tui/app: TestTUI5HubPeekReplySteers, TestTUI5HubPeekDecide; internal/tui/app: TestTUI5HubPeekQueuedFromAndShell, TestTUI5HubPeekChildrenAndFiles; internal/tui/hub: TestHubPeekQueuedFrom"
   },
   "MSG-19": {
     "impl": "notify_when_idle on session.send_message and the send_message tool (column notify_when_idle, migration 0015); AgentsModule.notifyIfIdle on turn end; message_notice item idle_notice_sent",
