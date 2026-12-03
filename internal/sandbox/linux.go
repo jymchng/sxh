@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"runtime"
 	"sort"
 	"strconv"
 	"strings"
@@ -24,6 +25,9 @@ type bubblewrap struct {
 	// noUserns: bwrap supports --disable-userns, so a sandboxed command
 	// cannot create a user namespace and undo the mounts from there.
 	noUserns bool
+	// seccomp: commands run behind the filter of seccomp_linux.go (no
+	// AF_UNIX sockets).
+	seccomp bool
 }
 
 func executable(path string) bool {
@@ -107,7 +111,14 @@ func probe(ctx context.Context, o Options) (Status, platform) {
 	}
 	self, err := os.Executable()
 	if err != nil {
-		st.Warnings = append(st.Warnings, "the daemon cannot find its own executable: sandboxed commands get no network even when domains are allowed")
+		self = ""
+		st.Warnings = append(st.Warnings, "the daemon cannot find its own executable: sandboxed commands get no network even when domains are allowed, and can create Unix sockets")
+	} else if !SeccompSupported() {
+		st.Warnings = append(st.Warnings, "no seccomp filter for "+runtime.GOARCH+": sandboxed commands can connect to Unix sockets they can see")
+	} else if err := exec.CommandContext(pctx, self, seccompArg, "--", "/bin/sh", "-c", "exit 0").Run(); err != nil {
+		st.Warnings = append(st.Warnings, "the seccomp filter cannot be installed here ("+err.Error()+"): sandboxed commands can connect to Unix sockets they can see")
+	} else {
+		impl.seccomp = true
 	}
 	impl.self = self
 	return st, impl
@@ -158,15 +169,21 @@ func (b *bubblewrap) wrap(s Spec) (Wrapped, error) {
 		ms = append(ms, mount{d, []string{"--tmpfs", d, "--remount-ro", d}})
 	}
 	inner := s.Argv
+	if b.seccomp {
+		inner = append([]string{b.self, seccompArg, "--"}, inner...)
+	}
+	if b.self != "" && (b.seccomp || s.ProxySocket != "") {
+		// The helper must be reachable even inside a hidden directory.
+		ms = append(ms, mount{b.self, []string{"--ro-bind", b.self, b.self}})
+	}
 	if s.ProxySocket != "" {
 		if b.self == "" {
 			return Wrapped{}, fmt.Errorf("sandbox: no executable to bridge the network proxy with")
 		}
 		// The socket and the bridge must be reachable even when their
 		// directories are hidden.
-		ms = append(ms, mount{s.ProxySocket, []string{"--bind", s.ProxySocket, s.ProxySocket}},
-			mount{b.self, []string{"--ro-bind", b.self, b.self}})
-		inner = append([]string{b.self, bridgeArg, s.ProxySocket, strconv.Itoa(bridgePort), "--"}, s.Argv...)
+		ms = append(ms, mount{s.ProxySocket, []string{"--bind", s.ProxySocket, s.ProxySocket}})
+		inner = append([]string{b.self, bridgeArg, s.ProxySocket, strconv.Itoa(bridgePort), "--"}, inner...)
 	}
 	// A mount covers what was mounted below its path before it, so the
 	// operations run from the shallowest path to the deepest: a hidden

@@ -315,7 +315,7 @@ func (m *shellModule) sandboxSpec(roots []string, tmp string) sandbox.Spec {
 		}
 	}
 	for _, f := range []string{cfg.Socket.Path, cfg.Database.Path} {
-		if r, ok := realPath(f); ok && f != "" {
+		if r, ok := realPath(f); ok && f != "" && !withinAny(r, spec.HideDirs) {
 			if st, err := os.Stat(r); err == nil && !st.IsDir() {
 				spec.HideFiles = append(spec.HideFiles, r)
 			}
@@ -323,6 +323,17 @@ func (m *shellModule) sandboxSpec(roots []string, tmp string) sandbox.Spec {
 	}
 	sort.Strings(spec.HideDirs)
 	return spec
+}
+
+// withinAny reports whether p lies below one of dirs (a file inside a
+// hidden directory is hidden with it).
+func withinAny(p string, dirs []string) bool {
+	for _, d := range dirs {
+		if strings.HasPrefix(p, strings.TrimSuffix(d, "/")+"/") {
+			return true
+		}
+	}
+	return false
 }
 
 func exists(p string) bool {

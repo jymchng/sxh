@@ -14,6 +14,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -32,6 +33,19 @@ func init() {
 		}
 		c.Close()
 		fmt.Println("dial ok")
+	case "unix": // unix <path>: connect to a Unix socket; then a socketpair
+		c, err := net.DialTimeout("unix", os.Args[2], 3*time.Second)
+		if err != nil {
+			fmt.Println("unix failed:", err)
+		} else {
+			c.Close()
+			fmt.Println("unix ok")
+		}
+		if _, err := syscall.Socketpair(syscall.AF_UNIX, syscall.SOCK_STREAM, 0); err != nil {
+			fmt.Println("socketpair failed:", err)
+		} else {
+			fmt.Println("socketpair ok")
+		}
 	case "get": // get <url>: through HTTP_PROXY (set explicitly: Go never proxies loopback URLs from the environment)
 		pu, err := url.Parse(os.Getenv("HTTP_PROXY"))
 		if err != nil || pu.Host == "" {
@@ -198,5 +212,63 @@ func TestBubblewrapProxyBridge(t *testing.T) {
 	}
 	if got := p.Blocked(); len(got) != 1 || got[0].Host != "localhost" {
 		t.Fatalf("blocked = %+v", got)
+	}
+}
+
+func TestBubblewrapRefusesUnixSockets(t *testing.T) {
+	b := backendOrSkip(t)
+	if !b.impl.(*bubblewrap).seccomp {
+		t.Skipf("no seccomp filter here: %v", b.Status().Warnings)
+	}
+	dir, err := os.MkdirTemp("", "sxhsb")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.RemoveAll(dir)
+	sock := filepath.Join(dir, "s.sock")
+	ln, err := net.Listen("unix", sock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	go func() {
+		for {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			c.Close()
+		}
+	}()
+	self, _ := os.Executable()
+	w, err := b.Wrap(Spec{Argv: []string{self, "unix", sock}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, _ := run(t, w, "SXH_SANDBOX_TEST_HELPER=1")
+	if !strings.Contains(out, "unix failed") || !strings.Contains(out, "operation not permitted") || !strings.Contains(out, "socketpair ok") {
+		t.Fatalf("Unix sockets inside the sandbox: %s", out)
+	}
+	// Outside the sandbox the same helper connects (the socket works).
+	cmd := exec.Command(self, "unix", sock)
+	cmd.Env = append(os.Environ(), "SXH_SANDBOX_TEST_HELPER=1")
+	if o, _ := cmd.CombinedOutput(); !strings.Contains(string(o), "unix ok") {
+		t.Fatalf("control run: %s", o)
+	}
+}
+
+func TestSeccompProgramShape(t *testing.T) {
+	a, ok := archFilter()
+	if !ok {
+		t.Skip("no filter for this architecture")
+	}
+	p := seccompProgram(a)
+	if p[len(p)-2].K != 0x7fff0000 || p[len(p)-1].K&0xffff0000 != 0x00050000 {
+		t.Fatalf("program must end with allow, deny: %+v", p[len(p)-2:])
+	}
+	for i, ins := range p {
+		if ins.Code&0x07 == 0x05 && (i+1+int(ins.Jt) >= len(p) || i+1+int(ins.Jf) >= len(p)) {
+			t.Fatalf("jump out of the program at %d: %+v", i, ins)
+		}
 	}
 }

@@ -1,0 +1,262 @@
+# Protocol: the command sandbox
+
+Area SHELL-1 (requirements PERM-17, CMD-40). With `sandbox.enabled` the
+daemon runs the model's `execute_shell` commands, foreground and
+`run_in_background`, inside an operating-system sandbox. A sandboxed command
+reads the whole file system, except the daemon's own state, but writes only
+below the session's workspace roots, its private `$TMPDIR` and the
+directories in `sandbox.filesystem.allow_write`. It has no network, or only
+the hosts in `sandbox.network.allowed_domains`, through a filtering proxy in
+the daemon.
+
+Shell permission rules match command text and are not a security boundary
+(see [shell](shell.md)); the sandbox is. It follows Claude Code's sandbox
+(the Bash tool's `dangerouslyDisableSandbox`, the settings
+`sandbox.autoAllowBashIfSandboxed`, `excludedCommands`,
+`allowUnsandboxedCommands`, `failIfUnavailable`,
+`network.allowedDomains` and `network.deniedDomains`), with snake_case keys
+in the daemon configuration.
+
+Related pages: [shell](shell.md) for `execute_shell`,
+[permissions](permissions.md) for approvals and rules.
+
+Feature string (`runtime.capabilities.features`): `sandbox` — the
+`sandbox.status` method, the `sandbox` entry of `runtime.capabilities`, the
+`dangerously_disable_sandbox` parameter and the result fields below.
+
+## Backends
+
+| Platform | Backend | State |
+|---|---|---|
+| Linux | bubblewrap (`bwrap`) | tested (unit tests in `internal/sandbox`, daemon tests in `internal/server`) |
+| macOS | `sandbox-exec` with a generated Seatbelt profile | **untested**: it compiles (`GOOS=darwin`) but has never run; the project has no macOS machine |
+| other | none | `sandbox.status` reports it as unavailable |
+
+### Linux
+
+`bwrap` with:
+
+- a read-only bind of `/`, a fresh `/dev` and `/proc`, private PID, IPC and
+  network namespaces, `--die-with-parent`; with bubblewrap 0.8.0 or later
+  (not setuid) also `--unshare-user --disable-userns`, so the command cannot
+  create a user namespace and remount from there (`sandbox.status` warns
+  when this is missing);
+- writable binds of the session's primary and added roots, the session's
+  private `$TMPDIR` and `sandbox.filesystem.allow_write`;
+- read-only binds, inside each root, of what sxh or git later run outside
+  the sandbox when they exist: `.sxh`, `.claude`, `.mcp.json`, `.git/hooks`,
+  `.git/config`, `.gitmodules`, `.vscode`, `.idea`, `.husky`, `.envrc`;
+- an empty read-only directory over `.sxh`, `.claude` and (in a git
+  repository) `.git/hooks` when they do not exist, so a command cannot
+  create settings, hooks or agents there. bubblewrap leaves the empty
+  directory on the host while the command runs; the daemon removes it when
+  the last command using it ends (a command moved to the background keeps
+  it until the daemon stops);
+- a seccomp filter (amd64 and arm64), installed by the daemon binary
+  re-executed inside the sandbox right before the command: `socket(AF_UNIX,
+  ...)` fails with `EPERM`, as in Claude Code's Linux sandbox. A network
+  namespace does not isolate Unix sockets in the file system, and through
+  one a command could leave the sandbox (the Docker socket, the user's
+  systemd or D-Bus session bus, an SSH agent). The filter also refuses
+  `ptrace`, `process_vm_writev` and `io_uring_setup`, and every system call
+  of another ABI (x32, i386); `socketpair` stays allowed. Without it
+  (another architecture) `sandbox.status` warns;
+- empty mounts over the daemon's data directory, artifacts directory,
+  database, control socket and its private sandbox directory: a sandboxed
+  command cannot read the daemon's state or connect to its socket to
+  approve itself. The shell snapshot and the command's working-directory
+  report are bound back in, one file each.
+
+Mounts are applied from the shallowest path to the deepest, so a workspace
+inside the data directory stays usable and a hidden directory inside a
+workspace stays hidden.
+
+Network: with no allowed domain the command has no network at all (only its
+own loopback). With allowed domains the daemon serves an HTTP proxy on a Unix
+socket; a small bridge (the daemon binary, re-executed inside the sandbox)
+listens on `127.0.0.1:3128` in the sandbox and forwards to it, and the
+command gets `HTTP_PROXY`, `HTTPS_PROXY`, `http_proxy` and `https_proxy`
+pointing there (and an empty `NO_PROXY`). sxh does not need `socat`, which
+Claude Code uses for this bridge; `sandbox.status` lists it for information.
+
+### macOS (untested)
+
+`/usr/bin/sandbox-exec -p <profile>`: `(allow default)`, `(deny file-write*)`,
+then per path, shallowest first: hidden paths deny read and write, writable
+directories allow both, protected paths and guards deny writes, the snapshot
+allows reads; `(deny network*)` except the proxy's loopback port when domains
+are allowed (the proxy listens on `127.0.0.1:<port>`, there is no bridge).
+
+## The proxy
+
+Every request is checked on its own (no pooled upstream connections):
+plain `http://` requests and `CONNECT` tunnels (HTTPS and anything else
+tunnelled). A host passes when it matches an allowed entry and no denied
+entry; otherwise the proxy answers `403` with the reason, records the host
+for `sandbox.status`, and the `execute_shell` result gets a note naming the
+refused hosts. A host name that resolves to a loopback, link-local or
+unspecified address is refused unless the allowed entry names that host
+literally (`localhost`, `127.0.0.1`), so an allowed wildcard cannot reach the
+machine's own services or a cloud metadata endpoint.
+
+Entry syntax (Claude Code's): a host (`github.com`), a wildcard for its
+subdomains (`*.npmjs.org`, which does not match `npmjs.org`), an IP address
+or `localhost`, each with an optional `:port`. A bare `*` is accepted in
+`denied_domains` (deny everything) but not in `allowed_domains`.
+
+## Which commands are sandboxed
+
+For each `execute_shell` call, in this order:
+
+| Case | Runs | Permission |
+|---|---|---|
+| `sandbox.enabled` is false | unsandboxed | normal rules |
+| the sandbox cannot start here | unsandboxed, the result says why (`sandbox_note`); with `sandbox.fail_if_unavailable` the call fails instead | normal rules |
+| the command matches `sandbox.excluded_commands` | unsandboxed (`sandbox_note`) | normal rules |
+| `dangerously_disable_sandbox: true` and `sandbox.allow_unsandboxed_commands` (default true) | unsandboxed (`sandbox_note`) | **always asks** (see below) |
+| otherwise | sandboxed (`sandboxed: true`) | with `sandbox.auto_allow`, allowed without a prompt (see below) |
+
+`excluded_commands` uses shell permission-rule syntax (`docker *`,
+`npm run build`). As for allow rules, every simple command of a pipe or
+chain must match, and a command that cannot be read in full stays sandboxed:
+one with `cd`, a command or variable substitution, a here-document or a
+redirect to a file.
+
+With `allow_unsandboxed_commands: false` the parameter is ignored and not
+offered to the model; every non-excluded command runs sandboxed.
+
+User `!` commands (`session.shell`), monitors and `process.start` are not
+sandboxed: the user starts them, as in Claude Code.
+
+## Permissions
+
+The sandbox changes permission evaluation in one place:
+`permissions.Service.evaluate` (`internal/permissions/check.go`) passes the
+verdict of `Evaluate` through `Service.applySandbox`
+(`internal/permissions/sandbox.go`, function `adjustForSandbox`). The shell
+area installs the classifier with `permissions.Service.SetSandbox`
+(`internal/application/sandbox.go`, `shellModule.sandboxCall`); the same
+classification decides how `PrepareShell` runs the command, so a command is
+auto-allowed only when it really runs sandboxed.
+
+- **Auto-allow** (`sandbox.auto_allow`, Claude Code's
+  `autoAllowBashIfSandboxed`): a sandboxed call whose verdict is *ask* becomes
+  *allow* (source `sandbox`, reason "runs inside the sandbox"). It does not
+  apply when the ask comes from a protected or critical path (the verdict's
+  floor) or from an ask rule that names a command (a rule with a resource
+  pattern); the blanket "`execute_shell` asks" rule and the default policy
+  are what it replaces. A *deny* is never changed: deny rules, plan mode and
+  `dontAsk` win.
+- **Escape** (`dangerously_disable_sandbox`): the call always asks, in every
+  mode (`bypassPermissions` included), even when a rule allows it; `dontAsk`
+  denies it. Its risk is at least `medium`. A deny still denies.
+
+## Tool parameter and result
+
+`execute_shell` accepts `dangerously_disable_sandbox: boolean` (Claude Code's
+`dangerouslyDisableSandbox` is accepted too). The parameter and a paragraph on
+the sandbox appear in the tool description only while the sandbox is active.
+
+Result `data` fields:
+
+| Field | Meaning |
+|---|---|
+| `sandboxed` | `true` when the command ran inside the sandbox (also on `tool.output` events) |
+| `sandbox_blocked_hosts` | `["host:port"]` the proxy refused while the command ran |
+| `sandbox_note` | why a command ran unsandboxed although the sandbox is enabled |
+
+The model-visible output ends with `[sandbox: network access to … was
+blocked; …]` or `[not sandboxed: …]` in those cases.
+
+Sandboxed commands get `TMPDIR`, `TMP` and `TEMP` set to the session's
+private directory (kept for the daemon's lifetime, removed when the session
+is archived) and `SXH_SANDBOX=1`.
+
+## Methods
+
+| Method | Transport role | Attachment role |
+|---|---|---|
+| `sandbox.status` | — | — (read) |
+
+### `sandbox.status`
+
+Params: `{session_id?}`. Probes the machine on first use (it starts `bwrap`
+once). Result:
+
+```
+{
+  platform: "linux" | "darwin" | ...,
+  backend: "bubblewrap" | "sandbox-exec" | "",
+  available: bool,            // the sandbox starts on this machine
+  tested: bool,               // false for the macOS backend
+  dependencies: [{name, path?, found, required, version?, purpose, install?}],
+  missing: [string],          // required dependencies not found ("bwrap")
+  errors: [string],           // why it cannot start
+  warnings: [string],         // weaker guarantees
+  enabled: bool,              // sandbox.enabled
+  active: bool,               // enabled and available
+  auto_allow, allow_unsandboxed_commands, fail_if_unavailable: bool,
+  excluded_commands: [string],
+  network: {
+    mode: "none" | "proxy",
+    allowed_domains: [string], denied_domains: [string],
+    proxy?: "unix:<path>" | "127.0.0.1:<port>",   // once started
+    blocked: [{host, port, reason, at, count}]     // most recent first, at most 50
+  },
+  filesystem: {
+    allow_write: [string],
+    protected: [string],      // read-only inside each root
+    hidden: [string]          // the daemon's paths commands cannot see
+  },
+  // with session_id:
+  session_id, writable_dirs: [string], tmpdir?
+}
+```
+
+Dependencies on Linux: `bwrap` (required, with an install hint) and `socat`
+(not required by sxh). On macOS: `sandbox-exec`.
+
+### `runtime.capabilities`
+
+Carries `sandbox: {enabled, available, probed, platform, backend, tested,
+missing, errors}`. When the sandbox is enabled (or `sandbox.status` already
+ran) it reflects the probe; otherwise only the dependencies are looked up
+(`probed: false`), and `available` then means the required programs are
+installed.
+
+## Configuration
+
+See [configuration](../configuration.md#sandbox).
+
+| Key | Default | Claude Code | Meaning |
+|---|---|---|---|
+| `sandbox.enabled` (env `SXH_SANDBOX`) | `false` | `sandbox.enabled` | run `execute_shell` commands in the sandbox |
+| `sandbox.auto_allow` | `false` | `autoAllowBashIfSandboxed` | sandboxed commands need no approval |
+| `sandbox.allow_unsandboxed_commands` | `true` | `allowUnsandboxedCommands` | honour `dangerously_disable_sandbox` |
+| `sandbox.fail_if_unavailable` | `false` | `failIfUnavailable` | refuse commands when enabled but unavailable |
+| `sandbox.excluded_commands` | `[]` | `excludedCommands` | command patterns that run unsandboxed |
+| `sandbox.network.allowed_domains` | `[]` | `network.allowedDomains` | hosts reachable through the proxy; empty = no network |
+| `sandbox.network.denied_domains` | `[]` | `network.deniedDomains` | hosts always refused |
+| `sandbox.filesystem.allow_write` | `[]` | `filesystem.allowWrite` | extra writable directories (absolute or `~/`) |
+| `sandbox.bwrap_path` | PATH | — | the bubblewrap binary |
+
+The sandbox keys are read from the daemon configuration only; the layered
+settings files (`settings.*`) do not carry them yet.
+
+## Not covered
+
+- The macOS backend is untested.
+- No `allowUnixSockets` or `allowLocalBinding`: on Linux sandboxed commands
+  cannot create Unix sockets at all (Claude Code's Linux sandbox cannot allow
+  one by path either), and local ports they open live in their private
+  network namespace. Debuggers (`strace`, `gdb`) do not work inside the
+  sandbox (no `ptrace`).
+- No `filesystem.denyRead`: reads are allowed everywhere except the daemon's
+  own state.
+- Non-HTTP protocols reach allowed hosts only through tools that speak HTTP
+  `CONNECT` to `HTTPS_PROXY`; there is no SOCKS proxy.
+- A file that does not exist (`.mcp.json`, `.envrc`) is not guarded: a
+  sandboxed command can create it. `.mcp.json` servers still need workspace
+  trust and approval.
+- The TUI `/sandbox` view (CMD-40) is not built yet; `sandbox.status` is its
+  backend.

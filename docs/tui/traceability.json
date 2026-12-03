@@ -520,10 +520,10 @@
     "tests": "internal/extensions/module/TestMCPToolThroughAgentLoop, TestMCPProjectServerApproval"
   },
   "CMD-40": {
-    "impl": "shell.status reports the execution backend today: the shell, its snapshot, timeouts and the launch-environment allow-list (internal/server/routes_shell.go)",
-    "notes": "Gap: no sandbox exists, so there is no sandbox policy or dependency list to show, and no sandbox.status method (SHELL-1 phase B, with PERM-17). The /sandbox view itself is TUI work.",
-    "status": "gap",
-    "tests": "internal/server: TestShellStatusSnapshotAndCapabilities"
+    "impl": "sandbox.status (internal/server/routes_shell.go, internal/application/sandbox.go SandboxStatus): backend, availability, dependencies with install hints (bwrap required, socat informational), errors and warnings, policy (auto_allow, excluded commands, domains, writable/protected/hidden paths), recently blocked hosts, per-session writable dirs and TMPDIR; runtime.capabilities sandbox {enabled, available, probed, missing}; shell.status for the shell backend",
+    "notes": "Daemon side of /sandbox done (Sandbox and Dependencies tabs have their data). Gap: the TUI /sandbox view and its live command description are not built (TUI work, after REL-1); the view is read-only (no daemon method changes sandbox settings at runtime).",
+    "status": "partial",
+    "tests": "internal/server: TestSandboxConfinesAutoAllowedShellCommands, TestSandboxDisabledAdvertisesDependencies, TestShellStatusSnapshotAndCapabilities"
   },
   "CMD-41": {
     "impl": "session.add_dir / session.remove_dir / workspace.roots (internal/application/workspace.go, internal/workspace/roots.go); session.cwd.set moves the working directory of the session's shell commands (internal/application/shell.go SessionSetCwd)",
@@ -1415,15 +1415,15 @@
   },
   "PERM-16": {
     "impl": "Workspace.SetExtraRoots + Resolve; one line in internal/application/execution.go; the shell working directory is confined to the same roots (internal/shellenv/cwd.go, internal/application/shell.go)",
-    "notes": "read_file, write_file, edit_file and list_directory refuse paths outside the primary and added roots. Limits: search_files/search_text and git cover the primary root only; no --add-dir launch flag or config key yet (roots come from session.add_dir). SHELL-1: a cd that ends outside the roots is reset to the primary root (symlinks resolved); the shell command itself is not confined, which is what the sandbox (PERM-17) is for.",
+    "notes": "read_file, write_file, edit_file and list_directory refuse paths outside the primary and added roots. Limits: search_files/search_text and git cover the primary root only; no --add-dir launch flag or config key yet (roots come from session.add_dir). SHELL-1: a cd that ends outside the roots is reset to the primary root (symlinks resolved); the shell command itself is confined only when the sandbox (PERM-17, sandbox.enabled) is on.",
     "status": "partial",
     "tests": "internal/workspace: TestExtraRoots; internal/server: TestSessionAddDirRootsToolsAuthorizationRestart; internal/shellenv: TestCwdOutsideRootsResets; internal/server: TestShellCwdPersistsInsideRootsAndSurvivesRestart"
   },
   "PERM-17": {
-    "impl": "",
-    "notes": "Not implemented: OS-level sandbox of shell execution. Planned as SHELL-1 phase B (bubblewrap on Linux, sandbox-exec on macOS, config sandbox{enabled, network, excluded_commands, auto_allow}, sandbox.status), after the owner's go-ahead. Impact: shell rules are text matching, not a security boundary (documented in docs/protocol/shell.md).",
-    "status": "gap",
-    "tests": ""
+    "impl": "internal/sandbox (bubblewrap backend linux.go, seccomp_linux.go AF_UNIX filter, in-sandbox proxy bridge bridge.go, filtering HTTP/CONNECT proxy proxy.go, sandbox-exec backend darwin.go); internal/application/sandbox.go + shell.go PrepareShell (which commands are sandboxed, writable roots + private TMPDIR, protected and hidden paths); internal/config/sandbox.go (sandbox {enabled, auto_allow, allow_unsandboxed_commands, fail_if_unavailable, excluded_commands, network.allowed_domains/denied_domains, filesystem.allow_write}); permission hook internal/permissions/sandbox.go adjustForSandbox, called from Service.evaluate (check.go); execute_shell dangerously_disable_sandbox (internal/tools/builtin/shell.go)",
+    "notes": "Linux (bubblewrap) done and tested: writes confined to session roots + private TMPDIR, protected config paths read-only, daemon state and socket hidden, AF_UNIX sockets refused by seccomp, no network or a domain-filtering proxy; sandbox.auto_allow (deny rules, plan, dontAsk, specific ask rules and protected paths still win); dangerously_disable_sandbox always asks. Limits: the macOS sandbox-exec backend compiles but is untested; sandbox keys come from the daemon config only, not the layered settings files; no allowUnixSockets/allowLocalBinding/denyRead; user ! commands, monitors and process.start are not sandboxed (as in Claude Code for user commands). Docs: docs/protocol/sandbox.md.",
+    "status": "partial",
+    "tests": "internal/sandbox: TestBubblewrapConfinesWrites, TestBubblewrapHasNoNetwork, TestBubblewrapProxyBridge, TestBubblewrapRefusesUnixSockets, TestProxyAllowsOnlyListedHosts, TestStatusReportsDependencies; internal/permissions: TestSandboxAutoAllow, TestSandboxEscapeAlwaysAsks, TestCommandExcluded; internal/server: TestSandboxConfinesAutoAllowedShellCommands, TestSandboxDisabledAdvertisesDependencies"
   },
   "PERM-18": {
     "impl": "approvals carry session_id; permission.list without session_id lists every session's approvals; plan restrictions inherited by child sessions | internal/tui (TUI-3) | root-session surface (BE-E2): subagent.attention in every ancestor (child_session_id, approval_id or interaction_id, tool, via_session_id) and hub_child_decisions (decide from the root without attaching; decided_from_session_id on the decision event)",
