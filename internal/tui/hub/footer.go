@@ -92,8 +92,13 @@ func agentsSegment(c statusline.Ctx) (string, string) {
 			txt += " · " + c.Theme.Render(theme.Success, capped(done)+" done")
 		}
 		detail := ""
-		if focused {
+		switch {
+		case focused:
 			detail = c.Theme.Render(theme.Subtle, "enter to select · ↓ to manage")
+		case f == nil && c.ComposerEmpty:
+			// Claude Code: `← 3 agents · ↓ to manage` (↓ from an empty
+			// composer enters the panel), in main and in a child's view.
+			detail = c.Theme.Render(theme.Subtle, c.Glyphs.Sep+" "+c.Glyphs.Down+" to manage")
 		}
 		return pill(c, txt, focused), detail
 	case needYou > 0:

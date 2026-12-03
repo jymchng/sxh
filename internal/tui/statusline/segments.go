@@ -26,7 +26,11 @@ func init() {
 		if k == "" {
 			return "", ""
 		}
-		return c.Theme.Render(theme.Subtle, k+" to interrupt"), ""
+		verb := "interrupt"
+		if v := c.Val(ValInterruptVerb); v != "" {
+			verb = v // `esc to stop` in a subagent's view
+		}
+		return c.Theme.Render(theme.Subtle, k+" to "+verb), ""
 	}})
 	RegisterSegment(Segment{Name: "shell", Priority: 5, Render: func(c Ctx) (string, string) {
 		if c.Input != "shell" {
