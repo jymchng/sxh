@@ -222,27 +222,53 @@ func (s *Services) MemoryDelete(ctx context.Context, sessionID, scope, path, by 
 
 // MemoryRemember appends a user note to the scope's index file.
 func (s *Services) MemoryRemember(ctx context.Context, sessionID, scope, text, by string) (memory.Entry, string, error) {
+	r, err := s.MemoryRememberTyped(ctx, sessionID, scope, "", text, by, false)
+	return r.Entry, r.Line, err
+}
+
+// RememberResult is the outcome of MemoryRememberTyped.
+type RememberResult struct {
+	Entry memory.Entry
+	Line  string
+	// NearDuplicates are index lines similar to the note, found before it
+	// was saved (MEM-14).
+	NearDuplicates []string
+	// Saved is false for a check (nothing written).
+	Saved bool
+}
+
+// MemoryRememberTyped appends a user note, optionally typed (user,
+// feedback, project, reference), to the scope's index file and reports
+// near-duplicates already in it. check only reports them.
+func (s *Services) MemoryRememberTyped(ctx context.Context, sessionID, scope, typ, text, by string, check bool) (RememberResult, error) {
 	store, err := s.memoryStore(ctx, sessionID)
 	if err != nil {
-		return memory.Entry{}, "", err
+		return RememberResult{}, err
 	}
 	if scope == "" {
 		scope = memory.ScopeProject
 	}
-	line, err := memory.RememberLine(time.Now().UTC().Format("2006-01-02"), text)
+	line, err := memory.RememberTypedLine(time.Now().UTC().Format("2006-01-02"), typ, text)
 	if err != nil {
-		return memory.Entry{}, "", memErr(err)
+		return RememberResult{}, memErr(err)
+	}
+	var dups []string
+	if content, _, err := store.Read(scope, memory.IndexFile); err == nil {
+		dups = memory.NearDuplicates(content, text)
+	}
+	if check {
+		return RememberResult{Line: strings.TrimSuffix(line, "\n"), NearDuplicates: dups}, nil
 	}
 	entry, created, err := store.Append(scope, memory.IndexFile, line)
 	if err != nil {
-		return memory.Entry{}, "", memErr(err)
+		return RememberResult{}, memErr(err)
 	}
 	op := memory.OpUpdated
 	if created {
 		op = memory.OpCreated
 	}
 	s.emitMemory(ctx, sessionID, byOr(by), "", []memory.Change{{Scope: entry.Scope, Path: entry.Path, Op: op}})
-	return entry, strings.TrimSuffix(line, "\n"), nil
+	return RememberResult{Entry: entry, Line: strings.TrimSuffix(line, "\n"), NearDuplicates: dups, Saved: true}, nil
 }
 
 func byOr(by string) string {

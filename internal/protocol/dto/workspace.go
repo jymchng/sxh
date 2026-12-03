@@ -347,4 +347,8 @@ type MemoryRemember struct {
 	Path  string      `json:"path"`
 	Line  string      `json:"line"`
 	Entry MemoryEntry `json:"entry"`
+	// Saved is false for a check; NearDuplicates are the index lines
+	// similar to the note, found before it was saved (MEM-14).
+	Saved          bool     `json:"saved"`
+	NearDuplicates []string `json:"near_duplicates"`
 }
