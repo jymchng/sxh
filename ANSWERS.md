@@ -3,6 +3,16 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-03 14:20
+
+**Asked:** (paste) `bin/sxh daemon stop -config config.json` → `pid file: open /root/.local/share/sxh/sxh.pid: no such file or directory`.
+
+**Answer:** There were two bugs:
+- `-config` after `stop` was ignored, so stop looked in the default data dir.
+- A daemon without a pid file (auto-started by the TUI) could not be stopped at all.
+
+Both are fixed. `sxh daemon stop|status` take `-config`/`-socket` after the subcommand, and stop falls back to asking the daemon on its socket (`runtime.shutdown`), then waits until it stops answering. sxh-test is rebuilt (`0.1.0-preview-69801f8`). The old running daemon may need `kill 1124684` once; after that, `./sxh daemon stop` works. The build also has MEM-01: Claude Code's exact instruction-file order (AGENTS.md after CLAUDE.md, and the walk continues above the git root).
+
 ## 2026-12-03 13:55
 
 **Asked:** How do I stop the daemon?
