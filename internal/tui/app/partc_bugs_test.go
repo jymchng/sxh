@@ -638,3 +638,27 @@ func TestCommandsWaitForTurnEnd(t *testing.T) {
 		t.Fatal("the waiting row stayed")
 	}
 }
+
+// CMD-05: the Provider row is followed by the provider's base URL when
+// model.list reports it (providers[].base_url).
+func TestStatusShowsProviderBaseURL(t *testing.T) {
+	f := newTUI4Fixture(t, func(l *daemonlink.FakeLink) {
+		scriptModels(l)
+		l.Respond("model.list", map[string]any{
+			"default":   map[string]any{"provider": "gateway", "model": "gpt-6-luna"},
+			"models":    []map[string]any{{"provider": "gateway", "model": "gpt-6-luna", "default": true}},
+			"providers": []map[string]any{{"name": "openai", "base_url": "https://api.openai.com/v1"}, {"name": "gateway", "base_url": "http://localhost:4000/v1"}},
+			"session":   map[string]any{"provider": "gateway", "model": "gpt-6-luna"},
+		})
+	}, "model_switch")
+	f.send(tea.WindowSizeMsg{Width: 120, Height: 50})
+	f.command("/status")
+	f.mustContain("Provider:", "gateway", "Base URL:", "http://localhost:4000/v1")
+	if strings.Contains(f.screen(), "api.openai.com") {
+		t.Fatalf("another provider's URL:\n%s", f.screen())
+	}
+	scr := f.screen()
+	if strings.Index(scr, "Provider:") > strings.Index(scr, "Base URL:") || strings.Index(scr, "Base URL:") > strings.Index(scr, "Model:") {
+		t.Fatalf("rows out of order:\n%s", scr)
+	}
+}

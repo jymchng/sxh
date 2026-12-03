@@ -11,6 +11,7 @@ import (
 	"github.com/sxh-io/sxh/internal/tui/dialogs"
 	"github.com/sxh-io/sxh/internal/tui/dialogs/kit"
 	"github.com/sxh-io/sxh/internal/tui/dialogs/usageview"
+	"github.com/sxh-io/sxh/internal/tui/state"
 )
 
 // /status (CMD-05, CMD-51): Claude Code's Status tab — version, session
@@ -44,6 +45,7 @@ type statusExtra struct {
 	mem     []usageview.MemoryEntry
 	hasIns  bool
 	hasMem  bool
+	baseURL string // the session provider's endpoint (model.list providers[].base_url)
 }
 
 type mcpCount struct {
@@ -105,9 +107,30 @@ func (m *Model) openStatus() tea.Cmd {
 			return afterSettings(m)
 		})
 	}
-	if !m.o.Caps.Gate(daemonlink.GateRoots) {
-		return afterRoots(m)
+	roots := func(m *Model) tea.Cmd {
+		if !m.o.Caps.Gate(daemonlink.GateRoots) {
+			return afterRoots(m)
+		}
+		return m.statusRoots(x, afterRoots)
 	}
+	if !m.o.Caps.Gate(daemonlink.GateModelSwitch) {
+		return roots(m)
+	}
+	return call(m, "model.list", map[string]any{"session_id": m.sid()}, func(m *Model, l modelList, err error) tea.Cmd {
+		if err == nil {
+			provider, _ := state.EffectiveModel(m.s)
+			for _, p := range l.Providers {
+				if p.Name == provider {
+					x.baseURL = p.BaseURL
+				}
+			}
+		}
+		return roots(m)
+	})
+}
+
+func (m *Model) statusRoots(x *statusExtra, next func(m *Model) tea.Cmd) tea.Cmd {
+	afterRoots := next
 	return call(m, "workspace.roots", map[string]any{"session_id": m.sid()}, func(m *Model, r workspaceRoots, err error) tea.Cmd {
 		if err == nil {
 			for _, p := range r.Roots {

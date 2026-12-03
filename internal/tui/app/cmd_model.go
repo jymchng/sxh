@@ -31,7 +31,8 @@ type modelList struct {
 	Models       []state.ModelInfo `json:"models"`
 	EffortLevels []string          `json:"effort_levels"`
 	Providers    []struct {
-		Name string `json:"name"`
+		Name    string `json:"name"`
+		BaseURL string `json:"base_url"`
 	} `json:"providers"`
 	Session *struct {
 		Provider string `json:"provider"`

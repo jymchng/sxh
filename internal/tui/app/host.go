@@ -64,9 +64,10 @@ func (m *Model) statusRows(x *statusExtra) [][2]string {
 	}
 	provider, model := state.EffectiveModel(m.s)
 	if provider != "" {
-		// The provider's base URL would follow (Claude Code's "Anthropic
-		// base URL" row); sxh-daemon does not report it (CMD-05 gap).
 		rows = append(rows, [2]string{"Provider", kit.Clean(provider)})
+	}
+	if x.baseURL != "" { // Claude Code's "Anthropic base URL" row
+		rows = append(rows, [2]string{"Base URL", kit.Clean(x.baseURL)})
 	}
 	rows = append(rows, [2]string{"", ""})
 	if model != "" {
