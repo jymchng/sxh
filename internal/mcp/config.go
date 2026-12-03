@@ -33,9 +33,12 @@ type ServerConfig struct {
 	config.MCPServer
 }
 
-// Transport names the transport: "stdio" or "http".
+// Transport names the transport: "stdio", "http" or "sse".
 func (c ServerConfig) Transport() string {
-	if c.IsHTTP() {
+	switch {
+	case c.IsSSE():
+		return "sse"
+	case c.IsHTTP():
 		return "http"
 	}
 	return "stdio"
@@ -53,7 +56,11 @@ func (c ServerConfig) Fingerprint() string {
 		sort.Strings(out)
 		return out
 	}
-	b, _ := json.Marshal([]any{c.Name, c.Command, c.Args, keys(c.Env), c.Cwd, c.URL, keys(c.Headers)})
+	parts := []any{c.Name, c.Command, c.Args, keys(c.Env), c.Cwd, c.URL, keys(c.Headers)}
+	if c.IsSSE() {
+		parts = append(parts, "sse")
+	}
+	b, _ := json.Marshal(parts)
 	sum := sha256.Sum256(b)
 	return hex.EncodeToString(sum[:16])
 }
@@ -182,9 +189,16 @@ func FromConfig(servers map[string]config.MCPServer) []ServerConfig {
 // is the default working directory of a stdio server. onNotification
 // receives server notifications and must not block.
 func Dial(ctx context.Context, cfg ServerConfig, workspace string, self ClientInfo, httpClient *http.Client, onNotification func(method string, params json.RawMessage)) (*Client, error) {
+	return dial(ctx, cfg, workspace, self, httpClient, nil, onNotification)
+}
+
+// dial is Dial with the server's OAuth grant (nil: none).
+func dial(ctx context.Context, cfg ServerConfig, workspace string, self ClientInfo, httpClient *http.Client, auth *authState, onNotification func(method string, params json.RawMessage)) (*Client, error) {
 	var t transport
-	if cfg.IsHTTP() {
-		t = newHTTPTransport(cfg.URL, cfg.Headers, httpClient)
+	if cfg.IsSSE() {
+		t = newSSETransport(cfg.URL, cfg.Headers, httpClient, auth)
+	} else if cfg.IsHTTP() {
+		t = newHTTPTransport(cfg.URL, cfg.Headers, httpClient, auth)
 	} else {
 		dir := cfg.Cwd
 		switch {

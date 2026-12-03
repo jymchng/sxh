@@ -226,7 +226,8 @@ type MCP struct {
 // MCPServer is one server: a stdio process (command) or a streamable
 // HTTP endpoint (url). Exactly one of Command and URL is set.
 type MCPServer struct {
-	// Type is optional: "stdio" or "http" ("streamable-http" is accepted).
+	// Type is optional: "stdio", "http" ("streamable-http" is
+	// accepted) or "sse" (the legacy HTTP+SSE transport).
 	Type    string            `json:"type,omitempty"`
 	Command string            `json:"command,omitempty"`
 	Args    []string          `json:"args,omitempty"`
@@ -236,10 +237,28 @@ type MCPServer struct {
 	URL      string            `json:"url,omitempty"`
 	Headers  map[string]string `json:"headers,omitempty"`
 	Disabled bool              `json:"disabled,omitempty"`
+	// OAuth configures sign-in to a remote server (optional: servers
+	// that support dynamic client registration need nothing).
+	OAuth *MCPOAuth `json:"oauth,omitempty"`
 }
 
-// IsHTTP reports whether the server uses the streamable HTTP transport.
+// MCPOAuth is a remote server's OAuth client settings (Claude Code's
+// "oauth" key).
+type MCPOAuth struct {
+	// ClientID is a pre-registered client (skips dynamic registration).
+	ClientID string `json:"clientId,omitempty"`
+	// CallbackPort fixes the loopback redirect port the client was
+	// registered with (0: any free port).
+	CallbackPort int `json:"callbackPort,omitempty"`
+	// Scope overrides the scopes requested.
+	Scope string `json:"scope,omitempty"`
+}
+
+// IsHTTP reports whether the server is remote (streamable HTTP or SSE).
 func (s MCPServer) IsHTTP() bool { return s.URL != "" }
+
+// IsSSE reports whether the server uses the legacy HTTP+SSE transport.
+func (s MCPServer) IsSSE() bool { return s.URL != "" && s.Type == "sse" }
 
 var mcpNameRE = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$`)
 
@@ -266,12 +285,10 @@ func ValidateMCPServer(name string, s MCPServer) error {
 		if s.Command == "" {
 			return fmt.Errorf("server %q has type stdio but no command", name)
 		}
-	case "http", "streamable-http", "streamable_http":
+	case "http", "streamable-http", "streamable_http", "sse":
 		if s.URL == "" {
-			return fmt.Errorf("server %q has type http but no url", name)
+			return fmt.Errorf("server %q has type %s but no url", name, s.Type)
 		}
-	case "sse":
-		return fmt.Errorf("server %q: the legacy SSE transport is not supported; use streamable HTTP", name)
 	default:
 		return fmt.Errorf("server %q has unknown type %q", name, s.Type)
 	}
@@ -279,6 +296,14 @@ func ValidateMCPServer(name string, s MCPServer) error {
 		u, err := url.Parse(s.URL)
 		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
 			return fmt.Errorf("server %q has an invalid url (http or https required)", name)
+		}
+	}
+	if s.OAuth != nil {
+		if s.URL == "" {
+			return fmt.Errorf("server %q: oauth applies to remote (http, sse) servers only", name)
+		}
+		if s.OAuth.CallbackPort < 0 || s.OAuth.CallbackPort > 65535 {
+			return fmt.Errorf("server %q: oauth.callbackPort must be a port number", name)
 		}
 	}
 	return nil

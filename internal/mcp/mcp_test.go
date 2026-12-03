@@ -311,10 +311,13 @@ func TestParseServersAndFingerprint(t *testing.T) {
 		"sse":{"type":"sse","url":"https://a.example/sse"}
 	}}`
 	servers, errs := ParseServers([]byte(doc), ScopeProject, ".mcp.json")
-	if len(servers) != 2 || len(errs) != 3 {
+	if len(servers) != 3 || len(errs) != 2 {
 		t.Fatalf("servers=%d errs=%v", len(servers), errs)
 	}
-	db, web := servers[0], servers[1]
+	db, sse, web := servers[0], servers[1], servers[2]
+	if sse.Transport() != "sse" || !sse.IsSSE() {
+		t.Fatalf("sse = %+v", sse)
+	}
 	if db.Name != "db" || db.Args[1] != "7000" || db.Env["TOKEN"] != "s3cret" || db.Transport() != "stdio" {
 		t.Fatalf("db = %+v", db)
 	}
