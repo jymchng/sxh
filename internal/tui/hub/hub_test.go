@@ -515,3 +515,41 @@ func TestPanelWaitingOnShell(t *testing.T) {
 		t.Fatalf("after progress:\n%s", out)
 	}
 }
+
+// AGENT-06: a child waiting for approval shows `▲ approval: <tool> ·
+// waiting 40s`; a failed child stays 30 s and a successful one 5 s after
+// the server's end time.
+func TestPanelApprovalAndLinger(t *testing.T) {
+	f := newFx(t)
+	f.ev("subagent.started", map[string]any{"child_session_id": "c1", "description": "Build", "subagent_type": "Explore", "background": true}, nil, nil)
+	f.ev("subagent.started", map[string]any{"child_session_id": "c2", "description": "Lint", "subagent_type": "Explore", "background": true}, nil, nil)
+	f.ev("subagent.attention", map[string]any{"child_session_id": "c1", "event": "permission.requested", "kind": "approval",
+		"state": "requested", "approval_id": "a1", "tool": "execute_shell"}, nil, nil)
+	e := env(term.Unicode)
+	e.Now = t0.Add(40 * time.Second)
+	if out := plain(PanelView(e, f.s, 100, 6, "", "main", -1)); !strings.Contains(out, "▲ approval: execute_shell · waiting 40s") {
+		t.Fatalf("approval row:\n%s", out)
+	}
+	f.ev("subagent.completed", map[string]any{"child_session_id": "c1", "status": "failed", "error": "boom", "duration_ms": 1000}, nil, nil)
+	f.ev("subagent.completed", map[string]any{"child_session_id": "c2", "status": "completed", "duration_ms": 1000}, nil, nil)
+	at := func(d time.Duration) string {
+		e := env(term.Unicode)
+		e.Now = t0.Add(d)
+		return plain(PanelView(e, f.s, 100, 6, "", "main", -1))
+	}
+	if out := at(3 * time.Second); !strings.Contains(out, "✘ failed") || !strings.Contains(out, "✔ done") {
+		t.Fatalf("at 3s:\n%s", out)
+	}
+	if out := at(10 * time.Second); !strings.Contains(out, "✘ failed") || strings.Contains(out, "done") {
+		t.Fatalf("at 10s:\n%s", out)
+	}
+	if out := at(31 * time.Second); strings.Contains(out, "failed") {
+		t.Fatalf("at 31s:\n%s", out)
+	}
+	if got := NextLinger(f.s, t0.Add(10*time.Second)); !got.Equal(t0.Add(FailedLinger)) {
+		t.Fatalf("NextLinger = %v", got)
+	}
+	if n := len(PanelRows(f.s, "")); n != 0 {
+		t.Fatalf("PanelRows without a clock keeps %d finished rows", n)
+	}
+}
