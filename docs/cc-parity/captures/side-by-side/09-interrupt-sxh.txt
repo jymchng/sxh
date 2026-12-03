@@ -1,0 +1,252 @@
+# sxh-tui 120x40, tmux capture-pane -p, 2026-12-03T05:48Z. Esc sent after sleep 25 had already finished (too late to interrupt); shows the two queued messages sent as two separate turns
+# ---- screen ----
+● Bash(python3 -m unittest)
+  ⎿  ....
+     ----------------------------------------------------------------------
+     Ran 4 tests in 0.000s
+     … +2 lines (ctrl+o to expand)
+
+● Update Todos
+  ⎿  ✔ Inspect calculator module and existing test conventions
+     ✔ Add power function and a corresponding test
+     ✔ Run the test suite
+
+● Added power(a, b) and a test verifying power(2, 3) == 8. All 4 tests pass.
+
+✻ Grepped for 56s · done 6:46 AM
+
+❯ run the shell command: sleep 25 && echo finished
+
+● Bash(sleep 25 && echo finished)
+  ⎿  finished
+
+● finished
+
+✻ Rustled for 30s · done 6:48 AM
+
+❯ queued message one
+
+● Received “queued message one.”
+
+✻ Combed for 4s · done 6:48 AM
+
+❯ queued message two
+
+● Received “queued message two.”
+
+✻ Tidepooled for 2s · done 6:48 AM
+
+───────────────────────────────────────────────────────────────────────────────────────────────────────── ws-1203-0616 ─
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ accept edits on (shift+tab to cycle) · ? for shortcuts                                                 gpt-6-luna
+# sxh-tui 120x40, tmux capture-pane -p, 2026-12-03T05:48Z. 10s later (same state)
+# ---- screen ----
+● Bash(python3 -m unittest)
+  ⎿  ....
+     ----------------------------------------------------------------------
+     Ran 4 tests in 0.000s
+     … +2 lines (ctrl+o to expand)
+
+● Update Todos
+  ⎿  ✔ Inspect calculator module and existing test conventions
+     ✔ Add power function and a corresponding test
+     ✔ Run the test suite
+
+● Added power(a, b) and a test verifying power(2, 3) == 8. All 4 tests pass.
+
+✻ Grepped for 56s · done 6:46 AM
+
+❯ run the shell command: sleep 25 && echo finished
+
+● Bash(sleep 25 && echo finished)
+  ⎿  finished
+
+● finished
+
+✻ Rustled for 30s · done 6:48 AM
+
+❯ queued message one
+
+● Received “queued message one.”
+
+✻ Combed for 4s · done 6:48 AM
+
+❯ queued message two
+
+● Received “queued message two.”
+
+✻ Tidepooled for 2s · done 6:48 AM
+
+───────────────────────────────────────────────────────────────────────────────────────────────────────── ws-1203-0616 ─
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ accept edits on (shift+tab to cycle) · ? for shortcuts                                                 gpt-6-luna
+# sxh-tui 120x40, tmux capture-pane -p, 2026-12-03T05:50Z. Default mode: the text "after the interrupt, say hello" + Enter landed in the shell permission prompt (Enter chose option 1, the typed text was lost), then Esc; 1.5s after Esc
+# ---- screen ----
+  ⎿  ✔ Inspect calculator module and existing test conventions
+     ✔ Add power function and a corresponding test
+     ✔ Run the test suite
+
+● Added power(a, b) and a test verifying power(2, 3) == 8. All 4 tests pass.
+
+✻ Grepped for 56s · done 6:46 AM
+
+❯ run the shell command: sleep 25 && echo finished
+
+● Bash(sleep 25 && echo finished)
+  ⎿  finished
+
+● finished
+
+✻ Rustled for 30s · done 6:48 AM
+
+❯ queued message one
+
+● Received “queued message one.”
+
+✻ Combed for 4s · done 6:48 AM
+
+❯ queued message two
+
+● Received “queued message two.”
+
+✻ Tidepooled for 2s · done 6:48 AM
+
+❯ run the shell command: sleep 30 && echo finished
+
+● Bash(sleep 30 && echo finished)
+  ⎿  Error: context canceled
+
+  ⎿  Interrupted · What should the agent do instead?
+
+───────────────────────────────────────────────────────────────────────────────────────────────────────── ws-1203-0616 ─
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ accept edits on (shift+tab to cycle) · ? for shortcuts                                                 gpt-6-luna
+# sxh-tui 120x40, tmux capture-pane -p, 2026-12-03T05:50Z. 7.5s after Esc
+# ---- screen ----
+  ⎿  ✔ Inspect calculator module and existing test conventions
+     ✔ Add power function and a corresponding test
+     ✔ Run the test suite
+
+● Added power(a, b) and a test verifying power(2, 3) == 8. All 4 tests pass.
+
+✻ Grepped for 56s · done 6:46 AM
+
+❯ run the shell command: sleep 25 && echo finished
+
+● Bash(sleep 25 && echo finished)
+  ⎿  finished
+
+● finished
+
+✻ Rustled for 30s · done 6:48 AM
+
+❯ queued message one
+
+● Received “queued message one.”
+
+✻ Combed for 4s · done 6:48 AM
+
+❯ queued message two
+
+● Received “queued message two.”
+
+✻ Tidepooled for 2s · done 6:48 AM
+
+❯ run the shell command: sleep 30 && echo finished
+
+● Bash(sleep 30 && echo finished)
+  ⎿  Error: context canceled
+
+  ⎿  Interrupted · What should the agent do instead?
+
+───────────────────────────────────────────────────────────────────────────────────────────────────────── ws-1203-0616 ─
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ accept edits on (shift+tab to cycle) · ? for shortcuts                                                 gpt-6-luna
+# sxh-tui 120x40, tmux capture-pane -p, 2026-12-03T05:57Z. bypass: 1.5s after Esc
+# ---- screen ----
+▄▀▀▀ ▀▄ ▄▀ █     sxh v0.1.0-d405a57 · sxhd v0.1.0-d405a57
+ ▀▀▄   █   █▀▀▄  ~/.claude/jobs/c144afde/tmp/cmp2/ws
+▀▀▀  ▄▀ ▀▄ ▀  ▀
+
+
+❯ run the shell command: sleep 30 && echo finished
+
+● Bash(sleep 30 && echo finished)
+  ⎿  Error: context canceled
+
+  ⎿  Interrupted · What should the agent do instead?
+
+❯ after the interrupt, say hello
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+✶ Pruning… (1s)
+
+───────────────────────────────────────────────────────────────────────────────────────────────────────── ws-1203-0655 ─
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ bypass permissions on · esc to interrupt                                                               gpt-6-luna
+# sxh-tui 120x40, tmux capture-pane -p, 2026-12-03T05:57Z. bypass: 9.5s after Esc
+# ---- screen ----
+▄▀▀▀ ▀▄ ▄▀ █     sxh v0.1.0-d405a57 · sxhd v0.1.0-d405a57
+ ▀▀▄   █   █▀▀▄  ~/.claude/jobs/c144afde/tmp/cmp2/ws
+▀▀▀  ▄▀ ▀▄ ▀  ▀
+
+
+❯ run the shell command: sleep 30 && echo finished
+
+● Bash(sleep 30 && echo finished)
+  ⎿  Error: context canceled
+
+  ⎿  Interrupted · What should the agent do instead?
+
+❯ after the interrupt, say hello
+
+● Hello.
+
+✻ Pruned for 1s · done 6:57 AM
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+───────────────────────────────────────────────────────────────────────────────────────────────────────── ws-1203-0655 ─
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ bypass permissions on · ? for shortcuts                                                                gpt-6-luna

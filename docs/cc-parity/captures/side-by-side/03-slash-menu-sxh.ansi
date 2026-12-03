@@ -1,0 +1,40 @@
+[38;5;179m▄▀▀▀ ▀▄ ▄▀ █   [39m  [38;5;231msxh v0.1.0-d405a57 · sxhd v0.1.0-d405a57[39m
+[38;5;179m ▀▀▄   █   █▀▀▄[39m  [38;5;246m~/.claude/jobs/c144afde/tmp/cmp2/ws[39m
+[38;5;179m▀▀▀  ▄▀ ▀▄ ▀  ▀[39m
+
+
+[38;5;255m[48;5;237m❯ line one[39m
+[38;5;255m  line two[39m
+[38;5;255m  line three[39m
+[38;5;255m  line four[39m
+
+[38;5;231m[49m●[39m What would you like me to do with these four lines?
+
+[38;5;246m✻ Lassoed for 2s · done 6:18 AM[39m
+
+
+
+
+
+[38;5;244m───────────────────────────────────────────────────────────────────────────────────────────────────────── ws-1203-0616 ─
+[38;5;246m❯[39m /
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[38;5;153m❯ /agents[39m                            [38;5;153mShow subagents and agent definitions[39m
+  /approvals                         Show pending approvals and questions across sessions
+[38;5;246m  /branch[39m                            [38;5;246mFork this session into a new one (not yet in sxh-tui)[39m
+  /clear                             Start a new session in this workspace; the old one keeps running in sxhd
+  /color                             Set the prompt bar colour for this session
+[38;5;246m  /compact[39m                           [38;5;246mFree up context by summarising the conversation so far (not yet in sxh-tui)[39m
+[38;5;246m  /config[39m                            [38;5;246mOpen settings (coming soon)[39m
+[38;5;246m  /context[39m                           [38;5;246mShow context usage (not yet in sxh-tui)[39m
+[38;5;246m  /copy[39m                              [38;5;246mCopy the last reply to the clipboard (coming soon)[39m
+[38;5;246m  /diff[39m                              [38;5;246mShow uncommitted changes (not yet in sxh-tui)[39m
+  /exit                              Exit sxh-tui; the session keeps running in sxhd
+[38;5;246m  /export[39m                            [38;5;246mExport the conversation (not yet in sxh-tui)[39m
+  /focus                             Show only the current turn (prompt, tool summary, answer)
+  /goal                              Keep working until a condition holds (no args: show the goal)
+  /help                              Show help and available commands
+[38;5;246m  /hooks[39m                             [38;5;246mShow configured hooks (not yet in sxh-tui)[39m
+  /hub                               Open the agent hub (all sessions)
+  /interrupt                         Interrupt the running turn
+[38;5;246m  ↓ 22 more[39m

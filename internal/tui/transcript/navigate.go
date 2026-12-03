@@ -183,8 +183,9 @@ func (m *Model) stickyPrompt() int {
 	return -1
 }
 
-// stickyHeader replaces the first row with a dim `❯ <prompt…>` while the
-// answer to that prompt is on screen and the prompt is not (TERM-09).
+// stickyHeader replaces the first row with a one-line `❯ <prompt…>` on the
+// user band (subtle text, like a queued prompt) while the answer to that
+// prompt is on screen and the prompt is not (TERM-09, REND-02).
 func (m *Model) stickyHeader(rows []string) {
 	if len(rows) < 3 {
 		return
@@ -193,10 +194,8 @@ func (m *Model) stickyHeader(rows []string) {
 	if i < 0 {
 		return
 	}
-	g, th := m.o.Glyphs, m.o.Theme
 	txt := strings.Join(strings.Fields(term.Sanitize(m.blocks[i].item.Text(), term.Inline)), " ")
-	line := term.TruncateWith(g.Prompt+" "+txt, m.w, g.Ellipsis)
-	rows[0] = th.Render(theme.Subtle, line)
+	rows[0] = UserPrompt(txt, m.w, m.o, UserPromptStyle{Glyph: true, Dim: true, MaxLines: 1})[0]
 	m.rows[0].sticky = true
 	m.rows[0].i, m.rows[0].off = i, m.gapBefore(i) // a click jumps there
 }

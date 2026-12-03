@@ -1,0 +1,40 @@
+
+[38;5;211m●[39m [1mBash[0m(python3 -m unittest)
+  [38;5;246m⎿[39m  [38;5;211mError: Exit code 1[39m
+     [38;5;211m.FE[39m
+     [38;5;211m======================================================================[39m
+     [38;5;211mERROR: test_average_empty (test_calc.CalcTest.test_average_empty)[39m
+     [38;5;246m… +23 lines (ctrl+o to expand)[39m
+
+[38;5;231m●[39m Tests ran with [38;5;153mpython3 -m unittest[39m: 3 tests, 1 failure and 1 error.
+
+  - [38;5;153mtest_average[39m fails because [38;5;153maverage([1, 2])[39m returns [38;5;153m1[39m instead of [38;5;153m1.5[39m.
+  - [38;5;153mtest_average_empty[39m errors with [38;5;153mZeroDivisionError[39m for an empty list.
+
+[38;5;246m✻ Tidepooled for 1m 48s · done 6:36 AM[39m
+
+[38;5;255m[48;5;237m❯ fix calc.py so the tests pass[39m
+
+[49m  [38;5;246mRead 1 file (ctrl+o to expand)[39m
+
+[38;5;114m●[39m [1mUpdate[0m(calc.py)
+  [38;5;246m⎿[39m  Added 3 lines, removed 1 line
+      [38;5;167m[48;5;52m1 -[39m    [48;5;88mreturn sum(values)[48;5;52m [48;5;88m//[48;5;52m [48;5;88mlen([48;5;52mvalues[48;5;88m)[49m
+      [38;5;77m[48;5;22m1 +[39m    [48;5;28mif[48;5;22m [48;5;28mnot[48;5;22m values[48;5;28m:[49m
+      [38;5;77m[48;5;22m2 +[39m        return 0.0[49m
+      [38;5;77m[48;5;22m3 +[39m    return sum(values) / len(values)[49m
+
+[38;5;114m●[39m [1mBash[0m(python3 -m unittest)
+  [38;5;246m⎿[39m  ...
+     ----------------------------------------------------------------------
+     Ran 3 tests in 0.000s
+     [38;5;246m… +2 lines (ctrl+o to expand)[39m
+
+[38;5;231m●[39m Updated [38;5;153mcalc.py[39m so [38;5;153maverage[39m returns a floating-point mean and returns [38;5;153m0.0[39m for an empty list. All 3 tests pass.
+
+[38;5;246m✻ Scribbled for 2m 36s · done 6:40 AM[39m
+
+[38;5;244m───────────────────────────────────────────────────────────────────────────────────────────────────────── ws-1203-0616 ─
+[38;5;246m❯[39m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;246m? for shortcuts[39m                                                                                           [38;5;246mgpt-6-luna[39m

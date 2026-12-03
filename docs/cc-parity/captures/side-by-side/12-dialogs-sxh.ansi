@@ -1,0 +1,40 @@
+[38;5;255m[48;5;237m❯ run the shell command: sleep 30 && echo finished[39m
+
+[38;5;211m[49m●[39m [1mBash[0m(sleep 30 && echo finished)
+  [38;5;246m⎿[39m  [38;5;211mError: context canceled[39m
+
+  [38;5;246m⎿[39m  [38;5;211mInterrupted[38;5;246m · What should the agent do instead?[39m
+
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;179mStatus[39m
+
+  Version:         sxh-tui 0.1.0-d405a57
+  sxhd:            0.1.0-d405a57
+  Socket:          /home/ai-slave/.claude/jobs/c144afde/tmp/cmp2/state/sxh.sock
+  Client ID:       sxh-tui/ai-slave@vmi1175516/261857
+  Role:            approver
+  Connection:      connected
+
+  Session:         ws-1203-0616
+  Session ID:      ses_85504f6d4f985067270816bf
+  Status:          IDLE
+  Workspace:       /home/ai-slave/.claude/jobs/c144afde/tmp/cmp2/ws
+  Model:           gpt-6-luna · local
+  Permission mode: acceptEdits
+  Tokens:          82746 in · 1287 out · 26 calls
+  Turns:           8
+
+  Features:        agent_definitions, agent_mentions, approvals, artifacts, artifacts_read, auto_compaction,
+                   background_agents, checkpoints, compaction, context_accounting, cost, custom_commands,
+                   durable_events, effort, ephemeral_events, events_gap, extensions_reload, file_snapshots,
+                   global_events, goals, hooks, http_auth_token, hub_child_decisions, instructions, mcp, mcp_prompts,
+                   mcp_resources, memory, messaging, model_fallback, model_list, model_switch, monitor_filters,
+                   monitors, multi_client, output_styles, permission_blocked, permission_grants, permission_modes,
+                   permission_rules, plan_files, plan_mode, plugins, process_exit_trigger, process_logs, processes,
+                   questions, replay, replay_to_live, schedule_wakeup, schedules, session_changes, session_configure,
+                   session_export, session_fork, session_lineage, session_overview, session_rewind, session_snapshot,
+                   session_tree, side_query, skills, subagents, todos, tool_background, tool_output_stream, tools,
+                   turn_queue, turn_steer, usage, usage_events, user_shell, workspace_files, workspace_git,
+                   workspace_roots, workspace_trust, worktree_sessions
+
+  [38;5;246mEsc to close[39m
