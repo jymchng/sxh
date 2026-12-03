@@ -213,6 +213,10 @@ type Instructions struct {
 	Files       []InstructionFile       `json:"files"`
 	Diagnostics []InstructionDiagnostic `json:"diagnostics"`
 	TotalBytes  int                     `json:"total_bytes"`
+	// BudgetBytes caps TotalBytes; BudgetSource is "context_window" (20%
+	// of the model's window), "config" or "default".
+	BudgetBytes  int    `json:"budget_bytes"`
+	BudgetSource string `json:"budget_source,omitempty"`
 }
 
 // FromInstructions converts an instruction bundle: the loaded files in
@@ -222,6 +226,7 @@ func FromInstructions(b instructions.Bundle) *Instructions {
 		Files:       make([]InstructionFile, 0, len(b.Files)+len(b.Available)),
 		Diagnostics: make([]InstructionDiagnostic, 0, len(b.Diagnostics)),
 		TotalBytes:  b.TotalBytes(),
+		BudgetBytes: b.BudgetBytes, BudgetSource: b.BudgetSource,
 	}
 	conv := func(f instructions.File, loaded bool) InstructionFile {
 		return InstructionFile{

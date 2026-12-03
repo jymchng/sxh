@@ -1390,10 +1390,10 @@
     "tests": "cmd/sxh-tui TestEffortAndAddDirFlags, TestLaunchFlagsAgainstDaemon, TestPermissionModeFlags"
   },
   "MEM-01": {
-    "impl": "internal/instructions (Discover, Render); context builder in internal/application/workspace.go",
-    "notes": "Implements plan D11 (binding): user ~/.config/sxh/AGENTS.md (+ ~/.claude/CLAUDE.md with instructions.read_claude_user), then from the repository root down to the workspace: AGENTS.md, CLAUDE.md, .sxh/AGENTS.md, unscoped .sxh/rules/*.md, CLAUDE.local.md; memory index after the instructions. Not read: managed /etc/sxh file, .claude/CLAUDE.md, .sxh/instructions*.md, user rules, .claude/rules.",
-    "status": "partial",
-    "tests": "internal/instructions: TestDiscoverChainOrderAndScopes, TestDiscoverOutsideRepositoryStopsAtWorkspace; internal/server: TestInstructionsChainImportsRulesAndInitPrompt"
+    "impl": "internal/instructions (Discover, rulesUnder, Render); context builder and options in internal/application/workspace.go; config instructions.managed_file",
+    "notes": "Order (instructions.list returns it, the prompt and instructions.loaded follow it): managed /etc/sxh/instructions.md (config instructions.managed_file); user instructions.md, AGENTS.md, rules/**/*.md (+ ~/.claude/CLAUDE.md and ~/.claude/rules/** with instructions.read_claude_user); then for each directory from the repository root down to the workspace root: AGENTS.md, CLAUDE.md, .claude/CLAUDE.md, .sxh/instructions.md, .sxh/AGENTS.md (plan D11), unscoped .sxh/rules/**/*.md then .claude/rules/**/*.md, then CLAUDE.local.md and .sxh/instructions.local.md; memory index after the instructions. Steps 3-5 of the row are applied per directory (a parent's rules and local file come before the child's files), which is Claude Code's order and plan D11's; the row can also be read as three global passes: owner to confirm.",
+    "status": "done",
+    "tests": "internal/instructions: TestResolverFullOrder, TestClaudeUserRules, TestPathScopedRulesInEveryRuleFolder, TestDiscoverChainOrderAndScopes, TestDiscoverOutsideRepositoryStopsAtWorkspace; internal/server: TestInstructionsResolverOrderOverTheProtocol, TestInstructionsChainImportsRulesAndInitPrompt"
   },
   "MEM-02": {
     "impl": "internal/instructions imports",
@@ -1414,10 +1414,10 @@
     "tests": ""
   },
   "MEM-05": {
-    "impl": "internal/instructions caps; config instructions.max_file_bytes / max_total_bytes",
-    "notes": "HTML comments stripped, >4 MiB skipped (too_large), per-file cap (truncated), bundle cap (budget_exceeded), diagnostics in instructions.list. Gaps: the budget is a fixed byte cap (256 KiB), not 20% of the context window; no read-the-rest note; no instructions.exclude globs.",
-    "status": "partial",
-    "tests": "internal/instructions: TestCaps; internal/server: TestInstructionsUntrustedImportAndCaps"
+    "impl": "internal/instructions caps (Budget, cutChars, excludedBy); config instructions.max_file_bytes / max_total_bytes / exclude; history.Module.ContextWindow; instructions.list budget_bytes/budget_source | internal/tui/dialogs/memory (budget in the summary, diagnostics detail)",
+    "notes": "HTML comments stripped; >4 MiB skipped (too_large); per-file cap 64 KiB and, for on-demand files, 40,000 characters (truncated), each with the note '[truncated: read the rest of <path> with the file tools]'; bundle cap = 20% of the model's context window at 4 bytes per token (budget_exceeded), replaced by instructions.max_total_bytes when set; instructions.exclude globs on absolute paths (excluded; the managed file is exempt). All codes reach instructions.list and the /memory Diagnostics view. Extra codes beyond the row: budget_exceeded, import_not_found. The 40,000 cap is not scaled with the window (Claude Code raises it on 1M windows).",
+    "status": "done",
+    "tests": "internal/instructions: TestCaps, TestBudgetFromContextWindow, TestOnDemandFilesAreCappedInCharacters, TestExclude, TestEveryDiagnosticCode; internal/server: TestInstructionsBudgetExcludeAndOnDemandCap, TestInstructionsUntrustedImportAndCaps; internal/tui/dialogs/memory: TestEveryDiagnosticCodeIsShown"
   },
   "MEM-06": {
     "impl": "Bundle.Render delimits each file in an <instructions> block and states that they cannot grant permissions; memory section likewise",

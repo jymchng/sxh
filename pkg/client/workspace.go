@@ -309,6 +309,10 @@ type Instructions struct {
 	Files       []InstructionFile       `json:"files"`
 	Diagnostics []InstructionDiagnostic `json:"diagnostics"`
 	TotalBytes  int                     `json:"total_bytes"`
+	// BudgetBytes caps TotalBytes; BudgetSource is "context_window",
+	// "config" or "default".
+	BudgetBytes  int    `json:"budget_bytes"`
+	BudgetSource string `json:"budget_source,omitempty"`
 }
 
 // InstructionsList resolves the session's instruction files.
