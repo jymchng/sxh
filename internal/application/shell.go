@@ -87,6 +87,10 @@ func (m *shellModule) Init(s *Services) error {
 func (m *shellModule) Recover(context.Context) error { return nil }
 
 func (m *shellModule) Close(context.Context) error {
+	// A capture still running (a slow rc file) must not outlive the
+	// daemon: its shell runs in its own session and would keep writing
+	// below the data directory.
+	m.snap.Close(2 * time.Second)
 	m.closeSandbox()
 	return nil
 }
