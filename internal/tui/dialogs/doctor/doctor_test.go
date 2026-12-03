@@ -28,6 +28,31 @@ func healthy() Facts {
 	}
 }
 
+// ARCH-13: /doctor shows where the daemon's socket lives and the runtime
+// directories it refused, with the fix.
+func TestRuntimeDirectoryCheck(t *testing.T) {
+	f := healthy()
+	for _, s := range Build(f).Sections {
+		for _, c := range s.Checks {
+			if c.Name == "Runtime directory" {
+				t.Fatal("a daemon that reports no runtime directory gets a check")
+			}
+		}
+	}
+	f.RuntimeDir, f.RuntimeSource = "/run/user/1000/sxh/3f9a1c2e", "XDG_RUNTIME_DIR"
+	c := find(t, Build(f), "Runtime directory")
+	if c.Status != OK || c.Detail != "/run/user/1000/sxh/3f9a1c2e (XDG_RUNTIME_DIR)" || c.Fix != "" {
+		t.Fatalf("clean: %+v", c)
+	}
+	f.RuntimeDir, f.RuntimeSource = "/tmp/sxh-1000/3f9a1c2e", "tmp"
+	f.RuntimeRefused = []string{"'/run/user/0' belongs to another user and cannot be used (owner 0:0, mode 0700)"}
+	c = find(t, Build(f), "Runtime directory")
+	if c.Status != Warn || !strings.Contains(c.Detail, "/tmp/sxh-1000/3f9a1c2e (tmp)") || !strings.Contains(c.Detail, "refused: '/run/user/0' belongs to another user") ||
+		!strings.Contains(c.Fix, "SXH_RUNTIME_DIR") || !strings.Contains(c.Fix, "XDG_RUNTIME_DIR") {
+		t.Fatalf("refused: %+v", c)
+	}
+}
+
 func find(t *testing.T, r Report, name string) Check {
 	t.Helper()
 	for _, s := range r.Sections {
@@ -52,7 +77,7 @@ func TestHealthyReport(t *testing.T) {
 	for name, want := range map[string]string{
 		"Connection":       "connected · /run/sxh.sock",
 		"Health":           "ok · up 1h 2m 3s",
-		"Versions":         "sxh-tui 0.1.0 · sxhd 0.1.0",
+		"Versions":         "sxh 0.1.0 · sxh-daemon 0.1.0",
 		"Capabilities":     "protocol 1.0 · 12 features (see /status)",
 		"Colours":          "truecolor",
 		"Keyboard":         "kitty keyboard protocol",
@@ -132,7 +157,7 @@ func TestSummaryWording(t *testing.T) {
 	f := healthy()
 	f.HealthStatus = "degraded"
 	r := Build(f)
-	if r.Summary() != "1 warning" || find(t, r, "Health").Detail != "sxhd reports degraded" {
+	if r.Summary() != "1 warning" || find(t, r, "Health").Detail != "sxh-daemon reports degraded" {
 		t.Fatalf("summary %q", r.Summary())
 	}
 	f = healthy()
@@ -144,7 +169,7 @@ func TestSummaryWording(t *testing.T) {
 	f.ConfigDir, f.Term.NoColor, f.Term.Colors, f.TUIVersion, f.DaemonVersion = "", true, "none", "", ""
 	r = Build(f)
 	if find(t, r, "Config directory").Status != Warn || find(t, r, "Colours").Detail != "off (NO_COLOR is set)" ||
-		find(t, r, "Versions").Detail != "sxh-tui unknown · sxhd unknown" {
+		find(t, r, "Versions").Detail != "sxh unknown · sxh-daemon unknown" {
 		t.Fatalf("report %+v", r)
 	}
 	// A status line that works is listed without a fix.

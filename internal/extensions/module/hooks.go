@@ -390,7 +390,7 @@ func (m *Module) RunPostCompact(ctx context.Context, sessionID, turnID, trigger,
 }
 
 // onSessionArchived runs SessionEnd hooks: archiving is how a session
-// ends in sxhd (a daemon session otherwise outlives its clients). The
+// ends in sxh-daemon (a daemon session otherwise outlives its clients). The
 // reason is always "other"; Claude Code's "clear", "resume", "logout"
 // and "prompt_input_exit" describe a CLI process, which sxh has not.
 func (m *Module) onSessionArchived(ctx context.Context, env events.Envelope) {
@@ -519,7 +519,7 @@ func configSource(scope string) string {
 
 // onConfigChange runs ConfigChange hooks when a settings file that
 // applies to a session changed (application.ConfigChangeObserver). The
-// change is already in force when sxhd learns of it, so the hook
+// change is already in force when sxh-daemon learns of it, so the hook
 // observes; it cannot veto.
 func (m *Module) onConfigChange(ctx context.Context, c application.ConfigChange) {
 	if c.Reason == "trust" {

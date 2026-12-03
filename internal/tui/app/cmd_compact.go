@@ -19,7 +19,7 @@ import (
 )
 
 // /compact [instructions] (SESS-10, SESS-11, CMD-11): session.compact runs
-// a compaction turn in sxhd; its `compaction` item renders as
+// a compaction turn in sxh-daemon; its `compaction` item renders as
 // `✻ Conversation compacted · <before> → <after> tokens`. Automatic
 // compactions announce themselves in the footer while they run.
 

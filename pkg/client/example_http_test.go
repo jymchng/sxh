@@ -13,7 +13,7 @@ import (
 )
 
 // fakeDaemon is a minimal in-process JSON-RPC server over HTTP, enough to
-// run the examples below deterministically without an sxhd.
+// run the examples below deterministically without an sxh-daemon.
 func fakeDaemon() *httptest.Server {
 	types := []string{"", "session.created", "turn.started"}
 	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

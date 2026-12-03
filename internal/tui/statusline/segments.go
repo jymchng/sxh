@@ -120,7 +120,7 @@ func connectionWarning(c Ctx) string {
 	conn := c.S.Conn()
 	switch conn.State {
 	case state.ConnReconnecting:
-		msg := "sxhd connection lost"
+		msg := "sxh-daemon connection lost"
 		if !conn.RetryAt.IsZero() {
 			if d := conn.RetryAt.Sub(c.Now); d > 0 {
 				msg += " · reconnecting in " + anim.FormatElapsed(d.Round(1e9))
@@ -131,9 +131,9 @@ func connectionWarning(c Ctx) string {
 		return msg
 	case state.ConnClosed:
 		if conn.Err != "" {
-			return "disconnected from sxhd · " + conn.Err
+			return "disconnected from sxh-daemon · " + conn.Err
 		}
-		return "disconnected from sxhd"
+		return "disconnected from sxh-daemon"
 	}
 	return ""
 }

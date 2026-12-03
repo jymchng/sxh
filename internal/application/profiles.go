@@ -1,0 +1,509 @@
+package application
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/sxh-io/sxh/internal/domain/attachment"
+	"github.com/sxh-io/sxh/internal/domain/session"
+	"github.com/sxh-io/sxh/internal/permissions"
+	"github.com/sxh-io/sxh/internal/settings"
+)
+
+// Profiles and the flag scope (docs/config.md, "Profiles";
+// docs/protocol/profiles.md).
+//
+// A session's flag scope is the settings its client gave it ("--settings",
+// stored as JSON text under ConfigSettings) above its active profile (a
+// named settings file, ConfigProfile). It ranks between the managed
+// policy and the local file. A session without either key of its own
+// inherits them from its parent session (subagents, forks).
+
+// Session configuration keys of the flag scope.
+const (
+	// ConfigProfile is the active profile name ("" = none).
+	ConfigProfile = "profile"
+	// ConfigSettings is the inline settings object as JSON text.
+	ConfigSettings = "settings"
+)
+
+// maxInlineSettings bounds a session's inline settings.
+const maxInlineSettings = 256 << 10
+
+// selCacheTTL bounds how long a session's selection is reused; a change
+// through session.configure drops the cached answer at once.
+const selCacheTTL = 200 * time.Millisecond
+
+type sessionSel struct {
+	profile string
+	inline  string
+}
+
+type selAnswer struct {
+	sel sessionSel
+	at  time.Time
+}
+
+// selection returns the flag scope selection of a session: its own keys,
+// else those of the nearest ancestor that has one.
+func (m *settingsModule) selection(ctx context.Context, sessionID string) sessionSel {
+	if sessionID == "" {
+		return sessionSel{}
+	}
+	m.mu.Lock()
+	c, ok := m.sel[sessionID]
+	m.mu.Unlock()
+	if ok && time.Since(c.at) < selCacheTTL {
+		return c.sel
+	}
+	var sel sessionSel
+	id := sessionID
+	for depth := 0; id != "" && depth < 16; depth++ {
+		sess, err := m.s.repos.Sessions.GetTx(ctx, m.s.db.SQL(), id)
+		if err != nil {
+			break
+		}
+		if sel.profile == "" {
+			sel.profile = sess.Config[ConfigProfile]
+		}
+		if sel.inline == "" {
+			sel.inline = sess.Config[ConfigSettings]
+		}
+		if sel.profile != "" && sel.inline != "" {
+			break
+		}
+		id = sess.ParentSessionID
+	}
+	m.mu.Lock()
+	if len(m.sel) > 4096 {
+		m.sel = map[string]selAnswer{}
+	}
+	m.sel[sessionID] = selAnswer{sel: sel, at: time.Now()}
+	m.mu.Unlock()
+	return sel
+}
+
+// forget drops every cached selection (children inherit, so one change
+// can affect several sessions).
+func (m *settingsModule) forget() {
+	m.mu.Lock()
+	m.sel = map[string]selAnswer{}
+	m.mu.Unlock()
+}
+
+// sessionSnapshot returns the merged settings of a session: the files of
+// its workspace plus its flag scope. sessionID "" gives the workspace's
+// files only.
+func (m *settingsModule) sessionSnapshot(ctx context.Context, sessionID, workspace string) *settings.Snapshot {
+	sel := m.selection(ctx, sessionID)
+	if sel == (sessionSel{}) {
+		return m.snapshot(ctx, workspace)
+	}
+	trusted := m.trusted(ctx, workspace)
+	m.snapshot(ctx, workspace) // records the workspace's trust for the poll
+	return m.store.SnapshotFor(settings.Request{Workspace: workspace, Trusted: trusted, Profile: sel.profile, Inline: sel.inline})
+}
+
+func approverCaller(ctx context.Context) bool {
+	c, ok := CallerFrom(ctx)
+	if !ok {
+		return true // internal call
+	}
+	return c.Role.Level() >= attachment.Approver.Level()
+}
+
+// validateProfile vets session.configure {profile}: switching the profile
+// can change the permission rules, so it needs the approver role; the
+// profile must exist for the session's workspace and be valid.
+func (m *settingsModule) validateProfile(ctx context.Context, c ConfigCheck) error {
+	if !approverCaller(ctx) {
+		return NewCodedError(codeDenied, "denied", "approver role required to switch the profile: a profile can change the permission rules")
+	}
+	m.forget()
+	if c.Value == "" || c.Session == nil {
+		return nil
+	}
+	p, err := m.usableProfile(ctx, c.Value, c.Session.WorkspacePath)
+	if err != nil {
+		return err
+	}
+	return m.s.bypassProfileAllowed(ctx, p)
+}
+
+// bypassProfileAllowed refuses the choice of a profile that makes
+// bypassPermissions the default mode to callers who may not select that
+// mode themselves.
+func (s *Services) bypassProfileAllowed(ctx context.Context, p settings.ProfileInfo) error {
+	if p.File == nil {
+		return nil
+	}
+	if mode, _ := p.File.Values[settings.KeyDefaultMode].(string); mode != string(permissions.ModeBypass) {
+		return nil
+	}
+	caller, ok := CallerFrom(ctx)
+	role := caller.Role
+	if role == "" {
+		role = caller.TransportRole
+	}
+	if !ok || s.BypassAllowed(role) {
+		return nil
+	}
+	return NewCodedError(codeDenied, "denied",
+		fmt.Sprintf("profile %q makes bypassPermissions the default mode: selecting it requires an admin attachment or the permissions.allow_bypass configuration", p.Name))
+}
+
+// usableProfile resolves a profile for a workspace and refuses one that
+// does not exist or has errors.
+func (m *settingsModule) usableProfile(ctx context.Context, name, workspace string) (settings.ProfileInfo, error) {
+	p, err := m.store.Profile(name, "", workspace, m.trusted(ctx, workspace))
+	switch {
+	case errors.Is(err, settings.ErrProfileName):
+		return p, fmt.Errorf("invalid profile name %q (lowercase letters, digits, - and _; at most 64 characters)", name)
+	case err != nil:
+		if !m.trusted(ctx, workspace) {
+			if _, perr := m.store.Profile(name, settings.ScopeProject, workspace, false); perr == nil {
+				return p, NewCodedError(codeUntrustedWorkspace, "untrusted_workspace", map[string]any{"path": workspace, "profile": name})
+			}
+		}
+		return p, fmt.Errorf("%w: profile %q does not exist", ErrNotFound, name)
+	case !p.Valid:
+		return p, fmt.Errorf("profile %q has errors: %s", name, p.Error)
+	}
+	return p, nil
+}
+
+// validateInline vets session.configure {settings}.
+func (m *settingsModule) validateInline(ctx context.Context, c ConfigCheck) error {
+	if !approverCaller(ctx) {
+		return NewCodedError(codeDenied, "denied", "approver role required to set session settings: they can change the permission rules")
+	}
+	m.forget()
+	if c.Value == "" {
+		return nil
+	}
+	return m.s.checkInline(ctx, c.Value)
+}
+
+// checkInline validates inline settings text.
+func (s *Services) checkInline(ctx context.Context, text string) error {
+	if len(text) > maxInlineSettings {
+		return fmt.Errorf("settings are larger than %d bytes", maxInlineSettings)
+	}
+	var obj map[string]json.RawMessage
+	if err := json.Unmarshal([]byte(text), &obj); err != nil || obj == nil {
+		return fmt.Errorf("settings must be a JSON object (a client resolves a file path itself)")
+	}
+	f := settings.Parse(settings.ScopeFlag, settings.FlagPath, []byte(text))
+	for _, d := range f.Diagnostics {
+		if d.Severity == settings.SeverityError {
+			return fmt.Errorf("settings: %s", d.String())
+		}
+	}
+	if mode, _ := f.Values[settings.KeyDefaultMode].(string); mode == string(permissions.ModeBypass) {
+		caller, _ := CallerFrom(ctx)
+		role := caller.Role
+		if role == "" {
+			role = caller.TransportRole
+		}
+		if !s.BypassAllowed(role) {
+			return NewCodedError(codeDenied, "denied",
+				"making bypassPermissions the default mode requires an admin attachment or the permissions.allow_bypass configuration")
+		}
+	}
+	return nil
+}
+
+// FlagScopeConfig vets the profile and inline settings given at session
+// creation and returns the session configuration that stores them. An
+// explicit profile or settings object needs the approver role on the
+// connection. Without a profile, the defaultProfile setting of the user
+// (or managed) scope applies when that profile exists and is valid.
+func (s *Services) FlagScopeConfig(ctx context.Context, workspace, profile string, inline json.RawMessage) (map[string]string, error) {
+	m := s.settingsMod()
+	hasInline := len(bytes.TrimSpace(inline)) > 0 && string(bytes.TrimSpace(inline)) != "null"
+	if m == nil {
+		if profile != "" || hasInline {
+			return nil, ErrSettingsUnavailable
+		}
+		return nil, nil
+	}
+	if filepath.IsAbs(workspace) {
+		workspace = filepath.Clean(workspace)
+	}
+	out := map[string]string{}
+	if profile != "" || hasInline {
+		if c, ok := CallerFrom(ctx); ok && c.TransportRole.Level() < attachment.Approver.Level() {
+			return nil, NewCodedError(codeDenied, "denied", "approver role required to create a session with a profile or settings")
+		}
+	}
+	if profile != "" {
+		p, err := m.usableProfile(ctx, profile, workspace)
+		if err != nil {
+			var coded *CodedError
+			if errors.As(err, &coded) || errors.Is(err, ErrNotFound) {
+				return nil, err
+			}
+			return nil, invalidParams("profile: %s", err.Error())
+		}
+		if err := s.bypassProfileAllowed(ctx, p); err != nil {
+			return nil, err
+		}
+		out[ConfigProfile] = profile
+	} else if def, _ := m.store.Snapshot("", false).String(settings.KeyDefaultProf); def != "" {
+		// (The user and managed files only: no trust lookup for sessions
+		// that have nothing to do with profiles.)
+		if _, err := m.usableProfile(ctx, def, workspace); err == nil {
+			out[ConfigProfile] = def
+		} else {
+			s.log.Warn("settings: defaultProfile is not usable; the session starts without a profile", "profile", def, "err", err)
+		}
+	}
+	if hasInline {
+		var buf bytes.Buffer
+		if err := json.Compact(&buf, inline); err != nil {
+			return nil, invalidParams("settings must be a JSON object")
+		}
+		if err := s.checkInline(ctx, buf.String()); err != nil {
+			var coded *CodedError
+			if errors.As(err, &coded) {
+				return nil, err
+			}
+			return nil, invalidParams("%s", err.Error())
+		}
+		if buf.String() != "{}" {
+			out[ConfigSettings] = buf.String()
+		}
+	}
+	if len(out) == 0 {
+		return nil, nil
+	}
+	return out, nil
+}
+
+// flagScopeChanged publishes settings.changed after session.configure
+// changed a session's profile or inline settings.
+func (s *Services) flagScopeChanged(ctx context.Context, before, after *session.Session, by string) {
+	m := s.settingsMod()
+	if m == nil || before == nil || after == nil {
+		return
+	}
+	var scopes []string
+	if before.Config[ConfigSettings] != after.Config[ConfigSettings] {
+		scopes = append(scopes, string(settings.ScopeFlag))
+	}
+	if before.Config[ConfigProfile] != after.Config[ConfigProfile] {
+		scopes = append(scopes, string(settings.ScopeProfile))
+	}
+	if len(scopes) == 0 {
+		return
+	}
+	m.forget()
+	snap := m.sessionSnapshot(ctx, after.ID, after.WorkspacePath)
+	var files []string
+	for _, f := range snap.Files {
+		if f.Scope == settings.ScopeFlag || f.Scope == settings.ScopeProfile {
+			files = append(files, f.Path)
+		}
+	}
+	if files == nil {
+		files = []string{}
+	}
+	m.publish(ctx, after.WorkspacePath, settingsChange{Scopes: scopes, Files: files, Reason: "profile", By: by, Session: after.ID})
+	s.log.Info("settings: session flag scope changed", "session", after.ID, "profile", after.Config[ConfigProfile], "by", by)
+}
+
+// ProfileContext is where a profiles call looks: a session (its
+// workspace) or a workspace path.
+type ProfileContext struct {
+	SessionID string
+	Workspace string
+}
+
+func (s *Services) profileWorkspace(ctx context.Context, pc ProfileContext) (*settingsModule, string, string, error) {
+	m := s.settingsMod()
+	if m == nil {
+		return nil, "", "", ErrSettingsUnavailable
+	}
+	ws, active := pc.Workspace, ""
+	if pc.SessionID != "" {
+		sess, err := s.SessionGet(ctx, pc.SessionID)
+		if err != nil {
+			return nil, "", "", err
+		}
+		ws, active = sess.WorkspacePath, m.selection(ctx, sess.ID).profile
+	} else if ws != "" {
+		if !filepath.IsAbs(ws) {
+			return nil, "", "", invalidParams("workspace_path must be absolute")
+		}
+		ws = filepath.Clean(ws)
+	}
+	return m, ws, active, nil
+}
+
+// ProfileList is the result of Profiles.
+type ProfileList struct {
+	Workspace string
+	Trusted   bool
+	// Active is the session's active profile; Default the defaultProfile
+	// setting.
+	Active   string
+	Default  string
+	Profiles []settings.ProfileInfo
+	// UserDir and ProjectDir are the profile directories.
+	UserDir    string
+	ProjectDir string
+}
+
+// Profiles lists the profiles available to a session or workspace.
+func (s *Services) Profiles(ctx context.Context, pc ProfileContext) (*ProfileList, error) {
+	m, ws, active, err := s.profileWorkspace(ctx, pc)
+	if err != nil {
+		return nil, err
+	}
+	trusted := m.trusted(ctx, ws)
+	out := &ProfileList{Workspace: ws, Trusted: trusted, Active: active, UserDir: m.store.UserProfilesDir(),
+		Profiles: m.store.Profiles(ws, trusted)}
+	if ws != "" {
+		out.ProjectDir = settings.ProjectProfilesDir(ws)
+	}
+	out.Default, _ = m.snapshot(ctx, ws).String(settings.KeyDefaultProf)
+	return out, nil
+}
+
+// ProfileDetail is the result of ProfileGet.
+type ProfileDetail struct {
+	Info settings.ProfileInfo
+	// Content is the file as stored.
+	Content []byte
+	// Effective is what the settings of the session (or workspace) would
+	// be with this profile active. It is computed by name: for a user
+	// profile shadowed by a project profile, the project profile.
+	Effective *settings.Snapshot
+	Active    bool
+}
+
+// ProfileGet returns one profile. scope "" resolves the name as a session
+// does.
+func (s *Services) ProfileGet(ctx context.Context, pc ProfileContext, name, scope string) (*ProfileDetail, error) {
+	m, ws, active, err := s.profileWorkspace(ctx, pc)
+	if err != nil {
+		return nil, err
+	}
+	where, err := profileScope(scope, true)
+	if err != nil {
+		return nil, err
+	}
+	trusted := m.trusted(ctx, ws)
+	p, err := m.store.Profile(name, where, ws, trusted)
+	if err != nil {
+		return nil, profileErr(err)
+	}
+	inline := ""
+	if pc.SessionID != "" {
+		inline = m.selection(ctx, pc.SessionID).inline
+	}
+	return &ProfileDetail{
+		Info: p, Content: p.File.Data(), Active: active == name,
+		Effective: m.store.SnapshotFor(settings.Request{Workspace: ws, Trusted: trusted, Profile: name, Inline: inline}),
+	}, nil
+}
+
+func profileScope(scope string, optional bool) (settings.Scope, error) {
+	switch scope {
+	case string(settings.ScopeUser):
+		return settings.ScopeUser, nil
+	case string(settings.ScopeProject):
+		return settings.ScopeProject, nil
+	case "":
+		if optional {
+			return "", nil
+		}
+	}
+	return "", invalidParams("scope must be user or project")
+}
+
+func profileErr(err error) error {
+	switch {
+	case errors.Is(err, settings.ErrProfileNotFound):
+		return fmt.Errorf("%w: %s", ErrNotFound, strings.TrimPrefix(err.Error(), "settings: "))
+	case errors.Is(err, settings.ErrProfileName), errors.Is(err, settings.ErrInvalid), errors.Is(err, settings.ErrNoScope):
+		return invalidParams("%s", strings.TrimPrefix(err.Error(), "settings: "))
+	}
+	return err
+}
+
+// ProfileSaveRequest is one profiles.save call. The route authorises the
+// caller (approver on SessionID).
+type ProfileSaveRequest struct {
+	SessionID string
+	Name      string
+	Scope     string
+	Content   json.RawMessage
+	By        string
+}
+
+// ProfileSave validates and writes a profile through a session of the
+// workspace. Refusals: the project scope of an untrusted workspace
+// (untrusted_workspace); bypassPermissions as defaultMode in a project
+// profile (invalid) or, in a user profile, without the right to select
+// that mode (denied); any invalid key (invalid params, nothing written).
+func (s *Services) ProfileSave(ctx context.Context, req ProfileSaveRequest) (settings.ProfileInfo, bool, error) {
+	m, ws, _, err := s.profileWorkspace(ctx, ProfileContext{SessionID: req.SessionID})
+	if err != nil {
+		return settings.ProfileInfo{}, false, err
+	}
+	where, err := profileScope(req.Scope, false)
+	if err != nil {
+		return settings.ProfileInfo{}, false, err
+	}
+	if where == settings.ScopeProject && !m.trusted(ctx, ws) {
+		return settings.ProfileInfo{}, false, NewCodedError(codeUntrustedWorkspace, "untrusted_workspace", map[string]any{"path": ws})
+	}
+	if settings.ValidProfileName(req.Name) {
+		f := settings.CheckProfile(req.Name, where, req.Content)
+		if mode, _ := f.Values[settings.KeyDefaultMode].(string); mode == string(permissions.ModeBypass) {
+			caller, _ := CallerFrom(ctx)
+			if !s.BypassAllowed(caller.Role) {
+				return settings.ProfileInfo{}, false, NewCodedError(codeDenied, "denied",
+					"a profile that makes bypassPermissions the default mode requires an admin attachment or the permissions.allow_bypass configuration")
+			}
+		}
+	}
+	_, created, err := m.store.SaveProfile(req.Name, where, ws, req.Content)
+	if err != nil {
+		return settings.ProfileInfo{}, false, profileErr(err)
+	}
+	s.log.Info("settings: profile saved", "profile", req.Name, "scope", where, "by", req.By, "session", req.SessionID)
+	m.tick() // sessions using the profile hear about it now
+	p, err := m.store.Profile(req.Name, where, ws, true)
+	return p, created, profileErr(err)
+}
+
+// ProfileDelete removes a profile file. Sessions that use it keep the
+// name and get no values from it (settings.get reports the problem).
+func (s *Services) ProfileDelete(ctx context.Context, sessionID, name, scope, by string) (string, error) {
+	m, ws, _, err := s.profileWorkspace(ctx, ProfileContext{SessionID: sessionID})
+	if err != nil {
+		return "", err
+	}
+	where, err := profileScope(scope, false)
+	if err != nil {
+		return "", err
+	}
+	if where == settings.ScopeProject && !m.trusted(ctx, ws) {
+		return "", NewCodedError(codeUntrustedWorkspace, "untrusted_workspace", map[string]any{"path": ws})
+	}
+	path, err := m.store.DeleteProfile(name, where, ws)
+	if err != nil {
+		return "", profileErr(err)
+	}
+	s.log.Info("settings: profile deleted", "profile", name, "scope", where, "by", by, "session", sessionID)
+	m.tick()
+	return path, nil
+}

@@ -3,8 +3,8 @@
   [38;5;179mDelete memory topics/build.md?[m
 
   This deletes the project memory file
-  topics/build.md on the sxhd host. It
-  cannot be restored from here.
+  topics/build.md on the sxh-daemon
+  host. It cannot be restored from here.
 
   [38;5;153m❯[m [38;5;246m1. [m[38;5;153mNo, keep it[m
     [38;5;246m2. [mYes, delete it

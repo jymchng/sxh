@@ -8,7 +8,7 @@ import (
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
 )
 
-// TestSkillCommandsShellEffortFork: with skill_shell the TUI asks sxhd
+// TestSkillCommandsShellEffortFork: with skill_shell the TUI asks sxh-daemon
 // to run a skill's !`cmd` expansions (run_shell) and says how many ran;
 // a skill's effort rides on the turn it submits; a "context: fork"
 // skill is started with skills.run instead of being sent as a prompt

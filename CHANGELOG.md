@@ -1,5 +1,77 @@
 # Changelog
 
+## Unreleased — custom provider headers
+
+### Added
+- Providers accept custom request headers: `headers` (literal values),
+  `header_env` (header name to an environment variable) and
+  `custom_headers_env` (a variable of `Name: Value` lines, Claude Code's
+  `ANTHROPIC_CUSTOM_HEADERS` format), plus `SXH_PROVIDER_CUSTOM_HEADERS`
+  for the default provider. A configured `Authorization` (or, for
+  anthropic, `x-api-key`) header replaces the key header, and
+  `api_key_env` is then optional. See `docs/configuration.md`.
+
+## Unreleased — runtime directory for the socket (RUNDIR-1)
+
+### Changed
+- The daemon's Unix socket moved out of the data directory. The default
+  is now `sxh.sock` in a **runtime directory**: `$SXH_RUNTIME_DIR/<id>`,
+  else `$XDG_RUNTIME_DIR/sxh/<id>`, else `<temp dir>/sxh-<uid>/<id>`,
+  else `<data_dir>/run` (`<id>`: 8 hex digits of the hash of the data
+  directory path). It was `<data_dir>/sxh.sock`.
+- Nothing needs migrating: clients without a configured path connect to
+  a daemon that still answers at the old path, and an explicit
+  `socket.path`, `SXH_SOCKET_PATH` or `--socket` is used as before.
+  Scripts that hard-code `~/.local/share/sxh/sxh.sock` must set
+  `SXH_SOCKET_PATH` or read `runtime.capabilities.runtime.socket`.
+
+### Security
+- A runtime directory is used only when it is a real directory owned by
+  the daemon's user, mode `0700`, under ancestors other users cannot
+  write. A directory that fails (for example an `XDG_RUNTIME_DIR` that
+  belongs to another user, or a pre-created `/tmp/sxh-<uid>`) is never
+  used: the daemon logs the path, its owner, its mode and the fix, and
+  tries the next candidate. `runtime.capabilities` (`runtime`, feature
+  `runtime_dir`) and `/doctor` report the result.
+- Tools cannot write the daemon's own state (runtime directories, pid
+  file, database and lock, HTTP token, shell snapshots, process
+  records), in any permission mode.
+
+## Unreleased — one binary, installer, first run (REL-1)
+
+### Changed (breaking)
+- `sxh-tui` is now `sxh`: the terminal UI is the default action. The
+  former `sxh` CLI commands are its subcommands (`sxh daemon …`,
+  `sxh session …`, `sxh turn …`, `sxh events …`, `sxh worker …`,
+  `sxh permission …`, `sxh config validate`, `sxh version`); only the
+  first argument selects one (`sxh -- session` sends a prompt).
+- `sxhd` is now `sxh-daemon`. Its autostart log is
+  `<data_dir>/sxh-daemon.log`. `SXH_*` variables and the data directory
+  are unchanged.
+- The deterministic `fake` provider is no longer built into the
+  binaries' configuration. It exists only when the configuration names
+  it; `config.Default()`/`config.Load` (in-process test daemons) keep it.
+  The rule "the fake provider must remain configured" is gone.
+
+### Added
+- `install.sh`: `curl -fsSL …/install.sh | sh` installs `sxh` and
+  `sxh-daemon` into `~/.local/bin` after verifying the archive's SHA-256
+  (`SXH_VERSION`, `SXH_INSTALL_DIR`, `SXH_DOWNLOAD_BASE`). Releases
+  publish `checksums.txt` and `install.sh` next to the archives.
+- Configuration discovery: `sxh-daemon`, the subcommands and the UI read
+  `-config`, else `$SXH_CONFIG`, else `~/.config/sxh/config.json`.
+- Provider detection when none is configured: `ANTHROPIC_API_KEY`, then
+  `OPENAI_API_KEY`. With neither, the daemon runs with the
+  `unconfigured` placeholder provider: `turn.submit` is refused with an
+  explanation and the UI shows a first-run notice.
+
+### Fixed
+- `SXH_CONFIG=… sxh daemon start` started the daemon on built-in
+  defaults and then waited forever for the configured socket. It now
+  passes the resolved `-config` and `-socket`, detaches the daemon, and
+  fails with the log path when the daemon exits or is not healthy in
+  10 s.
+
 ## Unreleased — security: HTTP/WebSocket transport (SEC-1)
 
 ### Security

@@ -37,7 +37,7 @@ type Host interface {
 	Interrupt() tea.Cmd
 	// NewSession detaches and starts a fresh session in the same workspace.
 	NewSession() tea.Cmd
-	// Exit quits the TUI (the session keeps running in sxhd).
+	// Exit quits the TUI (the session keeps running in sxh-daemon).
 	Exit() tea.Cmd
 	// Commands lists the registry as the host sees it (with availability).
 	Commands() []Entry
@@ -54,7 +54,7 @@ type Command struct {
 	// Gate names the daemon feature gate the command needs ("" = none).
 	Gate string
 	// Requires explains the missing capability in the unavailable reason,
-	// e.g. "coming soon". Defaults to "needs sxhd <gate> support".
+	// e.g. "coming soon". Defaults to "needs daemon <gate> support".
 	Requires string
 	// Planned marks a command registered ahead of its implementation:
 	// listed dimmed with Requires as the reason, never runnable.
@@ -134,18 +134,18 @@ func Availability(c *Command, gate func(string) bool) string {
 	gateClosed := c.Gate != "" && (gate == nil || !gate(c.Gate))
 	req := c.Requires
 	if req == "" && c.Gate != "" {
-		req = "needs sxhd " + c.Gate + " support"
+		req = "needs daemon " + c.Gate + " support"
 	}
 	if c.Planned {
 		// A planned command is never runnable. Blame the daemon only when
-		// it really lacks the feature; otherwise the gap is sxh-tui's.
+		// it really lacks the feature; otherwise the gap is sxh's.
 		switch {
 		case c.Requires != "":
 			return c.Requires
 		case gateClosed:
 			return req
 		default:
-			return "not yet in sxh-tui"
+			return "not yet in sxh"
 		}
 	}
 	if c.Gate != "" && (gate == nil || !gate(c.Gate)) {

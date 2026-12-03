@@ -286,7 +286,7 @@ func TestMCPFollowsStatusEvents(t *testing.T) {
 func TestMCPGateClosed(t *testing.T) {
 	g := newTUI4Fixture(t, nil)
 	g.command("/mcp")
-	if g.topID() != "" || !strings.Contains(g.toastText(), "needs sxhd mcp support") {
+	if g.topID() != "" || !strings.Contains(g.toastText(), "needs daemon mcp support") {
 		t.Fatalf("top %q toast %q", g.topID(), g.toastText())
 	}
 	if len(g.link.CallsTo("mcp.list")) != 0 {
@@ -348,7 +348,7 @@ func TestHooksListAndDetailAreReadOnly(t *testing.T) {
 	f.key("up")
 	f.key("up")
 	f.key("enter")
-	f.mustContain("edit the sxhd configuration", "Timeout:", "5s")
+	f.mustContain("edit the sxh-daemon configuration", "Timeout:", "5s")
 	f.key("esc")
 	f.key("esc")
 	if f.topID() != "" {
@@ -371,7 +371,7 @@ func TestHooksEmptyGateAndError(t *testing.T) {
 
 	g := newTUI4Fixture(t, nil)
 	g.command("/hooks")
-	if g.topID() != "" || !strings.Contains(g.toastText(), "needs sxhd hooks support") {
+	if g.topID() != "" || !strings.Contains(g.toastText(), "needs daemon hooks support") {
 		t.Fatalf("closed gate: top %q toast %q", g.topID(), g.toastText())
 	}
 
@@ -453,7 +453,7 @@ func TestSkillsListSourceCostAndRealUsage(t *testing.T) {
 		"Project skills (.sxh)", "release-notes", "~1.8k tok · Draft release notes from the git log",
 		"User skills", "pdf-tools", "~312 tok · user only · Extract text from PDFs",
 		"Plugin toolkit skills", "toolkit:deploy-check", "~95 tok", "1 problem")
-	// Usage is never invented: nothing is said until sxhd reports a load.
+	// Usage is never invented: nothing is said until sxh-daemon reports a load.
 	if s := f.screen(); strings.Contains(s, "used") || strings.Contains(s, "loaded 1") {
 		t.Fatalf("usage shown without data:\n%s", s)
 	}
@@ -496,7 +496,7 @@ func TestSkillsCommandsTabUnavailableOrFailing(t *testing.T) {
 	f.command("/skills")
 	f.mustContain("3 skills")
 	f.key("right")
-	f.mustContain("Listing custom commands needs sxhd support (commands).")
+	f.mustContain("Listing custom commands needs daemon support (commands).")
 	if len(f.link.CallsTo("commands.list")) != 0 {
 		t.Fatal("commands.list called behind a closed gate")
 	}
@@ -515,7 +515,7 @@ func TestSkillsGateEmptyAndError(t *testing.T) {
 		g := newTUI4Fixture(t, nil)
 		before := len(g.link.Calls())
 		g.command(c)
-		if g.topID() != "" || !strings.Contains(g.toastText(), "needs sxhd "+gate+" support") {
+		if g.topID() != "" || !strings.Contains(g.toastText(), "needs daemon "+gate+" support") {
 			t.Fatalf("%s behind a closed gate: top %q toast %q", c, g.topID(), g.toastText())
 		}
 		if len(g.link.Calls()) != before {
@@ -843,7 +843,7 @@ func TestPluginValidateListsComponentsAndProblems(t *testing.T) {
 func TestPluginEmptyListExplained(t *testing.T) {
 	f := newTUI4Fixture(t, func(l *daemonlink.FakeLink) { l.Respond("plugin.list", obj{"trusted": false}) }, "plugins")
 	f.command("/plugin")
-	f.mustContain("Plugins · 0 plugins", "This workspace is not trusted: project plugins are not loaded.", "sxhd installs nothing from the network.")
+	f.mustContain("Plugins · 0 plugins", "This workspace is not trusted: project plugins are not loaded.", "sxh-daemon installs nothing from the network.")
 }
 
 func TestReloadPluginsReportsReturnedCounts(t *testing.T) {

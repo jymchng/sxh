@@ -1,4 +1,4 @@
-▄▀▀▀ ▀▄ ▄▀ █     sxh v0.1.0 · sxhd v0.1.0
+▄▀▀▀ ▀▄ ▄▀ █     sxh v0.1.0 · sxh-daemon v0.1.0
  ▀▀▄   █   █▀▀▄  ~/src/calc
 ▀▀▀  ▄▀ ▀▄ ▀  ▀
 
@@ -29,12 +29,12 @@
 
 
 
-
-
-
 › Viewing Explore · Inspect long file boundaries · subagent of calc-mod · esc to return
 
 ───────────────────────────────────────────────────────────────────────────────────────── Inspect long file boundaries ─
 ❯ Message @Explore…
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-  ? for shortcuts
+  ← 2 agents · ? for shortcuts
+  ◯ main
+  ● Explore  Reading long.txt                                                                                         9s
+  ◯ Explore  Searching calc.py for def                                                                9s · ↓ 1.8k tokens

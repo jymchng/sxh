@@ -1,6 +1,7 @@
 package application
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"time"
@@ -53,7 +54,7 @@ func (s *Services) modelSettings(sess *session.Session) (agent.ModelSettings, er
 	}
 	return agent.ModelSettings{
 		Provider: prov, ProviderName: provName, Model: model,
-		System: sess.Config[ConfigSystemPrompt], Effort: sess.Config[ConfigEffort],
+		System: sess.Config[ConfigSystemPrompt], Effort: cmp.Or(sess.Config[ConfigEffort], s.settingsDefault(sess, ConfigEffort)), // settings files: "effortLevel"
 	}, nil
 }
 

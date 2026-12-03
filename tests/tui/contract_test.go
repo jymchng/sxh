@@ -12,7 +12,7 @@ import (
 	"github.com/sxh-io/sxh/tests/tui/harness"
 )
 
-// This file is the whole contract between the scenarios and sxh-tui:
+// This file is the whole contract between the scenarios and sxh:
 // how it is launched and the stable strings it shows. When the TUI
 // changes a flag or a wording, this is the only file to touch. Sources:
 // docs/tui/research/tui-design.md §2 (visual grammar), §5 (input) and
@@ -28,11 +28,11 @@ func tuiArgs(d *harness.Daemon, extra ...string) []string {
 }
 
 // resumeArgs resumes a session by id (design §1.3: the exit line prints
-// `sxh-tui --resume <id>`).
+// `sxh --resume <id>`).
 func resumeArgs(sessionID string) []string { return []string{"--resume", sessionID} }
 
 // continueArgs continues the newest session of the working directory
-// (`sxh-tui -c`).
+// (`sxh -c`).
 func continueArgs() []string { return []string{"-c"} }
 
 // tuiEnv is the hermetic environment of the TUI process. HermeticEnv
@@ -72,7 +72,7 @@ var (
 	usageText string
 )
 
-// tuiHasFlag reports whether the sxh-tui under test has a command-line
+// tuiHasFlag reports whether the sxh under test has a command-line
 // flag, read from its -h output. Scenarios for features that need a flag
 // the TUI does not have yet skip with a TODO instead of failing.
 func tuiHasFlag(t *testing.T, name string) bool {
@@ -85,7 +85,7 @@ func tuiHasFlag(t *testing.T, name string) bool {
 	return regexp.MustCompile(`(?m)^\s+-{1,2}` + regexp.QuoteMeta(name) + `\b`).MatchString(usageText)
 }
 
-// observerArgs would start the TUI attached read-only. sxh-tui has no
+// observerArgs would start the TUI attached read-only. sxh has no
 // such flag yet (it always attaches as approver); TestObserverCannotSubmit
 // skips until `--role observer` exists.
 func observerArgs() []string { return []string{"--role", "observer"} }
@@ -157,12 +157,12 @@ var (
 	exitHint = regexp.MustCompile(`(?i)ctrl.c again to exit`)
 
 	// Exit line on the main screen:
-	// "Session <name> keeps running in sxhd · resume: sxh-tui --resume <id>"
+	// "Session <name> keeps running in sxh-daemon · resume: sxh --resume <id>"
 	// matched with white space removed (resumeID); ids are "ses_<hex>".
-	resumeLineFlat = regexp.MustCompile(`sxh-tui--resume(ses_[0-9A-Za-z]+)`)
+	resumeLineFlat = regexp.MustCompile(`sxh--resume(ses_[0-9A-Za-z]+)`)
 
 	// Warning row while the daemon is unreachable:
-	// "⚠ sxhd connection lost · reconnecting in 4s".
+	// "⚠ sxh-daemon connection lost · reconnecting in 4s".
 	reconnecting = regexp.MustCompile(`(?i)reconnecting|connection lost`)
 
 	// Plan approval pane (§2.4.2): "Ready to code?" … "1. Yes, and
@@ -182,8 +182,8 @@ var (
 	// The help dialog opened by /help.
 	helpDialog = regexp.MustCompile(`(?i)shortcuts|commands`)
 
-	// Toast for a feature the daemon lacks: "<what> needs sxhd support (<gate>)".
-	needsSupport = regexp.MustCompile(`needs sxhd support`)
+	// Toast for a feature the daemon lacks: "<what> needs daemon support (<gate>)".
+	needsSupport = regexp.MustCompile(`needs daemon support`)
 
 	// Composer placeholder or banner for a read-only attachment.
 	readOnly = regexp.MustCompile(`(?i)observer|read only`)

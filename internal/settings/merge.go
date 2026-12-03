@@ -63,6 +63,9 @@ type Snapshot struct {
 	// Rules are the permission rules of permissions.deny, ask and allow,
 	// compiled for this workspace.
 	Rules []permissions.PolicyRule
+	// Profile is the active profile the snapshot was built with ("" =
+	// none).
+	Profile string
 
 	index map[string]*Entry
 }

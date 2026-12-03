@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"github.com/sxh-io/sxh/internal/settings"
 
 	"github.com/sxh-io/sxh/internal/domain/attachment"
 	"github.com/sxh-io/sxh/internal/protocol/jsonrpc"
@@ -32,6 +33,15 @@ func shellRoutes(s *Server) []RouteSpec {
 			st, err := app.ShellStatus(ctx, p.SessionID)
 			if err != nil {
 				return nil, MapError(err)
+			}
+			// The launch environment may hold tokens: values for
+			// approvers, names for everyone else.
+			if len(st.Env) > 0 && !s.seesEnv(ctx, p.SessionID) {
+				masked := make(map[string]string, len(st.Env))
+				for k := range st.Env {
+					masked[k] = settings.RedactedValue
+				}
+				st.Env = masked
 			}
 			return st, nil
 		}},

@@ -222,7 +222,10 @@ func statsLine(a *state.Subagent, now time.Time) string {
 	if !a.Live() && !a.EndedAt.IsZero() {
 		end = a.EndedAt
 	}
-	parts := []string{anim.FormatElapsed(end.Sub(a.StartedAt).Truncate(time.Second))}
+	var parts []string
+	if !a.StartedAt.IsZero() { // unknown start: no elapsed rather than a made-up one
+		parts = append(parts, anim.FormatElapsed(end.Sub(a.StartedAt).Truncate(time.Second)))
+	}
 	if n := agentTokens(a); n > 0 {
 		parts = append(parts, "↓ "+anim.FormatTokens(n)+" tokens")
 	}
@@ -324,9 +327,9 @@ func backgroundShellRows(call, result *state.Item, c transcript.RenderCtx) []str
 func processEnd(p *state.Process) string {
 	switch {
 	case p.Status == state.ProcLost:
-		return "Interrupted (sxhd restarted)"
+		return "Interrupted (sxh-daemon restarted)"
 	case p.Status == state.ProcKilled && p.Detail == state.ProcDetailShutdown:
-		return "Stopped (sxhd shut down)"
+		return "Stopped (sxh-daemon shut down)"
 	case p.Status == state.ProcKilled:
 		return "Stopped"
 	case p.ExitCode != nil && *p.ExitCode != 0:
@@ -749,7 +752,7 @@ func isLastTurn(s *state.Session, t *state.Turn) bool {
 // ItemContext is the daemon's extra-context item ({text, source}).
 const ItemContext = "context"
 
-// heldPrefix starts the notices sxhd held for the next user turn
+// heldPrefix starts the notices sxh-daemon held for the next user turn
 // (BE-E1 processes.md "Notices"): a user stopped a background task, the
 // daemon shut down or restarted, or automatic turns were dequeued.
 const heldPrefix = "[sxh notices held since your last turn]"

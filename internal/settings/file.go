@@ -60,6 +60,12 @@ type File struct {
 	// SyntaxError reports that the file is not a JSON object.
 	SyntaxError bool
 	Diagnostics []Diagnostic
+	// Profile is the profile name of a ScopeProfile file, ProfileScope
+	// where it lives (ScopeUser or ScopeProject) and Description its
+	// "description" key.
+	Profile      string
+	ProfileScope Scope
+	Description  string
 
 	data []byte
 }
@@ -154,6 +160,13 @@ func locate(data []byte) map[string]int64 {
 // Parse reads the bytes of one settings file. It never fails: problems
 // are diagnostics, and a key with an invalid value is left out of Values.
 func Parse(scope Scope, path string, data []byte) *File {
+	return parseAs(scope, scope, path, data)
+}
+
+// parseAs parses a file of the given scope whose values are honoured as
+// those of scope "as" (a project profile is restricted like the project
+// scope, a user profile like the user scope).
+func parseAs(scope, as Scope, path string, data []byte) *File {
 	f := &File{Scope: scope, Path: path, Exists: true, Values: map[string]any{}, Invalid: map[string]bool{}, Stale: map[string]bool{}, data: data}
 	diag := func(off int64, key, severity, msg string) {
 		d := Diagnostic{Scope: scope, File: path, Key: key, Severity: severity, Message: msg}
@@ -215,7 +228,11 @@ func Parse(scope Scope, path string, data []byte) *File {
 			item := name + "[" + strconv.Itoa(i) + "]"
 			diag(at(item), item, SeverityError, bad[i]+" (this entry is ignored)")
 		}
-		if msg := scopeRestriction(scope, name, v); msg != "" {
+		msg := scopeRestriction(as, name, v)
+		if msg == "" && scope != as {
+			msg = scopeRestriction(scope, name, v)
+		}
+		if msg != "" {
 			diag(at(name), name, SeverityWarning, msg)
 			return
 		}
@@ -257,6 +274,13 @@ func Parse(scope Scope, path string, data []byte) *File {
 		if name == "$schema" {
 			continue
 		}
+		if name == "description" && scope == ScopeProfile {
+			if json.Unmarshal(raw, &f.Description) != nil || len(f.Description) > 512 {
+				f.Description = ""
+				diag(at(name), name, SeverityError, "must be a string of at most 512 characters")
+			}
+			continue
+		}
 		if _, ok := keyIndex[name]; !ok {
 			diag(at(name), name, SeverityWarning, "unknown key (kept in the file, not used by sxh)")
 			continue
@@ -270,10 +294,19 @@ func Parse(scope Scope, path string, data []byte) *File {
 // ("" when it is).
 func scopeRestriction(scope Scope, key string, v any) string {
 	if key == KeyDefaultMode && v == "bypassPermissions" && (scope == ScopeProject || scope == ScopeLocal) {
-		return "bypassPermissions as the default mode is only honoured in the user and managed scopes (ignored here)"
+		return "bypassPermissions as the default mode is only honoured in the user and managed scopes, user profiles and session settings (ignored here)"
+	}
+	if key == KeyHooks && (scope == ScopeProfile || scope == ScopeFlag) {
+		return "hooks of a profile or of session settings are not run yet (ignored here)"
+	}
+	if key == KeyDefaultProf && scope != ScopeUser && scope != ScopeManaged {
+		return "defaultProfile is only honoured in the user and managed scopes (ignored here)"
 	}
 	return ""
 }
+
+// Data returns the file's bytes as read (nil when missing or unreadable).
+func (f *File) Data() []byte { return f.data }
 
 // missingFile is the File of a path that does not exist.
 func missingFile(scope Scope, path string) *File {

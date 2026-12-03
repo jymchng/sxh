@@ -109,7 +109,7 @@ func TestIntents(t *testing.T) {
 	if _, cmd = d.HandleKey(env, tea.KeyPressMsg{Code: 'e', Text: "e"}); cmd != nil {
 		t.Fatal("edit intent for a file that is not on this machine")
 	}
-	if s := plain(d, 80, 24); !strings.Contains(s, "/remote/AGENTS.md is not on this machine: it lives on the sxhd host") {
+	if s := plain(d, 80, 24); !strings.Contains(s, "/remote/AGENTS.md is not on this machine: it lives on the sxh-daemon host") {
 		t.Fatalf("flash:\n%s", s)
 	}
 	// Other keys are swallowed (the pane is modal) and do nothing.

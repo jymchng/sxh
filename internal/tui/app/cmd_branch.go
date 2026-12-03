@@ -65,7 +65,7 @@ func (m *Model) branch(name string) tea.Cmd {
 			return m.failed("branch", err)
 		}
 		if s.ID == "" {
-			return m.failed("branch", fmt.Errorf("sxhd returned no session"))
+			return m.failed("branch", fmt.Errorf("sxh-daemon returned no session"))
 		}
 		link, ctx, role := m.o.Link, m.ctx, m.o.Role
 		return func() tea.Msg {
@@ -85,7 +85,7 @@ func (m *Model) branch(name string) tea.Cmd {
 				}
 				m.toasts.Clear()
 				m.Push(kit.NewNotice("notice", theme.Text,
-					fmt.Sprintf("Branched session %q. You're now in the new one (%s). Back to the original: /resume %s, or sxh-tui -r %s in a new terminal.",
+					fmt.Sprintf("Branched session %q. You're now in the new one (%s). Back to the original: /resume %s, or sxh -r %s in a new terminal.",
 						label, snap.Session.ID, old, old)))
 				return tea.Batch(cmd, detach)
 			})
@@ -94,7 +94,7 @@ func (m *Model) branch(name string) tea.Cmd {
 }
 
 // forkBackground forks without switching; a prompt starts the fork's
-// first turn in the background (the fork runs in sxhd, unattended).
+// first turn in the background (the fork runs in sxh-daemon, unattended).
 func (m *Model) forkBackground(prompt string) tea.Cmd {
 	return call(m, "session.fork", m.forkParams(""), func(m *Model, s forkResult, err error) tea.Cmd {
 		if err != nil {
@@ -117,7 +117,7 @@ func (m *Model) forkBackground(prompt string) tea.Cmd {
 		link, ctx := m.o.Link, m.ctx
 		return func() tea.Msg {
 			// Submitting needs an attachment; the fork keeps running in
-			// sxhd after the detach.
+			// sxh-daemon after the detach.
 			_, aerr := link.Attach(ctx, s.ID, daemonlink.RoleController)
 			var t state.Turn
 			serr := aerr

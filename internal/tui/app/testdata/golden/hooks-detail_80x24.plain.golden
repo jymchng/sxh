@@ -1,4 +1,4 @@
-▄▀▀▀ ▀▄ ▄▀ █     sxh v0.1.0 · sxhd v0.1.0
+▄▀▀▀ ▀▄ ▄▀ █     sxh v0.1.0 · sxh-daemon v0.1.0
  ▀▀▄   █   █▀▀▄  gpt-6-luna · gateway
 ▀▀▀  ▄▀ ▀▄ ▀  ▀  ~/src/calc
 
@@ -16,7 +16,7 @@
   Command
     ~/.config/sxh/hooks/check.sh
 
-  Hooks are read-only here. To change or remove this hook, edit the sxhd
+  Hooks are read-only here. To change or remove this hook, edit the sxh-daemon
   configuration (hooks.PreToolUse).
 
   ❯ 1. Back to the hook list

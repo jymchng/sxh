@@ -9,7 +9,7 @@ import (
 
 // The welcome header follows the attached session (model-at-launch). A
 // session on the daemon's default model has no config.model in
-// session.get, so cmd/sxh-tui builds the header without a model; the
+// session.get, so cmd/sxh builds the header without a model; the
 // effective model arrives with model.list's session entry (the attach
 // hook in cmd_model.go) or a usage event, and the header takes it then.
 // After /clear, /resume or a fork the header also takes the new
@@ -32,7 +32,7 @@ func (m *Model) syncHeader() {
 	hs := feature[headerState](m, "tui4.header")
 	switch id := m.s.ID(); {
 	case hs.session == "":
-		hs.session = id // the header cmd/sxh-tui built is this session's
+		hs.session = id // the header cmd/sxh built is this session's
 	case hs.session != id:
 		hs.session = id
 		if ws := m.s.Info().WorkspacePath; ws != "" {

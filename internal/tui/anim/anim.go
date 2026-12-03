@@ -1,4 +1,4 @@
-// Package anim is sxh-tui's single frame clock and its time-based
+// Package anim is sxh's single frame clock and its time-based
 // animations (design §4). Every animation is a pure function of
 // (now, start); the root model arms one tea.Tick for the earliest deadline
 // of whatever is visible and disarms when nothing animates, so an idle

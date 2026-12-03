@@ -68,7 +68,7 @@ func TestLaunchWelcome(t *testing.T) {
 	})
 }
 
-// Scenario 1b: `sxh-tui "<prompt>"` opens the conversation and submits
+// Scenario 1b: `sxh "<prompt>"` opens the conversation and submits
 // the prompt (requirement LAUNCH-01).
 func TestLaunchWithPrompt(t *testing.T) {
 	f := newFixture(t)

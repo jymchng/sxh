@@ -1,25 +1,110 @@
 # Configuration reference
 
-JSON file (see `sxh.json.example`), `SXH_*` environment variables and
+JSON file, `SXH_*` environment variables and
 flags; precedence **defaults < file < environment < flags**. Validate
-with `sxh config validate --config <file>`.
+with `sxh config validate [--config <file>]`.
+
+## Which file is read
+
+`sxh-daemon`, the `sxh` subcommands and the terminal UI resolve the same
+file, in this order:
+
+1. the `-config` flag (`sxh-daemon -config`, `sxh --config`, `sxh daemon start --config`);
+2. `$SXH_CONFIG`;
+3. `$XDG_CONFIG_HOME/sxh/config.json` (normally `~/.config/sxh/config.json`), when it exists.
+
+With none of them the built-in defaults and the environment apply. A file
+named by the flag or by `SXH_CONFIG` must exist. When `sxh` starts the
+daemon (autostart or `sxh daemon start`) it passes the resolved file and
+socket explicitly, so both sides agree. The daemon reads the file and the
+environment once, at start: run `sxh daemon stop` after changing them.
 
 This file configures the daemon itself. Session behaviour (permission
 rules per user, project and workspace, default mode and model,
 environment, hooks) is configured in the layered settings files:
 see [config.md](config.md). The `permissions` section below keeps
-working as the lowest ("system") layer under those files.
+working as the lowest ("system") layer under those files. Named sets of
+settings that a session selects ("profiles", for example a review profile
+and a release profile) are settings files too:
+[config.md, Profiles](config.md#profiles).
+
+## Runtime directory
+
+The daemon's socket lives in a runtime directory, apart from persistent
+data. `sxh-daemon` (`sxh-daemon`), `sxh` and the TUI resolve it the same way
+(`internal/runtimedir`), so they agree on the default socket path without
+configuration. The candidates, in order:
+
+| # | Directory | Source name |
+|---|---|---|
+| 1 | `$SXH_RUNTIME_DIR/<id>` | `SXH_RUNTIME_DIR` |
+| 2 | `$XDG_RUNTIME_DIR/sxh/<id>` | `XDG_RUNTIME_DIR` |
+| 3 | `<temp dir>/sxh-<uid>/<id>` (`$TMPDIR`, else `/tmp`) | `tmp` |
+| 4 | `<data_dir>/run` | `data_dir` |
+
+`<id>` is 8 hex digits of the SHA-256 of the data directory's path: two
+daemons of one user on different data directories never share a socket.
+
+A candidate is used only when it passes these checks. Missing
+directories are created with mode `0700`.
+
+- The directory is a real directory, not a symlink, and the current user
+  owns it. A wider mode is tightened to `0700`.
+- Every ancestor is a directory owned by the user or by root that other
+  users cannot write, unless it has the sticky bit (as `/tmp`). A
+  group-writable ancestor passes only when it is the user's own and its
+  group is the user's private group.
+- A symlink among the ancestors belongs to the user or root, and what it
+  points to passes the same checks.
+- The socket path fits a Unix socket address (103 bytes).
+
+A candidate that fails is **never used**. The daemon logs a `WARN` line
+that names the path, its owner and mode and the fix, then tries the next
+candidate:
+
+```
+runtime directory refused: '/tmp/sxh-1000' is owned by another user (owner 0:0, mode 0700) — use a private directory (SXH_RUNTIME_DIR / XDG_RUNTIME_DIR), or pass --socket
+```
+
+When every candidate fails the daemon exits with all the reasons.
+`runtime.capabilities` reports the directory in use and the refused ones
+(`runtime`), and `/doctor` shows them.
+
+An explicit socket path (`socket.path`, `SXH_SOCKET_PATH`, `--socket`)
+bypasses the resolution. If it points into one of the candidate
+directories, that directory is still verified and a failure is an error.
+
+**Moved from `<data_dir>/sxh.sock`.** Earlier versions put the socket in
+the data directory. Nothing needs to be migrated:
+
+- a client that finds nothing listening at the new path connects to a
+  daemon that still answers at `<data_dir>/sxh.sock`;
+- a new daemon removes a dead socket file left at the old path;
+- to keep the old location, set `socket.path` (or `SXH_SOCKET_PATH`) to
+  it.
+
+Scripts that hard-code `~/.local/share/sxh/sxh.sock` must read the path
+from `runtime.capabilities` (`runtime.socket`), or set `SXH_SOCKET_PATH`
+for the daemon and themselves.
+
+**Daemon state is closed to tools.** The model's tools cannot write the
+runtime directories or the daemon's own files in the data directory
+(`sxh.pid`, the database and its lock, `http.token`, `sxh-daemon.log`, and the
+`shell`, `procs` and `run` folders), in any permission mode: see
+[permissions](permissions.md#daemon-state).
 
 ## Top level
 
 | Key | Env | Default | Meaning |
 |---|---|---|---|
-| `data_dir` | `SXH_DATA_DIR` | `~/.local/share/sxh` | state directory (db, socket, pid); created and kept at mode `0700` |
+| `data_dir` | `SXH_DATA_DIR` | `~/.local/share/sxh` | state directory (db, pid, memory, artifacts); created and kept at mode `0700` |
 | `shutdown_timeout` | `SXH_SHUTDOWN_TIMEOUT` | `20s` | graceful drain budget |
 | `database.path` | `SXH_DB_PATH` | `<data>/sxh.db` | SQLite file (WAL), mode `0600` |
 | `database.busy_timeout` | `SXH_DB_BUSY_TIMEOUT` | `5s` | per-connection busy pragma |
 | `database.max_conns` | `SXH_DB_MAX_CONNS` | `8` | pool size |
-| `socket.path` | `SXH_SOCKET_PATH` | `<data>/sxh.sock` | Unix transport, mode `0600` ([file modes](protocol/transport.md#unix-socket)) |
+| `socket.path` | `SXH_SOCKET_PATH` | `<runtime dir>/sxh.sock` | Unix transport, mode `0600` ([file modes](protocol/transport.md#unix-socket)). Unset or empty: the socket goes in the [runtime directory](#runtime-directory) |
+| — | `SXH_RUNTIME_DIR` | unset | first choice for the [runtime directory](#runtime-directory) |
+| — | `XDG_RUNTIME_DIR` | set by the login session | second choice: `$XDG_RUNTIME_DIR/sxh` |
 | `http.enabled` | `SXH_HTTP_ENABLED` | `false` | HTTP/WS transport (opt-in, see [http](#http)) |
 | `http.listen` | `SXH_HTTP_LISTEN` | `127.0.0.1:7600` | bind address |
 | `http.allowed_hosts` | `SXH_HTTP_ALLOWED_HOSTS` | `[]` | extra accepted `Host` header values |
@@ -60,24 +145,97 @@ redacted in logs/errors.
 ```json
 {
   "providers": {
-    "default": "fake",
+    "default": "claude",
     "registry": {
-      "fake":       { "type": "fake", "model": "sxh-fake-1" },
-      "gpt":        { "type": "openai", "model": "gpt-4o-mini",
-                      "base_url": "https://api.openai.com/v1",
-                      "api_key_env": "OPENAI_API_KEY", "timeout": "60s" },
-      "claude":     { "type": "anthropic", "model": "claude-sonnet-4-20250514",
+      "claude":     { "type": "anthropic", "model": "claude-opus-5-5",
                       "base_url": "https://api.anthropic.com",
-                      "api_key_env": "ANTHROPIC_API_KEY", "timeout": "60s" }
+                      "api_key_env": "ANTHROPIC_API_KEY", "timeout": "10m" },
+      "gateway":    { "type": "openai", "model": "your-model",
+                      "base_url": "http://localhost:4000/v1",
+                      "api_key_env": "OPENAI_API_KEY", "timeout": "60s" }
     }
   }
 }
 ```
 
-Env overrides target the default provider: `SXH_PROVIDER_TYPE`,
-`SXH_PROVIDER_MODEL`, `SXH_PROVIDER_BASE_URL`, `SXH_PROVIDER_API_KEY_ENV`.
-The `fake` provider must remain configured (offline operation + tests).
-Per-session selection: `session.config.provider` / `session.config.model`.
+`type` is `anthropic`, `openai` (any OpenAI-compatible endpoint through
+`base_url`) or `fake`. `default` may be omitted when the registry has one
+entry. Env overrides target the default provider: `SXH_PROVIDER_TYPE`,
+`SXH_PROVIDER_MODEL`, `SXH_PROVIDER_BASE_URL`, `SXH_PROVIDER_API_KEY_ENV`,
+`SXH_PROVIDER_CUSTOM_HEADERS` (see below); `SXH_PROVIDER_DEFAULT` names
+it. Per-session selection: `session.config.provider` /
+`session.config.model`.
+
+The `openai` type speaks the OpenAI **Chat Completions** API
+(`POST {base_url}/chat/completions`, streamed), so it works with any
+compatible endpoint: OpenAI, LiteLLM and other gateways, OpenRouter,
+DeepSeek, vLLM, Ollama. The `anthropic` type speaks the Messages API.
+
+### Custom request headers
+
+Some endpoints want extra headers, or the key in a header other than
+`Authorization: Bearer <api_key_env>`. Three settings per provider add
+headers to every model and model-list request, in this order (later wins):
+
+| Key | Value | Use for |
+|---|---|---|
+| `headers` | `{"Name": "value"}` | values that are not secret (they live in the file) |
+| `header_env` | `{"Name": "ENV_VAR"}` | secrets: the header's value is read from `ENV_VAR` when the daemon starts; an unset variable adds no header |
+| `custom_headers_env` | `"ENV_VAR"` | an environment variable holding `Name: Value` lines, Claude Code's `ANTHROPIC_CUSTOM_HEADERS` format (you can name that variable itself) |
+
+`SXH_PROVIDER_CUSTOM_HEADERS`, in the same `Name: Value` format, gives the
+default provider headers without editing the file.
+
+- An `Authorization` header (for `anthropic`, also `x-api-key`) **replaces**
+  the key header sxh builds from `api_key_env`; it is sent once. With such
+  a header, `api_key_env` is optional.
+- `Host`, `Content-Length`, `Content-Type`, `Transfer-Encoding` and
+  `Connection` cannot be set. Names must be valid header names; values
+  must not contain line breaks. Errors are reported at start-up and never
+  repeat a value.
+- Header values are never written to the database, the log or any
+  protocol response.
+
+Example: a gateway whose key variable already holds `Bearer …`:
+
+```json
+"commandcode": {
+  "type": "openai",
+  "model": "deepseek/deepseek-v4.1-flash",
+  "base_url": "https://api.commandcode.ai/provider/v1",
+  "header_env": {"Authorization": "CMD_API_KEY"},
+  "timeout": "120s"
+}
+```
+
+### When no provider is configured
+
+If neither the file nor `SXH_PROVIDER_DEFAULT`/`SXH_PROVIDER_TYPE` names
+a provider, the daemon detects one from its environment:
+
+| Variable set | Provider | Model | Base URL |
+|---|---|---|---|
+| `ANTHROPIC_API_KEY` | `anthropic` | `claude-opus-5-5` | `ANTHROPIC_BASE_URL`, else the Anthropic API |
+| `OPENAI_API_KEY` (and no Anthropic key) | `openai` | `gpt-5` | `OPENAI_BASE_URL`, else the OpenAI API |
+
+`SXH_PROVIDER_MODEL` selects another model. The key is referenced by the
+variable's name (`api_key_env`) and is never written anywhere.
+
+With no key either, the daemon still starts, with the placeholder
+provider `unconfigured` (type `unconfigured`) as its default. It serves
+sessions and history, rejects `turn.submit` with an explanation, and
+`sxh` shows a first-run notice naming the variables and the file. There
+is no silent fallback to a canned model.
+
+### The fake provider
+
+`fake` is the deterministic, scripted provider the tests use
+(`script_path`, `SXH_FAKE_SCRIPT`). It is not part of an installed
+daemon's configuration: it exists only when the file defines an entry of
+type `fake`, or names `"default": "fake"` (the built-in entry
+`sxh-fake-1` is then supplied), or `SXH_PROVIDER_TYPE=fake` is set.
+Programs that build a configuration with `config.Default()` or
+`config.Load` (in-process test daemons) still get it as the default.
 
 ## tools
 

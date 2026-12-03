@@ -500,6 +500,11 @@ Role: observer. Params: `{session_id}`. Returns the latest list:
 "2026-12-02T10:00:00Z"}`. A session that never wrote a list returns
 `{"todos": []}` without the other fields.
 
+As in Claude Code, a list whose items are all completed is cleared: the
+`todo_list` item keeps the list as written (the transcript shows it), but
+`todo.updated` carries `todos: []` and `session.todos` returns `[]`, so
+clients stop showing finished tasks.
+
 ## Output styles
 
 An output style is a named system-prompt section (`# Output Style: <name>`)

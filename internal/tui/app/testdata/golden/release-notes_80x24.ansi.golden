@@ -1,4 +1,4 @@
-[38;5;179m▄▀▀▀ ▀▄ ▄▀ █   [m  [38;5;231msxh v0.1.0 · sxhd v0.1.0[m
+[38;5;179m▄▀▀▀ ▀▄ ▄▀ █   [m  [38;5;231msxh v0.1.0 · sxh-daemon v0.1.0[m
 [38;5;179m ▀▀▄   █   █▀▀▄[m  [38;5;246mgpt-6-luna · gateway[m
 [38;5;179m▀▀▀  ▄▀ ▀▄ ▀  ▀[m  [38;5;246m~/src/calc[m
 
@@ -8,7 +8,7 @@
   [38;5;179mUnreleased[m
 
   [38;5;231mAdded[m
-  - The terminal client sxh-tui: sessions, model picker, settings and themes.
+  - The terminal client sxh: sessions, model picker, settings and themes.
   - `/doctor` checks the daemon connection.
 
   [38;5;231mFixed[m

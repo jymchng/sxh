@@ -27,7 +27,7 @@ func TestQueueDrainsOnFirstConnect(t *testing.T) {
 	}
 }
 
-// `sxh-tui "<prompt>"` (LAUNCH-01): the launch prompt waits for the
+// `sxh "<prompt>"` (LAUNCH-01): the launch prompt waits for the
 // connection and is submitted exactly once, also after a reconnect.
 func TestLaunchPromptSubmittedAfterAttach(t *testing.T) {
 	f := newFixtureWith(t, fixtureOpts{noConnect: true, opts: func(o *Options) { o.Prompt = "  e2e hello  " }})

@@ -31,6 +31,7 @@ import (
 	"github.com/sxh-io/sxh/internal/providers/anthropic"
 	"github.com/sxh-io/sxh/internal/providers/fake"
 	"github.com/sxh-io/sxh/internal/providers/openai"
+	"github.com/sxh-io/sxh/internal/runtimedir"
 	"github.com/sxh-io/sxh/internal/storage/sqlite"
 	"github.com/sxh-io/sxh/internal/tools"
 	"github.com/sxh-io/sxh/internal/tools/builtin"
@@ -125,6 +126,9 @@ func NewWithOptions(ctx context.Context, cfg *config.Config, logger *slog.Logger
 	}
 	permSvc := permissions.NewService(permEngine, db, repos, events.PermSink(), cfg.Workers.ApprovalWaitTimeout.D())
 	// The turn-state hook is wired after Services exists (below).
+	// Tools never write the daemon's own state (PERM-20).
+	stateDirs, stateFiles, stateOpen := runtimedir.ProtectedPaths(cfg)
+	permSvc.SetDaemonState(permissions.NewDaemonState(stateDirs, stateFiles, stateOpen...))
 
 	artStore, err := artifacts.New(cfg.Artifacts.Dir, repos, cfg.Artifacts.MaxBytes)
 	if err != nil {
@@ -243,15 +247,27 @@ func buildProviders(cfg *config.Config) (*providers.Registry, error) {
 			}
 			reg.Register(f)
 		case "openai":
+			hdr, err := pc.RequestHeaders()
+			if err != nil {
+				return nil, fmt.Errorf("providers: %s: %w", name, err)
+			}
 			reg.Register(openai.New(openai.Options{
 				Name: name, BaseURL: pc.BaseURL, APIKey: envOr(pc.APIKeyEnv), Model: pc.Model,
-				Timeout: pc.Timeout.D(),
+				Timeout: pc.Timeout.D(), Header: hdr,
 			}))
 		case "anthropic":
+			hdr, err := pc.RequestHeaders()
+			if err != nil {
+				return nil, fmt.Errorf("providers: %s: %w", name, err)
+			}
 			reg.Register(anthropic.New(anthropic.Options{
 				Name: name, BaseURL: pc.BaseURL, APIKey: envOr(pc.APIKeyEnv), Model: pc.Model,
-				Timeout: pc.Timeout.D(),
+				Timeout: pc.Timeout.D(), Header: hdr,
 			}))
+		case config.ProviderTypeUnconfigured:
+			// First run without a provider: the daemon serves clients, and
+			// every model call fails with the explanation.
+			reg.Register(providers.NewUnconfigured(name, config.UnconfiguredMessage()))
 		default:
 			return nil, fmt.Errorf("providers: unknown type %q for %s", pc.Type, name)
 		}

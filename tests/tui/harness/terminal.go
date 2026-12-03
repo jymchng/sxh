@@ -1,5 +1,5 @@
 // Package harness is the terminal-driven end-to-end test infrastructure
-// for sxh-tui: it runs real binaries in a real terminal and lets tests
+// for sxh: it runs real binaries in a real terminal and lets tests
 // type keys, resize, and assert on the rendered screen.
 //
 // Two backends implement one [Terminal] interface:
@@ -14,7 +14,7 @@
 // program, registers cleanup and failure artifacts, and returns a [Term]
 // whose methods fail the test instead of returning errors.
 //
-// The package also starts real sxhd subprocesses ([StartDaemon]) and
+// The package also starts real sxh-daemon subprocesses ([StartDaemon]) and
 // builds the binaries under test once per run ([Main]).
 //
 // See docs/testing-tui.md.

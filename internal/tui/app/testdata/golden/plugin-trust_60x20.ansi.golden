@@ -1,10 +1,10 @@
 [38;5;244m────────────────────────────────────────────────────────────[m
   [38;5;179mEnable plugin toolkit 1.2.0?[m
   [38;5;220mA plugin runs code with your rights: its hooks, MCP[m
-  [38;5;220mservers and executable files run as the user sxhd runs as.[m
-  [38;5;220msxhd never lets a plugin approve tools or change[m
-  [38;5;220mpermissions. Enable it only if you trust everything listed[m
-  [38;5;220mhere.[m
+  [38;5;220mservers and executable files run as the user sxh-daemon[m
+  [38;5;220mruns as. sxh-daemon never lets a plugin approve tools or[m
+  [38;5;220mchange permissions. Enable it only if you trust everything[m
+  [38;5;220mlisted here.[m
 
   [38;5;231mComponents (4)[m
     command toolkit:deploy  [38;5;246mDeploy the app[m

@@ -24,6 +24,7 @@ const (
 	ValFocusRow  = "tui5.focus.row" // the selected panel row; "-1" = the pill itself
 	ValNeedYou   = "tui5.needyou"   // other sessions waiting for the user (HUB-14)
 	ValForAgents = "tui5.foragents" // "1" while `← for agents` shows
+	ValAgents    = "tui5.agents"    // running agents of the panel's session ("" = the viewed session's)
 )
 
 // Pills.
@@ -75,6 +76,9 @@ func agentsSegment(c statusline.Ctx) (string, string) {
 	focused := f != nil && f.Pill == PillAgents && f.Row < 0
 	left := c.Glyphs.Left + " "
 	n := c.S.Agents().Running()
+	if v := c.Val(ValAgents); v != "" {
+		n, _ = strconv.Atoi(v) // the root's agents while a child is viewed
+	}
 	needYou, _ := strconv.Atoi(c.Val(ValNeedYou))
 	switch {
 	case n > 0:
@@ -113,10 +117,12 @@ func tasksSegment(c statusline.Ctx) (string, string) {
 	return pill(c, txt, false), c.Theme.Render(theme.Subtle, c.Glyphs.Down+" to manage")
 }
 
-// Pills returns the footer pills that are shown, in order.
-func Pills(s *state.Session) []string {
+// Pills returns the footer pills that are shown, in order: agents when
+// the panel lists any (agents is len(PanelRows) of the panel's session,
+// which is the root while a child is viewed), tasks from s.
+func Pills(s *state.Session, agents int) []string {
 	var out []string
-	if s.Agents().Running() > 0 {
+	if agents > 0 {
 		out = append(out, PillAgents)
 	}
 	b := s.Background()
@@ -126,15 +132,17 @@ func Pills(s *state.Session) []string {
 	return out
 }
 
-// PanelRows returns the agents listed in the panel: live children, the
-// ones waiting for input first (stable within each group).
-func PanelRows(s *state.Session) []*state.Subagent {
+// PanelRows returns the agents listed in the panel: the live children of
+// s, the ones waiting for input first (stable within each group). keep
+// is a child that stays listed after it finished (the one being viewed,
+// AGENT-08); "" keeps none.
+func PanelRows(s *state.Session, keep string) []*state.Subagent {
 	var need, rest []*state.Subagent
 	for _, a := range s.Agents().All() {
-		if !a.Live() {
+		if !a.Live() && (keep == "" || a.ChildID != keep) {
 			continue
 		}
-		if len(a.Attention) > 0 {
+		if a.Live() && len(a.Attention) > 0 {
 			need = append(need, a)
 		} else {
 			rest = append(rest, a)
@@ -143,73 +151,118 @@ func PanelRows(s *state.Session) []*state.Subagent {
 	return append(need, rest...)
 }
 
-// PanelView renders the agent panel under the footer (AGENT-06): `● main`
-// then one row per live child, at most max rows then `↓ N more`. viewing
-// is the child being viewed ("" = main). sel is the selected row (-1 =
-// none).
+// Panel hints (AGENT-07): the row above the panel while it has focus.
+const (
+	HintChild     = "enter to view · x to stop · ctrl+x ctrl+k to stop all agents"
+	HintMain      = "↑/↓ to select · enter to view"
+	HintViewed    = "↑/↓ to select · ctrl+x ctrl+k to stop all agents"
+	HintMainShown = "↑/↓ to select"
+)
+
+// PanelView renders the agent panel under the footer (AGENT-06/07/08):
+// `main` then one row per child of s (rows from PanelRows), at most
+// maxRows children then `↓ N more`. viewing is the child shown in the
+// conversation ("" = main): its row is `●` and bold, the others `◯` and
+// dim. sel is the focused row: 0 = main, i = rows[i-1], -1 = the panel
+// has no focus. A focused panel starts with the hint row for the
+// selection, and the selected row has `❯` in column 0 and the suggestion
+// colour.
 func PanelView(env dialogs.Env, s *state.Session, w, maxRows int, viewing, mainLabel string, sel int) []string {
-	rows := PanelRows(s)
+	rows := PanelRows(s, viewing)
 	if len(rows) == 0 && viewing == "" {
 		return nil
 	}
 	th, g := env.Theme, env.Glyphs
-	mark := func(on bool) string {
-		if on {
-			return th.Render(theme.Accent, g.Bullet)
+	var out []string
+	if sel >= 0 {
+		hint := HintChild
+		switch {
+		case sel == 0 && viewing == "":
+			hint = HintMainShown
+		case sel == 0:
+			hint = HintMain
+		case sel-1 < len(rows) && rows[sel-1].ChildID == viewing:
+			hint = HintViewed
 		}
-		return th.Render(theme.Subtle, g.RadioOff)
+		out = append(out, "  "+th.Render(theme.Subtle, term.TruncateWith(arrows(g, hint), w-2, g.Ellipsis)))
 	}
-	out := []string{"  " + mark(viewing == "") + " " + term.Sanitize(nonEmpty(mainLabel, "main"), term.Inline)}
+	// row draws one line: the marker column, the state glyph, then text
+	// styled by its role (selected: suggestion colour; viewed: bold;
+	// otherwise dim).
+	row := func(selected, viewed bool, name, mid, right string, midTok theme.Token) string {
+		pre := "  "
+		if selected {
+			pre = th.Render(theme.Suggestion, g.Prompt) + " "
+		}
+		glyph := g.RadioOff
+		if viewed {
+			glyph = g.Bullet
+		}
+		tok := theme.Subtle
+		switch {
+		case selected:
+			tok = theme.Suggestion
+		case viewed:
+			tok = theme.TextStrong
+		}
+		style := func(t theme.Token, s string) string {
+			sp := th.Spec(t)
+			if viewed {
+				sp.Bold = true
+			}
+			return sp.Render(s)
+		}
+		if midTok == theme.Warning && !selected {
+			midTok = theme.Warning
+		} else {
+			midTok = tok
+		}
+		left := pre + style(tok, glyph+" "+name)
+		if mid == "" && right == "" {
+			return left
+		}
+		left += "  "
+		avail := w - term.Width(left) - term.Width(right) - 2
+		midS := ""
+		if avail > 4 {
+			midS = style(midTok, term.TruncateWith(mid, avail, g.Ellipsis))
+		}
+		pad := max(w-term.Width(left)-term.Width(midS)-term.Width(right), 1)
+		return term.Truncate(left+midS+strings.Repeat(" ", pad)+style(tok, right), w)
+	}
+	out = append(out, row(sel == 0, viewing == "", term.Sanitize(nonEmpty(mainLabel, "main"), term.Inline), "", "", theme.Subtle))
 	if maxRows < 1 {
 		maxRows = 1
 	}
+	csel := sel - 1
 	start := 0
-	if sel >= maxRows {
-		start = sel - maxRows + 1
+	if csel >= maxRows {
+		start = csel - maxRows + 1
 	}
 	end := min(len(rows), start+maxRows)
 	for i := start; i < end; i++ {
 		a := rows[i]
-		pre := "  "
-		if i == sel {
-			pre = th.Render(theme.Suggestion, g.Prompt) + " "
-		}
 		typ := a.TypeName()
 		if a.Descendants > 0 {
 			typ += " (+" + itoa(a.Descendants) + ")"
 		}
+		// The middle text: the live activity once the agent works, its
+		// description before that (AGENT-06, cc live capture 12).
 		act := a.Activity
+		midTok := theme.Subtle
 		if len(a.Attention) > 0 {
 			at := a.Attention[0]
 			act = "waiting for " + map[bool]string{true: "an answer", false: "approval"}[at.Kind == "interaction"]
 			if at.Tool != "" {
 				act += ": " + at.Tool
 			}
+			midTok = theme.Warning
 		}
 		act = nonEmpty(act, a.Label())
-		right := statsLine(a, env.Now)
-		left := pre + mark(a.ChildID == viewing) + " " + th.RenderMerged(term.Sanitize(typ, term.Inline), theme.TextStrong) + "  "
-		avail := w - term.Width(left) - term.Width(right) - 2
-		actS := ""
-		if avail > 4 {
-			tok := theme.Subtle
-			if len(a.Attention) > 0 {
-				tok = theme.Warning
-			}
-			actS = th.Render(tok, term.TruncateWith(term.Sanitize(act, term.Inline), avail, g.Ellipsis))
-		}
-		pad := max(w-term.Width(left)-term.Width(actS)-term.Width(right), 1)
-		line := left + actS + strings.Repeat(" ", pad) + th.Render(theme.Subtle, right)
-		if a.ChildID == viewing || i == sel {
-			line = strings.Replace(line, th.RenderMerged(term.Sanitize(typ, term.Inline), theme.TextStrong), th.RenderMerged(term.Sanitize(typ, term.Inline), theme.Suggestion), 1)
-		}
-		out = append(out, term.Truncate(line, w))
+		out = append(out, row(i == csel, a.ChildID == viewing, term.Sanitize(typ, term.Inline), term.Sanitize(act, term.Inline), statsLine(a, env.Now), midTok))
 	}
 	if more := len(rows) - end; more > 0 {
 		out = append(out, "    "+th.Render(theme.Subtle, g.Down+" "+itoa(more)+" more"))
-	}
-	if sel >= 0 {
-		out = append(out, "  "+th.Render(theme.Subtle, term.TruncateWith("↑/↓ to select · enter to view · x to stop · esc to go back", w-2, g.Ellipsis)))
 	}
 	return out
 }

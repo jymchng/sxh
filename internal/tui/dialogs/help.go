@@ -18,7 +18,7 @@ type HelpCommand struct {
 }
 
 // HelpIntro is the General tab's first paragraph.
-const HelpIntro = "sxh runs coding sessions in the sxhd daemon. Sessions keep running after you quit; any number of clients can attach."
+const HelpIntro = "sxh runs coding sessions in the sxh-daemon daemon. Sessions keep running after you quit; any number of clients can attach."
 
 // ShortcutEntries returns the `?` panel entries ("<keys> <text>") from the
 // keymap (so rebinding updates them) filtered by daemon gates.
@@ -82,7 +82,7 @@ func (d *Help) Height(env Env, w int) int                              { return 
 func (d *Help) View(env Env, w, h int) []string {
 	th := env.Theme
 	body := []string{d.tabs.View(th, w), ""}
-	footer := []string{"", "  " + th.Render(theme.Subtle, "For more help: sxh-tui --help")}
+	footer := []string{"", "  " + th.Render(theme.Subtle, "For more help: sxh --help")}
 	hint := "←/→ to switch · Esc to close"
 	switch d.tabs.Index {
 	case 0:

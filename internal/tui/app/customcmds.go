@@ -173,7 +173,7 @@ func (m *Model) customCmdsLoaded(r customCmdsMsg) {
 	}
 }
 
-// Features of sxhd behind the skill frontmatter (EXT-04).
+// Features of sxh-daemon behind the skill frontmatter (EXT-04).
 const (
 	gateSkillShell = "skill_shell" // commands.render run_shell
 	gateSkillFork  = "skill_fork"  // skills.run
@@ -248,7 +248,7 @@ func (m *Model) rendered(r renderedMsg) tea.Cmd {
 	}
 	switch {
 	case r.shellExp && !r.ranShell:
-		m.toasts.Show("/"+r.name+": !`command` lines are sent as text (this sxhd does not run them)", m.now, 6*time.Second)
+		m.toasts.Show("/"+r.name+": !`command` lines are sent as text (this sxh-daemon does not run them)", m.now, 6*time.Second)
 	case r.shellRan == 1:
 		m.toasts.Show("/"+r.name+" ran 1 shell command", m.now, 4*time.Second)
 	case r.shellRan > 1:

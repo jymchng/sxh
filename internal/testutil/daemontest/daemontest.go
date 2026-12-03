@@ -25,7 +25,7 @@ import (
 
 	"github.com/sxh-io/sxh/internal/application"
 	"github.com/sxh-io/sxh/internal/config"
-	_ "github.com/sxh-io/sxh/internal/modules/all" // every registered area, as in sxhd
+	_ "github.com/sxh-io/sxh/internal/modules/all" // every registered area, as in sxh-daemon
 	"github.com/sxh-io/sxh/internal/observability"
 	"github.com/sxh-io/sxh/internal/providers/fake"
 	"github.com/sxh-io/sxh/internal/server"
@@ -132,7 +132,7 @@ func (d *Daemon) start(t testing.TB) {
 	d.running = true
 }
 
-// Stop shuts the daemon down gracefully (as sxhd does on SIGTERM). It is
+// Stop shuts the daemon down gracefully (as sxh-daemon does on SIGTERM). It is
 // idempotent.
 func (d *Daemon) Stop() {
 	if !d.running {

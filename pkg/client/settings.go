@@ -40,6 +40,9 @@ type SettingsScopeFile struct {
 	Skipped  string `json:"skipped,omitempty"`
 	Writable bool   `json:"writable"`
 	Errors   int    `json:"errors"`
+	// Profile and ProfileScope name the profile of a "profile" layer.
+	Profile      string `json:"profile,omitempty"`
+	ProfileScope string `json:"profile_scope,omitempty"`
 }
 
 // SettingsItem is one element of a list or map setting with its origin.
@@ -82,14 +85,16 @@ type SettingsDiagnostic struct {
 
 // Settings is the result of settings.get.
 type Settings struct {
-	SessionID     string               `json:"session_id,omitempty"`
-	WorkspacePath string               `json:"workspace_path"`
-	Trusted       bool                 `json:"trusted"`
-	Precedence    []string             `json:"precedence"`
-	Scopes        []SettingsScopeFile  `json:"scopes"`
-	Settings      []SettingsEntry      `json:"settings"`
-	Diagnostics   []SettingsDiagnostic `json:"diagnostics"`
-	ToolAliases   map[string][]string  `json:"tool_aliases"`
+	SessionID     string `json:"session_id,omitempty"`
+	WorkspacePath string `json:"workspace_path"`
+	Trusted       bool   `json:"trusted"`
+	// Profile is the session's active profile ("" = none).
+	Profile     string               `json:"profile"`
+	Precedence  []string             `json:"precedence"`
+	Scopes      []SettingsScopeFile  `json:"scopes"`
+	Settings    []SettingsEntry      `json:"settings"`
+	Diagnostics []SettingsDiagnostic `json:"diagnostics"`
+	ToolAliases map[string][]string  `json:"tool_aliases"`
 }
 
 // Entry returns the entry of a key (nil when the daemon does not know
@@ -122,10 +127,13 @@ type SettingsChangedPayload struct {
 	Files         []string `json:"files"`
 	Keys          []string `json:"keys"`
 	Errors        int      `json:"errors"`
-	// Reason is file (edited on disk), update (settings.update) or trust
-	// (the workspace's trust changed).
+	// Reason is file (edited on disk), update (settings.update), trust
+	// (the workspace's trust changed) or profile (the session switched
+	// its profile or its inline settings).
 	Reason string `json:"reason"`
-	By     string `json:"by,omitempty"`
+	// Profile is the session's active profile after the change.
+	Profile string `json:"profile"`
+	By      string `json:"by,omitempty"`
 }
 
 // SettingsGet returns the effective settings of a session's workspace.

@@ -808,7 +808,7 @@ func (m *workspaceModule) todoProvider(_ *workspace.Workspace, info builtin.Sess
 			return s.repos.Items.AppendTx(ctx, tx, item)
 		},
 			evm(event.MessageCreated, map[string]any{"item_id": item.ID, "turn_id": info.TurnID, "type": string(item.Type)}),
-			evm(event.TodoUpdated, map[string]any{"turn_id": info.TurnID, "item_id": item.ID, "todos": todos}),
+			evm(event.TodoUpdated, map[string]any{"turn_id": info.TurnID, "item_id": item.ID, "todos": builtin.CurrentTodos(todos)}),
 		)
 		return err
 	})}, nil
@@ -840,7 +840,7 @@ func (s *Services) SessionTodos(ctx context.Context, sessionID string) (TodoSnap
 		return TodoSnapshot{}, fmt.Errorf("todo list item %s: %w", snap.ItemID, err)
 	}
 	if c.Todos != nil {
-		snap.Todos = c.Todos
+		snap.Todos = builtin.CurrentTodos(c.Todos)
 	}
 	snap.UpdatedAt = time.Unix(0, created).UTC()
 	return snap, nil

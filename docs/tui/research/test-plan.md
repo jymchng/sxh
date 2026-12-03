@@ -1,4 +1,4 @@
-# sxh-tui test strategy and test infrastructure (workstream 4)
+# sxh test strategy and test infrastructure (workstream 4)
 
 Status: plan + working prototypes. Nothing in the repo was modified.
 Prototype code: `/tmp/claude-1000/-root-golang-projects-sxh/aac94be4-0d1f-4887-9120-5a7aeb77568c/scratchpad/ptyproto/`
@@ -14,7 +14,7 @@ Prototype code: `/tmp/claude-1000/-root-golang-projects-sxh/aac94be4-0d1f-4887-9
   1. **Model unit tests and goldens.** Pure `Update`/`View` tests with synthetic bubbletea v2 messages and a fake backend. Golden snapshots at 120x40, 80x24, 60x20 and 40x12, refreshed with `-update`.
   2. **Headless program tests.** The real `tea.Program` runs in-process. Its output goes into the `charmbracelet/x/vt` emulator and its input comes from emulator key encodings. There is no PTY, coverage counts normally, and `-race` covers the TUI's goroutines. **Proven.**
   3. **Protocol and daemon tests.** These use one reusable in-process harness, `internal/testutil/daemontest`: a temp socket, a temp SQLite database, a scriptable fake provider, an SDK client factory, a fault proxy, and restart.
-  4. **PTY end-to-end tests.** The real `sxh-tui` binary runs in a PTY using `creack/pty` and the `x/vt` emulator, against an in-process daemon (or a real `sxhd` for crash scenarios). **Proven on this machine:** stable across 10 runs under `-race` with the load average around 50. tmux is optional, for cross-checks and parity captures. **Also proven.**
+  4. **PTY end-to-end tests.** The real `sxh` binary runs in a PTY using `creack/pty` and the `x/vt` emulator, against an in-process daemon (or a real `sxh-daemon` for crash scenarios). **Proven on this machine:** stable across 10 runs under `-race` with the load average around 50. tmux is optional, for cross-checks and parity captures. **Also proven.**
 * The fake provider needs these additions:
   * Rule-based scripts keyed on the turn input. The step index is computed without shared state, so concurrent sessions and subagents work.
   * Reasoning deltas, separate from text deltas.
@@ -24,7 +24,7 @@ Prototype code: `/tmp/claude-1000/-root-golang-projects-sxh/aac94be4-0d1f-4887-9
   * Extended usage fields (cache read and cache write).
   * Stop reasons and typed errors.
   * Assertions on the incoming request.
-  * A JSON script file that a subprocess `sxhd` can load (`SXH_FAKE_SCRIPT`).
+  * A JSON script file that a subprocess `sxh-daemon` can load (`SXH_FAKE_SCRIPT`).
 
 ---
 
@@ -53,7 +53,7 @@ Existing infrastructure:
 
 Repo issues found that affect TUI testing (pass these to the integration owner):
 
-1. **`internal/server/routes.go` has two leftover `println("AUTHZ-DEBUG ...")` calls in `authorize()`.** They write to the daemon's stderr on every mutating request. If `sxh-tui` ever starts `sxhd` with an inherited stderr, this corrupts the TUI screen. Remove them. PTY tests should also assert that `AUTHZ-DEBUG` never appears on screen.
+1. **`internal/server/routes.go` has two leftover `println("AUTHZ-DEBUG ...")` calls in `authorize()`.** They write to the daemon's stderr on every mutating request. If `sxh` ever starts `sxh-daemon` with an inherited stderr, this corrupts the TUI screen. Remove them. PTY tests should also assert that `AUTHZ-DEBUG` never appears on screen.
 2. **`pkg/client.EventStream.enqueue` loses events silently on local overflow.** It drops the envelope without advancing the cursor, and the next delivered envelope then moves the cursor past the gap. The "record the gap" comment is not implemented. The TUI must check `seq == prev+1` itself, or the SDK must expose drops (a `Dropped()` counter or a gap callback). Add a test.
 3. **The SDK has no reconnect support.** `readLoop` marks the client closed on the first read error. A reconnect loop (SDK or TUI) is new work and needs its own tests.
 4. **Usage is dropped.** `internal/runtime/agent/loop.go` does `_ = usage`, so token usage never reaches events or storage. Also, `fake.ToolCallStep.Thinking` is emitted as a normal text delta, so it would render as answer text. The event types `agent.thinking`, `tool.output` and `process.output` exist but nothing emits them.
@@ -247,7 +247,7 @@ func StartProcess(t testing.TB, o ...Option) *Process        // builds/uses SXHD
 func (p *Process) Kill()                                     // SIGKILL (true crash), then p.Start() again on same dir
 ```
 
-**`FaultProxy`** is a Unix-socket proxy between clients and the daemon socket: `Cut()` closes every connection, `CutClient(n)` closes one, `Pause()`/`Resume()` stall bytes in both directions, `Delay(d)` adds latency, and `Refuse(bool)` stops accepting. It works the same for SDK clients, the TUI under L2, and the real `sxh-tui` binary under L4, which simply points at the proxy socket. It needs no server changes. Pausing reads while the daemon keeps writing is how a test drives the documented "durable overflow closes the connection" path deterministically.
+**`FaultProxy`** is a Unix-socket proxy between clients and the daemon socket: `Cut()` closes every connection, `CutClient(n)` closes one, `Pause()`/`Resume()` stall bytes in both directions, `Delay(d)` adds latency, and `Refuse(bool)` stops accepting. It works the same for SDK clients, the TUI under L2, and the real `sxh` binary under L4, which simply points at the proxy socket. It needs no server changes. Pausing reads while the daemon keeps writing is how a test drives the documented "durable overflow closes the connection" path deterministically.
 
 **Socket path length.** `sun_path` is capped at 108 bytes, and nested `t.TempDir()` paths with long subtest names can exceed it. I hit exactly this ("File name too long") while probing tmux with sockets under the scratchpad. `daemontest` should put sockets in `os.MkdirTemp("", "sxh")` (short), keep everything else in `t.TempDir()`, and fail early with a clear message if `len(sock) > 100`.
 
@@ -380,7 +380,7 @@ What the prototype proved (`ptyterm/term_test.go`, `unicode_ansi_test.go`, `tmux
 * **tmux:** the same demo flow passed (`send-keys -l`, `BTab`, `C-c`, `capture-pane -p`, `resize-window`, `display -p '#{alternate_on}'`). Ten runs under `-race` all passed in 21 s.
 * **tmux gotchas:**
   1. `tmux -L` fails on this machine with "directory /tmp/tmux-1000 has unsafe permissions". Always use `-S <private short path>` and `-f /dev/null`.
-  2. **tmux resets `cursor_flag` to 0 when a pane dies**, even under `remain-on-exit`. To check cursor restoration, wrap the TUI as `sh -c 'sxh-tui ...; echo EXIT=$?; exec sleep 3600'` and query `#{cursor_flag}` and `#{alternate_on}` after `EXIT=` appears.
+  2. **tmux resets `cursor_flag` to 0 when a pane dies**, even under `remain-on-exit`. To check cursor restoration, wrap the TUI as `sh -c 'sxh ...; echo EXIT=$?; exec sleep 3600'` and query `#{cursor_flag}` and `#{alternate_on}` after `EXIT=` appears.
   3. Set `escape-time 0`, or Esc and Alt keys get merged or delayed.
 
 **Why vt is the primary backend:**
@@ -394,7 +394,7 @@ What the prototype proved (`ptyterm/term_test.go`, `unicode_ansi_test.go`, `tmux
 
 Keep tmux because it is an independent emulator. **Widths differ:** tmux gives 👍🏽 four columns, while vt and lipgloss give it two. ZWJ family, flags and ⚠️ agreed at two columns. tmux is also the capture tool for side-by-side parity screenshots with Claude Code.
 
-**Daemon for L4.** By default, the daemon runs **in-process** in the test (`daemontest.Start`) and only `sxh-tui` runs in the PTY, with `SXH_SOCKET_PATH` pointing at the daemon or its FaultProxy. That keeps fake scripting and gates in-process and avoids building `sxhd`. Use `daemontest.StartProcess` (a real `sxhd`) only for: the TUI auto-spawning the daemon, SIGKILL crash, and "daemon binary missing".
+**Daemon for L4.** By default, the daemon runs **in-process** in the test (`daemontest.Start`) and only `sxh` runs in the PTY, with `SXH_SOCKET_PATH` pointing at the daemon or its FaultProxy. That keeps fake scripting and gates in-process and avoids building `sxh-daemon`. Use `daemontest.StartProcess` (a real `sxh-daemon`) only for: the TUI auto-spawning the daemon, SIGKILL crash, and "daemon binary missing".
 
 **Hermetic environment for the TUI process:**
 
@@ -448,7 +448,7 @@ Every scenario gets a `t.Cleanup` that writes the screen and the last 64 KiB of 
 | No stop reason | Max-tokens truncation banner; `tool_use` versus `end_turn` |
 | Errors are only a raw `error` | Rate-limit, overloaded, auth and context-length UX (retry banner) needs typed, retryable errors at a given chunk |
 | One model | Model picker and switching tests |
-| No way to script from outside the process | A subprocess `sxhd` (crash tests, TUI auto-spawn) always says "script exhausted" |
+| No way to script from outside the process | A subprocess `sxh-daemon` (crash tests, TUI auto-spawn) always says "script exhausted" |
 | No request assertions | Memory, compaction, mode and model tests need to check what the daemon sent |
 
 ### Proposed design (backward compatible)
@@ -579,17 +579,17 @@ Unit tests for the fake itself (`internal/providers/fake/script_test.go`):
 ### New and changed Makefile targets
 
 ```make
-build:            # + $(GO) build -ldflags "$(LDFLAGS)" -o $(BINARY_DIR)/sxh-tui ./cmd/sxh-tui
+build:            # + $(GO) build -ldflags "$(LDFLAGS)" -o $(BINARY_DIR)/sxh ./cmd/sxh
 test-short:       $(GO) test -short ./...                         # dev loop: skips L4
 tui-unit:         $(GO) test -count=1 ./internal/tui/...
 tui-golden:       $(GO) test ./internal/tui/... -run Golden -update
 tui-golden-check: $(GO) test ./internal/tui/... -run Golden -update && git diff --exit-code -- '*/testdata/golden/*'
 protocol:         $(GO) test -count=1 -timeout 300s ./tests/protocol/...
-tui-e2e:          $(GO) build -o $(BINARY_DIR)/sxh-tui ./cmd/sxh-tui && \
-                  SXH_TUI_BIN=$(abspath $(BINARY_DIR)/sxh-tui) SXHD_BIN=$(abspath $(BINARY_DIR)/sxhd) \
+tui-e2e:          $(GO) build -o $(BINARY_DIR)/sxh ./cmd/sxh && \
+                  SXH_TUI_BIN=$(abspath $(BINARY_DIR)/sxh) SXHD_BIN=$(abspath $(BINARY_DIR)/sxh-daemon) \
                   $(GO) test -count=1 -timeout 600s -parallel 4 ./tests/tui/...
 tui-e2e-tmux:     SXH_E2E_TMUX=1 $(MAKE) tui-e2e
-tui-e2e-race:     $(GO) build -race -o $(BINARY_DIR)/sxh-tui.race ./cmd/sxh-tui && SXH_TUI_BIN=... $(GO) test -race ./tests/tui/...
+tui-e2e-race:     $(GO) build -race -o $(BINARY_DIR)/sxh.race ./cmd/sxh && SXH_TUI_BIN=... $(GO) test -race ./tests/tui/...
 tui-e2e-cover:    # build with -cover, GOCOVERDIR=coverage/tui, then covdata textfmt -> merged by merge-coverage.py
 e2e:              # extend: ./tests/e2e/... ./tests/resilience/... ./tests/protocol/... ./tests/tui/...
 fuzz-sanitize:    $(GO) test ./internal/tui/sanitize -run '^$$' -fuzz FuzzSanitize -fuzztime 60s

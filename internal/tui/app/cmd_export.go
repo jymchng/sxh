@@ -22,7 +22,7 @@ import (
 )
 
 // /export [file] (CMD-20, SESS-18) and /copy [N] (CMD-21, TERM-07).
-// /export asks sxhd for the conversation (session.export) and writes it
+// /export asks sxh-daemon for the conversation (session.export) and writes it
 // to a local file or the clipboard. /copy copies the markdown source of
 // the last (or Nth-latest) reply, or one of its code blocks. The
 // clipboard is OSC 52 (through the terminal) plus a native tool
@@ -164,7 +164,7 @@ func (m *Model) exportClipboard() tea.Cmd {
 }
 
 // exportTo writes the export to a local file (relative to the
-// workspace). The file is written by this client, not by sxhd.
+// workspace). The file is written by this client, not by sxh-daemon.
 func (m *Model) exportTo(name string) tea.Cmd {
 	path := name
 	if strings.HasPrefix(path, "~/") && m.o.Term.Home != "" {

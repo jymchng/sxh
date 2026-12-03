@@ -75,6 +75,14 @@ type Config struct {
 	Monitors  Monitors  `json:"monitors"`
 	Schedules Schedules `json:"schedules"`
 	Goals     Goals     `json:"goals"`
+
+	// SocketDefault is set by Load when no socket path was configured
+	// (file, SXH_SOCKET_PATH, override). Socket.Path then holds the legacy
+	// path <data_dir>/sxh.sock until runtimedir.ForDaemon or ForClient
+	// replaces it with the path in the runtime directory.
+	SocketDefault bool `json:"-"`
+	// Runtime describes the socket's directory (config/runtime.go).
+	Runtime RuntimeInfo `json:"-"`
 	// Sandbox confines the model's shell commands (config/sandbox.go).
 	Sandbox Sandbox `json:"sandbox"`
 }
@@ -206,20 +214,19 @@ func Default() Config {
 // path (if non-empty), then environment variables, then the override hook.
 func Load(path string, overrides func(*Config)) (*Config, error) {
 	cfg := Default()
+	cfg.Socket.Path = "" // stays empty unless configured: see SocketDefault
 	if path != "" {
-		raw, err := os.ReadFile(path)
-		if err != nil {
-			return nil, fmt.Errorf("config: read %s: %w", path, err)
-		}
-		dec := json.NewDecoder(strings.NewReader(string(raw)))
-		dec.DisallowUnknownFields()
-		if err := dec.Decode(&cfg); err != nil {
-			return nil, fmt.Errorf("config: parse %s: %w", path, err)
+		if err := decodeFile(path, &cfg); err != nil {
+			return nil, err
 		}
 	}
 	applyEnv(&cfg)
 	if overrides != nil {
 		overrides(&cfg)
+	}
+	if cfg.Socket.Path == "" {
+		cfg.SocketDefault = true
+		cfg.Socket.Path = LegacySocketPath(cfg.DataDir)
 	}
 	cfg.DerivePaths()
 	if err := cfg.Validate(); err != nil {
@@ -307,6 +314,9 @@ func applyProviderEnv(c *Config) {
 	}
 	if v, ok := os.LookupEnv("SXH_PROVIDER_API_KEY_ENV"); ok && v != "" {
 		p.APIKeyEnv = v
+	}
+	if v, ok := os.LookupEnv(CustomHeadersEnvOverride); ok && v != "" {
+		p.CustomHeadersEnv = CustomHeadersEnvOverride
 	}
 	c.Providers.Registry[name] = p
 }
