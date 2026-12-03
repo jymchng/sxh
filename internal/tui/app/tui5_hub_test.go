@@ -120,11 +120,23 @@ func TestTUI5HubDispatch(t *testing.T) {
 		t.Fatal("enter dispatch attached")
 	}
 	f.has("fix the flaky parser test", "starting")
-	// Alt+Enter dispatches and attaches.
+	// Multi-line text (Alt+Enter and Ctrl+J are newlines, as in the
+	// conversation); Ctrl+Enter dispatches it and attaches.
 	f.typeText("write the changelog")
 	f.key("alt+enter")
+	f.typeText("for 0.2")
+	f.key("ctrl+j")
+	f.typeText("and tag it")
+	if len(f.link.CallsTo("session.create")) != 1 || f.m.hub() == nil {
+		t.Fatal("a newline key dispatched")
+	}
+	f.has("write the changelog", "for 0.2", "and tag it")
+	f.key("ctrl+enter")
 	if len(f.link.CallsTo("session.create")) != 2 || f.m.hub() != nil {
-		t.Fatalf("alt+enter did not dispatch and attach (hub open: %v)", f.m.hub() != nil)
+		t.Fatalf("ctrl+enter did not dispatch and attach (hub open: %v)", f.m.hub() != nil)
+	}
+	if sub := f.link.CallsTo("turn.submit"); len(sub) != 2 || sub[1].Args[1] != "write the changelog\nfor 0.2\nand tag it" {
+		t.Fatalf("turn.submit %+v", sub)
 	}
 }
 

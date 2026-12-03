@@ -282,3 +282,57 @@ func TestIntegrationTurnApprovalAndReconnect(t *testing.T) {
 		return true
 	})
 }
+
+// TestIntegrationRestreamKeepsConnection: cancelling a session's stream
+// to stream another one (a session switch) ends that subscription only;
+// the shared connection stays up, so the next stream and calls made
+// meanwhile do not fail and reconnect.
+func TestIntegrationRestreamKeepsConnection(t *testing.T) {
+	d := startDaemon(t)
+	ctx := context.Background()
+	link := dialLink(t, d, "tui-restream")
+	a, err := link.CreateSession(ctx, "a", filepath.Join(d.dir, "wa"), "ka")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := link.CreateSession(ctx, "b", filepath.Join(d.dir, "wb"), "kb")
+	if err != nil {
+		t.Fatal(err)
+	}
+	snapA, err := link.Attach(ctx, a.ID, daemonlink.RoleApprover)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ma := &mirror{s: state.New()}
+	actx, stopA := context.WithCancel(ctx)
+	doneA := make(chan struct{})
+	go func() { defer close(doneA); _ = link.Stream(actx, a.ID, snapA.Cursor, ma) }()
+	waitFor(t, "stream a connected", func() bool { return ma.with(func(*state.Session) bool { return len(ma.conns) > 0 }) })
+
+	snapB, err := link.Attach(ctx, b.ID, daemonlink.RoleApprover)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = link.Detach(ctx, a.ID)
+	mb := &mirror{s: state.New()}
+	bctx, stopB := context.WithCancel(ctx)
+	defer stopB()
+	go func() { _ = link.Stream(bctx, b.ID, snapB.Cursor, mb) }()
+	waitFor(t, "stream b connected", func() bool { return mb.with(func(*state.Session) bool { return len(mb.conns) > 0 }) })
+	stopA()
+	<-doneA
+	for i := 0; i < 5; i++ {
+		if err := link.Call(ctx, "session.get", map[string]any{"session_id": b.ID}, nil); err != nil {
+			t.Fatalf("a call after the old stream ended: %v", err)
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	mb.with(func(*state.Session) bool {
+		for _, c := range mb.conns {
+			if c != state.ConnConnected {
+				t.Fatalf("stream b saw %v after stream a was cancelled: %v", c, mb.conns)
+			}
+		}
+		return true
+	})
+}

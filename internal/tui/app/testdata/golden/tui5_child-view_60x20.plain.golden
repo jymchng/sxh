@@ -1,4 +1,3 @@
-▄▀▀▀ ▀▄ ▄▀ █     sxh v0.1.0 · sxhd v0.1.0
  ▀▀▄   █   █▀▀▄  ~/src/calc
 ▀▀▀  ▄▀ ▀▄ ▀  ▀
 
@@ -10,11 +9,12 @@
 
 ✻ Foraged
 
-
-
 › Viewing Explore · Inspect long file bound… · esc to return
 
 ───────────────────────────── Inspect long file boundaries ─
 ❯ Message @Explore…
 ────────────────────────────────────────────────────────────
-  ? for shortcuts
+  ← 2 agents · ? for shortcuts
+  ◯ main
+  ● Explore  Reading long.txt                             9s
+  ◯ Explore  Searching calc.py for def    9s · ↓ 1.8k tokens
