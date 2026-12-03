@@ -8,28 +8,29 @@
 // permission or widen a tool: permissions are decided by the permission
 // service, which does not read prompt text.
 //
-// Sources, in prompt order (broadest first):
+// Sources, in prompt order, follow Claude Code 2.1.335 pass by pass
+// (docs/cc-parity/research/claude-code-memory.md §7; owner decision
+// 2026-12-03):
 //
-//  1. the managed file (normally /etc/sxh/instructions.md), which no
-//     exclusion can remove;
-//  2. user files: <user dir>/instructions.md and <user dir>/AGENTS.md
-//     (normally ~/.config/sxh), the unscoped user rules
-//     <user dir>/rules/**/*.md and, when enabled, <claude dir>/CLAUDE.md
-//     and <claude dir>/rules/**/*.md (~/.claude);
-//  3. for every directory from the repository root down to the workspace
-//     root: AGENTS.md, CLAUDE.md, .claude/CLAUDE.md, .sxh/instructions.md
-//     and .sxh/AGENTS.md; then the unscoped rules .sxh/rules/**/*.md and
-//     .claude/rules/**/*.md; then the local files CLAUDE.local.md and
-//     .sxh/instructions.local.md;
-//  4. on-demand files that were activated for the session: rules with a
-//     `paths:` frontmatter whose globs matched a touched file, and
-//     instruction files in subdirectories of the workspace root that
-//     contain a touched file.
+//  1. managed: the managed file (normally /etc/sxh/instructions.md), then
+//     the unscoped rules of <managed dir>/rules; no exclusion removes them;
+//  2. user: <user dir>/instructions.md and <user dir>/AGENTS.md (normally
+//     ~/.config/sxh), the unscoped rules <user dir>/rules and, when
+//     enabled, <claude dir>/CLAUDE.md and <claude dir>/rules (~/.claude);
+//  3. for every directory from the top of the filesystem (the root itself
+//     excluded) down to the workspace root: CLAUDE.md, .claude/CLAUDE.md,
+//     then sxh's AGENTS.md, .sxh/instructions.md and .sxh/AGENTS.md; then
+//     the unscoped rules of .claude/rules and .sxh/rules; then the local
+//     files CLAUDE.local.md and .sxh/instructions.local.md. In a git
+//     worktree nested inside its main repository, the main repository's
+//     project files and rules are skipped (its local files are not);
+//  4. on-demand files activated for the session, in activation order
+//     (OnDemandFor gives Claude Code's order for one touch).
 //
-// The walk never leaves the repository: it starts at the repository root
-// (the workspace root outside a repository).
-//
-// Every file is followed by the files it imports, depth first.
+// Rules folders are read in directory order (Claude Code does not sort
+// them), subfolders at their place in the listing. Every file is followed
+// by the files it imports, depth first, at most MaxImportDepth levels; a
+// file already loaded is skipped (the first occurrence wins).
 package instructions
 
 import (
@@ -37,6 +38,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -77,7 +79,9 @@ func DiagnosticCodes() []string {
 
 // Limits.
 const (
-	MaxImportDepth       = 5
+	// MaxImportDepth is how deep imports nest: Claude Code loads files at
+	// depth 1 to 4 below a discovered file.
+	MaxImportDepth       = 4
 	DefaultMaxFileBytes  = 64 << 10
 	DefaultMaxTotalBytes = 256 << 10 // used only when the context window is unknown
 	// BudgetPercent is the share of the model's context window the
@@ -94,17 +98,18 @@ const (
 )
 
 // names are the instruction files looked up in every chain directory, in
-// load order. CLAUDE.local.md is loaded after the directory's rules.
+// load order: Claude Code's two, then sxh's in the slot Claude Code keeps
+// for extra names. The local files are loaded after the directory's rules.
 var names = []string{
-	"AGENTS.md", "CLAUDE.md", filepath.Join(".claude", "CLAUDE.md"),
-	filepath.Join(".sxh", "instructions.md"), filepath.Join(".sxh", "AGENTS.md"),
+	"CLAUDE.md", filepath.Join(".claude", "CLAUDE.md"),
+	"AGENTS.md", filepath.Join(".sxh", "instructions.md"), filepath.Join(".sxh", "AGENTS.md"),
 }
 
 // localNames are a directory's personal files, loaded after its rules.
 var localNames = []string{"CLAUDE.local.md", filepath.Join(".sxh", "instructions.local.md")}
 
 // ruleDirs are the rule folders of a chain directory, in load order.
-var ruleDirs = []string{filepath.Join(".sxh", "rules"), filepath.Join(".claude", "rules")}
+var ruleDirs = []string{filepath.Join(".claude", "rules"), filepath.Join(".sxh", "rules")}
 
 // userNames are the user's own files in <user dir>, in load order.
 var userNames = []string{"instructions.md", "AGENTS.md"}
@@ -164,7 +169,8 @@ type Options struct {
 	// unknown).
 	ContextWindow int64
 	// ManagedFile is the administrator's file, loaded first and exempt
-	// from Exclude; "" disables it.
+	// from Exclude; "" disables it. The managed rules are the folder
+	// "rules" next to it.
 	ManagedFile string
 	// Exclude lists globs (MatchGlob syntax) matched against the
 	// absolute path of every candidate file; a match is not loaded and
@@ -217,8 +223,12 @@ func (b Bundle) TotalBytes() int {
 type layout struct {
 	wsRoot   string   // canonical workspace root
 	repoRoot string   // canonical repository root (== wsRoot outside a repository)
-	chain    []string // repoRoot ... wsRoot
-	allowed  []string // roots project files may be read from
+	chain    []string // the top directory below the filesystem root ... wsRoot
+	// noProject marks chain directories whose project files and rules are
+	// skipped: the main repository's directories above a git worktree
+	// nested inside it.
+	noProject map[string]bool
+	allowed   []string // roots imports of project files may be read from
 }
 
 func resolveLayout(opts Options) (layout, bool) {
@@ -245,10 +255,17 @@ func resolveLayout(opts Options) (layout, bool) {
 		}
 		dir = parent
 	}
-	for dir := ws; ; dir = filepath.Dir(dir) {
+	// Claude Code walks from the working directory up to, not including,
+	// the filesystem root.
+	for dir := ws; filepath.Dir(dir) != dir; dir = filepath.Dir(dir) {
 		l.chain = append([]string{dir}, l.chain...)
-		if dir == l.repoRoot || filepath.Dir(dir) == dir {
-			break
+	}
+	if main := mainRepository(l.repoRoot); main != "" && main != l.repoRoot && within(main, l.repoRoot) {
+		l.noProject = map[string]bool{}
+		for _, dir := range l.chain {
+			if within(main, dir) && !within(l.repoRoot, dir) {
+				l.noProject[dir] = true
+			}
 		}
 	}
 	l.allowed = []string{l.repoRoot}
@@ -258,6 +275,41 @@ func resolveLayout(opts Options) (layout, bool) {
 		}
 	}
 	return l, true
+}
+
+// within reports whether p is root or inside it.
+func within(root, p string) bool {
+	rel, err := filepath.Rel(root, p)
+	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
+}
+
+// mainRepository returns the main repository of a git worktree whose
+// top-level directory is top ("" when top is not a linked worktree): its
+// .git file names <main>/.git/worktrees/<name>.
+func mainRepository(top string) string {
+	data, err := os.ReadFile(filepath.Join(top, ".git"))
+	if err != nil {
+		return "" // a directory (a main repository) or nothing
+	}
+	gitdir, ok := strings.CutPrefix(strings.TrimSpace(string(data)), "gitdir:")
+	if !ok {
+		return ""
+	}
+	gitdir = strings.TrimSpace(gitdir)
+	if !filepath.IsAbs(gitdir) {
+		gitdir = filepath.Join(top, gitdir)
+	}
+	gitdir = filepath.Clean(gitdir)
+	sep := string(filepath.Separator)
+	i := strings.LastIndex(gitdir, sep+".git"+sep+"worktrees"+sep)
+	if i <= 0 {
+		return ""
+	}
+	main := gitdir[:i]
+	if real, err := filepath.EvalSymlinks(main); err == nil {
+		main = real
+	}
+	return filepath.Clean(main)
 }
 
 // loader accumulates a bundle.
@@ -283,18 +335,20 @@ func Discover(opts Options) Bundle {
 	ld.opts.MaxTotalBytes, ld.bundle.BudgetSource = Budget(opts)
 	ld.bundle.BudgetBytes = ld.opts.MaxTotalBytes
 
-	if opts.ManagedFile != "" {
-		ld.load(opts.ManagedFile, ScopeManaged, nil, nil)
-	}
 	onDemand := map[string]File{} // valid on-demand rules by path
 	rules := func(root string, scope Scope) {
 		for _, r := range rulesUnder(root, scope) {
 			if len(r.Globs) == 0 {
-				ld.load(r.Path, scope, nil, nil)
+				r := r
+				ld.load(r.Path, scope, nil, &r)
 				continue
 			}
 			onDemand[r.Path] = r
 		}
+	}
+	if opts.ManagedFile != "" {
+		ld.load(opts.ManagedFile, ScopeManaged, nil, nil)
+		rules(managedRules(opts), ScopeManaged)
 	}
 	if opts.UserDir != "" {
 		for _, n := range userNames {
@@ -317,11 +371,13 @@ func Discover(opts Options) Bundle {
 		if dir == lay.wsRoot {
 			scope = ScopeProject
 		}
-		for _, n := range names {
-			ld.load(filepath.Join(dir, n), scope, nil, nil)
-		}
-		for _, rd := range ruleDirs {
-			rules(filepath.Join(dir, rd), ScopeRule)
+		if !lay.noProject[dir] {
+			for _, n := range names {
+				ld.load(filepath.Join(dir, n), scope, nil, nil)
+			}
+			for _, rd := range ruleDirs {
+				rules(filepath.Join(dir, rd), ScopeRule)
+			}
 		}
 		for _, n := range localNames {
 			ld.load(filepath.Join(dir, n), ScopeLocal, nil, nil)
@@ -337,6 +393,12 @@ func Discover(opts Options) Bundle {
 		}
 		if isNestedInstruction(lay, p) {
 			ld.load(p, ScopeNested, nil, &File{OnDemand: true})
+			continue
+		}
+		if isNestedRule(lay, p) {
+			r := ruleFile(p, ScopeRule)
+			r.OnDemand = true
+			ld.load(p, ScopeRule, nil, &r)
 		}
 	}
 	rest := make([]File, 0, len(onDemand))
@@ -361,37 +423,121 @@ func (ld *loader) finish() Bundle {
 	return ld.bundle
 }
 
-// rulesUnder lists the rule files <rulesDir>/**/*.md with their `paths:`
-// globs, sorted by path. Symbolic links to directories are not followed.
+// managedRules is the managed rules folder: "rules" next to the managed
+// file (Claude Code: <managed dir>/.claude/rules).
+func managedRules(opts Options) string {
+	if opts.ManagedFile == "" {
+		return ""
+	}
+	return filepath.Join(filepath.Dir(opts.ManagedFile), "rules")
+}
+
+// rulesUnder lists the rule files under rulesDir (names ending in ".md")
+// with their `paths:` globs, in Claude Code's order: the directory's own
+// order (not sorted), a subfolder walked at its place in the listing.
+// Symbolic links are followed; a folder is walked once.
 func rulesUnder(rulesDir string, scope Scope) []File {
-	if real, err := filepath.EvalSymlinks(rulesDir); err == nil {
-		rulesDir = real
+	if rulesDir == "" {
+		return nil
 	}
 	var out []File
-	_ = filepath.WalkDir(rulesDir, func(p string, d os.DirEntry, err error) error {
+	visited := map[string]bool{}
+	var walk func(dir string)
+	walk = func(dir string) {
+		real, err := filepath.EvalSymlinks(dir)
+		if err != nil || visited[real] || len(out) >= maxRulesPerDir {
+			return
+		}
+		visited[real] = true
+		f, err := os.Open(real)
 		if err != nil {
-			if d != nil && d.IsDir() {
-				return filepath.SkipDir
+			return
+		}
+		entries, _ := f.ReadDir(-1) // directory order, as Bun's readdir
+		_ = f.Close()
+		for _, e := range entries {
+			if len(out) >= maxRulesPerDir {
+				return
 			}
-			return nil
-		}
-		if d.IsDir() || !strings.HasSuffix(strings.ToLower(d.Name()), ".md") {
-			return nil
-		}
-		if len(out) >= maxRulesPerDir {
-			return filepath.SkipAll
-		}
-		f := File{Path: p, Scope: scope}
-		if head, err := readHead(p, 8<<10); err == nil {
-			if meta, _ := ParseFrontmatter(head); meta != nil {
-				f.Globs = globList(meta["paths"])
+			p := filepath.Join(real, e.Name())
+			info, err := os.Stat(p)
+			if err != nil {
+				continue
+			}
+			switch {
+			case info.IsDir():
+				walk(p)
+			case info.Mode().IsRegular() && strings.HasSuffix(e.Name(), ".md"):
+				out = append(out, ruleFile(p, scope))
 			}
 		}
-		f.OnDemand = len(f.Globs) > 0
-		out = append(out, f)
+	}
+	walk(rulesDir)
+	return out
+}
+
+// ruleFile reads the `paths:` globs of a rule file. Claude Code drops a
+// trailing "/**" and empty globs, and a rule whose globs are all "**"
+// applies everywhere (no globs).
+func ruleFile(p string, scope Scope) File {
+	f := File{Path: p, Scope: scope}
+	if head, err := readHead(p, 8<<10); err == nil {
+		if meta, _ := ParseFrontmatter(head); meta != nil {
+			f.Globs = ruleGlobs(globList(meta["paths"]))
+		}
+	}
+	f.OnDemand = len(f.Globs) > 0
+	return f
+}
+
+func ruleGlobs(in []string) []string {
+	var out []string
+	all := true
+	for _, g := range in {
+		g = strings.TrimSuffix(strings.TrimSpace(g), "/**")
+		if g == "" {
+			continue
+		}
+		if g != "**" {
+			all = false
+		}
+		out = append(out, g)
+	}
+	if all {
 		return nil
-	})
-	return out // WalkDir walks in lexical order
+	}
+	return out
+}
+
+// ruleMatches reports whether a rule glob matches the slash-separated
+// relative path rel with gitignore semantics: the path itself or one of
+// its parent directories matches.
+func ruleMatches(glob, rel string) bool {
+	for p := rel; p != "." && p != ""; p = path.Dir(p) {
+		if MatchGlob(glob, p) {
+			return true
+		}
+		if !strings.Contains(p, "/") {
+			break
+		}
+	}
+	return false
+}
+
+// isNestedRule reports whether p is a rule file in the .claude/rules or
+// .sxh/rules folder of a strict subdirectory of the workspace root.
+func isNestedRule(lay layout, p string) bool {
+	rel, err := filepath.Rel(lay.wsRoot, p)
+	if err != nil || strings.HasPrefix(rel, "..") || !strings.HasSuffix(p, ".md") {
+		return false
+	}
+	parts := strings.Split(filepath.ToSlash(rel), "/")
+	for i := 1; i+2 < len(parts); i++ {
+		if (parts[i] == ".claude" || parts[i] == ".sxh") && parts[i+1] == "rules" {
+			return true
+		}
+	}
+	return false
 }
 
 func readHead(path string, n int64) (string, error) {
@@ -447,9 +593,12 @@ func (ld *loader) load(path string, scope Scope, stack []string, tmpl *File) {
 	if ld.seen[real] {
 		return
 	}
-	// A project file (or a symlink planted in the repository) must stay
-	// inside the repository and the session's roots.
-	if !outsideRepository(scope) && !ld.allowedPath(real) {
+	// An import of a project file (or a symlink planted in the
+	// repository) must stay inside the repository and the session's
+	// roots. A discovered file is read where it is (Claude Code reads the
+	// instruction files of every parent directory).
+	discovered := len(stack) == 0 && real == filepath.Clean(path)
+	if !outsideRepository(scope) && !discovered && !ld.allowedPath(real) {
 		ld.diag(real, DiagExternal, "the file resolves outside the repository and the session's workspace roots; it was not loaded", importedBy)
 		return
 	}
@@ -490,7 +639,7 @@ func (ld *loader) load(path string, scope Scope, stack []string, tmpl *File) {
 		return
 	}
 	text := strings.ToValidUTF8(string(raw), "\uFFFD")
-	if scope == ScopeRule || scope == ScopeUserRule {
+	if scope == ScopeRule || scope == ScopeUserRule || (scope == ScopeManaged && tmpl != nil) {
 		_, text = ParseFrontmatter(text)
 	}
 	content, imports := scanText(text)
@@ -644,12 +793,20 @@ func (ld *loader) resolveImport(from string, scope Scope, tok string) (target st
 }
 
 // OnDemandFor returns the on-demand instruction files that a touch of the
-// given path activates and that are not in opts.Activated yet: rules
-// whose `paths:` globs match the path (relative to the directory holding
-// the rule's .sxh or .claude folder; relative to the workspace root for a
-// user rule), and instruction files in the directories
-// between the workspace root (exclusive) and the touched file. touched
-// may be absolute or relative to the workspace root; it need not exist.
+// given path activates and that are not in opts.Activated yet, in Claude
+// Code's order (claude-code-memory.md §7.4):
+//
+//  1. managed, then user rules whose `paths:` globs match the path
+//     relative to the workspace root;
+//  2. for each directory strictly between the workspace root and the
+//     touched file, shallowest first: its instruction files (names, then
+//     the local files), then the unscoped rules of its rule folders, then
+//     their `paths:` rules matching the path relative to that directory;
+//  3. for each chain directory, top down: the `paths:` rules of its rule
+//     folders matching the path relative to that directory.
+//
+// touched may be absolute or relative to the workspace root; it need not
+// exist.
 func OnDemandFor(opts Options, touched string) []string {
 	lay, ok := resolveLayout(opts)
 	if !ok || strings.TrimSpace(touched) == "" {
@@ -682,41 +839,53 @@ func OnDemandFor(opts Options, touched string) []string {
 		rel = filepath.ToSlash(rel)
 		for _, r := range rules {
 			for _, g := range r.Globs {
-				if MatchGlob(g, rel) {
+				if ruleMatches(g, rel) {
 					add(r.Path)
 					break
 				}
 			}
 		}
 	}
+	match(lay.wsRoot, rulesUnder(managedRules(opts), ScopeManaged))
 	for _, userDir := range []string{opts.UserDir, opts.ClaudeUserDir} {
 		if userDir != "" {
 			match(lay.wsRoot, rulesUnder(filepath.Join(userDir, "rules"), ScopeUserRule))
 		}
 	}
-	for _, dir := range lay.chain {
-		for _, rd := range ruleDirs {
-			match(dir, rulesUnder(filepath.Join(dir, rd), ScopeRule))
-		}
-	}
-	rel, err := filepath.Rel(lay.wsRoot, full)
-	if err != nil || rel == "." || strings.HasPrefix(rel, "..") {
-		return out
-	}
-	parts := strings.Split(filepath.Dir(rel), string(filepath.Separator))
-	dir := lay.wsRoot
-	for _, part := range parts {
-		if part == "." || part == "" {
-			continue
-		}
-		dir = filepath.Join(dir, part)
-		for _, n := range append(append([]string(nil), names...), localNames...) {
-			p := filepath.Join(dir, n)
-			if info, err := os.Stat(p); err == nil && info.Mode().IsRegular() {
-				if real, err := filepath.EvalSymlinks(p); err == nil && isNestedInstruction(lay, real) {
-					add(filepath.Clean(real))
+	if rel, err := filepath.Rel(lay.wsRoot, full); err == nil && rel != "." && !strings.HasPrefix(rel, "..") {
+		dir := lay.wsRoot
+		for _, part := range strings.Split(filepath.Dir(rel), string(filepath.Separator)) {
+			if part == "." || part == "" {
+				continue
+			}
+			dir = filepath.Join(dir, part)
+			for _, n := range append(append([]string(nil), names...), localNames...) {
+				p := filepath.Join(dir, n)
+				if info, err := os.Stat(p); err == nil && info.Mode().IsRegular() {
+					if real, err := filepath.EvalSymlinks(p); err == nil && isNestedInstruction(lay, real) {
+						add(filepath.Clean(real))
+					}
 				}
 			}
+			var scoped []File
+			for _, rd := range ruleDirs {
+				for _, r := range rulesUnder(filepath.Join(dir, rd), ScopeRule) {
+					if len(r.Globs) == 0 {
+						add(r.Path)
+					} else {
+						scoped = append(scoped, r)
+					}
+				}
+			}
+			match(dir, scoped)
+		}
+	}
+	for _, dir := range lay.chain {
+		if lay.noProject[dir] {
+			continue
+		}
+		for _, rd := range ruleDirs {
+			match(dir, rulesUnder(filepath.Join(dir, rd), ScopeRule))
 		}
 	}
 	return out
@@ -726,6 +895,9 @@ func OnDemandFor(opts Options, touched string) []string {
 func scopeLabel(f File) string {
 	switch f.Scope {
 	case ScopeManaged:
+		if len(f.Globs) > 0 {
+			return "rule from the administrator of this machine for files matching " + strings.Join(f.Globs, ", ")
+		}
 		return "instructions from the administrator of this machine"
 	case ScopeUser:
 		return "user instructions, apply to every project"

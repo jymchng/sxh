@@ -64,7 +64,7 @@ func codes(b Bundle) map[string]string {
 
 func TestDiscoverChainOrderAndScopes(t *testing.T) {
 	tr := newTree(t)
-	write(t, filepath.Join(tr.base, "AGENTS.md"), "above the repository: never loaded")
+	write(t, filepath.Join(tr.base, "AGENTS.md"), "above the repository")
 	write(t, filepath.Join(tr.userDir, "AGENTS.md"), "user rules")
 	write(t, filepath.Join(tr.claudeDir, "CLAUDE.md"), "claude user rules")
 	write(t, filepath.Join(tr.repo, "AGENTS.md"), "repo agents")
@@ -79,18 +79,20 @@ func TestDiscoverChainOrderAndScopes(t *testing.T) {
 	b := Discover(tr.opts())
 	want := []string{
 		filepath.Join(tr.userDir, "AGENTS.md"),
-		filepath.Join(tr.repo, "AGENTS.md"),
+		filepath.Join(tr.base, "AGENTS.md"),
 		filepath.Join(tr.repo, "CLAUDE.md"),
+		filepath.Join(tr.repo, "AGENTS.md"),
 		filepath.Join(tr.repo, "CLAUDE.local.md"),
 		filepath.Join(tr.repo, "pkg", "CLAUDE.md"),
 		filepath.Join(tr.ws, "AGENTS.md"),
 		filepath.Join(tr.ws, ".sxh", "AGENTS.md"),
 		filepath.Join(tr.ws, "CLAUDE.local.md"),
 	}
+	b.Files = treeOnly(tr, b.Files)
 	if got := loaded(b); !reflect.DeepEqual(got, want) {
 		t.Fatalf("order:\n got %v\nwant %v", got, want)
 	}
-	scopes := []Scope{ScopeUser, ScopeAncestor, ScopeAncestor, ScopeLocal, ScopeAncestor, ScopeProject, ScopeProject, ScopeLocal}
+	scopes := []Scope{ScopeUser, ScopeAncestor, ScopeAncestor, ScopeAncestor, ScopeLocal, ScopeAncestor, ScopeProject, ScopeProject, ScopeLocal}
 	for i, f := range b.Files {
 		if f.Scope != scopes[i] {
 			t.Errorf("%s: scope %s, want %s", f.Path, f.Scope, scopes[i])
@@ -110,6 +112,7 @@ func TestDiscoverChainOrderAndScopes(t *testing.T) {
 	o := tr.opts()
 	o.ClaudeUserDir = tr.claudeDir
 	b = Discover(o)
+	b.Files = treeOnly(tr, b.Files)
 	if got := loaded(b); len(got) != len(want)+1 || got[1] != filepath.Join(tr.claudeDir, "CLAUDE.md") || b.Files[1].Scope != ScopeUser {
 		t.Fatalf("claude user file: %v", got)
 	}
@@ -120,13 +123,32 @@ func TestDiscoverChainOrderAndScopes(t *testing.T) {
 	}
 }
 
-func TestDiscoverOutsideRepositoryStopsAtWorkspace(t *testing.T) {
+// treeOnly keeps the files of the test tree (directories above it belong
+// to the machine).
+func treeOnly(tr tree, files []File) []File {
+	var out []File
+	for _, f := range files {
+		if strings.HasPrefix(f.Path, tr.base+string(filepath.Separator)) {
+			out = append(out, f)
+		}
+	}
+	return out
+}
+
+// Outside a repository the walk reads every parent too (Claude Code walks
+// to the top of the filesystem whatever the repository).
+func TestDiscoverOutsideRepositoryReadsParents(t *testing.T) {
 	base, _ := filepath.EvalSymlinks(t.TempDir())
 	ws := filepath.Join(base, "plain", "dir")
 	write(t, filepath.Join(base, "plain", "AGENTS.md"), "parent, not a repository")
 	write(t, filepath.Join(ws, "CLAUDE.md"), "here")
-	b := Discover(Options{WorkspaceRoot: ws})
-	if got := loaded(b); len(got) != 1 || got[0] != filepath.Join(ws, "CLAUDE.md") {
+	var got []string
+	for _, p := range loaded(Discover(Options{WorkspaceRoot: ws})) {
+		if strings.HasPrefix(p, base) {
+			got = append(got, p)
+		}
+	}
+	if !reflect.DeepEqual(got, []string{filepath.Join(base, "plain", "AGENTS.md"), filepath.Join(ws, "CLAUDE.md")}) {
 		t.Fatalf("loaded: %v", got)
 	}
 }
@@ -192,7 +214,7 @@ func TestImportDepthLimit(t *testing.T) {
 	if got := loaded(b); len(got) != 1+MaxImportDepth {
 		t.Fatalf("loaded %d files: %v", len(got), got)
 	}
-	if c := codes(b); c[filepath.Join(tr.ws, "d6.md")] != DiagDepthExceeded {
+	if c := codes(b); c[filepath.Join(tr.ws, "d5.md")] != DiagDepthExceeded {
 		t.Fatalf("depth diagnostic: %+v", b.Diagnostics)
 	}
 }
@@ -273,7 +295,7 @@ func TestCaps(t *testing.T) {
 	}
 	c := codes(b)
 	if c[filepath.Join(tr.repo, "AGENTS.md")] != DiagTruncated ||
-		c[filepath.Join(tr.ws, "CLAUDE.md")] != DiagBudgetExceeded ||
+		c[filepath.Join(tr.ws, "AGENTS.md")] != DiagBudgetExceeded ||
 		c[filepath.Join(tr.ws, "CLAUDE.local.md")] != DiagUnreadable {
 		t.Fatalf("diagnostics: %+v", b.Diagnostics)
 	}
@@ -328,7 +350,9 @@ func TestPathRulesAndNestedFiles(t *testing.T) {
 		{"main.go", []string{goRule}},
 		{"deep/dir/x.go", []string{goRule}},
 		{filepath.Join(tr.ws, "cmd", "run.go"), []string{repoRule, goRule}},
-		{"web/ui/app.tsx", []string{webRule, filepath.Join(tr.ws, "web", "AGENTS.md"), filepath.Join(tr.ws, "web", "ui", ".sxh", "AGENTS.md")}},
+		// Claude Code: nested directories' files before the chain's
+		// `paths:` rules.
+		{"web/ui/app.tsx", []string{filepath.Join(tr.ws, "web", "AGENTS.md"), filepath.Join(tr.ws, "web", "ui", ".sxh", "AGENTS.md"), webRule}},
 		{"lib/a.ts", []string{webRule}},
 		{"README.md", nil},
 		{"../../docs/guide.md", []string{repoRule}},
