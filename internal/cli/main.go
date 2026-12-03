@@ -21,7 +21,7 @@ import (
 
 // Commands are the subcommand names, in usage order. cmd/sxh runs the
 // CLI when its first argument is one of them.
-var Commands = []string{"daemon", "session", "turn", "events", "worker", "permission", "config", "version"}
+var Commands = []string{"daemon", "session", "turn", "events", "worker", "permission", "message", "peers", "memory", "instructions", "config", "version"}
 
 // IsCommand reports whether name is a subcommand.
 func IsCommand(name string) bool {
@@ -50,11 +50,21 @@ func Run(args []string) int {
 		configCmd(args)
 		return 0
 	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	defer stop()
+	if fn, ok := clientCmds[cmd]; ok {
+		cfg, cfgErr := config.LoadRuntime("", nil)
+		if cfgErr != nil {
+			fatal("config: %v", cfgErr)
+		}
+		runtimedir.ForClient(cfg)
+		c := dial(ctx, cfg)
+		defer c.Close()
+		return runSub(ctx, c, fn, args)
+	}
 	if len(args) == 0 {
 		args = []string{""} // the subcommand prints its usage
 	}
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
-	defer stop()
 
 	if cmd == "daemon" {
 		daemonCmd(ctx, args)
@@ -79,6 +89,11 @@ func Run(args []string) int {
 		permissionCmd(ctx, cfg, args)
 	}
 	return 0
+}
+
+// clientCmds are the subcommands written as testable funcs.
+var clientCmds = map[string]subcmd{
+	"message": messageCmd, "peers": peersCmd, "memory": memoryCmd, "instructions": instructionsCmd,
 }
 
 // dial connects to the daemon over the Unix socket.
@@ -419,6 +434,10 @@ const Usage = `Commands:
   sxh events replay|subscribe
   sxh worker list
   sxh permission list|approve|deny
+  sxh message send <to> <text> | list <session>
+  sxh peers [--session <session>] [--all]
+  sxh memory list|show|search|save|edit|forget|export|import
+  sxh instructions show
   sxh config validate [--config FILE]
   sxh version
 `

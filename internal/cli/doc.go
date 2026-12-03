@@ -23,6 +23,15 @@
 //	sxh worker list
 //	sxh permission list
 //	sxh permission approve|deny -id APPROVAL_ID [-note TEXT]
+//	sxh message send [--from SESSION] TO TEXT
+//	sxh message list [--sent] [--state S] [SESSION]
+//	sxh peers [--session SESSION] [--all]
+//	sxh memory list|show|search|save|edit|forget|export|import [--session SESSION] [--scope project|user]
+//	sxh instructions show [--session SESSION]
+//
+// SESSION and TO are a session id or name; without one the most recent
+// session of the current directory's workspace is used. memory restore
+// and verify are refused: sxh-daemon keeps no memory revisions.
 //	sxh config validate [-config FILE]
 //	sxh version
 //
