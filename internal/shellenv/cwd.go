@@ -137,6 +137,21 @@ func (p *Prepared) Finish() (cwd string, reset, ok bool) {
 	return dir, false, true
 }
 
+// CwdFile returns the path of the working-directory report ("" when the
+// command is not tracked), creating the file so that a sandbox can bind
+// it. An empty report reads as "no report".
+func (p *Prepared) CwdFile() string {
+	if p.cwdFile == "" {
+		return ""
+	}
+	f, err := os.OpenFile(p.cwdFile, os.O_CREATE|os.O_WRONLY, 0o600)
+	if err != nil {
+		return ""
+	}
+	_ = f.Close()
+	return p.cwdFile
+}
+
 // Abandon drops the report of a command whose end is not awaited (it
 // moved to the background).
 func (p *Prepared) Abandon() {

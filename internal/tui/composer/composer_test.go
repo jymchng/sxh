@@ -480,7 +480,7 @@ func TestHistoryPersistAndBrowse(t *testing.T) {
 	for range want {
 		m2.HandleKey(key("down"))
 	}
-	if got := caret(m2); got != "draft|" {
+	if got := caret(m2); got != "|draft" { // Down restores with the caret at the start
 		t.Fatalf("draft not restored: %q", got)
 	}
 	if r := m2.Do(ActionHistoryNext); r.Handled {
@@ -516,7 +516,7 @@ func TestHistoryEditKeepsBrowsing(t *testing.T) {
 		t.Fatalf("edit not kept: %q", m.Value())
 	}
 	m.Do(ActionHistoryNext)
-	if caret(m) != "draft|" {
+	if caret(m) != "|draft" {
 		t.Fatalf("draft lost: %q", caret(m))
 	}
 	// Submitting a recalled entry keeps the hidden draft for Up.

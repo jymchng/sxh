@@ -63,6 +63,9 @@ type UserPromptStyle struct {
 	Glyph bool
 	// Dim draws the text in the subtle colour on the band (queued).
 	Dim bool
+	// Selected draws the text and glyph in the suggestion colour (the
+	// queued prompt chosen with Up, COMP-36).
+	Selected bool
 	// MaxLines keeps the first n lines of the text and adds
 	// "… +N lines" (0 keeps all).
 	MaxLines int
@@ -98,6 +101,12 @@ func UserPrompt(text string, w int, o Options, st UserPromptStyle) []string {
 	prompt := theme.Spec{}
 	if th.NoColor {
 		prompt.Bold = true
+	}
+	if st.Selected {
+		if fg := th.Spec(theme.Suggestion).FG; fg != nil {
+			band.FG, prompt.FG = fg, fg
+		}
+		band.Bold = th.NoColor
 	}
 	out := make([]string, len(lines))
 	for i, l := range lines {

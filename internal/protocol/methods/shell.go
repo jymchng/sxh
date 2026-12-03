@@ -10,6 +10,9 @@ const (
 	ShellSnapshotRefresh = "shell.snapshot.refresh"
 	// SessionEnvSet replaces the session's launch environment (approver).
 	SessionEnvSet = "session.env.set"
+	// SandboxStatus reports the command sandbox: configuration,
+	// availability, dependencies, blocked hosts (docs/protocol/sandbox.md).
+	SandboxStatus = "sandbox.status"
 	// SessionCwdSet moves the working directory of the session's shell
 	// commands ("/cd").
 	SessionCwdSet = "session.cwd.set"

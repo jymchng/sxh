@@ -332,3 +332,33 @@ func TestFilterClientEnv(t *testing.T) {
 		t.Fatal("encode/decode")
 	}
 }
+
+// TestSnapshotCloseKillsTheCapture: a daemon that stops while its rc
+// files still run leaves no shell behind, and nothing captures after.
+func TestSnapshotCloseKillsTheCapture(t *testing.T) {
+	home := t.TempDir()
+	marker := filepath.Join(home, "still-running")
+	_ = os.WriteFile(filepath.Join(home, ".bashrc"), []byte("sleep 2; touch "+marker+"\n"), 0o644)
+	s := newSnap(t, home, 60*time.Second)
+	s.Start()
+	time.Sleep(200 * time.Millisecond)
+	start := time.Now()
+	s.Close(5 * time.Second)
+	if d := time.Since(start); d > 3*time.Second {
+		t.Fatalf("Close waited %s", d)
+	}
+	if st := s.Status(); st.State == StateCapturing || st.State == StateReady {
+		t.Fatalf("status after Close: %+v", st)
+	}
+	time.Sleep(2500 * time.Millisecond)
+	if _, err := os.Stat(marker); err == nil {
+		t.Fatal("the capture's shell outlived Close")
+	}
+	start = time.Now()
+	if st := s.Refresh(context.Background()); time.Since(start) > time.Second || st.State == StateReady {
+		t.Fatalf("Refresh after Close: %+v", st)
+	}
+	if old, _ := filepath.Glob(filepath.Join(s.opts.Dir, "capture-*")); len(old) != 0 {
+		t.Fatalf("capture directories left: %v", old)
+	}
+}
