@@ -11,8 +11,7 @@
       Dark mode (colorblind-friendly)
       Light mode (colorblind-friendly)
       Dark mode (ANSI colors only)
-      Light mode (ANSI colors only)
-      ↓ 3 more
+      ↓ 4 more
 
   ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
    1   function greet() {
@@ -20,5 +19,6 @@
    2 +   console.log("Hello, sxh!");
    3   }
   ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+  Syntax highlighting on (ctrl+t to toggle)
 
   Enter to select and save · Esc to cancel

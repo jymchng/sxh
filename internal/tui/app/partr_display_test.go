@@ -1,6 +1,7 @@
 package app
 
 import (
+	tea "charm.land/bubbletea/v2"
 	"os"
 	"strings"
 	"testing"
@@ -126,5 +127,31 @@ func TestHyperlinksOverride(t *testing.T) {
 	}
 	if g.m.o.Term.Hyperlinks {
 		t.Fatal("SXH_TUI_HYPERLINKS=0 not applied")
+	}
+}
+
+// REND-04: Ctrl+T in the theme picker turns code highlighting off and on,
+// saves tui.json syntaxHighlighting and keeps the picker open.
+func TestThemePickerTogglesSyntax(t *testing.T) {
+	f := cfgFixture(t, map[string]string{"tui.json": `{}`}, nil)
+	f.send(tea.WindowSizeMsg{Width: 100, Height: 40})
+	f.command("/theme")
+	f.mustContain("Syntax highlighting on (ctrl+t to toggle)")
+	f.key("ctrl+t")
+	if !f.m.o.NoSyntax || !f.m.trOptions().NoSyntax {
+		t.Fatal("ctrl+t did not turn highlighting off")
+	}
+	f.mustContain("Syntax highlighting off (ctrl+t to toggle)")
+	raw, _ := os.ReadFile(f.m.settingsPath())
+	if !strings.Contains(string(raw), `"syntaxHighlighting": false`) {
+		t.Fatalf("not saved: %s", raw)
+	}
+	f.key("ctrl+t")
+	if f.m.o.NoSyntax {
+		t.Fatal("second ctrl+t did not turn it back on")
+	}
+	f.key("esc")
+	if strings.Contains(f.screen(), "Syntax highlighting") {
+		t.Fatal("picker still open")
 	}
 }

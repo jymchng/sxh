@@ -41,6 +41,8 @@ func init() {
 		switch msg.(type) {
 		case themepick.Preview, themepick.Chosen, themepick.Cancelled, themepick.NewCustom:
 			return (*Model).themeIntent
+		case themepick.ToggleSyntax:
+			return func(m *Model, _ tea.Msg) tea.Cmd { return m.toggleSyntax() }
 		}
 		return nil
 	})
@@ -61,7 +63,22 @@ func (m *Model) openThemePicker() tea.Cmd {
 		entries = append(entries, e)
 	}
 	m.cfg.picker = m.th
-	return m.Push(themepick.New(entries, m.themeName(), m.themesDir() != ""))
+	p := themepick.New(entries, m.themeName(), m.themesDir() != "")
+	p.SetSyntax(!m.o.NoSyntax)
+	return m.Push(p)
+}
+
+// toggleSyntax turns code highlighting on or off from the theme picker
+// (Ctrl+T, REND-04) and saves tui.json syntaxHighlighting.
+func (m *Model) toggleSyntax() tea.Cmd {
+	m.o.NoSyntax = !m.o.NoSyntax
+	if p, ok := m.dlg.Top().(*themepick.Picker); ok {
+		p.SetSyntax(!m.o.NoSyntax)
+	}
+	if err := m.saveSetting("syntaxHighlighting", !m.o.NoSyntax); err != nil {
+		m.toast("Syntax highlighting changed for this session, not saved: "+err.Error(), 6*time.Second)
+	}
+	return nil
 }
 
 // restoreTheme undoes the picker's preview.
