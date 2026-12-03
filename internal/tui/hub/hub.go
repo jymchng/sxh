@@ -16,6 +16,7 @@ import (
 	"github.com/sxh-io/sxh/internal/tui/keymap"
 	"github.com/sxh-io/sxh/internal/tui/layout"
 	"github.com/sxh-io/sxh/internal/tui/state"
+	"github.com/sxh-io/sxh/internal/tui/statusline"
 	"github.com/sxh-io/sxh/internal/tui/term"
 	"github.com/sxh-io/sxh/internal/tui/theme"
 )
@@ -299,9 +300,14 @@ type Hub struct {
 	// in is the dispatch input and rep the peek reply: both are the
 	// conversation's composer (multi-line, paste, undo, word and line
 	// editing), without history, menus or shell mode.
-	in   *composer.Model
-	rep  *composer.Model
-	hint string // one-line hint under the input (errors, results)
+	in  *composer.Model
+	rep *composer.Model
+	// notes is the one-line notice under the input (errors, results,
+	// "x again" arms): a queue with Claude Code's notification timing
+	// (agents-panel-live.md §7). now is the clock of the last Update-path
+	// call, for notices filed without one.
+	notes statusline.Notices
+	now   time.Time
 	// inW and repW are the widths the inputs were last drawn at (Up/Down
 	// decide between the caret and the list with them).
 	inW, repW int
@@ -502,7 +508,7 @@ func (h *Hub) Polled() time.Time { return h.polled }
 // SetOverview replaces the rows with a fresh overview (err != "" keeps the
 // previous rows and shows the error). fallback marks session.list data.
 func (h *Hub) SetOverview(entries []Entry, err string, at time.Time, fallback bool) {
-	h.polled = at
+	h.polled, h.now = at, at
 	if err != "" {
 		h.err = err
 		h.loading = false
@@ -582,9 +588,8 @@ func (h *Hub) warnShared() {
 	ws := list[0]
 	h.prefs.Warned = append(h.prefs.Warned, ws)
 	h.prefsDirty = true
-	if h.hint == "" || h.hint == "dispatching…" {
-		h.hint = itoa(n[ws]) + " sessions edit the same workspace (" + term.ElidePath(ws, 40) + ") · /isolate worktree keeps the next ones apart"
-	}
+	h.notes.Add(statusline.Notice{Key: noteShared, Priority: statusline.NoticeHigh,
+		Text: itoa(n[ws]) + " sessions edit the same workspace (" + term.ElidePath(ws, 40) + ") · /isolate worktree keeps the next ones apart"}, h.now)
 }
 
 // Dispatched records a session created from the dispatch input; it shows
@@ -593,7 +598,10 @@ func (h *Hub) Dispatched(id, title string, at time.Time) {
 	h.starting[id] = at
 	h.entries[id] = &Entry{SessionID: id, Name: title, Status: StatusStarting, Activity: "starting", CreatedAt: at, LastActivityAt: at}
 	h.sel = id
-	h.hint = ""
+	if !at.IsZero() {
+		h.now = at
+	}
+	h.notes.Remove(noteProgress, h.now)
 }
 
 // DispatchFailed puts the text back with the error (HUB-10).
@@ -607,8 +615,12 @@ func (h *Hub) DispatchFailed(text, err string, shell ...bool) {
 		h.in.KillRing().Push(text) // the user typed on: ctrl+y brings it back
 		err += " (ctrl+y restores the text)"
 	}
-	h.hint = "not dispatched: " + err
+	h.notes.Add(statusline.Notice{Key: noteDispatchErr, Text: "not dispatched: " + err, Priority: statusline.NoticeHigh,
+		Invalidates: []string{noteProgress}, Fold: newest}, h.now)
 }
+
+// newest folds a notice into the one with its key: the newer text wins.
+func newest(_, n statusline.Notice) statusline.Notice { return n }
 
 // SetPeek shows peek data (ignored when the peek moved on).
 func (h *Hub) SetPeek(d PeekData) {
@@ -640,8 +652,78 @@ func (h *Hub) ReplyDone(text string, err error, sentText string) {
 	h.result = text
 }
 
-// Toast sets the hint line under the input.
-func (h *Hub) Toast(s string) { h.hint = s }
+// Toast files a result notice under the input at now: it waits for the
+// notice on screen, then shows for Claude Code's 8 s (HRo).
+func (h *Hub) Toast(s string, now time.Time) {
+	h.now = now
+	h.result_(s)
+}
+
+// Stopped reports a stopped turn. While the x that stopped it is still
+// armed, the arm restarts and the notice offers the archive for its 2 s
+// (Claude Code's justKilled confirm); otherwise it is a plain result.
+func (h *Hub) Stopped(id string, now time.Time) {
+	h.now = now
+	if h.stopID != id || now.Sub(h.stopAt) >= stopArm {
+		h.result_("stopped")
+		return
+	}
+	h.stopAt = now
+	h.sayFor(noteArm, "stopped · x again to archive", stopArm)
+}
+
+// Hub notice keys and lifetimes.
+const (
+	noteArm      = "arm"      // "x again to archive": as long as the arm
+	noteExit     = "exit"     // "Press Ctrl-C again to exit": the double press
+	noteProgress = "progress" // "dispatching…", "renaming…": until the result
+	noteShared   = "shared"   // the shared-workspace warning
+	// noteDispatchErr folds: a newer failure replaces an older one.
+	noteDispatchErr = "dispatch-failed"
+
+	stopArm   = 2 * time.Second        // Claude Code's deleteConfirm disarm
+	exitArm   = 800 * time.Millisecond // the Ctrl-C double press
+	untilDone = time.Hour              // a long notice: gives way, then returns
+)
+
+// say shows feedback on the key just pressed (Claude Code files such
+// notices immediate: it replaces the one on screen; 8 s).
+func (h *Hub) say(text string) { h.sayFor(text, text, 0) }
+
+// sayFor is say with a key and a lifetime (0 = 8 s).
+func (h *Hub) sayFor(key, text string, d time.Duration) {
+	if text == "" {
+		return
+	}
+	h.notes.Add(statusline.Notice{Key: key, Text: text, Timeout: d, Invalidates: []string{noteArm, noteExit}}, h.now)
+}
+
+// result_ queues the result of an earlier action: it waits its turn
+// (high priority) and ends a progress notice or an arm.
+func (h *Hub) result_(text string) {
+	if text == "" {
+		return
+	}
+	h.notes.Add(statusline.Notice{Key: text, Text: text, Priority: statusline.NoticeHigh, Invalidates: []string{noteProgress, noteArm, noteExit}}, h.now)
+}
+
+// progress shows a notice that lasts until the result arrives.
+func (h *Hub) progress(text string) {
+	h.notes.Add(statusline.Notice{Key: noteProgress, Text: text, Priority: statusline.NoticeMedium, Timeout: untilDone}, h.now)
+}
+
+// unsay drops the notices when the user types or answers (Claude Code
+// clears the agents view hint and error when the query changes); a
+// progress notice stays until its result.
+func (h *Hub) unsay() {
+	h.notes.Filter(func(n statusline.Notice) bool { return n.Key == noteProgress }, h.now)
+}
+
+// Notice is the notice shown under the input at now ("" when none).
+func (h *Hub) Notice(now time.Time) string {
+	n, _ := h.notes.At(now)
+	return n.Text
+}
 
 // Selected returns the selected session id.
 func (h *Hub) Selected() string { return h.sel }
@@ -712,6 +794,9 @@ func (h *Hub) NextFrame(now time.Time) time.Time {
 		if now.Before(f.until) && (next.IsZero() || f.until.Before(next)) {
 			next = f.until
 		}
+	}
+	if t := h.notes.Deadline(now); !t.IsZero() && (next.IsZero() || t.Before(next)) {
+		next = t
 	}
 	return next
 }
@@ -791,7 +876,7 @@ func (h *Hub) note(r composer.Result) {
 	if h.peekOpen && h.mode == "" {
 		h.result = r.Toast
 	} else {
-		h.hint = r.Toast
+		h.say(r.Toast)
 	}
 }
 
@@ -829,6 +914,7 @@ func (h *Hub) vertical(dir int) bool {
 
 // HandleAction implements dialogs.Dialog.
 func (h *Hub) HandleAction(env dialogs.Env, a keymap.Action, key string) (bool, tea.Cmd) {
+	h.now = env.Now
 	if h.confirm != nil {
 		return true, h.answerConfirm(a == ActOpen || a == ActDispOpen)
 	}
@@ -943,7 +1029,7 @@ func (h *Hub) HandleAction(env dialogs.Env, a keymap.Action, key string) (bool, 
 		}
 		n := int(key[len(key)-1] - '0')
 		if n < 1 || n > len(h.visible) {
-			h.hint = "no row " + itoa(n) + " on screen"
+			h.say("no row " + itoa(n) + " on screen")
 			return true, nil
 		}
 		h.sel = h.visible[n-1]
@@ -961,7 +1047,7 @@ func (h *Hub) HandleAction(env dialogs.Env, a keymap.Action, key string) (bool, 
 		}
 		e := h.selEntry()
 		if e == nil || !env.HasGate("fork") {
-			h.hint = "forking needs daemon fork support and a selected session"
+			h.say("forking needs daemon fork support and a selected session")
 			return true, nil
 		}
 		return true, emit(ForkIntent{SessionID: e.SessionID})
@@ -974,10 +1060,10 @@ func (h *Hub) HandleAction(env dialogs.Env, a keymap.Action, key string) (bool, 
 	case ActGroupBy:
 		if h.prefs.GroupBy == GroupByWorkspace {
 			h.prefs.GroupBy = ""
-			h.hint = "grouped by state"
+			h.say("grouped by state")
 		} else {
 			h.prefs.GroupBy = GroupByWorkspace
-			h.hint = "grouped by workspace"
+			h.say("grouped by workspace")
 		}
 		h.prefsDirty = true
 		return true, h.savePrefs()
@@ -1007,7 +1093,7 @@ func (h *Hub) HandleAction(env dialogs.Env, a keymap.Action, key string) (bool, 
 			h.comment, h.qPick, h.armed = false, 0, -1
 		case !h.in.Empty():
 			h.in.Clear()
-			h.hint = ""
+			h.unsay()
 		case h.filter != "":
 			h.filter = ""
 			h.find.Clear()
@@ -1059,19 +1145,20 @@ func (h *Hub) answerConfirm(yes bool) tea.Cmd {
 	c := h.confirm
 	h.confirm = nil
 	if !yes {
-		h.hint = "cancelled"
+		h.say("cancelled")
 		if c.cancel != nil {
 			c.cancel()
 		}
 		return nil
 	}
-	h.hint = ""
+	h.unsay()
 	return c.run()
 }
 
 // Interrupt handles Ctrl+C in the hub (HUB-11): clear the input, then a
 // double press leaves sxh.
 func (h *Hub) Interrupt(env dialogs.Env) (bool, tea.Cmd) {
+	h.now = env.Now
 	switch {
 	case h.confirm != nil:
 		return true, h.answerConfirm(false)
@@ -1090,20 +1177,22 @@ func (h *Hub) Interrupt(env dialogs.Env) (bool, tea.Cmd) {
 		h.in.Clear()
 		return true, nil
 	}
-	if !h.ctrlC.IsZero() && env.Now.Sub(h.ctrlC) < 800*time.Millisecond {
+	if !h.ctrlC.IsZero() && env.Now.Sub(h.ctrlC) < exitArm {
 		return true, emit(LeaveIntent{Quit: true})
 	}
 	h.ctrlC = env.Now
-	h.hint = "Press Ctrl-C again to exit · sessions keep running in sxh-daemon"
+	h.sayFor(noteExit, "Press Ctrl-C again to exit · sessions keep running in sxh-daemon", exitArm)
 	return true, nil
 }
 
 // HandleKey handles text input and the peek decision keys.
 func (h *Hub) HandleKey(env dialogs.Env, msg tea.KeyPressMsg) (bool, tea.Cmd) {
+	h.now = env.Now
 	k := msg.Keystroke()
 	if h.confirm != nil {
 		if c := h.confirm; (k == "n" || k == "N") && c.no != nil {
-			h.confirm, h.hint = nil, ""
+			h.confirm = nil
+			h.unsay()
 			return true, c.no()
 		}
 		return true, h.answerConfirm(k == "y" || k == "Y")
@@ -1130,7 +1219,7 @@ func (h *Hub) HandleKey(env dialogs.Env, msg tea.KeyPressMsg) (bool, tea.Cmd) {
 		return true, nil
 	}
 	if !h.peekOpen && h.mode == "" {
-		h.hint = ""
+		h.unsay()
 	}
 	h.edit(msg)
 	if h.mode == "find" {
@@ -1166,7 +1255,7 @@ func (h *Hub) typeText(t string) {
 		h.setFilter(h.find.Value())
 	}
 	if !h.peekOpen && h.mode == "" {
-		h.hint = ""
+		h.unsay()
 	}
 }
 
@@ -1210,11 +1299,11 @@ func (h *Hub) dispatch(attach bool) tea.Cmd {
 		return nil
 	}
 	if len([]rune(text)) < 3 && !(shell && text != "") {
-		h.hint = "a task needs at least 3 characters"
+		h.say("a task needs at least 3 characters")
 		return nil
 	}
 	if !h.o.CanSubmit {
-		h.hint = "dispatching needs a controller role"
+		h.say("dispatching needs a controller role")
 		return nil
 	}
 	if t, ok := take(h.in); ok {
@@ -1227,7 +1316,7 @@ func (h *Hub) dispatch(attach bool) tea.Cmd {
 	}
 	if !shell && len([]rune(in.Text)) < 3 {
 		h.restore(text)
-		h.hint = "a task needs at least 3 characters besides the workspace"
+		h.say("a task needs at least 3 characters besides the workspace")
 		return nil
 	}
 	switch h.def.Isolate {
@@ -1238,13 +1327,13 @@ func (h *Hub) dispatch(attach bool) tea.Cmd {
 		yes.Worktree = true
 		h.confirm = &confirmation{
 			text:   "Start it in a new git worktree? y worktree " + "· n shared workspace · esc to cancel",
-			run:    func() tea.Cmd { h.hint = "dispatching…"; return emit(yes) },
-			no:     func() tea.Cmd { h.hint = "dispatching…"; return emit(no) },
+			run:    func() tea.Cmd { h.progress("dispatching…"); return emit(yes) },
+			no:     func() tea.Cmd { h.progress("dispatching…"); return emit(no) },
 			cancel: func() { h.restore(text) },
 		}
 		return nil
 	}
-	h.hint = "dispatching…"
+	h.progress("dispatching…")
 	return emit(in)
 }
 
@@ -1283,7 +1372,7 @@ func (h *Hub) hubCommand(name, args, typed string) tea.Cmd {
 	case "model":
 		switch strings.ToLower(arg) {
 		case "":
-			h.hint = "new sessions use " + nonEmpty(h.def.Model, nonEmpty(h.o.Model, "the default model")) + " · /model <name> changes it"
+			h.say("new sessions use " + nonEmpty(h.def.Model, nonEmpty(h.o.Model, "the default model")) + " · /model <name> changes it")
 			return nil
 		case "default":
 			h.def.Model = ""
@@ -1298,7 +1387,7 @@ func (h *Hub) hubCommand(name, args, typed string) tea.Cmd {
 			h.def.Effort = ""
 		default:
 			h.restore(typed)
-			h.hint = "/effort low | medium | high | xhigh | max | auto"
+			h.say("/effort low | medium | high | xhigh | max | auto")
 			return nil
 		}
 	case "mode":
@@ -1309,14 +1398,14 @@ func (h *Hub) hubCommand(name, args, typed string) tea.Cmd {
 			h.def.Mode = ""
 		default:
 			h.restore(typed)
-			h.hint = "/mode default | acceptEdits | plan | bypassPermissions | dontAsk"
+			h.say("/mode default | acceptEdits | plan | bypassPermissions | dontAsk")
 			return nil
 		}
 	case "isolate":
 		switch strings.ToLower(arg) {
 		case "worktree", "ask":
 			if !h.o.CanWorktree {
-				h.hint = "worktree sessions need daemon support (session.create_worktree)"
+				h.say("worktree sessions need daemon support (session.create_worktree)")
 				return nil
 			}
 			h.def.Isolate = strings.ToLower(arg)
@@ -1324,7 +1413,7 @@ func (h *Hub) hubCommand(name, args, typed string) tea.Cmd {
 			h.def.Isolate = "shared"
 		default:
 			h.restore(typed)
-			h.hint = "/isolate worktree | shared | ask"
+			h.say("/isolate worktree | shared | ask")
 			return nil
 		}
 	case "new":
@@ -1332,10 +1421,10 @@ func (h *Hub) hubCommand(name, args, typed string) tea.Cmd {
 		return nil
 	default:
 		h.restore(typed)
-		h.hint = "/" + name + " is not a hub command · /model /effort /mode /isolate /new"
+		h.say("/" + name + " is not a hub command · /model /effort /mode /isolate /new")
 		return nil
 	}
-	h.hint = "next sessions: " + h.defaultsText(" "+"·"+" ") + " · the open session is unchanged"
+	h.say("next sessions: " + h.defaultsText(" "+"·"+" ") + " · the open session is unchanged")
 	return nil
 }
 
@@ -1480,7 +1569,7 @@ func (h *Hub) toggleChildren() tea.Cmd {
 		return nil
 	}
 	if e := h.entries[id]; e == nil || e.Children == 0 {
-		h.hint = "this session has no subagents"
+		h.say("this session has no subagents")
 		return nil
 	}
 	h.expanded[id] = true
@@ -1498,12 +1587,12 @@ func (h *Hub) togglePin() tea.Cmd {
 	for i, p := range h.prefs.Pinned {
 		if p == e.SessionID {
 			h.prefs.Pinned = append(h.prefs.Pinned[:i:i], h.prefs.Pinned[i+1:]...)
-			h.hint = "unpinned " + term.Sanitize(e.Title(), term.Inline)
+			h.say("unpinned " + term.Sanitize(e.Title(), term.Inline))
 			return h.savePrefs()
 		}
 	}
 	h.prefs.Pinned = append(h.prefs.Pinned, e.SessionID)
-	h.hint = "pinned " + term.Sanitize(e.Title(), term.Inline)
+	h.say("pinned " + term.Sanitize(e.Title(), term.Inline))
 	return h.savePrefs()
 }
 
@@ -1553,7 +1642,7 @@ func (h *Hub) startRename() tea.Cmd {
 		return nil
 	}
 	if !h.o.CanSubmit {
-		h.hint = "renaming needs a controller role"
+		h.say("renaming needs a controller role")
 		return nil
 	}
 	h.mode, h.renID = "rename", e.SessionID
@@ -1571,7 +1660,7 @@ func (h *Hub) saveRename() tea.Cmd {
 		return nil
 	}
 	e.Name = name // shown at once; the next overview confirms it
-	h.hint = "renaming…"
+	h.progress("renaming…")
 	return emit(RenameIntent{SessionID: id, Name: name})
 }
 
@@ -1864,16 +1953,16 @@ func (h *Hub) stop(now time.Time) tea.Cmd {
 		return h.archiveGroup(r)
 	}
 	if r != nil && r.kind == rowChild {
-		h.hint = "stop a subagent from its root's agent panel: enter opens it"
+		h.say("stop a subagent from its root's agent panel: enter opens it")
 		return nil
 	}
 	e := h.selEntry()
 	if e == nil {
 		return nil
 	}
-	if h.stopID == e.SessionID && now.Sub(h.stopAt) < 2*time.Second {
+	if h.stopID == e.SessionID && now.Sub(h.stopAt) < stopArm {
 		h.stopID = ""
-		h.hint = ""
+		h.unsay()
 		return emit(ArchiveIntent{SessionID: e.SessionID})
 	}
 	running := e.TurnID != "" && (e.Status == StatusRunning || e.Status == StatusNeedsInput || e.Status == StatusQueued)
@@ -1882,18 +1971,18 @@ func (h *Hub) stop(now time.Time) tea.Cmd {
 		// archived from here: never promise a second x that is refused.
 		h.stopID = ""
 		if running {
-			h.hint = ""
+			h.unsay()
 			return emit(StopIntent{SessionID: e.SessionID, TurnID: e.TurnID})
 		}
-		h.hint = "cannot archive the session you are attached to"
+		h.say("cannot archive the session you are attached to")
 		return nil
 	}
 	h.stopID, h.stopAt = e.SessionID, now
 	if running {
-		h.hint = "x again to archive"
+		h.sayFor(noteArm, "x again to archive", stopArm)
 		return emit(StopIntent{SessionID: e.SessionID, TurnID: e.TurnID})
 	}
-	h.hint = "x again to archive " + term.Sanitize(e.Title(), term.Inline)
+	h.sayFor(noteArm, "x again to archive "+term.Sanitize(e.Title(), term.Inline), stopArm)
 	return nil
 }
 
@@ -1912,7 +2001,7 @@ func (h *Hub) archiveGroup(r *listRow) tea.Cmd {
 		}
 	}
 	if len(ids) == 0 {
-		h.hint = "nothing to archive in " + r.label
+		h.say("nothing to archive in " + r.label)
 		return nil
 	}
 	label := r.label
@@ -2036,8 +2125,8 @@ func (h *Hub) View(env dialogs.Env, w, hgt int) []string {
 		bottom = append(bottom, menu...) // the "/" or "@" completions take the hint and footer rows
 	case h.confirm != nil:
 		bottom = append(bottom, "  "+th.Render(theme.Warning, term.TruncateWith(arrows(g, h.confirm.text), w-2, g.Ellipsis)))
-	case h.hint != "":
-		bottom = append(bottom, "  "+th.Render(theme.Subtle, term.Truncate(arrows(g, term.Sanitize(h.hint, term.Inline)), w-2)))
+	case h.Notice(now) != "":
+		bottom = append(bottom, "  "+th.Render(theme.Subtle, term.Truncate(arrows(g, term.Sanitize(h.Notice(now), term.Inline)), w-2)))
 	}
 	if len(menu) == 0 {
 		bottom = append(bottom, h.footer(env, w))
@@ -3146,7 +3235,8 @@ func (h *Hub) openForm() {
 	f.vals[2] = indexOf(formModes, nonEmpty(h.def.Mode, "default"))
 	f.vals[3] = indexOf(formIsolates, nonEmpty(h.def.Isolate, "shared"))
 	f.vals[4] = indexOf(h.workspaces(), nonEmpty(h.def.Workspace, filepath.Clean(nonEmpty(h.o.Workspace, "."))))
-	h.form, h.mode, h.hint = f, "form", ""
+	h.form, h.mode = f, "form"
+	h.unsay()
 }
 
 // choices lists a field's values.
@@ -3173,7 +3263,8 @@ func (h *Hub) formAction(a keymap.Action, key string, msg *tea.KeyPressMsg) tea.
 	f := h.form
 	switch {
 	case a == ActBack && key != "left", a == keymap.AppEscape, key == "esc":
-		h.form, h.mode, h.hint = nil, "", "the defaults are unchanged"
+		h.form, h.mode = nil, ""
+		h.say("the defaults are unchanged")
 		return nil
 	case a == ActOpen || a == ActDispOpen || key == "enter":
 		h.def.Model = strings.TrimSpace(f.model.Value())
@@ -3191,7 +3282,7 @@ func (h *Hub) formAction(a keymap.Action, key string, msg *tea.KeyPressMsg) tea.
 			h.def.Workspace = ws[f.vals[4]]
 		}
 		h.form, h.mode = nil, ""
-		h.hint = "next sessions: " + h.defaultsText(" · ")
+		h.say("next sessions: " + h.defaultsText(" · "))
 		return nil
 	case key == "up" || key == "shift+tab":
 		f.field = (f.field + 4) % 5
