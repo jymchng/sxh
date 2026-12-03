@@ -33,6 +33,10 @@ type TokenUsage struct {
 	CacheReadTokens  int64 `json:"cache_read_tokens"`
 	CacheWriteTokens int64 `json:"cache_write_tokens"`
 	ModelCalls       int   `json:"model_calls"`
+	// CostMicroUSD sums the calls sxhd priced; UnpricedCalls counts the
+	// calls without a price (their cost is unknown, not 0).
+	CostMicroUSD  int64 `json:"cost_micro_usd,omitempty"`
+	UnpricedCalls int64 `json:"unpriced_calls,omitempty"`
 }
 
 // Total is input plus output tokens.

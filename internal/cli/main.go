@@ -3,6 +3,7 @@ package cli
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"os"
@@ -136,6 +137,68 @@ func startPlan(f startFlags) (opts daemonlink.AutostartOptions, err error) {
 	}, nil
 }
 
+// clientPlan resolves the configuration that `sxh daemon stop|status`
+// talk to: the -config flag, then SXH_CONFIG, then the default file, with
+// -socket overriding the socket. The flags may follow the subcommand.
+func clientPlan(f startFlags) (*config.Config, error) {
+	cfg, err := config.LoadRuntime(config.ResolvePath(f.config), func(c *config.Config) {
+		if f.socket != "" {
+			c.Socket.Path = f.socket
+		}
+	})
+	if err != nil {
+		return nil, err
+	}
+	runtimedir.ForClient(cfg) // the default socket is in the runtime directory
+	return cfg, nil
+}
+
+// stopDaemon stops the daemon of cfg. It signals the process named by
+// <data_dir>/sxh.pid when that process exists; otherwise (a daemon that
+// the TUI auto-started, an older daemon, a stale pid file) it asks the
+// daemon on the socket to shut down (runtime.shutdown). Either way it
+// waits up to 10 s for the socket to stop answering, so a following start
+// does not race the old daemon. It returns how the daemon was found.
+func stopDaemon(ctx context.Context, cfg *config.Config) (string, error) {
+	how := ""
+	if raw, err := os.ReadFile(filepath.Join(cfg.DataDir, "sxh.pid")); err == nil {
+		if pid, err := strconv.Atoi(string(trimSpace(raw))); err == nil && pid > 0 {
+			if proc, err := os.FindProcess(pid); err == nil && proc.Signal(syscall.SIGTERM) == nil {
+				how = "pid " + strconv.Itoa(pid)
+			}
+		}
+	}
+	if how == "" {
+		c, err := client.DialUnix(ctx, cfg.Socket.Path, client.Options{Token: os.Getenv("SXH_AUTH_TOKEN")})
+		if err != nil {
+			return "", fmt.Errorf("no daemon is running for this configuration: no live pid in %s and %s does not answer (%v)",
+				filepath.Join(cfg.DataDir, "sxh.pid"), cfg.Socket.Path, err)
+		}
+		err = c.Do(ctx, "runtime.shutdown", map[string]any{}, nil)
+		_ = c.Close()
+		// A refusal (an RPC error, e.g. a role below admin) is final; a
+		// connection the daemon closed while stopping is not, and the wait
+		// below confirms the stop.
+		var rpcErr *client.RPCError
+		if errors.As(err, &rpcErr) {
+			return "", fmt.Errorf("runtime.shutdown on %s: %w", cfg.Socket.Path, err)
+		}
+		how = "socket " + cfg.Socket.Path
+	}
+	deadline := time.Now().Add(10 * time.Second)
+	for time.Now().Before(deadline) {
+		dctx, cancel := context.WithTimeout(ctx, time.Second)
+		c, err := client.DialUnix(dctx, cfg.Socket.Path, client.Options{Token: os.Getenv("SXH_AUTH_TOKEN")})
+		cancel()
+		if err != nil {
+			return how, nil
+		}
+		_ = c.Close()
+		time.Sleep(200 * time.Millisecond)
+	}
+	return how, fmt.Errorf("the daemon (%s) is still answering on %s after 10s", how, cfg.Socket.Path)
+}
+
 func daemonCmd(ctx context.Context, args []string) {
 	sub := args[0]
 	if sub == "start" {
@@ -155,29 +218,17 @@ func daemonCmd(ctx context.Context, args []string) {
 		}
 		return
 	}
-	cfg, cfgErr := config.LoadRuntime("", nil)
-	if cfgErr != nil {
-		fatal("config: %v", cfgErr)
+	cfg, err := clientPlan(parseStartFlags(args[1:]))
+	if err != nil {
+		fatal("config: %v", err)
 	}
 	switch sub {
 	case "stop":
-		pidPath := filepath.Join(cfg.DataDir, "sxh.pid")
-		raw, err := os.ReadFile(pidPath)
-		if err != nil {
-			fatal("pid file: %v (daemon not started here?)", err)
-		}
-		pid, err := strconv.Atoi(string(trimSpace(raw)))
-		if err != nil {
-			fatal("pid file corrupt: %v", err)
-		}
-		proc, err := os.FindProcess(pid)
+		how, err := stopDaemon(ctx, cfg)
 		if err != nil {
 			fatal("%v", err)
 		}
-		if err := proc.Signal(syscall.SIGTERM); err != nil {
-			fatal("signal: %v", err)
-		}
-		fmt.Println("sxh daemon stopping, pid:", pid)
+		fmt.Println("sxh daemon stopped,", how)
 	case "status":
 		c := dial(ctx, cfg)
 		defer c.Close()

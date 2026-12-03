@@ -1,5 +1,5 @@
 sxh agents · sxh v0.1.0 · sxh-daemon v0.1.0
-new: default model · /home/dev/src/calc
+new: default model · default effort · /home/dev/src/calc · shared workspace
 2 need you · 1 running · 1 idle · refreshing every 2s
 left calc-mod · enter returns · esc returns
 
@@ -35,6 +35,6 @@ left calc-mod · enter returns · esc returns
 
 
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-❯ start a task in a new session · @ and ! are not available yet
+❯ start a task · @ for agent or workspace
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-  enter to open · space to peek · x to stop · alt+↑/↓ for groups · esc to return
+  enter to open · space to peek · x to stop · ? for keys · esc to return
