@@ -31,7 +31,7 @@ var EditLineStart = func(call, result *state.Item, c RenderCtx) int { return 1 }
 const editPreviewRows = 20
 
 func editBody(call, result *state.Item, c RenderCtx) []string {
-	_, _, args := call.ToolCall()
+	_, _, args := toolCall(call)
 	oldL := splitLines(term.Sanitize(argString(args, "old_string"), term.Prose))
 	newL := splitLines(term.Sanitize(argString(args, "new_string"), term.Prose))
 	ops := lineDiff(oldL, newL)

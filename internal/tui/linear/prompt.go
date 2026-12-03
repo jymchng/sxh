@@ -1,0 +1,372 @@
+package linear
+
+import (
+	"encoding/json"
+	"fmt"
+	"strconv"
+	"strings"
+
+	"github.com/sxh-io/sxh/internal/tui/state"
+	"github.com/sxh-io/sxh/internal/tui/term"
+)
+
+// Prompts in linear mode are numbered menus (design §6.1): the user types
+// a number and Enter (or y/n for a permission prompt). One prompt is
+// shown at a time, oldest first: pending approvals, then pending
+// questions and plans.
+
+// Reply is what a typed line asks the driver to send to the daemon.
+type Reply struct {
+	Kind string // ReplyDecide | ReplyAnswer | ReplyCancel
+	ID   string // approval or interaction id
+
+	// ReplyDecide.
+	Approve bool
+	Scope   string // grant scope ("" = once)
+	Note    string
+
+	// ReplyAnswer: the interaction.answer "answer" object.
+	Answer map[string]any
+}
+
+// Reply kinds.
+const (
+	ReplyDecide = "decide" // permission.decide
+	ReplyAnswer = "answer" // interaction.answer
+	ReplyCancel = "cancel" // interaction.cancel
+)
+
+// interaction is a question or plan item's content.
+type interaction struct {
+	ID        string          `json:"interaction_id"`
+	Kind      string          `json:"kind"`
+	State     string          `json:"state"`
+	Questions []question      `json:"questions"`
+	Plan      string          `json:"plan"`
+	PlanPath  string          `json:"plan_path"`
+	Answer    json.RawMessage `json:"answer"`
+	Note      string          `json:"note"`
+}
+
+type question struct {
+	Question    string `json:"question"`
+	Header      string `json:"header"`
+	MultiSelect bool   `json:"multi_select"`
+	Options     []struct {
+		Label       string `json:"label"`
+		Description string `json:"description"`
+	} `json:"options"`
+}
+
+func decodeInteraction(it *state.Item) interaction {
+	var in interaction
+	_ = json.Unmarshal(it.Content, &in)
+	if in.Kind == "" {
+		in.Kind = it.Type
+	}
+	return in
+}
+
+// asking is the prompt currently shown.
+type asking struct {
+	key      string // "approval:<id>" or "interaction:<id>"
+	approval *state.Approval
+	in       interaction
+	scopes   []string       // approval: grant scopes offered as options 2..
+	q        int            // question: index of the question being asked
+	answers  map[string]any // question: collected answers
+	other    bool           // the next line is free text for the current question
+	feedback bool           // plan: the next line is rejection feedback
+}
+
+// current returns the oldest pending prompt in s, or nil.
+func (p *Printer) current(s *state.Session) *asking {
+	if pend := s.PendingApprovals(); len(pend) > 0 {
+		a := pend[0]
+		key := "approval:" + a.ID
+		if p.ask != nil && p.ask.key == key {
+			return p.ask
+		}
+		ask := &asking{key: key, approval: a}
+		if p.Grants {
+			for _, sc := range a.Scopes {
+				if sc != "" && sc != "once" {
+					ask.scopes = append(ask.scopes, sc)
+				}
+			}
+		}
+		return ask
+	}
+	for _, it := range s.Items() {
+		if it.Type != itemQuestion && it.Type != itemPlan {
+			continue
+		}
+		in := decodeInteraction(it)
+		if in.State != "PENDING" || in.ID == "" {
+			continue
+		}
+		key := "interaction:" + in.ID
+		if p.ask != nil && p.ask.key == key {
+			return p.ask
+		}
+		return &asking{key: key, in: in, answers: map[string]any{}}
+	}
+	return nil
+}
+
+// syncPrompt prints the current prompt when it changes.
+func (p *Printer) syncPrompt(s *state.Session) {
+	ask := p.current(s)
+	if ask == nil {
+		p.ask = nil
+		return
+	}
+	if p.ask != nil && p.ask.key == ask.key {
+		return
+	}
+	p.ask = ask
+	p.printPrompt(s)
+}
+
+// Pending reports whether a prompt is waiting for a typed answer.
+func (p *Printer) Pending() bool { return p.ask != nil }
+
+func (p *Printer) printPrompt(s *state.Session) {
+	ask := p.ask
+	switch {
+	case ask.approval != nil:
+		a := ask.approval
+		subject := a.Tool
+		if a.CallID != "" {
+			if call := s.ToolCallItem(a.CallID); call != nil {
+				_, name, args := call.ToolCall()
+				subject = ToolTitle(name, args)
+			}
+		}
+		if subject == "" {
+			subject = a.Summary
+		}
+		p.line("Permission Required:", subject)
+		if a.Summary != "" && a.Summary != subject {
+			p.line("", "  "+firstLine(a.Summary))
+		}
+		opts := []string{"Yes"}
+		for _, sc := range ask.scopes {
+			opts = append(opts, "Yes, and don't ask again "+scopeLabel(sc, a.Tool))
+		}
+		opts = append(opts, "No")
+		p.menu(opts)
+		p.line("", fmt.Sprintf("Type 1-%d and Enter (y or n also work).", len(opts)))
+	case ask.in.Kind == itemPlan:
+		p.line("plan:", "Ready to code? Here is the plan:")
+		for _, l := range strings.Split(strings.TrimRight(term.Sanitize(ask.in.Plan, term.Prose), "\n"), "\n") {
+			p.line("", "  "+l)
+		}
+		p.menu([]string{"Yes, and auto-accept edits", "Yes, and manually approve edits", "No, keep planning"})
+		p.line("", "Type 1-3 and Enter. After 3 you can say what to change.")
+	default:
+		p.printQuestion()
+	}
+}
+
+func (p *Printer) printQuestion() {
+	ask := p.ask
+	if ask.q >= len(ask.in.Questions) {
+		return
+	}
+	q := ask.in.Questions[ask.q]
+	label := "Question:"
+	if n := len(ask.in.Questions); n > 1 {
+		label = fmt.Sprintf("Question %d of %d:", ask.q+1, n)
+	}
+	text := q.Question
+	if q.Header != "" {
+		text = q.Header + ": " + text
+	}
+	p.line(label, text)
+	opts := make([]string, 0, len(q.Options)+1)
+	for _, o := range q.Options {
+		s := o.Label
+		if o.Description != "" {
+			s += " - " + o.Description
+		}
+		opts = append(opts, s)
+	}
+	opts = append(opts, "Type something else")
+	p.menu(opts)
+	how := fmt.Sprintf("Type 1-%d and Enter, or type your own answer. 0 declines.", len(opts))
+	if q.MultiSelect {
+		how = fmt.Sprintf("Type one or more of 1-%d separated by commas, or your own answer. 0 declines.", len(opts))
+	}
+	p.line("", how)
+}
+
+func (p *Printer) menu(opts []string) {
+	for i, o := range opts {
+		p.line("", fmt.Sprintf("  %d. %s", i+1, o))
+	}
+}
+
+func scopeLabel(scope, tool string) string {
+	noun := tool
+	switch tool {
+	case "execute_shell":
+		noun = "this command"
+	case "edit_file", "write_file":
+		noun = "file edits"
+	}
+	switch scope {
+	case "session":
+		return "for " + noun + " this session"
+	case "workspace", "project":
+		return "for " + noun + " in this workspace"
+	}
+	return "(" + scope + ")"
+}
+
+// Input interprets a typed line against the current prompt. handled is
+// false when no prompt is waiting or the line is a command ("/exit",
+// "/interrupt"), which the driver handles. A handled line with a nil
+// reply was consumed (an invalid choice, or one step of a multi-question
+// prompt) and nothing is sent.
+func (p *Printer) Input(s *state.Session, line string) (r *Reply, handled bool) {
+	p.syncPrompt(s)
+	ask := p.ask
+	line = strings.TrimSpace(line)
+	if ask == nil || strings.HasPrefix(line, "/") {
+		return nil, false
+	}
+	if line == "" {
+		return nil, true
+	}
+	switch {
+	case ask.approval != nil:
+		return p.inputApproval(line), true
+	case ask.in.Kind == itemPlan:
+		return p.inputPlan(line), true
+	}
+	return p.inputQuestion(line), true
+}
+
+func (p *Printer) invalid(n int) {
+	p.line("warning:", fmt.Sprintf("type a number from 1 to %d", n))
+}
+
+func (p *Printer) inputApproval(line string) *Reply {
+	ask := p.ask
+	n := len(ask.scopes) + 2
+	id := ask.approval.ID
+	switch strings.ToLower(line) {
+	case "y", "yes":
+		return &Reply{Kind: ReplyDecide, ID: id, Approve: true}
+	case "n", "no":
+		return &Reply{Kind: ReplyDecide, ID: id, Note: "denied in linear mode"}
+	}
+	k, err := strconv.Atoi(line)
+	switch {
+	case err != nil || k < 1 || k > n:
+		p.invalid(n)
+		return nil
+	case k == 1:
+		return &Reply{Kind: ReplyDecide, ID: id, Approve: true}
+	case k == n:
+		return &Reply{Kind: ReplyDecide, ID: id, Note: "denied in linear mode"}
+	}
+	return &Reply{Kind: ReplyDecide, ID: id, Approve: true, Scope: ask.scopes[k-2]}
+}
+
+func (p *Printer) inputPlan(line string) *Reply {
+	ask := p.ask
+	if ask.feedback {
+		return &Reply{Kind: ReplyAnswer, ID: ask.in.ID, Answer: map[string]any{"approved": false, "feedback": line}}
+	}
+	switch line {
+	case "1":
+		return &Reply{Kind: ReplyAnswer, ID: ask.in.ID, Answer: map[string]any{"approved": true, "next_mode": "acceptEdits"}}
+	case "2":
+		return &Reply{Kind: ReplyAnswer, ID: ask.in.ID, Answer: map[string]any{"approved": true, "next_mode": "default"}}
+	case "3":
+		ask.feedback = true
+		p.line("", "What should change? Type it and Enter.")
+		return nil
+	}
+	p.invalid(3)
+	return nil
+}
+
+func (p *Printer) inputQuestion(line string) *Reply {
+	ask := p.ask
+	q := ask.in.Questions[ask.q]
+	nOpts := len(q.Options)
+	var val any
+	switch {
+	case ask.other:
+		val = map[string]any{"other": line}
+		ask.other = false
+	case line == "0":
+		return &Reply{Kind: ReplyCancel, ID: ask.in.ID}
+	default:
+		picks, ok := parseNumbers(line, nOpts+1, q.MultiSelect)
+		switch {
+		case !ok && !isNumeric(line):
+			val = map[string]any{"other": line} // typed their own answer
+		case !ok:
+			p.invalid(nOpts + 1)
+			return nil
+		case len(picks) == 1 && picks[0] == nOpts+1:
+			ask.other = true
+			p.line("", "Type your answer and Enter.")
+			return nil
+		case q.MultiSelect:
+			var labels []string
+			for _, k := range picks {
+				if k <= nOpts {
+					labels = append(labels, q.Options[k-1].Label)
+				}
+			}
+			val = labels
+		default:
+			val = q.Options[picks[0]-1].Label
+		}
+	}
+	ask.answers[q.Question] = val
+	ask.q++
+	if ask.q < len(ask.in.Questions) {
+		p.printQuestion()
+		return nil
+	}
+	return &Reply{Kind: ReplyAnswer, ID: ask.in.ID, Answer: map[string]any{"answers": ask.answers}}
+}
+
+// parseNumbers reads "2" or (multi) "1, 3" / "1 3" as choices in 1..n.
+func parseNumbers(s string, n int, multi bool) ([]int, bool) {
+	fields := strings.FieldsFunc(s, func(r rune) bool { return r == ',' || r == ' ' })
+	if len(fields) == 0 || (!multi && len(fields) > 1) {
+		return nil, false
+	}
+	seen := map[int]bool{}
+	var out []int
+	for _, f := range fields {
+		k, err := strconv.Atoi(f)
+		if err != nil || k < 1 || k > n {
+			return nil, false
+		}
+		if !seen[k] {
+			seen[k] = true
+			out = append(out, k)
+		}
+	}
+	return out, true
+}
+
+func isNumeric(s string) bool {
+	return strings.IndexFunc(s, func(r rune) bool { return !(r >= '0' && r <= '9' || r == ',' || r == ' ') }) < 0
+}
+
+// Rejected reports a reply the daemon refused, and re-shows the prompt
+// so the user can try again.
+func (p *Printer) Rejected(s *state.Session, err error) {
+	p.line("error:", err.Error())
+	p.ask = nil
+	p.syncPrompt(s)
+}

@@ -12,6 +12,7 @@ import (
 
 	"github.com/sxh-io/sxh/internal/application"
 	"github.com/sxh-io/sxh/internal/config"
+	"github.com/sxh-io/sxh/internal/fsperm"
 	"github.com/sxh-io/sxh/internal/lockfile"
 	_ "github.com/sxh-io/sxh/internal/modules/all"
 	"github.com/sxh-io/sxh/internal/observability"
@@ -63,7 +64,7 @@ func main() {
 	// B17: single instance per database. The lock is taken before the
 	// application starts, because startup recovery interrupts every turn
 	// that was running — a second daemon must never do that to a live one.
-	if err := os.MkdirAll(filepath.Dir(cfg.Database.Path), 0o755); err != nil {
+	if err := fsperm.MkdirAll(filepath.Dir(cfg.Database.Path)); err != nil {
 		fatal("data dir: %v", err)
 	}
 	lock, err := lockfile.Acquire(cfg.Database.Path + ".lock")

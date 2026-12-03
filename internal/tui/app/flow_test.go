@@ -40,7 +40,7 @@ func TestFlowSubmitStreamToolApprove(t *testing.T) {
 	f.emit(f.eph("message.delta", map[string]any{"turn_id": "turn-1", "delta": "the files."}))
 	f.advance(3 * time.Second)
 	scr = f.screen()
-	for _, want := range []string{"❯ list the files here", "I'll list the files.", "Tailing… (3s)"} {
+	for _, want := range []string{"❯ list the files here", "I'll list the files.", "Tailing… (3s)", "  esc to interrupt"} {
 		if !strings.Contains(scr, want) {
 			t.Fatalf("missing %q:\n%s", want, scr)
 		}

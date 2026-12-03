@@ -104,7 +104,7 @@ type HookInfo struct {
 	Matcher   string `json:"matcher"`
 	Command   string `json:"command"`
 	TimeoutMS int64  `json:"timeout_ms"`
-	// Scope is "user", "project" or "plugin"; Source the file, config
+	// Scope is "user", "project", "local", "managed" or "plugin"; Source the file, config
 	// key or plugin that declared it.
 	Scope  string `json:"scope"`
 	Source string `json:"source"`
@@ -196,7 +196,7 @@ type MCPResourceInfo struct {
 // MCPServerInfo is one MCP server of a session's workspace.
 type MCPServerInfo struct {
 	Name string `json:"name"`
-	// Scope is "user", "project" or "plugin".
+	// Scope is "user", "project", "local", "managed" or "plugin".
 	Scope     string `json:"scope"`
 	Source    string `json:"source"`
 	Plugin    string `json:"plugin,omitempty"`

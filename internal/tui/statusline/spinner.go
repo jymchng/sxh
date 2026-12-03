@@ -1,0 +1,136 @@
+package statusline
+
+import (
+	"image/color"
+	"strings"
+	"time"
+
+	"github.com/charmbracelet/x/ansi"
+
+	"github.com/sxh-io/sxh/internal/tui/anim"
+	"github.com/sxh-io/sxh/internal/tui/term"
+	"github.com/sxh-io/sxh/internal/tui/theme"
+)
+
+// SpinnerRow is the live area's activity row (design §4.4):
+//
+//	<glyph> <Verb>… (<elapsed> · ↓ <tokens> tokens · <phase>)
+//
+// with the shimmer sweep over the verb, the pulse on a thinking phrase, the
+// thinking escalation ramp and the stall recolouring (design §4.3). The
+// interrupt hint is a footer segment, not part of this row.
+type SpinnerRow struct {
+	Theme  *theme.Theme
+	Glyphs *term.GlyphSet
+	Now    time.Time // on the same clock as Start (server time)
+	Anim   anim.Spinner
+	// Verb is the present-tense verb without the ellipsis ("Whittling").
+	Verb string
+	// Tokens is the output token count; shown only when Known.
+	Tokens      int64
+	TokensKnown bool
+	// Phase is the trailing phrase ("waiting for approval", "running
+	// Bash"); a thinking turn gets the escalating thinking phrase instead.
+	Phase string
+	// Compacting uses the compaction colours.
+	Compacting bool
+}
+
+// Render draws the row in at most w cells.
+func (r SpinnerRow) Render(w int) string {
+	th, g := r.Theme, r.Glyphs
+	if th == nil {
+		th = theme.Default()
+	}
+	if g == nil {
+		g = term.Unicode
+	}
+	sp := r.Anim
+	verb := term.Sanitize(r.Verb, term.Inline) + g.Ellipsis
+	sp.VerbCells = term.Width(verb)
+	sp.Colorful = sp.Colorful && th.Colorful()
+	f := sp.At(r.Now)
+	glyph := anim.SpinnerGlyph(g.Spinner, f.Elapsed, sp.Motion)
+
+	// Base colour of the glyph and verb: accent (or the compaction
+	// colour), the ramp step while reasoning escalates, faded towards the
+	// stall colour after a silence.
+	base := th.Spec(theme.Accent)
+	hi := th.Spec(theme.AccentShimmer)
+	if r.Compacting {
+		base, hi = th.Spec(theme.CompactShimmer), th.Spec(theme.CompactShimmerHi)
+	}
+	if f.Ramp > 0 {
+		base = th.Spec(theme.ThinkRamp[f.Ramp-1])
+	}
+	if f.Stall > 0 {
+		base = mixSpec(base, th.Spec(theme.Stall), f.Stall)
+	}
+
+	var b strings.Builder
+	b.WriteString(base.Render(glyph + " "))
+	if f.ShimmerLo < f.ShimmerHi {
+		pre := ansi.Truncate(verb, f.ShimmerLo, "")
+		mid := ansi.Cut(verb, f.ShimmerLo, f.ShimmerHi)
+		post := ansi.TruncateLeft(verb, f.ShimmerHi, "")
+		b.WriteString(base.Render(pre) + hi.Render(mid) + base.Render(post))
+	} else {
+		b.WriteString(base.Render(verb))
+	}
+
+	sub := th.Spec(theme.Subtle)
+	parts := []string{anim.FormatElapsed(f.Elapsed.Truncate(time.Second))}
+	if r.TokensKnown && r.Tokens > 0 {
+		parts = append(parts, g.Tokens+" "+anim.FormatTokens(r.Tokens)+" tokens")
+	}
+	phrase := r.Phase
+	thinking := phrase == "" && f.Thinking > 0
+	if thinking {
+		phrase = anim.ThinkingPhrase(f.Thinking)
+	}
+	if f.StalledFor >= anim.StallWords && !thinking {
+		parts = append(parts, "no response for "+anim.FormatElapsed(f.StalledFor.Truncate(time.Second)))
+	}
+	b.WriteString(" ")
+	head := "(" + strings.Join(parts, " "+g.Sep+" ")
+	if phrase == "" {
+		b.WriteString(sub.Render(head + ")"))
+	} else {
+		ps := sub
+		if thinking && f.PulseHigh {
+			ps = th.Spec(theme.PulseHigh)
+		} else if thinking {
+			ps = th.Spec(theme.PulseLow)
+		}
+		b.WriteString(sub.Render(head+" "+g.Sep+" ") + ps.Render(term.Sanitize(phrase, term.Inline)) + sub.Render(")"))
+	}
+	row := b.String()
+	if term.Width(row) > w {
+		row = term.Truncate(row, w)
+	}
+	return row
+}
+
+// mixSpec blends a's foreground towards b's by t (0…1) in RGB; the result
+// is a true colour the renderer downsamples for the terminal.
+func mixSpec(a, b theme.Spec, t float64) theme.Spec {
+	if t >= 1 {
+		out := a
+		out.FG = b.FG
+		return out
+	}
+	if a.FG == nil || b.FG == nil {
+		return a
+	}
+	ar, ag, ab := rgb(a.FG)
+	br, bg, bb := rgb(b.FG)
+	lerp := func(x, y uint32) uint32 { return uint32(float64(x) + (float64(y)-float64(x))*t) }
+	out := a
+	out.FG = ansi.TrueColor(lerp(ar, br)<<16 | lerp(ag, bg)<<8 | lerp(ab, bb))
+	return out
+}
+
+func rgb(c color.Color) (r, g, b uint32) {
+	r, g, b, _ = c.RGBA()
+	return r >> 8, g >> 8, b >> 8
+}

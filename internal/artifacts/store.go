@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/sxh-io/sxh/internal/domain"
+	"github.com/sxh-io/sxh/internal/fsperm"
 	"github.com/sxh-io/sxh/internal/storage/sqlite"
 )
 
@@ -51,7 +52,7 @@ func New(dir string, repos *sqlite.Repos, maxBytes int64) (*Store, error) {
 	if maxBytes <= 0 {
 		maxBytes = 64 << 20
 	}
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	if err := fsperm.MkdirAll(dir); err != nil {
 		return nil, fmt.Errorf("artifacts: mkdir %s: %w", dir, err)
 	}
 	return &Store{dir: dir, repos: repos, maxBytes: maxBytes}, nil
@@ -77,7 +78,7 @@ func (s *Store) Put(ctx context.Context, sessionID string, data []byte, contentT
 	rel := filepath.Join(sha[:2], sha)
 	full := filepath.Join(s.dir, rel)
 	if _, err := os.Stat(full); err != nil {
-		if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+		if err := fsperm.MkdirAll(filepath.Dir(full)); err != nil {
 			return nil, err
 		}
 		tmp, err := os.CreateTemp(filepath.Dir(full), ".art-*")

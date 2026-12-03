@@ -55,6 +55,25 @@ const (
 	Heading1                       // # heading
 	Heading                        // ##..###### heading
 	Quote                          // blockquote text
+	ThinkRamp1                     // thinking escalation step 1 (from 10.8 s)
+	ThinkRamp2                     // thinking escalation step 2
+	ThinkRamp3                     // thinking escalation step 3
+	ThinkRamp4                     // thinking escalation step 4
+	ThinkRamp5                     // thinking escalation step 5 (from 18.6 s)
+	PulseLow                       // thinking phrase pulse, low end
+	PulseHigh                      // thinking phrase pulse, high end
+	CompactShimmer                 // compaction spinner and verb
+	CompactShimmerHi               // compaction sweep highlight
+	Agent1                         // sub-agent name colours 1…8
+	Agent2
+	Agent3
+	Agent4
+	Agent5
+	Agent6
+	Agent7
+	Agent8
+	RateFill  // usage bar, filled
+	RateEmpty // usage bar, empty
 	numTokens
 )
 
@@ -74,7 +93,20 @@ var tokenNames = [numTokens]string{
 	CodeKeyword: "codeKeyword", CodeFunction: "codeFunction", CodeString: "codeString",
 	CodeNumber: "codeNumber", CodeBuiltin: "codeBuiltin", CodeComment: "codeComment",
 	Heading1: "heading1", Heading: "heading", Quote: "quote",
+	ThinkRamp1: "thinkingRamp1", ThinkRamp2: "thinkingRamp2", ThinkRamp3: "thinkingRamp3",
+	ThinkRamp4: "thinkingRamp4", ThinkRamp5: "thinkingRamp5",
+	PulseLow: "pulseLow", PulseHigh: "pulseHigh",
+	CompactShimmer: "compactShimmer", CompactShimmerHi: "compactShimmerHighlight",
+	Agent1: "agent1", Agent2: "agent2", Agent3: "agent3", Agent4: "agent4",
+	Agent5: "agent5", Agent6: "agent6", Agent7: "agent7", Agent8: "agent8",
+	RateFill: "rateFill", RateEmpty: "rateEmpty",
 }
+
+// ThinkRamp lists the thinking escalation steps in order (design §4.3).
+var ThinkRamp = [5]Token{ThinkRamp1, ThinkRamp2, ThinkRamp3, ThinkRamp4, ThinkRamp5}
+
+// Agents lists the sub-agent name colours in order.
+var Agents = [8]Token{Agent1, Agent2, Agent3, Agent4, Agent5, Agent6, Agent7, Agent8}
 
 // String returns the token's config name (camelCase, as in theme files).
 func (t Token) String() string {
@@ -181,9 +213,15 @@ type Theme struct {
 	Dark    bool
 	NoColor bool // colours stripped: renderers add non-colour cues
 	ANSI16  bool // only the 16 named colours: no shimmer/pulse/ramp
-	specs   [numTokens]Spec
-	gen     uint64
+	// HighContrast is set by WithHighContrast.
+	HighContrast bool
+	specs        [numTokens]Spec
+	gen          uint64
 }
+
+// Colorful reports whether colour animation (shimmer, pulse, ramp, stall
+// recolouring) applies: not under NO_COLOR or ANSI-16 (design §3.4, §4.3).
+func (t *Theme) Colorful() bool { return !t.NoColor && !t.ANSI16 }
 
 func newTheme(name string, dark bool, specs [numTokens]Spec) *Theme {
 	return &Theme{Name: name, Dark: dark, specs: specs, gen: genCounter.Add(1)}
@@ -233,7 +271,34 @@ func (t *Theme) WithOverrides(name string, ov map[Token]Spec) *Theme {
 		}
 	}
 	nt := newTheme(name, t.Dark, specs)
-	nt.NoColor, nt.ANSI16 = t.NoColor, t.ANSI16
+	nt.NoColor, nt.ANSI16, nt.HighContrast = t.NoColor, t.ANSI16, t.HighContrast
+	return nt
+}
+
+// WithHighContrast returns a copy with the ui.highContrast overlay
+// (design §3.1): brighter hints and rules, and diff backgrounds with more
+// contrast. ANSI-16 and NO_COLOR themes keep their values (the terminal
+// palette decides).
+func (t *Theme) WithHighContrast() *Theme {
+	if t.ANSI16 || t.NoColor {
+		return t
+	}
+	specs := t.specs
+	hint, rule, dashed := uint8(250), uint8(250), uint8(244)
+	if !t.Dark {
+		hint, rule, dashed = 240, 240, 245
+	}
+	specs[Subtle].FG = ansi.IndexedColor(hint)
+	specs[ModeManual].FG = ansi.IndexedColor(hint)
+	specs[Rule].FG = ansi.IndexedColor(rule)
+	specs[RuleDashed].FG = ansi.IndexedColor(dashed)
+	specs[Suggestion] = specs[Suggestion].Merge(Spec{Bold: true, Underline: true})
+	if t.Dark && !strings.HasSuffix(t.Name, "-daltonized") {
+		specs[DiffAddedBg].BG = ansi.IndexedColor(28)
+		specs[DiffRemovedBg].BG = ansi.IndexedColor(88)
+	}
+	nt := newTheme(t.Name, t.Dark, specs)
+	nt.NoColor, nt.ANSI16, nt.HighContrast = t.NoColor, t.ANSI16, true
 	return nt
 }
 
@@ -252,6 +317,6 @@ func (t *Theme) WithNoColor() *Theme {
 	specs[UserMessageBg] = Spec{}
 	specs[TextStrong] = Spec{Bold: true}
 	nt := newTheme(t.Name, t.Dark, specs)
-	nt.NoColor, nt.ANSI16 = true, t.ANSI16
+	nt.NoColor, nt.ANSI16, nt.HighContrast = true, t.ANSI16, t.HighContrast
 	return nt
 }

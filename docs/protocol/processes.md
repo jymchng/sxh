@@ -203,8 +203,10 @@ queued (`turn.queued`) behind a running turn. Their `Turn.source` and
 - **Process exit trigger**: when a process with `notify_on_exit` (every
   agent-started process) **exits on its own**, the agent gets
   `[background process <id> "<name>"] exited with code N after <t>.`
-  plus the command and the last 20 lines of output. A process stopped
-  by the agent or a user produces no turn.
+  plus the command and the last 20 lines of output. When the agent gave
+  the command a `description` ([shell](shell.md)), the notice starts with
+  `Background command "<description>" completed (exit code N).` A process
+  stopped by the agent or a user produces no turn.
 
 ## Notices (never a turn)
 

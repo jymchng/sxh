@@ -123,18 +123,27 @@ the shipped configuration it asks).
 For every tool call the daemon evaluates, in this order:
 
 1. **Explicit deny.** A deny rule from any source (session grant, workspace
-   grant, configuration) denies. Nothing overrides it.
-2. **Mode.** `plan` denies writers; `bypassPermissions` allows;
-   `acceptEdits` allows file edits and workspace file commands.
-3. **Session grants.**
-4. **Workspace grants.**
-5. **Configuration rules.**
-6. **`permissions.default_effect`.**
+   grant, settings file, configuration) denies. Nothing overrides it.
+2. **Plan mode** denies writers.
+3. **Settings `ask` rules** (`permissions.ask` of the
+   [settings files](../config.md)) ask, in every mode; no grant or allow
+   rule silences them.
+4. **The other modes.** `bypassPermissions` allows; `acceptEdits` allows
+   file edits and workspace file commands.
+5. **Session grants.**
+6. **Workspace grants.**
+7. **Settings `allow` rules** (`permissions.allow`).
+8. **Configuration rules** (the daemon configuration file).
+9. **`permissions.default_effect`.**
 
-Within one layer the most specific matching rule wins: an exact tool name beats
-a glob, more literal characters beat fewer, then the more specific resource
-pattern; ties go to the most restrictive effect (deny, ask, allow). Rule order
-in the configuration file does not matter.
+Within a grant layer or the configuration rules the most specific matching
+rule wins: an exact tool name beats a glob, more literal characters beat
+fewer, then the more specific resource pattern; ties go to the most
+restrictive effect (deny, ask, allow). Rule order in the configuration file
+does not matter. Settings rules have no specificity: deny beats ask beats
+allow, as in Claude Code. Their syntax (`Tool(specifier)`, Claude Code tool
+names as aliases, gitignore-style file rules, `domain:` rules) is described
+in [../config.md](../config.md#permission-rules).
 
 Two adjustments apply to the result:
 
@@ -283,7 +292,13 @@ Role: read (no attachment). Params `{session_id}`. Result:
 ```
 
 `mode_source` is `session`, `parent` (plan mode inherited from the parent
-session) or `default`. `bypass_allowed` says whether the calling client (by its
+session), `settings` (`permissions.defaultMode` of a settings file, or
+`bypassPermissions` forced back to `default` by
+`permissions.disableBypassPermissionsMode`) or `default`. Rules of the
+settings files are listed with `source: "settings"` and the extra fields
+`rule` (as written), `scope`, `file` and `match`
+([settings.md](settings.md#effect-on-other-methods)); they are changed
+with `settings.update`. `bypass_allowed` says whether the calling client (by its
 attachment on the session) may select `bypassPermissions`. Rules are listed in
 evaluation order. Configuration rules have ids `config:<n>`, are not removable,
 and carry `tool_effects` when they select tools by effect (the shipped write
@@ -400,4 +415,6 @@ t, ok := app.Module("trust").(interface {
   and are not a security boundary. (Working-directory roots are the
   workspace area's `session.add_dir`.)
 - Project permission files (`.sxh/permissions.json`) are listed by
-  `workspace.trust.get` but not loaded as rules yet.
+  `workspace.trust.get` but not loaded. Project rules live in
+  `.sxh/settings.json` (`permissions.allow/ask/deny`,
+  [../config.md](../config.md)) and load for trusted workspaces.

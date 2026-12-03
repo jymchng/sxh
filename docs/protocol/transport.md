@@ -5,7 +5,7 @@ in who can reach them and how a caller is authenticated.
 
 | Transport | Default | Reachable by | Authentication |
 |---|---|---|---|
-| Unix socket (`socket.path`) | on | the daemon's user (filesystem permissions) | none without `auth.tokens` (admin); with tokens, anonymous is observer and `runtime.auth` upgrades |
+| Unix socket (`socket.path`) | on | the daemon's user only (socket mode `0600`, see [Unix socket](#unix-socket)) | none without `auth.tokens` (admin); with tokens, anonymous is observer and `runtime.auth` upgrades |
 | HTTP `POST /rpc` and WebSocket `GET /ws` (`http.listen`) | **off** | every local process, every local user, and web pages in a local browser | **bearer token on every request**, plus Host and Origin checks |
 
 The Unix socket is the local transport: `sxh`, `sxh-tui` and
@@ -19,6 +19,55 @@ a client that cannot use a Unix socket (a remote machine, a browser):
 Capability string: `http_auth_token` in `runtime.capabilities.features`
 (the HTTP and WebSocket transports require a token and the daemon
 generates one when `auth.tokens` is empty).
+
+`runtime.capabilities.transports` lists what this daemon serves:
+`["unix"]`, plus `"http"` and `"ws"` only when `http.enabled` is set.
+
+## Unix socket
+
+The Unix socket has no handshake token. Without `auth.tokens`, whoever
+can connect to it is `admin`. **File modes are the trust boundary**, so
+the daemon sets them itself and does not rely on the umask:
+
+| Path | Mode | Why |
+|---|---|---|
+| `socket.path` | `0600` | connecting needs write permission on the socket: only the daemon's user can |
+| `data_dir`, `artifacts.dir`, and the directories of `database.path` and `socket.path` when the daemon creates them | `0700` | holds the socket, the database, the token file, artifacts, process logs, plans |
+| `database.path` and its `-wal`, `-shm` and `.lock` files | `0600` | every conversation is in the database |
+| `<data_dir>/http.token` | `0600` | the HTTP bearer token |
+
+The socket never exists with a wider mode: it is bound inside a new
+`0700` directory next to its final path, set to `0600` there, and then
+renamed into place. (When the path is too long for that, it is bound
+directly under a temporary restrictive umask.)
+
+**Existing installations.** At every start the daemon tightens what an
+older version created with wider modes (a `0755` data directory, a
+`0644` database):
+
+- `data_dir` and `artifacts.dir` are set to `0700`, and so are the
+  database and socket directories when they lie inside `data_dir`;
+- the database, WAL, SHM and lock files are set to `0600`;
+- only paths **owned by the daemon's user** are changed. The daemon
+  never changes the mode of a path that belongs to another user.
+
+**Directories the daemon does not make private.** A `WARN` at startup
+(`STATE DIRECTORY IS WRITABLE BY OTHER USERS`, with the `path`) reports
+a state directory that other users can write to and that the daemon
+left alone, because it belongs to another user, or because it is a
+database or socket directory outside `data_dir` (a directory you chose,
+which may hold other things). The daemon still starts, and its own
+files in that directory are still `0600`. The risk is that someone who
+can write to the directory can delete or replace the socket and the
+database in it: put their own socket there and act as the daemon towards
+your clients (receiving your prompts), or destroy the conversations.
+A sticky directory such as `/tmp` does not have this problem and is not
+reported. The fix is a directory owned by the daemon's user with mode
+`0700`.
+
+To let another user control the daemon, do not widen these modes:
+enable HTTP with `auth.tokens` and give that user a token with the role
+they need.
 
 ## Why the checks exist
 
@@ -179,5 +228,8 @@ unauthenticated local liveness probe.
   can bind the port and collect the token from a client that connects.
   The Unix socket does not have this weakness; prefer it locally.
 - There is no TLS and no per-client token issuance or expiry.
-- The Unix socket relies on filesystem permissions of the socket and of
-  `data_dir`; it is not covered by the gate.
+- The Unix socket is not covered by the gate; it relies on the file
+  modes described under [Unix socket](#unix-socket). `root` and the
+  daemon's own user can always connect.
+- Files the daemon's tools write into a workspace keep the modes the
+  tool or the umask gives them; only the daemon's own state is private.

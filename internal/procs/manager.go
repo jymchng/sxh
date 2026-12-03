@@ -66,6 +66,11 @@ type Config struct {
 	// WaitDelay bounds the wait for output pipes after the process
 	// leader exited while descendants keep them open (default 2s).
 	WaitDelay time.Duration
+	// Shell, when set, decides how a command of a session runs when its
+	// spec carries no Argv: the argument vector (the user's shell with
+	// its snapshot) and environment entries placed before the spec's
+	// own. nil runs "/bin/sh -c <command>".
+	Shell func(sessionID, command string) (argv, env []string)
 }
 
 func (c Config) withDefaults() Config {
@@ -214,7 +219,11 @@ type StartSpec struct {
 	// session workspace.
 	Cwd string
 	// Env entries are appended to the daemon environment.
-	Env          []string
+	Env []string
+	// Argv, when set, is executed instead of the configured shell
+	// running Command (the caller wrapped the command already). Command
+	// stays what the record and events show.
+	Argv         []string
 	StartedBy    string
 	NotifyOnExit bool
 }
@@ -313,9 +322,18 @@ func (m *Manager) spawn(spec StartSpec, fg *fgState, record bool, pre func(p *pr
 	if err != nil {
 		return nil, err
 	}
-	cmd := exec.Command("/bin/sh", "-c", spec.Command)
+	argv, shellEnv := spec.Argv, []string(nil)
+	if len(argv) == 0 {
+		if m.cfg.Shell != nil {
+			argv, shellEnv = m.cfg.Shell(spec.SessionID, spec.Command)
+		}
+		if len(argv) == 0 {
+			argv = []string{"/bin/sh", "-c", spec.Command}
+		}
+	}
+	cmd := exec.Command(argv[0], argv[1:]...)
 	cmd.Dir = spec.Cwd
-	cmd.Env = append(os.Environ(), spec.Env...)
+	cmd.Env = append(append(os.Environ(), shellEnv...), spec.Env...)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.WaitDelay = m.cfg.WaitDelay
 	p := &proc{
@@ -857,6 +875,14 @@ func (m *Manager) notifyExit(rec Process) {
 		return
 	}
 	var b strings.Builder
+	if rec.Name != "" && rec.StartedBy == StartedByAgent {
+		// The description the agent gave the command (execute_shell).
+		if rec.Signal != "" {
+			fmt.Fprintf(&b, "Background command %q was ended by signal %s.\n", rec.Name, rec.Signal)
+		} else {
+			fmt.Fprintf(&b, "Background command %q completed (exit code %d).\n", rec.Name, *rec.ExitCode)
+		}
+	}
 	fmt.Fprintf(&b, "[background process %s%s] ", rec.ID, quotedName(rec.Name))
 	if rec.Signal != "" {
 		fmt.Fprintf(&b, "ended by signal %s", rec.Signal)
