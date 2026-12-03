@@ -2,7 +2,9 @@ package main
 
 import (
 	"context"
+	"crypto/rand"
 	"encoding/json"
+	"fmt"
 	"strings"
 	"time"
 
@@ -25,29 +27,40 @@ func validOutputFormat(f string) bool {
 	return f == formatText || f == formatJSON || f == formatStreamJSON
 }
 
-// headlessResult is Claude Code's result object (`type: "result"`), with
-// sxh's snake_case model_usage. Cost, API time and model_usage cover
-// this run only (the session.usage difference across the run, children
+// headlessResult is Claude Code's result object (`type: "result"`) with
+// its key names (owner decision 2026-12-03): snake_case at the top and
+// in usage, camelCase inside modelUsage. A success carries result; an
+// error carries errors. Cost, API time and modelUsage cover this run
+// only (the session.usage difference across the run, children
 // included); usage and num_turns are the main loop's turn.
+//
+// sxh differences: total_cost_usd and costUSD are left out when the run
+// used an unpriced model (ARCH-04: no invented cost); the subtypes
+// error_interrupted and error_approval_needed, and the keys turn_id,
+// pending_approvals, costBasis and requests, are sxh's own.
 type headlessResult struct {
-	Type          string                     `json:"type"`
-	Subtype       string                     `json:"subtype"`
-	IsError       bool                       `json:"is_error"`
-	Result        string                     `json:"result"`
-	SessionID     string                     `json:"session_id"`
-	TurnID        string                     `json:"turn_id,omitempty"`
-	NumTurns      int64                      `json:"num_turns"`
-	DurationMS    int64                      `json:"duration_ms"`
-	DurationAPIMS int64                      `json:"duration_api_ms"`
-	TotalCostUSD  *float64                   `json:"total_cost_usd,omitempty"`
-	Usage         headlessUsage              `json:"usage"`
-	ModelUsage    map[string]headlessModelUs `json:"model_usage"`
-	Error         string                     `json:"error,omitempty"`
+	Type              string                     `json:"type"`
+	Subtype           string                     `json:"subtype"`
+	IsError           bool                       `json:"is_error"`
+	DurationMS        int64                      `json:"duration_ms"`
+	DurationAPIMS     int64                      `json:"duration_api_ms"`
+	NumTurns          int64                      `json:"num_turns"`
+	Result            *string                    `json:"result,omitempty"`
+	StopReason        *string                    `json:"stop_reason"`
+	SessionID         string                     `json:"session_id"`
+	UUID              string                     `json:"uuid"`
+	TotalCostUSD      *float64                   `json:"total_cost_usd,omitempty"`
+	Usage             headlessUsage              `json:"usage"`
+	ModelUsage        map[string]headlessModelUs `json:"modelUsage"`
+	PermissionDenials []headlessDenial           `json:"permission_denials"`
+	Errors            []string                   `json:"errors,omitempty"`
+	TurnID            string                     `json:"turn_id,omitempty"`
 	// PendingApprovals: calls this run left waiting for a human (sxh
 	// leaves them pending for another client instead of denying them).
 	PendingApprovals []headlessApproval `json:"pending_approvals,omitempty"`
 }
 
+// headlessUsage is the API usage block (snake_case, as in CC).
 type headlessUsage struct {
 	InputTokens              int64 `json:"input_tokens"`
 	OutputTokens             int64 `json:"output_tokens"`
@@ -55,12 +68,26 @@ type headlessUsage struct {
 	CacheCreationInputTokens int64 `json:"cache_creation_input_tokens"`
 }
 
+// headlessModelUs is one modelUsage entry (camelCase, as in CC).
 type headlessModelUs struct {
-	headlessUsage
-	CostUSD       *float64 `json:"cost_usd,omitempty"`
-	CostBasis     string   `json:"cost_basis"` // priced | partly_priced | unpriced
-	ContextWindow int      `json:"context_window,omitempty"`
-	Requests      int64    `json:"requests"`
+	InputTokens              int64    `json:"inputTokens"`
+	OutputTokens             int64    `json:"outputTokens"`
+	CacheReadInputTokens     int64    `json:"cacheReadInputTokens"`
+	CacheCreationInputTokens int64    `json:"cacheCreationInputTokens"`
+	WebSearchRequests        int64    `json:"webSearchRequests"`
+	CostUSD                  *float64 `json:"costUSD,omitempty"`
+	ContextWindow            int      `json:"contextWindow"`
+	MaxOutputTokens          int      `json:"maxOutputTokens"`
+	CostBasis                string   `json:"costBasis"` // priced | partly_priced | unpriced
+	Requests                 int64    `json:"requests"`
+}
+
+// headlessDenial is one permission_denials entry: a call denied during
+// the run.
+type headlessDenial struct {
+	ToolName  string          `json:"tool_name"`
+	ToolUseID string          `json:"tool_use_id"`
+	ToolInput json.RawMessage `json:"tool_input"`
 }
 
 type headlessApproval struct {
@@ -102,11 +129,18 @@ func (r headlessRun) streamEvents(evs []state.Event) {
 func (r headlessRun) result(ctx context.Context, s *state.Session, turnID, subtype string, start time.Time, before *client.SessionUsage) headlessResult {
 	res := headlessResult{
 		Type: "result", Subtype: subtype, IsError: subtype != "success",
-		Result: replyText(s, turnID), SessionID: r.sid, TurnID: turnID,
+		SessionID: r.sid, UUID: resultUUID(), TurnID: turnID,
 		DurationMS: time.Since(start).Milliseconds(), ModelUsage: map[string]headlessModelUs{},
+		PermissionDenials: deniedCalls(s, turnID),
 	}
-	if t := s.Turn(turnID); t != nil && t.Error != "" {
-		res.Error = t.Error
+	if subtype == "success" {
+		text := replyText(s, turnID)
+		res.Result = &text
+	} else if t := s.Turn(turnID); t != nil && t.Error != "" {
+		res.Errors = []string{t.Error}
+	}
+	if res.Errors == nil && res.IsError {
+		res.Errors = []string{}
 	}
 	after := r.usageSnap(ctx)
 	if after == nil {
@@ -122,14 +156,14 @@ func (r headlessRun) result(ctx context.Context, s *state.Session, turnID, subty
 		res.TotalCostUSD = &usd
 	}
 	// usage and num_turns are the main loop's (this turn of this
-	// session); cost and model_usage include the child sessions.
+	// session); cost and modelUsage include the child sessions.
 	for _, bt := range after.ByTurn {
 		if bt.TurnID == turnID && bt.SessionID == r.sid {
 			res.NumTurns = bt.Requests
 			res.Usage = usageOf(bt.UsageTotals)
 		}
 	}
-	windows := r.contextWindows(ctx)
+	windows, outputs := r.contextWindows(ctx)
 	for _, m := range after.ByModel {
 		var prev client.UsageTotals
 		for _, b := range base.ByModel {
@@ -141,7 +175,9 @@ func (r headlessRun) result(ctx context.Context, s *state.Session, turnID, subty
 		if d.Requests == 0 && d.Input == 0 && d.Output == 0 {
 			continue
 		}
-		mu := headlessModelUs{headlessUsage: usageOf(d), Requests: d.Requests, ContextWindow: windows[m.Provider+"/"+m.Model]}
+		key := m.Provider + "/" + m.Model
+		mu := headlessModelUs{InputTokens: d.Input, OutputTokens: d.Output, CacheReadInputTokens: d.CacheRead,
+			CacheCreationInputTokens: d.CacheWrite, Requests: d.Requests, ContextWindow: windows[key], MaxOutputTokens: outputs[key]}
 		switch usd, ok := d.CostUSD(); {
 		case ok && d.Priced:
 			mu.CostUSD, mu.CostBasis = &usd, "priced"
@@ -155,22 +191,63 @@ func (r headlessRun) result(ctx context.Context, s *state.Session, turnID, subty
 	return res
 }
 
-// contextWindows maps provider/model to its context window.
-func (r headlessRun) contextWindows(ctx context.Context) map[string]int {
-	out := map[string]int{}
+// contextWindows maps provider/model to its context window and its
+// output limit.
+func (r headlessRun) contextWindows(ctx context.Context) (windows, outputs map[string]int) {
+	windows, outputs = map[string]int{}, map[string]int{}
 	var l client.ModelList
 	if r.link.Call(ctx, "model.list", map[string]any{"session_id": r.sid}, &l) != nil {
-		return out
+		return
 	}
 	for _, m := range l.Models {
 		if m.ContextWindow > 0 {
-			out[m.Provider+"/"+m.Model] = m.ContextWindow
+			windows[m.Provider+"/"+m.Model] = m.ContextWindow
+		}
+		if m.MaxOutput > 0 {
+			outputs[m.Provider+"/"+m.Model] = m.MaxOutput
 		}
 	}
-	if s := l.Session; s != nil && s.ContextWindow > 0 {
-		out[s.Provider+"/"+s.Model] = s.ContextWindow
+	if s := l.Session; s != nil {
+		if s.ContextWindow > 0 {
+			windows[s.Provider+"/"+s.Model] = s.ContextWindow
+		}
+		if s.MaxOutput > 0 {
+			outputs[s.Provider+"/"+s.Model] = s.MaxOutput
+		}
+	}
+	return
+}
+
+// deniedCalls lists the calls of the turn whose approval was denied.
+func deniedCalls(s *state.Session, turnID string) []headlessDenial {
+	out := []headlessDenial{}
+	for _, it := range s.Items() {
+		if it.TurnID != turnID || it.Type != state.ItemToolCall {
+			continue
+		}
+		callID, name, args := it.ToolCall()
+		ts := s.Tool(callID)
+		if ts == nil || ts.ApprovalID == "" {
+			continue
+		}
+		if a := s.Approval(ts.ApprovalID); a != nil && a.State == state.ApprovalDenied {
+			in := json.RawMessage(args)
+			if len(in) == 0 {
+				in = json.RawMessage("{}")
+			}
+			out = append(out, headlessDenial{ToolName: name, ToolUseID: callID, ToolInput: in})
+		}
 	}
 	return out
+}
+
+// resultUUID is a random RFC 4122 version 4 id for the result line.
+func resultUUID() string {
+	var b [16]byte
+	_, _ = rand.Read(b[:])
+	b[6] = b[6]&0x0f | 0x40
+	b[8] = b[8]&0x3f | 0x80
+	return fmt.Sprintf("%x-%x-%x-%x-%x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:])
 }
 
 func usageOf(t client.UsageTotals) headlessUsage {
