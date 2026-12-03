@@ -49,6 +49,16 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) tea.Cmd {
 	// inside modal panes.
 	switch res.Action {
 	case keymap.AppInterrupt:
+		// A modal screen with its own Ctrl+C ladder (the hub) goes first.
+		if d := m.dlg.Top(); d != nil && d.Modal() && !m.tooSmall() {
+			if i, ok := d.(interface {
+				Interrupt(env dialogs.Env) (bool, tea.Cmd)
+			}); ok {
+				if handled, cmd := i.Interrupt(m.env()); handled {
+					return cmd
+				}
+			}
+		}
 		return m.ctrlC()
 	case keymap.AppRedraw:
 		return tea.ClearScreen
@@ -155,8 +165,6 @@ func (m *Model) tryAction(a keymap.Action, key string, msg tea.KeyPressMsg) (tea
 		return m.unavailable("the todo list", "todos"), true
 	case keymap.AppToggleThinking:
 		return m.unavailable("thinking toggles", "thinking"), true
-	case keymap.AgentsStopAll:
-		return m.unavailable("stopping agents", "subagents"), true
 	}
 	if strings.HasPrefix(string(a), "command:") {
 		return m.runCommand(strings.TrimPrefix(string(a), "command:"), ""), true
@@ -239,8 +247,15 @@ func (m *Model) escape() tea.Cmd {
 		return nil
 	}
 	if d := m.dlg.TopAt(dialogs.Panel); d != nil {
-		m.dlg.Remove(d.ID())
-		return nil
+		// A panel may own its Esc (a subagent view returns to its parent).
+		if e, ok := d.(interface{ Escape() (bool, tea.Cmd) }); ok {
+			if handled, cmd := e.Escape(); handled {
+				return cmd
+			}
+		} else {
+			m.dlg.Remove(d.ID())
+			return nil
+		}
 	}
 	if m.verbose {
 		m.verbose = false

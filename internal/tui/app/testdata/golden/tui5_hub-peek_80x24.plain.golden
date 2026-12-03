@@ -1,0 +1,24 @@
+2 need you · 1 running · 1 idle · refreshing every 2s
+new: default model · /home/dev/src/calc
+left calc-mod · enter returns · esc returns
+
+  Needs you
+  ▲ flaky test hunt               provider error: rate limited      failed    3h
+❯ ▲ refactor parser               approve execute_shell: go …  approval ×1   41s
+
+  Running
+  ⠋ docs sweep                    Editing docs/protocol.md  ↳2 (1 running)    5m
+
+╭──────────────────────────────────────────────────────────────────────────────╮
+│ refactor parser · approve execute_shell: go test ./parser/...                │
+│ approve execute_shell:                                                       │
+│   go test ./parser/...                                                       │
+│ waiting 41s · expires in 9m 0s                                               │
+│ a approve · s approve for this session · r reject                            │
+│                                                                              │
+│ ❯ reply                                                                      │
+╰──────────────────────────────────────────────────────────────────────────────╯
+────────────────────────────────────────────────────────────────────────────────
+❯ start a task in a new session · @ and ! are not available yet
+────────────────────────────────────────────────────────────────────────────────
+  a to approve · r to reject · → to attach · space to close

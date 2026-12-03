@@ -57,6 +57,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if !m.ticker.Accept(msg) {
 			return m, nil
 		}
+		cmd = m.runFrameHooks()
 	case term.PanicMsg:
 		m.exit.Err = fmt.Errorf("panic: %v\n%s", msg.Value, msg.Stack)
 		return m, tea.Quit
@@ -126,11 +127,11 @@ func (m *Model) applyEvents(msg daemonlink.EventsMsg) tea.Cmd {
 	if ch.Approvals || ch.Reset {
 		m.openPendingApprovals()
 	}
+	for _, fn := range changeHooks {
+		cmds = append(cmds, fn(m, ch))
+	}
 	if ch.Turns {
 		cmds = append(cmds, m.drainQueue())
-	}
-	for _, h := range changeHooks {
-		cmds = append(cmds, h(m, ch))
 	}
 	return tea.Batch(cmds...)
 }
@@ -169,11 +170,14 @@ func (m *Model) applyConn(msg daemonlink.ConnMsg) tea.Cmd {
 	cmd := m.syncDialogs(ch)
 	if msg.State == state.ConnConnected && prev.State != state.ConnConnected {
 		// Any transition to connected sends what waited: prompts typed
-		// before the first connection (and the launch prompt) too.
+		// before the first connection (and the launch prompt) too. A
+		// reconnect also re-reads feature state (attach hooks).
+		var reattach tea.Cmd
 		if prev.State == state.ConnReconnecting {
 			m.toasts.Show("reconnected to sxhd", m.now, 3*time.Second)
+			reattach = m.runAttachHooks()
 		}
-		return tea.Batch(cmd, m.drainQueue())
+		return tea.Batch(cmd, m.drainQueue(), reattach)
 	}
 	return cmd
 }
@@ -233,6 +237,9 @@ func (m *Model) arm() tea.Cmd {
 		if !a.ExpiresAt.IsZero() && a.ExpiresAt.Sub(now) < 5*time.Minute+time.Second {
 			ds = append(ds, anim.NextBoundary(a.ExpiresAt, now, time.Second))
 		}
+	}
+	for _, fn := range deadlineHooks {
+		ds = append(ds, fn(m))
 	}
 	// Deadlines in the past (e.g. the serverNow skew) are clamped by Arm.
 	d := anim.Earliest(ds...)
@@ -318,15 +325,8 @@ func (m *Model) decide(d dialogs.DecideIntent) tea.Cmd {
 	})
 }
 
-// ChangeHook runs after daemon events changed the mirror (extension seam
-// for features that react to session changes, e.g. the status line
-// command).
-type ChangeHook func(m *Model, ch state.Change) tea.Cmd
-
-var changeHooks []ChangeHook
-
-// RegisterChangeHook adds a ChangeHook. Call from init().
-func RegisterChangeHook(h ChangeHook) { changeHooks = append(changeHooks, h) }
+// Now is the model's current time (the app clock at the last Update).
+func (m *Model) Now() time.Time { return m.now }
 
 // MsgHandler handles a custom message type (extension seam for later
 // features that add their own async results).

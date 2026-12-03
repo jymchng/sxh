@@ -2,7 +2,6 @@ package daemonlink
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"path/filepath"
@@ -103,11 +102,7 @@ func translate(method string, err error) error {
 	}
 	var re *client.RPCError
 	if errors.As(err, &re) {
-		out := &RPCError{Method: method, Code: re.Code, Message: re.Message}
-		if re.Data != nil {
-			out.Data, _ = json.Marshal(re.Data)
-		}
-		return out
+		return &RPCError{Method: method, Code: re.Code, Message: re.Message, Data: re.Data}
 	}
 	if errors.Is(err, client.ErrClosed) {
 		return ErrDisconnected

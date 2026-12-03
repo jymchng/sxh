@@ -138,9 +138,13 @@ approval, the turn or the execution) with at least the route's role.
 Reads are transport-gated only; attach obeys transport-role dominance.
 The full table is in [protocol.md](protocol.md#authorization) and is
 pinned by `TestRouteContract`. With authentication enabled
-(`auth.tokens`), anonymous connections are observers and upgrade via
-`runtime.auth`; disabled (default, local unix trust) they are admins —
-documented trade-off.
+(`auth.tokens`), anonymous Unix-socket connections are observers and
+upgrade via `runtime.auth`; disabled (default, local unix trust) they
+are admins — documented trade-off. The HTTP/WebSocket transport is off
+by default and never anonymous: every request passes a Host check, an
+Origin check and a bearer token (`auth.tokens` or the generated
+`<data_dir>/http.token`) before it reaches the protocol
+([transport security](protocol/transport.md)).
 
 ## Agent runtime
 

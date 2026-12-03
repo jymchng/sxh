@@ -1,10 +1,13 @@
 package app
 
 import (
+	"time"
+
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/sxh-io/sxh/internal/tui/composer"
 	"github.com/sxh-io/sxh/internal/tui/keymap"
+	"github.com/sxh-io/sxh/internal/tui/state"
 )
 
 // Feature hooks: generic seams that let one feature file wire itself into
@@ -102,6 +105,72 @@ func (m *Model) statusValue(name string) string {
 	}
 	return ""
 }
+
+// AttachHook runs when a session is loaded into the model (program start,
+// a session swap, a reconnect); the command it returns typically reads
+// feature state from sxhd. Register from init().
+type AttachHook func(m *Model) tea.Cmd
+
+var attachHooks []AttachHook
+
+// RegisterAttachHook adds an AttachHook.
+func RegisterAttachHook(fn AttachHook) { attachHooks = append(attachHooks, fn) }
+
+// runAttachHooks collects the attach hooks' commands.
+func (m *Model) runAttachHooks() tea.Cmd {
+	var cmds []tea.Cmd
+	for _, fn := range attachHooks {
+		cmds = append(cmds, fn(m))
+	}
+	return tea.Batch(cmds...)
+}
+
+// DeadlineHook reports when a feature next needs a frame (zero: never);
+// FrameHook runs on every accepted frame and may return a command (for
+// example a poll that is due). Both use the one app clock (design §4.1).
+// Register from init().
+type (
+	DeadlineHook func(m *Model) time.Time
+	FrameHook    func(m *Model) tea.Cmd
+)
+
+var (
+	deadlineHooks []DeadlineHook
+	frameHooks    []FrameHook
+)
+
+// RegisterDeadlineHook adds a DeadlineHook.
+func RegisterDeadlineHook(fn DeadlineHook) { deadlineHooks = append(deadlineHooks, fn) }
+
+// RegisterFrameHook adds a FrameHook.
+func RegisterFrameHook(fn FrameHook) { frameHooks = append(frameHooks, fn) }
+
+func (m *Model) runFrameHooks() tea.Cmd {
+	var cmds []tea.Cmd
+	for _, fn := range frameHooks {
+		cmds = append(cmds, fn(m))
+	}
+	return tea.Batch(cmds...)
+}
+
+// ChangeHook runs after a batch of events was applied to the mirror (for
+// features that react to state, such as opening a child's approval).
+// Register from init().
+type ChangeHook func(m *Model, ch state.Change) tea.Cmd
+
+var changeHooks []ChangeHook
+
+// RegisterChangeHook adds a ChangeHook.
+func RegisterChangeHook(fn ChangeHook) { changeHooks = append(changeHooks, fn) }
+
+// BelowFooterFunc renders rows drawn under the footer row (the agent
+// panel); they are shed first when the screen is short. Views are pure.
+type BelowFooterFunc func(m *Model, w int) []string
+
+var belowFooter []BelowFooterFunc
+
+// RegisterBelowFooter adds rows under the footer (call from init()).
+func RegisterBelowFooter(fn BelowFooterFunc) { belowFooter = append(belowFooter, fn) }
 
 // feature returns the per-model state of a feature file, creating it on
 // first use (features keep their state here instead of Model fields).

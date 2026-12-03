@@ -7,10 +7,9 @@ import "github.com/sxh-io/sxh/internal/tui/commands"
 // unavailable states). To implement one, delete its entry here and add
 // cmd_<name>.go with a Run function and the Gate.
 func init() {
-	planned := []commands.Command{
-		{Name: "tasks", Aliases: []string{"bashes"}, Description: "Show background tasks", Gate: "processes"},
-		{Name: "agents", Description: "Show sub-agents", Gate: "subagents"},
-	}
+	// Every command planned in the foundation is implemented now (TUI-2
+	// to TUI-5). Keep the seam for the next placeholder.
+	planned := []commands.Command{}
 	for i := range planned {
 		c := planned[i]
 		// Planned entries stay unavailable even if the daemon advertises

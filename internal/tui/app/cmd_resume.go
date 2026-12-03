@@ -62,7 +62,7 @@ func init() {
 func handleResumeMsg(m *Model, msg tea.Msg) tea.Cmd {
 	switch r := msg.(type) {
 	case resume.Open:
-		return m.switchTo(r.ID, "Resumed")
+		return m.resumeSession(r.ID, "Resumed")
 	case resume.Rename:
 		return m.renameSession(r.ID, r.Name)
 	case resume.PreviewReq:
@@ -121,7 +121,7 @@ func (m *Model) resumeCommand(arg string) tea.Cmd {
 				m.toast("Already in this session", 3*time.Second)
 				return nil
 			}
-			return m.switchTo(hits[0].ID, "Resumed")
+			return m.resumeSession(hits[0].ID, "Resumed")
 		}
 		o := m.resumeOptions(arg)
 		p := resume.New(list, o)
@@ -129,28 +129,14 @@ func (m *Model) resumeCommand(arg string) tea.Cmd {
 	})
 }
 
-// switchTo attaches to another session with the same role and swaps the
-// mirror; the previous session keeps running in sxhd.
-func (m *Model) switchTo(id, verb string) tea.Cmd {
-	link, ctx, role, old := m.o.Link, m.ctx, m.o.Role, m.sid()
-	return func() tea.Msg {
-		snap, err := link.Attach(ctx, id, role)
-		return later(func(m *Model) tea.Cmd {
-			if err != nil {
-				return m.failed("attach", err)
-			}
-			cmd := m.swapSession(snap)
-			if old != "" && old != id {
-				cmd = tea.Batch(cmd, func() tea.Msg { _ = link.Detach(ctx, old); return nil })
-			}
-			name := snap.Session.Name
-			if name == "" {
-				name = snap.Session.ID
-			}
-			m.toast(verb+" "+kit.Clean(name)+" · the previous session stays in sxhd", 5*time.Second)
-			return cmd
-		})
-	}
+// resumeSession opens another session through the hub's switchTo (the
+// current one is parked and detached, and keeps running in sxhd) and says
+// so once it is shown.
+func (m *Model) resumeSession(id, verb string) tea.Cmd {
+	return m.switchTo(id, func(m *Model) tea.Cmd {
+		m.toast(verb+" "+kit.Clean(sessionTitle(m.s))+" · the previous session stays in sxhd", 5*time.Second)
+		return nil
+	})
 }
 
 // renameSession renames a session (session.update {name}). The mirror's

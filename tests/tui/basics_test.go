@@ -229,7 +229,9 @@ func TestSlashCommandMenu(t *testing.T) {
 
 		// Typing filters the list (fuzzy): /model stays, /help goes.
 		term.Type("mo")
-		s = term.WaitFor(harness.All(slashModel, harness.Not(slashHelp)))
+		// Wait for the typed text too: "/m" alone already shows /model and
+		// hides /help, so a loaded machine could be caught before the "o".
+		s = term.WaitFor(harness.All(slashModel, harness.Not(slashHelp), promptGlyph+" /mo"))
 		if !s.Contains(promptGlyph + " /mo") {
 			t.Fatalf("composer should show the typed filter %q:\n%s", "/mo", s.Framed())
 		}

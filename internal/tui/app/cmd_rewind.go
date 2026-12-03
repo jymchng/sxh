@@ -280,7 +280,11 @@ func (m *Model) rewindFailed(c rewind.Checkpoint, mode string, err error) tea.Cm
 	var data struct {
 		Files []conflictFile `json:"files"`
 	}
-	_ = json.Unmarshal(re.Data, &data)
+	// RPCError.Data is the decoded JSON value: encode it again to read
+	// the conflict list.
+	if raw, err := json.Marshal(re.Data); err == nil {
+		_ = json.Unmarshal(raw, &data)
+	}
 	return m.rewindConflict(c, mode, data.Files)
 }
 

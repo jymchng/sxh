@@ -92,11 +92,18 @@ func (s *sdkSession) submit(input string) string {
 	s.t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), harness.DefaultTimeout())
 	defer cancel()
-	out, err := s.c.TurnSubmit(ctx, s.id, input, "")
-	if err != nil {
-		s.t.Fatalf("turn.submit %q: %v", input, err)
+	for {
+		out, err := s.c.TurnSubmit(ctx, s.id, input, "")
+		if err == nil {
+			return findString(out, "id")
+		}
+		// The previous turn's reply can be in the history a moment before
+		// the turn itself ends (seen under load): wait for it to finish.
+		if !strings.Contains(err.Error(), "is busy with turn") || ctx.Err() != nil {
+			s.t.Fatalf("turn.submit %q: %v", input, err)
+		}
+		time.Sleep(20 * time.Millisecond)
 	}
-	return findString(out, "id")
 }
 
 func (s *sdkSession) history() string { return history(s.t, s.c, s.id) }
