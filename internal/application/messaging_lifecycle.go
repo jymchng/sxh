@@ -149,12 +149,21 @@ func (m *AgentsModule) expireDue(ctx context.Context, sessionID string) {
 // endPending moves one pending message to a final undelivered state with
 // its event (compare-and-set: false when it was no longer pending).
 func (m *AgentsModule) endPending(ctx context.Context, msg *sqlite.SessionMessage, state, reason, typ string, extra map[string]any) bool {
-	var queued int
-	pl := map[string]any{"message_id": msg.ID, "from_session_id": msg.FromSessionID}
+	// The payload is serialised before the transaction runs: the count
+	// after this message leaves the queue is computed up front (a send
+	// racing with it may make it off by one; clients re-read counts).
+	queued, err := m.msgs.PendingCountTx(ctx, m.s.db.SQL(), msg.ToSessionID)
+	if err != nil {
+		return false
+	}
+	if queued > 0 {
+		queued--
+	}
+	pl := map[string]any{"message_id": msg.ID, "from_session_id": msg.FromSessionID, "queued_messages": queued}
 	for k, v := range extra {
 		pl[k] = v
 	}
-	_, err := m.s.events.Commit(ctx, msg.ToSessionID, func(tx *sqlTx) error {
+	_, err = m.s.events.Commit(ctx, msg.ToSessionID, func(tx *sqlTx) error {
 		ok, err := m.msgs.MarkEndedTx(ctx, tx, msg.ID, state, reason)
 		if err != nil {
 			return err
@@ -162,9 +171,7 @@ func (m *AgentsModule) endPending(ctx context.Context, msg *sqlite.SessionMessag
 		if !ok {
 			return errNoop
 		}
-		queued, err = m.msgs.PendingCountTx(ctx, tx, msg.ToSessionID)
-		pl["queued_messages"] = queued
-		return err
+		return nil
 	}, NewEvent(typ, pl))
 	if err != nil {
 		if !errors.Is(err, errNoop) {
