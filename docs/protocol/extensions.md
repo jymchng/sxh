@@ -21,6 +21,7 @@ Methods, events, tools and capability strings of the extensions area
 | `mcp_resources` | `mcp.resources`, `mcp.read_resource` |
 | `plugins` | `plugin.list`, `plugin.enable`, `plugin.disable`, `plugin.validate` |
 | `extensions_reload` | `extensions.reload` |
+| `plugin_monitors` | enabled plugins' `monitors/monitors.json` entries run as session monitors (component kind `monitor`; [extensions.md](../extensions.md#plugin-monitors)) |
 
 `extensions.preview` is listed in `runtime.capabilities.methods`.
 
@@ -337,7 +338,7 @@ trusted workspace.
   "scope": "user", "dir": "/home/u/.config/sxh/plugins/toolkit",
   "status": "enabled", "digest": "3f9a…(32 hex)", "enabled_digest": "3f9a…",
   "components": [{"kind": "command", "name": "toolkit:deploy", "path": "...", "detail": "..."}],
-  "counts": {"command": 1, "skill": 0, "agent": 0, "hook": 1, "mcp_server": 1, "output_style": 0, "theme": 0},
+  "counts": {"command": 1, "skill": 0, "agent": 0, "hook": 1, "mcp_server": 1, "output_style": 0, "theme": 0, "monitor": 0},
   "executables": ["file bin/deploy", "hook PreToolUse: /home/u/.config/sxh/plugins/toolkit/check.sh", "mcp server plugin_toolkit_db: ./db-mcp"],
   "hosts": [{"host": "api.example.com", "declared": true, "where": ["commands/deploy.md"]}],
   "undeclared_hosts": [],

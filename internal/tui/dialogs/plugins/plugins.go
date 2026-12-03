@@ -124,7 +124,7 @@ type (
 
 var kindNouns = []struct{ kind, noun string }{
 	{"command", "command"}, {"skill", "skill"}, {"agent", "agent"}, {"hook", "hook"},
-	{"mcp_server", "MCP server"}, {"output_style", "output style"}, {"theme", "theme"},
+	{"mcp_server", "MCP server"}, {"output_style", "output style"}, {"theme", "theme"}, {"monitor", "monitor"},
 }
 
 func kindNoun(kind string) string {

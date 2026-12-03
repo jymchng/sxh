@@ -209,6 +209,11 @@ func (m *Module) onTurnStart(ctx context.Context, t application.TurnStart) (appl
 	first := !m.started[t.SessionID]
 	m.started[t.SessionID] = true
 	m.mu.Unlock()
+	if first {
+		// Plugin monitors start with the session (BG-20), off the session
+		// actor (starting one commits records and spawns a process).
+		go m.armPluginMonitors(context.WithoutCancel(ctx), t.SessionID, snap, "")
+	}
 	if first && len(hooks.Select(snap.hooks, hooks.SessionStart, "")) > 0 {
 		// The current turn may not be stored yet (a fresh submit is
 		// inserted after the hooks ran), so look for any other turn.

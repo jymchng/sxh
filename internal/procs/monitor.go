@@ -37,6 +37,9 @@ type MonitorSpec struct {
 	// Config.MonitorDefaultDeadline; values above
 	// Config.MonitorMaxDeadline are clamped to it.
 	Deadline time.Duration
+	// Persistent monitors have no deadline: they run until their stream
+	// ends or they are stopped (plugin monitors, BG-20).
+	Persistent bool
 }
 
 // monitorRT is the runtime of one active monitor.
@@ -94,10 +97,13 @@ func (m *Manager) StartMonitor(ctx context.Context, spec MonitorSpec) (*Monitor,
 		return nil, fmt.Errorf("%w: %d monitors are active in this session", ErrLimit, n)
 	}
 
-	if spec.Deadline == 0 && m.cfg.MonitorDefaultDeadline > 0 {
+	switch {
+	case spec.Persistent:
+		spec.Deadline = 0
+	case spec.Deadline == 0 && m.cfg.MonitorDefaultDeadline > 0:
 		spec.Deadline = m.cfg.MonitorDefaultDeadline
 	}
-	if m.cfg.MonitorMaxDeadline > 0 && spec.Deadline > m.cfg.MonitorMaxDeadline {
+	if !spec.Persistent && m.cfg.MonitorMaxDeadline > 0 && spec.Deadline > m.cfg.MonitorMaxDeadline {
 		spec.Deadline = m.cfg.MonitorMaxDeadline
 	}
 

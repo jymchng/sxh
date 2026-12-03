@@ -264,13 +264,16 @@ type skillLoader struct {
 	snap      *snapshot
 }
 
-func (l *skillLoader) Load(_ context.Context, name, arguments string) (builtin.LoadedSkill, bool) {
+func (l *skillLoader) Load(ctx context.Context, name, arguments string) (builtin.LoadedSkill, bool) {
 	if l.snap == nil {
 		return builtin.LoadedSkill{}, false
 	}
 	sk, ok := l.snap.skill(name)
 	if !ok || sk.DisableModelInvocation {
 		return builtin.LoadedSkill{}, false
+	}
+	if l.sessionID != "" {
+		l.m.armPluginMonitors(ctx, l.sessionID, l.snap, sk.Name) // BG-20: on-skill-invoke
 	}
 	return builtin.LoadedSkill{Name: sk.Name, Prompt: extensions.SkillPrompt(sk, arguments), Dir: sk.Dir, Path: sk.Path}, true
 }

@@ -328,7 +328,8 @@ A plugin is a directory with a `plugin.json` manifest:
 ├── hooks/hooks.json
 ├── .mcp.json                   → MCP server plugin_toolkit_<name>
 ├── output-styles/terse.md      → output style toolkit:terse
-└── themes/night.json           → theme toolkit:night
+├── themes/night.json           → theme toolkit:night
+└── monitors/monitors.json      → background monitors toolkit:<name>
 ```
 
 ```json
@@ -347,20 +348,48 @@ A plugin is a directory with a `plugin.json` manifest:
 | `commands`, `skills`, `agents`, `outputStyles`, `themes` | Optional path or list of paths (relative, inside the plugin) replacing the default directories `commands/`, `skills/`, `agents/`, `output-styles/`, `themes/`. |
 | `hooks` | Optional path to a hooks file or an inline hooks object. Default `hooks/hooks.json`. |
 | `mcpServers` | Optional path to a server file or an inline server map. Default `.mcp.json`. |
+| `monitors` | Optional path to a monitors file or an inline array. Default `monitors/monitors.json`. |
 | `hosts` | Network hosts the plugin contacts. `plugin.validate` flags every other host it finds. |
 
 Locations: `~/.config/sxh/plugins/<name>/` (user) and
 `<workspace>/.sxh/plugins/<name>/` (project, trusted workspaces only). A
 manifest at `.claude-plugin/plugin.json` is accepted.
 
-`${SXH_PLUGIN_ROOT}` (or `${CLAUDE_PLUGIN_ROOT}`) in hook commands and MCP
-server definitions is replaced by the plugin directory. Paths that leave the
+`${SXH_PLUGIN_ROOT}` (or `${CLAUDE_PLUGIN_ROOT}`) in hook commands, monitor
+commands and MCP server definitions is replaced by the plugin directory. Paths that leave the
 plugin directory (absolute, `..`, symlinks to outside) are rejected.
 
 Components are namespaced with the plugin name: `/toolkit:deploy`, skill
 `toolkit:review`. MCP servers are named `plugin_<plugin>_<server>` because
 tool names cannot contain `:`; their tools are
 `mcp__plugin_toolkit_db__<tool>`.
+
+### Plugin monitors
+
+`monitors/monitors.json` (Claude Code's format) declares background watches
+the daemon starts for every session that uses the plugin:
+
+```json
+[
+  {"name": "errors", "command": "tail -F ${CLAUDE_PLUGIN_ROOT}/../app.log | grep --line-buffered ERROR",
+   "description": "app errors"},
+  {"name": "deploys", "command": "./scripts/watch-deploys.sh", "description": "deploy status",
+   "when": "on-skill-invoke:deploy"}
+]
+```
+
+| Key | Meaning |
+|---|---|
+| `name` | Required, unique in the plugin. A monitor is not started again while one with its name is active in the session. |
+| `command` | Required. Runs with the user's shell in the session's workspace, with `SXH_PLUGIN_ROOT`, `CLAUDE_PLUGIN_ROOT`, `SXH_PROJECT_DIR` and `CLAUDE_PROJECT_DIR` set. |
+| `description` | Required. Shown in the tasks dialog and in the agent's events. |
+| `when` | `always` (default): starts with the session's first turn in this daemon run and again on `extensions.reload` (`/reload-plugins`). `on-skill-invoke:<skill>`: starts the first time the plugin's skill is used (skill tool or `/plugin:skill`). |
+
+A plugin monitor is an ordinary monitor (`monitor.*` events, tasks dialog,
+`x` to stop, stdout lines delivered to the agent) without a deadline: it runs
+until its command exits or it is stopped. It needs no permission prompt;
+enabling the plugin after reviewing `plugin.validate` (which lists every
+monitor command under executables) is the consent.
 
 ### Enabling a plugin
 

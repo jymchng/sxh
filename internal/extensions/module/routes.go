@@ -14,7 +14,7 @@ import (
 // Capability strings advertised in runtime.capabilities.features.
 var Features = []string{
 	"custom_commands", "skills", "hooks", "mcp", "mcp_prompts",
-	"mcp_resources", "plugins", "extensions_reload",
+	"mcp_resources", "plugins", "extensions_reload", "plugin_monitors",
 }
 
 func init() {
