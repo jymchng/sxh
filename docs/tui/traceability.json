@@ -55,15 +55,15 @@
   },
   "AGENT-04": {
     "impl": "durable subagent.completed {status, error?, duration_ms, usage?, result_preview, run} in the parent; one per run; TUI (TUI-5): `● Agent \"<description>\" finished · <elapsed>` (failed, interrupted) with the result preview and tokens when reported",
-    "notes": "Daemon data for finished/failed notices done. Gaps: tool count per child not reported; 'waiting on its own background work' is not modelled (AGENT-11). TUI (TUI-5): rendering done; tool counts and the waiting state are daemon gaps.",
+    "notes": "Daemon data for finished/failed notices done. Gaps: tool count per child not reported; 'waiting on its own background work' is not modelled (AGENT-11). TUI (TUI-5): rendering done; tool counts and the waiting state are daemon gaps. | COMP-Q: a queued notice is not a queued user prompt in the TUI (COMP-28)",
     "status": "partial",
-    "tests": "internal/agents/subagents_l3_test.go:TestForegroundSubagentReturnsResult, internal/agents/subagents_l3_test.go:TestBackgroundSubagentNotifiesParent; internal/tui/hub: TestRowsTaskToolAndInbound; internal/tui/app: TestLiveTUI5Subagents, TestTUI5GoldenSubagents"
+    "tests": "internal/agents/subagents_l3_test.go:TestForegroundSubagentReturnsResult, internal/agents/subagents_l3_test.go:TestBackgroundSubagentNotifiesParent; internal/tui/hub: TestRowsTaskToolAndInbound; internal/tui/app: TestLiveTUI5Subagents, TestTUI5GoldenSubagents; internal/tui/app: TestQueuedNoticeIsNotAQueuedPrompt, TestQueuedNoticeBesideUserPrompt, TestQueuedNoticeSourceFromPayload, TestDeliveredNoticeIsNotAUserPrompt, TestLiveQueuedSubagentNoticeIsHidden, TestGoldenScreens/queued-notice"
   },
   "AGENT-05": {
     "impl": "<task_notification> turn input (source subagent) written by the daemon, child text neutralised; idle parent starts a turn, busy parent queues it (internal/messaging FrameNotification, application finishRun)",
-    "notes": "No notice for interrupted runs or runs a human started in the child (subagent.completed still written).",
+    "notes": "No notice for interrupted runs or runs a human started in the child (subagent.completed still written). | COMP-Q: a queued notice is not a queued user prompt in the TUI (COMP-28)",
     "status": "done",
-    "tests": "internal/agents/subagents_l3_test.go:TestBackgroundSubagentNotifiesParent, internal/messaging/messaging_test.go:TestFrameNotification, internal/messaging/messaging_test.go:TestFrameNeutralisesForgedFraming"
+    "tests": "internal/agents/subagents_l3_test.go:TestBackgroundSubagentNotifiesParent, internal/messaging/messaging_test.go:TestFrameNotification, internal/messaging/messaging_test.go:TestFrameNeutralisesForgedFraming; internal/tui/app: TestQueuedNoticeIsNotAQueuedPrompt, TestQueuedNoticeBesideUserPrompt, TestQueuedNoticeSourceFromPayload, TestDeliveredNoticeIsNotAUserPrompt, TestLiveQueuedSubagentNoticeIsHidden, TestGoldenScreens/queued-notice"
   },
   "AGENT-06": {
     "impl": "TUI (TUI-5): agent panel under the footer (hub/footer.go PanelView): `● main` plus one row per live child, type, (+N) descendants, activity, elapsed, tokens when real, `N queued`, at most 5 rows then `↓ N more`; a child waiting for approval or an answer says so",
@@ -235,9 +235,9 @@
   },
   "BG-05": {
     "impl": "procs exit trigger (internal/procs/manager.go) via EnqueueInput, source system, kind process_exit",
-    "notes": "A turn starts when the session is idle; during a turn the notice is queued as the next turn (not injected into the running turn's next tool round). The input says it is an automatic notice, not user text. Agent-started and notify_on_exit processes only; a stop by the agent or user starts no turn.",
+    "notes": "A turn starts when the session is idle; during a turn the notice is queued as the next turn (not injected into the running turn's next tool round). The input says it is an automatic notice, not user text. Agent-started and notify_on_exit processes only; a stop by the agent or user starts no turn. | COMP-Q: a queued notice is not a queued user prompt in the TUI (COMP-28)",
     "status": "done",
-    "tests": "internal/server: TestE1ProcessExitTriggerStartsATurn, TestE1ToolBackgroundPromotesARunningShellCall; internal/procs: TestExitTrigger"
+    "tests": "internal/server: TestE1ProcessExitTriggerStartsATurn, TestE1ToolBackgroundPromotesARunningShellCall; internal/procs: TestExitTrigger; internal/tui/app: TestQueuedNoticeIsNotAQueuedPrompt, TestQueuedNoticeBesideUserPrompt, TestQueuedNoticeSourceFromPayload, TestDeliveredNoticeIsNotAUserPrompt, TestLiveQueuedSubagentNoticeIsHidden, TestGoldenScreens/queued-notice"
   },
   "BG-06": {
     "impl": "tool.background (internal/server/routes_process.go) -> procs.Manager.Background (internal/procs/foreground.go); TUI (TUI-5): Ctrl+B (twice inside tmux, where it is the prefix) and Ctrl+X Ctrl+B call tool.background for the running execute_shell call (app/cmd_tasks.go)",
@@ -706,10 +706,10 @@
     "tests": "internal/tui/composer: TestViewScrollKeepsCaretVisible, TestViewWidthsBounded, TestViewCursorCoordinates; internal/tui/app: TestGoldenScreens (welcome, slash-menu, help), TestTUI5HubAttachKeepsDraft; E2E tests/tui: TestComposerMultilineAndPaste"
   },
   "COMP-05": {
-    "impl": "internal/tui (TUI-2)",
-    "notes": "prompt history persisted, includes session prompts, never loses the draft",
+    "impl": "internal/tui (TUI-2) | COMP-Q: internal/tui/composer/edges.go (UpEdge, DownEdge, OnFirstRow, OnLastRow), composer.go (caret at the end walking up, at the start walking down and on the restored draft)",
+    "notes": "prompt history persisted, includes session prompts, never loses the draft | COMP-Q: aligned with Claude Code 2.1.335 (composer-keys.md rows U1, U2, U8, D1, D2, D4). Differences kept: the draft is saved on the first Up even when blank; no `ctrl+r search history` hint after the second Up",
     "status": "done",
-    "tests": "TestHistoryBrowseNeverLosesDraft (property, 200 seeds), TestHistoryPersistAndBrowse, TestHistoryEditKeepsBrowsing, TestHistoryIncludesSessionPrompts"
+    "tests": "TestHistoryBrowseNeverLosesDraft (property, 200 seeds), TestHistoryPersistAndBrowse, TestHistoryEditKeepsBrowsing, TestHistoryIncludesSessionPrompts; internal/tui/composer: TestRowU1D1MenuOwnsArrows, TestRowU2D2CaretMovesInsideDraft, TestRowU2WrappedRows, TestRowU8HistoryUp, TestRowD4HistoryDownAndDraftRestore, TestEdgesNeedFreeArrows; tests/tui (pty): TestComposerHistoryWalkAndDraftRestore"
   },
   "COMP-06": {
     "impl": "internal/tui (TUI-2)",
@@ -724,10 +724,10 @@
     "tests": "TestStashToggleSwapAndPersist"
   },
   "COMP-08": {
-    "impl": "internal/tui (TUI-2)",
-    "notes": "clear and recover with Up",
+    "impl": "internal/tui (TUI-2) | COMP-Q: composer.ClearedDraftPending (the newest cleared draft comes back before the queue is touched)",
+    "notes": "clear and recover with Up | COMP-Q: row U3. sxh keeps ten cleared drafts in the history list; Claude Code holds one",
     "status": "done",
-    "tests": "TestClearThenUpRestores, TestCtrlCClearsAndUpRecovers"
+    "tests": "TestClearThenUpRestores, TestCtrlCClearsAndUpRecovers; internal/tui/composer: TestRowU3ClearedDraftFirst; internal/tui/app: TestQueueRowU3ClearedDraftBeforeQueue"
   },
   "COMP-09": {
     "impl": "internal/tui (TUI-2)",
@@ -832,16 +832,16 @@
     "tests": "TestVimRequiredCommands, TestVimOperatorsAndObjects, TestVimNormalNeverTypesAndPassesKeys, TestVimVisualHighlightAndLabel, TestVimCommandPersistsAndLabels, TestTUIConfigEditorMode"
   },
   "COMP-28": {
-    "impl": "internal/tui (TUI-2)",
-    "notes": "queued prompts drain after the active turn and on first connect",
+    "impl": "internal/tui (TUI-2) | COMP-Q: internal/tui/app/queue.go (queuePlaceholder, syncQueuePlaceholder) | state.Turn.Source/FromUser, Session.QueuedUserTurns; queue.go, view.go, cmd_steer.go, host.go use them",
+    "notes": "queued prompts drain after the active turn and on first connect | COMP-Q: the placeholder follows Claude Code's hint logic (composer-keys.md §4); Enter on an empty composer leaves the queue alone (row E2). Gap: the hint is always shown (Claude Code retires it after three uses) | COMP-Q (owner bug 2026-12-03, \"system messages are queued\"): inputs the daemon enqueues itself (Turn.source other than user) are no longer shown, counted, hinted at, taken back, removed or sent now; delivered ones never render as a user prompt (hub/rows.go fallback line) or enter the prompt history. Live test against sxhd: TestLiveQueuedSubagentNoticeIsHidden",
     "status": "done",
-    "tests": "TestQueueDrainsOnFirstConnect, TestTakeBackDaemonQueuedTurns"
+    "tests": "TestQueueDrainsOnFirstConnect, TestTakeBackDaemonQueuedTurns; internal/tui/app: TestQueueRowU4TakeAllAboveDraft, TestQueueRowE2EmptyEnter, TestQueueUpNotForObserversOrShellDrafts; tests/tui (pty): TestComposerQueueTakeAllBack; internal/tui/app: TestQueuedNoticeIsNotAQueuedPrompt, TestQueuedNoticeBesideUserPrompt, TestQueuedNoticeSourceFromPayload, TestDeliveredNoticeIsNotAUserPrompt, TestLiveQueuedSubagentNoticeIsHidden, TestGoldenScreens/queued-notice"
   },
   "COMP-29": {
-    "impl": "steering leftovers become one QUEUED turn (metadata steered_from, input_ids); turn.queue.remove returns its input | internal/tui (TUI-2)",
-    "notes": "Up takes back all queued prompts; /unqueue | daemon: Daemon side done. TUI side pending (TUI team).",
+    "impl": "steering leftovers become one QUEUED turn (metadata steered_from, input_ids); turn.queue.remove returns its input | internal/tui (TUI-2) | COMP-Q: internal/tui/app/queue.go (queueKeys, takeBack, unqueued): Up on the first row takes all queued prompts back above the draft, the caret keeps its place",
+    "notes": "Up takes back all queued prompts; /unqueue | daemon: Daemon side done. TUI side pending (TUI team). | COMP-Q: rows U2, U4; the composer need not be empty. A turn that already started (turn.queue.remove fails) leaves the draft again with a toast. Prompts queued by another client are taken back like the client's own (the queue is the session's); a `!` shell draft is never merged",
     "status": "done",
-    "tests": "TestTakeBackDaemonQueuedTurns, TestTakeBackLocalQueue, TestLiveQueueTakeBack; internal/history (L3, daemontest over the Unix socket): TestL3SteerDrainedAfterToolResults (late steer queued), TestL3SessionSnapshotWhileBusy (queued_turns, pending_steers)"
+    "tests": "TestTakeBackDaemonQueuedTurns, TestTakeBackLocalQueue, TestLiveQueueTakeBack; internal/history (L3, daemontest over the Unix socket): TestL3SteerDrainedAfterToolResults (late steer queued), TestL3SessionSnapshotWhileBusy (queued_turns, pending_steers); internal/tui/app: TestQueueRowU4TakeAllAboveDraft, TestQueueRowU4EmptyComposer, TestQueueRowU2CaretBeforeQueue, TestQueueRowU4LocalQueueAboveDraft, TestQueueTakeBackConflict, TestQueueRowV1VimK; tests/tui (pty): TestComposerQueueTakeAllBack"
   },
   "COMP-30": {
     "impl": "turn.steer; core AtToolRoundBoundary hook (internal/application/steer.go); pending_inputs (migration 0007); turn.steer_accepted, turn.steered | internal/tui (TUI-2)",
@@ -878,6 +878,18 @@
     "notes": "footer hints for busy, shell and search states; right-edge move while typing not checked",
     "status": "partial",
     "tests": "TestFooterWhileBusy, TestFlowSubmitStreamToolApprove"
+  },
+  "COMP-36": {
+    "impl": "internal/tui/app/queue.go (queueState.selectFlow, queueKeys, queueSelIndex, selectQueued), view.go liveArea (selected row); env SXH_KB_COHESION_FIXES",
+    "notes": "Off by default, as in Claude Code 2.1.335 (CLAUDE_CODE_KB_COHESION_FIXES). Read from the bundled code only, not observed live",
+    "status": "done",
+    "tests": "internal/tui/app: TestQueueSelectRowsU5U6U7, TestQueueSelectedRowColour, TestQueueSelectRowE1EnterEdits, TestQueueSelectRowE1LocalQueue, TestQueueSelectRowD3Down, TestQueueSelectRowX1Esc, TestQueueSelectRowX2Edits, TestQueueSelectRowX3QueueChanges, TestQueueSelectRowS1SendNow, TestQueueSelectHintWithEnterSends, TestQueueRowV1VimK; tests/tui (pty): TestComposerQueueSelectAndEdit"
+  },
+  "COMP-37": {
+    "impl": "internal/tui/app/queue.go (queueState.enterSends, queueKeys → sendNow → turn.steer); env SXH_QUEUE_ENTER_SENDS",
+    "notes": "Off by default (Claude Code: server flag tengu_jiggly_mochi, off in the binary; its run-time value is not known). Needs the turn_steer capability and a running turn; unit tests only",
+    "status": "done",
+    "tests": "internal/tui/app: TestQueueRowE2EmptyEnter, TestQueueSelectHintWithEnterSends"
   },
   "EXT-01": {
     "impl": "internal/hooks; internal/extensions/module/hooks.go",
@@ -1228,10 +1240,10 @@
     "tests": "internal/tui/app: TestTUI5StopAllAgents; internal/tui/keymap: TestChordPendingAndComplete"
   },
   "KEY-08": {
-    "impl": "TUI (TUI-5): footer focus (app/cmd_footer.go): ↓ from an empty composer focuses the pill, then the panel rows; ↑ back; ←/→ between pills; Enter opens; x stops; Esc returns; any other key goes back to the composer",
-    "notes": "Gap: `f` (foreground a running child) has no daemon operation (AGENT-07). Remaining: a daemon foreground method, then the key.",
+    "impl": "TUI (TUI-5): footer focus (app/cmd_footer.go): ↓ from an empty composer focuses the pill, then the panel rows; ↑ back; ←/→ between pills; Enter opens; x stops; Esc returns; any other key goes back to the composer | COMP-Q: footerIntercept takes Down on the last row outside history, with or without text (composer-keys.md row D5); vim NORMAL `j` reaches it too",
+    "notes": "Gap: `f` (foreground a running child) has no daemon operation (AGENT-07). Remaining: a daemon foreground method, then the key. | COMP-Q: `ctrl+n` on the last row does not reach the footer (Down and vim `j` do)",
     "status": "partial",
-    "tests": "internal/tui/app: TestTUI5FooterPillsAndFocus, TestTUI5AgentPanelSelectAndStop"
+    "tests": "internal/tui/app: TestTUI5FooterPillsAndFocus, TestTUI5AgentPanelSelectAndStop; internal/tui/app: TestFooterRowD5DownWithDraft, TestFooterRowD6NothingToFocus; tests/tui (pty): TestComposerDownToFooterPill"
   },
   "KEY-09": {
     "impl": "internal/tui/keymap/keymap.go (Context, Action `namespace:action` ids), defaults.go (contexts global, composer, autocomplete, historySearch, transcript, select, confirm, plan, tabs, tasks, agents, diff, question, hub, vimInsert/vimNormal/vimVisual with parents), resolve.go (innermost context first, then parents, then Global); config.go contextAliases (CC names Chat, Scroll, Confirmation, ModelPicker, EffortSlider, MessageSelector, Settings, Help, Task, Footer, Pane, DiffDialog, DiffPanel, AbovePromptSelect); feature contexts registered by dialogs/permissions_rules.go, hub/hub.go, app/cmd_footer.go",
@@ -1268,6 +1280,12 @@
     "notes": "? panel lists the live bindings",
     "status": "done",
     "tests": "shortcuts goldens; keymap hint tests"
+  },
+  "KEY-16": {
+    "impl": "internal/tui/composer/edges.go (vimEdge, vimEdgeKey), vim.go (vimHandle)",
+    "notes": "Rows V1 to V5",
+    "status": "done",
+    "tests": "internal/tui/composer: TestRowV1VimKAtTop, TestRowV2VimJAtBottom, TestRowV4V5VimArrows; internal/tui/app: TestQueueRowV1VimK"
   },
   "LAUNCH-01": {
     "impl": "internal/tui (TUI-2)",

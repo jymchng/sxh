@@ -186,6 +186,9 @@ func (m *Model) vimHandle(msg tea.KeyPressMsg) (Result, bool) {
 			return Result{}, false
 		}
 	}
+	if e := m.vimEdge(msg); e != "" && m.arrowsFree() {
+		return m.vimEdgeKey(e), true // k/j past the draft's edge act as Up/Down
+	}
 	return m.vimKey(k), true
 }
 

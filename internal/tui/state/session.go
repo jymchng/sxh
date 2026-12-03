@@ -177,6 +177,21 @@ func (s *Session) QueuedTurns() []*Turn {
 	return out
 }
 
+// QueuedUserTurns returns the daemon-queued turns the user submitted, by
+// queue position. Inputs the daemon enqueued itself (a subagent's
+// completion notice, monitor and process notices, wakeups, messages) wait
+// in the same queue but are not the user's queued prompts: they are never
+// listed, edited, removed or sent now from the composer.
+func (s *Session) QueuedUserTurns() []*Turn {
+	var out []*Turn
+	for _, t := range s.QueuedTurns() {
+		if t.FromUser() {
+			out = append(out, t)
+		}
+	}
+	return out
+}
+
 // Approval returns one approval.
 func (s *Session) Approval(id string) *Approval { return s.approvals[id] }
 

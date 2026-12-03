@@ -32,6 +32,7 @@ func (s *Session) mergeFetchedTurn(e Event) *Turn {
 func reduceTurnStarted(s *Session, e Event) Change {
 	var p struct {
 		TurnID string `json:"turn_id"`
+		Source string `json:"source"`
 	}
 	_ = e.Decode(&p)
 	if p.TurnID == "" {
@@ -41,6 +42,7 @@ func reduceTurnStarted(s *Session, e Event) Change {
 	if t == nil {
 		t = s.ensureTurn(p.TurnID, e.At())
 	}
+	t.noteSource(p.Source)
 	if !IsTerminalTurn(t.Status) {
 		t.Status = TurnRunning
 	}
@@ -161,6 +163,7 @@ func reduceTurnQueued(s *Session, e Event) Change {
 	var p struct {
 		TurnID   string `json:"turn_id"`
 		Position int    `json:"position"`
+		Source   string `json:"source"`
 	}
 	_ = e.Decode(&p)
 	if p.TurnID == "" {
@@ -170,6 +173,7 @@ func reduceTurnQueued(s *Session, e Event) Change {
 	if t == nil {
 		t = s.ensureTurn(p.TurnID, e.At())
 	}
+	t.noteSource(p.Source)
 	if !IsTerminalTurn(t.Status) && t.Status != TurnRunning {
 		t.Status = TurnQueued
 	}
