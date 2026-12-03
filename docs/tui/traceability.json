@@ -1799,9 +1799,9 @@
   },
   "PLAN-08": {
     "impl": "tool todo_write (internal/tools/builtin/todo.go), todo_list item, todo.updated, session.todos | internal/tui (TUI-3)",
-    "notes": "todo checklist under the spinner, Ctrl+T, /todos, todo_list items | daemon: Daemon side done: full-replace list, at most one in_progress, durable item and event, survives restart and is visible to every client. Gap: a child's completion updating its assigned item needs the subagent area (BE-E). TUI side pending (TUI team).",
+    "notes": "todo checklist under the spinner, Ctrl+T, /todos, todo_list items | daemon: Daemon side done: full-replace list, at most one in_progress, durable item and event, survives restart and is visible to every client. Gap: a child's completion updating its assigned item needs the subagent area (BE-E). TUI side pending (TUI team). A list whose items are all completed is cleared (todo.updated todos [], session.todos []), as Claude Code does; the TUI applies the same rule for older daemons and history.",
     "status": "done",
-    "tests": "TestTodoBlock, TestTodosSeedToggle, TestTodosGateClosed, TestLiveModesTodosQuestion; server TestTodoWriteValidationEventAndRestart | internal/tools/builtin: TestNormalizeTodos, TestTodoWriteTool; internal/server: TestTodoWriteValidationEventAndRestart"
+    "tests": "TestTodoBlock, TestTodosSeedToggle, TestTodosGateClosed, TestLiveModesTodosQuestion; server TestTodoWriteValidationEventAndRestart | internal/tools/builtin: TestNormalizeTodos, TestTodoWriteTool; internal/server: TestTodoWriteValidationEventAndRestart; internal/tui/app/tui3_test.go:TestTodosClearedWhenAllCompleted"
   },
   "REND-01": {
     "impl": "internal/tui (TUI-6): one bottom-anchored column; header scrolls away; panes replace the composer with the transcript above",
