@@ -2,7 +2,7 @@
 // the listing half of EXT-07): the session's skills with their source and
 // estimated context cost, and a second tab with every custom command,
 // user-invocable skill and MCP prompt under its one name. Usage is shown
-// only from what sxhd reported (skill.loaded events seen by this client);
+// only from what sxh-daemon reported (skill.loaded events seen by this client);
 // nothing is invented. Data: skills.list and commands.list
 // (docs/protocol/extensions.md).
 package skills
@@ -175,7 +175,7 @@ func uses(env dialogs.Env, name string) int {
 	return m[name]
 }
 
-// usage words a real count; no count means sxhd reported nothing, which
+// usage words a real count; no count means sxh-daemon reported nothing, which
 // is not the same as "never used", so nothing is said.
 func usage(n int) string {
 	if n <= 0 {

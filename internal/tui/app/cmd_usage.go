@@ -12,7 +12,7 @@ import (
 
 // /usage (hidden aliases /cost, /stats; SESS-13, CMD-14): session.usage
 // with sub-agent sessions rolled in, and daemon-wide totals
-// (runtime.usage) on a second tab when sxhd serves them.
+// (runtime.usage) on a second tab when sxh-daemon serves them.
 
 func init() {
 	commands.Register(&commands.Command{

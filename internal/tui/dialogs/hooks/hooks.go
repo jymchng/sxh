@@ -20,7 +20,7 @@ import (
 // ID is the dialog id.
 const ID = "hooks"
 
-// Hook is the protocol's HookInfo. Type is optional: sxhd's hooks are
+// Hook is the protocol's HookInfo. Type is optional: sxh-daemon's hooks are
 // commands, and the protocol sends no type today.
 type Hook struct {
 	Event     string `json:"event"`
@@ -75,7 +75,7 @@ func (h Hook) label() string {
 func (h Hook) where() string {
 	switch h.Scope {
 	case "user":
-		return "the sxhd configuration (hooks." + kit.Clean(h.Event) + ")"
+		return "the sxh-daemon configuration (hooks." + kit.Clean(h.Event) + ")"
 	case "project":
 		return ".sxh/settings.json in this workspace"
 	case "plugin":

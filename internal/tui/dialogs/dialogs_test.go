@@ -302,7 +302,7 @@ func TestPermissionClosesWhenDecidedElsewhere(t *testing.T) {
 
 func TestHelpAndShortcuts(t *testing.T) {
 	e := env(state.New())
-	h := NewHelp([]HelpCommand{{Name: "help", Description: "Show help"}, {Name: "model", Description: "Switch", Unavailable: "needs sxhd support (model_switch)"}})
+	h := NewHelp([]HelpCommand{{Name: "help", Description: "Show help"}, {Name: "model", Description: "Switch", Unavailable: "needs daemon support (model_switch)"}})
 	got := plain(h.View(e, 80, 30))
 	for _, want := range []string{"Help   General   Commands", "Shortcuts", "/ for commands", "←/→ to switch · Esc to close"} {
 		if !strings.Contains(got, want) {
@@ -311,7 +311,7 @@ func TestHelpAndShortcuts(t *testing.T) {
 	}
 	act(t, e, h, tea.KeyPressMsg{Code: tea.KeyRight})
 	got = plain(h.View(e, 80, 30))
-	if !strings.Contains(got, "/model") || !strings.Contains(got, "needs sxhd support (model_switch)") {
+	if !strings.Contains(got, "/model") || !strings.Contains(got, "needs daemon support (model_switch)") {
 		t.Fatalf("commands tab:\n%s", got)
 	}
 	if m, ok := act(t, e, h, key("esc")).(CloseMsg); !ok || m.ID != "help" || m.Toast != "" {

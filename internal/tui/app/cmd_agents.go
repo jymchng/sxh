@@ -55,7 +55,7 @@ func init() {
 		Name: "subtask", ArgHint: "<task>", Description: "Start a background subagent with a task",
 		Planned: true,
 		// BE-E2 starts subagents only from the task tool.
-		Requires: "needs an sxhd method to start subagents",
+		Requires: "needs an sxh-daemon method to start subagents",
 	})
 	RegisterMsgHandler(func(msg tea.Msg) MsgHandler {
 		switch msg.(type) {

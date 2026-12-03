@@ -271,7 +271,7 @@ func TestMentionsRowsAndAccept(t *testing.T) {
 func TestMentionNoteAndPaging(t *testing.T) {
 	m := newTest(t)
 	typeText(m, "@")
-	m.SetMentions(MentionResults{Query: "", Items: []Mention{{Kind: MentionNote, Label: "@ file search needs sxhd support (workspace_files)"}}})
+	m.SetMentions(MentionResults{Query: "", Items: []Mention{{Kind: MentionNote, Label: "@ file search needs daemon support (workspace_files)"}}})
 	if !m.Do(ActionMenuAccept).Handled || m.Value() != "@" {
 		t.Fatalf("note row inserted text: %q", m.Value())
 	}

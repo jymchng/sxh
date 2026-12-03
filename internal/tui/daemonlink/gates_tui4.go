@@ -36,10 +36,10 @@ const (
 func init() {
 	RegisterGate(GateModelSwitch, []string{"model.list"}, "models", "model_list")
 	RegisterGate(GateEffort, nil, "model_effort", "effort_levels")
-	// sxhd's `effort` feature covers turn.submit{effort} too
+	// sxh-daemon's `effort` feature covers turn.submit{effort} too
 	// (docs/protocol/models.md), so ultrathink opens on it.
 	RegisterGate(GateTurnEffort, nil, "submit_effort", "effort")
-	// sxhd advertises live tool.output events as `tool_output_stream`.
+	// sxh-daemon advertises live tool.output events as `tool_output_stream`.
 	RegisterGate(GateToolOutput, nil, "tool_output_stream")
 	RegisterGate(GateUsage, []string{"session.usage"}, "usage_cost", "cost")
 	RegisterGate(GateCompaction, []string{"session.compact"}, "compact")

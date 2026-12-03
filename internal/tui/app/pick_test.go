@@ -62,7 +62,7 @@ func newPickDriver(t *testing.T) (*pickDriver, *daemonlink.FakeLink) {
 	return d, l
 }
 
-// LAUNCH-02: `sxh-tui -r` without an id shows the picker before attach.
+// LAUNCH-02: `sxh -r` without an id shows the picker before attach.
 func TestStandalonePickerChooses(t *testing.T) {
 	d, l := newPickDriver(t)
 	screen := strings.Join(d.pm.Render(), "\n")

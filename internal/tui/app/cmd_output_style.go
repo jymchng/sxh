@@ -14,7 +14,7 @@ import (
 
 // /output-style [style] (CMD-34). Data: output_style.list (BE-D1,
 // docs/protocol/workspace.md); switching: session.configure
-// {output_style}, which sxhd validates and applies from the next model
+// {output_style}, which sxh-daemon validates and applies from the next model
 // call. `default` clears the style.
 
 func init() {

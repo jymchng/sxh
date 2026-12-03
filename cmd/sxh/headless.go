@@ -18,7 +18,7 @@ import (
 	"github.com/sxh-io/sxh/internal/tui/term"
 )
 
-// headless runs `sxh-tui -p "<prompt>"` (D15): submit, wait for the turn,
+// headless runs `sxh -p "<prompt>"` (D15): submit, wait for the turn,
 // print the reply, exit with 0 ok / 1 error / 5 not found / 10 turn failed
 // / 11 approval needed / 130 interrupted. Approvals are left pending in
 // the daemon so another client can decide them.
@@ -30,16 +30,16 @@ func headless(ctx context.Context, link daemonlink.Link, caps daemonlink.Capabil
 	}
 	prompt = strings.TrimSpace(prompt)
 	if prompt == "" {
-		fmt.Fprintln(os.Stderr, "sxh-tui: -p needs a prompt (argument or stdin)")
+		fmt.Fprintln(os.Stderr, "sxh: -p needs a prompt (argument or stdin)")
 		return exitError
 	}
 	if o.outputFormat != "text" {
 		// TODO(TUI): json and stream-json output formats (D15).
-		fmt.Fprintf(os.Stderr, "sxh-tui: --output-format %s is not supported yet (text only)\n", o.outputFormat)
+		fmt.Fprintf(os.Stderr, "sxh: --output-format %s is not supported yet (text only)\n", o.outputFormat)
 		return exitError
 	}
 	if o.resume.set && o.resume.val == "" {
-		fmt.Fprintln(os.Stderr, "sxh-tui: -p with --resume needs a session id")
+		fmt.Fprintln(os.Stderr, "sxh: -p with --resume needs a session id")
 		return exitError
 	}
 	sel := selection{cont: o.cont, resume: o.resume.set, id: o.resume.val, name: o.name, workspace: workspace,
@@ -50,7 +50,7 @@ func headless(ctx context.Context, link daemonlink.Link, caps daemonlink.Capabil
 		return exitError
 	}
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "sxh-tui:", err)
+		fmt.Fprintln(os.Stderr, "sxh:", err)
 		return code
 	}
 	if code := applySessionFlags(ctx, link, caps, sid, o); code != 0 {
@@ -73,7 +73,7 @@ type headlessRun struct {
 func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Signal) int {
 	snap, err := r.link.Attach(ctx, r.sid, daemonlink.RoleController)
 	if err != nil {
-		fmt.Fprintln(r.errw, "sxh-tui: attach:", err)
+		fmt.Fprintln(r.errw, "sxh: attach:", err)
 		return exitError
 	}
 	defer r.link.Detach(context.Background(), r.sid)
@@ -92,14 +92,14 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 	}()
 	turn, err := r.link.Submit(ctx, r.sid, prompt, daemonlink.SubmitOptions{IdempotencyKey: newKey()})
 	if err != nil {
-		fmt.Fprintln(r.errw, "sxh-tui: submit:", err)
+		fmt.Fprintln(r.errw, "sxh: submit:", err)
 		return exitError
 	}
 	for {
 		select {
 		case <-sigs:
 			_ = r.link.Cancel(context.Background(), r.sid, turn.ID)
-			fmt.Fprintln(r.errw, "sxh-tui: interrupted")
+			fmt.Fprintln(r.errw, "sxh: interrupted")
 			return exitInterrupted
 		case m := <-msgs:
 			ev, ok := m.(daemonlink.EventsMsg)
@@ -118,7 +118,7 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 					_, name, args := call.ToolCall()
 					subject = linear.ToolTitle(name, args)
 				}
-				fmt.Fprintf(r.errw, "sxh-tui: approval needed: %s\napprove it with: sxh-tui --resume %s\n", term.Sanitize(subject, term.Inline), r.sid)
+				fmt.Fprintf(r.errw, "sxh: approval needed: %s\napprove it with: sxh --resume %s\n", term.Sanitize(subject, term.Inline), r.sid)
 				return exitNeedsApprov
 			}
 			t := s.Turn(turn.ID)
@@ -131,7 +131,7 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 				return exitOK
 			case state.TurnFailed:
 				if t.Error != "" {
-					fmt.Fprintln(r.errw, "sxh-tui: turn failed:", term.Sanitize(t.Error, term.Inline))
+					fmt.Fprintln(r.errw, "sxh: turn failed:", term.Sanitize(t.Error, term.Inline))
 				}
 				return exitTurnFailed
 			default:

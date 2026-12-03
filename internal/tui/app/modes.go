@@ -23,7 +23,7 @@ const (
 // nextMode is the Shift+Tab cycle (PERM-08, KEY-02): default → accept
 // edits → plan → bypass → default. Bypass is always in the cycle (owner
 // decision 2026-12-03, D5; Claude Code offers it only after a launch
-// flag); sxhd still decides, and a refusal moves on to default.
+// flag); sxh-daemon still decides, and a refusal moves on to default.
 // dontAsk (set by config, not by the cycle) leaves to default.
 func nextMode(cur string) string {
 	switch cur {
@@ -83,9 +83,9 @@ func (m *Model) requestMode(target string, cycle bool) tea.Cmd {
 func modeError(target string, err error) string {
 	switch {
 	case daemonlink.IsCode(err, daemonlink.CodeDenied) && target == ModeBypass:
-		return "sxhd does not allow bypass permissions for this client"
+		return "sxh-daemon does not allow bypass permissions for this client"
 	case daemonlink.IsCode(err, codeInvalidParams):
-		return "sxhd does not support the " + target + " mode: " + err.Error()
+		return "sxh-daemon does not support the " + target + " mode: " + err.Error()
 	}
 	return "mode change failed: " + err.Error()
 }

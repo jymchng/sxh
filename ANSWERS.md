@@ -45,7 +45,7 @@ it in `/root/typescript_projects/larpable`; record answers in ANSWERS.md.
   /root/golang_projects/sxh-test/sxh daemon stop
   cd /root/typescript_projects/larpable
   export CMD_API_KEY="Bearer <your key>"
-  /root/golang_projects/sxh-test/bin/sxh-tui --config /root/golang_projects/sxh-test/config.json --workspace "$PWD"
+  /root/golang_projects/sxh-test/bin/sxh --config /root/golang_projects/sxh-test/config.json --workspace "$PWD"
   ```
 - **Cautions about larpable.**
   - It has uncommitted changes in `docs/evidence/ports/`; commit first or use a branch.

@@ -1,6 +1,6 @@
 // Command demotui is a tiny bubbletea v2 program the harness tests itself
-// against, so the harness is verified independently of sxh-tui. It uses
-// the terminal the way sxh-tui does: alternate screen, kitty keyboard,
+// against, so the harness is verified independently of sxh. It uses
+// the terminal the way sxh does: alternate screen, kitty keyboard,
 // bracketed paste, mouse reporting, a window title, resize handling,
 // streamed output and a double Ctrl+C exit.
 //

@@ -109,7 +109,7 @@ func TestAltPOpensModelPicker(t *testing.T) {
 func TestModelCommandGateClosedIsListedDimmed(t *testing.T) {
 	g := newTUI4Fixture(t, nil)
 	g.command("/model")
-	if g.topID() != "" || !strings.Contains(g.toastText(), "needs sxhd model_switch support") {
+	if g.topID() != "" || !strings.Contains(g.toastText(), "needs daemon model_switch support") {
 		t.Fatalf("toast %q", g.toastText())
 	}
 }
@@ -217,7 +217,7 @@ func TestUltrathinkMapsToXHighEffort(t *testing.T) {
 		{"model without xhigh", ultrathinkFixture(t, "anthropic", "claude-opus-5-5", "high")},
 		// The model takes no effort at all.
 		{"model without effort", ultrathinkFixture(t, "fake", "fake", "")},
-		// sxhd does not take a per-turn effort.
+		// sxh-daemon does not take a per-turn effort.
 		{"gate off", ultrathinkFixture(t, "gateway", "gpt-6-luna", "", "model_switch")},
 	} {
 		c.f.typeText("ultrathink")

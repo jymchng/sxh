@@ -13,7 +13,7 @@ func TestObserverCannotSubmit(t *testing.T) {
 	harness.Require(t)
 	if !tuiHasFlag(t, "role") {
 		todo(t, "TUI --role flag",
-			"sxh-tui always attaches as approver (cmd/sxh-tui/main.go); the observer UI "+
+			"sxh always attaches as approver (cmd/sxh/tui.go); the observer UI "+
 				"(disabled composer, read-only warning row, inert permission pane) exists in "+
 				"internal/tui but cannot be selected from the command line. Needs `--role observer`.")
 	}

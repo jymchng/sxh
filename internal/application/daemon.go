@@ -264,6 +264,10 @@ func buildProviders(cfg *config.Config) (*providers.Registry, error) {
 				Name: name, BaseURL: pc.BaseURL, APIKey: envOr(pc.APIKeyEnv), Model: pc.Model,
 				Timeout: pc.Timeout.D(), Header: hdr,
 			}))
+		case config.ProviderTypeUnconfigured:
+			// First run without a provider: the daemon serves clients, and
+			// every model call fails with the explanation.
+			reg.Register(providers.NewUnconfigured(name, config.UnconfiguredMessage()))
 		default:
 			return nil, fmt.Errorf("providers: unknown type %q for %s", pc.Type, name)
 		}

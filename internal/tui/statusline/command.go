@@ -168,7 +168,7 @@ type InputEffort struct {
 	Level string `json:"level"`
 }
 
-// InputWorkspace holds the session's directory and the directory sxh-tui
+// InputWorkspace holds the session's directory and the directory sxh
 // was started for.
 type InputWorkspace struct {
 	CurrentDir string `json:"current_dir,omitempty"`

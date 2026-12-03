@@ -37,6 +37,41 @@
   file, database and lock, HTTP token, shell snapshots, process
   records), in any permission mode.
 
+## Unreleased — one binary, installer, first run (REL-1)
+
+### Changed (breaking)
+- `sxh-tui` is now `sxh`: the terminal UI is the default action. The
+  former `sxh` CLI commands are its subcommands (`sxh daemon …`,
+  `sxh session …`, `sxh turn …`, `sxh events …`, `sxh worker …`,
+  `sxh permission …`, `sxh config validate`, `sxh version`); only the
+  first argument selects one (`sxh -- session` sends a prompt).
+- `sxhd` is now `sxh-daemon`. Its autostart log is
+  `<data_dir>/sxh-daemon.log`. `SXH_*` variables and the data directory
+  are unchanged.
+- The deterministic `fake` provider is no longer built into the
+  binaries' configuration. It exists only when the configuration names
+  it; `config.Default()`/`config.Load` (in-process test daemons) keep it.
+  The rule "the fake provider must remain configured" is gone.
+
+### Added
+- `install.sh`: `curl -fsSL …/install.sh | sh` installs `sxh` and
+  `sxh-daemon` into `~/.local/bin` after verifying the archive's SHA-256
+  (`SXH_VERSION`, `SXH_INSTALL_DIR`, `SXH_DOWNLOAD_BASE`). Releases
+  publish `checksums.txt` and `install.sh` next to the archives.
+- Configuration discovery: `sxh-daemon`, the subcommands and the UI read
+  `-config`, else `$SXH_CONFIG`, else `~/.config/sxh/config.json`.
+- Provider detection when none is configured: `ANTHROPIC_API_KEY`, then
+  `OPENAI_API_KEY`. With neither, the daemon runs with the
+  `unconfigured` placeholder provider: `turn.submit` is refused with an
+  explanation and the UI shows a first-run notice.
+
+### Fixed
+- `SXH_CONFIG=… sxh daemon start` started the daemon on built-in
+  defaults and then waited forever for the configured socket. It now
+  passes the resolved `-config` and `-socket`, detaches the daemon, and
+  fails with the log path when the daemon exits or is not healthy in
+  10 s.
+
 ## Unreleased — security: HTTP/WebSocket transport (SEC-1)
 
 ### Security

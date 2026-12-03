@@ -140,7 +140,7 @@ func TestWorktreeFlagAndSession(t *testing.T) {
 	if len(f.CallsTo("session.create")) != 0 {
 		t.Fatal("a plain session was created too")
 	}
-	// No name: sxhd names the worktree; -n names the session.
+	// No name: sxh-daemon names the worktree; -n names the session.
 	g := fakeWithSessions()
 	g.Respond("session.create_worktree", map[string]any{"id": "ses-wt2"})
 	if _, _, err := selectSession(ctx, g, selection{worktree: true, name: "auth work", workspace: "/w/calc", gate: open}, nil, &bytes.Buffer{}); err != nil {
