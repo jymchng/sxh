@@ -31,7 +31,6 @@ func (h *harness) sendRaw(params map[string]any) (map[string]any, error) {
 	return out, err
 }
 
-
 // MSG-09, MSG-10: handles (configured or slugged titles), resolution by
 // exact handle and unique prefix, ambiguity listing every candidate, and
 // session.peers carrying handle, workspace, siblings and scope "all".
