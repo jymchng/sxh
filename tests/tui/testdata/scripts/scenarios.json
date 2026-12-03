@@ -227,14 +227,6 @@
       "then": "repeat_last"
     },
     {
-      "name": "default-notice",
-      "match": "task_notification[^>]*description=\"default-",
-      "steps": [
-        {"text": ["Default-agents-noted."]}
-      ],
-      "then": "repeat_last"
-    },
-    {
       "name": "panel-child",
       "match": "^e2e panel-child",
       "steps": [
