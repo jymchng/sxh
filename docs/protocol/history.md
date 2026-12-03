@@ -203,7 +203,7 @@ Result:
  "forced": false, "dry_run": false}
 ```
 
-Durable `session.rewound` (same fields, plus `by`).
+Durable `session.rewound` (same fields, plus `by`; `reason: "cancelled_before_output"` when the daemon dropped a turn cancelled before any output, see [turns.md](turns.md#cancel-before-output)).
 
 ### `session.unrewind`
 

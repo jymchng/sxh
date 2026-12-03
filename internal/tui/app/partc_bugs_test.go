@@ -300,6 +300,19 @@ func TestInterruptBeforeOutputRestoresPrompt(t *testing.T) {
 	if got := f.m.comp.Value(); got != "explain calc.py" {
 		t.Fatalf("draft after the cancel = %q", got)
 	}
+	// The daemon drops the prompt (session.rewound, reason
+	// cancelled_before_output): it leaves the transcript, as in CC.
+	if !strings.Contains(f.screen(), "explain calc.py\n") && !strings.Contains(f.screen(), "❯ explain calc.py") {
+		t.Fatalf("prompt not shown before the drop:\n%s", f.screen())
+	}
+	f.emit(f.ev("session.rewound", map[string]any{"rewind_id": "rwd-1", "to_turn_id": "turn-1", "position": "before",
+		"mode": "conversation", "boundary_seq": 0, "items_hidden": 1, "by": "sxh-daemon", "reason": "cancelled_before_output"}))
+	if f.m.s.Item("it-1") != nil || len(f.m.s.Items()) != 0 {
+		t.Fatalf("the dropped prompt is still in the mirror: %d items", len(f.m.s.Items()))
+	}
+	if n := strings.Count(f.screen(), "explain calc.py"); n != 1 { // the composer only
+		t.Fatalf("prompt shown %d times after the drop:\n%s", n, f.screen())
+	}
 
 	f = newFixture(t, daemonlink.RoleApprover)
 	runningTurn(f) // has a tool call and a result

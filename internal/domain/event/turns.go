@@ -30,7 +30,7 @@ const (
 	SessionForked = "session.forked"
 	// SessionRewound reports a rewind. Payload: {session_id, rewind_id,
 	// to_turn_id, position, mode, boundary_seq, items_hidden,
-	// files: [{path, action, reason?}], not_restorable, by}.
+	// files: [{path, action, reason?}], not_restorable, by, reason?} (reason "cancelled_before_output": a user turn cancelled before any output, see application/cancel_drop.go).
 	SessionRewound = "session.rewound"
 	// SessionUnrewound reports that a rewind's hidden items are visible
 	// again. Payload: {session_id, rewind_id, items_restored, by}.

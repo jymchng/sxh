@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"log/slog"
+	"sync"
 	"time"
 
 	"github.com/sxh-io/sxh/internal/domain"
@@ -26,6 +27,8 @@ type EventService struct {
 	dispatcher *dispatcher.Dispatcher
 	logger     *slog.Logger
 	listeners  listenerSet
+	// spoke: turns that streamed text or thinking (cancel_drop.go).
+	spoke sync.Map
 }
 
 // NewEventService wires the event service.
@@ -150,6 +153,7 @@ func (e *EventService) Checkpoint(ctx context.Context, sessionID, turnID, stage 
 // Ephemeral publishes a transient progress signal on the live bus. It is
 // droppable by design and never touches the database.
 func (e *EventService) Ephemeral(_ context.Context, sessionID, typ string, payload map[string]any) {
+	e.noteOutput(typ, payload)
 	// Ephemeral envelopes carry no durable sequence (Sequence 0).
 	e.bus.Publish(sessionID, subscription.Ephemeral, envelopeOf(typ, sessionID, payload))
 }

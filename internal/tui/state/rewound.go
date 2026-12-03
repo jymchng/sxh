@@ -1,0 +1,45 @@
+package state
+
+// session.rewound hides the conversation items after boundary_seq
+// (docs/protocol/history.md): the mirror drops them so the transcript
+// matches what conversation.get returns. A code-only rewind hides
+// nothing. The daemon also sends it when it drops a user turn cancelled
+// before any output (reason "cancelled_before_output",
+// docs/protocol/turns.md).
+
+func init() { Register("session.rewound", reduceRewound) }
+
+func reduceRewound(s *Session, e Event) Change {
+	var p struct {
+		Mode        string `json:"mode"`
+		BoundarySeq int64  `json:"boundary_seq"`
+	}
+	if e.Decode(&p) != nil || p.Mode == "code" {
+		return Change{}
+	}
+	kept := s.items[:0]
+	removed := false
+	for _, it := range s.items {
+		if it.Seq > p.BoundarySeq {
+			removed = true
+			delete(s.itemIndex, it.ID)
+			if cid, _, _ := it.ToolCall(); it.Type == ItemToolCall && cid != "" {
+				delete(s.calls, cid)
+			}
+			if cid, _, _ := it.ToolResult(); it.Type == ItemToolResult && cid != "" {
+				delete(s.results, cid)
+			}
+			continue
+		}
+		kept = append(kept, it)
+	}
+	for i := len(kept); i < len(s.items); i++ {
+		s.items[i] = nil
+	}
+	s.items = kept
+	if !removed {
+		return Change{}
+	}
+	s.nextRev()
+	return Change{Session: true, Turns: true}
+}

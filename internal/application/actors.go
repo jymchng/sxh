@@ -348,7 +348,11 @@ func (a *sessionActor) finish(ctx context.Context, m msgFinishTurn) error {
 	if err != nil {
 		return err
 	}
+	drop := a.planCancelledDrop(ctx, tr, m.Status)
 	evs := []Event{turnFinishedEvent(tr)}
+	if drop != nil {
+		evs = append(evs, drop.event(sess.ID, tr.ID))
+	}
 	sessChanged := false
 	if sess.CurrentTurnID == tr.ID {
 		sess.CurrentTurnID = ""
@@ -363,6 +367,11 @@ func (a *sessionActor) finish(ctx context.Context, m msgFinishTurn) error {
 	if _, err = a.svc.events.Commit(ctx, sess.ID, func(tx *sqlTx) error {
 		if err := a.svc.repos.Turns.UpdateTx(ctx, tx, tr); err != nil {
 			return err
+		}
+		if drop != nil {
+			if err := drop.applyTx(ctx, tx, sess.ID); err != nil {
+				return err
+			}
 		}
 		if sessChanged {
 			return a.svc.repos.Sessions.UpdateTx(ctx, tx, sess)

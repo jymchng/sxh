@@ -15,6 +15,7 @@ Capability strings (`runtime.capabilities.features`):
 | `usage_estimates` | ephemeral `usage.estimated` while a response streams |
 | `provider_retry_events` | ephemeral `provider.retrying` before each retry of a model call |
 | `queue_mid_turn` | queued user prompts are delivered to the running turn at its next tool-round boundary (`turn.queued_delivered`); `turn.submit {delivery}` |
+| `cancel_drops_prompt` | a user turn cancelled before any output is dropped from the conversation: `session.rewound {reason: "cancelled_before_output"}` follows `turn.cancelled` ("Cancel before output") |
 
 The turn queue itself (`turn.submit {queue:true}`, `turn.queue.list`,
 `turn.queue.remove`, `turn.queued`) is core (feature `turn_queue`, see
@@ -262,3 +263,30 @@ concurrent (`session.side_query`): they run on their own goroutine
 (at most 4 per connection; further ones wait for a slot) and answer when
 done, so a slow model call never stalls approvals or other requests on
 the same connection.
+
+## Cancel before output
+
+Feature `cancel_drops_prompt` (Claude Code parity: a prompt interrupted
+before the model answered leaves no trace). When a turn with source
+`user` is cancelled and its visible conversation items are only its
+`user_message` (and `context` or `system` items added with it), and
+nothing newer follows them, the daemon hides those items in the same
+transaction as the CANCELLED transition and commits, right after
+`turn.cancelled`:
+
+```
+session.rewound {session_id, rewind_id, to_turn_id, position: "before",
+  mode: "conversation", boundary_seq, items_hidden, files: [],
+  not_restorable: [], forced: false, by: "sxh-daemon",
+  reason: "cancelled_before_output"}
+```
+
+The next model request does not see the prompt; `conversation.get`
+leaves it out (as any rewound item); `session.unrewind {rewind_id}`
+brings it back while nothing newer was added (else `history_diverged`). Clients remove items with `seq > boundary_seq` from
+their view on any `session.rewound` whose mode is not `code`, and put
+the cancelled prompt back in an empty composer. A turn with any
+model output (text, reasoning, tool calls, plans, questions) or later
+input (steering, messages) keeps every item. The turn record itself
+stays (status CANCELLED).
+
