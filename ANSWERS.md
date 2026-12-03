@@ -3,6 +3,37 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-03 13:45
+
+**Asked:** Is resumption of agents available in sxh?
+
+**Answer:** Yes, in all the ways Claude Code has it.
+
+- **An agent messages a finished child.** The `send_message` tool resumes a completed, failed or interrupted child with its history and tools. The call shows `⎿ Resumed @<handle>`, and the child's answer arrives as a notification.
+- **The user types in a child's view.** The input is user input to the child and resumes it if it had finished. A reply from the hub's peek does the same.
+- **After a daemon restart.** A child whose work was cut off shows `interrupted` with a resume action. It is never silently marked done.
+- **Whole sessions.** `sxh --resume [id]` (no id opens a picker), `sxh -c`/`--continue` (latest session in the workspace), and `/resume` in the TUI.
+
+Limits:
+- A child the user stopped refuses messages from agents until the user sends it something (as in Claude Code).
+- `/msg` queues for an idle child without waking it, unless a wake is requested. The agent's `send_message` tool does wake it.
+
+## 2026-12-03 13:40
+
+**Asked:** Does the new build fix the iteration-limit issue?
+
+**Answer:** Yes. The build has no default limit for the tool loop or for `/goal` continuations. Both can be configured (`max_turn_iterations`, `SXH_MAX_TURN_ITERATIONS`, `goals.max_iterations`), and 0 means no limit. The sxh-test config sets neither. The running daemon must be restarted (`/root/golang_projects/sxh-test/sxh daemon stop`) because the old one still has the 25 limit.
+
+## 2026-12-03 13:30
+
+**Asked:** How long until the new fixes are in? Can you compile sxh now, and also compile sxh-test?
+
+**Answer:** Built at once into `/root/golang_projects/sxh-test/bin/` (`sxh`, `sxh-daemon`, version `0.1.0-preview-8c651e0`): main plus the TUI-5 merge (child view without the "esc to return" line, the agent panel, the hub rows, agent handles such as `@inspect-long-file`). Restart with `/root/golang_projects/sxh-test/sxh daemon stop`, then run `/root/golang_projects/sxh-test/tui` from the project. Not in that build yet:
+- queued messages at tool boundaries (the QUEUE-MT agent is studying Claude Code and implementing it);
+- collapsed tool groups ("Ran 6 shell commands"), which a new agent is researching (`docs/cc-parity/research/tool-groups.md`) and implementing.
+
+All agents that died on API errors were resumed.
+
 ## 2026-12-03 13:20
 
 **Asked:** What is "merge the child-view fix and the hub rows" about?
