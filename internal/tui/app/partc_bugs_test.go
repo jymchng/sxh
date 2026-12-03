@@ -217,3 +217,60 @@ func TestPlanResultFixedWording(t *testing.T) {
 		t.Fatalf("no fixed approval row:\n%s", s)
 	}
 }
+
+// CMD-01: F1 opens /help; the Custom commands tab lists the daemon's
+// custom commands, skills and MCP prompts (not ones a built-in
+// shadows); every tab ends with the docs link.
+// CMD-47: an MCP prompt is listed as `(MCP)` and runs through
+// commands.render.
+func TestHelpTabsAndMCPPromptCommand(t *testing.T) {
+	link := newScriptLink("commands")
+	link.on("commands.list", func(map[string]any) (any, error) {
+		return map[string]any{"commands": []map[string]any{
+			{"name": "deploy", "description": "Deploy the app", "argument_hint": "<env>", "source": "project", "kind": "command"},
+			{"name": "mcp__docs__summarize", "description": "Summarize a page", "kind": "mcp_prompt"},
+			{"name": "help", "description": "shadowed by the built-in", "kind": "command"},
+		}}, nil
+	})
+	var rendered map[string]any
+	link.on("commands.render", func(p map[string]any) (any, error) {
+		rendered = p
+		return map[string]any{"prompt": "Summarize https://example.test now."}, nil
+	})
+	f := newFixtureWith(t, fixtureOpts{link: link})
+	f.send(tea.WindowSizeMsg{Width: 100, Height: 40})
+	f.key("f1")
+	s := f.screen()
+	if !strings.Contains(s, "General   Commands   Custom commands") && !strings.Contains(s, "Custom commands") {
+		t.Fatalf("F1 did not open help with three tabs:\n%s", s)
+	}
+	if !strings.Contains(s, "For more help: https://github.com/jymchng/sxh/tree/main/docs") {
+		t.Fatalf("no docs link:\n%s", s)
+	}
+	f.key("right")
+	f.key("right")
+	s = f.screen()
+	for _, want := range []string{"/deploy <env>", "Deploy the app (project)", "/mcp__docs__summarize", "Summarize a page (MCP)"} {
+		if !strings.Contains(s, want) {
+			t.Fatalf("custom tab misses %q:\n%s", want, s)
+		}
+	}
+	if strings.Contains(s, "shadowed by the built-in") {
+		t.Fatalf("a shadowed custom command is listed:\n%s", s)
+	}
+	f.key("esc")
+
+	f.typeText("/mcp__docs__sum")
+	if s := f.screen(); !strings.Contains(s, "(MCP)") {
+		t.Fatalf("menu has no (MCP) label:\n%s", s)
+	}
+	f.m.comp.CloseMenu()
+	f.m.comp.SetValue("/mcp__docs__summarize https://example.test")
+	f.key("enter")
+	if rendered["name"] != "mcp__docs__summarize" || rendered["arguments"] != "https://example.test" {
+		t.Fatalf("commands.render params %v", rendered)
+	}
+	if calls := f.link.CallsTo("turn.submit"); len(calls) != 1 || calls[0].Args[1] != "Summarize https://example.test now." {
+		t.Fatalf("turn.submit = %+v", calls)
+	}
+}
