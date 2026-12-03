@@ -3,6 +3,21 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-03 13:20
+
+**Asked:** What is "merge the child-view fix and the hub rows" about?
+
+**Answer:** Two finished pieces of work from the hub agent, waiting to be merged into `main`.
+
+- **Child-view fix.** It answers the owner's report that the subagent view's "› Viewing … · esc to return" line is wrong.
+  - The line is removed.
+  - Opening a subagent shows its transcript, its description on the line above the composer, the placeholder `Message @<type>…`, and the agent list.
+  - Esc stops a running subagent and never leaves the view. The way back is ↓, then `◯ main`, then Enter, as in Claude Code.
+  - The footer shows `← N agents · ↓ to manage`.
+- **Hub rows.** These are partly-done requirements for sxh's agent hub (`sxh agents` / `/hub`). 9 of 13 are now done.
+  - The other 4 wait on daemon features: a stall signal, error codes on failed turns, `session.terminate`, and HUB-18.
+- **When.** Both are merged after the current full test run; then `main` is pushed and `sxh-test` rebuilt.
+
 ## 2026-12-03 12:50
 
 **Decided by the owner:**
