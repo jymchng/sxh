@@ -139,6 +139,8 @@ type harness struct {
 	fired  []fired
 	queued map[string]bool
 	enqErr error
+	// beforeEnqueue, when set, runs at the start of every Enqueue.
+	beforeEnqueue func()
 }
 
 func newHarness(t *testing.T, mut func(*Config)) *harness {
@@ -156,6 +158,9 @@ func newHarness(t *testing.T, mut func(*Config)) *harness {
 			return h.now
 		},
 		Enqueue: func(_ context.Context, sessionID, input, source string, meta map[string]string) (string, error) {
+			if h.beforeEnqueue != nil {
+				h.beforeEnqueue()
+			}
 			h.mu.Lock()
 			defer h.mu.Unlock()
 			if h.enqErr != nil {
@@ -732,5 +737,49 @@ func TestShutdownGivesTheRunBack(t *testing.T) {
 	}
 	if r := h.get(rec.ID); r.Ended() || r.SkippedCount != 1 {
 		t.Fatalf("recurring: %+v", r)
+	}
+}
+
+// TestPauseWaitsForARunInFlight: a pause that commits while a tick has
+// claimed a run but not yet injected it returns only after the injection,
+// so no turn of a paused schedule starts after the pause returns (the
+// TestE1SchedulePauseUpdateDelete flake).
+func TestPauseWaitsForARunInFlight(t *testing.T) {
+	h := newHarness(t, nil)
+	ctx := context.Background()
+	sch, err := h.svc.Create(ctx, CreateSpec{SessionID: "ses_1", Prompt: "p", IntervalMS: 60_000})
+	if err != nil {
+		t.Fatal(err)
+	}
+	entered, release := make(chan struct{}), make(chan struct{})
+	var once sync.Once
+	h.beforeEnqueue = func() {
+		once.Do(func() { close(entered); <-release })
+	}
+	h.mu.Lock()
+	h.now = h.now.Add(61 * time.Second)
+	h.mu.Unlock()
+	go h.svc.Tick(ctx)
+	<-entered // the run is claimed and about to be injected
+
+	off := false
+	paused := make(chan int, 1)
+	go func() {
+		if _, err := h.svc.Update(ctx, sch.ID, UpdateSpec{Enabled: &off}); err != nil {
+			t.Error(err)
+		}
+		paused <- h.firedCount()
+	}()
+	select {
+	case <-paused:
+		t.Fatal("the pause returned while a claimed run was still being injected")
+	case <-time.After(100 * time.Millisecond):
+	}
+	close(release)
+	if n := <-paused; n != 1 {
+		t.Fatalf("%d runs injected when the pause returned, want 1", n)
+	}
+	if n := h.advance(5 * time.Minute); n != 0 || h.firedCount() != 1 {
+		t.Fatalf("a paused schedule fired: tick=%d total=%d", n, h.firedCount())
 	}
 }
