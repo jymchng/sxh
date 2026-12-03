@@ -43,7 +43,11 @@ func (h *harness) waitMonitor(id string, want MonitorState) *Monitor {
 }
 
 func TestMonitorBatchesLinesIntoInputs(t *testing.T) {
-	h := newHarness(t, func(c *Config) { c.MonitorWindow = 150 * time.Millisecond })
+	// The window must cover a loaded machine's delay between the last line
+	// and the exit being noticed, or the last batch leaves on its own before
+	// the end notice (seen at load 40 with 150ms). The gate, not the window,
+	// separates the two bursts.
+	h := newHarness(t, func(c *Config) { c.MonitorWindow = 2 * time.Second })
 	gate := filepath.Join(h.dir, "gate")
 	// Two bursts separated by more than the batching window, then a clean
 	// end. stderr is logged but never delivered.
