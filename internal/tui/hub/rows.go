@@ -222,7 +222,10 @@ func statsLine(a *state.Subagent, now time.Time) string {
 	if !a.Live() && !a.EndedAt.IsZero() {
 		end = a.EndedAt
 	}
-	parts := []string{anim.FormatElapsed(end.Sub(a.StartedAt).Truncate(time.Second))}
+	var parts []string
+	if !a.StartedAt.IsZero() { // unknown start: no elapsed rather than a made-up one
+		parts = append(parts, anim.FormatElapsed(end.Sub(a.StartedAt).Truncate(time.Second)))
+	}
 	if n := agentTokens(a); n > 0 {
 		parts = append(parts, "↓ "+anim.FormatTokens(n)+" tokens")
 	}

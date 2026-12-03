@@ -63,10 +63,15 @@ func (l *Client) Stream(ctx context.Context, sessionID string, after int64, out 
 		attempt = 0
 		out.Send(ConnMsg{SessionID: sessionID, State: state.ConnConnected})
 		cursor, lastErr = l.pump(ctx, c, stream, sessionID, cursor, out)
-		l.markDown(c) // also closes the SDK stream (Client.Close closes subscriptions)
 		if ctx.Err() != nil {
+			// A cancelled stream (the view moved to another session) ends
+			// its own subscription only: the connection is shared with the
+			// next stream and every call, and closing it made them fail
+			// and reconnect.
+			go stream.Unsubscribe()
 			return ctx.Err()
 		}
+		l.markDown(c) // also closes the SDK stream (Client.Close closes subscriptions)
 		if lastErr == nil {
 			lastErr = ErrDisconnected
 		}

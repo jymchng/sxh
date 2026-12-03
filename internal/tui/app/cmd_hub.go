@@ -618,6 +618,11 @@ func (m *Model) showSession(snap state.Snapshot) tea.Cmd {
 		m.tr = newTranscript()
 	}
 	delete(st.parked, snap.Session.ID)
+	// Any other switch (the hub, /resume) leaves a child's view; opening
+	// a child or a sibling sets it again once shown (openChild).
+	if cv := childView(m); cv != nil && cv.childID != snap.Session.ID {
+		setChildView(m, nil)
+	}
 	m.s.SetConn(conn)
 	m.queue, m.pending = nil, nil
 	for _, d := range m.dlg.All() {

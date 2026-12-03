@@ -262,6 +262,38 @@ func TestTUI5GoldenHubPeek(t *testing.T) {
 	})
 }
 
+// The dispatch input grows a row per line (Ctrl+J, Alt+Enter) and the
+// list gives way.
+func TestTUI5GoldenHubMultiline(t *testing.T) {
+	tui5Golden(t, "hub-multiline", func(f *fixture) {
+		f.route(router{"session.overview": okv(map[string]any{"sessions": hubEntries()})})
+		f.m.openHub(false)
+		f.advance(0)
+		f.typeText("Fix the flaky parser test:")
+		f.key("ctrl+j")
+		f.typeText("- run it 50 times with -count")
+		f.key("alt+enter")
+		f.typeText("- keep the fix minimal")
+	})
+}
+
+// The peek reply takes several lines inside the panel.
+func TestTUI5GoldenHubPeekReply(t *testing.T) {
+	tui5Golden(t, "hub-peek-reply", func(f *fixture) {
+		f.route(router{"session.overview": okv(map[string]any{"sessions": hubEntries()})})
+		f.link.AttachFn = func(id string, role daemonlink.Role) (state.Snapshot, error) {
+			return peekSnapshot(id), nil
+		}
+		f.m.openHub(false)
+		f.advance(0)
+		f.key("end") // calc-mod, idle
+		f.key("space")
+		f.typeText("Now add a test for division by zero")
+		f.key("ctrl+j")
+		f.typeText("and run the suite.")
+	})
+}
+
 func TestTUI5GoldenChildView(t *testing.T) {
 	tui5Golden(t, "child-view", func(f *fixture) {
 		subagents(f)
@@ -269,6 +301,38 @@ func TestTUI5GoldenChildView(t *testing.T) {
 			return childSnapshot(id), nil
 		}
 		f.run(f.m.viewChild("ses-c1"), 0)
+	})
+}
+
+// The agent panel focused from main: the first agent selected, its hint.
+func TestTUI5GoldenPanelFocus(t *testing.T) {
+	tui5Golden(t, "panel-focus", func(f *fixture) {
+		subagents(f)
+		f.key("down")
+	})
+}
+
+// A child opened from the panel: the panel stays with `◯ main` and the
+// siblings, the viewed row `❯ ●`, and the viewed-row hint.
+func TestTUI5GoldenPanelChildViewed(t *testing.T) {
+	tui5Golden(t, "panel-child-viewed", func(f *fixture) {
+		subagents(f)
+		f.route(agentsRouter())
+		f.link.AttachFn = func(id string, role daemonlink.Role) (state.Snapshot, error) { return childSnapshot(id), nil }
+		f.key("down")
+		f.key("enter")
+	})
+}
+
+// ↑ to `main` in a child's view: `↑/↓ to select · enter to view`.
+func TestTUI5GoldenPanelMainSelected(t *testing.T) {
+	tui5Golden(t, "panel-main-selected", func(f *fixture) {
+		subagents(f)
+		f.route(agentsRouter())
+		f.link.AttachFn = func(id string, role daemonlink.Role) (state.Snapshot, error) { return childSnapshot(id), nil }
+		f.key("down")
+		f.key("enter")
+		f.key("up")
 	})
 }
 
@@ -372,12 +436,23 @@ func childApproval(f *fixture) {
 	f.emit(f.ev("subagent.attention", map[string]any{"child_session_id": "ses-c2", "kind": "approval", "state": "requested", "approval_id": "ap-c", "tool": "execute_shell", "summary": "wc -l long.txt"}))
 }
 
+// treeOf answers session.tree like sxh-daemon: rooted at the session asked
+// for (root's own tree for ses-1, a leaf for any other session).
+func treeOf(root map[string]any) func(map[string]any) (any, error) {
+	return func(p map[string]any) (any, error) {
+		if id, _ := p["session_id"].(string); id != "" && id != root["session_id"] {
+			return map[string]any{"root": map[string]any{"session_id": id, "kind": "subagent"}}, nil
+		}
+		return map[string]any{"root": root}, nil
+	}
+}
+
 func agentsRouter() router {
 	return router{
-		"session.tree": okv(map[string]any{"root": map[string]any{"session_id": "ses-1", "children": []any{
+		"session.tree": treeOf(map[string]any{"session_id": "ses-1", "children": []any{
 			map[string]any{"session_id": "ses-c1", "kind": "subagent", "status": "running", "subagent_type": "Explore", "description": "Inspect long file boundaries", "created_at": fixedNow.Add(-9 * time.Second), "background": true},
 			map[string]any{"session_id": "ses-c2", "kind": "subagent", "status": "running", "subagent_type": "Explore", "description": "List project functions", "pending_approvals": 1, "usage": map[string]any{"input_tokens": 1500, "output_tokens": 300}},
-		}}}),
+		}}),
 		"agent.definitions.list": okv(map[string]any{"definitions": []any{
 			map[string]any{"name": "Explore", "description": "Read-only search agent for broad sweeps", "source": "builtin"},
 			map[string]any{"name": "reviewer", "description": "Reviews diffs for bugs", "source": "project", "model": "gpt-6-luna"},
@@ -574,19 +649,191 @@ func TestTUI5AgentPanelSelectAndStop(t *testing.T) {
 	f.send(tea.WindowSizeMsg{Width: 100, Height: 30})
 	subagents(f)
 	f.has("← 2 agents", "main", "Explore", "Reading long.txt", "Searching calc.py for def")
+	// ↓ from the composer selects the first agent (main is the one shown).
 	f.key("down")
-	if fc := f.m.focus(); fc == nil || fc.Pill != hub.PillAgents || fc.Row != 0 {
+	if fc := f.m.focus(); fc == nil || fc.Pill != hub.PillAgents || fc.Row != 1 {
 		t.Fatalf("focus = %+v", fc)
 	}
-	f.has("↑/↓ to select")
+	f.has(hub.HintChild)
 	f.key("down")
 	f.key("x")
 	if p := f.lastCall("agent.cancel"); p["session_id"] != "ses-c2" {
 		t.Fatalf("agent.cancel %+v", p)
 	}
+	// ↑ ↑ reaches main: the hint for the row already shown.
+	f.key("up")
+	f.key("up")
+	if fc := f.m.focus(); fc == nil || fc.Row != 0 {
+		t.Fatalf("focus = %+v", fc)
+	}
+	f.has(hub.HintMainShown)
+	f.lacks(hub.HintChild)
 	f.key("esc")
 	if f.m.focus() != nil {
 		t.Fatal("esc did not leave the footer")
+	}
+	// ↑ from main leaves the panel too.
+	f.key("down")
+	f.key("up")
+	f.key("up")
+	if f.m.focus() != nil {
+		t.Fatal("up from main did not return to the composer")
+	}
+}
+
+// TestTUI5PanelStaysInChildView: Enter on an agent row views it and the
+// focus stays in the panel, which keeps `main` and every sibling with the
+// viewed row marked; Enter on main returns; ↑ from main and Esc give the
+// focus back to the composer (AGENT-07, AGENT-08, cc live 2026-12-03).
+func TestTUI5PanelStaysInChildView(t *testing.T) {
+	f := tui5Fixture(t)
+	f.route(agentsRouter())
+	f.send(tea.WindowSizeMsg{Width: 120, Height: 40})
+	subagents(f)
+	f.link.AttachFn = func(id string, role daemonlink.Role) (state.Snapshot, error) {
+		if id == "ses-1" {
+			return f.link.Snap, nil
+		}
+		return childSnapshot(id), nil
+	}
+	f.key("down") // the first agent
+	f.key("enter")
+	if f.m.s.ID() != "ses-c1" || childView(f.m) == nil {
+		t.Fatalf("enter did not view the child: %s", f.m.s.ID())
+	}
+	fc := f.m.focus()
+	if fc == nil || fc.Pill != hub.PillAgents || fc.Row != 1 {
+		t.Fatalf("focus after enter = %+v", fc)
+	}
+	f.has("400 lines", "◯ main", "Inspect long file boundaries", "Searching calc.py for def", hub.HintViewed)
+	if !strings.Contains(f.screen(), "❯ ● Explore") {
+		t.Fatalf("the viewed, selected row is not `❯ ●`:\n%s", f.screen())
+	}
+	// ↓ Enter views the sibling; the panel and the focus stay.
+	f.key("down")
+	f.has(hub.HintChild)
+	f.key("enter")
+	if f.m.s.ID() != "ses-c2" {
+		t.Fatalf("enter on the sibling viewed %s", f.m.s.ID())
+	}
+	if fc := f.m.focus(); fc == nil || fc.Row != 2 {
+		t.Fatalf("focus after the second enter = %+v", fc)
+	}
+	f.has("◯ main", "Reading long.txt", "List project functions")
+	// ↑ ↑ to main: `↑/↓ to select · enter to view`; Enter returns.
+	f.key("up")
+	f.key("up")
+	f.has(hub.HintMain)
+	f.key("enter")
+	if f.m.s.ID() != "ses-1" || childView(f.m) != nil {
+		t.Fatalf("enter on main did not return: %s", f.m.s.ID())
+	}
+	if fc := f.m.focus(); fc == nil || fc.Row != 0 {
+		t.Fatalf("focus after returning = %+v", fc)
+	}
+	f.has("● main", hub.HintMainShown)
+	f.key("up")
+	if f.m.focus() != nil {
+		t.Fatal("up from main kept the focus")
+	}
+	// Esc in the panel gives the focus back without changing the view.
+	f.key("down")
+	f.key("enter")
+	f.key("esc")
+	if f.m.focus() != nil || f.m.s.ID() != "ses-c1" {
+		t.Fatalf("esc in the panel: focus %+v, viewing %s", f.m.focus(), f.m.s.ID())
+	}
+	f.has("◯ main") // the panel stays while the child is viewed
+	// x on a sibling from a child's view stops it as controller on the
+	// root (agents.md §3), attached for the call.
+	f.key("down") // main
+	f.key("down") // ses-c1, viewed
+	f.key("down") // ses-c2
+	f.key("x")
+	if p := f.lastCall("agent.cancel"); p == nil || p["session_id"] != "ses-c2" {
+		t.Fatalf("agent.cancel %+v", p)
+	}
+}
+
+// TestTUI5SwitchLeavesChildView: opening another session (the hub,
+// /resume) from a child's view leaves the child view: no stale header,
+// and the panel lists the shown session's agents.
+func TestTUI5SwitchLeavesChildView(t *testing.T) {
+	f := tui5Fixture(t)
+	f.route(agentsRouter())
+	f.send(tea.WindowSizeMsg{Width: 120, Height: 40})
+	subagents(f)
+	f.link.AttachFn = func(id string, role daemonlink.Role) (state.Snapshot, error) {
+		snap := childSnapshot(id)
+		if id == "ses-other" {
+			snap.Session.Name = "other-session"
+		}
+		return snap, nil
+	}
+	f.run(f.m.viewChild("ses-c1"), 0)
+	if childView(f.m) == nil {
+		t.Fatal("not in the child view")
+	}
+	f.run(f.m.attachFromHub("ses-other"), 0)
+	if f.m.s.ID() != "ses-other" || childView(f.m) != nil {
+		t.Fatalf("viewing %s, child view %+v", f.m.s.ID(), childView(f.m))
+	}
+	f.lacks("Viewing Explore")
+	f.lacks("◯ main")
+}
+
+// TestTUI5PanelKeepsViewedFinishedChild: a viewed child that finishes
+// stays in the panel with its timer frozen; others leave at once.
+func TestTUI5PanelKeepsViewedFinishedChild(t *testing.T) {
+	f := tui5Fixture(t)
+	tree := func(c1 string) router {
+		return router{"session.tree": treeOf(map[string]any{"session_id": "ses-1", "children": []any{
+			map[string]any{"session_id": "ses-c1", "kind": "subagent", "status": c1, "subagent_type": "Explore", "description": "Inspect long file boundaries",
+				"created_at": fixedNow.Add(-9 * time.Second), "updated_at": fixedNow.Add(-1 * time.Second), "background": true},
+			map[string]any{"session_id": "ses-c2", "kind": "subagent", "status": "completed", "subagent_type": "Explore", "description": "List project functions",
+				"updated_at": fixedNow.Add(-1 * time.Second)},
+		}})}
+	}
+	f.route(tree("running"))
+	f.send(tea.WindowSizeMsg{Width: 120, Height: 40})
+	subagents(f)
+	f.link.AttachFn = func(id string, role daemonlink.Role) (state.Snapshot, error) { return childSnapshot(id), nil }
+	f.run(f.m.viewChild("ses-c1"), 0)
+	f.route(tree("completed"))
+	f.advance(2 * time.Second) // the root tree poll
+	f.has("Inspect long file boundaries")
+	f.lacks("List project functions")
+	if !strings.Contains(f.screen(), "● Explore") {
+		t.Fatalf("the viewed finished child left the panel:\n%s", f.screen())
+	}
+	frozen := f.screen()
+	f.advance(5 * time.Second)
+	if strings.Count(f.screen(), "8s") != strings.Count(frozen, "8s") {
+		t.Fatalf("the finished child's timer moved:\n%s\n---\n%s", frozen, f.screen())
+	}
+}
+
+// TestTUI5EscStopsRunningChild: in a child's view Esc interrupts the
+// child's running turn (cc `esc to stop`); on an idle child with an empty
+// composer it returns to the parent.
+func TestTUI5EscStopsRunningChild(t *testing.T) {
+	f := tui5Fixture(t)
+	f.route(router{"session.tree": okv(map[string]any{"root": map[string]any{"session_id": "ses-1"}})})
+	f.send(tea.WindowSizeMsg{Width: 120, Height: 40})
+	subagents(f)
+	f.link.AttachFn = func(id string, role daemonlink.Role) (state.Snapshot, error) {
+		snap := childSnapshot(id)
+		snap.Turns = []state.Turn{{ID: "kt", SessionID: id, Status: state.TurnRunning}}
+		return snap, nil
+	}
+	f.run(f.m.viewChild("ses-c1"), 0)
+	f.has("esc to stop")
+	f.key("esc")
+	if f.m.s.ID() != "ses-c1" {
+		t.Fatalf("esc left a running child: %s", f.m.s.ID())
+	}
+	if c := f.link.CallsTo("turn.cancel"); len(c) != 1 || c[0].Args[0] != "ses-c1" {
+		t.Fatalf("esc did not interrupt the running child: %+v", c)
 	}
 }
 

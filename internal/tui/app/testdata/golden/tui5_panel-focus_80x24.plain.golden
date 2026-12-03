@@ -1,0 +1,24 @@
+▄▀▀▀ ▀▄ ▄▀ █     sxh v0.1.0 · sxh-daemon v0.1.0
+ ▀▀▄   █   █▀▀▄  ~/src/calc
+▀▀▀  ▄▀ ▀▄ ▀  ▀
+
+
+❯ Use two Explore agents to inspect long.txt and list functions
+
+● Explore(Inspect long file boundaries) gpt-6-luna
+  ⎿  Backgrounded agent (↓ to manage · ctrl+o to expand)
+
+  Explore(List project functions)
+  ⎿  Searching calc.py for def
+     9s · ↓ 1.8k tokens
+
+✽ Tailing… (9s)
+
+───────────────────────────────────────────────────────────────────── calc-mod ─
+❯
+────────────────────────────────────────────────────────────────────────────────
+  esc to interrupt · ← 2 agents
+  enter to view · x to stop · ctrl+x ctrl+k to stop all agents
+  ● main
+❯ ◯ Explore  Reading long.txt                                                 9s
+  ◯ Explore  Searching calc.py for def                        9s · ↓ 1.8k tokens

@@ -8,6 +8,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/sxh-io/sxh/internal/tui/anim"
+	"github.com/sxh-io/sxh/internal/tui/composer"
 	"github.com/sxh-io/sxh/internal/tui/dialogs"
 	"github.com/sxh-io/sxh/internal/tui/keymap"
 	"github.com/sxh-io/sxh/internal/tui/layout"
@@ -71,7 +72,7 @@ func init() {
 		{ActStop, "Stop the turn; again within 2 s archives the session", []string{"x", "alt+x"}},
 		{ActFork, "Fork the selected session", []string{"alt+f"}},
 		{ActRefresh, "Refresh the list now", []string{"alt+l"}},
-		{ActDispOpen, "Dispatch the typed task and attach", []string{"alt+enter"}},
+		{ActDispOpen, "Dispatch the typed task and attach", []string{"ctrl+enter"}},
 		{ActBack, "Close the peek, clear the input, or leave the hub", []string{"esc"}},
 	} {
 		keymap.RegisterAction(keymap.ActionInfo{Name: b.a, Description: b.desc})
@@ -165,14 +166,24 @@ type Hub struct {
 	polled  time.Time
 	fallbk  bool // overview built from session.list
 
-	input []rune
-	cur   int
-	hint  string // one-line hint under the input (errors, results)
+	// in is the dispatch input and rep the peek reply: both are the
+	// conversation's composer (multi-line, paste, undo, word and line
+	// editing), without history, menus or shell mode.
+	in   *composer.Model
+	rep  *composer.Model
+	hint string // one-line hint under the input (errors, results)
+	// inW and repW are the widths the inputs were last drawn at (Up/Down
+	// decide between the caret and the list with them).
+	inW, repW int
+	// cur is the terminal cursor of the last View, for Cursor.
+	cur struct {
+		w, h, x, y int
+		ok         bool
+	}
 
 	peekOpen bool
 	peekID   string
 	peek     *PeekData
-	reply    []rune
 	result   string
 
 	stopID string
@@ -184,9 +195,39 @@ type Hub struct {
 
 // New builds the hub.
 func New(o Options) *Hub {
-	h := &Hub{o: o, entries: map[string]*Entry{}, seen: map[string]bool{}, loading: true, starting: map[string]time.Time{}}
+	h := &Hub{o: o, entries: map[string]*Entry{}, seen: map[string]bool{}, loading: true, starting: map[string]time.Time{},
+		in: newInput(), rep: newInput(), inW: 80, repW: 76}
 	h.sel = o.CameFrom
 	return h
+}
+
+// newInput builds a hub input: the composer with no history file, no
+// slash or mention sources, and "!" refused (HUB-19).
+func newInput() *composer.Model {
+	return composer.New(composer.Options{ShellUnavailable: func() string { return "! shell jobs are not available in the hub yet" }})
+}
+
+// input returns the focused input: the reply while the peek is open.
+func (h *Hub) input() *composer.Model {
+	if h.peekOpen {
+		return h.rep
+	}
+	return h.in
+}
+
+// Input returns the dispatch input's raw text (tests, the app).
+func (h *Hub) Input() string { return h.in.Value() }
+
+// Reply returns the peek reply's raw text.
+func (h *Hub) Reply() string { return h.rep.Value() }
+
+// typing reports whether the focused input holds text: printable keys
+// are then text, and Enter sends it.
+func (h *Hub) typing() bool {
+	if h.peekOpen {
+		return !h.rep.Empty()
+	}
+	return !h.in.Empty()
 }
 
 // SetCameFrom marks the session the user just left.
@@ -241,14 +282,16 @@ func (h *Hub) Dispatched(id, title string, at time.Time) {
 	h.starting[id] = at
 	h.entries[id] = &Entry{SessionID: id, Name: title, Status: StatusStarting, Activity: "starting", CreatedAt: at, LastActivityAt: at}
 	h.sel = id
-	h.input, h.cur, h.hint = nil, 0, ""
+	h.hint = ""
 }
 
 // DispatchFailed puts the text back with the error (HUB-10).
 func (h *Hub) DispatchFailed(text, err string) {
-	if len(h.input) == 0 {
-		h.input = []rune(text)
-		h.cur = len(h.input)
+	if h.in.Empty() {
+		h.in.SetValue(text)
+	} else {
+		h.in.KillRing().Push(text) // the user typed on: ctrl+y brings it back
+		err += " (ctrl+y restores the text)"
 	}
 	h.hint = "not dispatched: " + err
 }
@@ -264,8 +307,12 @@ func (h *Hub) SetPeek(d PeekData) {
 // ReplyDone reports the result of a reply or a decision from the peek.
 func (h *Hub) ReplyDone(text string, err error, sentText string) {
 	if err != nil {
-		if len(h.reply) == 0 && sentText != "" {
-			h.reply = []rune(sentText)
+		if sentText != "" {
+			if h.rep.Empty() {
+				h.rep.SetValue(sentText)
+			} else {
+				h.rep.KillRing().Push(sentText)
+			}
 		}
 		h.result = "not sent: " + err.Error()
 		return
@@ -334,10 +381,13 @@ func (h *Hub) NextFrame(now time.Time) time.Time {
 
 // ---- Dialog ----
 
-func (h *Hub) ID() string                                    { return ID }
-func (h *Hub) Placement() dialogs.Placement                  { return dialogs.Screen }
-func (h *Hub) Modal() bool                                   { return true }
-func (h *Hub) Contexts() []keymap.Context                    { return []keymap.Context{Context} }
+func (h *Hub) ID() string                   { return ID }
+func (h *Hub) Placement() dialogs.Placement { return dialogs.Screen }
+func (h *Hub) Modal() bool                  { return true }
+
+// Contexts: the hub's keys, then the conversation composer's remappable
+// editing keys (newline, undo, redo, expand paste) for the inputs.
+func (h *Hub) Contexts() []keymap.Context                    { return []keymap.Context{Context, keymap.Composer} }
 func (h *Hub) Sync(env dialogs.Env, ch state.Change) tea.Cmd { return nil }
 func (h *Hub) Height(env dialogs.Env, w int) int             { return 0 }
 
@@ -351,10 +401,71 @@ func printableKey(key string) string {
 	return ""
 }
 
+// keyPress builds the key press the composer expects for a named key the
+// hub's keymap resolved first (home, end, right, up, down, alt+f).
+func keyPress(key string) tea.KeyPressMsg {
+	var mod tea.KeyMod
+	if strings.HasPrefix(key, "alt+") {
+		mod, key = tea.ModAlt, strings.TrimPrefix(key, "alt+")
+	}
+	codes := map[string]rune{"home": tea.KeyHome, "end": tea.KeyEnd, "right": tea.KeyRight, "left": tea.KeyLeft,
+		"up": tea.KeyUp, "down": tea.KeyDown}
+	if c, ok := codes[key]; ok {
+		return tea.KeyPressMsg{Code: c, Mod: mod}
+	}
+	return tea.KeyPressMsg{Code: []rune(key)[0], Mod: mod}
+}
+
+// edit hands a key to the focused input and shows what it reports.
+func (h *Hub) edit(msg tea.KeyPressMsg) {
+	c := h.input()
+	r := c.HandleKey(msg)
+	c.CloseMenu() // the hub offers no slash or mention menu
+	h.note(r)
+}
+
+// note shows a composer result's toast where the input's messages go.
+func (h *Hub) note(r composer.Result) {
+	if r.Toast == "" {
+		return
+	}
+	if h.peekOpen {
+		h.result = r.Toast
+	} else {
+		h.hint = r.Toast
+	}
+}
+
+// vertical moves the caret one row inside a multi-row input and reports
+// whether the input kept the key. A dispatch input of one row leaves
+// Up/Down to the list; a reply that holds text keeps them (moving the
+// selection would move the peek, and the reply with it).
+func (h *Hub) vertical(dir int) bool {
+	c, w := h.in, h.inW
+	if h.peekOpen {
+		if h.rep.Empty() {
+			return false
+		}
+		c, w = h.rep, h.repW
+	}
+	row, rows := c.CaretRow(w)
+	if rows <= 1 && !h.peekOpen {
+		return false
+	}
+	if (dir < 0 && row > 0) || (dir > 0 && row < rows-1) {
+		key := "down"
+		if dir < 0 {
+			key = "up"
+		}
+		h.edit(keyPress(key))
+	}
+	return true // at the edge row: the key stays with the input
+}
+
 // HandleAction implements dialogs.Dialog.
 func (h *Hub) HandleAction(env dialogs.Env, a keymap.Action, key string) (bool, tea.Cmd) {
-	inputActive := len(h.input) > 0 || (h.peekOpen && len(h.reply) > 0)
-	if inputActive {
+	typing := h.typing()
+	if typing {
 		if t := printableKey(key); t != "" {
 			h.typeText(t)
 			return true, nil
@@ -364,10 +475,27 @@ func (h *Hub) HandleAction(env dialogs.Env, a keymap.Action, key string) (bool, 
 	case keymap.AppShortcuts:
 		h.typeText("?")
 		return true, nil
+	case keymap.ComposerNewline, keymap.ComposerUndo, keymap.ComposerRedo, keymap.ComposerExpandPaste:
+		if h.peekOpen && h.peek != nil && len(h.peek.Approvals) > 0 && !typing && a == keymap.ComposerNewline {
+			return true, nil
+		}
+		h.note(h.input().Do(string(a)))
+		h.input().CloseMenu()
+		return true, nil
+	case keymap.ComposerSubmit, keymap.ComposerQueueSubmit, keymap.ComposerStash, keymap.ComposerPasteImage,
+		keymap.ComposerExternalEditor, keymap.HistoryPrev, keymap.HistoryNext, keymap.HistorySearchAction:
+		return true, nil // the conversation's composer keys that the hub inputs do not offer
 	case ActUp, ActDown:
+		if h.vertical(map[keymap.Action]int{ActUp: -1, ActDown: 1}[a]) {
+			return true, nil
+		}
 		h.move(env, map[keymap.Action]int{ActUp: -1, ActDown: 1}[a])
 		return true, h.peekFollow()
 	case ActTop, ActBottom:
+		if typing && (key == "home" || key == "end") {
+			h.edit(keyPress(key)) // line start / end while there is text
+			return true, nil
+		}
 		rows := h.rows(env.Now)
 		if len(rows) > 0 {
 			if a == ActTop {
@@ -381,10 +509,10 @@ func (h *Hub) HandleAction(env dialogs.Env, a keymap.Action, key string) (bool, 
 		h.jumpGroup(env, a == ActGroupDn)
 		return true, h.peekFollow()
 	case ActOpen, ActDispOpen:
-		if len(h.input) > 0 {
+		if !h.peekOpen && !h.in.Empty() {
 			return true, h.dispatch(a == ActDispOpen)
 		}
-		if h.peekOpen && len(h.reply) > 0 {
+		if h.peekOpen && !h.rep.Empty() {
 			return true, h.sendReply()
 		}
 		if h.peekOpen && h.peek != nil && len(h.peek.Approvals) > 0 {
@@ -392,8 +520,8 @@ func (h *Hub) HandleAction(env dialogs.Env, a keymap.Action, key string) (bool, 
 		}
 		return true, h.attach()
 	case ActAttach:
-		if len(h.input) > 0 || (h.peekOpen && len(h.reply) > 0) {
-			h.moveCursor(1)
+		if typing {
+			h.edit(keyPress("right"))
 			return true, nil
 		}
 		return true, h.attach()
@@ -402,6 +530,10 @@ func (h *Hub) HandleAction(env dialogs.Env, a keymap.Action, key string) (bool, 
 	case ActStop:
 		return true, h.stop(env.Now)
 	case ActFork:
+		if typing {
+			h.edit(keyPress(key)) // alt+f is a word forward while there is text
+			return true, nil
+		}
 		if h.sel == "" || !env.HasGate("fork") {
 			h.hint = "forking needs daemon fork support"
 			return true, nil
@@ -411,12 +543,13 @@ func (h *Hub) HandleAction(env dialogs.Env, a keymap.Action, key string) (bool, 
 		return true, emit(RefreshIntent{})
 	case ActBack, keymap.AppEscape:
 		switch {
-		case h.peekOpen && len(h.reply) > 0:
-			h.reply = nil
+		case h.peekOpen && !h.rep.Empty():
+			h.rep.Clear()
 		case h.peekOpen:
 			h.peekOpen, h.peek, h.result = false, nil, ""
-		case len(h.input) > 0:
-			h.input, h.cur, h.hint = nil, 0, ""
+		case !h.in.Empty():
+			h.in.Clear()
+			h.hint = ""
 		default:
 			return true, emit(LeaveIntent{Quit: h.o.Root})
 		}
@@ -429,11 +562,11 @@ func (h *Hub) HandleAction(env dialogs.Env, a keymap.Action, key string) (bool, 
 // double press leaves sxh.
 func (h *Hub) Interrupt(env dialogs.Env) (bool, tea.Cmd) {
 	switch {
-	case h.peekOpen && len(h.reply) > 0:
-		h.reply = nil
+	case h.peekOpen && !h.rep.Empty():
+		h.rep.Clear()
 		return true, nil
-	case len(h.input) > 0:
-		h.input, h.cur = nil, 0
+	case !h.peekOpen && !h.in.Empty():
+		h.in.Clear()
 		return true, nil
 	}
 	if !h.ctrlC.IsZero() && env.Now.Sub(h.ctrlC) < 800*time.Millisecond {
@@ -448,76 +581,63 @@ func (h *Hub) Interrupt(env dialogs.Env) (bool, tea.Cmd) {
 func (h *Hub) HandleKey(env dialogs.Env, msg tea.KeyPressMsg) (bool, tea.Cmd) {
 	k := msg.Keystroke()
 	inPeek := h.peekOpen && h.peek != nil
-	if inPeek && len(h.reply) == 0 && len(h.input) == 0 && len(h.peek.Approvals) > 0 {
+	if inPeek && h.rep.Empty() && len(h.peek.Approvals) > 0 {
 		if cmd, ok := h.decideKey(env, k); ok {
 			return true, cmd
 		}
 	}
-	switch k {
-	case "backspace", "ctrl+h":
-		h.backspace()
-		return true, nil
-	case "left":
-		if len(h.input) == 0 && !(h.peekOpen && len(h.reply) > 0) {
-			return true, nil
-		}
-		h.moveCursor(-1)
-		return true, nil
-	case "ctrl+u":
-		if h.peekOpen {
-			h.reply = nil
-		} else {
-			h.input, h.cur = nil, 0
-		}
+	if k == "left" && !h.typing() {
 		return true, nil
 	}
-	if msg.Text != "" && !msg.Mod.Contains(tea.ModCtrl) && !msg.Mod.Contains(tea.ModAlt) {
-		h.typeText(msg.Text)
-		return true, nil
+	if !h.peekOpen {
+		h.hint = ""
 	}
-	return true, nil // modal: swallow everything else
+	h.edit(msg)
+	return true, nil // modal: the input takes every other key
 }
 
-// Paste adds pasted text to the active input.
+// Paste adds pasted text to the focused input: multi-line text keeps its
+// lines, and a long paste collapses to a placeholder as in the
+// conversation (the full text is sent).
 func (h *Hub) Paste(text string) bool {
-	h.typeText(strings.ReplaceAll(text, "\n", " "))
+	h.note(h.input().HandlePaste(text))
+	h.input().CloseMenu()
 	return true
 }
 
 func (h *Hub) typeText(t string) {
 	t = term.Sanitize(t, term.Inline)
-	if h.peekOpen {
-		h.reply = append(h.reply, []rune(t)...)
-		return
-	}
-	rs := []rune(t)
-	h.input = append(h.input[:h.cur], append(rs, h.input[h.cur:]...)...)
-	h.cur += len(rs)
-	h.hint = ""
-}
-
-func (h *Hub) backspace() {
-	if h.peekOpen {
-		if n := len(h.reply); n > 0 {
-			h.reply = h.reply[:n-1]
-		}
-		return
-	}
-	if h.cur > 0 {
-		h.input = append(h.input[:h.cur-1], h.input[h.cur:]...)
-		h.cur--
+	h.input().InsertText(t)
+	h.input().CloseMenu()
+	if !h.peekOpen {
+		h.hint = ""
 	}
 }
 
-func (h *Hub) moveCursor(d int) {
-	if h.peekOpen {
-		return
+// take sends the focused input's draft: "\" then Enter inserts a newline
+// instead (ok false), as in the conversation. The input is cleared.
+func take(c *composer.Model) (string, bool) {
+	r := c.Do(composer.ActionSubmit)
+	c.CloseMenu()
+	if r.Submit == nil {
+		return "", false
 	}
-	h.cur = min(max(h.cur+d, 0), len(h.input))
+	return r.Submit.Text, true
+}
+
+// backslashEnter reports whether Enter would turn a "\" before the caret
+// into a newline.
+func backslashEnter(c *composer.Model) bool {
+	v, i := []rune(c.Value()), c.Cursor()
+	return i > 0 && i <= len(v) && v[i-1] == '\\' && (i == len(v) || v[i] == '\n')
 }
 
 func (h *Hub) dispatch(attach bool) tea.Cmd {
-	text := strings.TrimSpace(string(h.input))
+	if backslashEnter(h.in) {
+		take(h.in)
+		return nil
+	}
+	text := strings.TrimSpace(h.in.Expanded())
 	if len([]rune(text)) < 3 {
 		h.hint = "a task needs at least 3 characters"
 		return nil
@@ -525,6 +645,9 @@ func (h *Hub) dispatch(attach bool) tea.Cmd {
 	if !h.o.CanSubmit {
 		h.hint = "dispatching needs a controller role"
 		return nil
+	}
+	if t, ok := take(h.in); ok {
+		text = strings.TrimSpace(t)
 	}
 	h.hint = "dispatching…"
 	return emit(DispatchIntent{Text: text, Attach: attach})
@@ -540,7 +663,8 @@ func (h *Hub) attach() tea.Cmd {
 
 func (h *Hub) togglePeek() tea.Cmd {
 	if h.peekOpen {
-		h.peekOpen, h.peek, h.result, h.reply = false, nil, "", nil
+		h.peekOpen, h.peek, h.result = false, nil, ""
+		h.rep.Clear() // Ctrl+Y brings an unsent reply back
 		return nil
 	}
 	if h.sel == "" || h.entries[h.sel] == nil {
@@ -556,14 +680,19 @@ func (h *Hub) peekFollow() tea.Cmd {
 	if !h.peekOpen || h.sel == h.peekID || h.sel == "" {
 		return nil
 	}
-	h.peekID, h.peek, h.result, h.reply = h.sel, nil, "", nil
+	h.peekID, h.peek, h.result = h.sel, nil, ""
+	h.rep.Clear()
 	h.seen[h.sel] = true
 	return emit(PeekIntent{SessionID: h.sel})
 }
 
 func (h *Hub) sendReply() tea.Cmd {
 	e := h.entries[h.peekID]
-	text := strings.TrimSpace(string(h.reply))
+	if backslashEnter(h.rep) {
+		take(h.rep)
+		return nil
+	}
+	text := strings.TrimSpace(h.rep.Expanded())
 	if e == nil || text == "" {
 		return nil
 	}
@@ -588,7 +717,9 @@ func (h *Hub) sendReply() tea.Cmd {
 			return nil
 		}
 	}
-	h.reply = nil
+	if t, ok := take(h.rep); ok {
+		text = strings.TrimSpace(t)
+	}
 	h.result = "sending…"
 	return emit(ReplyIntent{SessionID: e.SessionID, TurnID: e.TurnID, Text: text, Mode: mode})
 }
@@ -596,7 +727,7 @@ func (h *Hub) sendReply() tea.Cmd {
 // replyCommand runs a hub command typed in the peek reply (HUB-08).
 func (h *Hub) replyCommand(e *Entry, text string) tea.Cmd {
 	name, _, _ := strings.Cut(strings.TrimPrefix(text, "/"), " ")
-	h.reply = nil
+	take(h.rep)
 	switch strings.ToLower(name) {
 	case "interrupt", "stop":
 		if e.TurnID == "" {
@@ -772,62 +903,77 @@ func (h *Hub) group(g Group) []*Entry {
 
 // ---- view ----
 
-// Cursor places the terminal cursor in the active input.
+// Cursor places the terminal cursor on the focused input's caret: the
+// dispatch input, or the reply inside the peek. It is where the last View
+// put it (the app calls View first); a size View has not drawn is drawn.
 func (h *Hub) Cursor(env dialogs.Env, w, hgt int) (int, int, bool) {
-	if h.peekOpen {
+	if h.cur.w != w || h.cur.h != hgt {
+		h.View(env, w, hgt)
+	}
+	if !h.cur.ok {
 		return 0, 0, false
 	}
-	x := 2 + term.Width(string(h.input[:h.cur]))
-	if x >= w {
-		x = w - 1
-	}
-	return x, max(min(h.inputRow(hgt), hgt-1), 0), true
+	return max(min(h.cur.x, w-1), 0), max(min(h.cur.y, hgt-1), 0), true
 }
 
-// inputRow is the screen row of the input line: View ends with a rule,
-// the input, a rule, an optional hint row and the footer.
-func (h *Hub) inputRow(hgt int) int {
-	below := 3 // rule, footer, and the input's own row counted from 1
-	if h.hint != "" {
-		below++
-	}
-	return hgt - below
-}
+// inputCap is the most rows the dispatch input grows to: the
+// conversation composer's rule (plan D16), max(3, rows/3).
+func inputCap(hgt int) int { return max(3, hgt/3) }
 
-// View implements dialogs.Dialog.
+// replyCap is the most rows the reply grows to inside a peek of maxH rows.
+func replyCap(maxH int) int { return max(1, min(5, (maxH-2)/2)) }
+
+// View implements dialogs.Dialog. Bottom up: the footer, an optional hint
+// row, a rule, the dispatch input (one row per line, up to inputCap), a
+// rule; above them the peek, and the header and list in what is left
+// (the list shrinks as the input grows).
 func (h *Hub) View(env dialogs.Env, w, hgt int) []string {
 	th, g := env.Theme, env.Glyphs
 	now := env.Now
-	// Bottom: rule, input, rule, footer (+ hint row when set).
-	bottom := []string{
-		th.Render(theme.Rule, layout.Rule(w, g.Rule)),
-		h.inputLine(env, w),
-		th.Render(theme.Rule, layout.Rule(w, g.Rule)),
-		h.footer(env, w),
-	}
+	h.cur.w, h.cur.h, h.cur.ok = w, hgt, false
+	in, cx, cy := h.inputLines(env, w, inputCap(hgt))
+	bottom := []string{th.Render(theme.Rule, layout.Rule(w, g.Rule))}
+	bottom = append(bottom, in...)
+	bottom = append(bottom, th.Render(theme.Rule, layout.Rule(w, g.Rule)))
 	if h.hint != "" {
-		bottom = append(bottom[:3], "  "+th.Render(theme.Subtle, term.Truncate(arrows(g, term.Sanitize(h.hint, term.Inline)), w-2)), bottom[3])
+		bottom = append(bottom, "  "+th.Render(theme.Subtle, term.Truncate(arrows(g, term.Sanitize(h.hint, term.Inline)), w-2)))
 	}
+	bottom = append(bottom, h.footer(env, w))
+	avail := max(hgt-len(bottom), 0)
+	if !h.peekOpen && cy >= 0 {
+		h.cur.x, h.cur.y, h.cur.ok = cx, avail+1+cy, true
+	}
+
 	head := h.header(env, w, hgt)
 	var peek []string
 	if h.peekOpen {
 		maxPeek := hgt * 2 / 5
 		if hgt < 24 {
-			maxPeek = hgt - len(bottom) - len(head)
+			maxPeek = avail - len(head)
 		}
-		peek = h.peekView(env, w, max(maxPeek, 5))
+		maxPeek = min(max(maxPeek, 5), avail)
+		if maxPeek >= 3 {
+			var px, py int
+			peek, px, py = h.peekView(env, w, maxPeek)
+			if py >= 0 {
+				h.cur.x, h.cur.y, h.cur.ok = px, avail-len(peek)+py, true
+			}
+		}
 	}
-	room := hgt - len(head) - len(bottom) - len(peek)
+	if len(head) > avail-len(peek) {
+		head = head[:max(avail-len(peek), 0)]
+	}
+	room := avail - len(head) - len(peek)
 	var list []string
-	if !(h.peekOpen && hgt < 24) {
+	if room > 0 && !(h.peekOpen && hgt < 24) {
 		list = h.listView(env, w, room, now)
 	}
 	out := append([]string{}, head...)
 	out = append(out, list...)
-	for len(out) < hgt-len(bottom)-len(peek) {
+	for len(out) < avail-len(peek) {
 		out = append(out, "")
 	}
-	out = append(out, peek...)
+	out = append(out[:avail-len(peek)], peek...)
 	out = append(out, bottom...)
 	return layout.Fit(out, w, hgt)
 }
@@ -1181,17 +1327,19 @@ func FormatAge(d time.Duration) string {
 	return itoa(int(d/(24*time.Hour))) + "d"
 }
 
-func (h *Hub) inputLine(env dialogs.Env, w int) string {
-	th, g := env.Theme, env.Glyphs
-	if len(h.input) == 0 {
-		ph := "start a task in a new session " + g.Sep + " @ and ! are not available yet"
-		return th.Render(theme.Suggestion, g.Prompt) + " " + th.Render(theme.Subtle, term.Truncate(ph, w-2))
+// inputLines draws the dispatch input in at most maxH rows and returns
+// the caret cell in them (cy -1: no caret).
+func (h *Hub) inputLines(env dialogs.Env, w, maxH int) ([]string, int, int) {
+	g := env.Glyphs
+	h.in.SetTheme(env.Theme)
+	h.in.SetGlyphs(g)
+	h.in.SetPlaceholder("start a task in a new session " + g.Sep + " @ and ! are not available yet")
+	h.inW = w
+	lines, cx, cy := h.in.View(w, maxH)
+	if len(lines) == 0 {
+		return []string{""}, -1, -1
 	}
-	txt := string(h.input)
-	if term.Width(txt) > w-3 {
-		txt = term.Truncate(txt, w-3)
-	}
-	return th.Render(theme.Suggestion, g.Prompt) + " " + txt
+	return lines, cx, cy
 }
 
 // footer is the key hint row for the current selection (HUB-11).
@@ -1199,8 +1347,8 @@ func (h *Hub) footer(env dialogs.Env, w int) string {
 	th := env.Theme
 	var parts []string
 	switch {
-	case len(h.input) > 0:
-		parts = []string{"enter to dispatch", "alt+enter to dispatch and open", "esc to clear"}
+	case !h.peekOpen && !h.in.Empty():
+		parts = []string{"enter to dispatch", "ctrl+enter to open it", "ctrl+j for newline", "esc to clear"}
 	case h.peekOpen:
 		parts = []string{"enter to open", "space to close", "x to stop"}
 		if h.peek != nil && len(h.peek.Approvals) > 0 {
@@ -1233,7 +1381,9 @@ func arrows(g *term.GlyphSet, s string) string {
 }
 
 // peekView is the bordered peek panel (HUB-07).
-func (h *Hub) peekView(env dialogs.Env, w, maxH int) []string {
+// peekView draws the peek box in at most maxH rows and returns the reply
+// caret in it (py -1: none).
+func (h *Hub) peekView(env dialogs.Env, w, maxH int) ([]string, int, int) {
 	th, g := env.Theme, env.Glyphs
 	e := h.entries[h.peekID]
 	inner := max(w-4, 10)
@@ -1271,26 +1421,37 @@ func (h *Hub) peekView(env dialogs.Env, w, maxH int) []string {
 	if h.result != "" {
 		add(theme.Subtle, arrows(env.Glyphs, h.result))
 	}
-	reply := th.Render(theme.Subtle, "reply")
-	if len(h.reply) > 0 {
-		reply = term.Truncate(string(h.reply), inner-2) + "▏"
-	}
+	ph := "reply"
 	if e != nil && groupOf(e, true) == GroupRunning {
-		if len(h.reply) == 0 {
-			reply = th.Render(theme.Subtle, "steer — the agent reads it at its next step")
-		}
+		ph = "steer — the agent reads it at its next step"
 	}
-	body = append(body, "", th.Render(theme.Suggestion, g.Prompt)+" "+reply)
+	h.rep.SetTheme(th)
+	h.rep.SetGlyphs(g)
+	h.rep.SetPlaceholder(ph)
+	h.repW = max(w-4, 1)
+	reply, cx, cy := h.rep.View(h.repW, replyCap(maxH))
+	body = append(body, "")
 	room := maxH - 2
-	if len(body) > room {
-		body = append(body[:1], body[len(body)-(room-1):]...)
+	// The title and the whole reply stay; the middle gives way.
+	keep := max(room-len(reply), 1)
+	if len(body) > keep {
+		body = append(body[:1], body[len(body)-(keep-1):]...)
 	}
+	if len(body)+len(reply) > room {
+		reply = reply[len(reply)-max(room-len(body), 0):]
+		cy = -1
+	}
+	replyAt := len(body)
+	body = append(body, reply...)
 	out := []string{g.RoundTL + strings.Repeat(g.BoxH, w-2) + g.RoundTR}
 	for _, l := range body {
 		out = append(out, g.BoxV+" "+term.PadRight(term.Truncate(l, w-4), w-4)+" "+g.BoxV)
 	}
 	out = append(out, g.RoundBL+strings.Repeat(g.BoxH, w-2)+g.RoundBR)
-	return out
+	if cy < 0 || len(reply) == 0 {
+		return out, 0, -1
+	}
+	return out, 2 + cx, 1 + replyAt + cy
 }
 
 func (h *Hub) peekBody(env dialogs.Env, e *Entry, inner int) []string {
