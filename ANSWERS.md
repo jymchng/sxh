@@ -3,6 +3,17 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-03 18:05
+
+**Asked:** "CTRL+x CTRL+s doesn't send the queued message immediately. Please achieve parity with claude code."
+
+**Answer:** Claude Code's Ctrl+X Ctrl+S sends at once without cancelling the turn. From the 2.1.335 code (`uGt`, the low-latency `sendQueuedNow`, `moveHolders`):
+- It marks the queued prompt for immediate delivery and moves running tool calls (shell commands, subagents) to the background without stopping them.
+- The turn reaches its next tool boundary at once, and the model gets the message within the same turn.
+- Only if that is impossible does it fall back to interrupting the turn and running the queue next.
+
+sxh's Ctrl+X Ctrl+S waits for the next tool boundary, so it waits behind a long command. The mid-turn delivery agent is implementing Claude Code's version. Its test: send-now delivers within about a second while a long shell command keeps running in the background.
+
 ## 2026-12-03 17:35
 
 **Asked:** "Notifications in Agent Hub, e.g. 'cannot archive the session you are attached to', do not disappear. Is claude code the same?"
