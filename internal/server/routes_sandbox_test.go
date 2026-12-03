@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -152,5 +153,39 @@ func TestSandboxDisabledAdvertisesDependencies(t *testing.T) {
 	st, err := e.c.SandboxStatus(ctx, "")
 	if err != nil || st.Enabled || st.Active || len(st.Dependencies) == 0 || st.Network.Mode != "none" {
 		t.Fatalf("sandbox.status: %+v %v", st, err)
+	}
+}
+
+// An enabled sandbox that cannot start: the command runs unsandboxed and
+// says why, or, with fail_if_unavailable, does not run; status and
+// capabilities name the missing dependency.
+func TestSandboxUnavailable(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("bwrap_path applies to Linux")
+	}
+	for _, strict := range []bool{false, true} {
+		t.Run(fmt.Sprintf("fail_if_unavailable=%v", strict), func(t *testing.T) {
+			e := startE1(t, func(c *config.Config) {
+				c.Sandbox.Enabled, c.Sandbox.AutoAllow, c.Sandbox.FailIfUnavailable = true, true, strict
+				c.Sandbox.BwrapPath = "/nonexistent/bwrap"
+			})
+			out := e.run("echo ran")
+			if strict {
+				if strings.Contains(out, "\nran") || !strings.Contains(out, "sandbox.fail_if_unavailable") {
+					t.Fatalf("strict: %q", out)
+				}
+			} else if !strings.HasPrefix(out, "\nran\n[not sandboxed: the sandbox is not available") {
+				t.Fatalf("fallback: %q", out)
+			}
+			ctx := context.Background()
+			caps, err := e.c.Capabilities(ctx)
+			if err != nil || caps.Sandbox == nil || caps.Sandbox.Available || len(caps.Sandbox.Missing) != 1 || caps.Sandbox.Missing[0] != "bwrap" {
+				t.Fatalf("capabilities: %+v %v", caps.Sandbox, err)
+			}
+			st, err := e.c.SandboxStatus(ctx, "")
+			if err != nil || st.Active || len(st.Errors) == 0 {
+				t.Fatalf("sandbox.status: %+v %v", st, err)
+			}
+		})
 	}
 }
