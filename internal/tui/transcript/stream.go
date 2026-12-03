@@ -3,7 +3,11 @@ package transcript
 import (
 	"strings"
 
+	"github.com/charmbracelet/x/ansi"
+
 	"github.com/sxh-io/sxh/internal/tui/state"
+	"github.com/sxh-io/sxh/internal/tui/term"
+	"github.com/sxh-io/sxh/internal/tui/theme"
 )
 
 // Streaming text grows by a delta at a time. Rendering it whole on every
@@ -76,9 +80,26 @@ func (m *Model) renderStream(st *state.Stream, c RenderCtx) []string {
 	if len(sc.lines) > 0 && len(open) > 0 {
 		open = append([]sline{{}}, open...)
 	}
-	out := make([]string, 0, len(sc.lines)+len(open))
+	out := make([]string, 0, len(sc.lines)+len(open)+1)
 	out = append(out, sc.lines...)
-	return append(out, bulletLines(open, len(sc.lines) == 0, c)...)
+	return withCaret(append(out, bulletLines(open, len(sc.lines) == 0, c)...), c)
+}
+
+// withCaret ends the open item with the caret (REND-05, an sxh addition:
+// AN §8.9): after the last character when it fits on that row, else on
+// a row of its own at the text's indent. The caret is steady.
+func withCaret(lines []string, c RenderCtx) []string {
+	g := c.O.Glyphs
+	if g.Caret == "" || len(lines) == 0 {
+		return lines
+	}
+	caret := c.O.Theme.Render(theme.Subtle, g.Caret)
+	last := len(lines) - 1
+	if ansi.StringWidth(lines[last])+1+term.Width(g.Caret) <= c.W {
+		lines[last] += " " + caret
+		return lines
+	}
+	return append(lines, strings.Repeat(" ", term.Width(g.Bullet)+1)+caret)
 }
 
 // scan reads the whole lines of raw not scanned yet and moves split to

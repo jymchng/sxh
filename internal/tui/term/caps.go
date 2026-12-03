@@ -144,3 +144,13 @@ func Go(report func(PanicMsg), fn func()) {
 
 // OSEnv is Env backed by the process environment.
 func OSEnv(k string) (string, bool) { return os.LookupEnv(k) }
+
+// Title stack (XTWINOPS 22/23, TERM-14): PushTitle saves the terminal's
+// window and icon titles, PopTitle restores them. sxh pushes before its
+// first paint and pops after its last, so the title the user had comes
+// back on exit (the renderer clears the title it set). Terminals without
+// the stack ignore both.
+const (
+	PushTitle = "\x1b[22;0t"
+	PopTitle  = "\x1b[23;0t"
+)

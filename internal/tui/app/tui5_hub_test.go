@@ -372,3 +372,53 @@ func TestTUI5HubPeekChildApproval(t *testing.T) {
 	}
 	f2.has("Editing docs/protocol.md")
 }
+
+// SHELL-1 launch environment: a session dispatched from the hub gets the
+// launcher's allow-listed environment before its first turn (as the
+// launcher's own session does); without a launch environment (an
+// observer, --no-shell-env) nothing is sent.
+func TestTUI5HubDispatchSendsLaunchEnv(t *testing.T) {
+	f := hubFixture(t)
+	f.m.o.Caps.Features["shell_launch_env"] = true
+	f.m.o.Caps.Methods["session.env.set"] = true
+	f.m.o.LaunchEnviron = []string{"VIRTUAL_ENV=/venv/a", "LD_PRELOAD=/x.so", "PATH=/venv/a/bin:/usr/bin"}
+	f.route(router{
+		"session.overview": okv(map[string]any{"sessions": hubEntries()}),
+		"shell.status":     okv(map[string]any{"env_allow": []string{"PATH", "VIRTUAL_ENV"}}),
+		"session.env.set":  okv(map[string]any{"session_id": "ses-fake"}),
+		"session.attach":   okv(map[string]any{}),
+	})
+	f.m.openHub(false)
+	f.advance(0)
+	f.typeText("fix the flaky parser test")
+	f.key("enter")
+	p := f.lastCall("session.env.set")
+	env, _ := p["env"].(map[string]string)
+	if p["session_id"] != "ses-fake" || env["VIRTUAL_ENV"] != "/venv/a" || env["PATH"] != "/venv/a/bin:/usr/bin" || len(env) != 2 {
+		t.Fatalf("session.env.set %+v", p)
+	}
+	calls := f.link.Calls()
+	envAt, submitAt := -1, -1
+	for i, c := range calls {
+		switch c.Method {
+		case "session.env.set":
+			envAt = i
+		case "turn.submit":
+			submitAt = i
+		}
+	}
+	if envAt < 0 || submitAt < envAt {
+		t.Fatalf("env set at %d, first turn at %d", envAt, submitAt)
+	}
+
+	g := hubFixture(t)
+	g.m.o.Caps.Features["shell_launch_env"] = true
+	g.m.o.Caps.Methods["session.env.set"] = true
+	g.m.openHub(false)
+	g.advance(0)
+	g.typeText("fix the flaky parser test")
+	g.key("enter")
+	if n := len(g.link.CallsTo("session.env.set")); n != 0 || len(g.link.CallsTo("turn.submit")) != 1 {
+		t.Fatalf("no launch environment: %d env calls", n)
+	}
+}

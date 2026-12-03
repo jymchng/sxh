@@ -118,7 +118,7 @@ session resolved from the params with at least the listed role.
 | `schedule.update/delete` | — | controller (session of `schedule_id`) |
 | `session.tree/overview/messages/peers`, `agent.definitions.list` ([agents](protocol/agents.md), [messaging](protocol/messaging.md)) | — | — (reads) |
 | `events.subscribe_all/unsubscribe_all` | — | — (reads; streaming connection required) |
-| `agent.cancel` | — | controller (`session_id`, a subagent session) |
+| `agent.cancel`, `agent.background`, `agent.foreground` | — | controller (`session_id`, a subagent session) |
 | `settings.get` ([settings](protocol/settings.md)) | — | — (read; `env` values only for approvers, names for everyone) |
 | `settings.update` | — | approver (`session_id`) |
 | `profiles.list`, `profiles.get` ([profiles](protocol/profiles.md)) | — | — (reads; `env` values only for approvers, names for everyone) |

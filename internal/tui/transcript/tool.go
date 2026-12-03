@@ -58,9 +58,11 @@ func inspectTool(s *state.Session, call *state.Item) toolView {
 	if v.ts != nil && v.ts.ApprovalID != "" {
 		v.appr = s.Approval(v.ts.ApprovalID)
 	}
+	interrupted := false
 	if v.result != nil {
 		_, v.output, v.isErr = toolResult(v.result)
 		v.exitCode = resultExitCode(v.result)
+		interrupted = resultOf(v.result).interrupted
 	}
 	t := s.Turn(call.TurnID)
 	ended := t != nil && (state.IsTerminalTurn(t.Status) || t.Status == state.TurnInterrupted)
@@ -69,11 +71,15 @@ func inspectTool(s *state.Session, call *state.Item) toolView {
 		v.phase = phaseDenied
 	case v.appr != nil && v.appr.State == state.ApprovalExpired && v.result == nil:
 		v.phase = phaseExpired
+	case v.result != nil && v.isErr && (interrupted || (ended && turnStopped(t) && cancelText(v.output))):
+		// The turn was cancelled while the call ran: "Interrupted", never
+		// the tool's cancellation text ("context canceled").
+		v.phase = phaseInterrupted
 	case v.result != nil && v.isErr:
 		v.phase = phaseError
 	case v.result != nil:
 		v.phase = phaseOK
-	case ended && (t.Status == state.TurnCancelled || t.Status == state.TurnInterrupted):
+	case ended && turnStopped(t):
 		v.phase = phaseInterrupted
 	case ended:
 		v.phase = phaseNoResult
@@ -85,6 +91,22 @@ func inspectTool(s *state.Session, call *state.Item) toolView {
 		v.phase = phasePending
 	}
 	return v
+}
+
+// turnStopped reports a turn the user cancelled or interrupted.
+func turnStopped(t *state.Turn) bool {
+	return t != nil && (t.Status == state.TurnCancelled || t.Status == state.TurnInterrupted)
+}
+
+// cancelText recognises the output of a call that ended because its
+// context was cancelled, from daemons that do not mark the result
+// interrupted.
+func cancelText(out string) bool {
+	switch strings.TrimSpace(out) {
+	case "context canceled", "tool execution aborted: context canceled", "signal: killed":
+		return true
+	}
+	return false
 }
 
 // resultExitCode reads the optional exit_code of a tool_result item.
@@ -182,6 +204,9 @@ func toolTitle(name string, args json.RawMessage) (string, string) {
 		}
 		return title, arg
 	}
+	if title, arg, ok := mcpTitle(name, args); ok {
+		return title, arg
+	}
 	return name, compactArgs(args)
 }
 
@@ -221,6 +246,14 @@ func renderToolCall(it *state.Item, c RenderCtx) []string {
 	if v.phase == phaseOK {
 		if r, ok := toolRenderer(v.name); ok && r.Body != nil {
 			if body := r.Body(it, v.result, c); body != nil {
+				return append(out, fitStrings(body, c.W)...)
+			}
+		}
+	}
+	if v.phase == phaseDenied {
+		if r, ok := toolRenderer(v.name); ok && r.Denied != nil {
+			note := strings.TrimSpace(term.Sanitize(v.appr.ResolutionNote, term.Inline))
+			if body := r.Denied(it, v.result, note, c); body != nil {
 				return append(out, fitStrings(body, c.W)...)
 			}
 		}
@@ -265,6 +298,10 @@ func toolHeader(v toolView, c RenderCtx) []sline {
 	default:
 		bsp = th.Spec(theme.Subtle)
 	}
+	if c.flash && (v.phase == phaseOK || v.phase == phaseError) {
+		bsp = th.Spec(theme.TextStrong)
+		bsp.Bold = true
+	}
 	ind := plainSpan(strings.Repeat(" ", hang))
 	for i, l := range lines {
 		if i == 0 {
@@ -298,7 +335,7 @@ func toolRows(v toolView, c RenderCtx) []sline {
 			}
 			meta = append(meta, anim.FormatElapsed(max(end.Sub(v.ts.StartedAt), 0)))
 		}
-		if to := timeoutArg(v.args); to > 0 {
+		if to := v.timeout(); to > 0 {
 			meta = append(meta, "timeout "+formatTimeout(to))
 		}
 		paren := ""
@@ -313,6 +350,28 @@ func toolRows(v toolView, c RenderCtx) []sline {
 			}
 		}
 		rows := []sline{{span{text: "Running" + g.Ellipsis + paren, sp: sub}}}
+		// REND-10 (tui/21): after about 15 s, the hint to move the
+		// command to the background, on its own row.
+		if c.O.BackgroundHint != "" && v.name == "execute_shell" && v.ticks() && c.O.Now.Sub(v.ts.StartedAt) >= BackgroundHintAfter {
+			rows = append(rows, wrapSpans([]span{{text: "(" + c.O.BackgroundHint + ")", sp: sub}}, c.W-ResultIndent, c.W-ResultIndent)...)
+		}
+		// The detailed view names what the command is for and where it
+		// runs (the call's description and cwd, from tool.output).
+		// The directory shows in every view when it is not the session's
+		// primary root (shell.md); the description only in the detailed
+		// view (Claude Code's row is the command).
+		if v.ts != nil {
+			var about []string
+			if d := strings.TrimSpace(term.Sanitize(v.ts.Description, term.Inline)); d != "" && c.O.Detailed {
+				about = append(about, d)
+			}
+			if d := strings.TrimSpace(term.Sanitize(v.ts.Cwd, term.Inline)); d != "" && (c.O.Detailed || !sameDir(d, c.S.Info().WorkspacePath)) {
+				about = append(about, "in "+d)
+			}
+			if len(about) > 0 {
+				rows = append(rows, wrapSpans([]span{{text: strings.Join(about, " "+g.Sep+" "), sp: sub}}, c.W-ResultIndent, c.W-ResultIndent)...)
+			}
+		}
 		if len(lines) == 0 {
 			return resultBlock(rows, c)
 		}
@@ -323,12 +382,16 @@ func toolRows(v toolView, c RenderCtx) []sline {
 		}
 		return resultBlock(append(rows, previewRows(lines, len(lines), theme.Spec{}, c)...), c)
 	case phaseOK:
-		return append(outputRows(v.output, false, c), timeoutRows(v, c)...)
+		out, note := v.fullOutput(c)
+		out, notes := v.shellNotes(out, c)
+		return append(append(append(outputRows(out, false, c), note...), timeoutRows(v, c)...), notes...)
 	case phaseError:
+		out, note := v.fullOutput(c)
+		out, notes := v.shellNotes(out, c)
 		if v.exitCode != nil {
-			return append(exitRows(*v.exitCode, v.output, c), timeoutRows(v, c)...)
+			return append(append(append(exitRows(*v.exitCode, out, c), note...), timeoutRows(v, c)...), notes...)
 		}
-		return append(outputRows(v.output, true, c), timeoutRows(v, c)...)
+		return append(append(append(outputRows(out, true, c), note...), timeoutRows(v, c)...), notes...)
 	case phaseDenied:
 		txt := "Not run " + g.Sep + " rejected"
 		if note := strings.TrimSpace(term.Sanitize(v.appr.ResolutionNote, term.Inline)); note != "" {
@@ -342,6 +405,54 @@ func toolRows(v toolView, c RenderCtx) []sline {
 	default:
 		return one(span{text: "(No result)", sp: sub})
 	}
+}
+
+// fullOutput is the output an expanded call shows (REND-07): the whole
+// output fetched from the daemon when the result holds only the
+// model-visible excerpt, else the result's. note is a dim row about the
+// fetch ("Loading the full output…", why it failed, where it was cut).
+func (v toolView) fullOutput(c RenderCtx) (out string, note []sline) {
+	out = v.output
+	if !c.O.Detailed || v.result == nil || v.ts == nil {
+		return out, nil
+	}
+	if d := resultOf(v.result); !d.truncated || d.artifactID == "" {
+		return out, nil
+	}
+	g := c.O.Glyphs
+	row := func(txt string) []sline {
+		return resultBlock([]sline{{tokSpan(c.O.Theme, theme.Subtle, txt)}}, c)
+	}
+	switch v.ts.FullState {
+	case state.FullLoading:
+		return out, row("Loading the full output" + g.Ellipsis)
+	case state.FullFailed:
+		return out, row("Full output unavailable: " + term.Sanitize(v.ts.FullErr, term.Inline))
+	case state.FullLoaded:
+		if v.ts.FullCut {
+			return v.ts.Full, row(g.Ellipsis + " output cut at " + formatBytes(int64(len(v.ts.Full))))
+		}
+		return v.ts.Full, nil
+	}
+	return out, nil
+}
+
+// formatBytes renders a byte count as "512 B", "64 KiB" or "8 MiB".
+func formatBytes(n int64) string {
+	switch {
+	case n >= 1<<20:
+		return itoa(int(n>>20)) + " MiB"
+	case n >= 1<<10:
+		return itoa(int(n>>10)) + " KiB"
+	}
+	return itoa(int(n)) + " B"
+}
+
+// FullOutputRequest names a truncated output a drawn, expanded call
+// wants in full.
+type FullOutputRequest struct {
+	CallID, ArtifactID string
+	Size               int64
 }
 
 // outputRows is the default result body: the first three lines (all in
@@ -360,10 +471,99 @@ func outputRows(out string, isErr bool, c RenderCtx) []sline {
 	return resultBlock(previewRows(strings.Split(txt, "\n"), 3, theme.Spec{}, c), c)
 }
 
+// timeout is the timeout of a call that asked for one: the one that
+// applied (the daemon clamps it to the maximum) when known, else the
+// requested one. Calls that did not ask show none (tui/20).
+func (v toolView) timeout() time.Duration {
+	to := timeoutArg(v.args)
+	if to <= 0 {
+		return 0
+	}
+	if v.result != nil {
+		if ms := resultOf(v.result).shell.TimeoutMs; ms > 0 {
+			return time.Duration(ms) * time.Millisecond
+		}
+	}
+	if v.ts != nil && v.ts.TimeoutMs > 0 {
+		return time.Duration(v.ts.TimeoutMs) * time.Millisecond
+	}
+	return to
+}
+
+// sameDir compares two paths, ignoring a trailing slash.
+func sameDir(a, b string) bool {
+	return b != "" && strings.TrimRight(a, "/") == strings.TrimRight(b, "/")
+}
+
+// shellBracketNotes are the notes the daemon appends to a command's
+// model-visible output; a result that carries the shell data renders them
+// as rows instead (shellNotes).
+var shellBracketNotes = []string{"[cwd reset to ", "[command timed out]", "[sandbox: ", "[not sandboxed: ", "[the requested timeout was reduced"}
+
+// shellNotes renders an execute_shell result's data as dim rows under the
+// result (docs/protocol/shell.md, "Client rendering of shell calls") and
+// returns the output without the bracketed notes they replace:
+//
+//	⎿  Shell cwd was reset to /home/dev/src/calc
+//	⎿  Timed out after 2m
+func (v toolView) shellNotes(out string, c RenderCtx) (string, []sline) {
+	if v.name != "execute_shell" || v.result == nil {
+		return out, nil
+	}
+	sd := resultOf(v.result).shell
+	if !sd.present() {
+		return out, nil
+	}
+	lines := strings.Split(strings.TrimRight(out, "\n"), "\n")
+	for len(lines) > 0 {
+		last := strings.TrimSpace(lines[len(lines)-1])
+		note := false
+		for _, p := range shellBracketNotes {
+			if strings.HasPrefix(last, p) && strings.HasSuffix(last, "]") {
+				note = true
+			}
+		}
+		if !note {
+			break
+		}
+		lines = lines[:len(lines)-1]
+	}
+	out = strings.Join(lines, "\n")
+	var txt []string
+	if sd.TimedOut {
+		t := "Timed out"
+		if sd.TimeoutMs > 0 {
+			t += " after " + formatTimeout(time.Duration(sd.TimeoutMs)*time.Millisecond)
+		}
+		txt = append(txt, t)
+	}
+	if sd.TimeoutClamped && sd.TimeoutMs > 0 {
+		txt = append(txt, "Timeout reduced to the maximum of "+formatTimeout(time.Duration(sd.TimeoutMs)*time.Millisecond))
+	}
+	if sd.OutputFile != "" && sd.OutputBytes > 0 {
+		txt = append(txt, c.O.Glyphs.Ellipsis+" "+formatBytes(sd.OutputBytes)+", full output in "+sd.OutputFile)
+	}
+	if len(sd.BlockedHosts) > 0 {
+		txt = append(txt, "Network access to "+strings.Join(sd.BlockedHosts, ", ")+" blocked by the sandbox")
+	}
+	if sd.SandboxNote != "" {
+		txt = append(txt, "Not sandboxed: "+sd.SandboxNote)
+	}
+	if sd.CwdReset && sd.Cwd != "" {
+		txt = append(txt, "Shell cwd was reset to "+sd.Cwd)
+	}
+	var rows []sline
+	for _, t := range txt {
+		t = term.Sanitize(t, term.Inline)
+		rows = append(rows, resultBlock(wrapSpans([]span{{text: t, sp: c.O.Theme.Spec(theme.Subtle)}}, c.W-ResultIndent, c.W-ResultIndent), c)...)
+	}
+	return out, rows
+}
+
 // timeoutRows is the "  ⎿  (timeout 10m)" row of a finished call that
 // set a timeout (tui/20).
 func timeoutRows(v toolView, c RenderCtx) []sline {
-	to := timeoutArg(v.args)
+	to := v.timeout()
 	if to <= 0 {
 		return nil
 	}

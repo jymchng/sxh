@@ -104,6 +104,7 @@ func reduceMessageDelta(s *Session, e Event) Change {
 		st.Text += p.Delta
 		st.Phase = ""
 	}
+	st.Retry = nil
 	st.LastActivity = now
 	st.Rev = s.nextRev()
 	return Change{Stream: true}

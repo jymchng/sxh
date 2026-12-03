@@ -194,6 +194,11 @@ type Goal struct {
 	// TurnID is set in the session.goal.set result: the turn started
 	// toward the goal.
 	TurnID string `json:"turn_id,omitempty"`
+	// Paused (BG-26): the agent is blocked on the user; no continuation
+	// is sent until the user starts a turn.
+	Paused       bool       `json:"paused,omitempty"`
+	PausedAt     *time.Time `json:"paused_at,omitempty"`
+	PausedReason string     `json:"paused_reason,omitempty"`
 }
 
 // FromGoal converts a goal record.
@@ -205,5 +210,6 @@ func FromGoal(g *goals.Goal) *Goal {
 		SessionID: g.SessionID, Condition: g.Condition, MaxIterations: g.MaxIterations,
 		Iterations: g.Iterations, Evaluations: g.Evaluations, SetBy: g.SetBy, LastReason: g.LastReason,
 		PendingTurnID: g.PendingTurnID, SetAt: g.SetAt, UpdatedAt: g.UpdatedAt,
+		Paused: g.Paused(), PausedAt: g.PausedAt, PausedReason: g.PausedReason,
 	}
 }

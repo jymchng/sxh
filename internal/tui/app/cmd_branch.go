@@ -95,8 +95,13 @@ func (m *Model) branch(name string) tea.Cmd {
 
 // forkBackground forks without switching; a prompt starts the fork's
 // first turn in the background (the fork runs in sxh-daemon, unattended).
-func (m *Model) forkBackground(prompt string) tea.Cmd {
+// onForked runs when session.fork answers, before the result is shown
+// (the /btw panel closes there).
+func (m *Model) forkBackground(prompt string, onForked ...func(*Model)) tea.Cmd {
 	return call(m, "session.fork", m.forkParams(""), func(m *Model, s forkResult, err error) tea.Cmd {
+		for _, f := range onForked {
+			f(m)
+		}
 		if err != nil {
 			return m.failed("fork", err)
 		}

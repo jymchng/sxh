@@ -91,7 +91,12 @@ inside the running turn, at most once per model call:
   continues uncompacted.
 
 Disable per daemon with `history.auto_compact: false`, per session with
-`session.configure {auto_compact: "false"}`.
+`session.configure {auto_compact: "false"}`. The threshold ratio is
+`history.auto_compact_ratio` (default 0.9) per daemon and the session key
+`auto_compact_ratio` per session (`session.configure {auto_compact_ratio:
+"0.75"}`; `"75%"` is accepted; `""` = daemon default; anything outside
+(0, 1] fails with `-32602`). `session.context` reports the ratio and
+threshold that apply to the session (feature `session_auto_compact_ratio`).
 
 The context window comes from, in order: a registered window source
 (`history.RegisterWindowSource`; `context_window_source: "provider"`),
@@ -339,5 +344,6 @@ linked and has data.
 
 Zero values select the defaults shown. `snapshot_retention` bounds the
 snapshot rows kept per session (oldest dropped first; their paths can no
-longer be restored). Session key `auto_compact` (`"true"`/`"false"`,
-`""` = daemon default) is accepted by `session.configure`.
+longer be restored). Session keys `auto_compact` (`"true"`/`"false"`,
+`""` = daemon default) and `auto_compact_ratio` (a number in (0, 1], `""`
+= daemon default) are accepted by `session.configure`.
