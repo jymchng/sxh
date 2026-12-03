@@ -103,7 +103,7 @@ session resolved from the params with at least the listed role.
 | `session.create` with `env` (the launch environment) | approver | — |
 | `commands.list`, `skills.list`, `hooks.list`, `mcp.list/resources`, `plugin.list` ([extensions](protocol/extensions.md)) | — | — (reads) |
 | `commands.render`, `skills.run`, `extensions.reload`, `mcp.restart/read_resource` | — | controller (`session_id`) |
-| `mcp.approve/set_enabled` | — | approver (`session_id`) |
+| `mcp.approve/set_enabled/authenticate/complete_auth/clear_auth` | — | approver (`session_id`) |
 | `extensions.preview` | controller | — |
 | `plugin.enable/disable/validate` | admin | — |
 | `session.context/checkpoints/changes/export/snapshot`, `tool.output_tail`, `artifact.get` ([turns](protocol/turns.md), [history](protocol/history.md)) | — | — (reads) |

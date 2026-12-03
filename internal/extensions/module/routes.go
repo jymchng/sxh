@@ -21,6 +21,10 @@ var Features = []string{
 	// run_shell. skill_fork: context: fork skills and skills.run.
 	// skill_paths, skill_effort: the frontmatter fields.
 	"plugin_policy", "hook_progress", "skill_shell", "skill_fork", "skill_paths", "skill_effort",
+	// mcp_oauth: mcp.authenticate/complete_auth/clear_auth and the auth
+	// fields of mcp.list. mcp_sse: the legacy SSE transport. mcp_local:
+	// local-scope servers (mcp-local.json in the user directory).
+	"mcp_oauth", "mcp_sse", "mcp_local",
 }
 
 func init() {
@@ -150,6 +154,25 @@ func routes(s *server.Server) []server.RouteSpec {
 			Name      string `json:"name"`
 		}) (any, error) {
 			return m.MCPRestart(ctx, p.SessionID, p.Name)
+		})},
+		{Method: methods.MCPAuthenticate, Role: apr, Session: server.SessionParam, Handler: handler(s, func(ctx context.Context, m *Module, p struct {
+			SessionID string `json:"session_id"`
+			Name      string `json:"name"`
+		}) (any, error) {
+			return m.MCPAuthenticate(ctx, p.SessionID, p.Name)
+		})},
+		{Method: methods.MCPCompleteAuth, Role: apr, Session: server.SessionParam, Handler: handler(s, func(ctx context.Context, m *Module, p struct {
+			SessionID   string `json:"session_id"`
+			Name        string `json:"name"`
+			CallbackURL string `json:"callback_url"`
+		}) (any, error) {
+			return m.MCPCompleteAuth(ctx, p.SessionID, p.Name, p.CallbackURL)
+		})},
+		{Method: methods.MCPClearAuth, Role: apr, Session: server.SessionParam, Handler: handler(s, func(ctx context.Context, m *Module, p struct {
+			SessionID string `json:"session_id"`
+			Name      string `json:"name"`
+		}) (any, error) {
+			return m.MCPClearAuth(ctx, p.SessionID, p.Name)
 		})},
 		{Method: methods.MCPApprove, Role: apr, Session: server.SessionParam, Handler: handler(s, func(ctx context.Context, m *Module, p struct {
 			SessionID string `json:"session_id"`

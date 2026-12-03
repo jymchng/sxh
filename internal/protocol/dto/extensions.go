@@ -235,8 +235,9 @@ type MCPServerInfo struct {
 	Plugin    string `json:"plugin,omitempty"`
 	Transport string `json:"transport"`
 	Summary   string `json:"summary"`
-	// Status: idle, connecting, connected, failed (connection states),
-	// pending_approval, denied (project servers) or disabled.
+	// Status: idle, connecting, connected, failed, needs_auth
+	// (connection states), pending_approval, denied (project servers) or
+	// disabled.
 	Status string `json:"status"`
 	// Enabled is false when the server is switched off (mcp.set_enabled
 	// or disabled: true in its definition).
@@ -255,6 +256,23 @@ type MCPServerInfo struct {
 	// NextRetryAt is when a failed server is retried automatically
 	// (RFC 3339; absent when no retry is scheduled).
 	NextRetryAt string `json:"next_retry_at,omitempty"`
+	// Auth is the OAuth state of a remote server: "none" (no grant
+	// stored), "needs_auth" (the server refused sxh: status is
+	// needs_auth), "signing_in" (mcp.authenticate is waiting for the
+	// browser; AuthURL is the page to open) or "authenticated". Absent
+	// for stdio servers.
+	Auth      string `json:"auth,omitempty"`
+	AuthURL   string `json:"auth_url,omitempty"`
+	AuthError string `json:"auth_error,omitempty"`
+}
+
+// MCPAuthResult is the result of mcp.authenticate: the page the user
+// opens to sign in and the loopback address the browser returns to.
+type MCPAuthResult struct {
+	Server       string        `json:"server"`
+	AuthorizeURL string        `json:"authorize_url"`
+	RedirectURI  string        `json:"redirect_uri"`
+	State        MCPServerInfo `json:"state"`
 }
 
 // MCPListResult is the result of mcp.list.

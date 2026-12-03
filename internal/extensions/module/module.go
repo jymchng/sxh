@@ -94,6 +94,8 @@ type Module struct {
 	seenEvents map[string]bool
 	seenOrder  []string
 	closed     bool
+	// auth holds the MCP OAuth sign-ins in progress (mcp_auth.go).
+	auth authFlows
 
 	// loadMu serializes snapshot rebuilds per daemon (they touch the
 	// pool registration).
@@ -153,6 +155,7 @@ func (m *Module) Init(s *application.Services) error {
 		Self:           mcp.ClientInfo{Name: "sxh", Version: version.Version},
 		StartupTimeout: m.cfg.MCP.StartupTimeout.D(),
 		CallTimeout:    m.cfg.MCP.CallTimeout.D(),
+		Tokens:         m.tokenStore(),
 		OnChange:       m.onMCPChange,
 	})
 
@@ -510,6 +513,19 @@ func (m *Module) load(ctx context.Context, workspace string) *snapshot {
 		}
 		seen[c.Name] = true
 		snap.servers = append(snap.servers, newServerEntry(c, approval, !c.Disabled && !disabled[c.Name]))
+	}
+	// Local servers (the user's own, for this project) come first: they
+	// shadow project and user servers of the same name, as in Claude
+	// Code.
+	if m.userDir != "" {
+		lp := filepath.Join(m.userDir, mcp.LocalFileName)
+		list, errs := mcp.LoadLocalFile(lp, workspace)
+		for _, e := range errs {
+			problem(lp, e.Error())
+		}
+		for _, c := range list {
+			add(c, approvalNotRequired)
+		}
 	}
 	if snap.trusted {
 		list, errs := mcp.LoadProjectFile(workspace)

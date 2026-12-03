@@ -27,6 +27,9 @@ Methods, events, tools and capability strings of the extensions area
 | `skill_fork` | `context: fork` skills and `skills.run` |
 | `skill_paths` | skill frontmatter `paths` (`SkillInfo.active`) |
 | `skill_effort` | skill frontmatter `effort` |
+| `mcp_oauth` | `mcp.authenticate`, `mcp.complete_auth`, `mcp.clear_auth`; status `needs_auth`; `auth`, `auth_url`, `auth_error` in `MCPServerInfo` |
+| `mcp_sse` | MCP servers with `type: "sse"` (legacy HTTP+SSE transport) |
+| `mcp_local` | local-scope MCP servers (`mcp-local.json`, scope `local`) |
 
 `extensions.preview` is listed in `runtime.capabilities.methods`.
 
@@ -65,7 +68,7 @@ rescans now. Unreadable or shadowed files are reported in `problems`
 |---|---|---|---|
 | `commands.list`, `skills.list`, `hooks.list`, `mcp.list`, `mcp.resources`, `plugin.list` | observer | — (read) | `session_id` param |
 | `commands.render`, `extensions.reload`, `mcp.restart`, `mcp.read_resource` | observer | controller | `session_id` param |
-| `mcp.approve`, `mcp.set_enabled` | observer | approver | `session_id` param |
+| `mcp.approve`, `mcp.set_enabled`, `mcp.authenticate`, `mcp.complete_auth`, `mcp.clear_auth` | observer | approver | `session_id` param |
 | `extensions.preview` | controller | — | `session_id` or `workspace_path` |
 | `plugin.enable`, `plugin.disable`, `plugin.validate` | **admin** | — | optional `session_id` (project scope) |
 
@@ -358,16 +361,29 @@ Result: `{workspace, trusted, off, servers: [MCPServerInfo], problems}`.
   "tools": [{"name": "echo", "tool_name": "mcp__test__echo", "title": "", "description": "Echo text", "read_only_hint": false}],
   "prompts": [{"name": "greet", "command": "mcp__test__greet", "description": "...", "arguments": [{"name": "who", "required": true}]}],
   "resources": [{"server": "test", "uri": "test://hello", "name": "hello", "mime_type": "text/plain", "mention": "@test:test://hello"}],
-  "restarts": 0, "next_retry_at": ""
+  "restarts": 0, "next_retry_at": "",
+  "auth": "", "auth_url": "", "auth_error": ""
 }
 ```
 
+- `scope`: `local` (the user's own servers for this project:
+  `mcp-local.json` in the user extension directory, shape
+  `{"projects": {"<abs workspace>": {"mcpServers": {…}}}}` like Claude
+  Code's `~/.claude.json`; no approval; they shadow servers of the same
+  name), `project` (`.mcp.json`), `user` (daemon config), `plugin`.
+- `transport`: `stdio`, `http` (streamable HTTP) or `sse` (legacy HTTP+SSE:
+  the endpoint the server names must be on the stream's origin).
 - `status`: `idle` (known, not started: servers start lazily on the first
   turn that needs them), `connecting`, `connected`, `failed` (with `error`;
   retried with exponential backoff 1 s → 60 s, five automatic attempts,
-  `next_retry_at`), or a gate: `pending_approval`, `denied`, `disabled`.
+  `next_retry_at`), `needs_auth` (a remote server answered HTTP 401: not
+  retried until a sign-in), or a gate: `pending_approval`, `denied`,
+  `disabled`.
+- `auth` (remote servers only): `none` (no grant stored), `needs_auth`,
+  `signing_in` (`auth_url` is the page to open) or `authenticated`;
+  `auth_error` is the last failed sign-in.
 - `approval`: `approved`, `pending`, `denied` (project servers) or
-  `not_required` (user and plugin servers).
+  `not_required` (user, local and plugin servers).
 - `enabled`: false when switched off with `mcp.set_enabled` or `disabled:
   true` in the definition.
 
@@ -377,6 +393,38 @@ Controller. Drops the connection (and the child process) and reconnects
 now, ignoring backoff. Result: the server's `MCPServerInfo`; a failed
 reconnect is reported in it (`status: failed`, `error`), not as an RPC
 error. A gated server is `conflict`.
+
+### `mcp.authenticate {session_id, name}`
+
+Approver. Starts an OAuth 2.1 sign-in for a remote server (MCP
+authorization spec): protected resource metadata (RFC 9728, from the 401's
+`resource_metadata` or the well-known URL), authorization server metadata
+(RFC 8414, then OpenID discovery, then the 2025-03-26 default endpoints),
+dynamic client registration (RFC 7591; or the definition's
+`oauth.clientId`), PKCE S256, the `resource` indicator (RFC 8707). The
+daemon listens on `http://localhost:<port>/callback` (`oauth.callbackPort`,
+or any free port) for the browser's redirect. Result: `{server,
+authorize_url, redirect_uri, state: MCPServerInfo}` at once; the client
+opens `authorize_url`. When the redirect arrives the daemon exchanges the
+code, stores the grant in `<data_dir>/mcp-oauth.json` (0600, keyed by
+server name and URL), reconnects the server and emits
+`mcp.status_changed`; a refusal is kept in `auth_error`. Access tokens
+are refreshed with the refresh token when they expire or are refused. A
+new call replaces a sign-in in progress; a sign-in waits at most 10
+minutes. A stdio server is `invalid params`; a gated server `conflict`.
+
+### `mcp.complete_auth {session_id, name, callback_url}`
+
+Approver. Finishes the sign-in in progress with the URL the browser was
+redirected to (for a browser that cannot reach the daemon's loopback
+address). Waits for the grant and the reconnection; result:
+`MCPServerInfo`. No sign-in in progress, or a refused one: `conflict`;
+a URL whose `state` does not match: `invalid params`.
+
+### `mcp.clear_auth {session_id, name}`
+
+Approver. Forgets the stored grant and disconnects the server. Result:
+`MCPServerInfo`.
 
 ### `mcp.approve {session_id, name, approved, all?}`
 
@@ -568,8 +616,8 @@ The module is the application module `"extensions"`
   `ConfigChange` cannot veto a change; `SessionEnd` always reports reason
   `other`; `ConfigChange` has no `skills` source.
 - Skill activation by `paths` is not persisted across a daemon restart.
-- MCP: no OAuth, no legacy SSE transport, no `local` scope, no elicitation,
-  sampling or roots.
+- MCP: no elicitation, sampling or roots; no confidential OAuth clients
+  (a pre-registered client secret); no WebSocket transport.
 - No plugin installation from the network / marketplace (supply-chain risk;
   needs a trust design: signing, pinning, update review).
 - Plugin themes are listed but not loaded by the client; plugin LSP servers

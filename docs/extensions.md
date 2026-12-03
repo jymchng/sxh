@@ -261,7 +261,8 @@ Hooks run with the daemon user's rights. Only trust a workspace whose
 
 ## MCP servers
 
-sxh is an MCP client for **stdio** and **streamable HTTP** servers.
+sxh is an MCP client for **stdio**, **streamable HTTP** and legacy
+**HTTP+SSE** servers, with OAuth sign-in for remote servers.
 
 User servers, in the daemon configuration:
 
@@ -287,9 +288,21 @@ Project servers, in `<workspace>/.mcp.json`:
 | Field | Meaning |
 |---|---|
 | `command`, `args`, `env`, `cwd` | A stdio server process. `cwd` defaults to the workspace; a relative `cwd` is relative to it. The process gets the daemon's environment plus `env`, `SXH_PROJECT_DIR` and `CLAUDE_PROJECT_DIR`. |
-| `url`, `headers` | A streamable HTTP endpoint. |
-| `type` | Optional: `stdio` or `http`. The legacy `sse` transport is not supported. |
+| `url`, `headers` | A remote endpoint (streamable HTTP unless `type` is `sse`). |
+| `type` | Optional: `stdio`, `http` or `sse` (the legacy HTTP+SSE transport: `url` is the event stream; the endpoint it names must be on the same origin). |
+| `oauth` | Optional, remote servers: `{"clientId": "...", "callbackPort": 8080, "scope": "..."}` for a server that does not support dynamic client registration or needs a fixed redirect port. |
 | `disabled` | `true` keeps the server defined but never started. |
+
+Local servers (Claude Code's `local` scope) are yours alone, for one
+project, and stay out of the repository: `mcp-local.json` in the user
+extension directory (`~/.config/sxh/`), shaped like Claude Code's
+`~/.claude.json`:
+
+```json
+{"projects": {"/home/me/src/app": {"mcpServers": {"scratch": {"command": "scratch-mcp"}}}}}
+```
+
+They need no approval and shadow project and user servers of the same name.
 
 `${VAR}` and `${VAR:-default}` in `command`, `args`, `env`, `cwd`, `url` and
 `headers` are replaced from the daemon's environment. Server names use
@@ -307,6 +320,15 @@ Behaviour:
   (1 s doubling to 60 s, five automatic attempts, then on next use).
   `mcp.restart` reconnects immediately. `mcp.status_changed` reports every
   change.
+- **OAuth.** A remote server that answers HTTP 401 is shown as *needs
+  authentication* and is not retried on its own. Choose **Authenticate** in
+  `/mcp` (or run `/mcp auth <server>`): sxh-daemon discovers the
+  authorization server, registers itself, and opens the sign-in page; the
+  browser comes back to `http://localhost:<port>/callback` on the daemon's
+  machine. If the browser runs elsewhere, paste the URL it was sent to with
+  `/mcp auth <server> <url>`. The grant is kept in the daemon's data
+  directory (`mcp-oauth.json`, readable only by you) and refreshed when it
+  expires; **Clear authentication** forgets it.
 - **Tools** are named `mcp__<server>__<tool>` and have the `network` effect,
   so permission rules can target them: `mcp__github__*`, `mcp__*`.
   Server-provided hints such as "read only" are shown but never trusted:
@@ -320,9 +342,9 @@ Behaviour:
 - **Resources** can be mentioned as `@<server>:<uri>`; clients list them with
   `mcp.resources` and read them with `mcp.read_resource`.
 
-Not supported: OAuth sign-in, the legacy SSE transport, elicitation,
-sampling and roots (server requests for them are answered with "method not
-supported").
+Not supported: elicitation, sampling and roots (server requests for them
+are answered with "method not supported"), OAuth client secrets, and the
+WebSocket transport.
 
 ## Plugins
 

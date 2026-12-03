@@ -26,7 +26,8 @@ type hookLog struct {
 // extra, when given, as its stdout).
 func (l hookLog) spec(label, matcher, extra string) config.HookSpec {
 	f := filepath.Join(l.dir, label+".jsonl")
-	cmd := "cat >> '" + f + "'; echo >> '" + f + "'"
+	// One append per payload: hooks of several sessions may run at once.
+	cmd := "printf '%s\\n' \"$(cat)\" >> '" + f + "'"
 	if extra != "" {
 		cmd += "; " + extra
 	}

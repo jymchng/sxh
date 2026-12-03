@@ -469,6 +469,7 @@ func (m *Module) serverInfo(ws string, e serverEntry) dto.MCPServerInfo {
 		return info
 	}
 	st, ok := m.pool.State(ws, e.cfg.Name)
+	m.authInfo(&info, ws, e, st, ok)
 	if !ok {
 		info.Status = string(mcp.StatusIdle)
 		return info

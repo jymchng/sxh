@@ -228,10 +228,10 @@ type MCPServer struct {
 	Scope     string `json:"scope"` // user | project | local | managed | plugin
 	Source    string `json:"source"`
 	Plugin    string `json:"plugin,omitempty"`
-	Transport string `json:"transport"` // stdio | http
+	Transport string `json:"transport"` // stdio | http | sse
 	Summary   string `json:"summary"`
-	// Status: idle, connecting, connected, failed, pending_approval,
-	// denied or disabled.
+	// Status: idle, connecting, connected, failed, needs_auth,
+	// pending_approval, denied or disabled.
 	Status  string `json:"status"`
 	Enabled bool   `json:"enabled"`
 	// Approval: approved, pending, denied or not_required.
@@ -245,6 +245,20 @@ type MCPServer struct {
 	Resources     []MCPResource `json:"resources"`
 	Restarts      int           `json:"restarts"`
 	NextRetryAt   string        `json:"next_retry_at,omitempty"`
+	// Auth (remote servers): none, needs_auth, signing_in (AuthURL is
+	// the page to open) or authenticated; AuthError is the last failed
+	// sign-in.
+	Auth      string `json:"auth,omitempty"`
+	AuthURL   string `json:"auth_url,omitempty"`
+	AuthError string `json:"auth_error,omitempty"`
+}
+
+// MCPAuthStart is the result of mcp.authenticate.
+type MCPAuthStart struct {
+	Server       string    `json:"server"`
+	AuthorizeURL string    `json:"authorize_url"`
+	RedirectURI  string    `json:"redirect_uri"`
+	State        MCPServer `json:"state"`
 }
 
 // MCPServerList is the result of mcp.list.
@@ -473,6 +487,37 @@ func (c *Client) MCPList(ctx context.Context, sessionID string) (*MCPServerList,
 func (c *Client) MCPRestart(ctx context.Context, sessionID, name string) (*MCPServer, error) {
 	var out MCPServer
 	if err := c.Do(ctx, "mcp.restart", map[string]any{"session_id": sessionID, "name": name}, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// MCPAuthenticate starts an OAuth sign-in for a remote server
+// (approver). The user opens AuthorizeURL; the sign-in finishes in the
+// background and is announced with mcp.status_changed.
+func (c *Client) MCPAuthenticate(ctx context.Context, sessionID, name string) (*MCPAuthStart, error) {
+	var out MCPAuthStart
+	if err := c.Do(ctx, "mcp.authenticate", map[string]any{"session_id": sessionID, "name": name}, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// MCPCompleteAuth finishes a sign-in with the URL the browser was
+// redirected to (approver).
+func (c *Client) MCPCompleteAuth(ctx context.Context, sessionID, name, callbackURL string) (*MCPServer, error) {
+	var out MCPServer
+	err := c.Do(ctx, "mcp.complete_auth", map[string]any{"session_id": sessionID, "name": name, "callback_url": callbackURL}, &out)
+	if err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// MCPClearAuth forgets a server's stored OAuth grant (approver).
+func (c *Client) MCPClearAuth(ctx context.Context, sessionID, name string) (*MCPServer, error) {
+	var out MCPServer
+	if err := c.Do(ctx, "mcp.clear_auth", map[string]any{"session_id": sessionID, "name": name}, &out); err != nil {
 		return nil, err
 	}
 	return &out, nil

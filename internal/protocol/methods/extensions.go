@@ -31,6 +31,13 @@ const (
 	MCPApprove = "mcp.approve"
 	// MCPSetEnabled switches a server on or off for the workspace.
 	MCPSetEnabled = "mcp.set_enabled"
+	// MCPAuthenticate starts an OAuth sign-in for a remote server.
+	MCPAuthenticate = "mcp.authenticate"
+	// MCPCompleteAuth finishes a sign-in with the redirect URL pasted by
+	// the user (when the browser cannot reach the daemon's loopback).
+	MCPCompleteAuth = "mcp.complete_auth"
+	// MCPClearAuth forgets a server's stored OAuth grant.
+	MCPClearAuth = "mcp.clear_auth"
 	// MCPResources lists the resources of the session's servers.
 	MCPResources = "mcp.resources"
 	// MCPReadResource reads one resource (@server:uri mentions).

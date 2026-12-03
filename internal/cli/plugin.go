@@ -128,14 +128,14 @@ func writeValidation(w io.Writer, r plugins.Report, manifest string) {
 	if len(r.Components) > 0 {
 		fmt.Fprint(w, "Provides:\n\n")
 		for _, c := range r.Components {
-			fmt.Fprintf(w, "  %s: %s\n", kindLabel[c.Kind], c.Name)
+			fmt.Fprintf(w, "  ❯ %s: %s\n", kindLabel[c.Kind], c.Name)
 		}
 		fmt.Fprintln(w)
 	}
 	if len(r.Executables) > 0 {
 		fmt.Fprint(w, "Runs (with your user's rights):\n\n")
 		for _, e := range r.Executables {
-			fmt.Fprintf(w, "  %s\n", e)
+			fmt.Fprintf(w, "  ❯ %s\n", e)
 		}
 		fmt.Fprintln(w)
 	}
