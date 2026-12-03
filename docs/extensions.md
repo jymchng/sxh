@@ -347,9 +347,29 @@ Behaviour:
 - **Resources** can be mentioned as `@<server>:<uri>`; clients list them with
   `mcp.resources` and read them with `mcp.read_resource`.
 
-Not supported: elicitation, sampling and roots (server requests for them
-are answered with "method not supported"), OAuth client secrets, and the
-WebSocket transport.
+- **Elicitation.** A server can ask you for input while its tool runs: the
+  TUI shows Claude Code's dialog (*MCP server “name” requests your input*)
+  with the server's form; **Accept** sends the form, **Decline** refuses,
+  `Esc` cancels.
+- **Many tools.** When the MCP tool definitions would take 10% or more of
+  the model's context window, they are deferred: the model sees their names
+  and loads the ones it needs with the `ToolSearch` tool
+  (`"tool_search": "auto"`; `"auto:N"`, `"true"` or `"false"` to change
+  it).
+- **Long calls.** A call still running after 2 minutes moves to the
+  background as an MCP task; the turn goes on and the result arrives as an
+  automatic message when the call ends. The model stops one with
+  `mcp_task_stop` (`"auto_background": "5m"` or `"off"`;
+  `"background_timeout"` bounds a backgrounded call, default 30 min).
+- **Channels.** A server that pushes channel messages (chat bridges,
+  alerts; Claude Code's `--channels`) is heard only when listed:
+  `"channels": ["chat"]`. Each message reaches the workspace's sessions as
+  `<channel source="chat" …>…</channel>`.
+
+Not supported: sampling and roots (server requests for them are answered
+with "method not supported"), URL-mode elicitation, answering permission
+prompts from a channel, OAuth client secrets, and the WebSocket
+transport.
 
 ## Plugins
 

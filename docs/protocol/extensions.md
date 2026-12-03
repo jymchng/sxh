@@ -32,6 +32,10 @@ Methods, events, tools and capability strings of the extensions area
 | `mcp_oauth` | `mcp.authenticate`, `mcp.complete_auth`, `mcp.clear_auth`; status `needs_auth`; `auth`, `auth_url`, `auth_error` in `MCPServerInfo` |
 | `mcp_sse` | MCP servers with `type: "sse"` (legacy HTTP+SSE transport) |
 | `mcp_local` | local-scope MCP servers (`mcp-local.json`, scope `local`) |
+| `mcp_elicitation` | MCP servers can ask the user for input: interactions of kind `elicitation` ([interactions.md](interactions.md#elicitation)) |
+| `mcp_tool_search` | deferred MCP tool definitions and the `ToolSearch` tool (`mcp.tool_search`) |
+| `mcp_tasks` | MCP calls running past `mcp.auto_background` move to the background: `mcp.tasks`, `mcp.task_stop`, `mcp.task_started`, `mcp.task_ended`, the `mcp_task_stop` tool |
+| `mcp_channels` | channel messages of the servers listed in `mcp.channels` |
 
 `extensions.preview` is listed in `runtime.capabilities.methods`.
 
@@ -68,8 +72,8 @@ rescans now. Unreadable or shadowed files are reported in `problems`
 
 | Method | Transport | Attachment role | Session |
 |---|---|---|---|
-| `commands.list`, `skills.list`, `hooks.list`, `mcp.list`, `mcp.resources`, `plugin.list` | observer | — (read) | `session_id` param |
-| `commands.render`, `extensions.reload`, `mcp.restart`, `mcp.read_resource` | observer | controller | `session_id` param |
+| `commands.list`, `skills.list`, `hooks.list`, `mcp.list`, `mcp.resources`, `mcp.tasks`, `plugin.list` | observer | — (read) | `session_id` param |
+| `commands.render`, `extensions.reload`, `mcp.restart`, `mcp.read_resource`, `mcp.task_stop` | observer | controller | `session_id` param |
 | `mcp.approve`, `mcp.set_enabled`, `mcp.authenticate`, `mcp.complete_auth`, `mcp.clear_auth` | observer | approver | `session_id` param |
 | `extensions.preview` | controller | — | `session_id` or `workspace_path` |
 | `plugin.enable`, `plugin.disable`, `plugin.validate` | **admin** | — | optional `session_id` (project scope) |
@@ -467,6 +471,85 @@ Controller (contacts the server). Result: `{server, uri, contents: [{uri,
 mime_type, text?, blob?}]}` (`blob` is base64). An error from the server is
 `not found`; a gated or unreachable server is `conflict`.
 
+### Deferred tool definitions (`ToolSearch`)
+
+With many MCP tools their definitions crowd the model's context. As in
+Claude Code (`ENABLE_TOOL_SEARCH`), sxh-daemon can leave the MCP tool
+definitions out of the model request:
+
+- The system prompt gets a section listing the deferred tool names, after
+  Claude Code's text: "The following deferred tools are now available via
+  ToolSearch. Their schemas are NOT loaded — calling them directly will fail
+  …".
+- The `ToolSearch` tool `{query, max_results?}` finds tools: `select:a,b`
+  picks exact names, keywords rank names and descriptions (`+term` requires
+  the term in the name; default 5 results). The result is a `<functions>`
+  block with one `<function>{"description": …, "name": …, "parameters":
+  …}</function>` line per tool.
+- A tool returned by `ToolSearch` is loaded for the rest of the session: its
+  definition is sent with every following model call. After a daemon
+  restart the loaded set is rebuilt from the session's `ToolSearch` results.
+  Calling a deferred tool that is not loaded fails ("not available").
+
+`mcp.tool_search` (daemon configuration) selects when: `auto` (default:
+when the MCP definitions take at least 10% of the model's context window,
+counted at 2.5 characters per token; 128k tokens when the window is
+unknown), `auto:N` (N percent), `true` (always) or `false` (never).
+`ToolSearch` is offered only while something is deferred.
+
+### MCP tasks (auto-backgrounding)
+
+An MCP tool call still running after `mcp.auto_background` (default 2 min,
+Claude Code's 120 s) moves to the background: the tool returns at once with
+Claude Code's text (`MCP tool "server/tool" is still running after Ns. It
+was moved to the background as task mcpt_… and keeps running; …`), the turn
+goes on, and the call keeps running up to `mcp.background_timeout` (default
+30 min). A call waiting on an elicitation is not moved.
+
+When the call ends, a durable `mcp.task_ended` is recorded and its result
+reaches the model as an automatic input of the session (source `system`,
+metadata `trigger: "mcp_task"`, `mcp_task_id`, `mcp_server`): "MCP task
+mcpt_… (server/tool) completed after 2m31s. Result: …" (at most 16 KiB of
+result). The model can stop a task with the `mcp_task_stop {task_id}` tool,
+offered only while the session has a running task. MCP tasks do not survive
+a daemon restart.
+
+#### `mcp.tasks {session_id}`
+
+Result: `{tasks: [MCPTask]}`, oldest first (the 50 most recent ended tasks
+are kept). `MCPTask`: `{task_id, session_id, turn_id?, call_id?, server,
+tool, description, status, error?, started_at, moved_at, ended_at?}`;
+`status` is `running`, `completed`, `failed` or `stopped`.
+
+#### `mcp.task_stop {session_id, task_id}`
+
+Controller. Cancels a running task's call. Result: `{task, stopped}`
+(`stopped` is false when the task had already ended). The model is told the
+task was stopped. An unknown task is `-32602`.
+
+### Channels
+
+An MCP server that declares the `claude/channel` experimental capability
+can push messages into sessions with `notifications/claude/channel
+{content, meta?}` (Claude Code's channels: chat bridges, alerts). sxh-daemon
+delivers them only for the servers listed in `mcp.channels`: each message
+becomes an automatic input of every session of the server's workspace
+(source `system`, metadata `trigger: "mcp_channel"`, `mcp_server`):
+
+```
+<channel source="server" key="value">
+content
+</channel>
+```
+
+`meta` keys that are not identifiers (`^[a-zA-Z_][a-zA-Z0-9_]*$`) are
+dropped; values are XML-escaped; content is capped at 64 KiB. Claude Code's
+other gates (Anthropic provider only, organization policy, an approved
+plugin allow-list) do not apply to sxh, so listing the server is the
+opt-in. Channel permission relay (`notifications/claude/channel/permission`,
+answering permission prompts from the chat) is not implemented: it would
+let a server answer prompts without an approver attachment.
+
 ## Plugins
 
 ### `plugin.list {session_id?}`
@@ -572,6 +655,8 @@ guide.
 | `mcp.server_state_changed` | durable | `{server, workspace, enabled, by}` |
 | `plugin.state_changed` | durable (only when `session_id` was given) | `{plugin, scope, enabled, digest, by}` |
 | `mcp.status_changed` | ephemeral | `{server, status, error?, tools, prompts, resources}` (counts) to every session of the workspace; re-read `mcp.list` |
+| `mcp.task_started` | durable | `{task_id, server, tool, description, call_id, turn_id, started_at, after_ms}` — a call moved to the background (`started_at` in Unix nanoseconds) |
+| `mcp.task_ended` | durable | `{task_id, server, tool, description, status, error?, by?, duration_ms, output_bytes}` — `status` `completed`, `failed` or `stopped`; `by` is `user` or `agent` for a stop |
 | `extensions.reloaded` | ephemeral | `{reason, workspace, counts}`; `reason`: `reload`, `mcp_approval`, `mcp_server_state`, `plugin_enabled`, `plugin_disabled` |
 
 ## Session configuration
@@ -592,6 +677,10 @@ entries; no hook runs; no MCP tool or skill tool is offered.
 | `mcp.servers.<name>` | `{command, args, env, cwd}` or `{url, headers}`, optional `type`, `disabled` |
 | `mcp.startup_timeout` | connect + initialize + listing (default 15 s) |
 | `mcp.call_timeout` | one call (default 120 s) |
+| `mcp.tool_search` | `auto` (default, 10%), `auto:N`, `true`, `false`: when MCP tool definitions are deferred behind `ToolSearch` |
+| `mcp.auto_background` | delay after which a running MCP call moves to the background (default `2m`; `off` or `0` disables) |
+| `mcp.background_timeout` | bound of a call that may move to the background (default 30 min, at least `call_timeout`) |
+| `mcp.channels` | server names whose channel messages are delivered |
 
 ## For other daemon areas
 
@@ -621,8 +710,9 @@ The module is the application module `"extensions"`
   change (it is applied before the hook runs); `SessionEnd` always reports
   reason `other` (`session.archive` carries no reason).
 - Skill activation by `paths` is not persisted across a daemon restart.
-- MCP: no elicitation, sampling or roots; no confidential OAuth clients
-  (a pre-registered client secret); no WebSocket transport.
+- MCP: no sampling or roots; no URL-mode elicitation; no channel
+  permission relay; no confidential OAuth clients (a pre-registered client
+  secret); no WebSocket transport.
 - No plugin installation from the network / marketplace (supply-chain risk;
   needs a trust design: signing, pinning, update review).
 - Plugin themes are listed but not loaded by the client; plugin LSP servers
