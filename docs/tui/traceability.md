@@ -13,9 +13,9 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 |---|---|---|---|---|---|---|
 | P0 | 51 | 29 | 0 | 0 | 0 | 80 |
 | P1 | 101 | 73 | 2 | 5 | 0 | 181 |
-| P2 | 39 | 42 | 12 | 10 | 0 | 103 |
+| P2 | 39 | 43 | 12 | 10 | 0 | 104 |
 | P3 | 8 | 11 | 20 | 14 | 21 | 74 |
-| all | 199 | 155 | 34 | 29 | 21 | 438 |
+| all | 199 | 156 | 34 | 29 | 21 | 439 |
 
 ## 1.1 ARCH — cross-cutting rules
 
@@ -356,6 +356,7 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | BG-23 | P3 | daemon | Self-paced loop: the model schedules its own next wake-up. | done | schedule_wakeup tool (internal/tools/builtin/schedule.go) | internal/server: TestE1ScheduleWakeupTool; internal/scheduler: TestWakeup |  |
 | BG-24 | P3 | — | Cloud scheduled tasks (`/schedule`, routines). | n.a. | TUI (TUI-5): none |  | Anthropic cloud feature (requirements: n.a.). |
 | BG-25 | P2 | both | `/goal <condition>`: prints `⎿ Goal set: <condition>` and starts a turn at once. After every turn a small mod… | done | goals service (internal/goals), session.goal.set/get/clear, evaluator call on turn end (internal/application/goals.go); TUI (TUI-5): /goal <condition> (session.goal.set, the turn starts at once), /goal clear, bare /goal panel as cc capture 23 (`<elapsed> · N turns · <tokens> tokens`, state, condition, `/goal <condition> to set another goal`, `Esc to close`), `Goal set` / `Continuing toward the goal` rows, `✔ Goal achieved (<elapsed> · N turns · <tokens> tokens)` | internal/server: TestE1GoalAchieved, TestE1GoalContinuesUntilTheIterationCap, TestE1GoalClearByUser; internal/goals: TestGoalAchieved, TestGoalIterationCap; internal/tui/state: TestBackgroundSchedulesAndGoal, TestGoalTokensAndElapsed; internal/tui/dialogs: TestGoalPane; internal/tui/app: TestTUI5GoldenLoopAndGoal, TestTUI5LoopGoalCommands, TestLiveTUI5Goal; internal/tui/hub: TestRowsScheduleAndGoal | Daemon side done: a turn starts at once; a tool-less evaluator call (goals.provider/goals.model or the session model) checks the condition after each turn; goal.achieved gives duration_ms and turns; … |
+| BG-26 | P2 | TUI | While a goal is active the footer shows `◎ /goal active (<elapsed>)` after the permission-mode indicator (and… | partial | internal/tui/statusline/goal.go (segment, text, breathing frames, deadline), internal/tui/app/goal_indicator.go (clock, motion and true-colour gating) | internal/tui/statusline/goal_test.go; internal/tui/app/goal_indicator_test.go (goldens tui5_goal-indicator_*); tests/tui/goal_test.go (E2E) | Active indicator done as in Claude Code 2.1.335. Partial: the daemon has no paused-goal state (Claude Code lets the model pause a goal only the user can unblock), so `/goal paused` is rendered only i… |
 
 ## 1.13 AGENT — subagents (child agents are child sessions)
 
