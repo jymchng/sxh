@@ -1084,5 +1084,5 @@ func TestTUI5CtrlBBackgroundsForegroundAgent(t *testing.T) {
 	g := tui5Fixture(t)
 	subagents(g)
 	g.key("ctrl+b")
-	g.has("needs sxhd support (agent_background)")
+	g.has("needs daemon support (agent_background)")
 }
