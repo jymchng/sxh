@@ -12,10 +12,10 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | Priority | done | partial | gap | planned | n.a. | total |
 |---|---|---|---|---|---|---|
 | P0 | 26 | 13 | 0 | 41 | 0 | 80 |
-| P1 | 52 | 74 | 1 | 42 | 0 | 169 |
-| P2 | 17 | 30 | 11 | 39 | 0 | 97 |
-| P3 | 6 | 8 | 10 | 26 | 20 | 70 |
-| all | 101 | 125 | 22 | 148 | 20 | 416 |
+| P1 | 52 | 74 | 2 | 42 | 0 | 170 |
+| P2 | 17 | 31 | 12 | 40 | 0 | 100 |
+| P3 | 6 | 8 | 13 | 26 | 20 | 73 |
+| all | 101 | 126 | 27 | 149 | 20 | 423 |
 
 ## 1.1 ARCH — cross-cutting rules
 
@@ -156,7 +156,7 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | CMD-11 | P1 | both | `/compact [instructions]` runs SESS-11. | partial | session.compact (internal/history/compact.go, routes_history.go) | internal/history (L3, daemontest over the Unix socket): TestL3CompactionRoundTrip; internal/history: TestSummarize, TestViewFullCompactionStartsFromLatest | Daemon side done (compaction turn, instructions, ranged scopes). TUI side pending (TUI team). |
 | CMD-12 | P2 | both | `/autocompact [auto\\|<tokens>]` sets the session's auto-compaction threshold (SESS-10). | planned |  |  |  |
 | CMD-13 | P1 | both | `/context [all]` opens SESS-12. | partial | session.context (internal/history/context.go); agent.Loop.Preview with labelled sections | internal/history (L3, daemontest over the Unix socket): TestL3CompactionRoundTrip (context report); internal/runtime/agent: TestPreviewAttributesSections; internal/history: TestEstimates | Daemon side done; per-category figures are estimates (4 bytes/token) and labelled so, last_input_tokens is real. TUI side pending (TUI team). |
-| CMD-14 | P1 | both | `/usage` (hidden aliases `/cost`, `/stats`) opens SESS-13. | partial | session.usage, runtime.usage | internal/usage: TestUsageRecordedCostAndSessionTotals, TestSessionUsageIncludesChildren | Daemon side done (see SESS-13). TUI side pending (TUI team). |
+| CMD-14 | P1 | both | `/usage` opens the settings dialog (CMD-05) on its `Usage` tab (SESS-13). Hidden aliases, not listed in the `… | partial | session.usage, runtime.usage | internal/usage: TestUsageRecordedCostAndSessionTotals, TestSessionUsageIncludesChildren | Daemon side done (see SESS-13). TUI side pending (TUI team). |
 | CMD-15 | P1 | both | `/rewind` (aliases `/checkpoint`, `/undo`) opens SESS-07. | partial | session.checkpoints, session.rewind, session.unrewind | internal/history (L3, daemontest over the Unix socket): TestL3RewindAndFork, TestL3SnapshotRestoreAfterRestart; internal/history: TestBuildCheckpoints | Daemon side done. TUI side pending (TUI team). |
 | CMD-16 | P1 | both | `/branch [name]` runs SESS-05. | partial | session.fork (internal/history/rewind.go) | internal/history (L3, daemontest over the Unix socket): TestL3RewindAndFork | Daemon side done (fork at a turn or whole, session.forked in both sessions). TUI side pending (TUI team). |
 | CMD-17 | P2 | both | `/fork [prompt]` copies the conversation into a new background session, optionally starting it with the promp… | partial | session.fork then turn.submit on the new session | internal/history (L3, daemontest over the Unix socket): TestL3RewindAndFork | Daemon primitives exist; starting the fork with a prompt in the background is a TUI composition of session.fork + turn.submit. TUI side pending (TUI team). |
@@ -193,7 +193,7 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | CMD-48 | P3 | both | Skill stacking (`/a /b text`, up to six skills at the start of one message) is covered by EXT-06. | planned |  |  |  |
 | CMD-49 | P0 | TUI | Submitting an unknown command prints `● Unknown command: /x` locally, without contacting the model or the dae… | planned |  |  |  |
 | CMD-50 | P1 | TUI | A command palette lists every command and action with its key binding, availability and reason, filtered fuzz… | planned |  |  |  |
-| CMD-51 | P1 | TUI | `/status`, `/tasks`, `/usage`, `/model` and `/effort` open while a turn runs, without waiting for it. Other c… | planned |  |  |  |
+| CMD-51 | P1 | TUI | `/status`, `/tasks`, `/usage` (with `/cost` and `/stats`), `/model`, `/effort` and `/autocompact` open while … | planned |  |  |  |
 | CMD-52 | P3 | — | Closing a dialog leaves a transcript line (`⎿ Help dialog dismissed`, `⎿ Resume cancelled`, `Kept model as …`… | n.a. |  |  | style choice; sxh writes no local-only transcript entries (UX §15.14) and uses a toast instead |
 | CMD-53 | P0 | TUI | Command registry. Each command declares name, aliases, description, argument hint, completion provider, handl… | planned |  |  |  |
 | CMD-54 | P1 | both | sxh-specific overlays: `/sessions` (sessions browser with search, archived filter and states), `/approvals` (… | done | internal/tui (TUI-3) | TestApprovalsCommand | /approvals |
@@ -236,7 +236,7 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | REND-10 | P0 | both | Live tail: a running command shows its latest output lines live, then `… +N lines (<elapsed> · timeout <t>)`,… | partial | tool.output (per-stream offsets), tool.output_tail with streams, snapshot tool_tails | internal/history (L3, daemontest over the Unix socket): TestL3SessionSnapshotWhileBusy (tail); internal/history: TestTailStore | Daemon side done (tails are an in-memory cache; after a restart only tool_result remains). TUI side pending (TUI team). |
 | REND-11 | P1 | both | Reasoning summaries appear as `∴ <summary>` lines in the detailed view and feed the grouped `Thought for Ns` … | partial | agent.thinking {kind: thinking} | internal/runtime/agent: TestToolStartedAndToolResultShape | Reasoning deltas stream; summaries are whatever the provider streams. TUI side pending (TUI team). |
 | REND-12 | P2 | TUI | Thinking duration: the grouped line reads `Thought for Ns`, and while reasoning the activity label is `reason… | planned |  |  |  |
-| REND-13 | P1 | both | Turn summary: a dim line after each turn with a literal verb, the duration, the wall-clock completion time, a… | planned |  |  |  |
+| REND-13 | P1 | both | Turn summary: a dim line after each turn with a literal verb, the duration and the wall-clock completion time… | planned |  |  |  |
 | REND-14 | P0 | both | Activity line above the composer while a turn runs: a spinner, a literal label (`waiting for model`, `respond… | partial | usage.recorded after each model call (input/output tokens, duration_ms, session_totals); tool.started (stream time, BE-B), session.compacting (BE-B) | internal/usage: TestUsageRecordedCostAndSessionTotals; internal/runtime/agent: TestToolStartedAtStreamTime | Daemon side: token counts are reported per completed model call, not live while a response streams, so a running call's token count is unknown until usage.recorded arrives. tool.started announces run… |
 | REND-15 | P1 | TUI | The detailed transcript (Ctrl+O) expands every group and output, stamps each assistant message right-aligned … | planned |  |  |  |
 | REND-16 | P2 | TUI | Other tool lines: skill load `● Skill(<name>)` / `⎿ Loaded skill`; MCP call while running `● Calling <server>… | planned |  |  |  |
@@ -300,17 +300,22 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | SESS-09 | P2 | both | `Summarize from here` and `Summarize up to here` compact a chosen range of the conversation (daemon ranged co… | partial | session.compact {from_turn_id \| up_to_turn_id} | internal/history (L3, daemontest over the Unix socket): TestL3CompactionRoundTrip; internal/history: TestViewRangedCompactions | Daemon side done. TUI side pending (TUI team). |
 | SESS-10 | P1 | both | Automatic compaction: the daemon compacts when context use crosses the session threshold (`/autocompact`, `--… | partial | auto-compaction in BeforeModelCall (calibrated by provider usage); history.auto_compact, auto_compact_ratio; session key auto_compact | internal/history (L3, daemontest over the Unix socket): TestL3AutoCompactionFromUsage | Daemon side done. Gap: the ratio is daemon-wide (no per-session threshold key); remaining work: a session key for the ratio. TUI side pending (TUI team). |
 | SESS-11 | P1 | both | `/compact [instructions]` runs a compaction now, with optional focus text, shows progress in the activity lin… | partial | session.compact; compaction turn (turn.started kind compaction); session.compacting for automatic runs | internal/history (L3, daemontest over the Unix socket): TestL3CompactionRoundTrip | Daemon side done. TUI side pending (TUI team). |
-| SESS-12 | P1 | both | `/context [all]`: headline `<used>/<window> tokens (<pct>%)` (CC: `22.2k/1m tokens (2%)`), a 20x10 glyph grid… | partial | session.context breakdown (system, instructions, memory, tools, messages, compaction_summary), window from catalog/config/default | internal/history (L3, daemontest over the Unix socket): TestL3CompactionRoundTrip; internal/runtime/agent: TestPreviewAttributesSections | Daemon side done; the grid is the TUI's. TUI side pending (TUI team). |
-| SESS-13 | P1 | both | `/usage`: session cost (flagged as an estimate, or `unpriced` for unknown models), API time vs wall time, lin… | partial | session.usage {session_id, include_children} -> {totals, by_model, by_turn, wall_ms, api_ms, lines_added?, lines_removed?, lines_partial, children}; usage_records + usage_line_changes (0008) | internal/usage: TestUsageRecordedCostAndSessionTotals, TestLineCountsFromEdits, TestSessionUsageIncludesChildren; internal/usage: TestSessionReport, TestRuntimeReport, TestLineDelta; internal/storage/sqlite (migrations) | Daemon side: cost (priced flag; unpriced never free), API vs wall time, lines from edit_file (write_file and shell edits are flagged lines_partial, not counted), per-model input/output/cache tokens, … |
-| SESS-14 | P3 | — | Rate-limit and plan-limit display (5-hour/weekly bars, extra usage). | n.a. |  |  | Anthropic subscription feature; provider rate-limit retries are REND-17 |
+| SESS-12 | P1 | both | `/context [all]` prints a transcript block (not a dialog): header `Context usage`; a 20×10 glyph grid (`⛁` ce… | partial | session.context breakdown (system, instructions, memory, tools, messages, compaction_summary), window from catalog/config/default | internal/history (L3, daemontest over the Unix socket): TestL3CompactionRoundTrip; internal/runtime/agent: TestPreviewAttributesSections | Daemon side done; the grid is the TUI's. TUI side pending (TUI team). |
+| SESS-13 | P1 | both | `/usage`, `Usage` tab, session block titled `Session`: two aligned columns, falling back to dim plain lines w… | partial | session.usage {session_id, include_children} -> {totals, by_model, by_turn, wall_ms, api_ms, lines_added?, lines_removed?, lines_partial, children}; usage_records + usage_line_changes (0008) | internal/usage: TestUsageRecordedCostAndSessionTotals, TestLineCountsFromEdits, TestSessionUsageIncludesChildren; internal/usage: TestSessionReport, TestRuntimeReport, TestLineDelta; internal/storage/sqlite (migrations) | Daemon side: cost (priced flag; unpriced never free), API vs wall time, lines from edit_file (write_file and shell edits are flagged lines_partial, not counted), per-model input/output/cache tokens, … |
+| SESS-14 | P3 | — | Plan-limit display: bars `Current session` (5-hour window), `Current week (all models)`, `Current week (Sonne… | n.a. |  |  | Anthropic subscription feature (no Anthropic account in sxh); sxh shows provider-reported limits only (SESS-26) and cost from its own price table (SESS-27); provider rate-limit retries are REND-17 |
 | SESS-15 | P3 | — | Usage-limit wait with automatic continuation at reset. | n.a. |  |  | Anthropic subscription feature |
 | SESS-16 | P2 | both | Worktree isolation: a session (launch `-w`, the new-session form, hub dispatch, a child agent) can get its ow… | planned |  |  |  |
 | SESS-17 | P3 | both | Resuming a very long session shows a `Resume this conversation?`-style notice with the estimated context size… | partial | session.context estimated_tokens and window | internal/history (L3, daemontest over the Unix socket): TestL3CompactionRoundTrip | The daemon provides the context estimate; a cost estimate before the first turn is not computed here. TUI side pending (TUI team). |
 | SESS-18 | P3 | — | Remote Control, cloud sessions, teleport, desktop/mobile hand-off and share links. | n.a. |  |  | claude.ai account and cloud features; sxh's multi-client protocol over WebSocket is the equivalent |
 | SESS-19 | P3 | both | Session recap: `/recap` prints a one-line summary. Reattaching shows no automatic recap by default, since rep… | planned |  |  |  |
-| SESS-20 | P3 | both | A prompt-cache indicator (warm/cold, TTL) in `/usage` and, optionally, the status line, when the provider rep… | planned |  |  |  |
+| SESS-20 | P3 | both | Prompt-cache line in the `/usage` session block, main conversation only: `Prompt cache (main): N requests · X… | planned |  |  |  |
 | SESS-21 | P1 | TUI | Draft, cursor, scroll position, expansions and collapsed pastes are kept per session when the user switches s… | planned |  |  |  |
 | SESS-22 | P3 | both | Changing effort or model while the prompt cache is warm asks first: `Change effort level?` / `Switch model?` … | planned |  |  |  |
+| SESS-23 | P1 | both | Context-pressure notice in the footer's notification area, shown only when context use is above the warning l… | gap |  |  | Data exists (`session.context` threshold, `last_input_tokens`); footer shows only `ctx N%` (from research/usage.md §5, 2026-12-03) |
+| SESS-24 | P2 | both | Stats tab (`/stats`, or ←/→ in the settings dialog): activity across all sessions the principal can see on th… | planned |  |  |  |
+| SESS-25 | P2 | both | Usage attribution in the `Usage` tab: `What's contributing to your usage?` with the subtitle that figures are… | gap |  |  | No attribution by skill, MCP server or agent type in usage records (from research/usage.md §5, 2026-12-03) |
+| SESS-26 | P3 | both | Provider-reported limits: when a provider or gateway reports rate-limit or spend-limit state (for example `x-… | gap |  |  | Adapters ignore rate-limit headers (from research/usage.md §5, 2026-12-03) |
+| SESS-27 | P2 | daemon | Price table: cost is computed by the daemon from per-model rates `input`, `output`, `cache_read`, `cache_writ… | partial |  |  | Per-model prices and the unpriced label done; no multiplier and no per-row cost basis in `/usage` (from research/usage.md §5, 2026-12-03) |
 
 ## 1.12 BG — background processes, Monitor, scheduling, goal
 
@@ -471,6 +476,7 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | EXT-21 | P3 | both | IDE integration (selection context, diagnostics, diff in the IDE). | planned |  |  |  |
 | EXT-22 | P3 | — | Chrome browser integration (`/chrome`, `--chrome`). | n.a. |  |  | Anthropic browser-extension product |
 | EXT-23 | P3 | daemon | LSP code-intelligence tool. | planned |  |  |  |
+| EXT-24 | P3 | daemon | Hook inputs carry usage context: `SessionStart` on resume or attach gives the context size (`context_tokens`)… | gap |  |  | SessionStart and Stop hook inputs carry no usage fields (from research/usage.md §5, 2026-12-03) |
 
 ## 1.18 CFG — configuration, themes, keybinding file, status line
 
@@ -512,6 +518,7 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | HEAD-19 | P3 | both | Telemetry: nothing is sent by default, and the docs state what leaves the machine (model requests to the conf… | planned |  |  |  |
 | HEAD-20 | P1 | CLI | Headless exit codes: 0 on success and non-zero on failure. Distinct codes for permission-denied, cancelled an… | planned |  |  |  |
 | HEAD-21 | P2 | both | When a reply is cut because thinking used up the output limit, the error suggests lowering the effort (`Lower… | planned |  |  |  |
+| HEAD-22 | P3 | daemon | Usage metrics: the daemon exposes per-request token counts by type (input, output, cache read, cache write) a… | gap |  |  | `/metrics` exists without token or cost series (from research/usage.md §5, 2026-12-03) |
 
 ## STANCE
 

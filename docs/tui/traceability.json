@@ -717,6 +717,12 @@
     "status": "partial",
     "tests": "internal/extensions/module/TestPlugins"
   },
+  "EXT-24": {
+    "impl": "",
+    "notes": "SessionStart and Stop hook inputs carry no usage fields (from research/usage.md §5, 2026-12-03)",
+    "status": "gap",
+    "tests": ""
+  },
   "HEAD-07": {
     "impl": "pkg/client: Do for every method; typed helpers (types.go, typed.go, session.go, models.go) for runtime, sessions, turns, conversation, events, permissions, workers, tools, models, usage; DecodeEvent for core and model/usage events; Envelope alias (no internal types leak); SessionStream reconnect; docs/sdk.md",
     "notes": "Typed coverage for the core and models/usage areas; other areas add their own helpers (e.g. pkg/client/workspace.go). Every method stays reachable through Do, and unknown event types decode as raw JSON.",
@@ -740,6 +746,12 @@
     "notes": "Daemon side done for per-session and per-turn effort. The ultrathink keyword is mapped to effort max by the TUI (TUI side pending). Levels: see CMD-07 limit.",
     "status": "partial",
     "tests": "internal/usage: TestEffortAndAliasReachTheProvider, TestConfigureValidation; internal/providers/openai: TestOpenAIEffortMapOverride, TestLiveOpenAIEffortLevels (opt-in); internal/providers/anthropic: TestAnthropicAdaptiveEffortMapping, TestAnthropicBudgetEffortMapping"
+  },
+  "HEAD-22": {
+    "impl": "",
+    "notes": "`/metrics` exists without token or cost series (from research/usage.md §5, 2026-12-03)",
+    "status": "gap",
+    "tests": ""
   },
   "HUB-01": {
     "impl": "session.overview {workspace_path} filter; TUI (TUI-5): `sxh-tui agents` opens the hub first (cmd/sxh-tui), ← twice within 3 s on an empty composer (`press ← again for the agent list`), /hub",
@@ -1460,6 +1472,30 @@
     "notes": "The daemon provides the context estimate; a cost estimate before the first turn is not computed here. TUI side pending (TUI team).",
     "status": "partial",
     "tests": "internal/history (L3, daemontest over the Unix socket): TestL3CompactionRoundTrip"
+  },
+  "SESS-23": {
+    "impl": "",
+    "notes": "Data exists (`session.context` threshold, `last_input_tokens`); footer shows only `ctx N%` (from research/usage.md §5, 2026-12-03)",
+    "status": "gap",
+    "tests": ""
+  },
+  "SESS-25": {
+    "impl": "",
+    "notes": "No attribution by skill, MCP server or agent type in usage records (from research/usage.md §5, 2026-12-03)",
+    "status": "gap",
+    "tests": ""
+  },
+  "SESS-26": {
+    "impl": "",
+    "notes": "Adapters ignore rate-limit headers (from research/usage.md §5, 2026-12-03)",
+    "status": "gap",
+    "tests": ""
+  },
+  "SESS-27": {
+    "impl": "",
+    "notes": "Per-model prices and the unpriced label done; no multiplier and no per-row cost basis in `/usage` (from research/usage.md §5, 2026-12-03)",
+    "status": "partial",
+    "tests": ""
   },
   "STANCE-01": {
     "impl": "procs.Manager owns processes and monitors in sxhd; TUI (TUI-5): reattach shows daemon-owned work running (process.list / monitor.list seed on attach)",
