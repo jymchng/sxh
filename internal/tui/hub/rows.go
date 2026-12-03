@@ -51,6 +51,15 @@ func init() {
 		Title: "Monitor",
 		Arg:   func(a json.RawMessage) string { return argStr(a, "description") },
 	})
+	// The model's stop tools read `Stop Task` (BG-18, cc FI §2.15).
+	transcript.RegisterTool("process_stop", transcript.ToolRenderer{
+		Title: "Stop Task",
+		Arg:   func(a json.RawMessage) string { return argStr(a, "process_id") },
+	})
+	transcript.RegisterTool("monitor_stop", transcript.ToolRenderer{
+		Title: "Stop Task",
+		Arg:   func(a json.RawMessage) string { return argStr(a, "monitor_id") },
+	})
 }
 
 func argStr(a json.RawMessage, key string) string {
@@ -662,9 +671,18 @@ func summaryExtra(t *state.Turn, c transcript.RenderCtx) []string {
 	for _, ev := range b.MarksFor(t.ID) {
 		switch ev.Kind {
 		case state.MarkGoalAchieved:
+			// `✔ Goal achieved (1m 1s · 1 turn · 1.2k tokens)` (cc 23):
+			// tokens only when the mirror counted every record.
 			row := th.Render(theme.Success, g.Check) + " Goal achieved"
-			if ev.Detail != "" {
-				row += th.Render(theme.Subtle, " ("+ev.Detail+")")
+			detail := ev.Detail
+			if ev.TokensKnown {
+				if detail != "" {
+					detail += " · "
+				}
+				detail += anim.FormatTokens(ev.Tokens) + " tokens"
+			}
+			if detail != "" {
+				row += th.Render(theme.Subtle, " ("+detail+")")
 			}
 			out = append(out, row)
 			if ev.Text != "" {
@@ -682,17 +700,30 @@ func summaryExtra(t *state.Turn, c transcript.RenderCtx) []string {
 			out = append(out, bullet(c, theme.Subtle)+"Task \""+clean(ev.Text)+"\" was stopped"+by)
 		}
 	}
-	// `· N shells still running` under the latest finished turn, for the
-	// shells started by then that still run now.
+	// `· N shells still running` (`· 1 monitor still running`, BG-17)
+	// under the latest finished turn, for the work started by then that
+	// still runs now.
 	if t.Status == state.TurnCompleted && t.CompletedAt != nil && isLastTurn(c.S, t) {
-		n := 0
+		shells, mons := 0, 0
 		for _, p := range b.Processes() {
 			if p.Running() && !p.StartedAt.After(*t.CompletedAt) && b.MonitorOfProcess(p.ID) == nil {
-				n++
+				shells++
 			}
 		}
-		if n > 0 {
-			out = append(out, th.Render(theme.Subtle, "  "+g.Sep+" "+plural(n, "shell")+" still running"))
+		for _, m := range b.Monitors() {
+			if m.Active() && !m.CreatedAt.After(*t.CompletedAt) {
+				mons++
+			}
+		}
+		var parts []string
+		if shells > 0 {
+			parts = append(parts, plural(shells, "shell"))
+		}
+		if mons > 0 {
+			parts = append(parts, plural(mons, "monitor"))
+		}
+		if len(parts) > 0 {
+			out = append(out, th.Render(theme.Subtle, "  "+g.Sep+" "+strings.Join(parts, ", ")+" still running"))
 		}
 	}
 	return out

@@ -1,12 +1,12 @@
-✻ Tailed for 12s · done 12:00 PM
-✔ Goal achieved (1m 1s · 1 turn)
   the file notes.txt exists in the curr…
-
 ────────────────────────────────────────
   Goal
-  1m 1s · 1 turn
+  1m 1s · 1 turn · 1.2k tokens
+
   ✔ Goal achieved
     the file notes.txt exists in the
     current directory
 
-  /goal <condition> to set another goal…
+  /goal <condition> to set another goal
+
+  Esc to close

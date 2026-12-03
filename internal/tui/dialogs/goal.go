@@ -40,7 +40,21 @@ func (d *Goal) HandleKey(env Env, msg tea.KeyPressMsg) (bool, tea.Cmd) { return 
 func (d *Goal) Sync(env Env, ch state.Change) tea.Cmd                  { return nil }
 func (d *Goal) Height(env Env, w int) int                              { return len(d.View(env, w, 1<<20)) }
 
-// View implements Dialog.
+// View implements Dialog. The layout follows cc capture 23:
+//
+//	Goal
+//	1m · 1 turn · 1k tokens
+//
+//	✔ Goal achieved
+//	  <condition>
+//
+//	/goal <condition> to set another goal
+//
+//	Esc to close
+//
+// Elapsed, turns and tokens come from the daemon (goal.* events,
+// goal.get, usage.recorded); a number the mirror does not know is left
+// out, never estimated.
 func (d *Goal) View(env Env, w, h int) []string {
 	th, g := env.Theme, env.Glyphs
 	b := env.Session.Background()
@@ -50,45 +64,46 @@ func (d *Goal) View(env Env, w, h int) []string {
 			body = append(body, "    "+l)
 		}
 	}
-	hint := "/goal <condition> to set a goal · Esc to close"
+	stats := func(gl *state.Goal) {
+		var meta []string
+		if el, ok := gl.Elapsed(env.Now); ok {
+			meta = append(meta, anim.FormatElapsed(el.Truncate(time.Second)))
+		}
+		meta = append(meta, plural(gl.TurnCount(), "turn"))
+		if gl.TokensKnown {
+			meta = append(meta, anim.FormatTokens(gl.Tokens)+" tokens")
+		}
+		body = append(body, "  "+th.Render(theme.Subtle, strings.Join(meta, " · ")), "")
+	}
+	next := "/goal <condition> to set another goal"
 	switch {
 	case b.Goal() != nil:
 		gl := b.Goal()
-		meta := []string{anim.FormatElapsed(env.Now.Sub(gl.SetAt).Truncate(time.Second))}
-		meta = append(meta, plural(gl.Iterations, "continuation"))
-		if gl.MaxIterations > 0 {
-			meta[len(meta)-1] += " of " + itoa(gl.MaxIterations)
-		}
-		meta = append(meta, plural(gl.Evaluations, "check"))
-		body = append(body, "  "+th.Render(theme.Subtle, strings.Join(meta, " · ")))
+		stats(gl)
 		body = append(body, "  "+th.Render(theme.Accent, g.RadioOff)+" Working toward the goal")
 		cond(gl.Condition)
 		if gl.LastReason != "" {
 			body = append(body, "  "+th.Render(theme.Subtle, term.TruncateWith("Last check: "+term.Sanitize(gl.LastReason, term.Inline), w-2, g.Ellipsis)))
 		}
-		hint = "/goal clear to stop · Esc to close"
+		next = "/goal clear to stop · /goal <condition> to replace it"
 	case b.LastGoal() != nil:
 		gl := b.LastGoal()
-		var meta []string
-		if gl.DurationMs > 0 {
-			meta = append(meta, anim.FormatElapsed(time.Duration(gl.DurationMs)*time.Millisecond))
-		}
-		if gl.Turns > 0 {
-			meta = append(meta, plural(gl.Turns, "turn"))
-		}
-		if len(meta) > 0 {
-			body = append(body, "  "+th.Render(theme.Subtle, strings.Join(meta, " · ")))
-		}
+		stats(gl)
 		if gl.Achieved {
 			body = append(body, "  "+th.Render(theme.Success, g.Check)+" Goal achieved")
 		} else {
-			body = append(body, "  "+th.Render(theme.Subtle, g.Cross)+" Goal cleared ("+strings.ReplaceAll(gl.Cleared, "_", " ")+")")
+			tok := theme.Error // ended by a failed or cancelled turn, the cap, …
+			if gl.Cleared == "user" {
+				tok = theme.Subtle
+			}
+			body = append(body, "  "+th.Render(tok, g.Cross)+" Goal cleared ("+strings.ReplaceAll(gl.Cleared, "_", " ")+")")
 		}
 		cond(gl.Condition)
-		hint = "/goal <condition> to set another goal · Esc to close"
 	default:
 		body = append(body, "  "+th.Render(theme.Subtle, "No goal set"))
+		next = "/goal <condition> to set a goal"
 	}
-	f := Frame{RuleTok: theme.RuleDashed, Margin: 2, Hint: term.TruncateWith(hint, w-2, g.Ellipsis)}
+	body = append(body, "", "  "+th.Render(theme.Subtle, term.TruncateWith(next, w-2, g.Ellipsis)))
+	f := Frame{RuleTok: theme.RuleDashed, Margin: 2, Hint: "Esc to close"}
 	return f.Render(env, body, w, h)
 }

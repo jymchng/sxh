@@ -117,13 +117,41 @@ func TestGoalPane(t *testing.T) {
 	raw, _ = json.Marshal(map[string]any{"turn_id": "t1", "met": false, "reason": "3 tests fail"})
 	s.Apply(state.Event{Envelope: events.Envelope{Type: "goal.evaluated", Sequence: 9, SessionID: "ses-1", OccurredAt: now, Payload: raw}})
 	out := plain(d.View(e, 80, 24))
-	for _, want := range []string{"all tests pass", "3 tests fail", "/goal clear"} {
+	// cc 23: `<elapsed> · <N> turns · <tokens> tokens`. The evaluator
+	// reported no usage here, so the token count is unknown and left out.
+	for _, want := range []string{"Goal", "2m 0s · 1 turn", "Working toward the goal", "all tests pass", "3 tests fail", "/goal clear", "Esc to close"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("missing %q:\n%s", want, out)
 		}
 	}
+	if strings.Contains(out, "tokens") {
+		t.Errorf("an unknown token count is shown:\n%s", out)
+	}
 	for _, sz := range tui5Sizes {
 		checkWidth(t, d.View(e, sz[0], sz[1]), sz[0])
+	}
+
+	// A goal set and counted live: turns since goal.set and evaluator usage.
+	s2 := bgSession(t)
+	apply := func(_ int64, typ string, at time.Time, payload map[string]any) {
+		raw, _ := json.Marshal(payload)
+		s2.Apply(state.Event{Envelope: events.Envelope{Type: typ, Sequence: s2.Cursor() + 1, SessionID: "ses-1", OccurredAt: at, Payload: raw}})
+	}
+	apply(20, "goal.set", now.Add(-90*time.Second), map[string]any{"condition": "lint is clean"})
+	apply(21, "turn.started", now.Add(-89*time.Second), map[string]any{"turn_id": "g1"})
+	apply(22, "usage.recorded", now.Add(-60*time.Second), map[string]any{"turn_id": "g1", "input_tokens": 1500, "output_tokens": 300})
+	apply(23, "goal.evaluated", now.Add(-50*time.Second), map[string]any{"turn_id": "g1", "met": false, "reason": "2 warnings", "iteration": 1,
+		"usage": map[string]any{"input_tokens": 180, "output_tokens": 20}})
+	out = plain(NewGoal().View(env(s2, "goals"), 80, 24))
+	if !strings.Contains(out, "1m 30s · 2 turns · 2k tokens") {
+		t.Errorf("live goal header:\n%s", out)
+	}
+	apply(24, "goal.cleared", now.Add(-10*time.Second), map[string]any{"condition": "lint is clean", "reason": "turn_failed", "iterations": 1})
+	out = plain(NewGoal().View(env(s2, "goals"), 80, 24))
+	for _, want := range []string{"1m 20s · 2 turns · 2k tokens", "Goal cleared (turn failed)", "/goal <condition> to set another goal"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %q:\n%s", want, out)
+		}
 	}
 }
 

@@ -144,13 +144,43 @@ type Goal struct {
 	Iterations    int       `json:"iterations"`
 	Evaluations   int       `json:"evaluations"`
 	LastReason    string    `json:"last_reason,omitempty"`
-	SetAt         time.Time `json:"set_at"`
+	SetAt         time.Time `json:"set_at"` // zero when unknown
+	// Tokens is input plus output tokens of the turns since goal.set and
+	// of the evaluator calls (schedules.md "Goals"). TokensKnown is true
+	// only when this mirror saw goal.set and every record since; a goal
+	// read with goal.get or joined midway has no token count.
+	Tokens      int64 `json:"-"`
+	TokensKnown bool  `json:"-"`
 	// Set when the goal ended (achieved or cleared).
-	Achieved    bool   `json:"-"`
-	Cleared     string `json:"-"` // cleared reason ("user", "max_iterations", …)
-	Turns       int    `json:"-"`
-	DurationMs  int64  `json:"-"`
-	AchievedMsg string `json:"-"`
+	Achieved    bool      `json:"-"`
+	Cleared     string    `json:"-"` // cleared reason ("user", "max_iterations", …)
+	Turns       int       `json:"-"`
+	DurationMs  int64     `json:"-"`
+	AchievedMsg string    `json:"-"`
+	EndedAt     time.Time `json:"-"`
+}
+
+// TurnCount is the goal's turns: the start turn plus the continuations
+// (goal.achieved turns once it ended).
+func (g *Goal) TurnCount() int {
+	if g.Turns > 0 {
+		return g.Turns
+	}
+	return 1 + g.Iterations
+}
+
+// Elapsed is the goal's running time: goal.achieved duration_ms, else the
+// time since set_at (until it ended). ok is false when unknown.
+func (g *Goal) Elapsed(now time.Time) (time.Duration, bool) {
+	switch {
+	case g.DurationMs > 0:
+		return time.Duration(g.DurationMs) * time.Millisecond, true
+	case g.SetAt.IsZero():
+		return 0, false
+	case !g.EndedAt.IsZero():
+		return g.EndedAt.Sub(g.SetAt), true
+	}
+	return now.Sub(g.SetAt), true
 }
 
 // Background is the per-session mirror of background work.
@@ -184,6 +214,10 @@ type Mark struct {
 	Kind, Text, Detail string
 	Key                string // dedupe key (event id)
 	At                 time.Time
+	// Tokens is a token count for the row (goal achieved), shown only
+	// when TokensKnown.
+	Tokens      int64
+	TokensKnown bool
 }
 
 // NoteUserStop records that this client asked to stop a process, monitor
@@ -438,6 +472,7 @@ func init() {
 	for _, t := range []string{"schedule.created", "schedule.updated", "schedule.deleted", "schedule.fired", "schedule.ended"} {
 		Register(t, reduceSchedule)
 	}
+	Register("usage.recorded", reduceGoalUsage)
 	for _, t := range []string{"goal.set", "goal.evaluated", "goal.achieved", "goal.cleared"} {
 		Register(t, reduceGoal)
 	}
@@ -740,6 +775,10 @@ func reduceGoal(s *Session, e Event) Change {
 		Met           bool   `json:"met"`
 		Turns         int    `json:"turns"`
 		DurationMs    int64  `json:"duration_ms"`
+		Usage         *struct {
+			InputTokens  int64 `json:"input_tokens"`
+			OutputTokens int64 `json:"output_tokens"`
+		} `json:"usage"`
 	}
 	if e.Decode(&p) != nil {
 		return Change{}
@@ -747,10 +786,10 @@ func reduceGoal(s *Session, e Event) Change {
 	b := s.Background()
 	switch e.Type {
 	case "goal.set":
-		b.goal = &Goal{Condition: p.Condition, MaxIterations: p.MaxIterations, SetAt: e.At()}
+		b.goal = &Goal{Condition: p.Condition, MaxIterations: p.MaxIterations, SetAt: e.At(), TokensKnown: true}
 	case "goal.evaluated":
 		if b.goal == nil {
-			b.goal = &Goal{Condition: p.Condition, SetAt: e.At()}
+			b.goal = &Goal{Condition: p.Condition} // joined midway
 		}
 		b.goal.Evaluations++
 		b.goal.Iterations = max(b.goal.Iterations, p.Iteration)
@@ -758,12 +797,19 @@ func reduceGoal(s *Session, e Event) Change {
 		if p.MaxIterations > 0 {
 			b.goal.MaxIterations = p.MaxIterations
 		}
+		switch {
+		case p.Usage != nil:
+			b.goal.Tokens += p.Usage.InputTokens + p.Usage.OutputTokens
+		case p.Error == "":
+			b.goal.TokensKnown = false // an evaluator call without usage
+		}
 	case "goal.achieved", "goal.cleared":
 		g := b.goal
 		if g == nil {
-			g = &Goal{Condition: p.Condition, SetAt: e.At()}
+			g = &Goal{Condition: p.Condition}
 		}
 		ended := *g
+		ended.EndedAt = e.At()
 		if p.Condition != "" {
 			ended.Condition = p.Condition
 		}
@@ -804,12 +850,36 @@ func reduceGoal(s *Session, e Event) Change {
 				}
 				detail += t
 			}
-			ch = ch.Merge(s.addMark(p.TurnID, Mark{Kind: MarkGoalAchieved, Text: p.Condition, Detail: detail, Key: e.ID, At: e.At()}))
+			ended := b.lastGoal
+			ch = ch.Merge(s.addMark(p.TurnID, Mark{Kind: MarkGoalAchieved, Text: p.Condition, Detail: detail, Key: e.ID, At: e.At(),
+				Tokens: ended.Tokens, TokensKnown: ended.TokensKnown}))
 		case e.Type == "goal.cleared" && p.Reason != "" && p.Reason != "user":
 			ch = ch.Merge(s.addMark("", Mark{Kind: MarkGoalCleared, Text: p.Condition, Detail: strings.ReplaceAll(p.Reason, "_", " "), Key: e.ID, At: e.At()}))
 		}
 	}
 	return ch
+}
+
+// reduceGoalUsage adds usage.recorded to the active goal's tokens: the
+// goal's own turns (metadata.trigger goal_start / goal_continue) and any
+// turn created after goal.set.
+func reduceGoalUsage(s *Session, e Event) Change {
+	g := s.Background().goal
+	if g == nil || !g.TokensKnown {
+		return Change{}
+	}
+	var r UsageRecord
+	if e.Decode(&r) != nil {
+		return Change{}
+	}
+	if t := s.Turn(r.TurnID); t != nil {
+		trig := t.Metadata["trigger"]
+		if trig != "goal_start" && trig != "goal_continue" && t.CreatedAt.Before(g.SetAt) {
+			return Change{}
+		}
+	}
+	g.Tokens += r.InputTokens + r.OutputTokens
+	return bgChange()
 }
 
 // formatDur is a compact duration (12s, 3m 4s, 1h 2m).

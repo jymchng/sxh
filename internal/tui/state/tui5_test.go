@@ -2,6 +2,7 @@ package state
 
 import (
 	"testing"
+	"time"
 )
 
 // TUI-5 mirrors: background work (BE-E1) and subagents/messages (BE-E2).
@@ -210,5 +211,71 @@ func TestInboundDecode(t *testing.T) {
 	m := it.Inbound()
 	if m.FromLabel != "Explore" || m.Text != "hi" || m.Relation != "child" {
 		t.Fatalf("inbound = %+v", m)
+	}
+}
+
+// TestGoalTokensAndElapsed: the goal's tokens are the usage of the turns
+// since goal.set plus the evaluator's (schedules.md "Goals"), and only
+// when the mirror saw every record since goal.set.
+func TestGoalTokensAndElapsed(t *testing.T) {
+	s := New()
+	s.Apply(durable(20, "turn.started", obj{"turn_id": "t0"})) // before the goal
+	s.Apply(durable(21, "goal.set", obj{"condition": "tests pass"}))
+	s.Apply(durable(22, "usage.recorded", obj{"turn_id": "t0", "input_tokens": 9000, "output_tokens": 900}))
+	s.Apply(durable(23, "turn.started", obj{"turn_id": "t1"}))
+	s.Apply(durable(24, "usage.recorded", obj{"turn_id": "t1", "input_tokens": 100, "output_tokens": 10}))
+	g := s.Background().Goal()
+	if !g.TokensKnown || g.Tokens != 110 || g.TurnCount() != 1 {
+		t.Fatalf("goal = %+v", g)
+	}
+	if el, ok := g.Elapsed(at(30)); !ok || el != at(30).Sub(at(21)) {
+		t.Fatalf("elapsed %v %v", el, ok)
+	}
+	s.Apply(durable(25, "goal.evaluated", obj{"turn_id": "t1", "met": true, "reason": "ok", "usage": obj{"input_tokens": 5, "output_tokens": 1}}))
+	s.Apply(durable(26, "goal.achieved", obj{"turn_id": "t1", "condition": "tests pass", "turns": 1, "duration_ms": 4000}))
+	last := s.Background().LastGoal()
+	if !last.TokensKnown || last.Tokens != 116 || last.TurnCount() != 1 {
+		t.Fatalf("ended goal = %+v", last)
+	}
+	if el, ok := last.Elapsed(at(99)); !ok || el != 4*time.Second {
+		t.Fatalf("achieved elapsed %v %v", el, ok)
+	}
+	marks := s.Background().MarksFor("t1")
+	if len(marks) != 1 || !marks[0].TokensKnown || marks[0].Tokens != 116 {
+		t.Fatalf("marks = %+v", marks)
+	}
+
+	// A goal read with goal.get has no token count, and usage adds none.
+	s2 := New()
+	s2.SeedGoal(&Goal{Condition: "docs build", Iterations: 2, SetAt: at(1)})
+	s2.Apply(durable(30, "usage.recorded", obj{"turn_id": "t9", "input_tokens": 50, "output_tokens": 5}))
+	if g := s2.Background().Goal(); g.TokensKnown || g.Tokens != 0 || g.TurnCount() != 3 {
+		t.Fatalf("seeded goal = %+v", g)
+	}
+
+	// Joined midway (goal.set before the cursor): no tokens, no elapsed.
+	s3 := New()
+	s3.Apply(durable(40, "goal.evaluated", obj{"turn_id": "t2", "met": false, "reason": "not yet", "iteration": 1, "usage": obj{"input_tokens": 5, "output_tokens": 1}}))
+	g3 := s3.Background().Goal()
+	if g3.TokensKnown {
+		t.Fatalf("midway goal claims tokens: %+v", g3)
+	}
+	if _, ok := g3.Elapsed(at(50)); ok {
+		t.Fatal("midway goal claims an elapsed time")
+	}
+
+	// An evaluator call that reports no usage makes the count unknown.
+	s4 := New()
+	s4.Apply(durable(50, "goal.set", obj{"condition": "x"}))
+	s4.Apply(durable(51, "goal.evaluated", obj{"turn_id": "t3", "met": false, "reason": "no", "iteration": 1}))
+	if s4.Background().Goal().TokensKnown {
+		t.Fatal("tokens known without the evaluator's usage")
+	}
+	// An evaluator error spends nothing to count.
+	s5 := New()
+	s5.Apply(durable(60, "goal.set", obj{"condition": "x"}))
+	s5.Apply(durable(61, "goal.evaluated", obj{"turn_id": "t3", "error": "provider down"}))
+	if !s5.Background().Goal().TokensKnown {
+		t.Fatal("an evaluator error made the count unknown")
 	}
 }

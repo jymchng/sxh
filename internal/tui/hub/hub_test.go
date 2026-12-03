@@ -419,3 +419,24 @@ func TestRowsSentMessage(t *testing.T) {
 		}
 	}
 }
+
+// TestRowsStillRunningAndStopTask: the turn summary names the shells and
+// monitors still running (BG-01, BG-17); the stop tools read `Stop Task`
+// (BG-18).
+func TestRowsStillRunningAndStopTask(t *testing.T) {
+	f := newFx(t)
+	f.turn("t1", nil, state.TurnRunning)
+	f.item("u", "t1", state.ItemUser, map[string]any{"text": "start the dev server and watch CI"})
+	f.ev("process.started", map[string]any{"process_id": "p1", "command": "npm run dev"}, nil, nil)
+	f.ev("process.started", map[string]any{"process_id": "p2", "command": "gh run watch"}, nil, nil)
+	f.ev("monitor.started", map[string]any{"monitor_id": "m1", "process_id": "p2", "description": "CI status"}, nil, nil)
+	f.turn("t1", nil, state.TurnCompleted)
+	if out := f.render(100, false); !strings.Contains(out, "1 shell, 1 monitor still running") {
+		t.Errorf("summary:\n%s", out)
+	}
+	for _, name := range []string{"process_stop", "monitor_stop"} {
+		if r, ok := transcript.LookupTool(name); !ok || r.Title != "Stop Task" {
+			t.Errorf("%s renders as %q", name, r.Title)
+		}
+	}
+}

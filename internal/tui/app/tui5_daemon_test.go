@@ -240,3 +240,35 @@ func TestLiveTUI5Hub(t *testing.T) {
 		t.Fatalf("after x: %+v %v", got, err)
 	}
 }
+
+// TestLiveTUI5Goal: /goal against sxhd (BE-E1). The goal turn and the
+// evaluator report real usage; the transcript line and the /goal panel
+// show the daemon's turns and the summed tokens (800+150 turn + 40+9
+// evaluator = 999), as in cc capture 23.
+func TestLiveTUI5Goal(t *testing.T) {
+	l := startTUI5Live(t)
+	verdict, _ := json.Marshal(map[string]any{"met": true, "reason": "notes.txt exists"})
+	l.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{
+		{Name: "judge", MatchSystem: "strict completion checker", Then: "repeat_last",
+			Steps: []fake.ScriptStep{{Text: []string{string(verdict)}, Usage: &fake.UsageSpec{Input: 40, Output: 9}}}},
+		{Name: "work", Match: "Work toward this goal", Then: "repeat_last",
+			Steps: []fake.ScriptStep{{Text: []string{"Created notes.txt."}, Usage: &fake.UsageSpec{Input: 800, Output: 150}}}},
+	}})
+	l.typeText("/goal the file notes.txt exists")
+	l.key("enter")
+	l.waitText("Goal set: the file notes.txt exists")
+	l.waitText("Created notes.txt.")
+	l.waitText("1 turn · 999 tokens)")
+	if !strings.Contains(l.screen(), "Goal achieved (") {
+		t.Fatalf("no achieved line:\n%s", l.screen())
+	}
+	l.typeText("/goal")
+	l.key("enter")
+	l.waitText("/goal <condition> to set another goal")
+	s := l.screen()
+	for _, want := range []string{"1 turn · 999 tokens", "Goal achieved", "the file notes.txt exists", "Esc to close"} {
+		if !strings.Contains(s, want) {
+			t.Fatalf("goal panel lacks %q:\n%s", want, s)
+		}
+	}
+}

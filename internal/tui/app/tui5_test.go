@@ -296,9 +296,15 @@ func TestTUI5GoldenLoopAndGoal(t *testing.T) {
 		f.key("enter")
 	})
 	tui5Golden(t, "goal", func(f *fixture) {
-		startTurn(f, "turn-1", "create notes.txt", 1)
+		// Daemon order: goal.set, the turn and its usage, the evaluator
+		// verdict with its own usage, goal.achieved. Tokens = 800+150
+		// (turn) + 200+20 (evaluator) = 1.2k.
 		f.emit(f.ev("goal.set", map[string]any{"condition": "the file notes.txt exists in the current directory"}))
+		startTurn(f, "turn-1", "create notes.txt", 1)
+		f.emit(f.ev("usage.recorded", map[string]any{"turn_id": "turn-1", "input_tokens": 800, "output_tokens": 150}))
 		completeTurn(f, "turn-1")
+		f.emit(f.ev("goal.evaluated", map[string]any{"turn_id": "turn-1", "condition": "the file notes.txt exists in the current directory", "met": true,
+			"reason": "notes.txt is listed", "iteration": 0, "usage": map[string]any{"input_tokens": 200, "output_tokens": 20}}))
 		f.emit(f.ev("goal.achieved", map[string]any{"turn_id": "turn-1", "condition": "the file notes.txt exists in the current directory", "turns": 1, "duration_ms": 61000}))
 		f.typeText("/goal")
 		f.key("enter")
