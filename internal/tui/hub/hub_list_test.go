@@ -498,10 +498,10 @@ func TestHubWideColumns(t *testing.T) {
 	if !strings.Contains(out, "2 sessions edit the same workspace (/src/api)") {
 		t.Fatalf("no shared-workspace warning:\n%s", out)
 	}
-	h.hint = "" // the warning names the workspace; once only
+	h.notes.Clear() // the warning names the workspace; once only
 	h.SetOverview(es, "", t0, false)
-	if h.hint != "" {
-		t.Fatalf("the warning came back: %q", h.hint)
+	if got := h.Notice(t0); got != "" {
+		t.Fatalf("the warning came back: %q", got)
 	}
 	if out := plain(h.View(e, 100, 30)); strings.Contains(out, "$0.42") || strings.Contains(out, "/src/api") {
 		t.Fatalf("100 columns show cost or workspace:\n%s", out)

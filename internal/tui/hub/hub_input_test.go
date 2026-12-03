@@ -226,7 +226,7 @@ func TestCursorRowMultiline(t *testing.T) {
 				}
 				typeIn(h, e, "row"+string(rune('a'+i)))
 			}
-			h.Toast(hint)
+			h.Toast(hint, t0)
 			lines := h.View(e, 80, 24)
 			x, y, ok := h.Cursor(e, 80, 24)
 			last := "row" + string(rune('a'+n-1))

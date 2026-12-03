@@ -2,6 +2,7 @@ package app
 
 import (
 	"encoding/json"
+	"github.com/sxh-io/sxh/internal/tui/anim"
 	"os"
 	"path/filepath"
 	"strings"
@@ -287,40 +288,69 @@ func TestTUI5HubAtCompletion(t *testing.T) {
 	}
 }
 
+// The footer cues follow Claude Code's fleet hint ($G, 2.5 s; HUB-14):
+// with a session waiting, a finished one colours the need-you count
+// instead of `← N done`; with none waiting, `← N done` counts the
+// sessions that finished well since the last overview (not failed ones)
+// and leaves after 2.5 s; reduced motion shows no cue.
 func TestTUI5FooterDone(t *testing.T) {
 	f := hubFixture(t)
 	entries := hubEntries()
 	f.route(router{"session.overview": func(map[string]any) (any, error) { return map[string]any{"sessions": entries}, nil }})
 	f.send(tea.WindowSizeMsg{Width: 120, Height: 40})
-	f.m.openHub(false)
-	f.advance(0)
-	f.key("esc")
-	entries[2]["status"] = "idle" // docs sweep finished
-	f.m.openHub(false)
-	f.advance(0)
-	f.key("esc")
-	if !strings.Contains(f.screen(), "← 1 need you · 1 done") {
-		t.Fatalf("no `← 1 done`:\n%s", f.screen())
+	poll := func() {
+		f.m.openHub(false)
+		f.advance(0)
+		f.key("esc")
 	}
-	if foot(f.m).done != 1 {
-		t.Fatalf("done = %d", foot(f.m).done)
+	poll()
+	if st := foot(f.m); st.cue != "" || st.done != 0 {
+		t.Fatalf("the first overview cued: %+v", st)
 	}
-	f.advance(11 * time.Second)
-	if strings.Contains(f.screen(), "done") {
-		t.Fatalf("`← N done` did not expire:\n%s", f.screen())
+	entries[2]["status"] = "idle" // docs sweep finished; ses-2 still waits
+	poll()
+	if !strings.Contains(f.screen(), "← 1 need you") || strings.Contains(f.screen(), "done") {
+		t.Fatalf("want `← 1 need you` without `done`:\n%s", f.screen())
 	}
-	// Only other sessions waiting: `← N need you` alone; nothing waits and
-	// one finished: `← 1 done`.
+	if got := f.m.statusValue(hub.ValNeedCue); got != "done" {
+		t.Fatalf("need-you cue %q, want done", got)
+	}
+	f.advance(2500 * time.Millisecond)
+	if got := f.m.statusValue(hub.ValNeedCue); got != "" {
+		t.Fatalf("the cue did not fade after 2.5 s: %q", got)
+	}
+	if !strings.Contains(f.screen(), "← 1 need you") {
+		t.Fatalf("the need-you count left while a session waits:\n%s", f.screen())
+	}
+	// Nothing waits any more: no cue; then one finishes: `← 1 done`.
 	entries[1]["status"], entries[1]["needs_input"] = "running", false
-	f.m.openHub(false)
-	f.advance(0)
-	f.key("esc")
+	entries[3]["status"] = "running"
+	poll()
+	if strings.Contains(f.screen(), "need you") || strings.Contains(f.screen(), "done") {
+		t.Fatalf("a cue with nothing waiting or done:\n%s", f.screen())
+	}
 	entries[1]["status"] = "idle"
-	f.m.openHub(false)
-	f.advance(0)
-	f.key("esc")
+	entries[3]["status"] = "failed" // failures are not `done`
+	poll()
 	if !strings.Contains(f.screen(), "← 1 done") {
 		t.Fatalf("no `← 1 done`:\n%s", f.screen())
+	}
+	f.advance(2400 * time.Millisecond)
+	if !strings.Contains(f.screen(), "← 1 done") {
+		t.Fatalf("`← 1 done` left before 2.5 s:\n%s", f.screen())
+	}
+	f.advance(100 * time.Millisecond)
+	if strings.Contains(f.screen(), "done") {
+		t.Fatalf("`← N done` did not expire after 2.5 s:\n%s", f.screen())
+	}
+	// Reduced motion: no cue.
+	f.m.o.Motion = anim.MotionReduced
+	entries[1]["status"] = "running"
+	poll()
+	entries[1]["status"] = "idle"
+	poll()
+	if strings.Contains(f.screen(), "done") {
+		t.Fatalf("a cue with reduced motion:\n%s", f.screen())
 	}
 }
 
