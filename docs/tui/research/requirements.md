@@ -30,6 +30,7 @@
 | `MSG D#/O#/M#/§n` | `research/claude-code-messaging.md` | documented D, observed O, gap M, section |
 | `MEM D#/O#/§n` | `research/claude-code-memory.md` | documented D, observed O, section |
 | `HUB §n` | `agent-hub-research.md` | section |
+| `EF §n` | `research/effort.md` | section (Claude Code 2.1.335 effort study) |
 | `PRD §n` | `07-tui-implementation.md` | section (a Rust-era PRD; used only for project requirements) |
 | `AP` | `SXH-TUI-AGENT-PROMPT.md` | the sxh-tui build prompt |
 | `cap tui/NN`, `cap cc/NN` | `captures/tui/`, `captures/claude-code/` | capture file number |
@@ -42,6 +43,7 @@
 | `documented` | Official Claude Code documentation or `claude --help` only |
 | `inferred` | Derived by the research (a recommendation, a measurement-based design rule) or by this checklist; not seen in Claude Code as stated |
 | `unverified-claim` | Blog or issue claim only (`Claim(S#)`) |
+| `binary` | **Added class**: quoted from the Claude Code executable itself (UI strings, settings-schema descriptions, default keymap) for the version named in the cited research note; the product's own text, not observed in a session |
 | `sxh-design` | **Added class**: a project requirement or owner decision (sxh prompt `AP`, PRD, "sxh design" rows of the matrix, owner decisions quoted in the research) with no Claude Code counterpart |
 
 **Applicability**: `applicable` (build as described) · `adapted: <what changes for sxh>` · `n.a.: <concrete reason>`.
@@ -190,7 +192,7 @@ Rows that only route to another area's requirement are kept short; the behaviour
 | CMD-04 | `/resume [id\|name]` opens a session directly or, without an argument, the picker (SESS-03). | PM2.3/04; UX §13.1 | observed | applicable | P0 | both |
 | CMD-05 | `/status` opens the settings dialog on `Status` (tabs `Status · Config · Usage · Stats`, `←/→ to switch · Esc to close`). Fields: TUI and daemon version; session name (`/rename to add a name` when unset); session id; execution mode; workspace path; daemon address and transport; provider and base URL; model; config sources; MCP server count; attached clients; unavailable features with their reason. | PM2.3/05; T-MISC-01; cap tui/25; UX §12.2 | observed | adapted: provider and daemon fields replace Anthropic auth and managed-settings rows | P0 | both |
 | CMD-06 | `/model [provider/]model [effort]` switches directly. Without an argument it opens a picker over the daemon model list (provider, context window, prices when known, current model marked) with an effort bar (`◉ <level> effort ←/→ to adjust`) and `s to use this session only · Enter to save`. Alt+P also opens it. The change applies from the next model request, even mid-turn. Errors are structured and shown. A cache-cost warning is shown when switching mid-conversation. | PM2.3/06, PM2.4/05; T-MISC-01; FI §2.7; UX capture 24 | observed | adapted: "save" means the user default for new sessions, `s` means this session only, both stored by the daemon | P0 | both |
-| CMD-07 | `/effort [level\|auto]` without an argument opens a slider over the levels the model supports (CC: `low medium high xhigh max`); Left/Right adjust and `s` applies to this session only. | PM2.3/07; T-MISC-01; FI §2.7 | observed | adapted: levels from the provider/model capability; no Ultracode toggle | P1 | both |
+| CMD-07 | `/effort [level\|auto]` sets the session's effort level. Arguments are the levels the current model supports (CC: `low`, `medium`, `high`, `xhigh`, `max`) and `auto` (`Use the default effort level for your model`). An invalid argument prints `Usage: /effort [<levels>, auto]` and an `Effort levels:` list with one description line per level. Confirmations: `Set effort level to <level> (saved as your default for new sessions)`, or `(this session only)` when it is not saved; `Effort level set to auto`; `Current effort level: <level>` / `Effort level: auto (currently <level>)`; failures `Couldn't set effort level: <reason>`. When an environment override controls the session, the message says so (`Not applied: <VAR>=<v> overrides effort this session`). Without an argument it opens the slider (CMD-55). It is an immediate command (CMD-51) and applies from the next model request. | PM2.3/07; T-MISC-01; FI §2.7; EF §2 | binary | adapted: levels from the provider/model capability; sxh's environment variable name (CFG-10); Ultracode is CMD-56 | P1 | both |
 | CMD-08 | `/fast [on\|off]`. | PM2.3/08; FI §2.7 | documented | n.a.: Anthropic pricing mode | P3 | — |
 | CMD-09 | `/permissions` opens PERM-13. | PM2.3/09 | observed | applicable | P1 | both |
 | CMD-10 | `/plan [description]` enters plan mode (PLAN-01) and, with a description, starts a planning turn. | PM2.3/10; T-PLAN-01 | observed | applicable | P0 | both |
@@ -238,6 +240,8 @@ Rows that only route to another area's requirement are kept short; the behaviour
 | CMD-52 | Closing a dialog leaves a transcript line (`⎿ Help dialog dismissed`, `⎿ Resume cancelled`, `Kept model as …`). | PM2.3/52; UX §6.3; T-HOOK-02 | observed | n.a.: style choice; sxh writes no local-only transcript entries (UX §15.14) and uses a toast instead | P3 | — |
 | CMD-53 | Command registry. Each command declares name, aliases, description, argument hint, completion provider, handler, and an availability predicate over capability and state. Hidden commands need the full name. Commands from other sources are namespaced `/<source>:<name>` and labelled in the menu (`(project)`, `(user)`, `(MCP)`, plugin). The same registry feeds `/`, `/help`, the palette and key bindings. `--disable-slash-commands` turns off all custom and skill commands. | PRD §6.7; FI §2.4 (mechanisms); T-CMD-02 | sxh-design | applicable | P0* | TUI |
 | CMD-54 | sxh-specific overlays: `/sessions` (sessions browser with search, archived filter and states), `/approvals` (pending approvals across every session the principal can observe, decidable in place), `/back` (return from a child session to its parent), and `/steer <text>`, `/interrupt` and `/archive` as explicit commands. | PRD §6.7; UX §15.4, §15.7; SUB §3.3 item 7 | sxh-design | applicable | P1* | both |
+| CMD-55 | Effort slider (`/effort` without an argument): the supported levels on one bar (CC: `low medium high xhigh max`) with the current level marked and the model default labelled `(the default)`; the line `Higher effort means more thorough responses, but takes longer and uses your limits faster.`; levels above a cap are not offered and the slider says `Higher effort levels are capped by your settings or organization.` Left/Right adjust, `s` applies to this session only, Enter saves the level as the default for new sessions (CFG-10), Esc closes with `Kept effort level as <level>`. | PM2.3/07; T-MISC-01; FI §2.5, §2.7; EF §3 | observed | adapted: the cap note names settings (managed settings stand in for an organization); no Ultracode row unless CMD-56 applies | P1 | TUI |
+| CMD-56 | Ultracode: `/effort ultracode [on\|off]` and Tab in the effort slider (`Ultracode off, Tab to toggle`) turn on standing dynamic-workflow orchestration for the session (`Dynamic workflows on every task, this session only`), at any effort level. It needs dynamic workflows enabled and a model that supports it (`Ultracode needs dynamic workflows turned on (see /config)`, `Ultracode isn't available on <model>`); interactive toggles never persist, and the `ultracode` settings key sets it per session. | PM2.3/07; T-MISC-01; EF §2, §9 | binary | n.a.: sxh has no dynamic-workflow (multi-agent script) tool; revisit if the AGENT area adds one | P3 | both |
 
 ### 1.7 KEY — keybindings
 
@@ -257,6 +261,7 @@ Rows that only route to another area's requirement are kept short; the behaviour
 | KEY-12 | Reserved keys (Ctrl+C, Ctrl+D, Ctrl+M, Ctrl+[, Ctrl+I, Ctrl+H, Caps Lock) and non-remappable text-editing and vim keys cannot be rebound. Invalid or reserved bindings are reported in the help overlay and a status log entry. CC ignores them silently. | PM2.4/13; T-KEY-01; FI §2.5 | observed | adapted: report instead of silent (STANCE-06) | P2 | TUI |
 | KEY-13 | Dialog keys: Tab/Right and Shift+Tab/Left switch tabs; Up/Down, `j`/`k`, Ctrl+N/Ctrl+P, PgUp/PgDn and Home/End move; digits pick an option; Enter confirms; Esc cancels; Space toggles. Each dialog states its keys in its last row (e.g. `←/→ to switch · Esc to close`). | PM2.4/14; UX §6.3, §10.3–10.4; FI §2.5 (Select, Tabs) | observed | applicable | P1 | TUI |
 | KEY-14 | One help source: `/help`, F1, the `?` panel and the palette are generated from one key/command registry, including user overrides and "unavailable" markers. | PM2.4/18; UX §7 | observed | applicable | P1 | TUI |
+| KEY-15 | Effort keys. Composer (Chat context): Shift+Up, `Ctrl+X =` and `Ctrl+X Ctrl+=` raise the session effort one supported level; Shift+Down, `Ctrl+X -`, `Ctrl+X Ctrl+-` and `Ctrl+X Ctrl+_` lower it (actions `chat:increaseEffort`, `chat:decreaseEffort`), and the new level is shown. ModelPicker: Left/Right adjust effort, `s` this session only. EffortSlider: Left/Right, Tab (Ultracode, CMD-56), `s`. All are rebindable (CFG-05) and must not shadow existing composer bindings. | FI §2.5; EF §3, §4 | binary | applicable | P2* | TUI |
 
 ### 1.8 REND — conversation, tools, diffs, streaming, animation
 
@@ -284,6 +289,7 @@ Rows that only route to another area's requirement are kept short; the behaviour
 | REND-20 | Side diff panel: in wide terminals `/diff` can open a panel beside the conversation listing changed files and their diffs, opening automatically at ≥144 columns. It supports per-turn sources, Ctrl+X B to cycle the diff base, and Ctrl+Up/Down to scroll the file list. | PM2.1/25; FI §2.2, §2.5 (DiffPanel) | documented | applicable (needs daemon per-turn change sources) | P1 | both |
 | REND-21 | Links render as OSC 8 hyperlinks (link text only), with a `text (url)` fallback when unsupported and an override setting. `owner/repo#123` references become links. A PR badge in the footer (state colour) is derived from the workspace's git state, never from model output. | PM2.5/19; UX §8.2; FI §2.6; HUB §10.13 | observed | applicable | P3 | TUI |
 | REND-22 | A response-width cap setting wraps prose (not tables or code) at N columns, minimum 40, in wide terminals. | FI §2.2 | documented | applicable | P3* | TUI |
+| REND-23 | Effort on screen, always the applied level: the spinner statistics add `thinking with <level> effort` while the model thinks (`(27s · ↓ 172 tokens · thinking with xhigh effort)`); the welcome header reads `<model> with <level> effort` (LAUNCH-17); at narrow widths the footer's second row shows `◉ <level> · /effort`; the model picker bar reads `◉ <Level> effort ←/→ to adjust` (CMD-06). | cap tui/08; UX §8; T-MISC-01; EF §7 | observed | applicable | P2* | TUI |
 
 ### 1.9 PERM — approvals, modes, rules
 
@@ -347,6 +353,7 @@ Rows that only route to another area's requirement are kept short; the behaviour
 | SESS-19 | Session recap: `/recap` prints a one-line summary. Reattaching shows no automatic recap by default, since replay is exact (CC posts `※ recap:` on attach); a setting may enable it. | PM2.5/20, PM2.3/29; FI §2.6; SUB B5 | observed | adapted: off by default | P3 | both |
 | SESS-20 | A prompt-cache indicator (warm/cold, TTL) in `/usage` and, optionally, the status line, when the provider reports cache metadata. | PM2.7/21; T-MISC-01 | observed | applicable | P3 | both |
 | SESS-21 | Draft, cursor, scroll position, expansions and collapsed pastes are kept per session when the user switches sessions or goes to the hub and back within one TUI process. Whether drafts also survive a TUI restart or move to another client (a daemon-side per-principal draft record) is an integration decision, and the help states the actual behaviour. | HUB §10.1 item 5, §10.15.2, §13.5, §13.8 (CC keeps draft and scroll across hub round trips) | observed | adapted: client-held by default | P1* | TUI |
+| SESS-22 | Changing effort or model while the prompt cache is warm asks first: `Change effort level?` / `Switch model?` with `This conversation is cached for the current <…>. Switching to <…> means the full history gets re-read.` and `Your next response will be slower and use more tokens`. A hook can also require the confirmation (CC `PreModelSwitch`). | EF §8 | binary | adapted: only when the provider reports prompt caching and the change would invalidate it | P3* | both |
 
 ### 1.12 BG — background processes, Monitor, scheduling, goal
 
@@ -400,6 +407,7 @@ Rows that only route to another area's requirement are kept short; the behaviour
 | AGENT-16 | Agent teams (a lead plus teammates with a shared task list). | PM2.8/28; SUB A61–A65; MSG §4.11 | documented | adapted: built later from sessions + `team_id` + messaging (MSG-22) + the todo list (PLAN-08); no separate subsystem first | P3 | daemon |
 | AGENT-17 | Workflows (`/workflows`, `/batch`, `/deep-research` dynamic workflows). | PM2.8/29; FI §2.14 | documented | adapted: deferred; would build on AGENT-01 | P3 | daemon |
 | AGENT-18 | A `color` field in an agent definition tints that agent's rows in the panel, tasks dialog and transcript. | SUB A32 | documented | applicable | P3* | TUI |
+| AGENT-19 | Subagent effort: an agent definition's `effort` frontmatter and the task tool's `effort` parameter (a named level or an integer) set the child's effort; a configurable default applies otherwise (CC `CLAUDE_CODE_SUBAGENT_EFFORT`); a fork runs at the parent's effort; caps apply (CFG-10). A skill's `effort` frontmatter applies while it runs (EXT-04). The applied level is exposed to hook commands and shell commands as an environment variable (CC `CLAUDE_EFFORT`). | EF §9; FI §2.17 | binary | adapted: sxh names (`SXH_EFFORT`, an `agents` default in settings) | P2* | daemon |
 
 ### 1.14 HUB — agent hub (all sessions)
 
@@ -526,6 +534,7 @@ Owner decision in the memory study: every session of a project gets the same ins
 | CFG-07 | Custom status line: config `statusLine {type: command, command, padding, refreshInterval}`. The command receives session JSON on stdin; its stdout (sanitised; ANSI colours and OSC 8 links allowed) takes one row between the composer and the built-in footer, which stays. It re-runs on each assistant message, debounced 300 ms, with a timeout. It is hidden during help and permission prompts, and project-scope commands run only after trust. Errors appear in the status log. | PM2.9/12, PM2.3/33; T-STATUS-01; UX §12.3; cap tui/50 | observed | applicable | P2 | TUI |
 | CFG-08 | Status line JSON carries real values only: `session_id`, `cwd`, `model {id, display_name}`, `effort.level`, `workspace {current_dir, project_dir, added_dirs}`, `version`, `output_style.name`, `cost {total_cost_usd, total_duration_ms, total_api_duration_ms, total_lines_added, total_lines_removed}`, `context_window {…, used_percentage}` and vim mode; plus sxh fields (session state, permission mode, pending approvals, daemon connection). Absent data is omitted. | PM2.9/23; T-STATUS-01; FI §2.17 | observed | adapted: sxh fields added; no `rate_limits` | P2 | TUI |
 | CFG-09 | The built-in footer shows only what the daemon has: permission mode, hints, background counter, agents/attention hint, pending approvals and connection state, with a second row for warnings. When narrow, hints are cut first; mode, approvals and connection are never cut. | UX §12.1, §14.4; HUB §10.9 | inferred | applicable | P1* | TUI |
+| CFG-10 | Effort persistence, caps and precedence, resolved by the daemon. Saved default: settings `effortLevel`, and per model `modelSettings.<model>.effortLevel` (written by Enter in the slider or `/model` picker and by `/effort <level>`). Cap: `maxEffortLevel`, top-level and per model (within one file the per-model value replaces the top-level one and `max` exempts; across files the lowest applicable value wins), clamps every source: `/effort`, `/model`, `--effort`, the environment override and the model default. Session-only sources: `--effort` and `s`. An environment variable overrides the level for the session. Precedence: cap, then environment, then session pick, then saved per-model, then saved global, then model default. The daemon reports the effective level and its source. | EF §5 | binary | adapted: sxh names (`SXH_EFFORT_LEVEL`); settings through the layered settings files (CFG-01); an organization cap maps to managed settings | P1* | both |
 
 ### 1.19 HEAD — headless, CLI, SDK, models, providers
 
@@ -544,13 +553,14 @@ Owner decision in the memory study: every session of a project gets the same ins
 | HEAD-11 | `--debug [filter]` and `--debug-file <path>` write a debug log, never to the TUI's terminal. | PM2.10/11; FI §2.1 | documented | applicable | P3 | CLI |
 | HEAD-12 | Several model providers (Anthropic API, OpenAI-compatible endpoints, gateways) are configured in the daemon. Models are addressed as `provider/model`, and no account login is involved. | PM2.10/12; T-MISC-01 (CC through a gateway) | observed | adapted: daemon-configured providers | P0 | daemon |
 | HEAD-13 | Model aliases, a plan/execute model split (the `opusplan` analogue) and a fallback model on overload, as daemon routing policy. | PM2.10/13; FI §2.7, §2.10 | documented | adapted: provider-neutral aliases | P2 | daemon |
-| HEAD-14 | Effort levels per session and per turn (CMD-07); the `ultrathink` keyword in a prompt raises effort for that turn. Levels come from the model's capability. | PM2.10/14; FI §2.7 | documented | applicable | P1 | both |
+| HEAD-14 | Effort per session and per turn (CMD-07). Levels come from the model's capability, each model with its own supported levels and default; `auto` means that default. A level the model does not support is downgraded silently to the nearest supported one, and every surface (status line `effort.level`, header, spinner) shows the level actually applied. A model that rejects higher effort with thinking disabled is clamped. The `ultrathink` keyword (whole word) runs that one turn at `xhigh`; when the session is already at `xhigh` or `max` the turn stays as it is, and the word is coloured only when it applies. A switch disables the keyword (CC `CLAUDE_CODE_DISABLE_ULTRATHINK`). | PM2.10/14; FI §2.7; EF §1, §6 | binary | applicable | P1 | both |
 | HEAD-15 | Fast mode. | PM2.10/15 | documented | n.a.: Anthropic pricing/serving mode | P3 | — |
 | HEAD-16 | Advisor (a second model reviewing). | PM2.10/16 | documented | n.a.: Anthropic product feature | P3 | — |
 | HEAD-17 | PR and CI integration (`/autofix-pr`, GitHub app, Slack app). | PM2.10/18 | documented | n.a.: Anthropic cloud and app integrations | P3 | — |
 | HEAD-18 | Remote and cloud execution of tools (web sessions). | PM2.10/19 | documented | n.a.: Anthropic cloud; sxh execution backends are a daemon concern outside TUI parity | P3 | — |
 | HEAD-19 | Telemetry: nothing is sent by default, and the docs state what leaves the machine (model requests to the configured provider only). | PM2.10/20 | documented | adapted | P3 | both |
 | HEAD-20 | Headless exit codes: 0 on success and non-zero on failure. Distinct codes for permission-denied, cancelled and daemon-unreachable are an integration decision (the Rust research proposed specific values, not applicable here). | FI §2.19; T-HEAD-01 (`is_error`) | inferred | applicable | P1* | CLI |
+| HEAD-21 | When a reply is cut because thinking used up the output limit, the error suggests lowering the effort (`Lower the effort level to leave room for a reply.`), naming `/effort` or the key. | EF §8 | binary | applicable | P2* | both |
 
 ## 2. Where sxh deliberately differs (matrix §3 stances as requirements)
 
@@ -587,25 +597,25 @@ Generated by script from the tables above. Each cell is **applicable / adapted /
 | TERM | 9/0/0 | 4/0/0 | 7/2/0 | 1/1/2 | 21/3/2 | 26 |
 | A11Y | 1/0/0 | 2/2/0 | 0/1/0 | — | 3/3/0 | 6 |
 | COMP | 8/2/0 | 10/0/0 | 5/1/0 | 7/0/2 | 30/3/2 | 35 |
-| CMD | 7/3/0 | 19/3/0 | 13/2/0 | 3/1/3 | 42/9/3 | 54 |
-| KEY | 3/0/0 | 6/0/0 | 3/2/0 | — | 12/2/0 | 14 |
-| REND | 5/5/0 | 5/2/0 | 1/1/0 | 2/1/0 | 13/9/0 | 22 |
+| CMD | 7/3/0 | 19/4/0 | 13/2/0 | 3/1/4 | 42/10/4 | 56 |
+| KEY | 3/0/0 | 6/0/0 | 4/2/0 | — | 13/2/0 | 15 |
+| REND | 5/5/0 | 5/2/0 | 2/1/0 | 2/1/0 | 14/9/0 | 23 |
 | PERM | 3/4/0 | 1/6/0 | 3/0/0 | 0/1/1 | 7/11/1 | 19 |
 | PLAN | 1/2/0 | 2/2/0 | 1/0/0 | — | 4/4/0 | 8 |
-| SESS | 1/2/0 | 4/6/0 | 2/0/0 | 2/1/3 | 9/9/3 | 21 |
+| SESS | 1/2/0 | 4/6/0 | 2/0/0 | 2/2/3 | 9/10/3 | 22 |
 | BG | 3/1/0 | 9/1/0 | 3/3/0 | 4/0/1 | 19/5/1 | 25 |
-| AGENT | — | 7/5/0 | 2/1/0 | 1/2/0 | 10/8/0 | 18 |
+| AGENT | — | 7/5/0 | 2/2/0 | 1/2/0 | 10/9/0 | 19 |
 | HUB | — | 7/10/0 | 1/1/0 | 1/0/0 | 9/11/0 | 20 |
 | MSG | — | 14/4/0 | 1/2/0 | 1/1/2 | 16/7/2 | 25 |
 | MEM | — | 3/4/0 | 7/3/0 | 1/0/0 | 11/7/0 | 18 |
 | EXT | — | 4/2/0 | 2/3/0 | 7/4/1 | 13/9/1 | 23 |
-| CFG | — | 7/0/0 | 1/1/0 | — | 8/1/0 | 9 |
-| HEAD | 2/1/0 | 3/1/0 | 2/3/0 | 2/2/4 | 9/7/4 | 20 |
+| CFG | — | 7/1/0 | 1/1/0 | — | 8/2/0 | 10 |
+| HEAD | 2/1/0 | 3/1/0 | 3/3/0 | 2/2/4 | 10/7/4 | 21 |
 | STANCE | 0/6/0 | 0/3/0 | 0/5/0 | 0/1/0 | 0/15/0 | 15 |
-| **All** | **53/27/0** (80) | **111/56/0** (167) | **56/37/0** (93) | **32/17/19** (68) | **252/137/19** | **408** |
+| **All** | **53/27/0** (80) | **111/58/0** (169) | **59/38/0** (97) | **32/18/20** (70) | **255/141/20** | **416** |
 
-- Requirements: **408** in 20 areas (393 area rows + 15 stance rows).
-- Matrix coverage: all **278** matrix rows are cited by at least one requirement (50 by more than one); Appendix A gives the reverse map. 298 requirements cite matrix rows; 115 rows carry a starred (assigned) priority.
+- Requirements: **416** in 20 areas (401 area rows + 15 stance rows).
+- Matrix coverage: all **278** matrix rows are cited by at least one requirement (50 by more than one); Appendix A gives the reverse map. 300 requirements cite matrix rows; 121 rows carry a starred (assigned) priority.
 - Evidence class: observed 241, documented 107, inferred 16, unverified-claim 3, sxh-design 41.
 - Side: TUI 128, daemon 69, both 177, CLI 15, — 19 (`—` = n.a.).
 - n.a. rows (19): TERM-02, TERM-03, COMP-20, COMP-26, CMD-08, CMD-45, CMD-52, PERM-10, SESS-14, SESS-15, SESS-18, BG-24, MSG-24, MSG-25, EXT-22, HEAD-15, HEAD-16, HEAD-17, HEAD-18.
@@ -731,7 +741,7 @@ Row numbers count data rows of each `claude-code-parity.md` §2.x table in order
 | PM2.3/04 | P0 | `/resume [session]` | CMD-04, SESS-03 |
 | PM2.3/05 | P0 | `/status` | CMD-05 |
 | PM2.3/06 | P0 | `/model [name]` | CMD-06 |
-| PM2.3/07 | P1 | `/effort [level]` | CMD-07 |
+| PM2.3/07 | P1 | `/effort [level]` | CMD-07, CMD-55, CMD-56 |
 | PM2.3/08 | P3 | `/fast` | CMD-08 |
 | PM2.3/09 | P1 | `/permissions` | CMD-09, PERM-13 |
 | PM2.3/10 | P0 | `/plan [text]` | CMD-10, PLAN-01 |

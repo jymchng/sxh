@@ -4,6 +4,71 @@ Running log of the sxh-tui build (Claude Code parity terminal client for sxh).
 Newest entry first. Plan and ownership: `docs/tui/plan.md`. Requirement status:
 `docs/tui/traceability.md`. Working rules: `AGENTS.md` / `CLAUDE.md`.
 
+## 2026-12-03 03:55: SEC-1 and TUI-5 merged; connect fix; CFG-1 and SHELL-1 started
+
+**Landed on `main`** (`cf51e67`; gofmt, vet, the short suite and `make tui-e2e` pass; traceability is current):
+
+- **`68b631a`, connection fix.** The launcher gave sxhd 2 s to accept the
+  connection *and* answer `runtime.health`. At load 90 the owner saw "cannot
+  reach sxhd … check the socket path and its permissions" while the daemon
+  was healthy. Dialling keeps its 2 s; the answer now gets 15 s, and a
+  timeout after connecting reads "sxhd … is not answering", with the log
+  path. Two E2E races under load are also fixed: the slash menu waits for the
+  typed `/mo`, and SDK fixture submits wait for the previous turn to end.
+- **`3f72ed5`, SEC-1 merged: the HTTP/WS transport is hardened.**
+  - It is off by default.
+  - Requests pass Host and Origin checks, need a bearer token (generated
+    into `<data_dir>/http.token`, mode 0600) and must be
+    `application/json`.
+  - A non-loopback listen without `auth.tokens` refuses to start.
+  - Live curl checks: the reported cross-origin `text/plain` drive-by now
+    gets 403.
+- **`cf51e67`, TUI-5 merged:**
+  - the hub runs on `session.overview`;
+  - the agents view and child views;
+  - `/goal` matches Claude Code capture 23, with daemon-sourced elapsed time,
+    turns and tokens;
+  - the hub peek decides a child's approvals;
+  - live tests for subagents and messaging.
+
+**Traceability** (402 requirements): 101 done, 125 partial, 22 gap,
+141 planned, 19 n.a. Once TUI-4 and TUI-6 merge, their own files put it at
+about 173 done, 118 partial and 78 planned.
+
+**In flight:**
+
+| Stream | Scope | State |
+|---|---|---|
+| TUI-4 | commands, `/config`, the model at launch | final checks |
+| TUI-6 | transcript, terminal, toasts; user band on 16-colour terminals (owner report) | finishing |
+| REL-1 | rename (`sxh` = TUI plus CLI subcommands, `sxh-daemon`), `install.sh`, release workflow, config discovery | merges last |
+| CFG-1 (new) | layered settings like Claude Code: managed, CLI, local, project, user; `Tool(specifier)` rules; hot reload; `settings.*` protocol; later `sxh config` and `/config` and `/permissions` | phase A |
+| SHELL-1 (new) | the model's shell like Claude Code's Bash tool: user shell plus snapshot, persistent cwd, timeout per call, `description`, launch environment; later the bubblewrap/Seatbelt sandbox | phase A |
+
+**Owner reports and decisions:**
+
+- **"User messages should be highlighted like Claude Code".** The band
+  exists (colour 237), but the 16-colour theme drops it; `TERM=xterm`
+  selects that theme. Sent to TUI-6.
+- **"Does sxh have a local workspace to run scripts?"** Yes:
+  `execute_shell` runs in the session workspace. The gaps against Claude
+  Code (it runs `/bin/sh`, which is dash here; no persistent cwd; one fixed
+  60 s timeout) are SHELL-1's work.
+- **"Complete parity with Claude Code".** Next wave, after the merges:
+  1. headless CLI and providers (16 HEAD rows planned);
+  2. the remaining commands and keys;
+  3. sessions;
+  4. extensions (hooks, skills, MCP, plugins);
+  5. the agent and hub daemon methods TUI-5 listed.
+
+**Open follow-ups:**
+
+- The SEC-1 report says unix socket and data-dir modes are not audited.
+  Here the socket is group-writable (`srwxrwxr-x`) and the database is
+  world-readable (`0644`).
+- `runtime.capabilities.transports` still lists `http` and `ws` when HTTP
+  is off.
+
 ## 2026-12-03 02:20: BE-E2 merged; live bugs fixed; owner decisions; REL-1 and SEC-1 started
 
 **Landed on `main`** (`41be4db`; the short suite and `make tui-e2e` pass):

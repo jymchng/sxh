@@ -90,9 +90,23 @@ type Socket struct {
 }
 
 // HTTP configures the HTTP + WebSocket transport.
+//
+// The transport is off by default: the Unix socket is the local
+// transport. When enabled, every request must pass the Host, Origin and
+// bearer-token checks described in docs/protocol/transport.md.
 type HTTP struct {
 	Enabled bool   `json:"enabled"`
 	Listen  string `json:"listen"`
+	// AllowedHosts lists extra Host header values ("name" or "name:port")
+	// accepted besides loopback names and the listen address.
+	AllowedHosts []string `json:"allowed_hosts,omitempty"`
+	// AllowedOrigins lists the browser origins ("scheme://host[:port]",
+	// exact match) that may call the transport. Empty: every request that
+	// carries an Origin header is refused.
+	AllowedOrigins []string `json:"allowed_origins,omitempty"`
+	// InsecureNoAuth disables authentication on the transport. Only
+	// accepted on a loopback listen address.
+	InsecureNoAuth bool `json:"insecure_no_auth,omitempty"`
 }
 
 // Actor configures the embedded actor runtime defaults.
@@ -138,8 +152,9 @@ type Log struct {
 	Format string `json:"format"` // json|text
 }
 
-// Auth maps bearer tokens to client roles. Empty disables remote auth
-// (local unix-socket trust only).
+// Auth maps bearer tokens to client roles. Empty means local trust on
+// the Unix socket; the HTTP transport then requires the generated token
+// in <data_dir>/http.token (see HTTP).
 type Auth struct {
 	Tokens map[string]string `json:"tokens"` // token -> role: observer|controller|approver|admin
 }
@@ -153,7 +168,7 @@ func Default() Config {
 		ShutdownTimeout: Duration(20 * time.Second),
 		Database:        Database{Path: filepath.Join(dataDir, "sxh.db"), BusyTimeout: Duration(5 * time.Second), MaxConns: 8},
 		Socket:          Socket{Path: filepath.Join(dataDir, "sxh.sock")},
-		HTTP:            HTTP{Enabled: true, Listen: "127.0.0.1:7600"},
+		HTTP:            HTTP{Enabled: false, Listen: "127.0.0.1:7600"},
 		Actor: Actor{
 			MailboxCapacity: 1024,
 			MailboxPolicy:   "block",
@@ -242,6 +257,7 @@ func applyEnv(c *Config) {
 	envStr("SXH_SOCKET_PATH", &c.Socket.Path)
 	envBool("SXH_HTTP_ENABLED", &c.HTTP.Enabled)
 	envStr("SXH_HTTP_LISTEN", &c.HTTP.Listen)
+	applyHTTPEnv(c)
 	envInt("SXH_MAILBOX_CAPACITY", &c.Actor.MailboxCapacity)
 	envStr("SXH_MAILBOX_POLICY", &c.Actor.MailboxPolicy)
 	envInt("SXH_SUPERVISION_MAX_RESTARTS", &c.Actor.Supervision.MaxRestarts)
@@ -341,8 +357,8 @@ func (c *Config) Validate() error {
 	if strings.TrimSpace(c.Socket.Path) == "" {
 		return fmt.Errorf("config: socket.path is required")
 	}
-	if c.HTTP.Enabled && strings.TrimSpace(c.HTTP.Listen) == "" {
-		return fmt.Errorf("config: http.listen is required when http is enabled")
+	if err := validateHTTP(c); err != nil {
+		return err
 	}
 	if c.Actor.MailboxCapacity <= 0 {
 		return fmt.Errorf("config: actor.mailbox_capacity must be positive")

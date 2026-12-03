@@ -64,6 +64,9 @@ func (m *Model) Render(w, h int) ([]string, *[2]int) {
 	if (layout.Size{W: w, H: h}).TooSmall() {
 		return m.tooSmallView(w, h), nil
 	}
+	if d := m.dlg.Top(); d != nil && d.Placement() == dialogs.Screen {
+		return m.screenView(d, w, h)
+	}
 	var bottom []string // rows below the transcript, top to bottom
 	var cursor *[2]int
 	cursorRow := -1
@@ -125,6 +128,9 @@ func (m *Model) Render(w, h int) ([]string, *[2]int) {
 		below = []string{statusline.Footer(m.statusCtx(), m.toasts.Current(m.now), w)}
 		if warning != "" {
 			below = append(below, warning)
+		}
+		for _, fn := range belowFooter {
+			below = append(below, fn(m, w)...)
 		}
 	}
 	live := m.liveArea(w, false)
@@ -213,6 +219,25 @@ func (m *Model) statusCtx() statusline.Ctx {
 		Input:         m.comp.Mode(),
 		Value:         m.statusValue,
 	}
+}
+
+// StatusCtx returns the footer context (for features drawing footer-like
+// rows, such as a focused footer).
+func (m *Model) StatusCtx() statusline.Ctx { return m.statusCtx() }
+
+// screenView draws a full-screen dialog (the hub). A dialog that also
+// implements Cursor places the terminal cursor.
+func (m *Model) screenView(d dialogs.Dialog, w, h int) ([]string, *[2]int) {
+	env := m.env()
+	lines := layout.Fit(d.View(env, w, h), w, h)
+	if c, ok := d.(interface {
+		Cursor(env dialogs.Env, w, h int) (x, y int, ok bool)
+	}); ok {
+		if x, y, ok := c.Cursor(env, w, h); ok {
+			return lines, &[2]int{x, y}
+		}
+	}
+	return lines, nil
 }
 
 // liveArea renders the rows pinned between the transcript and the

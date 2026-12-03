@@ -102,7 +102,7 @@ func translate(method string, err error) error {
 	}
 	var re *client.RPCError
 	if errors.As(err, &re) {
-		return &RPCError{Method: method, Code: re.Code, Message: re.Message}
+		return &RPCError{Method: method, Code: re.Code, Message: re.Message, Data: re.Data}
 	}
 	if errors.Is(err, client.ErrClosed) {
 		return ErrDisconnected
