@@ -1,6 +1,9 @@
 package config
 
-import "fmt"
+import (
+	"fmt"
+	"time"
+)
 
 // Defaults of the agents area (applied when the field is 0).
 const (
@@ -8,6 +11,10 @@ const (
 	DefaultAgentsMaxParallel     = 8
 	DefaultAgentsMessageQueueCap = 50
 	DefaultAgentsMessageHopLimit = 20
+	DefaultAgentsMessageMaxBytes = 64 << 10
+	DefaultAgentsMessageBurst    = 20
+	DefaultAgentsMessageDedupe   = 30 * time.Second
+	DefaultAgentsMessageTTL      = 7 * 24 * time.Hour
 )
 
 // Depth returns the effective task nesting limit (0 = subagents off).
@@ -45,6 +52,49 @@ func (a Agents) HopLimit() int {
 	return a.MessageHopLimit
 }
 
+// MaxBytes returns the effective text cap of one message.
+func (a Agents) MaxBytes() int {
+	if a.MessageMaxBytes <= 0 {
+		return DefaultAgentsMessageMaxBytes
+	}
+	return a.MessageMaxBytes
+}
+
+// Burst returns the messages one sender may store for one recipient per
+// minute (0 = no limit).
+func (a Agents) Burst() int {
+	switch {
+	case a.MessageBurst < 0:
+		return 0
+	case a.MessageBurst == 0:
+		return DefaultAgentsMessageBurst
+	}
+	return a.MessageBurst
+}
+
+// DedupeWindow returns the duplicate-suppression window (0 = off).
+func (a Agents) DedupeWindow() time.Duration {
+	switch {
+	case a.MessageDedupeSeconds < 0:
+		return 0
+	case a.MessageDedupeSeconds == 0:
+		return DefaultAgentsMessageDedupe
+	}
+	return time.Duration(a.MessageDedupeSeconds) * time.Second
+}
+
+// MessageTTL returns how long an undelivered message waits before it
+// expires (0 = never).
+func (a Agents) MessageTTL() time.Duration {
+	switch {
+	case a.MessageTTLSeconds < 0:
+		return 0
+	case a.MessageTTLSeconds == 0:
+		return DefaultAgentsMessageTTL
+	}
+	return time.Duration(a.MessageTTLSeconds) * time.Second
+}
+
 func init() {
 	RegisterValidator("agents", func(c *Config) error {
 		a := c.Agents
@@ -59,6 +109,12 @@ func init() {
 		}
 		if a.MessageHopLimit < 0 || a.MessageHopLimit > 1000 {
 			return fmt.Errorf("message_hop_limit must be between 0 and 1000")
+		}
+		if a.MessageMaxBytes < 0 || a.MessageMaxBytes > 16<<20 {
+			return fmt.Errorf("message_max_bytes must be between 0 and 16777216")
+		}
+		if a.MessageBurst > 100000 {
+			return fmt.Errorf("message_burst must be at most 100000")
 		}
 		return nil
 	})

@@ -24,6 +24,17 @@ writes:
 | `project` | `<data_dir>/memory/<workspace-hash>/` | every session of one repository, including its linked git worktrees. Outside a repository: every session of the same workspace directory |
 | `user` | `<data_dir>/memory/user/` | every project |
 
+A subagent whose agent definition has `memory: user|project|local`
+(`agents.md` §6) has a third scope, `agent`, shared by every run of that
+agent type: `<data_dir>/memory/agents/<agent>/user/` (`memory: user`) or
+`<data_dir>/memory/agents/<agent>/<workspace-hash>/` (`project`, `local`;
+daemon-managed files are never committed, so the two are the same here). Its
+memory section adds a short "Persistent agent memory" guidance and the
+`/memories/agent/` index; `memory.list` and the tool accept the scope for
+that session. Every session, subagents included, gets the same instruction
+bundle and user/project memory index as its workspace's main session (there
+is no `omitClaudeMd`-style skip).
+
 `<workspace-hash>` is a hash of the canonical repository location. Files are
 created with mode `0600` in directories with mode `0700`.
 
@@ -128,14 +139,22 @@ directory with everything in it. Result: `{"deleted": ["topics/build.md"]}`
 
 ### `memory.remember`
 
-Role: controller. Params: `{session_id, text, scope?}`; `scope` defaults to
-`project`. Appends the note as one line to the scope's `MEMORY.md`, creating
-the file when needed: `- 2026-12-02: <text>` (the date is the daemon's
-current UTC date; whitespace in the text is collapsed to single spaces; at
-most 4000 bytes).
+Role: controller. Params: `{session_id, text, scope?, type?, check?}`;
+`scope` defaults to `project`. Appends the note as one line to the scope's
+`MEMORY.md`, creating the file when needed: `- 2026-12-02: <text>`, or with
+`type` (`user`, `feedback`, `project`, `reference`; another value is invalid
+params) `- 2026-12-02 (feedback): <text>` (the date is the daemon's current
+UTC date; whitespace in the text is collapsed to single spaces; at most 4000
+bytes). Before saving, the daemon looks for near-duplicates in that
+`MEMORY.md`: list items whose words overlap the note's (Jaccard similarity of
+lowercase words, the date and type tag left out, at least 0.5), at most 3,
+most similar first. `check: true` only reports them and saves nothing
+(`saved: false`).
 
 Result: `{"scope": "project", "path": "MEMORY.md", "line": "- 2026-12-02:
-prefer tabs", "entry": {…}}`.
+prefer tabs", "entry": {…}, "saved": true, "near_duplicates": ["- 2026-11-30: prefer tabs over spaces"]}`.
+`/remember [--user] [type] <text>` shows the near-duplicates first, then
+`Saved memory: <path> (<scope>)` and the line.
 
 ### Errors
 

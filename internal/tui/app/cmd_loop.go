@@ -233,14 +233,17 @@ func (m *Model) msgCommand(args string) tea.Cmd {
 					if seen[p.SessionID] {
 						continue
 					}
-					if p.SessionID == target || strings.EqualFold(p.Name, target) || (target == "parent" && p.Relation == "parent") {
+					if p.SessionID == target || strings.EqualFold(p.Name, target) || (target == "parent" && p.Relation == "parent") ||
+						(p.Addr != "" && p.Addr == strings.TrimPrefix(target, "@")) {
 						seen[p.SessionID] = true
 						hits = append(hits, p)
 					}
 				}
 				if len(hits) == 1 {
 					id = hits[0].SessionID
-					if hits[0].Name != "" {
+					if hits[0].Addr != "" {
+						label = "@" + hits[0].Addr
+					} else if hits[0].Name != "" {
 						label = "@" + hits[0].Name
 					}
 				} else if len(hits) > 1 {
