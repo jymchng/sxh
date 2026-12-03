@@ -612,6 +612,9 @@ func (m *Model) renderGroup(b *block, c RenderCtx) []string {
 	gs := m.inspectGroup(b, c.O.Now)
 	sub := th.Spec(theme.Subtle)
 	const hint = " (ctrl+o to expand)"
+	flash := m.groupFlashing(b)
+	flashSp := th.Spec(theme.TextStrong)
+	flashSp.Bold = true
 	if !gs.running {
 		// Done: dim, no bullet, counts in bold, failures in the error colour.
 		label := gs.labelSpans(sub)
@@ -625,6 +628,13 @@ func (m *Model) renderGroup(b *block, c RenderCtx) []string {
 		spans = append(spans, span{text: hint, sp: sub})
 		lines := wrapSpans(spans, c.W-2, c.W-2)
 		for i, l := range lines {
+			if i == 0 && flash && term.Width(g.Bullet) == 1 {
+				// REND-18: the member that just ended flashes the
+				// group's bullet, which then goes (Claude Code's done
+				// group has none).
+				lines[i] = l.prefixed(span{text: g.Bullet, sp: flashSp}, plainSpan(" "))
+				continue
+			}
 			lines[i] = l.prefixed(plainSpan("  "))
 		}
 		return fitLines(lines, c.W)
@@ -633,8 +643,10 @@ func (m *Model) renderGroup(b *block, c RenderCtx) []string {
 	if len(label) == 0 {
 		return nil
 	}
-	bullet := g.Bullet
-	if !anim.BlinkOn(c.O.Now.Sub(gs.startAt), c.O.Motion) {
+	bullet, bsp := g.Bullet, sub
+	if flash {
+		bsp = flashSp
+	} else if !anim.BlinkOn(c.O.Now.Sub(gs.startAt), c.O.Motion) {
 		bullet = strings.Repeat(" ", term.Width(g.Bullet))
 	}
 	bw := term.Width(g.Bullet) + 1
@@ -643,7 +655,7 @@ func (m *Model) renderGroup(b *block, c RenderCtx) []string {
 	head := wrapSpans(spans, c.W-bw, c.W-bw)
 	for i, l := range head {
 		if i == 0 {
-			head[i] = l.prefixed(span{text: bullet, sp: sub}, plainSpan(" "))
+			head[i] = l.prefixed(span{text: bullet, sp: bsp}, plainSpan(" "))
 		} else {
 			head[i] = l.prefixed(plainSpan(strings.Repeat(" ", bw)))
 		}
@@ -658,6 +670,15 @@ func (m *Model) renderGroup(b *block, c RenderCtx) []string {
 			}
 			rows[i] = truncSpans(l, c.W-ResultIndent, g.Ellipsis)
 		}
+		// A running shell command keeps the rows its own row would show
+		// under the hint: where it runs when that is outside the
+		// workspace (shell.md, every view) and, after 15 s, the hint to
+		// move it to the background (REND-10; Claude Code draws that
+		// hint outside the tool row, so the group does not hide it).
+		if gs.shell != nil {
+			rows = append(rows, shellWhereRows(*gs.shell, c)...)
+			rows = append(rows, backgroundHintRows(*gs.shell, c)...)
+		}
 		out = append(out, fitLines(resultBlock(rows, c), c.W)...)
 	}
 	return out
@@ -669,6 +690,7 @@ func (m *Model) renderMember(b *block, c RenderCtx) []string {
 	case blockThought:
 		return renderThought(b.thought, c)
 	case blockItem:
+		c.flash = m.flashing(b.item)
 		return renderItem(b.item, c)
 	}
 	return nil

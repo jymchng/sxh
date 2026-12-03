@@ -81,7 +81,9 @@ func TestFullOutputClickAndFailure(t *testing.T) {
 	f := newFixtureWith(t, fixtureOpts{link: link})
 	f.m.o.Term.Mouse, f.m.o.Term.MouseClicks = true, true
 	truncatedShellTurn(f)
-	click(f, 4, rowOf(f, "Bash(seq 1 40)"))
+	// The shell command folds into a group (REND-24); a click on the
+	// group expands it and its call's output is fetched.
+	click(f, 4, rowOf(f, "Ran 1 shell command"))
 	f.screen()
 	f.send(fullOutputCheckMsg{})
 	scr := f.screen()

@@ -245,6 +245,27 @@ Decisions and gaps for sxh:
   background (↓ to manage)`, `Interrupted (sxh-daemon restarted)`,
   `Stopped (sxh-daemon shut down)`). CC's fold has no such exception: a
   backgrounded Bash call is an ordinary Bash call there.
+- PART-R's shell rows and grouping (where each shows):
+  - The `(ctrl+b ctrl+b (twice) to run in background)` hint after 15 s: CC
+    emits it as a tool-progress entry (`background_hint`, `ToolProgressHint`,
+    dim, 5 columns in, Binary @59671843) drawn by the REPL outside the tool
+    row, so grouping does not hide it. A running group shows it under its
+    `⎿  $ <command>` hint line; the call's own row (detailed view, expanded
+    group) shows it under `Running…`.
+  - `in <cwd>` for a command running outside the workspace (shell.md: every
+    view) follows the group's hint line too. The applied timeout
+    (`Running… (3s · timeout 10m)`), the description and the live tail stay
+    on the call's own row: CC's group hint carries only `(<elapsed> · N
+    lines)`.
+  - Shell result notes (`Timed out after`, `Shell cwd was reset to`, …), the
+    error text of a failed call and the full-output fetch belong to the
+    call's own row; collapsed, a failure counts in `· N failed`. A click on
+    the group expands it and fetches the full output of its calls.
+  - Interrupted calls keep their own rows (`Interrupted · What should the
+    agent do instead?`).
+  - The completion flash (REND-18, an sxh addition): a call's own row
+    flashes its bullet; collapsed, the group shows a bright bullet for the
+    flash (running or just done), then the done group has none, as in CC.
 - The elapsed time and the `(<elapsed> · N lines)` suffix are not shown with
   motion off (the row does not tick then). The line count comes from the live
   tail, which the TUI caps at 16 KiB.
