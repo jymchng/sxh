@@ -68,7 +68,7 @@ func (t *executeShell) startBackground(ctx context.Context, cc tools.CallContext
 	if t.cfg.Runner == nil || cc.SessionID == "" {
 		return tools.Result{Output: "run_in_background is not available here: no process manager runs this session", IsError: true}, nil
 	}
-	run, err := t.prepare(ctx, cc, a.Command, false)
+	run, err := t.prepare(ctx, cc, a, false)
 	if err != nil {
 		return tools.Result{Output: "could not prepare the shell: " + err.Error(), IsError: true}, nil
 	}
@@ -79,6 +79,11 @@ func (t *executeShell) startBackground(ctx context.Context, cc tools.CallContext
 		return tools.Result{Output: "could not start the background process: " + err.Error(), IsError: true}, nil
 	}
 	data := map[string]any{"process_id": bg.ID, "pid": bg.PID, "backgrounded": true, "cwd": run.Dir}
+	if run.Sandboxed {
+		data["sandboxed"] = true
+	} else if run.SandboxNote != "" {
+		data["sandbox_note"] = run.SandboxNote
+	}
 	if a.Description != "" {
 		data["description"] = a.Description
 	}

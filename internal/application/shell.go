@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -14,6 +15,7 @@ import (
 	"github.com/sxh-io/sxh/internal/domain/event"
 	"github.com/sxh-io/sxh/internal/domain/session"
 	"github.com/sxh-io/sxh/internal/events"
+	"github.com/sxh-io/sxh/internal/sandbox"
 	"github.com/sxh-io/sxh/internal/shellenv"
 	"github.com/sxh-io/sxh/internal/tools/builtin"
 )
@@ -49,6 +51,7 @@ type shellModule struct {
 	shell shellenv.Shell
 	snap  *shellenv.Snapshotter
 	dir   string // <data_dir>/shell
+	sb    *sandboxState
 }
 
 func (m *shellModule) Name() string { return shellModuleName }
@@ -73,14 +76,20 @@ func (m *shellModule) Init(s *Services) error {
 	_ = os.RemoveAll(m.tmpDir())
 	m.pruneOutput()
 	m.snap.Start()
+	m.initSandbox()
 	s.OnEvent(event.SessionArchived, func(_ context.Context, env events.Envelope) {
 		_ = os.RemoveAll(m.outputDir(env.SessionID))
+		m.sb.removeSessionTmp(env.SessionID)
 	})
 	return nil
 }
 
 func (m *shellModule) Recover(context.Context) error { return nil }
-func (m *shellModule) Close(context.Context) error   { return nil }
+
+func (m *shellModule) Close(context.Context) error {
+	m.closeSandbox()
+	return nil
+}
 
 func (m *shellModule) tmpDir() string { return filepath.Join(m.dir, "tmp") }
 
@@ -123,6 +132,7 @@ func (s *Services) configureShell(c *builtin.ShellConfig) {
 	c.MaxTimeout, c.OutputLimit, c.Shell = t.MaxTimeout(), t.OutputLimit(), t.Shell
 	if m := s.shellMod(); m != nil {
 		c.Env = m
+		c.Sandbox = m.describeSandbox()
 	}
 }
 
@@ -372,20 +382,25 @@ type shellCommand struct {
 // prepare resolves one command of a session. extraEnv entries come last
 // (highest precedence); roots, when not nil, are the additional roots to
 // confine the working directory to instead of the session's own list.
-func (m *shellModule) prepare(ctx context.Context, sessionID, command string, track bool, extraEnv, roots []string) (*shellCommand, error) {
+// cwdDir holds the working-directory report ("" = the shell area's own
+// temporary directory).
+func (m *shellModule) prepare(ctx context.Context, sessionID, command string, track bool, extraEnv, roots []string, cwdDir string) (*shellCommand, error) {
 	s := m.s
 	sess, err := s.repos.Sessions.GetTx(ctx, s.db.SQL(), sessionID)
 	if err != nil {
 		return nil, ErrNotFound
 	}
 	env := append(s.sessionShellEnv(ctx, sess), extraEnv...)
+	if cwdDir == "" {
+		cwdDir = m.tmpDir()
+	}
 	if roots == nil {
 		roots = ExtraRoots(sess)
 	}
 	p, err := shellenv.Prepare(shellenv.PrepareOptions{
 		Shell: m.shell, Snapshot: m.snap.Path(ctx), Export: env, Command: command,
 		Cwd: sess.Config[ConfigShellCwd], Primary: sess.WorkspacePath, Roots: roots,
-		Track: track, TmpDir: m.tmpDir(),
+		Track: track, TmpDir: cwdDir,
 	})
 	if err != nil {
 		return nil, err
@@ -423,12 +438,27 @@ func (m *shellModule) finish(ctx context.Context, c *shellCommand, extra map[str
 	return cwd, reset
 }
 
-// PrepareShell implements builtin.ShellEnv for execute_shell.
+// PrepareShell implements builtin.ShellEnv for execute_shell. When the
+// sandbox is enabled the command is wrapped in it (sandbox.go), unless
+// it is excluded, asked to leave it, or the sandbox cannot start.
 func (m *shellModule) PrepareShell(ctx context.Context, req builtin.ShellPrepare) (*builtin.ShellRun, error) {
-	c, err := m.prepare(ctx, req.SessionID, req.Command, req.Track, req.Env, req.Roots)
-	if err != nil {
-		return nil, err
+	mode, note := m.sb.classify(req.Command, req.Unsandboxed)
+	if mode == sbUnavailable && m.sb.cfg.FailIfUnavailable {
+		return nil, fmt.Errorf("%s, and sandbox.fail_if_unavailable refuses to run commands without it", note)
 	}
+	if mode != sbSandboxed {
+		c, err := m.prepare(ctx, req.SessionID, req.Command, req.Track, req.Env, req.Roots, "")
+		if err != nil {
+			return nil, err
+		}
+		run := m.shellRun(req, c)
+		run.SandboxNote = note
+		return run, nil
+	}
+	return m.prepareSandboxed(ctx, req)
+}
+
+func (m *shellModule) shellRun(req builtin.ShellPrepare, c *shellCommand) *builtin.ShellRun {
 	run := &builtin.ShellRun{
 		Argv: c.Argv, Dir: c.Dir, Env: c.Env, Root: c.Root, StartReset: c.StartReset,
 		OutputDir: m.outputDir(req.SessionID),
@@ -439,6 +469,67 @@ func (m *shellModule) PrepareShell(ctx context.Context, req builtin.ShellPrepare
 			return builtin.ShellCwd{Dir: dir, Reset: reset}
 		}
 		run.Abandon = c.Abandon
+	}
+	return run
+}
+
+// prepareSandboxed prepares a command that runs inside the sandbox: a
+// private TMPDIR, the proxy variables when domains are allowed, and the
+// wrapped argument vector.
+func (m *shellModule) prepareSandboxed(ctx context.Context, req builtin.ShellPrepare) (*builtin.ShellRun, error) {
+	sb := m.sb
+	tmp, err := sb.sessionTmp(req.SessionID)
+	if err != nil {
+		return nil, fmt.Errorf("sandbox: private temporary directory: %w", err)
+	}
+	root, _ := sb.privateRoot()
+	var proxy *sandbox.Proxy
+	if len(sb.cfg.Network.AllowedDomains) > 0 {
+		if proxy, err = sb.proxyFor(); err != nil {
+			return nil, err
+		}
+	}
+	sess, err := m.s.repos.Sessions.GetTx(ctx, m.s.db.SQL(), req.SessionID)
+	if err != nil {
+		return nil, ErrNotFound
+	}
+	roots := req.Roots
+	if roots == nil {
+		roots = ExtraRoots(sess)
+	}
+	spec := m.sandboxSpec(append([]string{sess.WorkspacePath}, roots...), tmp)
+	if proxy != nil {
+		sb.mu.Lock()
+		spec.ProxySocket, spec.ProxyPort = sb.proxySock, sb.proxyPort
+		sb.mu.Unlock()
+	}
+	env := append(append([]string(nil), req.Env...), "TMPDIR="+tmp, "TMP="+tmp, "TEMP="+tmp, "SXH_SANDBOX=1")
+	env = append(env, sb.backend.Env(spec)...)
+	c, err := m.prepare(ctx, req.SessionID, req.Command, req.Track, env, roots, filepath.Join(root, "cwd"))
+	if err != nil {
+		return nil, err
+	}
+	if f := c.CwdFile(); f != "" {
+		spec.WriteFiles = append(spec.WriteFiles, f)
+	}
+	if snap := m.snap.Path(ctx); snap != "" {
+		spec.ReadFiles = append(spec.ReadFiles, snap)
+	}
+	spec.Argv = c.Argv
+	w, err := sb.backend.Wrap(spec)
+	if err != nil {
+		c.Abandon()
+		return nil, err
+	}
+	c.Argv = w.Argv
+	sb.holdGuards(w.Guards)
+	run := m.shellRun(req, c)
+	run.Sandboxed = true
+	var once sync.Once
+	run.Cleanup = func() { once.Do(func() { sb.releaseGuards(w.Guards) }) }
+	if proxy != nil {
+		since := time.Now()
+		run.Blocked = func() []string { return proxy.BlockedSince(since) }
 	}
 	return run, nil
 }
@@ -467,7 +558,7 @@ func (s *Services) shellArgvFor(sessionID, command string) (argv, env []string) 
 func (s *Services) userShellCommand(ctx context.Context, sess *session.Session, command, by string) (argv []string, dir string, env []string, finish func()) {
 	m := s.shellMod()
 	if m != nil {
-		if c, err := m.prepare(ctx, sess.ID, command, true, nil, nil); err == nil {
+		if c, err := m.prepare(ctx, sess.ID, command, true, nil, nil, ""); err == nil {
 			return c.Argv, c.Dir, c.Env, func() { m.finish(ctx, c, map[string]any{"by": by}) }
 		}
 	}
