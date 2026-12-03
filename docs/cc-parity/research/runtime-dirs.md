@@ -272,6 +272,45 @@ The file tools refuse to write these, in every permission mode. BIN:
 Each refusal names the folder, says why the folder is sensitive, and tells the
 person what to do instead.
 
+### 2.9 Live confirmation: craft's captures
+
+The sister project craft (`/root/rust_projects/craft`) launched the same study.
+At 2026-12-03 08:40 it has no written study, only raw captures of isolated
+Claude Code 2.1.335 sessions, saved in commit `fd59aae` under
+`docs/research/tui/captures/daemon-dirs/` ("saved after the study agent
+stopped"). They are live runs, which this document's binary reading lacks.
+They agree with §2.1–2.4 and add three facts (CRAFT = that folder):
+
+- CRAFT `A-xdgroot-notmpdir/uds.txt`, with `XDG_RUNTIME_DIR=/run/user/0`:
+
+  ```
+  [WARN] [uds-messaging] sockets directory /run/user/0/cc-socks refused (EACCES: permission denied, lstat '/run/user/0/cc-socks'); trying the per-uid fallback /tmp/cc-socks-1000
+  [ERROR] [uds-messaging] Failed to set up sockets directory /tmp/cc-socks-1000 (refusing to bind — cross-session messaging is OFF for this session): sockets directory is owned by another user — refusing to use it. Refused component: '/tmp/cc-socks-1000' is owned by another user (owner 0:0, mode 0700) — …
+  ```
+
+  The primary directory under root's `/run/user/0` fails as a plain `EACCES`
+  (the user cannot search a 0700 directory of root), not as an ownership
+  refusal. A resolver must treat permission errors as "try the next
+  candidate", as `cn=new Set(["EACCES","EPERM",…])` does.
+- CRAFT `C-xdgroot-claudetmpdir/uds.txt`: with the same root-owned
+  `XDG_RUNTIME_DIR` **and** a private `CLAUDE_CODE_TMPDIR`, messaging is still
+  off, with the same two lines. `XDG_RUNTIME_DIR` wins over
+  `CLAUDE_CODE_TMPDIR` in `g8d`, and the fallback `nxl` is the fixed
+  `/tmp/cc-socks-<uid>`, so the remedy the warning names
+  ("XDG_RUNTIME_DIR / CLAUDE_CODE_TMPDIR") only works for the first variable
+  here. sxh should try every candidate in turn rather than one fixed fallback.
+- CRAFT `D-claudetmpdir-only/uds.txt`: without `XDG_RUNTIME_DIR`,
+  "[INFO] [uds-messaging] Listening: `<CLAUDE_CODE_TMPDIR>`/cc-socks/622820.sock"
+  and "a connection that sends no complete line within 30000 ms is closed".
+- CRAFT `s1-status-peer-address.txt`: `/status` repeats the refusal on a
+  "Peer address: unavailable — its socket directory could not be set up: …
+  (details in the --debug log)" row. The diagnosis is shown where the user
+  looks for status, not only at start-up.
+
+No disagreement was found between the captures and the binary reading. After
+the captures, the owner gave `/tmp/cc-socks-1000` to uid 1000 (LS at 08:40:
+`drwx------ ai-slave ai-slave`); `/run/user/0` is still root's.
+
 ## 3. Claude Code → sxh
 
 | # | Claude Code | sxh before RUNDIR-1 | sxh after RUNDIR-1 |
