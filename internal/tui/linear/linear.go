@@ -77,6 +77,15 @@ const (
 
 func markEnd(code int) string { return "\x1b]133;D;" + strconv.Itoa(code) + "\a" }
 
+// isEnd reports whether a turn status ends the turn (gets a D mark).
+func isEnd(status string) bool {
+	switch status {
+	case state.TurnCompleted, state.TurnFailed, state.TurnCancelled, state.TurnInterrupted:
+		return true
+	}
+	return false
+}
+
 // mark writes the marks of a turn status change.
 func (p *Printer) mark(status string) {
 	if !p.Marks {
@@ -170,8 +179,12 @@ func (p *Printer) Sync(s *state.Session) {
 			continue
 		}
 		p.printed[key] = true
-		if t.Status == state.TurnRunning {
-			p.mark(t.Status)
+		// C (output start) once per turn, also when the turn ran and
+		// ended between two syncs and "running" was never seen.
+		started := "status:" + t.ID + ":" + state.TurnRunning
+		if t.Status == state.TurnRunning || (!p.printed[started] && isEnd(t.Status)) {
+			p.printed[started] = true
+			p.mark(state.TurnRunning)
 		}
 		if msg := statusLine(t); msg != "" {
 			bell := ""

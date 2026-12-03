@@ -89,7 +89,7 @@ func TestLinearPrimeSkipsHistory(t *testing.T) {
 // for the next prompt), next to the bell of a finished turn. A pipe or a
 // buffer gets none.
 func TestLinearTurnMarks(t *testing.T) {
-	run := func(marks bool, status string) string {
+	run := func(marks bool, status string, syncRunning ...bool) string {
 		s := state.New()
 		s.Load(state.Snapshot{Session: state.SessionInfo{ID: "s"}})
 		var out bytes.Buffer
@@ -102,7 +102,9 @@ func TestLinearTurnMarks(t *testing.T) {
 		st := ev(1, "turn.started", map[string]any{"turn_id": "t1"})
 		st.Turn = &state.Turn{ID: "t1", Status: state.TurnRunning, StartedAt: &start}
 		s.Apply(st)
-		p.Sync(s)
+		if len(syncRunning) == 0 {
+			p.Sync(s)
+		}
 		end := t0.Add(3 * time.Second)
 		done := ev(2, "turn.completed", map[string]any{"turn_id": "t1", "status": status})
 		done.Turn = &state.Turn{ID: "t1", Status: status, StartedAt: &start, CompletedAt: &end, Error: "boom"}
@@ -115,6 +117,10 @@ func TestLinearTurnMarks(t *testing.T) {
 	}
 	if got := run(true, state.TurnFailed); !strings.HasSuffix(got, "status: failed: boom\n\x1b]133;D;1\a\x1b]133;A\a\x1b]133;B\a") {
 		t.Fatalf("failed: %q", got)
+	}
+	// A turn that ran and ended between two syncs still gets C before D.
+	if got, want := run(true, state.TurnCompleted, false), "\x1b]133;C\astatus: done in 3s\a\n\x1b]133;D;0\a\x1b]133;A\a\x1b]133;B\a"; got != want {
+		t.Fatalf("missed running:\n%q\nwant\n%q", got, want)
 	}
 	if got := run(false, state.TurnCompleted); strings.Contains(got, "\x1b]133") || got != "status: running\nstatus: done in 3s\a\n" {
 		t.Fatalf("no marks: %q", got)
