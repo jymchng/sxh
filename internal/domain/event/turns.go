@@ -19,6 +19,11 @@ const (
 	// the running turn. Payload: {session_id, turn_id, queued_turn_id,
 	// item_id, input, iteration, delivered: "mid_turn"}.
 	TurnQueuedDelivered = "turn.queued_delivered"
+	// TurnSendNow (ephemeral) reports the progress of turn.send_now.
+	// Payload: {session_id, turn_id, outcome, queued_turn_ids?, moved?,
+	// call_ids?, tool?, reason?, via?}; outcome is raised, moved,
+	// fell_back_to_cancel, delivered_early, turn_ended or withdrawn.
+	TurnSendNow = "turn.send_now"
 
 	// SessionCompacted reports a stored compaction. Payload: {session_id,
 	// turn_id, item_id, from_seq, through_seq, tokens_before,
