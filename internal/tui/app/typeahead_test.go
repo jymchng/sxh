@@ -133,3 +133,23 @@ func TestTypeAheadEndsOnSubmit(t *testing.T) {
 		t.Fatalf("Enter after submit: decisions %d, toast %q", n, g.toastText())
 	}
 }
+
+// A deliberate key inside the grace (Down, then Tab to open the
+// feedback field) means the user is answering: the note they type goes
+// to the prompt, not to the composer (e2e TestToolApprovalDenyWithNote).
+func TestTypeAheadDeliberateKeyEndsGrace(t *testing.T) {
+	f := newFixture(t, daemonlink.RoleApprover)
+	f.typeText("go")
+	f.key("enter")
+	f.advance(2 * time.Second)
+	raisePrompt(f)
+	f.key("down")
+	f.key("tab")
+	f.typeText("note")
+	if !f.m.comp.Empty() {
+		t.Fatalf("the note went to the composer: %q\n%s", f.m.comp.Value(), f.screen())
+	}
+	if !strings.Contains(f.screen(), "note") {
+		t.Fatalf("the note is not in the prompt:\n%s", f.screen())
+	}
+}

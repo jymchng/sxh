@@ -39,6 +39,10 @@ type typeahead struct {
 	shownAt time.Time
 	burst   bool // typed characters go to the draft
 	guard   bool // the next Enter is swallowed
+	// engaged: the user answered this prompt with a deliberate key (an
+	// arrow, Tab, Esc, a digit), so later letters are theirs for the
+	// prompt (a feedback note) and the grace no longer applies.
+	engaged bool
 }
 
 func init() {
@@ -49,7 +53,7 @@ func init() {
 		if id == ta.dlgID {
 			return nil
 		}
-		ta.dlgID, ta.shownAt = id, m.now
+		ta.dlgID, ta.shownAt, ta.engaged = id, m.now, false
 		ta.burst = id != "" && !ta.typedAt.IsZero() && m.now.Sub(ta.typedAt) < typeaheadIdle
 		ta.guard = ta.burst
 		return nil
@@ -98,7 +102,7 @@ func (m *Model) typeaheadKey(d dialogs.Dialog, msg tea.KeyPressMsg) bool {
 	key := msg.String()
 	switch key {
 	case "up", "down", "left", "right", "tab", "shift+tab", "esc", "pgup", "pgdown", "home", "end":
-		ta.burst, ta.guard = false, false
+		ta.burst, ta.guard, ta.engaged = false, false, true
 		return false
 	case "enter":
 		if !ta.guard {
@@ -122,7 +126,8 @@ func (m *Model) typeaheadKey(d dialogs.Dialog, msg tea.KeyPressMsg) bool {
 		// A letter right after the prompt appeared starts a burst; a
 		// digit there is a deliberate choice (PERM-20: digits and arrow
 		// keys always answer outside a burst).
-		if !inGrace || (len(key) == 1 && key[0] >= '0' && key[0] <= '9') {
+		if !inGrace || ta.engaged || (len(key) == 1 && key[0] >= '0' && key[0] <= '9') {
+			ta.engaged = true
 			return false
 		}
 		ta.burst, ta.guard = true, true
