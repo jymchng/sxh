@@ -61,6 +61,10 @@ type Command struct {
 	Planned bool
 	// Hidden commands run but are not listed.
 	Hidden bool
+	// Immediate commands run while a turn is busy; the others typed then
+	// wait for the turn end (Claude Code's `immediate`, CMD-51). See also
+	// MarkImmediate.
+	Immediate bool
 	// Run executes the command; args is the text after the name, trimmed.
 	Run func(h Host, args string) tea.Cmd
 }
@@ -100,6 +104,18 @@ func Register(c *Command) {
 			panic("commands: duplicate alias /" + a)
 		}
 		aliases[a] = name
+	}
+}
+
+// MarkImmediate flags registered commands as Immediate by name (for a
+// feature that sets the policy in one place). Unknown names are ignored.
+func MarkImmediate(names ...string) {
+	mu.Lock()
+	defer mu.Unlock()
+	for _, n := range names {
+		if c, ok := registry[strings.ToLower(n)]; ok {
+			c.Immediate = true
+		}
 	}
 }
 

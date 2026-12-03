@@ -11,6 +11,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/sxh-io/sxh/internal/tui/anim"
+	"github.com/sxh-io/sxh/internal/tui/commands"
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
 	"github.com/sxh-io/sxh/internal/tui/hub"
 	"github.com/sxh-io/sxh/internal/tui/keymap"
@@ -599,5 +600,41 @@ func TestSandboxCommand(t *testing.T) {
 	f.mustContain("Dependencies", "✘ bwrap is not installed")
 	if strings.Contains(f.screen(), "Overrides") {
 		t.Fatalf("an unavailable sandbox shows more than Dependencies:\n%s", f.screen())
+	}
+}
+
+// CMD-51: while a turn runs, immediate commands (/status, /tasks, /usage,
+// /model, /effort, /context …) open at once; any other command waits,
+// shown under the prompt, and runs when the turn ends.
+func TestCommandsWaitForTurnEnd(t *testing.T) {
+	f := newFixture(t, daemonlink.RoleApprover)
+	f.send(tea.WindowSizeMsg{Width: 100, Height: 30})
+	runningTurn(f)
+	for _, name := range []string{"status", "tasks", "usage", "model", "effort", "context", "interrupt", "steer"} {
+		c, ok := commands.Lookup(name)
+		if !ok || !c.Immediate {
+			t.Errorf("/%s is not immediate", name)
+		}
+	}
+	for _, name := range []string{"clear", "compact", "help", "config", "resume", "init", "diff"} {
+		if c, ok := commands.Lookup(name); ok && c.Immediate {
+			t.Errorf("/%s runs mid-turn; CC makes it wait", name)
+		}
+	}
+	f.command("/status")
+	f.mustContain("Session ID:")
+	f.key("esc")
+	f.command("/help")
+	if f.topID() == "help" {
+		t.Fatal("/help opened mid-turn")
+	}
+	f.mustContain("/help", "⎿  Queued")
+	completeTurn(f, "turn-1")
+	f.advance(100 * time.Millisecond)
+	if f.topID() != "help" {
+		t.Fatalf("/help did not run at the turn end (top %q):\n%s", f.topID(), f.screen())
+	}
+	if strings.Contains(f.screen(), "⎿  Queued") {
+		t.Fatal("the waiting row stayed")
 	}
 }

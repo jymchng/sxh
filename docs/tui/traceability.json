@@ -742,10 +742,10 @@
     "tests": "internal/tui/app: TestUnknownCommandNotice (no daemon call, line visible, Up recalls), TestUnknownCommandSuggestion, TestDidYouMean; internal/tui/composer: TestMenuSubmitSelected, TestSuggest"
   },
   "CMD-51": {
-    "impl": "internal/tui/app/keys.go (submit/runCommand: slash commands run at once, whether or not a turn is active)",
-    "notes": "Gap: /usage (/cost, /stats), /model, /effort and /autocompact are not built (planned or absent); no test opens /status mid-turn; no command waits for the turn end (every command runs immediately, unlike CC's queueing of the others, COMP-31).",
-    "status": "partial",
-    "tests": "internal/tui/app: TestTUI5GoldenTasksPane (/tasks opens while turn-1 runs)"
+    "impl": "internal/tui/commands (Command.Immediate, MarkImmediate); internal/tui/app/cmd_deferred.go: CC's immediate commands that sxh has (status, tasks, usage/cost/stats, model, effort, rename, permissions, mcp, hooks, plugin, skills, btw, color, focus, goal, feedback, exit), /context (adapted) and sxh's turn and live-view commands (interrupt, steer, unqueue, stop-agents, approvals, agents, back, hub, list-agents, msg, todos) run at once; any other built-in typed while a turn runs or is queued waits, shown dimmed under the prompt with '⎿  Queued', and runs in order when the session is idle; prompts produced by commands wait through turn.submit delivery turn_end (midturn.go, COMP-31)",
+    "notes": "/autocompact is in the immediate list, so it opens mid-turn once CMD-12 registers it (not built yet). A waiting command runs after every queued prompt turn, not between them; Up does not take a waiting command back into the composer.",
+    "status": "done",
+    "tests": "internal/tui/app: TestCommandsWaitForTurnEnd (/status opens mid-turn, /help waits and opens at the turn end), TestCustomCommands"
   },
   "CMD-53": {
     "impl": "internal/tui/commands/commands.go (Command: Name, Aliases, ArgHint, Description, Gate/Requires/Planned availability, Hidden, Run; Register rejects duplicates; Lookup, Entries, Availability, Suggest); the registry feeds the / menu (internal/tui/app/app.go menu items from commands.Entries), /help (cmd_help.go) and key bindings (`command:<name>` actions, internal/tui/keymap/config.go, internal/tui/app/keys.go); internal/tui/app/customcmds.go (daemon commands, skills and MCP prompts labelled `(project)`, `(user)`, `(skill)`, `(MCP)`)",
