@@ -460,7 +460,7 @@ func (p *Permission) View(env Env, w, h int) []string {
 
 	var head, subj, body []string
 	title := sp.title
-	if a.Title != "" {
+	if a.Title != "" && sp.title != "Monitor" { // an older daemon titles a monitor "Bash command"
 		title = term.Sanitize(a.Title, term.Inline)
 	}
 	if p.o.Agent != "" {
@@ -694,6 +694,8 @@ func describe(a *state.Approval, args json.RawMessage) spec {
 		OldString string `json:"old_string"`
 		NewString string `json:"new_string"`
 		Content   string `json:"content"`
+		// Description: the monitor tool's description (BG-15).
+		Description string `json:"description"`
 	}
 	_ = json.Unmarshal(args, &in)
 	path := in.Path
@@ -706,6 +708,16 @@ func describe(a *state.Approval, args json.RawMessage) spec {
 		cmd := in.Command
 		if cmd == "" {
 			cmd = a.Resource
+		}
+		if a.Operation == "monitor" {
+			// Claude Code's Monitor prompt: "Monitor", the description,
+			// the command between dashed rules, the shell options.
+			desc := in.Description
+			if desc == "" {
+				desc, _, _ = strings.Cut(strings.TrimPrefix(a.Summary, "Monitor: "), "\n")
+			}
+			return spec{title: "Monitor", intent: desc, subject: cmd, reason: "This command requires approval",
+				question: "Do you want to proceed?", noun: "command"}
 		}
 		return spec{title: "Bash command", subject: cmd, reason: "This command requires approval",
 			question: "Do you want to proceed?", noun: "command"}

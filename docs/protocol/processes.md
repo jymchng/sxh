@@ -163,7 +163,7 @@ All tools act only on processes and monitors of the calling session.
   monitor (stopped when the monitor ends early) or watches the running
   process `process_id` from now on. A command-based monitor is
   authorized under the **`execute_shell` rules** for its command (the
-  approval request has `tool: "execute_shell"`, `operation: "monitor"`,
+  approval request has `tool: "execute_shell"`, `operation: "monitor"`, `title: "Monitor"`,
   and a summary starting `Monitor: <description>`), so denying the shell
   tool also denies monitor commands.
 - `deadline_seconds` defaults to 5 minutes and is clamped to 30 minutes

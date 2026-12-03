@@ -224,9 +224,9 @@ Result: `{workspace, trusted, off, hooks: [HookInfo], events, problems}`.
 
 | Event | Point | Effect of a block |
 |---|---|---|
-| `PreToolUse` | agent-loop `BeforeToolCall`, before the permission check | the call is denied: the tool does not run, the model gets the reason as an error tool result (`data.blocked_by = "hook"`), and `hook.executed {blocked: true, tool, call_id}` records it durably |
+| `PreToolUse` | agent-loop `BeforeToolCall`, before the permission check. A `monitor` call with a `command` also runs the hooks whose matcher matches `execute_shell` (and not `monitor`) with `tool_name: "execute_shell"`: a monitor command is a shell command (Claude Code fires `Bash` hooks for Monitor; BG-15) | the call is denied: the tool does not run, the model gets the reason as an error tool result (`data.blocked_by = "hook"`), and `hook.executed {blocked: true, tool, call_id}` records it durably |
 | `PostToolUse` | `AfterToolCall` | the reason and any additional context are appended to the result the model sees (`[hook] …`) |
-| `UserPromptSubmit` | turn-start hook, user turns only | the turn ends `CANCELLED` with error `blocked: <reason>`; nothing reaches the model |
+| `UserPromptSubmit` | turn-start hook of every turn: user turns, and once per automatic input (monitor event or end, process exit, agent completion, scheduled prompt, peer message; BG-21). For an automatic input the payload's `source` is its trigger (`monitor_event`, `monitor_ended`, `process_exit`, `schedule`, …) or its turn source; a typed prompt has no `source` | the turn ends `CANCELLED` with error `blocked: <reason>`; nothing reaches the model |
 | `Stop` | `OnTurnEnd` | none (recorded) |
 | `SessionStart` | turn-start hook of the first turn of the session in this daemon run (`source`, also the matcher subject: `startup`, or `resume` when the session already has turns, i.e. after a daemon restart) | none; additional context joins the turn |
 | `Notification` | listener on `permission.requested` (`notification_type` `permission_prompt`) | none |

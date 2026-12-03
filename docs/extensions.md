@@ -183,7 +183,7 @@ accepted too. Only command hooks exist.
 |---|---|---|---|
 | `PreToolUse` | Before a tool runs (before the permission check) | tool name | denies the call; the model receives the reason as the tool result |
 | `PostToolUse` | After a tool ran | tool name | appends the reason to the tool result |
-| `UserPromptSubmit` | When a user turn starts, before the first model call | — | fails the turn; the reason is shown to the user and is not sent to the model |
+| `UserPromptSubmit` | When a turn starts, before the first model call: a typed prompt, and each automatic input (monitor event, background-process exit, agent completion, scheduled prompt) with `source` set to its trigger | — | fails the turn; the reason is shown to the user and is not sent to the model |
 | `Stop` | When a turn ends | — | cannot stop anything (reported in `hook.executed`) |
 | `SessionStart` | The first turn of a session (and the first turn after a daemon restart) | `startup` (`resume` after a restart) | cannot block |
 | `Notification` | When the session needs the user (an approval is requested) | notification type | cannot block |
