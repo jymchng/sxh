@@ -261,7 +261,11 @@ func Run(ctx context.Context, o Options, popts ...tea.ProgramOption) (ExitInfo, 
 	defer cancel()
 	o.Ctx = ctx
 	m := New(o)
-	p := tea.NewProgram(m, append([]tea.ProgramOption{tea.WithFPS(PaintFPS)}, popts...)...)
+	base := []tea.ProgramOption{tea.WithFPS(PaintFPS)}
+	if !m.syncOutputAllowed() {
+		base = append(base, tea.WithFilter(dropSyncOutputReport))
+	}
+	p := tea.NewProgram(m, append(base, popts...)...)
 	var stop context.CancelFunc
 	m.restream = func(sid string, cursor int64) {
 		if stop != nil {

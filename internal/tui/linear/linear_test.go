@@ -83,3 +83,40 @@ func TestLinearPrimeSkipsHistory(t *testing.T) {
 		t.Fatal("reason line")
 	}
 }
+
+// A11Y-03: OSC 133 marks frame each turn when the output is a terminal
+// (C at the start of its output, D;<code> at its end, then A and B: ready
+// for the next prompt), next to the bell of a finished turn. A pipe or a
+// buffer gets none.
+func TestLinearTurnMarks(t *testing.T) {
+	run := func(marks bool, status string) string {
+		s := state.New()
+		s.Load(state.Snapshot{Session: state.SessionInfo{ID: "s"}})
+		var out bytes.Buffer
+		p := New(&out)
+		if p.Marks {
+			t.Fatal("marks on for a buffer")
+		}
+		p.Marks = marks
+		start := t0
+		st := ev(1, "turn.started", map[string]any{"turn_id": "t1"})
+		st.Turn = &state.Turn{ID: "t1", Status: state.TurnRunning, StartedAt: &start}
+		s.Apply(st)
+		p.Sync(s)
+		end := t0.Add(3 * time.Second)
+		done := ev(2, "turn.completed", map[string]any{"turn_id": "t1", "status": status})
+		done.Turn = &state.Turn{ID: "t1", Status: status, StartedAt: &start, CompletedAt: &end, Error: "boom"}
+		s.Apply(done)
+		p.Sync(s)
+		return out.String()
+	}
+	if got, want := run(true, state.TurnCompleted), "\x1b]133;C\astatus: running\nstatus: done in 3s\a\n\x1b]133;D;0\a\x1b]133;A\a\x1b]133;B\a"; got != want {
+		t.Fatalf("completed:\n%q\nwant\n%q", got, want)
+	}
+	if got := run(true, state.TurnFailed); !strings.HasSuffix(got, "status: failed: boom\n\x1b]133;D;1\a\x1b]133;A\a\x1b]133;B\a") {
+		t.Fatalf("failed: %q", got)
+	}
+	if got := run(false, state.TurnCompleted); strings.Contains(got, "\x1b]133") || got != "status: running\nstatus: done in 3s\a\n" {
+		t.Fatalf("no marks: %q", got)
+	}
+}
