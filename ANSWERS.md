@@ -3,6 +3,12 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-03 13:55
+
+**Asked:** How do I stop the daemon?
+
+**Answer:** Run `/root/golang_projects/sxh-test/sxh daemon stop`. The running daemon was the old `sxhd` (pid 1124684), probably auto-started by the TUI, so the stop command may report no pid file. In that case run `kill 1124684` or `pkill -f sxh-test/bin/sxhd`. Then run `/root/golang_projects/sxh-test/tui` from the project: it starts the new `sxh-daemon`, and sessions in `state/sxh.db` are kept.
+
 ## 2026-12-03 13:50
 
 **Asked:** "The background tasks management is still not completed in sxh."
