@@ -257,6 +257,8 @@ func (m *Model) settingRows() []cfgdlg.Setting {
 			Help: "set the window title to the session name"},
 		{Key: "footerStatus", Label: "Footer status", Kind: cfgdlg.Bool, Value: cfgdlg.OnOff(!m.cfg.hideRight),
 			Help: "model and context on the right of the footer"},
+		{Key: "copyFullResponse", Label: "Skip the /copy picker", Kind: cfgdlg.Bool, Value: cfgdlg.OnOff(m.loadSettings().Bool("copyFullResponse", false)),
+			Help: "/copy copies the whole reply, code blocks included"},
 	}
 }
 
@@ -364,6 +366,10 @@ func (m *Model) applySetting(key, value string) (note string, err error) {
 		}
 		m.cfg.hideRight = !b
 		m.s.SetExt(statusline.ExtHideRight, m.cfg.hideRight)
+	case "copyFullResponse":
+		if _, err := boolean(); err != nil {
+			return "", err
+		}
 	default:
 		var keys []string
 		for _, r := range m.settingRows() {

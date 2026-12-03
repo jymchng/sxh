@@ -78,6 +78,9 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) tea.Cmd {
 	}
 
 	if d := m.dlg.Top(); d != nil && d.Modal() {
+		if m.typeaheadKey(d, msg) {
+			return nil
+		}
 		env := m.env()
 		if res.Action != "" {
 			if ok, cmd := d.HandleAction(env, res.Action, res.Key); ok {
@@ -94,6 +97,9 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) tea.Cmd {
 		return nil
 	}
 
+	if msg.String() == "enter" {
+		m.noteTyped(msg) // a submit ends type-ahead before the submit action runs
+	}
 	if cmd, ok := m.runKeyHooks(msg, res.Action); ok {
 		return cmd
 	}
@@ -102,6 +108,7 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) tea.Cmd {
 			return cmd
 		}
 	}
+	m.noteTyped(msg)
 	return m.compResult(m.comp.HandleKey(msg))
 }
 
@@ -197,6 +204,9 @@ func (m *Model) compResult(r composer.Result) tea.Cmd {
 
 func (m *Model) handlePaste(text string) tea.Cmd {
 	if d := m.dlg.Top(); d != nil && d.Modal() {
+		if m.typeaheadPaste(d, text) {
+			return nil
+		}
 		if p, ok := d.(interface{ Paste(string) bool }); ok {
 			p.Paste(text)
 		}
@@ -300,6 +310,7 @@ func (m *Model) interrupt() tea.Cmd {
 	if t == nil {
 		return nil
 	}
+	m.noteInterrupt(t) // COMP-32
 	link, ctx, sid, tid := m.o.Link, m.ctx, m.s.ID(), t.ID
 	return m.rpc("turn.cancel", tid, func() (any, error) { return nil, link.Cancel(ctx, sid, tid) })
 }
@@ -313,14 +324,7 @@ func (m *Model) submit(sub composer.Submission) tea.Cmd {
 		if _, ok := commands.Lookup(sub.Command); ok {
 			return m.runCommand(sub.Command, sub.Args)
 		}
-		items := m.comp.MenuItems()
-		msg := "Unknown command: /" + sub.Command
-		if s := composer.Suggest(sub.Command, items); s != "" {
-			msg += " · did you mean /" + s + "?"
-		}
-		m.toasts.Show(msg, m.now, 5*time.Second)
-		m.comp.SetValue(sub.Text)
-		return nil
+		return m.unknownCommand(sub)
 	}
 	text := strings.TrimRight(sub.Text, "\n")
 	if strings.TrimSpace(text) == "" {

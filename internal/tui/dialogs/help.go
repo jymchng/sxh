@@ -33,17 +33,35 @@ func ShortcutEntries(env Env) []string {
 	return out
 }
 
-// Help is the /help pane: tabs General and Commands (design §2.4.6).
+// HelpDocs is the docs link at the foot of every tab (Claude Code:
+// `For more help: https://code.claude.com/docs/en/overview`).
+const HelpDocs = "https://github.com/jymchng/sxh/tree/main/docs"
+
+// Help is the /help pane: tabs General, Commands and Custom commands
+// (design §2.4.6; Claude Code tui/23).
 type Help struct {
 	tabs     Tabs
 	commands []HelpCommand
-	offset   int // Commands tab scroll (entries)
+	custom   []HelpCommand
+	offset   int // list tab scroll (entries)
 	lastRows int
 }
 
-// NewHelp builds the help pane.
-func NewHelp(cmds []HelpCommand) *Help {
-	return &Help{tabs: Tabs{Title: "Help", Labels: []string{"General", "Commands"}}, commands: cmds}
+// NewHelp builds the help pane: the built-in commands, then the custom
+// commands, skills and MCP prompts (Description carries the source).
+func NewHelp(cmds, custom []HelpCommand) *Help {
+	return &Help{tabs: Tabs{Title: "Help", Labels: []string{"General", "Commands", "Custom commands"}}, commands: cmds, custom: custom}
+}
+
+// list is the entries of the current list tab (nil on General).
+func (d *Help) list() []HelpCommand {
+	switch d.tabs.Index {
+	case 1:
+		return d.commands
+	case 2:
+		return d.custom
+	}
+	return nil
 }
 
 func (d *Help) ID() string           { return "help" }
@@ -67,7 +85,7 @@ func (d *Help) HandleAction(env Env, a keymap.Action, key string) (bool, tea.Cmd
 		}
 		return true, nil
 	case keymap.SelectNext:
-		if d.tabs.Index == 1 && d.offset+max(d.lastRows, 1) < len(d.commands) {
+		if d.offset+max(d.lastRows, 1) < len(d.list()) {
 			d.offset++
 		}
 		return true, nil
@@ -82,29 +100,32 @@ func (d *Help) Height(env Env, w int) int                              { return 
 func (d *Help) View(env Env, w, h int) []string {
 	th := env.Theme
 	body := []string{d.tabs.View(th, w), ""}
-	footer := []string{"", "  " + th.Render(theme.Subtle, "For more help: sxh --help")}
+	footer := []string{"", "  " + th.Render(theme.Subtle, "For more help: "+HelpDocs)}
 	hint := "←/→ to switch · Esc to close"
-	switch d.tabs.Index {
-	case 0:
+	list := d.list()
+	switch {
+	case d.tabs.Index == 0:
 		body = append(body, Indent(HelpIntro, w-2, 2)...)
 		body = append(body, "", "  "+th.Render(theme.TextStrong, "Shortcuts"))
 		body = append(body, Columns(ShortcutEntries(env), w, 2)...)
-	case 1:
+	case len(list) == 0:
+		body = append(body, "    "+th.Render(theme.Subtle, "No custom commands or skills in this workspace"))
+	default:
 		hint = "↑/↓ to navigate · " + hint
 		room := h - 1 - len(body) - len(footer) - 2
-		if room > 2*len(d.commands) {
-			room = 2 * len(d.commands)
+		if room > 2*len(list) {
+			room = 2 * len(list)
 		}
 		rows := max(room/2, 1)
 		d.lastRows = rows
-		if d.offset > len(d.commands)-rows {
-			d.offset = max(len(d.commands)-rows, 0)
+		if d.offset > len(list)-rows {
+			d.offset = max(len(list)-rows, 0)
 		}
 		if d.offset > 0 {
 			body = append(body, "    "+th.Render(theme.Subtle, "↑ "+strconv.Itoa(d.offset)+" more"))
 		}
-		end := min(d.offset+rows, len(d.commands))
-		for _, c := range d.commands[d.offset:end] {
+		end := min(d.offset+rows, len(list))
+		for _, c := range list[d.offset:end] {
 			name := "/" + c.Name
 			if c.ArgHint != "" {
 				name += " " + c.ArgHint
@@ -119,7 +140,7 @@ func (d *Help) View(env Env, w, h int) []string {
 			body = append(body, "    "+term.Truncate(name, w-4))
 			body = append(body, "    "+th.Render(theme.Subtle, term.Truncate(desc, w-4)))
 		}
-		if rest := len(d.commands) - end; rest > 0 {
+		if rest := len(list) - end; rest > 0 {
 			body = append(body, "    "+th.Render(theme.Subtle, "↓ "+strconv.Itoa(rest)+" more"))
 		}
 	}
