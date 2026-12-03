@@ -24,6 +24,7 @@ free. Line counts exist only for edits whose delta is derivable.
 | `cost` | prices from configuration; `cost_micro_usd` / `priced` fields |
 | `model_fallback` | `fallback_model` configuration and the `model.fallback` event |
 | `provider_base_url` | `model.list` `providers[].base_url` |
+| `usage_stats` | `runtime.usage {stats: true, timezone?}` returns the Stats tab aggregate |
 | `cost_basis` | `by_model[].cost_basis` / `multiplier` in `session.usage` and `runtime.usage`; `pricing.multiplier` in `model.list` |
 
 `usage_events` (core) only says that `usage.recorded` is emitted.
@@ -178,6 +179,44 @@ price) or `unpriced` (none: `cost_micro_usd` is omitted, never 0), and
 ```
 
 `sessions` counts the sessions with at least one recorded call.
+
+**Stats** (feature `usage_stats`, SESS-24). `{since?, stats: true,
+timezone?}` adds `stats`, the activity aggregate of the Stats tab.
+`timezone` is an IANA name (default `UTC`; unknown: -32602) that sets
+the calendar days and hours. Tokens count input, output, cache reads and
+cache writes. Usage records are folded from 15-minute slots, so zones
+with a 30 or 45 minute offset land on the right day. The figures cover
+every session on the daemon (the Unix socket is per user, so these are
+the principal's sessions).
+
+```json
+"stats": {
+  "timezone": "Europe/Paris",
+  "days": [{"date": "2026-12-01", "input": 1200, "output": 300, "cache_read": 9000,
+            "cache_write": 0, "tokens": 10500, "requests": 4, "sessions": 2,
+            "by_model": [{"provider": "openai", "model": "gpt-6-luna", "tokens": 10500}]}],
+  "hours": [0, 0, …, 4, …],          // 24 request counts, hour of day
+  "total_tokens": 10500, "sessions": 2,
+  "active_days": 1, "range_days": 7,
+  "current_streak": 1, "longest_streak": 1,
+  "favorite_model": {"provider": "openai", "model": "gpt-6-luna", "tokens": 10500},
+  "most_active_day": {"date": "2026-12-01", "tokens": 10500},
+  "peak_hour": 14,
+  "longest_session": {"session_id": "ses_…", "duration_ms": 5400000}
+}
+```
+
+- `days` lists active days only, oldest first; `by_model` is sorted by
+  tokens, largest first.
+- `range_days` counts the days of the range, today included: from
+  `since`, else from the first active day (`Active days N/M` is
+  `active_days`/`range_days`).
+- `current_streak` counts consecutive active days ending today, or
+  ending yesterday while today has no activity yet; `longest_streak` is
+  the longest run in the range.
+- `favorite_model`, `most_active_day`, `peak_hour` and `longest_session`
+  are omitted when nothing was recorded. `longest_session` is the span
+  between a session's first and last model call in the range.
 Usage rows belong to their session: `session.delete` removes them, so
 runtime totals cover the sessions that still exist (archived ones
 included).

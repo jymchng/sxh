@@ -156,4 +156,62 @@ type RuntimeUsageResult struct {
 	Totals   UsageTotals  `json:"totals"`
 	ByModel  []ModelUsage `json:"by_model"`
 	Sessions int64        `json:"sessions"`
+	// Stats is present when the request asked for it (stats: true).
+	Stats *UsageStats `json:"stats,omitempty"`
+}
+
+// UsageStats is the activity aggregate of the Stats tab (SESS-24). Tokens
+// count input, output, cache reads and cache writes. Days and hours are
+// in Timezone.
+type UsageStats struct {
+	Timezone string `json:"timezone"`
+	// Days lists the active days, oldest first.
+	Days []UsageDay `json:"days"`
+	// Hours[h] is the number of requests made in hour h of the day.
+	Hours       []int64 `json:"hours"`
+	TotalTokens int64   `json:"total_tokens"`
+	Sessions    int64   `json:"sessions"`
+	ActiveDays  int64   `json:"active_days"`
+	// RangeDays is the number of days the range covers, today included
+	// (from since, else from the first active day).
+	RangeDays      int64        `json:"range_days"`
+	CurrentStreak  int64        `json:"current_streak"`
+	LongestStreak  int64        `json:"longest_streak"`
+	FavoriteModel  *ModelTokens `json:"favorite_model,omitempty"`
+	MostActiveDay  *DayTokens   `json:"most_active_day,omitempty"`
+	PeakHour       *int         `json:"peak_hour,omitempty"`
+	LongestSession *SessionSpan `json:"longest_session,omitempty"`
+}
+
+// UsageDay is one active day.
+type UsageDay struct {
+	Date       string        `json:"date"` // YYYY-MM-DD
+	Input      int64         `json:"input"`
+	Output     int64         `json:"output"`
+	CacheRead  int64         `json:"cache_read"`
+	CacheWrite int64         `json:"cache_write"`
+	Tokens     int64         `json:"tokens"`
+	Requests   int64         `json:"requests"`
+	Sessions   int64         `json:"sessions"`
+	ByModel    []ModelTokens `json:"by_model"`
+}
+
+// ModelTokens is a model's token count.
+type ModelTokens struct {
+	Provider string `json:"provider"`
+	Model    string `json:"model"`
+	Tokens   int64  `json:"tokens"`
+}
+
+// DayTokens is a day's token count.
+type DayTokens struct {
+	Date   string `json:"date"`
+	Tokens int64  `json:"tokens"`
+}
+
+// SessionSpan is a session's activity span (first to last model call in
+// the range).
+type SessionSpan struct {
+	SessionID  string `json:"session_id"`
+	DurationMS int64  `json:"duration_ms"`
 }

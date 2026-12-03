@@ -652,3 +652,34 @@ func TestCapabilitiesAdvertised(t *testing.T) {
 		}
 	}
 }
+
+// TestRuntimeStatsOverSocket (SESS-24): runtime.usage {stats, timezone}
+// over the Unix socket after one turn.
+func TestRuntimeStatsOverSocket(t *testing.T) {
+	e := start(t, fakeModels)
+	ctx := context.Background()
+	e.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{
+		{Match: "hello", Steps: []fake.ScriptStep{{Text: []string{"ok"}, Usage: &fake.UsageSpec{Input: 100, Output: 20}}}},
+	}})
+	e.runTurn(t, "hello", client.SubmitOptions{})
+	res, err := e.c.RuntimeStats(ctx, "7d", "Asia/Kolkata")
+	if err != nil {
+		t.Fatal(err)
+	}
+	st := res.Stats
+	if st == nil || st.Timezone != "Asia/Kolkata" || len(st.Days) != 1 || st.ActiveDays != 1 || st.RangeDays != 8 ||
+		st.Sessions != 1 || st.CurrentStreak != 1 || st.LongestStreak != 1 || st.PeakHour == nil || st.FavoriteModel == nil ||
+		st.Days[0].Requests != res.Totals.Requests || len(st.Hours) != 24 {
+		t.Fatalf("stats: %+v", st)
+	}
+	today := time.Now().In(func() *time.Location { l, _ := time.LoadLocation("Asia/Kolkata"); return l }()).Format("2006-01-02")
+	if st.Days[0].Date != today {
+		t.Fatalf("day %s, want %s", st.Days[0].Date, today)
+	}
+	if plain, err := e.c.RuntimeUsage(ctx, ""); err != nil || plain.Stats != nil {
+		t.Fatalf("stats without asking: %+v %v", plain, err)
+	}
+	if _, err := e.c.RuntimeStats(ctx, "", "Mars/Olympus"); rpcCode(err) != -32602 {
+		t.Fatalf("bad timezone: %v", err)
+	}
+}

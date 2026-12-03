@@ -438,3 +438,74 @@ func TestPublicBaseURLHidesCredentials(t *testing.T) {
 		}
 	}
 }
+
+// TestStatsDaysStreaksAndPeaks (SESS-24): records on Dec 1, 2, 3 and 5
+// (in UTC+5:30), with "now" on Dec 6 local time.
+func TestStatsDaysStreaksAndPeaks(t *testing.T) {
+	db := openDB(t)
+	ctx := context.Background()
+	loc := time.FixedZone("IST", 5*3600+1800)
+	s := New(db.SQL(), pricer)
+	s.now = func() time.Time { return time.Date(2026, 12, 6, 9, 0, 0, 0, loc) }
+	at := func(day, hour, min int) time.Time { return time.Date(2026, 12, day, hour, min, 0, 0, loc) }
+	repo := sqlite.UsageRepo{}
+	for i, r := range []sqlite.UsageRecord{
+		// Dec 1 00:10 local is Nov 30 in UTC: must land on Dec 1.
+		{SessionID: "a", Provider: "gw", Model: "priced", InputTokens: 100, OutputTokens: 10, CreatedAt: at(1, 0, 10)},
+		{SessionID: "a", Provider: "gw", Model: "priced", InputTokens: 100, CreatedAt: at(1, 2, 10)},
+		{SessionID: "b", Provider: "gw", Model: "cheap", InputTokens: 5, CacheReadTokens: 5, CreatedAt: at(2, 14, 5)},
+		{SessionID: "b", Provider: "gw", Model: "cheap", InputTokens: 5, CreatedAt: at(2, 14, 50)},
+		{SessionID: "b", Provider: "gw", Model: "priced", InputTokens: 1000, CacheWriteTokens: 20, CreatedAt: at(3, 14, 0)},
+		{SessionID: "s1", Provider: "gw", Model: "cheap", OutputTokens: 1, CreatedAt: at(5, 23, 59)},
+	} {
+		r := r
+		if err := repo.InsertTx(ctx, db.SQL(), &r); err != nil {
+			t.Fatalf("insert %d: %v", i, err)
+		}
+	}
+	st, err := s.Stats(ctx, time.Time{}, loc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var dates []string
+	for _, d := range st.Days {
+		dates = append(dates, d.Date)
+	}
+	if strings.Join(dates, ",") != "2026-12-01,2026-12-02,2026-12-03,2026-12-05" {
+		t.Fatalf("days %v", dates)
+	}
+	if d := st.Days[1]; d.Input != 10 || d.CacheRead != 5 || d.Tokens != 15 || d.Requests != 2 || d.Sessions != 1 ||
+		len(d.ByModel) != 1 || d.ByModel[0].Model != "cheap" {
+		t.Fatalf("Dec 2: %+v", d)
+	}
+	if st.TotalTokens != 210+15+1020+1 || st.Sessions != 3 || st.ActiveDays != 4 || st.RangeDays != 6 {
+		t.Fatalf("totals: %+v", st)
+	}
+	if st.LongestStreak != 3 || st.CurrentStreak != 1 { // Dec 1-3; Dec 5 is yesterday
+		t.Fatalf("streaks: current %d longest %d", st.CurrentStreak, st.LongestStreak)
+	}
+	if st.FavoriteModel == nil || st.FavoriteModel.Model != "priced" || st.FavoriteModel.Tokens != 1230 {
+		t.Fatalf("favourite: %+v", st.FavoriteModel)
+	}
+	if st.MostActiveDay == nil || st.MostActiveDay.Date != "2026-12-03" {
+		t.Fatalf("most active day: %+v", st.MostActiveDay)
+	}
+	if st.PeakHour == nil || *st.PeakHour != 14 || st.Hours[14] != 3 || len(st.Hours) != 24 {
+		t.Fatalf("peak hour: %v %v", st.PeakHour, st.Hours)
+	}
+	// b spans Dec 2 14:05 to Dec 3 14:00.
+	if st.LongestSession == nil || st.LongestSession.SessionID != "b" ||
+		st.LongestSession.DurationMS != (23*time.Hour+55*time.Minute).Milliseconds() {
+		t.Fatalf("longest session: %+v", st.LongestSession)
+	}
+	// A 2-day range: Dec 5 and today.
+	recent, err := s.Stats(ctx, at(5, 0, 0), loc)
+	if err != nil || recent.RangeDays != 2 || recent.ActiveDays != 1 || recent.CurrentStreak != 1 {
+		t.Fatalf("recent: %+v %v", recent, err)
+	}
+	// Nothing recorded: empty, not zero-filled figures.
+	empty, err := New(openDB(t).SQL(), nil).Stats(ctx, time.Time{}, nil)
+	if err != nil || len(empty.Days) != 0 || empty.FavoriteModel != nil || empty.PeakHour != nil || empty.Timezone != "UTC" {
+		t.Fatalf("empty: %+v %v", empty, err)
+	}
+}

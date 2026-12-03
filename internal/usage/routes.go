@@ -17,7 +17,7 @@ import (
 
 // Capability strings advertised in runtime.capabilities.features.
 var Features = []string{"model_list", "model_switch", "effort", "usage", "cost", "model_fallback",
-	"provider_base_url", "cost_basis"}
+	"provider_base_url", "cost_basis", "usage_stats"}
 
 // listTimeout bounds model.list (discovery is cached and per-fetch
 // bounded; this caps the worst case of several providers).
@@ -81,7 +81,9 @@ func routes(s *server.Server) []server.RouteSpec {
 		}},
 		{Method: methods.RuntimeUsage, Role: obs, Handler: func(ctx context.Context, params json.RawMessage) (any, *jsonrpc.Error) {
 			var p struct {
-				Since string `json:"since"`
+				Since    string `json:"since"`
+				Stats    bool   `json:"stats"`
+				Timezone string `json:"timezone"`
 			}
 			if e := server.DecodeParams(params, &p); e != nil {
 				return nil, e
@@ -90,6 +92,12 @@ func routes(s *server.Server) []server.RouteSpec {
 			if err != nil {
 				return nil, jsonrpc.InvalidParams(err.Error())
 			}
+			loc := time.UTC
+			if p.Timezone != "" {
+				if loc, err = time.LoadLocation(p.Timezone); err != nil || p.Timezone == "Local" {
+					return nil, jsonrpc.InvalidParams("timezone: unknown IANA time zone " + p.Timezone)
+				}
+			}
 			m, e := mod()
 			if e != nil {
 				return nil, e
@@ -97,6 +105,11 @@ func routes(s *server.Server) []server.RouteSpec {
 			res, err := m.usage.Runtime(ctx, since)
 			if err != nil {
 				return nil, server.MapError(err)
+			}
+			if p.Stats {
+				if res.Stats, err = m.usage.Stats(ctx, since, loc); err != nil {
+					return nil, server.MapError(err)
+				}
 			}
 			return res, nil
 		}},
