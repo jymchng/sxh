@@ -52,7 +52,9 @@ func TestToolApprovalApprove(t *testing.T) {
 				t.Errorf("no shell command group:\n%s", s.Framed())
 			}
 			term.Send(harness.Ctrl('o'))
-			term.WaitFlat("sxh-e2e-shell-ok")
+			// Wait for the expanded row itself: the answer above already
+			// holds the marker text.
+			term.WaitFor(func(s harness.Screen) bool { return shellToolRow.MatchString(s.String()) })
 			s = term.WaitStable(300 * time.Millisecond)
 			term.Checkpoint("approved-expanded")
 			if !shellToolRow.MatchString(s.String()) || !s.Contains(resultGlyph) {
