@@ -279,6 +279,9 @@ func coreRoutes(s *Server) []RouteSpec {
 				// Effort overrides the session effort for this turn only
 				// (turn metadata "effort"; docs/protocol/models.md).
 				Effort string `json:"effort"`
+				// Delivery "turn_end" keeps a queued prompt out of mid-turn
+				// delivery (docs/protocol/turns.md "Mid-turn delivery").
+				Delivery string `json:"delivery"`
 			}
 			if err := json.Unmarshal(params, &p); err != nil {
 				return nil, jsonrpc.InvalidParams(err.Error())
@@ -292,6 +295,15 @@ func coreRoutes(s *Server) []RouteSpec {
 					return nil, jsonrpc.InvalidParams(fmt.Sprintf("unknown effort %q (accepted: %s)", p.Effort, strings.Join(app.EffortLevels(), "|")))
 				}
 				meta = map[string]string{"effort": p.Effort}
+			}
+			if !application.ValidDelivery(p.Delivery) {
+				return nil, jsonrpc.InvalidParams(fmt.Sprintf("unknown delivery %q (accepted: mid_turn|turn_end)", p.Delivery))
+			}
+			if p.Delivery == application.DeliveryTurnEnd {
+				if meta == nil {
+					meta = map[string]string{}
+				}
+				meta[application.MetaDelivery] = p.Delivery
 			}
 			tr, err := app.TurnSubmitWith(ctx, application.SubmitOptions{
 				SessionID: p.SessionID, Input: p.Input, IdempotencyKey: p.IdempotencyKey,

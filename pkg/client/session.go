@@ -115,6 +115,10 @@ type SubmitOptions struct {
 	// Effort overrides the session's reasoning effort for this turn only
 	// (low|medium|high|xhigh|max; "" = the session setting).
 	Effort string
+	// Delivery "turn_end" keeps a queued prompt from being delivered to
+	// the running turn at a tool-round boundary (feature
+	// queue_mid_turn); "" or "mid_turn" allows it.
+	Delivery string
 }
 
 // TurnSubmitWith submits one user request and returns the typed turn
@@ -127,7 +131,8 @@ func (c *Client) TurnSubmitWith(ctx context.Context, sessionID, input string, op
 		IdempotencyKey string `json:"idempotency_key,omitempty"`
 		Queue          bool   `json:"queue,omitempty"`
 		Effort         string `json:"effort,omitempty"`
-	}{sessionID, input, opts.IdempotencyKey, opts.Queue, opts.Effort}
+		Delivery       string `json:"delivery,omitempty"`
+	}{sessionID, input, opts.IdempotencyKey, opts.Queue, opts.Effort, opts.Delivery}
 	var out Turn
 	if err := c.Do(ctx, "turn.submit", params, &out); err != nil {
 		return nil, err
