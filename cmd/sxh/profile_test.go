@@ -124,8 +124,15 @@ func TestApplySettingsFlags(t *testing.T) {
 	h := daemonlink.NewFake()
 	h.SetError(errors.New("unknown profile \"review\""))
 	stderr.Reset()
-	if code := applySettingsFlags(context.Background(), h, f.Caps, "ses-1", o, &stderr); code != exitError || !strings.Contains(stderr.String(), "--profile, --setting-sources: ") {
+	if code := applySettingsFlags(context.Background(), h, f.Caps, "ses-1", o, &stderr); code != exitError || !strings.Contains(stderr.String(), `--profile "review", --setting-sources: `) {
 		t.Fatalf("refused: exit %d %q", code, stderr.String())
+	}
+	if n := len(h.CallsTo("session.archive")); n != 1 {
+		t.Fatalf("the new session was not discarded: %d archive calls", n)
+	}
+	resumed, _ := parseFlags([]string{"--resume", "ses-1", "--profile", "review"}, &bytes.Buffer{})
+	if code := applySettingsFlags(context.Background(), h, f.Caps, "ses-1", resumed, &stderr); code != exitError || len(h.CallsTo("session.archive")) != 1 {
+		t.Fatalf("a resumed session was discarded: exit %d", code)
 	}
 	bad, _ := parseFlags([]string{"--settings", "/nonexistent/s.json"}, &bytes.Buffer{})
 	stderr.Reset()
@@ -135,7 +142,7 @@ func TestApplySettingsFlags(t *testing.T) {
 	// SXH_PROFILE is named as such in errors.
 	t.Setenv(EnvProfile, "envprof")
 	stderr.Reset()
-	if code := applySettingsFlags(context.Background(), h, f.Caps, "ses-1", plain, &stderr); code != exitError || !strings.Contains(stderr.String(), EnvProfile+": ") {
+	if code := applySettingsFlags(context.Background(), h, f.Caps, "ses-1", plain, &stderr); code != exitError || !strings.Contains(stderr.String(), EnvProfile+` "envprof": `) {
 		t.Fatalf("SXH_PROFILE refused: exit %d %q", code, stderr.String())
 	}
 }

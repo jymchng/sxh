@@ -141,37 +141,63 @@ func normalizeSources(value string) (string, error) {
 // The user asked for them explicitly, so a refusal ends the launch: the
 // exit code is returned (0 = go on).
 func applySettingsFlags(ctx context.Context, link daemonlink.Link, caps daemonlink.Capabilities, sid string, o *options, stderr io.Writer) int {
-	changes, err := o.settingsFlags.changes(!o.cont && !o.resume.set, os.Getenv)
+	newSession := !o.cont && !o.resume.set
+	// A failed launch does not leave the session it just created behind.
+	fail := func() int {
+		if newSession {
+			discardSession(ctx, link, sid)
+		}
+		return exitError
+	}
+	changes, err := o.settingsFlags.changes(newSession, os.Getenv)
 	if err != nil {
 		fmt.Fprintln(stderr, "sxh:", err)
-		return exitError
+		return fail()
 	}
 	if len(changes) == 0 {
 		return 0
 	}
+	// what names the flags in errors; the profile with its name.
 	var names []string
-	for _, k := range []string{"profile", "settings", "setting_sources"} {
+	if p, ok := changes["profile"].(string); ok {
+		flagName := "--profile"
+		if !o.profileSet {
+			flagName = EnvProfile
+		}
+		names = append(names, fmt.Sprintf("%s %q", flagName, p))
+	}
+	for _, k := range []string{"settings", "setting_sources"} {
 		if _, ok := changes[k]; ok {
 			names = append(names, "--"+strings.ReplaceAll(k, "_", "-"))
 		}
 	}
 	what := strings.Join(names, ", ")
-	if !o.profileSet && changes["profile"] != nil {
-		what = strings.Replace(what, "--profile", EnvProfile, 1)
-	}
 	if !caps.Gate(daemonlink.GateProfiles) {
 		fmt.Fprintf(stderr, "sxh: %s: needs daemon support for profiles (sxh-daemon is too old)\n", what)
-		return exitError
+		return fail()
 	}
 	if _, err = link.Attach(ctx, sid, daemonlink.RoleApprover); err == nil {
 		_, err = link.Configure(ctx, sid, changes)
 	}
 	if err != nil {
 		fmt.Fprintf(stderr, "sxh: %s: %v\n", what, err)
-		if untrusted(err) {
+		switch {
+		case untrusted(err):
 			fmt.Fprintln(stderr, "sxh: hint: project profiles load only in trusted workspaces")
+		case changes["profile"] != nil && strings.Contains(err.Error(), "not found"):
+			fmt.Fprintln(stderr, "sxh: hint: list the profiles with: sxh profile list")
 		}
-		return exitError
+		return fail()
 	}
 	return 0
+}
+
+// discardSession removes the empty session the launcher just created
+// for a launch that failed before it started (best effort: archiving and
+// deleting need the admin role).
+func discardSession(ctx context.Context, link daemonlink.Link, sid string) {
+	ctx = context.WithoutCancel(ctx)
+	if err := link.Call(ctx, "session.archive", map[string]any{"session_id": sid}, nil); err == nil {
+		_ = link.Call(ctx, "session.delete", map[string]any{"session_id": sid}, nil)
+	}
 }
