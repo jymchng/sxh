@@ -65,7 +65,6 @@ func (c Ctx) Val(name string) string {
 	return c.Value(name)
 }
 
-// Segment is one footer segment.
 // StatePriority separates state segments from hints: a left segment with
 // a lower Priority (the permission mode, a request waiting) reports state
 // and is never dropped for a toast; the others (key hints, todos) are
@@ -76,6 +75,10 @@ const StatePriority = 15
 // narrower, the toast takes the row alone.
 const minToast = 12
 
+// maxToastRows is the most footer rows FooterRows gives a toast.
+const maxToastRows = 2
+
+// Segment is one footer segment.
 type Segment struct {
 	Name string
 	// Priority orders left segments (lower = more important, shown first
@@ -207,6 +210,66 @@ func Footer(c Ctx, toast string, w int) string {
 	// Drop the right status before the most important left segment.
 	l := join(left[:min(1, len(left))], false)
 	return term.Truncate("  "+l, w)
+}
+
+// FooterRows is Footer for the main screen: one row, except that a toast
+// the row would cut (`permission modes needs sxhd support (…)` at 40
+// columns) wraps onto a second row instead, beside the most important
+// state segment when there is room, so narrow terminals show it whole.
+// Never more than maxToastRows rows; a toast longer than that ends in
+// "…". Each row is at most w cells.
+func FooterRows(c Ctx, toast string, w int) []string {
+	one := Footer(c, toast, w)
+	t := term.Sanitize(toast, term.Inline)
+	if t == "" || strings.Contains(term.StripANSI(one), t) {
+		return []string{one}
+	}
+	const margin = 2
+	if st := stateSegment(c); st != "" {
+		lead := "  " + st + "  "
+		if w-margin-term.Width(lead) >= minToast {
+			if rows := wrapRows(t, w-margin-term.Width(lead)); len(rows) <= maxToastRows {
+				pad := strings.Repeat(" ", term.Width(lead))
+				out := make([]string, len(rows))
+				for i, r := range rows {
+					p := pad
+					if i == 0 {
+						p = lead
+					}
+					out[i] = p + c.Theme.Render(theme.Subtle, r)
+				}
+				return out
+			}
+		}
+	}
+	avail := max(w-2*margin, 1)
+	rows := wrapRows(t, avail)
+	if len(rows) > maxToastRows {
+		last := strings.Join(rows[maxToastRows-1:], " ")
+		rows = append(rows[:maxToastRows-1], term.TruncateWith(last, avail, "…"))
+	}
+	for i, r := range rows {
+		rows[i] = "  " + c.Theme.Render(theme.Subtle, r)
+	}
+	return rows
+}
+
+// wrapRows word-wraps s to rows of at most w cells (at least one cell).
+func wrapRows(s string, w int) []string { return term.Wrap(s, max(w, 1)) }
+
+// stateSegment is the most important state segment's text ("" when none
+// renders): the one a toast never hides.
+func stateSegment(c Ctx) string {
+	segs, _ := snapshot()
+	for _, s := range segs {
+		if s.Right || s.Priority >= StatePriority {
+			continue
+		}
+		if t, _ := s.Render(c); t != "" {
+			return t
+		}
+	}
+	return ""
 }
 
 func fits(left, right string, avail int) bool {

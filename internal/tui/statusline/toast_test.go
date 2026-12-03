@@ -53,3 +53,70 @@ func TestInterruptHintNotForObservers(t *testing.T) {
 		t.Fatalf("observer footer %q", got)
 	}
 }
+
+// toast-dropped-narrow: a toast the one-row footer would cut wraps onto a
+// second row instead, so it is readable whole at 40 and 60 columns; it
+// sits beside the state segment when there is room, never takes more than
+// two rows, and every row fits the width.
+func TestFooterRowsWrapLongToast(t *testing.T) {
+	const long = "permission modes needs sxhd support (permission_modes)"
+	flat := func(rows []string) string {
+		var ps []string
+		for _, r := range rows {
+			ps = append(ps, strings.TrimSpace(plain(r)))
+		}
+		return strings.Join(ps, " ")
+	}
+	check := func(name string, rows []string, w int) {
+		t.Helper()
+		if len(rows) == 0 || len(rows) > maxToastRows {
+			t.Fatalf("%s: %d rows", name, len(rows))
+		}
+		for i, r := range rows {
+			if ansi.StringWidth(r) > w {
+				t.Fatalf("%s: row %d is %d cells (> %d): %q", name, i, ansi.StringWidth(r), w, plain(r))
+			}
+		}
+	}
+	def := ctx(sessionWith(nil))
+	for _, w := range []int{40, 60} {
+		rows := FooterRows(def, long, w)
+		check("default", rows, w)
+		if got := flat(rows); got != long {
+			t.Fatalf("%d cols: toast not whole: %q", w, got)
+		}
+	}
+	// Fits on one row: exactly Footer.
+	if rows := FooterRows(def, long, 80); len(rows) != 1 || rows[0] != Footer(def, long, 80) {
+		t.Fatalf("80 cols: %q", rows)
+	}
+	if rows := FooterRows(def, "", 40); len(rows) != 1 || rows[0] != Footer(def, "", 40) {
+		t.Fatalf("no toast: %q", rows)
+	}
+	// Beside the permission mode when there is room; the second row is
+	// indented under the toast.
+	c := ctx(sessionWith(map[string]string{"permission_mode": "acceptEdits"}))
+	rows := FooterRows(c, long, 60)
+	check("mode", rows, 60)
+	if len(rows) != 2 || !strings.HasPrefix(plain(rows[0]), "  ⏵⏵ accept edits on  permission") {
+		t.Fatalf("60 cols with mode: %q", rows)
+	}
+	if got := flat(rows); !strings.Contains(got, "accept edits on") || !strings.HasSuffix(got, long) {
+		t.Fatalf("60 cols with mode: %q", got)
+	}
+	// Too long for two rows: cut with "…".
+	huge := strings.Repeat("word ", 40)
+	rows = FooterRows(def, huge, 40)
+	check("huge", rows, 40)
+	if len(rows) != maxToastRows || !strings.HasSuffix(plain(rows[1]), "…") {
+		t.Fatalf("huge toast: %q", rows)
+	}
+	// Hostile toast text stays inert.
+	rows = FooterRows(def, "\x1b]52;c;ZXZpbA==\x07"+long+"\x1b[2J", 40)
+	check("hostile", rows, 40)
+	for _, r := range rows {
+		if strings.Contains(r, "\x1b]") || strings.Contains(r, "\x1b[2J") {
+			t.Fatalf("escape leaked: %q", r)
+		}
+	}
+}

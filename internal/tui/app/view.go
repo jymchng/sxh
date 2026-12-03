@@ -119,8 +119,11 @@ func (m *Model) Render(w, h int) ([]string, *[2]int) {
 	if len(below) == 0 && m.comp.Searching() {
 		below = []string{m.comp.SearchLine(w)} // `search prompts (<scope>): <query>`
 	}
+	toastRows := 0 // footer rows beyond the first, from a wrapped toast
 	if len(below) == 0 {
-		below = []string{statusline.Footer(m.statusCtx(), m.toasts.Current(m.now), w)}
+		// A toast too long for one row wraps onto a second (narrow terminals).
+		below = statusline.FooterRows(m.statusCtx(), m.toasts.Current(m.now), w)
+		toastRows = len(below) - 1
 		if warning != "" {
 			below = append(below, warning)
 		}
@@ -134,6 +137,11 @@ func (m *Model) Render(w, h int) ([]string, *[2]int) {
 	}
 	for h-fixed() < 3 && len(live) > 0 {
 		live = live[:len(live)-1]
+	}
+	if h-fixed() < 3 && toastRows > 0 {
+		// Before the composer shrinks: back to the one-row footer, the
+		// toast cut with "…".
+		below = append([]string{statusline.Footer(m.statusCtx(), m.toasts.Current(m.now), w)}, below[toastRows+1:]...)
 	}
 	for h-fixed() < 3 && len(compLines) > 1 {
 		// Keep the caret line.
