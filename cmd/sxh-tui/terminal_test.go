@@ -6,8 +6,11 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/charmbracelet/colorprofile"
+
 	"github.com/sxh-io/sxh/internal/tui/anim"
 	"github.com/sxh-io/sxh/internal/tui/term"
+	"github.com/sxh-io/sxh/internal/tui/theme"
 )
 
 func envMap(m map[string]string) func(string) string { return func(k string) string { return m[k] } }
@@ -98,5 +101,42 @@ func TestThemeLoader(t *testing.T) {
 	}
 	if _, err := themeLoader("nope", t.TempDir(), false, false, false)(); err == nil {
 		t.Fatal("an unknown theme is an error")
+	}
+}
+
+// The user band is drawn whatever TERM says: 256-colour terminals
+// (xterm-256color, screen, tmux) keep the 237/254 band, 16-colour ones
+// (TERM=xterm, PuTTY) get the palette themes' band instead of a 237
+// rounded away. NO_COLOR has none (the prompt is bold).
+func TestUserBandPerTERM(t *testing.T) {
+	cases := []struct {
+		term, theme, want string
+		band              bool
+	}{
+		{"xterm", "dark", "ansi16", true},
+		{"xterm", "light", "light-ansi", true},
+		{"xterm-256color", "dark", "dark", true},
+		{"xterm-256color", "light", "light", true},
+		{"screen", "dark", "dark", true},
+		{"screen-256color", "dark", "dark", true},
+		{"tmux-256color", "dark", "dark", true},
+	}
+	for _, c := range cases {
+		caps := term.Probe(term.MapEnv(map[string]string{"TERM": c.term}), true, false)
+		th, err := themeLoader(c.theme, t.TempDir(), caps.NoColor, caps.Profile == colorprofile.ANSI, false)()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if th.Name != c.want {
+			t.Errorf("TERM=%s theme %s: got %s (profile %v), want %s", c.term, c.theme, th.Name, caps.Profile, c.want)
+		}
+		if sp := th.Spec(theme.UserMessageBg); (sp.BG != nil) != c.band {
+			t.Errorf("TERM=%s theme %s: user band %+v", c.term, c.theme, sp)
+		}
+	}
+	caps := term.Probe(term.MapEnv(map[string]string{"TERM": "xterm", "NO_COLOR": "1"}), true, false)
+	th, _ := themeLoader("dark", t.TempDir(), caps.NoColor, caps.Profile == colorprofile.ANSI, false)()
+	if sp := th.Spec(theme.UserMessageBg); !sp.IsZero() || !th.NoColor {
+		t.Errorf("NO_COLOR: band %+v", sp)
 	}
 }

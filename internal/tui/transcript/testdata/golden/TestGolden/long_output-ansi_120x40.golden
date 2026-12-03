@@ -1,4 +1,4 @@
-\e[48;5;237m❯ print the numbers                                                                                                     \e[m
+\e[38;5;255;48;5;237m❯ print the numbers                                                                                                     \e[m
 
 \e[38;5;114m●\e[m \e[1mBash\e[m(seq 1 40)
   \e[38;5;246m⎿\e[m  1

@@ -1,4 +1,4 @@
-\e[48;5;237m❯ run the checks, then clean up                                                                                         \e[m
+\e[38;5;255;48;5;237m❯ run the checks, then clean up                                                                                         \e[m
 
 \e[38;5;114m●\e[m \e[1mBash\e[m(make test)
   \e[38;5;246m⎿\e[m  python3 calc.py

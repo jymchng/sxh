@@ -81,9 +81,15 @@ func themeLoader(name, dir string, noColor, ansi16, highContrast bool) func() (*
 		if err != nil {
 			return nil, err
 		}
-		if ansi16 && name == "dark" {
-			if t, ok := theme.Builtin("ansi16"); ok {
+		// A 16-colour terminal (TERM=xterm, PuTTY) gets the palette
+		// version of the default themes, so bands and diffs keep their
+		// backgrounds instead of being rounded to the nearest of 16.
+		if alt := map[string]string{"dark": "ansi16", "light": "light-ansi"}[name]; ansi16 && alt != "" {
+			if t, ok := theme.Builtin(alt); ok {
 				th = t
+				if noColor {
+					th = th.WithNoColor()
+				}
 			}
 		}
 		if highContrast {

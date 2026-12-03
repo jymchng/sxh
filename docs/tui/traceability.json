@@ -1306,10 +1306,10 @@
     "tests": "TestViewShape, TestGoldenScreens, transcript TestGolden"
   },
   "REND-02": {
-    "impl": "internal/tui (TUI-6): `\u276f ` prompt band, `\u25cf ` assistant bullet, 2-column continuation, one blank between blocks",
-    "notes": "",
+    "impl": "internal/tui (TUI-6): user messages as `\u276f <text>` on the UserMessageBg band at full width on every row (wrapped, multi-line, blank lines), bright text (dark 255 on 237, light 235 on 254; 16-colour: bright white on bright black, light-ansi black on white; TERM=xterm selects the palette themes), backticked spans coloured as inline code with the backticks kept; sent, queued and steered prompts use the same band (queued and steered text subtle); `\u25cf ` assistant bullet, 2-column continuation, one blank between blocks; NO_COLOR: no band, bold glyph",
+    "notes": "Custom themes that set userMessageBg as a string keep the base theme's band text colour; the object form {fg, bg} sets both. dark-daltonized/light-daltonized on a 16-colour terminal keep their 256-colour band, which the terminal rounds (often to black).",
     "status": "done",
-    "tests": "TestRenderersRespectWidth, transcript TestGolden (markdown, streaming, cjk_emoji)"
+    "tests": "TestUserPromptBandEveryTheme, TestUserItemOnBand, TestUserPromptInlineCode, TestUserPromptQueuedStyle, TestUserBandInEveryTheme, TestUserBandPerTERM, E2E TestUserMessageBand (TERM=xterm and xterm-256color: background on every cell of the user row), TestRenderersRespectWidth, transcript TestGolden (markdown, streaming, cjk_emoji), app TestGoldenScreens (queued)"
   },
   "REND-03": {
     "impl": "internal/tui (TUI-6): Markdown renderer (goldmark): headings, emphasis, inline code, nested lists, quotes with \u258e, OSC 8 links, grid tables degrading to key/value, rules, fenced code",

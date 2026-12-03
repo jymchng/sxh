@@ -232,7 +232,7 @@ func (m *Model) liveArea(w int, paneOpen bool) []string {
 	}
 	var queued []string
 	if t := m.optimistic(); t != "" {
-		out = append(out, m.promptBlock(w, t, "")...)
+		out = append(out, transcript.UserPrompt(t, w, m.trOptions(), transcript.UserPromptStyle{Glyph: true, MaxLines: 3})...)
 		out = append(out, "")
 	}
 	for _, t := range m.s.QueuedTurns() {
@@ -241,16 +241,7 @@ func (m *Model) liveArea(w int, paneOpen bool) []string {
 	queued = append(queued, m.queue...)
 	if len(queued) > 0 {
 		for i, q := range queued {
-			glyph := m.g.Prompt + " "
-			if i > 0 {
-				glyph = "  "
-			}
-			for j, l := range term.WrapIndent(term.Sanitize(firstLines(q, 2), term.Prose), w, glyph, "  ") {
-				if j > 0 || i > 0 {
-					l = "  " + strings.TrimPrefix(l, "  ")
-				}
-				out = append(out, m.th.Render(theme.Subtle, l))
-			}
+			out = append(out, transcript.UserPrompt(q, w, m.trOptions(), transcript.UserPromptStyle{Glyph: i == 0, Dim: true, MaxLines: 2})...)
 		}
 		out = append(out, m.th.Render(theme.Subtle, "  "+m.g.Gutter+"  Queued"+m.queuedHint()))
 		out = append(out, "")
@@ -299,22 +290,6 @@ var titleDecorators []TitleDecorator
 
 // RegisterTitleDecorator adds a title decorator. Call from init().
 func RegisterTitleDecorator(d TitleDecorator) { titleDecorators = append(titleDecorators, d) }
-
-func (m *Model) promptBlock(w int, text, suffix string) []string {
-	var out []string
-	for _, l := range term.WrapIndent(term.Sanitize(firstLines(text, 3), term.Prose), w, m.g.Prompt+" ", "  ") {
-		out = append(out, m.th.Render(theme.Subtle, l))
-	}
-	return out
-}
-
-func firstLines(s string, n int) string {
-	lines := strings.Split(s, "\n")
-	if len(lines) > n {
-		lines = append(lines[:n], fmt.Sprintf("… +%d lines", len(lines)-n))
-	}
-	return strings.Join(lines, "\n")
-}
 
 // spinnerRow is `✽ Unfurling… (41s · ↓ 1.2k tokens · thinking)`, drawn by
 // statusline.SpinnerRow. Elapsed is server-based; tokens only from real

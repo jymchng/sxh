@@ -1,4 +1,4 @@
-\e[48;5;237m❯ print the numbers                                                                                                     \e[m
+\e[38;5;255;48;5;237m❯ print the numbers                                                                                                     \e[m
 
 \e[38;5;246m∴ Thinking\e[m
   \e[3;38;5;246mUse seq to print them; the output is long.\e[m

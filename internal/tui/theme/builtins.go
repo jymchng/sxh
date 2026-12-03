@@ -44,7 +44,8 @@ func darkSpecs() [numTokens]Spec {
 	s[DiffRemovedMarker] = Spec{FG: c(167)}
 	s[DiffRemovedWord] = Spec{BG: c(88)}
 	s[DiffContext] = Spec{Faint: true}
-	s[UserMessageBg] = Spec{BG: c(237)}
+	// The user band: bright text on 237, as Claude Code draws prompts.
+	s[UserMessageBg] = Spec{FG: c(255), BG: c(237)}
 	s[SelectionBg] = Spec{BG: c(24)}
 	s[SearchCurrent] = Spec{FG: c(16), BG: c(220)}
 	s[Stall] = Spec{FG: c(210)}
@@ -98,7 +99,7 @@ func lightSpecs() [numTokens]Spec {
 	s[DiffRemovedMarker] = Spec{FG: c(160)}
 	s[DiffRemovedWord] = Spec{BG: c(217)}
 	s[DiffContext] = Spec{Faint: true}
-	s[UserMessageBg] = Spec{BG: c(254)}
+	s[UserMessageBg] = Spec{FG: c(235), BG: c(254)}
 	s[SelectionBg] = Spec{BG: c(153)}
 	s[SearchCurrent] = Spec{BG: c(220)}
 	s[Stall] = Spec{FG: c(160)}
@@ -164,7 +165,7 @@ func daltonize(s [numTokens]Spec, dark bool) [numTokens]Spec {
 	return s
 }
 
-func ansi16Specs() [numTokens]Spec {
+func ansi16Specs(dark bool) [numTokens]Spec {
 	var s [numTokens]Spec
 	s[Accent] = Spec{FG: ansi.Yellow}
 	s[AccentShimmer] = Spec{FG: ansi.Yellow}
@@ -187,6 +188,13 @@ func ansi16Specs() [numTokens]Spec {
 	s[DiffRemovedMarker] = Spec{FG: ansi.Red}
 	s[DiffRemovedWord] = Spec{FG: ansi.Red, Bold: true, Underline: true}
 	s[DiffContext] = Spec{Faint: true}
+	// The user band in 16 colours (TERM=xterm, PuTTY, many SSH clients):
+	// bright black is the one grey both dark palettes draw distinct from
+	// the background; light terminals get white (light grey) with black.
+	s[UserMessageBg] = Spec{FG: ansi.BrightWhite, BG: ansi.BrightBlack}
+	if !dark {
+		s[UserMessageBg] = Spec{FG: ansi.Black, BG: ansi.White}
+	}
 	s[SelectionBg] = Spec{Reverse: true}
 	s[SearchCurrent] = Spec{Reverse: true, Bold: true}
 	s[Stall] = Spec{FG: ansi.Red}
@@ -223,11 +231,11 @@ func Builtin(name string) (*Theme, bool) {
 	case "light-daltonized":
 		return newTheme("light-daltonized", false, daltonize(lightSpecs(), false)), true
 	case "ansi16", "ansi", "dark-ansi":
-		t := newTheme("ansi16", true, ansi16Specs())
+		t := newTheme("ansi16", true, ansi16Specs(true))
 		t.ANSI16 = true
 		return t, true
 	case "light-ansi":
-		t := newTheme("light-ansi", false, ansi16Specs())
+		t := newTheme("light-ansi", false, ansi16Specs(false))
 		t.ANSI16 = true
 		return t, true
 	}
