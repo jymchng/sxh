@@ -3,6 +3,19 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-03 17:25
+
+**Asked:** (paste of an agt session that found nobody in `list_agents`) "Has sxh implemented session to session comms?"
+
+**Answer:** Partly, and not the way Claude Code does it.
+- **Model, within a tree:** a model can message its parent, children and siblings (`send_message`, `list_agents`).
+- **Model, other sessions:** it reaches an unrelated session only if that session is allow-listed in the sender's `message_peers` key. No `/` command sets that yet.
+- **User, from the TUI:** you can message any live session with `/msg`, and the hub and `@` completion see all live sessions.
+
+The agt session had no tree and no allow-list, so it saw nobody.
+
+Claude Code's `ListAgents` also lists every other local session, and `SendMessage` delivers to them at their next tool round as `<cross-session-message from="…">`; the receiver replies to that `from`. Claude Code can hold such messages for approval, but sxh won't (owner decision D13: no gating). The messaging agent is changing sxh to match: `list_agents` will show every live session on the daemon, `send_message` will reach them by name or handle, and replies will route back. It will be tested with two unrelated sessions over the real socket.
+
 ## 2026-12-03 17:10
 
 **Asked:** "It seems like the notifications of the Agent Hub in sxh do not disappear. Can you fix it if claude code notifications disappear?"
