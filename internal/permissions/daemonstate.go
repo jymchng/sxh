@@ -19,11 +19,14 @@ type DaemonState struct {
 	// Dirs are protected with everything below them; Files are single
 	// paths. Both are absolute.
 	Dirs, Files []string
+	// Open are folders below Dirs that stay writable: scratch space the
+	// daemon hands to the model (saved command output).
+	Open []string
 }
 
 // NewDaemonState cleans the paths and adds the spellings their symlinks
 // resolve to, so a path that reaches the state through a link is caught.
-func NewDaemonState(dirs, files []string) *DaemonState {
+func NewDaemonState(dirs, files []string, open ...string) *DaemonState {
 	norm := func(in []string) []string {
 		seen := map[string]bool{}
 		var out []string
@@ -40,7 +43,7 @@ func NewDaemonState(dirs, files []string) *DaemonState {
 		}
 		return out
 	}
-	return &DaemonState{Dirs: norm(dirs), Files: norm(files)}
+	return &DaemonState{Dirs: norm(dirs), Files: norm(files), Open: norm(open)}
 }
 
 // SetDaemonState installs the daemon's own paths. Call it before the
@@ -69,11 +72,18 @@ func (st *DaemonState) Reason(p, root, home string) string {
 		p = filepath.Join(root, p)
 	}
 	clean := filepath.Clean(p)
-	for _, cand := range []string{clean, resolveLinks(clean)} {
+	cands := []string{clean, resolveLinks(clean)}
+	for _, cand := range cands {
+		for _, dir := range st.Open {
+			// Below an open folder, and not a link out of it.
+			if strings.HasPrefix(cands[0], dir+sep) && strings.HasPrefix(cands[1], dir+sep) {
+				return ""
+			}
+		}
 		for _, dir := range st.Dirs {
 			// The directory itself counts: removing or replacing it
 			// takes the files with it.
-			if cand == dir || strings.HasPrefix(cand, dir+string(filepath.Separator)) {
+			if cand == dir || strings.HasPrefix(cand, dir+sep) {
 				return "this path is in, or leads into, the sxh daemon's folder " + dir +
 					". The daemon acts on the files there (its socket, shell snapshots and process records), so tools cannot write them. " +
 					"A person can check the daemon with `sxh daemon status`."
@@ -89,6 +99,8 @@ func (st *DaemonState) Reason(p, root, home string) string {
 	}
 	return ""
 }
+
+const sep = string(filepath.Separator)
 
 // resolveLinks follows the symlinks of the longest part of p that exists
 // and keeps the rest as written.
@@ -109,6 +121,15 @@ func resolveLinks(p string) string {
 	}
 }
 
+func editsInPlace(args []string) bool {
+	for _, a := range args {
+		if strings.HasPrefix(a, "--in-place") || (strings.HasPrefix(a, "-") && !strings.HasPrefix(a, "--") && strings.Contains(a, "i")) {
+			return true
+		}
+	}
+	return false
+}
+
 // daemonStateOf returns the reason a request is refused because it
 // writes the daemon's own state ("" otherwise).
 func daemonStateOf(q Query) string {
@@ -127,6 +148,9 @@ func daemonStateOf(q Query) string {
 			argv := stripWrappers(seg)
 			if len(argv) < 2 || !(fileCommands[argv[0]] || oneOf(argv[0], "tee", "sed", "ln", "chmod", "chown", "truncate", "install", "dd")) {
 				continue
+			}
+			if argv[0] == "sed" && !editsInPlace(argv[1:]) {
+				continue // sed without -i only reads
 			}
 			for _, a := range argv[1:] {
 				if strings.HasPrefix(a, "-") {

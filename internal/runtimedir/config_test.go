@@ -281,7 +281,10 @@ func TestProtectedPaths(t *testing.T) {
 	if err := ForDaemon(cfg, nil); err != nil {
 		t.Fatal(err)
 	}
-	dirs, files := ProtectedPaths(cfg)
+	dirs, files, open := ProtectedPaths(cfg)
+	if len(open) != 1 || open[0] != filepath.Join(cfg.DataDir, "shell", "output") {
+		t.Errorf("open folders: %v", open)
+	}
 	has := func(list []string, p string) bool {
 		for _, v := range list {
 			if v == p {

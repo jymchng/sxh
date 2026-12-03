@@ -21,6 +21,7 @@ func daemonFixture(t *testing.T) (st *DaemonState, data, run, work string) {
 	st = NewDaemonState(
 		[]string{run, filepath.Join(data, "run"), filepath.Join(data, "shell")},
 		[]string{filepath.Join(data, "sxh.pid"), filepath.Join(data, "sxh.db"), filepath.Join(data, "http.token")},
+		filepath.Join(data, "shell", "output"),
 	)
 	return st, data, run, work
 }
@@ -45,6 +46,7 @@ func TestDaemonStateReason(t *testing.T) {
 		filepath.Join(work, "main.go"),
 		filepath.Join(data, "memory", "note.md"), // user data, not daemon state
 		filepath.Join(data, "sxh.pid.bak"),
+		filepath.Join(data, "shell", "output", "ses-1", "cmd.log"), // saved output: open
 		run + "x", // a sibling whose name starts the same
 		"main.go",
 	}
@@ -132,6 +134,27 @@ func TestEvaluateDeniesDaemonStateInEveryMode(t *testing.T) {
 	} {
 		if v := Evaluate(mk(ModeBypass, "execute_shell", shellFx, cmd), rs); v.Effect != Deny || v.Source != SourceProtected {
 			t.Errorf("shell %q: %+v", cmd, v)
+		}
+	}
+	// sed edits only with -i.
+	snap := filepath.Join(data, "shell", "snapshot.sh")
+	if v := Evaluate(mk(ModeBypass, "execute_shell", shellFx, "sed -n '1,5p' "+snap), rs); v.Effect != Allow {
+		t.Errorf("sed -n (read): %+v", v)
+	}
+	if v := Evaluate(mk(ModeBypass, "execute_shell", shellFx, "sed -i s/a/b/ "+snap), rs); v.Effect != Deny {
+		t.Errorf("sed -i: %+v", v)
+	}
+	// Saved output stays writable, but not as a way out through a link.
+	out := filepath.Join(data, "shell", "output")
+	if err := os.MkdirAll(out, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if v := Evaluate(mk(ModeBypass, "execute_shell", shellFx, "rm "+filepath.Join(out, "old.log")), rs); v.Effect != Allow {
+		t.Errorf("rm of saved output: %+v", v)
+	}
+	if err := os.Symlink(run, filepath.Join(out, "escape")); err == nil {
+		if v := Evaluate(mk(ModeBypass, "edit_file", writeFx, filepath.Join(out, "escape", "sxh.sock")), rs); v.Effect != Deny {
+			t.Errorf("link out of the open folder: %+v", v)
 		}
 	}
 	// Reading and unrelated writes are untouched.

@@ -10,16 +10,83 @@ environment, hooks) is configured in the layered settings files:
 see [config.md](config.md). The `permissions` section below keeps
 working as the lowest ("system") layer under those files.
 
+## Runtime directory
+
+The daemon's socket lives in a runtime directory, apart from persistent
+data. `sxh-daemon` (`sxhd`), `sxh` and the TUI resolve it the same way
+(`internal/runtimedir`), so they agree on the default socket path without
+configuration. The candidates, in order:
+
+| # | Directory | Source name |
+|---|---|---|
+| 1 | `$SXH_RUNTIME_DIR/<id>` | `SXH_RUNTIME_DIR` |
+| 2 | `$XDG_RUNTIME_DIR/sxh/<id>` | `XDG_RUNTIME_DIR` |
+| 3 | `<temp dir>/sxh-<uid>/<id>` (`$TMPDIR`, else `/tmp`) | `tmp` |
+| 4 | `<data_dir>/run` | `data_dir` |
+
+`<id>` is 8 hex digits of the SHA-256 of the data directory's path: two
+daemons of one user on different data directories never share a socket.
+
+A candidate is used only when it passes these checks. Missing
+directories are created with mode `0700`.
+
+- The directory is a real directory, not a symlink, and the current user
+  owns it. A wider mode is tightened to `0700`.
+- Every ancestor is a directory owned by the user or by root that other
+  users cannot write, unless it has the sticky bit (as `/tmp`). A
+  group-writable ancestor passes only when it is the user's own and its
+  group is the user's private group.
+- A symlink among the ancestors belongs to the user or root, and what it
+  points to passes the same checks.
+- The socket path fits a Unix socket address (103 bytes).
+
+A candidate that fails is **never used**. The daemon logs a `WARN` line
+that names the path, its owner and mode and the fix, then tries the next
+candidate:
+
+```
+runtime directory refused: '/tmp/sxh-1000' is owned by another user (owner 0:0, mode 0700) — use a private directory (SXH_RUNTIME_DIR / XDG_RUNTIME_DIR), or pass --socket
+```
+
+When every candidate fails the daemon exits with all the reasons.
+`runtime.capabilities` reports the directory in use and the refused ones
+(`runtime`), and `/doctor` shows them.
+
+An explicit socket path (`socket.path`, `SXH_SOCKET_PATH`, `--socket`)
+bypasses the resolution. If it points into one of the candidate
+directories, that directory is still verified and a failure is an error.
+
+**Moved from `<data_dir>/sxh.sock`.** Earlier versions put the socket in
+the data directory. Nothing needs to be migrated:
+
+- a client that finds nothing listening at the new path connects to a
+  daemon that still answers at `<data_dir>/sxh.sock`;
+- a new daemon removes a dead socket file left at the old path;
+- to keep the old location, set `socket.path` (or `SXH_SOCKET_PATH`) to
+  it.
+
+Scripts that hard-code `~/.local/share/sxh/sxh.sock` must read the path
+from `runtime.capabilities` (`runtime.socket`), or set `SXH_SOCKET_PATH`
+for the daemon and themselves.
+
+**Daemon state is closed to tools.** The model's tools cannot write the
+runtime directories or the daemon's own files in the data directory
+(`sxh.pid`, the database and its lock, `http.token`, `sxhd.log`, and the
+`shell`, `procs` and `run` folders), in any permission mode: see
+[permissions](permissions.md#daemon-state).
+
 ## Top level
 
 | Key | Env | Default | Meaning |
 |---|---|---|---|
-| `data_dir` | `SXH_DATA_DIR` | `~/.local/share/sxh` | state directory (db, socket, pid); created and kept at mode `0700` |
+| `data_dir` | `SXH_DATA_DIR` | `~/.local/share/sxh` | state directory (db, pid, memory, artifacts); created and kept at mode `0700` |
 | `shutdown_timeout` | `SXH_SHUTDOWN_TIMEOUT` | `20s` | graceful drain budget |
 | `database.path` | `SXH_DB_PATH` | `<data>/sxh.db` | SQLite file (WAL), mode `0600` |
 | `database.busy_timeout` | `SXH_DB_BUSY_TIMEOUT` | `5s` | per-connection busy pragma |
 | `database.max_conns` | `SXH_DB_MAX_CONNS` | `8` | pool size |
-| `socket.path` | `SXH_SOCKET_PATH` | `<data>/sxh.sock` | Unix transport, mode `0600` ([file modes](protocol/transport.md#unix-socket)) |
+| `socket.path` | `SXH_SOCKET_PATH` | `<runtime dir>/sxh.sock` | Unix transport, mode `0600` ([file modes](protocol/transport.md#unix-socket)). Unset or empty: the socket goes in the [runtime directory](#runtime-directory) |
+| — | `SXH_RUNTIME_DIR` | unset | first choice for the [runtime directory](#runtime-directory) |
+| — | `XDG_RUNTIME_DIR` | set by the login session | second choice: `$XDG_RUNTIME_DIR/sxh` |
 | `http.enabled` | `SXH_HTTP_ENABLED` | `false` | HTTP/WS transport (opt-in, see [http](#http)) |
 | `http.listen` | `SXH_HTTP_LISTEN` | `127.0.0.1:7600` | bind address |
 | `http.allowed_hosts` | `SXH_HTTP_ALLOWED_HOSTS` | `[]` | extra accepted `Host` header values |

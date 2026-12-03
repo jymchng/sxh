@@ -121,8 +121,10 @@ func Cleanup(cfg *config.Config) {
 
 // ProtectedPaths lists what the model's tools must never write: the
 // runtime directories and the daemon's own state in the data directory
-// (PERM-20). Directories cover everything below them.
-func ProtectedPaths(cfg *config.Config) (dirs, files []string) {
+// (PERM-20). Directories cover everything below them, except the open
+// folders: <data_dir>/shell/output holds command output saved for the
+// model, which it may read, trim and delete.
+func ProtectedPaths(cfg *config.Config) (dirs, files, open []string) {
 	data := cfg.DataDir
 	dirs = []string{filepath.Join(data, "run"), filepath.Join(data, "shell"), filepath.Join(data, "procs")}
 	if cfg.Runtime.Dir != "" && cfg.Runtime.Source != SourceExplicit {
@@ -136,7 +138,7 @@ func ProtectedPaths(cfg *config.Config) (dirs, files []string) {
 	if db := cfg.Database.Path; db != "" {
 		files = append(files, db, db+"-wal", db+"-shm", db+"-journal", db+".lock")
 	}
-	return dirs, files
+	return dirs, files, []string{filepath.Join(data, "shell", "output")}
 }
 
 func inCandidate(socket string, o Options) bool {
