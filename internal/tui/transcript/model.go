@@ -417,6 +417,7 @@ func (m *Model) key(b *block) cacheKey {
 		if t := m.s.Turn(b.turnID); t != nil {
 			k.rev2 = t.Rev
 		}
+		k.flash = m.groupFlashing(b)
 		if live, start := m.groupAnimating(b, o); live {
 			e := o.Now.Sub(start)
 			k.blinkOff = !anim.BlinkOn(e, o.Motion)
@@ -495,6 +496,20 @@ func (m *Model) flashing(it *state.Item) bool {
 	}
 	at, ok := m.flashes[m.callID(it)]
 	return ok && anim.Flashing(m.o.Now.Sub(at), m.o.Motion)
+}
+
+// groupFlashing reports whether a member of a group is in its completion
+// flash (the group's bullet flashes for it).
+func (m *Model) groupFlashing(b *block) bool {
+	if b.kind != blockGroup || len(m.flashes) == 0 {
+		return false
+	}
+	for i := range b.members {
+		if mb := &b.members[i]; mb.kind == blockItem && m.flashing(mb.item) {
+			return true
+		}
+	}
+	return false
 }
 
 // gapBefore is the number of blank rows before block i: none for the
@@ -730,7 +745,7 @@ func (m *Model) Animating(s *state.Session, o Options) bool {
 				return true
 			}
 		case blockThought, blockGroup:
-			if live, _ := m.groupAnimating(b, o); live {
+			if live, _ := m.groupAnimating(b, o); live || m.groupFlashing(b) {
 				return true
 			}
 		}

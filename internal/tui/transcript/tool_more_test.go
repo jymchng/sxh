@@ -36,11 +36,17 @@ func TestOtherToolLines(t *testing.T) {
 		"● Skill(review)\n  ⎿  Loaded skill",
 		"● ScheduleWakeup(in 5m: check the build)\n  ⎿  Scheduled sch_1 (next run 12:58)",
 		"● Monitor(build log)\n  ⎿  Monitor started · task mon_1 · timeout 5m",
-		`● github - create_issue (MCP)(labels: ["bug"], title: "Crash")` + "\n  ⎿  created #12",
+		// An MCP call folds into the activity group (REND-24, Claude
+		// Code's "Called <server>"); its own row shows expanded.
+		"  Called github (ctrl+o to expand)",
 	} {
 		if !strings.Contains(scr, want) {
 			t.Fatalf("missing %q:\n%s", want, scr)
 		}
+	}
+	o.Detailed = true
+	if scr := screenText(m, f.s, 100, 40, o); !strings.Contains(scr, `● github - create_issue (MCP)(labels: ["bug"], title: "Crash")`+"\n  ⎿  created #12") {
+		t.Fatalf("expanded MCP row:\n%s", scr)
 	}
 	if ToolDisplayName("mcp__github__create_issue") != "github - create_issue (MCP)" {
 		t.Fatal(ToolDisplayName("mcp__github__create_issue"))

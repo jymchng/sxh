@@ -4,6 +4,35 @@ Running log of the sxh-tui build (Claude Code parity terminal client for sxh).
 Newest entry first. Plan and ownership: `docs/tui/plan.md`. Requirement status:
 `docs/tui/traceability.md`. Working rules: `AGENTS.md` / `CLAUDE.md`.
 
+## 2026-12-03 19:45: QUEUE-MT, PART-C, PART-X messaging, BG, hub notices, EXT-10, send-now, tool groups merged
+
+**Landed on `main`** (4e8dcc8 → 778c5c9):
+- QUEUE-MT: queued prompts are delivered mid-turn after each tool batch, in Claude Code's system-reminder wrapper.
+- /btw panel: scrolling, browsing the last 5 exchanges, copy, fork and clear (Claude Code's keys and footer).
+- PART-C: keys and commands (typing never answers a prompt, "Did you mean", workspace history, Ctrl+X Ctrl+K), headless key names.
+- PART-X: cross-session messaging. Every live session can be addressed, rows read `name [ref]`, feature `message_any_session`.
+- BG: every BG row done (BG-24 n.a.).
+  - `cron_create`/`cron_list`/`cron_delete` are the only recurring tools.
+  - Also landed: idle reaping, WebSocket monitors, plugin monitors, and the Background dialog's Scheduled and Goal sections (BG-27, BG-28).
+- Hub notices: Claude Code's notification queue (8 s default, immediate preempts, fold, invalidates) and the 2.5 s footer timings (HUB-14, HUB-21).
+- EXT-10: MCP elicitation, ToolSearch (deferred tools, `mcp.tool_search` auto), MCP tasks (auto-background after 2m), channels.
+- Send-now: `turn.send_now` moves running shells and subagents to the background without stopping them; falls back to cancel while the model is answering (COMP-30).
+- Tool groups: Claude Code's collapsed read/search/shell/MCP groups, reconciled with PART-R's hints and flash (REND-24, MEM-13).
+- `sxh daemon stop`/`status` work without a pid file; `sxh plugin validate` runs inside sxh-daemon (ARCH-01 boundary).
+- sxh-test rebuilt at `0.1.0-778c5c9`.
+
+**Status:** 405 rows: 281 done, 83 partial, 27 gap, 4 planned, 10 n.a.
+
+**In flight:**
+- PART-D (priority from the owner): subagents run in the background by default, as in Claude Code. The main agent goes idle and the turn line reads `✻ Waiting for N background agents to finish`. Also: fix the flaky TestParentPollingIsRefusedAndNoticeIsSingle, then the routed HUB/EXT-01 gaps.
+- PART-C follow-up.
+
+**Tests:** 778c5c9: `make tui-e2e` exit 0, traceability clean, req-counts OK.
+- Short suite: green except TestParentPollingIsRefusedAndNoticeIsSingle, which is flaky even unloaded (about 1 in 3) and was routed to PART-D.
+- Two merge fixes: the elicitation golden takes the bold group count, and the MCP auto-background test tolerates 1s of elapsed time.
+- Load flakes that passed on rerun: TestCtrlCTwiceExitsAndRestoresTerminal, TestHardTimeoutKillsTheProgram.
+- Process note: efc55fb was pushed before its check results were read; the three failures each passed 3/3 on rerun.
+
 ## 2026-12-03 14:25: TUI-5, PART-X, goal indicator, limits, headers merged; agents revived
 
 **Landed on `main`** (since 08:50):

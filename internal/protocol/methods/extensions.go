@@ -42,6 +42,11 @@ const (
 	MCPResources = "mcp.resources"
 	// MCPReadResource reads one resource (@server:uri mentions).
 	MCPReadResource = "mcp.read_resource"
+	// MCPTasks lists a session's MCP tasks (tool calls moved to the
+	// background after running too long, EXT-10).
+	MCPTasks = "mcp.tasks"
+	// MCPTaskStop stops a running MCP task.
+	MCPTaskStop = "mcp.task_stop"
 
 	// PluginList lists the plugins of the user scope and of a session's
 	// workspace, with every component.

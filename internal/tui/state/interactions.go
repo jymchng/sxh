@@ -16,15 +16,18 @@ import (
 const (
 	KindQuestion = "question"
 	KindPlan     = "plan"
+	// KindElicitation is an MCP server's request for input (EXT-10).
+	KindElicitation = "elicitation"
 
 	InteractionPending   = "PENDING"
 	InteractionAnswered  = "ANSWERED"
 	InteractionCancelled = "CANCELLED"
 	InteractionExpired   = "EXPIRED"
 
-	ItemQuestion = "question"
-	ItemPlan     = "plan"
-	ItemTodoList = "todo_list"
+	ItemQuestion    = "question"
+	ItemPlan        = "plan"
+	ItemElicitation = "elicitation"
+	ItemTodoList    = "todo_list"
 )
 
 // Interaction is one question or plan request.
@@ -264,7 +267,7 @@ func loadInteractions(s *Session, snap Snapshot) {
 	sort.SliceStable(items, func(i, j int) bool { return items[i].Seq < items[j].Seq })
 	for i := range items {
 		it := &items[i]
-		if it.Type != ItemQuestion && it.Type != ItemPlan {
+		if it.Type != ItemQuestion && it.Type != ItemPlan && it.Type != ItemElicitation {
 			continue
 		}
 		if in := interactionFromItem(it); in != nil {

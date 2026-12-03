@@ -317,5 +317,6 @@ var errAlreadyConsumed = errors.New("steer: input already consumed")
 // module's hooks.
 func (s *Services) loopHooks() *agent.Hooks {
 	core := &agent.Hooks{AtToolRoundBoundary: []agent.RoundBoundaryHook{s.steerBoundary, s.midTurnBoundary}}
-	return core.Merge(s.hooks())
+	head, tail := s.sendNowHooks()
+	return head.Merge(core).Merge(s.hooks()).Merge(tail)
 }

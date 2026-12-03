@@ -55,14 +55,21 @@ func TestBackgroundHintOnScreen(t *testing.T) {
 	call.Item = item("it-2", "turn-1", state.ItemToolCall, 2, map[string]any{"call_id": "call-1", "name": "execute_shell", "arguments": map[string]any{"command": "sleep 20", "timeout": 30}})
 	f.emit(call, f.ev("tool.execution.started", map[string]any{"tool": "execute_shell", "turn_id": "turn-1", "call_id": "call-1"}))
 	f.advance(9 * time.Second)
-	if scr := f.screen(); !strings.Contains(scr, "Running… (9s · timeout 30s)") || strings.Contains(scr, "run in background") {
+	// The command folds into a group (REND-24): the hint follows the
+	// group's "$ <command>" line, as Claude Code draws it outside the row.
+	if scr := f.screen(); !strings.Contains(scr, "  ⎿  $ sleep 20 (9s)") || strings.Contains(scr, "run in background") {
 		t.Fatalf("at 9 s:\n%s", scr)
 	}
 	f.advance(6 * time.Second)
-	if scr := f.screen(); !strings.Contains(scr, "Running… (15s · timeout 30s)\n     (ctrl+b ctrl+b (twice) to run in background)") {
+	if scr := f.screen(); !strings.Contains(scr, "  ⎿  $ sleep 20 (15s)\n     (ctrl+b ctrl+b (twice) to run in background)") {
 		t.Fatalf("at 15 s:\n%s", scr)
 	}
 	f.checkFrame()
+	// Expanded (ctrl+o), the call's own row carries it under "Running…".
+	f.key("ctrl+o")
+	if scr := f.screen(); !strings.Contains(scr, "Running… (15s · timeout 30s)\n     (ctrl+b ctrl+b (twice) to run in background)") {
+		t.Fatalf("expanded at 15 s:\n%s", scr)
+	}
 }
 
 // REND-19: tui.json showTurnDuration (and /config) hides the row after a

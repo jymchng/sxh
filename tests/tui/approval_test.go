@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"regexp"
 	"testing"
+	"time"
 
 	"github.com/sxh-io/sxh/tests/tui/harness"
 )
@@ -45,6 +46,17 @@ func TestToolApprovalApprove(t *testing.T) {
 		// At the smallest size the tool row may have scrolled away; the
 		// follow-up text above proves the tool ran.
 		if sz.rows >= 20 {
+			// The finished command folds into a group (REND-24); transcript
+			// mode (ctrl+o) shows the call and its output.
+			if !s.Contains("Ran 1 shell command") {
+				t.Errorf("no shell command group:\n%s", s.Framed())
+			}
+			term.Send(harness.Ctrl('o'))
+			// Wait for the expanded row itself: the answer above already
+			// holds the marker text.
+			term.WaitFor(func(s harness.Screen) bool { return shellToolRow.MatchString(s.String()) })
+			s = term.WaitStable(300 * time.Millisecond)
+			term.Checkpoint("approved-expanded")
 			if !shellToolRow.MatchString(s.String()) || !s.Contains(resultGlyph) {
 				t.Errorf("no shell tool row with a result line:\n%s", s.Framed())
 			}

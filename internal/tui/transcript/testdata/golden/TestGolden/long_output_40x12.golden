@@ -1,12 +1,12 @@
-     2
-     3
-     … +37 lines (ctrl+o to expand)
+❯ print the numbers                     
 
-● Bash(printf '%s\n' '--- greet search
-      ---'; grep -RInw…)
-  ⎿  --- greet search ---
-     README.md:6:- `greet.js` — a greet…
-     README.md:6:- `greet.js` — a greet…
-     … +4 lines (ctrl+o to expand)
+  Ran 2 shell commands (ctrl+o to
+  expand)
 
 ✻ Rigged for 4s · done 11:59 AM
+
+
+
+
+
+

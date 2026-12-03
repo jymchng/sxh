@@ -28,6 +28,7 @@ type extensions struct {
 	createChecks  []SessionCreateCheck
 	turnStart     []TurnStartHook
 	midTurn       []TurnStartHook // mid-turn prompt hooks (midturn.go)
+	sendNow       sendNowState    // turn.send_now (sendnow.go)
 	hooks         *agent.Hooks
 	attResolvers  []AttachmentResolver
 	shellRunner   builtin.ShellRunner

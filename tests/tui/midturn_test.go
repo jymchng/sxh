@@ -48,7 +48,8 @@ func TestQueuedMessageDeliveredAtToolRound(t *testing.T) {
 	}
 	// The prompt shows where it was taken: after the tool, before the
 	// answer to it.
-	tool, msg, ack := s.Row("midturn-tool-ok"), s.LastRow(promptGlyph+" midturn-queued-msg"), s.Row("Midturn-ack-marker")
+	// The shell call folds into a collapsed group (REND-24).
+	tool, msg, ack := s.Row("Ran 1 shell command"), s.LastRow(promptGlyph+" midturn-queued-msg"), s.Row("Midturn-ack-marker")
 	if tool < 0 || msg < tool || ack < msg {
 		t.Fatalf("rows: tool %d, queued prompt %d, ack %d:\n%s", tool, msg, ack, s.Framed())
 	}
