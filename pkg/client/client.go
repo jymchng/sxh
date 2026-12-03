@@ -91,6 +91,9 @@ type Client struct {
 	pollSeq       uint64
 	ended         bool
 	orphanDropped atomic.Int64
+	// global routes frames of events.subscribe_all subscriptions (see
+	// agents.go); nil until the first SubscribeAll. Guarded by subsMu.
+	global map[uint64]*GlobalStream
 
 	closed   atomic.Bool
 	endOnce  sync.Once

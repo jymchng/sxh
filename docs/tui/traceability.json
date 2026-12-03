@@ -1,163 +1,253 @@
 {
-  "ARCH-04": {
+  "AGENT-01": {
+    "impl": "task tool (internal/tools/builtin/task.go, internal/application/agents.go runTask); child = session kind=subagent with lineage; docs/protocol/agents.md \u00a72",
+    "notes": "Daemon (BE-E2): description/type/prompt/model, allowed by default, child calls under the permission engine, bounded result (16 KiB + pointer), depth (agents.max_depth) and tree concurrency (agents.max_parallel) limits answered with do-not-retry tool errors. Gap: worktree isolation (AGENT-15).",
     "status": "partial",
+    "tests": "internal/agents/subagents_l3_test.go:TestForegroundSubagentReturnsResult, internal/agents/subagents_l3_test.go:TestParallelLimitRefusesSpawn, internal/agents/subagents_l3_test.go:TestCancelCascadesToForegroundDescendants"
+  },
+  "AGENT-02": {
+    "impl": "task {run_in_background}; foreground wait yields the worker slot (internal/workers/yield.go); subagent.progress (ephemeral) feeds the live line",
+    "notes": "Default is foreground unless the model passes run_in_background (integration decision left open by the requirement). Gap: no method to background a foreground child that is already waiting (Ctrl+B). TUI pending (TUI-5).",
+    "status": "partial",
+    "tests": "internal/agents/subagents_l3_test.go:TestBackgroundSubagentNotifiesParent, internal/agents/subagents_l3_test.go:TestForegroundChildrenDoNotDeadlockWorkers, internal/workers/yield_test.go:TestYieldLetsAWaitedJobRun"
+  },
+  "AGENT-04": {
+    "impl": "durable subagent.completed {status, error?, duration_ms, usage?, result_preview, run} in the parent; one per run",
+    "notes": "Daemon data for finished/failed notices done. Gaps: tool count per child not reported; 'waiting on its own background work' is not modelled (AGENT-11). TUI rendering pending (TUI-5).",
+    "status": "partial",
+    "tests": "internal/agents/subagents_l3_test.go:TestForegroundSubagentReturnsResult, internal/agents/subagents_l3_test.go:TestBackgroundSubagentNotifiesParent"
+  },
+  "AGENT-05": {
+    "impl": "<task_notification> turn input (source subagent) written by the daemon, child text neutralised; idle parent starts a turn, busy parent queues it (internal/messaging FrameNotification, application finishRun)",
+    "notes": "No notice for interrupted runs or runs a human started in the child (subagent.completed still written).",
+    "status": "done",
+    "tests": "internal/agents/subagents_l3_test.go:TestBackgroundSubagentNotifiesParent, internal/messaging/messaging_test.go:TestFrameNotification, internal/messaging/messaging_test.go:TestFrameNeutralisesForgedFraming"
+  },
+  "AGENT-07": {
+    "impl": "agent.cancel {session_id} (controller on the child or an ancestor), recorded as a human stop",
+    "notes": "Daemon: stop one child; stop-all is a client loop over agent.cancel; dismiss is client-side. Gap: no 'foreground' (f) operation. Keys/panel are TUI (TUI-5).",
+    "status": "partial",
+    "tests": "internal/agents/subagents_l3_test.go:TestAgentCancelIsHumanStop, internal/agents/messaging_l3_test.go:TestAgentAndMessagingAuthorization"
+  },
+  "AGENT-08": {
+    "impl": "a child is an ordinary session: turn.submit on it is user input (inherited controller role); a finished child runs a new turn, reported to the parent as run n+1 (subagent.started {source})",
+    "notes": "Daemon side done; child view and /back etc. are TUI (TUI-5).",
+    "status": "partial",
+    "tests": "internal/agents/messaging_l3_test.go:TestAgentAndMessagingAuthorization, internal/agents/subagents_l3_test.go:TestAgentCancelIsHumanStop"
+  },
+  "AGENT-09": {
+    "impl": "session.tree node {subagent_type, model, usage, activity, created_at}; child conversation via conversation.list; the task prompt is the child's first user message",
+    "notes": "Gap: no aggregated tool count per child. TUI detail view pending (TUI-5).",
+    "status": "partial",
+    "tests": "internal/agents/subagents_l3_test.go:TestForegroundSubagentReturnsResult"
+  },
+  "AGENT-10": {
+    "impl": "internal/agents (definition.go, discover.go); agent.definitions.list (sorted, shadowed, diagnostics, re-read per call); docs/protocol/agents.md \u00a73.4, \u00a75",
+    "notes": "Keys name, description, tools, disallowedTools, model, permissionMode (narrowing only), color; body = system prompt. Sources: project .sxh/agents and .claude/agents (trusted workspaces only, via the trust module), user, builtin. Unknown/unsupported keys (memory, isolation) reported as warnings, bad files as diagnostics. Gaps: managed, session-JSON (--agents) and plugin sources; memory and isolation keys; @agent mentions and --agent are client/CLI work.",
+    "status": "partial",
+    "tests": "internal/agents/subagents_l3_test.go:TestDefinitionsTrustedVsUntrusted, internal/agents/subagents_l3_test.go:TestDefinitionDisallowedToolsAndWarnings, internal/agents/module/fallbacktest:TestConfigFallbackDecidesProjectDefinitions, internal/agents/agents_test.go:TestDiscoverPrecedenceAndTrust, internal/agents/subagents_l3_test.go:TestDefinitionsListPicker"
+  },
+  "AGENT-11": {
+    "impl": "",
+    "notes": "Not implemented: a child's run ends with its turn; background shells it started are not tracked by the agents module. Impact: subagent.completed can report a child as finished while a shell it started is still running, and the panel cannot show 'waiting on 1 shell'. Remaining: now that BE-D3's process area is merged, keep a run open while process.list {session_id: child, status: running} is non-empty, finish it on the last process.exited, and expose a waiting state in subagent.progress and session.tree.",
+    "status": "gap",
+    "tests": ""
+  },
+  "AGENT-12": {
+    "impl": "session.tree depth, session.overview {depth, children, children_running, children_needing_input}; depth-limit refusal text",
+    "notes": "Daemon data done; (+N) and \u21b3N rendering pending (TUI-5).",
+    "status": "partial",
+    "tests": "internal/agents/subagents_l3_test.go:TestCancelCascadesToForegroundDescendants, internal/agents/overview_test.go:TestBuildOverviewAggregatesTrees"
+  },
+  "AGENT-13": {
+    "impl": "AgentsModule.Recover: runs cut off by a restart finish as interrupted (subagent.completed in the parent); no turn starts automatically; resume by message with wake or user input",
+    "notes": "Core recovery interrupts every execution, so no child is 'running' after a restart.",
+    "status": "done",
+    "tests": "internal/agents/subagents_l3_test.go:TestRestartReportsInterruptedAndStartsNothing"
+  },
+  "AGENT-14": {
+    "impl": "usage per child (subagent.completed.usage, tree node usage) and rollup (subtree_usage in session.tree and session.overview), from durable usage.recorded only",
+    "notes": "Usage is absent (not zero) when no usage was recorded.",
+    "status": "done",
+    "tests": "internal/agents/subagents_l3_test.go:TestForegroundSubagentReturnsResult, internal/agents/hub_l3_test.go:TestOverviewContents, internal/agents/overview_test.go:TestBuildOverviewAggregatesTrees"
+  },
+  "AGENT-15": {
+    "impl": "",
+    "notes": "Not implemented: worktree isolation for subagents; an `isolation` key in a definition loads with an unsupported-key warning. Impact: children share the parent's working tree, so parallel children can edit the same files. Remaining: create the child on a worktree (the workspace area's session.create_worktree) when the definition asks for it, and remove it when the child leaves no changes.",
+    "status": "gap",
+    "tests": ""
+  },
+  "AGENT-16": {
+    "impl": "",
+    "notes": "Teams: later, from sessions + team_id + messaging (MSG-22).",
+    "status": "planned",
+    "tests": ""
+  },
+  "AGENT-17": {
+    "impl": "",
+    "notes": "Workflows: deferred; would build on the task tool.",
+    "status": "planned",
+    "tests": ""
+  },
+  "ARCH-04": {
     "impl": "usage.recorded {priced, cost_micro_usd?, session_totals}; session.usage/runtime.usage (internal/usage); usage_records (migration 0008)",
-    "tests": "internal/usage: TestUsageRecordedCostAndSessionTotals, TestLineCountsFromEdits, TestLiveDaemonTurnUsageAndModels (opt-in); internal/usage: TestRecordPricedAndUnpriced, TestEnrichEventPayload, TestSessionReport",
-    "notes": "Daemon side done for usage and cost: tokens come only from provider usage reports; unpriced models report priced=false with cost omitted (never 0) and unpriced_requests; lines_added/removed are omitted when unknown and flagged lines_partial when some writes are uncounted. Other ARCH-04 subjects (permissions, mode, agent state) belong to other areas. TUI side pending (TUI team)."
+    "notes": "Daemon side done for usage and cost: tokens come only from provider usage reports; unpriced models report priced=false with cost omitted (never 0) and unpriced_requests; lines_added/removed are omitted when unknown and flagged lines_partial when some writes are uncounted. Other ARCH-04 subjects (permissions, mode, agent state) belong to other areas. TUI side pending (TUI team).",
+    "status": "partial",
+    "tests": "internal/usage: TestUsageRecordedCostAndSessionTotals, TestLineCountsFromEdits, TestLiveDaemonTurnUsageAndModels (opt-in); internal/usage: TestRecordPricedAndUnpriced, TestEnrichEventPayload, TestSessionReport"
   },
   "ARCH-07": {
-    "status": "partial",
     "impl": "pkg/client EventStream (dedupe, gap backfill via events.replay, resubscribe); SessionStream (redial with backoff, re-attach same ClientID/role, resubscribe from cursor, client.disconnected/reconnected/backfilled); session.snapshot (cursor read first, BE-B)",
-    "tests": "pkg/client: TestSessionStreamSurvivesDaemonRestart, TestSessionStreamReconnectsResubscribesAndBackfills, TestSessionStreamFillsSequenceGapFromReplay, TestSessionStreamStopsOnPermanentReconnectError, TestStreamBackfillsGapsViaReplay; internal/history: TestL3LongHistoryResume (2000+ events over the Unix socket after a restart), TestL3SnapshotRestoreAfterRestart",
-    "notes": "SDK side done; daemon resume snapshot done (BE-B). The TUI uses its own reconnect loop (internal/tui/daemonlink) over the plain client; TUI side pending (TUI team)."
+    "notes": "SDK side done; daemon resume snapshot done (BE-B). The TUI uses its own reconnect loop (internal/tui/daemonlink) over the plain client; TUI side pending (TUI team).",
+    "status": "partial",
+    "tests": "pkg/client: TestSessionStreamSurvivesDaemonRestart, TestSessionStreamReconnectsResubscribesAndBackfills, TestSessionStreamFillsSequenceGapFromReplay, TestSessionStreamStopsOnPermanentReconnectError, TestStreamBackfillsGapsViaReplay; internal/history: TestL3LongHistoryResume (2000+ events over the Unix socket after a restart), TestL3SnapshotRestoreAfterRestart"
   },
   "ARCH-08": {
-    "status": "partial",
     "impl": "turn.steer and session.compact take idempotency_key (actor-scoped idempotency)",
-    "tests": "internal/history (L3, daemontest over the Unix socket): TestL3SteerDrainedAfterToolResults (repeated key returns the first input_id)",
-    "notes": "BE-B methods: turn.steer and session.compact are idempotent by key. Rewind, fork and side queries are not keyed (rewind is refused while busy and a repeated rewind finds nothing more to hide). TUI side pending (TUI team)."
+    "notes": "BE-B methods: turn.steer and session.compact are idempotent by key. Rewind, fork and side queries are not keyed (rewind is refused while busy and a repeated rewind finds nothing more to hide). TUI side pending (TUI team).",
+    "status": "partial",
+    "tests": "internal/history (L3, daemontest over the Unix socket): TestL3SteerDrainedAfterToolResults (repeated key returns the first input_id)"
   },
   "BG-01": {
-    "status": "partial",
     "impl": "execute_shell run_in_background (internal/tools/builtin/shell.go, process.go) over procs.Manager (internal/procs); process.* methods; process.started event",
-    "tests": "internal/server: TestE1RunInBackgroundAndUserStopNotice, TestE1ProcessLifecycleLogsAndGroupStop; internal/procs: TestProcessLifecycleAndLogs",
-    "notes": "Daemon side done: the call returns at once with the process id; the process is owned by the session and follows the execute_shell permission rules. TUI side pending (TUI-5)."
+    "notes": "Daemon side done: the call returns at once with the process id; the process is owned by the session and follows the execute_shell permission rules. TUI side pending (TUI-5).",
+    "status": "partial",
+    "tests": "internal/server: TestE1RunInBackgroundAndUserStopNotice, TestE1ProcessLifecycleLogsAndGroupStop; internal/procs: TestProcessLifecycleAndLogs"
   },
   "BG-03": {
-    "status": "partial",
     "impl": "process.list/get/stop, monitor.list/get/stop (internal/server/routes_process.go, routes_monitor.go)",
-    "tests": "internal/server: TestE1ProcessLifecycleLogsAndGroupStop, TestE1MonitorStopByUserIsSilentUntilTheNextUserTurn, TestE1ObserverCannotDriveProcessesSchedulesOrGoals",
-    "notes": "Daemon side done for shells and monitors (status filter, newest first, finished items kept). Background agents belong to the agents area. TUI side pending (TUI-5)."
+    "notes": "Daemon side done for shells and monitors (status filter, newest first, finished items kept). Background agents belong to the agents area. TUI side pending (TUI-5).",
+    "status": "partial",
+    "tests": "internal/server: TestE1ProcessLifecycleLogsAndGroupStop, TestE1MonitorStopByUserIsSilentUntilTheNextUserTurn, TestE1ObserverCannotDriveProcessesSchedulesOrGoals"
   },
   "BG-04": {
-    "status": "partial",
     "impl": "process.get (status, runtime_ms, exit_code, command) and process.logs (offset paging, tail_lines, eof) over the durable process log; process.output ephemeral event",
-    "tests": "internal/server: TestE1ProcessLifecycleLogsAndGroupStop; internal/procs: TestLogRingKeepsOffsets, TestLogsNeverSplitARune",
-    "notes": "Daemon side done. TUI side pending (TUI-5)."
+    "notes": "Daemon side done. TUI side pending (TUI-5).",
+    "status": "partial",
+    "tests": "internal/server: TestE1ProcessLifecycleLogsAndGroupStop; internal/procs: TestLogRingKeepsOffsets, TestLogsNeverSplitARune"
   },
   "BG-05": {
-    "status": "done",
     "impl": "procs exit trigger (internal/procs/manager.go) via EnqueueInput, source system, kind process_exit",
-    "tests": "internal/server: TestE1ProcessExitTriggerStartsATurn, TestE1ToolBackgroundPromotesARunningShellCall; internal/procs: TestExitTrigger",
-    "notes": "A turn starts when the session is idle; during a turn the notice is queued as the next turn (not injected into the running turn's next tool round). The input says it is an automatic notice, not user text. Agent-started and notify_on_exit processes only; a stop by the agent or user starts no turn."
+    "notes": "A turn starts when the session is idle; during a turn the notice is queued as the next turn (not injected into the running turn's next tool round). The input says it is an automatic notice, not user text. Agent-started and notify_on_exit processes only; a stop by the agent or user starts no turn.",
+    "status": "done",
+    "tests": "internal/server: TestE1ProcessExitTriggerStartsATurn, TestE1ToolBackgroundPromotesARunningShellCall; internal/procs: TestExitTrigger"
   },
   "BG-06": {
-    "status": "partial",
     "impl": "tool.background (internal/server/routes_process.go) -> procs.Manager.Background (internal/procs/foreground.go)",
-    "tests": "internal/server: TestE1ToolBackgroundPromotesARunningShellCall; internal/procs: TestPromoteForegroundToBackground",
-    "notes": "Daemon side done for execute_shell: the running command becomes a managed process without restarting; the tool result says so and the turn continues. Child agents belong to the agents area. TUI side pending (TUI-5)."
+    "notes": "Daemon side done for execute_shell: the running command becomes a managed process without restarting; the tool result says so and the turn continues. Child agents belong to the agents area. TUI side pending (TUI-5).",
+    "status": "partial",
+    "tests": "internal/server: TestE1ToolBackgroundPromotesARunningShellCall; internal/procs: TestPromoteForegroundToBackground"
   },
   "BG-07": {
-    "status": "done",
     "impl": "procs foreground runner promotes at the timeout (processes.auto_background_after, internal/procs/foreground.go)",
-    "tests": "internal/procs: TestBackgroundAtTimeoutInsteadOfKill, TestAutoBackground",
-    "notes": "No sleep exemption."
+    "notes": "No sleep exemption.",
+    "status": "done",
+    "tests": "internal/procs: TestBackgroundAtTimeoutInsteadOfKill, TestAutoBackground"
   },
   "BG-08": {
-    "status": "partial",
     "impl": "per-process log ring capped at processes.log_cap_bytes (internal/procs/logring.go); truncated flag in process.logs",
-    "tests": "internal/procs: TestLogRingKeepsOffsets",
-    "notes": "Output cap done (the oldest output is dropped, offsets stay valid, the reader is told). Gap: no idle-process reaping policy yet (remaining: config key, reaper, detail and notice)."
+    "notes": "Output cap done (the oldest output is dropped, offsets stay valid, the reader is told). Gap: no idle-process reaping policy yet (remaining: config key, reaper, detail and notice).",
+    "status": "partial",
+    "tests": "internal/procs: TestLogRingKeepsOffsets"
   },
   "BG-09": {
-    "status": "done",
     "impl": "procs.Manager (daemon-owned processes and monitors), Recover marks running rows lost and kills verified orphans; held notice",
-    "tests": "internal/server: TestE1ProcessesSurviveClientExit, TestE1RestartNeverStartsATurn; internal/procs: TestRecoverMarksLostAndKillsOrphans, TestRecoverDoesNotKillForeignProcess",
-    "notes": "Work survives turns and client exit. After a restart, lost work is status lost (processes) / failed with reason lost (monitors), with its id; the TUI shows it as interrupted."
+    "notes": "Work survives turns and client exit. After a restart, lost work is status lost (processes) / failed with reason lost (monitors), with its id; the TUI shows it as interrupted.",
+    "status": "done",
+    "tests": "internal/server: TestE1ProcessesSurviveClientExit, TestE1RestartNeverStartsATurn; internal/procs: TestRecoverMarksLostAndKillsOrphans, TestRecoverDoesNotKillForeignProcess"
   },
   "BG-10": {
-    "status": "done",
     "impl": "monitor tool (internal/tools/builtin/process.go), procs monitors (internal/procs/monitor.go): stdout lines batched over monitors.batch_window, capped at monitors.max_lines with a +N count, full output in the log",
-    "tests": "internal/server: TestE1MonitorBatchesMatchingLinesIntoTurns; internal/procs: TestMonitorBatchesLinesIntoInputs, TestMonitorCapsLinesAndShowsCount, TestMonitorLongLineIsTruncated, TestMonitorBackPressureWhileQueued",
-    "notes": "Events during a turn accumulate and are delivered as one queued turn (back-pressure), not injected into the running turn. monitor.event carries the lines for the transcript row."
+    "notes": "Events during a turn accumulate and are delivered as one queued turn (back-pressure), not injected into the running turn. monitor.event carries the lines for the transcript row.",
+    "status": "done",
+    "tests": "internal/server: TestE1MonitorBatchesMatchingLinesIntoTurns; internal/procs: TestMonitorBatchesLinesIntoInputs, TestMonitorCapsLinesAndShowsCount, TestMonitorLongLineIsTruncated, TestMonitorBackPressureWhileQueued"
   },
   "BG-11": {
-    "status": "done",
     "impl": "monitors.default_deadline (5m) and monitors.max_deadline (30m), deadline_seconds on the tool",
-    "tests": "internal/server: TestE1MonitorFilterAndDeadline; internal/procs: TestMonitorDeadlineExpires, TestMonitorDeadlineDefaultAndClamp",
-    "notes": "No separate headless maximum (configurable instead)."
+    "notes": "No separate headless maximum (configurable instead).",
+    "status": "done",
+    "tests": "internal/server: TestE1MonitorFilterAndDeadline; internal/procs: TestMonitorDeadlineExpires, TestMonitorDeadlineDefaultAndClamp"
   },
   "BG-12": {
-    "status": "done",
     "impl": "monitors table (migration 0010), monitor.* events and methods",
-    "tests": "internal/server: TestE1MonitorBatchesMatchingLinesIntoTurns, TestE1RestartNeverStartsATurn; internal/storage/sqlite: TestE1RowsCascadeWithSession",
-    "notes": "Not re-armed after a restart: the record ends with reason lost."
+    "notes": "Not re-armed after a restart: the record ends with reason lost.",
+    "status": "done",
+    "tests": "internal/server: TestE1MonitorBatchesMatchingLinesIntoTurns, TestE1RestartNeverStartsATurn; internal/storage/sqlite: TestE1RowsCascadeWithSession"
   },
   "BG-13": {
-    "status": "done",
     "impl": "procs monitor end states (internal/procs/monitor.go)",
-    "tests": "internal/server: TestE1MonitorBatchesMatchingLinesIntoTurns, TestE1MonitorFilterAndDeadline, TestE1MonitorStopByUserIsSilentUntilTheNextUserTurn; internal/procs: TestMonitorScriptFailed, TestStopMonitorByUserHoldsNotice",
-    "notes": "Stream ended, script failed and expired start a turn; stopped by the user is a held notice delivered with the next user turn."
+    "notes": "Stream ended, script failed and expired start a turn; stopped by the user is a held notice delivered with the next user turn.",
+    "status": "done",
+    "tests": "internal/server: TestE1MonitorBatchesMatchingLinesIntoTurns, TestE1MonitorFilterAndDeadline, TestE1MonitorStopByUserIsSilentUntilTheNextUserTurn; internal/procs: TestMonitorScriptFailed, TestStopMonitorByUserHoldsNotice"
   },
   "BG-14": {
-    "status": "done",
     "impl": "only stdout feeds monitors; stdout and stderr both go to the process log",
-    "tests": "internal/procs: TestMonitorScriptFailed",
-    "notes": "Documented in docs/protocol/processes.md."
+    "notes": "Documented in docs/protocol/processes.md.",
+    "status": "done",
+    "tests": "internal/procs: TestMonitorScriptFailed"
   },
   "BG-15": {
-    "status": "partial",
     "impl": "BeforeToolCall gate (internal/application/procs.go monitorGate): a command monitor is checked as execute_shell, operation monitor",
-    "tests": "internal/server: TestE1CommandMonitorFollowsShellPermission",
-    "notes": "Daemon side done: deny/ask/allow follow the execute_shell rules; a monitor on an existing process needs no shell decision. Pre-tool hooks fire for the monitor tool name, not as a shell call. A rule on the monitor tool name itself can add a second prompt. TUI side pending (TUI-5)."
+    "notes": "Daemon side done: deny/ask/allow follow the execute_shell rules; a monitor on an existing process needs no shell decision. Pre-tool hooks fire for the monitor tool name, not as a shell call. A rule on the monitor tool name itself can add a second prompt. TUI side pending (TUI-5).",
+    "status": "partial",
+    "tests": "internal/server: TestE1CommandMonitorFollowsShellPermission"
   },
   "BG-16": {
-    "status": "done",
     "impl": "monitor pattern (regexp) filter",
+    "status": "done",
     "tests": "internal/server: TestE1MonitorBatchesMatchingLinesIntoTurns, TestE1MonitorFilterAndDeadline; internal/procs: TestMonitorFilterSpendsNoTurnWhenSilent"
   },
   "BG-18": {
-    "status": "partial",
     "impl": "process.stop, monitor.stop (user); process_stop, monitor_stop tools (agent)",
-    "tests": "internal/server: TestE1RunInBackgroundAndUserStopNotice, TestE1AgentProcessToolsStayInTheirSession, TestE1MonitorStopByUserIsSilentUntilTheNextUserTurn",
-    "notes": "Daemon side done: a user stop holds a notice for the next user turn (no turn spent); an agent stop is reported by its tool result. TUI side pending (TUI-5)."
+    "notes": "Daemon side done: a user stop holds a notice for the next user turn (no turn spent); an agent stop is reported by its tool result. TUI side pending (TUI-5).",
+    "status": "partial",
+    "tests": "internal/server: TestE1RunInBackgroundAndUserStopNotice, TestE1AgentProcessToolsStayInTheirSession, TestE1MonitorStopByUserIsSilentUntilTheNextUserTurn"
   },
   "BG-19": {
-    "status": "gap",
-    "notes": "WebSocket monitor sources are not implemented (remaining: source kind, private-address denial, frame-to-line mapping)."
+    "notes": "WebSocket monitor sources are not implemented (remaining: source kind, private-address denial, frame-to-line mapping).",
+    "status": "gap"
   },
   "BG-20": {
-    "status": "gap",
-    "notes": "Plugin-declared monitors are not implemented (needs a monitors.json loader in the plugin area that calls the procs monitor API)."
+    "notes": "Plugin-declared monitors are not implemented (needs a monitors.json loader in the plugin area that calls the procs monitor API).",
+    "status": "gap"
   },
   "BG-21": {
-    "status": "gap",
-    "notes": "UserPromptSubmit hooks (internal/extensions/module/hooks.go) run for user-source turns only, so monitor events and background notices do not fire them. Remaining: dispatch the hook once per monitor event (and per notice) of a batched turn."
+    "notes": "UserPromptSubmit hooks (internal/extensions/module/hooks.go) run for user-source turns only, so monitor events and background notices do not fire them. Remaining: dispatch the hook once per monitor event (and per notice) of a batched turn.",
+    "status": "gap"
   },
   "BG-22": {
-    "status": "partial",
     "impl": "scheduler (internal/scheduler), schedule.create (run_now)/list/get/update/delete, schedules table (migration 0012)",
-    "tests": "internal/server: TestE1ScheduleRunNowFiresAndEnds, TestE1SchedulePauseUpdateDelete, TestE1RestartNeverStartsATurn; internal/scheduler: TestRunNowMaxRunsAndCompletion, TestRecoverNeverFiresMissedRuns, TestShutdownGivesTheRunBack",
-    "notes": "Daemon side done: run now plus recurring interval or cron, persisted, 30-day default expiry, pause/delete. Gap: no model tool to create or delete recurring schedules (only schedule_wakeup). TUI side pending (TUI-5)."
+    "notes": "Daemon side done: run now plus recurring interval or cron, persisted, 30-day default expiry, pause/delete. Gap: no model tool to create or delete recurring schedules (only schedule_wakeup). TUI side pending (TUI-5).",
+    "status": "partial",
+    "tests": "internal/server: TestE1ScheduleRunNowFiresAndEnds, TestE1SchedulePauseUpdateDelete, TestE1RestartNeverStartsATurn; internal/scheduler: TestRunNowMaxRunsAndCompletion, TestRecoverNeverFiresMissedRuns, TestShutdownGivesTheRunBack"
   },
   "BG-23": {
-    "status": "done",
     "impl": "schedule_wakeup tool (internal/tools/builtin/schedule.go)",
+    "status": "done",
     "tests": "internal/server: TestE1ScheduleWakeupTool; internal/scheduler: TestWakeup"
   },
   "BG-25": {
-    "status": "partial",
     "impl": "goals service (internal/goals), session.goal.set/get/clear, evaluator call on turn end (internal/application/goals.go)",
-    "tests": "internal/server: TestE1GoalAchieved, TestE1GoalContinuesUntilTheIterationCap, TestE1GoalClearByUser; internal/goals: TestGoalAchieved, TestGoalIterationCap",
-    "notes": "Daemon side done: a turn starts at once; a tool-less evaluator call (goals.provider/goals.model or the session model) checks the condition after each turn; goal.achieved gives duration_ms and turns; evaluator usage is in goal.evaluated.usage (turn tokens come from the usage events). TUI side pending (TUI-5)."
+    "notes": "Daemon side done: a turn starts at once; a tool-less evaluator call (goals.provider/goals.model or the session model) checks the condition after each turn; goal.achieved gives duration_ms and turns; evaluator usage is in goal.evaluated.usage (turn tokens come from the usage events). TUI side pending (TUI-5).",
+    "status": "partial",
+    "tests": "internal/server: TestE1GoalAchieved, TestE1GoalContinuesUntilTheIterationCap, TestE1GoalClearByUser; internal/goals: TestGoalAchieved, TestGoalIterationCap"
   },
   "CMD-05": {
-    "status": "partial",
     "impl": "model.list session section {provider, model, configured, effort, effort_applies, context_window, max_output, priced}",
-    "tests": "internal/usage: TestModelListFromConfig, TestConfigureAppliesFromNextModelCall",
-    "notes": "Daemon side for the model and provider fields only. Provider base URL is not exposed by model.list (config only). Other /status fields come from other areas. TUI side pending (TUI team)."
+    "notes": "Daemon side for the model and provider fields only. Provider base URL is not exposed by model.list (config only). Other /status fields come from other areas. TUI side pending (TUI team).",
+    "status": "partial",
+    "tests": "internal/usage: TestModelListFromConfig, TestConfigureAppliesFromNextModelCall"
   },
   "CMD-06": {
-    "status": "partial",
     "impl": "model.list {session_id?} (catalog: config + GET /models discovery + default); session.configure provider/model validators; aliases resolved before each model call",
-    "tests": "internal/usage: TestModelListFromConfig, TestModelListSingleModelFallback, TestModelListFromDiscovery, TestConfigureValidation, TestConfigureAppliesFromNextModelCall, TestEffortAndAliasReachTheProvider; internal/providers: TestCatalogConfigOnly, TestCatalogMergesDiscovery, TestDiscovererParsesAndCaches",
-    "notes": "Daemon side done: model list with provider, context window and prices when configured, current model marked; configure errors are -32602 with a reason; a change applies from the next model call, even mid-turn. Gap: 'Enter to save' as the user default for new sessions has no daemon store yet (needs a user-defaults area). TUI side pending (TUI team)."
+    "notes": "Daemon side done: model list with provider, context window and prices when configured, current model marked; configure errors are -32602 with a reason; a change applies from the next model call, even mid-turn. Gap: 'Enter to save' as the user default for new sessions has no daemon store yet (needs a user-defaults area). TUI side pending (TUI team).",
+    "status": "partial",
+    "tests": "internal/usage: TestModelListFromConfig, TestModelListSingleModelFallback, TestModelListFromDiscovery, TestConfigureValidation, TestConfigureAppliesFromNextModelCall, TestEffortAndAliasReachTheProvider; internal/providers: TestCatalogConfigOnly, TestCatalogMergesDiscovery, TestDiscovererParsesAndCaches"
   },
   "CMD-07": {
-    "status": "partial",
     "impl": "session.configure effort (registered levels low|medium|high|xhigh|max); model.list effort_levels/supports_effort; OpenAI reasoning_effort, Anthropic adaptive thinking + output_config.effort or thinking budget",
-    "tests": "internal/usage: TestConfigureValidation, TestEffortAndAliasReachTheProvider; internal/providers/openai: TestOpenAIEffortMapOverride; internal/providers/anthropic: TestAnthropicAdaptiveEffortMapping, TestAnthropicBudgetEffortMapping",
-    "notes": "Daemon side done. Limit: effort_levels is the daemon-wide list for every model with supports_effort; per-model level subsets are not modelled (an unsupported level maps to the nearest wire value, e.g. max -> xhigh on OpenAI, or effort_map). TUI side pending (TUI team)."
+    "notes": "Daemon side done. Limit: effort_levels is the daemon-wide list for every model with supports_effort; per-model level subsets are not modelled (an unsupported level maps to the nearest wire value, e.g. max -> xhigh on OpenAI, or effort_map). TUI side pending (TUI team).",
+    "status": "partial",
+    "tests": "internal/usage: TestConfigureValidation, TestEffortAndAliasReachTheProvider; internal/providers/openai: TestOpenAIEffortMapOverride; internal/providers/anthropic: TestAnthropicAdaptiveEffortMapping, TestAnthropicBudgetEffortMapping"
   },
   "CMD-09": {
     "impl": "permission.rules.list/add/remove, permission.blocked.list | internal/tui (TUI-3)",
@@ -172,52 +262,52 @@
     "tests": "TestPlanCommand | internal/interactions/l3_test.go:TestL3PlanApprovalRoundTrip"
   },
   "CMD-11": {
-    "status": "partial",
     "impl": "session.compact (internal/history/compact.go, routes_history.go)",
-    "tests": "internal/history (L3, daemontest over the Unix socket): TestL3CompactionRoundTrip; internal/history: TestSummarize, TestViewFullCompactionStartsFromLatest",
-    "notes": "Daemon side done (compaction turn, instructions, ranged scopes). TUI side pending (TUI team)."
+    "notes": "Daemon side done (compaction turn, instructions, ranged scopes). TUI side pending (TUI team).",
+    "status": "partial",
+    "tests": "internal/history (L3, daemontest over the Unix socket): TestL3CompactionRoundTrip; internal/history: TestSummarize, TestViewFullCompactionStartsFromLatest"
   },
   "CMD-13": {
-    "status": "partial",
     "impl": "session.context (internal/history/context.go); agent.Loop.Preview with labelled sections",
-    "tests": "internal/history (L3, daemontest over the Unix socket): TestL3CompactionRoundTrip (context report); internal/runtime/agent: TestPreviewAttributesSections; internal/history: TestEstimates",
-    "notes": "Daemon side done; per-category figures are estimates (4 bytes/token) and labelled so, last_input_tokens is real. TUI side pending (TUI team)."
+    "notes": "Daemon side done; per-category figures are estimates (4 bytes/token) and labelled so, last_input_tokens is real. TUI side pending (TUI team).",
+    "status": "partial",
+    "tests": "internal/history (L3, daemontest over the Unix socket): TestL3CompactionRoundTrip (context report); internal/runtime/agent: TestPreviewAttributesSections; internal/history: TestEstimates"
   },
   "CMD-14": {
-    "status": "partial",
     "impl": "session.usage, runtime.usage",
-    "tests": "internal/usage: TestUsageRecordedCostAndSessionTotals, TestSessionUsageIncludesChildren",
-    "notes": "Daemon side done (see SESS-13). TUI side pending (TUI team)."
+    "notes": "Daemon side done (see SESS-13). TUI side pending (TUI team).",
+    "status": "partial",
+    "tests": "internal/usage: TestUsageRecordedCostAndSessionTotals, TestSessionUsageIncludesChildren"
   },
   "CMD-15": {
-    "status": "partial",
     "impl": "session.checkpoints, session.rewind, session.unrewind",
-    "tests": "internal/history (L3, daemontest over the Unix socket): TestL3RewindAndFork, TestL3SnapshotRestoreAfterRestart; internal/history: TestBuildCheckpoints",
-    "notes": "Daemon side done. TUI side pending (TUI team)."
+    "notes": "Daemon side done. TUI side pending (TUI team).",
+    "status": "partial",
+    "tests": "internal/history (L3, daemontest over the Unix socket): TestL3RewindAndFork, TestL3SnapshotRestoreAfterRestart; internal/history: TestBuildCheckpoints"
   },
   "CMD-16": {
-    "status": "partial",
     "impl": "session.fork (internal/history/rewind.go)",
-    "tests": "internal/history (L3, daemontest over the Unix socket): TestL3RewindAndFork",
-    "notes": "Daemon side done (fork at a turn or whole, session.forked in both sessions). TUI side pending (TUI team)."
+    "notes": "Daemon side done (fork at a turn or whole, session.forked in both sessions). TUI side pending (TUI team).",
+    "status": "partial",
+    "tests": "internal/history (L3, daemontest over the Unix socket): TestL3RewindAndFork"
   },
   "CMD-17": {
-    "status": "partial",
     "impl": "session.fork then turn.submit on the new session",
-    "tests": "internal/history (L3, daemontest over the Unix socket): TestL3RewindAndFork",
-    "notes": "Daemon primitives exist; starting the fork with a prompt in the background is a TUI composition of session.fork + turn.submit. TUI side pending (TUI team)."
+    "notes": "Daemon primitives exist; starting the fork with a prompt in the background is a TUI composition of session.fork + turn.submit. TUI side pending (TUI team).",
+    "status": "partial",
+    "tests": "internal/history (L3, daemontest over the Unix socket): TestL3RewindAndFork"
   },
   "CMD-19": {
-    "status": "partial",
     "impl": "session.update {name}; session.updated carries name (and metadata on rename)",
-    "tests": "internal/history (L3, daemontest over the Unix socket): TestL3RenameBroadcast",
-    "notes": "Rename reaches every client. Gap: no daemon method generates a name when /rename has no argument (remaining work: a one-shot model call like session.side_query). TUI side pending (TUI team)."
+    "notes": "Rename reaches every client. Gap: no daemon method generates a name when /rename has no argument (remaining work: a one-shot model call like session.side_query). TUI side pending (TUI team).",
+    "status": "partial",
+    "tests": "internal/history (L3, daemontest over the Unix socket): TestL3RenameBroadcast"
   },
   "CMD-20": {
-    "status": "partial",
     "impl": "session.export {format: text|markdown|jsonl}",
-    "tests": "internal/history (L3, daemontest over the Unix socket): TestL3ObserverDenied (export as observer); internal/history: TestExportFormats",
-    "notes": "Daemon renders the visible conversation; writing a file or the clipboard is the TUI's. TUI side pending (TUI team)."
+    "notes": "Daemon renders the visible conversation; writing a file or the clipboard is the TUI's. TUI side pending (TUI team).",
+    "status": "partial",
+    "tests": "internal/history (L3, daemontest over the Unix socket): TestL3ObserverDenied (export as observer); internal/history: TestExportFormats"
   },
   "CMD-22": {
     "impl": "workspace.git_diff (internal/workspace/git_status.go)",
@@ -226,28 +316,40 @@
     "tests": "internal/workspace: TestDiffTrackedUntrackedAndBinary, TestDiffTruncation, TestStatusAndDiffOutsideRepository; internal/server: TestWorkspaceGitStatusAndDiff"
   },
   "CMD-23": {
-    "status": "partial",
     "impl": "process.list, monitor.list (BG-03)",
-    "tests": "internal/server: TestE1ProcessLifecycleLogsAndGroupStop",
-    "notes": "Daemon methods done; read-only, so they work while a turn runs. TUI side pending (TUI-5)."
+    "notes": "Daemon methods done; read-only, so they work while a turn runs. TUI side pending (TUI-5).",
+    "status": "partial",
+    "tests": "internal/server: TestE1ProcessLifecycleLogsAndGroupStop"
+  },
+  "CMD-24": {
+    "impl": "daemon data: session.tree, agent.definitions.list (with source), session.peers",
+    "notes": "Commands are TUI (TUI-5).",
+    "status": "partial",
+    "tests": "internal/agents/subagents_l3_test.go:TestForegroundSubagentReturnsResult, internal/agents/subagents_l3_test.go:TestDefinitionsTrustedVsUntrusted, internal/agents/messaging_l3_test.go:TestPeersReflectTreeAndAllowList, internal/agents/subagents_l3_test.go:TestDefinitionsListPicker"
+  },
+  "CMD-25": {
+    "impl": "",
+    "notes": "Not implemented: /subtask (a child that starts from the full conversation). Impact: task children start from their prompt only, so /subtask cannot be offered. Remaining: spawn the child from a session.fork of the parent (BE-B) with kind=subagent lineage, then run it as a task child.",
+    "status": "gap",
+    "tests": ""
   },
   "CMD-26": {
-    "status": "partial",
     "impl": "session.side_query, session.side_query.cancel; ephemeral side_query.delta; concurrent route dispatch",
-    "tests": "internal/history (L3, daemontest over the Unix socket): TestL3SideQueryNotPersisted",
-    "notes": "Daemon side done: not stored, no durable event, cancellable, does not block the connection. Gap: side-query usage is returned to the caller but not recorded in usage totals. TUI side pending (TUI team)."
+    "notes": "Daemon side done: not stored, no durable event, cancellable, does not block the connection. Gap: side-query usage is returned to the caller but not recorded in usage totals. TUI side pending (TUI team).",
+    "status": "partial",
+    "tests": "internal/history (L3, daemontest over the Unix socket): TestL3SideQueryNotPersisted"
   },
   "CMD-27": {
-    "status": "partial",
     "impl": "session.goal.set/get/clear (BG-25)",
-    "tests": "internal/server: TestE1GoalAchieved, TestE1GoalClearByUser",
-    "notes": "Daemon methods done. TUI side pending (TUI-5)."
+    "notes": "Daemon methods done. TUI side pending (TUI-5).",
+    "status": "partial",
+    "tests": "internal/server: TestE1GoalAchieved, TestE1GoalClearByUser"
   },
   "CMD-28": {
-    "status": "partial",
     "impl": "schedule.create with run_now (BG-22)",
-    "tests": "internal/server: TestE1ScheduleRunNowFiresAndEnds",
-    "notes": "Daemon methods done. TUI side pending (TUI-5)."
+    "notes": "Daemon methods done. TUI side pending (TUI-5).",
+    "status": "partial",
+    "tests": "internal/server: TestE1ScheduleRunNowFiresAndEnds"
   },
   "CMD-34": {
     "impl": "output_style.list; session.configure key output_style (validator in internal/application/workspace.go)",
@@ -388,10 +490,10 @@
     "tests": "TestMentionsRowsAndAccept, TestMentionsWorkspaceFilesPaging, TestMentionsGatedNote, TestLiveMentionFiles; internal/workspace: TestListFilesGitHonoursGitignore, TestListFilesRankingAndPaging, TestListFilesConfinedToRoots, TestListFilesNonGitWalkCapsAndSkips, TestFuzzyScore; internal/server: TestWorkspaceFilesGitRankingPagingConfinement, TestWorkspaceFilesNonGitWalk"
   },
   "COMP-18": {
-    "impl": "internal/extensions/module/ops.go (mcp.resources, mcp.read_resource); pkg/client ParseMCPMention | internal/tui (TUI-2)",
-    "notes": "@ MCP resources done; @ agents gated on agent_definitions until BE-E2 lands | daemon: Daemon: MCP resources with @server:uri mentions, listing and reading. Agent definitions and session handles belong to other areas. TUI side pending (TUI-2/TUI-4).",
+    "impl": "internal/extensions/module/ops.go (mcp.resources, mcp.read_resource); pkg/client ParseMCPMention | internal/tui (TUI-2) | BE-E2: agent.definitions.list, session.peers; @agent mentions (internal/agents/mention.go, AgentsModule.mentionContext: a user turn naming @agent-<name> or @\"<name> (agent)\" gets a system section asking the model to delegate with task; capability agent_mentions; docs/protocol/agents.md \u00a75.1)",
+    "notes": "@ MCP resources done; @ agents gated on the agent_definitions capability (advertised by BE-E2) | daemon: MCP resources with @server:uri mentions, listing and reading; BE-E2: agent definitions for @agent completion (agent.definitions.list, with descriptions), the mention delegates (the model is told to call task with that subagent_type; user input only), messaging targets (session.peers ids/names). Gaps: session handles as @ targets (MSG-13); scoped plugin agent names (no plugin agent source).",
     "status": "partial",
-    "tests": "TestMentionsAgentsAndMCP; internal/extensions/module/TestMCPPromptsAndResources"
+    "tests": "TestMentionsAgentsAndMCP, internal/extensions/module/TestMCPPromptsAndResources, internal/agents/subagents_l3_test.go:TestDefinitionsTrustedVsUntrusted, internal/agents/messaging_l3_test.go:TestPeersReflectTreeAndAllowList, internal/agents/subagents_l3_test.go:TestDefinitionsListPicker, internal/agents/agents_test.go:TestMentionedAgents, internal/agents/subagents_l3_test.go:TestAgentMentionAsksForDelegation"
   },
   "COMP-19": {
     "impl": "session.shell (internal/application/workspace.go, routes_workspace.go); user_shell history mapper | internal/tui (TUI-2)",
@@ -515,7 +617,7 @@
   },
   "EXT-08": {
     "impl": "internal/mcp; internal/extensions/module/mcp.go",
-    "notes": "stdio and streamable HTTP; scopes user, project (approval) and plugin; tools mcp__<server>__<tool> with the network effect; resources via mcp.resources/read_resource; approval summary '<server> — <Title> (MCP) args'. Not supported: legacy SSE, OAuth, a separate 'local' scope. Transcript rendering is TUI.",
+    "notes": "stdio and streamable HTTP; scopes user, project (approval) and plugin; tools mcp__<server>__<tool> with the network effect; resources via mcp.resources/read_resource; approval summary '<server> \u2014 <Title> (MCP) args'. Not supported: legacy SSE, OAuth, a separate 'local' scope. Transcript rendering is TUI.",
     "status": "partial",
     "tests": "internal/extensions/module/TestMCPToolThroughAgentLoop, TestMCPPromptsAndResources, TestMCPProjectServerApproval; internal/mcp tests"
   },
@@ -580,32 +682,74 @@
     "tests": "internal/extensions/module/TestPlugins"
   },
   "HEAD-07": {
-    "status": "partial",
     "impl": "pkg/client: Do for every method; typed helpers (types.go, typed.go, session.go, models.go) for runtime, sessions, turns, conversation, events, permissions, workers, tools, models, usage; DecodeEvent for core and model/usage events; Envelope alias (no internal types leak); SessionStream reconnect; docs/sdk.md",
-    "tests": "pkg/client: TestTypedDecodingOfRealTraffic, TestDecodeEventTypes, TestSessionStreamSurvivesDaemonRestart, TestSessionStreamReconnectsResubscribesAndBackfills, TestRequestTimeoutBoundsCalls, TestTypedHelpersOnStub",
-    "notes": "Typed coverage for the core and models/usage areas; other areas add their own helpers (e.g. pkg/client/workspace.go). Every method stays reachable through Do, and unknown event types decode as raw JSON."
+    "notes": "Typed coverage for the core and models/usage areas; other areas add their own helpers (e.g. pkg/client/workspace.go). Every method stays reachable through Do, and unknown event types decode as raw JSON.",
+    "status": "partial",
+    "tests": "pkg/client: TestTypedDecodingOfRealTraffic, TestDecodeEventTypes, TestSessionStreamSurvivesDaemonRestart, TestSessionStreamReconnectsResubscribesAndBackfills, TestRequestTimeoutBoundsCalls, TestTypedHelpersOnStub"
   },
   "HEAD-12": {
-    "status": "done",
     "impl": "providers.registry.<name> {type, base_url, api_key_env, model, models[], discover_models, effort_map, fallback_model}; model.list providers; session.configure provider + model",
-    "tests": "internal/usage: TestModelListFromConfig, TestModelListFromDiscovery, TestConfigureValidation, TestLiveDaemonTurnUsageAndModels (opt-in, run against the local gateway); internal/providers/openai: TestLiveOpenAIStreamingToolCallsAndUsage (opt-in)",
-    "notes": "Anthropic and OpenAI-compatible providers configured in the daemon; keys only from environment variables; no account login. provider/model input is split by the client when the prefix is a listed provider (docs/protocol/models.md)."
+    "notes": "Anthropic and OpenAI-compatible providers configured in the daemon; keys only from environment variables; no account login. provider/model input is split by the client when the prefix is a listed provider (docs/protocol/models.md).",
+    "status": "done",
+    "tests": "internal/usage: TestModelListFromConfig, TestModelListFromDiscovery, TestConfigureValidation, TestLiveDaemonTurnUsageAndModels (opt-in, run against the local gateway); internal/providers/openai: TestLiveOpenAIStreamingToolCallsAndUsage (opt-in)"
   },
   "HEAD-13": {
-    "status": "partial",
     "impl": "models[].aliases; providers.registry.<name>.fallback_model; providers.WithFallback; durable model.fallback {turn_id, iteration, from, to, reason, error_kind}",
-    "tests": "internal/usage: TestEffortAndAliasReachTheProvider, TestFallbackModelOnOverload, TestOverloadWithoutFallbackFailsTurn; internal/providers: TestWithFallbackSwitchesAfterRepeatedOverload, TestWithFallbackCountsStreamOverloadsAndIgnoresOtherErrors, TestWithFallbackSuccessResetsCount",
-    "notes": "Aliases and overload fallback done (switch after 2 consecutive overloads, for the rest of the turn; usage is attributed to the fallback model). Gap: plan/execute model split (opusplan analogue) not implemented; it needs plan-mode state from the plan area."
+    "notes": "Aliases and overload fallback done (switch after 2 consecutive overloads, for the rest of the turn; usage is attributed to the fallback model). Gap: plan/execute model split (opusplan analogue) not implemented; it needs plan-mode state from the plan area.",
+    "status": "partial",
+    "tests": "internal/usage: TestEffortAndAliasReachTheProvider, TestFallbackModelOnOverload, TestOverloadWithoutFallbackFailsTurn; internal/providers: TestWithFallbackSwitchesAfterRepeatedOverload, TestWithFallbackCountsStreamOverloadsAndIgnoresOtherErrors, TestWithFallbackSuccessResetsCount"
   },
   "HEAD-14": {
-    "status": "partial",
     "impl": "session.configure effort; turn.submit {effort} (turn metadata effort, every call of the turn); effort mapping in the openai and anthropic adapters",
-    "tests": "internal/usage: TestEffortAndAliasReachTheProvider, TestConfigureValidation; internal/providers/openai: TestOpenAIEffortMapOverride, TestLiveOpenAIEffortLevels (opt-in); internal/providers/anthropic: TestAnthropicAdaptiveEffortMapping, TestAnthropicBudgetEffortMapping",
-    "notes": "Daemon side done for per-session and per-turn effort. The ultrathink keyword is mapped to effort max by the TUI (TUI side pending). Levels: see CMD-07 limit."
+    "notes": "Daemon side done for per-session and per-turn effort. The ultrathink keyword is mapped to effort max by the TUI (TUI side pending). Levels: see CMD-07 limit.",
+    "status": "partial",
+    "tests": "internal/usage: TestEffortAndAliasReachTheProvider, TestConfigureValidation; internal/providers/openai: TestOpenAIEffortMapOverride, TestLiveOpenAIEffortLevels (opt-in); internal/providers/anthropic: TestAnthropicAdaptiveEffortMapping, TestAnthropicBudgetEffortMapping"
+  },
+  "HUB-01": {
+    "impl": "session.overview {workspace_path} filter",
+    "notes": "Daemon data only; hub entry and keys are TUI (TUI-5).",
+    "status": "partial",
+    "tests": "internal/agents/hub_l3_test.go:TestOverviewContents"
+  },
+  "HUB-03": {
+    "impl": "session.overview status needs_input|running|queued|failed|interrupted|idle|archived, last_activity_at, created_at",
+    "notes": "Gap: per-principal 'seen' markers (for failed/interrupted) are not stored. Grouping is TUI (TUI-5).",
+    "status": "partial",
+    "tests": "internal/agents/hub_l3_test.go:TestOverviewContents, internal/agents/overview_test.go:TestBuildOverviewAggregatesTrees"
+  },
+  "HUB-07": {
+    "impl": "peek data: session.overview (activity, pending approvals/interactions, queued counts) plus core permission.list, interaction.list, conversation.list",
+    "notes": "BE-E2 supplies the activity and counts; the peek itself is TUI (TUI-5).",
+    "status": "partial",
+    "tests": "internal/agents/hub_l3_test.go:TestOverviewContents"
+  },
+  "HUB-13": {
+    "impl": "session.tree; overview children counts; subagent.attention mirrored into every ancestor; hub_child_decisions: a client attached to an ancestor decides a descendant's approval or interaction with permission.approve/deny and interaction.answer/cancel without attaching (subagent links only, strongest of direct and ancestor role), recorded on the child with decided_from_session_id in the durable decision event and its attention mirror",
+    "notes": "Daemon side done; tree view and root-row badge are TUI (TUI-5).",
+    "status": "partial",
+    "tests": "internal/agents/subagents_l3_test.go:TestChildApprovalMirroredAndApprovedFromParent, internal/agents/overview_test.go:TestBuildOverviewAggregatesTrees, internal/agents/decisions_l3_test.go:TestRootControllerAnswersGrandchildQuestion, internal/agents/decisions_l3_test.go:TestChildPlanNeedsApproverOnParent, internal/agents/decisions_l3_test.go:TestChildDecisionsDenyForkOriginAndSibling"
+  },
+  "HUB-17": {
+    "impl": "events.subscribe_all (global lifecycle feed, per-session order, overflow ends it with events.closed); session.overview (activity line, usage aggregate, child counts, needs_input, workspace filter)",
+    "notes": "Gaps: per-principal unseen markers, pins/order and notification routing (HUB-18); the global feed is live-only (re-read session.overview after a reconnect).",
+    "status": "partial",
+    "tests": "internal/agents/hub_l3_test.go:TestSubscribeAllReceivesEventsOfTwoSessions, internal/agents/hub_l3_test.go:TestOverviewContents, internal/server/subscribe_all_test.go:TestParseKinds"
+  },
+  "HUB-18": {
+    "impl": "",
+    "notes": "Not implemented: per-principal hub preferences (pins, order, seen markers) are not stored by the daemon. Impact: the hub cannot keep pins, ordering or unseen badges across clients or restarts; a client may keep them locally. Remaining: a small per-client-id preferences table with get/set methods, and seen markers advanced by the hub.",
+    "status": "gap",
+    "tests": ""
+  },
+  "HUB-20": {
+    "impl": "session.overview: a fork is its own root and is idle until its first turn",
+    "notes": "Rendering is TUI (TUI-5).",
+    "status": "partial",
+    "tests": "internal/agents/overview_test.go:TestBuildOverviewAggregatesTrees"
   },
   "KEY-02": {
     "impl": "internal/tui (TUI-3)",
-    "notes": "Shift+Tab cycles default→acceptEdits→plan via session.configure; footer only after session.config_changed",
+    "notes": "Shift+Tab cycles default\u2192acceptEdits\u2192plan via session.configure; footer only after session.config_changed",
     "status": "done",
     "tests": "TestModeCycleWaitsForDaemon, TestL2ShiftTabModeFooter, TestLiveModesTodosQuestion; E2E TestShiftTabModeCycle"
   },
@@ -616,10 +760,10 @@
     "tests": "TestTodosSeedToggle"
   },
   "KEY-06": {
-    "status": "partial",
     "impl": "tool.background (BG-06)",
-    "tests": "internal/server: TestE1ToolBackgroundPromotesARunningShellCall",
-    "notes": "Daemon side done for shell calls; child agents belong to the agents area. TUI side pending (TUI-5)."
+    "notes": "Daemon side done for shell calls; child agents belong to the agents area. TUI side pending (TUI-5).",
+    "status": "partial",
+    "tests": "internal/server: TestE1ToolBackgroundPromotesARunningShellCall"
   },
   "KEY-10": {
     "impl": "internal/tui (TUI-2)",
@@ -688,10 +832,10 @@
     "tests": "internal/workspace: TestCreateSessionWorktree; internal/server: TestSessionCreateWorktree"
   },
   "LAUNCH-15": {
-    "status": "partial",
     "impl": "process.list/monitor.list statuses after Recover (lost, with ids)",
-    "tests": "internal/server: TestE1RestartNeverStartsATurn, TestE1ProcessesSurviveClientExit",
-    "notes": "Daemon side done: running work is listed running; work lost to a restart is listed lost/failed with its id; one held notice, no generic count. TUI side pending (TUI-5)."
+    "notes": "Daemon side done: running work is listed running; work lost to a restart is listed lost/failed with its id; one held notice, no generic count. TUI side pending (TUI-5).",
+    "status": "partial",
+    "tests": "internal/server: TestE1RestartNeverStartsATurn, TestE1ProcessesSurviveClientExit"
   },
   "MEM-01": {
     "impl": "internal/instructions (Discover, Render); context builder in internal/application/workspace.go",
@@ -788,6 +932,120 @@
     "notes": "",
     "status": "done",
     "tests": "internal/server: TestMemoryMethodsEventsTraversalAndAuthorization"
+  },
+  "MSG-01": {
+    "impl": "session_messages (migration 0011) + inbound_message item in the recipient's conversation; message.sent in the sender's log; docs/protocol/messaging.md \u00a72",
+    "notes": "Stored before the sender is answered; records sender, label, relation (parent/child/tree/peer/client), text, wake, hops, state pending/delivered/failed and the delivery turn/item. Gaps: kind, summary, in_reply_to; refusals store nothing (no 'refused' rows); no expiry.",
+    "status": "partial",
+    "tests": "internal/agents/messaging_l3_test.go:TestMessageDeliveredAtToolRoundBoundary, internal/agents/messaging_l3_test.go:TestSendMessageIdempotency"
+  },
+  "MSG-02": {
+    "impl": "session.send_message, session.messages; events message.received/delivered/failed/sent; refusal reasons unknown_target, ambiguous_target, self, target_archived, target_not_accepting, target_stopped, queue_full, loop_guard",
+    "notes": "Names adapted (session.send_message / session.messages). Gaps: summary, kind, in_reply_to, notify_when_idle params; message.cancel; expiry.",
+    "status": "partial",
+    "tests": "internal/agents/messaging_l3_test.go:TestMessageRefusals, internal/agents/messaging_l3_test.go:TestSendMessageIdempotency, internal/agents/messaging_l3_test.go:TestIdleWakeAndDefaults"
+  },
+  "MSG-03": {
+    "impl": "DeliverAtBoundary as the agents module's AtToolRoundBoundary loop hook (after core steering: steered input first, then messages; persisted before injection); wake start / resume; follow-up wake after the last model call",
+    "notes": "Exactly once, in order, after all tool results of a round; idle recipients start a turn when wake is set (tool default on, method default off: owner decision); messages stay queued over restarts. Gap: a parent waiting in a foreground task reads the message only when the task returns.",
+    "status": "partial",
+    "tests": "internal/agents/messaging_l3_test.go:TestMessageDeliveredAtToolRoundBoundary, internal/agents/messaging_l3_test.go:TestIdleWakeAndDefaults, internal/agents/messaging_l3_test.go:TestWakeFollowUpAfterLastModelCall, internal/agents/subagents_l3_test.go:TestRestartReportsInterruptedAndStartsNothing, internal/agents/messaging_l3_test.go:TestMessageIsNeverConsent, internal/agents/messaging_l3_test.go:TestSteeringPrecedesMessagesAtBoundary"
+  },
+  "MSG-04": {
+    "impl": "run.stopped_by=client on agent.cancel/turn.cancel; target_stopped refusal unless wake is explicit; cleared by the next run; a cascade stop is not a human stop",
+    "notes": "Daemon side done; banner is TUI (TUI-5).",
+    "status": "partial",
+    "tests": "internal/agents/subagents_l3_test.go:TestAgentCancelIsHumanStop, internal/agents/subagents_l3_test.go:TestCancelCascadesToForegroundDescendants"
+  },
+  "MSG-05": {
+    "impl": "no code path interprets message text; approvals only through permission.approve by approver attachments; system paragraph",
+    "notes": "",
+    "status": "done",
+    "tests": "internal/agents/messaging_l3_test.go:TestMessageIsNeverConsent, internal/messaging/messaging_test.go:TestSystemParagraphStatesTheConsentRule, internal/agents/subagents_l3_test.go:TestChildApprovalMirroredAndApprovedFromParent"
+  },
+  "MSG-06": {
+    "impl": "internal/messaging Frame: <agent_message from_session name relation message_id>, user-role text for every provider; SystemParagraph context builder",
+    "notes": "Single envelope; no in_reply_to attribute (MSG-12).",
+    "status": "done",
+    "tests": "internal/messaging/messaging_test.go:TestFrameEnvelope, internal/agents/messaging_l3_test.go:TestMessageDeliveredAtToolRoundBoundary"
+  },
+  "MSG-07": {
+    "impl": "messaging.Neutralize on message text and child results (task results and notices), with the harness note",
+    "notes": "Gap: tool output in general is not neutralised by BE-E2.",
+    "status": "partial",
+    "tests": "internal/messaging/messaging_test.go:TestFrameNeutralisesForgedFraming, internal/messaging/messaging_test.go:TestFrameNotification"
+  },
+  "MSG-08": {
+    "impl": "<task_notification child_session status subagent_type description> once per run",
+    "notes": "Attribute child_session instead of delegation_id.",
+    "status": "done",
+    "tests": "internal/agents/subagents_l3_test.go:TestBackgroundSubagentNotifiesParent, internal/messaging/messaging_test.go:TestFrameNotification"
+  },
+  "MSG-09": {
+    "impl": "messaging.Resolve: parent/main, exact id, unique case-insensitive name; ambiguous_target lists candidates",
+    "notes": "Gaps: handles, prefix matching, `children` and `@reply` shortcuts.",
+    "status": "partial",
+    "tests": "internal/messaging/messaging_test.go:TestResolve, internal/agents/messaging_l3_test.go:TestMessageRefusals"
+  },
+  "MSG-10": {
+    "impl": "list_agents tool and session.peers {self, parent, children, tree, peers} with id, name, relation, kind, status, description, queued count, last activity",
+    "notes": "Gaps: no `scope` param, handles or workspace field. /peers rendering is TUI (TUI-5).",
+    "status": "partial",
+    "tests": "internal/agents/messaging_l3_test.go:TestPeersReflectTreeAndAllowList"
+  },
+  "MSG-11": {
+    "impl": "send_message and list_agents: effect agent, allowed by default; result texts (Queued/Delivered/Resumed/message refused: <reason>)",
+    "notes": "sxh wording.",
+    "status": "done",
+    "tests": "internal/agents/messaging_l3_test.go:TestIdleWakeAndDefaults, internal/agents/messaging_l3_test.go:TestMessageRefusals, internal/messaging/messaging_test.go:TestResultText"
+  },
+  "MSG-12": {
+    "impl": "framing carries from_session, so a reply goes to the sender session directly (also to a child)",
+    "notes": "Gaps: in_reply_to, @reply; a client relay (no sender session) cannot be answered by the model.",
+    "status": "partial",
+    "tests": "internal/agents/messaging_l3_test.go:TestIdleWakeAndDefaults"
+  },
+  "MSG-16": {
+    "impl": "session.messages {state: pending}; queued_messages in session.tree, session.overview, session.peers; message.received/delivered carry counts",
+    "notes": "Gap: unread markers. Rendering is TUI (TUI-5).",
+    "status": "partial",
+    "tests": "internal/agents/messaging_l3_test.go:TestMessageDeliveredAtToolRoundBoundary, internal/agents/messaging_l3_test.go:TestMessageRefusals"
+  },
+  "MSG-17": {
+    "impl": "turn.submit on a child is user input; a client relay is recorded with relation client",
+    "notes": "Daemon side done; TUI pending (TUI-5).",
+    "status": "partial",
+    "tests": "internal/agents/messaging_l3_test.go:TestAgentAndMessagingAuthorization, internal/agents/messaging_l3_test.go:TestWakeFollowUpAfterLastModelCall"
+  },
+  "MSG-18": {
+    "impl": "session.overview status derives from session/turn state and approvals only; messages add queued counts",
+    "notes": "Hub peek and replies are TUI (TUI-5).",
+    "status": "partial",
+    "tests": "internal/agents/hub_l3_test.go:TestOverviewContents"
+  },
+  "MSG-19": {
+    "impl": "",
+    "notes": "Not implemented: notify_when_idle on session.send_message. Impact: a sender cannot ask to be told when the recipient goes idle; it must poll session.overview or subscribe to events. Remaining: record the subscription with the message and, when the recipient's turn ends with no queued work, deliver a notice to the sender through EnqueueInput.",
+    "status": "gap",
+    "tests": ""
+  },
+  "MSG-20": {
+    "impl": "64 KiB text cap; agents.message_queue_cap (50) -> queue_full; agents.message_hop_limit (20) -> loop_guard",
+    "notes": "Gaps: burst limit per pair, duplicate suppression (beyond idempotency keys), recipient-side notice when the guard trips (the sender's tool result says it).",
+    "status": "partial",
+    "tests": "internal/agents/messaging_l3_test.go:TestMessageRefusals, internal/agents/messaging_l3_test.go:TestLoopGuardStopsAgentPingPong"
+  },
+  "MSG-22": {
+    "impl": "",
+    "notes": "Teams: later, on top of sessions and messaging.",
+    "status": "planned",
+    "tests": ""
+  },
+  "MSG-23": {
+    "impl": "",
+    "notes": "Message hooks: with the hooks mechanism (EXT).",
+    "status": "planned",
+    "tests": ""
   },
   "PERM-01": {
     "impl": "approvals carry title, summary, input, call_id, risk, reason, effects, grant_options, then_modes (internal/permissions/check.go, routes_permissions.go) | internal/tui (TUI-3)",
@@ -886,10 +1144,10 @@
     "tests": ""
   },
   "PERM-18": {
-    "impl": "approvals carry session_id; permission.list without session_id lists every session's approvals; plan restrictions inherited by child sessions | internal/tui (TUI-3)",
-    "notes": "child approvals surface in the parent with attribution (subagent.attention)",
+    "impl": "approvals carry session_id; permission.list without session_id lists every session's approvals; plan restrictions inherited by child sessions | internal/tui (TUI-3) | root-session surface (BE-E2): subagent.attention in every ancestor (child_session_id, approval_id or interaction_id, tool, via_session_id) and hub_child_decisions (decide from the root without attaching; decided_from_session_id on the decision event)",
+    "notes": "child approvals surface in the parent with attribution (subagent.attention); the agent name for `from the <name> agent` comes from subagent.started or session.tree; the root's approver decides them without attaching (hub_child_decisions).",
     "status": "done",
-    "tests": "TestChildApprovalFromAttention, TestPermissionMCPAndChildAttribution | internal/permissions/decide_test.go:TestChildInheritsPlanMode"
+    "tests": "TestChildApprovalFromAttention, TestPermissionMCPAndChildAttribution, internal/permissions/decide_test.go:TestChildInheritsPlanMode, internal/agents/subagents_l3_test.go:TestChildApprovalMirroredAndApprovedFromParent, internal/agents/decisions_l3_test.go:TestRootControllerAnswersGrandchildQuestion, internal/agents/decisions_l3_test.go:TestChildPlanNeedsApproverOnParent, internal/agents/decisions_l3_test.go:TestChildDecisionsDenyForkOriginAndSibling"
   },
   "PERM-19": {
     "impl": "durable permission.requested and ephemeral agent.progress {phase: awaiting_approval, title, risk} | internal/tui (TUI-3)",
@@ -946,122 +1204,122 @@
     "tests": "TestTodoBlock, TestTodosSeedToggle, TestTodosGateClosed, TestLiveModesTodosQuestion; server TestTodoWriteValidationEventAndRestart | internal/tools/builtin: TestNormalizeTodos, TestTodoWriteTool; internal/server: TestTodoWriteValidationEventAndRestart"
   },
   "REND-05": {
-    "status": "partial",
     "impl": "message.delta {item_id, kind: text, index, attempt}; agent.thinking kind thinking",
-    "tests": "internal/runtime/agent: TestToolStartedAndToolResultShape, TestToolStartedAtStreamTime",
-    "notes": "Daemon side done. TUI side pending (TUI team)."
+    "notes": "Daemon side done. TUI side pending (TUI team).",
+    "status": "partial",
+    "tests": "internal/runtime/agent: TestToolStartedAndToolResultShape, TestToolStartedAtStreamTime"
   },
   "REND-07": {
-    "status": "partial",
     "impl": "tool_result {output string, truncated, full_size, artifact}; artifact.get paging",
-    "tests": "internal/history (L3, daemontest over the Unix socket): TestL3ToolOutputArtifact; internal/runtime/agent: TestOversizedOutputCarriesArtifact",
-    "notes": "Daemon side done. TUI side pending (TUI team)."
+    "notes": "Daemon side done. TUI side pending (TUI team).",
+    "status": "partial",
+    "tests": "internal/history (L3, daemontest over the Unix socket): TestL3ToolOutputArtifact; internal/runtime/agent: TestOversizedOutputCarriesArtifact"
   },
   "REND-10": {
-    "status": "partial",
     "impl": "tool.output (per-stream offsets), tool.output_tail with streams, snapshot tool_tails",
-    "tests": "internal/history (L3, daemontest over the Unix socket): TestL3SessionSnapshotWhileBusy (tail); internal/history: TestTailStore",
-    "notes": "Daemon side done (tails are an in-memory cache; after a restart only tool_result remains). TUI side pending (TUI team)."
+    "notes": "Daemon side done (tails are an in-memory cache; after a restart only tool_result remains). TUI side pending (TUI team).",
+    "status": "partial",
+    "tests": "internal/history (L3, daemontest over the Unix socket): TestL3SessionSnapshotWhileBusy (tail); internal/history: TestTailStore"
   },
   "REND-11": {
-    "status": "partial",
     "impl": "agent.thinking {kind: thinking}",
-    "tests": "internal/runtime/agent: TestToolStartedAndToolResultShape",
-    "notes": "Reasoning deltas stream; summaries are whatever the provider streams. TUI side pending (TUI team)."
+    "notes": "Reasoning deltas stream; summaries are whatever the provider streams. TUI side pending (TUI team).",
+    "status": "partial",
+    "tests": "internal/runtime/agent: TestToolStartedAndToolResultShape"
   },
   "REND-14": {
-    "status": "partial",
     "impl": "usage.recorded after each model call (input/output tokens, duration_ms, session_totals); tool.started (stream time, BE-B), session.compacting (BE-B)",
-    "tests": "internal/usage: TestUsageRecordedCostAndSessionTotals; internal/runtime/agent: TestToolStartedAtStreamTime",
-    "notes": "Daemon side: token counts are reported per completed model call, not live while a response streams, so a running call's token count is unknown until usage.recorded arrives. tool.started announces running tools while the response streams; session.compacting marks automatic compaction. TUI side pending (TUI team)."
+    "notes": "Daemon side: token counts are reported per completed model call, not live while a response streams, so a running call's token count is unknown until usage.recorded arrives. tool.started announces running tools while the response streams; session.compacting marks automatic compaction. TUI side pending (TUI team).",
+    "status": "partial",
+    "tests": "internal/usage: TestUsageRecordedCostAndSessionTotals; internal/runtime/agent: TestToolStartedAtStreamTime"
   },
   "REND-20": {
-    "status": "partial",
     "impl": "session.changes {diff} (per-turn sources from file snapshots)",
-    "tests": "internal/history (L3, daemontest over the Unix socket): TestL3RewindAndFork, TestL3SnapshotRestoreAfterRestart; internal/history: TestBuildChanges, TestUnifiedDiff",
-    "notes": "Daemon side done for per-turn sources (complements workspace.git_diff). TUI side pending (TUI team)."
+    "notes": "Daemon side done for per-turn sources (complements workspace.git_diff). TUI side pending (TUI team).",
+    "status": "partial",
+    "tests": "internal/history (L3, daemontest over the Unix socket): TestL3RewindAndFork, TestL3SnapshotRestoreAfterRestart; internal/history: TestBuildChanges, TestUnifiedDiff"
   },
   "SESS-01": {
-    "status": "partial",
     "impl": "session.snapshot (cursor first), durable steering inputs, compaction and snapshots survive restart",
-    "tests": "internal/history (L3, daemontest over the Unix socket): TestL3SnapshotRestoreAfterRestart, TestL3CompactionRoundTrip (restart), TestL3LongHistoryResume",
-    "notes": "Daemon side done for the BE-B state. TUI side pending (TUI team)."
+    "notes": "Daemon side done for the BE-B state. TUI side pending (TUI team).",
+    "status": "partial",
+    "tests": "internal/history (L3, daemontest over the Unix socket): TestL3SnapshotRestoreAfterRestart, TestL3CompactionRoundTrip (restart), TestL3LongHistoryResume"
   },
   "SESS-05": {
-    "status": "partial",
     "impl": "session.fork (whole conversation when at_turn_id is absent)",
-    "tests": "internal/history (L3, daemontest over the Unix socket): TestL3RewindAndFork",
-    "notes": "Daemon side done. TUI side pending (TUI team)."
+    "notes": "Daemon side done. TUI side pending (TUI team).",
+    "status": "partial",
+    "tests": "internal/history (L3, daemontest over the Unix socket): TestL3RewindAndFork"
   },
   "SESS-06": {
-    "status": "partial",
     "impl": "session.rewind {position: before} returns the prompt; rewound items leave the model context, conversation.list and export",
-    "tests": "internal/history (L3, daemontest over the Unix socket): TestL3RewindAndFork",
-    "notes": "Daemon side done (soft-hide with session.unrewind). TUI side pending (TUI team)."
+    "notes": "Daemon side done (soft-hide with session.unrewind). TUI side pending (TUI team).",
+    "status": "partial",
+    "tests": "internal/history (L3, daemontest over the Unix socket): TestL3RewindAndFork"
   },
   "SESS-07": {
-    "status": "partial",
     "impl": "session.checkpoints (prompt or file changes per row, files_changed, unrestorable)",
-    "tests": "internal/history (L3, daemontest over the Unix socket): TestL3RewindAndFork; internal/history: TestBuildCheckpoints",
-    "notes": "Daemon side done. TUI side pending (TUI team)."
+    "notes": "Daemon side done. TUI side pending (TUI team).",
+    "status": "partial",
+    "tests": "internal/history (L3, daemontest over the Unix socket): TestL3RewindAndFork; internal/history: TestBuildCheckpoints"
   },
   "SESS-08": {
-    "status": "done",
     "impl": "file pre-image snapshots (internal/history/snapshots.go, capture.go; migration 0006), restore through os.Root with conflict detection and force",
-    "tests": "internal/history (L3, daemontest over the Unix socket): TestL3RewindAndFork, TestL3SnapshotRestoreAfterRestart, TestL3SessionDeleteRemovesHistoryRows; internal/history: TestCaptureAndRestoreRoundTrip, TestRestoreConflictAndForce, TestRestoreIsSymlinkSafe, TestRestoreDetectsCorruptSnapshot, TestCaptureSkipsAndLimits",
-    "notes": "Shell side effects are listed as not_restorable, never undone."
+    "notes": "Shell side effects are listed as not_restorable, never undone.",
+    "status": "done",
+    "tests": "internal/history (L3, daemontest over the Unix socket): TestL3RewindAndFork, TestL3SnapshotRestoreAfterRestart, TestL3SessionDeleteRemovesHistoryRows; internal/history: TestCaptureAndRestoreRoundTrip, TestRestoreConflictAndForce, TestRestoreIsSymlinkSafe, TestRestoreDetectsCorruptSnapshot, TestCaptureSkipsAndLimits"
   },
   "SESS-09": {
-    "status": "partial",
     "impl": "session.compact {from_turn_id | up_to_turn_id}",
-    "tests": "internal/history (L3, daemontest over the Unix socket): TestL3CompactionRoundTrip; internal/history: TestViewRangedCompactions",
-    "notes": "Daemon side done. TUI side pending (TUI team)."
+    "notes": "Daemon side done. TUI side pending (TUI team).",
+    "status": "partial",
+    "tests": "internal/history (L3, daemontest over the Unix socket): TestL3CompactionRoundTrip; internal/history: TestViewRangedCompactions"
   },
   "SESS-10": {
-    "status": "partial",
     "impl": "auto-compaction in BeforeModelCall (calibrated by provider usage); history.auto_compact, auto_compact_ratio; session key auto_compact",
-    "tests": "internal/history (L3, daemontest over the Unix socket): TestL3AutoCompactionFromUsage",
-    "notes": "Daemon side done. Gap: the ratio is daemon-wide (no per-session threshold key); remaining work: a session key for the ratio. TUI side pending (TUI team)."
+    "notes": "Daemon side done. Gap: the ratio is daemon-wide (no per-session threshold key); remaining work: a session key for the ratio. TUI side pending (TUI team).",
+    "status": "partial",
+    "tests": "internal/history (L3, daemontest over the Unix socket): TestL3AutoCompactionFromUsage"
   },
   "SESS-11": {
-    "status": "partial",
     "impl": "session.compact; compaction turn (turn.started kind compaction); session.compacting for automatic runs",
-    "tests": "internal/history (L3, daemontest over the Unix socket): TestL3CompactionRoundTrip",
-    "notes": "Daemon side done. TUI side pending (TUI team)."
+    "notes": "Daemon side done. TUI side pending (TUI team).",
+    "status": "partial",
+    "tests": "internal/history (L3, daemontest over the Unix socket): TestL3CompactionRoundTrip"
   },
   "SESS-12": {
-    "status": "partial",
     "impl": "session.context breakdown (system, instructions, memory, tools, messages, compaction_summary), window from catalog/config/default",
-    "tests": "internal/history (L3, daemontest over the Unix socket): TestL3CompactionRoundTrip; internal/runtime/agent: TestPreviewAttributesSections",
-    "notes": "Daemon side done; the grid is the TUI's. TUI side pending (TUI team)."
+    "notes": "Daemon side done; the grid is the TUI's. TUI side pending (TUI team).",
+    "status": "partial",
+    "tests": "internal/history (L3, daemontest over the Unix socket): TestL3CompactionRoundTrip; internal/runtime/agent: TestPreviewAttributesSections"
   },
   "SESS-13": {
-    "status": "partial",
     "impl": "session.usage {session_id, include_children} -> {totals, by_model, by_turn, wall_ms, api_ms, lines_added?, lines_removed?, lines_partial, children}; usage_records + usage_line_changes (0008)",
-    "tests": "internal/usage: TestUsageRecordedCostAndSessionTotals, TestLineCountsFromEdits, TestSessionUsageIncludesChildren; internal/usage: TestSessionReport, TestRuntimeReport, TestLineDelta; internal/storage/sqlite (migrations)",
-    "notes": "Daemon side: cost (priced flag; unpriced never free), API vs wall time, lines from edit_file (write_file and shell edits are flagged lines_partial, not counted), per-model input/output/cache tokens, per-turn rows, child-session roll-up (forks excluded). Gaps: attribution by skill and MCP server (needs those areas to tag calls); cache warmth/TTL and last-activity time are not reported. TUI side pending (TUI team)."
+    "notes": "Daemon side: cost (priced flag; unpriced never free), API vs wall time, lines from edit_file (write_file and shell edits are flagged lines_partial, not counted), per-model input/output/cache tokens, per-turn rows, child-session roll-up (forks excluded). Gaps: attribution by skill and MCP server (needs those areas to tag calls); cache warmth/TTL and last-activity time are not reported. TUI side pending (TUI team).",
+    "status": "partial",
+    "tests": "internal/usage: TestUsageRecordedCostAndSessionTotals, TestLineCountsFromEdits, TestSessionUsageIncludesChildren; internal/usage: TestSessionReport, TestRuntimeReport, TestLineDelta; internal/storage/sqlite (migrations)"
   },
   "SESS-17": {
-    "status": "partial",
     "impl": "session.context estimated_tokens and window",
-    "tests": "internal/history (L3, daemontest over the Unix socket): TestL3CompactionRoundTrip",
-    "notes": "The daemon provides the context estimate; a cost estimate before the first turn is not computed here. TUI side pending (TUI team)."
+    "notes": "The daemon provides the context estimate; a cost estimate before the first turn is not computed here. TUI side pending (TUI team).",
+    "status": "partial",
+    "tests": "internal/history (L3, daemontest over the Unix socket): TestL3CompactionRoundTrip"
   },
   "STANCE-01": {
-    "status": "done",
     "impl": "procs.Manager owns processes and monitors in sxhd",
-    "tests": "internal/server: TestE1ProcessesSurviveClientExit, TestE1RestartNeverStartsATurn",
-    "notes": "A restart marks running work lost and never re-arms monitors or starts a turn."
+    "notes": "A restart marks running work lost and never re-arms monitors or starts a turn.",
+    "status": "done",
+    "tests": "internal/server: TestE1ProcessesSurviveClientExit, TestE1RestartNeverStartsATurn"
   },
   "STANCE-03": {
-    "status": "partial",
     "impl": "BE-E1 methods are attachment-role checked; all state changes are durable events seen by every client",
-    "tests": "internal/server: TestE1ObserverCannotDriveProcessesSchedulesOrGoals, TestE1MonitorStopByUserIsSilentUntilTheNextUserTurn",
-    "notes": "BE-E1 part only; multi-client convergence as a whole is SESS-02."
+    "notes": "BE-E1 part only; multi-client convergence as a whole is SESS-02.",
+    "status": "partial",
+    "tests": "internal/server: TestE1ObserverCannotDriveProcessesSchedulesOrGoals, TestE1MonitorStopByUserIsSilentUntilTheNextUserTurn"
   },
   "STANCE-04": {
-    "status": "done",
     "impl": "monitor pattern filter (BG-16)",
+    "status": "done",
     "tests": "internal/server: TestE1MonitorFilterAndDeadline; internal/procs: TestMonitorFilterSpendsNoTurnWhenSilent"
   },
   "STANCE-08": {
@@ -1095,9 +1353,9 @@
     "tests": "TestModeCycleBypassAndRefusal | internal/permissions/l3_test.go:TestL3BypassNeedsAdminAndProtectedPathsAsk, TestL3ApprovalAuthorizationByRole"
   },
   "STANCE-13": {
-    "status": "partial",
     "impl": "session.checkpoints excludes compaction turns, queued turns and turns without a prompt or changes",
-    "tests": "internal/history: TestBuildCheckpoints",
-    "notes": "Daemon builds the list; rendering is the TUI's."
+    "notes": "Daemon builds the list; rendering is the TUI's.",
+    "status": "partial",
+    "tests": "internal/history: TestBuildCheckpoints"
   }
 }

@@ -18,10 +18,14 @@ const (
 	SourceMessage  = "message"
 	SourceSchedule = "schedule"
 	SourceSystem   = "system"
+	// SourceSubagent marks a child-agent completion notice entering its
+	// parent session.
+	SourceSubagent = "subagent"
 )
 
 var validSources = map[string]bool{
 	SourceUser: true, SourceMonitor: true, SourceMessage: true, SourceSchedule: true, SourceSystem: true,
+	SourceSubagent: true,
 }
 
 // SubmitOptions configures one turn submission.
