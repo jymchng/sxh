@@ -1,0 +1,446 @@
+package app
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+
+	"github.com/sxh-io/sxh/internal/config"
+	"github.com/sxh-io/sxh/internal/providers/fake"
+	"github.com/sxh-io/sxh/internal/testutil/daemontest"
+	"github.com/sxh-io/sxh/internal/tui/anim"
+	"github.com/sxh-io/sxh/internal/tui/daemonlink"
+	"github.com/sxh-io/sxh/internal/tui/state"
+	"github.com/sxh-io/sxh/internal/tui/term"
+	"github.com/sxh-io/sxh/internal/tui/theme"
+	"github.com/sxh-io/sxh/internal/tui/transcript"
+)
+
+// TUI-4 commands against a real in-process sxhd (internal/testutil/
+// daemontest): the app Model is attached through a real daemonlink.Client
+// and driven like the FakeLink fixtures; RPCs run synchronously in the
+// test goroutine and stream events are pumped in with wait(). Each test
+// skips when the daemon does not advertise the feature it needs.
+
+// daemonFixture is a Model attached to a session of a test daemon.
+type daemonFixture struct {
+	*fixture
+	d       *daemontest.Daemon
+	client  *daemonlink.Client
+	caps    daemonlink.Capabilities
+	ws      string // the session's workspace (symlinks resolved)
+	userDir string // the daemon's user instruction directory
+	sid     string
+
+	mu    sync.Mutex
+	inbox []tea.Msg
+}
+
+// Send receives stream messages (daemonlink.Sender); they are applied by
+// pump on the test goroutine.
+func (f *daemonFixture) Send(msg tea.Msg) {
+	f.mu.Lock()
+	f.inbox = append(f.inbox, msg)
+	f.mu.Unlock()
+}
+
+// pump applies the stream messages received so far.
+func (f *daemonFixture) pump() {
+	f.mu.Lock()
+	msgs := f.inbox
+	f.inbox = nil
+	f.mu.Unlock()
+	for _, m := range msgs {
+		f.send(m)
+	}
+}
+
+// wait pumps events until cond holds.
+func (f *daemonFixture) wait(what string, cond func() bool) {
+	f.t.Helper()
+	deadline := time.Now().Add(20 * time.Second)
+	for time.Now().Before(deadline) {
+		f.pump()
+		if cond() {
+			return
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	f.t.Fatalf("timeout waiting for %s; screen:\n%s", what, f.screen())
+}
+
+// need skips the test unless the daemon opens every gate.
+func (f *daemonFixture) need(gates ...daemonlink.Gate) {
+	f.t.Helper()
+	for _, g := range gates {
+		if !f.caps.Gate(g) {
+			f.t.Skipf("sxhd does not advertise %s", g.Requirement())
+		}
+	}
+}
+
+// rpc calls the daemon directly (to check what a command really did).
+func (f *daemonFixture) rpc(method string, params map[string]any, result any) {
+	f.t.Helper()
+	if params == nil {
+		params = map[string]any{}
+	}
+	params["session_id"] = f.sid
+	if err := f.client.Call(context.Background(), method, params, result); err != nil {
+		f.t.Fatalf("%s: %v", method, err)
+	}
+}
+
+// newDaemonFixture starts a daemon, creates a session in a temporary
+// workspace (prepared by setup before the session exists) and attaches a
+// Model to it. The daemon's user instruction directories point at empty
+// temporary directories, so the developer's own files never leak in.
+func newDaemonFixture(t *testing.T, configure func(*config.Config), setup func(ws, userDir string)) *daemonFixture {
+	t.Helper()
+	dir := func() string {
+		d, err := filepath.EvalSymlinks(t.TempDir())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return d
+	}
+	ws, userDir, claudeDir := dir(), dir(), dir()
+	if setup != nil {
+		setup(ws, userDir)
+	}
+	d := daemontest.Start(t, daemontest.Options{Configure: func(c *config.Config) {
+		c.Instructions.UserDir = userDir
+		c.Instructions.ClaudeUserDir = claudeDir
+		if configure != nil {
+			configure(c)
+		}
+	}})
+	ctx := context.Background()
+	link, err := daemonlink.Dial(ctx, daemonlink.Options{Socket: d.Socket, ClientID: "tui4-daemon-test", Heartbeat: 200 * time.Millisecond})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = link.Close() })
+	caps, err := link.Capabilities(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	info, err := link.CreateSession(ctx, "tui4-daemon", ws, newIdemKey())
+	if err != nil {
+		t.Fatal(err)
+	}
+	snap, err := link.Attach(ctx, info.ID, daemonlink.RoleApprover)
+	if err != nil {
+		t.Fatal(err)
+	}
+	clock := anim.NewFakeClock(time.Now())
+	m := New(Options{
+		Link: link, Caps: caps, Role: daemonlink.RoleApprover, Snapshot: snap, Ctx: ctx,
+		// A home that matches nothing keeps every path absolute on screen.
+		Term:  term.Caps{Glyphs: term.Unicode, Home: "/nonexistent-home"},
+		Theme: theme.Default(), Motion: anim.MotionFull, Clock: clock,
+		Header:      transcript.Header{Version: "0.1.0", DaemonVersion: caps.Version, Cwd: ws},
+		HistoryPath: filepath.Join(t.TempDir(), "history.jsonl"), Workspace: ws,
+		Version: "0.1.0", Socket: d.Socket,
+	})
+	m.ticker.Schedule = noTick
+	f := &daemonFixture{fixture: &fixture{t: t, m: m, clock: clock}, d: d, client: link, caps: caps, ws: ws, userDir: userDir, sid: info.ID}
+	sctx, stop := context.WithCancel(ctx)
+	t.Cleanup(stop)
+	go func() { _ = link.Stream(sctx, info.ID, snap.Cursor, f) }()
+	f.send(tea.WindowSizeMsg{Width: 160, Height: 50})
+	f.send(daemonlink.ConnMsg{SessionID: info.ID, State: state.ConnConnected})
+	f.run(m.Init(), 0)
+	return f
+}
+
+func writeFile(t *testing.T, path, content string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestDaemonRememberThenMemory(t *testing.T) {
+	f := newDaemonFixture(t, nil, func(ws, _ string) {
+		writeFile(t, filepath.Join(ws, "AGENTS.md"), "# Project\n\nRun make check.\n")
+	})
+	f.need(daemonlink.GateRemember, daemonlink.GateMemory, daemonlink.GateInstructions)
+	ran := captureEditor(t, nil)
+
+	f.command("/remember prefer tabs over spaces")
+	if f.topID() != "notice" {
+		t.Fatalf("top %q toast %q", f.topID(), f.toastText())
+	}
+	f.mustContain("Saved memory: MEMORY.md (project)", "prefer tabs over spaces")
+	f.key("esc")
+	f.command("/remember --user answer briefly")
+	f.mustContain("Saved memory: MEMORY.md (user)", "answer briefly")
+	f.key("esc")
+
+	f.command("/memory")
+	if f.topID() != "memory" {
+		t.Fatalf("top %q toast %q", f.topID(), f.toastText())
+	}
+	// Instructions: the workspace's AGENTS.md is loaded and is a local file.
+	f.mustContain("Instructions", "Memories", "Project instructions", "AGENTS.md", "loaded", "1 file loaded")
+	f.typeText("e")
+	if len(*ran) != 1 || (*ran)[0].Args[len((*ran)[0].Args)-1] != filepath.Join(f.ws, "AGENTS.md") {
+		t.Fatalf("editor runs %d (%v)", len(*ran), *ran)
+	}
+
+	// Memories: both notes, grouped by scope; Enter reads the content.
+	f.key("right")
+	f.mustContain("2 memory files · index MEMORY.md", "User memory", "Project memory")
+	f.key("enter")
+	f.mustContain("Scope:", "user", "answer briefly", "1. Open in $EDITOR")
+	f.key("esc")
+	f.key("down")
+	f.key("enter")
+	f.mustContain("project", "prefer tabs over spaces")
+	var list struct {
+		Roots map[string]string `json:"roots"`
+	}
+	f.rpc("memory.list", nil, &list)
+	file := filepath.Join(list.Roots["project"], "MEMORY.md")
+	if raw, err := os.ReadFile(file); err != nil || !strings.Contains(string(raw), "prefer tabs over spaces") {
+		t.Fatalf("project MEMORY.md on disk: %q, %v", raw, err)
+	}
+	f.typeText("e")
+	if len(*ran) != 2 || (*ran)[1].Args[len((*ran)[1].Args)-1] != file {
+		t.Fatalf("editor for the memory file: %d runs, want path %s", len(*ran), file)
+	}
+
+	// Delete asks first, then the daemon removes the file.
+	f.key("2")
+	f.mustContain("Delete memory MEMORY.md?")
+	f.key("2")
+	f.mustContain("1 memory file", "Deleted project memory MEMORY.md")
+	if _, err := os.Stat(file); !os.IsNotExist(err) {
+		t.Fatalf("project MEMORY.md still on disk (%v)", err)
+	}
+}
+
+func TestDaemonMemoryDisabled(t *testing.T) {
+	f := newDaemonFixture(t, func(c *config.Config) { c.Memory.Disabled = true }, nil)
+	f.need(daemonlink.GateMemory, daemonlink.GateInstructions)
+	f.command("/memory")
+	if f.topID() != "memory" {
+		t.Fatalf("top %q toast %q", f.topID(), f.toastText())
+	}
+	f.mustContain("Instructions", "Memory is disabled in sxhd (memory.disabled)")
+	if strings.Contains(f.screen(), "Memories") {
+		t.Fatalf("Memories tab shown with memory disabled:\n%s", f.screen())
+	}
+	f.key("esc")
+	if f.caps.Gate(daemonlink.GateRemember) {
+		f.command("/remember x")
+		f.mustContain("Nothing was saved: memory is disabled in sxhd (memory.disabled).")
+	}
+}
+
+func TestDaemonInitProducesATurn(t *testing.T) {
+	f := newDaemonFixture(t, nil, nil)
+	f.need(daemonlink.GateInitPrompt)
+	var want struct {
+		Prompt string `json:"prompt"`
+		Target string `json:"target"`
+		Exists bool   `json:"exists"`
+	}
+	f.rpc("instructions.init_prompt", nil, &want)
+	if want.Prompt == "" || want.Exists {
+		t.Fatalf("init_prompt %+v", want)
+	}
+	f.d.Fake().SetSteps(fake.TextStep{Chunks: []string{"I will write ", "the instruction file."}})
+	f.command("/init")
+	if f.toastText() != "Asking the model to write "+want.Target {
+		t.Fatalf("toast %q", f.toastText())
+	}
+	f.wait("the model's reply", func() bool { return strings.Contains(f.screen(), "I will write the instruction file.") })
+	reqs := f.d.Fake().Requests()
+	if len(reqs) == 0 {
+		t.Fatal("the provider saw no request")
+	}
+	// The turn's input is the daemon's own prompt text.
+	found := false
+	for _, turn := range f.m.s.Turns() {
+		if turn.Input == want.Prompt {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("no turn with the /init prompt as its input; turns %d", len(f.m.s.Turns()))
+	}
+}
+
+func TestDaemonInitWithExistingFile(t *testing.T) {
+	f := newDaemonFixture(t, nil, func(ws, _ string) { writeFile(t, filepath.Join(ws, "AGENTS.md"), "# Existing\n") })
+	f.need(daemonlink.GateInitPrompt)
+	f.d.Fake().SetSteps(fake.TextStep{Chunks: []string{"Suggested changes follow."}})
+	f.command("/init")
+	if f.toastText() != "AGENTS.md exists: the model will suggest changes to it" {
+		t.Fatalf("toast %q", f.toastText())
+	}
+	f.wait("the model's reply", func() bool { return strings.Contains(f.screen(), "Suggested changes follow.") })
+}
+
+func TestDaemonOutputStyle(t *testing.T) {
+	f := newDaemonFixture(t, nil, func(_, userDir string) {
+		writeFile(t, filepath.Join(userDir, "output-styles", "brief.md"), "---\nname: Brief\ndescription: Short answers only\n---\nAnswer in one sentence.\n")
+	})
+	f.need(daemonlink.GateOutputStyles, daemonlink.GateSessionConfigure)
+	current := func() string {
+		var l struct {
+			Current string `json:"current"`
+		}
+		f.rpc("output_style.list", nil, &l)
+		return l.Current
+	}
+	f.command("/output-style")
+	if f.topID() != "output-style" {
+		t.Fatalf("top %q toast %q", f.topID(), f.toastText())
+	}
+	f.mustContain("Built-in styles", "✔ default", "explanatory", "learning", "User styles", "Brief", "Short answers only")
+	f.key("down") // explanatory
+	f.key("enter")
+	if f.topID() != "" || f.toastText() != "Set output style to explanatory · applies from the next turn" {
+		t.Fatalf("top %q toast %q", f.topID(), f.toastText())
+	}
+	if got := current(); got != "explanatory" {
+		t.Fatalf("daemon's current style %q", got)
+	}
+	f.pump()
+	f.command("/output-style")
+	f.mustContain("❯ ✔ explanatory")
+	f.key("esc")
+
+	// With an argument, in any spelling the daemon accepts.
+	f.command("/output-style brief")
+	if f.toastText() != "Set output style to Brief · applies from the next turn" {
+		t.Fatalf("toast %q", f.toastText())
+	}
+	if got := current(); !strings.EqualFold(got, "brief") {
+		t.Fatalf("daemon's current style %q", got)
+	}
+	// The daemon rejects an unknown style; the error is shown and nothing changes.
+	f.command("/output-style no-such-style")
+	if !strings.Contains(f.toastText(), "session.configure failed:") {
+		t.Fatalf("toast %q", f.toastText())
+	}
+	if got := current(); !strings.EqualFold(got, "brief") {
+		t.Fatalf("style changed to %q after a rejected name", got)
+	}
+	f.command("/output-style default")
+	if f.toastText() != "Cleared the output style (default) · applies from the next turn" {
+		t.Fatalf("toast %q", f.toastText())
+	}
+	if got := current(); got != "default" && got != "" {
+		t.Fatalf("daemon's current style %q after clearing", got)
+	}
+}
+
+func TestDaemonAddDir(t *testing.T) {
+	f := newDaemonFixture(t, nil, nil)
+	f.need(daemonlink.GateRoots)
+	roots := func() []string {
+		var r workspaceRoots
+		f.rpc("workspace.roots", nil, &r)
+		if r.Primary != f.ws {
+			t.Fatalf("primary %q, want %q", r.Primary, f.ws)
+		}
+		return r.Roots
+	}
+	extra, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.command("/add-dir " + extra)
+	if f.topID() != "notice" {
+		t.Fatalf("top %q toast %q", f.topID(), f.toastText())
+	}
+	f.mustContain("Added "+extra, "Workspace roots: "+f.ws+" (primary)")
+	if got := roots(); len(got) != 1 || got[0] != extra {
+		t.Fatalf("roots %v", got)
+	}
+	// A relative path resolves against the session's workspace.
+	sibling := f.ws + "-lib"
+	if err := os.Mkdir(sibling, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(sibling) })
+	f.command("/add-dir ../" + filepath.Base(sibling))
+	if got := roots(); len(got) != 2 || got[1] != sibling {
+		t.Fatalf("roots after the relative path %v (toast %q)", got, f.toastText())
+	}
+	// A directory inside a root is a no-op, and is reported as one.
+	if err := os.Mkdir(filepath.Join(f.ws, "sub"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	f.command("/add-dir sub")
+	f.mustContain("is already inside the workspace roots: nothing changed")
+	// Without a path: the list.
+	f.command("/add-dir")
+	f.mustContain("Workspace roots: "+f.ws+" (primary)", extra, sibling)
+	// The daemon rejects a missing directory.
+	f.key("esc")
+	f.command("/add-dir /nonexistent/tui4z")
+	if !strings.Contains(f.toastText(), "session.add_dir failed:") {
+		t.Fatalf("toast %q", f.toastText())
+	}
+	f.command("/remove-dir " + extra)
+	f.mustContain("Removed " + extra)
+	if got := roots(); len(got) != 1 || got[0] != sibling {
+		t.Fatalf("roots after the removal %v", got)
+	}
+	f.key("esc")
+	f.command("/remove-dir " + extra)
+	if !strings.Contains(f.toastText(), "session.remove_dir failed:") {
+		t.Fatalf("removing twice: toast %q", f.toastText())
+	}
+}
+
+func TestDaemonContext(t *testing.T) {
+	f := newDaemonFixture(t, nil, func(ws, _ string) { writeFile(t, filepath.Join(ws, "AGENTS.md"), "# Project\n") })
+	f.need(daemonlink.GateContext)
+	if !f.caps.HasMethod("session.context") {
+		t.Skip("sxhd does not serve session.context")
+	}
+	f.command("/context")
+	if f.topID() != "context" {
+		t.Fatalf("top %q toast %q", f.topID(), f.toastText())
+	}
+	f.mustContain("Context usage")
+	if f.caps.Gate(daemonlink.GateInstructions) {
+		f.mustContain("AGENTS.md")
+	}
+	f.key("esc")
+	if f.topID() != "" {
+		t.Fatalf("Esc left %q open", f.topID())
+	}
+}
+
+func TestDaemonResumeListsSessions(t *testing.T) {
+	f := newDaemonFixture(t, nil, nil)
+	f.need(daemonlink.GateSessionList)
+	if _, err := f.client.CreateSession(context.Background(), "other-session", f.ws, newIdemKey()); err != nil {
+		t.Fatal(err)
+	}
+	f.command("/resume")
+	if f.topID() != "resume" {
+		t.Fatalf("top %q toast %q", f.topID(), f.toastText())
+	}
+	f.mustContain("other-session")
+	f.key("esc")
+	if f.topID() != "" {
+		t.Fatalf("Esc left %q open", f.topID())
+	}
+}

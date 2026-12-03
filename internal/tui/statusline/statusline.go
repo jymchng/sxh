@@ -165,6 +165,8 @@ func Footer(c Ctx, toast string, w int) string {
 	rightText := ""
 	if toast != "" {
 		rightText = c.Theme.Render(theme.Subtle, term.Sanitize(toast, term.Inline))
+	} else if text, ok := rightOverride(c); ok {
+		rightText = text // already styled (command.go)
 	} else if len(right) > 0 {
 		rightText = c.Theme.Render(theme.Subtle, strings.Join(right, sep))
 	}

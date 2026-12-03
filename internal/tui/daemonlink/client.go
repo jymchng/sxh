@@ -251,6 +251,9 @@ func (l *Client) Submit(ctx context.Context, sessionID, input string, o SubmitOp
 	if o.Queue {
 		params["queue"] = true
 	}
+	if o.Effort != "" {
+		params["effort"] = o.Effort
+	}
 	var t state.Turn
 	err := l.do(ctx, "turn.submit", params, &t)
 	return t, err

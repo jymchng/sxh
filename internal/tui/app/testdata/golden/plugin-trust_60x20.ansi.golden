@@ -1,0 +1,20 @@
+[38;5;244m────────────────────────────────────────────────────────────[m
+  [38;5;179mEnable plugin toolkit 1.2.0?[m
+  [38;5;220mA plugin runs code with your rights: its hooks, MCP[m
+  [38;5;220mservers and executable files run as the user sxhd runs as.[m
+  [38;5;220msxhd never lets a plugin approve tools or change[m
+  [38;5;220mpermissions. Enable it only if you trust everything listed[m
+  [38;5;220mhere.[m
+
+  [38;5;231mComponents (4)[m
+    command toolkit:deploy  [38;5;246mDeploy the app[m
+    hook PreToolUse  [38;5;246m./check.sh[m
+    MCP server plugin_toolkit_db  [38;5;246m./db-mcp[m
+    output style toolkit:terse
+
+  [38;5;231mRuns with your rights (3)[m
+    file bin/deploy
+    hook PreToolUse: /home/dev/.config/sxh/plugins/toolkit/…
+  [38;5;246m↓ 13 more[m
+
+  [38;5;246mEnter to select · Esc to go back[m

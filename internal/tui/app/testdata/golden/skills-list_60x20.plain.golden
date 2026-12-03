@@ -1,0 +1,20 @@
+▄▀▀▀ ▀▄ ▄▀ █     sxh v0.1.0 · sxhd v0.1.0
+ ▀▀▄   █   █▀▀▄  gpt-6-luna · gateway
+▀▀▀  ▄▀ ▀▄ ▀  ▀  ~/src/calc
+────────────────────────────────────────────────────────────
+   Skills   Commands
+  3 skills · ~2.2k tokens if all were loaded (estimate)
+
+  Project skills (.sxh)
+    release-notes         ~1.8k tok · Draft release notes f…
+
+  User skills
+  ❯ pdf-tools             ~312 tok · user only · Extract te…
+
+  Plugin toolkit skills
+    toolkit:deploy-check  ~95 tok · Check a deployment
+
+  Problems
+    ⚠ 1 problem           files sxhd could not load
+
+  ←/→ to switch · Enter for details · Esc to close

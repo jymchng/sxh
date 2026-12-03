@@ -107,7 +107,9 @@ it at the first `/` only when the prefix is a provider name listed in
 `effort` overrides the session effort for this turn only. It is stored
 as turn metadata `effort` (visible in `Turn.metadata`) and applies to
 every model call of the turn. An unknown level fails with -32602. The
-TUI maps the `ultrathink` keyword to `effort: "max"`.
+TUI maps the `ultrathink` keyword to `effort: "xhigh"` (as Claude Code
+does), unless the session is already at `xhigh` or `max` or the model
+does not list `xhigh`.
 
 ### `session.usage`
 
