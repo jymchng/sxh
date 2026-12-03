@@ -3,6 +3,14 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-03 20:30
+
+**Follow-up to 18:30** (`✻ Waiting for N background agents to finish` and main going idle): done and on main (bc3223e); sxh-test is rebuilt at `0.1.0-bc3223e`.
+- Subagents now run in the background by default, with Claude Code's tool text: "Subagents run in the background by default; you'll be notified when one completes. Pass `run_in_background: false` only when…".
+- The main turn ends right after launching them, the main agent goes idle, and the turn line reads `✻ Waiting for N background agents to finish`. When they finish, their results arrive as a notification turn and the line goes away.
+- As in Claude Code (`CLAUDE_CODE_DISABLE_BACKGROUND_TASKS`), this can be turned off with `agents.disable_background_tasks` or `SXH_DISABLE_BACKGROUND_TASKS=1`.
+- Restart the daemon to pick it up.
+
 ## 2026-12-03 18:30
 
 **Asked:** (paste of Claude Code showing `✻ Waiting for 7 background agents to finish` with main idle) "Analyze why the `✻ Waiting for 7 background agents to finish` and the foreground agent goes to IDLE is not implemented in sxh."
