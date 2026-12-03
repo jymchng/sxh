@@ -1,0 +1,534 @@
+// Package diffview is the /diff dialog (CMD-22; capture cc/16): the
+// uncommitted changes of the workspace (git diff HEAD, untracked files as
+// additions) or the changes of one turn, as a file list with +/- counts
+// and badges, and a numbered diff per file with pager keys. The data comes
+// from the app (workspace.git_diff, session.changes); this package only
+// renders and returns intents.
+package diffview
+
+import (
+	"fmt"
+	"strconv"
+	"strings"
+
+	tea "charm.land/bubbletea/v2"
+
+	"github.com/sxh-io/sxh/internal/tui/dialogs"
+	"github.com/sxh-io/sxh/internal/tui/dialogs/kit"
+	"github.com/sxh-io/sxh/internal/tui/keymap"
+	"github.com/sxh-io/sxh/internal/tui/state"
+	"github.com/sxh-io/sxh/internal/tui/term"
+	"github.com/sxh-io/sxh/internal/tui/theme"
+)
+
+// ID is the dialog id.
+const ID = "diff"
+
+// Key context and actions (no typing: letters are commands here).
+const (
+	Context    keymap.Context = "diff"
+	ActSource  keymap.Action  = "diff:source"
+	ActAsk     keymap.Action  = "diff:ask"
+	ActBack    keymap.Action  = "diff:back"
+	ActOpen    keymap.Action  = "diff:open"
+	ActTop     keymap.Action  = "diff:top"
+	ActBottom  keymap.Action  = "diff:bottom"
+	ActPageUp  keymap.Action  = "diff:pageUp"
+	ActPageDn  keymap.Action  = "diff:pageDown"
+	ActPrev    keymap.Action  = "diff:prev"
+	ActNext    keymap.Action  = "diff:next"
+	ActClose   keymap.Action  = "diff:close"
+	ActSrcPrev keymap.Action  = "diff:sourcePrev"
+)
+
+func init() {
+	keymap.RegisterContext(Context, keymap.Global)
+	for _, b := range []struct {
+		keys string
+		a    keymap.Action
+		desc string
+	}{
+		{"up", ActPrev, ""}, {"k", ActPrev, ""}, {"down", ActNext, ""}, {"j", ActNext, ""},
+		{"enter", ActOpen, ""}, {"right", ActOpen, ""}, {"left", ActBack, ""}, {"esc", ActClose, ""},
+		{"pgup", ActPageUp, ""}, {"pgdown", ActPageDn, ""}, {"space", ActPageDn, ""},
+		{"home", ActTop, ""}, {"g", ActTop, ""}, {"end", ActBottom, ""}, {"G", ActBottom, ""},
+		{"tab", ActSource, "Next diff source (working tree, turns)"}, {"s", ActSource, ""},
+		{"shift+tab", ActSrcPrev, ""},
+		{"a", ActAsk, "Attach the file's diff to the next prompt"},
+	} {
+		if b.desc != "" {
+			keymap.RegisterAction(keymap.ActionInfo{Name: b.a, Description: b.desc})
+		}
+		keymap.RegisterBinding(keymap.Binding{Context: Context, Keys: b.keys, Action: b.a})
+	}
+}
+
+// File is one changed file.
+type File struct {
+	Path      string
+	Added     int
+	Removed   int
+	Binary    bool
+	Untracked bool
+	Truncated bool
+	Status    string // turn sources: added|modified|deleted|unknown
+	Note      string // e.g. "not restorable", "diff unavailable: …"
+	Diff      string // unified diff, "" until loaded
+	Loaded    bool
+	Err       string
+}
+
+// Source is a diff source: the working tree or one turn.
+type Source struct {
+	Label   string // "Current", "T1", …
+	Title   string // dialog title for the source
+	TurnID  string // "" for the working tree
+	Prompt  string // turn prompt preview
+	Files   []File
+	Loaded  bool
+	Reason  string // non-git workspace, unavailable source
+	Trunc   bool   // file list truncated
+	Err     string
+	Base    string
+	Changes int // turn sources: number of files (known before loading)
+}
+
+// Intents.
+type (
+	// LoadSource asks the app to fill Sources[Index].
+	LoadSource struct{ Index int }
+	// LoadFile asks the app for one file's diff.
+	LoadFile struct {
+		Index int
+		Path  string
+	}
+	// Ask attaches a diff to the next prompt.
+	Ask struct{ Path, Diff string }
+)
+
+// Dialog is the /diff pane.
+type Dialog struct {
+	Sources []Source
+	src     int
+	cur     int
+	offset  int
+	detail  bool
+	scroll  int
+	room    int
+	n       int
+}
+
+// New builds the dialog; sources[0] is the working tree.
+func New(sources []Source) *Dialog { return &Dialog{Sources: sources} }
+
+func (d *Dialog) ID() string                   { return ID }
+func (d *Dialog) Placement() dialogs.Placement { return dialogs.Pane }
+func (d *Dialog) Modal() bool                  { return true }
+func (d *Dialog) Contexts() []keymap.Context   { return []keymap.Context{Context} }
+
+// Source returns the shown source index.
+func (d *Dialog) Source() int { return d.src }
+
+func (d *Dialog) files() []File {
+	if d.src < len(d.Sources) {
+		return d.Sources[d.src].Files
+	}
+	return nil
+}
+
+func (d *Dialog) file() *File {
+	fs := d.files()
+	if d.cur < 0 || d.cur >= len(fs) {
+		return nil
+	}
+	return &d.Sources[d.src].Files[d.cur]
+}
+
+// SetSource replaces a source's data (from the app).
+func (d *Dialog) SetSource(i int, s Source) {
+	if i < 0 || i >= len(d.Sources) {
+		return
+	}
+	s.Loaded = true
+	d.Sources[i] = s
+	if i == d.src {
+		d.cur = min(d.cur, max(len(s.Files)-1, 0))
+	}
+}
+
+// SetFile stores one file's diff.
+func (d *Dialog) SetFile(i int, path, diff, errText string) {
+	if i < 0 || i >= len(d.Sources) {
+		return
+	}
+	for k := range d.Sources[i].Files {
+		f := &d.Sources[i].Files[k]
+		if f.Path == path {
+			f.Diff, f.Err, f.Loaded = diff, errText, true
+		}
+	}
+}
+
+func (d *Dialog) HandleAction(env dialogs.Env, a keymap.Action, key string) (bool, tea.Cmd) {
+	if d.detail {
+		return d.detailAction(a)
+	}
+	switch a {
+	case ActPrev, keymap.SelectPrev:
+		d.cur = max(d.cur-1, 0)
+	case ActNext, keymap.SelectNext:
+		d.cur = min(d.cur+1, max(len(d.files())-1, 0))
+	case ActOpen, keymap.SelectAccept:
+		f := d.file()
+		if f == nil {
+			return true, nil
+		}
+		d.detail, d.scroll = true, 0
+		if !f.Loaded {
+			i, p := d.src, f.Path
+			return true, func() tea.Msg { return LoadFile{Index: i, Path: p} }
+		}
+	case ActSource, ActSrcPrev:
+		if len(d.Sources) < 2 {
+			return true, nil
+		}
+		step := 1
+		if a == ActSrcPrev {
+			step = len(d.Sources) - 1
+		}
+		d.src = (d.src + step) % len(d.Sources)
+		d.cur, d.offset = 0, 0
+		if !d.Sources[d.src].Loaded {
+			i := d.src
+			return true, func() tea.Msg { return LoadSource{Index: i} }
+		}
+	case ActAsk:
+		return true, d.ask()
+	case ActClose, ActBack, keymap.SelectCancel, keymap.AppEscape:
+		return true, dialogs.Close(ID, "")
+	}
+	return true, nil
+}
+
+func (d *Dialog) ask() tea.Cmd {
+	f := d.file()
+	if f == nil || !f.Loaded || f.Diff == "" {
+		if f != nil && !f.Loaded {
+			i, p := d.src, f.Path
+			return func() tea.Msg { return LoadFile{Index: i, Path: p} }
+		}
+		return nil
+	}
+	a := Ask{Path: f.Path, Diff: f.Diff}
+	return tea.Batch(dialogs.Close(ID, ""), func() tea.Msg { return a })
+}
+
+func (d *Dialog) detailAction(a keymap.Action) (bool, tea.Cmd) {
+	page := max(d.room-1, 1)
+	switch a {
+	case ActPrev, keymap.SelectPrev:
+		d.scroll = max(d.scroll-1, 0)
+	case ActNext, keymap.SelectNext:
+		d.scroll++
+	case ActPageUp:
+		d.scroll = max(d.scroll-page, 0)
+	case ActPageDn:
+		d.scroll += page
+	case ActTop:
+		d.scroll = 0
+	case ActBottom:
+		d.scroll = d.n
+	case ActAsk:
+		return true, d.ask()
+	case ActBack, ActClose, keymap.SelectCancel, keymap.AppEscape:
+		d.detail = false
+	}
+	return true, nil
+}
+
+func (d *Dialog) HandleKey(env dialogs.Env, msg tea.KeyPressMsg) (bool, tea.Cmd) { return true, nil }
+
+func (d *Dialog) Sync(env dialogs.Env, ch state.Change) tea.Cmd { return nil }
+
+func (d *Dialog) hint(narrow bool) string {
+	if d.detail {
+		if narrow {
+			return "↑/↓ · ← back · a ask"
+		}
+		return "↑/↓ to scroll · PgUp/PgDn · ←/Esc to go back · a to attach to the prompt"
+	}
+	if narrow {
+		return "Enter · Tab source · Esc"
+	}
+	parts := []string{"Enter to view"}
+	if len(d.Sources) > 1 {
+		parts = append(parts, "Tab to change source")
+	}
+	return strings.Join(append(parts, "a to attach", "Esc to close"), " · ")
+}
+
+func (d *Dialog) Height(env dialogs.Env, w int) int {
+	if d.detail {
+		return 1000 // a diff wants the whole pane
+	}
+	return dialogs.Frame{Hint: "x"}.Height(4 + max(len(d.files()), 1) + 2)
+}
+
+func badge(env dialogs.Env, f File) string {
+	var b []string
+	if f.Status != "" && f.Status != "modified" {
+		b = append(b, f.Status)
+	}
+	if f.Untracked {
+		b = append(b, "untracked")
+	}
+	if f.Binary {
+		b = append(b, "binary")
+	}
+	if f.Truncated {
+		b = append(b, "truncated")
+	}
+	if f.Note != "" {
+		b = append(b, f.Note)
+	}
+	if len(b) == 0 {
+		return ""
+	}
+	return " " + env.Theme.Render(theme.Subtle, strings.Join(b, " · "))
+}
+
+func counts(env dialogs.Env, f File) string {
+	if f.Binary || (f.Added == 0 && f.Removed == 0) {
+		return ""
+	}
+	return env.Theme.Render(theme.DiffAddedMarker, fmt.Sprintf("+%d", f.Added)) + " " +
+		env.Theme.Render(theme.DiffRemovedMarker, fmt.Sprintf("-%d", f.Removed))
+}
+
+func (d *Dialog) head(env dialogs.Env, w int) []string {
+	s := d.Sources[d.src]
+	out := []string{kit.Title(env, term.Truncate(s.Title, max(w-4, 4)))}
+	var sum string
+	switch {
+	case s.Err != "":
+		sum = env.Theme.Render(theme.Error, s.Err)
+	case s.Reason != "":
+		sum = kit.Dim(env, s.Reason)
+	case !s.Loaded:
+		sum = kit.Dim(env, "Loading"+env.Glyphs.Ellipsis)
+	default:
+		a, r := 0, 0
+		for _, f := range s.Files {
+			a, r = a+f.Added, r+f.Removed
+		}
+		sum = kit.Plural(len(s.Files), "file") + " changed"
+		if a > 0 || r > 0 {
+			sum += " · " + counts(env, File{Added: a, Removed: r})
+		}
+		if s.Trunc {
+			sum += kit.Dim(env, " · list truncated")
+		}
+	}
+	src := "source: " + s.Label
+	if len(d.Sources) > 1 {
+		src += " ▾"
+	}
+	out = append(out, "  "+kit.RightAlign(sum, kit.Dim(env, src), max(w-4, 10)))
+	if s.Prompt != "" {
+		out = append(out, "  "+kit.Dim(env, term.Truncate("❯ "+s.Prompt, max(w-4, 4))))
+	}
+	return append(out, "")
+}
+
+func (d *Dialog) View(env dialogs.Env, w, h int) []string {
+	narrow := w < 80
+	f := dialogs.Frame{RuleTok: theme.Rule, Margin: 2, Hint: d.hint(narrow)}
+	if d.detail {
+		return f.Render(env, d.detailBody(env, w, h, f), w, h)
+	}
+	body := d.head(env, w)
+	room := h - f.Height(len(body))
+	fs := d.files()
+	if len(fs) == 0 {
+		if s := d.Sources[d.src]; s.Loaded && s.Reason == "" && s.Err == "" {
+			body = append(body, "  "+kit.Dim(env, "No changes"))
+		}
+		return f.Render(env, body, w, h)
+	}
+	rows, more := len(fs), false
+	if rows > room {
+		more = room >= 3
+		rows = max(room, 1)
+		if more {
+			rows = room - 2
+		}
+	}
+	d.offset = kit.Window(len(fs), d.cur, d.offset, rows)
+	if more && d.offset > 0 {
+		body = append(body, kit.More(env, true, d.offset, 4))
+	}
+	end := min(d.offset+rows, len(fs))
+	for i := d.offset; i < end; i++ {
+		file := fs[i]
+		marker := "  "
+		path := kit.Clean(file.Path)
+		right := counts(env, file)
+		pathW := max(w-6-term.Width(right)-1-term.Width(badge(env, file)), 8)
+		path = truncLeft(path, pathW)
+		if i == d.cur {
+			marker = env.Theme.Render(theme.Suggestion, env.Glyphs.Prompt) + " "
+			path = env.Theme.Render(theme.Suggestion, path)
+		}
+		body = append(body, "  "+kit.RightAlign(marker+path+badge(env, file), right, max(w-4, 10)))
+	}
+	if more && end < len(fs) {
+		body = append(body, kit.More(env, false, len(fs)-end, 4))
+	}
+	return f.Render(env, body, w, h)
+}
+
+func (d *Dialog) detailBody(env dialogs.Env, w, h int, f dialogs.Frame) []string {
+	file := d.file()
+	head := []string{kit.Title(env, truncLeft(kit.Clean(file.Path), max(w-4, 4)))}
+	sub := counts(env, *file) + badge(env, *file)
+	if strings.TrimSpace(sub) != "" {
+		head = append(head, "  "+strings.TrimSpace(sub))
+	}
+	head = append(head, "")
+	var lines []string
+	switch {
+	case file.Err != "":
+		lines = []string{"  " + env.Theme.Render(theme.Error, kit.Clean(file.Err))}
+	case !file.Loaded:
+		lines = []string{"  " + kit.Dim(env, "Loading"+env.Glyphs.Ellipsis)}
+	case file.Binary:
+		lines = []string{"  " + kit.Dim(env, "Binary file: no text diff")}
+	case strings.TrimSpace(file.Diff) == "":
+		lines = []string{"  " + kit.Dim(env, "No textual changes")}
+	default:
+		lines = Render(env, file.Diff, w-2)
+		if file.Truncated {
+			lines = append(lines, "  "+kit.Dim(env, "… diff truncated by sxhd"))
+		}
+	}
+	room := h - f.Height(len(head))
+	d.room, d.n = room, len(lines)
+	d.scroll = min(d.scroll, max(len(lines)-room, 0))
+	end := min(d.scroll+room, len(lines))
+	body := append(head, lines[d.scroll:end]...)
+	if end < len(lines) && room > 2 {
+		body[len(body)-1] = kit.More(env, false, len(lines)-end+1, 2)
+	}
+	return body
+}
+
+// Render draws a unified diff with line numbers: removed lines carry the
+// old number, added and context lines the new one. File headers are
+// dropped; hunk headers become a dim separator.
+func Render(env dialogs.Env, diff string, w int) []string {
+	th := env.Theme
+	type row struct {
+		n    int
+		kind byte
+		text string
+	}
+	var rows []row
+	oldN, newN, maxN := 0, 0, 0
+	for _, l := range strings.Split(strings.TrimRight(diff, "\n"), "\n") {
+		switch {
+		case strings.HasPrefix(l, "@@"):
+			o, n := hunkStarts(l)
+			oldN, newN = o, n
+			rows = append(rows, row{kind: '@', text: l})
+		case strings.HasPrefix(l, "diff --git"), strings.HasPrefix(l, "index "), strings.HasPrefix(l, "--- "),
+			strings.HasPrefix(l, "+++ "), strings.HasPrefix(l, "new file mode"), strings.HasPrefix(l, "deleted file mode"),
+			strings.HasPrefix(l, "similarity index"), strings.HasPrefix(l, "old mode"), strings.HasPrefix(l, "new mode"):
+		case strings.HasPrefix(l, "+"):
+			rows = append(rows, row{newN, '+', l[1:]})
+			newN++
+		case strings.HasPrefix(l, "-"):
+			rows = append(rows, row{oldN, '-', l[1:]})
+			oldN++
+		case strings.HasPrefix(l, `\`):
+			rows = append(rows, row{kind: '\\', text: l})
+		default:
+			t := l
+			if strings.HasPrefix(t, " ") {
+				t = t[1:]
+			}
+			rows = append(rows, row{newN, ' ', t})
+			oldN++
+			newN++
+		}
+		maxN = max(maxN, oldN, newN)
+	}
+	digits := len(strconv.Itoa(max(maxN, 1)))
+	var out []string
+	for _, r := range rows {
+		switch r.kind {
+		case '@':
+			out = append(out, "  "+th.Render(theme.Subtle, term.Truncate(kit.Clean(r.text), max(w-2, 4))))
+			continue
+		case '\\':
+			out = append(out, "  "+th.Render(theme.Subtle, kit.Clean(r.text)))
+			continue
+		}
+		num := fmt.Sprintf("%*d", digits, r.n)
+		text := term.Sanitize(strings.ReplaceAll(r.text, "\t", "    "), term.Inline)
+		lead := num + " " + string(r.kind) + " "
+		line := term.Truncate(lead+text, max(w-2, 4))
+		switch r.kind {
+		case '+':
+			line = th.Render(theme.DiffAddedBg, line+strings.Repeat(" ", max(w-2-term.Width(line), 0)))
+		case '-':
+			line = th.Render(theme.DiffRemovedBg, line+strings.Repeat(" ", max(w-2-term.Width(line), 0)))
+		default:
+			line = th.Render(theme.DiffContext, line)
+		}
+		out = append(out, "  "+line)
+	}
+	return out
+}
+
+// hunkStarts parses "@@ -a,b +c,d @@".
+func hunkStarts(h string) (int, int) {
+	var o, n int
+	f := strings.Fields(h)
+	for _, p := range f {
+		switch {
+		case strings.HasPrefix(p, "-") && o == 0:
+			o, _ = strconv.Atoi(strings.SplitN(p[1:], ",", 2)[0])
+		case strings.HasPrefix(p, "+") && n == 0:
+			n, _ = strconv.Atoi(strings.SplitN(p[1:], ",", 2)[0])
+		}
+	}
+	return o, n
+}
+
+// truncLeft keeps the end of a path: "…/pkg/file.go".
+func truncLeft(s string, w int) string {
+	if term.Width(s) <= w || w < 2 {
+		return s
+	}
+	r := []rune(s)
+	for i := range r {
+		if t := "…" + string(r[i:]); term.Width(t) <= w {
+			return t
+		}
+	}
+	return "…"
+}
+
+// Count counts the added and removed lines of a unified diff.
+func Count(diff string) (added, removed int) {
+	for _, l := range strings.Split(diff, "\n") {
+		switch {
+		case strings.HasPrefix(l, "+++"), strings.HasPrefix(l, "---"):
+		case strings.HasPrefix(l, "+"):
+			added++
+		case strings.HasPrefix(l, "-"):
+			removed++
+		}
+	}
+	return
+}

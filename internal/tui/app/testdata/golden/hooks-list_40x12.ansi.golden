@@ -1,0 +1,12 @@
+[38;5;244m────────────────────────────────────────[m
+  [38;5;179mHooks[m
+  [38;5;246m3 hooks on 2 events[m
+
+  [38;5;231mPreToolUse[m
+    [User] ~/.config/sx…  [38;5;246mexecute_shell…[m
+  [38;5;153m❯[m [38;5;153m[Project] ./scripts…[m  [38;5;246m(all) · comma…[m
+
+  [38;5;231mUserPromptSubmit[m
+    [Plugin] echo promp…  [38;5;246m(all) · comma…[m
+
+  [38;5;246mEnter details · Esc close[m

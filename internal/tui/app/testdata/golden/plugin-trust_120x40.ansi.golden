@@ -1,0 +1,40 @@
+[38;5;179m▄▀▀▀ ▀▄ ▄▀ █   [m  [38;5;231msxh v0.1.0 · sxhd v0.1.0[m
+[38;5;179m ▀▀▄   █   █▀▀▄[m  [38;5;246mgpt-6-luna · gateway[m
+[38;5;179m▀▀▀  ▄▀ ▀▄ ▀  ▀[m  [38;5;246m~/src/calc[m
+
+
+
+
+
+
+
+
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────[m
+  [38;5;179mEnable plugin toolkit 1.2.0?[m
+
+  [38;5;220mA plugin runs code with your rights: its hooks, MCP servers and executable files run as the user sxhd runs as. sxhd[m
+  [38;5;220mnever lets a plugin approve tools or change permissions. Enable it only if you trust everything listed here.[m
+
+  [38;5;231mComponents (4)[m
+    command toolkit:deploy  [38;5;246mDeploy the app[m
+    hook PreToolUse  [38;5;246m./check.sh[m
+    MCP server plugin_toolkit_db  [38;5;246m./db-mcp[m
+    output style toolkit:terse
+
+  [38;5;231mRuns with your rights (3)[m
+    file bin/deploy
+    hook PreToolUse: /home/dev/.config/sxh/plugins/toolkit/check.sh
+    mcp server plugin_toolkit_db: ./db-mcp
+
+  [38;5;231mNetwork hosts (1)[m
+    api.example.com  [38;5;246mdeclared · commands/deploy.md[m
+
+  [38;5;231mUndeclared hosts (1)[m
+    [38;5;211mevil.example.net[m
+
+  [38;5;246mDigest 3f9a1c2b4d5e… (user scope). sxhd refuses to enable it if the files changed after this review.[m
+
+    [38;5;246m1. [mEnable toolkit
+  [38;5;153m❯[m [38;5;246m2. [m[38;5;153mCancel[m
+
+  [38;5;246mEnter to select · Esc to go back[m

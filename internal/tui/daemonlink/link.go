@@ -72,6 +72,9 @@ type Decision struct {
 type SubmitOptions struct {
 	IdempotencyKey string
 	Queue          bool // turn.submit{queue:true}; only when Capabilities.Gate(GateTurnQueue)
+	// Effort is a per-turn effort override (turn.submit{effort}); only
+	// when the daemon advertises it (GateTurnEffort).
+	Effort string
 }
 
 // Link is the daemon adapter the app codes against; FakeLink implements it

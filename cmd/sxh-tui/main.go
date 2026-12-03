@@ -56,9 +56,20 @@ func (o *optValue) Set(s string) error {
 	return nil
 }
 
+// listValue is a repeatable string flag (--add-dir a --add-dir b).
+type listValue []string
+
+func (l *listValue) String() string     { return strings.Join(*l, ",") }
+func (l *listValue) Set(s string) error { *l = append(*l, s); return nil }
+
 type options struct {
 	cont         bool
 	resume       optValue
+	worktree     optValue // -w [name]: a new session in a new git worktree
+	effort       string
+	addDirs      listValue
+	forkSession  bool
+	role         string
 	name         string
 	workspace    string
 	model        string
@@ -95,13 +106,19 @@ func parseFlags(args []string, stderr io.Writer) (*options, error) {
 	both(&o.cont, "c", "continue", "continue the most recent session in this workspace")
 	fs.Var(&o.resume, "r", "resume a session by id (no id: pick one)")
 	fs.Var(&o.resume, "resume", "resume a session by id (no id: pick one)")
+	fs.BoolVar(&o.forkSession, "fork-session", false, "with -c/-r: open a fork of the session (new id, copied history)")
 	str(&o.name, "n", "name", "name for a new session")
 	str(&o.workspace, "", "workspace", "workspace directory (default: current directory)")
 	str(&o.model, "", "model", "model for the session (needs sxhd support)")
+	str(&o.effort, "", "effort", "reasoning effort for the session: low|medium|high|xhigh|max (needs sxhd support)")
+	fs.Var(&o.addDirs, "add-dir", "extra working directory for the session (repeatable; needs sxhd workspace_roots)")
+	fs.Var(&o.worktree, "w", "start a new session in a new git worktree of this repository (optional worktree name)")
+	fs.Var(&o.worktree, "worktree", "start a new session in a new git worktree of this repository (optional worktree name)")
 	str(&o.permMode, "", "permission-mode", "permission mode: default|acceptEdits|plan|dontAsk|bypassPermissions (needs sxhd support)")
 	fs.BoolVar(&o.skipPerms, "dangerously-skip-permissions", false, "start in bypassPermissions mode (sxhd must allow it)")
 	fs.BoolVar(&o.allowSkip, "allow-dangerously-skip-permissions", false, "accepted for Claude Code compatibility: bypassPermissions is always in the shift+tab cycle (sxhd must allow it)")
 	str(&o.socket, "", "socket", "sxhd socket path")
+	fs.StringVar(&o.role, "role", "approver", "attach as observer (read only), controller (prompts, no approvals) or approver")
 	str(&o.config, "", "config", "sxhd configuration file (also SXH_CONFIG)")
 	fs.BoolVar(&o.noAutostart, "no-autostart", false, "do not start sxhd when it is not running")
 	fs.BoolVar(&o.reduced, "reduced-motion", false, "reduce animation")
@@ -121,8 +138,25 @@ func parseFlags(args []string, stderr io.Writer) (*options, error) {
 		return nil, err
 	}
 	o.args = fs.Args()
-	if o.resume.set && o.resume.val == "" && len(o.args) > 0 && !o.print {
-		o.resume.val, o.args = o.args[0], o.args[1:]
+	// `-r <id>` and `-w <name>` take the next argument as their value.
+	for _, v := range []*optValue{&o.resume, &o.worktree} {
+		if !v.set || v.val != "" || len(o.args) == 0 || o.print || strings.HasPrefix(o.args[0], "-") {
+			continue
+		}
+		v.val, o.args = o.args[0], o.args[1:]
+		// `-r <id> --role observer`: flags after the id still count.
+		if err := fs.Parse(o.args); err != nil {
+			return nil, err
+		}
+		o.args = fs.Args()
+	}
+	switch o.role {
+	case "observer", "controller", "approver":
+	default:
+		return nil, fmt.Errorf("unknown --role %q (observer, controller or approver)", o.role)
+	}
+	if o.print && o.role == "observer" {
+		return nil, fmt.Errorf("--role observer cannot send a prompt (-p)")
 	}
 	return o, nil
 }
@@ -201,13 +235,24 @@ func run(args []string) int {
 	}
 
 	// `sxh-tui agents` opens the agent hub first (HUB-01); the latest
-	// session of the workspace (or a new one) sits behind it.
+	// session of the workspace (or a new one) sits behind it. With -w the
+	// session behind the hub is a new worktree session instead.
 	hubStart := len(o.args) > 0 && o.args[0] == "agents"
 	if hubStart {
 		o.args = o.args[1:]
 	}
-	sel := selection{cont: o.cont || hubStart, resume: o.resume.set, id: o.resume.val, name: o.name, workspace: workspace}
+	sel := selection{cont: o.cont || (hubStart && !o.worktree.set), resume: o.resume.set, id: o.resume.val, name: o.name, workspace: workspace,
+		fork: o.forkSession, worktree: o.worktree.set, worktreeName: o.worktree.val, gate: caps.Gate}
 	interactive := !tcaps.Linear && stdoutTTY
+	if interactive && isatty.IsTerminal(os.Stdin.Fd()) {
+		sel.picker = func(query string) (string, error) {
+			th, _ := theme.Resolve(firstNonEmpty(o.theme, tc.Theme, "dark"), filepath.Join(cfgDir, "themes"), tcaps.NoColor)
+			keys, _ := keymap.LoadFile(filepath.Join(cfgDir, "keybindings.json"))
+			return app.PickSession(ctx, app.PickOptions{
+				Link: link, Workspace: workspace, Query: query, Term: tcaps, Theme: th, Keys: keys,
+			}, tea.WithContext(ctx))
+		}
+	}
 	if !sel.cont && !sel.resume {
 		if ok, code := workspaceTrust(ctx, link, caps, workspace, tcaps, interactive, false, os.Stderr); !ok {
 			return code
@@ -228,6 +273,9 @@ func run(args []string) int {
 		}
 		sid, code, err = selectSession(ctx, link, sel, os.Stdin, os.Stderr)
 	}
+	if errors.Is(err, errCancelled) {
+		return exitOK
+	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "sxh-tui:", err)
 		return code
@@ -237,10 +285,10 @@ func run(args []string) int {
 	}
 
 	if tcaps.Linear {
-		return runLinear(ctx, link, sid, tcaps, os.Stdin, os.Stdout)
+		return runLinear(ctx, link, sid, daemonlink.Role(o.role), tcaps, os.Stdin, os.Stdout)
 	}
 
-	snap, err := link.Attach(ctx, sid, daemonlink.RoleApprover)
+	snap, err := link.Attach(ctx, sid, daemonlink.Role(o.role))
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "sxh-tui: attach:", err)
 		return exitError
@@ -308,12 +356,12 @@ func run(args []string) int {
 	}()
 
 	info, err := app.Run(runCtx, app.Options{
-		Link: link, Caps: caps, Role: daemonlink.RoleApprover, Snapshot: snap,
+		Link: link, Caps: caps, Role: daemonlink.Role(o.role), Snapshot: snap,
 		Term: tcaps, Theme: th, Keys: keys, Motion: motion,
 		Header: header, HistoryPath: filepath.Join(stateHome(), "sxh", "history.jsonl"),
 		Workspace: workspace, Version: version.String(), Socket: socket,
 		PlainVerbs: tc.SpinnerVerbs == "plain", Clock24: tc.Clock == "24h",
-		Title: tc.Title == nil || *tc.Title, Inbox: inbox, Hub: hubStart,
+		Title: tc.Title == nil || *tc.Title, ConfigDir: cfgDir, Inbox: inbox, Hub: hubStart,
 		TurnNotify: ts.notify, Progress: ts.progress, CopyOnSelect: ts.copyOnSelect, NoSyntax: ts.noSyntax,
 		FocusView: ts.focusView, SaveFocus: saveFocusView(filepath.Join(cfgDir, "tui.json")),
 		ReloadTheme: loadTheme, Warnings: warnings,
@@ -334,6 +382,15 @@ func run(args []string) int {
 		return exitHangup
 	}
 	return exitOK
+}
+
+func firstNonEmpty(vs ...string) string {
+	for _, v := range vs {
+		if v != "" {
+			return v
+		}
+	}
+	return ""
 }
 
 // printExitLine prints the resume hint (design §1.3).

@@ -1,0 +1,20 @@
+▄▀▀▀ ▀▄ ▄▀ █     sxh v0.1.0 · sxhd v0.1.0
+ ▀▀▄   █   █▀▀▄  gpt-6-luna · gateway
+▀▀▀  ▄▀ ▀▄ ▀  ▀  ~/src/calc
+
+
+
+
+
+────────────────────────────────────────────────────────────
+  Rewind
+  Restore the code and/or conversation to the point before…
+
+    write a calculator
+    2 files changed
+    run the tests
+    No code changes · 1 side effect(s) can't be undone
+  ❯ fix the parser
+    parse.go changed
+
+  Enter to choose · Esc to cancel

@@ -111,6 +111,9 @@ func (m *Model) activeToken() token {
 		if start == 0 || strings.ContainsAny(q, "/.") {
 			return token{} // a path, not a command
 		}
+		if m.buf[0] == '/' {
+			return token{} // an argument of a slash command ("/add-dir /tmp")
+		}
 		return token{kind: menuSlashMid, start: start, end: m.cur, query: strings.ToLower(q)}
 	case ':':
 		if len([]rune(q)) < 2 || !isShortcodeQuery(q) {

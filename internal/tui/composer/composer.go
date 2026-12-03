@@ -17,7 +17,8 @@
 // Handled=false for composer:externalEditor).
 //
 // Extension seams: AddInterceptor lets a feature see keys first;
-// AddMenuSource adds slash-menu items; the exported editing primitives
+// AddMenuSource adds slash-menu items; AddMarker styles ranges of the
+// draft (a keyword highlight); the exported editing primitives
 // (InsertText, Cursor, SetCursor, KillRing) let a feature edit the draft.
 package composer
 
@@ -80,6 +81,11 @@ type Options struct {
 	Workspace  string            // history is browsed for this workspace first
 	SessionID  string            // recorded with each history entry
 	Commands   func() []MenuItem // slash menu source (the app's command registry)
+	// IsCommand reports whether name (no slash) is a command or alias the
+	// app runs, hidden ones included. Enter on such a name typed in full
+	// runs it as typed even when the menu, which does not list hidden
+	// commands, highlights another match ("/back" vs "/feedback").
+	IsCommand func(name string) bool
 	// SessionPrompts returns the attached session's prompts (its
 	// user_message items, typed by any client), merged into history.
 	SessionPrompts func() []HistoryEntry
@@ -165,6 +171,7 @@ type Model struct {
 	scroll       int
 	lastAvail    int // text width of the last View (for visual Up/Down)
 	interceptors []Interceptor
+	markers      []Marker
 }
 
 // New builds a composer and restores the session's draft and stash.
@@ -238,6 +245,20 @@ func (m *Model) Disabled() string { return m.disabled }
 
 // AddInterceptor registers a key interceptor.
 func (m *Model) AddInterceptor(fn Interceptor) { m.interceptors = append(m.interceptors, fn) }
+
+// Mark styles the draft's runes [Start, End) with Tok in the view.
+type Mark struct {
+	Start, End int
+	Tok        theme.Token
+}
+
+// Marker returns the marks for a draft (for example a keyword the app
+// treats specially). It must be cheap and pure: it runs on every View.
+type Marker func(buf []rune) []Mark
+
+// AddMarker registers a Marker. The composer's own marks (paste
+// placeholders, the search match, the vim selection) are drawn over it.
+func (m *Model) AddMarker(fn Marker) { m.markers = append(m.markers, fn) }
 
 // History exposes the prompt history file.
 func (m *Model) History() *History { return m.history }
@@ -848,6 +869,23 @@ func isWordText(s string) bool {
 
 // ---- submit ----
 
+// typedHiddenCommand reports that the command token is exactly the name
+// of a command the menu does not list (IsCommand).
+func (m *Model) typedHiddenCommand() bool {
+	q, ok := m.menuQuery()
+	if !ok || q == "" || m.opts.IsCommand == nil || !m.opts.IsCommand(q) {
+		return false
+	}
+	for _, it := range m.MenuItems() {
+		for _, n := range append([]string{it.Name}, it.Aliases...) {
+			if strings.EqualFold(n, q) {
+				return false // listed: the menu's own exact match applies
+			}
+		}
+	}
+	return true
+}
+
 func (m *Model) submit(queue bool) Result {
 	// "\" then Enter inserts a newline (design §5.2).
 	if m.cur > 0 && m.buf[m.cur-1] == '\\' && lineEnd(m.buf, m.cur) == m.cur {
@@ -856,7 +894,7 @@ func (m *Model) submit(queue bool) Result {
 		m.changed()
 		return Result{Handled: true}
 	}
-	if m.MenuOpen() {
+	if m.MenuOpen() && !m.typedHiddenCommand() {
 		if it, ok := m.selectedItem(); ok {
 			if it.Unavailable != "" {
 				// The command cannot run, so its text has no further use:

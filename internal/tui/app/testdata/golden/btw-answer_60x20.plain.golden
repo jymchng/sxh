@@ -1,0 +1,20 @@
+▄▀▀▀ ▀▄ ▄▀ █     sxh v0.1.0 · sxhd v0.1.0
+ ▀▀▄   █   █▀▀▄  gpt-6-luna · gateway
+▀▀▀  ▄▀ ▀▄ ▀  ▀  ~/src/calc
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────
+  /btw what does Add do?
+
+  Add returns a+b; it lives in calc.go.
+
+  c to copy · f to fork · Esc to close
+───────────────────────────────────────────────── calc-mod ─
+❯
+────────────────────────────────────────────────────────────
+  ? for shortcuts                               gpt-6-luna
