@@ -1,4 +1,4 @@
-# sxh (Go) backend audit for `sxh-tui`: capability inventory and gap analysis
+# sxh (Go) backend audit for `sxh`: capability inventory and gap analysis
 
 Workstream 2. Audited 2026-12-02 at commit `edca6af` of `github.com/sxh-io/sxh`, about 14.6k LOC of non-test Go.
 
@@ -36,7 +36,7 @@ Evidence notation is `path:line`. All paths are relative to `/root/golang_projec
   2. **Pause, then resume, then `turn.submit` fails** with "version conflict" and leaves a PENDING turn behind (`actors.go:151-152`, `internal/storage/sqlite/sessions.go:86-97`).
   3. **A session is permanently wedged** after a hard crash mid-turn, or after a restart while a turn waits for approval. `turn.submit` returns "already has an active turn" and `turn.cancel` is a no-op (`internal/application/daemon.go:279-292`, `actors.go:140-143`).
   4. A rejected concurrent `turn.submit` leaves an **orphan PENDING turn plus a `user_message` item wedged between a `tool_call` and its `tool_result`** (`sessions.go:281-306`).
-  5. A leftover **`println("AUTHZ-DEBUG ...")` on every mutating RPC** writes to the daemon's stderr (`internal/server/routes.go:100,104`). It will corrupt a TUI's screen if `sxhd` shares the terminal.
+  5. A leftover **`println("AUTHZ-DEBUG ...")` on every mutating RPC** writes to the daemon's stderr (`internal/server/routes.go:100,104`). It will corrupt a TUI's screen if `sxh-daemon` shares the terminal.
   6. **The daemon's fake provider has no script.** Every turn fails with "script exhausted", and nothing short of in-process Go code can script it (`daemon.go:204`).
   7. `execute_shell` runs with an **empty environment** (no HOME; PATH falls back to the shell's built-in default), because of `internal/execution/process.go:60` combined with `internal/tools/builtin/shell.go:41`.
   8. **Zombie connections on long replays.** Subscribing over Unix to a long history overflows the server queue. The server "closes" the connection logically but leaves the socket open, so every later RPC on it hangs. Separately, the SDK silently drops replayed events when its buffer is small: 16 of 100 delivered with the default (B14, B14b).
@@ -98,7 +98,7 @@ All handlers live in `internal/server/routes.go` (`buildRoutes`, lines 137-629).
 | `runtime.auth` | `{token}` | map `{role}` | none | Upgrades the connection's transport role. |
 | `runtime.health` | `{}` | map `{status, version, uptime_ms, database(bool)}` | none | `daemon.go:334-346` |
 | `runtime.status` | `{}` | map `{health, sessions_by_status, active_turns, workers_total, workers_active, outbox, bus_subscribers, ephemeral_dropped, providers[], tools[], actors_running, permission_policy{default_effect, rules(count)}}` | none | `daemon.go:349-385`. **Does not match** `dto.RuntimeStatus` (that DTO is unused) or `docs/protocol.md`. |
-| `runtime.shutdown` | `{}` | map `{shutting_down:true}` | admin transport | Only sets a flag (`routes.go:611`). Every later RPC returns -32005, but **the `sxhd` process keeps running**: `cmd/sxhd/main.go:97` waits only on signals. |
+| `runtime.shutdown` | `{}` | map `{shutting_down:true}` | admin transport | Only sets a flag (`routes.go:611`). Every later RPC returns -32005, but **the `sxh-daemon` process keeps running**: `cmd/sxh-daemon/main.go:97` waits only on signals. |
 | `runtime.capabilities` | `{}` | map `{protocol_version:"1.0", version, methods[], transports[], roles[], features[...]}` | none | The features list is hard-coded (`routes.go:621-624`). |
 | `session.create` | `{name*, workspace_path*, idempotency_key?}` | `Session` | none | **Creates the workspace dir if it is missing** (`internal/workspace/workspace.go:50-56`). There is no `config` param. |
 | `session.list` | `{status?, limit?}` | `{sessions:[Session]}` | none | |
@@ -208,8 +208,8 @@ Each item below was reproduced against a scratch copy, unless marked "code".
 | B3 | After a hard crash mid-turn, the turn becomes INTERRUPTED but the session stays ACTIVE with `current_turn_id` still set. The next submit returns "already has an active turn", and cancel is a no-op. | `daemon.go:279-292` does not clear the session. `turn.Terminal()` excludes Interrupted (`internal/domain/turn/turn.go:30-32`). `actors.go:140-143`. | The session is dead forever. |
 | B4 | After a restart while WAITING_FOR_APPROVAL, approving does nothing (no waiter), cancel does nothing, and every new submit is rejected. | `daemon.go:280-281`, `service.go:234-246` (no waiter is ever re-created) | The session is dead forever. |
 | B5 | A concurrent `turn.submit` is rejected, but the turn row (PENDING forever) and the `user_message` item have already been committed. The item lands between `tool_call` and `tool_result`. | `sessions.go:281-301`: the insert happens before the actor's active-turn check. | History corruption. Anthropic rejects a `tool_use` that is not followed immediately by its `tool_result`. |
-| B6 | `println("AUTHZ-DEBUG ...")` fires on every mutating RPC, on stderr. | `routes.go:100,104` | Corrupts the terminal if the TUI spawns `sxhd` attached to it. |
-| B7 | The daemon's fake provider is unscripted, so every turn fails with `fake: script exhausted`. | `daemon.go:204` | Deterministic TUI E2E against a real `sxhd` is impossible. |
+| B6 | `println("AUTHZ-DEBUG ...")` fires on every mutating RPC, on stderr. | `routes.go:100,104` | Corrupts the terminal if the TUI spawns `sxh-daemon` attached to it. |
+| B7 | The daemon's fake provider is unscripted, so every turn fails with `fake: script exhausted`. | `daemon.go:204` | Deterministic TUI E2E against a real `sxh-daemon` is impossible. |
 | B8 | `execute_shell` env is empty: `HOME=` and `PATH` is the `/bin/sh` default. | `shell.go:41` passes a non-nil empty slice, so `process.go:60` replaces the environment. The docs claim it appends. | Commands that need HOME or PATH tweaks behave oddly. |
 | B9 | An approval for `execute_shell` has `resource:""` and no command or input. | `executor.go:72-76` only extracts `path` | The TUI cannot render "Run `rm -rf x`?". |
 | B10 | `events.replay` returns `cursor == after` when `limit` cuts the page short. | `subscribe.go:49-53` | HTTP or poll clients loop forever. The SDK poll mode is affected. |
@@ -220,7 +220,7 @@ Each item below was reproduced against a scratch copy, unless marked "code".
 | B14b | **The SDK drops replayed durable events (verified).** `EventStream.C` has capacity `max(buffer,16)`, and `enqueue` drops silently when the channel is full (`client.go:421-431`). With `buffer=0`, a consumer draining in a tight loop received **16 of 100** replayed events, and **68 of 300** with gaps. | `pkg/client/client.go:390,421-431` | Missing transcript entries with no error. Use a large buffer and check sequences until D24 lands. |
 | B15 | (code) `workers.Submit` blocks on a semaphore of size `workers.embedded`=4 using the daemon context (`manager.go:108-112`, called with `s.execCtx` at `sessions.go:372`). A fifth concurrent turn blocks the `turn.submit` RPC, and with it that Unix connection's whole serial request loop. | | Subagents and multi-session use will deadlock or stall. |
 | B16 | (code) The permission request insert does not wake the dispatcher (`service.go:90-100` uses `repos.Events.AppendTx` directly). It relies on the 50ms poll. | | Up to 50ms of extra approval latency. Minor. |
-| B17 | (code) `runtime.shutdown` does not exit the process (see the method table). `sxhd` has **no single-instance lock**, and `UnixTransport.Start` unconditionally unlinks an existing socket (`unix.go:40`). | | A TUI daemon autostart race can orphan a running daemon. |
+| B17 | (code) `runtime.shutdown` does not exit the process (see the method table). `sxh-daemon` has **no single-instance lock**, and `UnixTransport.Start` unconditionally unlinks an existing socket (`unix.go:40`). | | A TUI daemon autostart race can orphan a running daemon. |
 | B18 | (code) Permission rules are first-match-wins and the default config ships `execute_shell→ask` first. Rules appended after it can never override it (observed in a probe). | `internal/permissions/engine.go:93-100` | Grant and rule design must define precedence. |
 
 ---
@@ -371,7 +371,7 @@ Scripting is Go-API only (`internal/providers/fake/fake.go`). Each `CreateRespon
   - no input-matched responses;
   - no file or config loading.
 
-How tests script it today: they start the daemon in-process (`application.New` plus `server.New` plus `server.NewUnixTransport`; see `tests/e2e/e2e_test.go:37-70`), then call `app.Providers().Get("fake")`, type-assert `*fake.Fake`, and call `SetSteps`. A TUI's Go integration tests can reuse this pattern in the same module. A tmux or out-of-process `sxhd` test cannot.
+How tests script it today: they start the daemon in-process (`application.New` plus `server.New` plus `server.NewUnixTransport`; see `tests/e2e/e2e_test.go:37-70`), then call `app.Providers().Get("fake")`, type-assert `*fake.Fake`, and call `SetSteps`. A TUI's Go integration tests can reuse this pattern in the same module. A tmux or out-of-process `sxh-daemon` test cannot.
 
 ### 3.6 Cancellation
 
@@ -410,27 +410,27 @@ How tests script it today: they start the daemon in-process (`application.New` p
   - When `readLoop` fails, `closed` is set and pending calls are released (`client.go:234-243`), but **event streams are not closed**. `Next` blocks until its context ends.
   - There is no state or disconnect callback.
 - **HTTP poll mode:** a 150ms ticker on `events.replay`, keyed under subscription id 0, so only one poll subscription is possible. It is affected by the cursor bug B10, although it also advances by the envelope sequence (`client.go:521-528`).
-- **Public-API hygiene:** `pkg/client` imports `internal/events` and `internal/protocol/jsonrpc` (`client.go:22-23`). That compiles only for packages inside `github.com/sxh-io/sxh`. It is fine for `cmd/sxh-tui` in this module, but it is not a real public SDK. There are **no typed DTOs or event payload structs**.
+- **Public-API hygiene:** `pkg/client` imports `internal/events` and `internal/protocol/jsonrpc` (`client.go:22-23`). That compiles only for packages inside `github.com/sxh-io/sxh`. It is fine for `cmd/sxh` in this module, but it is not a real public SDK. There are **no typed DTOs or event payload structs**.
 
 ---
 
 ## 5. CLI, configuration and discovery
 
-- **`cmd/sxh/main.go` commands:**
-  - `daemon start` runs `sxhd` from beside the binary or from PATH as a child process, without setsid. Its stdout and stderr are inherited and it polls health for 10s.
+- **`cmd/sxh/tui.go` commands:**
+  - `daemon start` runs `sxh-daemon` from beside the binary or from PATH as a child process, without setsid. Its stdout and stderr are inherited and it polls health for 10s.
   - `daemon stop` sends SIGTERM to the pid in `<data_dir>/sxh.pid`. `daemon status` calls health.
   - `session create|list|get|attach|archive`. `attach` uses the fixed `client_id "cli"` and tails events from the latest sequence.
   - `turn submit|cancel` attaches as controller first.
   - `events replay|subscribe`, `worker list`, `permission list|approve|deny`, `config validate`, `version`.
   - A missing subcommand panics on `args[0]`, as in `sxh session`.
 - **Daemon autostart:** none. The CLI tells the user to run `sxh daemon start`.
-- **`cmd/sxhd/main.go`:**
+- **`cmd/sxh-daemon/main.go`:**
   - Flags: `--config`, `--db`, `--socket`, `--http`, `--log-level`, `--version`.
   - It writes `sxh.pid`, starts the Unix transport and then HTTP (on by default at `127.0.0.1:7600`).
   - SIGINT or SIGTERM triggers a graceful close.
   - There is no single-instance lock (B17), and the default log format is JSON on stderr.
-- **Config precedence:** defaults < JSON file (`--config` for sxhd; the CLI reads **only `SXH_CONFIG`**) < `SXH_*` env < flag overrides (`config.go` `Load`). Unknown JSON fields are rejected. There is **no automatic user config file discovery**: no `~/.config/sxh/...` and no project `.sxh/`.
-- **Socket discovery:** `cfg.Socket.Path`, which defaults to `~/.local/share/sxh/sxh.sock`. It can be overridden with `SXH_SOCKET_PATH`, `socket.path` or `--socket` (sxhd only). It is not derived from `data_dir` (B12).
+- **Config precedence:** defaults < JSON file (`--config` for sxh-daemon; the CLI reads **only `SXH_CONFIG`**) < `SXH_*` env < flag overrides (`config.go` `Load`). Unknown JSON fields are rejected. There is **no automatic user config file discovery**: no `~/.config/sxh/...` and no project `.sxh/`.
+- **Socket discovery:** `cfg.Socket.Path`, which defaults to `~/.local/share/sxh/sxh.sock`. It can be overridden with `SXH_SOCKET_PATH`, `socket.path` or `--socket` (sxh-daemon only). It is not derived from `data_dir` (B12).
 - **Validation** requires the fake provider to remain configured, `api_key_env` for real providers, and a non-empty rule tools list (`config.go:315-404`).
 
 ---
@@ -742,9 +742,9 @@ The following conventions apply to every sketch.
   - Close streams when `readLoop` dies.
   - Typed result and event payload structs live in `pkg/client/types.go`. Stop leaking `internal/*` types publicly: alias them or copy `Envelope` into `pkg`.
 - Daemon autostart, owned by the TUI or CLI:
-  - Dial; on `ECONNREFUSED` or `ENOENT`, spawn `sxhd` with `setsid`, stdout and stderr going to `<data_dir>/sxhd.log`.
+  - Dial; on `ECONNREFUSED` or `ENOENT`, spawn `sxh-daemon` with `setsid`, stdout and stderr going to `<data_dir>/sxh-daemon.log`.
   - Poll `runtime.health`.
-  - In the daemon, add a `flock(<data_dir>/sxhd.lock)` and refuse to unlink a live socket (dial it first) (B17).
+  - In the daemon, add a `flock(<data_dir>/sxh-daemon.lock)` and refuse to unlink a live socket (dial it first) (B17).
   - Make `runtime.shutdown` actually stop the process (cancel the main context).
 
 **D25: Deterministic fake for out-of-process tests.**

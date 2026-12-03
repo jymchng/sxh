@@ -146,7 +146,7 @@ func (c Capabilities) Gate(g Gate) bool {
 func (c Capabilities) HasMethod(m string) bool { return c.Methods[m] }
 
 // Requirement describes what a gate needs, for unavailable reasons:
-// "needs sxhd support (turn_queue)".
+// "needs daemon support (turn_queue)".
 func (g Gate) Requirement() string {
 	if m, ok := gateMethods[g]; ok {
 		return string(g) + " / " + m

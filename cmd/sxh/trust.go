@@ -10,7 +10,7 @@ import (
 	"github.com/sxh-io/sxh/internal/tui/term"
 )
 
-// workspaceTrust asks the user to trust the workspace when sxhd needs a
+// workspaceTrust asks the user to trust the workspace when sxh-daemon needs a
 // decision before a session is created there (LAUNCH-05, LAUNCH-06).
 // force shows the prompt even when the trust record says otherwise
 // (session.create answered -32006). It returns ok=false with the exit
@@ -19,7 +19,7 @@ func workspaceTrust(ctx context.Context, link daemonlink.Link, caps daemonlink.C
 	info, need, err := app.TrustNeeded(ctx, link, caps, path)
 	if err != nil {
 		if !force {
-			fmt.Fprintln(stderr, "sxh-tui: warning: workspace.trust.get:", err)
+			fmt.Fprintln(stderr, "sxh: warning: workspace.trust.get:", err)
 			return true, exitOK
 		}
 		info.Path = path
@@ -31,12 +31,12 @@ func workspaceTrust(ctx context.Context, link daemonlink.Link, caps daemonlink.C
 		info.Path = path
 	}
 	if !interactive {
-		fmt.Fprintf(stderr, "sxh-tui: %s is not trusted yet; run sxh-tui there once to review and trust it\n", term.Sanitize(info.Path, term.Inline))
+		fmt.Fprintf(stderr, "sxh: %s is not trusted yet; run sxh there once to review and trust it\n", term.Sanitize(info.Path, term.Inline))
 		return false, exitError
 	}
 	trusted, err := app.RunTrust(ctx, app.TrustOptions{Link: link, Path: info.Path, Term: tcaps}, info)
 	if err != nil {
-		fmt.Fprintln(stderr, "sxh-tui: trust prompt:", err)
+		fmt.Fprintln(stderr, "sxh: trust prompt:", err)
 		return false, exitError
 	}
 	if !trusted {

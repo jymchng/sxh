@@ -1,6 +1,6 @@
 // Package outputstyle is the /output-style picker (requirement CMD-34):
-// the styles sxhd lists for the session, grouped by source, with the
-// current one marked, the style files sxhd skipped, and a warning when
+// the styles sxh-daemon lists for the session, grouped by source, with the
+// current one marked, the style files sxh-daemon skipped, and a warning when
 // the configured style's file is gone. Choosing returns a Chosen intent;
 // the app sends session.configure {output_style}. The change applies from
 // the next turn. Data: output_style.list (docs/protocol/workspace.md).
@@ -43,7 +43,7 @@ type List struct {
 // Chosen asks the app to set the session's output style.
 type Chosen struct{ Name string }
 
-// Normalize is how sxhd compares style names: case-insensitively, with
+// Normalize is how sxh-daemon compares style names: case-insensitively, with
 // spaces as dashes. An empty name is the default style.
 func Normalize(name string) string {
 	name = strings.ToLower(strings.Join(strings.Fields(name), "-"))
@@ -151,7 +151,7 @@ func (d *Dialog) notes(env dialogs.Env, w int) []string {
 		add(theme.Warning, "The configured style \""+kit.Clean(d.list.Current)+"\" is missing (its file was removed), so no style is applied. Choose another one, or default to clear it.")
 	}
 	if len(d.list.Styles) == 0 {
-		add(theme.Subtle, "sxhd lists no output styles.")
+		add(theme.Subtle, "sxh-daemon lists no output styles.")
 	}
 	return out
 }

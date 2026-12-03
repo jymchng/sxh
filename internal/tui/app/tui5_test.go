@@ -436,7 +436,7 @@ func childApproval(f *fixture) {
 	f.emit(f.ev("subagent.attention", map[string]any{"child_session_id": "ses-c2", "kind": "approval", "state": "requested", "approval_id": "ap-c", "tool": "execute_shell", "summary": "wc -l long.txt"}))
 }
 
-// treeOf answers session.tree like sxhd: rooted at the session asked
+// treeOf answers session.tree like sxh-daemon: rooted at the session asked
 // for (root's own tree for ses-1, a leaf for any other session).
 func treeOf(root map[string]any) func(map[string]any) (any, error) {
 	return func(p map[string]any) (any, error) {
@@ -534,7 +534,7 @@ func TestTUI5TasksLogsGateClosed(t *testing.T) {
 	f.typeText("/tasks")
 	f.key("enter")
 	f.key("enter")
-	f.has("output needs sxhd process logs")
+	f.has("output needs daemon process logs")
 	if len(f.link.CallsTo("process.logs")) != 0 {
 		t.Fatal("process.logs called with the gate closed")
 	}
@@ -606,7 +606,7 @@ func TestTUI5CtrlBPromotesShell(t *testing.T) {
 	h := tui5Fixture(t, "processes")
 	runningShell(h)
 	h.key("ctrl+b")
-	h.has("Backgrounding needs sxhd support (tool_background)")
+	h.has("Backgrounding needs daemon support (tool_background)")
 }
 
 func runningShell(f *fixture) {
@@ -1020,7 +1020,7 @@ func mustMarshal(v any) []byte {
 	return b
 }
 
-// TestTUI5DaemonRestart: after a restart sxhd marks running processes
+// TestTUI5DaemonRestart: after a restart sxh-daemon marks running processes
 // lost, ends monitors with reason lost, dequeues automatic turns and
 // hands the agent held notices with the next user turn (BE-E1).
 func TestTUI5DaemonRestart(t *testing.T) {
@@ -1029,7 +1029,7 @@ func TestTUI5DaemonRestart(t *testing.T) {
 	f.emit(f.ev("process.exited", map[string]any{"process_id": "prc_1", "reason": "lost", "detail": "daemon restart"}),
 		f.ev("monitor.ended", map[string]any{"monitor_id": "mon_1", "reason": "lost", "state": "failed"}),
 		f.ev("process.exited", map[string]any{"process_id": "prc_2", "reason": "lost"}))
-	f.has("Interrupted (sxhd restarted)")
+	f.has("Interrupted (sxh-daemon restarted)")
 	f.lacks("background task")
 	// A queued monitor turn the restart dequeued shows nothing.
 	q := f.ev("turn.cancelled", map[string]any{"turn_id": "turn-q", "error": "dequeued"})
@@ -1039,7 +1039,7 @@ func TestTUI5DaemonRestart(t *testing.T) {
 	f.lacks("[monitor mon_1")
 	// The next user turn carries the held notices as one context item.
 	startTurn(f, "turn-2", "what happened?", 10)
-	held := "[sxh notices held since your last turn]\n[background process prc_1 \"make slow\"] was lost when sxhd restarted.\n\n[monitor mon_1 \"ticker events\"] ended: sxhd restarted."
+	held := "[sxh notices held since your last turn]\n[background process prc_1 \"make slow\"] was lost when sxh-daemon restarted.\n\n[monitor mon_1 \"ticker events\"] ended: sxh-daemon restarted."
 	ctx := f.ev("message.created", map[string]any{"item_id": "it-h", "turn_id": "turn-2", "type": hub.ItemContext})
 	ctx.Item = item("it-h", "turn-2", hub.ItemContext, 11, map[string]any{"text": held, "source": "turn_start_hook"})
 	f.emit(ctx)
@@ -1057,10 +1057,10 @@ func TestTUI5ShutdownStops(t *testing.T) {
 	backgroundShell(f)
 	f.emit(f.ev("process.exited", map[string]any{"process_id": "prc_1", "reason": "killed", "detail": "daemon_shutdown", "signal": "SIGTERM"}),
 		f.ev("monitor.ended", map[string]any{"monitor_id": "mon_1", "reason": "daemon_shutdown", "state": "failed"}))
-	f.has("Stopped (sxhd shut down)")
+	f.has("Stopped (sxh-daemon shut down)")
 	f.typeText("/tasks")
 	f.key("enter")
 	f.has("Earlier in this session (2)")
 	f.key("enter")
-	f.has("stopped · sxhd shut down")
+	f.has("stopped · sxh-daemon shut down")
 }

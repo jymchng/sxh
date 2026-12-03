@@ -5,15 +5,15 @@ nothing running · refreshing every 2s
   at a failure
 
   Running
-  Sessions at work; they keep running in sxhd after you
-  leave
+  Sessions at work; they keep running in sxh-daemon after
+  you leave
 
   Idle
   Finished sessions, ready for the next prompt
 
   Start a task below and it runs in its own session in
-  sxhd. Sessions keep working after you leave; the ones
-  that need you are listed first.
+  sxh-daemon. Sessions keep working after you leave; the
+  ones that need you are listed first.
 ────────────────────────────────────────────────────────────
 ❯ start a task in a new session · @ and ! are not available…
 ────────────────────────────────────────────────────────────

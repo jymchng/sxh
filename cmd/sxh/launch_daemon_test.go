@@ -13,7 +13,7 @@ import (
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
 )
 
-// LAUNCH-11 and LAUNCH-19 against a real in-process sxhd: -w creates a
+// LAUNCH-11 and LAUNCH-19 against a real in-process sxh-daemon: -w creates a
 // session in a linked worktree of the repository, and --add-dir and
 // --effort reach the session.
 func TestLaunchFlagsAgainstDaemon(t *testing.T) {
@@ -55,7 +55,7 @@ func TestLaunchFlagsAgainstDaemon(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !caps.Gate(daemonlink.GateWorktreeSessions) || !caps.Gate(daemonlink.GateRoots) || !caps.Gate(daemonlink.GateEffort) {
-		t.Fatalf("sxhd does not open the launch gates: features %v", caps.FeatureList())
+		t.Fatalf("sxh-daemon does not open the launch gates: features %v", caps.FeatureList())
 	}
 
 	o, err := parseFlags([]string{"-w", "feature-x", "--effort", "high", "--add-dir", shared, "--workspace", repo}, &bytes.Buffer{})

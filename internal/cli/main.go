@@ -1,4 +1,4 @@
-package main
+package cli
 
 import (
 	"context"
@@ -6,7 +6,6 @@ import (
 	"flag"
 	"fmt"
 	"os"
-	"os/exec"
 	"os/signal"
 	"path/filepath"
 	"strconv"
@@ -15,29 +14,59 @@ import (
 
 	"github.com/sxh-io/sxh/internal/config"
 	"github.com/sxh-io/sxh/internal/runtimedir"
+	"github.com/sxh-io/sxh/internal/tui/daemonlink"
 	"github.com/sxh-io/sxh/internal/version"
 	"github.com/sxh-io/sxh/pkg/client"
 )
 
-func main() {
-	if len(os.Args) < 2 {
-		usage()
-		os.Exit(2)
+// Commands are the subcommand names, in usage order. cmd/sxh runs the
+// CLI when its first argument is one of them.
+var Commands = []string{"daemon", "session", "turn", "events", "worker", "permission", "config", "version"}
+
+// IsCommand reports whether name is a subcommand.
+func IsCommand(name string) bool {
+	for _, c := range Commands {
+		if c == name {
+			return true
+		}
+	}
+	return false
+}
+
+// Run executes one subcommand (args[0] is its name) and returns the
+// process exit status. Failures inside a subcommand print "sxh: ..." on
+// standard error and exit with status 1.
+func Run(args []string) int {
+	if len(args) == 0 || !IsCommand(args[0]) {
+		fmt.Fprint(os.Stderr, Usage)
+		return 2
+	}
+	cmd, args := args[0], args[1:]
+	switch cmd {
+	case "version":
+		fmt.Println(version.Full())
+		return 0
+	case "config":
+		configCmd(args)
+		return 0
+	}
+	if len(args) == 0 {
+		args = []string{""} // the subcommand prints its usage
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
 
-	cfg, cfgErr := config.Load(os.Getenv("SXH_CONFIG"), nil)
+	if cmd == "daemon" {
+		daemonCmd(ctx, args)
+		return 0
+	}
+	cfg, cfgErr := config.LoadRuntime("", nil)
 	if cfgErr != nil {
 		fatal("config: %v", cfgErr)
 	}
 	runtimedir.ForClient(cfg) // the default socket is in the runtime directory
 
-	cmd := os.Args[1]
-	args := os.Args[2:]
 	switch cmd {
-	case "daemon":
-		daemonCmd(ctx, cfg, args)
 	case "session":
 		sessionCmd(ctx, cfg, args)
 	case "turn":
@@ -48,14 +77,8 @@ func main() {
 		workerCmd(ctx, cfg, args)
 	case "permission":
 		permissionCmd(ctx, cfg, args)
-	case "config":
-		configCmd(args)
-	case "version":
-		fmt.Println(version.Full())
-	default:
-		usage()
-		os.Exit(2)
 	}
+	return 0
 }
 
 // dial connects to the daemon over the Unix socket.
@@ -69,46 +92,74 @@ func dial(ctx context.Context, cfg *config.Config) *client.Client {
 	return c
 }
 
-func daemonCmd(ctx context.Context, cfg *config.Config, args []string) {
-	sub := ""
-	if len(args) > 0 {
-		sub = args[0]
+// startFlags are the `sxh daemon start` flags. They mirror sxh-daemon's.
+type startFlags struct {
+	config, socket, db, http, logLevel string
+}
+
+func parseStartFlags(args []string) startFlags {
+	var f startFlags
+	fs := flag.NewFlagSet("daemon start", flag.ExitOnError)
+	fs.StringVar(&f.config, "config", "", "configuration file (default: $SXH_CONFIG, then "+config.DefaultPath()+")")
+	fs.StringVar(&f.socket, "socket", "", "override unix socket path")
+	fs.StringVar(&f.db, "db", "", "override database path")
+	fs.StringVar(&f.http, "http", "", "override HTTP listen address")
+	fs.StringVar(&f.logLevel, "log-level", "", "override log level")
+	_ = fs.Parse(args)
+	return f
+}
+
+// startPlan resolves what `sxh daemon start` runs: the configuration
+// file (flag, SXH_CONFIG, default file), the socket the daemon will
+// listen on, and the sxh-daemon arguments. The resolved file and socket
+// are always passed explicitly, so the daemon and this CLI agree on them.
+func startPlan(f startFlags) (opts daemonlink.AutostartOptions, err error) {
+	path := config.ResolvePath(f.config)
+	cfg, err := config.LoadRuntime(path, func(c *config.Config) {
+		if f.socket != "" {
+			c.Socket.Path = f.socket
+		}
+	})
+	if err != nil {
+		return opts, err
 	}
-	switch sub {
-	case "start":
-		exe, err := os.Executable()
+	runtimedir.ForClient(cfg) // the default socket is in the runtime directory
+	var extra []string
+	for _, kv := range [][2]string{{"-db", f.db}, {"-http", f.http}, {"-log-level", f.logLevel}} {
+		if kv[1] != "" {
+			extra = append(extra, kv[0], kv[1])
+		}
+	}
+	return daemonlink.AutostartOptions{
+		Socket: cfg.Socket.Path, DataDir: cfg.DataDir, ConfigPath: path,
+		ClientID: "cli", ExtraArgs: extra, Wait: 10 * time.Second,
+	}, nil
+}
+
+func daemonCmd(ctx context.Context, args []string) {
+	sub := args[0]
+	if sub == "start" {
+		opts, err := startPlan(parseStartFlags(args[1:]))
 		if err != nil {
+			fatal("config: %v", err)
+		}
+		started := false
+		opts.Progress = func(string) { started = true }
+		if err := daemonlink.EnsureDaemon(ctx, opts); err != nil {
 			fatal("%v", err)
 		}
-		daemonBin := filepath.Join(filepath.Dir(exe), "sxhd")
-		if _, err := os.Stat(daemonBin); err != nil {
-			daemonBin, err = exec.LookPath("sxhd")
-			if err != nil {
-				fatal("sxhd not found next to sxh or in PATH")
-			}
+		if started {
+			fmt.Println("sxh daemon started, socket:", opts.Socket)
+		} else {
+			fmt.Println("sxh daemon is already running, socket:", opts.Socket)
 		}
-		proc := exec.Command(daemonBin, args[1:]...)
-		proc.Stdout = os.Stdout
-		proc.Stderr = os.Stderr
-		proc.Env = os.Environ()
-		if err := proc.Start(); err != nil {
-			fatal("start: %v", err)
-		}
-		// Wait for the socket to answer health checks.
-		deadline := time.Now().Add(10 * time.Second)
-		for time.Now().Before(deadline) {
-			c, err := client.DialUnix(ctx, cfg.Socket.Path, client.Options{})
-			if err == nil {
-				if _, err := c.Health(ctx); err == nil {
-					_ = c.Close()
-					fmt.Println("sxh daemon started, socket:", cfg.Socket.Path)
-					return
-				}
-				_ = c.Close()
-			}
-			time.Sleep(150 * time.Millisecond)
-		}
-		fatal("daemon did not become healthy in time")
+		return
+	}
+	cfg, cfgErr := config.LoadRuntime("", nil)
+	if cfgErr != nil {
+		fatal("config: %v", cfgErr)
+	}
+	switch sub {
 	case "stop":
 		pidPath := filepath.Join(cfg.DataDir, "sxh.pid")
 		raw, err := os.ReadFile(pidPath)
@@ -332,20 +383,6 @@ func permissionCmd(ctx context.Context, cfg *config.Config, args []string) {
 	}
 }
 
-func configCmd(args []string) {
-	fs := flag.NewFlagSet("config", flag.ExitOnError)
-	path := fs.String("config", "", "configuration file")
-	_ = fs.Parse(args)
-	if fs.NArg() == 0 || fs.Arg(0) != "validate" {
-		fmt.Println("usage: sxh config validate [--config path]")
-		os.Exit(2)
-	}
-	if _, err := config.Load(*path, nil); err != nil {
-		fatal("invalid: %v", err)
-	}
-	fmt.Println("configuration OK")
-}
-
 func printJSON(v any) {
 	enc := json.NewEncoder(os.Stdout)
 	enc.SetIndent("", "  ")
@@ -374,17 +411,14 @@ func fatal(format string, args ...any) {
 	os.Exit(1)
 }
 
-func usage() {
-	fmt.Print(`sxh — durable, multi-client autonomous coding-agent runtime
-
-Usage:
-  sxh daemon start|stop|status       manage the local daemon
+// Usage lists the subcommands.
+const Usage = `Commands:
+  sxh daemon start|stop|status       manage the local daemon (sxh-daemon)
   sxh session create|list|get|attach|archive
   sxh turn submit|cancel
   sxh events replay|subscribe
   sxh worker list
   sxh permission list|approve|deny
-  sxh config validate
+  sxh config validate [--config FILE]
   sxh version
-`)
-}
+`

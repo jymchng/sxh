@@ -236,7 +236,7 @@ func ExecTmux(args ...string) (string, error) {
 	return strings.TrimSpace(string(out)), err
 }
 
-// TmuxWarnings checks the tmux options sxh-tui benefits from, once at
+// TmuxWarnings checks the tmux options sxh benefits from, once at
 // start-up (design §5.7). It only reads options: tmux configuration is
 // never written. A failed query produces no warning.
 func TmuxWarnings(env Env, run TmuxRunner) []string {

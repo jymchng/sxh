@@ -60,7 +60,7 @@ var tui2Scenarios = []struct {
 			t.Fatal(err)
 		}
 		o.KeysPath = path
-		_, o.KeyDiagnostics = keymap.LoadFile(path) // as cmd/sxh-tui does at start
+		_, o.KeyDiagnostics = keymap.LoadFile(path) // as cmd/sxh does at start
 	}, setup: func(f *fixture, _ *scriptLink) {
 		f.advance(10 * time.Second)
 	}},

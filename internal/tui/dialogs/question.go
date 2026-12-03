@@ -451,7 +451,7 @@ func (p *QuestionPane) View(env Env, w, h int) []string {
 	case !p.o.CanAnswer:
 		hint = "Waiting for a controller · you are attached as " + nonEmptyStr(p.o.Role, "observer")
 	case env.Session != nil && env.Session.Conn().State != state.ConnConnected:
-		hint = "Answers are disabled while disconnected from sxhd"
+		hint = "Answers are disabled while disconnected from sxh-daemon"
 	case p.sent:
 		hint = "Sending answer…"
 	}

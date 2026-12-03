@@ -1,6 +1,6 @@
 // Package client is the official Go SDK for the sxh public protocol. It
 // speaks the JSON-RPC 2.0 protocol documented in docs/protocol.md to a
-// running sxhd daemon over a Unix socket, WebSocket or HTTP, and contains
+// running sxh-daemon daemon over a Unix socket, WebSocket or HTTP, and contains
 // no daemon business logic: sessions, turns, approvals and events all live
 // in the daemon.
 //

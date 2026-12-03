@@ -53,10 +53,10 @@ jobs:
           OUT="sxh_${VERSION}_${GOOS}_${GOARCH}"
           mkdir -p "dist/$OUT"
           LDFLAGS="-s -w -X 'github.com/sxh-io/sxh/internal/version.Version=${VERSION}'"
-          for cmd in sxh sxhd sxh-tui; do
-            if [ -d "cmd/$cmd" ]; then
-              go build -trimpath -ldflags "$LDFLAGS" -o "dist/$OUT/$cmd" "./cmd/$cmd"
-            fi
+          # sxh is the TUI and the CLI subcommands; sxh-daemon is the daemon
+          # sxh starts on demand. install.sh expects both in the archive.
+          for cmd in sxh sxh-daemon; do
+            go build -trimpath -ldflags "$LDFLAGS" -o "dist/$OUT/$cmd" "./cmd/$cmd"
           done
           cp LICENSE README.md "dist/$OUT/"
           tar -C dist -czf "dist/$OUT.tar.gz" "$OUT"
@@ -84,6 +84,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           TAG="${{ inputs.tag || github.ref_name }}"
+          # One combined checksum list (install.sh verifies against it), from
+          # the per-archive files, and the installer itself as an asset.
+          (cd dist && cat *.tar.gz.sha256 | sort -k2 > checksums.txt && sha256sum -c checksums.txt)
+          cp install.sh dist/install.sh
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" dist/* --clobber
           else

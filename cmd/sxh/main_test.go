@@ -98,12 +98,12 @@ func TestSelectSession(t *testing.T) {
 func TestPrintExitLine(t *testing.T) {
 	var b bytes.Buffer
 	printExitLine(&b, app.ExitInfo{SessionID: "ses-1", Name: "calc\x1b[31m", Active: true})
-	if b.String() != "Session calc keeps running in sxhd · resume: sxh-tui --resume ses-1\n" {
+	if b.String() != "Session calc keeps running in sxh-daemon · resume: sxh --resume ses-1\n" {
 		t.Fatalf("got %q", b.String())
 	}
 	b.Reset()
 	printExitLine(&b, app.ExitInfo{SessionID: "ses-1"})
-	if b.String() != "Resume this session with: sxh-tui --resume ses-1\n" {
+	if b.String() != "Resume this session with: sxh --resume ses-1\n" {
 		t.Fatalf("got %q", b.String())
 	}
 }
@@ -205,7 +205,7 @@ func TestHeadlessLeavesApprovalPending(t *testing.T) {
 		f.Emit(turnEvent(f, "turn.started", state.TurnRunning),
 			f.Event("permission.requested", map[string]any{"approval_id": "ap-1", "turn_id": "turn-1", "tool": "execute_shell", "state": "PENDING"}))
 	})
-	if code != exitNeedsApprov || !strings.Contains(errw, "approval needed") || !strings.Contains(errw, "sxh-tui --resume ses-1") {
+	if code != exitNeedsApprov || !strings.Contains(errw, "approval needed") || !strings.Contains(errw, "sxh --resume ses-1") {
 		t.Fatalf("code %d stderr %q", code, errw)
 	}
 	if len(fake.CallsTo("permission.decide")) != 0 || len(fake.CallsTo("turn.cancel")) != 0 {

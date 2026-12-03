@@ -1,14 +1,14 @@
-# Testing sxh-tui in a real terminal
+# Testing sxh in a real terminal
 
-The end-to-end tests in `tests/tui/` run the real `sxh-tui` binary in a real
-terminal against a real `sxhd` subprocess. They type keys, resize the terminal
+The end-to-end tests in `tests/tui/` run the real `sxh` binary in a real
+terminal against a real `sxh-daemon` subprocess. They type keys, resize the terminal
 and assert on the rendered screen.
 
 | Path | What it is |
 |---|---|
 | `tests/tui/harness/` | The harness: terminal backends, key encodings, daemon helper, binary builder. Has its own tests, which run against a small bubbletea program (`harness/demotui`). |
 | `tests/tui/*_test.go` | The scenarios. |
-| `tests/tui/contract_test.go` | Everything the scenarios assume about `sxh-tui`: its flags, its environment, the strings it shows. |
+| `tests/tui/contract_test.go` | Everything the scenarios assume about `sxh`: its flags, its environment, the strings it shows. |
 | `tests/tui/testdata/scripts/scenarios.json` | The fake-provider script the scenarios run on. |
 | `tests/tui/artifacts/` | Screen captures and failure dumps. Git-ignored. |
 
@@ -28,11 +28,11 @@ SXH_E2E_TMUX=1 go test -count=1 ./tests/tui/...        # tmux backend
 go test -count=1 -run TestToolApproval -v ./tests/tui/ # one scenario
 ```
 
-The harness builds `sxh-tui` and `sxhd` once per test run. To test binaries you
+The harness builds `sxh` and `sxh-daemon` once per test run. To test binaries you
 built yourself, name them:
 
 ```sh
-SXH_TUI_BIN=$PWD/bin/sxh-tui SXHD_BIN=$PWD/bin/sxhd make tui-e2e
+SXH_TUI_BIN=$PWD/bin/sxh SXHD_BIN=$PWD/bin/sxh-daemon make tui-e2e
 ```
 
 ### The two backends
@@ -63,7 +63,7 @@ and never touches your sessions. The server is killed when the test ends.
 | `SXH_E2E_REQUIRE_TMUX=1`, tmux missing or too old | tmux scenarios **fail** (for CI jobs where tmux is installed) |
 | no PTY can be opened (some containers) | every terminal-driven test skips |
 | `go test -short`, or `SXH_TUI_E2E=0` | every terminal-driven test skips |
-| `cmd/sxh-tui` absent and `SXH_TUI_BIN` unset | the scenarios skip; the harness tests still run |
+| `cmd/sxh` absent and `SXH_TUI_BIN` unset | the scenarios skip; the harness tests still run |
 
 `SXH_E2E_REQUIRE_TMUX=1` selects the tmux backend by itself. tmux is found
 with a PATH lookup and checked with `tmux -V`; nothing hangs when it is absent.
@@ -119,8 +119,8 @@ suite.
 ```go
 func TestToolApprovalApprove(t *testing.T) {
 	atSizes(t, allSizes, func(t *testing.T, sz size) { // 120x40, 80x24, 60x20, 40x12
-		f := newFixture(t)       // skip checks, then a private sxhd on the scenario script
-		term := f.start(sz)      // sxh-tui in a terminal; waits for the first full frame
+		f := newFixture(t)       // skip checks, then a private sxh-daemon on the scenario script
+		term := f.start(sz)      // sxh in a terminal; waits for the first full frame
 		submit(term, "e2e shell")
 		term.WaitFor(permissionQuestion)
 		term.Checkpoint("permission-prompt") // screen capture
@@ -217,7 +217,7 @@ its defect is fixed.
 
 - **A prompt sent before the first event subscription was never sent**
   (fixed: `app.applyConn` now drains the local queue on any transition to
-  `ConnConnected`, which also carries the `sxh-tui "<prompt>"` launch
+  `ConnConnected`, which also carries the `sxh "<prompt>"` launch
   prompt; `internal/tui/app/queue_test.go`). The scenarios keep the
   readiness wait below because the screen does not show the connection
   state and they type at once. Before typing the scenarios
@@ -239,16 +239,16 @@ instead of passing (`go test -v ./tests/tui/ | grep TODO`):
 - `TestShiftTabModeCycle` and `TestPlanModeFlow` skip until the daemon
   advertises the `permission_modes` feature with `acceptEdits` and `plan`
   (and, for plan mode, an `exit_plan_mode` tool). Before skipping they check
-  that Shift+Tab says `needs sxhd support` and shows no mode.
-- `TestObserverCannotSubmit` skips until `sxh-tui` has a `--role` flag; it
+  that Shift+Tab says `needs daemon support` and shows no mode.
+- `TestObserverCannotSubmit` skips until `sxh` has a `--role` flag; it
   always attaches as approver today. The scenario turns itself on when
-  `sxh-tui -h` lists `-role`.
+  `sxh -h` lists `-role`.
 - `pending_test.go` holds one `TestTODO…` per feature of TUI-2 to TUI-6
   (history search, queued prompts, scoped approvals, question pane, resume
   picker, model picker, subagents and background tasks, detail view, mouse
   selection, themes and linear mode).
 
-### What the scenarios need from sxh-tui
+### What the scenarios need from sxh
 
 `tests/tui/contract_test.go` is the whole contract:
 
@@ -257,14 +257,14 @@ instead of passing (`go test -v ./tests/tui/ | grep TODO`):
 - **Settings:** `tui.json` `motion: "off"`.
 - **Strings:** `❯`, `●`, `⎿`, `? for shortcuts`, `esc to interrupt`, `manual mode on`,
   `Do you want to proceed?`, `1. Yes`, `N. No`, `Not run · rejected`,
-  `Interrupted`, `Press Ctrl-C again to exit`, `sxhd connection lost` /
-  `reconnecting`, `Approved by <client>`, `needs sxhd support`,
-  `Terminal too small`, the exit line `sxh-tui --resume <id>`, and the slash
+  `Interrupted`, `Press Ctrl-C again to exit`, `sxh-daemon connection lost` /
+  `reconnecting`, `Approved by <client>`, `needs daemon support`,
+  `Terminal too small`, the exit line `sxh --resume <id>`, and the slash
   menu's `/name   description` rows with `↓ N more`.
 - **Exit codes:** 0 after Ctrl+C twice, 5 for `-c` without a session, 129
   after SIGHUP.
 
-### What the scenarios need from sxhd
+### What the scenarios need from sxh-daemon
 
 - The fake provider's JSON scripts (`SXH_FAKE_SCRIPT`) and file gates
   (`SXH_FAKE_GATE_DIR`), which Phase 0 provides.
@@ -290,7 +290,7 @@ instead of passing (`go test -v ./tests/tui/ | grep TODO`):
    | `FAILED.output` | the last 64 KiB the TUI wrote, escape sequences included |
 
    The daemon's log of a failed test is in
-   `tests/tui/artifacts/daemon/<test name>/sxhd.log`.
+   `tests/tui/artifacts/daemon/<test name>/sxh-daemon.log`.
 3. **Run it alone, verbosely**, on the backend that failed:
 
    ```sh
@@ -307,9 +307,9 @@ instead of passing (`go test -v ./tests/tui/ | grep TODO`):
    ```sh
    SXH_FAKE_SCRIPT=$PWD/tests/tui/testdata/scripts/scenarios.json \
    SXH_DATA_DIR=/tmp/e2e-data SXH_HTTP_ENABLED=false \
-     bin/sxhd -socket /tmp/e2e.sock -db /tmp/e2e-data/sxh.db &
+     bin/sxh-daemon -socket /tmp/e2e.sock -db /tmp/e2e-data/sxh.db &
    tmux -S /tmp/e2e-tmux.sock new-session -x 60 -y 20 \
-     "bin/sxh-tui --socket /tmp/e2e.sock --no-autostart"
+     "bin/sxh --socket /tmp/e2e.sock --no-autostart"
    ```
 
    and type the scenario's prompt (`e2e shell`, `e2e stream`, …).

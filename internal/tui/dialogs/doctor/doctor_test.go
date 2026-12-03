@@ -77,7 +77,7 @@ func TestHealthyReport(t *testing.T) {
 	for name, want := range map[string]string{
 		"Connection":       "connected · /run/sxh.sock",
 		"Health":           "ok · up 1h 2m 3s",
-		"Versions":         "sxh-tui 0.1.0 · sxhd 0.1.0",
+		"Versions":         "sxh 0.1.0 · sxh-daemon 0.1.0",
 		"Capabilities":     "protocol 1.0 · 12 features (see /status)",
 		"Colours":          "truecolor",
 		"Keyboard":         "kitty keyboard protocol",
@@ -157,7 +157,7 @@ func TestSummaryWording(t *testing.T) {
 	f := healthy()
 	f.HealthStatus = "degraded"
 	r := Build(f)
-	if r.Summary() != "1 warning" || find(t, r, "Health").Detail != "sxhd reports degraded" {
+	if r.Summary() != "1 warning" || find(t, r, "Health").Detail != "sxh-daemon reports degraded" {
 		t.Fatalf("summary %q", r.Summary())
 	}
 	f = healthy()
@@ -169,7 +169,7 @@ func TestSummaryWording(t *testing.T) {
 	f.ConfigDir, f.Term.NoColor, f.Term.Colors, f.TUIVersion, f.DaemonVersion = "", true, "none", "", ""
 	r = Build(f)
 	if find(t, r, "Config directory").Status != Warn || find(t, r, "Colours").Detail != "off (NO_COLOR is set)" ||
-		find(t, r, "Versions").Detail != "sxh-tui unknown · sxhd unknown" {
+		find(t, r, "Versions").Detail != "sxh unknown · sxh-daemon unknown" {
 		t.Fatalf("report %+v", r)
 	}
 	// A status line that works is listed without a fix.

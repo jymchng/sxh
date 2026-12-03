@@ -130,11 +130,11 @@ func (m *Model) resumeCommand(arg string) tea.Cmd {
 }
 
 // resumeSession opens another session through the hub's switchTo (the
-// current one is parked and detached, and keeps running in sxhd) and says
+// current one is parked and detached, and keeps running in sxh-daemon) and says
 // so once it is shown.
 func (m *Model) resumeSession(id, verb string) tea.Cmd {
 	return m.switchTo(id, func(m *Model) tea.Cmd {
-		m.toast(verb+" "+kit.Clean(sessionTitle(m.s))+" · the previous session stays in sxhd", 5*time.Second)
+		m.toast(verb+" "+kit.Clean(sessionTitle(m.s))+" · the previous session stays in sxh-daemon", 5*time.Second)
 		return nil
 	})
 }

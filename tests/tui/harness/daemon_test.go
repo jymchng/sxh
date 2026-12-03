@@ -145,7 +145,7 @@ func TestDaemonFakeScript(t *testing.T) {
 		deadline := time.Now().Add(DefaultTimeout())
 		for !strings.Contains(history(), want) {
 			if time.Now().After(deadline) {
-				t.Fatalf("history never contained %q:\n%s\nsxhd log:\n%s", want, history(), tail([]byte(d.Logs()), 4096))
+				t.Fatalf("history never contained %q:\n%s\nsxh-daemon log:\n%s", want, history(), tail([]byte(d.Logs()), 4096))
 			}
 			time.Sleep(20 * time.Millisecond)
 		}

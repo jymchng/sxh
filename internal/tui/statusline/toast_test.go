@@ -40,7 +40,7 @@ func TestToastOutranksHintsWhenNarrow(t *testing.T) {
 	}
 	// The bypass indicator is never hidden by a long toast at 80.
 	b := ctx(sessionWith(map[string]string{"permission_mode": "bypassPermissions"}))
-	if got := plain(Footer(b, "sxhd does not allow bypass permissions for this client", 80)); !strings.Contains(got, "bypass permissions on") || !strings.Contains(got, "sxhd does not allow") {
+	if got := plain(Footer(b, "sxh-daemon does not allow bypass permissions for this client", 80)); !strings.Contains(got, "bypass permissions on") || !strings.Contains(got, "sxh-daemon does not allow") {
 		t.Fatalf("bypass footer %q", got)
 	}
 }
@@ -59,7 +59,7 @@ func TestInterruptHintNotForObservers(t *testing.T) {
 // sits beside the state segment when there is room, never takes more than
 // two rows, and every row fits the width.
 func TestFooterRowsWrapLongToast(t *testing.T) {
-	const long = "permission modes needs sxhd support (permission_modes)"
+	const long = "permission modes needs daemon support (permission_modes)"
 	flat := func(rows []string) string {
 		var ps []string
 		for _, r := range rows {

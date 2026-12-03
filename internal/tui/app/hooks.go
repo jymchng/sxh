@@ -108,7 +108,7 @@ func (m *Model) statusValue(name string) string {
 
 // AttachHook runs when a session is loaded into the model (program start,
 // a session swap, a reconnect); the command it returns typically reads
-// feature state from sxhd. Register from init().
+// feature state from sxh-daemon. Register from init().
 type AttachHook func(m *Model) tea.Cmd
 
 var attachHooks []AttachHook

@@ -11,7 +11,7 @@ import (
 	"github.com/sxh-io/sxh/pkg/client"
 )
 
-// The examples in this file talk to a real sxhd and are compiled but not
+// The examples in this file talk to a real sxh-daemon and are compiled but not
 // run. See example_http_test.go for examples that run against an
 // in-process fake daemon.
 

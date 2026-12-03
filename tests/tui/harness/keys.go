@@ -46,7 +46,7 @@ func (k Key) Kitty() string { return k.kitty }
 // TmuxName returns the tmux key name ("" when the key is sent as bytes).
 func (k Key) TmuxName() string { return k.tmux }
 
-// Keys used by sxh-tui (design §5).
+// Keys used by sxh (design §5).
 var (
 	KeyEnter     = Key{Name: "enter", legacy: "\r", tmux: "Enter"}
 	KeyTab       = Key{Name: "tab", legacy: "\t", tmux: "Tab"}

@@ -66,7 +66,7 @@ func (c tuiConfig) editorMode() string {
 func (c tuiConfig) notify() app.NotifyOptions {
 	mode, err := app.ParseNotifyMode(c.ApprovalNotify)
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "sxh-tui: warning: tui.json:", err)
+		fmt.Fprintln(os.Stderr, "sxh: warning: tui.json:", err)
 	}
 	return app.NotifyOptions{Mode: mode, TitleBadge: c.ApprovalTitleBadge}
 }
@@ -107,16 +107,15 @@ func loadTUIConfig(path string) (tuiConfig, error) {
 	return c, nil
 }
 
-// daemonPaths resolves the socket and data dir the way sxh and sxhd do:
-// defaults, then the daemon config file (--config or SXH_CONFIG), then
-// SXH_* environment, then --socket. Without a configured socket path it
-// is the one internal/runtimedir decides for the data dir (sxh-tui passes
-// it as -socket when it autostarts the daemon).
+// daemonPaths resolves the socket and data dir the way sxh and sxh-daemon do:
+// defaults, then the daemon config file (--config, SXH_CONFIG or the
+// default file: config.ResolvePath), then SXH_* environment, then
+// --socket. Without a configured socket path it is the one
+// internal/runtimedir decides for the data dir (sxh passes it as -socket
+// when it autostarts the daemon).
 func daemonPaths(cfgPath, socketFlag string) (socket, dataDir string, err error) {
-	if cfgPath == "" {
-		cfgPath = os.Getenv("SXH_CONFIG")
-	}
-	cfg, lerr := config.Load(cfgPath, nil)
+	cfgPath = config.ResolvePath(cfgPath)
+	cfg, lerr := config.LoadRuntime(cfgPath, nil)
 	if lerr != nil {
 		// The daemon's config may be invalid for unrelated reasons; the TUI
 		// only needs paths, so fall back to defaults plus environment.

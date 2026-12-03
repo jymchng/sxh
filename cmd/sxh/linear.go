@@ -86,7 +86,7 @@ func runLinear(ctx context.Context, link daemonlink.Link, sid string, role daemo
 				p.Sync(s)
 			case daemonlink.ConnMsg:
 				if m.State == state.ConnReconnecting {
-					fmt.Fprintln(out, "warning: sxhd connection lost · reconnecting")
+					fmt.Fprintln(out, "warning: sxh-daemon connection lost · reconnecting")
 				} else if m.State == state.ConnConnected {
 					fmt.Fprintln(out, "status: connected")
 				}
@@ -157,7 +157,7 @@ func sendReply(ctx context.Context, link daemonlink.Link, caps daemonlink.Capabi
 		return err
 	case linear.ReplyAnswer, linear.ReplyCancel:
 		if !caps.Gate(daemonlink.GateInteractions) {
-			return fmt.Errorf("this sxhd cannot take answers to questions (no %s)", daemonlink.GateInteractions)
+			return fmt.Errorf("this sxh-daemon cannot take answers to questions (no %s)", daemonlink.GateInteractions)
 		}
 		if r.Kind == linear.ReplyCancel {
 			return link.Call(ctx, "interaction.cancel", map[string]any{"interaction_id": r.ID, "reason": "declined in linear mode"}, nil)

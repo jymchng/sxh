@@ -1,4 +1,4 @@
-// Command sxh-tui is the full-screen terminal client for sxhd (docs/tui).
+// Command sxh is the full-screen terminal client for sxh-daemon (docs/tui).
 // Sessions are daemon-owned: quitting never stops them.
 package main
 
@@ -7,6 +7,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"github.com/sxh-io/sxh/internal/config"
 	"io"
 	"os"
 	"os/signal"
@@ -91,7 +92,7 @@ type options struct {
 
 func parseFlags(args []string, stderr io.Writer) (*options, error) {
 	o := &options{}
-	fs := flag.NewFlagSet("sxh-tui", flag.ContinueOnError)
+	fs := flag.NewFlagSet("sxh", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	both := func(p *bool, short, long, usage string) {
 		fs.BoolVar(p, short, false, usage)
@@ -109,18 +110,18 @@ func parseFlags(args []string, stderr io.Writer) (*options, error) {
 	fs.BoolVar(&o.forkSession, "fork-session", false, "with -c/-r: open a fork of the session (new id, copied history)")
 	str(&o.name, "n", "name", "name for a new session")
 	str(&o.workspace, "", "workspace", "workspace directory (default: current directory)")
-	str(&o.model, "", "model", "model for the session (needs sxhd support)")
-	str(&o.effort, "", "effort", "reasoning effort for the session: low|medium|high|xhigh|max (needs sxhd support)")
-	fs.Var(&o.addDirs, "add-dir", "extra working directory for the session (repeatable; needs sxhd workspace_roots)")
+	str(&o.model, "", "model", "model for the session (needs daemon support)")
+	str(&o.effort, "", "effort", "reasoning effort for the session: low|medium|high|xhigh|max (needs daemon support)")
+	fs.Var(&o.addDirs, "add-dir", "extra working directory for the session (repeatable; needs daemon workspace_roots)")
 	fs.Var(&o.worktree, "w", "start a new session in a new git worktree of this repository (optional worktree name)")
 	fs.Var(&o.worktree, "worktree", "start a new session in a new git worktree of this repository (optional worktree name)")
-	str(&o.permMode, "", "permission-mode", "permission mode: default|acceptEdits|plan|dontAsk|bypassPermissions (needs sxhd support)")
-	fs.BoolVar(&o.skipPerms, "dangerously-skip-permissions", false, "start in bypassPermissions mode (sxhd must allow it)")
-	fs.BoolVar(&o.allowSkip, "allow-dangerously-skip-permissions", false, "accepted for Claude Code compatibility: bypassPermissions is always in the shift+tab cycle (sxhd must allow it)")
-	str(&o.socket, "", "socket", "sxhd socket path")
+	str(&o.permMode, "", "permission-mode", "permission mode: default|acceptEdits|plan|dontAsk|bypassPermissions (needs daemon support)")
+	fs.BoolVar(&o.skipPerms, "dangerously-skip-permissions", false, "start in bypassPermissions mode (sxh-daemon must allow it)")
+	fs.BoolVar(&o.allowSkip, "allow-dangerously-skip-permissions", false, "accepted for Claude Code compatibility: bypassPermissions is always in the shift+tab cycle (sxh-daemon must allow it)")
+	str(&o.socket, "", "socket", "sxh-daemon socket path")
 	fs.StringVar(&o.role, "role", "approver", "attach as observer (read only), controller (prompts, no approvals) or approver")
-	str(&o.config, "", "config", "sxhd configuration file (also SXH_CONFIG)")
-	fs.BoolVar(&o.noAutostart, "no-autostart", false, "do not start sxhd when it is not running")
+	str(&o.config, "", "config", "sxh-daemon configuration file (default: $SXH_CONFIG, then $XDG_CONFIG_HOME/sxh/config.json)")
+	fs.BoolVar(&o.noAutostart, "no-autostart", false, "do not start sxh-daemon when it is not running")
 	fs.BoolVar(&o.reduced, "reduced-motion", false, "reduce animation")
 	fs.StringVar(&o.motion, "motion", "", "animation: full|reduced|off (also SXH_TUI_MOTION, tui.json \"motion\")")
 	str(&o.theme, "", "theme", "theme: "+strings.Join(theme.Names(), ", ")+" or a custom theme name")
@@ -130,7 +131,7 @@ func parseFlags(args []string, stderr io.Writer) (*options, error) {
 	fs.StringVar(&o.outputFormat, "output-format", "text", "headless output: text (json, stream-json: not yet)")
 	fs.BoolVar(&o.version, "version", false, "print the version and exit")
 	fs.Usage = func() {
-		fmt.Fprintf(stderr, "Usage: sxh-tui [flags] [prompt]\n       sxh-tui agents   (open the agent hub)\n\n")
+		usageHeader(stderr)
 		fs.PrintDefaults()
 		fmt.Fprintf(stderr, "\nIf the terminal is left in a bad state:\n  %s\n", term.RecoveryHint)
 	}
@@ -162,7 +163,7 @@ func parseFlags(args []string, stderr io.Writer) (*options, error) {
 }
 
 func main() {
-	os.Exit(run(os.Args[1:]))
+	os.Exit(dispatch(os.Args[1:]))
 }
 
 func run(args []string) int {
@@ -174,20 +175,22 @@ func run(args []string) int {
 		return 2
 	}
 	if o.version {
-		fmt.Println("sxh-tui " + version.String())
+		fmt.Println("sxh " + version.String())
 		return exitOK
 	}
 	cfgDir := sxhConfigDir()
 	tc, err := loadTUIConfig(filepath.Join(cfgDir, "tui.json"))
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "sxh-tui: warning: ignoring tui.json:", err)
+		fmt.Fprintln(os.Stderr, "sxh: warning: ignoring tui.json:", err)
 	}
 	if o.socket == "" {
 		o.socket = expandHome(tc.Socket)
 	}
+	// The file sxh reads paths from is the file an autostarted daemon gets.
+	o.config = config.ResolvePath(o.config)
 	socket, dataDir, perr := daemonPaths(o.config, o.socket)
 	if perr != nil {
-		fmt.Fprintln(os.Stderr, "sxh-tui: warning:", perr)
+		fmt.Fprintln(os.Stderr, "sxh: warning:", perr)
 	}
 	workspace := o.workspace
 	if workspace == "" {
@@ -207,20 +210,20 @@ func run(args []string) int {
 		Disabled: o.noAutostart || !autostart,
 		Progress: func(msg string) { fmt.Fprintln(os.Stderr, msg) },
 	}); err != nil {
-		fmt.Fprintln(os.Stderr, "sxh-tui:", err)
+		fmt.Fprintln(os.Stderr, "sxh:", err)
 		return exitError
 	}
 	dctx, dcancel := context.WithTimeout(ctx, 3*time.Second)
 	link, err := daemonlink.Dial(dctx, daemonlink.Options{Socket: socket, ClientID: clientID})
 	dcancel()
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "sxh-tui: cannot connect to sxhd at %s: %v\n", socket, err)
+		fmt.Fprintf(os.Stderr, "sxh: cannot connect to sxh-daemon at %s: %v\n", socket, err)
 		return exitError
 	}
 	defer link.Close()
 	caps, err := link.Capabilities(ctx)
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "sxh-tui: runtime.capabilities:", err)
+		fmt.Fprintln(os.Stderr, "sxh: runtime.capabilities:", err)
 		return exitError
 	}
 
@@ -230,11 +233,21 @@ func run(args []string) int {
 		tcaps.LinearReason = "config"
 	}
 
+	// First run without a model provider: say so instead of running
+	// prompts that cannot be answered.
+	setup := firstRun(ctx, link, tcaps.Home)
+	if setup != "" && (o.print || tcaps.Linear) {
+		fmt.Fprintln(os.Stderr, setup)
+		if o.print {
+			return exitError
+		}
+	}
+
 	if o.print {
 		return headless(ctx, link, caps, o, workspace)
 	}
 
-	// `sxh-tui agents` opens the agent hub first (HUB-01); the latest
+	// `sxh agents` opens the agent hub first (HUB-01); the latest
 	// session of the workspace (or a new one) sits behind it. With -w the
 	// session behind the hub is a new worktree session instead.
 	hubStart := len(o.args) > 0 && o.args[0] == "agents"
@@ -277,7 +290,7 @@ func run(args []string) int {
 		return exitOK
 	}
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "sxh-tui:", err)
+		fmt.Fprintln(os.Stderr, "sxh:", err)
 		return code
 	}
 	if code := applySessionFlags(ctx, link, caps, sid, o); code != 0 {
@@ -290,7 +303,7 @@ func run(args []string) int {
 
 	snap, err := link.Attach(ctx, sid, daemonlink.Role(o.role))
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "sxh-tui: attach:", err)
+		fmt.Fprintln(os.Stderr, "sxh: attach:", err)
 		return exitError
 	}
 
@@ -306,17 +319,17 @@ func run(args []string) int {
 		tcaps.Profile == colorprofile.ANSI, ts.highContrast) // 16-colour terminals follow the palette
 	th, terr := loadTheme()
 	if terr != nil {
-		fmt.Fprintln(os.Stderr, "sxh-tui: theme:", terr)
+		fmt.Fprintln(os.Stderr, "sxh: theme:", terr)
 		th, _ = theme.Resolve("dark", "", tcaps.NoColor)
 	}
 	keysPath := filepath.Join(cfgDir, "keybindings.json")
 	keys, diags := keymap.LoadFile(keysPath)
 	for _, d := range diags {
-		fmt.Fprintln(os.Stderr, "sxh-tui: keybindings:", d)
+		fmt.Fprintln(os.Stderr, "sxh: keybindings:", d)
 	}
 	motion, merr := resolveMotion(o.motion, o.reduced, os.Getenv, tc.Motion)
 	if merr != nil {
-		fmt.Fprintln(os.Stderr, "sxh-tui:", merr)
+		fmt.Fprintln(os.Stderr, "sxh:", merr)
 	}
 	var warnings []string
 	if tcaps.InTmux {
@@ -332,6 +345,7 @@ func run(args []string) int {
 		Model:         snap.Session.Config["model"],
 		Provider:      snap.Session.Config["provider"],
 		Cwd:           term.HomeRel(snap.Session.WorkspacePath, tcaps.Home),
+		Notice:        setup,
 	}
 	inbox := make(chan tea.Msg, 4)
 	sigs := make(chan os.Signal, 2)
@@ -375,7 +389,7 @@ func run(args []string) int {
 		return exitError
 	}
 	if err != nil && !errors.Is(err, tea.ErrInterrupted) && !errors.Is(err, tea.ErrProgramKilled) && !hungUp {
-		fmt.Fprintln(os.Stderr, "sxh-tui:", err)
+		fmt.Fprintln(os.Stderr, "sxh:", err)
 	}
 	printExitLine(os.Stdout, info)
 	if hungUp {
@@ -403,10 +417,10 @@ func printExitLine(w io.Writer, info app.ExitInfo) {
 		name = info.SessionID
 	}
 	if info.Active {
-		fmt.Fprintf(w, "Session %s keeps running in sxhd · resume: sxh-tui --resume %s\n", name, info.SessionID)
+		fmt.Fprintf(w, "Session %s keeps running in sxh-daemon · resume: sxh --resume %s\n", name, info.SessionID)
 		return
 	}
-	fmt.Fprintf(w, "Resume this session with: sxh-tui --resume %s\n", info.SessionID)
+	fmt.Fprintf(w, "Resume this session with: sxh --resume %s\n", info.SessionID)
 }
 
 // clientIdentity is stable for the process: re-attach after a reconnect
@@ -420,7 +434,7 @@ func clientIdentity() string {
 	if i := strings.IndexByte(host, '.'); i > 0 {
 		host = host[:i]
 	}
-	return fmt.Sprintf("sxh-tui/%s@%s/%d", user, host, os.Getpid())
+	return fmt.Sprintf("sxh/%s@%s/%d", user, host, os.Getpid())
 }
 
 // writeCrash writes the crash log and tells the user where it is.
@@ -430,9 +444,9 @@ func writeCrash(err error) {
 	path := filepath.Join(dir, fmt.Sprintf("crash-%s.log", time.Now().Format("20060102-150405")))
 	body := fmt.Sprintf("%v\n\n%s\n", err, debug.Stack())
 	if werr := os.WriteFile(path, []byte(body), 0o600); werr == nil {
-		fmt.Fprintf(os.Stderr, "sxh-tui crashed: %v\ncrash log: %s\n", firstLine(err.Error()), path)
+		fmt.Fprintf(os.Stderr, "sxh crashed: %v\ncrash log: %s\n", firstLine(err.Error()), path)
 	} else {
-		fmt.Fprintf(os.Stderr, "sxh-tui crashed: %v\n", err)
+		fmt.Fprintf(os.Stderr, "sxh crashed: %v\n", err)
 	}
 	fmt.Fprintf(os.Stderr, "If the terminal is left in a bad state:\n  %s\n", term.RecoveryHint)
 }
