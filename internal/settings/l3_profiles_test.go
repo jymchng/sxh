@@ -691,6 +691,7 @@ func TestL3EnvValuesAreHiddenBelowApprover(t *testing.T) {
 func TestL3LaunchEnvValuesAreHiddenBelowApprover(t *testing.T) {
 	e := start(t, func(c *config.Config) { c.Tools.ShellEnvAllow = []string{"MY_TOKEN", "OTHER_TOKEN"} })
 	ctx := context.Background()
+	put(t, e.user, `{"permissions": {"allow": ["Bash(printenv:*)"]}}`)
 	owner := e.d.Client(t)
 	created, err := owner.SessionCreateWithEnv(ctx, "s", e.ws, "", map[string]string{"MY_TOKEN": "s3cret-launch"})
 	if err != nil {
@@ -754,7 +755,6 @@ func TestL3LaunchEnvValuesAreHiddenBelowApprover(t *testing.T) {
 		t.Fatal("shell.env_changed does not name the variables")
 	}
 	// The real values still reach commands.
-	put(t, e.user, `{"permissions": {"allow": ["Bash(printenv:*)"]}}`)
 	e.d.Fake().SetSteps(shell("c1", "printenv MY_TOKEN"), say("done"))
 	e.run(t, owner, sid, "go", "COMPLETED")
 	if r := toolResult(t, e.d.Fake(), "c1"); r.IsError || !strings.Contains(r.Content, "s3cret-launch") {
