@@ -1,0 +1,721 @@
+package extmodule
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"sort"
+	"strings"
+	"sync"
+	"time"
+	"unicode/utf8"
+
+	"github.com/sxh-io/sxh/internal/application"
+	"github.com/sxh-io/sxh/internal/config"
+	"github.com/sxh-io/sxh/internal/domain"
+	"github.com/sxh-io/sxh/internal/interactions"
+	"github.com/sxh-io/sxh/internal/mcp"
+	"github.com/sxh-io/sxh/internal/runtime/agent"
+	"github.com/sxh-io/sxh/internal/tools"
+)
+
+// EXT-10: what happens while an MCP tool call runs.
+//
+//   - Elicitation. An MCP server's elicitation/create is routed to the
+//     session whose call is running on that server (the latest one when
+//     several are) and becomes an interaction of kind "elicitation"
+//     (internal/interactions). The MCP connection is shared by the
+//     sessions of a workspace, so the call in flight is what names the
+//     session; with none in flight the request goes to the session that
+//     used the server last, without a turn.
+//   - Auto-backgrounding. A call still running after mcp.auto_background
+//     (2 min) moves to the background as an MCP task, as in Claude Code:
+//     the tool returns at once, the call keeps running, and its result
+//     reaches the model as an automatic input when it ends. The model
+//     stops one with mcp_task_stop, a client with mcp.task_stop.
+//   - Channels. A server listed in mcp.channels that declares the
+//     claude/channel capability may push notifications/claude/channel;
+//     each message is queued as an automatic input of the workspace's
+//     sessions.
+
+// MCP task events (durable).
+const (
+	// EventMCPTaskStarted: a call moved to the background. Payload:
+	// {task_id, server, tool, description, call_id, turn_id, started_at,
+	// after_ms}.
+	EventMCPTaskStarted = "mcp.task_started"
+	// EventMCPTaskEnded: a task ended. Payload: {task_id, server, tool,
+	// description, status (completed|failed|stopped), error?, by?,
+	// duration_ms, output_bytes}.
+	EventMCPTaskEnded = "mcp.task_ended"
+)
+
+// MCP task states.
+const (
+	TaskRunning   = "running"
+	TaskCompleted = "completed"
+	TaskFailed    = "failed"
+	TaskStopped   = "stopped"
+)
+
+// Input metadata of automatic inputs raised here (Services.EnqueueInput).
+const (
+	metaTrigger     = "trigger"
+	triggerMCPTask  = "mcp_task"
+	triggerMCPChan  = "mcp_channel"
+	metaMCPTaskID   = "mcp_task_id"
+	metaMCPServer   = "mcp_server"
+	maxNoticeResult = 16 << 10
+	maxChannelText  = 64 << 10
+	keptEndedTasks  = 50
+	elicitHoldRetry = time.Second
+	ToolMCPTaskStop = "mcp_task_stop"
+	taskIDPrefix    = "mcpt"
+	channelTag      = "channel"
+)
+
+// callRef is one MCP tool call in flight.
+type callRef struct {
+	key                       string // workspace + "\x00" + server
+	seq                       uint64
+	sessionID, turnID, callID string
+	tool                      string
+	elicits                   int           // elicitations waiting for a person
+	done                      chan struct{} // closed when the call ends
+}
+
+// MCPTask is an MCP tool call moved to the background.
+type MCPTask struct {
+	ID          string     `json:"task_id"`
+	SessionID   string     `json:"session_id"`
+	TurnID      string     `json:"turn_id,omitempty"`
+	CallID      string     `json:"call_id,omitempty"`
+	Server      string     `json:"server"`
+	Tool        string     `json:"tool"`
+	Description string     `json:"description"`
+	Status      string     `json:"status"`
+	Error       string     `json:"error,omitempty"`
+	StartedAt   time.Time  `json:"started_at"`
+	MovedAt     time.Time  `json:"moved_at"`
+	EndedAt     *time.Time `json:"ended_at,omitempty"`
+
+	cancel  context.CancelFunc
+	stopper string // who stopped it ("" = not stopped)
+}
+
+// mcpCalls tracks calls in flight and MCP tasks.
+type mcpCalls struct {
+	mu       sync.Mutex
+	seq      uint64
+	inflight map[string][]*callRef
+	last     map[string]callRef
+	tasks    map[string]*MCPTask
+	order    []string
+}
+
+func (c *mcpCalls) init() {
+	if c.inflight == nil {
+		c.inflight = map[string][]*callRef{}
+		c.last = map[string]callRef{}
+		c.tasks = map[string]*MCPTask{}
+	}
+}
+
+func callKey(workspace, server string) string { return workspace + "\x00" + server }
+
+func (c *mcpCalls) begin(workspace, server, tool string, cc tools.CallContext) *callRef {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.init()
+	c.seq++
+	ref := &callRef{key: callKey(workspace, server), seq: c.seq, sessionID: cc.SessionID, turnID: cc.TurnID, callID: cc.CallID, tool: tool, done: make(chan struct{})}
+	c.inflight[ref.key] = append(c.inflight[ref.key], ref)
+	if cc.SessionID != "" {
+		c.last[ref.key] = *ref
+	}
+	return ref
+}
+
+func (c *mcpCalls) end(ref *callRef) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	list := c.inflight[ref.key]
+	for i, r := range list {
+		if r == ref {
+			c.inflight[ref.key] = append(list[:i:i], list[i+1:]...)
+			close(ref.done)
+			break
+		}
+	}
+	if len(c.inflight[ref.key]) == 0 {
+		delete(c.inflight, ref.key)
+	}
+}
+
+// route picks the call an elicitation belongs to: the latest call in
+// flight on the server with a session, else the server's last caller
+// (without a turn). ok is false when no session ever used the server.
+func (c *mcpCalls) route(workspace, server string) (ref *callRef, last callRef, ok bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.init()
+	key := callKey(workspace, server)
+	list := c.inflight[key]
+	for i := len(list) - 1; i >= 0; i-- {
+		if list[i].sessionID != "" {
+			return list[i], callRef{}, true
+		}
+	}
+	last, ok = c.last[key]
+	return nil, last, ok
+}
+
+func (c *mcpCalls) hold(ref *callRef, d int) {
+	c.mu.Lock()
+	ref.elicits += d
+	c.mu.Unlock()
+}
+
+func (c *mcpCalls) held(ref *callRef) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return ref.elicits > 0
+}
+
+func (c *mcpCalls) addTask(t *MCPTask) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.init()
+	c.tasks[t.ID] = t
+	c.order = append(c.order, t.ID)
+	// Forget the oldest ended tasks beyond the cap.
+	ended := 0
+	for i := len(c.order) - 1; i >= 0; i-- {
+		if tk := c.tasks[c.order[i]]; tk != nil && tk.Status != TaskRunning {
+			ended++
+			if ended > keptEndedTasks {
+				delete(c.tasks, c.order[i])
+				c.order = append(c.order[:i:i], c.order[i+1:]...)
+			}
+		}
+	}
+}
+
+func (c *mcpCalls) task(id string) (MCPTask, bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.init()
+	t := c.tasks[id]
+	if t == nil {
+		return MCPTask{}, false
+	}
+	return *t, true
+}
+
+// sessionTasks lists a session's tasks, oldest first.
+func (c *mcpCalls) sessionTasks(sessionID string, runningOnly bool) []MCPTask {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	var out []MCPTask
+	for _, id := range c.order {
+		t := c.tasks[id]
+		if t == nil || t.SessionID != sessionID || (runningOnly && t.Status != TaskRunning) {
+			continue
+		}
+		cp := *t
+		cp.cancel = nil
+		out = append(out, cp)
+	}
+	return out
+}
+
+// stop cancels a running task's call; it returns false when the task is
+// not running.
+func (c *mcpCalls) stop(id, by string) (MCPTask, bool) {
+	c.mu.Lock()
+	t := c.tasks[id]
+	if t == nil || t.Status != TaskRunning || t.stopper != "" {
+		var cp MCPTask
+		if t != nil {
+			cp = *t
+		}
+		c.mu.Unlock()
+		return cp, false
+	}
+	t.stopper = by
+	cancel := t.cancel
+	cp := *t
+	c.mu.Unlock()
+	if cancel != nil {
+		cancel()
+	}
+	return cp, true
+}
+
+// finish records a task's end; it returns the stopper ("" when the call
+// ended on its own) and false when the task was already finished.
+func (c *mcpCalls) finish(id, status, errText string) (MCPTask, bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	t := c.tasks[id]
+	if t == nil || t.Status != TaskRunning {
+		return MCPTask{}, false
+	}
+	now := time.Now().UTC()
+	if t.stopper != "" {
+		status = TaskStopped
+		errText = ""
+	}
+	t.Status, t.Error, t.EndedAt, t.cancel = status, errText, &now, nil
+	return *t, true
+}
+
+func (c *mcpCalls) all() []*MCPTask {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	out := make([]*MCPTask, 0, len(c.tasks))
+	for _, t := range c.tasks {
+		out = append(out, t)
+	}
+	return out
+}
+
+// ---- configuration ----
+
+func (m *Module) autoBackgroundDelay() time.Duration {
+	return m.cfg.MCP.AutoBackgroundDelay()
+}
+
+// backgroundTimeout bounds a call that may move to the background.
+func (m *Module) backgroundTimeout() time.Duration {
+	d := m.cfg.MCP.BackgroundTimeout.D()
+	if d <= 0 {
+		d = config.DefaultMCPBackgroundTimeout
+	}
+	if ct := m.pool.CallTimeout(); ct > d {
+		d = ct
+	}
+	return d
+}
+
+// ---- tool execution ----
+
+// callResult turns a tools/call outcome into the tool result.
+func callResult(server, tool string, res mcp.CallResult, err error) tools.Result {
+	data := map[string]any{"server": server, "tool": tool}
+	if err != nil {
+		return tools.Result{Output: fmt.Sprintf("MCP server %s: %v", server, err), IsError: true, Data: data}
+	}
+	out := mcp.ContentText(res.Content)
+	if out == "" && len(res.StructuredContent) > 0 {
+		out = string(res.StructuredContent)
+	}
+	return tools.Result{Output: out, IsError: res.IsError, Data: data}
+}
+
+type callOutcome struct {
+	res mcp.CallResult
+	err error
+}
+
+// execute runs one MCP tool call, moving it to the background when it
+// outlives the auto-background delay.
+func (t *mcpTool) execute(ctx context.Context, input json.RawMessage) (tools.Result, error) {
+	m := t.m
+	cc, _ := tools.CallFrom(ctx)
+	ref := m.calls.begin(t.workspace, t.server, t.tool.Name, cc)
+	delay := m.autoBackgroundDelay()
+	if delay <= 0 || cc.SessionID == "" {
+		defer m.calls.end(ref)
+		res, err := m.pool.CallTool(ctx, t.workspace, t.server, t.tool.Name, input)
+		if err != nil && ctx.Err() != nil {
+			return tools.Result{}, ctx.Err()
+		}
+		return callResult(t.server, t.tool.Name, res, err), nil
+	}
+
+	// The call runs detached from the turn so it can outlive it; the turn
+	// cancels it explicitly while it is still in the foreground.
+	callCtx, cancel := context.WithCancel(context.WithoutCancel(ctx))
+	done := make(chan callOutcome, 1)
+	started := time.Now()
+	go func() {
+		r, err := m.pool.CallToolWithin(callCtx, t.workspace, t.server, t.tool.Name, input, m.backgroundTimeout())
+		done <- callOutcome{r, err}
+	}()
+	timer := time.NewTimer(delay)
+	defer timer.Stop()
+	for {
+		select {
+		case r := <-done:
+			cancel()
+			m.calls.end(ref)
+			return callResult(t.server, t.tool.Name, r.res, r.err), nil
+		case <-ctx.Done():
+			cancel()
+			go func() { <-done; m.calls.end(ref) }()
+			return tools.Result{}, ctx.Err()
+		case <-timer.C:
+			// An elicitation waiting for a person holds the call in the
+			// foreground (Claude Code's hasPendingElicitation).
+			if m.calls.held(ref) {
+				timer.Reset(elicitHoldRetry)
+				continue
+			}
+			return m.moveToBackground(ctx, t, ref, cc, started, cancel, done), nil
+		}
+	}
+}
+
+// moveToBackground registers the running call as an MCP task and
+// returns the tool result the model reads (Claude Code's wording).
+func (m *Module) moveToBackground(ctx context.Context, t *mcpTool, ref *callRef, cc tools.CallContext, started time.Time, cancel context.CancelFunc, done chan callOutcome) tools.Result {
+	now := time.Now().UTC()
+	task := &MCPTask{
+		ID: domain.NewID(taskIDPrefix), SessionID: cc.SessionID, TurnID: cc.TurnID, CallID: cc.CallID,
+		Server: t.server, Tool: t.tool.Name, Description: t.server + "/" + t.tool.Name,
+		Status: TaskRunning, StartedAt: started.UTC(), MovedAt: now, cancel: cancel,
+	}
+	m.calls.addTask(task)
+	bg := context.WithoutCancel(ctx)
+	if err := m.app.Events().Durable(bg, task.SessionID, EventMCPTaskStarted, map[string]any{
+		"task_id": task.ID, "server": task.Server, "tool": task.Tool, "description": task.Description,
+		"call_id": task.CallID, "turn_id": task.TurnID, "started_at": task.StartedAt.UnixNano(),
+		"after_ms": now.Sub(task.StartedAt).Milliseconds(),
+	}); err != nil {
+		m.app.Logger().Warn("extensions: mcp.task_started not recorded", "task", task.ID, "err", err)
+	}
+	go func() {
+		r := <-done
+		cancel()
+		m.calls.end(ref)
+		m.endTask(task.ID, r)
+	}()
+	secs := int(now.Sub(started).Round(time.Second) / time.Second)
+	text := fmt.Sprintf("MCP tool %q is still running after %ds. It was moved to the background as task %s and keeps running; "+
+		"you'll receive a notification with the result when it completes. You can keep working in the meantime. "+
+		"To stop it, use %s with task_id %q. Note: it does not survive a restart of sxh-daemon.",
+		task.Description, secs, task.ID, ToolMCPTaskStop, task.ID)
+	return tools.Result{Output: text, Data: map[string]any{
+		"server": t.server, "tool": t.tool.Name, "mcp_task_id": task.ID, "moved_to_background": true,
+	}}
+}
+
+// endTask records a task's end and tells the model.
+func (m *Module) endTask(id string, r callOutcome) {
+	status, errText := TaskCompleted, ""
+	res := callResult("", "", r.res, nil)
+	switch {
+	case r.err != nil:
+		status, errText = TaskFailed, r.err.Error()
+	case r.res.IsError:
+		status, errText = TaskFailed, "the tool reported an error"
+	}
+	task, ok := m.calls.finish(id, status, errText)
+	if !ok {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	payload := map[string]any{
+		"task_id": task.ID, "server": task.Server, "tool": task.Tool, "description": task.Description,
+		"status": task.Status, "duration_ms": task.EndedAt.Sub(task.StartedAt).Milliseconds(),
+		"output_bytes": len(res.Output),
+	}
+	if task.Error != "" {
+		payload["error"] = task.Error
+	}
+	if task.stopper != "" {
+		payload["by"] = task.stopper
+	}
+	if m.app.ShuttingDown() {
+		return
+	}
+	if err := m.app.Events().Durable(ctx, task.SessionID, EventMCPTaskEnded, payload); err != nil {
+		m.app.Logger().Warn("extensions: mcp.task_ended not recorded", "task", task.ID, "err", err)
+	}
+	if task.stopper == "agent" {
+		return // the model stopped it and already knows
+	}
+	text := taskNotice(task, res.Output, r.err)
+	if _, err := m.app.EnqueueInput(ctx, task.SessionID, text, application.SourceSystem, map[string]string{
+		metaTrigger: triggerMCPTask, metaMCPTaskID: task.ID, metaMCPServer: task.Server,
+	}); err != nil {
+		m.app.Logger().Warn("extensions: MCP task notice not delivered", "task", task.ID, "err", err)
+	}
+}
+
+// taskNotice is the automatic input that reports a task's end.
+func taskNotice(t MCPTask, output string, callErr error) string {
+	var b strings.Builder
+	dur := t.EndedAt.Sub(t.StartedAt).Round(time.Second)
+	switch t.Status {
+	case TaskStopped:
+		fmt.Fprintf(&b, "MCP task %s (%s) was stopped by the user after %s; its result is lost.", t.ID, t.Description, dur)
+	case TaskFailed:
+		fmt.Fprintf(&b, "MCP task %s (%s) failed after %s.", t.ID, t.Description, dur)
+		if callErr != nil {
+			fmt.Fprintf(&b, "\nError: %s", oneLineText(callErr.Error(), 2000))
+		}
+	default:
+		fmt.Fprintf(&b, "MCP task %s (%s) completed after %s.", t.ID, t.Description, dur)
+	}
+	if t.Status != TaskStopped && output != "" {
+		if len(output) > maxNoticeResult {
+			cut := maxNoticeResult
+			for cut > 0 && !utf8.RuneStart(output[cut]) {
+				cut--
+			}
+			output = output[:cut] + fmt.Sprintf("\n[result truncated: %d of %d bytes shown]", cut, len(output))
+		}
+		b.WriteString("\nResult:\n")
+		b.WriteString(output)
+	}
+	b.WriteString("\n(This is an automatic notice from sxh, not a message from the user.)")
+	return b.String()
+}
+
+func oneLineText(s string, max int) string {
+	s = strings.Join(strings.Fields(s), " ")
+	if len(s) > max {
+		s = s[:max] + "…"
+	}
+	return s
+}
+
+// stopAllTasks cancels every running task (daemon shutdown).
+func (m *Module) stopAllTasks() {
+	for _, t := range m.calls.all() {
+		m.calls.stop(t.ID, "shutdown")
+	}
+}
+
+// ---- mcp.tasks / mcp.task_stop / mcp_task_stop ----
+
+// MCPTasks lists a session's MCP tasks (mcp.tasks).
+func (m *Module) MCPTasks(ctx context.Context, sessionID string) (map[string]any, error) {
+	if _, err := m.app.SessionGet(ctx, sessionID); err != nil {
+		return nil, err
+	}
+	list := m.calls.sessionTasks(sessionID, false)
+	if list == nil {
+		list = []MCPTask{}
+	}
+	return map[string]any{"tasks": list}, nil
+}
+
+// ErrUnknownTask is returned for an unknown MCP task id.
+var ErrUnknownTask = errors.New("unknown MCP task")
+
+// MCPTaskStop stops a running MCP task of the session (mcp.task_stop).
+// by is "user" for a client and "agent" for the model.
+func (m *Module) MCPTaskStop(ctx context.Context, sessionID, taskID, by string) (map[string]any, error) {
+	t, ok := m.calls.task(taskID)
+	if !ok || t.SessionID != sessionID {
+		return nil, invalid("%s: %s", ErrUnknownTask, taskID)
+	}
+	cp, stopped := m.calls.stop(taskID, by)
+	cp.cancel = nil
+	return map[string]any{"task": cp, "stopped": stopped}, nil
+}
+
+// mcpTaskStopTool is the model's way to stop an MCP task.
+type mcpTaskStopTool struct{ m *Module }
+
+func (t *mcpTaskStopTool) Definition() tools.Definition {
+	return tools.Definition{
+		Name: ToolMCPTaskStop,
+		Description: "Stop an MCP task of this session: an MCP tool call that was moved to the background because it ran too long. " +
+			"The call is cancelled and its result is discarded.",
+		InputSchema: json.RawMessage(`{"type":"object","properties":{"task_id":{"type":"string","description":"The task id from the tool result that moved the call to the background."}},"required":["task_id"],"additionalProperties":false}`),
+		Effects:     []tools.Effect{tools.EffectRead},
+		ResourceKey: "task_id",
+	}
+}
+
+func (t *mcpTaskStopTool) Execute(ctx context.Context, input json.RawMessage) (tools.Result, error) {
+	cc, _ := tools.CallFrom(ctx)
+	var a struct {
+		TaskID string `json:"task_id"`
+	}
+	if err := json.Unmarshal(input, &a); err != nil || a.TaskID == "" {
+		return tools.Result{Output: "mcp_task_stop needs a task_id", IsError: true}, nil
+	}
+	task, ok := t.m.calls.task(a.TaskID)
+	if !ok || task.SessionID != cc.SessionID {
+		return tools.Result{Output: "No MCP task " + a.TaskID + " in this session.", IsError: true}, nil
+	}
+	if _, stopped := t.m.calls.stop(a.TaskID, "agent"); !stopped {
+		return tools.Result{Output: fmt.Sprintf("Nothing to stop: MCP task %s (%s) is %s.", task.ID, task.Description, task.Status),
+			Data: map[string]any{"mcp_task_id": task.ID, "status": task.Status}}, nil
+	}
+	return tools.Result{Output: fmt.Sprintf("Stopped MCP task %s (%s); its result is discarded.", task.ID, task.Description),
+		Data: map[string]any{"mcp_task_id": task.ID, "status": TaskStopped}}, nil
+}
+
+// filterTaskStop offers mcp_task_stop only while the session has a
+// running MCP task.
+func (m *Module) filterTaskStop(_ context.Context, info agent.TurnInfo, defs []tools.Definition) []tools.Definition {
+	if len(m.calls.sessionTasks(info.SessionID, true)) > 0 {
+		return defs
+	}
+	out := defs[:0:0]
+	for _, d := range defs {
+		if d.Name != ToolMCPTaskStop {
+			out = append(out, d)
+		}
+	}
+	return out
+}
+
+// ---- elicitation ----
+
+// interactionsModule is the interactions module (nil when absent).
+func (m *Module) interactionsModule() *interactions.Module {
+	im, _ := m.app.Module(interactions.ModuleName).(*interactions.Module)
+	return im
+}
+
+// onMCPRequest answers a server's elicitation/create.
+func (m *Module) onMCPRequest(ctx context.Context, workspace, server, method string, params json.RawMessage) (any, error) {
+	if method != mcp.MethodElicit {
+		return nil, &mcp.RPCError{Code: -32601, Message: "method not supported by sxh: " + method}
+	}
+	var p struct {
+		Mode            string          `json:"mode"`
+		Message         string          `json:"message"`
+		RequestedSchema json.RawMessage `json:"requestedSchema"`
+	}
+	if err := json.Unmarshal(params, &p); err != nil {
+		return nil, &mcp.RPCError{Code: -32602, Message: "invalid elicitation request: " + err.Error()}
+	}
+	if p.Mode != "" && p.Mode != "form" {
+		return nil, &mcp.RPCError{Code: -32602, Message: "Client does not support URL-mode elicitation requests"}
+	}
+	im := m.interactionsModule()
+	ref, last, ok := m.calls.route(workspace, server)
+	if im == nil || !ok {
+		return map[string]any{"action": interactions.ActionCancel}, nil
+	}
+	req := interactions.ElicitRequest{Server: server, Message: p.Message, RequestedSchema: p.RequestedSchema}
+	if ref != nil {
+		m.calls.hold(ref, 1)
+		defer m.calls.hold(ref, -1)
+		// The question goes away with the call it belongs to.
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithCancel(ctx)
+		defer cancel()
+		go func() {
+			select {
+			case <-ref.done:
+				cancel()
+			case <-ctx.Done():
+			}
+		}()
+		req.SessionID, req.TurnID, req.CallID, req.Tool = ref.sessionID, ref.turnID, ref.callID, ref.tool
+	} else {
+		req.SessionID, req.Tool = last.sessionID, last.tool
+	}
+	out, err := im.Elicit(ctx, req)
+	if err != nil {
+		if interactions.IsInvalid(err) {
+			return nil, &mcp.RPCError{Code: -32602, Message: err.Error()}
+		}
+		return nil, err
+	}
+	return out, nil
+}
+
+// ---- channels ----
+
+// channelEnabled reports whether a server may push channel messages.
+func (m *Module) channelEnabled(server string) bool {
+	for _, n := range m.cfg.MCP.Channels {
+		if n == server {
+			return true
+		}
+	}
+	return false
+}
+
+// onMCPNotification delivers channel messages (notifications/claude/
+// channel) of a server listed in mcp.channels that declared the
+// capability, as automatic inputs of the workspace's sessions.
+func (m *Module) onMCPNotification(workspace, server, method string, params json.RawMessage) {
+	if method != mcp.MethodChannel || !m.channelEnabled(server) {
+		return
+	}
+	st, ok := m.pool.State(workspace, server)
+	if !ok || !st.Server.HasChannel {
+		m.app.Logger().Warn("extensions: channel message from a server without the claude/channel capability dropped", "server", server)
+		return
+	}
+	var p struct {
+		Content string            `json:"content"`
+		Meta    map[string]string `json:"meta"`
+	}
+	if err := json.Unmarshal(params, &p); err != nil || strings.TrimSpace(p.Content) == "" {
+		return
+	}
+	text := channelText(server, p.Content, p.Meta)
+	sessions := m.sessionsOf(workspace)
+	go func() {
+		for _, sid := range sessions {
+			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+			if _, err := m.app.EnqueueInput(ctx, sid, text, application.SourceSystem, map[string]string{
+				metaTrigger: triggerMCPChan, metaMCPServer: server,
+			}); err != nil {
+				m.app.Logger().Warn("extensions: channel message not delivered", "server", server, "session", sid, "err", err)
+			}
+			cancel()
+		}
+	}()
+}
+
+// channelText renders a channel message as Claude Code does:
+// <channel source="server" key="value">content</channel>. Meta keys that
+// are not identifiers are dropped.
+func channelText(server, content string, meta map[string]string) string {
+	if len(content) > maxChannelText {
+		cut := maxChannelText
+		for cut > 0 && !utf8.RuneStart(content[cut]) {
+			cut--
+		}
+		content = content[:cut]
+	}
+	keys := make([]string, 0, len(meta))
+	for k := range meta {
+		if validMetaKey(k) {
+			keys = append(keys, k)
+		}
+	}
+	sort.Strings(keys)
+	var b strings.Builder
+	fmt.Fprintf(&b, "<%s source=\"%s\"", channelTag, attrEscaper.Replace(server))
+	for _, k := range keys {
+		fmt.Fprintf(&b, " %s=\"%s\"", k, attrEscaper.Replace(meta[k]))
+	}
+	// The content cannot close the tag early.
+	content = strings.ReplaceAll(content, "</"+channelTag, "&lt;/"+channelTag)
+	fmt.Fprintf(&b, ">\n%s\n</%s>", content, channelTag)
+	return b.String()
+}
+
+// attrEscaper escapes an XML attribute value.
+var attrEscaper = strings.NewReplacer("&", "&amp;", `"`, "&quot;", "<", "&lt;", ">", "&gt;")
+
+func validMetaKey(k string) bool {
+	if k == "" {
+		return false
+	}
+	for i, r := range k {
+		switch {
+		case r == '_', r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z':
+		case i > 0 && r >= '0' && r <= '9':
+		default:
+			return false
+		}
+	}
+	return true
+}

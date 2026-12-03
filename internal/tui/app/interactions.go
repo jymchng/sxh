@@ -78,6 +78,8 @@ func (m *Model) openInteractions() {
 			id = dialogs.PlanID(in.ID)
 		case state.KindQuestion:
 			id = dialogs.QuestionID(in.ID)
+		case state.KindElicitation:
+			id = dialogs.ElicitationID(in.ID)
 		default:
 			continue
 		}
@@ -85,7 +87,11 @@ func (m *Model) openInteractions() {
 			continue
 		}
 		can := m.canAnswer(in)
-		if in.Kind == state.KindPlan {
+		if in.Kind == state.KindElicitation {
+			m.dlg.Push(dialogs.NewElicitation(in, dialogs.ElicitationOptions{
+				ClientID: m.o.Link.ClientID(), CanAnswer: can, Role: string(m.o.Role),
+			}))
+		} else if in.Kind == state.KindPlan {
 			m.dlg.Push(dialogs.NewPlan(m.env(), in, dialogs.PlanOptions{
 				ClientID: m.o.Link.ClientID(), CanAnswer: can, Role: string(m.o.Role),
 				Home: m.o.Term.Home, Editor: editorName(),
@@ -132,8 +138,11 @@ func (m *Model) interactionCall(iid, kind, method string, params map[string]any)
 func (m *Model) interactionDone(r interactionDoneMsg) tea.Cmd {
 	id := dialogs.QuestionID(r.iid)
 	what := "Question"
-	if r.kind == state.KindPlan {
+	switch r.kind {
+	case state.KindPlan:
 		id, what = dialogs.PlanID(r.iid), "Plan"
+	case state.KindElicitation:
+		id, what = dialogs.ElicitationID(r.iid), "MCP input request"
 	}
 	if r.err == nil {
 		if in := state.InteractionByID(m.s, r.iid); in != nil && in.SessionID != m.s.ID() {
@@ -315,7 +324,7 @@ func init() {
 		// A pane the user closed stays closed while its request waits
 		// (inert panes of observers; /approvals can reopen it).
 		if c, ok := msg.(dialogs.CloseMsg); ok {
-			for _, pfx := range []string{"plan:", "question:"} {
+			for _, pfx := range []string{"plan:", "question:", "elicitation:"} {
 				if iid, ok := strings.CutPrefix(c.ID, pfx); ok {
 					if state.InteractionByID(m.s, iid).Pending() {
 						dismissed(m.s)[c.ID] = true
@@ -367,6 +376,16 @@ func init() {
 				d := msg.(dialogs.QuestionAnswerIntent)
 				return m.interactionCall(d.InteractionID, state.KindQuestion, "interaction.answer",
 					map[string]any{"interaction_id": d.InteractionID, "answer": map[string]any{"answers": d.Answers}, "idempotency_key": newIdemKey()})
+			}
+		case dialogs.ElicitationAnswerIntent:
+			return func(m *Model, msg tea.Msg) tea.Cmd {
+				d := msg.(dialogs.ElicitationAnswerIntent)
+				ans := map[string]any{"action": d.Action}
+				if d.Action == dialogs.ElicitAccept {
+					ans["content"] = d.Content
+				}
+				return m.interactionCall(d.InteractionID, state.KindElicitation, "interaction.answer",
+					map[string]any{"interaction_id": d.InteractionID, "answer": ans, "idempotency_key": newIdemKey()})
 			}
 		case dialogs.InteractionCancelIntent:
 			return func(m *Model, msg tea.Msg) tea.Cmd {

@@ -18,6 +18,9 @@ const (
 
 	InteractionQuestion = "question"
 	InteractionPlan     = "plan"
+	// InteractionElicitation is an MCP server's request for input
+	// (elicitation/create, EXT-10).
+	InteractionElicitation = "elicitation"
 )
 
 // Interaction is a question to the user or a plan waiting for approval.
@@ -73,6 +76,67 @@ func (i *Interaction) Plan() (PlanPayload, error) {
 	var p PlanPayload
 	err := json.Unmarshal(i.Payload, &p)
 	return p, err
+}
+
+// ElicitationPayload is the payload of an elicitation interaction.
+type ElicitationPayload struct {
+	Server          string          `json:"server"`
+	Message         string          `json:"message"`
+	RequestedSchema json.RawMessage `json:"requested_schema"`
+	Mode            string          `json:"mode,omitempty"`
+	Tool            string          `json:"tool,omitempty"`
+}
+
+// Elicitation decodes the payload of an elicitation interaction.
+func (i *Interaction) Elicitation() (ElicitationPayload, error) {
+	var p ElicitationPayload
+	err := json.Unmarshal(i.Payload, &p)
+	return p, err
+}
+
+// ElicitationAnswer answers an elicitation: Action "accept" with the
+// form's Content, or "decline". Cancelling is interaction.cancel.
+type ElicitationAnswer struct {
+	Action  string         `json:"action"`
+	Content map[string]any `json:"content,omitempty"`
+}
+
+// MCPTask is an MCP tool call moved to the background (mcp.tasks).
+type MCPTask struct {
+	ID          string     `json:"task_id"`
+	SessionID   string     `json:"session_id"`
+	TurnID      string     `json:"turn_id,omitempty"`
+	CallID      string     `json:"call_id,omitempty"`
+	Server      string     `json:"server"`
+	Tool        string     `json:"tool"`
+	Description string     `json:"description"`
+	Status      string     `json:"status"` // running|completed|failed|stopped
+	Error       string     `json:"error,omitempty"`
+	StartedAt   time.Time  `json:"started_at"`
+	MovedAt     time.Time  `json:"moved_at"`
+	EndedAt     *time.Time `json:"ended_at,omitempty"`
+}
+
+// MCPTasks lists a session's MCP tasks, oldest first.
+func (c *Client) MCPTasks(ctx context.Context, sessionID string) ([]MCPTask, error) {
+	var out struct {
+		Tasks []MCPTask `json:"tasks"`
+	}
+	if err := c.Do(ctx, "mcp.tasks", map[string]any{"session_id": sessionID}, &out); err != nil {
+		return nil, err
+	}
+	return out.Tasks, nil
+}
+
+// MCPTaskStop stops a running MCP task; stopped is false when it had
+// already ended.
+func (c *Client) MCPTaskStop(ctx context.Context, sessionID, taskID string) (task MCPTask, stopped bool, err error) {
+	var out struct {
+		Task    MCPTask `json:"task"`
+		Stopped bool    `json:"stopped"`
+	}
+	err = c.Do(ctx, "mcp.task_stop", map[string]any{"session_id": sessionID, "task_id": taskID}, &out)
+	return out.Task, out.Stopped, err
 }
 
 // InteractionListOptions filters interaction.list.

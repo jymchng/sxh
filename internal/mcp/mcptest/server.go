@@ -14,8 +14,10 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"strconv"
 	"strings"
 	"sync"
+	"time"
 )
 
 // EnvVar switches a test binary into server mode (see MaybeServeStdio).
@@ -28,6 +30,9 @@ func MaybeServeStdio() {
 		return
 	}
 	s := NewServer()
+	mode := os.Getenv(EnvVar)
+	s.Extended = strings.Contains(mode, "extended")
+	s.Channel = strings.Contains(mode, "channel")
 	_ = s.Serve(os.Stdin, os.Stdout)
 	os.Exit(0)
 }
@@ -36,6 +41,19 @@ func MaybeServeStdio() {
 // test binary as the stdio server.
 func Command() (command string, env map[string]string) {
 	return os.Args[0], map[string]string{EnvVar: "1"}
+}
+
+// CommandWith is Command for a server with the extended tools
+// (extended=true: ask, slow, channel) and the channel capability.
+func CommandWith(extended, channel bool) (command string, env map[string]string) {
+	mode := "1"
+	if extended {
+		mode += ",extended"
+	}
+	if channel {
+		mode += ",channel"
+	}
+	return os.Args[0], map[string]string{EnvVar: mode}
 }
 
 type request struct {
@@ -57,6 +75,23 @@ type response struct {
 	Error   *rpcError       `json:"error,omitempty"`
 }
 
+// inbound is any message from the client: a request, a notification or
+// the response to one of the server's own requests (elicitation).
+type inbound struct {
+	request
+	Result json.RawMessage `json:"result,omitempty"`
+	Error  *rpcError       `json:"error,omitempty"`
+}
+
+// ElicitSchema is the form the ask tool requests: a required string, an
+// integer, a boolean and a string enum.
+const ElicitSchema = `{"type":"object","properties":{` +
+	`"name":{"type":"string","title":"Your name","description":"How to address you"},` +
+	`"age":{"type":"integer","minimum":0,"maximum":150},` +
+	`"subscribe":{"type":"boolean","title":"Subscribe"},` +
+	`"color":{"type":"string","enum":["red","green","blue"],"enumNames":["Red","Green","Blue"]}},` +
+	`"required":["name"]}`
+
 // Server is the test server. It offers:
 //
 //   - tools: echo {text} (returns "echo: <text>"), add {a, b}, fail
@@ -72,6 +107,19 @@ type Server struct {
 	notify   func(method string)
 	OnCrash  func()
 	Paginate bool // tools/list returns one tool per page
+
+	// Extended adds the tools ask (elicitation), slow and channel.
+	Extended bool
+	// Channel makes the server declare the experimental claude/channel
+	// capability; the channel tool pushes a channel message.
+	Channel bool
+	// ClientCaps is the capabilities object of the client's initialize.
+	ClientCaps json.RawMessage
+
+	send    func(v any)             // writes one message (Serve)
+	waiting map[string]chan inbound // server request id -> response
+	nextID  int
+	notifyP func(method string, p any) // notification with params
 }
 
 // NewServer creates a server.
@@ -89,6 +137,17 @@ func (s *Server) tools() []map[string]any {
 		{"name": "crash", "description": "Exit the server process.", "inputSchema": obj(`{}`)},
 		{"name": "add_tool", "description": "Add the extra tool and notify.", "inputSchema": obj(`{}`)},
 	}
+	if !s.Extended {
+		if s.extra {
+			list = append(list, map[string]any{"name": "extra", "description": "Added at runtime.", "inputSchema": obj(`{}`)})
+		}
+		return list
+	}
+	list = append(list, []map[string]any{
+		{"name": "ask", "description": "Ask the user for details (elicitation) and report the answer.", "inputSchema": obj(`{"message":{"type":"string"}}`)},
+		{"name": "slow", "description": "Sleep ms milliseconds, then answer.", "inputSchema": obj(`{"ms":{"type":"number"}}`, "ms")},
+		{"name": "channel", "description": "Push a channel message with the text.", "inputSchema": obj(`{"text":{"type":"string"}}`, "text")},
+	}...)
 	if s.extra {
 		list = append(list, map[string]any{"name": "extra", "description": "Added at runtime.", "inputSchema": obj(`{}`)})
 	}
@@ -111,14 +170,25 @@ func (s *Server) handle(req request) *response {
 	resp := &response{JSONRPC: "2.0", ID: req.ID}
 	switch req.Method {
 	case "initialize":
+		var p struct {
+			Capabilities json.RawMessage `json:"capabilities"`
+		}
+		_ = json.Unmarshal(req.Params, &p)
+		s.mu.Lock()
+		s.ClientCaps = p.Capabilities
+		s.mu.Unlock()
+		caps := map[string]any{
+			"tools":     map[string]any{"listChanged": true},
+			"prompts":   map[string]any{},
+			"resources": map[string]any{},
+		}
+		if s.Channel {
+			caps["experimental"] = map[string]any{"claude/channel": map[string]any{}}
+		}
 		resp.Result = map[string]any{
 			"protocolVersion": "2025-06-18",
-			"capabilities": map[string]any{
-				"tools":     map[string]any{"listChanged": true},
-				"prompts":   map[string]any{},
-				"resources": map[string]any{},
-			},
-			"serverInfo": map[string]any{"name": "sxh-mcptest", "version": "1.0.0"},
+			"capabilities":    caps,
+			"serverInfo":      map[string]any{"name": "sxh-mcptest", "version": "1.0.0"},
 		}
 	case "ping":
 		resp.Result = map[string]any{}
@@ -145,9 +215,11 @@ func (s *Server) handle(req request) *response {
 		var p struct {
 			Name      string `json:"name"`
 			Arguments struct {
-				Text string  `json:"text"`
-				A    float64 `json:"a"`
-				B    float64 `json:"b"`
+				Text    string  `json:"text"`
+				A       float64 `json:"a"`
+				B       float64 `json:"b"`
+				Message string  `json:"message"`
+				Ms      float64 `json:"ms"`
 			} `json:"arguments"`
 		}
 		_ = json.Unmarshal(req.Params, &p)
@@ -174,6 +246,20 @@ func (s *Server) handle(req request) *response {
 			resp.Result = text("added")
 		case "extra":
 			resp.Result = text("extra ok")
+		case "ask":
+			resp.Result = s.ask(p.Arguments.Message)
+		case "slow":
+			time.Sleep(time.Duration(p.Arguments.Ms) * time.Millisecond)
+			resp.Result = text(fmt.Sprintf("slow done after %vms", p.Arguments.Ms))
+		case "channel":
+			s.mu.Lock()
+			n := s.notifyP
+			s.mu.Unlock()
+			if n != nil {
+				n("notifications/claude/channel", map[string]any{"content": p.Arguments.Text,
+					"meta": map[string]string{"chat_id": "42", "bad-key": "dropped"}})
+			}
+			resp.Result = text("pushed")
 		default:
 			resp.Error = &rpcError{Code: -32602, Message: "unknown tool: " + p.Name}
 		}
@@ -221,7 +307,59 @@ func (s *Server) handle(req request) *response {
 	return resp
 }
 
-// Serve speaks newline-delimited JSON-RPC until r ends.
+// ask sends elicitation/create (ElicitSchema) to the client and reports
+// the answer as text: "action=<action> content=<json>".
+func (s *Server) ask(message string) map[string]any {
+	if message == "" {
+		message = "Please tell me about yourself"
+	}
+	s.mu.Lock()
+	send := s.send
+	var caps struct {
+		Elicitation json.RawMessage `json:"elicitation"`
+	}
+	_ = json.Unmarshal(s.ClientCaps, &caps)
+	if send == nil || len(caps.Elicitation) == 0 {
+		s.mu.Unlock()
+		r := text("the client does not support elicitation")
+		r["isError"] = true
+		return r
+	}
+	s.nextID++
+	id := "srv-" + strconv.Itoa(s.nextID)
+	ch := make(chan inbound, 1)
+	if s.waiting == nil {
+		s.waiting = map[string]chan inbound{}
+	}
+	s.waiting[id] = ch
+	s.mu.Unlock()
+	send(map[string]any{"jsonrpc": "2.0", "id": id, "method": "elicitation/create",
+		"params": map[string]any{"message": message, "requestedSchema": json.RawMessage(ElicitSchema)}})
+	select {
+	case in := <-ch:
+		if in.Error != nil {
+			r := text("elicitation failed: " + in.Error.Message)
+			r["isError"] = true
+			return r
+		}
+		var res struct {
+			Action  string          `json:"action"`
+			Content json.RawMessage `json:"content"`
+		}
+		_ = json.Unmarshal(in.Result, &res)
+		out := "action=" + res.Action
+		if len(res.Content) > 0 {
+			out += " content=" + string(res.Content)
+		}
+		return text(out)
+	case <-time.After(5 * time.Minute):
+		return text("elicitation timed out")
+	}
+}
+
+// Serve speaks newline-delimited JSON-RPC until r ends. tools/call runs
+// on its own goroutine, so a tool may wait for the client's answer to a
+// server request (elicitation) or sleep without blocking other calls.
 func (s *Server) Serve(r io.Reader, w io.Writer) error {
 	var wmu sync.Mutex
 	write := func(v any) {
@@ -235,6 +373,8 @@ func (s *Server) Serve(r io.Reader, w io.Writer) error {
 	}
 	s.mu.Lock()
 	s.notify = func(method string) { write(map[string]any{"jsonrpc": "2.0", "method": method}) }
+	s.notifyP = func(method string, p any) { write(map[string]any{"jsonrpc": "2.0", "method": method, "params": p}) }
+	s.send = write
 	s.mu.Unlock()
 	sc := bufio.NewScanner(r)
 	sc.Buffer(make([]byte, 64<<10), 8<<20)
@@ -243,8 +383,28 @@ func (s *Server) Serve(r io.Reader, w io.Writer) error {
 		if line == "" {
 			continue
 		}
-		var req request
-		if err := json.Unmarshal([]byte(line), &req); err != nil {
+		var in inbound
+		if err := json.Unmarshal([]byte(line), &in); err != nil {
+			continue
+		}
+		if in.Method == "" && len(in.ID) > 0 {
+			key := strings.Trim(string(in.ID), `"`)
+			s.mu.Lock()
+			ch := s.waiting[key]
+			delete(s.waiting, key)
+			s.mu.Unlock()
+			if ch != nil {
+				ch <- in
+			}
+			continue
+		}
+		req := in.request
+		if req.Method == "tools/call" {
+			go func() {
+				if resp := s.handle(req); resp != nil {
+					write(resp)
+				}
+			}()
 			continue
 		}
 		if resp := s.handle(req); resp != nil {

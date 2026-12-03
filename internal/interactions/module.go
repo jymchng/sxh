@@ -281,6 +281,43 @@ func (m *Module) exitPlanMode(ctx context.Context, input json.RawMessage) (tools
 	return tools.Result{Output: "The user closed the plan review without approving it. Plan mode is still on: do not make changes; wait for the user's instructions.", Data: data, IsError: true}, nil
 }
 
+// ElicitRequest is an MCP server's elicitation/create, routed to the
+// session whose tool call is running on that server.
+type ElicitRequest struct {
+	SessionID, TurnID, CallID string
+	Server, Tool              string
+	Message                   string
+	RequestedSchema           json.RawMessage
+}
+
+// Elicit raises an elicitation interaction and waits for its outcome. It
+// returns the MCP result ({action, content?}): accept or decline from an
+// answer, cancel when the user cancels, the interaction expires or ctx
+// ends (the request was cancelled or the connection closed). An invalid
+// request (unsupported schema) is an error, answered to the server as a
+// JSON-RPC error.
+func (m *Module) Elicit(ctx context.Context, req ElicitRequest) (map[string]any, error) {
+	payload := ElicitationPayload{Server: req.Server, Message: req.Message, RequestedSchema: req.RequestedSchema, Mode: "form", Tool: req.Tool}
+	if len(payload.RequestedSchema) == 0 || string(payload.RequestedSchema) == "null" {
+		payload.RequestedSchema = json.RawMessage(`{"type":"object","properties":{}}`)
+	}
+	if err := payload.Validate(); err != nil {
+		return nil, err
+	}
+	raw, err := json.Marshal(payload)
+	if err != nil {
+		return nil, err
+	}
+	out, err := m.svc.Ask(ctx, Request{SessionID: req.SessionID, TurnID: req.TurnID, CallID: req.CallID, Kind: KindElicitation, Payload: raw})
+	if err != nil {
+		if ctx.Err() != nil {
+			return map[string]any{"action": ActionCancel}, nil
+		}
+		return nil, err
+	}
+	return ElicitationResult(out), nil
+}
+
 // trimErr drops the package prefix of a validation error for the model.
 func trimErr(err error) string {
 	msg := err.Error()
