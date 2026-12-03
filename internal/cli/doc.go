@@ -28,12 +28,12 @@
 //	sxh peers [--session SESSION] [--all]
 //	sxh memory list|show|search|save|edit|forget|export|import [--session SESSION] [--scope project|user]
 //	sxh instructions show [--session SESSION]
+//	sxh config validate [-config FILE]
+//	sxh version
 //
 // SESSION and TO are a session id or name; without one the most recent
 // session of the current directory's workspace is used. memory restore
 // and verify are refused: sxh-daemon keeps no memory revisions.
-//	sxh config validate [-config FILE]
-//	sxh version
 //
 // Flags use the standard library flag package, so -flag and --flag are
 // equivalent. A subcommand without its action prints usage and exits with
