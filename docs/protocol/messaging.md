@@ -367,7 +367,7 @@ same count, and `session.messages` lists the rows.
 
 | Method | Params | Result | Role |
 |---|---|---|---|
-| `session.messages` | `{session_id, direction?: "inbox"\|"sent", state?, limit?}` | `{messages: Message[], queued_messages}` | observer |
+| `session.messages` | `{session_id, direction?: "inbox"\|"sent", state?, limit?}` | `{messages: Message[], queued_messages, agent_messages_refused}` | observer |
 | `session.peers` | `{session_id, scope?: "addressable"\|"all"}` | `{self, parent?, children[], tree[], siblings[], peers[], sessions?[]}` | observer |
 | `session.cancel_message` | `{message_id}` | `{message: Message}` | controller (recipient) |
 
@@ -376,7 +376,10 @@ kind, text, summary?, in_reply_to?, state, wake, notify_when_idle?, hops,
 outcome?, failure?, delivered_turn_id?, delivered_round?, item_id?,
 created_at, delivered_at?, expires_at?}`. Newest first; `limit` defaults to
 100 (max 500); `state` is `pending` (alias `queued`), `delivered`, `failed`,
-`refused`, `expired` or `cancelled`.
+`refused`, `expired` or `cancelled`. `agent_messages_refused` is true for a
+subagent whose last run a human stopped: agents' sends are refused with
+`target_stopped` until a human sends it input (clients show the banner
+`messages from agents are refused until you send something`).
 
 `session.peers` returns the sessions the `send_message` tool of `session_id`
 can address, each as `{session_id, name, handle?, workspace, relation, kind,

@@ -131,7 +131,8 @@ func messagingRoutes(s *Server) []RouteSpec {
 			if err != nil {
 				return nil, agentsErr(err)
 			}
-			return map[string]any{"messages": list, "queued_messages": queued}, nil
+			return map[string]any{"messages": list, "queued_messages": queued,
+				"agent_messages_refused": m.AgentMessagesRefused(ctx, p.SessionID)}, nil
 		}},
 		{Method: methods.SessionPeers, Handler: func(ctx context.Context, params json.RawMessage) (any, *jsonrpc.Error) {
 			var p struct {

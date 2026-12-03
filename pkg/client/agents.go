@@ -315,6 +315,9 @@ type MessagesOptions struct {
 type SessionMessages struct {
 	Messages       []SessionMessage `json:"messages"`
 	QueuedMessages int              `json:"queued_messages"`
+	// AgentMessagesRefused: a human stopped this subagent; agents'
+	// messages are refused until a human sends it input.
+	AgentMessagesRefused bool `json:"agent_messages_refused"`
 }
 
 // SessionMessages lists a session's inbox or sent messages (newest

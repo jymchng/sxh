@@ -1055,3 +1055,11 @@ func (m *AgentsModule) Messages(ctx context.Context, sessionID, direction, state
 	n, err := m.msgs.PendingCountTx(ctx, m.s.db.SQL(), sessionID)
 	return out, n, err
 }
+
+// AgentMessagesRefused reports whether agents' messages to a session are
+// refused with target_stopped: it is a subagent whose last run a human
+// stopped, until a human sends it input (MSG-04). Clients show a banner.
+func (m *AgentsModule) AgentMessagesRefused(ctx context.Context, sessionID string) bool {
+	run, err := m.runs.GetRunTx(ctx, m.s.db.SQL(), sessionID)
+	return err == nil && run.Status != sqlite.RunRunning && run.StoppedBy == StoppedByClient
+}
