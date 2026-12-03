@@ -5,10 +5,12 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/sxh-io/sxh/internal/config"
 	"github.com/sxh-io/sxh/internal/providers/fake"
 
 	"github.com/sxh-io/sxh/internal/tui/commands"
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
+	"github.com/sxh-io/sxh/internal/tui/state"
 )
 
 // The TUI-4 gates against a real in-process sxhd: sxhd's feature strings
@@ -122,10 +124,18 @@ func TestDaemonTUI4CommandsAreAvailable(t *testing.T) {
 	}
 }
 
-// ultrathink reaches sxhd as turn.submit{effort: "max"}: the daemon
+// ultrathink reaches sxhd as turn.submit{effort: "xhigh"}: the daemon
 // stores the per-turn effort as turn metadata (docs/protocol/models.md).
-func TestDaemonUltrathinkSubmitsMaxEffort(t *testing.T) {
-	f := newDaemonFixture(t, nil, nil)
+// The session's model must take effort (model.list supports_effort).
+func TestDaemonUltrathinkSubmitsXHighEffort(t *testing.T) {
+	effortModel := func(c *config.Config) {
+		p := c.Providers.Registry["fake"]
+		yes := true
+		p.Models = []config.ModelConfig{{ID: p.Model, SupportsEffort: &yes}}
+		c.Providers.Registry["fake"] = p
+	}
+	f := newDaemonFixture(t, effortModel, nil)
+	f.wait("model.list", func() bool { return len(state.ModelCatalog(f.m.s)) > 0 })
 	f.d.Fake().SetSteps(fake.TextStep{Chunks: []string{"Thought hard."}})
 	f.command("ultrathink about the design")
 	f.wait("the model's reply", func() bool { return strings.Contains(f.screen(), "Thought hard.") })
@@ -137,8 +147,8 @@ func TestDaemonUltrathinkSubmitsMaxEffort(t *testing.T) {
 	}
 	var r turnList
 	f.rpc("turn.list", nil, &r)
-	if len(r.Turns) != 1 || r.Turns[0].Metadata["effort"] != "max" {
-		t.Fatalf("turns %+v, want one turn with metadata effort=max", r.Turns)
+	if len(r.Turns) != 1 || r.Turns[0].Metadata["effort"] != "xhigh" {
+		t.Fatalf("turns %+v, want one turn with metadata effort=xhigh", r.Turns)
 	}
 	// A plain prompt carries no per-turn effort.
 	f.d.Fake().SetSteps(fake.TextStep{Chunks: []string{"Plain."}})
@@ -183,5 +193,27 @@ func TestDaemonModelShownAtAttach(t *testing.T) {
 	}
 	if f.m.o.Header.Model != want {
 		t.Fatalf("header model %q, want %q", f.m.o.Header.Model, want)
+	}
+}
+
+// Against sxhd's default fake model, which takes no effort, ultrathink
+// sends no per-turn effort and the word is not coloured.
+func TestDaemonUltrathinkNeedsAnEffortModel(t *testing.T) {
+	f := newDaemonFixture(t, nil, nil)
+	f.wait("model.list", func() bool { return len(state.ModelCatalog(f.m.s)) > 0 })
+	if f.m.ultrathinkApplies() {
+		t.Fatal("ultrathink applies to a model without effort support")
+	}
+	f.d.Fake().SetSteps(fake.TextStep{Chunks: []string{"Done."}})
+	f.command("ultrathink about the design")
+	f.wait("the model's reply", func() bool { return strings.Contains(f.screen(), "Done.") })
+	var r struct {
+		Turns []struct {
+			Metadata map[string]string `json:"metadata"`
+		} `json:"turns"`
+	}
+	f.rpc("turn.list", nil, &r)
+	if len(r.Turns) != 1 || r.Turns[0].Metadata["effort"] != "" {
+		t.Fatalf("turns %+v, want one turn without a per-turn effort", r.Turns)
 	}
 }

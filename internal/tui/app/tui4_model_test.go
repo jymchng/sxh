@@ -170,36 +170,74 @@ func TestEffortFromCapabilitiesWithoutModelList(t *testing.T) {
 	f.mustContain("Low", "High")
 }
 
-func TestUltrathinkMapsToMaxEffort(t *testing.T) {
-	f := modelFixture(t)
-	f.typeText("please ultrathink about this")
-	f.key("enter")
+// ultrathinkFixture is modelFixture with the session on model (from
+// scriptModels' catalogue) at effort ("" = provider default).
+func ultrathinkFixture(t *testing.T, provider, model, effort string, features ...string) *fixture {
+	if features == nil {
+		features = []string{"model_switch", "turn_effort"}
+	}
+	return newTUI4Fixture(t, func(l *daemonlink.FakeLink) {
+		scriptModels(l)
+		l.Snap.Session.Config = map[string]string{"provider": provider, "model": model}
+		if effort != "" {
+			l.Snap.Session.Config["effort"] = effort
+		}
+	}, features...)
+}
+
+func submittedEffort(t *testing.T, f *fixture) string {
+	t.Helper()
 	calls := f.link.CallsTo("turn.submit")
 	if len(calls) != 1 {
 		t.Fatalf("submits %d", len(calls))
 	}
-	if o := calls[0].Args[2].(daemonlink.SubmitOptions); o.Effort != "max" {
-		t.Fatalf("effort %q", o.Effort)
+	return calls[0].Args[2].(daemonlink.SubmitOptions).Effort
+}
+
+// ultrathink runs the turn at xhigh effort, as in Claude Code, and only
+// where that changes something.
+func TestUltrathinkMapsToXHighEffort(t *testing.T) {
+	f := modelFixture(t) // gpt-6-luna at high, effort supported
+	f.typeText("please ultrathink about this")
+	f.key("enter")
+	if e := submittedEffort(t, f); e != "xhigh" {
+		t.Fatalf("effort %q, want xhigh", e)
 	}
-	// Without the daemon capability the prompt is sent unchanged.
-	g := newTUI4Fixture(t, nil)
-	g.typeText("ultrathink")
-	g.key("enter")
-	if o := g.link.CallsTo("turn.submit")[0].Args[2].(daemonlink.SubmitOptions); o.Effort != "" {
-		t.Fatalf("effort without gate %q", o.Effort)
+	if !strings.Contains(f.toastText(), "xhigh effort for this turn") {
+		t.Fatalf("toast %q", f.toastText())
+	}
+	for _, c := range []struct {
+		name string
+		f    *fixture
+	}{
+		// Already at xhigh or max: the turn stays as it is.
+		{"session at xhigh", ultrathinkFixture(t, "gateway", "gpt-6-luna", "xhigh")},
+		{"session at max", ultrathinkFixture(t, "gateway", "gpt-6-luna", "max")},
+		// The model lists its levels and xhigh is not one of them.
+		{"model without xhigh", ultrathinkFixture(t, "anthropic", "claude-opus-5-5", "high")},
+		// The model takes no effort at all.
+		{"model without effort", ultrathinkFixture(t, "fake", "fake", "")},
+		// sxhd does not take a per-turn effort.
+		{"gate off", ultrathinkFixture(t, "gateway", "gpt-6-luna", "", "model_switch")},
+	} {
+		c.f.typeText("ultrathink")
+		c.f.key("enter")
+		if e := submittedEffort(t, c.f); e != "" {
+			t.Errorf("%s: effort %q, want none", c.name, e)
+		}
 	}
 	// Not a word: no mapping.
 	h := modelFixture(t)
 	h.typeText("ultrathinking")
 	h.key("enter")
-	if o := h.link.CallsTo("turn.submit")[0].Args[2].(daemonlink.SubmitOptions); o.Effort != "" {
-		t.Fatalf("substring matched: %q", o.Effort)
+	if e := submittedEffort(t, h); e != "" {
+		t.Fatalf("substring matched: %q", e)
 	}
 }
 
 // The keyword is drawn as a rainbow in the composer only while it will
-// apply: a word (not a substring), in a prompt, with the per-turn effort
-// gate open.
+// apply: a word (not a substring), in a prompt, under the same rule as
+// the submit (TestUltrathinkMapsToXHighEffort).
 func TestUltrathinkRainbowInComposer(t *testing.T) {
 	if n := len(ultrathinkMarks([]rune("ULTRATHINK now"))); n != 10 {
 		t.Fatalf("marks %d, want one per letter", n)
@@ -222,16 +260,23 @@ func TestUltrathinkRainbowInComposer(t *testing.T) {
 		t.Fatalf("no composer line:\n%s", f.screen())
 		return ""
 	}
-	first := func(f *fixture) string { return f.m.th.Render(rainbow[1], "l") + f.m.th.Render(rainbow[2], "t") }
-	f := modelFixture(t)
-	f.typeText("please ultrathink hard")
-	if !strings.Contains(composerLine(f), first(f)) {
-		t.Fatalf("no rainbow with the gate open: %q", composerLine(f))
+	rainbowShown := func(f *fixture) bool {
+		f.typeText("please ultrathink hard")
+		return strings.Contains(composerLine(f), f.m.th.Render(rainbow[1], "l")+f.m.th.Render(rainbow[2], "t"))
 	}
-	g := newTUI4Fixture(t, nil)
-	g.typeText("please ultrathink hard")
-	if strings.Contains(composerLine(g), first(g)) {
-		t.Fatal("rainbow without the per-turn effort gate")
+	if !rainbowShown(modelFixture(t)) {
+		t.Fatal("no rainbow where ultrathink applies")
+	}
+	for name, f := range map[string]*fixture{
+		"session at xhigh":     ultrathinkFixture(t, "gateway", "gpt-6-luna", "xhigh"),
+		"session at max":       ultrathinkFixture(t, "gateway", "gpt-6-luna", "max"),
+		"model without xhigh":  ultrathinkFixture(t, "anthropic", "claude-opus-5-5", ""),
+		"model without effort": ultrathinkFixture(t, "fake", "fake", ""),
+		"gate off":             newTUI4Fixture(t, nil),
+	} {
+		if rainbowShown(f) {
+			t.Errorf("%s: rainbow although ultrathink does not apply", name)
+		}
 	}
 }
 
