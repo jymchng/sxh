@@ -17,7 +17,8 @@ func HistoryToMessages(items []conversation.Item) []providers.Message {
 // HistoryToMessagesWith rebuilds the provider message sequence the loop
 // produced live:
 //
-//   - user_message -> one user text message;
+//   - user_message -> one user text message (a queued prompt delivered
+//     mid-turn, "delivered": "mid_turn", is wrapped by MidTurnText);
 //   - assistant_message plus the tool_call items of the same model
 //     response -> ONE assistant message (text first, then tool uses);
 //     tool_call items are tied to their response by "response_id" (the
@@ -81,6 +82,7 @@ func HistoryToMessagesWith(items []conversation.Item, mappers map[conversation.I
 			Output     json.RawMessage `json:"output"`
 			IsError    bool            `json:"is_error"`
 			ResponseID string          `json:"response_id"`
+			Delivered  string          `json:"delivered"`
 		}
 		switch it.Type {
 		case conversation.UserMessage, conversation.AssistantMessage, conversation.ToolCall, conversation.ToolResult,
@@ -108,8 +110,12 @@ func HistoryToMessagesWith(items []conversation.Item, mappers map[conversation.I
 			closeAssistant()
 		case conversation.UserMessage:
 			flush()
-			out = append(out, providers.Message{Role: providers.RoleUser,
-				Blocks: []providers.ContentBlock{providers.TextBlock{Text: content.Text}}})
+			if content.Delivered == DeliveredMidTurn {
+				out = append(out, MidTurnMessage(content.Text))
+			} else {
+				out = append(out, providers.Message{Role: providers.RoleUser,
+					Blocks: []providers.ContentBlock{providers.TextBlock{Text: content.Text}}})
+			}
 			closeAssistant()
 		case conversation.AssistantMessage:
 			flush()

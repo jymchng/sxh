@@ -64,31 +64,32 @@ func (l *listValue) String() string     { return strings.Join(*l, ",") }
 func (l *listValue) Set(s string) error { *l = append(*l, s); return nil }
 
 type options struct {
-	cont         bool
-	resume       optValue
-	worktree     optValue // -w [name]: a new session in a new git worktree
-	effort       string
-	addDirs      listValue
-	forkSession  bool
-	noShellEnv   bool // --no-shell-env: do not pass the launch environment (launchenv.go)
-	role         string
-	name         string
-	workspace    string
-	model        string
-	permMode     string
-	skipPerms    bool
-	allowSkip    bool
-	socket       string
-	config       string
-	noAutostart  bool
-	reduced      bool
-	motion       string
-	theme        string
-	linear       bool
-	print        bool
-	outputFormat string
-	version      bool
-	args         []string
+	cont          bool
+	resume        optValue
+	worktree      optValue // -w [name]: a new session in a new git worktree
+	effort        string
+	addDirs       listValue
+	forkSession   bool
+	noShellEnv    bool // --no-shell-env: do not pass the launch environment (launchenv.go)
+	role          string
+	name          string
+	workspace     string
+	model         string
+	permMode      string
+	skipPerms     bool
+	allowSkip     bool
+	socket        string
+	config        string
+	noAutostart   bool
+	reduced       bool
+	motion        string
+	theme         string
+	linear        bool
+	print         bool
+	outputFormat  string
+	version       bool
+	args          []string
+	settingsFlags // --profile, --settings, --setting-sources (profile.go)
 }
 
 func parseFlags(args []string, stderr io.Writer) (*options, error) {
@@ -132,6 +133,7 @@ func parseFlags(args []string, stderr io.Writer) (*options, error) {
 	both(&o.print, "p", "print", "headless: send the prompt (args or stdin), print the reply, exit")
 	fs.StringVar(&o.outputFormat, "output-format", "text", "headless output: text, json (one result object) or stream-json (NDJSON events, then the result)")
 	fs.BoolVar(&o.version, "version", false, "print the version and exit")
+	registerSettingsFlags(fs, &o.settingsFlags)
 	fs.Usage = func() {
 		usageHeader(stderr)
 		fs.PrintDefaults()
@@ -296,6 +298,9 @@ func run(args []string) int {
 		return code
 	}
 	if code := applySessionFlags(ctx, link, caps, sid, o); code != 0 {
+		return code
+	}
+	if code := applySettingsFlags(ctx, link, caps, sid, o, os.Stderr); code != 0 {
 		return code
 	}
 

@@ -212,17 +212,42 @@ func (m *Module) onTurnStart(ctx context.Context, t application.TurnStart) (appl
 		extra = append(extra, res.Context...)
 	}
 
-	if t.Source == application.SourceUser && len(hooks.Select(snap.hooks, hooks.UserPromptSubmit, "")) > 0 {
-		res := m.runner.Dispatch(ctx, snap.hooks, hooks.UserPromptSubmit, "", t.WorkspacePath, hooks.Payload{
-			SessionID: t.SessionID, TurnID: t.TurnID, Prompt: t.Input,
-		}, func(o hooks.Outcome) { m.record(t.SessionID, t.TurnID, "", "", o) })
-		if res.Blocked {
-			return application.TurnStartDecision{Block: true, Reason: res.Reason}, nil
+	if t.Source == application.SourceUser {
+		d := m.userPromptSubmit(ctx, snap, t)
+		if d.Block {
+			return d, nil
 		}
-		extra = append(extra, res.Context...)
+		if d.AdditionalContext != "" {
+			extra = append(extra, d.AdditionalContext)
+		}
 	}
 	dec.AdditionalContext = strings.Join(extra, "\n\n")
 	return dec, nil
+}
+
+// onMidTurnPrompt runs UserPromptSubmit hooks for a queued prompt a
+// running turn is about to take (mid-turn delivery, COMP-31): the hooks
+// a queued turn would have run when it started.
+func (m *Module) onMidTurnPrompt(ctx context.Context, t application.TurnStart) (application.TurnStartDecision, error) {
+	snap := m.sessionView(ctx, t.SessionID)
+	if snap == nil || snap.off {
+		return application.TurnStartDecision{}, nil
+	}
+	return m.userPromptSubmit(ctx, snap, t), nil
+}
+
+// userPromptSubmit dispatches the UserPromptSubmit hooks of a prompt.
+func (m *Module) userPromptSubmit(ctx context.Context, snap *snapshot, t application.TurnStart) application.TurnStartDecision {
+	if len(hooks.Select(snap.hooks, hooks.UserPromptSubmit, "")) == 0 {
+		return application.TurnStartDecision{}
+	}
+	res := m.runner.Dispatch(ctx, snap.hooks, hooks.UserPromptSubmit, "", t.WorkspacePath, hooks.Payload{
+		SessionID: t.SessionID, TurnID: t.TurnID, Prompt: t.Input,
+	}, func(o hooks.Outcome) { m.record(t.SessionID, t.TurnID, "", "", o) })
+	if res.Blocked {
+		return application.TurnStartDecision{Block: true, Reason: res.Reason}
+	}
+	return application.TurnStartDecision{AdditionalContext: strings.Join(res.Context, "\n\n")}
 }
 
 // onPermissionRequested runs Notification hooks when a session needs

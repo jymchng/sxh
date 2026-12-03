@@ -22,7 +22,7 @@ func init() {
 			text := strings.TrimSpace(args)
 			if m.s.PermissionMode() == ModePlan {
 				if text != "" {
-					return m.sendPrompt(text, false)
+					return m.sendCommandPrompt(text)
 				}
 				h.Toast("Already in plan mode")
 				return nil
@@ -41,7 +41,7 @@ func init() {
 			return nil
 		}
 		m.s.SetExt(extPlanSubmit, "")
-		return m.sendPrompt(text, false)
+		return m.sendCommandPrompt(text)
 	})
 }
 

@@ -4,6 +4,27 @@ Running log of the sxh-tui build (Claude Code parity terminal client for sxh).
 Newest entry first. Plan and ownership: `docs/tui/plan.md`. Requirement status:
 `docs/tui/traceability.md`. Working rules: `AGENTS.md` / `CLAUDE.md`.
 
+## 2026-12-03 14:25: TUI-5, PART-X, goal indicator, limits, headers merged; agents revived
+
+**Landed on `main`** (since 08:50):
+- RUNDIR-1 (socket in the runtime dir), CFG-1 profiles and redaction, provider `headers`/`header_env`/`custom_headers_env`, and the REL-1 rename (`sxh` + `sxh-daemon`).
+- No iteration limits by default (tool loop and `/goal`, uint64, 0 = none), the darker user band (252 on 235), PLAN-08 todo clearing, the BG-26 `/goal` indicator, and the SHELL-1 launcher.
+- PART-X: MSG rows (handles, @reply, in_reply_to, notify_when_idle, guards, expiry, cancel, refusal banner, inbox), MEM-05/07/14, and MEM-01 in Claude Code's exact order. MEM-08..11 are n.a. (owner: D12 files).
+- TUI-5: agent panel parity, child view without the "esc to return" line, HUB rows 05..16.
+- CLI: `sxh daemon stop` works without a pid file (`runtime.shutdown` on the socket), and `-config` may follow the subcommand.
+- ANSWERS.md started (owner rule) and kept current.
+
+**In flight** (Opus 5.5; Fable is rate-limited until Dec 9, 21:00 Berlin):
+- QUEUE-MT: mid-turn queued delivery at tool boundaries; the owner asked twice.
+- Tool-group collapse ("Ran N shell commands"; research in `docs/cc-parity/research/tool-groups.md`).
+- BG: background-task rows BG-06/08/15/19/20/21/22, plus a dialog audit.
+- PART-C (with MSG-21, MEM-17), PART-R (with MEM-13), PART-D (with BG-26 paused, hub launch env), CFG-1B, EXT, and TUI-5 (MSG-18).
+- All agents that died on API errors (connection refused, zlib) were resumed with SendMessage.
+
+**Tests:** cb2925e: short suite and `make tui-e2e` exit 0, traceability clean, req-counts OK. Known load flakes: TestProcessLifecycleAndLogs and TestShellLaunchEnvironment (pass on rerun).
+
+**sxh-test:** rebuilt at 69801f8 (`/root/golang_projects/sxh-test/bin`).
+
 ## 2026-12-03 08:50
 
 **Landed on main (pushed, `5cb4a78`):**
