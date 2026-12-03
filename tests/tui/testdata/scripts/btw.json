@@ -1,0 +1,26 @@
+{
+  "rules": [
+    {
+      "name": "btw-long",
+      "match_system": "side question while the main task continues",
+      "steps": [
+        {
+          "text": [
+            "Btw-answer-top.\n\n",
+            "- btw step 1\n- btw step 2\n- btw step 3\n- btw step 4\n- btw step 5\n",
+            "- btw step 6\n- btw step 7\n- btw step 8\n- btw step 9\n- btw step 10\n",
+            "- btw step 11\n- btw step 12\n- btw step 13\n- btw step 14\n- btw step 15\n",
+            "- btw step 16\n- btw step 17\n- btw step 18\n- btw step 19\n- btw step 20\n",
+            "- btw step 21\n- btw step 22\n- btw step 23\n- btw step 24\n- btw step 25\n",
+            "- btw step 26\n- btw step 27\n- btw step 28\n- btw step 29\n- btw step 30\n",
+            "- btw step 31\n- btw step 32\n- btw step 33\n- btw step 34\n",
+            "Btw-answer-bottom."
+          ],
+          "usage": {"input": 300, "output": 120}
+        }
+      ],
+      "then": "repeat_last"
+    }
+  ],
+  "on_exhausted": "echo"
+}

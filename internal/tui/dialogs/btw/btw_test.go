@@ -1,0 +1,256 @@
+package btw
+
+import (
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+
+	"github.com/sxh-io/sxh/internal/tui/dialogs"
+	"github.com/sxh-io/sxh/internal/tui/keymap"
+	"github.com/sxh-io/sxh/internal/tui/term"
+	"github.com/sxh-io/sxh/internal/tui/theme"
+)
+
+var t0 = time.Date(2026, 12, 3, 10, 0, 0, 0, time.UTC)
+
+func env() dialogs.Env {
+	return dialogs.Env{Theme: theme.Default(), Glyphs: term.Unicode, Keys: keymap.Default(), Now: t0}
+}
+
+func longAnswer(n int) string {
+	var b strings.Builder
+	for i := 1; i <= n; i++ {
+		b.WriteString("line " + strconv.Itoa(i) + "\n\n")
+	}
+	return b.String()
+}
+
+func answered(q, a string, rows int, earlier ...Exchange) *Panel {
+	p := New("sq_1", q, true)
+	p.Finish(a, "m", "")
+	p.Rows = rows
+	p.Earlier = earlier
+	return p
+}
+
+func plain(lines []string) string { return term.StripANSI(strings.Join(lines, "\n")) }
+
+func view(p *Panel, w, h int) string { return plain(p.View(env(), w, h)) }
+
+func act(t *testing.T, p *Panel, a keymap.Action) tea.Cmd {
+	t.Helper()
+	ok, cmd := p.HandleAction(env(), a, "")
+	if !ok {
+		t.Fatalf("%s not handled", a)
+	}
+	return cmd
+}
+
+func TestBoxHeightFollowsClaudeCode(t *testing.T) {
+	// rows − 5 − 6 − history lines, at least 5.
+	for _, c := range []struct {
+		rows, earlier, want int
+	}{{24, 0, 13}, {40, 0, 29}, {24, 2, 11}, {24, 7, 7}, {12, 0, 5}} {
+		var e []Exchange
+		for i := range c.earlier {
+			e = append(e, Exchange{Question: "q" + strconv.Itoa(i), Answer: "a"})
+		}
+		p := answered("q", longAnswer(40), c.rows, e...)
+		p.View(env(), 80, 100)
+		if p.boxH != c.want {
+			t.Errorf("rows %d earlier %d: box %d, want %d", c.rows, c.earlier, p.boxH, c.want)
+		}
+	}
+}
+
+func TestScrollKeys(t *testing.T) {
+	p := answered("q", longAnswer(20), 24) // 39 rows, box 13
+	s := view(p, 80, 100)
+	if !strings.Contains(s, "line 1\n") || strings.Contains(s, "line 8\n") {
+		t.Fatalf("first page:\n%s", s)
+	}
+	act(t, p, ActScrollDown)
+	if p.Scroll() != 3 {
+		t.Fatalf("down: %d", p.Scroll())
+	}
+	act(t, p, ActScrollUp)
+	act(t, p, ActScrollUp)
+	if p.Scroll() != 0 {
+		t.Fatalf("up clamps at 0: %d", p.Scroll())
+	}
+	act(t, p, ActPageDown)
+	if p.Scroll() != 13 {
+		t.Fatalf("page down: %d", p.Scroll())
+	}
+	act(t, p, ActBottom)
+	if p.Scroll() != 39-13 {
+		t.Fatalf("end: %d", p.Scroll())
+	}
+	act(t, p, ActPageDown)
+	if p.Scroll() != 39-13 {
+		t.Fatalf("page down clamps: %d", p.Scroll())
+	}
+	s = view(p, 80, 100)
+	if !strings.Contains(s, "line 20") || strings.Contains(s, "line 13\n") {
+		t.Fatalf("bottom page:\n%s", s)
+	}
+	act(t, p, ActPageUp)
+	if p.Scroll() != 39-26 {
+		t.Fatalf("page up: %d", p.Scroll())
+	}
+	act(t, p, ActTop)
+	if p.Scroll() != 0 {
+		t.Fatalf("home: %d", p.Scroll())
+	}
+}
+
+func TestFooterVariants(t *testing.T) {
+	foot := func(p *Panel) string {
+		lines := p.View(env(), 100, 100)
+		return term.StripANSI(lines[len(lines)-1])
+	}
+	short := answered("q", "short", 24)
+	if got := foot(short); got != "  c to copy · f to fork · Esc to close" {
+		t.Errorf("short: %q", got)
+	}
+	long := answered("q", longAnswer(20), 24)
+	if got := foot(long); got != "  ↑/↓ to scroll · c to copy · f to fork · Esc to close" {
+		t.Errorf("long: %q", got)
+	}
+	hist := answered("q", longAnswer(20), 24, Exchange{"old", "old answer"})
+	if got := foot(hist); got != "  ↑/↓ to scroll · ⇧←/→ to browse · c to copy · f to fork · x to clear history · Esc to close" {
+		t.Errorf("history: %q", got)
+	}
+	noFork := answered("q", "short", 24)
+	noFork.CanFork = false
+	if got := foot(noFork); got != "  c to copy · Esc to close" {
+		t.Errorf("no fork: %q", got)
+	}
+	pending := New("sq", "q", true)
+	pending.Rows = 24
+	if got := foot(pending); got != "  Esc to close" {
+		t.Errorf("pending: %q", got)
+	}
+	if s := view(pending, 80, 100); !strings.Contains(s, "Answering…") {
+		t.Errorf("pending body:\n%s", s)
+	}
+	act(t, short, ActCopy)
+	if got := foot(short); got != "  Copied to clipboard · f to fork · Esc to close" {
+		t.Errorf("copied: %q", got)
+	}
+	e := env()
+	e.Now = t0.Add(CopiedFor + time.Millisecond)
+	lines := short.View(e, 100, 100)
+	if got := term.StripANSI(lines[len(lines)-1]); got != "  c to copy · f to fork · Esc to close" {
+		t.Errorf("after 2 s: %q", got)
+	}
+	cmd := act(t, short, ActFork)
+	if _, ok := cmd().(Fork); !ok || !short.Forking() {
+		t.Fatal("fork intent")
+	}
+	if got := foot(short); got != "  Forking…" {
+		t.Errorf("forking: %q", got)
+	}
+}
+
+func TestBrowseAndClear(t *testing.T) {
+	var e []Exchange
+	for i := 1; i <= 7; i++ {
+		e = append(e, Exchange{Question: "q" + strconv.Itoa(i), Answer: "answer " + strconv.Itoa(i)})
+	}
+	p := answered("current", longAnswer(20), 30, e...)
+	s := view(p, 80, 100)
+	for _, want := range []string{"(+2 earlier /btw)", "/btw q3", "/btw q7", "/btw current"} {
+		if !strings.Contains(s, want) {
+			t.Fatalf("missing %q:\n%s", want, s)
+		}
+	}
+	if strings.Contains(s, "/btw q2") {
+		t.Fatalf("q2 should be summarised:\n%s", s)
+	}
+	act(t, p, ActScrollDown)
+	act(t, p, ActOlder)
+	if p.Browsing() != 6 || p.Scroll() != 0 {
+		t.Fatalf("older: browse %d scroll %d", p.Browsing(), p.Scroll())
+	}
+	s = view(p, 80, 100)
+	if !strings.Contains(s, "answer 7") || strings.Contains(s, "line 1") || strings.Contains(s, "f to fork") {
+		t.Fatalf("browsing q7:\n%s", s)
+	}
+	// [ stops at the fifth back.
+	for range 10 {
+		act(t, p, ActOlder)
+	}
+	if p.Browsing() != 2 {
+		t.Fatalf("oldest listed: %d", p.Browsing())
+	}
+	// Tab wraps from the oldest to the current one.
+	act(t, p, ActCycleOlder)
+	if p.Browsing() != -1 {
+		t.Fatalf("cycle wrap: %d", p.Browsing())
+	}
+	act(t, p, ActCycleNewer)
+	if p.Browsing() != 2 {
+		t.Fatalf("cycle back: %d", p.Browsing())
+	}
+	cmd := act(t, p, ActCopy)
+	if c, ok := cmd().(Copy); !ok || c.Text != "answer 3" {
+		t.Fatalf("copy while browsing: %+v", cmd())
+	}
+	act(t, p, ActNewer)
+	if p.Browsing() != 3 {
+		t.Fatalf("newer: %d", p.Browsing())
+	}
+	cmd = act(t, p, ActClearHistory)
+	if c, ok := cmd().(ClearHistory); !ok || len(c.Exchanges) != 7 {
+		t.Fatalf("clear intent %+v", cmd())
+	}
+	if len(p.Earlier) != 0 || p.Browsing() != -1 {
+		t.Fatalf("after clear: %d earlier, browse %d", len(p.Earlier), p.Browsing())
+	}
+	if ok, _ := p.HandleAction(env(), ActClearHistory, "x"); ok {
+		t.Fatal("x without history should type")
+	}
+	if s := view(p, 80, 100); strings.Contains(s, "earlier") || strings.Contains(s, "x to clear") {
+		t.Fatalf("cleared view:\n%s", s)
+	}
+}
+
+func TestCloseKeysAndShortScreen(t *testing.T) {
+	p := answered("q", longAnswer(20), 24)
+	for _, a := range []keymap.Action{ActClose, keymap.AppEscape, keymap.AppExit} {
+		if cmd := act(t, p, a); cmd == nil {
+			t.Fatalf("%s did not close", a)
+		}
+	}
+	if ok, _ := p.Interrupt(env()); !ok {
+		t.Fatal("ctrl+c did not close")
+	}
+	for _, k := range []string{"esc", "enter", "space"} {
+		res := keymap.Default().Resolve([]keymap.Context{Context}, keyMsg(k), t0)
+		if res.Action != ActClose && res.Action != keymap.AppEscape {
+			t.Errorf("%s resolves to %q", k, res.Action)
+		}
+	}
+	// Given fewer rows than it wants, the panel keeps the question, the
+	// box and the footer.
+	lines := p.View(env(), 80, 8)
+	if len(lines) > 8 || !strings.Contains(term.StripANSI(lines[len(lines)-1]), "Esc to close") {
+		t.Fatalf("short view:\n%s", plain(lines))
+	}
+}
+
+func keyMsg(k string) tea.KeyPressMsg {
+	switch k {
+	case "esc":
+		return tea.KeyPressMsg{Code: tea.KeyEscape}
+	case "enter":
+		return tea.KeyPressMsg{Code: tea.KeyEnter}
+	case "space":
+		return tea.KeyPressMsg{Code: tea.KeySpace, Text: " "}
+	}
+	return tea.KeyPressMsg{Code: rune(k[0]), Text: k}
+}
