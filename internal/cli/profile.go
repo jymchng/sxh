@@ -69,7 +69,7 @@ func profileCmd(ctx context.Context, cfg *config.Config, args []string) int {
 // profileFlags are the flags the verbs share.
 type profileFlags struct {
 	workspace, scope, session, description string
-	asJSON, effective, fromCurrent, force   bool
+	asJSON, effective, fromCurrent, force  bool
 }
 
 // parseProfileArgs accepts flags before and after the profile name.
