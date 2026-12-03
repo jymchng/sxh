@@ -11,6 +11,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/sxh-io/sxh/internal/tui/term"
+	"github.com/sxh-io/sxh/internal/tui/transcript"
 )
 
 // TERM-14: the program runs between a push and a pop of the terminal's
@@ -71,5 +72,13 @@ func TestSyncOutputFallback(t *testing.T) {
 	other := tea.ModeReportMsg{Mode: ansi.ModeUnicodeCore, Value: ansi.ModeReset}
 	if dropSyncOutputReport(nil, other) == nil {
 		t.Fatal("other reports pass")
+	}
+}
+
+// REND-16: the hub's monitor renderer gains the started line.
+func TestMonitorRendererHasStartedLine(t *testing.T) {
+	r, ok := transcript.LookupTool("monitor")
+	if !ok || r.Title != "Monitor" || r.Body == nil {
+		t.Fatalf("monitor renderer: %+v %v", r, ok)
 	}
 }

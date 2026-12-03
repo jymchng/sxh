@@ -212,6 +212,9 @@ func ToolDisplayName(name string) string {
 	if r, ok := toolRenderer(name); ok && r.Title != "" {
 		return r.Title
 	}
+	if title, _, ok := mcpTitle(name, nil); ok {
+		return term.Sanitize(title, term.Inline)
+	}
 	return term.Sanitize(name, term.Inline)
 }
 

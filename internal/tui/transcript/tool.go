@@ -204,6 +204,9 @@ func toolTitle(name string, args json.RawMessage) (string, string) {
 		}
 		return title, arg
 	}
+	if title, arg, ok := mcpTitle(name, args); ok {
+		return title, arg
+	}
 	return name, compactArgs(args)
 }
 
