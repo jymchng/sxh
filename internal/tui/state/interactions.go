@@ -27,7 +27,7 @@ const (
 	ItemQuestion    = "question"
 	ItemPlan        = "plan"
 	ItemElicitation = "elicitation"
-	ItemTodoList = "todo_list"
+	ItemTodoList    = "todo_list"
 )
 
 // Interaction is one question or plan request.
