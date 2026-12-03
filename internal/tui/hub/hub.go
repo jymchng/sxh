@@ -2000,7 +2000,7 @@ func (h *Hub) stop(now time.Time) tea.Cmd {
 // (HUB-12). History is kept; archiving still hides it.
 func (h *Hub) terminate() tea.Cmd {
 	if r := h.selRow(); r != nil && r.kind != rowSession {
-		h.hint = "select a session to terminate"
+		h.say("select a session to terminate")
 		return nil
 	}
 	e := h.selEntry()
@@ -2008,7 +2008,7 @@ func (h *Hub) terminate() tea.Cmd {
 		return nil
 	}
 	if e.SessionID == h.o.CameFrom {
-		h.hint = "the session you came from stays attached: open it and use /exit, or terminate it from another hub"
+		h.say("the session you came from stays attached: open it and use /exit, or terminate it from another hub")
 		return nil
 	}
 	id, name := e.SessionID, e.Name

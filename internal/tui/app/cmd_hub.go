@@ -613,13 +613,13 @@ func (m *Model) hubIntent(msg tea.Msg) tea.Cmd {
 	case hub.TerminateIntent:
 		if !m.gate(string(daemonlink.GateTerminate)) {
 			if h != nil {
-				h.Toast("terminating needs daemon support (session_terminate)")
+				h.Toast("terminating needs daemon support (session_terminate)", m.now)
 			}
 			return nil
 		}
 		if r.SessionID == m.s.ID() {
 			if h != nil {
-				h.Toast("cannot terminate the session you are attached to")
+				h.Toast("cannot terminate the session you are attached to", m.now)
 			}
 			return nil
 		}
@@ -635,13 +635,13 @@ func (m *Model) hubIntent(msg tea.Msg) tea.Cmd {
 				if h := m.hub(); h != nil {
 					switch {
 					case err != nil:
-						h.Toast("terminate failed: " + rpcErrText(err))
+						h.Toast("terminate failed: "+rpcErrText(err), m.now)
 					case !res.Terminated:
-						h.Toast(r.Name + " was already closed")
+						h.Toast(r.Name+" was already closed", m.now)
 					case len(res.Children) > 0:
-						h.Toast("terminated " + r.Name + " and " + strconv.Itoa(len(res.Children)) + " " + plural(len(res.Children), "subagent"))
+						h.Toast("terminated "+r.Name+" and "+strconv.Itoa(len(res.Children))+" "+plural(len(res.Children), "subagent"), m.now)
 					default:
-						h.Toast("terminated " + r.Name)
+						h.Toast("terminated "+r.Name, m.now)
 					}
 				}
 				hubUI(m).pollAt = m.now
