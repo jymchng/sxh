@@ -4,6 +4,54 @@ Running log of the sxh-tui build (Claude Code parity terminal client for sxh).
 Newest entry first. Plan and ownership: `docs/tui/plan.md`. Requirement status:
 `docs/tui/traceability.md`. Working rules: `AGENTS.md` / `CLAUDE.md`.
 
+## 2026-12-03 02:20: BE-E2 merged; live bugs fixed; owner decisions; REL-1 and SEC-1 started
+
+**Landed on `main`** (`41be4db`; the short suite and `make tui-e2e` pass):
+
+- **BE-E2 merged** (`99f9a84`):
+  - `hub_child_decisions`: a client attached to an ancestor session decides
+    a subagent's approvals and questions. Only subagent links count, and
+    observers, siblings and unrelated sessions are refused, with tests.
+  - The `agent.definitions.list` contract and `@agent` mentions.
+  - Messaging goes through `AtToolRoundBoundary`.
+- **Live bug fixes:**
+  - `00ea0d9`: rejecting a tool call with "No, and tell sxh what to do
+    differently" lost the call's result. The turn was cancelled, and the
+    SQLite store refuses a cancelled context. Every later turn then failed
+    at the provider. The loop now records results with
+    `context.WithoutCancel`, and history repairs any stored call left
+    without a result.
+  - `b6814a3`: `--dangerously-skip-permissions`, `--permission-mode` and
+    `--model` were ignored. `session.configure` was sent before attaching
+    and came back "unauthorized", and the warning was hidden behind the
+    fullscreen view. Verified live that bypass mode now runs without
+    prompts.
+  - `41be4db`: the monitor batching test is robust at load 40.
+- **Security finding: HTTP transport.** HTTP is on by default at
+  `127.0.0.1:7600` with no authentication, and it accepts cross-origin
+  `text/plain` POSTs. Any local user, or a web page in the browser, can
+  drive the daemon. **SEC-1** is hardening it: off by default, Host and
+  Origin checks, a JSON-only content type, and a token file even on
+  loopback.
+
+**Owner decisions** (saved in memory):
+
+- Binary names follow Claude Code's style. `sxh` is the TUI, with the old
+  CLI as subcommands; `sxhd` becomes `sxh-daemon`.
+- **REL-1** does the rename, adds `install.sh`, fixes the release workflow
+  and makes first run work: config discovery, provider auto-detection, and
+  no silent `fake` model. It merges last.
+- Visual identity: the Geometric glyph set (▸ ◆ ╰ ◐ ◇ » ┄) and sxh's own
+  spinner verbs. This lands after TUI-4/5/6, because it regenerates every
+  golden.
+
+**In flight:** TUI-4, TUI-5 (`/goal` fidelity note sent), TUI-6, REL-1,
+SEC-1.
+
+**Traceability:** 80 done, 126 partial, 18 gap and 165 planned, out of 408.
+Parity is far from complete. After the current streams land, the planned
+rows need a new phase of streams.
+
 ## 2026-12-03 02:10: live smoke fixes; four streams relaunched on Opus 5.5
 
 **Live smoke test** (sxhd + sxh-tui in tmux against `gpt-6-luna` on the
