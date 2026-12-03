@@ -42,8 +42,23 @@ const (
 	gkList
 	gkSearch
 	gkShell
+	gkMCP
 	gkCount
 )
+
+// mcpServer is the server of an MCP tool "mcp__<server>__<tool>" ("" for
+// other tools).
+func mcpServer(name string) string {
+	rest, ok := strings.CutPrefix(name, "mcp__")
+	if !ok {
+		return ""
+	}
+	server, _, ok := strings.Cut(rest, "__")
+	if !ok || server == "" {
+		return ""
+	}
+	return server
+}
 
 // groupTools maps read-only tool names to their group kind (tools whose
 // output the user rarely needs to see). execute_shell is classified per
@@ -91,6 +106,9 @@ func backgroundShell(s *state.Session, callID string, args json.RawMessage) bool
 func toolGroupKind(name string, args json.RawMessage) groupKind {
 	if name == "execute_shell" {
 		return classifyShell(argString(args, "command"))
+	}
+	if mcpServer(name) != "" {
+		return gkMCP
 	}
 	return groupTools[name]
 }
@@ -270,6 +288,7 @@ type groupState struct {
 	thought  time.Duration // total reasoning time
 	counts   [gkCount]int  // members per kind (reads: read operations)
 	paths    []string      // distinct paths read (CC counts files, not reads)
+	servers  []string      // MCP servers called, in call order
 	failed   int           // members whose result is an error
 	hint     []string      // hint lines of the running (else newest) call
 	shell    *toolView     // that call, when it is a running shell command
@@ -316,6 +335,11 @@ func (m *Model) inspectGroup(b *block, now time.Time) groupState {
 					g.paths = append(g.paths, p)
 				}
 			}
+			if k == gkMCP {
+				if sv := term.Sanitize(mcpServer(v.name), term.Inline); !slices.Contains(g.servers, sv) {
+					g.servers = append(g.servers, sv)
+				}
+			}
 			if v.phase == phaseError {
 				g.failed++
 			}
@@ -337,8 +361,10 @@ func (m *Model) inspectGroup(b *block, now time.Time) groupState {
 			case phasePending:
 				rank = 1
 			}
-			if rank >= hintRank {
-				g.hint, g.shell, hintRank = toolHint(v, it, m.o.Glyphs), nil, rank
+			// A call without a hint (an MCP call without a query) keeps
+			// the previous one (CC keeps its latest display hint).
+			if h := toolHint(v, it, m.o.Glyphs); rank >= hintRank && h != nil {
+				g.hint, g.shell, hintRank = h, nil, rank
 				if rank == 2 && v.name == "execute_shell" {
 					g.shell = &v
 				}
@@ -369,6 +395,14 @@ func toolHint(v toolView, it *state.Item, g *term.GlyphSet) []string {
 		}
 		return shellHint(term.Sanitize(cmd, term.Prose), g.Ellipsis)
 	}
+	if mcpServer(v.name) != "" {
+		// CC: the query argument in quotes, nothing otherwise.
+		q := strings.TrimSpace(term.Sanitize(argString(v.args, "query"), term.Inline))
+		if q == "" {
+			return nil
+		}
+		return []string{`"` + q + `"`}
+	}
 	a := toolArg(it)
 	if a == "" {
 		return nil
@@ -379,16 +413,18 @@ func toolHint(v toolView, it *state.Item, g *term.GlyphSet) []string {
 	return []string{a}
 }
 
-// groupPart is one comma-separated part of a group label: a verb, a bold
-// count and a noun ("read 2 files"), or a verb alone ("thought for 3s").
+// groupPart is one comma-separated part of a group label: a verb, an
+// object, a bold count and a noun ("read 2 files", "called github 3
+// times"), or a verb alone ("thought for 3s").
 type groupPart struct {
 	verb  string
 	count int // < 0: no count
 	noun  string
+	obj   string // between the verb and the count
 }
 
 // parts lists the label parts in Claude Code's order: reasoning,
-// searches, reads, listings, shell commands.
+// searches, reads, listings, MCP calls, shell commands.
 func (g groupState) parts() []groupPart {
 	var ps []groupPart
 	verb := func(present, past string) string {
@@ -414,16 +450,27 @@ func (g groupState) parts() []groupPart {
 		}
 	}
 	if n := g.counts[gkSearch]; n > 0 {
-		ps = append(ps, groupPart{verb("searching for", "searched for"), n, noun(n, "pattern", "patterns")})
+		ps = append(ps, groupPart{verb: verb("searching for", "searched for"), count: n, noun: noun(n, "pattern", "patterns")})
 	}
 	if n := g.reads(); n > 0 {
-		ps = append(ps, groupPart{verb("reading", "read"), n, noun(n, "file", "files")})
+		ps = append(ps, groupPart{verb: verb("reading", "read"), count: n, noun: noun(n, "file", "files")})
 	}
 	if n := g.counts[gkList]; n > 0 {
-		ps = append(ps, groupPart{verb("listing", "listed"), n, noun(n, "directory", "directories")})
+		ps = append(ps, groupPart{verb: verb("listing", "listed"), count: n, noun: noun(n, "directory", "directories")})
+	}
+	if n := g.counts[gkMCP]; n > 0 {
+		// "called github", "called github 3 times", "called github, linear 2 times".
+		p := groupPart{verb: verb("calling", "called"), obj: strings.Join(g.servers, ", "), count: -1}
+		if p.obj == "" {
+			p.obj = "MCP"
+		}
+		if n > 1 {
+			p.count, p.noun = n, "times"
+		}
+		ps = append(ps, p)
 	}
 	if n := g.counts[gkShell]; n > 0 {
-		ps = append(ps, groupPart{verb("running", "ran"), n, noun(n, "shell command", "shell commands")})
+		ps = append(ps, groupPart{verb: verb("running", "ran"), count: n, noun: noun(n, "shell command", "shell commands")})
 	}
 	return ps
 }
@@ -439,6 +486,9 @@ func (g groupState) labelSpans(sp theme.Spec) []span {
 			v = strings.ToUpper(v[:1]) + v[1:]
 		} else {
 			out = append(out, span{text: ", ", sp: sp})
+		}
+		if p.obj != "" {
+			v += " " + p.obj
 		}
 		if p.count < 0 {
 			out = append(out, span{text: v, sp: sp})

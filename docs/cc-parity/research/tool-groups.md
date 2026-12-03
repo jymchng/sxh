@@ -224,6 +224,7 @@ panel and teammate rows (`TBr`), not by the transcript.
 | Grep / Glob | `search_text` / `search_files` | search |
 | (LS) | `list_directory` | list |
 | Bash | `execute_shell` | search/read/list by §2.2, else shell command |
+| MCP tool | `mcp__<server>__<tool>` | MCP (server label) |
 | Edit / Write | `edit_file`, `write_file` | not grouped |
 | git through Bash | `git_status`, `git_diff`, `git_commit` | not grouped (sxh has dedicated git tools with their own rows) |
 
@@ -245,7 +246,16 @@ Decisions and gaps for sxh:
 - The elapsed time and the `(<elapsed> · N lines)` suffix are not shown with
   motion off (the row does not tick then). The line count comes from the live
   tail, which the TUI caps at 16 KiB.
+- MCP calls fold as `called <server>[ N times]` / `calling …` (the label
+  builder in `BM`, Binary @59027184: the labels are the distinct servers in
+  call order joined with `", "`, `MCP` when none is known; ` N times` with a
+  bold count only when N > 1). The hint is the `query` argument in quotes;
+  a call without a query keeps the previous hint. sxh labels a call with the
+  server segment of the tool name (CC: the server's display name, with a
+  `claude.ai ` prefix dropped).
+- **Adaptation:** a failed MCP call stays in the group and counts in
+  `· N failed`. CC pops a failed call of an unknown server out of the group
+  (`popsOutOnError`); sxh always knows the server from the tool name.
 - Not done: git-op parts (`committed <sha>`, …: sxh commits through
-  `git_commit`), MCP parts (sxh has no MCP tool rows in groups yet), memory
-  parts, the `bashEditDiff` pop-out (sxh's shell results carry no edit diff),
+  `git_commit`), memory parts, the `bashEditDiff` pop-out (sxh's shell results carry no edit diff),
   PreToolUse hook counts.

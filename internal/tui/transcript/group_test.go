@@ -140,3 +140,45 @@ func TestGroupBackgroundShellKeepsRow(t *testing.T) {
 		t.Fatalf("a background shell keeps its row:\n%s", scr)
 	}
 }
+
+// MCP calls (mcp__<server>__<tool>) fold too: "called <server>[ N times]",
+// the servers in call order (CC mcpCallLabels), "calling …" while running,
+// the query in quotes as the hint.
+func TestGroupMCPWording(t *testing.T) {
+	if mcpServer("mcp__github__search") != "github" || mcpServer("mcp____x") != "" || mcpServer("read_file") != "" {
+		t.Fatal("mcpServer")
+	}
+	m := New()
+	f := newFx(t).withModel(m)
+	f.at = t0.Add(-time.Minute)
+	f.startTurn("T1", "look")
+	f.runTool("T1", "c1", "read_file", map[string]any{"path": "a.go"}, "x", false)
+	f.runTool("T1", "c2", "mcp__github__search_issues", map[string]any{"query": "bug"}, "x", false)
+	f.runTool("T1", "c3", "mcp__linear__list", map[string]any{}, "x", false)
+	f.runTool("T1", "c4", "mcp__github__get_issue", map[string]any{"id": 3}, "x", false)
+	f.runTool("T1", "c5", "execute_shell", map[string]any{"command": "make"}, "x", false)
+	f.assistant("T1", "Done.")
+	f.runTool("T1", "c6", "mcp__github__get_issue", map[string]any{"id": 4}, "x", false)
+	f.finish("T1", state.TurnCompleted, "")
+	scr := screenText(m, f.s, 120, 20, opts())
+	for _, want := range []string{
+		"  Read 1 file, called github, linear 3 times, ran 1 shell command (ctrl+o to expand)",
+		"  Called github (ctrl+o to expand)",
+	} {
+		if !strings.Contains(scr, want) {
+			t.Fatalf("missing %q:\n%s", want, scr)
+		}
+	}
+
+	m = New()
+	f = newFx(t).withModel(m)
+	f.at = t0.Add(-time.Second)
+	f.startTurn("T1", "look")
+	f.runTool("T1", "c1", "mcp__github__search_issues", map[string]any{"query": "flaky test"}, "x", false)
+	f.call("T1", "c2", "mcp__github__get_issue", map[string]any{"id": 7})
+	f.toolStarted("T1", "c2", "mcp__github__get_issue")
+	scr = screenText(m, f.s, 80, 12, opts())
+	if !strings.Contains(scr, "Calling github 2 times… (ctrl+o to expand)") || !strings.Contains(scr, `  ⎿  "flaky test"`) {
+		t.Fatalf("running MCP group:\n%s", scr)
+	}
+}
