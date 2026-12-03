@@ -224,7 +224,11 @@ func (m *Model) arm() tea.Cmd {
 	if !m.frozen() && m.tr.Animating(m.s, m.trOptions()) {
 		ds = append(ds, anim.NextBoundary(time.Time{}, now, anim.BlinkPeriod/2))
 	}
-	ds = append(ds, m.toasts.Deadline())
+	if d := m.toasts.Deadline(); d.After(now) {
+		// An expired toast keeps its text: its past deadline would
+		// re-arm a frame every MinInterval for nothing.
+		ds = append(ds, d)
+	}
 	for _, at := range []time.Time{m.ctrlCAt, m.ctrlDAt, m.escAt} {
 		if !at.IsZero() && now.Sub(at) < doublePress {
 			ds = append(ds, at.Add(doublePress))

@@ -451,16 +451,17 @@ func TestHistoryPersistAndBrowse(t *testing.T) {
 	}
 
 	// A fresh composer (new process) reads it back; another workspace's
-	// entries come after this workspace's.
+	// entries are not walked by Up (side-by-side 2026-12-03 B10; Claude
+	// Code keeps history per working directory).
 	h := NewHistory(path)
 	_ = h.Append(HistoryEntry{Workspace: "/other", Text: "elsewhere"})
 	m2 := newTest(t)
 	m2.history = NewHistory(path)
 	typeText(m2, "draft")
-	if pos, total, browsing := m2.HistoryPosition(); browsing || total != 4 || pos != 0 {
+	if pos, total, browsing := m2.HistoryPosition(); browsing || total != 3 || pos != 0 {
 		t.Fatalf("position %d/%d %v", pos, total, browsing)
 	}
-	want := []string{"third", "first", "second", "elsewhere"}
+	want := []string{"third", "first", "second"}
 	for i, w := range want {
 		if r := m2.Do(ActionHistoryPrev); !r.Handled {
 			t.Fatalf("prev %d unhandled", i)
@@ -469,12 +470,12 @@ func TestHistoryPersistAndBrowse(t *testing.T) {
 			t.Fatalf("prev %d = %q want %q", i, m2.Value(), w)
 		}
 		pos, total, browsing := m2.HistoryPosition()
-		if !browsing || total != 4 || pos != 4-i {
+		if !browsing || total != 3 || pos != 3-i {
 			t.Fatalf("position %d/%d %v at %d", pos, total, browsing, i)
 		}
 	}
 	m2.Do(ActionHistoryPrev) // oldest: stays
-	if m2.Value() != "elsewhere" {
+	if m2.Value() != "second" {
 		t.Fatalf("past oldest %q", m2.Value())
 	}
 	for range want {

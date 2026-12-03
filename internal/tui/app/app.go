@@ -154,7 +154,9 @@ type ExitInfo struct {
 	SessionID string
 	Name      string
 	Active    bool // a turn was active or queued at exit
-	Err       error
+	// Background work that keeps running in sxh-daemon (LAUNCH-14).
+	Shells, Monitors, Agents int
+	Err                      error
 }
 
 // doublePress is the window for Ctrl+C / Ctrl+D / Esc double presses.
@@ -212,6 +214,13 @@ func (m *Model) Exit() ExitInfo {
 	info.SessionID = m.s.ID()
 	info.Name = m.s.Info().Name
 	info.Active = m.s.ActiveTurn() != nil || len(m.s.QueuedTurns()) > 0 || len(m.queue) > 0
+	b := m.s.Background()
+	info.Shells, info.Monitors = b.RunningShells(), b.ActiveMonitors()
+	for _, a := range m.s.Agents().All() {
+		if a.Live() {
+			info.Agents++
+		}
+	}
 	return info
 }
 

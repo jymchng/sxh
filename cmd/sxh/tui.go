@@ -412,15 +412,50 @@ func printExitLine(w io.Writer, info app.ExitInfo) {
 	if info.SessionID == "" {
 		return
 	}
-	name := term.Sanitize(info.Name, term.Inline)
-	if name == "" {
-		name = info.SessionID
-	}
+	// Claude Code: `Resume this session with: claude --resume <id>`;
+	// sxh adds `(still running)` when a turn is active (LAUNCH-13) and
+	// counts the background work that keeps running (LAUNCH-14).
+	line := "Resume this session with: sxh --resume " + info.SessionID
 	if info.Active {
-		fmt.Fprintf(w, "Session %s keeps running in sxh-daemon · resume: sxh --resume %s\n", name, info.SessionID)
-		return
+		line += " (still running)"
 	}
-	fmt.Fprintf(w, "Resume this session with: sxh --resume %s\n", info.SessionID)
+	fmt.Fprintln(w, line)
+	if s := keepsRunning(info); s != "" {
+		fmt.Fprintln(w, s)
+	}
+}
+
+// keepsRunning is `2 processes and 1 agent keep running in sxh-daemon`
+// ("" when nothing runs in the background).
+func keepsRunning(info app.ExitInfo) string {
+	var parts []string
+	for _, c := range []struct {
+		n         int
+		one, many string
+	}{
+		{info.Shells, "process", "processes"},
+		{info.Monitors, "monitor", "monitors"},
+		{info.Agents, "agent", "agents"},
+	} {
+		switch {
+		case c.n == 1:
+			parts = append(parts, "1 "+c.one)
+		case c.n > 1:
+			parts = append(parts, fmt.Sprintf("%d %s", c.n, c.many))
+		}
+	}
+	if len(parts) == 0 {
+		return ""
+	}
+	verb := "keep"
+	if len(parts) == 1 && strings.HasPrefix(parts[0], "1 ") {
+		verb = "keeps"
+	}
+	list := parts[0]
+	if len(parts) > 1 {
+		list = strings.Join(parts[:len(parts)-1], ", ") + " and " + parts[len(parts)-1]
+	}
+	return list + " " + verb + " running in sxh-daemon"
 }
 
 // clientIdentity is stable for the process: re-attach after a reconnect
