@@ -1,0 +1,424 @@
+package cli
+
+import (
+	"context"
+	"encoding/json"
+	"flag"
+	"fmt"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"strconv"
+	"syscall"
+	"time"
+
+	"github.com/sxh-io/sxh/internal/config"
+	"github.com/sxh-io/sxh/internal/runtimedir"
+	"github.com/sxh-io/sxh/internal/tui/daemonlink"
+	"github.com/sxh-io/sxh/internal/version"
+	"github.com/sxh-io/sxh/pkg/client"
+)
+
+// Commands are the subcommand names, in usage order. cmd/sxh runs the
+// CLI when its first argument is one of them.
+var Commands = []string{"daemon", "session", "turn", "events", "worker", "permission", "config", "version"}
+
+// IsCommand reports whether name is a subcommand.
+func IsCommand(name string) bool {
+	for _, c := range Commands {
+		if c == name {
+			return true
+		}
+	}
+	return false
+}
+
+// Run executes one subcommand (args[0] is its name) and returns the
+// process exit status. Failures inside a subcommand print "sxh: ..." on
+// standard error and exit with status 1.
+func Run(args []string) int {
+	if len(args) == 0 || !IsCommand(args[0]) {
+		fmt.Fprint(os.Stderr, Usage)
+		return 2
+	}
+	cmd, args := args[0], args[1:]
+	switch cmd {
+	case "version":
+		fmt.Println(version.Full())
+		return 0
+	case "config":
+		configCmd(args)
+		return 0
+	}
+	if len(args) == 0 {
+		args = []string{""} // the subcommand prints its usage
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	defer stop()
+
+	if cmd == "daemon" {
+		daemonCmd(ctx, args)
+		return 0
+	}
+	cfg, cfgErr := config.LoadRuntime("", nil)
+	if cfgErr != nil {
+		fatal("config: %v", cfgErr)
+	}
+	runtimedir.ForClient(cfg) // the default socket is in the runtime directory
+
+	switch cmd {
+	case "session":
+		sessionCmd(ctx, cfg, args)
+	case "turn":
+		turnCmd(ctx, cfg, args)
+	case "events":
+		eventsCmd(ctx, cfg, args)
+	case "worker":
+		workerCmd(ctx, cfg, args)
+	case "permission":
+		permissionCmd(ctx, cfg, args)
+	}
+	return 0
+}
+
+// dial connects to the daemon over the Unix socket.
+func dial(ctx context.Context, cfg *config.Config) *client.Client {
+	c, err := client.DialUnix(ctx, cfg.Socket.Path, client.Options{
+		Token: os.Getenv("SXH_AUTH_TOKEN"),
+	})
+	if err != nil {
+		fatal("connect: %v (is the daemon running? `sxh daemon start`)", err)
+	}
+	return c
+}
+
+// startFlags are the `sxh daemon start` flags. They mirror sxh-daemon's.
+type startFlags struct {
+	config, socket, db, http, logLevel string
+}
+
+func parseStartFlags(args []string) startFlags {
+	var f startFlags
+	fs := flag.NewFlagSet("daemon start", flag.ExitOnError)
+	fs.StringVar(&f.config, "config", "", "configuration file (default: $SXH_CONFIG, then "+config.DefaultPath()+")")
+	fs.StringVar(&f.socket, "socket", "", "override unix socket path")
+	fs.StringVar(&f.db, "db", "", "override database path")
+	fs.StringVar(&f.http, "http", "", "override HTTP listen address")
+	fs.StringVar(&f.logLevel, "log-level", "", "override log level")
+	_ = fs.Parse(args)
+	return f
+}
+
+// startPlan resolves what `sxh daemon start` runs: the configuration
+// file (flag, SXH_CONFIG, default file), the socket the daemon will
+// listen on, and the sxh-daemon arguments. The resolved file and socket
+// are always passed explicitly, so the daemon and this CLI agree on them.
+func startPlan(f startFlags) (opts daemonlink.AutostartOptions, err error) {
+	path := config.ResolvePath(f.config)
+	cfg, err := config.LoadRuntime(path, func(c *config.Config) {
+		if f.socket != "" {
+			c.Socket.Path = f.socket
+		}
+	})
+	if err != nil {
+		return opts, err
+	}
+	runtimedir.ForClient(cfg) // the default socket is in the runtime directory
+	var extra []string
+	for _, kv := range [][2]string{{"-db", f.db}, {"-http", f.http}, {"-log-level", f.logLevel}} {
+		if kv[1] != "" {
+			extra = append(extra, kv[0], kv[1])
+		}
+	}
+	return daemonlink.AutostartOptions{
+		Socket: cfg.Socket.Path, DataDir: cfg.DataDir, ConfigPath: path,
+		ClientID: "cli", ExtraArgs: extra, Wait: 10 * time.Second,
+	}, nil
+}
+
+func daemonCmd(ctx context.Context, args []string) {
+	sub := args[0]
+	if sub == "start" {
+		opts, err := startPlan(parseStartFlags(args[1:]))
+		if err != nil {
+			fatal("config: %v", err)
+		}
+		started := false
+		opts.Progress = func(string) { started = true }
+		if err := daemonlink.EnsureDaemon(ctx, opts); err != nil {
+			fatal("%v", err)
+		}
+		if started {
+			fmt.Println("sxh daemon started, socket:", opts.Socket)
+		} else {
+			fmt.Println("sxh daemon is already running, socket:", opts.Socket)
+		}
+		return
+	}
+	cfg, cfgErr := config.LoadRuntime("", nil)
+	if cfgErr != nil {
+		fatal("config: %v", cfgErr)
+	}
+	switch sub {
+	case "stop":
+		pidPath := filepath.Join(cfg.DataDir, "sxh.pid")
+		raw, err := os.ReadFile(pidPath)
+		if err != nil {
+			fatal("pid file: %v (daemon not started here?)", err)
+		}
+		pid, err := strconv.Atoi(string(trimSpace(raw)))
+		if err != nil {
+			fatal("pid file corrupt: %v", err)
+		}
+		proc, err := os.FindProcess(pid)
+		if err != nil {
+			fatal("%v", err)
+		}
+		if err := proc.Signal(syscall.SIGTERM); err != nil {
+			fatal("signal: %v", err)
+		}
+		fmt.Println("sxh daemon stopping, pid:", pid)
+	case "status":
+		c := dial(ctx, cfg)
+		defer c.Close()
+		h, err := c.Health(ctx)
+		if err != nil {
+			fatal("health: %v", err)
+		}
+		printJSON(h)
+	default:
+		fmt.Println("usage: sxh daemon start|stop|status")
+		os.Exit(2)
+	}
+}
+
+func sessionCmd(ctx context.Context, cfg *config.Config, args []string) {
+	fs := flag.NewFlagSet("session", flag.ExitOnError)
+	sub := args[0]
+	switch sub {
+	case "create":
+		name := fs.String("name", "", "session name")
+		ws := fs.String("workspace", "", "workspace directory")
+		_ = fs.Parse(args[1:])
+		if *name == "" || *ws == "" {
+			fatal("--name and --workspace are required")
+		}
+		c := dial(ctx, cfg)
+		defer c.Close()
+		var out map[string]any
+		must(c.Do(ctx, "session.create", map[string]any{"name": *name, "workspace_path": *ws}, &out))
+		printJSON(out)
+	case "list":
+		_ = fs.Parse(args[1:])
+		c := dial(ctx, cfg)
+		defer c.Close()
+		var out struct {
+			Sessions []map[string]any `json:"sessions"`
+		}
+		must(c.Do(ctx, "session.list", map[string]any{}, &out))
+		printJSON(out.Sessions)
+	case "get":
+		id := fs.String("id", "", "session id")
+		_ = fs.Parse(args[1:])
+		c := dial(ctx, cfg)
+		defer c.Close()
+		var out map[string]any
+		must(c.Do(ctx, "session.get", map[string]any{"session_id": *id}, &out))
+		printJSON(out)
+	case "attach":
+		id := fs.String("id", "", "session id")
+		role := fs.String("role", "observer", "attachment role")
+		_ = fs.Parse(args[1:])
+		c := dial(ctx, cfg)
+		defer c.Close()
+		var att map[string]any
+		must(c.Do(ctx, "session.attach", map[string]any{"session_id": *id, "client_id": "cli", "role": *role}, &att))
+		fmt.Println("attached as", *role)
+		var latest struct {
+			Sequence int64 `json:"sequence"`
+		}
+		must(c.Do(ctx, "events.latest", map[string]any{"session_id": *id}, &latest))
+		s, err := c.Subscribe(ctx, *id, latest.Sequence, 128)
+		if err != nil {
+			fatal("subscribe: %v", err)
+		}
+		defer s.Unsubscribe()
+		for {
+			env, ok := s.Next(ctx)
+			if !ok {
+				return
+			}
+			fmt.Printf("%s #%d %s %s\n", env.OccurredAt.Format("15:04:05"), env.Sequence, env.Type, string(env.Payload))
+		}
+	case "archive":
+		id := fs.String("id", "", "session id")
+		_ = fs.Parse(args[1:])
+		c := dial(ctx, cfg)
+		defer c.Close()
+		var out map[string]any
+		must(c.Do(ctx, "session.archive", map[string]any{"session_id": *id}, &out))
+		printJSON(out)
+	default:
+		fmt.Println("usage: sxh session create|list|get|attach|archive")
+		os.Exit(2)
+	}
+}
+
+func turnCmd(ctx context.Context, cfg *config.Config, args []string) {
+	fs := flag.NewFlagSet("turn", flag.ExitOnError)
+	sub := args[0]
+	switch sub {
+	case "submit":
+		id := fs.String("session", "", "session id")
+		input := fs.String("input", "", "user request")
+		_ = fs.Parse(args[1:])
+		c := dial(ctx, cfg)
+		defer c.Close()
+		_, _ = c.SessionAttach(ctx, *id, "controller")
+		var out map[string]any
+		must(c.Do(ctx, "turn.submit", map[string]any{"session_id": *id, "input": *input}, &out))
+		printJSON(out)
+	case "cancel":
+		id := fs.String("session", "", "session id")
+		turnID := fs.String("turn", "", "turn id")
+		_ = fs.Parse(args[1:])
+		c := dial(ctx, cfg)
+		defer c.Close()
+		_, _ = c.SessionAttach(ctx, *id, "controller")
+		var out map[string]any
+		must(c.Do(ctx, "turn.cancel", map[string]any{"session_id": *id, "turn_id": *turnID}, &out))
+		printJSON(out)
+	default:
+		fmt.Println("usage: sxh turn submit|cancel")
+		os.Exit(2)
+	}
+}
+
+func eventsCmd(ctx context.Context, cfg *config.Config, args []string) {
+	fs := flag.NewFlagSet("events", flag.ExitOnError)
+	after := fs.Int64("after", 0, "replay after sequence")
+	limit := fs.Int("limit", 100, "page size")
+	sub := args[0]
+	switch sub {
+	case "replay":
+		id := fs.String("session", "", "session id")
+		_ = fs.Parse(args[1:])
+		c := dial(ctx, cfg)
+		defer c.Close()
+		var out struct {
+			Events []map[string]any `json:"events"`
+			Cursor int64            `json:"cursor"`
+		}
+		must(c.Do(ctx, "events.replay", map[string]any{"session_id": *id, "after": *after, "limit": *limit}, &out))
+		printJSON(out)
+	case "subscribe":
+		id := fs.String("session", "", "session id")
+		_ = fs.Parse(args[1:])
+		c := dial(ctx, cfg)
+		defer c.Close()
+		var latest struct {
+			Sequence int64 `json:"sequence"`
+		}
+		must(c.Do(ctx, "events.latest", map[string]any{"session_id": *id}, &latest))
+		s, err := c.Subscribe(ctx, *id, latest.Sequence, 128)
+		if err != nil {
+			fatal("subscribe: %v", err)
+		}
+		defer s.Unsubscribe()
+		for {
+			env, ok := s.Next(ctx)
+			if !ok {
+				return
+			}
+			fmt.Printf("%s %s %s\n", env.SessionID, env.Type, string(env.Payload))
+		}
+	default:
+		fmt.Println("usage: sxh events replay|subscribe")
+		os.Exit(2)
+	}
+}
+
+func workerCmd(ctx context.Context, cfg *config.Config, args []string) {
+	if args[0] != "list" {
+		fmt.Println("usage: sxh worker list")
+		os.Exit(2)
+	}
+	c := dial(ctx, cfg)
+	defer c.Close()
+	var out struct {
+		Workers []map[string]any `json:"workers"`
+	}
+	must(c.Do(ctx, "worker.list", map[string]any{}, &out))
+	printJSON(out.Workers)
+}
+
+func permissionCmd(ctx context.Context, cfg *config.Config, args []string) {
+	sub := args[0]
+	switch sub {
+	case "list":
+		c := dial(ctx, cfg)
+		defer c.Close()
+		var out struct {
+			Approvals []map[string]any `json:"approvals"`
+		}
+		must(c.Do(ctx, "permission.list", map[string]any{}, &out))
+		printJSON(out.Approvals)
+	case "approve", "deny":
+		fs := flag.NewFlagSet("permission", flag.ExitOnError)
+		id := fs.String("id", "", "approval id")
+		note := fs.String("note", "", "decision note")
+		_ = fs.Parse(args[1:])
+		c := dial(ctx, cfg)
+		defer c.Close()
+		method := "permission.approve"
+		if sub == "deny" {
+			method = "permission.deny"
+		}
+		var out map[string]any
+		must(c.Do(ctx, method, map[string]any{"approval_id": *id, "note": *note}, &out))
+		printJSON(out)
+	default:
+		fmt.Println("usage: sxh permission list|approve|deny")
+		os.Exit(2)
+	}
+}
+
+func printJSON(v any) {
+	enc := json.NewEncoder(os.Stdout)
+	enc.SetIndent("", "  ")
+	_ = enc.Encode(v)
+}
+
+func trimSpace(b []byte) []byte {
+	out := b
+	for len(out) > 0 && (out[0] == ' ' || out[0] == '\n' || out[0] == '\t' || out[0] == '\r') {
+		out = out[1:]
+	}
+	for len(out) > 0 && (out[len(out)-1] == ' ' || out[len(out)-1] == '\n' || out[len(out)-1] == '\t' || out[len(out)-1] == '\r') {
+		out = out[:len(out)-1]
+	}
+	return out
+}
+
+func must(err error) {
+	if err != nil {
+		fatal("%v", err)
+	}
+}
+
+func fatal(format string, args ...any) {
+	fmt.Fprintf(os.Stderr, "sxh: "+format+"\n", args...)
+	os.Exit(1)
+}
+
+// Usage lists the subcommands.
+const Usage = `Commands:
+  sxh daemon start|stop|status       manage the local daemon (sxh-daemon)
+  sxh session create|list|get|attach|archive
+  sxh turn submit|cancel
+  sxh events replay|subscribe
+  sxh worker list
+  sxh permission list|approve|deny
+  sxh config validate [--config FILE]
+  sxh version
+`

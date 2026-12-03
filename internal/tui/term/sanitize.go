@@ -1,4 +1,4 @@
-// Package term holds terminal-level helpers shared by every sxh-tui
+// Package term holds terminal-level helpers shared by every sxh
 // package: the capability probe, the untrusted-text sanitiser, grapheme-
 // aware width/truncate/wrap helpers, glyph sets, clipboard and title
 // helpers, and panic-safe goroutines. It imports nothing else from

@@ -103,6 +103,18 @@ func NormalizeTodos(in []TodoItem) ([]TodoItem, error) {
 	return out, nil
 }
 
+// CurrentTodos is the session's list after a write: Claude Code clears it
+// once every item is completed (the call itself still shows the finished
+// list in the transcript).
+func CurrentTodos(todos []TodoItem) []TodoItem {
+	for _, t := range todos {
+		if t.Status != TodoCompleted {
+			return todos
+		}
+	}
+	return []TodoItem{}
+}
+
 // TodoSink persists a validated todo list for the session and turn the
 // tool was built for.
 type TodoSink func(ctx context.Context, todos []TodoItem) error

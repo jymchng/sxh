@@ -1,4 +1,4 @@
-▄▀▀▀ ▀▄ ▄▀ █     sxh v0.1.0 · sxhd v0.1.0
+▄▀▀▀ ▀▄ ▄▀ █     sxh v0.1.0 · sxh-daemon v0.1.0
  ▀▀▄   █   █▀▀▄  gpt-6-luna · gateway
 ▀▀▀  ▄▀ ▀▄ ▀  ▀  ~/src/calc
 
@@ -19,6 +19,6 @@
     toolkit:deploy-check  ~95 tok · Check a deployment
 
   Problems
-    ⚠ 1 problem           files sxhd could not load
+    ⚠ 1 problem           files sxh-daemon could not load
 
   ←/→ to switch · Enter for details · Esc to close

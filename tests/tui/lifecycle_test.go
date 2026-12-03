@@ -112,7 +112,7 @@ func TestResumeAfterExit(t *testing.T) {
 	})
 }
 
-// Scenario 7 (continue): `sxh-tui -c` in the same directory picks up
+// Scenario 7 (continue): `sxh -c` in the same directory picks up
 // the newest session of that directory.
 func TestContinueAfterExit(t *testing.T) {
 	atSizes(t, []size{normal, tiny}, func(t *testing.T, sz size) {
@@ -122,7 +122,7 @@ func TestContinueAfterExit(t *testing.T) {
 		// no alternate screen left behind).
 		none := f.openLabelled("none", sz, continueArgs()...)
 		if code := none.WaitExit(); code != 5 {
-			t.Fatalf("sxh-tui -c without a session: exit code %d, want 5:\n%s", code, none.Screen().Framed())
+			t.Fatalf("sxh -c without a session: exit code %d, want 5:\n%s", code, none.Screen().Framed())
 		}
 		none.WaitFor(regexp.MustCompile(`no session to continue`))
 		if m := none.Modes(); m.AltScreen {

@@ -109,6 +109,27 @@ it at the first `/` only when the prefix is a provider name listed in
 `model.list.providers`, and otherwise sends the whole string as `model`
 (gateway ids such as `openai/gpt-4o` contain slashes).
 
+### No provider configured
+
+A daemon started without any model provider (no provider in its
+configuration and neither `ANTHROPIC_API_KEY` nor `OPENAI_API_KEY`, see
+docs/configuration.md) reports a single placeholder provider:
+
+```json
+{"default": {"provider": "unconfigured", "model": "unconfigured"},
+ "providers": [{"name": "unconfigured", "type": "unconfigured",
+                "default_model": "unconfigured", "authoritative": false}]}
+```
+
+Clients detect the state from `providers[].type == "unconfigured"` on
+the default provider and tell the user how to configure one. In this
+state `turn.submit` (and every other entry that would start a model
+call) fails with `-32002 conflict` and a message that names the two
+variables and the configuration file; no turn is created. Everything
+else (sessions, history, events) works. No capability string or extra
+method is involved.
+
+
 ### `turn.submit {effort}`
 
 `effort` overrides the session effort for this turn only. It is stored

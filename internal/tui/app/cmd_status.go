@@ -133,7 +133,7 @@ var settingSourceNames = []struct{ scope, name string }{
 	{"managed", "Managed settings"},
 }
 
-// settingSources names the settings files sxhd loaded (they exist and
+// settingSources names the settings files sxh-daemon loaded (they exist and
 // are read; the project ones only in a trusted workspace).
 func settingSources(scopes []struct {
 	Scope  string `json:"scope"`

@@ -4,9 +4,9 @@
   Daemon
   ✘ Connection
     reconnecting · /tmp/sxh.sock
-    Fix: sxh-tui reconnects by itself.
-         If it does not, check that
+    Fix: sxh reconnects by itself. If
+         it does not, check that sxh-
   ↓ 53 more
 
   Esc to close
-  ⚠ sxhd connection lost
+  ⚠ sxh-daemon connection lost

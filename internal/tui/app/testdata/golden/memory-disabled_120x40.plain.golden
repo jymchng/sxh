@@ -1,4 +1,4 @@
-▄▀▀▀ ▀▄ ▄▀ █     sxh v0.1.0 · sxhd v0.1.0
+▄▀▀▀ ▀▄ ▄▀ █     sxh v0.1.0 · sxh-daemon v0.1.0
  ▀▀▄   █   █▀▀▄  gpt-6-luna · gateway
 ▀▀▀  ▄▀ ▀▄ ▀  ▀  ~/src/calc
 
@@ -33,8 +33,8 @@
     .sxh/rules/go.md         0B · not loaded: on demand for **/*.go, go.mod
 
   Diagnostics
-    ⚠ 1 diagnostic           files sxhd skipped or cut
+    ⚠ 1 diagnostic           files sxh-daemon skipped or cut
 
-  Memory is disabled in sxhd (memory.disabled): there are no memory files to show.
+  Memory is disabled in sxh-daemon (memory.disabled): there are no memory files to show.
 
   Enter for details · e to edit · Esc to close

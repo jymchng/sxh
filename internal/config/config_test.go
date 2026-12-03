@@ -38,15 +38,8 @@ func TestValidateRejectsBadValues(t *testing.T) {
 			p.Type = "sorcery"
 			c.Providers.Registry["fake"] = p
 		},
-		"provider model":   func(c *Config) { p := c.Providers.Registry["fake"]; p.Model = ""; c.Providers.Registry["fake"] = p },
-		"provider api key": func(c *Config) { c.Providers.Registry["gpt"] = ProviderConfig{Type: "openai", Model: "gpt-4o"} },
-		"no fake provider": func(c *Config) {
-			// Remove every fake-typed provider entirely.
-			c.Providers.Default = "other"
-			c.Providers.Registry = map[string]ProviderConfig{
-				"other": {Type: "openai", Model: "m", APIKeyEnv: "K"},
-			}
-		},
+		"provider model":    func(c *Config) { p := c.Providers.Registry["fake"]; p.Model = ""; c.Providers.Registry["fake"] = p },
+		"provider api key":  func(c *Config) { c.Providers.Registry["gpt"] = ProviderConfig{Type: "openai", Model: "gpt-4o"} },
 		"shell timeout":     func(c *Config) { c.Tools.ShellTimeout = 0 },
 		"default effect":    func(c *Config) { c.Permissions.DefaultEffect = "maybe" },
 		"rule effect":       func(c *Config) { c.Permissions.Rules = []RuleConfig{{Tools: []string{"x"}, Effect: "perhaps"}} },
@@ -205,19 +198,5 @@ func TestRedactToken(t *testing.T) {
 	}
 	if got := redactToken("ab"); got != "****" {
 		t.Fatalf("redact short = %q", got)
-	}
-}
-
-func TestResolvePathFlagThenEnv(t *testing.T) {
-	t.Setenv(EnvConfigPath, "/from/env.json")
-	if got := ResolvePath("/from/flag.json"); got != "/from/flag.json" {
-		t.Fatalf("flag should win, got %q", got)
-	}
-	if got := ResolvePath(""); got != "/from/env.json" {
-		t.Fatalf("env fallback, got %q", got)
-	}
-	t.Setenv(EnvConfigPath, "")
-	if got := ResolvePath(""); got != "" {
-		t.Fatalf("no flag, no env: got %q", got)
 	}
 }

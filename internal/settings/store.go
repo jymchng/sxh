@@ -3,6 +3,7 @@ package settings
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"os"
 	"reflect"
 	"sort"
@@ -37,7 +38,22 @@ type Store struct {
 type snapKey struct {
 	workspace string
 	trusted   bool
+	profile   string
+	inline    string
 }
+
+// Request selects the settings of one session: its workspace and trust,
+// its active profile and the settings its client gave ("--settings", a
+// JSON object as text).
+type Request struct {
+	Workspace string
+	Trusted   bool
+	Profile   string
+	Inline    string
+}
+
+// FlagPath is the pseudo file name of a session's inline settings.
+const FlagPath = "session settings (--settings)"
 
 // NewStore builds a store over the user and managed files. system is the
 // lowest layer (values of the daemon configuration file); home anchors
@@ -148,6 +164,14 @@ func read(scope Scope, path string, prev *File) *File {
 	return build(scope, path, exists, data, problem, prev)
 }
 
+// buildAny dispatches to the profile builder for profile files.
+func buildAny(old *File, path string, exists bool, data []byte, problem error) *File {
+	if old.Scope == ScopeProfile {
+		return buildProfile(old.Profile, old.ProfileScope, path, exists, data, problem, old)
+	}
+	return build(old.Scope, path, exists, data, problem, old)
+}
+
 // fileLocked returns the cached file of a path, reading it on first use.
 func (st *Store) fileLocked(scope Scope, path, workspace string) *File {
 	if f, ok := st.files[path]; ok {
@@ -165,17 +189,48 @@ func (st *Store) fileLocked(scope Scope, path, workspace string) *File {
 // empty (user and managed scopes only). Project and local files are
 // consulted only when trusted. The result is shared: do not modify it.
 func (st *Store) Snapshot(workspace string, trusted bool) *Snapshot {
+	return st.SnapshotFor(Request{Workspace: workspace, Trusted: trusted})
+}
+
+// SnapshotFor returns the merged settings of one session: the scope
+// files of its workspace plus the flag scope (inline settings above the
+// active profile), between the managed and the local scope. A profile
+// that cannot be found is an error diagnostic and contributes nothing.
+func (st *Store) SnapshotFor(req Request) *Snapshot {
+	workspace, trusted := req.Workspace, req.Trusted
 	st.mu.Lock()
 	defer st.mu.Unlock()
 	if workspace != "" {
 		st.used[workspace] = time.Now()
 	}
-	key := snapKey{workspace, trusted}
+	key := snapKey{workspace, trusted, req.Profile, req.Inline}
 	if s, ok := st.snaps[key]; ok {
 		return s
 	}
+	if len(st.snaps) > 2048 {
+		st.snaps = map[snapKey]*Snapshot{}
+	}
 	var files []FileInfo
+	var extra []Diagnostic
 	for _, scope := range Precedence {
+		if scope == ScopeFlag {
+			if strings.TrimSpace(req.Inline) != "" {
+				files = append(files, FileInfo{File: Parse(ScopeFlag, FlagPath, []byte(req.Inline)), Loaded: true})
+			}
+			continue
+		}
+		if scope == ScopeProfile {
+			if req.Profile == "" {
+				continue
+			}
+			if f := st.profileLocked(req.Profile, workspace, trusted); f != nil {
+				files = append(files, FileInfo{File: f, Loaded: true})
+			} else {
+				extra = append(extra, Diagnostic{Scope: ScopeProfile, File: req.Profile, Severity: SeverityError,
+					Message: fmt.Sprintf("profile %q does not exist (or exists only in an untrusted workspace); it contributes nothing", req.Profile)})
+			}
+			continue
+		}
 		path := st.PathFor(scope, workspace)
 		if path == "" {
 			continue
@@ -194,6 +249,8 @@ func (st *Store) Snapshot(workspace string, trusted bool) *Snapshot {
 		files = append(files, fi)
 	}
 	s := Merge(workspace, trusted, files, st.system, st.home)
+	s.Profile = req.Profile
+	s.Diagnostics = append(s.Diagnostics, extra...)
 	st.snaps[key] = s
 	return s
 }
@@ -210,6 +267,8 @@ type Change struct {
 	Keys []string
 	// Errors is the number of error diagnostics of the new content.
 	Errors int
+	// Profile is the profile name when the file is a profile.
+	Profile string
 }
 
 func changedKeys(old, cur *File) []string {
@@ -257,9 +316,9 @@ func (st *Store) reloadLocked(path string) (Change, bool) {
 		len(old.Diagnostics) == 1 && strings.HasPrefix(old.Diagnostics[0].Message, unreadableMessage(problem)):
 		return Change{}, false // still unreadable, same reason
 	}
-	cur := build(old.Scope, path, exists, data, problem, old)
+	cur := buildAny(old, path, exists, data, problem)
 	st.files[path] = cur
-	return Change{Scope: old.Scope, Path: path, Workspace: st.owner[path], Keys: changedKeys(old, cur), Errors: errorCount(cur)}, true
+	return Change{Scope: old.Scope, Path: path, Workspace: st.owner[path], Keys: changedKeys(old, cur), Errors: errorCount(cur), Profile: old.Profile}, true
 }
 
 // Refresh re-reads every watched file and returns those that changed.
@@ -277,8 +336,11 @@ func (st *Store) Refresh() []Change {
 					delete(st.files, path)
 				}
 			}
-			delete(st.snaps, snapKey{ws, true})
-			delete(st.snaps, snapKey{ws, false})
+			for k := range st.snaps {
+				if k.workspace == ws {
+					delete(st.snaps, k)
+				}
+			}
 		}
 	}
 	paths := make([]string, 0, len(st.files))

@@ -246,7 +246,7 @@ func procStatus(p *state.Process) string {
 	case p.Status == state.ProcLost:
 		return "interrupted"
 	case p.Status == state.ProcKilled && p.Detail == state.ProcDetailShutdown:
-		return "stopped · sxhd shut down"
+		return "stopped · sxh-daemon shut down"
 	case p.Status == state.ProcKilled:
 		return "stopped"
 	case p.ExitCode != nil && *p.ExitCode != 0:
@@ -273,7 +273,7 @@ func monStatus(m *state.Monitor) string {
 	case m.EndReason == state.MonReasonLost:
 		return "interrupted"
 	case m.EndReason == state.MonReasonShutdown:
-		return "stopped · sxhd shut down"
+		return "stopped · sxh-daemon shut down"
 	case m.EndReason == state.MonReasonFailed:
 		return "failed"
 	}
@@ -751,7 +751,7 @@ func (d *Tasks) outputBox(env Env, w, room int) []string {
 	p := env.Session.Background().Process(pid)
 	switch {
 	case !env.HasGate("process_logs"):
-		note = "output needs sxhd process logs (process_logs)"
+		note = "output needs daemon process logs (process_logs)"
 	case b == nil || (b.loading && b.text == ""):
 		note = "loading output" + g.Ellipsis
 	case b.err != "":

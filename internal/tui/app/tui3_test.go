@@ -126,7 +126,7 @@ func TestModeCycleBypassAndRefusal(t *testing.T) {
 	if got := configured(f); strings.Join(got, ",") != "bypassPermissions,default" {
 		t.Fatalf("configure = %v, want bypassPermissions then default after a refusal", got)
 	}
-	if s := f.screen(); !strings.Contains(s, "sxhd does not allow bypass permissions for this client") {
+	if s := f.screen(); !strings.Contains(s, "sxh-daemon does not allow bypass permissions for this client") {
 		t.Fatalf("refusal:\n%s", s)
 	}
 	f.configChanged(ModeBypass)
@@ -139,7 +139,7 @@ func TestModeCycleBypassAndRefusal(t *testing.T) {
 func TestModeCycleGateClosed(t *testing.T) {
 	f := newFixture(t, daemonlink.RoleApprover)
 	f.key("shift+tab")
-	if s := f.screen(); !strings.Contains(s, "permission modes needs sxhd support (permission_modes)") {
+	if s := f.screen(); !strings.Contains(s, "permission modes needs daemon support (permission_modes)") {
 		t.Fatalf("screen:\n%s", s)
 	}
 	if len(f.link.CallsTo("session.configure")) != 0 {
@@ -437,11 +437,32 @@ func TestTodosSeedToggle(t *testing.T) {
 	}
 }
 
+// PLAN-08: once every task is completed the list is cleared, as in Claude
+// Code, so finished tasks no longer show under the spinner of later turns
+// (owner report: "completely done tasks kept showing up"). The Update
+// Todos block in the transcript is not affected.
+func TestTodosClearedWhenAllCompleted(t *testing.T) {
+	f := newFixture(t, daemonlink.RoleApprover)
+	withCaps(f, tui3Features...)
+	f.send(tea.WindowSizeMsg{Width: 80, Height: 24})
+	runningTurn(f)
+	// A daemon from before the rule still sends the finished list.
+	f.emit(f.ev("todo.updated", map[string]any{"turn_id": "turn-1", "item_id": "it-t3", "todos": []map[string]any{
+		{"id": "1", "content": "Have a subagent implement trig functions", "status": "completed"},
+		{"id": "2", "content": "Review combined subagent changes", "status": "completed"}}}))
+	if s := f.screen(); strings.Contains(s, "✔ Have a subagent") || strings.Contains(s, "tasks done") || strings.Contains(s, "to hide tasks") {
+		t.Fatalf("a finished list must not show:\n%s", s)
+	}
+	if l := state.Todos(f.m.s); len(l.Todos) != 0 || !l.Known {
+		t.Fatalf("list = %+v", l)
+	}
+}
+
 // KEY-04 gate closed.
 func TestTodosGateClosed(t *testing.T) {
 	f := newFixture(t, daemonlink.RoleApprover)
 	f.key("ctrl+t")
-	if s := f.screen(); !strings.Contains(s, "the todo list needs sxhd support (todos)") {
+	if s := f.screen(); !strings.Contains(s, "the todo list needs daemon support (todos)") {
 		t.Fatalf("screen:\n%s", s)
 	}
 }

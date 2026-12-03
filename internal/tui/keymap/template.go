@@ -99,7 +99,7 @@ func stripTrailingCommas(data []byte) []byte {
 // nothing), the grammar, and the default table as comments.
 func Template() []byte {
 	var b strings.Builder
-	b.WriteString(`// sxh-tui keybindings, in Claude Code's keybindings.json shape.
+	b.WriteString(`// sxh keybindings, in Claude Code's keybindings.json shape.
 //
 // Each block binds keys in one context; the innermost active context
 // wins, then its parents, then "global":
@@ -108,9 +108,9 @@ func Template() []byte {
 //   "key": null                     unbind a default key
 // A chord is two keystrokes, the first non-printing: "ctrl+x ctrl+e".
 // ctrl+c, ctrl+d, ctrl+m, ctrl+[, ctrl+i and ctrl+h are reserved.
-// sxh-tui reloads this file when it changes; problems show in
+// sxh reloads this file when it changes; problems show in
 // /keybindings and in the status area. Comments are allowed.
-// ` + "`sxh-tui --print-keybindings`" + ` prints the effective table.
+// ` + "`sxh --print-keybindings`" + ` prints the effective table.
 {
   "version": 1,
   "bindings": [

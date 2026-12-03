@@ -63,7 +63,7 @@ func (m *Model) openRewind() tea.Cmd {
 		return nil
 	}
 	if !m.o.Caps.Gate(daemonlink.GateCheckpoints) {
-		m.toast("Rewind needs sxhd checkpoint support (session.checkpoints)", 5*time.Second)
+		m.toast("Rewind needs daemon checkpoint support (session.checkpoints)", 5*time.Second)
 		return nil
 	}
 	return call(m, "session.checkpoints", map[string]any{"session_id": m.sid()}, func(m *Model, r struct {
@@ -96,7 +96,7 @@ func (m *Model) rewindMenu(c rewind.Chosen) tea.Cmd {
 	codeOff := ""
 	switch {
 	case !snap:
-		codeOff = "needs sxhd file snapshots"
+		codeOff = "needs daemon file snapshots"
 	case len(files) == 0:
 		codeOff = "no code changes since"
 	}
@@ -139,7 +139,7 @@ func gateDetail(open bool, gate string) string {
 	if open {
 		return ""
 	}
-	return "needs sxhd " + gate + " support"
+	return "needs daemon " + gate + " support"
 }
 
 func uniq(in []string) []string {
@@ -328,7 +328,7 @@ func (m *Model) unrewind() tea.Cmd {
 		return nil
 	}
 	if !m.o.Caps.Gate(daemonlink.GateUnrewind) {
-		m.toast("Undoing a rewind needs sxhd support (session.unrewind)", 5*time.Second)
+		m.toast("Undoing a rewind needs daemon support (session.unrewind)", 5*time.Second)
 		return nil
 	}
 	return call(m, "session.unrewind", map[string]any{"session_id": m.sid(), "rewind_id": id}, func(m *Model, r struct {

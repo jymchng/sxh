@@ -643,7 +643,7 @@ func ProblemsRow(env dialogs.Env, p []Problem) []Row {
 		return nil
 	}
 	return []Row{{Text: "Problems"}, {Key: ProblemsKey, Glyph: env.Glyphs.Warning, Tok: theme.Warning,
-		Text: Plural(len(p), "problem"), Detail: "files sxhd could not load"}}
+		Text: Plural(len(p), "problem"), Detail: "files sxh-daemon could not load"}}
 }
 
 // ProblemsDoc is the detail view of the problems entry.

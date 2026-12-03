@@ -65,7 +65,7 @@ func (m *Model) statusRows(x *statusExtra) [][2]string {
 	provider, model := state.EffectiveModel(m.s)
 	if provider != "" {
 		// The provider's base URL would follow (Claude Code's "Anthropic
-		// base URL" row); sxhd does not report it (CMD-05 gap).
+		// base URL" row); sxh-daemon does not report it (CMD-05 gap).
 		rows = append(rows, [2]string{"Provider", kit.Clean(provider)})
 	}
 	rows = append(rows, [2]string{"", ""})
@@ -169,7 +169,7 @@ type newSessionMsg struct {
 
 // newSession creates a session in the same workspace, attaches with the
 // same role and swaps the mirror (/clear). The old session keeps running
-// in sxhd and stays resumable.
+// in sxh-daemon and stays resumable.
 func (m *Model) newSession() tea.Cmd {
 	link, ctx, role := m.o.Link, m.ctx, m.o.Role
 	ws := m.s.Info().WorkspacePath
@@ -218,7 +218,7 @@ func (m *Model) swapSession(snap state.Snapshot) tea.Cmd {
 	m.comp.SetSession(m.s.ID())
 	m.tr = newTranscript()
 	m.tr.Sync(m.s, ch)
-	m.toasts.Show("New session · the previous one stays in sxhd", m.now, 4*time.Second)
+	m.toasts.Show("New session · the previous one stays in sxh-daemon", m.now, 4*time.Second)
 	if m.restream != nil {
 		m.restream(m.s.ID(), m.s.Cursor())
 	}

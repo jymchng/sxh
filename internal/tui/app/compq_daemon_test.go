@@ -9,7 +9,7 @@ import (
 )
 
 // TestLiveQueuedSubagentNoticeIsHidden (owner bug 2026-12-03, COMP-28):
-// against a real sxhd, a background agent finishes while the parent turn
+// against a real sxh-daemon, a background agent finishes while the parent turn
 // is still running, so its completion notice is queued behind that turn
 // (EnqueueInput, source "subagent"). It is not a queued user message, and
 // once delivered it is not a user prompt.

@@ -16,20 +16,22 @@ import (
 // AutostartOptions configure EnsureDaemon.
 type AutostartOptions struct {
 	Socket     string
-	DataDir    string // sxhd.log goes here
-	ConfigPath string // forwarded as sxhd -config
+	DataDir    string // sxh-daemon.log goes here
+	ConfigPath string // forwarded as sxh-daemon -config
 	ClientID   string
+	// ExtraArgs are appended to the daemon's arguments (`sxh daemon start`).
+	ExtraArgs []string
 	// Disabled turns autostart off (--no-autostart): only dial.
 	Disabled bool
-	// Binary overrides the sxhd lookup (tests).
+	// Binary overrides the sxh-daemon lookup (tests).
 	Binary string
 	// Wait bounds the health poll after spawning (default 5s).
 	Wait time.Duration
-	// Progress is called once when autostart begins ("Starting sxhd…").
+	// Progress is called once when autostart begins ("Starting sxh-daemon…").
 	Progress func(msg string)
 }
 
-// StartError explains why sxhd could not be reached or started; Hint is a
+// StartError explains why sxh-daemon could not be reached or started; Hint is a
 // one-line actionable next step.
 type StartError struct {
 	Err  error
@@ -53,19 +55,19 @@ func IsNotRunning(err error) bool {
 	return errors.Is(err, syscall.ENOENT) || errors.Is(err, syscall.ECONNREFUSED) || errors.Is(err, os.ErrNotExist)
 }
 
-// FindDaemon locates sxhd: next to the running executable first, then PATH.
+// FindDaemon locates sxh-daemon: next to the running executable first, then PATH.
 func FindDaemon() (string, error) {
 	if exe, err := os.Executable(); err == nil {
-		cand := filepath.Join(filepath.Dir(exe), "sxhd")
+		cand := filepath.Join(filepath.Dir(exe), "sxh-daemon")
 		if st, err := os.Stat(cand); err == nil && !st.IsDir() && st.Mode()&0o111 != 0 {
 			return cand, nil
 		}
 	}
-	return exec.LookPath("sxhd")
+	return exec.LookPath("sxh-daemon")
 }
 
-// EnsureDaemon makes sure sxhd answers on the socket, spawning it
-// detached (setsid, output to <data_dir>/sxhd.log) when the socket is
+// EnsureDaemon makes sure sxh-daemon answers on the socket, spawning it
+// detached (setsid, output to <data_dir>/sxh-daemon.log) when the socket is
 // missing or refuses connections, then polling runtime.health.
 func EnsureDaemon(ctx context.Context, o AutostartOptions) error {
 	err := ping(ctx, o.Socket, o.ClientID)
@@ -75,48 +77,67 @@ func EnsureDaemon(ctx context.Context, o AutostartOptions) error {
 	if errors.Is(err, ErrDaemonBusy) {
 		hint := "The machine may be overloaded; try again."
 		if o.DataDir != "" {
-			hint += " Daemon log: " + filepath.Join(o.DataDir, "sxhd.log")
+			hint += " Daemon log: " + filepath.Join(o.DataDir, "sxh-daemon.log")
 		}
-		return &StartError{Err: fmt.Errorf("sxhd at %s is not answering: %w", o.Socket, err), Hint: hint}
+		return &StartError{Err: fmt.Errorf("sxh-daemon at %s is not answering: %w", o.Socket, err), Hint: hint}
 	}
 	if !IsNotRunning(err) {
-		return &StartError{Err: fmt.Errorf("cannot reach sxhd at %s: %w", o.Socket, err), Hint: "Check the socket path (--socket, SXH_SOCKET_PATH) and its permissions."}
+		return &StartError{Err: fmt.Errorf("cannot reach sxh-daemon at %s: %w", o.Socket, err), Hint: "Check the socket path (--socket, SXH_SOCKET_PATH) and its permissions."}
 	}
 	if o.Disabled {
-		return &StartError{Err: fmt.Errorf("sxhd is not running (%s)", o.Socket), Hint: "Start it with `sxh daemon start`, or drop --no-autostart."}
+		return &StartError{Err: fmt.Errorf("sxh-daemon is not running (%s)", o.Socket), Hint: "Start it with `sxh daemon start`, or drop --no-autostart."}
 	}
 	bin := o.Binary
 	if bin == "" {
 		if bin, err = FindDaemon(); err != nil {
-			return &StartError{Err: errors.New("sxhd is not running and the sxhd binary was not found"), Hint: "Install sxhd next to sxh-tui or on PATH, or start it yourself."}
+			return &StartError{Err: errors.New("sxh-daemon is not running and the sxh-daemon binary was not found"), Hint: "Install sxh-daemon next to sxh or on PATH (re-run install.sh), or start it yourself."}
 		}
 	}
 	if o.Progress != nil {
-		o.Progress("Starting sxhd…")
+		o.Progress("Starting sxh-daemon…")
 	}
 	logPath := ""
 	if o.DataDir != "" {
 		_ = os.MkdirAll(o.DataDir, 0o700)
-		logPath = filepath.Join(o.DataDir, "sxhd.log")
+		logPath = filepath.Join(o.DataDir, "sxh-daemon.log")
 	}
-	if err := spawn(bin, o, logPath); err != nil {
-		return &StartError{Err: fmt.Errorf("start sxhd: %w", err), Log: logPath}
+	exited, err := spawn(bin, o, logPath)
+	if err != nil {
+		return &StartError{Err: fmt.Errorf("start sxh-daemon: %w", err), Log: logPath}
 	}
 	wait := o.Wait
 	if wait <= 0 {
 		wait = 5 * time.Second
 	}
 	deadline := time.Now().Add(wait)
+	gone := false
 	for {
 		if err = ping(ctx, o.Socket, o.ClientID); err == nil {
 			return nil
 		}
-		if time.Now().After(deadline) || ctx.Err() != nil {
-			hint := "See " + logPath
-			if logPath == "" {
-				hint = ""
+		hint := "See " + logPath
+		if logPath == "" {
+			hint = ""
+		}
+		if !gone {
+			select {
+			case <-exited:
+				// The daemon gave up (bad configuration, port in use): do
+				// not wait out the deadline. It also exits when another
+				// daemon holds the database, so give that one a moment to
+				// answer before reporting a failure.
+				gone = true
+				if soon := time.Now().Add(1500 * time.Millisecond); soon.Before(deadline) {
+					deadline = soon
+				}
+			default:
 			}
-			return &StartError{Err: fmt.Errorf("sxhd did not become healthy within %s: %w", wait, err), Hint: hint, Log: logPath}
+		}
+		if time.Now().After(deadline) || ctx.Err() != nil {
+			if gone {
+				return &StartError{Err: errors.New("sxh-daemon exited during start-up"), Hint: hint, Log: logPath}
+			}
+			return &StartError{Err: fmt.Errorf("sxh-daemon did not become healthy within %s: %w", wait, err), Hint: hint, Log: logPath}
 		}
 		select {
 		case <-ctx.Done():
@@ -125,28 +146,32 @@ func EnsureDaemon(ctx context.Context, o AutostartOptions) error {
 	}
 }
 
-func spawn(bin string, o AutostartOptions, logPath string) error {
+// spawn starts the daemon detached; the returned channel is closed when
+// the process exits.
+func spawn(bin string, o AutostartOptions, logPath string) (<-chan struct{}, error) {
 	args := []string{"-socket", o.Socket}
 	if o.ConfigPath != "" {
 		args = append(args, "-config", o.ConfigPath)
 	}
+	args = append(args, o.ExtraArgs...)
 	cmd := exec.Command(bin, args...)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	cmd.Env = os.Environ()
 	if logPath != "" {
 		f, err := os.OpenFile(logPath, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		defer f.Close()
 		cmd.Stdout, cmd.Stderr = f, f
 	}
 	if err := cmd.Start(); err != nil {
-		return err
+		return nil, err
 	}
 	// Detach: the daemon outlives us; reap it if it exits early.
-	go func() { _ = cmd.Wait() }()
-	return nil
+	exited := make(chan struct{})
+	go func() { _ = cmd.Wait(); close(exited) }()
+	return exited, nil
 }
 
 // pingDial bounds connecting to the socket; pingAnswer bounds the health
@@ -159,7 +184,7 @@ var (
 
 // ErrDaemonBusy reports a daemon that accepted the connection but did not
 // answer runtime.health in time.
-var ErrDaemonBusy = errors.New("sxhd accepted the connection but did not answer in time")
+var ErrDaemonBusy = errors.New("sxh-daemon accepted the connection but did not answer in time")
 
 func ping(ctx context.Context, socket, clientID string) error {
 	dctx, cancel := context.WithTimeout(ctx, pingDial)

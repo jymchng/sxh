@@ -21,7 +21,7 @@ import (
 	"github.com/sxh-io/sxh/internal/tui/transcript"
 )
 
-// liveFixture is a fixture over a real sxhd (daemontest) and a real
+// liveFixture is a fixture over a real sxh-daemon (daemontest) and a real
 // daemonlink client: RPCs go to the daemon, and the session's event
 // stream is pumped into the model by pump.
 type liveFixture struct {

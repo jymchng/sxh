@@ -11,7 +11,7 @@ import (
 	"github.com/sxh-io/sxh/internal/tui/dialogs/kit"
 )
 
-// /init (CMD-35, MEM-12): sxhd owns the prompt text
+// /init (CMD-35, MEM-12): sxh-daemon owns the prompt text
 // (instructions.init_prompt, docs/protocol/workspace.md), so every client
 // asks the same thing; the TUI submits it as an ordinary turn.
 
@@ -34,7 +34,7 @@ func init() {
 					return m.failed("instructions.init_prompt", err)
 				}
 				if strings.TrimSpace(r.Prompt) == "" {
-					m.toast("sxhd returned no /init prompt: nothing was sent", 5*time.Second)
+					m.toast("sxh-daemon returned no /init prompt: nothing was sent", 5*time.Second)
 					return nil
 				}
 				target := kit.Clean(r.Target)

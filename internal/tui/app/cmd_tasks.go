@@ -17,7 +17,7 @@ import (
 )
 
 // Background tasks glue (TUI-5): seeding the background and subagent
-// mirrors from sxhd on attach, the /tasks pane, its stop and log intents,
+// mirrors from sxh-daemon on attach, the /tasks pane, its stop and log intents,
 // Ctrl+B promotion (tool.background), /stop and Ctrl+X Ctrl+K stop-all.
 
 // GateBackgroundWork opens /tasks: any of processes, monitors, subagents.

@@ -8,7 +8,7 @@ in who can reach them and how a caller is authenticated.
 | Unix socket (`socket.path`) | on | the daemon's user only (socket mode `0600`, see [Unix socket](#unix-socket)) | none without `auth.tokens` (admin); with tokens, anonymous is observer and `runtime.auth` upgrades |
 | HTTP `POST /rpc` and WebSocket `GET /ws` (`http.listen`) | **off** | every local process, every local user, and web pages in a local browser | **bearer token on every request**, plus Host and Origin checks |
 
-The Unix socket is the local transport: `sxh`, `sxh-tui` and
+The Unix socket is the local transport: `sxh` (UI and subcommands) and
 `client.DialUnix` use it and need no configuration. Enable HTTP only for
 a client that cannot use a Unix socket (a remote machine, a browser):
 
@@ -32,6 +32,7 @@ the daemon sets them itself and does not rely on the umask:
 | Path | Mode | Why |
 |---|---|---|
 | `socket.path` | `0600` | connecting needs write permission on the socket: only the daemon's user can |
+| the runtime directory (default home of the socket) | `0700`, owned by the daemon's user, verified | see [Runtime directory](#runtime-directory) |
 | `data_dir`, `artifacts.dir`, and the directories of `database.path` and `socket.path` when the daemon creates them | `0700` | holds the socket, the database, the token file, artifacts, process logs, plans |
 | `database.path` and its `-wal`, `-shm` and `.lock` files | `0600` | every conversation is in the database |
 | `<data_dir>/http.token` | `0600` | the HTTP bearer token |
@@ -40,6 +41,47 @@ The socket never exists with a wider mode: it is bound inside a new
 `0700` directory next to its final path, set to `0600` there, and then
 renamed into place. (When the path is too long for that, it is bound
 directly under a temporary restrictive umask.)
+
+### Runtime directory
+
+By default the socket is `<runtime dir>/sxh.sock`. The runtime directory
+is the first of `$SXH_RUNTIME_DIR/<id>`, `$XDG_RUNTIME_DIR/sxh/<id>`,
+`<temp dir>/sxh-<uid>/<id>` and `<data_dir>/run` that passes the
+ownership, mode and symlink checks described in
+[configuration.md](../configuration.md#runtime-directory). A directory
+that fails is never used; the daemon logs why and tries the next one.
+
+Capability string: `runtime_dir` in `runtime.capabilities.features`. The
+result of `runtime.capabilities` then carries:
+
+```json
+"runtime": {
+  "dir": "/run/user/1000/sxh/3f9a1c2e",
+  "source": "XDG_RUNTIME_DIR",
+  "socket": "/run/user/1000/sxh/3f9a1c2e/sxh.sock",
+  "refused": [
+    {"dir": "/custom/3f9a1c2e", "source": "SXH_RUNTIME_DIR",
+     "reason": "'/custom' is owned by another user (owner 0:0, mode 0700) — use a private directory (SXH_RUNTIME_DIR / XDG_RUNTIME_DIR), or pass --socket"}
+  ]
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `dir` | directory of the socket |
+| `source` | `SXH_RUNTIME_DIR`, `XDG_RUNTIME_DIR`, `tmp`, `data_dir`, or `explicit` when the socket path was configured |
+| `socket` | the socket path the daemon listens on |
+| `refused` | candidates tried before `dir`, in order, each with a one-line `reason` (empty array when none) |
+
+**Clients and the previous socket path.** Until this change the socket was
+`<data_dir>/sxh.sock`. A client without a configured path uses the socket
+in the runtime directory; when nothing listens there and a daemon answers
+at `<data_dir>/sxh.sock`, it connects to that one.
+
+**Stale sockets.** A socket file is removed only after a connection
+attempt shows that nobody listens on it. A live socket makes the daemon
+exit ("socket in use by another daemon"), and a path that is not a socket
+is never deleted.
 
 **Existing installations.** At every start the daemon tightens what an
 older version created with wider modes (a `0755` data directory, a

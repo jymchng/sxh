@@ -113,6 +113,16 @@ func discoverer(pc config.ProviderConfig, hc *http.Client) *providers.Discoverer
 	default:
 		return nil
 	}
+	// Custom headers (header_env, custom_headers_env) apply to discovery
+	// too; a configured credential header replaces the key header.
+	if custom, err := pc.RequestHeaders(); err == nil && len(custom) > 0 {
+		req := &http.Request{Header: h}
+		if pc.Type == "anthropic" {
+			providers.ApplyHeaders(req, custom, "x-api-key", "x-api-key", "Authorization")
+		} else {
+			providers.ApplyHeaders(req, custom, "Authorization", "Authorization")
+		}
+	}
 	return &providers.Discoverer{URL: url, Header: h, Client: hc, Timeout: pc.DiscoveryTimeout.D()}
 }
 

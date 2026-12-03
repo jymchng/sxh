@@ -342,7 +342,7 @@ func (m *Model) spinnerRow(w int) string {
 func (m *Model) tooSmallView(w, h int) []string {
 	msg := []string{
 		fmt.Sprintf("  Terminal too small: %d×%d", w, h),
-		fmt.Sprintf("  sxh-tui needs at least %d×%d", layout.MinW, layout.MinH),
+		fmt.Sprintf("  sxh needs at least %d×%d", layout.MinW, layout.MinH),
 		"",
 		"  The session keeps running.",
 		"  ctrl+c twice to exit",

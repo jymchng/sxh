@@ -108,7 +108,7 @@ func TestHeaderLines(t *testing.T) {
 	}
 	c.O.Glyphs = term.ASCIIGlyphs
 	got = strip(renderHeader(testHeader, c))
-	if len(got) != 3 || got[0] != "sxh  sxh v0.1.0 - sxhd v0.1.0" || got[2] != "     ~/src/calc" {
+	if len(got) != 3 || got[0] != "sxh  sxh v0.1.0 - sxh-daemon v0.1.0" || got[2] != "     ~/src/calc" {
 		t.Errorf("ASCII logo is one row: %q", got)
 	}
 	c = RenderCtx{W: 30, O: opts().withDefaults()}

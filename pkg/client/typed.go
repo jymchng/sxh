@@ -38,6 +38,11 @@ type CreateOptions struct {
 	Name           string `json:"name,omitempty"`
 	WorkspacePath  string `json:"workspace_path"`
 	IdempotencyKey string `json:"idempotency_key,omitempty"`
+	// Profile is the session's settings profile and Settings a settings
+	// object for this session only ("--settings"); both need the approver
+	// role on the connection (docs/protocol/profiles.md).
+	Profile  string `json:"profile,omitempty"`
+	Settings any    `json:"settings,omitempty"`
 }
 
 // SessionCreateWith creates a session and returns it typed.

@@ -15,7 +15,7 @@ import (
 
 // The /agents pane (AGENT-*; BE-E2 agents.md §3.1, §3.4): the running
 // subagent tree of the session (session.tree) and the agent definitions
-// sxhd loaded (agent.definitions.list). Enter on a running agent opens its
+// sxh-daemon loaded (agent.definitions.list). Enter on a running agent opens its
 // transcript, x stops it. The app loads both lists and feeds them back
 // with SetTree and SetDefinitions.
 
@@ -63,7 +63,7 @@ type Agents struct {
 	sel      int
 }
 
-// NewAgents builds the pane; the gates say which lists sxhd serves.
+// NewAgents builds the pane; the gates say which lists sxh-daemon serves.
 func NewAgents(treeGate, defsGate bool) *Agents {
 	return &Agents{treeGate: treeGate, defsGate: defsGate}
 }
@@ -145,7 +145,7 @@ func (d *Agents) View(env Env, w, h int) []string {
 	rows := d.rows()
 	switch {
 	case !d.treeGate:
-		body = append(body, "  "+th.Render(theme.Subtle, "needs sxhd subagent support (session_tree)"))
+		body = append(body, "  "+th.Render(theme.Subtle, "needs daemon subagent support (session_tree)"))
 	case d.treeErr != "":
 		body = append(body, "  "+th.Render(theme.Error, "could not load: "+term.Sanitize(d.treeErr, term.Inline)))
 	case d.tree == nil:
@@ -191,7 +191,7 @@ func (d *Agents) View(env Env, w, h int) []string {
 	body = append(body, "", "  "+th.Render(theme.TextStrong, "Definitions"))
 	switch {
 	case !d.defsGate:
-		body = append(body, "  "+th.Render(theme.Subtle, "needs sxhd agent definitions (agent_definitions)"))
+		body = append(body, "  "+th.Render(theme.Subtle, "needs daemon agent definitions (agent_definitions)"))
 	case d.defsErr != "":
 		body = append(body, "  "+th.Render(theme.Error, "could not load: "+term.Sanitize(d.defsErr, term.Inline)))
 	case d.defs == nil:

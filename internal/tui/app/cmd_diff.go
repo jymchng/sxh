@@ -13,7 +13,7 @@ import (
 
 // /diff (CMD-22): uncommitted changes from workspace.git_diff (untracked
 // files as additions; stat_only for the list, one path for the detail),
-// and per-turn sources from session.changes when sxhd records them.
+// and per-turn sources from session.changes when sxh-daemon records them.
 
 func init() {
 	commands.Register(&commands.Command{

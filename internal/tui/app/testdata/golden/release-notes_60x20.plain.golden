@@ -4,7 +4,7 @@
   Unreleased
 
   Added
-  - The terminal client sxh-tui: sessions, model picker,
+  - The terminal client sxh: sessions, model picker,
     settings and themes.
   - `/doctor` checks the daemon connection.
 

@@ -47,6 +47,50 @@ Recommended baseline for unattended-but-supervised operation:
 5. On expiry the approval becomes `EXPIRED` (`permission.expired`) and
    late decisions are rejected — the expiry race is closed.
 
+## Daemon state
+
+Tools never write the daemon's own state. The request is **denied**, not
+asked, in every permission mode (`bypassPermissions` included), and no
+allow rule or grant lifts it. The decision's source is `protected`.
+
+| Path | Why |
+|---|---|
+| the runtime directory in use and `<data_dir>/run` | they hold the daemon's socket |
+| the socket path, and the previous default `<data_dir>/sxh.sock` | whoever replaces the socket impersonates the daemon |
+| `<data_dir>/sxh.pid`, `<data_dir>/sxh-daemon.log` | `sxh daemon stop` signals the pid in the file |
+| `database.path` and its `-wal`, `-shm`, `-journal` and `.lock` files | every conversation, grant and rule |
+| `<data_dir>/http.token` | the HTTP bearer token |
+| `<data_dir>/shell` except `shell/output` | the shell snapshot is sourced before every command |
+| `<data_dir>/procs` | records of background processes the daemon restarts and stops |
+
+`<data_dir>/shell/output` stays writable: it holds command output saved
+for the model. The rest of the data directory (memory, plans, worktrees,
+artifacts) follows the ordinary rules.
+
+What counts as a write:
+
+- a file-edit tool whose path is one of these paths or lies below one of
+  the folders;
+- a shell command with an output redirection to such a path, or one of
+  `rm`, `rmdir`, `mv`, `cp`, `mkdir`, `touch`, `tee`, `ln`, `chmod`,
+  `chown`, `truncate`, `install`, `dd` or `sed -i` naming it;
+- a path that **leads into** them: relative paths are taken from the
+  workspace, `~/` from the home directory, and symlinks are resolved
+  (also below a link, for files that do not exist yet).
+
+The denial explains itself, for example:
+
+```
+this path is in, or leads into, the sxh daemon's folder /run/user/1000/sxh/3f9a1c2e.
+The daemon acts on the files there (its socket, shell snapshots and process records),
+so tools cannot write them. A person can check the daemon with `sxh daemon status`.
+```
+
+Reading these paths is not affected. A shell command that hides its
+target (a variable, a script, `python -c`) is not recognised: the check
+stops mistakes and plain attempts, and the `0700` modes remain the
+boundary against other users.
+
 ## Authorization boundaries
 
 - A **client connection is never an authorization boundary**. Approval
