@@ -706,6 +706,10 @@ func summaryExtra(t *state.Turn, c transcript.RenderCtx) []string {
 		case state.MarkGoalNotMet:
 			out = append(out, th.Render(theme.Subtle, term.TruncateWith("◯ Goal not met yet: "+clean(ev.Text), c.W, g.Ellipsis)))
 		case state.MarkGoalCleared:
+			if ev.Detail == "" { // a user clear (BG-27)
+				out = append(out, th.Render(theme.Subtle, term.TruncateWith("Goal cleared: "+cutRunes(clean(ev.Text), 60), c.W, g.Ellipsis)))
+				break
+			}
 			out = append(out, th.Render(theme.Subtle, term.TruncateWith("Goal cleared ("+ev.Detail+"): "+clean(ev.Text), c.W, g.Ellipsis)))
 		case state.MarkTaskStopped:
 			by := ""

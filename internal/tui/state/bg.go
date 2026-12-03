@@ -866,6 +866,10 @@ func reduceGoal(s *Session, e Event) Change {
 				Tokens: ended.Tokens, TokensKnown: ended.TokensKnown}))
 		case e.Type == "goal.cleared" && p.Reason != "" && p.Reason != "user":
 			ch = ch.Merge(s.addMark("", Mark{Kind: MarkGoalCleared, Text: p.Condition, Detail: strings.ReplaceAll(p.Reason, "_", " "), Key: e.ID, At: e.At()}))
+		case e.Type == "goal.cleared":
+			// Cleared by a user (/goal clear, the Background dialog):
+			// Claude Code prints "Goal cleared: <condition>" (BG-27).
+			ch = ch.Merge(s.addMark("", Mark{Kind: MarkGoalCleared, Text: p.Condition, Key: e.ID, At: e.At()}))
 		}
 	}
 	return ch

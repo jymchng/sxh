@@ -1,5 +1,35 @@
 # Changelog
 
+## Unreleased — background tasks (BG)
+
+### Added
+- Monitor over a WebSocket: the `monitor` tool takes `ws: {url,
+  protocols?}`. Each text frame becomes an event, binary frames are
+  reported as `[binary frame, N bytes]`, and the close code ends the watch.
+  Private, loopback, link-local and cloud-metadata addresses are refused
+  (`monitors.ws_allow_private` lifts this). Feature `monitor_ws`.
+- Plugin monitors: `monitors/monitors.json` entries (`name`, `command`,
+  `description`, `when`). `when` is `always` (start with the session and on
+  `/reload-plugins`) or `on-skill-invoke:<skill>`. Feature
+  `plugin_monitors`.
+- Idle reaping: `processes.idle_reap_after` (off by default) stops a
+  background process that wrote nothing for that long. Each reap is logged,
+  recorded in the process detail and held as a notice for the agent. A
+  capped log is reported (`log_truncated`, the exit notice and the TUI
+  detail). Feature `idle_reaping`.
+- The Background dialog (`/tasks`) lists `Scheduled` tasks and the `Goal`.
+  `x` asks `Stop this scheduled task?` or `Stop the goal?` before it stops
+  anything. A goal cleared by the user prints `Goal cleared: <condition>`.
+
+### Changed
+- A Monitor approval is titled `Monitor` and shows the description and the
+  command. Shell `PreToolUse` hooks (matcher `execute_shell`) also run for
+  monitor commands.
+- `UserPromptSubmit` hooks fire once for every automatic input (monitor
+  events, process exits, agent completions, scheduled prompts). The
+  payload's `source` names the trigger.
+- The tasks dialog heading for child agents is `Background agents`.
+
 ## Unreleased — no iteration limits by default
 
 ### Changed

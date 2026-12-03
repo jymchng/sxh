@@ -6,6 +6,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/sxh-io/sxh/internal/scheduler"
 	"github.com/sxh-io/sxh/internal/tui/anim"
 	"github.com/sxh-io/sxh/internal/tui/keymap"
 	"github.com/sxh-io/sxh/internal/tui/layout"
@@ -29,7 +30,18 @@ const (
 	TaskShell   = "shell"
 	TaskMonitor = "monitor"
 	TaskAgent   = "agent"
+	// TaskScheduled and TaskGoal are the session's recurring schedules
+	// and its goal (BG-27): listed like Claude Code's Background dialog,
+	// stopped after a confirmation.
+	TaskScheduled = "scheduled"
+	TaskGoal      = "goal"
 )
+
+// taskConfirmTitles are the stop confirmations of Claude Code 2.1.335.
+var taskConfirmTitles = map[string]string{
+	TaskScheduled: "Stop this scheduled task?",
+	TaskGoal:      "Stop the goal?",
+}
 
 // TaskStopIntent stops a process (process.stop), a monitor
 // (monitor.stop) or a subagent (agent.cancel).
@@ -86,6 +98,7 @@ type taskRow struct {
 	label   string
 	status  string // running | exit N | failed | stopped | …
 	live    bool
+	pending bool   // a hollow marker: a schedule waiting, a goal not working
 	header  string // group header row
 	earlier bool   // the "Earlier in this session" toggle
 }
@@ -108,6 +121,10 @@ type Tasks struct {
 	scroll    int      // detail output: lines up from the bottom
 	logs      map[string]*logBuf
 	stopAsked map[string]time.Time
+	// confirm is the scheduled task or goal whose stop is being
+	// confirmed; confirmYes selects "Yes, stop" (default: keep running).
+	confirm    *taskRow
+	confirmYes bool
 }
 
 // NewTasks builds the pane.
@@ -182,7 +199,7 @@ func (d *Tasks) rows(env Env) []taskRow {
 		return nil
 	}
 	b, a := s.Background(), s.Agents()
-	var shells, mons, agents, earlier []taskRow
+	var shells, mons, agents, scheds, goals, earlier []taskRow
 	for _, p := range b.Processes() {
 		if b.MonitorOfProcess(p.ID) != nil {
 			continue
@@ -213,8 +230,25 @@ func (d *Tasks) rows(env Env) []taskRow {
 			earlier = append(earlier, r)
 		}
 	}
+	for _, sc := range b.Schedules() {
+		if !sc.Live() {
+			continue
+		}
+		scheds = append(scheds, taskRow{kind: TaskScheduled, id: sc.ID, label: orBlank(sc.Prompt, "/loop"),
+			status: scheduleWhen(sc, env.Now), live: true, pending: true})
+	}
+	if gl := b.Goal(); gl != nil {
+		when := "waiting"
+		switch {
+		case gl.Paused:
+			when = "paused"
+		case s.ActiveTurn() != nil:
+			when = "active"
+		}
+		goals = append(goals, taskRow{kind: TaskGoal, id: "__goal__", label: gl.Condition, status: when, live: true, pending: when != "active"})
+	}
 	groups := 0
-	for _, g := range [][]taskRow{shells, mons, agents} {
+	for _, g := range [][]taskRow{shells, mons, agents, scheds, goals} {
 		if len(g) > 0 {
 			groups++
 		}
@@ -231,12 +265,51 @@ func (d *Tasks) rows(env Env) []taskRow {
 	}
 	add("Shells", shells)
 	add("Monitors", mons)
-	add("Agents", agents)
+	add("Background agents", agents)
+	add("Scheduled", scheds)
+	add("Goal", goals)
 	out = append(out, taskRow{earlier: true, label: "Earlier in this session (" + itoa(len(earlier)) + ")"})
 	if d.expanded {
 		out = append(out, earlier...)
 	}
 	return out
+}
+
+// scheduleWhen is a schedule's timing as Claude Code's Background
+// dialog shows it: the cron or interval in words with a lower-case first
+// letter ("every 10 minutes", "every day at 9:00 AM"), or "runs once in
+// <t>" for a one-shot, "paused" when disabled.
+func scheduleWhen(sc *state.Schedule, now time.Time) string {
+	var s string
+	switch {
+	case !sc.Enabled:
+		return "paused"
+	case sc.Cron != "":
+		s = scheduler.HumanCron(sc.Cron)
+	case sc.IntervalMS > 0:
+		s = scheduler.HumanInterval(time.Duration(sc.IntervalMS) * time.Millisecond)
+	case sc.NextRunAt != nil:
+		return "runs once in " + largestUnit(max(sc.NextRunAt.Sub(now), 0))
+	default:
+		return "runs once"
+	}
+	if s == "" {
+		return s
+	}
+	return strings.ToLower(s[:1]) + s[1:]
+}
+
+// largestUnit is a duration in its largest unit only ("5m", "2h").
+func largestUnit(d time.Duration) string {
+	switch {
+	case d >= 24*time.Hour:
+		return itoa(int(d/(24*time.Hour))) + "d"
+	case d >= time.Hour:
+		return itoa(int(d/time.Hour)) + "h"
+	case d >= time.Minute:
+		return itoa(int(d/time.Minute)) + "m"
+	}
+	return itoa(int(d/time.Second)) + "s"
 }
 
 func procStatus(p *state.Process) string {
@@ -385,6 +458,11 @@ func (d *Tasks) stop(env Env, r taskRow) tea.Cmd {
 	if !r.live {
 		return nil
 	}
+	if _, ask := taskConfirmTitles[r.kind]; ask && d.confirm == nil {
+		rr := r
+		d.confirm, d.confirmYes = &rr, false
+		return nil
+	}
 	if t, ok := d.stopAsked[r.id]; ok && env.Now.Sub(t) < 5*time.Second {
 		return nil
 	}
@@ -394,6 +472,9 @@ func (d *Tasks) stop(env Env, r taskRow) tea.Cmd {
 
 // HandleAction implements Dialog.
 func (d *Tasks) HandleAction(env Env, a keymap.Action, key string) (bool, tea.Cmd) {
+	if d.confirm != nil {
+		return d.confirmAction(env, a)
+	}
 	if d.detail != nil {
 		return d.detailAction(env, a)
 	}
@@ -412,6 +493,9 @@ func (d *Tasks) HandleAction(env Env, a keymap.Action, key string) (bool, tea.Cm
 			d.expanded = !d.expanded
 			return true, nil
 		}
+		if r.kind == TaskScheduled || r.kind == TaskGoal {
+			return true, nil // no detail view (Claude Code: x to stop)
+		}
 		return true, d.open(env, &r)
 	case TaskForeground:
 		if r, ok := d.current(env); ok && r.kind == TaskAgent {
@@ -427,6 +511,45 @@ func (d *Tasks) HandleAction(env Env, a keymap.Action, key string) (bool, tea.Cm
 		return true, emitMsg(TaskStopAllIntent{})
 	}
 	return true, nil
+}
+
+// confirmAction drives the stop confirmation of a scheduled task or the
+// goal: "No, keep running" (focused) and "Yes, stop".
+func (d *Tasks) confirmAction(env Env, a keymap.Action) (bool, tea.Cmd) {
+	switch a {
+	case keymap.SelectPrev, keymap.SelectNext:
+		d.confirmYes = !d.confirmYes
+	case keymap.SelectAccept:
+		r := *d.confirm
+		yes := d.confirmYes
+		d.confirm = nil
+		if yes {
+			d.stopAsked[r.id] = env.Now
+			return true, emitMsg(TaskStopIntent{Kind: r.kind, ID: r.id, Label: r.label})
+		}
+	case keymap.SelectCancel, keymap.AppEscape, TaskBack:
+		d.confirm = nil
+	}
+	return true, nil
+}
+
+func (d *Tasks) confirmView(env Env, w, h int) []string {
+	th, g := env.Theme, env.Glyphs
+	r := *d.confirm
+	body := []string{
+		"  " + th.Render(theme.Suggestion, term.TruncateWith(taskConfirmTitles[r.kind], w-2, g.Ellipsis)),
+		"  " + th.Render(theme.Subtle, term.TruncateWith(term.Sanitize(r.label, term.Inline), w-2, g.Ellipsis)),
+		"",
+	}
+	for i, o := range []string{"No, keep running", "Yes, stop"} {
+		if (i == 1) == d.confirmYes {
+			body = append(body, "  "+th.Render(theme.Suggestion, g.Prompt+" "+o))
+		} else {
+			body = append(body, "    "+o)
+		}
+	}
+	f := Frame{RuleTok: theme.RuleDashed, Margin: 2, Hint: term.TruncateWith("↑/↓ to choose · Enter to confirm · Esc to go back", w-2, g.Ellipsis)}
+	return f.Render(env, body, w, h)
 }
 
 func (d *Tasks) detailAction(env Env, a keymap.Action) (bool, tea.Cmd) {
@@ -499,13 +622,16 @@ func (d *Tasks) detailProcess(env Env) string {
 
 // View implements Dialog.
 func (d *Tasks) View(env Env, w, h int) []string {
+	if d.confirm != nil {
+		return d.confirmView(env, w, h)
+	}
 	if d.detail != nil {
 		return d.detailView(env, w, h)
 	}
 	th, g := env.Theme, env.Glyphs
 	rows := d.rows(env)
 	d.current(env)
-	var shells, mons, agents int
+	var shells, mons, agents, others int
 	for _, r := range rows {
 		if r.live {
 			switch r.kind {
@@ -515,12 +641,17 @@ func (d *Tasks) View(env Env, w, h int) []string {
 				mons++
 			case TaskAgent:
 				agents++
+			default:
+				others++
 			}
 		}
 	}
 	body := []string{"  " + th.Render(theme.TextStrong, "Background")}
 	sub := TasksSummary(shells, mons, agents)
-	if sub == "" {
+	switch {
+	case others > 0:
+		sub = plural(shells+mons+agents+others, "background task")
+	case sub == "":
 		sub = "No tasks currently running"
 	}
 	body = append(body, "  "+th.Render(theme.Subtle, sub), "")
@@ -546,7 +677,10 @@ func (d *Tasks) View(env Env, w, h int) []string {
 			body = append(body, "  "+marker+lbl)
 		default:
 			dot := th.Render(theme.Subtle, "  ")
-			if r.live {
+			switch {
+			case r.pending:
+				dot = th.Render(theme.Subtle, g.RadioOff) + " "
+			case r.live:
 				dot = th.Render(theme.Accent, g.Bullet) + " "
 			}
 			label := term.PadRight(term.TruncateWith(term.Sanitize(r.label, term.Inline), labelW, g.Ellipsis), labelW)
@@ -567,6 +701,8 @@ func (d *Tasks) View(env Env, w, h int) []string {
 			if d.expanded {
 				hint = "↑/↓ to navigate · Enter to collapse · Esc to close"
 			}
+		case r.kind == TaskScheduled || r.kind == TaskGoal:
+			hint = "↑/↓ to navigate · x to stop · Esc to close"
 		case r.kind == TaskAgent && r.live:
 			hint = "↑/↓ to navigate · x to stop · Enter to view · f to foreground · " + stopAllKeys(env) + " to stop all agents · Esc to close"
 		case r.live:
