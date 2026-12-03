@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/sxh-io/sxh/internal/config"
+	"github.com/sxh-io/sxh/internal/runtimedir"
 	"github.com/sxh-io/sxh/internal/version"
 	"github.com/sxh-io/sxh/pkg/client"
 )
@@ -30,6 +31,7 @@ func main() {
 	if cfgErr != nil {
 		fatal("config: %v", cfgErr)
 	}
+	runtimedir.ForClient(cfg) // the default socket is in the runtime directory
 
 	cmd := os.Args[1]
 	args := os.Args[2:]

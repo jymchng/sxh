@@ -188,6 +188,9 @@ type Query struct {
 	// directory (critical-path checks).
 	WorkspaceRoot string
 	Home          string
+	// Daemon lists the daemon's own paths (nil: none). Writes there are
+	// denied in every mode (daemonstate.go).
+	Daemon *DaemonState
 }
 
 // RuleSet holds the rule layers consulted for a query.
@@ -433,6 +436,12 @@ func Evaluate(q Query, rs RuleSet) Verdict {
 	set := func(e Effect, src Source, id, reason string) Verdict {
 		v.Effect, v.Source, v.RuleID, v.Reason = e, src, id, reason
 		return v
+	}
+
+	// 0. the daemon's own state: never written by a tool, whatever the
+	// mode and the rules say.
+	if why := daemonStateOf(q); why != "" {
+		return set(Deny, SourceProtected, "", why)
 	}
 
 	// 1. explicit deny, anywhere.

@@ -209,6 +209,24 @@
     "status": "done",
     "tests": "TestElapsedFromDaemonTimestamps, TestSpinnerRowFormat, TestDetailedStampRow"
   },
+  "ARCH-12": {
+    "impl": "internal/runtimedir (RUNDIR-1): Candidates/Resolve, ForDaemon/ForClient; config.SocketDefault; cmd/sxhd, cmd/sxh, cmd/sxh-tui call it",
+    "notes": "",
+    "status": "done",
+    "tests": "TestCandidatesOrder, TestResolveCreatesPrivateDirectory, TestForDaemonPutsSocketInRuntimeDir, TestForDaemonKeepsExplicitSocket, TestDaemonPathsFollowDataDir, TestDaemonSocketInXDGRuntimeDir"
+  },
+  "ARCH-13": {
+    "impl": "internal/runtimedir (RUNDIR-1): Vet, Refusal.Message; runtime.capabilities runtime + feature runtime_dir (internal/server/runtimeinfo.go); /doctor Runtime directory check",
+    "notes": "Not ported from Claude Code: detection of a user namespace without a uid mapping (ownership cannot be verified there). Impact: in such a container the checks compare against the overflow uid. Remaining: read /proc/self/uid_map and refuse. | Refusals reach the user through the daemon log, runtime.capabilities and /doctor; the TUI has no start-up banner for them.",
+    "status": "partial",
+    "tests": "TestVetRefusesForeignOwner, TestVetRefusesSymlinkAndFile, TestVetAncestorRules, TestVetRefusesForeignSymlinkAncestor, TestVetTightensOwnDirectory, TestResolveFallsBackFromRootOwnedXDGRuntimeDir, TestResolveWithRealForeignXDGRuntimeDir, TestResolveFallsBackToDataDirThenFails, TestResolveSkipsTooLongPath, TestForDaemonLogsRefusalAndFallsBack, TestForDaemonVerifiesExplicitSocketInRuntimeDir, TestForDaemonFailsWhenEveryCandidateIsRefused, TestCapabilitiesReportRuntimeDir, TestRuntimeDirectoryCheck, TestDaemonFallsBackFromUnusableXDGRuntimeDir"
+  },
+  "ARCH-14": {
+    "impl": "internal/runtimedir (RUNDIR-1): ClientSocket, Live, removeDeadSocket; internal/server removeStaleSocket (B17) at the new path",
+    "notes": "A client whose environment differs from the daemon's (another XDG_RUNTIME_DIR or TMPDIR) resolves another path and does not find the daemon; set SXH_SOCKET_PATH or SXH_RUNTIME_DIR for both. Remaining: a pointer file in data_dir naming the live socket.",
+    "status": "done",
+    "tests": "TestClientConnectsToLiveLegacySocket, TestLegacySocketCleanup, TestDaemonSocketInXDGRuntimeDir (stale socket after SIGKILL)"
+  },
   "BG-01": {
     "impl": "execute_shell run_in_background (internal/tools/builtin/shell.go, process.go) over procs.Manager (internal/procs); process.* methods; process.started event; TUI (TUI-5): tool row `Running in the background (↓ to manage)`, footer pill, `· N shells still running` under the turn (hub/rows.go)",
     "notes": "Daemon side done: the call returns at once with the process id; the process is owned by the session and follows the execute_shell permission rules. TUI (TUI-5): done.",
@@ -1755,6 +1773,12 @@
     "status": "done",
     "tests": "TestApprovalsOverlay, TestApprovalsCommand, TestApprovalNotify, TestNotifyConfig | internal/permissions/l3_test.go:TestL3WriteAsksThenAcceptEdits"
   },
+  "PERM-20": {
+    "impl": "internal/permissions/daemonstate.go (RUNDIR-1): DaemonState, Evaluate step 0; runtimedir.ProtectedPaths; wired in internal/application/daemon.go",
+    "notes": "Shell commands are matched by redirections and file-command arguments; a command that hides its target (variable, script, interpreter) is not recognised.",
+    "status": "done",
+    "tests": "TestDaemonStateReason, TestDaemonStateThroughLinksAndRelativePaths, TestEvaluateDeniesDaemonStateInEveryMode, TestProtectedPaths, TestToolsCannotWriteDaemonState"
+  },
   "PLAN-01": {
     "impl": "plan mode denies write and shell tools (reason names exit_plan_mode) except read-only shell commands, which follow the rules; plan-mode system-prompt section; default_mode config | internal/tui (TUI-3)",
     "notes": "/plan [text] enters plan mode, plan-mode context builder (BE-A)",
@@ -1799,9 +1823,9 @@
   },
   "PLAN-08": {
     "impl": "tool todo_write (internal/tools/builtin/todo.go), todo_list item, todo.updated, session.todos | internal/tui (TUI-3)",
-    "notes": "todo checklist under the spinner, Ctrl+T, /todos, todo_list items | daemon: Daemon side done: full-replace list, at most one in_progress, durable item and event, survives restart and is visible to every client. Gap: a child's completion updating its assigned item needs the subagent area (BE-E). TUI side pending (TUI team).",
+    "notes": "todo checklist under the spinner, Ctrl+T, /todos, todo_list items | daemon: Daemon side done: full-replace list, at most one in_progress, durable item and event, survives restart and is visible to every client. Gap: a child's completion updating its assigned item needs the subagent area (BE-E). TUI side pending (TUI team). A list whose items are all completed is cleared (todo.updated todos [], session.todos []), as Claude Code does; the TUI applies the same rule for older daemons and history.",
     "status": "done",
-    "tests": "TestTodoBlock, TestTodosSeedToggle, TestTodosGateClosed, TestLiveModesTodosQuestion; server TestTodoWriteValidationEventAndRestart | internal/tools/builtin: TestNormalizeTodos, TestTodoWriteTool; internal/server: TestTodoWriteValidationEventAndRestart"
+    "tests": "TestTodoBlock, TestTodosSeedToggle, TestTodosGateClosed, TestLiveModesTodosQuestion; server TestTodoWriteValidationEventAndRestart | internal/tools/builtin: TestNormalizeTodos, TestTodoWriteTool; internal/server: TestTodoWriteValidationEventAndRestart; internal/tui/app/tui3_test.go:TestTodosClearedWhenAllCompleted"
   },
   "REND-01": {
     "impl": "internal/tui (TUI-6): one bottom-anchored column; header scrolls away; panes replace the composer with the transcript above",

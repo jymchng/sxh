@@ -98,6 +98,13 @@ type Facts struct {
 	UptimeMs      int64
 	Protocol      string // runtime.capabilities protocol version
 	Features      int    // number of advertised features
+	// RuntimeDir is the directory of the daemon's socket and RuntimeSource
+	// where it comes from ("" from daemons that do not report it);
+	// RuntimeRefused are the directories the daemon would not use, each
+	// with the reason.
+	RuntimeDir     string
+	RuntimeSource  string
+	RuntimeRefused []string
 
 	Term TermFacts
 
@@ -172,6 +179,17 @@ func Build(f Facts) Report {
 	if f.Protocol != "" || f.Features > 0 {
 		d.Checks = append(d.Checks, Check{Name: "Capabilities", Status: Info,
 			Detail: fmt.Sprintf("protocol %s · %d features (see /status)", nonEmpty(f.Protocol, "unknown"), f.Features)})
+	}
+	if f.RuntimeDir != "" || len(f.RuntimeRefused) > 0 {
+		// Where the socket lives, and the directories the daemon would not
+		// use: each refusal names the path, its owner and mode (ARCH-13).
+		rt := Check{Name: "Runtime directory", Detail: nonEmpty(f.RuntimeDir, "none") + " (" + nonEmpty(f.RuntimeSource, "unknown") + ")"}
+		if len(f.RuntimeRefused) > 0 {
+			rt.Status = Warn
+			rt.Detail += " · refused: " + strings.Join(f.RuntimeRefused, "; ")
+			rt.Fix = "Point SXH_RUNTIME_DIR or XDG_RUNTIME_DIR at a private (0700) directory you own, then restart sxhd."
+		}
+		d.Checks = append(d.Checks, rt)
 	}
 	r.Sections = append(r.Sections, d)
 

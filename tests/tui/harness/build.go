@@ -230,6 +230,9 @@ func baseEnv(home string) []string {
 		"XDG_CACHE_HOME=" + filepath.Join(home, ".cache"),
 		"XDG_DATA_HOME=" + filepath.Join(home, ".local", "share"),
 		"TMPDIR=" + os.TempDir(),
+		// The daemon's socket goes under the private home, not in the
+		// shared per-user directory of the temp dir.
+		"XDG_RUNTIME_DIR=" + filepath.Join(home, ".run"),
 	}
 	if dir := CoverDir(); dir != "" {
 		env = append(env, "GOCOVERDIR="+dir)
