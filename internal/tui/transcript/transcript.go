@@ -60,7 +60,20 @@ type Options struct {
 	NoSyntax bool
 	// Focus is the focus view (/focus): only the current turn.
 	Focus bool
+	// HideTurnDuration drops the "Worked for 10s · done 12:58" row of a
+	// finished turn (tui.json showTurnDuration false, Claude Code's
+	// showTurnDuration). Failures, interruptions and "N shells still
+	// running" still show.
+	HideTurnDuration bool
+	// BackgroundHint is the hint under a command that has run for
+	// BackgroundHintAfter, such as "ctrl+b ctrl+b (twice) to run in
+	// background" (the key comes from the keymap); "" shows none.
+	BackgroundHint string
 }
+
+// BackgroundHintAfter is how long a command runs before the hint to move
+// it to the background appears (Claude Code: about 15 s, tui/21).
+const BackgroundHintAfter = 15 * time.Second
 
 // withDefaults fills a nil theme or glyph set.
 func (o Options) withDefaults() Options {

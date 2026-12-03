@@ -246,6 +246,8 @@ func (m *Model) settingRows() []cfgdlg.Setting {
 			Help: "timestamps in the transcript"},
 		{Key: "spinnerVerbs", Label: "Spinner verbs", Kind: cfgdlg.Enum, Values: []string{"whimsical", "plain"}, Value: verbs,
 			Help: "the word next to the spinner"},
+		{Key: "showTurnDuration", Label: "Show turn duration", Kind: cfgdlg.Bool, Value: cfgdlg.OnOff(!display(m).hideTurnDuration),
+			Help: "the line after each turn: how long it took and when it ended"},
 		{Key: "mouse", Label: "Mouse", Kind: cfgdlg.Bool, Value: cfgdlg.OnOff(m.o.Term.Mouse),
 			Help: "wheel scrolling; off leaves selection to the terminal"},
 		{Key: "title", Label: "Terminal title", Kind: cfgdlg.Bool, Value: cfgdlg.OnOff(m.o.Title),
@@ -328,6 +330,12 @@ func (m *Model) applySetting(key, value string) (note string, err error) {
 			return "", err
 		}
 		m.o.PlainVerbs = value == "plain"
+	case "showTurnDuration":
+		b, err := boolean()
+		if err != nil {
+			return "", err
+		}
+		display(m).hideTurnDuration = !b
 	case "verbose":
 		b, err := boolean()
 		if err != nil {

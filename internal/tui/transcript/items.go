@@ -405,6 +405,19 @@ func renderSummary(t *state.Turn, s *state.Session, c RenderCtx) []string {
 	}
 	switch t.Status {
 	case state.TurnCompleted:
+		last := isLastTurn(s, t)
+		if last && s != nil && s.Agents().RunningBackground() > 0 {
+			// The app's live area reads "Waiting for N background agents
+			// to finish" instead (REND-13).
+			return nil
+		}
+		still := ""
+		if last {
+			still = stillRunning(s, t)
+		}
+		if c.O.HideTurnDuration && still == "" {
+			return nil
+		}
 		txt := g.Summary + " " + anim.VerbFor(t.ID, c.O.PlainVerbs).Past
 		if elapsed != "" {
 			txt += " for " + elapsed
@@ -412,10 +425,26 @@ func renderSummary(t *state.Turn, s *state.Session, c RenderCtx) []string {
 		if t.CompletedAt != nil {
 			txt += " " + g.Sep + " done " + anim.FormatClock(t.CompletedAt.Local(), c.O.Clock24)
 		}
+		if c.O.HideTurnDuration {
+			txt = g.Summary
+		}
+		// "· 1 shell still running" ends the row when it fits (tui/30),
+		// else it has the next row.
+		tail := ""
+		if still != "" {
+			if add := " " + g.Sep + " " + still; term.Width(txt+add) <= c.W {
+				txt += add
+			} else {
+				tail = "  " + g.Sep + " " + still
+			}
+		}
 		out = append(out, wrapSpans([]span{{text: txt, sp: sub}}, c.W, c.W)...)
+		if tail != "" {
+			out = append(out, wrapSpans([]span{{text: tail, sp: sub}}, c.W, c.W)...)
+		}
 	case state.TurnFailed:
 		if msg := strings.TrimSpace(t.Error); msg != "" {
-			out = append(out, errorRows(msg, c)...)
+			out = append(out, failureRows(msg, c)...)
 		}
 		txt := g.Summary + " Failed"
 		if elapsed != "" {
@@ -431,6 +460,69 @@ func renderSummary(t *state.Turn, s *state.Session, c RenderCtx) []string {
 		return nil
 	}
 	return fitLines(out, c.W)
+}
+
+// isLastTurn reports whether t is the session's newest turn.
+func isLastTurn(s *state.Session, t *state.Turn) bool {
+	if s == nil {
+		return false
+	}
+	ts := s.Turns()
+	return len(ts) > 0 && ts[len(ts)-1].ID == t.ID
+}
+
+// stillRunning is "1 shell still running" ("2 shells, 1 monitor still
+// running", BG-17) for the background work started by the end of turn t
+// that runs now, or "".
+func stillRunning(s *state.Session, t *state.Turn) string {
+	if s == nil || t.CompletedAt == nil {
+		return ""
+	}
+	b := s.Background()
+	shells, mons := 0, 0
+	for _, p := range b.Processes() {
+		if p.Running() && !p.StartedAt.After(*t.CompletedAt) && b.MonitorOfProcess(p.ID) == nil {
+			shells++
+		}
+	}
+	for _, m := range b.Monitors() {
+		if m.Active() && !m.CreatedAt.After(*t.CompletedAt) {
+			mons++
+		}
+	}
+	var parts []string
+	if shells > 0 {
+		parts = append(parts, plural(shells, "shell"))
+	}
+	if mons > 0 {
+		parts = append(parts, plural(mons, "monitor"))
+	}
+	if len(parts) == 0 {
+		return ""
+	}
+	return strings.Join(parts, ", ") + " still running"
+}
+
+// summaryExtraRows are the registered extras of a turn, without a row
+// that only repeats the "N shells still running" the summary row itself
+// now carries (a producer written before REND-13 put it on that row).
+func summaryExtraRows(t *state.Turn, s *state.Session, c RenderCtx) []string {
+	rows := extrasFor(t, c)
+	still := ""
+	if t.Status == state.TurnCompleted && isLastTurn(s, t) {
+		still = stillRunning(s, t)
+	}
+	if still == "" {
+		return rows
+	}
+	out := rows[:0:0]
+	for _, r := range rows {
+		if strings.TrimSpace(strings.TrimLeft(strings.TrimSpace(term.StripANSI(r)), c.O.Glyphs.Sep)) == still {
+			continue
+		}
+		out = append(out, r)
+	}
+	return out
 }
 
 // turnShowedInterrupt reports whether a tool row of the turn already

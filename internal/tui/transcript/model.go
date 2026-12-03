@@ -60,6 +60,9 @@ type cacheKey struct {
 	blinkOff  bool  // animating block in the off phase of its blink
 	sec       int64 // animating block's elapsed seconds
 	header    Header
+	hideDur   bool
+	bgHint    string
+	extra     string // summary block: background work the row names
 }
 
 type cacheEntry struct {
@@ -341,7 +344,7 @@ func (m *Model) render(b *block) []string {
 		ls = renderItem(b.item, c)
 	case blockSummary:
 		if t := m.s.Turn(b.turnID); t != nil {
-			ls = append(renderSummary(t, m.s, c), extrasFor(t, c)...)
+			ls = append(renderSummary(t, m.s, c), summaryExtraRows(t, m.s, c)...)
 		}
 	case blockStream:
 		// fitLines built every row (one line, at most m.w cells) and the
@@ -370,6 +373,7 @@ func (m *Model) key(b *block) cacheKey {
 		w: m.w, gen: o.Theme.Gen(), detailed: o.Detailed || m.expanded[b.key], glyphs: o.Glyphs.Name,
 		clock24: o.Clock24, plain: o.PlainVerbs, motion: o.Motion,
 		showAll: o.ShowAll, links: o.Hyperlinks, noSyntax: o.NoSyntax,
+		hideDur: o.HideTurnDuration, bgHint: o.BackgroundHint,
 	}
 	switch b.kind {
 	case blockHeader:
@@ -392,6 +396,11 @@ func (m *Model) key(b *block) cacheKey {
 		k.rev = b.rev
 		if t := m.s.Turn(b.turnID); t != nil {
 			k.rev2 = t.Rev
+			// The row names the background work still running and
+			// yields to "Waiting for N background agents" (REND-13).
+			if isLastTurn(m.s, t) {
+				k.extra = stillRunning(m.s, t) + "/" + itoa(m.s.Agents().RunningBackground())
+			}
 		}
 	case blockStream:
 		k.rev = -1

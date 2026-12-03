@@ -1,0 +1,269 @@
+package transcript
+
+import (
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/sxh-io/sxh/internal/tui/state"
+)
+
+func finishedTurn(t *testing.T) (*Model, *fx) {
+	t.Helper()
+	m := New()
+	f := newFx(t).withModel(m)
+	f.at = t0.Add(-time.Minute)
+	f.startTurn("T1", "start the dev server")
+	f.assistant("T1", "Started.")
+	return m, f
+}
+
+// REND-13 (side-by-side 10.1): the summary row itself names the
+// background work still running, on one line, and a row that only repeats
+// it (a summary extra written before) is dropped.
+func TestSummaryStillRunningOnTheSummaryRow(t *testing.T) {
+	m, f := finishedTurn(t)
+	f.durable("process.started", map[string]any{"process_id": "p1", "command": "npm run dev"})
+	f.tick(10 * time.Second)
+	f.finish("T1", state.TurnCompleted, "")
+	scr := screenText(m, f.s, 100, 14, opts())
+	var row string
+	for _, l := range strings.Split(scr, "\n") {
+		if strings.Contains(l, "still running") {
+			if row != "" {
+				t.Fatalf("still running shown twice:\n%s", scr)
+			}
+			row = l
+		}
+	}
+	if !strings.HasPrefix(row, "✻ ") || !strings.Contains(row, " · done ") || !strings.HasSuffix(row, " · 1 shell still running") {
+		t.Fatalf("summary row = %q:\n%s", row, scr)
+	}
+	// A second shell and a monitor, started later.
+	f.tick(time.Second)
+	f.durable("process.started", map[string]any{"process_id": "p2", "command": "gh run watch"})
+	f.durable("process.started", map[string]any{"process_id": "p3", "command": "tail -f log"})
+	f.durable("monitor.started", map[string]any{"monitor_id": "m1", "process_id": "p3", "description": "log"})
+	if got := stillRunning(f.s, f.s.Turn("T1")); got != "1 shell still running" {
+		// Work started after the turn ended is not the turn's.
+		t.Fatalf("after the turn: %q", got)
+	}
+	// When the shell exits the suffix goes.
+	f.sync(f.durable("process.exited", map[string]any{"process_id": "p1", "exit_code": 0}))
+	if scr := screenText(m, f.s, 100, 14, opts()); strings.Contains(scr, "still running") || !strings.Contains(scr, " · done ") {
+		t.Fatalf("after the shell exited:\n%s", scr)
+	}
+}
+
+func TestSummaryStillRunningPlural(t *testing.T) {
+	m, f := finishedTurn(t)
+	f.durable("process.started", map[string]any{"process_id": "p1", "command": "a"})
+	f.durable("process.started", map[string]any{"process_id": "p2", "command": "b"})
+	f.durable("process.started", map[string]any{"process_id": "p3", "command": "c"})
+	f.durable("monitor.started", map[string]any{"monitor_id": "m1", "process_id": "p3", "description": "CI"})
+	f.tick(time.Second)
+	f.finish("T1", state.TurnCompleted, "")
+	if scr := screenText(m, f.s, 100, 14, opts()); !strings.Contains(scr, " · 2 shells, 1 monitor still running") {
+		t.Fatalf("plural suffix:\n%s", scr)
+	}
+}
+
+// REND-13: while background agents the session started still run, the
+// summary row gives way to the app's "Waiting for N background agents to
+// finish"; it returns when they finish.
+func TestSummaryYieldsToWaitingForAgents(t *testing.T) {
+	m, f := finishedTurn(t)
+	f.call("T1", "k1", "task", map[string]any{"description": "Count lines", "run_in_background": true})
+	f.durable("subagent.started", map[string]any{"child_session_id": "ch", "call_id": "k1", "turn_id": "T1", "description": "Count lines", "background": true})
+	f.tick(5 * time.Second)
+	f.finish("T1", state.TurnCompleted, "")
+	if f.s.Agents().RunningBackground() != 1 {
+		t.Fatalf("fixture: %d background agents", f.s.Agents().RunningBackground())
+	}
+	if scr := screenText(m, f.s, 100, 14, opts()); strings.Contains(scr, " · done ") {
+		t.Fatalf("summary shown while a background agent runs:\n%s", scr)
+	}
+	f.sync(f.durable("subagent.completed", map[string]any{"child_session_id": "ch", "status": "completed"}))
+	if f.s.Agents().RunningBackground() != 0 {
+		t.Fatal("the child did not finish")
+	}
+	if scr := screenText(m, f.s, 100, 14, opts()); !strings.Contains(scr, " · done ") {
+		t.Fatalf("summary missing after the agent finished:\n%s", scr)
+	}
+}
+
+// REND-19: showTurnDuration off hides the duration row; failures,
+// interruptions and still-running work still show.
+func TestHideTurnDuration(t *testing.T) {
+	o := opts()
+	o.HideTurnDuration = true
+	m, f := finishedTurn(t)
+	f.tick(3 * time.Second)
+	f.finish("T1", state.TurnCompleted, "")
+	if scr := screenText(m, f.s, 100, 14, opts()); !strings.Contains(scr, " · done ") {
+		t.Fatalf("shown by default:\n%s", scr)
+	}
+	if scr := screenText(m, f.s, 100, 14, o); strings.Contains(scr, "✻") || strings.Contains(scr, "done") {
+		t.Fatalf("hidden when off:\n%s", scr)
+	}
+
+	m, f = finishedTurn(t)
+	f.durable("process.started", map[string]any{"process_id": "p1", "command": "a"})
+	f.tick(time.Second)
+	f.finish("T1", state.TurnCompleted, "")
+	scr := screenText(m, f.s, 100, 14, o)
+	if !strings.Contains(scr, "✻ · 1 shell still running") || strings.Contains(scr, "done") {
+		t.Fatalf("still-running work without the duration:\n%s", scr)
+	}
+
+	m, f = finishedTurn(t)
+	f.finish("T1", state.TurnFailed, "boom")
+	if scr := screenText(m, f.s, 100, 14, o); !strings.Contains(scr, "Error: boom") || !strings.Contains(scr, "✻ Failed") {
+		t.Fatalf("a failure always shows:\n%s", scr)
+	}
+}
+
+// REND-17: provider failures, context overflow and other errors are
+// distinct notices; a failure never reads as success.
+func TestFailureNotices(t *testing.T) {
+	cases := []struct {
+		name, err string
+		want      []string
+		not       []string
+	}{
+		{"rate limit after retries",
+			"agent: provider openai exhausted retries: provider openai: rate_limit: 429 Too Many Requests",
+			[]string{"⎿  Rate limited by provider openai: 429 Too Many Requests", "Retries ran out · press up then enter to send the prompt again", "✻ Failed"},
+			[]string{"Error:", "agent:", "done"}},
+		{"overloaded",
+			"agent: stream: provider anthropic: overloaded: Overloaded",
+			[]string{"⎿  Provider anthropic is overloaded: Overloaded", "Press up then enter to send the prompt again"},
+			[]string{"Retries ran out"}},
+		{"network",
+			"agent: provider local exhausted retries: provider local: network: dial tcp 127.0.0.1:4000: connect: connection refused",
+			[]string{"⎿  Could not reach provider local: dial tcp 127.0.0.1:4000: connect: connection refused", "Retries ran out"}, nil},
+		{"timeout", "agent: provider p: provider p: timeout: request timed out",
+			[]string{"⎿  Provider p timed out: request timed out", "Press up then enter"}, nil},
+		{"server", "agent: provider p: provider p: server: 500 internal",
+			[]string{"⎿  Provider p failed: 500 internal"}, nil},
+		{"auth",
+			"agent: provider openai: provider openai: auth: 401 invalid api key",
+			[]string{"⎿  Authentication failed for provider openai: 401 invalid api key", "Check the provider's API key (/doctor), then send the prompt again"},
+			[]string{"press up"}},
+		{"bad request",
+			"agent: provider openai: provider openai: bad_request: 400 unknown parameter",
+			[]string{"⎿  Provider openai rejected the request: 400 unknown parameter"},
+			[]string{"send the prompt again"}},
+		{"context limit",
+			"agent: provider openai: provider openai: bad_request: 400 This model's maximum context length is 128000 tokens",
+			[]string{"⎿  Context limit reached · /compact or /clear to continue"},
+			[]string{"rejected the request", "maximum context length"}},
+		{"context limit, anthropic wording",
+			"agent: provider anthropic: provider anthropic: bad_request: prompt is too long: 210000 tokens > 200000 maximum",
+			[]string{"⎿  Context limit reached · /compact or /clear to continue"}, nil},
+		{"other", "agent: max iterations (25) reached",
+			[]string{"⎿  Error: agent: max iterations (25) reached", "✻ Failed"}, []string{"provider"}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			m, f := finishedTurn(t)
+			f.tick(4 * time.Second)
+			f.finish("T1", state.TurnFailed, tc.err)
+			scr := screenText(m, f.s, 110, 16, opts())
+			for _, w := range tc.want {
+				if !strings.Contains(scr, w) {
+					t.Errorf("missing %q:\n%s", w, scr)
+				}
+			}
+			for _, n := range append(tc.not, "Worked for") {
+				if strings.Contains(scr, n) {
+					t.Errorf("unexpected %q:\n%s", n, scr)
+				}
+			}
+		})
+	}
+	// The detailed view keeps the provider's own words under a context
+	// limit notice.
+	m, f := finishedTurn(t)
+	f.finish("T1", state.TurnFailed, "agent: provider openai: provider openai: bad_request: 400 maximum context length is 128000 tokens")
+	o := opts()
+	o.Detailed = true
+	if scr := screenText(m, f.s, 110, 20, o); !strings.Contains(scr, "Context limit reached") || !strings.Contains(scr, "maximum context length is 128000 tokens") {
+		t.Errorf("detailed context limit:\n%s", scr)
+	}
+	if f := ClassifyFailure("agent: provider x exhausted retries: provider x: rate_limit: slow"); f.Kind != FailureRateLimit || !f.Retryable() || !f.Retries || f.Provider != "x" || f.Message != "slow" {
+		t.Errorf("classified = %+v", f)
+	}
+}
+
+// REND-10 (tui/21): after about 15 s a running command shows the hint to
+// move it to the background on its own row; the text is the caller's (the
+// key comes from the keymap).
+func TestBackgroundHintAfterFifteenSeconds(t *testing.T) {
+	m := New()
+	f := newFx(t).withModel(m)
+	f.at = t0.Add(-9 * time.Second)
+	f.startTurn("T1", "wait")
+	f.call("T1", "c1", "execute_shell", map[string]any{"command": "sleep 20 && echo finished", "timeout": 30})
+	f.toolStarted("T1", "c1", "execute_shell")
+	o := opts()
+	o.BackgroundHint = "ctrl+b ctrl+b (twice) to run in background"
+	if scr := screenText(m, f.s, 80, 10, o); strings.Contains(scr, "run in background") || !strings.Contains(scr, "Running… (9s · timeout 30s)") {
+		t.Fatalf("no hint before 15 s:\n%s", scr)
+	}
+	o.Now = t0.Add(6 * time.Second) // 15 s after the start
+	scr := screenText(m, f.s, 80, 10, o)
+	if !strings.Contains(scr, "  ⎿  Running… (15s · timeout 30s)\n     (ctrl+b ctrl+b (twice) to run in background)") {
+		t.Fatalf("tui/21 hint rows:\n%s", scr)
+	}
+	// Another key, outside tmux.
+	o.BackgroundHint = "ctrl+b to run in background"
+	if scr := screenText(m, f.s, 80, 10, o); !strings.Contains(scr, "     (ctrl+b to run in background)") || strings.Contains(scr, "twice") {
+		t.Fatalf("single-key hint:\n%s", scr)
+	}
+	// No hint without one (action unbound, daemon cannot background).
+	o.BackgroundHint = ""
+	if scr := screenText(m, f.s, 80, 10, o); strings.Contains(scr, "run in background") {
+		t.Fatalf("hint without a key:\n%s", scr)
+	}
+	// The hint keeps its place above the live tail and goes when the
+	// command ends.
+	o.BackgroundHint = "ctrl+b to run in background"
+	f.toolOutput("c1", "tick 1\n")
+	if scr := screenText(m, f.s, 80, 10, o); !strings.Contains(scr, "(ctrl+b to run in background)\n     tick 1") {
+		t.Fatalf("hint above the tail:\n%s", scr)
+	}
+	f.result("T1", "c1", "finished", false)
+	f.toolEnded("T1", "c1", "execute_shell", false)
+	if scr := screenText(m, f.s, 80, 10, o); strings.Contains(scr, "run in background") {
+		t.Fatalf("hint after the command ended:\n%s", scr)
+	}
+	// Only shell commands can move to the background.
+	f.call("T1", "c2", "read_file", map[string]any{"path": "a"})
+	f.toolStarted("T1", "c2", "read_file")
+	o.Now = o.Now.Add(time.Minute)
+	if scr := screenText(m, f.s, 80, 14, o); strings.Contains(scr, "run in background") {
+		t.Fatalf("hint under a tool that is not a shell command:\n%s", scr)
+	}
+}
+
+// REND-10: the detailed view names what a running command is for and
+// where it runs (description and cwd of the call's tool.output events).
+func TestRunningCommandDescriptionAndCwd(t *testing.T) {
+	m := New()
+	f := newFx(t).withModel(m)
+	f.at = t0.Add(-3 * time.Second)
+	f.startTurn("T1", "wait")
+	f.call("T1", "c1", "execute_shell", map[string]any{"command": "make test", "description": "Run the tests"})
+	f.toolStarted("T1", "c1", "execute_shell")
+	f.sync(f.live("tool.output", map[string]any{"call_id": "c1", "stream": "stdout", "chunk": "", "started": true,
+		"timeout_ms": 120000, "cwd": "/home/dev/src/calc", "description": "Run the tests"}))
+	o := opts()
+	if scr := screenText(m, f.s, 80, 10, o); strings.Contains(scr, "Run the tests") {
+		t.Fatalf("collapsed view stays as Claude Code's:\n%s", scr)
+	}
+	o.Detailed = true
+	if scr := screenText(m, f.s, 80, 10, o); !strings.Contains(scr, "  ⎿  Running… (3s)\n     Run the tests · in /home/dev/src/calc") {
+		t.Fatalf("detailed running row:\n%s", scr)
+	}
+}

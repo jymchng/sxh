@@ -343,6 +343,25 @@ func toolRows(v toolView, c RenderCtx) []sline {
 			}
 		}
 		rows := []sline{{span{text: "Running" + g.Ellipsis + paren, sp: sub}}}
+		// REND-10 (tui/21): after about 15 s, the hint to move the
+		// command to the background, on its own row.
+		if c.O.BackgroundHint != "" && v.name == "execute_shell" && v.ticks() && c.O.Now.Sub(v.ts.StartedAt) >= BackgroundHintAfter {
+			rows = append(rows, wrapSpans([]span{{text: "(" + c.O.BackgroundHint + ")", sp: sub}}, c.W-ResultIndent, c.W-ResultIndent)...)
+		}
+		// The detailed view names what the command is for and where it
+		// runs (the call's description and cwd, from tool.output).
+		if c.O.Detailed && v.ts != nil {
+			var about []string
+			if d := strings.TrimSpace(term.Sanitize(v.ts.Description, term.Inline)); d != "" {
+				about = append(about, d)
+			}
+			if d := strings.TrimSpace(term.Sanitize(v.ts.Cwd, term.Inline)); d != "" {
+				about = append(about, "in "+d)
+			}
+			if len(about) > 0 {
+				rows = append(rows, wrapSpans([]span{{text: strings.Join(about, " "+g.Sep+" "), sp: sub}}, c.W-ResultIndent, c.W-ResultIndent)...)
+			}
+		}
 		if len(lines) == 0 {
 			return resultBlock(rows, c)
 		}
