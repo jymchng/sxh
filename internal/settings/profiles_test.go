@@ -273,3 +273,62 @@ func TestProfileSaveDeleteAndReload(t *testing.T) {
 		t.Fatalf("project save: %q %v", p, err)
 	}
 }
+
+// --setting-sources (CFG-15): the canonical form, and which files load.
+func TestSettingSources(t *testing.T) {
+	for in, want := range map[string]string{
+		"": "", "user,project,local": "", " local , project,user": "", "none": "none",
+		"user": "user", "local,user": "user,local", "project,project": "project",
+	} {
+		if got, err := ParseSources(in); err != nil || got != want {
+			t.Errorf("ParseSources(%q) = %q, %v; want %q", in, got, err, want)
+		}
+	}
+	for _, bad := range []string{"policy", "user,", "user,flag", "None"} {
+		if _, err := ParseSources(bad); !errors.Is(err, ErrInvalid) {
+			t.Errorf("ParseSources(%q): %v", bad, err)
+		}
+	}
+
+	f := newFixture(t)
+	write(t, f.user, `{"model": "user", "permissions": {"deny": ["Bash(rm:*)"]}}`)
+	write(t, ProjectPath(f.ws), `{"model": "project", "outputStyle": "project"}`)
+	write(t, LocalPath(f.ws), `{"model": "local"}`)
+	write(t, f.userProfile("work"), `{"effortLevel": "high"}`)
+	write(t, f.managed, `{"cleanupPeriodDays": 9}`)
+	inline := `{"includeCoAuthoredBy": false}`
+
+	snap := f.store.SnapshotFor(Request{Workspace: f.ws, Trusted: true, Profile: "work", Inline: inline, Sources: "user"})
+	if v, scope := snap.String(KeyModel); v != "user" || scope != ScopeUser {
+		t.Errorf("model = %q from %q, want the user file only", v, scope)
+	}
+	if v, _ := snap.String(KeyOutputStyle); v != "" {
+		t.Errorf("outputStyle = %q from the excluded project file", v)
+	}
+	if snap.Sources != "user" {
+		t.Errorf("snapshot sources = %q", snap.Sources)
+	}
+	// The managed policy, the flag scope and the profile always load.
+	for _, k := range []string{KeyEffort, "cleanupPeriodDays", "includeCoAuthoredBy"} {
+		if !snap.Entry(k).Set {
+			t.Errorf("%s not set: the managed, flag and profile layers always load", k)
+		}
+	}
+	for _, fi := range snap.Files {
+		excluded := fi.Scope == ScopeProject || fi.Scope == ScopeLocal
+		if excluded != (fi.Skipped == SkippedBySources) || (excluded && fi.Loaded) {
+			t.Errorf("%s: loaded %v skipped %q", fi.Scope, fi.Loaded, fi.Skipped)
+		}
+	}
+	none := f.store.SnapshotFor(Request{Workspace: f.ws, Trusted: true, Sources: SourcesNone})
+	if v, _ := none.String(KeyModel); v != "" {
+		t.Errorf("--setting-sources none: model %q", v)
+	}
+	if len(none.Rules) != 0 {
+		t.Errorf("--setting-sources none: rules %v", none.Rules)
+	}
+	all := f.store.SnapshotFor(Request{Workspace: f.ws, Trusted: true})
+	if v, scope := all.String(KeyModel); v != "local" || scope != ScopeLocal {
+		t.Errorf("all sources: model = %q from %q", v, scope)
+	}
+}

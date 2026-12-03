@@ -826,3 +826,144 @@ permission classifier ("Destructive or Unwanted Actions"). Per the study rules t
 eight completed rows remain in the isolated hub and can be removed by the owner. The hub and the `sxh-ux`
 tmux server were left running; no supervisor was started or stopped; the owner's configuration and sessions
 were never touched.
+
+## 7. Instruction-file load order in Claude Code 2.1.335 (from the binary)
+
+Source: the strings of the Claude Code 2.1.335 binary (a Bun bundle,
+`// Version: 2.1.335`), read on 2026-12-03 for the owner decision "MEM-01:
+match Claude Code exactly". Minified names are quoted as they appear; the
+names in parentheses are ours. Everything below is read from code, not
+observed in a running session.
+
+### 7.1 The eager load (session start), function `wis` (loadMemoryFiles)
+
+The passes, in this order (`z` is the result list; `Mo(path,type)` loads one
+file with `Kge`, which appends the file and then its imports):
+
+1. **Managed.** `z.push(...await Mo(Ve,"Managed"))` with
+   `Ve=NAe("Managed")` = `Ze(YS(),"CLAUDE.md")`, and
+   `YS()` = `/etc/claude-code` on Linux (`/Library/Application
+   Support/ClaudeCode` on macOS, `C:\Program Files\ClaudeCode` on Windows).
+   Then the remote managed text (`Tfs()`, `path:"<policyHelper>"`), then
+   `policySettings.claudeMd` (`path:"<managed-settings>"`), then the managed
+   rules `P8e({rulesDir:Ye,type:"Managed",…,conditionalRule:!1})` with
+   `a2t()` = `Ze(YS(),".claude","rules")`.
+2. **User.** `Kge(ns,"User",Z,!0,…)` with `NAe("User")` =
+   `Ze(ot(),"CLAUDE.md")` (`~/.claude/CLAUDE.md`), then
+   `P8e({rulesDir:js,type:"User",…,includeExternal:!0,conditionalRule:!1})`
+   with `ldn()` = `Ze(ot(),"rules")` (`~/.claude/rules`).
+3. **Project and local, one directory at a time, from the top down.**
+   The directory list is built walking up and prepending:
+
+   ```js
+   for(let ns=it;ns!==void 0&&ns!==$ss(ns).root;ns=UI(ns))if(!z5(ns))nn.unshift(ns);
+   ```
+
+   `it` is the original working directory, `UI` is `dirname`, and the loop
+   stops *at* the filesystem root, so `/` itself is never read; `z5` skips
+   autofs map roots. The walk does **not** stop at the repository root. For
+   every directory:
+
+   ```js
+   {dir:ns, projectFiles:[PS(ns,"CLAUDE.md"),PS(ns,".claude","CLAUDE.md"),...jSa(ns)],
+    rulesDir:PS(ns,".claude","rules"), localFile:PS(ns,"CLAUDE.local.md")}
+   …
+   for(let Is of ui)z.push(...await Mo(Is,"Project",vr));
+   if(bs!==void 0&&!kn.has(bs))z.push(...await P8e({rulesDir:bs,type:"Project",…,conditionalRule:!1,…}));
+   if(Kr!==void 0)z.push(...await Mo(Kr,"Local",vr))
+   ```
+
+   So, per directory: `CLAUDE.md`, `.claude/CLAUDE.md`, the extra names of
+   `jSa` (`qEt=[]` in this build: **no `AGENTS.md`**), then the unconditional
+   rules of `.claude/rules`, then `CLAUDE.local.md`. A parent directory's
+   rules and local file come before the child directory's `CLAUDE.md`.
+   Nested worktree: `ui=Je&&!js` with `js=X7t(ns,Ut)` skips the project files
+   and rules (not `CLAUDE.local.md`) of a directory inside the main
+   repository but outside the worktree (`kTn`: worktree root inside the main
+   repository root).
+4. **Additional directories** (`--add-dir`), only with
+   `CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD`: `CLAUDE.md`,
+   `.claude/CLAUDE.md`, `.claude/rules`, `CLAUDE.local.md` of each.
+5. **Auto memory** last: `type:"AutoMem"` (`MEMORY.md`).
+
+### 7.2 Imports (`@path`)
+
+* Parsing (`cis`): markdown tokens; `code` and `codespan` are skipped, HTML
+  comments are scanned; the pattern is `/(?:^|\s)@((?:[^\s\\]|\\ )+)/g`; a
+  `#fragment` is cut; `\ ` is a space. `pis` keeps tokens starting with
+  `./`, `~/`, `/` (not `/` alone) or `[a-zA-Z0-9._-]`, not `@`, and resolves
+  them against the importing file's directory (`Ft(r,UI(n))`). A file with
+  an extension outside a text list is skipped (`Skipping non-text file in
+  @include`).
+* Placement (`Kge`): `it.push(Je)` then, for each import in order,
+  `it.push(...await Kge(St,n,r,g,h+1,e,…))`: the file, then its imports,
+  depth first. An import has the importer's type (`n`).
+* Depth: `var jjs=5` and `Wjn`: `if(r.has(y)||g>=jjs)return;` with `g` the
+  depth (0 for a discovered file). Files at depth 1 to 4 load; **imports nest
+  at most 4 levels**.
+* Duplicates and cycles: `r` (processedPaths) holds every path loaded in the
+  pass (`r.add(ye)`, keyed by `Oh(path)`, and the symlink target too). A path
+  seen before is skipped silently: the **first occurrence wins**, and a cycle
+  ends without a message.
+* Bounds: `if((h>0||z!==void 0)&&!de&&!te(Te,y))return[]` — an import
+  (depth > 0) of a non-user file must be inside the working directory
+  (`Ste`) unless external imports were approved
+  (`hasClaudeMdExternalIncludesApproved`); user files may import from
+  anywhere (`includeExternal:!0`). A discovered file (depth 0) has no bounds
+  check.
+
+### 7.3 Rules folders (`P8e`)
+
+* `sn=await we.readdir(Ve)` with the plain `readdir` of the filesystem
+  wrapper (`async readdir(e){return qt(e,{withFileTypes:!0})}`). Bun does not
+  sort `readdir` (checked with Bun 1.4.5: the order is the directory's own,
+  as `ls -U` prints it; Node would sort). Entries are handled **in directory
+  order**: a subdirectory is walked at its place in the listing
+  (depth first), a file loads if `un.name.endsWith(".md")` (case-sensitive).
+* `dn.push(...lo.filter((jn)=>h?jn.globs:!jn.globs))`: the eager pass keeps
+  files without `paths:` (`conditionalRule:!1`); `paths:` files load on
+  demand (`conditionalRule:!0`).
+* Globs (`Bjs`): the `paths` values, `/**` suffix removed, empty ones
+  dropped; when every glob is `**` the rule is unconditional. They are
+  matched with gitignore semantics (`iai(te.globs,…).ignores(Z)`) against the
+  touched file's path relative to the directory holding `.claude/` (project
+  rules: `UI(UI(n))`) or to the working directory (managed and user rules:
+  `ke()`); a path outside that directory never matches.
+
+### 7.4 On-demand load when a tool touches a file (`$Vs`, `h5t`)
+
+`h5t` splits the directories: `nestedDirs` are those strictly below the
+working directory down to the file's directory (built upwards, then
+`y.reverse()`: shallow first); `cwdLevelDirs` are the working directory and
+its ancestors, top down (root excluded, nested-worktree main-repository
+directories excluded). `$Vs` yields, in order:
+
+1. `nWn`: managed rules with `paths:` matching the file, then user rules with
+   `paths:` matching it;
+2. for each nested directory (`Gjs`): `CLAUDE.md`, `.claude/CLAUDE.md`,
+   `CLAUDE.local.md`, then the unconditional rules of its `.claude/rules`,
+   then that folder's `paths:` rules matching the file (note: in a nested
+   directory the local file comes **before** the rules);
+3. for each working-directory-level directory (`pWn`): the `paths:` rules of
+   its `.claude/rules` matching the file.
+
+Files already loaded are skipped (the same processedPaths set). The
+`InstructionsLoaded` hook reports the reason: `session_start`,
+`nested_traversal`, `path_glob_match` or `include` (`St=z.globs?
+"path_glob_match":z.parent?"include":"nested_traversal"`).
+
+### 7.5 What sxh does with it (MEM-01, owner decision 2026-12-03)
+
+sxh follows 7.1–7.4 pass by pass and file by file. Its own files take the
+slots Claude Code leaves for extra names: after `.claude/CLAUDE.md` come
+`AGENTS.md`, `.sxh/instructions.md` and `.sxh/AGENTS.md` (the `jSa` slot;
+plan D11 keeps `AGENTS.md`); `.sxh/rules` follows `.claude/rules`;
+`.sxh/instructions.local.md` follows `CLAUDE.local.md`. The managed file is
+`/etc/sxh/instructions.md` (config `instructions.managed_file`) with its
+rules in `/etc/sxh/rules`; the user files are `~/.config/sxh/{instructions.md,
+AGENTS.md,rules}` and, with `instructions.read_claude_user`,
+`~/.claude/{CLAUDE.md,rules}`. Remaining differences: sxh has no remote or
+policy-settings managed text, no approval for external imports (an import
+outside the repository and the session's roots is refused with
+`external_import_untrusted`), and reports cycles and depth overflows as
+diagnostics instead of dropping them silently.

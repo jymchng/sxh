@@ -27,6 +27,7 @@ is `-32602`.
   "workspace_path": "/work/proj",
   "trusted": true,
   "profile": "",
+  "sources": ["user", "project", "local"],
   "precedence": ["managed", "flag", "profile", "local", "project", "user", "system"],
   "scopes": [
     {"scope": "managed", "path": "/etc/sxh/managed-settings.json", "exists": false, "loaded": true, "writable": false, "errors": 0},
@@ -72,6 +73,12 @@ is `-32602`.
   `profile_scope: user|project`, `path`). Values and rules that come from
   them carry `scope: "flag"` or `"profile"`. With `workspace_path` only
   the files are merged.
+- `sources` lists which of the user, project and local files load for
+  the session: all three unless the session limits them with
+  `session.configure {setting_sources}` ([profiles.md](profiles.md),
+  `--setting-sources`). A file left out has `loaded: false` and
+  `skipped: "excluded by setting sources"` (when it exists); the
+  managed, flag, profile and system layers always load.
 - `scopes` lists the scope files, highest precedence first. `loaded` is
   false for the project and local files of an untrusted workspace
   (`skipped: "untrusted workspace"` when the file exists). `writable`
@@ -207,9 +214,6 @@ middle of a call.
 
 ## Not implemented
 
-- Launcher flags `--profile`, `--settings` and `--setting-sources`, and
-  `sxh profile …` (phase B of CFG-1); the daemon side is in
-  [profiles.md](profiles.md).
 - `sxh config get|set|list|add|remove` and the TUI `/config` and
   `/permissions` panels on top of these methods (phase B of CFG-1).
 - Keys reported with `status: "stored"` have no effect in the daemon yet

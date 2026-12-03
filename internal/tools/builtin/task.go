@@ -19,6 +19,9 @@ type TaskRequest struct {
 	SubagentType string
 	Model        string
 	Background   bool
+	// Effort overrides the reasoning effort the child inherits ("" keeps
+	// the parent's).
+	Effort string
 }
 
 // TaskRunner runs a task call for the calling session (the session, turn

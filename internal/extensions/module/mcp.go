@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/sxh-io/sxh/internal/domain/event"
-	"github.com/sxh-io/sxh/internal/extensions"
 	"github.com/sxh-io/sxh/internal/mcp"
 	"github.com/sxh-io/sxh/internal/tools"
 	"github.com/sxh-io/sxh/internal/tools/builtin"
@@ -175,7 +174,7 @@ func (m *Module) toolProvider(ws *workspace.Workspace, info builtin.SessionInfo)
 		return nil, nil
 	}
 	var out []tools.Tool
-	if len(snap.skills) > 0 {
+	if len(snap.skills) > 0 || len(pluginCommandSkills(snap)) > 0 {
 		out = append(out, builtin.NewSkillTool(&skillLoader{m: m, sessionID: info.SessionID, snap: snap}))
 	}
 	m.connectAll(ctx, snap)
@@ -264,38 +263,17 @@ type skillLoader struct {
 	snap      *snapshot
 }
 
-func (l *skillLoader) Load(ctx context.Context, name, arguments string) (builtin.LoadedSkill, bool) {
-	if l.snap == nil {
-		return builtin.LoadedSkill{}, false
-	}
-	sk, ok := l.snap.skill(name)
-	if !ok || sk.DisableModelInvocation {
-		return builtin.LoadedSkill{}, false
-	}
-	if l.sessionID != "" {
-		l.m.armPluginMonitors(ctx, l.sessionID, l.snap, sk.Name) // BG-20: on-skill-invoke
-	}
-	return builtin.LoadedSkill{Name: sk.Name, Prompt: extensions.SkillPrompt(sk, arguments), Dir: sk.Dir, Path: sk.Path}, true
-}
-
-func (l *skillLoader) Names() []string {
-	if l.snap == nil {
-		return nil
-	}
-	var out []string
-	for _, s := range l.snap.skills {
-		if !s.DisableModelInvocation {
-			out = append(out, s.Name)
-		}
-	}
-	return out
-}
-
 func (l *skillLoader) Loaded(ctx context.Context, sk builtin.LoadedSkill) {
 	if l.sessionID == "" {
 		return
 	}
 	payload := map[string]any{"name": sk.Name, "path": sk.Path}
+	if sk.Result != nil {
+		payload["context"] = "fork"
+		if id, _ := sk.Result.Data["child_session_id"].(string); id != "" {
+			payload["child_session_id"] = id
+		}
+	}
 	if cc, ok := tools.CallFrom(ctx); ok {
 		payload["turn_id"], payload["call_id"] = cc.TurnID, cc.CallID
 	}

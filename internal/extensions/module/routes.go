@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"path/filepath"
+	"strings"
 
 	"github.com/sxh-io/sxh/internal/domain/attachment"
 	"github.com/sxh-io/sxh/internal/protocol/jsonrpc"
@@ -14,7 +15,22 @@ import (
 // Capability strings advertised in runtime.capabilities.features.
 var Features = []string{
 	"custom_commands", "skills", "hooks", "mcp", "mcp_prompts",
-	"mcp_resources", "plugins", "extensions_reload", "plugin_monitors",
+	"mcp_resources", "plugins", "extensions_reload",
+	// plugin_policy: managed plugin allow-list (plugin.list policy).
+	// hook_progress: the hook.progress event. skill_shell: commands.render
+	// run_shell. skill_fork: context: fork skills and skills.run.
+	// skill_paths, skill_effort: the frontmatter fields.
+	"plugin_policy", "hook_progress", "skill_shell", "skill_fork", "skill_paths", "skill_effort",
+	// mcp_oauth: mcp.authenticate/complete_auth/clear_auth and the auth
+	// fields of mcp.list. mcp_sse: the legacy SSE transport. mcp_local:
+	// local-scope servers (mcp-local.json in the user directory).
+	"mcp_oauth", "mcp_sse", "mcp_local",
+	// stop_hook_continue: a blocking Stop hook continues the session
+	// (hook.stop_overridden past the cap). permission_request_hook:
+	// PermissionRequest hooks answer permission prompts.
+	"stop_hook_continue", "permission_request_hook",
+	// plugin_monitors: monitors/monitors.json (BG-20).
+	"plugin_monitors",
 }
 
 func init() {
@@ -77,12 +93,28 @@ func routes(s *server.Server) []server.RouteSpec {
 			}
 			return m.CommandsList(ctx, p.SessionID)
 		})},
-		{Method: methods.CommandsRender, Role: ctl, Session: server.SessionParam, Handler: handler(s, func(ctx context.Context, m *Module, p struct {
+		// Concurrent: a render with run_shell may wait for an approval, which
+		// the same connection must be able to decide.
+		{Method: methods.CommandsRender, Role: ctl, Session: server.SessionParam, Concurrent: true, Handler: handler(s, func(ctx context.Context, m *Module, p struct {
+			SessionID string `json:"session_id"`
+			Name      string `json:"name"`
+			Arguments string `json:"arguments"`
+			// RunShell runs the template's shell expansions (as
+			// execute_shell calls of the session, under its permission
+			// rules) instead of leaving them as text.
+			RunShell bool `json:"run_shell"`
+		}) (any, error) {
+			return m.CommandsRender(ctx, p.SessionID, p.Name, p.Arguments, p.RunShell)
+		})},
+		{Method: methods.SkillsRun, Role: ctl, Session: server.SessionParam, Concurrent: true, Handler: handler(s, func(ctx context.Context, m *Module, p struct {
 			SessionID string `json:"session_id"`
 			Name      string `json:"name"`
 			Arguments string `json:"arguments"`
 		}) (any, error) {
-			return m.CommandsRender(ctx, p.SessionID, p.Name, p.Arguments)
+			if strings.TrimSpace(p.Name) == "" {
+				return nil, invalid("name is required")
+			}
+			return m.SkillsRun(ctx, p.SessionID, p.Name, p.Arguments)
 		})},
 		{Method: methods.SkillsList, Handler: handler(s, func(ctx context.Context, m *Module, p sessionP) (any, error) {
 			if err := requireSession(p.SessionID); err != nil {
@@ -128,6 +160,25 @@ func routes(s *server.Server) []server.RouteSpec {
 			Name      string `json:"name"`
 		}) (any, error) {
 			return m.MCPRestart(ctx, p.SessionID, p.Name)
+		})},
+		{Method: methods.MCPAuthenticate, Role: apr, Session: server.SessionParam, Handler: handler(s, func(ctx context.Context, m *Module, p struct {
+			SessionID string `json:"session_id"`
+			Name      string `json:"name"`
+		}) (any, error) {
+			return m.MCPAuthenticate(ctx, p.SessionID, p.Name)
+		})},
+		{Method: methods.MCPCompleteAuth, Role: apr, Session: server.SessionParam, Handler: handler(s, func(ctx context.Context, m *Module, p struct {
+			SessionID   string `json:"session_id"`
+			Name        string `json:"name"`
+			CallbackURL string `json:"callback_url"`
+		}) (any, error) {
+			return m.MCPCompleteAuth(ctx, p.SessionID, p.Name, p.CallbackURL)
+		})},
+		{Method: methods.MCPClearAuth, Role: apr, Session: server.SessionParam, Handler: handler(s, func(ctx context.Context, m *Module, p struct {
+			SessionID string `json:"session_id"`
+			Name      string `json:"name"`
+		}) (any, error) {
+			return m.MCPClearAuth(ctx, p.SessionID, p.Name)
 		})},
 		{Method: methods.MCPApprove, Role: apr, Session: server.SessionParam, Handler: handler(s, func(ctx context.Context, m *Module, p struct {
 			SessionID string `json:"session_id"`

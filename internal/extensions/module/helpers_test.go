@@ -68,6 +68,8 @@ type envOpts struct {
 	trusted       bool
 	noTrustModule bool
 	configure     func(c *config.Config)
+	// policyFile is the managed plugin policy file ("" = none).
+	policyFile string
 	// files are written before the daemon starts: path relative to the
 	// workspace, or "~/" + path relative to the user directory.
 	files map[string]string
@@ -91,7 +93,9 @@ func newEnv(t *testing.T, o envOpts) *env {
 	e.d = daemontest.Start(t, daemontest.Options{
 		NoRegisteredModules: true,
 		Modules: func() []application.Module {
-			mods := []application.Module{extmodule.New()}
+			ext := extmodule.New()
+			ext.PolicyFile = o.policyFile
+			mods := []application.Module{ext}
 			if !o.noTrustModule {
 				mods = append(mods, e.trust)
 			}

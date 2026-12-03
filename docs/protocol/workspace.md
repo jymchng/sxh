@@ -373,56 +373,78 @@ of the conversation history, so an edit applies to the next model call and
 compaction cannot lose them. They are context only: they cannot grant a
 permission.
 
-Sources, in prompt order:
+Sources, in prompt order. The order is Claude Code 2.1.335's, pass by pass
+([claude-code-memory.md §7](../cc-parity/research/claude-code-memory.md));
+sxh's own files take the slots Claude Code keeps for extra names:
 
 1. The managed file `/etc/sxh/instructions.md` (config
    `instructions.managed_file`), written by the administrator of the
-   machine. It cannot be excluded.
+   machine, then the rules in `rules/` next to it (`/etc/sxh/rules`) that
+   have no `paths:` frontmatter. They cannot be excluded.
 2. User files in `$XDG_CONFIG_HOME/sxh` (default `~/.config/sxh`):
-   `instructions.md`, `AGENTS.md`, then the rules `rules/**/*.md` that have
-   no `paths:` frontmatter. When the daemon config sets
-   `instructions.read_claude_user`: `~/.claude/CLAUDE.md` and
-   `~/.claude/rules/**/*.md`.
-3. For every directory from the repository root (the nearest ancestor with
-   a `.git` entry) down to the workspace root, in this order:
-   1. `AGENTS.md`, `CLAUDE.md`, `.claude/CLAUDE.md`, `.sxh/instructions.md`,
-      `.sxh/AGENTS.md`;
-   2. the rules `.sxh/rules/**/*.md`, then `.claude/rules/**/*.md`, that
-      have no `paths:` frontmatter (rule folders are read recursively, in
-      path order);
+   `instructions.md`, `AGENTS.md`, then the rules in `rules/` that have no
+   `paths:` frontmatter. When the daemon config sets
+   `instructions.read_claude_user`: `~/.claude/CLAUDE.md`, then the rules in
+   `~/.claude/rules/`.
+3. For every directory from the top of the filesystem (`/` itself
+   excluded) down to the workspace root, in this order:
+   1. `CLAUDE.md`, `.claude/CLAUDE.md`, then `AGENTS.md`,
+      `.sxh/instructions.md`, `.sxh/AGENTS.md`;
+   2. the rules in `.claude/rules/`, then in `.sxh/rules/`, that have no
+      `paths:` frontmatter;
    3. the local files `CLAUDE.local.md` and `.sxh/instructions.local.md`.
 
-   The walk stops at the repository root; outside a repository only the
-   workspace root is read. All files that exist are loaded.
+   The walk does not stop at the repository root (a `CLAUDE.md` in a parent
+   of the repository is read, as Claude Code does). When the workspace is a
+   git worktree nested inside its main repository (for example
+   `<repo>/.claude/worktrees/<name>`), the main repository's directories
+   above the worktree contribute their local files only, not their project
+   files and rules. All files that exist are loaded.
 4. On-demand files activated for the session, in activation order (see
    below).
 
-Each file is followed by the files it imports. The memory index follows the
-instruction files (see [memory.md](memory.md)). `instructions.list` returns
-the files in exactly this order.
+A rules folder is read in the directory's own order (Claude Code does not
+sort it); a subfolder is read at its place in the listing. A rule file is a
+file whose name ends in `.md` (case-sensitive); symbolic links are
+followed. Each file is followed by the files it imports. A file already
+loaded is not loaded again: the first place wins. The memory index follows
+the instruction files (see [memory.md](memory.md)). `instructions.list`
+returns the files in exactly this order.
 
 **Imports.** `@path` in a file imports another file. The token must start a
 line or follow whitespace; it is ignored inside code spans and fenced code
 blocks; `\ ` is a literal space. A relative path resolves against the
-importing file. Imports nest up to 5 levels. A file is loaded once; a cycle
-is reported. In a project file an import must resolve, after symbolic links,
-inside the repository or one of the session's roots: anything else,
-including `~/…`, is not loaded and reported as `external_import_untrusted`.
-The user's own files may import any readable file. The same rule applies to
-an instruction file that is itself a symbolic link.
+importing file. Imports nest up to 4 levels below the file that was found
+(Claude Code: files at depth 1 to 4); a deeper one is reported as
+`depth_exceeded`. A file is loaded once; a cycle is reported. In a project
+file an import must resolve, after symbolic links, inside the repository or
+one of the session's roots: anything else, including `~/…`, is not loaded
+and reported as `external_import_untrusted` (Claude Code asks to approve
+external imports; sxh has no such approval). The user's own files may import
+any readable file. An instruction file that is itself a symbolic link
+leading outside those roots is refused the same way.
 
-**On-demand files** load when a tool call of the session touches a matching
-path (`read_file`, `write_file`, `edit_file`, `list_directory`):
+**On-demand files** load when a tool call of the session touches a path
+(`read_file`, `write_file`, `edit_file`, `list_directory`). One touch
+activates, in this order:
 
-- a rule (`.sxh/rules/**/*.md`, `.claude/rules/**/*.md` or a user rule)
-  with a `paths:` frontmatter (a glob, a comma separated list or a YAML
-  list; `**` and `{a,b}` are supported; a pattern without `/` matches the
-  base name at any depth), matched against the path relative to the
-  directory that holds `.sxh` or `.claude` (relative to the workspace root
-  for a user rule);
-- an `AGENTS.md`, `CLAUDE.md`, `CLAUDE.local.md`, `.claude/CLAUDE.md`,
-  `.sxh/instructions.md`, `.sxh/instructions.local.md` or `.sxh/AGENTS.md`
-  in a subdirectory of the workspace root that contains the touched file.
+1. managed rules, then user rules, with a `paths:` frontmatter matching the
+   path relative to the workspace root;
+2. for each directory between the workspace root (excluded) and the touched
+   file, shallowest first: its `CLAUDE.md`, `.claude/CLAUDE.md`,
+   `AGENTS.md`, `.sxh/instructions.md`, `.sxh/AGENTS.md`, `CLAUDE.local.md`
+   and `.sxh/instructions.local.md`; then the rules of its `.claude/rules/`
+   and `.sxh/rules/` without `paths:`; then those whose `paths:` match the
+   path relative to that directory;
+3. for each directory of the walk in point 3 above, top down: the rules of
+   its rule folders whose `paths:` match the path relative to that
+   directory.
+
+`paths:` is a glob, a comma separated list or a YAML list; `**` and `{a,b}`
+are supported; a trailing `/**` is dropped; a pattern without `/` matches
+the base name at any depth; a pattern that matches a parent directory of
+the path matches the path (gitignore semantics). A rule whose patterns are
+all `**` has no condition and loads at start.
 
 An activation is durable for the session (it survives compaction and daemon
 restart) and is announced with `instructions.loaded`.
@@ -541,20 +563,35 @@ clients stop showing finished tasks.
 
 ## Output styles
 
-An output style is a named system-prompt section that changes how the
-assistant communicates. Built-ins: `default` (adds nothing), `explanatory`,
-`learning`. Custom styles are markdown files with a frontmatter (`name`,
-`description`) and the prompt as body, in
+An output style is a named system-prompt section (`# Output Style: <name>`)
+that changes how the assistant communicates. Built-ins, as in Claude Code:
+`default` (adds nothing), `Proactive`, `Concise`, `Explanatory`,
+`Learning`. Custom styles are markdown files with a frontmatter (`name`,
+`description`, `keep-coding-instructions`) and the prompt as body, in
 `<workspace root>/.sxh/output-styles/*.md` (source `project`) and
 `$XDG_CONFIG_HOME/sxh/output-styles/*.md` (source `user`). Without a `name`
 the file name is the name. Names compare case-insensitively with spaces as
 dashes. A project style wins over a user style, and both over a built-in of
 the same name; `default` cannot be replaced. A prompt is limited to 32 KiB.
 
+The output-style files of an **enabled plugin** (its `output-styles/`
+directory or the manifest's `outputStyles` paths) are styles named
+`<plugin>:<name>` with source `plugin`. They are namespaced, so they never
+shadow another style, and they disappear when the plugin is disabled or
+its content changes.
+
+`keep-coding-instructions` (`true`/`false`, default `false` for custom and
+plugin styles; every built-in keeps them) decides the opening line of the
+system prompt while the style is active. With `true` the prompt keeps
+`You are sxh, an autonomous coding agent.`; with `false` that line becomes
+`You are sxh, an interactive agent that helps users according to your
+"Output Style", which describes how you should respond to user queries.`
+Any other value makes the file a reported problem.
+
 The style of a session is the session configuration key `output_style`:
 
 ```json
-{"method": "session.configure", "params": {"session_id": "ses_…", "output_style": "explanatory"}}
+{"method": "session.configure", "params": {"session_id": "ses_…", "output_style": "Explanatory"}}
 ```
 
 An unknown name is rejected with `-32602`. An empty value or `default`
@@ -570,11 +607,15 @@ Role: observer. Params: `{session_id}`.
 ```json
 {
   "styles": [
-    {"name": "default", "description": "…", "source": "builtin"},
-    {"name": "explanatory", "description": "…", "source": "builtin"},
-    {"name": "learning", "description": "…", "source": "builtin"},
-    {"name": "Terse", "description": "Short answers", "source": "user",
-     "path": "/home/u/.config/sxh/output-styles/terse.md"}
+    {"name": "default", "description": "…", "source": "builtin", "keep_coding_instructions": true},
+    {"name": "Proactive", "description": "…", "source": "builtin", "keep_coding_instructions": true},
+    {"name": "Concise", "description": "…", "source": "builtin", "keep_coding_instructions": true},
+    {"name": "Explanatory", "description": "…", "source": "builtin", "keep_coding_instructions": true},
+    {"name": "Learning", "description": "…", "source": "builtin", "keep_coding_instructions": true},
+    {"name": "Terse", "description": "Short answers", "source": "user", "keep_coding_instructions": false,
+     "path": "/home/u/.config/sxh/output-styles/terse.md"},
+    {"name": "poet:Haiku", "description": "…", "source": "plugin", "plugin": "poet",
+     "keep_coding_instructions": false, "path": "/home/u/.config/sxh/plugins/poet/output-styles/haiku.md"}
   ],
   "current": "default",
   "problems": [{"path": "/home/u/project/.sxh/output-styles/bad.md", "message": "…"}]

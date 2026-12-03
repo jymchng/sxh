@@ -2,10 +2,16 @@ package application
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"sort"
 	"sync"
 
+	"github.com/sxh-io/sxh/internal/agents"
+	"github.com/sxh-io/sxh/internal/domain/session"
+	"github.com/sxh-io/sxh/internal/outputstyles"
 	"github.com/sxh-io/sxh/internal/runtime/agent"
+	"github.com/sxh-io/sxh/internal/tools"
 	"github.com/sxh-io/sxh/internal/tools/builtin"
 )
 
@@ -21,11 +27,143 @@ type extensions struct {
 	effortSet     map[string]bool
 	createChecks  []SessionCreateCheck
 	turnStart     []TurnStartHook
+	midTurn       []TurnStartHook // mid-turn prompt hooks (midturn.go)
 	hooks         *agent.Hooks
 	attResolvers  []AttachmentResolver
 	shellRunner   builtin.ShellRunner
 	shellEnv      []ShellEnvProvider    // shell.go
 	runners       map[string]TurnRunner // turn kind -> runner (turnkinds.go)
+	styleProvs    []OutputStyleProvider
+	agentProvs    []AgentProvider
+	configObs     []ConfigChangeObserver
+}
+
+// ConfigChange describes a settings change that applies to one session
+// (the content of settings.changed). Scopes and Files are parallel.
+type ConfigChange struct {
+	SessionID string
+	Workspace string
+	Scopes    []string
+	Files     []string
+	// Reason is "file", "update" or "trust".
+	Reason string
+}
+
+// ConfigChangeObserver is told of settings changes (ConfigChange hooks,
+// EXT-01). It is called on its own goroutine.
+type ConfigChangeObserver func(ctx context.Context, c ConfigChange)
+
+// RegisterConfigChangeObserver adds a settings-change observer.
+func (s *Services) RegisterConfigChangeObserver(o ConfigChangeObserver) {
+	if o == nil {
+		return
+	}
+	s.ext.mu.Lock()
+	defer s.ext.mu.Unlock()
+	s.ext.configObs = append(s.ext.configObs, o)
+}
+
+// notifyConfigChange hands a settings change to the observers, off the
+// caller's goroutine (a hook may run for a while).
+func (s *Services) notifyConfigChange(c ConfigChange) {
+	s.ext.mu.RLock()
+	obs := append([]ConfigChangeObserver(nil), s.ext.configObs...)
+	s.ext.mu.RUnlock()
+	if len(obs) == 0 {
+		return
+	}
+	go func() {
+		for _, o := range obs {
+			o(context.Background(), c)
+		}
+	}()
+}
+
+// CompactionHooks is implemented by the module that runs PreCompact and
+// PostCompact hooks (the "extensions" module). The compaction code looks
+// it up with Services.CompactionHooks.
+type CompactionHooks interface {
+	// RunPreCompact runs before the summary call; blocked cancels the
+	// compaction.
+	RunPreCompact(ctx context.Context, sessionID, turnID, trigger, instructions string) (blocked bool, reason string)
+	// RunPostCompact runs after the compaction item was stored.
+	RunPostCompact(ctx context.Context, sessionID, turnID, trigger, summary string)
+}
+
+// CompactionHooks returns the registered compaction hooks (nil when no
+// module provides them).
+func (s *Services) CompactionHooks() CompactionHooks {
+	s.ext.mu.RLock()
+	defer s.ext.mu.RUnlock()
+	for _, m := range s.ext.modules {
+		if h, ok := m.(CompactionHooks); ok {
+			return h
+		}
+	}
+	return nil
+}
+
+// OutputStyleProvider lists the output-style files that plugins enabled
+// for a session's workspace provide (EXT-12, EXT-13).
+type OutputStyleProvider func(ctx context.Context, sess *session.Session) []outputstyles.PluginFile
+
+// RegisterOutputStyleProvider adds a source of plugin output styles.
+func (s *Services) RegisterOutputStyleProvider(p OutputStyleProvider) {
+	if p == nil {
+		return
+	}
+	s.ext.mu.Lock()
+	defer s.ext.mu.Unlock()
+	s.ext.styleProvs = append(s.ext.styleProvs, p)
+}
+
+func (s *Services) pluginOutputStyles(ctx context.Context, sess *session.Session) []outputstyles.PluginFile {
+	s.ext.mu.RLock()
+	provs := append([]OutputStyleProvider(nil), s.ext.styleProvs...)
+	s.ext.mu.RUnlock()
+	var out []outputstyles.PluginFile
+	for _, p := range provs {
+		out = append(out, p(ctx, sess)...)
+	}
+	return out
+}
+
+// AgentProvider lists the agent definitions that plugins enabled for a
+// workspace provide ("<plugin>:<name>", source "plugin"; EXT-13).
+type AgentProvider func(ctx context.Context, workspaceRoot string) []agents.Definition
+
+// RegisterAgentProvider adds a source of plugin agent definitions. They
+// rank below project and user definitions and above nothing: a name a
+// file or built-in definition already has is shadowed.
+func (s *Services) RegisterAgentProvider(p AgentProvider) {
+	if p == nil {
+		return
+	}
+	s.ext.mu.Lock()
+	defer s.ext.mu.Unlock()
+	s.ext.agentProvs = append(s.ext.agentProvs, p)
+}
+
+// withPluginAgents adds the plugin definitions to a discovered set.
+func (s *Services) withPluginAgents(ctx context.Context, workspaceRoot string, set agents.Set) agents.Set {
+	s.ext.mu.RLock()
+	provs := append([]AgentProvider(nil), s.ext.agentProvs...)
+	s.ext.mu.RUnlock()
+	added := false
+	for _, p := range provs {
+		for _, d := range p(ctx, workspaceRoot) {
+			if _, dup := set.Get(d.Name); dup {
+				set.Shadowed = append(set.Shadowed, d)
+				continue
+			}
+			set.Definitions = append(set.Definitions, d)
+			added = true
+		}
+	}
+	if added {
+		sort.SliceStable(set.Definitions, func(i, j int) bool { return set.Definitions[i].Name < set.Definitions[j].Name })
+	}
+	return set
 }
 
 // SetShellRunner installs the runner execute_shell uses for every
@@ -107,3 +245,36 @@ func (s *Services) DB() DBX { return s.db }
 
 // Config exposes the daemon configuration.
 func (s *Services) Config() Config { return s.cfg }
+
+// RunSessionTool runs one tool call for a session outside the agent
+// loop, through the same registry, permission gate, audit events and
+// sandbox as a call made by the model: a call the session's rules do
+// not allow waits for an approval or is denied. turnID and callID may
+// be empty (a call made for a client request rather than within a
+// turn). The extensions module uses it for the shell expansions of
+// commands and skills (EXT-04).
+func (s *Services) RunSessionTool(ctx context.Context, sessionID, turnID, callID, requestedBy, name string, input json.RawMessage) (tools.Result, error) {
+	sess, err := s.SessionGet(ctx, sessionID)
+	if err != nil {
+		return tools.Result{}, err
+	}
+	_, executor, err := s.sessionExecutor(sess, turnID)
+	if err != nil {
+		return tools.Result{}, err
+	}
+	return executor.ExecuteCall(ctx, tools.Call{
+		SessionID: sessionID, TurnID: turnID, CallID: callID, RequestedBy: requestedBy, Name: name, Input: input,
+	})
+}
+
+// RunSubagent runs a subagent for the tool call in ctx (tools.CallFrom),
+// exactly as the task tool does: the child session is spawned under the
+// calling session and, unless req.Background, its result is returned.
+// The extensions module uses it for "context: fork" skills (EXT-04).
+func (s *Services) RunSubagent(ctx context.Context, req builtin.TaskRequest) (tools.Result, error) {
+	m, _ := s.Module(AgentsModuleName).(*AgentsModule)
+	if m == nil {
+		return tools.Result{Output: "subagents are not available in this daemon", IsError: true}, nil
+	}
+	return m.runTask(ctx, req)
+}

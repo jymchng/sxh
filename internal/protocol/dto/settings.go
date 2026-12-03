@@ -2,6 +2,7 @@ package dto
 
 import (
 	"encoding/json"
+	"strings"
 
 	"github.com/sxh-io/sxh/internal/permissions"
 	"github.com/sxh-io/sxh/internal/settings"
@@ -76,6 +77,9 @@ type SettingsView struct {
 	Trusted bool `json:"trusted"`
 	// Profile is the session's active profile ("" = none).
 	Profile string `json:"profile"`
+	// Sources lists which of user, project and local load for the
+	// session (all three unless it limits them with setting_sources).
+	Sources []string `json:"sources"`
 	// Precedence lists the layers, highest first. flag (the settings a
 	// client gave the session) and profile (its active profile) form the
 	// flag scope.
@@ -125,6 +129,14 @@ func FromSettings(snap *settings.Snapshot, sessionID string, redactEnv bool) *Se
 	if out.Diagnostics == nil {
 		out.Diagnostics = []settings.Diagnostic{}
 	}
+	switch snap.Sources {
+	case "":
+		out.Sources = []string{"user", "project", "local"}
+	case settings.SourcesNone:
+		out.Sources = []string{}
+	default:
+		out.Sources = strings.Split(snap.Sources, ",")
+	}
 	for _, f := range snap.Files {
 		sc := SettingsScope{Scope: string(f.Scope), Path: f.Path, Exists: f.Exists, Loaded: f.Loaded, Skipped: f.Skipped,
 			Profile: f.Profile, ProfileScope: string(f.ProfileScope)}
@@ -133,6 +145,9 @@ func FromSettings(snap *settings.Snapshot, sessionID string, redactEnv bool) *Se
 			sc.Writable = true
 		case settings.ScopeProject, settings.ScopeLocal:
 			sc.Writable = snap.Trusted
+		}
+		if f.Skipped == settings.SkippedBySources {
+			sc.Loaded = false
 		}
 		if f.Loaded {
 			for _, d := range f.Diagnostics {

@@ -313,8 +313,9 @@ var errAlreadyConsumed = errors.New("steer: input already consumed")
 
 // loopHooks returns the hooks of one execution: the core steering drain
 // first (so steered input precedes module deliveries at a boundary), then
-// every module's hooks.
+// the mid-turn delivery of queued prompts (midturn.go), then every
+// module's hooks.
 func (s *Services) loopHooks() *agent.Hooks {
-	core := &agent.Hooks{AtToolRoundBoundary: []agent.RoundBoundaryHook{s.steerBoundary}}
+	core := &agent.Hooks{AtToolRoundBoundary: []agent.RoundBoundaryHook{s.steerBoundary, s.midTurnBoundary}}
 	return core.Merge(s.hooks())
 }

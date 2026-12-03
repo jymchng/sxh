@@ -97,10 +97,16 @@ Substitutions in the body:
 - when the body has no placeholder and arguments were given, they are
   appended as a final `ARGUMENTS: …` line.
 
-**Not supported:** `` !`command` `` shell expansion. The text stays in the
-prompt literally and `commands.render` reports `shell_expansion: true` so a
-client can warn. (Running a command while rendering a template would need an
-approval flow.)
+**Shell expansion:** `` !`command` `` (at the start of a line or after a
+space) and fenced blocks that open with `` ```! `` are replaced by the
+command's output when you run the command or skill. Each command runs as a
+shell tool call of your session, under its permission rules: if the rules do
+not already allow it you get the usual approval prompt, and if you deny it
+(or the command fails) the command or skill is not sent. Nothing runs
+without passing those rules, and text you type as an argument is never
+treated as an expansion. Clients that do not ask for it
+(`commands.render` without `run_shell`) get the text as written and
+`shell_expansion: true`.
 
 ## Skills
 
@@ -131,6 +137,9 @@ Locations: `.sxh/skills/*/SKILL.md`, `.claude/skills/*/SKILL.md` (project),
 | `when_to_use` | Extra trigger text appended to the description. |
 | `argument-hint` | Shown in the command menu. |
 | `allowed-tools`, `model` | As for commands; returned by `commands.render`. |
+| `effort` | Reasoning effort (`low`, `medium`, `high`, `xhigh`, `max`) while the skill is in use: the rest of the turn that loaded it, or the turn `/name` starts. |
+| `context: fork` | Run the skill in a subagent; only its result comes back to the conversation. `agent` picks the subagent type (default `general-purpose`). |
+| `paths` | Glob list (`src/**/*.ts`, `*.md`). The model is offered the skill only after it read or changed a matching file in this session; `/name` always works. |
 | `disable-model-invocation: true` | Hide the skill from the model; only `/name` runs it. |
 | `user-invocable: false` | Do not list the skill as a slash command. |
 
@@ -184,10 +193,11 @@ accepted too. Only command hooks exist.
 | `PreToolUse` | Before a tool runs (before the permission check) | tool name | denies the call; the model receives the reason as the tool result |
 | `PostToolUse` | After a tool ran | tool name | appends the reason to the tool result |
 | `UserPromptSubmit` | When a turn starts, before the first model call: a typed prompt, and each automatic input (monitor event, background-process exit, agent completion, scheduled prompt) with `source` set to its trigger | — | fails the turn; the reason is shown to the user and is not sent to the model |
-| `Stop` | When a turn ends | — | cannot stop anything (reported in `hook.executed`) |
+| `Stop` | When a turn ends | — | keeps the agent working: the reason is sent as the next input (`Stop hook feedback:`), whose `Stop` hooks get `stop_hook_active: true`; after 8 blocks in a row (`CLAUDE_CODE_STOP_HOOK_BLOCK_CAP`) the block is overridden |
 | `SessionStart` | The first turn of a session (and the first turn after a daemon restart) | `startup` (`resume` after a restart) | cannot block |
 | `Notification` | When the session needs the user (an approval is requested) | notification type | cannot block |
 | `PreCompact` | Before conversation compaction | `manual` or `auto` | cannot block |
+| `PermissionRequest` | When a permission prompt is raised | tool name | denies the request; `{"hookSpecificOutput": {"decision": {"behavior": "allow"}}}` approves it |
 
 ### Input and output
 
@@ -221,7 +231,11 @@ The result is read from the exit code and, optionally, JSON on stdout.
 
 - `decision`: `"block"` or `"deny"` blocks like exit 2 with `reason`;
   `"allow"`/`"approve"` is recorded but **never bypasses the permission
-  system**: a hook can only make a call stricter.
+  system**: a hook can only make a call stricter. The exception is
+  `PermissionRequest`, which runs only when the user would be asked:
+  `{"hookSpecificOutput": {"hookEventName": "PermissionRequest",
+  "decision": {"behavior": "allow"}}}` answers the prompt for the user
+  (`"deny"` with `"message"` refuses it).
 - `additionalContext`: text added for the model (to the tool result for tool
   events, to the system prompt of the turn for `UserPromptSubmit` and
   `SessionStart`). For those two events plain non-JSON stdout is treated as
@@ -252,7 +266,8 @@ Hooks run with the daemon user's rights. Only trust a workspace whose
 
 ## MCP servers
 
-sxh is an MCP client for **stdio** and **streamable HTTP** servers.
+sxh is an MCP client for **stdio**, **streamable HTTP** and legacy
+**HTTP+SSE** servers, with OAuth sign-in for remote servers.
 
 User servers, in the daemon configuration:
 
@@ -278,9 +293,21 @@ Project servers, in `<workspace>/.mcp.json`:
 | Field | Meaning |
 |---|---|
 | `command`, `args`, `env`, `cwd` | A stdio server process. `cwd` defaults to the workspace; a relative `cwd` is relative to it. The process gets the daemon's environment plus `env`, `SXH_PROJECT_DIR` and `CLAUDE_PROJECT_DIR`. |
-| `url`, `headers` | A streamable HTTP endpoint. |
-| `type` | Optional: `stdio` or `http`. The legacy `sse` transport is not supported. |
+| `url`, `headers` | A remote endpoint (streamable HTTP unless `type` is `sse`). |
+| `type` | Optional: `stdio`, `http` or `sse` (the legacy HTTP+SSE transport: `url` is the event stream; the endpoint it names must be on the same origin). |
+| `oauth` | Optional, remote servers: `{"clientId": "...", "callbackPort": 8080, "scope": "..."}` for a server that does not support dynamic client registration or needs a fixed redirect port. |
 | `disabled` | `true` keeps the server defined but never started. |
+
+Local servers (Claude Code's `local` scope) are yours alone, for one
+project, and stay out of the repository: `mcp-local.json` in the user
+extension directory (`~/.config/sxh/`), shaped like Claude Code's
+`~/.claude.json`:
+
+```json
+{"projects": {"/home/me/src/app": {"mcpServers": {"scratch": {"command": "scratch-mcp"}}}}}
+```
+
+They need no approval and shadow project and user servers of the same name.
 
 `${VAR}` and `${VAR:-default}` in `command`, `args`, `env`, `cwd`, `url` and
 `headers` are replaced from the daemon's environment. Server names use
@@ -298,6 +325,15 @@ Behaviour:
   (1 s doubling to 60 s, five automatic attempts, then on next use).
   `mcp.restart` reconnects immediately. `mcp.status_changed` reports every
   change.
+- **OAuth.** A remote server that answers HTTP 401 is shown as *needs
+  authentication* and is not retried on its own. Choose **Authenticate** in
+  `/mcp` (or run `/mcp auth <server>`): sxh-daemon discovers the
+  authorization server, registers itself, and opens the sign-in page; the
+  browser comes back to `http://localhost:<port>/callback` on the daemon's
+  machine. If the browser runs elsewhere, paste the URL it was sent to with
+  `/mcp auth <server> <url>`. The grant is kept in the daemon's data
+  directory (`mcp-oauth.json`, readable only by you) and refreshed when it
+  expires; **Clear authentication** forgets it.
 - **Tools** are named `mcp__<server>__<tool>` and have the `network` effect,
   so permission rules can target them: `mcp__github__*`, `mcp__*`.
   Server-provided hints such as "read only" are shown but never trusted:
@@ -311,9 +347,9 @@ Behaviour:
 - **Resources** can be mentioned as `@<server>:<uri>`; clients list them with
   `mcp.resources` and read them with `mcp.read_resource`.
 
-Not supported: OAuth sign-in, the legacy SSE transport, elicitation,
-sampling and roots (server requests for them are answered with "method not
-supported").
+Not supported: elicitation, sampling and roots (server requests for them
+are answered with "method not supported"), OAuth client secrets, and the
+WebSocket transport.
 
 ## Plugins
 
@@ -399,6 +435,18 @@ every component of every kind, everything that would execute with your
 user's rights (hook commands, stdio MCP servers, executable files) and every
 network host, with the undeclared ones flagged.
 
+The same report is available without a daemon from the command line:
+
+```
+sxh plugin validate [--json] <plugin directory | path to plugin.json>
+```
+
+It prints `Provides:` (every component, as `<manifest key>: <name>`),
+`Runs (with your user's rights):`, `Hosts:` with `Hosts not declared:`, the
+errors and warnings, and `✔ Validation passed` (exit 0, also "with
+warnings") or `✘ Validation failed` (exit 1). `--json` prints the
+`plugin.validate` report.
+
 - Enabling records the digest of the plugin's files. If any file changes,
   the plugin stops loading (`status: "changed"`) until it is enabled again.
 - A plugin never changes permission rules; its tools go through the same
@@ -413,7 +461,9 @@ clone a plugin into the plugins directory yourself. Installing code from a
 registry needs a trust design (signing, pinning, review of updates) that sxh
 does not have yet.
 
-Which components the daemon uses today: commands, skills, hooks and MCP
-servers. Agents, output styles and themes are discovered, validated and
-listed (so a client or another subsystem can use them) but the daemon does
-not act on them itself.
+Which components are used today: commands (also offered to the model
+through the skill tool, unless `disable-model-invocation: true`), skills,
+hooks, MCP servers, agents (`<plugin>:<name>` for the task tool; a plugin
+agent cannot set its permission mode) and output styles
+(`<plugin>:<name>`). Themes are listed but not loaded; LSP servers and
+monitors are not supported.

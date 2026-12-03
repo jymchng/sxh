@@ -43,6 +43,7 @@ type Gate string
 const (
 	GateTurnQueue        Gate = "turn_queue"        // feature turn_queue | method turn.queue.list
 	GateSteer            Gate = "turn_steer"        // feature turn_steer | method turn.steer
+	GateQueueMidTurn     Gate = "queue_mid_turn"    // feature queue_mid_turn (queued prompts taken at tool boundaries)
 	GateSessionConfigure Gate = "session_configure" // feature session_configure | method session.configure
 	GatePermissionModes  Gate = "permission_modes"  // feature permission_modes
 	GateGrantScopes      Gate = "permission_grants" // feature permission_grants | method permission.rules.list

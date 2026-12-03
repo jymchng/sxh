@@ -45,7 +45,7 @@ func init() {
 				default:
 					m.toast("Asking the model to write "+target, 5*time.Second)
 				}
-				return m.sendPrompt(r.Prompt, false)
+				return m.sendCommandPrompt(r.Prompt)
 			})
 		},
 	})
