@@ -1,0 +1,42 @@
+# sxh-tui 120x40 (build d405a57), session byp, about 10 s into the two-subagent turn: the queued-input area shows the raw <task_notification> text and a scheduled wake-up prompt as if the user had typed them.
+# ---- screen ----
+  ⎿  Backgrounded agent (ctrl+o to expand)
+
+● schedule_wakeup({"delay_seconds":10,"prompt":"Check if both parallel counting subagents have reported; if not, wait
+      for their notifications, then report both counts."})
+  ⎿  Wake-up sch_94b37ebad9dbf814c71a348c scheduled for 2026-12-03T06:00:47Z (in 10s). End your turn now; the prompt wi…
+
+● ListAgents
+  ⎿  You are ses_061c2405be6be3cfef355f6a "ws-1203-0655". Sessions you can message (send_message to: session id, name, …
+     - ses_e8030dae5b9cf70d6b27a263 "Count calc tests", child, running, task: Count calc tests
+     - ses_a095ab1d8f9778b4e4031097 "Count calc functions", child, running, task: Count calc functions
+
+● schedule_wakeup({"delay_seconds":30,"prompt":"Check if the two count subagents have completed. If not, await their
+      notifications; report their results together."})
+  ⎿  Wake-up sch_7761daa342c6b3b2b154cec8 scheduled for 2026-12-03T06:01:15Z (in 30s). End your turn now; the prompt wi…
+
+● ListAgents
+  ⎿  You are ses_061c2405be6be3cfef355f6a "ws-1203-0655". Sessions you can message (send_message to: session id, name, …
+     - ses_e8030dae5b9cf70d6b27a263 "Count calc tests", child, completed, task: Count calc tests
+     - ses_a095ab1d8f9778b4e4031097 "Count calc functions", child, completed, task: Count calc functions
+
+❯ <task_notification child_session="ses_a095ab1d8f9778b4e4031097" status="completed" subagent_type="general-purpose"
+  description="Count calc functions">
+  This is an automated notice from sxh, not a message from the user. The background subagent has finished with status
+  completed. Usage: 4401 input tokens, 72 output tokens, 3 model calls.
+  … +4 lines
+  <task_notification child_session="ses_e8030dae5b9cf70d6b27a263" status="completed" subagent_type="general-purpose"
+  description="Count calc tests">
+  This is an automated notice from sxh, not a message from the user. The background subagent has finished with status
+  completed. Usage: 6355 input tokens, 76 output tokens, 3 model calls.
+  … +4 lines
+  [scheduled wake-up you set earlier] Check if both parallel counting subagents have reported; if not, wait for their
+  notifications, then report both counts.
+  ⎿  Queued · ctrl+x ctrl+s to send now
+
+✶ Untangling… (23s · ↓ 287 tokens · running ListAgents)
+
+───────────────────────────────────────────────────────────────────────────────────────────────────────── ws-1203-0655 ─
+❯ Press up to edit queued messages
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ bypass permissions on · esc to interrupt                                                               gpt-6-luna
