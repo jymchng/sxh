@@ -26,6 +26,8 @@ const (
 	// GateFileSnapshots: code rewinds (session.rewind mode code|both).
 	GateFileSnapshots Gate = "file_snapshots"
 	GateUnrewind      Gate = "unrewind" // session.unrewind (/rewind undo)
+	// GateWorktreeSessions: session.create_worktree (-w, BE-D1).
+	GateWorktreeSessions Gate = "worktree_sessions"
 )
 
 func init() {
@@ -58,4 +60,5 @@ func init() {
 	RegisterGate(GatePlugins, []string{"plugin.list"})
 	RegisterGate(GateReload, []string{"extensions.reload"})
 	RegisterGate(GateRuntimeUsage, []string{"runtime.usage"})
+	RegisterGate(GateWorktreeSessions, []string{"session.create_worktree"})
 }
