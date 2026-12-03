@@ -11,6 +11,7 @@ import (
 
 	"github.com/sxh-io/sxh/internal/application"
 	"github.com/sxh-io/sxh/internal/config"
+	"github.com/sxh-io/sxh/internal/domain/conversation"
 	"github.com/sxh-io/sxh/internal/events"
 	"github.com/sxh-io/sxh/internal/providers"
 	"github.com/sxh-io/sxh/internal/providers/fake"
@@ -192,4 +193,14 @@ func (h *harness) lastTurn(sessionID string) string {
 		h.t.Fatalf("turns of %s: %v", sessionID, err)
 	}
 	return list[0].ID
+}
+
+// items returns a session's conversation items.
+func (h *harness) items(sessionID string) []*conversation.Item {
+	h.t.Helper()
+	list, err := h.d.App.ConversationList(h.ctx, sessionID, 0, 10000)
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	return list
 }

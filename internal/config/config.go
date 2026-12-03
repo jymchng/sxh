@@ -140,7 +140,7 @@ type Workers struct {
 	LeaseTTL            Duration `json:"lease_ttl"`
 	HeartbeatInterval   Duration `json:"heartbeat_interval"`
 	ApprovalWaitTimeout Duration `json:"approval_wait_timeout"`
-	MaxTurnIterations   int      `json:"max_turn_iterations"`
+	MaxTurnIterations   uint64   `json:"max_turn_iterations"`
 }
 
 // Tools configures builtin tool execution limits.
@@ -194,7 +194,7 @@ func Default() Config {
 			LeaseTTL:            Duration(30 * time.Second),
 			HeartbeatInterval:   Duration(10 * time.Second),
 			ApprovalWaitTimeout: Duration(5 * time.Minute),
-			MaxTurnIterations:   25,
+			MaxTurnIterations:   0, // no limit
 		},
 		Providers: Providers{
 			Default: "fake",
@@ -274,7 +274,7 @@ func applyEnv(c *Config) {
 	envDur("SXH_LEASE_TTL", &c.Workers.LeaseTTL)
 	envDur("SXH_HEARTBEAT_INTERVAL", &c.Workers.HeartbeatInterval)
 	envDur("SXH_APPROVAL_WAIT_TIMEOUT", &c.Workers.ApprovalWaitTimeout)
-	envInt("SXH_MAX_TURN_ITERATIONS", &c.Workers.MaxTurnIterations)
+	envUint64("SXH_MAX_TURN_ITERATIONS", &c.Workers.MaxTurnIterations)
 	envStr("SXH_PROVIDER_DEFAULT", &c.Providers.Default)
 	envDur("SXH_SHELL_TIMEOUT", &c.Tools.ShellTimeout)
 	envInt("SXH_MAX_OUTPUT_BYTES", &c.Tools.MaxOutputBytes)
@@ -335,6 +335,15 @@ func envInt(name string, dst *int) {
 	}
 }
 
+// envUint64 reads an unsigned limit (0 = none, at most 18446744073709551615).
+func envUint64(name string, dst *uint64) {
+	if v, ok := os.LookupEnv(name); ok {
+		if n, err := strconv.ParseUint(strings.TrimSpace(v), 10, 64); err == nil {
+			*dst = n
+		}
+	}
+}
+
 func envDur(name string, dst *Duration) {
 	if v, ok := os.LookupEnv(name); ok && v != "" {
 		if d, err := time.ParseDuration(v); err == nil {
@@ -388,8 +397,8 @@ func (c *Config) Validate() error {
 	if c.Workers.LeaseTTL.D() <= 0 || c.Workers.HeartbeatInterval.D() <= 0 {
 		return fmt.Errorf("config: workers lease_ttl and heartbeat_interval must be positive")
 	}
-	if c.Workers.ApprovalWaitTimeout.D() <= 0 || c.Workers.MaxTurnIterations <= 0 {
-		return fmt.Errorf("config: workers approval_wait_timeout and max_turn_iterations must be positive")
+	if c.Workers.ApprovalWaitTimeout.D() <= 0 {
+		return fmt.Errorf("config: workers approval_wait_timeout must be positive")
 	}
 	// Providers and permissions run first (historical error order); the
 	// remaining area validators run after the core checks below.

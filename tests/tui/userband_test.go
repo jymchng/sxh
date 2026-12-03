@@ -46,7 +46,7 @@ func TestUserMessageBand(t *testing.T) {
 			if got := backgroundCells(line); got < classic.cols-1 {
 				t.Errorf("TERM=%s: user row has a background on %d of %d cells: %q", termName, got, classic.cols, line)
 			}
-			want := "48;5;236" // the softer band (owner, 2026-12-03)
+			want := "48;5;235" // darker band (owner, 2026-12-03: softer than Claude Code, then darker)
 			if termName == "xterm" {
 				want = "100" // bright black
 			}
@@ -71,7 +71,7 @@ func sgrParams(p string) []string {
 }
 
 // hasSGR reports whether some SGR on the line contains the parameter
-// sequence want ("48;5;236", "100").
+// sequence want ("48;5;235", "100").
 func hasSGR(line, want string) bool {
 	w := sgrParams(want)
 	for _, m := range sgrSeq.FindAllStringSubmatch(line, -1) {

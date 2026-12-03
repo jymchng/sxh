@@ -571,6 +571,34 @@ func TestRememberSavesToTheProjectByDefault(t *testing.T) {
 	f.mustContain("⎿  Saved memory: MEMORY.md (project)", "- 2026-12-02: prefer tabs --user is not a flag here")
 }
 
+// MEM-14: a leading type word is sent as type; a type word alone is the
+// note itself; near-duplicates are listed before the saved line.
+func TestRememberTypeAndNearDuplicates(t *testing.T) {
+	for in, want := range map[string][3]string{
+		"feedback prefer tabs":       {"project", "feedback", "prefer tabs"},
+		"--user Reference docs at x": {"user", "reference", "docs at x"},
+		"feedback":                   {"project", "", "feedback"},
+		"projects are fun":           {"project", "", "projects are fun"},
+	} {
+		scope, typ, text, ok := rememberArgsTyped(in)
+		if !ok || [3]string{scope, typ, text} != want {
+			t.Errorf("rememberArgsTyped(%q) = %q %q %q", in, scope, typ, text)
+		}
+	}
+	f := newTUI4Fixture(t, func(l *daemonlink.FakeLink) {
+		l.Handle("memory.remember", func(p any) (any, error) {
+			m := p.(map[string]any)
+			if m["type"] != "feedback" {
+				t.Errorf("type %v", m["type"])
+			}
+			return obj{"scope": "project", "path": "MEMORY.md", "line": "- 2026-12-03 (feedback): " + m["text"].(string),
+				"near_duplicates": []string{"- 2026-12-01: prefer tabs"}}, nil
+		})
+	}, "memory")
+	f.command("/remember feedback prefer tabs please")
+	f.mustContain("Similar memories already saved:", "- 2026-12-01: prefer tabs", "Saved memory: MEMORY.md (project)", "(feedback): prefer tabs please")
+}
+
 func TestRememberUserScope(t *testing.T) {
 	for _, flag := range []string{"--user", "-u"} {
 		f := newTUI4Fixture(t, scriptRemember, "memory")
@@ -591,7 +619,7 @@ func TestRememberUsageErrorsAndGate(t *testing.T) {
 	f := newTUI4Fixture(t, scriptRemember, "memory")
 	for _, cmd := range []string{"/remember", "/remember --user"} {
 		f.command(cmd)
-		if f.toastText() != "Usage: /remember [--user] <text>" || len(f.link.CallsTo("memory.remember")) != 0 {
+		if f.toastText() != rememberUsage || len(f.link.CallsTo("memory.remember")) != 0 {
 			t.Fatalf("%s: toast %q", cmd, f.toastText())
 		}
 	}

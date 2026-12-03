@@ -23,6 +23,8 @@ const PeersID = "peers"
 type Peer struct {
 	SessionID      string    `json:"session_id"`
 	Name           string    `json:"name"`
+	Addr           string    `json:"handle"` // the daemon's messaging handle (MSG-09)
+	Workspace      string    `json:"workspace"`
 	Relation       string    `json:"relation"`
 	Kind           string    `json:"kind"`
 	Status         string    `json:"status"`
@@ -30,8 +32,12 @@ type Peer struct {
 	LastActivityAt time.Time `json:"last_activity_at"`
 }
 
-// Handle is how /msg addresses the peer (its name, else its id).
+// Handle is how /msg addresses the peer: its daemon handle, else its
+// name, else its id.
 func (p Peer) Handle() string {
+	if p.Addr != "" {
+		return p.Addr
+	}
 	if p.Name != "" && !strings.ContainsAny(p.Name, " \t") {
 		return p.Name
 	}

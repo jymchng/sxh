@@ -16,7 +16,7 @@ import (
 
 func init() {
 	RegisterRoutes("instructions", instructionsRoutes)
-	RegisterFeatures("instructions", "output_styles")
+	RegisterFeatures("instructions", "instructions_sources", "instructions_budget", "output_styles")
 }
 
 func instructionsRoutes(s *Server) []RouteSpec {

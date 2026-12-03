@@ -10,15 +10,24 @@
 //
 // Sources, in prompt order (broadest first):
 //
-//  1. user files: <user dir>/AGENTS.md (normally ~/.config/sxh) and, when
-//     enabled, <claude dir>/CLAUDE.md (~/.claude);
-//  2. for every directory from the repository root down to the workspace
-//     root: AGENTS.md, CLAUDE.md, .sxh/AGENTS.md, the unscoped rules
-//     .sxh/rules/*.md, then CLAUDE.local.md;
-//  3. on-demand files that were activated for the session: rules with a
+//  1. the managed file (normally /etc/sxh/instructions.md), which no
+//     exclusion can remove;
+//  2. user files: <user dir>/instructions.md and <user dir>/AGENTS.md
+//     (normally ~/.config/sxh), the unscoped user rules
+//     <user dir>/rules/**/*.md and, when enabled, <claude dir>/CLAUDE.md
+//     and <claude dir>/rules/**/*.md (~/.claude);
+//  3. for every directory from the repository root down to the workspace
+//     root: AGENTS.md, CLAUDE.md, .claude/CLAUDE.md, .sxh/instructions.md
+//     and .sxh/AGENTS.md; then the unscoped rules .sxh/rules/**/*.md and
+//     .claude/rules/**/*.md; then the local files CLAUDE.local.md and
+//     .sxh/instructions.local.md;
+//  4. on-demand files that were activated for the session: rules with a
 //     `paths:` frontmatter whose globs matched a touched file, and
 //     instruction files in subdirectories of the workspace root that
 //     contain a touched file.
+//
+// The walk never leaves the repository: it starts at the repository root
+// (the workspace root outside a repository).
 //
 // Every file is followed by the files it imports, depth first.
 package instructions
@@ -37,12 +46,14 @@ import (
 type Scope string
 
 const (
-	ScopeUser     Scope = "user"     // the user's own file, outside any repository
-	ScopeProject  Scope = "project"  // in the workspace root
-	ScopeAncestor Scope = "ancestor" // between the repository root and the workspace root
-	ScopeLocal    Scope = "local"    // CLAUDE.local.md (personal, not committed)
-	ScopeRule     Scope = "rule"     // .sxh/rules/*.md
-	ScopeNested   Scope = "nested"   // on-demand file in a subdirectory
+	ScopeManaged  Scope = "managed"   // the administrator's file (/etc/sxh/instructions.md)
+	ScopeUser     Scope = "user"      // the user's own file, outside any repository
+	ScopeUserRule Scope = "user_rule" // <user dir>/rules/**/*.md
+	ScopeProject  Scope = "project"   // in the workspace root
+	ScopeAncestor Scope = "ancestor"  // between the repository root and the workspace root
+	ScopeLocal    Scope = "local"     // CLAUDE.local.md, .sxh/instructions.local.md (personal, not committed)
+	ScopeRule     Scope = "rule"      // .sxh/rules/**/*.md, .claude/rules/**/*.md
+	ScopeNested   Scope = "nested"    // on-demand file in a subdirectory
 )
 
 // Diagnostic codes.
@@ -55,22 +66,51 @@ const (
 	DiagExternal       = "external_import_untrusted"
 	DiagImportNotFound = "import_not_found"
 	DiagUnreadable     = "unreadable"
+	DiagExcluded       = "excluded"
 )
+
+// DiagnosticCodes lists every diagnostic code, for clients and tests.
+func DiagnosticCodes() []string {
+	return []string{DiagTooLarge, DiagTruncated, DiagBudgetExceeded, DiagImportCycle, DiagDepthExceeded,
+		DiagExternal, DiagImportNotFound, DiagUnreadable, DiagExcluded}
+}
 
 // Limits.
 const (
 	MaxImportDepth       = 5
 	DefaultMaxFileBytes  = 64 << 10
-	DefaultMaxTotalBytes = 256 << 10
-	hardFileLimit        = 4 << 20 // larger files are skipped, not truncated
-	maxRulesPerDir       = 200
+	DefaultMaxTotalBytes = 256 << 10 // used only when the context window is unknown
+	// BudgetPercent is the share of the model's context window the
+	// instruction bundle may use by default.
+	BudgetPercent = 20
+	// bytesPerToken is the estimate used to turn the token budget into
+	// bytes (the daemon's context accounting uses the same rule).
+	bytesPerToken = 4
+	// OnDemandMaxChars caps one on-demand file (nested instruction file
+	// or path-scoped rule), in characters.
+	OnDemandMaxChars = 40000
+	hardFileLimit    = 4 << 20 // larger files are skipped, not truncated
+	maxRulesPerDir   = 200
 )
 
 // names are the instruction files looked up in every chain directory, in
 // load order. CLAUDE.local.md is loaded after the directory's rules.
-var names = []string{"AGENTS.md", "CLAUDE.md", filepath.Join(".sxh", "AGENTS.md")}
+var names = []string{
+	"AGENTS.md", "CLAUDE.md", filepath.Join(".claude", "CLAUDE.md"),
+	filepath.Join(".sxh", "instructions.md"), filepath.Join(".sxh", "AGENTS.md"),
+}
 
-const localName = "CLAUDE.local.md"
+// localNames are a directory's personal files, loaded after its rules.
+var localNames = []string{"CLAUDE.local.md", filepath.Join(".sxh", "instructions.local.md")}
+
+// ruleDirs are the rule folders of a chain directory, in load order.
+var ruleDirs = []string{filepath.Join(".sxh", "rules"), filepath.Join(".claude", "rules")}
+
+// userNames are the user's own files in <user dir>, in load order.
+var userNames = []string{"instructions.md", "AGENTS.md"}
+
+// DefaultManagedFile is the administrator's instruction file.
+const DefaultManagedFile = "/etc/sxh/instructions.md"
 
 // File is one instruction file.
 type File struct {
@@ -116,8 +156,21 @@ type Options struct {
 	HomeDir string
 	// MaxFileBytes caps one file's content (default 64 KiB).
 	MaxFileBytes int
-	// MaxTotalBytes caps the whole bundle (default 256 KiB).
+	// MaxTotalBytes caps the whole bundle. 0 derives the cap from
+	// ContextWindow (20% of the window at 4 bytes per token), or uses
+	// 256 KiB when the window is unknown too.
 	MaxTotalBytes int
+	// ContextWindow is the model's context window in tokens (0 =
+	// unknown).
+	ContextWindow int64
+	// ManagedFile is the administrator's file, loaded first and exempt
+	// from Exclude; "" disables it.
+	ManagedFile string
+	// Exclude lists globs (MatchGlob syntax) matched against the
+	// absolute path of every candidate file; a match is not loaded and
+	// reported as "excluded". A pattern without a slash matches the base
+	// name anywhere.
+	Exclude []string
 	// Activated lists the on-demand files activated for the session
 	// (absolute paths, in activation order). Entries that are no longer
 	// valid on-demand files are ignored.
@@ -133,6 +186,22 @@ type Bundle struct {
 	Available []File
 	// Diagnostics lists everything skipped or cut.
 	Diagnostics []Diagnostic
+	// BudgetBytes is the cap on the loaded content and BudgetSource says
+	// where it comes from: "config" (max_total_bytes), "context_window"
+	// (20% of the model's window) or "default".
+	BudgetBytes  int
+	BudgetSource string
+}
+
+// Budget resolves the bundle cap of opts and its source.
+func Budget(opts Options) (bytes int, source string) {
+	switch {
+	case opts.MaxTotalBytes > 0:
+		return opts.MaxTotalBytes, "config"
+	case opts.ContextWindow > 0:
+		return int(opts.ContextWindow * BudgetPercent / 100 * bytesPerToken), "context_window"
+	}
+	return DefaultMaxTotalBytes, "default"
 }
 
 // TotalBytes sums the loaded content.
@@ -210,16 +279,32 @@ func Discover(opts Options) Bundle {
 	if opts.MaxFileBytes <= 0 {
 		opts.MaxFileBytes = DefaultMaxFileBytes
 	}
-	if opts.MaxTotalBytes <= 0 {
-		opts.MaxTotalBytes = DefaultMaxTotalBytes
-	}
 	ld := &loader{opts: opts, seen: map[string]bool{}}
+	ld.opts.MaxTotalBytes, ld.bundle.BudgetSource = Budget(opts)
+	ld.bundle.BudgetBytes = ld.opts.MaxTotalBytes
 
+	if opts.ManagedFile != "" {
+		ld.load(opts.ManagedFile, ScopeManaged, nil, nil)
+	}
+	onDemand := map[string]File{} // valid on-demand rules by path
+	rules := func(root string, scope Scope) {
+		for _, r := range rulesUnder(root, scope) {
+			if len(r.Globs) == 0 {
+				ld.load(r.Path, scope, nil, nil)
+				continue
+			}
+			onDemand[r.Path] = r
+		}
+	}
 	if opts.UserDir != "" {
-		ld.load(filepath.Join(opts.UserDir, "AGENTS.md"), ScopeUser, nil, nil)
+		for _, n := range userNames {
+			ld.load(filepath.Join(opts.UserDir, n), ScopeUser, nil, nil)
+		}
+		rules(filepath.Join(opts.UserDir, "rules"), ScopeUserRule)
 	}
 	if opts.ClaudeUserDir != "" {
 		ld.load(filepath.Join(opts.ClaudeUserDir, "CLAUDE.md"), ScopeUser, nil, nil)
+		rules(filepath.Join(opts.ClaudeUserDir, "rules"), ScopeUserRule)
 	}
 
 	lay, ok := resolveLayout(opts)
@@ -227,7 +312,6 @@ func Discover(opts Options) Bundle {
 		return ld.finish()
 	}
 	ld.lay = lay
-	onDemand := map[string]File{} // valid on-demand rules by path
 	for _, dir := range lay.chain {
 		scope := ScopeAncestor
 		if dir == lay.wsRoot {
@@ -236,20 +320,18 @@ func Discover(opts Options) Bundle {
 		for _, n := range names {
 			ld.load(filepath.Join(dir, n), scope, nil, nil)
 		}
-		for _, r := range rulesIn(dir) {
-			if len(r.Globs) == 0 {
-				ld.load(r.Path, ScopeRule, nil, nil)
-				continue
-			}
-			onDemand[r.Path] = r
+		for _, rd := range ruleDirs {
+			rules(filepath.Join(dir, rd), ScopeRule)
 		}
-		ld.load(filepath.Join(dir, localName), ScopeLocal, nil, nil)
+		for _, n := range localNames {
+			ld.load(filepath.Join(dir, n), ScopeLocal, nil, nil)
+		}
 	}
 
 	for _, p := range opts.Activated {
 		p = filepath.Clean(p)
 		if r, ok := onDemand[p]; ok {
-			ld.load(p, ScopeRule, nil, &r)
+			ld.load(p, r.Scope, nil, &r)
 			delete(onDemand, p)
 			continue
 		}
@@ -279,23 +361,27 @@ func (ld *loader) finish() Bundle {
 	return ld.bundle
 }
 
-// rulesIn lists <dir>/.sxh/rules/*.md with their `paths:` globs.
-func rulesIn(dir string) []File {
-	rulesDir := filepath.Join(dir, ".sxh", "rules")
-	entries, err := os.ReadDir(rulesDir)
-	if err != nil {
-		return nil
+// rulesUnder lists the rule files <rulesDir>/**/*.md with their `paths:`
+// globs, sorted by path. Symbolic links to directories are not followed.
+func rulesUnder(rulesDir string, scope Scope) []File {
+	if real, err := filepath.EvalSymlinks(rulesDir); err == nil {
+		rulesDir = real
 	}
 	var out []File
-	for _, e := range entries {
-		if e.IsDir() || !strings.HasSuffix(strings.ToLower(e.Name()), ".md") {
-			continue
+	_ = filepath.WalkDir(rulesDir, func(p string, d os.DirEntry, err error) error {
+		if err != nil {
+			if d != nil && d.IsDir() {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if d.IsDir() || !strings.HasSuffix(strings.ToLower(d.Name()), ".md") {
+			return nil
 		}
 		if len(out) >= maxRulesPerDir {
-			break
+			return filepath.SkipAll
 		}
-		p := filepath.Join(rulesDir, e.Name())
-		f := File{Path: p, Scope: ScopeRule}
+		f := File{Path: p, Scope: scope}
 		if head, err := readHead(p, 8<<10); err == nil {
 			if meta, _ := ParseFrontmatter(head); meta != nil {
 				f.Globs = globList(meta["paths"])
@@ -303,8 +389,9 @@ func rulesIn(dir string) []File {
 		}
 		f.OnDemand = len(f.Globs) > 0
 		out = append(out, f)
-	}
-	return out // os.ReadDir sorts by name
+		return nil
+	})
+	return out // WalkDir walks in lexical order
 }
 
 func readHead(path string, n int64) (string, error) {
@@ -326,9 +413,11 @@ func isNestedInstruction(lay layout, p string) bool {
 	}
 	dir := filepath.Dir(rel)
 	base := filepath.Base(rel)
-	if filepath.Base(dir) == ".sxh" && base == "AGENTS.md" {
+	switch parent := filepath.Base(dir); {
+	case parent == ".sxh" && (base == "AGENTS.md" || base == "instructions.md" || base == "instructions.local.md"),
+		parent == ".claude" && base == "CLAUDE.md":
 		dir = filepath.Dir(dir)
-	} else if base != "AGENTS.md" && base != "CLAUDE.md" && base != localName {
+	case base != "AGENTS.md" && base != "CLAUDE.md" && base != "CLAUDE.local.md":
 		return false
 	}
 	return dir != "." // the workspace root's own files are not on-demand
@@ -360,7 +449,7 @@ func (ld *loader) load(path string, scope Scope, stack []string, tmpl *File) {
 	}
 	// A project file (or a symlink planted in the repository) must stay
 	// inside the repository and the session's roots.
-	if scope != ScopeUser && !ld.allowedPath(real) {
+	if !outsideRepository(scope) && !ld.allowedPath(real) {
 		ld.diag(real, DiagExternal, "the file resolves outside the repository and the session's workspace roots; it was not loaded", importedBy)
 		return
 	}
@@ -374,6 +463,13 @@ func (ld *loader) load(path string, scope Scope, stack []string, tmpl *File) {
 			ld.diag(real, DiagUnreadable, "not a regular file", importedBy)
 		}
 		return
+	}
+	if scope != ScopeManaged {
+		if pat := ld.excludedBy(real); pat != "" {
+			ld.seen[real] = true
+			ld.diag(real, DiagExcluded, "the file matches the exclusion "+pat+" (instructions.exclude); it was not loaded", importedBy)
+			return
+		}
 	}
 	ld.seen[real] = true
 	if info.Size() > hardFileLimit {
@@ -394,7 +490,7 @@ func (ld *loader) load(path string, scope Scope, stack []string, tmpl *File) {
 		return
 	}
 	text := strings.ToValidUTF8(string(raw), "\uFFFD")
-	if scope == ScopeRule {
+	if scope == ScopeRule || scope == ScopeUserRule {
 		_, text = ParseFrontmatter(text)
 	}
 	content, imports := scanText(text)
@@ -404,10 +500,22 @@ func (ld *loader) load(path string, scope Scope, stack []string, tmpl *File) {
 	if tmpl != nil {
 		f.Globs, f.OnDemand = tmpl.Globs, tmpl.OnDemand || len(tmpl.Globs) > 0
 	}
-	if len(content) > ld.opts.MaxFileBytes {
-		content = cutText(content, ld.opts.MaxFileBytes)
+	// An on-demand file is capped in characters as well; whichever cap
+	// is reached first cuts the file, and the model is told to read the
+	// rest itself.
+	cut, reason := content, ""
+	if f.OnDemand {
+		if c, ok := cutChars(cut, OnDemandMaxChars); ok {
+			cut, reason = c, fmt.Sprintf("the file exceeds %d characters, the cap of an on-demand file", OnDemandMaxChars)
+		}
+	}
+	if len(cut) > ld.opts.MaxFileBytes {
+		cut, reason = cutText(cut, ld.opts.MaxFileBytes), fmt.Sprintf("the file exceeds %d bytes", ld.opts.MaxFileBytes)
+	}
+	if reason != "" {
+		content = cut
 		f.Truncated = true
-		ld.diag(real, DiagTruncated, fmt.Sprintf("the file exceeds %d bytes; only the beginning was loaded", ld.opts.MaxFileBytes), importedBy)
+		ld.diag(real, DiagTruncated, reason+"; only the beginning was loaded", importedBy)
 		content += "\n\n[truncated: read the rest of " + real + " with the file tools]"
 	}
 	if ld.total+len(content) > ld.opts.MaxTotalBytes {
@@ -436,6 +544,44 @@ func (ld *loader) load(path string, scope Scope, stack []string, tmpl *File) {
 		}
 		ld.load(target, scope, next, nil)
 	}
+}
+
+// cutChars cuts s to at most n characters at a line boundary when there
+// is one in the second half.
+func cutChars(s string, n int) (string, bool) {
+	if len(s) <= n {
+		return s, false // at most n bytes is at most n characters
+	}
+	count := 0
+	for i := range s {
+		if count == n {
+			s = s[:i]
+			if j := strings.LastIndexByte(s, '\n'); j > len(s)/2 {
+				s = s[:j]
+			}
+			return s, true
+		}
+		count++
+	}
+	return s, false
+}
+
+// outsideRepository reports whether files of the scope legitimately live
+// outside the repository (and may import from anywhere the user can).
+func outsideRepository(scope Scope) bool {
+	return scope == ScopeManaged || scope == ScopeUser || scope == ScopeUserRule
+}
+
+// excludedBy returns the exclusion glob matching the canonical path real
+// ("" when none does).
+func (ld *loader) excludedBy(real string) string {
+	name := strings.TrimPrefix(filepath.ToSlash(real), "/")
+	for _, pat := range ld.opts.Exclude {
+		if MatchGlob(pat, name) {
+			return pat
+		}
+	}
+	return ""
 }
 
 // cutText cuts s to at most n bytes at a line (or at least rune) boundary.
@@ -490,7 +636,7 @@ func (ld *loader) resolveImport(from string, scope Scope, tok string) (target st
 	if first == "" || !strings.ContainsAny(tok, "/.") {
 		return "", false
 	}
-	if scope != ScopeUser && !ld.allowedPath(first) {
+	if !outsideRepository(scope) && !ld.allowedPath(first) {
 		ld.diag(first, DiagExternal, "the import @"+tok+" points outside the repository and the session's workspace roots; it was not loaded", from)
 		return "", false
 	}
@@ -500,7 +646,8 @@ func (ld *loader) resolveImport(from string, scope Scope, tok string) (target st
 // OnDemandFor returns the on-demand instruction files that a touch of the
 // given path activates and that are not in opts.Activated yet: rules
 // whose `paths:` globs match the path (relative to the directory holding
-// the rule's .sxh folder), and instruction files in the directories
+// the rule's .sxh or .claude folder; relative to the workspace root for a
+// user rule), and instruction files in the directories
 // between the workspace root (exclusive) and the touched file. touched
 // may be absolute or relative to the workspace root; it need not exist.
 func OnDemandFor(opts Options, touched string) []string {
@@ -527,19 +674,29 @@ func OnDemandFor(opts Options, touched string) []string {
 			out = append(out, p)
 		}
 	}
-	for _, dir := range lay.chain {
-		rel, err := filepath.Rel(dir, full)
+	match := func(base string, rules []File) {
+		rel, err := filepath.Rel(base, full)
 		if err != nil || rel == "." || strings.HasPrefix(rel, "..") {
-			continue
+			return
 		}
 		rel = filepath.ToSlash(rel)
-		for _, r := range rulesIn(dir) {
+		for _, r := range rules {
 			for _, g := range r.Globs {
 				if MatchGlob(g, rel) {
 					add(r.Path)
 					break
 				}
 			}
+		}
+	}
+	for _, userDir := range []string{opts.UserDir, opts.ClaudeUserDir} {
+		if userDir != "" {
+			match(lay.wsRoot, rulesUnder(filepath.Join(userDir, "rules"), ScopeUserRule))
+		}
+	}
+	for _, dir := range lay.chain {
+		for _, rd := range ruleDirs {
+			match(dir, rulesUnder(filepath.Join(dir, rd), ScopeRule))
 		}
 	}
 	rel, err := filepath.Rel(lay.wsRoot, full)
@@ -553,7 +710,7 @@ func OnDemandFor(opts Options, touched string) []string {
 			continue
 		}
 		dir = filepath.Join(dir, part)
-		for _, n := range append(append([]string(nil), names...), localName) {
+		for _, n := range append(append([]string(nil), names...), localNames...) {
 			p := filepath.Join(dir, n)
 			if info, err := os.Stat(p); err == nil && info.Mode().IsRegular() {
 				if real, err := filepath.EvalSymlinks(p); err == nil && isNestedInstruction(lay, real) {
@@ -568,8 +725,15 @@ func OnDemandFor(opts Options, touched string) []string {
 // scopeLabel describes a scope for the model.
 func scopeLabel(f File) string {
 	switch f.Scope {
+	case ScopeManaged:
+		return "instructions from the administrator of this machine"
 	case ScopeUser:
 		return "user instructions, apply to every project"
+	case ScopeUserRule:
+		if len(f.Globs) > 0 {
+			return "user rule for files matching " + strings.Join(f.Globs, ", ")
+		}
+		return "user rule"
 	case ScopeProject:
 		return "project instructions"
 	case ScopeAncestor:
