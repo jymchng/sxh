@@ -1,7 +1,7 @@
 # Claude Code composer keys: Up, Down, Enter and Esc, with and without queued messages
 
 Date: 2026-12-03. Subject: Claude Code **2.1.335**, the build installed on
-the research machine. This note feeds the requirement rows COMP-05, COMP-08,
+the research machine. This note feeds the requirement rows COMP-05, COMP-08, COMP-31,
 COMP-28, COMP-29, COMP-36, COMP-37, KEY-08 and KEY-16 in
 `docs/tui/research/requirements.md`.
 
@@ -223,3 +223,113 @@ queued messages (COMP-28): the others are not in the preview, the hint,
 the count, Up, the selection, `/unqueue` or send-now, and a delivered one
 renders as its notice row, never as a `❯` prompt, and stays out of the
 prompt history.
+
+## 9. Mid-turn delivery
+
+Added 2026-12-03 after an owner report: in a real session a prompt sat as
+`❯ spawn 7 reviewers later ⎿ Queued · ctrl+x ctrl+s to send now` while the
+model ran tool after tool. In sxh a queued prompt waited for the end of
+the turn. Claude Code 2.1.335 does not wait: it hands queued prompts to
+the model **inside the running turn**, after each tool batch. Everything
+below is read from the code of the installed binary (tag Code); none of
+it was watched happening.
+
+### 9.1 When the queue is drained
+
+| Fact | Evidence (Code) |
+|---|---|
+| After a tool batch has run and its results are collected, and before the next model call, the query loop reads the queue. Telemetry brackets the step: `tengu_query_before_attachments` before, `tengu_query_after_attachments` after. | `l("tengu_query_before_attachments",{messagesForQueryCount:V.length,assistantMessagesCount:xe.length,toolResultsCount:St.length,…})` … `l("tengu_query_after_attachments",{totalToolResultsCount:St.length,…})` |
+| It takes the commands of priority `now` and `next` (typed prompts are `next`); `later` ones (most task notifications) wait. | `ci=(O=[])=>o6(M.messageQueue.getCommandsByMaxPriority("next").concat(…),{isMainThread:de,currentAgentId:M.agentId,isWords:GS})` |
+| This happens at **every** tool boundary of the turn, not only the first. A response without tool calls ends the turn before this step; the queue then runs as the next turn. | the step sits in the tool-result branch of the loop, before `Wk("query_recursive_call")` |
+| The main thread takes the commands addressed to it; a subagent loop takes only task notifications addressed to its own agent id, never the user's prompts. | `function o6(e,{isMainThread:n,currentAgentId:r,isWords:g}){let h=e.filter((y)=>{if(y.waitsOutStop===!0\|\|y.startsStopped===!0\|\|mae(y)&&g?.(y)!==!0)return!1;if(n&&_u(y))return!0;if(n&&!Bro())return!1;return(y.mode==="task-notification"\|\|…)&&y.agentId===r});…}` with `function _u(e){return e.agentId===lt()}` |
+| Taken commands are consumed (reason `absorbed_mid_turn`), logged as delivered `mid_turn`, and their lifecycle moves to `started`. | `M.messageQueue.consume(Dt,{reason:"absorbed_mid_turn"}),SLt(Dt,"mid_turn",{calls:ao,replies:xe})` … `yield{type:"command_lifecycle",uuid:ut.uuid,state:"started"}` |
+| A command that could not become an attachment stays queued; a partial emission is logged as an error. | `[query] queued_command attachments degraded to 0 for ${Dt.length} consumed command(s) — leaving them queued instead of dropping them`; `[query] partial queued_command emission: ${O}/${Dt.length} — removing commands that were not all delivered` |
+
+### 9.2 Which inputs wait for the end of the turn
+
+| Input | Mid-turn? | Evidence (Code) |
+|---|---|---|
+| A typed prompt (`mode: "prompt"`) | yes | `var y4i=new Set(["prompt","task-notification"]);…function qFt(e){return y4i.has(e.mode)}`; the loop keeps `st=$r.filter(qFt)` |
+| A slash command (`/name …`), custom commands and skills included | no: it runs through the command processor after the turn | `function mae(e){return Zh(e.value)&&!e.skipSlashCommands}`, excluded by `o6`. The exception `isWords` lets a `/word` that names no command through, for some models only: `IPo` … `"slashWordsTakenBy: the command look-up threw, so this slash line waits for the turn's end"` |
+| `!` bash mode | no | mode `bash` is not in `y4i` |
+| Task notifications (a background agent or shell finished) | only those queued with priority `next`; most are `later` and arrive at the turn boundary (§8) | `getCommandsByMaxPriority("next")` |
+| Anything, once Esc interrupted the turn | no: while the abort signal is set only poll events are taken; prompts stay queued and run after | `Be.abortController.signal.aborted?ci().filter(ow):pm()`; `[query] abort/suspension during mid-turn absorption — leaving ${Dt.length} command(s) queued` |
+
+### 9.3 What the model receives
+
+Each taken prompt becomes a `queued_command` attachment
+(`getQueuedCommandAttachments`) pushed after the batch's tool results
+(`St.push(Ut)`), so it travels in the same user message as the results
+("often alongside the next tool result"). For a person's prompt (origin
+absent or `human`) the text is:
+
+```
+function Bur(e){return`${Vxt}${e}${Ynt}`}
+Vxt=`The user sent a new message while you were working:\n`
+Ynt=`\nThis is how Claude Code surfaces messages the user sends mid-turn — within the running turn, often alongside the next tool result, rather than as a separate conversation turn. Address the message above as you continue this turn.`
+```
+
+It is wrapped in a system reminder: the normaliser's
+`case"queued_command"` passes the message through `Hf`, which maps each
+text through `function Ei(e){return`${kS}\n${e}\n${qR}`}` with
+`kS="<system-reminder>",qR="</system-reminder>"`. The role is `user` and
+the message is not meta (`de={}` for a human origin). Images pasted with
+the prompt follow as image blocks. The telemetry classifier recognises
+the prefix as `queued_user` (`if(e.startsWith(Vxt,r))return"queued_user"`).
+
+### 9.4 What the transcript shows
+
+The attachment is yielded into the message list where it was taken
+(`yield Ut`), after the tool results of the batch, and the command leaves
+the queue (`consume`). The `Queued` row under the spinner goes away and
+the prompt appears as the user's message between the tool rows while the
+turn goes on. (Inferred: the rendering component was not traced.)
+
+### 9.5 Interactions
+
+| Case | Behaviour | Evidence |
+|---|---|---|
+| Esc | The turn is cancelled; it absorbs nothing more (§9.2) and the queued prompts run after it. | as §9.2 |
+| Send now (`ctrl+x ctrl+s`) | Cancels the running request (`tengu_cancel` with source `queued_send_now`) so the queue runs at once; behind a gate (`Jxn()`) it delivers without cancelling (`deliverWithoutCancel`). Mid-turn delivery is what happens without the key. | `function uGt(h){let F=Jxn();if(F&&cGt(h)&&h.deliverWithoutCancel())return c("input_send_now_key"),!0;switch(pGt(h)){…}}`; `pGt` calls `h.interruptRunningTurn()` and `Ovn(w("queued_send_now"),h)` |
+| Up (take back) | Only prompts still queued can be taken back; an absorbed one is part of the turn. | `consume` removes them from `getCommandQueue()` |
+| Plan mode | No mode check in the drain: a queued prompt is delivered mid-turn in plan mode too. | Inferred: none of the filters reads the permission mode |
+| UserPromptSubmit hooks | A queued prompt carries the result of its submit hooks (`promptSubmitted`); their output is added after the attachment. | `md(Ot?.promptSubmitted,Be,…)`; partly inferred |
+
+### 9.6 sxh
+
+Row COMP-31. The daemon is authoritative (`docs/protocol/turns.md`
+"Mid-turn delivery"):
+
+- At every tool-round boundary after the first model call, the running
+  agent turn takes every QUEUED turn of its session whose source is
+  `user`, whose kind is the plain agent turn, and that was not submitted
+  with `delivery: "turn_end"`. Each becomes a `user_message` item of the
+  running turn `{text, delivered: "mid_turn", queued_turn_id}`; the
+  queued turn ends `CANCELLED` with error `delivered_mid_turn`; durable
+  `message.created`, `turn.cancelled` and `turn.queued_delivered` are
+  committed in one transaction on the session actor, so every client
+  drops the `Queued` row and shows the prompt where it was taken.
+- The model sees the wrapper above inside `<system-reminder>`, with
+  "Claude Code" replaced by "sxh" (`agent.MidTurnText`); history rebuilt
+  later wraps it the same way.
+- UserPromptSubmit hooks run for each prompt before it is delivered
+  (block: the queued turn ends `CANCELLED`, `blocked: …`; context: a
+  context item after the prompt).
+- The TUI submits the prompts its slash commands produce with
+  `delivery: "turn_end"`; `!` input never enters the turn queue. Inputs
+  the daemon queued itself (monitors, messages, schedules, subagent
+  notices) keep waiting for the turn's end, like Claude Code's `later`
+  notifications.
+- Nothing is delivered while the turn is being cancelled or the daemon
+  shuts down: those prompts stay queued.
+
+Differences kept:
+
+- Send now stays sxh's steering (`turn.steer`, delivered at the next
+  boundary without cancelling), close to Claude Code's
+  `deliverWithoutCancel`; steered input is not wrapped.
+- Claude Code also folds queued prompts into the first request of a new
+  turn and sends several queued prompts as one batch; sxh starts queued
+  turns one by one and delivers mid-turn only after the first model call.
+- The per-turn effort of a queued prompt (`turn.submit {effort}`) does not
+  apply when it is delivered mid-turn.

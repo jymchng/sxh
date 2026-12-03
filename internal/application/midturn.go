@@ -14,7 +14,7 @@ import (
 	"github.com/sxh-io/sxh/internal/runtime/agent"
 )
 
-// Mid-turn delivery of queued prompts (COMP-38, docs/protocol/turns.md
+// Mid-turn delivery of queued prompts (COMP-31, docs/protocol/turns.md
 // "Mid-turn delivery"; Claude Code 2.1.335, composer-keys.md §9). Claude
 // Code drains its prompt queue after every tool batch, before the next
 // model call, and sends the queued prompts to the model inside the running

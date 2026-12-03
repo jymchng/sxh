@@ -226,7 +226,7 @@ func (m *Module) onTurnStart(ctx context.Context, t application.TurnStart) (appl
 }
 
 // onMidTurnPrompt runs UserPromptSubmit hooks for a queued prompt a
-// running turn is about to take (mid-turn delivery, COMP-38): the hooks
+// running turn is about to take (mid-turn delivery, COMP-31): the hooks
 // a queued turn would have run when it started.
 func (m *Module) onMidTurnPrompt(ctx context.Context, t application.TurnStart) (application.TurnStartDecision, error) {
 	snap := m.sessionView(ctx, t.SessionID)

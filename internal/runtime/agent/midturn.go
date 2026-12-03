@@ -4,7 +4,7 @@ import (
 	"github.com/sxh-io/sxh/internal/providers"
 )
 
-// Mid-turn delivery of queued prompts (COMP-38; Claude Code 2.1.335,
+// Mid-turn delivery of queued prompts (COMP-31; Claude Code 2.1.335,
 // docs/cc-parity/research/composer-keys.md §9). A prompt the user queued
 // while a turn runs is taken at the next tool-round boundary and stored as
 // a user_message item of the running turn with "delivered": "mid_turn".
