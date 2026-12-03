@@ -42,6 +42,9 @@ func init() {
 			if name := strings.TrimSpace(args); name != "" {
 				return m.renameSession(m.sid(), name)
 			}
+			if m.gate(string(daemonlink.GateSideQuery)) {
+				return m.generateName() // CMD-19, cmd_rename_gen.go
+			}
 			return m.Push(&kit.Input{
 				InputID: "rename", Heading: "Rename session", Label: "Name: ",
 				Field:  m.s.Info().Name,

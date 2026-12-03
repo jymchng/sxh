@@ -737,3 +737,42 @@ func TestModelPickerSavesUserDefault(t *testing.T) {
 		t.Fatalf("configure %v", ch)
 	}
 }
+
+// CMD-19: /rename without a name asks the model for one (Claude Code's
+// kebab-case prompt over session.side_query) and renames the session;
+// with no conversation yet it says so, as CC does.
+func TestRenameGeneratesAName(t *testing.T) {
+	f := newTUI4Fixture(t, func(l *daemonlink.FakeLink) {
+		l.Respond("session.side_query", map[string]any{"query_id": "q", "answer": "```json\n{\"name\": \"Fix Login Bug\"}\n```"})
+		l.Respond("session.update", map[string]any{"session_id": "ses-1", "name": "fix-login-bug"})
+	}, "session_rename", "side_query")
+	f.send(tea.WindowSizeMsg{Width: 100, Height: 30})
+	f.command("/rename")
+	if !strings.Contains(f.toastText(), "Couldn't generate a name: no conversation yet. Usage: /rename <name>") || len(f.link.CallsTo("session.side_query")) != 0 {
+		t.Fatalf("empty session: toast %q", f.toastText())
+	}
+	user := f.ev("message.created", map[string]any{"item_id": "u1", "turn_id": "t1", "type": state.ItemUser})
+	user.Item = item("u1", "t1", state.ItemUser, 1, map[string]any{"text": "the login form rejects valid passwords"})
+	f.emit(user)
+	f.command("/rename")
+	q := f.link.CallsTo("session.side_query")
+	if len(q) != 1 {
+		t.Fatalf("side_query calls %d", len(q))
+	}
+	if p, _ := q[0].Args[0].(map[string]any); !strings.Contains(fmt.Sprint(p["question"]), "kebab-case name (2-4 words)") {
+		t.Fatalf("question %v", p)
+	}
+	var p struct {
+		Name string `json:"name"`
+	}
+	lastParams(t, f.link, "session.update", &p)
+	if p.Name != "fix-login-bug" {
+		t.Fatalf("renamed to %q", p.Name)
+	}
+	f.mustContain("Session renamed to: fix-login-bug")
+	for in, want := range map[string]string{`{"name":"add-auth-feature"}`: "add-auth-feature", "no json": "", `{"name": "  Debug: Test Failures!! "}`: "debug-test-failures"} {
+		if got := parseGeneratedName(in); got != want {
+			t.Errorf("parse %q = %q, want %q", in, got, want)
+		}
+	}
+}

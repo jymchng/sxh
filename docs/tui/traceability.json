@@ -580,10 +580,10 @@
     "tests": "TestForkInBackgroundWithPrompt, TestBranchGateClosed | internal/history (L3, daemontest over the Unix socket): TestL3RewindAndFork"
   },
   "CMD-19": {
-    "impl": "session.update {name}; session.updated carries name (and metadata on rename) | internal/tui (TUI-4): app/cmd_resume.go /rename, resume picker Ctrl+R",
-    "notes": "/rename <name> → session.update {name}; without an argument an input asks for the name. Gap: no generated title (no daemon method); impact: the user types the name | daemon: Rename reaches every client. Gap: no daemon method generates a name when /rename has no argument (remaining work: a one-shot model call like session.side_query).",
-    "status": "partial",
-    "tests": "TestRenameCommand, TestRenameUpdatesMirror, TestSessionUpdatedRefreshesName, TestResumePickerRenameAndPreview | internal/history (L3, daemontest over the Unix socket): TestL3RenameBroadcast"
+    "impl": "session.update {name}; session.updated carries name (and metadata on rename) | internal/tui (TUI-4): app/cmd_resume.go /rename, resume picker Ctrl+R; PART-C: /rename without a name sends Claude Code's name prompt ('Generate a short kebab-case name (2-4 words) …') as session.side_query, reads {\"name\"} from the answer, keeps it kebab-case and renames with session.update; with no conversation: 'Couldn't generate a name: no conversation yet. Usage: /rename <name>' (app/cmd_rename_gen.go); without the side_query gate the name field opens as before",
+    "notes": "Done: the daemon's side query (the session's own context and model) generates the name, so no new daemon method was needed.",
+    "status": "done",
+    "tests": "TestRenameCommand, TestRenameUpdatesMirror, TestSessionUpdatedRefreshesName, TestResumePickerRenameAndPreview | internal/history (L3, daemontest over the Unix socket): TestL3RenameBroadcast, internal/tui/app: TestRenameGeneratesAName"
   },
   "CMD-20": {
     "impl": "session.export {format: text|markdown|jsonl} | internal/tui (TUI-4): app/cmd_export.go /export [file]",
