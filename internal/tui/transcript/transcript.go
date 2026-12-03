@@ -12,7 +12,8 @@
 //   - RegisterItemRenderer replaces or adds the renderer of an item type.
 //   - RegisterTool sets the header title, argument summary and optional
 //     result body of a tool; built-in tools are registered in tool_*.go.
-//   - EditLineStart supplies real file line numbers for edit diffs.
+//   - Edit diffs take file line numbers and context from the daemon's
+//     edit hunks (the result's "edit", or the tool.preview before it).
 //   - ResultRows and OutputPreview build the "  ⎿  " rows used by the
 //     default tool body, for custom bodies that want the same look.
 package transcript
@@ -96,6 +97,11 @@ type ToolRenderer struct {
 	// whose result succeeded. nil, or a nil return, means the default
 	// output preview.
 	Body func(call, result *state.Item, c RenderCtx) []string
+	// Denied renders the rows of a call whose approval was denied
+	// ("Rejected update to <file>" and the refused diff). note is the
+	// reviewer's comment, sanitised to one line. nil, or a nil return,
+	// means "Not run · rejected".
+	Denied func(call, result *state.Item, note string, c RenderCtx) []string
 }
 
 // LookupTool returns a tool's registered renderer (to wrap it).

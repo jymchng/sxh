@@ -32,6 +32,10 @@ type resultDecode struct {
 	callID, output string
 	isErr          bool
 	exitCode       *int
+	// interrupted: the call was cut short by the turn's cancellation.
+	interrupted bool
+	// edit is an edit_file result's {path, hunks, replacements}.
+	edit json.RawMessage
 }
 
 const decodeCacheMax = 8192
@@ -103,6 +107,13 @@ func resultOf(it *state.Item) resultDecode {
 	if !ok {
 		d.callID, d.output, d.isErr = it.ToolResult()
 		d.exitCode = decodeExitCode(it)
+		var extra struct {
+			Interrupted bool            `json:"interrupted"`
+			Edit        json.RawMessage `json:"edit"`
+		}
+		if json.Unmarshal(it.Content, &extra) == nil {
+			d.interrupted, d.edit = extra.Interrupted, extra.Edit
+		}
 		decodes.Lock()
 		if len(decodes.results) >= decodeCacheMax {
 			clear(decodes.results)

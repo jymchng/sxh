@@ -58,9 +58,11 @@ func inspectTool(s *state.Session, call *state.Item) toolView {
 	if v.ts != nil && v.ts.ApprovalID != "" {
 		v.appr = s.Approval(v.ts.ApprovalID)
 	}
+	interrupted := false
 	if v.result != nil {
 		_, v.output, v.isErr = toolResult(v.result)
 		v.exitCode = resultExitCode(v.result)
+		interrupted = resultOf(v.result).interrupted
 	}
 	t := s.Turn(call.TurnID)
 	ended := t != nil && (state.IsTerminalTurn(t.Status) || t.Status == state.TurnInterrupted)
@@ -69,11 +71,15 @@ func inspectTool(s *state.Session, call *state.Item) toolView {
 		v.phase = phaseDenied
 	case v.appr != nil && v.appr.State == state.ApprovalExpired && v.result == nil:
 		v.phase = phaseExpired
+	case v.result != nil && v.isErr && (interrupted || (ended && turnStopped(t) && cancelText(v.output))):
+		// The turn was cancelled while the call ran: "Interrupted", never
+		// the tool's cancellation text ("context canceled").
+		v.phase = phaseInterrupted
 	case v.result != nil && v.isErr:
 		v.phase = phaseError
 	case v.result != nil:
 		v.phase = phaseOK
-	case ended && (t.Status == state.TurnCancelled || t.Status == state.TurnInterrupted):
+	case ended && turnStopped(t):
 		v.phase = phaseInterrupted
 	case ended:
 		v.phase = phaseNoResult
@@ -85,6 +91,22 @@ func inspectTool(s *state.Session, call *state.Item) toolView {
 		v.phase = phasePending
 	}
 	return v
+}
+
+// turnStopped reports a turn the user cancelled or interrupted.
+func turnStopped(t *state.Turn) bool {
+	return t != nil && (t.Status == state.TurnCancelled || t.Status == state.TurnInterrupted)
+}
+
+// cancelText recognises the output of a call that ended because its
+// context was cancelled, from daemons that do not mark the result
+// interrupted.
+func cancelText(out string) bool {
+	switch strings.TrimSpace(out) {
+	case "context canceled", "tool execution aborted: context canceled", "signal: killed":
+		return true
+	}
+	return false
 }
 
 // resultExitCode reads the optional exit_code of a tool_result item.
@@ -221,6 +243,14 @@ func renderToolCall(it *state.Item, c RenderCtx) []string {
 	if v.phase == phaseOK {
 		if r, ok := toolRenderer(v.name); ok && r.Body != nil {
 			if body := r.Body(it, v.result, c); body != nil {
+				return append(out, fitStrings(body, c.W)...)
+			}
+		}
+	}
+	if v.phase == phaseDenied {
+		if r, ok := toolRenderer(v.name); ok && r.Denied != nil {
+			note := strings.TrimSpace(term.Sanitize(v.appr.ResolutionNote, term.Inline))
+			if body := r.Denied(it, v.result, note, c); body != nil {
 				return append(out, fitStrings(body, c.W)...)
 			}
 		}
