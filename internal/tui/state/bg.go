@@ -45,6 +45,9 @@ const (
 	// ProcDetailShutdown is the detail of processes the daemon stopped
 	// when it shut down.
 	ProcDetailShutdown = "daemon_shutdown"
+	// ProcDetailReaped starts the detail of a process the daemon stopped
+	// for being idle (processes.idle_reap_after; BG-08).
+	ProcDetailReaped = "reaped: idle for "
 )
 
 // ProcessTailCap bounds the live output kept per process.
@@ -52,22 +55,25 @@ const ProcessTailCap = 32 << 10
 
 // Process is the daemon's process record plus live output.
 type Process struct {
-	ID           string     `json:"id"`
-	SessionID    string     `json:"session_id"`
-	TurnID       string     `json:"turn_id,omitempty"`
-	CallID       string     `json:"call_id,omitempty"`
-	Name         string     `json:"name,omitempty"`
-	Command      string     `json:"command"`
-	Cwd          string     `json:"cwd,omitempty"`
-	StartedBy    string     `json:"started_by,omitempty"`
-	PID          int        `json:"pid,omitempty"`
-	Status       string     `json:"status"`
-	ExitCode     *int       `json:"exit_code,omitempty"`
-	Signal       string     `json:"signal,omitempty"`
-	Detail       string     `json:"detail,omitempty"`
-	NotifyOnExit bool       `json:"notify_on_exit,omitempty"`
-	Promoted     bool       `json:"promoted,omitempty"`
-	OutputBytes  int64      `json:"output_bytes,omitempty"`
+	ID           string `json:"id"`
+	SessionID    string `json:"session_id"`
+	TurnID       string `json:"turn_id,omitempty"`
+	CallID       string `json:"call_id,omitempty"`
+	Name         string `json:"name,omitempty"`
+	Command      string `json:"command"`
+	Cwd          string `json:"cwd,omitempty"`
+	StartedBy    string `json:"started_by,omitempty"`
+	PID          int    `json:"pid,omitempty"`
+	Status       string `json:"status"`
+	ExitCode     *int   `json:"exit_code,omitempty"`
+	Signal       string `json:"signal,omitempty"`
+	Detail       string `json:"detail,omitempty"`
+	NotifyOnExit bool   `json:"notify_on_exit,omitempty"`
+	Promoted     bool   `json:"promoted,omitempty"`
+	OutputBytes  int64  `json:"output_bytes,omitempty"`
+	// LogTruncated: older output was dropped from the daemon log
+	// (processes.log_cap_bytes; BG-08).
+	LogTruncated bool       `json:"log_truncated,omitempty"`
 	StartedAt    time.Time  `json:"started_at"`
 	EndedAt      *time.Time `json:"ended_at,omitempty"`
 
@@ -534,6 +540,7 @@ func reduceProcessExited(s *Session, e Event) Change {
 		Name       string `json:"name"`
 		DurationMs int64  `json:"duration_ms"`
 		Output     int64  `json:"output_bytes"`
+		Truncated  bool   `json:"log_truncated"`
 	}
 	if e.Decode(&p) != nil || p.ProcessID == "" {
 		return Change{}
@@ -555,6 +562,7 @@ func reduceProcessExited(s *Session, e Event) Change {
 	}
 	rec.Status = st
 	rec.ExitCode, rec.Signal, rec.Detail = p.ExitCode, p.Signal, p.Detail
+	rec.LogTruncated = rec.LogTruncated || p.Truncated
 	if p.Name != "" {
 		rec.Name = p.Name
 	}

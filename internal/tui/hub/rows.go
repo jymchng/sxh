@@ -330,6 +330,8 @@ func processEnd(p *state.Process) string {
 		return "Interrupted (sxh-daemon restarted)"
 	case p.Status == state.ProcKilled && p.Detail == state.ProcDetailShutdown:
 		return "Stopped (sxh-daemon shut down)"
+	case p.Status == state.ProcKilled && strings.HasPrefix(p.Detail, state.ProcDetailReaped):
+		return "Stopped (idle for " + strings.Fields(strings.TrimPrefix(p.Detail, state.ProcDetailReaped) + " ?")[0] + ")"
 	case p.Status == state.ProcKilled:
 		return "Stopped"
 	case p.ExitCode != nil && *p.ExitCode != 0:

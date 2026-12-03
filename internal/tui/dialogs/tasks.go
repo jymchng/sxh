@@ -247,6 +247,8 @@ func procStatus(p *state.Process) string {
 		return "interrupted"
 	case p.Status == state.ProcKilled && p.Detail == state.ProcDetailShutdown:
 		return "stopped · sxh-daemon shut down"
+	case p.Status == state.ProcKilled && strings.HasPrefix(p.Detail, state.ProcDetailReaped):
+		return "stopped · idle for " + strings.Fields(strings.TrimPrefix(p.Detail, state.ProcDetailReaped) + " ?")[0]
 	case p.Status == state.ProcKilled:
 		return "stopped"
 	case p.ExitCode != nil && *p.ExitCode != 0:
@@ -804,6 +806,9 @@ func (d *Tasks) outputBox(env Env, w, room int) []string {
 	}
 	out = append(out, bot)
 	showing := "Showing " + plural(end-start, "line")
+	if p != nil && p.LogTruncated && start == 0 {
+		showing += " · older output dropped (log cap)"
+	}
 	if start > 0 || (b != nil && !b.complete && b.from > 0) {
 		showing += " · ↑/↓ to scroll"
 	}

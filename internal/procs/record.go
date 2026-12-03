@@ -71,9 +71,12 @@ type Process struct {
 	LogPath  string `json:"log_path"`
 	// OutputBytes is the total number of output bytes written so far
 	// (the next log offset). The log itself may hold fewer bytes (ring).
-	OutputBytes int64      `json:"output_bytes"`
-	StartedAt   time.Time  `json:"started_at"`
-	EndedAt     *time.Time `json:"ended_at,omitempty"`
+	OutputBytes int64 `json:"output_bytes"`
+	// LogTruncated is true once older output was dropped from the log
+	// (processes.log_cap_bytes). Derived from the log, not stored.
+	LogTruncated bool       `json:"log_truncated,omitempty"`
+	StartedAt    time.Time  `json:"started_at"`
+	EndedAt      *time.Time `json:"ended_at,omitempty"`
 }
 
 // MonitorState is the lifecycle state of a monitor.

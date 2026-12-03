@@ -2,11 +2,72 @@ package server_test
 
 import (
 	"context"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/gorilla/websocket"
+
+	"github.com/sxh-io/sxh/internal/config"
 	"github.com/sxh-io/sxh/internal/providers/fake"
 )
+
+// BG-19: the monitor tool's ws source: text frames become monitor
+// turns, the socket's close ends the monitor.
+func TestBGMonitorWebSocketSource(t *testing.T) {
+	up := websocket.Upgrader{}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		c, err := up.Upgrade(w, r, nil)
+		if err != nil {
+			return
+		}
+		defer c.Close()
+		_ = c.WriteMessage(websocket.TextMessage, []byte("deploy 42 finished"))
+		time.Sleep(300 * time.Millisecond)
+		_ = c.WriteMessage(websocket.CloseMessage, websocket.FormatCloseMessage(websocket.CloseNormalClosure, "done"))
+		_, _, _ = c.ReadMessage()
+	}))
+	defer srv.Close()
+	e := startE1(t, func(c *config.Config) {
+		c.Monitors.WSAllowPrivate = true
+		c.Permissions.Rules = append(c.Permissions.Rules, config.RuleConfig{Tools: []string{"monitor"}, Effect: "allow"})
+	})
+	e.d.Fake().SetScript(toolScript("ws", "^watch the socket", toolCall("call_ws", "monitor", map[string]any{
+		"description": "deploy events", "ws": map[string]any{"url": "ws" + strings.TrimPrefix(srv.URL, "http")},
+	})))
+	e.submit("watch the socket")
+	m := e.waitMonitor("ended")
+	if m.EndReason != "stream_ended" || !strings.HasPrefix(m.Command, "websocket ws://") {
+		t.Fatalf("monitor: %+v", m)
+	}
+	e.waitIdle()
+	var all []string
+	for _, tr := range e.turnsFrom("monitor") {
+		all = append(all, tr.Input)
+	}
+	if s := strings.Join(all, "\n"); !strings.Contains(s, "deploy 42 finished") || !strings.Contains(s, "WebSocket closed: 1000") {
+		t.Fatalf("monitor turns:\n%s", s)
+	}
+}
+
+// BG-19: a WebSocket to a private address is refused by default.
+func TestBGMonitorWebSocketPrivateDenied(t *testing.T) {
+	e := startE1(t, func(c *config.Config) {
+		c.Permissions.Rules = append(c.Permissions.Rules, config.RuleConfig{Tools: []string{"monitor"}, Effect: "allow"})
+	})
+	e.d.Fake().SetScript(toolScript("ws", "^watch local", toolCall("call_ws", "monitor", map[string]any{
+		"description": "local", "ws": map[string]any{"url": "ws://127.0.0.1:9/events"},
+	})))
+	e.submit("watch local")
+	if out := e.lastRequest(); !strings.Contains(out, "which is in a private, link-local, or cloud-metadata range") {
+		t.Fatalf("tool result:\n%s", out)
+	}
+	if len(e.monitors()) != 0 {
+		t.Fatal("a monitor was created")
+	}
+}
 
 // BG-22: the model creates, lists and deletes recurring schedules with
 // cron_create, cron_list and cron_delete (Claude Code's CronCreate,

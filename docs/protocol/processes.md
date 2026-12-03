@@ -15,6 +15,8 @@ Feature strings (`runtime.capabilities.features`):
 | `process_exit_trigger` | an agent-started process that exits starts (or queues) a model turn |
 | `monitors` | `monitor.*` methods and events, the `monitor` / `monitor_stop` tools |
 | `monitor_filters` | the monitor `pattern` line filter (no turn without a match) |
+| `monitor_ws` | the monitor `ws` source: a WebSocket whose text frames are events (BG-19) |
+| `idle_reaping` | `processes.idle_reap_after` stops idle background processes (BG-08) |
 
 ## Records
 
@@ -29,10 +31,12 @@ Feature strings (`runtime.capabilities.features`):
   status: "running" | "exited" | "killed" | "lost",
   exit_code?,            // absent while running and for lost; 128+N when ended by signal N
   signal?,               // "TERM", "KILL", … when ended by a signal
-  detail?,               // "stop requested", "daemon_shutdown", "daemon restart", "monitor stopped", …
+  detail?,               // "stop requested", "daemon_shutdown", "daemon restart", "monitor stopped",
+                         // "reaped: idle for <d> (processes.idle_reap_after)", "WebSocket closed: 1000 …", …
   notify_on_exit,        // the exit becomes a model turn (process-exit trigger)
   promoted?,             // a foreground execute_shell call moved to the background
   output_bytes,          // total output bytes so far = the log's next offset
+  log_truncated?,        // true once older output was dropped (processes.log_cap_bytes)
   log_path,              // daemon-local path of the log file
   runtime_ms,            // now − started_at while running, ended_at − started_at after
   started_at, ended_at?
@@ -127,7 +131,7 @@ command already finished), -32004 denied (role).
 | Event | Kind | Payload |
 |---|---|---|
 | `process.started` | durable | `{process_id, session_id, command, cwd, pid, started_by, notify_on_exit, name?, turn_id?, call_id?, promoted?, via?, output_bytes?}` |
-| `process.exited` | durable | `{process_id, session_id, reason: "exited" \| "killed" \| "lost", exit_code?, signal?, detail?, duration_ms?, output_bytes, name?}` |
+| `process.exited` | durable | `{process_id, session_id, reason: "exited" \| "killed" \| "lost", exit_code?, signal?, detail?, duration_ms?, output_bytes, log_truncated?, name?}` |
 | `process.output` | ephemeral | `{process_id, stream: "stdout" \| "stderr", offset, chunk}` (≤ 8 KiB per event; `offset` is the log offset of `chunk`) |
 | `monitor.started` | durable | `{monitor_id, session_id, process_id, description, command?, pattern?, deadline_at?, turn_id?}` |
 | `monitor.event` | durable | `{monitor_id, session_id, process_id, lines: [string], truncated: N, fired_count}` (`truncated` = lines beyond the per-event cap, shown as `+N lines`) |
@@ -145,7 +149,7 @@ All tools act only on processes and monitors of the calling session.
 | `execute_shell` | `{command, run_in_background?: bool}` | shell |
 | `process_output` | `{process_id, tail_lines?: int (default 50, ≤ 1000), offset?: int}` | read |
 | `process_stop` | `{process_id}` | shell |
-| `monitor` | `{description, command? \| process_id?, pattern?, deadline_seconds?}` | shell |
+| `monitor` | `{description, command? \| process_id? \| ws?: {url, protocols?}, pattern?, deadline_seconds?}` | shell |
 | `monitor_stop` | `{monitor_id}` | shell |
 
 - `execute_shell` with `run_in_background: true` starts a managed process
@@ -164,6 +168,28 @@ All tools act only on processes and monitors of the calling session.
   tool also denies monitor commands.
 - `deadline_seconds` defaults to 5 minutes and is clamped to 30 minutes
   (`monitors.default_deadline`, `monitors.max_deadline`).
+- `ws` (BG-19, Claude Code's `ws` source) opens a WebSocket from the
+  daemon instead of running a command. `url` must be an ASCII `ws://` or
+  `wss://` URL without userinfo, whitespace or control characters;
+  `protocols` are unique RFC 6455 tokens. The socket is a managed
+  process of its own (`command: "websocket <url>"`, `pid: 0`, no
+  process group) owned by the monitor, so it has a log, `process.*`
+  events, a detail view and a stop like a command. Each text frame is
+  written to its stdout and becomes monitor lines (a multi-line frame
+  arrives as one batch); a binary frame is logged and delivered as
+  `[binary frame, N bytes]`; frames over 1 MiB end the watch. The socket
+  closing ends the process with `detail: "WebSocket closed: <code>
+  <reason>"`: exit 0 for codes 1000, 1001 and 1005 (the monitor ends
+  `stream_ended`), exit 1 otherwise or on an error (`script_failed`;
+  `WebSocket error: …`, `WebSocket upgrade rejected: HTTP <status>`).
+  Hosts that resolve to a loopback, private, carrier-grade NAT,
+  link-local, multicast, unspecified or cloud-metadata address are
+  refused, before the monitor is created (`could not start the monitor:
+  <host> resolves to <ip>, which is in a private, link-local, or
+  cloud-metadata range`) and again on the connected address (no DNS
+  rebinding); no proxy is used. `monitors.ws_allow_private: true` lifts
+  the check (tests, closed networks). A `ws` monitor is authorized by
+  the `monitor` tool's own permission rules (it runs no command).
 
 ## Delivery to the agent
 
@@ -221,6 +247,7 @@ system) never take them.
 
 - a user stopped an agent-started process (`process.stop`) or any
   monitor (`monitor.stop`);
+- idle reaping stopped a process (kind `reaped`, below);
 - graceful daemon shutdown stopped agent-started processes and active
   monitors;
 - crash recovery found processes and monitors lost;
@@ -268,14 +295,16 @@ system) never take them.
     "max_running": 64,
     "max_per_session": 16,
     "auto_background_after": "0s",
-    "exit_tail_lines": 20
+    "exit_tail_lines": 20,
+    "idle_reap_after": "0s"
   },
   "monitors": {
     "default_deadline": "5m",
     "max_deadline": "30m",
     "batch_window": "1s",
     "max_lines": 200,
-    "max_per_session": 16
+    "max_per_session": 16,
+    "ws_allow_private": false
   }
 }
 ```
@@ -285,3 +314,26 @@ Zero values select the defaults shown. `processes.shutdown` is `stop`
 foreground `execute_shell` call that runs longer than that instead of
 waiting further; a value ≥ `tools.shell_timeout` promotes the call at
 its timeout instead of killing it.
+
+### Output cap and idle reaping (BG-08)
+
+- **Output cap**: one process log keeps at most `processes.log_cap_bytes`
+  (8 MiB; Claude Code: 5 GB). Older output is dropped, offsets stay
+  valid, `process.logs` says `truncated`, the record and
+  `process.exited` carry `log_truncated: true`, the exit notice says
+  `the log was capped (processes.log_cap_bytes), so the oldest output
+  was dropped`, and the TUI detail says `older output dropped (log
+  cap)`. The process itself is never stopped for its output.
+- **Idle reaping** is explicit and **off by default** (`idle_reap_after:
+  "0s"`): sxh never kills a background process on its own. Set
+  `processes.idle_reap_after` to stop a managed process that wrote no
+  output (stdout or stderr) for that long. Processes watched by an
+  active monitor are left alone (the monitor deadline bounds them). A
+  reap stops the process like a user stop (SIGTERM, SIGKILL after
+  `stop_grace`); the record ends `killed` with `detail: "reaped: idle
+  for <d> (processes.idle_reap_after)"`; the daemon logs `procs: reaping
+  idle process` (process, session, name, command) at INFO, and the
+  reaper's start at INFO; a notice (kind `reaped`) is held for the
+  agent's next user turn (a reap never starts a turn). The TUI shows
+  `stopped · idle for <d>` in the tasks list and `Stopped (idle for <d>)`
+  on the tool row.
