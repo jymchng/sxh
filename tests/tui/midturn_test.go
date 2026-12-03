@@ -56,3 +56,28 @@ func TestQueuedMessageDeliveredAtToolRound(t *testing.T) {
 		t.Fatalf("the model's wrapper is shown:\n%s", s.Framed())
 	}
 }
+
+// The other half of COMP-31: a prompt queued during a turn that makes no
+// tool call (so there is no tool round to take it) is submitted as the
+// next turn as soon as the turn ends, without any key; it never stays
+// stuck in the queue.
+func TestQueuedMessageRunsAfterTextOnlyTurn(t *testing.T) {
+	f := newFixture(t)
+	term := f.start(classic)
+	submit(term, "e2e stream")
+	f.d.WaitHeld("stream")
+	term.WaitFlat(streamFirstChunk)
+	submit(term, "after-text-queued")
+	term.WaitFor(func(s harness.Screen) bool {
+		r := s.Row("after-text-queued")
+		return r >= 0 && s.LastRow(queuedRowMark) == r+1
+	})
+	f.d.Release("stream")
+	term.WaitFlat(streamCompleteMark)
+	// The echo fallback answers the queued prompt as its own turn.
+	term.WaitFlat("(fake) after-text-queued")
+	s := waitIdle(term)
+	if s.Contains(" Queued ·") || s.Contains(hintQueued) {
+		t.Fatalf("a prompt stayed queued after the turn ended:\n%s", s.Framed())
+	}
+}
