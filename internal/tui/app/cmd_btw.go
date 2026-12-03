@@ -9,17 +9,23 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/sxh-io/sxh/internal/tui/anim"
 	"github.com/sxh-io/sxh/internal/tui/commands"
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
+	"github.com/sxh-io/sxh/internal/tui/dialogs"
 	"github.com/sxh-io/sxh/internal/tui/dialogs/btw"
 	"github.com/sxh-io/sxh/internal/tui/keymap"
 	"github.com/sxh-io/sxh/internal/tui/state"
+	"github.com/sxh-io/sxh/internal/tui/term"
 )
 
-// /btw <question> (CMD-26): session.side_query answers from the session's
-// context without storing anything; the answer streams as ephemeral
-// side_query.delta events for our query_id. Esc cancels a running query
-// (session.side_query.cancel).
+// /btw <question> (CMD-26, docs/cc-parity/research/btw.md):
+// session.side_query answers from the session's context without storing
+// anything; the answer streams as ephemeral side_query.delta events for
+// our query_id. Esc cancels a running query (session.side_query.cancel).
+// The daemon keeps no side-question history, so the TUI keeps this run's
+// answered exchanges per session (browse with [ ] or ⇧←/→, x clears);
+// /btw alone reopens the last one.
 
 func init() {
 	commands.Register(&commands.Command{
@@ -35,7 +41,7 @@ func init() {
 	})
 	RegisterMsgHandler(func(msg tea.Msg) MsgHandler {
 		switch msg.(type) {
-		case btw.Copy, btw.Fork, btw.Closed, btw.Forward:
+		case btw.Copy, btw.Fork, btw.Closed, btw.Forward, btw.ClearHistory:
 			return handleBtwMsg
 		}
 		return nil
@@ -57,12 +63,27 @@ func init() {
 		}
 		return nil
 	})
+	RegisterDeadlineHook(func(m *Model) time.Time {
+		p, _ := m.dlg.Get(btw.ID).(*btw.Panel)
+		if p == nil {
+			return time.Time{}
+		}
+		var ds []time.Time
+		if u := p.CopiedUntil(); u.After(m.now) {
+			ds = append(ds, u)
+		}
+		if !p.Done && p.Answer == "" {
+			ds = append(ds, anim.SpinnerDeadline(p.Started, m.now, m.motion()))
+		}
+		return anim.Earliest(ds...)
+	})
 	// The panel takes its keys only while the draft is empty. A running
 	// query whose panel went away (Esc, another panel) is cancelled.
 	RegisterUpdateHook(func(m *Model, _ tea.Msg) tea.Cmd {
 		p, _ := m.dlg.Get(btw.ID).(*btw.Panel)
 		if p != nil {
 			p.DraftEmpty = m.comp.Empty() && !m.comp.MenuOpen()
+			p.Rows, p.Motion = m.h, m.motion()
 		}
 		id, _ := m.s.Ext(extBtwRunning).(string)
 		if id == "" || (p != nil && p.QueryID == id) {
@@ -76,6 +97,49 @@ func init() {
 
 // extBtwRunning holds the query id of a running side question.
 const extBtwRunning = "tui4.btw.running"
+
+// extBtwHistory holds the answered side questions of this TUI run, per
+// session id (map[string][]btw.Exchange), oldest first.
+const extBtwHistory = "tui.btw.history"
+
+// wheelPanel scrolls the /btw answer when the wheel turns over the panel.
+func (m *Model) wheelPanel(msg tea.MouseWheelMsg) bool {
+	p, _ := m.dlg.TopAt(dialogs.Panel).(*btw.Panel)
+	l := m.ti.lay
+	if p == nil || l.compTop < 0 || l.panelH == 0 || msg.Y < l.compTop-1-l.panelH || msg.Y >= l.compTop-1 {
+		return false
+	}
+	switch msg.Button {
+	case tea.MouseWheelUp:
+		p.ScrollBy(-btw.ScrollStep)
+	case tea.MouseWheelDown:
+		p.ScrollBy(btw.ScrollStep)
+	default:
+		return false
+	}
+	return true
+}
+
+func (m *Model) btwHistory() []btw.Exchange {
+	h, _ := m.s.Ext(extBtwHistory).(map[string][]btw.Exchange)
+	return h[m.sid()]
+}
+
+func (m *Model) setBtwHistory(xs []btw.Exchange) {
+	h, _ := m.s.Ext(extBtwHistory).(map[string][]btw.Exchange)
+	if h == nil {
+		h = map[string][]btw.Exchange{}
+		m.s.SetExt(extBtwHistory, h)
+	}
+	h[m.sid()] = xs
+}
+
+// openBtw pushes a panel with this session's earlier exchanges.
+func (m *Model) openBtw(p *btw.Panel, earlier []btw.Exchange) tea.Cmd {
+	p.Earlier = append([]btw.Exchange(nil), earlier...)
+	p.Rows, p.Motion, p.Started = m.h, m.motion(), m.now
+	return m.Push(p)
+}
 
 func newQueryID() string {
 	var b [6]byte
@@ -91,6 +155,13 @@ type sideAnswer struct {
 
 func (m *Model) sideQuery(q string) tea.Cmd {
 	if q == "" {
+		// Claude Code reopens the last exchange.
+		if hist := m.btwHistory(); len(hist) > 0 {
+			last := hist[len(hist)-1]
+			p := btw.New("", last.Question, m.o.Caps.Gate(daemonlink.GateFork) && m.o.Role.CanSubmit())
+			p.Finish(last.Answer, "", "")
+			return m.openBtw(p, hist[:len(hist)-1])
+		}
 		m.toast("Usage: /btw <question> · answers from this session's context without adding to it", 5*time.Second)
 		return nil
 	}
@@ -100,12 +171,17 @@ func (m *Model) sideQuery(q string) tea.Cmd {
 	}
 	id := newQueryID()
 	p := btw.New(id, q, m.o.Caps.Gate(daemonlink.GateFork) && m.o.Role.CanSubmit())
-	open := m.Push(p)
+	open := m.openBtw(p, m.btwHistory())
 	m.s.SetExt(extBtwRunning, id)
 	params := map[string]any{"session_id": m.sid(), "question": q, "query_id": id}
 	return tea.Batch(open, call(m, "session.side_query", params, func(m *Model, r sideAnswer, err error) tea.Cmd {
 		if running, _ := m.s.Ext(extBtwRunning).(string); running == id {
 			m.s.SetExt(extBtwRunning, "")
+		}
+		if err == nil && r.Answer != "" {
+			// The history keeps an answer even when its panel has closed
+			// (Claude Code appends when the answer lands).
+			m.setBtwHistory(append(m.btwHistory(), btw.Exchange{Question: q, Answer: r.Answer}))
 		}
 		cur, _ := m.dlg.Get(btw.ID).(*btw.Panel)
 		if cur == nil || cur.QueryID != id {
@@ -127,9 +203,30 @@ func (m *Model) sideQuery(q string) tea.Cmd {
 func handleBtwMsg(m *Model, msg tea.Msg) tea.Cmd {
 	switch r := msg.(type) {
 	case btw.Copy:
-		return copyText(r.Text, "Answer")
+		// The panel's footer says "Copied to clipboard"; only a failure
+		// becomes a toast.
+		text := r.Text
+		return tea.Batch(tea.SetClipboard(text), func() tea.Msg {
+			if err := nativeCopy(text); err != nil && !errors.Is(err, term.ErrNoClipboardTool) {
+				return toastMsg{text: "Copy failed: " + err.Error(), d: 6 * time.Second}
+			}
+			return nil
+		})
 	case btw.Fork:
-		return m.forkBackground(r.Question)
+		// The panel says Forking… until session.fork answers.
+		return m.forkBackground(r.Question, func(m *Model) {
+			if p, _ := m.dlg.Get(btw.ID).(*btw.Panel); p != nil && p.Forking() {
+				m.dlg.Remove(btw.ID)
+			}
+		})
+	case btw.ClearHistory:
+		hist := m.btwHistory()
+		n := 0
+		for n < len(hist) && n < len(r.Exchanges) && hist[n] == r.Exchanges[n] {
+			n++
+		}
+		m.setBtwHistory(append([]btw.Exchange(nil), hist[n:]...))
+		return nil
 	case btw.Closed:
 		// The update hook cancels the query once the panel is gone.
 		return nil

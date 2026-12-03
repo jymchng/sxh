@@ -352,3 +352,52 @@ func paintCells(row string, lo, hi int, sp theme.Spec) string {
 	post := ansi.TruncateLeft(row, hi, "")
 	return pre + "\x1b[m" + sp.Render(mid) + post
 }
+
+// WantFullOutputs lists the tool calls drawn expanded by the last View
+// (the detailed view or transcript mode, or a block the user expanded) whose result holds
+// only an excerpt of the output and whose full output was not asked for
+// yet (REND-07). The app fetches each with artifact.get and stores it
+// with Session.SetToolFull. Outputs nobody looks at are never fetched.
+func (m *Model) WantFullOutputs(s *state.Session) []FullOutputRequest {
+	if s == nil || s != m.s {
+		return nil
+	}
+	var out []FullOutputRequest
+	add := func(it *state.Item) {
+		if it == nil || it.Type != state.ItemToolCall || it.Missing {
+			return
+		}
+		callID, _, _ := toolCall(it)
+		res := s.ToolResult(callID)
+		if callID == "" || res == nil {
+			return
+		}
+		d := resultOf(res)
+		if !d.truncated || d.artifactID == "" {
+			return
+		}
+		if ts := s.Tool(callID); ts != nil && ts.FullState != state.FullNone {
+			return
+		}
+		out = append(out, FullOutputRequest{CallID: callID, ArtifactID: d.artifactID, Size: d.fullSize})
+	}
+	for _, k := range m.visible {
+		i, ok := m.index[k]
+		if !ok {
+			continue
+		}
+		b := &m.blocks[i]
+		if !m.o.Detailed && !m.expanded[b.key] {
+			continue
+		}
+		switch b.kind {
+		case blockItem:
+			add(b.item)
+		case blockGroup:
+			for j := range b.members {
+				add(b.members[j].item)
+			}
+		}
+	}
+	return out
+}

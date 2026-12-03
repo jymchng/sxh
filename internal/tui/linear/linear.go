@@ -10,8 +10,11 @@ package linear
 import (
 	"fmt"
 	"io"
+	"strconv"
 	"strings"
 	"time"
+
+	"github.com/mattn/go-isatty"
 
 	"github.com/sxh-io/sxh/internal/tui/anim"
 	"github.com/sxh-io/sxh/internal/tui/state"
@@ -31,6 +34,13 @@ type Printer struct {
 
 	ask  *asking // the prompt being answered
 	mode string  // last announced permission mode
+
+	// Marks writes OSC 133 semantic prompt marks around each turn
+	// (A11Y-03): C when a turn starts its output, D;<status> when it
+	// ends, then A and B: ready for the next prompt. Terminals and screen
+	// readers use them to jump between turns. On by default when the
+	// output is a terminal; never into a pipe or a file.
+	Marks bool
 }
 
 // Item types the daemon adds for interactions and other workstreams
@@ -49,7 +59,48 @@ const (
 
 // New returns a Printer writing to w.
 func New(w io.Writer) *Printer {
-	return &Printer{w: w, printed: map[string]bool{}, results: map[string]bool{}}
+	return &Printer{w: w, printed: map[string]bool{}, results: map[string]bool{}, Marks: isTerminal(w)}
+}
+
+// isTerminal reports whether w is a terminal device.
+func isTerminal(w io.Writer) bool {
+	f, ok := w.(interface{ Fd() uintptr })
+	return ok && (isatty.IsTerminal(f.Fd()) || isatty.IsCygwinTerminal(f.Fd()))
+}
+
+// OSC 133 marks (FinalTerm semantic prompts).
+const (
+	markPromptStart = "\x1b]133;A\a"
+	markInputStart  = "\x1b]133;B\a"
+	markOutputStart = "\x1b]133;C\a"
+)
+
+func markEnd(code int) string { return "\x1b]133;D;" + strconv.Itoa(code) + "\a" }
+
+// isEnd reports whether a turn status ends the turn (gets a D mark).
+func isEnd(status string) bool {
+	switch status {
+	case state.TurnCompleted, state.TurnFailed, state.TurnCancelled, state.TurnInterrupted:
+		return true
+	}
+	return false
+}
+
+// mark writes the marks of a turn status change.
+func (p *Printer) mark(status string) {
+	if !p.Marks {
+		return
+	}
+	switch status {
+	case state.TurnRunning:
+		fmt.Fprint(p.w, markOutputStart)
+	case state.TurnCompleted:
+		fmt.Fprint(p.w, markEnd(0)+markPromptStart+markInputStart)
+	case state.TurnFailed:
+		fmt.Fprint(p.w, markEnd(1)+markPromptStart+markInputStart)
+	case state.TurnCancelled, state.TurnInterrupted:
+		fmt.Fprint(p.w, markEnd(130)+markPromptStart+markInputStart)
+	}
 }
 
 // Reason formats the activation line: "[Screen Reader Mode: on via pipe]".
@@ -128,12 +179,22 @@ func (p *Printer) Sync(s *state.Session) {
 			continue
 		}
 		p.printed[key] = true
+		// C (output start) once per turn, also when the turn ran and
+		// ended between two syncs and "running" was never seen.
+		started := "status:" + t.ID + ":" + state.TurnRunning
+		if t.Status == state.TurnRunning || (!p.printed[started] && isEnd(t.Status)) {
+			p.printed[started] = true
+			p.mark(state.TurnRunning)
+		}
 		if msg := statusLine(t); msg != "" {
 			bell := ""
 			if t.Status == state.TurnCompleted {
 				bell = "\a"
 			}
 			p.lineRaw("status:", msg, bell)
+		}
+		if t.Status != state.TurnRunning {
+			p.mark(t.Status)
 		}
 	}
 }

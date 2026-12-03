@@ -152,15 +152,17 @@ type GoalRepo struct{}
 // PutTx inserts or replaces the session's goal.
 func (GoalRepo) PutTx(ctx context.Context, r Runner, g *goals.Goal) error {
 	_, err := r.ExecContext(ctx, `INSERT INTO goals
-		(session_id, condition, max_iterations, iterations, evaluations, set_by, last_reason, last_turn_id, set_at, updated_at)
-		VALUES(?,?,?,?,?,?,?,?,?,?)
+		(session_id, condition, max_iterations, iterations, evaluations, set_by, last_reason, last_turn_id, set_at, updated_at,
+		 paused_at, paused_reason)
+		VALUES(?,?,?,?,?,?,?,?,?,?,?,?)
 		ON CONFLICT(session_id) DO UPDATE SET
 			condition=excluded.condition, max_iterations=excluded.max_iterations, iterations=excluded.iterations,
 			evaluations=excluded.evaluations, set_by=excluded.set_by, last_reason=excluded.last_reason,
 			last_turn_id=excluded.last_turn_id, set_at=excluded.set_at, updated_at=excluded.updated_at,
+			paused_at=excluded.paused_at, paused_reason=excluded.paused_reason,
 			version=goals.version+1`,
 		g.SessionID, g.Condition, g.MaxIterations, g.Iterations, g.Evaluations, g.SetBy, g.LastReason, g.PendingTurnID,
-		nano(g.SetAt), nano(g.UpdatedAt))
+		nano(g.SetAt), nano(g.UpdatedAt), pausedNano(g.PausedAt), g.PausedReason)
 	if err != nil {
 		return fmt.Errorf("sqlite: put goal %s: %w", g.SessionID, err)
 	}
@@ -172,11 +174,12 @@ func (GoalRepo) GetTx(ctx context.Context, r Runner, sessionID string) (*goals.G
 	var (
 		g            goals.Goal
 		set, updated int64
+		paused       int64
 	)
 	err := r.QueryRowContext(ctx, `SELECT session_id, condition, max_iterations, iterations, evaluations, set_by,
-		last_reason, last_turn_id, set_at, updated_at FROM goals WHERE session_id=?`, sessionID).
+		last_reason, last_turn_id, set_at, updated_at, paused_at, paused_reason FROM goals WHERE session_id=?`, sessionID).
 		Scan(&g.SessionID, &g.Condition, &g.MaxIterations, &g.Iterations, &g.Evaluations, &g.SetBy,
-			&g.LastReason, &g.PendingTurnID, &set, &updated)
+			&g.LastReason, &g.PendingTurnID, &set, &updated, &paused, &g.PausedReason)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -184,7 +187,19 @@ func (GoalRepo) GetTx(ctx context.Context, r Runner, sessionID string) (*goals.G
 		return nil, fmt.Errorf("sqlite: scan goal: %w", err)
 	}
 	g.SetAt, g.UpdatedAt = fromNano(set), fromNano(updated)
+	if paused != 0 {
+		t := fromNano(paused)
+		g.PausedAt = &t
+	}
 	return &g, nil
+}
+
+// pausedNano stores a paused goal's time (0 = not paused).
+func pausedNano(t *time.Time) int64 {
+	if t == nil {
+		return 0
+	}
+	return nano(*t)
 }
 
 // DeleteTx removes the session's goal (no error when absent).

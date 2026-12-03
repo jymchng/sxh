@@ -215,6 +215,17 @@ func BlinkOn(e time.Duration, m Motion) bool {
 	return (e/BlinkPeriod)%2 == 0
 }
 
+// FlashDuration is how long a finished tool's bullet flashes (REND-18,
+// an sxh addition): bright for one short beat, then its status colour.
+const FlashDuration = 450 * time.Millisecond
+
+// Flashing reports whether an element that finished e ago still flashes.
+// Reduced and off motion never flash (the static equivalent is the
+// status colour itself); a replayed end, long past, never flashes.
+func Flashing(e time.Duration, m Motion) bool {
+	return m == MotionFull && e >= 0 && e < FlashDuration
+}
+
 // ---- verbs ----
 
 // Verb is a present/past pair for the spinner and the turn summary.

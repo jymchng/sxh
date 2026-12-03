@@ -1,4 +1,4 @@
-package cli
+package plugincli
 
 import (
 	"bytes"
@@ -31,13 +31,9 @@ func TestPluginValidateCLI(t *testing.T) {
 	writeTestFile(t, filepath.Join(dir, "hooks", "hooks.json"),
 		`{"hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"echo hi"}]}]}}`, 0o644)
 
-	if !IsCommand("plugin") || !strings.Contains(Usage, "sxh plugin validate") {
-		t.Fatal("plugin is not a listed subcommand")
-	}
-
 	for _, arg := range []string{dir, filepath.Join(dir, ".claude-plugin", "plugin.json")} {
 		var out, errb bytes.Buffer
-		code := pluginCmd([]string{"validate", arg}, &out, &errb)
+		code := Run([]string{"validate", arg}, &out, &errb)
 		got := out.String()
 		if code != 0 {
 			t.Fatalf("validate %s: exit %d\n%s%s", arg, code, got, errb.String())
@@ -63,7 +59,7 @@ func TestPluginValidateCLI(t *testing.T) {
 
 	// --json is the plugin.validate report.
 	var out bytes.Buffer
-	if code := pluginCmd([]string{"validate", "--json", dir}, &out, &out); code != 0 {
+	if code := Run([]string{"validate", "--json", dir}, &out, &out); code != 0 {
 		t.Fatalf("--json exit %d: %s", code, out.String())
 	}
 	var rep struct {
@@ -83,7 +79,7 @@ func TestPluginValidateCLI(t *testing.T) {
 	bad := filepath.Join(t.TempDir(), "bad")
 	writeTestFile(t, filepath.Join(bad, "plugin.json"), `{"name":`, 0o644)
 	out.Reset()
-	if code := pluginCmd([]string{"validate", bad}, &out, &out); code != 1 {
+	if code := Run([]string{"validate", bad}, &out, &out); code != 1 {
 		t.Fatalf("broken plugin: exit %d\n%s", code, out.String())
 	}
 	if s := out.String(); !strings.Contains(s, "✘ Found 1 error:") || !strings.HasSuffix(s, "✘ Validation failed\n") {
@@ -93,7 +89,7 @@ func TestPluginValidateCLI(t *testing.T) {
 	// Usage errors exit 2.
 	for _, args := range [][]string{nil, {"validate"}, {"install", "x"}, {"validate", "--nope", dir}, {"validate", dir, dir}} {
 		out.Reset()
-		if code := pluginCmd(args, &out, &out); code != 2 {
+		if code := Run(args, &out, &out); code != 2 {
 			t.Errorf("args %q: exit %d, want 2", args, code)
 		}
 	}

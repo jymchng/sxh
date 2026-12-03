@@ -126,6 +126,13 @@ func (s *Services) RegisterEffortLevel(levels ...string) {
 	}
 }
 
+// knownEffort reports a registered effort level.
+func (s *Services) knownEffort(l string) bool {
+	s.ext.mu.RLock()
+	defer s.ext.mu.RUnlock()
+	return s.ext.effortSet[l]
+}
+
 // EffortLevels lists the accepted effort levels in registration order
 // (defaults first).
 func (s *Services) EffortLevels() []string {

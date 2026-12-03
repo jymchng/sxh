@@ -1,4 +1,3 @@
-[38;5;179m▀▀▀  ▄▀ ▀▄ ▀  ▀[m  [38;5;246m~/src/calc[m
 [38;5;244m────────────────────────────────────────────────────────────[m
   [38;5;179mSettings[m   Status  [38;5;231;48;5;24m Config [m  Usage  
 
@@ -10,6 +9,7 @@
     Verbose output          off
     Time format             12h
     Spinner verbs           whimsical
+    Show turn duration      on
     Mouse                   off
     Terminal title          off
     Footer status           on

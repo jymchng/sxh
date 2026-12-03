@@ -7,6 +7,7 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"os/exec"
 	"os/signal"
 	"path/filepath"
 	"strconv"
@@ -51,7 +52,7 @@ func Run(args []string) int {
 		configCmd(args)
 		return 0
 	case "plugin":
-		return pluginCmd(args, os.Stdout, os.Stderr)
+		return pluginCmd(args)
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
@@ -498,3 +499,25 @@ const Usage = `Commands:
   sxh profile list|show|create|edit|delete   settings profiles (sxh profile help)
   sxh version
 `
+
+// pluginCmd runs `sxh plugin …` in the sxh-daemon binary, which links
+// the extension loaders validation needs; the client links no daemon
+// package (ARCH-01). It needs no running daemon.
+func pluginCmd(args []string) int {
+	bin, err := daemonlink.FindDaemon()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "sxh: plugin: sxh-daemon not found next to sxh or on PATH: %v\n", err)
+		return 1
+	}
+	cmd := exec.Command(bin, append([]string{"plugin"}, args...)...)
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
+	if err := cmd.Run(); err != nil {
+		var exit *exec.ExitError
+		if errors.As(err, &exit) {
+			return exit.ExitCode()
+		}
+		fmt.Fprintf(os.Stderr, "sxh: plugin: %v\n", err)
+		return 1
+	}
+	return 0
+}

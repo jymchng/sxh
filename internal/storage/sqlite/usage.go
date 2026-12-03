@@ -165,6 +165,50 @@ func (UsageRepo) RuntimeTotalsTx(ctx context.Context, r Runner, since time.Time)
 	return t, sessions, nil
 }
 
+// UsageBucket is the usage of one session and model in one 15-minute
+// slot (Slot is the slot start in unix nanoseconds; First and Last are
+// the first and last call in it). runtime.usage {stats} folds slots into
+// the client's days and hours, so time zones with a 30 or 45 minute
+// offset land on the right day.
+type UsageBucket struct {
+	Slot      int64
+	SessionID string
+	Provider  string
+	Model     string
+	First     int64
+	Last      int64
+	UsageTotals
+}
+
+// usageSlot is the bucket width of RuntimeBucketsTx.
+const usageSlot = int64(15 * time.Minute)
+
+// RuntimeBucketsTx aggregates every session's records since a point in
+// time (zero: all) per 15-minute slot, session and model, oldest first.
+func (UsageRepo) RuntimeBucketsTx(ctx context.Context, r Runner, since time.Time) ([]UsageBucket, error) {
+	var floor int64
+	if !since.IsZero() {
+		floor = nano(since)
+	}
+	rows, err := r.QueryContext(ctx, `SELECT (created_at / ?) * ? AS slot, session_id, provider, model,
+		MIN(created_at), MAX(created_at), `+usageSums+`
+		FROM usage_records WHERE created_at >= ?
+		GROUP BY slot, session_id, provider, model ORDER BY slot`, usageSlot, usageSlot, floor)
+	if err != nil {
+		return nil, fmt.Errorf("sqlite: usage buckets: %w", err)
+	}
+	defer rows.Close()
+	var out []UsageBucket
+	for rows.Next() {
+		var b UsageBucket
+		if err := rows.Scan(append([]any{&b.Slot, &b.SessionID, &b.Provider, &b.Model, &b.First, &b.Last}, b.dest()...)...); err != nil {
+			return nil, fmt.Errorf("sqlite: scan usage bucket: %w", err)
+		}
+		out = append(out, b)
+	}
+	return out, rows.Err()
+}
+
 // ByModelTx aggregates per (provider, model), ordered by provider, model.
 // A zero since means all records.
 func (UsageRepo) ByModelTx(ctx context.Context, r Runner, sessionIDs []string) ([]UsageByModel, error) {

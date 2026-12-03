@@ -17,6 +17,9 @@ func init() {
 		Title: "Write",
 		Arg:   func(a json.RawMessage) string { return argString(a, "path") },
 		Body:  writeBody,
+		Denied: func(call, _ *state.Item, note string, c RenderCtx) []string {
+			return writeRows(call, "Rejected write to ", note, c)
+		},
 	})
 }
 
@@ -27,12 +30,24 @@ const writePreviewLines = 10
 // diffs ("      16 +def mod(a, b):").
 const numberIndent = 6
 
-func writeBody(call, _ *state.Item, c RenderCtx) []string {
+func writeBody(call, _ *state.Item, c RenderCtx) []string { return writeRows(call, "", "", c) }
+
+// writeRows renders a written file ("Wrote N lines to <path>") or, with
+// rejected set, a refused write ("Rejected write to <path>", the
+// reviewer's comment after it) and the numbered content.
+func writeRows(call *state.Item, rejected, note string, c RenderCtx) []string {
 	_, _, args := toolCall(call)
 	path := term.Sanitize(argString(args, "path"), term.Inline)
 	lines := splitLines(term.Sanitize(argString(args, "content"), term.Prose))
-	head := "Wrote " + plural(len(lines), "line") + " to " + path
-	out := fitLines(resultBlock(wrapSpans([]span{plainSpan(head)}, c.W-ResultIndent, c.W-ResultIndent), c), c.W)
+	head := plainSpan("Wrote " + plural(len(lines), "line") + " to " + path)
+	if rejected != "" {
+		txt := rejected + path
+		if note != "" {
+			txt += " " + c.O.Glyphs.Sep + " " + note
+		}
+		head = tokSpan(c.O.Theme, theme.Subtle, txt)
+	}
+	out := fitLines(resultBlock(wrapSpans([]span{head}, c.W-ResultIndent, c.W-ResultIndent), c), c.W)
 	shown := lines
 	if !c.O.Detailed && len(shown) > writePreviewLines {
 		shown = shown[:writePreviewLines]

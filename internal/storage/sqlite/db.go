@@ -64,7 +64,15 @@ func Open(ctx context.Context, path string, busyTimeout time.Duration, maxConns 
 	if strings.Contains(path, "?") {
 		sep = "&"
 	}
-	dsn := fmt.Sprintf("file:%s%s_pragma=foreign_keys(1)&_pragma=busy_timeout(%d)&_pragma=journal_mode(WAL)&_pragma=synchronous(NORMAL)",
+	// _txlock=immediate: every transaction takes the write lock at BEGIN,
+	// where SQLite honours busy_timeout. A deferred transaction that reads
+	// first and then writes (outbox claims, event appends) cannot wait when
+	// its read lock must be upgraded while another connection writes:
+	// SQLite answers SQLITE_BUSY at once, without the busy handler, which
+	// produced "outbox claim failed: database is locked" with two parallel
+	// subagents (B9). Writers are serialised by SQLite anyway; plain reads
+	// through the pool are unaffected.
+	dsn := fmt.Sprintf("file:%s%s_txlock=immediate&_pragma=foreign_keys(1)&_pragma=busy_timeout(%d)&_pragma=journal_mode(WAL)&_pragma=synchronous(NORMAL)",
 		path, sep, busyTimeout.Milliseconds())
 	inner, err := sql.Open("sqlite", dsn)
 	if err != nil {

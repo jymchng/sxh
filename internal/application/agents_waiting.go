@@ -1,0 +1,125 @@
+package application
+
+// A child that ends its turn while background work it started is still
+// running (a managed shell, a background subagent of its own) stays
+// alive: its run is not finished, the parent's log gets one durable
+// subagent.waiting, and the run continues with the turn that the work's
+// completion notice starts in the child (AGENT-11; Claude Code's
+// `● Agent "<description>" is waiting on its own background work`).
+
+import (
+	"context"
+	"encoding/json"
+	"time"
+
+	"github.com/sxh-io/sxh/internal/agents"
+	"github.com/sxh-io/sxh/internal/domain/event"
+	"github.com/sxh-io/sxh/internal/events"
+	"github.com/sxh-io/sxh/internal/procs"
+	"github.com/sxh-io/sxh/internal/storage/sqlite"
+)
+
+// waitingOf reports the background work childID still runs, or nil when
+// there is none. since is the end of the run's last turn.
+func (m *AgentsModule) waitingOf(ctx context.Context, childID string) *agents.Waiting {
+	w := &agents.Waiting{}
+	if mgr := ProcsOf(m.s); mgr != nil {
+		if list, err := mgr.List(ctx, childID); err == nil {
+			for _, p := range list {
+				if p.Status == procs.StatusRunning && p.StartedBy == procs.StartedByAgent {
+					w.Shells++
+					if p.Name != "" {
+						w.Descriptions = append(w.Descriptions, p.Name)
+					}
+				}
+			}
+		}
+	}
+	if runs, err := m.runs.RunsByParentTx(ctx, m.s.db.SQL(), childID); err == nil {
+		for _, r := range runs {
+			if r.Background && r.Status == sqlite.RunRunning {
+				w.Agents++
+			}
+		}
+	}
+	if w.Shells+w.Agents == 0 {
+		return nil
+	}
+	w.Since = time.Now().UTC()
+	if run, err := m.runs.GetRunTx(ctx, m.s.db.SQL(), childID); err == nil && run.ChildTurnID != "" {
+		if tr, err := m.s.repos.Turns.GetTx(ctx, m.s.db.SQL(), run.ChildTurnID); err == nil && tr.CompletedAt != nil {
+			w.Since = tr.CompletedAt.UTC()
+		}
+	}
+	return w
+}
+
+// enterWaiting records, once per ended turn, that the run of childID
+// waits on its background work: durable subagent.waiting in the parent.
+func (m *AgentsModule) enterWaiting(ctx context.Context, run *sqlite.SubagentRun, turnID string, w *agents.Waiting) {
+	m.mu.Lock()
+	if m.waitNoticed[run.ChildSessionID] == turnID {
+		m.mu.Unlock()
+		return
+	}
+	m.waitNoticed[run.ChildSessionID] = turnID
+	m.mu.Unlock()
+	payload := map[string]any{
+		"child_session_id": run.ChildSessionID, "call_id": run.ParentCallID, "child_turn_id": turnID,
+		"description": run.Description, "shells": w.Shells, "agents": w.Agents,
+		"since": w.Since.Format(time.RFC3339Nano), "run": run.Runs, "activity": w.Text(),
+		"duration_ms": time.Since(run.StartedAt).Milliseconds(),
+	}
+	if len(w.Descriptions) > 0 {
+		payload["descriptions"] = w.Descriptions
+	}
+	if err := m.s.events.Durable(ctx, run.ParentSessionID, event.SubagentWaiting, payload); err != nil {
+		m.s.log.Warn("agents: subagent.waiting", "child", run.ChildSessionID, "err", err)
+	}
+}
+
+// continuesWaitingRun reports whether a turn starting on a child whose
+// run is still open (its previous turn ended while it waited on
+// background work) continues that run instead of starting a new one: the
+// completion notice of the work it waited on (process exit, monitor, its
+// own subagent's notification) or anything else that is not a message
+// or user input.
+func continuesWaitingRun(t TurnStart) bool {
+	return t.Source != SourceUser && t.Source != SourceMessage
+}
+
+// onChildProcessExited finishes a waiting run when its last shell ended
+// without an exit turn (stopped, or started without notify_on_exit):
+// nothing else would end it. When an exit turn follows, that turn's end
+// finishes (or keeps waiting) the run.
+func (m *AgentsModule) onChildProcessExited(ctx context.Context, env events.Envelope) {
+	if m.subagentParent(ctx, env.SessionID) == "" {
+		return
+	}
+	var p struct {
+		ProcessID string `json:"process_id"`
+	}
+	if json.Unmarshal(env.Payload, &p) != nil {
+		return
+	}
+	if mgr := ProcsOf(m.s); mgr != nil && p.ProcessID != "" {
+		if rec, err := mgr.Get(ctx, p.ProcessID); err == nil && rec.NotifyOnExit && rec.Status == procs.StatusExited {
+			return // the exit turn continues the run
+		}
+	}
+	childID := env.SessionID
+	m.goAsync(func(actx context.Context) {
+		run, err := m.runs.GetRunTx(actx, m.s.db.SQL(), childID)
+		if err != nil || run.Status != sqlite.RunRunning || run.ChildTurnID == "" {
+			return
+		}
+		sess, err := m.s.SessionGet(actx, childID)
+		if err != nil || m.activeTurnOf(actx, sess) != nil {
+			return
+		}
+		if q, err := m.s.repos.Turns.QueuedBySessionTx(actx, m.s.db.SQL(), childID); err != nil || len(q) > 0 {
+			return
+		}
+		m.finishRun(actx, childID, run.ChildTurnID, false)
+	})
+}

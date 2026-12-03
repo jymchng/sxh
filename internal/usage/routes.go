@@ -3,6 +3,8 @@ package usage
 import (
 	"context"
 	"encoding/json"
+	"net/url"
+	"strings"
 	"time"
 
 	"github.com/sxh-io/sxh/internal/domain/attachment"
@@ -14,7 +16,8 @@ import (
 )
 
 // Capability strings advertised in runtime.capabilities.features.
-var Features = []string{"model_list", "model_switch", "effort", "usage", "cost", "model_fallback"}
+var Features = []string{"model_list", "model_switch", "effort", "usage", "cost", "model_fallback",
+	"provider_base_url", "cost_basis", "usage_stats"}
 
 // listTimeout bounds model.list (discovery is cached and per-fetch
 // bounded; this caps the worst case of several providers).
@@ -78,7 +81,9 @@ func routes(s *server.Server) []server.RouteSpec {
 		}},
 		{Method: methods.RuntimeUsage, Role: obs, Handler: func(ctx context.Context, params json.RawMessage) (any, *jsonrpc.Error) {
 			var p struct {
-				Since string `json:"since"`
+				Since    string `json:"since"`
+				Stats    bool   `json:"stats"`
+				Timezone string `json:"timezone"`
 			}
 			if e := server.DecodeParams(params, &p); e != nil {
 				return nil, e
@@ -87,6 +92,12 @@ func routes(s *server.Server) []server.RouteSpec {
 			if err != nil {
 				return nil, jsonrpc.InvalidParams(err.Error())
 			}
+			loc := time.UTC
+			if p.Timezone != "" {
+				if loc, err = time.LoadLocation(p.Timezone); err != nil || p.Timezone == "Local" {
+					return nil, jsonrpc.InvalidParams("timezone: unknown IANA time zone " + p.Timezone)
+				}
+			}
 			m, e := mod()
 			if e != nil {
 				return nil, e
@@ -94,6 +105,11 @@ func routes(s *server.Server) []server.RouteSpec {
 			res, err := m.usage.Runtime(ctx, since)
 			if err != nil {
 				return nil, server.MapError(err)
+			}
+			if p.Stats {
+				if res.Stats, err = m.usage.Stats(ctx, since, loc); err != nil {
+					return nil, server.MapError(err)
+				}
 			}
 			return res, nil
 		}},
@@ -124,7 +140,8 @@ func (m *Module) ModelList(ctx context.Context, sessionID string) (*dto.ModelLis
 	for _, name := range m.catalog.Providers() {
 		spec, _ := m.catalog.Spec(name)
 		ms, auth := m.catalog.Models(ctx, name)
-		mp := dto.ModelProvider{Name: name, Type: spec.Type, DefaultModel: spec.DefaultModel, Authoritative: auth}
+		mp := dto.ModelProvider{Name: name, Type: spec.Type, DefaultModel: spec.DefaultModel, Authoritative: auth,
+			BaseURL: publicBaseURL(spec.Type, m.cfg.Providers.Registry[name].BaseURL)}
 		if fp, fi, ok := m.catalog.Fallback(ctx, name); ok {
 			mp.FallbackModel = &dto.ModelRef{Provider: fp, Model: fi.ID}
 		}
@@ -138,6 +155,29 @@ func (m *Module) ModelList(ctx context.Context, sessionID string) (*dto.ModelLis
 		out.Session = &sm
 	}
 	return out, nil
+}
+
+// publicBaseURL is the endpoint a provider adapter calls, for display:
+// the configured base_url (else the adapter default) without user
+// info, query or fragment, so no credential leaks to clients.
+func publicBaseURL(typ, configured string) string {
+	raw := strings.TrimSpace(configured)
+	if raw == "" {
+		switch typ {
+		case "openai":
+			raw = "https://api.openai.com/v1"
+		case "anthropic":
+			raw = "https://api.anthropic.com"
+		default:
+			return ""
+		}
+	}
+	u, err := url.Parse(raw)
+	if err != nil || u.Host == "" {
+		return ""
+	}
+	u.User, u.RawQuery, u.Fragment, u.ForceQuery = nil, "", "", false
+	return strings.TrimSuffix(u.String(), "/")
 }
 
 func hasAlias(mi providers.ModelInfo, name string) bool {
@@ -163,6 +203,9 @@ func modelDTO(mi providers.ModelInfo, isDefault bool, levels []string) dto.Model
 		d.Pricing = &dto.ModelPricing{
 			InputPerMTok: p.InputPerMTok, OutputPerMTok: p.OutputPerMTok,
 			CacheReadPerMTok: p.CacheReadPerMTok, CacheWritePerMTok: p.CacheWritePerMTok,
+		}
+		if f := p.Factor(); f != 1 {
+			d.Pricing.Multiplier = &f
 		}
 	}
 	return d

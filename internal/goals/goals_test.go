@@ -462,3 +462,45 @@ func TestGoalWithoutCapKeepsContinuing(t *testing.T) {
 		t.Fatalf("u64 max cap: %+v %v", big, err)
 	}
 }
+
+// BG-26: a "blocked" verdict pauses the goal: no continuation; turns not
+// started by the user leave it paused; the user's next turn resumes it
+// and is evaluated as usual.
+func TestGoalPausesWhenBlockedOnTheUser(t *testing.T) {
+	h := newHarness(t, Config{})
+	h.answers = []string{`{"met": false, "blocked": true, "reason": "the agent asked for the deploy token"}`,
+		`{"met": false, "reason": "deploy not run yet"}`}
+	h.set("deployed", 0)
+	if out := h.end("trn_1"); out != OutcomePaused {
+		t.Fatalf("blocked verdict: %s", out)
+	}
+	g, _ := h.svc.Get(context.Background(), "ses_1")
+	if !g.Paused() || g.PausedReason != "the agent asked for the deploy token" || g.PendingTurnID != "" || len(h.inputs) != 1 {
+		t.Fatalf("paused goal: %+v, %d inputs", g, len(h.inputs))
+	}
+	if p := h.store.last(EventPaused); p["reason"] != "the agent asked for the deploy token" || p["turn_id"] != "trn_1" {
+		t.Fatalf("goal.paused: %v", p)
+	}
+	if p := h.store.last(EventEvaluated); p["blocked"] != true {
+		t.Fatalf("goal.evaluated without blocked: %v", p)
+	}
+	// A system turn (a monitor, a notice) leaves it paused, unevaluated.
+	if out := h.end("trn_x"); out != OutcomePaused || len(h.evalSeen) != 1 {
+		t.Fatalf("non-user turn: %s, %d evaluations", out, len(h.evalSeen))
+	}
+	// The user's reply resumes it.
+	out := h.svc.OnTurnEnd(context.Background(), TurnEnd{SessionID: "ses_1", TurnID: "trn_u", FinalText: "ok", ByUser: true})
+	if out != OutcomeContinued {
+		t.Fatalf("user turn: %s", out)
+	}
+	if g, _ := h.svc.Get(context.Background(), "ses_1"); g.Paused() {
+		t.Fatalf("still paused: %+v", g)
+	}
+	if got := strings.Join(h.store.types(), " "); got != "goal.set goal.evaluated goal.paused goal.resumed goal.evaluated" {
+		t.Fatalf("events: %s", got)
+	}
+	// "blocked" never applies to a met verdict.
+	if v, err := ParseVerdictFull(`{"met": true, "blocked": true, "reason": "x"}`); err != nil || !v.Met || v.Blocked {
+		t.Fatalf("met+blocked: %+v %v", v, err)
+	}
+}

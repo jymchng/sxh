@@ -8,7 +8,7 @@
 \e[38;5;231m●\e[m The \e[1mcalc\e[m module is a small arithmetic helper. It exposes four functions:
 
   - \e[38;5;153madd(a, b)\e[m returns the sum
-  - \e[38;5;153msub(a, b)\e[m returns the diff
+  - \e[38;5;153msub(a, b)\e[m returns the diff \e[38;5;246m▍\e[m
 
 
 

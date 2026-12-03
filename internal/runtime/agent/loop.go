@@ -344,6 +344,15 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 			// the turn. A tool_use without a tool_result makes every later
 			// turn of the session fail at the provider.
 			keep := context.WithoutCancel(ctx)
+			if out.IsError && ctx.Err() != nil {
+				// The turn was cancelled while the call ran: the result
+				// says so, and clients show it as interrupted instead of
+				// an error ("context canceled").
+				if out.Data == nil {
+					out.Data = map[string]any{}
+				}
+				out.Data["interrupted"] = true
+			}
 			output, artifact := l.boundOutput(keep, tr.SessionID, out.Output)
 			resultItem, _ := toolResultItem(tr, use.CallID, output, out, artifact)
 			if resultItem != nil {
@@ -423,7 +432,8 @@ func (l *Loop) boundOutput(ctx context.Context, sessionID, output string) (strin
 }
 
 // toolResultItem builds the durable tool_result item. Content:
-// {call_id, output, is_error, exit_code?, truncated?, artifact?} where
+// {call_id, output, is_error, exit_code?, truncated?, artifact?,
+// interrupted?, edit?} where
 // output is the model-visible text as a JSON string (rows written before
 // this shape hold {"output": text, "is_error": bool} there; readers accept
 // both, see resultText).
@@ -439,7 +449,26 @@ func toolResultItem(tr TurnRequest, callID, output string, res tools.Result, art
 	if len(artifact) > 0 && json.Valid(artifact) {
 		content["artifact"] = artifact
 	}
+	if v, _ := res.Data["interrupted"].(bool); v {
+		content["interrupted"] = true
+	}
+	if edit, ok := res.Data["edit"]; ok && edit != nil {
+		content["edit"] = edit
+	}
+	for _, k := range shellResultKeys {
+		if v, ok := res.Data[k]; ok && v != nil {
+			content[k] = v
+		}
+	}
 	return conversation.New(tr.SessionID, tr.TurnID, conversation.ToolResult, mustJSON(content))
+}
+
+// shellResultKeys are the execute_shell result data a client renders
+// (docs/protocol/shell.md, "Client rendering of shell calls"): copied into
+// the tool_result item so every client, live or replaying, sees them.
+var shellResultKeys = []string{
+	"cwd", "cwd_reset", "timed_out", "timeout_ms", "timeout_clamped",
+	"sandboxed", "sandbox_blocked_hosts", "sandbox_note", "output_bytes", "output_file",
 }
 
 // ExitCode extracts a process exit code a tool reported in its Data.
@@ -572,6 +601,16 @@ func (l *Loop) callProvider(ctx context.Context, cs *CallState, itemID string) (
 	var lastErr error
 	for attempt := 0; attempt <= l.cfg.RetryAttempts; attempt++ {
 		if attempt > 0 {
+			retrying := map[string]any{
+				"turn_id": cs.TurnID, "iteration": cs.Iteration, "attempt": attempt + 1,
+				"max_attempts": l.cfg.RetryAttempts + 1, "delay_ms": l.cfg.RetryBackoff.Milliseconds(),
+			}
+			if pe, ok := providers.AsError(lastErr); ok {
+				retrying["kind"], retrying["error"] = string(pe.Kind), pe.Msg
+			} else if lastErr != nil {
+				retrying["kind"], retrying["error"] = string(providers.ErrUnknown), lastErr.Error()
+			}
+			l.store.Ephemeral(ctx, cs.SessionID, event.ProviderRetrying, retrying)
 			select {
 			case <-ctx.Done():
 				return nil, ctx.Err()
@@ -598,6 +637,21 @@ func (l *Loop) callProvider(ctx context.Context, cs *CallState, itemID string) (
 				"kind": kind, "index": index, "attempt": attempt + 1, "delta": delta,
 			}
 		}
+		// usage.estimated: the output streamed so far, as characters / 4,
+		// at most every estimateEvery (and once more when the stream ends
+		// without a usage report).
+		streamed, reported, lastEstimate := 0, 0, time.Time{}
+		estimate := func(force bool) {
+			tokens := (streamed + 3) / 4
+			if tokens == reported || (!force && time.Since(lastEstimate) < estimateEvery) {
+				return
+			}
+			reported, lastEstimate = tokens, time.Now()
+			l.store.Ephemeral(ctx, cs.SessionID, event.UsageEstimated, map[string]any{
+				"turn_id": cs.TurnID, "iteration": cs.Iteration, "item_id": itemID,
+				"attempt": attempt + 1, "output_tokens": tokens, "approximate": true,
+			})
+		}
 		consumeErr := func() error {
 			for {
 				ev, err := stream.Next(ctx)
@@ -611,10 +665,14 @@ func (l *Loop) callProvider(ctx context.Context, cs *CallState, itemID string) (
 				case providers.EventDelta:
 					l.store.Ephemeral(ctx, cs.SessionID, event.MessageDelta, base("text", ev.Delta, textIdx))
 					textIdx++
+					streamed += utf8.RuneCountInString(ev.Delta)
+					estimate(false)
 				case providers.EventReasoningDelta:
 					reasoning.WriteString(ev.Delta)
 					l.store.Ephemeral(ctx, cs.SessionID, event.AgentThinking, base("thinking", ev.Delta, thinkIdx))
 					thinkIdx++
+					streamed += utf8.RuneCountInString(ev.Delta)
+					estimate(false)
 				case providers.EventToolUseStart:
 					if ev.CallID == "" || res.announced[ev.CallID] {
 						continue
@@ -631,8 +689,16 @@ func (l *Loop) callProvider(ctx context.Context, cs *CallState, itemID string) (
 				case providers.EventMessageComplete:
 					if ev.Message != nil {
 						res.Message = *ev.Message
+						// Tool-call input is output too; providers
+						// report it with the complete message.
+						for _, blk := range ev.Message.Blocks {
+							if use, ok := blk.(providers.ToolUseBlock); ok {
+								streamed += utf8.RuneCount(use.Input)
+							}
+						}
 					}
 					res.Usage = ev.Usage
+					estimate(true)
 				case providers.EventError:
 					return retryable(ev.Err)
 				}
@@ -657,6 +723,10 @@ func (l *Loop) callProvider(ctx context.Context, cs *CallState, itemID string) (
 	}
 	return nil, fmt.Errorf("agent: provider %s exhausted retries: %w", name, lastErr)
 }
+
+// estimateEvery is the least time between two usage.estimated events of
+// one model call.
+const estimateEvery = 250 * time.Millisecond
 
 type errRetry struct{ err error }
 

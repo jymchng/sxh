@@ -335,11 +335,11 @@ func TestRowsTaskToolAndInbound(t *testing.T) {
 		}
 	}
 	f.ev("subagent.completed", map[string]any{"child_session_id": "ch", "call_id": "k1", "status": "completed", "result_preview": "400 lines", "duration_ms": 15000,
-		"usage": map[string]any{"input_tokens": 3000, "output_tokens": 500}}, nil, nil)
+		"usage": map[string]any{"input_tokens": 3000, "output_tokens": 500, "tool_calls": 7}}, nil, nil)
 	f.item("r", "t1", state.ItemToolResult, map[string]any{"call_id": "k1", "output": map[string]any{"output": "400 lines"}})
 	f.item("m", "t1", state.ItemInbound, map[string]any{"message_id": "m1", "from_label": "reviewer", "relation": "peer", "text": "LGTM"})
 	out = f.render(80, false)
-	for _, want := range []string{"Done", "Message from @reviewer · LGTM"} {
+	for _, want := range []string{"Done (7 tool uses", "Message from @reviewer · LGTM"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("missing %q:\n%s", want, out)
 		}
@@ -498,5 +498,62 @@ func TestStopOnCameFromSessionNeverArchives(t *testing.T) {
 	}
 	if !strings.Contains(strings.Join(h.View(e, 80, 24), "\n"), "cannot archive the session you are attached to") {
 		t.Fatal("no refusal hint on the attached session")
+	}
+}
+
+// AGENT-06/11: a child waiting on its own shell shows the structured
+// text with `since <clock>` and no counters; progress clears it.
+func TestPanelWaitingOnShell(t *testing.T) {
+	f := newFx(t)
+	f.ev("subagent.started", map[string]any{"child_session_id": "c1", "description": "Build", "subagent_type": "Explore", "background": true}, nil, nil)
+	f.ev("subagent.progress", map[string]any{"child_session_id": "c1", "activity": "Running make", "tokens": 4200}, nil, nil)
+	since := time.Date(2026, 12, 3, 16, 23, 0, 0, time.Local)
+	f.ev("subagent.waiting", map[string]any{"child_session_id": "c1", "activity": "waiting on 1 shell · Wait for the build",
+		"shells": 1, "since": since.UTC().Format(time.RFC3339Nano)}, nil, nil)
+	out := plain(PanelView(env(term.Unicode), f.s, 100, 6, "", "main", -1))
+	if !strings.Contains(out, "waiting on 1 shell · Wait for the build · since 4:23 PM") || strings.Contains(out, "tokens") {
+		t.Fatalf("waiting row:\n%s", out)
+	}
+	f.ev("subagent.progress", map[string]any{"child_session_id": "c1", "activity": "Reading log"}, nil, nil)
+	if out := plain(PanelView(env(term.Unicode), f.s, 100, 6, "", "main", -1)); strings.Contains(out, "since") || !strings.Contains(out, "Reading log") {
+		t.Fatalf("after progress:\n%s", out)
+	}
+}
+
+// AGENT-06: a child waiting for approval shows `▲ approval: <tool> ·
+// waiting 40s`; a failed child stays 30 s and a successful one 5 s after
+// the server's end time.
+func TestPanelApprovalAndLinger(t *testing.T) {
+	f := newFx(t)
+	f.ev("subagent.started", map[string]any{"child_session_id": "c1", "description": "Build", "subagent_type": "Explore", "background": true}, nil, nil)
+	f.ev("subagent.started", map[string]any{"child_session_id": "c2", "description": "Lint", "subagent_type": "Explore", "background": true}, nil, nil)
+	f.ev("subagent.attention", map[string]any{"child_session_id": "c1", "event": "permission.requested", "kind": "approval",
+		"state": "requested", "approval_id": "a1", "tool": "execute_shell"}, nil, nil)
+	e := env(term.Unicode)
+	e.Now = t0.Add(40 * time.Second)
+	if out := plain(PanelView(e, f.s, 100, 6, "", "main", -1)); !strings.Contains(out, "▲ approval: execute_shell · waiting 40s") {
+		t.Fatalf("approval row:\n%s", out)
+	}
+	f.ev("subagent.completed", map[string]any{"child_session_id": "c1", "status": "failed", "error": "boom", "duration_ms": 1000}, nil, nil)
+	f.ev("subagent.completed", map[string]any{"child_session_id": "c2", "status": "completed", "duration_ms": 1000}, nil, nil)
+	at := func(d time.Duration) string {
+		e := env(term.Unicode)
+		e.Now = t0.Add(d)
+		return plain(PanelView(e, f.s, 100, 6, "", "main", -1))
+	}
+	if out := at(3 * time.Second); !strings.Contains(out, "✘ failed") || !strings.Contains(out, "✔ done") {
+		t.Fatalf("at 3s:\n%s", out)
+	}
+	if out := at(10 * time.Second); !strings.Contains(out, "✘ failed") || strings.Contains(out, "done") {
+		t.Fatalf("at 10s:\n%s", out)
+	}
+	if out := at(31 * time.Second); strings.Contains(out, "failed") {
+		t.Fatalf("at 31s:\n%s", out)
+	}
+	if got := NextLinger(f.s, t0.Add(10*time.Second)); !got.Equal(t0.Add(FailedLinger)) {
+		t.Fatalf("NextLinger = %v", got)
+	}
+	if n := len(PanelRows(f.s, "")); n != 0 {
+		t.Fatalf("PanelRows without a clock keeps %d finished rows", n)
 	}
 }

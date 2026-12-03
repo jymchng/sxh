@@ -48,6 +48,16 @@ type Pricing struct {
 	OutputPerMTok     float64
 	CacheReadPerMTok  float64
 	CacheWritePerMTok float64
+	// Multiplier scales the cost (contracted rates); 0 means 1.
+	Multiplier float64
+}
+
+// Factor is the multiplier in effect (1 when unset).
+func (p Pricing) Factor() float64 {
+	if p.Multiplier > 0 {
+		return p.Multiplier
+	}
+	return 1
 }
 
 // Cost prices one usage report in micro-USD.
@@ -63,7 +73,7 @@ func (p Pricing) CostMicroUSD(input, output, cacheRead, cacheWrite int64) int64 
 		float64(output)*p.OutputPerMTok +
 		float64(cacheRead)*p.CacheReadPerMTok +
 		float64(cacheWrite)*p.CacheWritePerMTok
-	return int64(math.Round(c))
+	return int64(math.Round(c * p.Factor()))
 }
 
 // Model sources (ModelInfo.Source).

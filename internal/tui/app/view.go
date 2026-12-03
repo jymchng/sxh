@@ -45,6 +45,7 @@ func (m *Model) trOptions() transcript.Options {
 		Theme: m.th, Glyphs: m.g, Now: m.now, Motion: m.motion(), Detailed: m.verbose,
 		Header: m.o.Header, Clock24: m.o.Clock24, PlainVerbs: m.o.PlainVerbs,
 		Hyperlinks: m.o.Term.Hyperlinks, NoSyntax: m.o.NoSyntax, Focus: m.ti.focusView && !m.verbose,
+		HideTurnDuration: display(m).hideTurnDuration, BackgroundHint: m.backgroundHint(),
 	}
 }
 
@@ -182,7 +183,7 @@ func (m *Model) Render(w, h int) ([]string, *[2]int) {
 	live = append(live, panel...)
 	transH := h - len(bottom) - len(live)
 	top := m.tr.View(m.s, w, max(transH, 0), m.trOptions())
-	m.ti.lay = screenLayout{transH: len(top), compTop: len(top) + len(live) + 1, compH: len(compLines), compMax: compMax}
+	m.ti.lay = screenLayout{transH: len(top), compTop: len(top) + len(live) + 1, compH: len(compLines), compMax: compMax, panelH: len(panel)}
 	out := append(append(top, live...), bottom...)
 	if cx >= 0 && cy >= 0 && m.comp.Disabled() == "" {
 		cursor = &[2]int{cx, len(top) + len(live) + cursorRow}
