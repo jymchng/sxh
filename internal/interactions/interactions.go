@@ -1,6 +1,7 @@
 // Package interactions implements durable requests from the model to the
-// humans attached to a session: questions (the ask_user_question tool)
-// and plan approvals (the exit_plan_mode tool).
+// humans attached to a session: questions (the ask_user_question tool),
+// plan approvals (the exit_plan_mode tool) and MCP elicitations (an MCP
+// server asking for input during a tool call, elicitation.go).
 //
 // An interaction is persisted before it is announced, blocks the tool
 // that raised it until an authorised client answers through
