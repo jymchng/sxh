@@ -116,6 +116,9 @@ func New(prov providers.Provider, provName string, registry *tools.Registry, exe
 // cancellation from failures.
 var ErrInterrupted = errors.New("agent: interrupted")
 
+// ErrIterationLimit ends a turn that reached Config.MaxIterations.
+var ErrIterationLimit = errors.New("agent: iteration limit")
+
 // resolve returns the effective settings for the next model call.
 func (l *Loop) resolve(ctx context.Context, tr TurnRequest) (ModelSettings, error) {
 	s := ModelSettings{Model: tr.Model, System: tr.SystemPrompt, Effort: tr.Effort}
@@ -188,7 +191,7 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 	for {
 		iteration++
 		if l.cfg.MaxIterations > 0 && uint64(iteration) > l.cfg.MaxIterations {
-			return fail(fmt.Errorf("agent: iteration limit %d reached", l.cfg.MaxIterations))
+			return fail(fmt.Errorf("%w %d reached", ErrIterationLimit, l.cfg.MaxIterations))
 		}
 		if err := ctx.Err(); err != nil {
 			return "", err

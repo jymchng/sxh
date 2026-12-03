@@ -367,6 +367,7 @@ workspace; archived sessions are left out unless `include_archived`.
   "status": "needs_input|running|queued|failed|interrupted|idle|archived",
   "turn_id": "trn_…", "turn_status": "WAITING_FOR_APPROVAL",
   "activity": "waiting for approval: execute_shell",
+  "error": "…", "error_code": "rate_limit", "retryable": true,
   "pending_approvals": 1, "pending_interactions": 0,
   "needs_input": true,
   "queued_turns": 0, "queued_messages": 0,
@@ -399,6 +400,9 @@ workspace; archived sessions are left out unless `include_archived`.
 - `usage` / `subtree_usage` follow the same absent-when-unknown rule as the
   tree.
 - `last_activity_at` is the time of the session's newest durable event.
+- `error`, `error_code` and `retryable` are set only when `status` is
+  `failed`: the failed turn's message and classification (turns.md §5;
+  absent for turns that failed before codes were recorded).
 
 ### 3.6 `events.subscribe_all` (global lifecycle feed)
 

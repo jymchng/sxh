@@ -196,7 +196,7 @@ func (c cmdMidTurn) run(ctx context.Context, a *sessionActor) (any, error) {
 		})
 		switch {
 		case herr != nil:
-			reject = append(reject, msgFinishTurn{TurnID: q.ID, Status: turn.Failed, Err: "turn start hook: " + herr.Error()})
+			reject = append(reject, msgFinishTurn{TurnID: q.ID, Status: turn.Failed, Err: "turn start hook: " + herr.Error(), Code: ErrCodeHook})
 			continue
 		case dec.Block:
 			reason := dec.Reason

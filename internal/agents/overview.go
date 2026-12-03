@@ -38,6 +38,9 @@ type Facts struct {
 	TurnID     string
 	TurnStatus string
 	TurnError  string
+	// TurnErrorCode and TurnRetryable classify a FAILED latest turn.
+	TurnErrorCode string
+	TurnRetryable bool
 	// ActiveTurn: the session's current turn occupies its execution slot.
 	ActiveTurn bool
 
@@ -90,10 +93,16 @@ type OverviewEntry struct {
 	Depth           int    `json:"depth"`
 	SessionStatus   string `json:"session_status"`
 	// Status is the hub status (OverviewNeedsInput, ...).
-	Status              string    `json:"status"`
-	TurnID              string    `json:"turn_id,omitempty"`
-	TurnStatus          string    `json:"turn_status,omitempty"`
-	Activity            string    `json:"activity,omitempty"`
+	Status     string `json:"status"`
+	TurnID     string `json:"turn_id,omitempty"`
+	TurnStatus string `json:"turn_status,omitempty"`
+	Activity   string `json:"activity,omitempty"`
+	// Error, ErrorCode and Retryable describe the failure of a session
+	// whose status is failed (HUB-07); ErrorCode is empty for a turn
+	// that failed before codes were recorded.
+	Error               string    `json:"error,omitempty"`
+	ErrorCode           string    `json:"error_code,omitempty"`
+	Retryable           bool      `json:"retryable,omitempty"`
 	PendingApprovals    int       `json:"pending_approvals"`
 	PendingInteractions int       `json:"pending_interactions"`
 	NeedsInput          bool      `json:"needs_input"`
@@ -294,6 +303,9 @@ func BuildOverview(facts []Facts) []OverviewEntry {
 		}
 		if a.total == 0 {
 			e.SubtreeUsage = f.Usage
+		}
+		if e.Status == OverviewFailed {
+			e.Error, e.ErrorCode, e.Retryable = f.TurnError, f.TurnErrorCode, f.TurnRetryable
 		}
 		out = append(out, e)
 	}

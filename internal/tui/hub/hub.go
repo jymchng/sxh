@@ -2956,6 +2956,14 @@ func (h *Hub) peekBody(env dialogs.Env, e *Entry, inner int) []string {
 	}
 	if d.Turn != nil && d.Turn.Status == state.TurnFailed && d.Turn.Error != "" {
 		add(theme.Error, "failed: "+d.Turn.Error)
+		// HUB-07: the daemon's error code and retryable flag.
+		if code := d.Turn.Metadata["error_code"]; code != "" {
+			retry := "not retryable"
+			if d.Turn.Metadata["error_retryable"] == "true" {
+				retry = "retryable"
+			}
+			add(theme.Subtle, "code "+code+" · "+retry)
+		}
 	}
 	// Last messages, newest last: up to three items.
 	var shown []string

@@ -115,6 +115,7 @@ func (m *AgentsModule) factsOf(ctx context.Context, s *session.Session, d *hubDa
 	}
 	if b, ok := d.latest[s.ID]; ok {
 		f.TurnID, f.TurnStatus, f.TurnError = b.TurnID, b.Status, b.Error
+		f.TurnErrorCode, f.TurnRetryable = b.ErrorCode, b.Retryable
 		st := turn.Status(b.Status)
 		f.ActiveTurn = st.Active() && s.CurrentTurnID == b.TurnID
 	}

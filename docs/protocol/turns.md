@@ -221,3 +221,36 @@ concurrent (`session.side_query`): they run on their own goroutine
 (at most 4 per connection; further ones wait for a slot) and answer when
 done, so a slow model call never stalls approvals or other requests on
 the same connection.
+
+## 5. Failed turns: error code and retryable flag
+
+A turn that ends `FAILED` carries a classification (feature
+`turn_error_codes`, HUB-07):
+
+- `turn.failed {turn_id, session_id, status, error, error_code, retryable}`;
+- `Turn` (`turn.get`, `turn.list`, snapshots): `error_code` and
+  `retryable` (also kept in `metadata` as `error_code` /
+  `error_retryable`);
+- `session.overview`: a session whose `status` is `failed` has `error`,
+  `error_code` and `retryable` (agents.md §3.5).
+
+`retryable` says whether submitting the same prompt again may succeed;
+the loop has already spent its own retries (`RetryAttempts`) before the
+turn fails. Codes:
+
+| `error_code` | Cause | `retryable` |
+|---|---|---|
+| `rate_limit` | provider rate limit (HTTP 429) | provider's flag (true) |
+| `overloaded` | provider overloaded or unavailable (503/529) | true |
+| `timeout` | provider request or deadline timed out | true |
+| `network` | transport failure | true |
+| `server` | provider 5xx | provider's flag |
+| `auth` | credentials refused (401/403) | false |
+| `bad_request` | request refused (400, context too long) | false |
+| `provider` | other provider failure | provider's flag |
+| `iteration_limit` | the turn reached the loop's iteration limit | false |
+| `hook` | a turn-start hook failed | false |
+| `internal` | anything else (storage, start failure) | false |
+
+Turns that failed before the daemon recorded codes have neither field.
+`CANCELLED` and `INTERRUPTED` turns carry no code.

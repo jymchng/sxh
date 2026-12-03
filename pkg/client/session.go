@@ -43,6 +43,9 @@ type Turn struct {
 	// Source is who produced the input: user|monitor|message|schedule|
 	// system (empty means user).
 	Source string `json:"source,omitempty"`
+	// ErrorCode and Retryable classify a FAILED turn (HUB-07).
+	ErrorCode string `json:"error_code,omitempty"`
+	Retryable bool   `json:"retryable,omitempty"`
 }
 
 // SessionListOptions filters session.list. Zero values mean "any".
