@@ -64,7 +64,8 @@ type settingsModule struct {
 	mu sync.Mutex
 	// trust remembers the last trust answer per watched workspace, so a
 	// trust change is reported as a settings change.
-	trust map[string]bool
+	trust      map[string]bool
+	trustCache map[string]trustAnswer
 }
 
 func (m *settingsModule) Name() string { return SettingsModuleName }
@@ -73,6 +74,7 @@ func (m *settingsModule) Init(s *Services) error {
 	m.s = s
 	m.home, _ = os.UserHomeDir()
 	m.trust = map[string]bool{}
+	m.trustCache = map[string]trustAnswer{}
 	var system []settings.SystemValue
 	if mode := s.cfg.Permissions.DefaultMode; mode != "" {
 		system = append(system, settings.SystemValue{Key: settings.KeyDefaultMode, Value: mode, File: "daemon configuration (permissions.default_mode)"})
@@ -122,8 +124,32 @@ func (m *settingsModule) trusted(ctx context.Context, workspace string) bool {
 	if !ok {
 		return false
 	}
+	// The answer is asked for at every policy evaluation (several database
+	// reads each time): remember it briefly.
+	m.mu.Lock()
+	c, ok := m.trustCache[workspace]
+	m.mu.Unlock()
+	if ok && time.Since(c.at) < trustCacheTTL {
+		return c.trusted
+	}
 	yes, err := t.Trusted(ctx, workspace)
-	return err == nil && yes
+	trusted := err == nil && yes
+	m.mu.Lock()
+	if len(m.trustCache) > 1024 {
+		m.trustCache = map[string]trustAnswer{}
+	}
+	m.trustCache[workspace] = trustAnswer{trusted: trusted, at: time.Now()}
+	m.mu.Unlock()
+	return trusted
+}
+
+// trustCacheTTL bounds how long a trust answer is reused: a trust change
+// reaches the settings within this delay.
+const trustCacheTTL = 200 * time.Millisecond
+
+type trustAnswer struct {
+	trusted bool
+	at      time.Time
 }
 
 func (m *settingsModule) snapshot(ctx context.Context, workspace string) *settings.Snapshot {
