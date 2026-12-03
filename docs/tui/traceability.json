@@ -429,6 +429,12 @@
     "status": "partial",
     "tests": "cmd/sxh-tui: TestPrintExitLine; internal/tui/app: TestL2DoubleCtrlCRestoresTerminal (same quit path); E2E tests/tui: TestResumeAfterExit (exit line names the session, the session survives)"
   },
+  "CMD-04": {
+    "impl": "internal/tui/app/cmd_resume.go (TUI-4): /resume (alias /continue) [session]: with an argument attaches by id or name through the hub's switchTo; without one opens the session picker over session.list (SESS-03)",
+    "notes": "",
+    "status": "done",
+    "tests": "internal/tui/app: TestGoldenResumePicker, TestResumePickerListsWorkspaceAndAttaches, TestResumeWithArgument, TestResumePickerEscAndEmptyState"
+  },
   "CMD-05": {
     "impl": "model.list session section {provider, model, configured, effort, effort_applies, context_window, max_output, priced}; settings.get scopes; workspace.roots | internal/tui (TUI-4): app/host.go statusRows (Claude Code order and names, Features sentence, daemon rows), cmd_status.go (fetches roots, setting sources, MCP, instruction and memory files), cmd_status_tabs.go (Settings · Status · Config · Usage tabs)",
     "notes": "/status in Claude Code's wording: Version (sxh and daemon), Session name, Session ID, cwd, Additional directories, Provider, Model, Permission mode (CC display names), Setting sources (settings.get loaded scopes), MCP servers, instruction and memory files, Features (only what is unavailable, in words), then Daemon (connection · socket) and Attached as; Client ID and capability IDs in verbose mode. Gaps: (1) provider base URL: sxhd does not expose it; impact: the Provider row has no URL; remaining: a daemon field. (2) No Stats tab (CC's per-day stats); impact: /stats opens /usage; remaining: SESS-13 history data. | daemon: Daemon side for the model and provider fields only. Provider base URL is not exposed by model.list (config only). Other /status fields come from other areas.",
