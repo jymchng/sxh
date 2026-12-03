@@ -53,6 +53,9 @@ type Instructions struct {
 	Files       []File       `json:"files"`
 	Diagnostics []Diagnostic `json:"diagnostics"`
 	TotalBytes  int64        `json:"total_bytes"`
+	// BudgetBytes is the cap on TotalBytes (0 = an older sxhd).
+	BudgetBytes  int64  `json:"budget_bytes"`
+	BudgetSource string `json:"budget_source"`
 }
 
 // Entry is one memory file of memory.list.
@@ -262,8 +265,12 @@ func (d *Dialog) show(p string) string {
 
 func scopeTitle(scope string) string {
 	switch scope {
+	case "managed":
+		return "Managed instructions"
 	case "user":
 		return "User instructions"
+	case "user_rule":
+		return "User rules"
 	case "project":
 		return "Project instructions"
 	case "ancestor":
@@ -328,6 +335,13 @@ func (d *Dialog) summary(env dialogs.Env, w int) []string {
 			}
 		}
 		text = kit.Plural(loaded, "file") + " loaded · " + kit.Bytes(in.TotalBytes) + " in the prompt"
+		if in.BudgetBytes > 0 {
+			text += " (budget " + kit.Bytes(in.BudgetBytes)
+			if in.BudgetSource == "context_window" {
+				text += ", 20% of the context window"
+			}
+			text += ")"
+		}
 		if waiting > 0 {
 			text += " · " + kit.Plural(waiting, "file") + " not loaded"
 		}

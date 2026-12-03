@@ -36,7 +36,43 @@ const (
 	ReasonQueueFull       = "queue_full"
 	ReasonLoopGuard       = "loop_guard"
 	ReasonOutOfScope      = "out_of_scope"
+	// ReasonNoReplyTarget: "@reply" with nothing to answer.
+	ReasonNoReplyTarget = "no_reply_target"
+	// ReasonBurst: the sender stored agents.message_burst messages for
+	// this recipient in the last minute.
+	ReasonBurst = "burst_limit"
 )
+
+// OutcomeAnsweredClient: a reply to a message relayed by a client (no
+// sender session). Nothing is queued: the reply is recorded in the
+// replying session's own log, where that client reads it.
+const OutcomeAnsweredClient = "answered_client"
+
+// Kinds of message.
+const (
+	KindText     = "text"
+	KindTask     = "task"     // a work request
+	KindNotice   = "notice"   // an automated notice (idle notice, loop guard)
+	KindProtocol = "protocol" // team protocol messages (reserved, MSG-22)
+)
+
+// ValidKind normalises a kind a sender passed ("" is text). Senders may
+// use text and task; notice is written by the daemon and protocol is
+// reserved for teams.
+func ValidKind(kind string) (string, error) {
+	switch kind {
+	case "", KindText:
+		return KindText, nil
+	case KindTask:
+		return KindTask, nil
+	case KindNotice, KindProtocol:
+		return "", fmt.Errorf("kind %q is written by the daemon only", kind)
+	}
+	return "", fmt.Errorf("kind must be text or task")
+}
+
+// MaxSummaryRunes bounds a message summary.
+const MaxSummaryRunes = 120
 
 // Refusal is a message that was not accepted. Nothing was stored.
 type Refusal struct {
@@ -68,16 +104,99 @@ func Refuse(reason, format string, args ...any) *Refusal {
 // Candidate is a session the sender may address.
 type Candidate struct {
 	SessionID string
-	Name      string
+	// Name is the session's title.
+	Name string
+	// Handle is the session's address for humans and models: its
+	// configured handle, else a slug of its title ("" when the title has
+	// no letters or digits).
+	Handle string
 	// Relation of the candidate to the sender: parent, child, tree, peer.
 	Relation string
+	// Workspace and State are shown when a target is ambiguous.
+	Workspace string
+	State     string
+}
+
+// Target keywords of the send_message tool.
+const (
+	TargetParent   = "parent"
+	TargetMain     = "main" // Claude Code's name for the lead: the parent of a child
+	TargetChildren = "children"
+	TargetReply    = "reply" // written "@reply"
+)
+
+// MaxHandleBytes bounds a session handle.
+const MaxHandleBytes = 48
+
+// Slug turns a title into a handle: lowercase ASCII letters, digits and
+// single dashes ("API worker #2" -> "api-worker-2"). Other characters
+// separate words. The result may be empty.
+func Slug(title string) string {
+	var b strings.Builder
+	dash := false
+	for _, r := range strings.ToLower(title) {
+		if b.Len() >= MaxHandleBytes {
+			break
+		}
+		switch {
+		case r >= 'a' && r <= 'z', r >= '0' && r <= '9':
+			if dash && b.Len() > 0 {
+				b.WriteByte('-')
+			}
+			dash = false
+			b.WriteRune(r)
+		default:
+			dash = true
+		}
+	}
+	return strings.TrimRight(b.String(), "-")
+}
+
+// ValidHandle reports whether s is a well-formed handle: 1 to
+// MaxHandleBytes of lowercase letters, digits and inner dashes, not a
+// target keyword and not shaped like a session id.
+func ValidHandle(s string) error {
+	switch {
+	case s == "":
+		return fmt.Errorf("handle is empty")
+	case len(s) > MaxHandleBytes:
+		return fmt.Errorf("handle is longer than %d bytes", MaxHandleBytes)
+	case s != Slug(s):
+		return fmt.Errorf("handle must be lowercase letters, digits and single dashes (for example %q)", Slug(s))
+	case s == TargetParent || s == TargetMain || s == TargetChildren || s == TargetReply:
+		return fmt.Errorf("%q is a reserved target keyword", s)
+	case strings.HasPrefix(s, "ses-"):
+		return fmt.Errorf("handle must not look like a session id")
+	}
+	return nil
+}
+
+// TargetKeyword returns the keyword a `to` string names ("" when it names
+// a session): parent (also for main), children or reply (for "@reply").
+func TargetKeyword(to string) string {
+	raw := strings.TrimSpace(to)
+	t := strings.ToLower(strings.TrimPrefix(raw, "@"))
+	switch t {
+	case TargetParent, TargetMain:
+		return TargetParent
+	case TargetChildren:
+		return TargetChildren
+	case TargetReply:
+		if strings.HasPrefix(raw, "@") {
+			return TargetReply
+		}
+	}
+	return ""
 }
 
 // Resolve maps the `to` string of the send_message tool onto one
-// candidate. Order: the keyword "parent"; an exact session id; an exact
-// name (case-insensitive) when exactly one candidate has it. It never
-// guesses: several matches are an ambiguous_target refusal naming the
-// candidates, and no match is unknown_target.
+// candidate. Order: the keyword "parent" (alias "main"); an exact session
+// id; an exact handle; a unique handle prefix; a unique title
+// (case-insensitive). It never guesses: several matches at the deciding
+// step are an ambiguous_target refusal that lists the candidates (id,
+// handle, title, state, workspace), and no match is unknown_target. The
+// keywords "children" and "@reply" are resolved by the caller
+// (TargetKeyword).
 //
 // candidates is the sender's addressable scope (its session tree plus
 // allow-listed peers), without the sender itself.
@@ -89,7 +208,7 @@ func Resolve(to, selfID string, candidates []Candidate) (Candidate, error) {
 	if to == selfID {
 		return Candidate{}, Refuse(ReasonSelf, "a session cannot message itself")
 	}
-	if strings.EqualFold(to, "parent") || strings.EqualFold(to, "main") {
+	if strings.EqualFold(to, TargetParent) || strings.EqualFold(to, TargetMain) {
 		for _, c := range candidates {
 			if c.Relation == RelationParent {
 				return c, nil
@@ -102,24 +221,58 @@ func Resolve(to, selfID string, candidates []Candidate) (Candidate, error) {
 			return c, nil
 		}
 	}
-	var matches []Candidate
-	for _, c := range candidates {
-		if c.Name != "" && strings.EqualFold(c.Name, to) {
-			matches = append(matches, c)
+	lower := strings.ToLower(to)
+	steps := []struct {
+		what  string
+		match func(Candidate) bool
+	}{
+		{"have the handle", func(c Candidate) bool { return c.Handle != "" && c.Handle == lower }},
+		{"have a handle starting with", func(c Candidate) bool { return c.Handle != "" && strings.HasPrefix(c.Handle, lower) }},
+		{"are titled", func(c Candidate) bool { return c.Name != "" && strings.EqualFold(c.Name, to) }},
+	}
+	for _, step := range steps {
+		var matches []Candidate
+		for _, c := range candidates {
+			if step.match(c) {
+				matches = append(matches, c)
+			}
 		}
+		switch len(matches) {
+		case 0:
+			continue
+		case 1:
+			return matches[0], nil
+		}
+		sort.Slice(matches, func(i, j int) bool { return matches[i].SessionID < matches[j].SessionID })
+		parts := make([]string, 0, len(matches))
+		for _, m := range matches {
+			parts = append(parts, describe(m))
+		}
+		return Candidate{}, Refuse(ReasonAmbiguousTarget, "%d sessions %s %q: %s; use the session id",
+			len(matches), step.what, to, strings.Join(parts, "; "))
 	}
-	switch len(matches) {
-	case 1:
-		return matches[0], nil
-	case 0:
-		return Candidate{}, Refuse(ReasonUnknownTarget, "no session %q in this session's tree or peer list%s", to, known(candidates))
+	return Candidate{}, Refuse(ReasonUnknownTarget, "no session %q in this session's tree or peer list%s", to, known(candidates))
+}
+
+// describe is one candidate of an ambiguous_target refusal.
+func describe(c Candidate) string {
+	var b strings.Builder
+	b.WriteString(c.SessionID)
+	if c.Handle != "" {
+		b.WriteString(" @" + c.Handle)
 	}
-	sort.Slice(matches, func(i, j int) bool { return matches[i].SessionID < matches[j].SessionID })
-	parts := make([]string, 0, len(matches))
-	for _, m := range matches {
-		parts = append(parts, fmt.Sprintf("%s (%s)", m.SessionID, m.Relation))
+	if c.Name != "" {
+		fmt.Fprintf(&b, " %q", c.Name)
 	}
-	return Candidate{}, Refuse(ReasonAmbiguousTarget, "%d sessions are named %q: %s; use the session id", len(matches), to, strings.Join(parts, ", "))
+	b.WriteString(" (" + c.Relation)
+	if c.State != "" {
+		b.WriteString(", " + c.State)
+	}
+	if c.Workspace != "" {
+		b.WriteString(", " + c.Workspace)
+	}
+	b.WriteString(")")
+	return b.String()
 }
 
 func known(candidates []Candidate) string {
@@ -134,8 +287,11 @@ func known(candidates []Candidate) string {
 			break
 		}
 		label := c.SessionID
+		if c.Handle != "" {
+			label += " @" + c.Handle
+		}
 		if c.Name != "" {
-			label = fmt.Sprintf("%s %q", c.SessionID, c.Name)
+			label = fmt.Sprintf("%s %q", label, c.Name)
 		}
 		parts = append(parts, label+" ("+c.Relation+")")
 	}
@@ -152,6 +308,8 @@ func ResultText(outcome, name string, queued int) string {
 		return fmt.Sprintf("Delivered: %s was idle and started a turn with your message. Any answer arrives as a separate message; do not wait for it by polling.", name)
 	case OutcomeResumed:
 		return fmt.Sprintf("Resumed %s with your message. Its answer arrives as a notification; wait for that before resending.", name)
+	case OutcomeAnsweredClient:
+		return fmt.Sprintf("Answered %s. The message came from a client without a session, so your reply is recorded in this session, where that client reads it.", name)
 	default:
 		return fmt.Sprintf("Queued for %s (%d waiting). It is read at the recipient's next tool round, or at its next turn if it is idle. Do not resend.", name, queued)
 	}

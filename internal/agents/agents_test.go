@@ -236,8 +236,14 @@ func TestParseDefinitionDisallowedToolsAndWarnings(t *testing.T) {
 	if len(def.DisallowedTools) != 2 || def.DisallowedTools[0] != "execute_shell" {
 		t.Fatalf("disallowed %v", def.DisallowedTools)
 	}
-	if len(def.Warnings) != 2 || !strings.Contains(def.Warnings[0], `"foo"`) || !strings.Contains(def.Warnings[1], "memory is not supported") {
-		t.Fatalf("warnings %v", def.Warnings)
+	if len(def.Warnings) != 1 || !strings.Contains(def.Warnings[0], `"foo"`) || def.Memory != "user" {
+		t.Fatalf("warnings %v memory %q", def.Warnings, def.Memory)
+	}
+	// memory: accepts user, project and local (MEM-07); anything else is
+	// reported and ignored.
+	def, err = ParseDefinition([]byte("---\nname: x\ndescription: d\nmemory: everywhere\n---\n"))
+	if err != nil || def.Memory != "" || len(def.Warnings) != 1 || !strings.Contains(def.Warnings[0], "not user, project or local") {
+		t.Fatalf("bad memory: %v %q %v", err, def.Memory, def.Warnings)
 	}
 }
 

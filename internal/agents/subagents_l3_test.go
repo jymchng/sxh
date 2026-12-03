@@ -275,11 +275,18 @@ func TestAgentCancelIsHumanStop(t *testing.T) {
 	if reason, ok := client.MessageRefusal(err); !ok || reason != "target_stopped" {
 		t.Fatalf("refusal = %q %v (%v)", reason, ok, err)
 	}
+	// Clients read the refusal state for the child-view banner (MSG-04).
+	if m, err := h.c.SessionMessages(h.ctx, child, client.MessagesOptions{}); err != nil || !m.AgentMessagesRefused {
+		t.Fatalf("agent_messages_refused after a human stop: %v %+v", err, m)
+	}
 	res2, err := h.c.SendMessage(h.ctx, child, "keep going", client.SendMessageOptions{FromSessionID: sid, Wake: boolp(true)})
 	if err != nil || res2.Outcome != "resumed" || res2.TurnID == "" {
 		t.Fatalf("explicit wake: %v %+v", err, res2)
 	}
 	h.waitTurn(child, res2.TurnID, "COMPLETED")
+	if m, err := h.c.SessionMessages(h.ctx, child, client.MessagesOptions{}); err != nil || m.AgentMessagesRefused {
+		t.Fatalf("agent_messages_refused after a new run: %v %+v", err, m)
+	}
 	h.eventually("second run reported", func() bool {
 		st, c := h.events(sid, "subagent.started"), h.events(sid, "subagent.completed")
 		return len(st) == 2 && len(c) == 2 && payload(st[1])["run"].(float64) == 2 && payload(st[1])["source"] == "message" &&

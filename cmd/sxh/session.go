@@ -300,6 +300,7 @@ func applySessionFlags(ctx context.Context, link daemonlink.Link, caps daemonlin
 		}
 	}
 	applyAddDirs(ctx, link, caps, sid, o)
+	applyLaunchEnv(ctx, link, caps, sid, o, os.Environ(), os.Stderr)
 	if o.name != "" && (o.cont || o.resume.set) {
 		if err := link.Call(ctx, "session.update", map[string]any{"session_id": sid, "name": o.name}, nil); err != nil {
 			fmt.Fprintln(os.Stderr, "sxh: warning: rename:", err)
