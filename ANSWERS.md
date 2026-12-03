@@ -3,6 +3,158 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-03 13:55
+
+**Asked:** How do I stop the daemon?
+
+**Answer:** Run `/root/golang_projects/sxh-test/sxh daemon stop`. The running daemon was the old `sxhd` (pid 1124684), probably auto-started by the TUI, so the stop command may report no pid file. In that case run `kill 1124684` or `pkill -f sxh-test/bin/sxhd`. Then run `/root/golang_projects/sxh-test/tui` from the project: it starts the new `sxh-daemon`, and sessions in `state/sxh.db` are kept.
+
+## 2026-12-03 13:50
+
+**Asked:** "The background tasks management is still not completed in sxh."
+
+**Answer:** Right. Of 23 background-task rows, 17 are done, five are partial and one is n.a. These are unfinished:
+- BG-06: a foreground subagent can't be sent to the background with Ctrl+B (shell commands can).
+- BG-08: no reaping of idle processes.
+- BG-15: parts of the Monitor permission prompt.
+- BG-19: no WebSocket monitors.
+- BG-20: no plugin-declared monitors.
+- BG-21: the prompt-submitted hook doesn't fire for monitor events.
+- BG-22: no model tools for recurring schedules (CronCreate/Delete/List).
+- BG-26: no paused `/goal` state (PART-D has this one).
+
+A dedicated agent (stream BG) now has all of these except BG-26. It also audits the background-tasks dialog and footer against Claude Code and adds rows for anything the table doesn't list.
+
+## 2026-12-03 13:45
+
+**Asked:** Is resumption of agents available in sxh?
+
+**Answer:** Yes, in all the ways Claude Code has it.
+
+- **An agent messages a finished child.** The `send_message` tool resumes a completed, failed or interrupted child with its history and tools. The call shows `⎿ Resumed @<handle>`, and the child's answer arrives as a notification.
+- **The user types in a child's view.** The input is user input to the child and resumes it if it had finished. A reply from the hub's peek does the same.
+- **After a daemon restart.** A child whose work was cut off shows `interrupted` with a resume action. It is never silently marked done.
+- **Whole sessions.** `sxh --resume [id]` (no id opens a picker), `sxh -c`/`--continue` (latest session in the workspace), and `/resume` in the TUI.
+
+Limits:
+- A child the user stopped refuses messages from agents until the user sends it something (as in Claude Code).
+- `/msg` queues for an idle child without waking it, unless a wake is requested. The agent's `send_message` tool does wake it.
+
+## 2026-12-03 13:40
+
+**Asked:** Does the new build fix the iteration-limit issue?
+
+**Answer:** Yes. The build has no default limit for the tool loop or for `/goal` continuations. Both can be configured (`max_turn_iterations`, `SXH_MAX_TURN_ITERATIONS`, `goals.max_iterations`), and 0 means no limit. The sxh-test config sets neither. The running daemon must be restarted (`/root/golang_projects/sxh-test/sxh daemon stop`) because the old one still has the 25 limit.
+
+## 2026-12-03 13:30
+
+**Asked:** How long until the new fixes are in? Can you compile sxh now, and also compile sxh-test?
+
+**Answer:** Built at once into `/root/golang_projects/sxh-test/bin/` (`sxh`, `sxh-daemon`, version `0.1.0-preview-8c651e0`): main plus the TUI-5 merge (child view without the "esc to return" line, the agent panel, the hub rows, agent handles such as `@inspect-long-file`). Restart with `/root/golang_projects/sxh-test/sxh daemon stop`, then run `/root/golang_projects/sxh-test/tui` from the project. Not in that build yet:
+- queued messages at tool boundaries (the QUEUE-MT agent is studying Claude Code and implementing it);
+- collapsed tool groups ("Ran 6 shell commands"), which a new agent is researching (`docs/cc-parity/research/tool-groups.md`) and implementing.
+
+All agents that died on API errors were resumed.
+
+## 2026-12-03 13:20
+
+**Asked:** What is "merge the child-view fix and the hub rows" about?
+
+**Answer:** Two finished pieces of work from the hub agent, waiting to be merged into `main`.
+
+- **Child-view fix.** It answers the owner's report that the subagent view's "› Viewing … · esc to return" line is wrong.
+  - The line is removed.
+  - Opening a subagent shows its transcript, its description on the line above the composer, the placeholder `Message @<type>…`, and the agent list.
+  - Esc stops a running subagent and never leaves the view. The way back is ↓, then `◯ main`, then Enter, as in Claude Code.
+  - The footer shows `← N agents · ↓ to manage`.
+- **Hub rows.** These are partly-done requirements for sxh's agent hub (`sxh agents` / `/hub`). 9 of 13 are now done.
+  - The other 4 wait on daemon features: a stall signal, error codes on failed turns, `session.terminate`, and HUB-18.
+- **When.** Both are merged after the current full test run; then `main` is pushed and `sxh-test` rebuilt.
+
+## 2026-12-03 12:50
+
+**Decided by the owner:**
+1. Memory stays file-based (plan D12).
+2. Instruction files load in Claude Code's exact order.
+3. `/remember` saves at once and shows similar notes after saving.
+4. The `inbound_message` item name stays.
+
+**Answer:**
+- **Memory store:** MEM-08..11 become n.a. (owner decision; D12 files kept).
+- **MEM-01:** the memory and messaging stream is establishing Claude Code 2.1.335's exact instruction-file order from the binary, documenting it in `claude-code-memory.md` and implementing it with an exact-order test.
+- **Decisions 1, 3 and 4** are being recorded in `docs/tui/plan.md` and in traceability.
+- **Open items routed to their owners:**
+  - MSG-18 (hub peek lines) to the hub stream;
+  - MEM-13 (`Recalled N memories`) to the rendering stream;
+  - MSG-21 and MEM-17 (the `sxh message`, `sxh peers` and memory CLI) to the commands stream.
+
+## 2026-12-03 12:40
+
+**Asked:** Has agent to agent communication been implemented?
+
+**Answer:** Yes. The core is in `main`, and most of the rest was just finished.
+
+- **In `main`:**
+  - The model tools `send_message` and `list_agents` let any session message any other session on the daemon (parent, child, sibling, peer). They need no permission prompt.
+  - Messages are stored durably in the recipient's log.
+  - Delivery happens at the recipient's next tool-round boundary, in order and exactly once. An idle recipient is woken with a new turn.
+  - A finished child sends its parent a `<task_notification>`.
+  - A message is never the user's consent. Framing tags are escaped, and size and queue caps apply.
+  - The TUI shows `› Message from …` and `⎿ Queued for …` / `⎿ Resumed …` lines.
+- **Finished by the memory and messaging stream, merging now:** 12 more MSG rows done.
+  - handles and `children`/`@reply` addressing;
+  - `in_reply_to`;
+  - `notify_when_idle`;
+  - burst, duplicate and loop guards;
+  - expiry and cancelling a queued message;
+  - the refused-messages banner;
+  - the waiting-messages list above the composer.
+- **Still missing:**
+  - MSG-03: a parent blocked on a foreground task reads messages only when the task returns.
+  - MSG-13: `@` handle completion in the composer.
+  - MSG-18: "queued N · from …" lines in the hub peek.
+  - MSG-21: the `sxh message` and `sxh peers` CLI.
+  - MSG-22: teams (planned).
+  - MSG-23: message hooks (planned).
+- **Different from Claude Code by design:** Claude Code links separate processes through per-session sockets. sxh sessions share one daemon, so no sockets are needed. Cross-machine relay and inbound gating are n.a. by owner decision.
+
+## 2026-12-03 12:10
+
+**Asked:**
+- a goal indicator;
+- fix `agent: iteration limit 25 reached`, then keep the limits configurable (0 = no limit, maximum u64::MAX);
+- the subagent view's "esc to return" is wrong;
+- a darker user-message band;
+- queued messages are never sent at a tool boundary.
+
+**Answer:**
+- **Goal indicator.** It comes from the Claude Code 2.1.335 binary.
+  - While a goal is active, the footer shows `◎ /goal active (<elapsed>)` in the permission colour, after the permission mode and separated by ` · `. The elapsed time uses its largest unit only (`45s`, `3m`, `1h`).
+  - The colour "breathes" toward black: 20 frames over 4 s, at most 18 %. With reduced or no motion it is quieter or static.
+  - A paused goal shows `◎ /goal paused`. sxh's daemon has no paused-goal state yet.
+  - sxh's version is built and tested and is being merged (BG-26).
+- **Iteration limits.** `workers.max_turn_iterations` (`SXH_MAX_TURN_ITERATIONS`) and `goals.max_iterations` are now unsigned 64-bit values.
+  - The default is 0, meaning no limit, as in Claude Code's interactive mode.
+  - Any value up to 18446744073709551615 sets a cap. The old 100 maximum for goals is gone, and a goal may still set its own cap.
+  - Goals set before the change keep their stored cap.
+  - Merged into `main`; the full checks are running.
+- **Subagent view.** Claude Code has no "› Viewing … · esc to return" line.
+  - In an agent view it shows the agent's transcript, the agent's description on the rule above the composer, the placeholder `Message @<type>…`, and the agent panel.
+  - Esc stops a running agent; it never returns to main. You return through the panel: ↓, select `◯ main`, Enter.
+  - The hub stream is removing the line and the Esc-to-return adaptation.
+- **User band.** It is a full-width background. It is now darker: 252 on 235 on dark themes (it was 236; Claude Code uses about 237).
+- **Queued messages.** Claude Code delivers queued prompts mid-turn: after each batch of tool results, before the next model call, it attaches them to the request as "The user sent a new message while you were working: …". sxh holds them until the turn ends.
+  - The QUEUE-MT stream (Opus) is confirming the exact rules in the binary, updating `composer-keys.md` and the requirement rows, and implementing it in the daemon so every client sees it.
+- **Fable is out of quota until Dec 9, 9 pm (Berlin).** Every implementation agent now runs on Opus 5.5:
+  - profiles CLI and TUI;
+  - commands, composer and keys;
+  - extensions;
+  - queued delivery;
+  - memory and messaging;
+  - daemon side;
+  - rendering;
+  - hub.
+
 ## 2026-12-03 10:50
 
 **Asked:** do you support OpenAI Chat Completions?

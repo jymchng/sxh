@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -209,7 +210,7 @@ func TestIdleWakeAndDefaults(t *testing.T) {
 	ta := h.submit(a, "tell b")
 	h.waitTurn(a, ta, "COMPLETED")
 	r := h.d.Fake().RequestsFor("a")[1]
-	if got := toolResultText(r.Messages[len(r.Messages)-1]); !strings.Contains(got, "Delivered: bee was idle and started a turn") {
+	if got := toolResultText(r.Messages[len(r.Messages)-1]); !strings.Contains(got, "Delivered: @bee was idle and started a turn") {
 		t.Fatalf("tool result %q", got)
 	}
 	h.eventually("b woken", func() bool { return len(h.d.Fake().RequestsFor("b-woken")) == 1 })
@@ -321,7 +322,7 @@ func TestMessageRefusals(t *testing.T) {
 	}
 	// Queue cap: two queued, the third refused.
 	for i := 0; i < 2; i++ {
-		if err := sendErr(h, t1, a, "fill"); err != nil {
+		if err := sendErr(h, t1, a, fmt.Sprintf("fill %d", i)); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -352,10 +353,23 @@ func TestMessageRefusals(t *testing.T) {
 	if err := sendErr(h, t2, a, ""); !errors.As(err, &re) || re.Code != jsonrpc.CodeInvalidParams {
 		t.Fatalf("empty text: %v", err)
 	}
-	// Nothing was stored by any refusal.
+	// A refusal against a known, live recipient is recorded as a refused
+	// row (never delivered) with message.refused in its log; refusals
+	// before a recipient is known (unknown, ambiguous, self, invalid) and
+	// against an archived one store nothing.
 	all, err := h.c.SessionMessages(h.ctx, a, client.MessagesOptions{Direction: "sent", Limit: 100})
-	if err != nil || len(all.Messages) != 2 {
-		t.Fatalf("sent rows %v %d", err, len(all.Messages))
+	if err != nil {
+		t.Fatal(err)
+	}
+	reasons := map[string]int{}
+	for _, m := range all.Messages {
+		reasons[m.State+"/"+m.Failure]++
+	}
+	if len(all.Messages) != 4 || reasons["refused/queue_full"] != 1 || reasons["refused/target_not_accepting"] != 1 {
+		t.Fatalf("sent rows %v", reasons)
+	}
+	if n := len(h.events(t2, "message.refused")); n != 1 {
+		t.Fatalf("message.refused in the paused recipient's log: %d", n)
 	}
 	// message_peers is validated.
 	if err := h.c.Do(h.ctx, "session.configure", map[string]any{"session_id": a, "message_peers": "ses_missing"}, nil); err == nil {
@@ -429,7 +443,7 @@ func TestPeersReflectTreeAndAllowList(t *testing.T) {
 	h.waitTurn(p, who.ID, "COMPLETED")
 	wr := h.d.Fake().RequestsFor("who")[1]
 	listed := toolResultText(wr.Messages[len(wr.Messages)-1])
-	for _, want := range []string{`"alpha", child`, `"beta", child`, other + ` "outsider", peer`} {
+	for _, want := range []string{`"alpha", child`, `"beta", child`, other + ` @outsider "outsider", peer`} {
 		if !strings.Contains(listed, want) {
 			t.Fatalf("list_agents output lacks %q:\n%s", want, listed)
 		}
@@ -585,7 +599,7 @@ func TestLoopGuardStopsAgentPingPong(t *testing.T) {
 			t.Fatal(err)
 		}
 		for _, x := range m.Messages {
-			if x.Hops > maxHops {
+			if x.State != "refused" && x.Hops > maxHops {
 				maxHops = x.Hops
 			}
 		}
@@ -596,9 +610,35 @@ func TestLoopGuardStopsAgentPingPong(t *testing.T) {
 	// User input to b resets its chain: its next send is hop 1.
 	tb := h.submit(b, "start-b")
 	h.waitTurn(b, tb, "COMPLETED")
-	sent, err := h.c.SessionMessages(h.ctx, b, client.MessagesOptions{Direction: "sent", Limit: 1})
-	if err != nil || len(sent.Messages) != 1 || sent.Messages[0].Text != "fresh" || sent.Messages[0].Hops != 1 {
-		t.Fatalf("after user input: %v %+v", err, sent)
+	sent, err := h.c.SessionMessages(h.ctx, b, client.MessagesOptions{Direction: "sent", Limit: 10})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var fresh *client.SessionMessage
+	guarded := 0
+	for i, m := range sent.Messages {
+		if m.Text == "fresh" {
+			fresh = &sent.Messages[i]
+		}
+		if m.State == "refused" && m.Failure == "loop_guard" {
+			guarded++
+			if m.Hops != 4 {
+				t.Fatalf("a refused row records the hop it would have been: %+v", m)
+			}
+		}
+	}
+	if fresh == nil || fresh.Hops != 1 || guarded == 0 {
+		t.Fatalf("after user input: %+v", sent)
+	}
+	// The recipient's user was told once per chain (a notice item).
+	notices := 0
+	for _, it := range h.items(a) {
+		if it.Type == "message_notice" && strings.Contains(string(it.Content), "Agent messages paused") {
+			notices++
+		}
+	}
+	if notices == 0 || notices > 2 {
+		t.Fatalf("loop guard notices in the recipient: %d", notices)
 	}
 }
 

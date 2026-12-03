@@ -27,8 +27,9 @@ import (
 type Goal struct {
 	SessionID string `json:"session_id"`
 	Condition string `json:"condition"`
-	// MaxIterations caps the continuation turns the daemon may send.
-	MaxIterations int `json:"max_iterations"`
+	// MaxIterations caps the continuation turns the daemon may send;
+	// 0 means no limit.
+	MaxIterations uint64 `json:"max_iterations"`
 	// Iterations is the number of continuation turns sent so far.
 	Iterations int `json:"iterations"`
 	// Evaluations is the number of evaluator calls made so far.
@@ -87,10 +88,9 @@ var (
 
 // Config tunes the service. Zero values select the defaults.
 type Config struct {
-	// MaxIterations is the default continuation cap (default 20).
-	MaxIterations int
-	// HardMaxIterations bounds a per-goal cap (default 100).
-	HardMaxIterations int
+	// MaxIterations is the default continuation cap; 0 (the default)
+	// means no limit. A goal may set its own cap.
+	MaxIterations uint64
 	// EvalTimeout bounds one evaluator call (default 60s).
 	EvalTimeout time.Duration
 	// TranscriptBytes caps the transcript excerpt given to the evaluator
@@ -99,15 +99,6 @@ type Config struct {
 }
 
 func (c Config) withDefaults() Config {
-	if c.MaxIterations <= 0 {
-		c.MaxIterations = 20
-	}
-	if c.HardMaxIterations <= 0 {
-		c.HardMaxIterations = 100
-	}
-	if c.MaxIterations > c.HardMaxIterations {
-		c.MaxIterations = c.HardMaxIterations
-	}
 	if c.EvalTimeout <= 0 {
 		c.EvalTimeout = 60 * time.Second
 	}
@@ -197,8 +188,9 @@ func (s *Service) now() time.Time { return s.deps.Now().UTC() }
 type SetSpec struct {
 	SessionID string
 	Condition string
-	// MaxIterations overrides the configured cap (0 = default).
-	MaxIterations int
+	// MaxIterations overrides the configured cap (0 = the configured
+	// one, which is no limit by default).
+	MaxIterations uint64
 	SetBy         string
 	// NoStart suppresses the initial turn: the goal is then first
 	// evaluated when the session's next turn ends.
@@ -216,8 +208,6 @@ func (s *Service) Set(ctx context.Context, spec SetSpec) (*Goal, error) {
 		return nil, fmt.Errorf("%w: condition is required", ErrInvalid)
 	case len(cond) > 4000:
 		return nil, fmt.Errorf("%w: condition is longer than 4000 bytes", ErrInvalid)
-	case spec.MaxIterations < 0 || spec.MaxIterations > s.cfg.HardMaxIterations:
-		return nil, fmt.Errorf("%w: max_iterations must be between 1 and %d", ErrInvalid, s.cfg.HardMaxIterations)
 	}
 	if spec.MaxIterations == 0 {
 		spec.MaxIterations = s.cfg.MaxIterations
@@ -391,7 +381,7 @@ func (s *Service) OnTurnEnd(ctx context.Context, end TurnEnd) Outcome {
 		}
 		return OutcomeAchieved
 	}
-	if g.Iterations >= g.MaxIterations {
+	if g.MaxIterations > 0 && uint64(g.Iterations) >= g.MaxIterations {
 		if err := s.deps.Store.Delete(ctx, g.SessionID, evaluated,
 			clearedEvent(g, ClearedMaxIterations, fmt.Sprintf("not met after %d continuation turns", g.Iterations))); err != nil {
 			s.log.Warn("goals: record iteration cap", "session", g.SessionID, "err", err)
@@ -407,9 +397,13 @@ func (s *Service) OnTurnEnd(ctx context.Context, end TurnEnd) Outcome {
 		s.log.Warn("goals: record evaluation", "session", g.SessionID, "err", err)
 		return OutcomeEvalFailed
 	}
+	count := fmt.Sprintf("%d", g.Iterations)
+	if g.MaxIterations > 0 {
+		count = fmt.Sprintf("%d of at most %d", g.Iterations, g.MaxIterations)
+	}
 	turnID, err := s.deps.Enqueue(ctx, g.SessionID,
-		fmt.Sprintf("Continue toward the goal: %s. Evaluator: %s\n(Automatic continuation %d of at most %d, sent because the goal set with /goal is not met yet. It is not a message from the user.)",
-			strings.TrimRight(g.Condition, ". "), reason, g.Iterations, g.MaxIterations),
+		fmt.Sprintf("Continue toward the goal: %s. Evaluator: %s\n(Automatic continuation %s, sent because the goal set with /goal is not met yet. It is not a message from the user.)",
+			strings.TrimRight(g.Condition, ". "), reason, count),
 		SourceSystem, map[string]string{MetaKind: KindGoalContinue})
 	if err != nil {
 		s.clear(ctx, g, ClearedUndeliverable, err.Error())

@@ -26,8 +26,8 @@
 //     [github.com/sxh-io/sxh/internal/artifacts]).
 //   - [Config] bounds the loop (iterations, provider retries, backoff,
 //     model-visible output size); [DefaultConfig] holds the documented
-//     defaults (25 iterations, 2 retries, 300ms backoff, 16 KiB output). A
-//     [Config] with a non-positive MaxIterations is replaced entirely by
+//     defaults (no iteration limit, 2 retries, 300ms backoff, 16 KiB
+//     output). MaxIterations 0 means no limit; zero retry settings take
 //     the defaults.
 //   - [TurnRequest] names the session, turn, workspace, model, optional
 //     system prompt and optional token limit of one execution.
@@ -39,7 +39,7 @@
 // Run appends a durable agent.started event, loads the conversation and
 // then iterates:
 //
-//  1. check the iteration limit and the context; a context error is
+//  1. check the iteration limit (when one is set) and the context; a context error is
 //     returned as is (cancellation is honoured at every iteration and
 //     before every tool call);
 //  2. write a "model" checkpoint and call the provider, forwarding text

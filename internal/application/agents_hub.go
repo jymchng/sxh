@@ -7,6 +7,7 @@ package application
 
 import (
 	"context"
+	"fmt"
 	"path/filepath"
 	"strings"
 	"time"
@@ -30,6 +31,20 @@ type hubData struct {
 	runs         map[string]*sqlite.SubagentRun
 	approvals    map[string]int
 	approvalTool map[string]string
+	attached     map[string][]string
+	connected    func(clientID string) bool
+}
+
+// connectedClients counts the session's attached clients that are
+// connected (all of them when no filter is set).
+func (d *hubData) connectedClients(sessionID string) int {
+	n := 0
+	for _, c := range d.attached[sessionID] {
+		if d.connected == nil || d.connected(c) {
+			n++
+		}
+	}
+	return n
 }
 
 func (m *AgentsModule) loadHubData(ctx context.Context) (*hubData, error) {
@@ -52,6 +67,9 @@ func (m *AgentsModule) loadHubData(ctx context.Context) (*hubData, error) {
 		return nil, err
 	}
 	if d.lastEvent, err = m.runs.LastEventTimesTx(ctx, r); err != nil {
+		return nil, err
+	}
+	if d.attached, err = m.runs.AttachedClientsTx(ctx, r); err != nil {
 		return nil, err
 	}
 	runs, err := m.runs.AllRunsTx(ctx, r)
@@ -89,7 +107,8 @@ func (m *AgentsModule) factsOf(ctx context.Context, s *session.Session, d *hubDa
 		PendingApprovals: d.approvals[s.ID], ApprovalTool: d.approvalTool[s.ID],
 		PendingInteractions: d.interactions[s.ID], QueuedTurns: d.queuedTurns[s.ID],
 		QueuedMessages: d.queuedMsgs[s.ID], LastEventAt: d.lastEvent[s.ID],
-		Model: s.Config[ConfigModel],
+		AttachedClients: d.connectedClients(s.ID),
+		Model:           s.Config[ConfigModel],
 	}
 	if b, ok := d.latest[s.ID]; ok {
 		f.TurnID, f.TurnStatus, f.TurnError = b.TurnID, b.Status, b.Error
@@ -137,6 +156,10 @@ func (m *AgentsModule) Tree(ctx context.Context, sessionID string) (*agents.Node
 type OverviewOptions struct {
 	WorkspacePath   string
 	IncludeArchived bool
+	// Connected reports a client with a live connection: attached_clients
+	// counts only those (attachments outlive a dropped connection so a
+	// client can resume). nil counts every active attachment.
+	Connected func(clientID string) bool
 }
 
 // Overview returns every session with hub data, newest activity first.
@@ -157,6 +180,7 @@ func (m *AgentsModule) Overview(ctx context.Context, o OverviewOptions) ([]agent
 	if err != nil {
 		return nil, err
 	}
+	d.connected = o.Connected
 	facts := make([]agents.Facts, 0, len(list))
 	for _, s := range list {
 		if s.Status == session.Archived && !o.IncludeArchived {
@@ -169,8 +193,12 @@ func (m *AgentsModule) Overview(ctx context.Context, o OverviewOptions) ([]agent
 
 // Peer is one session the send_message tool of a session can address.
 type Peer struct {
-	SessionID      string    `json:"session_id"`
-	Name           string    `json:"name"`
+	SessionID string `json:"session_id"`
+	Name      string `json:"name"`
+	// Handle is the session's messaging handle (configured, else a slug
+	// of the title; "" when the title has no letters or digits).
+	Handle         string    `json:"handle,omitempty"`
+	Workspace      string    `json:"workspace"`
 	Relation       string    `json:"relation"`
 	Kind           string    `json:"kind"`
 	Status         string    `json:"status"`
@@ -187,13 +215,37 @@ type Peers struct {
 	// Tree lists the other sessions of the tree (siblings, ancestors,
 	// deeper descendants).
 	Tree []Peer `json:"tree"`
+	// Siblings lists the tree members that share this session's parent
+	// (a subset of Tree, for clients that group by relation).
+	Siblings []Peer `json:"siblings"`
 	// Peers lists the allow-listed sessions outside the tree.
 	Peers []Peer `json:"peers"`
+	// Sessions (scope "all" only) lists every other live session that the
+	// send_message tool cannot address; a client with controller on one
+	// may still send to it (session.send_message).
+	Sessions []Peer `json:"sessions,omitempty"`
 }
+
+// Peers scopes.
+const (
+	PeersScopeAddressable = "addressable"
+	PeersScopeAll         = "all"
+)
 
 // Peers returns the sessions a session's send_message tool can address
 // (backs /peers and @ completion).
 func (m *AgentsModule) Peers(ctx context.Context, sessionID string) (*Peers, error) {
+	return m.PeersScoped(ctx, sessionID, PeersScopeAddressable)
+}
+
+// PeersScoped is Peers with a scope: addressable (default) or all (adds
+// Sessions).
+func (m *AgentsModule) PeersScoped(ctx context.Context, sessionID, scope string) (*Peers, error) {
+	switch scope {
+	case "", PeersScopeAddressable, PeersScopeAll:
+	default:
+		return nil, fmt.Errorf("%w: scope must be addressable or all", errInvalid)
+	}
 	self, err := m.s.SessionGet(ctx, sessionID)
 	if err != nil {
 		return nil, err
@@ -209,17 +261,22 @@ func (m *AgentsModule) Peers(ctx context.Context, sessionID string) (*Peers, err
 	peerOf := func(s *session.Session, rel string) Peer {
 		f := m.factsOf(ctx, s, d)
 		return Peer{
-			SessionID: s.ID, Name: s.Name, Relation: rel, Kind: f.Kind, Status: f.AgentStatus(),
+			SessionID: s.ID, Name: s.Name, Handle: handleOf(s), Workspace: s.WorkspacePath, Relation: rel, Kind: f.Kind, Status: f.AgentStatus(),
 			Description: f.Description, QueuedMessages: f.QueuedMessages, LastActivityAt: maxTime(f.LastEventAt, f.UpdatedAt),
 		}
 	}
-	out := &Peers{Self: peerOf(self, "self"), Children: []Peer{}, Tree: []Peer{}, Peers: []Peer{}}
+	out := &Peers{Self: peerOf(self, "self"), Children: []Peer{}, Tree: []Peer{}, Siblings: []Peer{}, Peers: []Peer{}}
+	seen := map[string]bool{self.ID: true}
 	for _, c := range cands {
 		s, err := m.s.SessionGet(ctx, c.SessionID)
 		if err != nil {
 			continue
 		}
+		seen[s.ID] = true
 		p := peerOf(s, c.Relation)
+		if c.Relation == messaging.RelationTree && self.ParentSessionID != "" && s.ParentSessionID == self.ParentSessionID {
+			out.Siblings = append(out.Siblings, p)
+		}
 		switch c.Relation {
 		case messaging.RelationParent:
 			pp := p
@@ -230,6 +287,19 @@ func (m *AgentsModule) Peers(ctx context.Context, sessionID string) (*Peers, err
 			out.Peers = append(out.Peers, p)
 		default:
 			out.Tree = append(out.Tree, p)
+		}
+	}
+	if scope == PeersScopeAll {
+		out.Sessions = []Peer{}
+		list, err := m.s.repos.Sessions.ListFilteredTx(ctx, m.s.db.SQL(), sqlite.SessionFilter{})
+		if err != nil {
+			return nil, err
+		}
+		for _, s := range list {
+			if seen[s.ID] || s.Status == session.Archived {
+				continue
+			}
+			out.Sessions = append(out.Sessions, peerOf(s, "other"))
 		}
 	}
 	return out, nil
@@ -251,6 +321,7 @@ type DefinitionView struct {
 	Model          string   `json:"model,omitempty"`
 	PermissionMode string   `json:"permission_mode,omitempty"`
 	Color          string   `json:"color,omitempty"`
+	Memory         string   `json:"memory,omitempty"`
 	Source         string   `json:"source"`
 	Path           string   `json:"path,omitempty"`
 	// DisallowedTools and Warnings: see agents.Definition.
@@ -275,7 +346,7 @@ func (m *AgentsModule) ListDefinitions(ctx context.Context, sessionID string) (*
 	}
 	view := func(d agents.Definition) DefinitionView {
 		return DefinitionView{Name: d.Name, Description: strings.TrimSpace(d.Description), Tools: d.Tools, Model: d.Model,
-			PermissionMode: d.PermissionMode, Color: d.Color, Source: d.Source, Path: d.Path,
+			PermissionMode: d.PermissionMode, Color: d.Color, Memory: d.Memory, Source: d.Source, Path: d.Path,
 			DisallowedTools: d.DisallowedTools, Warnings: d.Warnings}
 	}
 	out := &DefinitionsList{Definitions: []DefinitionView{}, Shadowed: []DefinitionView{}, Diagnostics: []agents.Diagnostic{},

@@ -70,6 +70,7 @@ type options struct {
 	effort       string
 	addDirs      listValue
 	forkSession  bool
+	noShellEnv   bool // --no-shell-env: do not pass the launch environment (launchenv.go)
 	role         string
 	name         string
 	workspace    string
@@ -118,6 +119,7 @@ func parseFlags(args []string, stderr io.Writer) (*options, error) {
 	str(&o.permMode, "", "permission-mode", "permission mode: default|acceptEdits|plan|dontAsk|bypassPermissions (needs daemon support)")
 	fs.BoolVar(&o.skipPerms, "dangerously-skip-permissions", false, "start in bypassPermissions mode (sxh-daemon must allow it)")
 	fs.BoolVar(&o.allowSkip, "allow-dangerously-skip-permissions", false, "accepted for Claude Code compatibility: bypassPermissions is always in the shift+tab cycle (sxh-daemon must allow it)")
+	fs.BoolVar(&o.noShellEnv, "no-shell-env", false, "do not pass this shell's PATH, virtualenv and similar variables to the session's commands")
 	str(&o.socket, "", "socket", "sxh-daemon socket path")
 	fs.StringVar(&o.role, "role", "approver", "attach as observer (read only), controller (prompts, no approvals) or approver")
 	str(&o.config, "", "config", "sxh-daemon configuration file (default: $SXH_CONFIG, then $XDG_CONFIG_HOME/sxh/config.json)")

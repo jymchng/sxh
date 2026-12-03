@@ -46,6 +46,9 @@ type FakeLink struct {
 	ApprovalFn func(approvalID string) (state.Approval, error)
 	// AttachFn answers Attach for sessions other than Snap's.
 	AttachFn func(sessionID string, role Role) (state.Snapshot, error)
+	// Global is the global lifecycle feed SubscribeAll returns (nil: the
+	// call fails).
+	Global chan string
 }
 
 var _ Link = (*FakeLink)(nil)

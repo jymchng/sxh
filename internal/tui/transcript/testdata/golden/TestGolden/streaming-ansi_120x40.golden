@@ -3,7 +3,7 @@
 \e[38;5;179m▀▀▀  ▄▀ ▀▄ ▀  ▀\e[m  \e[38;5;246m~/src/calc\e[m
 
 
-\e[38;5;252;48;5;236m❯ explain the calc module and list its public functions                                                                 \e[m
+\e[38;5;252;48;5;235m❯ explain the calc module and list its public functions                                                                 \e[m
 
 \e[38;5;231m●\e[m The \e[1mcalc\e[m module is a small arithmetic helper. It exposes four functions:
 

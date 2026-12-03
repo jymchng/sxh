@@ -26,4 +26,6 @@ const (
 	SessionMessages = "session.messages"
 	// SessionPeers lists the sessions a session can message.
 	SessionPeers = "session.peers"
+	// SessionCancelMessage withdraws a message that is still pending.
+	SessionCancelMessage = "session.cancel_message"
 )

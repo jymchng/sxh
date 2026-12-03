@@ -273,7 +273,7 @@ func TestE1GoalAchieved(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if g.TurnID == "" || g.Condition != "the build is green" || g.MaxIterations <= 0 || g.SetBy == "" {
+	if g.TurnID == "" || g.Condition != "the build is green" || g.MaxIterations != 0 || g.SetBy == "" {
 		t.Fatalf("goal.set: %+v", g)
 	}
 	e.waitTurn(g.TurnID, "COMPLETED")

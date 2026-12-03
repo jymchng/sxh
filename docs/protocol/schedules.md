@@ -118,7 +118,7 @@ result names the schedule id and the due time.
 ```
 {
   session_id, condition,
-  max_iterations,        // continuation cap (default 20, ≤ 100)
+  max_iterations,        // continuation cap; 0 = no limit (default goals.max_iterations, itself 0)
   iterations,            // continuation turns sent so far
   evaluations,           // evaluator calls so far
   set_by?, last_reason?, pending_turn_id?,
@@ -156,8 +156,10 @@ fallback; anything else is an evaluator error, never "met").
   `Continue toward the goal: <condition>. Evaluator: <reason>`
   (`source: "system"`, `metadata.trigger: "goal_continue"`), counted in
   `iterations` before it is sent.
-- **cap**: when `iterations` reached `max_iterations`, the goal is
-  cleared with `reason: "max_iterations"` instead of continuing.
+- **cap**: when `max_iterations` is not 0 and `iterations` reached it, the
+  goal is cleared with `reason: "max_iterations"` instead of continuing.
+  With `0` (the default) there is no cap. Any value up to the largest
+  unsigned 64-bit integer is accepted.
 - A **failed** or **cancelled** turn clears the goal (`turn_failed`,
   `turn_cancelled`): the user interrupted or the provider is failing.
 - An **evaluator error** (provider failure, unparsable answer) is
@@ -200,7 +202,7 @@ since `goal.set` and adds `goal.evaluated.usage`.
   "goals": {
     "provider": "",
     "model": "",
-    "max_iterations": 20,
+    "max_iterations": 0,
     "eval_timeout": "60s"
   }
 }
