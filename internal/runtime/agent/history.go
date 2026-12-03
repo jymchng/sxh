@@ -25,7 +25,14 @@ func HistoryToMessages(items []conversation.Item) []providers.Message {
 //   - consecutive tool_result items -> ONE tool message;
 //   - system and reasoning items are skipped;
 //   - any other type goes through mappers (a mapper also overrides a
-//     built-in type); unmapped unknown types are skipped.
+//     built-in type); unmapped unknown types are skipped;
+//   - a tool call still without a result when the conversation moves on
+//     (a user message, context, a new model response or mapped messages)
+//     gets an error result saying it was not executed. Providers reject a
+//     tool use without a result, which would fail every later turn; a
+//     turn cancelled at an approval or a daemon crash mid-tool can leave
+//     one. Calls at the very end of the history are left alone (their
+//     turn may still be running).
 func HistoryToMessagesWith(items []conversation.Item, mappers map[conversation.ItemType]ItemMapper) []providers.Message {
 	out := make([]providers.Message, 0, len(items))
 	// openResp is the response id of the trailing assistant message when
@@ -33,11 +40,34 @@ func HistoryToMessagesWith(items []conversation.Item, mappers map[conversation.I
 	openAssistant := false
 	openResp := ""
 	closeAssistant := func() { openAssistant, openResp = false, "" }
+	// pending holds the calls of the open model response without a result
+	// yet, in call order; synthesized marks calls given a filler result.
+	var pending []string
+	synthesized := map[string]bool{}
+	flush := func() {
+		if len(pending) == 0 {
+			return
+		}
+		blocks := make([]providers.ContentBlock, 0, len(pending))
+		for _, id := range pending {
+			blocks = append(blocks, providers.ToolResultBlock{CallID: id, Content: MissingResultText, IsError: true})
+			synthesized[id] = true
+		}
+		pending = nil
+		if last := len(out) - 1; last >= 0 && out[last].Role == providers.RoleTool {
+			out[last].Blocks = append(out[last].Blocks, blocks...)
+		} else {
+			out = append(out, providers.Message{Role: providers.RoleTool, Blocks: blocks})
+		}
+	}
 
 	for _, it := range items {
 		if m, ok := mappers[it.Type]; ok && m != nil {
 			msgs, keep := m(it)
 			if keep {
+				if len(msgs) > 0 {
+					flush()
+				}
 				out = append(out, msgs...)
 				closeAssistant()
 			}
@@ -68,6 +98,7 @@ func HistoryToMessagesWith(items []conversation.Item, mappers map[conversation.I
 			if content.Text == "" {
 				continue
 			}
+			flush()
 			if last := len(out) - 1; last >= 0 && out[last].Role == providers.RoleUser {
 				out[last].Blocks = append(out[last].Blocks, providers.TextBlock{Text: content.Text})
 			} else {
@@ -76,10 +107,12 @@ func HistoryToMessagesWith(items []conversation.Item, mappers map[conversation.I
 			}
 			closeAssistant()
 		case conversation.UserMessage:
+			flush()
 			out = append(out, providers.Message{Role: providers.RoleUser,
 				Blocks: []providers.ContentBlock{providers.TextBlock{Text: content.Text}}})
 			closeAssistant()
 		case conversation.AssistantMessage:
+			flush()
 			out = append(out, providers.Message{Role: providers.RoleAssistant,
 				Blocks: []providers.ContentBlock{providers.TextBlock{Text: content.Text}}})
 			openAssistant, openResp = true, it.ID
@@ -94,10 +127,21 @@ func HistoryToMessagesWith(items []conversation.Item, mappers map[conversation.I
 					openResp = content.ResponseID
 				}
 			} else {
+				flush()
 				out = append(out, providers.Message{Role: providers.RoleAssistant, Blocks: []providers.ContentBlock{use}})
 				openAssistant, openResp = true, content.ResponseID
 			}
+			pending = append(pending, content.CallID)
 		case conversation.ToolResult:
+			if synthesized[content.CallID] {
+				continue // a late result for a call already closed above
+			}
+			for i, id := range pending {
+				if id == content.CallID {
+					pending = append(pending[:i], pending[i+1:]...)
+					break
+				}
+			}
 			block := providers.ToolResultBlock{CallID: content.CallID, Content: resultText(content.Output), IsError: content.IsError}
 			if last := len(out) - 1; last >= 0 && out[last].Role == providers.RoleTool {
 				out[last].Blocks = append(out[last].Blocks, block)
@@ -109,6 +153,10 @@ func HistoryToMessagesWith(items []conversation.Item, mappers map[conversation.I
 	}
 	return out
 }
+
+// MissingResultText is the error result given to a stored tool call that
+// has no result when the conversation moves on (see HistoryToMessagesWith).
+const MissingResultText = "tool call not executed: the turn ended before it returned a result"
 
 // resultText recovers the model-visible tool output from a stored
 // tool_result "output" field: the loop stores {"output": text,
