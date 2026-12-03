@@ -1,6 +1,7 @@
 package app
 
 import (
+	"encoding/json"
 	"regexp"
 	"slices"
 	"strings"
@@ -170,7 +171,16 @@ func (m *Model) openModelPicker() tea.Cmd {
 			}
 			effort = l.Session.Effort
 		}
-		return m.Push(modelpick.New(l.Models, provider, model, effort, l.EffortLevels))
+		p := modelpick.New(l.Models, provider, model, effort, l.EffortLevels)
+		// Enter saves the pick as the user's default for new sessions
+		// (settings.update user "model", CMD-06). The setting names a
+		// model of the daemon's default provider only, so a model of
+		// another provider is used for this session only.
+		if m.gate(string(daemonlink.GateSettings)) && m.o.Role.CanApprove() {
+			def := l.Default.Provider
+			p.CanSave = func(x state.ModelInfo) bool { return def != "" && x.Provider == def }
+		}
+		return m.Push(p)
 	})
 }
 
@@ -267,16 +277,62 @@ func (m *Model) applyModelChoice(c modelpick.Chosen) tea.Cmd {
 	if c.EffortChanged {
 		changes["effort"] = c.Effort
 	}
+	if c.Save {
+		return m.saveModelChoice(c, changes)
+	}
 	return m.configure(changes, func(m *Model) {
 		switch {
 		case c.ModelChanged && c.EffortChanged:
-			m.toast("Set model to "+c.Model+" with "+effortWord(c.Effort)+" effort · applies from the next turn", 5*time.Second)
+			m.toast("Set model to "+c.Model+" with "+effortWord(c.Effort)+" effort for this session only · applies from the next turn", 5*time.Second)
 		case c.ModelChanged:
-			m.toast("Set model to "+c.Model+" · applies from the next turn", 5*time.Second)
+			m.toast("Set model to "+c.Model+" for this session only · applies from the next turn", 5*time.Second)
 		default:
 			effortDone(c.Effort)(m)
 		}
 	})
+}
+
+// saveModelChoice applies the pick to the session, then writes it to the
+// user settings ("model", and "effortLevel" when the effort changed) as
+// the default for new sessions: Claude Code's "Set model to X and saved
+// as your default for new sessions".
+func (m *Model) saveModelChoice(c modelpick.Chosen, changes map[string]any) tea.Cmd {
+	save := func(m *Model) tea.Cmd {
+		writes := []map[string]any{{"key": "model", "value": c.Model}}
+		if c.EffortChanged {
+			if c.Effort == "" {
+				writes = append(writes, map[string]any{"key": "effortLevel", "op": "unset"})
+			} else {
+				writes = append(writes, map[string]any{"key": "effortLevel", "value": c.Effort})
+			}
+		}
+		var next func(m *Model, i int) tea.Cmd
+		next = func(m *Model, i int) tea.Cmd {
+			if i == len(writes) {
+				msg := "Set model to " + c.Model
+				if c.EffortChanged && c.Effort != "" {
+					msg += " with " + effortWord(c.Effort) + " effort"
+				}
+				m.toast(msg+" and saved as your default for new sessions", 5*time.Second)
+				return nil
+			}
+			p := map[string]any{"session_id": m.sid(), "scope": "user"}
+			for k, v := range writes[i] {
+				p[k] = v
+			}
+			return call(m, "settings.update", p, func(m *Model, _ json.RawMessage, err error) tea.Cmd {
+				if err != nil {
+					return m.failed("saving the default model", err)
+				}
+				return next(m, i+1)
+			})
+		}
+		return next(m, 0)
+	}
+	if len(changes) == 0 {
+		return save(m)
+	}
+	return m.configureThen(changes, save)
 }
 
 func effortWord(e string) string { return strings.ToLower(modelpick.EffortLabel(e)) }
@@ -290,6 +346,16 @@ func effortDone(e string) func(m *Model) {
 // configure sends session.configure; the mirror follows from the
 // session.config_changed event.
 func (m *Model) configure(changes map[string]any, done func(m *Model)) tea.Cmd {
+	return m.configureThen(changes, func(m *Model) tea.Cmd {
+		if done != nil {
+			done(m)
+		}
+		return nil
+	})
+}
+
+// configureThen is configure whose follow-up returns a command.
+func (m *Model) configureThen(changes map[string]any, done func(m *Model) tea.Cmd) tea.Cmd {
 	if len(changes) == 0 {
 		return nil
 	}
@@ -303,10 +369,7 @@ func (m *Model) configure(changes map[string]any, done func(m *Model)) tea.Cmd {
 			if err != nil {
 				return m.failed("session.configure", err)
 			}
-			if done != nil {
-				done(m)
-			}
-			return nil
+			return done(m)
 		})
 	}
 }

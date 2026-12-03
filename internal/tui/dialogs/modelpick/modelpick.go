@@ -32,6 +32,9 @@ type Chosen struct {
 	Effort          string
 	ModelChanged    bool
 	EffortChanged   bool
+	// Save also makes the choice the user's default for new sessions
+	// (Enter); false is `s`, this session only (CMD-06).
+	Save bool
 }
 
 // Picker is the model picker pane.
@@ -43,6 +46,10 @@ type Picker struct {
 	levels   []string  // daemon-wide effort levels
 	level    int       // index into levelsFor(focused) of the effort row
 	defaultM state.ModelInfo
+	// CanSave reports whether a model can be saved as the user default
+	// (nil: never, Enter then uses it for this session only, as Claude
+	// Code does when it cannot save).
+	CanSave func(m state.ModelInfo) bool
 }
 
 // New builds the picker. models come from model.list; provider/model is
@@ -136,6 +143,11 @@ func (p *Picker) HandleAction(env dialogs.Env, a keymap.Action, key string) (boo
 	return true, nil
 }
 
+func (p *Picker) canSave() bool {
+	m, ok := p.focused()
+	return ok && p.CanSave != nil && p.CanSave(m)
+}
+
 func (p *Picker) currentName() string {
 	if p.current[1] != "" {
 		return kit.Clean(p.current[1])
@@ -146,25 +158,33 @@ func (p *Picker) currentName() string {
 	return "the daemon default"
 }
 
-func (p *Picker) choose() tea.Cmd {
+func (p *Picker) choose() tea.Cmd { return p.chooseAs(p.canSave()) }
+
+func (p *Picker) chooseAs(save bool) tea.Cmd {
 	m, ok := p.focused()
 	if !ok {
 		return dialogs.Close(ID, "")
 	}
-	c := Chosen{Provider: m.Provider, Model: m.Model, Effort: p.effort}
+	c := Chosen{Provider: m.Provider, Model: m.Model, Effort: p.effort, Save: save}
 	c.ModelChanged = m.Model != p.current[1] || (p.current[0] != "" && m.Provider != p.current[0])
 	if ls := p.levelsFor(m); len(ls) > 0 {
 		c.Effort = ls[p.level]
 		c.EffortChanged = c.Effort != p.effort
 	}
-	if !c.ModelChanged && !c.EffortChanged {
+	if !c.ModelChanged && !c.EffortChanged && !save {
 		return dialogs.Close(ID, "Kept model as "+p.currentName())
 	}
 	return tea.Batch(dialogs.Close(ID, ""), func() tea.Msg { return c })
 }
 
-func (p *Picker) HandleKey(env dialogs.Env, msg tea.KeyPressMsg) (bool, tea.Cmd) { return true, nil }
-func (p *Picker) Sync(env dialogs.Env, ch state.Change) tea.Cmd                  { return nil }
+// HandleKey: `s` uses the focused model for this session only.
+func (p *Picker) HandleKey(env dialogs.Env, msg tea.KeyPressMsg) (bool, tea.Cmd) {
+	if msg.String() == "s" && p.canSave() {
+		return true, p.chooseAs(false)
+	}
+	return true, nil
+}
+func (p *Picker) Sync(env dialogs.Env, ch state.Change) tea.Cmd { return nil }
 
 // EffortLabel names an effort level for display: "" is "Default".
 func EffortLabel(l string) string {
@@ -208,7 +228,11 @@ func (p *Picker) body(env dialogs.Env, w int, compact bool) []string {
 	th, g := env.Theme, env.Glyphs
 	out := []string{kit.Title(env, "Select model")}
 	if !compact {
-		out = append(out, kit.Para(env, "Applies to this session from the next turn. New sessions use the daemon default.", w, 2, theme.Subtle)...)
+		sub := "Applies to this session from the next turn. New sessions use the daemon default."
+		if p.CanSave != nil {
+			sub = "Your pick is the default for new sessions. For other models, use --model."
+		}
+		out = append(out, kit.Para(env, sub, w, 2, theme.Subtle)...)
 	}
 	out = append(out, "")
 	if len(p.models) == 0 {
@@ -251,11 +275,27 @@ func (p *Picker) body(env dialogs.Env, w int, compact bool) []string {
 			}
 			out = append(out, "", "  "+th.Render(theme.Accent, glyph+" "+EffortLabel(ls[p.level])+" effort")+" "+th.Render(theme.Subtle, "←/→ to adjust"))
 		}
+		// CMD-06: switching mid-conversation loses the prompt cache.
+		if env.Session != nil && len(env.Session.Items()) > 0 && (m.Model != p.current[1] || (p.current[0] != "" && m.Provider != p.current[0])) {
+			out = append(out, "")
+			out = append(out, kit.Para(env, env.Glyphs.Warning+" Switching models mid-conversation re-sends the whole conversation to "+kit.Clean(m.Model)+" without the prompt cache: the next request costs more.", w, 2, theme.Warning)...)
+		}
 	}
 	return out
 }
 
-func (p *Picker) hint() string { return "Enter to switch · Esc to cancel" }
+// hint is Claude Code's: "s to use this session only · Enter to save"
+// when the focused model can be saved, else Enter uses it for this
+// session only.
+func (p *Picker) hint() string {
+	if p.CanSave == nil {
+		return "Enter to switch · Esc to cancel"
+	}
+	if p.canSave() {
+		return "s to use this session only · Enter to save · Esc to cancel"
+	}
+	return "Enter to use this session only · Esc to cancel"
+}
 
 func (p *Picker) Height(env dialogs.Env, w int) int {
 	return dialogs.Frame{Hint: p.hint()}.Height(len(p.body(env, w, false)))

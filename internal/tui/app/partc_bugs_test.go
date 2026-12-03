@@ -662,3 +662,78 @@ func TestStatusShowsProviderBaseURL(t *testing.T) {
 		t.Fatalf("rows out of order:\n%s", scr)
 	}
 }
+
+// CMD-06: Enter saves the pick as the user's default for new sessions
+// (settings.update user "model" and "effortLevel"); `s` uses it for this
+// session only; a model of another provider than the daemon default can
+// only be used for this session (Enter says so).
+func TestModelPickerSavesUserDefault(t *testing.T) {
+	f := newTUI4Fixture(t, func(l *daemonlink.FakeLink) {
+		l.Respond("model.list", map[string]any{
+			"default": map[string]any{"provider": "gateway", "model": "gpt-6-luna"},
+			"models": []map[string]any{
+				{"provider": "gateway", "model": "gpt-6-luna", "supports_effort": true, "default": true},
+				{"provider": "gateway", "model": "gpt-6-mini", "supports_effort": true},
+				{"provider": "anthropic", "model": "claude-opus-5-5", "supports_effort": true},
+			},
+			"effort_levels": []string{"low", "medium", "high"},
+			"session":       map[string]any{"provider": "gateway", "model": "gpt-6-luna", "effort": "high"},
+		})
+		l.Respond("settings.update", map[string]any{"changed": true})
+	}, "model_switch", "turn_effort", "settings")
+	f.send(tea.WindowSizeMsg{Width: 120, Height: 40})
+	f.command("/model")
+	f.mustContain("Your pick is the default for new sessions. For other models, use --model.", "s to use this session only · Enter to save · Esc to cancel")
+	if strings.Contains(f.screen(), "mid-conversation") {
+		t.Fatal("cache warning on an empty session or the current model")
+	}
+	f.key("down") // gpt-6-mini
+	f.key("left") // high -> medium
+	f.key("enter")
+	ch := configureChanges(t, f.link)
+	if ch["model"] != "gpt-6-mini" || ch["effort"] != "medium" {
+		t.Fatalf("configure %v", ch)
+	}
+	ups := f.link.CallsTo("settings.update")
+	if len(ups) != 2 {
+		t.Fatalf("settings.update calls %+v", ups)
+	}
+	p0, _ := ups[0].Args[0].(map[string]any)
+	p1, _ := ups[1].Args[0].(map[string]any)
+	if p0["scope"] != "user" || p0["key"] != "model" || p0["value"] != "gpt-6-mini" || p1["key"] != "effortLevel" || p1["value"] != "medium" {
+		t.Fatalf("settings.update %v / %v", p0, p1)
+	}
+	if !strings.Contains(f.toast(), "Set model to gpt-6-mini with medium effort and saved as your default for new sessions") {
+		t.Fatalf("toast %q", f.toast())
+	}
+
+	// s: this session only, nothing saved. With a conversation, another
+	// model warns about the prompt cache.
+	user := f.ev("message.created", map[string]any{"item_id": "u1", "turn_id": "t1", "type": state.ItemUser})
+	user.Item = item("u1", "t1", state.ItemUser, 1, map[string]any{"text": "hello"})
+	f.emit(user)
+	f.command("/model")
+	f.key("down") // gpt-6-mini (the fake daemon still reports gpt-6-luna)
+	f.mustContain("Switching models mid-conversation re-sends the whole conversation to gpt-6-mini")
+	f.key("s")
+	if n := len(f.link.CallsTo("settings.update")); n != 2 {
+		t.Fatalf("s saved the default (%d updates)", n)
+	}
+	if !strings.Contains(f.toast(), "for this session only") {
+		t.Fatalf("toast %q", f.toast())
+	}
+
+	// Another provider: Enter uses it for this session only.
+	f.command("/model")
+	for i := 0; i < 3 && !strings.Contains(f.screen(), "❯ 3. claude-opus-5-5"); i++ {
+		f.key("down")
+	}
+	f.mustContain("Enter to use this session only · Esc to cancel")
+	f.key("enter")
+	if n := len(f.link.CallsTo("settings.update")); n != 2 {
+		t.Fatalf("another provider was saved (%d updates)", n)
+	}
+	if ch := configureChanges(t, f.link); ch["provider"] != "anthropic" {
+		t.Fatalf("configure %v", ch)
+	}
+}
