@@ -295,6 +295,10 @@ func toolHeader(v toolView, c RenderCtx) []sline {
 	default:
 		bsp = th.Spec(theme.Subtle)
 	}
+	if c.flash && (v.phase == phaseOK || v.phase == phaseError) {
+		bsp = th.Spec(theme.TextStrong)
+		bsp.Bold = true
+	}
 	ind := plainSpan(strings.Repeat(" ", hang))
 	for i, l := range lines {
 		if i == 0 {

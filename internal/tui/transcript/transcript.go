@@ -98,6 +98,8 @@ type RenderCtx struct {
 	S *state.Session
 	W int
 	O Options
+	// flash: the tool call ended moments ago (REND-18 completion flash).
+	flash bool
 }
 
 // ItemRenderer renders one item as lines of at most c.W cells, without a

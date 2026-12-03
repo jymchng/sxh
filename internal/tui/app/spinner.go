@@ -233,3 +233,21 @@ func (m *Model) motion() anim.Motion {
 	}
 	return m.o.Motion
 }
+
+// The completion flash (REND-18) of a tool call starts when its live end
+// event arrives; replayed history never flashes (event hooks run for live
+// events only).
+func init() {
+	RegisterEventHook(func(m *Model, ev state.Event) tea.Cmd {
+		switch ev.Type {
+		case "tool.execution.completed", "tool.execution.failed":
+			var p struct {
+				CallID string `json:"call_id"`
+			}
+			if ev.Decode(&p) == nil {
+				m.tr.Flash(p.CallID, m.now)
+			}
+		}
+		return nil
+	})
+}

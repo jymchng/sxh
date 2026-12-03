@@ -190,3 +190,23 @@ func TestSpinnerTokensResetAfterCompaction(t *testing.T) {
 		t.Fatalf("new output: %q", row)
 	}
 }
+
+// REND-18: a live tool end starts the completion flash; a replayed one
+// does not.
+func TestCompletionFlashOnLiveEndsOnly(t *testing.T) {
+	for _, replay := range []bool{false, true} {
+		f := newFixture(t, daemonlink.RoleController)
+		f.turnStarted("turn-1", "go")
+		call := f.ev("message.created", map[string]any{"item_id": "it-2", "turn_id": "turn-1", "type": state.ItemToolCall})
+		call.Item = item("it-2", "turn-1", state.ItemToolCall, 2, map[string]any{"call_id": "call-1", "name": "execute_shell", "arguments": map[string]any{"command": "true"}})
+		res := f.ev("message.created", map[string]any{"item_id": "it-3", "turn_id": "turn-1", "type": state.ItemToolResult})
+		res.Item = item("it-3", "turn-1", state.ItemToolResult, 3, map[string]any{"call_id": "call-1", "output": "", "is_error": false})
+		evs := []state.Event{call, f.ev("tool.execution.started", map[string]any{"tool": "execute_shell", "turn_id": "turn-1", "call_id": "call-1"}),
+			res, f.ev("tool.execution.completed", map[string]any{"tool": "execute_shell", "turn_id": "turn-1", "call_id": "call-1"})}
+		f.send(daemonlink.EventsMsg{SessionID: "ses-1", Events: evs, Replay: replay})
+		f.screen()
+		if got := f.m.tr.Animating(f.m.s, f.m.trOptions()); got == replay {
+			t.Fatalf("replay=%v: flashing=%v", replay, got)
+		}
+	}
+}
