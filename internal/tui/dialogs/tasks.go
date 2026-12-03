@@ -6,7 +6,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
-	"github.com/sxh-io/sxh/internal/scheduler"
+	"github.com/sxh-io/sxh/internal/schedtext"
 	"github.com/sxh-io/sxh/internal/tui/anim"
 	"github.com/sxh-io/sxh/internal/tui/keymap"
 	"github.com/sxh-io/sxh/internal/tui/layout"
@@ -290,9 +290,9 @@ func scheduleWhen(sc *state.Schedule, now time.Time) string {
 	case !sc.Enabled:
 		return "paused"
 	case sc.Cron != "":
-		s = scheduler.HumanCron(sc.Cron)
+		s = schedtext.HumanCron(sc.Cron)
 	case sc.IntervalMS > 0:
-		s = scheduler.HumanInterval(time.Duration(sc.IntervalMS) * time.Millisecond)
+		s = schedtext.HumanInterval(time.Duration(sc.IntervalMS) * time.Millisecond)
 	case sc.NextRunAt != nil:
 		return "runs once in " + largestUnit(max(sc.NextRunAt.Sub(now), 0))
 	default:

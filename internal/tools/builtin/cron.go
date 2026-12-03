@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/sxh-io/sxh/internal/schedtext"
 	"github.com/sxh-io/sxh/internal/scheduler"
 	"github.com/sxh-io/sxh/internal/tools"
 )
@@ -109,7 +110,7 @@ func (t *cronCreate) Execute(ctx context.Context, input json.RawMessage) (tools.
 	case err != nil:
 		return tools.Result{Output: "could not schedule the job: " + strings.TrimPrefix(err.Error(), scheduler.ErrInvalid.Error()+": "), IsError: true}, nil
 	}
-	human := scheduler.HumanCron(sch.Cron)
+	human := schedtext.HumanCron(sch.Cron)
 	next := ""
 	if n := cronNextRun(sch.NextRunAt); n != "" {
 		next = " Next run: " + n + "."

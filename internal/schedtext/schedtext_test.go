@@ -1,4 +1,4 @@
-package scheduler
+package schedtext
 
 import (
 	"testing"
