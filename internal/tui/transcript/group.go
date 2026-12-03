@@ -55,6 +55,38 @@ var groupTools = map[string]groupKind{
 	"search_text":    gkSearch,
 }
 
+// backgroundShell reports a shell call that runs as a managed background
+// process (run_in_background or promoted with Ctrl+B). It keeps its own
+// row: the row tells where the process went and how it ended ("Running in
+// the background (↓ to manage)", "Interrupted (sxh-daemon restarted)"),
+// which a group would hide (an sxh adaptation, research tool-groups.md §9).
+func backgroundShell(s *state.Session, callID string, args json.RawMessage) bool {
+	var a struct {
+		Background bool `json:"run_in_background"`
+	}
+	if json.Unmarshal(args, &a) == nil && a.Background {
+		return true
+	}
+	if s == nil {
+		return false
+	}
+	if s.Background().ProcessForCall(callID) != nil {
+		return true
+	}
+	res := s.ToolResult(callID)
+	if res == nil {
+		return false
+	}
+	var r struct {
+		Data   struct{ Backgrounded bool } `json:"data"`
+		Output struct {
+			Data struct{ Backgrounded bool } `json:"data"`
+		} `json:"output"`
+	}
+	_ = json.Unmarshal(res.Content, &r)
+	return r.Data.Backgrounded || r.Output.Data.Backgrounded
+}
+
 // toolGroupKind is a tool call's group kind (gkNone: not groupable).
 func toolGroupKind(name string, args json.RawMessage) groupKind {
 	if name == "execute_shell" {
@@ -188,7 +220,7 @@ func (m *Model) memberKind(b *block) groupKind {
 		case state.ItemToolCall:
 			cid, name, args := toolCall(it)
 			k := toolGroupKind(name, args)
-			if k == gkNone || cid == "" {
+			if k == gkNone || cid == "" || (name == "execute_shell" && backgroundShell(m.s, cid, args)) {
 				return gkNone
 			}
 			switch inspectTool(m.s, it).phase {

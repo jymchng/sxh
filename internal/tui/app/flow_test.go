@@ -86,7 +86,8 @@ func TestFlowSubmitStreamToolApprove(t *testing.T) {
 	done.Turn = &state.Turn{ID: "turn-1", Status: state.TurnCompleted, StartedAt: &start, CompletedAt: &end}
 	f.emit(res, reply, done)
 	scr = f.screen()
-	for _, want := range []string{"a.txt", "… +2 lines (ctrl+o to expand)", "There are five files.", "for 5s", "? for shortcuts"} {
+	// The finished listing folds into a group (REND-24).
+	for _, want := range []string{"  Listed 1 directory (ctrl+o to expand)", "There are five files.", "for 5s", "? for shortcuts"} {
 		if !strings.Contains(scr, want) {
 			t.Fatalf("final screen missing %q:\n%s", want, scr)
 		}
