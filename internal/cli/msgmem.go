@@ -22,10 +22,10 @@ import (
 
 type subcmd func(ctx context.Context, c *client.Client, w io.Writer, args []string) error
 
-// errUsage asks the caller to print the usage line and exit 2.
-type errUsage string
+// errSubUsage asks the caller to print the usage line and exit 2.
+type errSubUsage string
 
-func (e errUsage) Error() string { return string(e) }
+func (e errSubUsage) Error() string { return string(e) }
 
 const (
 	messageUsage      = "usage: sxh message send [--from <session>] <to> <text> | sxh message list [--sent] [--state <s>] <session>"
@@ -89,7 +89,7 @@ func label(s *client.Session) string {
 // messageCmd: `sxh message send|list`.
 func messageCmd(ctx context.Context, c *client.Client, w io.Writer, args []string) error {
 	if len(args) == 0 {
-		return errUsage(messageUsage)
+		return errSubUsage(messageUsage)
 	}
 	fs := flag.NewFlagSet("message "+args[0], flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
@@ -97,7 +97,7 @@ func messageCmd(ctx context.Context, c *client.Client, w io.Writer, args []strin
 	case "send":
 		from := fs.String("from", "", "sending session (default: none, a message from you)")
 		if err := fs.Parse(args[1:]); err != nil || fs.NArg() < 2 {
-			return errUsage(messageUsage)
+			return errSubUsage(messageUsage)
 		}
 		to, err := resolveSession(ctx, c, fs.Arg(0))
 		if err != nil {
@@ -131,7 +131,7 @@ func messageCmd(ctx context.Context, c *client.Client, w io.Writer, args []strin
 		st := fs.String("state", "", "pending|delivered|failed|refused|expired|cancelled")
 		asJSON := fs.Bool("json", false, "print JSON")
 		if err := fs.Parse(args[1:]); err != nil || fs.NArg() > 1 {
-			return errUsage(messageUsage)
+			return errSubUsage(messageUsage)
 		}
 		s, err := resolveSession(ctx, c, fs.Arg(0))
 		if err != nil {
@@ -170,7 +170,7 @@ func messageCmd(ctx context.Context, c *client.Client, w io.Writer, args []strin
 		}
 		return nil
 	}
-	return errUsage(messageUsage)
+	return errSubUsage(messageUsage)
 }
 
 // peersCmd: `sxh peers`.
@@ -181,7 +181,7 @@ func peersCmd(ctx context.Context, c *client.Client, w io.Writer, args []string)
 	all := fs.Bool("all", false, "also list live sessions outside the session's reach")
 	asJSON := fs.Bool("json", false, "print JSON")
 	if err := fs.Parse(args); err != nil || fs.NArg() > 0 {
-		return errUsage(peersUsage)
+		return errSubUsage(peersUsage)
 	}
 	s, err := resolveSession(ctx, c, *sess)
 	if err != nil {
@@ -235,7 +235,7 @@ func peersCmd(ctx context.Context, c *client.Client, w io.Writer, args []string)
 // memoryCmd: `sxh memory ...` over memory.list/get/put/delete/remember.
 func memoryCmd(ctx context.Context, c *client.Client, w io.Writer, args []string) error {
 	if len(args) == 0 {
-		return errUsage(memoryUsage)
+		return errSubUsage(memoryUsage)
 	}
 	sub := args[0]
 	fs := flag.NewFlagSet("memory "+sub, flag.ContinueOnError)
@@ -245,14 +245,14 @@ func memoryCmd(ctx context.Context, c *client.Client, w io.Writer, args []string
 	typ := fs.String("type", "", "save: user|feedback|project|reference")
 	asJSON := fs.Bool("json", false, "list: print JSON")
 	if err := fs.Parse(args[1:]); err != nil {
-		return errUsage(memoryUsage)
+		return errSubUsage(memoryUsage)
 	}
 	switch sub {
 	case "restore", "verify":
 		return fmt.Errorf("memory %s: sxh-daemon keeps no memory revisions yet", sub)
 	case "list", "show", "search", "save", "edit", "forget", "export", "import":
 	default:
-		return errUsage(memoryUsage)
+		return errSubUsage(memoryUsage)
 	}
 	s, err := resolveSession(ctx, c, *sess)
 	if err != nil {
@@ -289,7 +289,7 @@ func memoryCmd(ctx context.Context, c *client.Client, w io.Writer, args []string
 		}
 	case "show":
 		if fs.NArg() != 1 {
-			return errUsage("usage: sxh memory show [--scope project|user] <path>")
+			return errSubUsage("usage: sxh memory show [--scope project|user] <path>")
 		}
 		f, err := c.MemoryGet(ctx, s.ID, wantScope, fs.Arg(0))
 		if err != nil {
@@ -299,7 +299,7 @@ func memoryCmd(ctx context.Context, c *client.Client, w io.Writer, args []string
 		return err
 	case "search":
 		if fs.NArg() == 0 {
-			return errUsage("usage: sxh memory search [--scope project|user] <text>")
+			return errSubUsage("usage: sxh memory search [--scope project|user] <text>")
 		}
 		q := strings.ToLower(strings.Join(fs.Args(), " "))
 		l, err := c.MemoryList(ctx, s.ID)
@@ -327,7 +327,7 @@ func memoryCmd(ctx context.Context, c *client.Client, w io.Writer, args []string
 		}
 	case "save":
 		if fs.NArg() == 0 {
-			return errUsage("usage: sxh memory save [--scope project|user] [--type t] <text>")
+			return errSubUsage("usage: sxh memory save [--scope project|user] [--type t] <text>")
 		}
 		r, err := c.MemoryRememberWith(ctx, s.ID, strings.Join(fs.Args(), " "), client.MemoryRememberOptions{Scope: *scope, Type: *typ})
 		if err != nil {
@@ -339,7 +339,7 @@ func memoryCmd(ctx context.Context, c *client.Client, w io.Writer, args []string
 		}
 	case "edit":
 		if fs.NArg() != 1 {
-			return errUsage("usage: sxh memory edit [--scope project|user] <path>")
+			return errSubUsage("usage: sxh memory edit [--scope project|user] <path>")
 		}
 		path := fs.Arg(0)
 		old := ""
@@ -360,7 +360,7 @@ func memoryCmd(ctx context.Context, c *client.Client, w io.Writer, args []string
 		fmt.Fprintf(w, "saved %s:%s\n", wantScope, path)
 	case "forget":
 		if fs.NArg() != 1 {
-			return errUsage("usage: sxh memory forget [--scope project|user] <path>")
+			return errSubUsage("usage: sxh memory forget [--scope project|user] <path>")
 		}
 		del, err := c.MemoryDelete(ctx, s.ID, wantScope, fs.Arg(0))
 		if err != nil {
@@ -388,7 +388,7 @@ func memoryCmd(ctx context.Context, c *client.Client, w io.Writer, args []string
 		return writeJSON(w, out)
 	case "import":
 		if fs.NArg() != 1 {
-			return errUsage("usage: sxh memory import [--scope project|user] <file.json|->")
+			return errSubUsage("usage: sxh memory import [--scope project|user] <file.json|->")
 		}
 		var raw []byte
 		if fs.Arg(0) == "-" {
@@ -435,14 +435,14 @@ type memoryExportFile struct {
 // instructionsCmd: `sxh instructions show`.
 func instructionsCmd(ctx context.Context, c *client.Client, w io.Writer, args []string) error {
 	if len(args) == 0 || args[0] != "show" {
-		return errUsage(instructionsUsage)
+		return errSubUsage(instructionsUsage)
 	}
 	fs := flag.NewFlagSet("instructions show", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	sess := fs.String("session", "", "session (default: this workspace's latest)")
 	asJSON := fs.Bool("json", false, "print JSON")
 	if err := fs.Parse(args[1:]); err != nil || fs.NArg() > 0 {
-		return errUsage(instructionsUsage)
+		return errSubUsage(instructionsUsage)
 	}
 	s, err := resolveSession(ctx, c, *sess)
 	if err != nil {
@@ -513,7 +513,7 @@ func firstLine(s string) string {
 // errors 1.
 func runSub(ctx context.Context, c *client.Client, fn subcmd, args []string) int {
 	err := fn(ctx, c, os.Stdout, args)
-	var u errUsage
+	var u errSubUsage
 	switch {
 	case err == nil:
 		return 0

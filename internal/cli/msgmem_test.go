@@ -49,7 +49,7 @@ func TestMessageAndPeersCommands(t *testing.T) {
 	if _, err := runCmd(t, ctx, c, messageCmd, "send", "nobody", "hi"); err == nil || !strings.Contains(err.Error(), `no session named "nobody"`) {
 		t.Fatalf("unknown target: %v", err)
 	}
-	var u errUsage
+	var u errSubUsage
 	if _, err := runCmd(t, ctx, c, messageCmd, "send", "alpha"); !errors.As(err, &u) {
 		t.Fatalf("missing text: %v", err)
 	}
