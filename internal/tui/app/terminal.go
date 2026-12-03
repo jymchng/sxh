@@ -71,6 +71,7 @@ type screenLayout struct {
 	compTop int // first composer row (-1: no composer)
 	compH   int // composer rows drawn
 	compMax int // composer row budget (the composer scrolls beyond it)
+	panelH  int // rows of the Panel dialog right above the composer rule
 	screen  bool
 }
 
