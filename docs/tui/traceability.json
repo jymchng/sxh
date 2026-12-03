@@ -369,6 +369,12 @@
     "status": "done",
     "tests": "internal/server: TestE1GoalAchieved, TestE1GoalContinuesUntilTheIterationCap, TestE1GoalClearByUser; internal/goals: TestGoalAchieved, TestGoalIterationCap; internal/tui/state: TestBackgroundSchedulesAndGoal, TestGoalTokensAndElapsed; internal/tui/dialogs: TestGoalPane; internal/tui/app: TestTUI5GoldenLoopAndGoal, TestTUI5LoopGoalCommands, TestLiveTUI5Goal; internal/tui/hub: TestRowsScheduleAndGoal"
   },
+  "BG-26": {
+    "impl": "internal/tui/statusline/goal.go (segment, text, breathing frames, deadline), internal/tui/app/goal_indicator.go (clock, motion and true-colour gating)",
+    "notes": "Active indicator done as in Claude Code 2.1.335. Partial: the daemon has no paused-goal state (Claude Code lets the model pause a goal only the user can unblock), so `/goal paused` is rendered only if state.Goal.Paused is ever set; daemon gap for PART-D.",
+    "status": "partial",
+    "tests": "internal/tui/statusline/goal_test.go; internal/tui/app/goal_indicator_test.go (goldens tui5_goal-indicator_*); tests/tui/goal_test.go (E2E)"
+  },
   "CFG-01": {
     "impl": "Daemon side (CFG-1 phase A): internal/settings (scopes managed > local > project > user > system, merge with sources, diagnostics with file/line/column, atomic writes keeping unknown keys, hot reload with last valid values); internal/application/settings.go (feeds permission rules, defaultMode, disableBypassPermissionsMode, env, model, outputStyle, additionalDirectories; settings.changed); settings.get / settings.update (internal/server/routes_settings.go, docs/protocol/settings.md); reference docs/config.md; SDK pkg/client/settings.go | internal/tui (TUI-4): dialogs/config store (tui.json under the sxh config directory), cmd/sxh config.go",
     "notes": "TUI-only settings in tui.json; session behaviour stays with sxh-daemon. Daemon layered settings (CFG-1 phase A): Gaps. (1) Keys stored but not acted on: includeCoAuthoredBy (git_commit adds no trailer), cleanupPeriodDays (no retention job), enableAllProjectMcpServers / enabledMcpjsonServers / disabledMcpjsonServers (MCP approval stays in the daemon database, mcp.approve); impact: setting them changes nothing, settings.get says so (status stored + note); remaining: wire each into its area. (2) The `--settings` scope exists in the daemon (CFG-12, session.create {settings}); the launcher flag is phase B (CFG-15). (3) `sxh config get|set|list|add|remove` and the TUI surfaces are CFG-1 phase B (waiting for REL-1, SEC-1, TUI-4 on main). (4) The TUI still keeps client-only preferences in tui.json (unchanged, by design).",
@@ -1931,7 +1937,7 @@
   },
   "REND-10": {
     "impl": "tool.output (per-stream offsets), tool.output_tail with streams, snapshot tool_tails; execute_shell tool.output events carry timeout_ms, cwd and description, with a started and a done event (internal/tools/builtin/shell.go) | internal/tui (TUI-6): a running command shows its latest lines live with `Running… (9s · timeout 30s)` ticking each second, then collapses",
-    "notes": "Daemon side done (tails are an in-memory cache; after a restart only tool_result remains). TUI: Gap: the `(ctrl+b ctrl+b (twice) to run in background)` hint after ~15 s is not shown; the TUI does not yet show the call's description or cwd from tool.output (SHELL-1 phase B).",
+    "notes": "Daemon side done (tails are an in-memory cache; after a restart only tool_result remains). TUI: Gap: the `(ctrl+b ctrl+b (twice) to run in background)` hint after ~15 s is not shown; the TUI does not yet show the call's description, cwd or sandbox state; stream PART-R owns that, and docs/protocol/shell.md \"Client rendering of shell calls\" lists the fields to render.",
     "status": "partial",
     "tests": "internal/history (L3, daemontest over the Unix socket): TestL3SessionSnapshotWhileBusy (tail); internal/history: TestTailStore; internal/tools/builtin: TestShellDescriptionAndMetadataInEvents | TestRunningTailAndTimeout, transcript TestGolden tools"
   },

@@ -35,7 +35,7 @@ func goalRoutes(s *Server) []RouteSpec {
 			var p struct {
 				SessionID     string `json:"session_id"`
 				Condition     string `json:"condition"`
-				MaxIterations int    `json:"max_iterations"`
+				MaxIterations uint64 `json:"max_iterations"`
 			}
 			if err := DecodeParams(params, &p); err != nil {
 				return nil, err

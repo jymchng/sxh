@@ -127,7 +127,7 @@ func newHarness(t *testing.T, cfg Config) *harness {
 	return h
 }
 
-func (h *harness) set(cond string, max int) *Goal {
+func (h *harness) set(cond string, max uint64) *Goal {
 	h.t.Helper()
 	g, err := h.svc.Set(context.Background(), SetSpec{SessionID: "ses_1", Condition: cond, MaxIterations: max, SetBy: "cli_1"})
 	if err != nil {
@@ -144,7 +144,7 @@ func TestGoalAchieved(t *testing.T) {
 	h := newHarness(t, Config{})
 	h.answers = []string{`{"met": false, "reason": "notes.txt is missing"}`, `{"met": true, "reason": "ls shows notes.txt"}`}
 	g := h.set("  the file notes.txt exists  ", 0)
-	if g.Condition != "the file notes.txt exists" || g.MaxIterations != 20 || g.PendingTurnID != "trn_1" {
+	if g.Condition != "the file notes.txt exists" || g.MaxIterations != 0 || g.PendingTurnID != "trn_1" {
 		t.Fatalf("goal: %+v", g)
 	}
 	// Setting a goal starts a turn at once.
@@ -303,14 +303,12 @@ func TestGoalAtMostOneContinuationWaits(t *testing.T) {
 }
 
 func TestGoalSetReplaceClear(t *testing.T) {
-	h := newHarness(t, Config{MaxIterations: 5, HardMaxIterations: 8})
+	h := newHarness(t, Config{MaxIterations: 5})
 	ctx := context.Background()
 	for name, spec := range map[string]SetSpec{
 		"no session":   {Condition: "c"},
 		"no condition": {SessionID: "s", Condition: "  "},
 		"long":         {SessionID: "s", Condition: strings.Repeat("x", 4001)},
-		"negative cap": {SessionID: "s", Condition: "c", MaxIterations: -1},
-		"over hard":    {SessionID: "s", Condition: "c", MaxIterations: 9},
 	} {
 		if _, err := h.svc.Set(ctx, spec); !errors.Is(err, ErrInvalid) {
 			t.Errorf("%s: want ErrInvalid, got %v", name, err)
@@ -439,5 +437,28 @@ func TestEvalTimeoutApplies(t *testing.T) {
 	}
 	if time.Since(start) > 5*time.Second {
 		t.Fatal("the evaluator call was not bounded")
+	}
+}
+
+// With no cap configured (the default, 0) a goal keeps continuing until
+// its condition holds: the cap check never clears it.
+func TestGoalWithoutCapKeepsContinuing(t *testing.T) {
+	h := newHarness(t, Config{})
+	h.answers = []string{`{"met": false, "reason": "not yet"}`}
+	if g := h.set("never met", 0); g.MaxIterations != 0 {
+		t.Fatalf("default must be no limit: %+v", g)
+	}
+	for i := 1; i <= 40; i++ {
+		if out := h.end(fmt.Sprintf("trn_%d", i)); out != OutcomeContinued {
+			t.Fatalf("turn %d: %v (the goal must keep continuing)", i, out)
+		}
+	}
+	if last := h.inputs[len(h.inputs)-1]; !strings.Contains(last, "Automatic continuation 40,") || strings.Contains(last, "at most") {
+		t.Fatalf("continuation text without a cap: %q", last)
+	}
+	// Any per-goal cap is accepted, up to the largest uint64 (owner, 2026-12-03).
+	big, err := h.svc.Set(context.Background(), SetSpec{SessionID: "ses_1", Condition: "big", MaxIterations: ^uint64(0), NoStart: true})
+	if err != nil || big.MaxIterations != ^uint64(0) {
+		t.Fatalf("u64 max cap: %+v %v", big, err)
 	}
 }
