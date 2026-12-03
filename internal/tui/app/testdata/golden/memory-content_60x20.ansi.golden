@@ -1,0 +1,20 @@
+[38;5;179m ▀▀▄   █   █▀▀▄[m  [38;5;246m~/src/calc[m
+[38;5;179m▀▀▀  ▄▀ ▀▄ ▀  ▀[m
+[38;5;244m────────────────────────────────────────────────────────────[m
+  [38;5;179mtopics/build.md[m
+
+  Scope:    project
+  File:     /…/memory/3f1c9a2b7d4e5f60/topics/build.md
+  Size:     2KB
+  Modified: yesterday
+
+  [38;5;153m❯[m [38;5;246m1. [m[38;5;153mOpen in $EDITOR[m
+    [38;5;246m2. [mDelete this memory file
+    [38;5;246m3. [mBack to the list
+
+  # Build notes
+  
+  - 2026-12-01: run `make check` before pushing
+  - 2026-12-02: the calc tests need CGO_ENABLED=0
+
+  [38;5;246mEnter to select · Esc to go back[m

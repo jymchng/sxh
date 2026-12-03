@@ -78,6 +78,9 @@ type Browser struct {
 	// Changed is called when the Ext value under Watch changes.
 	Watch   string
 	Changed func() tea.Cmd
+	// Hint, when set and returning a non-empty string, replaces the key
+	// hint line (detail is true in a detail view).
+	Hint func(w int, detail bool) string
 
 	cur, offset int
 	open        string
@@ -118,6 +121,16 @@ func (b *Browser) Focus(env dialogs.Env, key string) {
 			b.cur = i
 		}
 	}
+}
+
+// Current returns the key of the focused list row ("" when the list has
+// no selectable row).
+func (b *Browser) Current(env dialogs.Env) string {
+	keys := b.keys(env)
+	if b.cur < 0 || b.cur >= len(keys) {
+		return ""
+	}
+	return keys[b.cur]
 }
 
 func (b *Browser) keys(env dialogs.Env) []string {
@@ -291,6 +304,11 @@ func (b *Browser) Sync(env dialogs.Env, ch state.Change) tea.Cmd {
 func (b *Browser) Baseline(v any) { b.last = v }
 
 func (b *Browser) hint(w int, detail bool) string {
+	if b.Hint != nil {
+		if h := b.Hint(w, detail); h != "" {
+			return h
+		}
+	}
 	switch {
 	case detail && b.DocOnly:
 		return "↑/↓ to scroll · Esc to close"

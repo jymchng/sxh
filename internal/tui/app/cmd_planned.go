@@ -10,7 +10,6 @@ func init() {
 	planned := []commands.Command{
 		{Name: "tasks", Aliases: []string{"bashes"}, Description: "Show background tasks", Gate: "processes"},
 		{Name: "agents", Description: "Show sub-agents", Gate: "subagents"},
-		{Name: "memory", Description: "Edit memory files", Gate: "memory"},
 	}
 	for i := range planned {
 		c := planned[i]
