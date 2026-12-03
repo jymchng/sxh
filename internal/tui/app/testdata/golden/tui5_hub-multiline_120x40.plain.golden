@@ -1,0 +1,40 @@
+sxh agents · sxh v0.1.0 · sxhd v0.1.0
+new: default model · /home/dev/src/calc
+2 need you · 1 running · 1 idle · refreshing every 2s
+left calc-mod · enter returns · esc returns
+
+  Needs you
+  ▲ flaky test hunt               provider error: rate limited                                              failed    3h
+  ▲ refactor parser               approve execute_shell: go test ./parser/...                          approval ×1   41s
+
+  Running
+  ⠋ docs sweep                    Editing docs/protocol.md                                          ↳2 (1 running)    5m
+
+  Idle
+❯ ○ calc-mod                      idle                                                                                2m
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ Fix the flaky parser test:
+  - run it 50 times with -count
+  - keep the fix minimal
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  enter to dispatch · ctrl+enter to open it · ctrl+j for newline · esc to clear

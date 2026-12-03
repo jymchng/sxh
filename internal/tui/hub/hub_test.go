@@ -235,6 +235,10 @@ func TestHubKeysEmitIntents(t *testing.T) {
 	if m, ok := key(h, e, "enter").(DispatchIntent); !ok || m.Text != "run the linter" || m.Attach {
 		t.Fatalf("enter: %#v", m)
 	}
+	if h.Input() != "" { // sent: the input is free for the next task
+		t.Fatalf("input kept after dispatch: %q", h.Input())
+	}
+	key(h, e, "z")
 	if m := key(h, e, "esc"); m != nil { // the first esc clears the input
 		t.Fatalf("esc with input: %#v", m)
 	}

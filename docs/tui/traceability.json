@@ -784,10 +784,10 @@
     "tests": "internal/agents/hub_l3_test.go:TestOverviewContents; internal/tui/app: TestTUI5HubPeekDecide, TestTUI5GoldenHubPeek, TestTUI5HubPeekChildApproval"
   },
   "HUB-08": {
-    "impl": "TUI (TUI-5): reply from the peek: turn.steer to a running session, turn.submit (or queue) to an idle one, `/interrupt` `/archive` `/fork`; never decides an approval",
+    "impl": "TUI (TUI-5): reply from the peek: turn.steer to a running session, turn.submit (or queue) to an idle one, `/interrupt` `/archive` `/fork`; never decides an approval; the reply is the conversation's composer too: multi-line (same newline keys), paste, editing; it grows inside the peek (up to 5 rows) with the terminal cursor on its caret; while it holds text, Up/Down move the caret and never move the peek",
     "notes": "Gap: answering a question from the peek (it asks to attach).",
     "status": "partial",
-    "tests": "internal/tui/app: TestTUI5HubPeekReplySteers, TestTUI5HubPeekDecide, TestLiveTUI5Hub"
+    "tests": "internal/tui/app: TestTUI5HubPeekReplySteers, TestTUI5HubPeekDecide, TestLiveTUI5Hub; internal/tui/hub: TestPeekReplyMultiline; internal/tui/app: TestTUI5GoldenHubPeekReply"
   },
   "HUB-09": {
     "impl": "TUI (TUI-5): a / s / r decide the first pending approval through TUI-3's decision path when the whole subject is visible; `already decided` reported",
@@ -796,16 +796,16 @@
     "tests": "internal/tui/app: TestTUI5HubPeekDecide, TestTUI5HubPeekChildApproval, TestLiveTUI5Hub"
   },
   "HUB-10": {
-    "impl": "TUI (TUI-5): dispatch input (session.create + turn.submit), defaults line, Alt+Enter dispatches and attaches",
-    "notes": "Gaps: hub-only /model /effort /mode /isolate defaults, `@` completion and `!` jobs (shown as not available yet).",
+    "impl": "TUI (TUI-5): dispatch input (session.create + turn.submit), defaults line; the input is the conversation's composer (internal/tui/composer): multi-line text with Shift+Enter, Ctrl+J, Alt+Enter and \\ then Enter, multi-line paste (long pastes collapse to a placeholder and are sent in full), word and line editing, undo/redo, kill ring (Ctrl+Y); it grows a row per line up to max(3, rows/3) and the list gives way; Ctrl+Enter dispatches and attaches; a failed dispatch puts the text back (or on the kill ring when the user typed on)",
+    "notes": "Adapted: dispatch-and-attach is Ctrl+Enter (Claude Code's agent view key) because Alt+Enter is a newline, as in the conversation (owner request 2026-12-03); terminals without the kitty keyboard protocol send Ctrl+Enter as Enter, so there it dispatches without attaching (Enter on the new row attaches). Gaps: hub-only /model /effort /mode /isolate defaults, `@` completion and `!` jobs (shown as not available yet); Ctrl+G external editor in the hub inputs.",
     "status": "partial",
-    "tests": "internal/tui/app: TestTUI5HubDispatch, TestTUI5GoldenHubEmpty"
+    "tests": "internal/tui/app: TestTUI5HubDispatch, TestTUI5GoldenHubEmpty, TestTUI5GoldenHubMultiline; internal/tui/hub: TestDispatchInputMultiline, TestDispatchAndOpenKey, TestDispatchUpDownCaretVersusList, TestDispatchUpDownInWrappedLine, TestDispatchPaste, TestCursorRowMultiline, TestDispatchFailedRestores; internal/tui/composer: TestCaretRow; tests/tui: TestHubMultilineDispatch"
   },
   "HUB-11": {
-    "impl": "TUI (TUI-5): hub keymap context with ↑/↓, Home/End/PgUp/PgDn, Alt+↑/↓, Enter, →, Space, x/Alt+x, Alt+f, Alt+l, Alt+Enter, Esc (all rebindable, listed in help)",
+    "impl": "TUI (TUI-5): hub keymap context with ↑/↓, Home/End/PgUp/PgDn, Alt+↑/↓, Enter, →, Space, x/Alt+x, Alt+f, Alt+l, Ctrl+Enter, Esc (all rebindable, listed in help); while an input holds text, Home/End, → and Alt+f edit it, and Up/Down move the caret inside a multi-row input (the list moves with Up/Down only when the dispatch input is one row); the composer's newline, undo, redo and expand-paste bindings apply (keymap context composer)",
     "notes": "Gaps: Tab tree, pin, rename, reorder, grouping switch, find, sessions browser, approvals overview.",
     "status": "partial",
-    "tests": "internal/tui/hub: TestHubKeysEmitIntents; internal/tui/app: TestTUI5HubCommandAndCounts"
+    "tests": "internal/tui/hub: TestHubKeysEmitIntents; internal/tui/app: TestTUI5HubCommandAndCounts; internal/tui/hub: TestDispatchUpDownCaretVersusList, TestPeekReplyMultiline"
   },
   "HUB-12": {
     "impl": "TUI (TUI-5): x (and Alt+x) interrupts, a second press within 2 s archives (session.archive); the attached session is never archived",

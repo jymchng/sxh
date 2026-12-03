@@ -262,6 +262,38 @@ func TestTUI5GoldenHubPeek(t *testing.T) {
 	})
 }
 
+// The dispatch input grows a row per line (Ctrl+J, Alt+Enter) and the
+// list gives way.
+func TestTUI5GoldenHubMultiline(t *testing.T) {
+	tui5Golden(t, "hub-multiline", func(f *fixture) {
+		f.route(router{"session.overview": okv(map[string]any{"sessions": hubEntries()})})
+		f.m.openHub(false)
+		f.advance(0)
+		f.typeText("Fix the flaky parser test:")
+		f.key("ctrl+j")
+		f.typeText("- run it 50 times with -count")
+		f.key("alt+enter")
+		f.typeText("- keep the fix minimal")
+	})
+}
+
+// The peek reply takes several lines inside the panel.
+func TestTUI5GoldenHubPeekReply(t *testing.T) {
+	tui5Golden(t, "hub-peek-reply", func(f *fixture) {
+		f.route(router{"session.overview": okv(map[string]any{"sessions": hubEntries()})})
+		f.link.AttachFn = func(id string, role daemonlink.Role) (state.Snapshot, error) {
+			return peekSnapshot(id), nil
+		}
+		f.m.openHub(false)
+		f.advance(0)
+		f.key("end") // calc-mod, idle
+		f.key("space")
+		f.typeText("Now add a test for division by zero")
+		f.key("ctrl+j")
+		f.typeText("and run the suite.")
+	})
+}
+
 func TestTUI5GoldenChildView(t *testing.T) {
 	tui5Golden(t, "child-view", func(f *fixture) {
 		subagents(f)
