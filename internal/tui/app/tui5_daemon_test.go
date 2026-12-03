@@ -314,11 +314,13 @@ func TestLiveTUI5Subagents(t *testing.T) {
 	l.waitText("Inspect long file")
 	l.key("esc")
 
-	// The child's own transcript, read-only header, Esc returns.
+	// The child's own transcript; /back returns (Esc does not, as in
+	// Claude Code).
 	l.run(l.m.viewChild(child), 0)
 	l.waitText("long.txt has 400 lines.")
-	l.waitText("Viewing general-purpose")
-	l.key("esc")
+	l.waitText("Message @general-purpose")
+	l.typeText("/back")
+	l.key("enter")
 	l.waitFor("the parent view", func(string) bool { return l.m.s.ID() != child })
 	l.waitText("The agent reported 400 lines.")
 
@@ -326,7 +328,7 @@ func TestLiveTUI5Subagents(t *testing.T) {
 	// the method), no attach needed (inherited controller).
 	l.typeText("/msg " + child + " also count short.txt")
 	l.key("enter")
-	l.waitText("Message to @Inspect long file queued")
+	l.waitText("Message to @inspect-long-file queued")
 
 	// /peers lists the child.
 	l.typeText("/peers")

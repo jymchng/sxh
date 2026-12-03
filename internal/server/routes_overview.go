@@ -32,7 +32,12 @@ func overviewRoutes(s *Server) []RouteSpec {
 			if rerr != nil {
 				return nil, rerr
 			}
-			list, err := m.Overview(ctx, application.OverviewOptions{WorkspacePath: p.WorkspacePath, IncludeArchived: p.IncludeArchived})
+			live := map[string]bool{}
+			for _, id := range s.hub.Clients() {
+				live[id] = true
+			}
+			list, err := m.Overview(ctx, application.OverviewOptions{WorkspacePath: p.WorkspacePath, IncludeArchived: p.IncludeArchived,
+				Connected: func(id string) bool { return live[id] }})
 			if err != nil {
 				return nil, agentsErr(err)
 			}

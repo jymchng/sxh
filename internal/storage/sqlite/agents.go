@@ -252,6 +252,25 @@ func (AgentRepo) PendingInteractionCountsTx(ctx context.Context, r Runner) (map[
 	return out, nil
 }
 
+// AttachedClientsTx lists the distinct clients with an active attachment
+// on each session (session.overview attached_clients).
+func (AgentRepo) AttachedClientsTx(ctx context.Context, r Runner) (map[string][]string, error) {
+	rows, err := r.QueryContext(ctx, `SELECT DISTINCT session_id, client_id FROM attachments WHERE detached_at IS NULL`)
+	if err != nil {
+		return nil, fmt.Errorf("sqlite: attached clients: %w", err)
+	}
+	defer rows.Close()
+	out := map[string][]string{}
+	for rows.Next() {
+		var sid, cid string
+		if err := rows.Scan(&sid, &cid); err != nil {
+			return nil, fmt.Errorf("sqlite: attached clients: %w", err)
+		}
+		out[sid] = append(out[sid], cid)
+	}
+	return out, rows.Err()
+}
+
 // countBy runs a `SELECT key, COUNT(*) ... GROUP BY key` query.
 func countBy(ctx context.Context, r Runner, q string, args ...any) (map[string]int, error) {
 	rows, err := r.QueryContext(ctx, q, args...)

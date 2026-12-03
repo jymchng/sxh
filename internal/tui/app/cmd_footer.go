@@ -37,7 +37,15 @@ type footState struct {
 	// until showUntil when there are some.
 	needYou, others int
 	showUntil       time.Time
+	// done counts the other sessions that finished a turn since doneFrom
+	// (`← N done` until doneUntil); status is each one's last hub status.
+	done      int
+	doneUntil time.Time
+	status    map[string]string
 }
+
+// doneFor is how long `← N done` shows after completions (HUB-14).
+const doneFor = 10 * time.Second
 
 func foot(m *Model) *footState { return feature[footState](m, "tui5.footer") }
 
@@ -64,6 +72,12 @@ func init() {
 	RegisterStatusValue(hub.ValNeedYou, func(m *Model) string {
 		if n := foot(m).needYou; n > 0 {
 			return strconv.Itoa(n)
+		}
+		return ""
+	})
+	RegisterStatusValue(hub.ValDone, func(m *Model) string {
+		if st := foot(m); st.done > 0 && m.now.Before(st.doneUntil) {
+			return strconv.Itoa(st.done)
 		}
 		return ""
 	})
@@ -115,10 +129,14 @@ func init() {
 		if m.panelSession().Agents().Running() > 0 {
 			return m.now.Truncate(time.Second).Add(time.Second)
 		}
-		if st := foot(m); m.now.Before(st.showUntil) {
-			return st.showUntil
+		st := foot(m)
+		var next time.Time
+		for _, t := range []time.Time{st.showUntil, st.doneUntil} {
+			if m.now.Before(t) && (next.IsZero() || t.Before(next)) {
+				next = t
+			}
 		}
-		return time.Time{}
+		return next
 	})
 }
 

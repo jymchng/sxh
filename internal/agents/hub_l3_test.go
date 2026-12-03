@@ -78,8 +78,45 @@ func TestOverviewContents(t *testing.T) {
 		}
 		return e
 	}
-	if e := check(idle, "idle", false); e.Usage != nil || e.TurnID != "" {
+	if e := check(idle, "idle", false); e.Usage != nil || e.TurnID != "" || e.AttachedClients != 1 {
 		t.Fatalf("idle entry %+v", e)
+	}
+	// attached_clients counts distinct clients attached now (HUB-05).
+	other := h.d.Client(t, client.Options{ClientID: "second"})
+	if _, err := other.SessionAttach(h.ctx, idle, "observer"); err != nil {
+		t.Fatal(err)
+	}
+	if ov2, err := h.c.SessionOverview(h.ctx, client.OverviewOptions{WorkspacePath: h.ws}); err != nil {
+		t.Fatal(err)
+	} else {
+		for _, e := range ov2.Sessions {
+			if e.SessionID == idle && e.AttachedClients != 2 {
+				t.Fatalf("two clients attached, overview says %d", e.AttachedClients)
+			}
+		}
+	}
+	// A dropped connection keeps its attachment (to resume) but is not
+	// counted as attached now.
+	_ = other.Close()
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		ov3, err := h.c.SessionOverview(h.ctx, client.OverviewOptions{WorkspacePath: h.ws})
+		if err != nil {
+			t.Fatal(err)
+		}
+		n := -1
+		for _, e := range ov3.Sessions {
+			if e.SessionID == idle {
+				n = e.AttachedClients
+			}
+		}
+		if n == 1 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("after the second client left, attached_clients = %d", n)
+		}
+		time.Sleep(50 * time.Millisecond)
 	}
 	if e := check(asking, "needs_input", true); e.PendingApprovals != 1 || e.TurnStatus != "WAITING_FOR_APPROVAL" {
 		t.Fatalf("asking entry %+v", e)
