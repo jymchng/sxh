@@ -29,7 +29,7 @@ func TestGoldenBtwAnswer(t *testing.T) {
 }
 
 func TestBtwAnswerCopyAndClose(t *testing.T) {
-	got := fakeClipboard(t, nil)
+	got := fakeNativeCopy(t, nil)
 	f := btwFixture(false)(t)
 	f.command("/btw what does Add do?")
 	f.mustContain("/btw what does Add do?", "Add returns a+b; it lives in calc.go.", "c to copy · f to fork · Esc to close")

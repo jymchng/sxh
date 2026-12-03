@@ -82,7 +82,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if m.quiting {
 		return m, cmd
 	}
-	return m, tea.Batch(cmd, m.runUpdateHooks(msg), m.arm())
+	return m, tea.Batch(cmd, m.runUpdateHooks(msg), m.arm(), m.afterUpdate())
 }
 
 // UpdateHook runs after every Update (extension seam: features that react
@@ -213,15 +213,15 @@ func (m *Model) openPendingApprovals() {
 func (m *Model) arm() tea.Cmd {
 	now := m.now
 	var ds []time.Time
-	motion := m.o.Motion
-	if t := m.s.ActiveTurn(); t != nil {
-		start := m.turnStart(t)
-		ds = append(ds, anim.SpinnerDeadline(start, m.serverNow(), motion))
-		if motion == anim.MotionOff {
-			ds = append(ds, anim.NextBoundary(start, m.serverNow(), time.Second))
+	if m.busy() && !m.frozen() && !m.inTranscriptMode() {
+		// The spinner row's next change (glyph, shimmer, pulse, ramp,
+		// stall, elapsed second), converted from server to local time.
+		sp := m.spinner()
+		if d := sp.Anim.Deadline(sp.Now); !d.IsZero() {
+			ds = append(ds, d.Add(now.Sub(sp.Now)))
 		}
 	}
-	if m.tr.Animating(m.s, m.trOptions()) {
+	if !m.frozen() && m.tr.Animating(m.s, m.trOptions()) {
 		ds = append(ds, anim.NextBoundary(time.Time{}, now, anim.BlinkPeriod/2))
 	}
 	ds = append(ds, m.toasts.Deadline())

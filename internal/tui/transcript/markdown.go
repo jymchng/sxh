@@ -28,15 +28,22 @@ type mdRenderer struct {
 	th  *theme.Theme
 	g   *term.GlyphSet
 	src []byte
+	o   mdOpts
+}
+
+// mdOpts are the Markdown rendering switches.
+type mdOpts struct {
+	links    bool // emit OSC 8 hyperlinks (else "text (url)")
+	noSyntax bool // no code highlighting
 }
 
 // renderMarkdown renders sanitised Markdown into lines of at most w cells,
 // with one blank line between blocks and no leading or trailing blank.
-func renderMarkdown(src string, w int, th *theme.Theme, g *term.GlyphSet) []sline {
+func renderMarkdown(src string, w int, th *theme.Theme, g *term.GlyphSet, o mdOpts) []sline {
 	w = max(w, 1)
 	b := []byte(src)
 	doc := mdParser.Parse(text.NewReader(b))
-	r := &mdRenderer{th: th, g: g, src: b}
+	r := &mdRenderer{th: th, g: g, src: b, o: o}
 	return trimBlank(r.blocks(doc, w, false))
 }
 
@@ -135,6 +142,9 @@ func (r *mdRenderer) code(src, lang string, w int) []sline {
 		return []sline{{}}
 	}
 	var out []sline
+	if r.o.noSyntax {
+		lang = ""
+	}
 	for _, l := range highlight(src, lang, r.th) {
 		if len(l) == 0 {
 			out = append(out, sline{})
@@ -243,12 +253,32 @@ func (r *mdRenderer) inline(n ast.Node, sp theme.Spec, link string, out *[]span)
 		sp = sp.Merge(theme.Spec{Strikeout: true})
 	case *ast.Link:
 		sp = sp.Merge(r.th.Spec(theme.Link))
-		link = linkTarget(unescape(n.Destination))
+		target := linkTarget(unescape(n.Destination))
+		if r.o.links {
+			link = target
+			break
+		}
+		// No OSC 8: "text (url)" so the target stays visible.
+		start := len(*out)
+		for c := n.FirstChild(); c != nil; c = c.NextSibling() {
+			r.inline(c, sp, "", out)
+		}
+		var label strings.Builder
+		for _, s := range (*out)[start:] {
+			label.WriteString(s.text)
+		}
+		if shown := clean(unescape(n.Destination)); shown != "" && strings.TrimSpace(label.String()) != shown {
+			add(" ("+shown+")", r.th.Spec(theme.Subtle), "")
+		}
+		return
 	case *ast.AutoLink:
 		url := unescape(n.URL(r.src))
 		target := url
 		if n.AutoLinkType == ast.AutoLinkEmail && !strings.HasPrefix(strings.ToLower(url), "mailto:") {
 			target = "mailto:" + url
+		}
+		if !r.o.links {
+			target = ""
 		}
 		add(clean(unescape(n.Label(r.src))), sp.Merge(r.th.Spec(theme.Link)), linkTarget(target))
 		return

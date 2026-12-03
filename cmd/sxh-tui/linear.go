@@ -39,8 +39,10 @@ func runLinear(ctx context.Context, link daemonlink.Link, sid string, role daemo
 	s := state.New()
 	s.Load(snap)
 	p := linear.New(out)
+	dcaps, _ := link.Capabilities(ctx)
+	p.Grants = dcaps.Gate(daemonlink.GateGrantScopes)
 	name := term.Sanitize(s.Info().Name, term.Inline)
-	fmt.Fprintf(out, "session: %s (%s) · type a prompt and Enter · y/n answers approvals · /exit quits\n", name, sid)
+	fmt.Fprintf(out, "session: %s (%s) · type a prompt and Enter · numbers answer questions and approvals · /exit quits\n", name, sid)
 	p.Sync(s)
 
 	msgs := make(chan tea.Msg, 256)
@@ -95,6 +97,14 @@ func runLinear(ctx context.Context, link daemonlink.Link, sid string, role daemo
 				inputDone = true
 				continue
 			}
+			if r, handled := p.Input(s, line); handled {
+				if r != nil {
+					if err := sendReply(ctx, link, dcaps, *r); err != nil {
+						p.Rejected(s, err)
+					}
+				}
+				continue
+			}
 			quit, turnID := linearInput(ctx, link, s, sid, strings.TrimSpace(line), out)
 			if quit {
 				printExitLine(out, exitInfo(s))
@@ -109,24 +119,9 @@ func runLinear(ctx context.Context, link daemonlink.Link, sid string, role daemo
 	return exitOK
 }
 
-// linearInput handles one typed line; it reports whether to quit and the
-// id of a submitted turn.
+// linearInput handles one typed line that is not an answer to a prompt;
+// it reports whether to quit and the id of a submitted turn.
 func linearInput(ctx context.Context, link daemonlink.Link, s *state.Session, sid, line string, out io.Writer) (bool, string) {
-	if pend := s.PendingApprovals(); len(pend) > 0 && line != "" {
-		a := pend[0]
-		switch strings.ToLower(line) {
-		case "y", "yes":
-			if _, err := link.Decide(ctx, a.ID, daemonlink.Decision{Approve: true}); err != nil {
-				fmt.Fprintln(out, "error:", err)
-			}
-			return false, ""
-		case "n", "no":
-			if _, err := link.Decide(ctx, a.ID, daemonlink.Decision{Approve: false, Note: "denied in linear mode"}); err != nil {
-				fmt.Fprintln(out, "error:", err)
-			}
-			return false, ""
-		}
-	}
 	switch line {
 	case "":
 		return false, ""
@@ -152,4 +147,22 @@ func linearInput(ctx context.Context, link daemonlink.Link, s *state.Session, si
 
 func exitInfo(s *state.Session) app.ExitInfo {
 	return app.ExitInfo{SessionID: s.ID(), Name: s.Info().Name, Active: s.ActiveTurn() != nil || len(s.QueuedTurns()) > 0}
+}
+
+// sendReply sends the answer typed at a numbered prompt.
+func sendReply(ctx context.Context, link daemonlink.Link, caps daemonlink.Capabilities, r linear.Reply) error {
+	switch r.Kind {
+	case linear.ReplyDecide:
+		_, err := link.Decide(ctx, r.ID, daemonlink.Decision{Approve: r.Approve, Note: r.Note, Scope: r.Scope})
+		return err
+	case linear.ReplyAnswer, linear.ReplyCancel:
+		if !caps.Gate(daemonlink.GateInteractions) {
+			return fmt.Errorf("this sxhd cannot take answers to questions (no %s)", daemonlink.GateInteractions)
+		}
+		if r.Kind == linear.ReplyCancel {
+			return link.Call(ctx, "interaction.cancel", map[string]any{"interaction_id": r.ID, "reason": "declined in linear mode"}, nil)
+		}
+		return link.Call(ctx, "interaction.answer", map[string]any{"interaction_id": r.ID, "answer": r.Answer, "idempotency_key": newKey()}, nil)
+	}
+	return nil
 }

@@ -21,7 +21,6 @@
 
 
 
-
 ───────────────────────────────────────────────────────────────────────────────────────────────────────────── calc-mod ─
 ❯ /c
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -37,4 +36,5 @@
   /branch                            Copy this conversation into a new session and switch to it (needs sxhd fork suppor…
   /doctor                            Check the daemon connection, the terminal and the configuration
   /feedback                          Where to report a problem, and a local diagnostics bundle
+  /focus                             Show only the current turn (prompt, tool summary, answer)
   /mcp                               Manage MCP servers (needs sxhd mcp support)

@@ -18,8 +18,13 @@ type ForegroundSpec struct {
 	TurnID    string
 	CallID    string
 	Command   string
-	Cwd       string
-	Env       []string
+	// Name is a short description of the command (the execute_shell
+	// description); Argv is executed instead of the configured shell
+	// running Command when set (see StartSpec.Argv).
+	Name string
+	Argv []string
+	Cwd  string
+	Env  []string
 	// Timeout kills the process group when it elapses (default 60s).
 	Timeout time.Duration
 	// MaxOutputBytes caps each buffered stream of the result (default
@@ -102,7 +107,7 @@ func (m *Manager) RunForeground(ctx context.Context, spec ForegroundSpec) (Foreg
 	}
 	ss := StartSpec{
 		SessionID: spec.SessionID, TurnID: spec.TurnID, CallID: spec.CallID,
-		Command: spec.Command, Cwd: spec.Cwd, Env: spec.Env, StartedBy: StartedByAgent,
+		Command: spec.Command, Name: spec.Name, Argv: spec.Argv, Cwd: spec.Cwd, Env: spec.Env, StartedBy: StartedByAgent,
 		NotifyOnExit: true,
 	}
 	if ss.SessionID == "" {

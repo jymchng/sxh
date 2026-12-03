@@ -1,4 +1,4 @@
-\e[48;5;237m❯ show red text evil and a bell^G                                                                                       \e[m
+\e[38;5;255;48;5;237m❯ show red text evil and a bell^G                                                                                       \e[m
 
 \e[38;5;114m●\e[m \e[1mBash\e[m(echo  x)
   \e[38;5;246m⎿\e[m  bold

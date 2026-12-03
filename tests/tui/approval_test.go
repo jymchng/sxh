@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"regexp"
 	"testing"
-	"time"
 
 	"github.com/sxh-io/sxh/tests/tui/harness"
 )
@@ -116,11 +115,7 @@ func TestToolApprovalDeny(t *testing.T) {
 		s := waitIdle(term)
 		// "⎿  Interrupted · What should the agent do instead?" closes the
 		// turn (design §2.3).
-		if got, err := term.Terminal().WaitFor(turnInterrupted, harness.Scale(2*time.Second)); err == nil {
-			s = got
-		} else {
-			knownGap(t, "no-summary-after-tool-result", "no %q row after a plain denial at %s", "Interrupted", sz)
-		}
+		s = term.WaitFor(turnInterrupted)
 		term.Checkpoint("denied")
 		// Opening the gate now must not revive the cancelled turn.
 		f.d.Release("deny-follow-up")

@@ -12,8 +12,8 @@ import (
 	"github.com/sxh-io/sxh/internal/tui/term"
 )
 
-// fakeClipboard replaces the native copy for a test.
-func fakeClipboard(t *testing.T, err error) *[]string {
+// fakeNativeCopy replaces the native copy for a test.
+func fakeNativeCopy(t *testing.T, err error) *[]string {
 	var got []string
 	saved := nativeCopy
 	nativeCopy = func(s string) error { got = append(got, s); return err }
@@ -52,7 +52,7 @@ func TestGoldenExportMenu(t *testing.T) {
 }
 
 func TestExportMenuClipboardAndFile(t *testing.T) {
-	got := fakeClipboard(t, nil)
+	got := fakeNativeCopy(t, nil)
 	f := exportFixture(t)
 	f.command("/export")
 	f.mustContain("Export conversation", "1. Copy to clipboard", "2. Save to file")
@@ -96,7 +96,7 @@ func reply(f *fixture, id string, seq int64, text string) {
 }
 
 func TestCopyLastAndNthReply(t *testing.T) {
-	got := fakeClipboard(t, nil)
+	got := fakeNativeCopy(t, nil)
 	f := newTUI4Fixture(t, nil)
 	f.command("/copy")
 	if f.toastText() != "No reply to copy yet" {
@@ -116,7 +116,7 @@ func TestCopyLastAndNthReply(t *testing.T) {
 }
 
 func TestCopyCodeBlockPicker(t *testing.T) {
-	got := fakeClipboard(t, term.ErrNoClipboardTool)
+	got := fakeNativeCopy(t, term.ErrNoClipboardTool)
 	f := newTUI4Fixture(t, nil)
 	reply(f, "a1", 1, "Here:\n\n```go\nfunc main() {}\n```\n\nand\n\n```sh\ngo run .\n```\n")
 	f.command("/copy")

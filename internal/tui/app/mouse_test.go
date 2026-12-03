@@ -1,0 +1,187 @@
+package app
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"testing"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+
+	"github.com/sxh-io/sxh/internal/tui/daemonlink"
+	"github.com/sxh-io/sxh/internal/tui/state"
+	"github.com/sxh-io/sxh/internal/tui/term"
+)
+
+// rowOf returns the screen row containing s (-1 when absent).
+func rowOf(f *fixture, s string) int {
+	for i, l := range strings.Split(f.screen(), "\n") {
+		if strings.Contains(l, s) {
+			return i
+		}
+	}
+	return -1
+}
+
+func click(f *fixture, x, y int) {
+	f.send(tea.MouseClickMsg{X: x, Y: y, Button: tea.MouseLeft})
+	f.send(tea.MouseReleaseMsg{X: x, Y: y, Button: tea.MouseLeft})
+}
+
+func longToolTurn(f *fixture) {
+	start := f.clock.Now()
+	st := f.ev("turn.started", map[string]any{"turn_id": "turn-1"})
+	st.Turn = &state.Turn{ID: "turn-1", SessionID: "ses-1", Input: "count", Status: state.TurnRunning, StartedAt: &start, CreatedAt: start}
+	u := f.ev("message.created", map[string]any{"item_id": "u-1", "turn_id": "turn-1", "type": state.ItemUser})
+	u.Item = item("u-1", "turn-1", state.ItemUser, 1, map[string]any{"text": "count to nine"})
+	call := f.ev("message.created", map[string]any{"item_id": "c-1", "turn_id": "turn-1", "type": state.ItemToolCall})
+	call.Item = item("c-1", "turn-1", state.ItemToolCall, 2, map[string]any{"call_id": "k1", "name": "execute_shell", "arguments": map[string]any{"command": "seq 1 9"}})
+	res := f.ev("message.created", map[string]any{"item_id": "r-1", "turn_id": "turn-1", "type": state.ItemToolResult})
+	res.Item = item("r-1", "turn-1", state.ItemToolResult, 3, map[string]any{"call_id": "k1", "output": map[string]any{"output": "1\n2\n3\n4\n5\n6\n7\n8\n9\n", "is_error": false}})
+	a := f.ev("message.created", map[string]any{"item_id": "a-1", "turn_id": "turn-1", "type": state.ItemAssistant})
+	a.Item = item("a-1", "turn-1", state.ItemAssistant, 4, map[string]any{"text": "Counted to nine without trouble."})
+	end := start.Add(3 * time.Second)
+	done := f.ev("turn.completed", map[string]any{"turn_id": "turn-1", "status": state.TurnCompleted})
+	done.Turn = &state.Turn{ID: "turn-1", Status: state.TurnCompleted, StartedAt: &start, CompletedAt: &end}
+	f.emit(st, u, call, res, a, done)
+}
+
+func TestClickExpandsAndCollapses(t *testing.T) {
+	f := newFixture(t, daemonlink.RoleApprover)
+	f.m.o.Term.Mouse, f.m.o.Term.MouseClicks = true, true
+	longToolTurn(f)
+	y := rowOf(f, "Bash(seq 1 9)")
+	if y < 0 || !strings.Contains(f.screen(), "… +6 lines") {
+		t.Fatalf("collapsed tool expected:\n%s", f.screen())
+	}
+	click(f, 4, y)
+	if scr := f.screen(); strings.Contains(scr, "… +6 lines") || !strings.Contains(scr, "     9") {
+		t.Fatalf("a click expands the item (claude-code/24):\n%s", scr)
+	}
+	click(f, 4, rowOf(f, "Bash(seq 1 9)"))
+	if !strings.Contains(f.screen(), "… +6 lines") {
+		t.Fatal("a second click collapses it")
+	}
+	// Clicks off: only the wheel works.
+	f.m.o.Term.MouseClicks = false
+	click(f, 4, rowOf(f, "Bash(seq 1 9)"))
+	if !strings.Contains(f.screen(), "… +6 lines") {
+		t.Fatal("SXH_TUI_DISABLE_MOUSE_CLICKS ignores clicks")
+	}
+}
+
+func TestClickPillAndComposer(t *testing.T) {
+	f := newFixture(t, daemonlink.RoleApprover)
+	f.m.o.Term.Mouse, f.m.o.Term.MouseClicks = true, true
+	conversation(f, 6)
+	f.screen()
+	f.m.tr.ScrollBy(-20)
+	y := rowOf(f, "Jump to bottom (ctrl+End)")
+	if y < 0 {
+		t.Fatalf("pill missing:\n%s", f.screen())
+	}
+	click(f, 70, y)
+	if !f.m.tr.Following() {
+		t.Fatal("a click on the pill jumps to the bottom")
+	}
+	f.typeText("hello world")
+	y = rowOf(f, "❯ hello world")
+	click(f, 8, y) // between "hello" and " world"? x=8 is after "❯ hello"
+	if got := f.m.comp.Cursor(); got != 6 {
+		t.Fatalf("a click places the composer cursor: %d", got)
+	}
+	click(f, 70, y)
+	if got := f.m.comp.Cursor(); got != len("hello world") {
+		t.Fatalf("a click past the end goes to the end: %d", got)
+	}
+}
+
+func fakeClipboard(t *testing.T, ok bool) *[]string {
+	t.Helper()
+	var got []string
+	oldCmd, oldLook := term.CopyCommand, term.LookPath
+	term.CopyCommand = func(_ context.Context, argv []string, s string) error {
+		if !ok {
+			return errors.New("no display")
+		}
+		got = append(got, argv[0]+":"+s)
+		return nil
+	}
+	term.LookPath = func(string) (string, error) { return "/bin/true", nil }
+	t.Cleanup(func() { term.CopyCommand, term.LookPath = oldCmd, oldLook })
+	return &got
+}
+
+func TestDragSelectCopiesOnRelease(t *testing.T) {
+	f := newFixture(t, daemonlink.RoleApprover)
+	f.m.o.Term.Mouse, f.m.o.Term.MouseClicks, f.m.o.CopyOnSelect = true, true, true
+	f.m.o.Term.Env = term.MapEnv(map[string]string{"WAYLAND_DISPLAY": "wayland-0"})
+	copied := fakeClipboard(t, true)
+	longToolTurn(f)
+	y := rowOf(f, "Counted to nine")
+	f.send(tea.MouseClickMsg{X: 2, Y: y, Button: tea.MouseLeft})
+	f.send(tea.MouseMotionMsg{X: 9, Y: y, Button: tea.MouseLeft})
+	f.send(tea.MouseMotionMsg{X: 15, Y: y, Button: tea.MouseLeft})
+	f.send(tea.MouseReleaseMsg{X: 15, Y: y, Button: tea.MouseLeft})
+	if len(*copied) != 1 || (*copied)[0] != "wl-copy:Counted to ni" {
+		t.Fatalf("copy on release through the native tool: %q", *copied)
+	}
+	if !strings.Contains(f.screen(), "Copied 13 characters") {
+		t.Fatalf("toast:\n%s", f.screen())
+	}
+	// ctrl+shift+c copies the selection again.
+	f.key("ctrl+shift+c")
+	if len(*copied) != 2 {
+		t.Fatalf("ctrl+shift+c: %q", *copied)
+	}
+	// Double click selects a word.
+	f.clock.Advance(time.Second)
+	click(f, 4, y)
+	click(f, 4, y)
+	if got := f.m.tr.SelectedText(); got != "Counted" {
+		t.Fatalf("double click: %q", got)
+	}
+}
+
+func TestCopyFallsBackToOSC52(t *testing.T) {
+	f := newFixture(t, daemonlink.RoleApprover)
+	f.m.o.Term.Env = term.MapEnv(map[string]string{"SSH_TTY": "/dev/pts/1"}) // no native tool over SSH
+	fakeClipboard(t, true)
+	longToolTurn(f)
+	f.screen()
+	p, _ := f.m.tr.PointAt(2, rowOf(f, "Counted to nine"))
+	f.m.tr.SelectWord(p)
+	_, cmd := f.m.Update(keyMsg("ctrl+shift+c"))
+	msg := findMsg(cmd, "copied")
+	c, ok := msg.(copiedMsg)
+	if !ok || c.method != term.CopyOSC52 || c.text != "Counted" {
+		t.Fatalf("copied = %#v", msg)
+	}
+	next := f.m.copied(c)
+	if next == nil || !strings.Contains(strings.ToLower(typeName(next())), "clipboard") {
+		t.Fatal("OSC 52 goes through tea.SetClipboard")
+	}
+	if !strings.Contains(f.screen(), "(OSC 52)") {
+		t.Fatal("toast names the OSC 52 fallback")
+	}
+	f.m.tr.ClearSelection()
+	f.key("ctrl+shift+c")
+	if !strings.Contains(f.screen(), "Nothing selected") {
+		t.Fatal("nothing selected")
+	}
+}
+
+func TestDragInTranscriptMode(t *testing.T) {
+	f := newFixture(t, daemonlink.RoleApprover)
+	f.m.o.Term.Mouse, f.m.o.Term.MouseClicks = true, true
+	longToolTurn(f)
+	f.key("ctrl+o")
+	y := rowOf(f, "Counted to nine")
+	f.send(tea.MouseClickMsg{X: 2, Y: y, Button: tea.MouseLeft})
+	f.send(tea.MouseMotionMsg{X: 9, Y: y, Button: tea.MouseLeft})
+	f.send(tea.MouseReleaseMsg{X: 9, Y: y, Button: tea.MouseLeft})
+	if got := f.m.tr.SelectedText(); got != "Counted" {
+		t.Fatalf("selection in transcript mode: %q", got)
+	}
+}

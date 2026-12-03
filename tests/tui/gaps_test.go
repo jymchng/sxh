@@ -17,19 +17,7 @@ import (
 // entry: a scenario that still calls knownGap with an unknown id fails.
 //
 // docs/testing-tui.md lists the same table.
-var knownGaps = map[string]string{
-	"no-summary-after-tool-result": "a turn whose last item is a tool result gets no summary " +
-		"row: transcript.Model.rebuild appends the summary block after the turn's last " +
-		"item only when that item has its own block, and a tool result is folded into " +
-		"its tool-call block. So \"No\" on a permission prompt (deny and cancel) leaves " +
-		"no \"⎿  Interrupted · What should the agent do instead?\" row " +
-		"(internal/tui/transcript/model.go rebuild: compute last over own-block items)",
-	"toast-dropped-narrow": "statusline.Footer drops the toast instead of the \"? for " +
-		"shortcuts\" hint when both do not fit, so \"Press Ctrl-C again to exit\" is " +
-		"invisible at 40 columns and \"permission modes needs sxhd support\" at 60 " +
-		"(internal/tui/statusline/statusline.go Footer; design §2.1: toasts replace " +
-		"the right status and take precedence)",
-}
+var knownGaps = map[string]string{}
 
 // strict reports whether known gaps fail the test (SXH_E2E_STRICT=1).
 func strict() bool {
