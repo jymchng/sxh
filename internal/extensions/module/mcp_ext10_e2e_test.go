@@ -3,6 +3,7 @@ package extmodule_test
 import (
 	"context"
 	"encoding/json"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -199,6 +200,8 @@ func TestMCPToolSearch(t *testing.T) {
 // TestMCPAutoBackground: a call running past mcp.auto_background moves
 // to the background as an MCP task; the turn goes on, the result arrives
 // as an automatic input, and the durable events record the task.
+var movedRE = regexp.MustCompile(`^MCP tool "test/slow" is still running after [0-9]+s\. It was moved to the background as task mcpt_`)
+
 func TestMCPAutoBackground(t *testing.T) {
 	t.Parallel()
 	e := ext10Env(t, false, func(c *config.Config) { c.MCP.AutoBackground = "300ms" })
@@ -215,7 +218,8 @@ func TestMCPAutoBackground(t *testing.T) {
 	}
 	reqs := e.d.Fake().Requests()
 	moved := lastToolResult(reqs[1])
-	if !strings.HasPrefix(moved, `MCP tool "test/slow" is still running after 0s. It was moved to the background as task mcpt_`) ||
+	// The elapsed time is wall-clock: 0s normally, 1s on a loaded machine.
+	if !movedRE.MatchString(moved) ||
 		!strings.Contains(moved, `use mcp_task_stop with task_id "mcpt_`) {
 		t.Fatalf("moved text = %q", moved)
 	}
