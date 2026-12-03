@@ -35,10 +35,21 @@ type SendOptions struct {
 	FromSessionID string
 	// ToSessionID is the recipient (method form; exact id).
 	ToSessionID string
-	// To is the tool form target (parent, id or name), resolved against
-	// the sender's tree and peers. Used when ToSessionID is empty.
+	// To is a target string (parent, main, an id, a handle, a handle
+	// prefix, a title or "@reply"), resolved against the sender's tree and
+	// peers. Used when ToSessionID is empty. "children" is handled by
+	// SendToChildren.
 	To   string
 	Text string
+	// Kind is text (default) or task; notices are written by the daemon.
+	Kind string
+	// Summary is the sender's short label for previews (optional).
+	Summary string
+	// InReplyTo is the id of the message this one answers (set by
+	// "@reply" when empty).
+	InReplyTo string
+	// NotifyWhenIdle asks the recipient for one idle notice (MSG-19).
+	NotifyWhenIdle bool
 	// Wake is nil when the sender did not say; the default then depends
 	// on ViaTool (tool: wake, method: no wake).
 	Wake           *bool
@@ -47,6 +58,10 @@ type SendOptions struct {
 	ClientID string
 	// ViaTool marks a send from the send_message tool.
 	ViaTool bool
+
+	// notice marks a daemon-written idle notice (kind notice; counted by
+	// the loop guard like a tool send).
+	notice bool
 }
 
 // SendResult is what the sender is told.
@@ -55,10 +70,15 @@ type SendResult struct {
 	Outcome         string `json:"outcome"`
 	ToSessionID     string `json:"to_session_id"`
 	ToName          string `json:"to_name,omitempty"`
+	ToHandle        string `json:"to_handle,omitempty"`
 	RecipientStatus string `json:"recipient_status"`
 	QueuedMessages  int    `json:"queued_messages"`
 	TurnID          string `json:"turn_id,omitempty"`
+	InReplyTo       string `json:"in_reply_to,omitempty"`
 	Replayed        bool   `json:"replayed,omitempty"`
+	// Duplicate: an identical message of the same sender was still
+	// waiting; it is answered instead of storing a second one.
+	Duplicate bool `json:"duplicate,omitempty"`
 }
 
 // MessageView is one message as listed by session.messages.
@@ -68,24 +88,35 @@ type MessageView struct {
 	FromLabel       string     `json:"from_label"`
 	ToSessionID     string     `json:"to_session_id"`
 	Relation        string     `json:"relation"`
+	Kind            string     `json:"kind"`
 	Text            string     `json:"text"`
+	Summary         string     `json:"summary,omitempty"`
+	InReplyTo       string     `json:"in_reply_to,omitempty"`
 	State           string     `json:"state"`
 	Wake            bool       `json:"wake"`
+	NotifyWhenIdle  bool       `json:"notify_when_idle,omitempty"`
 	Hops            int        `json:"hops"`
 	Outcome         string     `json:"outcome,omitempty"`
 	Failure         string     `json:"failure,omitempty"`
 	DeliveredTurnID string     `json:"delivered_turn_id,omitempty"`
+	DeliveredRound  int        `json:"delivered_round,omitempty"`
 	ItemID          string     `json:"item_id,omitempty"`
 	CreatedAt       time.Time  `json:"created_at"`
 	DeliveredAt     *time.Time `json:"delivered_at,omitempty"`
+	ExpiresAt       *time.Time `json:"expires_at,omitempty"`
 }
 
 func viewOf(m *sqlite.SessionMessage) MessageView {
+	kind := m.Kind
+	if kind == "" {
+		kind = messaging.KindText
+	}
 	return MessageView{
 		MessageID: m.ID, FromSessionID: m.FromSessionID, FromLabel: m.FromLabel, ToSessionID: m.ToSessionID,
-		Relation: m.Relation, Text: m.Body, State: m.State, Wake: m.Wake, Hops: m.Hops, Outcome: m.Outcome,
-		Failure: m.Failure, DeliveredTurnID: m.DeliveredTurnID, ItemID: m.ItemID,
-		CreatedAt: m.CreatedAt, DeliveredAt: m.DeliveredAt,
+		Relation: m.Relation, Kind: kind, Text: m.Body, Summary: m.Summary, InReplyTo: m.InReplyTo,
+		State: m.State, Wake: m.Wake, NotifyWhenIdle: m.Notify != 0, Hops: m.Hops, Outcome: m.Outcome,
+		Failure: m.Failure, DeliveredTurnID: m.DeliveredTurnID, DeliveredRound: m.DeliveredRound, ItemID: m.ItemID,
+		CreatedAt: m.CreatedAt, DeliveredAt: m.DeliveredAt, ExpiresAt: m.ExpiresAt,
 	}
 }
 
@@ -98,13 +129,64 @@ func RefusalError(r *messaging.Refusal) error {
 // AsRefusal reports whether err is a message refusal.
 func AsRefusal(err error) (*messaging.Refusal, bool) { return messaging.AsRefusal(err) }
 
+// ConfigHandle is the session config key holding a session's messaging
+// handle (unique among live sessions; a slug of the title when unset).
+const ConfigHandle = "handle"
+
+// handleOf is a session's messaging handle: its configured handle, else
+// a slug of its title.
+func handleOf(s *session.Session) string {
+	if h := s.Config[ConfigHandle]; h != "" {
+		return h
+	}
+	return messaging.Slug(s.Name)
+}
+
+// validateHandle checks session.configure handle: well formed and not
+// used by another live session ("" clears it).
+func (m *AgentsModule) validateHandle(ctx context.Context, c ConfigCheck) error {
+	if c.Value == "" {
+		return nil
+	}
+	if err := messaging.ValidHandle(c.Value); err != nil {
+		return fmt.Errorf("handle: %v", err)
+	}
+	list, err := m.s.repos.Sessions.ListFilteredTx(ctx, m.s.db.SQL(), sqlite.SessionFilter{})
+	if err != nil {
+		return err
+	}
+	for _, s := range list {
+		if s.Status == session.Archived || (c.Session != nil && s.ID == c.Session.ID) {
+			continue
+		}
+		if s.Config[ConfigHandle] == c.Value {
+			return fmt.Errorf("handle: %q is used by session %s", c.Value, s.ID)
+		}
+	}
+	return nil
+}
+
+// refusedKeep is how many refused rows a recipient's inbox keeps.
+const refusedKeep = 100
+
 // SendMessage stores a message and decides its delivery (see
-// docs/protocol/messaging.md §3, §5). A refusal is a *messaging.Refusal
-// and stores nothing.
+// docs/protocol/messaging.md §3, §5). A refusal is a *messaging.Refusal;
+// a refusal against a known recipient (other than the sender itself and
+// an archived session) is recorded as a `refused` row with
+// message.refused in the recipient's log, and has no other effect.
 func (m *AgentsModule) SendMessage(ctx context.Context, o SendOptions) (*SendResult, error) {
-	if err := messaging.ValidateBody(o.Text); err != nil {
+	if err := messaging.ValidateBodyMax(o.Text, m.s.cfg.Agents.MaxBytes()); err != nil {
 		return nil, fmt.Errorf("%w: %v", errInvalid, err)
 	}
+	kind := messaging.KindNotice
+	if !o.notice {
+		k, err := messaging.ValidKind(o.Kind)
+		if err != nil {
+			return nil, fmt.Errorf("%w: %v", errInvalid, err)
+		}
+		kind = k
+	}
+	summary := messaging.Preview(o.Summary)
 	var from *session.Session
 	if o.FromSessionID != "" {
 		s, err := m.s.SessionGet(ctx, o.FromSessionID)
@@ -113,24 +195,46 @@ func (m *AgentsModule) SendMessage(ctx context.Context, o SendOptions) (*SendRes
 		}
 		from = s
 	}
+	fromID := ""
+	if from != nil {
+		fromID = from.ID
+	}
 	toID := o.ToSessionID
+	inReplyTo := o.InReplyTo
 	if toID == "" {
 		if from == nil {
 			return nil, fmt.Errorf("%w: to_session_id is required", errInvalid)
 		}
-		cands, err := m.addressable(ctx, from)
-		if err != nil {
-			return nil, err
+		switch messaging.TargetKeyword(o.To) {
+		case messaging.TargetChildren:
+			return nil, fmt.Errorf("%w: \"children\" addresses several sessions; use SendToChildren", errInvalid)
+		case messaging.TargetReply:
+			orig, err := m.replyTarget(ctx, from.ID, inReplyTo)
+			if err != nil {
+				return nil, err
+			}
+			inReplyTo = orig.ID
+			if orig.FromSessionID == "" {
+				return m.answerClient(ctx, from, orig, o, kind, summary)
+			}
+			toID = orig.FromSessionID
+		default:
+			cands, err := m.addressable(ctx, from)
+			if err != nil {
+				return nil, err
+			}
+			c, err := messaging.Resolve(o.To, from.ID, cands)
+			if r, ok := messaging.AsRefusal(err); ok && r.Reason == messaging.ReasonUnknownTarget && from.Name != "" {
+				t := strings.TrimPrefix(strings.TrimSpace(o.To), "@")
+				if strings.EqualFold(t, from.Name) || t == handleOf(from) {
+					return nil, messaging.Refuse(messaging.ReasonSelf, "%q is this session's own name; a session cannot message itself", t)
+				}
+			}
+			if err != nil {
+				return nil, err
+			}
+			toID = c.SessionID
 		}
-		c, err := messaging.Resolve(o.To, from.ID, cands)
-		if r, ok := messaging.AsRefusal(err); ok && r.Reason == messaging.ReasonUnknownTarget && from.Name != "" &&
-			strings.EqualFold(strings.TrimPrefix(strings.TrimSpace(o.To), "@"), from.Name) {
-			return nil, messaging.Refuse(messaging.ReasonSelf, "%q is this session's own name; a session cannot message itself", from.Name)
-		}
-		if err != nil {
-			return nil, err
-		}
-		toID = c.SessionID
 	}
 	if from != nil && toID == from.ID {
 		return nil, messaging.Refuse(messaging.ReasonSelf, "a session cannot message itself")
@@ -142,9 +246,12 @@ func (m *AgentsModule) SendMessage(ctx context.Context, o SendOptions) (*SendRes
 		}
 		return nil, err
 	}
-	fromID := ""
-	if from != nil {
-		fromID = from.ID
+	if inReplyTo != "" && inReplyTo != o.InReplyTo {
+		// set by @reply: already checked
+	} else if inReplyTo != "" {
+		if err := m.checkInReplyTo(ctx, inReplyTo, fromID, toID); err != nil {
+			return nil, err
+		}
 	}
 
 	// Idempotent replay: the first answer, nothing stored.
@@ -154,41 +261,6 @@ func (m *AgentsModule) SendMessage(ctx context.Context, o SendOptions) (*SendRes
 		}
 	}
 
-	switch {
-	case to.Status == session.Archived:
-		return nil, messaging.Refuse(messaging.ReasonArchived, "session %s is archived", toID)
-	case to.Status == session.Paused || to.Status.Terminal():
-		return nil, messaging.Refuse(messaging.ReasonNotAccepting, "session %s is %s", toID, strings.ToLower(to.Status.String()))
-	}
-	run, _ := m.runs.GetRunTx(ctx, m.s.db.SQL(), toID)
-	if from != nil && o.Wake == nil && run != nil && run.Status != sqlite.RunRunning && run.StoppedBy == StoppedByClient {
-		return nil, messaging.Refuse(messaging.ReasonStopped,
-			"%s was stopped by a user; it accepts agent messages again after a user sends it input, or pass wake explicitly", toID)
-	}
-	queued, err := m.msgs.PendingCountTx(ctx, m.s.db.SQL(), toID)
-	if err != nil {
-		return nil, err
-	}
-	if limit := m.s.cfg.Agents.QueueCap(); queued >= limit {
-		return nil, messaging.Refuse(messaging.ReasonQueueFull, "%s already has %d undelivered messages (agents.message_queue_cap=%d)", toID, queued, limit)
-	}
-
-	// Loop guard: a send by an agent extends the chain of agent messages
-	// that led to the sender's current work; client input resets it.
-	hops := 0
-	if from != nil && o.ViaTool {
-		hops = m.hopsOf(from.ID) + 1
-		if limit := m.s.cfg.Agents.HopLimit(); hops > limit {
-			return nil, messaging.Refuse(messaging.ReasonLoopGuard,
-				"%d agent-to-agent messages followed each other without input from a user (agents.message_hop_limit=%d); "+
-					"stop messaging and finish or report to the user", hops-1, limit)
-		}
-	}
-
-	wake := o.ViaTool
-	if o.Wake != nil {
-		wake = *o.Wake
-	}
 	relation, label := messaging.RelationClient, messaging.CleanLabel(o.ClientID)
 	if from != nil {
 		relation = m.relationOf(ctx, from, to)
@@ -202,16 +274,90 @@ func (m *AgentsModule) SendMessage(ctx context.Context, o SendOptions) (*SendRes
 	}
 	msg := &sqlite.SessionMessage{
 		ID: domain.NewID("msg"), FromSessionID: fromID, FromLabel: label, ToSessionID: toID,
-		Relation: relation, Body: o.Text, State: sqlite.MessagePending, Wake: wake,
-		IdempotencyKey: o.IdempotencyKey, Outcome: messaging.OutcomeQueued, CreatedAt: time.Now().UTC(), Hops: hops,
+		Relation: relation, Body: o.Text, Kind: kind, Summary: summary, InReplyTo: inReplyTo,
+		IdempotencyKey: o.IdempotencyKey, CreatedAt: time.Now().UTC(),
+	}
+	if o.NotifyWhenIdle {
+		msg.Notify = sqlite.NotifyRequested
+	}
+	refuse := func(r *messaging.Refusal) (*SendResult, error) {
+		m.recordRefusal(ctx, msg, r)
+		return nil, r
+	}
+
+	switch {
+	case to.Status == session.Archived:
+		return nil, messaging.Refuse(messaging.ReasonArchived, "session %s is archived", toID)
+	case to.Status == session.Paused || to.Status.Terminal():
+		return refuse(messaging.Refuse(messaging.ReasonNotAccepting, "session %s is %s", toID, strings.ToLower(to.Status.String())))
+	}
+	run, _ := m.runs.GetRunTx(ctx, m.s.db.SQL(), toID)
+	if from != nil && o.Wake == nil && run != nil && run.Status != sqlite.RunRunning && run.StoppedBy == StoppedByClient {
+		return refuse(messaging.Refuse(messaging.ReasonStopped,
+			"%s was stopped by a user; it accepts agent messages again after a user sends it input, or pass wake explicitly", toID))
+	}
+	now := msg.CreatedAt
+	// Duplicate suppression: the same text from the same sender still
+	// waiting for this recipient is answered with the first message.
+	if win := m.s.cfg.Agents.DedupeWindow(); win > 0 {
+		if prev, err := m.msgs.PendingDuplicateTx(ctx, m.s.db.SQL(), fromID, label, toID, o.Text, now.Add(-win)); err == nil {
+			res := m.replayResult(ctx, prev, to)
+			res.Replayed, res.Duplicate = false, true
+			return res, nil
+		}
+	}
+	queued, err := m.msgs.PendingCountTx(ctx, m.s.db.SQL(), toID)
+	if err != nil {
+		return nil, err
+	}
+	if limit := m.s.cfg.Agents.QueueCap(); queued >= limit {
+		return refuse(messaging.Refuse(messaging.ReasonQueueFull, "%s already has %d undelivered messages (agents.message_queue_cap=%d)", toID, queued, limit))
+	}
+	if burst := m.s.cfg.Agents.Burst(); burst > 0 {
+		n, err := m.msgs.PairCountSinceTx(ctx, m.s.db.SQL(), fromID, label, toID, now.Add(-time.Minute))
+		if err != nil {
+			return nil, err
+		}
+		if n >= burst {
+			return refuse(messaging.Refuse(messaging.ReasonBurst,
+				"%d messages to %s in the last minute (agents.message_burst=%d); wait for an answer before sending more", n, toID, burst))
+		}
+	}
+
+	// Loop guard: a send by an agent extends the chain of agent messages
+	// that led to the sender's current work; client input resets it.
+	hops := 0
+	if from != nil && (o.ViaTool || o.notice) {
+		hops = m.hopsOf(from.ID) + 1
+		if limit := m.s.cfg.Agents.HopLimit(); hops > limit {
+			r := messaging.Refuse(messaging.ReasonLoopGuard,
+				"%d agent-to-agent messages followed each other without input from a user (agents.message_hop_limit=%d); "+
+					"stop messaging and finish or report to the user", hops-1, limit)
+			msg.Hops = hops
+			m.recordRefusal(ctx, msg, r)
+			m.loopGuardNotice(ctx, to, msg, hops-1)
+			return nil, r
+		}
+	}
+
+	wake := o.ViaTool || o.notice
+	if o.Wake != nil {
+		wake = *o.Wake
+	}
+	msg.State, msg.Wake, msg.Hops, msg.Outcome = sqlite.MessagePending, wake, hops, messaging.OutcomeQueued
+	if ttl := m.s.cfg.Agents.MessageTTL(); ttl > 0 {
+		exp := now.Add(ttl)
+		msg.ExpiresAt = &exp
 	}
 	preview := messaging.Preview(o.Text)
+	received := map[string]any{
+		"message_id": msg.ID, "from_session_id": fromID, "from_label": label, "relation": relation,
+		"preview": preview, "wake": wake, "queued_messages": queued + 1, "kind": kind,
+	}
+	addMsgFields(received, msg)
 	_, err = m.s.events.Commit(ctx, toID, func(tx *sqlTx) error {
 		return m.msgs.InsertTx(ctx, tx, msg)
-	}, NewEvent(event.MessageReceived, map[string]any{
-		"message_id": msg.ID, "from_session_id": fromID, "from_label": label, "relation": relation,
-		"preview": preview, "wake": wake, "queued_messages": queued + 1,
-	}))
+	}, NewEvent(event.MessageReceived, received))
 	if err != nil {
 		if o.IdempotencyKey != "" && strings.Contains(err.Error(), "UNIQUE") {
 			if prev, gerr := m.msgs.ByIdempotencyTx(ctx, m.s.db.SQL(), toID, fromID, o.IdempotencyKey); gerr == nil {
@@ -237,7 +383,8 @@ func (m *AgentsModule) SendMessage(ctx context.Context, o SendOptions) (*SendRes
 		m.s.log.Warn("messaging: record outcome", "message", msg.ID, "err", err)
 	}
 	if from != nil {
-		pl := map[string]any{"message_id": msg.ID, "to_session_id": toID, "outcome": outcome, "preview": preview, "wake": wake}
+		pl := map[string]any{"message_id": msg.ID, "to_session_id": toID, "outcome": outcome, "preview": preview, "wake": wake, "kind": kind}
+		addMsgFields(pl, msg)
 		if turnID != "" {
 			pl["turn_id"] = turnID
 		}
@@ -245,10 +392,146 @@ func (m *AgentsModule) SendMessage(ctx context.Context, o SendOptions) (*SendRes
 			m.s.log.Warn("messaging: message.sent", "message", msg.ID, "err", err)
 		}
 	}
-	res := &SendResult{MessageID: msg.ID, Outcome: outcome, ToSessionID: toID, ToName: to.Name, TurnID: turnID}
+	res := &SendResult{MessageID: msg.ID, Outcome: outcome, ToSessionID: toID, ToName: to.Name, ToHandle: handleOf(to),
+		TurnID: turnID, InReplyTo: inReplyTo}
 	res.QueuedMessages, _ = m.msgs.PendingCountTx(ctx, m.s.db.SQL(), toID)
 	res.RecipientStatus = m.recipientStatus(ctx, toID)
 	return res, nil
+}
+
+// addMsgFields adds the optional fields of a message to an event payload.
+func addMsgFields(pl map[string]any, msg *sqlite.SessionMessage) {
+	if msg.Summary != "" {
+		pl["summary"] = msg.Summary
+	}
+	if msg.InReplyTo != "" {
+		pl["in_reply_to"] = msg.InReplyTo
+	}
+	if msg.Notify != 0 {
+		pl["notify_when_idle"] = true
+	}
+}
+
+// recordRefusal stores a refused send as a `refused` row (reason in
+// failure, no idempotency key, never delivered) with message.refused in
+// the recipient's log, and keeps the recipient's newest refusedKeep
+// refused rows. Errors are logged: the sender's refusal stands.
+func (m *AgentsModule) recordRefusal(ctx context.Context, msg *sqlite.SessionMessage, r *messaging.Refusal) {
+	row := *msg
+	row.State, row.Failure, row.IdempotencyKey, row.Outcome = sqlite.MessageRefused, r.Reason, "", ""
+	pl := map[string]any{
+		"message_id": row.ID, "from_session_id": row.FromSessionID, "from_label": row.FromLabel,
+		"relation": row.Relation, "reason": r.Reason, "preview": messaging.Preview(row.Body), "kind": row.Kind,
+	}
+	addMsgFields(pl, &row)
+	if _, err := m.s.events.Commit(ctx, row.ToSessionID, func(tx *sqlTx) error {
+		if err := m.msgs.InsertTx(ctx, tx, &row); err != nil {
+			return err
+		}
+		return m.msgs.PruneRefusedTx(ctx, tx, row.ToSessionID, refusedKeep)
+	}, NewEvent(event.MessageRefused, pl)); err != nil {
+		m.s.log.Warn("messaging: record refusal", "message", row.ID, "err", err)
+	}
+}
+
+// replyTarget is the message "@reply" answers: inReplyTo when given (it
+// must have been delivered to the replying session), else the message
+// most recently delivered to it.
+func (m *AgentsModule) replyTarget(ctx context.Context, fromID, inReplyTo string) (*sqlite.SessionMessage, error) {
+	if inReplyTo != "" {
+		orig, err := m.msgs.GetTx(ctx, m.s.db.SQL(), inReplyTo)
+		if err != nil || orig.ToSessionID != fromID || orig.State != sqlite.MessageDelivered {
+			return nil, messaging.Refuse(messaging.ReasonNoReplyTarget, "message %q was not delivered to this session", inReplyTo)
+		}
+		return orig, nil
+	}
+	orig, err := m.msgs.LastDeliveredToTx(ctx, m.s.db.SQL(), fromID)
+	if errors.Is(err, sqlite.ErrNotFound) {
+		return nil, messaging.Refuse(messaging.ReasonNoReplyTarget, "no message was delivered to this session yet; address the recipient by id, handle or name")
+	}
+	return orig, err
+}
+
+// checkInReplyTo accepts an explicit in_reply_to naming a message between
+// the two parties (either direction).
+func (m *AgentsModule) checkInReplyTo(ctx context.Context, id, fromID, toID string) error {
+	orig, err := m.msgs.GetTx(ctx, m.s.db.SQL(), id)
+	if err != nil {
+		return fmt.Errorf("%w: in_reply_to: unknown message %q", errInvalid, id)
+	}
+	if (orig.ToSessionID == fromID && orig.FromSessionID == toID) || (orig.ToSessionID == toID && orig.FromSessionID == fromID) ||
+		(fromID == "" && orig.ToSessionID == toID) {
+		return nil
+	}
+	return fmt.Errorf("%w: in_reply_to: message %q is not between these sessions", errInvalid, id)
+}
+
+// answerClient records a reply to a client relay: the relaying client has
+// no session to receive it, so the reply stays in the replying session's
+// log (message.sent with outcome answered_client and the full text) where
+// that client reads it. Nothing is queued.
+func (m *AgentsModule) answerClient(ctx context.Context, from *session.Session, orig *sqlite.SessionMessage, o SendOptions, kind, summary string) (*SendResult, error) {
+	id := domain.NewID("msg")
+	pl := map[string]any{
+		"message_id": id, "to_session_id": "", "to_client": orig.FromLabel, "outcome": messaging.OutcomeAnsweredClient,
+		"preview": messaging.Preview(o.Text), "text": o.Text, "wake": false, "kind": kind, "in_reply_to": orig.ID,
+	}
+	if summary != "" {
+		pl["summary"] = summary
+	}
+	if err := m.s.events.Durable(ctx, from.ID, event.MessageSent, pl); err != nil {
+		return nil, err
+	}
+	return &SendResult{MessageID: id, Outcome: messaging.OutcomeAnsweredClient, ToName: orig.FromLabel,
+		InReplyTo: orig.ID, RecipientStatus: "client"}, nil
+}
+
+// SendToChildren sends one message to every subagent child of the sender
+// ("children"). Each child is one send with its own outcome; refusals are
+// reported per child. No children is an unknown_target refusal.
+func (m *AgentsModule) SendToChildren(ctx context.Context, o SendOptions) ([]ChildSend, error) {
+	from, err := m.s.SessionGet(ctx, o.FromSessionID)
+	if err != nil {
+		return nil, err
+	}
+	cands, err := m.addressable(ctx, from)
+	if err != nil {
+		return nil, err
+	}
+	var out []ChildSend
+	for _, c := range cands {
+		if c.Relation != messaging.RelationChild {
+			continue
+		}
+		one := o
+		one.To, one.ToSessionID = "", c.SessionID
+		if o.IdempotencyKey != "" {
+			one.IdempotencyKey = o.IdempotencyKey + ":" + c.SessionID
+		}
+		res, err := m.SendMessage(ctx, one)
+		cs := ChildSend{SessionID: c.SessionID, Name: c.Name, Handle: c.Handle, Result: res}
+		if err != nil {
+			r, ok := messaging.AsRefusal(err)
+			if !ok {
+				return nil, err
+			}
+			cs.Refusal = r
+		}
+		out = append(out, cs)
+	}
+	if len(out) == 0 {
+		return nil, messaging.Refuse(messaging.ReasonUnknownTarget, "this session has no subagents to message")
+	}
+	return out, nil
+}
+
+// ChildSend is one child's part of a "children" send.
+type ChildSend struct {
+	SessionID string
+	Name      string
+	Handle    string
+	Result    *SendResult
+	Refusal   *messaging.Refusal
 }
 
 // errInvalid marks invalid parameters (mapped to invalid params).
@@ -394,7 +677,7 @@ func (m *AgentsModule) addressable(ctx context.Context, from *session.Session) (
 		case s.ParentSessionID == from.ID && s.Kind == session.KindSubagent:
 			rel = messaging.RelationChild
 		}
-		out = append(out, messaging.Candidate{SessionID: s.ID, Name: s.Name, Relation: rel})
+		out = append(out, candidateOf(s, rel))
 	}
 	for _, id := range splitIDs(from.Config[ConfigMessagePeers]) {
 		if seen[id] {
@@ -405,9 +688,14 @@ func (m *AgentsModule) addressable(ctx context.Context, from *session.Session) (
 			continue
 		}
 		seen[id] = true
-		out = append(out, messaging.Candidate{SessionID: s.ID, Name: s.Name, Relation: messaging.RelationPeer})
+		out = append(out, candidateOf(s, messaging.RelationPeer))
 	}
 	return out, nil
+}
+
+func candidateOf(s *session.Session, rel string) messaging.Candidate {
+	return messaging.Candidate{SessionID: s.ID, Name: s.Name, Handle: handleOf(s), Relation: rel,
+		Workspace: s.WorkspacePath, State: strings.ToLower(s.Status.String())}
 }
 
 // Addressable reports whether toID is in fromID's tree or message_peers,
@@ -463,24 +751,71 @@ func (m *AgentsModule) sendFromTool(ctx context.Context, req builtin.SendRequest
 	if !ok || cc.SessionID == "" {
 		return tools.Result{Output: "message refused: no calling session", IsError: true}, nil
 	}
-	res, err := m.SendMessage(ctx, SendOptions{FromSessionID: cc.SessionID, To: req.To, Text: req.Text, Wake: req.Wake, ViaTool: true})
+	o := SendOptions{FromSessionID: cc.SessionID, To: req.To, Text: req.Text, Wake: req.Wake, ViaTool: true,
+		Summary: req.Summary, Kind: req.Kind, InReplyTo: req.InReplyTo, NotifyWhenIdle: req.NotifyWhenIdle}
+	if messaging.TargetKeyword(req.To) == messaging.TargetChildren {
+		return m.sendChildrenFromTool(ctx, o)
+	}
+	res, err := m.SendMessage(ctx, o)
 	if err != nil {
-		if r, ok := messaging.AsRefusal(err); ok {
-			return tools.Result{Output: r.Error(), IsError: true, Data: map[string]any{"reason": r.Reason}}, nil
-		}
-		if IsInvalid(err) {
-			return tools.Result{Output: "message refused: invalid: " + strings.TrimPrefix(err.Error(), "invalid: "), IsError: true}, nil
-		}
-		return tools.Result{}, err
+		return refusalResult(err)
 	}
 	name := res.ToName
+	if res.ToHandle != "" {
+		name = "@" + res.ToHandle
+	}
 	if name == "" {
 		name = res.ToSessionID
 	}
 	data := map[string]any{}
 	raw, _ := json.Marshal(res)
 	_ = json.Unmarshal(raw, &data)
-	return tools.Result{Output: messaging.ResultText(res.Outcome, name, res.QueuedMessages), Data: data}, nil
+	text := messaging.ResultText(res.Outcome, name, res.QueuedMessages)
+	if res.Duplicate {
+		text = "Not sent again: an identical message to " + name + " is still waiting to be read (" + res.MessageID + "). " + text
+	}
+	return tools.Result{Output: text, Data: data}, nil
+}
+
+func refusalResult(err error) (tools.Result, error) {
+	if r, ok := messaging.AsRefusal(err); ok {
+		return tools.Result{Output: r.Error(), IsError: true, Data: map[string]any{"reason": r.Reason}}, nil
+	}
+	if IsInvalid(err) {
+		return tools.Result{Output: "message refused: invalid: " + strings.TrimPrefix(err.Error(), "invalid: "), IsError: true}, nil
+	}
+	return tools.Result{}, err
+}
+
+// sendChildrenFromTool sends to every subagent child ("children"): one
+// line per child, an error result only when nothing was sent.
+func (m *AgentsModule) sendChildrenFromTool(ctx context.Context, o SendOptions) (tools.Result, error) {
+	sends, err := m.SendToChildren(ctx, o)
+	if err != nil {
+		return refusalResult(err)
+	}
+	var b strings.Builder
+	results := make([]map[string]any, 0, len(sends))
+	sent := 0
+	for _, c := range sends {
+		name := "@" + c.Handle
+		if c.Handle == "" {
+			name = c.SessionID
+		}
+		entry := map[string]any{"session_id": c.SessionID}
+		if c.Refusal != nil {
+			fmt.Fprintf(&b, "- %s: %s\n", name, c.Refusal.Error())
+			entry["reason"] = c.Refusal.Reason
+		} else {
+			sent++
+			fmt.Fprintf(&b, "- %s: %s\n", name, messaging.ResultText(c.Result.Outcome, name, c.Result.QueuedMessages))
+			entry["message_id"], entry["outcome"] = c.Result.MessageID, c.Result.Outcome
+		}
+		results = append(results, entry)
+	}
+	head := fmt.Sprintf("Sent to %d of %d subagents:\n", sent, len(sends))
+	return tools.Result{Output: strings.TrimRight(head+b.String(), "\n"), IsError: sent == 0,
+		Data: map[string]any{"children": results}}, nil
 }
 
 // listFromTool implements the list_agents tool.
@@ -499,7 +834,11 @@ func (m *AgentsModule) listFromTool(ctx context.Context) (tools.Result, error) {
 		if name == "" {
 			name = "(unnamed)"
 		}
-		fmt.Fprintf(&b, "- %s %q, %s, %s", e.SessionID, name, e.Relation, e.Status)
+		fmt.Fprintf(&b, "- %s", e.SessionID)
+		if e.Handle != "" {
+			fmt.Fprintf(&b, " @%s", e.Handle)
+		}
+		fmt.Fprintf(&b, " %q, %s, %s", name, e.Relation, e.Status)
 		if e.Description != "" {
 			fmt.Fprintf(&b, ", task: %s", messaging.Preview(e.Description))
 		}
@@ -508,7 +847,8 @@ func (m *AgentsModule) listFromTool(ctx context.Context) (tools.Result, error) {
 		}
 		b.WriteString("\n")
 	}
-	fmt.Fprintf(&b, "You are %s %q. Sessions you can message (send_message to: session id, name, or \"parent\"):\n", p.Self.SessionID, messaging.CleanLabel(p.Self.Name))
+	fmt.Fprintf(&b, "You are %s @%s %q. Sessions you can message (send_message to: session id, @handle, title, \"parent\", \"children\" or \"@reply\"):\n",
+		p.Self.SessionID, p.Self.Handle, messaging.CleanLabel(p.Self.Name))
 	n := 0
 	if p.Parent != nil {
 		line(*p.Parent)
@@ -537,8 +877,14 @@ type inboundContent struct {
 	FromSessionID string `json:"from_session_id,omitempty"`
 	FromLabel     string `json:"from_label,omitempty"`
 	Relation      string `json:"relation"`
+	Kind          string `json:"kind,omitempty"`
 	Text          string `json:"text"`
+	Summary       string `json:"summary,omitempty"`
+	InReplyTo     string `json:"in_reply_to,omitempty"`
 	SentAt        string `json:"sent_at"`
+	// Round is the model call (1-based, within the turn) the message was
+	// delivered before.
+	Round int `json:"round,omitempty"`
 }
 
 // DeliverAtBoundary moves a session's pending messages to delivered, one
@@ -547,7 +893,8 @@ type inboundContent struct {
 // tool-round boundary (atBoundary): after every tool result of the
 // previous round is stored, never between a tool call and its result. Errors are logged and
 // leave the messages pending (a delivery problem never fails the turn).
-func (m *AgentsModule) DeliverAtBoundary(ctx context.Context, sessionID, turnID string) ([]providers.Message, error) {
+func (m *AgentsModule) DeliverAtBoundary(ctx context.Context, sessionID, turnID string, round int) ([]providers.Message, error) {
+	m.expireDue(ctx, sessionID)
 	pending, err := m.msgs.PendingForTx(ctx, m.s.db.SQL(), sessionID)
 	if err != nil || len(pending) == 0 {
 		if err != nil {
@@ -559,7 +906,8 @@ func (m *AgentsModule) DeliverAtBoundary(ctx context.Context, sessionID, turnID 
 	for i, msg := range pending {
 		content := inboundContent{
 			MessageID: msg.ID, FromSessionID: msg.FromSessionID, FromLabel: msg.FromLabel,
-			Relation: msg.Relation, Text: msg.Body, SentAt: msg.CreatedAt.Format(time.RFC3339Nano),
+			Relation: msg.Relation, Kind: msg.Kind, Text: msg.Body, Summary: msg.Summary, InReplyTo: msg.InReplyTo,
+			SentAt: msg.CreatedAt.Format(time.RFC3339Nano), Round: round,
 		}
 		raw, _ := json.Marshal(content)
 		item, err := conversation.New(sessionID, turnID, conversation.InboundMessage, raw)
@@ -568,7 +916,7 @@ func (m *AgentsModule) DeliverAtBoundary(ctx context.Context, sessionID, turnID 
 		}
 		remaining := len(pending) - i - 1
 		_, err = m.s.events.Commit(ctx, sessionID, func(tx *sqlTx) error {
-			ok, err := m.msgs.MarkDeliveredTx(ctx, tx, msg.ID, turnID, item.ID, time.Now().UTC())
+			ok, err := m.msgs.MarkDeliveredTx(ctx, tx, msg.ID, turnID, item.ID, round, time.Now().UTC())
 			if err != nil {
 				return err
 			}
@@ -578,7 +926,7 @@ func (m *AgentsModule) DeliverAtBoundary(ctx context.Context, sessionID, turnID 
 			return m.s.repos.Items.AppendTx(ctx, tx, item)
 		}, NewEvent(event.MessageCreated, map[string]any{"item_id": item.ID, "turn_id": turnID, "type": string(item.Type)}),
 			NewEvent(event.MessageDelivered, map[string]any{
-				"message_id": msg.ID, "from_session_id": msg.FromSessionID, "turn_id": turnID,
+				"message_id": msg.ID, "from_session_id": msg.FromSessionID, "turn_id": turnID, "round": round,
 				"item_id": item.ID, "queued_messages": remaining,
 			}))
 		if errors.Is(err, errNoop) {
@@ -614,11 +962,13 @@ func (m *AgentsModule) resetHops(sessionID string) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	delete(m.hops, sessionID)
+	delete(m.loopNoticed, sessionID)
 }
 
 func frameMessage(c inboundContent) providers.Message {
 	return providers.Message{Role: providers.RoleUser, Blocks: []providers.ContentBlock{providers.TextBlock{Text: messaging.Frame(messaging.Envelope{
 		MessageID: c.MessageID, FromSessionID: c.FromSessionID, FromLabel: c.FromLabel, Relation: c.Relation, Body: c.Text,
+		Kind: c.Kind, InReplyTo: c.InReplyTo,
 	})}}}
 }
 
@@ -637,7 +987,7 @@ func mapInboundMessage(it conversation.Item) ([]providers.Message, bool) {
 // inbound_message item before it is returned, as the hook contract
 // requires (a history rebuild after compaction keeps them).
 func (m *AgentsModule) atBoundary(ctx context.Context, cs *agent.CallState) ([]providers.Message, error) {
-	return m.DeliverAtBoundary(ctx, cs.SessionID, cs.TurnID)
+	return m.DeliverAtBoundary(ctx, cs.SessionID, cs.TurnID, cs.Iteration)
 }
 
 // onArchived fails the pending messages of an archived session.
@@ -673,6 +1023,7 @@ func (m *AgentsModule) Messages(ctx context.Context, sessionID, direction, state
 	if _, err := m.s.SessionGet(ctx, sessionID); err != nil {
 		return nil, 0, err
 	}
+	m.expireDue(ctx, "")
 	f := sqlite.MessageFilter{State: state, Limit: limit}
 	switch direction {
 	case "", "inbox":
@@ -683,9 +1034,12 @@ func (m *AgentsModule) Messages(ctx context.Context, sessionID, direction, state
 		return nil, 0, fmt.Errorf("%w: direction must be inbox or sent", errInvalid)
 	}
 	switch state {
-	case "", sqlite.MessagePending, sqlite.MessageDelivered, sqlite.MessageFailed:
+	case "queued":
+		f.State = sqlite.MessagePending
+	case "", sqlite.MessagePending, sqlite.MessageDelivered, sqlite.MessageFailed, sqlite.MessageRefused,
+		sqlite.MessageExpired, sqlite.MessageCancelled:
 	default:
-		return nil, 0, fmt.Errorf("%w: state must be pending, delivered or failed", errInvalid)
+		return nil, 0, fmt.Errorf("%w: state must be pending (alias queued), delivered, failed, refused, expired or cancelled", errInvalid)
 	}
 	if f.Limit <= 0 || f.Limit > 500 {
 		f.Limit = 100
@@ -700,4 +1054,12 @@ func (m *AgentsModule) Messages(ctx context.Context, sessionID, direction, state
 	}
 	n, err := m.msgs.PendingCountTx(ctx, m.s.db.SQL(), sessionID)
 	return out, n, err
+}
+
+// AgentMessagesRefused reports whether agents' messages to a session are
+// refused with target_stopped: it is a subagent whose last run a human
+// stopped, until a human sends it input (MSG-04). Clients show a banner.
+func (m *AgentsModule) AgentMessagesRefused(ctx context.Context, sessionID string) bool {
+	run, err := m.runs.GetRunTx(ctx, m.s.db.SQL(), sessionID)
+	return err == nil && run.Status != sqlite.RunRunning && run.StoppedBy == StoppedByClient
 }

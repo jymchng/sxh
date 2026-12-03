@@ -332,6 +332,13 @@ func (m *Module) contextWindowFor(ctx context.Context, provider, model string) (
 	return m.cfg.EffectiveContextWindow(), "default"
 }
 
+// ContextWindow returns the model's context window in tokens, for other
+// areas that size a budget from it (the instruction bundle).
+func (m *Module) ContextWindow(ctx context.Context, provider, model string) int64 {
+	w, _ := m.contextWindowFor(ctx, provider, model)
+	return w
+}
+
 // autoCompact is the BeforeModelCall hook of automatic compaction.
 func (m *Module) autoCompact(ctx context.Context, cs *agent.CallState) error {
 	sess, err := m.svc.SessionGet(ctx, cs.SessionID)

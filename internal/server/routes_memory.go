@@ -92,15 +92,30 @@ func memoryRoutes(s *Server) []RouteSpec {
 				SessionID string `json:"session_id"`
 				Text      string `json:"text"`
 				Scope     string `json:"scope"`
+				Type      string `json:"type"`
+				Check     bool   `json:"check"`
 			}
 			if rerr := sessionIDParam(params, &p); rerr != nil {
 				return nil, rerr
 			}
-			e, line, err := app.MemoryRemember(ctx, p.SessionID, p.Scope, p.Text, ClientIDFrom(ctx))
+			r, err := app.MemoryRememberTyped(ctx, p.SessionID, p.Scope, p.Type, p.Text, ClientIDFrom(ctx), p.Check)
 			if err != nil {
 				return nil, MapError(err)
 			}
-			return &dto.MemoryRemember{Scope: e.Scope, Path: e.Path, Line: line, Entry: dto.FromMemoryEntry(e)}, nil
+			dups := r.NearDuplicates
+			if dups == nil {
+				dups = []string{}
+			}
+			out := &dto.MemoryRemember{Scope: r.Entry.Scope, Path: r.Entry.Path, Line: r.Line, Saved: r.Saved, NearDuplicates: dups}
+			if r.Saved {
+				out.Entry = dto.FromMemoryEntry(r.Entry)
+			} else if out.Scope == "" {
+				out.Scope, out.Path = p.Scope, "MEMORY.md"
+				if out.Scope == "" {
+					out.Scope = "project"
+				}
+			}
+			return out, nil
 		}},
 	}
 }

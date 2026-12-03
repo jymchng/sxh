@@ -60,11 +60,11 @@ func TestMessageRepoLifecycle(t *testing.T) {
 
 	// Delivery is a compare-and-set: only the first caller wins.
 	now := time.Now().UTC()
-	ok, err := msgs.MarkDeliveredTx(ctx, db.SQL(), "msg_1", "trn_x", "itm_x", now)
+	ok, err := msgs.MarkDeliveredTx(ctx, db.SQL(), "msg_1", "trn_x", "itm_x", 1, now)
 	if err != nil || !ok {
 		t.Fatalf("deliver: %v %v", ok, err)
 	}
-	ok, err = msgs.MarkDeliveredTx(ctx, db.SQL(), "msg_1", "trn_y", "itm_y", now)
+	ok, err = msgs.MarkDeliveredTx(ctx, db.SQL(), "msg_1", "trn_y", "itm_y", 1, now)
 	if err != nil || ok {
 		t.Fatalf("second deliver must lose: %v %v", ok, err)
 	}

@@ -47,6 +47,27 @@ func (m *workspaceModule) storeFor(ctx context.Context, workspacePath string) *m
 	return m.mem.Store(key)
 }
 
+// storeForSession is storeFor plus the agent scope of a subagent whose
+// definition asked for its own memory (session config agent_memory).
+func (m *workspaceModule) storeForSession(ctx context.Context, sessionID, workspacePath string) *memory.Store {
+	st := m.storeFor(ctx, workspacePath)
+	if sessionID == "" {
+		return st
+	}
+	sess, err := m.s.SessionGet(ctx, sessionID)
+	if err != nil {
+		return st
+	}
+	agentType, mode, ok := strings.Cut(sess.Config[ConfigAgentMemory], ":")
+	if !ok {
+		return st
+	}
+	m.mu.Lock()
+	key := m.repoKeys[workspacePath]
+	m.mu.Unlock()
+	return m.mem.AgentStore(key, agentType, mode)
+}
+
 func (s *Services) memoryStore(ctx context.Context, sessionID string) (*memory.Store, error) {
 	m, err := s.wsModule()
 	if err != nil {
@@ -59,7 +80,7 @@ func (s *Services) memoryStore(ctx context.Context, sessionID string) (*memory.S
 	if err != nil {
 		return nil, err
 	}
-	return m.storeFor(ctx, sess.WorkspacePath), nil
+	return m.storeForSession(ctx, sess.ID, sess.WorkspacePath), nil
 }
 
 // memErr maps store errors onto protocol errors.
@@ -102,7 +123,7 @@ func (m *workspaceModule) memoryProvider(_ *workspace.Workspace, info builtin.Se
 	if info.SessionID == "" {
 		return []tools.Tool{builtin.NewMemory(nil, nil)}, nil // tools.list
 	}
-	store := m.storeFor(context.Background(), info.WorkspacePath)
+	store := m.storeForSession(context.Background(), info.SessionID, info.WorkspacePath)
 	return []tools.Tool{builtin.NewMemory(store, func(ctx context.Context, changes []memory.Change) {
 		m.s.emitMemory(ctx, info.SessionID, "model", info.TurnID, changes)
 	})}, nil
@@ -113,7 +134,7 @@ func (m *workspaceModule) memorySection(ctx context.Context, info agent.TurnInfo
 	if m.s.cfg.Memory.Disabled || info.WorkspacePath == "" {
 		return "", nil
 	}
-	return m.storeFor(ctx, info.WorkspacePath).Section(), nil
+	return m.storeForSession(ctx, info.SessionID, info.WorkspacePath).Section(), nil
 }
 
 // MemoryListResult is the content of memory.list.
@@ -201,27 +222,53 @@ func (s *Services) MemoryDelete(ctx context.Context, sessionID, scope, path, by 
 
 // MemoryRemember appends a user note to the scope's index file.
 func (s *Services) MemoryRemember(ctx context.Context, sessionID, scope, text, by string) (memory.Entry, string, error) {
+	r, err := s.MemoryRememberTyped(ctx, sessionID, scope, "", text, by, false)
+	return r.Entry, r.Line, err
+}
+
+// RememberResult is the outcome of MemoryRememberTyped.
+type RememberResult struct {
+	Entry memory.Entry
+	Line  string
+	// NearDuplicates are index lines similar to the note, found before it
+	// was saved (MEM-14).
+	NearDuplicates []string
+	// Saved is false for a check (nothing written).
+	Saved bool
+}
+
+// MemoryRememberTyped appends a user note, optionally typed (user,
+// feedback, project, reference), to the scope's index file and reports
+// near-duplicates already in it. check only reports them.
+func (s *Services) MemoryRememberTyped(ctx context.Context, sessionID, scope, typ, text, by string, check bool) (RememberResult, error) {
 	store, err := s.memoryStore(ctx, sessionID)
 	if err != nil {
-		return memory.Entry{}, "", err
+		return RememberResult{}, err
 	}
 	if scope == "" {
 		scope = memory.ScopeProject
 	}
-	line, err := memory.RememberLine(time.Now().UTC().Format("2006-01-02"), text)
+	line, err := memory.RememberTypedLine(time.Now().UTC().Format("2006-01-02"), typ, text)
 	if err != nil {
-		return memory.Entry{}, "", memErr(err)
+		return RememberResult{}, memErr(err)
+	}
+	var dups []string
+	if content, _, err := store.Read(scope, memory.IndexFile); err == nil {
+		dups = memory.NearDuplicates(content, text)
+	}
+	if check {
+		return RememberResult{Line: strings.TrimSuffix(line, "\n"), NearDuplicates: dups}, nil
 	}
 	entry, created, err := store.Append(scope, memory.IndexFile, line)
 	if err != nil {
-		return memory.Entry{}, "", memErr(err)
+		return RememberResult{}, memErr(err)
 	}
 	op := memory.OpUpdated
 	if created {
 		op = memory.OpCreated
 	}
 	s.emitMemory(ctx, sessionID, byOr(by), "", []memory.Change{{Scope: entry.Scope, Path: entry.Path, Op: op}})
-	return entry, strings.TrimSuffix(line, "\n"), nil
+	return RememberResult{Entry: entry, Line: strings.TrimSuffix(line, "\n"), NearDuplicates: dups, Saved: true}, nil
 }
 
 func byOr(by string) string {

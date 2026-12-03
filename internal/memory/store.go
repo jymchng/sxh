@@ -7,6 +7,11 @@
 //     session (and linked git worktree) of one repository;
 //   - user: <data_dir>/memory/user/, shared by every project.
 //
+// A session that runs an agent definition with a `memory:` key has a
+// third scope, agent: <data_dir>/memory/agents/<agent>/user/ (memory:
+// user) or <data_dir>/memory/agents/<agent>/<workspace-hash>/ (memory:
+// project or local), shared by every run of that agent type.
+//
 // The store is the only code that touches those directories. Every path
 // it accepts is relative to a scope root and is validated before use:
 // traversal ("..", absolute paths, backslashes, control characters) is
@@ -25,6 +30,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 	"sync"
@@ -36,7 +42,22 @@ import (
 const (
 	ScopeProject = "project"
 	ScopeUser    = "user"
+	// ScopeAgent exists only in the store of a session whose agent
+	// definition opted into its own memory.
+	ScopeAgent = "agent"
 )
+
+// Agent memory modes (the `memory:` key of an agent definition).
+const (
+	AgentMemoryUser    = "user"    // one directory per agent type, every project
+	AgentMemoryProject = "project" // one directory per agent type and project
+	AgentMemoryLocal   = "local"   // as project: daemon-managed files are never committed
+)
+
+// ValidAgentMemory reports whether mode is a legal `memory:` value.
+func ValidAgentMemory(mode string) bool {
+	return mode == AgentMemoryUser || mode == AgentMemoryProject || mode == AgentMemoryLocal
+}
 
 // IndexFile is the index the model maintains in each scope; its content
 // is injected into the system prompt.
@@ -78,6 +99,8 @@ type Entry struct {
 type Store struct {
 	mu    *sync.Mutex
 	roots map[string]string // scope -> absolute directory
+	// agent is the agent type owning the agent scope ("" = no such scope).
+	agent string
 }
 
 // Manager hands out stores below one data directory.
@@ -109,11 +132,43 @@ func (m *Manager) Store(repoKey string) *Store {
 	}}
 }
 
+// AgentStore returns the store of a session running the agent type
+// agent with the given memory mode: the project's store plus the agent
+// scope. An invalid name or mode yields the plain project store, so a
+// corrupt session setting can never name a directory.
+func (m *Manager) AgentStore(repoKey, agent, mode string) *Store {
+	s := m.Store(repoKey)
+	if !agentNameRe.MatchString(agent) || !ValidAgentMemory(mode) {
+		return s
+	}
+	dir := "user"
+	if mode != AgentMemoryUser {
+		dir = ProjectKey(repoKey)
+	}
+	s.roots[ScopeAgent] = filepath.Join(m.base, "agents", agent, dir)
+	s.agent = agent
+	return s
+}
+
+// agentNameRe is the agent type name syntax (agents.ValidName).
+var agentNameRe = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,63}$`)
+
 // Root returns the directory of a scope ("" for an unknown scope).
 func (s *Store) Root(scope string) string { return s.roots[scope] }
 
-// Scopes lists the scopes in prompt order.
+// Agent returns the agent type owning the agent scope ("" = none).
+func (s *Store) Agent() string { return s.agent }
+
+// Scopes lists the scopes every store has, in prompt order.
 func Scopes() []string { return []string{ScopeUser, ScopeProject} }
+
+// Scopes lists the scopes of this store in prompt order.
+func (s *Store) Scopes() []string {
+	if s.agent != "" {
+		return []string{ScopeUser, ScopeProject, ScopeAgent}
+	}
+	return Scopes()
+}
 
 // CleanPath validates a scope-relative path and returns its canonical
 // slash-separated form. The empty path (the scope root) is rejected
@@ -175,7 +230,7 @@ func CleanPath(p string, allowRoot bool) (string, error) {
 func (s *Store) resolve(scope, rel string, allowRoot bool) (full, clean string, err error) {
 	root, ok := s.roots[scope]
 	if !ok {
-		return "", "", fmt.Errorf("%w: %q (use %s or %s)", ErrUnknown, scope, ScopeProject, ScopeUser)
+		return "", "", fmt.Errorf("%w: %q (use %s)", ErrUnknown, scope, strings.Join(s.Scopes(), ", "))
 	}
 	clean, err = CleanPath(rel, allowRoot)
 	if err != nil {
@@ -535,7 +590,9 @@ func ParseVirtual(p string) (scope, rel string, err error) {
 	}
 	rest := strings.TrimPrefix(trimmed, VirtualRoot+"/")
 	scope, rel, _ = strings.Cut(rest, "/")
-	if scope != ScopeProject && scope != ScopeUser {
+	// The agent scope is syntactically valid everywhere; a store without
+	// one refuses it when the path is resolved.
+	if scope != ScopeProject && scope != ScopeUser && scope != ScopeAgent {
 		return "", "", fmt.Errorf("%w: %q must start with %s/%s/ or %s/%s/", ErrInvalidPath, p, VirtualRoot, ScopeProject, VirtualRoot, ScopeUser)
 	}
 	if rel, err = CleanPath(rel, true); err != nil {
