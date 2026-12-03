@@ -15,7 +15,9 @@ import (
 var wsUpgrader = websocket.Upgrader{
 	ReadBufferSize:  64 * 1024,
 	WriteBufferSize: 64 * 1024,
-	CheckOrigin:     func(*http.Request) bool { return true }, // local daemon; auth is token-based
+	// The HTTP security gate (httpguard.go) has already refused every
+	// Origin that is not in http.allowed_origins before the upgrade.
+	CheckOrigin: func(*http.Request) bool { return true },
 }
 
 // handleWS upgrades and serves one WebSocket JSON-RPC connection. Text
@@ -23,15 +25,12 @@ var wsUpgrader = websocket.Upgrader{
 // dropped after the pong deadline; a durable-overflow writer closes the
 // connection (client reconnect + replay semantics).
 func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
-	role := s.auth.AnonymousRole()
-	if token := BearerToken(r.Header.Get("Authorization")); token != "" {
-		if rr, ok := s.auth.RoleFor(token); ok {
-			role = rr
-		}
-	} else if token := r.URL.Query().Get("token"); token != "" {
-		if rr, ok := s.auth.RoleFor(token); ok {
-			role = rr
-		}
+	// The role was resolved by the HTTP security gate; a request that did
+	// not pass it is never upgraded.
+	role, ok := httpRole(r)
+	if !ok {
+		http.Error(w, "unauthorized", http.StatusUnauthorized)
+		return
 	}
 	clientID := r.URL.Query().Get("client_id")
 	if clientID == "" {

@@ -19,30 +19,45 @@ import (
 // maxRequestBytes bounds every inbound protocol message.
 const maxRequestBytes = 1 << 20
 
-// httpTransport serves POST /rpc, GET /healthz, GET /metrics and the
+// HTTPTransport serves POST /rpc, GET /healthz, GET /metrics and the
 // WebSocket endpoint (see ws.go). HTTP carries single request/response
 // exchanges; live event push uses the WebSocket transport, HTTP clients
 // poll events.replay (documented transport note).
-// HTTPTransport serves the HTTP + WebSocket endpoints.
+//
+// Every request, including the WebSocket upgrade and the auxiliary
+// endpoints, first passes the security gate (httpguard.go): Host check,
+// Origin check and bearer token.
 type HTTPTransport struct {
-	srv  *Server
-	http *http.Server
-	wg   sync.WaitGroup
-	addr string
+	srv   *Server
+	http  *http.Server
+	guard *httpGuard
+	wg    sync.WaitGroup
+	addr  string
 }
 
-// newHTTPTransport builds the HTTP transport.
-func NewHTTPTransport(srv *Server, addr string) *HTTPTransport {
-	t := &HTTPTransport{srv: srv}
+// NewHTTPTransport builds the HTTP transport for a listen address. It
+// fails when the address and the authentication settings do not fit
+// (non-loopback without auth.tokens, or with http.insecure_no_auth) and
+// when the generated token file cannot be written.
+func NewHTTPTransport(srv *Server, addr string) (*HTTPTransport, error) {
+	guard, err := newHTTPGuard(srv.log, srv.auth, srv.cfg, addr)
+	if err != nil {
+		return nil, err
+	}
+	t := &HTTPTransport{srv: srv, guard: guard}
 	mux := http.NewServeMux()
 	mux.HandleFunc("/rpc", t.handleRPC)
 	mux.HandleFunc("/ws", t.srv.handleWS)
 	mux.HandleFunc("/healthz", t.handleHealth)
 	mux.HandleFunc("/metrics", t.handleMetrics)
 	mux.HandleFunc("/", t.handleRoot)
-	t.http = &http.Server{Addr: addr, Handler: mux, ReadHeaderTimeout: 10 * time.Second}
-	return t
+	t.http = &http.Server{Addr: addr, Handler: guard.wrap(mux), ReadHeaderTimeout: 10 * time.Second}
+	return t, nil
 }
+
+// TokenFile is the path of the generated bearer token, or "" when
+// auth.tokens are configured or authentication is disabled.
+func (t *HTTPTransport) TokenFile() string { return t.guard.tokenPath }
 
 // Start begins listening.
 func (t *HTTPTransport) Start() error {
@@ -71,18 +86,6 @@ func (t *HTTPTransport) Stop(ctx context.Context) error {
 	return err
 }
 
-func (t *HTTPTransport) roleOf(r *http.Request) attachment.Role {
-	token := BearerToken(r.Header.Get("Authorization"))
-	if token == "" {
-		return t.srv.auth.AnonymousRole()
-	}
-	role, ok := t.srv.auth.RoleFor(token)
-	if !ok {
-		return t.srv.auth.AnonymousRole()
-	}
-	return role
-}
-
 func (t *HTTPTransport) clientIDOf(r *http.Request) string {
 	if id := strings.TrimSpace(r.Header.Get("X-Sxh-Client")); id != "" {
 		return id
@@ -93,6 +96,18 @@ func (t *HTTPTransport) clientIDOf(r *http.Request) string {
 func (t *HTTPTransport) handleRPC(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "POST required", http.StatusMethodNotAllowed)
+		return
+	}
+	role, ok := httpRole(r)
+	if !ok {
+		t.guard.refuse(w, r, http.StatusUnauthorized, "bearer token required")
+		return
+	}
+	// Browsers can send text/plain, form and multipart bodies across
+	// origins without a preflight; application/json always needs one,
+	// and the server grants it to http.allowed_origins only.
+	if !isJSONContentType(r.Header.Get("Content-Type")) {
+		t.guard.refuse(w, r, http.StatusUnsupportedMediaType, "Content-Type must be application/json")
 		return
 	}
 	body := http.MaxBytesReader(w, r.Body, maxRequestBytes)
@@ -106,7 +121,7 @@ func (t *HTTPTransport) handleRPC(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, jsonrpc.NewErrorResponse(nil, rerr))
 		return
 	}
-	ci := t.srv.newConnInfo(r.Context(), "http", t.clientIDOf(r), t.roleOf(r), 1)
+	ci := t.srv.newConnInfo(r.Context(), "http", t.clientIDOf(r), role, 1)
 	defer func() {
 		ci.closeConn()
 		t.srv.hub.remove(ci)

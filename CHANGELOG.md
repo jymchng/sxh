@@ -1,5 +1,35 @@
 # Changelog
 
+## Unreleased — security: HTTP/WebSocket transport (SEC-1)
+
+### Security
+- The HTTP/WebSocket transport was enabled by default on
+  `127.0.0.1:7600` without authentication: any local user or process,
+  and any web page in a local browser (cross-site `text/plain` POST, DNS
+  rebinding, WebSocket), could call every method as admin and run code
+  as the daemon's user.
+- `http.enabled` now defaults to `false`.
+- When enabled, every request and WebSocket upgrade must pass a Host
+  check (`http.allowed_hosts`), an Origin check
+  (`http.allowed_origins`), a bearer token (`auth.tokens`, or a
+  generated token in `<data_dir>/http.token`, mode 0600) and, on
+  `POST /rpc`, `Content-Type: application/json`. Refusals are 403, 401
+  and 415.
+- `http.insecure_no_auth` is the explicit opt-out (loopback only, WARN
+  at startup). A non-loopback listener refuses to start without
+  `auth.tokens`.
+
+### Changed (breaking for HTTP/WS clients)
+- Set `http.enabled: true` (or `SXH_HTTP_ENABLED=true`) to keep using
+  HTTP/WS, and send `Authorization: Bearer <token>`.
+- Anonymous HTTP/WS connections (observer role with `auth.tokens`, admin
+  without) no longer exist; `/healthz`, `/metrics` and `/` need the
+  token too.
+- `pkg/client`: `DialHTTP`/`DialWS` read the token file for loopback
+  URLs (`Options.TokenFile`, `DefaultTokenFile`); refusals are
+  `*HTTPStatusError`. `server.NewHTTPTransport` returns an error.
+- Capability string `http_auth_token`.
+
 ## Unreleased — Phase 0 (foundations)
 
 ### Fixed
