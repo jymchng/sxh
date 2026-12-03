@@ -1,0 +1,321 @@
+package application
+
+// Hub reads of the agents module: session.tree, session.overview and
+// session.peers. Everything is derived from durable state (sessions,
+// turns, approvals, interactions, messages, usage events) plus the live
+// activity tap; usage is reported only when usage.recorded events exist.
+
+import (
+	"context"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/sxh-io/sxh/internal/agents"
+	"github.com/sxh-io/sxh/internal/domain/permission"
+	"github.com/sxh-io/sxh/internal/domain/session"
+	"github.com/sxh-io/sxh/internal/domain/turn"
+	"github.com/sxh-io/sxh/internal/messaging"
+	"github.com/sxh-io/sxh/internal/storage/sqlite"
+)
+
+// hubData is the cross-session state one hub read is built from.
+type hubData struct {
+	latest       map[string]sqlite.TurnBrief
+	queuedTurns  map[string]int
+	queuedMsgs   map[string]int
+	interactions map[string]int
+	usage        map[string]sqlite.RunUsage
+	lastEvent    map[string]time.Time
+	runs         map[string]*sqlite.SubagentRun
+	approvals    map[string]int
+	approvalTool map[string]string
+}
+
+func (m *AgentsModule) loadHubData(ctx context.Context) (*hubData, error) {
+	r := m.s.db.SQL()
+	d := &hubData{runs: map[string]*sqlite.SubagentRun{}, approvals: map[string]int{}, approvalTool: map[string]string{}}
+	var err error
+	if d.latest, err = m.runs.LatestTurnsTx(ctx, r); err != nil {
+		return nil, err
+	}
+	if d.queuedTurns, err = m.runs.QueuedTurnCountsTx(ctx, r); err != nil {
+		return nil, err
+	}
+	if d.queuedMsgs, err = m.msgs.PendingCountsTx(ctx, r); err != nil {
+		return nil, err
+	}
+	if d.interactions, err = m.runs.PendingInteractionCountsTx(ctx, r); err != nil {
+		return nil, err
+	}
+	if d.usage, err = m.runs.UsageBySessionTx(ctx, r, nil); err != nil {
+		return nil, err
+	}
+	if d.lastEvent, err = m.runs.LastEventTimesTx(ctx, r); err != nil {
+		return nil, err
+	}
+	runs, err := m.runs.AllRunsTx(ctx, r)
+	if err != nil {
+		return nil, err
+	}
+	for _, run := range runs {
+		d.runs[run.ChildSessionID] = run
+	}
+	pending, err := m.s.perms.List(ctx, "", string(permission.Pending))
+	if err != nil {
+		return nil, err
+	}
+	oldest := map[string]time.Time{}
+	for _, p := range pending {
+		d.approvals[p.SessionID]++
+		if t, ok := oldest[p.SessionID]; !ok || p.CreatedAt.Before(t) {
+			oldest[p.SessionID] = p.CreatedAt
+			d.approvalTool[p.SessionID] = p.Tool
+		}
+	}
+	return d, nil
+}
+
+// factsOf gathers the facts of one session.
+func (m *AgentsModule) factsOf(ctx context.Context, s *session.Session, d *hubData) agents.Facts {
+	kind := string(s.Kind)
+	if kind == "" {
+		kind = string(session.KindPrimary)
+	}
+	f := agents.Facts{
+		SessionID: s.ID, Name: s.Name, WorkspacePath: s.WorkspacePath, Kind: kind,
+		ParentSessionID: s.ParentSessionID, ParentTurnID: s.ParentTurnID, ParentCallID: s.ParentCallID,
+		SessionStatus: s.Status.String(), CreatedAt: s.CreatedAt, UpdatedAt: s.UpdatedAt,
+		PendingApprovals: d.approvals[s.ID], ApprovalTool: d.approvalTool[s.ID],
+		PendingInteractions: d.interactions[s.ID], QueuedTurns: d.queuedTurns[s.ID],
+		QueuedMessages: d.queuedMsgs[s.ID], LastEventAt: d.lastEvent[s.ID],
+		Model: s.Config[ConfigModel],
+	}
+	if b, ok := d.latest[s.ID]; ok {
+		f.TurnID, f.TurnStatus, f.TurnError = b.TurnID, b.Status, b.Error
+		st := turn.Status(b.Status)
+		f.ActiveTurn = st.Active() && s.CurrentTurnID == b.TurnID
+	}
+	if u, ok := d.usage[s.ID]; ok {
+		uu := usageOf(u)
+		f.Usage = &uu
+	}
+	if run := d.runs[s.ID]; run != nil {
+		f.Description, f.SubagentType, f.Background, f.RunStatus = run.Description, run.SubagentType, run.Background, run.Status
+		if run.Model != "" {
+			f.Model = run.Model
+		}
+	}
+	if f.ActiveTurn {
+		f.LiveActivity = m.liveActivity(s.ID)
+	}
+	return f
+}
+
+// Tree returns the subagent tree rooted at sessionID.
+func (m *AgentsModule) Tree(ctx context.Context, sessionID string) (*agents.Node, error) {
+	root, err := m.s.SessionGet(ctx, sessionID)
+	if err != nil {
+		return nil, err
+	}
+	desc, err := m.descendants(ctx, root.ID)
+	if err != nil {
+		return nil, err
+	}
+	d, err := m.loadHubData(ctx)
+	if err != nil {
+		return nil, err
+	}
+	nodes := []*agents.Node{agents.NodeOf(m.factsOf(ctx, root, d))}
+	for _, s := range desc {
+		nodes = append(nodes, agents.NodeOf(m.factsOf(ctx, s, d)))
+	}
+	return agents.BuildTree(root.ID, nodes), nil
+}
+
+// OverviewOptions filters session.overview.
+type OverviewOptions struct {
+	WorkspacePath   string
+	IncludeArchived bool
+}
+
+// Overview returns every session with hub data, newest activity first.
+func (m *AgentsModule) Overview(ctx context.Context, o OverviewOptions) ([]agents.OverviewEntry, error) {
+	f := sqlite.SessionFilter{}
+	if o.WorkspacePath != "" {
+		p := o.WorkspacePath
+		if abs, err := filepath.Abs(p); err == nil {
+			p = filepath.Clean(abs)
+		}
+		f.WorkspacePath = p
+	}
+	list, err := m.s.repos.Sessions.ListFilteredTx(ctx, m.s.db.SQL(), f)
+	if err != nil {
+		return nil, err
+	}
+	d, err := m.loadHubData(ctx)
+	if err != nil {
+		return nil, err
+	}
+	facts := make([]agents.Facts, 0, len(list))
+	for _, s := range list {
+		if s.Status == session.Archived && !o.IncludeArchived {
+			continue
+		}
+		facts = append(facts, m.factsOf(ctx, s, d))
+	}
+	return agents.BuildOverview(facts), nil
+}
+
+// Peer is one session the send_message tool of a session can address.
+type Peer struct {
+	SessionID      string    `json:"session_id"`
+	Name           string    `json:"name"`
+	Relation       string    `json:"relation"`
+	Kind           string    `json:"kind"`
+	Status         string    `json:"status"`
+	Description    string    `json:"description,omitempty"`
+	QueuedMessages int       `json:"queued_messages"`
+	LastActivityAt time.Time `json:"last_activity_at"`
+}
+
+// Peers is the result of session.peers.
+type Peers struct {
+	Self     Peer   `json:"self"`
+	Parent   *Peer  `json:"parent,omitempty"`
+	Children []Peer `json:"children"`
+	// Tree lists the other sessions of the tree (siblings, ancestors,
+	// deeper descendants).
+	Tree []Peer `json:"tree"`
+	// Peers lists the allow-listed sessions outside the tree.
+	Peers []Peer `json:"peers"`
+}
+
+// Peers returns the sessions a session's send_message tool can address
+// (backs /peers and @ completion).
+func (m *AgentsModule) Peers(ctx context.Context, sessionID string) (*Peers, error) {
+	self, err := m.s.SessionGet(ctx, sessionID)
+	if err != nil {
+		return nil, err
+	}
+	cands, err := m.addressable(ctx, self)
+	if err != nil {
+		return nil, err
+	}
+	d, err := m.loadHubData(ctx)
+	if err != nil {
+		return nil, err
+	}
+	peerOf := func(s *session.Session, rel string) Peer {
+		f := m.factsOf(ctx, s, d)
+		return Peer{
+			SessionID: s.ID, Name: s.Name, Relation: rel, Kind: f.Kind, Status: f.AgentStatus(),
+			Description: f.Description, QueuedMessages: f.QueuedMessages, LastActivityAt: maxTime(f.LastEventAt, f.UpdatedAt),
+		}
+	}
+	out := &Peers{Self: peerOf(self, "self"), Children: []Peer{}, Tree: []Peer{}, Peers: []Peer{}}
+	for _, c := range cands {
+		s, err := m.s.SessionGet(ctx, c.SessionID)
+		if err != nil {
+			continue
+		}
+		p := peerOf(s, c.Relation)
+		switch c.Relation {
+		case messaging.RelationParent:
+			pp := p
+			out.Parent = &pp
+		case messaging.RelationChild:
+			out.Children = append(out.Children, p)
+		case messaging.RelationPeer:
+			out.Peers = append(out.Peers, p)
+		default:
+			out.Tree = append(out.Tree, p)
+		}
+	}
+	return out, nil
+}
+
+func maxTime(a, b time.Time) time.Time {
+	if a.After(b) {
+		return a
+	}
+	return b
+}
+
+// DefinitionView is one entry of agent.definitions.list (no system
+// prompt).
+type DefinitionView struct {
+	Name           string   `json:"name"`
+	Description    string   `json:"description"`
+	Tools          []string `json:"tools,omitempty"`
+	Model          string   `json:"model,omitempty"`
+	PermissionMode string   `json:"permission_mode,omitempty"`
+	Color          string   `json:"color,omitempty"`
+	Source         string   `json:"source"`
+	Path           string   `json:"path,omitempty"`
+	// DisallowedTools and Warnings: see agents.Definition.
+	DisallowedTools []string `json:"disallowed_tools,omitempty"`
+	Warnings        []string `json:"warnings,omitempty"`
+}
+
+// DefinitionsList is the result of agent.definitions.list.
+type DefinitionsList struct {
+	Definitions      []DefinitionView    `json:"definitions"`
+	Shadowed         []DefinitionView    `json:"shadowed"`
+	Diagnostics      []agents.Diagnostic `json:"diagnostics"`
+	WorkspaceTrusted bool                `json:"workspace_trusted"`
+	ProjectSkipped   bool                `json:"project_skipped"`
+}
+
+// ListDefinitions returns the definitions of a session's workspace.
+func (m *AgentsModule) ListDefinitions(ctx context.Context, sessionID string) (*DefinitionsList, error) {
+	set, err := m.DefinitionsFor(ctx, sessionID)
+	if err != nil {
+		return nil, err
+	}
+	view := func(d agents.Definition) DefinitionView {
+		return DefinitionView{Name: d.Name, Description: strings.TrimSpace(d.Description), Tools: d.Tools, Model: d.Model,
+			PermissionMode: d.PermissionMode, Color: d.Color, Source: d.Source, Path: d.Path,
+			DisallowedTools: d.DisallowedTools, Warnings: d.Warnings}
+	}
+	out := &DefinitionsList{Definitions: []DefinitionView{}, Shadowed: []DefinitionView{}, Diagnostics: []agents.Diagnostic{},
+		WorkspaceTrusted: set.WorkspaceTrusted, ProjectSkipped: set.ProjectSkipped}
+	for _, d := range set.Definitions {
+		out.Definitions = append(out.Definitions, view(d))
+	}
+	for _, d := range set.Shadowed {
+		out.Shadowed = append(out.Shadowed, view(d))
+	}
+	out.Diagnostics = append(out.Diagnostics, set.Diagnostics...)
+	return out, nil
+}
+
+// SessionSnapshot contributes to session.snapshot (it satisfies
+// application.SessionSnapshotter structurally): `children`, the
+// session's subagent subtree as session.tree nodes (absent when it has
+// none), `queued_messages`, its undelivered message count, and for a
+// subagent session `subagent_run`, the state of its run.
+func (m *AgentsModule) SessionSnapshot(ctx context.Context, sessionID string) (map[string]any, error) {
+	r := m.s.db.SQL()
+	out := map[string]any{}
+	n, err := m.msgs.PendingCountTx(ctx, r, sessionID)
+	if err != nil {
+		return nil, err
+	}
+	out["queued_messages"] = n
+	if runs, err := m.runs.RunsByParentTx(ctx, r, sessionID); err == nil && len(runs) > 0 {
+		root, err := m.Tree(ctx, sessionID)
+		if err != nil {
+			return nil, err
+		}
+		out["children"] = root.Children
+	}
+	if run, err := m.runs.GetRunTx(ctx, r, sessionID); err == nil {
+		out["subagent_run"] = map[string]any{
+			"parent_session_id": run.ParentSessionID, "parent_call_id": run.ParentCallID,
+			"description": run.Description, "subagent_type": run.SubagentType, "background": run.Background,
+			"status": run.Status, "run": run.Runs, "stopped_by": run.StoppedBy,
+		}
+	}
+	return out, nil
+}

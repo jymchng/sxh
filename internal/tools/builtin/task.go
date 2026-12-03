@@ -1,0 +1,107 @@
+package builtin
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"strings"
+
+	"github.com/sxh-io/sxh/internal/tools"
+)
+
+// TaskToolName is the name of the subagent delegation tool.
+const TaskToolName = "task"
+
+// TaskRequest is one validated `task` tool call.
+type TaskRequest struct {
+	Description  string
+	Prompt       string
+	SubagentType string
+	Model        string
+	Background   bool
+}
+
+// TaskRunner runs a task call for the calling session (the session, turn
+// and call ids are in tools.CallFrom(ctx)). The agents module of the
+// application implements it: it spawns the child session, and for a
+// foreground call waits for the child's turn to end. A refusal (unknown
+// type, depth or parallelism limit) is an IsError result, not an error.
+type TaskRunner func(ctx context.Context, req TaskRequest) (tools.Result, error)
+
+// NewTaskTool builds the `task` tool. description is the model-facing
+// description (it lists the available agent types).
+func NewTaskTool(description string, run TaskRunner) tools.Tool {
+	return &taskTool{description: description, run: run}
+}
+
+type taskTool struct {
+	description string
+	run         TaskRunner
+}
+
+func (t *taskTool) Definition() tools.Definition {
+	return tools.Definition{
+		Name:        TaskToolName,
+		Description: t.description,
+		InputSchema: schema(`{
+			"description":{"type":"string","description":"short label (3-8 words) shown to the user"},
+			"prompt":{"type":"string","description":"the complete task; the subagent does not see this conversation"},
+			"subagent_type":{"type":"string","description":"agent type to use (default general-purpose)"},
+			"model":{"type":"string","description":"optional model override for the subagent"},
+			"run_in_background":{"type":"boolean","description":"return at once with the child session id; you are notified when it finishes"}
+		},"required":["description","prompt"]`),
+		Effects:     []tools.Effect{tools.EffectAgent},
+		ResourceKey: "subagent_type",
+	}
+}
+
+// WaitsForUser opts out of the executor timeout (tools.UserWaiter): a
+// foreground task lasts as long as the child's turn, which itself waits
+// for humans (approvals, questions) and is bounded by its own limits.
+// The call still ends when the parent turn is cancelled.
+func (t *taskTool) WaitsForUser() bool { return true }
+
+// Summary implements the approval summary.
+func (t *taskTool) Summary(input json.RawMessage) string {
+	var in struct {
+		Description  string `json:"description"`
+		SubagentType string `json:"subagent_type"`
+	}
+	_ = json.Unmarshal(input, &in)
+	typ := in.SubagentType
+	if typ == "" {
+		typ = "general-purpose"
+	}
+	return fmt.Sprintf("delegate to %s: %s", typ, in.Description)
+}
+
+func (t *taskTool) Execute(ctx context.Context, input json.RawMessage) (tools.Result, error) {
+	var in struct {
+		Description     string `json:"description"`
+		Prompt          string `json:"prompt"`
+		SubagentType    string `json:"subagent_type"`
+		Model           string `json:"model"`
+		RunInBackground bool   `json:"run_in_background"`
+	}
+	if err := arg(input, &in); err != nil {
+		return tools.Result{Output: "invalid input: " + err.Error(), IsError: true}, nil
+	}
+	in.Description = strings.Join(strings.Fields(in.Description), " ")
+	if in.Description == "" {
+		return tools.Result{Output: "description is required", IsError: true}, nil
+	}
+	if strings.TrimSpace(in.Prompt) == "" {
+		return tools.Result{Output: "prompt is required", IsError: true}, nil
+	}
+	if len(in.Description) > 200 {
+		in.Description = in.Description[:200]
+	}
+	if t.run == nil {
+		return tools.Result{Output: "subagents are not available in this daemon", IsError: true}, nil
+	}
+	return t.run(ctx, TaskRequest{
+		Description: in.Description, Prompt: in.Prompt,
+		SubagentType: strings.TrimSpace(in.SubagentType), Model: strings.TrimSpace(in.Model),
+		Background: in.RunInBackground,
+	})
+}
