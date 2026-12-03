@@ -113,3 +113,16 @@ func (m *Model) revealHead(head pos) {
 		m.ScrollBy(1)
 	}
 }
+
+// RowText is the plain text of viewport row y (false for overlay rows and
+// rows outside the transcript).
+func (m *Model) RowText(y int) (string, bool) {
+	if y < 0 || y >= len(m.rows) {
+		return "", false
+	}
+	r := m.rows[y]
+	if r.i < 0 || r.i >= len(m.blocks) || r.pill || r.sticky {
+		return "", false
+	}
+	return ansi.Strip(m.slotLine(r.i, r.off)), true
+}

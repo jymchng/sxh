@@ -64,6 +64,9 @@ func handleMouseMsg(m *Model, msg tea.Msg) tea.Cmd {
 		if msg.Button != tea.MouseLeft {
 			return nil
 		}
+		if msg.Mod&tea.ModCtrl != 0 && m.inTranscriptRows(msg.Y) {
+			return m.ctrlClick(msg.X, msg.Y) // TERM-06 (opener.go)
+		}
 		return m.mouseDown(msg.X, msg.Y)
 	case tea.MouseMotionMsg:
 		if msg.Button != tea.MouseLeft || !m.ti.drag.active {

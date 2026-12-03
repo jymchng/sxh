@@ -11,6 +11,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
+	"github.com/sxh-io/sxh/internal/tui/state"
 	"github.com/sxh-io/sxh/internal/tui/term"
 	"github.com/sxh-io/sxh/internal/tui/transcript"
 )
@@ -121,5 +122,51 @@ func TestKeyboardSelectionInTranscriptMode(t *testing.T) {
 	f.key("esc")
 	if f.m.inTranscriptMode() {
 		t.Fatal("a second esc leaves")
+	}
+}
+
+// TERM-06: ctrl+click opens an http(s) URL or a file inside the workspace
+// with the system opener; other text, other schemes and paths outside
+// the workspace are refused; a plain click still toggles.
+func TestCtrlClickOpens(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "calc.py"), []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var opened []string
+	prev := openTarget
+	openTarget = func(s string) error { opened = append(opened, s); return nil }
+	t.Cleanup(func() { openTarget = prev })
+	f := newFixtureWith(t, fixtureOpts{opts: func(o *Options) { o.Workspace = dir }})
+	f.m.o.Term.Mouse, f.m.o.Term.MouseClicks = true, true
+	start := f.clock.Now()
+	st := f.ev("turn.started", map[string]any{"turn_id": "turn-1"})
+	st.Turn = &state.Turn{ID: "turn-1", SessionID: "ses-1", Input: "x", Status: state.TurnRunning, StartedAt: &start, CreatedAt: start}
+	a := f.ev("message.created", map[string]any{"item_id": "a-1", "turn_id": "turn-1", "type": state.ItemAssistant})
+	a.Item = item("a-1", "turn-1", state.ItemAssistant, 1, map[string]any{"text": "See https://example.com/docs, calc.py:12 and /etc/passwd or ftp://x.y/z here."})
+	f.emit(st, a)
+	scr := f.screen()
+	y := rowOf(f, "See https")
+	if y < 0 {
+		t.Fatalf("no row:\n%s", scr)
+	}
+	row := strings.Split(scr, "\n")[y]
+	click := func(word string) {
+		x := strings.Index(row, word)
+		x = ansi.StringWidth(row[:x]) + 1
+		f.send(tea.MouseClickMsg{X: x, Y: y, Button: tea.MouseLeft, Mod: tea.ModCtrl})
+		f.send(tea.MouseReleaseMsg{X: x, Y: y, Button: tea.MouseLeft, Mod: tea.ModCtrl})
+	}
+	click("https://")
+	click("calc.py")
+	click("/etc/passwd")
+	click("ftp://")
+	click("here")
+	want := []string{"https://example.com/docs", filepath.Join(dir, "calc.py")}
+	if strings.Join(opened, "|") != strings.Join(want, "|") {
+		t.Fatalf("opened %q, want %q", opened, want)
+	}
+	if toast := f.m.toasts.Current(f.m.now); !strings.Contains(toast, "Opened") {
+		t.Fatalf("toast %q", toast)
 	}
 }
