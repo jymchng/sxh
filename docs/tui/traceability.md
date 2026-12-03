@@ -11,11 +11,11 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 
 | Priority | done | partial | gap | planned | n.a. | total |
 |---|---|---|---|---|---|---|
-| P0 | 17 | 17 | 0 | 46 | 0 | 80 |
-| P1 | 24 | 43 | 0 | 100 | 0 | 167 |
-| P2 | 7 | 31 | 4 | 51 | 0 | 93 |
-| P3 | 1 | 8 | 6 | 34 | 19 | 68 |
-| all | 49 | 99 | 10 | 231 | 19 | 408 |
+| P0 | 22 | 17 | 0 | 41 | 0 | 80 |
+| P1 | 32 | 43 | 0 | 92 | 0 | 167 |
+| P2 | 13 | 31 | 5 | 44 | 0 | 93 |
+| P3 | 6 | 8 | 8 | 27 | 19 | 68 |
+| all | 73 | 99 | 13 | 204 | 19 | 408 |
 
 ## 1.1 ARCH — cross-cutting rules
 
@@ -37,7 +37,7 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 
 | ID | Pri | Side | Requirement | Status | Implementation | Tests | Notes |
 |---|---|---|---|---|---|---|---|
-| LAUNCH-01 | P0 | both | Launching the TUI with no subcommand opens a conversation straight away in the current directory's workspace … | planned |  |  |  |
+| LAUNCH-01 | P0 | both | Launching the TUI with no subcommand opens a conversation straight away in the current directory's workspace … | done | internal/tui (TUI-2) | TestLaunchPromptSubmittedAfterAttach; E2E TestLaunchWithPrompt | sxh-tui "prompt" submits after the first attach |
 | LAUNCH-02 | P0 | both | `-c/--continue` opens the most recent session of the cwd workspace. `-r/--resume [value]` with no value opens… | planned |  |  |  |
 | LAUNCH-03 | P1 | both | `-n/--name <name>` sets the session title at creation. The title appears in the prompt rule (COMP-34), the pi… | planned |  |  |  |
 | LAUNCH-04 | P1 | both | `--fork-session` combined with `-c`/`-r` opens a fork (new session id, copied history) instead of reusing the… | planned |  |  |  |
@@ -103,41 +103,41 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 
 | ID | Pri | Side | Requirement | Status | Implementation | Tests | Notes |
 |---|---|---|---|---|---|---|---|
-| COMP-01 | P0 | TUI | Enter submits. `\` then Enter, Ctrl+J and Alt+Enter insert a newline. Shift+Enter inserts a newline where the… | planned |  |  |  |
-| COMP-02 | P0 | TUI | Emacs editing: Left/Right, Home/End, Ctrl+A/Ctrl+E, word moves (Alt+B/Alt+F, Ctrl+Left/Right), Backspace/Dele… | planned |  |  |  |
-| COMP-03 | P3 | TUI | Kill ring: Alt+Y straight after Ctrl+Y cycles earlier kills. Ctrl+U shows the toast `ctrl+y to paste deleted … | planned |  |  |  |
+| COMP-01 | P0 | TUI | Enter submits. `\` then Enter, Ctrl+J and Alt+Enter insert a newline. Shift+Enter inserts a newline where the… | done | internal/tui (TUI-2) | TestKillsAndYank, TestConsecutiveKillsJoinAndYankPop | editing keys, word motion, kill/yank |
+| COMP-02 | P0 | TUI | Emacs editing: Left/Right, Home/End, Ctrl+A/Ctrl+E, word moves (Alt+B/Alt+F, Ctrl+Left/Right), Backspace/Dele… | done | internal/tui (TUI-2) | TestRedo, TestUndoWordGrouping | undo/redo with word grouping (Ctrl+_ / Ctrl+/) |
+| COMP-03 | P3 | TUI | Kill ring: Alt+Y straight after Ctrl+Y cycles earlier kills. Ctrl+U shows the toast `ctrl+y to paste deleted … | done | internal/tui (TUI-2) | TestKillRingRotate, TestCtrlUToast | kill ring, Alt+Y rotate, Ctrl+U toast |
 | COMP-04 | P0 | TUI | Layout: the `❯ ` prompt sits between two full-width rules; an empty idle composer is 3 rows including the rul… | planned |  |  |  |
-| COMP-05 | P0 | TUI | History: Up/Down (and Ctrl+P/Ctrl+N) first move within a multi-line draft, then walk earlier prompts of this … | planned |  |  |  |
-| COMP-06 | P1 | TUI | Reverse search (Ctrl+R): the footer shows `search prompts: <query>` and the composer shows the current match.… | planned |  |  |  |
-| COMP-07 | P2 | TUI | Stash (Ctrl+S): stores the draft with its cursor, pastes and input mode, and shows the right-aligned toast `d… | planned |  |  |  |
-| COMP-08 | P1 | TUI | Clearing and recovery. Ctrl+C on text clears the draft. Esc on text shows `esc again to clear` (0.8 s window)… | planned |  |  |  |
-| COMP-09 | P1 | both | Paste collapse: a bracketed paste over the threshold (CC documents more than 800 characters or more than 3 li… | planned |  |  |  |
-| COMP-10 | P2 | both | Image paste (Ctrl+V; Alt+V on Windows) inserts an `[Image #N]` chip, with attachment keys: Right/Left move be… | planned |  |  |  |
-| COMP-11 | P2 | TUI | Zero-width, bidi-override and tag characters are stripped from pasted text, with a one-line notice. | planned |  |  |  |
+| COMP-05 | P0 | TUI | History: Up/Down (and Ctrl+P/Ctrl+N) first move within a multi-line draft, then walk earlier prompts of this … | done | internal/tui (TUI-2) | TestHistoryBrowseNeverLosesDraft (property, 200 seeds), TestHistoryPersistAndBrowse, TestHistoryEditKeepsBrowsing, TestHistoryIncludesSessionPrompts | prompt history persisted, includes session prompts, never loses the draft |
+| COMP-06 | P1 | TUI | Reverse search (Ctrl+R): the footer shows `search prompts: <query>` and the composer shows the current match.… | done | internal/tui (TUI-2) | TestSearchScopesHighlightAndCancel, TestSearchOtherKeyAccepts | Ctrl+R reverse search with scopes and highlight |
+| COMP-07 | P2 | TUI | Stash (Ctrl+S): stores the draft with its cursor, pastes and input mode, and shows the right-aligned toast `d… | done | internal/tui (TUI-2) | TestStashToggleSwapAndPersist | stash toggle, swap, persisted |
+| COMP-08 | P1 | TUI | Clearing and recovery. Ctrl+C on text clears the draft. Esc on text shows `esc again to clear` (0.8 s window)… | done | internal/tui (TUI-2) | TestClearThenUpRestores, TestCtrlCClearsAndUpRecovers | clear and recover with Up |
+| COMP-09 | P1 | both | Paste collapse: a bracketed paste over the threshold (CC documents more than 800 characters or more than 3 li… | done | internal/tui (TUI-2) | TestAltVExpandsPlaceholder | large paste collapses to a placeholder; Alt+V expands |
+| COMP-10 | P2 | both | Image paste (Ctrl+V; Alt+V on Windows) inserts an `[Image #N]` chip, with attachment keys: Right/Left move be… | gap | internal/tui (TUI-2) | TestUnqueueAndImagePasteGate | Image paste: no daemon image input on turn.submit; the TUI gates it on image_input and explains. Remaining: image content parts in turn.submit and providers. |
+| COMP-11 | P2 | TUI | Zero-width, bidi-override and tag characters are stripped from pasted text, with a one-line notice. | done | internal/tui (TUI-2) | TestPasteStripsInvisible, TestPasteSanitize | paste strips invisible characters and sanitises |
 | COMP-12 | P0 | TUI | `/` completion: a two-column popup under the composer, with the command name in a fixed-width column and its … | planned |  |  |  |
 | COMP-13 | P0 | both | Unavailable commands appear in the `/` list dimmed, each with the missing capability as its reason (ARCH-05). | planned |  |  |  |
-| COMP-14 | P1 | TUI | Unknown command while typing: `No commands match "/x"` under the composer, and a "did you mean" suggestion wh… | planned |  |  |  |
-| COMP-15 | P3 | TUI | `/` completion in the middle of a prompt, with ghost text. | planned |  |  |  |
-| COMP-16 | P3 | TUI | After Tab on a command that takes arguments, a dim argument hint follows the cursor (e.g. `[who]`). | planned |  |  |  |
-| COMP-17 | P0 | both | `@` file mention: a fuzzy list of files and directories (marker `+`) from a daemon workspace listing, matchin… | partial | workspace.files (internal/workspace/files.go, routes_workspace.go); docs/protocol/workspace.md | internal/workspace: TestListFilesGitHonoursGitignore, TestListFilesRankingAndPaging, TestListFilesConfinedToRoots, TestListFilesNonGitWalkCapsAndSkips, TestFuzzyScore; internal/server: TestWorkspaceFilesGitRankingPagingConfinement, TestWorkspaceFilesNonGitWalk | Daemon side done: fuzzy match anywhere in the path, paging, gitignore via git ls-files, confined to the session roots, include_dirs. TUI side pending (TUI team). The structured file reference on turn… |
-| COMP-18 | P2 | both | Other `@` targets: agent definitions (marker `*` with description; the mention runs or delegates to that agen… | partial | internal/extensions/module/ops.go (mcp.resources, mcp.read_resource); pkg/client ParseMCPMention | internal/extensions/module/TestMCPPromptsAndResources | Daemon: MCP resources with @server:uri mentions, listing and reading. Agent definitions and session handles belong to other areas. TUI side pending (TUI-2/TUI-4). |
-| COMP-19 | P1 | both | `!` shell mode: `!` on an empty composer changes the prompt glyph to `!` and the rule colour, and the footer … | partial | session.shell (internal/application/workspace.go, routes_workspace.go); user_shell history mapper | internal/server: TestSessionShellItemHistoryAndAuthorization, TestSessionShellWhileTurnActiveIsDeferredToTurnEnd, TestSessionShellDeferredItemSurvivesRestart | Daemon side done: no approval, runs in the workspace with the parent environment, streams process.output, persists a user_shell item that the next model call sees as <bash-input>/<bash-stdout>/<bash-… |
+| COMP-14 | P1 | TUI | Unknown command while typing: `No commands match "/x"` under the composer, and a "did you mean" suggestion wh… | done | internal/tui (TUI-2) | TestDidYouMean | did-you-mean for unknown slash commands |
+| COMP-15 | P3 | TUI | `/` completion in the middle of a prompt, with ghost text. | done | internal/tui (TUI-2) | TestSuggestSeesMenuSources, TestSlashMidPromptGhostAndArgHint | slash suggestions mid-prompt with ghost text |
+| COMP-16 | P3 | TUI | After Tab on a command that takes arguments, a dim argument hint follows the cursor (e.g. `[who]`). | done | internal/tui (TUI-2) | TestSlashMidPromptGhostAndArgHint | argument hints |
+| COMP-17 | P0 | both | `@` file mention: a fuzzy list of files and directories (marker `+`) from a daemon workspace listing, matchin… | partial | workspace.files (internal/workspace/files.go, routes_workspace.go); docs/protocol/workspace.md \| internal/tui (TUI-2) | TestMentionsRowsAndAccept, TestMentionsWorkspaceFilesPaging, TestMentionsGatedNote, TestLiveMentionFiles; internal/workspace: TestListFilesGitHonoursGitignore, TestListFilesRankingAndPaging, TestListFilesConfinedToRoots, TestListFilesNonGitWalkCapsAndSkips, TestFuzzyScore; internal/server: TestWorkspaceFilesGitRankingPagingConfinement, TestWorkspaceFilesNonGitWalk | @ file mentions from workspace.files with paging; sent as plain text (no structured file reference in turn.submit) \| daemon: Daemon side done: fuzzy match anywhere in the path, paging, gitignore via … |
+| COMP-18 | P2 | both | Other `@` targets: agent definitions (marker `*` with description; the mention runs or delegates to that agen… | partial | internal/extensions/module/ops.go (mcp.resources, mcp.read_resource); pkg/client ParseMCPMention \| internal/tui (TUI-2) | TestMentionsAgentsAndMCP; internal/extensions/module/TestMCPPromptsAndResources | @ MCP resources done; @ agents gated on agent_definitions until BE-E2 lands \| daemon: Daemon: MCP resources with @server:uri mentions, listing and reading. Agent definitions and session handles belon… |
+| COMP-19 | P1 | both | `!` shell mode: `!` on an empty composer changes the prompt glyph to `!` and the rule colour, and the footer … | partial | session.shell (internal/application/workspace.go, routes_workspace.go); user_shell history mapper \| internal/tui (TUI-2) | TestShellMode, TestShellRunLiveRowsAndItem, TestShellUnavailableAndFailure, TestLiveShellCommand; internal/server: TestSessionShellItemHistoryAndAuthorization, TestSessionShellWhileTurnActiveIsDeferredToTurnEnd, TestSessionShellDeferredItemSurvivesRestart | ! shell via session.shell with live rows and a durable item; no model turn after the command; Tab completes from history only \| daemon: Daemon side done: no approval, runs in the workspace with the p… |
 | COMP-20 | P3 | — | `#` memory quick-add. | n.a. |  |  | removed upstream (CC sends `# …` as an ordinary prompt); sxh offers `/remember` (MEM-14) |
-| COMP-21 | P3 | TUI | `:name:` emoji shortcodes, with a popup after two characters. | planned |  |  |  |
-| COMP-22 | P1 | TUI | `?` on an empty composer toggles a shortcut panel generated from the key registry. CC content: `! for shell m… | planned |  |  |  |
-| COMP-23 | P1 | TUI | Ctrl+G (and the chord Ctrl+X Ctrl+E) opens the draft in `$VISUAL`/`$EDITOR` with the terminal restored. The s… | planned |  |  |  |
-| COMP-24 | P3 | both | Prompt suggestions: a greyed example at session start and next-prompt ghost text after a response; Tab/Right … | planned |  |  |  |
-| COMP-25 | P3 | TUI | Spell check: misspellings underlined using a system checker; off by default. | planned |  |  |  |
+| COMP-21 | P3 | TUI | `:name:` emoji shortcodes, with a popup after two characters. | done | internal/tui (TUI-2) | TestEmojiShortcodes | emoji shortcodes |
+| COMP-22 | P1 | TUI | `?` on an empty composer toggles a shortcut panel generated from the key registry. CC content: `! for shell m… | done | internal/tui (TUI-2) | shortcuts goldens; keymap hint tests | ? shortcuts panel generated from the keymap registry |
+| COMP-23 | P1 | TUI | Ctrl+G (and the chord Ctrl+X Ctrl+E) opens the draft in `$VISUAL`/`$EDITOR` with the terminal restored. The s… | done | internal/tui (TUI-2) | TestExternalEditorDraft | Ctrl+G / Ctrl+X Ctrl+E external editor for the draft |
+| COMP-24 | P3 | both | Prompt suggestions: a greyed example at session start and next-prompt ghost text after a response; Tab/Right … | gap | internal/tui (TUI-2) |  | Prompt suggestions (P3): not implemented; needs a model call. |
+| COMP-25 | P3 | TUI | Spell check: misspellings underlined using a system checker; off by default. | gap | internal/tui (TUI-2) |  | Spell check (P3): not implemented; needs a system spell checker. |
 | COMP-26 | P3 | — | Voice dictation (`/voice`, Space push-to-talk). | n.a. |  |  | claude.ai account feature |
-| COMP-27 | P2 | TUI | Vim mode (config `editor_mode = vim`): INSERT, NORMAL and VISUAL modes with motions, operators and text objec… | planned |  |  |  |
-| COMP-28 | P0 | both | Queue while busy: Enter during a running turn queues the message. Queued messages show under the running acti… | planned |  |  |  |
-| COMP-29 | P1 | both | Take back queued input: Up on an empty composer moves all queued messages into the composer as one multi-line… | partial | steering leftovers become one QUEUED turn (metadata steered_from, input_ids); turn.queue.remove returns its input | internal/history (L3, daemontest over the Unix socket): TestL3SteerDrainedAfterToolResults (late steer queued), TestL3SessionSnapshotWhileBusy (queued_turns, pending_steers) | Daemon side done. TUI side pending (TUI team). |
-| COMP-30 | P1 | both | Send now (Ctrl+X Ctrl+S, Ctrl+Enter) delivers the queued messages to the running turn at its next tool-round … | partial | turn.steer; core AtToolRoundBoundary hook (internal/application/steer.go); pending_inputs (migration 0007); turn.steer_accepted, turn.steered | internal/history (L3, daemontest over the Unix socket): TestL3SteerDrainedAfterToolResults, TestL3SessionSnapshotWhileBusy; internal/runtime/agent: TestAtToolRoundBoundaryOrderAndPlacement | Daemon side done: input is injected after the round's tool results, before the next model call; a turn that already ended turns it into a queued turn; restart recovery converts leftovers. TUI side pe… |
-| COMP-31 | P2 | both | Queue-only submit (Ctrl+X Enter) queues without ever interrupting. Mid-turn injection: messages queued while … | partial | turn.submit {queue:true} (core) plus turn.steer delivery at tool-round boundaries | internal/history (L3, daemontest over the Unix socket): TestL3SteerDrainedAfterToolResults; internal/runtime/agent: TestAtToolRoundBoundaryOrderAndPlacement | Daemon side done. TUI side pending (TUI team). |
+| COMP-27 | P2 | TUI | Vim mode (config `editor_mode = vim`): INSERT, NORMAL and VISUAL modes with motions, operators and text objec… | done | internal/tui (TUI-2) | TestVimRequiredCommands, TestVimOperatorsAndObjects, TestVimNormalNeverTypesAndPassesKeys, TestVimVisualHighlightAndLabel, TestVimCommandPersistsAndLabels, TestTUIConfigEditorMode | vim mode: operators, text objects, visual, :commands, /vim, persisted |
+| COMP-28 | P0 | both | Queue while busy: Enter during a running turn queues the message. Queued messages show under the running acti… | done | internal/tui (TUI-2) | TestQueueDrainsOnFirstConnect, TestTakeBackDaemonQueuedTurns | queued prompts drain after the active turn and on first connect |
+| COMP-29 | P1 | both | Take back queued input: Up on an empty composer moves all queued messages into the composer as one multi-line… | done | steering leftovers become one QUEUED turn (metadata steered_from, input_ids); turn.queue.remove returns its input \| internal/tui (TUI-2) | TestTakeBackDaemonQueuedTurns, TestTakeBackLocalQueue, TestLiveQueueTakeBack; internal/history (L3, daemontest over the Unix socket): TestL3SteerDrainedAfterToolResults (late steer queued), TestL3SessionSnapshotWhileBusy (queued_turns, pending_steers) | Up takes back all queued prompts; /unqueue \| daemon: Daemon side done. TUI side pending (TUI team). |
+| COMP-30 | P1 | both | Send now (Ctrl+X Ctrl+S, Ctrl+Enter) delivers the queued messages to the running turn at its next tool-round … | partial | turn.steer; core AtToolRoundBoundary hook (internal/application/steer.go); pending_inputs (migration 0007); turn.steer_accepted, turn.steered \| internal/tui (TUI-2) | TestSendNowGatedAndSteer, TestLiveSendNowSteers; internal/history (L3, daemontest over the Unix socket): TestL3SteerDrainedAfterToolResults, TestL3SessionSnapshotWhileBusy; internal/runtime/agent: TestAtToolRoundBoundaryOrderAndPlacement | send now steers the running turn via turn.steer (Sent row, then a user message at turn.steered; queued fallback toast); Ctrl+Enter and moving work to the background not done \| daemon: Daemon side don… |
+| COMP-31 | P2 | both | Queue-only submit (Ctrl+X Enter) queues without ever interrupting. Mid-turn injection: messages queued while … | partial | turn.submit {queue:true} (core) plus turn.steer delivery at tool-round boundaries \| internal/tui (TUI-2) | internal/history (L3, daemontest over the Unix socket): TestL3SteerDrainedAfterToolResults; internal/runtime/agent: TestAtToolRoundBoundaryOrderAndPlacement | Ctrl+X Enter bound; no test yet \| daemon: Daemon side done. TUI side pending (TUI team). |
 | COMP-32 | P0 | both | Esc during a running turn cancels it through the daemon. A running tool row becomes `⎿ Interrupted · What sho… | planned |  |  |  |
 | COMP-33 | P0 | TUI | Ctrl+C on an empty composer shows `Press Ctrl-C again to exit` (0.8 s window) and a second press exits (detac… | planned |  |  |  |
-| COMP-34 | P3 | both | The session title is shown right-aligned in the composer's top rule. `/color <name\\|default>` tints the rule,… | planned |  |  |  |
-| COMP-35 | P1 | TUI | Footer hints follow the state: idle and empty, `<mode> · ? for shortcuts`; running, `esc to interrupt` is add… | planned |  |  |  |
+| COMP-34 | P3 | both | The session title is shown right-aligned in the composer's top rule. `/color <name\\|default>` tints the rule,… | done | internal/tui (TUI-2) | TestColorCommand, TestLiveSessionColor | /color sets the session colour via session.update |
+| COMP-35 | P1 | TUI | Footer hints follow the state: idle and empty, `<mode> · ? for shortcuts`; running, `esc to interrupt` is add… | partial | internal/tui (TUI-2) | TestFooterWhileBusy, TestFlowSubmitStreamToolApprove | footer hints for busy, shell and search states; right-edge move while typing not checked |
 
 ## 1.6 CMD — slash commands and the command mechanism
 
@@ -211,11 +211,11 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | KEY-07 | P2 | both | Ctrl+X Ctrl+K pressed twice within 3 s stops every running background child agent of the session. The first p… | planned |  |  |  |
 | KEY-08 | P1 | TUI | Footer navigation: Down from an empty composer focuses the footer pill (`N background tasks · enter to view t… | planned |  |  |  |
 | KEY-09 | P1 | TUI | Every binding belongs to a named context (Global, Chat/composer, Autocomplete, Confirmation, Tabs, Help, Tran… | planned |  |  |  |
-| KEY-10 | P2 | TUI | Two-stroke chords on a prefix (default Ctrl+X) carry Ctrl+X Ctrl+S, Ctrl+X Ctrl+K, Ctrl+X Ctrl+E, Ctrl+X Ente… | planned |  |  |  |
-| KEY-11 | P2 | TUI | `command:<name>` bindings bind any slash command to a key (e.g. `alt+h` → `command:status`, chord `ctrl+x ctr… | planned |  |  |  |
-| KEY-12 | P2 | TUI | Reserved keys (Ctrl+C, Ctrl+D, Ctrl+M, Ctrl+[, Ctrl+I, Ctrl+H, Caps Lock) and non-remappable text-editing and… | planned |  |  |  |
+| KEY-10 | P2 | TUI | Two-stroke chords on a prefix (default Ctrl+X) carry Ctrl+X Ctrl+S, Ctrl+X Ctrl+K, Ctrl+X Ctrl+E, Ctrl+X Ente… | done | internal/tui (TUI-2) | keymap tests | chords |
+| KEY-11 | P2 | TUI | `command:<name>` bindings bind any slash command to a key (e.g. `alt+h` → `command:status`, chord `ctrl+x ctr… | done | internal/tui (TUI-2) | TestKeybindingsWarningReloadAndCommand | command: bindings in keybindings.json |
+| KEY-12 | P2 | TUI | Reserved keys (Ctrl+C, Ctrl+D, Ctrl+M, Ctrl+[, Ctrl+I, Ctrl+H, Caps Lock) and non-remappable text-editing and… | done | internal/tui (TUI-2) | TestKeybindingsWarningReloadAndCommand | keybinding diagnostics and hot reload |
 | KEY-13 | P1 | TUI | Dialog keys: Tab/Right and Shift+Tab/Left switch tabs; Up/Down, `j`/`k`, Ctrl+N/Ctrl+P, PgUp/PgDn and Home/En… | planned |  |  |  |
-| KEY-14 | P1 | TUI | One help source: `/help`, F1, the `?` panel and the palette are generated from one key/command registry, incl… | planned |  |  |  |
+| KEY-14 | P1 | TUI | One help source: `/help`, F1, the `?` panel and the palette are generated from one key/command registry, incl… | done | internal/tui (TUI-2) | shortcuts goldens; keymap hint tests | ? panel lists the live bindings |
 
 ## 1.8 REND — conversation, tools, diffs, streaming, animation
 

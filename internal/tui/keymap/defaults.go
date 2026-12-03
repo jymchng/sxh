@@ -9,6 +9,7 @@ var defaultContexts = []struct{ ctx, parent Context }{
 	{Composer, Global},
 	{Autocomplete, Composer},
 	{HistorySearch, Composer},
+	{VimInsert, Composer},
 	{VimNormal, Composer},
 	{VimVisual, Composer},
 	{Transcript, Global},
@@ -56,7 +57,7 @@ var defaultBindings = []defaultBinding{
 		help: "to suspend", order: 120},
 	{ctx: Global, action: AppShortcuts, keys: []string{"?"}, desc: "Toggle the shortcuts panel (empty composer)"},
 	{ctx: Global, action: AgentsStopAll, keys: []string{"ctrl+x ctrl+k"}, desc: "Stop the turn and all workers (press twice)"},
-	{ctx: Global, action: ComposerSendNow, keys: []string{"ctrl+x ctrl+s"}, desc: "Interrupt and send the queued message now"},
+	{ctx: Global, action: ComposerSendNow, keys: []string{"ctrl+x ctrl+s", "alt+s"}, desc: "Send the queued messages (or the draft) to the running turn now"},
 	{ctx: Global, action: ScrollTop, keys: []string{"ctrl+home"}, desc: "Scroll to the top"},
 	{ctx: Global, action: ScrollBottom, keys: []string{"ctrl+end"}, desc: "Scroll to the bottom and follow",
 		help: "to jump to bottom", order: 50},
@@ -73,8 +74,10 @@ var defaultBindings = []defaultBinding{
 	// reports ctrl+shift+- (normalised to ctrl+_) and ctrl+/ separately.
 	{ctx: Composer, action: ComposerUndo, keys: []string{"ctrl+_", "ctrl+/"}, desc: "Undo",
 		help: "to undo", order: 110},
-	{ctx: Composer, action: ComposerExternalEditor, keys: []string{"ctrl+g"}, desc: "Edit the draft in $VISUAL/$EDITOR",
+	{ctx: Composer, action: ComposerRedo, keys: []string{"alt+/"}, desc: "Redo"},
+	{ctx: Composer, action: ComposerExternalEditor, keys: []string{"ctrl+g", "ctrl+x ctrl+e"}, desc: "Edit the draft in $VISUAL/$EDITOR",
 		help: "to edit in $EDITOR", feature: FeatureExternalEditor, order: 140},
+	{ctx: Composer, action: ComposerExpandPaste, keys: []string{"alt+v"}, desc: "Expand a collapsed paste in place"},
 	{ctx: Composer, action: ComposerStash, keys: []string{"ctrl+s"}, desc: "Stash or restore the draft",
 		help: "to stash prompt", feature: FeatureStash, order: 100},
 	{ctx: Composer, action: ComposerPasteImage, keys: []string{"ctrl+v"}, desc: "Paste an image",
@@ -88,6 +91,20 @@ var defaultBindings = []defaultBinding{
 	{ctx: Autocomplete, action: AutocompleteAccept, keys: []string{"tab"}, desc: "Accept the suggestion"},
 	{ctx: Autocomplete, action: AutocompletePrev, keys: []string{"up", "ctrl+p"}, desc: "Previous suggestion"},
 	{ctx: Autocomplete, action: AutocompleteNext, keys: []string{"down", "ctrl+n"}, desc: "Next suggestion"},
+	{ctx: Autocomplete, action: AutocompleteDismiss, keys: []string{"esc"}, desc: "Close the suggestions and keep the text"},
+
+	// Ctrl+R reverse search (§5.4).
+	{ctx: HistorySearch, action: HistorySearchNext, keys: []string{"ctrl+r"}, desc: "Next older match"},
+	{ctx: HistorySearch, action: HistorySearchPrev, desc: "Next newer match"},
+	{ctx: HistorySearch, action: HistorySearchScope, keys: []string{"ctrl+s"}, desc: "Cycle the scope: this workspace, this session, all sessions"},
+	{ctx: HistorySearch, action: HistorySearchAccept, keys: []string{"enter", "tab"}, desc: "Put the match in the composer"},
+	{ctx: HistorySearch, action: HistorySearchCancel, keys: []string{"esc"}, desc: "Cancel and restore the draft"},
+
+	// Vim mode (§5.8): Esc leaves INSERT and VISUAL; NORMAL Esc is the Esc
+	// stack. Motions and operators are fixed keys.
+	{ctx: VimInsert, action: VimNormalMode, keys: []string{"esc"}, desc: "Leave INSERT mode (vim)"},
+	{ctx: VimVisual, action: VimNormalMode, keys: []string{"esc"}, desc: "Leave VISUAL mode (vim)"},
+	{ctx: VimNormal, action: ComposerRedo, keys: []string{"ctrl+r"}, desc: "Redo (vim)"},
 
 	// §5.8 Transcript mode.
 	{ctx: Transcript, action: TranscriptExit, keys: []string{"q", "ctrl+o", "esc"}, desc: "Leave transcript mode"},

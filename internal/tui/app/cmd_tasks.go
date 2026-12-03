@@ -147,14 +147,7 @@ type bgState struct {
 	ctrlBAt   time.Time
 }
 
-func bgUI(m *Model) *bgState {
-	if s, ok := m.Ext("tui5.bg").(*bgState); ok {
-		return s
-	}
-	s := &bgState{}
-	m.SetExt("tui5.bg", s)
-	return s
-}
+func bgUI(m *Model) *bgState { return feature[bgState](m, "tui5.bg") }
 
 // seedBackground reads the background lists and the subagent tree of the
 // attached session (events before the attach cursor are not replayed).

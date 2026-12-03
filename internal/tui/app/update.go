@@ -82,10 +82,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if m.quiting {
 		return m, cmd
 	}
-	for _, h := range updateHooks {
-		cmd = tea.Batch(cmd, h(m, msg))
-	}
-	return m, tea.Batch(cmd, m.arm())
+	return m, tea.Batch(cmd, m.runUpdateHooks(msg), m.arm())
 }
 
 // UpdateHook runs after every Update (extension seam: features that react
@@ -167,9 +164,16 @@ func (m *Model) applyConn(msg daemonlink.ConnMsg) tea.Cmd {
 	}
 	ch := m.s.SetConn(c)
 	cmd := m.syncDialogs(ch)
-	if msg.State == state.ConnConnected && prev.State == state.ConnReconnecting {
-		m.toasts.Show("reconnected to sxhd", m.now, 3*time.Second)
-		return tea.Batch(cmd, m.drainQueue(), m.runAttachHooks())
+	if msg.State == state.ConnConnected && prev.State != state.ConnConnected {
+		// Any transition to connected sends what waited: prompts typed
+		// before the first connection (and the launch prompt) too. A
+		// reconnect also re-reads feature state (attach hooks).
+		var reattach tea.Cmd
+		if prev.State == state.ConnReconnecting {
+			m.toasts.Show("reconnected to sxhd", m.now, 3*time.Second)
+			reattach = m.runAttachHooks()
+		}
+		return tea.Batch(cmd, m.drainQueue(), reattach)
 	}
 	return cmd
 }
@@ -316,44 +320,6 @@ func (m *Model) decide(d dialogs.DecideIntent) tea.Cmd {
 		return a, err
 	})
 }
-
-// DeadlineHook reports when a feature next needs a frame (zero: never);
-// FrameHook runs on every accepted frame and may return a command (for
-// example a poll that is due). Both use the one app clock (design §4.1).
-// Register from init().
-type (
-	DeadlineHook func(m *Model) time.Time
-	FrameHook    func(m *Model) tea.Cmd
-)
-
-var (
-	deadlineHooks []DeadlineHook
-	frameHooks    []FrameHook
-)
-
-// RegisterDeadlineHook adds a DeadlineHook.
-func RegisterDeadlineHook(fn DeadlineHook) { deadlineHooks = append(deadlineHooks, fn) }
-
-// RegisterFrameHook adds a FrameHook.
-func RegisterFrameHook(fn FrameHook) { frameHooks = append(frameHooks, fn) }
-
-func (m *Model) runFrameHooks() tea.Cmd {
-	var cmds []tea.Cmd
-	for _, fn := range frameHooks {
-		cmds = append(cmds, fn(m))
-	}
-	return tea.Batch(cmds...)
-}
-
-// ChangeHook runs after a batch of events was applied to the mirror (for
-// features that react to state, such as opening a child's approval).
-// Register from init().
-type ChangeHook func(m *Model, ch state.Change) tea.Cmd
-
-var changeHooks []ChangeHook
-
-// RegisterChangeHook adds a ChangeHook.
-func RegisterChangeHook(fn ChangeHook) { changeHooks = append(changeHooks, fn) }
 
 // Now is the model's current time (the app clock at the last Update).
 func (m *Model) Now() time.Time { return m.now }

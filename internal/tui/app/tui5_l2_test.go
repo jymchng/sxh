@@ -13,14 +13,14 @@ import (
 // opens /tasks and a shell's output, ← ← opens the hub and Esc returns.
 func TestL2TUI5TasksAndHub(t *testing.T) {
 	r := router{
-		"process.list": ok(map[string]any{"processes": []any{map[string]any{
+		"process.list": okv(map[string]any{"processes": []any{map[string]any{
 			"id": "prc_1", "session_id": "ses-1", "command": "make slow", "status": "running", "started_by": "agent", "started_at": fixedNow}}}),
-		"monitor.list":     ok(map[string]any{"monitors": []any{}}),
-		"schedule.list":    ok(map[string]any{"schedules": []any{}}),
-		"session.goal.get": ok(map[string]any{"goal": nil}),
-		"session.tree":     ok(map[string]any{"root": map[string]any{"session_id": "ses-1"}}),
-		"process.logs":     ok(map[string]any{"process_id": "prc_1", "chunk": "compiling module 7 of 9\n", "offset": 0, "next_offset": 24, "end": 24}),
-		"session.overview": ok(map[string]any{"sessions": hubEntries()}),
+		"monitor.list":     okv(map[string]any{"monitors": []any{}}),
+		"schedule.list":    okv(map[string]any{"schedules": []any{}}),
+		"session.goal.get": okv(map[string]any{"goal": nil}),
+		"session.tree":     okv(map[string]any{"root": map[string]any{"session_id": "ses-1"}}),
+		"process.logs":     okv(map[string]any{"process_id": "prc_1", "chunk": "compiling module 7 of 9\n", "offset": 0, "next_offset": 24, "end": 24}),
+		"session.overview": okv(map[string]any{"sessions": hubEntries()}),
 	}
 	x := startL2(t, 100, 30, func(l *daemonlink.FakeLink) {
 		base := []string{"durable_events", "ephemeral_events", "replay", "replay_to_live", "multi_client", "approvals", "tools"}

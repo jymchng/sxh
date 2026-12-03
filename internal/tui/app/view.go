@@ -21,7 +21,7 @@ import (
 
 // View implements tea.Model.
 func (m *Model) View() tea.View {
-	v := tea.View{AltScreen: true}
+	v := tea.View{AltScreen: true, ReportFocus: true}
 	if m.o.Term.Mouse {
 		v.MouseMode = tea.MouseModeCellMotion
 	}
@@ -121,6 +121,9 @@ func (m *Model) Render(w, h int) ([]string, *[2]int) {
 	} else if m.comp.MenuOpen() {
 		below = m.comp.MenuView(w, max(h/2-1, 3))
 	}
+	if len(below) == 0 && m.comp.Searching() {
+		below = []string{m.comp.SearchLine(w)} // `search prompts (<scope>): <query>`
+	}
 	if len(below) == 0 {
 		below = []string{statusline.Footer(m.statusCtx(), m.toasts.Current(m.now), w)}
 		if warning != "" {
@@ -156,7 +159,7 @@ func (m *Model) Render(w, h int) ([]string, *[2]int) {
 	bottom = append(bottom, m.composerRule(w))
 	cursorRow = len(bottom) + cy
 	bottom = append(bottom, compLines...)
-	bottom = append(bottom, m.th.Render(theme.Rule, layout.Rule(w, m.g.Rule)))
+	bottom = append(bottom, m.renderRule(layout.Rule(w, m.g.Rule)))
 	bottom = append(bottom, below...)
 
 	transH := h - len(bottom) - len(live)
@@ -168,16 +171,33 @@ func (m *Model) Render(w, h int) ([]string, *[2]int) {
 	return layout.Fit(out, w, h), cursor
 }
 
-// composerRule is the top rule: the session name right-aligned, or
+// composerRule is the top rule: the composer's mode label on the left
+// (`-- INSERT --` in vim mode), the session name right-aligned, or
 // "History N/M" while browsing history.
 func (m *Model) composerRule(w int) string {
-	title := ""
-	if pos, total, browsing := m.comp.HistoryPosition(); browsing {
-		title = fmt.Sprintf("History %d/%d", pos, total)
-	} else if n := m.s.Info().Name; n != "" {
+	title := m.comp.RuleTitle()
+	if n := m.s.Info().Name; title == "" && n != "" {
 		title = term.Sanitize(n, term.Inline)
 	}
-	return m.th.Render(theme.Rule, layout.TitledRule(w, m.g.Rule, title))
+	rule := layout.TitledRule(w, m.g.Rule, title)
+	if label := m.comp.RuleLabel(); label != "" && w-term.Width(title) >= term.Width(label)+12 {
+		// "── -- INSERT -- ─────── calc-mod ─"
+		lead := m.g.Rule + m.g.Rule + " " + label + " "
+		rule = lead + layout.TitledRule(w-term.Width(lead), m.g.Rule, title)
+	}
+	return m.renderRule(rule)
+}
+
+// renderRule styles a composer rule: the shellBorder colour in "!" mode,
+// else the session colour (/color), else the theme's rule colour.
+func (m *Model) renderRule(rule string) string {
+	if m.comp.ShellMode() {
+		return m.th.Render(theme.ShellBorder, rule)
+	}
+	if sp, ok := m.sessionColor(); ok {
+		return sp.Render(rule)
+	}
+	return m.th.Render(theme.Rule, rule)
 }
 
 // statusCtx builds the footer context.
@@ -193,25 +213,17 @@ func (m *Model) statusCtx() statusline.Ctx {
 		},
 		Gate:          m.gate,
 		ComposerEmpty: m.comp.Empty(),
-		Busy:          m.spinnerShown() == false && m.busy(),
+		Busy:          m.busy(),
 		Chord:         m.keys.PendingKeys(m.now),
 		Role:          string(m.o.Role),
-		Ext:           m.Ext,
+		Input:         m.comp.Mode(),
+		Value:         m.statusValue,
 	}
 }
 
 // StatusCtx returns the footer context (for features drawing footer-like
 // rows, such as a focused footer).
 func (m *Model) StatusCtx() statusline.Ctx { return m.statusCtx() }
-
-// BelowFooterFunc renders rows drawn under the footer row (the agent
-// panel); they are shed first when the screen is short. Views are pure.
-type BelowFooterFunc func(m *Model, w int) []string
-
-var belowFooter []BelowFooterFunc
-
-// RegisterBelowFooter adds rows under the footer (call from init()).
-func RegisterBelowFooter(fn BelowFooterFunc) { belowFooter = append(belowFooter, fn) }
 
 // screenView draws a full-screen dialog (the hub). A dialog that also
 // implements Cursor places the terminal cursor.
@@ -228,16 +240,14 @@ func (m *Model) screenView(d dialogs.Dialog, w, h int) ([]string, *[2]int) {
 	return lines, nil
 }
 
-// spinnerShown reports whether the live area shows the spinner row (it
-// carries the interrupt hint, so the footer omits it).
-func (m *Model) spinnerShown() bool {
-	return m.busy() && m.dlg.TopAt(dialogs.Pane) == nil
-}
-
 // liveArea renders the rows pinned between the transcript and the
 // composer: queued prompts, the spinner row, blank separators.
 func (m *Model) liveArea(w int, paneOpen bool) []string {
 	out := []string{""}
+	if rows := m.liveRows(w); len(rows) > 0 {
+		out = append(out, rows...)
+		out = append(out, "")
+	}
 	var queued []string
 	if t := m.optimistic(); t != "" {
 		out = append(out, m.promptBlock(w, t, "")...)
@@ -260,7 +270,7 @@ func (m *Model) liveArea(w int, paneOpen bool) []string {
 				out = append(out, m.th.Render(theme.Subtle, l))
 			}
 		}
-		out = append(out, m.th.Render(theme.Subtle, "  "+m.g.Gutter+"  Queued"))
+		out = append(out, m.th.Render(theme.Subtle, "  "+m.g.Gutter+"  Queued"+m.queuedHint()))
 		out = append(out, "")
 	}
 	spinner := !paneOpen && m.busy()
@@ -359,11 +369,8 @@ func (m *Model) spinnerRow(w int) string {
 			}
 		}
 	}
-	if m.o.Role.CanSubmit() {
-		if ks := m.keys.KeysFor(keymap.Global, keymap.AppEscape); len(ks) > 0 {
-			parts = append(parts, keymap.FormatKeys(ks[0])+" to interrupt")
-		}
-	}
+	// The interrupt hint is the footer segment `esc to interrupt`, not
+	// part of this row (design §4.4).
 	paren := "(" + strings.Join(parts, " · ") + ")"
 	row := m.th.Render(theme.Accent, glyph+" "+verb) + " " + m.th.Render(theme.Subtle, paren)
 	if term.Width(row) > w {

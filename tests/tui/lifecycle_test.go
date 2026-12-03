@@ -244,10 +244,13 @@ func TestResizeMidStream(t *testing.T) {
 	for _, sz := range []size{small, tiny, classic, normal} {
 		term.Resize(sz.cols, sz.rows)
 		// The layout follows: the composer is on the last rows of the new
-		// size, and the spinner row above it still says the turn runs.
+		// size, the spinner row ("Verb… (12s)") above it still runs, and
+		// the footer below it says esc to interrupt (design: the hint is a
+		// footer segment, not part of the spinner row).
 		s := term.WaitFor(func(s harness.Screen) bool {
-			prompt, spinner := s.LastRow(promptGlyph), s.LastRow(hintInterrupt)
-			return s.Cols == sz.cols && s.Rows == sz.rows && prompt >= s.Rows-4 && spinner >= 0 && spinner < prompt
+			prompt, spinner, hint := s.LastRow(promptGlyph), s.LastRow("… ("), s.LastRow(hintInterrupt)
+			return s.Cols == sz.cols && s.Rows == sz.rows && prompt >= s.Rows-4 &&
+				spinner >= 0 && spinner < prompt && hint > prompt
 		})
 		term.Checkpoint("held-" + sz.String())
 		if sz.rows >= 20 && !s.ContainsFlat("Pack my box with five dozen liquor jugs and keep every word in order.") {

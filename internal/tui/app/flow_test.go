@@ -40,10 +40,15 @@ func TestFlowSubmitStreamToolApprove(t *testing.T) {
 	f.emit(f.eph("message.delta", map[string]any{"turn_id": "turn-1", "delta": "the files."}))
 	f.advance(3 * time.Second)
 	scr = f.screen()
-	for _, want := range []string{"❯ list the files here", "I'll list the files.", "(3s · esc to interrupt)"} {
+	for _, want := range []string{"❯ list the files here", "I'll list the files.", "Tailing… (3s)"} {
 		if !strings.Contains(scr, want) {
 			t.Fatalf("missing %q:\n%s", want, scr)
 		}
+	}
+	// The interrupt hint is a footer segment (design §4.4), and the idle
+	// "? for shortcuts" hint is gone while the turn runs.
+	if foot := lastLine(scr); !strings.Contains(foot, "esc to interrupt") || strings.Contains(scr, "? for shortcuts") {
+		t.Fatalf("footer while running = %q:\n%s", foot, scr)
 	}
 	f.checkFrame()
 

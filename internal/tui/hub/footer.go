@@ -1,6 +1,7 @@
 package hub
 
 import (
+	"strconv"
 	"strings"
 	"time"
 
@@ -13,13 +14,16 @@ import (
 )
 
 // Footer pills and the agent panel (design §2.1, BG-02, AGENT-06,
-// HUB-14). The app keeps the UI facts these read in its extension map
-// under the keys below (statusline.Ctx.Ext).
+// HUB-14). The app publishes the UI facts these read as footer values
+// (app.RegisterStatusValue, read with statusline.Ctx.Val) under the names
+// below.
 
-// Ext keys shared with the app.
+// Footer value names shared with the app.
 const (
-	ExtFocus    = "tui5.focus"    // *Focus: the focused footer pill
-	ExtFootHint = "tui5.foothint" // *FootHint: hub hints for the footer
+	ValFocus     = "tui5.focus"     // the focused pill: PillAgents, PillTasks or ""
+	ValFocusRow  = "tui5.focus.row" // the selected panel row; "-1" = the pill itself
+	ValNeedYou   = "tui5.needyou"   // other sessions waiting for the user (HUB-14)
+	ValForAgents = "tui5.foragents" // "1" while `← for agents` shows
 )
 
 // Pills.
@@ -35,26 +39,22 @@ type Focus struct {
 	Row  int
 }
 
-// FootHint carries hub facts for the footer (HUB-14): sessions elsewhere
-// waiting for the user, and until when to show `← for agents`.
-type FootHint struct {
-	NeedYou int
-	// Others counts other sessions known from the overview; the
-	// `← for agents` hint shows only when there are some.
-	Others    int
-	ShowUntil time.Time
-	// ChildOf is set while viewing a subagent: the parent's title.
-	ChildOf string
-}
-
 func init() {
 	statusline.RegisterSegment(statusline.Segment{Name: "agents", Priority: 30, Render: agentsSegment})
 	statusline.RegisterSegment(statusline.Segment{Name: "tasks", Priority: 35, Render: tasksSegment})
 }
 
+// focusOf reads the footer focus (nil: the composer has it).
 func focusOf(c statusline.Ctx) *Focus {
-	f, _ := c.ExtValue(ExtFocus).(*Focus)
-	return f
+	p := c.Val(ValFocus)
+	if p == "" {
+		return nil
+	}
+	row, err := strconv.Atoi(c.Val(ValFocusRow))
+	if err != nil {
+		row = -1
+	}
+	return &Focus{Pill: p, Row: row}
 }
 
 func pill(c statusline.Ctx, text string, focused bool) string {
@@ -75,21 +75,21 @@ func agentsSegment(c statusline.Ctx) (string, string) {
 	focused := f != nil && f.Pill == PillAgents && f.Row < 0
 	left := c.Glyphs.Left + " "
 	n := c.S.Agents().Running()
-	h, _ := c.ExtValue(ExtFootHint).(*FootHint)
+	needYou, _ := strconv.Atoi(c.Val(ValNeedYou))
 	switch {
 	case n > 0:
 		txt := left + plural(n, "agent")
-		if h != nil && h.NeedYou > 0 {
-			txt += " · " + c.Theme.Render(theme.Warning, itoa(h.NeedYou)+" need you")
+		if needYou > 0 {
+			txt += " · " + c.Theme.Render(theme.Warning, itoa(needYou)+" need you")
 		}
 		detail := ""
 		if focused {
 			detail = c.Theme.Render(theme.Subtle, "enter to select · ↓ to manage")
 		}
 		return pill(c, txt, focused), detail
-	case h != nil && h.NeedYou > 0:
-		return c.Theme.Render(theme.Warning, left+itoa(h.NeedYou)+" need you"), ""
-	case h != nil && h.Others > 0 && c.Now.Before(h.ShowUntil) && c.ComposerEmpty:
+	case needYou > 0:
+		return c.Theme.Render(theme.Warning, left+itoa(needYou)+" need you"), ""
+	case c.Val(ValForAgents) == "1" && c.ComposerEmpty:
 		return c.Theme.Render(theme.Subtle, left+"for agents"), ""
 	}
 	return "", ""

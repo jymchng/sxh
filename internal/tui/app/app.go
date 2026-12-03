@@ -12,11 +12,18 @@
 //     action in an ActionHandler registered with RegisterActionHandler;
 //   - event reducers: state.Register; transcript renderers:
 //     transcript.RegisterItemRenderer / RegisterTool; footer segments:
-//     statusline.RegisterSegment.
+//     statusline.RegisterSegment;
+//   - feature wiring without core edits: RegisterSetupHook,
+//     RegisterUpdateHook, RegisterKeyHook, RegisterSubmitHook,
+//     RegisterLiveRows, RegisterStatusValue, RegisterAttachHook,
+//     RegisterDeadlineHook, RegisterFrameHook, RegisterChangeHook,
+//     RegisterBelowFooter (hooks.go); full-screen dialogs use
+//     dialogs.Screen placement.
 package app
 
 import (
 	"context"
+	"strings"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -61,6 +68,21 @@ type Options struct {
 	Hub bool
 	// Inbox forwards external messages (signals) into the program.
 	Inbox <-chan tea.Msg
+
+	// KeysPath is keybindings.json (hot reload, /keybindings; "" disables
+	// both) and KeyDiagnostics the problems found loading it.
+	KeysPath       string
+	KeyDiagnostics []keymap.Diagnostic
+	// ConfigPath is tui.json (/vim stores editorMode there).
+	ConfigPath string
+	// EditorMode "vim" starts the composer in vim mode; VimRemaps maps
+	// two-key INSERT sequences to keys (for example "jj": "esc").
+	EditorMode string
+	VimRemaps  map[string]string
+	// Prompt is submitted once the session is connected (`sxh-tui
+	// "<prompt>"`, LAUNCH-01). It waits in the local queue, which the
+	// first connection drains.
+	Prompt string
 	// AllowBypass adds bypassPermissions to the Shift+Tab cycle
 	// (--dangerously-skip-permissions; the daemon still decides, D5).
 	AllowBypass bool
@@ -100,13 +122,14 @@ type Model struct {
 	skew      time.Duration
 	skewKnown bool
 
+	// feat holds feature-file state (feature[T]); initCmds run from Init.
+	feat     map[string]any
+	initCmds []tea.Cmd
+
 	exit    ExitInfo
 	quiting bool
 	// restream restarts the event stream for another session (/clear).
 	restream func(sessionID string, cursor int64)
-	// ext holds feature state kept per model (extension seam: features
-	// registered from other files store their UI state here).
-	ext map[string]any
 }
 
 // ExitInfo is returned to cmd/sxh-tui after the program ends.
@@ -153,51 +176,12 @@ func New(o Options) *Model {
 	}
 	m.tr.Sync(m.s, ch)
 	m.openPendingApprovals()
-	for _, fn := range initHooks {
-		fn(m)
+	m.runSetupHooks()
+	if p := strings.TrimSpace(o.Prompt); p != "" && o.Role.CanSubmit() {
+		m.queue = append(m.queue, p)
+		_ = m.comp.History().Append(historyEntry(m, p))
 	}
 	return m
-}
-
-// InitHook runs once at the end of New (extension seam: features install
-// composer interceptors or seed their per-model state). Register from
-// init().
-type InitHook func(m *Model)
-
-// AttachHook runs when a session is loaded into the model (program start,
-// a session swap, a reconnect); the command it returns typically reads
-// feature state from sxhd. Register from init().
-type AttachHook func(m *Model) tea.Cmd
-
-var (
-	initHooks   []InitHook
-	attachHooks []AttachHook
-)
-
-// RegisterInitHook adds an InitHook.
-func RegisterInitHook(fn InitHook) { initHooks = append(initHooks, fn) }
-
-// RegisterAttachHook adds an AttachHook.
-func RegisterAttachHook(fn AttachHook) { attachHooks = append(attachHooks, fn) }
-
-// runAttachHooks collects the attach hooks' commands.
-func (m *Model) runAttachHooks() tea.Cmd {
-	var cmds []tea.Cmd
-	for _, fn := range attachHooks {
-		cmds = append(cmds, fn(m))
-	}
-	return tea.Batch(cmds...)
-}
-
-// Ext returns per-model feature state stored with SetExt (nil if unset).
-func (m *Model) Ext(key string) any { return m.ext[key] }
-
-// SetExt stores per-model feature state.
-func (m *Model) SetExt(key string, v any) {
-	if m.ext == nil {
-		m.ext = map[string]any{}
-	}
-	m.ext[key] = v
 }
 
 // Session exposes the mirror (tests, linear driver).
@@ -214,7 +198,7 @@ func (m *Model) Exit() ExitInfo {
 
 // Init implements tea.Model.
 func (m *Model) Init() tea.Cmd {
-	return tea.Batch(m.arm(), m.runAttachHooks())
+	return tea.Batch(append(m.initCmds, m.arm(), m.runAttachHooks())...)
 }
 
 // gate reports a daemon feature gate.
@@ -279,6 +263,7 @@ func Run(ctx context.Context, o Options, popts ...tea.ProgramOption) (ExitInfo, 
 	}()
 	_, err := p.Run()
 	cancel()
+	_ = m.comp.SaveDraft() // the draft and stash survive a restart
 	info := m.Exit()
 	dctx, dcancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer dcancel()

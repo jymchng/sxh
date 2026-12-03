@@ -73,11 +73,8 @@ func TestLaunchWithPrompt(t *testing.T) {
 	term := f.open(normal, "e2e hello")
 	f.ready(term)
 	if _, err := term.Terminal().WaitFor(harness.Flat("scripted fake provider."), harness.Scale(3*time.Second)); err != nil {
-		knownGap(t, "launch-prompt-ignored", "no answer to the prompt given on the command line")
-		if n := len(f.turnStatuses(f.sessionID())); n != 0 {
-			t.Fatalf("the daemon has %d turn(s) but the screen shows no answer:\n%s", n, term.Screen().Framed())
-		}
-		return
+		t.Fatalf("no answer to the prompt given on the command line (%d turn(s) on the daemon):\n%s",
+			len(f.turnStatuses(f.sessionID())), term.Screen().Framed())
 	}
 	s := waitIdle(term)
 	term.Checkpoint("launched-with-prompt")
@@ -102,7 +99,7 @@ func TestSubmitStreamedAnswer(t *testing.T) {
 			t.Fatalf("text after the gate is already on screen:\n%s", s.Framed())
 		}
 		if s.Contains(hintShortcuts) {
-			knownGap(t, "shortcuts-while-busy", "idle hint %q shown while a turn runs at %s", hintShortcuts, sz)
+			t.Errorf("idle hint %q shown while a turn runs at %s:\n%s", hintShortcuts, sz, s.Framed())
 		}
 		term.Checkpoint("streaming")
 

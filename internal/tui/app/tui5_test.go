@@ -69,7 +69,7 @@ func (r router) callFn() func(method string, params, result any) error {
 	}
 }
 
-func ok(v any) func(map[string]any) (any, error) {
+func okv(v any) func(map[string]any) (any, error) {
 	return func(map[string]any) (any, error) { return v, nil }
 }
 
@@ -202,7 +202,7 @@ func TestTUI5GoldenTasksPane(t *testing.T) {
 func TestTUI5GoldenTaskDetail(t *testing.T) {
 	tui5Golden(t, "task-detail", func(f *fixture) {
 		log := "building…\nstep 1 of 3\n"
-		f.route(router{"process.logs": ok(map[string]any{"process_id": "prc_1", "chunk": log, "offset": 0, "next_offset": len(log), "end": len(log)})})
+		f.route(router{"process.logs": okv(map[string]any{"process_id": "prc_1", "chunk": log, "offset": 0, "next_offset": len(log), "end": len(log)})})
 		backgroundShell(f)
 		f.typeText("/tasks")
 		f.key("enter")
@@ -234,7 +234,7 @@ func TestTUI5GoldenNotices(t *testing.T) {
 
 func TestTUI5GoldenHub(t *testing.T) {
 	tui5Golden(t, "hub", func(f *fixture) {
-		f.route(router{"session.overview": ok(map[string]any{"sessions": hubEntries()})})
+		f.route(router{"session.overview": okv(map[string]any{"sessions": hubEntries()})})
 		f.m.openHub(false)
 		f.advance(0)
 	})
@@ -242,7 +242,7 @@ func TestTUI5GoldenHub(t *testing.T) {
 
 func TestTUI5GoldenHubEmpty(t *testing.T) {
 	tui5Golden(t, "hub-empty", func(f *fixture) {
-		f.route(router{"session.overview": ok(map[string]any{"sessions": []any{}})})
+		f.route(router{"session.overview": okv(map[string]any{"sessions": []any{}})})
 		f.m.openHub(true)
 		f.advance(0)
 	})
@@ -250,7 +250,7 @@ func TestTUI5GoldenHubEmpty(t *testing.T) {
 
 func TestTUI5GoldenHubPeek(t *testing.T) {
 	tui5Golden(t, "hub-peek", func(f *fixture) {
-		f.route(router{"session.overview": ok(map[string]any{"sessions": hubEntries()})})
+		f.route(router{"session.overview": okv(map[string]any{"sessions": hubEntries()})})
 		f.link.AttachFn = func(id string, role daemonlink.Role) (state.Snapshot, error) {
 			return peekSnapshot(id), nil
 		}
@@ -307,7 +307,7 @@ func TestTUI5GoldenLoopAndGoal(t *testing.T) {
 
 func TestTUI5GoldenPeers(t *testing.T) {
 	tui5Golden(t, "peers", func(f *fixture) {
-		f.route(router{"session.peers": ok(map[string]any{
+		f.route(router{"session.peers": okv(map[string]any{
 			"self":     map[string]any{"session_id": "ses-1", "name": "calc-mod"},
 			"children": []any{map[string]any{"session_id": "ses-c1", "name": "explore-1", "relation": "child", "status": "running", "queued_messages": 1}},
 			"peers":    []any{map[string]any{"session_id": "ses-9", "name": "docs-site", "relation": "peer", "status": "ACTIVE"}},
@@ -368,11 +368,11 @@ func childApproval(f *fixture) {
 
 func agentsRouter() router {
 	return router{
-		"session.tree": ok(map[string]any{"root": map[string]any{"session_id": "ses-1", "children": []any{
+		"session.tree": okv(map[string]any{"root": map[string]any{"session_id": "ses-1", "children": []any{
 			map[string]any{"session_id": "ses-c1", "kind": "subagent", "status": "running", "subagent_type": "Explore", "description": "Inspect long file boundaries", "created_at": fixedNow.Add(-9 * time.Second), "background": true},
 			map[string]any{"session_id": "ses-c2", "kind": "subagent", "status": "running", "subagent_type": "Explore", "description": "List project functions", "pending_approvals": 1, "usage": map[string]any{"input_tokens": 1500, "output_tokens": 300}},
 		}}}),
-		"agent.definitions.list": ok(map[string]any{"definitions": []any{
+		"agent.definitions.list": okv(map[string]any{"definitions": []any{
 			map[string]any{"name": "Explore", "description": "Read-only search agent for broad sweeps", "source": "builtin"},
 			map[string]any{"name": "reviewer", "description": "Reviews diffs for bugs", "source": "project", "model": "gpt-6-luna"},
 		}, "diagnostics": []any{map[string]any{"path": ".sxh/agents/bad.md", "message": "missing description"}}}),
@@ -383,7 +383,7 @@ func agentsRouter() router {
 
 func TestTUI5FooterPillsAndFocus(t *testing.T) {
 	f := tui5Fixture(t)
-	f.route(router{"process.stop": ok(map[string]any{"id": "prc_1", "status": "killed"})})
+	f.route(router{"process.stop": okv(map[string]any{"id": "prc_1", "status": "killed"})})
 	backgroundShell(f)
 	f.has("2 background tasks", "↓ to manage", "Running in the background (↓ to manage)")
 	f.key("down")
@@ -419,7 +419,7 @@ func TestTUI5TasksDetailLogsAndMonitorStop(t *testing.T) {
 			}
 			return map[string]any{"chunk": "line 899\n", "offset": 8991, "next_offset": 9000, "end": 9018}, nil
 		},
-		"monitor.stop": ok(map[string]any{"id": "mon_1", "state": "stopped"}),
+		"monitor.stop": okv(map[string]any{"id": "mon_1", "state": "stopped"}),
 	})
 	backgroundShell(f)
 	f.typeText("/tasks")
@@ -484,11 +484,11 @@ func TestTUI5CommandsClosedGates(t *testing.T) {
 func TestTUI5SeedOnAttach(t *testing.T) {
 	f := tui5Fixture(t)
 	f.route(router{
-		"process.list":     ok(map[string]any{"processes": []any{map[string]any{"id": "prc_7", "command": "npm run dev", "status": "running", "started_at": fixedNow}}}),
-		"monitor.list":     ok(map[string]any{"monitors": []any{}}),
-		"schedule.list":    ok(map[string]any{"schedules": []any{}}),
-		"session.goal.get": ok(map[string]any{"goal": nil}),
-		"session.tree":     ok(map[string]any{"root": map[string]any{"session_id": "ses-1"}}),
+		"process.list":     okv(map[string]any{"processes": []any{map[string]any{"id": "prc_7", "command": "npm run dev", "status": "running", "started_at": fixedNow}}}),
+		"monitor.list":     okv(map[string]any{"monitors": []any{}}),
+		"schedule.list":    okv(map[string]any{"schedules": []any{}}),
+		"session.goal.get": okv(map[string]any{"goal": nil}),
+		"session.tree":     okv(map[string]any{"root": map[string]any{"session_id": "ses-1"}}),
 	})
 	f.run(f.m.Init(), 0)
 	f.has("1 shell")
@@ -501,7 +501,7 @@ func TestTUI5SeedOnAttach(t *testing.T) {
 
 func TestTUI5CtrlBPromotesShell(t *testing.T) {
 	f := tui5Fixture(t)
-	f.route(router{"tool.background": ok(map[string]any{"id": "prc_3", "status": "running", "promoted": true})})
+	f.route(router{"tool.background": okv(map[string]any{"id": "prc_3", "status": "running", "promoted": true})})
 	runningShell(f)
 	f.key("ctrl+b")
 	if p := f.lastCall("tool.background"); p["call_id"] != "c9" || p["session_id"] != "ses-1" {
@@ -509,7 +509,7 @@ func TestTUI5CtrlBPromotesShell(t *testing.T) {
 	}
 	// In tmux the prefix needs a second press.
 	g := tui5Fixture(t)
-	g.route(router{"tool.background": ok(map[string]any{"id": "prc_3"})})
+	g.route(router{"tool.background": okv(map[string]any{"id": "prc_3"})})
 	g.m.o.Term.InTmux = true
 	runningShell(g)
 	g.key("ctrl+b")
@@ -536,7 +536,7 @@ func runningShell(f *fixture) {
 
 func TestTUI5StopAllAgents(t *testing.T) {
 	f := tui5Fixture(t)
-	f.route(router{"agent.cancel": ok(map[string]any{"cancelled": true}), "session.tree": ok(map[string]any{"root": map[string]any{"session_id": "ses-1"}})})
+	f.route(router{"agent.cancel": okv(map[string]any{"cancelled": true}), "session.tree": okv(map[string]any{"root": map[string]any{"session_id": "ses-1"}})})
 	subagents(f)
 	f.key("ctrl+x")
 	f.key("ctrl+k")
@@ -553,7 +553,7 @@ func TestTUI5StopAllAgents(t *testing.T) {
 		t.Fatal("the running turn was not interrupted")
 	}
 	g := tui5Fixture(t)
-	g.route(router{"agent.cancel": ok(map[string]any{"cancelled": true}), "session.tree": ok(map[string]any{"root": map[string]any{"session_id": "ses-1"}})})
+	g.route(router{"agent.cancel": okv(map[string]any{"cancelled": true}), "session.tree": okv(map[string]any{"root": map[string]any{"session_id": "ses-1"}})})
 	subagents(g)
 	g.typeText("/stop-agents")
 	g.key("enter")
@@ -564,7 +564,7 @@ func TestTUI5StopAllAgents(t *testing.T) {
 
 func TestTUI5AgentPanelSelectAndStop(t *testing.T) {
 	f := tui5Fixture(t)
-	f.route(router{"agent.cancel": ok(map[string]any{"cancelled": true}), "session.tree": ok(map[string]any{"root": map[string]any{"session_id": "ses-1"}})})
+	f.route(router{"agent.cancel": okv(map[string]any{"cancelled": true}), "session.tree": okv(map[string]any{"root": map[string]any{"session_id": "ses-1"}})})
 	f.send(tea.WindowSizeMsg{Width: 100, Height: 30})
 	subagents(f)
 	f.has("← 2 agents", "main", "Explore", "Reading long.txt", "Searching calc.py for def")
@@ -590,7 +590,7 @@ func TestTUI5AgentPanelSelectAndStop(t *testing.T) {
 // composer return to the parent with its draft.
 func TestTUI5ChildViewInputAndReturn(t *testing.T) {
 	f := tui5Fixture(t)
-	f.route(router{"session.tree": ok(map[string]any{"root": map[string]any{"session_id": "ses-1"}})})
+	f.route(router{"session.tree": okv(map[string]any{"root": map[string]any{"session_id": "ses-1"}})})
 	f.send(tea.WindowSizeMsg{Width: 120, Height: 40})
 	subagents(f)
 	f.typeText("draft for main")
@@ -626,17 +626,20 @@ func TestTUI5ChildViewInputAndReturn(t *testing.T) {
 	f.has("Inspect long file boundaries")
 	// /back does the same.
 	f.run(f.m.viewChild("ses-c1"), 0)
+	if v := f.m.comp.Value(); v != "" {
+		t.Fatalf("the parent's draft followed into the child: %q", v)
+	}
 	f.typeText("/back")
 	f.key("enter")
 	if f.m.s.ID() != "ses-1" {
-		t.Fatalf("/back did not return: %s", f.m.s.ID())
+		t.Fatalf("/back did not return: %s\n%s", f.m.s.ID(), f.screen())
 	}
 }
 
 func TestTUI5MessageRefused(t *testing.T) {
 	f := tui5Fixture(t)
 	f.route(router{
-		"session.peers": ok(map[string]any{"peers": []any{map[string]any{"session_id": "ses-9", "name": "docs-site"}}}),
+		"session.peers": okv(map[string]any{"peers": []any{map[string]any{"session_id": "ses-9", "name": "docs-site"}}}),
 		"session.send_message": func(map[string]any) (any, error) {
 			return nil, &daemonlink.RPCError{Method: "session.send_message", Code: -32002, Message: "refused", Data: map[string]any{"reason": "queue_full"}}
 		},
@@ -654,7 +657,7 @@ func TestTUI5MessageRefused(t *testing.T) {
 // attributed to the agent, decided after attaching to the child).
 func TestTUI5ChildApprovalUsesTUI3Pane(t *testing.T) {
 	f := tui5Fixture(t)
-	f.route(router{"permission.deny": ok(map[string]any{"id": "ap-c", "state": "DENIED"})})
+	f.route(router{"permission.deny": okv(map[string]any{"id": "ap-c", "state": "DENIED"})})
 	childApproval(f)
 	f.has("from the Explore agent", "wc -l long.txt", "Waiting for approval: wc -l long.txt")
 	f.key("2") // No
@@ -693,10 +696,10 @@ func TestTUI5LoopGoalCommands(t *testing.T) {
 			}
 			return map[string]any{"id": "sch_1", "prompt": "check CI", "interval_ms": 300000, "enabled": true, "run_count": 1, "next_run_at": fixedNow.Add(5 * time.Minute)}, nil
 		},
-		"schedule.update":    ok(map[string]any{"id": "sch_1"}),
-		"schedule.delete":    ok(map[string]any{"deleted": true}),
-		"session.goal.set":   ok(map[string]any{"condition": "tests pass"}),
-		"session.goal.clear": ok(map[string]any{"cleared": true}),
+		"schedule.update":    okv(map[string]any{"id": "sch_1"}),
+		"schedule.delete":    okv(map[string]any{"deleted": true}),
+		"session.goal.set":   okv(map[string]any{"condition": "tests pass"}),
+		"session.goal.clear": okv(map[string]any{"cleared": true}),
 	})
 	f.typeText("/loop 5m check CI")
 	f.key("enter")

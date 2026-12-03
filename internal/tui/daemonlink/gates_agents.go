@@ -7,13 +7,14 @@ package daemonlink
 // docs/protocol/messaging.md on the BE-E2 branch). Every gate also opens
 // when its method is served, so a daemon that ships a method before
 // advertising the feature string still enables the surface.
+// GateAgentDefinitions (agent.definitions.list) is TUI-2's
+// (gates_composer.go); /agents shares it.
 const (
 	GateMonitors         Gate = "monitors"          // feature monitors | method monitor.list
 	GateProcessLogs      Gate = "process_logs"      // method process.logs (task detail output)
 	GateToolBackground   Gate = "tool_background"   // method tool.background (Ctrl+B)
 	GateGoals            Gate = "goals"             // feature goals | method session.goal.set
 	GateBackgroundAgents Gate = "background_agents" // feature background_agents
-	GateAgentDefinitions Gate = "agent_definitions" // feature agent_definitions | method agent.definitions.list
 	GateAgentCancel      Gate = "agent_cancel"      // method agent.cancel
 	GateSessionTree      Gate = "session_tree"      // feature session_tree | method session.tree
 	GateOverview         Gate = "session_overview"  // feature session_overview | method session.overview
@@ -32,7 +33,6 @@ func init() {
 	RegisterGate(GateGoals, []string{"session.goal.set"}, "goal")
 	RegisterGate(GateSubAgents, []string{"agent.cancel"}, "session_tree")
 	RegisterGate(GateBackgroundAgents, nil)
-	RegisterGate(GateAgentDefinitions, []string{"agent.definitions.list"})
 	RegisterGate(GateAgentCancel, []string{"agent.cancel"})
 	RegisterGate(GateSessionTree, []string{"session.tree"}, "subagents")
 	RegisterGate(GateOverview, []string{"session.overview"})

@@ -19,10 +19,10 @@ func hubFixture(t *testing.T, features ...string) *fixture {
 	t.Helper()
 	f := tui5Fixture(t, features...)
 	f.route(router{
-		"session.overview":   ok(map[string]any{"sessions": hubEntries()}),
-		"turn.steer":         ok(map[string]any{"ok": true}),
-		"session.archive":    ok(map[string]any{"id": "ses-4", "status": "ARCHIVED"}),
-		"permission.approve": ok(map[string]any{"id": "ap-9", "state": "APPROVED"}),
+		"session.overview":   okv(map[string]any{"sessions": hubEntries()}),
+		"turn.steer":         okv(map[string]any{"ok": true}),
+		"session.archive":    okv(map[string]any{"id": "ses-4", "status": "ARCHIVED"}),
+		"permission.approve": okv(map[string]any{"id": "ap-9", "state": "APPROVED"}),
 	})
 	f.link.AttachFn = func(id string, role daemonlink.Role) (state.Snapshot, error) { return peekSnapshot(id), nil }
 	f.link.Snap.Cursor = 1000
@@ -250,7 +250,7 @@ func TestTUI5HubClosedGates(t *testing.T) {
 		{ID: "ses-1", Name: "calc-mod", Status: "ACTIVE", UpdatedAt: fixedNow},
 		{ID: "ses-7", Name: "other work", Status: "ACTIVE", UpdatedAt: fixedNow.Add(-time.Hour)},
 	}
-	f.route(router{"permission.list": ok(map[string]any{"approvals": []any{map[string]any{"id": "ap-1", "session_id": "ses-7", "tool": "execute_shell", "state": "PENDING"}}})})
+	f.route(router{"permission.list": okv(map[string]any{"approvals": []any{map[string]any{"id": "ap-1", "session_id": "ses-7", "tool": "execute_shell", "state": "PENDING"}}})})
 	f.m.openHub(false)
 	f.advance(0)
 	if len(f.link.CallsTo("session.list")) == 0 || len(f.link.CallsTo("session.overview")) != 0 {

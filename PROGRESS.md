@@ -4,6 +4,109 @@ Running log of the sxh-tui build (Claude Code parity terminal client for sxh).
 Newest entry first. Plan and ownership: `docs/tui/plan.md`. Requirement status:
 `docs/tui/traceability.md`. Working rules: `AGENTS.md` / `CLAUDE.md`.
 
+## 2026-12-03 02:10: live smoke fixes; four streams relaunched on Opus 5.5
+
+**Live smoke test** (sxhd + sxh-tui in tmux against `gpt-6-luna` on the
+local gateway):
+- Edit approval: five grant options. Choosing "Yes, and switch to accept
+  edits" applied the edit and changed the mode.
+- Shell approval: three options.
+- `-c` resume restored the transcript and mode.
+- Esc interrupted the turn and killed the running `sleep`.
+- The daemon log showed no errors.
+
+**Fixes on `main`:**
+- `b400ea2`, which fixes two misleading labels:
+  - A planned command no longer says "needs sxhd X support" when the daemon
+    advertises X. It now says "not yet in sxh-tui".
+  - An approval reason names an effect-scoped rule ("config rule for
+    write-effect tools") instead of `config rule "*"`.
+- Composer: Enter on an unavailable menu command now clears the draft, as
+  Ctrl+C does (Up restores it). Before, the next command typed was glued
+  onto it ("/context/cost").
+
+**Relaunched:** the integration session restarted, which stopped TUI-4,
+TUI-5, TUI-6 and BE-E2 mid-work. Their worktrees kept the uncommitted work:
+TUI-4 and TUI-6 were mid-merge of `main`, BE-E2 had `hub_child_decisions`
+in progress, and TUI-5 had hub tests in progress. Each stream is relaunched
+on Opus 5.5 and takes over its own worktree and branch, as the owner
+instructed. TUI-4 also merges its helper TUI-4Z, which adds `/export`,
+`/copy`, `/memory`, `/init`, `/remember`, `/output-style` and `/add-dir`.
+Integration briefs and helper scripts now live in `.integration/` at the
+repository root; the directory is git-excluded.
+
+## 2026-12-03 01:30: TUI-2 merged
+
+**Landed on `main`** (`7aeaea7`; the short suite and `make tui-e2e` pass):
+- **TUI-2 composer and keys:**
+  - Editing: undo/redo, kill ring with Alt+Y, clear and recover.
+  - History and search: persisted history that never loses the draft
+    (property test), Ctrl+R search, stash.
+  - Paste: large pastes collapse with Alt+V, invisible characters are
+    stripped.
+  - Vim mode and the `$EDITOR` draft.
+  - Keymap: chords, `command:` bindings, keybinding diagnostics and hot
+    reload, `?` panel generated from the keymap.
+  - Slash commands: suggestions, did-you-mean, argument hints.
+  - `@` file and MCP mentions.
+  - Session commands: `!` shell via `session.shell`, custom commands,
+    `/color`.
+  - Queue take-back and `/unqueue`.
+  - Send-now via `turn.steer`: a "Sent" row that becomes a user message at
+    `turn.steered`.
+- **Strict E2E gaps closed:** `launch-prompt-ignored`, `shortcuts-while-busy`.
+- **Strict E2E gaps still open:**
+  - `no-summary-after-tool-result` (TUI-6)
+  - `toast-dropped-narrow` (TUI-6)
+  - `model-at-launch` (TUI-4)
+
+**Traceability:** 73 done, 99 partial, 13 gap.
+- New gaps: COMP-10 image paste (no daemon image input), COMP-24 prompt
+  suggestions and COMP-25 spell check (P3, not implemented).
+- Partial: COMP-17 (mentions sent as plain text), COMP-19 (no model turn
+  after `!`), COMP-30 (no Ctrl+Enter).
+
+**In flight:**
+- BE-E2: messaging on `AtToolRoundBoundary`. Parent sessions deciding a
+  child's approvals and questions (`hub_child_decisions`), with denial
+  tests. `agent.definitions.list` already matches the TUI's `@agent` gate.
+- TUI-4: also applies `session.updated` name/metadata live and shows
+  `pending_steers` on attach.
+- TUI-5, TUI-6.
+
+## 2026-12-03 00:40 — TUI-3 merged; timing tests hardened
+
+**Landed on `main`** (`a86d023`; short suite and `make tui-e2e` green):
+- **TUI-3:** Shift+Tab mode cycle that waits for the daemon. The default
+  footer shows `? for shortcuts`.
+  - Approval panes with the daemon's grant scopes and `then_mode`.
+  - Compact layouts at 60x20 and 40x12.
+  - Plan mode and the plan approval pane, with Ctrl+G editing through
+    `plan.get`/`plan.update`.
+  - Question pane with tabs and multi-select; todos under the spinner.
+  - Commands and dialogs: `/permissions` (including Recently blocked),
+    `/approvals` with opt-in bell/OSC notifications, the workspace trust
+    prompt, and project MCP approval.
+  - Goldens at four sizes, L2 and daemontest tests. Strict E2E passes for
+    the mode and plan scenarios.
+- **`fix-timing-tests` (BE-E1):** monitor and submit tests now synchronise
+  explicitly instead of sleeping. They pass with `-count=20` at load
+  average 58.
+- **Docs:** the authorization table now covers models/usage and
+  processes/monitors/schedules/goals, and `docs/protocol.md` indexes all ten
+  area pages.
+
+**Traceability:** 49 done, 99 partial, 10 gap. Most partial rows have the
+daemon side done and are waiting for TUI-2/4/5/6.
+
+**In flight:** BE-E2, TUI-2, TUI-4, TUI-5, TUI-6.
+
+**Backend needs raised by TUI-3:**
+- PERM-05: an amend-before-approve call.
+- PERM-14: hook denials recorded in `permission.blocked`, and
+  approve-and-retry.
+- Answering a child's request from the root session; asked of BE-E2.
+
 ## 2026-12-02 23:55 — six of seven backend streams and the E2E harness merged
 
 **Landed on `main`** (each merge checked with gofmt, vet, build, traceability,

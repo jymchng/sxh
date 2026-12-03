@@ -24,16 +24,13 @@ func init() {
 		{Name: "hooks", Description: "Show configured hooks", Gate: "hooks"},
 		{Name: "config", Aliases: []string{"settings"}, Description: "Open settings", Requires: "coming soon"},
 		{Name: "theme", Description: "Change the colour theme", Requires: "coming soon"},
-		{Name: "keybindings", Description: "Open the keybindings file", Requires: "coming soon"},
 	}
 	for i := range planned {
 		c := planned[i]
-		// Gated entries stay unavailable even if a daemon advertises the
-		// gate, until a real implementation replaces them.
+		// Planned entries stay unavailable even if the daemon advertises
+		// the gate, until a real implementation replaces them;
+		// commands.Availability words the reason from the live gate.
 		c.Planned = true
-		if c.Requires == "" {
-			c.Requires = "needs sxhd " + c.Gate + " support"
-		}
 		commands.Register(&c)
 	}
 }

@@ -37,23 +37,21 @@ type parkedSession struct {
 }
 
 func hubUI(m *Model) *hubState {
-	if s, ok := m.Ext("tui5.hub").(*hubState); ok {
-		return s
+	s := feature[hubState](m, "tui5.hub")
+	if s.parked == nil {
+		s.parked = map[string]*parkedSession{}
 	}
-	s := &hubState{parked: map[string]*parkedSession{}}
-	m.SetExt("tui5.hub", s)
 	return s
 }
 
 func init() {
-	RegisterInitHook(func(m *Model) {
+	RegisterSetupHook(func(m *Model) tea.Cmd {
 		hubUI(m)
-		if h, _ := m.Ext(hub.ExtFootHint).(*hub.FootHint); h != nil {
-			h.ShowUntil = m.now.Add(10 * time.Second)
-		}
+		foot(m).showUntil = m.now.Add(10 * time.Second)
 		if m.o.Hub {
 			m.openHub(true)
 		}
+		return nil
 	})
 	commands.Register(&commands.Command{
 		Name: "hub", Description: "Open the agent hub (all sessions)",
@@ -203,9 +201,8 @@ func (m *Model) pollHub() tea.Cmd {
 						need++
 					}
 				}
-				if fh, _ := m.Ext(hub.ExtFootHint).(*hub.FootHint); fh != nil {
-					fh.NeedYou, fh.Others = need, others
-				}
+				fs := foot(m)
+				fs.needYou, fs.others = need, others
 			}
 			if h := m.hub(); h != nil {
 				h.SetOverview(entries, errText, m.now, !overview)
@@ -545,23 +542,31 @@ func (m *Model) switchTo(id string, after func(m *Model) tea.Cmd) tea.Cmd {
 func (m *Model) showSession(snap state.Snapshot) tea.Cmd {
 	st := hubUI(m)
 	conn := m.s.Conn()
-	st.parked[m.s.ID()] = &parkedSession{s: m.s, tr: m.tr, draft: m.comp.Value()}
+	outgoing := m.comp.Value()
+	st.parked[m.s.ID()] = &parkedSession{s: m.s, tr: m.tr, draft: outgoing}
+	// The composer keeps drafts per session (drafts.json): SetSession
+	// stores the outgoing draft under the outgoing session and loads the
+	// incoming session's saved draft into an empty composer. A parked
+	// draft is fresher than the saved one.
+	m.comp.SetSession(snap.Session.ID)
+	p := st.parked[snap.Session.ID]
+	switch {
+	case p != nil:
+		m.comp.SetValue(p.draft)
+	case outgoing != "":
+		m.comp.SetValue("")
+	}
 	var ch state.Change
 	cursor := snap.Cursor
-	if p := st.parked[snap.Session.ID]; p != nil && p.s.Cursor() <= snap.Cursor {
+	if p != nil && p.s.Cursor() <= snap.Cursor {
 		m.s, m.tr = p.s, p.tr
 		cursor = p.s.Cursor()
-		m.comp.SetValue(p.draft)
 		ch = state.Change{Session: true}
 	} else {
+		// No parked mirror, or a stale one (its draft is still used).
 		m.s = state.New()
 		ch = m.s.Load(snap)
 		m.tr = newTranscript()
-		draft := ""
-		if p != nil {
-			draft = p.draft // the mirror is stale, the draft is not
-		}
-		m.comp.SetValue(draft)
 	}
 	delete(st.parked, snap.Session.ID)
 	m.s.SetConn(conn)
@@ -569,8 +574,7 @@ func (m *Model) showSession(snap state.Snapshot) tea.Cmd {
 	for _, d := range m.dlg.All() {
 		m.dlg.Remove(d.ID())
 	}
-	m.SetExt(hub.ExtFocus, (*hub.Focus)(nil))
-	m.comp.SetSession(m.s.ID())
+	foot(m).focus = nil
 	m.comp.SetPlaceholder("")
 	m.tr.Sync(m.s, ch)
 	m.openPendingApprovals()

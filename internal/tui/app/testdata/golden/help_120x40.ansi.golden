@@ -24,7 +24,6 @@
 
 
 
-
 [38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────[m
   [38;5;179mHelp[m  [38;5;231;48;5;24m General [m  Commands  
 
@@ -33,7 +32,8 @@
   [38;5;231mShortcuts[m
   / for commands                         esc esc to clear input                 ctrl+shift+_ to undo
   pgup/pgdn to scroll                    ctrl+o to see full transcript          ctrl+z to suspend
-  ctrl+end to jump to bottom             \ then enter for newline
+  ctrl+r to search prompts               \ then enter for newline               ctrl+g to edit in $EDITOR
+  ctrl+end to jump to bottom             ctrl+s to stash prompt                 /keybindings to customize
 
   [38;5;246mFor more help: sxh-tui --help[m
 

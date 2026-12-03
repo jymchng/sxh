@@ -26,10 +26,12 @@ type childViewState struct {
 	childID, parentID, parentTitle, desc, typ string
 }
 
-func childView(m *Model) *childViewState {
-	cv, _ := m.Ext("tui5.child").(*childViewState)
-	return cv
-}
+// childSlot holds the child view state (feature[T]; nil: not a child).
+type childSlot struct{ cv *childViewState }
+
+func childView(m *Model) *childViewState { return feature[childSlot](m, "tui5.child").cv }
+
+func setChildView(m *Model, cv *childViewState) { feature[childSlot](m, "tui5.child").cv = cv }
 
 func init() {
 	commands.Register(&commands.Command{
@@ -154,7 +156,7 @@ func (m *Model) viewChild(childID string) tea.Cmd {
 		m.s.MarkChildRead(childID)
 	}
 	return m.switchTo(childID, func(m *Model) tea.Cmd {
-		m.SetExt("tui5.child", cv)
+		setChildView(m, cv)
 		m.dlg.Push(&childMarker{m: m})
 		m.comp.SetPlaceholder("Message @" + cv.typ + "…")
 		return nil
@@ -168,7 +170,7 @@ func (m *Model) returnToParent() tea.Cmd {
 		return nil
 	}
 	return m.switchTo(cv.parentID, func(m *Model) tea.Cmd {
-		m.SetExt("tui5.child", (*childViewState)(nil))
+		setChildView(m, nil)
 		return refreshTree(m)
 	})
 }

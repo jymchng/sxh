@@ -1,6 +1,7 @@
 package app
 
 import (
+	"strconv"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -28,13 +29,49 @@ const footerCtx keymap.Context = "footer"
 
 const leftWindow = 3 * time.Second
 
+// footState is the footer's per-model state (feature[T]).
+type footState struct {
+	focus *hub.Focus // nil: the composer has the focus
+	// needYou counts other sessions waiting for the user and others the
+	// other sessions the overview knows (HUB-14); `← for agents` shows
+	// until showUntil when there are some.
+	needYou, others int
+	showUntil       time.Time
+}
+
+func foot(m *Model) *footState { return feature[footState](m, "tui5.footer") }
+
 func init() {
 	keymap.RegisterContext(footerCtx, keymap.Global)
-	RegisterInitHook(func(m *Model) {
-		m.SetExt(hub.ExtFootHint, &hub.FootHint{})
+	RegisterSetupHook(func(m *Model) tea.Cmd {
 		m.comp.AddInterceptor(func(c *composer.Model, msg tea.KeyPressMsg) (composer.Result, bool) {
 			return m.footerIntercept(msg)
 		})
+		return nil
+	})
+	RegisterStatusValue(hub.ValFocus, func(m *Model) string {
+		if f := m.focus(); f != nil {
+			return f.Pill
+		}
+		return ""
+	})
+	RegisterStatusValue(hub.ValFocusRow, func(m *Model) string {
+		if f := m.focus(); f != nil {
+			return strconv.Itoa(f.Row)
+		}
+		return ""
+	})
+	RegisterStatusValue(hub.ValNeedYou, func(m *Model) string {
+		if n := foot(m).needYou; n > 0 {
+			return strconv.Itoa(n)
+		}
+		return ""
+	})
+	RegisterStatusValue(hub.ValForAgents, func(m *Model) string {
+		if st := foot(m); st.others > 0 && m.now.Before(st.showUntil) {
+			return "1"
+		}
+		return ""
 	})
 	RegisterActionHandler(keymap.FooterFocus, func(m *Model, key string) tea.Cmd {
 		if !m.focusFooter() {
@@ -76,17 +113,14 @@ func init() {
 		if m.s.Agents().Running() > 0 {
 			return m.now.Truncate(time.Second).Add(time.Second)
 		}
-		if h, _ := m.Ext(hub.ExtFootHint).(*hub.FootHint); h != nil && m.now.Before(h.ShowUntil) {
-			return h.ShowUntil
+		if st := foot(m); m.now.Before(st.showUntil) {
+			return st.showUntil
 		}
 		return time.Time{}
 	})
 }
 
-func (m *Model) focus() *hub.Focus {
-	f, _ := m.Ext(hub.ExtFocus).(*hub.Focus)
-	return f
-}
+func (m *Model) focus() *hub.Focus { return foot(m).focus }
 
 // footerIntercept sees composer keys first.
 func (m *Model) footerIntercept(msg tea.KeyPressMsg) (composer.Result, bool) {
@@ -130,13 +164,13 @@ func (m *Model) focusFooter() bool {
 	if f.Pill == hub.PillAgents && len(hub.PanelRows(m.s)) > 0 {
 		f.Row = 0
 	}
-	m.SetExt(hub.ExtFocus, f)
+	foot(m).focus = f
 	m.dlg.Push(&footerFocus{m: m})
 	return true
 }
 
 func (m *Model) unfocusFooter() {
-	m.SetExt(hub.ExtFocus, (*hub.Focus)(nil))
+	foot(m).focus = nil
 	m.dlg.Remove(footerFocusID)
 }
 
