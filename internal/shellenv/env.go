@@ -193,6 +193,69 @@ func LaunchEnv(environ []string) map[string]string {
 	return out
 }
 
+// LaunchEnvFor picks a launcher's environment for a daemon whose
+// allow-list is allow (shell.status env_allow: names, and prefixes ending
+// in "*"); a nil allow uses the built-in list. Refused names never pass,
+// and the result stays within the limits the daemon enforces (PATH
+// first, then by name), so the request cannot fail on size.
+func LaunchEnvFor(environ []string, allow []string) map[string]string {
+	if allow == nil {
+		return LaunchEnv(environ)
+	}
+	names, prefixes := map[string]bool{}, []string(nil)
+	for _, a := range allow {
+		if p, ok := strings.CutSuffix(a, "*"); ok {
+			prefixes = append(prefixes, p)
+		} else {
+			names[a] = true
+		}
+	}
+	allowed := func(k string) bool {
+		if names[k] {
+			return true
+		}
+		for _, p := range prefixes {
+			if p != "" && strings.HasPrefix(k, p) {
+				return true
+			}
+		}
+		return false
+	}
+	all := map[string]string{}
+	for _, kv := range environ {
+		k, v, ok := strings.Cut(kv, "=")
+		if !ok || v == "" || !ValidName(k) || Refused(k) || !allowed(k) ||
+			len(v) > MaxClientEnvValue || strings.ContainsRune(v, 0) {
+			continue
+		}
+		if k == "PATH" {
+			if v = cleanPath(v); v == "" {
+				continue
+			}
+		}
+		all[k] = v
+	}
+	keys := make([]string, 0, len(all))
+	for k := range all {
+		if k != "PATH" {
+			keys = append(keys, k)
+		}
+	}
+	sort.Strings(keys)
+	if _, ok := all["PATH"]; ok {
+		keys = append([]string{"PATH"}, keys...)
+	}
+	out, total := map[string]string{}, 0
+	for _, k := range keys {
+		n := len(k) + len(all[k])
+		if len(out) >= MaxClientEnvKeys || total+n > MaxClientEnvTotal {
+			continue
+		}
+		out[k], total = all[k], total+n
+	}
+	return out
+}
+
 // Entries renders env as sorted KEY=VALUE entries.
 func Entries(env map[string]string) []string {
 	out := make([]string, 0, len(env))

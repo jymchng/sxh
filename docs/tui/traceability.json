@@ -1931,7 +1931,7 @@
   },
   "REND-10": {
     "impl": "tool.output (per-stream offsets), tool.output_tail with streams, snapshot tool_tails; execute_shell tool.output events carry timeout_ms, cwd and description, with a started and a done event (internal/tools/builtin/shell.go) | internal/tui (TUI-6): a running command shows its latest lines live with `Running… (9s · timeout 30s)` ticking each second, then collapses",
-    "notes": "Daemon side done (tails are an in-memory cache; after a restart only tool_result remains). TUI: Gap: the `(ctrl+b ctrl+b (twice) to run in background)` hint after ~15 s is not shown; the TUI does not yet show the call's description or cwd from tool.output (SHELL-1 phase B).",
+    "notes": "Daemon side done (tails are an in-memory cache; after a restart only tool_result remains). TUI: Gap: the `(ctrl+b ctrl+b (twice) to run in background)` hint after ~15 s is not shown; the TUI does not yet show the call's description, cwd or sandbox state; stream PART-R owns that, and docs/protocol/shell.md \"Client rendering of shell calls\" lists the fields to render.",
     "status": "partial",
     "tests": "internal/history (L3, daemontest over the Unix socket): TestL3SessionSnapshotWhileBusy (tail); internal/history: TestTailStore; internal/tools/builtin: TestShellDescriptionAndMetadataInEvents | TestRunningTailAndTimeout, transcript TestGolden tools"
   },

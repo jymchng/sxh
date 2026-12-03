@@ -6,9 +6,11 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/sxh-io/sxh/internal/config"
 	"github.com/sxh-io/sxh/internal/testutil/daemontest"
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
 )
@@ -96,5 +98,68 @@ func TestLaunchFlagsAgainstDaemon(t *testing.T) {
 	}
 	if len(roots.Roots) != 1 || roots.Roots[0] != shared {
 		t.Fatalf("roots %v, want [%s]", roots.Roots, shared)
+	}
+}
+
+// SHELL-1 launcher: the launching shell's allow-listed environment reaches
+// the session's commands, is redacted in the session record, and follows
+// the shell that resumes the session.
+func TestLaunchEnvAgainstDaemon(t *testing.T) {
+	d := daemontest.Start(t, daemontest.Options{Configure: func(c *config.Config) {
+		c.Tools.ShellEnvAllow = []string{"MY_SITE_VAR"}
+	}})
+	ws, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	link, err := daemonlink.Dial(ctx, daemonlink.Options{Socket: d.Socket, ClientID: "launch-env-test", Heartbeat: 200 * time.Millisecond})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = link.Close() })
+	caps, err := link.Capabilities(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := link.CreateSession(ctx, "env", ws, "launch-env-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	o, _ := parseFlags(nil, &bytes.Buffer{})
+	echo := func() string {
+		t.Helper()
+		if _, err := link.Attach(ctx, s.ID, daemonlink.RoleApprover); err != nil {
+			t.Fatal(err)
+		}
+		var r struct {
+			Stdout string `json:"stdout"`
+		}
+		if err := link.Call(ctx, "session.shell", map[string]any{"session_id": s.ID, "command": `echo "$VIRTUAL_ENV|$MY_SITE_VAR|$LD_PRELOAD"`}, &r); err != nil {
+			t.Fatal(err)
+		}
+		return strings.TrimSpace(r.Stdout)
+	}
+	var warn bytes.Buffer
+	applyLaunchEnv(ctx, link, caps, s.ID, o, []string{"PATH=" + os.Getenv("PATH"), "VIRTUAL_ENV=/venv/a", "MY_SITE_VAR=site", "LD_PRELOAD=/x.so"}, &warn)
+	if warn.Len() != 0 {
+		t.Fatalf("warning: %s", warn.String())
+	}
+	if got := echo(); got != "/venv/a|site|" {
+		t.Fatalf("command environment: %q", got)
+	}
+	var rec struct {
+		Config map[string]string `json:"config"`
+	}
+	if err := link.Call(ctx, "session.get", map[string]any{"session_id": s.ID}, &rec); err != nil {
+		t.Fatal(err)
+	}
+	if v := rec.Config["shell.env"]; !strings.Contains(v, "<redacted>") || strings.Contains(v, "/venv/a") {
+		t.Fatalf("session record shell.env not redacted: %q", v)
+	}
+	// Resumed from another terminal: its environment replaces the stored one.
+	applyLaunchEnv(ctx, link, caps, s.ID, o, []string{"VIRTUAL_ENV=/venv/b"}, &warn)
+	if got := echo(); got != "/venv/b||" || warn.Len() != 0 {
+		t.Fatalf("after resume: %q %s", got, warn.String())
 	}
 }
