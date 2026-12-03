@@ -265,3 +265,30 @@ func TestBranchGateClosed(t *testing.T) {
 		t.Fatalf("toast %q", g.toastText())
 	}
 }
+
+// CMD-02: /clear starts a new session in the same workspace and only
+// detaches the old one: nothing archives or deletes it, so it stays
+// resumable (sxh-tui -r, /resume).
+func TestClearKeepsTheOldSessionResumable(t *testing.T) {
+	f := newTUI4Fixture(t, nil)
+	f.link.Snap = state.Snapshot{Session: state.SessionInfo{ID: "ses-2", WorkspacePath: "/home/dev/src/calc", Status: "ACTIVE"}}
+	f.command("/clear")
+	if f.m.s.ID() != "ses-2" {
+		t.Fatalf("attached %q", f.m.s.ID())
+	}
+	create := f.link.CallsTo("session.create")
+	if len(create) != 1 || create[0].Args[1] != "/home/dev/src/calc" {
+		t.Fatalf("session.create %+v", create)
+	}
+	if d := f.link.CallsTo("session.detach"); len(d) != 1 || d[0].Args[0] != "ses-1" {
+		t.Fatalf("session.detach %+v", d)
+	}
+	for _, m := range []string{"session.archive", "session.delete"} {
+		if len(f.link.CallsTo(m)) != 0 {
+			t.Fatalf("/clear called %s", m)
+		}
+	}
+	if !strings.Contains(f.toastText(), "the previous one stays in sxhd") {
+		t.Fatalf("toast %q", f.toastText())
+	}
+}
