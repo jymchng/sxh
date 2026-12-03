@@ -11,7 +11,7 @@
 //
 // The flags, all optional, are:
 //
-//	-config file     JSON configuration file
+//	-config file     JSON configuration file (default $SXH_CONFIG)
 //	-db path         override database.path
 //	-socket path     override socket.path
 //	-http addr       override http.listen (it does not enable the transport)
@@ -22,8 +22,10 @@
 // in this order: built-in defaults, the JSON file, SXH_* environment
 // variables, then the -db, -socket and -http flags. The -log-level flag is
 // applied afterwards by rebuilding the logger with the configured format.
-// sxhd does not read SXH_CONFIG; the config file is only taken from
-// -config. See docs/configuration.md for every setting.
+// The config file is taken from -config, or from SXH_CONFIG when -config is
+// not given, as sxh and sxh-tui do (config.ResolvePath), so a daemon started
+// by a client reads the client's file. See docs/configuration.md for every
+// setting.
 //
 // # Startup
 //

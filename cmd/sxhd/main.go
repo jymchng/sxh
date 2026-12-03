@@ -21,7 +21,7 @@ import (
 )
 
 func main() {
-	cfgPath := flag.String("config", "", "configuration file (JSON)")
+	cfgPath := flag.String("config", "", "configuration file (JSON; default $SXH_CONFIG)")
 	dbPath := flag.String("db", "", "override database path")
 	socketPath := flag.String("socket", "", "override unix socket path")
 	httpListen := flag.String("http", "", "override HTTP listen address")
@@ -34,7 +34,7 @@ func main() {
 		return
 	}
 
-	cfg, err := config.Load(*cfgPath, func(c *config.Config) {
+	cfg, err := config.Load(config.ResolvePath(*cfgPath), func(c *config.Config) {
 		if *dbPath != "" {
 			c.Database.Path = *dbPath
 		}

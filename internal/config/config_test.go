@@ -207,3 +207,17 @@ func TestRedactToken(t *testing.T) {
 		t.Fatalf("redact short = %q", got)
 	}
 }
+
+func TestResolvePathFlagThenEnv(t *testing.T) {
+	t.Setenv(EnvConfigPath, "/from/env.json")
+	if got := ResolvePath("/from/flag.json"); got != "/from/flag.json" {
+		t.Fatalf("flag should win, got %q", got)
+	}
+	if got := ResolvePath(""); got != "/from/env.json" {
+		t.Fatalf("env fallback, got %q", got)
+	}
+	t.Setenv(EnvConfigPath, "")
+	if got := ResolvePath(""); got != "" {
+		t.Fatalf("no flag, no env: got %q", got)
+	}
+}

@@ -202,6 +202,21 @@ func Default() Config {
 	}
 }
 
+// EnvConfigPath names the environment variable that selects the
+// configuration file when no -config/--config flag is given. sxhd, sxh and
+// sxh-tui all honour it, so a daemon started by a client reads the same file
+// as the client (same socket, same data directory).
+const EnvConfigPath = "SXH_CONFIG"
+
+// ResolvePath returns the configuration file to load: the explicit flag
+// value when set, otherwise $SXH_CONFIG (which may be empty: defaults only).
+func ResolvePath(flagValue string) string {
+	if flagValue != "" {
+		return flagValue
+	}
+	return os.Getenv(EnvConfigPath)
+}
+
 // Load builds the final configuration: defaults, then the JSON file at
 // path (if non-empty), then environment variables, then the override hook.
 func Load(path string, overrides func(*Config)) (*Config, error) {

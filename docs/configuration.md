@@ -2,7 +2,10 @@
 
 JSON file (see `sxh.json.example`), `SXH_*` environment variables and
 flags; precedence **defaults < file < environment < flags**. Validate
-with `sxh config validate --config <file>`.
+with `sxh config validate --config <file>`. The file is named by
+`--config`/`-config`, or by `SXH_CONFIG` when no flag is given; `sxhd`,
+`sxh` and `sxh-tui` all honour it, so a daemon started by a client reads
+the client's file (same socket and data directory).
 
 This file configures the daemon itself. Session behaviour (permission
 rules per user, project and workspace, default mode and model,
