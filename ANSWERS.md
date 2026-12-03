@@ -3,6 +3,18 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-03 18:30
+
+**Asked:** (paste of Claude Code showing `✻ Waiting for 7 background agents to finish` with main idle) "Analyze why the `✻ Waiting for 7 background agents to finish` and the foreground agent goes to IDLE is not implemented in sxh."
+
+**Answer:** The waiting line already exists in sxh (REND-13). It replaces the turn line with `✻ Waiting for N background agents to finish` when the session is idle and background agents run. It never shows because of one default:
+- **Claude Code 2.1.335** tells the model "Subagents run in the background by default; you'll be notified when one completes. Pass `run_in_background: false` only when your very next action depends on the result…". The main turn ends right after launching agents, and main goes idle. The turn line, rendered from the turn's `pendingBackgroundAgentCount`, becomes "Waiting for **N** background agents to finish". Results arrive later as notifications that start a new turn.
+- **sxh's task tool** defaults `run_in_background` to false, so the parent turn stays running until the children finish and never goes idle.
+
+The fix (background by default, with Claude Code's tool text, and an end-to-end check of idle, the waiting line, notifications and the line reverting) is a priority for the daemon agent (PART-D).
+
+Also reported: PART-C is merged to main (fbe6384). Cross-session messaging is finished (any live session can list and message any other), and its merge is next.
+
 ## 2026-12-03 18:05
 
 **Asked:** "CTRL+x CTRL+s doesn't send the queued message immediately. Please achieve parity with claude code."

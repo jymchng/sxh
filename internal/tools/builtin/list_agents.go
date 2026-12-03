@@ -23,8 +23,10 @@ func (t *listAgentsTool) Definition() tools.Definition {
 	return tools.Definition{
 		Name: ListAgentsToolName,
 		Description: "List the agent sessions you can message with send_message: your parent, your " +
-			"subagents, the other sessions of your session tree and allow-listed peers, with their " +
-			"session id, name, relation to you, status and number of undelivered messages.",
+			"subagents, the other sessions of your session tree, and every other live session on this " +
+			"daemon (relation \"other\", any workspace). Each row leads with the name to use as " +
+			"send_message `to` (with \" [ref]\" appended when two sessions share a name), then the " +
+			"session id, relation to you, status, workspace, last activity and undelivered messages.",
 		InputSchema: schema(`{},"required":[]`),
 		Effects:     []tools.Effect{tools.EffectAgent},
 	}

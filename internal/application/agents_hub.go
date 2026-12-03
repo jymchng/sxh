@@ -214,7 +214,11 @@ type Peer struct {
 	Name      string `json:"name"`
 	// Handle is the session's messaging handle (configured, else a slug
 	// of the title; "" when the title has no letters or digits).
-	Handle         string    `json:"handle,omitempty"`
+	Handle string `json:"handle,omitempty"`
+	// Ref is the session's short ref, set when another listed session
+	// shares its handle or title: the model addresses it as
+	// "<handle> [<ref>]" (Claude Code's `name [ref]`).
+	Ref            string    `json:"ref,omitempty"`
 	Workspace      string    `json:"workspace"`
 	Relation       string    `json:"relation"`
 	Kind           string    `json:"kind"`
@@ -235,11 +239,12 @@ type Peers struct {
 	// Siblings lists the tree members that share this session's parent
 	// (a subset of Tree, for clients that group by relation).
 	Siblings []Peer `json:"siblings"`
-	// Peers lists the allow-listed sessions outside the tree.
+	// Peers lists the other live sessions of the daemon, outside the
+	// tree (relation "other"), most recently active first. Every live
+	// session is addressable (owner decision D13).
 	Peers []Peer `json:"peers"`
-	// Sessions (scope "all" only) lists every other live session that the
-	// send_message tool cannot address; a client with controller on one
-	// may still send to it (session.send_message).
+	// Sessions (scope "all" only) is kept for older clients and is now
+	// always empty: no live session is outside what send_message reaches.
 	Sessions []Peer `json:"sessions,omitempty"`
 }
 
@@ -300,7 +305,7 @@ func (m *AgentsModule) PeersScoped(ctx context.Context, sessionID, scope string)
 			out.Parent = &pp
 		case messaging.RelationChild:
 			out.Children = append(out.Children, p)
-		case messaging.RelationPeer:
+		case messaging.RelationOther:
 			out.Peers = append(out.Peers, p)
 		default:
 			out.Tree = append(out.Tree, p)
@@ -308,18 +313,42 @@ func (m *AgentsModule) PeersScoped(ctx context.Context, sessionID, scope string)
 	}
 	if scope == PeersScopeAll {
 		out.Sessions = []Peer{}
-		list, err := m.s.repos.Sessions.ListFilteredTx(ctx, m.s.db.SQL(), sqlite.SessionFilter{})
-		if err != nil {
-			return nil, err
+	}
+	markRefs(out)
+	return out, nil
+}
+
+// markRefs sets Ref on every listed session whose handle (or, without
+// one, title) is shared by another listed session or by self.
+func markRefs(p *Peers) {
+	key := func(e *Peer) string {
+		if e.Handle != "" {
+			return "@" + e.Handle
 		}
-		for _, s := range list {
-			if seen[s.ID] || s.Status == session.Archived {
-				continue
-			}
-			out.Sessions = append(out.Sessions, peerOf(s, "other"))
+		return "t:" + strings.ToLower(e.Name)
+	}
+	rows := []*Peer{&p.Self}
+	if p.Parent != nil {
+		rows = append(rows, p.Parent)
+	}
+	for _, list := range [][]Peer{p.Children, p.Tree, p.Siblings, p.Peers} {
+		for i := range list {
+			rows = append(rows, &list[i])
 		}
 	}
-	return out, nil
+	ids := map[string]map[string]bool{}
+	for _, e := range rows {
+		k := key(e)
+		if ids[k] == nil {
+			ids[k] = map[string]bool{}
+		}
+		ids[k][e.SessionID] = true
+	}
+	for _, e := range rows {
+		if len(ids[key(e)]) > 1 {
+			e.Ref = messaging.Ref(e.SessionID)
+		}
+	}
 }
 
 func maxTime(a, b time.Time) time.Time {

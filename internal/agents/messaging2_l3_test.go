@@ -60,7 +60,7 @@ func TestHandlesAndTargetResolution(t *testing.T) {
 	if reason, _ := client.MessageRefusal(err); reason != "ambiguous_target" {
 		t.Fatalf("ambiguous prefix: %v", err)
 	}
-	for _, want := range []string{w1, w2, "@api-worker-1", `"API worker #2"`, "peer, ", h.ws} {
+	for _, want := range []string{w1, w2, "@api-worker-1", `"API worker #2"`, "other, ", h.ws} {
 		if !strings.Contains(err.Error(), want) {
 			t.Fatalf("ambiguous refusal lacks %q: %v", want, err)
 		}
@@ -81,11 +81,15 @@ func TestHandlesAndTargetResolution(t *testing.T) {
 			t.Fatalf("handle %q accepted", bad)
 		}
 	}
-	// Outside the tree and peer list: unknown_target for the tool form.
-	if _, err := send("far-away"); err == nil {
-		t.Fatal("a session outside the scope was addressable")
+	// Every live session is addressable (message_any_session); a name
+	// nobody has is unknown_target.
+	if r, err := send("far-away"); err != nil || r["to_session_id"] != far {
+		t.Fatalf("unrelated session: %v %v", err, r)
+	}
+	if _, err := send("nobody-here"); err == nil {
+		t.Fatal("an unknown name was addressable")
 	} else if reason, _ := client.MessageRefusal(err); reason != "unknown_target" {
-		t.Fatalf("out of scope: %v", err)
+		t.Fatalf("unknown name: %v", err)
 	}
 
 	var peers struct {
@@ -97,10 +101,15 @@ func TestHandlesAndTargetResolution(t *testing.T) {
 	if err := h.c.Do(h.ctx, "session.peers", map[string]any{"session_id": a, "scope": "all"}, &peers); err != nil {
 		t.Fatal(err)
 	}
-	if peers.Self["handle"] != "lead" || peers.Self["workspace"] != h.ws || len(peers.Peers) != 2 || peers.Siblings == nil {
+	if peers.Self["handle"] != "lead" || peers.Self["workspace"] != h.ws || len(peers.Peers) != 3 || peers.Siblings == nil {
 		t.Fatalf("peers %+v", peers)
 	}
-	if len(peers.Sessions) != 1 || peers.Sessions[0]["session_id"] != far || peers.Sessions[0]["relation"] != "other" {
+	for _, p := range peers.Peers {
+		if p["relation"] != "other" {
+			t.Fatalf("relation %+v", p)
+		}
+	}
+	if len(peers.Sessions) != 0 {
 		t.Fatalf("scope all sessions %+v", peers.Sessions)
 	}
 	if err := h.c.Do(h.ctx, "session.peers", map[string]any{"session_id": a, "scope": "bogus"}, nil); rpcCode(err) != jsonrpc.CodeInvalidParams {
@@ -164,7 +173,7 @@ func TestReplyKindSummaryAndClientRelay(t *testing.T) {
 		t.Fatalf("b framing %q", last)
 	}
 	aReq := h.d.Fake().RequestsFor("a-got")[0]
-	if last := aReq.Messages[len(aReq.Messages)-1].Text(); !strings.Contains(last, `in_reply_to="`+orig.MessageID+`"`) || !strings.Contains(last, `relation="peer"`) {
+	if last := aReq.Messages[len(aReq.Messages)-1].Text(); !strings.Contains(last, `in_reply_to="`+orig.MessageID+`"`) || !strings.Contains(last, `relation="other"`) {
 		t.Fatalf("reply framing %q", last)
 	}
 	// message.delivered carries the round.

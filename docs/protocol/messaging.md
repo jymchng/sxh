@@ -9,7 +9,9 @@ Capability strings (`runtime.capabilities.features`): `messaging`; the second
 pass (PART-X) adds `message_handles` (handles, prefixes, `children`,
 `session.peers` scope), `message_replies` (`@reply`, `in_reply_to`, `kind`,
 `summary`), `message_cancel` (`session.cancel_message`), `message_expiry` and
-`message_idle_notice` (`notify_when_idle`).
+`message_idle_notice` (`notify_when_idle`). `message_any_session` (2026-12-03):
+every live session of the daemon is addressable and listed, unrelated ones
+with relation `other` (Claude Code's cross-session messaging, §3.2).
 
 ## 1. Rules
 
@@ -37,7 +39,7 @@ Table `session_messages` (migrations 0011 and 0015):
 | `from_session_id` | sender session; empty for a client relay |
 | `from_label` | sender's display label at send time (untrusted text, max 80 bytes) |
 | `to_session_id` | recipient |
-| `relation` | the sender as seen by the recipient: `parent`, `child`, `tree` (same session tree), `peer`, `client` |
+| `relation` | the sender as seen by the recipient: `parent`, `child`, `tree` (same session tree), `other` (an unrelated session), `client`; rows stored before 2026-12-03 may say `peer` (the former allow-list) |
 | `body` | text, max `agents.message_max_bytes` (64 KiB) |
 | `kind` | `text` (default), `task` (a work request), `notice` (written by the daemon: idle notices), `protocol` (reserved for teams) |
 | `summary` | sender's short label for previews (optional, max 120 characters) |
@@ -112,10 +114,10 @@ Authorization:
 
 - with `from_session_id`: **controller on the sender session** (the client
   speaks for that session). The message is attributed to it and `relation` is
-  computed by the daemon from the two sessions' lineage. The recipient must be
-  one the sender's `send_message` tool can address (its tree or
-  `message_peers`, §3.2); any other recipient also needs controller on the
-  recipient (denied otherwise);
+  computed by the daemon from the two sessions' lineage. The recipient may be
+  any live session (what the sender's `send_message` tool reaches, §3.2); an
+  archived recipient also needs controller on it (denied otherwise) and is
+  then refused as `target_archived`;
 - without `from_session_id`: **controller on the target session**. The message
   is a client relay (`relation: "client"`, `from_label` is the client id).
   A human who wants to give a session *instructions* uses `turn.submit`; a
@@ -161,13 +163,26 @@ included, with `in_reply_to` set. When that sender was a client relay (no
 session), nothing is queued: the reply is recorded in the replying session's
 log as `message.sent` with `outcome: "answered_client"`, `to_client` (the
 client id) and the full `text`, where that client reads it. `@reply` with
-nothing delivered is refused with `no_reply_target`. Addressable sessions are the sender's **session tree** (its
-root and every descendant: parent, children, siblings) plus the sessions
-allow-listed in the sender's session config key `message_peers`
-(comma-separated session ids, set through `session.configure`; ids must exist
-and must not be the session itself, at most 64). An ambiguous name is refused
-with the candidates listed; nothing is guessed. Archived sessions are not
-addressable.
+nothing delivered is refused with `no_reply_target`.
+
+**Addressable sessions: every live session of the daemon** (not archived),
+except the sender itself: its session tree (root and every descendant:
+parent, children, siblings) and every other session, whatever its workspace
+or kind, with relation `other`. This is Claude Code 2.1.335's cross-session
+messaging (`SendMessage({to: name})` reaches the other local sessions; the
+message drains at the receiver's next tool round and the receiver answers by
+replying to the sender), adapted: **no gating** (plan D13, MSG-24 n.a.):
+Claude Code may hold a message for approval when the two sessions run in
+different permission modes; sxh never holds or gates one. The guards of §6
+(loop guard, burst, queue cap, size) apply to every sender, and a message is
+still never consent (§1). A subagent sends under its own session (it is an
+addressable session in sxh, so a reply reaches it), where Claude Code sends
+under its parent's address. An ambiguous name is refused with the candidates
+listed, each with its short ref (`[<last 6 characters of the id>]`); nothing
+is guessed. `to: "<name> [<ref>]"` (as `list_agents` prints colliding names)
+picks one of them. The session config key `message_peers` (the former
+allow-list) is **deprecated**: it is still accepted and validated but has no
+effect.
 
 `wake` is optional:
 
@@ -194,9 +209,20 @@ is the same object as the method result:
 ### 3.2.1 Tool `list_agents`
 
 Effects: `agent`, no parameters, allowed by default like `send_message`. It
-returns the list of `session.peers` (§7) as text, one line per session
-(`- <id> @<handle> "<name>", <relation>, <status>[, task: …][, N undelivered messages]`),
-with the structured `session.peers` result as data.
+returns the list of `session.peers` (§7) as text, one line per session,
+led by the address (Claude Code's `name [ref]` rows):
+
+```
+- @<handle>[ [<ref>]][ "<title>"] (<id>): <relation>, <status>[, workspace <path>][, last active 4m ago][, task: …][, N undelivered messages]
+```
+
+The tree comes first (parent, children, other members), then
+`Other sessions on this daemon (most recently active first):` with the
+unrelated sessions (relation `other`, with their workspace), at most 50 (a
+last line counts the rest). ` [<ref>]` is shown only when two listed sessions
+share the handle (or, without one, the title). With nobody to list it says
+`(none: no other live session on this daemon)`. The structured
+`session.peers` result is the data.
 
 ### 3.3 Refusals
 
@@ -213,7 +239,7 @@ with `message refused: <reason>`; for the method it is a conflict error with
 
 | Reason | When |
 |---|---|
-| `unknown_target` | no such session, or (tool) not in the sender's tree or peer list; the text lists the known targets |
+| `unknown_target` | no live session by that id, name or ref; the text lists the known targets |
 | `ambiguous_target` | several addressable sessions share the name |
 | `self` | the sender addressed itself |
 | `target_archived` | the recipient is archived |
@@ -383,14 +409,16 @@ subagent whose last run a human stopped: agents' sends are refused with
 `messages from agents are refused until you send something`).
 
 `session.peers` returns the sessions the `send_message` tool of `session_id`
-can address, each as `{session_id, name, handle?, workspace, relation, kind,
-status, description?, queued_messages, last_activity_at}` (`relation` as seen by
-`session_id`; `self` has relation `self`; `status` is the agent status of
-`agents.md` §3.1). `siblings` repeats the `tree` members that share the
-session's parent. Scope `all` adds `sessions`: every other live session (relation
-`other`), which a client with controller on it may still message through the
-method. Values are computed on every call. It backs `/peers` and `@`
-completion.
+can address, each as `{session_id, name, handle?, ref?, workspace, relation,
+kind, status, description?, queued_messages, last_activity_at}` (`relation` as
+seen by `session_id`; `self` has relation `self`; `status` is the agent status
+of `agents.md` §3.1; `ref` is set when another listed session shares the
+handle, or the title when there is no handle). `siblings` repeats the `tree`
+members that share the session's parent. `peers` lists every other live
+session of the daemon (relation `other`), most recently active first. Scope
+`all` is kept for older clients: its `sessions` list is now always empty,
+since no live session is out of reach. Values are computed on every call. It
+backs `/peers` and `@` completion.
 
 ## 8. Configuration
 
@@ -404,10 +432,9 @@ completion.
 | `agents.message_ttl_seconds` | `604800` (7 days) | undelivered messages expire after it (negative: never) |
 | `agents.stall_after_seconds` | `120` | a running turn without progress this long is `stalled` in `session.overview` (agents.md §3.5; negative: off) |
 
-Session config keys (through `session.configure`): `message_peers`,
-comma-separated ids of sessions outside the tree that this session's
-`send_message` tool may address; `handle`, the session's messaging handle
-(§3.2).
+Session config keys (through `session.configure`): `handle`, the session's
+messaging handle (§3.2); `message_peers` (deprecated, no effect: every live
+session is addressable).
 
 The requirement's `[messaging] max_bytes, queue_cap, burst, hop_limit` keys
 live in the `agents` area as `message_*` (one area for subagents and
