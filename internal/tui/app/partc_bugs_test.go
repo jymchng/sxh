@@ -9,6 +9,7 @@ import (
 
 	"github.com/sxh-io/sxh/internal/tui/anim"
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
+	"github.com/sxh-io/sxh/internal/tui/state"
 )
 
 // Side-by-side 2026-12-03 B2 / CMD-49: an unknown /command answers with
@@ -185,5 +186,34 @@ func TestExpiredToastStopsFrames(t *testing.T) {
 	f.m.ticker = anim.Ticker{Schedule: sched}
 	if f.m.arm(); f.m.ticker.Pending() && next <= time.Second {
 		t.Fatalf("a frame is armed %v ahead at idle after the hint expired", next)
+	}
+}
+
+// Side-by-side 2026-12-03 B8 / REND-24: the plan call's result shows
+// fixed wording, never the model-facing tool result prose.
+func TestPlanResultFixedWording(t *testing.T) {
+	f := newFixture(t, daemonlink.RoleApprover)
+	withCaps(f, tui3Features...)
+	f.configChanged("plan")
+	f.link.CallFn = func(method string, params, result any) error { return nil }
+	planRequested(f, "int-1")
+	f.key("1")
+	content := map[string]any{"interaction_id": "int-1", "call_id": "cp", "kind": "plan", "state": "ANSWERED",
+		"plan":   "# Plan: Add mod()\n\nAdd `mod(a, b)` under div().\n",
+		"answer": map[string]any{"approved": true, "next_mode": "acceptEdits"}, "answered_by": f.link.ClientID()}
+	upd := f.ev("message.updated", map[string]any{"item_id": "it-pi", "turn_id": "turn-1", "type": state.ItemPlan})
+	upd.Item = item("it-pi", "turn-1", state.ItemPlan, 11, content)
+	res := f.ev("message.created", map[string]any{"item_id": "it-pr", "turn_id": "turn-1", "type": state.ItemToolResult})
+	res.Item = item("it-pr", "turn-1", state.ItemToolResult, 12, map[string]any{"call_id": "cp", "output": map[string]any{
+		"output": "The user approved the plan. Plan mode is off; the permission mode is now acceptEdits. You can start implementing.", "is_error": false}})
+	f.emit(upd, f.ev("interaction.answered", map[string]any{"interaction_id": "int-1", "kind": "plan", "state": "ANSWERED",
+		"answer": content["answer"], "answered_by": f.link.ClientID()}), res)
+	f.configChanged("acceptEdits")
+	s := f.screen()
+	if strings.Contains(s, "Plan mode is off") || strings.Contains(s, "You can start implementing") {
+		t.Fatalf("model-facing prose shown:\n%s", s)
+	}
+	if !strings.Contains(s, "⎿  User approved the plan") || !strings.Contains(s, "Plan approved · accept edits on") {
+		t.Fatalf("no fixed approval row:\n%s", s)
 	}
 }
