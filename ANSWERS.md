@@ -3,6 +3,18 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-03 10:50
+
+**Asked:** do you support OpenAI Chat Completions?
+
+**Answer:** Yes. The `openai` provider type is a Chat Completions client.
+- **Request:** sxh calls `POST {base_url}/chat/completions` with `stream: true` and `stream_options.include_usage`.
+- **Tools:** sent as `tools` with `type: function`. Streamed `tool_calls` deltas are reassembled.
+- **Reasoning:** `/effort` maps to `reasoning_effort`, adjustable per provider with `effort_map`. Reasoning text streamed as `reasoning_content` or `reasoning` is read.
+- **Usage:** read from the final chunk, including cached-token counts (`prompt_tokens_details.cached_tokens` and DeepSeek's `prompt_cache_hit_tokens`).
+- **Other options:** `discover_models` lists models from `GET {base_url}/models`. Custom headers work as in the previous answer.
+- **Not supported:** OpenAI's newer Responses API (`/responses`) and image inputs.
+
 ## 2026-12-03 10:40
 
 **Asked:** add the provider custom-header option; does sxh support OpenAI
