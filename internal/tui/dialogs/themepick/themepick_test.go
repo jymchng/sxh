@@ -71,7 +71,7 @@ func TestEveryBuiltinRowResolves(t *testing.T) {
 func TestPickerIntents(t *testing.T) {
 	e := env()
 	p := New(entries(t), "dark", true)
-	if h, _ := p.Highlighted(); h.Name != "dark" || p.ID() != ID || !p.Modal() || p.Contexts()[0] != keymap.Select {
+	if h, _ := p.Highlighted(); h.Name != "dark" || p.ID() != ID || !p.Modal() || p.Contexts()[0] != keymap.ThemePicker {
 		t.Fatalf("highlight %q", h.Name)
 	}
 	// Moving the highlight previews that theme.

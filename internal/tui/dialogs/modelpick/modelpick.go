@@ -97,7 +97,7 @@ func (p *Picker) ID() string                   { return ID }
 func (p *Picker) Placement() dialogs.Placement { return dialogs.Pane }
 func (p *Picker) Modal() bool                  { return true }
 func (p *Picker) Contexts() []keymap.Context {
-	return []keymap.Context{keymap.Tabs, keymap.Select}
+	return []keymap.Context{keymap.ModelPicker, keymap.Tabs, keymap.Select}
 }
 
 func (p *Picker) HandleAction(env dialogs.Env, a keymap.Action, key string) (bool, tea.Cmd) {
@@ -322,7 +322,7 @@ func (e *Effort) ID() string                   { return EffortID }
 func (e *Effort) Placement() dialogs.Placement { return dialogs.Pane }
 func (e *Effort) Modal() bool                  { return true }
 func (e *Effort) Contexts() []keymap.Context {
-	return []keymap.Context{keymap.Tabs, keymap.Select}
+	return []keymap.Context{keymap.EffortSlider, keymap.Tabs, keymap.Select}
 }
 
 func (e *Effort) HandleAction(env dialogs.Env, a keymap.Action, key string) (bool, tea.Cmd) {

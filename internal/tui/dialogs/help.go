@@ -68,7 +68,7 @@ func (d *Help) ID() string           { return "help" }
 func (d *Help) Placement() Placement { return Pane }
 func (d *Help) Modal() bool          { return true }
 func (d *Help) Contexts() []keymap.Context {
-	return []keymap.Context{keymap.Tabs, keymap.Select}
+	return []keymap.Context{keymap.Help, keymap.Tabs, keymap.Select}
 }
 
 func (d *Help) HandleAction(env Env, a keymap.Action, key string) (bool, tea.Cmd) {

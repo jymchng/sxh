@@ -12,6 +12,7 @@ import (
 
 	"github.com/sxh-io/sxh/internal/tui/anim"
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
+	"github.com/sxh-io/sxh/internal/tui/keymap"
 	"github.com/sxh-io/sxh/internal/tui/state"
 )
 
@@ -449,5 +450,20 @@ func TestHeaderShowsEffort(t *testing.T) {
 	f.emit(f.ev("session.config_changed", map[string]any{"changed": map[string]any{"provider": "fake", "model": "fake"}, "by": "cli"}))
 	if f.m.o.Header.Model != "fake" {
 		t.Fatalf("a model without effort: %q", f.m.o.Header.Model)
+	}
+}
+
+// KEY-09: Claude Code's context names resolve to sxh contexts once every
+// dialog package registered its own (Settings is the /config dialog,
+// Footer the footer focus); the chord timeout is CC's 3 s.
+func TestKeybindingContextNamesAndChordTimeout(t *testing.T) {
+	k := keymap.Default()
+	for _, name := range []string{"Settings", "Footer", "ModelPicker", "EffortSlider", "ThemePicker", "Help", "MessageSelector", "Chat", "Confirmation"} {
+		if diags := k.ApplyJSON([]byte(`{"bindings": [{"context": "` + name + `", "bindings": {"alt+j": "select:next"}}]}`)); len(diags) != 0 {
+			t.Errorf("%s: %v", name, diags)
+		}
+	}
+	if keymap.ChordTimeout != 3*time.Second {
+		t.Errorf("chord timeout %v, want CC's 3s", keymap.ChordTimeout)
 	}
 }

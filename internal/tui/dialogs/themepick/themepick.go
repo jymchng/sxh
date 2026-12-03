@@ -120,7 +120,9 @@ func (p *Picker) Highlighted() (Entry, bool) {
 func (p *Picker) ID() string                   { return ID }
 func (p *Picker) Placement() dialogs.Placement { return dialogs.Pane }
 func (p *Picker) Modal() bool                  { return true }
-func (p *Picker) Contexts() []keymap.Context   { return []keymap.Context{keymap.Select} }
+func (p *Picker) Contexts() []keymap.Context {
+	return []keymap.Context{keymap.ThemePicker, keymap.Select}
+}
 
 // preview is the intent for the highlighted row: its theme, or the theme
 // in use while `New custom theme…` is highlighted.

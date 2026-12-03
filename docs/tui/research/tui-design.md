@@ -1633,7 +1633,7 @@ first, then its parents, then `global`.
   character.
 - Matching is case-insensitive, and the names are bubbletea's `Key.String()` forms.
 - **Chords** are two keystrokes separated by a space. The first must be a non-printing key
-  (Ctrl+X by convention). The chord times out after 1.5 s [I], and the pending prefix shows in the
+  (Ctrl+X by convention). The chord times out after 3 s (Claude Code: "3-second timeout between keystrokes"), and the pending prefix shows in the
   footer as `ctrl+x …`.
 
 **Values.**

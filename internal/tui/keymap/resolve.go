@@ -9,8 +9,9 @@ import (
 )
 
 // ChordTimeout is how long a pending chord prefix ("ctrl+x …") waits for
-// its next keystroke (design §5.9).
-const ChordTimeout = 1500 * time.Millisecond
+// its next keystroke: Claude Code's "3-second timeout between keystrokes"
+// (KEY-09).
+const ChordTimeout = 3 * time.Second
 
 // Keymap is an effective binding table plus the pending-chord state. It is
 // not safe for concurrent use: the bubbletea Update loop owns it.

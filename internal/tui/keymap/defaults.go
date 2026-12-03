@@ -22,6 +22,11 @@ var defaultContexts = []struct{ ctx, parent Context }{
 	{Diff, Select},
 	{Question, Select},
 	{Hub, Select},
+	{ModelPicker, Tabs},
+	{EffortSlider, Tabs},
+	{ThemePicker, Select},
+	{Help, Tabs},
+	{MessageSelector, Select},
 }
 
 // defaultBinding is one row of the default table: an action, its default

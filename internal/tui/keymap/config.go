@@ -69,8 +69,7 @@ var reservedKeys = map[string]bool{
 // case-insensitively.
 var contextAliases = map[string]Context{
 	"chat": Composer, "scroll": Transcript, "confirmation": Confirm,
-	"modelpicker": Select, "effortslider": Select, "messageselector": Select,
-	"settings": Tabs, "help": Tabs, "task": Tasks, "footer": Tasks, "pane": Agents,
+	"settings": "config", "task": Tasks, "pane": Agents,
 	"diffdialog": Diff, "diffpanel": Diff, "abovepromptselect": Question,
 }
 

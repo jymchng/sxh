@@ -192,8 +192,22 @@ func TestApplyJSONClaudeCodeContextNames(t *testing.T) {
 	if a := resolve(t, k, HistorySearch, "alt+n"); a != HistoryNext {
 		t.Errorf("case-insensitive context: %q", a)
 	}
-	if a := resolve(t, k, Select, "alt+k"); a != SelectPrev {
-		t.Errorf("ModelPicker alias: %q", a)
+	// KEY-09: ModelPicker is its own context: the binding applies in the
+	// model picker, not in every list.
+	if a := resolve(t, k, ModelPicker, "alt+k"); a != SelectPrev {
+		t.Errorf("ModelPicker context: %q", a)
+	}
+	if a := resolve(t, k, Select, "alt+k"); a != "" {
+		t.Errorf("a ModelPicker binding leaked into select: %q", a)
+	}
+	// The picker still gets the generic select keys through its parents.
+	if a := resolve(t, k, ModelPicker, "down"); a != SelectNext {
+		t.Errorf("ModelPicker inherits select: %q", a)
+	}
+	for _, name := range []string{"EffortSlider", "ThemePicker", "Help", "MessageSelector"} { // Settings (the config dialog) is checked in the app tests
+		if diags := k.ApplyJSON([]byte(`{"bindings": [{"context": "` + name + `", "bindings": {"alt+j": "select:next"}}]}`)); len(diags) != 0 {
+			t.Errorf("%s: %v", name, diags)
+		}
 	}
 }
 

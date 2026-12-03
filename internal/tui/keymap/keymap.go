@@ -52,9 +52,18 @@ const (
 	Plan          Context = "plan"
 	Question      Context = "question"
 	Hub           Context = "hub"
-	VimInsert     Context = "vimInsert"
-	VimNormal     Context = "vimNormal"
-	VimVisual     Context = "vimVisual"
+	// Claude Code's dedicated dialog contexts (KEY-09): a binding can
+	// target the model picker, the effort slider, the theme picker, the
+	// help pane or the rewind message selector alone; each falls back to
+	// the generic context it refines.
+	ModelPicker     Context = "modelPicker"
+	EffortSlider    Context = "effortSlider"
+	ThemePicker     Context = "themePicker"
+	Help            Context = "help"
+	MessageSelector Context = "messageSelector"
+	VimInsert       Context = "vimInsert"
+	VimNormal       Context = "vimNormal"
+	VimVisual       Context = "vimVisual"
 )
 
 // Action is a "<namespace>:<action>" name, or "command:<name>" to run a
