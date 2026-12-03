@@ -1,6 +1,7 @@
 package app
 
 import (
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -103,4 +104,27 @@ func TestShowTurnDurationSetting(t *testing.T) {
 	}
 	d.command("/config")
 	d.mustContain("Show turn duration")
+}
+
+// REND-21: tui.json "hyperlinks" overrides the terminal probe;
+// SXH_TUI_HYPERLINKS wins over the file.
+func TestHyperlinksOverride(t *testing.T) {
+	f := cfgFixture(t, map[string]string{"tui.json": `{"hyperlinks": false}`}, nil)
+	if f.m.o.Term.Hyperlinks {
+		t.Fatal("tui.json hyperlinks false not applied")
+	}
+	if f.m.trOptions().Hyperlinks != f.m.o.Term.Hyperlinks {
+		t.Fatal("the transcript does not follow the setting")
+	}
+	g := cfgFixture(t, map[string]string{"tui.json": `{}`}, nil)
+	g.m.o.Term.Hyperlinks = true
+	env := map[string]string{"SXH_TUI_HYPERLINKS": "0"}
+	lookupEnv = func(k string) (string, bool) { v, ok := env[k]; return v, ok }
+	t.Cleanup(func() { lookupEnv = os.LookupEnv })
+	for _, h := range attachHooks {
+		h(g.m)
+	}
+	if g.m.o.Term.Hyperlinks {
+		t.Fatal("SXH_TUI_HYPERLINKS=0 not applied")
+	}
 }

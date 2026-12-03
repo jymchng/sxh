@@ -11,6 +11,9 @@ import (
 //
 //	showTurnDuration  bool, default true: the "Worked for 10s · done 12:58"
 //	                  row after each turn (Claude Code's showTurnDuration)
+//	hyperlinks        bool, default: the terminal probe. Links as OSC 8
+//	                  hyperlinks (true) or "text (url)" (false); the
+//	                  SXH_TUI_HYPERLINKS environment variable wins
 //
 // /config lists and changes them (cmd_config.go).
 
@@ -27,7 +30,15 @@ func init() {
 		// Read at every attach: /config saves what it changes, so the
 		// file is always the current value.
 		if m.settingsPath() != "" {
-			display(m).hideTurnDuration = !m.loadSettings().Bool("showTurnDuration", true)
+			f := m.loadSettings()
+			display(m).hideTurnDuration = !f.Bool("showTurnDuration", true)
+			// REND-21 override of the OSC 8 probe: tui.json "hyperlinks".
+			if on := f.Bool("hyperlinks", true); on == f.Bool("hyperlinks", false) {
+				m.o.Term.Hyperlinks = on
+			}
+		}
+		if v, ok := lookupEnv("SXH_TUI_HYPERLINKS"); ok && v != "" {
+			m.o.Term.Hyperlinks = v != "0" && v != "false" && v != "off"
 		}
 		return nil
 	})
