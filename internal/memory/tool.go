@@ -91,7 +91,7 @@ func (s *Store) view(c Command) (string, error) {
 		return "", err
 	}
 	if scope == "" {
-		return s.viewDir(VirtualRoot, Scopes(), "")
+		return s.viewDir(VirtualRoot, s.Scopes(), "")
 	}
 	s.mu.Lock()
 	entry, err := s.stat(scope, rel)
