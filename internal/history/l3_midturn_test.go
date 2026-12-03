@@ -94,7 +94,7 @@ func TestL3QueuedPromptDeliveredMidTurn(t *testing.T) {
 			_ = json.Unmarshal(it.Content, &delivered)
 		}
 	}
-	if !strings.Contains(strings.Join(types, ","), "tool_result,user_message,assistant_message,tool_call") {
+	if !strings.Contains(strings.Join(types, ","), "tool_result,user_message,tool_call,tool_result,assistant_message") {
 		t.Fatalf("items = %v", types)
 	}
 	if delivered["text"] != "spawn 7 reviewers later" || delivered["delivered"] != "mid_turn" || delivered["queued_turn_id"] != q.ID {
