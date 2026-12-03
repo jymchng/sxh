@@ -11,30 +11,30 @@
 
 
 
+
+
+
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
   Settings   Status   Config   Usage
 
-  Version:           sxh-tui 0.1.0
-  sxhd:              0.1.0
-  Socket:            /tmp/sxh.sock
-  Client ID:         fake-client
-  Role:              approver
-  Connection:        connected
+  Version:                sxh 0.1.0 (daemon 0.1.0)
+  Session name:           calc-mod
+  Session ID:             ses-1
+  cwd:                    /home/dev/src/calc
+  Additional directories: ~/src/shared
+  Provider:               gateway
 
-  Session:           calc-mod
-  Session ID:        ses-1
-  Status:            ACTIVE
-  Workspace:         /home/dev/src/calc
-  Turns:             0
-  Model:             gpt-6-luna
-  Provider:          gateway
-  Context window:    1m tokens
-  Usage:             900 in · 40 out · 1 requests · unpriced
-  MCP servers:       3 server(s) · 1 connected · 1 failed · 1 awaiting approval · /mcp
-  Instruction files: 2 loaded of 2
-  Memory files:      1 · /memory
+  Model:                  gpt-6-luna
+  Permission mode:        Accept edits
+  Setting sources:        User settings, Project local settings
+  MCP servers:            3 server(s) · 1 connected · 1 failed · 1 awaiting approval · /mcp
+  Instruction files:      2 loaded of 2
+  Memory files:           1 · /memory
+  Features:               permission modes, background shells, shell commands, checkpoints, compaction, context usage,
+                          usage reports, session forks, export, subagents, hooks, skills and plugins aren't available on
+                          this daemon
 
-  Features:          approvals, durable_events, effort, ephemeral_events, instructions, mcp, memory, model_list,
-                     multi_client, replay, session_configure, tools, usage_events
+  Daemon:                 connected · /tmp/sxh.sock
+  Attached as:            approver
 
   ←/→ to switch · ↑/↓ to scroll · Esc to close

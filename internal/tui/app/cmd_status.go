@@ -9,19 +9,20 @@ import (
 	"github.com/sxh-io/sxh/internal/tui/commands"
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
 	"github.com/sxh-io/sxh/internal/tui/dialogs"
-	"github.com/sxh-io/sxh/internal/tui/dialogs/kit"
 	"github.com/sxh-io/sxh/internal/tui/dialogs/usageview"
-	"github.com/sxh-io/sxh/internal/tui/state"
 )
 
-// /status (CMD-05, CMD-51): versions, connection, session, the effective
-// model and effort, cost so far, and — when sxhd serves them — the MCP
-// servers, instruction files and memory files. It opens while a turn runs.
+// /status (CMD-05, CMD-51): Claude Code's Status tab — version, session
+// name and id, cwd, additional directories, provider, model, permission
+// mode, setting sources, MCP servers, instruction and memory files, the
+// features this daemon lacks in words — then sxh's daemon rows (daemon
+// connection and socket, attachment role). Usage is the Usage tab. It
+// opens while a turn runs.
 
 func init() {
 	commands.Register(&commands.Command{
 		Name:        "status",
-		Description: "Show version, connection, session, model and daemon capabilities",
+		Description: "Show version, session, model, settings and daemon status",
 		Run: func(h commands.Host, _ string) tea.Cmd {
 			m := modelOf(h)
 			if m == nil {
@@ -34,11 +35,13 @@ func init() {
 
 // statusExtra are the facts fetched for /status.
 type statusExtra struct {
-	mcp    *mcpCount
-	instr  []usageview.InstructionFile
-	mem    []usageview.MemoryEntry
-	hasIns bool
-	hasMem bool
+	roots   []string // additional working directories (workspace.roots)
+	sources []string // loaded settings files, Claude Code's names (settings.get)
+	mcp     *mcpCount
+	instr   []usageview.InstructionFile
+	mem     []usageview.MemoryEntry
+	hasIns  bool
+	hasMem  bool
 }
 
 type mcpCount struct {
@@ -80,71 +83,73 @@ func (m *Model) openStatus() tea.Cmd {
 			return show(m)
 		})
 	}
-	d := &contextData{}
-	return m.contextFiles(d, func(m *Model) tea.Cmd {
-		x.instr, x.mem = d.instr, d.mem
-		x.hasIns, x.hasMem = d.instr != nil, d.mem != nil
-		return afterFiles(m)
+	afterSettings := func(m *Model) tea.Cmd {
+		d := &contextData{}
+		return m.contextFiles(d, func(m *Model) tea.Cmd {
+			x.instr, x.mem = d.instr, d.mem
+			x.hasIns, x.hasMem = d.instr != nil, d.mem != nil
+			return afterFiles(m)
+		})
+	}
+	afterRoots := func(m *Model) tea.Cmd {
+		if !m.o.Caps.Gate(daemonlink.GateSettings) {
+			return afterSettings(m)
+		}
+		return call(m, "settings.get", map[string]any{"session_id": m.sid()}, func(m *Model, r struct {
+			Scopes []struct {
+				Scope  string `json:"scope"`
+				Exists bool   `json:"exists"`
+				Loaded bool   `json:"loaded"`
+			} `json:"scopes"`
+		}, err error) tea.Cmd {
+			if err == nil {
+				x.sources = settingSources(r.Scopes)
+			}
+			return afterSettings(m)
+		})
+	}
+	if !m.o.Caps.Gate(daemonlink.GateRoots) {
+		return afterRoots(m)
+	}
+	return call(m, "workspace.roots", map[string]any{"session_id": m.sid()}, func(m *Model, r workspaceRoots, err error) tea.Cmd {
+		if err == nil {
+			for _, p := range r.Roots {
+				x.roots = append(x.roots, m.showPath(p))
+			}
+		}
+		return afterRoots(m)
 	})
 }
 
-// statusReport is the core /status rows with the model rows replaced by
-// the effective model and the TUI-4 facts inserted before the features.
-func (m *Model) statusReport(x *statusExtra) [][2]string {
-	base := m.statusLines()
-	var rows [][2]string
-	features := len(base)
-	for i, r := range base {
-		if r[0] == "Features" {
-			features = i - 1 // the blank row before it
-			break
-		}
-	}
-	for _, r := range base[:max(features, 0)] {
-		if r[0] == "Model" || r[0] == "Tokens" {
-			continue
-		}
-		rows = append(rows, r)
-	}
-	rows = append(rows, m.statusModelRows()...)
-	rows = append(rows, statusExtraRows(x)...)
-	return append(rows, base[max(features, 0):]...)
+// statusReport is the Status tab: statusRows with the fetched facts.
+func (m *Model) statusReport(x *statusExtra) [][2]string { return m.statusRows(x) }
+
+// settingSourceNames are Claude Code's names of the settings scopes, in
+// its order.
+var settingSourceNames = []struct{ scope, name string }{
+	{"user", "User settings"},
+	{"project", "Project settings"},
+	{"local", "Project local settings"},
+	{"managed", "Managed settings"},
 }
 
-func (m *Model) statusModelRows() [][2]string {
-	var rows [][2]string
-	provider, model := state.EffectiveModel(m.s)
-	if model != "" {
-		v := kit.Clean(model)
-		if m.s.Model() == "" {
-			v += " (daemon default)"
+// settingSources names the settings files sxhd loaded (they exist and
+// are read; the project ones only in a trusted workspace).
+func settingSources(scopes []struct {
+	Scope  string `json:"scope"`
+	Exists bool   `json:"exists"`
+	Loaded bool   `json:"loaded"`
+}) []string {
+	var out []string
+	for _, n := range settingSourceNames {
+		for _, s := range scopes {
+			if s.Scope == n.scope && s.Exists && s.Loaded {
+				out = append(out, n.name)
+				break
+			}
 		}
-		rows = append(rows, [2]string{"Model", v})
 	}
-	if provider != "" {
-		rows = append(rows, [2]string{"Provider", kit.Clean(provider)})
-	}
-	if w := state.ContextWindow(m.s); w > 0 {
-		rows = append(rows, [2]string{"Context window", kit.Tokens(w) + " tokens"})
-	}
-	if e := state.Effort(m.s); e != "" {
-		rows = append(rows, [2]string{"Effort", e})
-	}
-	if t := state.SessionTotals(m.s); t != nil {
-		v := fmt.Sprintf("%s in · %s out · %d requests", kit.Tokens(t.Input+t.CacheRead+t.CacheWrite), kit.Tokens(t.Output), t.Requests)
-		switch {
-		case t.CostMicroUSD != nil && t.Priced:
-			v += " · " + kit.USD(*t.CostMicroUSD)
-		case t.CostMicroUSD != nil:
-			v += " · " + kit.USD(*t.CostMicroUSD) + " + unpriced"
-		case t.Requests > 0:
-			v += " · unpriced"
-		}
-		rows = append(rows, [2]string{"Usage", v})
-	} else if u := m.s.Usage(); u.Known {
-		rows = append(rows, [2]string{"Tokens", fmt.Sprintf("%d in · %d out · %d calls", u.Input, u.Output, u.Calls)})
-	}
-	return rows
+	return out
 }
 
 func statusExtraRows(x *statusExtra) [][2]string {

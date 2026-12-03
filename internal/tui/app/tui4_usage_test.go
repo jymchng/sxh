@@ -165,7 +165,15 @@ func statusFixture(t *testing.T) *fixture {
 			{"name": "test", "status": "failed", "enabled": true},
 			{"name": "proj", "status": "pending_approval", "enabled": true},
 		}})
-	}, "instructions", "memory", "mcp", "model_list", "effort")
+		l.Snap.Session.Config["permission_mode"] = "acceptEdits"
+		l.Respond("workspace.roots", map[string]any{"primary": "/home/dev/src/calc", "roots": []string{"/home/dev/src/shared"}})
+		l.Respond("settings.get", map[string]any{"scopes": []map[string]any{
+			{"scope": "managed", "exists": false, "loaded": true},
+			{"scope": "local", "exists": true, "loaded": true},
+			{"scope": "project", "exists": true, "loaded": false},
+			{"scope": "user", "exists": true, "loaded": true},
+		}})
+	}, "instructions", "memory", "mcp", "model_list", "effort", "settings", "workspace_roots")
 }
 
 func TestGoldenStatusExpanded(t *testing.T) {
@@ -176,21 +184,76 @@ func TestGoldenStatusExpanded(t *testing.T) {
 	})
 }
 
+// /status follows Claude Code's Status tab: its labels and order, the
+// features this daemon lacks in words, and sxh's daemon rows last.
 func TestStatusExpanded(t *testing.T) {
 	f := statusFixture(t)
 	f.send(tea.WindowSizeMsg{Width: 120, Height: 50})
 	f.command("/status")
-	f.mustContain("Model", "gpt-6-luna", "Provider", "gateway", "Context window", "1m tokens",
+	f.mustContain("Version:", "sxh 0.1.0 (daemon 0.1.0)", "Session name:", "calc-mod", "Session ID:", "ses-1",
+		"cwd:", "/home/dev/src/calc", "Additional directories:", "~/src/shared", "Provider:", "gateway",
+		"Model:", "gpt-6-luna", "Permission mode:", "Accept edits",
+		// The project file exists but is not loaded (untrusted): not a source.
+		"Setting sources:", "User settings, Project local settings",
 		"MCP servers", "3 server(s) · 1 connected · 1 failed · 1 awaiting approval", "Instruction files", "2 loaded of 2",
-		"Memory files", "1 · /memory", "Socket", "/tmp/sxh.sock")
+		"Memory files", "1 · /memory",
+		"Features:", "background shells", "aren't available on",
+		"Daemon:", "connected · /tmp/sxh.sock", "Attached as:", "approver")
+	scr := f.screen()
+	for _, gone := range []string{"Status:", "Tokens", "Turns", "Workspace:", "sxhd:", "Socket:", "Role:", "Client ID", "Connection:", "durable_events"} {
+		if strings.Contains(scr, gone) {
+			t.Errorf("/status still shows %q:\n%s", gone, scr)
+		}
+	}
+	if strings.Index(scr, "Session name:") > strings.Index(scr, "Model:") || strings.Index(scr, "Model:") > strings.Index(scr, "Daemon:") {
+		t.Fatalf("rows out of order:\n%s", scr)
+	}
+	// Verbose (Ctrl+O) adds the client id and every capability string.
+	v := statusFixture(t)
+	v.send(tea.WindowSizeMsg{Width: 120, Height: 50})
+	v.m.verbose = true
+	v.command("/status")
+	v.mustContain("Client ID:", "fake-client", "Capabilities:", "durable_events")
+
 	g := newTUI4Fixture(t, nil)
 	g.command("/status")
-	if g.topID() != cfgdlg.ID || strings.Contains(g.screen(), "MCP servers") {
+	if g.topID() != cfgdlg.ID || strings.Contains(g.screen(), "MCP servers:") || strings.Contains(g.screen(), "Setting sources:") {
 		t.Fatalf("status without gates:\n%s", g.screen())
 	}
-	if n := len(g.link.CallsTo("mcp.list")); n != 0 {
-		t.Fatalf("mcp.list called with a closed gate")
+	for _, method := range []string{"mcp.list", "settings.get", "workspace.roots"} {
+		if n := len(g.link.CallsTo(method)); n != 0 {
+			t.Fatalf("%s called with a closed gate", method)
+		}
 	}
+	g.mustContain("Session name:", "calc-mod")
+}
+
+// The Features row names what the daemon lacks, in words, and is left
+// out when nothing is missing; permission modes use Claude Code's names.
+func TestStatusFeaturesSentenceAndModeNames(t *testing.T) {
+	var all []string
+	for _, fn := range featureNames {
+		all = append(all, string(fn.gate))
+	}
+	f := newTUI4Fixture(t, nil, all...)
+	if s := f.m.unavailableFeatures(); s != "" {
+		t.Fatalf("every feature present, still %q", s)
+	}
+	g := newTUI4Fixture(t, nil, all[1:]...)
+	if s := g.m.unavailableFeatures(); s != featureNames[0].name+" isn't available on this daemon" {
+		t.Fatalf("one missing: %q", s)
+	}
+	for mode, want := range map[string]string{"default": "Default", "acceptEdits": "Accept edits", "plan": "Plan mode",
+		"bypassPermissions": "Bypass permissions", "dontAsk": "Don't ask"} {
+		if got := permissionModeName(mode); got != want {
+			t.Errorf("%s: %q, want %q", mode, got, want)
+		}
+	}
+	// No name: Claude Code's hint to add one.
+	h := newTUI4Fixture(t, func(l *daemonlink.FakeLink) { l.Snap.Session.Name = "" })
+	h.send(tea.WindowSizeMsg{Width: 120, Height: 50})
+	h.command("/status")
+	h.mustContain("Session name:", "/rename to add a name")
 }
 
 // CMD-05: /status opens the settings dialog on Status; Usage is a tab.
