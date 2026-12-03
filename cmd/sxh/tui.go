@@ -130,7 +130,7 @@ func parseFlags(args []string, stderr io.Writer) (*options, error) {
 	fs.BoolVar(&o.linear, "linear", false, "append-only output (screen readers, logs)")
 	fs.BoolVar(&o.linear, "screen-reader", false, "alias of --linear")
 	both(&o.print, "p", "print", "headless: send the prompt (args or stdin), print the reply, exit")
-	fs.StringVar(&o.outputFormat, "output-format", "text", "headless output: text (json, stream-json: not yet)")
+	fs.StringVar(&o.outputFormat, "output-format", "text", "headless output: text, json (one result object) or stream-json (NDJSON events, then the result)")
 	fs.BoolVar(&o.version, "version", false, "print the version and exit")
 	fs.Usage = func() {
 		usageHeader(stderr)
