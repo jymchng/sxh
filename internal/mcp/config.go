@@ -21,6 +21,7 @@ import (
 const (
 	ScopeUser    = "user"    // daemon config (mcp.servers)
 	ScopeProject = "project" // <workspace>/.mcp.json (trusted workspace + approval)
+	ScopeLocal   = "local"   // the user's private servers for one project (LocalFileName)
 	ScopePlugin  = "plugin"  // an enabled plugin
 )
 
@@ -33,9 +34,12 @@ type ServerConfig struct {
 	config.MCPServer
 }
 
-// Transport names the transport: "stdio" or "http".
+// Transport names the transport: "stdio", "http" or "sse".
 func (c ServerConfig) Transport() string {
-	if c.IsHTTP() {
+	switch {
+	case c.IsSSE():
+		return "sse"
+	case c.IsHTTP():
 		return "http"
 	}
 	return "stdio"
@@ -53,7 +57,11 @@ func (c ServerConfig) Fingerprint() string {
 		sort.Strings(out)
 		return out
 	}
-	b, _ := json.Marshal([]any{c.Name, c.Command, c.Args, keys(c.Env), c.Cwd, c.URL, keys(c.Headers)})
+	parts := []any{c.Name, c.Command, c.Args, keys(c.Env), c.Cwd, c.URL, keys(c.Headers)}
+	if c.IsSSE() {
+		parts = append(parts, "sse")
+	}
+	b, _ := json.Marshal(parts)
 	sum := sha256.Sum256(b)
 	return hex.EncodeToString(sum[:16])
 }
@@ -163,6 +171,46 @@ func LoadProjectFile(workspace string) ([]ServerConfig, []error) {
 	return ParseServers(b, ScopeProject, p)
 }
 
+// LocalFileName is the file of local-scope servers in the user's sxh
+// directory. It has the shape of Claude Code's ~/.claude.json:
+// {"projects": {"<absolute workspace path>": {"mcpServers": {...}}}}.
+// Local servers are the user's own, private to one project, kept out
+// of the repository, and need no approval.
+const LocalFileName = "mcp-local.json"
+
+// LoadLocalFile reads the local-scope servers of a workspace from
+// path (LocalFileName in the user directory). A missing file, or one
+// without the workspace, yields no servers.
+func LoadLocalFile(path, workspace string) ([]ServerConfig, []error) {
+	b, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, []error{err}
+	}
+	var doc struct {
+		Projects map[string]json.RawMessage `json:"projects"`
+	}
+	if err := json.Unmarshal(b, &doc); err != nil {
+		return nil, []error{fmt.Errorf("%s: invalid JSON: %w", path, err)}
+	}
+	want := filepath.Clean(workspace)
+	for k, raw := range doc.Projects {
+		if filepath.Clean(k) != want {
+			continue
+		}
+		var entry struct {
+			MCPServers json.RawMessage `json:"mcpServers"`
+		}
+		if json.Unmarshal(raw, &entry) != nil || len(entry.MCPServers) == 0 {
+			return nil, nil
+		}
+		return ParseServers([]byte(`{"mcpServers":`+string(entry.MCPServers)+`}`), ScopeLocal, path)
+	}
+	return nil, nil
+}
+
 // FromConfig converts the daemon's mcp.servers into server definitions
 // sorted by name.
 func FromConfig(servers map[string]config.MCPServer) []ServerConfig {
@@ -182,9 +230,16 @@ func FromConfig(servers map[string]config.MCPServer) []ServerConfig {
 // is the default working directory of a stdio server. onNotification
 // receives server notifications and must not block.
 func Dial(ctx context.Context, cfg ServerConfig, workspace string, self ClientInfo, httpClient *http.Client, onNotification func(method string, params json.RawMessage)) (*Client, error) {
+	return dial(ctx, cfg, workspace, self, httpClient, nil, onNotification)
+}
+
+// dial is Dial with the server's OAuth grant (nil: none).
+func dial(ctx context.Context, cfg ServerConfig, workspace string, self ClientInfo, httpClient *http.Client, auth *authState, onNotification func(method string, params json.RawMessage)) (*Client, error) {
 	var t transport
-	if cfg.IsHTTP() {
-		t = newHTTPTransport(cfg.URL, cfg.Headers, httpClient)
+	if cfg.IsSSE() {
+		t = newSSETransport(cfg.URL, cfg.Headers, httpClient, auth)
+	} else if cfg.IsHTTP() {
+		t = newHTTPTransport(cfg.URL, cfg.Headers, httpClient, auth)
 	} else {
 		dir := cfg.Cwd
 		switch {

@@ -1,0 +1,364 @@
+package extmodule
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+
+	"github.com/sxh-io/sxh/internal/agents"
+	"github.com/sxh-io/sxh/internal/extensions"
+	"github.com/sxh-io/sxh/internal/instructions"
+	"github.com/sxh-io/sxh/internal/protocol/dto"
+	"github.com/sxh-io/sxh/internal/runtime/agent"
+	"github.com/sxh-io/sxh/internal/tools"
+	"github.com/sxh-io/sxh/internal/tools/builtin"
+)
+
+// Skill frontmatter beyond the listing (EXT-04):
+//
+//   - paths: a skill with path globs is offered to the model only once
+//     a file matching one of them was read, written or edited in the
+//     session (the user can always run it as /name);
+//   - effort: the reasoning effort for the rest of the turn that loaded
+//     the skill;
+//   - context: fork: the skill runs in a subagent and only its result
+//     returns;
+//   - !`cmd` and ```! blocks: each command runs as an execute_shell
+//     call of the session, through the permission gate, the sandbox and
+//     the audit events. A command the rules do not allow waits for an
+//     approval; a denied or failing command fails the skill.
+
+// shellToolName is the tool that runs shell expansions.
+const shellToolName = "execute_shell"
+
+// pathTools are the tools whose "path" input puts a file in play.
+var pathTools = map[string]bool{"read_file": true, "write_file": true, "edit_file": true}
+
+// offeredSkills is the skill list a session's model is offered: skills
+// without paths, and skills with paths that a file of the session
+// activated.
+func (m *Module) offeredSkills(_ context.Context, sessionID string, snap *snapshot) []extensions.Skill {
+	m.mu.Lock()
+	active := m.skillActive[sessionID]
+	out := make([]extensions.Skill, 0, len(snap.skills))
+	for _, s := range snap.skills {
+		if len(s.Paths) == 0 || active[s.Name] {
+			out = append(out, s)
+		}
+	}
+	m.mu.Unlock()
+	return append(out, pluginCommandSkills(snap)...)
+}
+
+// pluginCommandSkills lists the commands of enabled plugins as skills:
+// plugin commands run through the skill path (EXT-13), so the model can
+// load "<plugin>:<command>" with the skill tool like a plugin skill. A
+// command with disable-model-invocation, or with the name of a skill,
+// is left out.
+func pluginCommandSkills(snap *snapshot) []extensions.Skill {
+	var out []extensions.Skill
+	for _, c := range snap.commands {
+		if pluginOf(c.Source) == "" || c.DisableModelInvocation {
+			continue
+		}
+		if _, dup := snap.skill(c.Name); dup {
+			continue
+		}
+		out = append(out, extensions.Skill{
+			Name: c.Name, Description: c.Description, ArgumentHint: c.ArgumentHint,
+			AllowedTools: c.AllowedTools, Model: c.Model, Scope: c.Scope, Source: c.Source,
+			Path: c.Path, Dir: filepath.Dir(c.Path), Body: c.Body, UserInvocable: true,
+		})
+	}
+	return out
+}
+
+// loadable returns the skill, or plugin command, the model may load.
+func (m *Module) loadable(sessionID string, snap *snapshot, name string) (sk extensions.Skill, command, ok bool) {
+	if sk, ok := snap.skill(name); ok {
+		return sk, false, !sk.DisableModelInvocation && m.skillOffered(sessionID, sk)
+	}
+	for _, c := range pluginCommandSkills(snap) {
+		if c.Name == name {
+			return c, true, true
+		}
+	}
+	return extensions.Skill{}, false, false
+}
+
+// pluginAgents lists the agent definitions of the plugins enabled for a
+// workspace as "<plugin>:<name>" (EXT-13). A plugin agent cannot choose
+// its permission mode: plugins never widen permissions (EXT-14).
+func (m *Module) pluginAgents(ctx context.Context, workspaceRoot string) []agents.Definition {
+	if workspaceRoot == "" {
+		return nil
+	}
+	snap := m.viewFor(ctx, "", workspaceRoot, nil, false)
+	if snap.off {
+		return nil
+	}
+	var out []agents.Definition
+	for _, e := range snap.plugins {
+		if e.status != "enabled" {
+			continue
+		}
+		for _, c := range e.p.Agents {
+			data, err := os.ReadFile(c.Path)
+			if err != nil {
+				continue
+			}
+			def, err := agents.ParseDefinition(data)
+			if err != nil {
+				continue // reported by plugin.validate and the plugin's problems
+			}
+			def.Name = e.p.Name + ":" + def.Name
+			def.Source, def.Path = "plugin", c.Path
+			if def.PermissionMode != "" {
+				def.Warnings = append(def.Warnings, "permissionMode ignored: a plugin agent keeps the session's permission mode")
+				def.PermissionMode = ""
+			}
+			out = append(out, def)
+		}
+	}
+	return out
+}
+
+// skillOffered reports whether the model may load a skill now.
+func (m *Module) skillOffered(sessionID string, sk extensions.Skill) bool {
+	if len(sk.Paths) == 0 {
+		return true
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.skillActive[sessionID][sk.Name]
+}
+
+// fileInPlay activates the skills whose paths match a file the session
+// touched. path is absolute or relative to the workspace.
+func (m *Module) fileInPlay(sessionID string, snap *snapshot, workspace, path string) {
+	if path == "" || workspace == "" {
+		return
+	}
+	if !filepath.IsAbs(path) {
+		path = filepath.Join(workspace, path)
+	}
+	rel, err := filepath.Rel(workspace, filepath.Clean(path))
+	if err != nil || rel == "." || strings.HasPrefix(rel, "..") {
+		return
+	}
+	rel = filepath.ToSlash(rel)
+	for _, s := range snap.skills {
+		if len(s.Paths) == 0 || !s.MatchesPath(rel, instructions.MatchGlob) {
+			continue
+		}
+		m.mu.Lock()
+		if m.skillActive == nil {
+			m.skillActive = map[string]map[string]bool{}
+		}
+		if m.skillActive[sessionID] == nil {
+			m.skillActive[sessionID] = map[string]bool{}
+		}
+		m.skillActive[sessionID][s.Name] = true
+		m.mu.Unlock()
+	}
+}
+
+// skillPaths is the AfterToolCall hook behind paths activation.
+func (m *Module) skillPaths(ctx context.Context, call *agent.ToolCallInfo, _ *tools.Result) {
+	if !pathTools[call.Name] {
+		return
+	}
+	snap := m.sessionView(ctx, call.SessionID)
+	if snap == nil || snap.off {
+		return
+	}
+	var in struct {
+		Path string `json:"path"`
+	}
+	if json.Unmarshal(call.Input, &in) != nil {
+		return
+	}
+	m.fileInPlay(call.SessionID, snap, call.WorkspacePath, in.Path)
+}
+
+// skillEffortHook applies the effort of a skill loaded in this turn to
+// the following model calls. It runs before the usage module's hook
+// (modules initialise in name order), which maps the level onto what
+// the model supports; a per-turn effort of the client still wins there.
+func (m *Module) skillEffortHook(_ context.Context, cs *agent.CallState) error {
+	m.mu.Lock()
+	effort := m.skillEffort[cs.TurnID]
+	m.mu.Unlock()
+	if effort != "" {
+		cs.Request.Effort = effort
+	}
+	return nil
+}
+
+// effortOf returns the skill's effort when this daemon accepts it.
+func (m *Module) effortOf(sk extensions.Skill) string {
+	if sk.Effort != "" && slices.Contains(m.app.EffortLevels(), sk.Effort) {
+		return sk.Effort
+	}
+	return ""
+}
+
+func (m *Module) setTurnEffort(turnID, effort string) {
+	if turnID == "" || effort == "" {
+		return
+	}
+	m.mu.Lock()
+	if m.skillEffort == nil {
+		m.skillEffort = map[string]string{}
+	}
+	m.skillEffort[turnID] = effort
+	m.mu.Unlock()
+}
+
+func (m *Module) clearTurnEffort(turnID string) {
+	m.mu.Lock()
+	delete(m.skillEffort, turnID)
+	m.mu.Unlock()
+}
+
+// shellRunner returns the function that runs the shell expansions of a
+// command or skill for a session, and the list it records them in.
+// Each command is an execute_shell call requested by "skill:<name>"
+// (or "command:<name>"): the permission gate decides it like a call of
+// the model.
+func (m *Module) shellRunner(ctx context.Context, sessionID, turnID, callID, by string, ran *[]dto.ShellExpansion) extensions.ShellFunc {
+	n := 0
+	return func(command string) (string, error) {
+		n++
+		id := ""
+		if callID != "" {
+			id = fmt.Sprintf("%s/sh%d", callID, n)
+		}
+		input, _ := json.Marshal(map[string]any{"command": command, "description": "shell expansion of " + by})
+		res, err := m.app.RunSessionTool(ctx, sessionID, turnID, id, by, shellToolName, input)
+		if err != nil {
+			return "", err
+		}
+		if ran != nil {
+			*ran = append(*ran, dto.ShellExpansion{Command: command, IsError: res.IsError})
+		}
+		if res.IsError {
+			return "", fmt.Errorf("shell command `%s` of %s failed: %s", command, by, clipText(res.Output, 2048))
+		}
+		return res.Output, nil
+	}
+}
+
+// Load implements builtin.SkillLoader: the skill tool of a session.
+func (l *skillLoader) Load(ctx context.Context, name, arguments string) (builtin.LoadedSkill, bool) {
+	if l.snap == nil {
+		return builtin.LoadedSkill{}, false
+	}
+	sk, isCommand, ok := l.m.loadable(l.sessionID, l.snap, name)
+	if !ok {
+		return builtin.LoadedSkill{}, false
+	}
+	out := builtin.LoadedSkill{Name: sk.Name, Dir: sk.Dir, Path: sk.Path}
+	cc, inCall := tools.CallFrom(ctx)
+	run := extensions.ShellFunc(nil)
+	if inCall && l.sessionID != "" {
+		run = l.m.shellRunner(ctx, l.sessionID, cc.TurnID, cc.CallID, "skill:"+sk.Name, nil)
+	}
+	var prompt string
+	var err error
+	if isCommand {
+		// A command has no skill directory: its prompt is the template.
+		prompt, err = extensions.Render(sk.Body, arguments, run)
+	} else {
+		prompt, err = extensions.SkillPromptWith(sk, arguments, run)
+	}
+	if err != nil {
+		if ctx.Err() != nil {
+			err = ctx.Err()
+		}
+		out.Error = fmt.Sprintf("skill %s was not loaded: %v", sk.Name, err)
+		return out, true
+	}
+	out.Prompt = prompt
+	effort := l.m.effortOf(sk)
+	if sk.Fork && inCall {
+		res, err := l.m.app.RunSubagent(ctx, builtin.TaskRequest{
+			Description: "skill " + sk.Name, Prompt: prompt, SubagentType: sk.Agent, Model: sk.Model, Effort: effort,
+		})
+		if err != nil {
+			res = tools.Result{Output: fmt.Sprintf("skill %s: %v", sk.Name, err), IsError: true}
+		}
+		if res.Data == nil {
+			res.Data = map[string]any{}
+		}
+		res.Data["name"], res.Data["dir"], res.Data["path"], res.Data["context"] = sk.Name, sk.Dir, sk.Path, "fork"
+		out.Result = &res
+		return out, true
+	}
+	l.m.setTurnEffort(cc.TurnID, effort)
+	return out, true
+}
+
+func (l *skillLoader) Names() []string {
+	if l.snap == nil {
+		return nil
+	}
+	var out []string
+	for _, s := range l.m.offeredSkills(context.Background(), l.sessionID, l.snap) {
+		if !s.DisableModelInvocation {
+			out = append(out, s.Name)
+		}
+	}
+	return out
+}
+
+// SkillsRun implements skills.run: the user ran a "context: fork" skill
+// as /name. The skill starts in a background subagent of the session;
+// its result is delivered to the session like any background subagent's
+// (a task notification the model then reports on).
+func (m *Module) SkillsRun(ctx context.Context, sessionID, name, arguments string) (dto.SkillRun, error) {
+	name = strings.TrimPrefix(strings.TrimSpace(name), "/")
+	snap, err := m.view(ctx, sessionID, false)
+	if err != nil {
+		return dto.SkillRun{}, err
+	}
+	if snap.off {
+		return dto.SkillRun{}, notFound("skill %q (extensions are off for this session)", name)
+	}
+	sk, ok := snap.skill(name)
+	if !ok || !sk.UserInvocable {
+		return dto.SkillRun{}, notFound("skill %q", name)
+	}
+	if !sk.Fork {
+		return dto.SkillRun{}, invalid("skill %q does not have context: fork; render it with commands.render and submit the prompt", name)
+	}
+	out := dto.SkillRun{Name: sk.Name, Agent: sk.Agent}
+	prompt, err := extensions.SkillPromptWith(sk, arguments, m.shellRunner(ctx, sessionID, "", "", "skill:"+sk.Name, &out.ShellRan))
+	if err != nil {
+		if ctx.Err() != nil {
+			return dto.SkillRun{}, ctx.Err()
+		}
+		return dto.SkillRun{}, conflict("%v", err)
+	}
+	res, err := m.app.RunSubagent(tools.WithCall(ctx, tools.CallContext{SessionID: sessionID, Tool: builtin.SkillToolName}), builtin.TaskRequest{
+		Description: "skill " + sk.Name, Prompt: prompt, SubagentType: sk.Agent, Model: sk.Model, Effort: m.effortOf(sk), Background: true,
+	})
+	if err != nil {
+		return dto.SkillRun{}, err
+	}
+	if res.IsError {
+		return dto.SkillRun{}, conflict("%s", res.Output)
+	}
+	out.ChildSessionID, _ = res.Data["child_session_id"].(string)
+	out.ChildTurnID, _ = res.Data["child_turn_id"].(string)
+	if err := m.app.Events().Durable(context.WithoutCancel(ctx), sessionID, EventSkillLoaded, map[string]any{
+		"name": sk.Name, "path": sk.Path, "context": "fork", "child_session_id": out.ChildSessionID,
+	}); err != nil {
+		m.app.Logger().Warn("extensions: skill.loaded not recorded", "err", err)
+	}
+	return out, nil
+}

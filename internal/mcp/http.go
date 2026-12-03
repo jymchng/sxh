@@ -21,6 +21,7 @@ import (
 type httpTransport struct {
 	url     string
 	headers map[string]string
+	auth    *authState
 	client  *http.Client
 	handle  func([]byte)
 
@@ -36,14 +37,14 @@ type httpTransport struct {
 	endErr error
 }
 
-func newHTTPTransport(url string, headers map[string]string, client *http.Client) *httpTransport {
+func newHTTPTransport(url string, headers map[string]string, client *http.Client, auth *authState) *httpTransport {
 	if client == nil {
 		// No overall timeout: calls are bounded by their contexts and
 		// the listener stream is long-lived.
 		client = &http.Client{}
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	return &httpTransport{url: url, headers: headers, client: client, ctx: ctx, cancel: cancel, doneCh: make(chan struct{})}
+	return &httpTransport{url: url, headers: headers, auth: auth, client: client, ctx: ctx, cancel: cancel, doneCh: make(chan struct{})}
 }
 
 func (t *httpTransport) start(handle func([]byte)) error {
@@ -73,6 +74,7 @@ func (t *httpTransport) newRequest(ctx context.Context, method string, body []by
 	for k, v := range t.headers {
 		req.Header.Set(k, v)
 	}
+	t.auth.apply(req)
 	t.mu.Lock()
 	if t.sessionID != "" {
 		req.Header.Set("Mcp-Session-Id", t.sessionID)
@@ -96,13 +98,21 @@ func (t *httpTransport) send(ctx context.Context, msg []byte) error {
 	stop := context.AfterFunc(t.ctx, cancel)
 	defer stop()
 
-	req, err := t.newRequest(ctx, http.MethodPost, msg)
-	if err != nil {
-		return err
+	t.auth.prepare(ctx)
+	post := func() (*http.Response, error) {
+		req, err := t.newRequest(ctx, http.MethodPost, msg)
+		if err != nil {
+			return nil, err
+		}
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Accept", "application/json, text/event-stream")
+		return t.client.Do(req)
 	}
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Accept", "application/json, text/event-stream")
-	resp, err := t.client.Do(req)
+	resp, err := post()
+	if err == nil && resp.StatusCode == http.StatusUnauthorized && t.auth.retryAfter401(ctx) {
+		resp.Body.Close()
+		resp, err = post()
+	}
 	if err != nil {
 		return err
 	}
@@ -115,6 +125,8 @@ func (t *httpTransport) send(ctx context.Context, msg []byte) error {
 	switch {
 	case resp.StatusCode == http.StatusAccepted || resp.StatusCode == http.StatusNoContent:
 		return nil
+	case resp.StatusCode == http.StatusUnauthorized:
+		return unauthorized(resp, t.url)
 	case resp.StatusCode == http.StatusNotFound:
 		t.mu.Lock()
 		had := t.sessionID != ""
@@ -147,15 +159,27 @@ func (t *httpTransport) send(ctx context.Context, msg []byte) error {
 }
 
 // readSSE parses a server-sent event stream and passes the data of each
-// event to handle until the stream ends.
+// message event to handle until the stream ends.
 func readSSE(r io.Reader, handle func([]byte)) error {
-	br := bufio.NewReaderSize(r, 64<<10)
-	var data []byte
-	flush := func() {
-		if len(data) > 0 {
+	return readSSEEvents(r, func(event string, data []byte) {
+		if event == "" || event == "message" {
 			handle(data)
 		}
-		data = nil
+	})
+}
+
+// readSSEEvents parses a server-sent event stream and passes each
+// event's type ("" when none was named) and data to handle.
+func readSSEEvents(r io.Reader, handle func(event string, data []byte)) error {
+	br := bufio.NewReaderSize(r, 64<<10)
+	var data []byte
+	var event string
+	hasData := false
+	flush := func() {
+		if hasData {
+			handle(event, data)
+		}
+		data, event, hasData = nil, "", false
 	}
 	for {
 		line, err := readLine(br, maxMessageBytes)
@@ -165,10 +189,13 @@ func readSSE(r io.Reader, handle func([]byte)) error {
 		case s == "":
 			flush()
 		case strings.HasPrefix(s, "data:"):
-			if len(data) > 0 {
+			if hasData {
 				data = append(data, '\n')
 			}
+			hasData = true
 			data = append(data, strings.TrimPrefix(strings.TrimPrefix(s, "data:"), " ")...)
+		case strings.HasPrefix(s, "event:"):
+			event = strings.TrimSpace(strings.TrimPrefix(s, "event:"))
 		}
 		if err != nil {
 			flush()
