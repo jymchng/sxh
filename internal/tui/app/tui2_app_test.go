@@ -332,7 +332,7 @@ func TestDidYouMean(t *testing.T) {
 	f.typeText("/hlep")
 	f.m.comp.CloseMenu()
 	f.key("enter")
-	if !strings.Contains(f.toast(), "/help") {
+	if !strings.Contains(f.screen(), "Did you mean /help?") {
 		t.Fatalf("no suggestion:\n%s", f.screen())
 	}
 }

@@ -6,7 +6,7 @@
 
 
 ────────────────────────────────────────────────────────────────────────────────
-  Help   General   Commands
+  Help   General   Commands   Custom commands
 
   sxh runs coding sessions in the sxh-daemon daemon. Sessions keep running
   after you quit; any number of clients can attach.
@@ -19,6 +19,6 @@
   esc esc to clear input                 ctrl+g to edit in $EDITOR
   ctrl+o to see full transcript          /keybindings to customize
 
-  For more help: sxh --help
+  For more help: https://github.com/jymchng/sxh/tree/main/docs
 
   ←/→ to switch · Esc to close

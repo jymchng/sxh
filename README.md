@@ -152,6 +152,9 @@ sxh session attach --id ses_... --role controller
 sxh turn submit --session ses_... --input "list the files and summarise"
 sxh events replay --session ses_...
 sxh permission list
+sxh message send alpha "the build is green"
+sxh peers
+sxh memory list
 sxh config validate
 sxh version
 ```
