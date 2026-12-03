@@ -257,6 +257,31 @@ type Payload struct {
 	Globs           []string `json:"globs,omitempty"`
 	TriggerFilePath string   `json:"trigger_file_path,omitempty"`
 	ParentFilePath  string   `json:"parent_file_path,omitempty"`
+
+	// SessionStart on resume (EXT-24, Claude Code's fields): the model
+	// of the session, seconds since the last response, that response's
+	// context window (input + cache read + cache write + output),
+	// whether the prompt cache has likely expired, and the estimated
+	// cost of re-caching the context (only for a priced model).
+	Model                    string   `json:"model,omitempty"`
+	SecondsSinceLastResponse *int64   `json:"seconds_since_last_response,omitempty"`
+	ContextTokens            *int64   `json:"context_tokens,omitempty"`
+	PromptCacheLikelyExpired *bool    `json:"prompt_cache_likely_expired,omitempty"`
+	EstimatedCacheWriteUSD   *float64 `json:"estimated_cache_write_usd,omitempty"`
+	// Stop: the turn's usage, when the provider reported it (EXT-24).
+	Usage *TurnUsage `json:"usage,omitempty"`
+}
+
+// TurnUsage is the usage of a turn in a Stop hook input, with the
+// field names of Anthropic's usage object. CostUSD is present only
+// when every call of the turn was priced.
+type TurnUsage struct {
+	InputTokens              int64    `json:"input_tokens"`
+	OutputTokens             int64    `json:"output_tokens"`
+	CacheReadInputTokens     int64    `json:"cache_read_input_tokens"`
+	CacheCreationInputTokens int64    `json:"cache_creation_input_tokens"`
+	Requests                 int64    `json:"requests"`
+	CostUSD                  *float64 `json:"cost_usd,omitempty"`
 }
 
 // NullableString marshals as its text, or as JSON null when empty.

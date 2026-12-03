@@ -217,6 +217,17 @@ has `prompt`, `Stop` has `last_assistant_message`, `SessionStart` has
 `source`, `Notification` has `message` and `notification_type`, `PreCompact`
 has `trigger`.
 
+Usage context (Claude Code's fields): `SessionStart` with source `resume`
+adds `model`, `seconds_since_last_response`, `context_tokens` (the last
+response's input + cache read + cache write + output tokens),
+`prompt_cache_likely_expired` (more than 5 minutes since that response) and,
+when the model has a price list with a cache-write price,
+`estimated_cache_write_usd` (the cost of caching `context_tokens` again).
+`Stop` adds `usage` when the provider reported the turn's usage:
+`{input_tokens, output_tokens, cache_read_input_tokens,
+cache_creation_input_tokens, requests}`, plus `cost_usd` when every call was
+priced. Fields the daemon does not know are left out, never estimated.
+
 The result is read from the exit code and, optionally, JSON on stdout.
 
 | Result | Effect |

@@ -280,6 +280,7 @@ func (m *Module) onTurnEnd(ctx context.Context, end agent.TurnEnd) {
 	res := m.run(ctx, snap, hookRun{log: end.SessionID, turnID: end.TurnID},
 		hooks.Stop, "", snap.workspace, hooks.Payload{
 			SessionID: end.SessionID, TurnID: end.TurnID, StopHookActive: &active, LastMessage: last,
+			Usage: m.turnUsage(ctx, end.SessionID, end.TurnID), // EXT-24
 		})
 	m.afterStop(ctx, end.SessionID, end.TurnID, res, end.Err, prior)
 }
@@ -336,9 +337,11 @@ func (m *Module) onTurnStart(ctx context.Context, t application.TurnStart) (appl
 		}
 		hr := hr
 		hr.cannotBlock = "SessionStart hooks cannot block"
-		res := m.run(ctx, snap, hr, hooks.SessionStart, source, t.WorkspacePath, hooks.Payload{
-			SessionID: t.SessionID, TurnID: t.TurnID, Source: source,
-		})
+		payload := hooks.Payload{SessionID: t.SessionID, TurnID: t.TurnID, Source: source}
+		if source == "resume" {
+			m.resumeUsage(ctx, t.SessionID, &payload) // EXT-24
+		}
+		res := m.run(ctx, snap, hr, hooks.SessionStart, source, t.WorkspacePath, payload)
 		extra = append(extra, res.Context...)
 	}
 
