@@ -1444,10 +1444,10 @@
     "tests": "internal/instructions: TestRender, TestImportsCannotEscapeTheRepository"
   },
   "MEM-07": {
-    "impl": "context builders run for every execution (agent.Hooks)",
-    "notes": "Every session execution, including child sessions, builds the bundle and memory index from its workspace. Not verified with subagents (that area has not landed); no agent memory scope.",
-    "status": "partial",
-    "tests": ""
+    "impl": "context builders run for every execution (agent.Hooks); agents.Definition.Memory (`memory:` key) -> child config agent_memory; memory.Manager.AgentStore; workspaceModule.storeForSession",
+    "notes": "Every session execution, subagents included, builds the same instruction bundle and memory index from its workspace (no omitClaudeMd-style skip). A definition with memory: user|project|local adds the agent scope /memories/agent/ (<data_dir>/memory/agents/<agent>/user or /<project>/), shared by every run of that type. Forks and teammates do not exist yet (AGENT-16); they would use the same builders.",
+    "status": "done",
+    "tests": "internal/agents/memory_l3_test.go:TestChildrenShareInstructionsAndAgentMemoryScope, internal/agents/agents_test.go:TestParseDefinitionDisallowedToolsAndWarnings"
   },
   "MEM-08": {
     "impl": "internal/memory file store under <data_dir>/memory/{<repo-hash>,user}",
@@ -1516,28 +1516,28 @@
     "tests": "internal/server: TestMemoryMethodsEventsTraversalAndAuthorization"
   },
   "MSG-01": {
-    "impl": "session_messages (migration 0011) + inbound_message item in the recipient's conversation; message.sent in the sender's log; docs/protocol/messaging.md §2",
-    "notes": "Stored before the sender is answered; records sender, label, relation (parent/child/tree/peer/client), text, wake, hops, state pending/delivered/failed and the delivery turn/item. Gaps: kind, summary, in_reply_to; refusals store nothing (no 'refused' rows); no expiry.",
-    "status": "partial",
-    "tests": "internal/agents/messaging_l3_test.go:TestMessageDeliveredAtToolRoundBoundary, internal/agents/messaging_l3_test.go:TestSendMessageIdempotency"
+    "impl": "session_messages (migrations 0011, 0015) + inbound_message item in the recipient's conversation; message.sent in the sender's log; docs/protocol/messaging.md §2",
+    "notes": "Stored before the sender is answered. Records sender session and label, relation (parent/child/tree/peer/client: `tree` covers siblings and other tree members, `client` is the row's client_relay), kind (text/task/notice/protocol; senders may use text and task), text, summary, in_reply_to, hops, state pending(=queued)/delivered/refused/expired (plus failed on archive and cancelled), delivery turn and round (delivered_round, item.round, message.delivered.round). Refusals against a known live recipient are stored as `refused` rows with message.refused. Item type name adapted: inbound_message (not agent_message). Clients that do not know the item type show the generic item line.",
+    "status": "done",
+    "tests": "internal/agents/messaging_l3_test.go:TestMessageDeliveredAtToolRoundBoundary, internal/agents/messaging_l3_test.go:TestSendMessageIdempotency, internal/agents/messaging_l3_test.go:TestMessageRefusals, internal/agents/messaging2_l3_test.go:TestReplyKindSummaryAndClientRelay, internal/agents/messaging2_l3_test.go:TestBurstAndDuplicateGuards, internal/agents/messaging2_l3_test.go:TestCancelAndExpiry; internal/storage/sqlite: TestMessages*"
   },
   "MSG-02": {
-    "impl": "session.send_message, session.messages; events message.received/delivered/failed/sent; refusal reasons unknown_target, ambiguous_target, self, target_archived, target_not_accepting, target_stopped, queue_full, loop_guard",
-    "notes": "Names adapted (session.send_message / session.messages). Gaps: summary, kind, in_reply_to, notify_when_idle params; message.cancel; expiry.",
-    "status": "partial",
-    "tests": "internal/agents/messaging_l3_test.go:TestMessageRefusals, internal/agents/messaging_l3_test.go:TestSendMessageIdempotency, internal/agents/messaging_l3_test.go:TestIdleWakeAndDefaults"
+    "impl": "session.send_message {to_session_id|to, text, from_session_id?, summary?, kind?, in_reply_to?, notify_when_idle?, wake?, idempotency_key?}; session.messages {session_id, direction?, state?}; session.cancel_message {message_id}; events message.received/delivered{turn_id, round}/refused/expired/cancelled/failed/sent",
+    "notes": "Names adapted: session.send_message / session.messages / session.cancel_message; message.received is the row's message.queued; result {message_id, outcome, to_session_id (recipient_session_id), recipient_status, queued_messages (queue_depth), to_handle, in_reply_to, duplicate}. Outcomes queued/started_turn/resumed (+answered_client for a reply to a client relay). Refusal reasons: unknown_target (no_such_target), ambiguous_target, target_archived, target_stopped (cancelled_by_user), queue_full, loop_guard, plus self, target_not_accepting, burst_limit, no_reply_target. Idempotent retries return the first outcome. All events are durable and replayable.",
+    "status": "done",
+    "tests": "internal/agents/messaging_l3_test.go:TestMessageRefusals, internal/agents/messaging_l3_test.go:TestSendMessageIdempotency, internal/agents/messaging_l3_test.go:TestIdleWakeAndDefaults, internal/agents/messaging2_l3_test.go:TestCancelAndExpiry, internal/agents/messaging2_l3_test.go:TestReplyKindSummaryAndClientRelay, internal/agents/messaging2_l3_test.go:TestChildrenTarget, internal/agents/messaging2_l3_test.go:TestBurstAndDuplicateGuards"
   },
   "MSG-03": {
     "impl": "DeliverAtBoundary as the agents module's AtToolRoundBoundary loop hook (after core steering: steered input first, then messages; persisted before injection); wake start / resume; follow-up wake after the last model call",
-    "notes": "Exactly once, in order, after all tool results of a round; idle recipients start a turn when wake is set (tool default on, method default off: owner decision); messages stay queued over restarts. Gap: a parent waiting in a foreground task reads the message only when the task returns.",
+    "notes": "Exactly once, in order, after all tool results of a round; idle recipients start a turn when wake is set (tool default on, method default off: owner decision); messages stay queued over restarts. Gap: a parent waiting in a foreground task reads the message only when the task returns. Still open (PART-X): a parent blocked in a foreground task tool call is inside one tool round, so a message to it waits for the task to return; waking it would need the task call to move to the background, which only a client may do (COMP-30).",
     "status": "partial",
     "tests": "internal/agents/messaging_l3_test.go:TestMessageDeliveredAtToolRoundBoundary, internal/agents/messaging_l3_test.go:TestIdleWakeAndDefaults, internal/agents/messaging_l3_test.go:TestWakeFollowUpAfterLastModelCall, internal/agents/subagents_l3_test.go:TestRestartReportsInterruptedAndStartsNothing, internal/agents/messaging_l3_test.go:TestMessageIsNeverConsent, internal/agents/messaging_l3_test.go:TestSteeringPrecedesMessagesAtBoundary"
   },
   "MSG-04": {
-    "impl": "run.stopped_by=client on agent.cancel/turn.cancel; target_stopped refusal unless wake is explicit; cleared by the next run; a cascade stop is not a human stop; TUI (TUI-5): a refused send restores the text and names the reason (cancelled_by_user and the other refusals)",
-    "notes": "TUI (TUI-5): Gap: the child-view banner `messages from agents are refused until you send something`.",
-    "status": "partial",
-    "tests": "internal/agents/subagents_l3_test.go:TestAgentCancelIsHumanStop, internal/agents/subagents_l3_test.go:TestCancelCascadesToForegroundDescendants; internal/tui/app: TestTUI5MessageRefused"
+    "impl": "run.stopped_by=client on agent.cancel/turn.cancel; target_stopped refusal unless wake is explicit; cleared by the next run; a cascade stop is not a human stop; TUI (TUI-5): a refused send restores the text and names the reason (cancelled_by_user and the other refusals); daemon (PART-X): session.messages agent_messages_refused; TUI (PART-X): internal/tui/app/msg_inbox.go banner",
+    "notes": "A human stop refuses agents' sends (target_stopped) until a human sends input or a sender passes wake; a cascade (agent) stop does not. The viewed session shows `⚠ messages from agents are refused until you send something` while session.messages reports agent_messages_refused; it clears when a new run starts.",
+    "status": "done",
+    "tests": "internal/agents/subagents_l3_test.go:TestAgentCancelIsHumanStop, internal/agents/subagents_l3_test.go:TestCancelCascadesToForegroundDescendants; internal/tui/app: TestTUI5MessageRefused; internal/tui/app: TestInboxRefusedBanner (golden partx_msg_refused_banner)"
   },
   "MSG-05": {
     "impl": "no code path interprets message text; approvals only through permission.approve by approver attachments; system paragraph",
@@ -1547,15 +1547,15 @@
   },
   "MSG-06": {
     "impl": "internal/messaging Frame: <agent_message from_session name relation message_id>, user-role text for every provider; SystemParagraph context builder",
-    "notes": "Single envelope; no in_reply_to attribute (MSG-12).",
+    "notes": "Single envelope; kind (when not text) and in_reply_to attributes are written.",
     "status": "done",
-    "tests": "internal/messaging/messaging_test.go:TestFrameEnvelope, internal/agents/messaging_l3_test.go:TestMessageDeliveredAtToolRoundBoundary"
+    "tests": "internal/messaging/messaging_test.go:TestFrameEnvelope, internal/agents/messaging_l3_test.go:TestMessageDeliveredAtToolRoundBoundary, internal/messaging/resolve2_test.go:TestValidKindAndFrameAttributes"
   },
   "MSG-07": {
-    "impl": "messaging.Neutralize on message text and child results (task results and notices), with the harness note",
-    "notes": "Gap: tool output in general is not neutralised by BE-E2.",
-    "status": "partial",
-    "tests": "internal/messaging/messaging_test.go:TestFrameNeutralisesForgedFraming, internal/messaging/messaging_test.go:TestFrameNotification"
+    "impl": "messaging.Neutralize on message text and child results; messaging.NeutralizeOutput as the agents module's AfterToolCall hook on every tool output (send_message, list_agents and task exempt: daemon text / already neutralised)",
+    "notes": "A file, page or command output with <agent_message>/<task_notification>/system-reminder-like tags reaches the model with &lt; and the harness note.",
+    "status": "done",
+    "tests": "internal/messaging/messaging_test.go:TestFrameNeutralisesForgedFraming, internal/messaging/messaging_test.go:TestFrameNotification, internal/messaging/resolve2_test.go:TestNeutralizeOutputAndBodyCap, internal/agents/messaging2_l3_test.go:TestToolOutputIsNeutralised"
   },
   "MSG-08": {
     "impl": "<task_notification child_session status subagent_type description> once per run",
@@ -1564,16 +1564,16 @@
     "tests": "internal/agents/subagents_l3_test.go:TestBackgroundSubagentNotifiesParent, internal/messaging/messaging_test.go:TestFrameNotification"
   },
   "MSG-09": {
-    "impl": "messaging.Resolve: parent/main, exact id, unique case-insensitive name; ambiguous_target lists candidates",
-    "notes": "Gaps: handles, prefix matching, `children` and `@reply` shortcuts.",
-    "status": "partial",
-    "tests": "internal/messaging/messaging_test.go:TestResolve, internal/agents/messaging_l3_test.go:TestMessageRefusals"
+    "impl": "messaging.Resolve/Slug/ValidHandle/TargetKeyword; session config key `handle` (validated, unique among live sessions); SendToChildren; replyTarget",
+    "notes": "Handle = configured `handle`, else a slug of the title. Order: parent/main, exact id, exact handle, unique handle prefix, unique title; ambiguity at the deciding step is refused listing id, @handle, title, relation, state and workspace. Shortcuts parent, main, children (one send per child), @reply.",
+    "status": "done",
+    "tests": "internal/messaging/resolve2_test.go:TestSlugAndValidHandle, internal/messaging/resolve2_test.go:TestTargetKeyword, internal/messaging/resolve2_test.go:TestResolveHandlesAndPrefixes, internal/agents/messaging2_l3_test.go:TestHandlesAndTargetResolution, internal/agents/messaging2_l3_test.go:TestChildrenTarget"
   },
   "MSG-10": {
-    "impl": "list_agents tool and session.peers {self, parent, children, tree, peers} with id, name, relation, kind, status, description, queued count, last activity; TUI (TUI-5): /list-agents (/peers) pane: parent, subagents, tree and other sessions with state and queued count",
-    "notes": "Gaps: no `scope` param, handles or workspace field. TUI (TUI-5): rendering done; handles are a daemon gap.",
-    "status": "partial",
-    "tests": "internal/agents/messaging_l3_test.go:TestPeersReflectTreeAndAllowList; internal/tui/dialogs: TestPeersPane; internal/tui/app: TestTUI5GoldenPeers, TestLiveTUI5Subagents"
+    "impl": "list_agents tool and session.peers {session_id, scope?} → {self, parent, children, tree, siblings, peers, sessions (scope all)} with id, handle, title, relation, kind, state, workspace, description, queued count, last activity (computed per call); TUI (TUI-5): /list-agents (/peers) pane; PART-X: the pane and /msg use handles",
+    "notes": "scope: addressable (default) | all. list_agents lines carry @handle.",
+    "status": "done",
+    "tests": "internal/agents/messaging_l3_test.go:TestPeersReflectTreeAndAllowList, internal/agents/messaging2_l3_test.go:TestHandlesAndTargetResolution; internal/tui/dialogs: TestPeersPane, TestPeersPaneUsesDaemonHandles; internal/tui/app: TestTUI5GoldenPeers, TestLiveTUI5Subagents"
   },
   "MSG-11": {
     "impl": "send_message and list_agents: effect agent, allowed by default; result texts (Queued/Delivered/Resumed/message refused: <reason>)",
@@ -1582,10 +1582,10 @@
     "tests": "internal/agents/messaging_l3_test.go:TestIdleWakeAndDefaults, internal/agents/messaging_l3_test.go:TestMessageRefusals, internal/messaging/messaging_test.go:TestResultText"
   },
   "MSG-12": {
-    "impl": "framing carries from_session, so a reply goes to the sender session directly (also to a child)",
-    "notes": "Gaps: in_reply_to, @reply; a client relay (no sender session) cannot be answered by the model.",
-    "status": "partial",
-    "tests": "internal/agents/messaging_l3_test.go:TestIdleWakeAndDefaults"
+    "impl": "in_reply_to on send (validated between the two parties), `@reply` (last delivered message, or in_reply_to) in the tool and the method; framing in_reply_to attribute; answered_client for client relays",
+    "notes": "A reply to a child goes to the child session itself. A reply to a client relay (no sender session) is recorded in the replying session's log as message.sent {outcome: answered_client, to_client, text, in_reply_to}, where that client reads it.",
+    "status": "done",
+    "tests": "internal/agents/messaging2_l3_test.go:TestReplyKindSummaryAndClientRelay, internal/agents/messaging_l3_test.go:TestIdleWakeAndDefaults"
   },
   "MSG-13": {
     "impl": "TUI (TUI-5): none",
@@ -1606,10 +1606,10 @@
     "tests": "internal/tui/hub: TestRowsSentMessage"
   },
   "MSG-16": {
-    "impl": "session.messages {state: pending}; queued_messages in session.tree, session.overview, session.peers; message.received/delivered carry counts; TUI (TUI-5): panel rows `N queued` and `new message` for an unread message from that child",
-    "notes": "Gap: unread markers. TUI (TUI-5): Gap: the viewed session's queued messages are not drawn above the composer. Remaining: read session.messages {state: queued} and draw them like queued input.",
-    "status": "partial",
-    "tests": "internal/agents/messaging_l3_test.go:TestMessageDeliveredAtToolRoundBoundary, internal/agents/messaging_l3_test.go:TestMessageRefusals; internal/tui/hub: TestPanelQueuedAndUnread"
+    "impl": "session.messages {state: pending}; queued_messages in session.tree, session.overview, session.peers; message.received/delivered carry counts; TUI (TUI-5): panel rows `N queued` and `new message` for an unread message from that child; PART-X: internal/tui/app/msg_inbox.go draws the viewed session's undelivered messages above the composer (session.messages {state: pending}, re-read on message events)",
+    "notes": "Waiting messages show dim above the queued prompts: `› @<from> [(task)] · <summary or first line>` (at most 3) and `⎿ N messages waiting · read at the next tool round | when this session next runs`. The panel row shows `N queued` and an unread marker (`new message`; sxh's own glyph set, owner decision on visual identity).",
+    "status": "done",
+    "tests": "internal/agents/messaging_l3_test.go:TestMessageDeliveredAtToolRoundBoundary, internal/agents/messaging_l3_test.go:TestMessageRefusals; internal/tui/hub: TestPanelQueuedAndUnread; internal/tui/app: TestInboxShowsWaitingMessages (golden partx_msg_inbox), TestInboxNeedsTheMethod"
   },
   "MSG-17": {
     "impl": "turn.submit on a child is user input; a client relay is recorded with relation client; TUI (TUI-5): typing in a child's view is turn.submit to the child; /msg is a client relay",
@@ -1619,21 +1619,21 @@
   },
   "MSG-18": {
     "impl": "session.overview status derives from session/turn state and approvals only; messages add queued counts; TUI (TUI-5): peek replies are user input (steer, submit, queue), /stop and /interrupt stop, never an approval",
-    "notes": "TUI (TUI-5): Gap: `queued N · from <handle>` lines in the peek.",
+    "notes": "TUI (TUI-5): Gap: `queued N · from <handle>` lines in the peek. Reason (PART-X): the hub peek is internal/tui/hub (TUI-5's files); the daemon data is available (session.messages {state: pending} with from_label, session.peers handles).",
     "status": "partial",
     "tests": "internal/agents/hub_l3_test.go:TestOverviewContents; internal/tui/app: TestTUI5HubPeekReplySteers, TestTUI5HubPeekDecide"
   },
   "MSG-19": {
-    "impl": "",
-    "notes": "Not implemented: notify_when_idle on session.send_message. Impact: a sender cannot ask to be told when the recipient goes idle; it must poll session.overview or subscribe to events. Remaining: record the subscription with the message and, when the recipient's turn ends with no queued work, deliver a notice to the sender through EnqueueInput.",
-    "status": "gap",
-    "tests": ""
+    "impl": "notify_when_idle on session.send_message and the send_message tool (column notify_when_idle, migration 0015); AgentsModule.notifyIfIdle on turn end; message_notice item idle_notice_sent",
+    "notes": "When the recipient's turn ends with no active or queued turn and no undelivered wake message, each delivered message that asked gets one notice: a kind=notice message to the sender (wake, in_reply_to the original) `@<handle> is idle (last turn <status>): <first line>`, and the watched session shows a notice item naming who asked. Allowed on children. A client relay sender gets the item only.",
+    "status": "done",
+    "tests": "internal/agents/messaging2_l3_test.go:TestNotifyWhenIdle, internal/messaging/resolve2_test.go:TestNoticeTexts"
   },
   "MSG-20": {
-    "impl": "64 KiB text cap; agents.message_queue_cap (50) -> queue_full; agents.message_hop_limit (20) -> loop_guard",
-    "notes": "Gaps: burst limit per pair, duplicate suppression (beyond idempotency keys), recipient-side notice when the guard trips (the sender's tool result says it).",
-    "status": "partial",
-    "tests": "internal/agents/messaging_l3_test.go:TestMessageRefusals, internal/agents/messaging_l3_test.go:TestLoopGuardStopsAgentPingPong"
+    "impl": "agents.message_max_bytes (64 KiB), agents.message_queue_cap (50) -> queue_full, agents.message_burst (20/min per pair) -> burst_limit, agents.message_dedupe_seconds (30) duplicate suppression, agents.message_hop_limit (20) -> loop_guard with a loop_guard message_notice in the recipient",
+    "notes": "Settings adapted: `[messaging] max_bytes, queue_cap, burst, hop_limit` are agents.message_* keys. A duplicate (same sender, recipient and text still pending) returns the first message with duplicate: true. The loop-guard notice `Agent messages paused: @<sender> … Send a message to this session to continue.` is shown once per chain.",
+    "status": "done",
+    "tests": "internal/agents/messaging_l3_test.go:TestMessageRefusals, internal/agents/messaging_l3_test.go:TestLoopGuardStopsAgentPingPong, internal/agents/messaging2_l3_test.go:TestBurstAndDuplicateGuards"
   },
   "MSG-21": {
     "impl": "TUI (TUI-5): none",
