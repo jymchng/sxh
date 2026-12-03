@@ -47,12 +47,13 @@ func TestInstructionsResolverOrderOverTheProtocol(t *testing.T) {
 		{managed, "managed"},
 		{filepath.Join(userDir, "instructions.md"), "user"},
 		{filepath.Join(userDir, "rules/a/b/mine.md"), "user_rule"},
-		{filepath.Join(repo, "AGENTS.md"), "ancestor"},
+		// Claude Code 2.1.335's order (claude-code-memory.md §7.1).
 		{filepath.Join(repo, "CLAUDE.md"), "ancestor"},
 		{filepath.Join(repo, ".claude/CLAUDE.md"), "ancestor"},
+		{filepath.Join(repo, "AGENTS.md"), "ancestor"},
 		{filepath.Join(repo, ".sxh/instructions.md"), "ancestor"},
-		{filepath.Join(repo, ".sxh/rules/deep/er/style.md"), "rule"},
 		{filepath.Join(repo, ".claude/rules/team/review.md"), "rule"},
+		{filepath.Join(repo, ".sxh/rules/deep/er/style.md"), "rule"},
 		{filepath.Join(repo, "CLAUDE.local.md"), "local"},
 		{filepath.Join(repo, ".sxh/instructions.local.md"), "local"},
 		{filepath.Join(ws, "CLAUDE.md"), "project"},
@@ -78,8 +79,8 @@ func TestInstructionsResolverOrderOverTheProtocol(t *testing.T) {
 	submitAndWait(t, d, c, sid, "hi", "COMPLETED")
 	sys := lastRequest(t, d).System
 	markers := []string{
-		"MANAGED-MARKER", "U-INSTR-MARKER", "U-RULE-MARKER", "R-AGENTS-MARKER", "R-CLAUDE-MARKER", "R-DOTCLAUDE-MARKER",
-		"R-SXH-MARKER", "R-SXHRULE-MARKER", "R-CLAUDERULE-MARKER", "R-LOCAL-MARKER", "R-SXHLOCAL-MARKER",
+		"MANAGED-MARKER", "U-INSTR-MARKER", "U-RULE-MARKER", "R-CLAUDE-MARKER", "R-DOTCLAUDE-MARKER", "R-AGENTS-MARKER",
+		"R-SXH-MARKER", "R-CLAUDERULE-MARKER", "R-SXHRULE-MARKER", "R-LOCAL-MARKER", "R-SXHLOCAL-MARKER",
 		"W-CLAUDE-MARKER", "W-SXH-MARKER", "W-RULE-MARKER", "## /memories/user",
 	}
 	at := -1
@@ -109,8 +110,8 @@ func TestInstructionsResolverOrderOverTheProtocol(t *testing.T) {
 func TestInstructionsBudgetExcludeAndOnDemandCap(t *testing.T) {
 	big := strings.Repeat(strings.Repeat("w", 99)+"\n", 450) // 45,000 characters
 	repo := gitRepo(t, map[string]string{
-		"AGENTS.md":          "KEEP-MARKER " + strings.Repeat("a", 2000) + "\n",
-		"CLAUDE.md":          "OVER-BUDGET-MARKER " + strings.Repeat("b", 3000) + "\n",
+		"CLAUDE.md":          "KEEP-MARKER " + strings.Repeat("a", 2000) + "\n",
+		"AGENTS.md":          "OVER-BUDGET-MARKER " + strings.Repeat("b", 3000) + "\n",
 		"CLAUDE.local.md":    "EXCLUDED-MARKER\n",
 		".claude/rules/x.md": "EXCLUDED-RULE-MARKER\n",
 		"main.go":            "package main\n",
@@ -135,14 +136,14 @@ func TestInstructionsBudgetExcludeAndOnDemandCap(t *testing.T) {
 		codes[dg.Path] = dg.Code
 	}
 	wantCodes := map[string]string{
-		filepath.Join(repo, "CLAUDE.md"):          "budget_exceeded",
+		filepath.Join(repo, "AGENTS.md"):          "budget_exceeded",
 		filepath.Join(repo, "CLAUDE.local.md"):    "excluded",
 		filepath.Join(repo, ".claude/rules/x.md"): "excluded",
 	}
 	if !reflect.DeepEqual(codes, wantCodes) {
 		t.Fatalf("diagnostics: %+v", l.Diagnostics)
 	}
-	if len(l.Files) != 1 || l.Files[0].Path != filepath.Join(repo, "AGENTS.md") || l.TotalBytes > 4000 {
+	if len(l.Files) != 1 || l.Files[0].Path != filepath.Join(repo, "CLAUDE.md") || l.TotalBytes > 4000 {
 		t.Fatalf("files: %+v", l.Files)
 	}
 	submitAndWait(t, d, c, sid, "hi", "COMPLETED")

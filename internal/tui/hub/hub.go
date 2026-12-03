@@ -2,6 +2,9 @@ package hub
 
 import (
 	"encoding/json"
+	"path/filepath"
+	"slices"
+	"sort"
 	"strings"
 	"time"
 
@@ -51,30 +54,57 @@ const (
 	ActRefresh  keymap.Action = "hub:refresh"
 	ActDispOpen keymap.Action = "hub:dispatchOpen"
 	ActBack     keymap.Action = "hub:back"
+	ActOpenNth  keymap.Action = "hub:openNth"
+	ActQuit     keymap.Action = "hub:quit"
+	ActHelp     keymap.Action = "hub:help"
+	ActSessions keymap.Action = "hub:sessions"
+	ActApprove  keymap.Action = "hub:approvals"
+	ActChildren keymap.Action = "hub:children"
+	ActPin      keymap.Action = "hub:pin"
+	ActRename   keymap.Action = "hub:rename"
+	ActMoveUp   keymap.Action = "hub:moveUp"
+	ActMoveDown keymap.Action = "hub:moveDown"
+	ActGroupBy  keymap.Action = "hub:groupMode"
+	ActFind     keymap.Action = "hub:find"
 )
+
+// hubBindings are the hub's default keys, in help order (HUB-11).
+var hubBindings = []struct {
+	a    keymap.Action
+	desc string
+	keys []string
+}{
+	{ActUp, "Select the previous row", []string{"up"}},
+	{ActDown, "Select the next row", []string{"down"}},
+	{ActTop, "Select the first row", []string{"home", "pgup"}},
+	{ActBottom, "Select the last row", []string{"end", "pgdown"}},
+	{ActGroupUp, "Jump to the previous group", []string{"alt+up"}},
+	{ActGroupDn, "Jump to the next group", []string{"alt+down"}},
+	{ActOpen, "Attach to the session, collapse a group, or dispatch the typed task", []string{"enter"}},
+	{ActAttach, "Attach to the selected session", []string{"right"}},
+	{ActOpenNth, "Attach to the n-th visible session", []string{"alt+1", "alt+2", "alt+3", "alt+4", "alt+5", "alt+6", "alt+7", "alt+8", "alt+9"}},
+	{ActPeek, "Peek at the selected session", []string{"space"}},
+	{ActChildren, "Show or hide the session's subagents", []string{"tab"}},
+	{ActStop, "Stop the turn; again within 2 s archives (a group: all, after a confirmation)", []string{"x", "alt+x"}},
+	{ActFork, "Fork the selected session", []string{"alt+f"}},
+	{ActPin, "Pin or unpin the session", []string{"alt+p"}},
+	{ActRename, "Rename the session in place", []string{"alt+r"}},
+	{ActMoveUp, "Move the session up in its group", []string{"shift+up"}},
+	{ActMoveDown, "Move the session down in its group", []string{"shift+down"}},
+	{ActGroupBy, "Group by state or by workspace", []string{"alt+g"}},
+	{ActFind, "Filter the list (state: name: ws: agent: tag:)", []string{"ctrl+f"}},
+	{ActSessions, "Open the sessions browser", []string{"ctrl+s"}},
+	{ActApprove, "Show pending approvals and questions", []string{"alt+a"}},
+	{ActRefresh, "Refresh the list now", []string{"ctrl+l", "alt+l"}},
+	{ActDispOpen, "Dispatch the typed task and attach", []string{"ctrl+enter"}},
+	{ActHelp, "Show the hub keys", []string{"?", "f1"}},
+	{ActBack, "Close the peek, clear the input, or leave the hub", []string{"esc"}},
+	{ActQuit, "Quit sxh (sessions keep running in sxh-daemon)", []string{"ctrl+q"}},
+}
 
 func init() {
 	keymap.RegisterContext(Context, keymap.Global)
-	for _, b := range []struct {
-		a    keymap.Action
-		desc string
-		keys []string
-	}{
-		{ActUp, "Select the previous session", []string{"up"}},
-		{ActDown, "Select the next session", []string{"down"}},
-		{ActTop, "Select the first session", []string{"home", "pgup"}},
-		{ActBottom, "Select the last session", []string{"end", "pgdown"}},
-		{ActGroupUp, "Jump to the previous group", []string{"alt+up"}},
-		{ActGroupDn, "Jump to the next group", []string{"alt+down"}},
-		{ActOpen, "Attach to the session, or dispatch the typed task", []string{"enter"}},
-		{ActAttach, "Attach to the selected session", []string{"right"}},
-		{ActPeek, "Peek at the selected session", []string{"space"}},
-		{ActStop, "Stop the turn; again within 2 s archives the session", []string{"x", "alt+x"}},
-		{ActFork, "Fork the selected session", []string{"alt+f"}},
-		{ActRefresh, "Refresh the list now", []string{"alt+l"}},
-		{ActDispOpen, "Dispatch the typed task and attach", []string{"ctrl+enter"}},
-		{ActBack, "Close the peek, clear the input, or leave the hub", []string{"esc"}},
-	} {
+	for _, b := range hubBindings {
 		keymap.RegisterAction(keymap.ActionInfo{Name: b.a, Description: b.desc})
 		for _, k := range b.keys {
 			keymap.RegisterBinding(keymap.Binding{Context: Context, Keys: k, Action: b.a})
@@ -91,10 +121,16 @@ type (
 	AttachIntent struct{ SessionID string }
 	// PeekIntent loads the peek data of a session.
 	PeekIntent struct{ SessionID string }
-	// DispatchIntent creates a session with a first turn (HUB-10).
+	// DispatchIntent creates a session with a first turn (HUB-10): in a
+	// worktree when Worktree, configured with the hub defaults; Shell runs
+	// Text as a shell job (session.shell) instead of a turn.
 	DispatchIntent struct {
-		Text   string
-		Attach bool
+		Model, Effort, Mode string
+		Worktree            bool
+		Workspace           string // "" = the hub's workspace
+		Shell               bool
+		Text                string
+		Attach              bool
 	}
 	// ReplyIntent sends peek reply text: Mode is "steer" (running),
 	// "queue" (busy, no steering) or "submit" (idle).
@@ -116,6 +152,24 @@ type (
 	// LeaveIntent closes the hub: back to the conversation, or quit when
 	// the hub is the first screen.
 	LeaveIntent struct{ Quit bool }
+	// AttachChildIntent opens a subagent session in its root's child
+	// view (a Tab-expanded child row).
+	AttachChildIntent struct{ RootID, ChildID string }
+	// TreeIntent loads a row's subagent tree (session.tree) for Tab.
+	TreeIntent struct{ SessionID string }
+	// RenameIntent renames a session (session.update).
+	RenameIntent struct{ SessionID, Name string }
+	// ArchiveManyIntent archives every session of a group, confirmed.
+	ArchiveManyIntent struct {
+		SessionIDs []string
+		Label      string
+	}
+	// SessionsIntent opens the sessions browser (TUI-4's picker).
+	SessionsIntent struct{}
+	// ApprovalsIntent opens the pending approvals overlay (/approvals).
+	ApprovalsIntent struct{}
+	// PrefsIntent asks the app to store the hub's choices.
+	PrefsIntent struct{ Prefs Prefs }
 )
 
 func emit(m tea.Msg) tea.Cmd { return func() tea.Msg { return m } }
@@ -139,6 +193,25 @@ type Options struct {
 	Live bool
 	// Reduced motion: static glyphs (HUB-15).
 	Motion anim.Motion
+	// Prefs are the stored hub choices (pins, order, grouping, seen).
+	Prefs Prefs
+	// Effort and Mode are the session defaults shown on the defaults line
+	// ("" when the daemon decides).
+	Effort, Mode string
+	// CanShell: the daemon runs user shell commands (session.shell), so "!"
+	// starts a shell job.
+	CanShell bool
+	// CanWorktree: the daemon creates worktree sessions (/isolate worktree).
+	CanWorktree bool
+}
+
+// Defaults are the hub-only settings of new sessions (HUB-10): /model,
+// /effort, /mode and /isolate change them for the hub's dispatches, never
+// for the session the user came from.
+type Defaults struct {
+	Model, Effort, Mode string
+	Isolate             string // "shared" (default), "worktree" or "ask"
+	Workspace           string // "" = the hub's workspace
 }
 
 // PeekData is what the peek panel shows.
@@ -151,15 +224,61 @@ type PeekData struct {
 	// ChildTitles names the subagent sessions whose approvals are listed
 	// (HUB-13: a child's request surfaces on its root row).
 	ChildTitles map[string]string
+	// Questions are the session's pending questions (ask_user_question).
+	Questions []state.Interaction
+	// Tree is the session's subagent tree (nil: not read); the peek
+	// counts its children and shows up to two of them (HUB-07).
+	Tree *state.TreeNode
+	// FilesChanged are the files the latest turn changed (session.changes).
+	FilesChanged []string
+}
+
+// QuestionIntent answers a question from the peek (interaction.answer).
+type QuestionIntent struct {
+	SessionID, InteractionID string
+	Answers                  map[string]any
 }
 
 // Hub is the agent hub screen.
 type Hub struct {
 	o       Options
 	entries map[string]*Entry
-	order   []string // visible row ids in display order (rebuilt per view)
-	sel     string
-	seen    map[string]bool
+	sel     string // selection key (a session id, a header or a child row)
+	prefs   Prefs
+	// def are the hub-only defaults of new sessions; agents are the "@"
+	// agent completions (agent.definitions.list).
+	def       Defaults
+	agents    []composer.Mention
+	agentsSet bool
+	// form is the /new form (mode "form").
+	form *newForm
+	// prefsDirty asks the app to store prefs (PrefsIntent) after a key.
+	prefsDirty bool
+	// visible are the session rows the last View drew (Alt+1..9).
+	visible []string
+
+	// Tab-expanded rows and their subagent trees (HUB-13).
+	expanded map[string]bool
+	trees    map[string][]childRow
+	treeErr  map[string]string
+
+	// mode is "" (the dispatch input or the peek reply has the focus),
+	// "find" (the filter) or "rename" (a row's title, in place).
+	mode   string
+	find   *composer.Model
+	filter string
+	ren    *composer.Model
+	renID  string
+	renY   int // list line of the renamed row in the last View (-1: not drawn)
+	// confirm is a pending confirmation (archive a whole group).
+	confirm *confirmation
+	// helpOpen shows the hub keys in place of the list (? / F1).
+	helpOpen bool
+	// flash marks rows that just entered Needs you (240 ms) or Failed
+	// (400 ms) (HUB-14); polls counts the overviews seen (the first
+	// never flashes).
+	flash map[string]flashMark
+	polls int
 	// loading is true until the first overview arrives.
 	loading bool
 	err     string
@@ -190,15 +309,131 @@ type Hub struct {
 	stopAt time.Time
 	ctrlC  time.Time
 
+	// Peek decisions (HUB-09): comment is true while the reply is a
+	// comment for the first approval (c); armed is the option a first
+	// press armed on a high-risk request; qPick the option number picked
+	// for the first question (HUB-08).
+	comment bool
+	armed   int
+	qPick   int
+	grants  bool // the daemon offers grant scopes (permission_grants)
+
 	starting map[string]time.Time // dispatched sessions not yet in an overview
 }
 
 // New builds the hub.
 func New(o Options) *Hub {
-	h := &Hub{o: o, entries: map[string]*Entry{}, seen: map[string]bool{}, loading: true, starting: map[string]time.Time{},
-		in: newInput(), rep: newInput(), inW: 80, repW: 76}
+	h := &Hub{o: o, entries: map[string]*Entry{}, loading: true, starting: map[string]time.Time{},
+		in: nil, rep: newInput(), find: newInput(), ren: newInput(), inW: 80, repW: 76,
+		prefs: o.Prefs, flash: map[string]flashMark{}, expanded: map[string]bool{}, trees: map[string][]childRow{}, treeErr: map[string]string{}, renY: -1, armed: -1}
 	h.sel = o.CameFrom
+	h.def = Defaults{Isolate: "shared"}
+	h.in = composer.New(composer.Options{
+		Commands:  hubCommands,
+		IsCommand: func(name string) bool { return hubCommandNames[name] },
+		ShellUnavailable: func() string {
+			if h.o.CanShell {
+				return ""
+			}
+			return "! shell jobs need daemon support (user_shell)"
+		},
+	})
 	return h
+}
+
+// hubCommands are the dispatch input's slash commands (HUB-10): they
+// change the hub's defaults for new sessions only.
+func hubCommands() []composer.MenuItem {
+	return []composer.MenuItem{
+		{Name: "model", ArgHint: "<model> | default", Description: "Model of the sessions the hub starts"},
+		{Name: "effort", ArgHint: "low | medium | high | xhigh | max | auto", Description: "Effort of the sessions the hub starts"},
+		{Name: "mode", ArgHint: "default | acceptEdits | plan | bypassPermissions | dontAsk", Description: "Permission mode of the sessions the hub starts"},
+		{Name: "isolate", ArgHint: "worktree | shared | ask", Description: "Start sessions in a new git worktree, in the shared workspace, or ask each time"},
+		{Name: "new", Description: "Set every default of the next session in one form"},
+	}
+}
+
+var hubCommandNames = map[string]bool{"model": true, "effort": true, "mode": true, "isolate": true, "new": true}
+
+// SetAgents gives the "@" completion its agents (agent.definitions.list).
+func (h *Hub) SetAgents(list []composer.Mention) { h.agents, h.agentsSet = list, true }
+
+// SetLive says whether the global event feed drives the refreshes
+// (HUB-17): the header then says `live` instead of the poll interval.
+func (h *Hub) SetLive(on bool) { h.o.Live = on }
+
+// WantsAgents reports that the agent list was not read yet.
+func (h *Hub) WantsAgents() bool { return !h.agentsSet }
+
+// Defaults returns the hub-only defaults of new sessions.
+func (h *Hub) Defaults() Defaults { return h.def }
+
+// workspaces are the known workspaces: the hub's, then the sessions'.
+func (h *Hub) workspaces() []string {
+	seen := map[string]bool{}
+	var out []string
+	add := func(p string) {
+		if p == "" || seen[filepath.Clean(p)] {
+			return
+		}
+		seen[filepath.Clean(p)] = true
+		out = append(out, filepath.Clean(p))
+	}
+	add(h.o.Workspace)
+	var rest []string
+	for _, e := range h.entries {
+		rest = append(rest, e.WorkspacePath)
+	}
+	sort.Strings(rest)
+	for _, p := range rest {
+		add(p)
+	}
+	return out
+}
+
+// syncMentions fills the "@" menu of the dispatch input: agents
+// (`@agent-<name>`, read by the daemon's mention handling) and workspaces (the
+// session starts there).
+func (h *Hub) syncMentions() {
+	q, ok := h.in.MentionQuery()
+	if !ok {
+		return
+	}
+	lq := strings.ToLower(q)
+	var items []composer.Mention
+	for _, a := range h.agents {
+		if strings.Contains(strings.ToLower(a.Value), lq) || strings.Contains(strings.ToLower(a.Label), lq) {
+			items = append(items, a)
+		}
+	}
+	for _, ws := range h.workspaces() {
+		if strings.Contains(strings.ToLower(ws), lq) {
+			items = append(items, composer.Mention{Kind: composer.MentionFile, Value: ws, Description: "workspace: start the session there"})
+		}
+	}
+	if len(items) == 0 {
+		items = []composer.Mention{{Kind: composer.MentionNote, Label: "no agent or workspace matches"}}
+	}
+	h.in.SetMentions(composer.MentionResults{Query: q, Items: items, Total: len(items)})
+}
+
+// menuOpen reports the dispatch input's completion menu.
+func (h *Hub) menuOpen() bool {
+	return !h.peekOpen && h.mode == "" && h.confirm == nil && !h.helpOpen && h.in.MenuOpen()
+}
+
+// flashMark is a row flash: until when, in which colour.
+type flashMark struct {
+	until time.Time
+	tok   theme.Token
+}
+
+// confirmation is a question shown in the hint row; Enter or y runs it.
+type confirmation struct {
+	text   string
+	run    func() tea.Cmd
+	no     func() tea.Cmd // n: the other choice (nil: n cancels)
+	cancel func()         // after a cancel
 }
 
 // newInput builds a hub input: the composer with no history file, no
@@ -207,9 +442,15 @@ func newInput() *composer.Model {
 	return composer.New(composer.Options{ShellUnavailable: func() string { return "! shell jobs are not available in the hub yet" }})
 }
 
-// input returns the focused input: the reply while the peek is open.
+// input returns the focused input: the title being renamed, the filter,
+// the reply while the peek is open, else the dispatch input.
 func (h *Hub) input() *composer.Model {
-	if h.peekOpen {
+	switch {
+	case h.mode == "rename":
+		return h.ren
+	case h.mode == "find":
+		return h.find
+	case h.peekOpen:
 		return h.rep
 	}
 	return h.in
@@ -224,6 +465,9 @@ func (h *Hub) Reply() string { return h.rep.Value() }
 // typing reports whether the focused input holds text: printable keys
 // are then text, and Enter sends it.
 func (h *Hub) typing() bool {
+	if h.mode != "" {
+		return true // the filter and a title take every printable key
+	}
 	if h.peekOpen {
 		return !h.rep.Empty()
 	}
@@ -254,6 +498,10 @@ func (h *Hub) SetOverview(entries []Entry, err string, at time.Time, fallback bo
 		return
 	}
 	h.err, h.loading, h.fallbk = "", false, fallback
+	prev := map[string]Group{}
+	for id, e := range h.entries {
+		prev[id] = h.groupOf(e)
+	}
 	next := make(map[string]*Entry, len(entries))
 	for i := range entries {
 		e := entries[i]
@@ -274,6 +522,58 @@ func (h *Hub) SetOverview(entries []Entry, err string, at time.Time, fallback bo
 		}
 	}
 	h.entries = next
+	h.polls++
+	// HUB-14: a row entering Needs you flashes for 240 ms, Failed for
+	// 400 ms; never on the first overview or with reduced motion (screen
+	// readers use the linear output, which has no hub).
+	if h.polls > 1 && h.o.Motion == anim.MotionFull {
+		for id, e := range next {
+			g := h.groupOf(e)
+			if p, ok := prev[id]; ok && p == g {
+				continue
+			}
+			switch g {
+			case GroupNeedsYou:
+				h.flash[id] = flashMark{until: at.Add(240 * time.Millisecond), tok: theme.Warning}
+			case GroupFailed:
+				h.flash[id] = flashMark{until: at.Add(400 * time.Millisecond), tok: theme.Error}
+			}
+		}
+	}
+	for id, f := range h.flash {
+		if next[id] == nil || !at.Before(f.until) {
+			delete(h.flash, id)
+		}
+	}
+	for id := range h.expanded {
+		if next[id] == nil {
+			delete(h.expanded, id)
+			delete(h.trees, id)
+		}
+	}
+	h.warnShared()
+}
+
+// warnShared shows, once per workspace, that several live sessions edit
+// it (HUB-10; the rows carry a `shared` chip).
+func (h *Hub) warnShared() {
+	n := h.liveByWorkspace()
+	var list []string
+	for ws, c := range n {
+		if c > 1 && !slices.Contains(h.prefs.Warned, ws) {
+			list = append(list, ws)
+		}
+	}
+	if len(list) == 0 {
+		return
+	}
+	sort.Strings(list)
+	ws := list[0]
+	h.prefs.Warned = append(h.prefs.Warned, ws)
+	h.prefsDirty = true
+	if h.hint == "" || h.hint == "dispatching…" {
+		h.hint = itoa(n[ws]) + " sessions edit the same workspace (" + term.ElidePath(ws, 40) + ") · /isolate worktree keeps the next ones apart"
+	}
 }
 
 // Dispatched records a session created from the dispatch input; it shows
@@ -286,9 +586,12 @@ func (h *Hub) Dispatched(id, title string, at time.Time) {
 }
 
 // DispatchFailed puts the text back with the error (HUB-10).
-func (h *Hub) DispatchFailed(text, err string) {
+func (h *Hub) DispatchFailed(text, err string, shell ...bool) {
 	if h.in.Empty() {
 		h.in.SetValue(text)
+		if len(shell) > 0 && shell[0] {
+			h.in.SetShellMode(true)
+		}
 	} else {
 		h.in.KillRing().Push(text) // the user typed on: ctrl+y brings it back
 		err += " (ctrl+y restores the text)"
@@ -300,6 +603,12 @@ func (h *Hub) DispatchFailed(text, err string) {
 func (h *Hub) SetPeek(d PeekData) {
 	if !h.peekOpen || d.SessionID != h.peekID {
 		return
+	}
+	if h.peek == nil || len(h.peek.Approvals) == 0 || len(d.Approvals) == 0 || h.peek.Approvals[0].ID != d.Approvals[0].ID {
+		h.comment, h.armed = false, -1
+	}
+	if h.peek == nil || len(h.peek.Questions) == 0 || len(d.Questions) == 0 || h.peek.Questions[0].ID != d.Questions[0].ID {
+		h.qPick = 0
 	}
 	h.peek = &d
 }
@@ -338,13 +647,23 @@ func (h *Hub) PeekOpen() string {
 func (h *Hub) Entry(id string) *Entry { return h.entries[id] }
 
 // MarkSeen records that the user looked at a session (failures move from
-// Needs you to Failed).
-func (h *Hub) MarkSeen(id string) { h.seen[id] = true }
+// Needs you to Failed until the session fails again).
+func (h *Hub) MarkSeen(id string) { h.markSeen(id) }
+
+// Prefs returns the hub choices to store.
+func (h *Hub) Prefs() Prefs { return h.prefs }
+
+// TakePrefsDirty reports (once) that the prefs changed since the last call.
+func (h *Hub) TakePrefsDirty() bool {
+	d := h.prefsDirty
+	h.prefsDirty = false
+	return d
+}
 
 // Counts returns the group sizes.
 func (h *Hub) Counts() (needYou, running, failed, idle int) {
 	for _, e := range h.entries {
-		switch groupOf(e, h.seen[e.SessionID]) {
+		switch h.groupOf(e) {
 		case GroupNeedsYou:
 			needYou++
 		case GroupRunning:
@@ -371,12 +690,19 @@ func (h *Hub) Animating(now time.Time) bool {
 	return false
 }
 
-// NextFrame is the next spinner boundary (zero when nothing animates).
+// NextFrame is the next spinner boundary or the end of a row flash (zero
+// when nothing animates).
 func (h *Hub) NextFrame(now time.Time) time.Time {
-	if !h.Animating(now) {
-		return time.Time{}
+	var next time.Time
+	if h.Animating(now) {
+		next = anim.NextBoundary(time.Time{}, now, spinStep)
 	}
-	return anim.NextBoundary(time.Time{}, now, spinStep)
+	for _, f := range h.flash {
+		if now.Before(f.until) && (next.IsZero() || f.until.Before(next)) {
+			next = f.until
+		}
+	}
+	return next
 }
 
 // ---- Dialog ----
@@ -387,7 +713,12 @@ func (h *Hub) Modal() bool                  { return true }
 
 // Contexts: the hub's keys, then the conversation composer's remappable
 // editing keys (newline, undo, redo, expand paste) for the inputs.
-func (h *Hub) Contexts() []keymap.Context                    { return []keymap.Context{Context, keymap.Composer} }
+func (h *Hub) Contexts() []keymap.Context {
+	if h.menuOpen() {
+		return []keymap.Context{keymap.Autocomplete, Context, keymap.Composer}
+	}
+	return []keymap.Context{Context, keymap.Composer}
+}
 func (h *Hub) Sync(env dialogs.Env, ch state.Change) tea.Cmd { return nil }
 func (h *Hub) Height(env dialogs.Env, w int) int             { return 0 }
 
@@ -397,6 +728,10 @@ func printableKey(key string) string {
 		return " "
 	case "x":
 		return "x"
+	case "?":
+		return "?"
+	case "tab":
+		return "" // Tab never types: it shows a row's subagents
 	}
 	return ""
 }
@@ -420,8 +755,18 @@ func keyPress(key string) tea.KeyPressMsg {
 func (h *Hub) edit(msg tea.KeyPressMsg) {
 	c := h.input()
 	r := c.HandleKey(msg)
-	c.CloseMenu() // the hub offers no slash or mention menu
+	h.closeMenus()
 	h.note(r)
+}
+
+// closeMenus closes the menus of the inputs that offer none (reply,
+// filter, rename) and refreshes the dispatch input's "@" rows.
+func (h *Hub) closeMenus() {
+	if c := h.input(); c != h.in {
+		c.CloseMenu()
+		return
+	}
+	h.syncMentions()
 }
 
 // note shows a composer result's toast where the input's messages go.
@@ -429,7 +774,10 @@ func (h *Hub) note(r composer.Result) {
 	if r.Toast == "" {
 		return
 	}
-	if h.peekOpen {
+	if h.mode == "find" {
+		r.Toast = ""
+	}
+	if h.peekOpen && h.mode == "" {
 		h.result = r.Toast
 	} else {
 		h.hint = r.Toast
@@ -441,6 +789,12 @@ func (h *Hub) note(r composer.Result) {
 // Up/Down to the list; a reply that holds text keeps them (moving the
 // selection would move the peek, and the reply with it).
 func (h *Hub) vertical(dir int) bool {
+	switch h.mode {
+	case "find":
+		return false // ↑/↓ move the filtered list
+	case "rename":
+		return true
+	}
 	c, w := h.in, h.inW
 	if h.peekOpen {
 		if h.rep.Empty() {
@@ -464,6 +818,25 @@ func (h *Hub) vertical(dir int) bool {
 
 // HandleAction implements dialogs.Dialog.
 func (h *Hub) HandleAction(env dialogs.Env, a keymap.Action, key string) (bool, tea.Cmd) {
+	if h.confirm != nil {
+		return true, h.answerConfirm(a == ActOpen || a == ActDispOpen)
+	}
+	if h.helpOpen {
+		// Any key closes the help.
+		h.helpOpen = false
+		if a == ActQuit {
+			return true, emit(LeaveIntent{Quit: true})
+		}
+		return true, nil
+	}
+	if h.mode == "form" {
+		return true, h.formAction(a, key, nil)
+	}
+	if a == keymap.ComposerSubmit && h.menuOpen() {
+		// The autocomplete context inherits the composer's keys, so Enter
+		// arrives as composer:submit while a menu shows.
+		a = ActOpen
+	}
 	typing := h.typing()
 	if typing {
 		if t := printableKey(key); t != "" {
@@ -471,16 +844,30 @@ func (h *Hub) HandleAction(env dialogs.Env, a keymap.Action, key string) (bool, 
 			return true, nil
 		}
 	}
+	if h.mode != "" {
+		if done, cmd := h.modeAction(env, a, key); done {
+			return true, cmd
+		}
+	}
 	switch a {
+	case keymap.AutocompleteAccept, keymap.AutocompletePrev, keymap.AutocompleteNext, keymap.AutocompleteDismiss:
+		h.syncMentions()
+		h.note(h.in.Do(string(a)))
+		h.syncMentions()
+		return true, nil
 	case keymap.AppShortcuts:
-		h.typeText("?")
+		if typing {
+			h.typeText("?")
+			return true, nil
+		}
+		h.helpOpen = true
 		return true, nil
 	case keymap.ComposerNewline, keymap.ComposerUndo, keymap.ComposerRedo, keymap.ComposerExpandPaste:
 		if h.peekOpen && h.peek != nil && len(h.peek.Approvals) > 0 && !typing && a == keymap.ComposerNewline {
 			return true, nil
 		}
 		h.note(h.input().Do(string(a)))
-		h.input().CloseMenu()
+		h.closeMenus()
 		return true, nil
 	case keymap.ComposerSubmit, keymap.ComposerQueueSubmit, keymap.ComposerStash, keymap.ComposerPasteImage,
 		keymap.ComposerExternalEditor, keymap.HistoryPrev, keymap.HistoryNext, keymap.HistorySearchAction:
@@ -489,34 +876,47 @@ func (h *Hub) HandleAction(env dialogs.Env, a keymap.Action, key string) (bool, 
 		if h.vertical(map[keymap.Action]int{ActUp: -1, ActDown: 1}[a]) {
 			return true, nil
 		}
-		h.move(env, map[keymap.Action]int{ActUp: -1, ActDown: 1}[a])
+		h.move(map[keymap.Action]int{ActUp: -1, ActDown: 1}[a])
 		return true, h.peekFollow()
 	case ActTop, ActBottom:
 		if typing && (key == "home" || key == "end") {
 			h.edit(keyPress(key)) // line start / end while there is text
 			return true, nil
 		}
-		rows := h.rows(env.Now)
-		if len(rows) > 0 {
+		// Home / End select the first / last session (Alt+↑/↓ reach the
+		// group headers).
+		var keys []string
+		for _, r := range h.listRows() {
+			if r.kind != rowHeader {
+				keys = append(keys, r.key)
+			}
+		}
+		if len(keys) > 0 {
 			if a == ActTop {
-				h.sel = rows[0].SessionID
+				h.sel = keys[0]
 			} else {
-				h.sel = rows[len(rows)-1].SessionID
+				h.sel = keys[len(keys)-1]
 			}
 		}
 		return true, h.peekFollow()
 	case ActGroupUp, ActGroupDn:
-		h.jumpGroup(env, a == ActGroupDn)
+		h.jumpGroup(a == ActGroupDn)
 		return true, h.peekFollow()
 	case ActOpen, ActDispOpen:
 		if !h.peekOpen && !h.in.Empty() {
 			return true, h.dispatch(a == ActDispOpen)
 		}
 		if h.peekOpen && !h.rep.Empty() {
-			return true, h.sendReply()
+			return true, h.sendReply(a == ActDispOpen)
 		}
 		if h.peekOpen && h.peek != nil && len(h.peek.Approvals) > 0 {
 			return true, nil // decide with a/s/r, or → to attach
+		}
+		if h.peekOpen && h.peek != nil && len(h.peek.Questions) > 0 {
+			if h.qPick > 0 {
+				return true, h.answerPicked()
+			}
+			return true, nil // pick an option with its number, or → to attach
 		}
 		return true, h.attach()
 	case ActAttach:
@@ -525,8 +925,22 @@ func (h *Hub) HandleAction(env dialogs.Env, a keymap.Action, key string) (bool, 
 			return true, nil
 		}
 		return true, h.attach()
+	case ActOpenNth:
+		if typing {
+			h.edit(keyPress(key))
+			return true, nil
+		}
+		n := int(key[len(key)-1] - '0')
+		if n < 1 || n > len(h.visible) {
+			h.hint = "no row " + itoa(n) + " on screen"
+			return true, nil
+		}
+		h.sel = h.visible[n-1]
+		return true, h.attach()
 	case ActPeek:
 		return true, h.togglePeek()
+	case ActChildren:
+		return true, h.toggleChildren()
 	case ActStop:
 		return true, h.stop(env.Now)
 	case ActFork:
@@ -534,22 +948,58 @@ func (h *Hub) HandleAction(env dialogs.Env, a keymap.Action, key string) (bool, 
 			h.edit(keyPress(key)) // alt+f is a word forward while there is text
 			return true, nil
 		}
-		if h.sel == "" || !env.HasGate("fork") {
-			h.hint = "forking needs daemon fork support"
+		e := h.selEntry()
+		if e == nil || !env.HasGate("fork") {
+			h.hint = "forking needs daemon fork support and a selected session"
 			return true, nil
 		}
-		return true, emit(ForkIntent{SessionID: h.sel})
+		return true, emit(ForkIntent{SessionID: e.SessionID})
+	case ActPin:
+		return true, h.togglePin()
+	case ActRename:
+		return true, h.startRename()
+	case ActMoveUp, ActMoveDown:
+		return true, h.reorder(map[keymap.Action]int{ActMoveUp: -1, ActMoveDown: 1}[a])
+	case ActGroupBy:
+		if h.prefs.GroupBy == GroupByWorkspace {
+			h.prefs.GroupBy = ""
+			h.hint = "grouped by state"
+		} else {
+			h.prefs.GroupBy = GroupByWorkspace
+			h.hint = "grouped by workspace"
+		}
+		h.prefsDirty = true
+		return true, h.savePrefs()
+	case ActFind:
+		h.mode = "find"
+		h.find.SetValue(h.filter)
+		return true, nil
+	case ActSessions:
+		return true, emit(SessionsIntent{})
+	case ActApprove:
+		return true, emit(ApprovalsIntent{})
+	case ActHelp:
+		h.helpOpen = true
+		return true, nil
+	case ActQuit:
+		return true, emit(LeaveIntent{Quit: true})
 	case ActRefresh:
 		return true, emit(RefreshIntent{})
 	case ActBack, keymap.AppEscape:
 		switch {
 		case h.peekOpen && !h.rep.Empty():
 			h.rep.Clear()
+		case h.peekOpen && (h.comment || h.qPick > 0):
+			h.comment, h.qPick, h.result = false, 0, ""
 		case h.peekOpen:
 			h.peekOpen, h.peek, h.result = false, nil, ""
+			h.comment, h.qPick, h.armed = false, 0, -1
 		case !h.in.Empty():
 			h.in.Clear()
 			h.hint = ""
+		case h.filter != "":
+			h.filter = ""
+			h.find.Clear()
 		default:
 			return true, emit(LeaveIntent{Quit: h.o.Root})
 		}
@@ -558,10 +1008,70 @@ func (h *Hub) HandleAction(env dialogs.Env, a keymap.Action, key string) (bool, 
 	return false, nil
 }
 
+// modeAction handles the keys of the filter and of an in-place rename;
+// done false lets the hub handle the action as usual.
+func (h *Hub) modeAction(env dialogs.Env, a keymap.Action, key string) (bool, tea.Cmd) {
+	switch a {
+	case ActOpen, ActDispOpen:
+		if h.mode == "rename" {
+			return true, h.saveRename()
+		}
+		h.mode = "" // keep the filter, give the keys back to the list
+		return true, nil
+	case ActBack, keymap.AppEscape:
+		if h.mode == "rename" {
+			h.mode, h.renID = "", ""
+			h.ren.Clear()
+			return true, nil
+		}
+		h.mode, h.filter = "", ""
+		h.find.Clear()
+		return true, nil
+	case ActTop, ActBottom, ActAttach, ActOpenNth, ActFork:
+		if key == "home" || key == "end" || key == "right" || strings.HasPrefix(key, "alt+") {
+			h.edit(keyPress(key))
+			return true, nil
+		}
+	case ActUp, ActDown, ActGroupUp, ActGroupDn:
+		return h.mode == "rename", nil
+	case keymap.ComposerNewline:
+		return true, nil // one line
+	}
+	if h.mode == "rename" {
+		return true, nil // the row's other keys wait until the title is saved
+	}
+	return false, nil
+}
+
+// answerConfirm runs or cancels the pending confirmation.
+func (h *Hub) answerConfirm(yes bool) tea.Cmd {
+	c := h.confirm
+	h.confirm = nil
+	if !yes {
+		h.hint = "cancelled"
+		if c.cancel != nil {
+			c.cancel()
+		}
+		return nil
+	}
+	h.hint = ""
+	return c.run()
+}
+
 // Interrupt handles Ctrl+C in the hub (HUB-11): clear the input, then a
 // double press leaves sxh.
 func (h *Hub) Interrupt(env dialogs.Env) (bool, tea.Cmd) {
 	switch {
+	case h.confirm != nil:
+		return true, h.answerConfirm(false)
+	case h.mode == "rename":
+		h.mode, h.renID = "", ""
+		h.ren.Clear()
+		return true, nil
+	case h.mode == "find":
+		h.mode, h.filter = "", ""
+		h.find.Clear()
+		return true, nil
 	case h.peekOpen && !h.rep.Empty():
 		h.rep.Clear()
 		return true, nil
@@ -580,19 +1090,41 @@ func (h *Hub) Interrupt(env dialogs.Env) (bool, tea.Cmd) {
 // HandleKey handles text input and the peek decision keys.
 func (h *Hub) HandleKey(env dialogs.Env, msg tea.KeyPressMsg) (bool, tea.Cmd) {
 	k := msg.Keystroke()
-	inPeek := h.peekOpen && h.peek != nil
+	if h.confirm != nil {
+		if c := h.confirm; (k == "n" || k == "N") && c.no != nil {
+			h.confirm, h.hint = nil, ""
+			return true, c.no()
+		}
+		return true, h.answerConfirm(k == "y" || k == "Y")
+	}
+	if h.helpOpen {
+		h.helpOpen = false
+		return true, nil
+	}
+	if h.mode == "form" {
+		return true, h.formAction("", k, &msg)
+	}
+	inPeek := h.peekOpen && h.peek != nil && h.mode == ""
 	if inPeek && h.rep.Empty() && len(h.peek.Approvals) > 0 {
 		if cmd, ok := h.decideKey(env, k); ok {
+			return true, cmd
+		}
+	}
+	if inPeek && h.rep.Empty() && len(h.peek.Questions) > 0 {
+		if cmd, ok := h.answerKey(k); ok {
 			return true, cmd
 		}
 	}
 	if k == "left" && !h.typing() {
 		return true, nil
 	}
-	if !h.peekOpen {
+	if !h.peekOpen && h.mode == "" {
 		h.hint = ""
 	}
 	h.edit(msg)
+	if h.mode == "find" {
+		h.setFilter(h.find.Value())
+	}
 	return true, nil // modal: the input takes every other key
 }
 
@@ -600,16 +1132,29 @@ func (h *Hub) HandleKey(env dialogs.Env, msg tea.KeyPressMsg) (bool, tea.Cmd) {
 // lines, and a long paste collapses to a placeholder as in the
 // conversation (the full text is sent).
 func (h *Hub) Paste(text string) bool {
+	if h.mode != "" {
+		text = strings.Join(strings.Fields(text), " ") // one line
+	}
 	h.note(h.input().HandlePaste(text))
 	h.input().CloseMenu()
+	if h.mode == "find" {
+		h.setFilter(h.find.Value())
+	}
 	return true
 }
 
 func (h *Hub) typeText(t string) {
 	t = term.Sanitize(t, term.Inline)
+	if t == "!" && h.input() == h.in && h.in.Empty() && !h.in.ShellMode() {
+		h.edit(keyPress("!")) // "!" on an empty draft: shell mode
+		return
+	}
 	h.input().InsertText(t)
-	h.input().CloseMenu()
-	if !h.peekOpen {
+	h.closeMenus()
+	if h.mode == "find" {
+		h.setFilter(h.find.Value())
+	}
+	if !h.peekOpen && h.mode == "" {
 		h.hint = ""
 	}
 }
@@ -637,8 +1182,23 @@ func (h *Hub) dispatch(attach bool) tea.Cmd {
 		take(h.in)
 		return nil
 	}
+	if _, ok := h.in.MentionQuery(); ok && h.in.MenuOpen() {
+		h.syncMentions()
+		h.note(h.in.Do(composer.ActionSubmit)) // Enter picks the "@" row
+		h.syncMentions()
+		return nil
+	}
+	shell := h.in.ShellMode()
 	text := strings.TrimSpace(h.in.Expanded())
-	if len([]rune(text)) < 3 {
+	if !shell && strings.HasPrefix(text, "/") {
+		r := h.in.Do(composer.ActionSubmit)
+		h.note(r)
+		if r.Submit != nil && r.Submit.Command != "" {
+			return h.hubCommand(r.Submit.Command, r.Submit.Args, r.Submit.Text)
+		}
+		return nil
+	}
+	if len([]rune(text)) < 3 && !(shell && text != "") {
 		h.hint = "a task needs at least 3 characters"
 		return nil
 	}
@@ -649,16 +1209,192 @@ func (h *Hub) dispatch(attach bool) tea.Cmd {
 	if t, ok := take(h.in); ok {
 		text = strings.TrimSpace(t)
 	}
-	h.hint = "dispatching…"
-	return emit(DispatchIntent{Text: text, Attach: attach})
-}
-
-func (h *Hub) attach() tea.Cmd {
-	if h.sel == "" || h.entries[h.sel] == nil {
+	in := DispatchIntent{Text: text, Attach: attach, Shell: shell, Model: h.def.Model, Effort: h.def.Effort, Mode: h.def.Mode}
+	in.Workspace, in.Text = h.dispatchWorkspace(in.Text)
+	if in.Workspace == "" {
+		in.Workspace = h.def.Workspace
+	}
+	if !shell && len([]rune(in.Text)) < 3 {
+		h.restore(text)
+		h.hint = "a task needs at least 3 characters besides the workspace"
 		return nil
 	}
-	h.seen[h.sel] = true
-	return emit(AttachIntent{SessionID: h.sel})
+	switch h.def.Isolate {
+	case "worktree":
+		in.Worktree = true
+	case "ask":
+		yes, no := in, in
+		yes.Worktree = true
+		h.confirm = &confirmation{
+			text:   "Start it in a new git worktree? y worktree " + "· n shared workspace · esc to cancel",
+			run:    func() tea.Cmd { h.hint = "dispatching…"; return emit(yes) },
+			no:     func() tea.Cmd { h.hint = "dispatching…"; return emit(no) },
+			cancel: func() { h.restore(text) },
+		}
+		return nil
+	}
+	h.hint = "dispatching…"
+	return emit(in)
+}
+
+// restore puts a taken draft back into the empty dispatch input.
+func (h *Hub) restore(text string) {
+	if h.in.Empty() {
+		h.in.SetValue(text)
+	}
+}
+
+// dispatchWorkspace takes the first "@<workspace>" token naming a known
+// workspace out of the task: the session starts there.
+func (h *Hub) dispatchWorkspace(text string) (string, string) {
+	known := map[string]bool{}
+	for _, ws := range h.workspaces() {
+		known[ws] = true
+	}
+	words := strings.Split(text, " ")
+	for i, w := range words {
+		if !strings.HasPrefix(w, "@") || len(w) < 2 {
+			continue
+		}
+		p := filepath.Clean(strings.TrimPrefix(w, "@"))
+		if known[p] {
+			rest := strings.TrimSpace(strings.Join(append(append([]string{}, words[:i]...), words[i+1:]...), " "))
+			return p, rest
+		}
+	}
+	return "", text
+}
+
+// hubCommand runs a dispatch-input slash command (HUB-10).
+func (h *Hub) hubCommand(name, args, typed string) tea.Cmd {
+	arg := strings.TrimSpace(args)
+	switch name {
+	case "model":
+		switch strings.ToLower(arg) {
+		case "":
+			h.hint = "new sessions use " + nonEmpty(h.def.Model, nonEmpty(h.o.Model, "the default model")) + " · /model <name> changes it"
+			return nil
+		case "default":
+			h.def.Model = ""
+		default:
+			h.def.Model = arg
+		}
+	case "effort":
+		switch strings.ToLower(arg) {
+		case "low", "medium", "high", "xhigh", "max":
+			h.def.Effort = strings.ToLower(arg)
+		case "auto", "default":
+			h.def.Effort = ""
+		default:
+			h.restore(typed)
+			h.hint = "/effort low | medium | high | xhigh | max | auto"
+			return nil
+		}
+	case "mode":
+		switch arg {
+		case "acceptEdits", "plan", "bypassPermissions", "dontAsk":
+			h.def.Mode = arg
+		case "default":
+			h.def.Mode = ""
+		default:
+			h.restore(typed)
+			h.hint = "/mode default | acceptEdits | plan | bypassPermissions | dontAsk"
+			return nil
+		}
+	case "isolate":
+		switch strings.ToLower(arg) {
+		case "worktree", "ask":
+			if !h.o.CanWorktree {
+				h.hint = "worktree sessions need daemon support (session.create_worktree)"
+				return nil
+			}
+			h.def.Isolate = strings.ToLower(arg)
+		case "shared":
+			h.def.Isolate = "shared"
+		default:
+			h.restore(typed)
+			h.hint = "/isolate worktree | shared | ask"
+			return nil
+		}
+	case "new":
+		h.openForm()
+		return nil
+	default:
+		h.restore(typed)
+		h.hint = "/" + name + " is not a hub command · /model /effort /mode /isolate /new"
+		return nil
+	}
+	h.hint = "next sessions: " + h.defaultsText(" "+"·"+" ") + " · the open session is unchanged"
+	return nil
+}
+
+// defaultsText is the defaults line's content (after "new: ").
+func (h *Hub) defaultsText(sep string, wsW ...int) string {
+	parts := []string{nonEmpty(h.def.Model, nonEmpty(h.o.Model, "default model"))}
+	if e := nonEmpty(h.def.Effort, h.o.Effort); e != "" {
+		parts = append(parts, "effort "+e)
+	} else {
+		parts = append(parts, "default effort")
+	}
+	if md := nonEmpty(h.def.Mode, h.o.Mode); md != "" && md != "default" {
+		parts = append(parts, md)
+	}
+	ws := nonEmpty(h.def.Workspace, nonEmpty(h.o.Workspace, "."))
+	if len(wsW) > 0 {
+		ws = term.ElidePath(ws, wsW[0])
+	}
+	parts = append(parts, ws)
+	switch h.def.Isolate {
+	case "worktree":
+		parts = append(parts, "new worktree")
+	case "ask":
+		parts = append(parts, "worktree: ask")
+	default:
+		parts = append(parts, "shared workspace")
+	}
+	return strings.Join(parts, sep)
+}
+
+// attach opens the selected row: a session attaches, a child opens in
+// its root's child view, a header collapses or expands its group.
+func (h *Hub) attach() tea.Cmd {
+	r := h.selRow()
+	if r == nil {
+		return nil
+	}
+	switch r.kind {
+	case rowHeader:
+		h.toggleCollapse(r.sec)
+		return h.savePrefs()
+	case rowChild:
+		return emit(AttachChildIntent{RootID: r.root, ChildID: r.e.SessionID})
+	}
+	h.markSeen(r.e.SessionID)
+	return tea.Batch(h.savePrefs(), emit(AttachIntent{SessionID: r.e.SessionID}))
+}
+
+// entryOf finds a listed session or an expanded child by id.
+func (h *Hub) entryOf(id string) *Entry {
+	if e := h.entries[id]; e != nil {
+		return e
+	}
+	for _, rows := range h.trees {
+		for _, c := range rows {
+			if c.e.SessionID == id {
+				return c.e
+			}
+		}
+	}
+	return nil
+}
+
+// peekable is the session the selected row peeks at ("" on a header).
+func (h *Hub) peekable() string {
+	r := h.selRow()
+	if r == nil || r.kind == rowHeader {
+		return ""
+	}
+	return r.e.SessionID
 }
 
 func (h *Hub) togglePeek() tea.Cmd {
@@ -667,27 +1403,177 @@ func (h *Hub) togglePeek() tea.Cmd {
 		h.rep.Clear() // Ctrl+Y brings an unsent reply back
 		return nil
 	}
-	if h.sel == "" || h.entries[h.sel] == nil {
+	id := h.peekable()
+	if id == "" {
 		return nil
 	}
-	h.peekOpen, h.peekID, h.peek, h.result = true, h.sel, nil, ""
-	h.seen[h.sel] = true
-	return emit(PeekIntent{SessionID: h.sel})
+	h.peekOpen, h.peekID, h.peek, h.result = true, id, nil, ""
+	h.markSeen(id)
+	return tea.Batch(h.savePrefs(), emit(PeekIntent{SessionID: id}))
 }
 
-// peekFollow moves the peek with the selection (↑/↓ peek adjacent rows).
+// peekFollow moves the peek with the selection (↑/↓ peek adjacent rows;
+// a header keeps the last peek).
 func (h *Hub) peekFollow() tea.Cmd {
-	if !h.peekOpen || h.sel == h.peekID || h.sel == "" {
+	id := h.peekable()
+	if !h.peekOpen || id == h.peekID || id == "" {
 		return nil
 	}
-	h.peekID, h.peek, h.result = h.sel, nil, ""
+	h.peekID, h.peek, h.result = id, nil, ""
 	h.rep.Clear()
-	h.seen[h.sel] = true
-	return emit(PeekIntent{SessionID: h.sel})
+	h.markSeen(id)
+	return tea.Batch(h.savePrefs(), emit(PeekIntent{SessionID: id}))
 }
 
-func (h *Hub) sendReply() tea.Cmd {
-	e := h.entries[h.peekID]
+// savePrefs asks the app to store the prefs when they changed.
+func (h *Hub) savePrefs() tea.Cmd {
+	if !h.prefsDirty {
+		return nil
+	}
+	h.prefsDirty = false
+	if !h.loading && !h.fallbk {
+		for id := range h.prefs.Seen {
+			if h.entries[id] == nil {
+				delete(h.prefs.Seen, id) // archived or deleted
+			}
+		}
+	}
+	return emit(PrefsIntent{Prefs: h.prefs.clone()})
+}
+
+func (h *Hub) toggleCollapse(sec string) {
+	h.prefsDirty = true
+	for i, c := range h.prefs.Collapsed {
+		if c == sec {
+			h.prefs.Collapsed = append(h.prefs.Collapsed[:i:i], h.prefs.Collapsed[i+1:]...)
+			return
+		}
+	}
+	h.prefs.Collapsed = append(h.prefs.Collapsed, sec)
+}
+
+// toggleChildren shows or hides the subagents of the selected row (Tab,
+// HUB-13); the tree is read when shown.
+func (h *Hub) toggleChildren() tea.Cmd {
+	r := h.selRow()
+	if r == nil || r.kind == rowHeader {
+		return nil
+	}
+	id := r.e.SessionID
+	if r.kind == rowChild {
+		id = r.root
+	}
+	if h.expanded[id] {
+		delete(h.expanded, id)
+		h.sel = id
+		return nil
+	}
+	if e := h.entries[id]; e == nil || e.Children == 0 {
+		h.hint = "this session has no subagents"
+		return nil
+	}
+	h.expanded[id] = true
+	return emit(TreeIntent{SessionID: id})
+}
+
+// togglePin pins or unpins the selected session (Alt+p): pinned rows
+// are listed first, in the Pinned group, in the order pinned.
+func (h *Hub) togglePin() tea.Cmd {
+	e := h.selEntry()
+	if e == nil {
+		return nil
+	}
+	h.prefsDirty = true
+	for i, p := range h.prefs.Pinned {
+		if p == e.SessionID {
+			h.prefs.Pinned = append(h.prefs.Pinned[:i:i], h.prefs.Pinned[i+1:]...)
+			h.hint = "unpinned " + term.Sanitize(e.Title(), term.Inline)
+			return h.savePrefs()
+		}
+	}
+	h.prefs.Pinned = append(h.prefs.Pinned, e.SessionID)
+	h.hint = "pinned " + term.Sanitize(e.Title(), term.Inline)
+	return h.savePrefs()
+}
+
+// reorder moves the selected session up or down inside its group
+// (Shift+↑/↓); the manual order is kept with the prefs.
+func (h *Hub) reorder(d int) tea.Cmd {
+	r := h.selRow()
+	if r == nil || r.kind != rowSession {
+		return nil
+	}
+	var ids []string
+	for _, s := range h.sections() {
+		if s.key != r.sec {
+			continue
+		}
+		for _, e := range s.rows {
+			ids = append(ids, e.SessionID)
+		}
+	}
+	i := -1
+	for j, id := range ids {
+		if id == r.e.SessionID {
+			i = j
+		}
+	}
+	j := i + d
+	if i < 0 || j < 0 || j >= len(ids) {
+		return nil
+	}
+	ids[i], ids[j] = ids[j], ids[i]
+	if r.sec == pinnedSec {
+		h.prefs.Pinned = ids
+	} else {
+		if h.prefs.Order == nil {
+			h.prefs.Order = map[string][]string{}
+		}
+		h.prefs.Order[r.sec] = ids
+	}
+	h.prefsDirty = true
+	return h.savePrefs()
+}
+
+// startRename edits the selected session's title in place (Alt+r).
+func (h *Hub) startRename() tea.Cmd {
+	e := h.selEntry()
+	if e == nil {
+		return nil
+	}
+	if !h.o.CanSubmit {
+		h.hint = "renaming needs a controller role"
+		return nil
+	}
+	h.mode, h.renID = "rename", e.SessionID
+	h.ren.SetValue(e.Title())
+	return nil
+}
+
+func (h *Hub) saveRename() tea.Cmd {
+	name := strings.TrimSpace(strings.Join(strings.Fields(h.ren.Value()), " "))
+	id := h.renID
+	h.mode, h.renID = "", ""
+	h.ren.Clear()
+	e := h.entries[id]
+	if e == nil || name == "" || name == e.Title() {
+		return nil
+	}
+	e.Name = name // shown at once; the next overview confirms it
+	h.hint = "renaming…"
+	return emit(RenameIntent{SessionID: id, Name: name})
+}
+
+// setFilter applies the find query; the selection stays on a listed row.
+func (h *Hub) setFilter(q string) {
+	h.filter = strings.TrimSpace(q)
+	if rowAt(h.listRows(), h.sel) == nil {
+		h.sel = ""
+	}
+}
+
+func (h *Hub) sendReply(withApprove bool) tea.Cmd {
+	e := h.entryOf(h.peekID)
 	if backslashEnter(h.rep) {
 		take(h.rep)
 		return nil
@@ -699,6 +1585,20 @@ func (h *Hub) sendReply() tea.Cmd {
 	if strings.HasPrefix(text, "/") {
 		return h.replyCommand(e, text)
 	}
+	if h.comment && h.peek != nil && len(h.peek.Approvals) > 0 {
+		// c: the comment goes with the decision (Enter rejects with it,
+		// Ctrl+Enter approves with it); the high-risk rule still applies.
+		if withApprove {
+			if cmd, ok := h.decide(0, text); ok {
+				take(h.rep)
+				return cmd
+			}
+			return nil
+		}
+		cmd, _ := h.decide(len(h.peekOptions())-1, text)
+		take(h.rep)
+		return cmd
+	}
 	if !h.o.CanSubmit {
 		h.result = "replying needs a controller role"
 		return nil
@@ -708,13 +1608,19 @@ func (h *Hub) sendReply() tea.Cmd {
 	case GroupRunning:
 		mode = "steer"
 	case GroupNeedsYou:
-		if e.PendingInteractions > 0 {
-			h.result = "answer the question in the session: → to attach"
+		if h.peek != nil && len(h.peek.Approvals) > 0 || e.PendingApprovals > 0 || e.ChildrenNeedingInput > 0 {
+			h.result = "a reply never decides an approval: a, s or r decide; c adds a comment"
 			return nil
 		}
-		if e.PendingApprovals > 0 || e.ChildrenNeedingInput > 0 {
-			h.result = "a reply never decides an approval: use a, s or r"
-			return nil
+		if e.PendingInteractions > 0 {
+			q := h.firstQuestion()
+			if q == nil {
+				h.result = "answer the question in the session: → to attach"
+				return nil
+			}
+			take(h.rep)
+			h.result = "sending the answer…"
+			return emit(QuestionIntent{SessionID: q.SessionID, InteractionID: q.ID, Answers: map[string]any{q.Questions()[0].Question: map[string]string{"other": text}}})
 		}
 	}
 	if t, ok := take(h.rep); ok {
@@ -722,6 +1628,63 @@ func (h *Hub) sendReply() tea.Cmd {
 	}
 	h.result = "sending…"
 	return emit(ReplyIntent{SessionID: e.SessionID, TurnID: e.TurnID, Text: text, Mode: mode})
+}
+
+// firstQuestion is the peek's first question when it can be answered
+// here: one single-choice question (several questions or multi-select
+// answers need the full question pane, → to attach).
+func (h *Hub) firstQuestion() *state.Interaction {
+	if h.peek == nil || len(h.peek.Questions) == 0 {
+		return nil
+	}
+	q := &h.peek.Questions[0]
+	qs := q.Questions()
+	if len(qs) != 1 || qs[0].MultiSelect {
+		return nil
+	}
+	return q
+}
+
+// answerKey picks a question option by its number (then Enter answers,
+// as in Claude Code).
+func (h *Hub) answerKey(k string) (tea.Cmd, bool) {
+	if len(k) != 1 || k[0] < '1' || k[0] > '9' {
+		return nil, false
+	}
+	q := h.firstQuestion()
+	if q == nil {
+		h.result = "this question needs the full question pane: → to attach"
+		return nil, true
+	}
+	if !h.o.CanSubmit {
+		h.result = "answering needs a controller role"
+		return nil, true
+	}
+	n := int(k[0] - '0')
+	opts := q.Questions()[0].Options
+	if n > len(opts) {
+		h.result = "no option " + k
+		return nil, true
+	}
+	h.qPick = n
+	h.result = "enter to answer: " + term.Sanitize(opts[n-1].Label, term.Inline)
+	return nil, true
+}
+
+// answerPicked sends the picked option.
+func (h *Hub) answerPicked() tea.Cmd {
+	q := h.firstQuestion()
+	if q == nil || h.qPick < 1 {
+		return nil
+	}
+	qq := q.Questions()[0]
+	if h.qPick > len(qq.Options) {
+		return nil
+	}
+	label := qq.Options[h.qPick-1].Label
+	h.qPick = 0
+	h.result = "sending the answer…"
+	return emit(QuestionIntent{SessionID: q.SessionID, InteractionID: q.ID, Answers: map[string]any{qq.Question: label}})
 }
 
 // replyCommand runs a hub command typed in the peek reply (HUB-08).
@@ -744,22 +1707,98 @@ func (h *Hub) replyCommand(e *Entry, text string) tea.Cmd {
 	return nil
 }
 
-// decideKey maps a/s/r/digits to a decision on the first pending
-// approval. Decisions need the whole subject visible (HUB-09).
-func (h *Hub) decideKey(env dialogs.Env, k string) (tea.Cmd, bool) {
-	ap := h.peek.Approvals[0]
-	scopeOffered := func(sc string) bool {
-		for _, s := range ap.Scopes {
-			if s == sc {
-				return true
+// peekOption is one decision offered for the first pending approval:
+// approve, the grant options the daemon offers, reject.
+type peekOption struct {
+	label   string
+	approve bool
+	scope   string
+}
+
+// peekOptions are the first approval's options, as the approval prompt
+// offers them (never client-invented scopes).
+func (h *Hub) peekOptions() []peekOption {
+	if h.peek == nil || len(h.peek.Approvals) == 0 {
+		return nil
+	}
+	a := h.peek.Approvals[0]
+	opts := []peekOption{{label: "approve", approve: true}}
+	if h.grants {
+		if len(a.GrantOptions) > 0 {
+			for _, g := range a.GrantOptions {
+				if g.Scope == "" || g.Scope == "once" {
+					continue
+				}
+				label := term.Sanitize(g.Label, term.Inline)
+				if label == "" {
+					label = "approve, don't ask again (" + g.Scope + ")"
+				}
+				opts = append(opts, peekOption{label: label, approve: true, scope: g.Scope})
+			}
+		} else {
+			for _, sc := range a.Scopes {
+				if sc == "" || sc == "once" {
+					continue
+				}
+				label := "approve for this " + sc
+				if sc == "session" {
+					label = "approve for this session"
+				}
+				opts = append(opts, peekOption{label: label, approve: true, scope: sc})
 			}
 		}
-		return false
 	}
-	switch k {
-	case "a", "1", "s", "2", "r", "3":
+	return append(opts, peekOption{label: "reject"})
+}
+
+// decideKey maps a / s / r / c and option digits to a decision on the
+// first pending approval (HUB-09). Decisions need the whole subject
+// visible; a high-risk approval needs a second press.
+func (h *Hub) decideKey(env dialogs.Env, k string) (tea.Cmd, bool) {
+	h.grants = env.HasGate("permission_grants")
+	opts := h.peekOptions()
+	idx := -1
+	switch {
+	case k == "a":
+		idx = 0
+	case k == "r":
+		idx = len(opts) - 1
+	case k == "s":
+		for i, o := range opts {
+			if o.scope == "session" {
+				idx = i
+			}
+		}
+		if idx < 0 {
+			h.result = "approve for the session is not offered for this request"
+			return nil, true
+		}
+	case k == "c":
+		if !h.o.CanApprove {
+			h.result = "deciding needs the approver role"
+			return nil, true
+		}
+		h.comment = true
+		h.result = "type a comment: enter rejects with it, ctrl+enter approves with it"
+		return nil, true
+	case len(k) == 1 && k[0] >= '1' && k[0] <= '9':
+		idx = int(k[0] - '1')
+		if idx >= len(opts) {
+			h.result = "no option " + k
+			return nil, true
+		}
 	default:
 		return nil, false
+	}
+	return h.decide(idx, "")
+}
+
+// decide sends option idx of the first approval with an optional comment.
+func (h *Hub) decide(idx int, note string) (tea.Cmd, bool) {
+	ap := h.peek.Approvals[0]
+	opts := h.peekOptions()
+	if idx < 0 || idx >= len(opts) {
+		return nil, true
 	}
 	if !h.o.CanApprove {
 		h.result = "deciding needs the approver role"
@@ -769,17 +1808,16 @@ func (h *Hub) decideKey(env dialogs.Env, k string) (tea.Cmd, bool) {
 		h.result = "the request is too long to decide here: → to attach and inspect"
 		return nil, true
 	}
-	d := DecideIntent{SessionID: ap.SessionID, ApprovalID: ap.ID}
-	switch k {
-	case "a", "1":
-		d.Approve = true
-	case "s", "2":
-		if !scopeOffered("session") || !env.HasGate("permission_grants") {
-			h.result = "approve for the session is not offered for this request"
-			return nil, true
-		}
-		d.Approve, d.Scope = true, "session"
-	default:
+	o := opts[idx]
+	if o.approve && ap.Risk == state.RiskHigh && h.armed != idx {
+		// PERM-15: a high-risk approval needs a second press.
+		h.armed = idx
+		h.result = "high-risk request · press the same key again to " + o.label
+		return nil, true
+	}
+	h.armed, h.comment = -1, false
+	d := DecideIntent{SessionID: ap.SessionID, ApprovalID: ap.ID, Approve: o.approve, Scope: o.scope, Note: note}
+	if !o.approve && note == "" {
 		d.Note = "rejected from the agent hub"
 	}
 	h.result = "sending decision…"
@@ -793,7 +1831,15 @@ func subjectFits(a state.Approval) bool {
 }
 
 func (h *Hub) stop(now time.Time) tea.Cmd {
-	e := h.entries[h.sel]
+	r := h.selRow()
+	if r != nil && r.kind == rowHeader {
+		return h.archiveGroup(r)
+	}
+	if r != nil && r.kind == rowChild {
+		h.hint = "stop a subagent from its root's agent panel: enter opens it"
+		return nil
+	}
+	e := h.selEntry()
 	if e == nil {
 		return nil
 	}
@@ -823,82 +1869,99 @@ func (h *Hub) stop(now time.Time) tea.Cmd {
 	return nil
 }
 
-func (h *Hub) move(env dialogs.Env, d int) {
-	rows := h.rows(env.Now)
+// archiveGroup asks to archive every session of a group (x or Alt+x on
+// its header, HUB-12); the attached session is left out.
+func (h *Hub) archiveGroup(r *listRow) tea.Cmd {
+	var ids []string
+	for _, s := range h.sections() {
+		if s.key != r.sec {
+			continue
+		}
+		for _, e := range s.rows {
+			if e.SessionID != h.o.CameFrom && e.Status != StatusStarting {
+				ids = append(ids, e.SessionID)
+			}
+		}
+	}
+	if len(ids) == 0 {
+		h.hint = "nothing to archive in " + r.label
+		return nil
+	}
+	label := r.label
+	text := "Archive " + plural(len(ids), "session") + " in " + label + "? Running turns are stopped first; history is kept. enter or y to archive · esc to cancel"
+	h.confirm = &confirmation{text: text, run: func() tea.Cmd {
+		return emit(ArchiveManyIntent{SessionIDs: ids, Label: label})
+	}}
+	return nil
+}
+
+// move steps the selection over the listed rows: headers included,
+// except while the peek is open (↑/↓ then peek the adjacent sessions).
+func (h *Hub) move(d int) {
+	rows := h.listRows()
 	if len(rows) == 0 {
 		return
 	}
-	i := h.indexOf(rows)
+	i := indexKey(rows, h.sel)
 	if i < 0 {
-		h.sel = rows[0].SessionID
+		h.sel = firstSession(rows)
 		return
 	}
-	i = min(max(i+d, 0), len(rows)-1)
-	h.sel = rows[i].SessionID
+	for j := i + d; j >= 0 && j < len(rows); j += d {
+		if h.peekOpen && rows[j].kind == rowHeader {
+			continue
+		}
+		h.sel = rows[j].key
+		return
+	}
 }
 
-func (h *Hub) jumpGroup(env dialogs.Env, next bool) {
-	rows := h.rows(env.Now)
-	i := h.indexOf(rows)
+// jumpGroup moves to the next or previous group header (Alt+↑/↓).
+func (h *Hub) jumpGroup(next bool) {
+	rows := h.listRows()
+	i := indexKey(rows, h.sel)
 	if i < 0 {
-		if len(rows) > 0 {
-			h.sel = rows[0].SessionID
-		}
+		h.sel = firstSession(rows)
 		return
 	}
-	g := groupOf(rows[i], h.seen[rows[i].SessionID])
 	if next {
 		for j := i + 1; j < len(rows); j++ {
-			if groupOf(rows[j], h.seen[rows[j].SessionID]) != g {
-				h.sel = rows[j].SessionID
+			if rows[j].kind == rowHeader {
+				h.sel = rows[j].key
 				return
 			}
 		}
 		return
 	}
-	// Previous group: the first row of the group before the current one.
-	j := i
-	for j > 0 && groupOf(rows[j-1], h.seen[rows[j-1].SessionID]) == g {
-		j--
+	for j := i - 1; j >= 0; j-- {
+		if rows[j].kind == rowHeader {
+			h.sel = rows[j].key
+			return
+		}
 	}
-	if j == 0 {
-		h.sel = rows[0].SessionID
-		return
-	}
-	pg := groupOf(rows[j-1], h.seen[rows[j-1].SessionID])
-	for j > 0 && groupOf(rows[j-1], h.seen[rows[j-1].SessionID]) == pg {
-		j--
-	}
-	h.sel = rows[j].SessionID
 }
 
-func (h *Hub) indexOf(rows []*Entry) int {
-	for i, r := range rows {
-		if r.SessionID == h.sel {
+func indexKey(rows []listRow, key string) int {
+	for i := range rows {
+		if rows[i].key == key {
 			return i
 		}
 	}
 	return -1
 }
 
-// rows returns every row in display order: groups in HUB-03 order.
-func (h *Hub) rows(now time.Time) []*Entry {
-	var out []*Entry
-	for _, g := range []Group{GroupNeedsYou, GroupRunning, GroupFailed, GroupIdle} {
-		out = append(out, h.group(g)...)
-	}
-	return out
-}
-
-func (h *Hub) group(g Group) []*Entry {
-	var rows []*Entry
-	for _, e := range h.entries {
-		if groupOf(e, h.seen[e.SessionID]) == g {
-			rows = append(rows, e)
+// firstSession is the first session row's key (the first row when there
+// is none).
+func firstSession(rows []listRow) string {
+	for _, r := range rows {
+		if r.kind != rowHeader {
+			return r.key
 		}
 	}
-	sortGroup(g, rows)
-	return rows
+	if len(rows) > 0 {
+		return rows[0].key
+	}
+	return ""
 }
 
 // ---- view ----
@@ -935,16 +1998,31 @@ func (h *Hub) View(env dialogs.Env, w, hgt int) []string {
 	bottom := []string{th.Render(theme.Rule, layout.Rule(w, g.Rule))}
 	bottom = append(bottom, in...)
 	bottom = append(bottom, th.Render(theme.Rule, layout.Rule(w, g.Rule)))
-	if h.hint != "" {
+	h.syncMentions()
+	menu := []string(nil)
+	if h.menuOpen() {
+		menu = h.in.MenuView(w, min(8, max(hgt/3, 3)))
+	}
+	switch {
+	case len(menu) > 0:
+		bottom = append(bottom, menu...) // the "/" or "@" completions take the hint and footer rows
+	case h.confirm != nil:
+		bottom = append(bottom, "  "+th.Render(theme.Warning, term.TruncateWith(arrows(g, h.confirm.text), w-2, g.Ellipsis)))
+	case h.hint != "":
 		bottom = append(bottom, "  "+th.Render(theme.Subtle, term.Truncate(arrows(g, term.Sanitize(h.hint, term.Inline)), w-2)))
 	}
-	bottom = append(bottom, h.footer(env, w))
+	if len(menu) == 0 {
+		bottom = append(bottom, h.footer(env, w))
+	}
 	avail := max(hgt-len(bottom), 0)
-	if !h.peekOpen && cy >= 0 {
+	if !h.peekOpen && cy >= 0 && h.mode == "" {
 		h.cur.x, h.cur.y, h.cur.ok = cx, avail+1+cy, true
 	}
 
-	head := h.header(env, w, hgt)
+	head, fx, fy := h.header(env, w, hgt)
+	if h.mode == "find" && fy >= 0 && fy < avail {
+		h.cur.x, h.cur.y, h.cur.ok = fx, fy, true
+	}
 	var peek []string
 	if h.peekOpen {
 		maxPeek := hgt * 2 / 5
@@ -965,8 +2043,22 @@ func (h *Hub) View(env dialogs.Env, w, hgt int) []string {
 	}
 	room := avail - len(head) - len(peek)
 	var list []string
-	if room > 0 && !(h.peekOpen && hgt < 24) {
-		list = h.listView(env, w, room, now)
+	switch {
+	case h.mode == "form" && h.form != nil && room > 0:
+		var fx, fy int
+		list, fx, fy = h.formView(env, w, room)
+		if fy >= 0 {
+			h.cur.x, h.cur.y, h.cur.ok = fx, len(head)+fy, true
+		}
+	case h.helpOpen && room > 0:
+		list = h.helpView(env, w, room)
+	case room > 0 && !(h.peekOpen && hgt < 24):
+		h.renY = -1
+		var rx int
+		list, rx = h.listView(env, w, room, now)
+		if h.mode == "rename" && h.renY >= 0 {
+			h.cur.x, h.cur.y, h.cur.ok = rx, len(head)+h.renY, true
+		}
 	}
 	out := append([]string{}, head...)
 	out = append(out, list...)
@@ -978,17 +2070,21 @@ func (h *Hub) View(env dialogs.Env, w, hgt int) []string {
 	return layout.Fit(out, w, hgt)
 }
 
-// header renders the product, defaults and counts lines by size (HUB-16).
-func (h *Hub) header(env dialogs.Env, w, hgt int) []string {
+// header renders the product, defaults and counts lines by size (HUB-16),
+// and the filter line while finding; fx, fy are the filter's caret (fy
+// -1: none).
+func (h *Hub) header(env dialogs.Env, w, hgt int) ([]string, int, int) {
 	th, g := env.Theme, env.Glyphs
 	sep := " " + g.Sep + " "
 	counts := h.countsLine()
 	if h.err != "" {
 		counts += sep + "sxh-daemon unreachable: " + h.err
-	} else if !h.o.Live && !h.loading {
+	} else if h.o.Live {
+		counts += sep + "live"
+	} else if !h.loading {
 		counts += sep + "refreshing every 2s"
 	}
-	defaults := "new: " + nonEmpty(h.o.Model, "default model") + sep + term.ElidePath(nonEmpty(h.o.Workspace, "."), max(w/2, 10))
+	defaults := "new: " + h.defaultsText(sep, max(w/3, 10))
 	product := "sxh agents"
 	if h.o.Version != "" {
 		product += sep + "sxh v" + strings.TrimPrefix(h.o.Version, "v")
@@ -1020,7 +2116,70 @@ func (h *Hub) header(env dialogs.Env, w, hgt int) []string {
 		}
 		lines = append(lines, th.Render(theme.Subtle, term.Truncate(b, w)))
 	}
-	return append(lines, "")
+	fx, fy := 0, -1
+	if h.mode == "find" || h.filter != "" {
+		label := "  filter " + g.Prompt + " "
+		shown, total := 0, len(h.entries)
+		for _, r := range h.listRows() {
+			if r.kind == rowSession {
+				shown++
+			}
+		}
+		tail := "  " + itoa(shown) + " of " + itoa(total)
+		if h.mode != "find" {
+			tail += sep + "ctrl+f to edit" + sep + "esc to clear"
+		}
+		h.find.SetTheme(th)
+		h.find.SetGlyphs(g)
+		h.find.SetPlaceholder("state: name: ws: agent: tag: or words")
+		fw := max(w-term.Width(label)-term.Width(tail), 8)
+		fl, cx, _ := h.find.View(fw, 1)
+		text := ""
+		if len(fl) > 0 {
+			text = fl[0]
+		}
+		if h.mode != "find" {
+			text = th.Render(theme.Text, term.TruncateWith(h.filter, fw, g.Ellipsis))
+		}
+		line := th.Render(theme.Suggestion, label) + text
+		line += strings.Repeat(" ", max(w-term.Width(line)-term.Width(tail), 1)) + th.Render(theme.Subtle, tail)
+		fx, fy = term.Width(label)+cx, len(lines)
+		lines = append(lines, term.Truncate(line, w))
+	}
+	return append(lines, ""), fx, fy
+}
+
+// helpView lists the hub keys from the keymap (rebindings included).
+func (h *Hub) helpView(env dialogs.Env, w, room int) []string {
+	th := env.Theme
+	out := []string{"  " + th.Render(theme.TextStrong, "Agent hub keys") + th.Render(theme.Subtle, "  any key closes")}
+	kw := 0
+	type line struct{ keys, desc string }
+	var ls []line
+	for _, b := range hubBindings {
+		keys := b.keys
+		if env.Keys != nil {
+			if k := env.Keys.KeysFor(Context, b.a); len(k) > 0 {
+				keys = k
+			}
+		}
+		if b.a == ActOpenNth && len(keys) > 2 {
+			keys = []string{keys[0] + "…" + keys[len(keys)-1]}
+		}
+		k := strings.Join(keys, " / ")
+		kw = max(kw, term.Width(k))
+		ls = append(ls, line{k, b.desc})
+	}
+	kw = min(kw, w/3)
+	for _, l := range ls {
+		out = append(out, "  "+th.Render(theme.Suggestion, term.PadRight(term.Truncate(arrows(env.Glyphs, l.keys), kw), kw))+"  "+
+			th.Render(theme.Subtle, term.TruncateWith(l.desc, max(w-kw-4, 4), env.Glyphs.Ellipsis)))
+	}
+	out = append(out, "  "+th.Render(theme.Subtle, term.TruncateWith("In the peek: a approve · s approve for the session · r reject · c comment · digits pick an option", w-2, env.Glyphs.Ellipsis)))
+	if len(out) > room {
+		out = out[:room]
+	}
+	return out
 }
 
 // countsLine is `2 need you · 3 running · 1 failed · 12 idle` (HUB-04).
@@ -1063,86 +2222,178 @@ var groupHelp = map[Group]string{
 	GroupIdle:     "Finished sessions, ready for the next prompt",
 }
 
-// listView renders the groups into room rows, keeping Needs you and
-// Running before Failed and folding Idle into `… N more` (HUB-16).
-func (h *Hub) listView(env dialogs.Env, w, room int, now time.Time) []string {
-	th := env.Theme
+// listView renders the groups into room rows, keeping Pinned, Needs you
+// and Running before Failed and folding the rest into `… N more`
+// (HUB-16). It records the session rows drawn (Alt+1..9) and returns the
+// caret column of an in-place rename (its line in h.renY).
+func (h *Hub) listView(env dialogs.Env, w, room int, now time.Time) ([]string, int) {
+	th, g := env.Theme, env.Glyphs
+	h.visible = h.visible[:0]
 	if room <= 0 {
-		return nil
+		return nil, 0
 	}
 	if len(h.entries) == 0 {
-		return h.emptyView(env, w, room)
+		return h.emptyView(env, w, room), 0
 	}
-	type section struct {
-		g    Group
-		rows []*Entry
+	rows := h.listRows()
+	if len(rows) == 0 {
+		return []string{"  " + th.Render(theme.Subtle, "no session matches the filter")}, 0
 	}
-	var secs []section
-	for _, g := range []Group{GroupNeedsYou, GroupRunning, GroupFailed, GroupIdle} {
-		if rows := h.group(g); len(rows) > 0 {
-			secs = append(secs, section{g, rows})
+	if rowAt(rows, h.sel) == nil {
+		h.sel = firstSession(rows)
+	}
+	type block struct {
+		head listRow
+		rows []listRow
+		prio int // 0: always kept (pinned, needs you, running), 1: failed, 2: folds first
+	}
+	var blocks []block
+	for _, r := range rows {
+		if r.kind == rowHeader {
+			b := block{head: r, prio: 2}
+			switch {
+			case r.sec == pinnedSec, r.sec == "needs-you", r.sec == "running":
+				b.prio = 0
+			case r.sec == "failed", strings.HasPrefix(r.sec, "ws:"):
+				b.prio = 1
+			}
+			blocks = append(blocks, b)
+			continue
 		}
+		blocks[len(blocks)-1].rows = append(blocks[len(blocks)-1].rows, r)
 	}
-	if h.sel == "" || h.entries[h.sel] == nil {
-		h.sel = secs[0].rows[0].SessionID
-	}
-	// Budget: each section needs header + rows + blank; Idle folds.
-	need := 0
-	for _, s := range secs {
-		need += 2 + len(s.rows)
-	}
-	animated := 0
+	animated, rx := 0, 0
+	shared := h.sharedWorkspaces()
 	var out []string
-	for si, s := range secs {
-		rows := s.rows
+	for bi, b := range blocks {
 		left := room - len(out)
-		if left < 2 {
+		if left < 1 {
 			break
 		}
-		// Rows still needed by later, higher-priority sections.
+		// Rows still needed by later, higher-priority blocks.
 		reserve := 0
-		for _, t := range secs[si+1:] {
-			if t.g <= GroupFailed {
+		for _, t := range blocks[bi+1:] {
+			if t.prio <= 1 {
 				reserve += 2 + min(len(t.rows), 2)
 			}
 		}
 		maxRows := left - 1 - reserve
-		if s.g <= GroupRunning {
-			maxRows = max(maxRows, min(len(rows), left-1))
+		if b.prio == 0 {
+			maxRows = max(maxRows, min(len(b.rows), left-1))
 		}
 		maxRows = max(maxRows, 1)
-		out = append(out, "  "+th.Render(theme.TextStrong, s.g.String()))
-		shown := rows
+		out = append(out, h.headerRow(env, b.head, w))
+		shown := b.rows
 		more := 0
-		if len(rows) > maxRows {
+		if len(b.rows) > maxRows {
 			// Keep the selected row visible.
 			start := 0
-			if idx := indexIn(rows, h.sel); idx >= maxRows-1 {
+			if idx := indexKey(b.rows, h.sel); idx >= maxRows-1 {
 				start = idx - (maxRows - 2)
 			}
-			shown = rows[start : start+maxRows-1]
-			more = len(rows) - len(shown)
+			shown = b.rows[start : start+maxRows-1]
+			more = len(b.rows) - len(shown)
 		}
-		for _, e := range shown {
+		for _, r := range shown {
+			if len(out) >= room {
+				break
+			}
 			anim := false
-			if e.Status == StatusRunning && !e.LastActivityAt.IsZero() && now.Sub(e.LastActivityAt) < freshFor && animated < maxAnimating {
+			if r.e.Status == StatusRunning && !r.e.LastActivityAt.IsZero() && now.Sub(r.e.LastActivityAt) < freshFor && animated < maxAnimating {
 				anim = true
 				animated++
 			}
-			out = append(out, h.rowView(env, e, w, now, anim))
+			if r.kind == rowSession && r.e.SessionID == h.renID && h.mode == "rename" {
+				line, x := h.renameRow(env, r, w)
+				h.renY, rx = len(out), x
+				out = append(out, line)
+				h.visible = append(h.visible, r.key)
+				continue
+			}
+			out = append(out, h.rowView(env, r, w, now, anim, shared))
+			h.visible = append(h.visible, r.key)
 		}
-		if more > 0 {
-			out = append(out, "    "+th.Render(theme.Subtle, env.Glyphs.Ellipsis+" "+itoa(more)+" more"))
+		if more > 0 && len(out) < room {
+			out = append(out, "    "+th.Render(theme.Subtle, g.Ellipsis+" "+itoa(more)+" more"))
 		}
 		if len(out) < room {
 			out = append(out, "")
 		}
 	}
-	_ = need
 	if len(out) > room {
 		out = out[:room]
 	}
+	return out, rx
+}
+
+// headerRow draws a group header: its name, a count when collapsed, and
+// the selection marker.
+func (h *Hub) headerRow(env dialogs.Env, r listRow, w int) string {
+	th, g := env.Theme, env.Glyphs
+	marker := "  "
+	if r.key == h.sel {
+		marker = th.Render(theme.Suggestion, g.Prompt) + " "
+	}
+	label := term.Sanitize(r.label, term.Inline)
+	if strings.HasPrefix(r.sec, "ws:") {
+		label = term.ElidePath(label, max(w-20, 10))
+	}
+	text := th.Render(theme.TextStrong, label)
+	if h.collapsed(r.sec) {
+		fold := "▸ "
+		if g.ASCII {
+			fold = "> "
+		}
+		text = th.Render(theme.Subtle, fold) + text + th.Render(theme.Subtle, " "+g.Sep+" "+plural(r.count, "session")+" hidden")
+	} else if strings.HasPrefix(r.sec, "ws:") || r.sec == pinnedSec {
+		text += th.Render(theme.Subtle, " ("+itoa(r.count)+")")
+	}
+	return term.Truncate(marker+text, w)
+}
+
+// sharedWorkspaces are the workspaces with two or more sessions at work
+// (HUB-10: those rows get a `shared` chip).
+func (h *Hub) sharedWorkspaces() map[string]bool {
+	out := map[string]bool{}
+	for ws, c := range h.liveByWorkspace() {
+		if c > 1 {
+			out[ws] = true
+		}
+	}
 	return out
+}
+
+// liveByWorkspace counts the live top-level sessions (waiting or
+// running) of each workspace.
+func (h *Hub) liveByWorkspace() map[string]int {
+	n := map[string]int{}
+	for _, e := range h.entries {
+		if e.WorkspacePath != "" && e.Kind != "subagent" && h.groupOf(e) <= GroupRunning && e.Status != StatusFailed && e.Status != StatusInterrupted {
+			n[filepath.Clean(e.WorkspacePath)]++
+		}
+	}
+	return n
+}
+
+// renameRow draws the row being renamed: the title editor in place of the
+// title and activity; x is the caret column.
+func (h *Hub) renameRow(env dialogs.Env, r listRow, w int) (string, int) {
+	th, g := env.Theme, env.Glyphs
+	glyph, tok := rowGlyph(r.e, h.groupOf(r.e), g, h.o.Motion, env.Now, false)
+	left := th.Render(theme.Suggestion, g.Prompt) + " " + th.Render(tok, glyph) + " "
+	tail := "  enter to save " + g.Sep + " esc to cancel"
+	fw := max(w-term.Width(left)-term.Width(tail), 8)
+	h.ren.SetTheme(th)
+	h.ren.SetGlyphs(g)
+	h.ren.SetPlaceholder("session title")
+	lines, cx, _ := h.ren.View(fw, 1)
+	text := ""
+	if len(lines) > 0 {
+		text = lines[0]
+	}
+	line := left + text
+	line += strings.Repeat(" ", max(w-term.Width(line)-term.Width(tail), 1)) + th.Render(theme.Subtle, tail)
+	return term.Truncate(line, w), term.Width(left) + cx
 }
 
 func indexIn(rows []*Entry, id string) int {
@@ -1181,55 +2432,125 @@ func (h *Hub) emptyView(env dialogs.Env, w, room int) []string {
 }
 
 // rowView renders one row (HUB-05).
-func (h *Hub) rowView(env dialogs.Env, e *Entry, w int, now time.Time, animate bool) string {
+func (h *Hub) rowView(env dialogs.Env, r listRow, w int, now time.Time, animate bool, shared map[string]bool) string {
 	th, g := env.Theme, env.Glyphs
-	grp := groupOf(e, h.seen[e.SessionID])
+	e := r.e
+	grp := h.groupOf(e)
 	marker := "  "
-	if e.SessionID == h.sel {
+	if r.key == h.sel {
 		marker = th.Render(theme.Suggestion, g.Prompt) + " "
 	}
+	indent := ""
+	if r.kind == rowChild {
+		indent = strings.Repeat("  ", r.depth)
+	}
 	glyph, tok := rowGlyph(e, grp, g, h.o.Motion, now, animate)
-	titleW := min(28, w*2/5)
+	titleW := max(min(28, w*2/5)-len(indent), 6)
 	title := term.Sanitize(e.Title(), term.Inline)
+	if r.kind == rowChild {
+		title = term.Sanitize(nonEmpty(e.Description, nonEmpty(e.SubagentType, e.Title())), term.Inline)
+		if e.SubagentType != "" && e.Description != "" {
+			title = term.Sanitize(e.SubagentType, term.Inline) + ": " + title
+		}
+	}
 	if e.ForkedFrom != "" || e.Kind == "fork" {
 		title += " " + g.Fork
+	}
+	if n := h.others(e); n > 0 {
+		// HUB-05: other clients attached right now (` ● n`).
+		badge := " " + g.Bullet + " " + itoa(n)
+		title = term.TruncateWith(title, max(titleW-term.Width(badge), 3), g.Ellipsis) + badge
 	}
 	title = term.PadRight(term.TruncateWith(title, titleW, g.Ellipsis), titleW)
 	if e.SessionID == h.o.CameFrom {
 		title = th.RenderMerged(title, theme.TextStrong)
 	}
 	age := rowAge(e, grp, now)
-	// Right part: chip, children, age.
+	// Right part: chips, children, workspace, cost, age.
 	var right []string
 	if grp == GroupNeedsYou {
 		if c := reasonChip(e); c != "" {
 			right = append(right, th.Render(theme.Warning, c))
 		}
 	}
-	if e.Children > 0 {
+	if r.kind == rowSession && shared[filepath.Clean(e.WorkspacePath)] && grp <= GroupRunning {
+		right = append(right, th.Render(theme.Warning, "shared"))
+	}
+	if e.Children > 0 && r.kind == rowSession {
 		kids := "↳" + itoa(e.Children)
 		if e.ChildrenRunning > 0 {
 			kids += " (" + itoa(e.ChildrenRunning) + " running)"
 		}
 		right = append(right, th.Render(theme.Subtle, kids))
 	}
-	if w > 100 && e.SubtreeUsage != nil && e.SubtreeUsage.Total() > 0 {
-		right = append(right, th.Render(theme.Subtle, anim.FormatTokens(e.SubtreeUsage.Total())+" tok"))
+	if w >= 160 && r.kind == rowSession {
+		right = append(right, th.Render(theme.Subtle, term.PadRight(term.ElidePath(nonEmpty(e.WorkspacePath, "-"), 24), 24)))
+	}
+	u := e.SubtreeUsage
+	if u == nil {
+		u = e.Usage
+	}
+	if w > 100 && u != nil && u.Total() > 0 {
+		right = append(right, th.Render(theme.Subtle, anim.FormatTokens(u.Total())+" tok"))
+	}
+	if w > 100 {
+		if c := costText(u); c != "" {
+			right = append(right, th.Render(theme.Subtle, c))
+		}
 	}
 	right = append(right, th.Render(theme.Subtle, term.PadLeft(age, 4)))
 	rightS := strings.Join(right, "  ")
-	left := marker + th.Render(tok, glyph) + " " + title + "  "
+	left := marker + indent + th.Render(tok, glyph) + " " + title + "  "
 	avail := w - term.Width(left) - term.Width(rightS) - 2
 	act := activityText(e, grp)
 	activity := ""
+	// Activity only when at least 12 characters fit (HUB-16), or on wider
+	// screens however little fits.
 	if avail >= 12 || (avail > 0 && w >= 80) {
 		activity = th.Render(theme.Subtle, term.TruncateWith(term.Sanitize(act, term.Inline), avail, g.Ellipsis))
 	}
 	pad := w - term.Width(left) - term.Width(activity) - term.Width(rightS)
+	line := left + activity + strings.Repeat(" ", max(pad, 1)) + rightS
 	if pad < 1 {
-		return term.Truncate(left+activity, w-term.Width(rightS)-1) + " " + rightS
+		line = term.Truncate(left+activity, w-term.Width(rightS)-1) + " " + rightS
 	}
-	return left + activity + strings.Repeat(" ", pad) + rightS
+	if f, ok := h.flash[e.SessionID]; ok && now.Before(f.until) {
+		sp := th.Spec(f.tok)
+		sp.Reverse = true
+		return sp.Render(term.StripANSI(line))
+	}
+	return line
+}
+
+// others counts the other clients attached to a session: the daemon counts
+// this client too while it is attached to the session it came from.
+func (h *Hub) others(e *Entry) int {
+	n := e.AttachedClients
+	if e.SessionID == h.o.CameFrom && n > 0 {
+		n--
+	}
+	return n
+}
+
+// costText is the reported cost of a usage ("" when nothing was priced):
+// `$0.42`, with `+` when some calls had no price (their cost is unknown).
+func costText(u *state.TokenUsage) string {
+	if u == nil || u.CostMicroUSD <= 0 {
+		return ""
+	}
+	c := u.CostMicroUSD
+	var s string
+	switch {
+	case c < 10_000:
+		s = "<$0.01"
+	default:
+		cents := (c + 5_000) / 10_000
+		s = "$" + itoa(int(cents/100)) + "." + string(rune('0'+cents%100/10)) + string(rune('0'+cents%10))
+	}
+	if u.UnpricedCalls > 0 {
+		s += "+"
+	}
+	return s
 }
 
 // rowGlyph is the state glyph (HUB-05, HUB-15).
@@ -1291,6 +2612,12 @@ func activityText(e *Entry, grp Group) string {
 		return "send a prompt to start"
 	case grp == GroupIdle:
 		return "idle"
+	case e.Status == StatusNeedsInput && e.PendingApprovals > 0:
+		return "waiting for approval"
+	case e.Status == StatusNeedsInput:
+		return "waiting for an answer"
+	case e.Status == StatusRunning:
+		return "working"
 	}
 	return e.Status
 }
@@ -1333,7 +2660,11 @@ func (h *Hub) inputLines(env dialogs.Env, w, maxH int) ([]string, int, int) {
 	g := env.Glyphs
 	h.in.SetTheme(env.Theme)
 	h.in.SetGlyphs(g)
-	h.in.SetPlaceholder("start a task in a new session " + g.Sep + " @ and ! are not available yet")
+	ph := "start a task " + g.Sep + " @ for agent or workspace"
+	if h.o.CanShell {
+		ph += ", ! for a shell job"
+	}
+	h.in.SetPlaceholder(ph)
 	h.inW = w
 	lines, cx, cy := h.in.View(w, maxH)
 	if len(lines) == 0 {
@@ -1345,29 +2676,47 @@ func (h *Hub) inputLines(env dialogs.Env, w, maxH int) ([]string, int, int) {
 // footer is the key hint row for the current selection (HUB-11).
 func (h *Hub) footer(env dialogs.Env, w int) string {
 	th := env.Theme
+	leave := "esc to return"
+	if h.o.Root {
+		leave = "esc to quit"
+	}
 	var parts []string
+	r := h.selRow()
 	switch {
+	case h.helpOpen:
+		parts = []string{"any key to close"}
+	case h.mode == "rename":
+		parts = []string{"enter to save", "esc to cancel"}
+	case h.mode == "find":
+		parts = []string{"enter to keep the filter", "↑/↓ to select", "esc to clear"}
 	case !h.peekOpen && !h.in.Empty():
 		parts = []string{"enter to dispatch", "ctrl+enter to open it", "ctrl+j for newline", "esc to clear"}
+	case h.peekOpen && h.comment:
+		parts = []string{"enter to reject with the comment", "ctrl+enter to approve with it", "esc to drop it"}
 	case h.peekOpen:
 		parts = []string{"enter to open", "space to close", "x to stop"}
-		if h.peek != nil && len(h.peek.Approvals) > 0 {
-			parts = []string{"a to approve", "r to reject", "→ to attach", "space to close"}
+		switch {
+		case h.peek != nil && len(h.peek.Approvals) > 0:
+			parts = []string{"a to approve", "r to reject", "c to comment", "→ to attach", "space to close"}
+		case h.peek != nil && len(h.peek.Questions) > 0:
+			parts = []string{"1-9 to pick", "enter to answer", "→ to attach", "space to close"}
 		}
-	case h.sel != "" && h.entries[h.sel] != nil:
-		parts = []string{"enter to open", "space to peek", "x to stop", "alt+↑/↓ for groups"}
-		if h.o.Root {
-			parts = append(parts, "esc to quit")
-		} else {
-			parts = append(parts, "esc to return")
+	case r != nil && r.kind == rowHeader:
+		action := "enter to collapse"
+		if h.collapsed(r.sec) {
+			action = "enter to expand"
 		}
+		parts = []string{action, "x to archive all", "alt+↑/↓ for groups", "? for keys", leave}
+	case r != nil && r.kind == rowChild:
+		parts = []string{"enter to open", "space to peek", "tab to fold", "? for keys", leave}
+	case r != nil:
+		parts = []string{"enter to open", "space to peek", "x to stop"}
+		if r.e.Children > 0 {
+			parts = append(parts, "tab for subagents")
+		}
+		parts = append(parts, "? for keys", leave)
 	default:
-		parts = []string{"type a task and press enter"}
-		if h.o.Root {
-			parts = append(parts, "esc to quit")
-		} else {
-			parts = append(parts, "esc to return")
-		}
+		parts = []string{"type a task and press enter", "? for keys", leave}
 	}
 	return "  " + th.Render(theme.Subtle, term.TruncateWith(arrows(env.Glyphs, strings.Join(parts, " "+env.Glyphs.Sep+" ")), w-2, env.Glyphs.Ellipsis))
 }
@@ -1385,9 +2734,9 @@ func arrows(g *term.GlyphSet, s string) string {
 // caret in it (py -1: none).
 func (h *Hub) peekView(env dialogs.Env, w, maxH int) ([]string, int, int) {
 	th, g := env.Theme, env.Glyphs
-	e := h.entries[h.peekID]
+	e := h.entryOf(h.peekID)
 	inner := max(w-4, 10)
-	var body []string
+	var body, kids []string
 	add := func(tok theme.Token, s string) {
 		for _, l := range term.Wrap(term.Sanitize(s, term.Prose), inner) {
 			body = append(body, th.Render(tok, l))
@@ -1407,12 +2756,7 @@ func (h *Hub) peekView(env dialogs.Env, w, maxH int) ([]string, int, int) {
 			body = append(body, h.peekBody(env, e, inner)...)
 		}
 		if e.Children > 0 {
-			kids := itoa(e.ChildrenRunning) + " running"
-			if e.ChildrenNeedingInput > 0 {
-				kids += " · " + itoa(e.ChildrenNeedingInput) + " need input"
-			}
-			kids += " · " + itoa(e.Children) + " subagents"
-			add(theme.Subtle, kids)
+			kids = h.peekChildren(env, e, inner)
 		}
 		if e.QueuedMessages > 0 {
 			add(theme.Subtle, "queued "+itoa(e.QueuedMessages)+" message(s)")
@@ -1422,16 +2766,25 @@ func (h *Hub) peekView(env dialogs.Env, w, maxH int) ([]string, int, int) {
 		add(theme.Subtle, arrows(env.Glyphs, h.result))
 	}
 	ph := "reply"
-	if e != nil && groupOf(e, true) == GroupRunning {
+	switch {
+	case h.comment:
+		ph = "comment for the agent"
+	case e != nil && groupOf(e, true) == GroupRunning:
 		ph = "steer — the agent reads it at its next step"
+	case h.peek != nil && len(h.peek.Questions) > 0:
+		ph = "type an answer, or pick an option by its number"
 	}
 	h.rep.SetTheme(th)
 	h.rep.SetGlyphs(g)
 	h.rep.SetPlaceholder(ph)
 	h.repW = max(w-4, 1)
 	reply, cx, cy := h.rep.View(h.repW, replyCap(maxH))
-	body = append(body, "")
 	room := maxH - 2
+	// The children block gives way first: whole, its count line, or none.
+	if free := room - len(body) - 1 - len(reply); free < len(kids) {
+		kids = kids[:max(min(free, 1), 0)]
+	}
+	body = append(append(body, kids...), "")
 	// The title and the whole reply stay; the middle gives way.
 	keep := max(room-len(reply), 1)
 	if len(body) > keep {
@@ -1465,7 +2818,11 @@ func (h *Hub) peekBody(env dialogs.Env, e *Entry, inner int) []string {
 	d := h.peek
 	if len(d.Approvals) > 0 {
 		a := d.Approvals[0]
-		add(theme.Warning, "approve "+a.Tool+":")
+		head := "approve " + a.Tool + ":"
+		if a.Title != "" {
+			head = a.Title
+		}
+		add(theme.Warning, head)
 		subj := approvalSubject(a)
 		lines := strings.Split(term.Sanitize(subj, term.Subject), "\n")
 		for i, l := range lines {
@@ -1474,6 +2831,21 @@ func (h *Hub) peekBody(env dialogs.Env, e *Entry, inner int) []string {
 				break
 			}
 			out = append(out, "  "+term.Truncate(l, inner-2))
+		}
+		if a.Risk != "" {
+			risk := "risk: " + a.Risk
+			if a.Reason != "" {
+				risk += " · " + a.Reason
+			}
+			tok := theme.Subtle
+			if a.Risk == state.RiskHigh {
+				tok = theme.Error
+				risk += " · approving needs a second press"
+			}
+			add(tok, risk)
+		}
+		if len(a.Effects) > 0 {
+			add(theme.Subtle, "effects: "+strings.Join(a.Effects, ", "))
 		}
 		wait := ""
 		if !a.CreatedAt.IsZero() {
@@ -1489,19 +2861,55 @@ func (h *Hub) peekBody(env dialogs.Env, e *Entry, inner int) []string {
 				wait += " · from a subagent"
 			}
 		}
+		if n := h.others(e); n > 0 {
+			wait += " · " + plural(n, "other client") + " attached"
+		}
 		if wait != "" {
 			add(theme.Subtle, strings.TrimPrefix(wait, " · "))
 		}
-		opts := "a approve · r reject"
-		for _, sc := range a.Scopes {
-			if sc == "session" && env.HasGate("permission_grants") {
-				opts = "a approve · s approve for this session · r reject"
+		h.grants = env.HasGate("permission_grants")
+		var keys []string
+		for i, o := range h.peekOptions() {
+			k := itoa(i + 1)
+			switch {
+			case i == 0:
+				k = "a"
+			case !o.approve:
+				k = "r"
+			case o.scope == "session":
+				k = "s"
 			}
+			keys = append(keys, k+" "+o.label)
 		}
+		opts := strings.Join(keys, " · ") + " · c comment"
 		if len(d.Approvals) > 1 {
 			opts += " · " + itoa(len(d.Approvals)-1) + " more after this"
 		}
 		add(theme.Subtle, opts)
+		return out
+	}
+	if len(d.Questions) > 0 {
+		q := d.Questions[0]
+		for qi, qq := range q.Questions() {
+			if qq.Header != "" {
+				add(theme.Warning, qq.Header)
+			}
+			add(theme.Text, qq.Question)
+			for i, o := range qq.Options {
+				line := itoa(i+1) + ". " + o.Label
+				if o.Description != "" {
+					line += " — " + o.Description
+				}
+				if qi == 0 && h.qPick == i+1 {
+					add(theme.Suggestion, env.Glyphs.Prompt+" "+line)
+				} else {
+					add(theme.Text, "  "+line)
+				}
+			}
+		}
+		if h.firstQuestion() == nil {
+			add(theme.Subtle, "several questions or a multiple choice: → to attach and answer")
+		}
 		return out
 	}
 	if d.Turn != nil && d.Turn.Status == state.TurnFailed && d.Turn.Error != "" {
@@ -1530,6 +2938,100 @@ func (h *Hub) peekBody(env dialogs.Env, e *Entry, inner int) []string {
 	}
 	if len(shown) == 0 && (d.Turn == nil || d.Turn.Error == "") {
 		add(theme.Subtle, "no messages yet")
+	}
+	if n := len(d.FilesChanged); n > 0 {
+		names := strings.Join(d.FilesChanged[:min(n, 3)], ", ")
+		if n > 3 {
+			names += ", …"
+		}
+		add(theme.Subtle, "done: "+plural(n, "file")+" changed ("+names+")")
+	}
+	return out
+}
+
+// peekChildren is the parent's children block (HUB-07): `3 running · 1
+// needs input · 12 done`, then up to two children, those waiting first.
+func (h *Hub) peekChildren(env dialogs.Env, e *Entry, inner int) []string {
+	th, g := env.Theme, env.Glyphs
+	var out []string
+	var tree *state.TreeNode
+	if h.peek != nil {
+		tree = h.peek.Tree
+	}
+	if tree == nil {
+		kids := itoa(e.ChildrenRunning) + " running"
+		if e.ChildrenNeedingInput > 0 {
+			kids += " · " + itoa(e.ChildrenNeedingInput) + " need input"
+		}
+		kids += " · " + itoa(e.Children) + " subagents"
+		return []string{th.Render(theme.Subtle, term.Truncate(kids, inner))}
+	}
+	var all []*state.TreeNode
+	var walk func(n *state.TreeNode)
+	walk = func(n *state.TreeNode) {
+		for i := range n.Children {
+			all = append(all, &n.Children[i])
+			walk(&n.Children[i])
+		}
+	}
+	walk(tree)
+	running, need, done, failed := 0, 0, 0, 0
+	for _, c := range all {
+		switch {
+		case c.PendingApprovals > 0:
+			need++
+		case c.Status == state.AgentRunning:
+			running++
+		case c.Status == state.AgentCompleted:
+			done++
+		case c.Status == state.AgentFailed:
+			failed++
+		}
+	}
+	var parts []string
+	if running > 0 {
+		parts = append(parts, itoa(running)+" running")
+	}
+	if need > 0 {
+		parts = append(parts, itoa(need)+" needs input")
+	}
+	if done > 0 {
+		parts = append(parts, itoa(done)+" done")
+	}
+	if failed > 0 {
+		parts = append(parts, itoa(failed)+" failed")
+	}
+	if len(parts) == 0 {
+		parts = append(parts, plural(len(all), "subagent"))
+	}
+	out = append(out, th.Render(theme.Subtle, term.Truncate(strings.Join(parts, " "+g.Sep+" "), inner)))
+	rank := func(c *state.TreeNode) int {
+		switch {
+		case c.PendingApprovals > 0:
+			return 0
+		case c.Status == state.AgentRunning:
+			return 1
+		}
+		return 2
+	}
+	sort.SliceStable(all, func(i, j int) bool {
+		if rank(all[i]) != rank(all[j]) {
+			return rank(all[i]) < rank(all[j])
+		}
+		return all[i].UpdatedAt.After(all[j].UpdatedAt)
+	})
+	for _, c := range all[:min(len(all), 2)] {
+		ce := &Entry{SessionID: c.SessionID, Status: treeStatus(c), PendingApprovals: c.PendingApprovals, Activity: c.Activity}
+		glyph, tok := rowGlyph(ce, groupOf(ce, true), g, anim.MotionReduced, env.Now, false)
+		title := nonEmpty(c.Description, nonEmpty(c.Name, c.SessionID))
+		if c.SubagentType != "" {
+			title = c.SubagentType + ": " + title
+		}
+		line := "  " + th.Render(tok, glyph) + " " + th.Render(theme.Text, term.Sanitize(title, term.Inline))
+		if act := activityText(ce, groupOf(ce, true)); act != "" {
+			line += th.Render(theme.Subtle, " · "+term.Sanitize(act, term.Inline))
+		}
+		out = append(out, term.TruncateWith(line, inner, g.Ellipsis))
 	}
 	return out
 }
@@ -1567,4 +3069,172 @@ func nonEmpty(s, d string) string {
 		return d
 	}
 	return s
+}
+
+// ---- /new: the defaults form (HUB-10) ----
+
+// newForm edits every default of the next sessions at once.
+type newForm struct {
+	field int // 0 model, 1 effort, 2 mode, 3 isolation, 4 workspace
+	model *composer.Model
+	vals  [5]int // choice index of fields 1..4
+}
+
+var (
+	formEfforts  = []string{"auto", "low", "medium", "high", "xhigh", "max"}
+	formModes    = []string{"default", "acceptEdits", "plan", "bypassPermissions", "dontAsk"}
+	formIsolates = []string{"shared", "worktree", "ask"}
+	formLabels   = []string{"Model", "Effort", "Permission mode", "Isolation", "Workspace"}
+)
+
+func indexOf(list []string, v string) int {
+	for i, x := range list {
+		if x == v {
+			return i
+		}
+	}
+	return 0
+}
+
+// openForm opens the /new form on the current defaults.
+func (h *Hub) openForm() {
+	f := &newForm{model: newInput()}
+	f.model.SetValue(h.def.Model)
+	f.vals[1] = indexOf(formEfforts, nonEmpty(h.def.Effort, "auto"))
+	f.vals[2] = indexOf(formModes, nonEmpty(h.def.Mode, "default"))
+	f.vals[3] = indexOf(formIsolates, nonEmpty(h.def.Isolate, "shared"))
+	f.vals[4] = indexOf(h.workspaces(), nonEmpty(h.def.Workspace, filepath.Clean(nonEmpty(h.o.Workspace, "."))))
+	h.form, h.mode, h.hint = f, "form", ""
+}
+
+// choices lists a field's values.
+func (h *Hub) choices(field int) []string {
+	switch field {
+	case 1:
+		return formEfforts
+	case 2:
+		return formModes
+	case 3:
+		if !h.o.CanWorktree {
+			return formIsolates[:1]
+		}
+		return formIsolates
+	case 4:
+		return h.workspaces()
+	}
+	return nil
+}
+
+// formAction handles a key in the form: ↑/↓ pick a field, ←/→ or Space
+// change a choice, typing edits the model, Enter saves, Esc cancels.
+func (h *Hub) formAction(a keymap.Action, key string, msg *tea.KeyPressMsg) tea.Cmd {
+	f := h.form
+	switch {
+	case a == ActBack && key != "left", a == keymap.AppEscape, key == "esc":
+		h.form, h.mode, h.hint = nil, "", "the defaults are unchanged"
+		return nil
+	case a == ActOpen || a == ActDispOpen || key == "enter":
+		h.def.Model = strings.TrimSpace(f.model.Value())
+		h.def.Effort = formEfforts[f.vals[1]]
+		if h.def.Effort == "auto" {
+			h.def.Effort = ""
+		}
+		h.def.Mode = formModes[f.vals[2]]
+		if h.def.Mode == "default" {
+			h.def.Mode = ""
+		}
+		h.def.Isolate = h.choices(3)[min(f.vals[3], len(h.choices(3))-1)]
+		h.def.Workspace = ""
+		if ws := h.choices(4); len(ws) > 0 && ws[f.vals[4]] != filepath.Clean(nonEmpty(h.o.Workspace, ".")) {
+			h.def.Workspace = ws[f.vals[4]]
+		}
+		h.form, h.mode = nil, ""
+		h.hint = "next sessions: " + h.defaultsText(" · ")
+		return nil
+	case key == "up" || key == "shift+tab":
+		f.field = (f.field + 4) % 5
+		return nil
+	case key == "down" || key == "tab":
+		f.field = (f.field + 1) % 5
+		return nil
+	}
+	if f.field == 0 {
+		if t := printableKey(key); t != "" && len([]rune(key)) == 1 || key == "space" {
+			f.model.InsertText(t)
+			return nil
+		}
+		switch {
+		case msg != nil:
+			f.model.HandleKey(*msg)
+		case key == "left" || key == "right" || key == "home" || key == "end":
+			f.model.HandleKey(keyPress(key))
+		}
+		f.model.CloseMenu()
+		return nil
+	}
+	n := len(h.choices(f.field))
+	if n == 0 {
+		return nil
+	}
+	switch key {
+	case "right", "space", "l":
+		f.vals[f.field] = (f.vals[f.field] + 1) % n
+	case "left", "h":
+		f.vals[f.field] = (f.vals[f.field] + n - 1) % n
+	}
+	return nil
+}
+
+// formView draws the form in place of the list; x, y is the model
+// field's caret (y -1 when another field is focused).
+func (h *Hub) formView(env dialogs.Env, w, room int) ([]string, int, int) {
+	th, g := env.Theme, env.Glyphs
+	f := h.form
+	out := []string{"  " + th.Render(theme.TextStrong, "Defaults of the next sessions") + th.Render(theme.Subtle, "  the open session is unchanged"), ""}
+	cx, cy := 0, -1
+	for i, label := range formLabels {
+		marker := "  "
+		if i == f.field {
+			marker = th.Render(theme.Suggestion, g.Prompt) + " "
+		}
+		head := marker + term.PadRight(label, 16)
+		var val string
+		if i == 0 {
+			f.model.SetTheme(th)
+			f.model.SetGlyphs(g)
+			f.model.SetPlaceholder(nonEmpty(h.o.Model, "default model"))
+			lines, x, _ := f.model.View(max(w-term.Width(head)-2, 8), 1)
+			if len(lines) > 0 {
+				val = lines[0]
+			}
+			if i == f.field {
+				cx, cy = term.Width(head)+x, len(out)
+			}
+		} else {
+			cs := h.choices(i)
+			v := "-"
+			if len(cs) > 0 {
+				v = cs[min(f.vals[i], len(cs)-1)]
+			}
+			if i == 4 {
+				v = term.ElidePath(v, max(w-term.Width(head)-8, 10))
+			}
+			if i == f.field && len(cs) > 1 {
+				val = th.Render(theme.Subtle, "◂ ") + th.Render(theme.Text, v) + th.Render(theme.Subtle, " ▸")
+				if g.ASCII {
+					val = th.Render(theme.Subtle, "< ") + th.Render(theme.Text, v) + th.Render(theme.Subtle, " >")
+				}
+			} else {
+				val = th.Render(theme.Text, v)
+			}
+		}
+		out = append(out, term.Truncate(head+val, w))
+	}
+	if !h.o.CanWorktree {
+		out = append(out, "", "  "+th.Render(theme.Subtle, "worktree isolation needs daemon support (session.create_worktree)"))
+	}
+	if len(out) > room {
+		out = out[:room]
+	}
+	return out, cx, cy
 }

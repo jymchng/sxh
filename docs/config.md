@@ -219,6 +219,15 @@ configuration; `session.get` and events show the names of its `env`
 variables, never their values. Values of `env` from any scope are served
 to approvers only (`settings.get`, `profiles.get`).
 
+**Clients.** `sxh --profile <name>` (or `SXH_PROFILE`) starts a session
+on a profile, `sxh --settings <file-or-json>` gives it session settings
+and `sxh --setting-sources user,project,local` limits the settings files
+it loads, as in Claude Code (the managed policy, the flag scope and the
+profile always load). `sxh profile list|show|create|edit|delete` manages
+the files through the daemon; in the TUI, `/profile` lists, switches and
+shows profiles and `/status` names the active one. Details:
+[protocol/profiles.md](protocol/profiles.md#clients).
+
 A profile that is deleted, or a project profile whose workspace loses its
 trust, contributes nothing; the session keeps the name and `settings.get`
 reports the problem. Profiles are managed with `profiles.list`,

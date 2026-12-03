@@ -75,6 +75,10 @@ type SubmitOptions struct {
 	// Effort is a per-turn effort override (turn.submit{effort}); only
 	// when the daemon advertises it (GateTurnEffort).
 	Effort string
+	// Delivery "turn_end" keeps a queued prompt out of mid-turn delivery
+	// (a prompt a slash command produced); only when the daemon
+	// advertises GateQueueMidTurn.
+	Delivery string
 }
 
 // Link is the daemon adapter the app codes against; FakeLink implements it

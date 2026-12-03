@@ -31,6 +31,20 @@ type hubData struct {
 	runs         map[string]*sqlite.SubagentRun
 	approvals    map[string]int
 	approvalTool map[string]string
+	attached     map[string][]string
+	connected    func(clientID string) bool
+}
+
+// connectedClients counts the session's attached clients that are
+// connected (all of them when no filter is set).
+func (d *hubData) connectedClients(sessionID string) int {
+	n := 0
+	for _, c := range d.attached[sessionID] {
+		if d.connected == nil || d.connected(c) {
+			n++
+		}
+	}
+	return n
 }
 
 func (m *AgentsModule) loadHubData(ctx context.Context) (*hubData, error) {
@@ -53,6 +67,9 @@ func (m *AgentsModule) loadHubData(ctx context.Context) (*hubData, error) {
 		return nil, err
 	}
 	if d.lastEvent, err = m.runs.LastEventTimesTx(ctx, r); err != nil {
+		return nil, err
+	}
+	if d.attached, err = m.runs.AttachedClientsTx(ctx, r); err != nil {
 		return nil, err
 	}
 	runs, err := m.runs.AllRunsTx(ctx, r)
@@ -90,7 +107,8 @@ func (m *AgentsModule) factsOf(ctx context.Context, s *session.Session, d *hubDa
 		PendingApprovals: d.approvals[s.ID], ApprovalTool: d.approvalTool[s.ID],
 		PendingInteractions: d.interactions[s.ID], QueuedTurns: d.queuedTurns[s.ID],
 		QueuedMessages: d.queuedMsgs[s.ID], LastEventAt: d.lastEvent[s.ID],
-		Model: s.Config[ConfigModel],
+		AttachedClients: d.connectedClients(s.ID),
+		Model:           s.Config[ConfigModel],
 	}
 	if b, ok := d.latest[s.ID]; ok {
 		f.TurnID, f.TurnStatus, f.TurnError = b.TurnID, b.Status, b.Error
@@ -138,6 +156,10 @@ func (m *AgentsModule) Tree(ctx context.Context, sessionID string) (*agents.Node
 type OverviewOptions struct {
 	WorkspacePath   string
 	IncludeArchived bool
+	// Connected reports a client with a live connection: attached_clients
+	// counts only those (attachments outlive a dropped connection so a
+	// client can resume). nil counts every active attachment.
+	Connected func(clientID string) bool
 }
 
 // Overview returns every session with hub data, newest activity first.
@@ -158,6 +180,7 @@ func (m *AgentsModule) Overview(ctx context.Context, o OverviewOptions) ([]agent
 	if err != nil {
 		return nil, err
 	}
+	d.connected = o.Connected
 	facts := make([]agents.Facts, 0, len(list))
 	for _, s := range list {
 		if s.Status == session.Archived && !o.IncludeArchived {

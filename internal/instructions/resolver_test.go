@@ -8,21 +8,27 @@ import (
 	"testing"
 )
 
-// TestResolverFullOrder covers MEM-01: every source, in the documented
-// order, with recursive rules and the walk stopping at the repository
-// root.
+// TestResolverFullOrder covers MEM-01: every source in Claude Code
+// 2.1.335's order (claude-code-memory.md §7.1): managed file and rules,
+// user files and rules, then every directory from the top of the
+// filesystem down to the workspace (not stopping at the repository root):
+// CLAUDE.md, .claude/CLAUDE.md, sxh's files, .claude/rules, .sxh/rules,
+// CLAUDE.local.md, .sxh/instructions.local.md. Rules come in directory
+// order, subfolders at their place.
 func TestResolverFullOrder(t *testing.T) {
 	tr := newTree(t)
 	managed := filepath.Join(tr.base, "etc", "sxh", "instructions.md")
 	write(t, managed, "managed")
-	write(t, filepath.Join(tr.base, "CLAUDE.md"), "above the repository: never loaded")
-	write(t, filepath.Join(tr.base, ".claude", "rules", "above.md"), "above the repository: never loaded")
+	write(t, filepath.Join(tr.base, "etc", "sxh", "rules", "m.md"), "managed rule")
+	write(t, filepath.Join(tr.base, "CLAUDE.md"), "above the repository")
+	write(t, filepath.Join(tr.base, ".claude", "rules", "above.md"), "above the repository rule")
 	// user
 	write(t, filepath.Join(tr.userDir, "instructions.md"), "user instructions")
 	write(t, filepath.Join(tr.userDir, "AGENTS.md"), "user agents")
 	write(t, filepath.Join(tr.userDir, "rules", "a.md"), "user rule a")
 	write(t, filepath.Join(tr.userDir, "rules", "deep", "er", "b.md"), "user rule b")
 	write(t, filepath.Join(tr.userDir, "rules", "notes.txt"), "not a rule")
+	write(t, filepath.Join(tr.userDir, "rules", "upper.MD"), "not a rule either: .md is case-sensitive")
 	// repository root
 	write(t, filepath.Join(tr.repo, "AGENTS.md"), "repo agents")
 	write(t, filepath.Join(tr.repo, "CLAUDE.md"), "repo claude")
@@ -32,6 +38,8 @@ func TestResolverFullOrder(t *testing.T) {
 	write(t, filepath.Join(tr.repo, ".sxh", "rules", "lang", "go", "errors.md"), "repo nested sxh rule")
 	write(t, filepath.Join(tr.repo, ".claude", "rules", "review.md"), "repo claude rule")
 	write(t, filepath.Join(tr.repo, ".claude", "rules", "team", "x", "y.md"), "repo nested claude rule")
+	write(t, filepath.Join(tr.repo, ".claude", "rules", "zz.md"), "repo claude rule zz")
+	write(t, filepath.Join(tr.repo, ".claude", "rules", "aa.md"), "repo claude rule aa")
 	write(t, filepath.Join(tr.repo, "CLAUDE.local.md"), "repo local")
 	write(t, filepath.Join(tr.repo, ".sxh", "instructions.local.md"), "repo sxh local")
 	// workspace root
@@ -44,39 +52,51 @@ func TestResolverFullOrder(t *testing.T) {
 	o := tr.opts()
 	o.ManagedFile = managed
 	b := Discover(o)
-	want := []struct {
+	type entry struct {
 		path  string
 		scope Scope
-	}{
-		{managed, ScopeManaged},
-		{filepath.Join(tr.userDir, "instructions.md"), ScopeUser},
-		{filepath.Join(tr.userDir, "AGENTS.md"), ScopeUser},
-		{filepath.Join(tr.userDir, "rules", "a.md"), ScopeUserRule},
-		{filepath.Join(tr.userDir, "rules", "deep", "er", "b.md"), ScopeUserRule},
-		{filepath.Join(tr.repo, "AGENTS.md"), ScopeAncestor},
-		{filepath.Join(tr.repo, "CLAUDE.md"), ScopeAncestor},
-		{filepath.Join(tr.repo, ".claude", "CLAUDE.md"), ScopeAncestor},
-		{filepath.Join(tr.repo, ".sxh", "instructions.md"), ScopeAncestor},
-		{filepath.Join(tr.repo, ".sxh", "rules", "lang", "go", "errors.md"), ScopeRule},
-		{filepath.Join(tr.repo, ".sxh", "rules", "style.md"), ScopeRule},
-		{filepath.Join(tr.repo, ".claude", "rules", "review.md"), ScopeRule},
-		{filepath.Join(tr.repo, ".claude", "rules", "team", "x", "y.md"), ScopeRule},
-		{filepath.Join(tr.repo, "CLAUDE.local.md"), ScopeLocal},
-		{filepath.Join(tr.repo, ".sxh", "instructions.local.md"), ScopeLocal},
-		{filepath.Join(tr.ws, "CLAUDE.md"), ScopeProject},
-		{filepath.Join(tr.ws, ".claude", "CLAUDE.md"), ScopeProject},
-		{filepath.Join(tr.ws, ".sxh", "instructions.md"), ScopeProject},
-		{filepath.Join(tr.ws, ".claude", "rules", "ws.md"), ScopeRule},
-		{filepath.Join(tr.ws, ".sxh", "instructions.local.md"), ScopeLocal},
 	}
+	var want []entry
+	add := func(scope Scope, paths ...string) {
+		for _, p := range paths {
+			want = append(want, entry{p, scope})
+		}
+	}
+	add(ScopeManaged, managed, filepath.Join(tr.base, "etc", "sxh", "rules", "m.md"))
+	add(ScopeUser, filepath.Join(tr.userDir, "instructions.md"), filepath.Join(tr.userDir, "AGENTS.md"))
+	add(ScopeUserRule, dirOrder(t, filepath.Join(tr.userDir, "rules"))...)
+	add(ScopeAncestor, filepath.Join(tr.base, "CLAUDE.md"))
+	add(ScopeRule, filepath.Join(tr.base, ".claude", "rules", "above.md"))
+	add(ScopeAncestor, filepath.Join(tr.repo, "CLAUDE.md"), filepath.Join(tr.repo, ".claude", "CLAUDE.md"),
+		filepath.Join(tr.repo, "AGENTS.md"), filepath.Join(tr.repo, ".sxh", "instructions.md"))
+	add(ScopeRule, dirOrder(t, filepath.Join(tr.repo, ".claude", "rules"))...)
+	add(ScopeRule, dirOrder(t, filepath.Join(tr.repo, ".sxh", "rules"))...)
+	add(ScopeLocal, filepath.Join(tr.repo, "CLAUDE.local.md"), filepath.Join(tr.repo, ".sxh", "instructions.local.md"))
+	add(ScopeProject, filepath.Join(tr.ws, "CLAUDE.md"), filepath.Join(tr.ws, ".claude", "CLAUDE.md"), filepath.Join(tr.ws, ".sxh", "instructions.md"))
+	add(ScopeRule, filepath.Join(tr.ws, ".claude", "rules", "ws.md"))
+	add(ScopeLocal, filepath.Join(tr.ws, ".sxh", "instructions.local.md"))
+	if n := len(dirOrder(t, filepath.Join(tr.repo, ".claude", "rules"))); n != 4 {
+		t.Fatalf("claude rules found by the oracle: %d", n)
+	}
+
 	var wantPaths []string
 	for _, w := range want {
 		wantPaths = append(wantPaths, w.path)
 	}
-	if got := loaded(b); !reflect.DeepEqual(got, wantPaths) {
+	got := loaded(b)
+	// Directories above the temporary tree belong to the machine; only
+	// the tree is compared.
+	var inTree []File
+	for _, f := range b.Files {
+		if strings.HasPrefix(f.Path, tr.base+string(filepath.Separator)) {
+			inTree = append(inTree, f)
+		}
+	}
+	got = loaded(Bundle{Files: inTree})
+	if !reflect.DeepEqual(got, wantPaths) {
 		t.Fatalf("order:\n got %s\nwant %s", strings.Join(got, "\n     "), strings.Join(wantPaths, "\n     "))
 	}
-	for i, f := range b.Files {
+	for i, f := range inTree {
 		if f.Scope != want[i].scope {
 			t.Errorf("%s: scope %s, want %s", f.Path, f.Scope, want[i].scope)
 		}
@@ -85,23 +105,158 @@ func TestResolverFullOrder(t *testing.T) {
 		t.Fatalf("diagnostics: %+v", b.Diagnostics)
 	}
 	// Deterministic: a second resolution gives the same list.
-	if again := loaded(Discover(o)); !reflect.DeepEqual(again, wantPaths) {
+	if again := loaded(Discover(o)); !reflect.DeepEqual(again, loaded(b)) {
 		t.Fatalf("second resolution differs: %v", again)
 	}
 	// The rendered section keeps the order and labels the managed file.
 	text := b.Render()
 	if !strings.Contains(text, `source="instructions from the administrator of this machine"`) ||
 		strings.Index(text, "managed") > strings.Index(text, "user instructions") ||
-		strings.Index(text, "repo local") > strings.Index(text, "ws claude") {
+		strings.Index(text, "repo local") > strings.Index(text, "ws claude") ||
+		strings.Index(text, "repo claude rule") > strings.Index(text, "repo local") {
 		t.Fatalf("render:\n%s", text)
 	}
-	// Without a managed file and user directory nothing outside the
-	// repository is read.
-	for _, f := range Discover(Options{WorkspaceRoot: tr.ws}).Files {
-		if !strings.HasPrefix(f.Path, tr.repo+string(filepath.Separator)) {
-			t.Fatalf("read outside the repository: %s", f.Path)
+}
+
+// dirOrder is the oracle for Claude Code's rules order: the .md files
+// under dir in the directory's own order (getdents, as Bun's readdir),
+// a subfolder walked at its place.
+func dirOrder(t *testing.T, dir string) []string {
+	t.Helper()
+	f, err := os.Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	names, err := f.Readdirnames(-1)
+	_ = f.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out []string
+	for _, n := range names {
+		p := filepath.Join(dir, n)
+		info, err := os.Stat(p)
+		switch {
+		case err != nil:
+		case info.IsDir():
+			out = append(out, dirOrder(t, p)...)
+		case strings.HasSuffix(n, ".md"):
+			out = append(out, p)
 		}
 	}
+	return out
+}
+
+// TestNestedWorktreeSkipsMainRepositoryProjectFiles: in a git worktree
+// nested inside its main repository (as .claude/worktrees/<name>), the
+// main repository's CLAUDE.md and rules are not loaded, its
+// CLAUDE.local.md is (Claude Code's X7t check).
+func TestNestedWorktreeSkipsMainRepositoryProjectFiles(t *testing.T) {
+	tr := newTree(t)
+	wt := filepath.Join(tr.repo, ".claude", "worktrees", "w1")
+	write(t, filepath.Join(wt, ".git"), "gitdir: "+filepath.Join(tr.repo, ".git", "worktrees", "w1")+"\n")
+	write(t, filepath.Join(tr.repo, "CLAUDE.md"), "main repo claude")
+	write(t, filepath.Join(tr.repo, ".claude", "rules", "r.md"), "main repo rule")
+	write(t, filepath.Join(tr.repo, "CLAUDE.local.md"), "main repo local")
+	write(t, filepath.Join(wt, "CLAUDE.md"), "worktree claude")
+	write(t, filepath.Join(wt, ".claude", "rules", "r.md"), "worktree rule")
+	b := Discover(Options{WorkspaceRoot: wt})
+	want := []string{filepath.Join(tr.repo, "CLAUDE.local.md"), filepath.Join(wt, "CLAUDE.md"), filepath.Join(wt, ".claude", "rules", "r.md")}
+	var got []string
+	for _, p := range loaded(b) {
+		if strings.HasPrefix(p, tr.base) {
+			got = append(got, p)
+		}
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %v\nwant %v", got, want)
+	}
+	// A worktree outside the main repository reads every parent.
+	wt2 := filepath.Join(tr.base, "w2")
+	write(t, filepath.Join(wt2, ".git"), "gitdir: "+filepath.Join(tr.repo, ".git", "worktrees", "w2")+"\n")
+	write(t, filepath.Join(tr.base, "CLAUDE.md"), "base")
+	got = nil
+	for _, p := range loaded(Discover(Options{WorkspaceRoot: wt2})) {
+		if strings.HasPrefix(p, tr.base) {
+			got = append(got, p)
+		}
+	}
+	if !reflect.DeepEqual(got, []string{filepath.Join(tr.base, "CLAUDE.md")}) {
+		t.Fatalf("sibling worktree: %v", got)
+	}
+}
+
+// TestOnDemandOrderForOneTouch covers Claude Code's on-demand order
+// (claude-code-memory.md §7.4): managed and user `paths:` rules; then each
+// directory between the workspace and the file, shallowest first, with
+// its files (CLAUDE.local.md before the rules), unscoped rules and
+// matching `paths:` rules; then the chain's matching `paths:` rules, top
+// down.
+func TestOnDemandOrderForOneTouch(t *testing.T) {
+	tr := newTree(t)
+	managed := filepath.Join(tr.base, "etc", "sxh", "instructions.md")
+	write(t, managed, "managed")
+	mRule := filepath.Join(tr.base, "etc", "sxh", "rules", "m.md")
+	write(t, mRule, "---\npaths: \"**/*.go\"\n---\nmanaged go")
+	uRule := filepath.Join(tr.userDir, "rules", "u.md")
+	write(t, uRule, "---\npaths: [\"src/**\"]\n---\nuser src")
+	repoRule := filepath.Join(tr.repo, ".claude", "rules", "repo.md")
+	write(t, repoRule, "---\npaths: \"**/*.go\"\n---\nrepo go")
+	wsRule := filepath.Join(tr.ws, ".claude", "rules", "ws.md")
+	write(t, wsRule, "---\npaths: src\n---\nws src")
+	src := filepath.Join(tr.ws, "src")
+	srcClaude := filepath.Join(src, "CLAUDE.md")
+	srcLocal := filepath.Join(src, "CLAUDE.local.md")
+	srcRule := filepath.Join(src, ".claude", "rules", "always.md")
+	srcScoped := filepath.Join(src, ".claude", "rules", "lib.md")
+	srcOther := filepath.Join(src, ".claude", "rules", "other.md")
+	write(t, srcClaude, "src claude")
+	write(t, srcLocal, "src local")
+	write(t, srcRule, "src always")
+	write(t, srcScoped, "---\npaths: lib/**\n---\nsrc lib")
+	write(t, srcOther, "---\npaths: \"*.py\"\n---\nsrc py")
+	libAgents := filepath.Join(src, "lib", "AGENTS.md")
+	write(t, libAgents, "lib agents")
+	everywhere := filepath.Join(tr.ws, ".claude", "rules", "all.md")
+	write(t, everywhere, "---\npaths: \"**\"\n---\neverywhere")
+
+	o := tr.opts()
+	o.ManagedFile = managed
+	b := Discover(o)
+	if !contains(loaded(b), everywhere) {
+		t.Fatalf("a rule whose globs are all ** applies everywhere: %v", loaded(b))
+	}
+	got := OnDemandFor(o, "src/lib/x.go")
+	want := []string{mRule, uRule, srcClaude, srcLocal, srcRule, srcScoped, libAgents, repoRule, wsRule}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("touch:\n got %s\nwant %s", strings.Join(got, "\n     "), strings.Join(want, "\n     "))
+	}
+	o.Activated = got
+	b = Discover(o)
+	var tail []string
+	for _, f := range b.Files[len(b.Files)-len(want):] {
+		tail = append(tail, f.Path)
+	}
+	if !reflect.DeepEqual(tail, want) {
+		t.Fatalf("activated files load in activation order: %v", tail)
+	}
+	for _, f := range b.Files {
+		if f.Path == srcScoped && (f.Content != "src lib" || f.Scope != ScopeRule || !f.OnDemand) {
+			t.Fatalf("nested rule: %+v", f)
+		}
+		if f.Path == mRule && (f.Content != "managed go" || f.Scope != ScopeManaged) {
+			t.Fatalf("managed rule: %+v", f)
+		}
+	}
+}
+
+func contains(list []string, s string) bool {
+	for _, x := range list {
+		if x == s {
+			return true
+		}
+	}
+	return false
 }
 
 // TestClaudeUserRules: ~/.claude/rules is read with ~/.claude/CLAUDE.md,

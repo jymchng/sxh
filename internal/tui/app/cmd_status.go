@@ -9,6 +9,7 @@ import (
 	"github.com/sxh-io/sxh/internal/tui/commands"
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
 	"github.com/sxh-io/sxh/internal/tui/dialogs"
+	"github.com/sxh-io/sxh/internal/tui/dialogs/kit"
 	"github.com/sxh-io/sxh/internal/tui/dialogs/usageview"
 )
 
@@ -37,6 +38,7 @@ func init() {
 type statusExtra struct {
 	roots   []string // additional working directories (workspace.roots)
 	sources []string // loaded settings files, Claude Code's names (settings.get)
+	profile string   // an active profile whose file is missing (settings.get; CFG-15)
 	mcp     *mcpCount
 	instr   []usageview.InstructionFile
 	mem     []usageview.MemoryEntry
@@ -95,15 +97,10 @@ func (m *Model) openStatus() tea.Cmd {
 		if !m.o.Caps.Gate(daemonlink.GateSettings) {
 			return afterSettings(m)
 		}
-		return call(m, "settings.get", map[string]any{"session_id": m.sid()}, func(m *Model, r struct {
-			Scopes []struct {
-				Scope  string `json:"scope"`
-				Exists bool   `json:"exists"`
-				Loaded bool   `json:"loaded"`
-			} `json:"scopes"`
-		}, err error) tea.Cmd {
+		return call(m, "settings.get", map[string]any{"session_id": m.sid()}, func(m *Model, r statusSettings, err error) tea.Cmd {
 			if err == nil {
 				x.sources = settingSources(r.Scopes)
+				x.profile = r.missingProfile()
 			}
 			return afterSettings(m)
 		})
@@ -125,26 +122,33 @@ func (m *Model) openStatus() tea.Cmd {
 func (m *Model) statusReport(x *statusExtra) [][2]string { return m.statusRows(x) }
 
 // settingSourceNames are Claude Code's names of the settings scopes, in
-// its order.
+// its order; sxh's profile scope sits below the flag scope.
 var settingSourceNames = []struct{ scope, name string }{
 	{"user", "User settings"},
 	{"project", "Project settings"},
 	{"local", "Project local settings"},
+	{"profile", "Profile"},
+	{"flag", "Command line arguments"},
 	{"managed", "Managed settings"},
 }
 
 // settingSources names the settings files sxh-daemon loaded (they exist and
-// are read; the project ones only in a trusted workspace).
-func settingSources(scopes []struct {
-	Scope  string `json:"scope"`
-	Exists bool   `json:"exists"`
-	Loaded bool   `json:"loaded"`
-}) []string {
+// are read; the project ones only in a trusted workspace; a session's
+// --setting-sources can leave out user, project and local). The active
+// profile is named: "Profile review (user)".
+func settingSources(scopes []settingsScope) []string {
 	var out []string
 	for _, n := range settingSourceNames {
 		for _, s := range scopes {
 			if s.Scope == n.scope && s.Exists && s.Loaded {
-				out = append(out, n.name)
+				name := n.name
+				if s.Scope == "profile" && s.Profile != "" {
+					name += " " + kit.Clean(s.Profile)
+					if s.ProfileScope != "" {
+						name += " (" + s.ProfileScope + ")"
+					}
+				}
+				out = append(out, name)
 				break
 			}
 		}
