@@ -15,6 +15,6 @@ left calc-mod · enter returns · esc returns
 │   and run the suite.                                     │
 ╰──────────────────────────────────────────────────────────╯
 ────────────────────────────────────────────────────────────
-❯ start a task in a new session · @ and ! are not available…
+❯ start a task · @ for agent or workspace
 ────────────────────────────────────────────────────────────
   enter to open · space to close · x to stop

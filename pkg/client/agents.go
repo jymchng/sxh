@@ -88,6 +88,7 @@ type OverviewEntry struct {
 	Children            int         `json:"children"`
 	ChildrenRunning     int         `json:"children_running"`
 	ChildrenNeedInput   int         `json:"children_needing_input"`
+	AttachedClients     int         `json:"attached_clients"`
 	Description         string      `json:"description,omitempty"`
 	SubagentType        string      `json:"subagent_type,omitempty"`
 	Usage               *AgentUsage `json:"usage,omitempty"`

@@ -66,6 +66,10 @@ type Entry struct {
 	CreatedAt            time.Time         `json:"created_at"`
 	UpdatedAt            time.Time         `json:"updated_at"`
 	ForkedFrom           string            `json:"forked_from_turn_id,omitempty"`
+	Metadata             map[string]string `json:"metadata,omitempty"`
+	// AttachedClients counts the clients attached to the session now
+	// (the ` ● n` badge, HUB-05).
+	AttachedClients int `json:"attached_clients,omitempty"`
 	// WaitSince is when the session started waiting (needs-you age); the
 	// app fills it from the oldest pending approval when known.
 	WaitSince time.Time `json:"-"`
@@ -145,30 +149,32 @@ func reasonChip(e *Entry) string {
 // while the user looks (HUB-03): oldest wait first, creation time,
 // newest failure, last activity.
 func sortGroup(g Group, rows []*Entry) {
-	sort.SliceStable(rows, func(i, j int) bool {
-		a, b := rows[i], rows[j]
-		switch g {
-		case GroupNeedsYou:
-			wa, wb := waitStart(a), waitStart(b)
-			if !wa.Equal(wb) {
-				return wa.Before(wb)
-			}
-		case GroupRunning:
-			if !a.CreatedAt.Equal(b.CreatedAt) {
-				return a.CreatedAt.Before(b.CreatedAt)
-			}
-		case GroupFailed:
-			if !a.UpdatedAt.Equal(b.UpdatedAt) {
-				return a.UpdatedAt.After(b.UpdatedAt)
-			}
-		default:
-			la, lb := lastActive(a), lastActive(b)
-			if !la.Equal(lb) {
-				return la.After(lb)
-			}
+	sort.SliceStable(rows, func(i, j int) bool { return rowLess(g, rows[i], rows[j]) })
+}
+
+// rowLess is sortGroup's order.
+func rowLess(g Group, a, b *Entry) bool {
+	switch g {
+	case GroupNeedsYou:
+		wa, wb := waitStart(a), waitStart(b)
+		if !wa.Equal(wb) {
+			return wa.Before(wb)
 		}
-		return a.SessionID < b.SessionID
-	})
+	case GroupRunning:
+		if !a.CreatedAt.Equal(b.CreatedAt) {
+			return a.CreatedAt.Before(b.CreatedAt)
+		}
+	case GroupFailed:
+		if !a.UpdatedAt.Equal(b.UpdatedAt) {
+			return a.UpdatedAt.After(b.UpdatedAt)
+		}
+	default:
+		la, lb := lastActive(a), lastActive(b)
+		if !la.Equal(lb) {
+			return la.After(lb)
+		}
+	}
+	return a.SessionID < b.SessionID
 }
 
 func waitStart(e *Entry) time.Time {

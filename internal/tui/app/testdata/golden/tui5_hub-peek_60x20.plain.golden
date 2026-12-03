@@ -3,18 +3,18 @@ left calc-mod · enter returns · esc returns
 
 
 
-
 ╭──────────────────────────────────────────────────────────╮
 │ refactor parser · approve execute_shell: go test         │
 │ ./parser/...                                             │
 │ approve execute_shell:                                   │
 │   go test ./parser/...                                   │
 │ waiting 41s · expires in 9m 0s                           │
-│ a approve · s approve for this session · r reject        │
+│ a approve · s approve for this session · r reject · c    │
+│ comment                                                  │
 │                                                          │
 │ ❯ reply                                                  │
 ╰──────────────────────────────────────────────────────────╯
 ────────────────────────────────────────────────────────────
-❯ start a task in a new session · @ and ! are not available…
+❯ start a task · @ for agent or workspace
 ────────────────────────────────────────────────────────────
-  a to approve · r to reject · → to attach · space to close
+  a to approve · r to reject · c to comment · → to attach ·…
