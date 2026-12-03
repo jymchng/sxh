@@ -1,7 +1,7 @@
 # Claude Code composer keys: Up, Down, Enter and Esc, with and without queued messages
 
 Date: 2026-12-03. Subject: Claude Code **2.1.335**, the build installed on
-the research machine. This note feeds the requirement rows COMP-05, COMP-08, COMP-31,
+the research machine. This note feeds the requirement rows COMP-05, COMP-08, COMP-30, COMP-31,
 COMP-28, COMP-29, COMP-36, COMP-37, KEY-08 and KEY-16 in
 `docs/tui/research/requirements.md`.
 
@@ -93,7 +93,7 @@ Rows are tried top to bottom; the first that matches wins.
 | X1 | Selection flow, a queued message is selected, Esc | The selection ends. The key is consumed: it does not interrupt the turn or clear the draft. | `function yU({store:h,clearQueueSelection:F,…}){if(h.getState().queueEditIndex!==null)return F(),!0;…`; the interrupt path treats Esc as taken: `is.isEscapeTaken\|\|Kt.getState().queueEditIndex!==null` |
 | X2 | Selection flow, a queued message is selected, the draft changes or Backspace / Delete / Ctrl+K / Ctrl+U / Ctrl+W is pressed | The selection ends; the key acts as usual. | `if(_Ae(tp)&&Vo.getState().queueEditIndex!==null)cs(null)` with `_Ae(h){return zmt(h)\|\|h.ctrl&&/^[kuw]$/.test(h.shortcutKey)}`; and on a draft change `if(Vo.getState().queueEditIndex!==null)cs(null)` |
 | X3 | Selection flow, the queue changes | The selection follows its message; it ends when the message has left the queue. | `let b=u.findIndex((v)=>v.key===h.key);return b===-1?null:b` |
-| S1 | Send now (`ctrl+x ctrl+s`, `ctrl+enter`) | With text and no selection: the draft is sent now. With an empty composer **or a selection**: the queued messages are sent now. | `if(!yI\|\|ps.getState().queueEditIndex!==null){if(bI\|\|r0)Iv(TP,hy);return}` (`Iv` is `sendQueuedNow`) |
+| S1 | Send now (`ctrl+x ctrl+s`, `ctrl+enter`) | With text and no selection: the draft is sent now. With an empty composer **or a selection**: the queued messages are sent now. "Sent now" does not cancel the turn: running shells and subagents move to the background so the queued messages reach the model at once inside the turn; only when nothing can move is the turn interrupted (§9.7). | `if(!yI\|\|ps.getState().queueEditIndex!==null){if(bI\|\|r0)Iv(TP,hy);return}` (`Iv` is `sendQueuedNow`); `yQt`: `case"key":{…we=()=>h.lowLatency.sendQueuedNow(le);return le===void 0?uGt({...hQt(h,z),deliverWithoutCancel:we}):…}` |
 
 ### 3.4 Vim mode
 
@@ -290,7 +290,7 @@ turn goes on. (Inferred: the rendering component was not traced.)
 | Case | Behaviour | Evidence |
 |---|---|---|
 | Esc | The turn is cancelled; it absorbs nothing more (§9.2) and the queued prompts run after it. | as §9.2 |
-| Send now (`ctrl+x ctrl+s`) | Cancels the running request (`tengu_cancel` with source `queued_send_now`) so the queue runs at once; behind a gate (`Jxn()`) it delivers without cancelling (`deliverWithoutCancel`). Mid-turn delivery is what happens without the key. | `function uGt(h){let F=Jxn();if(F&&cGt(h)&&h.deliverWithoutCancel())return c("input_send_now_key"),!0;switch(pGt(h)){…}}`; `pGt` calls `h.interruptRunningTurn()` and `Ovn(w("queued_send_now"),h)` |
+| Send now (`ctrl+x ctrl+s`) | Delivers without cancelling (`deliverWithoutCancel`, on by default): running shells and subagents move to the background, the queued prompts are delivered at the boundary that follows at once; the turn is interrupted only when nothing can move or the model is answering. See §9.7. Mid-turn delivery is what happens without the key. | `function uGt(h){let F=Jxn();if(F&&cGt(h)&&h.deliverWithoutCancel())return c("input_send_now_key"),!0;switch(pGt(h)){…}}`; `function Jxn(){return S("tengu_velvet_panda",!0)}` |
 | Up (take back) | Only prompts still queued can be taken back; an absorbed one is part of the turn. | `consume` removes them from `getCommandQueue()` |
 | Plan mode | No mode check in the drain: a queued prompt is delivered mid-turn in plan mode too. | Inferred: none of the filters reads the permission mode |
 | UserPromptSubmit hooks | A queued prompt carries the result of its submit hooks (`promptSubmitted`); their output is added after the attachment. | `md(Ot?.promptSubmitted,Be,…)`; partly inferred |
@@ -325,11 +325,45 @@ Row COMP-31. The daemon is authoritative (`docs/protocol/turns.md`
 
 Differences kept:
 
-- Send now stays sxh's steering (`turn.steer`, delivered at the next
-  boundary without cancelling), close to Claude Code's
-  `deliverWithoutCancel`; steered input is not wrapped.
+- Send now is `turn.send_now` (§9.7); `turn.steer` stays for clients
+  that steer a turn with new text (steered input is not wrapped).
 - Claude Code also folds queued prompts into the first request of a new
   turn and sends several queued prompts as one batch; sxh starts queued
   turns one by one and delivers mid-turn only after the first model call.
 - The per-turn effort of a queued prompt (`turn.submit {effort}`) does not
   apply when it is delivered mid-turn.
+
+### 9.7 Send now
+
+Ctrl+X Ctrl+S (and Ctrl+Enter) while a turn runs and messages are queued.
+The key handler is `yQt`; for the main agent it calls `uGt` with
+`deliverWithoutCancel` set to `lowLatency.sendQueuedNow()`.
+
+| Step | Behaviour | Evidence (Code) |
+|---|---|---|
+| Gate | `Jxn()` (`tengu_velvet_panda`) is **on** by default: the key delivers without cancelling. Off, it would cancel the turn (`pGt`). | `function Jxn(){return S("tengu_velvet_panda",!0)}` |
+| Nothing to send | Not a prompt-mode composer, no active turn or an empty queue: the key does nothing. | `function cGt(h){return(h.mode??"prompt")==="prompt"&&h.turn.guard.isActive&&aQt(h.queue)}`; `case"nothing_to_send":return!1` |
+| Raise | The queued prompts of the agent are marked (`#M`, outcome `undecided`) and a check runs at once, then every 200 ms (1000 ms for agent messages) until they are delivered or the turn ends. | `class _Yt{…sendQueuedNow=()=>(this.#t=null,this.#_(I0))…}`; `#T(0)`; `#g(){if(this.#e.size>0)this.#T(this.#r?te:ne)}` with `ne=200,te=1000` |
+| Decision | `ie(e)` on each check: a dialog is up: wait; movable holders run: **background**; compacting: wait; moved calls not back yet: wait (at most 8 checks); an unmovable call runs: wait two checks (longer for some tools during the first 5 s), then **interrupt** (or cancel when backgrounding is disabled); the model is answering (`isMainRequestInFlight`): **interrupt**; otherwise wait (`not_sampling`). | `function ie(e){…if(e.isHeldByDialog)return{action:"wait",reason:"held_by_dialog"};…if(e.holderCount>e.unmovableHolderCount)return{action:"background"};if(e.isCompacting)…;if(e.isAwaitingMovedResult)…;if(e.holderCount>0\|\|e.isExecuting){if(!e.isUnmovableGraceOver)return{action:"wait",reason:"unmovable_grace"};return e.isBackgroundingDisabled?{action:"cancel"}:{action:"interrupt"}}if(!e.isMainRequestInFlight)return{action:"wait",reason:"not_sampling"};return{action:"interrupt"}}`; `q=2`, `oe=8`, `se=5000` |
+| Background | `moveHolders` / `J(...)` moves the running shells (`$Gr`) and the running subagents and forked skills (`GNe`) to the background without stopping them; the tool calls return, the round ends and the queued prompts are delivered at its boundary (§9.1). Outcome `delivered_early`. | `case"background":{let S=l.outcome;l.outcome="delivered_early";let v=J(A,G,d,…)…}`; `function J(e,n,r,s){return[...$Gr(e,r,s).map(H),...n.filter((d)=>GNe(d.id,r)).map((d)=>d.toolUseId)]}` |
+| Interrupt | `#w` raises the head prompt to priority `now` (`promoteToNow`); the session aborts the running request with reason `interrupt` when a `now` command is queued (`_abortOnNowPriorityCommand` → `fgr`), and the prompt runs at once. | `#w(e,n,r){…if(!this.#n.messageQueue.promoteToNow(n))e.raisedFrom=null;…}`; `_abortOnNowPriorityCommand(){…if(F&&h.some((z)=>z.priority==="now")){…fgr(F,h)}}`; `function fgr(e,n){if(S("tengu_cuddly_reef",!1)&&n.every(uu))WVd(e);else e.abort(Ac("interrupt"))}` |
+| Fallback | When `deliverWithoutCancel` cannot start (nothing raised), `pGt` interrupts the turn (`interruptForSubmit`, `tengu_cancel` source `queued_send_now`) and the queue runs next: outcome `fell_back_to_cancel`. | `case"cancelled":if(F)a("input_send_now_key","fell_back_to_cancel")…`; `interruptForSubmit=()=>{…h.abort(MO("user-cancel",kae)),!0}` |
+| Empty Enter | Behind `tengu_jiggly_mochi` (off): `dGt` takes the cancel path `pGt` directly. | `function dGt(h){if(!p2o())return!1;switch(pGt(h)){case"cancelled":return c("input_send_queued_now"),!0;…}}` |
+| Notice | None for the key: the outcomes are telemetry (`input_low_latency_submit`, `input_send_now_key`). The wording Claude Code shows when a send moves work is in its agent-message path: "Moved N running tool call(s) to the background without stopping it/them, so that round no longer waits for it/them." A remote session without the capability says "Send now isn't available here · esc to interrupt and send". | `` ` Moved ${y} running ${P(y,"tool call")} to the background without stopping ${P(y,"it","them")}, so that round no longer waits for ${P(y,"it","them")}.` ``; `text:"Send now isn't available here \xB7 esc to interrupt and send"` |
+
+sxh (row COMP-30; `docs/protocol/turns.md` "Send now"): the TUI queues the
+draft (if any), then calls `turn.send_now`. The daemon raises the session's
+queued user prompts and re-checks every 200 ms with the same decision:
+an approval or question pending waits; a running `execute_shell` call is
+promoted to a managed background process (BG-06) and a foreground `task`
+child is moved to the background (`agent.background`), both without
+stopping; a moved call that has not returned waits up to 8 checks; any
+other running call waits two checks (a shell or task call that has not
+registered yet up to 5 s) and then interrupts; a model call in flight
+interrupts. Interrupting is `turn.cancel`; the queue then runs as the next
+turn. Progress is the ephemeral `turn.send_now` event; on `moved` the TUI
+shows Claude Code's sentence above as a notice. Empty Enter
+(`SXH_QUEUE_ENTER_SENDS=1`) calls `turn.send_now {interrupt: true}`.
+Differences: sxh has no forked skills to move; `turn.steer` remains for
+the old path (daemons without `turn_send_now`) and for clients that steer
+with new text.

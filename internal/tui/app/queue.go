@@ -196,7 +196,7 @@ func (m *Model) syncQueuePlaceholder() {
 
 // canSendNow reports a running turn the daemon can steer.
 func (m *Model) canSendNow() bool {
-	return m.gate(string(daemonlink.GateSteer)) && m.s.ActiveTurn() != nil
+	return (m.gate(string(daemonlink.GateSendNow)) || m.gate(string(daemonlink.GateSteer))) && m.s.ActiveTurn() != nil
 }
 
 // queueKeys handles the composer keys that act on queued prompts, before
@@ -246,6 +246,9 @@ func queueKeys(m *Model, msg tea.KeyPressMsg, a keymap.Action) (tea.Cmd, bool) {
 		}
 		return nil, true
 	case a == keymap.ComposerSubmit && st.enterSends && len(refs) > 0 && m.comp.Empty() && !m.comp.MenuOpen() && m.canSendNow():
+		if m.gate(string(daemonlink.GateSendNow)) {
+			return m.sendQueuedNow(true), true // Claude Code's empty Enter interrupts (dGt)
+		}
 		return m.sendNow(), true
 	}
 	return nil, false
@@ -351,9 +354,14 @@ func (m *Model) unqueued(r unqueuedMsg) tea.Cmd {
 	return nil
 }
 
-// sendNow steers the running turn with the draft, or else with the queued
-// prompts (joined), which leave the queue (Ctrl+X Ctrl+S, Alt+S).
+// sendNow sends the draft and the queued prompts to the running turn now
+// (Ctrl+X Ctrl+S, Alt+S): turn.send_now when the daemon has it
+// (sendnow.go), else turn.steer with the draft, or else with the queued
+// prompts (joined), which leave the queue.
 func (m *Model) sendNow() tea.Cmd {
+	if m.gate(string(daemonlink.GateSendNow)) && m.o.Role.CanSubmit() && m.s.ActiveTurn() != nil {
+		return m.sendQueuedNow(false)
+	}
 	if !m.gate(string(daemonlink.GateSteer)) {
 		return m.unavailable("sending to the running turn", string(daemonlink.GateSteer))
 	}

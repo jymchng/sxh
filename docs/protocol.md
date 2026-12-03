@@ -108,6 +108,7 @@ session resolved from the params with at least the listed role.
 | `plugin.enable/disable/validate` | admin | — |
 | `session.context/checkpoints/changes/export/snapshot`, `tool.output_tail`, `artifact.get` ([turns](protocol/turns.md), [history](protocol/history.md)) | — | — (reads) |
 | `turn.steer` | — | controller (session of `turn_id`) |
+| `turn.send_now` ([turns](protocol/turns.md#send-now-turnsend_now)) | — | controller (`session_id`) |
 | `session.compact/rewind/unrewind/side_query/side_query.cancel` | — | controller (`session_id`) |
 | `session.fork` | controller | controller (`session_id`, the source) |
 | `model.list`, `session.usage`, `runtime.usage` ([models](protocol/models.md)) | — | — (reads) |

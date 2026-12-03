@@ -90,7 +90,7 @@ const (
 	AppShortcuts        Action = "app:shortcuts"        // ? (the app honours it on an empty composer only)
 
 	AgentsStopAll   Action = "agents:stopAll"   // ctrl+x ctrl+k
-	ComposerSendNow Action = "composer:sendNow" // ctrl+x ctrl+s, alt+s (turn.steer)
+	ComposerSendNow Action = "composer:sendNow" // ctrl+x ctrl+s, alt+s (turn.send_now; turn.steer on older daemons)
 
 	ScrollTop          Action = "scroll:top"          // ctrl+home
 	ScrollBottom       Action = "scroll:bottom"       // ctrl+end
