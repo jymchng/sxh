@@ -75,6 +75,7 @@ type options struct {
 	model        string
 	permMode     string
 	skipPerms    bool
+	allowSkip    bool
 	socket       string
 	config       string
 	noAutostart  bool
@@ -114,7 +115,8 @@ func parseFlags(args []string, stderr io.Writer) (*options, error) {
 	fs.Var(&o.worktree, "w", "start a new session in a new git worktree of this repository (optional worktree name)")
 	fs.Var(&o.worktree, "worktree", "start a new session in a new git worktree of this repository (optional worktree name)")
 	str(&o.permMode, "", "permission-mode", "permission mode: default|acceptEdits|plan|dontAsk|bypassPermissions (needs sxhd support)")
-	fs.BoolVar(&o.skipPerms, "dangerously-skip-permissions", false, "start in bypassPermissions mode and allow it in the shift+tab cycle (sxhd must allow it)")
+	fs.BoolVar(&o.skipPerms, "dangerously-skip-permissions", false, "start in bypassPermissions mode (sxhd must allow it)")
+	fs.BoolVar(&o.allowSkip, "allow-dangerously-skip-permissions", false, "accepted for Claude Code compatibility: bypassPermissions is always in the shift+tab cycle (sxhd must allow it)")
 	str(&o.socket, "", "socket", "sxhd socket path")
 	fs.StringVar(&o.role, "role", "approver", "attach as observer (read only), controller (prompts, no approvals) or approver")
 	str(&o.config, "", "config", "sxhd configuration file (also SXH_CONFIG)")
@@ -365,8 +367,8 @@ func run(args []string) int {
 		ReloadTheme: loadTheme, Warnings: warnings,
 		KeysPath: keysPath, KeyDiagnostics: diags, ConfigPath: filepath.Join(cfgDir, "tui.json"),
 		EditorMode: tc.editorMode(), VimRemaps: tc.VimInsertModeRemaps,
-		Prompt:      strings.Join(o.args, " "),
-		AllowBypass: o.skipPerms || o.permMode == "bypassPermissions", Notify: tc.notify(),
+		Prompt: strings.Join(o.args, " "),
+		Notify: tc.notify(),
 	}, tea.WithContext(context.Background()))
 	if info.Err != nil && !errors.Is(info.Err, tea.ErrInterrupted) {
 		writeCrash(info.Err)

@@ -1,0 +1,40 @@
+  ├────────────────────────────────┼────────────────────────────────────────────────────┤
+  │ test_subtract                  │ subtract(7, 3) == 4                                │
+  ├────────────────────────────────┼────────────────────────────────────────────────────┤
+  │ test_multiply                  │ multiply(4, 3) == 12                               │
+  ├────────────────────────────────┼────────────────────────────────────────────────────┤
+  │ test_divide                    │ divide(5, 2) == 2.5                                │
+  ├────────────────────────────────┼────────────────────────────────────────────────────┤
+  │ test_divide_by_zero            │ divide(5, 0) raises ZeroDivisionError              │
+  ├────────────────────────────────┼────────────────────────────────────────────────────┤
+  │ test_power_positive_exponent   │ power(2, 3) == 8                                   │
+  ├────────────────────────────────┼────────────────────────────────────────────────────┤
+  │ test_power_negative_exponent   │ power(2, -2) == 0.25                               │
+  ├────────────────────────────────┼────────────────────────────────────────────────────┤
+  │ test_power_fractional_exponent │ power(9, 0.5) == 3                                 │
+  ├────────────────────────────────┼────────────────────────────────────────────────────┤
+  │ test_sine                      │ sine(0) is about 0 and sine(pi/2) is about 1       │
+  ├────────────────────────────────┼────────────────────────────────────────────────────┤
+  │ test_cosine                    │ cosine(0) is about 1 and cosine(pi) is about -1    │
+  ├────────────────────────────────┼────────────────────────────────────────────────────┤
+  │ test_tangent                   │ tangent(0) is about 0 and tangent(pi/4) is about 1 │
+  ├────────────────────────────────┼────────────────────────────────────────────────────┤
+  │ test_tangent_near_pole         │ tangent(pi/2 - 1e-6) > 1e5                         │
+  ├────────────────────────────────┼────────────────────────────────────────────────────┤
+  │ test_average                   │ average([1, 2]) == 1.5                             │
+  ├────────────────────────────────┼────────────────────────────────────────────────────┤
+  │ test_average_empty             │ average([]) == 0.0 instead of raising              │
+  └────────────────────────────────┴────────────────────────────────────────────────────┘
+
+  Overall: the suite has 14 tests, and the run passed all 14. The tests cover every public function in calc.py. They
+  don't cover the quirks the calc.py summary flagged, such as average(None) returning 0.0 and 0 ** -1 raising.
+
+✻ Churned for 1m 37s · done 6:31 AM
+
+─── History 1/1 ────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ Spawn 3 general-purpose agents in parallel, in the background: one reads calc.py and summarises it, one reads
+  test_calc.py and lists the tests, one runs "python3 -m pytest -q" (or unittest) and reports failures. Do not edit
+  any files.
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle) · /tasks to see subagents
+

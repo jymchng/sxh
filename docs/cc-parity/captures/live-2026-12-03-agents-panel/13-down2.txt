@@ -1,0 +1,40 @@
+  don't cover the quirks the calc.py summary flagged, such as average(None) returning 0.0 and 0 ** -1 raising.
+
+✻ Churned for 1m 37s · done 6:31 AM
+
+❯ Spawn 3 general-purpose agents in parallel, in the background: one reads calc.py and summarises it, one reads Spawn 3
+  general-purpose agents in the background, in parallel. Each one runs the shell command "sleep 150" first, then
+  reports one line: agent A counts the lines of calc.py, agent B counts the lines of test_calc.py, agent C prints the
+  python3 version. Name them Alpha, Beta, Gamma. Do not edit files.py and lists the tests, one runs "python3 -m pytest
+  -q" (or unittest) and reports failures. Do not edit any files.
+
+● Your message mixes two requests, so I'm following the Alpha/Beta/Gamma one with sleep 150. It's the only complete
+  version. I'm not repeating the earlier summary, test-list and pytest tasks.
+
+● 3 background agents launched (↓ to manage)
+   ├ Alpha: count calc.py lines
+   ├ Beta: count test_calc.py lines
+   └ Gamma: print python3 version
+
+● I've started Alpha, Beta and Gamma in the background. None has reported yet, so I have no results.
+
+  - Alpha: runs sleep 150, then counts the lines of calc.py.
+  - Beta: runs sleep 150, then counts the lines of test_calc.py.
+  - Gamma: runs sleep 150, then prints the python3 version.
+
+  The agent tool has no name field, so the names Alpha, Beta and Gamma are only in each agent's prompt. Each agent will
+  start its one-line report with its name. I told them to extend the Bash timeout so the 150-second sleep isn't cut off
+  at the 120-second default. None of them is allowed to edit files. I'll relay each one-line report as it arrives.
+
+✻ Waiting for 3 background agents to finish
+
+─────────────────────────────────────────────────────────────────────────────────────────────────────────── golang sxh ─
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  enter to view · x to stop · ctrl+x ctrl+k to stop all agents
+
+  ● main
+❯ ◯ general-purpose  Running sleep via Monitor                                                    48s · ↓ 29.8k tokens
+  ◯ general-purpose  Running sleep then counting test_calc.py                                     47s · ↓ 29.8k tokens
+  ◯ general-purpose  Waiting on sleep command                                                     46s · ↓ 29.8k tokens
+
