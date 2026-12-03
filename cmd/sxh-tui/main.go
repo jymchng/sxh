@@ -215,7 +215,9 @@ func run(args []string) int {
 		fmt.Fprintln(os.Stderr, "sxh-tui:", err)
 		return code
 	}
-	applySessionFlags(ctx, link, caps, sid, o)
+	if code := applySessionFlags(ctx, link, caps, sid, o); code != 0 {
+		return code
+	}
 
 	if tcaps.Linear {
 		return runLinear(ctx, link, sid, tcaps, os.Stdin, os.Stdout)

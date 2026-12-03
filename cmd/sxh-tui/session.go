@@ -3,6 +3,7 @@ package main
 import (
 	"bufio"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -144,23 +145,45 @@ func pick(list []state.SessionInfo, in io.Reader, out io.Writer) (state.SessionI
 	return list[k-1], nil
 }
 
-// applySessionFlags applies --model, --permission-mode and -n on an
-// existing session where the daemon supports it; otherwise it warns.
-func applySessionFlags(ctx context.Context, link daemonlink.Link, caps daemonlink.Capabilities, sid string, o *options) {
+// applySessionFlags applies --model, --permission-mode,
+// --dangerously-skip-permissions and -n to the selected session, before the
+// caller attaches for the run (so the snapshot shows them). A model the
+// daemon refuses is a warning; a permission mode it refuses is an error
+// (exit code returned, 0 = go on): the user asked for that mode
+// explicitly, and running in another one would mislead them.
+func applySessionFlags(ctx context.Context, link daemonlink.Link, caps daemonlink.Capabilities, sid string, o *options) int {
 	changes := map[string]any{}
 	if o.model != "" {
 		changes["model"] = o.model
 	}
-	if o.permMode != "" {
-		changes["permission_mode"] = o.permMode
-	} else if o.skipPerms {
-		changes["permission_mode"] = "bypassPermissions"
+	mode := o.permMode
+	if mode == "" && o.skipPerms {
+		mode = "bypassPermissions"
+	}
+	if mode != "" {
+		changes["permission_mode"] = mode
 	}
 	if len(changes) > 0 {
-		if !caps.Gate(daemonlink.GateSessionConfigure) {
-			fmt.Fprintln(os.Stderr, "sxh-tui: warning: --model/--permission-mode need sxhd support (session.configure); ignored")
-		} else if _, err := link.Configure(ctx, sid, changes); err != nil {
-			fmt.Fprintln(os.Stderr, "sxh-tui: warning: session.configure:", err)
+		var err error
+		switch {
+		case !caps.Gate(daemonlink.GateSessionConfigure):
+			err = errors.New("needs sxhd support (session.configure)")
+		default:
+			// session.configure needs a controller attachment; the caller's
+			// own attach later replaces this one.
+			if _, err = link.Attach(ctx, sid, daemonlink.RoleController); err == nil {
+				_, err = link.Configure(ctx, sid, changes)
+			}
+		}
+		if err != nil {
+			if mode != "" {
+				fmt.Fprintf(os.Stderr, "sxh-tui: cannot start in %s mode: %v\n", mode, err)
+				if mode == "bypassPermissions" {
+					fmt.Fprintln(os.Stderr, `sxh-tui: hint: set "permissions": {"allow_bypass": true} in the sxhd config and restart sxhd`)
+				}
+				return exitError
+			}
+			fmt.Fprintln(os.Stderr, "sxh-tui: warning: --model ignored:", err)
 		}
 	}
 	if o.name != "" && (o.cont || o.resume.set) {
@@ -168,4 +191,5 @@ func applySessionFlags(ctx context.Context, link daemonlink.Link, caps daemonlin
 			fmt.Fprintln(os.Stderr, "sxh-tui: warning: rename:", err)
 		}
 	}
+	return 0
 }
