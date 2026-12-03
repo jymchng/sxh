@@ -598,10 +598,10 @@
     "tests": "internal/tui/app: TestTUI5CommandsClosedGates"
   },
   "CMD-26": {
-    "impl": "session.side_query, session.side_query.cancel; ephemeral side_query.delta; concurrent route dispatch | internal/tui (TUI-4): app/cmd_btw.go, dialogs/btw",
-    "notes": "/btw overlay over session.side_query (streamed side_query.delta), c copy, f fork, Esc cancels; not stored | daemon: Daemon side done: not stored, no durable event, cancellable, does not block the connection. Gap: side-query usage is returned to the caller but not recorded in usage totals.",
+    "impl": "session.side_query, session.side_query.cancel; ephemeral side_query.delta; concurrent route dispatch | internal/tui (TUI-4): app/cmd_btw.go (client-side per-session exchange history, wheel routing), dialogs/btw (scroll box, browse, clear, footer)",
+    "notes": "/btw panel as Claude Code 2.1.335 (docs/cc-parity/research/btw.md): earlier questions listed (last 5, +N earlier), answer in a scroll box max(5, rows-11-history); up/down/ctrl+p/n scroll 3, PgUp/PgDn a box, Home/End, wheel; [ ] shift+arrows tab browse, x clears, c copies (Copied to clipboard 2 s), f forks the current answer (Forking...), Esc/Enter/Space/Ctrl+C/Ctrl+D close; /btw alone reopens the last exchange; not stored. Gaps: no API retry countdown (the daemon streams no retry progress for side queries); a started fork cannot be aborted; the history lives in the TUI process only. | daemon: Daemon side done: not stored, no durable event, cancellable, does not block the connection. Gap: side-query usage is returned to the caller but not recorded in usage totals.",
     "status": "partial",
-    "tests": "TestGoldenBtwAnswer, TestBtwAnswerCopyAndClose, TestBtwComposerStaysUsable, TestBtwStreamsAndCancelsOnEsc, TestBtwCancelsWhenEscClosesWithDraft, TestBtwForkAndGates | internal/history (L3, daemontest over the Unix socket): TestL3SideQueryNotPersisted"
+    "tests": "TestGoldenBtwAnswer, TestGoldenBtwLongAnswer, TestGoldenBtwLongAnswerScrolled, TestGoldenBtwHistory, TestBtwLongAnswerScrolls, TestBtwHistoryBrowseClearAndReopen, TestBtwForkShowsForking, TestBtwAnswerCopyAndClose, TestBtwComposerStaysUsable, TestBtwStreamsAndCancelsOnEsc, TestBtwCancelsWhenEscClosesWithDraft, TestBtwForkAndGates; internal/tui/dialogs/btw: TestBoxHeightFollowsClaudeCode, TestScrollKeys, TestFooterVariants, TestBrowseAndClear, TestCloseKeysAndShortScreen; tests/tui: TestBtwPanelScrolls | internal/history (L3, daemontest over the Unix socket): TestL3SideQueryNotPersisted"
   },
   "CMD-27": {
     "impl": "session.goal.set/get/clear (BG-25); TUI (TUI-5): /goal [condition|clear]",
