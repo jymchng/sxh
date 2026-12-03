@@ -141,6 +141,9 @@ func (m *AgentsModule) factsOf(ctx context.Context, s *session.Session, d *hubDa
 	}
 	if f.ActiveTurn {
 		f.LiveActivity = m.liveActivity(s.ID)
+		if b := d.latest[s.ID]; turn.Status(b.Status) == turn.Running && f.PendingApprovals+f.PendingInteractions == 0 {
+			f.StalledSince = m.stalledSince(s.ID, f.LastEventAt, time.Now())
+		}
 	}
 	return f
 }

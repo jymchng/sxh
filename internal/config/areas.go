@@ -49,6 +49,11 @@ type Agents struct {
 	// MessageTTLSeconds is how long an undelivered message waits before
 	// it expires (0 = default 7 days; negative = never).
 	MessageTTLSeconds int `json:"message_ttl_seconds"`
+	// StallAfterSeconds is how long a running turn may go without
+	// progress (no durable event and no live stream, tool output or child
+	// progress) before session.overview marks it stalled and
+	// session.stalled is recorded (0 = default 120; negative = off).
+	StallAfterSeconds int `json:"stall_after_seconds,omitempty"`
 }
 
 // Workspace configures workspace trust and file listing.

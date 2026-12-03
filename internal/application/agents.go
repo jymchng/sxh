@@ -97,6 +97,11 @@ type AgentsModule struct {
 	toolAllow map[string]toolFilter
 	// activity is the live activity of running sessions (bus tap).
 	activity map[string]liveActivity
+	// progressAt: last live progress of a session that is not an
+	// activity change (other ephemeral events, child progress); stalled:
+	// the stalls recorded by stallLoop (agents_stall.go).
+	progressAt map[string]time.Time
+	stalled    map[string]stallMark
 	// turnTokens sums the usage of running turns (subagent.progress).
 	turnTokens map[string]int64
 	// wakeLocks serialise the wake decision per recipient session.
@@ -155,6 +160,8 @@ func (m *AgentsModule) Init(s *Services) error {
 	m.foreground = map[string]bool{}
 	m.hops = map[string]int{}
 	m.loopNoticed = map[string]bool{}
+	m.progressAt = map[string]time.Time{}
+	m.stalled = map[string]stallMark{}
 
 	s.RegisterToolProvider(m.toolProvider)
 	s.RegisterTurnStartHook(m.onTurnStart)
@@ -196,6 +203,8 @@ func (m *AgentsModule) Init(s *Services) error {
 	go m.runTap(tap)
 	m.wg.Add(1)
 	go m.expiryLoop()
+	m.wg.Add(1)
+	go m.stallLoop()
 	return nil
 }
 
@@ -1265,6 +1274,7 @@ func (m *AgentsModule) runTap(sub *subscription.Subscription) {
 			return
 		}
 		if env.Type == event.SubagentProgress {
+			m.touchProgress(env.SessionID) // a child's progress is the waiting parent's
 			continue
 		}
 		var p map[string]any
@@ -1294,6 +1304,7 @@ func (m *AgentsModule) runTap(sub *subscription.Subscription) {
 			tool = str("tool")
 			text, phase = "running "+tool, "tool_output"
 		default:
+			m.touchProgress(env.SessionID)
 			continue
 		}
 		m.recordActivity(env.SessionID, str("turn_id"), text, tool, phase)

@@ -85,6 +85,20 @@ func (a Agents) DedupeWindow() time.Duration {
 
 // MessageTTL returns how long an undelivered message waits before it
 // expires (0 = never).
+// DefaultAgentsStallAfter is the default of agents.stall_after_seconds.
+const DefaultAgentsStallAfter = 120 * time.Second
+
+// StallAfter is the effective stall threshold (0 = stall detection off).
+func (a Agents) StallAfter() time.Duration {
+	switch {
+	case a.StallAfterSeconds < 0:
+		return 0
+	case a.StallAfterSeconds == 0:
+		return DefaultAgentsStallAfter
+	}
+	return time.Duration(a.StallAfterSeconds) * time.Second
+}
+
 func (a Agents) MessageTTL() time.Duration {
 	switch {
 	case a.MessageTTLSeconds < 0:

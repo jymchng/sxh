@@ -100,9 +100,13 @@ type OverviewEntry struct {
 	TurnStatus      string `json:"turn_status,omitempty"`
 	Activity        string `json:"activity,omitempty"`
 	// Error, ErrorCode and Retryable describe a failed session (HUB-07).
-	Error               string      `json:"error,omitempty"`
-	ErrorCode           string      `json:"error_code,omitempty"`
-	Retryable           bool        `json:"retryable,omitempty"`
+	Error     string `json:"error,omitempty"`
+	ErrorCode string `json:"error_code,omitempty"`
+	Retryable bool   `json:"retryable,omitempty"`
+	// Stalled: the running turn made no progress for the daemon's stall
+	// threshold; StalledSince is its last progress (HUB-03).
+	Stalled             bool        `json:"stalled,omitempty"`
+	StalledSince        *time.Time  `json:"stalled_since,omitempty"`
 	PendingApprovals    int         `json:"pending_approvals"`
 	PendingInteractions int         `json:"pending_interactions"`
 	NeedsInput          bool        `json:"needs_input"`

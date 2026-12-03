@@ -368,6 +368,7 @@ workspace; archived sessions are left out unless `include_archived`.
   "turn_id": "trn_…", "turn_status": "WAITING_FOR_APPROVAL",
   "activity": "waiting for approval: execute_shell",
   "error": "…", "error_code": "rate_limit", "retryable": true,
+  "stalled": false, "stalled_since": "…",
   "pending_approvals": 1, "pending_interactions": 0,
   "needs_input": true,
   "queued_turns": 0, "queued_messages": 0,
@@ -400,6 +401,20 @@ workspace; archived sessions are left out unless `include_archived`.
 - `usage` / `subtree_usage` follow the same absent-when-unknown rule as the
   tree.
 - `last_activity_at` is the time of the session's newest durable event.
+- `stalled` (feature `session_stall`, HUB-03) is true while the session's
+  turn is `RUNNING` (not waiting for an approval or an answer) and has made
+  no progress for `agents.stall_after_seconds` (default 120; negative turns
+  detection off). Progress is any durable event of the session or live
+  activity: stream deltas, thinking, tool output, agent progress, or a
+  child's `subagent.progress`. `stalled_since` is the time of the last
+  progress. A silent long-running tool (a build with no output) counts as
+  stalled too; the `activity` line says what is running. The daemon also
+  records the transitions as durable events, which ride the global feed:
+  `session.stalled {session_id, turn_id, since, stalled_ms, activity}` once
+  per stall, and `session.unstalled {session_id, turn_id, stalled_ms}` when
+  the same turn progresses again (a turn that ends while stalled records
+  only its end event). Neither event counts as activity
+  (`last_activity_at`).
 - `error`, `error_code` and `retryable` are set only when `status` is
   `failed`: the failed turn's message and classification (turns.md §5;
   absent for turns that failed before codes were recorded).
@@ -419,7 +434,7 @@ queue (default 1024, max 65536).
 
 ```
 session.created  session.updated  session.archived  session.paused  session.resumed
-session.completed  session.failed
+session.completed  session.failed  session.stalled  session.unstalled
 turn.started  turn.status_changed  turn.queued  turn.completed  turn.failed  turn.cancelled  turn.interrupted
 permission.requested  permission.approved  permission.denied  permission.expired  permission.cancelled
 interaction.*  subagent.*  message.received  message.delivered

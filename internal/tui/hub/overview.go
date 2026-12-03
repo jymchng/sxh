@@ -70,6 +70,9 @@ type Entry struct {
 	// AttachedClients counts the clients attached to the session now
 	// (the ` ● n` badge, HUB-05).
 	AttachedClients int `json:"attached_clients,omitempty"`
+	// Stalled: the daemon saw no progress of the running turn for its
+	// stall threshold (session.overview stalled, HUB-03).
+	Stalled bool `json:"stalled,omitempty"`
 	// WaitSince is when the session started waiting (needs-you age); the
 	// app fills it from the oldest pending approval when known.
 	WaitSince time.Time `json:"-"`
@@ -117,6 +120,8 @@ func groupOf(e *Entry, seen bool) Group {
 	switch {
 	case e.NeedsInput || e.Status == StatusNeedsInput || e.ChildrenNeedingInput > 0:
 		return GroupNeedsYou
+	case e.Stalled && e.Status == StatusRunning:
+		return GroupNeedsYou
 	case e.Status == StatusRunning || e.Status == StatusQueued || e.Status == StatusStarting:
 		return GroupRunning
 	case e.Status == StatusFailed && !seen, e.Status == StatusInterrupted && !seen:
@@ -128,7 +133,7 @@ func groupOf(e *Entry, seen bool) Group {
 }
 
 // reasonChip is the `Needs you` chip (HUB-03): approval ×N, question,
-// failed, interrupted.
+// stalled, failed, interrupted.
 func reasonChip(e *Entry) string {
 	switch {
 	case e.PendingApprovals > 0:
@@ -137,6 +142,8 @@ func reasonChip(e *Entry) string {
 		return "question"
 	case e.ChildrenNeedingInput > 0:
 		return "approval ×" + itoa(e.ChildrenNeedingInput) + " from a subagent"
+	case e.Stalled && e.Status == StatusRunning:
+		return "stalled"
 	case e.Status == StatusFailed:
 		return "failed"
 	case e.Status == StatusInterrupted:

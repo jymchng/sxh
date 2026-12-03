@@ -59,6 +59,7 @@ func TestGroupOf(t *testing.T) {
 		{Entry{Status: StatusInterrupted}, false, GroupNeedsYou},
 		{Entry{Status: StatusInterrupted}, true, GroupIdle},
 		{Entry{Status: StatusIdle}, false, GroupIdle},
+		{Entry{Status: StatusRunning, Stalled: true}, false, GroupNeedsYou},
 	} {
 		if got := groupOf(&c.e, c.seen); got != c.want {
 			t.Errorf("%+v seen=%v: %v, want %v", c.e.Status, c.seen, got, c.want)
@@ -71,6 +72,9 @@ func TestReasonChipsAndAge(t *testing.T) {
 		t.Error(got)
 	}
 	if got := reasonChip(&Entry{PendingInteractions: 1}); got != "question" {
+		t.Error(got)
+	}
+	if got := reasonChip(&Entry{Status: StatusRunning, Stalled: true}); got != "stalled" {
 		t.Error(got)
 	}
 	for d, want := range map[time.Duration]string{-time.Second: "0s", 41 * time.Second: "41s", 5 * time.Minute: "5m", 3 * time.Hour: "3h", 50 * time.Hour: "2d"} {
