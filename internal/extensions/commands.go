@@ -59,6 +59,9 @@ type Command struct {
 	Scope        Scope
 	Path         string
 	Body         string
+	// DisableModelInvocation keeps a plugin command out of the model's
+	// skill list (frontmatter disable-model-invocation).
+	DisableModelInvocation bool
 }
 
 // Problem reports a file that could not be loaded or was shadowed.
@@ -210,6 +213,8 @@ func DiscoverCommands(roots []Root) ([]Command, []Problem) {
 				Scope:        root.Scope,
 				Path:         p,
 				Body:         body,
+
+				DisableModelInvocation: fm.Bool("disable-model-invocation", false),
 			}
 			if c.Description == "" {
 				c.Description = firstLine(body)

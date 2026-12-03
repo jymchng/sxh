@@ -97,10 +97,16 @@ Substitutions in the body:
 - when the body has no placeholder and arguments were given, they are
   appended as a final `ARGUMENTS: …` line.
 
-**Not supported:** `` !`command` `` shell expansion. The text stays in the
-prompt literally and `commands.render` reports `shell_expansion: true` so a
-client can warn. (Running a command while rendering a template would need an
-approval flow.)
+**Shell expansion:** `` !`command` `` (at the start of a line or after a
+space) and fenced blocks that open with `` ```! `` are replaced by the
+command's output when you run the command or skill. Each command runs as a
+shell tool call of your session, under its permission rules: if the rules do
+not already allow it you get the usual approval prompt, and if you deny it
+(or the command fails) the command or skill is not sent. Nothing runs
+without passing those rules, and text you type as an argument is never
+treated as an expansion. Clients that do not ask for it
+(`commands.render` without `run_shell`) get the text as written and
+`shell_expansion: true`.
 
 ## Skills
 
@@ -131,6 +137,9 @@ Locations: `.sxh/skills/*/SKILL.md`, `.claude/skills/*/SKILL.md` (project),
 | `when_to_use` | Extra trigger text appended to the description. |
 | `argument-hint` | Shown in the command menu. |
 | `allowed-tools`, `model` | As for commands; returned by `commands.render`. |
+| `effort` | Reasoning effort (`low`, `medium`, `high`, `xhigh`, `max`) while the skill is in use: the rest of the turn that loaded it, or the turn `/name` starts. |
+| `context: fork` | Run the skill in a subagent; only its result comes back to the conversation. `agent` picks the subagent type (default `general-purpose`). |
+| `paths` | Glob list (`src/**/*.ts`, `*.md`). The model is offered the skill only after it read or changed a matching file in this session; `/name` always works. |
 | `disable-model-invocation: true` | Hide the skill from the model; only `/name` runs it. |
 | `user-invocable: false` | Do not list the skill as a slash command. |
 
@@ -384,7 +393,9 @@ clone a plugin into the plugins directory yourself. Installing code from a
 registry needs a trust design (signing, pinning, review of updates) that sxh
 does not have yet.
 
-Which components the daemon uses today: commands, skills, hooks and MCP
-servers. Agents, output styles and themes are discovered, validated and
-listed (so a client or another subsystem can use them) but the daemon does
-not act on them itself.
+Which components are used today: commands (also offered to the model
+through the skill tool, unless `disable-model-invocation: true`), skills,
+hooks, MCP servers, agents (`<plugin>:<name>` for the task tool; a plugin
+agent cannot set its permission mode) and output styles
+(`<plugin>:<name>`). Themes are listed but not loaded; LSP servers and
+monitors are not supported.

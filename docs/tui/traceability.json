@@ -892,10 +892,10 @@
     "tests": "internal/tui/app: TestQueueRowE2EmptyEnter, TestQueueSelectHintWithEnterSends"
   },
   "EXT-01": {
-    "impl": "internal/hooks; internal/extensions/module/hooks.go",
-    "notes": "Daemon events: PreToolUse, PostToolUse, UserPromptSubmit, Stop, SessionStart (startup/resume), Notification (permission request), PreCompact (exported RunPreCompact; the compaction area must call it). JSON stdin, exit 2 blocks, JSON decision/additionalContext, durable hook.executed. Missing: session end, subagent start/stop, post-compaction, instructions loaded, config change; activity-line progress is TUI.",
+    "impl": "internal/hooks; internal/extensions/module/hooks.go; internal/history/compact.go (PreCompact/PostCompact calls); internal/application/extensions.go (CompactionHooks, ConfigChange observer) | internal/tui: app/cmd_hooks.go (hook.progress in the activity line)",
+    "notes": "Events: PreToolUse, PostToolUse, UserPromptSubmit, Stop, SubagentStart, SubagentStop, SessionStart, SessionEnd, Notification (permission prompt), PreCompact (called by compaction, can block it), PostCompact, InstructionsLoaded, ConfigChange, with CC's stdin fields and matcher subjects. JSON stdin, exit 2 blocks, JSON decision/additionalContext, durable hook.executed; block wording '<Event>:<subject> hook error: [<command>]: <stderr>'; ephemeral hook.progress drives '<status>… n/m' in the activity line; user, project (after trust) and plugin scopes. Remaining gaps: (1) Stop and SubagentStop hooks cannot make the model continue (exit 2 is recorded only): it needs a new agent-loop hook in internal/runtime/agent/loop.go, a shared core file; (2) there is no separate PermissionRequest event that can answer the prompt (Notification with notification_type permission_prompt runs instead); (3) SessionEnd runs when a session is archived and always reports reason 'other'; (4) ConfigChange cannot veto a change and has no 'skills' source.",
     "status": "partial",
-    "tests": "internal/extensions/module/TestHookBlocksToolCall, TestPromptAndSessionHooks, TestNotificationHook; internal/hooks tests"
+    "tests": "internal/tui/app TestHookProgressInActivityLine | internal/extensions/module/TestHookBlocksToolCall, TestPromptAndSessionHooks, TestNotificationHook, TestLifecycleHooks, TestPreCompactHookBlocksCompaction, TestHookProgressAndBlockWording; internal/hooks tests"
   },
   "EXT-02": {
     "impl": "",
@@ -910,10 +910,10 @@
     "tests": "TestGoldenHooksList, TestGoldenHooksDetail, TestHooksListAndDetailAreReadOnly, TestHooksEmptyGateAndError, TestHooksReloadOnExtensionsReloaded, dialogs/hooks TestDecodeOrderAndLabels | internal/extensions/module/TestHookBlocksToolCall"
   },
   "EXT-04": {
-    "impl": "internal/extensions/skills.go; internal/tools/builtin/skill.go; internal/extensions/module",
-    "notes": "Supported frontmatter: name, description, when_to_use, argument-hint, disable-model-invocation, user-invocable, allowed-tools, model. Skill tool + durable skill.loaded, index in system prompt (16 KiB cap), /name render, rescan within 3 s and extensions.reload. Not supported: effort, context: fork, paths; !`cmd` is left literal (needs an approval flow).",
-    "status": "partial",
-    "tests": "internal/extensions/module/TestSkillTool; internal/extensions tests"
+    "impl": "internal/extensions/skills.go; internal/extensions/commands.go (Render, SplitShell); internal/tools/builtin/skill.go; internal/extensions/module/skills.go; internal/application/extensions.go (RunSessionTool, RunSubagent) | internal/tui: app/customcmds.go",
+    "notes": "/name runs the skill: shell expansions run on the daemon (the approval dialog appears when a command needs one), a skill's effort rides on the turn, a fork skill starts in a subagent | daemon: Frontmatter name, description, when_to_use, argument-hint, disable-model-invocation, user-invocable, allowed-tools, model, effort, context: fork (+ agent), paths. Skill tool + durable skill.loaded, index in the system prompt (16 KiB cap, omitted count), .sxh/skills and .claude/skills, user and plugin scopes, rescan within 3 s and extensions.reload. paths: offered to the model only after read_file/write_file/edit_file touched a matching file in the session (in memory, per daemon run). context: fork: the skill tool runs a foreground subagent and returns its result; /name uses skills.run (background subagent, result delivered as its notice). !`cmd` and ```! blocks run as execute_shell calls of the session through the permission gate, sandbox and audit events (commands.render run_shell, skills.run, skill tool); a denied or failed command fails the skill; argument text never adds an expansion. Deviation: allowed-tools does not pre-approve a skill's commands (every command follows the session's rules).",
+    "status": "done",
+    "tests": "internal/tui/app TestSkillCommandsShellEffortFork, TestCustomCommands | internal/extensions/module/TestSkillTool, TestSkillPaths, TestSkillEffort, TestSkillShellUnderPermissions, TestSkillFork; internal/extensions/TestSplitShell, TestRenderShell, TestSkillFrontmatterExtras, TestDiscoverSkillsAndIndex"
   },
   "EXT-05": {
     "impl": "internal/extensions/module/ops.go (skills.list, extensions.reload) | internal/tui (TUI-4): app/cmd_skills.go, dialogs/skills",
@@ -935,13 +935,13 @@
   },
   "EXT-08": {
     "impl": "internal/mcp; internal/extensions/module/mcp.go",
-    "notes": "stdio and streamable HTTP; scopes user, project (approval) and plugin; tools mcp__<server>__<tool> with the network effect; resources via mcp.resources/read_resource; approval summary '<server> — <Title> (MCP) args'. Not supported: legacy SSE, OAuth, a separate 'local' scope. Transcript rendering is TUI.",
+    "notes": "stdio and streamable HTTP; scopes user, project (approval) and plugin; tools mcp__<server>__<tool> with the network effect; resources via mcp.resources/read_resource; approval summary '<server> — <Title> (MCP) args'. Remaining gaps (not started in this pass): (1) the legacy SSE transport (GET event stream + POST endpoint) is not implemented in internal/mcp; (2) no 'local' scope (a per-user, per-project server list outside the repository); (3) no OAuth (authorization code + PKCE, dynamic client registration, token storage and refresh). Transcript rendering is TUI.",
     "status": "partial",
     "tests": "internal/extensions/module/TestMCPToolThroughAgentLoop, TestMCPPromptsAndResources, TestMCPProjectServerApproval; internal/mcp tests"
   },
   "EXT-09": {
     "impl": "internal/extensions/module/ops.go (mcp.list, mcp.restart, mcp.set_enabled) | internal/tui (TUI-4): app/cmd_mcp.go, dialogs/mcp",
-    "notes": "'MCP servers · N servers' grouped by scope with source, tools count and status, detail with tools/prompts/resources/errors, reconnect, enable/disable, approve | daemon: Daemon: servers with scope, source, status, tools, prompts, resources, errors; reconnect; per-workspace enable/disable. No OAuth sign-in.",
+    "notes": "'MCP servers · N servers' grouped by scope with source, tools count and status, detail with tools/prompts/resources/errors, reconnect, enable/disable, approve | daemon: Daemon: servers with scope, source, status, tools, prompts, resources, errors; reconnect; per-workspace enable/disable. Remaining gap: no OAuth sign-in action, because the MCP client has no OAuth (EXT-08).",
     "status": "partial",
     "tests": "TestGoldenMCPList, TestGoldenMCPDetail, TestGoldenMCPApproval, TestMCPListGroupsServersByScope, TestMCPDetailShowsToolsAndRestarts, TestMCPEnableDisableFromDetail, TestMCPApprovalChoices, TestMCPActionErrorIsShown, TestMCPEmptyListExplained, TestMCPFollowsStatusEvents | internal/extensions/module/TestMCPToolThroughAgentLoop, TestMCPProjectServerApproval"
   },
@@ -958,22 +958,22 @@
     "tests": "TestSkillsCommandsTabListsOneName, TestCustomCommands | internal/extensions/module/TestMCPPromptsAndResources"
   },
   "EXT-12": {
-    "impl": "internal/outputstyles; output_style.list; session.configure output_style; context builder | internal/tui (TUI-4): app/cmd_output_style.go, dialogs/outputstyle",
-    "notes": "picker with descriptions and the current style marked | daemon: Built-ins default, explanatory, learning; custom styles from .sxh/output-styles and the user dir (name, description); per-session daemon setting injected into the system prompt. Gaps: CC's Proactive/Concise built-ins, the keep-coding-instructions key and plugin styles (<plugin>:<name>).",
-    "status": "partial",
-    "tests": "TestGoldenOutputStylePicker, TestGoldenOutputStyleMissing, TestOutputStylePickerSelects, TestOutputStyleMissingCurrentIsReported, TestDaemonOutputStyle | internal/outputstyles: TestBuiltins, TestCustomStyles, TestKey; internal/server: TestOutputStyleListConfigureAndPromptInjection"
+    "impl": "internal/outputstyles; internal/application/workspace.go (output_style.list, session.configure output_style, identity rewrite); internal/extensions/module/module.go (plugin styles) | internal/tui (TUI-4): app/cmd_output_style.go, dialogs/outputstyle",
+    "notes": "picker with descriptions, the current style marked and a 'Plugin styles' group | daemon: Built-ins default, Proactive, Concise, Explanatory, Learning (CC names and order); custom styles from .sxh/output-styles and the user dir (name, description, keep-coding-instructions); styles of enabled plugins as <plugin>:<name>; per-session daemon setting injected into the system prompt. A style without keep-coding-instructions replaces the coding-agent identity line with CC's output-style intro.",
+    "status": "done",
+    "tests": "TestGoldenOutputStylePicker, TestGoldenOutputStyleMissing, TestOutputStylePickerSelects, TestOutputStyleMissingCurrentIsReported, TestDaemonOutputStyle | internal/outputstyles: TestBuiltins, TestCustomStyles, TestKeepCodingInstructions, TestPluginStyles, TestKey; internal/server: TestOutputStyleListConfigureAndPromptInjection; internal/extensions/module: TestPluginOutputStyles"
   },
   "EXT-13": {
-    "impl": "internal/plugins; internal/extensions/module/module.go",
-    "notes": "Plugin dirs with plugin.json; commands, skills, hooks and MCP servers are used; agents, output styles and themes are discovered, validated and listed but not acted on; LSP servers and monitors are not supported. Enable/disable per scope (user, project). Plugin commands use the command path, not the skill path.",
+    "impl": "internal/plugins; internal/extensions/module/module.go; internal/extensions/module/skills.go (plugin agents, plugin commands as skills); internal/application/extensions.go (RegisterAgentProvider, RegisterOutputStyleProvider)",
+    "notes": "Plugin dirs with plugin.json; namespaced <plugin>:<name>; enable/disable per scope (user, project). Used: commands (through the skill path: listed for the model and loaded by the skill tool, and /plugin:name), skills, hooks, MCP servers, agents (task tool, @agent, agent.definitions.list; permissionMode ignored) and output styles. Remaining gaps: (1) themes are discovered, validated and listed but the terminal client does not load them (the theme picker and theme resolution in internal/tui/app/cmd_theme.go and internal/tui/theme read only the user's theme directory); (2) LSP servers: the daemon has no LSP client, so there is nothing to start; (3) monitors: sxh monitors are started by the model's monitor tool, a manifest cannot declare one. plugin.validate warns that those manifest keys are ignored.",
     "status": "partial",
-    "tests": "internal/extensions/module/TestPlugins, TestProjectPlugin; internal/plugins tests"
+    "tests": "internal/extensions/module/TestPlugins, TestProjectPlugin, TestPluginAgentsAndCommandSkills, TestPluginOutputStyles; internal/plugins tests"
   },
   "EXT-14": {
-    "impl": "internal/plugins/validate.go; internal/extensions/module/ops.go | internal/tui (TUI-4): dialogs/plugins trust prompt",
-    "notes": "enabling lists every component, executable and host first and sends the reviewed digest; default is Cancel | daemon: Daemon: plugin.validate/plugin.list list every component, executable and host (undeclared flagged); enabling needs an admin connection and is bound to the reviewed content digest; plugins never change permission rules. No managed allow-list.",
-    "status": "partial",
-    "tests": "TestGoldenPluginTrustPrompt, TestPluginEnableGoesThroughTrustPromptWithDigest, TestPluginEnableRefusedIsShownAndListReread, TestPluginTrustPromptScrollsOnSmallScreens, dialogs/plugins TestTrustPromptDefaultsToCancelAndSendsReviewedDigest | internal/extensions/module/TestPlugins, TestPluginRoles"
+    "impl": "internal/plugins/validate.go; internal/plugins/policy.go; internal/extensions/module/ops.go | internal/tui (TUI-4): dialogs/plugins trust prompt and policy note, app/cmd_plugin.go",
+    "notes": "enabling lists every component, executable and host first and sends the reviewed digest; default is Cancel; a plugin the managed policy refuses is shown as blocked with the reason and cannot be enabled | daemon: plugin.validate/plugin.list list every component, executable and host (undeclared flagged); enabling needs an admin connection and is bound to the reviewed content digest; plugins never change permission rules (a plugin agent's permissionMode is ignored). Managed allow-list: managed-plugins.json next to the managed settings file, keys strictKnownPlugins (name or name@digest) and blockedPlugins; a refused plugin is not loaded and plugin.enable fails with plugin_blocked_by_policy (-32030) naming the policy file; an unreadable policy blocks everything.",
+    "status": "done",
+    "tests": "TestGoldenPluginTrustPrompt, TestPluginEnableGoesThroughTrustPromptWithDigest, TestPluginEnableRefusedIsShownAndListReread, TestPluginTrustPromptScrollsOnSmallScreens, TestPluginPolicyIsShownInTheDialog, TestPluginEnableBlockedByPolicyNamesThePolicy, dialogs/plugins TestTrustPromptDefaultsToCancelAndSendsReviewedDigest | internal/extensions/module/TestPlugins, TestPluginRoles, TestPluginManagedAllowList; internal/plugins/TestPolicy"
   },
   "EXT-15": {
     "impl": "",
@@ -983,13 +983,13 @@
   },
   "EXT-16": {
     "impl": "internal/extensions/module/ops.go (plugin.list/enable/disable) | internal/tui (TUI-4): app/cmd_plugin.go, dialogs/plugins",
-    "notes": "installed plugins by scope, every component in the detail, enable/disable/validate. Gap: Discover/Marketplaces/Update/Uninstall (sxh has no install) | daemon: Daemon: plugin.list lists every component kind with status (enabled/disabled/changed), problems listed; disable. No update/uninstall (no install).",
+    "notes": "installed plugins by scope, every component in the detail, enable/disable/validate; a managed policy and blocked plugins are shown. Remaining gap: no Discover and Marketplaces tabs and no Update / Uninstall actions, because sxh has no plugin installation (EXT-15: needs a supply-chain trust design) | daemon: Daemon: plugin.list lists every component kind with status (enabled/disabled/changed/blocked), problems listed; disable. No update/uninstall (no install).",
     "status": "partial",
     "tests": "TestGoldenPluginList, TestGoldenPluginDetail, TestPluginListByScopeAndDetailListsEveryComponent, TestPluginDisable, TestPluginValidateListsComponentsAndProblems, TestPluginEmptyListExplained | internal/extensions/module/TestPlugins"
   },
   "EXT-17": {
     "impl": "internal/extensions/module/ops.go (extensions.reload) | internal/tui (TUI-4): app/cmd_plugin.go /reload-plugins",
-    "notes": "'Reloaded: …' from the counts extensions.reload returns | daemon: extensions.reload applies changes without restart and returns counts (plugins, skills, agents, hooks, MCP servers, output styles, themes). No LSP servers or monitors.",
+    "notes": "'Reloaded: …' from the counts extensions.reload returns | daemon: extensions.reload applies changes without restart and returns counts (plugins, skills, agents, hooks, MCP servers, output styles, themes); plugin agents, commands and output styles change with it. Remaining gap: no 'plugin LSP servers' count and no monitors started on reload, because the daemon has no LSP client and no declarative plugin monitors (see EXT-13).",
     "status": "partial",
     "tests": "TestReloadPluginsReportsReturnedCounts, TestPluginDialogReloadsOnEvent | internal/extensions/module/TestPlugins, TestSkillTool"
   },

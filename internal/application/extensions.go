@@ -4,8 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"sort"
 	"sync"
 
+	"github.com/sxh-io/sxh/internal/agents"
 	"github.com/sxh-io/sxh/internal/domain/session"
 	"github.com/sxh-io/sxh/internal/outputstyles"
 	"github.com/sxh-io/sxh/internal/runtime/agent"
@@ -31,6 +33,7 @@ type extensions struct {
 	shellEnv      []ShellEnvProvider    // shell.go
 	runners       map[string]TurnRunner // turn kind -> runner (turnkinds.go)
 	styleProvs    []OutputStyleProvider
+	agentProvs    []AgentProvider
 	configObs     []ConfigChangeObserver
 }
 
@@ -122,6 +125,44 @@ func (s *Services) pluginOutputStyles(ctx context.Context, sess *session.Session
 		out = append(out, p(ctx, sess)...)
 	}
 	return out
+}
+
+// AgentProvider lists the agent definitions that plugins enabled for a
+// workspace provide ("<plugin>:<name>", source "plugin"; EXT-13).
+type AgentProvider func(ctx context.Context, workspaceRoot string) []agents.Definition
+
+// RegisterAgentProvider adds a source of plugin agent definitions. They
+// rank below project and user definitions and above nothing: a name a
+// file or built-in definition already has is shadowed.
+func (s *Services) RegisterAgentProvider(p AgentProvider) {
+	if p == nil {
+		return
+	}
+	s.ext.mu.Lock()
+	defer s.ext.mu.Unlock()
+	s.ext.agentProvs = append(s.ext.agentProvs, p)
+}
+
+// withPluginAgents adds the plugin definitions to a discovered set.
+func (s *Services) withPluginAgents(ctx context.Context, workspaceRoot string, set agents.Set) agents.Set {
+	s.ext.mu.RLock()
+	provs := append([]AgentProvider(nil), s.ext.agentProvs...)
+	s.ext.mu.RUnlock()
+	added := false
+	for _, p := range provs {
+		for _, d := range p(ctx, workspaceRoot) {
+			if _, dup := set.Get(d.Name); dup {
+				set.Shadowed = append(set.Shadowed, d)
+				continue
+			}
+			set.Definitions = append(set.Definitions, d)
+			added = true
+		}
+	}
+	if added {
+		sort.SliceStable(set.Definitions, func(i, j int) bool { return set.Definitions[i].Name < set.Definitions[j].Name })
+	}
+	return set
 }
 
 // SetShellRunner installs the runner execute_shell uses for every

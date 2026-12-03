@@ -167,6 +167,7 @@ func (m *Module) Init(s *application.Services) error {
 	s.RegisterTurnStartHook(m.onTurnStart)
 	s.RegisterToolProvider(m.toolProvider)
 	s.RegisterOutputStyleProvider(m.pluginOutputStyles)
+	s.RegisterAgentProvider(m.pluginAgents)
 	s.OnEvent("permission.requested", m.onPermissionRequested)
 	s.OnEvent(event.SessionArchived, m.onSessionArchived)
 	s.OnEvent(event.InstructionsLoaded, m.onInstructionsLoaded)

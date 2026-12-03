@@ -4,10 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 
+	"github.com/sxh-io/sxh/internal/agents"
 	"github.com/sxh-io/sxh/internal/extensions"
 	"github.com/sxh-io/sxh/internal/instructions"
 	"github.com/sxh-io/sxh/internal/protocol/dto"
@@ -49,6 +51,79 @@ func (m *Module) offeredSkills(_ context.Context, sessionID string, snap *snapsh
 		}
 	}
 	m.mu.Unlock()
+	return append(out, pluginCommandSkills(snap)...)
+}
+
+// pluginCommandSkills lists the commands of enabled plugins as skills:
+// plugin commands run through the skill path (EXT-13), so the model can
+// load "<plugin>:<command>" with the skill tool like a plugin skill. A
+// command with disable-model-invocation, or with the name of a skill,
+// is left out.
+func pluginCommandSkills(snap *snapshot) []extensions.Skill {
+	var out []extensions.Skill
+	for _, c := range snap.commands {
+		if pluginOf(c.Source) == "" || c.DisableModelInvocation {
+			continue
+		}
+		if _, dup := snap.skill(c.Name); dup {
+			continue
+		}
+		out = append(out, extensions.Skill{
+			Name: c.Name, Description: c.Description, ArgumentHint: c.ArgumentHint,
+			AllowedTools: c.AllowedTools, Model: c.Model, Scope: c.Scope, Source: c.Source,
+			Path: c.Path, Dir: filepath.Dir(c.Path), Body: c.Body, UserInvocable: true,
+		})
+	}
+	return out
+}
+
+// loadable returns the skill, or plugin command, the model may load.
+func (m *Module) loadable(sessionID string, snap *snapshot, name string) (sk extensions.Skill, command, ok bool) {
+	if sk, ok := snap.skill(name); ok {
+		return sk, false, !sk.DisableModelInvocation && m.skillOffered(sessionID, sk)
+	}
+	for _, c := range pluginCommandSkills(snap) {
+		if c.Name == name {
+			return c, true, true
+		}
+	}
+	return extensions.Skill{}, false, false
+}
+
+// pluginAgents lists the agent definitions of the plugins enabled for a
+// workspace as "<plugin>:<name>" (EXT-13). A plugin agent cannot choose
+// its permission mode: plugins never widen permissions (EXT-14).
+func (m *Module) pluginAgents(ctx context.Context, workspaceRoot string) []agents.Definition {
+	if workspaceRoot == "" {
+		return nil
+	}
+	snap := m.viewFor(ctx, "", workspaceRoot, nil, false)
+	if snap.off {
+		return nil
+	}
+	var out []agents.Definition
+	for _, e := range snap.plugins {
+		if e.status != "enabled" {
+			continue
+		}
+		for _, c := range e.p.Agents {
+			data, err := os.ReadFile(c.Path)
+			if err != nil {
+				continue
+			}
+			def, err := agents.ParseDefinition(data)
+			if err != nil {
+				continue // reported by plugin.validate and the plugin's problems
+			}
+			def.Name = e.p.Name + ":" + def.Name
+			def.Source, def.Path = "plugin", c.Path
+			if def.PermissionMode != "" {
+				def.Warnings = append(def.Warnings, "permissionMode ignored: a plugin agent keeps the session's permission mode")
+				def.PermissionMode = ""
+			}
+			out = append(out, def)
+		}
+	}
 	return out
 }
 
@@ -183,8 +258,8 @@ func (l *skillLoader) Load(ctx context.Context, name, arguments string) (builtin
 	if l.snap == nil {
 		return builtin.LoadedSkill{}, false
 	}
-	sk, ok := l.snap.skill(name)
-	if !ok || sk.DisableModelInvocation || !l.m.skillOffered(l.sessionID, sk) {
+	sk, isCommand, ok := l.m.loadable(l.sessionID, l.snap, name)
+	if !ok {
 		return builtin.LoadedSkill{}, false
 	}
 	out := builtin.LoadedSkill{Name: sk.Name, Dir: sk.Dir, Path: sk.Path}
@@ -193,7 +268,14 @@ func (l *skillLoader) Load(ctx context.Context, name, arguments string) (builtin
 	if inCall && l.sessionID != "" {
 		run = l.m.shellRunner(ctx, l.sessionID, cc.TurnID, cc.CallID, "skill:"+sk.Name, nil)
 	}
-	prompt, err := extensions.SkillPromptWith(sk, arguments, run)
+	var prompt string
+	var err error
+	if isCommand {
+		// A command has no skill directory: its prompt is the template.
+		prompt, err = extensions.Render(sk.Body, arguments, run)
+	} else {
+		prompt, err = extensions.SkillPromptWith(sk, arguments, run)
+	}
 	if err != nil {
 		if ctx.Err() != nil {
 			err = ctx.Err()
