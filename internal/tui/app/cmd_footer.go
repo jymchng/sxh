@@ -67,6 +67,12 @@ func init() {
 		}
 		return ""
 	})
+	RegisterStatusValue(hub.ValAgents, func(m *Model) string {
+		if childView(m) == nil {
+			return ""
+		}
+		return strconv.Itoa(m.panelSession().Agents().Running())
+	})
 	RegisterStatusValue(hub.ValForAgents, func(m *Model) string {
 		if st := foot(m); st.others > 0 && m.now.Before(st.showUntil) {
 			return "1"
@@ -91,12 +97,8 @@ func init() {
 		if f := m.focus(); f != nil && f.Pill == hub.PillAgents {
 			sel = f.Row
 		}
-		viewing, main := "", "main"
-		if cv := childView(m); cv != nil {
-			viewing, main = cv.childID, cv.parentTitle
-			return nil // the child view shows its own header
-		}
-		return hub.PanelView(m.env(), m.s, w, maxRows, viewing, main, sel)
+		// A child view keeps the panel of its root (AGENT-08).
+		return hub.PanelView(m.env(), m.panelSession(), w, maxRows, m.viewing(), "main", sel)
 	})
 	RegisterLiveSection(LiveSection{Name: "agents-waiting", Priority: 40, Render: func(m *Model, w int, o LiveOpts) []string {
 		r := hub.WaitingRow(m.env(), m.s)
@@ -110,7 +112,7 @@ func init() {
 	}})
 	RegisterDeadlineHook(func(m *Model) time.Time {
 		// Tick once per second while agents run (elapsed in the panel).
-		if m.s.Agents().Running() > 0 {
+		if m.panelSession().Agents().Running() > 0 {
 			return m.now.Truncate(time.Second).Add(time.Second)
 		}
 		if st := foot(m); m.now.Before(st.showUntil) {
@@ -121,6 +123,54 @@ func init() {
 }
 
 func (m *Model) focus() *hub.Focus { return foot(m).focus }
+
+// panelSession is the session whose agents the panel lists: the root
+// while one of its children is viewed (its parked mirror, kept fresh by
+// the tree poll), else the viewed session.
+func (m *Model) panelSession() *state.Session {
+	if cv := childView(m); cv != nil {
+		if p := hubUI(m).parked[cv.parentID]; p != nil {
+			return p.s
+		}
+	}
+	return m.s
+}
+
+// viewing is the child shown in the conversation view ("" = main).
+func (m *Model) viewing() string {
+	if cv := childView(m); cv != nil {
+		return cv.childID
+	}
+	return ""
+}
+
+// panelRows are the panel's agent rows (row i+1 of the focus; 0 = main).
+func (m *Model) panelRows() []*state.Subagent { return hub.PanelRows(m.panelSession(), m.viewing()) }
+
+// pills are the footer pills shown.
+func (m *Model) pills() []string { return hub.Pills(m.s, len(m.panelRows())) }
+
+// panelRowOf is the focus row of a child ("" = main).
+func (m *Model) panelRowOf(childID string) int {
+	if childID == "" {
+		return 0
+	}
+	for i, a := range m.panelRows() {
+		if a.ChildID == childID {
+			return i + 1
+		}
+	}
+	return 0
+}
+
+// refocusPanel puts the focus back in the agent panel on a row after the
+// view changed (Enter keeps the focus there, AGENT-07).
+func (m *Model) refocusPanel(childID string) {
+	if m.dlg.Get(footerFocusID) == nil {
+		m.dlg.Push(&footerFocus{m: m})
+	}
+	foot(m).focus = &hub.Focus{Pill: hub.PillAgents, Row: m.panelRowOf(childID)}
+}
 
 // footerIntercept sees composer keys first.
 func (m *Model) footerIntercept(msg tea.KeyPressMsg) (composer.Result, bool) {
@@ -156,13 +206,18 @@ func (m *Model) leftPressed() composer.Result {
 
 // focusFooter focuses the first pill; false when there is none.
 func (m *Model) focusFooter() bool {
-	pills := hub.Pills(m.s)
+	pills := m.pills()
 	if len(pills) == 0 {
 		return false
 	}
 	f := &hub.Focus{Pill: pills[0], Row: -1}
-	if f.Pill == hub.PillAgents && len(hub.PanelRows(m.s)) > 0 {
+	if f.Pill == hub.PillAgents {
+		// The first row that is not the one shown: the first agent on
+		// main, `main` in a child view (cc live captures 13, 19).
 		f.Row = 0
+		if m.viewing() == "" && len(m.panelRows()) > 0 {
+			f.Row = 1
+		}
 	}
 	foot(m).focus = f
 	m.dlg.Push(&footerFocus{m: m})
@@ -190,7 +245,7 @@ func (d *footerFocus) Height(env dialogs.Env, w int) int       { return 0 }
 func (d *footerFocus) Sync(env dialogs.Env, ch state.Change) tea.Cmd {
 	m := d.m
 	f := m.focus()
-	pills := hub.Pills(m.s)
+	pills := m.pills()
 	if f == nil || len(pills) == 0 {
 		m.unfocusFooter()
 		return nil
@@ -203,7 +258,7 @@ func (d *footerFocus) Sync(env dialogs.Env, ch state.Change) tea.Cmd {
 		f.Pill, f.Row = pills[0], -1
 	}
 	if f.Pill == hub.PillAgents {
-		f.Row = min(f.Row, len(hub.PanelRows(m.s))-1)
+		f.Row = max(min(f.Row, len(m.panelRows())), 0)
 	}
 	return nil
 }
@@ -224,14 +279,14 @@ func (d *footerFocus) HandleKey(env dialogs.Env, msg tea.KeyPressMsg) (bool, tea
 		m.unfocusFooter()
 		return false, nil
 	}
-	pills := hub.Pills(m.s)
+	pills := m.pills()
 	idx := 0
 	for i, p := range pills {
 		if p == f.Pill {
 			idx = i
 		}
 	}
-	rows := hub.PanelRows(m.s)
+	rows := m.panelRows()
 	switch msg.Keystroke() {
 	case "left", "right":
 		if len(pills) > 1 {
@@ -251,27 +306,36 @@ func (d *footerFocus) HandleKey(env dialogs.Env, msg tea.KeyPressMsg) (bool, tea
 		m.unfocusFooter()
 		return true, nil
 	case "down":
-		if f.Pill == hub.PillAgents && f.Row < len(rows)-1 {
+		if f.Pill == hub.PillAgents && f.Row < len(rows) {
 			f.Row++
 		}
 		return true, nil
 	case "enter", "space":
+		// Enter opens the row in the conversation view; the focus stays
+		// in the panel on the opened row (AGENT-07).
 		switch {
 		case f.Pill == hub.PillTasks:
 			m.unfocusFooter()
 			return true, m.Push(dialogs.NewTasks())
-		case f.Row < 0 && len(rows) > 0:
-			f.Row = 0
-			return true, nil
-		case f.Row >= 0 && f.Row < len(rows):
-			id := rows[f.Row].ChildID
-			m.unfocusFooter()
-			return true, m.viewChild(id)
+		case f.Row == 0:
+			if m.viewing() == "" {
+				return true, nil // main is shown
+			}
+			return true, m.returnToParentFocused()
+		case f.Row > 0 && f.Row <= len(rows):
+			id := rows[f.Row-1].ChildID
+			if id == m.viewing() {
+				return true, nil
+			}
+			return true, m.viewChildFocused(id)
 		}
 		return true, nil
 	case "x":
-		if f.Pill == hub.PillAgents && f.Row >= 0 && f.Row < len(rows) {
-			a := rows[f.Row]
+		if f.Pill == hub.PillAgents && f.Row > 0 && f.Row <= len(rows) {
+			a := rows[f.Row-1]
+			if !a.Live() {
+				return true, nil
+			}
 			return true, m.stopTask(dialogs.TaskStopIntent{Kind: dialogs.TaskAgent, ID: a.ChildID, Label: a.Label()})
 		}
 		if f.Pill == hub.PillTasks {

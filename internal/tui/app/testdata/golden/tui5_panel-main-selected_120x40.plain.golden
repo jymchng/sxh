@@ -1,0 +1,40 @@
+▄▀▀▀ ▀▄ ▄▀ █     sxh v0.1.0 · sxhd v0.1.0
+ ▀▀▄   █   █▀▀▄  ~/src/calc
+▀▀▀  ▄▀ ▀▄ ▀  ▀
+
+
+❯ count the lines in long.txt and report the first and last line
+
+● 400 lines. First: line number 1. Last: line number 400.
+
+✻ Foraged
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+› Viewing Explore · Inspect long file boundaries · subagent of calc-mod · esc to return
+
+───────────────────────────────────────────────────────────────────────────────────────── Inspect long file boundaries ─
+❯ Message @Explore…
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ← 2 agents · ? for shortcuts
+  ↑/↓ to select · enter to view
+❯ ◯ main
+  ● Explore  Reading long.txt                                                                                         9s
+  ◯ Explore  Searching calc.py for def                                                                9s · ↓ 1.8k tokens

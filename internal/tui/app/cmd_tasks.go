@@ -94,7 +94,7 @@ func init() {
 	})
 
 	RegisterActionHandler(keymap.AgentsStopAll, func(m *Model, key string) tea.Cmd {
-		if m.s.ActiveTurn() == nil && m.s.Agents().Running() == 0 {
+		if m.s.ActiveTurn() == nil && m.panelSession().Agents().Running() == 0 {
 			m.toasts.Show("Nothing to stop", m.now, 2*time.Second)
 			return nil
 		}
@@ -228,6 +228,9 @@ func seedBackground(m *Model) tea.Cmd {
 
 // refreshTree reads session.tree for the viewed session.
 func refreshTree(m *Model) tea.Cmd {
+	if childView(m) != nil {
+		return m.pollRootTree() // the panel lists the root's children
+	}
 	link, ctx, sid := m.o.Link, m.ctx, m.s.ID()
 	return async(func() func(*Model) tea.Cmd {
 		var r struct {
@@ -268,8 +271,11 @@ func (m *Model) stopTask(r dialogs.TaskStopIntent) tea.Cmd {
 	m.s.Background().NoteUserStop(r.ID)
 	link, ctx := m.o.Link, m.ctx
 	label := r.Label
+	own, scope := m.agentScope(r.Kind == dialogs.TaskAgent)
 	return async(func() func(*Model) tea.Cmd {
-		err := callInto(link, ctx, method, params, nil)
+		err := asAttached(ctx, link, own, scope, daemonlink.RoleController, func() error {
+			return callInto(link, ctx, method, params, nil)
+		})
 		return func(m *Model) tea.Cmd {
 			if err != nil {
 				m.toasts.Show("stop failed: "+rpcErrText(err), m.now, 5*time.Second)
@@ -338,7 +344,7 @@ func (m *Model) stopAllAgents() tea.Cmd {
 		return nil
 	}
 	var ids []string
-	for _, c := range m.s.Agents().All() {
+	for _, c := range m.panelSession().Agents().All() {
 		if c.Live() {
 			ids = append(ids, c.ChildID)
 		}
@@ -351,11 +357,14 @@ func (m *Model) stopAllAgents() tea.Cmd {
 		m.s.Background().NoteUserStop(id)
 	}
 	link, ctx := m.o.Link, m.ctx
+	own, scope := m.agentScope(true)
 	return async(func() func(*Model) tea.Cmd {
 		failed := 0
 		var last error
 		for _, id := range ids {
-			if err := callInto(link, ctx, "agent.cancel", map[string]any{"session_id": id}, nil); err != nil {
+			if err := asAttached(ctx, link, own, scope, daemonlink.RoleController, func() error {
+				return callInto(link, ctx, "agent.cancel", map[string]any{"session_id": id}, nil)
+			}); err != nil {
 				failed++
 				last = err
 			}
@@ -369,6 +378,17 @@ func (m *Model) stopAllAgents() tea.Cmd {
 			return refreshTree(m)
 		}
 	})
+}
+
+// agentScope is where agent.cancel is authorised: our own attachment,
+// except in a child's view, where the siblings are stopped as controller
+// on their root (agents.md §3: controller on the child or an ancestor).
+func (m *Model) agentScope(agent bool) (own, scope string) {
+	own = m.s.ID()
+	if cv := childView(m); agent && cv != nil {
+		return own, cv.parentID
+	}
+	return own, own
 }
 
 func itoaApp(n int) string {

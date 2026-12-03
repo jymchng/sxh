@@ -382,16 +382,16 @@ func TestRowsHeldNoticesExpand(t *testing.T) {
 
 func TestPillsAndPanel(t *testing.T) {
 	f := newFx(t)
-	if p := Pills(f.s); len(p) != 0 {
+	if p := Pills(f.s, len(PanelRows(f.s, ""))); len(p) != 0 {
 		t.Fatalf("pills with nothing running: %v", p)
 	}
 	f.ev("process.started", map[string]any{"process_id": "p1", "command": "make"}, nil, nil)
 	f.ev("monitor.started", map[string]any{"monitor_id": "m1", "process_id": "p2", "description": "watch"}, nil, nil)
 	f.ev("subagent.started", map[string]any{"child_session_id": "c1", "description": "Look around", "subagent_type": "Explore", "background": true}, nil, nil)
-	if p := Pills(f.s); len(p) == 0 {
+	if p := Pills(f.s, len(PanelRows(f.s, ""))); len(p) != 2 {
 		t.Fatal("no pills with work running")
 	}
-	rows := PanelRows(f.s)
+	rows := PanelRows(f.s, "")
 	if len(rows) != 1 || rows[0].ChildID != "c1" {
 		t.Fatalf("panel rows %+v", rows)
 	}

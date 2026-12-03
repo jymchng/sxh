@@ -189,6 +189,28 @@
           ]
         }
       ]
+    },
+    {
+      "name": "panel-agents",
+      "match": "^e2e panel agents",
+      "steps": [
+        {
+          "text": ["Starting two agents."],
+          "tool_calls": [
+            {"id": "call_panel_a", "name": "task", "args": {"description": "panel-alpha task", "prompt": "e2e panel-child alpha", "run_in_background": true}},
+            {"id": "call_panel_b", "name": "task", "args": {"description": "panel-beta task", "prompt": "e2e panel-child beta", "run_in_background": true}}
+          ]
+        },
+        {"text": ["Panel-agents-started."]}
+      ]
+    },
+    {
+      "name": "panel-child",
+      "match": "^e2e panel-child",
+      "steps": [
+        {"text": ["Panel child working. ", "panel-child-done"], "hold": "panel", "hold_at": 1}
+      ],
+      "then": "repeat_last"
     }
   ],
   "on_exhausted": "echo"
