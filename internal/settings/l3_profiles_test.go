@@ -684,3 +684,80 @@ func TestL3EnvValuesAreHiddenBelowApprover(t *testing.T) {
 		}
 	}
 }
+
+// The launch environment (session.create {env}, session.env.set) follows
+// the same rule: names for every reader of the session, values for
+// approvers through shell.status only.
+func TestL3LaunchEnvValuesAreHiddenBelowApprover(t *testing.T) {
+	e := start(t, func(c *config.Config) { c.Tools.ShellEnvAllow = []string{"MY_TOKEN", "OTHER_TOKEN"} })
+	ctx := context.Background()
+	owner := e.d.Client(t)
+	created, err := owner.SessionCreateWithEnv(ctx, "s", e.ws, "", map[string]string{"MY_TOKEN": "s3cret-launch"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sid := created["id"].(string)
+	leaks := func(v any) bool {
+		raw, _ := json.Marshal(v)
+		return strings.Contains(string(raw), "s3cret-")
+	}
+	if cfg := created["config"].(map[string]any)["shell.env"]; leaks(created) || cfg != `{"MY_TOKEN":"<redacted>"}` {
+		t.Fatalf("session.create result: %v", created["config"])
+	}
+	obs, ctl, stranger := e.d.Client(t), e.d.Client(t), e.d.Client(t)
+	for c, role := range map[*client.Client]string{owner: "approver", obs: "observer", ctl: "controller"} {
+		if _, err := c.SessionAttach(ctx, sid, role); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := owner.SessionEnvSet(ctx, sid, map[string]string{"MY_TOKEN": "s3cret-launch", "OTHER_TOKEN": "s3cret-two"}); err != nil {
+		t.Fatal(err)
+	}
+	for name, c := range map[string]*client.Client{"observer": obs, "controller": ctl, "approver": owner, "unattached": stranger} {
+		got, err := c.SessionGet(ctx, sid)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if leaks(got) || got.Config["shell.env"] != `{"MY_TOKEN":"<redacted>","OTHER_TOKEN":"<redacted>"}` {
+			t.Errorf("session.get for %s: %q", name, got.Config["shell.env"])
+		}
+		list, err := c.SessionList(ctx, client.SessionListOptions{})
+		if err != nil || leaks(list) {
+			t.Errorf("session.list for %s: %v %v", name, err, list)
+		}
+		st, err := c.ShellStatus(ctx, sid)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if name == "approver" {
+			if st.Env["MY_TOKEN"] != "s3cret-launch" || st.Env["OTHER_TOKEN"] != "s3cret-two" {
+				t.Errorf("shell.status for the approver: %v", st.Env)
+			}
+		} else if leaks(st) || st.Env["MY_TOKEN"] != "<redacted>" || st.Env["OTHER_TOKEN"] != "<redacted>" {
+			t.Errorf("shell.status for %s: %v", name, st.Env)
+		}
+	}
+	page, err := obs.EventsReplay(ctx, sid, 0, 500)
+	if err != nil {
+		t.Fatal(err)
+	}
+	named := false
+	for _, ev := range page.Events {
+		if leaks(ev) {
+			t.Errorf("event %s carries a value: %s", ev.Type, ev.Payload)
+		}
+		if ev.Type == "shell.env_changed" && strings.Contains(string(ev.Payload), "OTHER_TOKEN") {
+			named = true
+		}
+	}
+	if !named {
+		t.Fatal("shell.env_changed does not name the variables")
+	}
+	// The real values still reach commands.
+	put(t, e.user, `{"permissions": {"allow": ["Bash(printenv:*)"]}}`)
+	e.d.Fake().SetSteps(shell("c1", "printenv MY_TOKEN"), say("done"))
+	e.run(t, owner, sid, "go", "COMPLETED")
+	if r := toolResult(t, e.d.Fake(), "c1"); r.IsError || !strings.Contains(r.Content, "s3cret-launch") {
+		t.Fatalf("the launch environment no longer reaches the shell: %+v", r)
+	}
+}

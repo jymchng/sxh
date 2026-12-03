@@ -65,6 +65,23 @@ func RedactEnv(text string) (string, bool) {
 	return strings.TrimSuffix(out.String(), "\n"), true
 }
 
+// RedactEnvObject is RedactEnv for text that is itself an env object
+// ({"NAME": "value"}), such as a session's launch environment.
+func RedactEnvObject(text string) (string, bool) {
+	if strings.TrimSpace(text) == "" {
+		return text, false
+	}
+	wrapped, hidden := RedactEnv(`{"` + KeyEnv + `":` + text + `}`)
+	if !hidden {
+		return text, false
+	}
+	inner, ok := strings.CutPrefix(wrapped, `{"`+KeyEnv+`":`)
+	if !ok || !strings.HasSuffix(inner, "}") {
+		return `"` + RedactedValue + `"`, true
+	}
+	return strings.TrimSuffix(inner, "}"), true
+}
+
 // ProfilesDirName is the directory of profile files in a scope.
 const ProfilesDirName = "profiles"
 
