@@ -113,3 +113,80 @@ func TestSpinnerStillWhileWaitingOnAPerson(t *testing.T) {
 		t.Fatalf("the elapsed time must still count: %q", after)
 	}
 }
+
+// REND-17: the retry phrase counts the delay down and drops it once the
+// next attempt is due.
+func TestSpinnerRetryDelayCountsDown(t *testing.T) {
+	f := newFixture(t, daemonlink.RoleController)
+	f.turnStarted("turn-1", "go")
+	f.emit(f.eph("provider.retrying", map[string]any{"turn_id": "turn-1", "attempt": 2, "max_attempts": 4, "delay_ms": 5000, "kind": "rate_limit"}))
+	if row := f.spin(100); !strings.Contains(row, "rate limited · retrying in 5s (attempt 2/4)") {
+		t.Fatalf("delay: %q", row)
+	}
+	f.advance(3 * time.Second)
+	if row := f.spin(100); !strings.Contains(row, "retrying in 2s (attempt 2/4)") {
+		t.Fatalf("countdown: %q", row)
+	}
+	f.advance(3 * time.Second)
+	if row := f.spin(100); !strings.Contains(row, "rate limited · retrying (attempt 2/4)") {
+		t.Fatalf("due: %q", row)
+	}
+}
+
+// REND-14: with spinnerVerbs "plain" the row carries a literal label for
+// what the turn is doing instead of a whimsical verb.
+func TestSpinnerPlainLabels(t *testing.T) {
+	f := newFixture(t, daemonlink.RoleController)
+	f.m.o.PlainVerbs = true
+	f.turnStarted("turn-1", "go")
+	label := func() string {
+		row := f.spin(100)
+		return strings.SplitN(strings.SplitN(row, " ", 2)[1], "…", 2)[0]
+	}
+	if l := label(); l != "Waiting for model" {
+		t.Fatalf("before output: %q", l)
+	}
+	f.emit(f.eph("message.delta", map[string]any{"turn_id": "turn-1", "kind": "thinking", "delta": "hmm"}))
+	if l := label(); l != "Reasoning" {
+		t.Fatalf("reasoning: %q", l)
+	}
+	f.emit(f.eph("message.delta", map[string]any{"turn_id": "turn-1", "delta": "I'll look."}))
+	if l := label(); l != "Responding" {
+		t.Fatalf("responding: %q", l)
+	}
+	call := f.ev("message.created", map[string]any{"item_id": "it-2", "turn_id": "turn-1", "type": state.ItemToolCall})
+	call.Item = item("it-2", "turn-1", state.ItemToolCall, 2, map[string]any{"call_id": "call-1", "name": "execute_shell", "arguments": map[string]any{"command": "ls"}})
+	f.emit(call, f.ev("tool.execution.started", map[string]any{"tool": "execute_shell", "turn_id": "turn-1", "call_id": "call-1"}))
+	if l := label(); l != "Running Bash" {
+		t.Fatalf("tool: %q", l)
+	}
+	if row := f.spin(100); strings.Contains(row, "running Bash") {
+		t.Fatalf("the phase repeats the label: %q", row)
+	}
+	f.emit(f.ev("tool.execution.completed", map[string]any{"tool": "execute_shell", "turn_id": "turn-1", "call_id": "call-1"}))
+	if l := label(); l != "Waiting for model" {
+		t.Fatalf("after the tool: %q", l)
+	}
+	f.emit(f.eph("session.compacting", map[string]any{"turn_id": "turn-1", "automatic": true, "phase": "started"}))
+	if l := label(); l != "Compacting conversation" {
+		t.Fatalf("compacting: %q", l)
+	}
+}
+
+// REND-14: the token count starts again after a compaction in the turn.
+func TestSpinnerTokensResetAfterCompaction(t *testing.T) {
+	f := newFixture(t, daemonlink.RoleController)
+	f.turnStarted("turn-1", "go")
+	f.emit(f.ev("usage.recorded", map[string]any{"turn_id": "turn-1", "input_tokens": 900, "output_tokens": 500}))
+	if row := f.spin(100); !strings.Contains(row, "↓ 500 tokens") {
+		t.Fatalf("before: %q", row)
+	}
+	f.emit(f.ev("session.compacted", map[string]any{"turn_id": "turn-1"}))
+	if row := f.spin(100); strings.Contains(row, "tokens") {
+		t.Fatalf("after compaction: %q", row)
+	}
+	f.emit(f.ev("usage.recorded", map[string]any{"turn_id": "turn-1", "input_tokens": 300, "output_tokens": 70}))
+	if row := f.spin(100); !strings.Contains(row, "↓ 70 tokens") {
+		t.Fatalf("new output: %q", row)
+	}
+}

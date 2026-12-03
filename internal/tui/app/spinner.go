@@ -4,6 +4,8 @@ import (
 	"strconv"
 	"time"
 
+	tea "charm.land/bubbletea/v2"
+
 	"github.com/sxh-io/sxh/internal/tui/anim"
 	"github.com/sxh-io/sxh/internal/tui/state"
 	"github.com/sxh-io/sxh/internal/tui/statusline"
@@ -30,6 +32,10 @@ func (m *Model) spinner() statusline.SpinnerRow {
 		if st := m.s.Stream(t.ID); st != nil && st.EstTokens > 0 {
 			r.Tokens, r.TokensKnown = r.Tokens+st.EstTokens, true
 		}
+		// A compaction during the turn starts the count again.
+		if base, ok := tokenBase(m).byTurn[t.ID]; ok {
+			r.Tokens = max(r.Tokens-base, 0)
+		}
 	} else if m.pending != nil {
 		start, r.Now = m.pending.at, m.now
 		turnID = m.pending.turnID
@@ -50,7 +56,7 @@ func (m *Model) spinner() statusline.SpinnerRow {
 	case m.s.Conn().State == state.ConnReconnecting:
 		r.Phase = "reconnecting"
 	case st != nil && st.Retry != nil:
-		r.Phase = retryPhrase(st.Retry)
+		r.Phase = retryPhrase(st.Retry, now)
 	default:
 		r.Anim.Stallable = t.Status == state.TurnRunning
 		if st != nil && st.Phase == "tool_call" && st.Tool != "" {
@@ -64,6 +70,9 @@ func (m *Model) spinner() statusline.SpinnerRow {
 		if !st.LastActivity.IsZero() {
 			r.Anim.LastActivity = m.toServer(st.LastActivity)
 		}
+	}
+	if m.o.PlainVerbs {
+		r.Verb, r.Phase = plainLabel(m, t, st, r.Phase)
 	}
 	// A durable item of the turn (a tool call, a result) is activity too.
 	items := m.s.Items()
@@ -80,6 +89,44 @@ func (m *Model) spinner() statusline.SpinnerRow {
 		r.Anim.LastActivity = start
 	}
 	return r
+}
+
+// tokenBaseState is the activity row's token count at the last
+// compaction of each running turn (REND-14: the count resets there).
+type tokenBaseState struct{ byTurn map[string]int64 }
+
+func tokenBase(m *Model) *tokenBaseState {
+	tb := feature[tokenBaseState](m, "partr.tokenbase")
+	if tb.byTurn == nil {
+		tb.byTurn = map[string]int64{}
+	}
+	return tb
+}
+
+func init() {
+	RegisterEventHook(func(m *Model, ev state.Event) tea.Cmd {
+		switch ev.Type {
+		case "session.compacted":
+			if t := m.s.ActiveTurn(); t != nil {
+				var out int64
+				if t.Usage.Known {
+					out = t.Usage.Output
+				}
+				if st := m.s.Stream(t.ID); st != nil {
+					out += st.EstTokens
+				}
+				tokenBase(m).byTurn[t.ID] = out
+			}
+		case "turn.completed", "turn.failed", "turn.cancelled", "turn.interrupted":
+			var p struct {
+				TurnID string `json:"turn_id"`
+			}
+			if ev.Decode(&p) == nil {
+				delete(tokenBase(m).byTurn, p.TurnID)
+			}
+		}
+		return nil
+	})
 }
 
 // stillMotion is the motion of a turn that waits on a person: nothing
@@ -101,17 +148,73 @@ var retryKinds = map[string]string{
 }
 
 // retryPhrase is the activity row's phrase while the daemon waits to try
-// a model call again: "rate limited · retrying (attempt 2/3)".
-func retryPhrase(r *state.Retry) string {
+// a model call again: "rate limited · retrying in 4s (attempt 2/3)"; the
+// delay counts down from the event and is dropped once it has passed.
+func retryPhrase(r *state.Retry, now time.Time) string {
 	what := retryKinds[r.Kind]
 	if what == "" {
 		what = "provider error"
 	}
 	out := what + " · retrying"
+	if r.Delay > 0 && !r.At.IsZero() {
+		if left := r.At.Add(r.Delay).Sub(now); left >= time.Second {
+			out += " in " + anim.FormatElapsed(left.Truncate(time.Second))
+		}
+	}
 	if r.Attempt > 0 && r.Max > 0 {
 		out += " (attempt " + strconv.Itoa(r.Attempt) + "/" + strconv.Itoa(r.Max) + ")"
 	}
 	return out
+}
+
+// plainLabel is the activity row's literal label when tui.json
+// spinnerVerbs is "plain" (REND-14): "Waiting for model" until output
+// arrives, "Reasoning" while reasoning streams, "Running <tool>",
+// "Responding", "Compacting conversation" and "Reconnecting" in place of
+// the whimsical verb. Waiting on a person and retries keep their phrase.
+func plainLabel(m *Model, t *state.Turn, st *state.Stream, phase string) (verb, outPhase string) {
+	switch {
+	case m.s.Conn().State == state.ConnReconnecting:
+		return "Reconnecting", ""
+	case t.Status == state.TurnWaitingForApproval || t.Status == state.TurnWaitingForInput || (st != nil && st.Retry != nil):
+		return anim.PlainVerb.Present, phase
+	}
+	if c := state.CompactingState(m.s); c != nil && c.Active {
+		return "Compacting conversation", ""
+	}
+	if st != nil && st.Phase == "tool_call" && st.Tool != "" {
+		return "Running " + transcript.ToolDisplayName(st.Tool), ""
+	}
+	if name := runningTool(m.s, t.ID); name != "" {
+		return "Running " + transcript.ToolDisplayName(name), ""
+	}
+	switch {
+	case st != nil && st.Thinking != "" && st.ThinkingEnd.IsZero():
+		return "Reasoning", ""
+	case st != nil && st.Text != "":
+		return "Responding", ""
+	}
+	return "Waiting for model", ""
+}
+
+// runningTool names a tool call of the turn that started and has not
+// ended ("" when none).
+func runningTool(s *state.Session, turnID string) string {
+	items := s.Items()
+	for i := len(items) - 1; i >= 0 && i >= len(items)-64; i-- {
+		it := items[i]
+		if it.TurnID != turnID {
+			break
+		}
+		if it.Type != state.ItemToolCall {
+			continue
+		}
+		callID, name, _ := it.ToolCall()
+		if ts := s.Tool(callID); ts != nil && !ts.StartedAt.IsZero() && ts.EndedAt.IsZero() {
+			return name
+		}
+	}
+	return ""
 }
 
 // toServer converts a local receive time to the daemon's clock.
