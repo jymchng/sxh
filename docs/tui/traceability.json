@@ -1499,26 +1499,26 @@
   },
   "MEM-08": {
     "impl": "internal/memory file store under <data_dir>/memory/{<repo-hash>,user}",
-    "notes": "Plan D12 (binding) chose daemon-managed files with Anthropic memory-tool semantics instead of a database store: scopes user and project only; no types, links, revisions or tombstones. memory.updated carries scope/path/op, never bodies. Reason (PART-X): plan D12 (binding) chose daemon-managed files; a database store with types, links, revisions and tombstones would reverse that decision: owner to decide.",
-    "status": "partial",
+    "notes": "owner decision 2026-12-03: D12 file store kept. Plan D12 (binding) chose daemon-managed files with Anthropic memory-tool semantics instead of a database store: scopes user and project only; no types, links, revisions or tombstones. memory.updated carries scope/path/op, never bodies. Reason (PART-X): plan D12 (binding) chose daemon-managed files; a database store with types, links, revisions and tombstones would reverse that decision: owner to decide.",
+    "status": "n.a.",
     "tests": "internal/memory: TestStoreLayoutAndScopes, TestStoreCRUD, TestConfinement, TestSymlinksAreNeverFollowed, TestFileCountLimitAndConcurrency"
   },
   "MEM-09": {
     "impl": "tool memory (internal/tools/builtin/memory.go, internal/memory/tool.go)",
-    "notes": "Commands view/create/str_replace/insert/delete/rename (plan D12), not list/search/save/link/verify. Allowed in every mode without a prompt (Effects=read), recorded like any tool call, absent with memory.disabled. Reason (PART-X): the command set follows plan D12 (Anthropic memory-tool semantics); list/search/save/link/verify belong to the MEM-08 store.",
-    "status": "partial",
+    "notes": "owner decision 2026-12-03: D12 file store kept. Commands view/create/str_replace/insert/delete/rename (plan D12), not list/search/save/link/verify. Allowed in every mode without a prompt (Effects=read), recorded like any tool call, absent with memory.disabled. Reason (PART-X): the command set follows plan D12 (Anthropic memory-tool semantics); list/search/save/link/verify belong to the MEM-08 store.",
+    "status": "n.a.",
     "tests": "internal/memory: TestToolCommands; internal/tools/builtin: TestMemoryTool; internal/server: TestMemoryToolConfinedAndRecorded, TestMemoryDisabled"
   },
   "MEM-10": {
     "impl": "memory context builder (Store.Section)",
-    "notes": "MEMORY.md of each scope injected after the instructions, capped at 200 lines / 25 KiB (or a file listing without an index). No per-entry line format, age buckets or automatic recall. Reason (PART-X): per-entry lines, age buckets and auto-recall need the MEM-08 entry store (plan D12 keeps MEMORY.md as the index).",
-    "status": "partial",
+    "notes": "owner decision 2026-12-03: D12 file store kept. MEMORY.md of each scope injected after the instructions, capped at 200 lines / 25 KiB (or a file listing without an index). No per-entry line format, age buckets or automatic recall. Reason (PART-X): per-entry lines, age buckets and auto-recall need the MEM-08 entry store (plan D12 keeps MEMORY.md as the index).",
+    "status": "n.a.",
     "tests": "internal/memory: TestSection; internal/server: TestMemoryMethodsEventsTraversalAndAuthorization"
   },
   "MEM-11": {
     "impl": "memory.list/get/put/delete, instructions.list | internal/tui (TUI-4): app/cmd_memory.go, dialogs/memory",
-    "notes": "Instructions tab (tree, scope, diagnostics, not-loaded reasons) and Memory files tab (content, delete with confirm); local files open in $EDITOR, files on the sxh-daemon host say so | daemon: Daemon side covers the instruction tree with diagnostics and memory files per scope (list, open, edit, delete). No search, revisions, claim results or auto-memory settings. Since PART-X the agent scope of a subagent with memory: is listed too. Remaining (needs MEM-08): search, revisions, claim results, auto-memory settings.",
-    "status": "partial",
+    "notes": "owner decision 2026-12-03: D12 file store kept. Instructions tab (tree, scope, diagnostics, not-loaded reasons) and Memory files tab (content, delete with confirm); local files open in $EDITOR, files on the sxh-daemon host say so | daemon: Daemon side covers the instruction tree with diagnostics and memory files per scope (list, open, edit, delete). No search, revisions, claim results or auto-memory settings. Since PART-X the agent scope of a subagent with memory: is listed too. Remaining (needs MEM-08): search, revisions, claim results, auto-memory settings.",
+    "status": "n.a.",
     "tests": "TestGoldenMemoryInstructions, TestGoldenMemoryInstructionDetail, TestGoldenMemoryMemories, TestMemoryInstructionsTab, TestMemoryMemoriesTabReadsContent, TestMemoryDeleteAsksFirst, TestMemoryEditOpensEditorAndRereads, TestMemoryFilesOnTheDaemonHost, TestMemoryDisabledHidesTheMemoriesTab, TestMemoryUpdatedEventRereadsTheLists, TestDaemonRememberThenMemory, TestDaemonMemoryDisabled | internal/server: TestMemoryMethodsEventsTraversalAndAuthorization, TestInstructionsChainImportsRulesAndInitPrompt"
   },
   "MEM-12": {
@@ -1535,7 +1535,7 @@
   },
   "MEM-14": {
     "impl": "memory.remember {text, scope?, type?, check?} -> {…, saved, near_duplicates} (internal/memory/remember.go: RememberTypedLine, NearDuplicates) | internal/tui (TUI-4, PART-X): app/cmd_remember.go /remember [--user] [user|feedback|project|reference] <text>",
-    "notes": "The note is one dated line in the scope's MEMORY.md (file store, plan D12), tagged `(type)` when a type is given. Near-duplicates (word-overlap ≥ 0.5, at most 3) are found before saving and shown first, above `Saved memory: <path> (<scope>)`; the note is saved directly (no confirmation step), as the row says. `check: true` reports them without saving.",
+    "notes": "The note is one dated line in the scope's MEMORY.md (file store, plan D12), tagged `(type)` when a type is given. Near-duplicates (word-overlap ≥ 0.5, at most 3) are found before saving and shown first, above `Saved memory: <path> (<scope>)`; the note is saved directly (no confirmation step), as the row says. `check: true` reports them without saving. owner approved 2026-12-03 (save at once, similar notes shown after).",
     "status": "done",
     "tests": "TestGoldenRemember, TestRememberSavesToTheProjectByDefault, TestRememberUserScope, TestRememberUsageErrorsAndGate, TestRememberTypeAndNearDuplicates, TestDaemonRememberThenMemory | internal/memory: TestRememberLine, TestRememberTypedLine, TestNearDuplicates; internal/server: TestMemoryMethodsEventsTraversalAndAuthorization"
   },
@@ -1565,7 +1565,7 @@
   },
   "MSG-01": {
     "impl": "session_messages (migrations 0011, 0015) + inbound_message item in the recipient's conversation; message.sent in the sender's log; docs/protocol/messaging.md §2",
-    "notes": "Stored before the sender is answered. Records sender session and label, relation (parent/child/tree/peer/client: `tree` covers siblings and other tree members, `client` is the row's client_relay), kind (text/task/notice/protocol; senders may use text and task), text, summary, in_reply_to, hops, state pending(=queued)/delivered/refused/expired (plus failed on archive and cancelled), delivery turn and round (delivered_round, item.round, message.delivered.round). Refusals against a known live recipient are stored as `refused` rows with message.refused. Item type name adapted: inbound_message (not agent_message). Clients that do not know the item type show the generic item line.",
+    "notes": "Stored before the sender is answered. Records sender session and label, relation (parent/child/tree/peer/client: `tree` covers siblings and other tree members, `client` is the row's client_relay), kind (text/task/notice/protocol; senders may use text and task), text, summary, in_reply_to, hops, state pending(=queued)/delivered/refused/expired (plus failed on archive and cancelled), delivery turn and round (delivered_round, item.round, message.delivered.round). Refusals against a known live recipient are stored as `refused` rows with message.refused. Item type name adapted: inbound_message (not agent_message). Clients that do not know the item type show the generic item line. owner approved 2026-12-03 (inbound_message item name; tree relation covers siblings).",
     "status": "done",
     "tests": "internal/agents/messaging_l3_test.go:TestMessageDeliveredAtToolRoundBoundary, internal/agents/messaging_l3_test.go:TestSendMessageIdempotency, internal/agents/messaging_l3_test.go:TestMessageRefusals, internal/agents/messaging2_l3_test.go:TestReplyKindSummaryAndClientRelay, internal/agents/messaging2_l3_test.go:TestBurstAndDuplicateGuards, internal/agents/messaging2_l3_test.go:TestCancelAndExpiry; internal/storage/sqlite: TestMessages*"
   },
