@@ -27,6 +27,10 @@ const (
 	// the 1-based hook that is running (state "running"); "done" closes
 	// the group.
 	EventHookProgress = "hook.progress"
+	// EventHookStopOverridden (durable): Stop hooks blocked the end of a
+	// turn more times in a row than the cap allows; the block was
+	// overridden. Payload: {turn_id, blocks, message}.
+	EventHookStopOverridden = "hook.stop_overridden"
 	// EventSkillLoaded (durable): the model loaded a skill. Payload:
 	// {name, path, turn_id, call_id}.
 	EventSkillLoaded = "skill.loaded"
@@ -228,8 +232,8 @@ func (m *Module) postToolUse(ctx context.Context, call *agent.ToolCallInfo, resu
 }
 
 // onTurnEnd runs Stop hooks, or SubagentStop hooks when the turn was a
-// subagent's. The turn is over, so nothing can be blocked; outcomes are
-// recorded.
+// subagent's. A blocking Stop hook continues the session (stophook.go);
+// SubagentStop outcomes are recorded only.
 func (m *Module) onTurnEnd(ctx context.Context, end agent.TurnEnd) {
 	m.clearTurnEffort(end.TurnID)
 	snap := m.sessionView(ctx, end.SessionID)
@@ -252,10 +256,12 @@ func (m *Module) onTurnEnd(ctx context.Context, end agent.TurnEnd) {
 	if len(hooks.Select(snap.hooks, hooks.Stop, "")) == 0 {
 		return
 	}
-	m.run(ctx, snap, hookRun{log: end.SessionID, turnID: end.TurnID, cannotBlock: "Stop hooks cannot block in sxh"},
+	active, prior := m.stopChain(ctx, end.TurnID)
+	res := m.run(ctx, snap, hookRun{log: end.SessionID, turnID: end.TurnID},
 		hooks.Stop, "", snap.workspace, hooks.Payload{
 			SessionID: end.SessionID, TurnID: end.TurnID, StopHookActive: &active, LastMessage: last,
 		})
+	m.afterStop(ctx, end.SessionID, end.TurnID, res, end.Err, prior)
 }
 
 // onTurnStart runs SessionStart hooks (first turn of the session, or
@@ -332,15 +338,23 @@ func (m *Module) onPermissionRequested(ctx context.Context, env events.Envelope)
 	}
 	snap := m.sessionView(ctx, env.SessionID)
 	const kind = "permission_prompt"
-	if snap == nil || snap.off || len(hooks.Select(snap.hooks, hooks.Notification, kind)) == 0 {
+	if snap == nil || snap.off {
 		return
 	}
 	var p struct {
-		Tool    string `json:"tool"`
-		Summary string `json:"summary"`
-		TurnID  string `json:"turn_id"`
+		ID      string          `json:"approval_id"`
+		Tool    string          `json:"tool"`
+		Summary string          `json:"summary"`
+		TurnID  string          `json:"turn_id"`
+		Input   json.RawMessage `json:"input"`
 	}
 	_ = json.Unmarshal(env.Payload, &p)
+	if m.answerPermission(ctx, snap, env.SessionID, p.ID, p.TurnID, p.Tool, p.Input) {
+		return // a hook answered: no prompt is shown, so no notification
+	}
+	if len(hooks.Select(snap.hooks, hooks.Notification, kind)) == 0 {
+		return
+	}
 	msg := "sxh needs your permission to use " + p.Tool
 	if p.Summary != "" {
 		msg += ": " + p.Summary
@@ -349,6 +363,42 @@ func (m *Module) onPermissionRequested(ctx context.Context, env events.Envelope)
 		hooks.Notification, kind, snap.workspace, hooks.Payload{
 			SessionID: env.SessionID, TurnID: p.TurnID, Message: msg, NotificationType: kind,
 		})
+}
+
+// answerPermission runs PermissionRequest hooks for a permission prompt
+// (matcher: the tool name). A hook that answers allow approves the
+// request, deny (or exit code 2) denies it with the hook's message, as
+// Claude Code's PermissionRequest hooks do; the decision is recorded as
+// made by "hook:PermissionRequest". It reports whether the request was
+// answered.
+func (m *Module) answerPermission(ctx context.Context, snap *snapshot, sessionID, approvalID, turnID, tool string, input json.RawMessage) bool {
+	if approvalID == "" || len(hooks.Select(snap.hooks, hooks.PermissionRequest, tool)) == 0 {
+		return false
+	}
+	if len(input) == 0 || !json.Valid(input) {
+		input = json.RawMessage(`{}`)
+	}
+	res := m.run(ctx, snap, hookRun{log: sessionID, turnID: turnID, tool: tool}, hooks.PermissionRequest, tool, snap.workspace,
+		hooks.Payload{SessionID: sessionID, TurnID: turnID, ToolName: tool, ToolInput: input})
+	approved, decided, note := false, false, ""
+	if res.Blocked {
+		decided, note = true, res.Reason
+	} else {
+		for _, o := range res.Outcomes {
+			if o.Decision == "allow" || o.Decision == "approve" {
+				approved, decided, note = true, true, o.Message
+				break
+			}
+		}
+	}
+	if !decided {
+		return false
+	}
+	if note == "" {
+		note = "approved by a PermissionRequest hook"
+	}
+	_, err := m.app.ApprovalDecide(context.WithoutCancel(ctx), approvalID, "hook:PermissionRequest", approved, note)
+	return err == nil
 }
 
 // RunPreCompact runs PreCompact hooks before a compaction of the

@@ -372,14 +372,52 @@ func (m *Module) snapshotFor(ctx context.Context, workspace string, force bool) 
 	snap := m.load(ctx, workspace)
 	m.mu.Lock()
 	closed := m.closed
+	prev := m.snapshots[workspace]
 	if !closed {
 		m.snapshots[workspace] = snap
 	}
 	m.mu.Unlock()
 	if !closed {
 		m.syncPool(workspace, snap)
+		if prev != nil {
+			if changed := changedSkills(prev.skills, snap.skills); len(changed) > 0 {
+				go m.skillsChanged(context.WithoutCancel(ctx), workspace, changed)
+			}
+		}
 	}
 	return snap
+}
+
+// changedSkills lists the SKILL.md files added, removed or edited
+// between two snapshots.
+func changedSkills(old, cur []extensions.Skill) []string {
+	before := make(map[string]string, len(old))
+	for _, s := range old {
+		before[s.Path] = s.Body + "\x00" + s.Description + "\x00" + s.Name
+	}
+	var out []string
+	for _, s := range cur {
+		if v, ok := before[s.Path]; !ok || v != s.Body+"\x00"+s.Description+"\x00"+s.Name {
+			out = append(out, s.Path)
+		}
+		delete(before, s.Path)
+	}
+	for p := range before {
+		out = append(out, p)
+	}
+	sort.Strings(out)
+	return out
+}
+
+// skillsChanged runs ConfigChange hooks with source "skills" (Claude
+// Code's source for skill files) in every session of the workspace, once
+// per changed SKILL.md.
+func (m *Module) skillsChanged(ctx context.Context, workspace string, files []string) {
+	for _, sid := range m.sessionsOf(workspace) {
+		for _, f := range files {
+			m.configChanged(ctx, sid, "skills", f)
+		}
+	}
 }
 
 // load builds the snapshot of a workspace from disk, the daemon

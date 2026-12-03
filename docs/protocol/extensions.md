@@ -27,6 +27,8 @@ Methods, events, tools and capability strings of the extensions area
 | `skill_fork` | `context: fork` skills and `skills.run` |
 | `skill_paths` | skill frontmatter `paths` (`SkillInfo.active`) |
 | `skill_effort` | skill frontmatter `effort` |
+| `stop_hook_continue` | a blocking `Stop` hook continues the session; `hook.stop_overridden` |
+| `permission_request_hook` | `PermissionRequest` hooks answer permission prompts (`resolved_by` `hook:PermissionRequest`) |
 | `mcp_oauth` | `mcp.authenticate`, `mcp.complete_auth`, `mcp.clear_auth`; status `needs_auth`; `auth`, `auth_url`, `auth_error` in `MCPServerInfo` |
 | `mcp_sse` | MCP servers with `type: "sse"` (legacy HTTP+SSE transport) |
 | `mcp_local` | local-scope MCP servers (`mcp-local.json`, scope `local`) |
@@ -302,7 +304,7 @@ Result: `{workspace, trusted, off, hooks: [HookInfo], events, problems}`.
 `plugin`. `events` lists every supported event: `PreToolUse`,
 `PostToolUse`, `UserPromptSubmit`, `Stop`, `SubagentStart`, `SubagentStop`,
 `SessionStart`, `SessionEnd`, `Notification`, `PreCompact`, `PostCompact`,
-`InstructionsLoaded`, `ConfigChange`. The list is read-only: hooks are
+`InstructionsLoaded`, `ConfigChange`, `PermissionRequest`. The list is read-only: hooks are
 edited in their file. A hook may set `statusMessage` (≤ 200 bytes), shown
 while it runs (default `running <Event> hooks`).
 
@@ -313,16 +315,17 @@ while it runs (default `running <Event> hooks`).
 | `PreToolUse` | agent-loop `BeforeToolCall`, before the permission check | the call is denied: the tool does not run, the model gets the reason as an error tool result (`data.blocked_by = "hook"`), and `hook.executed {blocked: true, tool, call_id}` records it durably |
 | `PostToolUse` | `AfterToolCall` | the reason and any additional context are appended to the result the model sees (`[hook] …`) |
 | `UserPromptSubmit` | turn-start hook, user turns only | the turn ends `CANCELLED` with error `blocked: <reason>`; nothing reaches the model |
-| `Stop` | `OnTurnEnd` of a session that is not a subagent | none (recorded): sxh cannot make the model continue |
+| `Stop` | `OnTurnEnd` of a session that is not a subagent; `stop_hook_active` is true when the ending turn was started by a blocking `Stop` hook | when the turn completed, the session continues: `Stop hook feedback:\n[<command>]: <message>` is queued as its next input (source `system`, turn metadata `stop_hook_blocks` = blocks in a row). After `CLAUDE_CODE_STOP_HOOK_BLOCK_CAP` (default 8; `SXH_STOP_HOOK_BLOCK_CAP` wins; ≤ 0 = no cap) blocks in a row the block is overridden and the durable `hook.stop_overridden {turn_id, blocks, message}` carries Claude Code's warning. A cancelled or failed turn is never continued |
 | `SubagentStart` | turn-start hook of the first turn of a subagent session; matcher subject and `agent_type` are the agent type, `agent_id` the child session, `session_id` the parent. No `SessionStart` runs for a subagent | none; stdout / additional context joins the subagent's first turn |
 | `SubagentStop` | `OnTurnEnd` of a subagent session (instead of `Stop`); `agent_id`, `agent_type`, `agent_transcript_path`, `last_assistant_message` | none (recorded) |
 | `SessionStart` | turn-start hook of the first turn of the session in this daemon run (`source`, also the matcher subject: `startup`, or `resume` when the session already has turns, i.e. after a daemon restart) | none; additional context joins the turn |
+| `PermissionRequest` | listener on `permission.requested`, before `Notification`; matcher subject and `tool_name` are the tool, `tool_input` its input | exit 2 or `decision.behavior: "deny"` denies the request (note: the hook message); `hookSpecificOutput.decision.behavior: "allow"` approves it. Either decision is made by `hook:PermissionRequest` (`resolved_by`), and no `Notification` hook runs. Otherwise the prompt waits for a client |
 | `Notification` | listener on `permission.requested` (`notification_type` `permission_prompt`) | none |
 | `SessionEnd` | listener on `session.archived`; `reason` (also the matcher subject) is always `other` | none |
 | `PreCompact` | compaction, before the summary is requested; matcher subject and `trigger` are `manual` or `auto`, `custom_instructions` is the `/compact` text or `null` | the compaction fails with `compaction blocked: <reason>` and the history is unchanged |
 | `PostCompact` | compaction, after the summary was committed; `trigger`, `compact_summary` | none |
 | `InstructionsLoaded` | listener on `instructions.loaded`, once per file and session (again after a compaction); `file_path`, `memory_type`, `load_reason` (`session_start`, `nested_traversal`, `path_glob_match`, `compact`; also the matcher subject), `globs`, `trigger_file_path`, `parent_file_path`; in a subagent `agent_id` and `agent_type` | none |
-| `ConfigChange` | settings changed for the session (file edit or `settings.update`); `source` (also the matcher subject) is `user_settings`, `project_settings`, `local_settings` or `policy_settings`, `file_path` the file. One run per changed file; a trust change does not run it | none: the change is already applied (Claude Code can veto it; sxh cannot) |
+| `ConfigChange` | settings changed for the session (file edit or `settings.update`); `source` (also the matcher subject) is `user_settings`, `project_settings`, `local_settings` or `policy_settings`, `file_path` the file; `skills` when a `SKILL.md` was added, edited or removed (seen when the workspace's extensions are reloaded), with the skill file. One run per changed file; a trust change does not run it | none: the change is already applied (Claude Code can veto it; sxh cannot) |
 
 A blocking hook's reason reads `<Event>:<subject> hook error:
 [<command>]: <message>` (Claude Code's wording). While hooks of an event
@@ -560,7 +563,8 @@ guide.
 
 | Event | Durability | Payload |
 |---|---|---|
-| `hook.executed` | durable | `{event, matcher, command, scope, source, exit_code, blocked, timed_out, duration_ms, message?, turn_id?, tool?, call_id?}` — one per hook run. `exit_code` is -1 when the command could not run or timed out. `blocked` is true only when the action really was blocked (`PreToolUse`, `PostToolUse`, `UserPromptSubmit`). `message` is the reason / stderr (≤ 8 KiB). `command` is clipped to 512 bytes. |
+| `hook.stop_overridden` | durable | `{turn_id, blocks, message}` — `Stop` hooks blocked the end of a turn more times in a row than `CLAUDE_CODE_STOP_HOOK_BLOCK_CAP` allows; the block was overridden. `message` is Claude Code's warning. |
+| `hook.executed` | durable | `{event, matcher, command, scope, source, exit_code, blocked, timed_out, duration_ms, message?, turn_id?, tool?, call_id?}` — one per hook run. `exit_code` is -1 when the command could not run or timed out. `blocked` is true only when the action really was blocked (`PreToolUse`, `PostToolUse`, `UserPromptSubmit`, `PreCompact`, `Stop`, `PermissionRequest`). `message` is the reason / stderr (≤ 8 KiB). `command` is clipped to 512 bytes. |
 | `skill.loaded` | durable | `{name, path, turn_id?, call_id?, context?, child_session_id?}` (`context: "fork"` with the subagent's session for a forked skill) |
 | `hook.progress` | ephemeral | `{event, state, index, total, status, turn_id?, tool?}`; `state` is `running` before hook `index` of `total` starts and `done` after the last one; `status` is the hook's `statusMessage` or `running <Event> hooks` |
 | `mcp.server_approval_required` | durable | `{server, workspace, transport, summary, source, fingerprint}` — once per session, server definition and daemon run while the server is pending |
@@ -612,9 +616,10 @@ The module is the application module `"extensions"`
 - Shell expansions do not get extra permissions from a skill's
   `allowed-tools` (Claude Code pre-approves the listed commands): every
   command goes through the session's own rules.
-- `Stop` and `SubagentStop` hooks cannot make the model continue, and
-  `ConfigChange` cannot veto a change; `SessionEnd` always reports reason
-  `other`; `ConfigChange` has no `skills` source.
+- `SubagentStop` hooks cannot make the subagent continue (a subagent's
+  result is returned when its turn ends), and `ConfigChange` cannot veto a
+  change (it is applied before the hook runs); `SessionEnd` always reports
+  reason `other` (`session.archive` carries no reason).
 - Skill activation by `paths` is not persisted across a daemon restart.
 - MCP: no elicitation, sampling or roots; no confidential OAuth clients
   (a pre-registered client secret); no WebSocket transport.

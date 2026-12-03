@@ -193,10 +193,11 @@ accepted too. Only command hooks exist.
 | `PreToolUse` | Before a tool runs (before the permission check) | tool name | denies the call; the model receives the reason as the tool result |
 | `PostToolUse` | After a tool ran | tool name | appends the reason to the tool result |
 | `UserPromptSubmit` | When a user turn starts, before the first model call | — | fails the turn; the reason is shown to the user and is not sent to the model |
-| `Stop` | When a turn ends | — | cannot stop anything (reported in `hook.executed`) |
+| `Stop` | When a turn ends | — | keeps the agent working: the reason is sent as the next input (`Stop hook feedback:`), whose `Stop` hooks get `stop_hook_active: true`; after 8 blocks in a row (`CLAUDE_CODE_STOP_HOOK_BLOCK_CAP`) the block is overridden |
 | `SessionStart` | The first turn of a session (and the first turn after a daemon restart) | `startup` (`resume` after a restart) | cannot block |
 | `Notification` | When the session needs the user (an approval is requested) | notification type | cannot block |
 | `PreCompact` | Before conversation compaction | `manual` or `auto` | cannot block |
+| `PermissionRequest` | When a permission prompt is raised | tool name | denies the request; `{"hookSpecificOutput": {"decision": {"behavior": "allow"}}}` approves it |
 
 ### Input and output
 
@@ -230,7 +231,11 @@ The result is read from the exit code and, optionally, JSON on stdout.
 
 - `decision`: `"block"` or `"deny"` blocks like exit 2 with `reason`;
   `"allow"`/`"approve"` is recorded but **never bypasses the permission
-  system**: a hook can only make a call stricter.
+  system**: a hook can only make a call stricter. The exception is
+  `PermissionRequest`, which runs only when the user would be asked:
+  `{"hookSpecificOutput": {"hookEventName": "PermissionRequest",
+  "decision": {"behavior": "allow"}}}` answers the prompt for the user
+  (`"deny"` with `"message"` refuses it).
 - `additionalContext`: text added for the model (to the tool result for tool
   events, to the system prompt of the turn for `UserPromptSubmit` and
   `SessionStart`). For those two events plain non-JSON stdout is treated as

@@ -260,10 +260,21 @@ func TestLifecycleHooks(t *testing.T) {
 	if _, err := e.c.SettingsUpdate(ctx, sid, "local", "outputStyle", "set", "Concise"); err != nil {
 		t.Fatal(err)
 	}
-	cc := log.wait("ConfigChange", 1)
+	// Every session of the workspace gets the hook; the runs may land in
+	// any order, so look for this session's.
+	var cc []map[string]any
+	waitFor(t, "this session's ConfigChange", func() bool {
+		for _, p := range log.read("ConfigChange") {
+			if p["session_id"] == sid {
+				cc = []map[string]any{p}
+				return true
+			}
+		}
+		return false
+	})
 	if cc[0]["hook_event_name"] != "ConfigChange" || cc[0]["source"] != "local_settings" ||
-		cc[0]["file_path"] != filepath.Join(e.ws, ".sxh", "settings.local.json") || cc[0]["session_id"] != sid {
-		t.Fatalf("ConfigChange payload = %v", cc)
+		cc[0]["file_path"] != filepath.Join(e.ws, ".sxh", "settings.local.json") {
+		t.Fatalf("ConfigChange payload = %v (session %s)", cc, sid)
 	}
 	if log.read("ConfigChange-user") != nil {
 		t.Fatal("a ConfigChange hook with matcher user_settings ran for a local settings change")

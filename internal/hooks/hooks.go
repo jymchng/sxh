@@ -43,6 +43,10 @@ const (
 	PostCompact        = "PostCompact"
 	InstructionsLoaded = "InstructionsLoaded"
 	ConfigChange       = "ConfigChange"
+	// PermissionRequest runs when a permission prompt is raised; a hook
+	// may answer it (hookSpecificOutput.decision.behavior allow/deny, or
+	// exit 2 to deny).
+	PermissionRequest = "PermissionRequest"
 )
 
 // MatcherSubject says what the matcher of an event is compared with
@@ -60,6 +64,7 @@ var MatcherSubject = map[string]string{
 	PostCompact:        "trigger",
 	InstructionsLoaded: "load_reason",
 	ConfigChange:       "source",
+	PermissionRequest:  "tool_name",
 }
 
 // DefaultTimeout bounds a hook without an explicit timeout.
@@ -299,6 +304,11 @@ type stdoutDoc struct {
 		PermissionDecision       string `json:"permissionDecision"`
 		PermissionDecisionReason string `json:"permissionDecisionReason"`
 		AdditionalContext        string `json:"additionalContext"`
+		// Decision answers a PermissionRequest.
+		Decision *struct {
+			Behavior string `json:"behavior"`
+			Message  string `json:"message"`
+		} `json:"decision"`
 	} `json:"hookSpecificOutput"`
 }
 
@@ -428,6 +438,12 @@ func (r *Runner) Run(ctx context.Context, h Hook, dir string, payload Payload) O
 				out.Decision = d
 				if doc.Specific.PermissionDecisionReason != "" {
 					reason = doc.Specific.PermissionDecisionReason
+				}
+			}
+			if dd := doc.Specific.Decision; dd != nil && h.Event == PermissionRequest {
+				out.Decision = strings.ToLower(dd.Behavior)
+				if dd.Message != "" {
+					reason = dd.Message
 				}
 			}
 			if doc.Continue != nil && !*doc.Continue {

@@ -25,6 +25,10 @@ var Features = []string{
 	// fields of mcp.list. mcp_sse: the legacy SSE transport. mcp_local:
 	// local-scope servers (mcp-local.json in the user directory).
 	"mcp_oauth", "mcp_sse", "mcp_local",
+	// stop_hook_continue: a blocking Stop hook continues the session
+	// (hook.stop_overridden past the cap). permission_request_hook:
+	// PermissionRequest hooks answer permission prompts.
+	"stop_hook_continue", "permission_request_hook",
 }
 
 func init() {
