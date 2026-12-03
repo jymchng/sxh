@@ -190,3 +190,19 @@ func reduceToolOutput(s *Session, e Event) Change {
 	}
 	return Change{}
 }
+
+// SetToolFull records the state of the full-output fetch of a call
+// (client-side: the output comes from artifact.get, not from an event)
+// and invalidates the call's rendering; the Change names the call item.
+func (s *Session) SetToolFull(callID string, st FullState, text, errText string, cut bool) Change {
+	if callID == "" {
+		return Change{}
+	}
+	ts := s.tool(callID)
+	ts.FullState, ts.Full, ts.FullErr, ts.FullCut = st, text, errText, cut
+	if call := s.calls[callID]; call != nil {
+		s.Touch(call)
+		return Change{Items: []string{call.ID}}
+	}
+	return Change{}
+}

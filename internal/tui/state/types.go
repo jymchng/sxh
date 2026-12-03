@@ -262,7 +262,25 @@ type ToolState struct {
 	TimeoutMs   int64
 	Cwd         string
 	Description string
+	// Full is the call's whole output, fetched from the daemon's artifact
+	// when the result item holds only the model-visible excerpt
+	// (REND-07). FullState says how far the fetch is; FullErr why it
+	// failed; FullCut that the client stopped at its own size cap.
+	Full      string
+	FullState FullState
+	FullErr   string
+	FullCut   bool
 }
+
+// FullState is the state of a call's full-output fetch.
+type FullState uint8
+
+const (
+	FullNone FullState = iota
+	FullLoading
+	FullLoaded
+	FullFailed
+)
 
 // Retry is a model call the daemon is about to try again
 // (provider.retrying).

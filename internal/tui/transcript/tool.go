@@ -372,12 +372,14 @@ func toolRows(v toolView, c RenderCtx) []sline {
 		}
 		return resultBlock(append(rows, previewRows(lines, len(lines), theme.Spec{}, c)...), c)
 	case phaseOK:
-		return append(outputRows(v.output, false, c), timeoutRows(v, c)...)
+		out, note := v.fullOutput(c)
+		return append(append(outputRows(out, false, c), note...), timeoutRows(v, c)...)
 	case phaseError:
+		out, note := v.fullOutput(c)
 		if v.exitCode != nil {
-			return append(exitRows(*v.exitCode, v.output, c), timeoutRows(v, c)...)
+			return append(append(exitRows(*v.exitCode, out, c), note...), timeoutRows(v, c)...)
 		}
-		return append(outputRows(v.output, true, c), timeoutRows(v, c)...)
+		return append(append(outputRows(out, true, c), note...), timeoutRows(v, c)...)
 	case phaseDenied:
 		txt := "Not run " + g.Sep + " rejected"
 		if note := strings.TrimSpace(term.Sanitize(v.appr.ResolutionNote, term.Inline)); note != "" {
@@ -391,6 +393,54 @@ func toolRows(v toolView, c RenderCtx) []sline {
 	default:
 		return one(span{text: "(No result)", sp: sub})
 	}
+}
+
+// fullOutput is the output an expanded call shows (REND-07): the whole
+// output fetched from the daemon when the result holds only the
+// model-visible excerpt, else the result's. note is a dim row about the
+// fetch ("Loading the full output…", why it failed, where it was cut).
+func (v toolView) fullOutput(c RenderCtx) (out string, note []sline) {
+	out = v.output
+	if !c.O.Detailed || v.result == nil || v.ts == nil {
+		return out, nil
+	}
+	if d := resultOf(v.result); !d.truncated || d.artifactID == "" {
+		return out, nil
+	}
+	g := c.O.Glyphs
+	row := func(txt string) []sline {
+		return resultBlock([]sline{{tokSpan(c.O.Theme, theme.Subtle, txt)}}, c)
+	}
+	switch v.ts.FullState {
+	case state.FullLoading:
+		return out, row("Loading the full output" + g.Ellipsis)
+	case state.FullFailed:
+		return out, row("Full output unavailable: " + term.Sanitize(v.ts.FullErr, term.Inline))
+	case state.FullLoaded:
+		if v.ts.FullCut {
+			return v.ts.Full, row(g.Ellipsis + " output cut at " + formatBytes(int64(len(v.ts.Full))))
+		}
+		return v.ts.Full, nil
+	}
+	return out, nil
+}
+
+// formatBytes renders a byte count as "512 B", "64 KiB" or "8 MiB".
+func formatBytes(n int64) string {
+	switch {
+	case n >= 1<<20:
+		return itoa(int(n>>20)) + " MiB"
+	case n >= 1<<10:
+		return itoa(int(n>>10)) + " KiB"
+	}
+	return itoa(int(n)) + " B"
+}
+
+// FullOutputRequest names a truncated output a drawn, expanded call
+// wants in full.
+type FullOutputRequest struct {
+	CallID, ArtifactID string
+	Size               int64
 }
 
 // outputRows is the default result body: the first three lines (all in

@@ -36,6 +36,11 @@ type resultDecode struct {
 	interrupted bool
 	// edit is an edit_file result's {path, hunks, replacements}.
 	edit json.RawMessage
+	// truncated: output is the model-visible excerpt; artifactID names
+	// the full output (artifact.get) and fullSize its bytes.
+	truncated  bool
+	artifactID string
+	fullSize   int64
 }
 
 const decodeCacheMax = 8192
@@ -110,9 +115,15 @@ func resultOf(it *state.Item) resultDecode {
 		var extra struct {
 			Interrupted bool            `json:"interrupted"`
 			Edit        json.RawMessage `json:"edit"`
+			Truncated   bool            `json:"truncated"`
+			FullSize    int64           `json:"full_size"`
+			Artifact    struct {
+				ID string `json:"id"`
+			} `json:"artifact"`
 		}
 		if json.Unmarshal(it.Content, &extra) == nil {
 			d.interrupted, d.edit = extra.Interrupted, extra.Edit
+			d.truncated, d.fullSize, d.artifactID = extra.Truncated, extra.FullSize, extra.Artifact.ID
 		}
 		decodes.Lock()
 		if len(decodes.results) >= decodeCacheMax {
