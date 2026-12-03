@@ -4,8 +4,8 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"os"
 
-	"github.com/sxh-io/sxh/internal/shellenv"
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
 )
 
@@ -28,28 +28,17 @@ func applyLaunchEnv(ctx context.Context, link daemonlink.Link, caps daemonlink.C
 	if o.noShellEnv || o.role != string(daemonlink.RoleApprover) || sid == "" {
 		return
 	}
-	if !caps.Features["shell_launch_env"] || !caps.HasMethod("session.env.set") {
-		return // an older daemon: its commands see its own environment
-	}
-	// The daemon's allow-list (tools.shell_env_allow extends the
-	// built-in one); without it the built-in list.
-	var st struct {
-		EnvAllow []string `json:"env_allow"`
-	}
-	var allow []string
-	if err := link.Call(ctx, "shell.status", map[string]any{}, &st); err == nil && st.EnvAllow != nil {
-		allow = st.EnvAllow
-	}
-	env := shellenv.LaunchEnvFor(environ, allow)
-	// session.env.set needs an approver attachment; the caller's own
-	// attach later replaces it with the run's role.
-	err := link.Call(ctx, "session.attach", map[string]any{
-		"session_id": sid, "client_id": link.ClientID(), "role": string(daemonlink.RoleApprover),
-	}, nil)
-	if err == nil {
-		err = link.Call(ctx, "session.env.set", map[string]any{"session_id": sid, "env": env}, nil)
-	}
-	if err != nil {
+	if _, err := daemonlink.ApplyLaunchEnv(ctx, link, caps, sid, environ); err != nil {
 		fmt.Fprintln(warn, "sxh: warning: the session's commands do not get this shell's environment:", err)
 	}
+}
+
+// launchEnviron is the environment the TUI passes to the sessions it
+// creates itself (the hub's dispatch and new-session actions, /clear):
+// nil when this run sends none (--no-shell-env, or a role below approver).
+func launchEnviron(o *options) []string {
+	if o.noShellEnv || o.role != string(daemonlink.RoleApprover) {
+		return nil
+	}
+	return os.Environ()
 }

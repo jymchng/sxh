@@ -42,10 +42,10 @@
     "tests": "internal/agents/subagents_l3_test.go:TestForegroundSubagentReturnsResult, internal/agents/subagents_l3_test.go:TestParallelLimitRefusesSpawn, internal/agents/subagents_l3_test.go:TestCancelCascadesToForegroundDescendants"
   },
   "AGENT-02": {
-    "impl": "task {run_in_background}; foreground wait yields the worker slot (internal/workers/yield.go); subagent.progress (ephemeral) feeds the live line; TUI (TUI-5): background spawn block, `✻ Waiting for N background agents to finish`, live activity line of a foreground child from subagent.progress",
-    "notes": "Default is foreground unless the model passes run_in_background (integration decision left open by the requirement). Gap: no method to background a foreground child that is already waiting (Ctrl+B). TUI (TUI-5): rendering done; Ctrl+B on a foreground child is the daemon gap above.",
-    "status": "partial",
-    "tests": "internal/agents/subagents_l3_test.go:TestBackgroundSubagentNotifiesParent, internal/agents/subagents_l3_test.go:TestForegroundChildrenDoNotDeadlockWorkers, internal/workers/yield_test.go:TestYieldLetsAWaitedJobRun; internal/tui/app: TestTUI5GoldenSubagents, TestLiveTUI5Subagents; internal/tui/hub: TestRowsTaskToolAndInbound"
+    "impl": "task {run_in_background}; foreground wait yields the worker slot (internal/workers/yield.go); subagent.progress (ephemeral) feeds the live line; TUI (TUI-5): background spawn block, `✻ Waiting for N background agents to finish`, live activity line of a foreground child from subagent.progress | PART-D: agent.background {session_id} moves a running foreground child to the background: the parent's task call returns (`moved to the background`), the turn goes on, the parent is notified when the child finishes; durable subagent.backgrounded (docs/protocol/agents.md §3.2a, feature agent_background); TUI Ctrl+B on a foreground child calls it (app/cmd_tasks.go)",
+    "notes": "Default is foreground unless the model passes run_in_background (integration decision left open by the requirement).",
+    "status": "done",
+    "tests": "internal/agents/subagents_l3_test.go:TestBackgroundSubagentNotifiesParent, internal/agents/subagents_l3_test.go:TestForegroundChildrenDoNotDeadlockWorkers, internal/workers/yield_test.go:TestYieldLetsAWaitedJobRun; internal/tui/app: TestTUI5GoldenSubagents, TestLiveTUI5Subagents; internal/tui/hub: TestRowsTaskToolAndInbound; internal/agents: TestAgentBackgroundAndForeground; internal/tui/app: TestTUI5CtrlBBackgroundsForegroundAgent"
   },
   "AGENT-03": {
     "impl": "TUI (TUI-5): task tool block `● <type>(<description>) <model>` then `⎿  Backgrounded agent (↓ to manage · ctrl+o to expand)`; no child tool call enters the parent transcript",
@@ -54,10 +54,10 @@
     "tests": "internal/tui/app: TestTUI5GoldenSubagents, TestLiveTUI5Subagents; internal/tui/hub: TestRowsTaskToolAndInbound"
   },
   "AGENT-04": {
-    "impl": "durable subagent.completed {status, error?, duration_ms, usage?, result_preview, run} in the parent; one per run; TUI (TUI-5): `● Agent \"<description>\" finished · <elapsed>` (failed, interrupted) with the result preview and tokens when reported",
-    "notes": "Daemon data for finished/failed notices done. Gaps: tool count per child not reported; 'waiting on its own background work' is not modelled (AGENT-11). TUI (TUI-5): rendering done; tool counts and the waiting state are daemon gaps. | COMP-Q: a queued notice is not a queued user prompt in the TUI (COMP-28)",
+    "impl": "durable subagent.completed {status, error?, duration_ms, usage?, result_preview, run} in the parent; one per run; TUI (TUI-5): `● Agent \"<description>\" finished · <elapsed>` (failed, interrupted) with the result preview and tokens when reported | PART-D: usage.tool_calls in subagent.completed; durable subagent.waiting once per waiting state (AGENT-11); TUI finished row shows tokens and `N tool uses`",
+    "notes": "Completion with tokens and tool count done; failure done; waiting state reported by the daemon (subagent.waiting, once, never repeated). TUI side pending (internal/tui/hub/rows.go: the `is waiting on its own background work` row from subagent.waiting). | COMP-Q: a queued notice is not a queued user prompt in the TUI (COMP-28)",
     "status": "partial",
-    "tests": "internal/agents/subagents_l3_test.go:TestForegroundSubagentReturnsResult, internal/agents/subagents_l3_test.go:TestBackgroundSubagentNotifiesParent; internal/tui/hub: TestRowsTaskToolAndInbound; internal/tui/app: TestLiveTUI5Subagents, TestTUI5GoldenSubagents; internal/tui/app: TestQueuedNoticeIsNotAQueuedPrompt, TestQueuedNoticeBesideUserPrompt, TestQueuedNoticeSourceFromPayload, TestDeliveredNoticeIsNotAUserPrompt, TestLiveQueuedSubagentNoticeIsHidden, TestGoldenScreens/queued-notice"
+    "tests": "internal/agents/subagents_l3_test.go:TestForegroundSubagentReturnsResult, internal/agents/subagents_l3_test.go:TestBackgroundSubagentNotifiesParent; internal/tui/hub: TestRowsTaskToolAndInbound; internal/tui/app: TestLiveTUI5Subagents, TestTUI5GoldenSubagents; internal/tui/app: TestQueuedNoticeIsNotAQueuedPrompt, TestQueuedNoticeBesideUserPrompt, TestQueuedNoticeSourceFromPayload, TestDeliveredNoticeIsNotAUserPrompt, TestLiveQueuedSubagentNoticeIsHidden, TestGoldenScreens/queued-notice; internal/agents: TestChildToolCallsReported, TestChildWaitsOnItsShellThenFinishesOnce; internal/tui/hub: TestRowsTaskToolAndInbound"
   },
   "AGENT-05": {
     "impl": "<task_notification> turn input (source subagent) written by the daemon, child text neutralised; idle parent starts a turn, busy parent queues it (internal/messaging FrameNotification, application finishRun)",
@@ -66,16 +66,16 @@
     "tests": "internal/agents/subagents_l3_test.go:TestBackgroundSubagentNotifiesParent, internal/messaging/messaging_test.go:TestFrameNotification, internal/messaging/messaging_test.go:TestFrameNeutralisesForgedFraming; internal/tui/app: TestQueuedNoticeIsNotAQueuedPrompt, TestQueuedNoticeBesideUserPrompt, TestQueuedNoticeSourceFromPayload, TestDeliveredNoticeIsNotAUserPrompt, TestLiveQueuedSubagentNoticeIsHidden, TestGoldenScreens/queued-notice"
   },
   "AGENT-06": {
-    "impl": "TUI (TUI-5): agent panel under the footer (hub/footer.go PanelView): `main` plus one row per live child in start order (attention first), type, (+N) descendants, the live activity once the child works and its description before that, elapsed, tokens when real, `N queued`, at most 5 rows then `↓ N more`; a child waiting for approval or an answer says so; the viewed row is `●` and bold, the others `◯` and dim; the selected row has `❯` in column 0 and the suggestion colour; a focused panel has the hint row above it (`enter to view · x to stop · ctrl+x ctrl+k to stop all agents` on a child, `↑/↓ to select · enter to view` on main while a child is viewed, `↑/↓ to select · ctrl+x ctrl+k to stop all agents` on the viewed child, `↑/↓ to select` on main while main is viewed; cc live captures 2026-12-03)",
-    "notes": "Gaps: `waiting on 1 shell` (AGENT-11, not modelled by sxh-daemon); failed children are not kept visible for 30 s. Remaining: AGENT-11 in the daemon; a 30 s linger for failed rows.",
-    "status": "partial",
-    "tests": "internal/tui/hub: TestPillsAndPanel, TestPanelQueuedAndUnread; internal/tui/app: TestTUI5GoldenSubagents, TestTUI5AgentPanelSelectAndStop, TestTUI5GoldenPanelFocus, TestTUI5GoldenPanelChildViewed, TestTUI5GoldenPanelMainSelected; tests/tui: TestAgentPanelStaysInChildView"
+    "impl": "TUI (TUI-5): agent panel under the footer (hub/footer.go PanelView): `main` plus one row per live child in start order (attention first), type, (+N) descendants, the live activity once the child works and its description before that, elapsed, tokens when real, `N queued`, at most 5 rows then `↓ N more`; a child waiting for approval or an answer says so; the viewed row is `●` and bold, the others `◯` and dim; the selected row has `❯` in column 0 and the suggestion colour; a focused panel has the hint row above it (`enter to view · x to stop · ctrl+x ctrl+k to stop all agents` on a child, `↑/↓ to select · enter to view` on main while a child is viewed, `↑/↓ to select · ctrl+x ctrl+k to stop all agents` on the viewed child, `↑/↓ to select` on main while main is viewed; cc live captures 2026-12-03) | PART-D: daemon reports the blocked states: session.tree waiting {…, since} (AGENT-11), approval_tool and approval_since, ended_at for the 30 s linger; TUI panel shows `waiting on 1 shell · <description> · since <time>` | PART-D TUI: `▲ approval: <tool> · waiting 40s` for a child waiting on an approval; finished rows linger from the server end time (✔ done 5 s, ✘ failed / stopped 30 s) with a repaint deadline (hub/footer.go PanelRowsAt, NextLinger; app/cmd_footer.go)",
+    "notes": "Every clause done: rows, blocked structured text (waiting on N shell · since, approval · waiting), order, ✔ 5 s, failed and stopped 30 s, server timestamps, 1 Hz repaint, static markers.",
+    "status": "done",
+    "tests": "internal/tui/hub: TestPillsAndPanel, TestPanelQueuedAndUnread; internal/tui/app: TestTUI5GoldenSubagents, TestTUI5AgentPanelSelectAndStop, TestTUI5GoldenPanelFocus, TestTUI5GoldenPanelChildViewed, TestTUI5GoldenPanelMainSelected; tests/tui: TestAgentPanelStaysInChildView; internal/agents: TestChildWaitsOnItsShellThenFinishesOnce; internal/tui/hub: TestPanelWaitingOnShell; internal/tui/hub: TestPanelApprovalAndLinger"
   },
   "AGENT-07": {
-    "impl": "agent.cancel {session_id} (controller on the child or an ancestor), recorded as a human stop; TUI (TUI-5): panel keys: ↓ from the composer enters the panel (the first agent on main, `main` in a child view), ↑/↓ move, ↑ from `main` returns to the composer, Enter views the selected row (`main` returns to the parent) and the focus stays in the panel on the opened row, x stops the selected agent (agent.cancel; from a child view as controller on the root, attached for the call), Esc returns the focus to the composer without changing the view; Ctrl+X Ctrl+K twice stops the turn and every agent of the root; /stop-agents",
-    "notes": "Daemon: stop one child; stop-all is a client loop over agent.cancel; dismiss is client-side. Gap: no 'foreground' (f) operation. TUI (TUI-5): Gaps: `f` foreground (no daemon operation); the dirty-worktree confirmation (no isolation, AGENT-15); dismissing a finished row. `/stop` stays core's interrupt alias, so stopping all agents is `/stop-agents`. Panel navigation follows the live CC run 2026-12-03 (research/agents-panel-live.md).",
+    "impl": "agent.cancel {session_id} (controller on the child or an ancestor), recorded as a human stop; TUI (TUI-5): panel keys: ↓ from the composer enters the panel (the first agent on main, `main` in a child view), ↑/↓ move, ↑ from `main` returns to the composer, Enter views the selected row (`main` returns to the parent) and the focus stays in the panel on the opened row, x stops the selected agent (agent.cancel; from a child view as controller on the root, attached for the call), Esc returns the focus to the composer without changing the view; Ctrl+X Ctrl+K twice stops the turn and every agent of the root; /stop-agents | PART-D: agent.foreground {session_id} brings a running background child to the foreground of the parent's clients (durable subagent.foregrounded, session.tree foreground: true; feature agent_foreground) | PART-D TUI: `f` in the tasks dialog opens a running background child and calls agent.foreground (dialogs/tasks.go, app/cmd_agents.go)",
+    "notes": "Daemon: stop one child; foreground (agent.foreground); stop-all is a client loop over agent.cancel; dismiss is client-side. `f` done in the tasks dialog. Remaining gaps: the dirty-worktree confirmation before `x` (no worktree isolation, AGENT-15); `x` dismissing a finished row; `f` from the footer panel (TUI side pending, internal/tui/app/panel keys). `/stop` stays core's interrupt alias, so stopping all agents is `/stop-agents`.",
     "status": "partial",
-    "tests": "internal/agents/subagents_l3_test.go:TestAgentCancelIsHumanStop, internal/agents/messaging_l3_test.go:TestAgentAndMessagingAuthorization; internal/tui/app: TestTUI5AgentPanelSelectAndStop, TestTUI5PanelStaysInChildView, TestTUI5StopAllAgents, TestTUI5FooterPillsAndFocus; tests/tui: TestAgentPanelStaysInChildView"
+    "tests": "internal/agents/subagents_l3_test.go:TestAgentCancelIsHumanStop, internal/agents/messaging_l3_test.go:TestAgentAndMessagingAuthorization; internal/tui/app: TestTUI5AgentPanelSelectAndStop, TestTUI5PanelStaysInChildView, TestTUI5StopAllAgents, TestTUI5FooterPillsAndFocus; tests/tui: TestAgentPanelStaysInChildView; internal/agents: TestAgentBackgroundAndForeground; internal/tui/app: TestTUI5TasksFForegroundsBackgroundAgent"
   },
   "AGENT-08": {
     "impl": "a child is an ordinary session: turn.submit on it is user input (inherited controller role); a finished child runs a new turn, reported to the parent as run n+1 (subagent.started {source}); TUI (TUI-5): child view (Claude Code parity, no `Viewing` line): the child's transcript, the rule titled with the child's description, placeholder `Message @<type>…`, footer `esc to stop · ← N agents · ↓ to manage` while the child runs; typing is turn.submit to the child; the agent panel stays, built from the root (`◯ main` and every sibling, the viewed child `●` and bold), kept fresh by session.tree on the root every second (no attachment); a viewed child that finishes stays with its timer frozen until the user leaves it; Esc interrupts a running child's turn and otherwise does nothing (it never leaves the view); the panel's `main` row returns with the parent's draft (/back too, not advertised); daemonlink: cancelling a stream for a session switch unsubscribes it without closing the shared connection; any other switch (hub, /resume) leaves the child view",
@@ -84,10 +84,10 @@
     "tests": "internal/agents/messaging_l3_test.go:TestAgentAndMessagingAuthorization, internal/agents/subagents_l3_test.go:TestAgentCancelIsHumanStop; internal/tui/app: TestTUI5ChildViewInputAndReturn, TestTUI5GoldenChildView, TestTUI5PanelStaysInChildView, TestTUI5PanelKeepsViewedFinishedChild, TestTUI5EscStopsRunningChild, TestTUI5SwitchLeavesChildView, TestTUI5GoldenPanelChildViewed, TestTUI5GoldenPanelMainSelected, TestLiveTUI5Subagents; internal/tui/daemonlink: TestIntegrationRestreamKeepsConnection; tests/tui: TestAgentPanelStaysInChildView"
   },
   "AGENT-09": {
-    "impl": "session.tree node {subagent_type, model, usage, activity, created_at}; child conversation via conversation.list; the task prompt is the child's first user message; TUI (TUI-5): agent detail in the tasks pane: stats, Progress (recent activity), Prompt, keys",
-    "notes": "Gap: no aggregated tool count per child. TUI (TUI-5): Gap: no tool count per child (daemon).",
-    "status": "partial",
-    "tests": "internal/agents/subagents_l3_test.go:TestForegroundSubagentReturnsResult; internal/tui/dialogs: TestTasksPaneSizesAndKeys; internal/tui/app: TestTUI5GoldenTasksPane"
+    "impl": "session.tree node {subagent_type, model, usage, activity, created_at}; child conversation via conversation.list; the task prompt is the child's first user message; TUI (TUI-5): agent detail in the tasks pane: stats, Progress (recent activity), Prompt, keys | PART-D: per-child tool count (usage.tool_calls in session.tree, subagent.completed and the task result); TUI tasks detail shows `N tools`",
+    "notes": "Stats line shows type, elapsed, tokens, N tools and model; Progress, Prompt and keys from TUI-5. `f foreground` key is AGENT-07.",
+    "status": "done",
+    "tests": "internal/agents/subagents_l3_test.go:TestForegroundSubagentReturnsResult; internal/tui/dialogs: TestTasksPaneSizesAndKeys; internal/tui/app: TestTUI5GoldenTasksPane; internal/agents: TestChildToolCallsReported"
   },
   "AGENT-10": {
     "impl": "internal/agents (definition.go, discover.go); agent.definitions.list (sorted, shadowed, diagnostics, re-read per call); docs/protocol/agents.md §3.4, §5",
@@ -96,10 +96,10 @@
     "tests": "internal/agents/subagents_l3_test.go:TestDefinitionsTrustedVsUntrusted, internal/agents/subagents_l3_test.go:TestDefinitionDisallowedToolsAndWarnings, internal/agents/module/fallbacktest:TestConfigFallbackDecidesProjectDefinitions, internal/agents/agents_test.go:TestDiscoverPrecedenceAndTrust, internal/agents/subagents_l3_test.go:TestDefinitionsListPicker"
   },
   "AGENT-11": {
-    "impl": "",
-    "notes": "Not implemented: a child's run ends with its turn; background shells it started are not tracked by the agents module. Impact: subagent.completed can report a child as finished while a shell it started is still running, and the panel cannot show 'waiting on 1 shell'. Remaining: now that BE-D3's process area is merged, keep a run open while process.list {session_id: child, status: running} is non-empty, finish it on the last process.exited, and expose a waiting state in subagent.progress and session.tree.",
-    "status": "gap",
-    "tests": ""
+    "impl": "PART-D: a child whose turn completes while a shell it started (started_by agent) or a background agent of its own still runs stays alive: no subagent.completed, one durable subagent.waiting in the parent, session.tree waiting {shells, agents, descriptions, since} and activity `waiting on 1 shell · <description>`; the work's exit notice continues the same run, which then finishes once (internal/application/agents_waiting.go; docs/protocol/agents.md §2.4; feature subagent_waiting); TUI panel row `waiting on 1 shell · <description> · since 3:04 PM` (hub/footer.go)",
+    "notes": "",
+    "status": "done",
+    "tests": "internal/agents: TestChildWaitsOnItsShellThenFinishesOnce; internal/tui/hub: TestPanelWaitingOnShell"
   },
   "AGENT-12": {
     "impl": "session.tree depth, session.overview {depth, children, children_running, children_needing_input}; depth-limit refusal text; TUI (TUI-5): `(+N)` live descendants in the panel, `↳N` children on hub rows",
@@ -143,11 +143,17 @@
     "status": "gap",
     "tests": ""
   },
-  "ARCH-01": {
-    "impl": "internal/tui/daemonlink (client.go, stream.go, autostart.go) wraps pkg/client (DialUnix, JSON-RPC calls and event streams); cmd/sxh imports no daemon package except internal/config (socket and data-dir paths) and the event-name constants in internal/events; `go list -deps ./cmd/sxh` shows no internal/storage, internal/application or internal/server",
-    "notes": "The TUI reaches sxh-daemon only over the Unix socket through pkg/client; it reads the daemon config file only to find the socket path. Gap: no test or lint guards the import boundary (a future import of a daemon store would not fail CI); the WebSocket transport is not used by sxh (Unix socket only).",
+  "AGENT-19": {
+    "impl": "PART-D: agent definition `effort` frontmatter (internal/agents/definition.go); task tool `effort` (named level or integer, internal/tools/builtin/task.go); agents.subagent_effort / SXH_SUBAGENT_EFFORT default (internal/config); precedence call > definition > config > parent and validation in runTask (internal/application/agents.go); SXH_EFFORT exported to shell commands (internal/application/shell.go effortEnv); subagent.started effort; docs/protocol/agents.md, shell.md; feature subagent_effort",
+    "notes": "Daemon side done for definitions, the task parameter, the configurable default and the shell variable. Remaining: a fork's effort (no fork through the task tool yet), caps (CFG-10 has no maxEffortLevel), a skill's effort while it runs (EXT-04, extensions area) and SXH_EFFORT for hook commands (extensions area, PART-X).",
     "status": "partial",
-    "tests": "internal/tui/daemonlink: TestIntegrationTurnApprovalAndReconnect (real sxh-daemon over the Unix socket); E2E tests/tui: TestResumeAfterExit, TestContinueAfterExit, TestDaemonRestartReconnect"
+    "tests": "internal/agents: TestSubagentEffortPrecedence"
+  },
+  "ARCH-01": {
+    "impl": "internal/tui/daemonlink (client.go, stream.go, autostart.go) wraps pkg/client (DialUnix, JSON-RPC calls and event streams); cmd/sxh imports no daemon package except internal/config (socket and data-dir paths) and the event-name constants in internal/events; `go list -deps ./cmd/sxh` shows no internal/storage, internal/application or internal/server | PART-D: pkg/client/boundary_test.go guards the boundary: go list -deps of ./cmd/sxh, ./internal/tui/..., ./internal/cli/... and ./pkg/client/... must not reach any daemon package (storage, application, server, history, agents, providers, scheduler, procs, permissions, usage, messaging, tools, actor, workers, extensions)",
+    "notes": "The TUI reaches the daemon only over the Unix socket through pkg/client; it reads the config file only to find the socket path. The import boundary is now enforced by a test. The WebSocket transport is available to other clients; the TUI uses the Unix socket (the requirement allows either).",
+    "status": "done",
+    "tests": "internal/tui/daemonlink: TestIntegrationTurnApprovalAndReconnect (real sxh-daemon over the Unix socket); E2E tests/tui: TestResumeAfterExit, TestContinueAfterExit, TestDaemonRestartReconnect; pkg/client: TestClientsDoNotLinkDaemonInternals"
   },
   "ARCH-02": {
     "impl": "Daemon-owned stores (sessions, turns, items, approvals, modes, plans, questions, processes, agents, messages, memory, trust, grants); internal/tui/state is a mirror rebuilt from session.snapshot + events; the TUI writes only its own view state and caches: tui.json, keybindings.json, prompt history (composer/history.go), stash (composer/stash.go), crash logs",
@@ -258,10 +264,10 @@
     "tests": "internal/server: TestE1ProcessExitTriggerStartsATurn, TestE1ToolBackgroundPromotesARunningShellCall; internal/procs: TestExitTrigger; internal/tui/app: TestQueuedNoticeIsNotAQueuedPrompt, TestQueuedNoticeBesideUserPrompt, TestQueuedNoticeSourceFromPayload, TestDeliveredNoticeIsNotAUserPrompt, TestLiveQueuedSubagentNoticeIsHidden, TestGoldenScreens/queued-notice"
   },
   "BG-06": {
-    "impl": "tool.background (internal/server/routes_process.go) -> procs.Manager.Background (internal/procs/foreground.go); TUI (TUI-5): Ctrl+B (twice inside tmux, where it is the prefix) and Ctrl+X Ctrl+B call tool.background for the running execute_shell call (app/cmd_tasks.go)",
-    "notes": "Daemon side done for execute_shell: the running command becomes a managed process without restarting; the tool result says so and the turn continues. Child agents belong to the agents area. TUI (TUI-5): shell calls done. Gap: a foreground child agent cannot be backgrounded (sxh-daemon has no method, AGENT-02); the key reports that no shell is running. Remaining: a daemon method, then the key.",
-    "status": "partial",
-    "tests": "internal/server: TestE1ToolBackgroundPromotesARunningShellCall; internal/procs: TestPromoteForegroundToBackground; internal/tui/app: TestTUI5CtrlBPromotesShell, TestLiveTUI5CtrlBPromotes"
+    "impl": "tool.background (internal/server/routes_process.go) -> procs.Manager.Background (internal/procs/foreground.go); TUI (TUI-5): Ctrl+B (twice inside tmux, where it is the prefix) and Ctrl+X Ctrl+B call tool.background for the running execute_shell call (app/cmd_tasks.go) | PART-D: Ctrl+B with no running shell backgrounds the foreground child agent (agent.background, AGENT-02)",
+    "notes": "Shell calls via tool.background; foreground child agents via agent.background.",
+    "status": "done",
+    "tests": "internal/server: TestE1ToolBackgroundPromotesARunningShellCall; internal/procs: TestPromoteForegroundToBackground; internal/tui/app: TestTUI5CtrlBPromotesShell, TestLiveTUI5CtrlBPromotes; internal/agents: TestAgentBackgroundAndForeground; internal/tui/app: TestTUI5CtrlBBackgroundsForegroundAgent"
   },
   "BG-07": {
     "impl": "procs foreground runner promotes at the timeout (processes.auto_background_after, internal/procs/foreground.go); the promotion follows the call's own timeout (execute_shell timeout parameter, internal/application/procs.go autoBackgroundAfter)",
@@ -347,10 +353,10 @@
     "status": "gap"
   },
   "BG-22": {
-    "impl": "scheduler (internal/scheduler), schedule.create (run_now)/list/get/update/delete, schedules table (migration 0012); TUI (TUI-5): /loop [interval] [prompt] (schedule.create run_now), bare /loop lists loops with x to cancel (dialogs/schedules.go), `Running scheduled task` rows",
-    "notes": "Daemon side done: run now plus recurring interval or cron, persisted, 30-day default expiry, pause/delete. Gap: no model tool to create or delete recurring schedules (only schedule_wakeup). TUI (TUI-5): done; the remaining gap is the daemon's (no model tool for recurring schedules).",
-    "status": "partial",
-    "tests": "internal/server: TestE1ScheduleRunNowFiresAndEnds, TestE1SchedulePauseUpdateDelete, TestE1RestartNeverStartsATurn; internal/scheduler: TestRunNowMaxRunsAndCompletion, TestRecoverNeverFiresMissedRuns, TestShutdownGivesTheRunBack; internal/tui/app: TestTUI5LoopGoalCommands, TestTUI5LoopParse, TestTUI5GoldenLoopAndGoal, TestLiveTUI5Loop; internal/tui/dialogs: TestSchedulesPane; internal/tui/hub: TestRowsScheduleAndGoal"
+    "impl": "scheduler (internal/scheduler), schedule.create (run_now)/list/get/update/delete, schedules table (migration 0012); TUI (TUI-5): /loop [interval] [prompt] (schedule.create run_now), bare /loop lists loops with x to cancel (dialogs/schedules.go), `Running scheduled task` rows | PART-D: model tools schedule_create (cron or interval, run_now, 30-day expiry), schedule_list and schedule_delete (`Cancelled <id>`), scoped to the calling session (internal/tools/builtin/schedule.go; docs/protocol/schedules.md; feature schedule_tools)",
+    "notes": "Every clause done: /loop runs now and recurs, activity label, listed and cancellable by the user and the model, persisted, 30-day expiry.",
+    "status": "done",
+    "tests": "internal/server: TestE1ScheduleRunNowFiresAndEnds, TestE1SchedulePauseUpdateDelete, TestE1RestartNeverStartsATurn; internal/scheduler: TestRunNowMaxRunsAndCompletion, TestRecoverNeverFiresMissedRuns, TestShutdownGivesTheRunBack; internal/tui/app: TestTUI5LoopGoalCommands, TestTUI5LoopParse, TestTUI5GoldenLoopAndGoal, TestLiveTUI5Loop; internal/tui/dialogs: TestSchedulesPane; internal/tui/hub: TestRowsScheduleAndGoal; internal/server: TestE1RecurringScheduleTools"
   },
   "BG-23": {
     "impl": "schedule_wakeup tool (internal/tools/builtin/schedule.go)",
@@ -370,10 +376,10 @@
     "tests": "internal/server: TestE1GoalAchieved, TestE1GoalContinuesUntilTheIterationCap, TestE1GoalClearByUser; internal/goals: TestGoalAchieved, TestGoalIterationCap; internal/tui/state: TestBackgroundSchedulesAndGoal, TestGoalTokensAndElapsed; internal/tui/dialogs: TestGoalPane; internal/tui/app: TestTUI5GoldenLoopAndGoal, TestTUI5LoopGoalCommands, TestLiveTUI5Goal; internal/tui/hub: TestRowsScheduleAndGoal"
   },
   "BG-26": {
-    "impl": "internal/tui/statusline/goal.go (segment, text, breathing frames, deadline), internal/tui/app/goal_indicator.go (clock, motion and true-colour gating)",
-    "notes": "Active indicator done as in Claude Code 2.1.335. Partial: the daemon has no paused-goal state (Claude Code lets the model pause a goal only the user can unblock), so `/goal paused` is rendered only if state.Goal.Paused is ever set; daemon gap for PART-D.",
-    "status": "partial",
-    "tests": "internal/tui/statusline/goal_test.go; internal/tui/app/goal_indicator_test.go (goldens tui5_goal-indicator_*); tests/tui/goal_test.go (E2E)"
+    "impl": "internal/tui/statusline/goal.go (segment, text, breathing frames, deadline), internal/tui/app/goal_indicator.go (clock, motion and true-colour gating) | PART-D daemon: paused goals (internal/goals: evaluator verdict \"blocked\" pauses the goal, goal.paused / goal.resumed, the user's next turn resumes it; goals.paused_at/paused_reason, migration 0016; session.goal.get paused/paused_at/paused_reason; feature goal_pause; docs/protocol/schedules.md); TUI state reduces goal.paused/goal.resumed into Goal.Paused",
+    "notes": "Active and paused indicators done: the daemon now pauses a goal the agent cannot progress on without the user, and the footer shows the static `◎ /goal paused`.",
+    "status": "done",
+    "tests": "internal/tui/statusline/goal_test.go; internal/tui/app/goal_indicator_test.go (goldens tui5_goal-indicator_*); tests/tui/goal_test.go (E2E); internal/goals: TestGoalPausesWhenBlockedOnTheUser; internal/server: TestE1GoalPausedUntilTheUserReplies; internal/tui/state: TestGoalPausedAndResumed"
   },
   "CFG-01": {
     "impl": "Daemon side (CFG-1 phase A): internal/settings (scopes managed > local > project > user > system, merge with sources, diagnostics with file/line/column, atomic writes keeping unknown keys, hot reload with last valid values); internal/application/settings.go (feeds permission rules, defaultMode, disableBypassPermissionsMode, env, model, outputStyle, additionalDirectories; settings.changed); settings.get / settings.update (internal/server/routes_settings.go, docs/protocol/settings.md); reference docs/config.md; SDK pkg/client/settings.go | internal/tui (TUI-4): dialogs/config store (tui.json under the sxh config directory), cmd/sxh config.go",
@@ -2062,10 +2068,10 @@
     "tests": "TestRewindActionsSummarizeAndCancel | internal/history (L3, daemontest over the Unix socket): TestL3CompactionRoundTrip; internal/history: TestViewRangedCompactions"
   },
   "SESS-10": {
-    "impl": "auto-compaction in BeforeModelCall (calibrated by provider usage); history.auto_compact, auto_compact_ratio; session key auto_compact | internal/tui (TUI-4): app/cmd_compact.go compaction item and footer warning",
-    "notes": "auto-compaction marker line and a footer line while it runs or when it fails | daemon: Daemon side done. Gap: the ratio is daemon-wide (no per-session threshold key); remaining work: a session key for the ratio.",
+    "impl": "auto-compaction in BeforeModelCall (calibrated by provider usage); history.auto_compact, auto_compact_ratio; session key auto_compact | internal/tui (TUI-4): app/cmd_compact.go compaction item and footer warning | PART-D daemon: session key auto_compact_ratio (number in (0, 1] or \"75%\", \"\" = daemon default) sets the session's own threshold; session.context reports it (internal/history/module.go ratioFor; docs/protocol/history.md; feature session_auto_compact_ratio)",
+    "notes": "Daemon side done: per-daemon and per-session switch and threshold, marker, hooks. TUI side pending (internal/tui/app commands and cmd/sxh flags): `/autocompact` and `--autocompact` to set the session keys auto_compact / auto_compact_ratio through session.configure.",
     "status": "partial",
-    "tests": "TestCompactionItemAndAutoFooter, TestGoldenCompactionItem | internal/history (L3, daemontest over the Unix socket): TestL3AutoCompactionFromUsage"
+    "tests": "TestCompactionItemAndAutoFooter, TestGoldenCompactionItem | internal/history (L3, daemontest over the Unix socket): TestL3AutoCompactionFromUsage; internal/history (L3): TestL3SessionAutoCompactRatio"
   },
   "SESS-11": {
     "impl": "session.compact; compaction turn (turn.started kind compaction); session.compacting for automatic runs | internal/tui (TUI-4): app/cmd_compact.go",
@@ -2116,10 +2122,10 @@
     "tests": ""
   },
   "SESS-24": {
-    "impl": "Daemon: runtime.usage {since?} aggregates usage_records across sessions: totals (input, output, cache read, cache write, cost, requests), by_model and the number of sessions (internal/usage; docs/protocol/models.md)",
-    "notes": "Only the daemon aggregate exists, and only part of it. Gap: no Stats tab or `/stats` in the TUI; the aggregate has no per-day buckets (heatmap, tokens per day per model), no favourite model, longest session, streaks, active days, most active day or peak hour; it covers every session on the daemon, not the sessions the principal can see.",
+    "impl": "Daemon: runtime.usage {since?} aggregates usage_records across sessions: totals (input, output, cache read, cache write, cost, requests), by_model and the number of sessions (internal/usage; docs/protocol/models.md) | PART-D: runtime.usage {stats: true, timezone?} adds stats: per-day buckets with tokens per model, favourite model, longest session, current and longest streaks, active days, most active day and peak hour (internal/usage/stats.go; feature usage_stats; client RuntimeStats)",
+    "notes": "Daemon side done (per-day buckets, streaks, peak hour, favourite model, longest session). TUI side pending (internal/tui/dialogs/usageview: Stats tab and heatmap). The aggregate still covers every session on the daemon.",
     "status": "partial",
-    "tests": "internal/usage: TestRuntimeReport"
+    "tests": "internal/usage: TestRuntimeReport; internal/usage: TestStatsDaysStreaksAndPeaks; internal/server: TestRuntimeStatsOverSocket"
   },
   "SESS-25": {
     "impl": "",
@@ -2134,10 +2140,10 @@
     "tests": ""
   },
   "SESS-27": {
-    "impl": "",
-    "notes": "Per-model prices and the unpriced label done; no multiplier and no per-row cost basis in `/usage` (from research/usage.md §5, 2026-12-03)",
-    "status": "partial",
-    "tests": ""
+    "impl": "PART-D: config modelPricing multiplier (validated > 0) applied by providers.Pricing.Factor in CostMicroUSD; usage by_model rows carry cost_basis (configured | partial | unpriced) and multiplier (internal/usage; dto.ModelUsage; docs/protocol/models.md, feature cost_basis); model.list pricing carries the multiplier; TUI /usage model rows say `configured rates ×N` (dialogs/usageview)",
+    "notes": "Unpriced models stay unpriced (no list prices). The status line, -p JSON and budget caps read the same daemon cost.",
+    "status": "done",
+    "tests": "internal/usage: TestPriceMultiplierAndCostBasis; internal/server: TestModelListFromConfig; internal/tui/app: TestUsageShowsPriceMultiplier"
   },
   "STANCE-01": {
     "impl": "procs.Manager owns processes and monitors in sxh-daemon; TUI (TUI-5): reattach shows daemon-owned work running (process.list / monitor.list seed on attach)",

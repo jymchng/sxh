@@ -416,6 +416,12 @@ func (s *Service) Update(ctx context.Context, id string, spec UpdateSpec) (*Sche
 	if spec.Enabled == nil && spec.Prompt == nil {
 		return nil, fmt.Errorf("%w: nothing to update", ErrInvalid)
 	}
+	// Under the tick lock: a run claimed by a tick in flight is injected
+	// before the update commits, so once a pause returns no new run of
+	// this schedule starts (a claim committed just before the pause used
+	// to inject its turn after it).
+	s.tickMu.Lock()
+	defer s.tickMu.Unlock()
 	return s.mutate(ctx, id, func(sch *Schedule) ([]Event, error) {
 		if sch.Ended() {
 			return nil, fmt.Errorf("%w: schedule %s has ended (%s)", ErrConflict, sch.ID, sch.EndReason)
@@ -451,6 +457,8 @@ func (s *Service) Update(ctx context.Context, id string, spec UpdateSpec) (*Sche
 
 // Delete removes a schedule (durable schedule.deleted).
 func (s *Service) Delete(ctx context.Context, id string) (*Schedule, error) {
+	s.tickMu.Lock() // as Update: no run of a deleted schedule starts afterwards
+	defer s.tickMu.Unlock()
 	sch, err := s.deps.Store.Get(ctx, id)
 	if err != nil {
 		return nil, err

@@ -67,6 +67,11 @@ type Options struct {
 	ConfigDir string
 	// Ctx bounds RPCs (cancelled on exit).
 	Ctx context.Context
+	// LaunchEnviron is the launcher's environment, passed as the launch
+	// environment of the sessions this TUI creates itself (hub dispatch,
+	// /clear; SHELL-1). nil sends none (--no-shell-env, role below
+	// approver).
+	LaunchEnviron []string
 	// Hub opens the agent hub as the first screen (sxh agents).
 	Hub bool
 	// Inbox forwards external messages (signals) into the program.
