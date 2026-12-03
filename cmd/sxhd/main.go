@@ -16,6 +16,7 @@ import (
 	"github.com/sxh-io/sxh/internal/lockfile"
 	_ "github.com/sxh-io/sxh/internal/modules/all"
 	"github.com/sxh-io/sxh/internal/observability"
+	"github.com/sxh-io/sxh/internal/runtimedir"
 	"github.com/sxh-io/sxh/internal/server"
 	"github.com/sxh-io/sxh/internal/version"
 )
@@ -57,6 +58,11 @@ func main() {
 			fatal("logger: %v", err)
 		}
 	}
+	// The socket goes in a verified runtime directory (ARCH-12, ARCH-13).
+	if err := runtimedir.ForDaemon(cfg, logger); err != nil {
+		fatal("runtime directory: %v", err)
+	}
+	defer runtimedir.Cleanup(cfg)
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()

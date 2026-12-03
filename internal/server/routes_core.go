@@ -567,6 +567,7 @@ func coreRoutes(s *Server) []RouteSpec {
 				"permission_modes": app.PermissionModes(),
 				"effort_levels":    app.EffortLevels(),
 				"features":         Features(),
+				"runtime":          runtimeInfo(s.cfg),
 			}, nil
 		}},
 	}

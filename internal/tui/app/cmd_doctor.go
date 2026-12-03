@@ -58,6 +58,7 @@ func (m *Model) doctorFacts() doctor.Facts {
 		TUIVersion: m.o.Version, Socket: m.o.Socket,
 		Connection: m.s.Conn().State.String(), Connected: m.s.Conn().State == state.ConnConnected,
 		DaemonVersion: m.o.Caps.Version, Protocol: m.o.Caps.ProtocolVersion, Features: len(m.o.Caps.FeatureList()),
+		RuntimeDir: m.o.Caps.Runtime.Dir, RuntimeSource: m.o.Caps.Runtime.Source,
 		Term: doctor.TermFacts{
 			Colors: colourName(m.o.Term.Profile), NoColor: m.o.Term.NoColor,
 			ASCII: m.g != nil && m.g.ASCII, Mouse: m.o.Term.Mouse,
@@ -65,6 +66,9 @@ func (m *Model) doctorFacts() doctor.Facts {
 		},
 		ConfigDir: m.o.ConfigDir,
 		ThemeName: m.themeName(),
+	}
+	for _, r := range m.o.Caps.Runtime.Refused {
+		f.RuntimeRefused = append(f.RuntimeRefused, r.Reason)
 	}
 	if m.o.ConfigDir == "" {
 		f.TUIFile.Path, f.Keys.Path = cfgdlg.FileName, "keybindings.json"

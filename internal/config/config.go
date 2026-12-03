@@ -75,6 +75,14 @@ type Config struct {
 	Monitors  Monitors  `json:"monitors"`
 	Schedules Schedules `json:"schedules"`
 	Goals     Goals     `json:"goals"`
+
+	// SocketDefault is set by Load when no socket path was configured
+	// (file, SXH_SOCKET_PATH, override). Socket.Path then holds the legacy
+	// path <data_dir>/sxh.sock until runtimedir.ForDaemon or ForClient
+	// replaces it with the path in the runtime directory.
+	SocketDefault bool `json:"-"`
+	// Runtime describes the socket's directory (config/runtime.go).
+	Runtime RuntimeInfo `json:"-"`
 }
 
 // Database configures the SQLite control-plane store.
@@ -204,6 +212,7 @@ func Default() Config {
 // path (if non-empty), then environment variables, then the override hook.
 func Load(path string, overrides func(*Config)) (*Config, error) {
 	cfg := Default()
+	cfg.Socket.Path = "" // stays empty unless configured: see SocketDefault
 	if path != "" {
 		raw, err := os.ReadFile(path)
 		if err != nil {
@@ -218,6 +227,10 @@ func Load(path string, overrides func(*Config)) (*Config, error) {
 	applyEnv(&cfg)
 	if overrides != nil {
 		overrides(&cfg)
+	}
+	if cfg.Socket.Path == "" {
+		cfg.SocketDefault = true
+		cfg.Socket.Path = LegacySocketPath(cfg.DataDir)
 	}
 	cfg.DerivePaths()
 	if err := cfg.Validate(); err != nil {

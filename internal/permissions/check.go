@@ -140,7 +140,7 @@ func effectStrings(fx []tools.Effect) []string {
 func (s *Service) evaluate(ctx context.Context, req tools.CheckRequest) (Query, Verdict, error) {
 	q := Query{
 		Tool: req.Tool, Resource: req.Resource, Effects: effectStrings(req.Effects),
-		Mode: s.defaultMode, Home: s.home,
+		Mode: s.defaultMode, Home: s.home, Daemon: s.daemon,
 	}
 	sessionID := ""
 	if req.SessionID != "" {
