@@ -67,7 +67,29 @@ func init() {
 			r := msg.(dialogs.TaskViewAgentIntent)
 			m.dlg.Remove(dialogs.TasksID)
 			m.dlg.Remove(dialogs.AgentsID)
-			return m.viewChild(r.ChildID)
+			view := m.viewChild(r.ChildID)
+			if !r.Foreground || !m.gate(string(daemonlink.GateAgentForeground)) || !m.o.Role.CanSubmit() {
+				return view
+			}
+			if a := m.s.Agents().Get(r.ChildID); a == nil || !a.Background {
+				return view
+			}
+			// AGENT-07 `f`: a running background child is brought to the
+			// foreground of every client of its parent.
+			link, ctx := m.o.Link, m.ctx
+			fg := async(func() func(*Model) tea.Cmd {
+				var res struct {
+					Moved bool `json:"moved"`
+				}
+				err := callInto(link, ctx, "agent.foreground", map[string]any{"session_id": r.ChildID}, &res)
+				return func(m *Model) tea.Cmd {
+					if err != nil {
+						m.toasts.Show("could not bring the agent to the foreground: "+rpcErrText(err), m.now, 5*time.Second)
+					}
+					return nil
+				}
+			})
+			return tea.Batch(view, fg)
 		}
 	})
 	RegisterDeadlineHook(func(m *Model) time.Time {

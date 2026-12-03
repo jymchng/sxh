@@ -79,32 +79,43 @@ func (r SpinnerRow) Render(w int) string {
 	}
 
 	sub := th.Spec(theme.Subtle)
-	parts := []string{anim.FormatElapsed(f.Elapsed.Truncate(time.Second))}
-	if r.TokensKnown && r.Tokens > 0 {
-		parts = append(parts, g.Tokens+" "+anim.FormatTokens(r.Tokens)+" tokens")
-	}
 	phrase := r.Phase
 	thinking := phrase == "" && f.Thinking > 0
 	if thinking {
 		phrase = anim.ThinkingPhrase(f.Thinking)
 	}
-	if f.StalledFor >= anim.StallWords && !thinking {
-		parts = append(parts, "no response for "+anim.FormatElapsed(f.StalledFor.Truncate(time.Second)))
-	}
-	b.WriteString(" ")
-	head := "(" + strings.Join(parts, " "+g.Sep+" ")
-	if phrase == "" {
-		b.WriteString(sub.Render(head + ")"))
-	} else {
+	phrase = term.Sanitize(phrase, term.Inline)
+	// tail draws "(<elapsed> · ↓ N tokens · <stall> · <phrase>)"; the
+	// token count and then the phrase are dropped when the row is too
+	// narrow for them (REND-14).
+	tail := func(tokens, withPhrase bool) string {
+		parts := []string{anim.FormatElapsed(f.Elapsed.Truncate(time.Second))}
+		if tokens && r.TokensKnown && r.Tokens > 0 {
+			parts = append(parts, g.Tokens+" "+anim.FormatTokens(r.Tokens)+" tokens")
+		}
+		if f.StalledFor >= anim.StallWords && !thinking {
+			parts = append(parts, "no response for "+anim.FormatElapsed(f.StalledFor.Truncate(time.Second)))
+		}
+		head := "(" + strings.Join(parts, " "+g.Sep+" ")
+		if phrase == "" || !withPhrase {
+			return sub.Render(head + ")")
+		}
 		ps := sub
 		if thinking && f.PulseHigh {
 			ps = th.Spec(theme.PulseHigh)
 		} else if thinking {
 			ps = th.Spec(theme.PulseLow)
 		}
-		b.WriteString(sub.Render(head+" "+g.Sep+" ") + ps.Render(term.Sanitize(phrase, term.Inline)) + sub.Render(")"))
+		return sub.Render(head+" "+g.Sep+" ") + ps.Render(phrase) + sub.Render(")")
 	}
-	row := b.String()
+	lead := b.String() + " "
+	row := lead + tail(true, true)
+	if term.Width(row) > w {
+		row = lead + tail(false, true)
+	}
+	if term.Width(row) > w {
+		row = lead + tail(false, false)
+	}
 	if term.Width(row) > w {
 		row = term.Truncate(row, w)
 	}

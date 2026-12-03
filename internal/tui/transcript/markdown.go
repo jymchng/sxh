@@ -2,6 +2,7 @@ package transcript
 
 import (
 	"bytes"
+	"regexp"
 	"strconv"
 	"strings"
 
@@ -229,7 +230,19 @@ func (r *mdRenderer) inline(n ast.Node, sp theme.Spec, link string, out *[]span)
 	}
 	switch n := n.(type) {
 	case *ast.Text:
-		add(clean(unescape(n.Segment.Value(r.src))), sp, link)
+		txt := clean(unescape(n.Segment.Value(r.src)))
+		if r.o.links && link == "" {
+			// owner/repo#123 becomes a link to the issue (REND-21).
+			last := 0
+			for _, m := range issueRef.FindAllStringSubmatchIndex(txt, -1) {
+				add(txt[last:m[0]], sp, "")
+				ref := txt[m[0]:m[1]]
+				add(ref, sp.Merge(r.th.Spec(theme.Link)), linkTarget("https://github.com/"+txt[m[2]:m[3]]+"/issues/"+txt[m[4]:m[5]]))
+				last = m[1]
+			}
+			txt = txt[last:]
+		}
+		add(txt, sp, link)
 		switch {
 		case n.HardLineBreak():
 			add("\n", theme.Spec{}, "")
@@ -345,6 +358,9 @@ func unescape(b []byte) string {
 // clean re-sanitises text produced after parsing: an entity reference
 // such as &#27; or &rlm; can decode to a control or bidi character.
 func clean(s string) string { return term.Sanitize(s, term.Prose) }
+
+// issueRef is a GitHub issue or pull request reference: owner/repo#123.
+var issueRef = regexp.MustCompile(`\b([A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9._-]+)#([0-9]+)\b`)
 
 // linkTarget validates a link destination for OSC 8: http, https, mailto
 // and file URLs of at most maxLinkLen bytes with no control, space, bidi

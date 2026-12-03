@@ -252,7 +252,9 @@ func doneLine(a *state.Subagent, c transcript.RenderCtx) string {
 		return "Done"
 	}
 	var parts []string
-	if a.Usage != nil && a.Usage.ModelCalls > 0 {
+	if a.Usage != nil && a.Usage.ToolCalls > 0 {
+		parts = append(parts, plural(a.Usage.ToolCalls, "tool use"))
+	} else if a.Usage != nil && a.Usage.ModelCalls > 0 {
 		parts = append(parts, plural(a.Usage.ModelCalls, "model call"))
 	}
 	if n := agentTokens(a); n > 0 {
@@ -616,6 +618,15 @@ func taskNotificationRows(text string, c transcript.RenderCtx) []string {
 	row := bullet(c, tok) + "Agent \"" + clean(desc) + "\" " + verb
 	if child != nil && child.DurationMs > 0 {
 		row += " " + g.Sep + " " + anim.FormatElapsed(time.Duration(child.DurationMs)*time.Millisecond)
+	}
+	// sxh addition (AGENT-04): tokens and tool count when reported.
+	if child != nil {
+		if n := agentTokens(child); n > 0 {
+			row += " " + g.Sep + " " + anim.FormatTokens(n) + " tokens"
+		}
+		if child.Usage != nil && child.Usage.ToolCalls > 0 {
+			row += " " + g.Sep + " " + plural(child.Usage.ToolCalls, "tool")
+		}
 	}
 	out := []string{term.TruncateWith(row, c.W, g.Ellipsis)}
 	if child != nil && child.ResultPrev != "" {

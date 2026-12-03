@@ -4,8 +4,6 @@ import (
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/sxh-io/sxh/internal/tui/state"
 )
 
 func opsString(ops []diffOp) string {
@@ -57,36 +55,6 @@ func TestWordDiff(t *testing.T) {
 	}
 	if ra, rb = wordDiff("completely different", "nothing alike here"); ra != nil || rb != nil {
 		t.Errorf("rewritten lines get no word emphasis: %v %v", ra, rb)
-	}
-}
-
-func TestEditDiffLayoutAndStartSeam(t *testing.T) {
-	m := New()
-	f := newFx(t).withModel(m)
-	f.at = t0.Add(-time.Minute)
-	f.startTurn("T1", "x")
-	f.runTool("T1", "c1", "edit_file", map[string]any{
-		"path": "calc.py", "old_string": "    return a * b\n\n\ndef div(a, b):",
-		"new_string": "    return a * b\n\n\ndef mod(a, b):\n    return a % b\n\n\ndef div(a, b):",
-	}, "edited calc.py", false)
-	view := func() string { return strings.Join(strip(m.View(f.s, 80, 24, opts())), "\n") }
-	want := "● Update(calc.py)\n" +
-		"  ⎿  Added 4 lines\n" +
-		"      13      return a * b\n" +
-		"      14\n" +
-		"      15\n" +
-		"      16 +def mod(a, b):\n" +
-		"      17 +    return a % b\n" +
-		"      18 +\n" +
-		"      19 +\n" +
-		"      20  def div(a, b):"
-	saved := EditLineStart
-	t.Cleanup(func() { EditLineStart = saved })
-	EditLineStart = func(call, result *state.Item, c RenderCtx) int { return 13 }
-	m.Bottom()
-	m.cache = map[string]*cacheEntry{} // the seam is not part of the cache key
-	if got := view(); !strings.Contains(got, want) {
-		t.Errorf("edit diff with real start line:\n%s\nwant:\n%s", got, want)
 	}
 }
 

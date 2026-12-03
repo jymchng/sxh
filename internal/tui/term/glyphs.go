@@ -43,6 +43,7 @@ type GlyphSet struct {
 	Left        string   // ←
 	Right       string   // →
 	Tokens      string   // ↓ (tokens)
+	Caret       string   // ▍ end of the item still streaming (sxh addition)
 	// Box drawing for tables and panels.
 	BoxH, BoxV                         string
 	BoxTL, BoxTR, BoxBL, BoxBR         string
@@ -61,7 +62,7 @@ var Unicode = &GlyphSet{
 	Warning: "⚠", Check: "✔", Cross: "✘", RadioOn: "◉", RadioOff: "◯",
 	TodoPending: "◻", TodoActive: "◼", Box: "☐", Fork: "⑂", Exited: "∙",
 	Used: "⛁", Free: "⛶", Buffer: "⛝", Search: "⌕",
-	Up: "↑", Down: "↓", Left: "←", Right: "→", Tokens: "↓",
+	Up: "↑", Down: "↓", Left: "←", Right: "→", Tokens: "↓", Caret: "▍",
 	BoxH: "─", BoxV: "│", BoxTL: "┌", BoxTR: "┐", BoxBL: "└", BoxBR: "┘",
 	BoxT: "┬", BoxB: "┴", BoxL: "├", BoxR: "┤", BoxX: "┼",
 	RoundTL: "╭", RoundTR: "╮", RoundBL: "╰", RoundBR: "╯",
@@ -82,7 +83,7 @@ var ASCIIGlyphs = &GlyphSet{
 	Warning: "!", Check: "+", Cross: "x", RadioOn: "(*)", RadioOff: "( )",
 	TodoPending: "[ ]", TodoActive: "[~]", Box: "[ ]", Fork: "Y", Exited: ".",
 	Used: "#", Free: ".", Buffer: "x", Search: "/",
-	Up: "^", Down: "v", Left: "<", Right: ">", Tokens: "v",
+	Up: "^", Down: "v", Left: "<", Right: ">", Tokens: "v", Caret: "_",
 	BoxH: "-", BoxV: "|", BoxTL: "+", BoxTR: "+", BoxBL: "+", BoxBR: "+",
 	BoxT: "+", BoxB: "+", BoxL: "+", BoxR: "+", BoxX: "+",
 	RoundTL: "+", RoundTR: "+", RoundBL: "+", RoundBR: "+",

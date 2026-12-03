@@ -13,10 +13,11 @@ const (
 	GateMonitors         Gate = "monitors"          // feature monitors | method monitor.list
 	GateProcessLogs      Gate = "process_logs"      // method process.logs (task detail output)
 	GateToolBackground   Gate = "tool_background"   // method tool.background (Ctrl+B)
+	GateAgentBackground  Gate = "agent_background"  // method agent.background (Ctrl+B on a foreground child)
+	GateAgentForeground  Gate = "agent_foreground"  // method agent.foreground (f in the tasks dialog)
 	GateGoals            Gate = "goals"             // feature goals | method session.goal.set
 	GateBackgroundAgents Gate = "background_agents" // feature background_agents
 	GateAgentCancel      Gate = "agent_cancel"      // method agent.cancel
-	GateAgentBackground  Gate = "agent_background"  // feature agent_background | method agent.background (Ctrl+B on an agent)
 	GateSessionTree      Gate = "session_tree"      // feature session_tree | method session.tree
 	GateOverview         Gate = "session_overview"  // feature session_overview | method session.overview
 	GateGlobalEvents     Gate = "global_events"     // feature global_events | method events.subscribe_all
@@ -30,12 +31,13 @@ func init() {
 	RegisterGate(GateMonitors, []string{"monitor.list"}, "monitor")
 	RegisterGate(GateProcessLogs, []string{"process.logs"})
 	RegisterGate(GateToolBackground, []string{"tool.background"}, "background_tools")
+	RegisterGate(GateAgentBackground, []string{"agent.background"}, "agent_background")
+	RegisterGate(GateAgentForeground, []string{"agent.foreground"}, "agent_foreground")
 	RegisterGate(GateSchedules, []string{"schedule.create"}, "schedule", "loop")
 	RegisterGate(GateGoals, []string{"session.goal.set"}, "goal")
 	RegisterGate(GateSubAgents, []string{"agent.cancel"}, "session_tree")
 	RegisterGate(GateBackgroundAgents, nil)
 	RegisterGate(GateAgentCancel, []string{"agent.cancel"})
-	RegisterGate(GateAgentBackground, []string{"agent.background"})
 	RegisterGate(GateSessionTree, []string{"session.tree"}, "subagents")
 	RegisterGate(GateOverview, []string{"session.overview"})
 	RegisterGate(GateGlobalEvents, []string{"events.subscribe_all"})

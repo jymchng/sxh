@@ -12,6 +12,7 @@ Feature strings (`runtime.capabilities.features`):
 | `schedule_wakeup` | the `schedule_wakeup` agent tool (self-paced loop) |
 | `cron_tools` | the `cron_create`, `cron_list` and `cron_delete` agent tools |
 | `goals` | `session.goal.*` methods and `goal.*` events |
+| `goal_pause` | a goal blocked on the user pauses (`paused*` fields, `goal.paused`, `goal.resumed`) |
 
 ## Schedules
 
@@ -110,12 +111,19 @@ schedule_id}`; an agent wake-up's input is prefixed
 creates a one-shot schedule (`created_by: "agent"`) for the calling
 session: after the delay `prompt` comes back to the agent as a turn.
 This is the self-paced loop: the agent decides when it runs next. The
-result names the schedule id and the due time.
+result names the schedule id and the due time. While the calling session
+has running **background subagents** the call is refused (`IsError`,
+`data.reason: "background_agents_running"`, `data.running: N`): each
+child's completion notification starts the next turn by itself, so a
+wake-up to check on them only adds turns.
 
 ### Agent tools `cron_create`, `cron_list`, `cron_delete` (BG-22)
 
 Claude Code's CronCreate, CronList and CronDelete over the same
-schedules, for the calling session only. Feature string: `cron_tools`.
+schedules, for the calling session only (a subagent's calls act on the
+subagent's own session). These are the only recurring-schedule agent
+tools; the description tells the model never to use them to wait for
+subagents it started. Feature string: `cron_tools`.
 
 - `cron_create {cron: string, prompt: string, recurring?: bool = true}`
   (effects: agent). `cron` is a 5-field expression in the daemon's local
@@ -156,7 +164,8 @@ the calls as `CronCreate(<cron>: <prompt>)` with `⎿ Scheduled <id>
   iterations,            // continuation turns sent so far
   evaluations,           // evaluator calls so far
   set_by?, last_reason?, pending_turn_id?,
-  set_at, updated_at
+  set_at, updated_at,
+  paused?, paused_at?, paused_reason?   // while blocked on the user (goal_pause)
 }
 ```
 
@@ -190,6 +199,16 @@ fallback; anything else is an evaluator error, never "met").
   `Continue toward the goal: <condition>. Evaluator: <reason>`
   (`source: "system"`, `metadata.trigger: "goal_continue"`), counted in
   `iterations` before it is sent.
+- **blocked** → the evaluator may add `"blocked": true` (with `"met":
+  false`) when the agent cannot progress without the user (it asked a
+  question it needs answered, or needs a decision, credentials or access
+  only the user can give): `goal.evaluated {met: false, blocked: true}`
+  and `goal.paused {reason}`; no continuation is sent and the goal shows
+  `paused` (a client renders Claude Code's `◎ /goal paused`). While
+  paused, turns not started by the user (monitors, notices, schedules)
+  are not evaluated. The next turn **the user** starts resumes it:
+  `goal.resumed`, then that turn is evaluated as usual. `/goal clear`
+  still clears it.
 - **cap**: when `max_iterations` is not 0 and `iterations` reached it, the
   goal is cleared with `reason: "max_iterations"` instead of continuing.
   With `0` (the default) there is no cap. Any value up to the largest
@@ -213,8 +232,10 @@ session's provider and model). Its token usage is reported in
 | Event | Payload |
 |---|---|
 | `goal.set` | `{session_id, condition, max_iterations, replaced?}` |
-| `goal.evaluated` | `{session_id, turn_id, condition, met, reason, iteration, max_iterations, error?, provider?, model?, usage?: {input_tokens, output_tokens, cache_read_tokens, cache_write_tokens}}` |
+| `goal.evaluated` | `{session_id, turn_id, condition, met, blocked?, reason, iteration, max_iterations, error?, provider?, model?, usage?: {input_tokens, output_tokens, cache_read_tokens, cache_write_tokens}}` |
 | `goal.achieved` | `{session_id, turn_id, condition, reason, iterations, turns, evaluations, duration_ms}` |
+| `goal.paused` | `{session_id, turn_id, condition, reason, iterations, evaluations}` |
+| `goal.resumed` | `{session_id, turn_id, condition}` (the user's turn that resumed it) |
 | `goal.cleared` | `{session_id, condition, reason: "user" \| "max_iterations" \| "turn_failed" \| "turn_cancelled" \| "undeliverable" \| "session_archived", iterations, evaluations, detail?}` |
 
 `turns` in `goal.achieved` counts the start turn plus the

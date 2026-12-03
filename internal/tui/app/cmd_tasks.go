@@ -421,18 +421,17 @@ func (m *Model) promoteShell(key string) tea.Cmd {
 	call := m.runningShellCall()
 	child := ""
 	if call == "" {
-		child = m.runningForegroundAgent()
+		child = m.foregroundChild()
 	}
 	if call == "" && child == "" {
 		m.toasts.Show("No shell command or agent is running in the foreground", m.now, 2*time.Second)
 		return nil
 	}
-	gate := daemonlink.GateToolBackground
-	if child != "" {
-		gate = daemonlink.GateAgentBackground
+	if child != "" && !m.gate(string(daemonlink.GateAgentBackground)) {
+		return m.unavailable("Backgrounding an agent", string(daemonlink.GateAgentBackground))
 	}
-	if !m.gate(string(gate)) {
-		return m.unavailable("Backgrounding", string(gate))
+	if child == "" && !m.gate(string(daemonlink.GateToolBackground)) {
+		return m.unavailable("Backgrounding", string(daemonlink.GateToolBackground))
 	}
 	if !m.o.Role.CanSubmit() {
 		m.toasts.Show("backgrounding needs a controller role", m.now, 3*time.Second)
@@ -449,26 +448,19 @@ func (m *Model) promoteShell(key string) tea.Cmd {
 	st.ctrlBAt = time.Time{}
 	link, ctx, sid := m.o.Link, m.ctx, m.s.ID()
 	if child != "" {
-		// A foreground agent (BG-06): agent.background, authorised as
-		// controller here (the parent of the child).
-		own, scope := m.agentScope(true)
+		// A foreground subagent (AGENT-02): the parent's task call
+		// returns and the parent is notified when the child finishes.
 		return async(func() func(*Model) tea.Cmd {
-			var res struct {
-				Backgrounded bool   `json:"backgrounded"`
-				Status       string `json:"status"`
+			var r struct {
+				Moved bool `json:"moved"`
 			}
-			err := asAttached(ctx, link, own, scope, daemonlink.RoleController, func() error {
-				return callInto(link, ctx, "agent.background", map[string]any{"session_id": child}, &res)
-			})
+			err := callInto(link, ctx, "agent.background", map[string]any{"session_id": child}, &r)
 			return func(m *Model) tea.Cmd {
-				switch {
-				case err != nil:
-					m.toasts.Show("could not move to the background: "+rpcErrText(err), m.now, 5*time.Second)
-				case !res.Backgrounded:
-					m.toasts.Show("The agent is no longer running in the foreground", m.now, 3*time.Second)
-				default:
-					m.toasts.Show("Moved to the background · ↓ to manage", m.now, 3*time.Second)
+				if err != nil {
+					m.toasts.Show("could not move the agent to the background: "+rpcErrText(err), m.now, 5*time.Second)
+					return nil
 				}
+				m.toasts.Show("Agent moved to the background · ↓ to manage", m.now, 3*time.Second)
 				return nil
 			}
 		})
@@ -487,25 +479,16 @@ func (m *Model) promoteShell(key string) tea.Cmd {
 	})
 }
 
-// runningForegroundAgent returns the child session of the running
-// foreground task call of the active turn (the newest one).
-func (m *Model) runningForegroundAgent() string {
+// foregroundChild returns the running foreground subagent the active turn
+// waits on ("" when none).
+func (m *Model) foregroundChild() string {
 	t := m.s.ActiveTurn()
 	if t == nil {
 		return ""
 	}
-	items := m.s.Items()
-	for i := len(items) - 1; i >= 0; i-- {
-		it := items[i]
-		if it.TurnID != t.ID || it.Type != state.ItemToolCall {
-			continue
-		}
-		cid, name, _ := it.ToolCall()
-		if name != "task" || m.s.ToolResult(cid) != nil {
-			continue
-		}
-		if c := m.s.Agents().ForCall(cid); c != nil && c.Live() && !c.Background {
-			return c.ChildID
+	for _, a := range m.s.Agents().All() {
+		if a.Live() && !a.Background && a.TurnID == t.ID {
+			return a.ChildID
 		}
 	}
 	return ""

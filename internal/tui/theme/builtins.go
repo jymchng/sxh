@@ -451,13 +451,25 @@ func ParseColor(s string) (ansi.Color, error) {
 	return nil, fmt.Errorf("unrecognised colour %q (use #rrggbb, rgb(r,g,b), ansi256(n) or ansi:<name>)", s)
 }
 
+// IsPluginName reports whether a theme name names a plugin's theme
+// ("<plugin>:<theme>", EXT-13) rather than a custom theme file.
+func IsPluginName(name string) bool {
+	p, t, ok := strings.Cut(name, ":")
+	return ok && p != "" && t != "" && !strings.ContainsAny(name, `/\`)
+}
+
 // Resolve picks the theme for a name: a built-in, or a custom theme file
 // <dir>/<name>.json. noColor applies WithNoColor. The error (if any) is a
 // diagnostic; the returned theme is always usable.
 func Resolve(name, dir string, noColor bool) (*Theme, error) {
 	t, ok := Builtin(name)
 	var err error
-	if !ok {
+	switch {
+	case !ok && IsPluginName(name):
+		// A plugin's theme ("<plugin>:<theme>"): the app loads it once
+		// the daemon lists it; until then the default theme is drawn.
+		t = Default()
+	case !ok:
 		path := filepath.Join(dir, name+".json")
 		t, err = Load(path)
 		if t == nil {

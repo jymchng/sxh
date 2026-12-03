@@ -3,6 +3,12 @@
 ## Unreleased — background tasks (BG)
 
 ### Added
+- Model tools `cron_create`, `cron_list` and `cron_delete` (Claude Code's
+  CronCreate, CronList and CronDelete, with its wording): recurring or
+  one-shot cron jobs of the session on the daemon scheduler, 30-day
+  expiry. They are the only recurring-schedule tools; the interim
+  `schedule_create` / `schedule_list` / `schedule_delete` set is gone.
+  Feature `cron_tools`.
 - Monitor over a WebSocket: the `monitor` tool takes `ws: {url,
   protocols?}`. Each text frame becomes an event, binary frames are
   reported as `[binary frame, N bytes]`, and the close code ends the watch.

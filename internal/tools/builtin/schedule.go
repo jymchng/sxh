@@ -11,20 +11,42 @@ import (
 	"github.com/sxh-io/sxh/internal/tools"
 )
 
+// ScheduleToolOptions are the optional hooks of the scheduling tools.
+type ScheduleToolOptions struct {
+	// BackgroundAgents counts the session's running background subagents.
+	// While any runs, schedule_wakeup is refused: each child's completion
+	// notification starts the session's next turn by itself, and a
+	// wake-up to check on them only adds turns (side-by-side 2026-12-03
+	// row 11.3).
+	BackgroundAgents func(ctx context.Context, sessionID string) int
+}
+
 // ScheduleTools returns the agent's scheduling tools for one session:
 // schedule_wakeup (the self-paced loop) and cron_create, cron_list and
 // cron_delete (Claude Code's CronCreate, CronList and CronDelete; BG-22).
-func ScheduleTools(svc *scheduler.Service, info SessionInfo) []tools.Tool {
+func ScheduleTools(svc *scheduler.Service, info SessionInfo, opts ScheduleToolOptions) []tools.Tool {
 	if svc == nil {
 		return nil
 	}
 	b := cronBase{svc: svc, sessionID: info.SessionID}
-	return []tools.Tool{&scheduleWakeup{svc: svc, sessionID: info.SessionID}, &cronCreate{b}, &cronList{b}, &cronDelete{b}}
+	return []tools.Tool{
+		&scheduleWakeup{svc: svc, sessionID: info.SessionID, agents: opts.BackgroundAgents},
+		&cronCreate{b}, &cronList{b}, &cronDelete{b},
+	}
+}
+
+// callSession is the session of the call (the tool's own by default).
+func callSession(ctx context.Context, own string) string {
+	if cc, ok := tools.CallFrom(ctx); ok && cc.SessionID != "" {
+		return cc.SessionID
+	}
+	return own
 }
 
 type scheduleWakeup struct {
 	svc       *scheduler.Service
 	sessionID string
+	agents    func(ctx context.Context, sessionID string) int
 }
 
 // maxWakeupSeconds bounds delay_seconds in the schema; the scheduler
@@ -35,7 +57,8 @@ func (t *scheduleWakeup) Definition() tools.Definition {
 	return tools.Definition{
 		Name: "schedule_wakeup",
 		Description: "Schedule your own next turn: after delay_seconds the prompt comes back to you as an automatic turn in this session. " +
-			"Use it to pace a loop yourself (check again later) instead of waiting or polling. One call schedules one wake-up.",
+			"Use it to pace a loop yourself (check again later) instead of waiting or polling. One call schedules one wake-up. " +
+			"Do not use it to wait for subagents you started: their completion notifications start your next turn by themselves.",
 		InputSchema: schema(fmt.Sprintf(`{"delay_seconds":{"type":"integer","minimum":1,"maximum":%d},"prompt":{"type":"string","description":"What to do when you wake up."}}`, maxWakeupSeconds)),
 		Effects:     []tools.Effect{tools.EffectAgent},
 		ResourceKey: "prompt",
@@ -61,6 +84,14 @@ func (t *scheduleWakeup) Execute(ctx context.Context, input json.RawMessage) (to
 		return tools.Result{Output: fmt.Sprintf("delay_seconds must be between 1 and %d", maxWakeupSeconds), IsError: true}, nil
 	case strings.TrimSpace(a.Prompt) == "":
 		return tools.Result{Output: "prompt is required", IsError: true}, nil
+	}
+	if t.agents != nil {
+		if n := t.agents(ctx, sid); n > 0 {
+			return tools.Result{Output: fmt.Sprintf("Not scheduled: %d background subagent(s) you started are still running. "+
+				"You will be notified automatically when each one finishes, and that notification starts your next turn. "+
+				"Do not poll them; end your turn now (or continue other work).", n), IsError: true,
+				Data: map[string]any{"reason": "background_agents_running", "running": n}}, nil
+		}
 	}
 	sch, err := t.svc.Wakeup(ctx, sid, time.Duration(a.DelaySeconds)*time.Second, a.Prompt)
 	if err != nil {

@@ -460,3 +460,97 @@ func TestE1RestartNeverStartsATurn(t *testing.T) {
 		}
 	}
 }
+
+// BG-22: the model creates, lists and cancels recurring schedules of its
+// own session (cron_create, cron_list, cron_delete); another session's
+// schedule is unknown to it.
+func TestE1RecurringScheduleTools(t *testing.T) {
+	e := startE1(t, nil)
+	ctx := context.Background()
+	e.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{{
+		Name: "create", Match: "^every five minutes",
+		Steps: []fake.ScriptStep{
+			{ToolCalls: []fake.ToolCall{toolCall("c1", "cron_create", map[string]any{"cron": "*/5 * * * *", "prompt": "check the build"})}},
+			{ToolCalls: []fake.ToolCall{toolCall("c2", "cron_create", map[string]any{"cron": "* * *", "prompt": "x"})}},
+			{ToolCalls: []fake.ToolCall{toolCall("c3", "cron_list", map[string]any{})}},
+			{Text: []string{"scheduled"}},
+		},
+	}}})
+	e.submit("every five minutes check the build")
+	list, err := e.c.ScheduleList(ctx, e.sid, false)
+	if err != nil || len(list) != 1 || list[0].Cron != "*/5 * * * *" || list[0].CreatedBy != "agent" || list[0].Kind != "recurring" || list[0].ExpiresAt == nil {
+		t.Fatalf("schedules after cron_create: %+v %v", list, err)
+	}
+	id := list[0].ID
+	if got := e.lastRequest(); !strings.Contains(got, "Scheduled recurring job "+id+" (Every 5 minutes)") ||
+		!strings.Contains(got, "Invalid cron expression '* * *'") || !strings.Contains(got, id+" — Every 5 minutes (recurring)") {
+		t.Fatalf("tool results:\n%s", got)
+	}
+
+	other := e.newSession("other")
+	foreign, err := e.c.ScheduleCreate(ctx, other, "theirs", client.ScheduleCreateOptions{IntervalMS: 60_000})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{{
+		Name: "delete", Match: "^stop it",
+		Steps: []fake.ScriptStep{
+			{ToolCalls: []fake.ToolCall{toolCall("d1", "cron_delete", map[string]any{"id": foreign.ID})}},
+			{ToolCalls: []fake.ToolCall{toolCall("d2", "cron_delete", map[string]any{"id": id})}},
+			{Text: []string{"stopped"}},
+		},
+	}}})
+	e.submit("stop it")
+	if got := e.lastRequest(); !strings.Contains(got, "Cancelled job "+id+".") || !strings.Contains(got, "No scheduled job with id '"+foreign.ID+"'") {
+		t.Fatalf("delete results:\n%s", got)
+	}
+	if _, err := e.c.ScheduleGet(ctx, id); rpcCode(err) != -32001 {
+		t.Fatalf("deleted schedule still there: %v", err)
+	}
+	if _, err := e.c.ScheduleGet(ctx, foreign.ID); err != nil {
+		t.Fatalf("another session's schedule was deleted: %v", err)
+	}
+}
+
+// BG-26 over the socket: the evaluator finds the agent blocked on the
+// user, the goal pauses (goal.paused, goal.get paused), no continuation
+// is sent, and the user's next turn resumes it (goal.resumed) and is
+// evaluated.
+func TestE1GoalPausedUntilTheUserReplies(t *testing.T) {
+	e := startE1(t, nil)
+	ctx := context.Background()
+	blocked, _ := json.Marshal(map[string]any{"met": false, "blocked": true, "reason": "the agent asked which region to deploy to"})
+	met, _ := json.Marshal(map[string]any{"met": true, "reason": "deployed to eu-west"})
+	// The verdict turns to met once the transcript holds the user's answer.
+	e.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{
+		{Name: "judge-met", MatchSystem: "strict completion checker", Match: "eu-west", Then: "repeat_last",
+			Steps: []fake.ScriptStep{{Text: []string{string(met)}}}},
+		{Name: "judge", MatchSystem: "strict completion checker", Then: "repeat_last",
+			Steps: []fake.ScriptStep{{Text: []string{string(blocked)}}}},
+	}})
+	g, err := e.c.GoalSet(ctx, e.sid, "the app is deployed", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.waitTurn(g.TurnID, "COMPLETED")
+	waitUntil(t, 10*time.Second, "the goal to pause", func() bool {
+		cur, err := e.c.GoalGet(ctx, e.sid)
+		return err == nil && cur != nil && cur.Paused
+	})
+	cur, _ := e.c.GoalGet(ctx, e.sid)
+	if cur.PausedReason != "the agent asked which region to deploy to" || cur.PausedAt == nil {
+		t.Fatalf("paused goal: %+v", cur)
+	}
+	e.assertQuiet(400*time.Millisecond, "paused goal")
+	if n := len(e.turns()); n != 1 {
+		t.Fatalf("%d turns while paused, want 1", n)
+	}
+	e.submit("eu-west")
+	waitUntil(t, 10*time.Second, "the goal to be achieved", func() bool {
+		cur, err := e.c.GoalGet(ctx, e.sid)
+		return err == nil && cur == nil
+	})
+	if n := e.eventTypes("goal.paused", "goal.resumed", "goal.achieved"); n["goal.paused"] != 1 || n["goal.resumed"] != 1 || n["goal.achieved"] != 1 {
+		t.Fatalf("goal events: %v", n)
+	}
+}

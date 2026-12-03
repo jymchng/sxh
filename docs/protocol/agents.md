@@ -10,7 +10,10 @@ changes is updated here in the same commit.
 Capability strings (`runtime.capabilities.features`): `subagents`,
 `background_agents`, `agent_definitions`, `session_tree`, `session_overview`,
 `global_events`, `hub_child_decisions` (§3.3), `agent_mentions` (§5.1),
-`agent_background` (`agent.background`, §3.2a).
+`subagent_effort`, `subagent_waiting` (§2.4, `subagent.waiting`, `session.tree` `waiting`,
+`approval_tool`, `approval_since`, `ended_at`), `agent_tool_counts`
+(`usage.tool_calls`, §3.1), `agent_background` and `agent_foreground`
+(§3.2a).
 Messaging is in
 [`messaging.md`](messaging.md).
 
@@ -49,6 +52,7 @@ call lasts as long as the child turn, which may itself wait for humans).
   "prompt": "the complete task; the child does not see the parent conversation",
   "subagent_type": "general-purpose",
   "model": "optional model override",
+  "effort": "optional effort: a named level (low … max) or an integer",
   "run_in_background": false
 }
 ```
@@ -66,7 +70,14 @@ What happens:
 3. A child session (`kind = "subagent"`, named after `description`) is created
    on the parent's workspace. It inherits the parent's `permission_mode`,
    `provider`, `model` and `effort`. The definition's `model` and then the
-   call's `model` override the model. The definition's `permissionMode` may
+   call's `model` override the model. The **effort** (AGENT-19, feature
+   `subagent_effort`) is the call's `effort`, else the definition's `effort`,
+   else `agents.subagent_effort` (env `SXH_SUBAGENT_EFFORT`; Claude Code's
+   `CLAUDE_CODE_SUBAGENT_EFFORT`), else the parent's. A level that is not an
+   accepted effort (`session.configure` rules) is a tool error when it comes
+   from the call, and is ignored (logged) from a definition or the config.
+   The child's shell commands see the level as `SXH_EFFORT` (shell.md
+   "Environment"; Claude Code's `CLAUDE_EFFORT`). The definition's `permissionMode` may
    only keep or **narrow** the parent's mode, in the order `plan` <
    `dontAsk` < `default` < `acceptEdits` < `bypassPermissions`; a widening or
    unsupported mode is ignored and the tool result data carries a `note`
@@ -137,6 +148,29 @@ run: there is no repeating "still waiting" notice. No notice is sent for an
 `interrupted` run, nor for a run a human started by typing into the child
 (turn source `user`); the parent still gets `subagent.completed`.
 
+### 2.4 Waiting on its own background work
+
+A child whose turn **completes** while background work it started still
+runs (a managed shell it started, `started_by: agent`, still running, or a
+background subagent of its own) stays alive: its run is not finished, no
+`subagent.completed` or completion notice is written, and the parent's log
+gets one durable `subagent.waiting` for that ended turn (never repeated).
+The work's own completion notice (the process-exit turn, a monitor event,
+its subagent's `<task_notification>`) starts a turn in the child that
+**continues the same run** (no `subagent.started`, `run` unchanged). When
+that turn completes with nothing left running, the run finishes once, with
+one completion notice. A shell that ends without an exit turn (stopped, or
+started without exit notification) finishes the waiting run as soon as
+nothing else runs. A failed or cancelled turn finishes the run at once.
+Input typed by a user or a message starts a new run as before. After a
+daemon restart a waiting run is finished like any other open run (§2.3).
+
+`session.tree` shows the state: `status: "running"`, `activity:
+"waiting on 1 shell · <description>"` and `waiting {shells, agents,
+descriptions?, since}` (`since` = end of the child's last turn), so a
+client can render `waiting on 1 shell · <description> · since 4:23 PM`
+without counters.
+
 ### 2.3 Restart
 
 After a daemon restart no child is reported `running` unless it is. Core
@@ -181,9 +215,12 @@ session. `Node`:
   "description": "…", "subagent_type": "…", "background": false, "model": "…",
   "activity": "running execute_shell",
   "usage": {"input_tokens": 0, "output_tokens": 0, "cache_read_tokens": 0, "cache_write_tokens": 0, "model_calls": 0,
-            "cost_micro_usd": 0, "unpriced_calls": 0},
+            "cost_micro_usd": 0, "unpriced_calls": 0, "tool_calls": 0},
   "subtree_usage": { … },
   "pending_approvals": 0, "pending_interactions": 0, "queued_messages": 0,
+  "approval_tool": "execute_shell", "approval_since": "…",
+  "waiting": {"shells": 1, "agents": 0, "descriptions": ["…"], "since": "…"},
+  "ended_at": "…",
   "created_at": "…", "updated_at": "…",
   "children": [ Node… ]
 }
@@ -195,9 +232,17 @@ waiting for approval), else the last run's outcome for a subagent, else
 and is **absent** when there are none (never zero as a placeholder).
 `cost_micro_usd` sums the calls the usage module priced (`priced: true` in the
 event); `unpriced_calls` counts calls without a price, whose cost is unknown
-(a cost with `unpriced_calls > 0` is a lower bound). The same object is used by
+(a cost with `unpriced_calls > 0` is a lower bound). `tool_calls` counts the
+tool calls the model made (its `tool_call` conversation items; for
+`subagent.completed` and the task result, those of the run's turn), so a
+client can show `N tools` / `N tool uses` (AGENT-04, AGENT-09). The same object is used by
 `subagent.completed.usage`, the task tool result data and the overview.
-`subtree_usage` adds every descendant that has usage. `activity` is the live
+`subtree_usage` adds every descendant that has usage. `approval_tool` and
+`approval_since` describe the oldest pending approval (`approval: <tool> ·
+waiting 40s`). `waiting` is present while the child waits on its own
+background work (§2.4). `ended_at` is when the child's last run ended
+(absent while it runs), so a client keeps failed or stopped rows for 30 s by
+server time. `activity` is the live
 activity text when the daemon has one (`running execute_shell`, `thinking`,
 `responding`, `waiting for approval: <tool>`) and is otherwise derived from the
 latest turn status; it is empty for an idle session.
@@ -214,23 +259,34 @@ when the child had no active turn; `status` is then the run status (`completed`,
 Errors: not found (unknown session), invalid params (not a subagent session),
 unauthorized/denied (no controller attachment on the child or any ancestor).
 
-### 3.2a `agent.background` (BG-06)
+### 3.2a `agent.background` and `agent.foreground`
 
-Moves a **foreground** child run to the background, as Claude Code's Ctrl+B
-does for a running agent. The parent's waiting `task` call returns at once
-with `The user moved subagent "<description>" (session <id>) to the
-background. It keeps running; you will be notified with its result when it
-finishes; …` and `data {background: true, backgrounded: true, status:
-"running", child_session_id, …}`; the parent turn continues. The run is
-stored as a background run, a durable `subagent.backgrounded` is written to
-the parent, and the child's end produces `subagent.completed {background:
-true}` and the `<task_notification>` turn of §2.2. Cancelling the parent turn
-no longer cascades to the child.
+`{session_id}` (a subagent child; controller on the child or an ancestor,
+as `agent.cancel`) → `{session_id, moved, background, status}`.
 
-`backgrounded` is false (and `status` is the run status) when the run is not
-a running foreground run waited on by a `task` call: it already ended, it
-was started in the background, or it was already moved. Errors as
-`agent.cancel`.
+- `agent.background` (feature `agent_background`; Claude Code Ctrl+B on a
+  running agent, BG-06/AGENT-02) moves a running **foreground** child to the
+  background: the run's `background` flag is set, the parent's waiting
+  `task` call returns at once (`The user moved this subagent … to the
+  background`, data `moved_to_background: true`), the parent's turn goes
+  on, and the parent is notified when the child finishes (§2.2), exactly as
+  for a child started with `run_in_background`. Durable
+  `subagent.backgrounded {child_session_id, call_id, turn_id, description,
+  by_client}` in the parent.
+- `agent.foreground` (feature `agent_foreground`; `f` in the tasks dialog,
+  AGENT-07) brings a running **background** child to the foreground of every
+  client of the parent: durable `subagent.foregrounded {child_session_id,
+  call_id, description, by_client}`, and `session.tree` reports
+  `foreground: true` until the run ends or the child is backgrounded again
+  (kept in memory; a daemon restart clears it). The parent's model already
+  received its launch result and is still notified when the child finishes;
+  the move changes what clients show (the child's live progress as the
+  parent's activity), not what the model sees.
+- `moved` is false when the child already is where it was asked to go, or
+  its run is not running (`status` then says how it ended).
+
+Errors: not found, invalid params (not a subagent session), unauthorized or
+denied (no controller attachment on the child or an ancestor).
 
 ### 3.3 Authorization on child sessions (attachment inheritance)
 
@@ -406,10 +462,12 @@ log.
 
 | Event | Payload |
 |---|---|
-| `subagent.started` | `{child_session_id, call_id, turn_id, child_turn_id?, description, subagent_type, background, model, depth, run, source}` |
+| `subagent.started` | `{child_session_id, call_id, turn_id, child_turn_id?, description, subagent_type, background, model, effort?, depth, run, source}` |
 | `subagent.progress` (ephemeral) | `{child_session_id, activity, tool?, phase?, tokens?}` |
 | `subagent.completed` | `{child_session_id, call_id, child_turn_id, status, result_preview, error?, usage?, background, duration_ms, run}` |
-| `subagent.backgrounded` | `{child_session_id, call_id, turn_id, description, subagent_type}` (a foreground run moved to the background, §3.2a) |
+| `subagent.backgrounded` | `{child_session_id, call_id, turn_id, description, by_client}` (§3.2a) |
+| `subagent.foregrounded` | `{child_session_id, call_id, description, by_client}` (§3.2a) |
+| `subagent.waiting` | `{child_session_id, call_id, child_turn_id, description, shells, agents, descriptions?, since, run, activity, duration_ms}` (§2.4) |
 | `subagent.attention` | `{child_session_id, event, kind, state, approval_id?, interaction_id?, interaction_kind?, tool?, summary?, via_session_id?, decided_from_session_id?}` |
 
 - `subagent.started.turn_id` is the parent turn that spawned the child;
@@ -464,6 +522,7 @@ You review code. …
 | `model` | no | model override; `inherit` or empty inherits |
 | `permissionMode` | no | permission mode override (must be a mode the daemon accepts) |
 | `color` | no | carried to clients |
+| `effort` | no | the child's effort level (AGENT-19; the task call's `effort` wins) |
 | `memory` | no | `user`, `project` or `local`: every run of this type gets the `agent` memory scope (`memory.md`); stored as the daemon-managed child config key `agent_memory` (`<name>:<mode>`); another value is a warning |
 
 Other keys do not stop a file from loading (files written for other tools
@@ -522,6 +581,7 @@ daemon does not spawn the child itself: the model writes the child's
 |---|---|---|
 | `agents.max_depth` | `1` | how deep `task` may nest. 1: a primary session may spawn children, children may not spawn |
 | `agents.max_parallel` | `8` | running children per session tree |
+| `agents.subagent_effort` | `""` | default effort of subagents without their own (env `SXH_SUBAGENT_EFFORT`; `""` = the parent's) |
 | `agents.trust_project_definitions` | `false` | fallback trust decision when no `trust` module is loaded |
 | `agents.user_dir` | `""` | override of the user agents directory |
 | `agents.message_queue_cap` | `50` | undelivered messages per recipient (see `messaging.md`) |

@@ -361,3 +361,151 @@ func TestParseSince(t *testing.T) {
 		}
 	}
 }
+
+// TestPriceMultiplierAndCostBasis (SESS-27): a configured multiplier
+// scales the cost, and every per-model row says how it was priced.
+func TestPriceMultiplierAndCostBasis(t *testing.T) {
+	db := openDB(t)
+	ctx := context.Background()
+	contracted := func(_ context.Context, provider, model string) *providers.Pricing {
+		switch {
+		case provider == "gw" && model == "priced":
+			return &providers.Pricing{InputPerMTok: 2, OutputPerMTok: 10, CacheReadPerMTok: 0.5, CacheWritePerMTok: 2.5, Multiplier: 0.5}
+		case provider == "gw" && model == "list":
+			return &providers.Pricing{InputPerMTok: 1}
+		}
+		return nil
+	}
+	s := New(db.SQL(), contracted)
+	rec, err := s.RecordTx(ctx, db.SQL(), Call{SessionID: "s1", TurnID: "t1", Provider: "gw", Model: "priced",
+		InputTokens: 1000, OutputTokens: 100, CacheReadTokens: 4000, CacheWriteTokens: 200})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rec.CostMicroUSD != 2750 { // 5500 at list price, times 0.5
+		t.Fatalf("multiplied cost = %d, want 2750", rec.CostMicroUSD)
+	}
+	for _, c := range []Call{
+		{SessionID: "s1", TurnID: "t1", Iteration: 2, Provider: "gw", Model: "list", InputTokens: 10},
+		{SessionID: "s1", TurnID: "t1", Iteration: 3, Provider: "gw", Model: "mystery", InputTokens: 10},
+	} {
+		if _, err := s.RecordTx(ctx, db.SQL(), c); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// A model that was unpriced when called and is priced now: partial.
+	if _, err := New(db.SQL(), nil).RecordTx(ctx, db.SQL(), Call{SessionID: "s1", TurnID: "t1", Iteration: 4, Provider: "gw", Model: "list", InputTokens: 10}); err != nil {
+		t.Fatal(err)
+	}
+	rep, err := s.Session(ctx, "s1", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]string{}
+	for _, m := range rep.ByModel {
+		mult := ""
+		if m.Multiplier != nil {
+			mult = fmt.Sprint(*m.Multiplier)
+		}
+		got[m.Model] = m.CostBasis + "/" + mult
+		if m.CostBasis == CostUnpriced && m.CostMicroUSD != nil {
+			t.Fatalf("unpriced row carries a cost: %+v", m)
+		}
+	}
+	want := map[string]string{"priced": "configured/0.5", "list": "partial/", "mystery": "unpriced/"}
+	for k, v := range want {
+		if got[k] != v {
+			t.Fatalf("rows %v, want %v", got, want)
+		}
+	}
+	rt, err := s.Runtime(ctx, time.Time{})
+	if err != nil || len(rt.ByModel) != 3 || rt.ByModel[0].CostBasis == "" {
+		t.Fatalf("runtime rows: %+v %v", rt, err)
+	}
+}
+
+func TestPublicBaseURLHidesCredentials(t *testing.T) {
+	for _, c := range []struct{ typ, in, want string }{
+		{"openai", "", "https://api.openai.com/v1"},
+		{"anthropic", "", "https://api.anthropic.com"},
+		{"fake", "", ""},
+		{"openai", "http://localhost:4000/v1/", "http://localhost:4000/v1"},
+		{"openai", "https://user:secret@gw.example/v1?key=sk-1#x", "https://gw.example/v1"},
+		{"openai", "not a url", ""},
+	} {
+		if got := publicBaseURL(c.typ, c.in); got != c.want {
+			t.Errorf("publicBaseURL(%q, %q) = %q, want %q", c.typ, c.in, got, c.want)
+		}
+	}
+}
+
+// TestStatsDaysStreaksAndPeaks (SESS-24): records on Dec 1, 2, 3 and 5
+// (in UTC+5:30), with "now" on Dec 6 local time.
+func TestStatsDaysStreaksAndPeaks(t *testing.T) {
+	db := openDB(t)
+	ctx := context.Background()
+	loc := time.FixedZone("IST", 5*3600+1800)
+	s := New(db.SQL(), pricer)
+	s.now = func() time.Time { return time.Date(2026, 12, 6, 9, 0, 0, 0, loc) }
+	at := func(day, hour, min int) time.Time { return time.Date(2026, 12, day, hour, min, 0, 0, loc) }
+	repo := sqlite.UsageRepo{}
+	for i, r := range []sqlite.UsageRecord{
+		// Dec 1 00:10 local is Nov 30 in UTC: must land on Dec 1.
+		{SessionID: "a", Provider: "gw", Model: "priced", InputTokens: 100, OutputTokens: 10, CreatedAt: at(1, 0, 10)},
+		{SessionID: "a", Provider: "gw", Model: "priced", InputTokens: 100, CreatedAt: at(1, 2, 10)},
+		{SessionID: "b", Provider: "gw", Model: "cheap", InputTokens: 5, CacheReadTokens: 5, CreatedAt: at(2, 14, 5)},
+		{SessionID: "b", Provider: "gw", Model: "cheap", InputTokens: 5, CreatedAt: at(2, 14, 50)},
+		{SessionID: "b", Provider: "gw", Model: "priced", InputTokens: 1000, CacheWriteTokens: 20, CreatedAt: at(3, 14, 0)},
+		{SessionID: "s1", Provider: "gw", Model: "cheap", OutputTokens: 1, CreatedAt: at(5, 23, 59)},
+	} {
+		r := r
+		if err := repo.InsertTx(ctx, db.SQL(), &r); err != nil {
+			t.Fatalf("insert %d: %v", i, err)
+		}
+	}
+	st, err := s.Stats(ctx, time.Time{}, loc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var dates []string
+	for _, d := range st.Days {
+		dates = append(dates, d.Date)
+	}
+	if strings.Join(dates, ",") != "2026-12-01,2026-12-02,2026-12-03,2026-12-05" {
+		t.Fatalf("days %v", dates)
+	}
+	if d := st.Days[1]; d.Input != 10 || d.CacheRead != 5 || d.Tokens != 15 || d.Requests != 2 || d.Sessions != 1 ||
+		len(d.ByModel) != 1 || d.ByModel[0].Model != "cheap" {
+		t.Fatalf("Dec 2: %+v", d)
+	}
+	if st.TotalTokens != 210+15+1020+1 || st.Sessions != 3 || st.ActiveDays != 4 || st.RangeDays != 6 {
+		t.Fatalf("totals: %+v", st)
+	}
+	if st.LongestStreak != 3 || st.CurrentStreak != 1 { // Dec 1-3; Dec 5 is yesterday
+		t.Fatalf("streaks: current %d longest %d", st.CurrentStreak, st.LongestStreak)
+	}
+	if st.FavoriteModel == nil || st.FavoriteModel.Model != "priced" || st.FavoriteModel.Tokens != 1230 {
+		t.Fatalf("favourite: %+v", st.FavoriteModel)
+	}
+	if st.MostActiveDay == nil || st.MostActiveDay.Date != "2026-12-03" {
+		t.Fatalf("most active day: %+v", st.MostActiveDay)
+	}
+	if st.PeakHour == nil || *st.PeakHour != 14 || st.Hours[14] != 3 || len(st.Hours) != 24 {
+		t.Fatalf("peak hour: %v %v", st.PeakHour, st.Hours)
+	}
+	// b spans Dec 2 14:05 to Dec 3 14:00.
+	if st.LongestSession == nil || st.LongestSession.SessionID != "b" ||
+		st.LongestSession.DurationMS != (23*time.Hour+55*time.Minute).Milliseconds() {
+		t.Fatalf("longest session: %+v", st.LongestSession)
+	}
+	// A 2-day range: Dec 5 and today.
+	recent, err := s.Stats(ctx, at(5, 0, 0), loc)
+	if err != nil || recent.RangeDays != 2 || recent.ActiveDays != 1 || recent.CurrentStreak != 1 {
+		t.Fatalf("recent: %+v %v", recent, err)
+	}
+	// Nothing recorded: empty, not zero-filled figures.
+	empty, err := New(openDB(t).SQL(), nil).Stats(ctx, time.Time{}, nil)
+	if err != nil || len(empty.Days) != 0 || empty.FavoriteModel != nil || empty.PeakHour != nil || empty.Timezone != "UTC" {
+		t.Fatalf("empty: %+v %v", empty, err)
+	}
+}

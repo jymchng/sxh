@@ -22,12 +22,7 @@ type cronBase struct {
 	sessionID string
 }
 
-func (b cronBase) session(ctx context.Context) string {
-	if cc, ok := tools.CallFrom(ctx); ok && cc.SessionID != "" {
-		return cc.SessionID
-	}
-	return b.sessionID
-}
+func (b cronBase) session(ctx context.Context) string { return callSession(ctx, b.sessionID) }
 
 // cronNextRun is the text of a next run time, in the daemon's zone.
 func cronNextRun(t *time.Time) string {
@@ -51,7 +46,7 @@ func (t *cronCreate) Definition() tools.Definition {
 			"Uses standard 5-field cron in the user's local timezone: minute hour day-of-month month day-of-week. \"0 9 * * *\" means 9am local.\n" +
 			"One-shot tasks (recurring: false): for \"remind me at X\" or \"at <time>, do Y\" requests, fire once then auto-delete. Pin minute/hour/day-of-month/month to specific values.\n" +
 			"Recurring jobs (recurring: true, the default): for \"every N minutes\" / \"every hour\" / \"weekdays at 9am\" requests, e.g. \"*/5 * * * *\".\n" +
-			"When you are about to agree to do something at a set time or at fixed intervals, use this tool and not a promise in your reply, which nothing would carry out; to catch a change as it happens, use monitor.\n" +
+			"When you are about to agree to do something at a set time or at fixed intervals, use this tool and not a promise in your reply, which nothing would carry out; to catch a change as it happens, use monitor. Never use it to wait for subagents you started: their completion notifications start your next turn by themselves.\n" +
 			fmt.Sprintf("Jobs are kept by sxh-daemon (they survive restarts) and fire only while the session can take turns. Recurring jobs auto-expire after %d days; tell the user about the limit when scheduling one. Returns a job ID you can pass to cron_delete.", days),
 		InputSchema: schema(`{"cron":{"type":"string","description":"Standard 5-field cron expression in local time: \"M H DoM Mon DoW\" (e.g. \"*/5 * * * *\" = every 5 minutes, \"30 14 28 2 *\" = Feb 28 at 2:30pm local once)."},"prompt":{"type":"string","description":"The prompt to enqueue at each fire time."},"recurring":{"type":"boolean","description":"true (default) = fire on every cron match until deleted or auto-expired. false = fire once at the next match, then auto-delete. Use false for \"remind me at X\" one-shot requests with pinned minute/hour/dom/month."}}`),
 		Effects:     []tools.Effect{tools.EffectAgent},

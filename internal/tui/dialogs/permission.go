@@ -482,7 +482,7 @@ func (p *Permission) View(env Env, w, h int) []string {
 			subj = append(subj, " "+th.Render(theme.Suggestion, "│")+" "+wl)
 		}
 	case sp.kind == "diff":
-		subj = sp.render(th, w)
+		subj = sp.render(th, w, previewHunks(env, a))
 	default:
 		subject := term.Sanitize(sp.subject, term.Subject)
 		lines := strings.Split(subject, "\n")

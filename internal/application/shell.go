@@ -1,6 +1,7 @@
 package application
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"os"
@@ -282,6 +283,23 @@ func (s *Services) SessionSetEnv(ctx context.Context, sessionID string, env map[
 		vetted.Ignored = []string{}
 	}
 	return SessionEnvResult{Env: vetted.Env, Ignored: vetted.Ignored}, nil
+}
+
+// EnvEffort names the variable that carries a session's effective effort
+// level into its shell commands (Claude Code CLAUDE_EFFORT; AGENT-19).
+const EnvEffort = "SXH_EFFORT"
+
+// effortEnv exports the session's effective effort (its own, else the
+// settings default); nothing when none applies.
+func (s *Services) effortEnv(ctx context.Context, sessionID string) []string {
+	sess, err := s.SessionGet(ctx, sessionID)
+	if err != nil {
+		return nil
+	}
+	if e := cmp.Or(sess.Config[ConfigEffort], s.settingsDefault(sess, ConfigEffort)); e != "" {
+		return []string{EnvEffort + "=" + e}
+	}
+	return nil
 }
 
 // ---- working directory ----

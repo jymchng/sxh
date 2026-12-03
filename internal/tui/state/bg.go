@@ -151,8 +151,8 @@ type Goal struct {
 	Evaluations   int       `json:"evaluations"`
 	LastReason    string    `json:"last_reason,omitempty"`
 	SetAt         time.Time `json:"set_at"` // zero when unknown
-	// Paused is a goal the model paused because only the user can unblock
-	// it (Claude Code). sxhd has no such state today: nothing sets it.
+	// Paused is a goal paused because only the user can unblock it
+	// (goal.paused; goal.get `paused`); goal.resumed clears it.
 	Paused bool `json:"paused,omitempty"`
 	// Tokens is input plus output tokens of the turns since goal.set and
 	// of the evaluator calls (schedules.md "Goals"). TokensKnown is true
@@ -482,7 +482,7 @@ func init() {
 		Register(t, reduceSchedule)
 	}
 	Register("usage.recorded", reduceGoalUsage)
-	for _, t := range []string{"goal.set", "goal.evaluated", "goal.achieved", "goal.cleared"} {
+	for _, t := range []string{"goal.set", "goal.evaluated", "goal.achieved", "goal.cleared", "goal.paused", "goal.resumed"} {
 		Register(t, reduceGoal)
 	}
 }
@@ -813,6 +813,16 @@ func reduceGoal(s *Session, e Event) Change {
 			b.goal.Tokens += p.Usage.InputTokens + p.Usage.OutputTokens
 		case p.Error == "":
 			b.goal.TokensKnown = false // an evaluator call without usage
+		}
+	case "goal.paused", "goal.resumed":
+		// BG-26: the evaluator found the agent blocked on the user; the
+		// user's next turn resumes the goal.
+		if b.goal == nil {
+			b.goal = &Goal{Condition: p.Condition} // joined midway
+		}
+		b.goal.Paused = e.Type == "goal.paused"
+		if b.goal.Paused && p.Reason != "" {
+			b.goal.LastReason = p.Reason
 		}
 	case "goal.achieved", "goal.cleared":
 		g := b.goal

@@ -270,6 +270,10 @@ type Usage struct {
 type ModelUsage struct {
 	Provider string `json:"provider"`
 	Model    string `json:"model"`
+	// CostBasis is "configured", "partial" or "unpriced" (SESS-27);
+	// Multiplier is the configured price multiplier, when one applies.
+	CostBasis  string   `json:"cost_basis,omitempty"`
+	Multiplier *float64 `json:"multiplier,omitempty"`
 	state.UsageTotals
 }
 
@@ -308,7 +312,11 @@ func modelRows(env dialogs.Env, rows []ModelUsage, w int) []string {
 		}
 		line := name + ": " + tokens(m.UsageTotals)
 		if m.CostMicroUSD != nil {
-			line += " (" + kit.USD(*m.CostMicroUSD) + ")"
+			note := ""
+			if m.Multiplier != nil && *m.Multiplier != 1 {
+				note = fmt.Sprintf(", configured rates ×%g", *m.Multiplier)
+			}
+			line += " (" + kit.USD(*m.CostMicroUSD) + note + ")"
 		} else if m.Requests > 0 {
 			line += " (unpriced)"
 		}
