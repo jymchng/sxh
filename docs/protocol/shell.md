@@ -170,7 +170,13 @@ Rules:
 - **PATH.** Empty and relative `PATH` entries are removed.
 - **Limits.** At most 64 variables, 16 KiB per value, 64 KiB in total.
 - **Storage.** The environment is stored in the session configuration as
-  `shell.env` (a JSON object), shown by `session.get`. `session.configure`
+  `shell.env` (a JSON object).
+- **Redaction.** Wherever a `Session` is returned (`session.get`,
+  `session.list`, the result of `session.create`, …), `config["shell.env"]`
+  has every value replaced by `"<redacted>"`, names kept, for every caller.
+  `shell.status` gives the values only to a caller with the approver role on
+  the connection and on its attachment to the session, and names with
+  `"<redacted>"` to everyone else. `shell.env_changed` carries names only. `session.configure`
   cannot set it. A subagent or fork without its own uses its parent's.
 
 The SDK's `client.LaunchEnv(os.Environ())` picks the allow-listed variables,
@@ -269,7 +275,7 @@ Result:
 ```
 
 `env` is the launch environment that applies to the session (its own, or its
-nearest ancestor's).
+nearest ancestor's). Below the approver role each value is `"<redacted>"`.
 
 ### `shell.snapshot.refresh`
 

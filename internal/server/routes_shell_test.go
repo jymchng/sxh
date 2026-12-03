@@ -349,19 +349,28 @@ func TestShellLaunchEnvironment(t *testing.T) {
 		t.Fatal(err)
 	}
 	sid := created["id"].(string)
-	// session.get shows the stored environment: the allow-list applied.
+	// session.get names the stored variables (the allow-list applied) and
+	// hides their values; shell.status gives the values to the approver.
 	sess, err := apr.SessionGet(ctx, sid)
 	if err != nil {
 		t.Fatal(err)
 	}
-	stored := shellenv.DecodeEnv(sess.Config[application.ConfigShellEnv])
-	if len(stored) != 4 || stored["VIRTUAL_ENV"] != filepath.Dir(venv) || stored["MY_SITE_VAR"] != "site" || stored["LC_ALL"] != "C" || stored["UNLISTED_SECRET"] != "" {
-		t.Fatalf("stored environment: %v", stored)
+	shown := shellenv.DecodeEnv(sess.Config[application.ConfigShellEnv])
+	if _, unlisted := shown["UNLISTED_SECRET"]; len(shown) != 4 || unlisted || shown["VIRTUAL_ENV"] != "<redacted>" || shown["MY_SITE_VAR"] != "<redacted>" || shown["PATH"] != "<redacted>" {
+		t.Fatalf("environment in session.get: %v", shown)
 	}
 
 	e := &e1{t: t, d: d, c: apr, sid: sid, ws: ws}
 	if _, err := apr.SessionAttach(ctx, sid, "approver"); err != nil {
 		t.Fatal(err)
+	}
+	status, err := apr.ShellStatus(ctx, sid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stored := status.Env
+	if len(stored) != 4 || stored["VIRTUAL_ENV"] != filepath.Dir(venv) || stored["MY_SITE_VAR"] != "site" || stored["LC_ALL"] != "C" || stored["UNLISTED_SECRET"] != "" {
+		t.Fatalf("stored environment: %v", stored)
 	}
 	out := e.run(`python3; echo "$VIRTUAL_ENV|$MY_SITE_VAR|[$UNLISTED_SECRET]"`)
 	if out != "\nvenv-python\n"+filepath.Dir(venv)+"|site|[]" {

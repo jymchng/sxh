@@ -25,6 +25,10 @@ type SettingsScope struct {
 	Writable bool `json:"writable"`
 	// Errors counts the error diagnostics of the file.
 	Errors int `json:"errors"`
+	// Profile and ProfileScope (user|project) name the profile of a
+	// "profile" layer.
+	Profile      string `json:"profile,omitempty"`
+	ProfileScope string `json:"profile_scope,omitempty"`
 }
 
 // SettingsItem is one element of a list or map setting with its origin.
@@ -59,7 +63,7 @@ type SettingsEntry struct {
 	// ByScope is the value each scope sets, before merging.
 	ByScope map[string]any `json:"by_scope"`
 	// Redacted reports that the values were hidden from this connection
-	// (env, for connections below the controller role).
+	// (env, for callers below the approver role).
 	Redacted bool `json:"redacted,omitempty"`
 }
 
@@ -70,7 +74,11 @@ type SettingsView struct {
 	// Trusted is the workspace's trust: project and local scopes load
 	// only when it is true.
 	Trusted bool `json:"trusted"`
-	// Precedence lists the layers, highest first.
+	// Profile is the session's active profile ("" = none).
+	Profile string `json:"profile"`
+	// Precedence lists the layers, highest first. flag (the settings a
+	// client gave the session) and profile (its active profile) form the
+	// flag scope.
 	Precedence  []string              `json:"precedence"`
 	Scopes      []SettingsScope       `json:"scopes"`
 	Settings    []SettingsEntry       `json:"settings"`
@@ -95,7 +103,7 @@ type SettingsUpdateResult struct {
 	Settings  *SettingsView `json:"settings"`
 }
 
-const redactedValue = "***"
+const redactedValue = settings.RedactedValue
 
 func settingsValue(v any) any {
 	if raw, ok := v.(json.RawMessage); ok {
@@ -108,7 +116,8 @@ func settingsValue(v any) any {
 func FromSettings(snap *settings.Snapshot, sessionID string, redactEnv bool) *SettingsView {
 	out := &SettingsView{
 		SessionID: sessionID, WorkspacePath: snap.Workspace, Trusted: snap.Trusted,
-		Precedence:  []string{"managed", "local", "project", "user", "system"},
+		Profile:     snap.Profile,
+		Precedence:  []string{"managed", "flag", "profile", "local", "project", "user", "system"},
 		Scopes:      []SettingsScope{},
 		Settings:    make([]SettingsEntry, 0, len(snap.Entries)),
 		Diagnostics: snap.Diagnostics, ToolAliases: permissions.ToolAliases(),
@@ -117,7 +126,8 @@ func FromSettings(snap *settings.Snapshot, sessionID string, redactEnv bool) *Se
 		out.Diagnostics = []settings.Diagnostic{}
 	}
 	for _, f := range snap.Files {
-		sc := SettingsScope{Scope: string(f.Scope), Path: f.Path, Exists: f.Exists, Loaded: f.Loaded, Skipped: f.Skipped}
+		sc := SettingsScope{Scope: string(f.Scope), Path: f.Path, Exists: f.Exists, Loaded: f.Loaded, Skipped: f.Skipped,
+			Profile: f.Profile, ProfileScope: string(f.ProfileScope)}
 		switch f.Scope {
 		case settings.ScopeUser:
 			sc.Writable = true
