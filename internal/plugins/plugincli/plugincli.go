@@ -1,4 +1,8 @@
-package cli
+// Package plugincli is `sxh plugin validate`. It runs inside the
+// sxh-daemon binary (`sxh-daemon plugin validate …`), because it reads
+// plugins with the daemon's extension loaders; the sxh client execs it
+// so that the client links no daemon package (ARCH-01).
+package plugincli
 
 import (
 	"encoding/json"
@@ -21,10 +25,10 @@ Examples:
   sxh plugin validate ./my-plugin
   sxh plugin validate ./my-plugin/.claude-plugin/plugin.json`
 
-// pluginCmd runs `sxh plugin <verb>` and returns the exit status:
+// Run runs `sxh plugin <verb>` and returns the exit status:
 // 0 when validation passed (warnings allowed), 1 when it failed, 2 on
 // a usage error. It needs no daemon: validation reads the directory.
-func pluginCmd(args []string, stdout, stderr io.Writer) int {
+func Run(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 || args[0] != "validate" {
 		fmt.Fprintln(stderr, pluginUsage)
 		return 2

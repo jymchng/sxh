@@ -67,7 +67,7 @@ func (m *SchedulerModule) Init(s *Services) error {
 	}
 	m.svc = svc
 	s.RegisterToolProvider(func(_ *workspace.Workspace, info builtin.SessionInfo) ([]tools.Tool, error) {
-		return builtin.ScheduleTools(svc, info), nil
+		return builtin.ScheduleTools(svc, info, builtin.ScheduleToolOptions{BackgroundAgents: s.runningBackgroundAgents}), nil
 	})
 	s.OnEvent(event.SessionArchived, func(ctx context.Context, env events.Envelope) {
 		svc.DeleteSession(ctx, env.SessionID)

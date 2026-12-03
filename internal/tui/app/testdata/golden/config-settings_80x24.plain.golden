@@ -2,22 +2,22 @@
  ▀▀▄   █   █▀▀▄  gpt-6-luna · gateway
 ▀▀▀  ▄▀ ▀▄ ▀  ▀  ~/src/calc
 
-
-
 ────────────────────────────────────────────────────────────────────────────────
   Settings   Status   Config   Usage
 
   ╭────────────────────────────────────────────────────────────────────────────╮
   │ ⌕ Search settings…                                                         │
   ╰────────────────────────────────────────────────────────────────────────────╯
-    Theme            dark
-  ❯ Motion           full
-    Verbose output   off
-    Time format      12h
-    Spinner verbs    whimsical
-    Mouse            off
-    Terminal title   off
-    Footer status    on
+    Theme                   dark
+  ❯ Motion                  full
+    Verbose output          off
+    Time format             12h
+    Spinner verbs           whimsical
+    Show turn duration      on
+    Mouse                   off
+    Terminal title          off
+    Footer status           on
+    Skip the /copy picker   off
 
   tui.json "motion" · spinner and shimmer animation
 

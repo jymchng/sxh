@@ -16,12 +16,18 @@ import (
 	"github.com/sxh-io/sxh/internal/lockfile"
 	_ "github.com/sxh-io/sxh/internal/modules/all"
 	"github.com/sxh-io/sxh/internal/observability"
+	"github.com/sxh-io/sxh/internal/plugins/plugincli"
 	"github.com/sxh-io/sxh/internal/runtimedir"
 	"github.com/sxh-io/sxh/internal/server"
 	"github.com/sxh-io/sxh/internal/version"
 )
 
 func main() {
+	// `sxh plugin …` runs here: validation reads plugins with the
+	// daemon's extension loaders (see internal/plugins/plugincli).
+	if len(os.Args) > 1 && os.Args[1] == "plugin" {
+		os.Exit(plugincli.Run(os.Args[2:], os.Stdout, os.Stderr))
+	}
 	cfgPath := flag.String("config", "", "configuration file (JSON); default: $SXH_CONFIG, then $XDG_CONFIG_HOME/sxh/config.json")
 	dbPath := flag.String("db", "", "override database path")
 	socketPath := flag.String("socket", "", "override unix socket path")

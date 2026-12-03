@@ -45,7 +45,12 @@ type TaskLogsIntent struct {
 }
 
 // TaskViewAgentIntent opens a subagent's transcript (read-only view).
-type TaskViewAgentIntent struct{ ChildID string }
+// Foreground is set by `f` (AGENT-07): a running background child is also
+// brought to the foreground on the daemon (agent.foreground).
+type TaskViewAgentIntent struct {
+	ChildID    string
+	Foreground bool
+}
 
 // TaskStopAllIntent stops every running subagent (Ctrl+X Ctrl+K hint).
 type TaskStopAllIntent struct{}
@@ -413,7 +418,7 @@ func (d *Tasks) HandleAction(env Env, a keymap.Action, key string) (bool, tea.Cm
 		return true, d.open(env, &r)
 	case TaskForeground:
 		if r, ok := d.current(env); ok && r.kind == TaskAgent {
-			return true, emitMsg(TaskViewAgentIntent{ChildID: r.id})
+			return true, emitMsg(TaskViewAgentIntent{ChildID: r.id, Foreground: r.live})
 		}
 	case TaskStop:
 		if r, ok := d.current(env); ok {
@@ -450,7 +455,7 @@ func (d *Tasks) detailAction(env Env, a keymap.Action) (bool, tea.Cmd) {
 		return true, d.stop(env, r)
 	case TaskForeground:
 		if r.kind == TaskAgent {
-			return true, emitMsg(TaskViewAgentIntent{ChildID: r.id})
+			return true, emitMsg(TaskViewAgentIntent{ChildID: r.id, Foreground: r.live})
 		}
 	case keymap.SelectPrev:
 		d.scroll++
@@ -684,7 +689,9 @@ func (d *Tasks) detailView(env Env, w, h int) []string {
 		if n := agentTokens(c); n > 0 {
 			meta = append(meta, anim.FormatTokens(n)+" tokens")
 		}
-		if c.Usage != nil && c.Usage.ModelCalls > 0 {
+		if c.Usage != nil && c.Usage.ToolCalls > 0 {
+			meta = append(meta, plural(c.Usage.ToolCalls, "tool"))
+		} else if c.Usage != nil && c.Usage.ModelCalls > 0 {
 			meta = append(meta, plural(c.Usage.ModelCalls, "model call"))
 		}
 		if c.Model != "" {

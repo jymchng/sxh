@@ -625,7 +625,9 @@ The module is the application module `"extensions"`
   (a pre-registered client secret); no WebSocket transport.
 - No plugin installation from the network / marketplace (supply-chain risk;
   needs a trust design: signing, pinning, update review).
-- Plugin themes are listed but not loaded by the client; plugin LSP servers
-  and monitors are not supported.
+- Plugin LSP servers and monitors are not supported. (Plugin themes are
+  loaded by the TUI: `/theme` reads the `theme` components' `path` from
+  `plugin.list`, same format as a custom theme file, and saves the
+  namespaced name `<plugin>:<theme>` to tui.json.)
 - Skill usage counts are not tracked (`skill.loaded` events are the raw
   record).

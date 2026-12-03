@@ -169,3 +169,19 @@ func TestWrapCJKAndEmoji(t *testing.T) {
 		t.Errorf("leading indentation is kept on the first line: %v", got)
 	}
 }
+
+// REND-21: owner/repo#123 in prose links to the issue when the terminal
+// takes OSC 8; the text is unchanged; code and existing links are left
+// alone.
+func TestMarkdownIssueReferences(t *testing.T) {
+	out := strings.Join(md("Fixed in sxh-io/sxh#42, see also `a/b#1` and [x/y#2](https://e.example).", 200), "")
+	if !strings.Contains(out, ansi.SetHyperlink("https://github.com/sxh-io/sxh/issues/42")) {
+		t.Fatalf("no issue link: %q", out)
+	}
+	if strings.Contains(out, "github.com/a/b") || strings.Contains(out, "github.com/x/y") {
+		t.Fatalf("code span or link text linked: %q", out)
+	}
+	if got := ansi.Strip(out); got != "Fixed in sxh-io/sxh#42, see also a/b#1 and x/y#2." {
+		t.Fatalf("text changed: %q", got)
+	}
+}

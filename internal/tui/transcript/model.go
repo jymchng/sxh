@@ -58,8 +58,12 @@ type cacheKey struct {
 	plain     bool
 	motion    anim.Motion
 	blinkOff  bool  // animating block in the off phase of its blink
+	flash     bool  // finished tool in its completion flash
 	sec       int64 // animating block's elapsed seconds
 	header    Header
+	hideDur   bool
+	bgHint    string
+	extra     string // summary block: background work the row names
 }
 
 type cacheEntry struct {
@@ -103,6 +107,7 @@ type Model struct {
 
 	thoughts map[string][]*thought // observed reasoning segments by turn
 	expanded map[string]bool       // blocks expanded by a click
+	flashes  map[string]time.Time  // tool calls in their completion flash, by call id
 	rows     []rowRef              // what each row of the last View shows
 	search   searchState
 	sel      selection
@@ -121,6 +126,7 @@ func New() *Model {
 		calls:    map[string]callMemo{},
 		thoughts: map[string][]*thought{},
 		expanded: map[string]bool{},
+		flashes:  map[string]time.Time{},
 		o:        Options{}.withDefaults(),
 	}
 }
@@ -333,6 +339,7 @@ func (m *Model) render(b *block) []string {
 	m.renders++
 	c := RenderCtx{S: m.s, W: m.w, O: m.o}
 	c.O.Detailed = c.O.Detailed || m.expanded[b.key]
+	c.flash = b.kind == blockItem && m.flashing(b.item)
 	var ls []string
 	switch b.kind {
 	case blockHeader:
@@ -341,7 +348,7 @@ func (m *Model) render(b *block) []string {
 		ls = renderItem(b.item, c)
 	case blockSummary:
 		if t := m.s.Turn(b.turnID); t != nil {
-			ls = append(renderSummary(t, m.s, c), extrasFor(t, c)...)
+			ls = append(renderSummary(t, m.s, c), summaryExtraRows(t, m.s, c)...)
 		}
 	case blockStream:
 		// fitLines built every row (one line, at most m.w cells) and the
@@ -370,6 +377,7 @@ func (m *Model) key(b *block) cacheKey {
 		w: m.w, gen: o.Theme.Gen(), detailed: o.Detailed || m.expanded[b.key], glyphs: o.Glyphs.Name,
 		clock24: o.Clock24, plain: o.PlainVerbs, motion: o.Motion,
 		showAll: o.ShowAll, links: o.Hyperlinks, noSyntax: o.NoSyntax,
+		hideDur: o.HideTurnDuration, bgHint: o.BackgroundHint,
 	}
 	switch b.kind {
 	case blockHeader:
@@ -379,6 +387,7 @@ func (m *Model) key(b *block) cacheKey {
 		if t := m.s.Turn(b.item.TurnID); t != nil {
 			k.rev2 = t.Rev
 		}
+		k.flash = m.flashing(b.item)
 		if blinks, ticks, start := m.animation(b.item); blinks || ticks {
 			e := o.Now.Sub(start)
 			if blinks {
@@ -392,6 +401,11 @@ func (m *Model) key(b *block) cacheKey {
 		k.rev = b.rev
 		if t := m.s.Turn(b.turnID); t != nil {
 			k.rev2 = t.Rev
+			// The row names the background work still running and
+			// yields to "Waiting for N background agents" (REND-13).
+			if isLastTurn(m.s, t) {
+				k.extra = stillRunning(m.s, t) + "/" + itoa(m.s.Agents().RunningBackground())
+			}
 		}
 	case blockStream:
 		k.rev = -1
@@ -455,6 +469,32 @@ func (m *Model) animation(it *state.Item) (blinks, ticks bool, start time.Time) 
 	}
 	v := inspectTool(m.s, it)
 	return v.blinks() && m.o.Motion == anim.MotionFull, v.ticks(), v.started()
+}
+
+// Flash starts the completion flash of a tool call that just ended
+// (REND-18, an sxh addition), at the local time at. The app calls it for
+// live end events only, so nothing flashes while history replays.
+func (m *Model) Flash(callID string, at time.Time) {
+	if callID == "" {
+		return
+	}
+	for id, t := range m.flashes { // drop the flashes that are over
+		if at.Sub(t) >= anim.FlashDuration {
+			delete(m.flashes, id)
+		}
+	}
+	m.flashes[callID] = at
+}
+
+// flashing reports whether a tool call's bullet is in its completion
+// flash: it runs for every visible block on every frame, so it is a map
+// lookup.
+func (m *Model) flashing(it *state.Item) bool {
+	if it.Type != state.ItemToolCall || it.Missing || len(m.flashes) == 0 {
+		return false
+	}
+	at, ok := m.flashes[m.callID(it)]
+	return ok && anim.Flashing(m.o.Now.Sub(at), m.o.Motion)
 }
 
 // gapBefore is the number of blank rows before block i: none for the
@@ -686,7 +726,7 @@ func (m *Model) Animating(s *state.Session, o Options) bool {
 		b := &m.blocks[i]
 		switch b.kind {
 		case blockItem:
-			if blinks, ticks, _ := m.animation(b.item); blinks || ticks {
+			if blinks, ticks, _ := m.animation(b.item); blinks || ticks || m.flashing(b.item) {
 				return true
 			}
 		case blockThought, blockGroup:

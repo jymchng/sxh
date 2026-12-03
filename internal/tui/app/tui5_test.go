@@ -628,14 +628,28 @@ func TestTUI5StopAllAgents(t *testing.T) {
 	if len(f.link.CallsTo("agent.cancel")) != 0 {
 		t.Fatal("one ctrl+x ctrl+k stopped agents")
 	}
-	f.has("again to stop the turn and all agents")
+	f.has("Press ctrl+x ctrl+k again to stop background agents")
+	// KEY-07: Claude Code's window is 3 s; the turn keeps running.
+	f.advance(2900 * time.Millisecond)
 	f.key("ctrl+x")
 	f.key("ctrl+k")
 	if n := len(f.link.CallsTo("agent.cancel")); n != 2 {
 		t.Fatalf("agent.cancel calls = %d", n)
 	}
-	if len(f.link.CallsTo("turn.cancel")) != 1 {
-		t.Fatal("the running turn was not interrupted")
+	if n := len(f.link.CallsTo("turn.cancel")); n != 0 {
+		t.Fatalf("stopping the agents interrupted the turn (%d)", n)
+	}
+	// After the window a press only arms again.
+	h := tui5Fixture(t)
+	h.route(router{"agent.cancel": okv(map[string]any{"cancelled": true}), "session.tree": okv(map[string]any{"root": map[string]any{"session_id": "ses-1"}})})
+	subagents(h)
+	h.key("ctrl+x")
+	h.key("ctrl+k")
+	h.advance(3100 * time.Millisecond)
+	h.key("ctrl+x")
+	h.key("ctrl+k")
+	if n := len(h.link.CallsTo("agent.cancel")); n != 0 {
+		t.Fatalf("a press after 3 s stopped agents (%d)", n)
 	}
 	g := tui5Fixture(t)
 	g.route(router{"agent.cancel": okv(map[string]any{"cancelled": true}), "session.tree": okv(map[string]any{"root": map[string]any{"session_id": "ses-1"}})})
@@ -1077,4 +1091,58 @@ func TestTUI5ShutdownStops(t *testing.T) {
 	f.has("Earlier in this session (2)")
 	f.key("enter")
 	f.has("stopped · sxh-daemon shut down")
+}
+
+// Ctrl+B with no foreground shell but a foreground subagent moves the
+// agent to the background (BG-06, AGENT-02: agent.background).
+func TestTUI5CtrlBBackgroundsForegroundAgent(t *testing.T) {
+	f := tui5Fixture(t, append(append([]string(nil), tui5Features...), "agent_background")...)
+	f.route(router{"agent.background": okv(map[string]any{"session_id": "ses-c2", "moved": true, "background": true, "status": "running"})})
+	subagents(f)
+	f.key("ctrl+b")
+	if p := f.lastCall("agent.background"); p["session_id"] != "ses-c2" {
+		t.Fatalf("agent.background %+v", p)
+	}
+	f.has("Agent moved to the background")
+	f.emit(f.ev("subagent.backgrounded", map[string]any{"child_session_id": "ses-c2", "call_id": "c2"}))
+	if a := f.m.s.Agents().Get("ses-c2"); a == nil || !a.Background {
+		t.Fatalf("child not marked background: %+v", a)
+	}
+	// Gate closed: the key names the missing capability.
+	g := tui5Fixture(t)
+	subagents(g)
+	g.key("ctrl+b")
+	g.has("needs daemon support (agent_background)")
+}
+
+// AGENT-07 `f` in the tasks dialog: a running background child is opened
+// and brought to the foreground (agent.foreground); a foreground child is
+// only opened.
+func TestTUI5TasksFForegroundsBackgroundAgent(t *testing.T) {
+	f := tui5Fixture(t, append(append([]string(nil), tui5Features...), "agent_foreground")...)
+	f.route(router{
+		"agent.foreground": okv(map[string]any{"session_id": "ses-c1", "moved": true, "background": false, "status": "running"}),
+		"session.tree":     okv(map[string]any{"root": map[string]any{"session_id": "ses-1"}}),
+	})
+	subagents(f)
+	f.typeText("/tasks")
+	f.key("enter")
+	selected := func() string {
+		for _, l := range strings.Split(f.screen(), "\n") {
+			if strings.Contains(l, "❯") && !strings.Contains(l, "Use two Explore") {
+				return l
+			}
+		}
+		return ""
+	}
+	for i := 0; i < 4 && !strings.Contains(selected(), "Inspect long"); i++ {
+		f.key("down")
+	}
+	if !strings.Contains(selected(), "Inspect long") {
+		t.Fatalf("background child not selectable:\n%s", f.screen())
+	}
+	f.key("f")
+	if p := f.lastCall("agent.foreground"); p["session_id"] != "ses-c1" {
+		t.Fatalf("agent.foreground %+v", p)
+	}
 }

@@ -1,0 +1,97 @@
+package agents_test
+
+import (
+	"encoding/json"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/sxh-io/sxh/internal/providers/fake"
+)
+
+// AGENT-11: a background child that ends its turn while a shell it
+// started still runs stays alive (one durable subagent.waiting in the
+// parent, session.tree shows `waiting on 1 shell · <description>`). The
+// shell's exit notice continues the same run, which then finishes once:
+// one subagent.started, one subagent.completed, one parent notification.
+func TestChildWaitsOnItsShellThenFinishesOnce(t *testing.T) {
+	h := start(t)
+	sh, _ := json.Marshal(map[string]any{"command": "sleep 2", "description": "Wait for the build", "run_in_background": true})
+	h.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{
+		{Name: "parent", Match: "^spawn$", Steps: []fake.ScriptStep{
+			calls(taskCall("c1", "builder", "BUILDER go", true)),
+			text("started"),
+		}},
+		{Name: "child", Match: "^BUILDER", Steps: []fake.ScriptStep{
+			calls(fake.ToolCall{ID: "s1", Name: "execute_shell", Args: sh}),
+			text("build started"),
+		}},
+		{Name: "exit", Match: "Background command", Steps: []fake.ScriptStep{text("build finished")}},
+		{Name: "notice", Match: "task_notification", Then: "repeat_last", Steps: []fake.ScriptStep{text("noted")}},
+	}})
+	sid := h.session("p", "approver")
+	h.waitTurn(sid, h.submit(sid, "spawn"), "COMPLETED")
+
+	// Blocked on approval first: the tree says which tool and since when.
+	var apID string
+	h.eventually("child approval in the tree", func() bool {
+		root, err := h.c.SessionTree(h.ctx, sid)
+		if err != nil || len(root.Children) != 1 {
+			return false
+		}
+		c := root.Children[0]
+		if c.PendingApprovals != 1 || c.ApprovalTool != "execute_shell" || c.ApprovalSince == nil {
+			return false
+		}
+		evs := h.events(c.SessionID, "permission.requested")
+		if len(evs) == 0 {
+			return false
+		}
+		apID, _ = payload(evs[0])["approval_id"].(string)
+		return apID != ""
+	})
+	if _, err := h.c.Approve(h.ctx, apID, ""); err != nil {
+		t.Fatal(err)
+	}
+	h.eventually("subagent.waiting", func() bool { return len(h.events(sid, "subagent.waiting")) == 1 })
+	w := payload(h.events(sid, "subagent.waiting")[0])
+	if w["shells"].(float64) != 1 || w["activity"] != "waiting on 1 shell · Wait for the build" || w["since"] == "" {
+		t.Fatalf("waiting payload %v", w)
+	}
+	if n := len(h.events(sid, "subagent.completed")); n != 0 {
+		t.Fatalf("the run finished while its shell runs (%d completions)", n)
+	}
+	root, err := h.c.SessionTree(h.ctx, sid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := root.Children[0]
+	if c.Status != "running" || c.Waiting == nil || c.Waiting.Shells != 1 || !strings.HasPrefix(c.Activity, "waiting on 1 shell") || c.EndedAt != nil {
+		t.Fatalf("tree child while waiting: %+v (waiting %+v)", c, c.Waiting)
+	}
+
+	// The shell exits: its notice continues the run, which then ends.
+	deadline := time.Now().Add(20 * time.Second)
+	for len(h.events(sid, "subagent.completed")) == 0 {
+		if time.Now().After(deadline) {
+			t.Fatal("the run did not finish after its shell exited")
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	done := payload(h.events(sid, "subagent.completed")[0])
+	if done["status"] != "completed" || done["result_preview"] != "build finished" || done["run"].(float64) != 1 {
+		t.Fatalf("completed %v", done)
+	}
+	if n := len(h.events(sid, "subagent.started")); n != 1 {
+		t.Fatalf("%d subagent.started, want 1 (the exit notice continues the run)", n)
+	}
+	h.eventually("one notification", func() bool { return len(h.d.Fake().RequestsFor("notice")) >= 1 })
+	time.Sleep(300 * time.Millisecond)
+	if n := len(h.events(sid, "subagent.completed")); n != 1 {
+		t.Fatalf("%d completions", n)
+	}
+	root, _ = h.c.SessionTree(h.ctx, sid)
+	if c := root.Children[0]; c.Waiting != nil || c.EndedAt == nil || c.Status != "completed" {
+		t.Fatalf("tree child after: %+v", c)
+	}
+}

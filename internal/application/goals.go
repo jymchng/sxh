@@ -107,6 +107,7 @@ func (m *GoalsModule) onTurnEnd(ctx context.Context, env events.Envelope) {
 	if !end.Failed && !end.Cancelled {
 		if tr, err := m.s.TurnLookup(ctx, p.TurnID); err == nil {
 			end.FinalText = tr.Result
+			end.ByUser = tr.Metadata[metaSource] == SourceUser
 		}
 	}
 	m.bg.spawn(func(ctx context.Context) { m.svc.OnTurnEnd(ctx, end) })

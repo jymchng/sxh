@@ -85,6 +85,20 @@ type Summarizer interface {
 	Summary(input json.RawMessage) string
 }
 
+// Previewer is optionally implemented by tools that can say, before a
+// call runs, what it would do in a form clients render (edit_file: the
+// diff hunks with file line numbers). The executor publishes the value in
+// an ephemeral tool.preview event before the permission check and attaches
+// it to the result of a denied call. Preview must be cheap, read-only and
+// return nil when it has nothing to show.
+type Previewer interface {
+	Preview(ctx context.Context, input json.RawMessage) map[string]any
+}
+
+// PreviewEvent is the ephemeral event type carrying a Previewer's value.
+// Payload: {turn_id, call_id, tool, preview}.
+const PreviewEvent = "tool.preview"
+
 // maxSummary bounds approval summaries.
 const maxSummary = 512
 

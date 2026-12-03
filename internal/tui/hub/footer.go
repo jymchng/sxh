@@ -172,9 +172,49 @@ func Pills(s *state.Session, agents int) []string {
 // is a child that stays listed after it finished (the one being viewed,
 // AGENT-08); "" keeps none.
 func PanelRows(s *state.Session, keep string) []*state.Subagent {
+	return PanelRowsAt(s, keep, time.Time{})
+}
+
+// Linger times of finished rows in the panel (AGENT-06): a successful
+// child stays DoneLinger with ✔ (CC removes it at once), a failed,
+// cancelled or interrupted one FailedLinger. Both count from the
+// server's end time (session.tree ended_at, subagent.completed).
+const (
+	DoneLinger   = 5 * time.Second
+	FailedLinger = 30 * time.Second
+)
+
+// lingerUntil is when a finished child leaves the panel (zero: live, or
+// end unknown).
+func lingerUntil(a *state.Subagent) time.Time {
+	if a.Live() || a.EndedAt.IsZero() {
+		return time.Time{}
+	}
+	if a.Status == state.AgentCompleted {
+		return a.EndedAt.Add(DoneLinger)
+	}
+	return a.EndedAt.Add(FailedLinger)
+}
+
+// NextLinger is the next time a finished row leaves the panel at now
+// (zero when none lingers), for the repaint deadline.
+func NextLinger(s *state.Session, now time.Time) time.Time {
+	var next time.Time
+	for _, a := range s.Agents().All() {
+		if u := lingerUntil(a); !u.IsZero() && now.Before(u) && (next.IsZero() || u.Before(next)) {
+			next = u
+		}
+	}
+	return next
+}
+
+// PanelRowsAt is PanelRows at now: finished children also stay their
+// linger time (a zero now keeps live children only).
+func PanelRowsAt(s *state.Session, keep string, now time.Time) []*state.Subagent {
 	var need, rest []*state.Subagent
 	for _, a := range s.Agents().All() {
-		if !a.Live() && (keep == "" || a.ChildID != keep) {
+		lingers := !now.IsZero() && now.Before(lingerUntil(a))
+		if !a.Live() && !lingers && (keep == "" || a.ChildID != keep) {
 			continue
 		}
 		if a.Live() && len(a.Attention) > 0 {
@@ -203,7 +243,7 @@ const (
 // selection, and the selected row has `❯` in column 0 and the suggestion
 // colour.
 func PanelView(env dialogs.Env, s *state.Session, w, maxRows int, viewing, mainLabel string, sel int) []string {
-	rows := PanelRows(s, viewing)
+	rows := PanelRowsAt(s, viewing, env.Now)
 	if len(rows) == 0 && viewing == "" {
 		return nil
 	}
@@ -287,14 +327,39 @@ func PanelView(env dialogs.Env, s *state.Session, w, maxRows int, viewing, mainL
 		midTok := theme.Subtle
 		if len(a.Attention) > 0 {
 			at := a.Attention[0]
-			act = "waiting for " + map[bool]string{true: "an answer", false: "approval"}[at.Kind == "interaction"]
-			if at.Tool != "" {
-				act += ": " + at.Tool
+			switch {
+			case at.Kind != "interaction" && at.Tool != "" && !at.At.IsZero():
+				// Structured blocked text (AGENT-06, cc B7):
+				// `▲ approval: <tool> · waiting 40s`.
+				act = "▲ approval: " + at.Tool + " " + g.Sep + " waiting " + ElapsedSince(at.At, env.Now)
+			default:
+				act = "waiting for " + map[bool]string{true: "an answer", false: "approval"}[at.Kind == "interaction"]
+				if at.Tool != "" {
+					act += ": " + at.Tool
+				}
 			}
 			midTok = theme.Warning
 		}
+		if !a.Live() {
+			// A lingering finished row (DoneLinger, FailedLinger).
+			switch a.Status {
+			case state.AgentCompleted:
+				act = g.Check + " done"
+			case state.AgentFailed:
+				act, midTok = g.Cross+" failed", theme.Warning
+			default:
+				act, midTok = g.Cross+" stopped", theme.Warning
+			}
+		}
 		act = nonEmpty(act, a.Label())
-		out = append(out, row(i == csel, a.ChildID == viewing, term.Sanitize(typ, term.Inline), term.Sanitize(act, term.Inline), statsLine(a, env.Now), midTok))
+		stats := statsLine(a, env.Now)
+		if !a.WaitingSince.IsZero() && a.Live() && len(a.Attention) == 0 {
+			// Blocked on its own background work: structured text, no
+			// counters (AGENT-06, cc B7).
+			act += " " + g.Sep + " since " + a.WaitingSince.Local().Format("3:04 PM")
+			stats = ""
+		}
+		out = append(out, row(i == csel, a.ChildID == viewing, term.Sanitize(typ, term.Inline), term.Sanitize(act, term.Inline), stats, midTok))
 	}
 	if more := len(rows) - end; more > 0 {
 		out = append(out, "    "+th.Render(theme.Subtle, g.Down+" "+itoa(more)+" more"))

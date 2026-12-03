@@ -19,7 +19,9 @@
 // connection (not just the first): foreign_keys(1), busy_timeout(<ms>),
 // journal_mode(WAL) and synchronous(NORMAL). When the arguments are not
 // positive the defaults are a pool of 8 connections and a 5 second busy
-// timeout. [Migrate] applies the embedded migrations/NNNN_name.sql files
+// timeout. Transactions begin IMMEDIATE (_txlock=immediate), so a
+// read-then-write transaction waits for the write lock under busy_timeout
+// instead of failing with SQLITE_BUSY on the lock upgrade. [Migrate] applies the embedded migrations/NNNN_name.sql files
 // in version order, one transaction per migration, recording each in the
 // schema_migrations table. It is idempotent, so it is safe to call on
 // every start, and it returns how many migrations were applied.

@@ -29,6 +29,8 @@ type ModelPricing struct {
 	OutputPerMTok     float64 `json:"output_per_mtok"`
 	CacheReadPerMTok  float64 `json:"cache_read_per_mtok"`
 	CacheWritePerMTok float64 `json:"cache_write_per_mtok"`
+	// Multiplier scales the rates (contracted prices); nil means 1.
+	Multiplier *float64 `json:"multiplier,omitempty"`
 }
 
 // Model is one entry of model.list. Zero figures are unknown.
@@ -58,6 +60,8 @@ type ModelProvider struct {
 	// rejects unlisted model names.
 	Authoritative bool      `json:"authoritative"`
 	FallbackModel *ModelRef `json:"fallback_model,omitempty"`
+	// BaseURL is the endpoint the provider adapter calls (no credentials).
+	BaseURL string `json:"base_url,omitempty"`
 }
 
 // SessionModel is a session's effective model selection.
@@ -130,6 +134,10 @@ type ModelUsage struct {
 	Provider string `json:"provider"`
 	Model    string `json:"model"`
 	UsageTotals
+	// CostBasis is "configured", "partial" or "unpriced" (SESS-27).
+	CostBasis string `json:"cost_basis"`
+	// Multiplier is the model's configured price multiplier (nil: 1).
+	Multiplier *float64 `json:"multiplier,omitempty"`
 }
 
 // TurnUsage is one turn's aggregate.
@@ -161,6 +169,59 @@ type RuntimeUsage struct {
 	Totals   UsageTotals  `json:"totals"`
 	ByModel  []ModelUsage `json:"by_model"`
 	Sessions int64        `json:"sessions"`
+	// Stats is set by RuntimeStats (runtime.usage {stats: true}).
+	Stats *UsageStats `json:"stats,omitempty"`
+}
+
+// UsageStats is the Stats tab aggregate (SESS-24); see
+// docs/protocol/models.md. Tokens count input, output, cache reads and
+// cache writes; days and hours are in Timezone.
+type UsageStats struct {
+	Timezone       string       `json:"timezone"`
+	Days           []UsageDay   `json:"days"`
+	Hours          []int64      `json:"hours"`
+	TotalTokens    int64        `json:"total_tokens"`
+	Sessions       int64        `json:"sessions"`
+	ActiveDays     int64        `json:"active_days"`
+	RangeDays      int64        `json:"range_days"`
+	CurrentStreak  int64        `json:"current_streak"`
+	LongestStreak  int64        `json:"longest_streak"`
+	FavoriteModel  *ModelTokens `json:"favorite_model,omitempty"`
+	MostActiveDay  *DayTokens   `json:"most_active_day,omitempty"`
+	PeakHour       *int         `json:"peak_hour,omitempty"`
+	LongestSession *SessionSpan `json:"longest_session,omitempty"`
+}
+
+// UsageDay is one active day of UsageStats.
+type UsageDay struct {
+	Date       string        `json:"date"`
+	Input      int64         `json:"input"`
+	Output     int64         `json:"output"`
+	CacheRead  int64         `json:"cache_read"`
+	CacheWrite int64         `json:"cache_write"`
+	Tokens     int64         `json:"tokens"`
+	Requests   int64         `json:"requests"`
+	Sessions   int64         `json:"sessions"`
+	ByModel    []ModelTokens `json:"by_model"`
+}
+
+// ModelTokens is a model's token count.
+type ModelTokens struct {
+	Provider string `json:"provider"`
+	Model    string `json:"model"`
+	Tokens   int64  `json:"tokens"`
+}
+
+// DayTokens is a day's token count.
+type DayTokens struct {
+	Date   string `json:"date"`
+	Tokens int64  `json:"tokens"`
+}
+
+// SessionSpan is a session's first-to-last model call span.
+type SessionSpan struct {
+	SessionID  string `json:"session_id"`
+	DurationMS int64  `json:"duration_ms"`
 }
 
 // UsageRecordedEvent is the payload of usage.recorded.
@@ -222,6 +283,23 @@ func (c *Client) RuntimeUsage(ctx context.Context, since string) (*RuntimeUsage,
 	params := map[string]any{}
 	if since != "" {
 		params["since"] = since
+	}
+	var out RuntimeUsage
+	if err := c.Do(ctx, "runtime.usage", params, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// RuntimeStats is RuntimeUsage plus the Stats tab aggregate (feature
+// usage_stats). timezone is an IANA name for days and hours ("" = UTC).
+func (c *Client) RuntimeStats(ctx context.Context, since, timezone string) (*RuntimeUsage, error) {
+	params := map[string]any{"stats": true}
+	if since != "" {
+		params["since"] = since
+	}
+	if timezone != "" {
+		params["timezone"] = timezone
 	}
 	var out RuntimeUsage
 	if err := c.Do(ctx, "runtime.usage", params, &out); err != nil {

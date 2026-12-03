@@ -45,6 +45,7 @@ func (m *Model) trOptions() transcript.Options {
 		Theme: m.th, Glyphs: m.g, Now: m.now, Motion: m.motion(), Detailed: m.verbose,
 		Header: m.o.Header, Clock24: m.o.Clock24, PlainVerbs: m.o.PlainVerbs,
 		Hyperlinks: m.o.Term.Hyperlinks, NoSyntax: m.o.NoSyntax, Focus: m.ti.focusView && !m.verbose,
+		HideTurnDuration: display(m).hideTurnDuration, BackgroundHint: m.backgroundHint(),
 	}
 }
 
@@ -69,6 +70,9 @@ func (m *Model) Render(w, h int) ([]string, *[2]int) {
 	pane := m.dlg.TopAt(dialogs.Pane)
 	env := m.env()
 	warning := statusline.WarningRow(m.statusCtx(), w)
+	if warning == "" {
+		warning = m.startupWarningRow(w) // LAUNCH-18
+	}
 
 	if pane != nil {
 		// A modal pane replaces the composer, its rules and the footer.
