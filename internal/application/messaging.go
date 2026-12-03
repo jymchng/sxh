@@ -547,7 +547,7 @@ type inboundContent struct {
 // tool-round boundary (atBoundary): after every tool result of the
 // previous round is stored, never between a tool call and its result. Errors are logged and
 // leave the messages pending (a delivery problem never fails the turn).
-func (m *AgentsModule) DeliverAtBoundary(ctx context.Context, sessionID, turnID string) ([]providers.Message, error) {
+func (m *AgentsModule) DeliverAtBoundary(ctx context.Context, sessionID, turnID string, round int) ([]providers.Message, error) {
 	pending, err := m.msgs.PendingForTx(ctx, m.s.db.SQL(), sessionID)
 	if err != nil || len(pending) == 0 {
 		if err != nil {
@@ -568,7 +568,7 @@ func (m *AgentsModule) DeliverAtBoundary(ctx context.Context, sessionID, turnID 
 		}
 		remaining := len(pending) - i - 1
 		_, err = m.s.events.Commit(ctx, sessionID, func(tx *sqlTx) error {
-			ok, err := m.msgs.MarkDeliveredTx(ctx, tx, msg.ID, turnID, item.ID, time.Now().UTC())
+			ok, err := m.msgs.MarkDeliveredTx(ctx, tx, msg.ID, turnID, item.ID, round, time.Now().UTC())
 			if err != nil {
 				return err
 			}
@@ -637,7 +637,7 @@ func mapInboundMessage(it conversation.Item) ([]providers.Message, bool) {
 // inbound_message item before it is returned, as the hook contract
 // requires (a history rebuild after compaction keeps them).
 func (m *AgentsModule) atBoundary(ctx context.Context, cs *agent.CallState) ([]providers.Message, error) {
-	return m.DeliverAtBoundary(ctx, cs.SessionID, cs.TurnID)
+	return m.DeliverAtBoundary(ctx, cs.SessionID, cs.TurnID, cs.Iteration)
 }
 
 // onArchived fails the pending messages of an archived session.

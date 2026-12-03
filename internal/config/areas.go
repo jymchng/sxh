@@ -31,6 +31,20 @@ type Agents struct {
 	// client input in between (0 = default 20); see the loop guard in
 	// docs/protocol/messaging.md.
 	MessageHopLimit int `json:"message_hop_limit"`
+	// MessageMaxBytes bounds the text of one message (0 = default
+	// 64 KiB).
+	MessageMaxBytes int `json:"message_max_bytes"`
+	// MessageBurst bounds the messages one sender may store for one
+	// recipient per minute (0 = default 20; negative = no limit).
+	MessageBurst int `json:"message_burst"`
+	// MessageDedupeSeconds is the window in which an identical,
+	// still-undelivered message of the same sender to the same recipient
+	// is answered with the first one instead of being stored again
+	// (0 = default 30; negative = off).
+	MessageDedupeSeconds int `json:"message_dedupe_seconds"`
+	// MessageTTLSeconds is how long an undelivered message waits before
+	// it expires (0 = default 7 days; negative = never).
+	MessageTTLSeconds int `json:"message_ttl_seconds"`
 }
 
 // Workspace configures workspace trust and file listing.
