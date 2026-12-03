@@ -29,6 +29,14 @@ var Features = []string{
 	// (hook.stop_overridden past the cap). permission_request_hook:
 	// PermissionRequest hooks answer permission prompts.
 	"stop_hook_continue", "permission_request_hook",
+	// EXT-10. mcp_elicitation: MCP servers ask the user for input
+	// (interactions of kind elicitation; the client declares the
+	// capability). mcp_tool_search: deferred MCP tool definitions behind
+	// ToolSearch (mcp.tool_search). mcp_tasks: calls over
+	// mcp.auto_background move to the background (mcp.tasks,
+	// mcp.task_stop, mcp.task_started/ended). mcp_channels: channel
+	// messages of servers listed in mcp.channels.
+	"mcp_elicitation", "mcp_tool_search", "mcp_tasks", "mcp_channels",
 }
 
 func init() {
@@ -207,6 +215,21 @@ func routes(s *server.Server) []server.RouteSpec {
 				return nil, err
 			}
 			return m.MCPResources(ctx, p.SessionID, p.Server)
+		})},
+		{Method: methods.MCPTasks, Handler: handler(s, func(ctx context.Context, m *Module, p sessionP) (any, error) {
+			if err := requireSession(p.SessionID); err != nil {
+				return nil, err
+			}
+			return m.MCPTasks(ctx, p.SessionID)
+		})},
+		{Method: methods.MCPTaskStop, Role: ctl, Session: server.SessionParam, Handler: handler(s, func(ctx context.Context, m *Module, p struct {
+			SessionID string `json:"session_id"`
+			TaskID    string `json:"task_id"`
+		}) (any, error) {
+			if strings.TrimSpace(p.TaskID) == "" {
+				return nil, invalid("task_id is required")
+			}
+			return m.MCPTaskStop(ctx, p.SessionID, p.TaskID, "user")
 		})},
 		{Method: methods.MCPReadResource, Role: ctl, Session: server.SessionParam, Handler: handler(s, func(ctx context.Context, m *Module, p struct {
 			SessionID string `json:"session_id"`

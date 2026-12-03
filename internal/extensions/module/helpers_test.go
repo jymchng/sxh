@@ -14,6 +14,7 @@ import (
 	"github.com/sxh-io/sxh/internal/application"
 	"github.com/sxh-io/sxh/internal/config"
 	extmodule "github.com/sxh-io/sxh/internal/extensions/module"
+	"github.com/sxh-io/sxh/internal/interactions"
 	"github.com/sxh-io/sxh/internal/mcp/mcptest"
 	"github.com/sxh-io/sxh/internal/providers"
 	"github.com/sxh-io/sxh/internal/testutil/daemontest"
@@ -67,7 +68,9 @@ type envOpts struct {
 	// any trust module at all.
 	trusted       bool
 	noTrustModule bool
-	configure     func(c *config.Config)
+	// interactions also runs the interactions module (elicitation).
+	interactions bool
+	configure    func(c *config.Config)
 	// policyFile is the managed plugin policy file ("" = none).
 	policyFile string
 	// files are written before the daemon starts: path relative to the
@@ -94,6 +97,9 @@ func newEnv(t *testing.T, o envOpts) *env {
 			ext := extmodule.New()
 			ext.PolicyFile = o.policyFile
 			mods := []application.Module{ext}
+			if o.interactions {
+				mods = append(mods, &interactions.Module{})
+			}
 			if !o.noTrustModule {
 				mods = append(mods, e.trust)
 			}
@@ -239,6 +245,14 @@ func mcpServerJSON(extraArgs ...string) map[string]any {
 	args := []string{"-test.run=^$"}
 	args = append(args, extraArgs...)
 	return map[string]any{"command": cmd, "args": args, "env": env}
+}
+
+// mcpExtendedConfig is a daemon-config server running the test server
+// with the EXT-10 tools (ask, slow, channel) and, with channel, the
+// claude/channel capability.
+func mcpExtendedConfig(channel bool) config.MCPServer {
+	cmd, env := mcptest.CommandWith(true, channel)
+	return config.MCPServer{Command: cmd, Args: []string{"-test.run=^$"}, Env: env}
 }
 
 // mcpServerConfig is a daemon-config server running the test server.
