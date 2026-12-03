@@ -17,6 +17,7 @@ func TestHubNoticeLeaves(t *testing.T) {
 	term.WaitFor("/hub")
 	term.Send(harness.KeyEnter)
 	term.WaitFor(hubPlaceholder)
+	term.WaitFor("❯ ○") // the overview has selected the session the hub came from
 	const refusal = "cannot archive the session you are attached to"
 	term.Type("x") // the selection starts on the session the hub came from
 	term.WaitFor(refusal)
