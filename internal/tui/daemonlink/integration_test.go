@@ -336,3 +336,40 @@ func TestIntegrationRestreamKeepsConnection(t *testing.T) {
 		return true
 	})
 }
+
+// TestIntegrationSubscribeAll: the global feed signals lifecycle events of
+// any session (HUB-17) and ends when its context ends.
+func TestIntegrationSubscribeAll(t *testing.T) {
+	d := startDaemon(t)
+	ctx := context.Background()
+	link := dialLink(t, d, "tui-feed")
+	fctx, stop := context.WithCancel(ctx)
+	ch, err := link.SubscribeAll(fctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, err := link.CreateSession(ctx, "a", filepath.Join(d.dir, "wa"), "ka")
+	if err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case id := <-ch:
+		if id != a.ID {
+			t.Fatalf("feed signalled %q, want %q", id, a.ID)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("no feed event for session.created")
+	}
+	stop()
+	select {
+	case _, ok := <-ch:
+		for ok {
+			_, ok = <-ch
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("the feed did not end with its context")
+	}
+	if err := link.Call(ctx, "session.get", map[string]any{"session_id": a.ID}, nil); err != nil {
+		t.Fatalf("the connection did not survive the feed: %v", err)
+	}
+}
