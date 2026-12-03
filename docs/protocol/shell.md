@@ -1,0 +1,321 @@
+# Protocol: the local shell
+
+Area SHELL-1. sxh runs the model's shell commands on the user's machine: the
+daemon runs there, and `execute_shell` runs each command in the session's
+workspace. This page describes how a command runs (the shell, its snapshot,
+the working directory, the environment, timeouts and long output) and the
+methods and events around it.
+
+Related pages: [turns](turns.md) for `tool.output`, [processes](processes.md)
+for background commands and `tool.background`, [workspace](workspace.md) for
+roots and the user `!` shell, [permissions](permissions.md) for approvals.
+
+Feature strings (`runtime.capabilities.features`):
+
+| Feature | Meaning |
+|---|---|
+| `shell_user` | commands run in the user's shell (bash or zsh), not `/bin/sh` |
+| `shell_snapshot` | the shell snapshot, `shell.status`, `shell.snapshot.refresh` |
+| `shell_cwd` | the working directory carries over between commands; `session.cwd.set`, `shell.cwd_changed` |
+| `shell_call_timeout` | `execute_shell` accepts `timeout` (ms) |
+| `shell_description` | `execute_shell` accepts `description`; it is in approvals, `tool.output` and exit notices |
+| `shell_launch_env` | `session.create` accepts `env`; `session.env.set`, `shell.env_changed` |
+| `shell_output_file` | output above the limit is saved to a file the model is told about |
+
+## The `execute_shell` tool
+
+```
+{
+  command: string,              // required
+  timeout?: integer,            // milliseconds; default tools.shell_timeout, at most tools.shell_max_timeout
+  description?: string,         // short active-voice summary, shown to the user (at most 200 bytes are kept)
+  run_in_background?: boolean   // see processes.md
+}
+```
+
+Result data (in the tool result's `data`, and `exit_code` on the durable
+`tool.execution.*` events):
+
+| Field | Meaning |
+|---|---|
+| `exit_code`, `timed_out` | as before |
+| `timeout_ms` | the timeout that applied |
+| `timeout_clamped` | `true` when the requested timeout was above the maximum |
+| `description` | the call's description, when given |
+| `cwd` | the working directory after the command (where the next one starts) |
+| `cwd_reset` | `true` when the directory was reset to the primary root |
+| `truncated`, `output_bytes`, `output_file` | set when the output was longer than the limit |
+
+### Shell
+
+The shell is `tools.shell` when configured. Otherwise it is `$SHELL` of the
+daemon when that is bash or zsh, else bash, else `/bin/sh`. With bash or zsh,
+bash syntax such as `[[ ]]`, arrays, `source` and `set -o pipefail` works; it
+does not under `/bin/sh` where that is dash.
+
+Each command runs as `<shell> -c <script>`, in its own process group, with no
+stdin. The script sources the snapshot, exports the session's environment,
+and passes the command to `eval`. The command's exit status is the shell's.
+
+### Shell snapshot
+
+At start the daemon runs the user's shell once as a login, interactive shell
+with no terminal and no stdin, and captures into
+`<data_dir>/shell/snapshot-<shell>-<uid>.sh` (mode 0600):
+
+- the shell functions, except completion helpers whose name starts with one
+  underscore;
+- the aliases;
+- the shell options (`shopt` in bash, `setopt` in zsh);
+- the environment variables the rc files set or changed, `PATH` included.
+
+Every command sources this file first, so `nvm`, `pyenv`, `conda` and the
+user's aliases and functions work as they do in a terminal.
+
+- **Bounded.** One start of the shell is limited by
+  `tools.shell_snapshot_timeout` (default 10 s); at the limit its whole
+  process group is killed. A tool call never runs the user's rc files itself.
+  While the first capture is still running, a command waits for it for at
+  most that timeout and then runs without a snapshot.
+- **Fallback.** If the interactive shell fails or times out, the daemon tries
+  a login shell that is not interactive. If that fails too, commands run
+  without a snapshot (`state: "failed"`, with the reason in `error`). A
+  captured file is sourced once as a check before it is used.
+- **Refresh.** The snapshot is captured again when it is older than
+  `tools.shell_snapshot_ttl` (default 24 h), when an rc file (`~/.bashrc`,
+  `~/.bash_profile`, `~/.profile`, `~/.zshrc`, …) is newer than it, or on
+  `shell.snapshot.refresh`. The old file keeps being used while the new one
+  is captured. A snapshot left by an earlier daemon run is reused.
+- **Off.** `tools.shell_snapshot: false` (or `SXH_SHELL_SNAPSHOT=0`) switches
+  it off. There is no snapshot for a shell that is neither bash nor zsh
+  (`state: "unsupported"`).
+
+zsh support is implemented and not tested: the test machine has no zsh.
+
+### Working directory
+
+A session has one working directory for its shell commands. It starts at the
+primary workspace root.
+
+- A `cd` in a foreground `execute_shell` call carries over to the next call,
+  when the command ends inside the session's roots (the primary root, the
+  roots added with `session.add_dir`, and configured additional directories).
+  Symbolic links are resolved first, so a link cannot lead out of the roots.
+- When the command ends outside the roots, the directory is reset to the
+  primary root and the tool result ends with
+  `[cwd reset to <root>: the command ended outside the session's workspace roots]`.
+- When the stored directory no longer exists, or is outside the roots since a
+  root was removed, the next command starts in the primary root and its
+  result says so.
+- Environment variables, shell options and functions defined by a command do
+  **not** carry over.
+- A command that is killed (timeout, cancellation), that replaces the shell
+  with `exec`, or that moved to the background leaves the directory as it
+  was. `run_in_background` commands start in the current directory and never
+  move it.
+- The user `!` shell (`session.shell`) shares the directory: `!cd pkg` moves
+  it for the model's commands too.
+
+The directory is stored in the session configuration as `shell.cwd` (absent
+at the primary root), so it survives a daemon restart, and `session.get`
+shows it under `config`. `session.configure` cannot set it.
+
+### Environment
+
+A command's environment is built from these layers. A later layer wins:
+
+1. the daemon's environment;
+2. what the shell snapshot exports;
+3. the session's **launch environment** (below);
+4. entries from registered providers (`Services.RegisterShellEnvProvider`);
+5. the settings `env` map (`ShellConfig.ExtraEnv`), for `execute_shell`.
+
+Layers 3 to 5 are exported again after the snapshot is sourced, so the rc
+files cannot override them.
+
+### Launch environment
+
+In a terminal, a command sees the environment of the shell that started the
+program: inside an activated virtualenv, `python` is that virtualenv's. The
+sxh daemon may have been started elsewhere, so a client can pass its launch
+environment for a session:
+
+- `session.create` accepts `env: {NAME: value, …}`;
+- `session.env.set` replaces it later (for example when a client resumes a
+  session from another terminal).
+
+Rules:
+
+- **Role.** Setting an environment needs the **approver** role: the transport
+  role for `session.create`, the attachment role for `session.env.set`. A
+  `PATH` chosen by a weaker client would change what the commands an approver
+  allows actually run. A request from a weaker client fails with `-32004`.
+- **Allow-list.** Only allow-listed names are stored: `PATH`, `VIRTUAL_ENV`,
+  `CONDA_PREFIX`, `CONDA_DEFAULT_ENV`, `NVM_DIR`, `NVM_BIN`, `PYENV_ROOT`,
+  `PYENV_VERSION`, `GOPATH`, `GOROOT`, `JAVA_HOME`, `CARGO_HOME`,
+  `RUSTUP_HOME`, `LANG`, `LC_*`, `TZ`, `TERM`, `SSH_AUTH_SOCK`, `DISPLAY`,
+  `AWS_PROFILE`, `KUBECONFIG` and similar selectors. `shell.status` returns
+  the full list as `env_allow`; `tools.shell_env_allow` extends it. Other
+  names are dropped and reported (`ignored` of `session.env.set`).
+- **Refused.** Names that change what a program loads or what a shell runs at
+  start fail the whole request with `-32602`: `LD_*`, `DYLD_*`, `BASH_ENV`,
+  `ENV`, `PROMPT_COMMAND`, `BASH_FUNC_*`, `SHELLOPTS`, `BASHOPTS`, `IFS`,
+  `PS4`, `CDPATH`, `ZDOTDIR`, `HOME`, `SHELL`, `NODE_OPTIONS`,
+  `PYTHONSTARTUP`, `PERL5OPT`, `RUBYOPT`, `JAVA_TOOL_OPTIONS`, `GIT_SSH*`,
+  `GIT_CONFIG_*`, `EDITOR`, `PAGER`, `GOFLAGS`, `SXH_*` and similar. The
+  configuration cannot allow them.
+- **PATH.** Empty and relative `PATH` entries are removed.
+- **Limits.** At most 64 variables, 16 KiB per value, 64 KiB in total.
+- **Storage.** The environment is stored in the session configuration as
+  `shell.env` (a JSON object), shown by `session.get`. `session.configure`
+  cannot set it. A subagent or fork without its own uses its parent's.
+
+The SDK's `client.LaunchEnv(os.Environ())` picks the allow-listed variables,
+so a launcher sends nothing else.
+
+### Timeout
+
+`tools.shell_timeout` (default 2 minutes) is the default for one command.
+The model can pass `timeout` in milliseconds, up to `tools.shell_max_timeout`
+(default 10 minutes). A larger value is reduced to the maximum and the result
+says so.
+
+At the timeout the process group is killed and the result ends with
+`[command timed out]`. When `processes.auto_background_after` is at or above
+`tools.shell_timeout`, the command is moved to the background at its timeout
+instead (see [processes](processes.md)); this follows the call's own timeout.
+
+### Description
+
+`description` is stored with the call (the `tool_call` item's `arguments`).
+It appears:
+
+- in approval requests, inside `input` (`permission.requested`,
+  `permission.list`); `resource` and `summary` stay the command;
+- in every `tool.output` event of the call;
+- as the `name` of the process record when the command runs in the
+  background, and in the exit notice the model receives:
+  `Background command "<description>" completed (exit code N).`
+
+### Long output
+
+`tools.shell_output_limit` (default 30000) is the number of bytes of output
+the model sees. Past it:
+
+- all output (stdout and stderr in arrival order) is written to
+  `<data_dir>/shell/output/<session_id>/<call_id>.log` (mode 0600);
+- the model gets the first two thirds of the limit, a note with the number
+  of omitted characters and the file's path, and the last third;
+- the result data carries `truncated: true`, `output_bytes` and
+  `output_file`.
+
+The model reads more of the file with shell commands (`grep`, `sed -n`,
+`tail`). The files of a session are removed when it is archived; files older
+than 7 days are removed at daemon start. One file holds at most 256 MiB.
+
+## `tool.output` metadata
+
+Every `tool.output` event of an `execute_shell` call also carries:
+
+| Field | Meaning |
+|---|---|
+| `cwd` | the directory the command started in |
+| `timeout_ms` | the timeout that applies |
+| `description` | the call's description, when given |
+
+Two events have an empty `chunk`:
+
+- the first, with `started: true` and `command`, sent before any output;
+- the last, with `done: true`, the final `cwd` and `exit_code` (or
+  `backgrounded: true` and `process_id`).
+
+Complete lines that arrive together share one event of at most 4 KiB.
+
+## Methods
+
+| Method | Transport role | Attachment role |
+|---|---|---|
+| `shell.status` | — | — (read) |
+| `shell.snapshot.refresh` | controller | — |
+| `session.env.set` | — | approver (`session_id`) |
+| `session.cwd.set` | — | controller (`session_id`) |
+| `session.create` with `env` | approver | — |
+
+### `shell.status`
+
+Params: `{session_id?}`.
+
+Result:
+
+```
+{
+  shell: {path, kind: "bash" | "zsh" | "sh"},
+  snapshot: {
+    state: "disabled" | "unsupported" | "pending" | "capturing" | "ready" | "failed",
+    path?, mode?: "interactive" | "login", captured_at?, duration_ms?,
+    functions, aliases, exports,
+    error?,          // why the latest capture failed
+    refreshing?      // a newer capture is running
+  },
+  default_timeout_ms, max_timeout_ms, output_limit,
+  env_allow: [string],
+  // with session_id:
+  session_id, cwd, primary, env: {NAME: value}
+}
+```
+
+`env` is the launch environment that applies to the session (its own, or its
+nearest ancestor's).
+
+### `shell.snapshot.refresh`
+
+Params: none. Captures the snapshot again, waits for the outcome (bounded by
+the snapshot timeout) and returns the `shell.status` result without the
+session fields. When the capture fails and an older snapshot exists, the
+older one stays in use and `snapshot.error` says why.
+
+### `session.env.set`
+
+Params: `{session_id, env: {NAME: value}}`. Replaces the session's launch
+environment; an empty `env` clears it. Result:
+`{session_id, env, ignored: [string]}`. Errors: `-32602` for a refused or
+malformed variable, `-32004` without the approver role, `-32002` for an
+archived session.
+
+### `session.cwd.set`
+
+Params: `{session_id, path}`. Moves the working directory (the `/cd`
+command). `path` is absolute or relative to the current directory and must be
+an existing directory inside the session's roots, else `-32602`. Result:
+`{session_id, cwd, primary, changed}`.
+
+## Events
+
+Both are durable.
+
+| Event | Payload |
+|---|---|
+| `shell.cwd_changed` | `{session_id, cwd, previous, by, reset?, turn_id?, call_id?}`. `by` is `agent` for a tool call, else the client id. `reset: true` when the directory went back to the primary root because the command left the roots or the stored directory was unusable |
+| `shell.env_changed` | `{session_id, keys: [string], by}`. The variable names, never their values |
+
+## Configuration
+
+| Key | Environment | Default | Meaning |
+|---|---|---|---|
+| `tools.shell` | `SXH_SHELL` | the user's shell | program commands run in |
+| `tools.shell_timeout` | `SXH_SHELL_TIMEOUT` | `2m` | default timeout of one command |
+| `tools.shell_max_timeout` | `SXH_SHELL_MAX_TIMEOUT` | `10m` | longest `timeout` a call may ask for |
+| `tools.shell_snapshot` | `SXH_SHELL_SNAPSHOT` | `true` | capture and source the shell snapshot |
+| `tools.shell_snapshot_timeout` | `SXH_SHELL_SNAPSHOT_TIMEOUT` | `10s` | limit of one start of the user's shell |
+| `tools.shell_snapshot_ttl` | — | `24h` | age after which the snapshot is captured again |
+| `tools.shell_output_limit` | — | `30000` | bytes of output the model sees |
+| `tools.shell_env_allow` | — | `[]` | extra names clients may pass in a launch environment |
+
+## Not covered
+
+- An OS-level sandbox for shell commands (PERM-17, CMD-40) is not implemented.
+  Shell permission rules match command text and are not a security boundary.
+- Monitor commands and `process.start` run in the user's shell with the
+  snapshot and the session's environment, but start in the directory the
+  caller gives (the primary root by default), not in the session's working
+  directory.

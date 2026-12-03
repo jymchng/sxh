@@ -27,6 +27,7 @@ import (
 	"github.com/sxh-io/sxh/internal/hooks"
 	"github.com/sxh-io/sxh/internal/mcp"
 	"github.com/sxh-io/sxh/internal/plugins"
+	"github.com/sxh-io/sxh/internal/settings"
 	"github.com/sxh-io/sxh/internal/version"
 )
 
@@ -429,10 +430,22 @@ func (m *Module) load(ctx context.Context, workspace string) *snapshot {
 
 	// --- hooks: user config, trusted project settings, enabled plugins ---
 	snap.hooks = hooks.FromConfig(m.cfg.Hooks.ByEvent(), "user", "config:hooks")
+	// Settings files (docs/config.md), lowest scope first: user, then the
+	// project and local files of a trusted workspace, then managed.
+	settingsFiles := []struct{ path, scope string }{{settings.ResolvePaths().User, "user"}}
 	if snap.trusted {
-		list, err := hooks.LoadProjectSettings(workspace)
+		settingsFiles = append(settingsFiles,
+			struct{ path, scope string }{hooks.ProjectSettingsPath(workspace), "project"},
+			struct{ path, scope string }{settings.LocalPath(workspace), "local"})
+	}
+	settingsFiles = append(settingsFiles, struct{ path, scope string }{settings.ResolvePaths().Managed, "managed"})
+	for _, f := range settingsFiles {
+		if f.path == "" {
+			continue
+		}
+		list, err := hooks.LoadSettingsFile(f.path, f.scope)
 		if err != nil {
-			problem(hooks.ProjectSettingsPath(workspace), err.Error())
+			problem(f.path, err.Error())
 		}
 		snap.hooks = append(snap.hooks, list...)
 	}

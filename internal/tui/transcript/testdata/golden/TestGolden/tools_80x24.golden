@@ -1,4 +1,3 @@
-
 ● Bash(make test)
   ⎿  python3 calc.py
      5 4 16 3.0
@@ -16,9 +15,10 @@
 
 ● Bash(make slow)
   ⎿  Running… (12s)
+     … +2 lines
      tick 2
      tick 3
      tick 4
 
-● Read(calc.py)
-  ⎿  Waiting…
+● Reading 1 file… (ctrl+o to expand)
+  ⎿  calc.py

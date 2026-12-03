@@ -2,7 +2,7 @@
 ● I'll add mod() directly under div()
   with the same zero check.
 
-· Tailing… (12s)
+· Tailing… (12s · no response for 12s)
   ⎿  ✔ Read calc.py and the tests
      ◼ Add mod() under div()
      ◻ Run the suite with coverage

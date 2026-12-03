@@ -57,9 +57,9 @@ func init() {
 		},
 	})
 	RegisterMsgHandler(func(msg tea.Msg) MsgHandler {
-		if _, ok := msg.(copiedMsg); ok {
+		if _, ok := msg.(exportCopiedMsg); ok {
 			return func(m *Model, msg tea.Msg) tea.Cmd {
-				c := msg.(copiedMsg)
+				c := msg.(exportCopiedMsg)
 				switch {
 				case c.err == nil:
 					m.toast(c.what+" copied to clipboard", 4*time.Second)
@@ -75,8 +75,8 @@ func init() {
 	})
 }
 
-// copiedMsg reports the native copy result.
-type copiedMsg struct {
+// exportCopiedMsg reports the native copy result.
+type exportCopiedMsg struct {
 	what string
 	err  error
 }
@@ -85,7 +85,7 @@ type copiedMsg struct {
 // native tool off the Update loop.
 func copyText(text, what string) tea.Cmd {
 	return tea.Batch(tea.SetClipboard(text), func() tea.Msg {
-		return copiedMsg{what: what, err: nativeCopy(text)}
+		return exportCopiedMsg{what: what, err: nativeCopy(text)}
 	})
 }
 

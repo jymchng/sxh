@@ -1,10 +1,10 @@
 
-     … +2 lines (ctrl+o to expand)
+  Read 1 file (ctrl+o to expand)
 
 ● I'll add mod() directly under div()
   with the same zero check.
 
-· Tailing… (12s)
+· Tailing… (12s · no response for 12s)
 
 ───────────────────────────── calc-mod ─
 ❯ and mention mod() in the README

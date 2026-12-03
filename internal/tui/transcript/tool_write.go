@@ -28,7 +28,7 @@ const writePreviewLines = 10
 const numberIndent = 6
 
 func writeBody(call, _ *state.Item, c RenderCtx) []string {
-	_, _, args := call.ToolCall()
+	_, _, args := toolCall(call)
 	path := term.Sanitize(argString(args, "path"), term.Inline)
 	lines := splitLines(term.Sanitize(argString(args, "content"), term.Prose))
 	head := "Wrote " + plural(len(lines), "line") + " to " + path

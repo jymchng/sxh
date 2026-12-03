@@ -1,15 +1,15 @@
-\e[48;5;237m❯ run the slow job                                                                                                      \e[m
+\e[38;5;255;48;5;237m❯ run the slow job                                                                                                      \e[m
 
 \e[38;5;211m●\e[m \e[1mBash\e[m(sleep 20 && echo finished)
   \e[38;5;246m⎿\e[m  \e[38;5;211mInterrupted\e[m\e[38;5;246m · What should the agent do instead?\e[m
 
-\e[48;5;237m❯ try again                                                                                                             \e[m
+\e[38;5;255;48;5;237m❯ try again                                                                                                             \e[m
 
   \e[38;5;246m⎿\e[m  \e[38;5;211mError: provider error: 429 Too Many Requests\e[m
      \e[38;5;211mretry after 30s\e[m
 \e[38;5;246m✻ Failed after 12s\e[m
 
-\e[48;5;237m❯ never mind                                                                                                            \e[m
+\e[38;5;255;48;5;237m❯ never mind                                                                                                            \e[m
 
   \e[38;5;246m∴ Thinking (ctrl+o to expand)\e[m
 

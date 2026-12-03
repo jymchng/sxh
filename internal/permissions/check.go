@@ -34,11 +34,51 @@ func (s *Service) SetDefaultMode(m Mode) {
 // DefaultMode returns the mode of sessions that have none configured.
 func (s *Service) DefaultMode() Mode { return s.defaultMode }
 
+// SettingsView is what the settings files contribute to the policy of one
+// workspace.
+type SettingsView struct {
+	// Rules are the merged allow, ask and deny rules of every scope.
+	Rules []PolicyRule
+	// DefaultMode is permissions.defaultMode ("" when no scope sets it).
+	DefaultMode Mode
+	// DisableBypass is permissions.disableBypassPermissionsMode: no
+	// session of the workspace runs in bypassPermissions.
+	DisableBypass bool
+}
+
+// SettingsSource returns the settings view of a workspace path. It is
+// called for every policy evaluation and must be fast (cached).
+type SettingsSource func(ctx context.Context, workspacePath string) SettingsView
+
+// SetSettingsSource installs the settings layer (the settings module).
+// Call it before the daemon serves requests.
+func (s *Service) SetSettingsSource(f SettingsSource) { s.settings = f }
+
+func (s *Service) settingsFor(ctx context.Context, workspacePath string) SettingsView {
+	if s.settings == nil || workspacePath == "" {
+		return SettingsView{}
+	}
+	return s.settings(ctx, workspacePath)
+}
+
+// modeDefaults returns the default mode of a workspace's sessions and
+// its source: the settings files, else the daemon configuration.
+func (s *Service) modeDefaults(v SettingsView) (Mode, string) {
+	if v.DefaultMode != "" {
+		return v.DefaultMode, ModeSourceSettings
+	}
+	return s.defaultMode, ModeSourceDefault
+}
+
 // Mode sources reported by ModeOf.
 const (
 	ModeSourceSession = "session"
 	ModeSourceParent  = "parent"
 	ModeSourceDefault = "default"
+	// ModeSourceSettings: permissions.defaultMode of a settings file, or
+	// bypassPermissions replaced by default because a settings file
+	// disables it.
+	ModeSourceSettings = "settings"
 )
 
 // maxLineageDepth bounds the walk up a session's parents.
@@ -49,7 +89,16 @@ const maxLineageDepth = 16
 // is in plan mode itself: children spawned while planning inherit the
 // plan restrictions.
 func (s *Service) ModeOf(ctx context.Context, r sqlite.Runner, sess *session.Session) (Mode, string) {
-	own, source := s.defaultMode, ModeSourceDefault
+	view := s.settingsFor(ctx, sess.WorkspacePath)
+	m, src := s.modeOf(ctx, r, sess, view)
+	if m == ModeBypass && view.DisableBypass {
+		return ModeDefault, ModeSourceSettings
+	}
+	return m, src
+}
+
+func (s *Service) modeOf(ctx context.Context, r sqlite.Runner, sess *session.Session, view SettingsView) (Mode, string) {
+	own, source := s.modeDefaults(view)
 	if raw := sess.Config[SessionConfigKey]; raw != "" {
 		if m, err := ParseMode(raw); err == nil {
 			own, source = m, ModeSourceSession
@@ -64,7 +113,7 @@ func (s *Service) ModeOf(ctx context.Context, r sqlite.Runner, sess *session.Ses
 		if err != nil {
 			break
 		}
-		pm := s.defaultMode
+		pm, _ := s.modeDefaults(s.settingsFor(ctx, parent.WorkspacePath))
 		if raw := parent.Config[SessionConfigKey]; raw != "" {
 			if m, err := ParseMode(raw); err == nil {
 				pm = m

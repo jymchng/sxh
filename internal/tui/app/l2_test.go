@@ -48,6 +48,13 @@ type l2 struct {
 
 func startL2(t *testing.T, w, h int, setup ...func(*daemonlink.FakeLink)) *l2 {
 	t.Helper()
+	return startL2Out(t, w, h, nil, setup...)
+}
+
+// startL2Out is startL2 with the program's output passed through wrap
+// (nil: unchanged), e.g. to count paints.
+func startL2Out(t *testing.T, w, h int, wrap func(io.Writer) io.Writer, setup ...func(*daemonlink.FakeLink)) *l2 {
+	t.Helper()
 	emu := vt.NewSafeEmulator(w, h)
 	link := daemonlink.NewFake()
 	link.Snap = state.Snapshot{Session: state.SessionInfo{ID: "ses-1", Name: "l2", WorkspacePath: "/w", Status: "ACTIVE"}}
@@ -68,6 +75,10 @@ func startL2(t *testing.T, w, h int, setup ...func(*daemonlink.FakeLink)) *l2 {
 		}
 		_ = pr.Close()
 	})
+	var out io.Writer = crlf{emu}
+	if wrap != nil {
+		out = wrap(out)
+	}
 	go func() {
 		defer close(x.done)
 		info, err := Run(ctx, Options{
@@ -75,7 +86,7 @@ func startL2(t *testing.T, w, h int, setup ...func(*daemonlink.FakeLink)) *l2 {
 			Term: term.Caps{Glyphs: term.Unicode}, Theme: theme.Default(), Motion: anim.MotionReduced,
 			Header:      transcript.Header{Version: "0.1.0", DaemonVersion: "0.1.0", Cwd: "/w"},
 			HistoryPath: filepath.Join(t.TempDir(), "h.jsonl"), Workspace: "/w", Version: "0.1.0",
-		}, tea.WithInput(pr), tea.WithOutput(crlf{emu}), tea.WithWindowSize(w, h),
+		}, tea.WithInput(pr), tea.WithOutput(out), tea.WithWindowSize(w, h),
 			tea.WithColorProfile(colorprofile.ANSI256), tea.WithoutSignals())
 		x.mu.Lock()
 		x.info, x.err = info, err
