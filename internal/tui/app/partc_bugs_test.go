@@ -467,3 +467,44 @@ func TestKeybindingContextNamesAndChordTimeout(t *testing.T) {
 		t.Errorf("chord timeout %v, want CC's 3s", keymap.ChordTimeout)
 	}
 }
+
+// KEY-13 at app level: Tab and Shift+Tab switch tabs (help); PgUp under
+// a short permission prompt still scrolls the transcript.
+func TestDialogTabKeysAndPagingFallback(t *testing.T) {
+	f := newFixture(t, daemonlink.RoleApprover)
+	f.send(tea.WindowSizeMsg{Width: 100, Height: 30})
+	f.key("f1")
+	if !strings.Contains(f.screen(), "General") {
+		t.Fatalf("help not open:\n%s", f.screen())
+	}
+	helpBefore := f.screen()
+	f.key("tab")
+	after := f.screen()
+	if helpBefore == after {
+		t.Fatalf("Tab did not switch the help tab:\n%s", after)
+	}
+	f.key("shift+tab")
+	if f.screen() != helpBefore {
+		t.Fatalf("Shift+Tab did not go back:\n%s", f.screen())
+	}
+
+	// A permission prompt's four options fit in a page: PgUp scrolls the
+	// transcript behind it instead of doing nothing.
+	g := newFixture(t, daemonlink.RoleApprover)
+	g.send(tea.WindowSizeMsg{Width: 80, Height: 40})
+	runningTurn(g)
+	for i := 0; i < 40; i++ {
+		a := g.ev("message.created", map[string]any{"item_id": fmt.Sprint("a", i), "turn_id": "turn-1", "type": state.ItemAssistant})
+		a.Item = item(fmt.Sprint("a", i), "turn-1", state.ItemAssistant, int64(10+i), map[string]any{"text": fmt.Sprint("reply line ", i)})
+		g.emit(a)
+	}
+	raisePrompt(g)
+	before := g.screen()
+	g.key("pgup")
+	if g.screen() == before {
+		t.Fatalf("PgUp under the permission prompt did not scroll:\n%s", before)
+	}
+	if !strings.Contains(g.screen(), "Do you want to proceed?") {
+		t.Fatalf("the prompt closed:\n%s", g.screen())
+	}
+}

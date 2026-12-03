@@ -30,6 +30,8 @@ type Select struct {
 	Field   string
 	// FieldLabel is the label shown while editing, before the typed text.
 	FieldLabel string
+	// Page is how many options PgUp/PgDn move (0 = 5).
+	Page int
 }
 
 // NewSelect returns a Select focused on the first enabled option.
@@ -92,6 +94,8 @@ func (s *Select) Action(a keymap.Action, key string) SelectResult {
 		}
 		s.Cursor = s.next(s.Cursor, 1)
 		return SelectMoved
+	case keymap.SelectFirst, keymap.SelectLast, keymap.ScrollHalfPageUp, keymap.ScrollHalfPageDown:
+		return s.jump(a)
 	case keymap.SelectAccept:
 		if o, ok := s.Current(); ok && !o.Disabled {
 			return SelectChosen
@@ -112,6 +116,37 @@ func (s *Select) Action(a keymap.Action, key string) SelectResult {
 		}
 		s.Cursor = n - 1
 		return SelectChosen
+	}
+	return SelectNone
+}
+
+// jump handles Home/End and PgUp/PgDn (the global half-page scroll
+// actions, KEY-13). It moves to the nearest enabled option in the
+// direction of travel; a list whose options all fit in one page leaves
+// the key unhandled, so PgUp/PgDn keep scrolling the transcript.
+func (s *Select) jump(a keymap.Action) SelectResult {
+	page := s.Page
+	if page <= 0 {
+		page = 5
+	}
+	n := len(s.Options)
+	if s.Editing >= 0 || n <= page {
+		return SelectNone
+	}
+	target, dir := 0, 1
+	switch a {
+	case keymap.SelectLast:
+		target, dir = n-1, -1
+	case keymap.ScrollHalfPageUp:
+		target, dir = max(s.Cursor-page, 0), 1
+	case keymap.ScrollHalfPageDown:
+		target, dir = min(s.Cursor+page, n-1), -1
+	}
+	for i := target; i >= 0 && i < n; i += dir {
+		if !s.Options[i].Disabled {
+			s.Cursor = i
+			return SelectMoved
+		}
 	}
 	return SelectNone
 }

@@ -163,6 +163,10 @@ const (
 	SelectAccept Action = "select:accept" // enter
 	SelectCancel Action = "select:cancel" // esc
 	SelectChoose Action = "select:choose" // 1..9 (the digit is Result.Key)
+	// KEY-13: Home/End in lists. PgUp/PgDn stay the global half-page
+	// scroll; a long list takes them as paging (dialogs.Select).
+	SelectFirst Action = "select:first" // home
+	SelectLast  Action = "select:last"  // end
 
 	TabsPrev     Action = "tabs:prev"     // left
 	TabsNext     Action = "tabs:next"     // right

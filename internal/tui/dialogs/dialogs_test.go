@@ -2,6 +2,7 @@ package dialogs
 
 import (
 	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -343,5 +344,32 @@ func TestStackOrder(t *testing.T) {
 	}
 	if !st.Remove("b") || st.Remove("b") {
 		t.Fatal("remove")
+	}
+}
+
+// KEY-13: Home/End/PgUp/PgDn move a long list (skipping disabled
+// options); a list that fits in a page leaves the keys to the app.
+func TestSelectPagingKeys(t *testing.T) {
+	var opts []Option
+	for i := 0; i < 12; i++ {
+		opts = append(opts, Option{Label: fmt.Sprint("o", i), Disabled: i == 11})
+	}
+	s := NewSelect(opts)
+	steps := []struct {
+		a    keymap.Action
+		want int
+	}{
+		{keymap.ScrollHalfPageDown, 5}, {keymap.ScrollHalfPageDown, 10}, {keymap.ScrollHalfPageDown, 10},
+		{keymap.ScrollHalfPageUp, 5}, {keymap.SelectLast, 10}, {keymap.SelectFirst, 0},
+	}
+	for _, st := range steps {
+		s.Action(st.a, "")
+		if s.Cursor != st.want {
+			t.Fatalf("%s: cursor %d, want %d", st.a, s.Cursor, st.want)
+		}
+	}
+	short := NewSelect([]Option{{Label: "a"}, {Label: "b"}})
+	if r := short.Action(keymap.ScrollHalfPageDown, ""); r != SelectNone {
+		t.Fatalf("a short list handled pgdown: %v", r)
 	}
 }

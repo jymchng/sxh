@@ -1330,10 +1330,10 @@
     "tests": "TestKeybindingsWarningReloadAndCommand"
   },
   "KEY-13": {
-    "impl": "internal/tui/keymap/defaults.go: select context up/down, ctrl+p/ctrl+n, k/j, digits 1-9 (select:choose), enter, esc; tabs context left/right; internal/tui/dialogs/question.go (tab/shift+tab between questions, space toggles a multi-select option); dialogs/tasks.go (pgup/pgdown); hub/hub.go (home/end, pgup/pgdown); key hint rows in the dialog frames (`←/→ to switch · Esc to close` in help.go, `↑/↓ to navigate · … · Esc to close` in agents.go, schedules.go)",
-    "notes": "Gap: Tab/Shift+Tab switch tabs only in the question dialog (the tabs context binds Left/Right only); PgUp/PgDn and Home/End are bound only in the tasks pane and the hub, not in the shared select context; Space toggles only where a dialog handles it (question multi-select, schedules pause).",
-    "status": "partial",
-    "tests": "internal/tui/keymap: TestResolvePerContext, TestResolveSelectChooseDigit; internal/tui/dialogs: TestHelpAndShortcuts, TestQuestionPaneTabsMultiSelectReview, TestTasksPaneSizesAndKeys, TestSchedulesPane, TestAgentsPane"
+    "impl": "internal/tui/keymap/defaults.go: select context up/down, ctrl+p/ctrl+n, k/j, digits 1-9 (select:choose), enter, esc; tabs context left/right; internal/tui/dialogs/question.go (tab/shift+tab between questions, space toggles a multi-select option); dialogs/tasks.go (pgup/pgdown); hub/hub.go (home/end, pgup/pgdown); key hint rows in the dialog frames (`←/→ to switch · Esc to close` in help.go, `↑/↓ to navigate · … · Esc to close` in agents.go, schedules.go); KEY-13 (PART-C): tabs context binds Tab/Shift+Tab next to ←/→ (help, model picker, effort, browser tabs, /permissions); dialogs.Select pages on PgUp/PgDn (the global half-page actions reach the pane first) and jumps on Home/End (select:first/select:last) when the list is longer than a page, a short list leaves PgUp/PgDn to the transcript; Space toggles where an option toggles (question multi-select, schedules)",
+    "notes": "Tab/Shift+Tab, PgUp/PgDn, Home/End now work in every tabbed or select dialog through the shared contexts; Space stays per dialog (a single-choice list has nothing to toggle, as in CC).",
+    "status": "done",
+    "tests": "internal/tui/keymap: TestResolvePerContext, TestResolveSelectChooseDigit; internal/tui/dialogs: TestHelpAndShortcuts, TestQuestionPaneTabsMultiSelectReview, TestTasksPaneSizesAndKeys, TestSchedulesPane, TestAgentsPane, internal/tui/dialogs: TestSelectPagingKeys; internal/tui/app: TestDialogTabKeysAndPagingFallback"
   },
   "KEY-14": {
     "impl": "internal/tui (TUI-2)",

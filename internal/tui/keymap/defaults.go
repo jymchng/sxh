@@ -139,8 +139,10 @@ var defaultBindings = []defaultBinding{
 	{ctx: Select, action: SelectAccept, keys: []string{"enter"}, desc: "Choose the highlighted option"},
 	{ctx: Select, action: SelectCancel, keys: []string{"esc"}, desc: "Cancel"},
 	{ctx: Select, action: SelectChoose, keys: []string{"1", "2", "3", "4", "5", "6", "7", "8", "9"}, desc: "Choose option N"},
-	{ctx: Tabs, action: TabsPrev, keys: []string{"left"}, desc: "Previous tab"},
-	{ctx: Tabs, action: TabsNext, keys: []string{"right"}, desc: "Next tab"},
+	{ctx: Select, action: SelectFirst, keys: []string{"home"}, desc: "First option"},
+	{ctx: Select, action: SelectLast, keys: []string{"end"}, desc: "Last option"},
+	{ctx: Tabs, action: TabsPrev, keys: []string{"left", "shift+tab"}, desc: "Previous tab"},
+	{ctx: Tabs, action: TabsNext, keys: []string{"right", "tab"}, desc: "Next tab"},
 	{ctx: Confirm, action: ConfirmAmend, keys: []string{"tab"}, desc: "Amend the answer with feedback"},
 }
 
