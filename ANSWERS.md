@@ -3,6 +3,12 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-03 17:35
+
+**Asked:** "Notifications in Agent Hub, e.g. 'cannot archive the session you are attached to', do not disappear. Is claude code the same?"
+
+**Answer:** No. In Claude Code 2.1.335, one notification shows at a time and the rest wait in a queue. Each disappears after its own timeout, 8 s by default (`HRo=8000`), and then the next one shows. Urgent ones replace the current one, notifications with the same key merge, and only pinned ones stay. sxh's hub writes such messages into a hint line that never expires. That is a bug, and the hub-notification agent is fixing it to Claude Code's 8 s queue. It is also checking whether the main view's toasts (currently 3–6 s) should follow the same rules.
+
 ## 2026-12-03 17:25
 
 **Asked:** (paste of an agt session that found nobody in `list_agents`) "Has sxh implemented session to session comms?"
