@@ -372,7 +372,7 @@ func run(args []string) int {
 	}()
 
 	info, err := app.Run(runCtx, app.Options{
-		Link: link, Caps: caps, Role: daemonlink.Role(o.role), Snapshot: snap,
+		Link: link, Caps: caps, Role: daemonlink.Role(o.role), Snapshot: snap, LaunchEnviron: launchEnviron(o),
 		Term: tcaps, Theme: th, Keys: keys, Motion: motion,
 		Header: header, HistoryPath: filepath.Join(stateHome(), "sxh", "history.jsonl"),
 		Workspace: workspace, Version: version.String(), Socket: socket,

@@ -214,10 +214,13 @@ The values are not echoed anywhere by the launcher. The redaction rules
 above apply unchanged: session records show `<redacted>`, `shell.status`
 gives values only to approvers.
 
-Not covered: sessions created inside a running TUI (the hub's new-session
-and dispatch actions in `internal/tui`) do not send an environment yet;
-their commands see the daemon's environment. The `sxh session create` CLI
-subcommand sends none either.
+Sessions created inside a running TUI get the same environment: a task
+dispatched from the hub and the session `/clear` starts both receive the
+launcher's environment (`daemonlink.ApplyLaunchEnv`, the same allow-list,
+limits and approver rule) before their first turn, unless the run passed
+`--no-shell-env` or attached below approver. A failure is a toast; the
+session still runs with the daemon's environment. The `sxh session create`
+CLI subcommand sends none.
 
 ### Timeout
 

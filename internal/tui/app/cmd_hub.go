@@ -251,8 +251,15 @@ func (m *Model) hubIntent(msg tea.Msg) tea.Cmd {
 			ws = m.o.Workspace
 		}
 		name := dispatchTitle(r.Text)
+		caps, environ := m.o.Caps, m.launchEnviron()
 		return async(func() func(*Model) tea.Cmd {
 			info, err := link.CreateSession(ctx, name, ws, newIdemKey())
+			envErr := error(nil)
+			if err == nil && environ != nil {
+				// Before the first turn: its commands see this shell's
+				// PATH, virtualenv, ... as the launcher's session does.
+				_, envErr = daemonlink.ApplyLaunchEnv(ctx, link, caps, info.ID, environ)
+			}
 			if err == nil {
 				err = asAttached(ctx, link, own, info.ID, daemonlink.RoleController, func() error {
 					_, err := link.Submit(ctx, info.ID, r.Text, daemonlink.SubmitOptions{IdempotencyKey: newIdemKey()})
@@ -266,6 +273,9 @@ func (m *Model) hubIntent(msg tea.Msg) tea.Cmd {
 						h.DispatchFailed(r.Text, rpcErrText(err))
 					}
 					return nil
+				}
+				if envErr != nil {
+					m.toasts.Show("the new session's commands do not get this shell's environment: "+rpcErrText(envErr), m.now, 5*time.Second)
 				}
 				if h != nil {
 					h.Dispatched(info.ID, name, m.now)
