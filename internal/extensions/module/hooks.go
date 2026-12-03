@@ -94,6 +94,9 @@ type hookRun struct {
 	// cannotBlock is set for events whose action cannot be stopped in
 	// sxh: a block is recorded as a plain failure with this explanation.
 	cannotBlock string
+	// cond evaluates a hook's "if" rule against the tool call (nil:
+	// hooks with an "if" run).
+	cond func(rule string) bool
 }
 
 // run dispatches the hooks of one event: hook.progress while they run,
@@ -110,7 +113,7 @@ func (m *Module) run(ctx context.Context, snap *snapshot, hr hookRun, ev, subjec
 		m.app.Events().Ephemeral(ctx, hr.log, EventHookProgress, p)
 	}
 	total := 0
-	res := m.runner.DispatchObserved(ctx, snap.hooks, ev, subject, dir, payload, hooks.Observer{
+	res := m.runnerFor(snap, hr).DispatchObserved(ctx, snap.hooks, ev, subject, dir, payload, hooks.Observer{
 		Start: func(index, n int, h hooks.Hook) {
 			total = n
 			progress("running", index, n, clipText(h.StatusText(), 200))
@@ -189,7 +192,8 @@ func (m *Module) preToolUse(ctx context.Context, call *agent.ToolCallInfo) (*too
 	if len(shell) == 0 && len(hooks.Select(snap.hooks, hooks.PreToolUse, call.Name)) == 0 {
 		return nil, nil
 	}
-	res := m.run(ctx, snap, hookRun{log: call.SessionID, turnID: call.TurnID, tool: call.Name, callID: call.CallID},
+	cond := m.toolCond(call.WorkspacePath, call.Name, call.Input)
+	res := m.run(ctx, snap, hookRun{log: call.SessionID, turnID: call.TurnID, tool: call.Name, callID: call.CallID, cond: cond},
 		hooks.PreToolUse, call.Name, call.WorkspacePath, hooks.Payload{
 			SessionID: call.SessionID, TurnID: call.TurnID,
 			ToolName: call.Name, ToolInput: call.Input, ToolUseID: call.CallID,
@@ -204,7 +208,7 @@ func (m *Module) preToolUse(ctx context.Context, call *agent.ToolCallInfo) (*too
 		// that also match "monitor" already ran above.
 		only := *snap
 		only.hooks = shell
-		res = m.run(ctx, &only, hookRun{log: call.SessionID, turnID: call.TurnID, tool: call.Name, callID: call.CallID},
+		res = m.run(ctx, &only, hookRun{log: call.SessionID, turnID: call.TurnID, tool: call.Name, callID: call.CallID, cond: cond},
 			hooks.PreToolUse, shellToolName, call.WorkspacePath, hooks.Payload{
 				SessionID: call.SessionID, TurnID: call.TurnID,
 				ToolName: shellToolName, ToolInput: call.Input, ToolUseID: call.CallID,
@@ -214,6 +218,7 @@ func (m *Module) preToolUse(ctx context.Context, call *agent.ToolCallInfo) (*too
 		}
 	}
 	if res.Blocked {
+		m.stopTurnIf(ctx, call.SessionID, call.TurnID, res)
 		return &tools.Result{
 			Output:  res.Reason,
 			IsError: true,
@@ -235,7 +240,8 @@ func (m *Module) postToolUse(ctx context.Context, call *agent.ToolCallInfo, resu
 	if result.Data != nil && result.Data["blocked_by"] == "hook" {
 		return
 	}
-	res := m.run(ctx, snap, hookRun{log: call.SessionID, turnID: call.TurnID, tool: call.Name, callID: call.CallID},
+	res := m.run(ctx, snap, hookRun{log: call.SessionID, turnID: call.TurnID, tool: call.Name, callID: call.CallID,
+		cond: m.toolCond(call.WorkspacePath, call.Name, call.Input)},
 		hooks.PostToolUse, call.Name, call.WorkspacePath, hooks.Payload{
 			SessionID: call.SessionID, TurnID: call.TurnID,
 			ToolName: call.Name, ToolInput: call.Input, ToolUseID: call.CallID,
@@ -244,6 +250,7 @@ func (m *Module) postToolUse(ctx context.Context, call *agent.ToolCallInfo, resu
 	var extra []string
 	if res.Blocked {
 		extra = append(extra, res.Reason)
+		m.stopTurnIf(ctx, call.SessionID, call.TurnID, res)
 	}
 	extra = append(extra, res.Context...)
 	if len(extra) > 0 {
@@ -359,6 +366,8 @@ func (m *Module) onTurnStart(ctx context.Context, t application.TurnStart) (appl
 			extra = append(extra, d.AdditionalContext)
 		}
 	}
+	// EXT-02: what async hooks answered since the last turn.
+	extra = append(extra, m.asyncHooks.take(t.SessionID)...)
 	dec.AdditionalContext = strings.Join(extra, "\n\n")
 	return dec, nil
 }
@@ -379,7 +388,7 @@ func (m *Module) userPromptSubmit(ctx context.Context, snap *snapshot, t applica
 	if len(hooks.Select(snap.hooks, hooks.UserPromptSubmit, "")) == 0 {
 		return application.TurnStartDecision{}
 	}
-	res := m.runner.Dispatch(ctx, snap.hooks, hooks.UserPromptSubmit, "", t.WorkspacePath, hooks.Payload{
+	res := m.runnerFor(snap, hookRun{log: t.SessionID, turnID: t.TurnID}).Dispatch(ctx, snap.hooks, hooks.UserPromptSubmit, "", t.WorkspacePath, hooks.Payload{
 		SessionID: t.SessionID, TurnID: t.TurnID, Prompt: t.Input, Source: promptSource(t),
 	}, func(o hooks.Outcome) { m.record(t.SessionID, t.TurnID, "", "", o) })
 	if res.Blocked {
@@ -436,7 +445,7 @@ func (m *Module) answerPermission(ctx context.Context, snap *snapshot, sessionID
 	if len(input) == 0 || !json.Valid(input) {
 		input = json.RawMessage(`{}`)
 	}
-	res := m.run(ctx, snap, hookRun{log: sessionID, turnID: turnID, tool: tool}, hooks.PermissionRequest, tool, snap.workspace,
+	res := m.run(ctx, snap, hookRun{log: sessionID, turnID: turnID, tool: tool, cond: m.toolCond(snap.workspace, tool, input)}, hooks.PermissionRequest, tool, snap.workspace,
 		hooks.Payload{SessionID: sessionID, TurnID: turnID, ToolName: tool, ToolInput: input})
 	approved, decided, note := false, false, ""
 	if res.Blocked {

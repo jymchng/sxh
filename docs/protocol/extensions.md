@@ -37,6 +37,8 @@ Methods, events, tools and capability strings of the extensions area
 | `mcp_tool_search` | deferred MCP tool definitions and the `ToolSearch` tool (`mcp.tool_search`) |
 | `mcp_tasks` | MCP calls running past `mcp.auto_background` move to the background: `mcp.tasks`, `mcp.task_stop`, `mcp.task_started`, `mcp.task_ended`, the `mcp_task_stop` tool |
 | `mcp_channels` | channel messages of the servers listed in `mcp.channels` |
+| `hook_types` | hook handler types `http`, `prompt`, `agent`, `mcp_tool`; `async`, `asyncRewake`, `onFailure`, `if`, `args`, `shell` (EXT-02); `HookInfo.type`, `async`, `if`, `on_failure` |
+| `hook_usage` | `SessionStart` (resume) and `Stop` hook inputs carry usage fields (EXT-24) |
 
 `extensions.preview` is listed in `runtime.capabilities.methods`.
 
@@ -302,8 +304,16 @@ Result: `{workspace, trusted, off, hooks: [HookInfo], events, problems}`.
 
 ```json
 {"event": "PreToolUse", "matcher": "execute_shell", "command": "~/.config/sxh/hooks/check.sh",
- "timeout_ms": 5000, "scope": "user", "source": "config:hooks"}
+ "timeout_ms": 5000, "scope": "user", "source": "config:hooks", "type": "command"}
 ```
+
+`type` is the handler type (`command`, `http`, `prompt`, `agent`,
+`mcp_tool`); for the types other than `command`, `command` holds the URL,
+the prompt or `server/tool`. `async`, `if` and `on_failure` are present
+when the hook sets them. Handler semantics: [extensions.md](../extensions.md#handler-types).
+An async hook's run is recorded by `hook.executed` when it ends; an
+`asyncRewake` hook that exits 2 starts a turn (source `system`, turn
+metadata `async_hook_rewake`).
 
 `scope`: `user` (daemon config), `project` (`.sxh/settings.json`),
 `plugin`. `events` lists every supported event: `PreToolUse`,

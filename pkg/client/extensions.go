@@ -143,6 +143,11 @@ type HookInfo struct {
 	TimeoutMS int64  `json:"timeout_ms"`
 	Scope     string `json:"scope"` // user | project | local | managed | plugin
 	Source    string `json:"source"`
+	// Type is command, http, prompt, agent or mcp_tool.
+	Type      string `json:"type,omitempty"`
+	Async     bool   `json:"async,omitempty"`
+	If        string `json:"if,omitempty"`
+	OnFailure string `json:"on_failure,omitempty"`
 }
 
 // HookList is the result of hooks.list.

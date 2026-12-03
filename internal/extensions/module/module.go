@@ -108,6 +108,9 @@ type Module struct {
 
 	// monitors are the plugin monitors armed per session (BG-20).
 	monitors pluginMonitors
+	// asyncHooks holds what async hooks left for the next turn
+	// (hook_handlers.go, EXT-02).
+	asyncHooks asyncHookState
 }
 
 // New creates the module (one instance per daemon run).

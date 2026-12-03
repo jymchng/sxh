@@ -39,6 +39,10 @@ var Features = []string{
 	// mcp.task_stop, mcp.task_started/ended). mcp_channels: channel
 	// messages of servers listed in mcp.channels.
 	"mcp_elicitation", "mcp_tool_search", "mcp_tasks", "mcp_channels",
+	// hook_types: http, prompt, agent and mcp_tool hooks, async,
+	// asyncRewake, onFailure, if (EXT-02). hook_usage: usage fields in
+	// SessionStart and Stop hook inputs (EXT-24).
+	"hook_types", "hook_usage",
 }
 
 func init() {

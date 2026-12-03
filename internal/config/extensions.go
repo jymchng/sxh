@@ -78,46 +78,147 @@ func (h Hooks) ByEvent() map[string][]HookSpec {
 	return out
 }
 
-// HookSpec is one hook: a shell command run when the event fires and
-// the matcher selects the tool (or trigger).
+// HookSpec is one hook: a handler run when the event fires and the
+// matcher selects the tool (or trigger). The handler types are Claude
+// Code's: "command" (the default: a shell command), "http" (POST the
+// input to a URL), "prompt" (a one-call model check), "agent" (a
+// verifier subagent) and "mcp_tool" (a tool of a configured MCP server).
 type HookSpec struct {
 	// Matcher selects tool names: "" or "*" matches everything;
 	// alternatives are separated by "|"; each alternative is a glob
 	// ("mcp__*", "write_file|edit_file").
 	Matcher string `json:"matcher,omitempty"`
-	// Command runs with "sh -c" in the workspace directory.
-	Command string `json:"command"`
-	// Timeout bounds the command (default 60s). JSON: a number of
-	// seconds or a duration string ("5s").
+	// Type is the handler type ("" = "command").
+	Type string `json:"type,omitempty"`
+	// Command runs with "sh -c" in the workspace directory (type
+	// command). With Args it is an executable spawned directly with
+	// those arguments, no shell.
+	Command string   `json:"command,omitempty"`
+	Args    []string `json:"args,omitempty"`
+	// Shell is "bash" (default "sh -c") or "powershell" (pwsh).
+	Shell string `json:"shell,omitempty"`
+	// Timeout bounds the handler (default 60s; 30s for prompt hooks).
+	// JSON: a number of seconds or a duration string ("5s").
 	Timeout Duration `json:"timeout,omitempty"`
 	// StatusMessage replaces the default activity-line text shown while
 	// the hook runs ("running <Event> hooks").
 	StatusMessage string `json:"statusMessage,omitempty"`
+	// If is one permission-rule string ("Bash(git *)"): the hook runs
+	// only for tool calls it matches (tool events only).
+	If string `json:"if,omitempty"`
+	// OnFailure is "continue" (default) or "block": whether a hook that
+	// fails (cannot start, times out, exits with a code other than 0 or
+	// 2, answers invalid JSON, a failed request or call) blocks the
+	// action its event guards. Any other value reads as "block".
+	OnFailure string `json:"onFailure,omitempty"`
+	// Once is accepted for compatibility (Claude Code honours it only
+	// in skill frontmatter).
+	Once bool `json:"once,omitempty"`
+	// Async runs a command hook in the background: it cannot block; its
+	// additionalContext or systemMessage reaches the model at the next
+	// turn. AsyncRewake implies Async and, on exit code 2, starts a turn
+	// with the hook's output (RewakeMessage replaces the prefix,
+	// RewakeSummary the one-line summary).
+	Async         bool   `json:"async,omitempty"`
+	AsyncRewake   bool   `json:"asyncRewake,omitempty"`
+	RewakeMessage string `json:"rewakeMessage,omitempty"`
+	RewakeSummary string `json:"rewakeSummary,omitempty"`
+	// URL receives the hook input as a JSON POST (type http). Headers
+	// may reference $VAR or ${VAR} for the names in AllowedEnvVars only.
+	URL            string            `json:"url,omitempty"`
+	Headers        map[string]string `json:"headers,omitempty"`
+	AllowedEnvVars []string          `json:"allowedEnvVars,omitempty"`
+	// Prompt is the check of a prompt or agent hook; $ARGUMENTS stands
+	// for the hook input JSON. Model overrides the session's model.
+	Prompt string `json:"prompt,omitempty"`
+	Model  string `json:"model,omitempty"`
+	// ContinueOnBlock lets the turn go on when a prompt hook answers
+	// ok: false on an event whose block would otherwise end the turn.
+	ContinueOnBlock bool `json:"continueOnBlock,omitempty"`
+	// Server and Tool name the MCP tool of an mcp_tool hook; Input holds
+	// its arguments (string values interpolate ${path} from the input).
+	Server string         `json:"server,omitempty"`
+	Tool   string         `json:"tool,omitempty"`
+	Input  map[string]any `json:"input,omitempty"`
+}
+
+// Hook handler types.
+const (
+	HookTypeCommand = "command"
+	HookTypeHTTP    = "http"
+	HookTypePrompt  = "prompt"
+	HookTypeAgent   = "agent"
+	HookTypeMCPTool = "mcp_tool"
+)
+
+// HookTypes lists the handler types.
+var HookTypes = []string{HookTypeCommand, HookTypeHTTP, HookTypePrompt, HookTypeAgent, HookTypeMCPTool}
+
+// EffectiveType is the handler type ("command" when unset).
+func (h HookSpec) EffectiveType() string {
+	if h.Type == "" {
+		return HookTypeCommand
+	}
+	return h.Type
 }
 
 // MaxHookTimeout bounds a hook's timeout.
 const MaxHookTimeout = 10 * time.Minute
 
 // UnmarshalJSON decodes a hook, reading a numeric timeout as seconds.
+// Claude Code's internal keys (cloud, holdsTools) are accepted and
+// ignored.
 func (h *HookSpec) UnmarshalJSON(b []byte) error {
 	var raw struct {
-		Matcher string          `json:"matcher"`
-		Command string          `json:"command"`
-		Timeout json.RawMessage `json:"timeout"`
-		Type    string          `json:"type"`
-		Status  string          `json:"statusMessage"`
+		Matcher         string            `json:"matcher"`
+		Type            string            `json:"type"`
+		Command         string            `json:"command"`
+		Args            []string          `json:"args"`
+		Shell           string            `json:"shell"`
+		Timeout         json.RawMessage   `json:"timeout"`
+		Status          string            `json:"statusMessage"`
+		If              string            `json:"if"`
+		OnFailure       string            `json:"onFailure"`
+		Once            bool              `json:"once"`
+		Async           bool              `json:"async"`
+		AsyncRewake     bool              `json:"asyncRewake"`
+		RewakeMessage   string            `json:"rewakeMessage"`
+		RewakeSummary   string            `json:"rewakeSummary"`
+		URL             string            `json:"url"`
+		Headers         map[string]string `json:"headers"`
+		AllowedEnvVars  []string          `json:"allowedEnvVars"`
+		Prompt          string            `json:"prompt"`
+		Model           string            `json:"model"`
+		ContinueOnBlock bool              `json:"continueOnBlock"`
+		Server          string            `json:"server"`
+		Tool            string            `json:"tool"`
+		Input           map[string]any    `json:"input"`
+		Cloud           json.RawMessage   `json:"cloud"`
+		HoldsTools      json.RawMessage   `json:"holdsTools"`
 	}
 	if err := strictUnmarshal(b, &raw); err != nil {
 		return err
 	}
-	if raw.Type != "" && raw.Type != "command" {
-		return fmt.Errorf("hook type %q is not supported (only \"command\")", raw.Type)
+	known := raw.Type == ""
+	for _, t := range HookTypes {
+		known = known || raw.Type == t
+	}
+	if !known {
+		return fmt.Errorf("unknown hook type %q (supported: %s)", raw.Type, strings.Join(HookTypes, ", "))
 	}
 	d, err := parseHookTimeout(raw.Timeout)
 	if err != nil {
 		return err
 	}
-	*h = HookSpec{Matcher: raw.Matcher, Command: raw.Command, Timeout: d, StatusMessage: raw.Status}
+	*h = HookSpec{
+		Matcher: raw.Matcher, Type: raw.Type, Command: raw.Command, Args: raw.Args, Shell: raw.Shell,
+		Timeout: d, StatusMessage: raw.Status, If: raw.If, OnFailure: raw.OnFailure, Once: raw.Once,
+		Async: raw.Async || raw.AsyncRewake, AsyncRewake: raw.AsyncRewake,
+		RewakeMessage: raw.RewakeMessage, RewakeSummary: raw.RewakeSummary,
+		URL: raw.URL, Headers: raw.Headers, AllowedEnvVars: raw.AllowedEnvVars,
+		Prompt: raw.Prompt, Model: raw.Model, ContinueOnBlock: raw.ContinueOnBlock,
+		Server: raw.Server, Tool: raw.Tool, Input: raw.Input,
+	}
 	return nil
 }
 
@@ -200,8 +301,8 @@ func ValidateHooks(byEvent map[string][]HookSpec) error {
 			return fmt.Errorf("unknown hook event %q (supported: %s)", ev, strings.Join(HookEvents, ", "))
 		}
 		for i, h := range list {
-			if strings.TrimSpace(h.Command) == "" {
-				return fmt.Errorf("%s[%d]: command is required", ev, i)
+			if err := validateHookHandler(h); err != nil {
+				return fmt.Errorf("%s[%d]: %w", ev, i, err)
 			}
 			if len(h.StatusMessage) > 200 {
 				return fmt.Errorf("%s[%d]: statusMessage is longer than 200 bytes", ev, i)
@@ -211,6 +312,37 @@ func ValidateHooks(byEvent map[string][]HookSpec) error {
 			}
 		}
 	}
+	return nil
+}
+
+// validateHookHandler checks the fields a handler type requires.
+func validateHookHandler(h HookSpec) error {
+	switch h.EffectiveType() {
+	case HookTypeCommand:
+		if strings.TrimSpace(h.Command) == "" {
+			return fmt.Errorf("command is required")
+		}
+		switch h.Shell {
+		case "", "bash", "powershell":
+		default:
+			return fmt.Errorf("shell must be \"bash\" or \"powershell\"")
+		}
+	case HookTypeHTTP:
+		u, err := url.Parse(h.URL)
+		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+			return fmt.Errorf("url must be an http or https URL")
+		}
+	case HookTypePrompt, HookTypeAgent:
+		if strings.TrimSpace(h.Prompt) == "" {
+			return fmt.Errorf("prompt is required")
+		}
+	case HookTypeMCPTool:
+		if strings.TrimSpace(h.Server) == "" || strings.TrimSpace(h.Tool) == "" {
+			return fmt.Errorf("server and tool are required")
+		}
+	}
+	// async on another type is ignored, as in Claude Code (whose schema
+	// has the key on command hooks only).
 	return nil
 }
 

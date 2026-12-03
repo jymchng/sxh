@@ -141,6 +141,13 @@ type HookInfo struct {
 	// key or plugin that declared it.
 	Scope  string `json:"scope"`
 	Source string `json:"source"`
+	// Type is the handler type (command, http, prompt, agent, mcp_tool;
+	// EXT-02); Command is then the URL, the prompt or "server/tool".
+	// Async, If and OnFailure echo the handler's fields.
+	Type      string `json:"type"`
+	Async     bool   `json:"async,omitempty"`
+	If        string `json:"if,omitempty"`
+	OnFailure string `json:"on_failure,omitempty"`
 }
 
 // HooksListResult is the result of hooks.list.

@@ -66,7 +66,7 @@ func TestParseHooksJSONBothShapes(t *testing.T) {
 		"unknown event": `{"hooks":{"OnWhatever":[{"command":"x"}]}}`,
 		"no command":    `{"hooks":{"Stop":[{"matcher":"x"}]}}`,
 		"bad type":      `{"hooks":{"Stop":[{"type":"http","command":"x"}]}}`,
-		"unknown field": `{"hooks":{"Stop":[{"command":"x","async":true}]}}`,
+		"unknown field": `{"hooks":{"Stop":[{"command":"x","bogus":true}]}}`,
 		"huge timeout":  `{"hooks":{"Stop":[{"command":"x","timeout":99999}]}}`,
 		"not json":      `{`,
 	} {

@@ -352,10 +352,14 @@ func (m *Module) HooksList(ctx context.Context, sessionID string) (dto.HooksList
 		t := h.Timeout
 		if t <= 0 {
 			t = hooks.DefaultTimeout
+			if h.HandlerType() == config.HookTypePrompt {
+				t = hooks.DefaultPromptTimeout
+			}
 		}
 		res.Hooks = append(res.Hooks, dto.HookInfo{
 			Event: h.Event, Matcher: h.Matcher, Command: h.Command, TimeoutMS: t.Milliseconds(),
 			Scope: h.Scope, Source: h.Source,
+			Type: h.HandlerType(), Async: h.Async, If: h.If, OnFailure: h.OnFailure,
 		})
 	}
 	return res, nil

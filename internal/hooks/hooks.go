@@ -16,6 +16,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"os"
 	"os/exec"
 	"path"
@@ -67,8 +68,16 @@ var MatcherSubject = map[string]string{
 	PermissionRequest:  "tool_name",
 }
 
-// DefaultTimeout bounds a hook without an explicit timeout.
+// DefaultTimeout bounds a hook without an explicit timeout (command,
+// http and mcp_tool hooks; agent hooks too, as in Claude Code).
 const DefaultTimeout = 60 * time.Second
+
+// DefaultPromptTimeout bounds a prompt hook (Claude Code: 30 s).
+const DefaultPromptTimeout = 30 * time.Second
+
+// IfEvents are the events whose hooks honour "if" (Claude Code
+// evaluates it on tool events only; elsewhere it is ignored).
+var IfEvents = map[string]bool{PreToolUse: true, PostToolUse: true, PermissionRequest: true}
 
 // maxOutput bounds captured stdout and stderr (each).
 const maxOutput = 64 << 10
@@ -89,6 +98,44 @@ type Hook struct {
 	// StatusMessage is the activity-line text while the hook runs ("" =
 	// the default, see StatusText).
 	StatusMessage string
+
+	// Type is the handler type (config.HookType*; "" = command). For
+	// the types other than command, Command holds the label shown in
+	// records and block reasons (the URL, the prompt, "server/tool").
+	Type string
+	// Args (exec form, no shell) and Shell ("bash", "powershell") of a
+	// command hook.
+	Args  []string
+	Shell string
+	// If is a permission-rule string the tool call must match (tool
+	// events only; see Runner.If).
+	If string
+	// OnFailure "block" makes a failed hook block (Blocking).
+	OnFailure string
+	// Async runs a command hook in the background (Runner.AsyncDone);
+	// AsyncRewake wakes the model when it exits with code 2.
+	Async, AsyncRewake           bool
+	RewakeMessage, RewakeSummary string
+	// HTTP hooks.
+	URL            string
+	Headers        map[string]string
+	AllowedEnvVars []string
+	// Prompt and agent hooks.
+	Prompt          string
+	Model           string
+	ContinueOnBlock bool
+	// MCP tool hooks.
+	Server string
+	Tool   string
+	Input  map[string]any
+}
+
+// HandlerType is the hook's handler type ("command" when unset).
+func (h Hook) HandlerType() string {
+	if h.Type == "" {
+		return config.HookTypeCommand
+	}
+	return h.Type
 }
 
 // StatusText is the activity-line text of a hook: its statusMessage, or
@@ -105,12 +152,34 @@ func FromConfig(byEvent map[string][]config.HookSpec, scope, source string) []Ho
 	var out []Hook
 	for _, ev := range config.HookEvents {
 		for _, h := range byEvent[ev] {
-			out = append(out, Hook{
-				Event: ev, Matcher: h.Matcher, Command: h.Command,
-				Timeout: h.Timeout.D(), Scope: scope, Source: source,
-				StatusMessage: h.StatusMessage,
-			})
+			out = append(out, FromSpec(ev, h, scope, source))
 		}
+	}
+	return out
+}
+
+// FromSpec converts one configured hook.
+func FromSpec(ev string, h config.HookSpec, scope, source string) Hook {
+	out := Hook{
+		Event: ev, Matcher: h.Matcher, Command: h.Command,
+		Timeout: h.Timeout.D(), Scope: scope, Source: source,
+		StatusMessage: h.StatusMessage,
+		Type:          h.Type, Args: h.Args, Shell: h.Shell, If: h.If, OnFailure: h.OnFailure,
+		URL: h.URL, Headers: h.Headers, AllowedEnvVars: h.AllowedEnvVars,
+		Prompt: h.Prompt, Model: h.Model, ContinueOnBlock: h.ContinueOnBlock,
+		Server: h.Server, Tool: h.Tool, Input: h.Input,
+	}
+	if out.HandlerType() == config.HookTypeCommand {
+		out.Async, out.AsyncRewake = h.Async || h.AsyncRewake, h.AsyncRewake
+		out.RewakeMessage, out.RewakeSummary = h.RewakeMessage, h.RewakeSummary
+	}
+	switch out.HandlerType() {
+	case config.HookTypeHTTP:
+		out.Command = h.URL
+	case config.HookTypePrompt, config.HookTypeAgent:
+		out.Command = h.Prompt
+	case config.HookTypeMCPTool:
+		out.Command = h.Server + "/" + h.Tool
 	}
 	return out
 }
@@ -314,8 +383,21 @@ type Outcome struct {
 	// AdditionalContext is extra text the hook wants added to the
 	// model's context.
 	AdditionalContext string
-	Stdout            string
-	Stderr            string
+	// SystemMessage is the hook's systemMessage (shown to the user; an
+	// async hook's reaches the model at the next turn).
+	SystemMessage string
+	Stdout        string
+	Stderr        string
+	// Failed is set when the hook failed (could not start, timed out,
+	// exited with a code other than 0 or 2, answered invalid JSON, a
+	// failed request or call): what onFailure "block" turns into a block.
+	Failed bool
+	// StopTurn is set when the block should also end the turn (a prompt
+	// hook's ok: false without continueOnBlock, Claude Code's
+	// preventContinuation).
+	StopTurn bool
+	// Impossible is a prompt hook's {"impossible": true} on Stop.
+	Impossible bool
 }
 
 type stdoutDoc struct {
@@ -361,19 +443,60 @@ func clip(s string) string {
 	return s
 }
 
-// Runner executes hook commands.
+// Runner executes hooks.
 type Runner struct {
 	// Shell is the interpreter (default "sh"); it is invoked as
 	// Shell -c <command>.
 	Shell string
 	// Env is appended to the daemon's environment for every hook.
 	Env []string
+
+	// HTTPClient sends http hooks (nil: a client that follows no
+	// redirect).
+	HTTPClient *http.Client
+	// LookupEnv resolves the header variables of http hooks (nil:
+	// os.LookupEnv).
+	LookupEnv func(string) (string, bool)
+	// Model makes the one model call of a prompt hook (nil: prompt
+	// hooks fail with "prompt hooks are not available").
+	Model ModelFunc
+	// Agent runs the verifier of an agent hook and returns its final
+	// text (nil: agent hooks fail).
+	Agent AgentFunc
+	// MCPTool calls the tool of an mcp_tool hook (nil: they fail).
+	MCPTool MCPToolFunc
+	// If reports whether a hook's "if" rule matches the tool call being
+	// dispatched (nil: hooks with an "if" run).
+	If func(rule string) bool
+	// AsyncDone receives the outcome of an async hook once it ends (nil:
+	// async hooks run in the foreground).
+	AsyncDone func(o Outcome)
 }
 
-// Run executes one hook in dir with payload on stdin and waits for it,
-// its timeout or ctx. It never returns an error: failures are described
-// by the Outcome (a hook that cannot run does not block).
+// Run executes one hook in dir with payload as its input and waits for
+// it, its timeout or ctx. It never returns an error: failures are
+// described by the Outcome (a hook that cannot run does not block,
+// unless its onFailure is "block").
 func (r *Runner) Run(ctx context.Context, h Hook, dir string, payload Payload) Outcome {
+	var out Outcome
+	switch h.HandlerType() {
+	case config.HookTypeHTTP:
+		out = r.runHTTP(ctx, h, payload)
+	case config.HookTypePrompt:
+		out = r.runPrompt(ctx, h, payload)
+	case config.HookTypeAgent:
+		out = r.runAgent(ctx, h, payload)
+	case config.HookTypeMCPTool:
+		out = r.runMCPTool(ctx, h, payload)
+	default:
+		out = r.runCommand(ctx, h, dir, payload)
+	}
+	applyOnFailure(&out)
+	return out
+}
+
+// runCommand runs a command hook.
+func (r *Runner) runCommand(ctx context.Context, h Hook, dir string, payload Payload) Outcome {
 	out := Outcome{Hook: h, ExitCode: -1}
 	timeout := h.Timeout
 	if timeout <= 0 {
@@ -391,7 +514,18 @@ func (r *Runner) Run(ctx context.Context, h Hook, dir string, payload Payload) O
 	runCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
-	cmd := exec.Command(shell, "-c", h.Command)
+	var cmd *exec.Cmd
+	switch {
+	case len(h.Args) > 0:
+		// Exec form: the command is an executable, no shell parses it.
+		cmd = exec.Command(h.Command, h.Args...)
+	case h.Shell == "bash":
+		cmd = exec.Command("bash", "-c", h.Command)
+	case h.Shell == "powershell":
+		cmd = exec.Command("pwsh", "-NoProfile", "-Command", h.Command)
+	default:
+		cmd = exec.Command(shell, "-c", h.Command)
+	}
 	cmd.Dir = dir
 	cmd.Env = append(os.Environ(),
 		"SXH_PROJECT_DIR="+dir,
@@ -417,6 +551,7 @@ func (r *Runner) Run(ctx context.Context, h Hook, dir string, payload Payload) O
 	start := time.Now()
 	if err := cmd.Start(); err != nil {
 		out.Message = "hook could not start: " + err.Error()
+		out.Failed = true
 		return out
 	}
 	done := make(chan error, 1)
@@ -435,6 +570,7 @@ func (r *Runner) Run(ctx context.Context, h Hook, dir string, payload Payload) O
 	if runCtx.Err() != nil {
 		if out.TimedOut {
 			out.Message = fmt.Sprintf("hook timed out after %s", timeout)
+			out.Failed = true
 		} else {
 			out.Message = "hook cancelled"
 		}
@@ -446,6 +582,7 @@ func (r *Runner) Run(ctx context.Context, h Hook, dir string, payload Payload) O
 			out.ExitCode = ee.ExitCode()
 		} else {
 			out.Message = "hook failed: " + waitErr.Error()
+			out.Failed = true
 			return out
 		}
 	} else {
@@ -454,47 +591,7 @@ func (r *Runner) Run(ctx context.Context, h Hook, dir string, payload Payload) O
 
 	switch out.ExitCode {
 	case 0:
-		var doc stdoutDoc
-		trimmed := strings.TrimSpace(out.Stdout)
-		if strings.HasPrefix(trimmed, "{") && json.Unmarshal([]byte(trimmed), &doc) == nil {
-			out.Decision = strings.ToLower(doc.Decision)
-			reason := doc.Reason
-			if d := strings.ToLower(doc.Specific.PermissionDecision); d != "" {
-				out.Decision = d
-				if doc.Specific.PermissionDecisionReason != "" {
-					reason = doc.Specific.PermissionDecisionReason
-				}
-			}
-			if dd := doc.Specific.Decision; dd != nil && h.Event == PermissionRequest {
-				out.Decision = strings.ToLower(dd.Behavior)
-				if dd.Message != "" {
-					reason = dd.Message
-				}
-			}
-			if doc.Continue != nil && !*doc.Continue {
-				out.Decision = "block"
-				if reason == "" {
-					reason = doc.StopReason
-				}
-			}
-			out.AdditionalContext = clip(doc.AdditionalContext)
-			if out.AdditionalContext == "" {
-				out.AdditionalContext = clip(doc.Specific.AdditionalContext)
-			}
-			if out.Decision == "block" || out.Decision == "deny" {
-				out.Blocked = true
-				if reason == "" {
-					reason = "blocked by hook"
-				}
-			}
-			out.Message = clip(reason)
-			if out.Message == "" {
-				out.Message = clip(doc.SystemMessage)
-			}
-		} else if h.Event == UserPromptSubmit || h.Event == SessionStart || h.Event == SubagentStart {
-			// Plain stdout of these events is context for the model.
-			out.AdditionalContext = clip(out.Stdout)
-		}
+		out.interpret(h, out.Stdout, true)
 	case 2:
 		out.Blocked = true
 		out.Message = clip(out.Stderr)
@@ -502,12 +599,66 @@ func (r *Runner) Run(ctx context.Context, h Hook, dir string, payload Payload) O
 			out.Message = "blocked by hook (exit code 2)"
 		}
 	default:
+		out.Failed = true
 		out.Message = clip(out.Stderr)
 		if out.Message == "" {
 			out.Message = fmt.Sprintf("hook exited with code %d", out.ExitCode)
 		}
 	}
 	return out
+}
+
+// interpret reads a successful hook's answer: a JSON object with a
+// decision, a reason, additional context (Claude Code's hook output),
+// or, when plainIsContext allows it, plain text that is context for the
+// model on UserPromptSubmit, SessionStart and SubagentStart. Text that
+// starts like a JSON object but does not parse marks the hook failed.
+func (out *Outcome) interpret(h Hook, stdout string, plainIsContext bool) {
+	var doc stdoutDoc
+	trimmed := strings.TrimSpace(stdout)
+	if strings.HasPrefix(trimmed, "{") && json.Unmarshal([]byte(trimmed), &doc) == nil {
+		out.Decision = strings.ToLower(doc.Decision)
+		reason := doc.Reason
+		if d := strings.ToLower(doc.Specific.PermissionDecision); d != "" {
+			out.Decision = d
+			if doc.Specific.PermissionDecisionReason != "" {
+				reason = doc.Specific.PermissionDecisionReason
+			}
+		}
+		if dd := doc.Specific.Decision; dd != nil && h.Event == PermissionRequest {
+			out.Decision = strings.ToLower(dd.Behavior)
+			if dd.Message != "" {
+				reason = dd.Message
+			}
+		}
+		if doc.Continue != nil && !*doc.Continue {
+			out.Decision = "block"
+			if reason == "" {
+				reason = doc.StopReason
+			}
+		}
+		out.AdditionalContext = clip(doc.AdditionalContext)
+		if out.AdditionalContext == "" {
+			out.AdditionalContext = clip(doc.Specific.AdditionalContext)
+		}
+		if out.Decision == "block" || out.Decision == "deny" {
+			out.Blocked = true
+			if reason == "" {
+				reason = "blocked by hook"
+			}
+		}
+		out.Message = clip(reason)
+		out.SystemMessage = clip(doc.SystemMessage)
+		if out.Message == "" {
+			out.Message = out.SystemMessage
+		}
+	} else if strings.HasPrefix(trimmed, "{") && strings.HasSuffix(trimmed, "}") {
+		out.Failed = true
+		out.Message = "hook output looks like a JSON object but is not valid JSON"
+	} else if plainIsContext && (h.Event == UserPromptSubmit || h.Event == SessionStart || h.Event == SubagentStart) {
+		// Plain stdout of these events is context for the model.
+		out.AdditionalContext = clip(stdout)
+	}
 }
 
 // Result aggregates the hooks run for one event.
@@ -553,7 +704,20 @@ func (r *Runner) DispatchObserved(ctx context.Context, list []Hook, event, subje
 	if payload.Cwd == "" {
 		payload.Cwd = dir
 	}
-	selected := Select(list, event, subject)
+	var selected []Hook
+	for _, h := range Select(list, event, subject) {
+		if h.If != "" && IfEvents[event] && r != nil && r.If != nil && !r.If(h.If) {
+			continue
+		}
+		if h.Async && r != nil && r.AsyncDone != nil {
+			// Claude Code's async hooks: they run in the background and
+			// cannot block; their answer arrives later.
+			h, p := h, payload
+			go func() { r.AsyncDone(r.Run(context.WithoutCancel(ctx), h, dir, p)) }()
+			continue
+		}
+		selected = append(selected, h)
+	}
 	for i, h := range selected {
 		if ctx.Err() != nil {
 			break

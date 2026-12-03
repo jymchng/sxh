@@ -157,7 +157,8 @@ also rescans on its own within a few seconds of a change.
 
 ## Hooks
 
-A hook is a shell command the daemon runs at a fixed point. Hooks are
+A hook is a handler the daemon runs at a fixed point: by default a shell
+command, or one of Claude Code's other handler types (below). Hooks are
 configured per event as a list of `{matcher, command, timeout}`.
 
 User hooks, in the daemon configuration file:
@@ -178,13 +179,34 @@ User hooks, in the daemon configuration file:
 Project hooks, in `<workspace>/.sxh/settings.json` under the `hooks` key
 (trusted workspaces only), with the same shape. The Claude Code shape
 `{"matcher": "...", "hooks": [{"type": "command", "command": "..."}]}` is
-accepted too. Only command hooks exist.
+accepted too, with every Claude Code handler type (next section).
 
 | Field | Meaning |
 |---|---|
 | `matcher` | Which tools the hook applies to: empty or `*` for all, `|` separates alternatives, each alternative is a glob (`mcp__*`, `write_file|edit_file`). For events without a tool the matcher is compared with the trigger (see the table below). |
 | `command` | Run with `sh -c` in the workspace directory, with the daemon's environment plus `SXH_PROJECT_DIR`, `CLAUDE_PROJECT_DIR`, `SXH_HOOK_EVENT` and `SXH_SESSION_ID`. |
-| `timeout` | Seconds (number) or a duration string (`"1500ms"`). Default 60 s, maximum 10 min. On timeout the hook's whole process group is killed and the action **continues**. |
+| `timeout` | Seconds (number) or a duration string (`"1500ms"`). Default 60 s (30 s for `prompt` hooks), maximum 10 min. On timeout the hook's whole process group is killed and the action **continues** (unless `onFailure` is `"block"`). |
+| `type` | `command` (default), `http`, `prompt`, `agent` or `mcp_tool` (below). |
+| `args` | Exec form of a command hook: `command` is an executable spawned directly with these arguments, no shell parses anything. |
+| `shell` | `bash` runs the command with `bash -c`, `powershell` with `pwsh -Command` (default `sh -c`). |
+| `if` | One permission-rule string (`"Bash(git *)"`, `"Edit(*.go)"`, sxh tool names work too): the hook runs only when the tool call matches it. Read on `PreToolUse`, `PostToolUse` and `PermissionRequest`; ignored elsewhere. |
+| `onFailure` | `"continue"` (default) or `"block"` (any other value reads as `"block"`): with `"block"` a hook that fails (cannot start, times out, exits with a code other than 0 or 2, prints invalid JSON, a failed request or tool call, a model error) blocks the action like exit 2. Ignored for async hooks and on `Stop`, `SubagentStop` and `SessionStart`. |
+| `async` | Command hooks only: the hook runs in the background and cannot block; its `additionalContext` or `systemMessage` reaches the model at the session's next turn. On other types the key is ignored, as in Claude Code. |
+| `asyncRewake` | Implies `async`; when the hook exits 2 a turn starts with `Stop hook blocking error from command "<Event>[:<tool>]": <stderr>` (`rewakeMessage` replaces the prefix). |
+| `statusMessage`, `once` | The activity-line text; `once` is accepted and ignored (Claude Code honours it in skill frontmatter only). |
+
+### Handler types
+
+| Type | Fields | What it does |
+|---|---|---|
+| `command` | `command`, `args`, `shell` | The shell command above. |
+| `http` | `url`, `headers`, `allowedEnvVars` | POSTs the hook input as JSON (`Content-Type: application/json`) to `url`; redirects are not followed. Header values may use `$VAR`/`${VAR}` for the names listed in `allowedEnvVars` only (others become empty; CR/LF are removed). A 2xx answer with an empty body is a success; a JSON body is read like a command's stdout (`decision`, `hookSpecificOutput`, `additionalContext`, …). Another status, a non-JSON body (`HTTP hook must return JSON, but got non-JSON response body: …`) or a failed request is a non-blocking failure. |
+| `prompt` | `prompt`, `model`, `continueOnBlock` | One model call on the session's provider (and `model`, when set) with Claude Code's evaluator system prompt. `$ARGUMENTS` in the prompt is replaced by the hook input JSON (appended when absent). The model answers `{"ok": bool, "reason": "…"}`: `ok: false` blocks with `[<prompt>]: <reason>` and, unless `continueOnBlock` is true, ends the turn (it is cancelled after the denial). On `Stop`/`SubagentStop` the conversation is sent too, `ok: false` keeps the session working (`Stop hook feedback:`) and `{"ok": false, "impossible": true}` lets it stop. An answer without that JSON is a failure. |
+| `agent` | `prompt`, `model` | Runs a verifier subagent (a foreground child session, like the `task` tool, with the session's tools and permission rules) on the prompt; it ends with the same JSON. `ok: false` blocks with `Agent hook condition was not met: <reason>` (the turn goes on, as Claude Code treats agent hooks like `continueOnBlock`). Default timeout 60 s. |
+| `mcp_tool` | `server`, `tool`, `input` | Calls `tool` on an MCP server the session can use (`server` is its name, or `plugin:<plugin>:<server>` for a plugin's server; an unapproved project server counts as not connected). String values of `input` interpolate `${path}` from the hook input (`"${tool_input.path}"`). The tool's text is read like a command's stdout; an error result or a failed call is a failure. |
+
+`hooks.list` reports each hook's `type` (the `command` field then holds the
+URL, the prompt or `server/tool`), `async`, `if` and `on_failure`.
 
 ### Events
 
