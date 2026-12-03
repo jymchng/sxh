@@ -304,6 +304,11 @@ func fitPrefix(s string, w int) (n, cells int, all bool) {
 	for n < len(s) {
 		cw, size := 1, 1
 		switch {
+		case s[n] == 0x1b:
+			// An escape sequence (styled text from an item override) has
+			// no width, as in ansi.StringWidth: skip all of it, not just
+			// the ESC byte.
+			cw, size = 0, escapeLen(s[n:])
 		case s[n] < 0x20 || s[n] == 0x7f:
 			cw = 0 // as ansi.StringWidth counts C0 controls (a tab)
 		case s[n] >= 0x80 || (n+1 < len(s) && s[n+1] >= 0x80):
@@ -319,6 +324,35 @@ func fitPrefix(s string, w int) (n, cells int, all bool) {
 		n += size
 	}
 	return n, cells, true
+}
+
+// escapeLen is the byte length of the escape sequence at the start of s
+// (which begins with ESC): CSI up to its final byte; OSC, DCS, SOS, PM and
+// APC up to BEL or ST; any other ESC with the byte after it.
+func escapeLen(s string) int {
+	if len(s) < 2 {
+		return len(s)
+	}
+	switch s[1] {
+	case '[':
+		for i := 2; i < len(s); i++ {
+			if s[i] >= 0x40 && s[i] <= 0x7e {
+				return i + 1
+			}
+		}
+		return len(s)
+	case ']', 'P', 'X', '^', '_':
+		for i := 2; i < len(s); i++ {
+			if s[i] == 0x07 {
+				return i + 1
+			}
+			if s[i] == 0x1b && i+1 < len(s) && s[i+1] == '\\' {
+				return i + 2
+			}
+		}
+		return len(s)
+	}
+	return 2
 }
 
 // firstCluster is the byte length of the first grapheme cluster of s (used

@@ -59,3 +59,30 @@ func TestHugeLineRendersFast(t *testing.T) {
 		t.Fatalf("header and cut marker:\n%s", ansi.Strip(s))
 	}
 }
+
+// Styled text (item overrides return pre-rendered lines) is measured
+// without its escape sequences: a 40-column line was cut at "Running in
+// th" when SGR parameters counted as cells.
+func TestFitPrefixSkipsEscapes(t *testing.T) {
+	line := "  \x1b[38;5;246m⎿\x1b[m  \x1b[38;5;246mRunning in the background (↓ to manage)\x1b[m"
+	samples := []string{
+		line,
+		"\x1b]8;;https://example.com\x07link\x1b]8;;\x07 after",
+		"\x1b]8;;https://example.com\x1b\\st link\x1b]8;;\x1b\\ end",
+		"\x1b[1mbold\x1b[22m 界 \x1b[7mrev\x1b[27m",
+	}
+	for _, s := range samples {
+		for w := 0; w <= term.Width(s)+2; w++ {
+			n, cells, all := fitPrefix(s, w)
+			if got := term.Width(s[:n]); got != cells || cells > w {
+				t.Fatalf("%q w=%d: prefix %q is %d cells, reported %d", s, w, s[:n], got, cells)
+			}
+			if all != (term.Width(s) <= w) {
+				t.Fatalf("%q w=%d: all=%v", s, w, all)
+			}
+		}
+	}
+	if n, _, _ := fitPrefix(line, 40); !strings.Contains(line[:n], "(↓ to man") {
+		t.Fatalf("40 cells cut the line at %q", line[:n])
+	}
+}
