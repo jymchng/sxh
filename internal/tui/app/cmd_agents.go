@@ -68,28 +68,10 @@ func init() {
 			m.dlg.Remove(dialogs.TasksID)
 			m.dlg.Remove(dialogs.AgentsID)
 			view := m.viewChild(r.ChildID)
-			if !r.Foreground || !m.gate(string(daemonlink.GateAgentForeground)) || !m.o.Role.CanSubmit() {
+			if !r.Foreground {
 				return view
 			}
-			if a := m.s.Agents().Get(r.ChildID); a == nil || !a.Background {
-				return view
-			}
-			// AGENT-07 `f`: a running background child is brought to the
-			// foreground of every client of its parent.
-			link, ctx := m.o.Link, m.ctx
-			fg := async(func() func(*Model) tea.Cmd {
-				var res struct {
-					Moved bool `json:"moved"`
-				}
-				err := callInto(link, ctx, "agent.foreground", map[string]any{"session_id": r.ChildID}, &res)
-				return func(m *Model) tea.Cmd {
-					if err != nil {
-						m.toasts.Show("could not bring the agent to the foreground: "+rpcErrText(err), m.now, 5*time.Second)
-					}
-					return nil
-				}
-			})
-			return tea.Batch(view, fg)
+			return tea.Batch(view, m.foregroundAgent(r.ChildID))
 		}
 	})
 	RegisterDeadlineHook(func(m *Model) time.Time {
@@ -358,4 +340,30 @@ func refusalText(err error) string {
 		}
 	}
 	return rpcErrText(err)
+}
+
+// foregroundAgent brings a running background child to the foreground of
+// every client of its parent (AGENT-07 `f`, agent.foreground). It does
+// nothing without the gate, for an observer, or for a child that is not
+// in the background.
+func (m *Model) foregroundAgent(childID string) tea.Cmd {
+	if !m.gate(string(daemonlink.GateAgentForeground)) || !m.o.Role.CanSubmit() {
+		return nil
+	}
+	if a := m.panelSession().Agents().Get(childID); a == nil || !a.Background {
+		return nil
+	}
+	link, ctx := m.o.Link, m.ctx
+	return async(func() func(*Model) tea.Cmd {
+		var res struct {
+			Moved bool `json:"moved"`
+		}
+		err := callInto(link, ctx, "agent.foreground", map[string]any{"session_id": childID}, &res)
+		return func(m *Model) tea.Cmd {
+			if err != nil {
+				m.toasts.Show("could not bring the agent to the foreground: "+rpcErrText(err), m.now, 5*time.Second)
+			}
+			return nil
+		}
+	})
 }

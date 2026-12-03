@@ -12,6 +12,7 @@ import (
 
 	"github.com/sxh-io/sxh/internal/tui/anim"
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
+	"github.com/sxh-io/sxh/internal/tui/hub"
 	"github.com/sxh-io/sxh/internal/tui/keymap"
 	"github.com/sxh-io/sxh/internal/tui/state"
 )
@@ -506,5 +507,44 @@ func TestDialogTabKeysAndPagingFallback(t *testing.T) {
 	}
 	if !strings.Contains(g.screen(), "Do you want to proceed?") {
 		t.Fatalf("the prompt closed:\n%s", g.screen())
+	}
+}
+
+// KEY-08: Ctrl+N on the last row reaches the footer like Down; `f` on a
+// running background agent row opens it and calls agent.foreground, the
+// focus staying in the panel; `f` on a foreground child only opens it.
+func TestFooterCtrlNAndForegroundKey(t *testing.T) {
+	f := tui5Fixture(t, append(append([]string(nil), tui5Features...), "agent_foreground")...)
+	r := agentsRouter()
+	r["agent.foreground"] = okv(map[string]any{"session_id": "ses-c1", "moved": true, "background": false, "status": "running"})
+	f.route(r)
+	f.send(tea.WindowSizeMsg{Width: 100, Height: 30})
+	subagents(f)
+	f.link.AttachFn = func(id string, role daemonlink.Role) (state.Snapshot, error) {
+		if id == "ses-1" {
+			return f.link.Snap, nil
+		}
+		return childSnapshot(id), nil
+	}
+	f.typeText("draft")
+	f.key("ctrl+n")
+	if fc := f.m.focus(); fc == nil || fc.Pill != hub.PillAgents || fc.Row != 1 {
+		t.Fatalf("ctrl+n focus = %+v", fc)
+	}
+	f.key("f")
+	if p := f.lastCall("agent.foreground"); p["session_id"] != "ses-c1" {
+		t.Fatalf("agent.foreground %+v", p)
+	}
+	if f.m.viewing() != "ses-c1" || f.m.focus() == nil {
+		t.Fatalf("viewing %q focus %+v", f.m.viewing(), f.m.focus())
+	}
+	n := len(f.link.CallsTo("agent.foreground"))
+	f.key("down")
+	f.key("f") // ses-c2 runs in the foreground: opened, no call
+	if got := len(f.link.CallsTo("agent.foreground")); got != n {
+		t.Fatalf("foreground child called agent.foreground (%d calls)", got)
+	}
+	if f.m.viewing() != "ses-c2" {
+		t.Fatalf("viewing %q", f.m.viewing())
 	}
 }

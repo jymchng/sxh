@@ -137,6 +137,18 @@ func init() {
 		}
 		return ""
 	})
+	// Ctrl+N (history:next) on the last row acts as Down there: past the
+	// draft, outside history, it focuses the footer (KEY-08). Down itself
+	// goes through footerIntercept; a selected queued prompt keeps it.
+	RegisterKeyHook(func(m *Model, msg tea.KeyPressMsg, a keymap.Action) (tea.Cmd, bool) {
+		if a != keymap.HistoryNext || msg.Keystroke() == "down" || queueUI(m).sel != nil {
+			return nil, false
+		}
+		if m.comp.Browsing() || m.comp.Searching() || !m.comp.DownEdge(msg, string(a)) {
+			return nil, false
+		}
+		return nil, m.focusFooter()
+	})
 	RegisterActionHandler(keymap.FooterFocus, func(m *Model, key string) tea.Cmd {
 		if !m.focusFooter() {
 			m.toasts.Show("No background tasks or agents", m.now, 2*time.Second)
@@ -397,6 +409,17 @@ func (d *footerFocus) HandleKey(env dialogs.Env, msg tea.KeyPressMsg) (bool, tea
 				return true, nil
 			}
 			return true, m.viewChildFocused(id)
+		}
+		return true, nil
+	case "f":
+		// `f` on a running agent row brings it to the foreground and
+		// opens it; the focus stays on its row (KEY-08, AGENT-07).
+		if f.Pill == hub.PillAgents && f.Row > 0 && f.Row <= len(rows) {
+			a := rows[f.Row-1]
+			if !a.Live() {
+				return true, nil
+			}
+			return true, tea.Batch(m.viewChildFocused(a.ChildID), m.foregroundAgent(a.ChildID))
 		}
 		return true, nil
 	case "x":
