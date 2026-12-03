@@ -131,6 +131,9 @@ type Model struct {
 	histDraft *stashed
 	histEdits map[int]string
 	recalls   []HistoryEntry // drafts cleared with Ctrl+C / Esc Esc
+	// clearedPending: the newest cleared draft has not been restored yet
+	// (the next Up on the empty composer restores it first).
+	clearedPending bool
 
 	search      *searchState
 	searchScope Scope
@@ -342,6 +345,7 @@ func (m *Model) Expanded() string { return m.expand(m.buf) }
 func (m *Model) SetValue(s string) {
 	m.pushUndo(false)
 	m.endBrowse()
+	m.clearedPending = false
 	m.buf = []rune(s)
 	m.cur = len(m.buf)
 	m.changed()
@@ -391,6 +395,7 @@ func (m *Model) Clear() {
 		m.kill.Push(string(m.buf))
 	}
 	m.remember(text)
+	m.clearedPending = strings.TrimSpace(text) != ""
 	m.buf = nil
 	m.cur = 0
 	m.shell = false
@@ -894,6 +899,7 @@ func (m *Model) submit(queue bool) Result {
 		hist = "!" + text
 	}
 	m.endBrowse()
+	m.clearedPending = false
 	_ = m.history.Append(HistoryEntry{TS: m.opts.Now().UTC(), Workspace: m.opts.Workspace, SessionID: m.opts.SessionID, Text: hist})
 	m.buf, m.cur = nil, 0
 	m.shell = false
@@ -1183,6 +1189,7 @@ func (m *Model) doRedo() {
 // ---- history ----
 
 func (m *Model) historyPrev() bool {
+	m.clearedPending = false
 	if m.histIdx < 0 {
 		list := m.browseList()
 		if len(list) == 0 {
@@ -1198,7 +1205,7 @@ func (m *Model) historyPrev() bool {
 	} else {
 		return true // oldest entry: stay
 	}
-	m.showBrowsed()
+	m.showBrowsed(true)
 	return true
 }
 
@@ -1210,14 +1217,16 @@ func (m *Model) historyNext() bool {
 	if m.histIdx == 0 {
 		d := m.histDraft
 		m.histIdx, m.histDraft, m.histEdits = -1, nil, nil
-		m.buf, m.cur = []rune(d.Text), clamp(d.Cursor, 0, len([]rune(d.Text)))
+		// The draft comes back with the caret at its start, like every
+		// entry reached with Down (Claude Code; composer-keys.md row H5).
+		m.buf, m.cur = []rune(d.Text), 0
 		m.shell = d.Shell
 		m.lastWordInsert = false
 		m.changed()
 		return true
 	}
 	m.histIdx--
-	m.showBrowsed()
+	m.showBrowsed(false)
 	return true
 }
 
@@ -1235,8 +1244,10 @@ func (m *Model) saveHistEdit() {
 }
 
 // showBrowsed shows the entry at histIdx (an edited version if any). A
-// "!command" entry comes back in shell mode.
-func (m *Model) showBrowsed() {
+// "!command" entry comes back in shell mode. The caret goes to the end
+// when walking up and to the start when walking down, so the next press
+// of the same key continues the walk through a multi-line entry.
+func (m *Model) showBrowsed(atEnd bool) {
 	s := m.browse[m.histIdx]
 	if e, ok := m.histEdits[m.histIdx]; ok {
 		s = e
@@ -1246,7 +1257,10 @@ func (m *Model) showBrowsed() {
 		s, m.shell = s[1:], true
 	}
 	m.buf = []rune(s)
-	m.cur = len(m.buf)
+	m.cur = 0
+	if atEnd {
+		m.cur = len(m.buf)
+	}
 	m.lastWordInsert = false
 	m.changed()
 }
