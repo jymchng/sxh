@@ -1,6 +1,7 @@
 package app
 
 import (
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -304,5 +305,42 @@ func TestInterruptBeforeOutputRestoresPrompt(t *testing.T) {
 	f.emit(f.ev("turn.cancelled", map[string]any{"turn_id": "turn-1"}))
 	if !f.m.comp.Empty() {
 		t.Fatalf("a turn with output restored its prompt: %q", f.m.comp.Value())
+	}
+}
+
+// CMD-41: /cd moves the session's working directory through
+// session.cwd.set; errors are shown; no argument shows the usage.
+func TestCdCommand(t *testing.T) {
+	f := rootsFixture(t)
+	f.link.Handle("session.cwd.set", func(p any) (any, error) {
+		path := p.(map[string]any)["path"].(string)
+		if path == "/etc" {
+			return nil, errors.New("path is outside the session's roots")
+		}
+		return obj{"session_id": "ses-1", "cwd": "/home/dev/src/calc/" + path, "primary": "/home/dev/src/calc", "changed": true}, nil
+	})
+	f.send(tea.WindowSizeMsg{Width: 120, Height: 40})
+	f.command("/cd sub")
+	var p struct {
+		SessionID string `json:"session_id"`
+		Path      string `json:"path"`
+	}
+	lastParams(t, f.link, "session.cwd.set", &p)
+	if p.SessionID != "ses-1" || p.Path != "sub" {
+		t.Fatalf("session.cwd.set %+v", p)
+	}
+	f.mustContain("Working directory: ~/src/calc/sub")
+	f.command("/cd ~/src/calc")
+	lastParams(t, f.link, "session.cwd.set", &p)
+	if p.Path != "/home/dev/src/calc" {
+		t.Fatalf("~ not expanded: %+v", p)
+	}
+	f.command("/cd /etc")
+	if !strings.Contains(f.toastText(), "/cd failed: path is outside the session's roots") {
+		t.Fatalf("error toast %q", f.toastText())
+	}
+	f.command("/cd")
+	if !strings.Contains(f.toastText(), "Usage: /cd <path>") {
+		t.Fatalf("usage toast %q", f.toastText())
 	}
 }
