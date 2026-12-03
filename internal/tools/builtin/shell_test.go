@@ -171,7 +171,10 @@ func TestShellLargeOutputGoesToAFile(t *testing.T) {
 	if len(res.Output) > 3000+400 {
 		t.Fatalf("the model would see %d bytes", len(res.Output))
 	}
-	if !strings.HasPrefix(res.Output, "1\n2\n3\n") || !strings.HasSuffix(res.Output, "END-OF-OUTPUT") ||
+	// stdout and stderr are read from separate pipes, so "warn" may land
+	// before or after the last stdout line: only the tail is checked.
+	tail := strings.TrimSuffix(strings.TrimSuffix(res.Output, "warn"), "\n")
+	if !strings.HasPrefix(res.Output, "1\n2\n3\n") || !strings.HasSuffix(tail, "END-OF-OUTPUT") ||
 		!strings.Contains(res.Output, "characters omitted. The full output") || !strings.Contains(res.Output, path) {
 		t.Fatalf("excerpt:\n%.300s\n...\n%s", res.Output, res.Output[len(res.Output)-300:])
 	}
@@ -180,7 +183,7 @@ func TestShellLargeOutputGoesToAFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	if res.Data["output_bytes"] != int64(len(full)) || !strings.Contains(string(full), "\n12345\n") ||
-		!strings.Contains(string(full), "warn\n") || !strings.HasSuffix(string(full), "END-OF-OUTPUT\n") {
+		!strings.Contains(string(full), "warn\n") || !strings.Contains(string(full), "END-OF-OUTPUT\n") {
 		t.Fatalf("file holds %d bytes, data %+v", len(full), res.Data)
 	}
 	if fi, _ := os.Stat(path); fi.Mode().Perm() != 0o600 {
