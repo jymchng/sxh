@@ -3,6 +3,22 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-03 13:50
+
+**Asked:** "The background tasks management is still not completed in sxh."
+
+**Answer:** Right. Of 23 background-task rows, 17 are done, five are partial and one is n.a. These are unfinished:
+- BG-06: a foreground subagent can't be sent to the background with Ctrl+B (shell commands can).
+- BG-08: no reaping of idle processes.
+- BG-15: parts of the Monitor permission prompt.
+- BG-19: no WebSocket monitors.
+- BG-20: no plugin-declared monitors.
+- BG-21: the prompt-submitted hook doesn't fire for monitor events.
+- BG-22: no model tools for recurring schedules (CronCreate/Delete/List).
+- BG-26: no paused `/goal` state (PART-D has this one).
+
+A dedicated agent (stream BG) now has all of these except BG-26. It also audits the background-tasks dialog and footer against Claude Code and adds rows for anything the table doesn't list.
+
 ## 2026-12-03 13:45
 
 **Asked:** Is resumption of agents available in sxh?
