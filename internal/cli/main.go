@@ -77,6 +77,8 @@ func Run(args []string) int {
 		workerCmd(ctx, cfg, args)
 	case "permission":
 		permissionCmd(ctx, cfg, args)
+	case "profile":
+		return profileCmd(ctx, cfg, args)
 	}
 	return 0
 }
@@ -420,5 +422,6 @@ const Usage = `Commands:
   sxh worker list
   sxh permission list|approve|deny
   sxh config validate [--config FILE]
+  sxh profile list|show|create|edit|delete   settings profiles (sxh profile help)
   sxh version
 `

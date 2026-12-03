@@ -101,9 +101,11 @@ func (m *Model) openStatus() tea.Cmd {
 				Exists bool   `json:"exists"`
 				Loaded bool   `json:"loaded"`
 			} `json:"scopes"`
+			statusProfile
 		}, err error) tea.Cmd {
 			if err == nil {
 				x.sources = settingSources(r.Scopes)
+				x.profile = r.statusProfile.row()
 			}
 			return afterSettings(m)
 		})
@@ -130,6 +132,7 @@ var settingSourceNames = []struct{ scope, name string }{
 	{"user", "User settings"},
 	{"project", "Project settings"},
 	{"local", "Project local settings"},
+	{"flag", "Command line arguments"},
 	{"managed", "Managed settings"},
 }
 

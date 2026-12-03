@@ -66,6 +66,9 @@ type Snapshot struct {
 	// Profile is the active profile the snapshot was built with ("" =
 	// none).
 	Profile string
+	// Sources is the setting-sources limit the snapshot was built with
+	// ("" = user, project and local all load).
+	Sources string
 
 	index map[string]*Entry
 }

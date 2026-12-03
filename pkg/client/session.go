@@ -86,6 +86,11 @@ type ConfigureOptions struct {
 	// Profile switches the session's settings profile ("" = none);
 	// approver role (docs/protocol/profiles.md).
 	Profile *string `json:"profile,omitempty"`
+	// Settings replaces the session's own settings object ("--settings";
+	// "" clears it) and SettingSources limits the user, project and local
+	// files that load ("user,project", "none"; "" = all). Approver role.
+	Settings       any     `json:"settings,omitempty"`
+	SettingSources *string `json:"setting_sources,omitempty"`
 }
 
 // String returns a pointer to v (for ConfigureOptions fields).

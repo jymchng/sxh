@@ -31,6 +31,10 @@ const (
 	ConfigProfile = "profile"
 	// ConfigSettings is the inline settings object as JSON text.
 	ConfigSettings = "settings"
+	// ConfigSettingSources limits the user, project and local settings
+	// files that load for the session ("--setting-sources"): a
+	// comma-separated list of user, project, local, or "none".
+	ConfigSettingSources = "setting_sources"
 )
 
 // maxInlineSettings bounds a session's inline settings.
@@ -43,6 +47,7 @@ const selCacheTTL = 200 * time.Millisecond
 type sessionSel struct {
 	profile string
 	inline  string
+	sources string
 }
 
 type selAnswer struct {
@@ -75,7 +80,10 @@ func (m *settingsModule) selection(ctx context.Context, sessionID string) sessio
 		if sel.inline == "" {
 			sel.inline = sess.Config[ConfigSettings]
 		}
-		if sel.profile != "" && sel.inline != "" {
+		if sel.sources == "" {
+			sel.sources = sess.Config[ConfigSettingSources]
+		}
+		if sel.profile != "" && sel.inline != "" && sel.sources != "" {
 			break
 		}
 		id = sess.ParentSessionID
@@ -107,7 +115,28 @@ func (m *settingsModule) sessionSnapshot(ctx context.Context, sessionID, workspa
 	}
 	trusted := m.trusted(ctx, workspace)
 	m.snapshot(ctx, workspace) // records the workspace's trust for the poll
-	return m.store.SnapshotFor(settings.Request{Workspace: workspace, Trusted: trusted, Profile: sel.profile, Inline: sel.inline})
+	return m.store.SnapshotFor(settings.Request{Workspace: workspace, Trusted: trusted, Profile: sel.profile, Inline: sel.inline, Sources: sel.sources})
+}
+
+// validateSources vets session.configure {setting_sources}. Leaving a
+// source out can drop its deny and ask rules, so it needs the approver
+// role. The stored value must be canonical (ParseSources).
+func (m *settingsModule) validateSources(ctx context.Context, c ConfigCheck) error {
+	if !approverCaller(ctx) {
+		return NewCodedError(codeDenied, "denied", "approver role required to change the setting sources: it can change the permission rules")
+	}
+	m.forget()
+	canon, err := settings.ParseSources(c.Value)
+	if err != nil {
+		return errors.New(strings.TrimPrefix(err.Error(), settings.ErrInvalid.Error()+": "))
+	}
+	if canon != c.Value {
+		if canon == "" {
+			return errors.New(`user,project,local is the default: clear the key with ""`)
+		}
+		return fmt.Errorf("write the setting sources as %q", canon)
+	}
+	return nil
 }
 
 func approverCaller(ctx context.Context) bool {
@@ -300,6 +329,9 @@ func (s *Services) flagScopeChanged(ctx context.Context, before, after *session.
 	if before.Config[ConfigProfile] != after.Config[ConfigProfile] {
 		scopes = append(scopes, string(settings.ScopeProfile))
 	}
+	if before.Config[ConfigSettingSources] != after.Config[ConfigSettingSources] {
+		scopes = append(scopes, string(settings.ScopeUser), string(settings.ScopeProject), string(settings.ScopeLocal))
+	}
 	if len(scopes) == 0 {
 		return
 	}
@@ -404,13 +436,14 @@ func (s *Services) ProfileGet(ctx context.Context, pc ProfileContext, name, scop
 	if err != nil {
 		return nil, profileErr(err)
 	}
-	inline := ""
+	inline, sources := "", ""
 	if pc.SessionID != "" {
-		inline = m.selection(ctx, pc.SessionID).inline
+		sel := m.selection(ctx, pc.SessionID)
+		inline, sources = sel.inline, sel.sources
 	}
 	return &ProfileDetail{
 		Info: p, Content: p.File.Data(), Active: active == name,
-		Effective: m.store.SnapshotFor(settings.Request{Workspace: ws, Trusted: trusted, Profile: name, Inline: inline}),
+		Effective: m.store.SnapshotFor(settings.Request{Workspace: ws, Trusted: trusted, Profile: name, Inline: inline, Sources: sources}),
 	}, nil
 }
 
