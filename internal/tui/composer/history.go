@@ -89,10 +89,11 @@ func (h *History) Append(e HistoryEntry) error {
 	return err
 }
 
-// Browse returns the texts to browse with Up, newest first: entries for
-// workspace first, then the rest; duplicates keep their newest position.
+// Browse returns the texts to browse with Up, newest first: the entries
+// of this workspace only (Claude Code's history is per working
+// directory, across sessions); duplicates keep their newest position.
 func (h *History) Browse(workspace string) []string {
-	return browseOrder(h.Entries(), workspace)
+	return browseOrder(h.Entries(), workspace, "")
 }
 
 // Entries returns all entries, oldest first.
@@ -101,23 +102,22 @@ func (h *History) Entries() []HistoryEntry {
 	return h.entries
 }
 
-// browseOrder orders entries (oldest first) for Up: this workspace's
-// newest first, then everything else; texts are deduplicated.
-func browseOrder(entries []HistoryEntry, workspace string) []string {
+// browseOrder orders entries (oldest first) for Up: the prompts of this
+// workspace and of this session, newest first, deduplicated. Prompts
+// from other workspaces are never walked (Ctrl+R with the "all
+// sessions" scope still finds them).
+func browseOrder(entries []HistoryEntry, workspace, sessionID string) []string {
 	seen := map[string]bool{}
 	var out []string
-	add := func(match bool) {
-		for i := len(entries) - 1; i >= 0; i-- {
-			e := entries[i]
-			if (e.Workspace == workspace) != match || seen[e.Text] {
-				continue
-			}
-			seen[e.Text] = true
-			out = append(out, e.Text)
+	for i := len(entries) - 1; i >= 0; i-- {
+		e := entries[i]
+		mine := e.Workspace == workspace || (sessionID != "" && e.SessionID == sessionID)
+		if !mine || seen[e.Text] {
+			continue
 		}
+		seen[e.Text] = true
+		out = append(out, e.Text)
 	}
-	add(true)
-	add(false)
 	return out
 }
 
@@ -166,10 +166,10 @@ func (m *Model) mergedEntries() []HistoryEntry {
 }
 
 // browseList is the Up/Down list: this workspace's prompts (local file,
-// this session's prompts, cleared drafts) newest first, then other
-// workspaces'.
+// this session's prompts, cleared drafts), newest first. Other
+// workspaces' prompts are not in it.
 func (m *Model) browseList() []string {
-	return browseOrder(m.mergedEntries(), m.opts.Workspace)
+	return browseOrder(m.mergedEntries(), m.opts.Workspace, m.opts.SessionID)
 }
 
 // scopeList is the Ctrl+R candidate list for a scope, newest first,

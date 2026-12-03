@@ -1,6 +1,7 @@
 package messaging
 
 import (
+	"errors"
 	"strings"
 	"testing"
 )
@@ -114,5 +115,31 @@ func TestNoticeTexts(t *testing.T) {
 	}
 	if ResultText(OutcomeAnsweredClient, "owner", 0)[:14] != "Answered owner" {
 		t.Fatal("answered text")
+	}
+}
+
+// "name [ref]" picks one of the sessions sharing a name (Claude Code's
+// list_agents form); ambiguity lists the refs.
+func TestResolveNameWithRef(t *testing.T) {
+	cands := []Candidate{
+		{SessionID: "ses_aaaaaa111111", Handle: "worker", Relation: RelationOther},
+		{SessionID: "ses_bbbbbb222222", Handle: "worker", Relation: RelationOther},
+	}
+	_, err := Resolve("worker", "ses_self", cands)
+	var r *Refusal
+	if !errors.As(err, &r) || r.Reason != ReasonAmbiguousTarget || !strings.Contains(err.Error(), "[111111]") || !strings.Contains(err.Error(), "[222222]") {
+		t.Fatalf("ambiguous: %v", err)
+	}
+	for _, to := range []string{"worker [222222]", "@worker [222222]", "[222222]"} {
+		c, err := Resolve(to, "ses_self", cands)
+		if err != nil || c.SessionID != "ses_bbbbbb222222" {
+			t.Fatalf("%q: %+v %v", to, c, err)
+		}
+	}
+	if _, err := Resolve("worker [999999]", "ses_self", cands); !errors.As(err, &r) || r.Reason != ReasonUnknownTarget {
+		t.Fatalf("unknown ref: %v", err)
+	}
+	if Ref("abc") != "abc" || Ref("ses_0123456789") != "456789" {
+		t.Fatal("Ref")
 	}
 }

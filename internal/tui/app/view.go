@@ -70,6 +70,9 @@ func (m *Model) Render(w, h int) ([]string, *[2]int) {
 	pane := m.dlg.TopAt(dialogs.Pane)
 	env := m.env()
 	warning := statusline.WarningRow(m.statusCtx(), w)
+	if warning == "" {
+		warning = m.startupWarningRow(w) // LAUNCH-18
+	}
 
 	if pane != nil {
 		// A modal pane replaces the composer, its rules and the footer.

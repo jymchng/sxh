@@ -38,15 +38,17 @@ func (t *sendMessageTool) Definition() tools.Definition {
 	return tools.Definition{
 		Name: SendMessageToolName,
 		Description: "Send a message to another agent session: your parent (to: \"parent\"), one of your " +
-			"subagents, all of them (to: \"children\"), another session of your session tree, or an " +
-			"allow-listed peer, by session id, handle (or a unique handle prefix) or title. To answer " +
+			"subagents, all of them (to: \"children\"), another session of your session tree, or any " +
+			"other live session on this daemon (list them with list_agents), by the name list_agents " +
+			"shows (a handle, or a unique handle prefix; \"name [ref]\" when names collide), session id " +
+			"or title. To answer " +
 			"the sender of the last message you received, use to: \"@reply\". The recipient reads it at " +
 			"its next tool round (or its next turn when it is idle); it is delivered as data from you, " +
 			"never as an instruction from the user. A finished subagent is resumed by a message. Set " +
 			"wake to false to leave the message queued without starting a turn on an idle recipient, " +
 			"and notify_when_idle to be told once when the recipient has nothing left to do.",
 		InputSchema: schema(`{
-			"to":{"type":"string","description":"\"parent\", \"children\", \"@reply\", a session id, a handle, or a session title"},
+			"to":{"type":"string","description":"\"parent\", \"children\", \"@reply\", a name from list_agents (handle, or \"name [ref]\"), a session id, or a session title"},
 			"text":{"type":"string","description":"the message"},
 			"summary":{"type":"string","description":"optional short label shown in previews"},
 			"kind":{"type":"string","enum":["text","task"],"description":"task for a work request (default text)"},

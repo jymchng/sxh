@@ -42,7 +42,7 @@ func init() {
 			return s
 		},
 	})
-	transcript.RegisterTool("exit_plan_mode", transcript.ToolRenderer{Title: "Plan"})
+	transcript.RegisterTool("exit_plan_mode", transcript.ToolRenderer{Title: "Plan", Body: planCallBody})
 
 	transcript.RegisterItemRenderer(state.ItemQuestion, renderQuestionItem)
 	transcript.RegisterItemRenderer(state.ItemPlan, renderPlanItem)
@@ -156,4 +156,40 @@ func renderPlanItem(it *state.Item, c transcript.RenderCtx) []string {
 	}
 	out = append(out, th.Render(theme.Rule, g.RoundBL+strings.Repeat(g.BoxH, inner+2)+g.RoundBR))
 	return append(out, gutterRow(c, term.Sanitize(status, term.Inline), tok)...)
+}
+
+// planCallBody replaces the model-facing exit_plan_mode result ("The
+// user approved the plan. Plan mode is off; …") with fixed wording
+// (REND-24, side-by-side 2026-12-03 B8). The plan item below keeps the
+// plan box and the decision details.
+func planCallBody(call, _ *state.Item, c transcript.RenderCtx) []string {
+	callID, _, _ := call.ToolCall()
+	text := "Exited plan mode"
+	if in := planOfCall(c.S, callID); in != nil && in.State == state.InteractionAnswered {
+		var ans struct {
+			Approved bool `json:"approved"`
+		}
+		_ = json.Unmarshal(in.Answer, &ans)
+		text = "User rejected the plan"
+		if ans.Approved {
+			text = "User approved the plan"
+		}
+	}
+	return gutterRow(c, text, theme.Subtle)
+}
+
+// planOfCall is the plan interaction raised by an exit_plan_mode call.
+func planOfCall(s *state.Session, callID string) *state.Interaction {
+	if s == nil || callID == "" {
+		return nil
+	}
+	items := s.Items()
+	for i := len(items) - 1; i >= 0; i-- {
+		if it := items[i]; it.Type == state.ItemPlan {
+			if in := state.InteractionOfItem(s, it); in != nil && in.CallID == callID {
+				return in
+			}
+		}
+	}
+	return nil
 }
