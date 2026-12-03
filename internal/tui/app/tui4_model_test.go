@@ -4,6 +4,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/charmbracelet/x/ansi"
+
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
 	"github.com/sxh-io/sxh/internal/tui/state"
 )
@@ -192,6 +194,44 @@ func TestUltrathinkMapsToMaxEffort(t *testing.T) {
 	h.key("enter")
 	if o := h.link.CallsTo("turn.submit")[0].Args[2].(daemonlink.SubmitOptions); o.Effort != "" {
 		t.Fatalf("substring matched: %q", o.Effort)
+	}
+}
+
+// The keyword is drawn as a rainbow in the composer only while it will
+// apply: a word (not a substring), in a prompt, with the per-turn effort
+// gate open.
+func TestUltrathinkRainbowInComposer(t *testing.T) {
+	if n := len(ultrathinkMarks([]rune("ULTRATHINK now"))); n != 10 {
+		t.Fatalf("marks %d, want one per letter", n)
+	}
+	for _, s := range []string{"ultrathinking", "notultrathink", "ultrathink_x"} {
+		if n := len(ultrathinkMarks([]rune(s))); n != 0 {
+			t.Fatalf("%q: %d marks", s, n)
+		}
+	}
+	if n := len(ultrathinkMarks([]rune("ultrathink, ultrathink"))); n != 20 {
+		t.Fatalf("two words: %d marks", n)
+	}
+	composerLine := func(f *fixture) string {
+		lines, _ := f.m.Render(f.m.w, f.m.h)
+		for _, l := range lines {
+			if strings.Contains(ansi.Strip(l), "❯ please ultrathink") {
+				return l
+			}
+		}
+		t.Fatalf("no composer line:\n%s", f.screen())
+		return ""
+	}
+	first := func(f *fixture) string { return f.m.th.Render(rainbow[1], "l") + f.m.th.Render(rainbow[2], "t") }
+	f := modelFixture(t)
+	f.typeText("please ultrathink hard")
+	if !strings.Contains(composerLine(f), first(f)) {
+		t.Fatalf("no rainbow with the gate open: %q", composerLine(f))
+	}
+	g := newTUI4Fixture(t, nil)
+	g.typeText("please ultrathink hard")
+	if strings.Contains(composerLine(g), first(g)) {
+		t.Fatal("rainbow without the per-turn effort gate")
 	}
 }
 

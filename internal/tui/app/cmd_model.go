@@ -4,14 +4,17 @@ import (
 	"regexp"
 	"strings"
 	"time"
+	"unicode"
 
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/sxh-io/sxh/internal/tui/commands"
+	"github.com/sxh-io/sxh/internal/tui/composer"
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
 	"github.com/sxh-io/sxh/internal/tui/dialogs/modelpick"
 	"github.com/sxh-io/sxh/internal/tui/keymap"
 	"github.com/sxh-io/sxh/internal/tui/state"
+	"github.com/sxh-io/sxh/internal/tui/theme"
 )
 
 // /model, /effort, Alt+P and the ultrathink keyword (CMD-06, CMD-07,
@@ -94,6 +97,40 @@ func init() {
 		return m.loadModels(nil)
 	})
 	RegisterSubmitOptionsHook(ultrathink)
+	// The keyword is drawn as a rainbow in the composer while it will
+	// apply (a prompt, and sxhd takes a per-turn effort), as in Claude
+	// Code.
+	RegisterSetupHook(func(m *Model) tea.Cmd {
+		m.comp.AddMarker(func(buf []rune) []composer.Mark {
+			if len(buf) == 0 || buf[0] == '/' || buf[0] == '!' || !m.gate(string(daemonlink.GateTurnEffort)) {
+				return nil
+			}
+			return ultrathinkMarks(buf)
+		})
+		return nil
+	})
+}
+
+// rainbow is the per-letter colour cycle of the ultrathink highlight.
+var rainbow = []theme.Token{theme.Error, theme.Accent, theme.Warning, theme.Success, theme.ModePlan, theme.ModeAcceptEdits}
+
+// ultrathinkMarks colours each letter of every "ultrathink" word (the
+// same word rule as ultrathinkRe).
+func ultrathinkMarks(buf []rune) []composer.Mark {
+	const kw = "ultrathink"
+	n := len(kw)
+	word := func(r rune) bool { return r == '_' || unicode.IsLetter(r) || unicode.IsDigit(r) }
+	var out []composer.Mark
+	for i := 0; i+n <= len(buf); i++ {
+		if !strings.EqualFold(string(buf[i:i+n]), kw) || (i > 0 && word(buf[i-1])) || (i+n < len(buf) && word(buf[i+n])) {
+			continue
+		}
+		for j := 0; j < n; j++ {
+			out = append(out, composer.Mark{Start: i + j, End: i + j + 1, Tok: rainbow[j%len(rainbow)]})
+		}
+		i += n - 1
+	}
+	return out
 }
 
 // loadModels fetches model.list for the session, stores the catalogue and

@@ -17,7 +17,8 @@
 // Handled=false for composer:externalEditor).
 //
 // Extension seams: AddInterceptor lets a feature see keys first;
-// AddMenuSource adds slash-menu items; the exported editing primitives
+// AddMenuSource adds slash-menu items; AddMarker styles ranges of the
+// draft (a keyword highlight); the exported editing primitives
 // (InsertText, Cursor, SetCursor, KillRing) let a feature edit the draft.
 package composer
 
@@ -165,6 +166,7 @@ type Model struct {
 	scroll       int
 	lastAvail    int // text width of the last View (for visual Up/Down)
 	interceptors []Interceptor
+	markers      []Marker
 }
 
 // New builds a composer and restores the session's draft and stash.
@@ -238,6 +240,20 @@ func (m *Model) Disabled() string { return m.disabled }
 
 // AddInterceptor registers a key interceptor.
 func (m *Model) AddInterceptor(fn Interceptor) { m.interceptors = append(m.interceptors, fn) }
+
+// Mark styles the draft's runes [Start, End) with Tok in the view.
+type Mark struct {
+	Start, End int
+	Tok        theme.Token
+}
+
+// Marker returns the marks for a draft (for example a keyword the app
+// treats specially). It must be cheap and pure: it runs on every View.
+type Marker func(buf []rune) []Mark
+
+// AddMarker registers a Marker. The composer's own marks (paste
+// placeholders, the search match, the vim selection) are drawn over it.
+func (m *Model) AddMarker(fn Marker) { m.markers = append(m.markers, fn) }
 
 // History exposes the prompt history file.
 func (m *Model) History() *History { return m.history }
