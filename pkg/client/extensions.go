@@ -269,7 +269,12 @@ type Plugin struct {
 	Dir         string `json:"dir"`
 	// Status: enabled, disabled, or changed (enabled for content that has
 	// changed since; not loaded until enabled again).
-	Status          string            `json:"status"`
+	// "blocked": enabled, but refused by the managed plugin policy.
+	Status string `json:"status"`
+	// Policy is "allowed" or "blocked" when a managed plugin policy is
+	// in force; PolicyReason explains a block.
+	Policy          string            `json:"policy,omitempty"`
+	PolicyReason    string            `json:"policy_reason,omitempty"`
 	Digest          string            `json:"digest"`
 	EnabledDigest   string            `json:"enabled_digest,omitempty"`
 	Components      []PluginComponent `json:"components"`
@@ -280,12 +285,22 @@ type Plugin struct {
 	Problems        []string          `json:"problems"`
 }
 
+// PluginPolicy is the managed plugin policy reported by plugin.list.
+type PluginPolicy struct {
+	Source    string   `json:"source"`
+	AllowList bool     `json:"allow_list"`
+	Allowed   []string `json:"allowed"`
+	Blocked   []string `json:"blocked"`
+	Error     string   `json:"error,omitempty"`
+}
+
 // PluginList is the result of plugin.list.
 type PluginList struct {
 	Workspace string             `json:"workspace,omitempty"`
 	Trusted   bool               `json:"trusted"`
 	Plugins   []Plugin           `json:"plugins"`
 	Problems  []ExtensionProblem `json:"problems"`
+	Policy    *PluginPolicy      `json:"policy,omitempty"`
 }
 
 // PluginReport is the result of plugin.validate.

@@ -1,6 +1,7 @@
 package app
 
 import (
+	"errors"
 	"path/filepath"
 	"strings"
 	"time"
@@ -114,6 +115,10 @@ func (m *Model) pluginCommand(args string) tea.Cmd {
 				m.toast("Plugin "+kit.Clean(p.Name)+" is already enabled", 4*time.Second)
 				return nil
 			}
+			if p.Policy == "blocked" {
+				m.toast("Not enabled: "+kit.Clean(p.PolicyReason), 8*time.Second)
+				return nil
+			}
 			d := plugdlg.New(l)
 			d.Baseline(m.s.Ext(kit.ExtRevKey))
 			d.Review(p)
@@ -138,6 +143,9 @@ func (m *Model) pluginIntent(msg tea.Msg) tea.Cmd {
 	done := func(method, okText string) func(m *Model, p plugdlg.Plugin, err error) tea.Cmd {
 		return func(m *Model, p plugdlg.Plugin, err error) tea.Cmd {
 			if err != nil {
+				if reason := policyReason(err); reason != "" {
+					return m.pluginReload("Not enabled: "+reason, theme.Error)
+				}
 				return m.pluginReload(method+" failed: "+err.Error(), theme.Error)
 			}
 			return m.pluginReload(okText, theme.Success)
@@ -154,4 +162,20 @@ func (m *Model) pluginIntent(msg tea.Msg) tea.Cmd {
 		return call(m, "plugin.disable", m.pluginParams(v.Name, v.Scope), done("plugin.disable", "Disabled "+v.Name))
 	}
 	return nil
+}
+
+// policyReason returns the managed-policy refusal of a plugin.enable
+// error ("" for any other error): the daemon's sentence, which names the
+// plugin and the policy file (EXT-14).
+func policyReason(err error) string {
+	var re *daemonlink.RPCError
+	if !errors.As(err, &re) || re.Message != "plugin_blocked_by_policy" {
+		return ""
+	}
+	if data, ok := re.Data.(map[string]any); ok {
+		if reason, _ := data["reason"].(string); reason != "" {
+			return kit.Clean(reason)
+		}
+	}
+	return "blocked by the managed plugin policy"
 }

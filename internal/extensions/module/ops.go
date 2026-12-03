@@ -719,6 +719,20 @@ func nonNil(s []string) []string {
 	return s
 }
 
+// CodePluginBlockedByPolicy: the managed plugin policy refuses the
+// plugin. Data: {plugin, policy, reason}.
+const CodePluginBlockedByPolicy = -32030
+
+func policyInfo(p plugins.Policy) *dto.PluginPolicy {
+	if !p.Active() {
+		return nil
+	}
+	return &dto.PluginPolicy{
+		Source: p.Source, AllowList: p.Strict, Allowed: nonNil(p.AllowedNames()),
+		Blocked: nonNil(append([]string(nil), p.Blocked...)), Error: p.Err,
+	}
+}
+
 func (m *Module) pluginInfo(p *plugins.Plugin, st store.PluginState, known bool) dto.PluginInfo {
 	r := plugins.Validate(p.Dir)
 	comps, hosts := reportInfo(r)
@@ -736,13 +750,22 @@ func (m *Module) pluginInfo(p *plugins.Plugin, st store.PluginState, known bool)
 			info.Status = "changed"
 		}
 	}
+	if policy := plugins.LoadPolicy(m.PolicyFile); policy.Active() {
+		info.Policy = "allowed"
+		if ok, reason := policy.Check(p.Name, p.Digest); !ok {
+			info.Policy, info.PolicyReason = "blocked", reason
+			if info.Status == "enabled" {
+				info.Status = "blocked"
+			}
+		}
+	}
 	return info
 }
 
 // PluginList implements plugin.list (sessionID "" lists the user scope
 // only).
 func (m *Module) PluginList(ctx context.Context, sessionID string) (dto.PluginListResult, error) {
-	res := dto.PluginListResult{Plugins: []dto.PluginInfo{}}
+	res := dto.PluginListResult{Plugins: []dto.PluginInfo{}, Policy: policyInfo(plugins.LoadPolicy(m.PolicyFile))}
 	var probs []extensions.Problem
 	type scope struct{ parent, name, key string }
 	var scopes []scope
@@ -808,6 +831,16 @@ func (m *Module) PluginSetEnabled(ctx context.Context, sessionID, name, scope, d
 		return dto.PluginInfo{}, application.NewCodedError(-32002, "conflict", map[string]any{
 			"reason": "plugin content changed since it was reviewed", "digest": p.Digest,
 		})
+	}
+	if enabled {
+		// The managed allow-list (EXT-14) is checked on the content being
+		// enabled; disabling is always allowed.
+		policy := plugins.LoadPolicy(m.PolicyFile)
+		if ok, reason := policy.Check(p.Name, p.Digest); !ok {
+			return dto.PluginInfo{}, application.NewCodedError(CodePluginBlockedByPolicy, "plugin_blocked_by_policy", map[string]any{
+				"plugin": name, "policy": policy.Source, "reason": reason,
+			})
+		}
 	}
 	st := store.PluginState{ScopeKey: key, Name: name, Enabled: enabled, Digest: p.Digest, UpdatedBy: by(ctx), UpdatedAt: time.Now()}
 	write := func(r sqlite.Runner) error { return store.SetPluginState(ctx, r, st) }

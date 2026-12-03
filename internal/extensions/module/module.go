@@ -63,6 +63,11 @@ type Module struct {
 	runner  *hooks.Runner
 	pool    *mcp.Pool
 
+	// PolicyFile is the managed plugin policy file (EXT-14). Empty means
+	// plugins.PolicyFileName next to the managed settings file; tests
+	// set it before Init.
+	PolicyFile string
+
 	mu        sync.Mutex
 	snapshots map[string]*snapshot
 	// sessions tracks which sessions use a workspace (for workspace
@@ -125,6 +130,11 @@ func (m *Module) Init(s *application.Services) error {
 	m.cfg = s.Config()
 	m.userDir = resolveUserDir(m.cfg)
 	m.runner = &hooks.Runner{}
+	if m.PolicyFile == "" {
+		if managed := settings.ResolvePaths().Managed; managed != "" {
+			m.PolicyFile = filepath.Join(filepath.Dir(managed), plugins.PolicyFileName)
+		}
+	}
 	m.pool = mcp.NewPool(mcp.PoolOptions{
 		Self:           mcp.ClientInfo{Name: "sxh", Version: version.Version},
 		StartupTimeout: m.cfg.MCP.StartupTimeout.D(),
@@ -227,8 +237,9 @@ func newServerEntry(c mcp.ServerConfig, approval string, enabled bool) serverEnt
 // pluginEntry is one discovered plugin with its enablement.
 type pluginEntry struct {
 	p *plugins.Plugin
-	// status is "enabled", "disabled" or "changed" (enabled for a
-	// different content digest).
+	// status is "enabled", "disabled", "changed" (enabled for a
+	// different content digest) or "blocked" (enabled, refused by the
+	// managed plugin policy).
 	status string
 }
 
@@ -374,6 +385,10 @@ func (m *Module) load(ctx context.Context, workspace string) *snapshot {
 	}
 	var enabled []*plugins.Plugin
 	seenPlugin := map[string]bool{}
+	policy := plugins.LoadPolicy(m.PolicyFile)
+	if policy.Err != "" {
+		problem(policy.Source, "managed plugin policy: "+policy.Err+" (no plugin is loaded until it is fixed)")
+	}
 	for _, d := range pluginDirs {
 		list, probs := plugins.Discover(d.parent, d.scope)
 		for _, p := range probs {
@@ -390,6 +405,14 @@ func (m *Module) load(ctx context.Context, workspace string) *snapshot {
 					e.status = "enabled"
 				} else {
 					e.status = "changed"
+				}
+			}
+			if e.status == "enabled" {
+				// The managed policy also covers plugins enabled before
+				// it was written: they stop loading.
+				if ok, reason := policy.Check(p.Name, p.Digest); !ok {
+					e.status = "blocked"
+					problem(p.Dir, reason)
 				}
 			}
 			if seenPlugin[p.Name] && e.status == "enabled" {

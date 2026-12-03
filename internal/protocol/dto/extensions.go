@@ -284,9 +284,16 @@ type PluginInfo struct {
 	// Scope is "user" or "project".
 	Scope string `json:"scope"`
 	Dir   string `json:"dir"`
-	// Status is "enabled", "disabled" or "changed" (enabled for content
-	// that has since changed: not loaded until enabled again).
+	// Status is "enabled", "disabled", "changed" (enabled for content
+	// that has since changed: not loaded until enabled again) or
+	// "blocked" (enabled, but the managed plugin policy refuses it: not
+	// loaded).
 	Status string `json:"status"`
+	// Policy is the managed policy's verdict for this plugin: "allowed"
+	// or "blocked" (absent when no policy is in force). PolicyReason
+	// explains a block and names the policy file.
+	Policy       string `json:"policy,omitempty"`
+	PolicyReason string `json:"policy_reason,omitempty"`
 	// Digest is the current content digest; EnabledDigest the digest
 	// that was enabled (absent when never enabled).
 	Digest          string            `json:"digest"`
@@ -305,6 +312,22 @@ type PluginListResult struct {
 	Trusted   bool         `json:"trusted"`
 	Plugins   []PluginInfo `json:"plugins"`
 	Problems  []ExtProblem `json:"problems"`
+	// Policy is the managed plugin policy (absent when none is in force).
+	Policy *PluginPolicy `json:"policy,omitempty"`
+}
+
+// PluginPolicy is the managed plugin policy (EXT-14): an administrator's
+// allow-list and block-list of plugins.
+type PluginPolicy struct {
+	// Source is the policy file.
+	Source string `json:"source"`
+	// AllowList is true when only the Allowed plugins may be enabled.
+	AllowList bool `json:"allow_list"`
+	// Allowed entries are "name" or "name@digest".
+	Allowed []string `json:"allowed"`
+	Blocked []string `json:"blocked"`
+	// Error is set when the file cannot be used (then nothing is allowed).
+	Error string `json:"error,omitempty"`
 }
 
 // PluginValidateResult is the result of plugin.validate.
