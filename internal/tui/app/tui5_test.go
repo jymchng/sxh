@@ -755,6 +755,33 @@ func TestTUI5PanelStaysInChildView(t *testing.T) {
 	}
 }
 
+// TestTUI5SwitchLeavesChildView: opening another session (the hub,
+// /resume) from a child's view leaves the child view: no stale header,
+// and the panel lists the shown session's agents.
+func TestTUI5SwitchLeavesChildView(t *testing.T) {
+	f := tui5Fixture(t)
+	f.route(agentsRouter())
+	f.send(tea.WindowSizeMsg{Width: 120, Height: 40})
+	subagents(f)
+	f.link.AttachFn = func(id string, role daemonlink.Role) (state.Snapshot, error) {
+		snap := childSnapshot(id)
+		if id == "ses-other" {
+			snap.Session.Name = "other-session"
+		}
+		return snap, nil
+	}
+	f.run(f.m.viewChild("ses-c1"), 0)
+	if childView(f.m) == nil {
+		t.Fatal("not in the child view")
+	}
+	f.run(f.m.attachFromHub("ses-other"), 0)
+	if f.m.s.ID() != "ses-other" || childView(f.m) != nil {
+		t.Fatalf("viewing %s, child view %+v", f.m.s.ID(), childView(f.m))
+	}
+	f.lacks("Viewing Explore")
+	f.lacks("◯ main")
+}
+
 // TestTUI5PanelKeepsViewedFinishedChild: a viewed child that finishes
 // stays in the panel with its timer frozen; others leave at once.
 func TestTUI5PanelKeepsViewedFinishedChild(t *testing.T) {
