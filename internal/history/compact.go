@@ -174,6 +174,18 @@ func (m *Module) runCompaction(ctx context.Context, run application.TurnRun) (st
 // the compaction item, message.created, session.compacted and the call's
 // usage.recorded (purpose "compaction") in one transaction.
 func (m *Module) summarizeAndCommit(ctx context.Context, sessionID, turnID string, iteration int, prov providers.Provider, provName, model string, c Compaction, items []conversation.Item) (*conversation.Item, error) {
+	// PreCompact hooks (EXT-01) run before the summary call and may
+	// cancel the compaction; PostCompact hooks run once it is stored.
+	trigger := "manual"
+	if c.Automatic {
+		trigger = "auto"
+	}
+	hooks := m.svc.CompactionHooks()
+	if hooks != nil {
+		if blocked, reason := hooks.RunPreCompact(ctx, sessionID, turnID, trigger, c.Instructions); blocked {
+			return nil, fmt.Errorf("compaction blocked: %s", reason)
+		}
+	}
 	start := time.Now()
 	summary, usage, err := Summarize(ctx, SummaryRequest{
 		Provider: prov, Model: model, Messages: m.svc.HistoryMessages(items),
@@ -218,6 +230,9 @@ func (m *Module) summarizeAndCommit(ctx context.Context, sessionID, turnID strin
 	m.mu.Lock()
 	delete(m.calib, sessionID)
 	m.mu.Unlock()
+	if hooks != nil {
+		hooks.RunPostCompact(context.WithoutCancel(ctx), sessionID, turnID, trigger, summary)
+	}
 	return item, nil
 }
 

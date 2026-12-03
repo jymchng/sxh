@@ -2,10 +2,10 @@
  ▀▀▄   █   █▀▀▄  gpt-6-luna · gateway
 ▀▀▀  ▄▀ ▀▄ ▀  ▀  ~/src/calc
 
-────────────────────────────────────────
-  Add returns a+b; it lives in calc.go.
-
-  c to copy · f to fork · Esc to close
+  /btw what does Add do?
+    Add returns a+b; it lives in
+  ↑/↓ to scroll · c to copy · f to fork
+  Esc to close
 ───────────────────────────── calc-mod ─
 ❯
 ────────────────────────────────────────

@@ -232,18 +232,19 @@ type keySpec struct {
 }
 
 var knownKeys = map[string]keySpec{
-	"theme":        {kind: "string"},
-	"motion":       {kind: "enum", values: []string{"full", "reduced", "off"}},
-	"clock":        {kind: "enum", values: []string{"12h", "24h"}},
-	"spinnerVerbs": {kind: "enum", values: []string{"whimsical", "plain"}},
-	"screenReader": {kind: "bool"},
-	"autostart":    {kind: "bool"},
-	"mouse":        {kind: "bool"},
-	"title":        {kind: "bool"},
-	"verbose":      {kind: "bool"},
-	"footerStatus": {kind: "bool"},
-	"socket":       {kind: "string"},
-	"statusLine":   {kind: "object"},
+	"theme":            {kind: "string"},
+	"motion":           {kind: "enum", values: []string{"full", "reduced", "off"}},
+	"clock":            {kind: "enum", values: []string{"12h", "24h"}},
+	"spinnerVerbs":     {kind: "enum", values: []string{"whimsical", "plain"}},
+	"showTurnDuration": {kind: "bool"},
+	"screenReader":     {kind: "bool"},
+	"autostart":        {kind: "bool"},
+	"mouse":            {kind: "bool"},
+	"title":            {kind: "bool"},
+	"verbose":          {kind: "bool"},
+	"footerStatus":     {kind: "bool"},
+	"socket":           {kind: "string"},
+	"statusLine":       {kind: "object"},
 }
 
 // KnownKeys lists the keys sxh reads, sorted.

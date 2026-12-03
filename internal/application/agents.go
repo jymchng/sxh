@@ -386,9 +386,9 @@ func (m *AgentsModule) userDir() string {
 
 // Definitions discovers the agent definitions visible in a workspace.
 func (m *AgentsModule) Definitions(ctx context.Context, workspaceRoot string) agents.Set {
-	return agents.Discover(agents.Locations{
+	return m.s.withPluginAgents(ctx, workspaceRoot, agents.Discover(agents.Locations{
 		WorkspaceRoot: workspaceRoot, UserDir: m.userDir(), Trusted: m.trusted(ctx, workspaceRoot),
-	})
+	}))
 }
 
 // DefinitionsFor lists the definitions a session's task tool can select.
@@ -608,6 +608,9 @@ func (m *AgentsModule) runTask(ctx context.Context, req builtin.TaskRequest) (to
 	}
 	if req.Model != "" {
 		cfg[ConfigModel] = req.Model
+	}
+	if req.Effort != "" {
+		cfg[ConfigEffort] = req.Effort
 	}
 	mode, modeNote := narrowMode(parent.Config[ConfigPermissionMode], def.PermissionMode, m.s.PermissionModes())
 	if mode != PermissionModeDefault || parent.Config[ConfigPermissionMode] != "" {

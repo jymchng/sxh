@@ -118,7 +118,8 @@ func TestOutputStyleListConfigureAndPromptInjection(t *testing.T) {
 	for _, s := range l.Styles {
 		sources[s.Name] = s.Source
 	}
-	if sources["default"] != "builtin" || sources["explanatory"] != "builtin" || sources["learning"] != "builtin" ||
+	if sources["default"] != "builtin" || sources["Explanatory"] != "builtin" || sources["Learning"] != "builtin" ||
+		sources["Proactive"] != "builtin" || sources["Concise"] != "builtin" ||
 		sources["Terse"] != "project" || sources["pirate"] != "user" || l.Current != "default" {
 		t.Fatalf("styles: %+v", l)
 	}
@@ -134,8 +135,14 @@ func TestOutputStyleListConfigureAndPromptInjection(t *testing.T) {
 		t.Fatal(err)
 	}
 	submitAndWait(t, d, c, sid, "hello", "COMPLETED")
-	if sys := lastRequest(t, d).System; !strings.Contains(sys, `"explanatory" output style`) {
+	// A built-in keeps the coding instructions: the coding-agent identity
+	// stays in the prompt.
+	if sys := lastRequest(t, d).System; !strings.Contains(sys, `"explanatory" output style`) ||
+		!strings.Contains(sys, "# Output Style: Explanatory") || !strings.Contains(sys, "You are sxh, an autonomous coding agent.") {
 		t.Fatalf("system prompt lacks the explanatory style:\n%s", sys)
+	}
+	if l, _ := c.OutputStyleList(ctx, sid); l.Current != "Explanatory" {
+		t.Fatalf("current = %q", l.Current)
 	}
 
 	if _, err := c.SetOutputStyle(ctx, sid, "terse"); err != nil {
@@ -145,6 +152,17 @@ func TestOutputStyleListConfigureAndPromptInjection(t *testing.T) {
 	sys := lastRequest(t, d).System
 	if !strings.Contains(sys, "TERSE-MARKER") || strings.Contains(sys, `"explanatory" output style`) {
 		t.Fatalf("system prompt with the project style:\n%s", sys)
+	}
+	// A custom style without keep-coding-instructions replaces the
+	// coding-agent identity (EXT-12).
+	if strings.Contains(sys, "an autonomous coding agent") ||
+		!strings.Contains(sys, `You are sxh, an interactive agent that helps users according to your "Output Style"`) {
+		t.Fatalf("a style without keep-coding-instructions must replace the coding identity:\n%s", sys)
+	}
+	writeFile(t, ws, ".sxh/output-styles/terse.md", "---\nname: Terse\nkeep-coding-instructions: true\n---\nAnswer in TERSE-MARKER style.\n")
+	submitAndWait(t, d, c, sid, "hello once more", "COMPLETED")
+	if sys := lastRequest(t, d).System; !strings.Contains(sys, "TERSE-MARKER") || !strings.Contains(sys, "You are sxh, an autonomous coding agent.") {
+		t.Fatalf("keep-coding-instructions: true must keep the coding identity:\n%s", sys)
 	}
 	if l, _ := c.OutputStyleList(ctx, sid); l.Current != "Terse" {
 		t.Fatalf("current = %q", l.Current)

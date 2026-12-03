@@ -258,7 +258,9 @@ func (m *Model) copyReply(arg string) tea.Cmd {
 	}
 	text := replies[n-1].Text()
 	blocks := codeBlocks(text)
-	if len(blocks) == 0 {
+	// copyFullResponse (Claude Code's "Skip the /copy picker") copies
+	// the whole reply without asking.
+	if len(blocks) == 0 || m.loadSettings().Bool("copyFullResponse", false) {
 		return copyText(text, "Reply")
 	}
 	opts := []dialogs.Option{{Label: "Full response", Value: "all", Detail: kit.Plural(strings.Count(text, "\n")+1, "line")}}
@@ -270,11 +272,18 @@ func (m *Model) copyReply(arg string) tea.Cmd {
 		}
 		opts = append(opts, dialogs.Option{Label: label, Value: strconv.Itoa(i), Detail: detail})
 	}
+	opts = append(opts, dialogs.Option{Label: "Always copy the full response", Value: "always", Detail: "skip this picker from now on (/config)"})
 	return m.Push(&kit.Menu{
 		PaneID: "copy", Heading: "Copy to clipboard", Sel: dialogs.NewSelect(opts),
 		Subtitle: []string{"  " + kit.Dim(m.env(), "This reply has code blocks. What should be copied?")},
 		Choose: func(o dialogs.Option) tea.Cmd {
-			if o.Value == "all" {
+			switch o.Value {
+			case "all":
+				return tea.Batch(dialogs.Close("copy", ""), copyText(text, "Reply"))
+			case "always":
+				if err := m.saveSetting("copyFullResponse", true); err != nil {
+					m.toast("copyFullResponse not saved: "+err.Error(), 5*time.Second)
+				}
 				return tea.Batch(dialogs.Close("copy", ""), copyText(text, "Reply"))
 			}
 			i, _ := strconv.Atoi(o.Value)

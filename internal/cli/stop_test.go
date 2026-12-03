@@ -86,3 +86,11 @@ func TestDaemonStopThroughSocket(t *testing.T) {
 		t.Fatalf("how = %q", how)
 	}
 }
+
+// `sxh plugin` is listed; it runs in sxh-daemon (ARCH-01: the client
+// links no extension loader), see internal/plugins/plugincli.
+func TestPluginIsListedSubcommand(t *testing.T) {
+	if !IsCommand("plugin") || !strings.Contains(Usage, "sxh plugin validate") {
+		t.Fatal("plugin is not a listed subcommand")
+	}
+}

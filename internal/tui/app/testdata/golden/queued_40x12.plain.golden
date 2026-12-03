@@ -1,6 +1,6 @@
 
 ● I'll add mod() directly under div()
-  with the same zero check.
+  with the same zero check. ▍
 
 ❯ also add a docstring
   ⎿  Queued

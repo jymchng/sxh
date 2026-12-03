@@ -11,6 +11,9 @@ Capability strings (`runtime.capabilities.features`):
 | `turn_steer` | `turn.steer`, `turn.steered`, leftovers become a queued turn |
 | `tool_output_stream` | ephemeral `tool.started` / `tool.output`, `tool.output_tail` |
 | `artifacts_read` | `artifact.get` |
+| `edit_hunks` | ephemeral `tool.preview`; `edit` in `edit_file` results (§2, "Edit hunks") |
+| `usage_estimates` | ephemeral `usage.estimated` while a response streams |
+| `provider_retry_events` | ephemeral `provider.retrying` before each retry of a model call |
 | `queue_mid_turn` | queued user prompts are delivered to the running turn at its next tool-round boundary (`turn.queued_delivered`); `turn.submit {delivery}` |
 
 The turn queue itself (`turn.submit {queue:true}`, `turn.queue.list`,
@@ -149,6 +152,10 @@ to end: the running turn takes it at its next tool-round boundary.
 | `tool.started` | `{turn_id, iteration, item_id, call_id, name, index, attempt, streamed}` — a tool call of the response `item_id`, announced before it is persisted or run. `streamed: true`: sent while the response streams, as soon as the provider reports the call (OpenAI and Anthropic adapters); `streamed: false`: sent when the response completed, for calls the provider did not announce. Exactly one per call and attempt; a retried attempt (`attempt` > 1) may announce the same `call_id` again |
 | `tool.output` | `{turn_id, call_id, tool, stream: stdout\|stderr, chunk, offset}` — live output (shell), line-oriented chunks of at most 4 KiB; `offset` is the chunk's byte offset **within its stream**. Live output stops at 2 MiB per call with one event `{chunk: "", truncated: true}` (the tool result is unaffected) |
 
+| `tool.preview` | `{turn_id, call_id, tool, preview}` — what the call would do, sent **before** its permission check so a prompt can show it. `edit_file`: `preview = {edit}` ("Edit hunks" below), computed from the file as it is then; absent when `old_string` does not occur |
+| `usage.estimated` | `{turn_id, iteration, item_id, attempt, output_tokens, approximate: true}` — the output of the model call that is streaming now, estimated as streamed characters ÷ 4 (text and reasoning deltas; tool-call input is added when the response completes). At most one every 250 ms per call, and only when the figure changed. `usage.recorded` for the same call replaces it: a client shows the turn's recorded output tokens plus the estimate of the call in flight, and drops the estimate when `usage.recorded` arrives or a later `attempt`/`iteration` starts |
+| `provider.retrying` | `{turn_id, iteration, attempt, max_attempts, delay_ms, kind, error}` — a model call failed with a retryable error (`kind`: `rate_limit`, `overloaded`, `timeout`, `server`, `network`, …) and attempt `attempt` of `max_attempts` starts after `delay_ms`. Not sent for the first attempt. The turn's own failure, when the retries run out, is the durable `turn.failed` |
+
 ### Durable tool events
 
 `tool.execution.started {turn_id, tool, call_id, resource}`,
@@ -160,9 +167,43 @@ to end: the running turn takes it at its next tool-round boundary.
 
 ```json
 {"call_id": "c1", "output": "model-visible text", "is_error": false,
- "exit_code": 0, "truncated": true, "full_size": 123456,
+ "exit_code": 0, "truncated": true, "full_size": 123456, "interrupted": false,
  "artifact": {"id": "art_…", "sha256": "…", "size": 123456, "content_type": "text/plain"}}
 ```
+
+`interrupted: true` marks the error result of a call that was cut short
+because its turn was cancelled or interrupted (the `output` is then the
+tool's cancellation text, such as `context canceled`): clients show the
+call as interrupted, not as failed.
+
+An `execute_shell` result also carries the fields of its result data that
+a client renders (`docs/protocol/shell.md`, "Client rendering of shell
+calls"), when the tool reported them: `cwd`, `cwd_reset`, `timed_out`,
+`timeout_ms`, `timeout_clamped`, `sandboxed`, `sandbox_blocked_hosts`,
+`sandbox_note`, `output_bytes`, `output_file`. They are part of the
+`shell_description` / `edit_hunks` era of the item and need no feature of
+their own: a client reads them when present.
+
+#### Edit hunks
+
+An `edit_file` result that applied, the result of a **denied** `edit_file`
+call, and `tool.preview` carry `edit`:
+
+```json
+{"edit": {"path": "calc.py", "replacements": 1, "hunks": [
+  {"old_start": 10, "new_start": 10,
+   "old_lines": ["ctx", "ctx", "ctx", "old text", "ctx", "ctx", "ctx"],
+   "new_lines": ["ctx", "ctx", "ctx", "new text", "more", "ctx", "ctx", "ctx"]}]}}
+```
+
+A hunk is a region of whole lines around one or more replacements with up
+to 3 unchanged lines on each side; `old_lines` is the region before the
+edit and `new_lines` after it, `old_start`/`new_start` their 1-based line
+numbers in the file before and after. Replacements closer than the context
+share a hunk. A client diffs `old_lines` against `new_lines` to draw the
+edit with file line numbers. `edit` is omitted when the hunks would
+exceed 256 KiB; clients then fall back to the call's `old_string` and
+`new_string`.
 
 `output` is a JSON **string**. Rows written before this change hold
 `{"output": "<text>", "is_error": bool}` in that field; readers accept

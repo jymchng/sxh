@@ -94,22 +94,20 @@ func init() {
 	})
 
 	RegisterActionHandler(keymap.AgentsStopAll, func(m *Model, key string) tea.Cmd {
-		if m.s.ActiveTurn() == nil && m.panelSession().Agents().Running() == 0 {
+		// KEY-07: Claude Code's chat:killAgents. Two presses within 3 s
+		// stop the running child agents; the turn keeps running.
+		if m.panelSession().Agents().Running() == 0 {
 			m.toasts.Show("Nothing to stop", m.now, 2*time.Second)
 			return nil
 		}
 		st := bgUI(m)
-		if !st.stopAllAt.IsZero() && m.now.Sub(st.stopAllAt) < 2*time.Second {
+		if !st.stopAllAt.IsZero() && m.now.Sub(st.stopAllAt) < stopAgentsWindow {
 			st.stopAllAt = time.Time{}
-			var cmds []tea.Cmd
-			if m.s.ActiveTurn() != nil && m.o.Role.CanSubmit() {
-				cmds = append(cmds, m.interrupt())
-			}
-			cmds = append(cmds, m.stopAllAgents())
-			return tea.Batch(cmds...)
+			m.toasts.Clear()
+			return m.stopAllAgents()
 		}
 		st.stopAllAt = m.now
-		m.toasts.Show("Press "+keyFor(m, keymap.Global, keymap.AgentsStopAll, "ctrl+x ctrl+k")+" again to stop the turn and all agents", m.now, 2*time.Second)
+		m.toasts.Show("Press "+keyFor(m, keymap.Global, keymap.AgentsStopAll, "ctrl+x ctrl+k")+" again to stop background agents", m.now, stopAgentsWindow)
 		return nil
 	})
 	RegisterActionHandler(ActBackground, func(m *Model, key string) tea.Cmd { return m.promoteShell(key) })
@@ -140,6 +138,10 @@ func keyFor(m *Model, ctx keymap.Context, a keymap.Action, def string) string {
 	}
 	return def
 }
+
+// stopAgentsWindow is Claude Code's kill-agents confirmation window
+// (binary: GZe=3000).
+const stopAgentsWindow = 3 * time.Second
 
 // bgState is per-model UI state of this area.
 type bgState struct {

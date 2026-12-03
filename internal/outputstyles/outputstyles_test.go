@@ -27,7 +27,7 @@ func names(styles []Style) []string {
 
 func TestBuiltins(t *testing.T) {
 	styles, problems := List(Dirs{})
-	if got := strings.Join(names(styles), ","); got != "default/builtin,explanatory/builtin,learning/builtin" {
+	if got := strings.Join(names(styles), ","); got != "default/builtin,Proactive/builtin,Concise/builtin,Explanatory/builtin,Learning/builtin" {
 		t.Fatalf("builtins: %s", got)
 	}
 	if len(problems) != 0 || problems == nil {
@@ -37,15 +37,24 @@ func TestBuiltins(t *testing.T) {
 		if s.Description == "" {
 			t.Errorf("%s has no description", s.Name)
 		}
+		if !s.KeepCodingInstructions {
+			t.Errorf("%s: every built-in keeps the coding instructions", s.Name)
+		}
 		if (s.Name == Default) != (s.Section() == "") {
 			t.Errorf("%s: only default has an empty section", s.Name)
 		}
 	}
-	if s, ok := Get(Dirs{}, "Explanatory"); !ok || !strings.Contains(s.Section(), "# Output style: explanatory") || !strings.Contains(s.Section(), "Insight") {
+	if s, ok := Get(Dirs{}, "Explanatory"); !ok || !strings.Contains(s.Section(), "# Output Style: Explanatory") || !strings.Contains(s.Section(), "Insight") {
 		t.Fatalf("explanatory: %v %q", ok, s.Section())
 	}
 	if s, ok := Get(Dirs{}, "learning"); !ok || !strings.Contains(s.Prompt, "TODO(human)") {
 		t.Fatalf("learning: %v", ok)
+	}
+	if s, ok := Get(Dirs{}, "proactive"); !ok || !strings.Contains(s.Prompt, "# Proactive Style Active") || !strings.Contains(s.Prompt, "Prefer action over planning") {
+		t.Fatalf("proactive: %v", ok)
+	}
+	if s, ok := Get(Dirs{}, "CONCISE"); !ok || !strings.Contains(s.Prompt, "# Concise Style Active") || !strings.Contains(s.Prompt, "Lead with the result") {
+		t.Fatalf("concise: %v", ok)
 	}
 	if s, ok := Get(Dirs{}, ""); !ok || s.Name != Default {
 		t.Fatalf("empty name is default: %v %+v", ok, s)
@@ -77,7 +86,7 @@ func TestCustomStyles(t *testing.T) {
 
 	styles, problems := List(d)
 	got := strings.Join(names(styles), ",")
-	want := "default/builtin,explanatory/project,learning/builtin,pirate-speak/project,Shared/project,Terse/user"
+	want := "default/builtin,Proactive/builtin,Concise/builtin,explanatory/project,Learning/builtin,pirate-speak/project,Shared/project,Terse/user"
 	if got != want {
 		t.Fatalf("styles:\n got %s\nwant %s", got, want)
 	}
@@ -130,5 +139,62 @@ func TestCustomStyles(t *testing.T) {
 func TestKey(t *testing.T) {
 	if Key("  My Style ") != "my-style" || Key("DEFAULT") != Default {
 		t.Fatal("Key")
+	}
+}
+
+func TestKeepCodingInstructions(t *testing.T) {
+	ws := t.TempDir()
+	d := Dirs{WorkspaceRoot: ws}
+	write(t, filepath.Join(ws, ".sxh", "output-styles", "keeper.md"), "---\nkeep-coding-instructions: true\n---\nKEEP")
+	write(t, filepath.Join(ws, ".sxh", "output-styles", "writer.md"), "---\nkeep-coding-instructions: false\n---\nWRITE")
+	write(t, filepath.Join(ws, ".sxh", "output-styles", "plain.md"), "PLAIN")
+	write(t, filepath.Join(ws, ".sxh", "output-styles", "odd.md"), "---\nkeep-coding-instructions: maybe\n---\nODD")
+	for name, want := range map[string]bool{"keeper": true, "writer": false, "plain": false} {
+		s, ok := Get(d, name)
+		if !ok || s.KeepCodingInstructions != want {
+			t.Errorf("%s: ok=%v keep=%v, want %v", name, ok, s.KeepCodingInstructions, want)
+		}
+	}
+	if _, ok := Get(d, "odd"); ok {
+		t.Error("a style with an invalid keep-coding-instructions value is selectable")
+	}
+	_, problems := List(d)
+	if len(problems) != 1 || !strings.Contains(problems[0].Message, "keep-coding-instructions") {
+		t.Fatalf("problems: %+v", problems)
+	}
+}
+
+func TestPluginStyles(t *testing.T) {
+	ws, pdir := t.TempDir(), t.TempDir()
+	write(t, filepath.Join(pdir, "output-styles", "haiku.md"), "---\nname: Haiku\ndescription: Seventeen syllables\nkeep-coding-instructions: true\n---\nAnswer in haiku.")
+	write(t, filepath.Join(pdir, "output-styles", "plain.md"), "Plain plugin style.")
+	write(t, filepath.Join(pdir, "output-styles", "empty.md"), "---\nname: empty\n---\n")
+	write(t, filepath.Join(ws, ".sxh", "output-styles", "haiku.md"), "PROJECT HAIKU")
+	d := Dirs{WorkspaceRoot: ws, Plugins: []PluginFile{
+		{Plugin: "poet", Path: filepath.Join(pdir, "output-styles", "haiku.md")},
+		{Plugin: "poet", Path: filepath.Join(pdir, "output-styles", "plain.md")},
+		{Plugin: "poet", Path: filepath.Join(pdir, "output-styles", "empty.md")},
+	}}
+	styles, problems := List(d)
+	got := strings.Join(names(styles), ",")
+	want := "default/builtin,Proactive/builtin,Concise/builtin,Explanatory/builtin,Learning/builtin,haiku/project,poet:Haiku/plugin,poet:plain/plugin"
+	if got != want {
+		t.Fatalf("styles:\n got %s\nwant %s", got, want)
+	}
+	if len(problems) != 1 || filepath.Base(problems[0].Path) != "empty.md" {
+		t.Fatalf("problems: %+v", problems)
+	}
+	// A plugin style is namespaced: it never shadows (or is shadowed by)
+	// a style of the same short name.
+	s, ok := Get(d, "poet:haiku")
+	if !ok || s.Plugin != "poet" || s.Source != SourcePlugin || s.Prompt != "Answer in haiku." || !s.KeepCodingInstructions ||
+		s.Description != "Seventeen syllables" || !strings.Contains(s.Section(), "# Output Style: poet:Haiku") {
+		t.Fatalf("plugin style: %v %+v", ok, s)
+	}
+	if s, _ := Get(d, "haiku"); s.Prompt != "PROJECT HAIKU" {
+		t.Fatalf("project style: %+v", s)
+	}
+	if s, _ := Get(d, "poet:plain"); s.KeepCodingInstructions {
+		t.Fatal("plugin styles do not keep the coding instructions by default")
 	}
 }

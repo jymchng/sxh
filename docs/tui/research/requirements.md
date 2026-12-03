@@ -222,7 +222,7 @@ Rows that only route to another area's requirement are kept short; the behaviour
 | CMD-23 | `/tasks` (`/bashes`) opens BG-03, even while a turn runs. | PM2.3/23; T-MON-08 | observed | applicable | P0 | both |
 | CMD-24 | `/agents` opens the session's agent overview (the children of AGENT-06 with their state) plus the available agent definitions with their source (AGENT-10). `/list-agents` (alias `/peers`) lists the children, siblings, parent and other sessions this session can message, each with the handle to use (MSG-12). | PM2.3/24; SUB A12, A46; MSG D27; cap tui/35 | observed | adapted: CC 2.1.333 `/agents` only prints `The /agents wizard has been removed…`; sxh shows a real overview because children are sessions | P1 | both |
 | CMD-25 | `/subtask <task>` starts a forked background child with the full conversation context; only its final result returns to the parent (AGENT-01). | PM2.3/25; SUB A37 | documented | applicable | P2 | both |
-| CMD-26 | `/btw [question]` answers a side question from the session context without adding to history. The overlay above the composer shows the question and answer with `c to copy · f to fork · Esc to close`, and the composer stays usable. With a child's view open, it answers from that child's context. | PM2.3/26; T-EDIT-01; cap cc/17; SUB A30 | observed | applicable | P2 | both |
+| CMD-26 | `/btw [question]` answers a side question from the session context without adding to history, and the composer stays usable. The panel above the composer lists `(+N earlier /btw)` and the last 5 earlier questions (dimmed, the browsed one bold), then `/btw <question>`, then the answer indented 4 in a scroll box at most max(5, rows − 11 − history lines) tall. ↑/↓ and Ctrl+P/N scroll 3 rows, PgUp/PgDn a box, Home/End to the ends, the wheel over the panel scrolls; Esc, Enter, Space, Ctrl+C, Ctrl+D close; `[`/`]`, ⇧←/→ and Tab/⇧Tab (cyclic) browse earlier exchanges and reset the scroll; `x` clears them; `c` copies the shown answer; `f` forks the current one. The dimmed footer reads `↑/↓ to scroll` (only when taller than the box) · `⇧←/→ to browse` · `c to copy` (`Copied to clipboard` for 2 s) · `f to fork` · `x to clear history` · `Esc to close`, or `Forking…`; `Answering…` with a spinner while waiting. `/btw` alone reopens the last exchange. With a child's view open, it answers from that child's context. | PM2.3/26; T-EDIT-01; cap cc/17; SUB A30; cc-parity/research/btw.md | observed | applicable | P2 | both |
 | CMD-27 | `/goal [condition\|clear]` runs BG-25. | PM2.3/27 | observed | applicable | P2 | both |
 | CMD-28 | `/loop [interval] [prompt]` runs BG-22. | PM2.3/28 | observed | applicable | P2 | both |
 | CMD-29 | `/recap` prints a one-line summary of the session (SESS-19). | PM2.3/29; FI §2.6 | documented | applicable | P3 | both |
@@ -327,6 +327,7 @@ Rows that only route to another area's requirement are kept short; the behaviour
 | PERM-18 | Child attribution: a child agent's approval shows `· from the <name> agent` in the title and appears in the root session's prompt surface and approvals overlay, while the decision is recorded against the child's request. Esc denies that one call without stopping the child. | PM2.6/21; T-AGENT-01; T-BG-04; UX §9.4; SUB A18, §3.1 item 2; cap tui/33 | observed | adapted: the child is a session with its own approvals | P1 | both |
 | PERM-19 | Waiting approval signal: a highlighted pending-approvals count in the status line (with a key to open `/approvals`), a toast, an optional bell or OSC notification (TERM-16), and a notification hook event (EXT-01). | PM2.6/22; T-HOOK-01 (`Notification` fired on prompts); HUB §10.9 | observed | applicable | P1 | both |
 | PERM-20 | The model's tools cannot write the daemon's own state: the runtime directories and, in the data directory, the pid file, database and lock, HTTP token, daemon log and the `shell` (except saved output), `procs` and `run` folders. The write is denied in every permission mode, bypassPermissions included, and no allow rule lifts it. A path that leads there through a link counts. The reason names the folder and says the daemon acts on its files. | RD §2.8 ("This path is in, or leads into, the daemon folder …") | observed | adapted: sxh's list replaces Claude Code's daemon, jobs, shell-snapshots and session-env folders | P1* | daemon |
+| PERM-21 | Type-ahead protection. A permission, plan or question prompt that appears while the user is typing in the composer does not take that typing: printable keys, Space and Backspace keep editing the draft, `j`/`k` never move the selection and Enter decides nothing until the typing stops; a letter typed within 0.5 s of the prompt appearing counts as typing too. A digit or an arrow key outside such typing answers at once. Submitting a prompt ends the typing, so the prompt its turn raises answers to the next key. | CC 2.1.335 binary (`armInputGrace` on dialog requests); side-by-side 2026-12-03 §3 B1 | binary | applicable | P0 | TUI |
 
 ### 1.10 PLAN — plan mode, questions, todo checklist
 
@@ -626,7 +627,7 @@ Generated by script from the tables above. Each cell is **applicable / adapted /
 | CMD | 7/3/0 | 18/5/0 | 13/2/0 | 3/1/4 | 41/11/4 | 56 |
 | KEY | 3/0/0 | 6/0/0 | 5/2/0 | — | 14/2/0 | 16 |
 | REND | 5/5/0 | 5/2/0 | 2/1/0 | 2/1/0 | 14/9/0 | 23 |
-| PERM | 3/4/0 | 1/7/0 | 3/0/0 | 0/1/1 | 7/12/1 | 20 |
+| PERM | 4/4/0 | 1/7/0 | 3/0/0 | 0/1/1 | 8/12/1 | 21 |
 | PLAN | 1/2/0 | 2/2/0 | 1/0/0 | — | 4/4/0 | 8 |
 | SESS | 1/2/0 | 5/6/0 | 2/3/0 | 1/4/3 | 9/15/3 | 27 |
 | BG | 3/1/0 | 9/1/0 | 4/3/0 | 4/0/1 | 20/5/1 | 26 |
@@ -638,12 +639,12 @@ Generated by script from the tables above. Each cell is **applicable / adapted /
 | CFG | — | 10/2/0 | 2/1/0 | — | 12/3/0 | 15 |
 | HEAD | 1/2/0 | 3/1/0 | 3/3/0 | 2/3/4 | 9/9/4 | 22 |
 | STANCE | 0/6/0 | 0/3/0 | 0/5/0 | 0/1/0 | 0/15/0 | 15 |
-| **All** | **52/28/0** (80) | **119/62/1** (182) | **61/39/3** (103) | **31/23/20** (74) | **263/152/24** | **439** |
+| **All** | **53/28/0** (81) | **119/62/1** (182) | **61/39/3** (103) | **31/23/20** (74) | **264/152/24** | **440** |
 
-- Requirements: **439** in 20 areas (424 area rows + 15 stance rows).
+- Requirements: **440** in 20 areas (425 area rows + 15 stance rows).
 - Matrix coverage: all **278** matrix rows are cited by at least one requirement (50 by more than one); Appendix A gives the reverse map. 300 requirements cite matrix rows; 141 rows carry a starred (assigned) priority.
-- Evidence class: observed 246, documented 108, inferred 18, unverified-claim 3, sxh-design 48, binary 16.
-- Side: TUI 134, daemon 74, both 191, CLI 17, — 23 (`—` = n.a.).
+- Evidence class: observed 246, documented 108, inferred 18, unverified-claim 3, sxh-design 48, binary 17.
+- Side: TUI 135, daemon 74, both 191, CLI 17, — 23 (`—` = n.a.).
 - n.a. rows (23): TERM-02, TERM-03, COMP-20, COMP-26, CMD-08, CMD-45, CMD-52, PERM-10, SESS-14, SESS-15, SESS-18, BG-24, MEM-08, MEM-09, MEM-10, MEM-11, MSG-24, MSG-25, EXT-22, HEAD-15, HEAD-16, HEAD-17, HEAD-18.
 - P0 rows (80): ARCH-01, ARCH-02, ARCH-03, ARCH-04, ARCH-05, ARCH-06, ARCH-07, ARCH-08, ARCH-09, LAUNCH-01, LAUNCH-02, TERM-01, TERM-04, TERM-05, TERM-11, TERM-17, TERM-20, TERM-23, TERM-25, TERM-26, A11Y-05, COMP-01, COMP-02, COMP-04, COMP-05, COMP-12, COMP-13, COMP-17, COMP-28, COMP-32, COMP-33, CMD-01, CMD-02, CMD-03, CMD-04, CMD-05, CMD-06, CMD-10, CMD-23, CMD-49, CMD-53, KEY-01, KEY-02, KEY-03, REND-01, REND-02, REND-03, REND-05, REND-06, REND-07, REND-08, REND-10, REND-14, REND-17, PERM-01, PERM-02, PERM-03, PERM-04, PERM-06, PERM-07, PERM-08, PLAN-01, PLAN-02, PLAN-04, SESS-01, SESS-02, SESS-03, BG-01, BG-03, BG-04, BG-09, HEAD-01, HEAD-07, HEAD-12, STANCE-01, STANCE-03, STANCE-07, STANCE-11, STANCE-12, STANCE-15.
 

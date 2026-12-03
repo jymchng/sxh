@@ -58,8 +58,6 @@ type termState struct {
 
 	// focusView is the /focus view (TERM-10).
 	focusView bool
-	// warned: the start-up warnings were shown.
-	warned bool
 	// themeErr is the last hot-reload error (shown once).
 	themeErr string
 }
@@ -71,6 +69,7 @@ type screenLayout struct {
 	compTop int // first composer row (-1: no composer)
 	compH   int // composer rows drawn
 	compMax int // composer row budget (the composer scrolls beyond it)
+	panelH  int // rows of the Panel dialog right above the composer rule
 	screen  bool
 }
 
@@ -127,6 +126,9 @@ func handleTerminalMsg(m *Model, msg tea.Msg) tea.Cmd {
 // command, never in Update or View.
 func (m *Model) reloadTheme() tea.Cmd {
 	load := m.o.ReloadTheme
+	if p, ok := m.findPluginTheme(m.themeName()); ok {
+		load = func() (*theme.Theme, error) { return m.loadPluginTheme(p) } // EXT-13
+	}
 	if load == nil {
 		return nil
 	}
@@ -210,11 +212,8 @@ func (m *Model) progressBar() *tea.ProgressBar {
 // afterUpdate runs once at the end of every Update: notifications and the
 // per-session scroll memory.
 func (m *Model) afterUpdate() tea.Cmd {
-	if !m.ti.warned && len(m.o.Warnings) > 0 {
-		// Start-up hints (tmux options): one toast, never configuration.
-		m.ti.warned = true
-		m.toasts.Show(term.Sanitize(strings.Join(m.o.Warnings, " · "), term.Inline), m.now, 10*time.Second)
-	}
+	// Start-up hints (tmux options) are the second footer row
+	// (startupWarningRow, LAUNCH-18), not a toast.
 	m.rememberScroll()
 	return m.notify()
 }
@@ -321,4 +320,40 @@ func (m *Model) editorArgv() []string {
 		}
 	}
 	return []string{"vi"}
+}
+
+// Synchronized output (TERM-13). bubbletea asks the terminal about DEC
+// mode 2026 at start and wraps each paint in begin/end when the terminal
+// says it supports it. For a terminal that misreports the mode (paints
+// that freeze or tear), tui.json "synchronizedOutput": false or
+// SXH_TUI_SYNC_OUTPUT=0 is the fallback: the answer is dropped, so every
+// paint is written plainly; ctrl+l still clears and repaints in full.
+func (m *Model) syncOutputAllowed() bool {
+	if v, ok := syncOutputEnv(); ok {
+		return v
+	}
+	return m.loadSettings().Bool("synchronizedOutput", true)
+}
+
+var lookupEnv = os.LookupEnv
+
+func syncOutputEnv() (on, set bool) {
+	v, ok := lookupEnv("SXH_TUI_SYNC_OUTPUT")
+	if !ok || v == "" {
+		return false, false
+	}
+	switch strings.ToLower(v) {
+	case "0", "false", "off", "no":
+		return false, true
+	}
+	return true, true
+}
+
+// dropSyncOutputReport is the program filter of the fallback: the mode
+// 2026 report never reaches bubbletea, which then never enables it.
+func dropSyncOutputReport(_ tea.Model, msg tea.Msg) tea.Msg {
+	if r, ok := msg.(tea.ModeReportMsg); ok && r.Mode == ansi.ModeSynchronizedOutput {
+		return nil
+	}
+	return msg
 }

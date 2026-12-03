@@ -107,27 +107,9 @@ func (s *Services) startExecution(ctx context.Context, sess *session.Session, tr
 // tool registry, an executor publishing live tool events, and the loop
 // hooks (core steering first, then the modules' hooks).
 func (s *Services) newLoop(sess *session.Session, turnID string, initial agent.ModelSettings) (*agent.Loop, error) {
-	ws, err := workspace.New(sess.WorkspacePath)
+	reg, executor, err := s.sessionExecutor(sess, turnID)
 	if err != nil {
 		return nil, err
-	}
-	ws.SetExtraRoots(ExtraRoots(sess)) // session.add_dir (see workspace.go)
-	reg, err := builtin.RegistryForSession(ws, builtin.ShellConfig{
-		Timeout:        s.shellTimeout,
-		MaxOutputBytes: int64(s.maxOutputBytes),
-		ExtraEnv:       s.settingsEnv(sess), // settings files: "env"
-		Runner:         s.shellRunner(),
-	}, builtin.SessionInfo{
-		SessionID: sess.ID, TurnID: turnID, WorkspacePath: sess.WorkspacePath, Config: sess.Config,
-	}, s.toolProviderList()...)
-	if err != nil {
-		return nil, err
-	}
-	builtin.ConfigureShell(reg, s.configureShell) // user shell, cwd, launch env and limits (shell.go)
-	executor := tools.NewExecutor(reg, s.perms, s.toolTimeout, s.log, s.metrics)
-	executor.Audit = s.events.Audit
-	executor.Emit = func(sessionID, eventType string, payload map[string]any) {
-		s.events.Ephemeral(context.Background(), sessionID, eventType, payload)
 	}
 
 	sessID := sess.ID
@@ -181,4 +163,33 @@ func copyMeta(m map[string]string) map[string]string {
 		out[k] = v
 	}
 	return out
+}
+
+// sessionExecutor builds the tool registry of a session and the
+// executor that runs its tools behind the permission gate, with audit
+// events and live output.
+func (s *Services) sessionExecutor(sess *session.Session, turnID string) (*tools.Registry, *tools.Executor, error) {
+	ws, err := workspace.New(sess.WorkspacePath)
+	if err != nil {
+		return nil, nil, err
+	}
+	ws.SetExtraRoots(ExtraRoots(sess)) // session.add_dir (see workspace.go)
+	reg, err := builtin.RegistryForSession(ws, builtin.ShellConfig{
+		Timeout:        s.shellTimeout,
+		MaxOutputBytes: int64(s.maxOutputBytes),
+		ExtraEnv:       s.settingsEnv(sess), // settings files: "env"
+		Runner:         s.shellRunner(),
+	}, builtin.SessionInfo{
+		SessionID: sess.ID, TurnID: turnID, WorkspacePath: sess.WorkspacePath, Config: sess.Config,
+	}, s.toolProviderList()...)
+	if err != nil {
+		return nil, nil, err
+	}
+	builtin.ConfigureShell(reg, s.configureShell) // user shell, cwd, launch env and limits (shell.go)
+	executor := tools.NewExecutor(reg, s.perms, s.toolTimeout, s.log, s.metrics)
+	executor.Audit = s.events.Audit
+	executor.Emit = func(sessionID, eventType string, payload map[string]any) {
+		s.events.Ephemeral(context.Background(), sessionID, eventType, payload)
+	}
+	return reg, executor, nil
 }

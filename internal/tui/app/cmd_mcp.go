@@ -1,6 +1,8 @@
 package app
 
 import (
+	"os/exec"
+	"runtime"
 	"strings"
 	"time"
 
@@ -15,10 +17,34 @@ import (
 	"github.com/sxh-io/sxh/internal/tui/theme"
 )
 
-// /mcp [reconnect|enable|disable <name>] (CMD-39, EXT-09). Data and
-// actions: mcp.list, mcp.restart, mcp.set_enabled, mcp.approve (BE-D2,
+// /mcp [reconnect|enable|disable|auth <name>] (CMD-39, EXT-09). Data and
+// actions: mcp.list, mcp.restart, mcp.set_enabled, mcp.approve,
+// mcp.authenticate, mcp.complete_auth, mcp.clear_auth (BE-D2,
 // docs/protocol/extensions.md). The dialog follows mcp.status_changed and
 // extensions.reloaded.
+
+// mcpAuthStart is the mcp.authenticate result.
+type mcpAuthStart struct {
+	Server       string        `json:"server"`
+	AuthorizeURL string        `json:"authorize_url"`
+	RedirectURI  string        `json:"redirect_uri"`
+	State        mcpdlg.Server `json:"state"`
+}
+
+// openURL opens a sign-in page in the user's browser (best effort; the
+// URL is always shown too). Tests replace it.
+var openURL = func(u string) {
+	name := "xdg-open"
+	if runtime.GOOS == "darwin" {
+		name = "open"
+	}
+	if p, err := exec.LookPath(name); err == nil {
+		c := exec.Command(p, u)
+		if c.Start() == nil {
+			go func() { _ = c.Wait() }()
+		}
+	}
+}
 
 // mcpApproval is the mcp.approve result.
 type mcpApproval struct {
@@ -30,7 +56,7 @@ type mcpApproval struct {
 
 func init() {
 	commands.Register(&commands.Command{
-		Name: "mcp", ArgHint: "[reconnect|enable|disable <name>]",
+		Name: "mcp", ArgHint: "[reconnect|enable|disable|auth <name>]",
 		Description: "Manage MCP servers",
 		Gate:        string(daemonlink.GateMCP),
 		Run: func(h commands.Host, args string) tea.Cmd {
@@ -43,7 +69,7 @@ func init() {
 	})
 	RegisterMsgHandler(func(msg tea.Msg) MsgHandler {
 		switch msg.(type) {
-		case mcpdlg.Restart, mcpdlg.SetEnabled, mcpdlg.Approve, mcpdlg.Refresh:
+		case mcpdlg.Restart, mcpdlg.SetEnabled, mcpdlg.Approve, mcpdlg.Refresh, mcpdlg.Authenticate, mcpdlg.ClearAuth:
 			return func(m *Model, msg tea.Msg) tea.Cmd { return m.mcpIntent(msg) }
 		}
 		return nil
@@ -65,9 +91,22 @@ func (m *Model) mcpDialog() *mcpdlg.Dialog {
 }
 
 func (m *Model) mcpCommand(f []string) tea.Cmd {
-	const usage = "Usage: /mcp [reconnect|enable|disable <name>]"
+	const usage = "Usage: /mcp [reconnect|enable|disable|auth <name>]; /mcp auth <name> <redirect URL> finishes a sign-in"
 	if len(f) == 0 {
 		return extOpen(m, "mcp.list", mcpdlg.New)
+	}
+	if strings.EqualFold(f[0], "auth") && len(f) == 3 {
+		p := map[string]any{"session_id": m.sid(), "name": f[1], "callback_url": f[2]}
+		return call(m, "mcp.complete_auth", p, func(m *Model, s mcpdlg.Server, err error) tea.Cmd {
+			if err != nil {
+				return m.failed("mcp.complete_auth", err)
+			}
+			text, _ := mcpdlg.Outcome(s)
+			return m.Push(kit.NewNotice("notice", theme.Success, "Authentication successful. MCP server "+text))
+		})
+	}
+	if strings.EqualFold(f[0], "auth") && len(f) == 2 {
+		return m.mcpAuthenticate(f[1], false)
 	}
 	if len(f) != 2 {
 		m.toast(usage, 5*time.Second)
@@ -133,6 +172,16 @@ func (m *Model) mcpIntent(msg tea.Msg) tea.Cmd {
 	case mcpdlg.Restart:
 		d.Flash("Restarting "+v.Name+"…", theme.Subtle)
 		return call(m, "mcp.restart", base(v.Name), done("mcp.restart"))
+	case mcpdlg.Authenticate:
+		d.Flash("Starting the sign-in to "+v.Name+"…", theme.Subtle)
+		return m.mcpAuthenticate(v.Name, true)
+	case mcpdlg.ClearAuth:
+		return call(m, "mcp.clear_auth", base(v.Name), func(m *Model, s mcpdlg.Server, err error) tea.Cmd {
+			if err != nil {
+				return done("mcp.clear_auth")(m, s, err)
+			}
+			return m.mcpReload("Authentication cleared", theme.Success)
+		})
 	case mcpdlg.SetEnabled:
 		p := base(v.Name)
 		p["enabled"] = v.Enabled
@@ -151,6 +200,29 @@ func (m *Model) mcpIntent(msg tea.Msg) tea.Cmd {
 		})
 	}
 	return nil
+}
+
+// mcpAuthenticate starts an OAuth sign-in: it opens the page in the
+// browser and shows the URL (in the open /mcp dialog, or as a notice).
+// The daemon finishes the sign-in; mcp.status_changed updates the
+// dialog.
+func (m *Model) mcpAuthenticate(name string, inDialog bool) tea.Cmd {
+	p := map[string]any{"session_id": m.sid(), "name": name}
+	return call(m, "mcp.authenticate", p, func(m *Model, r mcpAuthStart, err error) tea.Cmd {
+		d := m.mcpDialog()
+		if err != nil {
+			if inDialog && d != nil {
+				d.Flash("mcp.authenticate failed: "+err.Error(), theme.Error)
+				return nil
+			}
+			return m.failed("mcp.authenticate", err)
+		}
+		openURL(r.AuthorizeURL)
+		if inDialog && d != nil {
+			return m.mcpReload("Opening your browser to sign in to "+name+"…", theme.Subtle)
+		}
+		return m.Push(kit.NewNotice("notice", theme.Text, "Authenticating with "+name+"… Opening your browser. If it does not open, open this URL: "+r.AuthorizeURL))
+	})
 }
 
 // mcpReload reads mcp.list into the open dialog and shows flash (the

@@ -248,7 +248,7 @@ func TmuxWarnings(env Env, run TmuxRunner) []string {
 		out = append(out, "tmux focus-events off · add 'set -g focus-events on' to ~/.tmux.conf and reattach for focus tracking")
 	}
 	if v, err := run("show-options", "-sv", "extended-keys"); err == nil && v == "off" {
-		out = append(out, "tmux extended-keys off · add 'set -s extended-keys on' to ~/.tmux.conf for shift+enter")
+		out = append(out, "tmux extended-keys off · add 'set -s extended-keys on' to ~/.tmux.conf for shift+enter (/terminal-setup)")
 	}
 	return out
 }

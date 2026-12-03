@@ -67,6 +67,40 @@ const (
 	actNextPrompt keymap.Action = "scroll:nextPrompt"
 )
 
+// Keyboard selection in transcript mode (TERM-07, A11Y-05): Shift+arrows
+// and Shift+Home/End extend a selection from the last row in view; `y`
+// or ctrl+shift+c copies it, esc drops it.
+const (
+	actSelUp    keymap.Action = "transcript:selectUp"
+	actSelDown  keymap.Action = "transcript:selectDown"
+	actSelLeft  keymap.Action = "transcript:selectLeft"
+	actSelRight keymap.Action = "transcript:selectRight"
+	actSelHome  keymap.Action = "transcript:selectHome"
+	actSelEnd   keymap.Action = "transcript:selectEnd"
+)
+
+var selMoves = map[keymap.Action]transcript.SelMove{
+	actSelUp: transcript.SelUp, actSelDown: transcript.SelDown, actSelLeft: transcript.SelLeft,
+	actSelRight: transcript.SelRight, actSelHome: transcript.SelHome, actSelEnd: transcript.SelEnd,
+}
+
+func init() {
+	for _, b := range []struct {
+		a         keymap.Action
+		key, desc string
+	}{
+		{actSelUp, "shift+up", "Extend the selection up a row"},
+		{actSelDown, "shift+down", "Extend the selection down a row"},
+		{actSelLeft, "shift+left", "Extend the selection left a cell"},
+		{actSelRight, "shift+right", "Extend the selection right a cell"},
+		{actSelHome, "shift+home", "Extend the selection to the start of the row"},
+		{actSelEnd, "shift+end", "Extend the selection to the end of the row"},
+	} {
+		keymap.RegisterAction(keymap.ActionInfo{Name: b.a, Description: b.desc})
+		keymap.RegisterBinding(keymap.Binding{Context: keymap.Transcript, Keys: b.key, Action: b.a})
+	}
+}
+
 // inTranscriptMode reports whether transcript mode is open.
 func (m *Model) inTranscriptMode() bool { return m.dlg.Get(tmodeID) != nil }
 
@@ -139,10 +173,20 @@ func (t *transcriptMode) HandleAction(env dialogs.Env, a keymap.Action, key stri
 	if t.help && a != keymap.TranscriptHelp && a != keymap.TranscriptExit {
 		t.help = false
 	}
+	if mv, ok := selMoves[a]; ok {
+		if !m.tr.ExtendSelection(mv) {
+			m.toasts.Show("Nothing to select", m.now, 2*time.Second)
+		}
+		return true, nil
+	}
 	switch a {
 	case keymap.TranscriptExit:
 		if t.help {
 			t.help = false
+			return true, nil
+		}
+		if key == "esc" && m.tr.HasSelection() {
+			m.tr.ClearSelection()
 			return true, nil
 		}
 		if key == "esc" && m.tr.Query() != "" {
@@ -342,6 +386,9 @@ func (t *transcriptMode) helpRows(w int) []string {
 		{k("{/}", keymap.TranscriptPrevPrompt, keymap.TranscriptNextPrompt) + " to jump between prompts",
 			k("/", keymap.TranscriptSearch) + " to search",
 			k("n/N", keymap.TranscriptNextMatch, keymap.TranscriptPrevMatch) + " to cycle matches"},
+		{k("shift+↑/↓/←/→", actSelUp, actSelDown, actSelLeft, actSelRight) + " to select",
+			k("shift+home/end", actSelHome, actSelEnd) + " to select to the row's edge",
+			k("y", keymap.TranscriptCopyItem) + " to copy the selection"},
 		{k("[", keymap.TranscriptPrint) + " to print to scrollback",
 			k("v", keymap.TranscriptOpenInEditor) + " to open in " + m.editorName(),
 			k("ctrl+e", keymap.TranscriptToggleShowAll) + " to show all"},

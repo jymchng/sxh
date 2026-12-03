@@ -253,6 +253,42 @@ type ToolState struct {
 	Tail       string // live output from tool.output (ephemeral, capped)
 	TailLost   bool   // output arrived while disconnected (honesty marker)
 	ApprovalID string
+	// Preview is what the call would do, from tool.preview (edit_file:
+	// {"edit": {path, hunks}}). Ephemeral: the durable copy is the
+	// result's "edit".
+	Preview json.RawMessage
+	// TimeoutMs, Cwd and Description come with a shell call's
+	// tool.output events (docs/protocol/shell.md).
+	TimeoutMs   int64
+	Cwd         string
+	Description string
+	// Full is the call's whole output, fetched from the daemon's artifact
+	// when the result item holds only the model-visible excerpt
+	// (REND-07). FullState says how far the fetch is; FullErr why it
+	// failed; FullCut that the client stopped at its own size cap.
+	Full      string
+	FullState FullState
+	FullErr   string
+	FullCut   bool
+}
+
+// FullState is the state of a call's full-output fetch.
+type FullState uint8
+
+const (
+	FullNone FullState = iota
+	FullLoading
+	FullLoaded
+	FullFailed
+)
+
+// Retry is a model call the daemon is about to try again
+// (provider.retrying).
+type Retry struct {
+	Attempt, Max int
+	Delay        time.Duration
+	Kind, Error  string
+	At           time.Time // server time of the event
 }
 
 // TailCap bounds the live output kept per tool call.
@@ -269,6 +305,12 @@ type Stream struct {
 	Tool          string    // tool named by the latest progress event
 	LastActivity  time.Time // last delta/progress/output (stall detection)
 	Rev           int64
+	// EstTokens is the daemon's estimate of the output of the model call
+	// streaming now (usage.estimated); usage.recorded replaces it.
+	EstTokens int64
+	// Retry is set while the daemon waits to retry a model call; output
+	// of the next attempt clears it.
+	Retry *Retry
 }
 
 // ConnState is the daemon connection state as seen by daemonlink.

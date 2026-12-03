@@ -1,0 +1,121 @@
+package builtin
+
+import (
+	"context"
+	"encoding/json"
+	"reflect"
+	"strings"
+	"testing"
+
+	"github.com/sxh-io/sxh/internal/tools"
+)
+
+func numbered(n int) string {
+	var b strings.Builder
+	for i := 1; i <= n; i++ {
+		b.WriteString("line ")
+		b.WriteString(string(rune('a' + i - 1)))
+		b.WriteString("\n")
+	}
+	return b.String()
+}
+
+func TestEditHunksLineNumbersAndContext(t *testing.T) {
+	content := numbered(12) // line a … line l
+	// A mid-line match on line 6 with a replacement adding one line.
+	hunks := editHunks(content, "ne f", "ne F\nextra", false)
+	if len(hunks) != 1 {
+		t.Fatalf("hunks = %v", hunks)
+	}
+	h := hunks[0]
+	if h["old_start"] != 3 || h["new_start"] != 3 {
+		t.Fatalf("starts = %v %v", h["old_start"], h["new_start"])
+	}
+	wantOld := []string{"line c", "line d", "line e", "line f", "line g", "line h", "line i"}
+	wantNew := []string{"line c", "line d", "line e", "line F", "extra", "line g", "line h", "line i"}
+	if !reflect.DeepEqual(h["old_lines"], wantOld) || !reflect.DeepEqual(h["new_lines"], wantNew) {
+		t.Fatalf("lines = %v / %v", h["old_lines"], h["new_lines"])
+	}
+}
+
+func TestEditHunksFileEdgesAndNoTrailingNewline(t *testing.T) {
+	hunks := editHunks("one\ntwo", "two", "2", false)
+	if len(hunks) != 1 || hunks[0]["old_start"] != 1 ||
+		!reflect.DeepEqual(hunks[0]["old_lines"], []string{"one", "two"}) ||
+		!reflect.DeepEqual(hunks[0]["new_lines"], []string{"one", "2"}) {
+		t.Fatalf("hunks = %v", hunks)
+	}
+	// Deleting whole lines, old_string ending in a newline.
+	hunks = editHunks("a\nb\nc\n", "b\n", "", false)
+	if !reflect.DeepEqual(hunks[0]["old_lines"], []string{"a", "b", "c"}) || !reflect.DeepEqual(hunks[0]["new_lines"], []string{"a", "c"}) {
+		t.Fatalf("delete = %v", hunks)
+	}
+	if editHunks("abc", "zzz", "y", false) != nil || editHunks("abc", "", "y", false) != nil {
+		t.Fatal("no match must give no hunks")
+	}
+}
+
+func TestEditHunksReplaceAllMergesAndShifts(t *testing.T) {
+	var lines []string
+	for i := 1; i <= 30; i++ {
+		lines = append(lines, "x")
+	}
+	lines[1], lines[3], lines[24] = "hit", "hit", "hit" // lines 2, 4, 25
+	content := strings.Join(lines, "\n") + "\n"
+	hunks := editHunks(content, "hit", "a\nb", true)
+	if len(hunks) != 2 {
+		t.Fatalf("hunks = %v", hunks)
+	}
+	// Lines 2 and 4 share one hunk (1…7); line 25 has its own (22…28),
+	// shifted by the two lines the first hunk added.
+	if hunks[0]["old_start"] != 1 || len(hunks[0]["old_lines"].([]string)) != 7 || len(hunks[0]["new_lines"].([]string)) != 9 {
+		t.Fatalf("first = %v", hunks[0])
+	}
+	if hunks[1]["old_start"] != 22 || hunks[1]["new_start"] != 24 || len(hunks[1]["old_lines"].([]string)) != 7 {
+		t.Fatalf("second = %v", hunks[1])
+	}
+	// Only the first occurrence without replace_all.
+	if h := editHunks(content, "hit", "z", false); len(h) != 1 || len(h[0]["old_lines"].([]string)) != 5 {
+		t.Fatalf("single = %v", h)
+	}
+	// Oversized hunks are omitted.
+	big := strings.Repeat("y", maxEditHunkBytes)
+	if editHunks("k\n", "k", big, false) != nil {
+		t.Fatal("oversized hunks must be omitted")
+	}
+}
+
+func TestEditFilePreviewAndResultData(t *testing.T) {
+	ws, reg := testWorkspace(t)
+	if err := ws.WriteFile("p.txt", []byte("1\n2\n3\n4\n5\n6\n7\n8\n")); err != nil {
+		t.Fatal(err)
+	}
+	tool, err := reg.Get("edit_file")
+	if err != nil {
+		t.Fatal(err)
+	}
+	pv, ok := tool.(tools.Previewer)
+	if !ok {
+		t.Fatal("edit_file must implement tools.Previewer")
+	}
+	in := json.RawMessage(`{"path":"p.txt","old_string":"5","new_string":"five"}`)
+	preview := pv.Preview(context.Background(), in)
+	edit, _ := preview["edit"].(map[string]any)
+	if edit == nil || edit["path"] != "p.txt" || edit["replacements"] != 1 {
+		t.Fatalf("preview = %v", preview)
+	}
+	if pv.Preview(context.Background(), json.RawMessage(`{"path":"p.txt","old_string":"absent","new_string":"x"}`)) != nil {
+		t.Fatal("preview of an edit that does not apply must be nil")
+	}
+	res, err := tool.Execute(context.Background(), in)
+	if err != nil || res.IsError {
+		t.Fatalf("edit: %+v %v", res, err)
+	}
+	if !reflect.DeepEqual(res.Data["edit"], preview["edit"]) {
+		t.Fatalf("result edit %v differs from the preview %v", res.Data["edit"], preview["edit"])
+	}
+	hunks := res.Data["edit"].(map[string]any)["hunks"].([]map[string]any)
+	if hunks[0]["old_start"] != 2 || !reflect.DeepEqual(hunks[0]["new_lines"], []string{"2", "3", "4", "five", "6", "7", "8"}) {
+		t.Fatalf("hunks = %v", hunks)
+	}
+}

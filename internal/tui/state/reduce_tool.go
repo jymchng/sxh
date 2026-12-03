@@ -1,6 +1,9 @@
 package state
 
-import "unicode/utf8"
+import (
+	"encoding/json"
+	"unicode/utf8"
+)
 
 // Tool execution audit events and live tool output.
 
@@ -10,6 +13,26 @@ func init() {
 	Register("tool.execution.failed", reduceToolEnded)
 	Register("tool.output", reduceToolOutput)
 	Register("tool.started", reduceToolStarted)
+	Register("tool.preview", reduceToolPreview)
+}
+
+// reduceToolPreview handles ephemeral tool.preview {call_id, tool,
+// preview}: what the call would do, sent before its permission check.
+func reduceToolPreview(s *Session, e Event) Change {
+	var p struct {
+		CallID  string          `json:"call_id"`
+		Preview json.RawMessage `json:"preview"`
+	}
+	_ = e.Decode(&p)
+	if p.CallID == "" || len(p.Preview) == 0 {
+		return Change{}
+	}
+	s.tool(p.CallID).Preview = p.Preview
+	if call := s.calls[p.CallID]; call != nil {
+		s.Touch(call)
+		return Change{Items: []string{call.ID}}
+	}
+	return Change{}
 }
 
 // callFor finds the tool call an audit event refers to: by call_id when
@@ -117,9 +140,35 @@ func reduceToolOutput(s *Session, e Event) Change {
 		CallID string `json:"call_id"`
 		Stream string `json:"stream"`
 		Chunk  string `json:"chunk"`
+		// Shell metadata (docs/protocol/shell.md).
+		TimeoutMs   int64  `json:"timeout_ms"`
+		Cwd         string `json:"cwd"`
+		Description string `json:"description"`
 	}
 	_ = e.Decode(&p)
-	if p.CallID == "" || p.Chunk == "" {
+	if p.CallID == "" {
+		return Change{}
+	}
+	if p.TimeoutMs > 0 || p.Cwd != "" || p.Description != "" {
+		// Shell call metadata rides on every event, the empty first one
+		// included.
+		st := s.tool(p.CallID)
+		changed := st.TimeoutMs != p.TimeoutMs || (p.Cwd != "" && st.Cwd != p.Cwd) || (p.Description != "" && st.Description != p.Description)
+		if p.TimeoutMs > 0 {
+			st.TimeoutMs = p.TimeoutMs
+		}
+		if p.Cwd != "" {
+			st.Cwd = p.Cwd
+		}
+		if p.Description != "" {
+			st.Description = p.Description
+		}
+		if call := s.calls[p.CallID]; call != nil && changed && p.Chunk == "" {
+			s.Touch(call)
+			return Change{Items: []string{call.ID}}
+		}
+	}
+	if p.Chunk == "" {
 		return Change{}
 	}
 	st := s.tool(p.CallID)
@@ -137,6 +186,22 @@ func reduceToolOutput(s *Session, e Event) Change {
 		if t := s.streams[call.TurnID]; t != nil {
 			t.LastActivity = e.Received
 		}
+		return Change{Items: []string{call.ID}}
+	}
+	return Change{}
+}
+
+// SetToolFull records the state of the full-output fetch of a call
+// (client-side: the output comes from artifact.get, not from an event)
+// and invalidates the call's rendering; the Change names the call item.
+func (s *Session) SetToolFull(callID string, st FullState, text, errText string, cut bool) Change {
+	if callID == "" {
+		return Change{}
+	}
+	ts := s.tool(callID)
+	ts.FullState, ts.Full, ts.FullErr, ts.FullCut = st, text, errText, cut
+	if call := s.calls[callID]; call != nil {
+		s.Touch(call)
 		return Change{Items: []string{call.ID}}
 	}
 	return Change{}

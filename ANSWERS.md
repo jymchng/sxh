@@ -3,6 +3,49 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-03 18:05
+
+**Asked:** "CTRL+x CTRL+s doesn't send the queued message immediately. Please achieve parity with claude code."
+
+**Answer:** Claude Code's Ctrl+X Ctrl+S sends at once without cancelling the turn. From the 2.1.335 code (`uGt`, the low-latency `sendQueuedNow`, `moveHolders`):
+- It marks the queued prompt for immediate delivery and moves running tool calls (shell commands, subagents) to the background without stopping them.
+- The turn reaches its next tool boundary at once, and the model gets the message within the same turn.
+- Only if that is impossible does it fall back to interrupting the turn and running the queue next.
+
+sxh's Ctrl+X Ctrl+S waits for the next tool boundary, so it waits behind a long command. The mid-turn delivery agent is implementing Claude Code's version. Its test: send-now delivers within about a second while a long shell command keeps running in the background.
+
+## 2026-12-03 17:35
+
+**Asked:** "Notifications in Agent Hub, e.g. 'cannot archive the session you are attached to', do not disappear. Is claude code the same?"
+
+**Answer:** No. In Claude Code 2.1.335, one notification shows at a time and the rest wait in a queue. Each disappears after its own timeout, 8 s by default (`HRo=8000`), and then the next one shows. Urgent ones replace the current one, notifications with the same key merge, and only pinned ones stay. sxh's hub writes such messages into a hint line that never expires. That is a bug, and the hub-notification agent is fixing it to Claude Code's 8 s queue. It is also checking whether the main view's toasts (currently 3–6 s) should follow the same rules.
+
+## 2026-12-03 17:25
+
+**Asked:** (paste of an agt session that found nobody in `list_agents`) "Has sxh implemented session to session comms?"
+
+**Answer:** Partly, and not the way Claude Code does it.
+- **Model, within a tree:** a model can message its parent, children and siblings (`send_message`, `list_agents`).
+- **Model, other sessions:** it reaches an unrelated session only if that session is allow-listed in the sender's `message_peers` key. No `/` command sets that yet.
+- **User, from the TUI:** you can message any live session with `/msg`, and the hub and `@` completion see all live sessions.
+
+The agt session had no tree and no allow-list, so it saw nobody.
+
+Claude Code's `ListAgents` also lists every other local session, and `SendMessage` delivers to them at their next tool round as `<cross-session-message from="…">`; the receiver replies to that `from`. Claude Code can hold such messages for approval, but sxh won't (owner decision D13: no gating). The messaging agent is changing sxh to match: `list_agents` will show every live session on the daemon, `send_message` will reach them by name or handle, and replies will route back. It will be tested with two unrelated sessions over the real socket.
+
+## 2026-12-03 17:10
+
+**Asked:** "It seems like the notifications of the Agent Hub in sxh do not disappear. Can you fix it if claude code notifications disappear?"
+
+**Answer:** An agent is checking how Claude Code 2.1.335 retires hub and agents-view notifications. That covers toasts, the `← N done` / `N need input` badges, finished-row flashes and "Agent finished" notices: their timeouts, and whether time, a keypress or viewing the session dismisses them. It records the findings in `docs/cc-parity/research/agents-panel-live.md` and fixes sxh to expire them the same way.
+
+Status given with it:
+- Merging: PART-D (subagent background/foreground, `/goal paused`, schedule tools, usage stats), `/btw` scrolling, PART-R (rendering, terminal, plugin themes), and a boundary fix (`sxh plugin validate` now runs inside `sxh-daemon`). Next: tool groups ("Ran N shell commands", Claude Code's wording).
+- Decisions asked of the owner:
+  1. Tool-group exceptions (backgrounded shells, failed MCP calls and calls awaiting approval keep their own rows or stay in the group): OK, or match Claude Code exactly?
+  2. `/terminal-setup` explains without writing other programs' config: OK?
+  3. REND-20 (side diff panel) and REND-21 (PR badge, which needs a git-hosting lookup): schedule or drop?
+
 ## 2026-12-03 15:30
 
 **Asked:** "The /btw answer is not scrollable, what does claude code do in this case?"

@@ -20,7 +20,7 @@ import (
 
 func init() {
 	RegisterRoutes("turns", turnRoutes)
-	RegisterFeatures("turn_steer", "tool_output_stream", "artifacts_read", "turn_error_codes")
+	RegisterFeatures("turn_steer", "tool_output_stream", "artifacts_read", "edit_hunks", "usage_estimates", "provider_retry_events", "turn_error_codes")
 }
 
 // artifact.get limits.

@@ -136,3 +136,32 @@ func TestGoldenCopyPicker(t *testing.T) {
 		f.command("/copy")
 	})
 }
+
+// CMD-21: the picker's last entry, like CC's "always" option, copies the
+// full reply and saves copyFullResponse; with it set (or set in /config)
+// /copy no longer asks.
+func TestCopySkipPickerSetting(t *testing.T) {
+	got := fakeNativeCopy(t, term.ErrNoClipboardTool)
+	f := newTUI4Fixture(t, nil)
+	f.m.o.ConfigDir = t.TempDir()
+	text := "Here:\n\n```go\nfunc main() {}\n```\n"
+	reply(f, "a1", 1, text)
+	f.command("/copy")
+	f.mustContain("3. Always copy the full response")
+	f.key("3")
+	if len(*got) != 1 || (*got)[0] != strings.TrimRight(text, "\n") && (*got)[0] != text {
+		t.Fatalf("clipboard %q", *got)
+	}
+	if !f.m.loadSettings().Bool("copyFullResponse", false) {
+		t.Fatal("copyFullResponse not saved")
+	}
+	f.command("/copy")
+	if f.topID() == "copy" || len(*got) != 2 {
+		t.Fatalf("picker shown with copyFullResponse on (top %q, copies %d)", f.topID(), len(*got))
+	}
+	f.command("/config copyFullResponse=off")
+	f.command("/copy")
+	if f.topID() != "copy" {
+		t.Fatalf("picker not shown after copyFullResponse=off (top %q)", f.topID())
+	}
+}

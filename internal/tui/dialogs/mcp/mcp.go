@@ -75,6 +75,11 @@ type Server struct {
 	Resources     []Resource `json:"resources"`
 	Restarts      int        `json:"restarts"`
 	NextRetryAt   string     `json:"next_retry_at"`
+	// Auth is the OAuth state of a remote server (none, needs_auth,
+	// signing_in, authenticated); AuthURL the sign-in page.
+	Auth      string `json:"auth"`
+	AuthURL   string `json:"auth_url"`
+	AuthError string `json:"auth_error"`
 }
 
 // List is the mcp.list result.
@@ -101,6 +106,10 @@ type (
 	}
 	// Refresh asks the app to read mcp.list again.
 	Refresh struct{}
+	// Authenticate asks for mcp.authenticate (an OAuth sign-in).
+	Authenticate struct{ Name string }
+	// ClearAuth asks for mcp.clear_auth.
+	ClearAuth struct{ Name string }
 )
 
 // Gated reports whether the server waits behind a gate (no restart).
@@ -119,6 +128,8 @@ func (s Server) StatusWord() string {
 		return s.Status
 	case "pending_approval":
 		return "pending approval"
+	case "needs_auth":
+		return "needs authentication"
 	case "idle":
 		return "not started"
 	case "":
@@ -139,6 +150,8 @@ func Outcome(s Server) (string, bool) {
 			text += " · " + e
 		}
 		return text, false
+	case "needs_auth":
+		return text + " · /mcp auth " + kit.Clean(s.Name) + " to sign in", false
 	}
 	return text, true
 }
@@ -150,7 +163,7 @@ func glyph(env dialogs.Env, s Server) (string, theme.Token) {
 		return g.Check, theme.Success
 	case "failed":
 		return g.Cross, theme.Error
-	case "pending_approval":
+	case "pending_approval", "needs_auth":
 		return g.Warning, theme.Warning
 	case "denied":
 		return g.Cross, theme.Subtle
@@ -158,8 +171,25 @@ func glyph(env dialogs.Env, s Server) (string, theme.Token) {
 	return g.RadioOff, theme.Subtle
 }
 
+// authWord is the detail's Auth row.
+func authWord(a string) string {
+	switch a {
+	case "authenticated":
+		return "authenticated"
+	case "needs_auth":
+		return "needs authentication"
+	case "signing_in":
+		return "signing in…"
+	case "none":
+		return "not authenticated"
+	}
+	return ""
+}
+
 func scopeLabel(scope string) string {
 	switch scope {
+	case "local":
+		return "Local"
 	case "project":
 		return "Project"
 	case "user":
@@ -239,7 +269,7 @@ func (d *Dialog) rows(env dialogs.Env) []kit.Row {
 			out = append(out, kit.Row{Key: s.Name, Glyph: g, Tok: tok, Text: kit.Clean(s.Name), Detail: detail})
 		}
 	}
-	for _, scope := range []string{"project", "user", "plugin"} {
+	for _, scope := range []string{"local", "project", "user", "plugin"} {
 		for _, s := range d.list.Servers {
 			if s.Scope == scope {
 				group(s.Scope, s.Source)
@@ -255,7 +285,7 @@ func (d *Dialog) rows(env dialogs.Env) []kit.Row {
 func (d *Dialog) notes(env dialogs.Env, w int) []string {
 	empty := ""
 	if len(d.list.Servers) == 0 {
-		empty = "No MCP servers are configured. Add them to .mcp.json in the workspace or to mcp.servers in the sxh-daemon configuration."
+		empty = "No MCP servers are configured. Add them to .mcp.json in the workspace, to mcp-local.json in your sxh directory (private to this project) or to mcp.servers in the sxh-daemon configuration."
 	}
 	return kit.StateNotes(env, w, d.list.State, "project servers (.mcp.json)", empty)
 }
@@ -298,9 +328,20 @@ func (d *Dialog) detail(env dialogs.Env, w int, key string) (kit.Doc, bool) {
 		}
 		rows = append(rows, [2]string{"Retries", r})
 	}
+	if a := authWord(s.Auth); a != "" {
+		rows = append(rows, [2]string{"Auth", a})
+	}
 	head := kit.Columns(env, rows, w, 2)
-	if s.Error != "" {
+	if s.Error != "" && s.Status != "needs_auth" {
 		head = append(head, kit.Para(env, "Error: "+s.Error, w, 2, theme.Error)...)
+	}
+	if s.AuthError != "" {
+		head = append(head, kit.Para(env, "Sign-in failed: "+s.AuthError, w, 2, theme.Error)...)
+	}
+	if s.Auth == "signing_in" && s.AuthURL != "" {
+		head = append(head, kit.Para(env, "Waiting for the sign-in in your browser. If it did not open, open this URL:", w, 2, theme.Subtle)...)
+		head = append(head, kit.Para(env, s.AuthURL, w, 4, theme.Text)...)
+		head = append(head, kit.Para(env, "If the browser cannot reach this machine, run /mcp auth "+kit.Clean(s.Name)+" <the URL it was sent to>.", w, 2, theme.Subtle)...)
 	}
 
 	doc := kit.Doc{Title: s.Name, Head: head}
@@ -319,6 +360,17 @@ func (d *Dialog) detail(env dialogs.Env, w int, key string) (kit.Doc, bool) {
 			doc.Default = 2
 		}
 	default:
+		switch s.Auth {
+		case "needs_auth", "none":
+			if s.Auth == "needs_auth" || s.Status == "failed" {
+				doc.Actions = append(doc.Actions, dialogs.Option{Label: "Authenticate", Value: "authenticate"})
+			}
+		case "signing_in":
+			doc.Actions = append(doc.Actions, dialogs.Option{Label: "Start the sign-in again", Value: "authenticate"})
+		case "authenticated":
+			doc.Actions = append(doc.Actions, dialogs.Option{Label: "Re-authenticate", Value: "authenticate"},
+				dialogs.Option{Label: "Clear authentication", Value: "clear_auth"})
+		}
 		if !s.Gated() {
 			doc.Actions = append(doc.Actions, dialogs.Option{Label: "Restart (reconnect now)", Value: "restart"})
 		}
@@ -403,6 +455,10 @@ func (d *Dialog) choose(key string, o dialogs.Option) tea.Cmd {
 		msg = Approve{Name: key, Approved: true, All: true}
 	case "deny":
 		msg = Approve{Name: key}
+	case "authenticate":
+		msg = Authenticate{Name: key}
+	case "clear_auth":
+		msg = ClearAuth{Name: key}
 	default:
 		return nil
 	}

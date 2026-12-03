@@ -21,6 +21,17 @@ Methods, events, tools and capability strings of the extensions area
 | `mcp_resources` | `mcp.resources`, `mcp.read_resource` |
 | `plugins` | `plugin.list`, `plugin.enable`, `plugin.disable`, `plugin.validate` |
 | `extensions_reload` | `extensions.reload` |
+| `plugin_policy` | managed plugin allow-list: `plugin.list` `policy`, status `blocked`, error `plugin_blocked_by_policy` |
+| `hook_progress` | the ephemeral `hook.progress` event |
+| `skill_shell` | `commands.render {run_shell}` and shell expansions in the `skill` tool |
+| `skill_fork` | `context: fork` skills and `skills.run` |
+| `skill_paths` | skill frontmatter `paths` (`SkillInfo.active`) |
+| `skill_effort` | skill frontmatter `effort` |
+| `stop_hook_continue` | a blocking `Stop` hook continues the session; `hook.stop_overridden` |
+| `permission_request_hook` | `PermissionRequest` hooks answer permission prompts (`resolved_by` `hook:PermissionRequest`) |
+| `mcp_oauth` | `mcp.authenticate`, `mcp.complete_auth`, `mcp.clear_auth`; status `needs_auth`; `auth`, `auth_url`, `auth_error` in `MCPServerInfo` |
+| `mcp_sse` | MCP servers with `type: "sse"` (legacy HTTP+SSE transport) |
+| `mcp_local` | local-scope MCP servers (`mcp-local.json`, scope `local`) |
 
 `extensions.preview` is listed in `runtime.capabilities.methods`.
 
@@ -59,7 +70,7 @@ rescans now. Unreadable or shadowed files are reported in `problems`
 |---|---|---|---|
 | `commands.list`, `skills.list`, `hooks.list`, `mcp.list`, `mcp.resources`, `plugin.list` | observer | — (read) | `session_id` param |
 | `commands.render`, `extensions.reload`, `mcp.restart`, `mcp.read_resource` | observer | controller | `session_id` param |
-| `mcp.approve`, `mcp.set_enabled` | observer | approver | `session_id` param |
+| `mcp.approve`, `mcp.set_enabled`, `mcp.authenticate`, `mcp.complete_auth`, `mcp.clear_auth` | observer | approver | `session_id` param |
 | `extensions.preview` | controller | — | `session_id` or `workspace_path` |
 | `plugin.enable`, `plugin.disable`, `plugin.validate` | **admin** | — | optional `session_id` (project scope) |
 
@@ -82,7 +93,9 @@ Standard codes (see [protocol.md](../protocol.md#errors)), plus:
 | -32602 | `invalid params` | text | missing/invalid parameter |
 | -32001 | `not found` | text | unknown session, command, server, plugin, resource |
 | -32002 | `conflict` | text, or `{reason, digest}` | server gated (`pending_approval`, `denied`, `disabled`), server error, plugin changed since reviewed |
+| -32002 | `conflict` | text | a shell expansion of a command or skill was denied or failed (`commands.render {run_shell}`, `skills.run`) |
 | -32006 | `untrusted_workspace` | `{path}` | a project-scope operation on an untrusted workspace (approving a project server, project plugin enablement) |
+| -32030 | `plugin_blocked_by_policy` | `{plugin, policy, reason}` | `plugin.enable` of a plugin the managed plugin policy does not allow (`policy` is the policy file) |
 
 ## Commands and skills
 
@@ -117,14 +130,18 @@ Result: `{workspace, trusted, off, commands: [CommandInfo], problems}`.
   whose name is taken is not listed and is reported in `problems`.
 - MCP prompts appear only once their server is connected.
 
-### `commands.render {session_id, name, arguments}`
+### `commands.render {session_id, name, arguments, run_shell?}`
 
 Controller. `name` may carry a leading `/`. `arguments` is the raw text
-after the name. Result:
+after the name. The method runs concurrently with other requests of the
+connection (with `run_shell` it can wait for an approval that the same
+connection decides). Result:
 
 ```json
 {"name": "review", "kind": "command", "prompt": "Review PR 42 ...",
- "allowed_tools": ["read_file"], "model": "big-model", "shell_expansion": false}
+ "allowed_tools": ["read_file"], "model": "big-model", "effort": "high",
+ "shell_expansion": true, "shell_ran": [{"command": "git status --short", "is_error": false}],
+ "fork": false, "agent": ""}
 ```
 
 - `command`: the body with `$ARGUMENTS` (raw text) and `$1`…`$9`
@@ -136,8 +153,27 @@ after the name. Result:
   declared arguments in order (surplus words join the last one); a missing
   required argument is `invalid params`. Message texts are joined with blank
   lines (non-user roles prefixed `[role] `).
-- `` !`cmd` `` is **not executed**: it stays literal and
-  `shell_expansion: true` lets a client warn.
+- Shell expansions are `` !`cmd` `` (at the start of a line or after
+  whitespace, on one line) and fenced blocks opened by a line `` ```! ``.
+  `shell_expansion: true` says the template has some. They are found in the
+  template as written, before arguments are substituted: argument text never
+  adds an expansion (it is substituted into a command, and the approval
+  shows the exact command).
+  - Without `run_shell` they stay as written (a client can warn).
+  - With `run_shell: true` each one runs as an **`execute_shell` call of the
+    session**, requested by `skill:<name>` or `command:<name>`, in order:
+    the permission rules, mode, sandbox and audit events
+    (`tool.execution.started/completed/failed`, `permission.requested` with
+    an empty `turn_id`) are those of a call made by the model. A command
+    that needs an approval makes the request wait for the decision. The
+    command's output replaces the expansion and `shell_ran` lists what ran.
+    A denied or failing command fails the request with `conflict`; the
+    remaining commands do not run.
+- `effort` is the skill's `effort` when this daemon accepts the level; the
+  client submits the turn with it (`turn.submit {effort}`).
+- `fork: true` (only with `run_shell`): the skill has `context: fork`;
+  `prompt` is empty, nothing ran, and the client starts it with
+  `skills.run`. Without `run_shell` a fork skill renders like any skill.
 - Rendering does not submit anything: the client submits `prompt` with
   `turn.submit` (and may apply `model` / `allowed_tools`).
 
@@ -149,8 +185,36 @@ Result: `{workspace, trusted, off, skills: [SkillInfo], problems}`.
 {"name": "pdf-tools", "description": "Extract text from PDFs ...", "when_to_use": "",
  "argument_hint": "", "scope": "user", "source": "user", "plugin": "",
  "path": "/home/u/.config/sxh/skills/pdf/SKILL.md", "dir": "/home/u/.config/sxh/skills/pdf",
- "model_invocable": true, "user_invocable": true, "estimated_tokens": 312}
+ "model_invocable": true, "user_invocable": true, "estimated_tokens": 312,
+ "effort": "high", "context": "fork", "agent": "Explore", "paths": ["src/**/*.ts"], "active": false}
 ```
+
+Frontmatter beyond name and description:
+
+| Key | Field | Meaning |
+|---|---|---|
+| `effort` | `effort` | reasoning effort (`low`…`max`) for the model calls of the turn after the skill was loaded; for `/name` the turn is submitted with it. A level the daemon does not know is ignored. |
+| `context: fork` | `context` | the skill runs in a subagent; only its result returns. `agent` names the subagent type (default `general-purpose`; plugin agents are `<plugin>:<name>`). Another `context` value is a problem and the skill runs inline. |
+| `paths` | `paths` | glob list (`**`, `{a,b}`; a pattern without `/` matches a base name at any depth). The model is offered the skill (system prompt list, `skill` tool) only once `read_file`, `write_file` or `edit_file` touched a workspace file that matches; `active` reports it. Activation is per session, lasts for the daemon run and is not persisted. `/name` works at any time. |
+
+### `skills.run {session_id, name, arguments}`
+
+Controller; concurrent like `commands.render`. Runs a `context: fork`
+skill the user invoked: its shell expansions run as for
+`commands.render {run_shell}`, then a **background subagent** of the
+session starts with the rendered skill as its prompt (the limits of the
+`task` tool apply). Result:
+
+```json
+{"name": "research", "agent": "Explore", "child_session_id": "ses_…", "child_turn_id": "trn_…",
+ "shell_ran": []}
+```
+
+`subagent.started` / `subagent.completed` and `skill.loaded {context:
+"fork", child_session_id}` are emitted on the session; the result reaches
+the conversation as the subagent's `<task_notification>` turn. A skill
+without `context: fork` is `invalid params`; refused subagents (depth or
+parallel limit) and failed shell expansions are `conflict`.
 
 `estimated_tokens` is the body size / 4 (the cost of loading it); the
 always-on cost is only the name and description in the system prompt.
@@ -185,7 +249,8 @@ servers once approved).
 
 ## Skill tool
 
-Registered per session when the session has at least one skill.
+Registered per session when the session has at least one skill or one
+command of an enabled plugin.
 
 | | |
 |---|---|
@@ -198,11 +263,31 @@ Registered per session when the session has at least one skill.
 `tools.list` (the daemon-wide catalogue) lists `skill`; MCP tools depend on
 the workspace and only appear in the tools a session offers the model.
 
-An unknown skill (or one with `disable-model-invocation`) returns an error
-result listing the available names. A successful load emits durable
-`skill.loaded`. A ContextBuilder adds a `# Skills` section (name and
-description of every model-invocable skill, bounded to 16 KiB) to the
-system prompt of every model call.
+An unknown skill (or one with `disable-model-invocation`, or with `paths`
+that no file of the session matched yet) returns an error result listing
+the available names. A successful load emits durable `skill.loaded`. A
+ContextBuilder adds a `# Skills` section (name and description of every
+skill the model may load now, bounded to 16 KiB; what does not fit is
+counted in a last line) to the system prompt of every model call, so a
+skill activated by a file appears from the next model call.
+
+- **Shell expansions** of the skill run as `execute_shell` calls of the
+  turn (call ids `<skill call id>/sh<n>`, requested by `skill:<name>`),
+  through the permission gate. When one is denied or fails the tool
+  returns the error `skill <name> was not loaded: …` and no instructions.
+- **`context: fork`**: the tool starts a foreground subagent (as the `task`
+  tool does) with the rendered skill as prompt and returns the subagent's
+  result; result data adds `context: "fork"` and the task data
+  (`child_session_id`, …).
+- **`effort`**: applies to the following model calls of the turn.
+- **Plugin commands run through the skill path**: the commands of enabled
+  plugins are in the `# Skills` list and loadable by name
+  (`<plugin>:<command>`); the output is the rendered template. A command
+  with `disable-model-invocation: true` is left out (the user can still
+  run it).
+- Skills are read from `.sxh/skills/` and `.claude/skills/` of a trusted
+  workspace (`.sxh` wins on equal names), the user directory and enabled
+  plugins.
 
 ## Hooks
 
@@ -217,8 +302,11 @@ Result: `{workspace, trusted, off, hooks: [HookInfo], events, problems}`.
 
 `scope`: `user` (daemon config), `project` (`.sxh/settings.json`),
 `plugin`. `events` lists every supported event: `PreToolUse`,
-`PostToolUse`, `UserPromptSubmit`, `Stop`, `SessionStart`, `Notification`,
-`PreCompact`. The list is read-only: hooks are edited in their file.
+`PostToolUse`, `UserPromptSubmit`, `Stop`, `SubagentStart`, `SubagentStop`,
+`SessionStart`, `SessionEnd`, `Notification`, `PreCompact`, `PostCompact`,
+`InstructionsLoaded`, `ConfigChange`, `PermissionRequest`. The list is read-only: hooks are
+edited in their file. A hook may set `statusMessage` (≤ 200 bytes), shown
+while it runs (default `running <Event> hooks`).
 
 ### Where hooks run
 
@@ -227,10 +315,21 @@ Result: `{workspace, trusted, off, hooks: [HookInfo], events, problems}`.
 | `PreToolUse` | agent-loop `BeforeToolCall`, before the permission check | the call is denied: the tool does not run, the model gets the reason as an error tool result (`data.blocked_by = "hook"`), and `hook.executed {blocked: true, tool, call_id}` records it durably |
 | `PostToolUse` | `AfterToolCall` | the reason and any additional context are appended to the result the model sees (`[hook] …`) |
 | `UserPromptSubmit` | turn-start hook, user turns only | the turn ends `CANCELLED` with error `blocked: <reason>`; nothing reaches the model |
-| `Stop` | `OnTurnEnd` | none (recorded) |
+| `Stop` | `OnTurnEnd` of a session that is not a subagent; `stop_hook_active` is true when the ending turn was started by a blocking `Stop` hook | when the turn completed, the session continues: `Stop hook feedback:\n[<command>]: <message>` is queued as its next input (source `system`, turn metadata `stop_hook_blocks` = blocks in a row). After `CLAUDE_CODE_STOP_HOOK_BLOCK_CAP` (default 8; `SXH_STOP_HOOK_BLOCK_CAP` wins; ≤ 0 = no cap) blocks in a row the block is overridden and the durable `hook.stop_overridden {turn_id, blocks, message}` carries Claude Code's warning. A cancelled or failed turn is never continued |
+| `SubagentStart` | turn-start hook of the first turn of a subagent session; matcher subject and `agent_type` are the agent type, `agent_id` the child session, `session_id` the parent. No `SessionStart` runs for a subagent | none; stdout / additional context joins the subagent's first turn |
+| `SubagentStop` | `OnTurnEnd` of a subagent session (instead of `Stop`); `agent_id`, `agent_type`, `agent_transcript_path`, `last_assistant_message` | none (recorded) |
 | `SessionStart` | turn-start hook of the first turn of the session in this daemon run (`source`, also the matcher subject: `startup`, or `resume` when the session already has turns, i.e. after a daemon restart) | none; additional context joins the turn |
+| `PermissionRequest` | listener on `permission.requested`, before `Notification`; matcher subject and `tool_name` are the tool, `tool_input` its input | exit 2 or `decision.behavior: "deny"` denies the request (note: the hook message); `hookSpecificOutput.decision.behavior: "allow"` approves it. Either decision is made by `hook:PermissionRequest` (`resolved_by`), and no `Notification` hook runs. Otherwise the prompt waits for a client |
 | `Notification` | listener on `permission.requested` (`notification_type` `permission_prompt`) | none |
-| `PreCompact` | exported `RunPreCompact(ctx, session, trigger)` for the compaction area | none |
+| `SessionEnd` | listener on `session.archived`; `reason` (also the matcher subject) is always `other` | none |
+| `PreCompact` | compaction, before the summary is requested; matcher subject and `trigger` are `manual` or `auto`, `custom_instructions` is the `/compact` text or `null` | the compaction fails with `compaction blocked: <reason>` and the history is unchanged |
+| `PostCompact` | compaction, after the summary was committed; `trigger`, `compact_summary` | none |
+| `InstructionsLoaded` | listener on `instructions.loaded`, once per file and session (again after a compaction); `file_path`, `memory_type`, `load_reason` (`session_start`, `nested_traversal`, `path_glob_match`, `compact`; also the matcher subject), `globs`, `trigger_file_path`, `parent_file_path`; in a subagent `agent_id` and `agent_type` | none |
+| `ConfigChange` | settings changed for the session (file edit or `settings.update`); `source` (also the matcher subject) is `user_settings`, `project_settings`, `local_settings` or `policy_settings`, `file_path` the file; `skills` when a `SKILL.md` was added, edited or removed (seen when the workspace's extensions are reloaded), with the skill file. One run per changed file; a trust change does not run it | none: the change is already applied (Claude Code can veto it; sxh cannot) |
+
+A blocking hook's reason reads `<Event>:<subject> hook error:
+[<command>]: <message>` (Claude Code's wording). While hooks of an event
+run, the ephemeral `hook.progress` event carries the status line.
 
 Additional context from `UserPromptSubmit` and `SessionStart` is stored as
 a `context` item of the turn.
@@ -265,16 +364,29 @@ Result: `{workspace, trusted, off, servers: [MCPServerInfo], problems}`.
   "tools": [{"name": "echo", "tool_name": "mcp__test__echo", "title": "", "description": "Echo text", "read_only_hint": false}],
   "prompts": [{"name": "greet", "command": "mcp__test__greet", "description": "...", "arguments": [{"name": "who", "required": true}]}],
   "resources": [{"server": "test", "uri": "test://hello", "name": "hello", "mime_type": "text/plain", "mention": "@test:test://hello"}],
-  "restarts": 0, "next_retry_at": ""
+  "restarts": 0, "next_retry_at": "",
+  "auth": "", "auth_url": "", "auth_error": ""
 }
 ```
 
+- `scope`: `local` (the user's own servers for this project:
+  `mcp-local.json` in the user extension directory, shape
+  `{"projects": {"<abs workspace>": {"mcpServers": {…}}}}` like Claude
+  Code's `~/.claude.json`; no approval; they shadow servers of the same
+  name), `project` (`.mcp.json`), `user` (daemon config), `plugin`.
+- `transport`: `stdio`, `http` (streamable HTTP) or `sse` (legacy HTTP+SSE:
+  the endpoint the server names must be on the stream's origin).
 - `status`: `idle` (known, not started: servers start lazily on the first
   turn that needs them), `connecting`, `connected`, `failed` (with `error`;
   retried with exponential backoff 1 s → 60 s, five automatic attempts,
-  `next_retry_at`), or a gate: `pending_approval`, `denied`, `disabled`.
+  `next_retry_at`), `needs_auth` (a remote server answered HTTP 401: not
+  retried until a sign-in), or a gate: `pending_approval`, `denied`,
+  `disabled`.
+- `auth` (remote servers only): `none` (no grant stored), `needs_auth`,
+  `signing_in` (`auth_url` is the page to open) or `authenticated`;
+  `auth_error` is the last failed sign-in.
 - `approval`: `approved`, `pending`, `denied` (project servers) or
-  `not_required` (user and plugin servers).
+  `not_required` (user, local and plugin servers).
 - `enabled`: false when switched off with `mcp.set_enabled` or `disabled:
   true` in the definition.
 
@@ -284,6 +396,38 @@ Controller. Drops the connection (and the child process) and reconnects
 now, ignoring backoff. Result: the server's `MCPServerInfo`; a failed
 reconnect is reported in it (`status: failed`, `error`), not as an RPC
 error. A gated server is `conflict`.
+
+### `mcp.authenticate {session_id, name}`
+
+Approver. Starts an OAuth 2.1 sign-in for a remote server (MCP
+authorization spec): protected resource metadata (RFC 9728, from the 401's
+`resource_metadata` or the well-known URL), authorization server metadata
+(RFC 8414, then OpenID discovery, then the 2025-03-26 default endpoints),
+dynamic client registration (RFC 7591; or the definition's
+`oauth.clientId`), PKCE S256, the `resource` indicator (RFC 8707). The
+daemon listens on `http://localhost:<port>/callback` (`oauth.callbackPort`,
+or any free port) for the browser's redirect. Result: `{server,
+authorize_url, redirect_uri, state: MCPServerInfo}` at once; the client
+opens `authorize_url`. When the redirect arrives the daemon exchanges the
+code, stores the grant in `<data_dir>/mcp-oauth.json` (0600, keyed by
+server name and URL), reconnects the server and emits
+`mcp.status_changed`; a refusal is kept in `auth_error`. Access tokens
+are refreshed with the refresh token when they expire or are refused. A
+new call replaces a sign-in in progress; a sign-in waits at most 10
+minutes. A stdio server is `invalid params`; a gated server `conflict`.
+
+### `mcp.complete_auth {session_id, name, callback_url}`
+
+Approver. Finishes the sign-in in progress with the URL the browser was
+redirected to (for a browser that cannot reach the daemon's loopback
+address). Waits for the grant and the reconnection; result:
+`MCPServerInfo`. No sign-in in progress, or a refused one: `conflict`;
+a URL whose `state` does not match: `invalid params`.
+
+### `mcp.clear_auth {session_id, name}`
+
+Approver. Forgets the stored grant and disconnects the server. Result:
+`MCPServerInfo`.
 
 ### `mcp.approve {session_id, name, approved, all?}`
 
@@ -341,17 +485,50 @@ trusted workspace.
   "executables": ["file bin/deploy", "hook PreToolUse: /home/u/.config/sxh/plugins/toolkit/check.sh", "mcp server plugin_toolkit_db: ./db-mcp"],
   "hosts": [{"host": "api.example.com", "declared": true, "where": ["commands/deploy.md"]}],
   "undeclared_hosts": [],
-  "problems": []
+  "problems": [],
+  "policy": "", "policy_reason": ""
 }
 ```
+
+**Managed plugin policy.** An administrator can restrict plugins with the
+file `managed-plugins.json` next to the managed settings file (for example
+`/etc/sxh/managed-plugins.json`):
+
+```json
+{"strictKnownPlugins": ["toolkit", "linter@3f9a…"], "blockedPlugins": ["evil"]}
+```
+
+`strictKnownPlugins` is an allow-list of `name` or `name@digest` entries
+(absent: no restriction; `[]`: no plugin may be enabled); `blockedPlugins`
+always wins. A file that cannot be read or parsed blocks every plugin. A
+plugin the policy refuses has `status: "blocked"`, `policy: "blocked"` (an allowed one `policy: "allowed"`; no policy: `""`) and
+a `policy_reason`; it is not loaded even when it was enabled before, and
+`plugin.enable` fails with `plugin_blocked_by_policy`. `plugin.list` also
+returns `policy: {source, allow_list, allowed, blocked, error}` when a
+policy file exists.
 
 `components` lists **every** component of every kind; `counts` has every
 kind, zero included. `digest` is 32 hex characters (SHA-256 over every
 file's path, executable bits and content). `executables` lists what would
 run with the user's rights: `hook <Event>: <command>`, `mcp server <name>:
-<command line>`, `file <relative path>` (files with an executable bit). `status`: `enabled`, `disabled`, or `changed` (enabled
+<command line>`, `file <relative path>` (files with an executable bit). `status`: `enabled`, `disabled`, `changed` (enabled
 for a digest that no longer matches the files: not loaded until enabled
-again).
+again), or `blocked` (managed policy).
+
+What an enabled plugin's components do:
+
+| Kind | Effect |
+|---|---|
+| `command` | `/plugin:name` for the user, and loadable by the model through the `skill` tool (the skill path) |
+| `skill` | as any skill, named `<plugin>:<name>` |
+| `agent` | an agent definition `<plugin>:<name>` (source `plugin`) for the `task` tool, `@agent` mentions and `agent.definitions.list`; its `permissionMode` is ignored (plugins never widen permissions) |
+| `hook`, `mcp_server` | run as the plugin's hooks and servers (`plugin_<plugin>_<server>`) |
+| `output_style` | selectable as `<plugin>:<name>` ([workspace.md](workspace.md)) |
+| `theme` | listed only: the terminal client does not load plugin themes |
+
+LSP servers and monitors in a manifest are not supported (the daemon has no
+LSP client; monitors are started by the model, not declared); `plugin.validate`
+warns about the keys.
 
 ### `plugin.enable {name, scope, session_id?, digest?}`
 
@@ -386,8 +563,10 @@ guide.
 
 | Event | Durability | Payload |
 |---|---|---|
-| `hook.executed` | durable | `{event, matcher, command, scope, source, exit_code, blocked, timed_out, duration_ms, message?, turn_id?, tool?, call_id?}` — one per hook run. `exit_code` is -1 when the command could not run or timed out. `blocked` is true only when the action really was blocked (`PreToolUse`, `PostToolUse`, `UserPromptSubmit`). `message` is the reason / stderr (≤ 8 KiB). `command` is clipped to 512 bytes. |
-| `skill.loaded` | durable | `{name, path, turn_id, call_id}` |
+| `hook.stop_overridden` | durable | `{turn_id, blocks, message}` — `Stop` hooks blocked the end of a turn more times in a row than `CLAUDE_CODE_STOP_HOOK_BLOCK_CAP` allows; the block was overridden. `message` is Claude Code's warning. |
+| `hook.executed` | durable | `{event, matcher, command, scope, source, exit_code, blocked, timed_out, duration_ms, message?, turn_id?, tool?, call_id?}` — one per hook run. `exit_code` is -1 when the command could not run or timed out. `blocked` is true only when the action really was blocked (`PreToolUse`, `PostToolUse`, `UserPromptSubmit`, `PreCompact`, `Stop`, `PermissionRequest`). `message` is the reason / stderr (≤ 8 KiB). `command` is clipped to 512 bytes. |
+| `skill.loaded` | durable | `{name, path, turn_id?, call_id?, context?, child_session_id?}` (`context: "fork"` with the subagent's session for a forked skill) |
+| `hook.progress` | ephemeral | `{event, state, index, total, status, turn_id?, tool?}`; `state` is `running` before hook `index` of `total` starts and `done` after the last one; `status` is the hook's `statusMessage` or `running <Event> hooks` |
 | `mcp.server_approval_required` | durable | `{server, workspace, transport, summary, source, fingerprint}` — once per session, server definition and daemon run while the server is pending |
 | `mcp.server_approval_decided` | durable | `{server, workspace, approved, all, fingerprint, by}` |
 | `mcp.server_state_changed` | durable | `{server, workspace, enabled, by}` |
@@ -420,20 +599,35 @@ The module is the application module `"extensions"`
 (`internal/extensions/module`). Peers look it up lazily with
 `Services.Module("extensions")` and a small interface:
 
-- `RunPreCompact(ctx context.Context, sessionID, trigger string)` runs
-  `PreCompact` hooks (`trigger` `manual` or `auto`); the compaction area
-  should call it before compacting.
+- `application.CompactionHooks` (`Services.CompactionHooks()`):
+  `RunPreCompact(ctx, sessionID, turnID, trigger, instructions) (blocked,
+  reason)` and `RunPostCompact(ctx, sessionID, turnID, trigger, summary)`;
+  compaction calls both.
+- `Services.RunSessionTool` runs one tool call of a session through the
+  permission gate outside the agent loop (shell expansions);
+  `Services.RunSubagent` runs a subagent for a tool call (fork skills);
+  `Services.RegisterAgentProvider` / `RegisterOutputStyleProvider` add the
+  plugin agents and output styles.
 - Trust: the module calls `Trusted(ctx, path) (bool, error)` on the
   application module named `"trust"`.
 
 ## Known gaps
 
-- `` !`cmd` `` expansion in command templates is not performed (needs an
-  approval flow).
-- MCP: no OAuth, no legacy SSE transport, no elicitation, sampling or roots.
+- Shell expansions do not get extra permissions from a skill's
+  `allowed-tools` (Claude Code pre-approves the listed commands): every
+  command goes through the session's own rules.
+- `SubagentStop` hooks cannot make the subagent continue (a subagent's
+  result is returned when its turn ends), and `ConfigChange` cannot veto a
+  change (it is applied before the hook runs); `SessionEnd` always reports
+  reason `other` (`session.archive` carries no reason).
+- Skill activation by `paths` is not persisted across a daemon restart.
+- MCP: no elicitation, sampling or roots; no confidential OAuth clients
+  (a pre-registered client secret); no WebSocket transport.
 - No plugin installation from the network / marketplace (supply-chain risk;
   needs a trust design: signing, pinning, update review).
-- Plugin agents, output styles and themes are discovered, validated and
-  listed, but the daemon does not act on them.
+- Plugin LSP servers and monitors are not supported. (Plugin themes are
+  loaded by the TUI: `/theme` reads the `theme` components' `path` from
+  `plugin.list`, same format as a custom theme file, and saves the
+  namespaced name `<plugin>:<theme>` to tui.json.)
 - Skill usage counts are not tracked (`skill.loaded` events are the raw
   record).

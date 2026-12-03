@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"maps"
 	"time"
 
 	"github.com/sxh-io/sxh/internal/observability"
@@ -134,6 +135,17 @@ func (e *Executor) ExecuteCall(ctx context.Context, c Call) (Result, error) {
 		}
 	}
 
+	// A Previewer's value reaches clients before the permission prompt
+	// (tool.preview) and stays with a denied call's result.
+	var preview map[string]any
+	if p, ok := tool.(Previewer); ok {
+		if preview = p.Preview(ctx, c.Input); preview != nil && e.Emit != nil && c.SessionID != "" {
+			e.Emit(c.SessionID, PreviewEvent, map[string]any{
+				"turn_id": c.TurnID, "call_id": c.CallID, "tool": name, "preview": preview,
+			})
+		}
+	}
+
 	if e.gate != nil {
 		approved, reason, err := e.gate.Check(ctx, CheckRequest{
 			SessionID: c.SessionID, TurnID: c.TurnID, Tool: name,
@@ -146,7 +158,7 @@ func (e *Executor) ExecuteCall(ctx context.Context, c Call) (Result, error) {
 		}
 		if !approved {
 			audit("tool.execution.failed", map[string]any{"reason": "denied: " + reason, "is_error": true})
-			return Result{Output: "denied by permission policy: " + reason, IsError: true}, nil
+			return Result{Output: "denied by permission policy: " + reason, IsError: true, Data: maps.Clone(preview)}, nil
 		}
 	}
 
