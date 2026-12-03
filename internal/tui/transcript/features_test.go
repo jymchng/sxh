@@ -199,7 +199,7 @@ func TestPromptJumpsAndStickyHeader(t *testing.T) {
 	raw := m.View(f.s, w, h, o)
 	bg := o.Theme.Spec(theme.UserMessageBg).BG
 	on, _, _ := strings.Cut(theme.Spec{BG: bg}.Style().Styled("x"), "x")
-	params := strings.TrimSuffix(strings.TrimPrefix(on, "\x1b["), "m") // e.g. 48;5;236
+	params := strings.TrimSuffix(strings.TrimPrefix(on, "\x1b["), "m") // e.g. 48;5;235
 	if bg == nil || params == "" || !strings.Contains(raw[0], params+"m") {
 		t.Fatalf("sticky header without the user band: %q", raw[0])
 	}
