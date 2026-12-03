@@ -198,6 +198,9 @@ func (m *Model) themeName() string {
 // terminal's background is not probed). The theme is always usable; the
 // error is a diagnostic of a custom theme file.
 func (m *Model) resolveTheme(name string) (*theme.Theme, error) {
+	if p, ok := m.findPluginTheme(name); ok {
+		return m.loadPluginTheme(p) // EXT-13 (plugin_themes.go)
+	}
 	if strings.EqualFold(strings.TrimSpace(name), "auto") && m.o.Term.Profile == colorprofile.ANSI {
 		name = "ansi16"
 	}
@@ -236,7 +239,7 @@ func (m *Model) settingRows() []cfgdlg.Setting {
 		verbs = "plain"
 	}
 	return []cfgdlg.Setting{
-		{Key: "theme", Label: "Theme", Kind: cfgdlg.Enum, Values: themeValues(m.customThemes()), Value: m.themeName(),
+		{Key: "theme", Label: "Theme", Kind: cfgdlg.Enum, Values: themeValues(m.themeChoices()), Value: m.themeName(),
 			Help: "/theme shows a preview"},
 		{Key: "motion", Label: "Motion", Kind: cfgdlg.Enum, Values: []string{"full", "reduced", "off"}, Value: m.o.Motion.String(),
 			Help: "spinner and shimmer animation"},
@@ -306,7 +309,7 @@ func (m *Model) applySetting(key, value string) (note string, err error) {
 	}
 	switch key {
 	case "theme":
-		if err := enum(themeValues(m.customThemes())...); err != nil {
+		if err := enum(themeValues(m.themeChoices())...); err != nil {
 			return "", err
 		}
 		t, terr := m.resolveTheme(value)

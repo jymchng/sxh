@@ -1018,10 +1018,10 @@
     "tests": "TestGoldenOutputStylePicker, TestGoldenOutputStyleMissing, TestOutputStylePickerSelects, TestOutputStyleMissingCurrentIsReported, TestDaemonOutputStyle | internal/outputstyles: TestBuiltins, TestCustomStyles, TestKey; internal/server: TestOutputStyleListConfigureAndPromptInjection"
   },
   "EXT-13": {
-    "impl": "internal/plugins; internal/extensions/module/module.go",
-    "notes": "Plugin dirs with plugin.json; commands, skills, hooks and MCP servers are used; agents, output styles and themes are discovered, validated and listed but not acted on; LSP servers and monitors are not supported. Enable/disable per scope (user, project). Plugin commands use the command path, not the skill path.",
+    "impl": "internal/plugins; internal/extensions/module/module.go; internal/tui (PART-R): app/plugin_themes.go: /theme lists the theme files of enabled plugins (plugin.list components of kind theme) as `<theme> (<plugin> plugin)` after the custom themes, previews and saves them as `<plugin>:<theme>`; a saved plugin theme is applied once plugin.list arrives at attach (theme.Resolve draws the default meanwhile without a missing-file error), re-read on focus and on extensions.reloaded; one no longer offered is reported",
+    "notes": "Plugin dirs with plugin.json; commands, skills, hooks and MCP servers are used; agents, output styles and themes are discovered, validated and listed but not acted on; LSP servers and monitors are not supported. Enable/disable per scope (user, project). Plugin commands use the command path, not the skill path. Plugin themes are used by the TUI (EXT-13 theme part done); agents and output styles still are not.",
     "status": "partial",
-    "tests": "internal/extensions/module/TestPlugins, TestProjectPlugin; internal/plugins tests"
+    "tests": "internal/extensions/module/TestPlugins, TestProjectPlugin; internal/plugins tests, internal/tui/app: TestThemePickerListsPluginThemes, TestSavedPluginThemeAppliedAtAttach, TestResolvePluginThemeName"
   },
   "EXT-14": {
     "impl": "internal/plugins/validate.go; internal/extensions/module/ops.go | internal/tui (TUI-4): dialogs/plugins trust prompt",

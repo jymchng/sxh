@@ -127,6 +127,9 @@ func handleTerminalMsg(m *Model, msg tea.Msg) tea.Cmd {
 // command, never in Update or View.
 func (m *Model) reloadTheme() tea.Cmd {
 	load := m.o.ReloadTheme
+	if p, ok := m.findPluginTheme(m.themeName()); ok {
+		load = func() (*theme.Theme, error) { return m.loadPluginTheme(p) } // EXT-13
+	}
 	if load == nil {
 		return nil
 	}

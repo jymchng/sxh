@@ -434,6 +434,9 @@ The module is the application module `"extensions"`
 - No plugin installation from the network / marketplace (supply-chain risk;
   needs a trust design: signing, pinning, update review).
 - Plugin agents, output styles and themes are discovered, validated and
-  listed, but the daemon does not act on them.
+  listed, but the daemon does not act on them. The TUI offers the themes
+  of enabled plugins in `/theme`: it reads the `theme` components'
+  `path` from `plugin.list` (same format as a custom theme file) and saves
+  the namespaced name (`<plugin>:<theme>`) to tui.json.
 - Skill usage counts are not tracked (`skill.loaded` events are the raw
   record).

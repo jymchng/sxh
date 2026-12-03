@@ -32,9 +32,13 @@ func init() {
 				return nil
 			}
 			if name := strings.TrimSpace(args); name != "" {
+				if theme.IsPluginName(name) {
+					return m.fetchPluginThemes(func(m *Model) tea.Cmd { return m.chooseTheme(name) })
+				}
 				return m.chooseTheme(name)
 			}
-			return m.openThemePicker()
+			// Plugin themes come from plugin.list (EXT-13).
+			return m.fetchPluginThemes((*Model).openThemePicker)
 		},
 	})
 	RegisterMsgHandler(func(msg tea.Msg) MsgHandler {
@@ -59,6 +63,14 @@ func (m *Model) openThemePicker() tea.Cmd {
 		e := themepick.Entry{Name: name, Label: name + " (custom)", Theme: t, Custom: true}
 		if err != nil {
 			e.Problem = strings.TrimPrefix(m.themeProblem(err), "theme "+name+".json: ")
+		}
+		entries = append(entries, e)
+	}
+	for _, pt := range pluginThemes(m).list {
+		t, err := m.loadPluginTheme(pt)
+		e := themepick.Entry{Name: pt.Name, Label: pt.Label, Theme: t}
+		if err != nil {
+			e.Problem = strings.TrimPrefix(err.Error(), "plugin theme "+pt.Name+": ")
 		}
 		entries = append(entries, e)
 	}
