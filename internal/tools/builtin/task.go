@@ -19,6 +19,9 @@ type TaskRequest struct {
 	SubagentType string
 	Model        string
 	Background   bool
+	// Effort is the child's effort level ("" = the agent definition's,
+	// else agents.subagent_effort, else the parent's; AGENT-19).
+	Effort string
 }
 
 // TaskRunner runs a task call for the calling session (the session, turn
@@ -48,6 +51,7 @@ func (t *taskTool) Definition() tools.Definition {
 			"prompt":{"type":"string","description":"the complete task; the subagent does not see this conversation"},
 			"subagent_type":{"type":"string","description":"agent type to use (default general-purpose)"},
 			"model":{"type":"string","description":"optional model override for the subagent"},
+			"effort":{"type":["string","integer"],"description":"optional effort level for the subagent: a named level (low, medium, high, xhigh, max) or an integer"},
 			"run_in_background":{"type":"boolean","description":"return at once with the child session id; you are notified when it finishes"}
 		},"required":["description","prompt"]`),
 		Effects:     []tools.Effect{tools.EffectAgent},
@@ -77,11 +81,12 @@ func (t *taskTool) Summary(input json.RawMessage) string {
 
 func (t *taskTool) Execute(ctx context.Context, input json.RawMessage) (tools.Result, error) {
 	var in struct {
-		Description     string `json:"description"`
-		Prompt          string `json:"prompt"`
-		SubagentType    string `json:"subagent_type"`
-		Model           string `json:"model"`
-		RunInBackground bool   `json:"run_in_background"`
+		Description     string          `json:"description"`
+		Prompt          string          `json:"prompt"`
+		SubagentType    string          `json:"subagent_type"`
+		Model           string          `json:"model"`
+		RunInBackground bool            `json:"run_in_background"`
+		Effort          json.RawMessage `json:"effort"`
 	}
 	if err := arg(input, &in); err != nil {
 		return tools.Result{Output: "invalid input: " + err.Error(), IsError: true}, nil
@@ -102,6 +107,19 @@ func (t *taskTool) Execute(ctx context.Context, input json.RawMessage) (tools.Re
 	return t.run(ctx, TaskRequest{
 		Description: in.Description, Prompt: in.Prompt,
 		SubagentType: strings.TrimSpace(in.SubagentType), Model: strings.TrimSpace(in.Model),
-		Background: in.RunInBackground,
+		Background: in.RunInBackground, Effort: effortArg(in.Effort),
 	})
+}
+
+// effortArg reads the effort parameter: a named level or an integer.
+func effortArg(raw json.RawMessage) string {
+	var s string
+	if json.Unmarshal(raw, &s) == nil {
+		return strings.ToLower(strings.TrimSpace(s))
+	}
+	var n json.Number
+	if json.Unmarshal(raw, &n) == nil {
+		return n.String()
+	}
+	return ""
 }

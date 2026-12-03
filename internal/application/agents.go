@@ -576,6 +576,26 @@ func (m *AgentsModule) runTask(ctx context.Context, req builtin.TaskRequest) (to
 	if def.Model != "" {
 		cfg[ConfigModel] = def.Model
 	}
+	// Effort (AGENT-19): the task call's, else the definition's, else
+	// agents.subagent_effort, else the parent's (inherited above).
+	effort, effortFrom := req.Effort, "task"
+	if effort == "" {
+		effort, effortFrom = def.Effort, "definition"
+	}
+	if effort == "" {
+		effort, effortFrom = strings.ToLower(strings.TrimSpace(m.s.cfg.Agents.SubagentEffort)), "config"
+	}
+	if effort != "" {
+		if !m.s.knownEffort(effort) {
+			if effortFrom == "task" {
+				m.spawnMu.Unlock()
+				return taskError("unknown effort %q; accepted levels: %s", effort, strings.Join(m.s.EffortLevels(), ", "))
+			}
+			m.s.log.Warn("agents: unknown subagent effort ignored", "effort", effort, "from", effortFrom, "type", def.Name)
+		} else {
+			cfg[ConfigEffort] = effort
+		}
+	}
 	if req.Model != "" {
 		cfg[ConfigModel] = req.Model
 	}
@@ -627,7 +647,7 @@ func (m *AgentsModule) runTask(ctx context.Context, req builtin.TaskRequest) (to
 		return m.runs.InsertRunTx(ctx, tx, run)
 	}, NewEvent(event.SubagentStarted, map[string]any{
 		"child_session_id": child.ID, "call_id": cc.CallID, "turn_id": cc.TurnID,
-		"description": req.Description, "subagent_type": def.Name, "background": req.Background,
+		"description": req.Description, "subagent_type": def.Name, "background": req.Background, "effort": cfg[ConfigEffort],
 		"model": model, "depth": depth + 1, "run": 1, "source": SourceSubagent,
 	}))
 	m.spawnMu.Unlock()

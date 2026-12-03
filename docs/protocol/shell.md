@@ -130,7 +130,9 @@ A command's environment is built from these layers. A later layer wins:
 1. the daemon's environment;
 2. what the shell snapshot exports;
 3. the session's **launch environment** (below);
-4. entries from registered providers (`Services.RegisterShellEnvProvider`);
+4. entries from registered providers (`Services.RegisterShellEnvProvider`),
+   among them `SXH_EFFORT`, the session's effective effort level when one
+   applies (Claude Code's `CLAUDE_EFFORT`; AGENT-19);
 5. the settings `env` map (`ShellConfig.ExtraEnv`), for `execute_shell`.
 
 Layers 3 to 5 are exported again after the snapshot is sourced, so the rc

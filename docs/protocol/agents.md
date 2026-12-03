@@ -10,7 +10,7 @@ changes is updated here in the same commit.
 Capability strings (`runtime.capabilities.features`): `subagents`,
 `background_agents`, `agent_definitions`, `session_tree`, `session_overview`,
 `global_events`, `hub_child_decisions` (§3.3), `agent_mentions` (§5.1),
-`subagent_waiting` (§2.4, `subagent.waiting`, `session.tree` `waiting`,
+`subagent_effort`, `subagent_waiting` (§2.4, `subagent.waiting`, `session.tree` `waiting`,
 `approval_tool`, `approval_since`, `ended_at`), `agent_tool_counts`
 (`usage.tool_calls`, §3.1), `agent_background` and `agent_foreground`
 (§3.2a).
@@ -52,6 +52,7 @@ call lasts as long as the child turn, which may itself wait for humans).
   "prompt": "the complete task; the child does not see the parent conversation",
   "subagent_type": "general-purpose",
   "model": "optional model override",
+  "effort": "optional effort: a named level (low … max) or an integer",
   "run_in_background": false
 }
 ```
@@ -69,7 +70,14 @@ What happens:
 3. A child session (`kind = "subagent"`, named after `description`) is created
    on the parent's workspace. It inherits the parent's `permission_mode`,
    `provider`, `model` and `effort`. The definition's `model` and then the
-   call's `model` override the model. The definition's `permissionMode` may
+   call's `model` override the model. The **effort** (AGENT-19, feature
+   `subagent_effort`) is the call's `effort`, else the definition's `effort`,
+   else `agents.subagent_effort` (env `SXH_SUBAGENT_EFFORT`; Claude Code's
+   `CLAUDE_CODE_SUBAGENT_EFFORT`), else the parent's. A level that is not an
+   accepted effort (`session.configure` rules) is a tool error when it comes
+   from the call, and is ignored (logged) from a definition or the config.
+   The child's shell commands see the level as `SXH_EFFORT` (shell.md
+   "Environment"; Claude Code's `CLAUDE_EFFORT`). The definition's `permissionMode` may
    only keep or **narrow** the parent's mode, in the order `plan` <
    `dontAsk` < `default` < `acceptEdits` < `bypassPermissions`; a widening or
    unsupported mode is ignored and the tool result data carries a `note`
@@ -447,7 +455,7 @@ log.
 
 | Event | Payload |
 |---|---|
-| `subagent.started` | `{child_session_id, call_id, turn_id, child_turn_id?, description, subagent_type, background, model, depth, run, source}` |
+| `subagent.started` | `{child_session_id, call_id, turn_id, child_turn_id?, description, subagent_type, background, model, effort?, depth, run, source}` |
 | `subagent.progress` (ephemeral) | `{child_session_id, activity, tool?, phase?, tokens?}` |
 | `subagent.completed` | `{child_session_id, call_id, child_turn_id, status, result_preview, error?, usage?, background, duration_ms, run}` |
 | `subagent.backgrounded` | `{child_session_id, call_id, turn_id, description, by_client}` (§3.2a) |
@@ -507,6 +515,7 @@ You review code. …
 | `model` | no | model override; `inherit` or empty inherits |
 | `permissionMode` | no | permission mode override (must be a mode the daemon accepts) |
 | `color` | no | carried to clients |
+| `effort` | no | the child's effort level (AGENT-19; the task call's `effort` wins) |
 | `memory` | no | `user`, `project` or `local`: every run of this type gets the `agent` memory scope (`memory.md`); stored as the daemon-managed child config key `agent_memory` (`<name>:<mode>`); another value is a warning |
 
 Other keys do not stop a file from loading (files written for other tools
@@ -565,6 +574,7 @@ daemon does not spawn the child itself: the model writes the child's
 |---|---|---|
 | `agents.max_depth` | `1` | how deep `task` may nest. 1: a primary session may spawn children, children may not spawn |
 | `agents.max_parallel` | `8` | running children per session tree |
+| `agents.subagent_effort` | `""` | default effort of subagents without their own (env `SXH_SUBAGENT_EFFORT`; `""` = the parent's) |
 | `agents.trust_project_definitions` | `false` | fallback trust decision when no `trust` module is loaded |
 | `agents.user_dir` | `""` | override of the user agents directory |
 | `agents.message_queue_cap` | `50` | undelivered messages per recipient (see `messaging.md`) |

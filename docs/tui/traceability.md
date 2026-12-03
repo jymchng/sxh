@@ -13,9 +13,9 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 |---|---|---|---|---|---|---|
 | P0 | 52 | 28 | 0 | 0 | 0 | 80 |
 | P1 | 115 | 58 | 2 | 5 | 1 | 181 |
-| P2 | 47 | 34 | 10 | 10 | 3 | 104 |
+| P2 | 47 | 35 | 10 | 9 | 3 | 104 |
 | P3 | 8 | 11 | 20 | 14 | 21 | 74 |
-| all | 222 | 131 | 32 | 29 | 25 | 439 |
+| all | 222 | 132 | 32 | 28 | 25 | 439 |
 
 ## 1.1 ARCH — cross-cutting rules
 
@@ -380,7 +380,7 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | AGENT-16 | P3 | daemon | Agent teams (a lead plus teammates with a shared task list). | planned |  |  | Teams: later, from sessions + team_id + messaging (MSG-22). |
 | AGENT-17 | P3 | daemon | Workflows (`/workflows`, `/batch`, `/deep-research` dynamic workflows). | planned |  |  | Workflows: deferred; would build on the task tool. |
 | AGENT-18 | P3 | TUI | A `color` field in an agent definition tints that agent's rows in the panel, tasks dialog and transcript. | gap | TUI (TUI-5): none |  | Not implemented: definition colours are not applied to panel, tasks or transcript rows. Impact: agents are told apart by type and description only. Remaining: read `color` from agent.definitions.list… |
-| AGENT-19 | P2 | daemon | Subagent effort: an agent definition's `effort` frontmatter and the task tool's `effort` parameter (a named l… | planned |  |  |  |
+| AGENT-19 | P2 | daemon | Subagent effort: an agent definition's `effort` frontmatter and the task tool's `effort` parameter (a named l… | partial | PART-D: agent definition `effort` frontmatter (internal/agents/definition.go); task tool `effort` (named level or integer, internal/tools/builtin/task.go); agents.subagent_effort / SXH_SUBAGENT_EFFORT default (internal/config); precedence call > definition > config > parent and validation in runTask (internal/application/agents.go); SXH_EFFORT exported to shell commands (internal/application/shell.go effortEnv); subagent.started effort; docs/protocol/agents.md, shell.md; feature subagent_effort | internal/agents: TestSubagentEffortPrecedence | Daemon side done for definitions, the task parameter, the configurable default and the shell variable. Remaining: a fork's effort (no fork through the task tool yet), caps (CFG-10 has no maxEffortLev… |
 
 ## 1.14 HUB — agent hub (all sessions)
 
