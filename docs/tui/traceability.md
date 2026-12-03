@@ -12,10 +12,10 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | Priority | done | partial | gap | planned | n.a. | total |
 |---|---|---|---|---|---|---|
 | P0 | 26 | 13 | 0 | 41 | 0 | 80 |
-| P1 | 52 | 74 | 1 | 40 | 0 | 167 |
-| P2 | 17 | 30 | 11 | 35 | 0 | 93 |
-| P3 | 6 | 8 | 10 | 25 | 19 | 68 |
-| all | 101 | 125 | 22 | 141 | 19 | 408 |
+| P1 | 52 | 74 | 1 | 42 | 0 | 169 |
+| P2 | 17 | 30 | 11 | 39 | 0 | 97 |
+| P3 | 6 | 8 | 10 | 26 | 20 | 70 |
+| all | 101 | 125 | 22 | 148 | 20 | 416 |
 
 ## 1.1 ARCH — cross-cutting rules
 
@@ -149,7 +149,7 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | CMD-04 | P0 | both | `/resume [id\\|name]` opens a session directly or, without an argument, the picker (SESS-03). | planned |  |  |  |
 | CMD-05 | P0 | both | `/status` opens the settings dialog on `Status` (tabs `Status · Config · Usage · Stats`, `←/→ to switch · Esc… | partial | model.list session section {provider, model, configured, effort, effort_applies, context_window, max_output, priced} | internal/usage: TestModelListFromConfig, TestConfigureAppliesFromNextModelCall | Daemon side for the model and provider fields only. Provider base URL is not exposed by model.list (config only). Other /status fields come from other areas. TUI side pending (TUI team). |
 | CMD-06 | P0 | both | `/model [provider/]model [effort]` switches directly. Without an argument it opens a picker over the daemon m… | partial | model.list {session_id?} (catalog: config + GET /models discovery + default); session.configure provider/model validators; aliases resolved before each model call | internal/usage: TestModelListFromConfig, TestModelListSingleModelFallback, TestModelListFromDiscovery, TestConfigureValidation, TestConfigureAppliesFromNextModelCall, TestEffortAndAliasReachTheProvider; internal/providers: TestCatalogConfigOnly, TestCatalogMergesDiscovery, TestDiscovererParsesAndCaches | Daemon side done: model list with provider, context window and prices when configured, current model marked; configure errors are -32602 with a reason; a change applies from the next model call, even… |
-| CMD-07 | P1 | both | `/effort [level\\|auto]` without an argument opens a slider over the levels the model supports (CC: `low mediu… | partial | session.configure effort (registered levels low\|medium\|high\|xhigh\|max); model.list effort_levels/supports_effort; OpenAI reasoning_effort, Anthropic adaptive thinking + output_config.effort or thinking budget | internal/usage: TestConfigureValidation, TestEffortAndAliasReachTheProvider; internal/providers/openai: TestOpenAIEffortMapOverride; internal/providers/anthropic: TestAnthropicAdaptiveEffortMapping, TestAnthropicBudgetEffortMapping | Daemon side done. Limit: effort_levels is the daemon-wide list for every model with supports_effort; per-model level subsets are not modelled (an unsupported level maps to the nearest wire value, e.g… |
+| CMD-07 | P1 | both | `/effort [level\\|auto]` sets the session's effort level. Arguments are the levels the current model supports … | partial | session.configure effort (registered levels low\|medium\|high\|xhigh\|max); model.list effort_levels/supports_effort; OpenAI reasoning_effort, Anthropic adaptive thinking + output_config.effort or thinking budget | internal/usage: TestConfigureValidation, TestEffortAndAliasReachTheProvider; internal/providers/openai: TestOpenAIEffortMapOverride; internal/providers/anthropic: TestAnthropicAdaptiveEffortMapping, TestAnthropicBudgetEffortMapping | Daemon side done. Limit: effort_levels is the daemon-wide list for every model with supports_effort; per-model level subsets are not modelled (an unsupported level maps to the nearest wire value, e.g… |
 | CMD-08 | P3 | — | `/fast [on\\|off]`. | n.a. |  |  | Anthropic pricing mode |
 | CMD-09 | P1 | both | `/permissions` opens PERM-13. | done | permission.rules.list/add/remove, permission.blocked.list \| internal/tui (TUI-3) | TestPermissionsCommand \| internal/permissions/l3_test.go:TestL3GrantScopesAcrossRestart | /permissions |
 | CMD-10 | P0 | both | `/plan [description]` enters plan mode (PLAN-01) and, with a description, starts a planning turn. | done | session.configure {permission_mode: plan} then turn.submit \| internal/tui (TUI-3) | TestPlanCommand \| internal/interactions/l3_test.go:TestL3PlanApprovalRoundTrip | /plan [text] |
@@ -197,6 +197,8 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | CMD-52 | P3 | — | Closing a dialog leaves a transcript line (`⎿ Help dialog dismissed`, `⎿ Resume cancelled`, `Kept model as …`… | n.a. |  |  | style choice; sxh writes no local-only transcript entries (UX §15.14) and uses a toast instead |
 | CMD-53 | P0 | TUI | Command registry. Each command declares name, aliases, description, argument hint, completion provider, handl… | planned |  |  |  |
 | CMD-54 | P1 | both | sxh-specific overlays: `/sessions` (sessions browser with search, archived filter and states), `/approvals` (… | done | internal/tui (TUI-3) | TestApprovalsCommand | /approvals |
+| CMD-55 | P1 | TUI | Effort slider (`/effort` without an argument): the supported levels on one bar (CC: `low medium high xhigh ma… | planned |  |  |  |
+| CMD-56 | P3 | both | Ultracode: `/effort ultracode [on\\|off]` and Tab in the effort slider (`Ultracode off, Tab to toggle`) turn o… | n.a. |  |  | sxh has no dynamic-workflow (multi-agent script) tool; revisit if the AGENT area adds one |
 
 ## 1.7 KEY — keybindings
 
@@ -216,6 +218,7 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | KEY-12 | P2 | TUI | Reserved keys (Ctrl+C, Ctrl+D, Ctrl+M, Ctrl+[, Ctrl+I, Ctrl+H, Caps Lock) and non-remappable text-editing and… | done | internal/tui (TUI-2) | TestKeybindingsWarningReloadAndCommand | keybinding diagnostics and hot reload |
 | KEY-13 | P1 | TUI | Dialog keys: Tab/Right and Shift+Tab/Left switch tabs; Up/Down, `j`/`k`, Ctrl+N/Ctrl+P, PgUp/PgDn and Home/En… | planned |  |  |  |
 | KEY-14 | P1 | TUI | One help source: `/help`, F1, the `?` panel and the palette are generated from one key/command registry, incl… | done | internal/tui (TUI-2) | shortcuts goldens; keymap hint tests | ? panel lists the live bindings |
+| KEY-15 | P2 | TUI | Effort keys. Composer (Chat context): Shift+Up, `Ctrl+X =` and `Ctrl+X Ctrl+=` raise the session effort one s… | planned |  |  |  |
 
 ## 1.8 REND — conversation, tools, diffs, streaming, animation
 
@@ -243,6 +246,7 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | REND-20 | P1 | both | Side diff panel: in wide terminals `/diff` can open a panel beside the conversation listing changed files and… | partial | session.changes {diff} (per-turn sources from file snapshots) | internal/history (L3, daemontest over the Unix socket): TestL3RewindAndFork, TestL3SnapshotRestoreAfterRestart; internal/history: TestBuildChanges, TestUnifiedDiff | Daemon side done for per-turn sources (complements workspace.git_diff). TUI side pending (TUI team). |
 | REND-21 | P3 | TUI | Links render as OSC 8 hyperlinks (link text only), with a `text (url)` fallback when unsupported and an overr… | planned |  |  |  |
 | REND-22 | P3 | TUI | A response-width cap setting wraps prose (not tables or code) at N columns, minimum 40, in wide terminals. | planned |  |  |  |
+| REND-23 | P2 | TUI | Effort on screen, always the applied level: the spinner statistics add `thinking with <level> effort` while t… | planned |  |  |  |
 
 ## 1.9 PERM — approvals, modes, rules
 
@@ -306,6 +310,7 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | SESS-19 | P3 | both | Session recap: `/recap` prints a one-line summary. Reattaching shows no automatic recap by default, since rep… | planned |  |  |  |
 | SESS-20 | P3 | both | A prompt-cache indicator (warm/cold, TTL) in `/usage` and, optionally, the status line, when the provider rep… | planned |  |  |  |
 | SESS-21 | P1 | TUI | Draft, cursor, scroll position, expansions and collapsed pastes are kept per session when the user switches s… | planned |  |  |  |
+| SESS-22 | P3 | both | Changing effort or model while the prompt cache is warm asks first: `Change effort level?` / `Switch model?` … | planned |  |  |  |
 
 ## 1.12 BG — background processes, Monitor, scheduling, goal
 
@@ -359,6 +364,7 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | AGENT-16 | P3 | daemon | Agent teams (a lead plus teammates with a shared task list). | planned |  |  | Teams: later, from sessions + team_id + messaging (MSG-22). |
 | AGENT-17 | P3 | daemon | Workflows (`/workflows`, `/batch`, `/deep-research` dynamic workflows). | planned |  |  | Workflows: deferred; would build on the task tool. |
 | AGENT-18 | P3 | TUI | A `color` field in an agent definition tints that agent's rows in the panel, tasks dialog and transcript. | gap | TUI (TUI-5): none |  | Not implemented: definition colours are not applied to panel, tasks or transcript rows. Impact: agents are told apart by type and description only. Remaining: read `color` from agent.definitions.list… |
+| AGENT-19 | P2 | daemon | Subagent effort: an agent definition's `effort` frontmatter and the task tool's `effort` parameter (a named l… | planned |  |  |  |
 
 ## 1.14 HUB — agent hub (all sessions)
 
@@ -479,6 +485,7 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | CFG-07 | P2 | TUI | Custom status line: config `statusLine {type: command, command, padding, refreshInterval}`. The command recei… | planned |  |  |  |
 | CFG-08 | P2 | TUI | Status line JSON carries real values only: `session_id`, `cwd`, `model {id, display_name}`, `effort.level`, `… | planned |  |  |  |
 | CFG-09 | P1 | TUI | The built-in footer shows only what the daemon has: permission mode, hints, background counter, agents/attent… | planned |  |  |  |
+| CFG-10 | P1 | both | Effort persistence, caps and precedence, resolved by the daemon. Saved default: settings `effortLevel`, and p… | planned |  |  |  |
 
 ## 1.19 HEAD — headless, CLI, SDK, models, providers
 
@@ -497,13 +504,14 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | HEAD-11 | P3 | CLI | `--debug [filter]` and `--debug-file <path>` write a debug log, never to the TUI's terminal. | planned |  |  |  |
 | HEAD-12 | P0 | daemon | Several model providers (Anthropic API, OpenAI-compatible endpoints, gateways) are configured in the daemon. … | done | providers.registry.<name> {type, base_url, api_key_env, model, models[], discover_models, effort_map, fallback_model}; model.list providers; session.configure provider + model | internal/usage: TestModelListFromConfig, TestModelListFromDiscovery, TestConfigureValidation, TestLiveDaemonTurnUsageAndModels (opt-in, run against the local gateway); internal/providers/openai: TestLiveOpenAIStreamingToolCallsAndUsage (opt-in) | Anthropic and OpenAI-compatible providers configured in the daemon; keys only from environment variables; no account login. provider/model input is split by the client when the prefix is a listed pro… |
 | HEAD-13 | P2 | daemon | Model aliases, a plan/execute model split (the `opusplan` analogue) and a fallback model on overload, as daem… | partial | models[].aliases; providers.registry.<name>.fallback_model; providers.WithFallback; durable model.fallback {turn_id, iteration, from, to, reason, error_kind} | internal/usage: TestEffortAndAliasReachTheProvider, TestFallbackModelOnOverload, TestOverloadWithoutFallbackFailsTurn; internal/providers: TestWithFallbackSwitchesAfterRepeatedOverload, TestWithFallbackCountsStreamOverloadsAndIgnoresOtherErrors, TestWithFallbackSuccessResetsCount | Aliases and overload fallback done (switch after 2 consecutive overloads, for the rest of the turn; usage is attributed to the fallback model). Gap: plan/execute model split (opusplan analogue) not i… |
-| HEAD-14 | P1 | both | Effort levels per session and per turn (CMD-07); the `ultrathink` keyword in a prompt raises effort for that … | partial | session.configure effort; turn.submit {effort} (turn metadata effort, every call of the turn); effort mapping in the openai and anthropic adapters | internal/usage: TestEffortAndAliasReachTheProvider, TestConfigureValidation; internal/providers/openai: TestOpenAIEffortMapOverride, TestLiveOpenAIEffortLevels (opt-in); internal/providers/anthropic: TestAnthropicAdaptiveEffortMapping, TestAnthropicBudgetEffortMapping | Daemon side done for per-session and per-turn effort. The ultrathink keyword is mapped to effort max by the TUI (TUI side pending). Levels: see CMD-07 limit. |
+| HEAD-14 | P1 | both | Effort per session and per turn (CMD-07). Levels come from the model's capability, each model with its own su… | partial | session.configure effort; turn.submit {effort} (turn metadata effort, every call of the turn); effort mapping in the openai and anthropic adapters | internal/usage: TestEffortAndAliasReachTheProvider, TestConfigureValidation; internal/providers/openai: TestOpenAIEffortMapOverride, TestLiveOpenAIEffortLevels (opt-in); internal/providers/anthropic: TestAnthropicAdaptiveEffortMapping, TestAnthropicBudgetEffortMapping | Daemon side done for per-session and per-turn effort. The ultrathink keyword is mapped to effort max by the TUI (TUI side pending). Levels: see CMD-07 limit. |
 | HEAD-15 | P3 | — | Fast mode. | n.a. |  |  | Anthropic pricing/serving mode |
 | HEAD-16 | P3 | — | Advisor (a second model reviewing). | n.a. |  |  | Anthropic product feature |
 | HEAD-17 | P3 | — | PR and CI integration (`/autofix-pr`, GitHub app, Slack app). | n.a. |  |  | Anthropic cloud and app integrations |
 | HEAD-18 | P3 | — | Remote and cloud execution of tools (web sessions). | n.a. |  |  | Anthropic cloud; sxh execution backends are a daemon concern outside TUI parity |
 | HEAD-19 | P3 | both | Telemetry: nothing is sent by default, and the docs state what leaves the machine (model requests to the conf… | planned |  |  |  |
 | HEAD-20 | P1 | CLI | Headless exit codes: 0 on success and non-zero on failure. Distinct codes for permission-denied, cancelled an… | planned |  |  |  |
+| HEAD-21 | P2 | both | When a reply is cut because thinking used up the output limit, the error suggests lowering the effort (`Lower… | planned |  |  |  |
 
 ## STANCE
 
