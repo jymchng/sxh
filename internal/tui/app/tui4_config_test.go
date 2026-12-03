@@ -258,12 +258,14 @@ func TestConfigStartupSettings(t *testing.T) {
 	if !f.m.verbose || !f.m.cfg.hideRight {
 		t.Fatalf("verbose=%v hideRight=%v", f.m.verbose, f.m.cfg.hideRight)
 	}
-	if strings.Contains(f.screen(), "gpt-6-luna") {
+	if strings.Contains(f.footerText(), "gpt-6-luna") {
 		t.Fatalf("footer status shown although footerStatus is false:\n%s", f.screen())
 	}
 	f.command("/config footerStatus=on")
 	f.advance(7 * time.Second) // the toast expires
-	f.mustContain("gpt-6-luna")
+	if !strings.Contains(f.footerText(), "gpt-6-luna") {
+		t.Fatalf("footer status hidden after footerStatus=on:\n%s", f.screen())
+	}
 }
 
 // extraTab is a second tab for the tab seam test.
@@ -477,7 +479,7 @@ func TestStatuslineCommandGetsSessionJSON(t *testing.T) {
 	out := filepath.Join(t.TempDir(), "in.json")
 	f := slFixture("cat > " + out + "; echo ready")(t)
 	f.mustContain("ready")
-	if strings.Contains(f.screen(), "gpt-6-luna") {
+	if strings.Contains(f.footerText(), "gpt-6-luna") {
 		t.Fatalf("the built-in right side is still shown:\n%s", f.screen())
 	}
 	raw, err := os.ReadFile(out)

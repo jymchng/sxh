@@ -118,3 +118,16 @@ func (f *fixture) mustContain(want ...string) {
 		}
 	}
 }
+
+// footerText is the screen below the composer's bottom rule (the footer
+// rows), so header text does not count as footer content.
+func (f *fixture) footerText() string {
+	lines := strings.Split(f.screen(), "\n")
+	last := -1
+	for i, l := range lines {
+		if strings.HasPrefix(l, "────") {
+			last = i
+		}
+	}
+	return strings.Join(lines[last+1:], "\n")
+}

@@ -41,7 +41,9 @@ func TestLaunchWelcome(t *testing.T) {
 		}
 		if sz.cols >= 80 {
 			if !s.Contains(harness.FakeModel) {
-				knownGap(t, "model-at-launch", "model %q not shown at %s", harness.FakeModel, sz)
+				// The model comes from model.list on attach, which may
+				// answer after the first frame.
+				s = term.WaitFor(harness.FakeModel)
 			}
 			if !s.Contains(filepath.Base(f.workspace)) {
 				t.Errorf("working directory %q not shown at %s:\n%s", filepath.Base(f.workspace), sz, s.Framed())

@@ -18,11 +18,6 @@ import (
 //
 // docs/testing-tui.md lists the same table.
 var knownGaps = map[string]string{
-	"model-at-launch": "the model is not shown before the first turn: session.get has no " +
-		"config.model for a session that uses the daemon's default model, and " +
-		"runtime.capabilities does not name the default model either, so the header " +
-		"and the footer's model segment are empty until a usage event arrives " +
-		"(daemon: report the effective model; TUI: header Model, statusline model segment)",
 	"no-summary-after-tool-result": "a turn whose last item is a tool result gets no summary " +
 		"row: transcript.Model.rebuild appends the summary block after the turn's last " +
 		"item only when that item has its own block, and a tool result is folded into " +

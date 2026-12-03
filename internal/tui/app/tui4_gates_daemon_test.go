@@ -155,3 +155,33 @@ func TestDaemonUltrathinkSubmitsMaxEffort(t *testing.T) {
 		}
 	}
 }
+
+// model-at-launch: before any turn, the header and the footer name the
+// model sxhd reports for the session (model.list's session entry), even
+// though session.get has no config.model for a session on the default.
+func TestDaemonModelShownAtAttach(t *testing.T) {
+	f := newDaemonFixture(t, nil, nil)
+	var l struct {
+		Session *struct {
+			Provider string `json:"provider"`
+			Model    string `json:"model"`
+		} `json:"session"`
+	}
+	f.rpc("model.list", nil, &l)
+	if l.Session == nil || l.Session.Model == "" {
+		t.Fatalf("sxhd reports no session model: %+v", l)
+	}
+	if got := f.m.s.Info().Config["model"]; got != "" {
+		t.Logf("session config names the model %q already", got)
+	}
+	want := l.Session.Model
+	if len(f.m.s.Turns()) != 0 {
+		t.Fatal("a turn ran before the check")
+	}
+	if !strings.Contains(f.footerText(), want) {
+		t.Fatalf("footer has no model %q at attach:\n%s", want, f.screen())
+	}
+	if f.m.o.Header.Model != want {
+		t.Fatalf("header model %q, want %q", f.m.o.Header.Model, want)
+	}
+}

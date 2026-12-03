@@ -228,5 +228,48 @@ func TestFooterShowsEffectiveModelOnAttach(t *testing.T) {
 	if len(f.link.CallsTo("model.list")) == 0 {
 		t.Fatal("model.list not called on attach")
 	}
-	f.mustContain("gpt-6-luna")
+	if !strings.Contains(f.footerText(), "gpt-6-luna") {
+		t.Fatalf("footer has no model at attach:\n%s", f.screen())
+	}
+	// The welcome header names it too (model-at-launch).
+	if f.m.o.Header.Model != "gpt-6-luna" || f.m.o.Header.Provider != "gateway" {
+		t.Fatalf("header %+v", f.m.o.Header)
+	}
+	if !strings.Contains(strings.Join(strings.Split(f.screen(), "\n")[:3], "\n"), "gpt-6-luna · gateway") {
+		t.Fatalf("header rows have no model:\n%s", f.screen())
+	}
+}
+
+// Without model.list and without a configured model the TUI does not know
+// the model: header and footer leave it out instead of guessing.
+func TestNoModelShownWhenUnknown(t *testing.T) {
+	f := newTUI4Fixture(t, func(l *daemonlink.FakeLink) { l.Snap.Session.Config = nil })
+	if f.m.o.Header.Model != "" || strings.Contains(f.screen(), "gpt-6-luna") {
+		t.Fatalf("a model was shown without the daemon naming one:\n%s", f.screen())
+	}
+	// A usage event names the model the call used: from then on it shows.
+	f.emit(f.ev("usage.recorded", map[string]any{"turn_id": "t1", "provider": "gateway", "model": "gpt-6-luna",
+		"input_tokens": 10, "output_tokens": 2}))
+	if !strings.Contains(f.footerText(), "gpt-6-luna") || f.m.o.Header.Model != "gpt-6-luna" {
+		t.Fatalf("model from usage.recorded not shown (header %+v):\n%s", f.m.o.Header, f.screen())
+	}
+}
+
+// /clear (and /resume, fork) attaches another session: the header takes
+// its working directory and model instead of keeping the first session's.
+func TestHeaderFollowsSessionSwap(t *testing.T) {
+	f := newTUI4Fixture(t, nil)
+	f.mustContain("gpt-6-luna · gateway", "~/src/calc")
+	f.link.Snap = state.Snapshot{Session: state.SessionInfo{
+		ID: "ses-2", Name: "other", WorkspacePath: "/home/dev/src/other", Status: "ACTIVE",
+		Config: map[string]string{"model": "claude-opus-5-5", "provider": "anthropic"},
+	}}
+	f.command("/clear")
+	if f.m.s.ID() != "ses-2" {
+		t.Fatalf("not swapped: %q", f.m.s.ID())
+	}
+	f.mustContain("claude-opus-5-5 · anthropic", "~/src/other")
+	if strings.Contains(f.screen(), "gpt-6-luna") || strings.Contains(f.screen(), "~/src/calc") {
+		t.Fatalf("header kept the previous session:\n%s", f.screen())
+	}
 }
