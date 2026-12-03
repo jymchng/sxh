@@ -3,6 +3,43 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-03 12:10
+
+**Asked:**
+- a goal indicator;
+- fix `agent: iteration limit 25 reached`, then keep the limits configurable (0 = no limit, maximum u64::MAX);
+- the subagent view's "esc to return" is wrong;
+- a darker user-message band;
+- queued messages are never sent at a tool boundary.
+
+**Answer:**
+- **Goal indicator.** It comes from the Claude Code 2.1.335 binary.
+  - While a goal is active, the footer shows `◎ /goal active (<elapsed>)` in the permission colour, after the permission mode and separated by ` · `. The elapsed time uses its largest unit only (`45s`, `3m`, `1h`).
+  - The colour "breathes" toward black: 20 frames over 4 s, at most 18 %. With reduced or no motion it is quieter or static.
+  - A paused goal shows `◎ /goal paused`. sxh's daemon has no paused-goal state yet.
+  - sxh's version is built and tested and is being merged (BG-26).
+- **Iteration limits.** `workers.max_turn_iterations` (`SXH_MAX_TURN_ITERATIONS`) and `goals.max_iterations` are now unsigned 64-bit values.
+  - The default is 0, meaning no limit, as in Claude Code's interactive mode.
+  - Any value up to 18446744073709551615 sets a cap. The old 100 maximum for goals is gone, and a goal may still set its own cap.
+  - Goals set before the change keep their stored cap.
+  - Merged into `main`; the full checks are running.
+- **Subagent view.** Claude Code has no "› Viewing … · esc to return" line.
+  - In an agent view it shows the agent's transcript, the agent's description on the rule above the composer, the placeholder `Message @<type>…`, and the agent panel.
+  - Esc stops a running agent; it never returns to main. You return through the panel: ↓, select `◯ main`, Enter.
+  - The hub stream is removing the line and the Esc-to-return adaptation.
+- **User band.** It is a full-width background. It is now darker: 252 on 235 on dark themes (it was 236; Claude Code uses about 237).
+- **Queued messages.** Claude Code delivers queued prompts mid-turn: after each batch of tool results, before the next model call, it attaches them to the request as "The user sent a new message while you were working: …". sxh holds them until the turn ends.
+  - The QUEUE-MT stream (Opus) is confirming the exact rules in the binary, updating `composer-keys.md` and the requirement rows, and implementing it in the daemon so every client sees it.
+- **Fable is out of quota until Dec 9, 9 pm (Berlin).** Every implementation agent now runs on Opus 5.5:
+  - profiles CLI and TUI;
+  - commands, composer and keys;
+  - extensions;
+  - queued delivery;
+  - memory and messaging;
+  - daemon side;
+  - rendering;
+  - hub.
+
 ## 2026-12-03 10:50
 
 **Asked:** do you support OpenAI Chat Completions?

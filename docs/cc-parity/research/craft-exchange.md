@@ -39,7 +39,7 @@ project's own code, do not.
   - 16-colour themes: `ansi:blackBright` and `ansi:white`.
 
   The sxh owner asked for a softer band than Claude Code's, so sxh uses
-  252 on 236. That is an owner choice, not parity.
+  252 on 236, then darker: 252 on 235 (owner, 2026-12-03). That is an owner choice, not parity.
 - **Bypass mode in Shift+Tab.** Claude Code offers bypass in the cycle only
   after `--dangerously-skip-permissions` or
   `--allow-dangerously-skip-permissions`. The sxh owner chose to always

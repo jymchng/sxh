@@ -47,7 +47,7 @@ func darkSpecs() [numTokens]Spec {
 	// The user band: Claude Code draws prompts on rgb(55,55,55) (about
 	// 237); sxh uses a softer 236 with light-grey text (owner: "fade the
 	// highlight, it is a bit too bright", 2026-12-03).
-	s[UserMessageBg] = Spec{FG: c(252), BG: c(236)}
+	s[UserMessageBg] = Spec{FG: c(252), BG: c(235)}
 	s[SelectionBg] = Spec{BG: c(24)}
 	s[SearchCurrent] = Spec{FG: c(16), BG: c(220)}
 	s[Stall] = Spec{FG: c(210)}

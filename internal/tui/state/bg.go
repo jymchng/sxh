@@ -140,7 +140,7 @@ func (s *Schedule) Live() bool { return s != nil && s.EndReason == "" }
 // Goal is the session goal (/goal).
 type Goal struct {
 	Condition     string    `json:"condition"`
-	MaxIterations int       `json:"max_iterations,omitempty"`
+	MaxIterations uint64    `json:"max_iterations,omitempty"` // 0 = no limit
 	Iterations    int       `json:"iterations"`
 	Evaluations   int       `json:"evaluations"`
 	LastReason    string    `json:"last_reason,omitempty"`
@@ -767,7 +767,7 @@ func reduceGoal(s *Session, e Event) Change {
 		TurnID        string `json:"turn_id"`
 		Error         string `json:"error"`
 		Condition     string `json:"condition"`
-		MaxIterations int    `json:"max_iterations"`
+		MaxIterations uint64 `json:"max_iterations"`
 		Iteration     int    `json:"iteration"`
 		Iterations    int    `json:"iterations"`
 		Evaluations   int    `json:"evaluations"`

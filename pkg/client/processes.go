@@ -328,7 +328,9 @@ type Goal struct {
 
 // GoalSet sets the session's goal and starts a turn toward it
 // (controller). maxIterations 0 selects the daemon default.
-func (c *Client) GoalSet(ctx context.Context, sessionID, condition string, maxIterations int) (*Goal, error) {
+// GoalSet sets the session goal. maxIterations 0 uses the daemon's
+// goals.max_iterations (no limit by default).
+func (c *Client) GoalSet(ctx context.Context, sessionID, condition string, maxIterations uint64) (*Goal, error) {
 	params := map[string]any{"session_id": sessionID, "condition": condition}
 	if maxIterations > 0 {
 		params["max_iterations"] = maxIterations
