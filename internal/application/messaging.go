@@ -298,7 +298,9 @@ func (m *AgentsModule) SendMessage(ctx context.Context, o SendOptions) (*SendRes
 		return refuse(messaging.Refuse(messaging.ReasonStopped,
 			"%s was stopped by a user; it accepts agent messages again after a user sends it input, or pass wake explicitly", toID))
 	}
-	if from != nil && o.ViaTool && run != nil && m.resultUnread(ctx, run, from.ID, o.FromTurnID) {
+	// Only a send that would wake the finished child (a resume with a
+	// second completion notice) is refused; wake: false just queues it.
+	if from != nil && o.ViaTool && (o.Wake == nil || *o.Wake) && run != nil && m.resultUnread(ctx, run, from.ID, o.FromTurnID) {
 		name := to.Name
 		if name == "" {
 			name = toID
