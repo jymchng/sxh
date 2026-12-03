@@ -37,7 +37,7 @@ func TestMCPOAuthSignInAndLocalScope(t *testing.T) {
 		}
 	}})
 	e.write("~/mcp-local.json", mustJSON(map[string]any{"projects": map[string]any{
-		e.ws:          map[string]any{"mcpServers": map[string]any{"mine": mcpServerJSON(), "old": map[string]any{"type": "sse", "url": sse.URL + "/sse"}}},
+		e.ws:         map[string]any{"mcpServers": map[string]any{"mine": mcpServerJSON(), "old": map[string]any{"type": "sse", "url": sse.URL + "/sse"}}},
 		"/elsewhere": map[string]any{"mcpServers": map[string]any{"other": mcpServerJSON()}},
 	}}))
 	ctx := context.Background()
