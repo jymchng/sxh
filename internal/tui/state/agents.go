@@ -1,0 +1,536 @@
+package state
+
+import (
+	"encoding/json"
+	"sort"
+	"time"
+)
+
+// Subagents and messaging mirrored from the daemon (BE-E2,
+// docs/protocol/agents.md and messaging.md): the children of the viewed
+// session from session.tree (SeedTree) and the durable subagent.* events,
+// live activity from ephemeral subagent.progress, child approvals and
+// questions from subagent.attention, and message counts from message.*.
+// The data lives in the session's extension map under AgentsKey.
+
+// AgentsKey is the Session.Ext key of the agents mirror.
+const AgentsKey = "tui5.agents"
+
+// Subagent run statuses (daemon strings).
+const (
+	AgentRunning     = "running"
+	AgentCompleted   = "completed"
+	AgentFailed      = "failed"
+	AgentCancelled   = "cancelled"
+	AgentInterrupted = "interrupted"
+	AgentIdle        = "idle"
+)
+
+// TokenUsage is the daemon's usage object (absent when unknown).
+type TokenUsage struct {
+	InputTokens      int64 `json:"input_tokens"`
+	OutputTokens     int64 `json:"output_tokens"`
+	CacheReadTokens  int64 `json:"cache_read_tokens"`
+	CacheWriteTokens int64 `json:"cache_write_tokens"`
+	ModelCalls       int   `json:"model_calls"`
+}
+
+// Total is input plus output tokens.
+func (u *TokenUsage) Total() int64 {
+	if u == nil {
+		return 0
+	}
+	return u.InputTokens + u.OutputTokens
+}
+
+// ChildRequest is a child's approval or question mirrored into this session
+// (subagent.attention).
+type ChildRequest struct {
+	ChildID       string    `json:"child_session_id"`
+	Kind          string    `json:"kind"`  // approval | interaction
+	State         string    `json:"state"` // requested | resolved
+	ApprovalID    string    `json:"approval_id,omitempty"`
+	InteractionID string    `json:"interaction_id,omitempty"`
+	Tool          string    `json:"tool,omitempty"`
+	Summary       string    `json:"summary,omitempty"`
+	ViaSessionID  string    `json:"via_session_id,omitempty"`
+	At            time.Time `json:"-"`
+}
+
+// Subagent is one child session of the viewed session.
+type Subagent struct {
+	ChildID      string         `json:"child_session_id"`
+	CallID       string         `json:"call_id,omitempty"`
+	TurnID       string         `json:"turn_id,omitempty"` // parent turn
+	Name         string         `json:"name,omitempty"`
+	Description  string         `json:"description,omitempty"`
+	Type         string         `json:"subagent_type,omitempty"`
+	Model        string         `json:"model,omitempty"`
+	Background   bool           `json:"background,omitempty"`
+	Depth        int            `json:"depth,omitempty"`
+	Run          int            `json:"run,omitempty"`
+	Status       string         `json:"status"`
+	Prompt       string         `json:"-"`
+	ResultPrev   string         `json:"result_preview,omitempty"`
+	Error        string         `json:"error,omitempty"`
+	Usage        *TokenUsage    `json:"usage,omitempty"`
+	DurationMs   int64          `json:"duration_ms,omitempty"`
+	StartedAt    time.Time      `json:"-"`
+	EndedAt      time.Time      `json:"-"`
+	Activity     string         `json:"activity,omitempty"`
+	Tool         string         `json:"-"`
+	Tokens       int64          `json:"-"` // from subagent.progress (0 = unknown)
+	Progress     time.Time      `json:"-"` // last progress (local receive time)
+	Descendants  int            `json:"-"` // live descendants (session.tree)
+	Queued       int            `json:"-"` // undelivered messages to the child
+	Unread       bool           `json:"-"` // a message from the child arrived since it was viewed
+	StoppedBy    string         `json:"-"`
+	Attention    []ChildRequest `json:"-"` // open requests (state requested)
+	ToolCalls    []string       `json:"-"` // recent tools from progress (newest last)
+	Rev          int64          `json:"-"`
+	seenStartSeq int64
+}
+
+// Live reports a running child.
+func (a *Subagent) Live() bool { return a != nil && (a.Status == AgentRunning || a.Status == "") }
+
+// Label is the row title: the description, else the name or id.
+func (a *Subagent) Label() string {
+	switch {
+	case a.Description != "":
+		return a.Description
+	case a.Name != "":
+		return a.Name
+	}
+	return a.ChildID
+}
+
+// TypeName is the agent type shown in rows ("general-purpose" default).
+func (a *Subagent) TypeName() string {
+	if a.Type != "" {
+		return a.Type
+	}
+	return "general-purpose"
+}
+
+// Agents is the per-session mirror of children and messages.
+type Agents struct {
+	byID      map[string]*Subagent
+	order     []string
+	byCall    map[string]string
+	queuedIn  int // undelivered messages to the viewed session
+	lastMsgAt time.Time
+	Seeded    bool
+	Rev       int64
+}
+
+// Agents returns the session's agents mirror (never nil).
+func (s *Session) Agents() *Agents {
+	if a, ok := s.Ext(AgentsKey).(*Agents); ok {
+		return a
+	}
+	a := &Agents{byID: map[string]*Subagent{}, byCall: map[string]string{}}
+	s.SetExt(AgentsKey, a)
+	return a
+}
+
+// All returns the children in start order (stable: rows never reorder).
+func (a *Agents) All() []*Subagent {
+	out := make([]*Subagent, 0, len(a.order))
+	for _, id := range a.order {
+		out = append(out, a.byID[id])
+	}
+	return out
+}
+
+// Get returns one child.
+func (a *Agents) Get(childID string) *Subagent { return a.byID[childID] }
+
+// ForCall returns the child spawned by a task tool call.
+func (a *Agents) ForCall(callID string) *Subagent {
+	if id, ok := a.byCall[callID]; ok {
+		return a.byID[id]
+	}
+	return nil
+}
+
+// Running counts live children.
+func (a *Agents) Running() int {
+	n := 0
+	for _, c := range a.byID {
+		if c.Live() {
+			n++
+		}
+	}
+	return n
+}
+
+// RunningBackground counts live background children.
+func (a *Agents) RunningBackground() int {
+	n := 0
+	for _, c := range a.byID {
+		if c.Live() && c.Background {
+			n++
+		}
+	}
+	return n
+}
+
+// OpenAttention returns every open child request, oldest first.
+func (a *Agents) OpenAttention() []ChildRequest {
+	var out []ChildRequest
+	for _, c := range a.All() {
+		out = append(out, c.Attention...)
+	}
+	sort.SliceStable(out, func(i, j int) bool { return out[i].At.Before(out[j].At) })
+	return out
+}
+
+// QueuedIn is the number of messages waiting for the viewed session.
+func (a *Agents) QueuedIn() int { return a.queuedIn }
+
+func (a *Agents) put(s *Session, c *Subagent) *Subagent {
+	if old := a.byID[c.ChildID]; old != nil {
+		return old
+	}
+	a.byID[c.ChildID] = c
+	a.order = append(a.order, c.ChildID)
+	sort.SliceStable(a.order, func(i, j int) bool {
+		x, y := a.byID[a.order[i]], a.byID[a.order[j]]
+		if x.StartedAt.IsZero() || y.StartedAt.IsZero() {
+			return false
+		}
+		return x.StartedAt.Before(y.StartedAt)
+	})
+	if c.CallID != "" {
+		a.byCall[c.CallID] = c.ChildID
+	}
+	a.Rev = s.nextRev()
+	return c
+}
+
+// TreeNode is a session.tree node.
+type TreeNode struct {
+	SessionID        string      `json:"session_id"`
+	Name             string      `json:"name"`
+	Kind             string      `json:"kind"`
+	ParentSessionID  string      `json:"parent_session_id"`
+	ParentTurnID     string      `json:"parent_turn_id"`
+	ParentCallID     string      `json:"parent_call_id"`
+	Depth            int         `json:"depth"`
+	SessionStatus    string      `json:"session_status"`
+	Status           string      `json:"status"`
+	TurnStatus       string      `json:"turn_status"`
+	Description      string      `json:"description"`
+	SubagentType     string      `json:"subagent_type"`
+	Background       bool        `json:"background"`
+	Model            string      `json:"model"`
+	Activity         string      `json:"activity"`
+	Usage            *TokenUsage `json:"usage,omitempty"`
+	SubtreeUsage     *TokenUsage `json:"subtree_usage,omitempty"`
+	PendingApprovals int         `json:"pending_approvals"`
+	QueuedMessages   int         `json:"queued_messages"`
+	CreatedAt        time.Time   `json:"created_at"`
+	UpdatedAt        time.Time   `json:"updated_at"`
+	Children         []TreeNode  `json:"children"`
+}
+
+// LiveDescendants counts running sessions below n.
+func (n *TreeNode) LiveDescendants() int {
+	c := 0
+	for i := range n.Children {
+		ch := &n.Children[i]
+		if ch.Status == AgentRunning {
+			c++
+		}
+		c += ch.LiveDescendants()
+	}
+	return c
+}
+
+// SeedTree loads the children of the viewed session from session.tree
+// (the root is the viewed session). Records already known from events
+// keep their live fields.
+func (s *Session) SeedTree(root TreeNode) {
+	a := s.Agents()
+	for i := range root.Children {
+		n := &root.Children[i]
+		if n.Kind != "" && n.Kind != "subagent" {
+			continue
+		}
+		c := a.byID[n.SessionID]
+		if c == nil {
+			c = a.put(s, &Subagent{ChildID: n.SessionID, StartedAt: n.CreatedAt})
+		}
+		c.Name, c.CallID, c.TurnID = n.Name, firstNonEmpty(c.CallID, n.ParentCallID), firstNonEmpty(c.TurnID, n.ParentTurnID)
+		if c.CallID != "" {
+			a.byCall[c.CallID] = c.ChildID
+		}
+		c.Description = firstNonEmpty(n.Description, c.Description)
+		c.Type = firstNonEmpty(n.SubagentType, c.Type)
+		c.Model = firstNonEmpty(n.Model, c.Model)
+		c.Background = n.Background || c.Background
+		c.Depth = n.Depth
+		if n.Status != "" && n.Status != AgentIdle {
+			c.Status = n.Status
+		} else if c.Status == "" {
+			c.Status = AgentCompleted
+		}
+		if n.Activity != "" {
+			c.Activity = n.Activity
+		}
+		if n.Usage != nil {
+			c.Usage = n.Usage
+		}
+		c.Queued = n.QueuedMessages
+		c.Descendants = n.LiveDescendants()
+		if c.Live() && !n.UpdatedAt.IsZero() && c.StartedAt.IsZero() {
+			c.StartedAt = n.CreatedAt
+		}
+		if !c.Live() && c.EndedAt.IsZero() && !n.UpdatedAt.IsZero() {
+			c.EndedAt = n.UpdatedAt
+		}
+		c.Rev = s.nextRev()
+	}
+	a.Seeded = true
+	a.Rev = s.nextRev()
+}
+
+func firstNonEmpty(a, b string) string {
+	if a != "" {
+		return a
+	}
+	return b
+}
+
+func init() {
+	Register("subagent.started", reduceSubagentStarted)
+	Register("subagent.progress", reduceSubagentProgress)
+	Register("subagent.completed", reduceSubagentCompleted)
+	Register("subagent.attention", reduceSubagentAttention)
+	for _, t := range []string{"message.sent", "message.received", "message.delivered", "message.failed"} {
+		Register(t, reduceMessage)
+	}
+}
+
+func reduceSubagentStarted(s *Session, e Event) Change {
+	var p struct {
+		ChildID     string `json:"child_session_id"`
+		CallID      string `json:"call_id"`
+		TurnID      string `json:"turn_id"`
+		Description string `json:"description"`
+		Type        string `json:"subagent_type"`
+		Background  bool   `json:"background"`
+		Model       string `json:"model"`
+		Depth       int    `json:"depth"`
+		Run         int    `json:"run"`
+		Prompt      string `json:"prompt"`
+	}
+	if e.Decode(&p) != nil || p.ChildID == "" {
+		return Change{}
+	}
+	a := s.Agents()
+	c := a.put(s, &Subagent{ChildID: p.ChildID, StartedAt: e.At()})
+	if c.seenStartSeq >= e.Sequence && e.Sequence > 0 {
+		return Change{}
+	}
+	c.seenStartSeq = e.Sequence
+	if p.CallID != "" {
+		c.CallID = p.CallID
+		a.byCall[p.CallID] = c.ChildID
+	}
+	c.TurnID = firstNonEmpty(p.TurnID, c.TurnID)
+	c.Description = firstNonEmpty(p.Description, c.Description)
+	c.Type = firstNonEmpty(p.Type, c.Type)
+	c.Model = firstNonEmpty(p.Model, c.Model)
+	c.Prompt = firstNonEmpty(p.Prompt, c.Prompt)
+	c.Background = p.Background
+	c.Depth, c.Run = p.Depth, max(p.Run, 1)
+	c.Status = AgentRunning
+	c.StartedAt = e.At()
+	c.EndedAt = time.Time{}
+	c.ResultPrev, c.Error, c.StoppedBy = "", "", ""
+	c.Rev = s.nextRev()
+	a.Rev = s.nextRev()
+	return Change{Workers: true, Items: s.touchCall(c.CallID)}
+}
+
+func reduceSubagentProgress(s *Session, e Event) Change {
+	var p struct {
+		ChildID  string `json:"child_session_id"`
+		Activity string `json:"activity"`
+		Tool     string `json:"tool"`
+		Phase    string `json:"phase"`
+		Tokens   *int64 `json:"tokens"`
+	}
+	if e.Decode(&p) != nil || p.ChildID == "" {
+		return Change{}
+	}
+	a := s.Agents()
+	c := a.byID[p.ChildID]
+	if c == nil {
+		return Change{}
+	}
+	c.Activity = p.Activity
+	if p.Tool != "" && p.Tool != c.Tool {
+		c.ToolCalls = append(c.ToolCalls, p.Tool)
+		if len(c.ToolCalls) > 5 {
+			c.ToolCalls = c.ToolCalls[len(c.ToolCalls)-5:]
+		}
+	}
+	c.Tool = p.Tool
+	if p.Tokens != nil && *p.Tokens > 0 {
+		c.Tokens = *p.Tokens
+	}
+	c.Progress = e.At()
+	c.Rev = s.nextRev()
+	a.Rev = s.nextRev()
+	return Change{Workers: true, Items: s.touchCall(c.CallID)}
+}
+
+func reduceSubagentCompleted(s *Session, e Event) Change {
+	var p struct {
+		ChildID    string      `json:"child_session_id"`
+		CallID     string      `json:"call_id"`
+		Status     string      `json:"status"`
+		Preview    string      `json:"result_preview"`
+		Error      string      `json:"error"`
+		Usage      *TokenUsage `json:"usage"`
+		Background bool        `json:"background"`
+		DurationMs int64       `json:"duration_ms"`
+		Run        int         `json:"run"`
+		StoppedBy  string      `json:"stopped_by"`
+	}
+	if e.Decode(&p) != nil || p.ChildID == "" {
+		return Change{}
+	}
+	a := s.Agents()
+	c := a.byID[p.ChildID]
+	if c == nil {
+		start := e.At()
+		if p.DurationMs > 0 {
+			start = start.Add(-time.Duration(p.DurationMs) * time.Millisecond)
+		}
+		c = a.put(s, &Subagent{ChildID: p.ChildID, CallID: p.CallID, StartedAt: start, Background: p.Background})
+	}
+	if p.CallID != "" && c.CallID == "" {
+		c.CallID = p.CallID
+		a.byCall[p.CallID] = c.ChildID
+	}
+	c.Status = p.Status
+	if c.Status == "" {
+		c.Status = AgentCompleted
+	}
+	c.ResultPrev, c.Error, c.StoppedBy = p.Preview, p.Error, p.StoppedBy
+	if p.Usage != nil {
+		c.Usage = p.Usage
+	}
+	c.DurationMs = p.DurationMs
+	c.EndedAt = e.At()
+	c.Attention = nil
+	c.Rev = s.nextRev()
+	a.Rev = s.nextRev()
+	return Change{Workers: true, Items: s.touchCall(c.CallID)}
+}
+
+func reduceSubagentAttention(s *Session, e Event) Change {
+	var p ChildRequest
+	if e.Decode(&p) != nil || p.ChildID == "" {
+		return Change{}
+	}
+	p.At = e.At()
+	a := s.Agents()
+	owner := p.ViaSessionID
+	if owner == "" {
+		owner = p.ChildID
+	}
+	c := a.byID[owner]
+	if c == nil {
+		c = a.put(s, &Subagent{ChildID: owner, Status: AgentRunning, StartedAt: e.At()})
+	}
+	key := p.ApprovalID + "|" + p.InteractionID
+	kept := c.Attention[:0]
+	for _, x := range c.Attention {
+		if x.ApprovalID+"|"+x.InteractionID != key {
+			kept = append(kept, x)
+		}
+	}
+	c.Attention = kept
+	if p.State != "resolved" {
+		c.Attention = append(c.Attention, p)
+	}
+	c.Rev = s.nextRev()
+	a.Rev = s.nextRev()
+	return Change{Workers: true, Approvals: true, Items: s.touchCall(c.CallID)}
+}
+
+func reduceMessage(s *Session, e Event) Change {
+	var p struct {
+		MessageID string `json:"message_id"`
+		From      string `json:"from_session_id"`
+		To        string `json:"to_session_id"`
+		Queued    *int   `json:"queued_messages"`
+		Outcome   string `json:"outcome"`
+	}
+	if e.Decode(&p) != nil {
+		return Change{}
+	}
+	a := s.Agents()
+	switch e.Type {
+	case "message.received", "message.delivered", "message.failed":
+		// Events of the viewed session's own inbox.
+		if p.Queued != nil {
+			a.queuedIn = *p.Queued
+		}
+		if e.Type == "message.received" {
+			a.lastMsgAt = e.At()
+			if c := a.byID[p.From]; c != nil {
+				c.Unread = true
+				c.Rev = s.nextRev()
+			}
+		}
+	case "message.sent":
+		if c := a.byID[p.To]; c != nil && p.Outcome == "queued" {
+			c.Queued++
+			c.Rev = s.nextRev()
+		}
+	}
+	a.Rev = s.nextRev()
+	return Change{Workers: true}
+}
+
+// SetChildQueued records a child's undelivered message count (from
+// session.tree or a send result).
+func (s *Session) SetChildQueued(childID string, n int) {
+	if c := s.Agents().byID[childID]; c != nil {
+		c.Queued = n
+		c.Rev = s.nextRev()
+	}
+}
+
+// MarkChildRead clears a child's unread marker (its view was opened).
+func (s *Session) MarkChildRead(childID string) {
+	if c := s.Agents().byID[childID]; c != nil {
+		c.Unread = false
+	}
+}
+
+// InboundMessage decodes an inbound_message item.
+type InboundMessage struct {
+	MessageID   string    `json:"message_id"`
+	FromSession string    `json:"from_session_id"`
+	FromLabel   string    `json:"from_label"`
+	Relation    string    `json:"relation"`
+	Text        string    `json:"text"`
+	SentAt      time.Time `json:"sent_at"`
+}
+
+// ItemInbound is the item type of a delivered agent message.
+const ItemInbound = "inbound_message"
+
+// Inbound decodes an inbound_message item.
+func (it *Item) Inbound() InboundMessage {
+	var m InboundMessage
+	_ = json.Unmarshal(it.Content, &m)
+	return m
+}

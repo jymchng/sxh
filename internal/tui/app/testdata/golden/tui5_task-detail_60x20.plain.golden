@@ -1,0 +1,20 @@
+
+❯ Run make slow in the background and watch the ticker
+
+● Bash(make slow)
+  ⎿  Running in the background (↓ to manage)
+
+────────────────────────────────────────────────────────────
+  make slow
+  shell
+  Status:   running
+  Runtime:  14s
+  Command:  make slow
+
+  Output
+  ╭────────────────────────────────────────────────────────╮
+  │ step 1 of 3                                            │
+  ╰────────────────────────────────────────────────────────╯
+  Showing 1 line · ↑/↓ to scroll
+
+  ← to go back · x to stop · Enter/Space to close · Esc to …

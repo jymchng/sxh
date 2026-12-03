@@ -1,0 +1,12 @@
+────────────────────────────────────────
+  make slow
+  shell
+  Status:   running
+  Runtime:  14s
+  Command:  make slow
+
+  Output
+  ╭────────────────────────────────────╮
+  │ step 1 of 3                        │
+
+  ← to go back · x to stop · Enter/Spac…

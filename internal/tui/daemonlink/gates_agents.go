@@ -1,0 +1,44 @@
+package daemonlink
+
+// Gates of the background work, subagent, hub and messaging surfaces
+// (TUI-5). Feature strings and method names follow the backend contracts:
+// BE-E1 (processes, monitors, schedules, goals; audit sketches D13, D21,
+// the /goal evaluator) and BE-E2 (docs/protocol/agents.md and
+// docs/protocol/messaging.md on the BE-E2 branch). Every gate also opens
+// when its method is served, so a daemon that ships a method before
+// advertising the feature string still enables the surface.
+// GateAgentDefinitions (agent.definitions.list) is TUI-2's
+// (gates_composer.go); /agents shares it.
+const (
+	GateMonitors         Gate = "monitors"          // feature monitors | method monitor.list
+	GateProcessLogs      Gate = "process_logs"      // method process.logs (task detail output)
+	GateToolBackground   Gate = "tool_background"   // method tool.background (Ctrl+B)
+	GateGoals            Gate = "goals"             // feature goals | method session.goal.set
+	GateBackgroundAgents Gate = "background_agents" // feature background_agents
+	GateAgentCancel      Gate = "agent_cancel"      // method agent.cancel
+	GateSessionTree      Gate = "session_tree"      // feature session_tree | method session.tree
+	GateOverview         Gate = "session_overview"  // feature session_overview | method session.overview
+	GateGlobalEvents     Gate = "global_events"     // feature global_events | method events.subscribe_all
+	GatePeers            Gate = "peers"             // method session.peers
+	GateSessionMessages  Gate = "session_messages"  // method session.messages
+	GateArchive          Gate = "session_archive"   // method session.archive
+)
+
+func init() {
+	RegisterGate(GateProcesses, []string{"process.list"}, "background_processes", "procs")
+	RegisterGate(GateMonitors, []string{"monitor.list"}, "monitor")
+	RegisterGate(GateProcessLogs, []string{"process.logs"})
+	RegisterGate(GateToolBackground, []string{"tool.background"}, "background_tools")
+	RegisterGate(GateSchedules, []string{"schedule.create"}, "schedule", "loop")
+	RegisterGate(GateGoals, []string{"session.goal.set"}, "goal")
+	RegisterGate(GateSubAgents, []string{"agent.cancel"}, "session_tree")
+	RegisterGate(GateBackgroundAgents, nil)
+	RegisterGate(GateAgentCancel, []string{"agent.cancel"})
+	RegisterGate(GateSessionTree, []string{"session.tree"}, "subagents")
+	RegisterGate(GateOverview, []string{"session.overview"})
+	RegisterGate(GateGlobalEvents, []string{"events.subscribe_all"})
+	RegisterGate(GateMessaging, []string{"session.send_message"})
+	RegisterGate(GatePeers, []string{"session.peers"}, "messaging")
+	RegisterGate(GateSessionMessages, []string{"session.messages"}, "messaging")
+	RegisterGate(GateArchive, []string{"session.archive"})
+}

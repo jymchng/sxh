@@ -20,8 +20,11 @@ working as the lowest ("system") layer under those files.
 | `database.busy_timeout` | `SXH_DB_BUSY_TIMEOUT` | `5s` | per-connection busy pragma |
 | `database.max_conns` | `SXH_DB_MAX_CONNS` | `8` | pool size |
 | `socket.path` | `SXH_SOCKET_PATH` | `<data>/sxh.sock` | Unix transport |
-| `http.enabled` | `SXH_HTTP_ENABLED` | `true` | HTTP/WS transport |
+| `http.enabled` | `SXH_HTTP_ENABLED` | `false` | HTTP/WS transport (opt-in, see [http](#http)) |
 | `http.listen` | `SXH_HTTP_LISTEN` | `127.0.0.1:7600` | bind address |
+| `http.allowed_hosts` | `SXH_HTTP_ALLOWED_HOSTS` | `[]` | extra accepted `Host` header values |
+| `http.allowed_origins` | `SXH_HTTP_ALLOWED_ORIGINS` | `[]` | browser origins allowed to call the transport |
+| `http.insecure_no_auth` | `SXH_HTTP_INSECURE_NO_AUTH` | `false` | disable the bearer token (loopback only) |
 | `log.level` | `SXH_LOG_LEVEL` | `info` | debug/info/warn/error |
 | `log.format` | `SXH_LOG_FORMAT` | `json` | json/text |
 | `artifacts.dir` | `SXH_ARTIFACTS_DIR` | `<data>/artifacts` | content store |
@@ -102,8 +105,44 @@ Suggested production baseline: allow read-only tools, `ask` for
 { "auth": { "tokens": { "<secret>": "admin", "<other>": "approver" } } }
 ```
 
-Empty (default) = local unix-socket trust, anonymous connections are
-admin. With tokens set, anonymous HTTP/WS connections are observers and
-upgrade via `runtime.auth`; `SXH_AUTH_TOKEN` env adds an admin token.
-TLS/reverse-proxy is out of scope for the local daemon; do not expose
-the HTTP listener unauthenticated.
+Empty (default) = local trust on the Unix socket: its connections are
+admin. With tokens set, anonymous Unix-socket connections are observers
+and upgrade via `runtime.auth`; `SXH_AUTH_TOKEN` env adds an admin
+token.
+
+HTTP and WebSocket requests always need a bearer token: one of
+`auth.tokens` (with its role), or, when `auth.tokens` is empty, the
+token the daemon generates in `<data_dir>/http.token` (admin). There is
+no anonymous HTTP/WS connection.
+
+## http
+
+```json
+{ "http": {
+    "enabled": true,
+    "listen": "127.0.0.1:7600",
+    "allowed_hosts": ["sxh.internal"],
+    "allowed_origins": ["https://app.example"],
+    "insecure_no_auth": false
+} }
+```
+
+Off by default; the Unix socket is the local transport. Details and
+rationale: [protocol/transport.md](protocol/transport.md).
+
+| Key | Meaning |
+|---|---|
+| `enabled` | Serve `POST /rpc`, `GET /ws`, `/healthz` and `/metrics`. |
+| `listen` | `host:port`. A non-loopback address (`0.0.0.0:7600`, `:7600`, a LAN address) requires `auth.tokens`; otherwise the daemon refuses to start. |
+| `allowed_hosts` | `Host` header values accepted besides loopback names (`localhost`, `127.0.0.0/8`, `::1`) and the host of `listen`. An entry is `name` (any port) or `name:port`. Needed when clients reach the daemon under another name, for example behind a reverse proxy or on a wildcard listen address. Other hosts get `403`. Env: comma-separated. |
+| `allowed_origins` | Exact `Origin` values (`scheme://host[:port]`, no path, no wildcard) of web applications allowed to call the daemon. Every other request that carries an `Origin` header gets `403`, including WebSocket upgrades. Env: comma-separated. |
+| `insecure_no_auth` | `true` removes the bearer-token requirement: every local user and process is admin. Logged as a `WARN` at startup; refused (the daemon does not start) on a non-loopback `listen`. The Host, Origin and content-type checks stay on. |
+
+The generated token file: `<data_dir>/http.token`, mode `0600`, written
+atomically, reused across restarts, removed when `auth.tokens` or
+`insecure_no_auth` make it unused. Delete it while the daemon is stopped
+to rotate the token. `pkg/client` reads it for loopback URLs when no
+token is given.
+
+The transport is plain HTTP. For remote access put TLS in front of it (a
+reverse proxy or an SSH tunnel) and use `auth.tokens`.

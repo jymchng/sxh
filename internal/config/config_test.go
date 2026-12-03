@@ -27,7 +27,7 @@ func TestValidateRejectsBadValues(t *testing.T) {
 		"mailbox policy":   func(c *Config) { c.Actor.MailboxPolicy = "explode" },
 		"embedded workers": func(c *Config) { c.Workers.Embedded = 0 },
 		"lease ttl":        func(c *Config) { c.Workers.LeaseTTL = 0 },
-		"http listen":      func(c *Config) { c.HTTP.Listen = "" },
+		"http listen":      func(c *Config) { c.HTTP.Enabled = true; c.HTTP.Listen = "" },
 		"db path":          func(c *Config) { c.Database.Path = "" },
 		"db maxconns":      func(c *Config) { c.Database.MaxConns = -1 },
 		"socket path":      func(c *Config) { c.Socket.Path = " " },

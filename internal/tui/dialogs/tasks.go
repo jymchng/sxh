@@ -1,0 +1,817 @@
+package dialogs
+
+import (
+	"strings"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+
+	"github.com/sxh-io/sxh/internal/tui/anim"
+	"github.com/sxh-io/sxh/internal/tui/keymap"
+	"github.com/sxh-io/sxh/internal/tui/layout"
+	"github.com/sxh-io/sxh/internal/tui/state"
+	"github.com/sxh-io/sxh/internal/tui/term"
+	"github.com/sxh-io/sxh/internal/tui/theme"
+)
+
+// The background tasks pane (/tasks, /bashes; BG-03, BG-04; captures
+// tui/30, 31, 35 and cc/06): running shells, monitors and agents, the
+// finished ones under "Earlier in this session", and a detail view with
+// the process log. The pane reads the session mirror (state.Background,
+// state.Agents); it asks the app for logs and stops with the Task*Intent
+// messages and gets logs back through SetLogs.
+
+// TasksID is the pane id.
+const TasksID = "tasks"
+
+// Task kinds.
+const (
+	TaskShell   = "shell"
+	TaskMonitor = "monitor"
+	TaskAgent   = "agent"
+)
+
+// TaskStopIntent stops a process (process.stop), a monitor
+// (monitor.stop) or a subagent (agent.cancel).
+type TaskStopIntent struct{ Kind, ID, Label string }
+
+// TaskLogsIntent reads a process log page (process.logs): TailLines > 0
+// reads the last lines, else MaxBytes from Offset.
+type TaskLogsIntent struct {
+	ProcessID string
+	Offset    int64
+	MaxBytes  int
+	TailLines int
+}
+
+// TaskViewAgentIntent opens a subagent's transcript (read-only view).
+type TaskViewAgentIntent struct{ ChildID string }
+
+// TaskStopAllIntent stops every running subagent (Ctrl+X Ctrl+K hint).
+type TaskStopAllIntent struct{}
+
+// Task keymap actions (context keymap.Tasks, which inherits Select).
+const (
+	TaskStop       keymap.Action = "tasks:stop"
+	TaskBack       keymap.Action = "tasks:back"
+	TaskForeground keymap.Action = "tasks:foreground"
+	TaskPageUp     keymap.Action = "tasks:pageUp"
+	TaskPageDown   keymap.Action = "tasks:pageDown"
+	TaskClose      keymap.Action = "tasks:close"
+)
+
+func init() {
+	for _, b := range []struct {
+		a    keymap.Action
+		desc string
+		keys []string
+	}{
+		{TaskStop, "Stop the selected task", []string{"x"}},
+		{TaskBack, "Back to the task list", []string{"left"}},
+		{TaskForeground, "Open the agent's transcript", []string{"f"}},
+		{TaskPageUp, "Scroll the output up", []string{"pgup"}},
+		{TaskPageDown, "Scroll the output down", []string{"pgdown"}},
+		{TaskClose, "Close the task detail", []string{"space"}},
+	} {
+		keymap.RegisterAction(keymap.ActionInfo{Name: b.a, Description: b.desc})
+		for _, k := range b.keys {
+			keymap.RegisterBinding(keymap.Binding{Context: keymap.Tasks, Keys: k, Action: b.a})
+		}
+	}
+}
+
+type taskRow struct {
+	kind    string
+	id      string
+	label   string
+	status  string // running | exit N | failed | stopped | …
+	live    bool
+	header  string // group header row
+	earlier bool   // the "Earlier in this session" toggle
+}
+
+type logBuf struct {
+	text     string
+	from     int64 // offset of text[0]
+	end      int64
+	eof      bool
+	err      string
+	loading  bool
+	complete bool // from == 0
+}
+
+// Tasks is the background tasks pane.
+type Tasks struct {
+	sel       int
+	expanded  bool
+	detail    *taskRow // nil: list
+	scroll    int      // detail output: lines up from the bottom
+	logs      map[string]*logBuf
+	stopAsked map[string]time.Time
+}
+
+// NewTasks builds the pane.
+func NewTasks() *Tasks {
+	return &Tasks{logs: map[string]*logBuf{}, stopAsked: map[string]time.Time{}}
+}
+
+func (d *Tasks) ID() string                 { return TasksID }
+func (d *Tasks) Placement() Placement       { return Pane }
+func (d *Tasks) Modal() bool                { return true }
+func (d *Tasks) Contexts() []keymap.Context { return []keymap.Context{keymap.Tasks, keymap.Select} }
+func (d *Tasks) HandleKey(env Env, msg tea.KeyPressMsg) (bool, tea.Cmd) {
+	return true, nil
+}
+func (d *Tasks) Height(env Env, w int) int { return len(d.View(env, w, 1<<20)) }
+
+// Sync keeps the selection valid as tasks come and go.
+func (d *Tasks) Sync(env Env, ch state.Change) tea.Cmd {
+	rows := d.rows(env)
+	if d.sel >= len(rows) {
+		d.sel = max(len(rows)-1, 0)
+	}
+	return nil
+}
+
+// OpenDetail opens the detail of a task (from the footer or a row).
+func (d *Tasks) OpenDetail(env Env, kind, id string) tea.Cmd {
+	for _, r := range d.rows(env) {
+		if r.kind == kind && r.id == id {
+			rr := r
+			return d.open(env, &rr)
+		}
+	}
+	return nil
+}
+
+// Detail returns the open detail (kind, id), if any.
+func (d *Tasks) Detail() (kind, id string) {
+	if d.detail == nil {
+		return "", ""
+	}
+	return d.detail.kind, d.detail.id
+}
+
+// SetLogs stores a log page read by the app. A page that ends where the
+// buffer starts is prepended (paging back); otherwise it replaces it.
+func (d *Tasks) SetLogs(processID, chunk string, offset, next, end int64, eof bool, err string) {
+	b := d.logs[processID]
+	if b == nil {
+		b = &logBuf{}
+		d.logs[processID] = b
+	}
+	b.loading = false
+	if err != "" {
+		b.err = err
+		return
+	}
+	b.err = ""
+	if b.text != "" && next == b.from && offset < b.from {
+		b.text = chunk + b.text
+		b.from = offset
+	} else {
+		b.text, b.from = chunk, offset
+	}
+	b.end, b.eof = max(end, next), eof
+	b.complete = b.from == 0
+}
+
+func (d *Tasks) rows(env Env) []taskRow {
+	s := env.Session
+	if s == nil {
+		return nil
+	}
+	b, a := s.Background(), s.Agents()
+	var shells, mons, agents, earlier []taskRow
+	for _, p := range b.Processes() {
+		if b.MonitorOfProcess(p.ID) != nil {
+			continue
+		}
+		r := taskRow{kind: TaskShell, id: p.ID, label: p.Label(), live: p.Running()}
+		r.status = procStatus(p)
+		if r.live {
+			shells = append(shells, r)
+		} else {
+			earlier = append(earlier, r)
+		}
+	}
+	for _, m := range b.Monitors() {
+		r := taskRow{kind: TaskMonitor, id: m.ID, label: orBlank(m.Description, m.Command), live: m.Active()}
+		r.status = monStatus(m)
+		if r.live {
+			mons = append(mons, r)
+		} else {
+			earlier = append(earlier, r)
+		}
+	}
+	for _, c := range a.All() {
+		r := taskRow{kind: TaskAgent, id: c.ChildID, label: c.Label(), live: c.Live()}
+		r.status = agentStatus(c, env.Now)
+		if r.live {
+			agents = append(agents, r)
+		} else {
+			earlier = append(earlier, r)
+		}
+	}
+	groups := 0
+	for _, g := range [][]taskRow{shells, mons, agents} {
+		if len(g) > 0 {
+			groups++
+		}
+	}
+	var out []taskRow
+	add := func(title string, rs []taskRow) {
+		if len(rs) == 0 {
+			return
+		}
+		if groups > 1 {
+			out = append(out, taskRow{header: title})
+		}
+		out = append(out, rs...)
+	}
+	add("Shells", shells)
+	add("Monitors", mons)
+	add("Agents", agents)
+	out = append(out, taskRow{earlier: true, label: "Earlier in this session (" + itoa(len(earlier)) + ")"})
+	if d.expanded {
+		out = append(out, earlier...)
+	}
+	return out
+}
+
+func procStatus(p *state.Process) string {
+	switch {
+	case p.Running():
+		return "running"
+	case p.Status == state.ProcLost:
+		return "interrupted"
+	case p.Status == state.ProcKilled && p.Detail == state.ProcDetailShutdown:
+		return "stopped · sxhd shut down"
+	case p.Status == state.ProcKilled:
+		return "stopped"
+	case p.ExitCode != nil && *p.ExitCode != 0:
+		return "failed · exit " + itoa(*p.ExitCode)
+	}
+	return "done"
+}
+
+func monStatus(m *state.Monitor) string {
+	switch {
+	case m.Active():
+		return "running"
+	case m.EndReason == state.MonReasonStreamEnded:
+		return "stream ended"
+	case m.EndReason == state.MonReasonScriptFailed:
+		if m.ExitCode != nil {
+			return "script failed (exit " + itoa(*m.ExitCode) + ")"
+		}
+		return "script failed"
+	case m.EndReason == state.MonReasonStopped:
+		return "stopped"
+	case m.EndReason == state.MonReasonExpired:
+		return "expired"
+	case m.EndReason == state.MonReasonLost:
+		return "interrupted"
+	case m.EndReason == state.MonReasonShutdown:
+		return "stopped · sxhd shut down"
+	case m.EndReason == state.MonReasonFailed:
+		return "failed"
+	}
+	return orBlank(m.State, "ended")
+}
+
+func agentStatus(c *state.Subagent, now time.Time) string {
+	parts := []string{c.TypeName()}
+	if c.Live() {
+		if len(c.Attention) > 0 {
+			parts = append(parts, "needs input")
+		} else {
+			parts = append(parts, "running")
+		}
+	} else {
+		parts = append(parts, orBlank(c.Status, "done"))
+	}
+	if !c.StartedAt.IsZero() {
+		parts = append(parts, "started "+ago(now.Sub(c.StartedAt))+" ago")
+	}
+	return strings.Join(parts, " · ")
+}
+
+func ago(d time.Duration) string {
+	switch {
+	case d < time.Minute:
+		return itoa(int(max(d, 0)/time.Second)) + "s"
+	case d < time.Hour:
+		return itoa(int(d/time.Minute)) + "m"
+	case d < 24*time.Hour:
+		return itoa(int(d/time.Hour)) + "h"
+	}
+	return itoa(int(d/(24*time.Hour))) + "d"
+}
+
+// orBlank returns d when s is blank.
+func orBlank(s, d string) string {
+	if strings.TrimSpace(s) == "" {
+		return d
+	}
+	return s
+}
+
+func itoa(n int) string {
+	if n < 0 {
+		return "-" + itoa(-n)
+	}
+	if n < 10 {
+		return string(rune('0' + n))
+	}
+	return itoa(n/10) + string(rune('0'+n%10))
+}
+
+func (d *Tasks) selectable(rows []taskRow, i int) bool {
+	return i >= 0 && i < len(rows) && rows[i].header == ""
+}
+
+func (d *Tasks) move(rows []taskRow, dir int) {
+	for i := d.sel + dir; i >= 0 && i < len(rows); i += dir {
+		if d.selectable(rows, i) {
+			d.sel = i
+			return
+		}
+	}
+}
+
+func (d *Tasks) current(env Env) (taskRow, bool) {
+	rows := d.rows(env)
+	if !d.selectable(rows, d.sel) {
+		d.sel = 0
+		for d.sel < len(rows) && !d.selectable(rows, d.sel) {
+			d.sel++
+		}
+	}
+	if d.sel < len(rows) {
+		return rows[d.sel], true
+	}
+	return taskRow{}, false
+}
+
+func (d *Tasks) open(env Env, r *taskRow) tea.Cmd {
+	d.detail, d.scroll = r, 0
+	if r.kind == TaskShell || r.kind == TaskMonitor {
+		pid := r.id
+		if r.kind == TaskMonitor {
+			if m := env.Session.Background().Monitor(r.id); m != nil {
+				pid = m.ProcessID
+			}
+		}
+		if pid == "" || !env.HasGate("process_logs") {
+			return nil
+		}
+		b := d.logs[pid]
+		if b == nil {
+			b = &logBuf{}
+			d.logs[pid] = b
+		}
+		b.loading = true
+		return emitMsg(TaskLogsIntent{ProcessID: pid, TailLines: 200})
+	}
+	return nil
+}
+
+func emitMsg(m tea.Msg) tea.Cmd { return func() tea.Msg { return m } }
+
+func (d *Tasks) stop(env Env, r taskRow) tea.Cmd {
+	if !r.live {
+		return nil
+	}
+	if t, ok := d.stopAsked[r.id]; ok && env.Now.Sub(t) < 5*time.Second {
+		return nil
+	}
+	d.stopAsked[r.id] = env.Now
+	return emitMsg(TaskStopIntent{Kind: r.kind, ID: r.id, Label: r.label})
+}
+
+// HandleAction implements Dialog.
+func (d *Tasks) HandleAction(env Env, a keymap.Action, key string) (bool, tea.Cmd) {
+	if d.detail != nil {
+		return d.detailAction(env, a)
+	}
+	rows := d.rows(env)
+	switch a {
+	case keymap.SelectPrev:
+		d.move(rows, -1)
+	case keymap.SelectNext:
+		d.move(rows, 1)
+	case keymap.SelectAccept:
+		r, ok := d.current(env)
+		if !ok {
+			return true, nil
+		}
+		if r.earlier {
+			d.expanded = !d.expanded
+			return true, nil
+		}
+		return true, d.open(env, &r)
+	case TaskForeground:
+		if r, ok := d.current(env); ok && r.kind == TaskAgent {
+			return true, emitMsg(TaskViewAgentIntent{ChildID: r.id})
+		}
+	case TaskStop:
+		if r, ok := d.current(env); ok {
+			return true, d.stop(env, r)
+		}
+	case keymap.SelectCancel, TaskClose, keymap.AppEscape:
+		return true, Close(TasksID, "")
+	case keymap.AgentsStopAll:
+		return true, emitMsg(TaskStopAllIntent{})
+	}
+	return true, nil
+}
+
+func (d *Tasks) detailAction(env Env, a keymap.Action) (bool, tea.Cmd) {
+	r := *d.detail
+	switch a {
+	case TaskBack:
+		d.detail = nil
+	case keymap.SelectAccept, TaskClose:
+		if r.kind == TaskAgent && a == keymap.SelectAccept {
+			return true, emitMsg(TaskViewAgentIntent{ChildID: r.id})
+		}
+		return true, Close(TasksID, "")
+	case keymap.SelectCancel, keymap.AppEscape:
+		return true, Close(TasksID, "")
+	case TaskStop:
+		live := false
+		for _, x := range d.rows(env) {
+			if x.kind == r.kind && x.id == r.id {
+				live = x.live
+			}
+		}
+		r.live = live
+		return true, d.stop(env, r)
+	case TaskForeground:
+		if r.kind == TaskAgent {
+			return true, emitMsg(TaskViewAgentIntent{ChildID: r.id})
+		}
+	case keymap.SelectPrev:
+		d.scroll++
+		return true, d.maybePage(env)
+	case keymap.SelectNext:
+		d.scroll = max(d.scroll-1, 0)
+	case TaskPageUp:
+		d.scroll += 8
+		return true, d.maybePage(env)
+	case TaskPageDown:
+		d.scroll = max(d.scroll-8, 0)
+	}
+	return true, nil
+}
+
+// maybePage asks for the page before the buffer when scrolled past it.
+func (d *Tasks) maybePage(env Env) tea.Cmd {
+	pid := d.detailProcess(env)
+	b := d.logs[pid]
+	if b == nil || b.loading || b.complete || b.from <= 0 {
+		return nil
+	}
+	lines := len(strings.Split(strings.TrimRight(b.text, "\n"), "\n"))
+	if d.scroll < lines-12 {
+		return nil
+	}
+	b.loading = true
+	off := max(b.from-64<<10, 0)
+	return emitMsg(TaskLogsIntent{ProcessID: pid, Offset: off, MaxBytes: int(b.from - off)})
+}
+
+func (d *Tasks) detailProcess(env Env) string {
+	if d.detail == nil {
+		return ""
+	}
+	if d.detail.kind == TaskMonitor {
+		if m := env.Session.Background().Monitor(d.detail.id); m != nil {
+			return m.ProcessID
+		}
+		return ""
+	}
+	return d.detail.id
+}
+
+// View implements Dialog.
+func (d *Tasks) View(env Env, w, h int) []string {
+	if d.detail != nil {
+		return d.detailView(env, w, h)
+	}
+	th, g := env.Theme, env.Glyphs
+	rows := d.rows(env)
+	d.current(env)
+	var shells, mons, agents int
+	for _, r := range rows {
+		if r.live {
+			switch r.kind {
+			case TaskShell:
+				shells++
+			case TaskMonitor:
+				mons++
+			case TaskAgent:
+				agents++
+			}
+		}
+	}
+	body := []string{"  " + th.Render(theme.TextStrong, "Background")}
+	sub := TasksSummary(shells, mons, agents)
+	if sub == "" {
+		sub = "No tasks currently running"
+	}
+	body = append(body, "  "+th.Render(theme.Subtle, sub), "")
+	// The label column gives way to the widest status, down to 12 cells.
+	statusW := 0
+	for _, r := range rows {
+		statusW = max(statusW, term.Width(r.status))
+	}
+	labelW := min(50, max(w-9-statusW, 12))
+	for i, r := range rows {
+		marker := "  "
+		if i == d.sel {
+			marker = th.Render(theme.Suggestion, g.Prompt) + " "
+		}
+		switch {
+		case r.header != "":
+			body = append(body, "    "+th.Render(theme.Subtle, r.header))
+		case r.earlier:
+			lbl := r.label
+			if i == d.sel {
+				lbl = th.Render(theme.Suggestion, lbl)
+			}
+			body = append(body, "  "+marker+lbl)
+		default:
+			dot := th.Render(theme.Subtle, "  ")
+			if r.live {
+				dot = th.Render(theme.Accent, g.Bullet) + " "
+			}
+			label := term.PadRight(term.TruncateWith(term.Sanitize(r.label, term.Inline), labelW, g.Ellipsis), labelW)
+			if i == d.sel {
+				label = th.Render(theme.Suggestion, label)
+			}
+			status := term.TruncateWith(term.Sanitize(r.status, term.Inline), max(w-9-labelW, 1), g.Ellipsis)
+			body = append(body, "  "+marker+dot+label+"   "+th.Render(theme.Subtle, status))
+		}
+	}
+	hint := "Esc to close"
+	if r, ok := d.current(env); ok {
+		switch {
+		case r.earlier && len(rows) == 1:
+			hint = "Esc to close"
+		case r.earlier:
+			hint = "↑/↓ to navigate · Enter to expand · Esc to close"
+			if d.expanded {
+				hint = "↑/↓ to navigate · Enter to collapse · Esc to close"
+			}
+		case r.kind == TaskAgent && r.live:
+			hint = "↑/↓ to navigate · x to stop · Enter to view · f to foreground · " + stopAllKeys(env) + " to stop all agents · Esc to close"
+		case r.live:
+			hint = "↑/↓ to navigate · x to stop · Enter to view · Esc to close"
+		default:
+			hint = "↑/↓ to navigate · Enter to view · Esc to close"
+		}
+	}
+	f := Frame{RuleTok: theme.RuleDashed, Margin: 2, Hint: term.TruncateWith(hint, w-2, g.Ellipsis)}
+	return f.Render(env, body, w, h)
+}
+
+func stopAllKeys(env Env) string {
+	if env.Keys != nil {
+		if k := env.Keys.KeysFor(keymap.Global, keymap.AgentsStopAll); len(k) > 0 {
+			return k[0]
+		}
+	}
+	return "ctrl+x ctrl+k"
+}
+
+// TasksSummary is `1 shell`, `2 monitors`, or `N background tasks`.
+func TasksSummary(shells, monitors, agents int) string {
+	kinds := 0
+	for _, n := range []int{shells, monitors, agents} {
+		if n > 0 {
+			kinds++
+		}
+	}
+	switch {
+	case kinds == 0:
+		return ""
+	case kinds > 1:
+		return itoa(shells+monitors+agents) + " background tasks"
+	case shells > 0:
+		return plural(shells, "shell")
+	case monitors > 0:
+		return plural(monitors, "monitor")
+	}
+	return plural(agents, "agent")
+}
+
+func plural(n int, w string) string {
+	if n == 1 {
+		return "1 " + w
+	}
+	return itoa(n) + " " + w + "s"
+}
+
+func (d *Tasks) detailView(env Env, w, h int) []string {
+	th, g := env.Theme, env.Glyphs
+	r := *d.detail
+	s := env.Session
+	var body []string
+	kv := func(k, v string) {
+		body = append(body, "  "+th.Render(theme.Subtle, term.PadRight(k+":", 10))+term.TruncateWith(term.Sanitize(v, term.Inline), w-14, g.Ellipsis))
+	}
+	hint := "← to go back · x to stop · Enter/Space to close · Esc to close"
+	switch r.kind {
+	case TaskShell, TaskMonitor:
+		var cmd, status string
+		var started time.Time
+		var ended *time.Time
+		if r.kind == TaskShell {
+			p := s.Background().Process(r.id)
+			if p == nil {
+				break
+			}
+			cmd, status, started, ended = p.Command, procStatus(p), p.StartedAt, p.EndedAt
+			if !p.Running() {
+				hint = "← to go back · Enter/Space to close · Esc to close"
+			}
+		} else {
+			m := s.Background().Monitor(r.id)
+			if m == nil {
+				break
+			}
+			cmd, status, started, ended = m.Command, monStatus(m), m.CreatedAt, m.EndedAt
+			if p := s.Background().Process(m.ProcessID); cmd == "" && p != nil {
+				cmd = p.Command
+			}
+			if !m.Active() {
+				hint = "← to go back · Enter/Space to close · Esc to close"
+			}
+		}
+		body = append(body, "  "+th.Render(theme.TextStrong, term.TruncateWith(term.Sanitize(r.label, term.Inline), w-2, g.Ellipsis)),
+			"  "+th.Render(theme.Subtle, r.kind))
+		kv("Status", status)
+		if !started.IsZero() {
+			end := env.Now
+			if ended != nil {
+				end = *ended
+			}
+			kv("Runtime", anim.FormatElapsed(end.Sub(started).Truncate(time.Second)))
+		}
+		if r.kind == TaskMonitor {
+			kv("Script", cmd)
+		} else {
+			kv("Command", cmd)
+		}
+		body = append(body, d.outputBox(env, w, max(h-len(body)-6, 3))...)
+	case TaskAgent:
+		c := s.Agents().Get(r.id)
+		if c == nil {
+			break
+		}
+		hint = "← to go back · Enter to view transcript · x to stop · Esc to close"
+		if !c.Live() {
+			hint = "← to go back · Enter to view transcript · Esc to close"
+		}
+		body = append(body, "  "+th.Render(theme.TextStrong, term.TruncateWith(term.Sanitize(c.Label(), term.Inline), w-2, g.Ellipsis)))
+		end := env.Now
+		if !c.Live() && !c.EndedAt.IsZero() {
+			end = c.EndedAt
+		}
+		meta := []string{c.TypeName(), anim.FormatElapsed(end.Sub(c.StartedAt).Truncate(time.Second))}
+		if n := agentTokens(c); n > 0 {
+			meta = append(meta, anim.FormatTokens(n)+" tokens")
+		}
+		if c.Usage != nil && c.Usage.ModelCalls > 0 {
+			meta = append(meta, plural(c.Usage.ModelCalls, "model call"))
+		}
+		if c.Model != "" {
+			meta = append(meta, c.Model)
+		}
+		body = append(body, "  "+th.Render(theme.Subtle, term.TruncateWith(term.Sanitize(strings.Join(meta, " · "), term.Inline), w-2, g.Ellipsis)), "")
+		status := orBlank(c.Status, "running")
+		if len(c.Attention) > 0 {
+			status = "waiting for " + map[bool]string{true: "an answer", false: "approval"}[c.Attention[0].Kind == "interaction"]
+		}
+		kv("Status", status)
+		if c.Activity != "" && c.Live() {
+			kv("Activity", c.Activity)
+		}
+		if len(c.ToolCalls) > 0 {
+			body = append(body, "", "  "+th.Render(theme.TextStrong, "Progress"))
+			for _, t := range c.ToolCalls {
+				body = append(body, "  "+th.Render(theme.Subtle, g.Message)+" "+term.Sanitize(t, term.Inline))
+			}
+		}
+		if c.ResultPrev != "" && !c.Live() {
+			body = append(body, "", "  "+th.Render(theme.TextStrong, "Result"))
+			for i, l := range term.Wrap(term.Sanitize(c.ResultPrev, term.Prose), w-4) {
+				if i == 4 {
+					break
+				}
+				body = append(body, "  "+l)
+			}
+		}
+		if c.Prompt != "" {
+			body = append(body, "", "  "+th.Render(theme.TextStrong, "Prompt"))
+			for i, l := range term.Wrap(term.Sanitize(c.Prompt, term.Prose), w-4) {
+				if i == 4 {
+					break
+				}
+				body = append(body, "  "+th.Render(theme.Subtle, l))
+			}
+		}
+	}
+	if len(body) == 0 {
+		body = []string{"  " + th.Render(theme.Subtle, "This task is no longer listed.")}
+		hint = "← to go back · Esc to close"
+	}
+	f := Frame{RuleTok: theme.RuleDashed, Margin: 2, Hint: term.TruncateWith(hint, w-2, g.Ellipsis)}
+	return f.Render(env, body, w, h)
+}
+
+func agentTokens(c *state.Subagent) int64 {
+	if c.Usage != nil && c.Usage.Total() > 0 {
+		return c.Usage.Total()
+	}
+	return c.Tokens
+}
+
+// outputBox renders the rounded Output box and the `Showing N lines` row.
+func (d *Tasks) outputBox(env Env, w, room int) []string {
+	th, g := env.Theme, env.Glyphs
+	pid := d.detailProcess(env)
+	text := ""
+	note := ""
+	b := d.logs[pid]
+	p := env.Session.Background().Process(pid)
+	switch {
+	case !env.HasGate("process_logs"):
+		note = "output needs sxhd process logs (process_logs)"
+	case b == nil || (b.loading && b.text == ""):
+		note = "loading output" + g.Ellipsis
+	case b.err != "":
+		note = "output unavailable: " + b.err
+	default:
+		text = b.text
+	}
+	// Live output past what the log page holds.
+	if p != nil && p.Tail != "" {
+		end := int64(0)
+		if b != nil {
+			end = b.from + int64(len(b.text))
+		}
+		if b == nil || b.text == "" {
+			if note == "" || strings.HasPrefix(note, "loading") {
+				text, note = p.Tail, ""
+			}
+		} else if p.TailFrom >= 0 && p.TailFrom+int64(len(p.Tail)) > end {
+			skip := end - p.TailFrom
+			if skip >= 0 && skip < int64(len(p.Tail)) {
+				text += p.Tail[skip:]
+			}
+		}
+	}
+	out := []string{"", "  " + th.Render(theme.TextStrong, "Output")}
+	inner := max(w-6, 4)
+	top := "  " + g.RoundTL + strings.Repeat(g.BoxH, inner+2) + g.RoundTR
+	bot := "  " + g.RoundBL + strings.Repeat(g.BoxH, inner+2) + g.RoundBR
+	box := func(l string) string {
+		return "  " + g.BoxV + " " + term.PadRight(term.TruncateWith(l, inner, g.Ellipsis), inner) + " " + g.BoxV
+	}
+	if note != "" {
+		return append(out, top, box(th.Render(theme.Subtle, note)), bot)
+	}
+	lines := strings.Split(strings.TrimRight(term.Sanitize(text, term.ToolOutput), "\n"), "\n")
+	if len(lines) == 1 && lines[0] == "" {
+		lines = nil
+	}
+	if len(lines) == 0 {
+		return append(out, top, box(th.Render(theme.Subtle, "(no output yet)")), bot)
+	}
+	h := min(max(room-4, 1), 10)
+	if env.Session != nil && room > 20 {
+		h = room - 4
+	}
+	d.scroll = min(d.scroll, max(len(lines)-h, 0))
+	end := len(lines) - d.scroll
+	start := max(end-h, 0)
+	out = append(out, top)
+	for _, l := range lines[start:end] {
+		out = append(out, box(l))
+	}
+	out = append(out, bot)
+	showing := "Showing " + plural(end-start, "line")
+	if start > 0 || (b != nil && !b.complete && b.from > 0) {
+		showing += " · ↑/↓ to scroll"
+	}
+	if d.scroll > 0 {
+		showing += " · " + itoa(d.scroll) + " below"
+	}
+	return append(out, "  "+th.Render(theme.Subtle, showing))
+}
+
+// Fit lines helper for callers wanting the pane's lines at a width.
+var _ = layout.Fit
