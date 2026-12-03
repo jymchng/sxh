@@ -676,7 +676,7 @@ entries; no hook runs; no MCP tool or skill tool is offered.
 | `hooks.<Event>` | `[{matcher, command, timeout}]` (timeout: seconds or a duration string; default 60 s, max 10 min) |
 | `mcp.servers.<name>` | `{command, args, env, cwd}` or `{url, headers}`, optional `type`, `disabled` |
 | `mcp.startup_timeout` | connect + initialize + listing (default 15 s) |
-| `mcp.call_timeout` | one call (default 120 s) |
+| `mcp.call_timeout` | one call (default 120 s); a tool call that may move to the background (`mcp.auto_background` on) is bounded by `mcp.background_timeout` instead |
 | `mcp.tool_search` | `auto` (default, 10%), `auto:N`, `true`, `false`: when MCP tool definitions are deferred behind `ToolSearch` |
 | `mcp.auto_background` | delay after which a running MCP call moves to the background (default `2m`; `off` or `0` disables) |
 | `mcp.background_timeout` | bound of a call that may move to the background (default 30 min, at least `call_timeout`) |
