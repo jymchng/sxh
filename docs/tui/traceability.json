@@ -1900,10 +1900,10 @@
     "tests": "TestMarkdownInlineStyles, TestMarkdownHeadingsQuoteListsRule, TestMarkdownLinks, TestMarkdownCodeBlocks, TestMarkdownTableFallback, TestMarkdownRawHTMLAndEntitiesAreText, TestMarkdownStylesNeverCrossLines"
   },
   "REND-04": {
-    "impl": "internal/tui (TUI-6): chroma highlighting for code blocks; results live in the per-block render cache, so a block is highlighted once per revision/width; tui.json syntaxHighlighting toggles it",
-    "notes": "Gaps: highlighting runs in the render (cached), not on a worker; no Ctrl+T theme-picker toggle. chroma gives each regex 250 ms, so on a starved CPU a block can fall back to plain code until it re-renders.",
+    "impl": "internal/tui (TUI-6): chroma highlighting for code blocks; results live in the per-block render cache, so a block is highlighted once per revision/width; tui.json syntaxHighlighting toggles it; PART-R: Ctrl+T in the /theme picker turns code highlighting off and on (`Syntax highlighting on (ctrl+t to disable)` / `Syntax highlighting disabled (ctrl+t to enable)` under the preview, whose code sample follows it), applies it at once and saves tui.json syntaxHighlighting",
+    "notes": "Gap: highlighting is computed in the render and cached per block revision and width, not on a worker; a first render of a large block pays chroma's cost on the UI goroutine. sxh has no separate syntax theme (code colours are theme tokens), so the row names the state instead of `Syntax theme: <name>`.",
     "status": "partial",
-    "tests": "TestHyperlinkFallbackAndSyntaxToggle, TestMarkdownCodeBlocks"
+    "tests": "TestHyperlinkFallbackAndSyntaxToggle, TestMarkdownCodeBlocks, TestThemePickerTogglesSyntax, TestGoldenTheme"
   },
   "REND-05": {
     "impl": "message.delta {item_id, kind: text, index, attempt}; agent.thinking kind thinking | internal/tui (TUI-6, PART-R): live stream rendered incrementally (closed Markdown blocks cached, only the open block re-parsed), stable scroll, responsive composer; the durable item replaces the stream in one frame; transcript/stream.go withCaret ends the open item with a steady caret `▍` (ASCII `_`, glyph Caret) after the last character, or on its own row when the row is full",

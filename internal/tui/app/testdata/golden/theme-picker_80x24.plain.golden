@@ -19,6 +19,6 @@
    2 +   console.log("Hello, sxh!");
    3   }
   ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
-  Syntax highlighting on (ctrl+t to toggle)
+  Syntax highlighting on (ctrl+t to disable)
 
   Enter to select and save · Esc to cancel

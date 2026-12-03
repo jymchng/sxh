@@ -136,12 +136,12 @@ func TestThemePickerTogglesSyntax(t *testing.T) {
 	f := cfgFixture(t, map[string]string{"tui.json": `{}`}, nil)
 	f.send(tea.WindowSizeMsg{Width: 100, Height: 40})
 	f.command("/theme")
-	f.mustContain("Syntax highlighting on (ctrl+t to toggle)")
+	f.mustContain("Syntax highlighting on (ctrl+t to disable)")
 	f.key("ctrl+t")
 	if !f.m.o.NoSyntax || !f.m.trOptions().NoSyntax {
 		t.Fatal("ctrl+t did not turn highlighting off")
 	}
-	f.mustContain("Syntax highlighting off (ctrl+t to toggle)")
+	f.mustContain("Syntax highlighting disabled (ctrl+t to enable)")
 	raw, _ := os.ReadFile(f.m.settingsPath())
 	if !strings.Contains(string(raw), `"syntaxHighlighting": false`) {
 		t.Fatalf("not saved: %s", raw)

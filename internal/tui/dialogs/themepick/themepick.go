@@ -313,11 +313,13 @@ func (p *Picker) body(env dialogs.Env, w, level int) (head, list, tail []string)
 		if level < 2 {
 			tail = append(tail, sampleRow(env, t, w, !p.syntaxOff))
 		}
-		state := "on"
+		// Claude Code: "Syntax theme: <name> (ctrl+t to disable)"; sxh's
+		// code colours belong to the theme, so the row names the state.
+		syn := "Syntax highlighting on (ctrl+t to disable)"
 		if p.syntaxOff {
-			state = "off"
+			syn = "Syntax highlighting disabled (ctrl+t to enable)"
 		}
-		tail = append(tail, "  "+t.Render(theme.Subtle, term.Truncate("Syntax highlighting "+state+" (ctrl+t to toggle)", max(w-2, 1))))
+		tail = append(tail, "  "+t.Render(theme.Subtle, term.Truncate(syn, max(w-2, 1))))
 	}
 	return head, list, tail
 }
