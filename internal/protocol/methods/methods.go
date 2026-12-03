@@ -18,9 +18,11 @@ const (
 	SessionGet     = "session.get"
 	SessionUpdate  = "session.update"
 	SessionArchive = "session.archive"
-	SessionDelete  = "session.delete"
-	SessionAttach  = "session.attach"
-	SessionDetach  = "session.detach"
+	// SessionTerminate stops a session for good (HUB-12).
+	SessionTerminate = "session.terminate"
+	SessionDelete    = "session.delete"
+	SessionAttach    = "session.attach"
+	SessionDetach    = "session.detach"
 	// SessionConfigure sets permission_mode, provider, model, effort and
 	// system_prompt (applied from the next model call).
 	SessionConfigure = "session.configure"

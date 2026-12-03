@@ -76,7 +76,7 @@ func (s *Services) TurnSubmitWith(ctx context.Context, opts SubmitOptions) (*tur
 	if err != nil {
 		return nil, err
 	}
-	if sess.Status.Terminal() || sess.Status == session.Paused {
+	if sess.Status.Terminal() || sess.Status == session.Paused || sess.Closed() {
 		return nil, fmt.Errorf("%w: session %s is %s", ErrConflict, sess.ID, sess.Status)
 	}
 	// No model provider configured (first run): reject before a turn
@@ -113,7 +113,7 @@ func (c cmdSubmit) run(ctx context.Context, a *sessionActor) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	if sess.Status.Terminal() || sess.Status == session.Paused {
+	if sess.Status.Terminal() || sess.Status == session.Paused || sess.Closed() {
 		return nil, fmt.Errorf("%w: session %s is %s", ErrConflict, sess.ID, sess.Status)
 	}
 	queued, err := s.repos.Turns.QueuedBySessionTx(ctx, s.db.SQL(), sess.ID)

@@ -27,6 +27,10 @@ func (s Status) String() string { return string(s) }
 // Terminal reports whether no further transitions are possible.
 func (s Status) Terminal() bool { return s == Archived }
 
+// Closed reports a session that ended for good (session.terminate:
+// COMPLETED; or FAILED): it takes no further turns.
+func (s *Session) Closed() bool { return s.Status == Completed || s.Status == Failed }
+
 // Running reports whether work can be submitted in this state.
 func (s Status) Running() bool { return s == Active || s == Idle }
 

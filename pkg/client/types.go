@@ -251,6 +251,9 @@ type TurnEvent struct {
 	SessionID string `json:"session_id"`
 	Status    string `json:"status,omitempty"`
 	Error     string `json:"error,omitempty"`
+	// ErrorCode and Retryable classify turn.failed (HUB-07).
+	ErrorCode string `json:"error_code,omitempty"`
+	Retryable bool   `json:"retryable,omitempty"`
 	From      string `json:"from,omitempty"`
 	To        string `json:"to,omitempty"`
 	Reason    string `json:"reason,omitempty"`

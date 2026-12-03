@@ -399,7 +399,7 @@ func (a *sessionActor) drainQueue(ctx context.Context) {
 	}
 	for _, next := range queued {
 		sess, err := a.loadSession(ctx)
-		if err != nil || sess.Status == session.Paused || sess.Status.Terminal() || a.activeTurn(ctx, sess) != nil {
+		if err != nil || sess.Status == session.Paused || sess.Status.Terminal() || sess.Closed() || a.activeTurn(ctx, sess) != nil {
 			return
 		}
 		err = a.startTurn(ctx, next, false)

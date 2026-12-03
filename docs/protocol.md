@@ -91,7 +91,7 @@ session resolved from the params with at least the listed role.
 | `interaction.answer/cancel` | — | controller for a question, approver for a plan (session of `interaction_id`) |
 | `plan.update` | — | controller (`session_id`) |
 | `workspace.trust.set` | admin | — |
-| `session.archive/delete` | — | admin (`session_id`) |
+| `session.archive/delete`, `session.terminate` | — | admin (`session_id`) |
 | `workspace.files/git_status/git_diff/roots`, `session.todos`, `instructions.list/init_prompt`, `output_style.list`, `memory.list/get` ([workspace](protocol/workspace.md), [memory](protocol/memory.md)) | — | — (reads) |
 | `session.create_worktree` | controller | — |
 | `session.add_dir/remove_dir`, `session.shell`, `memory.put/delete/remember` | — | controller (`session_id`) |
@@ -178,6 +178,23 @@ area: [workspace](protocol/workspace.md), [memory](protocol/memory.md),
   rejected value rejects the whole call. Emits `session.config_changed`.
 - `session.archive {session_id}` → `Session`
 - `session.delete {session_id}` → `{deleted}` — archived sessions only
+- `session.terminate {session_id}` → `{session_id, terminated, status,
+  cancelled_turns, children}` (feature `session_terminate`, HUB-12) — stops
+  the session for good, as opposed to `turn.cancel` (one turn) and
+  `session.archive` (hides it). In one serialized step its queued turns are
+  cancelled (`turn.cancelled`, error `terminated`), its running turn is asked
+  to stop (`turn.cancelled` follows when the execution ends) and the session
+  moves to `COMPLETED` with no current turn (`session.completed`, then
+  `session.terminated {session_id, status, by_client_id, cancelled_turns}`).
+  Then each subagent child is stopped (as `agent.cancel`: a human stop) and
+  terminated in turn; `children` lists every descendant terminated. Modules
+  react to `session.terminated`: the session's processes and monitors stop,
+  its schedules are deleted, its goal is cleared (`session_terminated`) and
+  its undelivered inbound messages fail (`target_not_accepting`). A
+  `COMPLETED` session refuses `turn.submit` and messages (-32002) and stays
+  listed (hub status `idle`, `session_status: COMPLETED`) until archived;
+  history, conversation and events are kept. Calling it on a `COMPLETED` or
+  `FAILED` session answers `terminated: false`; on an archived one, -32002.
 - `session.attach {session_id, client_id?, role}` → `Attachment` — binds the
   connection identity on first use; role dominance applies under auth
 - `session.detach {session_id, client_id?}` → `{detached}`

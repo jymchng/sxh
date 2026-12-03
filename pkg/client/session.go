@@ -173,3 +173,25 @@ func (c *Client) TurnQueueRemove(ctx context.Context, sessionID, turnID string) 
 	}
 	return &out, nil
 }
+
+// TerminateResult is the answer of session.terminate.
+type TerminateResult struct {
+	SessionID string `json:"session_id"`
+	// Terminated is false when the session was already closed.
+	Terminated     bool     `json:"terminated"`
+	Status         string   `json:"status"`
+	CancelledTurns int      `json:"cancelled_turns"`
+	Children       []string `json:"children"`
+}
+
+// SessionTerminate stops a session for good (feature session_terminate,
+// admin role): its turns are cancelled, its subagents terminated, its
+// processes, monitors, schedules and goal stopped, and it moves to
+// COMPLETED, which takes no further turns. History is kept.
+func (c *Client) SessionTerminate(ctx context.Context, sessionID string) (*TerminateResult, error) {
+	var out TerminateResult
+	if err := c.Do(ctx, "session.terminate", map[string]any{"session_id": sessionID}, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}

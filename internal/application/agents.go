@@ -197,6 +197,7 @@ func (m *AgentsModule) Init(s *Services) error {
 	s.OnEvent(event.UsageRecorded, m.onUsage)
 	s.OnEvent(event.ProcessExited, m.onChildProcessExited)
 	s.OnEvent(event.SessionArchived, m.onArchived)
+	s.OnEvent(event.SessionTerminated, m.onTerminated)
 
 	tap := s.Bus().SubscribeAll(subscription.Ephemeral, 4096)
 	m.wg.Add(1)

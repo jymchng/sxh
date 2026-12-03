@@ -40,32 +40,34 @@ const maxAnimating = 12
 const (
 	Context keymap.Context = "agentsHub"
 
-	ActUp       keymap.Action = "hub:up"
-	ActDown     keymap.Action = "hub:down"
-	ActTop      keymap.Action = "hub:top"
-	ActBottom   keymap.Action = "hub:bottom"
-	ActGroupUp  keymap.Action = "hub:groupPrev"
-	ActGroupDn  keymap.Action = "hub:groupNext"
-	ActOpen     keymap.Action = "hub:open"
-	ActAttach   keymap.Action = "hub:attach"
-	ActPeek     keymap.Action = "hub:peek"
-	ActStop     keymap.Action = "hub:stop"
-	ActFork     keymap.Action = "hub:fork"
-	ActRefresh  keymap.Action = "hub:refresh"
-	ActDispOpen keymap.Action = "hub:dispatchOpen"
-	ActBack     keymap.Action = "hub:back"
-	ActOpenNth  keymap.Action = "hub:openNth"
-	ActQuit     keymap.Action = "hub:quit"
-	ActHelp     keymap.Action = "hub:help"
-	ActSessions keymap.Action = "hub:sessions"
-	ActApprove  keymap.Action = "hub:approvals"
-	ActChildren keymap.Action = "hub:children"
-	ActPin      keymap.Action = "hub:pin"
-	ActRename   keymap.Action = "hub:rename"
-	ActMoveUp   keymap.Action = "hub:moveUp"
-	ActMoveDown keymap.Action = "hub:moveDown"
-	ActGroupBy  keymap.Action = "hub:groupMode"
-	ActFind     keymap.Action = "hub:find"
+	ActUp      keymap.Action = "hub:up"
+	ActDown    keymap.Action = "hub:down"
+	ActTop     keymap.Action = "hub:top"
+	ActBottom  keymap.Action = "hub:bottom"
+	ActGroupUp keymap.Action = "hub:groupPrev"
+	ActGroupDn keymap.Action = "hub:groupNext"
+	ActOpen    keymap.Action = "hub:open"
+	ActAttach  keymap.Action = "hub:attach"
+	ActPeek    keymap.Action = "hub:peek"
+	ActStop    keymap.Action = "hub:stop"
+	// ActTerminate stops a session for good after a confirmation (HUB-12).
+	ActTerminate keymap.Action = "hub:terminate"
+	ActFork      keymap.Action = "hub:fork"
+	ActRefresh   keymap.Action = "hub:refresh"
+	ActDispOpen  keymap.Action = "hub:dispatchOpen"
+	ActBack      keymap.Action = "hub:back"
+	ActOpenNth   keymap.Action = "hub:openNth"
+	ActQuit      keymap.Action = "hub:quit"
+	ActHelp      keymap.Action = "hub:help"
+	ActSessions  keymap.Action = "hub:sessions"
+	ActApprove   keymap.Action = "hub:approvals"
+	ActChildren  keymap.Action = "hub:children"
+	ActPin       keymap.Action = "hub:pin"
+	ActRename    keymap.Action = "hub:rename"
+	ActMoveUp    keymap.Action = "hub:moveUp"
+	ActMoveDown  keymap.Action = "hub:moveDown"
+	ActGroupBy   keymap.Action = "hub:groupMode"
+	ActFind      keymap.Action = "hub:find"
 )
 
 // hubBindings are the hub's default keys, in help order (HUB-11).
@@ -86,6 +88,7 @@ var hubBindings = []struct {
 	{ActPeek, "Peek at the selected session", []string{"space"}},
 	{ActChildren, "Show or hide the session's subagents", []string{"tab"}},
 	{ActStop, "Stop the turn; again within 2 s archives (a group: all, after a confirmation)", []string{"x", "alt+x"}},
+	{ActTerminate, "Terminate the session for good (turns, subagents, processes), after a confirmation", []string{"alt+shift+x"}},
 	{ActFork, "Fork the selected session", []string{"alt+f"}},
 	{ActPin, "Pin or unpin the session", []string{"alt+p"}},
 	{ActRename, "Rename the session in place", []string{"alt+r"}},
@@ -148,6 +151,8 @@ type (
 	StopIntent struct{ SessionID, TurnID string }
 	// ArchiveIntent archives a session (reversible).
 	ArchiveIntent struct{ SessionID string }
+	// TerminateIntent stops a session for good (session.terminate).
+	TerminateIntent struct{ SessionID, Name string }
 	// ForkIntent forks a session (HUB-20).
 	ForkIntent struct{ SessionID string }
 	// LeaveIntent closes the hub: back to the conversation, or quit when
@@ -954,6 +959,8 @@ func (h *Hub) HandleAction(env dialogs.Env, a keymap.Action, key string) (bool, 
 		return true, h.toggleChildren()
 	case ActStop:
 		return true, h.stop(env.Now)
+	case ActTerminate:
+		return true, h.terminate()
 	case ActFork:
 		if typing {
 			h.edit(keyPress(key)) // alt+f is a word forward while there is text
@@ -1899,6 +1906,33 @@ func (h *Hub) stop(now time.Time) tea.Cmd {
 
 // archiveGroup asks to archive every session of a group (x or Alt+x on
 // its header, HUB-12); the attached session is left out.
+// terminate asks before stopping the selected session for good: its turns,
+// subagents, processes and schedules end and it takes no further input
+// (HUB-12). History is kept; archiving still hides it.
+func (h *Hub) terminate() tea.Cmd {
+	if r := h.selRow(); r != nil && r.kind != rowSession {
+		h.hint = "select a session to terminate"
+		return nil
+	}
+	e := h.selEntry()
+	if e == nil {
+		return nil
+	}
+	if e.SessionID == h.o.CameFrom {
+		h.hint = "the session you came from stays attached: open it and use /exit, or terminate it from another hub"
+		return nil
+	}
+	id, name := e.SessionID, e.Name
+	if name == "" {
+		name = id
+	}
+	text := "Terminate " + name + " for good? enter or y to terminate · esc to cancel · its turns, subagents, processes and schedules stop; history is kept"
+	h.confirm = &confirmation{text: text, run: func() tea.Cmd {
+		return emit(TerminateIntent{SessionID: id, Name: name})
+	}}
+	return nil
+}
+
 func (h *Hub) archiveGroup(r *listRow) tea.Cmd {
 	var ids []string
 	for _, s := range h.sections() {
