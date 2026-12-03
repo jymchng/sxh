@@ -41,7 +41,28 @@ type resultDecode struct {
 	truncated  bool
 	artifactID string
 	fullSize   int64
+	// shell is an execute_shell result's rendered data (shell.md).
+	shell shellData
 }
+
+// shellData is the execute_shell result data a client renders
+// (docs/protocol/shell.md, "Client rendering of shell calls").
+type shellData struct {
+	Cwd            string   `json:"cwd"`
+	CwdReset       bool     `json:"cwd_reset"`
+	TimedOut       bool     `json:"timed_out"`
+	TimeoutMs      int64    `json:"timeout_ms"`
+	TimeoutClamped bool     `json:"timeout_clamped"`
+	Sandboxed      bool     `json:"sandboxed"`
+	BlockedHosts   []string `json:"sandbox_blocked_hosts"`
+	SandboxNote    string   `json:"sandbox_note"`
+	OutputBytes    int64    `json:"output_bytes"`
+	OutputFile     string   `json:"output_file"`
+}
+
+// present reports whether the result carried shell data at all (older
+// daemons put only the bracketed notes in the output).
+func (d shellData) present() bool { return d.Cwd != "" || d.TimeoutMs > 0 }
 
 const decodeCacheMax = 8192
 
@@ -121,6 +142,7 @@ func resultOf(it *state.Item) resultDecode {
 				ID string `json:"id"`
 			} `json:"artifact"`
 		}
+		_ = json.Unmarshal(it.Content, &d.shell)
 		if json.Unmarshal(it.Content, &extra) == nil {
 			d.interrupted, d.edit = extra.Interrupted, extra.Edit
 			d.truncated, d.fullSize, d.artifactID = extra.Truncated, extra.FullSize, extra.Artifact.ID

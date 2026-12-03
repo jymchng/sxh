@@ -332,7 +332,7 @@ func toolRows(v toolView, c RenderCtx) []sline {
 			}
 			meta = append(meta, anim.FormatElapsed(max(end.Sub(v.ts.StartedAt), 0)))
 		}
-		if to := timeoutArg(v.args); to > 0 {
+		if to := v.timeout(); to > 0 {
 			meta = append(meta, "timeout "+formatTimeout(to))
 		}
 		paren := ""
@@ -354,12 +354,15 @@ func toolRows(v toolView, c RenderCtx) []sline {
 		}
 		// The detailed view names what the command is for and where it
 		// runs (the call's description and cwd, from tool.output).
-		if c.O.Detailed && v.ts != nil {
+		// The directory shows in every view when it is not the session's
+		// primary root (shell.md); the description only in the detailed
+		// view (Claude Code's row is the command).
+		if v.ts != nil {
 			var about []string
-			if d := strings.TrimSpace(term.Sanitize(v.ts.Description, term.Inline)); d != "" {
+			if d := strings.TrimSpace(term.Sanitize(v.ts.Description, term.Inline)); d != "" && c.O.Detailed {
 				about = append(about, d)
 			}
-			if d := strings.TrimSpace(term.Sanitize(v.ts.Cwd, term.Inline)); d != "" {
+			if d := strings.TrimSpace(term.Sanitize(v.ts.Cwd, term.Inline)); d != "" && (c.O.Detailed || !sameDir(d, c.S.Info().WorkspacePath)) {
 				about = append(about, "in "+d)
 			}
 			if len(about) > 0 {
@@ -377,13 +380,15 @@ func toolRows(v toolView, c RenderCtx) []sline {
 		return resultBlock(append(rows, previewRows(lines, len(lines), theme.Spec{}, c)...), c)
 	case phaseOK:
 		out, note := v.fullOutput(c)
-		return append(append(outputRows(out, false, c), note...), timeoutRows(v, c)...)
+		out, notes := v.shellNotes(out, c)
+		return append(append(append(outputRows(out, false, c), note...), timeoutRows(v, c)...), notes...)
 	case phaseError:
 		out, note := v.fullOutput(c)
+		out, notes := v.shellNotes(out, c)
 		if v.exitCode != nil {
-			return append(append(exitRows(*v.exitCode, out, c), note...), timeoutRows(v, c)...)
+			return append(append(append(exitRows(*v.exitCode, out, c), note...), timeoutRows(v, c)...), notes...)
 		}
-		return append(append(outputRows(out, true, c), note...), timeoutRows(v, c)...)
+		return append(append(append(outputRows(out, true, c), note...), timeoutRows(v, c)...), notes...)
 	case phaseDenied:
 		txt := "Not run " + g.Sep + " rejected"
 		if note := strings.TrimSpace(term.Sanitize(v.appr.ResolutionNote, term.Inline)); note != "" {
@@ -463,10 +468,99 @@ func outputRows(out string, isErr bool, c RenderCtx) []sline {
 	return resultBlock(previewRows(strings.Split(txt, "\n"), 3, theme.Spec{}, c), c)
 }
 
+// timeout is the timeout of a call that asked for one: the one that
+// applied (the daemon clamps it to the maximum) when known, else the
+// requested one. Calls that did not ask show none (tui/20).
+func (v toolView) timeout() time.Duration {
+	to := timeoutArg(v.args)
+	if to <= 0 {
+		return 0
+	}
+	if v.result != nil {
+		if ms := resultOf(v.result).shell.TimeoutMs; ms > 0 {
+			return time.Duration(ms) * time.Millisecond
+		}
+	}
+	if v.ts != nil && v.ts.TimeoutMs > 0 {
+		return time.Duration(v.ts.TimeoutMs) * time.Millisecond
+	}
+	return to
+}
+
+// sameDir compares two paths, ignoring a trailing slash.
+func sameDir(a, b string) bool {
+	return b != "" && strings.TrimRight(a, "/") == strings.TrimRight(b, "/")
+}
+
+// shellBracketNotes are the notes the daemon appends to a command's
+// model-visible output; a result that carries the shell data renders them
+// as rows instead (shellNotes).
+var shellBracketNotes = []string{"[cwd reset to ", "[command timed out]", "[sandbox: ", "[not sandboxed: ", "[the requested timeout was reduced"}
+
+// shellNotes renders an execute_shell result's data as dim rows under the
+// result (docs/protocol/shell.md, "Client rendering of shell calls") and
+// returns the output without the bracketed notes they replace:
+//
+//	⎿  Shell cwd was reset to /home/dev/src/calc
+//	⎿  Timed out after 2m
+func (v toolView) shellNotes(out string, c RenderCtx) (string, []sline) {
+	if v.name != "execute_shell" || v.result == nil {
+		return out, nil
+	}
+	sd := resultOf(v.result).shell
+	if !sd.present() {
+		return out, nil
+	}
+	lines := strings.Split(strings.TrimRight(out, "\n"), "\n")
+	for len(lines) > 0 {
+		last := strings.TrimSpace(lines[len(lines)-1])
+		note := false
+		for _, p := range shellBracketNotes {
+			if strings.HasPrefix(last, p) && strings.HasSuffix(last, "]") {
+				note = true
+			}
+		}
+		if !note {
+			break
+		}
+		lines = lines[:len(lines)-1]
+	}
+	out = strings.Join(lines, "\n")
+	var txt []string
+	if sd.TimedOut {
+		t := "Timed out"
+		if sd.TimeoutMs > 0 {
+			t += " after " + formatTimeout(time.Duration(sd.TimeoutMs)*time.Millisecond)
+		}
+		txt = append(txt, t)
+	}
+	if sd.TimeoutClamped && sd.TimeoutMs > 0 {
+		txt = append(txt, "Timeout reduced to the maximum of "+formatTimeout(time.Duration(sd.TimeoutMs)*time.Millisecond))
+	}
+	if sd.OutputFile != "" && sd.OutputBytes > 0 {
+		txt = append(txt, c.O.Glyphs.Ellipsis+" "+formatBytes(sd.OutputBytes)+", full output in "+sd.OutputFile)
+	}
+	if len(sd.BlockedHosts) > 0 {
+		txt = append(txt, "Network access to "+strings.Join(sd.BlockedHosts, ", ")+" blocked by the sandbox")
+	}
+	if sd.SandboxNote != "" {
+		txt = append(txt, "Not sandboxed: "+sd.SandboxNote)
+	}
+	if sd.CwdReset && sd.Cwd != "" {
+		txt = append(txt, "Shell cwd was reset to "+sd.Cwd)
+	}
+	var rows []sline
+	for _, t := range txt {
+		t = term.Sanitize(t, term.Inline)
+		rows = append(rows, resultBlock(wrapSpans([]span{{text: t, sp: c.O.Theme.Spec(theme.Subtle)}}, c.W-ResultIndent, c.W-ResultIndent), c)...)
+	}
+	return out, rows
+}
+
 // timeoutRows is the "  ⎿  (timeout 10m)" row of a finished call that
 // set a timeout (tui/20).
 func timeoutRows(v toolView, c RenderCtx) []sline {
-	to := timeoutArg(v.args)
+	to := v.timeout()
 	if to <= 0 {
 		return nil
 	}

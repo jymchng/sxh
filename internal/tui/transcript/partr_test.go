@@ -267,3 +267,69 @@ func TestRunningCommandDescriptionAndCwd(t *testing.T) {
 		t.Fatalf("detailed running row:\n%s", scr)
 	}
 }
+
+// shell.md "Client rendering of shell calls": a running command outside
+// the primary root says where it runs in every view, and the timeout is
+// the one that applies.
+func TestRunningCommandOutsideRootAndAppliedTimeout(t *testing.T) {
+	m := New()
+	f := newFx(t).withModel(m)
+	f.at = t0.Add(-3 * time.Second)
+	f.startTurn("T1", "wait")
+	f.call("T1", "c1", "execute_shell", map[string]any{"command": "make", "timeout": 3600000})
+	f.toolStarted("T1", "c1", "execute_shell")
+	f.sync(f.live("tool.output", map[string]any{"call_id": "c1", "stream": "stdout", "chunk": "", "started": true,
+		"timeout_ms": 600000, "cwd": "/home/dev/src/calc/sub"}))
+	if scr := screenText(m, f.s, 80, 10, opts()); !strings.Contains(scr, "  ⎿  Running… (3s · timeout 10m)\n     in /home/dev/src/calc/sub") {
+		t.Fatalf("running outside the root:\n%s", scr)
+	}
+}
+
+// A finished command's shell data render as rows under the result, in
+// place of the bracketed notes of the model-visible output.
+func TestShellResultNotes(t *testing.T) {
+	m := New()
+	f := newFx(t).withModel(m)
+	f.at = t0.Add(-time.Minute)
+	f.startTurn("T1", "x")
+	f.call("T1", "c1", "execute_shell", map[string]any{"command": "cd / && sleep 99", "timeout": 3600000})
+	f.toolStarted("T1", "c1", "execute_shell")
+	out := "hi\n[command timed out]\n[the requested timeout was reduced to the maximum of 10m0s]\n[cwd reset to /home/dev/src/calc: the command ended outside the session's workspace roots]"
+	f.resultWith("T1", "c1", out, true, map[string]any{"exit_code": 124, "cwd": "/home/dev/src/calc", "cwd_reset": true,
+		"timed_out": true, "timeout_ms": 600000, "timeout_clamped": true, "sandbox_note": "bubblewrap is not installed",
+		"sandbox_blocked_hosts": []string{"example.com"}, "output_bytes": 2 << 20, "output_file": "/tmp/out.txt"})
+	f.toolEnded("T1", "c1", "execute_shell", true)
+	scr := screenText(m, f.s, 100, 30, opts())
+	for _, want := range []string{
+		"  ⎿  Error: Exit code 124\n     hi\n",
+		"  ⎿  (timeout 10m)\n",
+		"  ⎿  Timed out after 10m\n",
+		"  ⎿  Timeout reduced to the maximum of 10m\n",
+		"  ⎿  … 2 MiB, full output in /tmp/out.txt\n",
+		"  ⎿  Network access to example.com blocked by the sandbox\n",
+		"  ⎿  Not sandboxed: bubblewrap is not installed\n",
+		"  ⎿  Shell cwd was reset to /home/dev/src/calc",
+	} {
+		if !strings.Contains(scr, want) {
+			t.Fatalf("missing %q:\n%s", want, scr)
+		}
+	}
+	if strings.Contains(scr, "[cwd reset") || strings.Contains(scr, "[command timed out]") {
+		t.Fatalf("bracketed notes kept:\n%s", scr)
+	}
+}
+
+// Without the shell data (an older daemon) the output is shown as is.
+func TestShellNotesNeedData(t *testing.T) {
+	m := New()
+	f := newFx(t).withModel(m)
+	f.at = t0.Add(-time.Minute)
+	f.startTurn("T1", "x")
+	f.call("T1", "c1", "execute_shell", map[string]any{"command": "cd /"})
+	f.toolStarted("T1", "c1", "execute_shell")
+	f.resultWith("T1", "c1", "[cwd reset to /x: gone]", false, nil)
+	f.toolEnded("T1", "c1", "execute_shell", false)
+	if scr := screenText(m, f.s, 100, 20, opts()); !strings.Contains(scr, "[cwd reset to /x: gone]") || strings.Contains(scr, "Shell cwd") {
+		t.Fatalf("no data:\n%s", scr)
+	}
+}
