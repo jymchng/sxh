@@ -1,4 +1,40 @@
 {
+  "A11Y-01": {
+    "impl": "internal/tui (TUI-6): motion full|reduced|off from --motion, --reduced-motion, SXH_TUI_MOTION and tui.json motion; reduced: static spinner and no shimmer, elapsed still ticks at 1 Hz; off: no animation ticks",
+    "notes": "The env var is SXH_TUI_MOTION=reduced|off (the row's SXH_REDUCED_MOTION is an example name).",
+    "status": "done",
+    "tests": "TestResolveMotion (cmd/sxh-tui and anim), TestMotionFlagParses, TestSpinnerStaticUnderReducedMotion, TestSpinnerRowMotionAndColour, TestIdleSchedulesNoTicks"
+  },
+  "A11Y-02": {
+    "impl": "internal/tui (foundation, TUI-6): term.ASCII glyph set for every glyph, chosen by locale/TERM",
+    "notes": "",
+    "status": "done",
+    "tests": "TestProbeASCIIGlyphs"
+  },
+  "A11Y-03": {
+    "impl": "internal/tui (TUI-6): linear mode (--linear/--screen-reader, TERM=dumb, non-TTY stdout): append-only labelled lines for every item kind, `[Screen Reader Mode: on via \u2026]`, numbered approvals, questions and plans answered by typing numbers (interaction.answer/cancel), no animation, no box drawing",
+    "notes": "Gaps: no bell on completion and no OSC 133 turn markers in linear mode yet; the user-setting switch (and refusing it from project config) is not wired.",
+    "status": "partial",
+    "tests": "TestLinearPipe, TestProbeLinearReasons, TestLinearTranscriptIsAppendOnly, TestLinearLabelsEveryKind, TestLinearNumberedApprovalWithScopes, TestLinearQuestionByNumbers, TestLinearQuestionFreeTextAndDecline, TestLinearPlanApproval, TestLinearHistoryInteractionsAndPrime"
+  },
+  "A11Y-04": {
+    "impl": "internal/tui (TUI-6): every state has a word or glyph (Error: Exit code N, Not run \u00b7 rejected, Waiting for approval\u2026, Running\u2026 (Ns), Interrupted, no response for Ns); NO_COLOR and ansi16 keep bold/reverse cues",
+    "notes": "",
+    "status": "done",
+    "tests": "TestNoColourOnlySignalsInGoldens (greps every ANSI golden with styles stripped), TestColourOnlyCheckCatchesColourOnlyState, TestNoColorKeepsCues, TestProbeNoColor, TestSpinnerRowMotionAndColour"
+  },
+  "A11Y-05": {
+    "impl": "internal/tui (TUI-6) surfaces: every mouse action has a key (Ctrl+O expand, Ctrl+End, transcript-mode keys, Ctrl+Shift+C after a selection); the generated help is TUI-2's (KEY-14)",
+    "notes": "Keyboard selection (TERM-07) is still missing, so copying a transcript range needs the mouse or transcript-mode `v`/`[`.",
+    "status": "partial",
+    "tests": "TestTranscriptModeNavigationAndSearch, TestAltBracePromptJumpsInNormalView, TestPillAndNewMessages"
+  },
+  "A11Y-06": {
+    "impl": "internal/tui (TUI-6) surfaces: footer toasts wrap to a second row at 40/60 columns, tables degrade to key/value rows when narrow, transcript-mode help is one column",
+    "notes": "The ? panel and lists are TUI-2's.",
+    "status": "partial",
+    "tests": "TestToastVisibleAtNarrowSizes, TestFooterRowsWrapLongToast, TestMarkdownTableFallback, goldens at 40x12 and 60x20"
+  },
   "AGENT-01": {
     "impl": "task tool (internal/tools/builtin/task.go, internal/application/agents.go runTask); child = session kind=subagent with lineage; docs/protocol/agents.md §2",
     "notes": "Daemon (BE-E2): description/type/prompt/model, allowed by default, child calls under the permission engine, bounded result (16 KiB + pointer), depth (agents.max_depth) and tree concurrency (agents.max_parallel) limits answered with do-not-retry tool errors. Gap: worktree isolation (AGENT-15).",
@@ -113,6 +149,12 @@
     "status": "partial",
     "tests": "internal/usage: TestUsageRecordedCostAndSessionTotals, TestLineCountsFromEdits, TestLiveDaemonTurnUsageAndModels (opt-in); internal/usage: TestRecordPricedAndUnpriced, TestEnrichEventPayload, TestSessionReport"
   },
+  "ARCH-06": {
+    "impl": "internal/tui (TUI-6): one bubbletea loop for input, events, ticks, resize and signals; View is pure (no I/O); clipboard, editor, notifications run as tea.Cmds",
+    "notes": "",
+    "status": "done",
+    "tests": "TestIdleSchedulesNoTicks, TestTranscriptModePrintAndEditor, TestCopyFallsBackToOSC52"
+  },
   "ARCH-07": {
     "impl": "pkg/client EventStream (dedupe, gap backfill via events.replay, resubscribe); SessionStream (redial with backoff, re-attach same ClientID/role, resubscribe from cursor, client.disconnected/reconnected/backfilled); session.snapshot (cursor read first, BE-B)",
     "notes": "SDK side done; daemon resume snapshot done (BE-B). The TUI uses its own reconnect loop (internal/tui/daemonlink) over the plain client; TUI side pending (TUI team).",
@@ -124,6 +166,18 @@
     "notes": "BE-B methods: turn.steer and session.compact are idempotent by key. Rewind, fork and side queries are not keyed (rewind is refused while busy and a repeated rewind finds nothing more to hide). TUI side pending (TUI team).",
     "status": "partial",
     "tests": "internal/history (L3, daemontest over the Unix socket): TestL3SteerDrainedAfterToolResults (repeated key returns the first input_id)"
+  },
+  "ARCH-10": {
+    "impl": "internal/tui (TUI-6): tea.WithFPS(30) caps content paints; daemonlink batches deltas per 16 ms; the ticker is armed only while something animates; the live stream re-parses only its open Markdown block; turn scans are pointer walks",
+    "notes": "Key echo is painted on the next 33 ms frame (bubbletea renders on its frame ticker), not immediately; Update+View per key on 10k items is ~2 ms. The animation tick is time-based with a 50 ms floor rather than a fixed 80 ms.",
+    "status": "done",
+    "tests": "TestL2PaintBudget (deltas every 2 ms \u2192 \u226430 paints/s), TestIdleSchedulesNoTicks, TestStreamRendersOnlyTheOpenBlock, TestStreamIncrementalMatchesWholeRender, TestKeypressLatency10kItems (median < 5 ms), BenchmarkStreamDeltas5kInto2kItems, BenchmarkKeypress10kItems"
+  },
+  "ARCH-11": {
+    "impl": "internal/tui (TUI-6): elapsed values from started_at/created_at with a client-server skew estimated from live events only (replays excluded)",
+    "notes": "",
+    "status": "done",
+    "tests": "TestElapsedFromDaemonTimestamps, TestSpinnerRowFormat, TestDetailedStampRow"
   },
   "BG-01": {
     "impl": "execute_shell run_in_background (internal/tools/builtin/shell.go, process.go) over procs.Manager (internal/procs); process.* methods; process.started event; TUI (TUI-5): tool row `Running in the background (↓ to manage)`, footer pill, `· N shells still running` under the turn (hub/rows.go)",
@@ -266,6 +320,36 @@
     "notes": "Daemon side done: a turn starts at once; a tool-less evaluator call (goals.provider/goals.model or the session model) checks the condition after each turn; goal.achieved gives duration_ms and turns; evaluator usage is in goal.evaluated.usage (turn tokens come from the usage events). TUI (TUI-5): numbers come from the daemon: goal.achieved duration_ms and turns, set_at and 1 + iterations while active; tokens are usage.recorded of the goal's turns (and turns created after goal.set) plus goal.evaluated.usage, shown only when the mirror saw goal.set and every record since (a goal read with goal.get or joined midway shows no count).",
     "status": "done",
     "tests": "internal/server: TestE1GoalAchieved, TestE1GoalContinuesUntilTheIterationCap, TestE1GoalClearByUser; internal/goals: TestGoalAchieved, TestGoalIterationCap; internal/tui/state: TestBackgroundSchedulesAndGoal, TestGoalTokensAndElapsed; internal/tui/dialogs: TestGoalPane; internal/tui/app: TestTUI5GoldenLoopAndGoal, TestTUI5LoopGoalCommands, TestLiveTUI5Goal; internal/tui/hub: TestRowsScheduleAndGoal"
+  },
+  "CFG-03": {
+    "impl": "internal/tui (TUI-6): built-ins dark, light, dark-daltonized, light-daltonized, ansi16 (16-colour terminals follow the palette); custom themes/<name>.json {base, overrides} with validation and token-name suggestions; hot reload on focus; NO_COLOR; high-contrast overlay",
+    "notes": "No \"auto (match terminal)\" built-in: dark is the default.",
+    "status": "done",
+    "tests": "TestBuiltinsResolve, TestFullThemesComplete, TestEveryTokenInEveryTheme, TestDaltonizedAvoidsRedGreen, TestDaltonizedAgentsAvoidRedGreen, TestHighContrastOverlay, TestLoadCustom, TestLoadErrors, TestLoadSuggestsTokenNames, TestResolve, TestThemeLoader, TestThemeReloadOnFocus"
+  },
+  "CFG-05": {
+    "impl": "internal/tui/keymap (foundation, TUI-2): keybindings.json contexts/bindings with diagnostics",
+    "notes": "",
+    "status": "done",
+    "tests": "TestLoadFile, TestKeybindingsWarningReloadAndCommand"
+  },
+  "CFG-06": {
+    "impl": "internal/tui/app (TUI-2): /keybindings opens the file in $EDITOR and reloads it",
+    "notes": "",
+    "status": "done",
+    "tests": "TestKeybindingsWarningReloadAndCommand"
+  },
+  "CFG-07": {
+    "impl": "",
+    "notes": "Not built: no command status line (statusLine {type: command}). The footer is built from registered segments only. Remaining work: run the command off the render path with a debounce and timeout, sanitise its output (SGR and OSC 8 allowed), one row above the footer.",
+    "status": "gap",
+    "tests": ""
+  },
+  "CFG-08": {
+    "impl": "",
+    "notes": "Depends on CFG-07 (no status line command, so no status line JSON yet).",
+    "status": "gap",
+    "tests": ""
   },
   "CMD-05": {
     "impl": "model.list session section {provider, model, configured, effort, effort_applies, context_window, max_output, priced}",
@@ -957,6 +1041,18 @@
     "status": "partial",
     "tests": "internal/server: TestE1RestartNeverStartsATurn, TestE1ProcessesSurviveClientExit"
   },
+  "LAUNCH-17": {
+    "impl": "internal/tui (TUI-6): welcome header (logo, sxh and sxhd versions, model \u00b7 provider, workspace) printed once and scrolled away",
+    "notes": "Gap: the model is empty until the first usage event (E2E known gap model-at-launch: the daemon does not report the effective default model); effort is not shown.",
+    "status": "partial",
+    "tests": "transcript TestGolden header_only, TestViewShape"
+  },
+  "LAUNCH-18": {
+    "impl": "internal/tui (TUI-6) and TUI-3: statusline warning row below the footer (WarningRow, cut with \u2026); tmux hints are shown as start-up toasts",
+    "notes": "The tmux hints use a toast rather than the persistent second footer row.",
+    "status": "partial",
+    "tests": "TestStartupWarningsToast, TestTmuxWarnings"
+  },
   "MEM-01": {
     "impl": "internal/instructions (Discover, Render); context builder in internal/application/workspace.go",
     "notes": "Implements plan D11 (binding): user ~/.config/sxh/AGENTS.md (+ ~/.claude/CLAUDE.md with instructions.read_claude_user), then from the repository root down to the workspace: AGENTS.md, CLAUDE.md, .sxh/AGENTS.md, unscoped .sxh/rules/*.md, CLAUDE.local.md; memory index after the instructions. Not read: managed /etc/sxh file, .claude/CLAUDE.md, .sxh/instructions*.md, user rules, .claude/rules.",
@@ -1359,41 +1455,131 @@
     "status": "done",
     "tests": "TestTodoBlock, TestTodosSeedToggle, TestTodosGateClosed, TestLiveModesTodosQuestion; server TestTodoWriteValidationEventAndRestart | internal/tools/builtin: TestNormalizeTodos, TestTodoWriteTool; internal/server: TestTodoWriteValidationEventAndRestart"
   },
-  "REND-05": {
-    "impl": "message.delta {item_id, kind: text, index, attempt}; agent.thinking kind thinking",
-    "notes": "Daemon side done. TUI side pending (TUI team).",
+  "REND-01": {
+    "impl": "internal/tui (TUI-6): one bottom-anchored column; header scrolls away; panes replace the composer with the transcript above",
+    "notes": "",
+    "status": "done",
+    "tests": "TestViewShape, TestGoldenScreens, transcript TestGolden"
+  },
+  "REND-02": {
+    "impl": "internal/tui (TUI-6): user messages as `\u276f <text>` on the UserMessageBg band at full width on every row (wrapped, multi-line, blank lines), bright text (dark 255 on 237, light 235 on 254; 16-colour: bright white on bright black, light-ansi black on white; TERM=xterm selects the palette themes), backticked spans coloured as inline code with the backticks kept; sent, queued and steered prompts use the same band (queued and steered text subtle); `\u25cf ` assistant bullet, 2-column continuation, one blank between blocks; NO_COLOR: no band, bold glyph",
+    "notes": "Custom themes that set userMessageBg as a string keep the base theme's band text colour; the object form {fg, bg} sets both. dark-daltonized/light-daltonized on a 16-colour terminal keep their 256-colour band, which the terminal rounds (often to black).",
+    "status": "done",
+    "tests": "TestUserPromptBandEveryTheme, TestUserItemOnBand, TestUserPromptInlineCode, TestUserPromptQueuedStyle, TestUserBandInEveryTheme, TestUserBandPerTERM, E2E TestUserMessageBand (TERM=xterm and xterm-256color: background on every cell of the user row), TestRenderersRespectWidth, transcript TestGolden (markdown, streaming, cjk_emoji), app TestGoldenScreens (queued)"
+  },
+  "REND-03": {
+    "impl": "internal/tui (TUI-6): Markdown renderer (goldmark): headings, emphasis, inline code, nested lists, quotes with \u258e, OSC 8 links, grid tables degrading to key/value, rules, fenced code",
+    "notes": "",
+    "status": "done",
+    "tests": "TestMarkdownInlineStyles, TestMarkdownHeadingsQuoteListsRule, TestMarkdownLinks, TestMarkdownCodeBlocks, TestMarkdownTableFallback, TestMarkdownRawHTMLAndEntitiesAreText, TestMarkdownStylesNeverCrossLines"
+  },
+  "REND-04": {
+    "impl": "internal/tui (TUI-6): chroma highlighting for code blocks; results live in the per-block render cache, so a block is highlighted once per revision/width; tui.json syntaxHighlighting toggles it",
+    "notes": "Gaps: highlighting runs in the render (cached), not on a worker; no Ctrl+T theme-picker toggle. chroma gives each regex 250 ms, so on a starved CPU a block can fall back to plain code until it re-renders.",
     "status": "partial",
-    "tests": "internal/runtime/agent: TestToolStartedAndToolResultShape, TestToolStartedAtStreamTime"
+    "tests": "TestHyperlinkFallbackAndSyntaxToggle, TestMarkdownCodeBlocks"
+  },
+  "REND-05": {
+    "impl": "message.delta {item_id, kind: text, index, attempt}; agent.thinking kind thinking | internal/tui (TUI-6): live stream rendered incrementally (closed Markdown blocks cached, only the open block re-parsed), stable scroll, responsive composer; the durable item replaces the stream in one frame",
+    "notes": "Daemon side done. TUI: Done except the open-item caret \u258d (an sxh addition), not drawn yet.",
+    "status": "partial",
+    "tests": "internal/runtime/agent: TestToolStartedAndToolResultShape, TestToolStartedAtStreamTime | TestStreamIncrementalMatchesWholeRender, TestStreamRendersOnlyTheOpenBlock, TestStreamCacheResets, TestStreamReplacedByDurableItem, TestL2ResizeMidStream, TestKeypressLatency10kItems"
   },
   "REND-07": {
-    "impl": "tool_result {output string, truncated, full_size, artifact}; artifact.get paging",
-    "notes": "Daemon side done. TUI side pending (TUI team).",
+    "impl": "tool_result {output string, truncated, full_size, artifact}; artifact.get paging | internal/tui (TUI-6): shell and read output show the first lines then `\u2026 +N lines (ctrl+o to expand)`; Ctrl+O or a click expands",
+    "notes": "Daemon side done. TUI: Gap: truncated output is not fetched in full from artifact.get on expand; the TUI shows what tool_result carries.",
     "status": "partial",
-    "tests": "internal/history (L3, daemontest over the Unix socket): TestL3ToolOutputArtifact; internal/runtime/agent: TestOversizedOutputCarriesArtifact"
+    "tests": "internal/history (L3, daemontest over the Unix socket): TestL3ToolOutputArtifact; internal/runtime/agent: TestOversizedOutputCarriesArtifact | transcript TestGolden long_output, long_output_detailed, TestRunningTailAndTimeout, TestClickExpandsCollapsedTool"
+  },
+  "REND-08": {
+    "impl": "internal/tui (TUI-6): numbered diffs with dim numbers, +/- on green/red backgrounds, word-level emphasis for changed words; shared by edit prompts and results",
+    "notes": "Syntax colours inside diffs are not applied yet.",
+    "status": "done",
+    "tests": "TestLineDiff, TestLineDiffNumbers, TestWordDiff, TestEditDiffLayoutAndStartSeam, TestEditErrorShowsError, TestWriteBodyTruncates"
+  },
+  "REND-09": {
+    "impl": "internal/tui (TUI-6): consecutive reads, searches, listings and reasoning fold into one row; running: `\u25cf Reading 2 files\u2026 (ctrl+o to expand)` with the latest argument; done: dim `Read 2 files, ran 1 search`",
+    "notes": "",
+    "status": "done",
+    "tests": "TestGroupReadsAndSearches, TestGroupRunningShowsLatest, TestThoughtSegments"
   },
   "REND-10": {
-    "impl": "tool.output (per-stream offsets), tool.output_tail with streams, snapshot tool_tails",
-    "notes": "Daemon side done (tails are an in-memory cache; after a restart only tool_result remains). TUI side pending (TUI team).",
+    "impl": "tool.output (per-stream offsets), tool.output_tail with streams, snapshot tool_tails | internal/tui (TUI-6): a running command shows its latest lines live with `Running\u2026 (9s \u00b7 timeout 30s)` ticking each second, then collapses",
+    "notes": "Daemon side done (tails are an in-memory cache; after a restart only tool_result remains). TUI: Gap: the `(ctrl+b ctrl+b (twice) to run in background)` hint after ~15 s is not shown.",
     "status": "partial",
-    "tests": "internal/history (L3, daemontest over the Unix socket): TestL3SessionSnapshotWhileBusy (tail); internal/history: TestTailStore"
+    "tests": "internal/history (L3, daemontest over the Unix socket): TestL3SessionSnapshotWhileBusy (tail); internal/history: TestTailStore | TestRunningTailAndTimeout, transcript TestGolden tools"
   },
   "REND-11": {
-    "impl": "agent.thinking {kind: thinking}",
-    "notes": "Reasoning deltas stream; summaries are whatever the provider streams. TUI side pending (TUI team).",
+    "impl": "agent.thinking {kind: thinking} | internal/tui (TUI-6): `\u2234 Thinking\u2026` live from reasoning deltas, `Thought for Ns`, \u2234 lines in the detailed view; persisted reasoning replaces observed segments",
+    "notes": "Reasoning deltas stream; summaries are whatever the provider streams. TUI side done.",
+    "status": "done",
+    "tests": "internal/runtime/agent: TestToolStartedAndToolResultShape | TestThoughtSegments, TestPersistedReasoningReplacesObserved, transcript TestGolden thinking"
+  },
+  "REND-12": {
+    "impl": "internal/tui (TUI-6): `Thought for Ns` from reasoning timestamps; `Thinking\u2026` while open; the spinner row adds `thinking`",
+    "notes": "The TUI-6 brief asked for the design \u00a74.3 thinking-time colour ramp, which this row says to avoid; the ramp is colour only and the elapsed seconds stay in text (A11Y-04), so nothing is carried by colour alone.",
+    "status": "done",
+    "tests": "TestThoughtSegments, TestPersistedReasoningReplacesObserved, TestSpinnerRowThinkingPhraseAndRamp"
+  },
+  "REND-13": {
+    "impl": "internal/tui (TUI-6): `\u273b <Verb> for 12s \u00b7 done 12:58` after each turn, tokens and cost when reported; failed/interrupted endings; the closing row also after a turn whose last item is a tool result",
+    "notes": "Gap: `\u00b7 N shell(s) still running` is not appended yet.",
     "status": "partial",
-    "tests": "internal/runtime/agent: TestToolStartedAndToolResultShape"
+    "tests": "TestTurnSummaryVariants, TestClosingRowAfterToolResult, E2E TestToolApprovalDeny"
   },
   "REND-14": {
-    "impl": "usage.recorded after each model call (input/output tokens, duration_ms, session_totals); tool.started (stream time, BE-B), session.compacting (BE-B)",
-    "notes": "Daemon side: token counts are reported per completed model call, not live while a response streams, so a running call's token count is unknown until usage.recorded arrives. tool.started announces running tools while the response streams; session.compacting marks automatic compaction. TUI side pending (TUI team).",
+    "impl": "usage.recorded after each model call (input/output tokens, duration_ms, session_totals); tool.started (stream time, BE-B), session.compacting (BE-B) | internal/tui (TUI-6): spinner row `\u273d Verb\u2026 (41s \u00b7 \u2193 1.2k tokens \u00b7 thinking)`, stall wording `no response for Ns`, waiting for approval/input, footer `esc to interrupt`",
+    "notes": "Daemon side: token counts are reported per completed model call, not live while a response streams, so a running call's token count is unknown until usage.recorded arrives. tool.started announces running tools while the response streams; session.compacting marks automatic compaction. TUI: The label is a verb rather than the literal `waiting for model`/`responding`/`running <tool>` list; tokens only from usage.recorded (not live).",
     "status": "partial",
-    "tests": "internal/usage: TestUsageRecordedCostAndSessionTotals; internal/runtime/agent: TestToolStartedAtStreamTime"
+    "tests": "internal/usage: TestUsageRecordedCostAndSessionTotals; internal/runtime/agent: TestToolStartedAtStreamTime | TestSpinnerRowFormat, TestSpinnerRowThinkingPhraseAndRamp, TestSpinnerRowStall, TestSpinnerRowMotionAndColour, TestFlowSubmitStreamToolApprove"
+  },
+  "REND-15": {
+    "impl": "internal/tui (TUI-6): Ctrl+O detailed view expands groups and outputs, stamps assistant messages `HH:MM:SS \u00b7 <model>` from server time, shows \u2234 reasoning",
+    "notes": "",
+    "status": "done",
+    "tests": "TestDetailedStampRow, TestTranscriptModeOpensAndLeaves, transcript TestGolden long_output_detailed"
+  },
+  "REND-16": {
+    "impl": "internal/tui (TUI-6): registered tool renderers (Bash, Read, Update/Write, Grep/Glob, GitCommit, \u2026) and a generic `Name(args)` fallback",
+    "notes": "Gap: skill, MCP (`Calling <server>\u2026`/`Called <server> N times`), cron and monitor lines are not specialised yet; they render with the generic header (owners: TUI-4/5 via transcript.RegisterTool).",
+    "status": "partial",
+    "tests": "TestRenderersRespectWidth, TestToolHeaderWrapsAndCuts"
+  },
+  "REND-17": {
+    "impl": "internal/tui (TUI-6): turn errors render as `\u23bf  Error: \u2026` and a `Failed after Ns` summary; failure is never shown as success",
+    "notes": "Gap: retries (attempt and delay) and context-limit notices have no distinct rendering or retry action yet.",
+    "status": "partial",
+    "tests": "transcript TestGolden turn_endings, TestTurnSummaryVariants, TestExitCodeAndReadLines"
+  },
+  "REND-18": {
+    "impl": "internal/tui (TUI-6): one clock; spinner ping-pong, verb shimmer, stall colour, blinking running-tool bullet (steady while waiting for approval), time-based phases, static equivalents; ticker only while animating",
+    "notes": "Gap: no completion flash (an sxh addition).",
+    "status": "partial",
+    "tests": "TestSpinnerGlyphPingPong, TestShimmerSweeps, TestPulseAndRamp, TestStallLevel, TestSpinnerDeadlines, TestToolBulletBlinks, TestAnimating, TestIdleSchedulesNoTicks"
+  },
+  "REND-19": {
+    "impl": "internal/tui (TUI-6): tui.json clock 12h/24h, spinnerVerbs plain, Ctrl+O verbose view",
+    "notes": "Gap: no setting to hide turn durations.",
+    "status": "partial",
+    "tests": "TestDetailedStampRow, TestTurnSummaryVariants"
   },
   "REND-20": {
     "impl": "session.changes {diff} (per-turn sources from file snapshots)",
-    "notes": "Daemon side done for per-turn sources (complements workspace.git_diff). TUI side pending (TUI team).",
+    "notes": "Daemon side done for per-turn sources (complements workspace.git_diff). TUI gap: no side diff panel yet (not in the TUI-6 brief; remaining work: a /diff panel beside the transcript at >=144 columns using session.changes).",
     "status": "partial",
     "tests": "internal/history (L3, daemontest over the Unix socket): TestL3RewindAndFork, TestL3SnapshotRestoreAfterRestart; internal/history: TestBuildChanges, TestUnifiedDiff"
+  },
+  "REND-21": {
+    "impl": "internal/tui (TUI-6): OSC 8 links from parsed Markdown when the terminal supports them (term.ProbeHyperlinks), else `text (url)`",
+    "notes": "Gaps: no override setting, no owner/repo#123 linking, no PR badge.",
+    "status": "partial",
+    "tests": "TestHyperlinkFallbackAndSyntaxToggle, TestMarkdownLinks, TestProbeHyperlinksAndProgress"
+  },
+  "REND-22": {
+    "impl": "",
+    "notes": "Not built (P3): no response-width cap; prose uses the full width.",
+    "status": "gap",
+    "tests": ""
   },
   "SESS-01": {
     "impl": "session.snapshot (cursor first), durable steering inputs, compaction and snapshots survive restart",
@@ -1519,5 +1705,167 @@
     "notes": "Daemon builds the list; rendering is the TUI's.",
     "status": "partial",
     "tests": "internal/history: TestBuildCheckpoints"
+  },
+  "STANCE-15": {
+    "impl": "internal/tui (TUI-6): alternate screen only (View.AltScreen); linear mode is the non-fullscreen path",
+    "notes": "",
+    "status": "done",
+    "tests": "E2E TestCtrlCTwiceExitsAndRestoresTerminal (?1049 set and restored), TestLinearPipe"
+  },
+  "TERM-01": {
+    "impl": "internal/tui (TUI-6): transcript.Model.View renders only blocks in the viewport (per-block cache keyed by revision, width, theme, options); app.Render keeps composer and footer at the bottom; scrolling owned by the app",
+    "notes": "",
+    "status": "done",
+    "tests": "TestViewRendersOnlyVisibleBlocks, TestViewShape, TestRenderCache, TestGoldenScreens, transcript TestGolden"
+  },
+  "TERM-02": {
+    "impl": "STANCE-15",
+    "notes": "No classic inline renderer: the alternate screen is the only full-screen path; linear mode (A11Y-03) is the append-only path for screen readers, logs and pipes.",
+    "status": "n.a.",
+    "tests": ""
+  },
+  "TERM-03": {
+    "impl": "STANCE-15",
+    "notes": "No /tui switch: there is one full-screen renderer (STANCE-15).",
+    "status": "n.a.",
+    "tests": ""
+  },
+  "TERM-04": {
+    "impl": "internal/tui (TUI-6): transcript ScrollBy/Follow/Bottom, pill `N new messages \u2193` / `Jump to bottom (ctrl+End) \u2193`, new output does not move a scrolled viewport, wheel scrolls 3 rows",
+    "notes": "",
+    "status": "done",
+    "tests": "TestFollowScrollAndBottom, TestShortTranscriptKeepsFollowing, TestPillAndNewMessages, TestAnchorSurvivesResize, TestClickPillAndComposer"
+  },
+  "TERM-05": {
+    "impl": "internal/tui (TUI-6): term.Probe enables SGR mouse by default; SXH_TUI_DISABLE_MOUSE, SXH_TUI_DISABLE_MOUSE_CLICKS and tui.json mouse opt out",
+    "notes": "Gap: the ? help does not yet say that Shift+drag gives native selection (the help panel is TUI-2's; one line to add). The wheel scrolls the transcript; list dialogs scroll by keys.",
+    "status": "partial",
+    "tests": "TestProbeMouseAndTmux, TestProbeMouseClicksOptOut, TestClickExpandsAndCollapses"
+  },
+  "TERM-06": {
+    "impl": "internal/tui (TUI-6): app/mouse.go: click toggles a collapsed tool, group or thought; click in the composer places the caret; the pill jumps to the bottom; the sticky header jumps to its prompt; overlay options act on press; drag selects; double and triple click select a word and a row",
+    "notes": "Gap: Ctrl+click does not open a URL or path yet (needs an opener allow-list; OSC 8 links already open from the terminal itself).",
+    "status": "partial",
+    "tests": "TestClickExpandsAndCollapses, TestClickPillAndComposer, TestDragSelectCopiesOnRelease, TestDragInTranscriptMode, TestClickExpandsCollapsedTool, TestSelectionText"
+  },
+  "TERM-07": {
+    "impl": "internal/tui (TUI-6): copy on release (tui.json copyOnSelect), Ctrl+Shift+C; clipboard chain: native tool (wl-copy, xclip/xsel, pbcopy), then the tmux buffer only when $TMUX is set, then OSC 52",
+    "notes": "Gap: no keyboard selection (Shift+arrows, Shift+Home/End) in the transcript; selection is by mouse only.",
+    "status": "partial",
+    "tests": "TestDragSelectCopiesOnRelease, TestCopyFallsBackToOSC52, TestClipboardChain, TestCopyFallsThroughToOSC52, TestTerminalOptions"
+  },
+  "TERM-08": {
+    "impl": "internal/tui (TUI-6): app/tmode.go full-screen dialog: `Showing detailed transcript \u00b7 ctrl+o to toggle`, / search with n/N and highlighted wrapping matches, j/k, g/G, Ctrl+U/D, Space/b, {/} prompt jumps (Alt+{/} in the normal view), [ prints to the main-screen scrollback and waits for a key, v opens $EDITOR, ? keys, q/Esc/Ctrl+O leave",
+    "notes": "",
+    "status": "done",
+    "tests": "TestTranscriptModeOpensAndLeaves, TestTranscriptModeNavigationAndSearch, TestTranscriptModePrintAndEditor, TestTranscriptModeUnderPermissionPane, TestAltBracePromptJumpsInNormalView, TestSearchHighlightsAndCycles, TestDragInTranscriptMode"
+  },
+  "TERM-09": {
+    "impl": "internal/tui (TUI-6): transcript sticky header (last prompt above the viewport, dim, one row); a click jumps to the prompt",
+    "notes": "",
+    "status": "done",
+    "tests": "TestPromptJumpsAndStickyHeader, TestClickPillAndComposer"
+  },
+  "TERM-10": {
+    "impl": "internal/tui (TUI-6): /focus (cmd_focus) shows the current turn only: prompt, one-line tool summary, final answer; persisted to tui.json focusView; `Focus view enabled`/`disabled`",
+    "notes": "",
+    "status": "done",
+    "tests": "TestFocusView, TestFocusCommand, TestSaveFocusViewKeepsOtherFields"
+  },
+  "TERM-11": {
+    "impl": "internal/tui (TUI-6): re-layout on WindowSizeMsg with the scroll anchor kept; below 40x12 the `Terminal too small` notice replaces the screen and keys keep working; recovers on enlarge",
+    "notes": "Minimum is 40x12 (design \u00a76.6), not the 40x10 this row names.",
+    "status": "done",
+    "tests": "TestTooSmallRecovers, TestTooSmallNotice, TestAnchorSurvivesResize, TestL2ResizeMidStream, TestToastVisibleAtNarrowSizes; goldens at 40x12, 60x20, 80x24, 120x40"
+  },
+  "TERM-12": {
+    "impl": "internal/tui (TUI-6): Ctrl+L clears and repaints (tea.ClearScreen)",
+    "notes": "",
+    "status": "done",
+    "tests": "TestCtrlLRedraws"
+  },
+  "TERM-13": {
+    "impl": "internal/tui (TUI-6): bubbletea v2 queries DEC 2026 at start and wraps paints when supported; the app records the mode report (SyncOutput)",
+    "notes": "Gap: no full-repaint fallback setting for terminals that misreport 2026.",
+    "status": "partial",
+    "tests": "TestL2SynchronizedOutputDetection, TestSyncOutputReportRecorded"
+  },
+  "TERM-14": {
+    "impl": "internal/tui (TUI-6): View.WindowTitle `sxh \u00b7 <session>` plus a state badge (needs you, working, offline), TUI-3's title decorators, sanitised, at most 60 cells",
+    "notes": "Gap: the previous title is not pushed/popped (XTWINOPS 22/23), so it is cleared rather than restored on exit; the hub title belongs to the hub stream.",
+    "status": "partial",
+    "tests": "TestTitleBadgeAndProgress, TestSanitizeTitle"
+  },
+  "TERM-15": {
+    "impl": "internal/tui (TUI-6): View.ProgressBar indeterminate OSC 9;4 while a turn runs, when the terminal supports it; tui.json progress turns it off",
+    "notes": "",
+    "status": "done",
+    "tests": "TestTitleBadgeAndProgress, TestProbeHyperlinksAndProgress, TestTerminalOptions"
+  },
+  "TERM-16": {
+    "impl": "internal/tui (TUI-6) (turn finished while unfocused) and TUI-3 (waiting on the user): bell, OSC 9 or OSC 777, off by default (D14), tui.json notifications",
+    "notes": "",
+    "status": "done",
+    "tests": "TestNotificationsWhenUnfocused, TestNotifySeq, TestTerminalOptions, TestNotifyConfig"
+  },
+  "TERM-17": {
+    "impl": "internal/tui (foundation, TUI-2): bracketed paste on; a paste is one tea.PasteMsg and never runs bindings",
+    "notes": "",
+    "status": "done",
+    "tests": "TestPasteSmallInline, TestPasteStripsInvisible, TestUnqueueAndImagePasteGate; E2E TestCtrlCTwiceExitsAndRestoresTerminal (?2004 restored)"
+  },
+  "TERM-18": {
+    "impl": "internal/tui (TUI-6): View.ReportFocus; on blur animations freeze after 2 s and the ticker disarms; focus drives notifications and theme hot reload",
+    "notes": "",
+    "status": "done",
+    "tests": "TestL2FocusReportingEnabled, TestBlurFreezesAnimation, TestNotificationsWhenUnfocused, TestThemeReloadOnFocus"
+  },
+  "TERM-19": {
+    "impl": "internal/tui (TUI-6): kitty keyboard and modifyOtherKeys detection (KeyboardEnhancementsMsg) so Shift+Enter inserts a newline where distinguishable; the `\\ then enter` fallback is the composer's (TUI-2)",
+    "notes": "Gap: no /terminal-setup command yet; the tmux extended-keys hint is a start-up toast.",
+    "status": "partial",
+    "tests": "TestKeyboardEnhancementDetection, TestTmuxWarnings"
+  },
+  "TERM-20": {
+    "impl": "internal/tui (TUI-6) with bubbletea: restoration on normal exit, error, panic (term.Go recovers goroutine panics), SIGINT/SIGTERM/SIGHUP, and around $EDITOR (tea.ExecProcess)",
+    "notes": "",
+    "status": "done",
+    "tests": "E2E TestSignalExitRestoresTerminal (SIGTERM, SIGHUP, subprocess), E2E TestCtrlCTwiceExitsAndRestoresTerminal, TestGoRecoversPanic, TestTranscriptModePrintAndEditor"
+  },
+  "TERM-21": {
+    "impl": "internal/tui (foundation): keymap app:suspend returns tea.Suspend; bubbletea restores the terminal and repaints on resume (ResumeMsg clears the screen)",
+    "notes": "No dedicated test of SIGTSTP/SIGCONT yet.",
+    "status": "partial",
+    "tests": ""
+  },
+  "TERM-22": {
+    "impl": "internal/tui (TUI-6): $TMUX detection; start-up hints only (focus-events, extended-keys) via `tmux show-options`, never writing tmux configuration",
+    "notes": "",
+    "status": "done",
+    "tests": "TestTmuxWarnings, TestStartupWarningsToast, TestProbeMouseAndTmux"
+  },
+  "TERM-23": {
+    "impl": "internal/tui (TUI-6): nothing needs tmux; the clipboard chain uses the tmux buffer only when $TMUX is set; E2E runs on the pty + x/vt backend",
+    "notes": "",
+    "status": "done",
+    "tests": "TestClipboardChain, TestCopyFallsThroughToOSC52; make tui-e2e (SXH_E2E_TMUX=0)"
+  },
+  "TERM-24": {
+    "impl": "",
+    "notes": "Not built (P3, opt-in /tmux managed mode). Impact: none for users without tmux; remaining work: session/window ownership tracking, safe argv execution, confirmation on destructive operations.",
+    "status": "gap",
+    "tests": ""
+  },
+  "TERM-25": {
+    "impl": "internal/tui (TUI-6): term.Sanitize on every renderer path (Markdown, code, diff, tool output, headers, titles, footer, toasts, search); OSC 8 only from parsed Markdown, unsafe URLs dropped",
+    "notes": "",
+    "status": "done",
+    "tests": "TestHostileCorpusThroughEveryRenderer (OSC 52, OSC 8, title, alt-screen, CSI, C1, DCS/APC/PM, bidi, zero-width, wide, 1 MB line at 40x12 and 80, collapsed and detailed, plain text, search), TestSanitize, TestSanitizeToolOutputOverwrite, TestHiddenChars, TestUntrustedTextNeutralised, TestFooterRowsWrapLongToast, TestSanitizeTitle"
+  },
+  "TERM-26": {
+    "impl": "internal/tui (TUI-6): grapheme-aware wrap/truncate with \u2026 (term.Wrap, fitPrefix), tab stops by display width",
+    "notes": "",
+    "status": "done",
+    "tests": "TestWrapGraphemes, TestWrapCJKAndEmoji, TestFitPrefixMatchesWidth, TestHugeLineRendersFast, TestAlignTabColumns, TestSanitizeTabStopsUseDisplayWidth, TestRenderersRespectWidth"
   }
 }

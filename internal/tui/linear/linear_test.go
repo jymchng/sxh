@@ -51,7 +51,10 @@ func TestLinearTranscriptIsAppendOnly(t *testing.T) {
 	want := strings.Join([]string{
 		"you: list files",
 		"tool: Bash(ls)",
-		"Permission Required: Bash(ls) · type y to approve, n to deny",
+		"Permission Required: Bash(ls)",
+		"  1. Yes",
+		"  2. No",
+		"Type 1-2 and Enter (y or n also work).",
 		"status: running",
 		"result: a (+2 lines)",
 		"assistant: three files",

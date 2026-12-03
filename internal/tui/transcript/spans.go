@@ -228,8 +228,11 @@ func wrapRanges(s string, w0, w int) [][2]int {
 			start = ws
 		}
 		rest := s[ws:wEnd]
-		for rest != "" && cw+term.Width(rest) > limit {
-			cut := len(ansi.Truncate(rest, limit-cw, ""))
+		for rest != "" {
+			cut, _, all := fitPrefix(rest, limit-cw)
+			if all {
+				break
+			}
 			if cut == 0 {
 				if cw > 0 { // only indentation on the line: break before the word
 					emit(start, ws)
@@ -278,11 +281,11 @@ func hardRanges(s string, w int) [][2]int {
 	pos := 0
 	for pos < len(s) {
 		rest := s[pos:]
-		if term.Width(rest) <= w {
+		cut, _, all := fitPrefix(rest, w)
+		if all {
 			out = append(out, [2]int{pos, len(s)})
 			break
 		}
-		cut := len(ansi.Truncate(rest, w, ""))
 		if cut == 0 {
 			cut = firstCluster(rest)
 		}
@@ -290,6 +293,32 @@ func hardRanges(s string, w int) [][2]int {
 		pos += cut
 	}
 	return out
+}
+
+// fitPrefix returns the byte length and width of the longest prefix of s
+// (sanitised text: no escape sequences) that fits in w cells, and whether
+// that is all of s. It stops at the first cluster that does not fit, so
+// cutting a 1 MB line into rows costs O(row), not O(line) per row (both
+// term.Width and ansi.Truncate scan the whole string).
+func fitPrefix(s string, w int) (n, cells int, all bool) {
+	for n < len(s) {
+		cw, size := 1, 1
+		switch {
+		case s[n] < 0x20 || s[n] == 0x7f:
+			cw = 0 // as ansi.StringWidth counts C0 controls (a tab)
+		case s[n] >= 0x80 || (n+1 < len(s) && s[n+1] >= 0x80):
+			// Non-ASCII, or ASCII followed by a combining mark: measure
+			// the whole grapheme cluster.
+			cl, width := ansi.FirstGraphemeCluster(s[n:], ansi.GraphemeWidth)
+			cw, size = width, max(len(cl), 1)
+		}
+		if cells+cw > w {
+			return n, cells, false
+		}
+		cells += cw
+		n += size
+	}
+	return n, cells, true
 }
 
 // firstCluster is the byte length of the first grapheme cluster of s (used
@@ -304,7 +333,18 @@ func firstCluster(s string) int {
 
 // truncSpans cuts a line to w cells, ending in tail when cut.
 func truncSpans(l sline, w int, tail string) sline {
-	if l.width() <= w {
+	// Only the first w+1 cells are measured: a 1 MB line costs as much
+	// as a short one (sline.width would scan all of it).
+	fits, used := true, 0
+	for _, s := range l {
+		_, n, all := fitPrefix(s.text, w-used)
+		used += n
+		if !all {
+			fits = false
+			break
+		}
+	}
+	if fits {
 		return l
 	}
 	tw := term.Width(tail)
@@ -313,18 +353,17 @@ func truncSpans(l sline, w int, tail string) sline {
 		room, tail = w, ""
 	}
 	var out sline
-	used := 0
+	used = 0
 	for _, s := range l {
-		sw := term.Width(s.text)
-		if used+sw <= room {
+		n, cells, all := fitPrefix(s.text, room-used)
+		if all {
 			out = append(out, s)
-			used += sw
+			used += cells
 			continue
 		}
-		cut := ansi.Truncate(s.text, room-used, "")
-		if cut != "" {
+		if n > 0 {
 			p := s
-			p.text = cut
+			p.text = s.text[:n]
 			out = append(out, p)
 		}
 		break

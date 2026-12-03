@@ -147,8 +147,11 @@ func (m *Model) tryAction(a keymap.Action, key string, msg tea.KeyPressMsg) (tea
 		}
 		return nil, true
 	case keymap.AppToggleTranscript:
-		m.verbose = !m.verbose
-		return nil, true
+		if d := m.dlg.Top(); d != nil && d.Modal() && d.Placement() != dialogs.Screen {
+			m.verbose = !m.verbose // under a modal pane: expand in place
+			return nil, true
+		}
+		return m.toggleTranscriptMode(), true
 	case keymap.ScrollTop:
 		m.tr.Top()
 		return nil, true

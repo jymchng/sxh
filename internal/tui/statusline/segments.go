@@ -20,7 +20,7 @@ func init() {
 	}})
 	RegisterSegment(Segment{Name: "interrupt", Priority: 20, Render: func(c Ctx) (string, string) {
 		if !c.Busy || c.Chord != "" || c.Role == "observer" {
-			return "", ""
+			return "", "" // observers cannot interrupt
 		}
 		k := c.key("app:escape", "esc")
 		if k == "" {
