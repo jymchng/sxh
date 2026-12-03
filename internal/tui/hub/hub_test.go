@@ -208,6 +208,10 @@ func TestHubKeysEmitIntents(t *testing.T) {
 	if m, ok := key(h, e, "right").(AttachIntent); !ok || m.SessionID != "b" {
 		t.Fatalf("right: %#v", m)
 	}
+	key(h, e, "down") // the Running header is a row too (Enter folds it)
+	if h.Selected() != "§h:running" {
+		t.Fatalf("down: %q", h.Selected())
+	}
 	key(h, e, "down")
 	if h.Selected() != "c" {
 		t.Fatalf("down: %q", h.Selected())
@@ -226,8 +230,8 @@ func TestHubKeysEmitIntents(t *testing.T) {
 		t.Fatal("fork gate hint missing")
 	}
 	key(h, e, "alt+down")
-	if g := groupOf(h.Entry(h.Selected()), true); g != GroupIdle {
-		t.Fatalf("alt+down landed in %v", g)
+	if h.Selected() != "§h:idle" {
+		t.Fatalf("alt+down landed on %q, want the Idle header", h.Selected())
 	}
 	for _, r := range "run the linter" {
 		key(h, e, string(r))

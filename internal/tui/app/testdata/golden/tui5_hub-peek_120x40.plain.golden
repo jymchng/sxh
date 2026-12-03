@@ -1,5 +1,5 @@
 sxh agents · sxh v0.1.0 · sxhd v0.1.0
-new: default model · /home/dev/src/calc
+new: default model · default effort · /home/dev/src/calc · shared workspace
 2 need you · 1 running · 1 idle · refreshing every 2s
 left calc-mod · enter returns · esc returns
 
@@ -30,11 +30,11 @@ left calc-mod · enter returns · esc returns
 │ approve execute_shell:                                                                                               │
 │   go test ./parser/...                                                                                               │
 │ waiting 41s · expires in 9m 0s                                                                                       │
-│ a approve · s approve for this session · r reject                                                                    │
+│ a approve · s approve for this session · r reject · c comment                                                        │
 │                                                                                                                      │
 │ ❯ reply                                                                                                              │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-❯ start a task in a new session · @ and ! are not available yet
+❯ start a task · @ for agent or workspace
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-  a to approve · r to reject · → to attach · space to close
+  a to approve · r to reject · c to comment · → to attach · space to close

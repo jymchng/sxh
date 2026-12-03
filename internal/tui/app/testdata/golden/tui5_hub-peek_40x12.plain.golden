@@ -2,11 +2,11 @@
 
 ╭──────────────────────────────────────╮
 │ refactor parser · approve            │
-│ session · r reject                   │
+│ session · r reject · c comment       │
 │                                      │
 │ ❯ reply                              │
 ╰──────────────────────────────────────╯
 ────────────────────────────────────────
-❯ start a task in a new session · @ and…
+❯ start a task · @ for agent or workspa…
 ────────────────────────────────────────
-  a to approve · r to reject · → to att…
+  a to approve · r to reject · c to com…
