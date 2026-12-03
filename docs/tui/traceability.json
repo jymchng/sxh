@@ -448,10 +448,10 @@
     "tests": "internal/settings/profiles_test.go:TestFlagScopePrecedence, TestBypassOnlyFromUserProfiles; internal/settings/l3_profiles_test.go:TestL3InlineSettingsDefaultProfileAndProjectProfiles, TestL3ProfileSwitchHotReloadAndRestart, TestL3EnvValuesAreHiddenBelowApprover"
   },
   "CFG-13": {
-    "impl": "internal/application/profiles.go (FlagScopeConfig for session.create with approver transport role and defaultProfile; validators of the `profile` and `settings` session configuration keys: approver role, existence, validity, bypass guard; selection inherited from parent sessions; flagScopeChanged); internal/server/routes_core.go (session.create profile/settings); internal/application/configure.go (settings.changed after a switch)",
-    "notes": "Daemon side done. Gap: no client sends `profile` yet (`--profile`, `SXH_PROFILE`); reason: launcher work is CFG-1 phase B, after REL-1's rename; impact: profiles are selected through the protocol or `defaultProfile`; remaining: launcher flag and environment variable (CFG-15).",
-    "status": "partial",
-    "tests": "internal/settings/l3_profiles_test.go:TestL3ProfileSwitchHotReloadAndRestart, TestL3InlineSettingsDefaultProfileAndProjectProfiles, TestL3FlagScopeTransportRoleAndInheritance"
+    "impl": "internal/application/profiles.go (FlagScopeConfig for session.create with approver transport role and defaultProfile; validators of the `profile` and `settings` session configuration keys: approver role, existence, validity, bypass guard; selection inherited from parent sessions; flagScopeChanged); internal/server/routes_core.go (session.create profile/settings); internal/application/configure.go (settings.changed after a switch); cmd/sxh/profile.go (--profile, SXH_PROFILE for new sessions)",
+    "notes": "Daemon side, and the clients that select a profile: `--profile` / `SXH_PROFILE` (cmd/sxh/profile.go) and `/profile` (CFG-15).",
+    "status": "done",
+    "tests": "internal/settings/l3_profiles_test.go:TestL3ProfileSwitchHotReloadAndRestart, TestL3InlineSettingsDefaultProfileAndProjectProfiles, TestL3FlagScopeTransportRoleAndInheritance; cmd/sxh/profile_test.go:TestSettingsFlagsParseAndEnv, TestApplySettingsFlags; E2E tests/tui/profile_test.go:TestLaunchWithProfile"
   },
   "CFG-14": {
     "impl": "internal/server/routes_profiles.go (profiles.list/get/save/delete, capability `profiles`); internal/protocol/methods/profiles.go; internal/protocol/dto/profiles.go; internal/application/profiles.go (ProfileSave, ProfileDelete, Profiles, ProfileGet); internal/settings/profiles.go (SaveProfile atomic 0600, DeleteProfile); hot reload in store.go Refresh and settings.go tick/publish (per-profile targeting); pkg/client/profiles.go; docs/protocol/profiles.md",
@@ -460,10 +460,10 @@
     "tests": "internal/settings/l3_profiles_test.go:TestL3ProfilesSaveListGetDelete, TestL3ProfileSwitchHotReloadAndRestart; internal/settings/profiles_test.go:TestProfileSaveDeleteAndReload; internal/settings/l3_profiles_test.go:TestL3EnvValuesAreHiddenBelowApprover"
   },
   "CFG-15": {
-    "impl": "",
-    "notes": "Gap: no `sxh profile` subcommands, launcher flags or TUI `/profile` picker. Reason: REL-1's branch deletes cmd/sxh/main.go and moves the CLI to internal/cli, so the CLI would conflict; the TUI side was excluded from this step. Impact: profiles are managed with profiles.* over the protocol (SDK pkg/client/profiles.go) or by editing the files. Remaining: CFG-1 phase B.",
-    "status": "gap",
-    "tests": ""
+    "impl": "internal/cli/profile.go (`sxh profile list|show [--effective]|create [--from-current]|edit|delete`, --scope, --workspace, --session, --json; writes through profiles.save/delete on a temporary or given session); cmd/sxh/profile.go (--profile, SXH_PROFILE, --settings <file-or-json>, --setting-sources <list>: session.configure as approver before the TUI or -p starts; a refusal exits 1); internal/settings/store.go (Request.Sources, ParseSources, files left out are skipped 'excluded by setting sources'); internal/application/profiles.go (session key setting_sources: approver role, canonical form, inherited by children, settings.changed); internal/protocol/dto/settings.go (settings.get sources); internal/tui/dialogs/profilepick (picker: scopes, active/default/invalid/shadowed/untrusted, detail with Switch to / Show settings); internal/tui/app/cmd_profile.go (/profile [name|none|show [name]]); internal/tui/app/cmd_status.go (Setting sources names `Profile <name> (<scope>)` and `Command line arguments`; a Profile row when the active profile is missing); docs/protocol/profiles.md (Clients, setting_sources), docs/protocol/settings.md (sources), docs/config.md",
+    "notes": "Adapted: the launcher flags are stored with the session (sxh-daemon applies them), so resuming a session without the flags keeps its profile, settings and sources, while Claude Code's flags last one process. When they are refused, the launcher exits 1 and archives and deletes the session it just created (best effort: needs the admin role).",
+    "status": "done",
+    "tests": "internal/cli/profile_test.go:TestProfileCommandLifecycle, TestProfileCreateFromCurrent (L3 over the socket); cmd/sxh/profile_test.go:TestSettingsFlagValues, TestSettingsFlagsParseAndEnv, TestApplySettingsFlags; internal/settings/profiles_test.go:TestSettingSources; internal/settings/l3_profiles_test.go:TestL3SettingSources; internal/tui/app/cfg15_profile_test.go:TestProfilePickerListsAndSwitches, TestProfilePickerNoneAndInvalid, TestProfileArgumentsAndShow, TestStatusNamesTheProfile; E2E tests/tui/profile_test.go:TestLaunchWithProfile"
   },
   "CMD-01": {
     "impl": "internal/tui/app/cmd_help.go (/help from the command registry); internal/tui/dialogs/help.go (Help pane: tabs General and Commands, intro, shortcut columns from keymap hints, two-line command entries with ↑/↓ N more, hints `↑/↓ to navigate · ←/→ to switch · Esc to close`)",
@@ -904,10 +904,10 @@
     "tests": "TestSendNowGatedAndSteer, TestLiveSendNowSteers; internal/history (L3, daemontest over the Unix socket): TestL3SteerDrainedAfterToolResults, TestL3SessionSnapshotWhileBusy; internal/runtime/agent: TestAtToolRoundBoundaryOrderAndPlacement"
   },
   "COMP-31": {
-    "impl": "turn.submit {queue:true} (core) plus turn.steer delivery at tool-round boundaries | internal/tui (TUI-2)",
-    "notes": "Ctrl+X Enter bound; no test yet | daemon: Daemon side done. TUI side pending (TUI team).",
+    "impl": "daemon: mid-turn delivery of queued prompts at every tool-round boundary after the first model call (internal/application/midturn.go, core AtToolRoundBoundary hook after steering; agent.MidTurnText wrapper; turn.queued_delivered; turn.submit {delivery}; feature queue_mid_turn; UserPromptSubmit hooks via RegisterMidTurnPromptHook) | internal/tui/app/midturn.go (slash-command prompts submitted with delivery turn_end)",
+    "notes": "Claude Code study: docs/cc-parity/research/composer-keys.md §9. Slash-command prompts, `!` input, the daemon's own notices and anything queued while the turn is cancelled wait for the turn end. Not done: Ctrl+X Enter binding; folding queued prompts into a turn's first request (Claude Code batches them).",
     "status": "partial",
-    "tests": "internal/history (L3, daemontest over the Unix socket): TestL3SteerDrainedAfterToolResults; internal/runtime/agent: TestAtToolRoundBoundaryOrderAndPlacement"
+    "tests": "internal/history (L3, daemontest over the Unix socket): TestL3QueuedPromptDeliveredMidTurn, TestL3SessionSnapshotWhileBusy, TestL3QueuedTurnEndWaitsForTurn, TestL3QueuedPromptAfterTextOnlyTurn; internal/runtime/agent: TestMidTurnText, TestHistoryWrapsMidTurnPrompt; internal/tui/app: TestMidTurnDeliveryMovesQueuedPrompt, TestMidTurnCommandPromptsWaitForTurnEnd, TestMidTurnDeliveryOptionNeedsFeature; tests/tui: TestQueuedMessageDeliveredAtToolRound, TestQueuedMessageRunsAfterTextOnlyTurn"
   },
   "COMP-32": {
     "impl": "internal/tui/app/keys.go (escape: Esc stack closes menus, Below panels and panels first, then interrupt → turn.cancel through daemonlink); internal/tui/transcript/items.go (interruptedRows: `⎿  Interrupted · What should the agent do instead?`); modal dialogs handle their own Esc",
@@ -1672,10 +1672,10 @@
     "tests": "internal/agents/messaging_l3_test.go:TestAgentAndMessagingAuthorization, internal/agents/messaging_l3_test.go:TestWakeFollowUpAfterLastModelCall; internal/tui/app: TestTUI5ChildViewInputAndReturn, TestLiveTUI5Subagents"
   },
   "MSG-18": {
-    "impl": "session.overview status derives from session/turn state and approvals only; messages add queued counts; TUI (TUI-5): peek replies are user input (steer, submit, queue), /stop and /interrupt stop, never an approval",
-    "notes": "TUI (TUI-5): Gap: `queued N · from <handle>` lines in the peek. Reason (PART-X): the hub peek is internal/tui/hub (TUI-5's files); the daemon data is available (session.messages {state: pending} with from_label, session.peers handles).",
-    "status": "partial",
-    "tests": "internal/agents/hub_l3_test.go:TestOverviewContents; internal/tui/app: TestTUI5HubPeekReplySteers, TestTUI5HubPeekDecide"
+    "impl": "session.overview status derives from session/turn state and approvals only; messages add queued counts; TUI (TUI-5): peek replies are user input (steer, submit, queue), /stop and /interrupt stop, never an approval; TUI (MSG-18): the peek lists the session's waiting messages by sender, `queued N · from @<handle>` (session.messages {direction: inbox, state: pending} as observer; handles from session.peers scope all when sxh-daemon advertises message_handles, else the label stored with the message), most first, three senders then `queued N · from M other senders`; the overview count stays until they are read; the children block (`N running · N needs input · N done` plus two children, HUB-07) is the child summary; a `!` reply runs the command in the session (session.shell as controller, `! cmd exited N`), never an approval",
+    "notes": "TUI: done. Messages never change a row's group or the counts: the hub groups by the overview status, which sxh-daemon derives from session and turn state and approvals only.",
+    "status": "done",
+    "tests": "internal/agents/hub_l3_test.go:TestOverviewContents; internal/tui/app: TestTUI5HubPeekReplySteers, TestTUI5HubPeekDecide; internal/tui/app: TestTUI5HubPeekQueuedFromAndShell, TestTUI5HubPeekChildrenAndFiles; internal/tui/hub: TestHubPeekQueuedFrom"
   },
   "MSG-19": {
     "impl": "notify_when_idle on session.send_message and the send_message tool (column notify_when_idle, migration 0015); AgentsModule.notifyIfIdle on turn end; message_notice item idle_notice_sent",

@@ -285,10 +285,14 @@ func (m *Model) notify() tea.Cmd {
 // lastTurn is the newest turn.
 func (m *Model) lastTurn() *state.Turn {
 	ts := m.s.Turns()
-	if len(ts) == 0 {
-		return nil
+	for i := len(ts) - 1; i >= 0; i-- {
+		// A queued prompt the running turn took (mid-turn delivery) never
+		// ran: its CANCELLED status says nothing about the turn.
+		if ts[i].Error != "delivered_mid_turn" {
+			return ts[i]
+		}
 	}
-	return ts[len(ts)-1]
+	return nil
 }
 
 // env reads the environment the terminal probe saw (the process

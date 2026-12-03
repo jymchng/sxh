@@ -56,6 +56,9 @@ func headless(ctx context.Context, link daemonlink.Link, caps daemonlink.Capabil
 	if code := applySessionFlags(ctx, link, caps, sid, o); code != 0 {
 		return code
 	}
+	if code := applySettingsFlags(ctx, link, caps, sid, o, os.Stderr); code != 0 {
+		return code
+	}
 	r := headlessRun{link: link, sid: sid, out: os.Stdout, errw: os.Stderr}
 	sigs := make(chan os.Signal, 1)
 	signal.Notify(sigs, os.Interrupt, syscall.SIGTERM)

@@ -14,6 +14,7 @@ Capability strings (`runtime.capabilities.features`):
 | `edit_hunks` | ephemeral `tool.preview`; `edit` in `edit_file` results (§2, "Edit hunks") |
 | `usage_estimates` | ephemeral `usage.estimated` while a response streams |
 | `provider_retry_events` | ephemeral `provider.retrying` before each retry of a model call |
+| `queue_mid_turn` | queued user prompts are delivered to the running turn at its next tool-round boundary (`turn.queued_delivered`); `turn.submit {delivery}` |
 
 The turn queue itself (`turn.submit {queue:true}`, `turn.queue.list`,
 `turn.queue.remove`, `turn.queued`) is core (feature `turn_queue`, see
@@ -77,6 +78,68 @@ The queued turn can be taken back into the composer with
 `turn.queue.remove {turn_id}` → `Turn` (controller). The returned
 `Turn.input` is the text to put back into the composer; the turn ends
 `CANCELLED` with `error: "dequeued"` and never enters the conversation.
+
+### Mid-turn delivery
+
+Feature `queue_mid_turn` (Claude Code parity: COMP-31,
+`docs/cc-parity/research/composer-keys.md` §9). A prompt queued with
+`turn.submit {queue: true}` while a turn runs does not wait for the turn
+to end: the running turn takes it at its next tool-round boundary.
+
+- **When.** Before every model call of an agent turn **after the first**
+  (iteration ≥ 2), once the previous round's tool results are stored and
+  after the steering inputs of the same boundary. A response without tool
+  calls ends the turn first; the queue then drains as before.
+- **What is taken.** Every `QUEUED` turn of the session, oldest first,
+  that is a plain agent turn (no `kind`), whose `source` is `user`, and
+  that was not submitted with `delivery: "turn_end"`. Inputs the daemon
+  queued itself (`monitor`, `message`, `schedule`, `system`, `subagent`)
+  and turns of another kind wait for the turn's end. Nothing is taken
+  while the turn is being cancelled, the session is paused or the daemon
+  shuts down: those prompts stay queued.
+- **Hooks.** UserPromptSubmit hooks run for each prompt first (as at a
+  turn start). A block ends the queued turn `CANCELLED` with
+  `error: "blocked: <reason>"`; additional context becomes a `context`
+  item after the prompt.
+- **Durable result**, one transaction per boundary on the session actor:
+  the queued turn ends `CANCELLED` with `error: "delivered_mid_turn"` and
+  `metadata.delivered_to = <running turn id>`; a `user_message` item of
+  the **running** turn
+
+  ```json
+  {"text": "…", "delivered": "mid_turn", "queued_turn_id": "trn_…"}
+  ```
+
+  and the events `message.created`, `turn.cancelled` (the queued turn) and
+
+  ```json
+  turn.queued_delivered {"session_id": "ses_…", "turn_id": "<running>",
+    "queued_turn_id": "trn_…", "item_id": "itm_…", "input": "…",
+    "iteration": 2, "delivered": "mid_turn"}
+  ```
+
+  Clients drop the prompt from their queue view on the turn's terminal
+  status and show the item where it lands, between the tool results and
+  the next response.
+- **What the model sees.** A user message after the tool results:
+
+  ```
+  <system-reminder>
+  The user sent a new message while you were working:
+  <text>
+  This is how sxh surfaces messages the user sends mid-turn — within the running turn, often alongside the next tool result, rather than as a separate conversation turn. Address the message above as you continue this turn.
+  </system-reminder>
+  ```
+
+  History rebuilt from storage (later turns, compaction, restart) wraps
+  the item the same way.
+- **`delivery`** on `turn.submit`: `"mid_turn"` (default, also `""`) or
+  `"turn_end"` (stored as turn metadata `delivery`; the TUI uses it for
+  the prompts its slash commands produce, which Claude Code runs only at
+  the end of the turn). Other values: -32602.
+- A `turn.queue.remove` racing a delivery is decided by the session actor:
+  a delivered turn is no longer `QUEUED` (-32002). The per-turn `effort`
+  of a prompt delivered mid-turn is not applied.
 
 ## 2. Streaming
 
