@@ -10,6 +10,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/sxh-io/sxh/internal/tui/daemonlink"
 	"github.com/sxh-io/sxh/internal/tui/term"
 	"github.com/sxh-io/sxh/internal/tui/transcript"
 )
@@ -80,5 +81,45 @@ func TestMonitorRendererHasStartedLine(t *testing.T) {
 	r, ok := transcript.LookupTool("monitor")
 	if !ok || r.Title != "Monitor" || r.Body == nil {
 		t.Fatalf("monitor renderer: %+v %v", r, ok)
+	}
+}
+
+// TERM-07, A11Y-05: in transcript mode Shift+arrows and Shift+Home/End
+// select from the last row in view without a mouse; esc drops the
+// selection before it leaves the mode.
+func TestKeyboardSelectionInTranscriptMode(t *testing.T) {
+	f := newFixture(t, daemonlink.RoleApprover)
+	longToolTurn(f)
+	f.key("ctrl+o")
+	scr := f.screen()
+	f.key("shift+end")
+	f.screen()
+	last := f.m.tr.SelectedText()
+	if last == "" || !strings.Contains(scr, last) {
+		t.Fatalf("shift+end selects the last row in view: %q\n%s", last, scr)
+	}
+	// Up to the assistant text, then to the start of its row.
+	for i := 0; i < 8 && !strings.HasPrefix(f.m.tr.SelectedText(), "● Counted to nine"); i++ {
+		f.key("shift+up")
+		f.key("shift+home")
+		f.screen()
+	}
+	got := f.m.tr.SelectedText()
+	if !strings.HasPrefix(got, "● Counted to nine without trouble.") {
+		t.Fatalf("selection: %q", got)
+	}
+	f.key("shift+right")
+	f.key("shift+right")
+	f.screen()
+	if got := f.m.tr.SelectedText(); !strings.HasPrefix(got, "Counted to nine") {
+		t.Fatalf("after shift+right: %q", got)
+	}
+	f.key("esc")
+	if f.m.tr.HasSelection() || !f.m.inTranscriptMode() {
+		t.Fatal("esc drops the selection and stays in transcript mode")
+	}
+	f.key("esc")
+	if f.m.inTranscriptMode() {
+		t.Fatal("a second esc leaves")
 	}
 }
