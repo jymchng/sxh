@@ -1588,7 +1588,7 @@
     "tests": "TestViewShape, TestGoldenScreens, transcript TestGolden"
   },
   "REND-02": {
-    "impl": "internal/tui (TUI-6): user messages as `❯ <text>` on the UserMessageBg band at full width on every row (wrapped, multi-line, blank lines), bright text (dark 255 on 237, light 235 on 254; 16-colour: bright white on bright black, light-ansi black on white; TERM=xterm selects the palette themes), backticked spans coloured as inline code with the backticks kept; sent, queued and steered prompts use the same band (queued and steered text subtle); `● ` assistant bullet, 2-column continuation, one blank between blocks; NO_COLOR: no band, bold glyph",
+    "impl": "internal/tui (TUI-6): user messages as `❯ <text>` on the UserMessageBg band at full width on every row (wrapped, multi-line, blank lines), soft text on the band (dark 252 on 236, light 237 on 255, owner 2026-12-03: \"fade the highlight\"; CC uses rgb(55,55,55); 16-colour: white on bright black, light-ansi black on white; TERM=xterm selects the palette themes), backticked spans coloured as inline code with the backticks kept; sent, queued and steered prompts use the same band (queued and steered text subtle); `● ` assistant bullet, 2-column continuation, one blank between blocks; NO_COLOR: no band, bold glyph",
     "notes": "Custom themes that set userMessageBg as a string keep the base theme's band text colour; the object form {fg, bg} sets both. dark-daltonized/light-daltonized on a 16-colour terminal keep their 256-colour band, which the terminal rounds (often to black).",
     "status": "done",
     "tests": "TestUserPromptBandEveryTheme, TestUserItemOnBand, TestUserPromptInlineCode, TestUserPromptQueuedStyle, TestUserBandInEveryTheme, TestUserBandPerTERM, E2E TestUserMessageBand (TERM=xterm and xterm-256color: background on every cell of the user row), TestRenderersRespectWidth, transcript TestGolden (markdown, streaming, cjk_emoji), app TestGoldenScreens (queued)"
@@ -1929,7 +1929,7 @@
     "tests": "TestTranscriptModeOpensAndLeaves, TestTranscriptModeNavigationAndSearch, TestTranscriptModePrintAndEditor, TestTranscriptModeUnderPermissionPane, TestAltBracePromptJumpsInNormalView, TestSearchHighlightsAndCycles, TestDragInTranscriptMode"
   },
   "TERM-09": {
-    "impl": "internal/tui (TUI-6): transcript sticky header (last prompt above the viewport, dim, one row); a click jumps to the prompt",
+    "impl": "internal/tui (TUI-6): transcript sticky header (last prompt above the viewport, one row, on the user band with subtle text, full width, owner 2026-12-03); a click jumps to the prompt",
     "notes": "",
     "status": "done",
     "tests": "TestPromptJumpsAndStickyHeader, TestClickPillAndComposer"
