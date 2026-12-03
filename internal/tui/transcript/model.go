@@ -344,7 +344,10 @@ func (m *Model) render(b *block) []string {
 			ls = renderSummary(t, m.s, c)
 		}
 	case blockStream:
-		ls = m.renderStream(m.s.Stream(b.turnID), c)
+		// fitLines built every row (one line, at most m.w cells) and the
+		// closed part is cached: re-measuring it on every delta would
+		// make streaming quadratic again (TestRenderersRespectWidth).
+		return m.renderStream(m.s.Stream(b.turnID), c)
 	case blockThought:
 		ls = renderThought(b.thought, c)
 	case blockGroup:
