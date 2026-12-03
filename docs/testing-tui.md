@@ -211,7 +211,7 @@ its defect is fixed.
 
 | Id | Defect | Owner |
 |---|---|---|
-| `model-at-launch` | The model is not shown before the first turn. `session.get` has no `config.model` for a session on the daemon's default model and `runtime.capabilities` does not name it, so the header and the footer's model segment stay empty until a usage event arrives. | daemon (report the effective model), TUI (show it) |
+| none | No known gap is open. | |
 
 ### Known defects avoided by the harness
 
@@ -272,8 +272,7 @@ instead of passing (`go test -v ./tests/tui/ | grep TODO`):
   `runtime.status` `tools`: the mode and plan scenarios turn themselves on
   when `permission_modes` lists `acceptEdits` and `plan` and an
   `exit_plan_mode` tool exists.
-- Still missing: the effective model of a session on the default model
-  (`model-at-launch`), and the name in `session.updated` events, so that a
+- Still missing: the name in `session.updated` events, so that a
   rename by one client reaches the others.
 
 ## Debugging a failing scenario

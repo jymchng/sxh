@@ -76,7 +76,7 @@ func TestLinearPipe(t *testing.T) {
 	out := &syncBuf{}
 	code := make(chan int, 1)
 	go func() {
-		code <- runLinear(context.Background(), link, "ses-1", term.Caps{Linear: true, LinearReason: "pipe"}, in, out)
+		code <- runLinear(context.Background(), link, "ses-1", daemonlink.RoleApprover, term.Caps{Linear: true, LinearReason: "pipe"}, in, out)
 	}()
 	waitFor(t, "stream", fake.Streaming)
 	say := func(s string) { _, _ = io.WriteString(typing, s+"\n") }

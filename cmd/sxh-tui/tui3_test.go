@@ -27,6 +27,7 @@ func TestPermissionModeFlags(t *testing.T) {
 		{[]string{"--permission-mode", "plan"}, "plan"},
 		{[]string{"--dangerously-skip-permissions"}, "bypassPermissions"},
 		{[]string{"--dangerously-skip-permissions", "--permission-mode", "acceptEdits"}, "acceptEdits"},
+		{[]string{"--allow-dangerously-skip-permissions"}, ""},
 	}
 	for _, c := range cases {
 		o, err := parseFlags(c.args, io.Discard)

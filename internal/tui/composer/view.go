@@ -211,10 +211,18 @@ type mark struct {
 	tok        theme.Token
 }
 
-// marks lists the highlighted ranges: paste placeholders, the Ctrl+R
-// match and the vim VISUAL selection (later marks win).
+// marks lists the highlighted ranges: the AddMarker marks, paste
+// placeholders, the Ctrl+R match and the vim VISUAL selection (later
+// marks win).
 func (m *Model) marks() []mark {
 	var out []mark
+	for _, fn := range m.markers {
+		for _, mk := range fn(m.buf) {
+			if mk.Start >= 0 && mk.End <= len(m.buf) && mk.Start < mk.End {
+				out = append(out, mark{mk.Start, mk.End, mk.Tok})
+			}
+		}
+	}
 	for _, sp := range placeholderSpans(m.buf, m.pastes) {
 		out = append(out, mark{sp.start, sp.end, theme.Suggestion})
 	}

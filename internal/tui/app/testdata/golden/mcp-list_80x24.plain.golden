@@ -1,0 +1,24 @@
+▄▀▀▀ ▀▄ ▄▀ █     sxh v0.1.0 · sxhd v0.1.0
+ ▀▀▄   █   █▀▀▄  gpt-6-luna · gateway
+▀▀▀  ▄▀ ▀▄ ▀  ▀  ~/src/calc
+
+
+
+────────────────────────────────────────────────────────────────────────────────
+  MCP servers · 5 servers
+
+  Project MCPs (/home/dev/src/calc/.mcp.json)
+    ✔ test               2 tools · connected
+  ❯ ⚠ db                 pending approval
+
+  User MCPs (config:mcp.servers)
+    ✘ github             failed · connect: connection refused
+    ◯ notes              disabled
+
+  Plugin MCPs (plugin:toolkit)
+    ◯ plugin_toolkit_db  not started
+
+  Problems
+    ⚠ 1 problem          files sxhd could not load
+
+  Enter for details · Esc to close

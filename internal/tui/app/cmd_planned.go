@@ -7,24 +7,9 @@ import "github.com/sxh-io/sxh/internal/tui/commands"
 // unavailable states). To implement one, delete its entry here and add
 // cmd_<name>.go with a Run function and the Gate.
 func init() {
-	planned := []commands.Command{
-		{Name: "model", ArgHint: "[name]", Description: "Switch the model for this session", Gate: "model_switch"},
-		{Name: "resume", Aliases: []string{"continue"}, ArgHint: "[session]", Description: "Resume another session", Requires: "coming soon"},
-		{Name: "rename", ArgHint: "<name>", Description: "Rename this session", Requires: "coming soon"},
-		{Name: "compact", ArgHint: "[instructions]", Description: "Free up context by summarising the conversation so far", Gate: "compaction"},
-		{Name: "context", Description: "Show context usage", Gate: "context"},
-		{Name: "usage", Description: "Show token usage for this session", Gate: "usage"},
-		{Name: "rewind", Aliases: []string{"checkpoint"}, Description: "Restore the conversation and files to an earlier point", Gate: "rewind"},
-		{Name: "branch", Aliases: []string{"fork"}, Description: "Fork this session into a new one", Gate: "fork"},
-		{Name: "export", ArgHint: "[file]", Description: "Export the conversation", Gate: "export"},
-		{Name: "copy", Description: "Copy the last reply to the clipboard", Requires: "coming soon"},
-		{Name: "diff", Description: "Show uncommitted changes", Gate: "workspace_git"},
-		{Name: "memory", Description: "Edit memory files", Gate: "memory"},
-		{Name: "mcp", Description: "Manage MCP servers", Gate: "mcp"},
-		{Name: "hooks", Description: "Show configured hooks", Gate: "hooks"},
-		{Name: "config", Aliases: []string{"settings"}, Description: "Open settings", Requires: "coming soon"},
-		{Name: "theme", Description: "Change the colour theme", Requires: "coming soon"},
-	}
+	// Every command planned in the foundation is implemented now (TUI-2
+	// to TUI-5). Keep the seam for the next placeholder.
+	planned := []commands.Command{}
 	for i := range planned {
 		c := planned[i]
 		// Planned entries stay unavailable even if the daemon advertises

@@ -1,0 +1,40 @@
+[38;5;179m▄▀▀▀ ▀▄ ▄▀ █   [m  [38;5;231msxh v0.1.0 · sxhd v0.1.0[m
+[38;5;179m ▀▀▄   █   █▀▀▄[m  [38;5;246mgpt-6-luna · gateway[m
+[38;5;179m▀▀▀  ▄▀ ▀▄ ▀  ▀[m  [38;5;246m~/src/calc[m
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────[m
+  [38;5;179mMCP servers · 5 servers[m
+
+  [38;5;231mProject MCPs[m [38;5;246m(/home/dev/src/calc/.mcp.json)[m
+    [38;5;114m✔[m test               [38;5;246m2 tools · connected[m
+  [38;5;153m❯[m [38;5;220m⚠[m [38;5;153mdb               [m  [38;5;246mpending approval[m
+
+  [38;5;231mUser MCPs[m [38;5;246m(config:mcp.servers)[m
+    [38;5;211m✘[m github             [38;5;246mfailed · connect: connection refused[m
+    [38;5;246m◯[m notes              [38;5;246mdisabled[m
+
+  [38;5;231mPlugin MCPs[m [38;5;246m(plugin:toolkit)[m
+    [38;5;246m◯[m plugin_toolkit_db  [38;5;246mnot started[m
+
+  [38;5;231mProblems[m
+    [38;5;220m⚠[m 1 problem          [38;5;246mfiles sxhd could not load[m
+
+  [38;5;246mEnter for details · Esc to close[m

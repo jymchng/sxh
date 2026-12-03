@@ -1,0 +1,12 @@
+[38;5;244m────────────────────────────────────────[m
+  [38;5;179mtest[m
+  [38;5;246m↑ 4 more[m
+  Server:    test-server 1.0
+  Approval:  approved
+
+  [38;5;153m❯[m [38;5;246m1. [m[38;5;153mRestart (reconnect now)[m
+    [38;5;246m2. [mDisable
+    [38;5;246m3. [mBack to the server list
+  [38;5;246m↓ 10 more[m
+
+  [38;5;246mEnter select · Esc back[m
