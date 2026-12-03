@@ -247,8 +247,7 @@ func (m *Model) inspectGroup(b *block, now time.Time) groupState {
 			v := inspectTool(m.s, it)
 			k := groupTools[v.name]
 			g.counts[k]++
-			_, arg := toolTitle(v.name, v.args)
-			if a := strings.TrimSpace(term.Sanitize(arg, term.Inline)); a != "" {
+			if a := toolArg(it); a != "" {
 				g.latest = a
 			}
 			if v.phase == phaseRunning || v.phase == phasePending {

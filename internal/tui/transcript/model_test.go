@@ -99,7 +99,7 @@ func TestRenderersRespectWidth(t *testing.T) {
 					case blockSummary:
 						ls = renderSummary(s.Turn(b.turnID), s, c)
 					case blockStream:
-						ls = renderStream(s.Stream(b.turnID), c)
+						ls = m.renderStream(s.Stream(b.turnID), c)
 					}
 					for i, l := range ls {
 						if got := term.Width(l); got > w {

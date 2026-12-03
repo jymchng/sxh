@@ -238,13 +238,19 @@ func (m *Model) Push(d dialogs.Dialog) tea.Cmd {
 	return m.arm()
 }
 
+// PaintFPS caps content paints (ARCH-10, design §1.4.6): deltas applied
+// within one 33 ms frame reach the terminal in one paint. Key echo is
+// painted on the next frame.
+const PaintFPS = 30
+
 // Run builds the program, starts the event stream and blocks until exit.
+// popts come after the paint cap, so a caller can override it.
 func Run(ctx context.Context, o Options, popts ...tea.ProgramOption) (ExitInfo, error) {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	o.Ctx = ctx
 	m := New(o)
-	p := tea.NewProgram(m, popts...)
+	p := tea.NewProgram(m, append([]tea.ProgramOption{tea.WithFPS(PaintFPS)}, popts...)...)
 	var stop context.CancelFunc
 	m.restream = func(sid string, cursor int64) {
 		if stop != nil {

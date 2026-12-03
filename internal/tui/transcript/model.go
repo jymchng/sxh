@@ -108,6 +108,8 @@ type Model struct {
 	sel      selection
 
 	renders int // block render calls (tests)
+
+	stream *streamCache // incremental render of the live stream (stream.go)
 }
 
 // New returns an empty transcript that follows the bottom.
@@ -342,7 +344,7 @@ func (m *Model) render(b *block) []string {
 			ls = renderSummary(t, m.s, c)
 		}
 	case blockStream:
-		ls = renderStream(m.s.Stream(b.turnID), c)
+		ls = m.renderStream(m.s.Stream(b.turnID), c)
 	case blockThought:
 		ls = renderThought(b.thought, c)
 	case blockGroup:

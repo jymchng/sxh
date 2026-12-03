@@ -2,10 +2,12 @@ package transcript
 
 import (
 	"encoding/json"
+	"strings"
 	"sync"
 	"unicode/utf8"
 
 	"github.com/sxh-io/sxh/internal/tui/state"
+	"github.com/sxh-io/sxh/internal/tui/term"
 )
 
 // Decoding a tool call or result parses its JSON content, which may hold
@@ -38,7 +40,8 @@ var decodes = struct {
 	sync.Mutex
 	calls   map[decodeKey]callDecode
 	results map[decodeKey]resultDecode
-}{calls: map[decodeKey]callDecode{}, results: map[decodeKey]resultDecode{}}
+	args    map[decodeKey]string
+}{calls: map[decodeKey]callDecode{}, results: map[decodeKey]resultDecode{}, args: map[decodeKey]string{}}
 
 func keyOf(it *state.Item) decodeKey { return decodeKey{it, it.Rev, len(it.Content)} }
 
@@ -58,6 +61,28 @@ func toolCall(it *state.Item) (callID, name string, args json.RawMessage) {
 		decodes.Unlock()
 	}
 	return d.callID, d.name, d.args
+}
+
+// toolArg is a tool call's argument summary (toolTitle's second value),
+// sanitised to one trimmed line and memoised: group labels ask for it on
+// every frame ("Reading 3 files · calc.py").
+func toolArg(call *state.Item) string {
+	k := keyOf(call)
+	decodes.Lock()
+	a, ok := decodes.args[k]
+	decodes.Unlock()
+	if !ok {
+		_, name, args := toolCall(call)
+		_, arg := toolTitle(name, args)
+		a = strings.TrimSpace(term.Sanitize(arg, term.Inline))
+		decodes.Lock()
+		if len(decodes.args) >= decodeCacheMax {
+			clear(decodes.args)
+		}
+		decodes.args[k] = a
+		decodes.Unlock()
+	}
+	return a
 }
 
 // toolResult is it.ToolResult(), memoised.

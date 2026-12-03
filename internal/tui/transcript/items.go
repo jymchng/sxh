@@ -108,16 +108,26 @@ func stampRow(it *state.Item, c RenderCtx) string {
 
 // bulletMarkdown renders Markdown after a TextStrong bullet.
 func bulletMarkdown(txt string, c RenderCtx) []string {
-	th, g := c.O.Theme, c.O.Glyphs
-	bw := term.Width(g.Bullet) + 1
-	md := renderMarkdown(term.Sanitize(txt, term.Prose), c.W-bw, th, g, mdOpts{links: c.O.Hyperlinks, noSyntax: c.O.NoSyntax})
+	return bulletLines(bulletMD(txt, c), true, c)
+}
+
+// bulletMD renders sanitised Markdown at the width left beside the bullet.
+func bulletMD(txt string, c RenderCtx) []sline {
+	bw := term.Width(c.O.Glyphs.Bullet) + 1
+	return renderMarkdown(term.Sanitize(txt, term.Prose), c.W-bw, c.O.Theme, c.O.Glyphs, mdOpts{links: c.O.Hyperlinks, noSyntax: c.O.NoSyntax})
+}
+
+// bulletLines puts the bullet before the first line (when first) and
+// indents the others, then fits them to the width.
+func bulletLines(md []sline, first bool, c RenderCtx) []string {
 	if len(md) == 0 {
 		return nil
 	}
-	indent := plainSpan(strings.Repeat(" ", bw))
+	th, g := c.O.Theme, c.O.Glyphs
+	indent := plainSpan(strings.Repeat(" ", term.Width(g.Bullet)+1))
 	for i, l := range md {
 		switch {
-		case i == 0:
+		case i == 0 && first:
 			md[i] = l.prefixed(tokSpan(th, theme.TextStrong, g.Bullet), plainSpan(" "))
 		case len(l) > 0:
 			md[i] = l.prefixed(indent)
@@ -206,16 +216,6 @@ func dimIndented(txt string, c RenderCtx) []string {
 		}
 	}
 	return fitLines(ls, c.W)
-}
-
-// renderStream renders the active turn's streaming text as assistant
-// Markdown. Reasoning streamed on the same turn has its own thought block
-// (group.go) placed where it happened.
-func renderStream(st *state.Stream, c RenderCtx) []string {
-	if st == nil || strings.TrimSpace(st.Text) == "" {
-		return nil
-	}
-	return bulletMarkdown(st.Text, c)
 }
 
 // renderHeader renders the welcome header: the logo in the accent colour
