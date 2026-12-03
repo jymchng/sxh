@@ -1432,10 +1432,10 @@
     "tests": "internal/server: TestE1RestartNeverStartsATurn, TestE1ProcessesSurviveClientExit"
   },
   "LAUNCH-17": {
-    "impl": "internal/tui (TUI-6): welcome header (logo, sxh and sxh-daemon versions, model · provider, workspace) printed once and scrolled away | internal/tui (TUI-4): app/tui4_header.go (header model from state.EffectiveModel at attach)",
-    "notes": "The header names the session model and provider at attach (model.list session entry; TUI-4 model-at-launch) and follows session swaps. Gap: effort is not shown.",
-    "status": "partial",
-    "tests": "transcript TestGolden header_only, TestViewShape, TestFooterShowsEffectiveModelOnAttach, TestHeaderFollowsSessionSwap, TestDaemonModelShownAtAttach"
+    "impl": "internal/tui (TUI-6): welcome header (logo, sxh and sxh-daemon versions, model · provider, workspace) printed once and scrolled away | internal/tui (TUI-4): app/tui4_header.go (header model from state.EffectiveModel at attach); internal/tui/app/cmd_header_effort.go (headerModel: `<model> with <effort> effort` from the session effort, else model.list's session effort; left out when the model takes no effort)",
+    "notes": "done. The header names the session model with its effort (`gpt-6-luna with high effort · gateway`), follows effort and model changes and session swaps; sxh shows the provider where CC shows the billing.",
+    "status": "done",
+    "tests": "transcript TestGolden header_only, TestViewShape, TestFooterShowsEffectiveModelOnAttach, TestHeaderFollowsSessionSwap, TestDaemonModelShownAtAttach, TestHeaderShowsEffort"
   },
   "LAUNCH-18": {
     "impl": "internal/tui/app/startup_warning.go (startupWarningRow: start-up and environment warnings joined with ` · `, right-aligned in a second footer row, kept for the life of the process, cut with `…`); view.go (a daemon warning row takes precedence); statusline WarningRow",

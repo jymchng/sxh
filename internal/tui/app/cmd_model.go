@@ -37,6 +37,7 @@ type modelList struct {
 		Provider string `json:"provider"`
 		Model    string `json:"model"`
 		Effort   string `json:"effort"`
+		Applies  *bool  `json:"effort_applies"`
 	} `json:"session"`
 }
 
@@ -146,6 +147,9 @@ func (m *Model) loadModels(then func(m *Model, l modelList) tea.Cmd) tea.Cmd {
 		p, mod := l.Default.Provider, l.Default.Model
 		if l.Session != nil && l.Session.Model != "" {
 			p, mod = l.Session.Provider, l.Session.Model
+		}
+		if l.Session != nil {
+			sessionEffort(m.s, l.Session.Effort, l.Session.Applies == nil || *l.Session.Applies)
 		}
 		state.SetModelCatalog(m.s, l.Models, p, mod)
 		if then != nil {

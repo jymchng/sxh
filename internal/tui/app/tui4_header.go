@@ -41,6 +41,6 @@ func (m *Model) syncHeader() {
 		m.o.Header.Model, m.o.Header.Provider = "", ""
 	}
 	if p, model := state.EffectiveModel(m.s); model != "" {
-		m.o.Header.Model, m.o.Header.Provider = model, p
+		m.o.Header.Model, m.o.Header.Provider = headerModel(m.s, p, model), p // LAUNCH-17: with its effort
 	}
 }

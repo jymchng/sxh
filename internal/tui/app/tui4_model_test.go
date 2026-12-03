@@ -317,10 +317,11 @@ func TestFooterShowsEffectiveModelOnAttach(t *testing.T) {
 		t.Fatalf("footer has no model at attach:\n%s", f.screen())
 	}
 	// The welcome header names it too (model-at-launch).
-	if f.m.o.Header.Model != "gpt-6-luna" || f.m.o.Header.Provider != "gateway" {
+	// LAUNCH-17: with its effort (model.list's session effort here).
+	if f.m.o.Header.Model != "gpt-6-luna with high effort" || f.m.o.Header.Provider != "gateway" {
 		t.Fatalf("header %+v", f.m.o.Header)
 	}
-	if !strings.Contains(strings.Join(strings.Split(f.screen(), "\n")[:3], "\n"), "gpt-6-luna · gateway") {
+	if !strings.Contains(strings.Join(strings.Split(f.screen(), "\n")[:3], "\n"), "gpt-6-luna with high effort · gateway") {
 		t.Fatalf("header rows have no model:\n%s", f.screen())
 	}
 }

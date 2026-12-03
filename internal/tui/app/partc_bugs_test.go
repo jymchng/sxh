@@ -433,3 +433,21 @@ func TestPlanCallTextWording(t *testing.T) {
 		}
 	}
 }
+
+// LAUNCH-17: the header names the model with its effort, follows an
+// effort change, and leaves the effort out for a model without one.
+func TestHeaderShowsEffort(t *testing.T) {
+	f := newTUI4Fixture(t, func(l *daemonlink.FakeLink) {
+		scriptModels(l)
+		l.Snap.Session.Config = nil
+	}, "model_switch")
+	f.mustContain("gpt-6-luna with high effort · gateway")
+	f.emit(f.ev("session.config_changed", map[string]any{"changed": map[string]any{"effort": "xhigh"}, "by": "cli"}))
+	if f.m.o.Header.Model != "gpt-6-luna with xhigh effort" {
+		t.Fatalf("after /effort xhigh: %q", f.m.o.Header.Model)
+	}
+	f.emit(f.ev("session.config_changed", map[string]any{"changed": map[string]any{"provider": "fake", "model": "fake"}, "by": "cli"}))
+	if f.m.o.Header.Model != "fake" {
+		t.Fatalf("a model without effort: %q", f.m.o.Header.Model)
+	}
+}
