@@ -26,7 +26,8 @@ is `-32602`.
   "session_id": "ses_…",
   "workspace_path": "/work/proj",
   "trusted": true,
-  "precedence": ["managed", "local", "project", "user", "system"],
+  "profile": "",
+  "precedence": ["managed", "flag", "profile", "local", "project", "user", "system"],
   "scopes": [
     {"scope": "managed", "path": "/etc/sxh/managed-settings.json", "exists": false, "loaded": true, "writable": false, "errors": 0},
     {"scope": "local", "path": "/work/proj/.sxh/settings.local.json", "exists": true, "loaded": true, "writable": true, "errors": 0},
@@ -64,6 +65,13 @@ is `-32602`.
 }
 ```
 
+- With `session_id` the result includes the session's flag scope
+  ([profiles.md](profiles.md)): `profile` is the active profile (`""` =
+  none), and `scopes` has a `flag` entry (the session settings; `path` is
+  a description, not a file) and a `profile` entry (`profile`,
+  `profile_scope: user|project`, `path`). Values and rules that come from
+  them carry `scope: "flag"` or `"profile"`. With `workspace_path` only
+  the files are merged.
 - `scopes` lists the scope files, highest precedence first. `loaded` is
   false for the project and local files of an untrusted workspace
   (`skipped: "untrusted workspace"` when the file exists). `writable`
@@ -145,15 +153,20 @@ workspace (for the user and managed files: every workspace the daemon has
 been asked about). A client that missed it reads `settings.get`.
 
 ```json
-{"session_id": "ses_…", "workspace_path": "/work/proj", "scopes": ["project"],
+{"session_id": "ses_…", "workspace_path": "/work/proj", "profile": "", "scopes": ["project"],
  "files": ["/work/proj/.sxh/settings.json"], "keys": ["permissions.allow"],
  "errors": 0, "reason": "file", "by": "cli-1"}
 ```
 
 - `reason`: `file` (the file changed on disk), `update`
-  (`settings.update`; `by` is the client) or `trust` (the workspace's
+  (`settings.update`; `by` is the client), `trust` (the workspace's
   trust changed, so the project and local scopes started or stopped
-  loading).
+  loading) or `profile` (the session switched its profile or its session
+  settings; sent to that session only, `scopes` is `profile` and/or
+  `flag`).
+- `profile`: the session's active profile after the change. A change of
+  a profile file (`scopes: ["profile"]`) is sent only to the sessions
+  whose active profile it is.
 - `keys`: the keys whose value in that file changed. Empty when only
   diagnostics changed (for example the file became invalid and keeps its
   last valid values).
@@ -188,7 +201,9 @@ middle of a call.
 
 ## Not implemented
 
-- A command-line `--settings` scope.
+- Launcher flags `--profile`, `--settings` and `--setting-sources`, and
+  `sxh profile …` (phase B of CFG-1); the daemon side is in
+  [profiles.md](profiles.md).
 - `sxh config get|set|list|add|remove` and the TUI `/config` and
   `/permissions` panels on top of these methods (phase B of CFG-1).
 - Keys reported with `status: "stored"` have no effect in the daemon yet

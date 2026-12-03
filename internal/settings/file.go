@@ -296,6 +296,9 @@ func scopeRestriction(scope Scope, key string, v any) string {
 	if key == KeyDefaultMode && v == "bypassPermissions" && (scope == ScopeProject || scope == ScopeLocal) {
 		return "bypassPermissions as the default mode is only honoured in the user and managed scopes, user profiles and session settings (ignored here)"
 	}
+	if key == KeyHooks && (scope == ScopeProfile || scope == ScopeFlag) {
+		return "hooks of a profile or of session settings are not run yet (ignored here)"
+	}
 	if key == KeyDefaultProf && scope != ScopeUser && scope != ScopeManaged {
 		return "defaultProfile is only honoured in the user and managed scopes (ignored here)"
 	}

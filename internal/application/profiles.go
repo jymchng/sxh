@@ -129,8 +129,33 @@ func (m *settingsModule) validateProfile(ctx context.Context, c ConfigCheck) err
 	if c.Value == "" || c.Session == nil {
 		return nil
 	}
-	_, err := m.usableProfile(ctx, c.Value, c.Session.WorkspacePath)
-	return err
+	p, err := m.usableProfile(ctx, c.Value, c.Session.WorkspacePath)
+	if err != nil {
+		return err
+	}
+	return m.s.bypassProfileAllowed(ctx, p)
+}
+
+// bypassProfileAllowed refuses the choice of a profile that makes
+// bypassPermissions the default mode to callers who may not select that
+// mode themselves.
+func (s *Services) bypassProfileAllowed(ctx context.Context, p settings.ProfileInfo) error {
+	if p.File == nil {
+		return nil
+	}
+	if mode, _ := p.File.Values[settings.KeyDefaultMode].(string); mode != string(permissions.ModeBypass) {
+		return nil
+	}
+	caller, ok := CallerFrom(ctx)
+	role := caller.Role
+	if role == "" {
+		role = caller.TransportRole
+	}
+	if !ok || s.BypassAllowed(role) {
+		return nil
+	}
+	return NewCodedError(codeDenied, "denied",
+		fmt.Sprintf("profile %q makes bypassPermissions the default mode: selecting it requires an admin attachment or the permissions.allow_bypass configuration", p.Name))
 }
 
 // usableProfile resolves a profile for a workspace and refuses one that
@@ -218,12 +243,16 @@ func (s *Services) FlagScopeConfig(ctx context.Context, workspace, profile strin
 		}
 	}
 	if profile != "" {
-		if _, err := m.usableProfile(ctx, profile, workspace); err != nil {
+		p, err := m.usableProfile(ctx, profile, workspace)
+		if err != nil {
 			var coded *CodedError
 			if errors.As(err, &coded) || errors.Is(err, ErrNotFound) {
 				return nil, err
 			}
 			return nil, invalidParams("profile: %s", err.Error())
+		}
+		if err := s.bypassProfileAllowed(ctx, p); err != nil {
+			return nil, err
 		}
 		out[ConfigProfile] = profile
 	} else if def, _ := m.store.Snapshot("", false).String(settings.KeyDefaultProf); def != "" {

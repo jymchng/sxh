@@ -8,7 +8,10 @@ This file configures the daemon itself. Session behaviour (permission
 rules per user, project and workspace, default mode and model,
 environment, hooks) is configured in the layered settings files:
 see [config.md](config.md). The `permissions` section below keeps
-working as the lowest ("system") layer under those files.
+working as the lowest ("system") layer under those files. Named sets of
+settings that a session selects ("profiles", for example a review profile
+and a release profile) are settings files too:
+[config.md, Profiles](config.md#profiles).
 
 ## Top level
 

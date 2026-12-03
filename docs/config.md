@@ -25,7 +25,16 @@ by hand.
 | `user` | `$XDG_CONFIG_HOME/sxh/settings.json` (default `~/.config/sxh/settings.json`) | you, for every workspace | always |
 | `system` | the daemon configuration file (`permissions` section) | the machine's owner | always |
 
-Precedence, highest first: **managed > local > project > user > system**.
+A session can add two more layers of its own, together called the
+**flag scope** (see [Profiles](#profiles)):
+
+| Scope | Source | Who sets it | Loads |
+|---|---|---|---|
+| `flag` | a settings object the client gave the session (`--settings`) | you, for one session | always |
+| `profile` | the session's active profile, a named settings file | you (user profiles) or the team (project profiles) | project profiles: trusted workspaces only |
+
+Precedence, highest first:
+**managed > flag > profile > local > project > user > system**.
 
 - A **scalar** key (`model`, `permissions.defaultMode`, …) takes the value
   of the highest scope that sets it.
@@ -47,9 +56,9 @@ Project and local files are read only when the workspace is trusted
 (`workspace.trust.set`); until then `settings.get` lists them as skipped.
 `SXH_SETTINGS_USER_FILE` (an absolute path) replaces the user file.
 
-Differences from Claude Code: there is no `--settings` command-line scope
-(use `session.configure` for one session), and the `system` layer exists
-so that the daemon configuration keeps working.
+Differences from Claude Code: profiles exist (Claude Code has only
+`--settings`; in sxh both form the flag scope), and the `system` layer
+exists so that the daemon configuration keeps working.
 
 ## Keys
 
@@ -60,12 +69,14 @@ Keys the daemon applies:
 | `permissions.allow` | list of rules | union | Matching tool calls run without asking. |
 | `permissions.ask` | list of rules | union | Matching tool calls always ask, in every mode; no grant or allow rule silences them. |
 | `permissions.deny` | list of rules | union | Matching tool calls are refused. A deny rule of any scope beats every allow rule. |
-| `permissions.defaultMode` | `default`, `acceptEdits`, `plan`, `dontAsk`, `bypassPermissions` | highest scope | Permission mode of sessions that have none set. `bypassPermissions` is honoured only in the user and managed scopes. |
+| `permissions.defaultMode` | `default`, `acceptEdits`, `plan`, `dontAsk`, `bypassPermissions` | highest scope | Permission mode of sessions that have none set. `bypassPermissions` is honoured only in the user and managed scopes, in user profiles and in session settings; never from a project or local file or a project profile. |
 | `permissions.additionalDirectories` | list of directories | union | Extra roots for the file tools, besides the workspace root. `~/` is the home directory; a relative path is relative to the workspace root. Applies from the next turn. |
 | `permissions.disableBypassPermissionsMode` | `"disable"` | highest scope | No session of the workspace runs in `bypassPermissions`: selecting it is refused and a session already in it falls back to `default`. |
 | `env` | object of strings | per variable | Variables added to the environment of commands the shell tool runs. Applies from the next turn. |
 | `model` | string | highest scope | Model of sessions that have none set. Applies from the next model call. |
+| `effortLevel` | `low`, `medium`, `high`, `xhigh`, `max` | highest scope | Reasoning effort of sessions that have none set. Applies from the next model call. |
 | `outputStyle` | string | highest scope | Output style of sessions that have none set. |
+| `defaultProfile` | profile name | highest scope | Profile of new sessions whose client names none. Honoured in the user and managed scopes only. |
 | `hooks` | object: event → list of `{matcher?, command, timeout?}` | all scopes run | Hook commands ([extensions.md](extensions.md)). |
 
 Keys the daemon validates, merges, serves and writes but does not act on
@@ -148,6 +159,71 @@ Among settings rules there is no "most specific wins": deny beats ask
 beats allow. Protected paths (`.git`, `.sxh`, shell start-up files, …)
 still ask unless an allow rule names exactly that file. An allow rule
 must name a tool: `*` is refused (use the `bypassPermissions` mode).
+
+## Profiles
+
+A **profile** is a named settings file: the same keys as `settings.json`
+plus an optional `"description"` shown in lists. A session has at most
+one active profile; switching it changes the session's model, permission
+rules and mode, environment and every other setting at once.
+
+```json
+{
+  "description": "Review only: nothing is written",
+  "model": "gpt-6-luna",
+  "effortLevel": "high",
+  "permissions": {
+    "defaultMode": "plan",
+    "deny": ["Edit", "Bash(git push:*)"]
+  },
+  "env": {"CI": "1"}
+}
+```
+
+| Kind | File | Loads |
+|---|---|---|
+| user profile | `$XDG_CONFIG_HOME/sxh/profiles/<name>.json` (next to the user settings file) | always |
+| project profile | `<workspace>/.sxh/profiles/<name>.json` (checked in) | trusted workspaces only |
+
+- Names match `^[a-z0-9][a-z0-9_-]{0,63}$`. Other files in the
+  directories are ignored.
+- A project profile **shadows** a user profile of the same name (in a
+  trusted workspace).
+- The active profile ranks above the local, project and user files and
+  below the managed policy. Lists are unioned and `env` merges per
+  variable, as for every scope: a profile adds rules, it does not remove
+  the rules of other scopes. A `deny` rule of any scope still wins.
+- `permissions.defaultMode: "bypassPermissions"` is honoured from a
+  **user** profile only. In a project profile it is ignored with a warning
+  (and `profiles.save` refuses it). The managed
+  `disableBypassPermissionsMode` still applies.
+- `defaultProfile` inside a profile is ignored. `hooks` in a profile or in
+  session settings are not run yet (ignored with a warning); `statusLine`
+  is served to clients like every stored key.
+
+**Selecting a profile.** The client names it when it creates the session
+(`session.create {profile}`; launchers: `--profile <name>` or
+`SXH_PROFILE`). When it names none, `defaultProfile` of the user (or
+managed) settings applies, if that profile exists and is valid. The
+selection is stored with the session and survives a daemon restart.
+`session.configure {profile: "<name>"}` switches it (`""` = none) and
+needs the **approver** role, because a profile can change the permission
+rules. Subagent and fork sessions use their parent's profile and session
+settings unless they have their own.
+
+**Session settings (`--settings`).** A client may also give a session a
+settings object of its own (`session.create {settings}`,
+`session.configure {settings}`; a launcher resolves a file path to its
+content). It ranks above the profile. It is stored in the session
+configuration, so do not put secrets in it: `session.get` shows it to
+every client that can read the session.
+
+A profile that is deleted, or a project profile whose workspace loses its
+trust, contributes nothing; the session keeps the name and `settings.get`
+reports the problem. Profiles are managed with `profiles.list`,
+`profiles.get`, `profiles.save` and `profiles.delete`
+([protocol/profiles.md](protocol/profiles.md)); the files may also be
+edited by hand and are hot-reloaded like the other settings files.
 
 ## Hot reload and invalid files
 

@@ -12,13 +12,13 @@
     "tests": "TestProbeASCIIGlyphs"
   },
   "A11Y-03": {
-    "impl": "internal/tui (TUI-6): linear mode (--linear/--screen-reader, TERM=dumb, non-TTY stdout): append-only labelled lines for every item kind, `[Screen Reader Mode: on via …]`, numbered approvals, questions and plans answered by typing numbers (interaction.answer/cancel), no animation, no box drawing",
+    "impl": "internal/tui (TUI-6): linear mode (--linear/--screen-reader, TERM=dumb, non-TTY stdout): append-only labelled lines for every item kind, `[Screen Reader Mode: on via \u2026]`, numbered approvals, questions and plans answered by typing numbers (interaction.answer/cancel), no animation, no box drawing",
     "notes": "Gaps: no bell on completion and no OSC 133 turn markers in linear mode yet; the user-setting switch (and refusing it from project config) is not wired.",
     "status": "partial",
     "tests": "TestLinearPipe, TestProbeLinearReasons, TestLinearTranscriptIsAppendOnly, TestLinearLabelsEveryKind, TestLinearNumberedApprovalWithScopes, TestLinearQuestionByNumbers, TestLinearQuestionFreeTextAndDecline, TestLinearPlanApproval, TestLinearHistoryInteractionsAndPrime"
   },
   "A11Y-04": {
-    "impl": "internal/tui (TUI-6): every state has a word or glyph (Error: Exit code N, Not run · rejected, Waiting for approval…, Running… (Ns), Interrupted, no response for Ns); NO_COLOR and ansi16 keep bold/reverse cues",
+    "impl": "internal/tui (TUI-6): every state has a word or glyph (Error: Exit code N, Not run \u00b7 rejected, Waiting for approval\u2026, Running\u2026 (Ns), Interrupted, no response for Ns); NO_COLOR and ansi16 keep bold/reverse cues",
     "notes": "",
     "status": "done",
     "tests": "TestNoColourOnlySignalsInGoldens (greps every ANSI golden with styles stripped), TestColourOnlyCheckCatchesColourOnlyState, TestNoColorKeepsCues, TestProbeNoColor, TestSpinnerRowMotionAndColour"
@@ -36,25 +36,25 @@
     "tests": "TestToastVisibleAtNarrowSizes, TestFooterRowsWrapLongToast, TestMarkdownTableFallback, goldens at 40x12 and 60x20"
   },
   "AGENT-01": {
-    "impl": "task tool (internal/tools/builtin/task.go, internal/application/agents.go runTask); child = session kind=subagent with lineage; docs/protocol/agents.md §2",
+    "impl": "task tool (internal/tools/builtin/task.go, internal/application/agents.go runTask); child = session kind=subagent with lineage; docs/protocol/agents.md \u00a72",
     "notes": "Daemon (BE-E2): description/type/prompt/model, allowed by default, child calls under the permission engine, bounded result (16 KiB + pointer), depth (agents.max_depth) and tree concurrency (agents.max_parallel) limits answered with do-not-retry tool errors. Gap: worktree isolation (AGENT-15).",
     "status": "partial",
     "tests": "internal/agents/subagents_l3_test.go:TestForegroundSubagentReturnsResult, internal/agents/subagents_l3_test.go:TestParallelLimitRefusesSpawn, internal/agents/subagents_l3_test.go:TestCancelCascadesToForegroundDescendants"
   },
   "AGENT-02": {
-    "impl": "task {run_in_background}; foreground wait yields the worker slot (internal/workers/yield.go); subagent.progress (ephemeral) feeds the live line; TUI (TUI-5): background spawn block, `✻ Waiting for N background agents to finish`, live activity line of a foreground child from subagent.progress",
+    "impl": "task {run_in_background}; foreground wait yields the worker slot (internal/workers/yield.go); subagent.progress (ephemeral) feeds the live line; TUI (TUI-5): background spawn block, `\u273b Waiting for N background agents to finish`, live activity line of a foreground child from subagent.progress",
     "notes": "Default is foreground unless the model passes run_in_background (integration decision left open by the requirement). Gap: no method to background a foreground child that is already waiting (Ctrl+B). TUI (TUI-5): rendering done; Ctrl+B on a foreground child is the daemon gap above.",
     "status": "partial",
     "tests": "internal/agents/subagents_l3_test.go:TestBackgroundSubagentNotifiesParent, internal/agents/subagents_l3_test.go:TestForegroundChildrenDoNotDeadlockWorkers, internal/workers/yield_test.go:TestYieldLetsAWaitedJobRun; internal/tui/app: TestTUI5GoldenSubagents, TestLiveTUI5Subagents; internal/tui/hub: TestRowsTaskToolAndInbound"
   },
   "AGENT-03": {
-    "impl": "TUI (TUI-5): task tool block `● <type>(<description>) <model>` then `⎿  Backgrounded agent (↓ to manage · ctrl+o to expand)`; no child tool call enters the parent transcript",
+    "impl": "TUI (TUI-5): task tool block `\u25cf <type>(<description>) <model>` then `\u23bf  Backgrounded agent (\u2193 to manage \u00b7 ctrl+o to expand)`; no child tool call enters the parent transcript",
     "notes": "the agent type stands where cc prints `Agent` (as cc does for Explore, tui/34). No worktree branch to show (AGENT-15 is a daemon gap).",
     "status": "done",
     "tests": "internal/tui/app: TestTUI5GoldenSubagents, TestLiveTUI5Subagents; internal/tui/hub: TestRowsTaskToolAndInbound"
   },
   "AGENT-04": {
-    "impl": "durable subagent.completed {status, error?, duration_ms, usage?, result_preview, run} in the parent; one per run; TUI (TUI-5): `● Agent \"<description>\" finished · <elapsed>` (failed, interrupted) with the result preview and tokens when reported",
+    "impl": "durable subagent.completed {status, error?, duration_ms, usage?, result_preview, run} in the parent; one per run; TUI (TUI-5): `\u25cf Agent \"<description>\" finished \u00b7 <elapsed>` (failed, interrupted) with the result preview and tokens when reported",
     "notes": "Daemon data for finished/failed notices done. Gaps: tool count per child not reported; 'waiting on its own background work' is not modelled (AGENT-11). TUI (TUI-5): rendering done; tool counts and the waiting state are daemon gaps.",
     "status": "partial",
     "tests": "internal/agents/subagents_l3_test.go:TestForegroundSubagentReturnsResult, internal/agents/subagents_l3_test.go:TestBackgroundSubagentNotifiesParent; internal/tui/hub: TestRowsTaskToolAndInbound; internal/tui/app: TestLiveTUI5Subagents, TestTUI5GoldenSubagents"
@@ -66,20 +66,20 @@
     "tests": "internal/agents/subagents_l3_test.go:TestBackgroundSubagentNotifiesParent, internal/messaging/messaging_test.go:TestFrameNotification, internal/messaging/messaging_test.go:TestFrameNeutralisesForgedFraming"
   },
   "AGENT-06": {
-    "impl": "TUI (TUI-5): agent panel under the footer (hub/footer.go PanelView): `● main` plus one row per live child, type, (+N) descendants, activity, elapsed, tokens when real, `N queued`, at most 5 rows then `↓ N more`; a child waiting for approval or an answer says so",
+    "impl": "TUI (TUI-5): agent panel under the footer (hub/footer.go PanelView): `\u25cf main` plus one row per live child, type, (+N) descendants, activity, elapsed, tokens when real, `N queued`, at most 5 rows then `\u2193 N more`; a child waiting for approval or an answer says so",
     "notes": "Gaps: `waiting on 1 shell` (AGENT-11, not modelled by sxhd); failed children are not kept visible for 30 s. Remaining: AGENT-11 in the daemon; a 30 s linger for failed rows.",
     "status": "partial",
     "tests": "internal/tui/hub: TestPillsAndPanel, TestPanelQueuedAndUnread; internal/tui/app: TestTUI5GoldenSubagents, TestTUI5AgentPanelSelectAndStop"
   },
   "AGENT-07": {
-    "impl": "agent.cancel {session_id} (controller on the child or an ancestor), recorded as a human stop; TUI (TUI-5): panel keys ↑/↓, Enter (child view), x (agent.cancel), Esc; Ctrl+X Ctrl+K twice stops the turn and every agent; /stop-agents",
-    "notes": "Daemon: stop one child; stop-all is a client loop over agent.cancel; dismiss is client-side. Gap: no 'foreground' (f) operation. TUI (TUI-5): Gaps: `f` foreground (no daemon operation); the dirty-worktree confirmation (no isolation, AGENT-15); dismissing a finished row. `/stop` stays core's interrupt alias, so stopping all agents is `/stop-agents`. Live CC run 2026-12-03 (research/agents-panel-live.md): focus stays in the panel after Enter, `main` is a selectable row, ↑ from `main` leaves the panel, the hint follows the selection; not yet in sxh.",
+    "impl": "agent.cancel {session_id} (controller on the child or an ancestor), recorded as a human stop; TUI (TUI-5): panel keys \u2191/\u2193, Enter (child view), x (agent.cancel), Esc; Ctrl+X Ctrl+K twice stops the turn and every agent; /stop-agents",
+    "notes": "Daemon: stop one child; stop-all is a client loop over agent.cancel; dismiss is client-side. Gap: no 'foreground' (f) operation. TUI (TUI-5): Gaps: `f` foreground (no daemon operation); the dirty-worktree confirmation (no isolation, AGENT-15); dismissing a finished row. `/stop` stays core's interrupt alias, so stopping all agents is `/stop-agents`. Live CC run 2026-12-03 (research/agents-panel-live.md): focus stays in the panel after Enter, `main` is a selectable row, \u2191 from `main` leaves the panel, the hint follows the selection; not yet in sxh.",
     "status": "partial",
     "tests": "internal/agents/subagents_l3_test.go:TestAgentCancelIsHumanStop, internal/agents/messaging_l3_test.go:TestAgentAndMessagingAuthorization; internal/tui/app: TestTUI5AgentPanelSelectAndStop, TestTUI5StopAllAgents, TestTUI5FooterPillsAndFocus"
   },
   "AGENT-08": {
-    "impl": "a child is an ordinary session: turn.submit on it is user input (inherited controller role); a finished child runs a new turn, reported to the parent as run n+1 (subagent.started {source}); TUI (TUI-5): child view: the child's transcript with `› Viewing <type> · <description> · subagent of <parent> · esc to return`, rule title, placeholder `Message @<type>…`; typing is turn.submit to the child; /back and Esc on an empty composer return with the parent's draft",
-    "notes": "Daemon side done; child view and /back etc. TUI (TUI-5): Gap: /btw from a child's view is not wired (side query is BE-B/TUI-4). Remaining: route /btw to the viewed child. Gap (owner report and live CC run 2026-12-03): sxh shows no panel in a child view (it lists children of the viewed session); CC keeps `◯ main` and the siblings with the viewed child bold, so the user can return or move between agents.",
+    "impl": "a child is an ordinary session: turn.submit on it is user input (inherited controller role); a finished child runs a new turn, reported to the parent as run n+1 (subagent.started {source}); TUI (TUI-5): child view: the child's transcript with `\u203a Viewing <type> \u00b7 <description> \u00b7 subagent of <parent> \u00b7 esc to return`, rule title, placeholder `Message @<type>\u2026`; typing is turn.submit to the child; /back and Esc on an empty composer return with the parent's draft",
+    "notes": "Daemon side done; child view and /back etc. TUI (TUI-5): Gap: /btw from a child's view is not wired (side query is BE-B/TUI-4). Remaining: route /btw to the viewed child. Gap (owner report and live CC run 2026-12-03): sxh shows no panel in a child view (it lists children of the viewed session); CC keeps `\u25ef main` and the siblings with the viewed child bold, so the user can return or move between agents.",
     "status": "partial",
     "tests": "internal/agents/messaging_l3_test.go:TestAgentAndMessagingAuthorization, internal/agents/subagents_l3_test.go:TestAgentCancelIsHumanStop; internal/tui/app: TestTUI5ChildViewInputAndReturn, TestTUI5GoldenChildView, TestLiveTUI5Subagents"
   },
@@ -90,7 +90,7 @@
     "tests": "internal/agents/subagents_l3_test.go:TestForegroundSubagentReturnsResult; internal/tui/dialogs: TestTasksPaneSizesAndKeys; internal/tui/app: TestTUI5GoldenTasksPane"
   },
   "AGENT-10": {
-    "impl": "internal/agents (definition.go, discover.go); agent.definitions.list (sorted, shadowed, diagnostics, re-read per call); docs/protocol/agents.md §3.4, §5",
+    "impl": "internal/agents (definition.go, discover.go); agent.definitions.list (sorted, shadowed, diagnostics, re-read per call); docs/protocol/agents.md \u00a73.4, \u00a75",
     "notes": "Keys name, description, tools, disallowedTools, model, permissionMode (narrowing only), color; body = system prompt. Sources: project .sxh/agents and .claude/agents (trusted workspaces only, via the trust module), user, builtin. Unknown/unsupported keys (memory, isolation) reported as warnings, bad files as diagnostics. Gaps: managed, session-JSON (--agents) and plugin sources; memory and isolation keys; @agent mentions and --agent are client/CLI work.",
     "status": "partial",
     "tests": "internal/agents/subagents_l3_test.go:TestDefinitionsTrustedVsUntrusted, internal/agents/subagents_l3_test.go:TestDefinitionDisallowedToolsAndWarnings, internal/agents/module/fallbacktest:TestConfigFallbackDecidesProjectDefinitions, internal/agents/agents_test.go:TestDiscoverPrecedenceAndTrust, internal/agents/subagents_l3_test.go:TestDefinitionsListPicker"
@@ -102,7 +102,7 @@
     "tests": ""
   },
   "AGENT-12": {
-    "impl": "session.tree depth, session.overview {depth, children, children_running, children_needing_input}; depth-limit refusal text; TUI (TUI-5): `(+N)` live descendants in the panel, `↳N` children on hub rows",
+    "impl": "session.tree depth, session.overview {depth, children, children_running, children_needing_input}; depth-limit refusal text; TUI (TUI-5): `(+N)` live descendants in the panel, `\u21b3N` children on hub rows",
     "notes": "TUI (TUI-5): Gap: hub child rows are not expandable into a tree (HUB-13).",
     "status": "partial",
     "tests": "internal/agents/subagents_l3_test.go:TestCancelCascadesToForegroundDescendants, internal/agents/overview_test.go:TestBuildOverviewAggregatesTrees; internal/tui/hub: TestPillsAndPanel, TestHubGroupsGlyphsAndCounts"
@@ -171,7 +171,7 @@
     "impl": "internal/tui (TUI-6): tea.WithFPS(30) caps content paints; daemonlink batches deltas per 16 ms; the ticker is armed only while something animates; the live stream re-parses only its open Markdown block; turn scans are pointer walks",
     "notes": "Key echo is painted on the next 33 ms frame (bubbletea renders on its frame ticker), not immediately; Update+View per key on 10k items is ~2 ms. The animation tick is time-based with a 50 ms floor rather than a fixed 80 ms.",
     "status": "done",
-    "tests": "TestL2PaintBudget (deltas every 2 ms → ≤30 paints/s), TestIdleSchedulesNoTicks, TestStreamRendersOnlyTheOpenBlock, TestStreamIncrementalMatchesWholeRender, TestKeypressLatency10kItems (median < 5 ms), BenchmarkStreamDeltas5kInto2kItems, BenchmarkKeypress10kItems"
+    "tests": "TestL2PaintBudget (deltas every 2 ms \u2192 \u226430 paints/s), TestIdleSchedulesNoTicks, TestStreamRendersOnlyTheOpenBlock, TestStreamIncrementalMatchesWholeRender, TestKeypressLatency10kItems (median < 5 ms), BenchmarkStreamDeltas5kInto2kItems, BenchmarkKeypress10kItems"
   },
   "ARCH-11": {
     "impl": "internal/tui (TUI-6): elapsed values from started_at/created_at with a client-server skew estimated from live events only (replays excluded)",
@@ -180,14 +180,14 @@
     "tests": "TestElapsedFromDaemonTimestamps, TestSpinnerRowFormat, TestDetailedStampRow"
   },
   "BG-01": {
-    "impl": "execute_shell run_in_background (internal/tools/builtin/shell.go, process.go) over procs.Manager (internal/procs); process.* methods; process.started event; TUI (TUI-5): tool row `Running in the background (↓ to manage)`, footer pill, `· N shells still running` under the turn (hub/rows.go)",
+    "impl": "execute_shell run_in_background (internal/tools/builtin/shell.go, process.go) over procs.Manager (internal/procs); process.* methods; process.started event; TUI (TUI-5): tool row `Running in the background (\u2193 to manage)`, footer pill, `\u00b7 N shells still running` under the turn (hub/rows.go)",
     "notes": "Daemon side done: the call returns at once with the process id; the process is owned by the session and follows the execute_shell permission rules. TUI (TUI-5): done.",
     "status": "done",
     "tests": "internal/server: TestE1RunInBackgroundAndUserStopNotice, TestE1ProcessLifecycleLogsAndGroupStop; internal/procs: TestProcessLifecycleAndLogs; internal/tui/app: TestTUI5GoldenBackgroundShell, TestLiveTUI5BackgroundShellTasks; internal/tui/hub: TestRowsStillRunningAndStopTask"
   },
   "BG-02": {
-    "impl": "TUI (TUI-5): footer pills `1 shell` / `2 monitors` (hub/footer.go tasksSegment), ↓ from an empty composer focuses them (`enter to view tasks`), ←/→ between pills",
-    "notes": "child agents have their own `← N agents` pill and panel (AGENT-06, design §2.1) instead of one combined `N background tasks` count.",
+    "impl": "TUI (TUI-5): footer pills `1 shell` / `2 monitors` (hub/footer.go tasksSegment), \u2193 from an empty composer focuses them (`enter to view tasks`), \u2190/\u2192 between pills",
+    "notes": "child agents have their own `\u2190 N agents` pill and panel (AGENT-06, design \u00a72.1) instead of one combined `N background tasks` count.",
     "status": "done",
     "tests": "internal/tui/app: TestTUI5FooterPillsAndFocus, TestTUI5GoldenBackgroundShell; internal/tui/hub: TestPillsAndPanel"
   },
@@ -275,7 +275,7 @@
     "tests": "internal/server: TestE1MonitorBatchesMatchingLinesIntoTurns, TestE1MonitorFilterAndDeadline; internal/procs: TestMonitorFilterSpendsNoTurnWhenSilent"
   },
   "BG-17": {
-    "impl": "TUI (TUI-5): monitors in the footer pill, the tasks pane and `· 1 monitor still running` under the turn",
+    "impl": "TUI (TUI-5): monitors in the footer pill, the tasks pane and `\u00b7 1 monitor still running` under the turn",
     "notes": "done.",
     "status": "done",
     "tests": "internal/tui/hub: TestRowsStillRunningAndStopTask, TestPillsAndPanel; internal/tui/dialogs: TestTasksPaneSizesAndKeys; internal/tui/app: TestTUI5TasksDetailLogsAndMonitorStop"
@@ -316,14 +316,14 @@
     "tests": ""
   },
   "BG-25": {
-    "impl": "goals service (internal/goals), session.goal.set/get/clear, evaluator call on turn end (internal/application/goals.go); TUI (TUI-5): /goal <condition> (session.goal.set, the turn starts at once), /goal clear, bare /goal panel as cc capture 23 (`<elapsed> · N turns · <tokens> tokens`, state, condition, `/goal <condition> to set another goal`, `Esc to close`), `Goal set` / `Continuing toward the goal` rows, `✔ Goal achieved (<elapsed> · N turns · <tokens> tokens)`",
+    "impl": "goals service (internal/goals), session.goal.set/get/clear, evaluator call on turn end (internal/application/goals.go); TUI (TUI-5): /goal <condition> (session.goal.set, the turn starts at once), /goal clear, bare /goal panel as cc capture 23 (`<elapsed> \u00b7 N turns \u00b7 <tokens> tokens`, state, condition, `/goal <condition> to set another goal`, `Esc to close`), `Goal set` / `Continuing toward the goal` rows, `\u2714 Goal achieved (<elapsed> \u00b7 N turns \u00b7 <tokens> tokens)`",
     "notes": "Daemon side done: a turn starts at once; a tool-less evaluator call (goals.provider/goals.model or the session model) checks the condition after each turn; goal.achieved gives duration_ms and turns; evaluator usage is in goal.evaluated.usage (turn tokens come from the usage events). TUI (TUI-5): numbers come from the daemon: goal.achieved duration_ms and turns, set_at and 1 + iterations while active; tokens are usage.recorded of the goal's turns (and turns created after goal.set) plus goal.evaluated.usage, shown only when the mirror saw goal.set and every record since (a goal read with goal.get or joined midway shows no count).",
     "status": "done",
     "tests": "internal/server: TestE1GoalAchieved, TestE1GoalContinuesUntilTheIterationCap, TestE1GoalClearByUser; internal/goals: TestGoalAchieved, TestGoalIterationCap; internal/tui/state: TestBackgroundSchedulesAndGoal, TestGoalTokensAndElapsed; internal/tui/dialogs: TestGoalPane; internal/tui/app: TestTUI5GoldenLoopAndGoal, TestTUI5LoopGoalCommands, TestLiveTUI5Goal; internal/tui/hub: TestRowsScheduleAndGoal"
   },
   "CFG-01": {
     "impl": "Daemon side (CFG-1 phase A): internal/settings (scopes managed > local > project > user > system, merge with sources, diagnostics with file/line/column, atomic writes keeping unknown keys, hot reload with last valid values); internal/application/settings.go (feeds permission rules, defaultMode, disableBypassPermissionsMode, env, model, outputStyle, additionalDirectories; settings.changed); settings.get / settings.update (internal/server/routes_settings.go, docs/protocol/settings.md); reference docs/config.md; SDK pkg/client/settings.go",
-    "notes": "Gaps. (1) Keys stored but not acted on: includeCoAuthoredBy (git_commit adds no trailer), cleanupPeriodDays (no retention job), enableAllProjectMcpServers / enabledMcpjsonServers / disabledMcpjsonServers (MCP approval stays in the daemon database, mcp.approve); impact: setting them changes nothing, settings.get says so (status stored + note); remaining: wire each into its area. (2) No `--settings` command-line scope; impact: one-off overrides go through session.configure; remaining: a launch flag that feeds a session-scoped layer. (3) `sxh config get|set|list|add|remove` and the TUI surfaces are CFG-1 phase B (waiting for REL-1, SEC-1, TUI-4 on main). (4) The TUI still keeps client-only preferences in tui.json (unchanged, by design).",
+    "notes": "Gaps. (1) Keys stored but not acted on: includeCoAuthoredBy (git_commit adds no trailer), cleanupPeriodDays (no retention job), enableAllProjectMcpServers / enabledMcpjsonServers / disabledMcpjsonServers (MCP approval stays in the daemon database, mcp.approve); impact: setting them changes nothing, settings.get says so (status stored + note); remaining: wire each into its area. (2) The `--settings` scope exists in the daemon (CFG-12, session.create {settings}); the launcher flag is phase B (CFG-15). (3) `sxh config get|set|list|add|remove` and the TUI surfaces are CFG-1 phase B (waiting for REL-1, SEC-1, TUI-4 on main). (4) The TUI still keeps client-only preferences in tui.json (unchanged, by design).",
     "status": "partial",
     "tests": "internal/settings/settings_test.go:TestPrecedenceOfScalars, TestArraysMergeAcrossScopes, TestTrustGating, TestDiagnosticsWithLocation, TestInvalidFileKeepsLastGoodValues, TestUpdatePreservesUnknownKeys, TestUpdateRefusals, TestLocalFileIsGitIgnored; internal/settings/l3_test.go:TestL3SettingsGet, TestL3RulesApplyAndHotReload, TestL3ProjectScopeNeedsTrust, TestL3UpdateAuthorizationAndRefusals, TestL3DefaultsReachTheSession, TestL3SettingsGetRedactsEnvForObservers"
   },
@@ -360,6 +360,36 @@
   "CFG-08": {
     "impl": "",
     "notes": "Depends on CFG-07 (no status line command, so no status line JSON yet).",
+    "status": "gap",
+    "tests": ""
+  },
+  "CFG-11": {
+    "impl": "internal/settings/profiles.go (profile files in the user and project profile directories, name rule, description, shadowing, trust gating, validation, listing); internal/settings/file.go (parseAs: a project profile is restricted like the project scope); docs/config.md (Profiles)",
+    "notes": "Limit: `hooks` in a profile are not run (hooks load per workspace, not per session); the key is ignored with a warning diagnostic. `statusLine` is served to clients through settings.get like every stored key.",
+    "status": "done",
+    "tests": "internal/settings/profiles_test.go:TestProfileNames, TestProjectProfilesNeedTrustAndShadowUserProfiles, TestProfileSaveDeleteAndReload; internal/settings/l3_profiles_test.go:TestL3ProfilesSaveListGetDelete, TestL3InlineSettingsDefaultProfileAndProjectProfiles"
+  },
+  "CFG-12": {
+    "impl": "internal/settings/store.go (SnapshotFor: layers managed > flag > profile > local > project > user > system), keys.go (ScopeFlag, ScopeProfile, effortLevel, defaultProfile), file.go (scope restrictions); internal/application/profiles.go (sessionSnapshot feeds permissions, mode, env, model, effort, output style, directories per session); internal/permissions/check.go (SettingsSource takes the session); settings.get (internal/server/routes_settings.go, dto: profile, flag and profile layers)",
+    "notes": "Daemon side. The launcher flag `--settings` that feeds it is CFG-15. Session settings are stored in the session configuration and shown by session.get to every reader (no env redaction there).",
+    "status": "done",
+    "tests": "internal/settings/profiles_test.go:TestFlagScopePrecedence, TestBypassOnlyFromUserProfiles; internal/settings/l3_profiles_test.go:TestL3InlineSettingsDefaultProfileAndProjectProfiles, TestL3ProfileSwitchHotReloadAndRestart"
+  },
+  "CFG-13": {
+    "impl": "internal/application/profiles.go (FlagScopeConfig for session.create with approver transport role and defaultProfile; validators of the `profile` and `settings` session configuration keys: approver role, existence, validity, bypass guard; selection inherited from parent sessions; flagScopeChanged); internal/server/routes_core.go (session.create profile/settings); internal/application/configure.go (settings.changed after a switch)",
+    "notes": "Daemon side done. Gap: no client sends `profile` yet (`--profile`, `SXH_PROFILE`); reason: launcher work is CFG-1 phase B, after REL-1's rename; impact: profiles are selected through the protocol or `defaultProfile`; remaining: launcher flag and environment variable (CFG-15).",
+    "status": "partial",
+    "tests": "internal/settings/l3_profiles_test.go:TestL3ProfileSwitchHotReloadAndRestart, TestL3InlineSettingsDefaultProfileAndProjectProfiles, TestL3FlagScopeTransportRoleAndInheritance"
+  },
+  "CFG-14": {
+    "impl": "internal/server/routes_profiles.go (profiles.list/get/save/delete, capability `profiles`); internal/protocol/methods/profiles.go; internal/protocol/dto/profiles.go; internal/application/profiles.go (ProfileSave, ProfileDelete, Profiles, ProfileGet); internal/settings/profiles.go (SaveProfile atomic 0600, DeleteProfile); hot reload in store.go Refresh and settings.go tick/publish (per-profile targeting); pkg/client/profiles.go; docs/protocol/profiles.md",
+    "notes": "",
+    "status": "done",
+    "tests": "internal/settings/l3_profiles_test.go:TestL3ProfilesSaveListGetDelete, TestL3ProfileSwitchHotReloadAndRestart; internal/settings/profiles_test.go:TestProfileSaveDeleteAndReload"
+  },
+  "CFG-15": {
+    "impl": "",
+    "notes": "Gap: no `sxh profile` subcommands, launcher flags or TUI `/profile` picker. Reason: REL-1's branch deletes cmd/sxh/main.go and moves the CLI to internal/cli, so the CLI would conflict; the TUI side was excluded from this step. Impact: profiles are managed with profiles.* over the protocol (SDK pkg/client/profiles.go) or by editing the files. Remaining: CFG-1 phase B.",
     "status": "gap",
     "tests": ""
   },
@@ -628,7 +658,7 @@
     "tests": "TestMentionsRowsAndAccept, TestMentionsWorkspaceFilesPaging, TestMentionsGatedNote, TestLiveMentionFiles; internal/workspace: TestListFilesGitHonoursGitignore, TestListFilesRankingAndPaging, TestListFilesConfinedToRoots, TestListFilesNonGitWalkCapsAndSkips, TestFuzzyScore; internal/server: TestWorkspaceFilesGitRankingPagingConfinement, TestWorkspaceFilesNonGitWalk"
   },
   "COMP-18": {
-    "impl": "internal/extensions/module/ops.go (mcp.resources, mcp.read_resource); pkg/client ParseMCPMention | internal/tui (TUI-2) | BE-E2: agent.definitions.list, session.peers; @agent mentions (internal/agents/mention.go, AgentsModule.mentionContext: a user turn naming @agent-<name> or @\"<name> (agent)\" gets a system section asking the model to delegate with task; capability agent_mentions; docs/protocol/agents.md §5.1)",
+    "impl": "internal/extensions/module/ops.go (mcp.resources, mcp.read_resource); pkg/client ParseMCPMention | internal/tui (TUI-2) | BE-E2: agent.definitions.list, session.peers; @agent mentions (internal/agents/mention.go, AgentsModule.mentionContext: a user turn naming @agent-<name> or @\"<name> (agent)\" gets a system section asking the model to delegate with task; capability agent_mentions; docs/protocol/agents.md \u00a75.1)",
     "notes": "@ MCP resources done; @ agents gated on the agent_definitions capability (advertised by BE-E2) | daemon: MCP resources with @server:uri mentions, listing and reading; BE-E2: agent definitions for @agent completion (agent.definitions.list, with descriptions), the mention delegates (the model is told to call task with that subagent_type; user input only), messaging targets (session.peers ids/names). Gaps: session handles as @ targets (MSG-13); scoped plugin agent names (no plugin agent source).",
     "status": "partial",
     "tests": "TestMentionsAgentsAndMCP, internal/extensions/module/TestMCPPromptsAndResources, internal/agents/subagents_l3_test.go:TestDefinitionsTrustedVsUntrusted, internal/agents/messaging_l3_test.go:TestPeersReflectTreeAndAllowList, internal/agents/subagents_l3_test.go:TestDefinitionsListPicker, internal/agents/agents_test.go:TestMentionedAgents, internal/agents/subagents_l3_test.go:TestAgentMentionAsksForDelegation"
@@ -755,7 +785,7 @@
   },
   "EXT-08": {
     "impl": "internal/mcp; internal/extensions/module/mcp.go",
-    "notes": "stdio and streamable HTTP; scopes user, project (approval) and plugin; tools mcp__<server>__<tool> with the network effect; resources via mcp.resources/read_resource; approval summary '<server> — <Title> (MCP) args'. Not supported: legacy SSE, OAuth, a separate 'local' scope. Transcript rendering is TUI.",
+    "notes": "stdio and streamable HTTP; scopes user, project (approval) and plugin; tools mcp__<server>__<tool> with the network effect; resources via mcp.resources/read_resource; approval summary '<server> \u2014 <Title> (MCP) args'. Not supported: legacy SSE, OAuth, a separate 'local' scope. Transcript rendering is TUI.",
     "status": "partial",
     "tests": "internal/extensions/module/TestMCPToolThroughAgentLoop, TestMCPPromptsAndResources, TestMCPProjectServerApproval; internal/mcp tests"
   },
@@ -821,7 +851,7 @@
   },
   "EXT-24": {
     "impl": "",
-    "notes": "SessionStart and Stop hook inputs carry no usage fields (from research/usage.md §5, 2026-12-03)",
+    "notes": "SessionStart and Stop hook inputs carry no usage fields (from research/usage.md \u00a75, 2026-12-03)",
     "status": "gap",
     "tests": ""
   },
@@ -851,18 +881,18 @@
   },
   "HEAD-22": {
     "impl": "",
-    "notes": "`/metrics` exists without token or cost series (from research/usage.md §5, 2026-12-03)",
+    "notes": "`/metrics` exists without token or cost series (from research/usage.md \u00a75, 2026-12-03)",
     "status": "gap",
     "tests": ""
   },
   "HUB-01": {
-    "impl": "session.overview {workspace_path} filter; TUI (TUI-5): `sxh-tui agents` opens the hub first (cmd/sxh-tui), ← twice within 3 s on an empty composer (`press ← again for the agent list`), /hub",
+    "impl": "session.overview {workspace_path} filter; TUI (TUI-5): `sxh-tui agents` opens the hub first (cmd/sxh-tui), \u2190 twice within 3 s on an empty composer (`press \u2190 again for the agent list`), /hub",
     "notes": "TUI (TUI-5): --workspace scoping not offered (the hub lists every workspace).",
     "status": "done",
     "tests": "internal/agents/hub_l3_test.go:TestOverviewContents; internal/tui/app: TestTUI5HubOpenDoubleLeftAndLeave, TestTUI5HubRootCtrlC, TestL2TUI5TasksAndHub"
   },
   "HUB-02": {
-    "impl": "TUI (TUI-5): leaving for the hub keeps the session attached and running; the row left is selected and marked, with the `left <title> · enter returns · esc returns` banner",
+    "impl": "TUI (TUI-5): leaving for the hub keeps the session attached and running; the row left is selected and marked, with the `left <title> \u00b7 enter returns \u00b7 esc returns` banner",
     "notes": "done.",
     "status": "done",
     "tests": "internal/tui/app: TestTUI5HubOpenDoubleLeftAndLeave, TestTUI5GoldenHub"
@@ -874,19 +904,19 @@
     "tests": "internal/agents/hub_l3_test.go:TestOverviewContents, internal/agents/overview_test.go:TestBuildOverviewAggregatesTrees; internal/tui/hub: TestGroupOf, TestHubGroupsGlyphsAndCounts"
   },
   "HUB-04": {
-    "impl": "TUI (TUI-5): counts line (zeros omitted, `nothing running`) and the terminal title `N need you · sxh agents`",
+    "impl": "TUI (TUI-5): counts line (zeros omitted, `nothing running`) and the terminal title `N need you \u00b7 sxh agents`",
     "notes": "done.",
     "status": "done",
     "tests": "internal/tui/hub: TestHubGroupsGlyphsAndCounts; internal/tui/app: TestTUI5HubCommandAndCounts"
   },
   "HUB-05": {
-    "impl": "TUI (TUI-5): rows: selection and came-from marks, state glyph, title, activity, reason chip, `↳n`, age",
-    "notes": "Gaps: attachment badge `● n` and the cost column. Remaining: attachment counts in session.overview; cost from usage.cost_micro_usd.",
+    "impl": "TUI (TUI-5): rows: selection and came-from marks, state glyph, title, activity, reason chip, `\u21b3n`, age",
+    "notes": "Gaps: attachment badge `\u25cf n` and the cost column. Remaining: attachment counts in session.overview; cost from usage.cost_micro_usd.",
     "status": "partial",
     "tests": "internal/tui/hub: TestHubGroupsGlyphsAndCounts, TestReasonChipsAndAge; internal/tui/app: TestTUI5GoldenHub"
   },
   "HUB-06": {
-    "impl": "TUI (TUI-5): Enter or → attaches (snapshot, then the stream from the cursor), restoring a parked draft and mirror; ← from a session reached through the hub returns",
+    "impl": "TUI (TUI-5): Enter or \u2192 attaches (snapshot, then the stream from the cursor), restoring a parked draft and mirror; \u2190 from a session reached through the hub returns",
     "notes": "Gaps: group-header collapse and Alt+1..9.",
     "status": "partial",
     "tests": "internal/tui/app: TestTUI5HubAttachKeepsDraft, TestTUI5HubOpenDoubleLeftAndLeave"
@@ -916,7 +946,7 @@
     "tests": "internal/tui/app: TestTUI5HubDispatch, TestTUI5GoldenHubEmpty"
   },
   "HUB-11": {
-    "impl": "TUI (TUI-5): hub keymap context with ↑/↓, Home/End/PgUp/PgDn, Alt+↑/↓, Enter, →, Space, x/Alt+x, Alt+f, Alt+l, Alt+Enter, Esc (all rebindable, listed in help)",
+    "impl": "TUI (TUI-5): hub keymap context with \u2191/\u2193, Home/End/PgUp/PgDn, Alt+\u2191/\u2193, Enter, \u2192, Space, x/Alt+x, Alt+f, Alt+l, Alt+Enter, Esc (all rebindable, listed in help)",
     "notes": "Gaps: Tab tree, pin, rename, reorder, grouping switch, find, sessions browser, approvals overview.",
     "status": "partial",
     "tests": "internal/tui/hub: TestHubKeysEmitIntents; internal/tui/app: TestTUI5HubCommandAndCounts"
@@ -928,14 +958,14 @@
     "tests": "internal/tui/app: TestTUI5HubStopThenArchive, TestTUI5HubClosedGates, TestLiveTUI5Hub"
   },
   "HUB-13": {
-    "impl": "session.tree; overview children counts; subagent.attention mirrored into every ancestor; hub_child_decisions: a client attached to an ancestor decides a descendant's approval or interaction with permission.approve/deny and interaction.answer/cancel without attaching (subagent links only, strongest of direct and ancestor role), recorded on the child with decided_from_session_id in the durable decision event and its attention mirror; TUI (TUI-5): `approval ×N from a subagent` on the root row; the peek reads session.tree and the waiting child's approvals and decides them against the child",
+    "impl": "session.tree; overview children counts; subagent.attention mirrored into every ancestor; hub_child_decisions: a client attached to an ancestor decides a descendant's approval or interaction with permission.approve/deny and interaction.answer/cancel without attaching (subagent links only, strongest of direct and ancestor role), recorded on the child with decided_from_session_id in the durable decision event and its attention mirror; TUI (TUI-5): `approval \u00d7N from a subagent` on the root row; the peek reads session.tree and the waiting child's approvals and decides them against the child",
     "notes": "TUI (TUI-5): Gap: Tab-expanded child rows (tree view).",
     "status": "partial",
     "tests": "internal/agents/subagents_l3_test.go:TestChildApprovalMirroredAndApprovedFromParent, internal/agents/overview_test.go:TestBuildOverviewAggregatesTrees, internal/agents/decisions_l3_test.go:TestRootControllerAnswersGrandchildQuestion, internal/agents/decisions_l3_test.go:TestChildPlanNeedsApproverOnParent, internal/agents/decisions_l3_test.go:TestChildDecisionsDenyForkOriginAndSibling; internal/tui/hub: TestReasonChipsAndAge; internal/tui/app: TestTUI5HubPeekChildApproval"
   },
   "HUB-14": {
-    "impl": "TUI (TUI-5): `← for agents` for 10 s, then `← N need you` from a background overview poll",
-    "notes": "Gaps: `← N done`, row flashes, screen-reader hiding.",
+    "impl": "TUI (TUI-5): `\u2190 for agents` for 10 s, then `\u2190 N need you` from a background overview poll",
+    "notes": "Gaps: `\u2190 N done`, row flashes, screen-reader hiding.",
     "status": "partial",
     "tests": "internal/tui/app: TestTUI5HubCommandAndCounts"
   },
@@ -977,7 +1007,7 @@
   },
   "KEY-02": {
     "impl": "internal/tui (TUI-3)",
-    "notes": "Shift+Tab cycles default→acceptEdits→plan via session.configure; footer only after session.config_changed",
+    "notes": "Shift+Tab cycles default\u2192acceptEdits\u2192plan via session.configure; footer only after session.config_changed",
     "status": "done",
     "tests": "TestModeCycleWaitsForDaemon, TestL2ShiftTabModeFooter, TestLiveModesTodosQuestion; E2E TestShiftTabModeCycle"
   },
@@ -994,7 +1024,7 @@
     "tests": "internal/server: TestE1ToolBackgroundPromotesARunningShellCall; internal/tui/app: TestTUI5CtrlBPromotesShell, TestLiveTUI5CtrlBPromotes"
   },
   "KEY-08": {
-    "impl": "TUI (TUI-5): footer focus (app/cmd_footer.go): ↓ from an empty composer focuses the pill, then the panel rows; ↑ back; ←/→ between pills; Enter opens; x stops; Esc returns; any other key goes back to the composer",
+    "impl": "TUI (TUI-5): footer focus (app/cmd_footer.go): \u2193 from an empty composer focuses the pill, then the panel rows; \u2191 back; \u2190/\u2192 between pills; Enter opens; x stops; Esc returns; any other key goes back to the composer",
     "notes": "Gap: `f` (foreground a running child) has no daemon operation (AGENT-07). Remaining: a daemon foreground method, then the key.",
     "status": "partial",
     "tests": "internal/tui/app: TestTUI5FooterPillsAndFocus, TestTUI5AgentPanelSelectAndStop"
@@ -1072,13 +1102,13 @@
     "tests": "internal/server: TestE1RestartNeverStartsATurn, TestE1ProcessesSurviveClientExit"
   },
   "LAUNCH-17": {
-    "impl": "internal/tui (TUI-6): welcome header (logo, sxh and sxhd versions, model · provider, workspace) printed once and scrolled away",
+    "impl": "internal/tui (TUI-6): welcome header (logo, sxh and sxhd versions, model \u00b7 provider, workspace) printed once and scrolled away",
     "notes": "Gap: the model is empty until the first usage event (E2E known gap model-at-launch: the daemon does not report the effective default model); effort is not shown.",
     "status": "partial",
     "tests": "transcript TestGolden header_only, TestViewShape"
   },
   "LAUNCH-18": {
-    "impl": "internal/tui (TUI-6) and TUI-3: statusline warning row below the footer (WarningRow, cut with …); tmux hints are shown as start-up toasts",
+    "impl": "internal/tui (TUI-6) and TUI-3: statusline warning row below the footer (WarningRow, cut with \u2026); tmux hints are shown as start-up toasts",
     "notes": "The tmux hints use a toast rather than the persistent second footer row.",
     "status": "partial",
     "tests": "TestStartupWarningsToast, TestTmuxWarnings"
@@ -1180,7 +1210,7 @@
     "tests": "internal/server: TestMemoryMethodsEventsTraversalAndAuthorization"
   },
   "MSG-01": {
-    "impl": "session_messages (migration 0011) + inbound_message item in the recipient's conversation; message.sent in the sender's log; docs/protocol/messaging.md §2",
+    "impl": "session_messages (migration 0011) + inbound_message item in the recipient's conversation; message.sent in the sender's log; docs/protocol/messaging.md \u00a72",
     "notes": "Stored before the sender is answered; records sender, label, relation (parent/child/tree/peer/client), text, wake, hops, state pending/delivered/failed and the delivery turn/item. Gaps: kind, summary, in_reply_to; refusals store nothing (no 'refused' rows); no expiry.",
     "status": "partial",
     "tests": "internal/agents/messaging_l3_test.go:TestMessageDeliveredAtToolRoundBoundary, internal/agents/messaging_l3_test.go:TestSendMessageIdempotency"
@@ -1258,13 +1288,13 @@
     "tests": ""
   },
   "MSG-14": {
-    "impl": "TUI (TUI-5): received-message line `› Message from <name> · <first line> (ctrl+o to expand)` where it arrived; expanded shows the full text",
+    "impl": "TUI (TUI-5): received-message line `\u203a Message from <name> \u00b7 <first line> (ctrl+o to expand)` where it arrived; expanded shows the full text",
     "notes": "done.",
     "status": "done",
     "tests": "internal/tui/hub: TestRowsTaskToolAndInbound; internal/tui/app: TestTUI5GoldenNotices"
   },
   "MSG-15": {
-    "impl": "TUI (TUI-5): send_message tool rows `⎿ Queued for …` / `⎿ Resumed …` / `⎿ Not sent: <reason>`",
+    "impl": "TUI (TUI-5): send_message tool rows `\u23bf Queued for \u2026` / `\u23bf Resumed \u2026` / `\u23bf Not sent: <reason>`",
     "notes": "done.",
     "status": "done",
     "tests": "internal/tui/hub: TestRowsSentMessage"
@@ -1283,7 +1313,7 @@
   },
   "MSG-18": {
     "impl": "session.overview status derives from session/turn state and approvals only; messages add queued counts; TUI (TUI-5): peek replies are user input (steer, submit, queue), /stop and /interrupt stop, never an approval",
-    "notes": "TUI (TUI-5): Gap: `queued N · from <handle>` lines in the peek.",
+    "notes": "TUI (TUI-5): Gap: `queued N \u00b7 from <handle>` lines in the peek.",
     "status": "partial",
     "tests": "internal/agents/hub_l3_test.go:TestOverviewContents; internal/tui/app: TestTUI5HubPeekReplySteers, TestTUI5HubPeekDecide"
   },
@@ -1385,7 +1415,7 @@
   },
   "PERM-11": {
     "impl": "internal/permissions/rulesyntax.go (ParseRule: `Tool`, `Tool(specifier)`, shell `prefix:*` and wildcards, gitignore-style file rules with `//`, `~/`, `/`, `./` anchors, `domain:` rules, `mcp__server[__tool]`, Claude Code tool names as aliases); rules.go Evaluate (settings layer: deny, then ask, then allow); scopes user/project/local/managed in internal/settings; trust gating in internal/application/settings.go; docs/config.md",
-    "notes": "Adapted: sxh tool names, Claude Code names accepted as aliases. Grants (session, workspace) and the daemon configuration rules keep their most-specific-wins order around the settings layer (docs/protocol/permissions.md, Evaluation order). Limits: `Read(path)` does not restrict search_text/search_files (their argument is a query, not a path); no built-in web tool exists, so `WebFetch(domain:…)` only governs a tool named web_fetch or an MCP tool given by name; parameter rules `Tool(param:value)` and `Cd(path)` are not implemented.",
+    "notes": "Adapted: sxh tool names, Claude Code names accepted as aliases. Grants (session, workspace) and the daemon configuration rules keep their most-specific-wins order around the settings layer (docs/protocol/permissions.md, Evaluation order). Limits: `Read(path)` does not restrict search_text/search_files (their argument is a query, not a path); no built-in web tool exists, so `WebFetch(domain:\u2026)` only governs a tool named web_fetch or an MCP tool given by name; parameter rules `Tool(param:value)` and `Cd(path)` are not implemented.",
     "status": "done",
     "tests": "internal/permissions/rulesyntax_test.go:TestParseRuleAliases, TestShellRuleForms, TestFileRuleAnchors, TestDomainRule, TestMCPAndNamedRules, TestEvaluateSettingsOrder, TestEvaluateSettingsAskAndModes, TestSettingsRulesAndProtectedPaths; internal/settings/settings_test.go:TestArraysMergeAcrossScopes, TestTrustGating; internal/settings/l3_test.go:TestL3RulesApplyAndHotReload, TestL3ProjectScopeNeedsTrust"
   },
@@ -1492,13 +1522,13 @@
     "tests": "TestViewShape, TestGoldenScreens, transcript TestGolden"
   },
   "REND-02": {
-    "impl": "internal/tui (TUI-6): user messages as `❯ <text>` on the UserMessageBg band at full width on every row (wrapped, multi-line, blank lines), bright text (dark 255 on 237, light 235 on 254; 16-colour: bright white on bright black, light-ansi black on white; TERM=xterm selects the palette themes), backticked spans coloured as inline code with the backticks kept; sent, queued and steered prompts use the same band (queued and steered text subtle); `● ` assistant bullet, 2-column continuation, one blank between blocks; NO_COLOR: no band, bold glyph",
+    "impl": "internal/tui (TUI-6): user messages as `\u276f <text>` on the UserMessageBg band at full width on every row (wrapped, multi-line, blank lines), bright text (dark 255 on 237, light 235 on 254; 16-colour: bright white on bright black, light-ansi black on white; TERM=xterm selects the palette themes), backticked spans coloured as inline code with the backticks kept; sent, queued and steered prompts use the same band (queued and steered text subtle); `\u25cf ` assistant bullet, 2-column continuation, one blank between blocks; NO_COLOR: no band, bold glyph",
     "notes": "Custom themes that set userMessageBg as a string keep the base theme's band text colour; the object form {fg, bg} sets both. dark-daltonized/light-daltonized on a 16-colour terminal keep their 256-colour band, which the terminal rounds (often to black).",
     "status": "done",
     "tests": "TestUserPromptBandEveryTheme, TestUserItemOnBand, TestUserPromptInlineCode, TestUserPromptQueuedStyle, TestUserBandInEveryTheme, TestUserBandPerTERM, E2E TestUserMessageBand (TERM=xterm and xterm-256color: background on every cell of the user row), TestRenderersRespectWidth, transcript TestGolden (markdown, streaming, cjk_emoji), app TestGoldenScreens (queued)"
   },
   "REND-03": {
-    "impl": "internal/tui (TUI-6): Markdown renderer (goldmark): headings, emphasis, inline code, nested lists, quotes with ▎, OSC 8 links, grid tables degrading to key/value, rules, fenced code",
+    "impl": "internal/tui (TUI-6): Markdown renderer (goldmark): headings, emphasis, inline code, nested lists, quotes with \u258e, OSC 8 links, grid tables degrading to key/value, rules, fenced code",
     "notes": "",
     "status": "done",
     "tests": "TestMarkdownInlineStyles, TestMarkdownHeadingsQuoteListsRule, TestMarkdownLinks, TestMarkdownCodeBlocks, TestMarkdownTableFallback, TestMarkdownRawHTMLAndEntitiesAreText, TestMarkdownStylesNeverCrossLines"
@@ -1511,12 +1541,12 @@
   },
   "REND-05": {
     "impl": "message.delta {item_id, kind: text, index, attempt}; agent.thinking kind thinking | internal/tui (TUI-6): live stream rendered incrementally (closed Markdown blocks cached, only the open block re-parsed), stable scroll, responsive composer; the durable item replaces the stream in one frame",
-    "notes": "Daemon side done. TUI: Done except the open-item caret ▍ (an sxh addition), not drawn yet.",
+    "notes": "Daemon side done. TUI: Done except the open-item caret \u258d (an sxh addition), not drawn yet.",
     "status": "partial",
     "tests": "internal/runtime/agent: TestToolStartedAndToolResultShape, TestToolStartedAtStreamTime | TestStreamIncrementalMatchesWholeRender, TestStreamRendersOnlyTheOpenBlock, TestStreamCacheResets, TestStreamReplacedByDurableItem, TestL2ResizeMidStream, TestKeypressLatency10kItems"
   },
   "REND-07": {
-    "impl": "tool_result {output string, truncated, full_size, artifact}; artifact.get paging | internal/tui (TUI-6): shell and read output show the first lines then `… +N lines (ctrl+o to expand)`; Ctrl+O or a click expands",
+    "impl": "tool_result {output string, truncated, full_size, artifact}; artifact.get paging | internal/tui (TUI-6): shell and read output show the first lines then `\u2026 +N lines (ctrl+o to expand)`; Ctrl+O or a click expands",
     "notes": "Daemon side done. TUI: Gap: truncated output is not fetched in full from artifact.get on expand; the TUI shows what tool_result carries.",
     "status": "partial",
     "tests": "internal/history (L3, daemontest over the Unix socket): TestL3ToolOutputArtifact; internal/runtime/agent: TestOversizedOutputCarriesArtifact | transcript TestGolden long_output, long_output_detailed, TestRunningTailAndTimeout, TestClickExpandsCollapsedTool"
@@ -1528,55 +1558,55 @@
     "tests": "TestLineDiff, TestLineDiffNumbers, TestWordDiff, TestEditDiffLayoutAndStartSeam, TestEditErrorShowsError, TestWriteBodyTruncates"
   },
   "REND-09": {
-    "impl": "internal/tui (TUI-6): consecutive reads, searches, listings and reasoning fold into one row; running: `● Reading 2 files… (ctrl+o to expand)` with the latest argument; done: dim `Read 2 files, ran 1 search`",
+    "impl": "internal/tui (TUI-6): consecutive reads, searches, listings and reasoning fold into one row; running: `\u25cf Reading 2 files\u2026 (ctrl+o to expand)` with the latest argument; done: dim `Read 2 files, ran 1 search`",
     "notes": "",
     "status": "done",
     "tests": "TestGroupReadsAndSearches, TestGroupRunningShowsLatest, TestThoughtSegments"
   },
   "REND-10": {
-    "impl": "tool.output (per-stream offsets), tool.output_tail with streams, snapshot tool_tails; execute_shell tool.output events carry timeout_ms, cwd and description, with a started and a done event (internal/tools/builtin/shell.go) | internal/tui (TUI-6): a running command shows its latest lines live with `Running… (9s · timeout 30s)` ticking each second, then collapses",
+    "impl": "tool.output (per-stream offsets), tool.output_tail with streams, snapshot tool_tails; execute_shell tool.output events carry timeout_ms, cwd and description, with a started and a done event (internal/tools/builtin/shell.go) | internal/tui (TUI-6): a running command shows its latest lines live with `Running\u2026 (9s \u00b7 timeout 30s)` ticking each second, then collapses",
     "notes": "Daemon side done (tails are an in-memory cache; after a restart only tool_result remains). TUI: Gap: the `(ctrl+b ctrl+b (twice) to run in background)` hint after ~15 s is not shown; the TUI does not yet show the call's description or cwd from tool.output (SHELL-1 phase B).",
     "status": "partial",
     "tests": "internal/history (L3, daemontest over the Unix socket): TestL3SessionSnapshotWhileBusy (tail); internal/history: TestTailStore; internal/tools/builtin: TestShellDescriptionAndMetadataInEvents | TestRunningTailAndTimeout, transcript TestGolden tools"
   },
   "REND-11": {
-    "impl": "agent.thinking {kind: thinking} | internal/tui (TUI-6): `∴ Thinking…` live from reasoning deltas, `Thought for Ns`, ∴ lines in the detailed view; persisted reasoning replaces observed segments",
+    "impl": "agent.thinking {kind: thinking} | internal/tui (TUI-6): `\u2234 Thinking\u2026` live from reasoning deltas, `Thought for Ns`, \u2234 lines in the detailed view; persisted reasoning replaces observed segments",
     "notes": "Reasoning deltas stream; summaries are whatever the provider streams. TUI side done.",
     "status": "done",
     "tests": "internal/runtime/agent: TestToolStartedAndToolResultShape | TestThoughtSegments, TestPersistedReasoningReplacesObserved, transcript TestGolden thinking"
   },
   "REND-12": {
-    "impl": "internal/tui (TUI-6): `Thought for Ns` from reasoning timestamps; `Thinking…` while open; the spinner row adds `thinking`",
-    "notes": "The TUI-6 brief asked for the design §4.3 thinking-time colour ramp, which this row says to avoid; the ramp is colour only and the elapsed seconds stay in text (A11Y-04), so nothing is carried by colour alone.",
+    "impl": "internal/tui (TUI-6): `Thought for Ns` from reasoning timestamps; `Thinking\u2026` while open; the spinner row adds `thinking`",
+    "notes": "The TUI-6 brief asked for the design \u00a74.3 thinking-time colour ramp, which this row says to avoid; the ramp is colour only and the elapsed seconds stay in text (A11Y-04), so nothing is carried by colour alone.",
     "status": "done",
     "tests": "TestThoughtSegments, TestPersistedReasoningReplacesObserved, TestSpinnerRowThinkingPhraseAndRamp"
   },
   "REND-13": {
-    "impl": "internal/tui (TUI-6): `✻ <Verb> for 12s · done 12:58` after each turn, tokens and cost when reported; failed/interrupted endings; the closing row also after a turn whose last item is a tool result",
-    "notes": "Gap: `· N shell(s) still running` is not appended yet.",
+    "impl": "internal/tui (TUI-6): `\u273b <Verb> for 12s \u00b7 done 12:58` after each turn, tokens and cost when reported; failed/interrupted endings; the closing row also after a turn whose last item is a tool result",
+    "notes": "Gap: `\u00b7 N shell(s) still running` is not appended yet.",
     "status": "partial",
     "tests": "TestTurnSummaryVariants, TestClosingRowAfterToolResult, E2E TestToolApprovalDeny"
   },
   "REND-14": {
-    "impl": "usage.recorded after each model call (input/output tokens, duration_ms, session_totals); tool.started (stream time, BE-B), session.compacting (BE-B) | internal/tui (TUI-6): spinner row `✽ Verb… (41s · ↓ 1.2k tokens · thinking)`, stall wording `no response for Ns`, waiting for approval/input, footer `esc to interrupt`",
+    "impl": "usage.recorded after each model call (input/output tokens, duration_ms, session_totals); tool.started (stream time, BE-B), session.compacting (BE-B) | internal/tui (TUI-6): spinner row `\u273d Verb\u2026 (41s \u00b7 \u2193 1.2k tokens \u00b7 thinking)`, stall wording `no response for Ns`, waiting for approval/input, footer `esc to interrupt`",
     "notes": "Daemon side: token counts are reported per completed model call, not live while a response streams, so a running call's token count is unknown until usage.recorded arrives. tool.started announces running tools while the response streams; session.compacting marks automatic compaction. TUI: The label is a verb rather than the literal `waiting for model`/`responding`/`running <tool>` list; tokens only from usage.recorded (not live).",
     "status": "partial",
     "tests": "internal/usage: TestUsageRecordedCostAndSessionTotals; internal/runtime/agent: TestToolStartedAtStreamTime | TestSpinnerRowFormat, TestSpinnerRowThinkingPhraseAndRamp, TestSpinnerRowStall, TestSpinnerRowMotionAndColour, TestFlowSubmitStreamToolApprove"
   },
   "REND-15": {
-    "impl": "internal/tui (TUI-6): Ctrl+O detailed view expands groups and outputs, stamps assistant messages `HH:MM:SS · <model>` from server time, shows ∴ reasoning",
+    "impl": "internal/tui (TUI-6): Ctrl+O detailed view expands groups and outputs, stamps assistant messages `HH:MM:SS \u00b7 <model>` from server time, shows \u2234 reasoning",
     "notes": "",
     "status": "done",
     "tests": "TestDetailedStampRow, TestTranscriptModeOpensAndLeaves, transcript TestGolden long_output_detailed"
   },
   "REND-16": {
-    "impl": "internal/tui (TUI-6): registered tool renderers (Bash, Read, Update/Write, Grep/Glob, GitCommit, …) and a generic `Name(args)` fallback",
-    "notes": "Gap: skill, MCP (`Calling <server>…`/`Called <server> N times`), cron and monitor lines are not specialised yet; they render with the generic header (owners: TUI-4/5 via transcript.RegisterTool).",
+    "impl": "internal/tui (TUI-6): registered tool renderers (Bash, Read, Update/Write, Grep/Glob, GitCommit, \u2026) and a generic `Name(args)` fallback",
+    "notes": "Gap: skill, MCP (`Calling <server>\u2026`/`Called <server> N times`), cron and monitor lines are not specialised yet; they render with the generic header (owners: TUI-4/5 via transcript.RegisterTool).",
     "status": "partial",
     "tests": "TestRenderersRespectWidth, TestToolHeaderWrapsAndCuts"
   },
   "REND-17": {
-    "impl": "internal/tui (TUI-6): turn errors render as `⎿  Error: …` and a `Failed after Ns` summary; failure is never shown as success",
+    "impl": "internal/tui (TUI-6): turn errors render as `\u23bf  Error: \u2026` and a `Failed after Ns` summary; failure is never shown as success",
     "notes": "Gap: retries (attempt and delay) and context-limit notices have no distinct rendering or retry action yet.",
     "status": "partial",
     "tests": "transcript TestGolden turn_endings, TestTurnSummaryVariants, TestExitCodeAndReadLines"
@@ -1679,25 +1709,25 @@
   },
   "SESS-23": {
     "impl": "",
-    "notes": "Data exists (`session.context` threshold, `last_input_tokens`); footer shows only `ctx N%` (from research/usage.md §5, 2026-12-03)",
+    "notes": "Data exists (`session.context` threshold, `last_input_tokens`); footer shows only `ctx N%` (from research/usage.md \u00a75, 2026-12-03)",
     "status": "gap",
     "tests": ""
   },
   "SESS-25": {
     "impl": "",
-    "notes": "No attribution by skill, MCP server or agent type in usage records (from research/usage.md §5, 2026-12-03)",
+    "notes": "No attribution by skill, MCP server or agent type in usage records (from research/usage.md \u00a75, 2026-12-03)",
     "status": "gap",
     "tests": ""
   },
   "SESS-26": {
     "impl": "",
-    "notes": "Adapters ignore rate-limit headers (from research/usage.md §5, 2026-12-03)",
+    "notes": "Adapters ignore rate-limit headers (from research/usage.md \u00a75, 2026-12-03)",
     "status": "gap",
     "tests": ""
   },
   "SESS-27": {
     "impl": "",
-    "notes": "Per-model prices and the unpriced label done; no multiplier and no per-row cost basis in `/usage` (from research/usage.md §5, 2026-12-03)",
+    "notes": "Per-model prices and the unpriced label done; no multiplier and no per-row cost basis in `/usage` (from research/usage.md \u00a75, 2026-12-03)",
     "status": "partial",
     "tests": ""
   },
@@ -1785,7 +1815,7 @@
     "tests": ""
   },
   "TERM-04": {
-    "impl": "internal/tui (TUI-6): transcript ScrollBy/Follow/Bottom, pill `N new messages ↓` / `Jump to bottom (ctrl+End) ↓`, new output does not move a scrolled viewport, wheel scrolls 3 rows",
+    "impl": "internal/tui (TUI-6): transcript ScrollBy/Follow/Bottom, pill `N new messages \u2193` / `Jump to bottom (ctrl+End) \u2193`, new output does not move a scrolled viewport, wheel scrolls 3 rows",
     "notes": "",
     "status": "done",
     "tests": "TestFollowScrollAndBottom, TestShortTranscriptKeepsFollowing, TestPillAndNewMessages, TestAnchorSurvivesResize, TestClickPillAndComposer"
@@ -1809,7 +1839,7 @@
     "tests": "TestDragSelectCopiesOnRelease, TestCopyFallsBackToOSC52, TestClipboardChain, TestCopyFallsThroughToOSC52, TestTerminalOptions"
   },
   "TERM-08": {
-    "impl": "internal/tui (TUI-6): app/tmode.go full-screen dialog: `Showing detailed transcript · ctrl+o to toggle`, / search with n/N and highlighted wrapping matches, j/k, g/G, Ctrl+U/D, Space/b, {/} prompt jumps (Alt+{/} in the normal view), [ prints to the main-screen scrollback and waits for a key, v opens $EDITOR, ? keys, q/Esc/Ctrl+O leave",
+    "impl": "internal/tui (TUI-6): app/tmode.go full-screen dialog: `Showing detailed transcript \u00b7 ctrl+o to toggle`, / search with n/N and highlighted wrapping matches, j/k, g/G, Ctrl+U/D, Space/b, {/} prompt jumps (Alt+{/} in the normal view), [ prints to the main-screen scrollback and waits for a key, v opens $EDITOR, ? keys, q/Esc/Ctrl+O leave",
     "notes": "",
     "status": "done",
     "tests": "TestTranscriptModeOpensAndLeaves, TestTranscriptModeNavigationAndSearch, TestTranscriptModePrintAndEditor, TestTranscriptModeUnderPermissionPane, TestAltBracePromptJumpsInNormalView, TestSearchHighlightsAndCycles, TestDragInTranscriptMode"
@@ -1828,7 +1858,7 @@
   },
   "TERM-11": {
     "impl": "internal/tui (TUI-6): re-layout on WindowSizeMsg with the scroll anchor kept; below 40x12 the `Terminal too small` notice replaces the screen and keys keep working; recovers on enlarge",
-    "notes": "Minimum is 40x12 (design §6.6), not the 40x10 this row names.",
+    "notes": "Minimum is 40x12 (design \u00a76.6), not the 40x10 this row names.",
     "status": "done",
     "tests": "TestTooSmallRecovers, TestTooSmallNotice, TestAnchorSurvivesResize, TestL2ResizeMidStream, TestToastVisibleAtNarrowSizes; goldens at 40x12, 60x20, 80x24, 120x40"
   },
@@ -1845,7 +1875,7 @@
     "tests": "TestL2SynchronizedOutputDetection, TestSyncOutputReportRecorded"
   },
   "TERM-14": {
-    "impl": "internal/tui (TUI-6): View.WindowTitle `sxh · <session>` plus a state badge (needs you, working, offline), TUI-3's title decorators, sanitised, at most 60 cells",
+    "impl": "internal/tui (TUI-6): View.WindowTitle `sxh \u00b7 <session>` plus a state badge (needs you, working, offline), TUI-3's title decorators, sanitised, at most 60 cells",
     "notes": "Gap: the previous title is not pushed/popped (XTWINOPS 22/23), so it is cleared rather than restored on exit; the hub title belongs to the hub stream.",
     "status": "partial",
     "tests": "TestTitleBadgeAndProgress, TestSanitizeTitle"
@@ -1917,7 +1947,7 @@
     "tests": "TestHostileCorpusThroughEveryRenderer (OSC 52, OSC 8, title, alt-screen, CSI, C1, DCS/APC/PM, bidi, zero-width, wide, 1 MB line at 40x12 and 80, collapsed and detailed, plain text, search), TestSanitize, TestSanitizeToolOutputOverwrite, TestHiddenChars, TestUntrustedTextNeutralised, TestFooterRowsWrapLongToast, TestSanitizeTitle"
   },
   "TERM-26": {
-    "impl": "internal/tui (TUI-6): grapheme-aware wrap/truncate with … (term.Wrap, fitPrefix), tab stops by display width",
+    "impl": "internal/tui (TUI-6): grapheme-aware wrap/truncate with \u2026 (term.Wrap, fitPrefix), tab stops by display width",
     "notes": "",
     "status": "done",
     "tests": "TestWrapGraphemes, TestWrapCJKAndEmoji, TestFitPrefixMatchesWidth, TestHugeLineRendersFast, TestAlignTabColumns, TestSanitizeTabStopsUseDisplayWidth, TestRenderersRespectWidth"

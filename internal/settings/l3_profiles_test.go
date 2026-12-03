@@ -267,6 +267,11 @@ func TestL3ProfileSwitchHotReloadAndRestart(t *testing.T) {
 	if _, err := c.SessionConfigure(ctx, sid, client.ConfigureOptions{Profile: client.String("broken")}); rpcCode(err) != -32602 {
 		t.Fatalf("switch to a broken profile: %v", err)
 	}
+	// A hand-written bypass profile is not a way around the bypass guard.
+	put(t, e.userProfile("yolo"), `{"permissions": {"defaultMode": "bypassPermissions"}}`)
+	if _, err := c.SessionConfigure(ctx, sid, client.ConfigureOptions{Profile: client.String("yolo")}); rpcCode(err) != -32004 {
+		t.Fatalf("approver without bypass rights selects a bypass profile: %v", err)
+	}
 	after, err := c.SessionConfigure(ctx, sid, client.ConfigureOptions{Profile: client.String("loose")})
 	if err != nil || after.Config["profile"] != "loose" {
 		t.Fatalf("switch: %+v %v", after, err)

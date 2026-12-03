@@ -1,0 +1,195 @@
+# Protocol: profiles
+
+Profiles and the flag scope: named settings files a session selects, and
+a settings object given to one session. The concept, file locations and
+merge rules are in [../config.md](../config.md#profiles); the scope files
+themselves are in [settings.md](settings.md).
+
+- A **profile** is a JSON file with the keys of `settings.json` plus an
+  optional `description`. User profiles:
+  `$XDG_CONFIG_HOME/sxh/profiles/<name>.json`. Project profiles:
+  `<workspace>/.sxh/profiles/<name>.json`, used only in trusted
+  workspaces; they shadow user profiles of the same name. Names match
+  `^[a-z0-9][a-z0-9_-]{0,63}$`.
+- The **flag scope** of a session is its session settings (`flag`) above
+  its active profile (`profile`). Precedence:
+  `managed > flag > profile > local > project > user > system`.
+
+## Capability string
+
+`profiles` in `runtime.capabilities.features`.
+
+## Selecting: `session.create` and `session.configure`
+
+```json
+{"method": "session.create", "params": {"name": "review", "workspace_path": "/work/proj",
+  "profile": "review", "settings": {"model": "gpt-6-luna", "env": {"CI": "1"}}}}
+```
+
+- `profile` (optional): the active profile. It must exist for the
+  workspace and be valid: unknown name `-32001`, a project profile of an
+  untrusted workspace `-32006`, a bad name or a file with errors `-32602`.
+  A profile whose `permissions.defaultMode` is `bypassPermissions` can be
+  selected only by a caller who may select that mode (an admin, or
+  `permissions.allow_bypass`), else `-32004`.
+- `settings` (optional): a settings **object** for this session only (a
+  launcher resolves `--settings <file>` to the file's content). Invalid
+  keys or values are `-32602`; at most 256 KiB. `permissions.defaultMode:
+  "bypassPermissions"` in it needs the right to select that mode
+  (an admin, or `permissions.allow_bypass`), else `-32004`.
+- Giving either needs the **approver** role on the connection (`-32004`).
+- Without `profile`, the `defaultProfile` setting of the user (or
+  managed) scope applies when that profile exists and is valid; otherwise
+  the session has no profile (the daemon logs why).
+
+Both are stored in the session configuration (`Session.config.profile`,
+`Session.config.settings` as JSON text) and survive a daemon restart.
+`session.get` returns them to every client that can read the session: do
+not put secrets in session settings.
+
+```json
+{"method": "session.configure", "params": {"session_id": "ses_…", "profile": "release"}}
+{"method": "session.configure", "params": {"session_id": "ses_…", "settings": {"outputStyle": "terse"}}}
+```
+
+- `profile: ""` and `settings: ""` clear the key. The same checks as at
+  creation apply.
+- These two keys need the **approver** attachment role on the session
+  (`-32004` for a controller), because they can change the permission
+  rules. The other keys of the same call keep their own rules; one refused
+  key rejects the whole call.
+- The switch applies from the next tool call (rules, modes), model call
+  (`model`, `effortLevel`) or turn (`env`, directories).
+- Events: the durable `session.config_changed`
+  `{session_id, changed: {"profile": "release"}, by}` and the ephemeral
+  `settings.changed` with `reason: "profile"` for that session.
+
+Subagent and fork sessions without keys of their own use their parent's
+profile and session settings.
+
+## `profiles.list`
+
+Params: `{session_id}` or `{workspace_path}` (absolute; `""` or neither:
+user profiles only). A read: no attachment needed.
+
+```json
+{
+  "session_id": "ses_…",
+  "workspace_path": "/work/proj",
+  "trusted": true,
+  "active": "review",
+  "default": "base",
+  "user_dir": "/home/me/.config/sxh/profiles",
+  "project_dir": "/work/proj/.sxh/profiles",
+  "profiles": [
+    {"name": "release", "scope": "project", "path": "/work/proj/.sxh/profiles/release.json",
+     "description": "Release work", "valid": true},
+    {"name": "review", "scope": "user", "path": "/home/me/.config/sxh/profiles/review.json",
+     "description": "Review only", "valid": true},
+    {"name": "old", "scope": "user", "path": "…/old.json", "valid": false,
+     "error": "…/old.json:3:12: model: must be a string"}
+  ]
+}
+```
+
+- Project profiles come first, then user profiles, each sorted by name.
+- `valid` is false when the file has errors (`error` is the first). Such
+  a profile cannot be selected.
+- `shadowed: true`: a user profile hidden by a project profile of the
+  same name. `skipped: "untrusted workspace"`: a project profile that
+  cannot be used until the workspace is trusted.
+- `active` is the session's profile (`""` without a session or profile);
+  `default` is the `defaultProfile` setting.
+
+## `profiles.get`
+
+Params: `{name, scope?, session_id? | workspace_path?}`. `scope` (`user`
+or `project`) picks one file; without it the name is resolved as a session
+does (project profile of a trusted workspace, else user). A read.
+
+```json
+{
+  "profile": {"name": "review", "scope": "user", "path": "…/review.json", "description": "Review only", "valid": true},
+  "active": true,
+  "content": {"description": "Review only", "model": "gpt-6-luna", "permissions": {"defaultMode": "plan"}},
+  "text": "{\n  \"description\": \"Review only\", …\n}\n",
+  "diagnostics": [],
+  "effective": { "…": "a settings.get result" }
+}
+```
+
+- `content` is the file's JSON object (`null` when the file is not valid
+  JSON); `text` is the file as stored.
+- `effective` is what `settings.get` would return for the session (or
+  workspace) with this profile active, including the session's own
+  session settings. It is computed by name: for a user profile that a
+  project profile shadows, it shows the project profile's effect.
+- On a connection below the controller role the values of `env` are
+  replaced by `"***"` in `content`, `text` and `effective`
+  (`redacted: true`).
+- Errors: unknown profile `-32001`; bad name or scope `-32602`.
+
+## `profiles.save`
+
+Params: `{session_id, name, scope, content}`; `scope` is `user` or
+`project`, `content` the profile's JSON object. Requires the **approver**
+role on the session, for user profiles too.
+
+Result: `{"profile": Profile, "created": true}`.
+
+- The content is validated as a settings file first; any error rejects
+  the call (`-32602`) and nothing is written. Unknown keys are kept.
+- The file is written atomically (temporary file and rename) with mode
+  `0600`, pretty-printed. A project profile is written inside the
+  workspace only (symbolic links that lead outside are refused).
+- `-32006`: project scope of an untrusted workspace.
+- `-32004`: `permissions.defaultMode: "bypassPermissions"` in a user
+  profile without an admin attachment or `permissions.allow_bypass`. In a
+  project profile that value is always `-32602`.
+- Sessions that use the profile get `settings.changed` at once.
+
+## `profiles.delete`
+
+Params: `{session_id, name, scope}`. Requires the **approver** role.
+Result: `{"deleted": true, "name", "scope", "path"}`. Unknown profile:
+`-32001`; project scope of an untrusted workspace: `-32006`.
+
+Sessions that use the profile keep its name and get nothing from it:
+`settings.get` carries an error diagnostic (`scope: "profile"`, "does not
+exist") until the profile exists again or the session switches.
+
+## Hot reload and events
+
+Profile files are watched like the other settings files (polled about
+once a second; an invalid file keeps its last valid values).
+
+| Event | When | Payload |
+|---|---|---|
+| `settings.changed` (ephemeral), `reason: "file"`, `scopes: ["profile"]` | the file of a profile changed, appeared or disappeared | sent to the sessions whose active profile it is; `profile`, `files`, `keys`, `errors` |
+| `settings.changed`, `reason: "profile"` | a session switched its profile or session settings | sent to that session; `profile` is the new one, `scopes` is `profile` and/or `flag` |
+| `settings.changed`, `reason: "trust"` | the workspace's trust changed (project profiles start or stop loading) | see [settings.md](settings.md) |
+| `session.config_changed` (durable) | `session.configure` changed `profile` or `settings` | `{session_id, changed, by}` |
+
+`settings.get {session_id}` reports the active profile (`profile`), the
+`flag` and `profile` layers in `scopes`, and `scope: "flag" | "profile"`
+on the values and rules that come from them. `permission.rules.list`
+lists their rules with `source: "settings"` and that scope.
+
+## Authorization summary
+
+| Method | Transport | Attachment on the session |
+|---|---|---|
+| `profiles.list`, `profiles.get` | — | — (reads; `env` values need a controller connection) |
+| `profiles.save`, `profiles.delete` | — | approver (`session_id`) |
+| `session.create` with `profile` or `settings` | approver | — |
+| `session.configure` with `profile` or `settings` | — | approver (`session_id`) |
+
+## Not implemented
+
+- `hooks` in a profile or in session settings are not run (ignored with a
+  warning): hooks are loaded per workspace, not per session.
+- Client side: `sxh profile list|show|create|edit|delete`, the launcher
+  flags `--profile` / `SXH_PROFILE`, `--settings` and `--setting-sources`,
+  and the TUI `/profile` picker (phase B of CFG-1).
+- Session settings are visible in `session.get` to every client that can
+  read the session (no redaction of `env` there).
