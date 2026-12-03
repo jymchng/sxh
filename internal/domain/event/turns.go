@@ -12,6 +12,13 @@ const (
 	// user_message item. Payload: {session_id, turn_id, input_id, item_id,
 	// iteration}.
 	TurnSteered = "turn.steered"
+	// TurnQueuedDelivered reports a queued user prompt taken by the
+	// session's running turn at a tool-round boundary (mid-turn
+	// delivery): the queued turn ended CANCELLED (error
+	// "delivered_mid_turn") and its input became a user_message item of
+	// the running turn. Payload: {session_id, turn_id, queued_turn_id,
+	// item_id, input, iteration, delivered: "mid_turn"}.
+	TurnQueuedDelivered = "turn.queued_delivered"
 
 	// SessionCompacted reports a stored compaction. Payload: {session_id,
 	// turn_id, item_id, from_seq, through_seq, tokens_before,

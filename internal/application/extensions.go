@@ -27,6 +27,7 @@ type extensions struct {
 	effortSet     map[string]bool
 	createChecks  []SessionCreateCheck
 	turnStart     []TurnStartHook
+	midTurn       []TurnStartHook // mid-turn prompt hooks (midturn.go)
 	hooks         *agent.Hooks
 	attResolvers  []AttachmentResolver
 	shellRunner   builtin.ShellRunner

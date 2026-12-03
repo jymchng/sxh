@@ -261,5 +261,5 @@ func (m *Model) rendered(r renderedMsg) tea.Cmd {
 		}
 		st.efforts[r.prompt] = r.effort
 	}
-	return m.sendPrompt(r.prompt, false)
+	return m.sendCommandPrompt(r.prompt)
 }

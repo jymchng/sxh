@@ -1,5 +1,5 @@
 sxh agents · sxh v0.1.0 · sxh-daemon v0.1.0
-new: default model · /home/dev/src/calc
+new: default model · default effort · /home/dev/src/calc · shared workspace
 nothing running · refreshing every 2s
 
   Needs you
@@ -35,6 +35,6 @@ nothing running · refreshing every 2s
 
 
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-❯ start a task in a new session · @ and ! are not available yet
+❯ start a task · @ for agent or workspace
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-  type a task and press enter · esc to quit
+  type a task and press enter · ? for keys · esc to quit

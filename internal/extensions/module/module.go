@@ -168,6 +168,7 @@ func (m *Module) Init(s *application.Services) error {
 	})
 	s.AddHooks(m.loopHooks())
 	s.RegisterTurnStartHook(m.onTurnStart)
+	s.RegisterMidTurnPromptHook(m.onMidTurnPrompt)
 	s.RegisterToolProvider(m.toolProvider)
 	s.RegisterOutputStyleProvider(m.pluginOutputStyles)
 	s.RegisterAgentProvider(m.pluginAgents)

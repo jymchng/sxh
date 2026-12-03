@@ -28,7 +28,7 @@ func TestAgentPanelStaysInChildView(t *testing.T) {
 
 	// The second agent is viewed; the panel stays with main and the other
 	// agent, and the focus stays on the opened row.
-	s := term.WaitFor("Viewing general-purpose")
+	s := term.WaitFor("Message @general-purpose")
 	s = term.WaitFor(func(s harness.Screen) bool {
 		rows := panelRows(s)
 		return len(rows) == 3 && strings.Contains(rows[0], "◯ main") && strings.Contains(rows[1], "◯ general-purpose") &&
@@ -43,7 +43,7 @@ func TestAgentPanelStaysInChildView(t *testing.T) {
 		t.Fatalf("the selection on main while a child is viewed:\n%s", s.Framed())
 	}
 	term.Send(harness.KeyEnter)
-	term.WaitGone("Viewing general-purpose")
+	term.WaitGone("Message @general-purpose")
 	s = term.WaitFor(func(s harness.Screen) bool {
 		rows := panelRows(s)
 		return len(rows) == 3 && strings.HasPrefix(rows[0], "❯ ● main")
