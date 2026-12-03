@@ -1,12 +1,12 @@
 [38;5;244m────────────────────────────────────────[m
   [38;5;179mStatus line[m
 
-  Command:   echo hi
-  Refresh:   on session changes (300 ms
-             debounce)
-  Last run:  failed: exec: WaitDelay
-             expired before I/O complete
-  Stored in: ~/.config/sxh/tui.json
-  [38;5;246m↓ 28 more[m
+  Command:     echo hi
+  Refresh:     on session changes (300
+               ms debounce)
+  Last output: hi
+  Stored in:   ~/.config/sxh/tui.json
+               "statusLine"
+  [38;5;246m↓ 27 more[m
 
   [38;5;246mEsc to close[m
