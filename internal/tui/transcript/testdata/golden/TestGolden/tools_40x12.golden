@@ -1,12 +1,12 @@
+  Ran 2 shell commands · 1 failed
+  (ctrl+o to expand)
+
+● Bash(rm scratch.txt)
+  ⎿  Not run · rejected · keep the file
+
 ● GitCommit(add mod())
   ⎿  Waiting for approval…
 
-● Bash(make slow)
-  ⎿  Running… (12s)
-     … +2 lines
-     tick 2
-     tick 3
-     tick 4
-
-● Reading 1 file… (ctrl+o to expand)
-  ⎿  calc.py
+● Reading 1 file, running 1 shell
+  command · 12s… (ctrl+o to expand)
+  ⎿  $ make slow (12s · 5 lines)
