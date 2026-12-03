@@ -134,10 +134,18 @@ func (c *Client) PermissionDeny(ctx context.Context, approvalID, note string) (*
 
 // Rule is one permission rule with its source.
 type Rule struct {
-	ID               string     `json:"id"`
-	Source           string     `json:"source"` // session|workspace|config
-	ToolPattern      string     `json:"tool_pattern"`
-	ResourcePattern  string     `json:"resource_pattern,omitempty"`
+	ID              string `json:"id"`
+	Source          string `json:"source"` // session|workspace|settings|config
+	ToolPattern     string `json:"tool_pattern"`
+	ResourcePattern string `json:"resource_pattern,omitempty"`
+	// Rule, Scope, File and Match describe a settings rule (source
+	// "settings"): the rule as written, its settings scope and file, and
+	// how resource_pattern is matched ("", "path" or "domain"). Change
+	// such rules with SettingsUpdate.
+	Rule             string     `json:"rule,omitempty"`
+	Scope            string     `json:"scope,omitempty"`
+	File             string     `json:"file,omitempty"`
+	Match            string     `json:"match,omitempty"`
 	Effect           string     `json:"effect"` // allow|ask|deny
 	ToolEffects      []string   `json:"tool_effects,omitempty"`
 	Removable        bool       `json:"removable"`

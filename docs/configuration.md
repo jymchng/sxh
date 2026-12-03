@@ -4,6 +4,12 @@ JSON file (see `sxh.json.example`), `SXH_*` environment variables and
 flags; precedence **defaults < file < environment < flags**. Validate
 with `sxh config validate --config <file>`.
 
+This file configures the daemon itself. Session behaviour (permission
+rules per user, project and workspace, default mode and model,
+environment, hooks) is configured in the layered settings files:
+see [config.md](config.md). The `permissions` section below keeps
+working as the lowest ("system") layer under those files.
+
 ## Top level
 
 | Key | Env | Default | Meaning |

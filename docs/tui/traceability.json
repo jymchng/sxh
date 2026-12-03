@@ -231,6 +231,24 @@
     "status": "partial",
     "tests": "internal/server: TestE1GoalAchieved, TestE1GoalContinuesUntilTheIterationCap, TestE1GoalClearByUser; internal/goals: TestGoalAchieved, TestGoalIterationCap"
   },
+  "CFG-01": {
+    "impl": "Daemon side (CFG-1 phase A): internal/settings (scopes managed > local > project > user > system, merge with sources, diagnostics with file/line/column, atomic writes keeping unknown keys, hot reload with last valid values); internal/application/settings.go (feeds permission rules, defaultMode, disableBypassPermissionsMode, env, model, outputStyle, additionalDirectories; settings.changed); settings.get / settings.update (internal/server/routes_settings.go, docs/protocol/settings.md); reference docs/config.md; SDK pkg/client/settings.go",
+    "notes": "Gaps. (1) Keys stored but not acted on: includeCoAuthoredBy (git_commit adds no trailer), cleanupPeriodDays (no retention job), enableAllProjectMcpServers / enabledMcpjsonServers / disabledMcpjsonServers (MCP approval stays in the daemon database, mcp.approve); impact: setting them changes nothing, settings.get says so (status stored + note); remaining: wire each into its area. (2) No `--settings` command-line scope; impact: one-off overrides go through session.configure; remaining: a launch flag that feeds a session-scoped layer. (3) `sxh config get|set|list|add|remove` and the TUI surfaces are CFG-1 phase B (waiting for REL-1, SEC-1, TUI-4 on main). (4) The TUI still keeps client-only preferences in tui.json (unchanged, by design).",
+    "status": "partial",
+    "tests": "internal/settings/settings_test.go:TestPrecedenceOfScalars, TestArraysMergeAcrossScopes, TestTrustGating, TestDiagnosticsWithLocation, TestInvalidFileKeepsLastGoodValues, TestUpdatePreservesUnknownKeys, TestUpdateRefusals, TestLocalFileIsGitIgnored; internal/settings/l3_test.go:TestL3SettingsGet, TestL3RulesApplyAndHotReload, TestL3ProjectScopeNeedsTrust, TestL3UpdateAuthorizationAndRefusals, TestL3DefaultsReachTheSession, TestL3SettingsGetRedactsEnvForObservers"
+  },
+  "CFG-02": {
+    "impl": "Daemon side only: settings.get returns every key with type, enum, description, effective value and the scope/file that stores it; settings.update writes a key at a scope (docs/protocol/settings.md)",
+    "notes": "Gap: the TUI `/config` list does not show or edit daemon settings yet. Reason: internal/tui/app/cmd_config.go is owned by TUI-4 until it merges; CFG-1 phase B extends it. Impact: settings are edited with the protocol or by hand. Remaining: searchable rows with scope, edits through settings.update, client-only preferences to tui.json.",
+    "status": "partial",
+    "tests": "internal/settings/l3_test.go:TestL3SettingsGet, TestL3UpdateAuthorizationAndRefusals"
+  },
+  "CFG-07": {
+    "impl": "Daemon side only: the `statusLine` settings key is validated ({type: command, command, padding, refreshInterval}), merged across scopes and served by settings.get (internal/settings/keys.go)",
+    "notes": "Gap: no client runs the status line command. Reason: TUI work, not part of CFG-1 phase A. Impact: the key has no visible effect. Remaining: the TUI reads statusLine from settings.get, runs the command with the session JSON and draws its output (project-scope commands only after trust, which settings.get already enforces).",
+    "status": "gap",
+    "tests": "internal/settings/settings_test.go:TestHooksMergeAndObjects, TestUpdateRefusals"
+  },
   "CMD-05": {
     "impl": "model.list session section {provider, model, configured, effort, effort_applies, context_window, max_output, priced}",
     "notes": "Daemon side for the model and provider fields only. Provider base URL is not exposed by model.list (config only). Other /status fields come from other areas. TUI side pending (TUI team).",
@@ -1102,10 +1120,10 @@
     "tests": "TestPermissionThenModeDecision, TestLiveEditApprovalThenMode | internal/permissions/l3_test.go:TestL3WriteAsksThenAcceptEdits"
   },
   "PERM-11": {
-    "impl": "explicit deny > mode > session grants > workspace grants > config rules > default; most specific rule wins in a layer; shell compound/wrapper matching; config rules by tool, effect and resource",
-    "notes": "Rules are {tool_pattern, resource_pattern} pairs, not `Tool(specifier)` strings; no gitignore anchors, `domain:` web rules or MCP rule forms yet.",
-    "status": "partial",
-    "tests": "internal/permissions/policy_test.go:TestEvaluatePrecedence, TestShellRuleMatching; internal/permissions/decide_test.go:TestConfigRulesByEffectAndResource"
+    "impl": "internal/permissions/rulesyntax.go (ParseRule: `Tool`, `Tool(specifier)`, shell `prefix:*` and wildcards, gitignore-style file rules with `//`, `~/`, `/`, `./` anchors, `domain:` rules, `mcp__server[__tool]`, Claude Code tool names as aliases); rules.go Evaluate (settings layer: deny, then ask, then allow); scopes user/project/local/managed in internal/settings; trust gating in internal/application/settings.go; docs/config.md",
+    "notes": "Adapted: sxh tool names, Claude Code names accepted as aliases. Grants (session, workspace) and the daemon configuration rules keep their most-specific-wins order around the settings layer (docs/protocol/permissions.md, Evaluation order). Limits: `Read(path)` does not restrict search_text/search_files (their argument is a query, not a path); no built-in web tool exists, so `WebFetch(domain:\u2026)` only governs a tool named web_fetch or an MCP tool given by name; parameter rules `Tool(param:value)` and `Cd(path)` are not implemented.",
+    "status": "done",
+    "tests": "internal/permissions/rulesyntax_test.go:TestParseRuleAliases, TestShellRuleForms, TestFileRuleAnchors, TestDomainRule, TestMCPAndNamedRules, TestEvaluateSettingsOrder, TestEvaluateSettingsAskAndModes, TestSettingsRulesAndProtectedPaths; internal/settings/settings_test.go:TestArraysMergeAcrossScopes, TestTrustGating; internal/settings/l3_test.go:TestL3RulesApplyAndHotReload, TestL3ProjectScopeNeedsTrust"
   },
   "PERM-12": {
     "impl": "approve with scope workspace writes a durable grant (permission.grant_added) listed by permission.rules.list",
@@ -1115,7 +1133,7 @@
   },
   "PERM-13": {
     "impl": "permission.rules.list (mode + rules with source), rules.add, rules.remove (approver) | internal/tui (TUI-3)",
-    "notes": "/permissions dialog: tabs, search, rules with sources, add/remove",
+    "notes": "/permissions dialog: tabs, search, rules with sources, add/remove CFG-1 phase A: permission.rules.list also lists settings rules (rule text, scope, file) and settings.update adds/removes allow/ask/deny rules per scope (docs/protocol/settings.md); the panel's per-scope tabs are CFG-1 phase B.",
     "status": "done",
     "tests": "TestPermissionsDialog, TestPermissionsCommand | internal/permissions/l3_test.go:TestL3GrantScopesAcrossRestart, TestL3DontAskAndExplicitDeny"
   },

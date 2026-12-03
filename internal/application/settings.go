@@ -1,0 +1,438 @@
+package application
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/sxh-io/sxh/internal/domain/event"
+	"github.com/sxh-io/sxh/internal/domain/session"
+	"github.com/sxh-io/sxh/internal/permissions"
+	"github.com/sxh-io/sxh/internal/settings"
+)
+
+// The settings module makes the layered settings files (docs/config.md)
+// effective: it owns the settings.Store, decides which scopes load for a
+// workspace (project and local only when the workspace is trusted), and
+// feeds the merged values into the daemon:
+//
+//   - permissions.allow / ask / deny, defaultMode and
+//     disableBypassPermissionsMode into the permission service
+//     (permissions.SettingsSource), read at every policy evaluation;
+//   - env into the environment of the shell tool, model and outputStyle
+//     into the session defaults, additionalDirectories into the session's
+//     extra roots, read when a turn (model: a model call) starts.
+//
+// It polls the files (SettingsPollInterval) and publishes
+// settings.changed when one changes; an invalid file keeps its last valid
+// values. Protocol routes live in internal/server/routes_settings.go.
+
+// SettingsModuleName is the name of the settings module.
+const SettingsModuleName = "settings"
+
+// SettingsPollInterval is how often the settings files are checked for
+// changes. Tests shorten it before starting a daemon.
+var SettingsPollInterval = time.Second
+
+// codeUntrustedWorkspace is the trust area's error code (trust.CodeUntrustedWorkspace).
+const codeUntrustedWorkspace = -32006
+
+func init() {
+	RegisterModule(SettingsModuleName, func() Module { return &settingsModule{} })
+}
+
+type settingsModule struct {
+	s     *Services
+	store *settings.Store
+	home  string
+
+	stop chan struct{}
+	done chan struct{}
+
+	mu sync.Mutex
+	// trust remembers the last trust answer per watched workspace, so a
+	// trust change is reported as a settings change.
+	trust map[string]bool
+}
+
+func (m *settingsModule) Name() string { return SettingsModuleName }
+
+func (m *settingsModule) Init(s *Services) error {
+	m.s = s
+	m.home, _ = os.UserHomeDir()
+	m.trust = map[string]bool{}
+	var system []settings.SystemValue
+	if mode := s.cfg.Permissions.DefaultMode; mode != "" {
+		system = append(system, settings.SystemValue{Key: settings.KeyDefaultMode, Value: mode, File: "daemon configuration (permissions.default_mode)"})
+	}
+	m.store = settings.NewStore(settings.ResolvePaths(), system, m.home)
+	s.perms.SetSettingsSource(m.policy)
+	s.RegisterConfigValidator(ConfigPermissionMode, m.validatePermissionMode)
+	m.stop, m.done = make(chan struct{}), make(chan struct{})
+	go m.poll(SettingsPollInterval)
+	return nil
+}
+
+func (m *settingsModule) Recover(context.Context) error { return nil }
+
+func (m *settingsModule) Close(context.Context) error {
+	if m.stop != nil {
+		close(m.stop)
+		<-m.done
+		m.stop = nil
+	}
+	return nil
+}
+
+// trusted asks the trust module whether project configuration of a
+// workspace may load. Without a trust module nothing is trusted.
+func (m *settingsModule) trusted(ctx context.Context, workspace string) bool {
+	if workspace == "" {
+		return false
+	}
+	t, ok := m.s.Module("trust").(interface {
+		Trusted(ctx context.Context, path string) (bool, error)
+	})
+	if !ok {
+		return false
+	}
+	yes, err := t.Trusted(ctx, workspace)
+	return err == nil && yes
+}
+
+func (m *settingsModule) snapshot(ctx context.Context, workspace string) *settings.Snapshot {
+	trusted := m.trusted(ctx, workspace)
+	if workspace != "" {
+		m.mu.Lock()
+		if _, seen := m.trust[workspace]; !seen {
+			m.trust[workspace] = trusted
+		}
+		m.mu.Unlock()
+	}
+	return m.store.Snapshot(workspace, trusted)
+}
+
+// policy implements permissions.SettingsSource.
+func (m *settingsModule) policy(ctx context.Context, workspace string) permissions.SettingsView {
+	snap := m.snapshot(ctx, workspace)
+	v := permissions.SettingsView{Rules: snap.Rules}
+	if mode, scope := snap.String(settings.KeyDefaultMode); mode != "" && scope != settings.ScopeSystem {
+		// The system layer is the service's own default mode.
+		if pm, err := permissions.ParseMode(mode); err == nil {
+			v.DefaultMode = pm
+		}
+	}
+	if d, _ := snap.String(settings.KeyDisableBypass); d == "disable" {
+		v.DisableBypass = true
+	}
+	return v
+}
+
+// validatePermissionMode refuses bypassPermissions where a settings file
+// disables it.
+func (m *settingsModule) validatePermissionMode(ctx context.Context, c ConfigCheck) error {
+	if c.Value != string(permissions.ModeBypass) || c.Session == nil {
+		return nil
+	}
+	snap := m.snapshot(ctx, c.Session.WorkspacePath)
+	if d, scope := snap.String(settings.KeyDisableBypass); d == "disable" {
+		return NewCodedError(codeDenied, "denied",
+			fmt.Sprintf("bypassPermissions is disabled by the %s settings (permissions.disableBypassPermissionsMode)", scope))
+	}
+	return nil
+}
+
+func (m *settingsModule) poll(interval time.Duration) {
+	defer close(m.done)
+	if interval <= 0 {
+		interval = time.Second
+	}
+	t := time.NewTicker(interval)
+	defer t.Stop()
+	for {
+		select {
+		case <-m.stop:
+			return
+		case <-t.C:
+			m.tick()
+		}
+	}
+}
+
+// tick publishes settings.changed for files that changed on disk and for
+// workspaces whose trust changed.
+func (m *settingsModule) tick() {
+	ctx := context.Background()
+	for _, c := range m.store.Refresh() {
+		if c.Errors > 0 {
+			m.s.log.Warn("settings: file has errors; invalid values keep their last valid value", "file", c.Path, "errors", c.Errors)
+		}
+		m.publish(ctx, c.Workspace, settingsChange{
+			Scopes: []string{string(c.Scope)}, Files: []string{c.Path}, Keys: c.Keys, Errors: c.Errors, Reason: "file",
+		})
+	}
+	watched := m.store.Workspaces()
+	m.mu.Lock()
+	known := make(map[string]bool, len(m.trust))
+	for ws, v := range m.trust {
+		known[ws] = v
+	}
+	m.mu.Unlock()
+	live := map[string]bool{}
+	for _, ws := range watched {
+		live[ws] = true
+		now := m.trusted(ctx, ws)
+		was, seen := known[ws]
+		m.mu.Lock()
+		m.trust[ws] = now
+		m.mu.Unlock()
+		if seen && was != now {
+			m.publish(ctx, ws, settingsChange{
+				Scopes: []string{string(settings.ScopeLocal), string(settings.ScopeProject)},
+				Files:  []string{settings.LocalPath(ws), settings.ProjectPath(ws)}, Reason: "trust",
+			})
+		}
+	}
+	m.mu.Lock()
+	for ws := range m.trust {
+		if !live[ws] {
+			delete(m.trust, ws)
+		}
+	}
+	m.mu.Unlock()
+}
+
+type settingsChange struct {
+	Scopes []string
+	Files  []string
+	Keys   []string
+	Errors int
+	Reason string
+	By     string
+}
+
+// publish sends settings.changed to the live sessions of the affected
+// workspace ("" = every watched workspace: a user or managed file).
+func (m *settingsModule) publish(ctx context.Context, workspace string, c settingsChange) {
+	targets := []string{workspace}
+	if workspace == "" {
+		targets = m.store.Workspaces()
+	}
+	if c.Keys == nil {
+		c.Keys = []string{}
+	}
+	for _, ws := range targets {
+		sessions, err := m.s.SessionListFiltered(ctx, SessionFilter{
+			WorkspacePath: ws, Limit: 500,
+			Statuses: []string{string(session.Created), string(session.Active), string(session.Idle), string(session.Paused), string(session.Interrupted)},
+		})
+		if err != nil {
+			continue
+		}
+		for _, sess := range sessions {
+			payload := map[string]any{
+				"session_id": sess.ID, "workspace_path": ws, "scopes": c.Scopes, "files": c.Files,
+				"keys": c.Keys, "errors": c.Errors, "reason": c.Reason,
+			}
+			if c.By != "" {
+				payload["by"] = c.By
+			}
+			m.s.events.Ephemeral(ctx, sess.ID, event.SettingsChanged, payload)
+		}
+	}
+}
+
+func (s *Services) settingsMod() *settingsModule {
+	m, _ := s.Module(SettingsModuleName).(*settingsModule)
+	return m
+}
+
+// ErrSettingsUnavailable is returned when the daemon runs without the
+// settings module.
+var ErrSettingsUnavailable = errors.New("application: settings are not enabled in this daemon")
+
+// Settings returns the merged settings of a workspace path ("" = the
+// user and managed scopes only).
+func (s *Services) Settings(ctx context.Context, workspace string) (*settings.Snapshot, error) {
+	m := s.settingsMod()
+	if m == nil {
+		return nil, ErrSettingsUnavailable
+	}
+	if workspace != "" {
+		if !filepath.IsAbs(workspace) {
+			return nil, fmt.Errorf("%w: workspace_path must be absolute", ErrInvalidConfig)
+		}
+		workspace = filepath.Clean(workspace)
+	}
+	return m.snapshot(ctx, workspace), nil
+}
+
+// SettingsForSession returns the merged settings of a session's
+// workspace.
+func (s *Services) SettingsForSession(ctx context.Context, sessionID string) (*settings.Snapshot, error) {
+	sess, err := s.SessionGet(ctx, sessionID)
+	if err != nil {
+		return nil, err
+	}
+	return s.Settings(ctx, sess.WorkspacePath)
+}
+
+// SettingsUpdateRequest is one settings.update call. The caller is
+// authorised by the route (approver on SessionID).
+type SettingsUpdateRequest struct {
+	SessionID string
+	Scope     string
+	Key       string
+	Op        string
+	Value     json.RawMessage
+	By        string
+}
+
+// SettingsUpdate writes one key of a scope file through a session of the
+// workspace and returns the result with the new merged settings.
+//
+// Refusals: the managed scope is read-only (denied); the project and
+// local scopes of an untrusted workspace (untrusted_workspace: the files
+// would not load); permissions.defaultMode = bypassPermissions without
+// the right to select that mode (denied). Unknown keys and invalid
+// values are ErrInvalidConfig; a file with syntax errors is ErrConflict.
+func (s *Services) SettingsUpdate(ctx context.Context, req SettingsUpdateRequest) (*settings.UpdateResult, *settings.Snapshot, error) {
+	m := s.settingsMod()
+	if m == nil {
+		return nil, nil, ErrSettingsUnavailable
+	}
+	sess, err := s.SessionGet(ctx, req.SessionID)
+	if err != nil {
+		return nil, nil, err
+	}
+	scope, err := settings.ParseScope(req.Scope)
+	if err != nil {
+		return nil, nil, fmt.Errorf("%w: %v", ErrInvalidConfig, err)
+	}
+	if scope == settings.ScopeManaged {
+		return nil, nil, NewCodedError(codeDenied, "denied", "the managed settings are read-only: they are set by the machine's administrator in "+m.store.Paths().Managed)
+	}
+	ws := sess.WorkspacePath
+	if (scope == settings.ScopeProject || scope == settings.ScopeLocal) && !m.trusted(ctx, ws) {
+		return nil, nil, NewCodedError(codeUntrustedWorkspace, "untrusted_workspace", map[string]any{"path": ws})
+	}
+	op := settings.Op(req.Op)
+	key, _, err := settings.SplitKey(req.Key)
+	if err != nil {
+		return nil, nil, fmt.Errorf("%w: %v", ErrInvalidConfig, err)
+	}
+	if key.Name == settings.KeyDefaultMode && op == settings.OpSet {
+		var mode string
+		if json.Unmarshal(req.Value, &mode) == nil && mode == string(permissions.ModeBypass) {
+			caller, _ := CallerFrom(ctx)
+			if !s.BypassAllowed(caller.Role) {
+				return nil, nil, NewCodedError(codeDenied, "denied",
+					"making bypassPermissions the default mode requires an admin attachment or the permissions.allow_bypass configuration")
+			}
+		}
+	}
+	res, err := m.store.Update(ws, scope, req.Key, op, req.Value)
+	if err != nil {
+		switch {
+		case errors.Is(err, settings.ErrReadOnly):
+			return nil, nil, NewCodedError(codeDenied, "denied", err.Error())
+		case errors.Is(err, settings.ErrUnknownKey), errors.Is(err, settings.ErrInvalid), errors.Is(err, settings.ErrNoScope):
+			return nil, nil, fmt.Errorf("%w: %v", ErrInvalidConfig, err)
+		case errors.Is(err, settings.ErrBrokenFile):
+			return nil, nil, fmt.Errorf("%w: %v", ErrConflict, err)
+		}
+		return nil, nil, err
+	}
+	if res.Changed {
+		target := ws
+		if scope == settings.ScopeUser {
+			target = ""
+		}
+		m.publish(ctx, target, settingsChange{
+			Scopes: []string{string(scope)}, Files: []string{res.Path}, Keys: []string{key.Name},
+			Errors: countErrors(res.File), Reason: "update", By: req.By,
+		})
+		s.log.Info("settings: updated", "scope", scope, "file", res.Path, "key", req.Key, "op", req.Op, "by", req.By, "session", sess.ID)
+	}
+	return res, m.snapshot(ctx, ws), nil
+}
+
+func countErrors(f *settings.File) int {
+	n := 0
+	if f == nil {
+		return 0
+	}
+	for _, d := range f.Diagnostics {
+		if d.Severity == settings.SeverityError {
+			n++
+		}
+	}
+	return n
+}
+
+// settingsDefault returns the settings-file default of a session config
+// key ("" when no scope sets it): model and output_style.
+func (s *Services) settingsDefault(sess *session.Session, key string) string {
+	m := s.settingsMod()
+	if m == nil || sess == nil {
+		return ""
+	}
+	var name string
+	switch key {
+	case ConfigModel:
+		name = settings.KeyModel
+	case ConfigOutputStyle:
+		name = settings.KeyOutputStyle
+	default:
+		return ""
+	}
+	v, _ := m.snapshot(context.Background(), sess.WorkspacePath).String(name)
+	return v
+}
+
+// settingsEnv returns the env settings of a session's workspace as
+// NAME=value entries, sorted.
+func (s *Services) settingsEnv(sess *session.Session) []string {
+	m := s.settingsMod()
+	if m == nil || sess == nil {
+		return nil
+	}
+	env := m.snapshot(context.Background(), sess.WorkspacePath).Map(settings.KeyEnv)
+	out := make([]string, 0, len(env))
+	for k, v := range env {
+		out = append(out, k+"="+v)
+	}
+	sort.Strings(out)
+	return out
+}
+
+// settingsDirs returns permissions.additionalDirectories of a session's
+// workspace as absolute paths ("~/" is the home directory, a relative
+// path is relative to the workspace root).
+func (s *Services) settingsDirs(sess *session.Session) []string {
+	m := s.settingsMod()
+	if m == nil || sess == nil {
+		return nil
+	}
+	var out []string
+	for _, d := range m.snapshot(context.Background(), sess.WorkspacePath).Strings(settings.KeyAdditionalDir) {
+		switch {
+		case d == "~" || strings.HasPrefix(d, "~/"):
+			if m.home == "" {
+				continue
+			}
+			d = filepath.Join(m.home, strings.TrimPrefix(d, "~"))
+		case !filepath.IsAbs(d):
+			d = filepath.Join(sess.WorkspacePath, d)
+		}
+		out = append(out, filepath.Clean(d))
+	}
+	return out
+}
