@@ -37,6 +37,8 @@ type modelList struct {
 		Provider string `json:"provider"`
 		Model    string `json:"model"`
 		Effort   string `json:"effort"`
+		// EffortApplies is false for a model that takes no effort.
+		EffortApplies bool `json:"effort_applies"`
 	} `json:"session"`
 }
 
@@ -148,6 +150,15 @@ func (m *Model) loadModels(then func(m *Model, l modelList) tea.Cmd) tea.Cmd {
 			p, mod = l.Session.Provider, l.Session.Model
 		}
 		state.SetModelCatalog(m.s, l.Models, p, mod)
+		if l.Session != nil {
+			// The effective effort the daemon resolved (CFG-10), for the
+			// welcome header's "<model> with <level> effort" (LAUNCH-17).
+			eff := ""
+			if l.Session.EffortApplies {
+				eff = l.Session.Effort
+			}
+			m.s.SetExt(state.ExtSessionEffort, eff)
+		}
 		if then != nil {
 			return then(m, l)
 		}

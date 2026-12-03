@@ -107,6 +107,8 @@ const (
 	KeyEnabledMCP    = "enabledMcpjsonServers"
 	KeyDisabledMCP   = "disabledMcpjsonServers"
 	KeyEffort        = "effortLevel"
+	KeyMaxEffort     = "maxEffortLevel"
+	KeyModelSettings = "modelSettings"
 	KeyDefaultProf   = "defaultProfile"
 )
 
@@ -181,6 +183,10 @@ var keys = []*Key{
 		Description: "Model of sessions that have none set."},
 	{Name: KeyEffort, Type: TypeEnum, Enum: []string{"low", "medium", "high", "xhigh", "max"}, Status: StatusApplied,
 		Description: "Reasoning effort of sessions that have none set."},
+	{Name: KeyMaxEffort, Type: TypeEnum, Enum: EffortOrder, Status: StatusApplied,
+		Description: "Maximum effort level: a higher level (a session pick, --effort, SXH_EFFORT_LEVEL, a saved default) is clamped to it. Across scopes the lowest value wins."},
+	{Name: KeyModelSettings, Type: TypeObject, Status: StatusApplied, check: checkModelSettings,
+		Description: "Per-model settings keyed by model name: {\"<model>\": {\"effortLevel\": …, \"maxEffortLevel\": …}}. Within one file a model's maxEffortLevel replaces the top-level one (\"max\" exempts the model)."},
 	{Name: KeyDefaultProf, Type: TypeString, Status: StatusApplied,
 		check: func(v any) error {
 			if !ValidProfileName(v.(string)) {
@@ -254,6 +260,63 @@ func KeyNames() []string {
 	}
 	sort.Strings(out)
 	return out
+}
+
+// EffortOrder lists the effort levels from lowest to highest (the cap
+// compares positions in it).
+var EffortOrder = []string{"low", "medium", "high", "xhigh", "max"}
+
+// EffortRank is a level's position in EffortOrder (-1 = unknown).
+func EffortRank(level string) int {
+	for i, l := range EffortOrder {
+		if l == level {
+			return i
+		}
+	}
+	return -1
+}
+
+// ModelSetting is one entry of modelSettings.
+type ModelSetting struct {
+	EffortLevel    string `json:"effortLevel,omitempty"`
+	MaxEffortLevel string `json:"maxEffortLevel,omitempty"`
+}
+
+// ParseModelSettings decodes a modelSettings value (nil on error).
+func ParseModelSettings(v any) map[string]ModelSetting {
+	raw, ok := v.(json.RawMessage)
+	if !ok {
+		return nil
+	}
+	var m map[string]ModelSetting
+	if json.Unmarshal(raw, &m) != nil {
+		return nil
+	}
+	return m
+}
+
+func checkModelSettings(v any) error {
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(v.(json.RawMessage), &m); err != nil {
+		return fmt.Errorf("must be an object keyed by model name")
+	}
+	for model, raw := range m {
+		if strings.TrimSpace(model) == "" {
+			return fmt.Errorf("a model name is empty")
+		}
+		var ms ModelSetting
+		dec := json.NewDecoder(bytes.NewReader(raw))
+		dec.DisallowUnknownFields()
+		if err := dec.Decode(&ms); err != nil {
+			return fmt.Errorf("%s: %s", model, strings.TrimPrefix(err.Error(), "json: "))
+		}
+		for _, lv := range []struct{ name, v string }{{"effortLevel", ms.EffortLevel}, {"maxEffortLevel", ms.MaxEffortLevel}} {
+			if lv.v != "" && EffortRank(lv.v) < 0 {
+				return fmt.Errorf("%s.%s must be one of: %s", model, lv.name, strings.Join(EffortOrder, ", "))
+			}
+		}
+	}
+	return nil
 }
 
 func checkStatusLine(v any) error {

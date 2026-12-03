@@ -10,6 +10,7 @@ import (
 	"github.com/sxh-io/sxh/internal/application"
 	"github.com/sxh-io/sxh/internal/config"
 	"github.com/sxh-io/sxh/internal/domain/event"
+	"github.com/sxh-io/sxh/internal/domain/session"
 	"github.com/sxh-io/sxh/internal/protocol/dto"
 	"github.com/sxh-io/sxh/internal/providers"
 	"github.com/sxh-io/sxh/internal/runtime/agent"
@@ -152,8 +153,10 @@ func (m *Module) validateProvider(ctx context.Context, c application.ConfigCheck
 
 // ---- effective selection ----
 
-// SessionModel resolves a session's effective provider, model and effort.
-func (m *Module) SessionModel(ctx context.Context, cfg map[string]string) dto.SessionModel {
+// SessionModel resolves a session's effective provider, model and effort
+// (the effort with its source and cap, CFG-10).
+func (m *Module) SessionModel(ctx context.Context, sess *session.Session) dto.SessionModel {
+	cfg := sess.Config
 	prov := m.defaultProvider(cfg[application.ConfigProvider])
 	raw := cfg[application.ConfigModel]
 	rctx, cancel := context.WithTimeout(ctx, resolveTimeout)
@@ -163,6 +166,10 @@ func (m *Module) SessionModel(ctx context.Context, cfg map[string]string) dto.Se
 		Provider: prov, Model: info.ID, Effort: cfg[application.ConfigEffort],
 		EffortApplies: info.SupportsEffort, ContextWindow: info.ContextWindow,
 		MaxOutput: info.MaxOutput, Priced: info.Priced(),
+	}
+	if sess != nil {
+		ec := m.app.ResolveEffort(sess, "", raw, info.ID)
+		out.Effort, out.EffortSource, out.EffortCap, out.EffortCapped = ec.Level, ec.Source, ec.Cap, ec.Capped
 	}
 	if raw != "" && raw != info.ID {
 		out.Configured = raw
@@ -227,12 +234,18 @@ func (m *Module) turnEffort(ctx context.Context, st *turnState, turnID string) s
 func (m *Module) beforeModelCall(ctx context.Context, cs *agent.CallState) error {
 	st := m.turn(cs.TurnID)
 	want := cs.Request.Effort
-	if e := m.turnEffort(ctx, st, cs.TurnID); e != "" {
-		want = e
+	turnEffort := m.turnEffort(ctx, st, cs.TurnID)
+	if turnEffort != "" {
+		want = turnEffort
 	}
 	rctx, cancel := context.WithTimeout(ctx, resolveTimeout)
 	info, _, _ := m.catalog.Resolve(rctx, cs.ProviderName, cs.Request.Model)
 	cancel()
+	// CFG-10: the precedence chain and the cap, with the canonical id for
+	// modelSettings (the request carries the configured name).
+	if sess, err := m.app.SessionGet(ctx, cs.SessionID); err == nil {
+		want = m.app.ResolveEffort(sess, turnEffort, cs.Request.Model, info.ID).Level
+	}
 	m.apply(cs, cs.ProviderName, info, want)
 
 	fbProv, fbInfo, ok := m.catalog.Fallback(ctx, cs.ProviderName)

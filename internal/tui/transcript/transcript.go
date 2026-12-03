@@ -41,7 +41,10 @@ import (
 // that start with a space keep their indentation (examples).
 type Header struct {
 	Version, DaemonVersion, Model, Provider, Cwd string
-	Notice                                       string
+	// Effort is the session's effective effort, shown as "<model> with
+	// <effort> effort" (LAUNCH-17; "" = none shown).
+	Effort string
+	Notice string
 }
 
 // IsZero reports a header with no values.

@@ -1,7 +1,6 @@
 package application
 
 import (
-	"cmp"
 	"context"
 	"fmt"
 	"os"
@@ -296,7 +295,7 @@ func (s *Services) effortEnv(ctx context.Context, sessionID string) []string {
 	if err != nil {
 		return nil
 	}
-	if e := cmp.Or(sess.Config[ConfigEffort], s.settingsDefault(sess, ConfigEffort)); e != "" {
+	if e := s.ResolveEffort(sess, "", sess.Config[ConfigModel]).Level; e != "" {
 		return []string{EnvEffort + "=" + e}
 	}
 	return nil

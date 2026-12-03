@@ -21,6 +21,9 @@ const (
 	ExtModelCatalog  = "tui4.model_catalog"
 	ExtUsageTotals   = "usage_totals"
 	ExtSessionModel  = "tui4.session_model"
+	// ExtSessionEffort is the effective effort model.list reported for
+	// the session ("" = the model's default or no effort).
+	ExtSessionEffort = "tui4.session_effort"
 )
 
 // ModelInfo is one model.list entry (the fields the TUI uses).

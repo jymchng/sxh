@@ -70,6 +70,9 @@ type SessionModel struct {
 	Model         string `json:"model"`
 	Configured    string `json:"configured,omitempty"`
 	Effort        string `json:"effort,omitempty"`
+	EffortSource  string `json:"effort_source,omitempty"`
+	EffortCap     string `json:"effort_cap,omitempty"`
+	EffortCapped  bool   `json:"effort_capped,omitempty"`
 	EffortApplies bool   `json:"effort_applies"`
 	ContextWindow int    `json:"context_window,omitempty"`
 	MaxOutput     int    `json:"max_output,omitempty"`

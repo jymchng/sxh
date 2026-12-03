@@ -86,9 +86,33 @@ free. Line counts exist only for edits whose delta is derivable.
 - `session` is present when `session_id` was given (not found:
   -32001). It is what the session's next model call uses: `model` is
   the canonical id (aliases resolved; `configured` is the raw setting
-  when it was an alias), `effort` the configured session effort, and
-  `effort_applies: false` means the model takes no effort (it is then
-  not sent). It does not include a pending per-turn override.
+  when it was an alias), `effort` the effective effort (CFG-10, below)
+  with `effort_source` (`env`, `session`, `model_settings`,
+  `settings` or `default`), `effort_cap` the applicable
+  `maxEffortLevel` and `effort_capped: true` when the level was
+  lowered to it; `effort_applies: false` means the model takes no
+  effort (it is then not sent). It does not include a pending per-turn
+  override.
+
+### Effort precedence and caps (CFG-10)
+
+The daemon resolves the effort of every model call, highest first:
+
+1. a per-turn override (`turn.submit {effort}`, the `ultrathink` keyword);
+2. `SXH_EFFORT_LEVEL` in the daemon's environment (Claude Code:
+   `CLAUDE_CODE_EFFORT_LEVEL`);
+3. the session pick (`session.configure {effort}`: `/effort`, `--effort`);
+4. the saved per-model default `modelSettings.<model>.effortLevel`
+   (the model's configured name or canonical id; highest scope first);
+5. the saved global default `effortLevel`;
+6. the model's default (nothing sent).
+
+The cap clamps every level above it: `maxEffortLevel`, or within one
+settings file `modelSettings.<model>.maxEffortLevel` in its place
+(`max` exempts the model in that file); across files the lowest cap
+wins. A managed file is the organization cap. The model's own default
+level is not known to the daemon, so a cap does not change a call that
+sends no effort.
 
 ### `session.configure` keys
 

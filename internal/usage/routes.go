@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/sxh-io/sxh/internal/domain/attachment"
+	"github.com/sxh-io/sxh/internal/domain/session"
 	"github.com/sxh-io/sxh/internal/protocol/dto"
 	"github.com/sxh-io/sxh/internal/protocol/jsonrpc"
 	"github.com/sxh-io/sxh/internal/protocol/methods"
@@ -119,13 +120,13 @@ func routes(s *server.Server) []server.RouteSpec {
 // ModelList builds the model.list result. With sessionID the session's
 // effective selection is included (the session must exist).
 func (m *Module) ModelList(ctx context.Context, sessionID string) (*dto.ModelListResult, error) {
-	var sessCfg map[string]string
+	var sess *session.Session
 	if sessionID != "" {
-		sess, err := m.app.SessionGet(ctx, sessionID)
+		s, err := m.app.SessionGet(ctx, sessionID)
 		if err != nil {
 			return nil, err
 		}
-		sessCfg = sess.Config
+		sess = s
 	}
 	ctx, cancel := context.WithTimeout(ctx, listTimeout)
 	defer cancel()
@@ -150,8 +151,8 @@ func (m *Module) ModelList(ctx context.Context, sessionID string) (*dto.ModelLis
 			out.Models = append(out.Models, modelDTO(mi, mi.ID == spec.DefaultModel || hasAlias(mi, spec.DefaultModel), levels))
 		}
 	}
-	if sessCfg != nil {
-		sm := m.SessionModel(ctx, sessCfg)
+	if sess != nil {
+		sm := m.SessionModel(ctx, sess)
 		out.Session = &sm
 	}
 	return out, nil

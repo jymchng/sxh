@@ -76,8 +76,15 @@ type SessionModel struct {
 	// Configured is the session's raw model setting when it differs
 	// from Model (an alias), else empty.
 	Configured string `json:"configured,omitempty"`
-	// Effort is the configured effort ("" = provider default).
-	Effort string `json:"effort,omitempty"`
+	// Effort is the effective effort ("" = the model's default): the
+	// session pick, SXH_EFFORT_LEVEL or a saved default, clamped to the
+	// cap (CFG-10). EffortSource says where it comes from: env, session,
+	// model_settings, settings or default; EffortCap is the applicable
+	// maxEffortLevel and EffortCapped reports a clamped level.
+	Effort       string `json:"effort,omitempty"`
+	EffortSource string `json:"effort_source,omitempty"`
+	EffortCap    string `json:"effort_cap,omitempty"`
+	EffortCapped bool   `json:"effort_capped,omitempty"`
 	// EffortApplies is false when the model takes no effort setting
 	// (the configured effort is then not sent).
 	EffortApplies bool `json:"effort_applies"`

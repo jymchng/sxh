@@ -75,6 +75,8 @@ Keys the daemon applies:
 | `env` | object of strings | per variable | Variables added to the environment of commands the shell tool runs. Applies from the next turn. |
 | `model` | string | highest scope | Model of sessions that have none set. Applies from the next model call. |
 | `effortLevel` | `low`, `medium`, `high`, `xhigh`, `max` | highest scope | Reasoning effort of sessions that have none set. Applies from the next model call. |
+| `maxEffortLevel` | `low`, `medium`, `high`, `xhigh`, `max` | lowest across scopes | Effort cap: a higher level from any source (session pick, `--effort`, `SXH_EFFORT_LEVEL`, a saved default) is clamped to it ([models.md](protocol/models.md#effort-precedence-and-caps-cfg-10)). |
+| `modelSettings` | object: model → `{effortLevel?, maxEffortLevel?}` | per model, highest scope (cap: lowest) | Per-model saved effort, above `effortLevel`; a model's `maxEffortLevel` replaces the top-level cap within its file (`max` exempts the model). |
 | `outputStyle` | string | highest scope | Output style of sessions that have none set. |
 | `defaultProfile` | profile name | highest scope | Profile of new sessions whose client names none. Honoured in the user and managed scopes only. |
 | `hooks` | object: event → list of `{matcher?, command, timeout?}` | all scopes run | Hook commands ([extensions.md](extensions.md)). |

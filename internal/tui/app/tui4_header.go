@@ -38,7 +38,10 @@ func (m *Model) syncHeader() {
 		if ws := m.s.Info().WorkspacePath; ws != "" {
 			m.o.Header.Cwd = term.HomeRel(ws, m.o.Term.Home)
 		}
-		m.o.Header.Model, m.o.Header.Provider = "", ""
+		m.o.Header.Model, m.o.Header.Provider, m.o.Header.Effort = "", "", ""
+	}
+	if e, ok := m.s.Ext(state.ExtSessionEffort).(string); ok {
+		m.o.Header.Effort = e
 	}
 	if p, model := state.EffectiveModel(m.s); model != "" {
 		m.o.Header.Model, m.o.Header.Provider = model, p
