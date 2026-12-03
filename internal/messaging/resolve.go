@@ -36,6 +36,9 @@ const (
 	ReasonQueueFull       = "queue_full"
 	ReasonLoopGuard       = "loop_guard"
 	ReasonOutOfScope      = "out_of_scope"
+	// ReasonResultPending: the parent messaged a finished background
+	// child whose completion notification it has not read yet.
+	ReasonResultPending = "result_pending"
 )
 
 // Refusal is a message that was not accepted. Nothing was stored.

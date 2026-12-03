@@ -109,7 +109,11 @@ schedule_id}`; an agent wake-up's input is prefixed
 creates a one-shot schedule (`created_by: "agent"`) for the calling
 session: after the delay `prompt` comes back to the agent as a turn.
 This is the self-paced loop: the agent decides when it runs next. The
-result names the schedule id and the due time.
+result names the schedule id and the due time. While the calling session
+has running **background subagents** the call is refused (`IsError`,
+`data.reason: "background_agents_running"`, `data.running: N`): each
+child's completion notification starts the next turn by itself, so a
+wake-up to check on them only adds turns.
 
 ## Goals
 

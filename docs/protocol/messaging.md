@@ -150,6 +150,7 @@ it is a conflict error with `data.reason`.
 | `target_archived` | the recipient is archived |
 | `target_not_accepting` | the recipient is paused, completed or failed |
 | `target_stopped` | (senders that are sessions) the recipient is a subagent whose last run a human stopped (`agent.cancel` / `turn.cancel`) and `wake` was not passed; cleared when a new run starts |
+| `result_pending` | (`send_message` tool) the sender is the parent of a finished **background** subagent whose completion notification it has not read yet: the notification is still a queued turn of the parent, or the calling turn started before the run finished. A status ping would resume the child and notify again (duplicate notice, extra parent turn); the text tells the model to end its turn and read the notification. A send from the notification turn of that child, or later, resumes the child as usual |
 | `queue_full` | the recipient already has `agents.message_queue_cap` undelivered messages |
 | `loop_guard` | (tool sends) the send would be hop number `agents.message_hop_limit + 1` of a chain of agent messages without client input |
 

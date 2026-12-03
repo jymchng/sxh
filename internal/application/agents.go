@@ -628,11 +628,34 @@ func (m *AgentsModule) runTask(ctx context.Context, req builtin.TaskRequest) (to
 	}
 	if req.Background {
 		data["status"] = agents.StatusRunning
+		// Claude Code's async-launch wording: the parent must not poll.
 		return tools.Result{Output: fmt.Sprintf("Started subagent %q (session %s) in the background. "+
-			"You will be notified with its result when it finishes; do not poll it or wait for it. "+
-			"Send it more instructions with send_message (to: %q).", req.Description, child.ID, child.ID), Data: data}, nil
+			"You will be notified automatically when it completes; the notification starts your next turn. "+
+			"You know nothing about its results until that notification arrives: do not report, assume, or predict them. "+
+			"Do not poll it: no send_message or schedule_wakeup to check on it. Continue other work or end your turn. "+
+			"Send it more instructions with send_message (to: %q) only if the task changes.", req.Description, child.ID, child.ID), Data: data}, nil
 	}
 	return m.waitForeground(ctx, child.ID, tr.ID, data)
+}
+
+// runningBackgroundAgents counts the running background subagents that
+// sessionID started (schedule_wakeup refuses while any runs).
+func (s *Services) runningBackgroundAgents(ctx context.Context, sessionID string) int {
+	m := s.Agents()
+	if m == nil {
+		return 0
+	}
+	runs, err := m.runs.RunsByParentTx(ctx, s.db.SQL(), sessionID)
+	if err != nil {
+		return 0
+	}
+	n := 0
+	for _, r := range runs {
+		if r.Background && r.Status == sqlite.RunRunning {
+			n++
+		}
+	}
+	return n
 }
 
 // runningInTree counts the running runs of a session tree.
