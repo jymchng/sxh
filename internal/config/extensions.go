@@ -26,6 +26,8 @@ type Extensions struct {
 var HookEvents = []string{
 	"PreToolUse", "PostToolUse", "UserPromptSubmit", "Stop",
 	"SessionStart", "Notification", "PreCompact",
+	"SessionEnd", "SubagentStart", "SubagentStop", "PostCompact",
+	"InstructionsLoaded", "ConfigChange", "PermissionRequest",
 }
 
 // Hooks configures user-scope hooks: shell commands the daemon runs at
@@ -39,6 +41,14 @@ type Hooks struct {
 	SessionStart     HookList `json:"SessionStart,omitempty"`
 	Notification     HookList `json:"Notification,omitempty"`
 	PreCompact       HookList `json:"PreCompact,omitempty"`
+
+	SessionEnd         HookList `json:"SessionEnd,omitempty"`
+	SubagentStart      HookList `json:"SubagentStart,omitempty"`
+	SubagentStop       HookList `json:"SubagentStop,omitempty"`
+	PostCompact        HookList `json:"PostCompact,omitempty"`
+	InstructionsLoaded HookList `json:"InstructionsLoaded,omitempty"`
+	ConfigChange       HookList `json:"ConfigChange,omitempty"`
+	PermissionRequest  HookList `json:"PermissionRequest,omitempty"`
 }
 
 // ByEvent returns the configured hooks keyed by event name (events
@@ -57,6 +67,13 @@ func (h Hooks) ByEvent() map[string][]HookSpec {
 	add("SessionStart", h.SessionStart)
 	add("Notification", h.Notification)
 	add("PreCompact", h.PreCompact)
+	add("SessionEnd", h.SessionEnd)
+	add("SubagentStart", h.SubagentStart)
+	add("SubagentStop", h.SubagentStop)
+	add("PostCompact", h.PostCompact)
+	add("InstructionsLoaded", h.InstructionsLoaded)
+	add("ConfigChange", h.ConfigChange)
+	add("PermissionRequest", h.PermissionRequest)
 	return out
 }
 
@@ -72,6 +89,9 @@ type HookSpec struct {
 	// Timeout bounds the command (default 60s). JSON: a number of
 	// seconds or a duration string ("5s").
 	Timeout Duration `json:"timeout,omitempty"`
+	// StatusMessage replaces the default activity-line text shown while
+	// the hook runs ("running <Event> hooks").
+	StatusMessage string `json:"statusMessage,omitempty"`
 }
 
 // MaxHookTimeout bounds a hook's timeout.
@@ -84,6 +104,7 @@ func (h *HookSpec) UnmarshalJSON(b []byte) error {
 		Command string          `json:"command"`
 		Timeout json.RawMessage `json:"timeout"`
 		Type    string          `json:"type"`
+		Status  string          `json:"statusMessage"`
 	}
 	if err := strictUnmarshal(b, &raw); err != nil {
 		return err
@@ -95,7 +116,7 @@ func (h *HookSpec) UnmarshalJSON(b []byte) error {
 	if err != nil {
 		return err
 	}
-	*h = HookSpec{Matcher: raw.Matcher, Command: raw.Command, Timeout: d}
+	*h = HookSpec{Matcher: raw.Matcher, Command: raw.Command, Timeout: d, StatusMessage: raw.Status}
 	return nil
 }
 
@@ -181,6 +202,9 @@ func ValidateHooks(byEvent map[string][]HookSpec) error {
 			if strings.TrimSpace(h.Command) == "" {
 				return fmt.Errorf("%s[%d]: command is required", ev, i)
 			}
+			if len(h.StatusMessage) > 200 {
+				return fmt.Errorf("%s[%d]: statusMessage is longer than 200 bytes", ev, i)
+			}
 			if h.Timeout < 0 || h.Timeout.D() > MaxHookTimeout {
 				return fmt.Errorf("%s[%d]: timeout must be between 0 and %s", ev, i, MaxHookTimeout)
 			}
@@ -204,7 +228,8 @@ type MCP struct {
 // MCPServer is one server: a stdio process (command) or a streamable
 // HTTP endpoint (url). Exactly one of Command and URL is set.
 type MCPServer struct {
-	// Type is optional: "stdio" or "http" ("streamable-http" is accepted).
+	// Type is optional: "stdio", "http" ("streamable-http" is
+	// accepted) or "sse" (the legacy HTTP+SSE transport).
 	Type    string            `json:"type,omitempty"`
 	Command string            `json:"command,omitempty"`
 	Args    []string          `json:"args,omitempty"`
@@ -214,10 +239,28 @@ type MCPServer struct {
 	URL      string            `json:"url,omitempty"`
 	Headers  map[string]string `json:"headers,omitempty"`
 	Disabled bool              `json:"disabled,omitempty"`
+	// OAuth configures sign-in to a remote server (optional: servers
+	// that support dynamic client registration need nothing).
+	OAuth *MCPOAuth `json:"oauth,omitempty"`
 }
 
-// IsHTTP reports whether the server uses the streamable HTTP transport.
+// MCPOAuth is a remote server's OAuth client settings (Claude Code's
+// "oauth" key).
+type MCPOAuth struct {
+	// ClientID is a pre-registered client (skips dynamic registration).
+	ClientID string `json:"clientId,omitempty"`
+	// CallbackPort fixes the loopback redirect port the client was
+	// registered with (0: any free port).
+	CallbackPort int `json:"callbackPort,omitempty"`
+	// Scope overrides the scopes requested.
+	Scope string `json:"scope,omitempty"`
+}
+
+// IsHTTP reports whether the server is remote (streamable HTTP or SSE).
 func (s MCPServer) IsHTTP() bool { return s.URL != "" }
+
+// IsSSE reports whether the server uses the legacy HTTP+SSE transport.
+func (s MCPServer) IsSSE() bool { return s.URL != "" && s.Type == "sse" }
 
 var mcpNameRE = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$`)
 
@@ -244,12 +287,10 @@ func ValidateMCPServer(name string, s MCPServer) error {
 		if s.Command == "" {
 			return fmt.Errorf("server %q has type stdio but no command", name)
 		}
-	case "http", "streamable-http", "streamable_http":
+	case "http", "streamable-http", "streamable_http", "sse":
 		if s.URL == "" {
-			return fmt.Errorf("server %q has type http but no url", name)
+			return fmt.Errorf("server %q has type %s but no url", name, s.Type)
 		}
-	case "sse":
-		return fmt.Errorf("server %q: the legacy SSE transport is not supported; use streamable HTTP", name)
 	default:
 		return fmt.Errorf("server %q has unknown type %q", name, s.Type)
 	}
@@ -257,6 +298,14 @@ func ValidateMCPServer(name string, s MCPServer) error {
 		u, err := url.Parse(s.URL)
 		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
 			return fmt.Errorf("server %q has an invalid url (http or https required)", name)
+		}
+	}
+	if s.OAuth != nil {
+		if s.URL == "" {
+			return fmt.Errorf("server %q: oauth applies to remote (http, sse) servers only", name)
+		}
+		if s.OAuth.CallbackPort < 0 || s.OAuth.CallbackPort > 65535 {
+			return fmt.Errorf("server %q: oauth.callbackPort must be a port number", name)
 		}
 	}
 	return nil

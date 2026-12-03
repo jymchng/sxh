@@ -340,6 +340,7 @@ func (m *settingsModule) publish(ctx context.Context, workspace string, c settin
 				payload["by"] = c.By
 			}
 			m.s.events.Ephemeral(ctx, sess.ID, event.SettingsChanged, payload)
+			m.s.notifyConfigChange(ConfigChange{SessionID: sess.ID, Workspace: ws, Scopes: c.Scopes, Files: c.Files, Reason: c.Reason})
 		}
 	}
 }

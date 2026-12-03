@@ -109,6 +109,8 @@ func sourceTitle(source string) string {
 		return "User styles"
 	case "project":
 		return "Project styles"
+	case "plugin":
+		return "Plugin styles"
 	case "":
 		return "Other styles"
 	}

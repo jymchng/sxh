@@ -563,20 +563,35 @@ clients stop showing finished tasks.
 
 ## Output styles
 
-An output style is a named system-prompt section that changes how the
-assistant communicates. Built-ins: `default` (adds nothing), `explanatory`,
-`learning`. Custom styles are markdown files with a frontmatter (`name`,
-`description`) and the prompt as body, in
+An output style is a named system-prompt section (`# Output Style: <name>`)
+that changes how the assistant communicates. Built-ins, as in Claude Code:
+`default` (adds nothing), `Proactive`, `Concise`, `Explanatory`,
+`Learning`. Custom styles are markdown files with a frontmatter (`name`,
+`description`, `keep-coding-instructions`) and the prompt as body, in
 `<workspace root>/.sxh/output-styles/*.md` (source `project`) and
 `$XDG_CONFIG_HOME/sxh/output-styles/*.md` (source `user`). Without a `name`
 the file name is the name. Names compare case-insensitively with spaces as
 dashes. A project style wins over a user style, and both over a built-in of
 the same name; `default` cannot be replaced. A prompt is limited to 32 KiB.
 
+The output-style files of an **enabled plugin** (its `output-styles/`
+directory or the manifest's `outputStyles` paths) are styles named
+`<plugin>:<name>` with source `plugin`. They are namespaced, so they never
+shadow another style, and they disappear when the plugin is disabled or
+its content changes.
+
+`keep-coding-instructions` (`true`/`false`, default `false` for custom and
+plugin styles; every built-in keeps them) decides the opening line of the
+system prompt while the style is active. With `true` the prompt keeps
+`You are sxh, an autonomous coding agent.`; with `false` that line becomes
+`You are sxh, an interactive agent that helps users according to your
+"Output Style", which describes how you should respond to user queries.`
+Any other value makes the file a reported problem.
+
 The style of a session is the session configuration key `output_style`:
 
 ```json
-{"method": "session.configure", "params": {"session_id": "ses_…", "output_style": "explanatory"}}
+{"method": "session.configure", "params": {"session_id": "ses_…", "output_style": "Explanatory"}}
 ```
 
 An unknown name is rejected with `-32602`. An empty value or `default`
@@ -592,11 +607,15 @@ Role: observer. Params: `{session_id}`.
 ```json
 {
   "styles": [
-    {"name": "default", "description": "…", "source": "builtin"},
-    {"name": "explanatory", "description": "…", "source": "builtin"},
-    {"name": "learning", "description": "…", "source": "builtin"},
-    {"name": "Terse", "description": "Short answers", "source": "user",
-     "path": "/home/u/.config/sxh/output-styles/terse.md"}
+    {"name": "default", "description": "…", "source": "builtin", "keep_coding_instructions": true},
+    {"name": "Proactive", "description": "…", "source": "builtin", "keep_coding_instructions": true},
+    {"name": "Concise", "description": "…", "source": "builtin", "keep_coding_instructions": true},
+    {"name": "Explanatory", "description": "…", "source": "builtin", "keep_coding_instructions": true},
+    {"name": "Learning", "description": "…", "source": "builtin", "keep_coding_instructions": true},
+    {"name": "Terse", "description": "Short answers", "source": "user", "keep_coding_instructions": false,
+     "path": "/home/u/.config/sxh/output-styles/terse.md"},
+    {"name": "poet:Haiku", "description": "…", "source": "plugin", "plugin": "poet",
+     "keep_coding_instructions": false, "path": "/home/u/.config/sxh/plugins/poet/output-styles/haiku.md"}
   ],
   "current": "default",
   "problems": [{"path": "/home/u/project/.sxh/output-styles/bad.md", "message": "…"}]

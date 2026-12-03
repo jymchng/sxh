@@ -6,6 +6,8 @@ import (
 	"strings"
 
 	"github.com/sxh-io/sxh/internal/application"
+	"github.com/sxh-io/sxh/internal/domain/event"
+	"github.com/sxh-io/sxh/internal/domain/session"
 	"github.com/sxh-io/sxh/internal/events"
 	"github.com/sxh-io/sxh/internal/extensions"
 	"github.com/sxh-io/sxh/internal/hooks"
@@ -19,10 +21,22 @@ const (
 	// matcher, command, scope, source, exit_code, blocked, timed_out,
 	// duration_ms, message?, turn_id?, tool?, call_id?}.
 	EventHookExecuted = "hook.executed"
+	// EventHookProgress (ephemeral) follows the hooks of one event while
+	// they run, for the activity line. Payload: {event, state:
+	// "running"|"done", index, total, status, turn_id?, tool?}. index is
+	// the 1-based hook that is running (state "running"); "done" closes
+	// the group.
+	EventHookProgress = "hook.progress"
+	// EventHookStopOverridden (durable): Stop hooks blocked the end of a
+	// turn more times in a row than the cap allows; the block was
+	// overridden. Payload: {turn_id, blocks, message}.
+	EventHookStopOverridden = "hook.stop_overridden"
 	// EventSkillLoaded (durable): the model loaded a skill. Payload:
 	// {name, path, turn_id, call_id}.
 	EventSkillLoaded = "skill.loaded"
 )
+
+func init() { event.RegisterEphemeral(EventHookProgress) }
 
 // maxEventCommand bounds the command text copied into events.
 const maxEventCommand = 512
@@ -69,6 +83,59 @@ func (m *Module) record(sessionID, turnID, tool, callID string, o hooks.Outcome)
 	}
 }
 
+// hookRun describes one dispatch for run.
+type hookRun struct {
+	// log is the session whose event log records the runs (and whose
+	// clients see the progress).
+	log    string
+	turnID string
+	tool   string
+	callID string
+	// cannotBlock is set for events whose action cannot be stopped in
+	// sxh: a block is recorded as a plain failure with this explanation.
+	cannotBlock string
+}
+
+// run dispatches the hooks of one event: hook.progress while they run,
+// one durable hook.executed per hook.
+func (m *Module) run(ctx context.Context, snap *snapshot, hr hookRun, ev, subject, dir string, payload hooks.Payload) hooks.Result {
+	progress := func(state string, index, total int, status string) {
+		p := map[string]any{"event": ev, "state": state, "index": index, "total": total, "status": status}
+		if hr.turnID != "" {
+			p["turn_id"] = hr.turnID
+		}
+		if hr.tool != "" {
+			p["tool"] = hr.tool
+		}
+		m.app.Events().Ephemeral(ctx, hr.log, EventHookProgress, p)
+	}
+	total := 0
+	res := m.runner.DispatchObserved(ctx, snap.hooks, ev, subject, dir, payload, hooks.Observer{
+		Start: func(index, n int, h hooks.Hook) {
+			total = n
+			progress("running", index, n, clipText(h.StatusText(), 200))
+		},
+		Done: func(o hooks.Outcome) {
+			if hr.cannotBlock != "" && o.Blocked {
+				// Say what happened rather than report a block that did
+				// not take place.
+				o.Blocked = false
+				if o.Message != "" {
+					o.Message = hr.cannotBlock + ": " + o.Message
+				}
+			}
+			m.record(hr.log, hr.turnID, hr.tool, hr.callID, o)
+		},
+	})
+	if total > 0 {
+		progress("done", len(res.Outcomes), total, "")
+	}
+	if hr.cannotBlock != "" {
+		res.Blocked, res.Reason = false, ""
+	}
+	return res
+}
+
 // sessionView returns the snapshot of a running turn's session (nil
 // when the session is gone).
 func (m *Module) sessionView(ctx context.Context, sessionID string) *snapshot {
@@ -79,12 +146,23 @@ func (m *Module) sessionView(ctx context.Context, sessionID string) *snapshot {
 	return snap
 }
 
+// subagentOf returns the parent session and the agent type when the
+// session is a subagent's.
+func (m *Module) subagentOf(ctx context.Context, sessionID string) (parent, agentType string, ok bool) {
+	sess, err := m.app.SessionGet(ctx, sessionID)
+	if err != nil || sess.Kind != session.KindSubagent {
+		return "", "", false
+	}
+	return sess.ParentSessionID, sess.Metadata["subagent_type"], true
+}
+
 // loopHooks builds the agent-loop hooks of this area.
 func (m *Module) loopHooks() *agent.Hooks {
 	return &agent.Hooks{
 		ContextBuilders: []agent.ContextBuilder{m.skillContext},
 		BeforeToolCall:  []func(context.Context, *agent.ToolCallInfo) (*tools.Result, error){m.preToolUse},
-		AfterToolCall:   []func(context.Context, *agent.ToolCallInfo, *tools.Result){m.postToolUse},
+		BeforeModelCall: []func(context.Context, *agent.CallState) error{m.skillEffortHook},
+		AfterToolCall:   []func(context.Context, *agent.ToolCallInfo, *tools.Result){m.skillPaths, m.postToolUse},
 		OnTurnEnd:       []func(context.Context, agent.TurnEnd){m.onTurnEnd},
 	}
 }
@@ -95,7 +173,7 @@ func (m *Module) skillContext(ctx context.Context, info agent.TurnInfo) (string,
 	if snap == nil || snap.off {
 		return "", nil
 	}
-	return extensions.SkillIndex(snap.skills, skillIndexBytes), nil
+	return extensions.SkillIndex(m.offeredSkills(ctx, info.SessionID, snap), skillIndexBytes), nil
 }
 
 // preToolUse runs PreToolUse hooks. A blocking hook denies the call:
@@ -107,10 +185,11 @@ func (m *Module) preToolUse(ctx context.Context, call *agent.ToolCallInfo) (*too
 	if snap == nil || snap.off || len(hooks.Select(snap.hooks, hooks.PreToolUse, call.Name)) == 0 {
 		return nil, nil
 	}
-	res := m.runner.Dispatch(ctx, snap.hooks, hooks.PreToolUse, call.Name, call.WorkspacePath, hooks.Payload{
-		SessionID: call.SessionID, TurnID: call.TurnID,
-		ToolName: call.Name, ToolInput: call.Input, ToolUseID: call.CallID,
-	}, func(o hooks.Outcome) { m.record(call.SessionID, call.TurnID, call.Name, call.CallID, o) })
+	res := m.run(ctx, snap, hookRun{log: call.SessionID, turnID: call.TurnID, tool: call.Name, callID: call.CallID},
+		hooks.PreToolUse, call.Name, call.WorkspacePath, hooks.Payload{
+			SessionID: call.SessionID, TurnID: call.TurnID,
+			ToolName: call.Name, ToolInput: call.Input, ToolUseID: call.CallID,
+		})
 	if ctx.Err() != nil {
 		return nil, ctx.Err()
 	}
@@ -136,11 +215,12 @@ func (m *Module) postToolUse(ctx context.Context, call *agent.ToolCallInfo, resu
 	if result.Data != nil && result.Data["blocked_by"] == "hook" {
 		return
 	}
-	res := m.runner.Dispatch(ctx, snap.hooks, hooks.PostToolUse, call.Name, call.WorkspacePath, hooks.Payload{
-		SessionID: call.SessionID, TurnID: call.TurnID,
-		ToolName: call.Name, ToolInput: call.Input, ToolUseID: call.CallID,
-		ToolResponse: map[string]any{"output": clipText(result.Output, 64<<10), "is_error": result.IsError},
-	}, func(o hooks.Outcome) { m.record(call.SessionID, call.TurnID, call.Name, call.CallID, o) })
+	res := m.run(ctx, snap, hookRun{log: call.SessionID, turnID: call.TurnID, tool: call.Name, callID: call.CallID},
+		hooks.PostToolUse, call.Name, call.WorkspacePath, hooks.Payload{
+			SessionID: call.SessionID, TurnID: call.TurnID,
+			ToolName: call.Name, ToolInput: call.Input, ToolUseID: call.CallID,
+			ToolResponse: map[string]any{"output": clipText(result.Output, 64<<10), "is_error": result.IsError},
+		})
 	var extra []string
 	if res.Blocked {
 		extra = append(extra, res.Reason)
@@ -151,34 +231,44 @@ func (m *Module) postToolUse(ctx context.Context, call *agent.ToolCallInfo, resu
 	}
 }
 
-// onTurnEnd runs Stop hooks. The turn is over, so nothing can be
-// blocked; outcomes are recorded.
+// onTurnEnd runs Stop hooks, or SubagentStop hooks when the turn was a
+// subagent's. A blocking Stop hook continues the session (stophook.go);
+// SubagentStop outcomes are recorded only.
 func (m *Module) onTurnEnd(ctx context.Context, end agent.TurnEnd) {
+	m.clearTurnEffort(end.TurnID)
 	snap := m.sessionView(ctx, end.SessionID)
-	if snap == nil || snap.off || len(hooks.Select(snap.hooks, hooks.Stop, "")) == 0 {
+	if snap == nil || snap.off {
 		return
 	}
 	active := false
-	m.runner.Dispatch(ctx, snap.hooks, hooks.Stop, "", snap.workspace, hooks.Payload{
-		SessionID: end.SessionID, TurnID: end.TurnID,
-		StopHookActive: &active, LastMessage: clipText(end.FinalText, 64<<10),
-	}, func(o hooks.Outcome) {
-		// A Stop hook cannot block anything in sxh; say so rather than
-		// reporting a block that did not happen.
-		if o.Blocked {
-			o.Blocked = false
-			if o.Message != "" {
-				o.Message = "Stop hooks cannot block in sxh: " + o.Message
-			}
+	last := clipText(end.FinalText, 64<<10)
+	if parent, agentType, ok := m.subagentOf(ctx, end.SessionID); ok {
+		if len(hooks.Select(snap.hooks, hooks.SubagentStop, agentType)) == 0 {
+			return
 		}
-		m.record(end.SessionID, end.TurnID, "", "", o)
-	})
+		m.run(ctx, snap, hookRun{log: end.SessionID, turnID: end.TurnID, cannotBlock: "SubagentStop hooks cannot block in sxh"},
+			hooks.SubagentStop, agentType, snap.workspace, hooks.Payload{
+				SessionID: parent, TurnID: end.TurnID, StopHookActive: &active, LastMessage: last,
+				AgentID: end.SessionID, AgentType: agentType,
+			})
+		return
+	}
+	if len(hooks.Select(snap.hooks, hooks.Stop, "")) == 0 {
+		return
+	}
+	active, prior := m.stopChain(ctx, end.TurnID)
+	res := m.run(ctx, snap, hookRun{log: end.SessionID, turnID: end.TurnID},
+		hooks.Stop, "", snap.workspace, hooks.Payload{
+			SessionID: end.SessionID, TurnID: end.TurnID, StopHookActive: &active, LastMessage: last,
+		})
+	m.afterStop(ctx, end.SessionID, end.TurnID, res, end.Err, prior)
 }
 
 // onTurnStart runs SessionStart hooks (first turn of the session, or
-// the first turn after a daemon restart) and, for user turns,
-// UserPromptSubmit hooks. A blocking UserPromptSubmit hook stops the
-// turn before anything reaches the model.
+// the first turn after a daemon restart; SubagentStart instead when the
+// session is a subagent's) and, for user turns, UserPromptSubmit hooks.
+// A blocking UserPromptSubmit hook stops the turn before anything
+// reaches the model.
 func (m *Module) onTurnStart(ctx context.Context, t application.TurnStart) (application.TurnStartDecision, error) {
 	var dec application.TurnStartDecision
 	snap := m.sessionView(ctx, t.SessionID)
@@ -186,12 +276,28 @@ func (m *Module) onTurnStart(ctx context.Context, t application.TurnStart) (appl
 		return dec, nil
 	}
 	var extra []string
+	hr := hookRun{log: t.SessionID, turnID: t.TurnID}
 
 	m.mu.Lock()
 	first := !m.started[t.SessionID]
 	m.started[t.SessionID] = true
 	m.mu.Unlock()
-	if first && len(hooks.Select(snap.hooks, hooks.SessionStart, "")) > 0 {
+	parent, agentType, isSubagent := "", "", false
+	if first {
+		parent, agentType, isSubagent = m.subagentOf(ctx, t.SessionID)
+	}
+	switch {
+	case first && isSubagent:
+		if len(hooks.Select(snap.hooks, hooks.SubagentStart, agentType)) > 0 {
+			hr := hr
+			hr.cannotBlock = "SubagentStart hooks cannot block"
+			res := m.run(ctx, snap, hr, hooks.SubagentStart, agentType, t.WorkspacePath, hooks.Payload{
+				SessionID: parent, TurnID: t.TurnID, AgentID: t.SessionID, AgentType: agentType,
+			})
+			// The context goes to the subagent, as in Claude Code.
+			extra = append(extra, res.Context...)
+		}
+	case first && len(hooks.Select(snap.hooks, hooks.SessionStart, "")) > 0:
 		// The current turn may not be stored yet (a fresh submit is
 		// inserted after the hooks ran), so look for any other turn.
 		source := "startup"
@@ -203,11 +309,10 @@ func (m *Module) onTurnStart(ctx context.Context, t application.TurnStart) (appl
 				}
 			}
 		}
-		res := m.runner.Dispatch(ctx, snap.hooks, hooks.SessionStart, source, t.WorkspacePath, hooks.Payload{
+		hr := hr
+		hr.cannotBlock = "SessionStart hooks cannot block"
+		res := m.run(ctx, snap, hr, hooks.SessionStart, source, t.WorkspacePath, hooks.Payload{
 			SessionID: t.SessionID, TurnID: t.TurnID, Source: source,
-		}, func(o hooks.Outcome) {
-			o.Blocked = false // SessionStart cannot block
-			m.record(t.SessionID, t.TurnID, "", "", o)
 		})
 		extra = append(extra, res.Context...)
 	}
@@ -258,39 +363,263 @@ func (m *Module) onPermissionRequested(ctx context.Context, env events.Envelope)
 	}
 	snap := m.sessionView(ctx, env.SessionID)
 	const kind = "permission_prompt"
-	if snap == nil || snap.off || len(hooks.Select(snap.hooks, hooks.Notification, kind)) == 0 {
+	if snap == nil || snap.off {
 		return
 	}
 	var p struct {
-		Tool    string `json:"tool"`
-		Summary string `json:"summary"`
-		TurnID  string `json:"turn_id"`
+		ID      string          `json:"approval_id"`
+		Tool    string          `json:"tool"`
+		Summary string          `json:"summary"`
+		TurnID  string          `json:"turn_id"`
+		Input   json.RawMessage `json:"input"`
 	}
 	_ = json.Unmarshal(env.Payload, &p)
+	if m.answerPermission(ctx, snap, env.SessionID, p.ID, p.TurnID, p.Tool, p.Input) {
+		return // a hook answered: no prompt is shown, so no notification
+	}
+	if len(hooks.Select(snap.hooks, hooks.Notification, kind)) == 0 {
+		return
+	}
 	msg := "sxh needs your permission to use " + p.Tool
 	if p.Summary != "" {
 		msg += ": " + p.Summary
 	}
-	m.runner.Dispatch(ctx, snap.hooks, hooks.Notification, kind, snap.workspace, hooks.Payload{
-		SessionID: env.SessionID, TurnID: p.TurnID, Message: msg, NotificationType: kind,
-	}, func(o hooks.Outcome) {
-		o.Blocked = false
-		m.record(env.SessionID, p.TurnID, "", "", o)
-	})
+	m.run(ctx, snap, hookRun{log: env.SessionID, turnID: p.TurnID, cannotBlock: "Notification hooks cannot block"},
+		hooks.Notification, kind, snap.workspace, hooks.Payload{
+			SessionID: env.SessionID, TurnID: p.TurnID, Message: msg, NotificationType: kind,
+		})
 }
 
-// RunPreCompact runs PreCompact hooks for a session. trigger is
-// "manual" or "auto". It exists for the compaction workstream, which
-// looks this module up by name; PreCompact cannot block.
-func (m *Module) RunPreCompact(ctx context.Context, sessionID, trigger string) {
+// answerPermission runs PermissionRequest hooks for a permission prompt
+// (matcher: the tool name). A hook that answers allow approves the
+// request, deny (or exit code 2) denies it with the hook's message, as
+// Claude Code's PermissionRequest hooks do; the decision is recorded as
+// made by "hook:PermissionRequest". It reports whether the request was
+// answered.
+func (m *Module) answerPermission(ctx context.Context, snap *snapshot, sessionID, approvalID, turnID, tool string, input json.RawMessage) bool {
+	if approvalID == "" || len(hooks.Select(snap.hooks, hooks.PermissionRequest, tool)) == 0 {
+		return false
+	}
+	if len(input) == 0 || !json.Valid(input) {
+		input = json.RawMessage(`{}`)
+	}
+	res := m.run(ctx, snap, hookRun{log: sessionID, turnID: turnID, tool: tool}, hooks.PermissionRequest, tool, snap.workspace,
+		hooks.Payload{SessionID: sessionID, TurnID: turnID, ToolName: tool, ToolInput: input})
+	approved, decided, note := false, false, ""
+	if res.Blocked {
+		decided, note = true, res.Reason
+	} else {
+		for _, o := range res.Outcomes {
+			if o.Decision == "allow" || o.Decision == "approve" {
+				approved, decided, note = true, true, o.Message
+				break
+			}
+		}
+	}
+	if !decided {
+		return false
+	}
+	if note == "" {
+		note = "approved by a PermissionRequest hook"
+	}
+	_, err := m.app.ApprovalDecide(context.WithoutCancel(ctx), approvalID, "hook:PermissionRequest", approved, note)
+	return err == nil
+}
+
+// RunPreCompact runs PreCompact hooks before a compaction of the
+// session. trigger is "manual" or "auto"; instructions are the user's
+// compaction instructions. A blocking hook (exit code 2 or a "block"
+// decision) cancels the compaction: blocked is true and reason says
+// which hook and why. internal/history calls it through
+// application.CompactionHooks.
+func (m *Module) RunPreCompact(ctx context.Context, sessionID, turnID, trigger, instructions string) (blocked bool, reason string) {
 	snap := m.sessionView(ctx, sessionID)
+	if snap == nil || snap.off || len(hooks.Select(snap.hooks, hooks.PreCompact, trigger)) == 0 {
+		return false, ""
+	}
+	custom := hooks.NullableString(instructions)
+	res := m.run(ctx, snap, hookRun{log: sessionID, turnID: turnID}, hooks.PreCompact, trigger, snap.workspace, hooks.Payload{
+		SessionID: sessionID, TurnID: turnID, Trigger: trigger, CustomInstructions: &custom,
+	})
+	return res.Blocked, res.Reason
+}
+
+// RunPostCompact runs PostCompact hooks after a compaction was stored.
+// It also forgets which instruction files the session was told about,
+// so the next load reports them with load_reason "compact".
+func (m *Module) RunPostCompact(ctx context.Context, sessionID, turnID, trigger, summary string) {
+	m.mu.Lock()
+	if m.instrSeen[sessionID] != nil {
+		m.instrSeen[sessionID] = map[string]bool{}
+		m.instrCompacted[sessionID] = true
+	}
+	m.mu.Unlock()
+	snap := m.sessionView(ctx, sessionID)
+	if snap == nil || snap.off || len(hooks.Select(snap.hooks, hooks.PostCompact, trigger)) == 0 {
+		return
+	}
+	m.run(ctx, snap, hookRun{log: sessionID, turnID: turnID, cannotBlock: "PostCompact hooks cannot block"},
+		hooks.PostCompact, trigger, snap.workspace, hooks.Payload{
+			SessionID: sessionID, TurnID: turnID, Trigger: trigger, CompactSummary: clipText(summary, 64<<10),
+		})
+}
+
+// onSessionArchived runs SessionEnd hooks: archiving is how a session
+// ends in sxh-daemon (a daemon session otherwise outlives its clients). The
+// reason is always "other"; Claude Code's "clear", "resume", "logout"
+// and "prompt_input_exit" describe a CLI process, which sxh has not.
+func (m *Module) onSessionArchived(ctx context.Context, env events.Envelope) {
+	if !m.firstSeen(env.ID) {
+		return
+	}
+	const reason = "other"
+	sess, err := m.app.SessionGet(ctx, env.SessionID)
+	if err != nil || sess.Kind == session.KindSubagent {
+		return // a subagent ends with SubagentStop
+	}
+	m.mu.Lock()
+	delete(m.started, env.SessionID)
+	delete(m.instrSeen, env.SessionID)
+	delete(m.instrCompacted, env.SessionID)
+	m.mu.Unlock()
+	snap := m.viewFor(ctx, "", sess.WorkspacePath, sess.Config, false)
+	if snap.off || len(hooks.Select(snap.hooks, hooks.SessionEnd, reason)) == 0 {
+		return
+	}
+	m.run(ctx, snap, hookRun{log: env.SessionID, cannotBlock: "SessionEnd hooks cannot block"},
+		hooks.SessionEnd, reason, snap.workspace, hooks.Payload{SessionID: env.SessionID, Reason: reason})
+}
+
+// memoryType maps an instruction scope to Claude Code's memory_type.
+func memoryType(scope string) string {
+	switch scope {
+	case "user":
+		return "User"
+	case "local":
+		return "Local"
+	case "managed":
+		return "Managed"
+	}
+	return "Project" // project, ancestor, rule, nested
+}
+
+// onInstructionsLoaded runs InstructionsLoaded hooks, once per file and
+// session: instructions.loaded repeats the whole bundle at every turn
+// start, a hook hears of a file when it first enters the context (and
+// again after a compaction, with load_reason "compact").
+func (m *Module) onInstructionsLoaded(ctx context.Context, env events.Envelope) {
+	if !m.firstSeen(env.ID) {
+		return
+	}
+	var p struct {
+		TurnID  string `json:"turn_id"`
+		Trigger string `json:"trigger"`
+		Touched string `json:"touched"`
+		Files   []struct {
+			Path  string `json:"path"`
+			Scope string `json:"scope"`
+		} `json:"files"`
+	}
+	if json.Unmarshal(env.Payload, &p) != nil || len(p.Files) == 0 {
+		return
+	}
+	m.mu.Lock()
+	seen := m.instrSeen[env.SessionID]
+	if seen == nil {
+		seen = map[string]bool{}
+		m.instrSeen[env.SessionID] = seen
+	}
+	compacted := m.instrCompacted[env.SessionID]
+	delete(m.instrCompacted, env.SessionID)
+	type file struct{ path, scope string }
+	var fresh []file
+	for _, f := range p.Files {
+		if !seen[f.Path] {
+			seen[f.Path] = true
+			fresh = append(fresh, file{f.Path, f.Scope})
+		}
+	}
+	m.mu.Unlock()
+	if len(fresh) == 0 {
+		return
+	}
+	snap := m.sessionView(ctx, env.SessionID)
 	if snap == nil || snap.off {
 		return
 	}
-	m.runner.Dispatch(ctx, snap.hooks, hooks.PreCompact, trigger, snap.workspace, hooks.Payload{
-		SessionID: sessionID, Trigger: trigger,
-	}, func(o hooks.Outcome) {
-		o.Blocked = false
-		m.record(sessionID, "", "", "", o)
-	})
+	// Inside a subagent the payload names the parent session and carries
+	// agent_id and agent_type, like every hook Claude Code fires there.
+	parent, agentType, isSubagent := m.subagentOf(ctx, env.SessionID)
+	for _, f := range fresh {
+		reason := "session_start"
+		payload := hooks.Payload{SessionID: env.SessionID, TurnID: p.TurnID, FilePath: f.path, MemoryType: memoryType(f.scope)}
+		if isSubagent {
+			payload.SessionID, payload.AgentID, payload.AgentType = parent, env.SessionID, agentType
+		}
+		switch {
+		case p.Trigger == "path":
+			// A file activated by a touched path: a nested instruction
+			// file, or a rule whose paths: globs matched.
+			reason = "nested_traversal"
+			if f.scope == "rule" {
+				reason = "path_glob_match"
+			}
+			payload.TriggerFilePath = p.Touched
+		case compacted:
+			reason = "compact"
+		}
+		payload.LoadReason = reason
+		if len(hooks.Select(snap.hooks, hooks.InstructionsLoaded, reason)) == 0 {
+			continue
+		}
+		m.run(ctx, snap, hookRun{log: env.SessionID, turnID: p.TurnID, cannotBlock: "InstructionsLoaded hooks cannot block"},
+			hooks.InstructionsLoaded, reason, snap.workspace, payload)
+	}
+}
+
+// configSource maps a settings scope to Claude Code's ConfigChange source.
+func configSource(scope string) string {
+	switch scope {
+	case "user":
+		return "user_settings"
+	case "project":
+		return "project_settings"
+	case "local":
+		return "local_settings"
+	case "managed":
+		return "policy_settings"
+	}
+	return ""
+}
+
+// onConfigChange runs ConfigChange hooks when a settings file that
+// applies to a session changed (application.ConfigChangeObserver). The
+// change is already in force when sxh-daemon learns of it, so the hook
+// observes; it cannot veto.
+func (m *Module) onConfigChange(ctx context.Context, c application.ConfigChange) {
+	if c.Reason == "trust" {
+		return // no file changed: the workspace's trust did
+	}
+	for i, scope := range c.Scopes {
+		source := configSource(scope)
+		if source == "" {
+			continue
+		}
+		file := ""
+		if i < len(c.Files) {
+			file = c.Files[i]
+		}
+		m.configChanged(ctx, c.SessionID, source, file)
+	}
+}
+
+// configChanged dispatches ConfigChange for one session and source.
+func (m *Module) configChanged(ctx context.Context, sessionID, source, file string) {
+	// The hooks themselves may be what changed: read them again.
+	snap, err := m.view(ctx, sessionID, true)
+	if err != nil || snap.off || len(hooks.Select(snap.hooks, hooks.ConfigChange, source)) == 0 {
+		return
+	}
+	m.run(ctx, snap, hookRun{log: sessionID, cannotBlock: "ConfigChange hooks cannot block in sxh (the change is already applied)"},
+		hooks.ConfigChange, source, snap.workspace, hooks.Payload{SessionID: sessionID, Source: source, FilePath: file})
 }

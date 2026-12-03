@@ -133,7 +133,8 @@ type (
 		Attach              bool
 	}
 	// ReplyIntent sends peek reply text: Mode is "steer" (running),
-	// "queue" (busy, no steering) or "submit" (idle).
+	// "queue" (busy, no steering), "submit" (idle) or "shell" (a `!`
+	// reply: the command runs in the session, MSG-18).
 	ReplyIntent struct {
 		SessionID, TurnID, Text, Mode string
 	}
@@ -231,6 +232,16 @@ type PeekData struct {
 	Tree *state.TreeNode
 	// FilesChanged are the files the latest turn changed (session.changes).
 	FilesChanged []string
+	// Queued are the session's waiting messages by sender (MSG-18), read
+	// from session.messages {state: pending}; nil: not read.
+	Queued []QueuedFrom
+}
+
+// QueuedFrom counts one sender's undelivered messages: `queued 2 · from
+// @api-worker`.
+type QueuedFrom struct {
+	From string // `@<handle>`, else the sender's label
+	N    int
 }
 
 // QuestionIntent answers a question from the peek (interaction.answer).
@@ -1585,6 +1596,23 @@ func (h *Hub) sendReply(withApprove bool) tea.Cmd {
 	if strings.HasPrefix(text, "/") {
 		return h.replyCommand(e, text)
 	}
+	if cmd, ok := strings.CutPrefix(text, "!"); ok && !h.comment {
+		// MSG-18: `!` runs a command in the session (session.shell).
+		cmd = strings.TrimSpace(cmd)
+		switch {
+		case !h.o.CanShell:
+			h.result = "! commands need daemon support (user_shell)"
+			return nil
+		case !h.o.CanSubmit:
+			h.result = "running a command needs a controller role"
+			return nil
+		case cmd == "":
+			return nil
+		}
+		take(h.rep)
+		h.result = "running ! " + cmd + "…"
+		return emit(ReplyIntent{SessionID: e.SessionID, Text: cmd, Mode: "shell"})
+	}
 	if h.comment && h.peek != nil && len(h.peek.Approvals) > 0 {
 		// c: the comment goes with the decision (Enter rejects with it,
 		// Ctrl+Enter approves with it); the high-risk rule still applies.
@@ -2758,7 +2786,21 @@ func (h *Hub) peekView(env dialogs.Env, w, maxH int) ([]string, int, int) {
 		if e.Children > 0 {
 			kids = h.peekChildren(env, e, inner)
 		}
-		if e.QueuedMessages > 0 {
+		switch {
+		case h.peek != nil && len(h.peek.Queued) > 0:
+			// MSG-18: one line per sender, the most waiting first.
+			for i, q := range h.peek.Queued {
+				if i == 3 {
+					rest, n := 0, len(h.peek.Queued)-3
+					for _, r := range h.peek.Queued[3:] {
+						rest += r.N
+					}
+					add(theme.Subtle, "queued "+itoa(rest)+" "+g.Sep+" from "+plural(n, "other sender"))
+					break
+				}
+				add(theme.Subtle, "queued "+itoa(q.N)+" "+g.Sep+" from "+q.From)
+			}
+		case e.QueuedMessages > 0:
 			add(theme.Subtle, "queued "+itoa(e.QueuedMessages)+" message(s)")
 		}
 	}

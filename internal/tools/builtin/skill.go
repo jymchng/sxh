@@ -21,6 +21,13 @@ type LoadedSkill struct {
 	Prompt string
 	Dir    string
 	Path   string
+	// Error, when set, is returned to the model as an error result: the
+	// skill exists but could not be loaded (for example a shell command
+	// of the skill was denied).
+	Error string
+	// Result, when set, replaces the instructions as the tool result: a
+	// "context: fork" skill ran in a subagent and this is its result.
+	Result *tools.Result
 }
 
 // SkillLoader resolves skills for one session. Load returns ok=false
@@ -45,7 +52,8 @@ func (t *skillTool) Definition() tools.Definition {
 		Name: SkillToolName,
 		Description: "Load a skill: packaged instructions for a specific kind of task. " +
 			"Call it with the name of a skill from the Skills list in the system prompt before doing a task the skill covers. " +
-			"Returns the skill's instructions and the directory holding its scripts and reference files.",
+			"Returns the skill's instructions and the directory holding its scripts and reference files. " +
+			"A skill that runs in a subagent returns that subagent's result instead.",
 		InputSchema: json.RawMessage(`{"type":"object","properties":{` +
 			`"name":{"type":"string","description":"Skill name exactly as listed"},` +
 			`"arguments":{"type":"string","description":"Optional arguments passed to the skill"}},` +
@@ -88,7 +96,13 @@ func (t *skillTool) Execute(ctx context.Context, input json.RawMessage) (tools.R
 		}
 		return tools.Result{Output: msg, IsError: true}, nil
 	}
+	if sk.Error != "" {
+		return tools.Result{Output: sk.Error, IsError: true, Data: map[string]any{"name": sk.Name}}, nil
+	}
 	t.loader.Loaded(ctx, sk)
+	if sk.Result != nil {
+		return *sk.Result, nil
+	}
 	return tools.Result{
 		Output: sk.Prompt,
 		Data:   map[string]any{"name": sk.Name, "dir": sk.Dir, "path": sk.Path},

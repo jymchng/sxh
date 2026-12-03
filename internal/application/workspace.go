@@ -87,6 +87,7 @@ func (m *workspaceModule) Init(s *Services) error {
 		// Order matters for the prompt: instructions, then memory, then
 		// the output style.
 		ContextBuilders: []agent.ContextBuilder{m.instructionsSection, m.memorySection, m.outputStyleSection},
+		BeforeModelCall: []func(context.Context, *agent.CallState) error{m.outputStyleIdentity},
 		AfterToolCall:   []func(context.Context, *agent.ToolCallInfo, *tools.Result){m.activateOnTouch},
 		ItemMappers:     map[conversation.ItemType]agent.ItemMapper{conversation.UserShell: mapUserShell},
 	})
@@ -1043,21 +1044,24 @@ func (s *Services) InstructionsInitPrompt(ctx context.Context, sessionID string)
 
 // ---- output styles ----
 
-func (s *Services) styleDirs(sess *session.Session) outputstyles.Dirs {
-	return outputstyles.Dirs{WorkspaceRoot: sess.WorkspacePath, UserDir: s.userConfigDir()}
+func (s *Services) styleDirs(ctx context.Context, sess *session.Session) outputstyles.Dirs {
+	return outputstyles.Dirs{
+		WorkspaceRoot: sess.WorkspacePath, UserDir: s.userConfigDir(),
+		Plugins: s.pluginOutputStyles(ctx, sess),
+	}
 }
 
-func (m *workspaceModule) validateOutputStyle(_ context.Context, c ConfigCheck) error {
+func (m *workspaceModule) validateOutputStyle(ctx context.Context, c ConfigCheck) error {
 	if c.Value == "" {
 		return nil
 	}
-	if len(c.Value) > 64 {
+	if len(c.Value) > 160 {
 		return fmt.Errorf("unknown output style")
 	}
-	if _, ok := outputstyles.Get(m.s.styleDirs(c.Session), c.Value); ok {
+	if _, ok := outputstyles.Get(m.s.styleDirs(ctx, c.Session), c.Value); ok {
 		return nil
 	}
-	styles, _ := outputstyles.List(m.s.styleDirs(c.Session))
+	styles, _ := outputstyles.List(m.s.styleDirs(ctx, c.Session))
 	names := make([]string, 0, len(styles))
 	for _, st := range styles {
 		names = append(names, st.Name)
@@ -1065,25 +1069,42 @@ func (m *workspaceModule) validateOutputStyle(_ context.Context, c ConfigCheck) 
 	return fmt.Errorf("unknown output style %q (available: %s)", c.Value, strings.Join(names, ", "))
 }
 
-// outputStyleSection is the ContextBuilder for the session's output style.
-func (m *workspaceModule) outputStyleSection(ctx context.Context, info agent.TurnInfo) (string, error) {
-	s := m.s
-	sess, err := s.repos.Sessions.GetTx(ctx, s.db.SQL(), info.SessionID)
+// activeOutputStyle resolves the output style of a session (ok=false:
+// none configured, or its file is gone; see output_style.list).
+func (s *Services) activeOutputStyle(ctx context.Context, sessionID string) (outputstyles.Style, bool) {
+	sess, err := s.repos.Sessions.GetTx(ctx, s.db.SQL(), sessionID)
 	if err != nil {
-		return "", nil
+		return outputstyles.Style{}, false
 	}
 	name := sess.Config[ConfigOutputStyle]
 	if name == "" {
 		name = s.settingsDefault(sess, ConfigOutputStyle) // settings files: "outputStyle"
 	}
 	if name == "" {
+		return outputstyles.Style{}, false
+	}
+	return outputstyles.Get(s.styleDirs(ctx, sess), name)
+}
+
+// outputStyleSection is the ContextBuilder for the session's output style.
+func (m *workspaceModule) outputStyleSection(ctx context.Context, info agent.TurnInfo) (string, error) {
+	style, ok := m.s.activeOutputStyle(ctx, info.SessionID)
+	if !ok {
 		return "", nil
 	}
-	style, ok := outputstyles.Get(s.styleDirs(sess), name)
-	if !ok {
-		return "", nil // the style file was removed; see output_style.list
-	}
 	return style.Section(), nil
+}
+
+// outputStyleIdentity applies keep-coding-instructions: a style that
+// does not keep the coding instructions replaces the loop's coding-agent
+// identity line with one that defers to the style (EXT-12).
+func (m *workspaceModule) outputStyleIdentity(ctx context.Context, cs *agent.CallState) error {
+	style, ok := m.s.activeOutputStyle(ctx, cs.SessionID)
+	if !ok || style.KeepCodingInstructions || strings.TrimSpace(style.Prompt) == "" {
+		return nil
+	}
+	cs.Request.System = strings.Replace(cs.Request.System, agent.CodingIdentity, "You are sxh, "+outputstyles.Intro, 1)
+	return nil
 }
 
 // OutputStyleList describes the styles available to a session.
@@ -1100,7 +1121,7 @@ func (s *Services) OutputStyles(ctx context.Context, sessionID string) (OutputSt
 	if err != nil {
 		return OutputStyleList{}, err
 	}
-	styles, problems := outputstyles.List(s.styleDirs(sess))
+	styles, problems := outputstyles.List(s.styleDirs(ctx, sess))
 	out := OutputStyleList{Styles: styles, Problems: problems, Current: outputstyles.Default}
 	if cur := sess.Config[ConfigOutputStyle]; cur != "" {
 		out.Current = cur
