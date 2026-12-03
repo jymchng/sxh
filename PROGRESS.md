@@ -4,6 +4,34 @@ Running log of the sxh-tui build (Claude Code parity terminal client for sxh).
 Newest entry first. Plan and ownership: `docs/tui/plan.md`. Requirement status:
 `docs/tui/traceability.md`. Working rules: `AGENTS.md` / `CLAUDE.md`.
 
+## 2026-12-03 08:50
+
+**Landed on main (pushed, `5cb4a78`):**
+- TUI-4: `/model`, the `/effort` slider, `/usage`, `/context`, `/status` with CC names, `/config`, `/rewind`, `/resume` picker, `/export`, status line, `ultrathink` → xhigh, `-w`/`--effort`/`--add-dir`. An accidentally committed binary was filtered out of the merged copy; `.gitignore` now covers root binaries.
+- Softer user band (252 on 236); the sticky header is drawn on the band (owner).
+- COMP-Q: queued-message keys at CC parity; system notices are no longer queued prompts.
+- SHELL-1 phase B: bubblewrap sandbox for `execute_shell`, `sandbox.status`, `dangerouslyDisableSandbox`. The macOS backend is untested.
+- Traceability audit: 41 rows gained statuses; CMD-04 is done.
+- Side-by-side research (48 differences, 10 bugs).
+- `craft-exchange.md`: dedupe with craft. Craft replied (its `docs/research/sxh-exchange.md`); sxh's RUNDIR-1 is the reference for the daemon-dir study.
+
+**Parity:** 426 rows: 190 done, 153 partial, 33 gap, 29 planned, 21 n.a. All 80 P0 rows are started.
+
+**Checks:** short and `make tui-e2e` pass. Known load flakes (load average around 60): `TestE1SchedulePauseUpdateDelete` (PART-D fixes it), harness tmux timeouts.
+
+**In flight:**
+- Owner asked to work harder on partial rows. New streams, each with a row list:
+  - PART-X: EXT, MEM, MSG (33 rows);
+  - PART-R: REND, TERM, A11Y (23);
+  - PART-D: daemon-side SESS, ARCH, STANCE, CFG, PERM, BG, AGENT (42), plus bugs (`sxhd` ignores `SXH_CONFIG`, SQLITE_BUSY, the schedule flake, subagent polling).
+  - PART-C: CMD, COMP, KEY, LAUNCH, HEAD (42) and the side-by-side bugs start after REL-1 merges.
+  - TUI-5 takes the 13 HUB rows after agent-panel parity.
+- REL-1: merging current `main` (many `cmd/` rename conflicts), then merges into `main`.
+- CFG-1: profiles (daemon side) done; redacting env values in `session.get`. Phase B (CLI and TUI) follows REL-1.
+- RUNDIR-1: CC runtime and socket directory study and implementation.
+
+**Blocked on the owner:** creating the private research repo (the permission classifier refused it). The command is in the chat.
+
 ## 2026-12-03 07:15
 
 **Landed on main (pushed, `d4ec721`):**
