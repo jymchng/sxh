@@ -69,6 +69,13 @@ type PoolOptions struct {
 	Tokens TokenStore
 	// OnChange is called (outside pool locks) after every state change.
 	OnChange func(State)
+	// OnRequest, when set, answers the servers' elicitation/create
+	// requests (and makes every connection declare the elicitation
+	// capability). It runs on its own goroutine and may block.
+	OnRequest func(ctx context.Context, workspace, server, method string, params json.RawMessage) (any, error)
+	// OnNotification, when set, receives every server notification
+	// (channels use it). It must not block.
+	OnNotification func(workspace, server, method string, params json.RawMessage)
 }
 
 func (o *PoolOptions) defaults() {
@@ -357,9 +364,18 @@ func (p *Pool) connect(ctx context.Context, workspace, name string, force bool) 
 	e.mu.Lock()
 	e.state.Authenticated = auth != nil && auth.tok != nil
 	e.mu.Unlock()
-	client, err := dial(startCtx, cfg, workspace, p.opts.Self, p.opts.HTTPClient, auth, func(method string, _ json.RawMessage) {
+	handlers := Handlers{Notification: func(method string, params json.RawMessage) {
 		p.onNotification(e, gen, method)
-	})
+		if p.opts.OnNotification != nil {
+			p.opts.OnNotification(workspace, name, method, params)
+		}
+	}}
+	if p.opts.OnRequest != nil {
+		handlers.Request = func(ctx context.Context, method string, params json.RawMessage) (any, error) {
+			return p.opts.OnRequest(ctx, workspace, name, method, params)
+		}
+	}
+	client, err := dial(startCtx, cfg, workspace, p.opts.Self, p.opts.HTTPClient, auth, handlers)
 	var tools []Tool
 	var prompts []Prompt
 	var resources []Resource
@@ -562,11 +578,20 @@ func (p *Pool) StartupTimeout() time.Duration { return p.opts.StartupTimeout }
 // CallTool calls a tool of a server (connecting it when needed) within
 // the pool's call timeout.
 func (p *Pool) CallTool(ctx context.Context, workspace, server, tool string, arguments json.RawMessage) (CallResult, error) {
+	return p.CallToolWithin(ctx, workspace, server, tool, arguments, p.opts.CallTimeout)
+}
+
+// CallToolWithin is CallTool bounded by timeout instead of the pool's
+// call timeout (a call moved to the background runs longer).
+func (p *Pool) CallToolWithin(ctx context.Context, workspace, server, tool string, arguments json.RawMessage, timeout time.Duration) (CallResult, error) {
 	c, err := p.Client(ctx, workspace, server)
 	if err != nil {
 		return CallResult{}, err
 	}
-	ctx, cancel := context.WithTimeout(ctx, p.opts.CallTimeout)
+	if timeout <= 0 {
+		timeout = p.opts.CallTimeout
+	}
+	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	r, err := c.CallTool(ctx, tool, arguments)
 	return r, p.checkAuth(workspace, server, c, err)

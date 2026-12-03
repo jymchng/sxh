@@ -234,7 +234,12 @@ func (t *pipeTransport) close() error {
 // DialPipe performs the MCP handshake over an in-process reader/writer
 // pair speaking newline-delimited JSON-RPC (tests, embedded servers).
 func DialPipe(ctx context.Context, r io.ReadCloser, w io.WriteCloser, self ClientInfo, onNotification func(method string, params json.RawMessage)) (*Client, error) {
-	c, err := newClient(newPipeTransport(r, w), onNotification)
+	return DialPipeWith(ctx, r, w, self, Handlers{Notification: onNotification})
+}
+
+// DialPipeWith is DialPipe with a request handler.
+func DialPipeWith(ctx context.Context, r io.ReadCloser, w io.WriteCloser, self ClientInfo, h Handlers) (*Client, error) {
+	c, err := newClient(newPipeTransport(r, w), h)
 	if err != nil {
 		return nil, err
 	}

@@ -21,6 +21,14 @@ import (
 	"sync/atomic"
 )
 
+// ChannelCapability is the experimental server capability of Claude
+// Code's channels (server-pushed messages into a session), and
+// MethodChannel the notification that carries one message.
+const (
+	ChannelCapability = "claude/channel"
+	MethodChannel     = "notifications/claude/channel"
+)
+
 // ProtocolVersion is the MCP revision the client offers.
 const ProtocolVersion = "2025-06-18"
 
@@ -36,8 +44,11 @@ type RPCError struct {
 
 func (e *RPCError) Error() string { return fmt.Sprintf("mcp: server error %d: %s", e.Code, e.Message) }
 
-// codeMethodNotFound is the JSON-RPC "method not found" code.
-const codeMethodNotFound = -32601
+// JSON-RPC error codes.
+const (
+	codeMethodNotFound = -32601
+	codeInternalError  = -32603
+)
 
 type rpcMessage struct {
 	JSONRPC string          `json:"jsonrpc"`
@@ -149,6 +160,31 @@ type ServerInfo struct {
 	HasTools        bool
 	HasPrompts      bool
 	HasResources    bool
+	// HasChannel: the server declared the experimental "claude/channel"
+	// capability (it may push notifications/claude/channel messages).
+	HasChannel bool
+}
+
+// RequestHandler answers a server-to-client request (elicitation/create).
+// It runs on its own goroutine; ctx ends when the connection closes or
+// the server cancels the request. The result is marshalled as the
+// JSON-RPC result; an *RPCError is returned as is, any other error as
+// an internal error.
+type RequestHandler func(ctx context.Context, method string, params json.RawMessage) (any, error)
+
+// MethodElicit is the server-to-client request that asks the user for
+// input (MCP elicitation, form mode).
+const MethodElicit = "elicitation/create"
+
+// Handlers are the callbacks of a connection. Both are optional.
+type Handlers struct {
+	// Notification receives server notifications (method, params). It
+	// is called from the transport's reader and must not block.
+	Notification func(method string, params json.RawMessage)
+	// Request answers elicitation/create. When it is nil the client
+	// does not declare the elicitation capability and refuses the
+	// request with "method not found".
+	Request RequestHandler
 }
 
 // ContentText flattens content blocks into model-facing text. Binary
@@ -189,6 +225,10 @@ type Client struct {
 	// OnNotification receives server notifications (method, params). It
 	// is called from the transport's reader and must not block.
 	onNotification func(method string, params json.RawMessage)
+	// onRequest answers server-to-client requests (nil: none).
+	onRequest RequestHandler
+	// inbound cancels the server requests being answered, by id.
+	inbound map[string]context.CancelFunc
 
 	info ServerInfo
 }
@@ -199,8 +239,9 @@ type ClientInfo struct {
 	Version string `json:"version"`
 }
 
-func newClient(t transport, onNotification func(string, json.RawMessage)) (*Client, error) {
-	c := &Client{t: t, pending: map[string]chan rpcMessage{}, onNotification: onNotification}
+func newClient(t transport, h Handlers) (*Client, error) {
+	c := &Client{t: t, pending: map[string]chan rpcMessage{}, onNotification: h.Notification,
+		onRequest: h.Request, inbound: map[string]context.CancelFunc{}}
 	if err := t.start(c.handle); err != nil {
 		return nil, err
 	}
@@ -227,16 +268,34 @@ func (c *Client) handle(raw []byte) {
 	}
 	switch {
 	case msg.Method != "" && len(msg.ID) > 0:
-		// Server-to-client request. ping is answered; everything else
-		// (sampling, elicitation, roots) is not supported.
+		// Server-to-client request. ping is answered here; elicitation
+		// goes to the request handler (on its own goroutine: it waits
+		// for a person); everything else (sampling, roots) is refused.
 		resp := rpcMessage{JSONRPC: "2.0", ID: msg.ID}
-		if msg.Method == "ping" {
+		switch {
+		case msg.Method == "ping":
 			resp.Result = json.RawMessage(`{}`)
-		} else {
+		case msg.Method == MethodElicit && c.onRequest != nil:
+			go c.answerRequest(msg)
+			return
+		default:
 			resp.Error = &RPCError{Code: codeMethodNotFound, Message: "method not supported by sxh: " + msg.Method}
 		}
-		if b, err := json.Marshal(resp); err == nil {
-			go func() { _ = c.t.send(context.Background(), b) }()
+		c.reply(resp)
+	case msg.Method == "notifications/cancelled":
+		var p struct {
+			RequestID json.RawMessage `json:"requestId"`
+		}
+		if json.Unmarshal(msg.Params, &p) == nil && len(p.RequestID) > 0 {
+			c.mu.Lock()
+			cancel := c.inbound[strings.Trim(string(p.RequestID), `"`)]
+			c.mu.Unlock()
+			if cancel != nil {
+				cancel()
+			}
+		}
+		if c.onNotification != nil {
+			c.onNotification(msg.Method, msg.Params)
 		}
 	case msg.Method != "":
 		if c.onNotification != nil {
@@ -252,6 +311,59 @@ func (c *Client) handle(raw []byte) {
 			ch <- msg
 		}
 	}
+}
+
+// reply sends a response to a server request (best effort).
+func (c *Client) reply(resp rpcMessage) {
+	if b, err := json.Marshal(resp); err == nil {
+		go func() { _ = c.t.send(context.Background(), b) }()
+	}
+}
+
+// answerRequest runs the request handler for one server request and
+// sends its result. The handler's context ends when the connection
+// closes or the server cancels the request.
+func (c *Client) answerRequest(msg rpcMessage) {
+	ctx, cancel := context.WithCancel(context.Background())
+	key := strings.Trim(string(msg.ID), `"`)
+	c.mu.Lock()
+	c.inbound[key] = cancel
+	c.mu.Unlock()
+	defer func() {
+		c.mu.Lock()
+		delete(c.inbound, key)
+		c.mu.Unlock()
+		cancel()
+	}()
+	go func() {
+		select {
+		case <-c.t.done():
+			cancel()
+		case <-ctx.Done():
+		}
+	}()
+	resp := rpcMessage{JSONRPC: "2.0", ID: msg.ID}
+	res, err := c.onRequest(ctx, msg.Method, msg.Params)
+	if err == nil {
+		var b []byte
+		if b, err = json.Marshal(res); err == nil {
+			resp.Result = b
+		}
+	}
+	if err != nil {
+		var rpcErr *RPCError
+		if errors.As(err, &rpcErr) {
+			resp.Error = rpcErr
+		} else {
+			resp.Error = &RPCError{Code: codeInternalError, Message: err.Error()}
+		}
+	}
+	select {
+	case <-c.t.done():
+		return
+	default:
+	}
+	c.reply(resp)
 }
 
 // call sends a request and waits for its response, ctx or the end of
@@ -349,9 +461,10 @@ func (c *Client) initialize(ctx context.Context, self ClientInfo) error {
 	var res struct {
 		ProtocolVersion string `json:"protocolVersion"`
 		Capabilities    struct {
-			Tools     json.RawMessage `json:"tools"`
-			Prompts   json.RawMessage `json:"prompts"`
-			Resources json.RawMessage `json:"resources"`
+			Tools        json.RawMessage            `json:"tools"`
+			Prompts      json.RawMessage            `json:"prompts"`
+			Resources    json.RawMessage            `json:"resources"`
+			Experimental map[string]json.RawMessage `json:"experimental"`
 		} `json:"capabilities"`
 		ServerInfo struct {
 			Name    string `json:"name"`
@@ -359,9 +472,14 @@ func (c *Client) initialize(ctx context.Context, self ClientInfo) error {
 		} `json:"serverInfo"`
 		Instructions string `json:"instructions"`
 	}
+	caps := map[string]any{}
+	if c.onRequest != nil {
+		// Form-mode elicitation (MCP 2025-06-18), as Claude Code declares.
+		caps["elicitation"] = map[string]any{}
+	}
 	err := c.call(ctx, "initialize", map[string]any{
 		"protocolVersion": ProtocolVersion,
-		"capabilities":    map[string]any{},
+		"capabilities":    caps,
 		"clientInfo":      self,
 	}, &res)
 	if err != nil {
@@ -375,6 +493,7 @@ func (c *Client) initialize(ctx context.Context, self ClientInfo) error {
 		HasTools:        len(res.Capabilities.Tools) > 0,
 		HasPrompts:      len(res.Capabilities.Prompts) > 0,
 		HasResources:    len(res.Capabilities.Resources) > 0,
+		HasChannel:      len(res.Capabilities.Experimental[ChannelCapability]) > 0,
 	}
 	if res.ProtocolVersion != "" {
 		c.t.setProtocolVersion(res.ProtocolVersion)
