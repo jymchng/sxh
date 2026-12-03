@@ -1,0 +1,362 @@
+package app
+
+import (
+	"strings"
+	"testing"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+
+	"github.com/sxh-io/sxh/internal/tui/anim"
+	"github.com/sxh-io/sxh/internal/tui/daemonlink"
+	"github.com/sxh-io/sxh/internal/tui/hub"
+	"github.com/sxh-io/sxh/internal/tui/state"
+)
+
+// Agent hub behaviour (HUB-*), driven through the app with a FakeLink.
+
+func hubFixture(t *testing.T, features ...string) *fixture {
+	t.Helper()
+	f := tui5Fixture(t, features...)
+	f.route(router{
+		"session.overview":   okv(map[string]any{"sessions": hubEntries()}),
+		"turn.steer":         okv(map[string]any{"ok": true}),
+		"session.archive":    okv(map[string]any{"id": "ses-4", "status": "ARCHIVED"}),
+		"permission.approve": okv(map[string]any{"id": "ap-9", "state": "APPROVED"}),
+	})
+	f.link.AttachFn = func(id string, role daemonlink.Role) (state.Snapshot, error) { return peekSnapshot(id), nil }
+	f.link.Snap.Cursor = 1000
+	return f
+}
+
+func (f *fixture) hub() *hub.Hub {
+	f.t.Helper()
+	h := f.m.hub()
+	if h == nil {
+		f.t.Fatalf("the hub is not open:\n%s", f.screen())
+	}
+	return h
+}
+
+// selectRow moves the hub selection to a session.
+func (f *fixture) selectRow(id string) {
+	f.t.Helper()
+	f.key("home")
+	for i := 0; i < 10 && f.hub().Selected() != id; i++ {
+		f.key("down")
+	}
+	if f.hub().Selected() != id {
+		f.t.Fatalf("could not select %s", id)
+	}
+}
+
+func TestTUI5HubOpenDoubleLeftAndLeave(t *testing.T) {
+	f := hubFixture(t)
+	f.key("left")
+	if f.m.hub() != nil {
+		t.Fatal("one ← opened the hub")
+	}
+	f.has("press ← again for the agent list")
+	f.key("left")
+	f.hub()
+	f.advance(0)
+	f.has("Needs you", "refactor parser", "docs sweep", "refreshing every 2s")
+	if len(f.link.CallsTo("session.overview")) == 0 {
+		t.Fatal("no overview poll")
+	}
+	// Polling continues every 2 s while the hub is open.
+	n := len(f.link.CallsTo("session.overview"))
+	f.advance(2100 * time.Millisecond)
+	if len(f.link.CallsTo("session.overview")) <= n {
+		t.Fatal("the hub did not poll again")
+	}
+	f.key("esc")
+	if f.m.hub() != nil {
+		t.Fatal("esc did not leave the hub")
+	}
+	// ← with text in the composer moves the cursor and never opens the hub.
+	f.typeText("abc")
+	f.key("left")
+	f.key("left")
+	if f.m.hub() != nil {
+		t.Fatal("← in text opened the hub")
+	}
+}
+
+func TestTUI5HubCommandAndCounts(t *testing.T) {
+	f := hubFixture(t)
+	f.typeText("/hub")
+	f.key("enter")
+	f.advance(0)
+	nu, run, failed, idle := f.hub().Counts()
+	if nu != 2 || run != 1 || failed != 0 || idle != 1 {
+		t.Fatalf("counts %d %d %d %d", nu, run, failed, idle)
+	}
+	if !strings.Contains(f.hub().Title(), "2") {
+		t.Fatalf("title %q", f.hub().Title())
+	}
+	// The subagent entry is not listed on its own.
+	f.lacks("explore child")
+}
+
+func TestTUI5HubDispatch(t *testing.T) {
+	f := hubFixture(t)
+	f.m.openHub(false)
+	f.advance(0)
+	f.typeText("fi")
+	f.key("enter")
+	f.has("a task needs at least 3 characters")
+	f.typeText("x the flaky parser test")
+	f.key("enter")
+	cs := f.link.CallsTo("session.create")
+	if len(cs) != 1 || cs[0].Args[0] != "fix the flaky parser test" {
+		t.Fatalf("session.create %+v", cs)
+	}
+	sub := f.link.CallsTo("turn.submit")
+	if len(sub) != 1 || sub[0].Args[1] != "fix the flaky parser test" {
+		t.Fatalf("turn.submit %+v", sub)
+	}
+	if f.m.s.ID() != "ses-1" {
+		t.Fatal("enter dispatch attached")
+	}
+	f.has("fix the flaky parser test", "starting")
+	// Alt+Enter dispatches and attaches.
+	f.typeText("write the changelog")
+	f.key("alt+enter")
+	if len(f.link.CallsTo("session.create")) != 2 || f.m.hub() != nil {
+		t.Fatalf("alt+enter did not dispatch and attach (hub open: %v)", f.m.hub() != nil)
+	}
+}
+
+func TestTUI5HubAttachKeepsDraft(t *testing.T) {
+	f := hubFixture(t)
+	f.typeText("half-written prompt")
+	f.m.openHub(false)
+	f.advance(0)
+	f.selectRow("ses-3")
+	f.key("enter")
+	if f.m.s.ID() != "ses-3" || f.m.hub() != nil {
+		t.Fatalf("enter did not attach: %s", f.m.s.ID())
+	}
+	if d := f.link.CallsTo("session.detach"); len(d) != 1 || d[0].Args[0] != "ses-1" {
+		t.Fatalf("detach %+v", d)
+	}
+	if f.m.comp.Value() != "" {
+		t.Fatalf("draft leaked into another session: %q", f.m.comp.Value())
+	}
+	f.m.openHub(false)
+	f.advance(0)
+	f.selectRow("ses-1")
+	f.key("right")
+	if f.m.s.ID() != "ses-1" || f.m.comp.Value() != "half-written prompt" {
+		t.Fatalf("return lost the draft: %s %q", f.m.s.ID(), f.m.comp.Value())
+	}
+}
+
+func TestTUI5HubPeekDecide(t *testing.T) {
+	f := hubFixture(t)
+	f.m.openHub(false)
+	f.advance(0)
+	f.selectRow("ses-2")
+	f.key("space")
+	f.has("approve execute_shell:", "go test ./parser/...", "a approve")
+	if d := f.link.CallsTo("session.detach"); len(d) != 1 || d[0].Args[0] != "ses-2" {
+		t.Fatalf("peek observer not detached: %+v", d)
+	}
+	f.key("a")
+	// TUI-3's decision path: attach as approver, approve, detach.
+	if p := f.lastCall("permission.approve"); p["approval_id"] != "ap-9" {
+		t.Fatalf("approve %+v", p)
+	}
+	approver := false
+	for _, a := range f.link.CallsTo("session.attach") {
+		approver = approver || (a.Args[0] == "ses-2" && a.Args[1] == daemonlink.RoleApprover)
+	}
+	if !approver {
+		t.Fatalf("no approver attachment: %+v", f.link.CallsTo("session.attach"))
+	}
+	f.has("approved")
+	// A reply never decides an approval.
+	f.typeText("looks fine")
+	f.key("enter")
+	f.has("a reply never decides an approval")
+	f.key("esc")
+	f.key("esc")
+	if f.hub().PeekOpen() != "" {
+		t.Fatal("esc did not close the peek")
+	}
+}
+
+func TestTUI5HubPeekReplySteers(t *testing.T) {
+	f := hubFixture(t)
+	f.m.openHub(false)
+	f.advance(0)
+	f.selectRow("ses-3")
+	f.key("space")
+	f.typeText("also update the index page")
+	f.key("enter")
+	p := f.lastCall("turn.steer")
+	if p["session_id"] != "ses-3" || p["turn_id"] != "t-3" || p["input"] != "also update the index page" {
+		t.Fatalf("turn.steer %+v", p)
+	}
+	// sxh-daemon authorizes by attachment: the hub attaches as controller.
+	controller := false
+	for _, a := range f.link.CallsTo("session.attach") {
+		controller = controller || (a.Args[0] == "ses-3" && a.Args[1] == daemonlink.RoleController)
+	}
+	if !controller {
+		t.Fatalf("no controller attachment: %+v", f.link.CallsTo("session.attach"))
+	}
+	f.has("the agent reads it at its next step")
+	// An idle session gets a new turn.
+	f.key("esc")
+	f.selectRow("ses-1")
+	f.key("space")
+	f.typeText("and the README")
+	f.key("enter")
+	if sub := f.link.CallsTo("turn.submit"); len(sub) != 1 || sub[0].Args[0] != "ses-1" {
+		t.Fatalf("submit %+v", sub)
+	}
+}
+
+func TestTUI5HubStopThenArchive(t *testing.T) {
+	f := hubFixture(t)
+	f.m.openHub(false)
+	f.advance(0)
+	f.selectRow("ses-3")
+	f.key("x")
+	if c := f.link.CallsTo("turn.cancel"); len(c) != 1 || c[0].Args[0] != "ses-3" || c[0].Args[1] != "t-3" {
+		t.Fatalf("cancel %+v", c)
+	}
+	f.key("x")
+	if p := f.lastCall("session.archive"); p["session_id"] != "ses-3" {
+		t.Fatalf("archive %+v", p)
+	}
+	// The attached session is never archived from the hub.
+	f.selectRow("ses-1")
+	f.key("x")
+	f.key("x")
+	if len(f.link.CallsTo("session.archive")) != 1 {
+		t.Fatal("archived the attached session")
+	}
+	f.has("cannot archive the session you are attached to")
+}
+
+func TestTUI5HubClosedGates(t *testing.T) {
+	// No overview: session.list + pending approvals, still polling.
+	f := tui5Fixture(t, "subagents")
+	delete(f.m.o.Caps.Methods, "session.archive")
+	f.link.List = []state.SessionInfo{
+		{ID: "ses-1", Name: "calc-mod", Status: "ACTIVE", UpdatedAt: fixedNow},
+		{ID: "ses-7", Name: "other work", Status: "ACTIVE", UpdatedAt: fixedNow.Add(-time.Hour)},
+	}
+	f.route(router{"permission.list": okv(map[string]any{"approvals": []any{map[string]any{"id": "ap-1", "session_id": "ses-7", "tool": "execute_shell", "state": "PENDING"}}})})
+	f.m.openHub(false)
+	f.advance(0)
+	if len(f.link.CallsTo("session.list")) == 0 || len(f.link.CallsTo("session.overview")) != 0 {
+		t.Fatalf("fallback not used: %+v", f.link.Calls())
+	}
+	// sxh-daemon parses the state before upper-casing it: "pending" is -32602.
+	if p := f.lastCall("permission.list"); p["state"] != "PENDING" {
+		t.Fatalf("permission.list %+v", p)
+	}
+	f.has("other work", "Needs you")
+	// Fork and archive are gated.
+	f.selectRow("ses-7")
+	f.key("alt+f")
+	f.has("forking needs daemon fork support")
+	f.key("x")
+	f.key("x")
+	f.has("archiving needs daemon support (session.archive)")
+	if len(f.link.CallsTo("session.archive")) != 0 {
+		t.Fatal("archive called with the gate closed")
+	}
+}
+
+func TestTUI5HubRootCtrlC(t *testing.T) {
+	f := hubFixture(t)
+	f.m.o.Hub = true
+	f.m.openHub(true)
+	f.advance(0)
+	f.has("type a task and press enter")
+	f.typeText("draft task")
+	f.key("ctrl+c")
+	if f.hub() == nil || strings.Contains(f.screen(), "draft task") {
+		t.Fatal("ctrl+c did not clear the hub input")
+	}
+	f.key("ctrl+c")
+	f.has("Press Ctrl-C again to exit")
+	f.key("ctrl+c")
+	if !f.m.quiting {
+		t.Fatal("double ctrl+c did not quit")
+	}
+}
+
+func TestTUI5HubReducedMotionAndASCII(t *testing.T) {
+	f := hubFixture(t)
+	f.send(tea.WindowSizeMsg{Width: 100, Height: 30})
+	f.m.openHub(false)
+	f.advance(0)
+	f.has("⠋ docs sweep")
+	g := hubFixture(t)
+	g.m.o.Motion = anim.MotionReduced
+	g.send(tea.WindowSizeMsg{Width: 100, Height: 30})
+	g.m.openHub(false)
+	g.advance(0)
+	g.lacks("⠋")
+}
+
+// TestTUI5HubPeekChildApproval: a root row whose subagent waits for an
+// approval (HUB-13) peeks the child's request (session.tree, then
+// permission.list for the child) and decides it against the child.
+func TestTUI5HubPeekChildApproval(t *testing.T) {
+	f := hubFixture(t)
+	entries := hubEntries()
+	entries[2]["children_needing_input"] = 1 // docs sweep's child waits
+	in := map[string]any{"command": "rm -rf build/"}
+	f.route(router{
+		"session.overview": okv(map[string]any{"sessions": entries}),
+		"session.tree": okv(map[string]any{"root": map[string]any{"session_id": "ses-3", "children": []any{
+			map[string]any{"session_id": "ses-3c", "kind": "subagent", "description": "Clean the build tree", "subagent_type": "general-purpose", "pending_approvals": 1},
+		}}}),
+		"permission.list": func(p map[string]any) (any, error) {
+			if p["session_id"] != "ses-3c" || p["state"] != "PENDING" {
+				t.Errorf("permission.list %+v", p)
+			}
+			return map[string]any{"approvals": []any{map[string]any{"id": "ap-c3", "turn_id": "kt", "tool": "execute_shell", "state": "PENDING", "input": in}}}, nil
+		},
+		"permission.approve": okv(map[string]any{"id": "ap-c3", "state": "APPROVED"}),
+	})
+	f.m.openHub(false)
+	f.advance(0)
+	f.has("from a subagent")
+	f.selectRow("ses-3")
+	f.key("space")
+	f.has("approve execute_shell:", "rm -rf build/", "from Clean the build tree", "a approve")
+	f.key("a")
+	if p := f.lastCall("permission.approve"); p["approval_id"] != "ap-c3" {
+		t.Fatalf("approve %+v", p)
+	}
+	// The decision is made on the child: TUI-3's path attaches to it as approver.
+	child := false
+	for _, a := range f.link.CallsTo("session.attach") {
+		child = child || (a.Args[0] == "ses-3c" && a.Args[1] == daemonlink.RoleApprover)
+	}
+	if !child {
+		t.Fatalf("no approver attachment on the child: %+v", f.link.CallsTo("session.attach"))
+	}
+	f.has("approved")
+
+	// Without session.tree the peek shows the root's own state only.
+	f2 := hubFixture(t, "session_overview")
+	delete(f2.m.o.Caps.Methods, "session.tree")
+	f2.route(router{"session.overview": okv(map[string]any{"sessions": entries})})
+	f2.m.openHub(false)
+	f2.advance(0)
+	f2.selectRow("ses-3")
+	f2.key("space")
+	if len(f2.link.CallsTo("session.tree")) != 0 {
+		t.Fatal("session.tree called with the gate closed")
+	}
+	f2.has("Editing docs/protocol.md")
+}

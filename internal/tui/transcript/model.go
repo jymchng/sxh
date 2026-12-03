@@ -269,7 +269,7 @@ func (m *Model) render(b *block) []string {
 		ls = renderItem(b.item, c)
 	case blockSummary:
 		if t := m.s.Turn(b.turnID); t != nil {
-			ls = renderSummary(t, m.s, c)
+			ls = append(renderSummary(t, m.s, c), extrasFor(t, c)...)
 		}
 	case blockStream:
 		ls = renderStream(m.s.Stream(b.turnID), c)

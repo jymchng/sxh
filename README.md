@@ -175,6 +175,26 @@ deterministic `fake` provider is no longer the built-in default. It is
 used only when the configuration names it (`"providers": {"default":
 "fake"}`), as the tests do.
 
+## Transports and security
+
+The Unix socket (`~/.local/share/sxh/sxh.sock`) is the local transport;
+`sxh`, `sxh` and the SDK use it without configuration. The
+HTTP/WebSocket transport is **off by default** (`http.enabled`). When
+enabled it requires a bearer token on every request, also on loopback:
+a token from `auth.tokens`, or the one the daemon generates in
+`~/.local/share/sxh/http.token` (mode 0600). It also checks the `Host`
+header and refuses browser origins that are not in
+`http.allowed_origins`. See
+[docs/protocol/transport.md](docs/protocol/transport.md).
+
+```sh
+SXH_HTTP_ENABLED=true ./bin/sxh-daemon
+curl -H "Authorization: Bearer $(cat ~/.local/share/sxh/http.token)" \
+     -H 'Content-Type: application/json' \
+     -d '{"jsonrpc":"2.0","id":1,"method":"runtime.health","params":{}}' \
+     http://127.0.0.1:7600/rpc
+```
+
 ## Configuration
 
 Precedence: defaults < JSON file (`--config`, else `$SXH_CONFIG`, else
@@ -201,6 +221,8 @@ strategy and coverage methodology (multi-binary union merge).
   durability, recovery, delivery semantics, guarantees and limits
 - [docs/protocol.md](docs/protocol.md) — methods, DTOs, error codes,
   subscription and replay semantics
+- [docs/protocol/transport.md](docs/protocol/transport.md) — transport
+  security: HTTP/WS opt-in, token file, Host and Origin checks
 - [docs/configuration.md](docs/configuration.md) — every key + env var
 - [docs/providers.md](docs/providers.md) — adapter guide + error model
 - [docs/tools.md](docs/tools.md) — tool interface + built-ins

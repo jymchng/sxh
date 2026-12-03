@@ -19,7 +19,13 @@ defer c.Close()
 ```
 
 `DialWS` (`ws://host/ws`) and `DialHTTP` (polling, no live push) take the
-same options. `c.Done()` is closed when the client can no longer be used;
+same options. Both transports are off in the daemon by default
+(`http.enabled`) and need a bearer token: `Options.Token`, else
+`Options.TokenFile`, else, for a loopback URL, the daemon's generated
+token in `client.DefaultTokenFile()` (`$SXH_DATA_DIR/http.token` or
+`~/.local/share/sxh/http.token`). A refused request is a
+`*client.HTTPStatusError` (401, 403 or 415); see
+[transport security](protocol/transport.md). `c.Done()` is closed when the client can no longer be used;
 `c.Err()` then says why (`ErrClosed` after `Close`, an error matching
 `ErrConnectionLost` when the transport failed).
 

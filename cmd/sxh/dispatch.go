@@ -32,6 +32,7 @@ func usageHeader(w io.Writer) {
 
 Usage:
   sxh [flags] [prompt]     start the terminal UI (optionally with a first prompt)
+  sxh agents               start the terminal UI on the agent hub
   sxh <command> [args]     run a command
 
 `)

@@ -74,6 +74,13 @@ func EnsureDaemon(ctx context.Context, o AutostartOptions) error {
 	if err == nil {
 		return nil
 	}
+	if errors.Is(err, ErrDaemonBusy) {
+		hint := "The machine may be overloaded; try again."
+		if o.DataDir != "" {
+			hint += " Daemon log: " + filepath.Join(o.DataDir, "sxh-daemon.log")
+		}
+		return &StartError{Err: fmt.Errorf("sxh-daemon at %s is not answering: %w", o.Socket, err), Hint: hint}
+	}
 	if !IsNotRunning(err) {
 		return &StartError{Err: fmt.Errorf("cannot reach sxh-daemon at %s: %w", o.Socket, err), Hint: "Check the socket path (--socket, SXH_SOCKET_PATH) and its permissions."}
 	}
@@ -167,14 +174,33 @@ func spawn(bin string, o AutostartOptions, logPath string) (<-chan struct{}, err
 	return exited, nil
 }
 
+// pingDial bounds connecting to the socket; pingAnswer bounds the health
+// answer once connected. A loaded machine (seen at load 90) can take
+// seconds to answer, and that is a busy daemon, not an unreachable one.
+var (
+	pingDial   = 2 * time.Second
+	pingAnswer = 15 * time.Second
+)
+
+// ErrDaemonBusy reports a daemon that accepted the connection but did not
+// answer runtime.health in time.
+var ErrDaemonBusy = errors.New("sxh-daemon accepted the connection but did not answer in time")
+
 func ping(ctx context.Context, socket, clientID string) error {
-	pctx, cancel := context.WithTimeout(ctx, 2*time.Second)
-	defer cancel()
-	c, err := client.DialUnix(pctx, socket, client.Options{ClientID: clientID})
+	dctx, cancel := context.WithTimeout(ctx, pingDial)
+	c, err := client.DialUnix(dctx, socket, client.Options{ClientID: clientID})
+	cancel()
 	if err != nil {
 		return err
 	}
 	defer c.Close()
-	_, err = c.Health(pctx)
-	return err
+	hctx, cancel := context.WithTimeout(ctx, pingAnswer)
+	defer cancel()
+	if _, err := c.Health(hctx); err != nil {
+		if errors.Is(err, context.DeadlineExceeded) && ctx.Err() == nil {
+			return fmt.Errorf("%w (%s): %v", ErrDaemonBusy, pingAnswer, err)
+		}
+		return err
+	}
+	return nil
 }

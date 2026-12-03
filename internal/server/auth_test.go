@@ -38,7 +38,10 @@ func authDaemon(t *testing.T) (*application.Services, *Server, *httptest.Server)
 	}
 	t.Cleanup(func() { _ = app.Close(context.Background()) })
 	srv := New(app, &cfg)
-	httpT := NewHTTPTransport(srv, "127.0.0.1:0")
+	httpT, err := NewHTTPTransport(srv, "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
 	ts := httptest.NewServer(httpT)
 	t.Cleanup(ts.Close)
 	return app, srv, ts
@@ -79,7 +82,16 @@ func TestAuthorizer(t *testing.T) {
 
 func TestHTTPAuxEndpoints(t *testing.T) {
 	_, _, ts := authDaemon(t)
-	resp, err := http.Get(ts.URL + "/healthz")
+	// Every endpoint needs a token; the role does not matter here.
+	get := func(url string) (*http.Response, error) {
+		req, err := http.NewRequest("GET", url, nil)
+		if err != nil {
+			return nil, err
+		}
+		req.Header.Set("Authorization", "Bearer observer-token")
+		return http.DefaultClient.Do(req)
+	}
+	resp, err := get(ts.URL + "/healthz")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -89,7 +101,7 @@ func TestHTTPAuxEndpoints(t *testing.T) {
 		t.Fatalf("healthz: %d %s", resp.StatusCode, body)
 	}
 
-	resp, err = http.Get(ts.URL + "/metrics")
+	resp, err = get(ts.URL + "/metrics")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -100,7 +112,7 @@ func TestHTTPAuxEndpoints(t *testing.T) {
 	}
 	_ = mb
 
-	resp, err = http.Get(ts.URL + "/")
+	resp, err = get(ts.URL + "/")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -109,13 +121,13 @@ func TestHTTPAuxEndpoints(t *testing.T) {
 	if !strings.Contains(string(rb), "/rpc") {
 		t.Fatalf("root: %s", rb)
 	}
-	if resp2, err := http.Get(ts.URL + "/nope"); err != nil || resp2.StatusCode != 404 {
+	if resp2, err := get(ts.URL + "/nope"); err != nil || resp2.StatusCode != 404 {
 		t.Fatal("unknown path must 404")
 	} else {
 		resp2.Body.Close()
 	}
 	// GET /rpc must be rejected.
-	if resp3, err := http.Get(ts.URL + "/rpc"); err != nil || resp3.StatusCode != 405 {
+	if resp3, err := get(ts.URL + "/rpc"); err != nil || resp3.StatusCode != 405 {
 		t.Fatal("GET /rpc must be 405")
 	} else {
 		resp3.Body.Close()
@@ -129,6 +141,7 @@ func TestAuthEnforcementOnRPC(t *testing.T) {
 			"jsonrpc": "2.0", "id": 1, "method": method, "params": map[string]any{},
 		})
 		req, _ := http.NewRequest("POST", ts.URL+"/rpc", strings.NewReader(string(body)))
+		req.Header.Set("Content-Type", "application/json")
 		if token != "" {
 			req.Header.Set("Authorization", "Bearer "+token)
 		}
@@ -138,13 +151,19 @@ func TestAuthEnforcementOnRPC(t *testing.T) {
 		}
 		return resp
 	}
-	// No token → observer role; shutdown requires admin → denied is not
-	// enough: observer is still authenticated (anonymous observer).
+	// No token → 401: the HTTP transport has no anonymous role.
 	resp := post("", "runtime.shutdown")
 	b, _ := io.ReadAll(resp.Body)
 	resp.Body.Close()
+	if resp.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("anonymous shutdown: %d %s", resp.StatusCode, b)
+	}
+	// Observer token → authenticated, but shutdown requires admin.
+	resp = post("observer-token", "runtime.shutdown")
+	b, _ = io.ReadAll(resp.Body)
+	resp.Body.Close()
 	if !strings.Contains(string(b), "admin role required") {
-		t.Fatalf("anonymous shutdown: %s", b)
+		t.Fatalf("observer shutdown: %s", b)
 	}
 	// Admin token → allowed.
 	resp = post("admin-token", "runtime.shutdown")
@@ -157,7 +176,11 @@ func TestAuthEnforcementOnRPC(t *testing.T) {
 	_, srv2, ts2 := authDaemon(t)
 	_ = srv2
 	wsURL := "ws://" + strings.TrimPrefix(ts2.URL, "http://") + "/ws"
-	ws, _, err := websocket.DefaultDialer.Dial(wsURL, nil)
+	// An anonymous upgrade is refused.
+	if _, hresp, err := websocket.DefaultDialer.Dial(wsURL, nil); err == nil || hresp == nil || hresp.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("anonymous ws upgrade: err=%v resp=%v", err, hresp)
+	}
+	ws, _, err := websocket.DefaultDialer.Dial(wsURL, http.Header{"Authorization": []string{"Bearer observer-token"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -216,7 +239,10 @@ func TestUnixTransportLifecycle(t *testing.T) {
 
 func TestHTTPTransportAddrAndStop(t *testing.T) {
 	d := newTestDaemon(t)
-	httpT := NewHTTPTransport(d.Srv, "127.0.0.1:0")
+	httpT, err := NewHTTPTransport(d.Srv, "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
 	if err := httpT.Start(); err != nil {
 		t.Fatal(err)
 	}

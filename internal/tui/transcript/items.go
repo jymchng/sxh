@@ -32,6 +32,11 @@ func renderItem(it *state.Item, c RenderCtx) []string {
 	if it.Missing {
 		return renderMissing(c)
 	}
+	for _, o := range overridesFor(it.Type) {
+		if lines, ok := o(it, c); ok {
+			return lines
+		}
+	}
 	if r := itemRenderer(it.Type); r != nil {
 		return r(it, c)
 	}

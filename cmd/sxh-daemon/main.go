@@ -97,14 +97,19 @@ func main() {
 
 	var httpT *server.HTTPTransport
 	if cfg.HTTP.Enabled {
-		httpT = server.NewHTTPTransport(srv, cfg.HTTP.Listen)
-		if err := httpT.Start(); err != nil {
+		// The transport refuses to start when the listen address and the
+		// authentication settings do not fit (see docs/protocol/transport.md).
+		httpT, err = server.NewHTTPTransport(srv, cfg.HTTP.Listen)
+		if err == nil {
+			err = httpT.Start()
+		}
+		if err != nil {
 			_ = unixT.Stop(context.Background())
 			_ = os.Remove(pidPath)
 			app.Close(context.Background())
 			fatal("http transport: %v", err)
 		}
-		logger.Info("http transport listening", "addr", httpT.Addr())
+		logger.Info("http transport listening", "addr", httpT.Addr(), "token_file", httpT.TokenFile())
 	}
 
 	logger.Info("sxh daemon started", "version", version.String(), "pid", os.Getpid(),

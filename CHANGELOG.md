@@ -1,5 +1,70 @@
 # Changelog
 
+## Unreleased — one binary, installer, first run (REL-1)
+
+### Changed (breaking)
+- `sxh-tui` is now `sxh`: the terminal UI is the default action. The
+  former `sxh` CLI commands are its subcommands (`sxh daemon …`,
+  `sxh session …`, `sxh turn …`, `sxh events …`, `sxh worker …`,
+  `sxh permission …`, `sxh config validate`, `sxh version`); only the
+  first argument selects one (`sxh -- session` sends a prompt).
+- `sxhd` is now `sxh-daemon`. Its autostart log is
+  `<data_dir>/sxh-daemon.log`. `SXH_*` variables, the data directory and
+  the socket path are unchanged.
+- The deterministic `fake` provider is no longer built into the
+  binaries' configuration. It exists only when the configuration names
+  it; `config.Default()`/`config.Load` (in-process test daemons) keep it.
+  The rule "the fake provider must remain configured" is gone.
+
+### Added
+- `install.sh`: `curl -fsSL …/install.sh | sh` installs `sxh` and
+  `sxh-daemon` into `~/.local/bin` after verifying the archive's SHA-256
+  (`SXH_VERSION`, `SXH_INSTALL_DIR`, `SXH_DOWNLOAD_BASE`). Releases
+  publish `checksums.txt` and `install.sh` next to the archives.
+- Configuration discovery: `sxh-daemon`, the subcommands and the UI read
+  `-config`, else `$SXH_CONFIG`, else `~/.config/sxh/config.json`.
+- Provider detection when none is configured: `ANTHROPIC_API_KEY`, then
+  `OPENAI_API_KEY`. With neither, the daemon runs with the
+  `unconfigured` placeholder provider: `turn.submit` is refused with an
+  explanation and the UI shows a first-run notice.
+
+### Fixed
+- `SXH_CONFIG=… sxh daemon start` started the daemon on built-in
+  defaults and then waited forever for the configured socket. It now
+  passes the resolved `-config` and `-socket`, detaches the daemon, and
+  fails with the log path when the daemon exits or is not healthy in
+  10 s.
+
+## Unreleased — security: HTTP/WebSocket transport (SEC-1)
+
+### Security
+- The HTTP/WebSocket transport was enabled by default on
+  `127.0.0.1:7600` without authentication: any local user or process,
+  and any web page in a local browser (cross-site `text/plain` POST, DNS
+  rebinding, WebSocket), could call every method as admin and run code
+  as the daemon's user.
+- `http.enabled` now defaults to `false`.
+- When enabled, every request and WebSocket upgrade must pass a Host
+  check (`http.allowed_hosts`), an Origin check
+  (`http.allowed_origins`), a bearer token (`auth.tokens`, or a
+  generated token in `<data_dir>/http.token`, mode 0600) and, on
+  `POST /rpc`, `Content-Type: application/json`. Refusals are 403, 401
+  and 415.
+- `http.insecure_no_auth` is the explicit opt-out (loopback only, WARN
+  at startup). A non-loopback listener refuses to start without
+  `auth.tokens`.
+
+### Changed (breaking for HTTP/WS clients)
+- Set `http.enabled: true` (or `SXH_HTTP_ENABLED=true`) to keep using
+  HTTP/WS, and send `Authorization: Bearer <token>`.
+- Anonymous HTTP/WS connections (observer role with `auth.tokens`, admin
+  without) no longer exist; `/healthz`, `/metrics` and `/` need the
+  token too.
+- `pkg/client`: `DialHTTP`/`DialWS` read the token file for loopback
+  URLs (`Options.TokenFile`, `DefaultTokenFile`); refusals are
+  `*HTTPStatusError`. `server.NewHTTPTransport` returns an error.
+- Capability string `http_auth_token`.
+
 ## Unreleased — Phase 0 (foundations)
 
 ### Fixed

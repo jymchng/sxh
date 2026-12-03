@@ -119,8 +119,11 @@ func (d *Daemon) start(t testing.TB) {
 	}
 	d.Config, d.App, d.Server, d.unix, d.http = &cfg, app, srv, ut, nil
 	if d.opts.HTTP {
-		ht := server.NewHTTPTransport(srv, cfg.HTTP.Listen)
-		if err := ht.Start(); err != nil {
+		ht, err := server.NewHTTPTransport(srv, cfg.HTTP.Listen)
+		if err == nil {
+			err = ht.Start()
+		}
+		if err != nil {
 			d.Stop()
 			t.Fatalf("daemontest: http transport: %v", err)
 		}
@@ -179,6 +182,16 @@ func (d *Daemon) HTTPAddr() string {
 		return ""
 	}
 	return d.http.Addr()
+}
+
+// HTTPTokenFile is the file of the bearer token the HTTP transport
+// generated ("" without Options.HTTP, with auth.tokens or with
+// http.insecure_no_auth). Pass it as client.Options.TokenFile.
+func (d *Daemon) HTTPTokenFile() string {
+	if d.http == nil {
+		return ""
+	}
+	return d.http.TokenFile()
 }
 
 // Client connects an SDK client over the Unix socket (closed in

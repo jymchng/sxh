@@ -40,6 +40,7 @@ func TestDispatchRouting(t *testing.T) {
 		{[]string{"-n", "scratch", "session"}, false},
 		{[]string{"Session"}, false},
 		{[]string{"sessions"}, false},
+		{[]string{"agents"}, false}, // the agent hub is a TUI start mode
 	} {
 		if got := isCommand(c.args); got != c.cli {
 			t.Errorf("isCommand(%q) = %v, want %v", c.args, got, c.cli)

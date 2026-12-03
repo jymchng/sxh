@@ -1,0 +1,20 @@
+2 need you · 1 running · 1 idle · refreshing every 2s
+left calc-mod · enter returns · esc returns
+
+  Needs you
+  ▲ flaky test hunt           provider error:…  failed    3h
+  ▲ refactor parser                        approval ×1   41s
+
+  Running
+  ⠋ docs sweep                          ↳2 (1 running)    5m
+
+  Idle
+❯ ○ calc-mod                  idle                        2m
+
+
+
+
+────────────────────────────────────────────────────────────
+❯ start a task in a new session · @ and ! are not available…
+────────────────────────────────────────────────────────────
+  enter to open · space to peek · x to stop · alt+↑/↓ for g…
