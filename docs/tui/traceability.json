@@ -1373,7 +1373,7 @@
   },
   "PERM-08": {
     "impl": "runtime.capabilities.permission_modes; permission.rules.list {mode, modes, bypass_allowed} | internal/tui (TUI-3)",
-    "notes": "mode cycle; bypass only when launched with it; -32004/-32602 surfaced",
+    "notes": "mode cycle default → acceptEdits → plan → bypassPermissions → default; bypass always in the cycle (owner decision 2026-12-03, D5); a refused bypass (-32004) shows a toast and the cycle goes on to default; --allow-dangerously-skip-permissions accepted for CC compatibility; -32602 surfaced",
     "status": "done",
     "tests": "TestModeCycleWaitsForDaemon, TestModeCycleBypassAndRefusal, TestModeCycleGateClosed | internal/permissions/l3_test.go:TestL3BypassNeedsAdminAndProtectedPathsAsk"
   },

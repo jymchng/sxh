@@ -64,6 +64,7 @@ type options struct {
 	model        string
 	permMode     string
 	skipPerms    bool
+	allowSkip    bool
 	socket       string
 	config       string
 	noAutostart  bool
@@ -98,7 +99,8 @@ func parseFlags(args []string, stderr io.Writer) (*options, error) {
 	str(&o.workspace, "", "workspace", "workspace directory (default: current directory)")
 	str(&o.model, "", "model", "model for the session (needs sxhd support)")
 	str(&o.permMode, "", "permission-mode", "permission mode: default|acceptEdits|plan|dontAsk|bypassPermissions (needs sxhd support)")
-	fs.BoolVar(&o.skipPerms, "dangerously-skip-permissions", false, "start in bypassPermissions mode and allow it in the shift+tab cycle (sxhd must allow it)")
+	fs.BoolVar(&o.skipPerms, "dangerously-skip-permissions", false, "start in bypassPermissions mode (sxhd must allow it)")
+	fs.BoolVar(&o.allowSkip, "allow-dangerously-skip-permissions", false, "accepted for Claude Code compatibility: bypassPermissions is always in the shift+tab cycle (sxhd must allow it)")
 	str(&o.socket, "", "socket", "sxhd socket path")
 	str(&o.config, "", "config", "sxhd configuration file (also SXH_CONFIG)")
 	fs.BoolVar(&o.noAutostart, "no-autostart", false, "do not start sxhd when it is not running")
@@ -317,8 +319,8 @@ func run(args []string) int {
 		ReloadTheme: loadTheme, Warnings: warnings,
 		KeysPath: keysPath, KeyDiagnostics: diags, ConfigPath: filepath.Join(cfgDir, "tui.json"),
 		EditorMode: tc.editorMode(), VimRemaps: tc.VimInsertModeRemaps,
-		Prompt:      strings.Join(o.args, " "),
-		AllowBypass: o.skipPerms || o.permMode == "bypassPermissions", Notify: tc.notify(),
+		Prompt: strings.Join(o.args, " "),
+		Notify: tc.notify(),
 	}, tea.WithContext(context.Background()))
 	if info.Err != nil && !errors.Is(info.Err, tea.ErrInterrupted) {
 		writeCrash(info.Err)
