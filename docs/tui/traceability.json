@@ -904,10 +904,10 @@
     "tests": "TestTakeBackDaemonQueuedTurns, TestTakeBackLocalQueue, TestLiveQueueTakeBack; internal/history (L3, daemontest over the Unix socket): TestL3SteerDrainedAfterToolResults (late steer queued), TestL3SessionSnapshotWhileBusy (queued_turns, pending_steers); internal/tui/app: TestQueueRowU4TakeAllAboveDraft, TestQueueRowU4EmptyComposer, TestQueueRowU2CaretBeforeQueue, TestQueueRowU4LocalQueueAboveDraft, TestQueueTakeBackConflict, TestQueueRowV1VimK; tests/tui (pty): TestComposerQueueTakeAllBack"
   },
   "COMP-30": {
-    "impl": "turn.steer; core AtToolRoundBoundary hook (internal/application/steer.go); pending_inputs (migration 0007); turn.steer_accepted, turn.steered | internal/tui (TUI-2)",
-    "notes": "send now steers the running turn via turn.steer (Sent row, then a user message at turn.steered; queued fallback toast); Ctrl+Enter and moving work to the background not done | daemon: Daemon side done: input is injected after the round's tool results, before the next model call; a turn that already ended turns it into a queued turn; restart recovery converts leftovers. TUI side pending (TUI team).",
+    "impl": "daemon: turn.send_now (internal/application/sendnow.go: raised queued prompts, 200 ms checks, running execute_shell promoted to a managed process, foreground task child moved to the background, else turn.cancel; loop-phase hooks; ephemeral turn.send_now; feature turn_send_now; internal/server/sendnow.go) with mid-turn delivery at the boundary (COMP-31) | turn.steer kept (internal/application/steer.go) | internal/tui/app/sendnow.go (Ctrl+X Ctrl+S / Alt+S queue the draft, then turn.send_now; Claude Code's \"Moved N running tool call(s) to the background…\" notice), queue.go (turn.steer fallback for daemons without turn_send_now)",
+    "notes": "Claude Code study: docs/cc-parity/research/composer-keys.md §9.7 (uGt/deliverWithoutCancel under tengu_velvet_panda, default on; _Yt decision ie()). The turn is not cancelled when running work can move: the queued prompt reaches the model within the same turn at once; a model call in flight or an unmovable tool call interrupts the turn and the queue runs next, as in Claude Code. Not done: Ctrl+Enter binding; forked skills (sxh has none to move).",
     "status": "partial",
-    "tests": "TestSendNowGatedAndSteer, TestLiveSendNowSteers; internal/history (L3, daemontest over the Unix socket): TestL3SteerDrainedAfterToolResults, TestL3SessionSnapshotWhileBusy; internal/runtime/agent: TestAtToolRoundBoundaryOrderAndPlacement"
+    "tests": "internal/history (L3, daemontest over the Unix socket): TestL3SendNowMovesShellToBackground (delivered in well under 1 s while a 60 s shell keeps running as a managed process), TestL3SendNowFallsBackToCancel, TestL3SendNowInterrupt, TestL3SteerDrainedAfterToolResults, TestL3SessionSnapshotWhileBusy; internal/tui/app: TestSendNowUsesTurnSendNow, TestLiveSendNowMovesShell, TestSendNowGatedAndSteer; internal/runtime/agent: TestAtToolRoundBoundaryOrderAndPlacement; tests/tui (pty): TestSendNowMovesRunningShell"
   },
   "COMP-31": {
     "impl": "daemon: mid-turn delivery of queued prompts at every tool-round boundary after the first model call (internal/application/midturn.go, core AtToolRoundBoundary hook after steering; agent.MidTurnText wrapper; turn.queued_delivered; turn.submit {delivery}; feature queue_mid_turn; UserPromptSubmit hooks via RegisterMidTurnPromptHook) | internal/tui/app/midturn.go (slash-command prompts submitted with delivery turn_end)",
@@ -946,10 +946,10 @@
     "tests": "internal/tui/app: TestQueueSelectRowsU5U6U7, TestQueueSelectedRowColour, TestQueueSelectRowE1EnterEdits, TestQueueSelectRowE1LocalQueue, TestQueueSelectRowD3Down, TestQueueSelectRowX1Esc, TestQueueSelectRowX2Edits, TestQueueSelectRowX3QueueChanges, TestQueueSelectRowS1SendNow, TestQueueSelectHintWithEnterSends, TestQueueRowV1VimK; tests/tui (pty): TestComposerQueueSelectAndEdit"
   },
   "COMP-37": {
-    "impl": "internal/tui/app/queue.go (queueState.enterSends, queueKeys → sendNow → turn.steer); env SXH_QUEUE_ENTER_SENDS",
-    "notes": "Off by default (Claude Code: server flag tengu_jiggly_mochi, off in the binary; its run-time value is not known). Needs the turn_steer capability and a running turn; unit tests only",
+    "impl": "internal/tui/app/queue.go (queueState.enterSends, queueKeys → sendQueuedNow(interrupt) → turn.send_now {interrupt: true}; turn.steer without turn_send_now); env SXH_QUEUE_ENTER_SENDS",
+    "notes": "Off by default (Claude Code: server flag tengu_jiggly_mochi, off in the binary; its run-time value is not known). Like Claude Code's dGt it takes the cancel path: the turn is interrupted and the queue runs next. Needs turn_send_now (or turn_steer) and a running turn; unit tests only",
     "status": "done",
-    "tests": "internal/tui/app: TestQueueRowE2EmptyEnter, TestQueueSelectHintWithEnterSends"
+    "tests": "internal/tui/app: TestQueueRowE2EmptyEnter, TestQueueSelectHintWithEnterSends, TestSendNowUsesTurnSendNow; internal/history: TestL3SendNowInterrupt"
   },
   "EXT-01": {
     "impl": "internal/hooks; internal/extensions/module/hooks.go, stophook.go; internal/extensions/module/module.go (skills ConfigChange); internal/history/compact.go (PreCompact/PostCompact calls); internal/application/extensions.go (CompactionHooks, ConfigChange observer) | internal/tui: app/cmd_hooks.go (hook.progress in the activity line)",

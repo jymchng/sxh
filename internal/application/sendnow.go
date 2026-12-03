@@ -27,8 +27,9 @@ import (
 //     (`moveHolders`), so the tool round ends at once and the prompts
 //     are delivered at its boundary (mid-turn delivery, midturn.go);
 //   - a moved call has not returned yet: wait (at most 8 checks);
-//   - a tool call that cannot move is running: wait two checks, then
-//     interrupt the turn;
+//   - a tool call that cannot move is running: wait two checks (a shell
+//     or task call that has not started its process or child yet: up to
+//     5 s), then interrupt the turn;
 //   - the model is answering: interrupt the turn (the raised prompts run
 //     at once, as the next turn);
 //   - anything else (between steps): wait.
