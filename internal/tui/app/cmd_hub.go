@@ -351,7 +351,7 @@ func (m *Model) hubIntent(msg tea.Msg) tea.Cmd {
 	case hub.ArchiveManyIntent:
 		if !m.gate(string(daemonlink.GateArchive)) {
 			if h != nil {
-				h.Toast("archiving needs sxhd support (session.archive)")
+				h.Toast("archiving needs daemon support (session.archive)")
 			}
 			return nil
 		}
@@ -377,7 +377,7 @@ func (m *Model) hubIntent(msg tea.Msg) tea.Cmd {
 					if failed > 0 {
 						h.Toast("archived " + itoaApp(len(ids)-failed) + " of " + itoaApp(len(ids)) + " in " + label + ": " + rpcErrText(last))
 					} else {
-						h.Toast("archived " + itoaApp(len(ids)) + " in " + label + " · they stay in sxhd and can be restored")
+						h.Toast("archived " + itoaApp(len(ids)) + " in " + label + " · they stay in sxh-daemon and can be restored")
 					}
 				}
 				hubUI(m).pollAt = m.now
