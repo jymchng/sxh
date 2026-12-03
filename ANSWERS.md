@@ -3,6 +3,36 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-03 12:40
+
+**Asked:** Has agent to agent communication been implemented?
+
+**Answer:** Yes. The core is in `main`, and most of the rest was just finished.
+
+- **In `main`:**
+  - The model tools `send_message` and `list_agents` let any session message any other session on the daemon (parent, child, sibling, peer). They need no permission prompt.
+  - Messages are stored durably in the recipient's log.
+  - Delivery happens at the recipient's next tool-round boundary, in order and exactly once. An idle recipient is woken with a new turn.
+  - A finished child sends its parent a `<task_notification>`.
+  - A message is never the user's consent. Framing tags are escaped, and size and queue caps apply.
+  - The TUI shows `› Message from …` and `⎿ Queued for …` / `⎿ Resumed …` lines.
+- **Finished by the memory and messaging stream, merging now:** 12 more MSG rows done.
+  - handles and `children`/`@reply` addressing;
+  - `in_reply_to`;
+  - `notify_when_idle`;
+  - burst, duplicate and loop guards;
+  - expiry and cancelling a queued message;
+  - the refused-messages banner;
+  - the waiting-messages list above the composer.
+- **Still missing:**
+  - MSG-03: a parent blocked on a foreground task reads messages only when the task returns.
+  - MSG-13: `@` handle completion in the composer.
+  - MSG-18: "queued N · from …" lines in the hub peek.
+  - MSG-21: the `sxh message` and `sxh peers` CLI.
+  - MSG-22: teams (planned).
+  - MSG-23: message hooks (planned).
+- **Different from Claude Code by design:** Claude Code links separate processes through per-session sockets. sxh sessions share one daemon, so no sockets are needed. Cross-machine relay and inbound gating are n.a. by owner decision.
+
 ## 2026-12-03 12:10
 
 **Asked:**
