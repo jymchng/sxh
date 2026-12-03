@@ -44,6 +44,7 @@ func coreRoutes(s *Server) []RouteSpec {
 				return nil, jsonrpc.Unauthorized("unknown token")
 			}
 			ci.SetRole(role)
+			ci.setPrincipalToken(p.Token)
 			return map[string]any{"role": string(ci.Role())}, nil
 		}},
 

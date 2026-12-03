@@ -2,6 +2,7 @@ package client
 
 import (
 	"context"
+	"encoding/json"
 	"time"
 )
 
@@ -191,6 +192,43 @@ type TerminateResult struct {
 func (c *Client) SessionTerminate(ctx context.Context, sessionID string) (*TerminateResult, error) {
 	var out TerminateResult
 	if err := c.Do(ctx, "session.terminate", map[string]any{"session_id": sessionID}, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// ClientPrefs is a per-principal preference document (client.prefs.get /
+// client.prefs.set, feature client_prefs).
+type ClientPrefs struct {
+	Key       string          `json:"key"`
+	Principal string          `json:"principal"`
+	Value     json.RawMessage `json:"value"`
+	Revision  int64           `json:"revision"`
+	UpdatedAt *time.Time      `json:"updated_at,omitempty"`
+	UpdatedBy string          `json:"updated_by,omitempty"`
+	Unchanged bool            `json:"unchanged,omitempty"`
+}
+
+// ClientPrefsGet reads the caller's principal's document under key
+// (Revision 0 and Value null when none was written).
+func (c *Client) ClientPrefsGet(ctx context.Context, key string) (*ClientPrefs, error) {
+	var out ClientPrefs
+	if err := c.Do(ctx, "client.prefs.get", map[string]any{"key": key}, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// ClientPrefsSet writes the document under key. expectedRevision < 0
+// writes unconditionally; otherwise a stale revision is a -32002
+// revision_mismatch.
+func (c *Client) ClientPrefsSet(ctx context.Context, key string, value any, expectedRevision int64) (*ClientPrefs, error) {
+	params := map[string]any{"key": key, "value": value}
+	if expectedRevision >= 0 {
+		params["expected_revision"] = expectedRevision
+	}
+	var out ClientPrefs
+	if err := c.Do(ctx, "client.prefs.set", params, &out); err != nil {
 		return nil, err
 	}
 	return &out, nil

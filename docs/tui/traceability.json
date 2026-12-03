@@ -1235,15 +1235,15 @@
   },
   "HUB-17": {
     "impl": "events.subscribe_all (global lifecycle feed, per-session order, overflow ends it with events.closed); session.overview (activity line, usage aggregate, child counts, needs_input, workspace filter); TUI (TUI-5): session.overview polled every 2 s while open (30 s in the background for the footer), backoff on error with the reason shown; session.list + permission.list fallback with a visible note; TUI (HUB partials): with events.subscribe_all (daemonlink GlobalFeed) the hub says `live`, re-reads session.overview 250 ms after any lifecycle event (also for the footer counts), and polls only every 10 s as a safety net; a feed that ends (overflow, lost connection) falls back to 2 s polling and is reopened after 5 s, then the overview is read again; pins, order and seen markers are kept by the TUI (HUB-03)",
-    "notes": "Remaining (sxhd): per-principal unseen markers, pins and order, and notification routing (HUB-18); the global feed is live-only (the TUI re-reads session.overview after a reconnect).",
+    "notes": "Remaining: the TUI reads and writes the per-principal hub document (client.prefs, daemon side done in HUB-18) and notification routing; the global feed is live-only (the TUI re-reads session.overview after a reconnect).",
     "status": "partial",
     "tests": "internal/agents/hub_l3_test.go:TestSubscribeAllReceivesEventsOfTwoSessions, internal/agents/hub_l3_test.go:TestOverviewContents, internal/server/subscribe_all_test.go:TestParseKinds; internal/tui/hub: TestHubErrorAndFallback, TestHubLiveSaysNoPolling; internal/tui/app: TestTUI5HubClosedGates, TestLiveTUI5Hub; internal/tui/app: TestTUI5HubLiveFeed; internal/tui/daemonlink: TestIntegrationSubscribeAll"
   },
   "HUB-18": {
-    "impl": "",
-    "notes": "Not implemented: per-principal hub preferences (pins, order, seen markers) are not stored by the daemon. Impact: the hub cannot keep pins, ordering or unseen badges across clients or restarts; a client may keep them locally. Remaining: a small per-client-id preferences table with get/set methods, and seen markers advanced by the hub.",
-    "status": "gap",
-    "tests": ""
+    "impl": "PART-D: per-principal client preferences in the daemon: client.prefs.get / client.prefs.set {key, value, expected_revision?} (migration 0017 client_prefs; internal/application/prefs.go; internal/server/routes_prefs.go), principal local or token:<digest>, revision checks, client.prefs.changed to the principal's other connections; key hub documented (pins, order, collapsed, group_by, seen, warned); feature client_prefs; docs/protocol.md",
+    "notes": "Daemon side done. TUI side pending (internal/tui/app/cmd_hub.go loadHubPrefs/saveHubPrefs): the hub still keeps its choices in <state>/tui/hub.json only; it should read client.prefs.get {key: hub} on open (local file first), write client.prefs.set on each change, and re-read on client.prefs.changed.",
+    "status": "partial",
+    "tests": "internal/agents/prefs_l3_test.go:TestClientPrefsSharedPerPrincipal"
   },
   "HUB-19": {
     "impl": "TUI (TUI-5): `!` is listed as not available in the dispatch placeholder",
