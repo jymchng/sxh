@@ -3,8 +3,11 @@
 
 Each area row of the table gives applicable/adapted/n.a. counts per
 priority (P0..P3, a trailing * ignored). STANCE rows count as adapted.
-The script rewrites the table rows, the **All** row, and the
-"Requirements: N in M areas" line, then prints what changed.
+The script rewrites the table rows, the **All** row, the
+"Requirements: N in M areas" line, the starred-priority count, and the
+"Evidence class" and "Side" lines, then prints what changed. Columns are
+read from the right (Class, Applicability, Pri, Side), so both the area
+tables and the STANCE table work; pipes inside a cell must be escaped.
 
 Usage: python3 scripts/req-counts.py [--check]
   --check  exit 1 if the file is not up to date (no write).
@@ -36,12 +39,18 @@ def main():
         sys.exit("no '## 3. Summary counts' section")
     counts = collections.defaultdict(lambda: collections.defaultdict(lambda: [0, 0, 0]))
     order, area_rows, stance = [], 0, 0
+    classes, sides, starred = collections.Counter(), collections.Counter(), 0
     for line in head.splitlines():
         m = ROW.match(line)
         if not m:
             continue
-        cols = [c.strip() for c in line.split(" | ")]
-        area, app, pri = m.group(1), cols[4], cols[-2].rstrip("*").strip(" |")
+        cols = [c.strip() for c in re.split(r"(?<!\\)\|", line)[1:-1]]
+        if len(cols) not in (7, 8):
+            sys.exit(f"{m.group(1)}-{m.group(2)}: {len(cols)} cells (an unescaped | in a cell?)")
+        classes[cols[-4]] += 1
+        sides[cols[-1]] += 1
+        starred += cols[-2].endswith("*")
+        area, app, pri = m.group(1), cols[-3], cols[-2].rstrip("*").strip()
         if pri not in PRIS:
             sys.exit(f"{m.group(1)}-{m.group(2)}: bad priority {cols[-2]!r}")
         if area not in order:
@@ -71,6 +80,16 @@ def main():
     req_line = (f"- Requirements: **{total}** in {len(order)} areas "
                 f"({area_rows} area rows + {stance} stance rows).")
 
+    class_line = ("- Evidence class: " + ", ".join(
+        f"{k} {classes[k]}" for k in ["observed", "documented", "inferred", "unverified-claim", "sxh-design", "binary"]) + ".")
+    unknown = set(classes) - {"observed", "documented", "inferred", "unverified-claim", "sxh-design", "binary"}
+    if unknown:
+        sys.exit(f"unknown evidence class(es): {sorted(unknown)}")
+    side_line = (f"- Side: TUI {sides['TUI']}, daemon {sides['daemon']}, both {sides['both']}, "
+                 f"CLI {sides['CLI']}, — {sides['—']} (`—` = n.a.).")
+    if sum(sides.values()) != sum(sides[k] for k in ["TUI", "daemon", "both", "CLI", "—"]):
+        sys.exit(f"unknown side(s): {sorted(sides)}")
+
     out, changed = [], []
     for line in rest.splitlines():
         m = re.match(r"^\| ([A-Z][A-Z0-9]*) \|", line)
@@ -80,6 +99,12 @@ def main():
             new = all_row
         elif line.startswith("- Requirements: **"):
             new = req_line
+        elif line.startswith("- Evidence class: "):
+            new = class_line
+        elif line.startswith("- Side: "):
+            new = side_line
+        elif "rows carry a starred" in line:
+            new = re.sub(r"\d+ rows carry a starred", f"{starred} rows carry a starred", line)
         else:
             new = line
         if new != line:
