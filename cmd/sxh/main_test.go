@@ -233,3 +233,11 @@ func TestHeadlessTurnFailed(t *testing.T) {
 		t.Fatalf("code %d stderr %q", code, errw)
 	}
 }
+
+// CMD-53: --disable-slash-commands (Claude Code's flag) is parsed.
+func TestParseDisableSlashCommands(t *testing.T) {
+	o, err := parseFlags([]string{"--disable-slash-commands"}, io.Discard)
+	if err != nil || !o.noSlash {
+		t.Fatalf("%+v %v", o, err)
+	}
+}

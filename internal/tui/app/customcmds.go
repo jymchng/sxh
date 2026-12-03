@@ -114,7 +114,7 @@ func (m *Model) fetchCustomCmds() tea.Cmd {
 	st := feature[customCmds](m, "custom")
 	st.sid = m.s.ID()
 	st.items, st.kinds = nil, nil
-	if !m.gate(string(daemonlink.GateCommands)) || st.sid == "" {
+	if !m.gate(string(daemonlink.GateCommands)) || st.sid == "" || m.o.DisableSlashCommands {
 		return nil
 	}
 	st.loading = true

@@ -776,3 +776,20 @@ func TestRenameGeneratesAName(t *testing.T) {
 		}
 	}
 }
+
+// CMD-53: --disable-slash-commands leaves custom commands and skills out
+// of the / menu; built-in commands stay.
+func TestDisableSlashCommands(t *testing.T) {
+	link := newScriptLink("commands")
+	link.on("commands.list", func(map[string]any) (any, error) {
+		return map[string]any{"commands": []map[string]any{{"name": "deploy", "description": "Deploy the app", "source": "project", "kind": "command"}}}, nil
+	})
+	f := newFixtureWith(t, fixtureOpts{link: link, opts: func(o *Options) { o.DisableSlashCommands = true }})
+	f.typeText("/dep")
+	if strings.Contains(f.screen(), "/deploy") || len(link.CallsTo("commands.list")) != 0 {
+		t.Fatalf("custom command listed:\n%s", f.screen())
+	}
+	f.m.comp.SetValue("")
+	f.typeText("/hel")
+	f.mustContain("/help")
+}
