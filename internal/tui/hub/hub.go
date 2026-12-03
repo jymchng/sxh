@@ -144,9 +144,12 @@ type Options struct {
 type PeekData struct {
 	SessionID string
 	Items     []state.Item     // last conversation items, oldest first
-	Approvals []state.Approval // pending approvals
+	Approvals []state.Approval // pending approvals, the session's own first
 	Turn      *state.Turn      // latest turn
 	Err       string
+	// ChildTitles names the subagent sessions whose approvals are listed
+	// (HUB-13: a child's request surfaces on its root row).
+	ChildTitles map[string]string
 }
 
 // Hub is the agent hub screen.
@@ -1297,7 +1300,11 @@ func (h *Hub) peekBody(env dialogs.Env, e *Entry, inner int) []string {
 			wait += " · expires in " + anim.FormatElapsed(a.ExpiresAt.Sub(env.Now).Truncate(time.Second))
 		}
 		if a.SessionID != "" && a.SessionID != e.SessionID {
-			wait += " · from a subagent"
+			if t := d.ChildTitles[a.SessionID]; t != "" {
+				wait += " · from " + t
+			} else {
+				wait += " · from a subagent"
+			}
 		}
 		if wait != "" {
 			add(theme.Subtle, strings.TrimPrefix(wait, " · "))

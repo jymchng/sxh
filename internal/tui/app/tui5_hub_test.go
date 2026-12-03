@@ -305,3 +305,58 @@ func TestTUI5HubReducedMotionAndASCII(t *testing.T) {
 	g.advance(0)
 	g.lacks("⠋")
 }
+
+// TestTUI5HubPeekChildApproval: a root row whose subagent waits for an
+// approval (HUB-13) peeks the child's request (session.tree, then
+// permission.list for the child) and decides it against the child.
+func TestTUI5HubPeekChildApproval(t *testing.T) {
+	f := hubFixture(t)
+	entries := hubEntries()
+	entries[2]["children_needing_input"] = 1 // docs sweep's child waits
+	in := map[string]any{"command": "rm -rf build/"}
+	f.route(router{
+		"session.overview": okv(map[string]any{"sessions": entries}),
+		"session.tree": okv(map[string]any{"root": map[string]any{"session_id": "ses-3", "children": []any{
+			map[string]any{"session_id": "ses-3c", "kind": "subagent", "description": "Clean the build tree", "subagent_type": "general-purpose", "pending_approvals": 1},
+		}}}),
+		"permission.list": func(p map[string]any) (any, error) {
+			if p["session_id"] != "ses-3c" || p["state"] != "PENDING" {
+				t.Errorf("permission.list %+v", p)
+			}
+			return map[string]any{"approvals": []any{map[string]any{"id": "ap-c3", "turn_id": "kt", "tool": "execute_shell", "state": "PENDING", "input": in}}}, nil
+		},
+		"permission.approve": okv(map[string]any{"id": "ap-c3", "state": "APPROVED"}),
+	})
+	f.m.openHub(false)
+	f.advance(0)
+	f.has("from a subagent")
+	f.selectRow("ses-3")
+	f.key("space")
+	f.has("approve execute_shell:", "rm -rf build/", "from Clean the build tree", "a approve")
+	f.key("a")
+	if p := f.lastCall("permission.approve"); p["approval_id"] != "ap-c3" {
+		t.Fatalf("approve %+v", p)
+	}
+	// The decision is made on the child: TUI-3's path attaches to it as approver.
+	child := false
+	for _, a := range f.link.CallsTo("session.attach") {
+		child = child || (a.Args[0] == "ses-3c" && a.Args[1] == daemonlink.RoleApprover)
+	}
+	if !child {
+		t.Fatalf("no approver attachment on the child: %+v", f.link.CallsTo("session.attach"))
+	}
+	f.has("approved")
+
+	// Without session.tree the peek shows the root's own state only.
+	f2 := hubFixture(t, "session_overview")
+	delete(f2.m.o.Caps.Methods, "session.tree")
+	f2.route(router{"session.overview": okv(map[string]any{"sessions": entries})})
+	f2.m.openHub(false)
+	f2.advance(0)
+	f2.selectRow("ses-3")
+	f2.key("space")
+	if len(f2.link.CallsTo("session.tree")) != 0 {
+		t.Fatal("session.tree called with the gate closed")
+	}
+	f2.has("Editing docs/protocol.md")
+}

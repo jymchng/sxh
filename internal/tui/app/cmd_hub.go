@@ -448,10 +448,16 @@ func (m *Model) peek(id string) tea.Cmd {
 		return nil
 	}
 	link, ctx := m.o.Link, m.ctx
+	tree := m.gate(string(daemonlink.GateSessionTree))
 	return async(func() func(*Model) tea.Cmd {
 		snap, err := link.Attach(ctx, id, daemonlink.RoleObserver)
 		if err == nil {
 			_ = link.Detach(ctx, id)
+		}
+		var child []state.Approval
+		var titles map[string]string
+		if err == nil && tree {
+			child, titles = childApprovals(ctx, link, id)
 		}
 		return func(m *Model) tea.Cmd {
 			h := m.hub()
@@ -466,10 +472,51 @@ func (m *Model) peek(id string) tea.Cmd {
 			s.Load(snap)
 			d := peekFrom(s)
 			d.SessionID = id
+			d.Approvals = append(d.Approvals, child...)
+			d.ChildTitles = titles
 			h.SetPeek(d)
 			return nil
 		}
 	})
+}
+
+// childApprovals reads the pending approvals of a session's subagent
+// descendants (session.tree, then permission.list per waiting child), so
+// the peek of a root row can show and decide them (HUB-13). Deciding goes
+// through TUI-3's path, which attaches to the child as approver; the
+// decision is recorded against the child.
+func childApprovals(ctx context.Context, link daemonlink.Link, id string) ([]state.Approval, map[string]string) {
+	var r struct {
+		Root state.TreeNode `json:"root"`
+	}
+	if link.Call(ctx, "session.tree", map[string]any{"session_id": id}, &r) != nil {
+		return nil, nil
+	}
+	var out []state.Approval
+	titles := map[string]string{}
+	var walk func(n *state.TreeNode)
+	walk = func(n *state.TreeNode) {
+		for i := range n.Children {
+			ch := &n.Children[i]
+			if ch.PendingApprovals > 0 {
+				var pr struct {
+					Approvals []state.Approval `json:"approvals"`
+				}
+				if link.Call(ctx, "permission.list", map[string]any{"session_id": ch.SessionID, "state": state.ApprovalPending}, &pr) == nil {
+					for _, a := range pr.Approvals {
+						if a.SessionID == "" {
+							a.SessionID = ch.SessionID
+						}
+						out = append(out, a)
+					}
+					titles[ch.SessionID] = nonEmpty(ch.Description, nonEmpty(ch.Name, nonEmpty(ch.SubagentType, ch.SessionID)))
+				}
+			}
+			walk(ch)
+		}
+	}
+	walk(&r.Root)
+	return out, titles
 }
 
 func peekFrom(s *state.Session) hub.PeekData {
