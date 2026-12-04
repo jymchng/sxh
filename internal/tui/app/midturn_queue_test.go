@@ -292,3 +292,33 @@ func TestQueuedCommandWaitsForAsyncCommand(t *testing.T) {
 		t.Fatalf("runs %q", got)
 	}
 }
+
+// sxhOnlyImmediate are sxh's own commands that Claude Code has no
+// counterpart for; owner decision (2026-12-04): they keep running at
+// once while a turn runs (docs/cc-parity/midturn-queue.md §4).
+var sxhOnlyImmediate = []string{"steer", "msg", "approvals", "interrupt", "unqueue", "stop-agents", "agents", "todos", "hub", "back", "profile"}
+
+// CMD-51 (owner decision): every sxh-only command runs at once during a
+// running turn: typed and submitted, it never enters the queue.
+func TestSxhOnlyCommandsRunMidTurn(t *testing.T) {
+	for _, name := range sxhOnlyImmediate {
+		c, ok := commands.Lookup(name)
+		if !ok {
+			t.Fatalf("/%s is not registered", name)
+		}
+		if !runsMidTurn(c, "") || !runsMidTurn(c, "x") {
+			t.Fatalf("/%s must run at once mid-turn", name)
+		}
+	}
+	for _, name := range sxhOnlyImmediate {
+		f, _ := midTurnFixture(t)
+		f.typeText("/" + name)
+		f.key("enter")
+		if len(f.m.queue) != 0 {
+			t.Fatalf("/%s was queued mid-turn: %+v", name, f.m.queue)
+		}
+		if scr := f.screen(); strings.Contains(scr, f.m.g.Prompt+" /"+name) && strings.Contains(scr, "Queued") {
+			t.Fatalf("/%s drawn as queued:\n%s", name, scr)
+		}
+	}
+}

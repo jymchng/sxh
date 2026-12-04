@@ -277,6 +277,9 @@ func (m *Model) escape() tea.Cmd {
 	if t := m.s.ActiveTurn(); t != nil && m.o.Role.CanSubmit() {
 		return m.interrupt()
 	}
+	if cmd, ok := m.cancelShell(); ok { // a running "!" command (shell.go)
+		return cmd
+	}
 	if !m.comp.Empty() {
 		if !m.escAt.IsZero() && m.now.Sub(m.escAt) < doublePress {
 			m.escAt = time.Time{}

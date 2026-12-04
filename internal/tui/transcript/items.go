@@ -69,6 +69,10 @@ type UserPromptStyle struct {
 	// MaxLines keeps the first n lines of the text and adds
 	// "… +N lines" (0 keeps all).
 	MaxLines int
+	// Bang draws a user "!" command: the `!` glyph in the shell colour
+	// on the bash band (Claude Code's bashBorder on
+	// bashMessageBackgroundColor), the text as typed.
+	Bang bool
 }
 
 // UserPrompt renders text the way the transcript draws a user message:
@@ -86,9 +90,16 @@ func UserPrompt(text string, w int, o Options, st UserPromptStyle) []string {
 			txt = strings.Join(ls[:st.MaxLines], "\n") + "\n… +" + itoa(len(ls)-st.MaxLines) + " lines"
 		}
 	}
-	pw := term.Width(g.Prompt) + 1
-	lines := wrapSpans(userSpans(txt, th), w-pw, w-pw)
-	band := th.Spec(theme.UserMessageBg)
+	glyph := g.Prompt
+	bandTok := theme.UserMessageBg
+	spans := userSpans(txt, th)
+	if st.Bang {
+		glyph, bandTok = "!", theme.BashMessageBg
+		spans = []span{plainSpan(txt)}
+	}
+	pw := term.Width(glyph) + 1
+	lines := wrapSpans(spans, w-pw, w-pw)
+	band := th.Spec(bandTok)
 	if st.Dim {
 		// Subtle text on the band; in 16 colours subtle is bright black,
 		// the band itself, so the text is faint instead.
@@ -101,6 +112,8 @@ func UserPrompt(text string, w int, o Options, st UserPromptStyle) []string {
 	prompt := theme.Spec{}
 	if th.NoColor {
 		prompt.Bold = true
+	} else if st.Bang {
+		prompt.FG = th.Spec(theme.ShellBorder).FG
 	}
 	if st.Selected {
 		if fg := th.Spec(theme.Suggestion).FG; fg != nil {
@@ -111,7 +124,7 @@ func UserPrompt(text string, w int, o Options, st UserPromptStyle) []string {
 	out := make([]string, len(lines))
 	for i, l := range lines {
 		if i == 0 && st.Glyph {
-			l = l.prefixed(span{text: g.Prompt, sp: prompt}, plainSpan(" "))
+			l = l.prefixed(span{text: glyph, sp: prompt}, plainSpan(" "))
 		} else {
 			l = l.prefixed(plainSpan(strings.Repeat(" ", pw)))
 		}

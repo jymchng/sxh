@@ -135,7 +135,7 @@ func runsMidTurn(c *commands.Command, args string) bool {
 // queueWhileBusy queues a command line or `!` input that must wait for
 // the running turn to end, and reports whether it did.
 func (m *Model) queueWhileBusy(q localInput) bool {
-	if !m.busy() || !m.o.Role.CanSubmit() {
+	if (!m.busy() && !m.shellHolding()) || !m.o.Role.CanSubmit() {
 		return false
 	}
 	m.queue = append(m.queue, q)
@@ -172,7 +172,7 @@ func init() {
 		if len(m.queue) == 0 || m.queue[0].kind == inputPrompt || m.dlg.Len() > 0 || midTurnUI(m).localSteps > 0 {
 			return nil
 		}
-		if st := feature[shellRuns](m, "shell"); len(st.runs) > 0 {
+		if st := feature[shellRuns](m, "shell"); len(st.runs) > 0 || m.shellPending() {
 			return nil
 		}
 		return m.drainQueue()

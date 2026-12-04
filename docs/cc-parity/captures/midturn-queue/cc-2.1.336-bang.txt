@@ -1,0 +1,50 @@
+
+  On a February night, the fog came in thick and sudden, the kind that swallowed the horizon whole. Elias was at the
+  window of the lantern room when he heard it: a low, mournful horn, closer than it should have been, and then the grind
+  of something heavy against the rocks below.
+
+  The automated system had failed. He could see the main beam stuttering, its rhythm broken by a fault light blinking
+  red on the console. The radio crackled with a voice from the coast guard station, asking for confirmation, asking for
+  a status report. Elias picked up the handset and found his voice steady.
+
+  "Grey Point Light, keeper on duty," he said. "Fog bank, visibility under fifty meters. Main lamp fault. I'm lighting
+  the backup now."
+
+  He worked by the glow of a single lamp, hands moving with the muscle memory of three decades. He cranked the old
+  mechanism, set the lens turning, and watched the faint beam begin to reach out over the water. It was not much, but it
+  was enough to show a fishing trawler, its crew shouting across the deck, the shape of the channel markers they had
+  been steering blind toward. The trawler turned. Its engines slowed. Then it passed safely into the harbor's mouth.
+
+  When the sun finally burned through the fog the next morning, Elias sat on the cottage step with a cup of cold tea in
+  his hands. The coast guard had sent a launch to check on him. The young officer had shaken his hand and said,
+  awkwardly, that they had not realized the old light was still maintained.
+
+  "It's always been maintained," Elias said. "Somebody has to be here, in case."
+
+  He looked up at the tower, the white paint gleaming in the early sun, and thought of Margaret's voice. It's keeping
+  them safe, whether they know it or not.
+
+  That evening, he climbed the one hundred and twelve steps again, counting quietly under his breath, and wrote in the
+  logbook: Weather clear. Visibility excellent. All vessels accounted for. And for the first time in a decade, he felt
+  that the light was truly his again.
+
+✻ Sautéed for 9s · done 6:20 PM
+
+! echo Q1
+  ⎿  Q1
+
+● The command ran and printed Q1 to stdout, with stderr empty.
+
+✻ Worked for 2s · done 6:20 PM
+
+! echo Q2
+  ⎿  Q2
+
+● The command ran and printed Q2 to stdout, with stderr empty.
+
+✻ Sautéed for 2s · done 6:20 PM
+
+─────────────────────────────────────────────────────────────────────────────────────────────────────── sxh, ai-slave3 ─
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ accept edits on (shift+tab to cycle)

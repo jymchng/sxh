@@ -19,6 +19,10 @@ import (
 func init() {
 	RegisterRoutes("workspace", workspaceRoutes)
 	RegisterFeatures("workspace_files", "workspace_git", "workspace_roots", "worktree_sessions", "user_shell", "todos")
+	// shell_respond: session.shell {respond} starts the model turn that
+	// answers the command, session.shell_cancel stops a running command,
+	// stdout and stderr are one stream (Claude Code 2.1.336).
+	RegisterFeatures(FeatureShellRespond)
 }
 
 // sessionIDParam decodes and requires params.session_id.
@@ -166,12 +170,15 @@ func workspaceRoutes(s *Server) []RouteSpec {
 			}
 			return &dto.WorktreeSession{Session: dto.FromSession(sess), Worktree: dto.FromWorktree(wt)}, nil
 		}},
-		{Method: methods.SessionShell, Role: ctl, Session: SessionParam, Handler: func(ctx context.Context, params json.RawMessage) (any, *jsonrpc.Error) {
+		// Concurrent: a command runs for up to 10 minutes and must not
+		// hold the connection (session.shell_cancel, Esc, arrives on it).
+		{Method: methods.SessionShell, Role: ctl, Session: SessionParam, Concurrent: true, Timeout: application.MaxShellTimeout + time.Minute, Handler: func(ctx context.Context, params json.RawMessage) (any, *jsonrpc.Error) {
 			var p struct {
 				SessionID      string `json:"session_id"`
 				Command        string `json:"command"`
 				TimeoutMS      int64  `json:"timeout_ms"`
 				IdempotencyKey string `json:"idempotency_key"`
+				Respond        bool   `json:"respond"`
 			}
 			if rerr := sessionIDParam(params, &p); rerr != nil {
 				return nil, rerr
@@ -181,7 +188,7 @@ func workspaceRoutes(s *Server) []RouteSpec {
 			}
 			res, err := app.SessionShell(ctx, application.ShellOptions{
 				SessionID: p.SessionID, Command: p.Command, Timeout: time.Duration(p.TimeoutMS) * time.Millisecond,
-				IdempotencyKey: p.IdempotencyKey, By: ClientIDFrom(ctx),
+				IdempotencyKey: p.IdempotencyKey, By: ClientIDFrom(ctx), Respond: p.Respond,
 			})
 			if err != nil {
 				return nil, MapError(err)
@@ -189,7 +196,23 @@ func workspaceRoutes(s *Server) []RouteSpec {
 			return &dto.ShellResult{
 				ShellID: res.ShellID, ItemID: res.ItemID, ExitCode: res.ExitCode, Stdout: res.Stdout, Stderr: res.Stderr,
 				Truncated: res.Truncated, TimedOut: res.TimedOut, DurationMS: res.DurationMS, Deferred: res.Deferred,
+				Interrupted: res.Interrupted, ReplyTurnID: res.ReplyTurnID,
 			}, nil
+		}},
+		{Method: methods.SessionShellCancel, Role: ctl, Session: SessionParam, Handler: func(ctx context.Context, params json.RawMessage) (any, *jsonrpc.Error) {
+			var p struct {
+				SessionID      string `json:"session_id"`
+				ShellID        string `json:"shell_id"`
+				IdempotencyKey string `json:"idempotency_key"`
+			}
+			if rerr := sessionIDParam(params, &p); rerr != nil {
+				return nil, rerr
+			}
+			ok, err := app.SessionShellCancel(ctx, p.SessionID, p.ShellID, p.IdempotencyKey)
+			if err != nil {
+				return nil, MapError(err)
+			}
+			return map[string]any{"cancelled": ok}, nil
 		}},
 		{Method: methods.SessionTodos, Handler: func(ctx context.Context, params json.RawMessage) (any, *jsonrpc.Error) {
 			var p struct {
@@ -211,3 +234,8 @@ func workspaceRoutes(s *Server) []RouteSpec {
 		}},
 	}
 }
+
+// FeatureShellRespond advertises session.shell {respond},
+// session.shell_cancel and the merged output stream of user commands
+// (docs/protocol/workspace.md "User shell").
+const FeatureShellRespond = "shell_respond"

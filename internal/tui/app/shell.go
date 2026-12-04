@@ -9,6 +9,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/sxh-io/sxh/internal/tui/composer"
+	"github.com/sxh-io/sxh/internal/tui/daemonlink"
 	"github.com/sxh-io/sxh/internal/tui/state"
 	"github.com/sxh-io/sxh/internal/tui/term"
 	"github.com/sxh-io/sxh/internal/tui/theme"
@@ -22,9 +23,29 @@ import (
 // durable user_shell item, rendered `! cmd` then `⎿ output` untruncated.
 // A command run while a turn is active is deferred by the daemon: its
 // item lands when the turn ends, and the live area keeps the result until
-// then. The daemon does not start a model turn after the command.
+// then.
+//
+// As in Claude Code 2.1.336 (docs/cc-parity/midturn-queue.md §6): with
+// the daemon's shell_respond feature a model turn follows the command
+// and answers its output (session.shell {respond: true}; the turn has no
+// prompt row); Esc while the command runs stops it (session.shell_cancel),
+// records nothing and puts the command back in the composer; input typed
+// meanwhile waits until the command and its answer are over.
+
+// GateShellRespond opens session.shell {respond} and session.shell_cancel.
+const GateShellRespond daemonlink.Gate = "shell_respond"
 
 func init() {
+	daemonlink.RegisterGate(GateShellRespond, []string{"session.shell_cancel"})
+	RegisterDeadlineHook(func(m *Model) time.Time {
+		// The `Running… (Ns)` row counts seconds.
+		for _, run := range feature[shellRuns](m, "shell").runs {
+			if run.result == nil && !run.started.IsZero() {
+				return m.now.Truncate(time.Second).Add(time.Second)
+			}
+		}
+		return time.Time{}
+	})
 	RegisterSubmitHook(func(m *Model, sub composer.Submission) (tea.Cmd, bool) {
 		if !sub.Shell {
 			return nil, false
@@ -56,9 +77,13 @@ type shellRun struct {
 	command string
 	shellID string // from process.output (started) or the result
 	result  *shellResult
+	started time.Time
 }
 
-type shellRuns struct{ runs []*shellRun }
+type shellRuns struct {
+	runs    []*shellRun
+	replies map[string]bool // turns answering a command, until they end
+}
 
 // shellResult is the session.shell result.
 type shellResult struct {
@@ -71,6 +96,10 @@ type shellResult struct {
 	TimedOut   bool   `json:"timed_out"`
 	DurationMS int64  `json:"duration_ms"`
 	Deferred   bool   `json:"deferred"`
+	// Interrupted: stopped by Esc (session.shell_cancel); nothing recorded.
+	Interrupted bool `json:"interrupted"`
+	// ReplyTurnID is the model turn answering the command.
+	ReplyTurnID string `json:"reply_turn_id"`
 }
 
 type shellDoneMsg struct {
@@ -86,15 +115,17 @@ func (m *Model) runShell(command string) tea.Cmd {
 		m.comp.SetValue(command)
 		return nil
 	}
-	run := &shellRun{key: newIdemKey(), command: command}
+	run := &shellRun{key: newIdemKey(), command: command, started: m.now}
 	st := feature[shellRuns](m, "shell")
 	st.runs = append(st.runs, run)
 	link, ctx, sid := m.o.Link, m.ctx, m.s.ID()
+	params := map[string]any{"session_id": sid, "command": command, "idempotency_key": run.key}
+	if m.gate(string(GateShellRespond)) {
+		params["respond"] = true
+	}
 	return func() tea.Msg {
 		var res shellResult
-		err := link.Call(ctx, "session.shell", map[string]any{
-			"session_id": sid, "command": command, "idempotency_key": run.key,
-		}, &res)
+		err := link.Call(ctx, "session.shell", params, &res)
 		return shellDoneMsg{key: run.key, res: res, err: err}
 	}
 }
@@ -115,9 +146,25 @@ func (m *Model) shellDone(r shellDoneMsg) tea.Cmd {
 			return nil
 		}
 		res := r.res
+		if res.Interrupted {
+			// Esc stopped it: Claude Code drops the rows and gives the
+			// command back to the composer.
+			st.runs = append(st.runs[:i], st.runs[i+1:]...)
+			if m.comp.Empty() {
+				m.comp.SetShellMode(true)
+				m.comp.SetValue(run.command)
+			}
+			return nil
+		}
 		run.result = &res
 		if res.ShellID != "" {
 			run.shellID = res.ShellID
+		}
+		if res.ReplyTurnID != "" {
+			if st.replies == nil {
+				st.replies = map[string]bool{}
+			}
+			st.replies[res.ReplyTurnID] = true
 		}
 		if res.Deferred {
 			m.toasts.Show("the command ran; its output joins the conversation when the turn ends", m.now, 5*time.Second)
@@ -131,6 +178,11 @@ func (m *Model) shellDone(r shellDoneMsg) tea.Cmd {
 // adopts the shell id of a started live command with the same text.
 func (m *Model) pruneShells() {
 	st := feature[shellRuns](m, "shell")
+	for id := range st.replies {
+		if t := m.s.Turn(id); t != nil && !state.IsActiveTurn(t.Status) && t.Status != state.TurnQueued {
+			delete(st.replies, id)
+		}
+	}
 	if len(st.runs) == 0 {
 		return
 	}
@@ -206,7 +258,11 @@ func (m *Model) shellLiveRows(w int) []string {
 				rows = append(rows, m.th.Render(theme.Subtle, term.Truncate(ln, max(w-transcript.ResultIndent, 1))))
 			}
 		}
-		rows = append(rows, m.th.Render(theme.Subtle, "Running"+m.g.Ellipsis))
+		running := "Running" + m.g.Ellipsis
+		if !run.started.IsZero() {
+			running += fmt.Sprintf(" (%ds)", int(m.now.Sub(run.started)/time.Second))
+		}
+		rows = append(rows, m.th.Render(theme.Subtle, running))
 		out = append(out, transcript.ResultRows(c, rows)...)
 	}
 	return out
@@ -236,58 +292,109 @@ func renderUserShell(it *state.Item, c transcript.RenderCtx) []string {
 	return shellBlock(userShellOf(it), c)
 }
 
+// shellHeader is the command row, as Claude Code 2.1.336 draws it: `! `
+// in the shell colour and the command, on the bash band.
 func shellHeader(command string, c transcript.RenderCtx) []string {
-	th := c.O.Theme
-	lines := term.WrapIndent(term.Sanitize(command, term.Inline), c.W, "! ", "  ")
-	for i, l := range lines {
-		if i == 0 && strings.HasPrefix(l, "!") {
-			l = th.Render(theme.ShellBorder, "!") + l[1:]
-		}
-		lines[i] = l
-	}
-	return lines
+	return transcript.UserPrompt(command, c.W, c.O, transcript.UserPromptStyle{Glyph: true, Bang: true})
 }
 
+// shellBlock renders a finished command as Claude Code does: one output
+// stream under `⎿`, in the error colour when the command failed (Claude
+// Code reports the output of a failed command as stderr), untruncated;
+// `(Bash completed with no output)` for a quiet success, `(No output)`
+// for a quiet failure. Claude Code shows no exit code; sxh adds its own
+// notes for a timeout and a cut.
 func shellBlock(u userShell, c transcript.RenderCtx) []string {
 	th := c.O.Theme
 	out := shellHeader(u.Command, c)
 	avail := max(c.W-transcript.ResultIndent, 1)
+	failed := u.ExitCode != 0 || u.TimedOut
+	text := u.Stdout + u.Stderr // older items kept the streams apart
+	text = strings.TrimRight(term.Sanitize(text, term.ToolOutput), "\n")
 	var rows []string
-	add := func(text string, tok theme.Token, plain bool) {
-		text = strings.TrimRight(term.Sanitize(text, term.ToolOutput), "\n")
+	for _, ln := range strings.Split(text, "\n") {
 		if text == "" {
-			return
+			break
 		}
-		for _, ln := range strings.Split(text, "\n") {
-			for _, wl := range term.Wrap(ln, avail) {
-				if plain {
-					rows = append(rows, wl)
-				} else {
-					rows = append(rows, th.Render(tok, wl))
-				}
+		for _, wl := range term.Wrap(ln, avail) {
+			if failed {
+				rows = append(rows, th.Render(theme.Error, wl))
+			} else {
+				rows = append(rows, wl)
 			}
 		}
 	}
-	add(u.Stdout, theme.Text, true)
-	add(u.Stderr, theme.Error, false)
 	if len(rows) == 0 {
-		rows = append(rows, th.Render(theme.Subtle, "(No output)"))
+		if failed {
+			rows = append(rows, th.Render(theme.Subtle, "(No output)"))
+		} else {
+			rows = append(rows, "(Bash completed with no output)")
+		}
 	}
 	var notes []string
 	if u.TimedOut {
 		notes = append(notes, "timed out")
-	} else if u.ExitCode != 0 {
-		notes = append(notes, fmt.Sprintf("exit code %d", u.ExitCode))
 	}
 	if u.Truncated {
 		notes = append(notes, "output truncated by sxh-daemon")
 	}
 	if len(notes) > 0 {
 		tok := theme.Subtle
-		if u.TimedOut || u.ExitCode != 0 {
+		if u.TimedOut {
 			tok = theme.Error
 		}
 		rows = append(rows, th.Render(tok, strings.Join(notes, " · ")))
 	}
 	return append(out, transcript.ResultRows(c, rows)...)
+}
+
+// shellHolding reports a "!" command of this client that is running, or
+// whose answering turn has not started yet: Claude Code holds typed input
+// until then (afterwards the answering turn is an ordinary running turn,
+// which takes queued prompts at its tool rounds).
+func (m *Model) shellHolding() bool {
+	st := feature[shellRuns](m, "shell")
+	for _, run := range st.runs {
+		if run.result == nil {
+			return true
+		}
+	}
+	for id := range st.replies {
+		if t := m.s.Turn(id); t == nil || t.Status == state.TurnQueued {
+			return true
+		}
+	}
+	return false
+}
+
+// shellPending reports a "!" command of this client, or its answering
+// turn, that is not over: queued commands and "!" input wait for it.
+func (m *Model) shellPending() bool {
+	if m.shellHolding() {
+		return true
+	}
+	for id := range feature[shellRuns](m, "shell").replies {
+		if t := m.s.Turn(id); t != nil && state.IsActiveTurn(t.Status) {
+			return true
+		}
+	}
+	return false
+}
+
+// cancelShell stops this client's running "!" command (Esc), when the
+// daemon can. It reports whether there was one to stop.
+func (m *Model) cancelShell() (tea.Cmd, bool) {
+	if !m.gate(string(GateShellRespond)) || !m.o.Role.CanSubmit() {
+		return nil, false
+	}
+	for _, run := range feature[shellRuns](m, "shell").runs {
+		if run.result != nil {
+			continue
+		}
+		link, ctx, sid, key := m.o.Link, m.ctx, m.s.ID(), run.key
+		return m.rpc("session.shell_cancel", run.command, func() (any, error) {
+			return nil, link.Call(ctx, "session.shell_cancel", map[string]any{"session_id": sid, "idempotency_key": key}, nil)
+		}), true
+	}
+	return nil, false
 }

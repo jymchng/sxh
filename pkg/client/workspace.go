@@ -218,6 +218,9 @@ func (c *Client) SessionCreateWorktree(ctx context.Context, name, workspacePath 
 type ShellOptions struct {
 	Timeout        time.Duration // 0 = the daemon default; at most 10 minutes
 	IdempotencyKey string
+	// Respond starts the model turn that answers the command (feature
+	// shell_respond).
+	Respond bool
 }
 
 // ShellResult is the outcome of a user shell command. Deferred reports
@@ -232,6 +235,10 @@ type ShellResult struct {
 	TimedOut   bool   `json:"timed_out"`
 	DurationMS int64  `json:"duration_ms"`
 	Deferred   bool   `json:"deferred"`
+	// Interrupted: stopped by session.shell_cancel; nothing was recorded.
+	Interrupted bool `json:"interrupted"`
+	// ReplyTurnID is the model turn answering the command (Respond).
+	ReplyTurnID string `json:"reply_turn_id"`
 }
 
 // SessionShell runs a user "!" command in the session's workspace
@@ -245,11 +252,34 @@ func (c *Client) SessionShell(ctx context.Context, sessionID, command string, op
 	if opts.IdempotencyKey != "" {
 		params["idempotency_key"] = opts.IdempotencyKey
 	}
+	if opts.Respond {
+		params["respond"] = true
+	}
 	var out ShellResult
 	if err := c.Do(ctx, "session.shell", params, &out); err != nil {
 		return nil, err
 	}
 	return &out, nil
+}
+
+// SessionShellCancel stops a running user command, named by its shell id
+// or by the idempotency key of its session.shell call (feature
+// shell_respond). It reports whether a running command was found.
+func (c *Client) SessionShellCancel(ctx context.Context, sessionID, shellID, idempotencyKey string) (bool, error) {
+	params := map[string]any{"session_id": sessionID}
+	if shellID != "" {
+		params["shell_id"] = shellID
+	}
+	if idempotencyKey != "" {
+		params["idempotency_key"] = idempotencyKey
+	}
+	var out struct {
+		Cancelled bool `json:"cancelled"`
+	}
+	if err := c.Do(ctx, "session.shell_cancel", params, &out); err != nil {
+		return false, err
+	}
+	return out.Cancelled, nil
 }
 
 // ---- todos ----

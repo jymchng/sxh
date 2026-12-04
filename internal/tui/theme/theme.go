@@ -74,6 +74,10 @@ const (
 	Agent8
 	RateFill  // usage bar, filled
 	RateEmpty // usage bar, empty
+	// BashMessageBg is the band behind a user "!" command (Claude Code's
+	// bashMessageBackgroundColor: rgb(65,60,65) dark, rgb(250,245,250)
+	// light, ANSI black / bright white).
+	BashMessageBg
 	numTokens
 )
 
@@ -99,7 +103,7 @@ var tokenNames = [numTokens]string{
 	CompactShimmer: "compactShimmer", CompactShimmerHi: "compactShimmerHighlight",
 	Agent1: "agent1", Agent2: "agent2", Agent3: "agent3", Agent4: "agent4",
 	Agent5: "agent5", Agent6: "agent6", Agent7: "agent7", Agent8: "agent8",
-	RateFill: "rateFill", RateEmpty: "rateEmpty",
+	RateFill: "rateFill", RateEmpty: "rateEmpty", BashMessageBg: "bashMessageBg",
 }
 
 // ThinkRamp lists the thinking escalation steps in order (design §4.3).
@@ -315,6 +319,7 @@ func (t *Theme) WithNoColor() *Theme {
 	specs[DiffAddedWord] = Spec{Underline: true}
 	specs[DiffRemovedWord] = Spec{Underline: true}
 	specs[UserMessageBg] = Spec{}
+	specs[BashMessageBg] = Spec{}
 	specs[TextStrong] = Spec{Bold: true}
 	nt := newTheme(t.Name, t.Dark, specs)
 	nt.NoColor, nt.ANSI16, nt.HighContrast = true, t.ANSI16, t.HighContrast

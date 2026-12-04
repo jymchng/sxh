@@ -58,6 +58,12 @@ func (m *Model) optimistic() string {
 func (m *Model) sendPrompt(text string, queue bool) tea.Cmd {
 	connected := m.s.Conn().State == state.ConnConnected
 	daemonQueue := m.gate(string(daemonlink.GateTurnQueue))
+	if connected && m.shellHolding() {
+		// A "!" command or its answer is running: like Claude Code, the
+		// prompt waits for both (drainQueue sends it).
+		m.queue = append(m.queue, promptInput(text))
+		return nil
+	}
 	if connected && daemonQueue && (queue || m.busy()) {
 		return m.doSubmit(text, true)
 	}
@@ -116,7 +122,7 @@ func (m *Model) submitDone(r rpcMsg) {
 // a prompt is sent, a command or `!` input runs (midturn.go) once the
 // daemon's own queue has started too.
 func (m *Model) drainQueue() tea.Cmd {
-	if len(m.queue) == 0 || m.s.Conn().State != state.ConnConnected || m.busy() {
+	if len(m.queue) == 0 || m.s.Conn().State != state.ConnConnected || m.busy() || m.shellPending() {
 		return nil
 	}
 	head := m.queue[0]
