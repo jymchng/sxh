@@ -191,8 +191,8 @@ func TestDaemonModelShownAtAttach(t *testing.T) {
 	if len(f.m.s.Turns()) != 0 {
 		t.Fatal("a turn ran before the check")
 	}
-	if !strings.Contains(f.footerText(), want) {
-		t.Fatalf("footer has no model %q at attach:\n%s", want, f.screen())
+	if strings.Contains(f.footerText(), want) {
+		t.Fatalf("footer names the model %q (Claude Code shows none there):\n%s", want, f.screen())
 	}
 	if f.m.o.Header.Model != want {
 		t.Fatalf("header model %q, want %q", f.m.o.Header.Model, want)

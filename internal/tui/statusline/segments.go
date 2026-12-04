@@ -53,15 +53,9 @@ func init() {
 		}
 		return c.Theme.Render(theme.Subtle, k+" for shortcuts"), ""
 	}})
-	RegisterSegment(Segment{Name: "model", Priority: 10, Right: true, Render: func(c Ctx) (string, string) {
-		if c.S == nil {
-			return "", ""
-		}
-		// The effective model: the session's configured one, else the
-		// daemon default model.list reported on attach.
-		_, model := state.EffectiveModel(c.S)
-		return model, ""
-	}})
+	// No model on the footer's right: Claude Code shows none there (owner
+	// decision 2026-12-04, plan A2). The model shows in the welcome
+	// header and /model.
 	RegisterSegment(Segment{Name: "context", Priority: 20, Right: true, Render: contextSegment})
 
 	RegisterWarning(Warning{Name: "connection", Priority: 0, Render: connectionWarning})

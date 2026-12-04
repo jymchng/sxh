@@ -85,12 +85,11 @@ func TestRightStatusRealDataOnly(t *testing.T) {
 	ev := state.Event{}
 	ev.Type, ev.Sequence, ev.Payload = "agent.started", 1, raw
 	s.Apply(ev)
+	// No model name on the footer (Claude Code shows none; owner decision
+	// 2026-12-04, plan A2).
 	got := plain(Footer(c, "", 80))
-	if !strings.HasSuffix(got, "gpt-6-luna") || strings.Contains(got, "ctx") {
+	if strings.Contains(got, "gpt-6-luna") || strings.Contains(got, "ctx") {
 		t.Fatalf("right status %q", got)
-	}
-	if w := ansi.StringWidth(Footer(c, "", 80)); w != 78 {
-		t.Fatalf("right status must keep a 2-column margin, width %d", w)
 	}
 	// A toast replaces the right status.
 	if got := plain(Footer(c, "copied 12 characters", 80)); !strings.HasSuffix(got, "copied 12 characters") || strings.Contains(got, "gpt-6-luna") {

@@ -49,7 +49,7 @@ result is not called 100% complete while any applicable row is open.
 | D20 | No separate command palette (Claude Code has none); the `/` menu is the palette. |
 | D21 | Config files are JSON under `$XDG_CONFIG_HOME/sxh/`: `tui.json` (settings), `keybindings.json` (Claude Code shape: contexts → `{key: action|null}`), `themes/<name>.json` (`{base, overrides}`). Plan files: `<data_dir>/plans/<session-id>.md`, daemon-owned, `ctrl+g` opens in `$EDITOR`, saved back through `plan.update`. |
 | A1 | Identity: structure, glyphs, grammar, motion and interaction follow Claude Code; brand differs: name `sxh`, own block wordmark, own spinner verb list, accent token **amber** (`179 #d7af5f` dark / `136` light) instead of Claude's salmon. Everything is themeable. |
-| A2 | Footer right status shows `<model> · ctx N%` by default (sxh adaptation: Claude Code needs a custom status line); `statusLine.command` (JSON on stdin, 300 ms debounce) replaces it when configured. |
+| A2 | Footer right status shows `ctx N%` when usage data is known, and no model name (owner decision 2026-12-04, as Claude Code; until then `<model> · ctx N%`); `statusLine.command` (JSON on stdin, 300 ms debounce) replaces it when configured. |
 | A3 | Live area pinned above the composer; real terminal cursor in the composer. |
 | A4 | `daemonlink` decodes wire JSON into its own types; contract tests compare against `internal/protocol/dto` fixtures. |
 | A5 | Renderer: fullscreen alternate screen only, plus **linear mode** (screen reader / `TERM=dumb` / non-TTY) — design §1. |
