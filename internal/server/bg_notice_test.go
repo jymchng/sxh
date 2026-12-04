@@ -218,3 +218,25 @@ func TestBGNoticeHeldWhileThePausedSessionCannotTakeIt(t *testing.T) {
 		t.Fatalf("the held notice was delivered again:\n%s", last)
 	}
 }
+
+// waitNotice waits for an automatic input of source whose input contains
+// every part and that reached the model: it ran as its own turn, or a
+// running turn took it (BG-29).
+func (e *e1) waitNotice(source string, parts ...string) *turn.Turn {
+	e.t.Helper()
+	var hit *turn.Turn
+	waitUntil(e.t, 10*time.Second, source+" notice with "+strings.Join(parts, ", "), func() bool {
+		for _, tr := range e.turnsFrom(source) {
+			ok := tr.Status == turn.Completed || tr.Error == application.ErrDeliveredMidTurn
+			for _, p := range parts {
+				ok = ok && strings.Contains(tr.Input, p)
+			}
+			if ok {
+				hit = tr
+				return true
+			}
+		}
+		return false
+	})
+	return hit
+}

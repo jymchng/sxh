@@ -286,7 +286,7 @@ func TestShellDescriptionInApprovalAndBackgroundNotice(t *testing.T) {
 	}
 	e.waitTurn(tr.ID, "COMPLETED")
 	// The exit notice names the command by its description.
-	notice := e.waitSourceTurn("system", `Background command "Build the docs" completed (exit code 3).`, "built")
+	notice := e.waitNotice("system", `Background command "Build the docs" completed (exit code 3).`, "built")
 	if !strings.Contains(notice.Input, "exited with code 3") {
 		t.Fatalf("notice: %q", notice.Input)
 	}
