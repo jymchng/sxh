@@ -23,6 +23,9 @@ import (
 
 type midTurnState struct {
 	fromCommand bool // the prompt being submitted comes from a slash command
+	// localSteps counts the daemon calls still in flight for a queued
+	// command the drain ran (trackLocal); the next entry waits for them.
+	localSteps int
 }
 
 func midTurnUI(m *Model) *midTurnState { return feature[midTurnState](m, "midturn") }
@@ -154,7 +157,7 @@ func (m *Model) runLocal(q localInput) tea.Cmd {
 		return m.runShell(q.text)
 	case inputCommand:
 		name, args, _ := strings.Cut(strings.TrimPrefix(q.text, "/"), " ")
-		return m.runCommand(strings.ToLower(name), strings.TrimSpace(args))
+		return m.trackLocal(m.runCommand(strings.ToLower(name), strings.TrimSpace(args)))
 	}
 	return m.doSubmit(q.text, false)
 }
@@ -166,12 +169,55 @@ func (m *Model) runLocal(q localInput) tea.Cmd {
 // turn.
 func init() {
 	RegisterUpdateHook(func(m *Model, _ tea.Msg) tea.Cmd {
-		if len(m.queue) == 0 || m.queue[0].kind == inputPrompt || m.dlg.Len() > 0 {
+		if len(m.queue) == 0 || m.queue[0].kind == inputPrompt || m.dlg.Len() > 0 || midTurnUI(m).localSteps > 0 {
 			return nil
 		}
 		if st := feature[shellRuns](m, "shell"); len(st.runs) > 0 {
 			return nil
 		}
 		return m.drainQueue()
+	})
+}
+
+// localStepMsg carries the message of a command a queued command started
+// (trackLocal).
+type localStepMsg struct{ inner tea.Msg }
+
+// trackLocal follows the asynchronous steps of a queued command (most
+// commands call the daemon first and open their pane when it answers, as
+// /context does) so the next queued entry waits for them: Claude Code
+// runs queued commands one after the other. Daemon-call continuations
+// (callMsg) and batches are followed; any other message ends the chain.
+func (m *Model) trackLocal(cmd tea.Cmd) tea.Cmd {
+	if cmd == nil {
+		return nil
+	}
+	midTurnUI(m).localSteps++
+	return func() tea.Msg { return localStepMsg{inner: cmd()} }
+}
+
+func init() {
+	RegisterMsgHandler(func(msg tea.Msg) MsgHandler {
+		if _, ok := msg.(localStepMsg); !ok {
+			return nil
+		}
+		return func(m *Model, msg tea.Msg) tea.Cmd {
+			st := midTurnUI(m)
+			st.localSteps = max(st.localSteps-1, 0)
+			switch in := msg.(localStepMsg).inner.(type) {
+			case nil:
+				return nil
+			case callMsg:
+				return m.trackLocal(in.then(m))
+			case tea.BatchMsg:
+				cmds := make([]tea.Cmd, 0, len(in))
+				for _, c := range in {
+					cmds = append(cmds, m.trackLocal(c))
+				}
+				return tea.Batch(cmds...)
+			default:
+				return func() tea.Msg { return in }
+			}
+		}
 	})
 }

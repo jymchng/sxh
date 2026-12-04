@@ -33,7 +33,9 @@ fail=0
 
 cleanup() {
 	tmux -S "$SOCK" kill-server 2>/dev/null || true
-	[ -n "${BIN:-}" ] && SXH_TEST_API_KEY=x "$BIN/sxh" --config "$W/config.json" daemon stop >/dev/null 2>&1 || true
+	# `sxh daemon stop` does not reach a daemon started with -socket/-config
+	# (no pid file), so stop it by its private config path.
+	pkill -f -- "-config $W/config.json" 2>/dev/null || true
 	if [ "${KEEP:-0}" = 1 ]; then echo "kept: $W"; else rm -rf "$W"; fi
 }
 trap cleanup EXIT

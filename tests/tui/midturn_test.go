@@ -96,7 +96,7 @@ func TestQueuedCommandAndShellRunAfterTurn(t *testing.T) {
 	submit(term, "/context")
 	submit(term, "!echo queued-bang")
 	s := term.WaitFor(func(s harness.Screen) bool {
-		return s.Contains(promptGlyph+" /context") && s.Contains("! echo queued-bang") && s.Contains(queuedRowMark)
+		return s.Contains(promptGlyph+" /context") && s.Contains("! echo queued-bang") && s.Contains(" Queued ·")
 	})
 	term.Checkpoint("queued")
 	if s.ContainsFlat("Context Usage") {
@@ -108,7 +108,9 @@ func TestQueuedCommandAndShellRunAfterTurn(t *testing.T) {
 	term.WaitFlat("Context usage")
 	term.Send(harness.KeyEsc)
 	term.WaitFor(func(s harness.Screen) bool {
-		return s.Contains("⎿  queued-bang") && !s.Contains(queuedRowMark)
+		// " Queued ·", not "Queued": the banner's workspace path holds
+		// the test name.
+		return s.Contains("⎿  queued-bang") && !s.Contains(" Queued ·")
 	})
 	s = waitIdle(term)
 	if s.Contains(" Queued ·") {

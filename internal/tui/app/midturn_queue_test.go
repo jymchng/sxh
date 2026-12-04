@@ -22,6 +22,15 @@ func init() {
 		Name: "midturn-probe", Hidden: true, Description: "test: a command that is not immediate",
 		Run: func(_ commands.Host, args string) tea.Cmd { probeRuns = append(probeRuns, args); return nil },
 	})
+	// A command that answers later, as one that calls the daemon first.
+	commands.Register(&commands.Command{
+		Name: "midturn-async", Hidden: true, Description: "test: a command that finishes after a daemon call",
+		Run: func(_ commands.Host, args string) tea.Cmd {
+			return func() tea.Msg {
+				return callMsg{then: func(*Model) tea.Cmd { probeRuns = append(probeRuns, "async:"+args); return nil }}
+			}
+		},
+	})
 }
 
 // midTurnFixture: one running turn, nothing queued.
@@ -259,5 +268,27 @@ func TestQueueSubmitMidTurn(t *testing.T) {
 	f.key("enter")
 	if len(probeRuns) != 0 || len(f.m.queue) != 1 || f.m.queue[0].kind != inputCommand {
 		t.Fatalf("command: runs %v, queue %+v", probeRuns, f.m.queue)
+	}
+}
+
+// Queued commands run one after the other (Claude Code's queue
+// processor): an entry waits for the daemon calls of the command before
+// it, even when other messages arrive meanwhile.
+func TestQueuedCommandWaitsForAsyncCommand(t *testing.T) {
+	f, _ := midTurnFixture(t)
+	f.typeText("/midturn-async a")
+	f.key("enter")
+	f.typeText("/midturn-probe b")
+	f.key("enter")
+	_, pending := f.m.Update(daemonlink.EventsMsg{SessionID: "ses-1", Events: []state.Event{
+		f.ev("turn.completed", map[string]any{"turn_id": "t1", "status": state.TurnCompleted})}})
+	_, _ = f.m.Update(toastMsg{}) // an unrelated message before the answer
+	if len(probeRuns) != 0 {
+		t.Fatalf("ran before the first command finished: %v", probeRuns)
+	}
+	f.run(pending, 0)
+	f.send(toastMsg{})
+	if got := strings.Join(probeRuns, ","); got != "async:a,b" {
+		t.Fatalf("runs %q", got)
 	}
 }
