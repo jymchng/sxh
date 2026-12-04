@@ -167,6 +167,10 @@ type Manager struct {
 	quit     chan struct{}  // closed by Close
 	wg       sync.WaitGroup // wait goroutines of processes
 	bg       sync.WaitGroup // deliveries and timers in flight
+
+	// promotedHook, when set (tests), runs in RunForeground after a
+	// promotion is seen and before the call reports it.
+	promotedHook func(done <-chan struct{})
 }
 
 // NewManager builds a manager. The log directory is created on first use.
@@ -530,6 +534,9 @@ func (m *Manager) finish(p *proc, code int, sig, detail string) {
 	}
 	managed := p.managed
 	rec := p.rec
+	// A promoted foreground run whose call has not returned yet: the call
+	// returns the result, so no exit notice (fgState.reported).
+	callReports := p.fg != nil && !p.fg.reported
 	exitSubs := p.exitSubs
 	p.exitSubs = nil
 	if p.fg != nil {
@@ -582,7 +589,7 @@ func (m *Manager) finish(p *proc, code int, sig, detail string) {
 	for _, fn := range exitSubs {
 		fn(rec)
 	}
-	if rec.NotifyOnExit && rec.Status == StatusExited {
+	if rec.NotifyOnExit && rec.Status == StatusExited && !callReports {
 		m.notifyExit(rec)
 	}
 }

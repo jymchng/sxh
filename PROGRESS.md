@@ -4,6 +4,19 @@ Running log of the sxh-tui build (Claude Code parity terminal client for sxh).
 Newest entry first. Plan and ownership: `docs/tui/plan.md`. Requirement status:
 `docs/tui/traceability.md`. Working rules: `AGENTS.md` / `CLAUDE.md`.
 
+## 2026-12-05 00:15: background-tasks follow-ups merged
+
+**Landed on `main`:** `worktree-agent-ab58962638a149110` (0e3ba85):
+- Flaky `internal/server` TestShellCwdPersistsInsideRootsAndSurvivesRestart fixed (20/20): the product was right (BG-29 hands an exit notice to the running turn, as Claude Code); the tests raced it. Same fix in TestShellDescriptionInApprovalAndBackgroundNotice and TestLiveQueuedSubagentNoticeIsHidden.
+- `sxh daemon stop` stops the daemon of the given `--config`/`--socket` and no other: flags before a command apply to it, the pid file is `<socket>.pid`, and stop waits for the process to exit. Behaviour change: `sxh --config X <command>` runs the command (use `sxh -- <text>` for a prompt). LAUNCH-20.
+- A foreground shell moved to the background (Ctrl+B) is reported to the model once. BG-29.
+
+**Tests:** gofmt clean; `go vet`, `go build`, `go test ./...` pass on the merge.
+
+**Open:** TestLiveQueuedSubagentNoticeIsHidden still fails about 2 in 30 (streamed text possibly cleared by a late message.created; TUI streaming).
+
+**In flight:** mid-turn agent (`!` identical to Claude Code; sxh-only commands pinned as immediate).
+
 ## 2026-12-04 23:30: hub uses Claude Code's words; Ctrl+X deletes; footer without model
 
 **Landed on `main`:**

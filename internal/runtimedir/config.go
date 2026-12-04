@@ -132,7 +132,7 @@ func ProtectedPaths(cfg *config.Config) (dirs, files, open []string) {
 	}
 	files = []string{
 		cfg.Socket.Path, config.LegacySocketPath(data),
-		filepath.Join(data, "sxh.pid"), filepath.Join(data, "sxh-daemon.log"),
+		config.PIDPath(cfg.Socket.Path), config.LegacyPIDPath(data), filepath.Join(data, "sxh-daemon.log"),
 		config.HTTPTokenPath(data),
 	}
 	if db := cfg.Database.Path; db != "" {

@@ -37,9 +37,10 @@
 // sxh-daemon builds the logger, then calls
 // [github.com/sxh-io/sxh/internal/application.New], which opens and
 // migrates the database, runs crash recovery and starts the actors,
-// dispatcher and workers. It then writes its process ID to
-// <data_dir>/sxh.pid, starts the Unix socket transport and, if
-// http.enabled is set, the HTTP and WebSocket transport (both from
+// dispatcher and workers. It then starts the Unix socket transport,
+// writes its process ID beside the socket (<socket>.pid, so `sxh daemon
+// stop` with the same -config/-socket finds this daemon and no other
+// sharing its data directory) and, if http.enabled is set, the HTTP and WebSocket transport (both from
 // [github.com/sxh-io/sxh/internal/server]). A failure at any of these
 // steps prints "sxh-daemon: ..." to standard error, releases what was started
 // and exits with status 1.

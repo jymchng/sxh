@@ -21,13 +21,17 @@ func TestLiveQueuedSubagentNoticeIsHidden(t *testing.T) {
 			{ToolCalls: []fake.ToolCall{{ID: "c1", Name: "task", Args: args}}},
 			{Text: []string{"Parent-still-working. ", "Parent-done-marker."}, Hold: "parent", HoldAt: 1},
 		}},
-		{Name: "child", Match: "^BGCHILD", Steps: []fake.ScriptStep{{Text: []string{"long.txt has 400 lines."}}}},
+		// The child finishes once the parent streams its last step: a
+		// notice that arrived before the parent's next tool round would
+		// be taken by that round (BG-29) instead of queueing.
+		{Name: "child", Match: "^BGCHILD", Steps: []fake.ScriptStep{{Text: []string{"long.txt has 400 lines."}, Hold: "child"}}},
 		{Name: "notified", Match: "task_notification", Then: "repeat_last", Steps: []fake.ScriptStep{{Text: []string{"The agent reported 400 lines."}}}},
 	}})
 	t.Cleanup(l.d.Fake().ReleaseAll)
 	l.typeText("spawn an agent")
 	l.key("enter")
 	l.waitText("Parent-still-working.")
+	l.d.Fake().Release("child")
 	l.waitFor("the queued completion notice", func(string) bool {
 		q := l.m.s.QueuedTurns()
 		return len(q) == 1 && q[0].Source() == "subagent"
