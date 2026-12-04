@@ -3,6 +3,14 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-04 18:10
+
+**Owner:** verify, in both sxh and Claude Code, that `!` input typed during a turn now waits for the turn to end.
+
+- Verified live in tmux (Claude Code 2.1.336 and sxh at main 9a89a43, same 120×40 size). Both queue it: the transcript shows `! echo …` with `⎿  Queued · ctrl+x ctrl+s to send now` and the composer reads `Press up to edit queued messages`. Both run it right after the turn ends (sxh: typed 18:06:52, ran 18:07:15 when its 25 s command finished; Claude Code: typed 18:07:13, ran 18:07:46 when its story finished).
+- One difference found: after a `!` command, queued or typed while idle, Claude Code starts a model turn and the model replies to the output; sxh runs the command and stays idle. sxh's COMP-19 requires the follow-up turn, and traceability already lists it as pending (the daemon keeps the output for the next model call; the TUI never starts that call).
+- Claude Code also refused `sleep 25` in the foreground (its built-in long-sleep block; no hooks are configured), so its turn was kept busy with a long story instead.
+
 ## 2026-12-04 18:30
 
 **Owner:** there was another background-tasks agent; resume it.
