@@ -158,7 +158,15 @@ All tools act only on processes and monitors of the calling session.
   It is authorized exactly like a foreground `execute_shell` call.
   The property is offered only when the daemon runs the process manager.
 - A promoted call (Ctrl+B or `processes.auto_background_after`) returns
-  `data: {process_id, backgrounded: true, auto}` with the output so far.
+  `data: {process_id, backgrounded: true, auto}` with the output so far;
+  the process's exit then reaches the model as its exit notice. When the
+  command ends before the call has returned (it finished as it was
+  moved), the call returns the ordinary result (all output, the exit
+  code) and no exit notice follows: the model hears of the end once,
+  as in Claude Code 2.1.336 (a backgrounded Bash call whose command
+  finishes first returns its result and marks the task notified). The
+  promotion stays recorded (`process.started` `promoted: true`, then
+  `process.exited`).
 - `monitor` either runs `command` as a new managed process owned by the
   monitor (stopped when the monitor ends early) or watches the running
   process `process_id` from now on. A command-based monitor is

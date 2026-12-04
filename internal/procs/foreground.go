@@ -64,6 +64,14 @@ type fgState struct {
 	onOutput func(string, []byte)
 	promoted chan struct{} // closed by Background
 	detached bool
+	// reported is set when RunForeground returns. Until then a promoted
+	// run that exits is reported by the call itself, with its whole
+	// output, and finish sends no exit notice; after a "moved to the
+	// background" result the exit notice reports it. Either way the
+	// model hears of the end once (Claude Code 2.1.336: a backgrounded
+	// Bash call whose command finishes before the call returns returns
+	// the result and marks the task notified).
+	reported bool
 	code     int
 	signal   string
 }
@@ -146,19 +154,31 @@ func (m *Manager) RunForeground(ctx context.Context, spec ForegroundSpec) (Foreg
 		defer t.Stop()
 		auto = t.C
 	}
-	result := func() ForegroundResult {
-		p.mu.Lock()
-		defer p.mu.Unlock()
+	resultLocked := func() ForegroundResult {
 		return ForegroundResult{
 			ExitCode: fg.code, Signal: fg.signal, Duration: time.Since(start),
 			Stdout: append([]byte(nil), fg.stdout...), Stderr: append([]byte(nil), fg.stderr...),
 		}
 	}
-	backgrounded := func(isAuto bool) ForegroundResult {
-		res := result()
+	result := func() ForegroundResult {
 		p.mu.Lock()
+		defer p.mu.Unlock()
+		fg.reported = true
+		return resultLocked()
+	}
+	// backgrounded reports a promoted run as moved to the background,
+	// unless the command already ended: then the call returns its result
+	// and no exit notice follows (fgState.reported).
+	backgrounded := func(isAuto bool) ForegroundResult {
+		p.mu.Lock()
+		defer p.mu.Unlock()
+		fg.reported = true
+		res := resultLocked()
+		if p.exited {
+			return res
+		}
+		fg.detached = true
 		rec := p.rec
-		p.mu.Unlock()
 		res.Backgrounded, res.Auto = &rec, isAuto
 		return res
 	}
@@ -184,8 +204,11 @@ func (m *Manager) RunForeground(ctx context.Context, spec ForegroundSpec) (Foreg
 	for {
 		select {
 		case <-p.done:
-			return result(), nil
+			return result(), nil // promoted or not: the call reports the end
 		case <-fg.promoted:
+			if m.promotedHook != nil {
+				m.promotedHook(p.done)
+			}
 			return backgrounded(isAuto), nil
 		case <-auto:
 			auto = nil
@@ -281,7 +304,7 @@ func (m *Manager) promote(p *proc, via string) (*Process, error) {
 		return nil, fmt.Errorf("procs: record process: %w", err)
 	}
 	p.managed = true
-	p.fg.detached = true
-	close(p.fg.promoted)
+	close(p.fg.promoted) // the output is captured until the call returns
+
 	return &rec, nil
 }
