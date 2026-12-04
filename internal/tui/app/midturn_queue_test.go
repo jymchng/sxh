@@ -8,6 +8,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/sxh-io/sxh/internal/tui/commands"
+	"github.com/sxh-io/sxh/internal/tui/daemonlink"
 	"github.com/sxh-io/sxh/internal/tui/state"
 )
 
@@ -233,5 +234,30 @@ func TestMidTurnQueuedCommandsRunInOrder(t *testing.T) {
 	}
 	if len(f.m.queue) != 0 {
 		t.Fatalf("left queued: %+v", f.m.queue)
+	}
+}
+
+// COMP-31: Ctrl+X Enter (Claude Code chat:queueSubmit) queues the draft
+// while a turn runs without interrupting it: a prompt goes to the
+// daemon's queue (turn.submit with queue), so the running turn takes it
+// at its next tool round; a command that is not immediate waits for the
+// turn's end as with Enter.
+func TestQueueSubmitMidTurn(t *testing.T) {
+	f, link := midTurnFixture(t)
+	f.typeText("later please")
+	f.key("ctrl+x")
+	f.key("enter")
+	subs := link.CallsTo("turn.submit")
+	if len(subs) != 1 || subs[0].Args[1] != "later please" || !subs[0].Args[2].(daemonlink.SubmitOptions).Queue {
+		t.Fatalf("turn.submit = %+v", subs)
+	}
+	if n := len(link.callsTo("turn.cancel")) + len(link.callsTo("turn.send_now")); n != 0 {
+		t.Fatalf("interrupted or sent now: %d calls", n)
+	}
+	f.typeText("/midturn-probe x")
+	f.key("ctrl+x")
+	f.key("enter")
+	if len(probeRuns) != 0 || len(f.m.queue) != 1 || f.m.queue[0].kind != inputCommand {
+		t.Fatalf("command: runs %v, queue %+v", probeRuns, f.m.queue)
 	}
 }

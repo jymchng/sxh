@@ -125,7 +125,18 @@ daemon's queued turns have started.
    pops queued prompts into the draft only when idle; in sxh a queue is
    never left over when idle except local commands waiting for a pane,
    so nothing was added.
-6. The Ctrl+X Enter (queue-only) binding is still not done (COMP-31).
+6. **Ctrl+X Enter** (Claude Code `chat:queueSubmit`, bound to
+   `ctrl+x enter` in 2.1.336, B) is bound in sxh too
+   (`composer:queueSubmit`): the draft is submitted with `queue: true`,
+   so mid-turn it behaves like Enter (never interrupts; a prompt is taken
+   at the next tool round, a command that is not immediate waits for the
+   turn's end). Claude Code's handler passes an extra flag to its submit
+   function whose effect was not traced further.
+7. **Flaky test outside this change**: `internal/server`
+   `TestShellCwdPersistsInsideRootsAndSurvivesRestart` fails about half
+   the time on `main` too: the exit notice of its background command is
+   taken by the next scripted turn at its tool round (BG-29), so the fake
+   provider's rule, matched on the last user text, no longer matches.
 
 ## 5. Tests
 
@@ -137,7 +148,7 @@ daemon's queued turns have started.
   `TestMidTurnImmediateCommandRunsAtOnce`, `TestMidTurnShellInputIsQueued`,
   `TestMidTurnQueuedCommandsRunInOrder`, `TestSendNowLeavesQueuedCommands`,
   `TestQueueViewDrawsEachPrompt`, `TestGoalSetMidTurnRows`,
-  `TestSendNowCutRows`; goldens `queued`, `queued-notice`.
+  `TestSendNowCutRows`, `TestQueueSubmitMidTurn`; goldens `queued`, `queued-notice`.
 - Features: `internal/server` `TestMidTurnQueueFeaturesAdvertised`.
 - pty scenarios (`tests/tui/midturn_test.go`):
   `TestQueuedCommandAndShellRunAfterTurn`,
