@@ -178,16 +178,27 @@ func clientPlan(f startFlags) (*config.Config, error) {
 // the pid file beside the socket (config.PIDPath) when that process is
 // alive and is an sxh-daemon; otherwise (a daemon that predates that
 // file, a stale pid file) it asks the daemon on the socket to shut down
-// (runtime.shutdown). Either way it waits up to 10 s for the socket to
-// stop answering, so a following start does not race the old daemon. It
-// returns how the daemon was found.
+// (runtime.shutdown). It then waits, so a following start does not race
+// the old daemon: for the process to end (pid; up to shutdown_timeout +
+// 10 s), or for the socket to stop answering (up to 10 s). It returns how
+// the daemon was found.
 func stopDaemon(ctx context.Context, cfg *config.Config) (string, error) {
 	how := ""
 	pidPath := config.PIDPath(cfg.Socket.Path)
-	if pid, ok := daemonPID(pidPath); ok {
-		if proc, err := os.FindProcess(pid); err == nil && proc.Signal(syscall.SIGTERM) == nil {
-			how = "pid " + strconv.Itoa(pid)
+	if pid, ok := daemonPID(pidPath); ok && syscall.Kill(pid, syscall.SIGTERM) == nil {
+		how = "pid " + strconv.Itoa(pid)
+		// Wait for the process itself to end, not only its socket: it
+		// closes the socket first and still holds the database (and its
+		// lock) while it shuts down, so a start right after would fail.
+		limit := cfg.ShutdownTimeout.D() + 10*time.Second
+		deadline := time.Now().Add(limit)
+		for time.Now().Before(deadline) {
+			if err := syscall.Kill(pid, 0); err != nil && !errors.Is(err, syscall.EPERM) {
+				return how, nil
+			}
+			time.Sleep(100 * time.Millisecond)
 		}
+		return how, fmt.Errorf("the daemon (%s) is still running after %s", how, limit)
 	}
 	if how == "" {
 		c, err := client.DialUnix(ctx, cfg.Socket.Path, client.Options{Token: os.Getenv("SXH_AUTH_TOKEN")})

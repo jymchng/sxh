@@ -132,4 +132,13 @@ func TestDaemonStopStopsTheConfiguredDaemonOnly(t *testing.T) {
 	if !stopped(b) {
 		t.Fatal("daemon b is still running")
 	}
+	// stop returns once the process is gone (it held the database lock
+	// after closing its socket), so a start right after succeeds.
+	again := start("b")
+	if out := sxh("daemon", "stop", "-config", again.cfg); !strings.Contains(out, "stopped, pid") {
+		t.Fatalf("stop b again: %s", out)
+	}
+	if again2 := start("b"); !alive(again2) {
+		t.Fatal("restart after stop failed")
+	}
 }
