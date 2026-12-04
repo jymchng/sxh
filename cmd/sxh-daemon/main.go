@@ -8,6 +8,8 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strconv"
+	"strings"
 	"syscall"
 
 	"github.com/sxh-io/sxh/internal/application"
@@ -93,18 +95,20 @@ func main() {
 		fatal("daemon: %v", err)
 	}
 
-	pidPath := filepath.Join(cfg.DataDir, "sxh.pid")
-	if err := os.WriteFile(pidPath, []byte(fmt.Sprintf("%d\n", os.Getpid())), 0o644); err != nil {
-		app.Close(context.Background())
-		fatal("pid file: %v", err)
-	}
-
 	srv := server.New(app, cfg)
 	unixT := server.NewUnixTransport(srv, cfg.Socket.Path)
 	if err := unixT.Start(); err != nil {
-		_ = os.Remove(pidPath)
 		app.Close(context.Background())
 		fatal("unix transport: %v", err)
+	}
+	// The pid file sits beside the socket (config.PIDPath), whose folder
+	// now exists, so `sxh daemon stop` with the same -config/-socket
+	// finds this daemon and no other.
+	pidPath := config.PIDPath(cfg.Socket.Path)
+	if err := os.WriteFile(pidPath, []byte(fmt.Sprintf("%d\n", os.Getpid())), 0o600); err != nil {
+		_ = unixT.Stop(context.Background())
+		app.Close(context.Background())
+		fatal("pid file: %v", err)
 	}
 	logger.Info("sxh daemon listening", "socket", cfg.Socket.Path)
 
@@ -150,8 +154,18 @@ func main() {
 	if err := app.Close(shCtx); err != nil {
 		logger.Warn("shutdown reported an error", "err", err)
 	}
-	_ = os.Remove(pidPath)
+	removeOwnPID(pidPath)
 	logger.Info("sxh daemon stopped")
+}
+
+// removeOwnPID deletes the pid file when it still names this process
+// (a daemon started on the same socket after this one stopped listening
+// may have replaced it).
+func removeOwnPID(path string) {
+	raw, err := os.ReadFile(path)
+	if err == nil && strings.TrimSpace(string(raw)) == strconv.Itoa(os.Getpid()) {
+		_ = os.Remove(path)
+	}
 }
 
 func fatal(format string, args ...any) {

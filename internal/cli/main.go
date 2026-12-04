@@ -11,6 +11,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"syscall"
 	"time"
 
@@ -174,25 +175,36 @@ func clientPlan(f startFlags) (*config.Config, error) {
 }
 
 // stopDaemon stops the daemon of cfg. It signals the process named by
-// <data_dir>/sxh.pid when that process exists; otherwise (a daemon that
-// the TUI auto-started, an older daemon, a stale pid file) it asks the
-// daemon on the socket to shut down (runtime.shutdown). Either way it
-// waits up to 10 s for the socket to stop answering, so a following start
-// does not race the old daemon. It returns how the daemon was found.
+// the pid file beside the socket (config.PIDPath) when that process is
+// alive and is an sxh-daemon; otherwise (a daemon that predates that
+// file, a stale pid file) it asks the daemon on the socket to shut down
+// (runtime.shutdown). It then waits, so a following start does not race
+// the old daemon: for the process to end (pid; up to shutdown_timeout +
+// 10 s), or for the socket to stop answering (up to 10 s). It returns how
+// the daemon was found.
 func stopDaemon(ctx context.Context, cfg *config.Config) (string, error) {
 	how := ""
-	if raw, err := os.ReadFile(filepath.Join(cfg.DataDir, "sxh.pid")); err == nil {
-		if pid, err := strconv.Atoi(string(trimSpace(raw))); err == nil && pid > 0 {
-			if proc, err := os.FindProcess(pid); err == nil && proc.Signal(syscall.SIGTERM) == nil {
-				how = "pid " + strconv.Itoa(pid)
+	pidPath := config.PIDPath(cfg.Socket.Path)
+	if pid, ok := daemonPID(pidPath); ok && syscall.Kill(pid, syscall.SIGTERM) == nil {
+		how = "pid " + strconv.Itoa(pid)
+		// Wait for the process itself to end, not only its socket: it
+		// closes the socket first and still holds the database (and its
+		// lock) while it shuts down, so a start right after would fail.
+		limit := cfg.ShutdownTimeout.D() + 10*time.Second
+		deadline := time.Now().Add(limit)
+		for time.Now().Before(deadline) {
+			if err := syscall.Kill(pid, 0); err != nil && !errors.Is(err, syscall.EPERM) {
+				return how, nil
 			}
+			time.Sleep(100 * time.Millisecond)
 		}
+		return how, fmt.Errorf("the daemon (%s) is still running after %s", how, limit)
 	}
 	if how == "" {
 		c, err := client.DialUnix(ctx, cfg.Socket.Path, client.Options{Token: os.Getenv("SXH_AUTH_TOKEN")})
 		if err != nil {
 			return "", fmt.Errorf("no daemon is running for this configuration: no live pid in %s and %s does not answer (%v)",
-				filepath.Join(cfg.DataDir, "sxh.pid"), cfg.Socket.Path, err)
+				pidPath, cfg.Socket.Path, err)
 		}
 		err = c.Do(ctx, "runtime.shutdown", map[string]any{}, nil)
 		_ = c.Close()
@@ -217,6 +229,30 @@ func stopDaemon(ctx context.Context, cfg *config.Config) (string, error) {
 		time.Sleep(200 * time.Millisecond)
 	}
 	return how, fmt.Errorf("the daemon (%s) is still answering on %s after 10s", how, cfg.Socket.Path)
+}
+
+// daemonPID reads a daemon pid file and reports the pid when that
+// process is alive and, where /proc tells, runs sxh-daemon: a stale file
+// whose pid was reused by another program is never signalled.
+func daemonPID(path string) (int, bool) {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return 0, false
+	}
+	pid, err := strconv.Atoi(string(trimSpace(raw)))
+	if err != nil || pid <= 0 {
+		return 0, false
+	}
+	if err := syscall.Kill(pid, 0); err != nil && !errors.Is(err, syscall.EPERM) {
+		return 0, false // no such process
+	}
+	if cmdline, err := os.ReadFile(filepath.Join("/proc", strconv.Itoa(pid), "cmdline")); err == nil {
+		argv0, _, _ := strings.Cut(string(cmdline), "\x00")
+		if !strings.Contains(filepath.Base(argv0), "sxh") {
+			return 0, false
+		}
+	}
+	return pid, true
 }
 
 func daemonCmd(ctx context.Context, args []string) {

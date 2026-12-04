@@ -57,7 +57,7 @@ allow rule or grant lifts it. The decision's source is `protected`.
 |---|---|
 | the runtime directory in use and `<data_dir>/run` | they hold the daemon's socket |
 | the socket path, and the previous default `<data_dir>/sxh.sock` | whoever replaces the socket impersonates the daemon |
-| `<data_dir>/sxh.pid`, `<data_dir>/sxh-daemon.log` | `sxh daemon stop` signals the pid in the file; with no live pid it asks the daemon on the socket (`runtime.shutdown`) |
+| `<socket>.pid` (beside the socket), the legacy `<data_dir>/sxh.pid`, `<data_dir>/sxh-daemon.log` | `sxh daemon stop` signals the pid in `<socket>.pid` when that process is a live sxh-daemon; otherwise it asks the daemon on the socket (`runtime.shutdown`) |
 | `database.path` and its `-wal`, `-shm`, `-journal` and `.lock` files | every conversation, grant and rule |
 | `<data_dir>/http.token` | the HTTP bearer token |
 | `<data_dir>/shell` except `shell/output` | the shell snapshot is sourced before every command |

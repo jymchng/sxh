@@ -41,6 +41,13 @@ func (e *e1) shell(args map[string]any) string {
 	e.submit(name)
 	reqs := e.d.Fake().RequestsFor(name)
 	if len(reqs) != 2 {
+		// A request the rule did not serve: say what its turn input was
+		// (an automatic notice taken mid-turn, say).
+		if all := e.d.Fake().Requests(); len(all) > 0 {
+			r := all[len(all)-1]
+			m := r.Messages[len(r.Messages)-1]
+			e.t.Logf("last request: %d messages, last %s %q", len(r.Messages), m.Role, m.Text())
+		}
 		e.t.Fatalf("%s: %d provider requests", name, len(reqs))
 	}
 	last := reqs[1].Messages[len(reqs[1].Messages)-1]
@@ -106,14 +113,32 @@ func TestShellCwdPersistsInsideRootsAndSurvivesRestart(t *testing.T) {
 		t.Fatalf("after restart: %q", out)
 	}
 
-	// A background command starts there too and does not move it.
-	out := e.shell(map[string]any{"command": "cd / && pwd > " + filepath.Join(root, "bg.txt"), "run_in_background": true})
+	// A background command starts there too and does not move it. It
+	// waits for a gate the test opens after the turn: a command that ended
+	// during the turn would have its exit notice taken by the turn at its
+	// next tool round (BG-29, as in Claude Code), and this turn's script
+	// answers its own prompt only.
+	gate := filepath.Join(e.d.Dir, "bg.gate")
+	out := e.shell(map[string]any{"command": "cd / && while [ ! -e " + gate + " ]; do sleep 0.02; done; pwd > " + filepath.Join(root, "bg.txt"), "run_in_background": true})
 	if !strings.Contains(out, "Started background process") {
 		t.Fatalf("background: %q", out)
+	}
+	if err := os.WriteFile(gate, nil, 0o600); err != nil {
+		t.Fatal(err)
 	}
 	waitUntil(t, 10*time.Second, "the background command", func() bool {
 		raw, _ := os.ReadFile(filepath.Join(root, "bg.txt"))
 		return string(raw) == "/\n"
+	})
+	// Its exit notice runs as a turn of its own (no rule answers it):
+	// wait for that turn to end, or the next turn would take the notice.
+	waitUntil(t, 10*time.Second, "the exit notice's turn", func() bool {
+		for _, tr := range e.turnsFrom("system") {
+			if strings.Contains(tr.Input, "bg.gate") && tr.Status.Terminal() {
+				return true
+			}
+		}
+		return false
 	})
 	e.waitIdle()
 	if got := e.session().Config[application.ConfigShellCwd]; got != deep {
@@ -261,6 +286,11 @@ func TestShellDescriptionInApprovalAndBackgroundNotice(t *testing.T) {
 			})}},
 			{Text: []string{"started"}},
 		},
+	}, {
+		// The exit notice, whether the turn takes it at its next tool
+		// round (BG-29) or it runs as a turn of its own.
+		Name: "notice", Match: `^Background command "Build the docs"`,
+		Steps: []fake.ScriptStep{{Text: []string{"noted"}}},
 	}}})
 	tr, err := e.c.TurnSubmitWith(ctx, e.sid, "start it", client.SubmitOptions{})
 	if err != nil {

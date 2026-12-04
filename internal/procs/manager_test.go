@@ -773,6 +773,89 @@ func TestPromoteForegroundToBackground(t *testing.T) {
 	}
 }
 
+// A command moved to the background (Ctrl+B) that ends before its call
+// returns: the call returns the whole result and no exit notice follows,
+// so the model hears of the end once (Claude Code 2.1.336 returns the
+// Bash result and marks the task notified). The promotion stays recorded.
+func TestPromotedRunThatEndsBeforeTheCallReturnsIsReportedOnce(t *testing.T) {
+	h := newHarness(t, nil)
+	gate := filepath.Join(h.dir, "gate")
+	// The command ends between the promotion and the call's report.
+	h.m.promotedHook = func(done <-chan struct{}) {
+		_ = os.WriteFile(gate, nil, 0o600)
+		<-done
+	}
+	type out struct {
+		res ForegroundResult
+		err error
+	}
+	ch := make(chan out, 1)
+	go func() {
+		res, err := h.m.RunForeground(context.Background(), ForegroundSpec{
+			SessionID: "ses_1", TurnID: "trn_x", CallID: "call_1", Cwd: h.dir,
+			Command: fmt.Sprintf(`echo first; while [ ! -e %s ]; do sleep 0.02; done; echo second; exit 5`, gate),
+		})
+		ch <- out{res, err}
+	}()
+	eventually(t, "the foreground run", func() bool { return len(h.m.ForegroundCalls("ses_1")) == 1 })
+	time.Sleep(100 * time.Millisecond) // let "first" arrive
+	rec, err := h.m.Background(context.Background(), "ses_1", "call_1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got out
+	select {
+	case got = <-ch:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the tool call did not return")
+	}
+	if got.err != nil || got.res.Backgrounded != nil || got.res.ExitCode != 5 || string(got.res.Stdout) != "first\nsecond\n" {
+		t.Fatalf("the call must return the whole result: %+v %v", got.res, got.err)
+	}
+	if done := h.waitStatus(rec.ID, StatusExited); !done.Promoted || *done.ExitCode != 5 {
+		t.Fatalf("record: %+v", done)
+	}
+	time.Sleep(200 * time.Millisecond)
+	if d := h.delivered(); len(d) != 0 {
+		t.Fatalf("an exit notice followed the result: %+v", d)
+	}
+}
+
+// The other order: the call returned "moved to the background", so the
+// exit notice reports the end, once.
+func TestPromotedRunReportedByOneExitNotice(t *testing.T) {
+	h := newHarness(t, nil)
+	gate := filepath.Join(h.dir, "gate")
+	reported := make(chan struct{})
+	ch := make(chan ForegroundResult, 1)
+	go func() {
+		res, _ := h.m.RunForeground(context.Background(), ForegroundSpec{
+			SessionID: "ses_1", CallID: "call_1", Cwd: h.dir,
+			Command: fmt.Sprintf(`while [ ! -e %s ]; do sleep 0.02; done; echo late`, gate),
+		})
+		ch <- res
+		close(reported)
+	}()
+	eventually(t, "the foreground run", func() bool { return len(h.m.ForegroundCalls("ses_1")) == 1 })
+	rec, err := h.m.Background(context.Background(), "ses_1", "call_1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	<-reported
+	if res := <-ch; res.Backgrounded == nil || res.Backgrounded.ID != rec.ID {
+		t.Fatalf("result: %+v", res)
+	}
+	if err := os.WriteFile(gate, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	h.waitStatus(rec.ID, StatusExited)
+	eventually(t, "the exit notice", func() bool { return len(h.delivered()) == 1 })
+	time.Sleep(200 * time.Millisecond)
+	if d := h.delivered(); len(d) != 1 || !strings.Contains(d[0].input, "late") {
+		t.Fatalf("notices: %+v", d)
+	}
+}
+
 func TestAutoBackground(t *testing.T) {
 	h := newHarness(t, nil)
 	res, err := h.m.RunForeground(context.Background(), ForegroundSpec{
