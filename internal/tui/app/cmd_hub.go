@@ -158,6 +158,7 @@ func (m *Model) openHub(root bool) {
 	if !root {
 		o.CameFrom, o.CameFromTitle = m.s.ID(), title
 	}
+	o.Attached = m.s.ID()
 	h := hub.New(o)
 	m.dlg.Push(h)
 	hubUI(m).pollAt = time.Time{}

@@ -193,6 +193,10 @@ type Options struct {
 	// CameFrom is the session the user left (selected and marked).
 	CameFrom      string
 	CameFromTitle string
+	// Attached is the session this client is attached to behind the hub
+	// (the one `sxh agents` opened, when there is no CameFrom): it is
+	// never removed from here and does not count as another client.
+	Attached string
 	// Root is true when the hub is the first screen (sxh agents):
 	// Esc quits instead of returning.
 	Root bool
@@ -743,7 +747,7 @@ func (h *Hub) armText(env dialogs.Env, r listRow, now time.Time) string {
 	}
 	switch {
 	case h.stopSec == "" && r.e.SessionID == h.stopID:
-	case h.stopSec != "" && r.sec == h.stopSec && r.e.SessionID != h.o.CameFrom && r.e.Status != StatusStarting:
+	case h.stopSec != "" && r.sec == h.stopSec && !h.mine(r.e.SessionID) && r.e.Status != StatusStarting:
 	default:
 		return ""
 	}
@@ -1961,9 +1965,27 @@ func (h *Hub) answerPicked() tea.Cmd {
 
 // replyCommand runs a hub command typed in the peek reply (HUB-08).
 func (h *Hub) replyCommand(e *Entry, text string) tea.Cmd {
-	name, _, _ := strings.Cut(strings.TrimPrefix(text, "/"), " ")
+	name, arg, _ := strings.Cut(strings.TrimPrefix(text, "/"), " ")
 	take(h.rep)
 	switch strings.ToLower(name) {
+	case "rename":
+		// Claude Code runs /rename from the peek at once, even while the
+		// session works.
+		newName := strings.TrimSpace(strings.Join(strings.Fields(arg), " "))
+		if newName == "" {
+			h.result = "/rename <name> · or ctrl+r on the row"
+			return nil
+		}
+		if newName == e.Name {
+			return nil
+		}
+		old := e.Name
+		e.Name = newName
+		if h.renamed == nil {
+			h.renamed = map[string]pendingName{}
+		}
+		h.renamed[e.SessionID] = pendingName{name: newName}
+		return emit(RenameIntent{SessionID: e.SessionID, Name: newName, Old: old})
 	case "interrupt", "stop":
 		if e.TurnID == "" {
 			h.result = "no turn is running"
@@ -1975,7 +1997,7 @@ func (h *Hub) replyCommand(e *Entry, text string) tea.Cmd {
 	case "fork":
 		return emit(ForkIntent{SessionID: e.SessionID})
 	}
-	h.result = "unknown hub command /" + name + " (use /interrupt, /archive or /fork)"
+	h.result = "unknown hub command /" + name + " (use /interrupt, /rename, /archive or /fork)"
 	return nil
 }
 
@@ -2121,7 +2143,7 @@ func (h *Hub) stop(now time.Time) tea.Cmd {
 		return emit(ArchiveIntent{SessionID: e.SessionID})
 	}
 	running := e.TurnID != "" && (e.Status == StatusRunning || e.Status == StatusNeedsInput || e.Status == StatusQueued)
-	if e.SessionID == h.o.CameFrom {
+	if h.mine(e.SessionID) {
 		// The session the user left stays attached, so it cannot be
 		// removed from here: never promise a second press that is refused.
 		h.disarm()
@@ -2153,7 +2175,7 @@ func (h *Hub) terminate() tea.Cmd {
 	if e == nil {
 		return nil
 	}
-	if e.SessionID == h.o.CameFrom {
+	if h.mine(e.SessionID) {
 		h.say("the session you came from stays attached: open it and use /exit, or terminate it from another hub")
 		return nil
 	}
@@ -2179,7 +2201,7 @@ func (h *Hub) removeGroup(r *listRow, now time.Time) tea.Cmd {
 			continue
 		}
 		for _, e := range s.rows {
-			if e.SessionID != h.o.CameFrom && e.Status != StatusStarting {
+			if !h.mine(e.SessionID) && e.Status != StatusStarting {
 				ids = append(ids, e.SessionID)
 			}
 		}
@@ -2928,11 +2950,17 @@ func (h *Hub) rowView(env dialogs.Env, r listRow, w int, now time.Time, animate 
 	return line
 }
 
+// mine reports the session this client is attached to (the one it came
+// from, or the one behind a root hub).
+func (h *Hub) mine(id string) bool {
+	return id != "" && (id == h.o.CameFrom || id == h.o.Attached)
+}
+
 // others counts the other clients attached to a session: the daemon counts
 // this client too while it is attached to the session it came from.
 func (h *Hub) others(e *Entry) int {
 	n := e.AttachedClients
-	if e.SessionID == h.o.CameFrom && n > 0 {
+	if h.mine(e.SessionID) && n > 0 {
 		n--
 	}
 	return n
@@ -3145,7 +3173,10 @@ func (h *Hub) footer(env dialogs.Env, w int) string {
 func (h *Hub) shortcutsView(env dialogs.Env, w int) []string {
 	g := env.Glyphs
 	open := "alt+1-9"
-	if n := len(h.visible); n > 0 && n < 9 {
+	switch n := len(h.visible); {
+	case n == 1:
+		open = "alt+1"
+	case n > 1 && n < 9:
 		open = "alt+1-" + itoa(n)
 	}
 	leave := "esc to return"

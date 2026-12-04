@@ -219,7 +219,7 @@ func TestHubSeenFailure(t *testing.T) {
 	}
 }
 
-// HUB-11, HUB-21: Ctrl+R renames in place as Claude Code does: the name
+// HUB-11, HUB-22: Ctrl+R renames in place as Claude Code does: the name
 // cell becomes the editor (prefilled, caret drawn as an inverse cell, no
 // terminal cursor), the activity and age stay, the footer says "enter to
 // save · esc to cancel"; Enter saves the trimmed name at once with no
@@ -279,7 +279,7 @@ func TestHubRenameInPlace(t *testing.T) {
 	kx(h, e, "esc")
 }
 
-// HUB-21: Ctrl+R on a group header does nothing (Claude Code renames only
+// HUB-22: Ctrl+R on a group header does nothing (Claude Code renames only
 // its custom groups there); typed text then goes to the dispatch input.
 func TestHubRenameHeaderNoop(t *testing.T) {
 	h, e := newHub(Options{})
@@ -290,7 +290,7 @@ func TestHubRenameHeaderNoop(t *testing.T) {
 	}
 }
 
-// HUB-21: the saved name survives an overview that left before the save,
+// HUB-22: the saved name survives an overview that left before the save,
 // is replaced once an overview carries it, and a failed save puts the old
 // name back with a notice.
 func TestHubRenamePendingAndFailure(t *testing.T) {
@@ -326,7 +326,7 @@ func TestHubRenamePendingAndFailure(t *testing.T) {
 	}
 }
 
-// HUB-21: the rename field scrolls like Claude Code's: a window ending at
+// HUB-22: the rename field scrolls like Claude Code's: a window ending at
 // the caret with … on each clipped side, always exactly the column wide.
 func TestRenameField(t *testing.T) {
 	th := env(term.Unicode).Theme
@@ -777,5 +777,21 @@ func TestHubPeekFailedCodeAndRetryable(t *testing.T) {
 		Metadata: map[string]string{"error_code": "bad_request", "error_retryable": "false"}}})
 	if out := plain(h.View(e, 100, 40)); !strings.Contains(out, "code bad_request · not retryable") {
 		t.Errorf("peek lacks the non-retryable code:\n%s", out)
+	}
+}
+
+// HUB-22: /rename <name> in the peek reply renames at once, even while the
+// session works (Claude Code runs /rename from the peek immediately).
+func TestHubPeekSlashRename(t *testing.T) {
+	h, e := newHub(Options{})
+	h.sel = "c" // running
+	kx(h, e, "space")
+	typeIn(h, e, "/rename  steady name ")
+	m, ok := find[RenameIntent](kx(h, e, "enter"))
+	if !ok || m.SessionID != "c" || m.Name != "steady name" || m.Old != "busy" {
+		t.Fatalf("/rename: %#v", m)
+	}
+	if h.Entry("c").Name != "steady name" {
+		t.Fatalf("row name %q", h.Entry("c").Name)
 	}
 }

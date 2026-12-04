@@ -1,0 +1,211 @@
+#!/usr/bin/env bash
+# Live agent hub parity check: `sxh agents` against `claude agents`.
+#
+# Drives the real sxh hub in tmux against the live LLM gateway and checks
+# the hub behaviour Claude Code 2.1.336 has (docs/cc-parity/
+# agents-hub-parity.md, verified 2026-12-04):
+#   1. a dispatched task runs and its row lands in the list;
+#   2. Ctrl+R edits the selected row's name in place: footer "enter to
+#      save · esc to cancel", the activity stays on the row, Esc cancels;
+#   3. Enter saves: the row shows the new name at once with no notice,
+#      and sxh-daemon has it (session list);
+#   4. ? shows the shortcut grid in place of the footer, ? closes it;
+#   5. Ctrl+T pins the row into "Pinned", Ctrl+T again unpins;
+#   6. Ctrl+X arms the row ("ctrl+x again to remove", footer "ctrl+x to
+#      confirm"), a second Ctrl+X removes it (archived in sxh-daemon).
+# With WITH_CLAUDE=1 the rename steps also run in `claude agents` (an isolated
+# CLAUDE_CONFIG_DIR in the work dir, a `!` shell job, no model call) and
+# both screens are printed for comparison; the isolated sessions and
+# supervisor are removed at the end.
+#
+# Usage: scripts/e2e-hub-parity.sh            (sxh only)
+#        WITH_CLAUDE=1 scripts/e2e-hub-parity.sh   (sxh, then Claude Code)
+# Env:   SXH_BIN   directory with sxh and sxh-daemon (default: build into
+#                  the work dir from this checkout)
+#        GATEWAY   OpenAI-compatible base URL (default http://127.0.0.1:4000/v1)
+#        CC_GATEWAY Anthropic-compatible base URL for claude (default
+#                  http://127.0.0.1:4000)
+#        MODEL     model name (default gpt-6-luna)
+#        KEEP=1    keep the work dir and tmux servers for inspection
+# tmux uses -S with a short private socket (tmux -L fails on this machine).
+set -euo pipefail
+
+ROOT=$(cd "$(dirname "$0")/.." && pwd)
+GATEWAY=${GATEWAY:-http://127.0.0.1:4000/v1}
+CC_GATEWAY=${CC_GATEWAY:-http://127.0.0.1:4000}
+MODEL=${MODEL:-gpt-6-luna}
+W=$(mktemp -d /tmp/hp.XXXXXX)
+SOCK=$W/t.sock
+CSOCK=$W/c.sock
+fail=0
+
+cleanup() {
+	tmux -S "$SOCK" kill-server 2>/dev/null || true
+	tmux -S "$CSOCK" kill-server 2>/dev/null || true
+	[ -n "${BIN:-}" ] && SXH_CONFIG="$W/config.json" SXH_TEST_API_KEY=x "$BIN/sxh" daemon stop >/dev/null 2>&1 || true
+	if [ -d "$W/cc-config" ]; then
+		for id in $(cc_env claude agents --json --all 2>/dev/null | python3 -c 'import json,sys; [print(j["id"]) for j in json.load(sys.stdin)]' 2>/dev/null); do
+			cc_env claude rm "$id" >/dev/null 2>&1 || true
+		done
+		cc_env claude daemon stop >/dev/null 2>&1 || true
+	fi
+	if [ "${KEEP:-0}" = 1 ]; then echo "kept: $W"; else rm -rf "$W"; fi
+}
+trap cleanup EXIT
+
+cc_env() {
+	(cd "$W/cc" && env -u CLAUDECODE -u CLAUDE_CODE_ENTRYPOINT -u CLAUDE_CODE_SSE_PORT \
+		CLAUDE_CONFIG_DIR="$W/cc-config" CLAUDE_CODE_TMPDIR="$W/cc-tmp" \
+		ANTHROPIC_BASE_URL="$CC_GATEWAY" ANTHROPIC_AUTH_TOKEN=unused ANTHROPIC_SMALL_FAST_MODEL="$MODEL" \
+		CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1 CLAUDE_CODE_DISABLE_NONSTREAMING_FALLBACK=1 "$@")
+}
+
+say() { printf '\n== %s\n' "$*"; }
+ok() { printf '  PASS %s\n' "$*"; }
+bad() { printf '  FAIL %s\n' "$*"; fail=1; }
+screen() { tmux -S "$1" capture-pane -p -J | sed -e 's/[[:space:]]*$//'; }
+selected() { screen "$1" | grep -E '^❯ [^ ]' | grep -v 'start a task\|describe a task' | head -1; }
+
+# wait_for SOCK REGEX SECONDS: wait until the screen matches.
+wait_for() {
+	local i
+	for ((i = 0; i < $3 * 4; i++)); do
+		screen "$1" | grep -Eq -- "$2" && return 0
+		sleep 0.25
+	done
+	return 1
+}
+
+sessions() { SXH_CONFIG="$W/config.json" SXH_TEST_API_KEY=x "$BIN/sxh" session list 2>/dev/null; }
+
+command -v tmux >/dev/null || { echo "tmux is required" >&2; exit 2; }
+curl -sf -m 5 "$GATEWAY/models" -H 'Authorization: Bearer x' >/dev/null ||
+	{ echo "gateway $GATEWAY is not reachable" >&2; exit 2; }
+
+if [ -n "${SXH_BIN:-}" ]; then
+	BIN=$SXH_BIN
+else
+	say "building sxh into $W/bin"
+	BIN=$W/bin
+	(cd "$ROOT" && env -u CC GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.directory GIT_CONFIG_VALUE_0='*' \
+		make -s build BINARY_DIR="$BIN" >/dev/null)
+fi
+
+mkdir -p "$W/ws" "$W/state"
+cat >"$W/config.json" <<JSON
+{"data_dir":"$W/state","database":{"path":"$W/state/sxh.db"},"socket":{"path":"$W/state/s.sock"},
+ "artifacts":{"dir":"$W/state/art"},"http":{"enabled":false},"permissions":{"allow_bypass":true},
+ "providers":{"default":"local","registry":{"local":{"type":"openai","model":"$MODEL",
+ "base_url":"$GATEWAY","api_key_env":"SXH_TEST_API_KEY","timeout":"90s"}}}}
+JSON
+
+TASK='reply with the single word pong and nothing else'
+NEW=hub-renamed-ctrl-r
+
+say "sxh agents: dispatch a task"
+tmux -S "$SOCK" new-session -d -x 120 -y 36 \
+	"SXH_TEST_API_KEY=x $BIN/sxh --config $W/config.json --workspace $W/ws agents"
+wait_for "$SOCK" 'for shortcuts' 30 || { screen "$SOCK"; echo "sxh agents did not start" >&2; exit 1; }
+tmux -S "$SOCK" send-keys -l -- "$TASK"
+sleep 0.3
+tmux -S "$SOCK" send-keys Enter
+wait_for "$SOCK" '^(❯| ) . reply with the single' 30 && ok "the dispatched row is listed" || bad "no dispatched row"
+# Claude Code moves the selection to the new row.
+selected "$SOCK" | grep -q 'reply with the single' && ok "the dispatched row is selected" || bad "the selection did not move to the dispatched row"
+# The turn ends: the row is idle (a row still starting cannot be renamed,
+# as in Claude Code).
+wait_for "$SOCK" '^❯ ○ reply with the single' 120 && ok "the turn finished" || bad "the dispatched turn did not finish"
+
+say "sxh agents: Ctrl+R, Esc cancels"
+tmux -S "$SOCK" send-keys C-r
+if wait_for "$SOCK" 'enter to save · esc to cancel' 5; then ok "Ctrl+R opens the name editor"; else bad "Ctrl+R did nothing"; fi
+row=$(selected "$SOCK")
+[ -n "$row" ] && ! grep -q 'enter to save' <<<"$row" && ok "the row keeps its activity: $row" || bad "the row was replaced: $row"
+SXH_EDIT=$(screen "$SOCK")
+tmux -S "$SOCK" send-keys -l zzz
+sleep 0.3
+tmux -S "$SOCK" send-keys Escape
+sleep 0.5
+screen "$SOCK" | grep -q 'zzz' && bad "Esc kept the edit" || ok "Esc cancelled"
+
+say "sxh agents: Ctrl+R, Enter saves"
+tmux -S "$SOCK" send-keys C-r
+wait_for "$SOCK" 'enter to save' 5 || true
+tmux -S "$SOCK" send-keys C-u
+tmux -S "$SOCK" send-keys -l -- "$NEW"
+sleep 0.3
+tmux -S "$SOCK" send-keys Enter
+if wait_for "$SOCK" "^❯ . $NEW" 5; then ok "the row shows the new name at once"; else bad "the row does not show the new name"; fi
+screen "$SOCK" | grep -Eq '^  (renamed|renaming)' && bad "a rename notice shows (Claude Code shows none)" || ok "no notice"
+for ((i = 0; i < 20; i++)); do sessions | grep -q "\"name\": \"$NEW\"" && break; sleep 0.25; done
+sessions | grep -q "\"name\": \"$NEW\"" && ok "sxh-daemon has the new name" || bad "the name did not reach sxh-daemon"
+SXH_SAVED=$(screen "$SOCK")
+
+say "sxh agents: ? grid, Ctrl+T pin"
+tmux -S "$SOCK" send-keys '?'
+wait_for "$SOCK" 'ctrl\+r to rename' 5 && ok "? shows the shortcut grid" || bad "no shortcut grid"
+SXH_GRID=$(screen "$SOCK")
+tmux -S "$SOCK" send-keys '?'
+wait_for "$SOCK" 'for shortcuts' 5 && ok "? closes it" || bad "? did not close the grid"
+tmux -S "$SOCK" send-keys C-t
+wait_for "$SOCK" 'Pinned' 5 && ok "Ctrl+T pins" || bad "Ctrl+T did not pin"
+tmux -S "$SOCK" send-keys C-t
+sleep 0.5
+
+say "sxh agents: Ctrl+X twice removes"
+for ((i = 0; i < 8; i++)); do
+	selected "$SOCK" | grep -q "$NEW" && break
+	tmux -S "$SOCK" send-keys Up
+	sleep 0.3
+done
+tmux -S "$SOCK" send-keys C-x
+wait_for "$SOCK" 'ctrl\+x again to remove' 3 && ok "the row is armed" || bad "no arm on the row"
+screen "$SOCK" | grep -q 'ctrl+x to confirm' && ok "footer: ctrl+x to confirm" || bad "no confirm footer"
+SXH_ARM=$(screen "$SOCK")
+tmux -S "$SOCK" send-keys C-x
+for ((i = 0; i < 20; i++)); do screen "$SOCK" | grep -q "$NEW" || break; sleep 0.25; done
+screen "$SOCK" | grep -q "$NEW" && bad "the row stayed" || ok "the row left the list"
+for ((i = 0; i < 20; i++)); do sessions | python3 -c 'import json,sys; sys.exit(0 if any(s.get("name")==sys.argv[1] and s.get("status")=="ARCHIVED" for s in json.load(sys.stdin)) else 1)' "$NEW" && break; sleep 0.25; done
+sessions | python3 -c 'import json,sys; sys.exit(0 if any(s.get("name")==sys.argv[1] and s.get("status")=="ARCHIVED" for s in json.load(sys.stdin)) else 1)' "$NEW" &&
+	ok "sxh-daemon archived it" || bad "not archived in sxh-daemon"
+
+if [ "${WITH_CLAUDE:-0}" = 1 ]; then
+	command -v claude >/dev/null || { echo "WITH_CLAUDE=1 needs claude on PATH" >&2; exit 2; }
+	say "claude agents (isolated config): Ctrl+R on a shell job"
+	mkdir -p "$W/cc" "$W/cc-config" "$W/cc-tmp"
+	(cd "$W/cc" && git init -q && git -c user.email=a@b -c user.name=x commit -q --allow-empty -m init)
+	tmux -S "$CSOCK" new-session -d -x 120 -y 30 "$(declare -f cc_env); W=$W CC_GATEWAY=$CC_GATEWAY MODEL=$MODEL cc_env claude agents --model $MODEL"
+	if wait_for "$CSOCK" 'trust this folder' 20; then
+		tmux -S "$CSOCK" send-keys Down
+		sleep 0.3
+		tmux -S "$CSOCK" send-keys Enter
+	fi
+	wait_for "$CSOCK" 'for shortcuts' 30 || { screen "$CSOCK"; echo "claude agents did not start" >&2; exit 1; }
+	tmux -S "$CSOCK" send-keys '!'
+	sleep 0.3
+	tmux -S "$CSOCK" send-keys -l 'echo cc-job'
+	tmux -S "$CSOCK" send-keys Enter
+	wait_for "$CSOCK" '∙ echo cc-job' 20 || true
+	tmux -S "$CSOCK" send-keys C-r
+	sleep 0.5
+	CC_EDIT=$(screen "$CSOCK")
+	tmux -S "$CSOCK" send-keys -l -- "$NEW"
+	tmux -S "$CSOCK" send-keys Enter
+	sleep 0.8
+	CC_SAVED=$(screen "$CSOCK")
+	tmux -S "$CSOCK" send-keys '?'
+	sleep 0.5
+	CC_GRID=$(screen "$CSOCK")
+	tmux -S "$CSOCK" send-keys Escape
+	say "Claude Code while renaming"; printf '%s\n' "$CC_EDIT" | sed '/^$/d' | head -12; printf '%s\n' "$CC_EDIT" | tail -1
+	say "Claude Code after Enter"; printf '%s\n' "$CC_SAVED" | sed '/^$/d' | head -8; printf '%s\n' "$CC_SAVED" | tail -1
+	say "Claude Code ? grid"; printf '%s\n' "$CC_GRID" | tail -3
+fi
+
+say "sxh while renaming"; printf '%s\n' "$SXH_EDIT" | sed '/^$/d' | head -12; printf '%s\n' "$SXH_EDIT" | tail -1
+say "sxh after Enter"; printf '%s\n' "$SXH_SAVED" | sed '/^$/d' | head -10; printf '%s\n' "$SXH_SAVED" | tail -1
+say "sxh ? grid"; printf '%s\n' "$SXH_GRID" | tail -3
+say "sxh armed row"; printf '%s\n' "$SXH_ARM" | grep -E 'again to remove|to confirm'
+
+if [ "$fail" = 0 ]; then say "hub parity: PASS"; else say "hub parity: FAIL"; fi
+exit "$fail"

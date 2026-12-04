@@ -6,7 +6,7 @@ import (
 	"github.com/sxh-io/sxh/tests/tui/harness"
 )
 
-// HUB-21 (owner report 2026-12-04: "in claude agents, ctrl+r renames the
+// HUB-22 (owner report 2026-12-04: "in claude agents, ctrl+r renames the
 // session; in sxh that is missing"). Ctrl+R in the hub turns the
 // selected row's name cell into an editor holding the name, as Claude
 // Code 2.1.336 does; the footer says "enter to save · esc to cancel"; Esc
