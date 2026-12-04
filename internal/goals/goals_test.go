@@ -225,26 +225,59 @@ func TestGoalIterationCap(t *testing.T) {
 	}
 }
 
-func TestGoalStopsOnFailureAndCancel(t *testing.T) {
-	for _, c := range []struct {
-		end    TurnEnd
-		reason string
-	}{
-		{TurnEnd{SessionID: "ses_1", TurnID: "trn_1", Failed: true, Error: "provider 500"}, ClearedTurnFailed},
-		{TurnEnd{SessionID: "ses_1", TurnID: "trn_1", Cancelled: true}, ClearedTurnCancelled},
-	} {
-		h := newHarness(t, Config{})
-		h.answers = []string{`{"met": false, "reason": "x"}`}
-		h.set("cond", 0)
-		if out := h.svc.OnTurnEnd(context.Background(), c.end); out != OutcomeCleared {
-			t.Fatalf("%s: outcome %s", c.reason, out)
-		}
-		if len(h.evalSeen) != 0 || len(h.inputs) != 1 {
-			t.Fatalf("%s: evaluator calls=%d inputs=%d (no evaluation, no continuation)", c.reason, len(h.evalSeen), len(h.inputs))
-		}
-		if p := h.store.last(EventCleared); p["reason"] != c.reason {
-			t.Fatalf("goal.cleared: %v", p)
-		}
+// Claude Code parity: an interrupted turn never clears the goal. It is
+// not evaluated, no continuation is sent, and the goal stays active for
+// the user's next turn.
+func TestGoalSurvivesCancelledTurn(t *testing.T) {
+	h := newHarness(t, Config{})
+	h.answers = []string{`{"met": true, "reason": "done"}`}
+	h.set("cond", 0)
+	if out := h.svc.OnTurnEnd(context.Background(), TurnEnd{SessionID: "ses_1", TurnID: "trn_1", Cancelled: true}); out != OutcomeInterrupted {
+		t.Fatalf("outcome %s", out)
+	}
+	if len(h.evalSeen) != 0 || len(h.inputs) != 1 {
+		t.Fatalf("evaluator calls=%d inputs=%d (no evaluation, no continuation)", len(h.evalSeen), len(h.inputs))
+	}
+	if p := h.store.last(EventCleared); p != nil {
+		t.Fatalf("a cancelled turn cleared the goal: %v", p)
+	}
+	g, err := h.svc.deps.Store.Get(context.Background(), "ses_1")
+	if err != nil || g.Paused() || g.PendingTurnID != "" {
+		t.Fatalf("goal after cancel: %+v %v", g, err)
+	}
+	// The user's next turn is evaluated as usual.
+	if out := h.svc.OnTurnEnd(context.Background(), TurnEnd{SessionID: "ses_1", TurnID: "trn_2", ByUser: true, FinalText: "ok"}); out != OutcomeAchieved {
+		t.Fatalf("next turn: %s", out)
+	}
+}
+
+// A turn that could not finish pauses the goal ("Goal paused · the last
+// turn could not finish · send a message to continue"); the user's next
+// turn resumes it. Only the user unblocks it: automatic turns leave it.
+func TestGoalPausesOnFailedTurn(t *testing.T) {
+	h := newHarness(t, Config{})
+	h.answers = []string{`{"met": false, "reason": "x"}`}
+	h.set("cond", 0)
+	if out := h.svc.OnTurnEnd(context.Background(), TurnEnd{SessionID: "ses_1", TurnID: "trn_1", Failed: true, Error: "provider 500"}); out != OutcomePaused {
+		t.Fatalf("outcome %s", out)
+	}
+	if len(h.evalSeen) != 0 || len(h.inputs) != 1 {
+		t.Fatalf("evaluator calls=%d inputs=%d", len(h.evalSeen), len(h.inputs))
+	}
+	if p := h.store.last(EventPaused); p["cause"] != PausedTurnError || p["reason"] != "provider 500" {
+		t.Fatalf("goal.paused: %v", p)
+	}
+	if p := h.store.last(EventCleared); p != nil {
+		t.Fatalf("a failed turn cleared the goal: %v", p)
+	}
+	if out := h.end("trn_auto"); out != OutcomePaused {
+		t.Fatalf("automatic turn on a paused goal: %s", out)
+	}
+	if out := h.svc.OnTurnEnd(context.Background(), TurnEnd{SessionID: "ses_1", TurnID: "trn_2", ByUser: true, FinalText: "ok"}); out != OutcomeContinued {
+		t.Fatalf("user turn: %s", out)
+	}
+	if h.store.last(EventResumed) == nil {
+		t.Fatal("no goal.resumed")
 	}
 }
 

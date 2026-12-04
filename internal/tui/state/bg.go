@@ -214,7 +214,10 @@ const (
 	MarkGoalAchieved = "goal_achieved"
 	MarkGoalNotMet   = "goal_not_met"
 	MarkGoalCleared  = "goal_cleared"
-	MarkTaskStopped  = "task_stopped"
+	// MarkGoalPaused: goal.paused; Detail is the cause (turn_error,
+	// blocked), Text the reason.
+	MarkGoalPaused  = "goal_paused"
+	MarkTaskStopped = "task_stopped"
 )
 
 // Mark is one fact attached to a turn (Text: the condition, reason or
@@ -783,6 +786,7 @@ func reduceGoal(s *Session, e Event) Change {
 		Iterations    int    `json:"iterations"`
 		Evaluations   int    `json:"evaluations"`
 		Reason        string `json:"reason"`
+		Cause         string `json:"cause"`
 		Met           bool   `json:"met"`
 		Turns         int    `json:"turns"`
 		DurationMs    int64  `json:"duration_ms"`
@@ -854,6 +858,8 @@ func reduceGoal(s *Session, e Event) Change {
 	ch := bgChange()
 	if e.Sequence > 0 {
 		switch {
+		case e.Type == "goal.paused":
+			ch = ch.Merge(s.addMark(p.TurnID, Mark{Kind: MarkGoalPaused, Text: p.Reason, Detail: p.Cause, Key: e.ID, At: e.At()}))
 		case e.Type == "goal.evaluated" && !p.Met && p.Error == "":
 			ch = ch.Merge(s.addMark(p.TurnID, Mark{Kind: MarkGoalNotMet, Text: p.Reason, Key: e.ID, At: e.At()}))
 		case e.Type == "goal.achieved":
