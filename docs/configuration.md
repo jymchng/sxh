@@ -87,9 +87,15 @@ Scripts that hard-code `~/.local/share/sxh/sxh.sock` must read the path
 from `runtime.capabilities` (`runtime.socket`), or set `SXH_SOCKET_PATH`
 for the daemon and themselves.
 
+**The pid file sits beside the socket**: `<socket>.pid`. `sxh daemon stop`
+with the `-config`/`-socket` the daemon was started with (before or after
+`daemon stop`: `sxh --config cfg.json daemon stop`) signals that daemon,
+or asks it over the socket, and never another daemon that shares the data
+directory.
+
 **Daemon state is closed to tools.** The model's tools cannot write the
-runtime directories or the daemon's own files in the data directory
-(`sxh.pid`, the database and its lock, `http.token`, `sxh-daemon.log`, and the
+runtime directories, the pid file or the daemon's own files in the data directory
+(the database and its lock, `http.token`, `sxh-daemon.log`, and the
 `shell`, `procs` and `run` folders), in any permission mode: see
 [permissions](permissions.md#daemon-state).
 
@@ -97,7 +103,7 @@ runtime directories or the daemon's own files in the data directory
 
 | Key | Env | Default | Meaning |
 |---|---|---|---|
-| `data_dir` | `SXH_DATA_DIR` | `~/.local/share/sxh` | state directory (db, pid, memory, artifacts); created and kept at mode `0700` |
+| `data_dir` | `SXH_DATA_DIR` | `~/.local/share/sxh` | state directory (db, memory, artifacts); created and kept at mode `0700` |
 | `shutdown_timeout` | `SXH_SHUTDOWN_TIMEOUT` | `20s` | graceful drain budget |
 | `database.path` | `SXH_DB_PATH` | `<data>/sxh.db` | SQLite file (WAL), mode `0600` |
 | `database.busy_timeout` | `SXH_DB_BUSY_TIMEOUT` | `5s` | per-connection busy pragma |

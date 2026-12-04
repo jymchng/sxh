@@ -70,6 +70,49 @@ func TestPromptNamedLikeASubcommand(t *testing.T) {
 	}
 }
 
+// --config and --socket before a subcommand apply to it (`sxh --config
+// cfg.json daemon stop` used to start the terminal UI with the prompt
+// "daemon stop", which auto-started a daemon). Other leading flags, and
+// these two before a prompt, still start the TUI.
+func TestLeadingDaemonFlagsBeforeASubcommand(t *testing.T) {
+	for _, c := range []struct {
+		args []string
+		env  map[string]string
+		rest []string
+		cli  bool
+	}{
+		{[]string{"--config", "c.json", "daemon", "stop"}, map[string]string{"SXH_CONFIG": "c.json"}, []string{"daemon", "stop"}, true},
+		{[]string{"-config=c.json", "session", "list"}, map[string]string{"SXH_CONFIG": "c.json"}, []string{"session", "list"}, true},
+		{[]string{"--socket", "/s", "--config", "c.json", "daemon", "status"}, map[string]string{"SXH_SOCKET_PATH": "/s", "SXH_CONFIG": "c.json"}, []string{"daemon", "status"}, true},
+		{[]string{"--config", "c.json", "fix the bug"}, map[string]string{"SXH_CONFIG": "c.json"}, []string{"fix the bug"}, false},
+		{[]string{"--config", "c.json"}, map[string]string{"SXH_CONFIG": "c.json"}, []string{}, false},
+		{[]string{"-n", "x", "daemon"}, nil, nil, false},
+		{[]string{"--config"}, nil, nil, false},
+		{[]string{"--config=", "daemon"}, nil, nil, false},
+		{[]string{"config", "validate"}, nil, nil, false}, // the config command itself
+	} {
+		env, rest, ok := leadingDaemonFlags(c.args)
+		cli := ok && isCommand(rest)
+		if cli != c.cli {
+			t.Errorf("%q: routed to the CLI = %v, want %v", c.args, cli, c.cli)
+		}
+		if c.env == nil {
+			if ok {
+				t.Errorf("%q: took leading flags %v", c.args, env)
+			}
+			continue
+		}
+		if !ok || len(env) != len(c.env) || strings.Join(rest, " ") != strings.Join(c.rest, " ") {
+			t.Errorf("%q: env %v rest %q ok %v", c.args, env, rest, ok)
+		}
+		for k, v := range c.env {
+			if env[k] != v {
+				t.Errorf("%q: %s = %q, want %q", c.args, k, env[k], v)
+			}
+		}
+	}
+}
+
 func TestHelpListsCommandsAndFlags(t *testing.T) {
 	var buf bytes.Buffer
 	if _, err := parseFlags([]string{"--help"}, &buf); err != flag.ErrHelp {

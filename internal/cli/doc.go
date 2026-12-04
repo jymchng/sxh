@@ -61,7 +61,12 @@
 // CLI looks. It waits up to 10 seconds for health checks and otherwise
 // fails with the log path; when a daemon already answers on the socket
 // it says so and starts nothing. daemon stop sends SIGTERM to the process
-// recorded in <data_dir>/sxh.pid. daemon status prints runtime.health.
+// recorded beside the socket (<socket>.pid) when it is a live sxh-daemon,
+// and otherwise asks the daemon on the socket to stop (runtime.shutdown);
+// it waits until the socket no longer answers. daemon status prints
+// runtime.health. The daemon subcommands take -config and -socket after
+// the subcommand; `sxh --config <file> <command>` (or --socket) also
+// works, setting SXH_CONFIG (SXH_SOCKET_PATH) for the command.
 //
 // session attach attaches as client "cli" with the given role (observer by
 // default), then streams durable and ephemeral events live, from the

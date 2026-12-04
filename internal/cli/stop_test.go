@@ -2,8 +2,11 @@ package cli
 
 import (
 	"context"
+	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -39,7 +42,7 @@ func TestDaemonStopNothingRunning(t *testing.T) {
 	cfg.DataDir = dir
 	cfg.Socket.Path = filepath.Join(dir, "none.sock")
 	_, err := stopDaemon(context.Background(), &cfg)
-	if err == nil || !strings.Contains(err.Error(), "sxh.pid") || !strings.Contains(err.Error(), "none.sock") {
+	if err == nil || !strings.Contains(err.Error(), config.PIDPath(cfg.Socket.Path)) || !strings.Contains(err.Error(), "does not answer") {
 		t.Fatalf("err = %v", err)
 	}
 }
@@ -58,7 +61,7 @@ func TestDaemonStopThroughSocket(t *testing.T) {
 	cfg.HTTP.Enabled = false
 	cfg.Artifacts.Dir = filepath.Join(dir, "artifacts")
 	cfg.Log.Level = "error"
-	if err := os.WriteFile(filepath.Join(dir, "sxh.pid"), []byte("999999999\n"), 0o600); err != nil {
+	if err := os.WriteFile(config.PIDPath(cfg.Socket.Path), []byte("999999999\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	app, err := application.New(context.Background(), &cfg, observability.NewNopLogger())
@@ -85,6 +88,71 @@ func TestDaemonStopThroughSocket(t *testing.T) {
 	if how != "socket "+cfg.Socket.Path {
 		t.Fatalf("how = %q", how)
 	}
+}
+
+// A pid file whose process is alive but is not an sxh-daemon (the pid
+// was reused) is never signalled; a live sxh-daemon's is. The legacy
+// <data_dir>/sxh.pid is not read: a daemon sharing the data directory
+// but listening on another socket must not be stopped.
+func TestDaemonPIDOnlyNamesALiveDaemon(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "s.sock.pid")
+	other := exec.Command("sleep", "30")
+	if err := other.Start(); err != nil {
+		t.Skip("sleep:", err)
+	}
+	t.Cleanup(func() { _ = other.Process.Kill(); _ = other.Wait() })
+	for _, c := range []struct {
+		body string
+		ok   bool
+	}{
+		{"", false}, {"x\n", false}, {"0\n", false}, {"999999999\n", false},
+		{strconv.Itoa(other.Process.Pid) + "\n", false}, // alive, not sxh
+	} {
+		if err := os.WriteFile(path, []byte(c.body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if _, ok := daemonPID(path); ok != c.ok {
+			t.Errorf("daemonPID(%q) ok = %v", c.body, ok)
+		}
+	}
+	// A process whose program is named like the daemon is taken (a shell
+	// run as "sxh-daemon"; "; :" keeps it from exec'ing sleep).
+	bin := filepath.Join(dir, "sxh-daemon")
+	if err := os.Symlink(mustLookPath(t, "sh"), bin); err != nil {
+		t.Fatal(err)
+	}
+	fakeDaemon := exec.Command(bin, "-c", "sleep 30; :")
+	if err := fakeDaemon.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = fakeDaemon.Process.Kill(); _ = fakeDaemon.Wait() })
+	if err := os.WriteFile(path, []byte(strconv.Itoa(fakeDaemon.Process.Pid)+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// Until the child has exec'd, /proc shows the test binary.
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		if raw, _ := os.ReadFile(fmt.Sprintf("/proc/%d/cmdline", fakeDaemon.Process.Pid)); strings.Contains(string(raw), "sxh-daemon") {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if pid, ok := daemonPID(path); !ok || pid != fakeDaemon.Process.Pid {
+		t.Fatalf("daemonPID = %d %v, want the live daemon %d", pid, ok, fakeDaemon.Process.Pid)
+	}
+	if got := config.PIDPath("/run/x/sxh.sock"); got != "/run/x/sxh.sock.pid" {
+		t.Fatalf("PIDPath = %q", got)
+	}
+}
+
+func mustLookPath(t *testing.T, name string) string {
+	t.Helper()
+	p, err := exec.LookPath(name)
+	if err != nil {
+		t.Skip(name, err)
+	}
+	return p
 }
 
 // `sxh plugin` is listed; it runs in sxh-daemon (ARCH-01: the client

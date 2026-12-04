@@ -7,6 +7,18 @@ import "path/filepath"
 // daemon started by an older version.
 func LegacySocketPath(dataDir string) string { return filepath.Join(dataDir, "sxh.sock") }
 
+// PIDPath is the file sxh-daemon writes its process ID to: beside its
+// socket, "<socket>.pid". The socket names the daemon to its clients
+// (`sxh daemon stop -config/-socket` resolve the same path), so two
+// daemons that share a data directory but listen on different sockets
+// never share a pid file.
+func PIDPath(socket string) string { return socket + ".pid" }
+
+// LegacyPIDPath is where sxh-daemon wrote its process ID before PIDPath:
+// <data_dir>/sxh.pid. It is no longer written or read; it stays among
+// the paths the model's tools may not write.
+func LegacyPIDPath(dataDir string) string { return filepath.Join(dataDir, "sxh.pid") }
+
 // RuntimeInfo records how the socket's directory was chosen. The
 // runtimedir package fills it in; runtime.capabilities reports it.
 type RuntimeInfo struct {

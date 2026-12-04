@@ -1474,10 +1474,10 @@
     "tests": "cmd/sxh TestEffortAndAddDirFlags, TestLaunchFlagsAgainstDaemon, TestPermissionModeFlags"
   },
   "LAUNCH-20": {
-    "impl": "cmd/sxh/dispatch.go (first argument selects a subcommand), internal/cli (the former cmd/sxh), cmd/sxh-daemon (the former cmd/sxhd); internal/tui/daemonlink/autostart.go FindDaemon looks for sxh-daemon",
-    "notes": "sxh-tui became sxh, sxhd became sxh-daemon, the old CLI commands are subcommands. `sxh config` is a verb table (validate) that CFG-1 extends. No compatibility symlinks for the old names.",
+    "impl": "cmd/sxh/dispatch.go (first argument selects a subcommand), internal/cli (the former cmd/sxh), cmd/sxh-daemon (the former cmd/sxhd); internal/tui/daemonlink/autostart.go FindDaemon looks for sxh-daemon; `sxh --config <file>|--socket <path> <command>` applies the flags to the command (cmd/sxh/dispatch.go leadingDaemonFlags sets SXH_CONFIG/SXH_SOCKET_PATH) instead of starting the TUI with the command as its prompt; sxh-daemon writes its pid beside its socket (<socket>.pid, config.PIDPath) and `sxh daemon stop` signals it only when it is a live sxh-daemon (internal/cli stopDaemon/daemonPID), else runtime.shutdown on the socket",
+    "notes": "sxh-tui became sxh, sxhd became sxh-daemon, the old CLI commands are subcommands. `sxh config` is a verb table (validate) that CFG-1 extends. No compatibility symlinks for the old names. Owner report 2026-12-04: `sxh --config <file> daemon stop` started the TUI with the prompt \"daemon stop\" (auto-starting a daemon), and daemons whose configuration set only the socket and database shared <data_dir>/sxh.pid, so one could be signalled for another or find the file gone. The legacy <data_dir>/sxh.pid is no longer written or read (an older running daemon is stopped through its socket).",
     "status": "done",
-    "tests": "cmd/sxh: TestDispatchRouting, TestPromptNamedLikeASubcommand, TestHelpListsCommandsAndFlags; internal/cli: TestCommands, TestConfigValidate, TestDaemonStartForwardsConfigAndSocket; tests/tui: TestDaemonStartHonoursSXHConfig"
+    "tests": "cmd/sxh: TestDispatchRouting, TestPromptNamedLikeASubcommand, TestHelpListsCommandsAndFlags; internal/cli: TestCommands, TestConfigValidate, TestDaemonStartForwardsConfigAndSocket; tests/tui: TestDaemonStartHonoursSXHConfig; cmd/sxh: TestLeadingDaemonFlagsBeforeASubcommand, TestDaemonStopStopsTheConfiguredDaemonOnly (real binaries, two daemons sharing a data directory); internal/cli: TestDaemonStopThroughSocket, TestDaemonStopNothingRunning, TestDaemonPIDOnlyNamesALiveDaemon"
   },
   "LAUNCH-21": {
     "impl": "install.sh; .github/workflows/release.yml (archives with sxh and sxh-daemon for linux/darwin on amd64/arm64, per-archive .sha256, checksums.txt, install.sh as an asset)",
