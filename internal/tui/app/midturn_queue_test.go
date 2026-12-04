@@ -217,3 +217,21 @@ func TestSendNowCutRows(t *testing.T) {
 		t.Fatalf("plain interrupt:\n%s", scr)
 	}
 }
+
+// Entries queued one after the other run one after the other once the
+// turn has ended, each after the one before it (no turn change needed).
+func TestMidTurnQueuedCommandsRunInOrder(t *testing.T) {
+	f, _ := midTurnFixture(t)
+	for _, a := range []string{"one", "two", "three"} {
+		f.typeText("/midturn-probe " + a)
+		f.key("enter")
+	}
+	endTurn(f, "t1")
+	f.send(toastMsg{}) // any later message
+	if got := strings.Join(probeRuns, ","); got != "one,two,three" {
+		t.Fatalf("runs %q", got)
+	}
+	if len(f.m.queue) != 0 {
+		t.Fatalf("left queued: %+v", f.m.queue)
+	}
+}

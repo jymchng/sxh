@@ -82,3 +82,57 @@ func TestQueuedMessageRunsAfterTextOnlyTurn(t *testing.T) {
 		t.Fatalf("a prompt stayed queued after the turn ended:\n%s", s.Framed())
 	}
 }
+
+// Claude Code 2.1.336 (docs/cc-parity/midturn-queue.md): a slash command
+// that is not immediate and `!` input typed while the turn runs are
+// queued, drawn as `❯ /name` and `! command` in the queue view, and run
+// once the turn has ended.
+func TestQueuedCommandAndShellRunAfterTurn(t *testing.T) {
+	f := newFixture(t)
+	term := f.start(classic)
+	submit(term, "e2e stream")
+	f.d.WaitHeld("stream")
+	term.WaitFlat(streamFirstChunk)
+	submit(term, "/context")
+	submit(term, "!echo queued-bang")
+	s := term.WaitFor(func(s harness.Screen) bool {
+		return s.Contains(promptGlyph+" /context") && s.Contains("! echo queued-bang") && s.Contains(queuedRowMark)
+	})
+	term.Checkpoint("queued")
+	if s.ContainsFlat("Context Usage") {
+		t.Fatalf("/context ran mid-turn:\n%s", s.Framed())
+	}
+	f.d.Release("stream")
+	term.WaitFlat(streamCompleteMark)
+	// /context runs first (its pane opens); the shell command runs next.
+	term.WaitFlat("Context usage")
+	term.Send(harness.KeyEsc)
+	term.WaitFor(func(s harness.Screen) bool {
+		return s.Contains("⎿  queued-bang") && !s.Contains(queuedRowMark)
+	})
+	s = waitIdle(term)
+	if s.Contains(" Queued ·") {
+		t.Fatalf("an entry stayed queued:\n%s", s.Framed())
+	}
+}
+
+// Esc with two prompts queued (Claude Code 2.1.336): the turn stops and
+// both queued prompts start together as ONE next turn: two prompt rows,
+// one answer.
+func TestEscRunsWaitingPromptsAsOneTurn(t *testing.T) {
+	f := newFixture(t)
+	term := f.start(classic)
+	queueTwo(f, term)
+	term.Send(harness.KeyEsc)
+	f.d.Release("stream")
+	// The fake provider echoes the last user message of the request.
+	term.WaitFlat("(fake) queued-beta")
+	s := waitIdle(term)
+	term.Checkpoint("batched")
+	if s.ContainsFlat("(fake) queued-alpha") || s.Count("(fake)") != 1 || !pointerRow(s, "queued-alpha") {
+		t.Fatalf("the second queued prompt ran as a turn of its own:\n%s", s.Framed())
+	}
+	if !pointerRow(s, "queued-beta") || s.Contains(" Queued ·") {
+		t.Fatalf("the joined prompt is not shown as sent:\n%s", s.Framed())
+	}
+}

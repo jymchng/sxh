@@ -158,3 +158,20 @@ func (m *Model) runLocal(q localInput) tea.Cmd {
 	}
 	return m.doSubmit(q.text, false)
 }
+
+// A command or `!` entry left in the local queue runs once the TUI is
+// idle again: after the turn, after the entry before it (a pane it opened
+// has closed, its shell command has returned). Turn changes drain the
+// queue too (applyEvents); this hook covers the steps that change no
+// turn.
+func init() {
+	RegisterUpdateHook(func(m *Model, _ tea.Msg) tea.Cmd {
+		if len(m.queue) == 0 || m.queue[0].kind == inputPrompt || m.dlg.Len() > 0 {
+			return nil
+		}
+		if st := feature[shellRuns](m, "shell"); len(st.runs) > 0 {
+			return nil
+		}
+		return m.drainQueue()
+	})
+}

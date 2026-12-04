@@ -17,6 +17,9 @@ Capability strings (`runtime.capabilities.features`):
 | `queue_mid_turn` | queued user prompts are delivered to the running turn at its next tool-round boundary (`turn.queued_delivered`); `turn.submit {delivery}` |
 | `notice_mid_turn` | queued task notifications (process exit, monitor event/end, subagent completion) are taken at the next tool round too, unwrapped, with `source` on the item; queued ones start together as one turn (BG-29) |
 | `turn_send_now` | `turn.send_now`: the queued prompts go to the running turn at once (running shells and subagents move to the background, else the turn is interrupted); ephemeral `turn.send_now` |
+| `queue_batch_start` | queued user prompts still waiting when a turn starts join it as one turn (`delivered: "turn_start"`), as Claude Code's queue processor runs them |
+| `goal_mid_turn` | a goal set while a turn runs: its first prompt (`source: system`, `trigger: goal_start`) is taken by the running turn at its next tool round, unwrapped, and the goal is checked when that turn stops |
+| `send_now_cut` | a turn that `turn.send_now` interrupted ends with `metadata.interrupted_by = "send_now"` and `interrupted_by` in `turn.cancelled` |
 
 The turn queue itself (`turn.submit {queue:true}`, `turn.queue.list`,
 `turn.queue.remove`, `turn.queued`) is core (feature `turn_queue`, see
@@ -101,7 +104,8 @@ to end: the running turn takes it at its next tool-round boundary.
   `turn.queued_delivered` carry `source`, and the model gets their text
   unwrapped). Other inputs the daemon queued itself (`message`,
   `schedule`, other `system` inputs such as a goal continuation) and
-  turns of another kind wait for the turn's end. Send now
+  turns of another kind wait for the turn's end, except a goal's first
+  prompt (feature `goal_mid_turn`, below). Send now
   (`turn.send_now`) raises the user's prompts only. Nothing is taken
   while the turn is being cancelled, the session is paused or the daemon
   shuts down: those prompts stay queued.
@@ -145,6 +149,28 @@ to end: the running turn takes it at its next tool-round boundary.
   `"turn_end"` (stored as turn metadata `delivery`; the TUI uses it for
   the prompts its slash commands produce, which Claude Code runs only at
   the end of the turn). Other values: -32602.
+- **Goal set mid-turn** (feature `goal_mid_turn`; Claude Code 2.1.336,
+  observed: `/goal` typed while a turn runs sets the goal at once, a
+  queued `Goal set: <condition>` prompt reaches the running turn at its
+  next tool round, and the goal is checked when that turn stops). The
+  goal's first turn (`source: system`, metadata `trigger: goal_start`) is
+  taken like a user prompt; its item carries `"source": "system",
+  "trigger": "goal_start"` and the model gets its text unwrapped. The goal
+  is then evaluated at the end of the running turn (the queued turn ended
+  `CANCELLED`, so the goal service no longer waits for it). Clients show
+  the item as the prompt `Goal set: <condition>`.
+- **Turn start** (feature `queue_batch_start`; Claude Code's queue
+  processor runs every queued prompt together as one turn). When a queued
+  user prompt starts as a turn (the previous turn ended with no tool round
+  left to take them, or Esc cancelled it), the other queued prompts that
+  could be delivered mid-turn join it: each ends `CANCELLED`
+  `delivered_mid_turn` with `metadata.delivered_to`, and the starting turn
+  gets a `user_message` item `{"text", "delivered": "turn_start",
+  "queued_turn_id"}` (and `turn.queued_delivered` with `delivered:
+  "turn_start"`). The model gets the text unwrapped, as consecutive user
+  messages. Queued task notifications start together the same way
+  (BG-29); prompts with `delivery: "turn_end"` and the daemon's own other
+  inputs never join.
 - A `turn.queue.remove` racing a delivery is decided by the session actor:
   a delivered turn is no longer `QUEUED` (-32002). The per-turn `effort`
   of a prompt delivered mid-turn is not applied.
@@ -185,7 +211,12 @@ Raised prompts are re-checked at once and then every 200 ms:
 5. Otherwise (between steps): wait.
 
 Interrupting is `turn.cancel`: the turn ends `CANCELLED` and the queued
-prompts start as the next turn, oldest first. When the turn ends by
+prompts start as the next turn, together (`queue_batch_start`). The cut
+turn carries `metadata.interrupted_by = "send_now"`, and its
+`turn.cancelled` event `"interrupted_by": "send_now"` (feature
+`send_now_cut`): Claude Code marks such an interrupt `isBySendNow` and
+draws it without its "What should Claude do instead?" question (a tool
+call shows `⎿ Interrupted` alone, a cut response no row at all). When the turn ends by
 itself first, the queue runs next as usual.
 
 Progress is the ephemeral event `turn.send_now`
@@ -194,9 +225,8 @@ tool?, reason?, via?}` with `outcome`: `raised`, `moved` (`moved` calls,
 `call_ids`), `fell_back_to_cancel` (`reason`: `sampling` or `unmovable`;
 `via: "interrupt"` for `{interrupt: true}`), `delivered_early`,
 `turn_ended` or `withdrawn` (the prompts left the queue another way). The
-TUI shows Claude Code's sentence on `moved`: "Moved 1 running tool call to
-the background without stopping it, so that round no longer waits for
-it."
+TUI shows nothing on `moved`: Claude Code 2.1.336 moves the call without a
+notice (the moved shell shows as a background task in the footer).
 
 `turn.steer` stays: it injects new text at the next boundary without
 moving anything (clients of daemons without `turn_send_now`, and SDK
