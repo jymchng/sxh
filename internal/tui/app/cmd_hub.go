@@ -158,6 +158,7 @@ func (m *Model) openHub(root bool) {
 	if !root {
 		o.CameFrom, o.CameFromTitle = m.s.ID(), title
 	}
+	o.Attached = m.s.ID()
 	h := hub.New(o)
 	m.dlg.Push(h)
 	hubUI(m).pollAt = time.Time{}
@@ -339,10 +340,9 @@ func (m *Model) hubIntent(msg tea.Msg) tea.Cmd {
 			return func(m *Model) tea.Cmd {
 				if h := m.hub(); h != nil {
 					if err != nil {
-						h.Toast("rename failed: "+rpcErrText(err), m.now)
-					} else {
-						h.Toast("renamed", m.now)
+						err = errString(rpcErrText(err))
 					}
+					h.RenameDone(r, err, m.now)
 				}
 				hubUI(m).pollAt = m.now
 				return nil
@@ -351,7 +351,7 @@ func (m *Model) hubIntent(msg tea.Msg) tea.Cmd {
 	case hub.ArchiveManyIntent:
 		if !m.gate(string(daemonlink.GateArchive)) {
 			if h != nil {
-				h.Toast("archiving needs daemon support (session.archive)", m.now)
+				h.Toast("removing needs daemon support (session.archive)", m.now)
 			}
 			return nil
 		}
@@ -360,6 +360,7 @@ func (m *Model) hubIntent(msg tea.Msg) tea.Cmd {
 		return async(func() func(*Model) tea.Cmd {
 			failed := 0
 			var last error
+			var done []string
 			for _, id := range ids {
 				if id == own {
 					continue
@@ -370,14 +371,17 @@ func (m *Model) hubIntent(msg tea.Msg) tea.Cmd {
 				if err != nil {
 					failed++
 					last = err
+				} else {
+					done = append(done, id)
 				}
 			}
 			return func(m *Model) tea.Cmd {
 				if h := m.hub(); h != nil {
+					// Claude Code: the rows just leave the list; only a
+					// failure is reported.
+					h.Removed(done...)
 					if failed > 0 {
-						h.Toast("archived "+itoaApp(len(ids)-failed)+" of "+itoaApp(len(ids))+" in "+label+": "+rpcErrText(last), m.now)
-					} else {
-						h.Toast("archived "+itoaApp(len(ids))+" in "+label+" · they stay in sxh-daemon and can be restored", m.now)
+						h.Toast("Couldn't remove "+itoaApp(failed)+" of "+itoaApp(len(ids))+" in "+label+": "+rpcErrText(last), m.now)
 					}
 				}
 				hubUI(m).pollAt = m.now
@@ -584,13 +588,13 @@ func (m *Model) hubIntent(msg tea.Msg) tea.Cmd {
 	case hub.ArchiveIntent:
 		if !m.gate(string(daemonlink.GateArchive)) {
 			if h != nil {
-				h.Toast("archiving needs daemon support (session.archive)", m.now)
+				h.Toast("removing needs daemon support (session.archive)", m.now)
 			}
 			return nil
 		}
 		if r.SessionID == m.s.ID() {
 			if h != nil {
-				h.Toast("cannot archive the session you are attached to", m.now)
+				h.Toast("cannot remove the session you are attached to", m.now)
 			}
 			return nil
 		}
@@ -601,9 +605,9 @@ func (m *Model) hubIntent(msg tea.Msg) tea.Cmd {
 			return func(m *Model) tea.Cmd {
 				if h := m.hub(); h != nil {
 					if err != nil {
-						h.Toast("archive failed: "+rpcErrText(err), m.now)
+						h.Toast("Couldn't remove: "+rpcErrText(err), m.now)
 					} else {
-						h.Toast("archived · it stays in sxh-daemon and can be restored", m.now)
+						h.Removed(r.SessionID) // the row leaves at once, with no notice (Claude Code)
 					}
 				}
 				hubUI(m).pollAt = m.now

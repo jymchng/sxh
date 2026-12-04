@@ -17,4 +17,4 @@ left calc-mod · enter returns · esc returns
 ────────────────────────────────────────────────────────────
 ❯ start a task · @ for agent or workspace
 ────────────────────────────────────────────────────────────
-  enter to open · space to close · x to stop
+  enter to open · space to close · ctrl+x to remove

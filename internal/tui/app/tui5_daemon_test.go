@@ -229,16 +229,17 @@ func TestLiveTUI5Hub(t *testing.T) {
 	l.waitText("a new turn started")
 	waitFor("the reply turn", completed(2))
 
-	// x on an idle session asks for a second x, which archives it.
+	// Ctrl+X on an idle session asks for a second press, which removes
+	// it from the list (session.archive), as Claude Code's agents view.
 	l.key("esc")
 	poll("Idle")
-	l.key("x")
-	l.waitText("x again to archive")
-	l.key("x")
-	l.waitText("archived")
-	if got, err := other.SessionGet(ctx, sid); err != nil || got.Status != "ARCHIVED" {
-		t.Fatalf("after x: %+v %v", got, err)
-	}
+	l.key("ctrl+x")
+	l.waitText("ctrl+x again to remove")
+	l.key("ctrl+x")
+	waitFor("the removal", func() bool {
+		got, err := other.SessionGet(ctx, sid)
+		return err == nil && got.Status == "ARCHIVED"
+	})
 }
 
 // TestLiveTUI5Goal: /goal against sxh-daemon (BE-E1). The goal turn and the

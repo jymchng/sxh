@@ -4,14 +4,14 @@ new: default model · default effort · /home/dev/src/calc · shared workspace
 left calc-mod · enter returns · esc returns
 
   Needs you
-  ▲ flaky test hunt               provider error: rate limited                                              failed    3h
-  ▲ refactor parser               approve execute_shell: go test ./parser/...                          approval ×1   41s
+  ∙ flaky test hunt  provider error: rate limited                                                           failed    1h
+  ✻ refactor parser  approve execute_shell: go test ./parser/...                                       approval ×1   20m
 
   Running
-  ⠋ docs sweep                    Editing docs/protocol.md                                          ↳2 (1 running)    5m
+  · docs sweep       Editing docs/protocol.md                                                       ↳2 (1 running)    5m
 
   Idle
-❯ ○ calc-mod                      idle                                                                                2m
+❯ ∙ calc-mod         idle                                                                                            58m
 
 
 
@@ -37,4 +37,4 @@ left calc-mod · enter returns · esc returns
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 ❯ start a task · @ for agent or workspace
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-  enter to open · space to peek · x to stop · ? for keys · esc to return
+  enter to open · space to reply · ctrl+x to remove · ? for shortcuts

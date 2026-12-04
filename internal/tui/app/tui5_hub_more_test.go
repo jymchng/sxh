@@ -78,7 +78,7 @@ func TestTUI5HubRenameAndArchiveGroup(t *testing.T) {
 	f.m.openHub(false)
 	f.advance(0)
 	f.selectKey("ses-3")
-	f.key("alt+r")
+	f.key("ctrl+r")
 	f.has("enter to save · esc to cancel")
 	for i := 0; i < len("docs sweep"); i++ {
 		f.key("backspace")
@@ -95,15 +95,19 @@ func TestTUI5HubRenameAndArchiveGroup(t *testing.T) {
 	if !controller {
 		t.Fatal("rename without a controller attachment")
 	}
-	f.has("docs pass", "renamed")
-	// x on the Needs you header archives the group after a confirmation.
-	f.selectKey("§h:needs-you")
-	f.key("x")
-	f.has("Archive 2 sessions in Needs you?")
-	if len(f.link.CallsTo("session.archive")) != 0 {
-		t.Fatal("archived before the confirmation")
+	f.has("docs pass")
+	if strings.Contains(f.screen(), "renamed") {
+		t.Fatalf("a rename notice shows (Claude Code shows none):\n%s", f.screen())
 	}
-	f.key("y")
+	// Ctrl+X on the Needs you header arms the group; a second press
+	// removes it (Claude Code: no dialog).
+	f.selectKey("§h:needs-you")
+	f.key("ctrl+x")
+	f.has("ctrl+x again to remove", "ctrl+x to confirm")
+	if len(f.link.CallsTo("session.archive")) != 0 {
+		t.Fatal("removed on the first press")
+	}
+	f.key("ctrl+x")
 	var ids []string
 	for _, c := range f.link.CallsTo("session.archive") {
 		p, _ := c.Args[0].(map[string]any)
@@ -112,7 +116,9 @@ func TestTUI5HubRenameAndArchiveGroup(t *testing.T) {
 	if strings.Join(ids, ",") != "ses-2,ses-4" && strings.Join(ids, ",") != "ses-4,ses-2" {
 		t.Fatalf("archived %v", ids)
 	}
-	f.has("archived 2 in Needs you")
+	if strings.Contains(f.screen(), "Couldn't remove") {
+		t.Fatalf("removal failed:\n%s", f.screen())
+	}
 }
 
 func TestTUI5HubSessionsApprovalsAndPrefs(t *testing.T) {
@@ -125,9 +131,10 @@ func TestTUI5HubSessionsApprovalsAndPrefs(t *testing.T) {
 	f.send(tea.WindowSizeMsg{Width: 120, Height: 40})
 	f.m.openHub(false)
 	f.advance(0)
-	f.key("ctrl+s")
+	f.typeText("/resume")
+	f.key("enter")
 	if f.m.dlg.Get(resume.ID) == nil {
-		t.Fatalf("ctrl+s did not open the sessions browser:\n%s", f.screen())
+		t.Fatalf("/resume did not open the sessions browser:\n%s", f.screen())
 	}
 	f.key("esc")
 	f.key("alt+a")
@@ -137,8 +144,8 @@ func TestTUI5HubSessionsApprovalsAndPrefs(t *testing.T) {
 	f.key("esc")
 	// Pins and grouping are stored in <state>/tui/hub.json and come back.
 	f.selectKey("ses-4")
-	f.key("alt+p")
-	f.key("alt+g")
+	f.key("ctrl+t")
+	f.key("ctrl+s")
 	path := filepath.Join(filepath.Dir(f.m.o.HistoryPath), "tui", "hub.json")
 	raw, err := os.ReadFile(path)
 	if err != nil {

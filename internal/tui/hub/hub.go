@@ -27,8 +27,9 @@ const ID = "hub"
 // PollEvery is the hub refresh cadence while it is visible (HUB-17).
 const PollEvery = 2 * time.Second
 
-// Spinner step of animating hub rows (HUB-15: 160 ms, one shared phase).
-const spinStep = 160 * time.Millisecond
+// Spinner step of animating hub rows (HUB-15: 120 ms as Claude Code's
+// agents view, one shared phase).
+const spinStep = 120 * time.Millisecond
 
 // freshFor is how long after its last activity a running row animates.
 const freshFor = 5 * time.Second
@@ -81,27 +82,27 @@ var hubBindings = []struct {
 	{ActDown, "Select the next row", []string{"down"}},
 	{ActTop, "Select the first row", []string{"home", "pgup"}},
 	{ActBottom, "Select the last row", []string{"end", "pgdown"}},
-	{ActGroupUp, "Jump to the previous group", []string{"alt+up"}},
-	{ActGroupDn, "Jump to the next group", []string{"alt+down"}},
+	{ActGroupUp, "Jump to the previous group", []string{"alt+up", "ctrl+up"}},
+	{ActGroupDn, "Jump to the next group", []string{"alt+down", "ctrl+down"}},
 	{ActOpen, "Attach to the session, collapse a group, or dispatch the typed task", []string{"enter"}},
 	{ActAttach, "Attach to the selected session", []string{"right"}},
 	{ActOpenNth, "Attach to the n-th visible session", []string{"alt+1", "alt+2", "alt+3", "alt+4", "alt+5", "alt+6", "alt+7", "alt+8", "alt+9"}},
 	{ActPeek, "Peek at the selected session", []string{"space"}},
 	{ActChildren, "Show or hide the session's subagents", []string{"tab"}},
-	{ActStop, "Stop the turn; again within 2 s archives (a group: all, after a confirmation)", []string{"x", "alt+x"}},
+	{ActStop, "Stop the session; again within 2 s removes it from the list (on a group header: every session in it)", []string{"ctrl+x", "alt+x"}},
 	{ActTerminate, "Terminate the session for good (turns, subagents, processes), after a confirmation", []string{"alt+shift+x"}},
 	{ActFork, "Fork the selected session", []string{"alt+f"}},
-	{ActPin, "Pin or unpin the session", []string{"alt+p"}},
-	{ActRename, "Rename the session in place", []string{"alt+r"}},
+	{ActPin, "Pin the session to the top, or unpin it", []string{"ctrl+t", "alt+p"}},
+	{ActRename, "Rename the session in place", []string{"ctrl+r", "alt+r"}},
 	{ActMoveUp, "Move the session up in its group", []string{"shift+up"}},
 	{ActMoveDown, "Move the session down in its group", []string{"shift+down"}},
-	{ActGroupBy, "Group by state or by workspace", []string{"alt+g"}},
+	{ActGroupBy, "Switch views: group by state or by workspace", []string{"ctrl+s", "alt+g"}},
 	{ActFind, "Filter the list (state: name: ws: agent: tag:)", []string{"ctrl+f"}},
-	{ActSessions, "Open the sessions browser", []string{"ctrl+s"}},
+	{ActSessions, "Open the sessions browser (also /resume)", nil},
 	{ActApprove, "Show pending approvals and questions", []string{"alt+a"}},
 	{ActRefresh, "Refresh the list now", []string{"ctrl+l", "alt+l"}},
 	{ActDispOpen, "Dispatch the typed task and attach", []string{"ctrl+enter"}},
-	{ActHelp, "Show the hub keys", []string{"?", "f1"}},
+	{ActHelp, "Show the shortcuts (?) or every hub key (f1)", []string{"?", "f1"}},
 	{ActBack, "Close the peek, clear the input, or leave the hub", []string{"esc"}},
 	{ActQuit, "Quit sxh (sessions keep running in sxh-daemon)", []string{"ctrl+q"}},
 }
@@ -164,8 +165,9 @@ type (
 	AttachChildIntent struct{ RootID, ChildID string }
 	// TreeIntent loads a row's subagent tree (session.tree) for Tab.
 	TreeIntent struct{ SessionID string }
-	// RenameIntent renames a session (session.update).
-	RenameIntent struct{ SessionID, Name string }
+	// RenameIntent renames a session (session.update); Old is the name
+	// it had, put back if the update fails.
+	RenameIntent struct{ SessionID, Name, Old string }
 	// ArchiveManyIntent archives every session of a group, confirmed.
 	ArchiveManyIntent struct {
 		SessionIDs []string
@@ -192,6 +194,10 @@ type Options struct {
 	// CameFrom is the session the user left (selected and marked).
 	CameFrom      string
 	CameFromTitle string
+	// Attached is the session this client is attached to behind the hub
+	// (the one `sxh agents` opened, when there is no CameFrom): it is
+	// never removed from here and does not count as another client.
+	Attached string
 	// Root is true when the hub is the first screen (sxh agents):
 	// Esc quits instead of returning.
 	Root bool
@@ -287,10 +293,18 @@ type Hub struct {
 	ren    *composer.Model
 	renID  string
 	renY   int // list line of the renamed row in the last View (-1: not drawn)
+	nameW  int // the name column's width in the last View
+	// renamed are names saved in the hub and not yet confirmed by an
+	// overview: they win over the overview's name so a poll that left
+	// before the save cannot put the old name back (Claude Code bumps
+	// its roster generation for the same reason).
+	renamed map[string]pendingName
 	// confirm is a pending confirmation (archive a whole group).
 	confirm *confirmation
-	// helpOpen shows the hub keys in place of the list (? / F1).
-	helpOpen bool
+	// helpOpen shows every hub key in place of the list (F1); shortcuts
+	// shows Claude Code's shortcut grid in place of the footer (?).
+	helpOpen  bool
+	shortcuts bool
 	// flash marks rows that just entered Needs you (240 ms) or Failed
 	// (400 ms) (HUB-14); polls counts the overviews seen (the first
 	// never flashes).
@@ -327,9 +341,15 @@ type Hub struct {
 	peek     *PeekData
 	result   string
 
-	stopID string
-	stopAt time.Time
-	ctrlC  time.Time
+	// The Ctrl+X arm (Claude Code's deleteConfirm): stopID is the armed
+	// row, or stopSec the armed group header (every row in it); stopRan
+	// is true when the first press stopped a running turn. The armed
+	// rows say `ctrl+x again to remove` until stopAt+stopArm.
+	stopID  string
+	stopSec string
+	stopAt  time.Time
+	stopRan bool
+	ctrlC   time.Time
 
 	// Peek decisions (HUB-09): comment is true while the reply is a
 	// comment for the first approval (c); armed is the option a first
@@ -372,10 +392,11 @@ func hubCommands() []composer.MenuItem {
 		{Name: "mode", ArgHint: "default | acceptEdits | plan | bypassPermissions | dontAsk", Description: "Permission mode of the sessions the hub starts"},
 		{Name: "isolate", ArgHint: "worktree | shared | ask", Description: "Start sessions in a new git worktree, in the shared workspace, or ask each time"},
 		{Name: "new", Description: "Set every default of the next session in one form"},
+		{Name: "resume", Description: "Open a past session (the sessions browser, archived ones included)"},
 	}
 }
 
-var hubCommandNames = map[string]bool{"model": true, "effort": true, "mode": true, "isolate": true, "new": true}
+var hubCommandNames = map[string]bool{"model": true, "effort": true, "mode": true, "isolate": true, "new": true, "resume": true}
 
 // SetAgents gives the "@" completion its agents (agent.definitions.list).
 func (h *Hub) SetAgents(list []composer.Mention) { h.agents, h.agentsSet = list, true }
@@ -543,6 +564,15 @@ func (h *Hub) SetOverview(entries []Entry, err string, at time.Time, fallback bo
 			next[id] = &Entry{SessionID: id, Status: StatusStarting, Activity: "starting", CreatedAt: t}
 		}
 	}
+	for id, p := range h.renamed {
+		e := next[id]
+		switch {
+		case e == nil, e.Name == p.name, !p.until.IsZero() && !at.Before(p.until):
+			delete(h.renamed, id)
+		default:
+			e.Name = p.name
+		}
+	}
 	h.entries = next
 	h.polls++
 	// HUB-14: a row entering Needs you flashes for 240 ms, Failed for
@@ -664,17 +694,69 @@ func (h *Hub) Toast(s string, now time.Time) {
 	h.result_(s)
 }
 
-// Stopped reports a stopped turn. While the x that stopped it is still
-// armed, the arm restarts and the notice offers the archive for its 2 s
-// (Claude Code's justKilled confirm); otherwise it is a plain result.
+// Stopped reports a stopped turn. While the Ctrl+X that stopped it is
+// still armed, the arm restarts and the row reads `stopped · ctrl+x again
+// to remove` for its 2 s (Claude Code's justKilled confirm); otherwise it
+// is a plain result.
 func (h *Hub) Stopped(id string, now time.Time) {
 	h.now = now
-	if h.stopID != id || now.Sub(h.stopAt) >= stopArm {
+	if h.stopID != id || h.stopSec != "" || now.Sub(h.stopAt) >= stopArm {
 		h.result_("stopped")
 		return
 	}
-	h.stopAt = now
-	h.sayFor(noteArm, "stopped · x again to archive", stopArm)
+	h.stopAt, h.stopRan = now, true
+}
+
+// Removed drops rows the app just archived (Ctrl+X twice): they leave the
+// list at once instead of at the next overview.
+func (h *Hub) Removed(ids ...string) {
+	for _, id := range ids {
+		delete(h.entries, id)
+		delete(h.starting, id)
+	}
+}
+
+// armed_ reports a live Ctrl+X arm at now.
+func (h *Hub) armed_(now time.Time) bool {
+	return (h.stopID != "" || h.stopSec != "") && now.Sub(h.stopAt) < stopArm
+}
+
+// disarm drops the Ctrl+X arm.
+func (h *Hub) disarm() { h.stopID, h.stopSec, h.stopRan = "", "", false }
+
+// keyName is the first key bound to a hub action (rebindings included),
+// for hints: `ctrl+x again to remove`.
+func keyName(env dialogs.Env, a keymap.Action) string {
+	if env.Keys != nil {
+		if k := env.Keys.KeysFor(Context, a); len(k) > 0 {
+			return k[0]
+		}
+	}
+	for _, b := range hubBindings {
+		if b.a == a && len(b.keys) > 0 {
+			return b.keys[0]
+		}
+	}
+	return ""
+}
+
+// armText is the activity an armed row shows instead of its own:
+// `ctrl+x again to remove` (`stopped · …` after a stopped turn).
+func (h *Hub) armText(env dialogs.Env, r listRow, now time.Time) string {
+	if r.kind != rowSession || !h.armed_(now) {
+		return ""
+	}
+	switch {
+	case h.stopSec == "" && r.e.SessionID == h.stopID:
+	case h.stopSec != "" && r.sec == h.stopSec && !h.mine(r.e.SessionID) && r.e.Status != StatusStarting:
+	default:
+		return ""
+	}
+	t := keyName(env, ActStop) + " again to remove"
+	if h.stopRan && h.stopSec == "" {
+		t = "stopped " + env.Glyphs.Sep + " " + t
+	}
+	return t
 }
 
 // Hub notice keys and lifetimes.
@@ -781,11 +863,21 @@ func (h *Hub) Animating(now time.Time) bool {
 		return false
 	}
 	for _, e := range h.entries {
-		if e.Status == StatusRunning && !e.LastActivityAt.IsZero() && now.Sub(e.LastActivityAt) < freshFor {
+		if spinning(e, now) {
 			return true
 		}
 	}
 	return false
+}
+
+// spinning reports a row whose spinner turns (HUB-15): a running turn
+// with activity in the last freshFor, or a row still starting (Claude
+// Code spins a session until its process is up).
+func spinning(e *Entry, now time.Time) bool {
+	if e.Status == StatusStarting {
+		return true
+	}
+	return e.Status == StatusRunning && !e.LastActivityAt.IsZero() && now.Sub(e.LastActivityAt) < freshFor
 }
 
 // NextFrame is the next spinner boundary or the end of a row flash (zero
@@ -802,6 +894,11 @@ func (h *Hub) NextFrame(now time.Time) time.Time {
 	}
 	if t := h.notes.Deadline(now); !t.IsZero() && (next.IsZero() || t.Before(next)) {
 		next = t
+	}
+	if h.armed_(now) {
+		if t := h.stopAt.Add(stopArm); next.IsZero() || t.Before(next) {
+			next = t
+		}
 	}
 	return next
 }
@@ -875,8 +972,8 @@ func (h *Hub) note(r composer.Result) {
 	if r.Toast == "" {
 		return
 	}
-	if h.mode == "find" {
-		r.Toast = ""
+	if h.mode == "find" || h.mode == "rename" {
+		r.Toast = "" // Claude Code's name field says nothing (no "ctrl+y to paste" hint)
 	}
 	if h.peekOpen && h.mode == "" {
 		h.result = r.Toast
@@ -934,6 +1031,14 @@ func (h *Hub) HandleAction(env dialogs.Env, a keymap.Action, key string) (bool, 
 	if h.mode == "form" {
 		return true, h.formAction(a, key, nil)
 	}
+	if h.shortcuts {
+		// ? again or Esc closes the grid; any other key closes it and
+		// does its work.
+		h.shortcuts = false
+		if (a == ActHelp && key == "?") || a == ActBack || a == keymap.AppEscape || a == keymap.AppShortcuts {
+			return true, nil
+		}
+	}
 	if a == keymap.ComposerSubmit && h.menuOpen() {
 		// The autocomplete context inherits the composer's keys, so Enter
 		// arrives as composer:submit while a menu shows.
@@ -962,7 +1067,7 @@ func (h *Hub) HandleAction(env dialogs.Env, a keymap.Action, key string) (bool, 
 			h.typeText("?")
 			return true, nil
 		}
-		h.helpOpen = true
+		h.shortcuts = true
 		return true, nil
 	case keymap.ComposerNewline, keymap.ComposerUndo, keymap.ComposerRedo, keymap.ComposerExpandPaste:
 		if h.peekOpen && h.peek != nil && len(h.peek.Approvals) > 0 && !typing && a == keymap.ComposerNewline {
@@ -1083,6 +1188,10 @@ func (h *Hub) HandleAction(env dialogs.Env, a keymap.Action, key string) (bool, 
 	case ActApprove:
 		return true, emit(ApprovalsIntent{})
 	case ActHelp:
+		if key == "?" {
+			h.shortcuts = true // Claude Code's shortcut grid
+			return true, nil
+		}
 		h.helpOpen = true
 		return true, nil
 	case ActQuit:
@@ -1208,6 +1317,7 @@ func (h *Hub) HandleKey(env dialogs.Env, msg tea.KeyPressMsg) (bool, tea.Cmd) {
 		h.helpOpen = false
 		return true, nil
 	}
+	h.shortcuts = false
 	if h.mode == "form" {
 		return true, h.formAction("", k, &msg)
 	}
@@ -1426,9 +1536,13 @@ func (h *Hub) hubCommand(name, args, typed string) tea.Cmd {
 	case "new":
 		h.openForm()
 		return nil
+	case "resume":
+		// Claude Code: /resume in the dispatch input opens a picker of
+		// past sessions (removed rows included).
+		return emit(SessionsIntent{})
 	default:
 		h.restore(typed)
-		h.say("/" + name + " is not a hub command · /model /effort /mode /isolate /new")
+		h.say("/" + name + " is not a hub command · /model /effort /mode /isolate /new /resume")
 		return nil
 	}
 	h.say("next sessions: " + h.defaultsText(" "+"·"+" ") + " · the open session is unchanged")
@@ -1642,10 +1756,28 @@ func (h *Hub) reorder(d int) tea.Cmd {
 	return h.savePrefs()
 }
 
-// startRename edits the selected session's title in place (Alt+r).
+// pendingName is a name saved in the hub (h.renamed): until is zero while
+// session.update runs, then the time the confirmation may take.
+type pendingName struct {
+	name  string
+	until time.Time
+}
+
+// renameConfirm is how long a saved name waits for an overview that
+// carries it before the overview's name is believed again.
+const renameConfirm = 10 * time.Second
+
+// startRename edits the selected session's name in place (Ctrl+R, as
+// Claude Code's agents:rename): the name cell becomes a field holding the
+// current name, caret at the end. A group header or a session still
+// starting has no name to edit: the key does nothing there.
 func (h *Hub) startRename() tea.Cmd {
+	r := h.selRow()
+	if r == nil || r.kind == rowHeader {
+		return nil
+	}
 	e := h.selEntry()
-	if e == nil {
+	if e == nil || e.Status == StatusStarting {
 		return nil
 	}
 	if !h.o.CanSubmit {
@@ -1653,22 +1785,53 @@ func (h *Hub) startRename() tea.Cmd {
 		return nil
 	}
 	h.mode, h.renID = "rename", e.SessionID
-	h.ren.SetValue(e.Title())
+	h.ren.SetValue(strings.TrimSpace(e.Name))
 	return nil
 }
 
+// saveRename saves the edited name (Enter): trimmed; an empty or
+// unchanged name changes nothing. The row shows the new name at once,
+// with no notice (Claude Code); a failure puts the old name back and
+// says so.
 func (h *Hub) saveRename() tea.Cmd {
 	name := strings.TrimSpace(strings.Join(strings.Fields(h.ren.Value()), " "))
 	id := h.renID
 	h.mode, h.renID = "", ""
 	h.ren.Clear()
 	e := h.entries[id]
-	if e == nil || name == "" || name == e.Title() {
+	if e == nil || name == "" || name == e.Name {
 		return nil
 	}
-	e.Name = name // shown at once; the next overview confirms it
-	h.progress("renaming…")
-	return emit(RenameIntent{SessionID: id, Name: name})
+	old := e.Name
+	e.Name = name
+	if h.renamed == nil {
+		h.renamed = map[string]pendingName{}
+	}
+	h.renamed[id] = pendingName{name: name}
+	return emit(RenameIntent{SessionID: id, Name: name, Old: old})
+}
+
+// RenameDone reports the result of a rename (session.update): on success
+// the name stays until an overview confirms it; on failure the old name
+// comes back with Claude Code's notice.
+func (h *Hub) RenameDone(r RenameIntent, err error, now time.Time) {
+	h.now = now
+	p, ok := h.renamed[r.SessionID]
+	if !ok || p.name != r.Name {
+		if err != nil {
+			h.result_("Couldn't rename: " + err.Error())
+		}
+		return // a later rename of the same row is in flight
+	}
+	if err == nil {
+		h.renamed[r.SessionID] = pendingName{name: r.Name, until: now.Add(renameConfirm)}
+		return
+	}
+	delete(h.renamed, r.SessionID)
+	if e := h.entries[r.SessionID]; e != nil && e.Name == r.Name {
+		e.Name = r.Old
+	}
+	h.result_("Couldn't rename: " + err.Error() + " · the session may have been removed")
 }
 
 // setFilter applies the find query; the selection stays on a listed row.
@@ -1813,9 +1976,27 @@ func (h *Hub) answerPicked() tea.Cmd {
 
 // replyCommand runs a hub command typed in the peek reply (HUB-08).
 func (h *Hub) replyCommand(e *Entry, text string) tea.Cmd {
-	name, _, _ := strings.Cut(strings.TrimPrefix(text, "/"), " ")
+	name, arg, _ := strings.Cut(strings.TrimPrefix(text, "/"), " ")
 	take(h.rep)
 	switch strings.ToLower(name) {
+	case "rename":
+		// Claude Code runs /rename from the peek at once, even while the
+		// session works.
+		newName := strings.TrimSpace(strings.Join(strings.Fields(arg), " "))
+		if newName == "" {
+			h.result = "/rename <name> · or ctrl+r on the row"
+			return nil
+		}
+		if newName == e.Name {
+			return nil
+		}
+		old := e.Name
+		e.Name = newName
+		if h.renamed == nil {
+			h.renamed = map[string]pendingName{}
+		}
+		h.renamed[e.SessionID] = pendingName{name: newName}
+		return emit(RenameIntent{SessionID: e.SessionID, Name: newName, Old: old})
 	case "interrupt", "stop":
 		if e.TurnID == "" {
 			h.result = "no turn is running"
@@ -1827,7 +2008,7 @@ func (h *Hub) replyCommand(e *Entry, text string) tea.Cmd {
 	case "fork":
 		return emit(ForkIntent{SessionID: e.SessionID})
 	}
-	h.result = "unknown hub command /" + name + " (use /interrupt, /archive or /fork)"
+	h.result = "unknown hub command /" + name + " (use /interrupt, /rename, /archive or /fork)"
 	return nil
 }
 
@@ -1957,7 +2138,7 @@ func subjectFits(a state.Approval) bool {
 func (h *Hub) stop(now time.Time) tea.Cmd {
 	r := h.selRow()
 	if r != nil && r.kind == rowHeader {
-		return h.archiveGroup(r)
+		return h.removeGroup(r, now)
 	}
 	if r != nil && r.kind == rowChild {
 		h.say("stop a subagent from its root's agent panel: enter opens it")
@@ -1967,34 +2148,32 @@ func (h *Hub) stop(now time.Time) tea.Cmd {
 	if e == nil {
 		return nil
 	}
-	if h.stopID == e.SessionID && now.Sub(h.stopAt) < stopArm {
-		h.stopID = ""
+	if h.stopID == e.SessionID && h.stopSec == "" && now.Sub(h.stopAt) < stopArm {
+		h.disarm()
 		h.unsay()
 		return emit(ArchiveIntent{SessionID: e.SessionID})
 	}
 	running := e.TurnID != "" && (e.Status == StatusRunning || e.Status == StatusNeedsInput || e.Status == StatusQueued)
-	if e.SessionID == h.o.CameFrom {
+	if h.mine(e.SessionID) {
 		// The session the user left stays attached, so it cannot be
-		// archived from here: never promise a second x that is refused.
-		h.stopID = ""
+		// removed from here: never promise a second press that is refused.
+		h.disarm()
 		if running {
 			h.unsay()
 			return emit(StopIntent{SessionID: e.SessionID, TurnID: e.TurnID})
 		}
-		h.say("cannot archive the session you are attached to")
+		h.say("cannot remove the session you are attached to")
 		return nil
 	}
+	h.disarm()
 	h.stopID, h.stopAt = e.SessionID, now
+	h.unsay()
 	if running {
-		h.sayFor(noteArm, "x again to archive", stopArm)
 		return emit(StopIntent{SessionID: e.SessionID, TurnID: e.TurnID})
 	}
-	h.sayFor(noteArm, "x again to archive "+term.Sanitize(e.Title(), term.Inline), stopArm)
 	return nil
 }
 
-// archiveGroup asks to archive every session of a group (x or Alt+x on
-// its header, HUB-12); the attached session is left out.
 // terminate asks before stopping the selected session for good: its turns,
 // subagents, processes and schedules end and it takes no further input
 // (HUB-12). History is kept; archiving still hides it.
@@ -2007,7 +2186,7 @@ func (h *Hub) terminate() tea.Cmd {
 	if e == nil {
 		return nil
 	}
-	if e.SessionID == h.o.CameFrom {
+	if h.mine(e.SessionID) {
 		h.say("the session you came from stays attached: open it and use /exit, or terminate it from another hub")
 		return nil
 	}
@@ -2022,27 +2201,37 @@ func (h *Hub) terminate() tea.Cmd {
 	return nil
 }
 
-func (h *Hub) archiveGroup(r *listRow) tea.Cmd {
+// removeGroup is Ctrl+X on a group header (Claude Code): the first press
+// arms every row of the group (each reads `ctrl+x again to remove`), a
+// second press within 2 s removes them all; the attached session is left
+// out.
+func (h *Hub) removeGroup(r *listRow, now time.Time) tea.Cmd {
 	var ids []string
 	for _, s := range h.sections() {
 		if s.key != r.sec {
 			continue
 		}
 		for _, e := range s.rows {
-			if e.SessionID != h.o.CameFrom && e.Status != StatusStarting {
+			if !h.mine(e.SessionID) && e.Status != StatusStarting {
 				ids = append(ids, e.SessionID)
 			}
 		}
 	}
 	if len(ids) == 0 {
-		h.say("nothing to archive in " + r.label)
+		h.say("nothing to remove in " + r.label)
 		return nil
 	}
-	label := r.label
-	text := "Archive " + plural(len(ids), "session") + " in " + label + "? Running turns are stopped first; history is kept. enter or y to archive · esc to cancel"
-	h.confirm = &confirmation{text: text, run: func() tea.Cmd {
-		return emit(ArchiveManyIntent{SessionIDs: ids, Label: label})
-	}}
+	if h.stopSec == r.sec && now.Sub(h.stopAt) < stopArm {
+		h.disarm()
+		h.unsay()
+		return emit(ArchiveManyIntent{SessionIDs: ids, Label: r.label})
+	}
+	h.disarm()
+	h.stopSec, h.stopAt = r.sec, now
+	h.unsay()
+	if h.collapsed(r.sec) {
+		h.sayFor(noteArm, keyName(dialogs.Env{}, ActStop)+" again to remove "+plural(len(ids), "session")+" in "+r.label, stopArm)
+	}
 	return nil
 }
 
@@ -2163,7 +2352,11 @@ func (h *Hub) View(env dialogs.Env, w, hgt int) []string {
 		bottom = append(bottom, "  "+th.Render(theme.Subtle, term.Truncate(arrows(g, term.Sanitize(h.Notice(now), term.Inline)), w-2)))
 	}
 	if len(menu) == 0 {
-		bottom = append(bottom, h.footer(env, w))
+		if h.shortcuts && h.confirm == nil && !h.helpOpen {
+			bottom = append(bottom, h.shortcutsView(env, w)...)
+		} else {
+			bottom = append(bottom, h.footer(env, w))
+		}
 	}
 	avail := max(hgt-len(bottom), 0)
 	if !h.peekOpen && cy >= 0 && h.mode == "" {
@@ -2207,9 +2400,9 @@ func (h *Hub) View(env dialogs.Env, w, hgt int) []string {
 		h.renY = -1
 		var rx int
 		list, rx = h.listView(env, w, room, now)
-		if h.mode == "rename" && h.renY >= 0 {
-			h.cur.x, h.cur.y, h.cur.ok = rx, len(head)+h.renY, true
-		}
+		// The rename field draws its own caret (an inverse cell, as
+		// Claude Code): the terminal cursor stays hidden.
+		_ = rx
 	}
 	out := append([]string{}, head...)
 	out = append(out, list...)
@@ -2256,7 +2449,11 @@ func (h *Hub) header(env dialogs.Env, w, hgt int) ([]string, int, int) {
 		lines[i] = term.Truncate(l, w)
 	}
 	if h.o.CameFrom != "" && hgt >= 16 {
-		title := term.Sanitize(nonEmpty(h.o.CameFromTitle, h.o.CameFrom), term.Inline)
+		title := nonEmpty(h.o.CameFromTitle, h.o.CameFrom)
+		if e := h.entries[h.o.CameFrom]; e != nil {
+			title = e.Title() // a rename in the hub shows here at once
+		}
+		title = term.Sanitize(title, term.Inline)
 		b := "left " + title
 		if e := h.entries[h.o.CameFrom]; e != nil && groupOf(e, true) == GroupRunning {
 			b += " — still running"
@@ -2415,6 +2612,7 @@ func (h *Hub) listView(env dialogs.Env, w, room int, now time.Time) ([]string, i
 	}
 	animated, rx := 0, 0
 	shared := h.sharedWorkspaces()
+	h.nameW = h.nameWidth(env, rows, w)
 	var out []string
 	for bi, b := range blocks {
 		left := room - len(out)
@@ -2450,16 +2648,12 @@ func (h *Hub) listView(env dialogs.Env, w, room int, now time.Time) ([]string, i
 				break
 			}
 			anim := false
-			if r.e.Status == StatusRunning && !r.e.LastActivityAt.IsZero() && now.Sub(r.e.LastActivityAt) < freshFor && animated < maxAnimating {
+			if spinning(r.e, now) && animated < maxAnimating {
 				anim = true
 				animated++
 			}
 			if r.kind == rowSession && r.e.SessionID == h.renID && h.mode == "rename" {
-				line, x := h.renameRow(env, r, w)
-				h.renY, rx = len(out), x
-				out = append(out, line)
-				h.visible = append(h.visible, r.key)
-				continue
+				h.renY = len(out)
 			}
 			out = append(out, h.rowView(env, r, w, now, anim, shared))
 			h.visible = append(h.visible, r.key)
@@ -2526,25 +2720,119 @@ func (h *Hub) liveByWorkspace() map[string]int {
 	return n
 }
 
-// renameRow draws the row being renamed: the title editor in place of the
-// title and activity; x is the caret column.
-func (h *Hub) renameRow(env dialogs.Env, r listRow, w int) (string, int) {
-	th, g := env.Theme, env.Glyphs
-	glyph, tok := rowGlyph(r.e, h.groupOf(r.e), g, h.o.Motion, env.Now, false)
-	left := th.Render(theme.Suggestion, g.Prompt) + " " + th.Render(tok, glyph) + " "
-	tail := "  enter to save " + g.Sep + " esc to cancel"
-	fw := max(w-term.Width(left)-term.Width(tail), 8)
-	h.ren.SetTheme(th)
-	h.ren.SetGlyphs(g)
-	h.ren.SetPlaceholder("session title")
-	lines, cx, _ := h.ren.View(fw, 1)
-	text := ""
-	if len(lines) > 0 {
-		text = lines[0]
+// Name column (Claude Code's agents view): as wide as the longest name
+// on screen, at least nameMin, at most max(nameCap, w/3); the activity
+// takes the rest.
+const (
+	nameMin = 12
+	nameCap = 40
+)
+
+// label is a row's name cell text before truncation (without the ` ● n`
+// badge of other attached clients).
+func (h *Hub) label(env dialogs.Env, r listRow) string {
+	e, g := r.e, env.Glyphs
+	title := term.Sanitize(e.Title(), term.Inline)
+	if r.kind == rowChild {
+		title = term.Sanitize(nonEmpty(e.Description, nonEmpty(e.SubagentType, e.Title())), term.Inline)
+		if e.SubagentType != "" && e.Description != "" {
+			title = term.Sanitize(e.SubagentType, term.Inline) + ": " + title
+		}
 	}
-	line := left + text
-	line += strings.Repeat(" ", max(w-term.Width(line)-term.Width(tail), 1)) + th.Render(theme.Subtle, tail)
-	return term.Truncate(line, w), term.Width(left) + cx
+	if e.ForkedFrom != "" || e.Kind == "fork" {
+		title += " " + g.Fork
+	}
+	return title
+}
+
+// nameWidth sizes the name column for rows at width w.
+func (h *Hub) nameWidth(env dialogs.Env, rows []listRow, w int) int {
+	widest := nameMin
+	for _, r := range rows {
+		if r.kind == rowHeader || r.e == nil {
+			continue
+		}
+		indent := 0
+		if r.kind == rowChild {
+			indent = 2 * r.depth
+		}
+		badge := 0
+		if n := h.others(r.e); n > 0 {
+			badge = term.Width(" " + env.Glyphs.Bullet + " " + itoa(n))
+		}
+		widest = max(widest, term.Width(h.label(env, r))+badge+indent)
+	}
+	return min(widest, max(nameCap, w/3))
+}
+
+func nonZero(a, b int) int {
+	if a != 0 {
+		return a
+	}
+	return b
+}
+
+// renameField draws the in-place name editor in exactly fw cells: the
+// text in the selection colour, the caret as an inverse cell (a blank one
+// at the end), and when the text does not fit, a window that ends at the
+// caret with … on each clipped side (Claude Code 2.1.336, captures
+// agents-hub-parity/cc-02…04b).
+func renameField(th *theme.Theme, g *term.GlyphSet, text []rune, cur, fw int) string {
+	cur = max(0, min(cur, len(text)))
+	rw := func(r rune) int { return term.Width(string(r)) }
+	caretCell := " "
+	if cur < len(text) {
+		caretCell = string(text[cur])
+	}
+	ell := term.Width(g.Ellipsis)
+	start, end := cur, min(cur+1, len(text))
+	for s := 0; s <= cur; s++ {
+		used := term.Width(caretCell)
+		if s > 0 {
+			used += ell
+		}
+		for _, r := range text[s:cur] {
+			used += rw(r)
+		}
+		if used > fw {
+			continue
+		}
+		e := min(cur+1, len(text))
+		for e < len(text) && used+rw(text[e]) <= fw {
+			used += rw(text[e])
+			e++
+		}
+		if e < len(text) {
+			for e > cur+1 && used+ell > fw {
+				e--
+				used -= rw(text[e])
+			}
+			if used+ell > fw {
+				continue
+			}
+		}
+		start, end = s, e
+		break
+	}
+	style := th.Spec(theme.Suggestion)
+	caret := style
+	caret.Reverse = true
+	var b strings.Builder
+	if start > 0 {
+		b.WriteString(style.Render(g.Ellipsis))
+	}
+	if start < cur {
+		b.WriteString(style.Render(string(text[start:cur])))
+	}
+	b.WriteString(caret.Render(caretCell))
+	if cur+1 < end {
+		b.WriteString(style.Render(string(text[cur+1 : end])))
+	}
+	if end < len(text) {
+		b.WriteString(style.Render(g.Ellipsis))
+	}
+	out := b.String()
+	return out + strings.Repeat(" ", max(fw-term.Width(out), 0))
 }
 
 func indexIn(rows []*Entry, id string) int {
@@ -2595,26 +2883,29 @@ func (h *Hub) rowView(env dialogs.Env, r listRow, w int, now time.Time, animate 
 	if r.kind == rowChild {
 		indent = strings.Repeat("  ", r.depth)
 	}
-	glyph, tok := rowGlyph(e, grp, g, h.o.Motion, now, animate)
-	titleW := max(min(28, w*2/5)-len(indent), 6)
-	title := term.Sanitize(e.Title(), term.Inline)
-	if r.kind == rowChild {
-		title = term.Sanitize(nonEmpty(e.Description, nonEmpty(e.SubagentType, e.Title())), term.Inline)
-		if e.SubagentType != "" && e.Description != "" {
-			title = term.Sanitize(e.SubagentType, term.Inline) + ": " + title
-		}
-	}
-	if e.ForkedFrom != "" || e.Kind == "fork" {
-		title += " " + g.Fork
-	}
+	glyph, tok := rowGlyph(e, grp, g, h.o.Motion, now, animate, r.key == h.sel)
+	titleW := max(nonZero(h.nameW, nameMin)-len(indent), 6)
+	title := h.label(env, r)
 	if n := h.others(e); n > 0 {
 		// HUB-05: other clients attached right now (` ● n`).
 		badge := " " + g.Bullet + " " + itoa(n)
 		title = term.TruncateWith(title, max(titleW-term.Width(badge), 3), g.Ellipsis) + badge
 	}
 	title = term.PadRight(term.TruncateWith(title, titleW, g.Ellipsis), titleW)
-	if e.SessionID == h.o.CameFrom {
+	// Claude Code: the selected row's name in the selection colour, the
+	// others dim; the session you came from bold and not dimmed.
+	switch {
+	case r.key == h.sel:
+		title = th.Render(theme.Suggestion, title)
+	case e.SessionID == h.o.CameFrom:
 		title = th.RenderMerged(title, theme.TextStrong)
+	default:
+		title = th.Render(theme.Subtle, title)
+	}
+	if r.kind == rowSession && h.mode == "rename" && e.SessionID == h.renID {
+		// Ctrl+R: the name cell is the editor (Claude Code: same column,
+		// selection colour, inverse caret cell, … where it scrolls).
+		title = renameField(th, g, []rune(h.ren.Value()), h.ren.Cursor(), titleW)
 	}
 	age := rowAge(e, grp, now)
 	// Right part: chips, children, workspace, cost, age.
@@ -2654,11 +2945,15 @@ func (h *Hub) rowView(env dialogs.Env, r listRow, w int, now time.Time, animate 
 	left := marker + indent + th.Render(tok, glyph) + " " + title + "  "
 	avail := w - term.Width(left) - term.Width(rightS) - 2
 	act := activityText(e, grp)
+	actTok := theme.Subtle
+	if arm := h.armText(env, r, now); arm != "" {
+		act, actTok = arm, theme.Error
+	}
 	activity := ""
 	// Activity only when at least 12 characters fit (HUB-16), or on wider
 	// screens however little fits.
 	if avail >= 12 || (avail > 0 && w >= 80) {
-		activity = th.Render(theme.Subtle, term.TruncateWith(term.Sanitize(act, term.Inline), avail, g.Ellipsis))
+		activity = th.Render(actTok, term.TruncateWith(term.Sanitize(act, term.Inline), avail, g.Ellipsis))
 	}
 	pad := w - term.Width(left) - term.Width(activity) - term.Width(rightS)
 	line := left + activity + strings.Repeat(" ", max(pad, 1)) + rightS
@@ -2673,11 +2968,17 @@ func (h *Hub) rowView(env dialogs.Env, r listRow, w int, now time.Time, animate 
 	return line
 }
 
+// mine reports the session this client is attached to (the one it came
+// from, or the one behind a root hub).
+func (h *Hub) mine(id string) bool {
+	return id != "" && (id == h.o.CameFrom || id == h.o.Attached)
+}
+
 // others counts the other clients attached to a session: the daemon counts
 // this client too while it is attached to the session it came from.
 func (h *Hub) others(e *Entry) int {
 	n := e.AttachedClients
-	if e.SessionID == h.o.CameFrom && n > 0 {
+	if h.mine(e.SessionID) && n > 0 {
 		n--
 	}
 	return n
@@ -2704,46 +3005,61 @@ func costText(u *state.TokenUsage) string {
 	return s
 }
 
-// rowGlyph is the state glyph (HUB-05, HUB-15).
-func rowGlyph(e *Entry, grp Group, g *term.GlyphSet, motion anim.Motion, now time.Time, animate bool) (string, theme.Token) {
-	switch grp {
-	case GroupNeedsYou:
-		if g.ASCII {
-			return "!", theme.Warning
-		}
-		return "▲", theme.Warning
-	case GroupFailed:
-		return g.Cross, theme.Error
-	case GroupRunning:
-		if e.Status == StatusQueued || e.Status == StatusStarting {
-			if g.ASCII {
-				return "-", theme.Subtle
-			}
-			return "◇", theme.Subtle
+// spinFrames is Claude Code's agents-view spinner (2.1.336, `Swt()` off
+// Ghostty): six glyphs out and back, one step per spinStep, one shared
+// phase for every row.
+var spinFrames = []string{"·", "✢", "*", "✶", "✻", "✽", "✽", "✻", "✶", "*", "✢", "·"}
+
+// asciiSpinFrames is the spinner with the ASCII glyph set.
+var asciiSpinFrames = []string{"-", "\\", "|", "/"}
+
+// rowGlyph is the state glyph (HUB-05, HUB-15), Claude Code's agents
+// view: the spinner while a turn shows activity, a steady ✻ for a live
+// session that is quiet (dim) or needs you (warning), ∙ once the turn
+// ended (success, error, or dim when stopped or never run), ● instead of
+// the spinner with reduced motion. A spinning or ● glyph takes the
+// selection colour on the selected row and is dim elsewhere.
+func rowGlyph(e *Entry, grp Group, g *term.GlyphSet, motion anim.Motion, now time.Time, animate, selected bool) (string, theme.Token) {
+	moving := theme.Subtle
+	if selected {
+		moving = theme.Suggestion
+	}
+	// ASCII keeps distinct shapes where colour may be missing: ! needs
+	// you, x failed.
+	star, dot, need, bad := "✻", "∙", "✻", "∙"
+	if g.ASCII {
+		star, dot, need, bad = "*", ".", "!", "x"
+	}
+	switch {
+	case e.Status == StatusFailed:
+		return bad, theme.Error
+	case e.Status == StatusInterrupted:
+		return dot, theme.Subtle
+	case grp == GroupNeedsYou:
+		return need, theme.Warning
+	case grp == GroupFailed:
+		return bad, theme.Error
+	case grp == GroupRunning:
+		if !animate && e.Status != StatusStarting {
+			return star, theme.Subtle
 		}
 		if motion != anim.MotionFull {
 			if g.ASCII {
-				return "*", theme.Accent
+				return "o", moving
 			}
-			return "•", theme.Accent
+			return "●", moving
 		}
-		if !animate {
-			if g.ASCII {
-				return "~", theme.Subtle
-			}
-			return "◐", theme.Subtle
-		}
-		frames := []string{"⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"}
+		frames := spinFrames
 		if g.ASCII {
-			frames = []string{"-", "\\", "|", "/"}
+			frames = asciiSpinFrames
 		}
 		i := int(now.UnixNano()/int64(spinStep)) % len(frames)
-		return frames[i], theme.Accent
+		return frames[i], moving
 	}
-	if g.ASCII {
-		return "o", theme.Subtle
+	if e.TurnID == "" || e.ForkedFrom != "" || e.Kind == "fork" {
+		return dot, theme.Subtle
 	}
-	return "○", theme.Subtle
+	return dot, theme.Success
 }
 
 // activityText is the literal activity of a row (HUB-05).
@@ -2773,21 +3089,22 @@ func activityText(e *Entry, grp Group) string {
 	return e.Status
 }
 
-// rowAge is the right-aligned age (server timestamps; HUB-05).
+// rowAge is the right-aligned age (server timestamps; HUB-05), as Claude
+// Code's agents view counts it: the time since the session was created,
+// frozen at its last activity once the turn ended (a finished row shows
+// how long it ran and stops ticking).
 func rowAge(e *Entry, grp Group, now time.Time) string {
-	var since time.Time
-	switch grp {
-	case GroupNeedsYou:
-		since = waitStart(e)
-	case GroupRunning:
-		since = e.CreatedAt
-	default:
-		since = lastActive(e)
-	}
-	if since.IsZero() {
+	if e.CreatedAt.IsZero() {
+		if since := lastActive(e); !since.IsZero() {
+			return FormatAge(now.Sub(since))
+		}
 		return ""
 	}
-	return FormatAge(now.Sub(since))
+	end := now
+	if grp != GroupRunning && (grp != GroupNeedsYou || e.Status == StatusFailed || e.Status == StatusInterrupted) {
+		end = lastActive(e)
+	}
+	return FormatAge(end.Sub(e.CreatedAt))
 }
 
 // FormatAge is the compact age: 41s, 5m, 2h, 3d.
@@ -2824,28 +3141,36 @@ func (h *Hub) inputLines(env dialogs.Env, w, maxH int) ([]string, int, int) {
 	return lines, cx, cy
 }
 
-// footer is the key hint row for the current selection (HUB-11).
+// footer is the key hint row for the current selection (HUB-11), in
+// Claude Code's words: the model of new sessions first, then the keys for
+// the selected row, `? for shortcuts` last.
 func (h *Hub) footer(env dialogs.Env, w int) string {
 	th := env.Theme
-	leave := "esc to return"
-	if h.o.Root {
-		leave = "esc to quit"
-	}
+	stop := keyName(env, ActStop)
 	var parts []string
 	r := h.selRow()
+	model := nonEmpty(h.def.Model, h.o.Model)
+	withModel := func(p ...string) []string {
+		if model != "" {
+			p = append([]string{model}, p...)
+		}
+		return p
+	}
 	switch {
 	case h.helpOpen:
 		parts = []string{"any key to close"}
 	case h.mode == "rename":
 		parts = []string{"enter to save", "esc to cancel"}
+	case h.armed_(env.Now):
+		parts = []string{stop + " to confirm"}
 	case h.mode == "find":
 		parts = []string{"enter to keep the filter", "↑/↓ to select", "esc to clear"}
 	case !h.peekOpen && !h.in.Empty():
-		parts = []string{"enter to dispatch", "ctrl+enter to open it", "ctrl+j for newline", "esc to clear"}
+		parts = withModel("enter to create", "ctrl+enter to open it", "esc to clear", keyName(env, ActFind)+" to find")
 	case h.peekOpen && h.comment:
 		parts = []string{"enter to reject with the comment", "ctrl+enter to approve with it", "esc to drop it"}
 	case h.peekOpen:
-		parts = []string{"enter to open", "space to close", "x to stop"}
+		parts = []string{"enter to open", "space to close", stop + " to remove"}
 		switch {
 		case h.peek != nil && len(h.peek.Approvals) > 0:
 			parts = []string{"a to approve", "r to reject", "c to comment", "→ to attach", "space to close"}
@@ -2857,19 +3182,95 @@ func (h *Hub) footer(env dialogs.Env, w int) string {
 		if h.collapsed(r.sec) {
 			action = "enter to expand"
 		}
-		parts = []string{action, "x to archive all", "alt+↑/↓ for groups", "? for keys", leave}
+		parts = withModel(action, stop+" to remove all", "? for shortcuts")
 	case r != nil && r.kind == rowChild:
-		parts = []string{"enter to open", "space to peek", "tab to fold", "? for keys", leave}
+		parts = withModel("enter to open", "space to peek", "tab to fold", "? for shortcuts")
 	case r != nil:
-		parts = []string{"enter to open", "space to peek", "x to stop"}
+		parts = withModel("enter to open", "space to reply")
+		if g := h.groupOf(r.e); g != GroupRunning && g != GroupNeedsYou {
+			parts = append(parts, stop+" to remove") // Claude Code hints it on finished rows only
+		}
 		if r.e.Children > 0 {
 			parts = append(parts, "tab for subagents")
 		}
-		parts = append(parts, "? for keys", leave)
+		parts = append(parts, "? for shortcuts")
 	default:
-		parts = []string{"type a task and press enter", "? for keys", leave}
+		parts = withModel("? for shortcuts")
 	}
 	return "  " + th.Render(theme.Subtle, term.TruncateWith(arrows(env.Glyphs, strings.Join(parts, " "+env.Glyphs.Sep+" ")), w-2, env.Glyphs.Ellipsis))
+}
+
+// shortcutsView is the `?` grid that replaces the footer (Claude Code
+// 2.1.336, capture agents-hub-parity/cc-08): three rows, filled column by
+// column, each column as wide as its widest hint plus four spaces. The
+// keys come from the keymap, so rebindings show.
+func (h *Hub) shortcutsView(env dialogs.Env, w int) []string {
+	g := env.Glyphs
+	open := "alt+1-9"
+	switch n := len(h.visible); {
+	case n == 1:
+		open = "alt+1"
+	case n > 1 && n < 9:
+		open = "alt+1-" + itoa(n)
+	}
+	leave := "esc to return"
+	if h.o.Root {
+		leave = "esc to quit"
+	}
+	items := []string{
+		keyName(env, ActRename) + " to rename",
+		keyName(env, ActFind) + " to find",
+		"alt+↑/↓ to jump groups",
+		keyName(env, ActGroupBy) + " to switch views",
+		"ctrl+j for newline",
+		"@ to mention",
+		keyName(env, ActPin) + " to pin to top",
+		open + " to open",
+		keyName(env, ActStop) + " to remove",
+		leave,
+		"? to close",
+		"f1 for all keys", // sxh: the full key list (Claude Code has none)
+	}
+	for i := range items {
+		items[i] = arrows(g, items[i])
+	}
+	rows := 3
+	for ; rows < len(items); rows++ {
+		if gridWidth(items, rows) <= w-2 {
+			break
+		}
+	}
+	out := make([]string, rows)
+	for c := 0; c*rows < len(items); c++ {
+		col := items[c*rows : min((c+1)*rows, len(items))]
+		cw := 0
+		for _, it := range col {
+			cw = max(cw, term.Width(it))
+		}
+		for r, it := range col {
+			if (c+1)*rows < len(items) {
+				it = term.PadRight(it, cw+4)
+			}
+			out[r] += it
+		}
+	}
+	for i, l := range out {
+		out[i] = "  " + env.Theme.Render(theme.Subtle, term.TruncateWith(strings.TrimRight(l, " "), w-2, g.Ellipsis))
+	}
+	return out
+}
+
+// gridWidth is the width of items laid out column by column in rows rows.
+func gridWidth(items []string, rows int) int {
+	total := 0
+	for c := 0; c*rows < len(items); c++ {
+		cw := 0
+		for _, it := range items[c*rows : min((c+1)*rows, len(items))] {
+			cw = max(cw, term.Width(it))
+		}
+		total += cw + 4
+	}
+	return total - 4
 }
 
 // arrows spells the arrow keys out for ASCII terminals.
@@ -3195,7 +3596,7 @@ func (h *Hub) peekChildren(env dialogs.Env, e *Entry, inner int) []string {
 	})
 	for _, c := range all[:min(len(all), 2)] {
 		ce := &Entry{SessionID: c.SessionID, Status: treeStatus(c), PendingApprovals: c.PendingApprovals, Activity: c.Activity}
-		glyph, tok := rowGlyph(ce, groupOf(ce, true), g, anim.MotionReduced, env.Now, false)
+		glyph, tok := rowGlyph(ce, groupOf(ce, true), g, anim.MotionReduced, env.Now, false, false)
 		title := nonEmpty(c.Description, nonEmpty(c.Name, c.SessionID))
 		if c.SubagentType != "" {
 			title = c.SubagentType + ": " + title

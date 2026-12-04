@@ -1,12 +1,12 @@
 2 need you · 1 running · 1 idle · refre…
 
   Needs you
-  ▲ flaky test hunt         failed    3h
-  ▲ refactor parser    approval ×1   41s
+  ∙ flaky test hunt         failed    1h
+  ✻ refactor parser    approval ×1   20m
 
 ────────────────────────────────────────
 ❯ Fix the flaky parser test:
   - run it 50 times with -count
   - keep the fix minimal
 ────────────────────────────────────────
-  enter to dispatch · ctrl+enter to ope…
+  enter to create · ctrl+enter to open …

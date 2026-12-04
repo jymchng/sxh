@@ -2,16 +2,19 @@ package hub
 
 import (
 	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/sxh-io/sxh/internal/tui/anim"
 	"github.com/sxh-io/sxh/internal/tui/dialogs"
 	"github.com/sxh-io/sxh/internal/tui/state"
 	"github.com/sxh-io/sxh/internal/tui/term"
+	"github.com/sxh-io/sxh/internal/tui/theme"
 )
 
 // kx presses a key given as "ctrl+f", "shift+up", "alt+1", "tab", "f1"
@@ -131,44 +134,53 @@ func TestHubHeaderCollapseAndAltDigit(t *testing.T) {
 	}
 }
 
-// HUB-12: x on a header archives the whole group after a confirmation;
-// the session the user came from is left out.
-func TestHubArchiveGroupConfirm(t *testing.T) {
+// HUB-12: Ctrl+X on a header arms every row of the group (Claude Code:
+// each reads "ctrl+x again to remove", the footer "ctrl+x to confirm");
+// a second press within 2 s removes them all; the session the user came
+// from is left out; the arm lapses after 2 s.
+func TestHubRemoveGroupTwice(t *testing.T) {
 	h, e := newHub(Options{CameFrom: "c"})
 	kx(h, e, "home")
 	kx(h, e, "alt+down") // Running: c (came from) and e
-	if m := kx(h, e, "x"); m != nil {
-		t.Fatalf("x on a header acted at once: %#v", m)
+	if m := kx(h, e, "ctrl+x"); m != nil {
+		t.Fatalf("ctrl+x on a header acted at once: %#v", m)
 	}
 	out := plain(h.View(e, 100, 30))
-	if !strings.Contains(out, "Archive 1 session in Running?") {
-		t.Fatalf("no confirmation:\n%s", out)
+	if strings.Count(out, "ctrl+x again to remove") != 1 || !strings.Contains(out, "ctrl+x to confirm") {
+		t.Fatalf("the group is not armed (one row, the came-from one excluded):\n%s", out)
 	}
-	if m := kx(h, e, "n"); m != nil {
-		t.Fatalf("n confirmed: %#v", m)
+	for _, l := range strings.Split(out, "\n") {
+		if strings.Contains(l, "busy") && strings.Contains(l, "again to remove") {
+			t.Fatalf("the came-from row is armed:\n%s", out)
+		}
 	}
-	kx(h, e, "x")
-	m, ok := kx(h, e, "enter").(ArchiveManyIntent)
+	m, ok := kx(h, e, "ctrl+x").(ArchiveManyIntent)
 	if !ok || len(m.SessionIDs) != 1 || m.SessionIDs[0] != "e" || m.Label != "Running" {
-		t.Fatalf("enter: %#v", m)
+		t.Fatalf("second ctrl+x: %#v", m)
+	}
+	// The arm lapses after 2 s: a late second press arms again.
+	kx(h, e, "ctrl+x")
+	e.Now = t0.Add(2 * time.Second)
+	if out := plain(h.View(e, 100, 30)); strings.Contains(out, "again to remove") || strings.Contains(out, "to confirm") {
+		t.Fatalf("the arm outlived 2 s:\n%s", out)
 	}
 }
 
-// HUB-03, HUB-11: Alt+p pins (the Pinned group comes first), Shift+↑/↓
+// HUB-03, HUB-11: Ctrl+T pins (the Pinned group comes first), Shift+↑/↓
 // reorder inside a group, and the choices go to the app to store.
 func TestHubPinAndReorder(t *testing.T) {
 	h, e := newHub(Options{})
 	kx(h, e, "home")
 	kx(h, e, "end") // a (idle)
-	p, ok := find[PrefsIntent](kx(h, e, "alt+p"))
+	p, ok := find[PrefsIntent](kx(h, e, "ctrl+t"))
 	if !ok || len(p.Prefs.Pinned) != 1 || p.Prefs.Pinned[0] != "a" {
-		t.Fatalf("alt+p: %#v", p)
+		t.Fatalf("ctrl+t: %#v", p)
 	}
 	out := plain(h.View(e, 100, 30))
 	if i, j := strings.Index(out, "Pinned (1)"), strings.Index(out, "Needs you"); i < 0 || i > j {
 		t.Fatalf("Pinned is not first:\n%s", out)
 	}
-	if strings.Count(out, "○ idle one") != 1 {
+	if strings.Count(out, "∙ idle one") != 1 {
 		t.Fatalf("a pinned row is listed twice:\n%s", out)
 	}
 	// Needs you: d (2h) then b (1m); Shift+↓ on d swaps them.
@@ -208,34 +220,156 @@ func TestHubSeenFailure(t *testing.T) {
 	}
 }
 
-// HUB-11: Alt+r renames in place; Esc cancels.
+// HUB-11, HUB-22: Ctrl+R renames in place as Claude Code does: the name
+// cell becomes the editor (prefilled, caret drawn as an inverse cell, no
+// terminal cursor), the activity and age stay, the footer says "enter to
+// save · esc to cancel"; Enter saves the trimmed name at once with no
+// notice; Esc cancels.
 func TestHubRenameInPlace(t *testing.T) {
 	h, e := newHub(Options{})
 	h.sel = "c"
-	kx(h, e, "alt+r")
-	out := plain(h.View(e, 100, 30))
+	kx(h, e, "ctrl+r")
+	lines := h.View(e, 100, 30)
+	out := plain(append([]string(nil), lines...))
 	if !strings.Contains(out, "enter to save · esc to cancel") {
-		t.Fatalf("rename row:\n%s", out)
+		t.Fatalf("footer:\n%s", out)
 	}
-	if _, y, ok := h.Cursor(e, 100, 30); !ok || !strings.Contains(strings.Split(out, "\n")[y], "busy") {
-		t.Fatalf("cursor not on the renamed row (%d):\n%s", y, out)
+	if _, _, ok := h.Cursor(e, 100, 30); ok {
+		t.Fatal("the terminal cursor shows while renaming (the field draws its caret)")
 	}
-	for range "busy" {
-		kx(h, e, "backspace")
+	row := ""
+	for i, l := range strings.Split(out, "\n") {
+		if strings.Contains(l, "busy") {
+			row = lines[i]
+		}
+	}
+	if !strings.Contains(ansi.Strip(row), "Reading go.mod") || !strings.Contains(row, "\x1b[7") {
+		t.Fatalf("the row lost its activity or the caret cell:\n%q", row)
+	}
+	if h.ren.Value() != "busy" {
+		t.Fatalf("not prefilled with the name: %q", h.ren.Value())
+	}
+	if m := kx(h, e, "up"); m != nil || h.Selected() != "c" || h.mode != "rename" {
+		t.Fatal("up moved the selection while renaming")
 	}
 	h.ren.SetValue("") // backspace is not in kx's table: clear directly
-	typeIn(h, e, "tests x")
+	typeIn(h, e, "  tests x ")
 	m, ok := kx(h, e, "enter").(RenameIntent)
-	if !ok || m.SessionID != "c" || m.Name != "tests x" {
+	if !ok || m.SessionID != "c" || m.Name != "tests x" || m.Old != "busy" {
 		t.Fatalf("enter: %#v", m)
 	}
-	if h.Entry("c").Name != "tests x" {
-		t.Fatal("the row does not show the new title")
+	if h.Entry("c").Name != "tests x" || h.Notice(t0) != "" {
+		t.Fatalf("the row does not show the new name at once, or a notice shows: %q", h.Notice(t0))
 	}
-	kx(h, e, "alt+r")
+	kx(h, e, "ctrl+r")
 	typeIn(h, e, "zzz")
 	if m := kx(h, e, "esc"); m != nil || h.Entry("c").Name != "tests x" {
 		t.Fatalf("esc: %#v %q", m, h.Entry("c").Name)
+	}
+	// An empty name changes nothing.
+	kx(h, e, "ctrl+r")
+	h.ren.SetValue("")
+	if m := kx(h, e, "enter"); m != nil || h.Entry("c").Name != "tests x" {
+		t.Fatalf("empty name: %#v %q", m, h.Entry("c").Name)
+	}
+	// Alt+R stays an alias.
+	kx(h, e, "alt+r")
+	if h.mode != "rename" {
+		t.Fatal("alt+r")
+	}
+	kx(h, e, "esc")
+}
+
+// HUB-22: Ctrl+R on a group header does nothing (Claude Code renames only
+// its custom groups there); typed text then goes to the dispatch input.
+func TestHubRenameHeaderNoop(t *testing.T) {
+	h, e := newHub(Options{})
+	kx(h, e, "home")
+	kx(h, e, "alt+down")
+	if m := kx(h, e, "ctrl+r"); m != nil || h.mode != "" {
+		t.Fatalf("ctrl+r on a header: %#v mode %q", m, h.mode)
+	}
+}
+
+// HUB-22: the saved name survives an overview that left before the save,
+// is replaced once an overview carries it, and a failed save puts the old
+// name back with a notice.
+func TestHubRenamePendingAndFailure(t *testing.T) {
+	h, e := newHub(Options{})
+	h.sel = "a"
+	kx(h, e, "ctrl+r")
+	h.ren.SetValue("fresh")
+	m := kx(h, e, "enter").(RenameIntent)
+	h.SetOverview(entries(), "", t0.Add(time.Second), false) // stale: still "idle one"
+	if h.Entry("a").Name != "fresh" {
+		t.Fatalf("a stale overview put the old name back: %q", h.Entry("a").Name)
+	}
+	h.RenameDone(m, nil, t0.Add(2*time.Second))
+	es := entries()
+	es[0].Name = "fresh"
+	h.SetOverview(es, "", t0.Add(3*time.Second), false)
+	if _, ok := h.renamed["a"]; ok {
+		t.Fatal("the confirmed name is still pending")
+	}
+	if out := plain(h.View(e, 100, 30)); !strings.Contains(out, "fresh") {
+		t.Fatalf("list:\n%s", out)
+	}
+	// Failure.
+	kx(h, e, "ctrl+r")
+	h.ren.SetValue("doomed")
+	m = kx(h, e, "enter").(RenameIntent)
+	h.RenameDone(m, errors.New("session not found"), t0.Add(4*time.Second))
+	if h.Entry("a").Name != "fresh" {
+		t.Fatalf("the old name did not come back: %q", h.Entry("a").Name)
+	}
+	if n := h.Notice(t0.Add(4 * time.Second)); !strings.HasPrefix(n, "Couldn't rename: session not found") {
+		t.Fatalf("notice %q", n)
+	}
+}
+
+// HUB-22: the rename field scrolls like Claude Code's: a window ending at
+// the caret with … on each clipped side, always exactly the column wide.
+func TestRenameField(t *testing.T) {
+	th := env(term.Unicode).Theme
+	g := term.Unicode
+	text := []rune("my-job-with-a-very-long-name-here")
+	for _, c := range []struct {
+		cur  int
+		want string
+	}{
+		{len(text), "…g-name-here "},
+		{len(text) - 3, "…ong-name-he…"},
+		{0, "my-job-with-…"},
+	} {
+		got := renameField(th, g, text, c.cur, 13)
+		if p := ansi.Strip(got); p != c.want || term.Width(got) != 13 {
+			t.Errorf("cur %d: %q (width %d), want %q", c.cur, p, term.Width(got), c.want)
+		}
+	}
+	if got := ansi.Strip(renameField(th, g, []rune("short"), 5, 13)); got != "short        " {
+		t.Errorf("short: %q", got)
+	}
+}
+
+// HUB-05: the name column is as wide as the longest name, at least 12 and
+// at most max(40, width/3) (Claude Code's agents view).
+func TestHubNameColumnWidth(t *testing.T) {
+	h, e := newHub(Options{})
+	es := entries()
+	es[0].Name = strings.Repeat("n", 60)
+	h.SetOverview(es, "", t0, false)
+	h.View(e, 120, 30)
+	if h.nameW != 40 {
+		t.Fatalf("120 columns: name width %d, want 40", h.nameW)
+	}
+	h.View(e, 160, 30)
+	if h.nameW != 53 {
+		t.Fatalf("160 columns: name width %d, want 53", h.nameW)
+	}
+	h.SetOverview(entries(), "", t0, false)
+	h.View(e, 120, 30)
+	if h.nameW != len("wants approval") {
+		t.Fatalf("short names: width %d", h.nameW)
 	}
 }
 
@@ -333,23 +467,30 @@ func TestHubTabChildren(t *testing.T) {
 	}
 }
 
-// HUB-11: ? and F1 list the keys; Ctrl+s, Alt+a, Ctrl+l and Ctrl+q.
+// HUB-11: ? shows Claude Code's shortcut grid in place of the footer
+// (? or Esc closes it), F1 lists every key; Ctrl+S switches views,
+// /resume opens the sessions browser, Alt+a, Ctrl+l and Ctrl+q.
 func TestHubHelpAndOverlays(t *testing.T) {
-	h, e := newHub(Options{})
+	h, e := newHub(Options{Root: true})
 	kx(h, e, "?")
-	out := plain(h.View(e, 100, 40))
-	for _, want := range []string{"Agent hub keys", "alt+p", "Pin or unpin the session", "ctrl+f", "shift+up"} {
+	out := plain(h.View(e, 120, 40))
+	for _, want := range []string{"ctrl+r to rename", "ctrl+s to switch views", "ctrl+t to pin to top", "esc to quit",
+		"ctrl+f to find", "ctrl+j for newline", "? to close", "alt+↑/↓ to jump groups", "@ to mention", "ctrl+x to remove"} {
 		if !strings.Contains(out, want) {
-			t.Errorf("help lacks %q:\n%s", want, out)
+			t.Errorf("shortcuts lack %q:\n%s", want, out)
 		}
 	}
-	kx(h, e, "x") // any key closes
-	if strings.Contains(plain(h.View(e, 100, 40)), "Agent hub keys") {
-		t.Fatal("help stayed open")
+	if strings.Contains(out, "for shortcuts") {
+		t.Errorf("the footer shows under the grid:\n%s", out)
+	}
+	kx(h, e, "?")
+	if strings.Contains(plain(h.View(e, 120, 40)), "to rename") {
+		t.Fatal("? did not close the grid")
 	}
 	kx(h, e, "f1")
-	if !strings.Contains(plain(h.View(e, 100, 40)), "Agent hub keys") {
-		t.Fatal("f1 did not open help")
+	out = plain(h.View(e, 100, 40))
+	if !strings.Contains(out, "Agent hub keys") || !strings.Contains(out, "ctrl+t / alt+p") {
+		t.Fatalf("f1:\n%s", out)
 	}
 	kx(h, e, "esc")
 	typeIn(h, e, "why?")
@@ -357,8 +498,13 @@ func TestHubHelpAndOverlays(t *testing.T) {
 		t.Fatalf("? while typing: %q", h.Input())
 	}
 	h.in.Clear()
-	if _, ok := kx(h, e, "ctrl+s").(SessionsIntent); !ok {
-		t.Fatal("ctrl+s")
+	if p, ok := find[PrefsIntent](kx(h, e, "ctrl+s")); !ok || p.Prefs.GroupBy != GroupByWorkspace {
+		t.Fatalf("ctrl+s: %#v", p)
+	}
+	kx(h, e, "ctrl+s")
+	typeIn(h, e, "/resume")
+	if _, ok := kx(h, e, "enter").(SessionsIntent); !ok {
+		t.Fatal("/resume")
 	}
 	if _, ok := kx(h, e, "alt+a").(ApprovalsIntent); !ok {
 		t.Fatal("alt+a")
@@ -632,5 +778,116 @@ func TestHubPeekFailedCodeAndRetryable(t *testing.T) {
 		Metadata: map[string]string{"error_code": "bad_request", "error_retryable": "false"}}})
 	if out := plain(h.View(e, 100, 40)); !strings.Contains(out, "code bad_request · not retryable") {
 		t.Errorf("peek lacks the non-retryable code:\n%s", out)
+	}
+}
+
+// HUB-22: /rename <name> in the peek reply renames at once, even while the
+// session works (Claude Code runs /rename from the peek immediately).
+func TestHubPeekSlashRename(t *testing.T) {
+	h, e := newHub(Options{})
+	h.sel = "c" // running
+	kx(h, e, "space")
+	typeIn(h, e, "/rename  steady name ")
+	m, ok := find[RenameIntent](kx(h, e, "enter"))
+	if !ok || m.SessionID != "c" || m.Name != "steady name" || m.Old != "busy" {
+		t.Fatalf("/rename: %#v", m)
+	}
+	if h.Entry("c").Name != "steady name" {
+		t.Fatalf("row name %q", h.Entry("c").Name)
+	}
+}
+
+// HUB-05, HUB-15: the row glyphs and their colours are Claude Code's
+// agents view (2.1.336 bundle: Yr/br/hr; live captures cc-15).
+func TestRowGlyphLikeClaudeCode(t *testing.T) {
+	g := term.Unicode
+	now := t0
+	fresh := now.Add(-time.Second)
+	cases := []struct {
+		name     string
+		e        Entry
+		animate  bool
+		selected bool
+		motion   anim.Motion
+		glyph    string
+		tok      theme.Token
+	}{
+		{"spinning, not selected", Entry{Status: StatusRunning, LastActivityAt: fresh}, true, false, anim.MotionFull, "", theme.Subtle},
+		{"spinning, selected", Entry{Status: StatusRunning, LastActivityAt: fresh}, true, true, anim.MotionFull, "", theme.Suggestion},
+		{"quiet running", Entry{Status: StatusRunning}, false, true, anim.MotionFull, "✻", theme.Subtle},
+		{"starting spins", Entry{Status: StatusStarting}, false, false, anim.MotionFull, "", theme.Subtle},
+		{"reduced motion", Entry{Status: StatusRunning, LastActivityAt: fresh}, true, false, anim.MotionReduced, "●", theme.Subtle},
+		{"needs you", Entry{Status: StatusNeedsInput, PendingApprovals: 1}, false, false, anim.MotionFull, "✻", theme.Warning},
+		{"done", Entry{Status: StatusIdle, TurnID: "t"}, false, false, anim.MotionFull, "∙", theme.Success},
+		{"never ran", Entry{Status: StatusIdle}, false, false, anim.MotionFull, "∙", theme.Subtle},
+		{"failed", Entry{Status: StatusFailed, TurnID: "t"}, false, false, anim.MotionFull, "∙", theme.Error},
+		{"interrupted", Entry{Status: StatusInterrupted, TurnID: "t"}, false, false, anim.MotionFull, "∙", theme.Subtle},
+	}
+	for _, c := range cases {
+		e := c.e
+		glyph, tok := rowGlyph(&e, groupOf(&e, true), g, c.motion, now, c.animate, c.selected)
+		want := c.glyph
+		if want == "" {
+			want = spinFrames[int(now.UnixNano()/int64(spinStep))%len(spinFrames)]
+		}
+		if glyph != want || tok != c.tok {
+			t.Errorf("%s: %q %v, want %q %v", c.name, glyph, tok, want, c.tok)
+		}
+	}
+	// The spinner: · ✢ * ✶ ✻ ✽ out and back, one step per 120 ms.
+	var seq []string
+	base := time.Unix(0, 0)
+	for i := 0; i < 12; i++ {
+		e := Entry{Status: StatusRunning, LastActivityAt: base}
+		gl, _ := rowGlyph(&e, GroupRunning, g, anim.MotionFull, base.Add(time.Duration(i)*120*time.Millisecond), true, false)
+		seq = append(seq, gl)
+	}
+	if got := strings.Join(seq, " "); got != "· ✢ * ✶ ✻ ✽ ✽ ✻ ✶ * ✢ ·" {
+		t.Errorf("spinner cycle %q", got)
+	}
+}
+
+// HUB-05: the age counts from the session's creation and freezes at its
+// last activity once the turn ended (Claude Code: a finished row shows how
+// long it ran).
+func TestRowAgeFrozenWhenDone(t *testing.T) {
+	created := t0.Add(-10 * time.Minute)
+	run := Entry{Status: StatusRunning, CreatedAt: created}
+	if got := rowAge(&run, GroupRunning, t0); got != "10m" {
+		t.Errorf("running: %q", got)
+	}
+	wait := Entry{Status: StatusNeedsInput, CreatedAt: created, WaitSince: t0.Add(-time.Minute)}
+	if got := rowAge(&wait, GroupNeedsYou, t0); got != "10m" {
+		t.Errorf("needs you: %q", got)
+	}
+	done := Entry{Status: StatusIdle, TurnID: "t", CreatedAt: created, LastActivityAt: created.Add(42 * time.Second)}
+	for _, now := range []time.Time{t0, t0.Add(time.Hour)} {
+		if got := rowAge(&done, GroupIdle, now); got != "42s" {
+			t.Errorf("done at %v: %q, want the frozen run time 42s", now, got)
+		}
+	}
+}
+
+// HUB-11: Ctrl+Up/Down jump between groups as Alt+Up/Down (Claude Code's
+// agents:previousGroup / agents:nextGroup bind both).
+func TestHubCtrlArrowsJumpGroups(t *testing.T) {
+	e := env(term.Unicode)
+	h := New(Options{CanSubmit: true})
+	h.SetOverview(entries(), "", t0, false)
+	kx(h, e, "home")
+	kx(h, e, "ctrl+down")
+	down := h.Selected()
+	kx(h, e, "ctrl+up")
+	up := h.Selected()
+	g := New(Options{CanSubmit: true})
+	g.SetOverview(entries(), "", t0, false)
+	kx(g, e, "home")
+	kx(g, e, "alt+down")
+	if down != g.Selected() || !strings.HasPrefix(down, "§h:") {
+		t.Fatalf("ctrl+down landed on %q, alt+down on %q", down, g.Selected())
+	}
+	kx(g, e, "alt+up")
+	if up != g.Selected() {
+		t.Fatalf("ctrl+up landed on %q, alt+up on %q", up, g.Selected())
 	}
 }

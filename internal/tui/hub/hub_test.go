@@ -88,7 +88,7 @@ func TestHubGroupsGlyphsAndCounts(t *testing.T) {
 	h := New(Options{Workspace: "/w", CanSubmit: true, CanApprove: true, Motion: anim.MotionFull})
 	h.SetOverview(entries(), "", t0, false)
 	out := plain(h.View(env(term.Unicode), 100, 30))
-	for _, want := range []string{"2 need you · 2 running · 1 idle", "Needs you", "▲ wants approval", "approval ×2", "▲ broke", "Running", "◇ queued", "Idle", "○ idle one", "refreshing every 2s"} {
+	for _, want := range []string{"2 need you · 2 running · 1 idle", "Needs you", "✻ wants approval", "approval ×2", "∙ broke", "Running", "✻ queued", "Idle", "∙ idle one", "refreshing every 2s"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("missing %q:\n%s", want, out)
 		}
@@ -97,7 +97,7 @@ func TestHubGroupsGlyphsAndCounts(t *testing.T) {
 		t.Error("Needs you is not first")
 	}
 	ascii := plain(h.View(env(term.ASCIIGlyphs), 100, 30))
-	for _, want := range []string{"! wants approval", "- queued", "o idle one"} {
+	for _, want := range []string{"! wants approval", "x broke", "* queued", ". idle one"} {
 		if !strings.Contains(ascii, want) {
 			t.Errorf("ASCII view lacks %q:\n%s", want, ascii)
 		}
@@ -109,8 +109,14 @@ func TestHubGroupsGlyphsAndCounts(t *testing.T) {
 		}
 	}
 	reduced := New(Options{Motion: anim.MotionReduced})
-	reduced.SetOverview(entries(), "", t0, false)
-	if out := plain(reduced.View(env(term.Unicode), 100, 30)); !strings.Contains(out, "• busy") {
+	es := entries()
+	for i := range es {
+		if es[i].Name == "busy" {
+			es[i].LastActivityAt = t0 // active: the row would spin
+		}
+	}
+	reduced.SetOverview(es, "", t0, false)
+	if out := plain(reduced.View(env(term.Unicode), 100, 30)); !strings.Contains(out, "● busy") {
 		t.Errorf("reduced motion glyph:\n%s", out)
 	}
 	if reduced.Animating(t0) {
@@ -144,6 +150,9 @@ func keyMsg(k string) tea.KeyPressMsg {
 	var mod tea.KeyMod
 	if strings.HasPrefix(k, "alt+") {
 		mod, k = tea.ModAlt, strings.TrimPrefix(k, "alt+")
+	}
+	if strings.HasPrefix(k, "ctrl+") {
+		mod, k = mod|tea.ModCtrl, strings.TrimPrefix(k, "ctrl+")
 	}
 	codes := map[string]rune{"home": tea.KeyHome, "down": tea.KeyDown, "up": tea.KeyUp, "right": tea.KeyRight,
 		"esc": tea.KeyEscape, "enter": tea.KeyEnter, "space": tea.KeySpace}
@@ -220,11 +229,11 @@ func TestHubKeysEmitIntents(t *testing.T) {
 	if h.Selected() != "c" {
 		t.Fatalf("down: %q", h.Selected())
 	}
-	if m, ok := key(h, e, "x").(StopIntent); !ok || m.SessionID != "c" || m.TurnID != "tc" {
-		t.Fatalf("x: %#v", m)
+	if m, ok := key(h, e, "ctrl+x").(StopIntent); !ok || m.SessionID != "c" || m.TurnID != "tc" {
+		t.Fatalf("ctrl+x: %#v", m)
 	}
-	if m, ok := key(h, e, "x").(ArchiveIntent); !ok || m.SessionID != "c" {
-		t.Fatalf("x x: %#v", m)
+	if m, ok := key(h, e, "ctrl+x").(ArchiveIntent); !ok || m.SessionID != "c" {
+		t.Fatalf("ctrl+x ctrl+x: %#v", m)
 	}
 	if _, ok := key(h, e, "alt+l").(RefreshIntent); !ok {
 		t.Fatal("alt+l did not refresh")
@@ -476,7 +485,7 @@ func TestCursorOnInputRowWithHint(t *testing.T) {
 	e := env(term.Unicode)
 	h := New(Options{CanSubmit: true})
 	h.SetOverview(entries(), "", t0, false)
-	for _, hint := range []string{"", "cannot archive the session you are attached to"} {
+	for _, hint := range []string{"", "cannot remove the session you are attached to"} {
 		h.Toast(hint, t0)
 		lines := h.View(e, 80, 24)
 		_, y, ok := h.Cursor(e, 80, 24)
@@ -486,8 +495,9 @@ func TestCursorOnInputRowWithHint(t *testing.T) {
 	}
 }
 
-// x on the session the user came from never arms an archive that the app
-// refuses: an idle one says so at once, and a second x does not archive.
+// Ctrl+X on the session the user came from never arms a removal that the
+// app refuses: an idle one says so at once, and a second press does not
+// remove it.
 func TestStopOnCameFromSessionNeverArchives(t *testing.T) {
 	e := env(term.Unicode)
 	h := New(Options{CanSubmit: true, CameFrom: "a", CameFromTitle: "idle one"})
@@ -496,11 +506,11 @@ func TestStopOnCameFromSessionNeverArchives(t *testing.T) {
 		t.Fatalf("selected %q", h.Selected())
 	}
 	for i := 0; i < 2; i++ {
-		if m := key(h, e, "x"); m != nil {
-			t.Fatalf("x #%d on the attached session emitted %#v", i+1, m)
+		if m := key(h, e, "ctrl+x"); m != nil {
+			t.Fatalf("ctrl+x #%d on the attached session emitted %#v", i+1, m)
 		}
 	}
-	if !strings.Contains(strings.Join(h.View(e, 80, 24), "\n"), "cannot archive the session you are attached to") {
+	if !strings.Contains(strings.Join(h.View(e, 80, 24), "\n"), "cannot remove the session you are attached to") {
 		t.Fatal("no refusal hint on the attached session")
 	}
 }
