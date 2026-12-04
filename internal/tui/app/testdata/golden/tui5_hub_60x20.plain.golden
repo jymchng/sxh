@@ -1,15 +1,15 @@
-2 need you · 1 running · 1 idle · refreshing every 2s
+1 awaiting input · 1 working · 2 completed · refreshing eve…
 left calc-mod · enter returns · esc returns
 
-  Needs you
-  ∙ flaky test hunt  provider error: rate lim…  failed    1h
+  Needs input
   ✻ refactor parser  approve execute_she…  approval ×1   20m
 
-  Running
+  Working
   · docs sweep       Editing docs/pro…  ↳2 (1 running)    5m
 
-  Idle
+  Completed
 ❯ ∙ calc-mod         idle                                58m
+  ∙ flaky test hunt  provider error: rate limited         1h
 
 
 

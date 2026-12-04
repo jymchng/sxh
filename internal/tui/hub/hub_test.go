@@ -45,25 +45,27 @@ func entries() []Entry {
 }
 
 func TestGroupOf(t *testing.T) {
+	// Claude Code's groups: a failed or interrupted session is Completed
+	// (owner decision 2026-12-04).
 	for _, c := range []struct {
 		e    Entry
-		seen bool
 		want Group
 	}{
-		{Entry{Status: StatusNeedsInput}, false, GroupNeedsYou},
-		{Entry{Status: StatusRunning, ChildrenNeedingInput: 1}, false, GroupNeedsYou},
-		{Entry{Status: StatusRunning}, false, GroupRunning},
-		{Entry{Status: StatusQueued}, false, GroupRunning},
-		{Entry{Status: StatusFailed}, false, GroupNeedsYou},
-		{Entry{Status: StatusFailed}, true, GroupFailed},
-		{Entry{Status: StatusInterrupted}, false, GroupNeedsYou},
-		{Entry{Status: StatusInterrupted}, true, GroupIdle},
-		{Entry{Status: StatusIdle}, false, GroupIdle},
-		{Entry{Status: StatusRunning, Stalled: true}, false, GroupNeedsYou},
+		{Entry{Status: StatusNeedsInput}, GroupNeedsYou},
+		{Entry{Status: StatusRunning, ChildrenNeedingInput: 1}, GroupNeedsYou},
+		{Entry{Status: StatusRunning}, GroupRunning},
+		{Entry{Status: StatusQueued}, GroupRunning},
+		{Entry{Status: StatusFailed}, GroupIdle},
+		{Entry{Status: StatusInterrupted}, GroupIdle},
+		{Entry{Status: StatusIdle}, GroupIdle},
+		{Entry{Status: StatusRunning, Stalled: true}, GroupNeedsYou},
 	} {
-		if got := groupOf(&c.e, c.seen); got != c.want {
-			t.Errorf("%+v seen=%v: %v, want %v", c.e.Status, c.seen, got, c.want)
+		if got := groupOf(&c.e); got != c.want {
+			t.Errorf("%+v: %v, want %v", c.e.Status, got, c.want)
 		}
+	}
+	if GroupNeedsYou.String() != "Needs input" || GroupRunning.String() != "Working" || GroupIdle.String() != "Completed" {
+		t.Error("group names are not Claude Code's")
 	}
 }
 
@@ -88,13 +90,16 @@ func TestHubGroupsGlyphsAndCounts(t *testing.T) {
 	h := New(Options{Workspace: "/w", CanSubmit: true, CanApprove: true, Motion: anim.MotionFull})
 	h.SetOverview(entries(), "", t0, false)
 	out := plain(h.View(env(term.Unicode), 100, 30))
-	for _, want := range []string{"2 need you · 2 running · 1 idle", "Needs you", "✻ wants approval", "approval ×2", "∙ broke", "Running", "✻ queued", "Idle", "∙ idle one", "refreshing every 2s"} {
+	for _, want := range []string{"1 awaiting input · 2 working · 2 completed", "Needs input", "✻ wants approval", "approval ×2", "∙ broke", "Working", "✻ queued", "Completed", "∙ idle one", "refreshing every 2s"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("missing %q:\n%s", want, out)
 		}
 	}
-	if i, j := strings.Index(out, "Needs you"), strings.Index(out, "Running"); i > j {
-		t.Error("Needs you is not first")
+	if i, j, k := strings.Index(out, "Needs input"), strings.Index(out, "Working"), strings.Index(out, "Completed"); i > j || j > k {
+		t.Error("the groups are not Needs input, Working, Completed")
+	}
+	if h.Title() != "1 awaiting input · sxh agents" {
+		t.Errorf("title %q", h.Title())
 	}
 	ascii := plain(h.View(env(term.ASCIIGlyphs), 100, 30))
 	for _, want := range []string{"! wants approval", "x broke", "* queued", ". idle one"} {
@@ -141,7 +146,7 @@ func TestHubErrorAndFallback(t *testing.T) {
 	list := []state.SessionInfo{{ID: "x", Name: "listed", Status: "ACTIVE", UpdatedAt: t0}}
 	aps := []state.Approval{{ID: "ap", SessionID: "x", Tool: "execute_shell", State: state.ApprovalPending, CreatedAt: t0.Add(-time.Minute)}}
 	es := FromSessions(list, aps)
-	if len(es) != 1 || es[0].PendingApprovals != 1 || groupOf(&es[0], false) != GroupNeedsYou {
+	if len(es) != 1 || es[0].PendingApprovals != 1 || groupOf(&es[0]) != GroupNeedsYou {
 		t.Fatalf("fallback entries %+v", es)
 	}
 }
@@ -198,11 +203,10 @@ func TestHubKeysEmitIntents(t *testing.T) {
 	if m := key(h, e, "home"); m != nil {
 		t.Fatalf("home emitted %T", m)
 	}
-	// Needs you: the longest wait first (d failed 2h ago, b waits 1m).
-	if h.Selected() != "d" {
+	// Needs input: b waits for an approval (d failed: Completed).
+	if h.Selected() != "b" {
 		t.Fatalf("home selected %q", h.Selected())
 	}
-	key(h, e, "down")
 	if m, ok := key(h, e, "space").(PeekIntent); !ok || m.SessionID != "b" {
 		t.Fatalf("space: %#v", m)
 	}
@@ -232,7 +236,7 @@ func TestHubKeysEmitIntents(t *testing.T) {
 	if m, ok := key(h, e, "ctrl+x").(StopIntent); !ok || m.SessionID != "c" || m.TurnID != "tc" {
 		t.Fatalf("ctrl+x: %#v", m)
 	}
-	if m, ok := key(h, e, "ctrl+x").(ArchiveIntent); !ok || m.SessionID != "c" {
+	if m, ok := key(h, e, "ctrl+x").(DeleteIntent); !ok || m.SessionID != "c" {
 		t.Fatalf("ctrl+x ctrl+x: %#v", m)
 	}
 	if _, ok := key(h, e, "alt+l").(RefreshIntent); !ok {
@@ -269,7 +273,6 @@ func TestHubObserverCannotAct(t *testing.T) {
 	h := New(Options{})
 	h.SetOverview(entries(), "", t0, false)
 	key(h, e, "home")
-	key(h, e, "down")
 	key(h, e, "space")
 	h.SetPeek(PeekData{SessionID: "b", Approvals: []state.Approval{{ID: "ap", SessionID: "b", State: state.ApprovalPending}}})
 	if m := key(h, e, "a"); m != nil {

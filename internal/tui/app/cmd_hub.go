@@ -118,8 +118,8 @@ func init() {
 	RegisterMsgHandler(func(msg tea.Msg) MsgHandler {
 		switch msg.(type) {
 		case hub.RefreshIntent, hub.AttachIntent, hub.PeekIntent, hub.DispatchIntent, hub.ReplyIntent,
-			hub.DecideIntent, hub.StopIntent, hub.ArchiveIntent, hub.TerminateIntent, hub.ForkIntent, hub.LeaveIntent, hubDecidedMsg,
-			hub.AttachChildIntent, hub.TreeIntent, hub.RenameIntent, hub.ArchiveManyIntent, hub.SessionsIntent,
+			hub.DecideIntent, hub.StopIntent, hub.DeleteIntent, hub.ArchiveIntent, hub.TerminateIntent, hub.ForkIntent, hub.LeaveIntent, hubDecidedMsg,
+			hub.AttachChildIntent, hub.TreeIntent, hub.RenameIntent, hub.DeleteManyIntent, hub.SessionsIntent,
 			hub.ApprovalsIntent, hub.PrefsIntent, hub.QuestionIntent:
 		default:
 			return nil
@@ -348,10 +348,10 @@ func (m *Model) hubIntent(msg tea.Msg) tea.Cmd {
 				return nil
 			}
 		})
-	case hub.ArchiveManyIntent:
-		if !m.gate(string(daemonlink.GateArchive)) {
+	case hub.DeleteManyIntent:
+		if !m.gate(string(daemonlink.GateDelete)) {
 			if h != nil {
-				h.Toast("removing needs daemon support (session.archive)", m.now)
+				h.Toast("removing needs daemon support (session.delete)", m.now)
 			}
 			return nil
 		}
@@ -365,9 +365,7 @@ func (m *Model) hubIntent(msg tea.Msg) tea.Cmd {
 				if id == own {
 					continue
 				}
-				err := asAttached(ctx, link, own, id, daemonlink.RoleAdmin, func() error {
-					return link.Call(ctx, "session.archive", map[string]any{"session_id": id}, nil)
-				})
+				err := deleteSession(ctx, link, own, id)
 				if err != nil {
 					failed++
 					last = err
@@ -588,7 +586,36 @@ func (m *Model) hubIntent(msg tea.Msg) tea.Cmd {
 	case hub.ArchiveIntent:
 		if !m.gate(string(daemonlink.GateArchive)) {
 			if h != nil {
-				h.Toast("removing needs daemon support (session.archive)", m.now)
+				h.Toast("archiving needs daemon support (session.archive)", m.now)
+			}
+			return nil
+		}
+		if r.SessionID == m.s.ID() {
+			if h != nil {
+				h.Toast("cannot archive the session you are attached to", m.now)
+			}
+			return nil
+		}
+		return async(func() func(*Model) tea.Cmd {
+			err := asAttached(ctx, link, own, r.SessionID, daemonlink.RoleAdmin, func() error {
+				return link.Call(ctx, "session.archive", map[string]any{"session_id": r.SessionID}, nil)
+			})
+			return func(m *Model) tea.Cmd {
+				if h := m.hub(); h != nil {
+					if err != nil {
+						h.Toast("Couldn't archive: "+rpcErrText(err), m.now)
+					} else {
+						h.Removed(r.SessionID)
+					}
+				}
+				hubUI(m).pollAt = m.now
+				return nil
+			}
+		})
+	case hub.DeleteIntent:
+		if !m.gate(string(daemonlink.GateDelete)) {
+			if h != nil {
+				h.Toast("removing needs daemon support (session.delete)", m.now)
 			}
 			return nil
 		}
@@ -599,9 +626,7 @@ func (m *Model) hubIntent(msg tea.Msg) tea.Cmd {
 			return nil
 		}
 		return async(func() func(*Model) tea.Cmd {
-			err := asAttached(ctx, link, own, r.SessionID, daemonlink.RoleAdmin, func() error {
-				return link.Call(ctx, "session.archive", map[string]any{"session_id": r.SessionID}, nil)
-			})
+			err := deleteSession(ctx, link, own, r.SessionID)
 			return func(m *Model) tea.Cmd {
 				if h := m.hub(); h != nil {
 					if err != nil {
@@ -694,6 +719,23 @@ func asAttached(ctx context.Context, link daemonlink.Link, own, sid string, role
 	}
 	defer func() { _ = link.Detach(ctx, sid) }()
 	return fn()
+}
+
+// deleteSession deletes a session for good, as Claude Code's Ctrl+X
+// removes a job (HUB-12): sxh-daemon deletes archived sessions only, so
+// it archives first (session.archive), then deletes (session.delete),
+// both as admin. A session archived by an earlier, half-finished removal
+// is deleted all the same.
+func deleteSession(ctx context.Context, link daemonlink.Link, own, sid string) error {
+	return asAttached(ctx, link, own, sid, daemonlink.RoleAdmin, func() error {
+		if err := link.Call(ctx, "session.archive", map[string]any{"session_id": sid}, nil); err != nil {
+			if del := link.Call(ctx, "session.delete", map[string]any{"session_id": sid}, nil); del == nil {
+				return nil // it was archived already
+			}
+			return err
+		}
+		return link.Call(ctx, "session.delete", map[string]any{"session_id": sid}, nil)
+	})
 }
 
 // hubDecidedMsg reports a decision made from the peek.

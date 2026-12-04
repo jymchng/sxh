@@ -41,3 +41,51 @@ func TestHubRowGlyphsLikeClaudeCode(t *testing.T) {
 	}
 	term.Checkpoint("hub-glyphs-finished")
 }
+
+// HUB-03, HUB-04, HUB-12 (owner decisions 2026-12-04): the hub uses
+// Claude Code's words (groups Needs input / Working / Completed, counts
+// `N completed`), and Ctrl+X twice deletes the session for good, as
+// Claude Code deletes the job: sxh-daemon no longer has it.
+func TestHubCtrlXDeletesLikeClaudeCode(t *testing.T) {
+	f := newFixture(t)
+	term := f.start(classic)
+	first := f.sessionID()
+	term.Type("/hub")
+	term.WaitFor("/hub")
+	term.Send(harness.KeyEnter)
+	term.WaitFor(hubPlaceholder)
+	term.WaitFor("❯ ∙")
+	term.Type("delete-me")
+	term.WaitFor("delete-me")
+	term.Send(harness.KeyEnter)
+	term.WaitFor("❯ ∙ delete-me") // finished and selected
+	s := term.WaitFor("  Completed")
+	if !s.Contains("2 completed") || s.Contains("Needs you") || s.Contains(" idle ·") {
+		t.Fatalf("not Claude Code's words:\n%s", s.Framed())
+	}
+	var created string
+	for _, ss := range f.sessions() {
+		if id, _ := ss["id"].(string); id != first && id != "" {
+			created = id
+		}
+	}
+	if created == "" {
+		t.Fatal("the dispatched session is not in sxh-daemon")
+	}
+	term.Send(harness.Ctrl('x'))
+	term.WaitFor("ctrl+x again to remove")
+	term.Send(harness.Ctrl('x'))
+	term.WaitGone("delete-me")
+	term.Checkpoint("hub-ctrl-x-deleted")
+	eventually(t, "the session deleted in sxh-daemon", func() bool {
+		for _, ss := range f.sessions() {
+			if ss["id"] == created {
+				return false
+			}
+		}
+		return true
+	})
+	if s := term.Screen(); !s.Contains("1 completed") {
+		t.Fatalf("counts after the delete:\n%s", s.Framed())
+	}
+}

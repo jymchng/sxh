@@ -73,6 +73,7 @@ func TestTUI5HubRenameAndArchiveGroup(t *testing.T) {
 		"session.overview": okv(map[string]any{"sessions": hubEntries()}),
 		"session.update":   okv(map[string]any{"id": "ses-3", "name": "docs pass"}),
 		"session.archive":  okv(map[string]any{"status": "ARCHIVED"}),
+		"session.delete":   okv(map[string]any{"deleted": true}),
 	})
 	f.send(tea.WindowSizeMsg{Width: 120, Height: 40})
 	f.m.openHub(false)
@@ -99,22 +100,23 @@ func TestTUI5HubRenameAndArchiveGroup(t *testing.T) {
 	if strings.Contains(f.screen(), "renamed") {
 		t.Fatalf("a rename notice shows (Claude Code shows none):\n%s", f.screen())
 	}
-	// Ctrl+X on the Needs you header arms the group; a second press
-	// removes it (Claude Code: no dialog).
-	f.selectKey("§h:needs-you")
+	// Ctrl+X on the Completed header arms the group; a second press
+	// deletes every session in it (Claude Code: no dialog), except the
+	// attached one (ses-1).
+	f.selectKey("§h:idle")
 	f.key("ctrl+x")
 	f.has("ctrl+x again to remove", "ctrl+x to confirm")
-	if len(f.link.CallsTo("session.archive")) != 0 {
+	if len(f.link.CallsTo("session.archive"))+len(f.link.CallsTo("session.delete")) != 0 {
 		t.Fatal("removed on the first press")
 	}
 	f.key("ctrl+x")
 	var ids []string
-	for _, c := range f.link.CallsTo("session.archive") {
+	for _, c := range f.link.CallsTo("session.delete") {
 		p, _ := c.Args[0].(map[string]any)
 		ids = append(ids, p["session_id"].(string))
 	}
-	if strings.Join(ids, ",") != "ses-2,ses-4" && strings.Join(ids, ",") != "ses-4,ses-2" {
-		t.Fatalf("archived %v", ids)
+	if strings.Join(ids, ",") != "ses-4" {
+		t.Fatalf("deleted %v", ids)
 	}
 	if strings.Contains(f.screen(), "Couldn't remove") {
 		t.Fatalf("removal failed:\n%s", f.screen())
@@ -316,8 +318,8 @@ func TestTUI5FooterDone(t *testing.T) {
 	}
 	entries[2]["status"] = "idle" // docs sweep finished; ses-2 still waits
 	poll()
-	if !strings.Contains(f.screen(), "← 1 need you") || strings.Contains(f.screen(), "done") {
-		t.Fatalf("want `← 1 need you` without `done`:\n%s", f.screen())
+	if !strings.Contains(f.screen(), "← 1 agent") || strings.Contains(f.screen(), "done") {
+		t.Fatalf("want `← 1 agent` without `done`:\n%s", f.screen())
 	}
 	if got := f.m.statusValue(hub.ValNeedCue); got != "done" {
 		t.Fatalf("need-you cue %q, want done", got)
@@ -326,14 +328,14 @@ func TestTUI5FooterDone(t *testing.T) {
 	if got := f.m.statusValue(hub.ValNeedCue); got != "" {
 		t.Fatalf("the cue did not fade after 2.5 s: %q", got)
 	}
-	if !strings.Contains(f.screen(), "← 1 need you") {
+	if !strings.Contains(f.screen(), "← 1 agent") {
 		t.Fatalf("the need-you count left while a session waits:\n%s", f.screen())
 	}
 	// Nothing waits any more: no cue; then one finishes: `← 1 done`.
 	entries[1]["status"], entries[1]["needs_input"] = "running", false
 	entries[3]["status"] = "running"
 	poll()
-	if strings.Contains(f.screen(), "need you") || strings.Contains(f.screen(), "done") {
+	if strings.Contains(f.screen(), "← 1 agent") || strings.Contains(f.screen(), "done") {
 		t.Fatalf("a cue with nothing waiting or done:\n%s", f.screen())
 	}
 	entries[1]["status"] = "idle"
@@ -409,7 +411,7 @@ func TestTUI5HubLiveFeed(t *testing.T) {
 	if len(f.link.CallsTo("session.overview")) != n+1 {
 		t.Fatal("a feed event did not refresh the overview")
 	}
-	if _, run, _, _ := f.hub().Counts(); run != 0 {
+	if _, run, _ := f.hub().Counts(); run != 0 {
 		t.Fatalf("running = %d after the refresh", run)
 	}
 	// The feed ends: polling again, then a new subscription.

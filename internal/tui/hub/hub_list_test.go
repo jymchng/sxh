@@ -103,8 +103,8 @@ func newHub(o Options) (*Hub, dialogs.Env) {
 func TestHubHeaderCollapseAndAltDigit(t *testing.T) {
 	h, e := newHub(Options{})
 	h.View(e, 100, 30)
-	if m, ok := find[AttachIntent](kx(h, e, "alt+3")); !ok || m.SessionID != "c" {
-		t.Fatalf("alt+3: %#v (visible %v)", m, h.visible)
+	if m, ok := find[AttachIntent](kx(h, e, "alt+2")); !ok || m.SessionID != "c" {
+		t.Fatalf("alt+2: %#v (visible %v)", m, h.visible)
 	}
 	kx(h, e, "home")
 	kx(h, e, "alt+down") // the Running header
@@ -116,8 +116,8 @@ func TestHubHeaderCollapseAndAltDigit(t *testing.T) {
 		t.Fatalf("enter on the header: %#v", p)
 	}
 	out := plain(h.View(e, 100, 30))
-	if !strings.Contains(out, "▸ Running · 2 sessions hidden") || strings.Contains(out, "busy") {
-		t.Fatalf("collapsed Running:\n%s", out)
+	if !strings.Contains(out, "▸ Working · 2 sessions hidden") || strings.Contains(out, "busy") {
+		t.Fatalf("collapsed Working:\n%s", out)
 	}
 	if !strings.Contains(out, "enter to expand") {
 		t.Fatalf("footer on a collapsed header:\n%s", out)
@@ -154,8 +154,8 @@ func TestHubRemoveGroupTwice(t *testing.T) {
 			t.Fatalf("the came-from row is armed:\n%s", out)
 		}
 	}
-	m, ok := kx(h, e, "ctrl+x").(ArchiveManyIntent)
-	if !ok || len(m.SessionIDs) != 1 || m.SessionIDs[0] != "e" || m.Label != "Running" {
+	m, ok := kx(h, e, "ctrl+x").(DeleteManyIntent)
+	if !ok || len(m.SessionIDs) != 1 || m.SessionIDs[0] != "e" || m.Label != "Working" {
 		t.Fatalf("second ctrl+x: %#v", m)
 	}
 	// The arm lapses after 2 s: a late second press arms again.
@@ -171,52 +171,50 @@ func TestHubRemoveGroupTwice(t *testing.T) {
 func TestHubPinAndReorder(t *testing.T) {
 	h, e := newHub(Options{})
 	kx(h, e, "home")
-	kx(h, e, "end") // a (idle)
+	kx(h, e, "end") // d (failed: Completed, as Claude Code)
 	p, ok := find[PrefsIntent](kx(h, e, "ctrl+t"))
-	if !ok || len(p.Prefs.Pinned) != 1 || p.Prefs.Pinned[0] != "a" {
+	if !ok || len(p.Prefs.Pinned) != 1 || p.Prefs.Pinned[0] != "d" {
 		t.Fatalf("ctrl+t: %#v", p)
 	}
 	out := plain(h.View(e, 100, 30))
-	if i, j := strings.Index(out, "Pinned (1)"), strings.Index(out, "Needs you"); i < 0 || i > j {
+	if i, j := strings.Index(out, "Pinned (1)"), strings.Index(out, "Needs input"); i < 0 || i > j {
 		t.Fatalf("Pinned is not first:\n%s", out)
 	}
-	if strings.Count(out, "∙ idle one") != 1 {
+	if strings.Count(out, "∙ broke") != 1 {
 		t.Fatalf("a pinned row is listed twice:\n%s", out)
 	}
-	// Needs you: d (2h) then b (1m); Shift+↓ on d swaps them.
-	h.sel = "d"
+	// Working: c (5m) then e (1m); Shift+↓ on c swaps them.
+	h.sel = "c"
 	p, ok = find[PrefsIntent](kx(h, e, "shift+down"))
-	if !ok || strings.Join(p.Prefs.Order["needs-you"], ",") != "b,d" {
+	if !ok || strings.Join(p.Prefs.Order["running"], ",") != "e,c" {
 		t.Fatalf("shift+down: %#v", p)
 	}
 	out = plain(h.View(e, 100, 30))
-	if strings.Index(out, "wants approval") > strings.Index(out, "broke") {
+	if strings.Index(out, "queued") > strings.Index(out, "busy") {
 		t.Fatalf("order not applied:\n%s", out)
 	}
 	// The stored prefs come back: a new hub shows the same order and pin.
 	h2 := New(Options{Prefs: p.Prefs})
 	h2.SetOverview(entries(), "", t0, false)
-	if out2 := plain(h2.View(e, 100, 30)); !strings.Contains(out2, "Pinned (1)") || strings.Index(out2, "wants approval") > strings.Index(out2, "broke") {
+	if out2 := plain(h2.View(e, 100, 30)); !strings.Contains(out2, "Pinned (1)") || strings.Index(out2, "queued") > strings.Index(out2, "busy") {
 		t.Fatalf("prefs not restored:\n%s", out2)
 	}
 }
 
-// HUB-03: a failure looked at moves to Failed and stays there; a newer
-// failure of the same session needs you again.
+// HUB-03: a failure is Completed whether or not it was looked at (Claude
+// Code lists a failed session under Completed with a red ∙); peeking still
+// stores the seen marker (HUB-18).
 func TestHubSeenFailure(t *testing.T) {
 	h, e := newHub(Options{})
+	if g := h.groupOf(h.Entry("d")); g != GroupIdle {
+		t.Fatalf("unseen failure in %v", g)
+	}
 	h.sel = "d"
 	if _, ok := find[PrefsIntent](kx(h, e, "space")); !ok {
 		t.Fatal("peeking a failure did not store the seen marker")
 	}
-	if g := h.groupOf(h.Entry("d")); g != GroupFailed {
+	if g := h.groupOf(h.Entry("d")); g != GroupIdle {
 		t.Fatalf("seen failure in %v", g)
-	}
-	es := entries()
-	es[3].UpdatedAt, es[3].LastActivityAt = t0, t0 // failed again
-	h.SetOverview(es, "", t0.Add(time.Second), false)
-	if g := h.groupOf(h.Entry("d")); g != GroupNeedsYou {
-		t.Fatalf("a new failure in %v", g)
 	}
 }
 
@@ -797,6 +795,24 @@ func TestHubPeekSlashRename(t *testing.T) {
 	}
 }
 
+// HUB-08, HUB-12: /archive in the peek reply archives (reversible),
+// while Ctrl+X twice deletes.
+func TestHubPeekSlashArchiveVersusCtrlX(t *testing.T) {
+	h, e := newHub(Options{})
+	h.sel = "a"
+	kx(h, e, "space")
+	typeIn(h, e, "/archive")
+	if m, ok := find[ArchiveIntent](kx(h, e, "enter")); !ok || m.SessionID != "a" {
+		t.Fatalf("/archive: %#v", m)
+	}
+	kx(h, e, "esc")
+	h.sel = "a"
+	kx(h, e, "ctrl+x")
+	if m, ok := find[DeleteIntent](kx(h, e, "ctrl+x")); !ok || m.SessionID != "a" {
+		t.Fatalf("ctrl+x twice: %#v", m)
+	}
+}
+
 // HUB-05, HUB-15: the row glyphs and their colours are Claude Code's
 // agents view (2.1.336 bundle: Yr/br/hr; live captures cc-15).
 func TestRowGlyphLikeClaudeCode(t *testing.T) {
@@ -825,7 +841,7 @@ func TestRowGlyphLikeClaudeCode(t *testing.T) {
 	}
 	for _, c := range cases {
 		e := c.e
-		glyph, tok := rowGlyph(&e, groupOf(&e, true), g, c.motion, now, c.animate, c.selected)
+		glyph, tok := rowGlyph(&e, groupOf(&e), g, c.motion, now, c.animate, c.selected)
 		want := c.glyph
 		if want == "" {
 			want = spinFrames[int(now.UnixNano()/int64(spinStep))%len(spinFrames)]

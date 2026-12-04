@@ -14,7 +14,10 @@
 #   4. ? shows the shortcut grid in place of the footer, ? closes it;
 #   5. Ctrl+T pins the row into "Pinned", Ctrl+T again unpins;
 #   6. Ctrl+X arms the row ("ctrl+x again to remove", footer "ctrl+x to
-#      confirm"), a second Ctrl+X removes it (archived in sxh-daemon).
+#      confirm"), a second Ctrl+X deletes it (gone from sxh-daemon, as
+#      Claude Code deletes the job; owner decision 2026-12-04);
+#   7. Claude Code's words: groups Needs input / Working / Completed, the
+#      counts line "N awaiting input · N working · N completed".
 # With WITH_CLAUDE=1 the rename steps also run in `claude agents` (an isolated
 # CLAUDE_CONFIG_DIR in the work dir, a `!` shell job, no model call) and
 # both screens are printed for comparison; the isolated sessions and
@@ -134,11 +137,17 @@ selected "$SOCK" | grep -q 'reply with the single' && ok "the dispatched row is 
 # as in Claude Code).
 wait_for "$SOCK" '^❯ ∙ reply with the single' 120 && ok "the turn finished: the row shows ∙ (Claude Code's ended glyph)" || bad "the dispatched turn did not finish"
 
+say "sxh agents: Claude Code's group and counts words"
+scr=$(screen "$SOCK")
+grep -q '^  Completed' <<<"$scr" && ok "the finished row is under Completed" || bad "no Completed group"
+grep -Eq '[0-9]+ completed' <<<"$scr" && ok "counts line: $(grep -Em1 '[0-9]+ completed' <<<"$scr")" || bad "counts line lacks 'N completed'"
+grep -Eq 'Needs you|^  Running$|^  Idle$|^  Failed$|(^|· )[0-9]+ (need you|running|idle)( ·|$)' <<<"$scr" && bad "an old sxh group word shows" || ok "no old sxh group words"
+
 say "sxh agents: Ctrl+Down / Ctrl+Up jump groups"
 # Ctrl+Up from a row lands on a group header (Claude Code: agents:previousGroup).
 tmux -S "$SOCK" send-keys C-Up
 sleep 0.4
-selected "$SOCK" | grep -Eq '^❯ (Pinned|Needs you|Running|Failed|Idle)' && ok "Ctrl+Up selects a group header: $(selected "$SOCK")" || bad "Ctrl+Up: $(selected "$SOCK")"
+selected "$SOCK" | grep -Eq '^❯ (Pinned|Needs input|Working|Completed)' && ok "Ctrl+Up selects a group header: $(selected "$SOCK")" || bad "Ctrl+Up: $(selected "$SOCK")"
 tmux -S "$SOCK" send-keys C-Down
 sleep 0.4
 # Back on the dispatched row for the rename.
@@ -184,7 +193,7 @@ wait_for "$SOCK" 'Pinned' 5 && ok "Ctrl+T pins" || bad "Ctrl+T did not pin"
 tmux -S "$SOCK" send-keys C-t
 sleep 0.5
 
-say "sxh agents: Ctrl+X twice removes"
+say "sxh agents: Ctrl+X twice deletes"
 for ((i = 0; i < 8; i++)); do
 	selected "$SOCK" | grep -q "$NEW" && break
 	tmux -S "$SOCK" send-keys Up
@@ -197,9 +206,9 @@ SXH_ARM=$(screen "$SOCK")
 tmux -S "$SOCK" send-keys C-x
 for ((i = 0; i < 20; i++)); do screen "$SOCK" | grep -q "$NEW" || break; sleep 0.25; done
 screen "$SOCK" | grep -q "$NEW" && bad "the row stayed" || ok "the row left the list"
-for ((i = 0; i < 20; i++)); do sessions | python3 -c 'import json,sys; sys.exit(0 if any(s.get("name")==sys.argv[1] and s.get("status")=="ARCHIVED" for s in json.load(sys.stdin)) else 1)' "$NEW" && break; sleep 0.25; done
-sessions | python3 -c 'import json,sys; sys.exit(0 if any(s.get("name")==sys.argv[1] and s.get("status")=="ARCHIVED" for s in json.load(sys.stdin)) else 1)' "$NEW" &&
-	ok "sxh-daemon archived it" || bad "not archived in sxh-daemon"
+gone() { sessions | python3 -c 'import json,sys; sys.exit(0 if not any(s.get("name")==sys.argv[1] for s in json.load(sys.stdin)) else 1)' "$1"; }
+for ((i = 0; i < 20; i++)); do gone "$NEW" && break; sleep 0.25; done
+gone "$NEW" && ok "sxh-daemon deleted it (session list no longer has it)" || bad "still in sxh-daemon: $(sessions | grep -A3 "$NEW" | head -4)"
 
 if [ "${WITH_CLAUDE:-0}" = 1 ]; then
 	command -v claude >/dev/null || { echo "WITH_CLAUDE=1 needs claude on PATH" >&2; exit 2; }

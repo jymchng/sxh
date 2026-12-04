@@ -1,9 +1,9 @@
-2 need you · 1 running · 1 idle · refre…
+1 awaiting input · 1 working · 2 comple…
 
-  Needs you
-  ∙ flaky test hunt         failed    1h
+  Needs input
   ✻ refactor parser    approval ×1   20m
 
+  Working
 ────────────────────────────────────────
 ❯ Fix the flaky parser test:
   - run it 50 times with -count
