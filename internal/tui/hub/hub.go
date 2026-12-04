@@ -27,8 +27,9 @@ const ID = "hub"
 // PollEvery is the hub refresh cadence while it is visible (HUB-17).
 const PollEvery = 2 * time.Second
 
-// Spinner step of animating hub rows (HUB-15: 160 ms, one shared phase).
-const spinStep = 160 * time.Millisecond
+// Spinner step of animating hub rows (HUB-15: 120 ms as Claude Code's
+// agents view, one shared phase).
+const spinStep = 120 * time.Millisecond
 
 // freshFor is how long after its last activity a running row animates.
 const freshFor = 5 * time.Second
@@ -81,8 +82,8 @@ var hubBindings = []struct {
 	{ActDown, "Select the next row", []string{"down"}},
 	{ActTop, "Select the first row", []string{"home", "pgup"}},
 	{ActBottom, "Select the last row", []string{"end", "pgdown"}},
-	{ActGroupUp, "Jump to the previous group", []string{"alt+up"}},
-	{ActGroupDn, "Jump to the next group", []string{"alt+down"}},
+	{ActGroupUp, "Jump to the previous group", []string{"alt+up", "ctrl+up"}},
+	{ActGroupDn, "Jump to the next group", []string{"alt+down", "ctrl+down"}},
 	{ActOpen, "Attach to the session, collapse a group, or dispatch the typed task", []string{"enter"}},
 	{ActAttach, "Attach to the selected session", []string{"right"}},
 	{ActOpenNth, "Attach to the n-th visible session", []string{"alt+1", "alt+2", "alt+3", "alt+4", "alt+5", "alt+6", "alt+7", "alt+8", "alt+9"}},
@@ -862,11 +863,21 @@ func (h *Hub) Animating(now time.Time) bool {
 		return false
 	}
 	for _, e := range h.entries {
-		if e.Status == StatusRunning && !e.LastActivityAt.IsZero() && now.Sub(e.LastActivityAt) < freshFor {
+		if spinning(e, now) {
 			return true
 		}
 	}
 	return false
+}
+
+// spinning reports a row whose spinner turns (HUB-15): a running turn
+// with activity in the last freshFor, or a row still starting (Claude
+// Code spins a session until its process is up).
+func spinning(e *Entry, now time.Time) bool {
+	if e.Status == StatusStarting {
+		return true
+	}
+	return e.Status == StatusRunning && !e.LastActivityAt.IsZero() && now.Sub(e.LastActivityAt) < freshFor
 }
 
 // NextFrame is the next spinner boundary or the end of a row flash (zero
@@ -2637,7 +2648,7 @@ func (h *Hub) listView(env dialogs.Env, w, room int, now time.Time) ([]string, i
 				break
 			}
 			anim := false
-			if r.e.Status == StatusRunning && !r.e.LastActivityAt.IsZero() && now.Sub(r.e.LastActivityAt) < freshFor && animated < maxAnimating {
+			if spinning(r.e, now) && animated < maxAnimating {
 				anim = true
 				animated++
 			}
@@ -2872,7 +2883,7 @@ func (h *Hub) rowView(env dialogs.Env, r listRow, w int, now time.Time, animate 
 	if r.kind == rowChild {
 		indent = strings.Repeat("  ", r.depth)
 	}
-	glyph, tok := rowGlyph(e, grp, g, h.o.Motion, now, animate)
+	glyph, tok := rowGlyph(e, grp, g, h.o.Motion, now, animate, r.key == h.sel)
 	titleW := max(nonZero(h.nameW, nameMin)-len(indent), 6)
 	title := h.label(env, r)
 	if n := h.others(e); n > 0 {
@@ -2881,8 +2892,15 @@ func (h *Hub) rowView(env dialogs.Env, r listRow, w int, now time.Time, animate 
 		title = term.TruncateWith(title, max(titleW-term.Width(badge), 3), g.Ellipsis) + badge
 	}
 	title = term.PadRight(term.TruncateWith(title, titleW, g.Ellipsis), titleW)
-	if e.SessionID == h.o.CameFrom {
+	// Claude Code: the selected row's name in the selection colour, the
+	// others dim; the session you came from bold and not dimmed.
+	switch {
+	case r.key == h.sel:
+		title = th.Render(theme.Suggestion, title)
+	case e.SessionID == h.o.CameFrom:
 		title = th.RenderMerged(title, theme.TextStrong)
+	default:
+		title = th.Render(theme.Subtle, title)
 	}
 	if r.kind == rowSession && h.mode == "rename" && e.SessionID == h.renID {
 		// Ctrl+R: the name cell is the editor (Claude Code: same column,
@@ -2987,46 +3005,61 @@ func costText(u *state.TokenUsage) string {
 	return s
 }
 
-// rowGlyph is the state glyph (HUB-05, HUB-15).
-func rowGlyph(e *Entry, grp Group, g *term.GlyphSet, motion anim.Motion, now time.Time, animate bool) (string, theme.Token) {
-	switch grp {
-	case GroupNeedsYou:
-		if g.ASCII {
-			return "!", theme.Warning
-		}
-		return "▲", theme.Warning
-	case GroupFailed:
-		return g.Cross, theme.Error
-	case GroupRunning:
-		if e.Status == StatusQueued || e.Status == StatusStarting {
-			if g.ASCII {
-				return "-", theme.Subtle
-			}
-			return "◇", theme.Subtle
+// spinFrames is Claude Code's agents-view spinner (2.1.336, `Swt()` off
+// Ghostty): six glyphs out and back, one step per spinStep, one shared
+// phase for every row.
+var spinFrames = []string{"·", "✢", "*", "✶", "✻", "✽", "✽", "✻", "✶", "*", "✢", "·"}
+
+// asciiSpinFrames is the spinner with the ASCII glyph set.
+var asciiSpinFrames = []string{"-", "\\", "|", "/"}
+
+// rowGlyph is the state glyph (HUB-05, HUB-15), Claude Code's agents
+// view: the spinner while a turn shows activity, a steady ✻ for a live
+// session that is quiet (dim) or needs you (warning), ∙ once the turn
+// ended (success, error, or dim when stopped or never run), ● instead of
+// the spinner with reduced motion. A spinning or ● glyph takes the
+// selection colour on the selected row and is dim elsewhere.
+func rowGlyph(e *Entry, grp Group, g *term.GlyphSet, motion anim.Motion, now time.Time, animate, selected bool) (string, theme.Token) {
+	moving := theme.Subtle
+	if selected {
+		moving = theme.Suggestion
+	}
+	// ASCII keeps distinct shapes where colour may be missing: ! needs
+	// you, x failed.
+	star, dot, need, bad := "✻", "∙", "✻", "∙"
+	if g.ASCII {
+		star, dot, need, bad = "*", ".", "!", "x"
+	}
+	switch {
+	case e.Status == StatusFailed:
+		return bad, theme.Error
+	case e.Status == StatusInterrupted:
+		return dot, theme.Subtle
+	case grp == GroupNeedsYou:
+		return need, theme.Warning
+	case grp == GroupFailed:
+		return bad, theme.Error
+	case grp == GroupRunning:
+		if !animate && e.Status != StatusStarting {
+			return star, theme.Subtle
 		}
 		if motion != anim.MotionFull {
 			if g.ASCII {
-				return "*", theme.Accent
+				return "o", moving
 			}
-			return "•", theme.Accent
+			return "●", moving
 		}
-		if !animate {
-			if g.ASCII {
-				return "~", theme.Subtle
-			}
-			return "◐", theme.Subtle
-		}
-		frames := []string{"⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"}
+		frames := spinFrames
 		if g.ASCII {
-			frames = []string{"-", "\\", "|", "/"}
+			frames = asciiSpinFrames
 		}
 		i := int(now.UnixNano()/int64(spinStep)) % len(frames)
-		return frames[i], theme.Accent
+		return frames[i], moving
 	}
-	if g.ASCII {
-		return "o", theme.Subtle
+	if e.TurnID == "" || e.ForkedFrom != "" || e.Kind == "fork" {
+		return dot, theme.Subtle
 	}
-	return "○", theme.Subtle
+	return dot, theme.Success
 }
 
 // activityText is the literal activity of a row (HUB-05).
@@ -3056,21 +3089,22 @@ func activityText(e *Entry, grp Group) string {
 	return e.Status
 }
 
-// rowAge is the right-aligned age (server timestamps; HUB-05).
+// rowAge is the right-aligned age (server timestamps; HUB-05), as Claude
+// Code's agents view counts it: the time since the session was created,
+// frozen at its last activity once the turn ended (a finished row shows
+// how long it ran and stops ticking).
 func rowAge(e *Entry, grp Group, now time.Time) string {
-	var since time.Time
-	switch grp {
-	case GroupNeedsYou:
-		since = waitStart(e)
-	case GroupRunning:
-		since = e.CreatedAt
-	default:
-		since = lastActive(e)
-	}
-	if since.IsZero() {
+	if e.CreatedAt.IsZero() {
+		if since := lastActive(e); !since.IsZero() {
+			return FormatAge(now.Sub(since))
+		}
 		return ""
 	}
-	return FormatAge(now.Sub(since))
+	end := now
+	if grp != GroupRunning && (grp != GroupNeedsYou || e.Status == StatusFailed || e.Status == StatusInterrupted) {
+		end = lastActive(e)
+	}
+	return FormatAge(end.Sub(e.CreatedAt))
 }
 
 // FormatAge is the compact age: 41s, 5m, 2h, 3d.
@@ -3562,7 +3596,7 @@ func (h *Hub) peekChildren(env dialogs.Env, e *Entry, inner int) []string {
 	})
 	for _, c := range all[:min(len(all), 2)] {
 		ce := &Entry{SessionID: c.SessionID, Status: treeStatus(c), PendingApprovals: c.PendingApprovals, Activity: c.Activity}
-		glyph, tok := rowGlyph(ce, groupOf(ce, true), g, anim.MotionReduced, env.Now, false)
+		glyph, tok := rowGlyph(ce, groupOf(ce, true), g, anim.MotionReduced, env.Now, false, false)
 		title := nonEmpty(c.Description, nonEmpty(c.Name, c.SessionID))
 		if c.SubagentType != "" {
 			title = c.SubagentType + ": " + title

@@ -14,6 +14,7 @@ import (
 	"github.com/sxh-io/sxh/internal/tui/dialogs"
 	"github.com/sxh-io/sxh/internal/tui/state"
 	"github.com/sxh-io/sxh/internal/tui/term"
+	"github.com/sxh-io/sxh/internal/tui/theme"
 )
 
 // kx presses a key given as "ctrl+f", "shift+up", "alt+1", "tab", "f1"
@@ -179,7 +180,7 @@ func TestHubPinAndReorder(t *testing.T) {
 	if i, j := strings.Index(out, "Pinned (1)"), strings.Index(out, "Needs you"); i < 0 || i > j {
 		t.Fatalf("Pinned is not first:\n%s", out)
 	}
-	if strings.Count(out, "○ idle one") != 1 {
+	if strings.Count(out, "∙ idle one") != 1 {
 		t.Fatalf("a pinned row is listed twice:\n%s", out)
 	}
 	// Needs you: d (2h) then b (1m); Shift+↓ on d swaps them.
@@ -793,5 +794,100 @@ func TestHubPeekSlashRename(t *testing.T) {
 	}
 	if h.Entry("c").Name != "steady name" {
 		t.Fatalf("row name %q", h.Entry("c").Name)
+	}
+}
+
+// HUB-05, HUB-15: the row glyphs and their colours are Claude Code's
+// agents view (2.1.336 bundle: Yr/br/hr; live captures cc-15).
+func TestRowGlyphLikeClaudeCode(t *testing.T) {
+	g := term.Unicode
+	now := t0
+	fresh := now.Add(-time.Second)
+	cases := []struct {
+		name     string
+		e        Entry
+		animate  bool
+		selected bool
+		motion   anim.Motion
+		glyph    string
+		tok      theme.Token
+	}{
+		{"spinning, not selected", Entry{Status: StatusRunning, LastActivityAt: fresh}, true, false, anim.MotionFull, "", theme.Subtle},
+		{"spinning, selected", Entry{Status: StatusRunning, LastActivityAt: fresh}, true, true, anim.MotionFull, "", theme.Suggestion},
+		{"quiet running", Entry{Status: StatusRunning}, false, true, anim.MotionFull, "✻", theme.Subtle},
+		{"starting spins", Entry{Status: StatusStarting}, false, false, anim.MotionFull, "", theme.Subtle},
+		{"reduced motion", Entry{Status: StatusRunning, LastActivityAt: fresh}, true, false, anim.MotionReduced, "●", theme.Subtle},
+		{"needs you", Entry{Status: StatusNeedsInput, PendingApprovals: 1}, false, false, anim.MotionFull, "✻", theme.Warning},
+		{"done", Entry{Status: StatusIdle, TurnID: "t"}, false, false, anim.MotionFull, "∙", theme.Success},
+		{"never ran", Entry{Status: StatusIdle}, false, false, anim.MotionFull, "∙", theme.Subtle},
+		{"failed", Entry{Status: StatusFailed, TurnID: "t"}, false, false, anim.MotionFull, "∙", theme.Error},
+		{"interrupted", Entry{Status: StatusInterrupted, TurnID: "t"}, false, false, anim.MotionFull, "∙", theme.Subtle},
+	}
+	for _, c := range cases {
+		e := c.e
+		glyph, tok := rowGlyph(&e, groupOf(&e, true), g, c.motion, now, c.animate, c.selected)
+		want := c.glyph
+		if want == "" {
+			want = spinFrames[int(now.UnixNano()/int64(spinStep))%len(spinFrames)]
+		}
+		if glyph != want || tok != c.tok {
+			t.Errorf("%s: %q %v, want %q %v", c.name, glyph, tok, want, c.tok)
+		}
+	}
+	// The spinner: · ✢ * ✶ ✻ ✽ out and back, one step per 120 ms.
+	var seq []string
+	base := time.Unix(0, 0)
+	for i := 0; i < 12; i++ {
+		e := Entry{Status: StatusRunning, LastActivityAt: base}
+		gl, _ := rowGlyph(&e, GroupRunning, g, anim.MotionFull, base.Add(time.Duration(i)*120*time.Millisecond), true, false)
+		seq = append(seq, gl)
+	}
+	if got := strings.Join(seq, " "); got != "· ✢ * ✶ ✻ ✽ ✽ ✻ ✶ * ✢ ·" {
+		t.Errorf("spinner cycle %q", got)
+	}
+}
+
+// HUB-05: the age counts from the session's creation and freezes at its
+// last activity once the turn ended (Claude Code: a finished row shows how
+// long it ran).
+func TestRowAgeFrozenWhenDone(t *testing.T) {
+	created := t0.Add(-10 * time.Minute)
+	run := Entry{Status: StatusRunning, CreatedAt: created}
+	if got := rowAge(&run, GroupRunning, t0); got != "10m" {
+		t.Errorf("running: %q", got)
+	}
+	wait := Entry{Status: StatusNeedsInput, CreatedAt: created, WaitSince: t0.Add(-time.Minute)}
+	if got := rowAge(&wait, GroupNeedsYou, t0); got != "10m" {
+		t.Errorf("needs you: %q", got)
+	}
+	done := Entry{Status: StatusIdle, TurnID: "t", CreatedAt: created, LastActivityAt: created.Add(42 * time.Second)}
+	for _, now := range []time.Time{t0, t0.Add(time.Hour)} {
+		if got := rowAge(&done, GroupIdle, now); got != "42s" {
+			t.Errorf("done at %v: %q, want the frozen run time 42s", now, got)
+		}
+	}
+}
+
+// HUB-11: Ctrl+Up/Down jump between groups as Alt+Up/Down (Claude Code's
+// agents:previousGroup / agents:nextGroup bind both).
+func TestHubCtrlArrowsJumpGroups(t *testing.T) {
+	e := env(term.Unicode)
+	h := New(Options{CanSubmit: true})
+	h.SetOverview(entries(), "", t0, false)
+	kx(h, e, "home")
+	kx(h, e, "ctrl+down")
+	down := h.Selected()
+	kx(h, e, "ctrl+up")
+	up := h.Selected()
+	g := New(Options{CanSubmit: true})
+	g.SetOverview(entries(), "", t0, false)
+	kx(g, e, "home")
+	kx(g, e, "alt+down")
+	if down != g.Selected() || !strings.HasPrefix(down, "§h:") {
+		t.Fatalf("ctrl+down landed on %q, alt+down on %q", down, g.Selected())
+	}
+	kx(g, e, "alt+up")
+	if up != g.Selected() {
+		t.Fatalf("ctrl+up landed on %q, alt+up on %q", up, g.Selected())
 	}
 }

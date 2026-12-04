@@ -20,7 +20,7 @@ func TestHubRenameCtrlR(t *testing.T) {
 	term.WaitFor("/hub")
 	term.Send(harness.KeyEnter)
 	term.WaitFor(hubPlaceholder)
-	term.WaitFor("❯ ○") // the overview has selected the session the hub came from
+	term.WaitFor("❯ ∙") // the overview has selected the session the hub came from
 
 	// Esc cancels.
 	term.Send(harness.KeyCtrlR)
@@ -41,7 +41,7 @@ func TestHubRenameCtrlR(t *testing.T) {
 	term.Type("renamed-by-ctrl-r")
 	term.WaitFor("d-by-ctrl-r") // the field is the name column wide: it scrolls, "…d-by-ctrl-r"
 	term.Send(harness.KeyEnter)
-	term.WaitFor("❯ ○ renamed-by-ctrl-r")
+	term.WaitFor("❯ ∙ renamed-by-ctrl-r")
 	term.WaitFor("left renamed-by-ctrl-r")
 	term.WaitFor("? for shortcuts")
 	if s := term.Screen(); s.Contains("renamed ·") || s.Contains("renaming…") {

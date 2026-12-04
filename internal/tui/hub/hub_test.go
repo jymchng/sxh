@@ -88,7 +88,7 @@ func TestHubGroupsGlyphsAndCounts(t *testing.T) {
 	h := New(Options{Workspace: "/w", CanSubmit: true, CanApprove: true, Motion: anim.MotionFull})
 	h.SetOverview(entries(), "", t0, false)
 	out := plain(h.View(env(term.Unicode), 100, 30))
-	for _, want := range []string{"2 need you · 2 running · 1 idle", "Needs you", "▲ wants approval", "approval ×2", "▲ broke", "Running", "◇ queued", "Idle", "○ idle one", "refreshing every 2s"} {
+	for _, want := range []string{"2 need you · 2 running · 1 idle", "Needs you", "✻ wants approval", "approval ×2", "∙ broke", "Running", "✻ queued", "Idle", "∙ idle one", "refreshing every 2s"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("missing %q:\n%s", want, out)
 		}
@@ -97,7 +97,7 @@ func TestHubGroupsGlyphsAndCounts(t *testing.T) {
 		t.Error("Needs you is not first")
 	}
 	ascii := plain(h.View(env(term.ASCIIGlyphs), 100, 30))
-	for _, want := range []string{"! wants approval", "- queued", "o idle one"} {
+	for _, want := range []string{"! wants approval", "x broke", "* queued", ". idle one"} {
 		if !strings.Contains(ascii, want) {
 			t.Errorf("ASCII view lacks %q:\n%s", want, ascii)
 		}
@@ -109,8 +109,14 @@ func TestHubGroupsGlyphsAndCounts(t *testing.T) {
 		}
 	}
 	reduced := New(Options{Motion: anim.MotionReduced})
-	reduced.SetOverview(entries(), "", t0, false)
-	if out := plain(reduced.View(env(term.Unicode), 100, 30)); !strings.Contains(out, "• busy") {
+	es := entries()
+	for i := range es {
+		if es[i].Name == "busy" {
+			es[i].LastActivityAt = t0 // active: the row would spin
+		}
+	}
+	reduced.SetOverview(es, "", t0, false)
+	if out := plain(reduced.View(env(term.Unicode), 100, 30)); !strings.Contains(out, "● busy") {
 		t.Errorf("reduced motion glyph:\n%s", out)
 	}
 	if reduced.Animating(t0) {

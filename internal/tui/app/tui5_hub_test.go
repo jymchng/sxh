@@ -309,13 +309,18 @@ func TestTUI5HubReducedMotionAndASCII(t *testing.T) {
 	f.send(tea.WindowSizeMsg{Width: 100, Height: 30})
 	f.m.openHub(false)
 	f.advance(0)
-	f.has("⠋ docs sweep")
+	// Claude Code's agents-view spinner (· ✢ * ✶ ✻ ✽ and back, 120 ms).
+	f.has("· docs sweep")
+	f.advance(120 * time.Millisecond)
+	f.has("✢ docs sweep")
 	g := hubFixture(t)
 	g.m.o.Motion = anim.MotionReduced
 	g.send(tea.WindowSizeMsg{Width: 100, Height: 30})
 	g.m.openHub(false)
 	g.advance(0)
-	g.lacks("⠋")
+	g.has("● docs sweep")
+	g.advance(120 * time.Millisecond)
+	g.has("● docs sweep")
 }
 
 // TestTUI5HubPeekChildApproval: a root row whose subagent waits for an

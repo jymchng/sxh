@@ -4,7 +4,9 @@
 # Drives the real sxh hub in tmux against the live LLM gateway and checks
 # the hub behaviour Claude Code 2.1.336 has (docs/cc-parity/
 # agents-hub-parity.md, verified 2026-12-04):
-#   1. a dispatched task runs and its row lands in the list;
+#   1. a dispatched task runs and its row lands in the list, with Claude
+#      Code's glyphs (spinner · ✢ * ✶ ✻ ✽ or steady ✻ while it works, ∙
+#      once it ended);
 #   2. Ctrl+R edits the selected row's name in place: footer "enter to
 #      save · esc to cancel", the activity stays on the row, Esc cancels;
 #   3. Enter saves: the row shows the new name at once with no notice,
@@ -29,6 +31,7 @@
 #        KEEP=1    keep the work dir and tmux servers for inspection
 # tmux uses -S with a short private socket (tmux -L fails on this machine).
 set -euo pipefail
+export LC_ALL=C.UTF-8
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 GATEWAY=${GATEWAY:-http://127.0.0.1:4000/v1}
@@ -43,6 +46,9 @@ cleanup() {
 	tmux -S "$SOCK" kill-server 2>/dev/null || true
 	tmux -S "$CSOCK" kill-server 2>/dev/null || true
 	[ -n "${BIN:-}" ] && SXH_CONFIG="$W/config.json" SXH_TEST_API_KEY=x "$BIN/sxh" daemon stop >/dev/null 2>&1 || true
+	# `sxh daemon stop` may not reach a daemon started with -config (no pid
+	# file), so also stop it by its private config path.
+	pkill -f -- "$W/config.json" 2>/dev/null || true
 	if [ -d "$W/cc-config" ]; then
 		for id in $(cc_env claude agents --json --all 2>/dev/null | python3 -c 'import json,sys; [print(j["id"]) for j in json.load(sys.stdin)]' 2>/dev/null); do
 			cc_env claude rm "$id" >/dev/null 2>&1 || true
@@ -109,12 +115,38 @@ wait_for "$SOCK" 'for shortcuts' 30 || { screen "$SOCK"; echo "sxh agents did no
 tmux -S "$SOCK" send-keys -l -- "$TASK"
 sleep 0.3
 tmux -S "$SOCK" send-keys Enter
+# While the row starts and works it shows Claude Code's spinner (· ✢ * ✶ ✻
+# ✽) or a steady ✻, never the old braille or ▲ ◐ ◇ ○ glyphs.
+SPUN=""
+for ((i = 0; i < 400; i++)); do
+	scr=$(screen "$SOCK")
+	if grep -q '[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏▲◐◇○]' <<<"$scr"; then bad "a glyph Claude Code does not use: $(grep -m1 '[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏▲◐◇○]' <<<"$scr")"; break; fi
+	row=$(grep -E '^(❯| ) . reply with the single' <<<"$scr" | head -1 || true)
+	g=${row:2:1} # characters, not bytes (LC_ALL above)
+	case "$g" in ·|✢|\*|✶|✻|✽) SPUN="$SPUN$g" ;; ∙) break ;; esac
+	sleep 0.05
+done
+if [ -n "$SPUN" ]; then ok "the running row showed Claude Code's glyphs: $(grep -o . <<<"$SPUN" | sort -u | tr -d '\n')"; else ok "the turn finished before a sample (no spinner seen)"; fi
 wait_for "$SOCK" '^(❯| ) . reply with the single' 30 && ok "the dispatched row is listed" || bad "no dispatched row"
 # Claude Code moves the selection to the new row.
 selected "$SOCK" | grep -q 'reply with the single' && ok "the dispatched row is selected" || bad "the selection did not move to the dispatched row"
 # The turn ends: the row is idle (a row still starting cannot be renamed,
 # as in Claude Code).
-wait_for "$SOCK" '^❯ ○ reply with the single' 120 && ok "the turn finished" || bad "the dispatched turn did not finish"
+wait_for "$SOCK" '^❯ ∙ reply with the single' 120 && ok "the turn finished: the row shows ∙ (Claude Code's ended glyph)" || bad "the dispatched turn did not finish"
+
+say "sxh agents: Ctrl+Down / Ctrl+Up jump groups"
+# Ctrl+Up from a row lands on a group header (Claude Code: agents:previousGroup).
+tmux -S "$SOCK" send-keys C-Up
+sleep 0.4
+selected "$SOCK" | grep -Eq '^❯ (Pinned|Needs you|Running|Failed|Idle)' && ok "Ctrl+Up selects a group header: $(selected "$SOCK")" || bad "Ctrl+Up: $(selected "$SOCK")"
+tmux -S "$SOCK" send-keys C-Down
+sleep 0.4
+# Back on the dispatched row for the rename.
+for ((i = 0; i < 8; i++)); do
+	selected "$SOCK" | grep -q 'reply with the single' && break
+	tmux -S "$SOCK" send-keys Down
+	sleep 0.3
+done
 
 say "sxh agents: Ctrl+R, Esc cancels"
 tmux -S "$SOCK" send-keys C-r
