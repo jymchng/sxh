@@ -3,6 +3,15 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-05 01:00
+
+**Owner:** close the four open items (cascade delete of a parent's subagent sessions; flaky TestLiveQueuedSubagentNoticeIsHidden; `!` with Ctrl+B; long `!` output saved to a file).
+
+- Cascade delete: back to the agents hub agent (daemon session.delete removes the subagent tree, as Claude Code removes the whole agent; hub drops the child rows; live script check).
+- Flaky test: back to the background-tasks agent, which already traced it to TUI streaming (streamed text possibly cleared by a late event); it confirms the cause, fixes the product if it is a real bug, and proves it with 100 runs.
+- `!` Ctrl+B and long output: back to the mid-turn agent, matching Claude Code 2.1.336 exactly and reusing the background-tasks machinery; it also closes the timeout-note difference if Claude Code differs.
+- Each agent merges main 320d7da first and stays out of the others' files; I merge each branch after the full checks.
+
 ## 2026-12-05 00:45 (decisions 3 and 4 done)
 
 Follow-up to the owner's decisions: `!` now follows Claude Code 2.1.336 (after the command the model answers its output; Esc stops a running `!` command and puts it back; the model sees the output as Claude Code shows it), and the sxh-only commands are pinned by a test to run at once mid-turn. Merged into `main`; every agent's work is now merged. Left: Ctrl+B does not move a user `!` command to the background, and long `!` output is not saved to a file as Claude Code does.
