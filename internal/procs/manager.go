@@ -903,9 +903,11 @@ func (m *Manager) TakeNotices(ctx context.Context, sessionID string) ([]string, 
 	return m.deps.Store.TakeNotices(ctx, sessionID)
 }
 
-// notifyExit turns a process exit into an agent turn.
+// notifyExit turns a process exit into an agent turn. A process that
+// ends on its own while the daemon is closing (after Close looked at it)
+// is not lost: its notice is held for the session's next user turn.
 func (m *Manager) notifyExit(rec Process) {
-	if m.deps.Enqueue == nil || m.isClosing() {
+	if m.deps.Enqueue == nil {
 		return
 	}
 	var b strings.Builder
@@ -939,6 +941,12 @@ func (m *Manager) notifyExit(rec Process) {
 		b.WriteString(strings.TrimRight(strings.ToValidUTF8(string(tail.Chunk), "�"), "\n"))
 	}
 	b.WriteString("\n(This is an automatic notice from the process manager, not a message from the user.)")
+	if m.isClosing() {
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		m.AddNotice(ctx, rec.SessionID, NoticeShutdown, "[process manager] This background process ended while the sxh daemon was shutting down; no turn was started for it:\n"+b.String())
+		return
+	}
 	m.enqueue(rec.SessionID, b.String(), SourceSystem, map[string]string{
 		MetaKind: KindProcessExit, MetaProcessID: rec.ID,
 	})

@@ -810,3 +810,27 @@ func TestStartRecordFailureLeavesNothing(t *testing.T) {
 		t.Fatalf("rows: %v", all)
 	}
 }
+
+// BG-29: a process that ends on its own after Close looked at it (the
+// daemon is closing) has its exit notice held for the next user turn,
+// not dropped and not started as a turn.
+func TestExitWhileClosingIsHeld(t *testing.T) {
+	h := newHarness(t, nil)
+	rec := h.start("echo late-exit", func(s *StartSpec) { s.NotifyOnExit = true; s.Name = "late" })
+	got := h.waitStatus(rec.ID, StatusExited)
+	eventually(t, "the exit notice", func() bool { return len(h.delivered()) == 1 })
+	h.m.mu.Lock()
+	h.m.closing = true
+	h.m.mu.Unlock()
+	h.m.notifyExit(*got)
+	if d := h.delivered(); len(d) != 1 {
+		t.Fatalf("a closing manager started a turn: %+v", d)
+	}
+	held, _ := h.store.TakeNotices(context.Background(), "ses_1")
+	if len(held) != 1 || !strings.Contains(held[0], rec.ID) || !strings.Contains(held[0], "late-exit") || !strings.HasPrefix(held[0], NoticeShutdown+": ") {
+		t.Fatalf("held notices: %v", held)
+	}
+	h.m.mu.Lock()
+	h.m.closing = false
+	h.m.mu.Unlock()
+}

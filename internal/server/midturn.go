@@ -7,4 +7,11 @@ package server
 // "Mid-turn delivery".
 const FeatureQueueMidTurn = "queue_mid_turn"
 
-func init() { RegisterFeatures(FeatureQueueMidTurn) }
+// FeatureNoticeMidTurn advertises that task notifications (process
+// exits, monitor events, subagent completions) are taken by a running
+// turn at its next tool round, queued ones start together as one turn,
+// and their delivered items carry "source" (BG-29, docs/protocol/
+// processes.md "Delivery to the agent").
+const FeatureNoticeMidTurn = "notice_mid_turn"
+
+func init() { RegisterFeatures(FeatureQueueMidTurn, FeatureNoticeMidTurn) }

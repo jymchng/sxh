@@ -241,6 +241,9 @@ func TestChildrenTarget(t *testing.T) {
 		}
 		return true
 	})
+	// The completion notices reach the parent first (a notice queued
+	// behind "tell all" would join its next tool round, BG-29).
+	h.waitNotices(p, 2)
 	tr, err := h.c.TurnSubmitWith(h.ctx, p, "tell all", client.SubmitOptions{Queue: true})
 	if err != nil {
 		t.Fatal(err)

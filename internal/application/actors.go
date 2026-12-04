@@ -199,6 +199,15 @@ func (a *sessionActor) startPendingTurn(ctx context.Context, m msgStartTurn) err
 // Any failure after the session accepted the turn marks the turn FAILED
 // (durably) before returning the error.
 func (a *sessionActor) startTurn(ctx context.Context, tr *turn.Turn, insert bool) error {
+	return a.startTurnWith(ctx, tr, insert, nil)
+}
+
+// startTurnWith is startTurn that also takes the queued turns in fold
+// into the starting turn, in the same transaction (task notifications
+// started together, midturn.go): each ends CANCELLED "delivered_mid_turn"
+// and its input becomes a user_message of the starting turn, after the
+// turn's own prompt, so the first model call sees all of them.
+func (a *sessionActor) startTurnWith(ctx context.Context, tr *turn.Turn, insert bool, fold []*turn.Turn) error {
 	sess, err := a.loadSession(ctx)
 	if err != nil {
 		return err
@@ -265,6 +274,36 @@ func (a *sessionActor) startTurn(ctx context.Context, tr *turn.Turn, insert bool
 			return err
 		}
 	}
+	var (
+		foldItems []*conversation.Item
+		foldTurns []*turn.Turn
+		foldEvs   []Event
+	)
+	if agentTurn {
+		for _, orig := range fold {
+			if orig.ID == tr.ID || !midTurnFoldable(orig) {
+				continue
+			}
+			q := *orig // the caller's copy stays as it was if the start fails
+			q.Metadata = copyMeta(orig.Metadata)
+			if d, herr := a.svc.runMidTurnPromptHooks(ctx, TurnStart{
+				SessionID: tr.SessionID, TurnID: q.ID, WorkspacePath: sess.WorkspacePath,
+				Input: q.Input, Source: q.Metadata[turn.MetaSource], Meta: q.Metadata,
+			}); herr != nil || d.Block || d.AdditionalContext != "" {
+				continue // it runs as its own turn, where its hooks decide
+			}
+			if err := q.Transition(turn.Cancelled); err != nil {
+				continue
+			}
+			it, _, err := foldedItem(tr.SessionID, tr.ID, &q)
+			if err != nil {
+				return err
+			}
+			foldItems, foldTurns = append(foldItems, it), append(foldTurns, &q)
+			foldEvs = append(foldEvs, evm(event.MessageCreated, map[string]any{"item_id": it.ID, "turn_id": tr.ID, "type": string(it.Type)}))
+			foldEvs = append(foldEvs, foldDelivered(tr.SessionID, tr.ID, &q, it, 0)...)
+		}
+	}
 	startEvt := event.SessionUpdated
 	if prev == session.Paused {
 		startEvt = event.SessionResumed
@@ -292,8 +331,16 @@ func (a *sessionActor) startTurn(ctx context.Context, tr *turn.Turn, insert bool
 				return err
 			}
 		}
+		for i, q := range foldTurns {
+			if err := a.svc.repos.Turns.UpdateTx(ctx, tx, q); err != nil {
+				return err
+			}
+			if err := a.svc.repos.Items.AppendTx(ctx, tx, foldItems[i]); err != nil {
+				return err
+			}
+		}
 		return a.svc.repos.Sessions.UpdateTx(ctx, tx, sess)
-	}, startEvents(tr, item, ctxItem, started, sessionStatusEvent(sess, startEvt))...); err != nil {
+	}, append(startEvents(tr, item, ctxItem, started, sessionStatusEvent(sess, startEvt)), foldEvs...)...); err != nil {
 		return err
 	}
 	if err := a.svc.startExecution(ctx, sess, tr); err != nil {
@@ -402,7 +449,17 @@ func (a *sessionActor) drainQueue(ctx context.Context) {
 		if err != nil || sess.Status == session.Paused || sess.Status.Terminal() || sess.Closed() || a.activeTurn(ctx, sess) != nil {
 			return
 		}
-		err = a.startTurn(ctx, next, false)
+		var fold []*turn.Turn
+		if isTaskNotice(next) {
+			// Every other queued task notification joins it (Claude
+			// Code runs the queued commands of the head's mode together).
+			for _, q := range queued {
+				if q.ID != next.ID && q.Status == turn.Queued && isTaskNotice(q) {
+					fold = append(fold, q)
+				}
+			}
+		}
+		err = a.startTurnWith(ctx, next, false, fold)
 		if err == nil {
 			return
 		}

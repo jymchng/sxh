@@ -436,7 +436,9 @@ func TestPeersReflectTreeAndAllowList(t *testing.T) {
 		{Name: "who", Match: "^who$", Steps: []fake.ScriptStep{calls(fake.ToolCall{ID: "l1", Name: "list_agents"}), text("ok")}},
 		{Name: "notice", Match: "task_notification", Steps: []fake.ScriptStep{text("noted")}},
 	}})
-	// Completion notices of the children may still occupy the parent.
+	// Completion notices of the children reach the parent first (one
+	// queued behind "who" would join its tool round, BG-29).
+	h.waitNotices(p, 2)
 	who, err := h.c.TurnSubmitWith(h.ctx, p, "who", client.SubmitOptions{Queue: true})
 	if err != nil {
 		t.Fatal(err)

@@ -16,8 +16,10 @@ import (
 // a schedule_wakeup while the child runs is refused, and a message to the
 // child after it finished but before the parent read its notification is
 // refused too (it would resume the child for a status ping, then notify
-// again). The child runs once, the parent gets one notice and one
-// notification turn. After the notice, a message resumes the child (a real
+// again). The child runs once and the parent gets one notice: it finished
+// during the parent's turn, so the turn takes it at its next tool round
+// (BG-29, Claude Code's priority "next" task notification), and from
+// there it is read. After the notice, a message resumes the child (a real
 // follow-up, Claude Code's SendMessage); the resumed run notifies the
 // parent again when it ends (as in Claude Code), and that is the end of it.
 // The fake answers a notification turn from its first position again, so
@@ -39,7 +41,7 @@ func TestParentPollingIsRefusedAndNoticeIsSingle(t *testing.T) {
 			text("noted"),
 		}},
 		{Name: "notice-followup", Match: "(?s)task_notification.*did X", Steps: []fake.ScriptStep{text("X is done")}},
-		{Name: "followup", Match: "agent_message", Steps: []fake.ScriptStep{text("did X")}},
+		{Name: "followup", Match: "agent_message", Steps: []fake.ScriptStep{{Text: []string{"did X"}, Hold: "followup"}}},
 	}})
 	sid := h.session("p", "controller")
 	tid := h.submit(sid, "poll")
@@ -62,11 +64,18 @@ func TestParentPollingIsRefusedAndNoticeIsSingle(t *testing.T) {
 	h.eventually("child completion", func() bool { return len(h.events(sid, "subagent.completed")) == 1 })
 	h.d.Fake().Release("parent-poll")
 	h.waitTurn(sid, tid, "COMPLETED")
-	reqs = h.d.Fake().RequestsFor("parent")
-	if got := toolResultText(reqs[3].Messages[len(reqs[3].Messages)-1]); !strings.Contains(got, "result_pending") ||
+	// The send ran before the turn took the notice: refused. The notice
+	// then follows its result in the same request.
+	nr := h.d.Fake().RequestsFor("notice")
+	if len(nr) == 0 {
+		t.Fatal("the running turn never received the completion notice")
+	}
+	msgs := nr[0].Messages
+	if got := toolResultText(msgs[len(msgs)-2]); !strings.Contains(got, "result_pending") ||
 		!strings.Contains(got, "already finished") {
 		t.Fatalf("message to a finished child with an unread notice: %q", got)
 	}
+	h.d.Fake().Release("followup")
 
 	// One notification turn for the first run; from it, a message resumes
 	// the child, whose run notifies the parent once more.
@@ -95,6 +104,12 @@ func TestParentPollingIsRefusedAndNoticeIsSingle(t *testing.T) {
 	h.waitTurn(sid, second[0], "COMPLETED")
 	if first, second := notices(); len(first) != 1 || len(second) != 1 {
 		t.Fatalf("notification turns: %d for the first run, %d for the follow-up (want 1 and 1)", len(first), len(second))
+	}
+	if first, _ := notices(); len(first) == 1 {
+		tr, err := h.d.App.TurnGet(h.ctx, sid, first[0])
+		if err != nil || tr.Error != application.ErrDeliveredMidTurn || tr.Metadata["delivered_to"] != tid {
+			t.Fatalf("the first notice was not taken by the running turn: %+v %v", tr, err)
+		}
 	}
 	child := h.children(sid)[0]
 	st, done := h.events(sid, "subagent.started"), h.events(sid, "subagent.completed")

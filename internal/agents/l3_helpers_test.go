@@ -204,3 +204,25 @@ func (h *harness) items(sessionID string) []*conversation.Item {
 	}
 	return list
 }
+
+// waitNotices waits until the session has n subagent completion notices
+// and nothing queued or running: the notices were delivered.
+func (h *harness) waitNotices(sessionID string, n int) {
+	h.t.Helper()
+	h.eventually("notices delivered", func() bool {
+		if q, err := h.d.App.TurnQueueList(h.ctx, sessionID); err != nil || len(q) > 0 {
+			return false
+		}
+		got := 0
+		turns, _ := h.d.App.TurnList(h.ctx, sessionID, 50)
+		for _, t := range turns {
+			if t.Metadata[application.MetaTrigger] == application.TriggerTaskNotification {
+				got++
+			}
+			if !t.Status.Terminal() {
+				return false
+			}
+		}
+		return got == n
+	})
+}

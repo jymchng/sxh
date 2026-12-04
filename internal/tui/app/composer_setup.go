@@ -31,7 +31,7 @@ func (m *Model) sessionPrompts() []composer.HistoryEntry {
 		if it.Type != state.ItemUser {
 			continue
 		}
-		if tr := m.s.Turn(it.TurnID); tr != nil && !tr.FromUser() {
+		if !m.s.ItemFromUser(it) {
 			continue // a notice the daemon delivered, not a prompt
 		}
 		t := it.Text()

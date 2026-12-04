@@ -18,7 +18,9 @@ func HistoryToMessages(items []conversation.Item) []providers.Message {
 // produced live:
 //
 //   - user_message -> one user text message (a queued prompt delivered
-//     mid-turn, "delivered": "mid_turn", is wrapped by MidTurnText);
+//     mid-turn, "delivered": "mid_turn", is wrapped by MidTurnText; a
+//     task notification taken mid-turn, which carries a "source" other
+//     than user, is not);
 //   - assistant_message plus the tool_call items of the same model
 //     response -> ONE assistant message (text first, then tool uses);
 //     tool_call items are tied to their response by "response_id" (the
@@ -83,6 +85,7 @@ func HistoryToMessagesWith(items []conversation.Item, mappers map[conversation.I
 			IsError    bool            `json:"is_error"`
 			ResponseID string          `json:"response_id"`
 			Delivered  string          `json:"delivered"`
+			Source     string          `json:"source"`
 		}
 		switch it.Type {
 		case conversation.UserMessage, conversation.AssistantMessage, conversation.ToolCall, conversation.ToolResult,
@@ -110,7 +113,7 @@ func HistoryToMessagesWith(items []conversation.Item, mappers map[conversation.I
 			closeAssistant()
 		case conversation.UserMessage:
 			flush()
-			if content.Delivered == DeliveredMidTurn {
+			if content.Delivered == DeliveredMidTurn && (content.Source == "" || content.Source == "user") {
 				out = append(out, MidTurnMessage(content.Text))
 			} else {
 				out = append(out, providers.Message{Role: providers.RoleUser,

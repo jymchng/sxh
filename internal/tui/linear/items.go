@@ -19,7 +19,7 @@ import (
 func (p *Printer) item(s *state.Session, it *state.Item) {
 	switch it.Type {
 	case state.ItemUser:
-		if tr := s.Turn(it.TurnID); tr != nil && !tr.FromUser() {
+		if !s.ItemFromUser(it) {
 			// An input the daemon delivered itself, not the user's.
 			p.line("notice:", firstLine(it.Text()))
 			break

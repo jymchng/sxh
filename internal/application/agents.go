@@ -848,6 +848,10 @@ func (m *AgentsModule) signalWaiters(childID string) {
 // recipient). Not "kind": turn.MetaKind selects a turn runner.
 const MetaTrigger = "trigger"
 
+// TriggerTaskNotification is the MetaTrigger of a subagent's completion
+// notice in its parent session.
+const TriggerTaskNotification = "task_notification"
+
 // turnEnded reports a turn that will not run again: terminal, or
 // INTERRUPTED (which turn.Status.Terminal leaves out).
 func turnEnded(st turn.Status) bool { return st.Terminal() || st == turn.Interrupted }
@@ -997,8 +1001,8 @@ func (m *AgentsModule) finishRun(ctx context.Context, childID, turnID string, re
 	})
 	parentID := run.ParentSessionID
 	m.goAsync(func(actx context.Context) {
-		if _, err := m.s.EnqueueInput(actx, parentID, notice, SourceSubagent, map[string]string{
-			MetaTrigger: "task_notification", "child_session_id": childID, "status": status,
+		if _, err := m.s.deliverNotice(actx, parentID, notice, SourceSubagent, map[string]string{
+			MetaTrigger: TriggerTaskNotification, "child_session_id": childID, "status": status,
 		}); err != nil {
 			m.s.log.Warn("agents: completion notice not delivered", "parent", parentID, "child", childID, "err", err)
 		}
