@@ -321,7 +321,13 @@ func (m *Model) submit(sub composer.Submission) tea.Cmd {
 		return cmd
 	}
 	if sub.Command != "" {
-		if _, ok := commands.Lookup(sub.Command); ok {
+		if c, ok := commands.Lookup(sub.Command); ok {
+			// A command that is not immediate waits for the running
+			// turn's end (midturn.go).
+			if !runsMidTurn(c, sub.Args) && commands.Availability(c, m.gate) == "" &&
+				m.queueWhileBusy(localInput{text: commandLine(sub.Command, sub.Args), kind: inputCommand}) {
+				return nil
+			}
 			return m.runCommand(sub.Command, sub.Args)
 		}
 		return m.unknownCommand(sub)

@@ -108,6 +108,7 @@ func reduceTurnFinished(s *Session, e Event) Change {
 		Status string `json:"status"`
 		Error  string `json:"error"`
 		Result string `json:"result"`
+		By     string `json:"interrupted_by"`
 	}
 	_ = e.Decode(&p)
 	if p.TurnID == "" {
@@ -116,6 +117,12 @@ func reduceTurnFinished(s *Session, e Event) Change {
 	t := s.mergeFetchedTurn(e)
 	if t == nil {
 		t = s.ensureTurn(p.TurnID, e.At())
+	}
+	if p.By != "" {
+		if t.Metadata == nil {
+			t.Metadata = map[string]string{}
+		}
+		t.Metadata[MetaInterruptedBy] = p.By
 	}
 	status := p.Status
 	if status == "" {

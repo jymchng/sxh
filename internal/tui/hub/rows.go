@@ -370,6 +370,9 @@ var (
 // renderNotice renders the user_message of a turn the daemon started by
 // itself. Turns from the user (or of unknown origin) render normally.
 func renderNotice(it *state.Item, c transcript.RenderCtx) ([]string, bool) {
+	if rows, ok := goalSetMidTurnRows(it, c); ok {
+		return rows, true
+	}
 	t := noticeTurn(it, c.S)
 	if t == nil || t.Metadata == nil {
 		return nil, false
@@ -444,6 +447,25 @@ func noticeTurn(it *state.Item, s *state.Session) *state.Turn {
 		return s.Turn(c.QueuedTurnID)
 	}
 	return nil
+}
+
+// goalSetMidTurnRows renders a goal's first prompt that a running turn
+// took at a tool round (/goal typed while a turn ran): Claude Code shows
+// the prompt it queued, `❯ Goal set: <condition>`, where the turn took it
+// (2.1.336, observed). The item says so itself ("source": "system",
+// "trigger": "goal_start"), so it renders the same when the mirror no
+// longer holds the queued turn.
+func goalSetMidTurnRows(it *state.Item, c transcript.RenderCtx) ([]string, bool) {
+	var ct struct {
+		Delivered string `json:"delivered"`
+		Source    string `json:"source"`
+		Trigger   string `json:"trigger"`
+	}
+	if json.Unmarshal(it.Content, &ct) != nil || ct.Delivered != "mid_turn" || ct.Source != "system" || ct.Trigger != "goal_start" {
+		return nil, false
+	}
+	cond := clean(goalCondition(it.Text(), "Work toward this goal and stop when it is met:"))
+	return transcript.UserPrompt("Goal set: "+cond, c.W, c.O, transcript.UserPromptStyle{Glyph: true}), true
 }
 
 // goalPausedLine is Claude Code's notice for a paused goal (cause from

@@ -295,13 +295,17 @@ func (a *sessionActor) startTurnWith(ctx context.Context, tr *turn.Turn, insert 
 			if err := q.Transition(turn.Cancelled); err != nil {
 				continue
 			}
-			it, _, err := foldedItem(tr.SessionID, tr.ID, &q)
+			delivered := DeliveryMidTurn // a task notification, as taken at a tool round
+			if midTurnEligible(orig) {
+				delivered = DeliveryTurnStart
+			}
+			it, _, err := foldedItem(tr.SessionID, tr.ID, &q, delivered)
 			if err != nil {
 				return err
 			}
 			foldItems, foldTurns = append(foldItems, it), append(foldTurns, &q)
 			foldEvs = append(foldEvs, evm(event.MessageCreated, map[string]any{"item_id": it.ID, "turn_id": tr.ID, "type": string(it.Type)}))
-			foldEvs = append(foldEvs, foldDelivered(tr.SessionID, tr.ID, &q, it, 0)...)
+			foldEvs = append(foldEvs, foldDelivered(tr.SessionID, tr.ID, &q, it, 0, delivered)...)
 		}
 	}
 	startEvt := event.SessionUpdated
@@ -395,6 +399,12 @@ func (a *sessionActor) finish(ctx context.Context, m msgFinishTurn) error {
 	}
 	tr.Result = m.Result
 	tr.Error = m.Err
+	if a.svc.takeSendNowCut(tr.ID) && tr.Status == turn.Cancelled {
+		if tr.Metadata == nil {
+			tr.Metadata = map[string]string{}
+		}
+		tr.Metadata[MetaInterruptedBy] = InterruptedBySendNow
+	}
 	if tr.Status == turn.Failed {
 		setTurnErrorCode(tr, m.Code, m.Retryable)
 	}
@@ -450,11 +460,19 @@ func (a *sessionActor) drainQueue(ctx context.Context) {
 			return
 		}
 		var fold []*turn.Turn
-		if isTaskNotice(next) {
+		switch {
+		case isTaskNotice(next):
 			// Every other queued task notification joins it (Claude
 			// Code runs the queued commands of the head's mode together).
 			for _, q := range queued {
 				if q.ID != next.ID && q.Status == turn.Queued && isTaskNotice(q) {
+					fold = append(fold, q)
+				}
+			}
+		case midTurnEligible(next):
+			// So does every other queued user prompt (midturn.go).
+			for _, q := range queued {
+				if q.ID != next.ID && midTurnEligible(q) {
 					fold = append(fold, q)
 				}
 			}
@@ -601,6 +619,9 @@ func turnFinishedEvent(tr *turn.Turn) Event {
 	}
 	if code, retryable, ok := TurnErrorCode(tr); ok {
 		payload["error_code"], payload["retryable"] = code, retryable
+	}
+	if by := tr.Metadata[MetaInterruptedBy]; by != "" {
+		payload[MetaInterruptedBy] = by
 	}
 	return evm(typ, payload)
 }

@@ -70,6 +70,7 @@ type sendNowState struct {
 	mu    sync.Mutex
 	live  map[string]*livePhase    // session -> phase of its running loop
 	watch map[string]*sendNowWatch // session -> watcher
+	cut   map[string]bool          // turns send now is cancelling
 }
 
 type livePhase struct {
@@ -89,7 +90,7 @@ func (s *Services) sendNowState() *sendNowState {
 	st := &s.ext.sendNow
 	st.mu.Lock()
 	if st.live == nil {
-		st.live, st.watch = map[string]*livePhase{}, map[string]*sendNowWatch{}
+		st.live, st.watch, st.cut = map[string]*livePhase{}, map[string]*sendNowWatch{}, map[string]bool{}
 	}
 	st.mu.Unlock()
 	return st
@@ -196,7 +197,7 @@ func (s *Services) TurnSendNow(ctx context.Context, sessionID string, interrupt 
 	out.TurnID = cur.ID
 	if interrupt {
 		s.sendNowEvent(ctx, sessionID, cur.ID, SendNowFellBack, map[string]any{"queued_turn_ids": out.Queued, "via": "interrupt"})
-		if _, err := s.TurnCancel(ctx, sessionID, cur.ID); err != nil {
+		if _, err := s.sendNowCancel(ctx, sessionID, cur.ID); err != nil {
 			return nil, err
 		}
 		out.Outcome = SendNowInterrupted
@@ -348,9 +349,48 @@ func (s *Services) sendNowStep(ctx context.Context, sessionID string, c *sendNow
 
 func (s *Services) sendNowInterrupt(ctx context.Context, sessionID, turnID, why string) bool {
 	s.sendNowEvent(ctx, sessionID, turnID, SendNowFellBack, map[string]any{"reason": why})
-	if _, err := s.TurnCancel(ctx, sessionID, turnID); err != nil {
+	if _, err := s.sendNowCancel(ctx, sessionID, turnID); err != nil {
 		s.log.Warn("send now: cancel", "session", sessionID, "turn", turnID, "err", err)
 	}
+	return true
+}
+
+// MetaInterruptedBy is the turn metadata (and turn.cancelled payload
+// field) naming what cancelled a turn other than an ordinary interrupt:
+// InterruptedBySendNow when send now cut it so the queued prompts run at
+// once. Claude Code stamps that interrupt (`interruptedBySendNow`) and
+// draws it without its question: a cut response shows no row at all, a
+// cut tool call `⎿  Interrupted` alone (2.1.336, `Fn({isBySendNow})`).
+const (
+	MetaInterruptedBy    = "interrupted_by"
+	InterruptedBySendNow = "send_now"
+)
+
+// sendNowCancel cancels the turn for send now: turn.cancel, with the
+// turn marked interrupted_by send_now when it ends cancelled.
+func (s *Services) sendNowCancel(ctx context.Context, sessionID, turnID string) (*turn.Turn, error) {
+	st := s.sendNowState()
+	st.mu.Lock()
+	st.cut[turnID] = true
+	st.mu.Unlock()
+	tr, err := s.TurnCancel(ctx, sessionID, turnID)
+	if err != nil || tr == nil || tr.Status.Terminal() {
+		st.mu.Lock()
+		delete(st.cut, turnID) // ended (or never will by this cancel)
+		st.mu.Unlock()
+	}
+	return tr, err
+}
+
+// takeSendNowCut reports (once) whether send now is cancelling turnID.
+func (s *Services) takeSendNowCut(turnID string) bool {
+	st := s.sendNowState()
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	if !st.cut[turnID] {
+		return false
+	}
+	delete(st.cut, turnID)
 	return true
 }
 

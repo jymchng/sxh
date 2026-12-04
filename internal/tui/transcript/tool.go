@@ -44,6 +44,9 @@ type toolView struct {
 	ts       *state.ToolState
 	appr     *state.Approval
 	phase    toolPhase
+	// sendNow: the call's turn was cut by send now (its interrupted row
+	// drops the question, as Claude Code's Fn({isBySendNow})).
+	sendNow bool
 }
 
 // inspectTool resolves a tool call's linked result, live state and
@@ -66,6 +69,7 @@ func inspectTool(s *state.Session, call *state.Item) toolView {
 	}
 	t := s.Turn(call.TurnID)
 	ended := t != nil && (state.IsTerminalTurn(t.Status) || t.Status == state.TurnInterrupted)
+	v.sendNow = t != nil && t.CutBySendNow()
 	switch {
 	case v.appr != nil && v.appr.State == state.ApprovalDenied:
 		v.phase = phaseDenied
@@ -416,7 +420,7 @@ func toolRows(v toolView, c RenderCtx) []sline {
 	case phaseExpired:
 		return one(span{text: "Approval expired", sp: sub})
 	case phaseInterrupted:
-		return interruptedRows(c)
+		return interruptedRows(c, v.sendNow)
 	default:
 		return one(span{text: "(No result)", sp: sub})
 	}

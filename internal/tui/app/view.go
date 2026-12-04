@@ -268,26 +268,12 @@ func (m *Model) liveArea(w int, paneOpen bool) []string {
 		out = append(out, rows...)
 		out = append(out, "")
 	}
-	var queued []string
 	if t := m.optimistic(); t != "" {
 		out = append(out, transcript.UserPrompt(t, w, m.trOptions(), transcript.UserPromptStyle{Glyph: true, MaxLines: 3})...)
 		out = append(out, "")
 	}
-	for _, t := range m.s.QueuedUserTurns() { // never the daemon's own notices
-		queued = append(queued, t.Input)
-	}
-	queued = append(queued, m.queue...)
-	if len(queued) > 0 {
-		// A selected queued prompt (queue.go) carries the pointer and the
-		// selection colour; the others lose their pointer meanwhile.
-		sel := m.queueSelIndex()
-		for i, q := range queued {
-			// The pointer is on the first queued prompt, or on the
-			// selected one while a selection is active (queue.go).
-			st := transcript.UserPromptStyle{Glyph: i == 0 && sel < 0 || i == sel, Dim: i != sel, Selected: i == sel, MaxLines: 2}
-			out = append(out, transcript.UserPrompt(q, w, m.trOptions(), st)...)
-		}
-		out = append(out, m.th.Render(theme.Subtle, "  "+m.g.Gutter+"  Queued"+m.queuedHint()))
+	if rows := m.queueRows(w); len(rows) > 0 {
+		out = append(out, rows...)
 		out = append(out, "")
 	}
 	spinner := !paneOpen && m.busy()

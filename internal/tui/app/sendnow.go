@@ -1,14 +1,11 @@
 package app
 
 import (
-	"fmt"
 	"strings"
-	"time"
 
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
-	"github.com/sxh-io/sxh/internal/tui/state"
 )
 
 // Send now with turn.send_now (COMP-30, composer-keys.md §9.7). Claude
@@ -18,17 +15,9 @@ import (
 // its tool-round boundary at once and takes the prompts there; when
 // nothing can move it interrupts the turn and the queue runs next. The
 // daemon does all of it; the TUI queues the draft first, then asks.
-
-// sendNowMovedText is the notice for turn.send_now {outcome: "moved"}:
-// Claude Code's wording when a send moves running tool calls (its
-// SendMessage result, "Moved N running tool call(s) to the background
-// without stopping it/them, so that round no longer waits for it/them.").
-func sendNowMovedText(n int) string {
-	if n == 1 {
-		return "Moved 1 running tool call to the background without stopping it, so that round no longer waits for it."
-	}
-	return fmt.Sprintf("Moved %d running tool calls to the background without stopping them, so that round no longer waits for them.", n)
-}
+// Claude Code shows no notice for any of it (2.1.336, observed: the moved
+// shell's row and the delivered prompt are the only trace), so the
+// turn.send_now progress events draw nothing.
 
 // sendNowResult is the turn.send_now result.
 type sendNowResult struct {
@@ -59,8 +48,8 @@ func (m *Model) sendQueuedNow(interrupt bool) tea.Cmd {
 		m.comp.SetValue("")
 		texts = append(texts, v)
 	}
-	texts = append(append([]string(nil), m.queue...), texts...) // the local queue is older
-	m.queue = nil
+	texts = append(m.localPrompts(), texts...) // the local queue is older
+	m.dropLocalPrompts()                       // commands and `!` input stay queued (midturn.go)
 	queueUI(m).sel = nil
 	if len(texts) == 0 && len(m.s.QueuedUserTurns()) == 0 {
 		return nil // nothing to send (Claude Code: the key does nothing)
@@ -103,19 +92,6 @@ func init() {
 	RegisterMsgHandler(func(msg tea.Msg) MsgHandler {
 		if _, ok := msg.(sentNowMsg); ok {
 			return func(m *Model, msg tea.Msg) tea.Cmd { return m.sentNow(msg.(sentNowMsg)) }
-		}
-		return nil
-	})
-	RegisterEventHook(func(m *Model, ev state.Event) tea.Cmd {
-		if ev.Type != "turn.send_now" || ev.SessionID != m.sid() {
-			return nil
-		}
-		var d struct {
-			Outcome string `json:"outcome"`
-			Moved   int    `json:"moved"`
-		}
-		if ev.Decode(&d) == nil && d.Outcome == "moved" && d.Moved > 0 {
-			m.toast(sendNowMovedText(d.Moved), 6*time.Second)
 		}
 		return nil
 	})

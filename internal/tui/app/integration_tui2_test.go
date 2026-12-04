@@ -237,7 +237,6 @@ func TestLiveSendNowMovesShell(t *testing.T) {
 	if !f.m.comp.Empty() {
 		t.Fatalf("send now: draft %q", f.m.comp.Value())
 	}
-	f.pump("the moved notice", func() bool { return strings.HasPrefix(f.toast(), "Moved 1 running tool call to the background") })
 	f.pump("the delivered prompt", func() bool {
 		for _, it := range f.m.s.Items() {
 			if it.Type == state.ItemUser && strings.Contains(string(it.Content), "use python 3.12") && strings.Contains(string(it.Content), "mid_turn") {
