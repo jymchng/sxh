@@ -8,7 +8,7 @@ import (
 	"github.com/sxh-io/sxh/internal/tui/state"
 )
 
-// COMP-32: interrupting a turn that has produced nothing yet puts its
+// COMP-32: interrupting a user's turn that has produced nothing yet puts its
 // prompt back into the composer (Claude Code restores the message for
 // editing). The daemon keeps the turn and its user item; only the draft
 // comes back, and only into an empty composer.
@@ -50,7 +50,14 @@ func init() {
 func (m *Model) noteInterrupt(t *state.Turn) {
 	st := feature[interruptRestore](m, "interrupt.restore")
 	*st = interruptRestore{}
-	if t == nil || !turnProducedNothing(m.s, t.ID) {
+	if t == nil || !t.FromUser() || !turnProducedNothing(m.s, t.ID) {
+		// Only the user's own prompt comes back: a notice the daemon
+		// started a turn with (a background command's exit, a monitor
+		// event, a subagent's completion) is not theirs to edit, and
+		// restoring it put the notice text into the composer, from where
+		// Enter sent it back as a queued "user" prompt (owner report
+		// 2026-12-04). Claude Code: task notifications are not editable
+		// (composer-keys.md §8).
 		return
 	}
 	if sm := m.s.Stream(t.ID); sm != nil && (sm.Text != "" || sm.Thinking != "") {

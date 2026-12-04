@@ -125,6 +125,43 @@ func (t *Turn) Source() string {
 // user's to see as queued prompts, edit, remove or send now.
 func (t *Turn) FromUser() bool { return t.Source() == SourceUser }
 
+// ItemOrigin is the turn that says where a user_message came from: its
+// own turn, or, for a queued input a running turn took at a tool round
+// or at its start ("delivered": "mid_turn", "queued_turn_id"), the
+// queued turn it came from. nil when that turn is not known.
+func (s *Session) ItemOrigin(it *Item) *Turn {
+	var c struct {
+		Delivered    string `json:"delivered"`
+		Steered      bool   `json:"steered"`
+		QueuedTurnID string `json:"queued_turn_id"`
+	}
+	_ = json.Unmarshal(it.Content, &c)
+	if c.Delivered == "" && !c.Steered {
+		return s.Turn(it.TurnID)
+	}
+	if c.QueuedTurnID != "" && c.QueuedTurnID != it.TurnID {
+		return s.Turn(c.QueuedTurnID)
+	}
+	return nil
+}
+
+// ItemFromUser reports whether a user_message is the user's input: not a
+// notice the daemon delivered (by its own turn, its queued turn, or the
+// "source" a task notification taken into a running turn carries).
+func (s *Session) ItemFromUser(it *Item) bool {
+	var c struct {
+		Source string `json:"source"`
+	}
+	_ = json.Unmarshal(it.Content, &c)
+	if c.Source != "" && c.Source != SourceUser {
+		return false
+	}
+	if t := s.ItemOrigin(it); t != nil {
+		return t.FromUser()
+	}
+	return true
+}
+
 // noteSource records the source an event payload carries when the turn
 // itself came without metadata.
 func (t *Turn) noteSource(src string) {

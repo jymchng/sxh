@@ -7,6 +7,7 @@ package agents_test
 
 import (
 	"encoding/json"
+	"github.com/sxh-io/sxh/internal/application"
 	"os"
 	"path/filepath"
 	"strings"
@@ -240,6 +241,25 @@ func TestChildrenTarget(t *testing.T) {
 			}
 		}
 		return true
+	})
+	// The completion notices reach the parent first (a notice queued
+	// behind "tell all" would join its next tool round, BG-29).
+	h.eventually("notices delivered", func() bool {
+		q, err := h.d.App.TurnQueueList(h.ctx, p)
+		if err != nil || len(q) > 0 {
+			return false
+		}
+		n := 0
+		turns, _ := h.d.App.TurnList(h.ctx, p, 20)
+		for _, t := range turns {
+			if t.Metadata[application.MetaTrigger] == application.TriggerTaskNotification {
+				n++
+			}
+			if !t.Status.Terminal() {
+				return false
+			}
+		}
+		return n == 2
 	})
 	tr, err := h.c.TurnSubmitWith(h.ctx, p, "tell all", client.SubmitOptions{Queue: true})
 	if err != nil {
