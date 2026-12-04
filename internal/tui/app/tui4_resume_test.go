@@ -292,3 +292,18 @@ func TestClearKeepsTheOldSessionResumable(t *testing.T) {
 		t.Fatalf("toast %q", f.toastText())
 	}
 }
+
+// CMD-02: /clear keeps the permission mode, as in Claude Code (it is
+// process state there): the new session is configured with the old
+// session's mode, so --dangerously-skip-permissions survives /clear.
+func TestClearKeepsPermissionMode(t *testing.T) {
+	f := newTUI4Fixture(t, func(l *daemonlink.FakeLink) {
+		l.Snap.Session.Config["permission_mode"] = "bypassPermissions"
+	})
+	f.link.Snap = state.Snapshot{Session: state.SessionInfo{ID: "ses-2", WorkspacePath: "/home/dev/src/calc", Status: "ACTIVE", Config: map[string]string{}}}
+	f.command("/clear")
+	cfg := f.link.CallsTo("session.configure")
+	if len(cfg) != 1 || cfg[0].Args[0] == "ses-1" || cfg[0].Args[1].(map[string]any)["permission_mode"] != "bypassPermissions" {
+		t.Fatalf("session.configure %+v", cfg)
+	}
+}

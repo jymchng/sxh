@@ -178,6 +178,10 @@ func (m *Model) newSession() tea.Cmd {
 	ws := m.s.Info().WorkspacePath
 	old := m.s.ID()
 	caps, environ := m.o.Caps, m.launchEnviron()
+	// Claude Code's /clear keeps the permission mode (it is process
+	// state): the new session starts in the mode the old one was in, so
+	// --dangerously-skip-permissions or a shift+tab choice survives it.
+	mode := m.s.PermissionMode()
 	return func() tea.Msg {
 		info, err := link.CreateSession(ctx, "", ws, newIdemKey())
 		if err != nil {
@@ -191,6 +195,11 @@ func (m *Model) newSession() tea.Cmd {
 		snap, err := link.Attach(ctx, info.ID, role)
 		if err != nil {
 			return newSessionMsg{err: err}
+		}
+		if mode != "" && mode != "default" && mode != snap.Session.Config["permission_mode"] && caps.Gate(daemonlink.GateSessionConfigure) {
+			if si, err := link.Configure(ctx, info.ID, map[string]any{"permission_mode": mode}); err == nil && si.ID == info.ID {
+				snap.Session.Config = si.Config
+			}
 		}
 		_ = link.Detach(ctx, old)
 		return newSessionMsg{snap: snap}
