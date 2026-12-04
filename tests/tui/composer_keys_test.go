@@ -89,7 +89,9 @@ func TestComposerQueueSelectAndEdit(t *testing.T) {
 	term := f.start(classic)
 	queueTwo(f, term)
 	s := term.WaitFor(hintQueuedSelect)
-	if !pointerRow(s, "queued-alpha") || pointerRow(s, "queued-beta") {
+	// Claude Code 2.1.336: every queued prompt has its pointer while
+	// nothing is selected.
+	if !pointerRow(s, "queued-alpha") || !pointerRow(s, "queued-beta") {
 		t.Fatalf("queue view without a selection:\n%s", s.Framed())
 	}
 

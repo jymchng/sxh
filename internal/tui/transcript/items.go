@@ -479,10 +479,12 @@ func renderSummary(t *state.Turn, s *state.Session, c RenderCtx) []string {
 		}
 		out = append(out, sline{span{text: txt, sp: sub}})
 	case state.TurnCancelled, state.TurnInterrupted:
-		if turnShowedInterrupt(t, s) {
+		// Send now cut the turn so the queued prompts run at once: Claude
+		// Code draws no row for a cut response (the next prompt follows).
+		if turnShowedInterrupt(t, s) || t.CutBySendNow() {
 			return nil
 		}
-		out = append(out, interruptedRows(c)...)
+		out = append(out, interruptedRows(c, false)...)
 	default:
 		return nil
 	}
@@ -606,12 +608,14 @@ func ResultRows(c RenderCtx, rows []string) []string {
 	return fitLines(resultBlock(ls, c), c.W)
 }
 
-// interruptedRows is "  ⎿  Interrupted · What should the agent do instead?".
-func interruptedRows(c RenderCtx) []sline {
+// interruptedRows is "  ⎿  Interrupted · What should the agent do instead?",
+// or "  ⎿  Interrupted" alone when send now cut the turn (Claude Code's
+// Fn({isBySendNow}): the queued prompt is the answer).
+func interruptedRows(c RenderCtx, bySendNow bool) []sline {
 	th := c.O.Theme
-	spans := []span{
-		tokSpan(th, theme.Error, "Interrupted"),
-		tokSpan(th, theme.Subtle, " "+c.O.Glyphs.Sep+" "+interruptedText),
+	spans := []span{tokSpan(th, theme.Error, "Interrupted")}
+	if !bySendNow {
+		spans = append(spans, tokSpan(th, theme.Subtle, " "+c.O.Glyphs.Sep+" "+interruptedText))
 	}
 	return resultBlock(wrapSpans(spans, c.W-ResultIndent, c.W-ResultIndent), c)
 }

@@ -29,6 +29,11 @@ func init() {
 		if !sub.Shell {
 			return nil, false
 		}
+		// Claude Code queues `!` input typed while a turn runs and runs
+		// it when the turn has ended (midturn.go).
+		if strings.TrimSpace(sub.Text) != "" && m.queueWhileBusy(localInput{text: sub.Text, kind: inputShell}) {
+			return nil, true
+		}
 		return m.runShell(sub.Text), true
 	})
 	RegisterLiveRows(func(m *Model, w int) []string { return m.shellLiveRows(w) })

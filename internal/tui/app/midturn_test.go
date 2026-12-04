@@ -96,8 +96,8 @@ func TestMidTurnDeliveryOptionNeedsFeature(t *testing.T) {
 
 // COMP-30 with turn.send_now: Ctrl+X Ctrl+S queues the draft, then asks
 // the daemon to send the queue now (no steering, no dequeue); the queued
-// rows stay until the daemon delivers them. A "moved" report shows Claude
-// Code's notice.
+// rows stay until the daemon delivers them. A "moved" report shows
+// nothing (Claude Code 2.1.336 shows no notice).
 func TestSendNowUsesTurnSendNow(t *testing.T) {
 	f, link := queueFixture(t, false, "queue_mid_turn", "turn_steer", "turn_send_now")
 	link.on("turn.send_now", func(p map[string]any) (any, error) {
@@ -121,7 +121,7 @@ func TestSendNowUsesTurnSendNow(t *testing.T) {
 		t.Fatalf("draft kept: %q", f.m.comp.Value())
 	}
 	f.emit(f.ev("turn.send_now", map[string]any{"turn_id": "t1", "outcome": "moved", "moved": 1, "call_ids": []string{"c1"}}))
-	if got := f.toast(); got != "Moved 1 running tool call to the background without stopping it, so that round no longer waits for it." {
+	if got := f.toast(); strings.Contains(got, "Moved") {
 		t.Fatalf("toast = %q", got)
 	}
 

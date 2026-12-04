@@ -127,7 +127,7 @@ func (m *Model) queuedRefs() []queuedRef {
 		refs = append(refs, queuedRef{id: t.ID, text: t.Input})
 	}
 	for i, q := range m.queue {
-		refs = append(refs, queuedRef{text: q, local: i})
+		refs = append(refs, queuedRef{text: q.draft(), local: i, shell: q.kind == inputShell})
 	}
 	return refs
 }
@@ -318,6 +318,7 @@ func joinTaken(texts []string, rest string) string {
 type queuedRef struct {
 	id, text string
 	local    int
+	shell    bool // a queued `!` command of the local queue
 	started  bool // turn.queue.remove failed: the turn already started
 }
 
@@ -390,8 +391,8 @@ func (m *Model) sendNow() tea.Cmd {
 			parts = append(parts, q.Input)
 			remove = append(remove, q.ID)
 		}
-		parts = append(parts, m.queue...)
-		m.queue = nil
+		parts = append(parts, m.localPrompts()...)
+		m.dropLocalPrompts() // commands and `!` input stay queued
 		queueUI(m).sel = nil
 		text = strings.Join(parts, "\n\n")
 	}
@@ -480,4 +481,69 @@ func (m *Model) queuedHint() string {
 		return ""
 	}
 	return " · " + keymap.FormatKeys(ks[0]) + " to send now"
+}
+
+// queueRows renders the queued input under the running activity, as
+// Claude Code 2.1.336 draws it: each queued prompt the way the
+// transcript draws a sent one (`❯ text` on the user band, not dimmed), a
+// queued command as `❯ /name args`, queued `!` input as `! command`, a
+// blank row between them, and `⎿  Queued · ctrl+x ctrl+s to send now`
+// under the last. While a queued prompt is selected (COMP-36) it carries
+// the pointer in the selection colour and the others lose theirs and
+// dim. The first prompt of a goal set during the turn (`Goal set:
+// <condition>`, not editable) is listed after them.
+func (m *Model) queueRows(w int) []string {
+	refs := m.queuedRefs()
+	goals := m.queuedGoalStarts()
+	if len(refs) == 0 && len(goals) == 0 {
+		return nil
+	}
+	sel := m.queueSelIndex()
+	o := m.trOptions()
+	var out []string
+	add := func(rows []string) {
+		if len(out) > 0 {
+			out = append(out, "")
+		}
+		out = append(out, rows...)
+	}
+	for i, r := range refs {
+		if r.shell {
+			add(m.queuedShellRows(strings.TrimPrefix(r.text, "!"), w))
+			continue
+		}
+		st := transcript.UserPromptStyle{Glyph: sel < 0 || i == sel, Dim: sel >= 0 && i != sel, Selected: i == sel, MaxLines: 2}
+		add(transcript.UserPrompt(r.text, w, o, st))
+	}
+	for _, g := range goals {
+		add(transcript.UserPrompt(g, w, o, transcript.UserPromptStyle{Glyph: sel < 0, Dim: sel >= 0, MaxLines: 2}))
+	}
+	return append(out, m.th.Render(theme.Subtle, "  "+m.g.Gutter+"  Queued"+m.queuedHint()))
+}
+
+// queuedShellRows draws queued `!` input as the transcript draws a shell
+// command: `! command`, the `!` in the shell colour.
+func (m *Model) queuedShellRows(command string, w int) []string {
+	lines := term.WrapIndent(term.Sanitize(command, term.Inline), w, "! ", "  ")
+	if len(lines) > 2 {
+		lines = lines[:2]
+	}
+	if len(lines) > 0 && strings.HasPrefix(lines[0], "!") {
+		lines[0] = m.th.Render(theme.ShellBorder, "!") + lines[0][1:]
+	}
+	return lines
+}
+
+// queuedGoalStarts lists the first prompts of goals set while the turn
+// runs that the daemon still holds ("Goal set: <condition>"): the
+// running turn takes them at its next tool round.
+func (m *Model) queuedGoalStarts() []string {
+	var out []string
+	for _, t := range m.s.QueuedTurns() {
+		if t.Source() == "system" && t.Metadata["trigger"] == "goal_start" {
+			cond := strings.TrimSpace(strings.TrimPrefix(strings.SplitN(t.Input, "\n", 2)[0], "Work toward this goal and stop when it is met:"))
+			out = append(out, "Goal set: "+cond)
+		}
+	}
+	return out
 }

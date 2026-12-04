@@ -1,0 +1,177 @@
+#!/usr/bin/env bash
+# Live mid-turn queue and send-now check: sxh against Claude Code 2.1.336
+# (docs/cc-parity/midturn-queue.md).
+#
+# Drives the real sxh TUI in tmux against the live LLM gateway:
+#   1. A prompt typed while a tool runs shows as "❯ <text>" with the
+#      Queued row and is taken by the running turn (no Queued row left).
+#   2. /context and "!echo" typed mid-turn are queued ("❯ /context",
+#      "! echo …") and run after the turn.
+#   3. /goal typed mid-turn sets the goal at once ("◎ /goal active") and
+#      its "❯ Goal set: …" prompt reaches the running turn.
+#   4. Send now (Ctrl+X Ctrl+S) during a foreground shell: the prompt is
+#      delivered at once, the shell keeps running in the background, and
+#      no "Moved …" notice shows.
+#   5. Esc with two prompts queued: the turn stops and both prompts run
+#      as one next turn.
+#
+# Usage: scripts/e2e-midturn-queue.sh
+# Env:   SXH_BIN   directory with sxh and sxh-daemon (default: build into
+#                  the work dir from this checkout)
+#        GATEWAY   OpenAI-compatible base URL (default http://127.0.0.1:4000/v1)
+#        MODEL     model name (default gpt-6-luna)
+#        KEEP=1    keep the work dir and tmux server for inspection
+# tmux uses -S with a short private socket (tmux -L fails on this machine).
+set -euo pipefail
+
+ROOT=$(cd "$(dirname "$0")/.." && pwd)
+GATEWAY=${GATEWAY:-http://127.0.0.1:4000/v1}
+MODEL=${MODEL:-gpt-6-luna}
+W=$(mktemp -d /tmp/mq.XXXXXX)
+SOCK=$W/t.sock
+fail=0
+
+cleanup() {
+	tmux -S "$SOCK" kill-server 2>/dev/null || true
+	# `sxh daemon stop` does not reach a daemon started with -socket/-config
+	# (no pid file), so stop it by its private config path.
+	pkill -f -- "-config $W/config.json" 2>/dev/null || true
+	if [ "${KEEP:-0}" = 1 ]; then echo "kept: $W"; else rm -rf "$W"; fi
+}
+trap cleanup EXIT
+
+say() { printf '\n== %s\n' "$*"; }
+ok() { printf '  PASS %s\n' "$*"; }
+bad() { printf '  FAIL %s\n' "$*"; fail=1; }
+screen() { tmux -S "$SOCK" capture-pane -p -J -S -300 | sed '/^[[:space:]]*$/d'; }
+tail_screen() { tmux -S "$SOCK" capture-pane -p -J | sed '/^[[:space:]]*$/d'; }
+
+# wait_for REGEX SECONDS: wait until the screen matches.
+wait_for() {
+	local i
+	for ((i = 0; i < $2 * 2; i++)); do
+		screen | grep -Eq -- "$1" && return 0
+		sleep 0.5
+	done
+	return 1
+}
+# wait_gone REGEX SECONDS: wait until the visible screen no longer matches.
+wait_gone() {
+	local i
+	for ((i = 0; i < $2 * 2; i++)); do
+		tail_screen | grep -Eq -- "$1" || return 0
+		sleep 0.5
+	done
+	return 1
+}
+busy() { tail_screen | tail -n 4 | grep -q 'esc to interrupt'; }
+wait_busy() { local i; for ((i = 0; i < $1 * 2; i++)); do busy && return 0; sleep 0.5; done; return 1; }
+wait_idle() { local i; for ((i = 0; i < $1 * 2; i++)); do busy || return 0; sleep 0.5; done; return 1; }
+typeline() { # TEXT: type the text and submit it
+	tmux -S "$SOCK" send-keys -l -- "$1"
+	sleep 0.5
+	tmux -S "$SOCK" send-keys Enter
+}
+# wait_tool SECONDS: wait until a shell tool call is on screen.
+wait_tool() { wait_for 'Bash\(|Running|sleep [0-9]+' "$1"; }
+reset_screen() { typeline "/clear"; wait_idle 20 || true; sleep 1; }
+
+command -v tmux >/dev/null || { echo "tmux is required" >&2; exit 2; }
+curl -sf -m 5 "$GATEWAY/models" -H 'Authorization: Bearer x' >/dev/null ||
+	{ echo "gateway $GATEWAY is not reachable" >&2; exit 2; }
+
+if [ -n "${SXH_BIN:-}" ]; then
+	BIN=$SXH_BIN
+else
+	say "building sxh into $W/bin"
+	BIN=$W/bin
+	(cd "$ROOT" && GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.directory GIT_CONFIG_VALUE_0='*' \
+		make -s build BINARY_DIR="$BIN" >/dev/null)
+fi
+
+mkdir -p "$W/ws" "$W/state"
+cat >"$W/config.json" <<EOF
+{"data_dir":"$W/state","database":{"path":"$W/state/sxh.db"},"socket":{"path":"$W/state/s.sock"},
+ "artifacts":{"dir":"$W/state/art"},"http":{"enabled":false},"permissions":{"allow_bypass":true},
+ "providers":{"default":"local","registry":{"local":{"type":"openai","model":"$MODEL",
+ "base_url":"$GATEWAY","api_key_env":"SXH_TEST_API_KEY","timeout":"90s"}}}}
+EOF
+
+tmux -S "$SOCK" new-session -d -x 120 -y 50 \
+	"SXH_TEST_API_KEY=x $BIN/sxh --config $W/config.json --workspace $W/ws --dangerously-skip-permissions"
+wait_for 'for shortcuts' 30 || { screen; echo "sxh did not start" >&2; exit 1; }
+
+SLOW='Run the shell command "sleep 12 && echo seven" in the foreground, then reply with one short sentence.'
+
+say "1. a prompt queued while a tool runs is taken by the running turn"
+typeline "$SLOW"
+wait_tool 30 || true
+typeline "queued plain P: also reply with the letter P"
+wait_for '❯ queued plain P' 10 && ok "queued prompt drawn as ❯ <text>" || bad "queued prompt not drawn"
+wait_for 'Queued · ctrl\+x ctrl\+s to send now' 5 && ok "Queued row with the send-now hint" || bad "no Queued row"
+wait_idle 90 || true
+s=$(screen)
+grep -q 'Queued ·' <<<"$(tail_screen)" && bad "Queued row stayed" || ok "Queued row gone after delivery"
+n=$(grep -c '❯ queued plain P' <<<"$s" || true)
+[ "$n" -ge 1 ] && ok "delivered prompt in the transcript" || bad "delivered prompt missing"
+reset_screen
+
+say "2. /context and !echo typed mid-turn wait for the turn"
+typeline "$SLOW"
+wait_tool 30 || true
+typeline "/context"
+typeline "!echo queued-bang"
+wait_for '❯ /context' 10 && ok "❯ /context queued" || bad "/context not shown as queued"
+wait_for '! echo queued-bang' 5 && ok "! echo queued" || bad "! echo not shown as queued"
+busy && ! tail_screen | grep -q 'Context usage' && ok "/context did not run mid-turn" || bad "/context ran mid-turn"
+wait_for 'Context usage' 90 && ok "/context ran after the turn" || bad "/context never ran"
+tmux -S "$SOCK" send-keys Escape
+wait_for '⎿ +queued-bang' 20 && ok "!echo ran after /context" || bad "!echo never ran"
+wait_idle 30 || true
+reset_screen
+
+say "3. /goal typed mid-turn"
+typeline "$SLOW"
+wait_tool 30 || true
+typeline "/goal the word seven has been printed by a shell command"
+wait_for '◎ /goal' 10 && ok "goal set at once" || bad "goal indicator missing"
+wait_for '❯ Goal set: the word seven' 30 && ok "❯ Goal set: shown" || bad "no ❯ Goal set: row"
+grep -q '❯ /goal the word' <<<"$(screen)" && bad "a ❯ /goal row was drawn" || ok "no ❯ /goal row"
+wait_for 'Goal achieved|Goal cleared|/goal active' 120 || true
+wait_idle 120 || true
+typeline "/goal clear"
+wait_idle 20 || true
+reset_screen
+
+say "4. send now during a foreground shell"
+typeline 'Run the shell command "sleep 25 && echo late" in the foreground, then say done.'
+wait_tool 30 || true
+sleep 3
+tmux -S "$SOCK" send-keys -l -- "send-now H: reply with the letter H"
+sleep 0.5
+tmux -S "$SOCK" send-keys C-x C-s
+t0=$(date +%s)
+if wait_gone 'Queued ·' 15; then ok "send-now prompt delivered in $(($(date +%s) - t0))s"; else bad "send-now prompt still queued"; fi
+grep -q 'Moved [0-9]+ running' <<<"$(screen)" && bad "a Moved notice showed" || ok "no Moved notice"
+grep -q 'What should the agent do instead' <<<"$(screen)" && bad "interrupt question shown after send now" || ok "no interrupt question"
+wait_idle 90 || true
+reset_screen
+
+say "5. Esc with two prompts queued"
+typeline "$SLOW"
+wait_tool 30 || true
+typeline "queued one: reply with C"
+typeline "queued two: reply with D"
+wait_for '❯ queued two' 10 || true
+tmux -S "$SOCK" send-keys Escape
+wait_for 'Interrupted' 15 && ok "turn interrupted" || bad "no Interrupted row"
+wait_idle 90 || true
+s=$(screen)
+grep -q '❯ queued one' <<<"$s" && grep -q '❯ queued two' <<<"$s" && ok "both prompts sent" || bad "a queued prompt is missing"
+n=$(grep -cE '(Worked|for [0-9]+s · done)' <<<"$s" || true)
+echo "  turn summaries after Esc: $n"
+SXH_SCREEN_ESC=$s
+
+say "sxh screen after Esc"; printf '%s\n' "$SXH_SCREEN_ESC" | tail -n 20
+if [ "$fail" = 0 ]; then say "midturn queue: PASS"; else say "midturn queue: FAIL"; fi
+exit "$fail"

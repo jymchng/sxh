@@ -40,6 +40,20 @@ import (
 // queue processor runs the queued commands of the head's mode together:
 // several completions at once are one turn).
 //
+// The first turn of a goal set while a turn runs (/goal <condition>,
+// source system, trigger goal_start) is taken too (Claude Code 2.1.336,
+// observed: /goal typed mid-turn queues its "Goal set: <condition>"
+// prompt, which the running turn takes at its next tool round; the goal
+// is then checked when that turn stops). It reaches the model as its own
+// text.
+//
+// When a queued user prompt starts a turn (the running turn ended, or
+// was interrupted), every other queued user prompt joins it (Claude
+// Code's queue processor runs the queued prompts together: after Esc two
+// queued messages are answered by one turn). They become user_message
+// items of the starting turn, after its own prompt, with "delivered":
+// "turn_start", and reach the model as plain prompts.
+//
 // Not taken (they wait for the turn to end, as in Claude Code):
 //   - other inputs the daemon queued itself (source message, schedule,
 //     system inputs such as a goal continuation);
@@ -59,6 +73,9 @@ const (
 	MetaDelivery    = "delivery"
 	DeliveryMidTurn = agent.DeliveredMidTurn
 	DeliveryTurnEnd = "turn_end"
+	// DeliveryTurnStart marks a queued prompt taken by a turn that
+	// started from another queued prompt (the prompts run together).
+	DeliveryTurnStart = "turn_start"
 	// ErrDeliveredMidTurn is the error of a queued turn whose input a
 	// running turn took.
 	ErrDeliveredMidTurn = "delivered_mid_turn"
@@ -141,28 +158,45 @@ func isTaskNotice(t *turn.Turn) bool {
 	return false
 }
 
+// isGoalStart reports whether a turn is the first turn of a goal
+// (/goal <condition>; internal/goals).
+func isGoalStart(t *turn.Turn) bool {
+	return t.Kind() == turn.KindAgent && t.Metadata[turn.MetaSource] == SourceSystem &&
+		t.Metadata[MetaTrigger] == goalStartTrigger
+}
+
+// goalStartTrigger is goals.KindGoalStart (the goal's first turn).
+const goalStartTrigger = "goal_start"
+
 // midTurnFoldable reports whether a queued turn is taken by the running
-// turn at a tool-round boundary: a user's prompt or a task notification.
+// turn at a tool-round boundary: a user's prompt, a task notification or
+// a goal's first turn.
 func midTurnFoldable(t *turn.Turn) bool {
-	return midTurnEligible(t) || t.Status == turn.Queued && isTaskNotice(t)
+	return midTurnEligible(t) || t.Status == turn.Queued && (isTaskNotice(t) || isGoalStart(t))
 }
 
 // foldedItem builds the user_message item and the model message of a
-// queued input taken into turn turnID. A user's prompt is wrapped as a
-// message sent while the model was working; a task notification goes as
-// its own text and its item records its source.
-func foldedItem(sessionID, turnID string, q *turn.Turn) (*conversation.Item, providers.Message, error) {
-	content := map[string]any{"text": q.Input, "delivered": DeliveryMidTurn, "queued_turn_id": q.ID}
-	notice := isTaskNotice(q)
+// queued input taken into turn turnID (delivered: DeliveryMidTurn at a
+// tool round, DeliveryTurnStart when it joins a starting turn). A user's
+// prompt taken mid-turn is wrapped as a message sent while the model was
+// working; one joining a starting turn goes as it is; a task
+// notification or a goal's first turn goes as its own text and its item
+// records its source.
+func foldedItem(sessionID, turnID string, q *turn.Turn, delivered string) (*conversation.Item, providers.Message, error) {
+	content := map[string]any{"text": q.Input, "delivered": delivered, "queued_turn_id": q.ID}
+	notice := isTaskNotice(q) || isGoalStart(q)
 	if notice {
 		content["source"] = q.Metadata[turn.MetaSource]
+		if isGoalStart(q) {
+			content["trigger"] = goalStartTrigger
+		}
 	}
 	raw, _ := json.Marshal(content)
 	item, err := conversation.New(sessionID, turnID, conversation.UserMessage, raw)
 	if err != nil {
 		return nil, providers.Message{}, err
 	}
-	if notice {
+	if notice || delivered != DeliveryMidTurn {
 		return item, providers.Message{Role: providers.RoleUser,
 			Blocks: []providers.ContentBlock{providers.TextBlock{Text: q.Input}}}, nil
 	}
@@ -171,12 +205,12 @@ func foldedItem(sessionID, turnID string, q *turn.Turn) (*conversation.Item, pro
 
 // foldDelivered marks a queued turn taken into turnID and returns the
 // events of its delivery (after its message.created).
-func foldDelivered(sessionID, turnID string, q *turn.Turn, item *conversation.Item, iteration int) []Event {
+func foldDelivered(sessionID, turnID string, q *turn.Turn, item *conversation.Item, iteration int, delivered string) []Event {
 	q.Error = ErrDeliveredMidTurn
 	q.Metadata["delivered_to"] = turnID
 	payload := map[string]any{
 		"session_id": sessionID, "turn_id": turnID, "queued_turn_id": q.ID, "item_id": item.ID,
-		"input": q.Input, "iteration": iteration, "delivered": DeliveryMidTurn,
+		"input": q.Input, "iteration": iteration, "delivered": delivered,
 	}
 	if src := q.Metadata[turn.MetaSource]; src != "" {
 		payload["source"] = src
@@ -286,7 +320,7 @@ func (c cmdMidTurn) run(ctx context.Context, a *sessionActor) (any, error) {
 		if err := q.Transition(turn.Cancelled); err != nil {
 			continue
 		}
-		item, msg, err := foldedItem(a.sessID, tr.ID, q)
+		item, msg, err := foldedItem(a.sessID, tr.ID, q, DeliveryMidTurn)
 		if err != nil {
 			return nil, err
 		}
@@ -302,7 +336,7 @@ func (c cmdMidTurn) run(ctx context.Context, a *sessionActor) (any, error) {
 			msg.Blocks = append(msg.Blocks, providers.TextBlock{Text: dec.AdditionalContext})
 		}
 		ended = append(ended, q)
-		evs = append(evs, foldDelivered(a.sessID, tr.ID, q, item, c.iteration)...)
+		evs = append(evs, foldDelivered(a.sessID, tr.ID, q, item, c.iteration, DeliveryMidTurn)...)
 		msgs = append(msgs, msg)
 	}
 	if len(ended) > 0 {

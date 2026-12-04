@@ -219,7 +219,9 @@ func TestQueueSelectRowsU5U6U7(t *testing.T) {
 	if got := f.m.comp.Placeholder(); got != "Press up to select a queued message, then Enter to edit it" {
 		t.Fatalf("placeholder %q", got)
 	}
-	if scr := f.screen(); !strings.Contains(scr, f.m.g.Prompt+" fix a") || strings.Contains(scr, f.m.g.Prompt+" fix b") {
+	// Claude Code 2.1.336: every queued prompt has its pointer while
+	// nothing is selected.
+	if scr := f.screen(); !strings.Contains(scr, f.m.g.Prompt+" fix a") || !strings.Contains(scr, f.m.g.Prompt+" fix b") {
 		t.Fatalf("queue view without a selection:\n%s", scr)
 	}
 	f.key("up")
@@ -299,7 +301,7 @@ func TestQueueSelectRowE1LocalQueue(t *testing.T) {
 	f.key("up")
 	f.key("up")
 	f.key("enter")
-	if got := f.m.comp.Value(); got != "two" || strings.Join(f.m.queue, ",") != "one,three" {
+	if got := f.m.comp.Value(); got != "two" || strings.Join(f.m.localPrompts(), ",") != "one,three" {
 		t.Fatalf("draft %q queue %v", got, f.m.queue)
 	}
 }

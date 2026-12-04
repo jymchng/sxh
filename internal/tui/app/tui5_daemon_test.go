@@ -119,6 +119,9 @@ func TestLiveTUI5Loop(t *testing.T) {
 	l.waitText("The build is green.")
 	l.waitText("Scheduled run")
 	l.waitFor("the schedule mirror", func(string) bool { return len(l.m.s.Background().Schedules()) == 1 })
+	// /loop is not an immediate command: typed while the scheduled run is
+	// still going it would be queued to the turn's end (CMD-51).
+	l.waitFor("the scheduled run to end", func(string) bool { return !l.m.busy() })
 	l.typeText("/loop")
 	l.key("enter")
 	l.waitText("check the build")

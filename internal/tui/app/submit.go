@@ -62,7 +62,7 @@ func (m *Model) sendPrompt(text string, queue bool) tea.Cmd {
 		return m.doSubmit(text, true)
 	}
 	if !connected || queue || m.busy() {
-		m.queue = append(m.queue, text)
+		m.queue = append(m.queue, promptInput(text))
 		if !connected {
 			m.toasts.Show("queued until sxh-daemon is back", m.now, 3*time.Second)
 		}
@@ -112,12 +112,17 @@ func (m *Model) submitDone(r rpcMsg) {
 	}
 }
 
-// drainQueue sends the head of the local queue when the session is idle.
+// drainQueue runs the head of the local queue when the session is idle:
+// a prompt is sent, a command or `!` input runs (midturn.go) once the
+// daemon's own queue has started too.
 func (m *Model) drainQueue() tea.Cmd {
 	if len(m.queue) == 0 || m.s.Conn().State != state.ConnConnected || m.busy() {
 		return nil
 	}
 	head := m.queue[0]
+	if head.kind != inputPrompt && len(m.s.QueuedTurns()) > 0 && m.s.Info().Status != "PAUSED" {
+		return nil // the daemon starts its queued turn first
+	}
 	m.queue = m.queue[1:]
-	return m.doSubmit(head, false)
+	return m.runLocal(head)
 }

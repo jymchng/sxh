@@ -132,7 +132,7 @@ type Model struct {
 
 	// local queue: prompts submitted while a turn runs, when the daemon
 	// has no turn queue (D9 fallback).
-	queue   []string
+	queue   []localInput
 	pending *inflight
 
 	// clock offset: min(receive − occurred_at) over recent live events.
@@ -206,7 +206,7 @@ func New(o Options) *Model {
 	m.ti.focusView = o.FocusView
 	m.runSetupHooks()
 	if p := strings.TrimSpace(o.Prompt); p != "" && o.Role.CanSubmit() {
-		m.queue = append(m.queue, p)
+		m.queue = append(m.queue, promptInput(p))
 		_ = m.comp.History().Append(historyEntry(m, p))
 	}
 	return m

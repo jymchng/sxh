@@ -1,8 +1,11 @@
 package app
 
 import (
+	"strings"
+
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/sxh-io/sxh/internal/tui/commands"
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
 )
 
@@ -20,6 +23,9 @@ import (
 
 type midTurnState struct {
 	fromCommand bool // the prompt being submitted comes from a slash command
+	// localSteps counts the daemon calls still in flight for a queued
+	// command the drain ran (trackLocal); the next entry waits for them.
+	localSteps int
 }
 
 func midTurnUI(m *Model) *midTurnState { return feature[midTurnState](m, "midturn") }
@@ -39,4 +45,179 @@ func (m *Model) sendCommandPrompt(text string) tea.Cmd {
 	st.fromCommand = true
 	defer func() { st.fromCommand = false }()
 	return m.sendPrompt(text, false)
+}
+
+// Slash commands and `!` input typed while a turn runs (Claude Code
+// 2.1.336; docs/cc-parity/midturn-queue.md). Claude Code runs a command
+// at once only when it is "immediate" (its dialogs and settings: /model,
+// /status, /goal, ...); any other command, custom commands and skills
+// included, and `!` shell input are queued: they show in the queue as
+// `❯ /name args` or `! command` and run when the turn has ended, in the
+// order they were typed. They never reach the running turn (a prompt
+// queued after them still does, at the next tool round). They wait in
+// this client's own queue (Model.queue), not the daemon's.
+
+// inputKind is the kind of an entry of the client's own queue.
+type inputKind int
+
+const (
+	inputPrompt  inputKind = iota // a prompt (the daemon had no queue, or was unreachable)
+	inputCommand                  // a slash command line, "/name args"
+	inputShell                    // a "!" command (text without the "!")
+)
+
+// localInput is an entry of the client's own queue.
+type localInput struct {
+	text string
+	kind inputKind
+}
+
+func promptInput(text string) localInput { return localInput{text: text} }
+
+// draft is the entry as the composer shows it when it is taken back.
+func (q localInput) draft() string {
+	if q.kind == inputShell {
+		return "!" + q.text
+	}
+	return q.text
+}
+
+// localPrompts lists the prompts of the client's queue (what send now
+// may send; commands and `!` input are never sent into a turn).
+func (m *Model) localPrompts() (texts []string) {
+	for _, q := range m.queue {
+		if q.kind == inputPrompt {
+			texts = append(texts, q.text)
+		}
+	}
+	return texts
+}
+
+// dropLocalPrompts removes the prompts from the client's queue and keeps
+// its commands.
+func (m *Model) dropLocalPrompts() {
+	keep := m.queue[:0:0]
+	for _, q := range m.queue {
+		if q.kind != inputPrompt {
+			keep = append(keep, q)
+		}
+	}
+	m.queue = keep
+}
+
+// midTurnCommands are the commands that run at once while a turn runs:
+// Claude Code 2.1.336's `immediate` commands, for its inline (classic)
+// screen, mapped onto sxh's names (nil: always; else when it returns
+// true for the arguments). The sxh-only commands that act on the running
+// turn, its queue or other sessions run at once too. Every other
+// command, every custom command and every skill waits for the turn's end.
+var midTurnCommands = map[string]func(args string) bool{
+	// Claude Code: immediate: true.
+	"btw": nil, "color": nil, "effort": nil, "exit": nil, "feedback": nil, "focus": nil,
+	"goal": nil, "hooks": nil, "mcp": nil, "model": nil, "permissions": nil, "plugin": nil,
+	"rename": nil, "skills": nil, "status": nil, "tasks": nil, "usage": nil,
+	// Claude Code: immediate when given arguments (add-dir, config).
+	"add-dir": hasArgs, "remove-dir": hasArgs, "config": hasArgs,
+	// sxh only: they act on the running turn, the queue, the approvals,
+	// background agents, other sessions or the view.
+	"interrupt": nil, "steer": nil, "unqueue": nil, "approvals": nil, "stop-agents": nil,
+	"agents": nil, "todos": nil, "hub": nil, "back": nil, "msg": nil, "profile": nil,
+}
+
+func hasArgs(args string) bool { return strings.TrimSpace(args) != "" }
+
+// runsMidTurn reports whether command c with args runs while a turn runs.
+func runsMidTurn(c *commands.Command, args string) bool {
+	f, ok := midTurnCommands[c.Name]
+	return ok && (f == nil || f(args))
+}
+
+// queueWhileBusy queues a command line or `!` input that must wait for
+// the running turn to end, and reports whether it did.
+func (m *Model) queueWhileBusy(q localInput) bool {
+	if !m.busy() || !m.o.Role.CanSubmit() {
+		return false
+	}
+	m.queue = append(m.queue, q)
+	return true
+}
+
+// commandLine is "/name args".
+func commandLine(name, args string) string {
+	if args = strings.TrimSpace(args); args != "" {
+		return "/" + name + " " + args
+	}
+	return "/" + name
+}
+
+// runLocal runs an entry of the client's queue once the session is idle.
+func (m *Model) runLocal(q localInput) tea.Cmd {
+	switch q.kind {
+	case inputShell:
+		return m.runShell(q.text)
+	case inputCommand:
+		name, args, _ := strings.Cut(strings.TrimPrefix(q.text, "/"), " ")
+		return m.trackLocal(m.runCommand(strings.ToLower(name), strings.TrimSpace(args)))
+	}
+	return m.doSubmit(q.text, false)
+}
+
+// A command or `!` entry left in the local queue runs once the TUI is
+// idle again: after the turn, after the entry before it (a pane it opened
+// has closed, its shell command has returned). Turn changes drain the
+// queue too (applyEvents); this hook covers the steps that change no
+// turn.
+func init() {
+	RegisterUpdateHook(func(m *Model, _ tea.Msg) tea.Cmd {
+		if len(m.queue) == 0 || m.queue[0].kind == inputPrompt || m.dlg.Len() > 0 || midTurnUI(m).localSteps > 0 {
+			return nil
+		}
+		if st := feature[shellRuns](m, "shell"); len(st.runs) > 0 {
+			return nil
+		}
+		return m.drainQueue()
+	})
+}
+
+// localStepMsg carries the message of a command a queued command started
+// (trackLocal).
+type localStepMsg struct{ inner tea.Msg }
+
+// trackLocal follows the asynchronous steps of a queued command (most
+// commands call the daemon first and open their pane when it answers, as
+// /context does) so the next queued entry waits for them: Claude Code
+// runs queued commands one after the other. Daemon-call continuations
+// (callMsg) and batches are followed; any other message ends the chain.
+func (m *Model) trackLocal(cmd tea.Cmd) tea.Cmd {
+	if cmd == nil {
+		return nil
+	}
+	midTurnUI(m).localSteps++
+	return func() tea.Msg { return localStepMsg{inner: cmd()} }
+}
+
+func init() {
+	RegisterMsgHandler(func(msg tea.Msg) MsgHandler {
+		if _, ok := msg.(localStepMsg); !ok {
+			return nil
+		}
+		return func(m *Model, msg tea.Msg) tea.Cmd {
+			st := midTurnUI(m)
+			st.localSteps = max(st.localSteps-1, 0)
+			switch in := msg.(localStepMsg).inner.(type) {
+			case nil:
+				return nil
+			case callMsg:
+				return m.trackLocal(in.then(m))
+			case tea.BatchMsg:
+				cmds := make([]tea.Cmd, 0, len(in))
+				for _, c := range in {
+					cmds = append(cmds, m.trackLocal(c))
+				}
+				return tea.Batch(cmds...)
+			default:
+				return func() tea.Msg { return in }
+			}
+		}
+	})
 }

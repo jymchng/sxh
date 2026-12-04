@@ -108,6 +108,17 @@ type Turn struct {
 	Rev          int64  `json:"-"`
 }
 
+// MetaInterruptedBy is the turn metadata naming what cancelled the turn
+// (InterruptedBySendNow: send now cut it so the queued prompts run at
+// once; docs/protocol/turns.md "Send now").
+const (
+	MetaInterruptedBy    = "interrupted_by"
+	InterruptedBySendNow = "send_now"
+)
+
+// CutBySendNow reports a turn send now cancelled.
+func (t *Turn) CutBySendNow() bool { return t.Metadata[MetaInterruptedBy] == InterruptedBySendNow }
+
 // SourceUser is the source of a turn the user submitted.
 const SourceUser = "user"
 
