@@ -449,9 +449,9 @@
   },
   "CFG-09": {
     "impl": "internal/tui (TUI-4): statusline model and context segments (TUI-4), footer (foundation)",
-    "notes": "right side '<model> · ctx N%' from model.list and usage.recorded only",
+    "notes": "right side 'ctx N%' from usage.recorded only; no model name since 2026-12-04 (owner decision, as Claude Code; plan A2). The model shows in the welcome header and /model.",
     "status": "done",
-    "tests": "TestFooterContextPercentFromUsage, TestFooterShowsEffectiveModelOnAttach, TestNoModelShownWhenUnknown, statusline TestRightStatusRealDataOnly"
+    "tests": "TestFooterContextPercentFromUsage, TestEffectiveModelOnAttach, TestNoModelShownWhenUnknown, statusline TestRightStatusRealDataOnly, statusline TestFooterRightOverride"
   },
   "CFG-10": {
     "impl": "internal/usage/module.go (session effort from session.configure {effort}, per-turn override turn.submit {effort} as turn metadata, effortFor: cleared for models without effort, provider effort_map); model.list {session_id} reports the session's effort and effort_applies (internal/usage/routes.go; docs/protocol/models.md)",
@@ -1459,7 +1459,7 @@
     "impl": "internal/tui (TUI-6): welcome header (logo, sxh and sxh-daemon versions, model · provider, workspace) printed once and scrolled away | internal/tui (TUI-4): app/tui4_header.go (header model from state.EffectiveModel at attach)",
     "notes": "The header names the session model and provider at attach (model.list session entry; TUI-4 model-at-launch) and follows session swaps. Gap: effort is not shown.",
     "status": "partial",
-    "tests": "transcript TestGolden header_only, TestViewShape, TestFooterShowsEffectiveModelOnAttach, TestHeaderFollowsSessionSwap, TestDaemonModelShownAtAttach"
+    "tests": "transcript TestGolden header_only, TestViewShape, TestEffectiveModelOnAttach, TestHeaderFollowsSessionSwap, TestDaemonModelShownAtAttach"
   },
   "LAUNCH-18": {
     "impl": "internal/tui/app/startup_warning.go (startupWarningRow: start-up and environment warnings joined with ` · `, right-aligned in a second footer row, kept for the life of the process, cut with `…`); view.go (a daemon warning row takes precedence); statusline WarningRow",

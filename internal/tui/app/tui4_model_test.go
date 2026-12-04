@@ -288,13 +288,17 @@ func TestFooterContextPercentFromUsage(t *testing.T) {
 	f.emit(f.ev("usage.recorded", map[string]any{"turn_id": "t1", "provider": "gateway", "model": "gpt-6-luna",
 		"input_tokens": 20000, "output_tokens": 300, "cache_read_tokens": 2000,
 		"session_totals": map[string]any{"input": 20000, "output": 300, "cache_read": 2000, "requests": 1, "priced": false}}))
-	f.mustContain("gpt-6-luna · ctx 2%")
+	if foot := f.footerText(); !strings.Contains(foot, "ctx 2%") || strings.Contains(foot, "gpt-6-luna") {
+		t.Fatalf("footer: want ctx 2%% and no model name:\n%s", foot)
+	}
 	if tot := state.SessionTotals(f.m.s); tot == nil || tot.Requests != 1 {
 		t.Fatalf("totals %+v", tot)
 	}
 	// A switch to a model with a smaller window updates the percentage.
 	f.emit(f.ev("session.config_changed", map[string]any{"changed": map[string]any{"model": "claude-opus-5-5", "provider": "anthropic"}}))
-	f.mustContain("claude-opus-5-5 · ctx 11%")
+	if foot := f.footerText(); !strings.Contains(foot, "ctx 11%") {
+		t.Fatalf("footer: want ctx 11%%:\n%s", foot)
+	}
 	// Unknown window: no percentage, never a guess.
 	f.emit(f.ev("session.config_changed", map[string]any{"changed": map[string]any{"model": "mystery", "provider": "x"}}))
 	if strings.Contains(f.screen(), "ctx ") {
@@ -302,10 +306,11 @@ func TestFooterContextPercentFromUsage(t *testing.T) {
 	}
 }
 
-// The footer names the model before the first turn: model.list on attach
+// The header names the model before the first turn: model.list on attach
 // reports the session's effective model even when its config leaves the
-// choice to the daemon default.
-func TestFooterShowsEffectiveModelOnAttach(t *testing.T) {
+// choice to the daemon default. The footer names no model (Claude Code;
+// owner decision 2026-12-04).
+func TestEffectiveModelOnAttach(t *testing.T) {
 	f := newTUI4Fixture(t, func(l *daemonlink.FakeLink) {
 		scriptModels(l)
 		l.Snap.Session.Config = nil
@@ -313,10 +318,10 @@ func TestFooterShowsEffectiveModelOnAttach(t *testing.T) {
 	if len(f.link.CallsTo("model.list")) == 0 {
 		t.Fatal("model.list not called on attach")
 	}
-	if !strings.Contains(f.footerText(), "gpt-6-luna") {
-		t.Fatalf("footer has no model at attach:\n%s", f.screen())
+	if strings.Contains(f.footerText(), "gpt-6-luna") {
+		t.Fatalf("footer names the model:\n%s", f.screen())
 	}
-	// The welcome header names it too (model-at-launch).
+	// The welcome header names it (model-at-launch).
 	if f.m.o.Header.Model != "gpt-6-luna" || f.m.o.Header.Provider != "gateway" {
 		t.Fatalf("header %+v", f.m.o.Header)
 	}
@@ -335,7 +340,7 @@ func TestNoModelShownWhenUnknown(t *testing.T) {
 	// A usage event names the model the call used: from then on it shows.
 	f.emit(f.ev("usage.recorded", map[string]any{"turn_id": "t1", "provider": "gateway", "model": "gpt-6-luna",
 		"input_tokens": 10, "output_tokens": 2}))
-	if !strings.Contains(f.footerText(), "gpt-6-luna") || f.m.o.Header.Model != "gpt-6-luna" {
+	if f.m.o.Header.Model != "gpt-6-luna" {
 		t.Fatalf("model from usage.recorded not shown (header %+v):\n%s", f.m.o.Header, f.screen())
 	}
 }

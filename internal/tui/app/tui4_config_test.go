@@ -263,8 +263,10 @@ func TestConfigStartupSettings(t *testing.T) {
 	}
 	f.command("/config footerStatus=on")
 	f.advance(7 * time.Second) // the toast expires
-	if !strings.Contains(f.footerText(), "gpt-6-luna") {
-		t.Fatalf("footer status hidden after footerStatus=on:\n%s", f.screen())
+	// The footer's right side has no model name (Claude Code; owner
+	// decision 2026-12-04); the setting only turns it back on.
+	if f.m.cfg.hideRight {
+		t.Fatalf("footer status still hidden after footerStatus=on:\n%s", f.screen())
 	}
 }
 

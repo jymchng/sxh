@@ -149,8 +149,8 @@ func TestFooterRightOverride(t *testing.T) {
 	s.Load(state.Snapshot{Session: state.SessionInfo{ID: "s", Config: map[string]string{"model": "gpt-6-luna"}}})
 	c := Ctx{S: s, Theme: theme.Default(), Glyphs: term.Unicode, ComposerEmpty: true, Keys: func(string) string { return "?" }}
 	plain := func() string { return strings.TrimRight(ansi.Strip(Footer(c, "", 80)), " ") }
-	if got := plain(); !strings.HasSuffix(got, "gpt-6-luna") {
-		t.Fatalf("built-in footer: %q", got)
+	if got := plain(); got != "  ? for shortcuts" {
+		t.Fatalf("built-in footer (no model name): %q", got)
 	}
 
 	// The command's line replaces the built-in right side.
@@ -190,7 +190,7 @@ func TestFooterRightOverride(t *testing.T) {
 		t.Fatalf("hidden right side: %q", got)
 	}
 	s.SetExt(ExtHideRight, false)
-	if got := plain(); !strings.HasSuffix(got, "gpt-6-luna") {
+	if got := plain(); got != "  ? for shortcuts" { // no model name on the right
 		t.Fatalf("right side back: %q", got)
 	}
 	// No session: no override, no panic.
