@@ -94,29 +94,46 @@ func (e *Entry) Title() string {
 // Group is a hub section (HUB-03).
 type Group int
 
+// The groups are Claude Code's agents view (2.1.336): Needs input,
+// Working, Completed (owner decision 2026-12-04). The Go names keep their
+// first meaning: GroupNeedsYou is Needs input, GroupRunning Working,
+// GroupIdle Completed.
 const (
 	GroupNeedsYou Group = iota
 	GroupRunning
-	GroupFailed
 	GroupIdle
 )
 
 func (g Group) String() string {
 	switch g {
 	case GroupNeedsYou:
-		return "Needs you"
+		return "Needs input"
 	case GroupRunning:
-		return "Running"
-	case GroupFailed:
-		return "Failed"
+		return "Working"
 	}
-	return "Idle"
+	return "Completed"
 }
 
-// groupOf derives a row's group from the overview status and whether this
-// client has seen a failure (HUB-03: failed or interrupted sessions not
-// yet seen need you).
-func groupOf(e *Entry, seen bool) Group {
+// key is the section's stored name (manual order, folded groups): the
+// names from before the groups took Claude Code's words, so stored
+// preferences keep working.
+func (g Group) key() string {
+	switch g {
+	case GroupNeedsYou:
+		return "needs-you"
+	case GroupRunning:
+		return "running"
+	}
+	return "idle"
+}
+
+// groupOf derives a row's group from the overview status (HUB-03), as
+// Claude Code does: a session that asks something or waits for a
+// decision needs input; a running, queued or starting one works; every
+// other one, failed and interrupted included, is completed (Claude Code
+// lists a failed session under Completed with a red ∙). A running turn
+// the daemon reports stalled needs input (an sxh signal).
+func groupOf(e *Entry) Group {
 	switch {
 	case e.NeedsInput || e.Status == StatusNeedsInput || e.ChildrenNeedingInput > 0:
 		return GroupNeedsYou
@@ -124,15 +141,11 @@ func groupOf(e *Entry, seen bool) Group {
 		return GroupNeedsYou
 	case e.Status == StatusRunning || e.Status == StatusQueued || e.Status == StatusStarting:
 		return GroupRunning
-	case e.Status == StatusFailed && !seen, e.Status == StatusInterrupted && !seen:
-		return GroupNeedsYou
-	case e.Status == StatusFailed:
-		return GroupFailed
 	}
 	return GroupIdle
 }
 
-// reasonChip is the `Needs you` chip (HUB-03): approval ×N, question,
+// reasonChip is the `Needs input` chip (HUB-03): approval ×N, question,
 // stalled, failed, interrupted.
 func reasonChip(e *Entry) string {
 	switch {
@@ -170,10 +183,6 @@ func rowLess(g Group, a, b *Entry) bool {
 	case GroupRunning:
 		if !a.CreatedAt.Equal(b.CreatedAt) {
 			return a.CreatedAt.Before(b.CreatedAt)
-		}
-	case GroupFailed:
-		if !a.UpdatedAt.Equal(b.UpdatedAt) {
-			return a.UpdatedAt.After(b.UpdatedAt)
 		}
 	default:
 		la, lb := lastActive(a), lastActive(b)

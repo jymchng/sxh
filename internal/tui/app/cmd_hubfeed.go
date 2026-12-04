@@ -10,7 +10,7 @@ import (
 )
 
 // The hub's live refresh (HUB-17). With events.subscribe_all the hub and
-// the footer's `← N need you` / `← N done` re-read session.overview
+// the footer's `← N agents` / `← N done` re-read session.overview
 // shortly after any session's lifecycle event instead of waiting for the
 // next poll; the polls stay as a safety net (10 s while the hub is open).
 // The feed is a change signal only, so a lost feed costs nothing but the

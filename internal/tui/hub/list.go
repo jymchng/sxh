@@ -91,13 +91,6 @@ type section struct {
 	rows       []*Entry
 }
 
-// isSeen reports whether the user looked at e since its last activity
-// (a failure after the look is unseen again).
-func (h *Hub) isSeen(e *Entry) bool {
-	at, ok := h.prefs.Seen[e.SessionID]
-	return ok && !lastActive(e).After(at)
-}
-
 // markSeen records that the user looked at session id now.
 func (h *Hub) markSeen(id string) {
 	e := h.entries[id]
@@ -120,7 +113,7 @@ func (h *Hub) markSeen(id string) {
 	}
 }
 
-func (h *Hub) groupOf(e *Entry) Group { return groupOf(e, h.isSeen(e)) }
+func (h *Hub) groupOf(e *Entry) Group { return groupOf(e) }
 
 func (h *Hub) pinned(id string) bool {
 	for _, p := range h.prefs.Pinned {
@@ -191,7 +184,7 @@ func (h *Hub) sections() []section {
 		}
 		return out
 	}
-	for _, g := range []Group{GroupNeedsYou, GroupRunning, GroupFailed, GroupIdle} {
+	for _, g := range []Group{GroupNeedsYou, GroupRunning, GroupIdle} {
 		var rows []*Entry
 		for _, e := range rest {
 			if h.groupOf(e) == g {
@@ -202,7 +195,7 @@ func (h *Hub) sections() []section {
 			continue
 		}
 		sortGroup(g, rows)
-		key := strings.ToLower(strings.ReplaceAll(g.String(), " ", "-"))
+		key := g.key()
 		out = append(out, section{key: key, label: g.String(), g: g, state: true, rows: h.ordered(key, rows)})
 	}
 	return out
@@ -368,10 +361,9 @@ func (f filter) empty() bool {
 
 // stateWords are the names `state:` accepts for each group.
 var stateWords = map[Group][]string{
-	GroupNeedsYou: {"needs", "need", "needs-you", "waiting", "approval", "question"},
-	GroupRunning:  {"running", "run", "working", "queued", "starting"},
-	GroupFailed:   {"failed", "fail", "error"},
-	GroupIdle:     {"idle", "done", "completed", "interrupted"},
+	GroupNeedsYou: {"needs", "need", "needs-input", "input", "awaiting", "waiting", "approval", "question"},
+	GroupRunning:  {"working", "running", "run", "queued", "starting"},
+	GroupIdle:     {"completed", "done", "idle", "interrupted"},
 }
 
 func (f filter) match(e *Entry, g Group, pinned bool) bool {

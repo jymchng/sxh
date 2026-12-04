@@ -69,7 +69,10 @@ func pill(c statusline.Ctx, text string, focused bool) string {
 	return c.Theme.Render(theme.Subtle, text)
 }
 
-// agentsSegment is `← N agents`, `← N need you` or `← for agents`.
+// agentsSegment is `← N agents` (running subagents, with `· N awaiting
+// input` when hub sessions wait), `← N agents` for hub sessions awaiting
+// input (Claude Code's words: `← 2 agents`, `← 1 agent`), `← N done` or
+// `← for agents`.
 func agentsSegment(c statusline.Ctx) (string, string) {
 	if c.S == nil {
 		return "", ""
@@ -87,7 +90,7 @@ func agentsSegment(c statusline.Ctx) (string, string) {
 	case n > 0:
 		txt := left + plural(n, "agent")
 		if needYou > 0 {
-			txt += " · " + needCount(c, needYou) + " need you"
+			txt += " · " + needCount(c, needYou) + " awaiting input"
 		}
 		if done > 0 {
 			txt += " · " + c.Theme.Render(theme.Success, capped(done)+" done")
@@ -105,7 +108,12 @@ func agentsSegment(c statusline.Ctx) (string, string) {
 	case needYou > 0:
 		// Claude Code: the count is coloured for 2.5 s when it changes
 		// (warning) or a session finishes (success), then dim.
-		return c.Theme.Render(theme.Subtle, left) + needCount(c, needYou) + c.Theme.Render(theme.Subtle, " need you"), ""
+		// The words are Claude Code's: `← 2 agents`, `← 1 agent`.
+		word := " agents"
+		if needYou == 1 {
+			word = " agent"
+		}
+		return c.Theme.Render(theme.Subtle, left) + needCount(c, needYou) + c.Theme.Render(theme.Subtle, word), ""
 	case done > 0:
 		return c.Theme.Render(theme.Subtle, left) + c.Theme.Render(theme.Success, capped(done)) + c.Theme.Render(theme.Subtle, " done"), ""
 	case c.Val(ValForAgents) == "1" && c.ComposerEmpty:
@@ -126,7 +134,7 @@ func needCount(c statusline.Ctx, n int) string {
 	return c.Theme.Render(tok, capped(n))
 }
 
-// capped writes n, or 99+ above 99 (`← 99+ need you`).
+// capped writes n, or 99+ above 99 (`← 99+ agents`).
 func capped(n int) string {
 	if n > 99 {
 		return "99+"

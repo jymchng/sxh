@@ -4,6 +4,18 @@ Running log of the sxh-tui build (Claude Code parity terminal client for sxh).
 Newest entry first. Plan and ownership: `docs/tui/plan.md`. Requirement status:
 `docs/tui/traceability.md`. Working rules: `AGENTS.md` / `CLAUDE.md`.
 
+## 2026-12-04 23:30: hub uses Claude Code's words; Ctrl+X deletes; footer without model
+
+**Landed on `main`:**
+- Footer: no model name (cceb655; owner decision, plan A2, CFG-09).
+- `worktree-agent-hubparity` (a462c35): groups `Needs input` / `Working` / `Completed` (failed and stopped sessions under `Completed`, as Claude Code), counts `N awaiting input · N working · N completed`, title `N awaiting input · sxh agents`, conversation footer `← N agents`; the second Ctrl+X deletes the session (archive then session.delete); `/archive` in the peek still archives. Live script 21/21.
+
+**Tests:** gofmt clean; `go vet`, `go build`, `go test ./...` pass on the merge.
+
+**In flight:** mid-turn agent (`!` identical to Claude Code with the follow-up model turn; sxh-only commands pinned as immediate); background-tasks agent (flaky shell-cwd test, `sxh daemon stop` with `-config`, Ctrl+B-moved shell reported once). All three agents were stopped by the usage limit at about 19:00 and resumed at 22:37.
+
+**Open:** deleting a parent session leaves its subagent sessions (the daemon does not cascade).
+
 ## 2026-12-04 18:30: agents hub and mid-turn queue merged; background-tasks agent relaunched
 
 **Landed on `main`:**

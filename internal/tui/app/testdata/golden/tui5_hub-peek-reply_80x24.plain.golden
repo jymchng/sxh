@@ -1,19 +1,19 @@
-2 need you · 1 running · 1 idle · refreshing every 2s
+1 awaiting input · 1 working · 2 completed · refreshing every 2s
 new: default model · default effort · /home/dev/src/calc · shared workspace
 left calc-mod · enter returns · esc returns
 
-  Needs you
-  ∙ flaky test hunt  provider error: rate limited                   failed    1h
+  Needs input
   ✻ refactor parser  approve execute_shell: go test ./parser…  approval ×1   20m
 
-  Running
+  Working
   · docs sweep       Editing docs/protocol.md               ↳2 (1 running)    5m
 
-  Idle
-❯ ∙ calc-mod         idle                                                    58m
+  Completed
+    … 2 more
 ╭──────────────────────────────────────────────────────────────────────────────╮
-│ calc-mod · idle                                                              │
-│ no messages yet                                                              │
+│ flaky test hunt · provider error: rate limited                               │
+│ ❯ split the parser into lexer and parser files                               │
+│ ● Split done. Running the parser tests now.                                  │
 │                                                                              │
 │ ❯ Now add a test for division by zero                                        │
 │   and run the suite.                                                         │
