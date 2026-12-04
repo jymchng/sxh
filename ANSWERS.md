@@ -3,6 +3,27 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-04 13:40
+
+**Owner:** in `claude agents`, Ctrl+R renames the session; sxh lacks it. Launch a parity study of `<bin> agents`: functionality, UI/UX, animations.
+
+- sxh's hub already has an in-place rename, but bound to Alt+R, not Ctrl+R.
+- Launched a parity agent (Opus 5.5, branch `worktree-agent-hubparity`). It will check `claude agents` 2.1.336 (bundle and live tmux captures) against `sxh agents`: layout and rows, every key and dialog (rename included), animations and timings, and live updates. Study in `docs/cc-parity/agents-hub-parity.md`; it then aligns sxh with tests and a live script.
+- It stays out of the files of the mid-turn queue agent, which runs in parallel.
+
+## 2026-12-04 13:10
+
+**Owner:** respawn the background-tasks agent ("a lot of tasks when done don't notify the session"); is "Goal set:" on later queued messages how Claude Code does it, and does Claude Code clear the goal when a turn is cancelled? Align with Claude Code; test /goal parity live; record the e2e script.
+
+- **/goal, checked against Claude Code 2.1.336** (its bundle and a live run side by side in tmux):
+  - "Goal set:" is printed once, for the /goal prompt only. sxh printed "Goal set: <message>" for every message queued during the goal's turn, because a message taken mid-turn belongs to the running turn and was drawn with that turn's origin. Fixed: such messages render as your prompt (`❯ use subagents`).
+  - Claude Code never clears a goal when a turn is interrupted: after Esc the goal stays `◎ /goal active`, unevaluated, and nothing is sent until your next message. A turn that fails pauses it ("Goal paused · the last turn could not finish · send a message to continue"). sxh cleared it in both cases ("Goal cleared (turn cancelled)"). Fixed to match.
+  - Rows now look like Claude Code's: `❯ /goal <condition>` then `⎿  Goal set: <condition>` in full; `❯ /goal clear` then `⎿  Goal cleared: <condition>`. Also fixed: /goal clear after an interrupt with a queued message printed nothing.
+  - Live script: `scripts/e2e-goal-parity.sh` (sxh in tmux on the gateway: queued message during a goal turn, Esc, /goal clear; `CC=1` runs Claude Code with the same steps). It passes.
+- **Cursor in the footer:** confirmed the difference: in sxh the input-box cursor kept showing after Down moved the focus to `N background tasks` / the agent rows. It is now hidden there and comes back on Up, as in Claude Code (checked live in tmux: cursor shown → hidden → shown).
+- **Mid-turn queue parity study launched** (Opus 5.5, branch `worktree-agent-midturn`): queued messages, slash commands typed mid-turn (including /goal), Ctrl+X Ctrl+S and the other chords, Esc with a queue, and notices; study in `docs/cc-parity/midturn-queue.md`, then alignment with tests.
+- **Background tasks (BG agent relaunched, merged):** completions are now handed to the running turn at its next tool round, as in Claude Code; several queued at once run as one turn; delivery retries and is held (never dropped) when the session cannot take it, including during shutdown. The "❯ Background command …" queued prompts came from Esc on a notification turn putting the notice text back into the input box; Esc now restores only your own prompt. That also explains the run of "Interrupted" notices: each Esc meant to clear that text interrupted the next notification turn.
+
 ## 2026-12-03 20:30
 
 **Follow-up to 18:30** (`✻ Waiting for N background agents to finish` and main going idle): done and on main (bc3223e); sxh-test is rebuilt at `0.1.0-bc3223e`.

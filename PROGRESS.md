@@ -4,6 +4,19 @@ Running log of the sxh-tui build (Claude Code parity terminal client for sxh).
 Newest entry first. Plan and ownership: `docs/tui/plan.md`. Requirement status:
 `docs/tui/traceability.md`. Working rules: `AGENTS.md` / `CLAUDE.md`.
 
+## 2026-12-04 13:20: /goal parity, background notices (BG relaunch), footer cursor
+
+**Landed on `main`** (167190c → 1519a41):
+- /goal parity with Claude Code 2.1.336: a cancelled turn keeps the goal (unevaluated), a failed turn pauses it (`goal.paused` cause `turn_error`); "Goal set:" only for the goal's own prompt (messages delivered mid-turn or steered render by their own origin, `noticeTurn`); rows `❯ /goal <cond>` + `⎿  Goal set: …`, `❯ /goal clear` + `⎿  Goal cleared: …`; turnless marks skip item-less queued turns. Live script `scripts/e2e-goal-parity.sh` (CC=1 compares with Claude Code), passing.
+- BG relaunch (fef37da, merged 13feff5): task notices handed to the running turn at the next tool round; queued notices run as one turn; `deliverNotice` retries and holds instead of dropping (paused sessions, shutdown, slow turn-start hooks); Esc restores only the user's own prompt (the cause of notices shown as queued `❯` prompts). Feature `notice_mid_turn`, row BG-29.
+- Footer focus hides the composer cursor (BG-02), as Claude Code.
+
+**Tests:** gofmt clean; `go vet`, `go build`, `go test ./...` pass on the merge; `make tui-e2e` passes; goal parity script PASS live (gpt-6-luna).
+
+**In flight:** mid-turn queue / send-now parity study and alignment (Opus 5.5, `worktree-agent-midturn`).
+
+**Notes:** pushes from this machine need `-c credential.helper='!gh auth git-credential'` (session user has gh login only). Agent worktree isolation is refused because of git dubious ownership; worktrees are created by hand.
+
 ## 2026-12-03 19:45: QUEUE-MT, PART-C, PART-X messaging, BG, hub notices, EXT-10, send-now, tool groups merged
 
 **Landed on `main`** (4e8dcc8 → 778c5c9):

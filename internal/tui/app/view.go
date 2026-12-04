@@ -185,7 +185,10 @@ func (m *Model) Render(w, h int) ([]string, *[2]int) {
 	top := m.tr.View(m.s, w, max(transH, 0), m.trOptions())
 	m.ti.lay = screenLayout{transH: len(top), compTop: len(top) + len(live) + 1, compH: len(compLines), compMax: compMax, panelH: len(panel)}
 	out := append(append(top, live...), bottom...)
-	if cx >= 0 && cy >= 0 && m.comp.Disabled() == "" {
+	// Claude Code hides the composer cursor while ↓ has moved the focus
+	// to the footer (the background-tasks pill, the agent panel rows); ↑
+	// back to the composer shows it again.
+	if cx >= 0 && cy >= 0 && m.comp.Disabled() == "" && m.dlg.Get(footerFocusID) == nil {
 		cursor = &[2]int{cx, len(top) + len(live) + cursorRow}
 	}
 	return layout.Fit(out, w, h), cursor

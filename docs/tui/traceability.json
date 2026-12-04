@@ -241,9 +241,9 @@
   },
   "BG-02": {
     "impl": "TUI (TUI-5): footer pills `1 shell` / `2 monitors` (hub/footer.go tasksSegment), ↓ from an empty composer focuses them (`enter to view tasks`), ←/→ between pills",
-    "notes": "child agents have their own `← N agents` pill and panel (AGENT-06, design §2.1) instead of one combined `N background tasks` count.",
+    "notes": "child agents have their own `← N agents` pill and panel (AGENT-06, design §2.1) instead of one combined `N background tasks` count. The composer cursor is hidden while the footer has focus (pill or agent rows) and shown again when Up returns to the composer, as Claude Code (2026-12-04).",
     "status": "done",
-    "tests": "internal/tui/app: TestTUI5FooterPillsAndFocus, TestTUI5GoldenBackgroundShell; internal/tui/hub: TestPillsAndPanel"
+    "tests": "internal/tui/app: TestTUI5FooterPillsAndFocus, TestTUI5GoldenBackgroundShell; internal/tui/hub: TestPillsAndPanel; internal/tui/app: TestFooterFocusHidesComposerCursor"
   },
   "BG-03": {
     "impl": "process.list/get/stop, monitor.list/get/stop (internal/server/routes_process.go, routes_monitor.go); TUI (TUI-5): /tasks (/bashes) pane (dialogs/tasks.go): `Background`, groups Shells / Monitors / Background agents, `Earlier in this session (N)`, empty state; Enter on the focused pill opens it",
