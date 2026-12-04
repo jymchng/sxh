@@ -3,6 +3,15 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-04 18:30
+
+**Owner:** there was another background-tasks agent; resume it.
+
+- That agent (branch `worktree-agent-ab58962638a149110`, fef37da) had finished and was merged earlier today. Relaunched on Fable in the same worktree to finish what it left open: the flaky `internal/server` TestShellCwdPersistsInsideRootsAndSurvivesRestart (traced to its BG-29 change: an exit notice is taken into the next scripted turn), `sxh daemon stop` not stopping a daemon started with `-socket`/`-config`, a Ctrl+B-moved shell whose result and exit notice can both reach the model, and a check that send-now's interrupted marking from the mid-turn branch is in.
+- It investigates first and changes code only after the mid-turn branch is on `main`.
+- Its two leftover test daemons (`/tmp/bgl`, `/tmp/bgl2`, running for over 5 hours) are stopped and their folders deleted.
+- The agents hub and mid-turn branches are merged into `main` and pushed.
+
 ## 2026-12-04 17:50
 
 **Owner:** with /goal set, sxh does not show `◎ /goal active (2m)` while Claude Code does; verify and fix. Then: "you can see on Claude Code where it is located", and "the entire composer looks different, please investigate the parity".

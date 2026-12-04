@@ -4,6 +4,18 @@ Running log of the sxh-tui build (Claude Code parity terminal client for sxh).
 Newest entry first. Plan and ownership: `docs/tui/plan.md`. Requirement status:
 `docs/tui/traceability.md`. Working rules: `AGENTS.md` / `CLAUDE.md`.
 
+## 2026-12-04 18:30: agents hub and mid-turn queue merged; background-tasks agent relaunched
+
+**Landed on `main`:**
+- `worktree-agent-hubparity` (bdb66e6, merge ad2cb91): `sxh agents` aligned with `claude agents` 2.1.336: Ctrl+R rename in place, Ctrl+T/S/X, `?` grid, `/rename` from the peek, Claude Code's row glyphs (spinner `· ✢ * ✶ ✻ ✽` at 120 ms, steady `✻`, `∙` when done), colours, age frozen at the end, Ctrl+↑/↓ group jumps. Study `docs/cc-parity/agents-hub-parity.md`; live script `scripts/e2e-hub-parity.sh` (18/18).
+- `worktree-agent-midturn` (d1d33dc): queued commands and `!` input run at turn end in order (async-command ordering bug fixed), queued prompts as one turn, `/goal` mid-turn, send-now cut, Ctrl+X Enter queues, `/clear` keeps the permission mode. Study `docs/cc-parity/midturn-queue.md`; live script `scripts/e2e-midturn-queue.sh` (17/17).
+
+**Tests:** gofmt clean; `go vet`, `go build`, `go test ./...` pass on each merge.
+
+**In flight:** background-tasks agent (Fable, `worktree-agent-ab58962638a149110`): flaky server shell-cwd test (BG-29 interaction), `sxh daemon stop` with `-config`, Ctrl+B-moved shell result delivered twice.
+
+**Owner decisions pending:** hub group and count wording (`Needs you`/`Running`/`Idle` vs Claude Code's `Needs input`/`Working`/`Completed`), Ctrl+X archives rather than deletes; sxh-only commands that still run at once mid-turn; the model on the footer's right (A2).
+
 ## 2026-12-04 17:55: composer parity: goal indicator and notices above the composer
 
 **Landed on `main`:** the notifications row (Claude Code 2.1.336): the row above the composer carries notices and `◎ /goal active (…)`, right-aligned; footer keeps mode and hints; the exit double-press replaces the footer; `? for shortcuts` only without the cycle hint; no `Goal set` / `Goal cleared` toasts. Study `docs/cc-parity/composer-parity.md`; rows BG-26, COMP-35.
