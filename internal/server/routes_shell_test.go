@@ -130,6 +130,16 @@ func TestShellCwdPersistsInsideRootsAndSurvivesRestart(t *testing.T) {
 		raw, _ := os.ReadFile(filepath.Join(root, "bg.txt"))
 		return string(raw) == "/\n"
 	})
+	// Its exit notice runs as a turn of its own (no rule answers it):
+	// wait for that turn to end, or the next turn would take the notice.
+	waitUntil(t, 10*time.Second, "the exit notice's turn", func() bool {
+		for _, tr := range e.turnsFrom("system") {
+			if strings.Contains(tr.Input, "bg.gate") && tr.Status.Terminal() {
+				return true
+			}
+		}
+		return false
+	})
 	e.waitIdle()
 	if got := e.session().Config[application.ConfigShellCwd]; got != deep {
 		t.Fatalf("a background command moved the directory to %q", got)
