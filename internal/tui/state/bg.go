@@ -247,8 +247,13 @@ func (b *Background) MarksFor(turnID string) []Mark { return b.marks[turnID] }
 // re-renders.
 func (s *Session) addMark(turnID string, m Mark) Change {
 	if turnID == "" || s.Turn(turnID) == nil {
+		// The newest turn with items on screen: the newest turn can be a
+		// queued one that never rendered (delivered mid-turn into another
+		// turn, or discarded), whose marks would never show.
 		if t := s.ActiveTurn(); t != nil {
 			turnID = t.ID
+		} else if n := len(s.items); n > 0 && s.items[n-1].TurnID != "" {
+			turnID = s.items[n-1].TurnID
 		} else if ts := s.Turns(); len(ts) > 0 {
 			turnID = ts[len(ts)-1].ID
 		}

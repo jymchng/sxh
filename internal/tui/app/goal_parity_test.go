@@ -42,3 +42,20 @@ func TestGoalPausedNotice(t *testing.T) {
 	f.has("Goal paused · the last turn could not finish · send a message to continue")
 	f.lacks("Goal cleared")
 }
+
+// /goal clear after an interrupted turn whose queued message left an
+// empty queued turn behind still prints "Goal cleared: <condition>": the
+// mark goes to the newest turn on screen, not to the item-less queued
+// turn.
+func TestGoalClearedAfterInterruptWithQueuedTurn(t *testing.T) {
+	f := tui5Fixture(t)
+	startTurn(f, "turn-1", "go", 1)
+	f.emit(f.ev("goal.set", map[string]any{"condition": "all tests pass"}))
+	q := f.ev("turn.queued", map[string]any{"turn_id": "turn-q", "position": 1})
+	q.Turn = &state.Turn{ID: "turn-q", SessionID: "ses-1", Status: state.TurnQueued, CreatedAt: f.clock.Now()}
+	f.emit(q)
+	completeTurn(f, "turn-1")
+	f.emit(f.ev("goal.cleared", map[string]any{"condition": "all tests pass", "reason": "user"}))
+	f.advance(10 * time.Millisecond)
+	f.has("Goal cleared: all tests pass")
+}

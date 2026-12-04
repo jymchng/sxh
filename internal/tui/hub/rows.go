@@ -102,6 +102,21 @@ func connector(c transcript.RenderCtx) string {
 	return "  " + c.O.Theme.Render(theme.Subtle, g) + strings.Repeat(" ", max(transcript.ResultIndent-2-term.Width(g), 1))
 }
 
+// elbowRows renders text under the row above as `  ⎿  <text>`, wrapped
+// with continuation rows at the result indent, in the subtle colour.
+func elbowRows(c transcript.RenderCtx, text string) []string {
+	ls := term.Wrap(text, max(c.W-transcript.ResultIndent, 10))
+	out := make([]string, len(ls))
+	for i, l := range ls {
+		lead := indent()
+		if i == 0 {
+			lead = connector(c)
+		}
+		out[i] = lead + c.O.Theme.Render(theme.Subtle, l)
+	}
+	return out
+}
+
 func indent() string { return strings.Repeat(" ", transcript.ResultIndent) }
 
 func bullet(c transcript.RenderCtx, tok theme.Token) string {
@@ -371,7 +386,11 @@ func renderNotice(it *state.Item, c transcript.RenderCtx) ([]string, bool) {
 	case src == "system" && kind == "process_exit":
 		return processExitRows(t, text, c), true
 	case src == "system" && kind == "goal_start":
-		return []string{bullet(c, theme.Subtle) + c.O.Theme.Render(theme.Subtle, "Goal set: "+clean(goalCondition(text, "Work toward this goal and stop when it is met:")))}, true
+		// Claude Code: the /goal command as the user's prompt, then
+		// `⎿  Goal set: <condition>` wrapped in full.
+		cond := clean(goalCondition(text, "Work toward this goal and stop when it is met:"))
+		return append(transcript.UserPrompt("/goal "+cond, c.W, c.O, transcript.UserPromptStyle{Glyph: true}),
+			elbowRows(c, "Goal set: "+cond)...), true
 	case src == "system" && kind == "goal_continue":
 		return []string{bullet(c, theme.Subtle) + c.O.Theme.Render(theme.Subtle, term.TruncateWith("Continuing toward the goal: "+clean(goalCondition(text, "Continue toward the goal:")), c.W-2, c.O.Glyphs.Ellipsis))}, true
 	case src == "schedule":
@@ -755,8 +774,9 @@ func summaryExtra(t *state.Turn, c transcript.RenderCtx) []string {
 		case state.MarkGoalPaused:
 			out = append(out, th.Render(theme.Subtle, term.TruncateWith(goalPausedLine(ev.Detail, ev.Text), c.W, g.Ellipsis)))
 		case state.MarkGoalCleared:
-			if ev.Detail == "" { // a user clear (BG-27)
-				out = append(out, th.Render(theme.Subtle, term.TruncateWith("Goal cleared: "+cutRunes(clean(ev.Text), 60), c.W, g.Ellipsis)))
+			if ev.Detail == "" { // a user clear (BG-27), as Claude Code's /goal clear
+				out = append(out, transcript.UserPrompt("/goal clear", c.W, c.O, transcript.UserPromptStyle{Glyph: true})...)
+				out = append(out, elbowRows(c, "Goal cleared: "+clean(ev.Text))...)
 				break
 			}
 			out = append(out, th.Render(theme.Subtle, term.TruncateWith("Goal cleared ("+ev.Detail+"): "+clean(ev.Text), c.W, g.Ellipsis)))
