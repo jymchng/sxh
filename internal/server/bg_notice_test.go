@@ -101,7 +101,7 @@ func TestBGExitNoticeTakenAtTheNextToolRound(t *testing.T) {
 	f.SetSteps(fake.TextStep{Chunks: []string{"later"}})
 	e.submit("later")
 	last := e.lastRequest()
-	if strings.Count(last, "fold-xyz") != 1 || strings.Contains(last, "The user sent a new message") {
+	if strings.Count(last, "Command: echo fold-xyz") != 1 || strings.Contains(last, "The user sent a new message") {
 		t.Fatalf("rebuilt history:\n%s", last)
 	}
 }
@@ -135,7 +135,7 @@ func TestBGSeveralNoticesQueuedRunAsOneTurn(t *testing.T) {
 		t.Fatalf("requests = %d, want 2 (three notices, one turn)", len(reqs))
 	}
 	for _, m := range []string{"batch-one", "batch-two", "batch-three"} {
-		if strings.Count(requestText(reqs[1]), m) != 1 {
+		if strings.Count(requestText(reqs[1]), "Command: echo "+m+"\n") != 1 {
 			t.Fatalf("%s not once in the notice turn:\n%s", m, requestText(reqs[1]))
 		}
 	}
@@ -194,6 +194,8 @@ func TestBGNoticeSurvivesACancelledTurn(t *testing.T) {
 
 func TestBGNoticeHeldWhileThePausedSessionCannotTakeIt(t *testing.T) {
 	e := startE1(t, nil)
+	e.d.Fake().SetSteps(fake.TextStep{Chunks: []string{"hi"}})
+	e.submit("first")
 	if _, err := e.d.App.SessionPause(context.Background(), e.sid, false); err != nil {
 		t.Fatal(err)
 	}
@@ -207,12 +209,12 @@ func TestBGNoticeHeldWhileThePausedSessionCannotTakeIt(t *testing.T) {
 	}
 	e.d.Fake().SetSteps(fake.TextStep{Chunks: []string{"ok"}})
 	e.submit("what happened?")
-	if last := e.lastRequest(); strings.Count(last, "held-xyz") != 1 {
+	if last := e.lastRequest(); strings.Count(last, "Command: echo held-xyz") != 1 {
 		t.Fatalf("the held notice did not reach the next user turn once:\n%s", last)
 	}
 	e.d.Fake().SetSteps(fake.TextStep{Chunks: []string{"ok"}})
 	e.submit("and now?")
-	if last := e.lastRequest(); strings.Count(last, "held-xyz") != 1 {
+	if last := e.lastRequest(); strings.Count(last, "Command: echo held-xyz") != 1 {
 		t.Fatalf("the held notice was delivered again:\n%s", last)
 	}
 }

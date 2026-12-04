@@ -233,6 +233,33 @@ queued (`turn.queued`) behind a running turn. Their `Turn.source` and
   the command a `description` ([shell](shell.md)), the notice starts with
   `Background command "<description>" completed (exit code N).` A process
   stopped by the agent or a user produces no turn.
+- **Task notifications** (feature `notice_mid_turn`, BG-29; Claude Code
+  2.1.336 queues a finished background shell, a monitor event and a
+  finished background agent as `task-notification` commands of priority
+  `next`): a process exit, a monitor event or end, and a subagent's
+  completion notice (`source: "subagent"`, `metadata.trigger:
+  "task_notification"`) are **taken by a running turn at its next
+  tool-round boundary**, exactly like a queued user prompt
+  ([turns](turns.md) "Mid-turn delivery"): the queued turn ends
+  `CANCELLED` with `error: "delivered_mid_turn"` and
+  `metadata.delivered_to`, and the running turn gets a `user_message`
+  `{text, delivered: "mid_turn", queued_turn_id, source}`. The model sees
+  the notice's own text (it already says it is automatic), **not** the
+  "The user sent a new message" wrapper. A turn that ends without another
+  tool round leaves them queued; the queue drain then starts the oldest
+  and **takes every other queued task notification into the same turn**
+  at its start (`turn.queued_delivered` with `iteration: 0`): several
+  completions at once are one turn. A completion never cancels or
+  interrupts a running turn, and a cancelled turn leaves the queue as it
+  was (the notices run next).
+- **Exactly once.** Each delivery attempt has its own idempotency key and
+  the full turn-start ask timeout (the caller's deadline does not apply);
+  an attempt whose session actor did not answer in time is retried with
+  the same key, so a submit the actor still ran is not queued twice. An
+  input the session cannot take now (daemon stopping, session paused,
+  no answer after 3 attempts) is held as a notice (below). A process
+  that exits on its own while the daemon is closing is held as a notice
+  too. Only a session that is gone, closed or terminal drops it.
 
 ## Notices (never a turn)
 
@@ -252,7 +279,10 @@ system) never take them.
   monitors;
 - crash recovery found processes and monitors lost;
 - automatic inputs (monitor, schedule, process-exit and goal
-  continuation turns) that were still queued when the daemon stopped.
+  continuation turns) that were still queued when the daemon stopped;
+- task notifications the session could not take when they arrived
+  (paused session, daemon stopping, actor not answering) and process
+  exits during shutdown.
 
 ## Daemon restart and shutdown
 

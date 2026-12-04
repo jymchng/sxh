@@ -15,6 +15,7 @@ Capability strings (`runtime.capabilities.features`):
 | `usage_estimates` | ephemeral `usage.estimated` while a response streams |
 | `provider_retry_events` | ephemeral `provider.retrying` before each retry of a model call |
 | `queue_mid_turn` | queued user prompts are delivered to the running turn at its next tool-round boundary (`turn.queued_delivered`); `turn.submit {delivery}` |
+| `notice_mid_turn` | queued task notifications (process exit, monitor event/end, subagent completion) are taken at the next tool round too, unwrapped, with `source` on the item; queued ones start together as one turn (BG-29) |
 | `turn_send_now` | `turn.send_now`: the queued prompts go to the running turn at once (running shells and subagents move to the background, else the turn is interrupted); ephemeral `turn.send_now` |
 
 The turn queue itself (`turn.submit {queue:true}`, `turn.queue.list`,
@@ -93,9 +94,15 @@ to end: the running turn takes it at its next tool-round boundary.
   calls ends the turn first; the queue then drains as before.
 - **What is taken.** Every `QUEUED` turn of the session, oldest first,
   that is a plain agent turn (no `kind`), whose `source` is `user`, and
-  that was not submitted with `delivery: "turn_end"`. Inputs the daemon
-  queued itself (`monitor`, `message`, `schedule`, `system`, `subagent`)
-  and turns of another kind wait for the turn's end. Nothing is taken
+  that was not submitted with `delivery: "turn_end"`, **and** every
+  queued task notification (feature `notice_mid_turn`: a process exit, a
+  monitor event or end, a subagent completion notice; see
+  [processes](processes.md) "Delivery to the agent"; their item and
+  `turn.queued_delivered` carry `source`, and the model gets their text
+  unwrapped). Other inputs the daemon queued itself (`message`,
+  `schedule`, other `system` inputs such as a goal continuation) and
+  turns of another kind wait for the turn's end. Send now
+  (`turn.send_now`) raises the user's prompts only. Nothing is taken
   while the turn is being cancelled, the session is paused or the daemon
   shuts down: those prompts stay queued.
 - **Hooks.** UserPromptSubmit hooks run for each prompt first (as at a
