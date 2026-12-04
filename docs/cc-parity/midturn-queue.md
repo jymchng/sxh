@@ -69,9 +69,14 @@ hub, back, msg, profile. Every other command is queued.
 Queued commands and `!` input live in the TUI's local queue (they are
 TUI actions, not daemon input); typed prompts stay in the daemon's queue
 so the running turn can take them mid-turn. A local entry runs once the
-TUI is idle again: after the turn, after the entry before it (a pane it
-opened has closed, its shell command has returned), and after the
-daemon's queued turns have started.
+TUI is idle again: after the turn, after the entry before it (its
+daemon calls have answered, a pane it opened has closed, its shell
+command has returned), and after the daemon's queued turns have
+started.
+
+`/clear` keeps the permission mode, as in Claude Code (the live script
+found that steps after `/clear` stopped at approval prompts: the new
+session had dropped `--dangerously-skip-permissions`).
 
 ## 3. Evidence notes
 
@@ -148,7 +153,8 @@ daemon's queued turns have started.
   `TestMidTurnImmediateCommandRunsAtOnce`, `TestMidTurnShellInputIsQueued`,
   `TestMidTurnQueuedCommandsRunInOrder`, `TestSendNowLeavesQueuedCommands`,
   `TestQueueViewDrawsEachPrompt`, `TestGoalSetMidTurnRows`,
-  `TestSendNowCutRows`, `TestQueueSubmitMidTurn`; goldens `queued`, `queued-notice`.
+  `TestSendNowCutRows`, `TestQueueSubmitMidTurn`, `TestQueuedCommandWaitsForAsyncCommand`;
+  `TestClearKeepsPermissionMode` (`tui4_resume_test.go`); goldens `queued`, `queued-notice`.
 - Features: `internal/server` `TestMidTurnQueueFeaturesAdvertised`.
 - pty scenarios (`tests/tui/midturn_test.go`):
   `TestQueuedCommandAndShellRunAfterTurn`,
