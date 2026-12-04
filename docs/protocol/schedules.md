@@ -203,7 +203,7 @@ fallback; anything else is an evaluator error, never "met").
   false`) when the agent cannot progress without the user (it asked a
   question it needs answered, or needs a decision, credentials or access
   only the user can give): `goal.evaluated {met: false, blocked: true}`
-  and `goal.paused {reason}`; no continuation is sent and the goal shows
+  and `goal.paused {cause: "blocked", reason}`; no continuation is sent and the goal shows
   `paused` (a client renders Claude Code's `◎ /goal paused`). While
   paused, turns not started by the user (monitors, notices, schedules)
   are not evaluated. The next turn **the user** starts resumes it:
@@ -213,14 +213,22 @@ fallback; anything else is an evaluator error, never "met").
   goal is cleared with `reason: "max_iterations"` instead of continuing.
   With `0` (the default) there is no cap. Any value up to the largest
   unsigned 64-bit integer is accepted.
-- A **failed** or **cancelled** turn clears the goal (`turn_failed`,
-  `turn_cancelled`): the user interrupted or the provider is failing.
+- A **cancelled** turn (the user interrupted) never clears the goal, as
+  in Claude Code: it is not evaluated, no continuation is sent, and the
+  goal stays active; the next turn that ends is evaluated as usual. No
+  event is written.
+- A **failed** turn pauses the goal instead of clearing it:
+  `goal.paused {cause: "turn_error", reason: <the turn's error>}`, no
+  continuation; a client renders Claude Code's `Goal paused · the last
+  turn could not finish · send a message to continue` (`… the request
+  was rate limited · send a message to retry` when the error is a rate
+  limit). The user's next turn resumes it (`goal.resumed`).
 - An **evaluator error** (provider failure, unparsable answer) is
   recorded in `goal.evaluated {error}` and sends nothing; the goal stays
   and is evaluated again after the next turn.
 - At most one continuation waits at a time, and a daemon restart never
-  sends one (a queued continuation is dequeued at startup and the goal
-  is cleared with `turn_cancelled`, detail `dequeued`).
+  sends one (a queued continuation is dequeued at startup; the goal
+  stays active and waits for the user's next turn).
 
 Evaluator model: `goals.model` / `goals.provider` (default: the
 session's provider and model). Its token usage is reported in
@@ -234,9 +242,9 @@ session's provider and model). Its token usage is reported in
 | `goal.set` | `{session_id, condition, max_iterations, replaced?}` |
 | `goal.evaluated` | `{session_id, turn_id, condition, met, blocked?, reason, iteration, max_iterations, error?, provider?, model?, usage?: {input_tokens, output_tokens, cache_read_tokens, cache_write_tokens}}` |
 | `goal.achieved` | `{session_id, turn_id, condition, reason, iterations, turns, evaluations, duration_ms}` |
-| `goal.paused` | `{session_id, turn_id, condition, reason, iterations, evaluations}` |
+| `goal.paused` | `{session_id, turn_id, condition, cause: "blocked" \| "turn_error", reason, iterations, evaluations}` |
 | `goal.resumed` | `{session_id, turn_id, condition}` (the user's turn that resumed it) |
-| `goal.cleared` | `{session_id, condition, reason: "user" \| "max_iterations" \| "turn_failed" \| "turn_cancelled" \| "undeliverable" \| "session_archived", iterations, evaluations, detail?}` |
+| `goal.cleared` | `{session_id, condition, reason: "user" \| "max_iterations" \| "undeliverable" \| "session_archived", iterations, evaluations, detail?}` (`turn_failed` and `turn_cancelled` appear only in events from older daemons) |
 
 `turns` in `goal.achieved` counts the start turn plus the
 continuations. For the `✔ Goal achieved (<elapsed> · N turns · <tokens>

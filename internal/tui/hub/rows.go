@@ -355,7 +355,7 @@ var (
 // renderNotice renders the user_message of a turn the daemon started by
 // itself. Turns from the user (or of unknown origin) render normally.
 func renderNotice(it *state.Item, c transcript.RenderCtx) ([]string, bool) {
-	t := c.S.Turn(it.TurnID)
+	t := noticeTurn(it, c.S)
 	if t == nil || t.Metadata == nil {
 		return nil, false
 	}
@@ -402,6 +402,42 @@ func hasInbound(s *state.Session, turnID string) bool {
 		}
 	}
 	return false
+}
+
+// noticeTurn is the turn whose metadata says where a user_message came
+// from. A message queued during a turn and taken at a tool round
+// ("delivered": "mid_turn") or steered into it ("steered": true) belongs
+// to the running turn but not to its origin: it renders by its own
+// queued turn when the mirror has it, else as the user's prompt. Without
+// this every message typed during a /goal turn rendered as "Goal set:
+// <message>", and queued notices as plain prompts.
+func noticeTurn(it *state.Item, s *state.Session) *state.Turn {
+	var c struct {
+		Delivered    string `json:"delivered"`
+		Steered      bool   `json:"steered"`
+		QueuedTurnID string `json:"queued_turn_id"`
+	}
+	_ = json.Unmarshal(it.Content, &c)
+	if c.Delivered == "" && !c.Steered {
+		return s.Turn(it.TurnID)
+	}
+	if c.QueuedTurnID != "" && c.QueuedTurnID != it.TurnID {
+		return s.Turn(c.QueuedTurnID)
+	}
+	return nil
+}
+
+// goalPausedLine is Claude Code's notice for a paused goal (cause from
+// goal.paused, reason the failure text for turn_error).
+func goalPausedLine(cause, reason string) string {
+	if cause == "turn_error" {
+		r := strings.ToLower(reason)
+		if strings.Contains(r, "rate limit") || strings.Contains(r, "429") {
+			return "Goal paused · the request was rate limited · send a message to retry"
+		}
+		return "Goal paused · the last turn could not finish · send a message to continue"
+	}
+	return "Goal paused · send a message to continue, or run /goal clear"
 }
 
 func goalCondition(text, prefix string) string {
@@ -716,6 +752,8 @@ func summaryExtra(t *state.Turn, c transcript.RenderCtx) []string {
 			}
 		case state.MarkGoalNotMet:
 			out = append(out, th.Render(theme.Subtle, term.TruncateWith("◯ Goal not met yet: "+clean(ev.Text), c.W, g.Ellipsis)))
+		case state.MarkGoalPaused:
+			out = append(out, th.Render(theme.Subtle, term.TruncateWith(goalPausedLine(ev.Detail, ev.Text), c.W, g.Ellipsis)))
 		case state.MarkGoalCleared:
 			if ev.Detail == "" { // a user clear (BG-27)
 				out = append(out, th.Render(theme.Subtle, term.TruncateWith("Goal cleared: "+cutRunes(clean(ev.Text), 60), c.W, g.Ellipsis)))

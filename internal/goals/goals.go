@@ -75,11 +75,21 @@ const (
 	ClearedByUser        = "user"
 	ClearedReplaced      = "replaced"
 	ClearedMaxIterations = "max_iterations"
+	// ClearedTurnFailed and ClearedTurnCancelled appear only in events
+	// written by older daemons: failed turns now pause the goal and
+	// cancelled turns leave it active.
 	ClearedTurnFailed    = "turn_failed"
 	ClearedTurnCancelled = "turn_cancelled"
 	ClearedUndeliverable = "undeliverable" // the session cannot take a continuation
 	ClearedArchived      = "session_archived"
 	ClearedTerminated    = "session_terminated"
+)
+
+// Causes of goal.paused (payload "cause"); absent means the evaluator
+// found the agent blocked on the user.
+const (
+	PausedBlocked   = "blocked"
+	PausedTurnError = "turn_error"
 )
 
 // Store persists goals. Writes commit the record change and the given
@@ -324,7 +334,10 @@ const (
 	OutcomeEvalFailed Outcome = "eval_error" // the evaluator failed; nothing sent
 	OutcomeAchieved   Outcome = "achieved"
 	OutcomeContinued  Outcome = "continued"
-	OutcomePaused     Outcome = "paused" // blocked on the user, or still paused
+	OutcomePaused     Outcome = "paused" // blocked on the user, a failed turn, or still paused
+	// OutcomeInterrupted: the turn was cancelled; the goal stays active,
+	// unevaluated, until a later turn ends.
+	OutcomeInterrupted Outcome = "interrupted"
 )
 
 // OnTurnEnd evaluates the session's goal after a turn. It makes a model
@@ -339,15 +352,30 @@ func (s *Service) OnTurnEnd(ctx context.Context, end TurnEnd) Outcome {
 		}
 		return OutcomeNoGoal
 	}
-	// Stop on failure or cancel: the user interrupted, or the provider is
-	// failing; either way an automatic continuation would be wrong.
+	// A cancelled or failed turn never clears the goal (Claude Code: the
+	// goal is a session Stop hook; an interrupted turn is simply not
+	// evaluated, and a turn that could not finish pauses the goal with
+	// "Goal paused · the last turn could not finish · send a message to
+	// continue"). Either way no automatic continuation is sent.
 	if end.Cancelled || end.Failed {
-		reason := ClearedTurnFailed
-		if end.Cancelled {
-			reason = ClearedTurnCancelled
+		if g.PendingTurnID == end.TurnID {
+			g.PendingTurnID = "" // that continuation is over
 		}
-		s.clear(ctx, g, reason, end.Error)
-		return OutcomeCleared
+		if end.Cancelled || g.Paused() {
+			if err := s.deps.Store.Put(ctx, g); err != nil {
+				s.log.Warn("goals: record interrupted turn", "session", g.SessionID, "err", err)
+			}
+			return OutcomeInterrupted
+		}
+		now := s.now()
+		g.PausedAt, g.PausedReason, g.UpdatedAt = &now, end.Error, now
+		if err := s.deps.Store.Put(ctx, g, Event{Type: EventPaused, Payload: map[string]any{
+			"session_id": g.SessionID, "turn_id": end.TurnID, "condition": g.Condition, "reason": end.Error,
+			"cause": PausedTurnError, "iterations": g.Iterations, "evaluations": g.Evaluations,
+		}}); err != nil {
+			s.log.Warn("goals: record pause", "session", g.SessionID, "err", err)
+		}
+		return OutcomePaused
 	}
 	// At most one continuation waits at a time: when the turn that just
 	// ended is not the one the loop is waiting for and that one is still
@@ -421,7 +449,7 @@ func (s *Service) OnTurnEnd(ctx context.Context, end TurnEnd) Outcome {
 		g.PausedAt, g.PausedReason, g.PendingTurnID = &now, reason, ""
 		if err := s.deps.Store.Put(ctx, g, evaluated, Event{Type: EventPaused, Payload: map[string]any{
 			"session_id": g.SessionID, "turn_id": end.TurnID, "condition": g.Condition, "reason": reason,
-			"iterations": g.Iterations, "evaluations": g.Evaluations,
+			"cause": PausedBlocked, "iterations": g.Iterations, "evaluations": g.Evaluations,
 		}}); err != nil {
 			s.log.Warn("goals: record pause", "session", g.SessionID, "err", err)
 		}
