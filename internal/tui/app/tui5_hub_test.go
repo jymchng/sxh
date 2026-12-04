@@ -236,22 +236,22 @@ func TestTUI5HubStopThenArchive(t *testing.T) {
 	f.m.openHub(false)
 	f.advance(0)
 	f.selectRow("ses-3")
-	f.key("x")
+	f.key("ctrl+x")
 	if c := f.link.CallsTo("turn.cancel"); len(c) != 1 || c[0].Args[0] != "ses-3" || c[0].Args[1] != "t-3" {
 		t.Fatalf("cancel %+v", c)
 	}
-	f.key("x")
+	f.key("ctrl+x")
 	if p := f.lastCall("session.archive"); p["session_id"] != "ses-3" {
 		t.Fatalf("archive %+v", p)
 	}
 	// The attached session is never archived from the hub.
 	f.selectRow("ses-1")
-	f.key("x")
-	f.key("x")
+	f.key("ctrl+x")
+	f.key("ctrl+x")
 	if len(f.link.CallsTo("session.archive")) != 1 {
 		t.Fatal("archived the attached session")
 	}
-	f.has("cannot archive the session you are attached to")
+	f.has("cannot remove the session you are attached to")
 }
 
 func TestTUI5HubClosedGates(t *testing.T) {
@@ -277,9 +277,9 @@ func TestTUI5HubClosedGates(t *testing.T) {
 	f.selectRow("ses-7")
 	f.key("alt+f")
 	f.has("forking needs daemon fork support")
-	f.key("x")
-	f.key("x")
-	f.has("archiving needs daemon support (session.archive)")
+	f.key("ctrl+x")
+	f.key("ctrl+x")
+	f.has("removing needs daemon support (session.archive)")
 	if len(f.link.CallsTo("session.archive")) != 0 {
 		t.Fatal("archive called with the gate closed")
 	}
@@ -290,7 +290,7 @@ func TestTUI5HubRootCtrlC(t *testing.T) {
 	f.m.o.Hub = true
 	f.m.openHub(true)
 	f.advance(0)
-	f.has("type a task and press enter")
+	f.has("? for shortcuts")
 	f.typeText("draft task")
 	f.key("ctrl+c")
 	if f.hub() == nil || strings.Contains(f.screen(), "draft task") {

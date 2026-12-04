@@ -145,6 +145,9 @@ func keyMsg(k string) tea.KeyPressMsg {
 	if strings.HasPrefix(k, "alt+") {
 		mod, k = tea.ModAlt, strings.TrimPrefix(k, "alt+")
 	}
+	if strings.HasPrefix(k, "ctrl+") {
+		mod, k = mod|tea.ModCtrl, strings.TrimPrefix(k, "ctrl+")
+	}
 	codes := map[string]rune{"home": tea.KeyHome, "down": tea.KeyDown, "up": tea.KeyUp, "right": tea.KeyRight,
 		"esc": tea.KeyEscape, "enter": tea.KeyEnter, "space": tea.KeySpace}
 	if c, ok := codes[k]; ok {
@@ -220,11 +223,11 @@ func TestHubKeysEmitIntents(t *testing.T) {
 	if h.Selected() != "c" {
 		t.Fatalf("down: %q", h.Selected())
 	}
-	if m, ok := key(h, e, "x").(StopIntent); !ok || m.SessionID != "c" || m.TurnID != "tc" {
-		t.Fatalf("x: %#v", m)
+	if m, ok := key(h, e, "ctrl+x").(StopIntent); !ok || m.SessionID != "c" || m.TurnID != "tc" {
+		t.Fatalf("ctrl+x: %#v", m)
 	}
-	if m, ok := key(h, e, "x").(ArchiveIntent); !ok || m.SessionID != "c" {
-		t.Fatalf("x x: %#v", m)
+	if m, ok := key(h, e, "ctrl+x").(ArchiveIntent); !ok || m.SessionID != "c" {
+		t.Fatalf("ctrl+x ctrl+x: %#v", m)
 	}
 	if _, ok := key(h, e, "alt+l").(RefreshIntent); !ok {
 		t.Fatal("alt+l did not refresh")
@@ -476,7 +479,7 @@ func TestCursorOnInputRowWithHint(t *testing.T) {
 	e := env(term.Unicode)
 	h := New(Options{CanSubmit: true})
 	h.SetOverview(entries(), "", t0, false)
-	for _, hint := range []string{"", "cannot archive the session you are attached to"} {
+	for _, hint := range []string{"", "cannot remove the session you are attached to"} {
 		h.Toast(hint, t0)
 		lines := h.View(e, 80, 24)
 		_, y, ok := h.Cursor(e, 80, 24)
@@ -486,8 +489,9 @@ func TestCursorOnInputRowWithHint(t *testing.T) {
 	}
 }
 
-// x on the session the user came from never arms an archive that the app
-// refuses: an idle one says so at once, and a second x does not archive.
+// Ctrl+X on the session the user came from never arms a removal that the
+// app refuses: an idle one says so at once, and a second press does not
+// remove it.
 func TestStopOnCameFromSessionNeverArchives(t *testing.T) {
 	e := env(term.Unicode)
 	h := New(Options{CanSubmit: true, CameFrom: "a", CameFromTitle: "idle one"})
@@ -496,11 +500,11 @@ func TestStopOnCameFromSessionNeverArchives(t *testing.T) {
 		t.Fatalf("selected %q", h.Selected())
 	}
 	for i := 0; i < 2; i++ {
-		if m := key(h, e, "x"); m != nil {
-			t.Fatalf("x #%d on the attached session emitted %#v", i+1, m)
+		if m := key(h, e, "ctrl+x"); m != nil {
+			t.Fatalf("ctrl+x #%d on the attached session emitted %#v", i+1, m)
 		}
 	}
-	if !strings.Contains(strings.Join(h.View(e, 80, 24), "\n"), "cannot archive the session you are attached to") {
+	if !strings.Contains(strings.Join(h.View(e, 80, 24), "\n"), "cannot remove the session you are attached to") {
 		t.Fatal("no refusal hint on the attached session")
 	}
 }

@@ -15,15 +15,15 @@ func viewAt(h *Hub, at time.Time) string {
 	return plain(h.View(e, 100, 24))
 }
 
-// Owner report: "cannot archive the session you are attached to" never
+// Owner report: "cannot archive (now: remove) the session you are attached to" never
 // went away. Hub notices leave after Claude Code's 8 s (HRo), and the
 // hub asks for a frame then.
 func TestHubNoticeExpires(t *testing.T) {
 	e := env(term.Unicode)
 	h := New(Options{CanSubmit: true, CameFrom: "a", CameFromTitle: "idle one"})
 	h.SetOverview(entries(), "", t0, false)
-	key(h, e, "x")
-	const refusal = "cannot archive the session you are attached to"
+	key(h, e, "ctrl+x")
+	const refusal = "cannot remove the session you are attached to"
 	if !strings.Contains(viewAt(h, t0.Add(7*time.Second)), refusal) {
 		t.Fatal("no refusal before 8 s")
 	}
@@ -42,29 +42,35 @@ func TestHubNoticeExpires(t *testing.T) {
 	}
 }
 
-// "x again to archive" lasts as long as the arm (2 s), and a stop result
-// while armed restarts both.
+// HUB-12: Ctrl+X arms the row (Claude Code: its activity reads "ctrl+x
+// again to remove" in the error colour, the footer "ctrl+x to confirm")
+// for 2 s, with a frame asked for the end of the arm; a stop result while
+// armed restarts it as "stopped · ctrl+x again to remove".
 func TestHubArmNoticeFollowsTheArm(t *testing.T) {
 	h, e := newHub(Options{})
 	viewAt(h, t0) // the first view selects the first row
 	sel := h.Selected()
-	key(h, e, "x")
-	if !strings.Contains(viewAt(h, t0.Add(1900*time.Millisecond)), "x again to archive") {
-		t.Fatalf("no arm notice (sel %q):\n%s", sel, viewAt(h, t0))
+	key(h, e, "ctrl+x")
+	out := viewAt(h, t0.Add(1900*time.Millisecond))
+	if !strings.Contains(out, "ctrl+x again to remove") || !strings.Contains(out, "ctrl+x to confirm") {
+		t.Fatalf("no arm (sel %q):\n%s", sel, out)
 	}
-	if strings.Contains(viewAt(h, t0.Add(2*time.Second)), "x again to archive") {
-		t.Fatal("the arm notice outlived the arm")
+	if next := h.NextFrame(t0); next.IsZero() || next.After(t0.Add(2*time.Second)) {
+		t.Fatalf("no frame for the end of the arm: %v", next)
+	}
+	if strings.Contains(viewAt(h, t0.Add(2*time.Second)), "again to remove") {
+		t.Fatal("the arm outlived 2 s")
 	}
 	h.Stopped(sel, t0.Add(time.Second))
-	if !strings.Contains(viewAt(h, t0.Add(2900*time.Millisecond)), "stopped · x again to archive") {
-		t.Fatal("no re-armed notice after the stop")
+	if !strings.Contains(viewAt(h, t0.Add(2900*time.Millisecond)), "stopped · ctrl+x again to remove") {
+		t.Fatal("no re-armed row after the stop")
 	}
-	if strings.Contains(viewAt(h, t0.Add(3*time.Second)), "x again") {
-		t.Fatal("the re-armed notice outlived the arm")
+	if strings.Contains(viewAt(h, t0.Add(3*time.Second)), "again to remove") {
+		t.Fatal("the re-armed row outlived the arm")
 	}
 	h.Stopped(sel, t0.Add(10*time.Second)) // the arm has lapsed: a plain result
-	if out := viewAt(h, t0.Add(10*time.Second)); !strings.Contains(out, "stopped") || strings.Contains(out, "x again") {
-		t.Fatalf("lapsed arm still offers the archive:\n%s", out)
+	if out := viewAt(h, t0.Add(10*time.Second)); !strings.Contains(out, "stopped") || strings.Contains(out, "again to remove") {
+		t.Fatalf("lapsed arm still offers the removal:\n%s", out)
 	}
 }
 
