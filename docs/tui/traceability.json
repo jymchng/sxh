@@ -743,9 +743,9 @@
   },
   "CMD-51": {
     "impl": "internal/tui/app/midturn.go (midTurnCommands: Claude Code 2.1.336 immediate commands plus sxh's steering commands run at once; others are queued and run after the turn); keys.go, shell.go (queueWhileBusy)",
-    "notes": "Commands wait for the turn end unless Claude Code marks them immediate (list in docs/cc-parity/midturn-queue.md); /context now waits as in CC. Gap: /usage (/cost, /stats), /effort and /autocompact are not built (planned or absent).",
+    "notes": "Commands wait for the turn end unless Claude Code marks them immediate (list in docs/cc-parity/midturn-queue.md); /context now waits as in CC. Gap: /usage (/cost, /stats), /effort and /autocompact are not built (planned or absent). | owner decision 2026-12-04: sxh-only commands (steer, msg, approvals, interrupt, unqueue, stop-agents, agents, todos, hub, back, profile) run at once mid-turn",
     "status": "partial",
-    "tests": "internal/tui/app: TestTUI5GoldenTasksPane (/tasks opens while turn-1 runs); internal/tui/app: TestMidTurnImmediateCommandRunsAtOnce, TestMidTurnCommandIsQueuedUntilTurnEnd; tests/tui (pty): TestQueuedCommandAndShellRunAfterTurn"
+    "tests": "internal/tui/app: TestTUI5GoldenTasksPane (/tasks opens while turn-1 runs); internal/tui/app: TestMidTurnImmediateCommandRunsAtOnce, TestMidTurnCommandIsQueuedUntilTurnEnd; tests/tui (pty): TestQueuedCommandAndShellRunAfterTurn, internal/tui/app: TestSxhOnlyCommandsRunMidTurn"
   },
   "CMD-53": {
     "impl": "internal/tui/commands/commands.go (Command: Name, Aliases, ArgHint, Description, Gate/Requires/Planned availability, Hidden, Run; Register rejects duplicates; Lookup, Entries, Availability, Suggest); the registry feeds the / menu (internal/tui/app/app.go menu items from commands.Entries), /help (cmd_help.go) and key bindings (`command:<name>` actions, internal/tui/keymap/config.go, internal/tui/app/keys.go); internal/tui/app/customcmds.go (daemon commands, skills and MCP prompts labelled `(project)`, `(user)`, `(skill)`, `(MCP)`)",
@@ -868,10 +868,10 @@
     "tests": "TestMentionsAgentsAndMCP, internal/extensions/module/TestMCPPromptsAndResources, internal/agents/subagents_l3_test.go:TestDefinitionsTrustedVsUntrusted, internal/agents/messaging_l3_test.go:TestPeersReflectTreeAndAllowList, internal/agents/subagents_l3_test.go:TestDefinitionsListPicker, internal/agents/agents_test.go:TestMentionedAgents, internal/agents/subagents_l3_test.go:TestAgentMentionAsksForDelegation"
   },
   "COMP-19": {
-    "impl": "session.shell (internal/application/workspace.go, routes_workspace.go); user_shell history mapper | internal/tui (TUI-2)",
-    "notes": "! shell via session.shell with live rows and a durable item; no model turn after the command; Tab completes from history only | daemon: Daemon side done: no approval, runs in the workspace with the parent environment, streams process.output, persists a user_shell item that the next model call sees as <bash-input>/<bash-stdout>/<bash-stderr>. The daemon does not start a turn by itself: the client submits the follow-up turn. TUI side pending (TUI team).",
-    "status": "partial",
-    "tests": "TestShellMode, TestShellRunLiveRowsAndItem, TestShellUnavailableAndFailure, TestLiveShellCommand; internal/server: TestSessionShellItemHistoryAndAuthorization, TestSessionShellWhileTurnActiveIsDeferredToTurnEnd, TestSessionShellDeferredItemSurvivesRestart"
+    "impl": "session.shell (internal/application/workspace.go, routes_workspace.go); user_shell history mapper | internal/tui (TUI-2) | midturn-queue §6: session.shell {respond} answering turn (internal/application/shell_reply.go, source shell, no user_message), session.shell_cancel, merged stream and Claude Code's <bash-stdout>/<bash-stderr> mapping (workspace.go), feature shell_respond; internal/tui/app/shell.go (respond, Esc cancel, input held until the answer, bash band, CC output rows, Running… (Ns)); theme token bashMessageBg",
+    "notes": "Claude Code 2.1.336 parity (docs/cc-parity/midturn-queue.md §6): every ! command is answered by a model turn with no prompt row; Esc stops it and restores the command; queued ! commands run one at a time with their answers. Tab completes from history only. Not supported: Ctrl+B on a user ! command; Claude Code's <persisted-output> preview.",
+    "status": "done",
+    "tests": "TestShellMode, TestShellRunLiveRowsAndItem, TestShellUnavailableAndFailure, TestLiveShellCommand; internal/server: TestSessionShellItemHistoryAndAuthorization, TestSessionShellWhileTurnActiveIsDeferredToTurnEnd, TestSessionShellDeferredItemSurvivesRestart, internal/server: TestShellRespondStartsAnsweringTurn, TestShellCancelRecordsNothing, TestShellRespondWhileTurnActiveRunsAfterIt; internal/tui/app: TestShellRespondTurnHasNoPromptRow, TestShellEscCancelsAndRestores, TestQueuedShellCommandsWaitForTheirAnswers, TestShellBlockRendering, golden shell; tests/tui (pty): TestShellCommandIsAnswered, TestShellEscStopsCommand; live: scripts/e2e-midturn-queue.sh"
   },
   "COMP-21": {
     "impl": "internal/tui (TUI-2)",

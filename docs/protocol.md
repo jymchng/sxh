@@ -94,7 +94,7 @@ session resolved from the params with at least the listed role.
 | `session.archive/delete`, `session.terminate` | — | admin (`session_id`) |
 | `workspace.files/git_status/git_diff/roots`, `session.todos`, `instructions.list/init_prompt`, `output_style.list`, `memory.list/get` ([workspace](protocol/workspace.md), [memory](protocol/memory.md)) | — | — (reads) |
 | `session.create_worktree` | controller | — |
-| `session.add_dir/remove_dir`, `session.shell`, `memory.put/delete/remember` | — | controller (`session_id`) |
+| `session.add_dir/remove_dir`, `session.shell`, `session.shell_cancel`, `memory.put/delete/remember` | — | controller (`session_id`) |
 | `shell.status` ([shell](protocol/shell.md)) | — | — (read) |
 | `shell.snapshot.refresh` | controller | — |
 | `sandbox.status` ([sandbox](protocol/sandbox.md)) | — | — (read) |
@@ -223,9 +223,12 @@ with `kind ∈ primary | fork | subagent`.
 
 `Turn = {id, session_id, input, status, source, result?, error?, execution_id?, started_at?, completed_at?, created_at, updated_at, metadata}`
 Statuses: `QUEUED PENDING RUNNING WAITING_FOR_APPROVAL COMPLETED FAILED CANCELLED INTERRUPTED`.
-`source ∈ user | monitor | message | schedule | system`. The turn's
+`source ∈ user | monitor | message | schedule | system | subagent | shell`. The turn's
 `user_message` item is written when the turn **starts**, so rejected or
-dequeued input never enters the conversation. A turn blocked by a
+dequeued input never enters the conversation. A `shell` turn answers a
+user `!` command (`session.shell {respond}`, feature `shell_respond`):
+it writes no `user_message`, the model sees the command's `user_shell`
+item instead. A turn blocked by a
 turn-start hook ends `CANCELLED` with `error: "blocked: <reason>"`.
 
 ### conversation
