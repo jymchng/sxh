@@ -3,6 +3,14 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-04 13:40
+
+**Owner:** in `claude agents`, Ctrl+R renames the session; sxh lacks it. Launch a parity study of `<bin> agents`: functionality, UI/UX, animations.
+
+- sxh's hub already has an in-place rename, but bound to Alt+R, not Ctrl+R.
+- Launched a parity agent (Opus 5.5, branch `worktree-agent-hubparity`). It will check `claude agents` 2.1.336 (bundle and live tmux captures) against `sxh agents`: layout and rows, every key and dialog (rename included), animations and timings, and live updates. Study in `docs/cc-parity/agents-hub-parity.md`; it then aligns sxh with tests and a live script.
+- It stays out of the files of the mid-turn queue agent, which runs in parallel.
+
 ## 2026-12-04 13:10
 
 **Owner:** respawn the background-tasks agent ("a lot of tasks when done don't notify the session"); is "Goal set:" on later queued messages how Claude Code does it, and does Claude Code clear the goal when a turn is cancelled? Align with Claude Code; test /goal parity live; record the e2e script.
