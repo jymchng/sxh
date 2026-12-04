@@ -24,6 +24,7 @@ const (
 	GatePeers            Gate = "peers"             // method session.peers
 	GateSessionMessages  Gate = "session_messages"  // method session.messages
 	GateArchive          Gate = "session_archive"   // method session.archive
+	GateDelete           Gate = "session_delete"    // method session.delete (the hub archives first)
 	GateTerminate        Gate = "session_terminate" // feature session_terminate | method session.terminate
 )
 
@@ -46,5 +47,6 @@ func init() {
 	RegisterGate(GatePeers, []string{"session.peers"}, "messaging")
 	RegisterGate(GateSessionMessages, []string{"session.messages"}, "messaging")
 	RegisterGate(GateArchive, []string{"session.archive"})
+	RegisterGate(GateDelete, []string{"session.delete"})
 	RegisterGate(GateTerminate, []string{"session.terminate"}, "session_terminate")
 }

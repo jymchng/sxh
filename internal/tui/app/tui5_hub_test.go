@@ -22,6 +22,7 @@ func hubFixture(t *testing.T, features ...string) *fixture {
 		"session.overview":   okv(map[string]any{"sessions": hubEntries()}),
 		"turn.steer":         okv(map[string]any{"ok": true}),
 		"session.archive":    okv(map[string]any{"id": "ses-4", "status": "ARCHIVED"}),
+		"session.delete":     okv(map[string]any{"deleted": true}),
 		"permission.approve": okv(map[string]any{"id": "ap-9", "state": "APPROVED"}),
 	})
 	f.link.AttachFn = func(id string, role daemonlink.Role) (state.Snapshot, error) { return peekSnapshot(id), nil }
@@ -60,7 +61,7 @@ func TestTUI5HubOpenDoubleLeftAndLeave(t *testing.T) {
 	f.key("left")
 	f.hub()
 	f.advance(0)
-	f.has("Needs you", "refactor parser", "docs sweep", "refreshing every 2s")
+	f.has("Needs input", "refactor parser", "docs sweep", "refreshing every 2s")
 	if len(f.link.CallsTo("session.overview")) == 0 {
 		t.Fatal("no overview poll")
 	}
@@ -88,11 +89,11 @@ func TestTUI5HubCommandAndCounts(t *testing.T) {
 	f.typeText("/hub")
 	f.key("enter")
 	f.advance(0)
-	nu, run, failed, idle := f.hub().Counts()
-	if nu != 2 || run != 1 || failed != 0 || idle != 1 {
-		t.Fatalf("counts %d %d %d %d", nu, run, failed, idle)
+	nu, run, done := f.hub().Counts()
+	if nu != 1 || run != 1 || done != 2 {
+		t.Fatalf("counts %d %d %d", nu, run, done)
 	}
-	if !strings.Contains(f.hub().Title(), "2") {
+	if f.hub().Title() != "1 awaiting input · sxh agents" {
 		t.Fatalf("title %q", f.hub().Title())
 	}
 	// The subagent entry is not listed on its own.
@@ -241,15 +242,20 @@ func TestTUI5HubStopThenArchive(t *testing.T) {
 		t.Fatalf("cancel %+v", c)
 	}
 	f.key("ctrl+x")
+	// The second press deletes it for good, as Claude Code: sxh-daemon
+	// deletes archived sessions only, so archive, then delete.
 	if p := f.lastCall("session.archive"); p["session_id"] != "ses-3" {
 		t.Fatalf("archive %+v", p)
 	}
-	// The attached session is never archived from the hub.
+	if p := f.lastCall("session.delete"); p["session_id"] != "ses-3" {
+		t.Fatalf("delete %+v", p)
+	}
+	// The attached session is never deleted from the hub.
 	f.selectRow("ses-1")
 	f.key("ctrl+x")
 	f.key("ctrl+x")
-	if len(f.link.CallsTo("session.archive")) != 1 {
-		t.Fatal("archived the attached session")
+	if len(f.link.CallsTo("session.archive")) != 1 || len(f.link.CallsTo("session.delete")) != 1 {
+		t.Fatal("deleted the attached session")
 	}
 	f.has("cannot remove the session you are attached to")
 }
@@ -258,6 +264,7 @@ func TestTUI5HubClosedGates(t *testing.T) {
 	// No overview: session.list + pending approvals, still polling.
 	f := tui5Fixture(t, "subagents")
 	delete(f.m.o.Caps.Methods, "session.archive")
+	delete(f.m.o.Caps.Methods, "session.delete")
 	f.link.List = []state.SessionInfo{
 		{ID: "ses-1", Name: "calc-mod", Status: "ACTIVE", UpdatedAt: fixedNow},
 		{ID: "ses-7", Name: "other work", Status: "ACTIVE", UpdatedAt: fixedNow.Add(-time.Hour)},
@@ -272,16 +279,16 @@ func TestTUI5HubClosedGates(t *testing.T) {
 	if p := f.lastCall("permission.list"); p["state"] != "PENDING" {
 		t.Fatalf("permission.list %+v", p)
 	}
-	f.has("other work", "Needs you")
+	f.has("other work", "Needs input")
 	// Fork and archive are gated.
 	f.selectRow("ses-7")
 	f.key("alt+f")
 	f.has("forking needs daemon fork support")
 	f.key("ctrl+x")
 	f.key("ctrl+x")
-	f.has("removing needs daemon support (session.archive)")
-	if len(f.link.CallsTo("session.archive")) != 0 {
-		t.Fatal("archive called with the gate closed")
+	f.has("removing needs daemon support (session.delete)")
+	if len(f.link.CallsTo("session.archive"))+len(f.link.CallsTo("session.delete")) != 0 {
+		t.Fatal("archive or delete called with the gate closed")
 	}
 }
 

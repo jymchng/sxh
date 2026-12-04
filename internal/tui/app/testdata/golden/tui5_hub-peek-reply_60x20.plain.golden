@@ -1,4 +1,4 @@
-2 need you · 1 running · 1 idle · refreshing every 2s
+1 awaiting input · 1 working · 2 completed · refreshing eve…
 left calc-mod · enter returns · esc returns
 
 
@@ -6,10 +6,10 @@ left calc-mod · enter returns · esc returns
 
 
 
-
 ╭──────────────────────────────────────────────────────────╮
-│ calc-mod · idle                                          │
-│ no messages yet                                          │
+│ flaky test hunt · provider error: rate limited           │
+│ ❯ split the parser into lexer and parser files           │
+│ ● Split done. Running the parser tests now.              │
 │                                                          │
 │ ❯ Now add a test for division by zero                    │
 │   and run the suite.                                     │

@@ -142,10 +142,10 @@ func TestLiveTUI5Loop(t *testing.T) {
 }
 
 // TestLiveTUI5Hub: the hub against sxh-daemon. Another client's session waits
-// for an approval; the hub lists it under "Needs you" (session.list +
+// for an approval; the hub lists it under "Needs input" (session.list +
 // permission.list, polled), the peek approves it (TUI-3's decideEx:
 // attach as approver), a reply starts a turn there (attach as
-// controller), and x twice archives the idle session (attach as admin).
+// controller), and Ctrl+X twice deletes the completed session (attach as admin).
 func TestLiveTUI5Hub(t *testing.T) {
 	l := startLive(t, nil) // execute_shell asks
 	l.open(filepath.Join(l.d.Dir, "ws"))
@@ -207,10 +207,10 @@ func TestLiveTUI5Hub(t *testing.T) {
 	}
 
 	l.m.openHub(false)
-	if s := poll("Needs you"); !strings.Contains(s, "refactor parser") {
+	if s := poll("Needs input"); !strings.Contains(s, "refactor parser") {
 		t.Fatalf("hub:\n%s", s)
 	}
-	// The hub selects the session it came from; "Needs you" sorts first.
+	// The hub selects the session it came from; "Needs input" sorts first.
 	for _, k := range []string{"up", "down"} {
 		for i := 0; i < 10 && l.m.hub().Selected() != sid; i++ {
 			l.key(k)
@@ -226,22 +226,23 @@ func TestLiveTUI5Hub(t *testing.T) {
 	waitFor("the approved turn", completed(1))
 
 	// A reply from the peek starts a turn in the idle session.
-	poll("Idle")
+	poll("Completed")
 	l.typeText("thanks")
 	l.key("enter")
 	l.waitText("a new turn started")
 	waitFor("the reply turn", completed(2))
 
-	// Ctrl+X on an idle session asks for a second press, which removes
-	// it from the list (session.archive), as Claude Code's agents view.
+	// Ctrl+X on a completed session asks for a second press, which
+	// deletes it (session.archive, then session.delete), as Claude Code's
+	// agents view.
 	l.key("esc")
-	poll("Idle")
+	poll("Completed")
 	l.key("ctrl+x")
 	l.waitText("ctrl+x again to remove")
 	l.key("ctrl+x")
 	waitFor("the removal", func() bool {
-		got, err := other.SessionGet(ctx, sid)
-		return err == nil && got.Status == "ARCHIVED"
+		_, err := other.SessionGet(ctx, sid)
+		return err != nil // deleted
 	})
 }
 

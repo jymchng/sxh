@@ -1,19 +1,19 @@
 nothing running · refreshing every 2s
 
-  Needs you
-  Sessions waiting for an approval, an answer, or a look
-  at a failure
+  Needs input
+  Sessions that have a question or need your decision land
+  here
 
-  Running
-  Sessions at work; they keep running in sxh-daemon after
-  you leave
+  Working
+  Sessions at work, even after you exit
 
-  Idle
-  Finished sessions, ready for the next prompt
+  Completed
+  Finished sessions wait here for you to review
 
   Start a task below and it runs in its own session in
   sxh-daemon. Sessions keep working after you leave; the
-  ones that need you are listed first.
+  ones awaiting input are listed first.
+
 ────────────────────────────────────────────────────────────
 ❯ start a task · @ for agent or workspace
 ────────────────────────────────────────────────────────────

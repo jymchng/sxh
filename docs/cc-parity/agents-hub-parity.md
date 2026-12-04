@@ -70,10 +70,10 @@ Requirement rows: HUB-05, HUB-11, HUB-12, HUB-15, HUB-21, HUB-22
 | Element | Claude Code 2.1.336 | sxh | Status |
 |---|---|---|---|
 | Header | Logo, `Claude Code v…`, `New sessions: <model> · <effort> · <dir>`, counts line | `sxh agents · sxh v… · sxh-daemon v…`, `new: <model> · <effort> · <dir> · <isolation>`, counts line, `left <name>` when opened from a session | Kept (sxh shows the daemon and the session you came from) |
-| Counts line | `1 awaiting input · 2 working · 2 completed`, `nothing running` | `2 need you · 1 running · 1 idle · refreshing every 2s` | Kept: sxh words (HUB-04); `refreshing` says it polls |
-| Terminal title | `N awaiting input · claude agents` | `N need you · sxh agents` | Kept (HUB-04) |
-| Groups | `Pinned`, `Needs input`, `Working`, `Completed` (+ `Ready for review`) | `Pinned`, `Needs you`, `Running`, `Failed`, `Idle` | Kept: sxh separates failures (HUB-03) |
-| Completed order | Newest finished first (cc-15) | `Idle`: newest activity first | Same |
+| Counts line | `1 awaiting input · 2 working · 2 completed`, `nothing running` | was `2 need you · 1 running · 1 idle`; now `1 awaiting input · 1 working · 2 completed · refreshing every 2s` | **Aligned** (owner decision 2026-12-04, HUB-04); `refreshing` says it polls |
+| Terminal title | `N awaiting input · claude agents` | was `N need you · sxh agents`; now `N awaiting input · sxh agents` | **Aligned** (HUB-04) |
+| Groups | `Pinned`, `Needs input`, `Working`, `Completed` (+ `Ready for review`); a failed or stopped session is `Completed` with a red or dim `∙` (bundle `Gs()`: `failure`/`stopped` → done; live: `echo bad; exit 3` under Completed, cc-15) | was `Pinned`, `Needs you`, `Running`, `Failed`, `Idle` (unseen failures under `Needs you`); now `Pinned`, `Needs input`, `Working`, `Completed`, failures under `Completed` | **Aligned** (owner decision 2026-12-04, HUB-03); group descriptions are Claude Code's too |
+| Completed order | Newest finished first (cc-15) | `Completed`: newest activity first | Same |
 | Row | marker, glyph, name (column as wide as the longest, 12 to max(40, w/3)), activity, age | same, plus `↳N` children, `shared`, tokens and cost above 100 columns | Aligned in f133dc5 (name width) |
 | Selected row | marker and name in the selection colour (153); other names dim (246) | same since this change | **Aligned** |
 | Session you came from | bold name | bold name | Same |
@@ -91,7 +91,7 @@ Requirement rows: HUB-05, HUB-11, HUB-12, HUB-15, HUB-21, HUB-22
 | Ctrl+T | Pin to top (`Pinned` group), again to unpin (cc-12) | Alt+P | Ctrl+T; Alt+P alias |
 | Ctrl+S | Switch views: state or directory (cc-13) | Alt+G; Ctrl+S opened the sessions browser | Ctrl+S; Alt+G alias; sessions browser via `/resume` |
 | Ctrl+F | Find (cc-14) | Ctrl+F | Same |
-| Ctrl+X | First press stops a running session and arms the row: activity `ctrl+x again to remove` (`stopped · …` after a stop) in red, footer `ctrl+x to confirm`; a second press within 2 s removes it; on a header it arms and removes the whole group; no dialog (cc-09, cc-10) | `x`/Alt+X with `x again to archive` notice; group removal behind a dialog | Same as Claude Code (HUB-12); removal is session.archive (reversible) |
+| Ctrl+X | First press stops a running session and arms the row: activity `ctrl+x again to remove` (`stopped · …` after a stop) in red, footer `ctrl+x to confirm`; a second press within 2 s removes the job for good (`claude rm`); on a header it arms and removes the whole group; no dialog (cc-09, cc-10) | `x`/Alt+X with `x again to archive` notice; group removal behind a dialog; then (f133dc5) Ctrl+X archiving | Same as Claude Code (HUB-12): the second press **deletes** the session (session.archive then session.delete, owner decision 2026-12-04); the attached session is never deleted |
 | Ctrl+↑/↓, Alt+↑/↓ | Jump between groups (both bindings) | Alt+↑/↓ only | **Ctrl+↑/↓ added** |
 | Alt+1..9 | Open the n-th row | Same | Same |
 | `?` | Shortcut grid in place of the footer, `?` or Esc closes it (cc-08) | Full help list | Claude Code's grid; F1 keeps the full list |
@@ -126,10 +126,10 @@ Requirement rows: HUB-05, HUB-11, HUB-12, HUB-15, HUB-21, HUB-22
 |---|---|---|
 | A dispatched task | Row appears in `Working` at once, selected, spinner while starting; the label is the prompt's first words until the session names itself | Row appears in `Running` as `starting`, selected, spinner (now spinning while starting); named by the prompt |
 | A turn prints or works | Activity text replaced in place; spinner while busy | Activity from session.overview, refreshed by the live event feed or every 2 s polling; spinner for 5 s after the last activity |
-| Waiting for input | Row moves to `Needs input` in one frame with `✻` (warning) and the question as activity (`answer: Do you prefer red or blue? (Red · Blue)`, cc-15); counts line and terminal title change | Row moves to `Needs you` with `✻` (warning), the reason chip (`approval ×1`, `question`) and the request as activity; counts line and title change; the conversation footer shows `← N need you` (HUB-14) |
-| A turn ends | Row moves to `Completed` (newest first) with `∙`, age frozen at the run time | Row moves to `Idle` (newest first) with `∙`, age frozen |
-| A turn fails | `∙` in red under `Completed`, activity `exit 3 — bad` | `∙` in red under `Needs you` until seen, then `Failed` (HUB-03) |
-| Removal | Row leaves at once, no notice | Same |
+| Waiting for input | Row moves to `Needs input` in one frame with `✻` (warning) and the question as activity (`answer: Do you prefer red or blue? (Red · Blue)`, cc-15); counts line and terminal title change; a conversation's footer shows `← N agents` (bundle: `P(n, "agent")`) | Row moves to `Needs input` with `✻` (warning), the reason chip (`approval ×1`, `question`) and the request as activity; counts line and title change; the conversation footer shows `← N agents` (`← 1 agent`; with running subagents `← 2 agents · 1 awaiting input`), HUB-14 |
+| A turn ends | Row moves to `Completed` (newest first) with `∙`, age frozen at the run time | Same |
+| A turn fails | `∙` in red under `Completed`, activity `exit 3 — bad` | Same (`∙` in red under `Completed`, the error as activity; the row flashes red for 400 ms, an sxh addition) |
+| Removal | Row leaves at once, no notice; the job is deleted | Same; the session is deleted in sxh-daemon |
 | Order of working rows | Not stable (follows activity) | Stable by creation (HUB-03, deliberate: rows do not jump under the cursor) |
 
 ## 6. What changed in sxh
@@ -142,37 +142,49 @@ Requirement rows: HUB-05, HUB-11, HUB-12, HUB-15, HUB-21, HUB-22
   colour on the selected row's glyph and name, other names dim), rows
   starting spin, Claude Code's age (from creation, frozen once ended),
   Ctrl+↑/↓ group jumps, the live script checks the glyphs and Ctrl+↑.
+- Owner decisions of 2026-12-04, second round: the hub uses Claude Code's
+  words (groups `Needs input`, `Working`, `Completed`; failures under
+  `Completed`; counts `N awaiting input · N working · N completed`; title
+  `N awaiting input · sxh agents`; the group descriptions; the
+  conversation footer `← N agents`), and Ctrl+X twice deletes the session
+  (session.archive, then session.delete, as admin; gate session.delete).
 
 Tests: `internal/tui/hub` TestRowGlyphLikeClaudeCode,
 TestRowAgeFrozenWhenDone, TestHubCtrlArrowsJumpGroups,
-TestHubGroupsGlyphsAndCounts; `internal/tui/app`
-TestTUI5HubReducedMotionAndASCII and the `tui5_hub*` goldens; `tests/tui`
-TestHubRowGlyphsLikeClaudeCode, TestHubRenameCtrlR, TestHubNoticeLeaves;
+TestHubGroupsGlyphsAndCounts, TestGroupOf, TestHubSeenFailure,
+TestHubRemoveGroupTwice; `internal/tui/app`
+TestTUI5HubReducedMotionAndASCII, TestTUI5HubStopThenArchive (archive then
+delete), TestTUI5HubRenameAndArchiveGroup, TestTUI5HubClosedGates,
+TestTUI5FooterDone, TestLiveTUI5Hub (against sxh-daemon: the session is
+gone) and the `tui5_hub*` goldens; `tests/tui`
+TestHubRowGlyphsLikeClaudeCode, TestHubCtrlXDeletesLikeClaudeCode,
+TestHubRenameCtrlR, TestHubNoticeLeaves;
 live `scripts/e2e-hub-parity.sh` (WITH_CLAUDE=1 also drives `claude
 agents`).
 
 ## 7. Differences kept, and decisions for the owner
 
-1. **Group names and the `Failed` group** (`Needs you`/`Running`/`Failed`/
-   `Idle` against `Needs input`/`Working`/`Completed`). sxh keeps failures
-   apart and lists unseen failures under `Needs you` (HUB-03). Owner
-   decision if exact words are wanted.
-2. **Counts line and terminal title words** (`need you`/`running`/`idle`
-   against `awaiting input`/`working`/`completed`), HUB-04.
-3. **Working rows keep a stable order** in sxh; Claude Code reorders them
+Decided on 2026-12-04 and done: Claude Code's group, counts and title words
+with failures under `Completed` (was item 1 and 2), and Ctrl+X deleting the
+session (was item 6).
+
+1. **Working rows keep a stable order** in sxh; Claude Code reorders them
    by activity, which moves rows under the cursor.
-4. **Unnamed sessions**: sxh names a dispatched session with its prompt;
+2. **Unnamed sessions**: sxh names a dispatched session with its prompt;
    Claude Code shows the prompt's first three words until the model names
    it, then retypes the label (about 360 ms). Needs a daemon auto-name
    feature before the animation applies.
-5. **Ages of live rows** tick on sxh's coalesced schedule (2 s under a
+3. **Ages of live rows** tick on sxh's coalesced schedule (2 s under a
    minute); Claude Code moves them only on data changes or every 30 s.
-6. **Removal** is session.archive (reversible, `/resume` finds it); Claude
-   Code deletes the job. Terminate stays on Alt+Shift+X with a
-   confirmation.
-7. **ASCII glyph set** (`!`, `- \ | /`, `*`, `x`, `.`) is sxh's; Claude
+4. **Stalled turns**: sxh lists a running turn that sxh-daemon reports
+   stalled under `Needs input` with a `stalled` chip; Claude Code has no
+   such signal.
+5. **Deleting a parent session** deletes only that session: sxh-daemon's
+   session.delete does not remove its subagent sessions. Terminate stays
+   on Alt+Shift+X with a confirmation.
+6. **ASCII glyph set** (`!`, `- \ | /`, `*`, `x`, `.`) is sxh's; Claude
    Code has none.
-8. **Ghostty**: Claude Code swaps `*` for `✳` in Ghostty; sxh uses one set.
-9. **Directory view** (Ctrl+S): Claude Code adds a state word and uses `⏹`
+7. **Ghostty**: Claude Code swaps `*` for `✳` in Ghostty; sxh uses one set.
+8. **Directory view** (Ctrl+S): Claude Code adds a state word and uses `⏹`
    stopped and `✗` failed there; sxh's workspace grouping keeps the state
    glyphs.
