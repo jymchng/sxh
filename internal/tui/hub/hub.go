@@ -89,7 +89,7 @@ var hubBindings = []struct {
 	{ActOpenNth, "Attach to the n-th visible session", []string{"alt+1", "alt+2", "alt+3", "alt+4", "alt+5", "alt+6", "alt+7", "alt+8", "alt+9"}},
 	{ActPeek, "Peek at the selected session", []string{"space"}},
 	{ActChildren, "Show or hide the session's subagents", []string{"tab"}},
-	{ActStop, "Stop the session; again within 2 s removes it from the list (on a group header: every session in it)", []string{"ctrl+x", "alt+x"}},
+	{ActStop, "Stop the session; again within 2 s deletes it (on a group header: every session in it)", []string{"ctrl+x", "alt+x"}},
 	{ActTerminate, "Terminate the session for good (turns, subagents, processes), after a confirmation", []string{"alt+shift+x"}},
 	{ActFork, "Fork the selected session", []string{"alt+f"}},
 	{ActPin, "Pin the session to the top, or unpin it", []string{"ctrl+t", "alt+p"}},
@@ -151,7 +151,11 @@ type (
 	}
 	// StopIntent interrupts a session's active turn.
 	StopIntent struct{ SessionID, TurnID string }
-	// ArchiveIntent archives a session (reversible).
+	// DeleteIntent deletes a session for good (Ctrl+X twice, as Claude
+	// Code: session.archive then session.delete).
+	DeleteIntent struct{ SessionID string }
+	// ArchiveIntent archives a session (/archive in the peek reply:
+	// reversible, history kept).
 	ArchiveIntent struct{ SessionID string }
 	// TerminateIntent stops a session for good (session.terminate).
 	TerminateIntent struct{ SessionID, Name string }
@@ -168,8 +172,9 @@ type (
 	// RenameIntent renames a session (session.update); Old is the name
 	// it had, put back if the update fails.
 	RenameIntent struct{ SessionID, Name, Old string }
-	// ArchiveManyIntent archives every session of a group, confirmed.
-	ArchiveManyIntent struct {
+	// DeleteManyIntent deletes every session of a group (Ctrl+X twice on
+	// its header).
+	DeleteManyIntent struct {
 		SessionIDs []string
 		Label      string
 	}
@@ -305,8 +310,8 @@ type Hub struct {
 	// shows Claude Code's shortcut grid in place of the footer (?).
 	helpOpen  bool
 	shortcuts bool
-	// flash marks rows that just entered Needs you (240 ms) or Failed
-	// (400 ms) (HUB-14); polls counts the overviews seen (the first
+	// flash marks rows that just entered Needs input (240 ms) or
+	// Completed with a failure (400 ms) (HUB-14); polls counts the overviews seen (the first
 	// never flashes).
 	flash map[string]flashMark
 	polls int
@@ -575,8 +580,8 @@ func (h *Hub) SetOverview(entries []Entry, err string, at time.Time, fallback bo
 	}
 	h.entries = next
 	h.polls++
-	// HUB-14: a row entering Needs you flashes for 240 ms, Failed for
-	// 400 ms; never on the first overview or with reduced motion (screen
+	// HUB-14: a row entering Needs input flashes for 240 ms, one that
+	// lands in Completed with a failure for 400 ms; never on the first overview or with reduced motion (screen
 	// readers use the linear output, which has no hub).
 	if h.polls > 1 && h.o.Motion == anim.MotionFull {
 		for id, e := range next {
@@ -584,10 +589,10 @@ func (h *Hub) SetOverview(entries []Entry, err string, at time.Time, fallback bo
 			if p, ok := prev[id]; ok && p == g {
 				continue
 			}
-			switch g {
-			case GroupNeedsYou:
+			switch {
+			case g == GroupNeedsYou:
 				h.flash[id] = flashMark{until: at.Add(240 * time.Millisecond), tok: theme.Warning}
-			case GroupFailed:
+			case e.Status == StatusFailed:
 				h.flash[id] = flashMark{until: at.Add(400 * time.Millisecond), tok: theme.Error}
 			}
 		}
@@ -707,7 +712,7 @@ func (h *Hub) Stopped(id string, now time.Time) {
 	h.stopAt, h.stopRan = now, true
 }
 
-// Removed drops rows the app just archived (Ctrl+X twice): they leave the
+// Removed drops rows the app just deleted (Ctrl+X twice): they leave the
 // list at once instead of at the next overview.
 func (h *Hub) Removed(ids ...string) {
 	for _, id := range ids {
@@ -826,8 +831,8 @@ func (h *Hub) PeekOpen() string {
 // Entry returns a row.
 func (h *Hub) Entry(id string) *Entry { return h.entries[id] }
 
-// MarkSeen records that the user looked at a session (failures move from
-// Needs you to Failed until the session fails again).
+// MarkSeen records that the user looked at a session (the stored seen
+// markers, HUB-18; grouping no longer depends on them).
 func (h *Hub) MarkSeen(id string) { h.markSeen(id) }
 
 // Prefs returns the hub choices to store.
@@ -840,18 +845,16 @@ func (h *Hub) TakePrefsDirty() bool {
 	return d
 }
 
-// Counts returns the group sizes.
-func (h *Hub) Counts() (needYou, running, failed, idle int) {
+// Counts returns the group sizes: awaiting input, working, completed.
+func (h *Hub) Counts() (awaiting, working, completed int) {
 	for _, e := range h.entries {
 		switch h.groupOf(e) {
 		case GroupNeedsYou:
-			needYou++
+			awaiting++
 		case GroupRunning:
-			running++
-		case GroupFailed:
-			failed++
+			working++
 		default:
-			idle++
+			completed++
 		}
 	}
 	return
@@ -1891,7 +1894,7 @@ func (h *Hub) sendReply(withApprove bool) tea.Cmd {
 		return nil
 	}
 	mode := "submit"
-	switch groupOf(e, true) {
+	switch groupOf(e) {
 	case GroupRunning:
 		mode = "steer"
 	case GroupNeedsYou:
@@ -2004,6 +2007,8 @@ func (h *Hub) replyCommand(e *Entry, text string) tea.Cmd {
 		}
 		return emit(StopIntent{SessionID: e.SessionID, TurnID: e.TurnID})
 	case "archive":
+		// /archive keeps the history (reversible, /resume finds it);
+		// Ctrl+X twice deletes.
 		return emit(ArchiveIntent{SessionID: e.SessionID})
 	case "fork":
 		return emit(ForkIntent{SessionID: e.SessionID})
@@ -2151,7 +2156,7 @@ func (h *Hub) stop(now time.Time) tea.Cmd {
 	if h.stopID == e.SessionID && h.stopSec == "" && now.Sub(h.stopAt) < stopArm {
 		h.disarm()
 		h.unsay()
-		return emit(ArchiveIntent{SessionID: e.SessionID})
+		return emit(DeleteIntent{SessionID: e.SessionID})
 	}
 	running := e.TurnID != "" && (e.Status == StatusRunning || e.Status == StatusNeedsInput || e.Status == StatusQueued)
 	if h.mine(e.SessionID) {
@@ -2224,7 +2229,7 @@ func (h *Hub) removeGroup(r *listRow, now time.Time) tea.Cmd {
 	if h.stopSec == r.sec && now.Sub(h.stopAt) < stopArm {
 		h.disarm()
 		h.unsay()
-		return emit(ArchiveManyIntent{SessionIDs: ids, Label: r.label})
+		return emit(DeleteManyIntent{SessionIDs: ids, Label: r.label})
 	}
 	h.disarm()
 	h.stopSec, h.stopAt = r.sec, now
@@ -2455,7 +2460,7 @@ func (h *Hub) header(env dialogs.Env, w, hgt int) ([]string, int, int) {
 		}
 		title = term.Sanitize(title, term.Inline)
 		b := "left " + title
-		if e := h.entries[h.o.CameFrom]; e != nil && groupOf(e, true) == GroupRunning {
+		if e := h.entries[h.o.CameFrom]; e != nil && groupOf(e) == GroupRunning {
 			b += " — still running"
 		}
 		b += sep + "enter returns"
@@ -2530,48 +2535,48 @@ func (h *Hub) helpView(env dialogs.Env, w, room int) []string {
 	return out
 }
 
-// countsLine is `2 need you · 3 running · 1 failed · 12 idle` (HUB-04).
+// countsLine is Claude Code's `1 awaiting input · 2 working · 3
+// completed`, zeros left out, `nothing running` when there is no session
+// at all (HUB-04).
 func (h *Hub) countsLine() string {
 	if h.loading {
 		return "refreshing…"
 	}
-	n, r, f, i := h.Counts()
+	n, r, c := h.Counts()
 	var parts []string
 	if n > 0 {
-		parts = append(parts, itoa(n)+" need you")
+		parts = append(parts, itoa(n)+" awaiting input")
 	}
 	if r > 0 {
-		parts = append(parts, itoa(r)+" running")
+		parts = append(parts, itoa(r)+" working")
 	}
-	if f > 0 {
-		parts = append(parts, itoa(f)+" failed")
+	if c > 0 {
+		parts = append(parts, itoa(c)+" completed")
 	}
-	if i > 0 {
-		parts = append(parts, itoa(i)+" idle")
-	}
-	if n == 0 && r == 0 {
-		parts = append([]string{"nothing running"}, parts...)
+	if len(parts) == 0 {
+		return "nothing running"
 	}
 	return strings.Join(parts, " · ")
 }
 
-// Title is the terminal title (HUB-04).
+// Title is the terminal title (HUB-04), Claude Code's `N awaiting input ·
+// claude agents` with sxh's name.
 func (h *Hub) Title() string {
-	n, _, _, _ := h.Counts()
+	n, _, _ := h.Counts()
 	if n > 0 {
-		return itoa(n) + " need you · sxh agents"
+		return itoa(n) + " awaiting input · sxh agents"
 	}
 	return "sxh agents"
 }
 
 var groupHelp = map[Group]string{
-	GroupNeedsYou: "Sessions waiting for an approval, an answer, or a look at a failure",
-	GroupRunning:  "Sessions at work; they keep running in sxh-daemon after you leave",
-	GroupIdle:     "Finished sessions, ready for the next prompt",
+	GroupNeedsYou: "Sessions that have a question or need your decision land here",
+	GroupRunning:  "Sessions at work, even after you exit",
+	GroupIdle:     "Finished sessions wait here for you to review",
 }
 
-// listView renders the groups into room rows, keeping Pinned, Needs you
-// and Running before Failed and folding the rest into `… N more`
+// listView renders the groups into room rows, keeping Pinned, Needs
+// input and Working before Completed and folding the rest into `… N more`
 // (HUB-16). It records the session rows drawn (Alt+1..9) and returns the
 // caret column of an in-place rename (its line in h.renY).
 func (h *Hub) listView(env dialogs.Env, w, room int, now time.Time) ([]string, int) {
@@ -2593,7 +2598,7 @@ func (h *Hub) listView(env dialogs.Env, w, room int, now time.Time) ([]string, i
 	type block struct {
 		head listRow
 		rows []listRow
-		prio int // 0: always kept (pinned, needs you, running), 1: failed, 2: folds first
+		prio int // 0: always kept (pinned, needs input, working), 1: workspaces, 2: folds first
 	}
 	var blocks []block
 	for _, r := range rows {
@@ -2602,7 +2607,7 @@ func (h *Hub) listView(env dialogs.Env, w, room int, now time.Time) ([]string, i
 			switch {
 			case r.sec == pinnedSec, r.sec == "needs-you", r.sec == "running":
 				b.prio = 0
-			case r.sec == "failed", strings.HasPrefix(r.sec, "ws:"):
+			case strings.HasPrefix(r.sec, "ws:"):
 				b.prio = 1
 			}
 			blocks = append(blocks, b)
@@ -2856,7 +2861,7 @@ func (h *Hub) emptyView(env dialogs.Env, w, room int) []string {
 		}
 		out = append(out, "")
 	}
-	expl := "Start a task below and it runs in its own session in sxh-daemon. Sessions keep working after you leave; the ones that need you are listed first."
+	expl := "Start a task below and it runs in its own session in sxh-daemon. Sessions keep working after you leave; the ones awaiting input are listed first."
 	if h.loading {
 		expl = "Loading sessions from sxh-daemon…"
 	}
@@ -3037,8 +3042,6 @@ func rowGlyph(e *Entry, grp Group, g *term.GlyphSet, motion anim.Motion, now tim
 		return dot, theme.Subtle
 	case grp == GroupNeedsYou:
 		return need, theme.Warning
-	case grp == GroupFailed:
-		return bad, theme.Error
 	case grp == GroupRunning:
 		if !animate && e.Status != StatusStarting {
 			return star, theme.Subtle
@@ -3297,7 +3300,7 @@ func (h *Hub) peekView(env dialogs.Env, w, maxH int) ([]string, int, int) {
 	if e == nil {
 		add(theme.Subtle, "This session is no longer listed.")
 	} else {
-		grp := groupOf(e, true)
+		grp := groupOf(e)
 		add(theme.TextStrong, e.Title()+" · "+activityText(e, grp))
 		switch {
 		case h.peek == nil:
@@ -3335,7 +3338,7 @@ func (h *Hub) peekView(env dialogs.Env, w, maxH int) ([]string, int, int) {
 	switch {
 	case h.comment:
 		ph = "comment for the agent"
-	case e != nil && groupOf(e, true) == GroupRunning:
+	case e != nil && groupOf(e) == GroupRunning:
 		ph = "steer — the agent reads it at its next step"
 	case h.peek != nil && len(h.peek.Questions) > 0:
 		ph = "type an answer, or pick an option by its number"
@@ -3596,13 +3599,13 @@ func (h *Hub) peekChildren(env dialogs.Env, e *Entry, inner int) []string {
 	})
 	for _, c := range all[:min(len(all), 2)] {
 		ce := &Entry{SessionID: c.SessionID, Status: treeStatus(c), PendingApprovals: c.PendingApprovals, Activity: c.Activity}
-		glyph, tok := rowGlyph(ce, groupOf(ce, true), g, anim.MotionReduced, env.Now, false, false)
+		glyph, tok := rowGlyph(ce, groupOf(ce), g, anim.MotionReduced, env.Now, false, false)
 		title := nonEmpty(c.Description, nonEmpty(c.Name, c.SessionID))
 		if c.SubagentType != "" {
 			title = c.SubagentType + ": " + title
 		}
 		line := "  " + th.Render(tok, glyph) + " " + th.Render(theme.Text, term.Sanitize(title, term.Inline))
-		if act := activityText(ce, groupOf(ce, true)); act != "" {
+		if act := activityText(ce, groupOf(ce)); act != "" {
 			line += th.Render(theme.Subtle, " · "+term.Sanitize(act, term.Inline))
 		}
 		out = append(out, term.TruncateWith(line, inner, g.Ellipsis))

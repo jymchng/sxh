@@ -3,6 +3,10 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-04 23:30 (decisions 1 and 2 done)
+
+Follow-up to the owner's decisions: the agents hub now uses Claude Code's words (`Needs input`, `Working`, `Completed`; failed sessions under `Completed`, as Claude Code places them), and a second Ctrl+X deletes the session permanently. Merged into `main`. One gap: deleting a parent session leaves its subagent sessions, because sxh-daemon does not delete in cascade.
+
 ## 2026-12-04 18:30 (decisions)
 
 **Owner decisions:** (1) hub uses Claude Code's wording (Needs input, Working, Completed); (2) hub Ctrl+X deletes the session; (3) commands run at once even during a turn, including `/steer`, `/msg`, `/approvals`; confirmed in a follow-up question: this means sxh-only commands, while Claude Code's own commands keep queueing as in Claude Code; (4) `!` follows Claude Code identically; (5) hide the model name in the footer.

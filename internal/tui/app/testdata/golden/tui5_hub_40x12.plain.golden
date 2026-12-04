@@ -1,11 +1,11 @@
-2 need you · 1 running · 1 idle · refre…
+1 awaiting input · 1 working · 2 comple…
 
-  Needs you
-  ∙ flaky test hunt         failed    1h
+  Needs input
   ✻ refactor parser    approval ×1   20m
 
-  Running
+  Working
   · docs sweep    … ↳2 (1 running)    5m
+
 ────────────────────────────────────────
 ❯ start a task · @ for agent or workspa…
 ────────────────────────────────────────

@@ -1,12 +1,12 @@
-2 need you · 1 running · 1 idle · refre…
+1 awaiting input · 1 working · 2 comple…
 
-╭──────────────────────────────────────╮
-│ refactor parser · approve            │
-│ session · r reject · c comment       │
-│                                      │
-│ ❯ reply                              │
-╰──────────────────────────────────────╯
+  Needs input
+  ✻ refactor parser    approval ×1   20m
+
+❯ Working
+  · docs sweep    … ↳2 (1 running)    5m
+
 ────────────────────────────────────────
 ❯ start a task · @ for agent or workspa…
 ────────────────────────────────────────
-  a to approve · r to reject · c to com…
+  enter to collapse · ctrl+x to remove …
