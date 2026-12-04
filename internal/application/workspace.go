@@ -73,6 +73,7 @@ type workspaceModule struct {
 	mu       sync.Mutex
 	repoKeys map[string]string        // workspace path -> repository key
 	inflight map[string]chan struct{} // idempotent shell calls in progress
+	running  map[string]*shellRun     // shell id -> running user command (shell_reply.go)
 }
 
 func (m *workspaceModule) Name() string { return workspaceModuleName }
@@ -447,6 +448,9 @@ type ShellOptions struct {
 	Timeout        time.Duration // 0 = the daemon's shell timeout
 	IdempotencyKey string
 	By             string
+	// Respond starts a model turn that answers the command's output once
+	// it is recorded (Claude Code's respondToBashCommands).
+	Respond bool
 }
 
 // ShellResult is the outcome of a user shell command.
@@ -462,6 +466,11 @@ type ShellResult struct {
 	// Deferred reports that a turn was active when the command ended:
 	// the conversation item is appended when that turn is over.
 	Deferred bool `json:"deferred"`
+	// Interrupted reports a command stopped by session.shell_cancel:
+	// nothing was recorded and no turn follows.
+	Interrupted bool `json:"interrupted,omitempty"`
+	// ReplyTurnID is the model turn answering the command (Respond).
+	ReplyTurnID string `json:"reply_turn_id,omitempty"`
 }
 
 // shellContent is the content of a user_shell item.
@@ -523,22 +532,25 @@ func (s *Services) SessionShell(ctx context.Context, opts ShellOptions) (*ShellR
 	}
 
 	shellID := domain.NewID("shl")
+	baseCtx := context.WithoutCancel(ctx)
+	if s.execCtx != nil {
+		baseCtx = s.execCtx
+	}
+	runCtx, stop := context.WithCancel(baseCtx)
+	defer stop()
+	m.trackShell(shellID, &shellRun{sessionID: sess.ID, idemKey: opts.IdempotencyKey, cancel: stop})
 	s.events.Ephemeral(ctx, sess.ID, event.ProcessOutput, map[string]any{
 		"shell_id": shellID, "command": opts.Command, "started": true,
 	})
 	var outMu sync.Mutex
 	written := map[string]int64{}
-	runCtx := context.WithoutCancel(ctx)
-	if s.execCtx != nil {
-		runCtx = s.execCtx
-	}
 	limit := int64(s.maxOutputBytes)
 	if limit <= 0 {
 		limit = 1 << 20
 	}
 	// The user's shell, snapshot, environment and working directory are
 	// the ones the model's commands use (shell.go).
-	argv, dir, env, finishCwd := s.userShellCommand(runCtx, sess, opts.Command, opts.By)
+	argv, dir, env, finishCwd := s.userShellCommand(runCtx, sess, mergedShellCommand(opts.Command), opts.By)
 	res, runErr := execution.Run(runCtx, argv[0], argv[1:], execution.Options{
 		Dir: dir, Env: env, Timeout: timeout, MaxOutputBytes: limit,
 		OnOutput: func(stream string, p []byte) {
@@ -551,7 +563,16 @@ func (s *Services) SessionShell(ctx context.Context, opts ShellOptions) (*ShellR
 		},
 	})
 	finishCwd()
-	if runErr != nil && runCtx.Err() != nil {
+	if m.untrackShell(shellID) {
+		// Interrupted by the user (Esc): like Claude Code, nothing of
+		// the command enters the conversation and no turn follows.
+		s.events.Ephemeral(baseCtx, sess.ID, event.ProcessOutput, map[string]any{
+			"shell_id": shellID, "ended": true, "interrupted": true,
+		})
+		return &ShellResult{ShellID: shellID, ExitCode: res.ExitCode, Stdout: strings.ToValidUTF8(string(res.Stdout), "\uFFFD"),
+			DurationMS: res.Duration.Milliseconds(), Interrupted: true}, nil
+	}
+	if runErr != nil && baseCtx.Err() != nil {
 		return nil, NewCodedError(codeUnavailable, "unavailable", "the daemon is shutting down; the command was stopped")
 	}
 	content := shellContent{
@@ -629,6 +650,13 @@ func (s *Services) SessionShell(ctx context.Context, opts ShellOptions) (*ShellR
 	})
 	if err != nil {
 		return nil, err
+	}
+	if opts.Respond {
+		if id, err := s.startShellReply(recCtx, sess.ID, shellID, item.ID, opts.Command); err != nil {
+			s.log.Warn("workspace: shell reply turn", "session", sess.ID, "error", err.Error())
+		} else {
+			out.ReplyTurnID = id
+		}
 	}
 	return out, nil
 }
@@ -757,20 +785,22 @@ func mapUserShell(it conversation.Item) ([]providers.Message, bool) {
 	if err := it.Decode(&c); err != nil || c.Command == "" {
 		return nil, false
 	}
+	stdout, stderr := userShellStreams(c.Stdout, c.Stderr, c.ExitCode)
 	return []providers.Message{{Role: providers.RoleUser, Blocks: []providers.ContentBlock{
-		providers.TextBlock{Text: UserShellText(c.Command, c.Stdout, c.Stderr, c.ExitCode, c.Truncated, c.TimedOut)},
+		providers.TextBlock{Text: "<bash-input>" + c.Command + "</bash-input>"},
+		providers.TextBlock{Text: UserShellText(stdout, stderr, c.Truncated, c.TimedOut)},
 	}}}, true
 }
 
-// UserShellText is the model-facing text of a user shell command.
-func UserShellText(command, stdout, stderr string, exitCode int, truncated, timedOut bool) string {
+// UserShellText is the model-facing output of a user shell command, after
+// its <bash-input> message: Claude Code's
+// <bash-stdout>…</bash-stdout><bash-stderr>…</bash-stderr> (streams as
+// userShellStreams maps them; Claude Code sends no exit code), plus
+// sxh's note on a timeout or a cut.
+func UserShellText(stdout, stderr string, truncated, timedOut bool) string {
 	var b strings.Builder
-	b.WriteString("<bash-input>" + command + "</bash-input>")
 	b.WriteString("<bash-stdout>" + stdout + "</bash-stdout>")
 	b.WriteString("<bash-stderr>" + stderr + "</bash-stderr>")
-	if exitCode != 0 {
-		fmt.Fprintf(&b, "<bash-exit-code>%d</bash-exit-code>", exitCode)
-	}
 	switch {
 	case timedOut:
 		b.WriteString("<bash-note>the command timed out and was killed</bash-note>")

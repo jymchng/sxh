@@ -21,6 +21,8 @@ const (
 	SessionCreateWorktree = "session.create_worktree"
 	// SessionShell runs a user "!" command in the workspace.
 	SessionShell = "session.shell"
+	// SessionShellCancel stops a running user "!" command.
+	SessionShellCancel = "session.shell_cancel"
 	// SessionTodos returns the session's latest todo list.
 	SessionTodos = "session.todos"
 	// InstructionsList resolves the session's instruction files.

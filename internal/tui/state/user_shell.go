@@ -76,9 +76,19 @@ func reduceShellOutput(s *Session, e Event) Change {
 		ShellID string `json:"shell_id"`
 		Command string `json:"command"`
 		Started bool   `json:"started"`
+		Ended   bool   `json:"ended"`
 		Chunk   string `json:"chunk"`
 	}
 	if err := e.Decode(&p); err != nil || p.ShellID == "" {
+		return Change{}
+	}
+	if p.Ended {
+		// Interrupted (session.shell_cancel): no item follows.
+		if m, _ := s.Ext(extLiveShells).(map[string]*LiveShell); m[p.ShellID] != nil {
+			delete(m, p.ShellID)
+			s.nextRev()
+			return Change{Stream: true}
+		}
 		return Change{}
 	}
 	if s.hasShellItem(p.ShellID) {

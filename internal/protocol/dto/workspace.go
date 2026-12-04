@@ -160,6 +160,10 @@ type ShellResult struct {
 	TimedOut   bool   `json:"timed_out"`
 	DurationMS int64  `json:"duration_ms"`
 	Deferred   bool   `json:"deferred"`
+	// Interrupted: stopped by session.shell_cancel (nothing recorded).
+	Interrupted bool `json:"interrupted,omitempty"`
+	// ReplyTurnID is the model turn answering the command (respond).
+	ReplyTurnID string `json:"reply_turn_id,omitempty"`
 }
 
 // TodoItem is one entry of a todo list.

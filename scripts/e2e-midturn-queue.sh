@@ -14,6 +14,12 @@
 #      no "Moved …" notice shows.
 #   5. Esc with two prompts queued: the turn stops and both prompts run
 #      as one next turn.
+#   6. "!" on an idle session: `! cmd`, `⎿ output`, then a model answer
+#      with no prompt row (Claude Code's respondToBashCommands).
+#   7. Esc while a "!" command runs: it stops, nothing is recorded, the
+#      command is back in the composer.
+#   8. Two "!" commands queued while a turn runs: each runs after the
+#      turn, alone, and is answered before the next.
 #
 # Usage: scripts/e2e-midturn-queue.sh
 # Env:   SXH_BIN   directory with sxh and sxh-daemon (default: build into
@@ -171,6 +177,44 @@ grep -q '❯ queued one' <<<"$s" && grep -q '❯ queued two' <<<"$s" && ok "both
 n=$(grep -cE '(Worked|for [0-9]+s · done)' <<<"$s" || true)
 echo "  turn summaries after Esc: $n"
 SXH_SCREEN_ESC=$s
+reset_screen
+
+say "6. ! on an idle session is answered by the model"
+typeline "!echo IDLE-c"
+wait_for '⎿ +IDLE-c' 20 && ok "! output shown" || bad "no ! output"
+wait_for '● ' 60 && ok "the model answered the command" || bad "no answer after !"
+wait_idle 60 || true
+s=$(screen)
+grep -q '❯ ! echo\|❯ <bash' <<<"$s" && bad "the answer drew a prompt row" || ok "no prompt row for the answer"
+[ "$(grep -c '! echo IDLE-c' <<<"$s")" = 1 ] && ok "one ! row" || bad "the ! row is repeated"
+reset_screen
+
+say "7. Esc while a ! command runs"
+typeline "!sleep 20; echo SLEPT"
+wait_for 'Running' 10 && ok "Running row" || bad "no Running row"
+tmux -S "$SOCK" send-keys Escape
+wait_gone 'Running' 10 && ok "the command stopped" || bad "the command kept running"
+sleep 1
+tail_screen | grep -q 'sleep 20; echo SLEPT' && ok "the command is back in the composer" || bad "the command was not restored"
+grep -q '⎿ *SLEPT' <<<"$(screen)" && bad "output of the stopped command" || ok "nothing recorded"
+tmux -S "$SOCK" send-keys C-u Escape
+sleep 0.5
+reset_screen
+
+say "8. two ! commands queued while a turn runs"
+typeline "$SLOW"
+wait_tool 30 || true
+typeline "!echo Q1-out"
+typeline "!echo Q2-out"
+wait_for '! echo Q2-out' 10 && ok "both queued" || bad "the ! commands were not queued"
+wait_for '⎿ +Q2-out' 120 || true
+wait_idle 120 || true
+s=$(screen)
+q1=$(grep -n '⎿ *Q1-out' <<<"$s" | head -1 | cut -d: -f1)
+q2=$(grep -n '! echo Q2-out' <<<"$s" | tail -1 | cut -d: -f1)
+ans=$(awk -v a="${q1:-0}" -v b="${q2:-0}" 'NR>a && NR<b && /^● /' <<<"$s" | wc -l)
+[ -n "$q1" ] && [ -n "$q2" ] && [ "$ans" -ge 1 ] && ok "Q1 answered before Q2 ran" || bad "Q1 not answered before Q2 (q1=$q1 q2=$q2 answers=$ans)"
+grep -q '⎿ *Q2-out' <<<"$s" && ok "Q2 ran" || bad "Q2 never ran"
 
 say "sxh screen after Esc"; printf '%s\n' "$SXH_SCREEN_ESC" | tail -n 20
 if [ "$fail" = 0 ]; then say "midturn queue: PASS"; else say "midturn queue: FAIL"; fi

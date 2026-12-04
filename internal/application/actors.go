@@ -234,11 +234,18 @@ func (a *sessionActor) startTurnWith(ctx context.Context, tr *turn.Turn, insert 
 	// Turns of another kind (compaction, ...) carry no user prompt: they
 	// run no prompt hooks and write no user_message.
 	agentTurn := tr.Kind() == turn.KindAgent
+	// The turn answering a user "!" command (shell_reply.go) has no prompt
+	// of its own: no prompt hooks, no user_message; its command's item,
+	// held while another turn ran, is appended first.
+	shellReply := isShellReply(tr)
+	if shellReply {
+		a.svc.flushShellItems(ctx, tr.SessionID)
+	}
 	var (
 		decision TurnStartDecision
 		herr     error
 	)
-	if agentTurn {
+	if agentTurn && !shellReply {
 		decision, herr = a.svc.runTurnStartHooks(ctx, TurnStart{
 			SessionID: tr.SessionID, TurnID: tr.ID, WorkspacePath: sess.WorkspacePath,
 			Input: tr.Input, Source: tr.Metadata["source"], Meta: tr.Metadata,
@@ -263,7 +270,7 @@ func (a *sessionActor) startTurnWith(ctx context.Context, tr *turn.Turn, insert 
 	sess.CurrentTurnID = tr.ID
 
 	var item *conversation.Item
-	if agentTurn {
+	if agentTurn && !shellReply {
 		if item, err = userItemFor(tr); err != nil {
 			return err
 		}

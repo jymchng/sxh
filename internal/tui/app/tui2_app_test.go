@@ -175,10 +175,15 @@ func TestShellRunLiveRowsAndItem(t *testing.T) {
 	})
 	f.emit(ev)
 	scr := f.screen()
-	for _, want := range []string{"! ls src", "⎿  main.go", "util.go", "warn", "exit code 2"} {
+	for _, want := range []string{"! ls src", "⎿  main.go", "util.go", "warn"} {
 		if !strings.Contains(scr, want) {
 			t.Fatalf("missing %q:\n%s", want, scr)
 		}
+	}
+	// Claude Code shows no exit code: a failed command's output is drawn
+	// in the error colour instead.
+	if strings.Contains(scr, "exit code") {
+		t.Fatalf("exit code shown:\n%s", scr)
 	}
 	if strings.Count(scr, "! ls src") != 1 {
 		t.Fatalf("live row left beside the item:\n%s", scr)

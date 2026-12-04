@@ -252,7 +252,7 @@ func (m *Model) statusCtx() statusline.Ctx {
 		},
 		Gate:          m.gate,
 		ComposerEmpty: m.comp.Empty(),
-		Busy:          m.busy(),
+		Busy:          m.busy() || m.shellHolding(),
 		Chord:         m.keys.PendingKeys(m.now),
 		Role:          string(m.o.Role),
 		Input:         m.comp.Mode(),

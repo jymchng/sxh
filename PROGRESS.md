@@ -4,6 +4,19 @@ Running log of the sxh-tui build (Claude Code parity terminal client for sxh).
 Newest entry first. Plan and ownership: `docs/tui/plan.md`. Requirement status:
 `docs/tui/traceability.md`. Working rules: `AGENTS.md` / `CLAUDE.md`.
 
+## 2026-12-05 00:45: `!` as Claude Code merged; all agents done
+
+**Landed on `main`:** `worktree-agent-midturn` (06aec70):
+- `!` follows Claude Code 2.1.336: after the command the model answers (session.shell `respond`, turn source `shell`, no ❯ row; feature `shell_respond`); new `session.shell_cancel` (Esc cancels the command, restores it in `!` mode, records nothing); the model sees `<bash-input>` / `<bash-stdout>` / `<bash-stderr>` as Claude Code (no exit-code tag); `Running… (Ns)` row, `(No output)` on failure; queued `!` commands each wait for the previous answer. Documented in docs/protocol/workspace.md and docs/protocol.md.
+- sxh-only commands run at once mid-turn (owner decision), pinned by TestSxhOnlyCommandsRunMidTurn.
+- Live script `scripts/e2e-midturn-queue.sh` PASS (steps 1–8).
+
+**Tests:** gofmt clean; `go vet`, `go build`, `go test ./...` pass on the merge.
+
+**In flight:** none; all three agents finished and are merged.
+
+**Open:** deleting a parent session leaves its subagent sessions (no cascade in the daemon); TestLiveQueuedSubagentNoticeIsHidden fails about 2 in 30 (TUI streaming); `!` gaps left: Ctrl+B does not background a user `!` command, no `<persisted-output>` for long `!` output.
+
 ## 2026-12-05 00:15: background-tasks follow-ups merged
 
 **Landed on `main`:** `worktree-agent-ab58962638a149110` (0e3ba85):

@@ -48,6 +48,9 @@ func darkSpecs() [numTokens]Spec {
 	// 237); sxh uses a softer 236 with light-grey text (owner: "fade the
 	// highlight, it is a bit too bright", 2026-12-03).
 	s[UserMessageBg] = Spec{FG: c(252), BG: c(235)}
+	// The "!" band, a shade lighter than the prompt band (Claude Code:
+	// rgb(65,60,65) against rgb(55,55,55)).
+	s[BashMessageBg] = Spec{FG: c(252), BG: c(236)}
 	s[SelectionBg] = Spec{BG: c(24)}
 	s[SearchCurrent] = Spec{FG: c(16), BG: c(220)}
 	s[Stall] = Spec{FG: c(210)}
@@ -102,6 +105,7 @@ func lightSpecs() [numTokens]Spec {
 	s[DiffRemovedWord] = Spec{BG: c(217)}
 	s[DiffContext] = Spec{Faint: true}
 	s[UserMessageBg] = Spec{FG: c(237), BG: c(255)}
+	s[BashMessageBg] = Spec{FG: c(237), BG: c(255)}
 	s[SelectionBg] = Spec{BG: c(153)}
 	s[SearchCurrent] = Spec{BG: c(220)}
 	s[Stall] = Spec{FG: c(160)}
@@ -195,8 +199,12 @@ func ansi16Specs(dark bool) [numTokens]Spec {
 	// the background; light terminals get white (light grey) with black.
 	// Plain white text (not bright white) keeps the band soft.
 	s[UserMessageBg] = Spec{FG: ansi.White, BG: ansi.BrightBlack}
+	// Claude Code draws the "!" band on ANSI black (bright white when
+	// light).
+	s[BashMessageBg] = Spec{FG: ansi.White, BG: ansi.Black}
 	if !dark {
 		s[UserMessageBg] = Spec{FG: ansi.Black, BG: ansi.White}
+		s[BashMessageBg] = Spec{FG: ansi.Black, BG: ansi.BrightWhite}
 	}
 	s[SelectionBg] = Spec{Reverse: true}
 	s[SearchCurrent] = Spec{Reverse: true, Bold: true}
@@ -389,7 +397,7 @@ func editDistance(a, b string) int {
 
 func isBgToken(t Token) bool {
 	switch t {
-	case DiffAddedBg, DiffRemovedBg, DiffAddedWord, DiffRemovedWord, UserMessageBg, SelectionBg:
+	case DiffAddedBg, DiffRemovedBg, DiffAddedWord, DiffRemovedWord, UserMessageBg, SelectionBg, BashMessageBg:
 		return true
 	}
 	return false

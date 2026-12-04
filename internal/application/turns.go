@@ -26,7 +26,7 @@ const (
 
 var validSources = map[string]bool{
 	SourceUser: true, SourceMonitor: true, SourceMessage: true, SourceSchedule: true, SourceSystem: true,
-	SourceSubagent: true,
+	SourceSubagent: true, SourceShell: true,
 }
 
 // SubmitOptions configures one turn submission.

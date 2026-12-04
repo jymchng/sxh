@@ -661,17 +661,18 @@ func TestSessionShellItemHistoryAndAuthorization(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if res.ExitCode != 3 || res.Stdout != "out\n" || !strings.HasPrefix(res.Stderr, "err\n") || res.Deferred || res.ItemID == "" {
+	// stdout and stderr are one stream, in write order (Claude Code).
+	if res.ExitCode != 3 || !strings.HasPrefix(res.Stdout, "out\nerr\n") || res.Stderr != "" || res.Deferred || res.ItemID == "" {
 		t.Fatalf("shell result: %+v", res)
 	}
-	if !strings.Contains(res.Stderr, "ws") {
-		t.Fatalf("the command must run in the workspace: %q", res.Stderr)
+	if !strings.Contains(res.Stdout, "ws") {
+		t.Fatalf("the command must run in the workspace: %q", res.Stdout)
 	}
 
 	// Live output streams as ephemeral process.output with the shell id.
 	waitFor(t, "process.output", func() bool {
 		for _, p := range col.of("process.output") {
-			if p["shell_id"] == res.ShellID && p["stream"] == "stdout" && p["chunk"] == "out\n" {
+			if p["shell_id"] == res.ShellID && p["stream"] == "stdout" && strings.HasPrefix(p["chunk"].(string), "out\n") {
 				return true
 			}
 		}
@@ -696,18 +697,22 @@ func TestSessionShellItemHistoryAndAuthorization(t *testing.T) {
 		ExitCode int    `json:"exit_code"`
 	}
 	_ = json.Unmarshal(shells[0].Content, &content)
-	if !strings.HasPrefix(content.Command, "echo out") || content.Stdout != "out\n" || content.ExitCode != 3 {
+	if !strings.HasPrefix(content.Command, "echo out") || !strings.HasPrefix(content.Stdout, "out\nerr\n") || content.ExitCode != 3 {
 		t.Fatalf("item content: %s", shells[0].Content)
 	}
 
 	// The next turn sees the command as a user message.
 	submitAndWait(t, d, c, sid, "what happened?", "COMPLETED")
 	texts := strings.Join(userTexts(lastRequest(t, d)), "\n")
+	// A failed command's output is its stderr; no exit code (Claude Code).
 	for _, want := range []string{"<bash-input>echo out; echo err 1>&2; pwd >&2; exit 3</bash-input>",
-		"<bash-stdout>out\n</bash-stdout>", "<bash-stderr>err\n", "<bash-exit-code>3</bash-exit-code>"} {
+		"<bash-stdout></bash-stdout><bash-stderr>out\nerr\n"} {
 		if !strings.Contains(texts, want) {
 			t.Fatalf("history lacks %q:\n%s", want, texts)
 		}
+	}
+	if strings.Contains(texts, "bash-exit-code") {
+		t.Fatalf("exit code sent:\n%s", texts)
 	}
 
 	// Idempotency: the same key runs the command once.

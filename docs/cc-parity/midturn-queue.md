@@ -26,7 +26,7 @@ Evidence sources:
 | Q1c | How the model gets it | `queued_command` attachment wrapper (B, composer-keys.md §9) | `<system-reminder>` wrapper with the same sentences | Same |
 | Q2 | Several queued messages | Each its own `❯` block, a blank line apart (L). Mid-turn: all taken at one boundary. At a turn start: `e7e` dequeues every queued entry of the head's `mode` and runs them as **one** turn (B); live: two queued prompts after Esc → two `❯` blocks, one answer (L) | Mid-turn: all at one boundary. At a turn start: each prompt ran as its own turn | Mid-turn: same. At a turn start: the other queued user prompts join the starting turn (`delivered: "turn_start"`, feature `queue_batch_start`) |
 | Q3a | Slash command typed mid-turn | Commands with `immediate: true` run at once (`jBe`); every other command is queued (`❯ /context`) and runs after the turn, alone (`e7e`: a slash-command head is not batched) (B, L: `/context` ran after the turn) | Every command ran at once | Claude Code's immediate commands run at once; others are queued in the TUI (`❯ /name args` in the queue view) and run when the turn has ended, one after the other (§2) |
-| Q3b | `!` input typed mid-turn | Queued as `! echo bang`, runs after the turn, alone (mode `bash`); prompts queued after it may be delivered mid-turn first (L) | Ran at once | Queued in the TUI as `! command`, runs after the turn |
+| Q3b | `!` input typed mid-turn | Queued as `! echo bang`, runs after the turn, alone (mode `bash`); prompts queued after it may be delivered mid-turn first (L) | Ran at once | Queued in the TUI as `! command`, runs after the turn, then a model turn answers it (§6) |
 | Q3c | `/goal X` mid-turn | `/goal` is immediate: the goal is set at once (footer `◎ /goal active`); a queued `❯ Goal set: X` shows and is delivered at the next tool round (ahead of a queued `/context`); no `❯ /goal` row; the goal is evaluated at the end of the running turn (`✔ Goal achieved (11s · 1 turn · 307 tokens)`) (L). A model-proposed goal (SetGoalTool) enqueues `Goal set: <cond>` as a prompt the same way (B) | Goal set at once; its first turn waited for the running turn to end and then ran as a turn of its own | Goal set at once; its first prompt is taken by the running turn at its next tool round (shown as `❯ Goal set: X`), and the goal is checked when that turn stops (feature `goal_mid_turn`) |
 | Q4a | Ctrl+X Ctrl+S (send now) during a shell tool | The shell moves to the background (`Ran 1 shell command`, footer `1 shell`), the prompt is delivered within the turn, **no notice** (L) | Same move, plus the toast "Moved 1 running tool call to the background without stopping it, …" | Same move, no notice |
 | Q4b | Send now while the model streams | The response is cut, the new `❯` prompt follows, **no Interrupted row** (L; the cut is stamped `interruptedBySendNow`, B) | Turn interrupted: `Interrupted · What should the agent do instead?` | No row for a cut response; a cut tool call shows `⎿ Interrupted` alone (`metadata.interrupted_by = "send_now"`, feature `send_now_cut`) |
@@ -114,7 +114,9 @@ session had dropped `--dangerously-skip-permissions`).
 1. **sxh-only commands that run at once** (§2: interrupt, steer,
    unqueue, approvals, stop-agents, agents, todos, hub, back, msg,
    profile). Claude Code has no counterpart; they act on the running
-   turn or only show state. Owner: keep, or queue some of them.
+   turn or only show state. **Owner decision (2026-12-04): they keep
+   running at once mid-turn**, pinned by
+   `TestSxhOnlyCommandsRunMidTurn`.
 2. **Ordering edge.** A command queued *before* a prompt runs after that
    prompt's turn when the running turn has no tool boundary left (the
    prompt, in the daemon queue, starts first). Claude Code keeps typing
@@ -123,7 +125,9 @@ session had dropped `--dangerously-skip-permissions`).
    command.
 3. **`!` input is queued now** (it ran at once before). Matches Claude
    Code; it changes sxh's behaviour for users used to running a shell
-   command beside the agent.
+   command beside the agent. Every `!` command is now followed by a
+   model turn that answers it (§6, owner decision 2026-12-04: `!` as in
+   Claude Code).
 4. **Interrupt colour.** sxh draws `Interrupted` in the error colour;
    Claude Code's `Fn` tone is `dim`. Not changed.
 5. **Esc on an idle session with queued commands.** Claude Code's `cfo`
@@ -145,6 +149,17 @@ session had dropped `--dangerously-skip-permissions`).
 
 ## 5. Tests
 
+- `!` (§6): daemon `internal/server/shell_respond_l3_test.go`
+  (`TestShellRespondStartsAnsweringTurn`, `TestShellCancelRecordsNothing`,
+  `TestShellRespondWhileTurnActiveRunsAfterIt`) and
+  `TestSessionShellItemHistoryAndAuthorization`; TUI
+  `internal/tui/app/shell_respond_test.go`
+  (`TestShellRespondTurnHasNoPromptRow`, `TestShellEscCancelsAndRestores`,
+  `TestQueuedShellCommandsWaitForTheirAnswers`, `TestShellBlockRendering`),
+  golden `shell`; pty `tests/tui/shell_respond_test.go`
+  (`TestShellCommandIsAnswered`, `TestShellEscStopsCommand`); sxh-only
+  commands: `TestSxhOnlyCommandsRunMidTurn`.
+
 - Daemon (L3, `internal/history/l3_midturn_queue_test.go`):
   `TestL3QueuedPromptsStartTogether`, `TestL3TurnEndPromptDoesNotJoin`,
   `TestL3GoalSetMidTurnFoldsIntoRunningTurn`, `TestL3SendNowCutMarksTurn`.
@@ -160,3 +175,27 @@ session had dropped `--dangerously-skip-permissions`).
   `TestQueuedCommandAndShellRunAfterTurn`,
   `TestEscRunsWaitingPromptsAsOneTurn`.
 - Live: `scripts/e2e-midturn-queue.sh` (sxh in tmux against the gateway).
+
+## 6. `!` commands (owner decision 2026-12-04: as in Claude Code)
+
+Evidence: the bundle's `processBashCommand` (B) and live runs of Claude
+Code 2.1.336 with Haiku in tmux (L; the model was asked to quote the
+messages it got verbatim). Capture: `captures/midturn-queue/cc-2.1.336-bang.txt`.
+
+| # | Detail | Claude Code 2.1.336 | sxh now |
+|---|---|---|---|
+| B1 | Follow-up turn | `respondToBashCommands` (default on): after the command the model is queried (`shouldQuery`) unless the command was interrupted, moved to the background or aborted (B); live: `! echo IDLE-c` / `⎿ IDLE-c` / `● That one printed IDLE-c.` | `session.shell {respond: true}` (feature `shell_respond`) starts a turn with `source: "shell"`, no `user_message`, no prompt hooks; the TUI sends `respond` when advertised |
+| B2 | Follow-up display | No `❯` row: the `! cmd` block, then the answer | Same (the turn has no user item) |
+| B3 | What the model sees | Two user messages: `<bash-input>cmd</bash-input>` and `<bash-stdout>…</bash-stdout><bash-stderr>…</bash-stderr>`; stdout and stderr merged; success: output (trimmed) in stdout, `(Bash completed with no output)` when empty; failure: stdout empty, output (untrimmed) in stderr; no exit code (L) | Same: two text blocks of one user message (the API joins adjacent user messages); the command runs as `{ cmd\n} 2>&1`; `<bash-note>` only after a timeout or a cut |
+| B4 | Input row | `! ` in `bashBorder` and the command in the text colour on `bashMessageBackgroundColor` (rgb(65,60,65) dark, ANSI black in 16 colours) (B, L) | Same band (`bashMessageBg` theme token: 236 dark, 255 light, ANSI black / bright white) |
+| B5 | Output rows | `⎿` and the output; a failed command's output in the error colour; quiet success `(Bash completed with no output)`; quiet failure `(No output)`; no exit code (L) | Same |
+| B6 | While running | `⎿  Running… (1s)`, footer `esc to interrupt` (L) | Same |
+| B7 | Esc during the command | The command stops, its rows disappear, the command is back in the composer in `!` mode, no answer (L; B: interrupted → `shouldQuery: false`) | `session.shell_cancel` (by idempotency key); nothing is recorded, no turn; the command returns to the composer |
+| B8 | `!` while a turn runs | Queued (`⎿ Queued · ctrl+x ctrl+s to send now`), runs after the turn, then answered (L) | Same |
+| B9 | Several queued `!` | Each runs alone, then its answer, then the next: `! echo Q1` / `⎿ Q1` / answer / `! echo Q2` / `⎿ Q2` / answer (L, capture) | Same: a queued entry waits for the previous command's answering turn to end |
+| B10 | Input typed while the command runs | Waits (the command is the running query) | A prompt typed before the answering turn starts waits in the local queue; once that turn runs it is an ordinary running turn |
+
+Differences left: a `!` command moved to the background (Ctrl+B) is not
+supported for user commands in sxh (Claude Code then skips the answer);
+Claude Code's large-output `<persisted-output>` preview has no sxh
+counterpart (sxh caps and notes the cut); timeouts add sxh's own note.

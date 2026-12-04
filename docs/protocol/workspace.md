@@ -27,6 +27,7 @@ Conventions used below:
 | `workspace_roots` | `workspace.roots`, `session.add_dir`, `session.remove_dir`, event `workspace.roots_changed` |
 | `worktree_sessions` | `session.create_worktree` |
 | `user_shell` | `session.shell`, item type `user_shell`, event `process.output` with `shell_id`, event `user_shell.deferred` |
+| `shell_respond` | `session.shell {respond}` and `reply_turn_id`, `session.shell_cancel`, `interrupted`, one output stream, Claude Code's model mapping (below) |
 | `todos` | tool `todo_write`, `session.todos`, item type `todo_list`, event `todo.updated` |
 | `instructions` | `instructions.list`, `instructions.init_prompt`, event `instructions.loaded` |
 | `instructions_sources` | the managed file, user rules, `.claude/CLAUDE.md`, `.sxh/instructions(.local).md`, `.claude/rules`, recursive rule folders; scopes `managed` and `user_rule`; config `instructions.exclude` and diagnostic `excluded` |
@@ -39,7 +40,7 @@ Conventions used below:
 |---|---|---|
 | `workspace.files`, `workspace.git_status`, `workspace.git_diff`, `workspace.roots` | — | — (reads) |
 | `session.todos`, `instructions.list`, `instructions.init_prompt`, `output_style.list` | — | — (reads) |
-| `session.add_dir`, `session.remove_dir`, `session.shell` | — | controller (`session_id`) |
+| `session.add_dir`, `session.remove_dir`, `session.shell`, `session.shell_cancel` | — | controller (`session_id`) |
 | `session.create_worktree` | controller | — (like `session.create`) |
 | `session.configure` key `output_style` | — | controller (core rule) |
 
@@ -51,7 +52,7 @@ and `-32001` (not found) for an unknown session.
 | Event | Class | Payload |
 |---|---|---|
 | `workspace.roots_changed` | durable | `{session_id, roots, added?, removed?, by}` |
-| `process.output` | ephemeral | `{shell_id, command, started: true}` once, then `{shell_id, stream, chunk}` |
+| `process.output` | ephemeral | `{shell_id, command, started: true}` once, then `{shell_id, stream, chunk}`; `{shell_id, ended: true, interrupted: true}` when `session.shell_cancel` stopped it |
 | `user_shell.deferred` | durable | `{shell_id, item_id, turn_id, command, exit_code}` |
 | `message.created` | durable (core) | `{item_id, turn_id, type}`; `type` is `user_shell` (no turn) or `todo_list` |
 | `instructions.loaded` | durable | `{turn_id, trigger, files: [{path, scope, bytes}], touched?}` |
@@ -297,6 +298,7 @@ user-initiated, the permission rules apply to tool calls of the model only.
 | `command` | string | required, run with `/bin/sh -c`, at most 64 KiB |
 | `timeout_ms` | int | default: the daemon's shell timeout (`execution.shell_timeout`); at most 10 minutes |
 | `idempotency_key` | string | a repeated call with the same key returns the first result and does not run the command again |
+| `respond` | bool | feature `shell_respond`: once the command is recorded, start the model turn that answers it (below) |
 
 The command inherits the daemon's environment. The call returns when the
 command has ended:
@@ -311,7 +313,9 @@ command has ended:
   "truncated": false,
   "timed_out": false,
   "duration_ms": 412,
-  "deferred": false
+  "deferred": false,
+  "interrupted": false,
+  "reply_turn_id": "trn_01J…"
 }
 ```
 
@@ -319,6 +323,10 @@ command has ended:
   `process.output {shell_id, stream: "stdout"|"stderr", chunk}` events. The
   first event of a command is `process.output {shell_id, command, started:
   true}` with no chunk, so other clients can show the command at once.
+- With `shell_respond`, the command runs with its stderr folded into
+  stdout (`{ command\n} 2>&1`), so the output is one stream in write
+  order, as Claude Code's Bash tool reads it: `stdout` holds it and
+  `stderr` is empty. (Items recorded earlier keep the two apart.)
 - `stdout` and `stderr` are each capped at the daemon's
   `execution.max_output_bytes`; `truncated` reports a cut. The live events
   are not capped.
@@ -328,11 +336,46 @@ command has ended:
   content `{shell_id, command, stdout, stderr, exit_code, truncated,
   timed_out, duration_ms}` and announced with the durable `message.created
   {item_id, type: "user_shell"}`. The item has no turn.
-- The next model call sees the item as a user message:
-  `<bash-input>command</bash-input><bash-stdout>…</bash-stdout><bash-stderr>…</bash-stderr>`
-  (plus `<bash-exit-code>N</bash-exit-code>` for a non-zero exit). The
-  daemon does not start a turn by itself; a client that wants the model to
-  react submits one.
+- The next model call sees the item as a user message of two text
+  blocks, as Claude Code 2.1.336 sends a `!` command:
+  `<bash-input>command</bash-input>`, then
+  `<bash-stdout>…</bash-stdout><bash-stderr>…</bash-stderr>`. A command
+  that exited 0 has its output (trailing newlines trimmed) in
+  `bash-stdout`, or `(Bash completed with no output)`, and an empty
+  `bash-stderr`; a command that failed has an empty `bash-stdout` and its
+  output, untrimmed, in `bash-stderr`. No exit code is sent. sxh adds
+  `<bash-note>` after a timeout or a cut.
+- `respond: true` (Claude Code's `respondToBashCommands`, on by
+  default there) starts a model turn once the item is recorded:
+  `reply_turn_id` in the result. The turn has `source: "shell"`,
+  metadata `shell_reply: <shell_id>` and input `! command` (for turn
+  listings); it writes no `user_message` and runs no prompt hooks; the
+  model answers the command's item. On an idle session it starts at
+  once; behind an active turn it is queued and starts when that turn has
+  ended, after the held item has been appended. Without `respond` the
+  daemon starts no turn. A command stopped by `session.shell_cancel`
+  starts none either.
+- `session.shell` runs concurrently with the connection's other
+  requests, so `session.shell_cancel` (Esc) can reach a running command
+  on the same connection.
+
+### `session.shell_cancel`
+
+Feature `shell_respond`. Stops a running user command of the session
+(Claude Code: Esc while a `!` command runs). Role: controller.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `session_id` | string | required |
+| `shell_id` | string | the command's `shell_id` (from `process.output`) |
+| `idempotency_key` | string | or the `idempotency_key` of its `session.shell` call |
+
+Result `{cancelled: bool}`: whether a running command was found. The
+process group is killed; the pending `session.shell` call returns
+`{shell_id, interrupted: true, …}` with no `item_id`; nothing is recorded
+in the conversation and no turn follows. Every attached client gets
+`process.output {shell_id, ended: true, interrupted: true}`. `-32602`
+when neither `shell_id` nor `idempotency_key` is given.
 
 **While a turn is active** the command still runs at once and streams its
 output, but the item is not appended in the middle of the turn (that would

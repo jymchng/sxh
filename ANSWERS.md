@@ -3,6 +3,10 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-05 00:45 (decisions 3 and 4 done)
+
+Follow-up to the owner's decisions: `!` now follows Claude Code 2.1.336 (after the command the model answers its output; Esc stops a running `!` command and puts it back; the model sees the output as Claude Code shows it), and the sxh-only commands are pinned by a test to run at once mid-turn. Merged into `main`; every agent's work is now merged. Left: Ctrl+B does not move a user `!` command to the background, and long `!` output is not saved to a file as Claude Code does.
+
 ## 2026-12-04 23:30 (decisions 1 and 2 done)
 
 Follow-up to the owner's decisions: the agents hub now uses Claude Code's words (`Needs input`, `Working`, `Completed`; failed sessions under `Completed`, as Claude Code places them), and a second Ctrl+X deletes the session permanently. Merged into `main`. One gap: deleting a parent session leaves its subagent sessions, because sxh-daemon does not delete in cascade.
