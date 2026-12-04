@@ -3,6 +3,15 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-04 23:50
+
+**Owner:** revive the two subagents (stopped by the 5-hour usage limit at 14:04) so they continue their work.
+
+- Both relaunched on Opus 5.5 in their existing worktrees and branches, with briefs that start from where each stopped.
+- Mid-turn queue / send-now agent (`worktree-agent-midturn`, pushed at 7e9f0de): study, code, docs and tests were already committed; it now finishes any gaps, runs the full checks and the live script `scripts/e2e-midturn-queue.sh`, and pushes.
+- Agents hub agent (`worktree-agent-hubparity`, pushed at ce0d9ce): Ctrl+R rename, Ctrl+T/S/X, the `?` grid and `scripts/e2e-hub-parity.sh` were done; it now commits its pending requirements edits, writes the missing `docs/cc-parity/agents-hub-parity.md`, finishes the animation and live-update comparison, and aligns sxh with tests.
+- I merge each branch into `main` after review once it reports.
+
 ## 2026-12-04 13:40
 
 **Owner:** in `claude agents`, Ctrl+R renames the session; sxh lacks it. Launch a parity study of `<bin> agents`: functionality, UI/UX, animations.
