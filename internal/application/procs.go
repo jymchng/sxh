@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/sxh-io/sxh/internal/domain"
 	"github.com/sxh-io/sxh/internal/domain/event"
 	"github.com/sxh-io/sxh/internal/domain/turn"
 	"github.com/sxh-io/sxh/internal/events"
@@ -181,18 +182,67 @@ func (s *Services) enqueueTurnID(ctx context.Context, sessionID, input, source s
 	return tr.ID, nil
 }
 
-// enqueueOrHold is the procs Enqueue callback: an exit trigger or a
-// monitor event refused because the daemon is stopping is held as a
-// notice for the next user turn instead of being lost.
+// enqueueOrHold is the procs Enqueue callback (process exits, monitor
+// events): deliverNotice.
 func (s *Services) enqueueOrHold(ctx context.Context, sessionID, input, source string, meta map[string]string) (string, error) {
-	id, err := s.enqueueTurnID(ctx, sessionID, input, source, meta)
-	if err != nil && s.ShuttingDown() {
-		text := fmt.Sprintf("[sxh] This automatic input (%s) arrived while the daemon was stopping; it was not run:\n%s", source, input)
-		if herr := s.holdNotice(context.WithoutCancel(ctx), sessionID, procs.NoticeDequeued, text); herr != nil {
-			s.log.Warn("procs: hold refused input", "session", sessionID, "err", herr)
+	return s.deliverNotice(ctx, sessionID, input, source, meta)
+}
+
+// noticeAttempts bounds the delivery attempts of one automatic input
+// whose session actor did not answer in time.
+const noticeAttempts = 3
+
+// deliverNotice hands an automatic input (a task notification: process
+// exit, monitor event, subagent completion) to its session exactly once:
+// it starts a turn when the session is idle and is queued otherwise.
+//
+// Nothing is lost on the way. The caller's deadline does not apply (a
+// session actor busy with a slow turn-start hook answers late, not
+// never): each attempt gets the full turn-start ask timeout, and an
+// attempt that timed out is retried with the same idempotency key, so a
+// submit the actor still ran is not queued twice. An input the session
+// cannot take now (the daemon is stopping, the session is paused, the
+// actor never answered) is held as a notice for the session's next user
+// turn. Only a session that is gone or closed drops it.
+func (s *Services) deliverNotice(ctx context.Context, sessionID, input, source string, meta map[string]string) (string, error) {
+	ctx = context.WithoutCancel(ctx)
+	key := "notice:" + domain.NewID("ntc")
+	var err error
+	for attempt := 1; attempt <= noticeAttempts; attempt++ {
+		if s.ShuttingDown() {
+			err = fmt.Errorf("%w: daemon is shutting down", ErrConflict)
+			break
+		}
+		var tr *turn.Turn
+		actx, cancel := context.WithTimeout(ctx, s.turnStartAskTimeout()+askTimeout)
+		tr, err = s.TurnSubmitWith(actx, SubmitOptions{SessionID: sessionID, Input: input, Queue: true, Source: source, Meta: meta, IdempotencyKey: key})
+		cancel()
+		if err == nil {
+			return tr.ID, nil
+		}
+		if !errors.Is(err, context.DeadlineExceeded) {
+			break
 		}
 	}
-	return id, err
+	if s.noticeHoldable(ctx, sessionID) {
+		text := fmt.Sprintf("[sxh] This automatic input (%s) could not be delivered when it arrived (%v); it was not run:\n%s", source, err, input)
+		if s.ShuttingDown() {
+			text = fmt.Sprintf("[sxh] This automatic input (%s) arrived while the daemon was stopping; it was not run:\n%s", source, input)
+		}
+		if herr := s.holdNotice(ctx, sessionID, procs.NoticeDequeued, text); herr != nil {
+			s.log.Warn("notice: hold undelivered input", "session", sessionID, "err", herr)
+		} else {
+			s.log.Info("notice: held for the next user turn", "session", sessionID, "source", source, "err", err)
+		}
+	}
+	return "", err
+}
+
+// noticeHoldable reports whether a session can still receive a held
+// notice (it exists and is not closed or terminal).
+func (s *Services) noticeHoldable(ctx context.Context, sessionID string) bool {
+	sess, err := s.repos.Sessions.GetTx(ctx, s.db.SQL(), sessionID)
+	return err == nil && !sess.Status.Terminal() && !sess.Closed()
 }
 
 // turnQueued reports whether a turn is still waiting in its session

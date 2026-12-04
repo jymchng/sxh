@@ -441,10 +441,29 @@ func (m *AgentsModule) resultUnread(ctx context.Context, run *sqlite.SubagentRun
 	if err != nil || tr.StartedAt == nil || isNoticeOf(tr, run.ChildSessionID) {
 		return false
 	}
+	if m.noticeTakenBy(ctx, parentID, run.ChildSessionID, callingTurnID) {
+		return false // the notice was delivered into the calling turn (midturn.go)
+	}
 	if c, err := m.s.repos.Turns.GetTx(ctx, db, run.ChildTurnID); err == nil && c.Metadata[metaSource] == SourceUser {
 		return false // a human ran the child: no notification is sent
 	}
 	return tr.StartedAt.Before(*run.CompletedAt)
+}
+
+// noticeTakenBy reports whether the completion notice of a child was
+// taken into turn turnID of the parent (mid-turn delivery, or a queue
+// drain that started another notice).
+func (m *AgentsModule) noticeTakenBy(ctx context.Context, parentID, childID, turnID string) bool {
+	list, err := m.s.repos.Turns.ListBySessionTx(ctx, m.s.db.SQL(), parentID, 200)
+	if err != nil {
+		return false
+	}
+	for _, t := range list {
+		if isNoticeOf(t, childID) && t.Error == ErrDeliveredMidTurn && t.Metadata["delivered_to"] == turnID {
+			return true
+		}
+	}
+	return false
 }
 
 // metaSource is the turn metadata key holding the input source.
@@ -453,7 +472,7 @@ const metaSource = "source"
 // isNoticeOf reports whether tr is the completion-notification turn of
 // the given child.
 func isNoticeOf(tr *turn.Turn, childID string) bool {
-	return tr.Metadata[MetaTrigger] == "task_notification" && tr.Metadata["child_session_id"] == childID
+	return tr.Metadata[MetaTrigger] == TriggerTaskNotification && tr.Metadata["child_session_id"] == childID
 }
 
 // addMsgFields adds the optional fields of a message to an event payload.

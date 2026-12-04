@@ -10,6 +10,7 @@ import (
 	"github.com/sxh-io/sxh/internal/domain/event"
 	"github.com/sxh-io/sxh/internal/domain/session"
 	"github.com/sxh-io/sxh/internal/domain/turn"
+	"github.com/sxh-io/sxh/internal/procs"
 	"github.com/sxh-io/sxh/internal/providers"
 	"github.com/sxh-io/sxh/internal/runtime/agent"
 )
@@ -26,9 +27,22 @@ import (
 // turn.cancelled and turn.queued_delivered in one transaction. The model
 // sees the text wrapped by agent.MidTurnText.
 //
+// Task notifications (BG-05, BG-10, AGENT-05; Claude Code 2.1.336 queues
+// a finished background shell, a monitor event and a finished background
+// agent as mode "task-notification" with priority "next", which the same
+// drain takes): a process exit (source system, trigger process_exit), a
+// monitor event or end (source monitor) and a subagent completion notice
+// (source subagent, trigger task_notification) are taken too. They reach
+// the model as their own text (they already say they are automatic
+// notices), not wrapped as a message from the user, and their item
+// carries "source". A queue drain that starts a task notification takes
+// every other queued task notification into the same turn (Claude Code's
+// queue processor runs the queued commands of the head's mode together:
+// several completions at once are one turn).
+//
 // Not taken (they wait for the turn to end, as in Claude Code):
-//   - inputs the daemon queued itself (source monitor, message, schedule,
-//     system, subagent: Claude Code's task notifications);
+//   - other inputs the daemon queued itself (source message, schedule,
+//     system inputs such as a goal continuation);
 //   - turns of another kind (compaction, ...);
 //   - prompts submitted with delivery "turn_end" (a client marks the
 //     prompts its slash commands produce: Claude Code never sends a queued
@@ -95,8 +109,9 @@ func (s *Services) runMidTurnPromptHooks(ctx context.Context, t TurnStart) (Turn
 	return out, nil
 }
 
-// midTurnEligible reports whether a queued turn may be delivered to the
-// running turn of its session.
+// midTurnEligible reports whether a queued turn is a user's prompt that
+// may be delivered to the running turn of its session (also what send
+// now raises).
 func midTurnEligible(t *turn.Turn) bool {
 	if t.Status != turn.Queued || t.Kind() != turn.KindAgent {
 		return false
@@ -105,6 +120,68 @@ func midTurnEligible(t *turn.Turn) bool {
 		return false
 	}
 	return t.Metadata[MetaDelivery] != DeliveryTurnEnd
+}
+
+// isTaskNotice reports whether a turn's input is a task notification the
+// daemon queued itself: a background process exit, a monitor event or
+// end, or a background subagent's completion notice.
+func isTaskNotice(t *turn.Turn) bool {
+	if t.Kind() != turn.KindAgent {
+		return false
+	}
+	switch t.Metadata[turn.MetaSource] {
+	case SourceMonitor:
+		k := t.Metadata[procs.MetaKind]
+		return k == procs.KindMonitorEvent || k == procs.KindMonitorEnded
+	case SourceSystem:
+		return t.Metadata[procs.MetaKind] == procs.KindProcessExit
+	case SourceSubagent:
+		return t.Metadata[MetaTrigger] == TriggerTaskNotification
+	}
+	return false
+}
+
+// midTurnFoldable reports whether a queued turn is taken by the running
+// turn at a tool-round boundary: a user's prompt or a task notification.
+func midTurnFoldable(t *turn.Turn) bool {
+	return midTurnEligible(t) || t.Status == turn.Queued && isTaskNotice(t)
+}
+
+// foldedItem builds the user_message item and the model message of a
+// queued input taken into turn turnID. A user's prompt is wrapped as a
+// message sent while the model was working; a task notification goes as
+// its own text and its item records its source.
+func foldedItem(sessionID, turnID string, q *turn.Turn) (*conversation.Item, providers.Message, error) {
+	content := map[string]any{"text": q.Input, "delivered": DeliveryMidTurn, "queued_turn_id": q.ID}
+	notice := isTaskNotice(q)
+	if notice {
+		content["source"] = q.Metadata[turn.MetaSource]
+	}
+	raw, _ := json.Marshal(content)
+	item, err := conversation.New(sessionID, turnID, conversation.UserMessage, raw)
+	if err != nil {
+		return nil, providers.Message{}, err
+	}
+	if notice {
+		return item, providers.Message{Role: providers.RoleUser,
+			Blocks: []providers.ContentBlock{providers.TextBlock{Text: q.Input}}}, nil
+	}
+	return item, agent.MidTurnMessage(q.Input), nil
+}
+
+// foldDelivered marks a queued turn taken into turnID and returns the
+// events of its delivery (after its message.created).
+func foldDelivered(sessionID, turnID string, q *turn.Turn, item *conversation.Item, iteration int) []Event {
+	q.Error = ErrDeliveredMidTurn
+	q.Metadata["delivered_to"] = turnID
+	payload := map[string]any{
+		"session_id": sessionID, "turn_id": turnID, "queued_turn_id": q.ID, "item_id": item.ID,
+		"input": q.Input, "iteration": iteration, "delivered": DeliveryMidTurn,
+	}
+	if src := q.Metadata[turn.MetaSource]; src != "" {
+		payload["source"] = src
+	}
+	return []Event{turnFinishedEvent(q), evm(event.TurnQueuedDelivered, payload)}
 }
 
 // midTurnAskTimeout bounds the boundary's ask to the session actor
@@ -125,7 +202,7 @@ func (s *Services) midTurnBoundary(ctx context.Context, cs *agent.CallState) ([]
 	}
 	found := false
 	for _, q := range queued {
-		if midTurnEligible(q) {
+		if midTurnFoldable(q) {
 			found = true
 			break
 		}
@@ -187,7 +264,7 @@ func (c cmdMidTurn) run(ctx context.Context, a *sessionActor) (any, error) {
 		reject []msgFinishTurn
 	)
 	for _, q := range queued {
-		if !midTurnEligible(q) {
+		if !midTurnFoldable(q) {
 			continue
 		}
 		dec, herr := s.runMidTurnPromptHooks(ctx, TurnStart{
@@ -209,12 +286,10 @@ func (c cmdMidTurn) run(ctx context.Context, a *sessionActor) (any, error) {
 		if err := q.Transition(turn.Cancelled); err != nil {
 			continue
 		}
-		raw, _ := json.Marshal(map[string]any{"text": q.Input, "delivered": DeliveryMidTurn, "queued_turn_id": q.ID})
-		item, err := conversation.New(a.sessID, tr.ID, conversation.UserMessage, raw)
+		item, msg, err := foldedItem(a.sessID, tr.ID, q)
 		if err != nil {
 			return nil, err
 		}
-		msg := agent.MidTurnMessage(q.Input)
 		items = append(items, item)
 		evs = append(evs, evm(event.MessageCreated, map[string]any{"item_id": item.ID, "turn_id": tr.ID, "type": string(item.Type)}))
 		if dec.AdditionalContext != "" {
@@ -226,13 +301,8 @@ func (c cmdMidTurn) run(ctx context.Context, a *sessionActor) (any, error) {
 			evs = append(evs, evm(event.MessageCreated, map[string]any{"item_id": ci.ID, "turn_id": tr.ID, "type": string(ci.Type)}))
 			msg.Blocks = append(msg.Blocks, providers.TextBlock{Text: dec.AdditionalContext})
 		}
-		q.Error = ErrDeliveredMidTurn
-		q.Metadata["delivered_to"] = tr.ID
 		ended = append(ended, q)
-		evs = append(evs, turnFinishedEvent(q), evm(event.TurnQueuedDelivered, map[string]any{
-			"session_id": a.sessID, "turn_id": tr.ID, "queued_turn_id": q.ID, "item_id": item.ID,
-			"input": q.Input, "iteration": c.iteration, "delivered": DeliveryMidTurn,
-		}))
+		evs = append(evs, foldDelivered(a.sessID, tr.ID, q, item, c.iteration)...)
 		msgs = append(msgs, msg)
 	}
 	if len(ended) > 0 {
