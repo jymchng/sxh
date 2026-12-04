@@ -42,6 +42,11 @@ func init() {
 		if c.Busy || !c.ComposerEmpty || c.Chord != "" || c.Input == "shell" {
 			return "", ""
 		}
+		if _, cycle := modeSegment(c); cycle != "" {
+			// Claude Code shows `? for shortcuts` only when no other hint
+			// is: `(shift+tab to cycle)` after a mode is one.
+			return "", ""
+		}
 		k := c.key("app:shortcuts", "?")
 		if k == "" {
 			return "", ""

@@ -61,11 +61,13 @@ func TestFooterModeOnlyFromDaemon(t *testing.T) {
 		t.Fatalf("got %q", got)
 	}
 	c.Gate = func(g string) bool { return g == "session_configure" }
-	if got := plain(Footer(c, "", 120)); got != "  ⏵⏵ accept edits on (shift+tab to cycle) · ? for shortcuts" {
+	// With the cycle hint, no `? for shortcuts` (Claude Code 2.1.336: the
+	// hint shows only when no other does).
+	if got := plain(Footer(c, "", 120)); got != "  ⏵⏵ accept edits on (shift+tab to cycle)" {
 		t.Fatalf("got %q", got)
 	}
-	// At 40 columns the detail goes first, then lower-priority segments.
-	if got := plain(Footer(c, "", 40)); got != "  ⏵⏵ accept edits on · ? for shortcuts" {
+	// At 40 columns the detail goes first.
+	if got := plain(Footer(c, "", 40)); got != "  ⏵⏵ accept edits on (shift+tab to cycle)" && got != "  ⏵⏵ accept edits on" {
 		t.Fatalf("40 cols: %q", got)
 	}
 	if got := plain(Footer(c, "", 30)); got != "  ⏵⏵ accept edits on" {

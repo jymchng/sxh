@@ -4,6 +4,16 @@ Running log of the sxh-tui build (Claude Code parity terminal client for sxh).
 Newest entry first. Plan and ownership: `docs/tui/plan.md`. Requirement status:
 `docs/tui/traceability.md`. Working rules: `AGENTS.md` / `CLAUDE.md`.
 
+## 2026-12-04 17:55: composer parity: goal indicator and notices above the composer
+
+**Landed on `main`:** the notifications row (Claude Code 2.1.336): the row above the composer carries notices and `◎ /goal active (…)`, right-aligned; footer keeps mode and hints; the exit double-press replaces the footer; `? for shortcuts` only without the cycle hint; no `Goal set` / `Goal cleared` toasts. Study `docs/cc-parity/composer-parity.md`; rows BG-26, COMP-35.
+
+**Tests:** gofmt clean; `go vet`, `go build` pass; `go test ./internal/tui/...` and `tests/tui` pass; full `go test ./...` passes apart from `internal/server` TestShellCwdPersistsInsideRootsAndSurvivesRestart, which is flaky under load and passes alone (package not touched). Live tmux check against Claude Code captures.
+
+**In flight:** mid-turn queue agent (`worktree-agent-midturn`) and agents hub agent (`worktree-agent-hubparity`), both relaunched on Opus 5.5 after the usage limit, finishing their checks.
+
+**Notes:** `gofmt -l .` at the root walks every agent worktree under `.claude/` and takes minutes; run it on `cmd internal pkg tests scripts *.go`.
+
 ## 2026-12-04 13:20: /goal parity, background notices (BG relaunch), footer cursor
 
 **Landed on `main`** (167190c → 1519a41):

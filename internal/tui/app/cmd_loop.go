@@ -158,7 +158,8 @@ func (m *Model) goal(args string) tea.Cmd {
 				case !r.Cleared:
 					m.toasts.Show("No goal is set", m.now, 3*time.Second)
 				default:
-					m.toasts.Show("Goal cleared", m.now, 3*time.Second)
+					// The transcript's `⎿  Goal cleared: <condition>` says
+					// it (as in Claude Code); no notice.
 				}
 				return nil
 			}
@@ -171,7 +172,9 @@ func (m *Model) goal(args string) tea.Cmd {
 				m.toasts.Show("/goal failed: "+rpcErrText(err), m.now, 6*time.Second)
 				return nil
 			}
-			m.toasts.Show("Goal set: "+clip(args, 60), m.now, 4*time.Second)
+			// No toast: the transcript's `⎿  Goal set: <condition>` row
+			// says it, as in Claude Code, and a toast would push the
+			// footer's `◎ /goal active` out while it shows.
 			return nil
 		}
 	})

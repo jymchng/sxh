@@ -1,0 +1,92 @@
+package statusline
+
+import (
+	"strings"
+
+	"github.com/sxh-io/sxh/internal/tui/term"
+	"github.com/sxh-io/sxh/internal/tui/theme"
+)
+
+// The notifications row (Claude Code 2.1.336): the row right above the
+// composer's top rule, blank when there is nothing to say. Notices
+// (toasts such as `ctrl+y to paste deleted text`, `esc again to clear`,
+// command results) sit right-aligned on it, followed by the goal
+// indicator `◎ /goal active (<elapsed>)` after a dim ` · `. Claude Code
+// draws them in one flex row aligned to the end: the notices shrink
+// (truncated), the goal never does. The footer below the composer keeps
+// the mode and the key hints.
+
+// NoticeRows renders the notifications row for toast and the goal at
+// width w: nil when there is nothing to show, else one row, or two when
+// a toast too long for one row wraps (narrow terminals; Claude Code cuts
+// it, sxh keeps it readable). Each row is at most w cells, right-aligned
+// with a 2-column right margin.
+func NoticeRows(c Ctx, toast string, w int) []string {
+	const margin = 2
+	avail := w - margin
+	if avail < 1 {
+		return nil
+	}
+	goal, _ := goalSegment(c)
+	t := term.Sanitize(toast, term.Inline)
+	if t == "" && goal == "" {
+		return nil
+	}
+	gw := term.Width(goal)
+	if gw > avail {
+		goal, gw = term.Truncate(goal, avail), min(gw, avail)
+	}
+	if t == "" {
+		return []string{right(goal, w)}
+	}
+	sepw := 0
+	if goal != "" {
+		sepw = term.Width(sep)
+	}
+	room := avail - gw - sepw
+	if room < minToast && goal != "" {
+		// Too narrow for both on a row: the goal keeps the last row and
+		// the toast takes the row above it.
+		rows := toastRows(c, t, avail)
+		return append(rows, right(goal, w))
+	}
+	if term.Width(t) <= room {
+		return []string{right(c.Theme.Render(theme.Subtle, t)+withGoal(c, goal), w)}
+	}
+	rows := toastRows(c, t, room)
+	rows[len(rows)-1] = right(rows[len(rows)-1]+withGoal(c, goal), w)
+	for i := 0; i < len(rows)-1; i++ {
+		rows[i] = right(rows[i], w)
+	}
+	return rows
+}
+
+// toastRows wraps the toast to at most maxToastRows rows of room cells,
+// the last one cut with "…"; each row is styled, not yet aligned.
+func toastRows(c Ctx, t string, room int) []string {
+	rows := wrapRows(t, room)
+	if len(rows) > maxToastRows {
+		last := strings.Join(rows[maxToastRows-1:], " ")
+		rows = append(rows[:maxToastRows-1], term.TruncateWith(last, max(room, 1), "…"))
+	}
+	for i, r := range rows {
+		rows[i] = c.Theme.Render(theme.Subtle, r)
+	}
+	return rows
+}
+
+func withGoal(c Ctx, goal string) string {
+	if goal == "" {
+		return ""
+	}
+	return c.Theme.Render(theme.Subtle, sep) + goal
+}
+
+// right aligns s to the right edge of w cells, leaving a 2-column margin.
+func right(s string, w int) string {
+	pad := w - 2 - term.Width(s)
+	if pad < 0 {
+		return term.Truncate(s, w)
+	}
+	return strings.Repeat(" ", pad) + s
+}

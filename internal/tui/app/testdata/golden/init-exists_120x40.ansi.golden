@@ -33,8 +33,8 @@
 [38;5;252;48;5;235m❯ Please analyze this codebase and write AGENTS.md.                                                                     [m
 
 [38;5;179m· [m[38;5;222mT[m[38;5;179mailing…[m [38;5;246m(0s)[m
-
+                                                                [38;5;246mAGENTS.md exists: the model will suggest changes to it[m
 [38;5;244m───────────────────────────────────────────────────────────────────────────────────────────────────────────── calc-mod ─[m
 [38;5;246m❯[m 
 [38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────[m
-  [38;5;246mesc to interrupt[m                                              [38;5;246mAGENTS.md exists: the model will suggest changes to it[m
+  [38;5;246mesc to interrupt[m                                                                                          [38;5;246mgpt-6-luna[m

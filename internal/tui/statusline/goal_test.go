@@ -23,6 +23,16 @@ func goalEvent(seq int64, typ string, at time.Time) state.Event {
 	return ev
 }
 
+// noteRow is the notifications row (NoticeRows) with no notice, without its
+// right alignment ("" when empty).
+func noteRow(c Ctx, w int) string {
+	rows := NoticeRows(c, "", w)
+	if len(rows) == 0 {
+		return ""
+	}
+	return strings.TrimLeft(rows[0], " ")
+}
+
 func value(vals map[string]string) func(string) string {
 	return func(name string) string { return vals[name] }
 }
@@ -50,60 +60,73 @@ func TestGoalSegmentText(t *testing.T) {
 	} {
 		c := goalCtx(nil, &state.Goal{Condition: "tests pass", SetAt: now.Add(-tc.age)})
 		c.ComposerEmpty = false
-		if got := plain(Footer(c, "", 80)); got != "  "+tc.want {
-			t.Errorf("age %v: footer %q, want %q", tc.age, got, "  "+tc.want)
+		if got := plain(noteRow(c, 80)); got != tc.want {
+			t.Errorf("age %v: row %q, want %q", tc.age, got, tc.want)
 		}
 	}
 	// A goal read midway (no set time) has no elapsed part.
 	c := goalCtx(nil, &state.Goal{Condition: "tests pass"})
 	c.ComposerEmpty = false
-	if got := plain(Footer(c, "", 80)); got != "  ◎ /goal active" {
-		t.Errorf("no set_at: footer %q", got)
+	if got := plain(noteRow(c, 80)); got != "◎ /goal active" {
+		t.Errorf("no set_at: row %q", got)
 	}
 }
 
 // No goal, or a goal that ended, shows nothing.
 func TestGoalSegmentOnlyWhileActive(t *testing.T) {
 	s := sessionWith(nil)
-	if got := plain(Footer(ctx(s), "", 80)); strings.Contains(got, "goal") {
+	if got := plain(noteRow(ctx(s), 80)); got != "" {
 		t.Fatalf("indicator without a goal: %q", got)
 	}
 	s.Apply(goalEvent(1, "goal.set", now.Add(-90*time.Second)))
-	if got := plain(Footer(ctx(s), "", 80)); got != "  ◎ /goal active (1m) · ? for shortcuts" {
+	if got := plain(noteRow(ctx(s), 80)); got != "◎ /goal active (1m)" {
 		t.Fatalf("active goal: %q", got)
 	}
 	for i, typ := range []string{"goal.achieved", "goal.cleared"} {
 		s2 := sessionWith(nil)
 		s2.Apply(goalEvent(1, "goal.set", now.Add(-time.Minute)))
 		s2.Apply(goalEvent(2, typ, now))
-		if got := plain(Footer(ctx(s2), "", 80)); strings.Contains(got, "/goal") {
+		if got := plain(noteRow(ctx(s2), 80)); got != "" {
 			t.Fatalf("%d: indicator after %s: %q", i, typ, got)
 		}
 	}
 }
 
-// The indicator follows the permission mode, joined by the dim ` · `
-// separator; alone it has none. It is a state segment: it outlives the
-// hints at narrow widths.
+// Claude Code 2.1.336 draws the indicator on the notifications row above
+// the composer, right-aligned with a 2-column margin, after any notice and
+// a dim ` · `; never in the footer. A notice too long for the row wraps
+// above the goal, which is never cut for it.
 func TestGoalSegmentPlacementAndSeparator(t *testing.T) {
 	g := &state.Goal{Condition: "tests pass", SetAt: now.Add(-3 * time.Minute)}
 	c := goalCtx(map[string]string{"permission_mode": "acceptEdits"}, g)
-	want := "  ⏵⏵ accept edits on · ◎ /goal active (3m) · ? for shortcuts"
-	if got := plain(Footer(c, "", 120)); got != want {
-		t.Fatalf("with a mode:\n got %q\nwant %q", got, want)
+	if got := plain(Footer(c, "", 120)); strings.Contains(got, "/goal") {
+		t.Fatalf("goal in the footer: %q", got)
 	}
-	raw := Footer(c, "", 120)
-	sepStyled := c.Theme.Render(theme.Subtle, " · ") + c.Theme.Render(theme.Suggestion, "◎ /goal active (3m)")
-	if !strings.Contains(raw, sepStyled) {
-		t.Fatalf("separator is not the dim ` · ` before the indicator in the permission colour:\n%q", raw)
+	rows := NoticeRows(c, "", 120)
+	if len(rows) != 1 || plain(rows[0]) != strings.Repeat(" ", 118-19)+"◎ /goal active (3m)" {
+		t.Fatalf("alone: %q", rows)
 	}
-	if got := plain(Footer(c, "", 46)); got != "  ⏵⏵ accept edits on · ◎ /goal active (3m)" {
-		t.Fatalf("narrow: %q", got)
+	rows = NoticeRows(c, "esc again to clear", 120)
+	if len(rows) != 1 || !strings.HasSuffix(plain(rows[0]), "esc again to clear · ◎ /goal active (3m)") {
+		t.Fatalf("with a notice: %q", rows)
 	}
-	c = goalCtx(nil, g)
-	c.ComposerEmpty = false
-	if got := Footer(c, "", 80); !strings.HasPrefix(got, "  "+c.Theme.Render(theme.Suggestion, "◎ /goal active (3m)")) {
-		t.Fatalf("alone: no separator expected, got %q", got)
+	styled := c.Theme.Render(theme.Subtle, " · ") + c.Theme.Render(theme.Suggestion, "◎ /goal active (3m)")
+	if !strings.Contains(rows[0], styled) {
+		t.Fatalf("separator is not the dim ` · ` before the indicator in the permission colour:\n%q", rows[0])
+	}
+	// Narrow: the notice wraps, the goal stays whole on the last row.
+	long := "permission modes needs daemon support (permission_modes)"
+	rows = NoticeRows(c, long, 40)
+	if len(rows) < 2 || !strings.HasSuffix(plain(rows[len(rows)-1]), "◎ /goal active (3m)") {
+		t.Fatalf("narrow: %q", rows)
+	}
+	for _, r := range rows {
+		if w := len([]rune(plain(r))); w > 38 {
+			t.Fatalf("narrow row %q is %d cells", plain(r), w)
+		}
+	}
+	if NoticeRows(ctx(sessionWith(nil)), "", 120) != nil {
+		t.Fatal("rows with nothing to show")
 	}
 }
 
@@ -114,7 +137,7 @@ func TestGoalSegmentPaused(t *testing.T) {
 	c.ComposerEmpty = false
 	c.Value = value(map[string]string{GoalBreatheValue: "full"})
 	c.Now = now.Add(2 * time.Second) // frame 10 if it were breathing
-	if got, want := Footer(c, "", 80), "  "+c.Theme.Render(theme.Suggestion, "◎ /goal paused"); got != want {
+	if got, want := noteRow(c, 80), c.Theme.Render(theme.Suggestion, "◎ /goal paused"); got != want {
 		t.Fatalf("paused: %q, want %q", got, want)
 	}
 	if d := GoalDeadline(g, now, true); !d.IsZero() {
@@ -172,22 +195,22 @@ func TestGoalSegmentBreathes(t *testing.T) {
 		t.Fatalf("test clock is at frame %d", GoalFrame(c.Now))
 	}
 	base := c.Theme.Spec(theme.Suggestion)
-	still := "  " + base.Render("◎ /goal active (3m)")
-	if got := Footer(c, "", 80); got != still {
+	still := base.Render("◎ /goal active (3m)")
+	if got := noteRow(c, 80); got != still {
 		t.Fatalf("without animation: %q", got)
 	}
 	c.Value = value(map[string]string{GoalBreatheValue: "full"})
-	if got, want := Footer(c, "", 80), "  "+GoalFrameSpec(base, 10, false).Render("◎ /goal active (3m)"); got != want || got == still {
+	if got, want := noteRow(c, 80), GoalFrameSpec(base, 10, false).Render("◎ /goal active (3m)"); got != want || got == still {
 		t.Fatalf("frame 10: %q, want %q", got, want)
 	}
 	c.Now = now
-	if got := Footer(c, "", 80); got != "  "+base.Render("◎ /goal active (3m)") {
+	if got := noteRow(c, 80); got != base.Render("◎ /goal active (3m)") {
 		t.Fatalf("frame 0: %q", got)
 	}
 	c.Now = now.Add(2 * time.Second)
 	ansi16, _ := theme.Builtin("ansi16")
 	c.Theme = ansi16
-	if got := Footer(c, "", 80); got != "  "+ansi16.Render(theme.Suggestion, "◎ /goal active (3m)") {
+	if got := noteRow(c, 80); got != ansi16.Render(theme.Suggestion, "◎ /goal active (3m)") {
 		t.Fatalf("ansi16 animates: %q", got)
 	}
 }

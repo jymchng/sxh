@@ -3,6 +3,15 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-04 17:50
+
+**Owner:** with /goal set, sxh does not show `◎ /goal active (2m)` while Claude Code does; verify and fix. Then: "you can see on Claude Code where it is located", and "the entire composer looks different, please investigate the parity".
+
+- Verified live (tmux, both programs at 120×40). sxh did show the indicator, but in the footer, and for the first 4 s after `/goal` a `Goal set: …` toast pushed it out of the footer entirely.
+- Claude Code 2.1.336 puts it elsewhere: on the row right above the composer's top rule (its notifications row, blank when empty), right-aligned, after any notice: `ctrl+y to paste deleted text · ◎ /goal active (5m)`. Confirmed in the bundle: the goal component sits in that right-aligned notifications row.
+- Fixed to match: the goal and all notices (toasts) now show on that row above the composer, not in the footer; `Press Ctrl-C again to exit` replaces the footer, as in Claude Code; `? for shortcuts` no longer shows beside `(shift+tab to cycle)`; `/goal` and `/goal clear` no longer raise a toast (the transcript rows say it).
+- Left as is, listed in `docs/cc-parity/composer-parity.md`: the model on the footer's right (plan decision A2; Claude Code shows none), Claude Code's `◐ medium · /effort` notice at start, its `Try "…"` placeholder, and its top-rule label.
+
 ## 2026-12-04 23:50
 
 **Owner:** revive the two subagents (stopped by the 5-hour usage limit at 14:04) so they continue their work.

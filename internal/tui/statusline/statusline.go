@@ -197,18 +197,22 @@ func Footer(c Ctx, toast string, w int) string {
 		// show at 40 columns) but not a state segment (the permission
 		// mode): keep the most important state segment, drop the hints,
 		// and cut the toast to the room left.
-		l := ""
+		// Every state segment that fits stays (the mode, `◎ /goal
+		// active`, a request waiting), the least important dropped first.
+		var states []part
 		for _, p := range left {
 			if p.state {
-				l = join([]part{p}, false)
-				break
+				states = append(states, p)
 			}
 		}
 		room := w - 2*margin - 2
-		if l != "" && room-term.Width(l)-2 >= minToast {
-			room -= term.Width(l) + 2
-		} else {
-			l = "" // too narrow for both: the toast alone
+		l := "" // too narrow for any: the toast alone
+		for n := len(states); n >= 1; n-- {
+			if s := join(states[:n], false); room-term.Width(s)-2 >= minToast {
+				l = s
+				room -= term.Width(s) + 2
+				break
+			}
 		}
 		t := term.TruncateWith(term.Sanitize(toast, term.Inline), max(room, 1), "…")
 		return compose(l, c.Theme.Render(theme.Subtle, t), w)
@@ -231,21 +235,23 @@ func FooterRows(c Ctx, toast string, w int) []string {
 		return []string{one}
 	}
 	const margin = 2
-	if st := stateSegment(c); st != "" {
-		lead := "  " + st + "  "
-		if w-margin-term.Width(lead) >= minToast {
-			if rows := wrapRows(t, w-margin-term.Width(lead)); len(rows) <= maxToastRows {
-				pad := strings.Repeat(" ", term.Width(lead))
-				out := make([]string, len(rows))
-				for i, r := range rows {
-					p := pad
-					if i == 0 {
-						p = lead
-					}
-					out[i] = p + c.Theme.Render(theme.Subtle, r)
+	states := stateSegments(c)
+	for len(states) > 0 && w-margin-term.Width("  "+strings.Join(states, c.Theme.Render(theme.Subtle, sep))+"  ") < minToast {
+		states = states[:len(states)-1] // drop the least important first
+	}
+	if len(states) > 0 {
+		lead := "  " + strings.Join(states, c.Theme.Render(theme.Subtle, sep)) + "  "
+		if rows := wrapRows(t, w-margin-term.Width(lead)); len(rows) <= maxToastRows {
+			pad := strings.Repeat(" ", term.Width(lead))
+			out := make([]string, len(rows))
+			for i, r := range rows {
+				p := pad
+				if i == 0 {
+					p = lead
 				}
-				return out
+				out[i] = p + c.Theme.Render(theme.Subtle, r)
 			}
+			return out
 		}
 	}
 	avail := max(w-2*margin, 1)
@@ -263,19 +269,20 @@ func FooterRows(c Ctx, toast string, w int) []string {
 // wrapRows word-wraps s to rows of at most w cells (at least one cell).
 func wrapRows(s string, w int) []string { return term.Wrap(s, max(w, 1)) }
 
-// stateSegment is the most important state segment's text ("" when none
-// renders): the one a toast never hides.
-func stateSegment(c Ctx) string {
+// stateSegments are the state segments' texts, most important first:
+// the ones a toast hides only when there is no room for them.
+func stateSegments(c Ctx) []string {
 	segs, _ := snapshot()
+	var out []string
 	for _, s := range segs {
 		if s.Right || s.Priority >= StatePriority {
 			continue
 		}
 		if t, _ := s.Render(c); t != "" {
-			return t
+			out = append(out, t)
 		}
 	}
-	return ""
+	return out
 }
 
 func fits(left, right string, avail int) bool {
@@ -310,15 +317,31 @@ func WarningRow(c Ctx, w int) string {
 	return ""
 }
 
-// Toasts holds at most one transient message (design §2.1 toasts).
+// Toasts holds at most one transient message (design §2.1 toasts). A
+// toast shows on the notifications row above the composer (NoticeRows),
+// except a footer toast (ShowFooter), which replaces the footer.
 type Toasts struct {
-	text  string
-	until time.Time // zero = until the next key
+	text   string
+	until  time.Time // zero = until the next key
+	footer bool
 }
 
 // Show replaces the current toast; d <= 0 means "until the next key".
 func (t *Toasts) Show(text string, now time.Time, d time.Duration) {
-	t.text = text
+	t.show(text, now, d, false)
+}
+
+// ShowFooter is Show for a message that replaces the footer row, as
+// Claude Code's `Press Ctrl-C again to exit` does.
+func (t *Toasts) ShowFooter(text string, now time.Time, d time.Duration) {
+	t.show(text, now, d, true)
+}
+
+// InFooter reports that the current toast replaces the footer.
+func (t *Toasts) InFooter() bool { return t.footer }
+
+func (t *Toasts) show(text string, now time.Time, d time.Duration, footer bool) {
+	t.text, t.footer = text, footer
 	if d > 0 {
 		t.until = now.Add(d)
 	} else {

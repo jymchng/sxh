@@ -236,7 +236,7 @@ func (m *Model) ctrlC() tea.Cmd {
 		}
 	}
 	m.ctrlCAt = m.now
-	m.toasts.Show("Press Ctrl-C again to exit", m.now, doublePress)
+	m.toasts.ShowFooter("Press Ctrl-C again to exit", m.now, doublePress)
 	return nil
 }
 
@@ -245,7 +245,7 @@ func (m *Model) ctrlD() tea.Cmd {
 		return quit
 	}
 	m.ctrlDAt = m.now
-	m.toasts.Show("Press Ctrl-D again to exit", m.now, doublePress)
+	m.toasts.ShowFooter("Press Ctrl-D again to exit", m.now, doublePress)
 	return nil
 }
 

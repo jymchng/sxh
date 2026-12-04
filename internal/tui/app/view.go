@@ -124,11 +124,14 @@ func (m *Model) Render(w, h int) ([]string, *[2]int) {
 	if len(below) == 0 && m.comp.Searching() {
 		below = []string{m.comp.SearchLine(w)} // `search prompts (<scope>): <query>`
 	}
-	toastRows := 0 // footer rows beyond the first, from a wrapped toast
+	footToast, noteToast := m.toastsByRow()
 	if len(below) == 0 {
-		// A toast too long for one row wraps onto a second (narrow terminals).
-		below = statusline.FooterRows(m.statusCtx(), m.toasts.Current(m.now), w)
-		toastRows = len(below) - 1
+		if footToast != "" {
+			// `Press Ctrl-C again to exit` replaces the footer (Claude Code).
+			below = []string{term.Truncate("  "+m.th.Render(theme.Subtle, term.Sanitize(footToast, term.Inline)), w)}
+		} else {
+			below = []string{statusline.Footer(m.statusCtx(), "", w)}
+		}
 		if warning != "" {
 			below = append(below, warning)
 		}
@@ -137,6 +140,14 @@ func (m *Model) Render(w, h int) ([]string, *[2]int) {
 		}
 	}
 	live := m.liveArea(w, false)
+	// The notifications row (Claude Code 2.1.336): notices and the goal
+	// indicator, right-aligned, on the blank row right above the composer.
+	if notes := statusline.NoticeRows(m.statusCtx(), noteToast, w); len(notes) > 0 {
+		if n := len(live); n > 0 && live[n-1] == "" {
+			live = live[:n-1]
+		}
+		live = append(live, notes...)
+	}
 	// A Panel dialog (diff, side question, result notices) sits right
 	// above the composer rule, sized to leave the transcript 3 rows.
 	var panel []string
@@ -155,11 +166,6 @@ func (m *Model) Render(w, h int) ([]string, *[2]int) {
 	}
 	for h-fixed() < 3 && len(panel) > 1 {
 		panel = panel[1:]
-	}
-	if h-fixed() < 3 && toastRows > 0 {
-		// Before the composer shrinks: back to the one-row footer, the
-		// toast cut with "…".
-		below = append([]string{statusline.Footer(m.statusCtx(), m.toasts.Current(m.now), w)}, below[toastRows+1:]...)
 	}
 	for h-fixed() < 3 && len(compLines) > 1 {
 		// Keep the caret line.
@@ -192,6 +198,16 @@ func (m *Model) Render(w, h int) ([]string, *[2]int) {
 		cursor = &[2]int{cx, len(top) + len(live) + cursorRow}
 	}
 	return layout.Fit(out, w, h), cursor
+}
+
+// toastsByRow splits the visible toast by where it shows: the footer
+// (a double-press exit message) or the notifications row.
+func (m *Model) toastsByRow() (footer, notice string) {
+	t := m.toasts.Current(m.now)
+	if m.toasts.InFooter() {
+		return t, ""
+	}
+	return "", t
 }
 
 // composerRule is the top rule: the composer's mode label on the left

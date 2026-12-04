@@ -33,8 +33,10 @@ func TestGoalIndicator(t *testing.T) {
 		// Nothing else happens on screen: the indicator's own clock
 		// brings in the elapsed time.
 		s := term.WaitFor(func(s harness.Screen) bool { return goalElapsed.MatchString(s.String()) })
-		if row := s.LastRow("◎ /goal active"); row < s.Rows-3 {
-			t.Errorf("indicator on row %d of %d, want the footer:\n%s", row, s.Rows, s.Framed())
+		// Claude Code 2.1.336: on the notifications row, right above the
+		// composer's top rule (the prompt row is two below it).
+		if row, prompt := s.LastRow("◎ /goal active"), s.LastRow("❯"); row != prompt-2 {
+			t.Errorf("indicator on row %d, prompt on row %d: want the row above the composer:\n%s", row, prompt, s.Framed())
 		}
 		term.Checkpoint("goal-active")
 

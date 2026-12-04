@@ -12,9 +12,10 @@ import (
 	"github.com/sxh-io/sxh/internal/tui/theme"
 )
 
-// The goal indicator (BG-26): `◎ /goal active (<elapsed>)` in the footer
-// while a goal is set, after the permission mode. It mirrors Claude Code
-// 2.1.335's footer component: the text takes the `permission` colour
+// The goal indicator (BG-26): `◎ /goal active (<elapsed>)` on the
+// notifications row above the composer (notice.go) while a goal is set,
+// after any notice. It mirrors Claude Code 2.1.336's component (mounted
+// in the notifications row, not the footer): the text takes the `permission` colour
 // (sxh: theme.Suggestion, the colour of the permission dialogs) and
 // "breathes" towards black while the goal is active.
 
@@ -34,11 +35,6 @@ const (
 // mode under: "full", "reduced" or "" (no animation: motion off, or a
 // terminal or theme without true colour).
 const GoalBreatheValue = "goal.breathe"
-
-func init() {
-	// After the mode (10), before `waiting` (12): a state segment.
-	RegisterSegment(Segment{Name: "goal", Priority: 11, Render: goalSegment})
-}
 
 func goalSegment(c Ctx) (string, string) {
 	if c.S == nil {

@@ -11,7 +11,7 @@ import (
 )
 
 // toast-dropped-narrow (E2E gap): at 40x12 and 60x20 a toast is shown
-// whole (wrapped onto a second footer row when it does not fit one), the
+// whole (wrapped onto a second notifications row when it does not fit one), the
 // composer keeps its prompt row, and the frame stays exactly h rows of at
 // most w cells.
 func TestToastVisibleAtNarrowSizes(t *testing.T) {
@@ -39,8 +39,9 @@ func TestToastVisibleAtNarrowSizes(t *testing.T) {
 		if prompt < 0 || prompt >= len(lines)-2 {
 			t.Fatalf("%dx%d: composer hidden or below the footer:\n%s", sz[0], sz[1], scr)
 		}
-		// The double-press exit hint fits one row at 40 columns.
-		f.m.toasts.Show("Press Ctrl-C again to exit", f.m.now, 800*time.Millisecond)
+		// The double-press exit hint replaces the footer and fits one
+		// row at 40 columns.
+		f.m.toasts.ShowFooter("Press Ctrl-C again to exit", f.m.now, 800*time.Millisecond)
 		if scr := f.screen(); !strings.Contains(lastLine(scr), "Press Ctrl-C again to exit") {
 			t.Fatalf("%dx%d: exit hint:\n%s", sz[0], sz[1], scr)
 		}

@@ -32,31 +32,79 @@ func nextFrame(f *fixture) time.Duration {
 	return d.Sub(f.m.now)
 }
 
-// BG-26: the footer shows the goal indicator after the permission mode
-// while a goal is active, with the elapsed time since goal.set, and
-// drops it when the goal ends.
-func TestGoalIndicatorFooter(t *testing.T) {
+// noticeRow is the notifications row: the row right above the
+// composer's top rule.
+func (f *fixture) noticeRow() string {
+	lines := strings.Split(f.screen(), "\n")
+	var rules []int
+	for i, l := range lines {
+		if strings.HasPrefix(l, "────") {
+			rules = append(rules, i)
+		}
+	}
+	if len(rules) < 2 || rules[len(rules)-2] == 0 {
+		return ""
+	}
+	return lines[rules[len(rules)-2]-1]
+}
+
+// BG-26: as in Claude Code 2.1.336, the goal indicator sits right-aligned
+// on the notifications row above the composer (not in the footer) while
+// a goal is active, with the elapsed time since goal.set, after any
+// notice; it leaves when the goal ends.
+func TestGoalIndicatorNoticeRow(t *testing.T) {
 	f := tui5Fixture(t)
 	f.send(tea.WindowSizeMsg{Width: 120, Height: 30})
-	if s := f.footerText(); strings.Contains(s, "/goal") {
-		t.Fatalf("indicator without a goal:\n%s", s)
+	// Right-aligned with a 2-column margin: the row ends at column 118
+	// (the screen trims trailing blanks).
+	if s := f.noticeRow(); strings.TrimSpace(s) != "" {
+		t.Fatalf("notifications row without a goal: %q", s)
 	}
 	goalActive(f, 0)
-	if s := f.footerText(); !strings.Contains(s, "  ◎ /goal active · ") || strings.Contains(s, "active (") {
-		t.Fatalf("fresh goal:\n%s", s)
+	if s := f.noticeRow(); !strings.HasSuffix(s, "◎ /goal active") || strings.Contains(s, "active (") || len([]rune(s)) != 118 {
+		t.Fatalf("fresh goal: %q", s)
+	}
+	if s := f.footerText(); strings.Contains(s, "/goal") {
+		t.Fatalf("goal in the footer:\n%s", s)
 	}
 	f.advance(45 * time.Second)
-	if s := f.footerText(); !strings.Contains(s, "◎ /goal active (45s)") {
-		t.Fatalf("after 45s:\n%s", s)
+	if s := f.noticeRow(); !strings.HasSuffix(s, "◎ /goal active (45s)") {
+		t.Fatalf("after 45s: %q", s)
 	}
+	// A notice goes before the goal, after a dim " · ".
+	f.m.toasts.Show("ctrl+y to paste deleted text", f.m.now, 5*time.Second)
+	if s := f.noticeRow(); !strings.HasSuffix(s, "ctrl+y to paste deleted text · ◎ /goal active (45s)") {
+		t.Fatalf("with a notice: %q", s)
+	}
+	if s := f.footerText(); strings.Contains(s, "paste deleted") {
+		t.Fatalf("notice in the footer:\n%s", s)
+	}
+	f.m.toasts.Clear()
 	f.advance(3 * time.Minute)
 	f.configChanged("acceptEdits")
-	if s := f.footerText(); !strings.Contains(s, "⏵⏵ accept edits on · ◎ /goal active (3m)") {
-		t.Fatalf("with a mode:\n%s", s)
+	if s := f.noticeRow(); !strings.HasSuffix(s, "◎ /goal active (3m)") {
+		t.Fatalf("with a mode: %q", s)
+	}
+	if s := f.footerText(); !strings.Contains(s, "⏵⏵ accept edits on") || strings.Contains(s, "/goal") {
+		t.Fatalf("footer with a mode:\n%s", s)
 	}
 	f.emit(f.ev("goal.cleared", map[string]any{"condition": goalCond, "reason": "user"}))
-	if s := f.footerText(); strings.Contains(s, "/goal") {
-		t.Fatalf("indicator after goal.cleared:\n%s", s)
+	if s := f.noticeRow(); strings.Contains(s, "/goal") {
+		t.Fatalf("indicator after goal.cleared: %q", s)
+	}
+}
+
+// A double-press exit message replaces the footer (Claude Code), it is
+// not a notice above the composer.
+func TestExitHintReplacesFooter(t *testing.T) {
+	f := tui5Fixture(t)
+	f.send(tea.WindowSizeMsg{Width: 120, Height: 30})
+	f.m.toasts.ShowFooter("Press Ctrl-C again to exit", f.m.now, time.Second)
+	if s := strings.TrimSpace(f.footerText()); !strings.HasPrefix(s, "Press Ctrl-C again to exit") {
+		t.Fatalf("footer: %q", s)
+	}
+	if s := f.noticeRow(); strings.Contains(s, "Press Ctrl-C") {
+		t.Fatalf("exit hint on the notifications row: %q", s)
 	}
 }
 
