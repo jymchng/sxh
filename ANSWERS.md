@@ -3,6 +3,13 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-05 11:11 CET (documentation improvements)
+
+**Owner:** Enhance sxh documentation.
+
+Added a troubleshooting guide covering startup, providers, approvals, sessions
+and skill discovery, and linked it from the README and getting-started guide.
+
 ## 2026-12-05 10:12 CET (Socket illustration)
 
 **Owner:** Draw it out.

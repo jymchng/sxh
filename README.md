@@ -227,6 +227,7 @@ strategy and coverage methodology (multi-binary union merge).
 - [Getting started](docs/getting-started.md) — first session and provider setup
 - [Installation](docs/installation.md) — releases, source builds and upgrades
 - [Adding skills](docs/adding-skills.md) — create and use reusable instructions
+- [Troubleshooting](docs/troubleshooting.md) — diagnose common setup and session problems
 - [docs/architecture.md](docs/architecture.md) — actors, events,
   durability, recovery, delivery semantics, guarantees and limits
 - [docs/protocol.md](docs/protocol.md) — methods, DTOs, error codes,

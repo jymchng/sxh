@@ -75,3 +75,4 @@ guide. If prompts are refused because no provider is configured, check the
 key or configuration and restart the daemon. The daemon log is normally
 `~/.local/share/sxh/sxh-daemon.log`. To extend the agent with reusable
 instructions, see [Adding skills](adding-skills.md).
+For more diagnostic steps, see [Troubleshooting](troubleshooting.md).
