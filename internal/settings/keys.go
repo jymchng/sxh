@@ -169,7 +169,7 @@ var keys = []*Key{
 			}
 			return nil
 		},
-		Description: "Environment variables added to the commands the shell tool runs."},
+		Description: "Environment variables added to the commands the shell tool runs; network variables (proxy, CA, client certificate, API timeouts, netx.SettingsEnvKeys) of the user and managed files also apply to the daemon itself."},
 	{Name: KeyModel, Type: TypeString, Status: StatusApplied,
 		check: func(v any) error {
 			s := v.(string)

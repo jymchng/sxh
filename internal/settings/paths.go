@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"runtime"
 	"testing"
+
+	"github.com/sxh-io/sxh/internal/netx"
 )
 
 // Paths are the files that do not depend on a workspace.
@@ -83,4 +85,41 @@ func ProjectPath(workspace string) string {
 // LocalPath is the local scope file of a workspace.
 func LocalPath(workspace string) string {
 	return filepath.Join(workspace, ProjectDir, LocalFileName)
+}
+
+// ClaudeManagedPath is Claude Code's managed settings file of this
+// operating system.
+func ClaudeManagedPath() string {
+	if runtime.GOOS == "darwin" {
+		return "/Library/Application Support/ClaudeCode/managed-settings.json"
+	}
+	return "/etc/claude-code/managed-settings.json"
+}
+
+// EnvSources are the files whose "env" objects set the daemon's network
+// variables (netx.ApplySettingsEnv), lowest precedence first: Claude
+// Code's user file (~/.claude/settings.json, or $CLAUDE_CONFIG_DIR/
+// settings.json), sxh's user file, Claude Code's managed file, sxh's
+// managed file. Under "go test" only the files named by
+// SXH_SETTINGS_USER_FILE and SXH_SETTINGS_MANAGED_FILE are read.
+func EnvSources() []netx.SettingsEnvSource {
+	p := ResolvePaths()
+	var out []netx.SettingsEnvSource
+	if !testing.Testing() {
+		dir := os.Getenv("CLAUDE_CONFIG_DIR")
+		if dir == "" || !filepath.IsAbs(dir) {
+			if home, err := os.UserHomeDir(); err == nil && home != "" {
+				dir = filepath.Join(home, ".claude")
+			}
+		}
+		if dir != "" {
+			out = append(out, netx.SettingsEnvSource{Path: filepath.Join(dir, "settings.json"), Label: "claude-user"})
+		}
+	}
+	out = append(out, netx.SettingsEnvSource{Path: p.User, Label: "user"})
+	if !testing.Testing() {
+		out = append(out, netx.SettingsEnvSource{Path: ClaudeManagedPath(), Label: "claude-managed"})
+	}
+	out = append(out, netx.SettingsEnvSource{Path: p.Managed, Label: "managed"})
+	return out
 }
