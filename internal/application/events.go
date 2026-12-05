@@ -18,7 +18,8 @@ import (
 // EventService is the single publication path for durable events and
 // ephemeral signals. Durable appends commit inside the caller's state
 // transaction (via Commit) or their own (Durable), enqueue outbox rows
-// atomically, and wake the dispatcher after commit.
+// atomically, and hand the committed envelopes to the session's
+// dispatcher lane after commit.
 type EventService struct {
 	db         *sqlite.DB
 	repos      *sqlite.Repos
@@ -61,10 +62,20 @@ func (e *EventService) RegisterCommitHook(eventType string, h CommitHook) {
 	e.repos.Events.OnAppend(eventType, h)
 }
 
-// Wake nudges the outbox dispatcher.
+// Wake nudges the outbox dispatcher to look for pending entries of any
+// session (after a transaction that appended events through the
+// repositories directly). Prefer WakeSession when the session is known.
 func (e *EventService) Wake() {
 	if e.dispatcher != nil {
 		e.dispatcher.Wake()
+	}
+}
+
+// WakeSession nudges only the session's dispatcher lane (after a
+// transaction that appended events for it through the repositories).
+func (e *EventService) WakeSession(sessionID string) {
+	if e.dispatcher != nil {
+		e.dispatcher.WakeSession(sessionID)
 	}
 }
 
@@ -86,8 +97,11 @@ func evm(typ string, m map[string]any) Event {
 	return Event{typ: typ, payload: marshalPayload(m)}
 }
 
-// Commit runs fn and appends events in ONE transaction, then wakes the
-// dispatcher. This is the atomic state-transition-plus-event primitive.
+// Commit runs fn and appends events in ONE transaction, then hands the
+// committed envelopes to the session's dispatcher lane, which publishes
+// them without another database round trip and independently of other
+// sessions' backlogs. This is the atomic state-transition-plus-event
+// primitive.
 func (e *EventService) Commit(ctx context.Context, sessionID string, fn func(tx *sqlite.Tx) error, evs ...Event) ([]events.Envelope, error) {
 	news := make([]events.NewEvent, 0, len(evs))
 	for _, ev := range evs {
@@ -110,7 +124,9 @@ func (e *EventService) Commit(ctx context.Context, sessionID string, fn func(tx 
 	if err != nil {
 		return nil, err
 	}
-	e.Wake()
+	if e.dispatcher != nil {
+		e.dispatcher.Handoff(sessionID, out)
+	}
 	return out, nil
 }
 

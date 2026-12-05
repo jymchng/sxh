@@ -11,9 +11,11 @@ import (
 type Status string
 
 // Entry statuses: Pending entries wait for (or are scheduled to retry)
-// delivery; Delivering entries are claimed by a dispatcher and in flight;
-// Delivered entries were published to the live bus; Dead entries exhausted
-// their delivery attempts (the event itself stays in the log).
+// delivery; Delivering is a legacy in-flight state written by daemons
+// before per-session lanes (ResetDelivering returns such rows to
+// pending); Delivered entries were published to the live bus; Dead
+// entries exhausted their delivery attempts (the event itself stays in
+// the log).
 const (
 	Pending    Status = "pending"
 	Delivering Status = "delivering"
@@ -21,13 +23,15 @@ const (
 	Dead       Status = "dead"
 )
 
-// Delivery pairs a claimed outbox row with its full event envelope.
-// Attempts counts how many delivery attempts have been made for the entry
-// (already including the current one).
+// Delivery pairs a pending outbox row with its full event envelope.
+// Attempts counts the delivery attempts that already failed for the
+// entry; NotBefore is the earliest time of the next attempt (zero for an
+// entry handed over at commit).
 type Delivery struct {
-	OutboxID string
-	Attempts int
-	Envelope events.Envelope
+	OutboxID  string
+	Attempts  int
+	NotBefore time.Time
+	Envelope  events.Envelope
 }
 
 // Stats is a point-in-time outbox backlog snapshot.
@@ -38,19 +42,29 @@ type Stats struct {
 	Dead       int64
 }
 
-// Store is the delivery side of the outbox. ClaimBatch atomically moves up
-// to limit pending, due entries into the delivering state and returns them
-// with their envelopes. A crash between claim and delivery is recovered by
-// ResetDelivering at daemon startup.
+// Store is the delivery side of the outbox. Entries are addressed by
+// their event ID (one outbox row per event). Reading pending entries
+// claims nothing: the single in-process dispatcher keeps a per-session
+// cursor, so the delivery path of a session never writes to the database
+// before it publishes.
 type Store interface {
-	ClaimBatch(ctx context.Context, limit int) ([]Delivery, error)
-	MarkDelivered(ctx context.Context, outboxIDs []string, at time.Time) error
-	// MarkFailed schedules a retry at nextAttempt and records lastErr.
-	MarkFailed(ctx context.Context, outboxID string, nextAttempt time.Time, lastErr string) error
+	// PendingSessions returns, for every session with pending entries due
+	// at or before now, the highest pending event sequence.
+	PendingSessions(ctx context.Context, now time.Time) (map[string]int64, error)
+	// Pending returns up to limit pending entries of sessionID whose
+	// event sequence is greater than afterSeq, in sequence order (due or
+	// not: NotBefore tells). afterSeq < 0 starts at the session's first
+	// pending entry.
+	Pending(ctx context.Context, sessionID string, afterSeq int64, limit int) ([]Delivery, error)
+	// MarkDelivered records live delivery of the entries of eventIDs.
+	MarkDelivered(ctx context.Context, eventIDs []string, at time.Time) error
+	// MarkFailed records a failed attempt: attempts failed so far, the
+	// retry time and the error.
+	MarkFailed(ctx context.Context, eventID string, attempts int, nextAttempt time.Time, lastErr string) error
 	// MarkDead terminates the retry cycle for the entry.
-	MarkDead(ctx context.Context, outboxID string, lastErr string) error
-	// ResetDelivering returns entries stuck in delivering (e.g. after a
-	// daemon crash) to the pending state; it returns the affected count.
+	MarkDead(ctx context.Context, eventID string, attempts int, lastErr string) error
+	// ResetDelivering returns entries left in the legacy delivering state
+	// to pending; it returns the affected count.
 	ResetDelivering(ctx context.Context) (int64, error)
 	Stats(ctx context.Context) (Stats, error)
 }

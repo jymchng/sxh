@@ -35,6 +35,16 @@ type Runner interface {
 type DB struct {
 	inner *sql.DB
 	path  string
+	// gate queues this process's write transactions in arrival order
+	// (blocked channel senders are served FIFO). SQLite's busy handler
+	// polls with sleeps of up to 100 ms and favours whichever writer
+	// happens to retry first, so under a flood of writes from one session
+	// another session's single commit waited seconds (EVT-LANE-1). The
+	// gate is held from BEGIN to COMMIT; waiting for it is bounded by
+	// gateWait, after which the transaction proceeds and SQLite's own
+	// locking decides (a nested WithTx, another process).
+	gate     chan struct{}
+	gateWait time.Duration
 }
 
 // Open opens (creating if needed) the SQLite database at path and applies
@@ -92,7 +102,7 @@ func Open(ctx context.Context, path string, busyTimeout time.Duration, maxConns 
 			}
 		}
 	}
-	return &DB{inner: inner, path: path}, nil
+	return &DB{inner: inner, path: path, gate: make(chan struct{}, 1), gateWait: busyTimeout}, nil
 }
 
 // diskFile returns the file behind a database path, or "" for in-memory
@@ -147,7 +157,37 @@ func isBusy(err error) bool {
 		strings.Contains(msg, "database is busy")
 }
 
+// enter takes the write gate; the returned func releases it. It returns
+// a no-op release when the gate could not be taken within gateWait.
+func (d *DB) enter(ctx context.Context) (func(), error) {
+	if d.gate == nil {
+		return func() {}, nil
+	}
+	select {
+	case d.gate <- struct{}{}:
+		return d.leave, nil
+	default:
+	}
+	t := time.NewTimer(d.gateWait)
+	defer t.Stop()
+	select {
+	case d.gate <- struct{}{}:
+		return d.leave, nil
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	case <-t.C:
+		return func() {}, nil
+	}
+}
+
+func (d *DB) leave() { <-d.gate }
+
 func (d *DB) withTxOnce(ctx context.Context, fn func(tx *Tx) error) (err error) {
+	release, err := d.enter(ctx)
+	if err != nil {
+		return err
+	}
+	defer release()
 	sqlTx, err := d.inner.BeginTx(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("sqlite: begin: %w", err)

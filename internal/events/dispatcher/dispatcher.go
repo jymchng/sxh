@@ -4,6 +4,7 @@ import (
 	"context"
 	"log/slog"
 	"math/rand"
+	"sort"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -16,11 +17,32 @@ import (
 
 // Config controls dispatch behaviour.
 type Config struct {
-	BatchSize      int
-	Interval       time.Duration // poll interval when idle
-	MaxAttempts    int
+	// BatchSize caps the entries one lane delivers per turn before the
+	// next ready session gets a worker (round-robin fairness).
+	BatchSize int
+	// Interval is the discovery period: pending entries that no commit
+	// handed over (crash recovery, retries due after a restart, appends
+	// made outside EventService) are found at most this late.
+	Interval    time.Duration
+	MaxAttempts int
+	// BackoffInitial and BackoffMax bound the retry delay of a failed
+	// entry; the session's later entries wait behind it (per-session
+	// order), other sessions are unaffected.
 	BackoffInitial time.Duration
 	BackoffMax     time.Duration
+	// Workers is the number of delivery goroutines shared by all lanes.
+	// One lane runs on at most one worker at a time, so a flooding
+	// session occupies at most one of them.
+	Workers int
+	// MarkInterval is how often delivered entries are marked in the
+	// outbox (asynchronously, in one transaction per round).
+	MarkInterval time.Duration
+	// LaneBuffer caps the envelopes a lane keeps in memory from commit
+	// hand-offs; beyond it the lane reads the rest from the outbox.
+	LaneBuffer int
+	// LaneIdle is how long an idle lane keeps its cursor before it is
+	// dropped (a new lane re-reads the session's first pending entry).
+	LaneIdle time.Duration
 }
 
 // DefaultConfig returns the documented daemon defaults.
@@ -31,13 +53,17 @@ func DefaultConfig() Config {
 		MaxAttempts:    8,
 		BackoffInitial: 200 * time.Millisecond,
 		BackoffMax:     30 * time.Second,
+		Workers:        4,
+		MarkInterval:   10 * time.Millisecond,
+		LaneBuffer:     256,
+		LaneIdle:       time.Minute,
 	}
 }
 
 // publishFunc abstracts live publication (overridden in failure tests).
 type publishFunc func(sessionID string, env events.Envelope) error
 
-// Dispatcher drives outbox delivery.
+// Dispatcher drives outbox delivery through one lane per session.
 type Dispatcher struct {
 	store   outbox.Store
 	bus     *subscription.Bus
@@ -46,33 +72,80 @@ type Dispatcher struct {
 	metric  *observability.Registry
 	publish publishFunc
 
+	mu    sync.Mutex // guards lanes; taken before any lane.mu
+	lanes map[string]*lane
+
+	qmu   sync.Mutex // guards ready; taken after lane.mu
+	ready []*lane
+	kick  chan struct{}
+
+	marks *marker
+
 	wake     chan struct{}
 	stopOnce sync.Once
 	stopped  chan struct{}
 	running  atomic.Bool
 }
 
+// lane is the delivery state of one session. Its fields are guarded by
+// mu; a lane is stepped by at most one worker at a time (queued).
+type lane struct {
+	sid string
+	mu  sync.Mutex
+
+	// mem holds envelopes handed over at commit, plus entries read from
+	// the outbox that are waiting (retry), sorted by sequence, all above
+	// cursor.
+	mem []outbox.Delivery
+	// cursor is the highest sequence published (or dead-lettered); valid
+	// once inited.
+	cursor int64
+	inited bool
+	// needScan asks the next step to read the outbox (entries may be
+	// pending that are not in mem).
+	needScan bool
+	// queued: in the ready queue or being stepped.
+	queued       bool
+	blockedUntil time.Time
+	timer        *time.Timer
+	unmarked     int
+	lastActive   time.Time
+}
+
 // New builds a dispatcher over the given outbox store and bus.
 func New(store outbox.Store, bus *subscription.Bus, cfg Config, logger *slog.Logger, m *observability.Registry) *Dispatcher {
+	def := DefaultConfig()
 	if cfg.BatchSize <= 0 {
-		cfg.BatchSize = 64
+		cfg.BatchSize = def.BatchSize
 	}
 	if cfg.Interval <= 0 {
-		cfg.Interval = 50 * time.Millisecond
+		cfg.Interval = def.Interval
 	}
 	if cfg.MaxAttempts <= 0 {
-		cfg.MaxAttempts = 8
+		cfg.MaxAttempts = def.MaxAttempts
 	}
 	if cfg.BackoffInitial <= 0 {
-		cfg.BackoffInitial = 200 * time.Millisecond
+		cfg.BackoffInitial = def.BackoffInitial
 	}
 	if cfg.BackoffMax <= 0 {
-		cfg.BackoffMax = 30 * time.Second
+		cfg.BackoffMax = def.BackoffMax
+	}
+	if cfg.Workers <= 0 {
+		cfg.Workers = def.Workers
+	}
+	if cfg.MarkInterval <= 0 {
+		cfg.MarkInterval = def.MarkInterval
+	}
+	if cfg.LaneBuffer <= 0 {
+		cfg.LaneBuffer = def.LaneBuffer
+	}
+	if cfg.LaneIdle <= 0 {
+		cfg.LaneIdle = def.LaneIdle
 	}
 	if logger == nil {
 		logger = slog.Default()
 	}
-	return &Dispatcher{
+	d := &Dispatcher{
 		store:  store,
 		bus:    bus,
 		cfg:    cfg,
@@ -82,27 +155,49 @@ func New(store outbox.Store, bus *subscription.Bus, cfg Config, logger *slog.Log
 			bus.Publish(sessionID, subscription.All, env)
 			return nil
 		},
+		lanes:   map[string]*lane{},
+		kick:    make(chan struct{}, cfg.Workers),
 		wake:    make(chan struct{}, 1),
 		stopped: make(chan struct{}),
 	}
+	d.marks = &marker{d: d, signal: make(chan struct{}, 1)}
+	return d
 }
 
 // SetPublishFn overrides live publication (test injection).
 func (d *Dispatcher) SetPublishFn(fn publishFunc) { d.publish = fn }
 
-// Run drives the dispatch loop until ctx is cancelled. It is normally
-// started once per daemon in its own goroutine.
+// Run drives delivery until ctx is cancelled: Workers delivery
+// goroutines, the delivered-marker and the discovery loop. It is
+// normally started once per daemon in its own goroutine.
 func (d *Dispatcher) Run(ctx context.Context) {
 	if !d.running.CompareAndSwap(false, true) {
 		return
 	}
 	defer d.stopOnce.Do(func() { close(d.stopped) })
+	var wg sync.WaitGroup
+	for i := 0; i < d.cfg.Workers; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			d.worker(ctx)
+		}()
+	}
+	markDone := make(chan struct{})
+	go func() {
+		defer close(markDone)
+		d.marks.run(ctx)
+	}()
 	ticker := time.NewTicker(d.cfg.Interval)
 	defer ticker.Stop()
 	for {
-		d.deliverBatch(ctx)
+		d.discover(ctx)
+		d.evictIdle()
 		select {
 		case <-ctx.Done():
+			wg.Wait()
+			<-markDone
+			d.stopTimers()
 			return
 		case <-ticker.C:
 		case <-d.wake:
@@ -110,13 +205,54 @@ func (d *Dispatcher) Run(ctx context.Context) {
 	}
 }
 
-// Wake nudges the dispatcher to attempt an immediate batch (called after a
-// commit that enqueued outbox rows).
+// Wake asks for an immediate discovery pass over the whole outbox (after
+// a commit whose sessions the caller does not name).
 func (d *Dispatcher) Wake() {
 	select {
 	case d.wake <- struct{}{}:
 	default:
 	}
+}
+
+// WakeSession schedules the session's lane to read its pending outbox
+// entries (after a commit that appended events for it outside
+// [Dispatcher.Handoff]). Other sessions are not touched.
+func (d *Dispatcher) WakeSession(sessionID string) {
+	if sessionID == "" {
+		d.Wake()
+		return
+	}
+	l := d.lockLane(sessionID)
+	l.needScan = true
+	d.scheduleLocked(l)
+	l.mu.Unlock()
+}
+
+// Handoff passes the envelopes of a committed transaction to their
+// session's lane, which publishes them without reading the outbox. The
+// outbox rows stay pending until delivery is marked, so a crash before
+// that re-delivers them (at-least-once). Call it after the commit.
+func (d *Dispatcher) Handoff(sessionID string, envs []events.Envelope) {
+	if len(envs) == 0 {
+		return
+	}
+	if sessionID == "" {
+		sessionID = envs[0].SessionID
+	}
+	l := d.lockLane(sessionID)
+	for _, env := range envs {
+		if l.inited && env.Sequence <= l.cursor {
+			continue
+		}
+		if len(l.mem) >= d.cfg.LaneBuffer {
+			// Too far behind: the outbox has the rest.
+			l.needScan = true
+			break
+		}
+		l.insertLocked(outbox.Delivery{Envelope: env})
+	}
+	d.scheduleLocked(l)
+	l.mu.Unlock()
 }
 
 // Done reports dispatcher termination.
@@ -125,52 +261,350 @@ func (d *Dispatcher) Done() <-chan struct{} { return d.stopped }
 // Running reports whether the dispatch loop has been started.
 func (d *Dispatcher) Running() bool { return d.running.Load() }
 
-func (d *Dispatcher) deliverBatch(ctx context.Context) {
-	deliveries, err := d.store.ClaimBatch(ctx, d.cfg.BatchSize)
+// lockLane returns the session's lane (created if needed) with its mutex
+// held; holding d.mu while locking it keeps eviction from racing.
+func (d *Dispatcher) lockLane(sid string) *lane {
+	d.mu.Lock()
+	l := d.lanes[sid]
+	if l == nil {
+		l = &lane{sid: sid}
+		d.lanes[sid] = l
+	}
+	l.mu.Lock()
+	l.lastActive = time.Now()
+	d.mu.Unlock()
+	return l
+}
+
+// insertLocked adds a delivery to mem in sequence order (no duplicates).
+func (l *lane) insertLocked(dl outbox.Delivery) {
+	seq := dl.Envelope.Sequence
+	n := len(l.mem)
+	if n == 0 || l.mem[n-1].Envelope.Sequence < seq {
+		l.mem = append(l.mem, dl)
+		return
+	}
+	i := sort.Search(n, func(i int) bool { return l.mem[i].Envelope.Sequence >= seq })
+	if i < n && l.mem[i].Envelope.Sequence == seq {
+		// Keep the entry that knows more (a retry's attempts).
+		if dl.Attempts > l.mem[i].Attempts || dl.NotBefore.After(l.mem[i].NotBefore) {
+			l.mem[i] = dl
+		}
+		return
+	}
+	l.mem = append(l.mem, outbox.Delivery{})
+	copy(l.mem[i+1:], l.mem[i:])
+	l.mem[i] = dl
+}
+
+// hasWorkLocked reports whether a step would do anything now.
+func (l *lane) hasWorkLocked(now time.Time) bool {
+	if now.Before(l.blockedUntil) {
+		return false
+	}
+	return l.needScan || len(l.mem) > 0
+}
+
+// scheduleLocked puts the lane on the ready queue unless it is already
+// there or running (the running step re-checks for work when it ends).
+func (d *Dispatcher) scheduleLocked(l *lane) {
+	if l.queued || !l.hasWorkLocked(time.Now()) {
+		return
+	}
+	l.queued = true
+	d.push(l)
+}
+
+func (d *Dispatcher) push(l *lane) {
+	d.qmu.Lock()
+	d.ready = append(d.ready, l)
+	d.qmu.Unlock()
+	select {
+	case d.kick <- struct{}{}:
+	default:
+	}
+}
+
+func (d *Dispatcher) pop() *lane {
+	d.qmu.Lock()
+	defer d.qmu.Unlock()
+	if len(d.ready) == 0 {
+		return nil
+	}
+	l := d.ready[0]
+	d.ready[0] = nil
+	d.ready = d.ready[1:]
+	return l
+}
+
+func (d *Dispatcher) worker(ctx context.Context) {
+	for {
+		if ctx.Err() != nil {
+			return
+		}
+		l := d.pop()
+		if l == nil {
+			select {
+			case <-ctx.Done():
+				return
+			case <-d.kick:
+			}
+			continue
+		}
+		d.step(ctx, l)
+	}
+}
+
+// step delivers up to BatchSize entries of one lane in sequence order,
+// then requeues the lane at the tail if it has more (round-robin).
+func (d *Dispatcher) step(ctx context.Context, l *lane) {
+	now := time.Now()
+	l.mu.Lock()
+	if now.Before(l.blockedUntil) {
+		l.queued = false
+		l.mu.Unlock()
+		return
+	}
+	scan := !l.inited || l.needScan ||
+		(len(l.mem) > 0 && l.mem[0].Envelope.Sequence != l.cursor+1)
+	after := int64(-1)
+	if l.inited {
+		after = l.cursor
+	}
+	var memTop int64
+	if n := len(l.mem); n > 0 {
+		memTop = l.mem[n-1].Envelope.Sequence
+	}
+	l.mu.Unlock()
+
+	// verified: entries up to this sequence need no contiguity check (the
+	// outbox read proved nothing pending is missing below them).
+	verified := int64(-1)
+	if scan {
+		rows, err := d.store.Pending(ctx, l.sid, after, d.cfg.BatchSize)
+		if err != nil {
+			if ctx.Err() == nil {
+				d.logger.Warn("outbox read failed", "session", l.sid, "err", err)
+				d.count("sxh_outbox_claim_failures_total", 1)
+			}
+			l.mu.Lock()
+			d.blockLocked(l, now.Add(d.cfg.Interval))
+			l.queued = false
+			l.mu.Unlock()
+			return
+		}
+		l.mu.Lock()
+		if !l.inited {
+			l.inited = true
+			l.cursor = 0
+			if len(rows) > 0 {
+				l.cursor = rows[0].Envelope.Sequence - 1
+			} else if len(l.mem) > 0 {
+				l.cursor = l.mem[0].Envelope.Sequence - 1
+			}
+		}
+		full := len(rows) == d.cfg.BatchSize
+		l.needScan = full
+		for _, r := range rows {
+			if r.Envelope.Sequence > l.cursor {
+				l.insertLocked(r)
+			}
+		}
+		if full {
+			verified = rows[len(rows)-1].Envelope.Sequence
+		} else {
+			// Everything committed before the read is in rows or mem.
+			verified = memTop
+			if n := len(rows); n > 0 && rows[n-1].Envelope.Sequence > verified {
+				verified = rows[n-1].Envelope.Sequence
+			}
+		}
+		l.mu.Unlock()
+	}
+
+	// Take the deliverable prefix out of mem.
+	now = time.Now()
+	l.mu.Lock()
+	cursor := l.cursor
+	var batch []outbox.Delivery
+	for _, dl := range l.mem {
+		if len(batch) == d.cfg.BatchSize {
+			break
+		}
+		seq := dl.Envelope.Sequence
+		if seq != cursor+1 && seq > verified {
+			// A gap: an earlier commit's hand-off is still on its way, or
+			// its entry was appended outside Handoff. Read the outbox.
+			l.needScan = true
+			break
+		}
+		batch = append(batch, dl)
+		cursor = seq
+	}
+	l.mem = l.mem[len(batch):]
+	l.mu.Unlock()
+
+	var delivered []string
+	var blockUntil time.Time
+	var rest []outbox.Delivery
+	cursor = -1
+	for i, dl := range batch {
+		if ctx.Err() != nil {
+			rest = batch[i:]
+			break
+		}
+		if dl.NotBefore.After(now) {
+			blockUntil = dl.NotBefore
+			rest = batch[i:]
+			break
+		}
+		env := dl.Envelope
+		if err := d.publish(l.sid, env); err != nil {
+			if !d.handleFailure(ctx, &dl, err) {
+				blockUntil = dl.NotBefore
+				rest = append([]outbox.Delivery{dl}, batch[i+1:]...)
+				break
+			}
+		} else {
+			delivered = append(delivered, env.ID)
+			d.count("sxh_outbox_delivered_total", 1)
+		}
+		cursor = env.Sequence
+	}
+
+	l.mu.Lock()
+	if cursor > l.cursor {
+		l.cursor = cursor
+	}
+	for _, dl := range rest {
+		l.insertLocked(dl)
+	}
+	// Drop hand-offs that arrived for entries the outbox read delivered.
+	i := 0
+	for i < len(l.mem) && l.mem[i].Envelope.Sequence <= l.cursor {
+		i++
+	}
+	l.mem = l.mem[i:]
+	if len(l.mem) == 0 {
+		l.mem = nil
+	}
+	l.unmarked += len(delivered)
+	l.lastActive = time.Now()
+	if !blockUntil.IsZero() {
+		d.blockLocked(l, blockUntil)
+	}
+	if ctx.Err() == nil && l.hasWorkLocked(time.Now()) {
+		d.push(l) // tail of the queue: other sessions go first
+	} else {
+		l.queued = false
+	}
+	l.mu.Unlock()
+	if len(delivered) > 0 {
+		d.marks.add(l, delivered)
+	}
+}
+
+// blockLocked holds the lane until t and arms a timer that reschedules it.
+func (d *Dispatcher) blockLocked(l *lane, t time.Time) {
+	l.blockedUntil = t
+	if l.timer != nil {
+		l.timer.Stop()
+	}
+	l.timer = time.AfterFunc(time.Until(t), func() {
+		l.mu.Lock()
+		l.blockedUntil = time.Time{}
+		d.scheduleLocked(l)
+		l.mu.Unlock()
+	})
+}
+
+// handleFailure records a failed attempt. It returns true when the entry
+// was dead-lettered (the lane moves on) and false when it is retried
+// (dl.Attempts and dl.NotBefore updated; the lane waits for it).
+func (d *Dispatcher) handleFailure(ctx context.Context, dl *outbox.Delivery, cause error) bool {
+	dl.Attempts++
+	id := dl.Envelope.ID
+	if dl.Attempts >= d.cfg.MaxAttempts {
+		if err := d.store.MarkDead(ctx, id, dl.Attempts, cause.Error()); err != nil {
+			d.logger.Error("outbox mark dead failed", "event", id, "err", err)
+		}
+		d.count("sxh_outbox_dead_total", 1)
+		d.logger.Error("outbox entry dead-lettered", "event", id, "attempts", dl.Attempts, "err", cause)
+		return true
+	}
+	dl.NotBefore = time.Now().Add(d.backoff(dl.Attempts))
+	if err := d.store.MarkFailed(ctx, id, dl.Attempts, dl.NotBefore.UTC(), cause.Error()); err != nil {
+		d.logger.Error("outbox mark failed failed", "event", id, "err", err)
+	}
+	d.count("sxh_outbox_retries_total", 1)
+	return false
+}
+
+// discover reads which sessions have due pending entries beyond what
+// their lanes know and schedules those lanes (recovery, retries after a
+// restart, appends made outside Handoff).
+func (d *Dispatcher) discover(ctx context.Context) {
+	if ctx.Err() != nil {
+		return
+	}
+	pending, err := d.store.PendingSessions(ctx, time.Now().UTC())
 	if err != nil {
 		if ctx.Err() == nil {
-			d.logger.Warn("outbox claim failed", "err", err)
+			d.logger.Warn("outbox discovery failed", "err", err)
 			d.count("sxh_outbox_claim_failures_total", 1)
 		}
 		return
 	}
-	if len(deliveries) == 0 {
-		return
-	}
-	var deliveredIDs []string
-	for _, dl := range deliveries {
-		env := dl.Envelope
-		if err := d.publish(env.SessionID, env); err != nil {
-			d.handleFailure(ctx, dl, err)
-			continue
+	for sid, top := range pending {
+		d.mu.Lock()
+		l := d.lanes[sid]
+		if l != nil {
+			l.mu.Lock()
+			known := l.inited && top <= l.cursor
+			if n := len(l.mem); n > 0 && top <= l.mem[n-1].Envelope.Sequence {
+				known = true
+			}
+			d.mu.Unlock()
+			if known {
+				l.mu.Unlock()
+				continue
+			}
+		} else {
+			d.mu.Unlock()
+			l = d.lockLane(sid)
 		}
-		deliveredIDs = append(deliveredIDs, dl.OutboxID)
-		d.count("sxh_outbox_delivered_total", 1)
-	}
-	if len(deliveredIDs) > 0 {
-		if err := d.store.MarkDelivered(ctx, deliveredIDs, time.Now().UTC()); err != nil {
-			d.logger.Error("outbox mark delivered failed", "count", len(deliveredIDs), "err", err)
-		}
+		l.needScan = true
+		d.scheduleLocked(l)
+		l.mu.Unlock()
 	}
 }
 
-func (d *Dispatcher) handleFailure(ctx context.Context, dl outbox.Delivery, cause error) {
-	if ctx.Err() != nil {
-		return
-	}
-	if dl.Attempts >= d.cfg.MaxAttempts {
-		if err := d.store.MarkDead(ctx, dl.OutboxID, cause.Error()); err != nil {
-			d.logger.Error("outbox mark dead failed", "id", dl.OutboxID, "err", err)
+// evictIdle drops lanes with nothing in flight that were idle for
+// LaneIdle.
+func (d *Dispatcher) evictIdle() {
+	cutoff := time.Now().Add(-d.cfg.LaneIdle)
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	for sid, l := range d.lanes {
+		l.mu.Lock()
+		if !l.queued && len(l.mem) == 0 && !l.needScan && l.unmarked == 0 &&
+			l.blockedUntil.IsZero() && l.lastActive.Before(cutoff) {
+			delete(d.lanes, sid)
 		}
-		d.count("sxh_outbox_dead_total", 1)
-		d.logger.Error("outbox entry dead-lettered", "id", dl.OutboxID, "attempts", dl.Attempts, "err", cause)
-		return
+		l.mu.Unlock()
 	}
-	next := time.Now().UTC().Add(d.backoff(dl.Attempts))
-	if err := d.store.MarkFailed(ctx, dl.OutboxID, next, cause.Error()); err != nil {
-		d.logger.Error("outbox mark failed failed", "id", dl.OutboxID, "err", err)
+}
+
+func (d *Dispatcher) stopTimers() {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	for _, l := range d.lanes {
+		l.mu.Lock()
+		if l.timer != nil {
+			l.timer.Stop()
+		}
+		l.mu.Unlock()
 	}
-	d.count("sxh_outbox_retries_total", 1)
 }
 
 // backoff returns the retry delay after attempt n (1-based): exponential
@@ -191,5 +625,79 @@ func (d *Dispatcher) backoff(attempt int) time.Duration {
 func (d *Dispatcher) count(name string, v float64) {
 	if d.metric != nil {
 		d.metric.AddCounter(name, v)
+	}
+}
+
+// marker records delivered entries in the outbox off the delivery path:
+// lanes hand it event IDs, it writes them every MarkInterval in one
+// transaction. A crash before a round re-delivers those entries at the
+// next start (at-least-once).
+type marker struct {
+	d      *Dispatcher
+	mu     sync.Mutex
+	ids    []string
+	lanes  []*lane // parallel to ids
+	signal chan struct{}
+}
+
+func (m *marker) add(l *lane, ids []string) {
+	m.mu.Lock()
+	m.ids = append(m.ids, ids...)
+	for range ids {
+		m.lanes = append(m.lanes, l)
+	}
+	big := len(m.ids) >= 4*m.d.cfg.BatchSize
+	m.mu.Unlock()
+	if big {
+		select {
+		case m.signal <- struct{}{}:
+		default:
+		}
+	}
+}
+
+func (m *marker) run(ctx context.Context) {
+	t := time.NewTicker(m.d.cfg.MarkInterval)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			// Final round on the way out (the daemon closes storage
+			// after the dispatcher).
+			fctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+			m.flush(fctx)
+			cancel()
+			return
+		case <-t.C:
+		case <-m.signal:
+		}
+		m.flush(ctx)
+	}
+}
+
+func (m *marker) flush(ctx context.Context) {
+	m.mu.Lock()
+	ids, lanes := m.ids, m.lanes
+	m.ids, m.lanes = nil, nil
+	m.mu.Unlock()
+	if len(ids) == 0 {
+		return
+	}
+	if err := m.d.store.MarkDelivered(ctx, ids, time.Now().UTC()); err != nil {
+		if ctx.Err() == nil {
+			m.d.logger.Error("outbox mark delivered failed", "count", len(ids), "err", err)
+		}
+		// Keep them for the next round (a re-delivery after a crash is
+		// harmless; losing the mark is not).
+		m.mu.Lock()
+		m.ids = append(ids, m.ids...)
+		m.lanes = append(lanes, m.lanes...)
+		m.mu.Unlock()
+		return
+	}
+	for _, l := range lanes {
+		l.mu.Lock()
+		l.unmarked--
+		l.mu.Unlock()
 	}
 }
