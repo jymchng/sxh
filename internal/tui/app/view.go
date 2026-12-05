@@ -122,7 +122,7 @@ func (m *Model) Render(w, h int) ([]string, *[2]int) {
 		below = m.comp.MenuView(w, max(h/2-1, 3))
 	}
 	if len(below) == 0 && m.comp.Searching() {
-		below = []string{m.comp.SearchLine(w)} // `search prompts (<scope>): <query>`
+		below = []string{m.comp.SearchLine(w)} // `search prompts: <query>`
 	}
 	footToast, noteToast := m.toastsByRow()
 	if len(below) == 0 {

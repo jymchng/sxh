@@ -128,6 +128,9 @@ const (
 	resultGlyph   = "⎿"                // tool results and traces
 	hintShortcuts = "? for shortcuts"  // footer, idle only
 	hintInterrupt = "esc to interrupt" // footer, while a turn runs
+	// hintTasks ends the footer while background tasks run; it replaces
+	// "? for shortcuts" when idle (Claude Code 2.1.336).
+	hintTasks = "↓ to manage"
 
 	modeAcceptEdits = "accept edits on"
 	modePlan        = "plan mode on"

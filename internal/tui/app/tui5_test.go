@@ -1146,3 +1146,51 @@ func TestTUI5TasksFForegroundsBackgroundAgent(t *testing.T) {
 		t.Fatalf("agent.foreground %+v", p)
 	}
 }
+
+// The background-tasks pill shows while a turn runs, right after the
+// mode and before the hints, with `↓ to manage` last (Claude Code
+// 2.1.336: `⏵⏵ auto mode on · 33 background tasks · esc to interrupt ·
+// ↓ to manage`). Narrow rows drop the hints first and keep the pill (it
+// used to be the first segment dropped, so `⏵⏵ bypass permissions on ·
+// esc to interrupt` showed with a shell running). BG-02.
+func TestTUI5FooterShellsPillMidTurn(t *testing.T) {
+	cases := []struct {
+		w    int
+		want string
+	}{
+		{120, "  ⏵⏵ bypass permissions on · 1 shell · esc to interrupt · ↓ to manage"},
+		{100, "  ⏵⏵ bypass permissions on · 1 shell · esc to interrupt · ↓ to manage"},
+		{80, "  ⏵⏵ bypass permissions on · 1 shell · esc to interrupt · ↓ to manage"},
+		{60, "  ⏵⏵ bypass permissions on · 1 shell · esc to interrupt"},
+		{50, "  ⏵⏵ bypass permissions on · 1 shell"},
+	}
+	for _, c := range cases {
+		t.Run(fmt.Sprint(c.w), func(t *testing.T) {
+			f := tui5Fixture(t)
+			f.send(tea.WindowSizeMsg{Width: c.w, Height: 24})
+			f.emit(f.ev("session.config_changed", map[string]any{"changed": map[string]any{"permission_mode": "bypassPermissions"}, "by": "cli"}))
+			startTurn(f, "turn-1", "Run make slow in the background", 1)
+			toolCall(f, "turn-1", "it-2", "c1", "execute_shell", map[string]any{"command": "make slow", "run_in_background": true}, 2)
+			f.emit(f.ev("process.started", map[string]any{"process_id": "prc_1", "session_id": "ses-1", "command": "make slow", "call_id": "c1", "started_by": "agent", "pid": 4242}))
+			toolResult(f, "turn-1", "it-3", "c1", "started process prc_1", map[string]any{"process_id": "prc_1", "backgrounded": true}, 3)
+			f.advance(3 * time.Second)
+			if got := strings.TrimRight(lastLine(f.screen()), " "); got != c.want {
+				t.Fatalf("footer at %d:\n got %q\nwant %q", c.w, got, c.want)
+			}
+			if c.w != 80 {
+				return
+			}
+			// Down focuses the pill; its hint becomes `enter to view tasks`.
+			f.key("down")
+			if got := strings.TrimRight(lastLine(f.screen()), " "); got != "  ⏵⏵ bypass permissions on ·  1 shell  · esc to interrupt · enter to view tasks" {
+				t.Fatalf("focused footer %q", got)
+			}
+			// Idle: no `? for shortcuts` beside the pill.
+			f.key("esc")
+			completeTurn(f, "turn-1")
+			if got := strings.TrimRight(lastLine(f.screen()), " "); got != "  ⏵⏵ bypass permissions on · 1 shell · ↓ to manage" {
+				t.Fatalf("idle footer %q", got)
+			}
+		})
+	}
+}

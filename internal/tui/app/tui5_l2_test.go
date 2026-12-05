@@ -44,5 +44,8 @@ func TestL2TUI5TasksAndHub(t *testing.T) {
 	x.waitFor("refactor parser")
 	x.key(tea.KeyEscape, 0)
 	x.waitGone("refactor parser")
-	x.waitFor("? for shortcuts")
+	// Back on the session: the pill, then its hint last (no `? for
+	// shortcuts` beside the pill, as in Claude Code).
+	x.waitFor("1 shell · ")
+	x.waitFor("↓ to manage")
 }

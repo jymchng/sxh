@@ -42,10 +42,21 @@ type Focus struct {
 	Row  int
 }
 
+// Footer order (Claude Code 2.1.336): the mode, the background-tasks
+// pill, then the key hints (`esc to interrupt`, `ctrl+t to hide tasks`,
+// agents), with the pill's `↓ to manage` last:
+// `⏵⏵ auto mode on · 33 background tasks · esc to interrupt · ↓ to manage`.
+// The pill is state, like the mode (Claude Code never shrinks it); at
+// narrow widths the hints go first.
 func init() {
 	statusline.RegisterSegment(statusline.Segment{Name: "agents", Priority: 30, Render: agentsSegment})
-	statusline.RegisterSegment(statusline.Segment{Name: "tasks", Priority: 35, Render: tasksSegment})
+	statusline.RegisterSegment(statusline.Segment{Name: "tasks", Priority: TasksPriority, Render: tasksSegment})
+	statusline.RegisterSegment(statusline.Segment{Name: "tasks.hint", Priority: 55, Render: tasksHint})
 }
+
+// TasksPriority places the background-tasks pill right after the mode,
+// before the hints, as a state segment (statusline.StatePriority).
+const TasksPriority = 14
 
 // focusOf reads the footer focus (nil: the composer has it).
 func focusOf(c statusline.Ctx) *Focus {
@@ -99,7 +110,9 @@ func agentsSegment(c statusline.Ctx) (string, string) {
 		switch {
 		case focused:
 			detail = c.Theme.Render(theme.Subtle, "enter to select · ↓ to manage")
-		case f == nil && c.ComposerEmpty:
+		case f == nil && c.ComposerEmpty && tasksText(c) == "":
+			// With the tasks pill, its `↓ to manage` (tasksHint) ends
+			// the row once for both, as in Claude Code.
 			// Claude Code: `← 3 agents · ↓ to manage` (↓ from an empty
 			// composer enters the panel), in main and in a child's view.
 			detail = c.Theme.Render(theme.Subtle, c.Glyphs.Sep+" "+c.Glyphs.Down+" to manage")
@@ -142,22 +155,40 @@ func capped(n int) string {
 	return itoa(n)
 }
 
-// tasksSegment is `1 shell`, `2 monitors`, `N background tasks`.
-func tasksSegment(c statusline.Ctx) (string, string) {
+// tasksText is the pill's text: `1 shell`, `2 monitors`, `N background
+// tasks` ("" when nothing runs in the background).
+func tasksText(c statusline.Ctx) string {
 	if c.S == nil {
-		return "", ""
+		return ""
 	}
 	b := c.S.Background()
-	txt := dialogs.TasksSummary(b.RunningShells(), b.ActiveMonitors(), 0)
+	return dialogs.TasksSummary(b.RunningShells(), b.ActiveMonitors(), 0)
+}
+
+// tasksSegment is the background-tasks pill (reverse video while
+// focused).
+func tasksSegment(c statusline.Ctx) (string, string) {
+	txt := tasksText(c)
 	if txt == "" {
 		return "", ""
 	}
 	f := focusOf(c)
-	focused := f != nil && f.Pill == PillTasks
-	if focused {
-		return pill(c, txt, true), c.Theme.Render(theme.Subtle, "enter to view tasks")
+	return pill(c, txt, f != nil && f.Pill == PillTasks), ""
+}
+
+// tasksHint is the pill's key hint at the end of the row: `↓ to manage`,
+// or `enter to view tasks` while the pill is focused.
+func tasksHint(c statusline.Ctx) (string, string) {
+	if tasksText(c) == "" {
+		return "", ""
 	}
-	return pill(c, txt, false), c.Theme.Render(theme.Subtle, c.Glyphs.Down+" to manage")
+	if f := focusOf(c); f != nil && f.Pill == PillTasks {
+		return c.Theme.Render(theme.Subtle, "enter to view tasks"), ""
+	}
+	if f := focusOf(c); f != nil {
+		return "", "" // the agent panel has the focus: its own hints show
+	}
+	return c.Theme.Render(theme.Subtle, c.Glyphs.Down+" to manage"), ""
 }
 
 // Pills returns the footer pills that are shown, in order: agents when

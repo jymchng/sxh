@@ -6,7 +6,7 @@
 ───────────────────────────── calc-mod ─
 ❯ explain @calc
 ────────────────────────────────────────
-❯ + src
+❯ + src/
   + src/calc.py
   + src/calc_test.py
   + docs/calc.md

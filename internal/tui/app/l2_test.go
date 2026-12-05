@@ -92,7 +92,9 @@ func startL2Out(t *testing.T, w, h int, wrap func(io.Writer) io.Writer, setup ..
 		x.info, x.err = info, err
 		x.mu.Unlock()
 	}()
-	x.waitFor("? for shortcuts")
+	// Ready: the idle footer's last hint (`? for shortcuts`, or the
+	// background-tasks pill's `↓ to manage`, which replaces it).
+	x.waitForAny("? for shortcuts", "↓ to manage")
 	for !link.Streaming() {
 		time.Sleep(5 * time.Millisecond)
 	}
@@ -134,6 +136,24 @@ func (x *l2) stable() string {
 		prev = cur
 	}
 	return prev
+}
+
+// waitForAny waits until the screen shows one of wants.
+func (x *l2) waitForAny(wants ...string) string {
+	x.t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		s := x.screen()
+		for _, want := range wants {
+			if strings.Contains(s, want) {
+				return x.stable()
+			}
+		}
+		if time.Now().After(deadline) {
+			x.t.Fatalf("timed out waiting for one of %q; screen:\n%s", wants, s)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
 }
 
 func (x *l2) waitFor(want string) string {

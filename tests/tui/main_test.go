@@ -191,9 +191,10 @@ func submit(term *harness.Term, prompt string) {
 }
 
 // waitIdle waits until no turn is running. On a narrow screen a
-// permission mode indicator takes the place of "? for shortcuts".
+// permission mode indicator takes the place of "? for shortcuts", and
+// with background tasks running "↓ to manage" does.
 func waitIdle(term *harness.Term) harness.Screen {
-	return term.WaitFor(harness.All(harness.Any(hintShortcuts, anyModeOn), harness.Not(hintInterrupt)))
+	return term.WaitFor(harness.All(harness.Any(hintShortcuts, hintTasks, anyModeOn), harness.Not(hintInterrupt)))
 }
 
 // ---- daemon-side assertions through the SDK ----

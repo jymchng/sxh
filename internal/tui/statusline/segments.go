@@ -42,6 +42,11 @@ func init() {
 		if c.Busy || !c.ComposerEmpty || c.Chord != "" || c.Input == "shell" {
 			return "", ""
 		}
+		if c.S != nil && c.S.Background().RunningShells()+c.S.Background().ActiveMonitors() > 0 {
+			// Claude Code shows no `? for shortcuts` beside the
+			// background-tasks pill (its `↓ to manage` is the hint).
+			return "", ""
+		}
 		if _, cycle := modeSegment(c); cycle != "" {
 			// Claude Code shows `? for shortcuts` only when no other hint
 			// is: `(shift+tab to cycle)` after a mode is one.
@@ -68,7 +73,10 @@ func init() {
 }
 
 // modeSegment shows the permission mode the daemon reports (session config
-// "permission_mode"; design §2.1 priority 1, PERM-08). The default (manual)
+// "permission_mode"; design §2.1 priority 1, PERM-08) in Claude Code
+// 2.1.336's words (`<symbol> <indicator> on`): acceptEdits "accept edits
+// on", plan "plan mode on", bypassPermissions "bypass permissions on",
+// dontAsk "don't ask on", auto "auto mode on". The default (manual)
 // mode shows nothing, as in Claude Code without auto mode: the footer
 // keeps "? for shortcuts". Bypass has no cycle hint (it leaves the cycle
 // only through Shift+Tab when launched with it).
@@ -88,7 +96,7 @@ func modeSegment(c Ctx) (string, string) {
 	case "plan":
 		glyph, text, tok = c.Glyphs.Pause, "plan mode on", theme.ModePlan
 	case "dontAsk":
-		glyph, text = c.Glyphs.Pause, "don't ask mode on"
+		glyph, text = c.Glyphs.Pause, "don't ask on"
 	case "bypassPermissions":
 		glyph, text, tok, cycle = c.Glyphs.AcceptEdits, "bypass permissions on", theme.Error, false
 	default:

@@ -242,9 +242,53 @@ func TestMentionsWorkspaceFilesPaging(t *testing.T) {
 	if !strings.Contains(f.screen(), "src/z.go") {
 		t.Fatalf("page 2 missing:\n%s", f.screen())
 	}
-	f.key("tab")
+	f.key("enter") // the selected row (Tab would first complete "@src/", the common prefix)
 	if v := f.m.comp.Value(); v != "read @src/main.go " {
 		t.Fatalf("accept = %q", v)
+	}
+}
+
+// A directory is accepted with a space after it and the menu closes
+// (Claude Code 2.1.336, owner report 2026-12-05): "@docs/cc" Tab
+// completes the common prefix "@docs/cc-parity/" and lists the
+// directory first, Tab again gives "@docs/cc-parity/ "; Enter on the
+// directory row does the same.
+func TestMentionsDirectoryAcceptAddsSpace(t *testing.T) {
+	link := newScriptLink("workspace_files")
+	link.on("workspace.files", func(p map[string]any) (any, error) {
+		switch p["query"] {
+		case "docs/cc":
+			return map[string]any{"files": []map[string]any{
+				{"path": "docs/cc-parity", "kind": "dir"}, {"path": "docs/cc-parity/a.md", "kind": "file"},
+			}, "total": 2}, nil
+		case "docs/cc-parity/":
+			// The daemon's fuzzy match does not return the directory itself.
+			return map[string]any{"files": []map[string]any{{"path": "docs/cc-parity/a.md", "kind": "file"}}, "total": 1}, nil
+		}
+		return map[string]any{"files": []map[string]any{}, "total": 0}, nil
+	})
+	f := newFixtureWith(t, fixtureOpts{link: link})
+	f.typeText("see @docs/cc")
+	if !strings.Contains(f.screen(), "+ docs/cc-parity/") {
+		t.Fatalf("menu:\n%s", f.screen())
+	}
+	f.key("tab")
+	if v := f.m.comp.Value(); v != "see @docs/cc-parity/" || !f.m.comp.MenuOpen() {
+		t.Fatalf("tab 1 = %q open=%v", v, f.m.comp.MenuOpen())
+	}
+	if scr := f.screen(); !strings.Contains(scr, "❯ + docs/cc-parity/\n") && !strings.Contains(scr, "❯ + docs/cc-parity/ ") {
+		t.Fatalf("directory row not first:\n%s", scr)
+	}
+	f.key("tab")
+	if v := f.m.comp.Value(); v != "see @docs/cc-parity/ " || f.m.comp.MenuOpen() {
+		t.Fatalf("tab 2 = %q open=%v", v, f.m.comp.MenuOpen())
+	}
+	// Enter on the directory row.
+	f.m.comp.SetValue("")
+	f.typeText("see @docs/cc")
+	f.key("enter")
+	if v := f.m.comp.Value(); v != "see @docs/cc-parity/ " || f.m.comp.MenuOpen() || len(f.link.CallsTo("turn.submit")) != 0 {
+		t.Fatalf("enter = %q open=%v", v, f.m.comp.MenuOpen())
 	}
 }
 
