@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-// NET-MCP-01: OAuth callback port from MCP_OAUTH_CALLBACK_PORT /
+// NET-15: OAuth callback port from MCP_OAUTH_CALLBACK_PORT /
 // SXH_MCP_OAUTH_CALLBACK_PORT; credentials only to https or loopback
 // token endpoints (Claude Code's rule).
 func TestMCPNetworkEnv(t *testing.T) {

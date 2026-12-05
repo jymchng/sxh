@@ -72,7 +72,7 @@ Keys the daemon applies:
 | `permissions.defaultMode` | `default`, `acceptEdits`, `plan`, `dontAsk`, `bypassPermissions` | highest scope | Permission mode of sessions that have none set. `bypassPermissions` is honoured only in the user and managed scopes, in user profiles and in session settings; never from a project or local file or a project profile. |
 | `permissions.additionalDirectories` | list of directories | union | Extra roots for the file tools, besides the workspace root. `~/` is the home directory; a relative path is relative to the workspace root. Applies from the next turn. |
 | `permissions.disableBypassPermissionsMode` | `"disable"` | highest scope | No session of the workspace runs in `bypassPermissions`: selecting it is refused and a session already in it falls back to `default`. |
-| `env` | object of strings | per variable | Variables added to the environment of commands the shell tool runs. Applies from the next turn. |
+| `env` | object of strings | per variable | Variables added to the environment of commands the shell tool runs. Applies from the next turn. In the user and managed files (and Claude Code's `~/.claude/settings.json`), network variables such as `HTTPS_PROXY`, `NO_PROXY`, `NODE_EXTRA_CA_CERTS` and `API_TIMEOUT_MS` also govern the daemon's own requests, read at daemon start: [configuration.md, network](configuration.md#network). |
 | `model` | string | highest scope | Model of sessions that have none set. Applies from the next model call. |
 | `effortLevel` | `low`, `medium`, `high`, `xhigh`, `max` | highest scope | Reasoning effort of sessions that have none set. Applies from the next model call. |
 | `outputStyle` | string | highest scope | Output style of sessions that have none set. |

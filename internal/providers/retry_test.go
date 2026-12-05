@@ -15,7 +15,7 @@ func lookup(m map[string]string) func(string) (string, bool) {
 	return func(k string) (string, bool) { v, ok := m[k]; return v, ok }
 }
 
-// NET-RETRY-01: Claude Code's backoff: min(32s, 500ms*2^(n-1)) plus up to
+// NET-07: Claude Code's backoff: min(32s, 500ms*2^(n-1)) plus up to
 // 25% jitter; Retry-After wins when longer; more than 60 s fails.
 func TestRetryPolicyDelayTable(t *testing.T) {
 	p := DefaultRetryPolicy()
@@ -58,7 +58,7 @@ func TestRetryPolicyDelayTable(t *testing.T) {
 	}
 }
 
-// NET-RETRY-02: retry count from CLAUDE_CODE_MAX_RETRIES / SXH_MAX_RETRIES
+// NET-08: retry count from CLAUDE_CODE_MAX_RETRIES / SXH_MAX_RETRIES
 // (capped at 15) or network.max_retries.
 func TestRetryPolicyFromEnv(t *testing.T) {
 	five := 5
@@ -110,7 +110,7 @@ func TestParseRetryAfter(t *testing.T) {
 	}
 }
 
-// NET-RETRY-03: which responses are retried.
+// NET-09: which responses are retried.
 func TestClassifyResponseTable(t *testing.T) {
 	cases := []struct {
 		status    int
@@ -155,7 +155,7 @@ func TestClassifyResponseTable(t *testing.T) {
 	}
 }
 
-// NET-TIMEOUT-01: the header timeout fails a request whose headers do
+// NET-11: the header timeout fails a request whose headers do
 // not come; it does not limit a body that keeps streaming.
 func TestSendHeaderTimeout(t *testing.T) {
 	release := make(chan struct{})
@@ -205,7 +205,7 @@ func TestSendHeaderTimeout(t *testing.T) {
 	}
 }
 
-// NET-TIMEOUT-02: a stream silent for the idle timeout is aborted with
+// NET-12: a stream silent for the idle timeout is aborted with
 // a retryable timeout.
 func TestSendIdleTimeout(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

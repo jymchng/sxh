@@ -76,7 +76,7 @@ func echoServer(t *testing.T) string {
 	return ln.Addr().String()
 }
 
-// NET-SBX-01: with a corporate proxy configured, allowed sandbox traffic
+// NET-18: with a corporate proxy configured, allowed sandbox traffic
 // is tunnelled through it (CONNECT and plain HTTP), refused traffic never
 // reaches it.
 func TestProxyChainsThroughUpstream(t *testing.T) {
@@ -165,7 +165,7 @@ func socksConnect(t *testing.T, proxy, host string, port int) (net.Conn, byte) {
 	return c, rep[1]
 }
 
-// NET-SBX-02: SOCKS5 on the proxy's listener, filtered by the same lists.
+// NET-19: SOCKS5 on the proxy's listener, filtered by the same lists.
 func TestProxySOCKS5(t *testing.T) {
 	echo := echoServer(t)
 	host, portStr, _ := net.SplitHostPort(echo)
@@ -213,7 +213,7 @@ func TestProxySOCKS5(t *testing.T) {
 	}
 }
 
-// NET-SBX-03: the environment of sandboxed commands (Claude Code's
+// NET-20: the environment of sandboxed commands (Claude Code's
 // sandbox runtime variables).
 func TestProxyEnv(t *testing.T) {
 	env := map[string]string{}
@@ -240,7 +240,7 @@ func TestProxyEnv(t *testing.T) {
 	}
 }
 
-// NET-SBX-04: the ssh ProxyCommand helper tunnels stdin/stdout through
+// NET-21: the ssh ProxyCommand helper tunnels stdin/stdout through
 // CONNECT and reports a refusal.
 func TestRunConnect(t *testing.T) {
 	echo := echoServer(t)

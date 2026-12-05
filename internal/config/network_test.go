@@ -6,7 +6,7 @@ import (
 	"time"
 )
 
-// NET-MCP-02: MCP_TIMEOUT / MCP_TOOL_TIMEOUT (milliseconds) and the SXH_
+// NET-16: MCP_TIMEOUT / MCP_TOOL_TIMEOUT (milliseconds) and the SXH_
 // names map onto mcp.startup_timeout and mcp.call_timeout.
 func TestApplyMCPEnv(t *testing.T) {
 	cases := []struct {
@@ -32,7 +32,7 @@ func TestApplyMCPEnv(t *testing.T) {
 	}
 }
 
-// NET-PROXY-04: a bad proxy (config or environment) stops startup with
+// NET-04: a bad proxy (config or environment) stops startup with
 // a message naming it; SOCKS is refused as in Claude Code.
 func TestValidateNetwork(t *testing.T) {
 	for _, k := range []string{"HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy"} {
@@ -66,7 +66,7 @@ func TestValidateNetwork(t *testing.T) {
 	}
 }
 
-// NET-API-01: Claude Code's ANTHROPIC_* variables fill unset fields of
+// NET-13: Claude Code's ANTHROPIC_* variables fill unset fields of
 // anthropic-type providers; configured values win.
 func TestApplyAnthropicEnv(t *testing.T) {
 	t.Setenv("ANTHROPIC_BASE_URL", "https://gw.example")

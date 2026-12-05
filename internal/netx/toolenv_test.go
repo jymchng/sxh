@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-// NET-SHELL-01: proxy variables of other tools derived for shell
+// NET-17: proxy variables of other tools derived for shell
 // commands (Claude Code's shell environment), never overriding.
 func TestToolProxyEnv(t *testing.T) {
 	if got := ToolProxyEnv([]string{"PATH=/bin"}, nil); got != nil {

@@ -37,7 +37,7 @@ func fastPolicy(n int) *providers.RetryPolicy {
 	return &p
 }
 
-// NET-RETRY-04: the loop follows the configured policy: exponential
+// NET-10: the loop follows the configured policy: exponential
 // delays reported in provider.retrying, Retry-After honoured, a wait
 // over a minute or a certificate failure fails at once.
 func TestLoopRetryPolicy(t *testing.T) {

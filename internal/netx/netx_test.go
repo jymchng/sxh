@@ -43,7 +43,7 @@ func mustURL(t *testing.T, s string) *url.URL {
 	return u
 }
 
-// NET-PROXY-03: NO_PROXY matching (Claude Code's s7d/i7d semantics plus
+// NET-03: NO_PROXY matching (Claude Code's s7d/i7d semantics plus
 // CIDR blocks).
 func TestBypassTable(t *testing.T) {
 	cases := []struct {
@@ -87,7 +87,7 @@ func TestBypassTable(t *testing.T) {
 	}
 }
 
-// NET-PROXY-01: proxy variable order and NO_PROXY merging.
+// NET-01: proxy variable order and NO_PROXY merging.
 func TestFromEnvProxyPrecedence(t *testing.T) {
 	cases := []struct {
 		env  map[string]string
@@ -136,7 +136,7 @@ func TestFromEnvProxyPrecedence(t *testing.T) {
 	}
 }
 
-// NET-PROXY-04: SOCKS and other schemes are refused, naming the variable.
+// NET-04: SOCKS and other schemes are refused, naming the variable.
 func TestFromEnvRejectsSOCKS(t *testing.T) {
 	for _, v := range []string{"socks5://127.0.0.1:1080", "socks5h://h:1", "socks4://h:1", "ftp://h:21"} {
 		_, err := FromEnv(env(map[string]string{"HTTPS_PROXY": v}), Config{})
@@ -213,7 +213,7 @@ func (p *forwardProxy) seen() ([]string, []string) {
 	return append([]string(nil), p.requests...), append([]string(nil), p.auth...)
 }
 
-// NET-PROXY-02: requests go through the proxy with Basic auth from the
+// NET-02: requests go through the proxy with Basic auth from the
 // URL; NO_PROXY sends them direct.
 func TestTransportUsesProxyAndNoProxy(t *testing.T) {
 	var ua atomic.Value
@@ -265,7 +265,7 @@ func TestTransportUsesProxyAndNoProxy(t *testing.T) {
 	}
 }
 
-// NET-PROXY-02: HTTPS origins are tunnelled with CONNECT.
+// NET-02: HTTPS origins are tunnelled with CONNECT.
 func TestTransportTunnelsHTTPS(t *testing.T) {
 	origin := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, _ = io.WriteString(w, "secure")
@@ -437,7 +437,7 @@ func get(t *testing.T, n *Network, u string) (string, error) {
 	return string(b), nil
 }
 
-// NET-TLS-01: an extra CA file makes a private CA trusted; without it
+// NET-05: an extra CA file makes a private CA trusted; without it
 // the handshake fails as a certificate error.
 func TestExtraCACerts(t *testing.T) {
 	p := newPKI(t)
@@ -478,7 +478,7 @@ func TestExtraCACerts(t *testing.T) {
 	}
 }
 
-// NET-TLS-02: mutual TLS with CLAUDE_CODE_CLIENT_CERT/KEY, plain,
+// NET-06: mutual TLS with CLAUDE_CODE_CLIENT_CERT/KEY, plain,
 // PKCS#8-encrypted and legacy-encrypted keys, and rotation.
 func TestMutualTLS(t *testing.T) {
 	p := newPKI(t)

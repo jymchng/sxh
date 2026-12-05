@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-// NET-ENV-01: network variables of settings files' "env" objects become
+// NET-14: network variables of settings files' "env" objects become
 // the daemon's environment; later files win, other keys are ignored,
 // a broken file is a warning.
 func TestApplySettingsEnv(t *testing.T) {
