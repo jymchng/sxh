@@ -226,3 +226,155 @@ func TestTurnCrashLoopIsCapped(t *testing.T) {
 		t.Fatalf("submit after the crash loop: %v", err)
 	}
 }
+
+// bgScript makes the turn "bg <n>" start a background shell (the model's
+// execute_shell with run_in_background) and finish; notices are echoed.
+const bgScript = `{"rules":[{"name":"bg","match":"^bg","steps":[
+  {"tool_calls":[{"id":"c1","name":"execute_shell","args":{"command":"echo bg-start; sleep 3; echo bg-done","description":"bg job","run_in_background":true}}]},
+  {"text":["started"]}]}],"on_exhausted":"echo"}`
+
+// startShells starts, in session sid, a background shell from the model
+// and a user "!" command moved to the background (Ctrl+B), and returns
+// their process ids once both run.
+func startShells(t *testing.T, d *realDaemon, c *client.Client, sid string) (agentProc, userProc string) {
+	t.Helper()
+	ctx := context.Background()
+	tr, err := c.TurnSubmit(ctx, sid, "bg job", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitTurnStatus(t, d, sid, tr["id"].(string), 20*time.Second, "COMPLETED")
+	list, err := c.ProcessList(ctx, client.ProcessListOptions{SessionID: sid})
+	if err != nil || len(list) == 0 {
+		t.Fatalf("process.list: %v %+v", err, list)
+	}
+	for _, p := range list {
+		if p.StartedBy == "agent" && p.Running() {
+			agentProc = p.ID
+		}
+	}
+	key := fmt.Sprintf("bang-%d", time.Now().UnixNano())
+	go func() {
+		sctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+		defer cancel()
+		_, _ = c.SessionShell(sctx, sid, "echo user-start; sleep 4; echo user-done", client.ShellOptions{IdempotencyKey: key})
+	}()
+	deadline := time.Now().Add(15 * time.Second)
+	for userProc == "" && time.Now().Before(deadline) {
+		if p, err := c.SessionShellBackground(ctx, sid, "", key); err == nil && p != nil {
+			userProc = p.ID
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	if agentProc == "" || userProc == "" {
+		t.Fatalf("background shells: agent %q user %q", agentProc, userProc)
+	}
+	return agentProc, userProc
+}
+
+// checkShellsFinished waits until the processes ended on their own with
+// their whole output and their completion notices became turns.
+func checkShellsFinished(t *testing.T, d *realDaemon, sid string, procs map[string]string) {
+	t.Helper()
+	ctx := context.Background()
+	raw, _ := os.ReadFile(d.log)
+	for id := range procs {
+		if !strings.Contains(string(raw), `"msg":"procs: background process adopted from the previous daemon","process":"`+id+`"`) {
+			t.Fatalf("process %s was not adopted by the new daemon", id)
+		}
+	}
+	c := d.control(t)
+	for id, want := range procs {
+		var p *client.Process
+		deadline := time.Now().Add(30 * time.Second)
+		for time.Now().Before(deadline) {
+			cur, err := c.ProcessGet(ctx, id)
+			if err == nil && !cur.Running() {
+				p = cur
+				break
+			}
+			time.Sleep(50 * time.Millisecond)
+		}
+		if p == nil || p.Status != "exited" || p.ExitCode == nil || *p.ExitCode != 0 {
+			t.Fatalf("process %s after the restart: %+v", id, p)
+		}
+		logs, err := c.ProcessLogs(ctx, id, client.ProcessLogsOptions{})
+		if err != nil || !strings.Contains(logs.Chunk, want) {
+			t.Fatalf("process %s logs: %v %+v", id, err, logs)
+		}
+		deadline = time.Now().Add(30 * time.Second)
+		found := false
+		for !found && time.Now().Before(deadline) {
+			turns, _ := c.TurnList(ctx, sid, 50)
+			for _, tr := range turns {
+				if tr.Metadata["process_id"] == id && tr.Metadata["trigger"] == "process_exit" && strings.Contains(tr.Input, want) {
+					found = true
+				}
+			}
+			time.Sleep(50 * time.Millisecond)
+		}
+		if !found {
+			t.Fatalf("no completion notice turn for %s", id)
+		}
+	}
+}
+
+// Background shells, from the model and from a user "!" command, keep
+// running across a planned restart: the new daemon adopts them, their
+// output and completion notices arrive, and stop works on an adopted
+// shell (ARCH-19).
+func TestShellsSurvivePlannedRestart(t *testing.T) {
+	d := newRealDaemonWith(t, allowAll, bgScript)
+	oldPID := d.start()
+	c := d.control(t)
+	sid, _ := d.session(t, c, "sh")
+	agentProc, userProc := startShells(t, d, c, sid)
+	long, err := c.ProcessStart(context.Background(), sid, "sleep 60", client.ProcessStartOptions{Name: "long"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var caps map[string]any
+	if err := c.Do(context.Background(), "runtime.capabilities", nil, &caps); err != nil || !strings.Contains(fmt.Sprint(caps["features"]), "shell_adopt") || !strings.Contains(fmt.Sprint(caps["features"]), "turn_resume") {
+		t.Fatalf("capabilities: %v %v", err, caps["features"])
+	}
+
+	if err := c.Do(context.Background(), "runtime.restart", map[string]any{"drain_ms": 1000}, nil); err != nil {
+		t.Fatalf("runtime.restart: %v", err)
+	}
+	d.waitPID(func(pid int) bool { return pid != oldPID }, 60*time.Second)
+	checkShellsFinished(t, d, sid, map[string]string{agentProc: "bg-done", userProc: "user-done"})
+
+	c2 := d.control(t)
+	attachSock(t, c2, sid, "controller")
+	p, err := c2.ProcessStop(context.Background(), long.ID, "")
+	if err != nil || p.Status != "killed" {
+		t.Fatalf("stop an adopted shell: %v %+v", err, p)
+	}
+}
+
+// After kill -9 the next daemon adopts the background shells the same
+// way.
+func TestShellsSurviveCrash(t *testing.T) {
+	d := newRealDaemonWith(t, allowAll, bgScript)
+	pid := d.start()
+	c := d.control(t)
+	sid, _ := d.session(t, c, "shc")
+	agentProc, userProc := startShells(t, d, c, sid)
+	long, err := c.ProcessStart(context.Background(), sid, "sleep 60", client.ProcessStartOptions{Name: "long"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := syscall.Kill(pid, syscall.SIGKILL); err != nil {
+		t.Fatal(err)
+	}
+	<-d.done
+	d.start()
+	checkShellsFinished(t, d, sid, map[string]string{agentProc: "bg-done", userProc: "user-done"})
+
+	c2 := d.control(t)
+	attachSock(t, c2, sid, "controller")
+	p, err := c2.ProcessStop(context.Background(), long.ID, "")
+	if err != nil || p.Status != "killed" {
+		t.Fatalf("stop an adopted shell: %v %+v", err, p)
+	}
+}

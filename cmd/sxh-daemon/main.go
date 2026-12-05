@@ -21,6 +21,7 @@ import (
 	"github.com/sxh-io/sxh/internal/netx"
 	"github.com/sxh-io/sxh/internal/observability"
 	"github.com/sxh-io/sxh/internal/plugins/plugincli"
+	"github.com/sxh-io/sxh/internal/procs"
 	"github.com/sxh-io/sxh/internal/runtimedir"
 	"github.com/sxh-io/sxh/internal/server"
 	"github.com/sxh-io/sxh/internal/settings"
@@ -28,6 +29,11 @@ import (
 )
 
 func main() {
+	// The process shim: this binary supervising one shell command so it
+	// outlives the daemon (internal/procs/shim.go).
+	if procs.IsShim(os.Args) {
+		os.Exit(procs.RunShim(os.Args[2:]))
+	}
 	// `sxh plugin …` runs here: validation reads plugins with the
 	// daemon's extension loaders (see internal/plugins/plugincli).
 	if len(os.Args) > 1 && os.Args[1] == "plugin" {
@@ -133,6 +139,13 @@ func main() {
 	}
 	defer func() { _ = lock.Release() }()
 
+	// Background shells run under this binary as their shim, so they
+	// survive a restart or crash of the daemon (ARCH-19).
+	if exe, err := os.Executable(); err == nil {
+		application.UseProcessShim(exe)
+	} else {
+		logger.Warn("background shells end with the daemon: cannot find its binary", "err", err)
+	}
 	app, err := application.New(ctx, cfg, logger)
 	if err != nil {
 		failed("daemon: %v", err)

@@ -25,6 +25,23 @@ import (
 	"github.com/sxh-io/sxh/internal/workspace"
 )
 
+// processShim is the binary that supervises child processes (the
+// sxh-daemon binary itself, see procs.RunShim); empty runs children on
+// the daemon's pipes, ending with it. UseProcessShim sets it.
+var processShim string
+
+// UseProcessShim makes the process manager of daemons created
+// afterwards run every child under the shim at binary (ARCH-19,
+// feature shell_adopt): background shells then survive a restart or a
+// crash and the next daemon adopts them. cmd/sxh-daemon passes its own
+// binary; in-process daemons (tests, embedders) leave it unset.
+func UseProcessShim(binary string) { processShim = binary }
+
+// ShellAdoption reports whether this daemon's background shells run
+// under the process shim, so they survive a restart or a crash
+// (feature shell_adopt).
+func (s *Services) ShellAdoption() bool { return processShim != "" && ProcsOf(s) != nil }
+
 // ProcsModuleName is the module owning background processes and
 // monitors (BE-E1, docs/protocol/processes.md).
 const ProcsModuleName = "procs"
@@ -78,6 +95,7 @@ func (m *ProcsModule) Init(s *Services) error {
 		IdleReapAfter:          c.Processes.IdleReapAfter.D(),
 		WSAllowPrivate:         c.Monitors.WSAllowPrivate,
 		Shell:                  s.shellArgvFor, // the user's shell, snapshot and session env (shell.go)
+		ShimBinary:             processShim,
 	}, procs.Deps{
 		Store: procStore{s},
 		Emit: func(sessionID, typ string, payload map[string]any) {
@@ -106,20 +124,34 @@ func (m *ProcsModule) Init(s *Services) error {
 	return nil
 }
 
-// Recover implements Module: lost processes and monitors (durable events,
-// held notices, orphan groups killed), then the automatic inputs that
-// were still queued are taken out of the queue. Nothing here starts a
-// model turn.
+// Recover implements Module: background shells that survived under
+// their shim are adopted, other processes and monitors are lost (durable
+// events, held notices, orphan groups killed), then the automatic inputs
+// that were still queued are taken out of the queue (except in sessions
+// whose turn resumes). Only an adopted shell that ended while no daemon
+// ran starts a model turn, with its completion notice.
 func (m *ProcsModule) Recover(ctx context.Context) error {
 	if err := m.mgr.Recover(ctx); err != nil {
 		return err
 	}
-	return m.s.dequeueAutomaticInputs(ctx)
+	if err := m.s.dequeueAutomaticInputs(ctx); err != nil {
+		return err
+	}
+	// Background shells that outlived the previous daemon are followed
+	// again; one that ended meanwhile delivers its completion notice.
+	m.mgr.StartAdopted()
+	return nil
 }
 
 // Close implements Module: managed processes are stopped (or left, see
-// processes.shutdown) without exit turns.
-func (m *ProcsModule) Close(ctx context.Context) error { return m.mgr.Close(ctx) }
+// processes.shutdown) without exit turns. A daemon handing over to its
+// successor leaves its background shells running for it (ARCH-19).
+func (m *ProcsModule) Close(ctx context.Context) error {
+	if m.s.HandingOver() {
+		return m.mgr.Handoff(ctx)
+	}
+	return m.mgr.Close(ctx)
+}
 
 // monitorGate authorizes a command-based monitor call under the
 // execute_shell rules (a monitor runs an arbitrary command, so shell

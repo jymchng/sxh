@@ -25,6 +25,26 @@ type ringLog struct {
 	base int64 // logical offset of the first byte in the file
 	size int64 // bytes currently in the file
 	cap  int64
+	// view is set for a log another process (the shim) writes: reads go
+	// to the file with its current base, end is the offset delivered so
+	// far (advance).
+	view    bool
+	viewEnd int64
+}
+
+// viewRingLog opens the log of a process whose shim writes it; end
+// starts at end.
+func viewRingLog(path string, end int64) *ringLog {
+	return &ringLog{path: path, view: true, viewEnd: end}
+}
+
+// advance moves the end of a view to end (output delivered up to it).
+func (l *ringLog) advance(end int64) {
+	l.mu.Lock()
+	if end > l.viewEnd {
+		l.viewEnd = end
+	}
+	l.mu.Unlock()
 }
 
 func openRingLog(path string, capBytes int64) (*ringLog, error) {
@@ -76,6 +96,9 @@ func (l *ringLog) write(p []byte) (int64, error) {
 func (l *ringLog) end() int64 {
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	if l.view {
+		return l.viewEnd
+	}
 	return l.base + l.size
 }
 
@@ -83,6 +106,9 @@ func (l *ringLog) end() int64 {
 func (l *ringLog) dropped() bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	if l.view {
+		return readBase(l.path) > 0
+	}
 	return l.base > 0
 }
 
@@ -136,6 +162,9 @@ func (l *ringLog) compactLocked() error {
 func (l *ringLog) read(offset int64, max int64) (LogChunk, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	if l.view {
+		return readSharedLog(l.path, func(base int64) (LogChunk, error) { return readLogFile(l.path, base, offset, max) })
+	}
 	return readLogFile(l.path, l.base, offset, max)
 }
 
@@ -143,7 +172,23 @@ func (l *ringLog) read(offset int64, max int64) (LogChunk, error) {
 func (l *ringLog) tail(n int, max int64) (LogChunk, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	if l.view {
+		return readSharedLog(l.path, func(base int64) (LogChunk, error) { return tailLogFile(l.path, base, n, max) })
+	}
 	return tailLogFile(l.path, l.base, n, max)
+}
+
+// readSharedLog reads a log another process writes: the read is done
+// again when the writer moved the base (compacted the file) meanwhile,
+// so bytes are never attributed to the wrong offsets.
+func readSharedLog(path string, read func(base int64) (LogChunk, error)) (LogChunk, error) {
+	for i := 0; ; i++ {
+		base := readBase(path)
+		c, err := read(base)
+		if err != nil || readBase(path) == base || i == 4 {
+			return c, err
+		}
+	}
 }
 
 func (l *ringLog) close() {

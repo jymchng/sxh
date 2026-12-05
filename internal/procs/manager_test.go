@@ -220,6 +220,9 @@ func (h *harness) newManager(mut func(*Config)) *Manager {
 		Dir: filepath.Join(h.dir, "procs"), StopGrace: 500 * time.Millisecond,
 		MonitorWindow: 40 * time.Millisecond, WaitDelay: 300 * time.Millisecond,
 	}
+	if defaultTestConfig != nil {
+		defaultTestConfig(&cfg)
+	}
 	if mut != nil {
 		mut(&cfg)
 	}
@@ -494,6 +497,9 @@ func TestLogRingKeepsOffsets(t *testing.T) {
 }
 
 func TestRecoverMarksLostAndKillsOrphans(t *testing.T) {
+	if defaultTestConfig != nil {
+		t.Skip("processes without a shim; with one they are adopted (shim_test.go)")
+	}
 	h := newHarness(t, func(c *Config) { c.LeaveOnShutdown = true })
 	rec := h.start("echo started; sleep 60", func(s *StartSpec) { s.NotifyOnExit = true; s.Name = "server" })
 	mon, err := h.m.StartMonitor(context.Background(), MonitorSpec{SessionID: "ses_1", ProcessID: rec.ID, Description: "watch server"})
