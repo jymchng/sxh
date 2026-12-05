@@ -4,6 +4,12 @@ Running log of the sxh-tui build (Claude Code parity terminal client for sxh).
 Newest entry first. Plan and ownership: `docs/tui/plan.md`. Requirement status:
 `docs/tui/traceability.md`. Working rules: `AGENTS.md` / `CLAUDE.md`.
 
+## 2026-12-05 16:55: one-daemon differences and SXH_* aliases in flight
+
+**In flight (Fable):** `worktree-agent-evlanes` (per-session event lanes), `worktree-agent-sockrestart` (sockets survive daemon restart, client resume), `worktree-agent-envalias` (SXH_* twins for CLAUDE_CODE_*/CLAUDE_*/ANTHROPIC_*; project settings env for the daemon's own requests).
+
+**Note:** Agent worktree isolation is refused here (repo owned by another user, safe.directory); worktrees are created by hand with `git worktree add`.
+
 ## 2026-12-05 16:40: networking aligned with Claude Code 2.1.336 (both branches merged)
 
 **Landed on `main`:**

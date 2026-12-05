@@ -3,6 +3,15 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-05 16:55 (remove the one-daemon differences; SXH_* twins for Claude variables)
+
+**Owner:** fix the remaining differences: session sockets do not survive a daemon restart; a project's settings `env` does not reach the daemon's own requests; all sessions' events share one queue (0.3-5 s late under a flood). Also every CLAUDE_CODE_*, CLAUDE_*, ANTHROPIC_* variable must have an equivalent SXH_* variable.
+
+Three Fable agents, separate files, branches from main (bb4038c):
+- `worktree-agent-evlanes`: per-session event delivery lanes (ordered per session, fair across sessions), measured with the lag benchmark; target: the other session's events in low milliseconds under a flood.
+- `worktree-agent-sockrestart`: on a planned restart the listening sockets are handed to the new daemon (fd inheritance), after a crash each open session's socket is re-bound at the same path with the same token, and the TUI reconnects and resumes from its last event; live check with restart and kill -9.
+- `worktree-agent-envalias`: one alias table: CLAUDE_CODE_X -> SXH_X, CLAUDE_X -> SXH_X, ANTHROPIC_X -> SXH_ANTHROPIC_X; SXH_ wins when both are set; variables sxh sets for commands and hooks set under both names; a test fails if a Claude-named variable has no twin. Plus per-project network settings: each session's model, MCP and OAuth requests use its project's settings `env` (proxy, CA, headers, retries) without changing the daemon's process env.
+
 ## 2026-12-05 16:40 (networking alignment finished and merged)
 
 **Owner:** finish where you left off (networking completely aligned with Claude Code).
