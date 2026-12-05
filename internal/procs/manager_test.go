@@ -460,10 +460,12 @@ func TestExitTrigger(t *testing.T) {
 	if n.session != "ses_1" || n.source != SourceSystem || n.meta[MetaKind] != KindProcessExit || n.meta[MetaProcessID] != rec.ID {
 		t.Fatalf("unexpected notice routing: %+v", n)
 	}
-	for _, want := range []string{rec.ID, `"ci"`, "exited with code 2", "building\ndone", "not a message from the user"} {
-		if !strings.Contains(n.input, want) {
-			t.Fatalf("notice misses %q:\n%s", want, n.input)
-		}
+	// Claude Code's <task-notification>: no tool use (no call id), the
+	// log as the output file, no output quoted.
+	want := "<task-notification>\n<task-id>" + rec.ID + "</task-id>\n<output-file>" + rec.LogPath + "</output-file>\n" +
+		"<status>failed</status>\n<summary>Background command \"ci\" failed with exit code 2</summary>\n</task-notification>"
+	if n.input != want {
+		t.Fatalf("notice:\n%s\nwant:\n%s", n.input, want)
 	}
 }
 
@@ -774,7 +776,7 @@ func TestPromoteForegroundToBackground(t *testing.T) {
 	}
 	// The agent learns about the exit of what it started.
 	eventually(t, "the exit notice", func() bool { return len(h.delivered()) == 1 })
-	if d := h.delivered()[0]; !strings.Contains(d.input, "exited with code 5") {
+	if d := h.delivered()[0]; !strings.Contains(d.input, "<tool-use-id>call_1</tool-use-id>") || !strings.Contains(d.input, "failed with exit code 5</summary>") {
 		t.Fatalf("notice: %s", d.input)
 	}
 }
@@ -916,7 +918,7 @@ func TestExitWhileClosingIsHeld(t *testing.T) {
 		t.Fatalf("a closing manager started a turn: %+v", d)
 	}
 	held, _ := h.store.TakeNotices(context.Background(), "ses_1")
-	if len(held) != 1 || !strings.Contains(held[0], rec.ID) || !strings.Contains(held[0], "late-exit") || !strings.HasPrefix(held[0], NoticeShutdown+": ") {
+	if len(held) != 1 || !strings.Contains(held[0], rec.ID) || !strings.Contains(held[0], `Background command "late" completed (exit code 0)`) || !strings.HasPrefix(held[0], NoticeShutdown+": ") {
 		t.Fatalf("held notices: %v", held)
 	}
 	h.m.mu.Lock()

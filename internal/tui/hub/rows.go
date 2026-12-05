@@ -616,8 +616,18 @@ func monitorEndedRows(t *state.Turn, text string, c transcript.RenderCtx) []stri
 }
 
 // processExitRows: `● Background command "<desc>" completed (exit code N)`.
+//
+// A Claude Code <task-notification> (the daemon's exit notice) gives the
+// row its summary as it is; the older plain notice is read as before.
 func processExitRows(t *state.Turn, text string, c transcript.RenderCtx) []string {
 	th, g := c.O.Theme, c.O.Glyphs
+	if summary, status, ok := taskNotificationSummary(text); ok {
+		tok := theme.Success
+		if status != "completed" {
+			tok = theme.Error
+		}
+		return []string{term.TruncateWith(bullet(c, tok)+clean(summary), c.W, g.Ellipsis)}
+	}
 	head, body := noticeBody(text)
 	id, name := t.Metadata["process_id"], ""
 	if m := processHead.FindStringSubmatch(head); m != nil {
@@ -649,6 +659,28 @@ func processExitRows(t *state.Turn, text string, c transcript.RenderCtx) []strin
 		}
 	}
 	return out
+}
+
+var (
+	tnSummary = regexp.MustCompile(`(?s)<summary>(.*?)</summary>`)
+	tnStatus  = regexp.MustCompile(`<status>([^<]*)</status>`)
+)
+
+// taskNotificationSummary reads the summary and status of a background
+// task's <task-notification> (XML-escaped by the daemon).
+func taskNotificationSummary(text string) (summary, status string, ok bool) {
+	if !strings.Contains(text, "<task-notification>") {
+		return "", "", false
+	}
+	m := tnSummary.FindStringSubmatch(text)
+	if m == nil {
+		return "", "", false
+	}
+	if st := tnStatus.FindStringSubmatch(text); st != nil {
+		status = st[1]
+	}
+	un := strings.NewReplacer("&lt;", "<", "&gt;", ">", "&amp;", "&")
+	return strings.SplitN(un.Replace(m[1]), "\n", 2)[0], status, true
 }
 
 // scheduleRows: `● Scheduled run · <prompt>` (wake-ups say so).

@@ -54,8 +54,9 @@ func TestIdleReapStopsQuietProcesses(t *testing.T) {
 	}
 }
 
-// BG-08: a process whose output passed the log cap says so in its record,
-// its process.exited event and its exit notice.
+// BG-08: a process whose output passed the log cap says so in its record
+// and its process.exited event. Its exit notice is Claude Code's
+// <task-notification>, which quotes no output and names the log file.
 func TestLogCapIsReported(t *testing.T) {
 	h := newHarness(t, func(c *Config) { c.LogCapBytes = 4096 })
 	p := h.start("i=0; while [ $i -lt 400 ]; do echo line-$i-xxxxxxxxxxxxxxxxxxxxxxxx; i=$((i+1)); done", func(s *StartSpec) { s.NotifyOnExit = true })
@@ -68,7 +69,7 @@ func TestLogCapIsReported(t *testing.T) {
 		t.Fatalf("process.exited: %v", ev)
 	}
 	eventually(t, "the exit notice", func() bool { return len(h.delivered()) == 1 })
-	if in := h.delivered()[0].input; !strings.Contains(in, "the log was capped (processes.log_cap_bytes)") {
+	if in := h.delivered()[0].input; !strings.HasPrefix(in, "<task-notification>") || !strings.Contains(in, "<output-file>"+rec.LogPath+"</output-file>") {
 		t.Fatalf("exit notice:\n%s", in)
 	}
 }

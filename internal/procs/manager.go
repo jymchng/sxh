@@ -61,8 +61,9 @@ type Config struct {
 	// no maximum).
 	MonitorDefaultDeadline time.Duration
 	MonitorMaxDeadline     time.Duration
-	// ExitTailLines is the number of trailing output lines in a
-	// process-exit notice (default 20).
+	// ExitTailLines is kept for configuration compatibility: exit
+	// notices are Claude Code's <task-notification>, which quotes no
+	// output (notification.go).
 	ExitTailLines int
 	// WaitDelay bounds the wait for output pipes after the process
 	// leader exited while descendants keep them open (default 2s).
@@ -1033,45 +1034,16 @@ func (m *Manager) notifyExit(rec Process) {
 	if m.deps.Enqueue == nil {
 		return
 	}
-	var b strings.Builder
-	if rec.Name != "" && (rec.StartedBy == StartedByAgent || rec.Promoted) {
-		// The description the agent gave the command (execute_shell),
-		// or the command of a user "!" command moved to the background.
-		if rec.Signal != "" {
-			fmt.Fprintf(&b, "Background command %q was ended by signal %s.\n", rec.Name, rec.Signal)
-		} else {
-			fmt.Fprintf(&b, "Background command %q completed (exit code %d).\n", rec.Name, *rec.ExitCode)
-		}
-	}
-	fmt.Fprintf(&b, "[background process %s%s] ", rec.ID, quotedName(rec.Name))
-	if rec.Signal != "" {
-		fmt.Fprintf(&b, "ended by signal %s", rec.Signal)
-	} else {
-		fmt.Fprintf(&b, "exited with code %d", *rec.ExitCode)
-	}
-	fmt.Fprintf(&b, " after %s.\nCommand: %s\n", rec.EndedAt.Sub(rec.StartedAt).Round(time.Millisecond), oneLine(rec.Command, 300))
-	tail, err := tailLogFile(rec.LogPath, readBase(rec.LogPath), m.cfg.ExitTailLines, 16<<10)
-	switch {
-	case err != nil || rec.OutputBytes == 0:
-		b.WriteString("It produced no output.")
-	default:
-		if rec.LogTruncated {
-			fmt.Fprintf(&b, "Last output lines (%d bytes in total; the log was capped (processes.log_cap_bytes), so the oldest output was dropped; read what is kept with process_output):\n", rec.OutputBytes)
-		} else if tail.Offset > 0 {
-			fmt.Fprintf(&b, "Last output lines (%d bytes in total; read all of it with process_output):\n", rec.OutputBytes)
-		} else {
-			b.WriteString("Output:\n")
-		}
-		b.WriteString(strings.TrimRight(strings.ToValidUTF8(string(tail.Chunk), "�"), "\n"))
-	}
-	b.WriteString("\n(This is an automatic notice from the process manager, not a message from the user.)")
+	// Claude Code's <task-notification> (notification.go); the model
+	// gets it in Claude Code's system notification frame.
+	text := exitNotification(rec).XML()
 	if m.isClosing() {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
-		m.AddNotice(ctx, rec.SessionID, NoticeShutdown, "[process manager] This background process ended while the sxh daemon was shutting down; no turn was started for it:\n"+b.String())
+		m.AddNotice(ctx, rec.SessionID, NoticeShutdown, "[process manager] This background process ended while the sxh daemon was shutting down; no turn was started for it:\n"+text)
 		return
 	}
-	m.enqueue(rec.SessionID, b.String(), SourceSystem, map[string]string{
+	m.enqueue(rec.SessionID, text, SourceSystem, map[string]string{
 		MetaKind: KindProcessExit, MetaProcessID: rec.ID,
 	})
 }
@@ -1330,4 +1302,19 @@ func (m *Manager) closeWith(ctx context.Context, handoff bool) error {
 	case <-time.After(m.cfg.WaitDelay + shutdownExtraWait):
 		return errors.New("procs: processes did not end after SIGKILL")
 	}
+}
+
+// SessionLog reports whether path is the output log of a process of the
+// session (a file the manager keeps for it outside any workspace; the
+// model reads it by the path its notices give).
+func (m *Manager) SessionLog(ctx context.Context, sessionID, path string) bool {
+	if sessionID == "" || filepath.Dir(filepath.Clean(path)) != filepath.Clean(m.cfg.Dir) {
+		return false
+	}
+	base := filepath.Base(path)
+	if !strings.HasSuffix(base, ".log") {
+		return false
+	}
+	rec, err := m.Get(ctx, strings.TrimSuffix(base, ".log"))
+	return err == nil && rec.SessionID == sessionID && filepath.Clean(rec.LogPath) == filepath.Clean(path)
 }

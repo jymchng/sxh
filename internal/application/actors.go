@@ -2,6 +2,7 @@ package application
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 
 	"github.com/sxh-io/sxh/internal/actor/message"
@@ -10,6 +11,7 @@ import (
 	"github.com/sxh-io/sxh/internal/domain/event"
 	"github.com/sxh-io/sxh/internal/domain/session"
 	"github.com/sxh-io/sxh/internal/domain/turn"
+	"github.com/sxh-io/sxh/internal/runtime/agent"
 	"github.com/sxh-io/sxh/internal/storage/sqlite"
 )
 
@@ -376,7 +378,14 @@ func startEvents(tr *turn.Turn, item, ctxItem *conversation.Item, started map[st
 // userItemFor builds the conversation item a starting turn contributes.
 // The item records the turn's source so history shows where the input
 // came from (user, monitor, message, schedule, system).
+//
+// A background task's <task-notification> records its source so that
+// the model input frames it as Claude Code does (agent.noticeText).
 func userItemFor(tr *turn.Turn) (*conversation.Item, error) {
+	if isTaskNotice(tr) && agent.IsTaskNotification(tr.Input) {
+		raw, _ := json.Marshal(map[string]string{"text": tr.Input, "source": tr.Metadata[turn.MetaSource]})
+		return conversation.New(tr.SessionID, tr.ID, conversation.UserMessage, raw)
+	}
 	return conversation.NewUserMessage(tr.SessionID, tr.ID, tr.Input)
 }
 

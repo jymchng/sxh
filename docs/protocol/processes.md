@@ -235,12 +235,38 @@ queued (`turn.queued`) behind a running turn. Their `Turn.source` and
   turn. `failed` means the session could not take the input (archived or
   paused).
 - **Process exit trigger**: when a process with `notify_on_exit` (every
-  agent-started process) **exits on its own**, the agent gets
-  `[background process <id> "<name>"] exited with code N after <t>.`
-  plus the command and the last 20 lines of output. When the agent gave
-  the command a `description` ([shell](shell.md)), the notice starts with
-  `Background command "<description>" completed (exit code N).` A process
-  stopped by the agent or a user produces no turn.
+  agent-started process, a `!` command moved to the background, a
+  `process.start` with `notify_on_exit`) **exits on its own**, the agent
+  gets Claude Code 2.1.336's `<task-notification>` (feature
+  `task_notification_xml`), the turn input and the stored item holding
+  the bare XML:
+
+  ```
+  <task-notification>
+  <task-id>prc_…</task-id>
+  <tool-use-id>call_…</tool-use-id>
+  <output-file>/…/procs/prc_….log</output-file>
+  <status>completed</status>
+  <summary>Background command "<description>" completed (exit code 0)</summary>
+  </task-notification>
+  ```
+
+  `tool-use-id` is the model call that started (or was moved to) the
+  process and is left out for a `!` command and `process.start`.
+  `<description>` is the call's `description` ([shell](shell.md)), else
+  the command. `status` is `completed` or `failed`; the summary reads
+  `… completed (exit code N)`, `… completed (exit code 1: No matches
+  found)` (grep, rg, find, diff, test and `git grep`/`git diff` exiting 1,
+  Claude Code's exit-code reading) or `… failed with exit code N` (a
+  signal counts as 128+N). It is XML-escaped (`&`, `<`, `>`) and cut past
+  1000 characters to the first 500 and the last 300 around `… [N
+  characters truncated] …`. No output is quoted: the model reads the
+  output file, which `read_file` (and Claude Code's `Read`, an alias)
+  reads although it lies outside the workspace (only the logs of the
+  session's own processes and its saved command output). The model
+  receives the notice inside Claude Code's system notification frame
+  (`<system-reminder>\n[SYSTEM NOTIFICATION - NOT USER INPUT]\n…\n\n<task-notification>…</task-notification>\n</system-reminder>`).
+  A process stopped by the agent or a user produces no turn.
 - **Task notifications** (feature `notice_mid_turn`, BG-29; Claude Code
   2.1.336 queues a finished background shell, a monitor event and a
   finished background agent as `task-notification` commands of priority
@@ -400,16 +426,18 @@ Zero values select the defaults shown. `processes.shutdown` is `stop`
 (default) or `leave`. `processes.auto_background_after` > 0 promotes a
 foreground `execute_shell` call that runs longer than that instead of
 waiting further; a value ≥ `tools.shell_timeout` promotes the call at
-its timeout instead of killing it.
+its timeout instead of killing it. `processes.exit_tail_lines` is accepted and
+ignored: the exit notice (Claude Code's `<task-notification>`) quotes no
+output.
 
 ### Output cap and idle reaping (BG-08)
 
 - **Output cap**: one process log keeps at most `processes.log_cap_bytes`
   (8 MiB; Claude Code: 5 GB). Older output is dropped, offsets stay
   valid, `process.logs` says `truncated`, the record and
-  `process.exited` carry `log_truncated: true`, the exit notice says
-  `the log was capped (processes.log_cap_bytes), so the oldest output
-  was dropped`, and the TUI detail says `older output dropped (log
+  `process.exited` carry `log_truncated: true` (the exit notice, Claude
+  Code's `<task-notification>`, quotes no output and does not say so),
+  and the TUI detail says `older output dropped (log
   cap)`. The process itself is never stopped for its output.
 - **Idle reaping** is explicit and **off by default** (`idle_reap_after:
   "0s"`): sxh never kills a background process on its own. Set

@@ -307,7 +307,7 @@ func checkShellsFinished(t *testing.T, d *realDaemon, sid string, procs map[stri
 		for !found && time.Now().Before(deadline) {
 			turns, _ := c.TurnList(ctx, sid, 50)
 			for _, tr := range turns {
-				if tr.Metadata["process_id"] == id && tr.Metadata["trigger"] == "process_exit" && strings.Contains(tr.Input, want) {
+				if tr.Metadata["process_id"] == id && tr.Metadata["trigger"] == "process_exit" && strings.Contains(tr.Input, "<task-id>"+id+"</task-id>") {
 					found = true
 				}
 			}

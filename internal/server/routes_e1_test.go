@@ -315,7 +315,7 @@ func TestE1ProcessExitTriggerStartsATurn(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	tr := e.waitSourceTurn("system", p.ID, "exited with code 0", "done-xyz")
+	tr := e.waitSourceTurn("system", "<task-id>"+p.ID+"</task-id>", `Background command "echo done-xyz" completed (exit code 0)`)
 	if tr.Metadata["trigger"] != "process_exit" {
 		t.Fatalf("trigger metadata: %v", tr.Metadata)
 	}

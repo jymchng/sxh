@@ -125,7 +125,7 @@ func TestShimBackgroundSurvivesCrash(t *testing.T) {
 	}
 	eventually(t, "completion notice", func() bool {
 		for _, d := range h.delivered() {
-			if d.meta[MetaKind] == KindProcessExit && strings.Contains(d.input, "exited with code 3") && strings.Contains(d.input, "two") {
+			if d.meta[MetaKind] == KindProcessExit && strings.Contains(d.input, "failed with exit code 3</summary>") {
 				return true
 			}
 		}

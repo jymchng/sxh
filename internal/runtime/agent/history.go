@@ -20,7 +20,9 @@ func HistoryToMessages(items []conversation.Item) []providers.Message {
 //   - user_message -> one user text message (a queued prompt delivered
 //     mid-turn, "delivered": "mid_turn", is wrapped by MidTurnText; a
 //     task notification taken mid-turn, which carries a "source" other
-//     than user, is not);
+//     than user, is not; a background task's <task-notification> from
+//     the daemon goes in Claude Code's system notification frame,
+//     TaskNotificationText);
 //   - assistant_message plus the tool_call items of the same model
 //     response -> ONE assistant message (text first, then tool uses);
 //     tool_call items are tied to their response by "response_id" (the
@@ -117,7 +119,7 @@ func HistoryToMessagesWith(items []conversation.Item, mappers map[conversation.I
 				out = append(out, MidTurnMessage(content.Text))
 			} else {
 				out = append(out, providers.Message{Role: providers.RoleUser,
-					Blocks: []providers.ContentBlock{providers.TextBlock{Text: content.Text}}})
+					Blocks: []providers.ContentBlock{providers.TextBlock{Text: noticeText(content.Source, content.Text)}}})
 			}
 			closeAssistant()
 		case conversation.AssistantMessage:
