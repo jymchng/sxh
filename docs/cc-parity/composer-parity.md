@@ -65,3 +65,137 @@ deleted text`, `esc again to clear`, `◎ /goal active (Ns)`.
 - Live (tmux, gpt-6-luna): goal row during the turn, after Esc, with a
   Ctrl+U notice beside it, and Ctrl+C replacing the footer, matching the
   Claude Code captures above.
+
+## Owner report 2026-12-05: mention space, shared history, shells pill
+
+Checked against Claude Code 2.1.336 (bundle
+`~/.local/share/claude/versions/2.1.336`, read with `strings`, and a live
+run in tmux with no prompt sent).
+
+### `@` mention: a space after a directory
+
+Bundle (typeahead, suggestion type `file`): accepting the selected row
+builds the text with `Gbe({…, isComplete:!0})`, which is
+`` `@${displayText}${isComplete?" ":""}` `` for files and directories alike
+(directories are listed as `docs/cc-parity/`), then closes the menu
+(`fs()`); only an MCP resource row with `partial` keeps it open. Tab first
+tries `wna(rows)`, the longest common prefix of the rows' text: when it is
+longer than the typed query the token becomes `@<prefix>` with no space
+(`isComplete:!1`) and the menu keeps listing.
+
+Live (directory `docs/cc-parity/` holding `a.md`, file `src/main.go`):
+
+| Keys | Result |
+|---|---|
+| `@docs/cc` Tab | `@docs/cc-parity/` (common prefix), menu open |
+| Tab again | `@docs/cc-parity/ ` (space), menu closed |
+| `@docs/cc` Down Enter | `@docs/cc-parity/ ` (space), menu closed |
+| `@src/ma` Tab | `@src/main.go`, menu open |
+| Tab again | `@src/main.go ` |
+
+sxh before: a directory row inserted `@dir/` and kept the menu open on the
+directory's contents. Now: `@dir/ ` and the menu closes (Tab or Enter), the
+row reads `+ dir/`, and Tab completes the common prefix first when the
+listing is complete (no more pages) and holds only files and directories
+(COMP-17). `workspace.files` does not return the directory itself for a
+query ending in `/` (its fuzzy match needs the slash in the path), so the
+TUI lists that directory first when a returned path lies under it, as
+Claude Code does; live sxh: `@docs/cc` Tab `@docs/cc-parity/` (rows
+`❯ + docs/cc-parity/`, `+ docs/cc-parity/a.md`), Tab `@docs/cc-parity/ `. Left as is: Claude Code's menu starts with no row selected
+(Enter then sends the prompt); sxh selects the first row.
+
+### Prompt history (Up/Down, Ctrl+R)
+
+`~/.claude/history.jsonl` lines carry `display`, `timestamp`, `project`
+and `sessionId`. Up (`readForProject`):
+
+```js
+async*readForProject(e,{withClearedDrafts:r=!1}={}){let s=Sr(),o=j(),l=[],d=0,…;
+ for await(let h of this.readProjectWindow(e))
+   if(h.sessionId===o){…yield await this.toHistoryEntry(h,e),d++}else l.push(h);
+ …for(let h of l){if(d>=ke)return;yield await this.toHistoryEntry(h,e),d++}}
+```
+
+`readProjectWindow` reads the newest `ke = 100` entries whose `project` is
+the current project root. So Up walks **only this project's prompts, this
+session's first (newest first), then the other sessions' (newest first)**.
+
+Ctrl+R: the inline search (`search prompts:` / `no matching prompt:`)
+reads `readEntries`, every entry of the file (all projects), newest first,
+deduplicated. The picker variant (`Search prompts · <scope>`) starts at
+`everywhere` and Ctrl+S cycles `["session","project","everywhere"]`.
+
+sxh before: Up walked every prompt of the workspace newest first, so in a
+second session the first Up showed the other session's last prompt (the
+owner's "all sessions share the same history"); Ctrl+R started at "this
+workspace". Now: Up puts this session's prompts first, then the
+workspace's other prompts, from a window of the 100 newest; other
+workspaces never show. Ctrl+R starts everywhere (`search prompts: q`,
+`no matching prompt: q`) and Ctrl+S cycles session → project →
+everywhere, shown as `search prompts (session): q` (COMP-05, COMP-06).
+The workspace is the TUI's `--workspace` (Claude Code's project root);
+after the hub switches to a session of another workspace that session's
+own prompts still come first.
+
+### Footer: the shells pill and the mode label
+
+Mode label: the bundle's mode table has
+`bypassPermissions:{title:"Bypass Permissions",shortTitle:"Bypass",indicator:"bypass permissions",…}`,
+`auto:{title:"Auto",shortTitle:"Auto",indicator:"auto mode",…}`,
+`acceptEdits:{…indicator:"accept edits"}`, `plan:{…indicator:"plan mode"}`,
+`dontAsk:{…indicator:"don't ask"}`, `default:{…indicator:"manual mode"}`,
+and the footer renders `` [symbol," ",indicator," on"] `` (`bO`). sxh's
+`--dangerously-skip-permissions` session is `bypassPermissions`, which
+Claude Code shows as `⏵⏵ bypass permissions on`; `auto on` is not a
+Claude Code label for any mode (`⏵⏵ auto mode on` is auto mode, which sxh
+does not have). The label stays; `dontAsk` now reads `don't ask on`.
+
+Pill: Claude Code's footer row is `mode · … · <tasks pill> · <hints>`;
+the mode and the pill are `flexShrink:0` boxes and the hints
+(`esc to interrupt`, `ctrl+t to hide tasks`, `↓ to manage`) are one
+truncated text at the end. Capture (live-craft-session 04):
+`⏵⏵ auto mode on · ← 2 agents · 33 background tasks · esc to interrupt · ↓ to manage`;
+idle: `⏵⏵ auto mode on · ← 2 agents · 19 background tasks · ↓ to manage`
+(no `? for shortcuts` beside the pill); focused (live 18-up3):
+`⏵⏵ auto mode on · 6 background tasks · enter to view tasks`.
+
+Root cause in sxh: the pill was the last footer segment (priority 35,
+after `esc to interrupt` 20 and `ctrl+t to hide tasks` 30) with
+`↓ to manage` glued to it, and the footer drops segments from the end when
+the row is too narrow. So the pill was the first thing dropped while the
+hints stayed: with a todo list, 76 columns gave
+`⏵⏵ bypass permissions on · esc to interrupt · ctrl+t to hide tasks`
+(pill gone), and without one any row under 55 columns gave
+`⏵⏵ bypass permissions on · esc to interrupt`. The state itself was right
+(Down focused the pill). Now the pill is a state segment right after the
+mode, `↓ to manage` / `enter to view tasks` is the last hint, `? for
+shortcuts` is hidden beside it, and narrow rows drop hints before the pill:
+`⏵⏵ bypass permissions on · 1 shell · esc to interrupt · ↓ to manage`.
+Left: Claude Code sometimes shows `← N agents` before the pill; sxh keeps
+it after `esc to interrupt`. Claude Code cuts the hint text with `…`
+where sxh drops whole hints.
+
+Live sxh (tmux, gpt-6-luna, `--dangerously-skip-permissions`, a
+foreground `sleep 90` moved to the background with Ctrl+B Ctrl+B while
+the turn runs):
+
+```
+80:  ⏵⏵ bypass permissions on · 1 shell · esc to interrupt · ↓ to manage
+100: ⏵⏵ bypass permissions on · 1 monitor · esc to interrupt · ↓ to manage
+56:  ⏵⏵ bypass permissions on · 1 monitor
+80, pill focused: ⏵⏵ bypass permissions on ·  1 monitor  · enter to view tasks
+100, todos + run_in_background shell + monitor:
+     ⏵⏵ bypass permissions on · 2 background tasks · esc to interrupt · ctrl+t to hide tasks
+80, same:
+     ⏵⏵ bypass permissions on · 2 background tasks · esc to interrupt
+```
+
+(The model put a monitor on the moved shell, hence `1 monitor`.)
+
+Tests: `internal/tui/composer` `TestMentionsRowsAndAccept`,
+`TestMentionTabCommonPrefix`, `TestHistoryBrowseSessionFirst`,
+`TestHistoryBrowseWindow`, `TestSearchScopesHighlightAndCancel`;
+`internal/tui/app` `TestMentionsDirectoryAcceptAddsSpace`,
+`TestTUI5FooterShellsPillMidTurn` (80/100/120/60/50 columns, focus, idle),
+`TestL2TUI5TasksAndHub`, goldens `tui5_bg-shell_*`, `mentions_*`,
+`history-search_*`.

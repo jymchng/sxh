@@ -259,9 +259,9 @@
   },
   "BG-02": {
     "impl": "TUI (TUI-5): footer pills `1 shell` / `2 monitors` (hub/footer.go tasksSegment), ↓ from an empty composer focuses them (`enter to view tasks`), ←/→ between pills",
-    "notes": "child agents have their own `← N agents` pill and panel (AGENT-06, design §2.1) instead of one combined `N background tasks` count. The composer cursor is hidden while the footer has focus (pill or agent rows) and shown again when Up returns to the composer, as Claude Code (2026-12-04).",
+    "notes": "child agents have their own `← N agents` pill and panel (AGENT-06, design §2.1) instead of one combined `N background tasks` count. The composer cursor is hidden while the footer has focus (pill or agent rows) and shown again when Up returns to the composer, as Claude Code (2026-12-04). | TUIALIGN (2026-12-05): the pill is a state segment right after the mode (priority 14), before the hints, with `↓ to manage` / `enter to view tasks` as the last hint and no `? for shortcuts` beside it, as Claude Code (`⏵⏵ auto mode on · 33 background tasks · esc to interrupt · ↓ to manage`); narrow rows drop hints first. Root cause of the missing pill mid-turn: it was the last, lowest-priority segment and was dropped before `esc to interrupt` / `ctrl+t to hide tasks`.",
     "status": "done",
-    "tests": "internal/tui/app: TestTUI5FooterPillsAndFocus, TestTUI5GoldenBackgroundShell; internal/tui/hub: TestPillsAndPanel; internal/tui/app: TestFooterFocusHidesComposerCursor"
+    "tests": "internal/tui/app: TestTUI5FooterPillsAndFocus, TestTUI5GoldenBackgroundShell; internal/tui/hub: TestPillsAndPanel; internal/tui/app: TestFooterFocusHidesComposerCursor, internal/tui/app: TestTUI5FooterShellsPillMidTurn, TestL2TUI5TasksAndHub"
   },
   "BG-03": {
     "impl": "process.list/get/stop, monitor.list/get/stop (internal/server/routes_process.go, routes_monitor.go); TUI (TUI-5): /tasks (/bashes) pane (dialogs/tasks.go): `Background`, groups Shells / Monitors / Background agents, `Earlier in this session (N)`, empty state; Enter on the focused pill opens it",
@@ -809,15 +809,15 @@
   },
   "COMP-05": {
     "impl": "internal/tui (TUI-2) | COMP-Q: internal/tui/composer/edges.go (UpEdge, DownEdge, OnFirstRow, OnLastRow), composer.go (caret at the end walking up, at the start walking down and on the restored draft)",
-    "notes": "prompt history persisted, includes session prompts, never loses the draft | COMP-Q: aligned with Claude Code 2.1.335 (composer-keys.md rows U1, U2, U8, D1, D2, D4). Differences kept: the draft is saved on the first Up even when blank; no `ctrl+r search history` hint after the second Up | PART-C: Up walks this workspace's prompts (and this session's) only; other workspaces' prompts are reached with Ctrl+R (side-by-side 2026-12-03 B10).",
+    "notes": "prompt history persisted, includes session prompts, never loses the draft | COMP-Q: aligned with Claude Code 2.1.335 (composer-keys.md rows U1, U2, U8, D1, D2, D4). Differences kept: the draft is saved on the first Up even when blank; no `ctrl+r search history` hint after the second Up | PART-C: Up walks this workspace's prompts (and this session's) only; other workspaces' prompts are reached with Ctrl+R (side-by-side 2026-12-03 B10). | TUIALIGN (2026-12-05): Up order aligned with Claude Code 2.1.336 readForProject: this session's prompts first, then the workspace's other sessions' prompts, each newest first, from the workspace's 100 newest (two sessions in one workspace no longer share one Up list); other workspaces never walked (docs/cc-parity/composer-parity.md).",
     "status": "done",
-    "tests": "TestHistoryBrowseNeverLosesDraft (property, 200 seeds), TestHistoryPersistAndBrowse, TestHistoryEditKeepsBrowsing, TestHistoryIncludesSessionPrompts; internal/tui/composer: TestRowU1D1MenuOwnsArrows, TestRowU2D2CaretMovesInsideDraft, TestRowU2WrappedRows, TestRowU8HistoryUp, TestRowD4HistoryDownAndDraftRestore, TestEdgesNeedFreeArrows; tests/tui (pty): TestComposerHistoryWalkAndDraftRestore"
+    "tests": "TestHistoryBrowseNeverLosesDraft (property, 200 seeds), TestHistoryPersistAndBrowse, TestHistoryEditKeepsBrowsing, TestHistoryIncludesSessionPrompts; internal/tui/composer: TestRowU1D1MenuOwnsArrows, TestRowU2D2CaretMovesInsideDraft, TestRowU2WrappedRows, TestRowU8HistoryUp, TestRowD4HistoryDownAndDraftRestore, TestEdgesNeedFreeArrows; tests/tui (pty): TestComposerHistoryWalkAndDraftRestore, TestHistoryBrowseSessionFirst, TestHistoryBrowseWindow"
   },
   "COMP-06": {
     "impl": "internal/tui (TUI-2)",
-    "notes": "Ctrl+R reverse search with scopes and highlight",
+    "notes": "Ctrl+R reverse search with scopes and highlight | TUIALIGN (2026-12-05): Ctrl+R starts everywhere (every prompt, as Claude Code's inline search), `search prompts: q` / `no matching prompt: q`; Ctrl+S cycles session → project → everywhere (Claude Code picker order), scope shown in parentheses when narrowed.",
     "status": "done",
-    "tests": "TestSearchScopesHighlightAndCancel, TestSearchOtherKeyAccepts"
+    "tests": "TestSearchScopesHighlightAndCancel, TestSearchOtherKeyAccepts, TestGoldenTUI2Screens/history-search"
   },
   "COMP-07": {
     "impl": "internal/tui (TUI-2)",
@@ -881,9 +881,9 @@
   },
   "COMP-17": {
     "impl": "workspace.files (internal/workspace/files.go, routes_workspace.go); docs/protocol/workspace.md | internal/tui (TUI-2)",
-    "notes": "@ file mentions from workspace.files with paging; sent as plain text (no structured file reference in turn.submit) | daemon: Daemon side done: fuzzy match anywhere in the path, paging, gitignore via git ls-files, confined to the session roots, include_dirs. TUI side pending (TUI team). The structured file reference on turn.submit is not part of this area.",
+    "notes": "@ file mentions from workspace.files with paging; sent as plain text (no structured file reference in turn.submit) | daemon: Daemon side done: fuzzy match anywhere in the path, paging, gitignore via git ls-files, confined to the session roots, include_dirs. TUI side pending (TUI team). The structured file reference on turn.submit is not part of this area. | TUIALIGN (2026-12-05): accepting a directory row (Tab or Enter) inserts `@dir/ ` with a space and closes the menu, rows read `+ dir/`; Tab first completes the listed paths' common prefix (no space, menu open) when the listing is complete and holds only files and directories, as Claude Code 2.1.336 (Gbe isComplete, wna).",
     "status": "partial",
-    "tests": "TestMentionsRowsAndAccept, TestMentionsWorkspaceFilesPaging, TestMentionsGatedNote, TestLiveMentionFiles; internal/workspace: TestListFilesGitHonoursGitignore, TestListFilesRankingAndPaging, TestListFilesConfinedToRoots, TestListFilesNonGitWalkCapsAndSkips, TestFuzzyScore; internal/server: TestWorkspaceFilesGitRankingPagingConfinement, TestWorkspaceFilesNonGitWalk"
+    "tests": "TestMentionsRowsAndAccept, TestMentionsWorkspaceFilesPaging, TestMentionsGatedNote, TestLiveMentionFiles; internal/workspace: TestListFilesGitHonoursGitignore, TestListFilesRankingAndPaging, TestListFilesConfinedToRoots, TestListFilesNonGitWalkCapsAndSkips, TestFuzzyScore; internal/server: TestWorkspaceFilesGitRankingPagingConfinement, TestWorkspaceFilesNonGitWalk, TestMentionTabCommonPrefix, TestMentionsDirectoryAcceptAddsSpace, TestGoldenTUI2Screens/mentions"
   },
   "COMP-18": {
     "impl": "internal/extensions/module/ops.go (mcp.resources, mcp.read_resource); pkg/client ParseMCPMention | internal/tui (TUI-2) | BE-E2: agent.definitions.list, session.peers; @agent mentions (internal/agents/mention.go, AgentsModule.mentionContext: a user turn naming @agent-<name> or @\"<name> (agent)\" gets a system section asking the model to delegate with task; capability agent_mentions; docs/protocol/agents.md §5.1)",
@@ -1823,9 +1823,9 @@
   },
   "PERM-08": {
     "impl": "runtime.capabilities.permission_modes; permission.rules.list {mode, modes, bypass_allowed} | internal/tui (TUI-3)",
-    "notes": "mode cycle default → acceptEdits → plan → bypassPermissions → default; bypass always in the cycle (owner decision 2026-12-03, D5); a refused bypass (-32004) shows a toast and the cycle goes on to default; --allow-dangerously-skip-permissions accepted for CC compatibility; -32602 surfaced",
+    "notes": "mode cycle default → acceptEdits → plan → bypassPermissions → default; bypass always in the cycle (owner decision 2026-12-03, D5); a refused bypass (-32004) shows a toast and the cycle goes on to default; --allow-dangerously-skip-permissions accepted for CC compatibility; -32602 surfaced | TUIALIGN (2026-12-05): footer labels checked against Claude Code 2.1.336's mode table (`<symbol> <indicator> on`): bypassPermissions stays `⏵⏵ bypass permissions on` (Claude Code has no `auto on`; `auto mode on` is auto mode); dontAsk now `don't ask on`.",
     "status": "done",
-    "tests": "TestModeCycleWaitsForDaemon, TestModeCycleBypassAndRefusal, TestModeCycleGateClosed | internal/permissions/l3_test.go:TestL3BypassNeedsAdminAndProtectedPathsAsk"
+    "tests": "TestModeCycleWaitsForDaemon, TestModeCycleBypassAndRefusal, TestModeCycleGateClosed | internal/permissions/l3_test.go:TestL3BypassNeedsAdminAndProtectedPathsAsk, internal/tui/app: TestTUI5FooterShellsPillMidTurn"
   },
   "PERM-09": {
     "impl": "permission.approve {then_mode: acceptEdits} applied atomically; then_modes offered on edit/create prompts | internal/tui (TUI-3)",
