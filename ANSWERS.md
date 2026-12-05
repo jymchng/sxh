@@ -3,6 +3,16 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-05 12:07 CET (command and skill file size limit)
+
+**Owner:** Is the change to remove the 256 KiB limit huge?
+
+The code change is small: a shared reader in `internal/extensions/commands.go`
+enforces the limit for command files and `SKILL.md`. Removing or increasing it
+would also need boundary and end-to-end testing, and large instructions can
+still hit model context or transport limits and consume memory. The separate
+16 KiB model skill-index budget would remain. No code change was made.
+
 ## 2026-12-05 12:06 CET (command picker limits)
 
 **Owner:** Is there a limit to how many commands or skills the command picker can select from?
