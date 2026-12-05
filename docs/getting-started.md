@@ -36,6 +36,22 @@ sxh -p "list the TODOs"
 Headless mode prints the response and exits; it exits with code 11 if an
 approval is pending. See [Permissions](permissions.md) for policy details.
 
+### Run a source build against another workspace
+
+After `make build` in the sxh checkout, run the binary directly and point it
+at the project and daemon configuration you want to use:
+
+```sh
+/path/to/sxh/bin/sxh --config /path/to/config.json --workspace /path/to/project
+```
+
+Alternatively, export `SXH_CONFIG=/path/to/config.json`, change into the
+project directory, and run `/path/to/sxh/bin/sxh`. The workspace defaults to
+the current directory. The client looks for `sxh-daemon` beside itself and
+starts it when needed. Use the same configuration for daemon commands, for
+example `sxh daemon status` and `sxh daemon stop`, so they address the intended
+socket. See [Configuration](configuration.md#which-file-is-read).
+
 ## Return to work
 
 The daemon owns the sessions, so closing the terminal client does not stop

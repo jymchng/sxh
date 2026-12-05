@@ -3,6 +3,16 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-05 11:15 CET (handoff and documentation)
+
+**Owner:** Study `05-12-2026-1811.txt` as well.
+
+Reviewed the handoff, including the earlier question about running the TUI
+directly from `bin/` with a separate workspace and config. Added that workflow
+to Getting Started and a runnable Go SDK health-check example, verified
+against an isolated local daemon. The handoff also records restart work that
+was still in flight; it is not treated as proof of the current implementation.
+
 ## 2026-12-05 11:11 CET (documentation improvements)
 
 **Owner:** Enhance sxh documentation.

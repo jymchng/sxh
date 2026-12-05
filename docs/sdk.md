@@ -4,6 +4,59 @@
 ([protocol.md](protocol.md)). It holds no daemon logic: it dials, calls
 methods, follows event streams and, when asked to, reconnects.
 
+## First request
+
+Start the daemon with `sxh daemon start`. It prints the socket path; use that
+path for the following program. If a daemon is already running, use its
+configured socket path. Do not assume the path is always under the data
+directory: see [runtime directory](configuration.md#runtime-directory).
+
+In a Go module that depends on `github.com/sxh-io/sxh`, save this as
+`main.go`:
+
+```go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+	"os"
+	"time"
+
+	"github.com/sxh-io/sxh/pkg/client"
+)
+
+func main() {
+	if len(os.Args) != 2 {
+		log.Fatal("usage: health SOCKET_PATH")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	c, err := client.DialUnix(ctx, os.Args[1], client.Options{
+		ClientID: "health-example",
+		Token:    os.Getenv("SXH_AUTH_TOKEN"),
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer c.Close()
+
+	health, err := c.RuntimeHealth(ctx)
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Printf("status=%s version=%s database=%t\n", health.Status, health.Version, health.Database)
+}
+```
+
+Run `go run . /path/to/sxh.sock`. Set `SXH_AUTH_TOKEN` when the daemon
+requires a token; the default local Unix socket does not require one. This
+checks the daemon only: it does not create a session or submit a prompt.
+See [transport security](protocol/transport.md) for authentication and
+[troubleshooting](troubleshooting.md) if the connection fails.
+
 ## Connect
 
 ```go
