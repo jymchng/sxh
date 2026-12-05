@@ -285,7 +285,8 @@ say "11. older saved outputs collapse"
 typeline "!seq 1 20000"
 wait_for 'Output too large \(106\.3KB\)' 20 || true
 wait_idle 60 || true
-grep -q 'Preview (first 2KB):' <<<"$(tail_screen)" && ok "the latest saved output is shown whole" || bad "latest preview missing"
+s=$(tail_screen)
+grep -Eq '^ +527 *$' <<<"$s" && ! grep -Eq '… \+[0-9]+ lines' <<<"$s" && ok "the latest saved output is shown whole" || { bad "latest preview not whole"; printf '%s\n' "$s" | tail -15; }
 typeline "!echo eleven-latest"
 wait_for '⎿ +eleven-latest' 20 || true
 wait_idle 60 || true
