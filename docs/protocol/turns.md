@@ -20,6 +20,7 @@ Capability strings (`runtime.capabilities.features`):
 | `queue_batch_start` | queued user prompts still waiting when a turn starts join it as one turn (`delivered: "turn_start"`), as Claude Code's queue processor runs them |
 | `goal_mid_turn` | a goal set while a turn runs: its first prompt (`source: system`, `trigger: goal_start`) is taken by the running turn at its next tool round, unwrapped, and the goal is checked when that turn stops |
 | `send_now_cut` | a turn that `turn.send_now` interrupted ends with `metadata.interrupted_by = "send_now"` and `interrupted_by` in `turn.cancelled` |
+| `turn_resume` | a turn whose execution a planned restart or a crash cut off is resumed by the next daemon: durable `turn.suspended` and `turn.resumed`; a crash loop ends with `turn.interrupted {interrupted_by: "daemon_crash"}` (§6) |
 
 The turn queue itself (`turn.submit {queue:true}`, `turn.queue.list`,
 `turn.queue.remove`, `turn.queued`) is core (feature `turn_queue`, see
@@ -396,3 +397,58 @@ turn fails. Codes:
 
 Turns that failed before the daemon recorded codes have neither field.
 `CANCELLED` and `INTERRUPTED` turns carry no code.
+
+## 6. Turns across daemon restarts
+
+Feature `turn_resume` (ARCH-18). A turn runs inside the daemon process;
+what it committed survives the process: its conversation items
+(assistant messages, tool calls, tool results) are its checkpoint, and
+the turn keeps status `RUNNING` (with its session `ACTIVE`) for the next
+daemon to continue it. Clients see the continued turn through the
+ordinary event stream (they resume by sequence).
+
+- **Planned restart** (`sxh daemon restart`, `runtime.restart`, SIGHUP,
+  autostart upgrade): the daemon waits up to the drain (`-drain`,
+  `drain_ms`, default 30 s) for running turns. When it expires, every
+  running agent turn is cancelled and **suspended**: a tool call it cut
+  off gets the result `Interrupted: sxh-daemon restarted while this
+  tool call was running. …` (`interrupted: true`), calls that had not
+  started get `tool call not executed: sxh-daemon restarted`, and the
+  turn stays `RUNNING` with metadata `suspended: "restart"` and the
+  durable event `turn.suspended`. Turns of other kinds (compaction) are
+  interrupted as at a stop.
+- **Crash** (kill -9, OOM, power loss): the turn is still `RUNNING` (or
+  `WAITING_FOR_APPROVAL`) in the database.
+- **Resume** (every start, after recovery): the daemon reads the turn's
+  progress from its items. A tool call without a result **may have run**
+  (fully or partly): it is not run again but given the error result
+  `Interrupted: sxh-daemon stopped unexpectedly while this tool call
+  was running. It may have completed, partly completed or not run at
+  all, and its output is lost. Check the current state before running
+  it again.` (`interrupted: true`), so the model decides — except a
+  read-only tool (only the `read` effect), and a call whose approval was
+  still pending (it never started; the approval itself is cancelled
+  with `reason: "daemon restart"` and asked again), which run again.
+  Then the agent loop continues from the transcript: the next model
+  call sees everything the turn committed. A turn whose last item is
+  the model's final answer completes with it without a model call.
+- A **crash** resume counts (`metadata.resume_count`); a planned
+  restart does not. After `2` crash resumes a third crash does not
+  resume the turn: it ends `INTERRUPTED` with `metadata.interrupted_by
+  = "daemon_crash"` and the error `Interrupted · sxh-daemon stopped
+  unexpectedly 3 times while this turn ran; it was resumed 2 times and
+  is not resumed again` (`turn.interrupted {error, interrupted_by}`),
+  so a crash loop ends.
+- A stop (SIGTERM, `runtime.shutdown`, `sxh daemon stop`) still
+  interrupts running turns (`turn.interrupted`, error `daemon
+  shutdown`).
+
+| Event | Kind | Payload |
+|---|---|---|
+| `turn.suspended` | durable | `{turn_id, session_id, reason: "restart"}` — the old daemon handed the running turn over |
+| `turn.resumed` | durable | `{turn_id, session_id, reason: "restart" \| "crash", resume_count, max_resumes, completed_calls: [call_id], interrupted_calls: [call_id], rerun_calls: [call_id]}` — the new daemon continues the turn; `agent.started` follows with `resumed: true` |
+| `turn.status_changed` | durable | `{from: "WAITING_FOR_APPROVAL", to: "RUNNING", reason: "daemon restart"}` when the turn was waiting for an approval |
+
+Queued turns of a session whose turn is resumed stay queued (automatic
+inputs included) and start after it. Background shells survive too
+([processes](processes.md#background-shells-outlive-the-daemon-feature-shell_adopt-arch-19)).

@@ -72,8 +72,9 @@
 //     through [Store] (items, checkpoints, lifecycle events); only progress
 //     signals (message.delta, agent.progress) are ephemeral and droppable.
 //   - Checkpoint writes are best effort: a failed checkpoint does not stop
-//     the loop. Checkpoints record progress for diagnosis; the daemon does
-//     not resume a turn from them but marks it INTERRUPTED on restart (see
+//     the loop. Checkpoints record progress for diagnosis. A turn cut off
+//     by a daemon restart or crash is resumed from its committed items,
+//     not from checkpoints ([TurnRequest].Resume, [ProgressOf]; see
 //     [github.com/sxh-io/sxh/internal/application]).
 //   - The loop does not decide the turn's final status. The caller, which
 //     owns the turn state machine, maps Run's result (success, context

@@ -12,7 +12,9 @@ covered elsewhere.
 Owner request (2026-12-05, later): "sxh runs every session in one
 daemon, where Claude Code runs a process per session. So session sockets
 don't survive a daemon restart; clients reconnect instead. Fix this."
-Section 2.1 and the rows marked *restart* below answer it.
+Section 2.1 and the rows marked *restart* below answer it. Follow-up
+(same day): running turns and background shells survive a restart and a
+crash too (ARCH-18, ARCH-19).
 
 Protocol contract of what sxh does: [docs/protocol/transport.md
 "Session sockets"](../protocol/transport.md#session-sockets) and
@@ -148,6 +150,14 @@ itself:
   again at the same path with the same token (from its 0600 key file);
   sessions archived or gone are reaped. The TUI starts the daemon again
   itself when its socket refuses connections (autostart on).
+- **Running turns and background shells** (ARCH-18, ARCH-19): a turn
+  still running when the drain expires, or when the daemon crashes, is
+  resumed by the next daemon from its transcript (a tool call the
+  restart cut off is reported to the model as interrupted; at most 2
+  crash resumes per turn); background shells run under a shim outside
+  the daemon process and are adopted by the next daemon
+  ([turns](../protocol/turns.md#6-turns-across-daemon-restarts),
+  [processes](../protocol/processes.md#background-shells-outlive-the-daemon-feature-shell_adopt-arch-19)).
 - **Connections**: handing them over was rejected. Their state
   (subscriptions, attachments, queued frames, in-flight model calls)
   lives in the old process; serialising it is fragile, and the protocol
@@ -229,8 +239,9 @@ stricter), **differs by design** (with the reason), **n/a**.
 | *restart* Session tokens survive a restart (kept in the roster) | `socketAuth`, roster | new token per run | same token: in the handover manifest, and in the 0600 key file after a crash | aligned |
 | *restart* A restarted daemon re-adopts live sessions; dead ones are cleaned up | adopt path, `xLd` | every socket, key and registry file reaped at start | sockets of open sessions adopted (handover) or bound again (crash); files of archived or gone sessions reaped | aligned |
 | *restart* Attach clients reconnect after a daemon restart (their `control.sock` connections close) | `ss -xp` (clients on `control.sock`) | the TUI fell back to the control socket, showed "connection lost · reconnecting" and re-attached | the TUI reconnects to the same session socket with the same token, re-attaches and resumes from its last sequence; nothing shown within 2 s; the control socket is redialed on the same path; the SDK: `OpenSessionStream{Reconnect, Dial: SessionSocketDialer}` | aligned |
-| *restart* A turn keeps running while the daemon restarts (it runs in the session process) | process model | interrupted | a planned restart waits up to 30 s (`-drain`) for running turns; a turn still running then, or at a crash, is interrupted (marked so, as at a stop) | differs by design: the turn runs in the daemon process; restart when idle, or give `-drain` more time |
-| *restart* A daemon crash leaves sessions running | process model | sessions stop with the daemon | same: a crash interrupts running turns; the sockets come back with the next daemon | differs by design (no session processes): the user-visible part (socket path, token, the client's view) is the same |
+| *restart* A turn keeps running while the daemon restarts (it runs in the session process) | process model | interrupted | a planned restart waits up to 30 s (`-drain`) for running turns; a turn still running then is suspended (`turn.suspended`) and the successor resumes it from its transcript (`turn.resumed`); a tool call the restart cut off is reported to the model as interrupted. Clients follow it through the ordinary event stream (feature `turn_resume`, ARCH-18) | aligned (by other means: the turn's committed transcript is its checkpoint). Left: the model call in flight is made again (its partial text was never committed) |
+| *restart* A daemon crash leaves sessions running | process model | sessions stop with the daemon | the next daemon resumes every turn that was running: a tool call without a result is reported to the model as interrupted (never re-run) unless it is read-only or was still waiting for its approval (then it runs again); after 2 crash resumes a third crash ends the turn INTERRUPTED (`interrupted_by: "daemon_crash"`, "Interrupted · sxh-daemon stopped unexpectedly 3 times …") so a crash loop ends; the sockets come back with the next daemon | aligned in effect (ARCH-18); differs: a crash loses the work of the tool call in flight, which a Claude Code session process would only lose if it crashed itself |
+| *restart* Background shells keep running when the daemon restarts (they belong to the session process) | process model | stopped at a restart (records `killed`/`lost`) | every child runs under a shim (the sxh-daemon binary, own session and process group) that writes its log and exit status; a planned restart hands background shells over and a crash leaves them running; the next daemon adopts them: output streams again (`process.output`), the end is recorded with its completion notice, stop/kill work; `!`-command backgrounds and model-started background Bash tasks alike (feature `shell_adopt`, ARCH-19) | aligned (by other means). Foreground calls still in progress end with the daemon (their turn reports them interrupted); monitors are not re-armed |
 | Attach clients reach sessions through `control.sock`; the daemon is the client of the session sockets | `ss -xp` | — | the TUI connects to the session socket itself | differs by design: in sxh the daemon is the session, so the client connects to the session's socket directly; this is what removes the shared-queue lag |
 | Session sockets serve only their session | rv/pty per session | — | scope check: every request must name that session; cross-session methods refused | aligned |
 | Prewarmed spares (`spare/<id>.pty.sock`, `.claim.sock`) | `PLd`, `OLd` | — | — | n/a: spares prestart a Claude Code process so a new session starts fast; sxh sessions are rows in the daemon, created in milliseconds |
@@ -274,6 +285,17 @@ stricter), **differs by design** (with the reason), **n/a**.
   `cmd/sxh` `TestDaemonRestartKeepsTheSocket`; `pkg/client`
   `TestSessionSocketStreamResumesAcrossHandover` (in-process handover,
   `daemontest.Handover`).
+- Turns and background shells across restarts (ARCH-18, ARCH-19), real
+  `sxh-daemon` (`internal/server`): `TestTurnSurvivesPlannedRestart`
+  (drain 300 ms cuts a shell call: reported interrupted, turn
+  completes), `TestTurnSurvivesCrash` (kill -9: the call is reported
+  interrupted and never re-run), `TestTurnCrashLoopIsCapped` (third
+  kill -9: INTERRUPTED `daemon_crash`), `TestShellsSurvivePlannedRestart`,
+  `TestShellsSurviveCrash` (a model `run_in_background` shell and a `!`
+  command moved to the background finish after the restart, with their
+  logs and completion-notice turns; `process.stop` on an adopted
+  shell); `tests/resilience` `TestCrashResumesTurnAndReportsInterruptedCalls`;
+  `internal/procs` `TestShim*`.
 
 ## 6. Live check
 
