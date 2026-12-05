@@ -3,6 +3,16 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-05 (respawn after the usage limit)
+
+**Owner:** study the two session logs and respawn the agents needed to finish the work.
+
+- The three agents sent the four open items at 01:00 stopped on the usage limit before committing anything. Each item now has a fresh Fable agent in the same worktree and branch, continuing the uncommitted work it left:
+  - Cascade delete of a parent's subagent sessions: `worktree-agent-hubparity` (picks up the session_delete.go draft).
+  - Flaky TestLiveQueuedSubagentNoticeIsHidden: `worktree-agent-ab58962638a149110` (picks up the streamed-text fix keyed by model-call item id; removes the debug log; 100 runs).
+  - `!` with Ctrl+B, long `!` output saved to a file, timeout note: `worktree-agent-midturn` (no earlier changes).
+- I merge each branch after the full checks and push `main`.
+
 ## 2026-12-05 01:00
 
 **Owner:** close the four open items (cascade delete of a parent's subagent sessions; flaky TestLiveQueuedSubagentNoticeIsHidden; `!` with Ctrl+B; long `!` output saved to a file).
