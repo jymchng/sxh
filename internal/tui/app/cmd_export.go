@@ -100,45 +100,86 @@ func exportFormat(name string) string {
 	return "text"
 }
 
-var slugRe = regexp.MustCompile(`[^a-z0-9]+`)
+var (
+	exportSlugDrop = regexp.MustCompile(`[^a-z0-9\s-]`)
+	exportSlugWS   = regexp.MustCompile(`\s+`)
+	exportSlugDash = regexp.MustCompile(`-+`)
+)
 
-// defaultExportName is <date>-<session name>.txt.
+// defaultExportName is Claude Code's default export file name:
+// <YYYY-MM-DD-HHMMSS>-<slug of the first prompt>.txt, or
+// conversation-<YYYY-MM-DD-HHMMSS>.txt without a prompt.
 func (m *Model) defaultExportName() string {
-	slug := strings.Trim(slugRe.ReplaceAllString(strings.ToLower(m.s.Info().Name), "-"), "-")
+	ts := m.now.Format("2006-01-02-150405")
+	first := ""
+	for _, it := range m.s.Items() {
+		if it.Type == state.ItemUser {
+			first = strings.TrimSpace(it.Text())
+			break
+		}
+	}
+	if r := []rune(first); len(r) > 50 {
+		first = string(r[:49]) + "…"
+	}
+	slug := exportSlugDrop.ReplaceAllString(strings.ToLower(first), "")
+	slug = exportSlugDash.ReplaceAllString(exportSlugWS.ReplaceAllString(slug, "-"), "-")
+	slug = strings.Trim(slug, "-")
 	if slug == "" {
-		slug = "conversation"
+		return "conversation-" + ts + ".txt"
 	}
-	if len(slug) > 40 {
-		slug = strings.Trim(slug[:40], "-")
-	}
-	return m.now.Format("2006-01-02") + "-" + slug + ".txt"
+	return ts + "-" + slug + ".txt"
 }
 
 func (m *Model) exportMenu() tea.Cmd {
 	opts := []dialogs.Option{
-		{Label: "Copy to clipboard", Value: "clipboard"},
-		{Label: "Save to file", Value: "file"},
-		{Label: "Cancel", Value: "cancel"},
+		{Label: "Copy to clipboard", Detail: "Copy the conversation to your system clipboard", Value: "clipboard"},
+		{Label: "Save to file", Detail: "Save the conversation to a file in the current directory", Value: "file"},
 	}
 	return m.Push(&kit.Menu{
 		PaneID: "export", Heading: "Export conversation",
-		Subtitle: []string{"  " + kit.Dim(m.env(), "Plain text of the visible conversation (rewound messages are left out).")},
-		Sel:      dialogs.NewSelect(opts),
+		Sel: dialogs.NewSelect(opts),
 		Choose: func(o dialogs.Option) tea.Cmd {
 			switch o.Value {
 			case "clipboard":
 				return tea.Batch(dialogs.Close("export", ""), m.exportClipboard())
 			case "file":
-				return tea.Batch(dialogs.Close("export", ""), m.Push(&kit.Input{
-					InputID: "export-file", Heading: "Save conversation", Label: "File: ", Field: m.defaultExportName(),
-					Help:   []string{"  " + kit.Dim(m.env(), ".md saves Markdown, .jsonl one item per line, anything else plain text.")},
-					Hint:   "Enter to save · Esc to cancel",
-					Submit: func(v string) tea.Cmd { return m.exportTo(v) },
-				}))
+				return tea.Batch(dialogs.Close("export", ""), m.exportFileInput(m.defaultExportName()))
 			}
 			return dialogs.Close("export", "Export cancelled")
 		},
 		Cancel: func() tea.Cmd { return dialogs.Close("export", "Export cancelled") },
+	})
+}
+
+// exportFileInput asks for the file name; Esc goes back to the menu.
+func (m *Model) exportFileInput(name string) tea.Cmd {
+	return m.Push(&kit.Input{
+		InputID: "export-file", Heading: "Export conversation", Label: "File name: ", Field: name,
+		Hint:   "Enter to save · Esc to go back",
+		Submit: func(v string) tea.Cmd { return m.exportSave(v, true) },
+		Cancel: func() tea.Cmd { return m.exportMenu() },
+	})
+}
+
+// exportOverwrite asks before replacing an existing file (menu flow).
+func (m *Model) exportOverwrite(name, path string) tea.Cmd {
+	opts := []dialogs.Option{
+		{Label: "No, change the name", Value: "no"},
+		{Label: "Yes, overwrite", Value: "yes"},
+	}
+	back := func() tea.Cmd { return tea.Batch(dialogs.Close("export-overwrite", ""), m.exportFileInput(name)) }
+	return m.Push(&kit.Menu{
+		PaneID: "export-overwrite", Heading: "Overwrite this file?",
+		Subtitle: []string{"  A file with this name is already there.", "  " + kit.Dim(m.env(), path)},
+		Sel:      dialogs.NewSelect(opts),
+		Hint:     "Enter to select · Esc to go back",
+		Choose: func(o dialogs.Option) tea.Cmd {
+			if o.Value == "yes" {
+				return tea.Batch(dialogs.Close("export-overwrite", ""), m.exportWrite(path, true))
+			}
+			return back()
+		},
+		Cancel: back,
 	})
 }
 
@@ -163,33 +204,88 @@ func (m *Model) exportClipboard() tea.Cmd {
 	})
 }
 
-// exportTo writes the export to a local file (relative to the
-// workspace). The file is written by this client, not by sxh-daemon.
-func (m *Model) exportTo(name string) tea.Cmd {
+// errExportExists is Claude Code's refusal to replace a file.
+var errExportExists = errors.New("the file already exists · run /export to overwrite it")
+
+// exportPath resolves a file name as Claude Code does: "~/" is the home
+// directory, a relative name is taken from the session's current
+// directory (where its "!" commands run; "/cd" and "!cd" move it), and a
+// name without an extension gets ".txt".
+func (m *Model) exportPath(name string) string {
 	path := name
+	if filepath.Ext(path) == "" {
+		path += ".txt"
+	}
 	if strings.HasPrefix(path, "~/") && m.o.Term.Home != "" {
 		path = filepath.Join(m.o.Term.Home, path[2:])
 	}
 	if !filepath.IsAbs(path) {
-		base := m.o.Workspace
+		base := m.s.Cwd()
 		if base == "" {
-			base = m.s.Info().WorkspacePath
+			base = m.o.Workspace
 		}
 		path = filepath.Join(base, path)
 	}
+	return path
+}
+
+// exportTo is "/export <file>": it never replaces an existing file.
+func (m *Model) exportTo(name string) tea.Cmd { return m.exportSave(name, false) }
+
+// exportSave saves to name; from the menu an existing file asks first.
+func (m *Model) exportSave(name string, menu bool) tea.Cmd {
+	path := m.exportPath(name)
+	if menu {
+		if _, err := os.Lstat(path); err == nil {
+			return m.exportOverwrite(name, path)
+		}
+	}
+	return m.exportWrite(path, false)
+}
+
+// exportWrite fetches the export and writes it, creating missing parent
+// directories. Without overwrite an existing file is refused; with it a
+// symbolic link is still not followed. The file is written by this
+// client, not by sxh-daemon.
+func (m *Model) exportWrite(path string, overwrite bool) tea.Cmd {
 	return m.export(exportFormat(path), func(m *Model, r exportResult) tea.Cmd {
 		content := r.Content
 		return func() tea.Msg {
-			err := os.WriteFile(path, []byte(content), 0o644)
+			err := writeExport(path, content, overwrite)
 			return later(func(m *Model) tea.Cmd {
+				text := "Conversation exported to " + path
 				if err != nil {
-					return m.failed("export", err)
+					text = "Couldn't export conversation: " + err.Error()
 				}
-				return m.Push(kit.NewNotice("notice", theme.Text,
-					fmt.Sprintf("Conversation exported to: %s (%d items, %s)", term.HomeRel(path, m.o.Term.Home), r.Items, r.Format)))
+				return m.Push(kit.NewNotice("notice", theme.Text, text))
 			})
 		}
 	})
+}
+
+func writeExport(path, content string, overwrite bool) error {
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
+	}
+	flags := os.O_WRONLY | os.O_CREATE | os.O_EXCL
+	if overwrite {
+		if fi, err := os.Lstat(path); err == nil && fi.Mode()&os.ModeSymlink != 0 {
+			return fmt.Errorf("%s is a symbolic link", path)
+		}
+		flags = os.O_WRONLY | os.O_CREATE | os.O_TRUNC
+	}
+	f, err := os.OpenFile(path, flags, 0o644)
+	if errors.Is(err, os.ErrExist) {
+		return errExportExists
+	}
+	if err != nil {
+		return err
+	}
+	if _, err := f.WriteString(content); err != nil {
+		f.Close()
+		return err
+	}
+	return f.Close()
 }
 
 // assistantReplies lists the assistant messages, newest first.

@@ -10,6 +10,32 @@ func init() {
 		Register(typ, reduceSessionStatus)
 	}
 	Register("session.config_changed", reduceConfigChanged)
+	Register("shell.cwd_changed", reduceShellCwd)
+}
+
+// ConfigShellCwd is the session config key holding the working directory
+// of its shell commands when it differs from the workspace (daemon:
+// application.ConfigShellCwd).
+const ConfigShellCwd = "shell.cwd"
+
+// reduceShellCwd handles shell.cwd_changed {cwd}: "/cd" or a "!cd" moved
+// the session's working directory.
+func reduceShellCwd(s *Session, e Event) Change {
+	var p struct {
+		Cwd string `json:"cwd"`
+	}
+	if err := e.Decode(&p); err != nil || p.Cwd == "" {
+		return Change{}
+	}
+	if s.info.Config == nil {
+		s.info.Config = map[string]string{}
+	}
+	if p.Cwd == s.info.WorkspacePath {
+		delete(s.info.Config, ConfigShellCwd)
+	} else {
+		s.info.Config[ConfigShellCwd] = p.Cwd
+	}
+	return Change{Session: true}
 }
 
 // reduceSessionStatus handles {session_id, status, name?, metadata?}.
