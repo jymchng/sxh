@@ -624,6 +624,8 @@ Study: [docs/cc-parity/networking.md](../../cc-parity/networking.md).
 | NET-19 | The sandbox proxy also speaks SOCKS5 on the same listener. | binary (sandbox runtime) | binary | applicable | P3* | daemon |
 | NET-20 | Sandboxed commands get Claude Code's sandbox proxy environment (HTTP(S)/ALL/GRPC proxy, FTP/rsync SOCKS, Docker, gcloud, private-range `NO_PROXY`). | binary (sandbox runtime) | binary | applicable | P2* | daemon |
 | NET-21 | Sandboxed git over ssh tunnels through CONNECT (`GIT_SSH_COMMAND`). | binary (sandbox runtime) | binary | applicable | P3* | daemon |
+| NET-22 | Every environment variable sxh reads or sets under a Claude Code name (`CLAUDE_CODE_*`, `CLAUDE_*`, `ANTHROPIC_*`) has an `SXH_` equivalent with identical behaviour (`CLAUDE_CODE_X`/`CLAUDE_X` → `SXH_X`, `ANTHROPIC_X` → `SXH_ANTHROPIC_X`); the `SXH_` name wins; set variables are set under both names; settings `env` accepts both. | owner 2026-12-05 | owner | applicable | P1 | daemon |
+| NET-23 | A project's settings `env` (sxh's and Claude Code's project and local files, layered user < project < local < flag < managed over the process environment) applies to the daemon's own requests for that project's sessions: model calls, discovery, MCP HTTP/SSE and OAuth, proxy/NO_PROXY, CA/mTLS, timeouts, retries, key and custom headers, without changing the daemon's process environment. | owner 2026-12-05; docs (settings precedence) | owner | applicable | P1 | daemon |
 
 ## 2. Where sxh deliberately differs (matrix §3 stances as requirements)
 

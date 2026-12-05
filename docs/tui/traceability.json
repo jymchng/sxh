@@ -2581,5 +2581,17 @@
     "impl": "internal/sandbox/bridge.go GIT_SSH_COMMAND through CONNECT",
     "tests": "internal/sandbox: TestRunConnect",
     "notes": "Owner 2026-12-05: networking aligned to Claude Code. Study: docs/cc-parity/networking.md, rows O8."
+  },
+  "NET-22": {
+    "status": "done",
+    "impl": "internal/envx (alias table, Aliased, Layered, Pair); readers in internal/netx, internal/providers/retry.go, internal/config, internal/settings/paths.go, internal/extensions/module/stophook.go; SXH_EFFORT/CLAUDE_EFFORT in internal/application/shell.go; netx.SettingsEnvKeys accepts both names",
+    "tests": "internal/envx: TestAliasTable, TestLookupProcessEnv, TestSourceNamesHaveAliases, TestSourceScanFindsKnownNames, TestDocumented",
+    "notes": "Owner 2026-12-05. Table in docs/configuration.md (Environment variables shared with Claude Code)."
+  },
+  "NET-23": {
+    "status": "done",
+    "impl": "internal/netx/sessionenv.go (Env, Envs, WithEnv, ClientFor); settings.Snapshot.EnvLayers; internal/application/netenv.go (SessionNetEnv, WorkspaceNetEnv); providers HTTPOptions.FromEnv, Discoverer.FromEnv; mcp PoolOptions.ClientFor",
+    "tests": "internal/settings: TestL3ProjectSettingsEnvReachesModelRequests; internal/netx: TestEnvsPerProjectProxy, TestEnvsLayersAndFiles, TestEnvsBadProxyFails; internal/envx: TestLayered; internal/providers: TestDiscoveryAndOptionsPerEnv; internal/mcp: TestPoolClientPerWorkspace",
+    "notes": "Owner 2026-12-05. docs/cc-parity/networking.md row S1."
   }
 }
