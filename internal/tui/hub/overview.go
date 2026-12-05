@@ -38,8 +38,12 @@ const (
 
 // Entry is one session.overview entry.
 type Entry struct {
-	SessionID            string            `json:"session_id"`
-	Name                 string            `json:"name"`
+	SessionID string `json:"session_id"`
+	Name      string `json:"name"`
+	// NameSource is "user" when a rename set the name (session.overview
+	// name_source, feature session_name_source); "" for the name given
+	// at creation (the prompt or the workspace and time).
+	NameSource           string            `json:"name_source,omitempty"`
 	WorkspacePath        string            `json:"workspace_path"`
 	Kind                 string            `json:"kind"`
 	ParentSessionID      string            `json:"parent_session_id"`
@@ -225,7 +229,7 @@ func FromSessions(list []state.SessionInfo, pending []state.Approval) []Entry {
 		if strings.EqualFold(s.Status, "ARCHIVED") {
 			continue
 		}
-		e := Entry{SessionID: s.ID, Name: s.Name, WorkspacePath: s.WorkspacePath, SessionStatus: s.Status,
+		e := Entry{SessionID: s.ID, Name: s.Name, NameSource: s.Metadata["name_source"], WorkspacePath: s.WorkspacePath, SessionStatus: s.Status,
 			Status: StatusIdle, TurnID: s.CurrentTurnID, CreatedAt: s.CreatedAt, UpdatedAt: s.UpdatedAt, LastActivityAt: s.UpdatedAt}
 		if s.CurrentTurnID != "" {
 			e.Status, e.Activity = StatusRunning, "running"

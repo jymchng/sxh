@@ -23,6 +23,9 @@ func init() {
 	RegisterRoutes("core", coreRoutes)
 	// session.delete removes the subagent descendants too (deleted_ids).
 	RegisterFeatures("session_delete_tree")
+	// session.update with a name records metadata name_source "user";
+	// session.overview entries carry it (HUB-22).
+	RegisterFeatures("session_name_source")
 }
 
 // coreRoutes declares the Phase-0 protocol surface. New areas add their

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -141,6 +142,53 @@ func TestOverviewContents(t *testing.T) {
 	}
 	h.d.Fake().Release("ov-hold")
 	h.waitTurn(running, rt, "COMPLETED")
+}
+
+// HUB-22, feature session_name_source: the name given at creation has no
+// name_source; session.update with a name records "user", a later
+// metadata-only update (a stale copy without the key) keeps it, and the
+// overview entry carries it.
+func TestOverviewNameSource(t *testing.T) {
+	h := start(t)
+	id := h.session("derived", "approver")
+	source := func() string {
+		t.Helper()
+		ov, err := h.c.SessionOverview(h.ctx, client.OverviewOptions{WorkspacePath: h.ws})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, e := range ov.Sessions {
+			if e.SessionID == id {
+				return e.NameSource
+			}
+		}
+		t.Fatalf("session %s missing", id)
+		return ""
+	}
+	if got := source(); got != "" {
+		t.Fatalf("name given at creation: name_source %q", got)
+	}
+	if err := h.c.Do(h.ctx, "session.update", map[string]any{"session_id": id, "name": "mine"}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if got := source(); got != "user" {
+		t.Fatalf("after a rename: name_source %q", got)
+	}
+	if err := h.c.Do(h.ctx, "session.update", map[string]any{"session_id": id, "metadata": map[string]string{"color": "red"}}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if got := source(); got != "user" {
+		t.Fatalf("after a metadata update: name_source %q", got)
+	}
+	var caps struct {
+		Features []string `json:"features"`
+	}
+	if err := h.c.Do(h.ctx, "runtime.capabilities", map[string]any{}, &caps); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(caps.Features, "session_name_source") {
+		t.Fatalf("feature not advertised: %v", caps.Features)
+	}
 }
 
 // events.subscribe_all delivers lifecycle events of several sessions on

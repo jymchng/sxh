@@ -155,6 +155,12 @@ func chooseSession(ctx context.Context, link daemonlink.Link, sel selection, in 
 	if err != nil {
 		return "", exitError, fmt.Errorf("create session: %w", err)
 	}
+	if sel.name != "" {
+		// A name given with --name is the user's: setting it through
+		// session.update records name_source "user" (feature
+		// session_name_source), so the hub's Ctrl+R starts from it.
+		_ = link.Call(ctx, "session.update", map[string]any{"session_id": s.ID, "name": sel.name}, nil)
+	}
 	return s.ID, exitOK, nil
 }
 

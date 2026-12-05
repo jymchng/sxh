@@ -104,7 +104,7 @@ func (m *AgentsModule) factsOf(ctx context.Context, s *session.Session, d *hubDa
 		kind = string(session.KindPrimary)
 	}
 	f := agents.Facts{
-		SessionID: s.ID, Name: s.Name, WorkspacePath: s.WorkspacePath, Kind: kind,
+		SessionID: s.ID, Name: s.Name, NameSource: s.Metadata[session.MetaNameSource], WorkspacePath: s.WorkspacePath, Kind: kind,
 		ParentSessionID: s.ParentSessionID, ParentTurnID: s.ParentTurnID, ParentCallID: s.ParentCallID,
 		SessionStatus: s.Status.String(), CreatedAt: s.CreatedAt, UpdatedAt: s.UpdatedAt,
 		PendingApprovals: d.approvals[s.ID], ApprovalTool: d.approvalTool[s.ID],

@@ -376,7 +376,7 @@ workspace; archived sessions are left out unless `include_archived`.
 
 ```json
 {
-  "session_id": "ses_…", "name": "…", "workspace_path": "/…",
+  "session_id": "ses_…", "name": "…", "name_source": "user", "workspace_path": "/…",
   "kind": "primary", "parent_session_id": "", "root_session_id": "ses_…", "depth": 0,
   "session_status": "ACTIVE",
   "status": "needs_input|running|queued|failed|interrupted|idle|archived",
@@ -395,6 +395,11 @@ workspace; archived sessions are left out unless `include_archived`.
 }
 ```
 
+- `name_source` (feature `session_name_source`, HUB-22) is `"user"` once
+  the name was set by `session.update` (a rename) and absent for the name
+  given at `session.create`. The hub's Ctrl+R rename starts from the name
+  only when it is the user's, else from an empty field (Claude Code 2.1.336
+  prefills `state.name`, unset for a session labelled from its prompt).
 - `attached_clients` counts the distinct clients attached to the session
   and connected right now (any role, the caller included), so a hub can
   show who else is looking at a session. An attachment kept for a client

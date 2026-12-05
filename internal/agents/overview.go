@@ -23,8 +23,11 @@ const (
 // usage events) plus the live activity tap. BuildOverview and
 // BuildNodes derive the protocol shapes from it.
 type Facts struct {
-	SessionID       string
-	Name            string
+	SessionID string
+	Name      string
+	// NameSource is the session's metadata name_source: "user" once a
+	// name was set by session.update (a rename), else "".
+	NameSource      string
 	WorkspacePath   string
 	Kind            string
 	ParentSessionID string
@@ -87,8 +90,12 @@ type Waiting struct {
 
 // OverviewEntry is one row of session.overview.
 type OverviewEntry struct {
-	SessionID       string `json:"session_id"`
-	Name            string `json:"name"`
+	SessionID string `json:"session_id"`
+	Name      string `json:"name"`
+	// NameSource is "user" when the name was set by a rename
+	// (session.update), absent for the name given at creation (feature
+	// session_name_source).
+	NameSource      string `json:"name_source,omitempty"`
 	WorkspacePath   string `json:"workspace_path"`
 	Kind            string `json:"kind"`
 	ParentSessionID string `json:"parent_session_id,omitempty"`
@@ -296,7 +303,7 @@ func BuildOverview(facts []Facts) []OverviewEntry {
 		}
 		a := walk(f.SessionID, map[string]bool{})
 		e := OverviewEntry{
-			SessionID: f.SessionID, Name: f.Name, WorkspacePath: f.WorkspacePath,
+			SessionID: f.SessionID, Name: f.Name, NameSource: f.NameSource, WorkspacePath: f.WorkspacePath,
 			Kind: f.Kind, ParentSessionID: f.ParentSessionID, RootSessionID: root, Depth: depth,
 			SessionStatus: f.SessionStatus, Status: f.OverviewStatus(),
 			TurnID: f.TurnID, TurnStatus: f.TurnStatus, Activity: f.Activity(),

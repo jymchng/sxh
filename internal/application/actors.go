@@ -535,7 +535,24 @@ func (a *sessionActor) update(ctx context.Context, m msgUpdateSession) error {
 		sess.Name = m.Name
 	}
 	if m.Metadata != nil {
+		prev := sess.Metadata[session.MetaNameSource]
 		sess.Metadata = m.Metadata
+		if _, ok := m.Metadata[session.MetaNameSource]; !ok && prev != "" {
+			// name_source is kept by the daemon: a metadata update that
+			// does not mention it (a client's stale copy) keeps it.
+			sess.Metadata[session.MetaNameSource] = prev
+		}
+	}
+	if m.SetName {
+		// A name set by session.update is the user's (a rename), unlike
+		// the one given at creation: clients prefill their rename field
+		// only with such a name (feature session_name_source).
+		if sess.Metadata == nil {
+			sess.Metadata = map[string]string{}
+		}
+		if _, ok := m.Metadata[session.MetaNameSource]; !ok {
+			sess.Metadata[session.MetaNameSource] = session.NameSourceUser
+		}
 	}
 	sess.Touch()
 	// D12: session.updated carries the name and metadata, so every client
