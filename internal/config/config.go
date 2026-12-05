@@ -85,6 +85,9 @@ type Config struct {
 	Runtime RuntimeInfo `json:"-"`
 	// Sandbox confines the model's shell commands (config/sandbox.go).
 	Sandbox Sandbox `json:"sandbox"`
+	// Network configures outbound connections: proxy, TLS, model
+	// request timeouts and retries (config/network.go).
+	Network Network `json:"network"`
 }
 
 // Database configures the SQLite control-plane store.
@@ -282,6 +285,7 @@ func applyEnv(c *Config) {
 	envInt("SXH_MAX_OUTPUT_BYTES", &c.Tools.MaxOutputBytes)
 	applyShellEnv(c)
 	applySandboxEnv(c)
+	applyMCPEnv(c)
 	envStr("SXH_DEFAULT_EFFECT", &c.Permissions.DefaultEffect)
 	envStr("SXH_ARTIFACTS_DIR", &c.Artifacts.Dir)
 	envStr("SXH_LOG_LEVEL", &c.Log.Level)

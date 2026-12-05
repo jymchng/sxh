@@ -16,12 +16,18 @@ import (
 
 // Options configures one adapter instance.
 type Options struct {
-	Name    string        // registry name (defaults to "openai")
-	BaseURL string        // e.g. https://api.openai.com/v1
-	APIKey  string        // bearer token
-	Model   string        // default model when Request.Model is empty
-	Timeout time.Duration // request timeout (0 = none beyond ctx)
-	Client  *http.Client  // optional override (tests)
+	Name    string // registry name (defaults to "openai")
+	BaseURL string // e.g. https://api.openai.com/v1
+	APIKey  string // bearer token
+	Model   string // default model when Request.Model is empty
+	// Timeout bounds the wait for the response headers of one attempt
+	// (Claude Code's API_TIMEOUT_MS); 0 = no limit. IdleTimeout aborts a
+	// response stream silent for that long; 0 = never.
+	Timeout     time.Duration
+	IdleTimeout time.Duration
+	// Client sends the requests (netx.Client(0), the shared outbound
+	// transport, when nil).
+	Client *http.Client
 	// Header holds custom request headers (config headers, header_env,
 	// custom_headers_env). An Authorization header replaces the bearer key.
 	Header http.Header
@@ -37,7 +43,7 @@ type Adapter struct {
 	baseURL string
 	apiKey  string
 	model   string
-	client  *http.Client
+	http    providers.HTTPOptions
 	effort  map[string]string
 	header  http.Header
 }
@@ -52,14 +58,8 @@ func New(opts Options) *Adapter {
 	if base == "" {
 		base = "https://api.openai.com/v1"
 	}
-	client := opts.Client
-	if client == nil {
-		client = &http.Client{}
-	}
-	if opts.Timeout > 0 {
-		client = &http.Client{Timeout: opts.Timeout}
-	}
-	return &Adapter{name: name, baseURL: base, apiKey: opts.APIKey, model: opts.Model, client: client, effort: opts.EffortMap, header: opts.Header.Clone()}
+	hc := providers.HTTPOptions{Client: opts.Client, HeaderTimeout: opts.Timeout, IdleTimeout: opts.IdleTimeout}
+	return &Adapter{name: name, baseURL: base, apiKey: opts.APIKey, model: opts.Model, http: hc, effort: opts.EffortMap, header: opts.Header.Clone()}
 }
 
 // Name implements providers.Provider.
@@ -214,16 +214,14 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 		httpReq.Header.Set("Authorization", "Bearer "+a.apiKey)
 	}
 	providers.ApplyHeaders(httpReq, a.header, "Authorization", "Authorization")
-	resp, err := a.client.Do(httpReq)
+	resp, err := a.http.Send(httpReq)
 	if err != nil {
 		return nil, providers.Classify(a.name, 0, err)
 	}
 	if resp.StatusCode != http.StatusOK {
 		defer resp.Body.Close()
 		b, _ := io.ReadAll(io.LimitReader(resp.Body, 8192))
-		pe := providers.Classify(a.name, resp.StatusCode, nil)
-		pe.Msg = providers.Sanitize(string(b), 512)
-		return nil, pe
+		return nil, providers.ClassifyResponse(a.name, resp, b)
 	}
 	return newResponseStream(a.name, resp.Body), nil
 }

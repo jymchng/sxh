@@ -21,8 +21,14 @@ type Options struct {
 	APIKey  string
 	Version string // anthropic-version header (defaults to 2023-06-01)
 	Model   string
-	Timeout time.Duration
-	Client  *http.Client
+	// Timeout bounds the wait for the response headers of one attempt
+	// (Claude Code's API_TIMEOUT_MS); 0 = no limit. IdleTimeout aborts a
+	// response stream silent for that long; 0 = never.
+	Timeout     time.Duration
+	IdleTimeout time.Duration
+	// Client sends the requests (netx.Client(0), the shared outbound
+	// transport, when nil).
+	Client *http.Client
 	// Header holds custom request headers. An x-api-key or Authorization
 	// header replaces the x-api-key built from APIKey.
 	Header http.Header
@@ -35,7 +41,7 @@ type Adapter struct {
 	apiKey  string
 	version string
 	model   string
-	client  *http.Client
+	http    providers.HTTPOptions
 	think   *thinkingCache
 	header  http.Header
 }
@@ -54,14 +60,8 @@ func New(opts Options) *Adapter {
 	if version == "" {
 		version = "2023-06-01"
 	}
-	client := opts.Client
-	if client == nil {
-		client = &http.Client{}
-	}
-	if opts.Timeout > 0 {
-		client = &http.Client{Timeout: opts.Timeout}
-	}
-	return &Adapter{name: name, baseURL: base, apiKey: opts.APIKey, version: version, model: opts.Model, client: client, think: newThinkingCache(256), header: opts.Header.Clone()}
+	hc := providers.HTTPOptions{Client: opts.Client, HeaderTimeout: opts.Timeout, IdleTimeout: opts.IdleTimeout}
+	return &Adapter{name: name, baseURL: base, apiKey: opts.APIKey, version: version, model: opts.Model, http: hc, think: newThinkingCache(256), header: opts.Header.Clone()}
 }
 
 // Name implements providers.Provider.
@@ -205,16 +205,14 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 		httpReq.Header.Set("x-api-key", a.apiKey)
 	}
 	providers.ApplyHeaders(httpReq, a.header, "x-api-key", "x-api-key", "Authorization")
-	resp, err := a.client.Do(httpReq)
+	resp, err := a.http.Send(httpReq)
 	if err != nil {
 		return nil, providers.Classify(a.name, 0, err)
 	}
 	if resp.StatusCode != http.StatusOK {
 		defer resp.Body.Close()
 		b, _ := io.ReadAll(io.LimitReader(resp.Body, 8192))
-		pe := providers.Classify(a.name, resp.StatusCode, nil)
-		pe.Msg = providers.Sanitize(string(b), 512)
-		return nil, pe
+		return nil, providers.ClassifyResponse(a.name, resp, b)
 	}
 	st := newResponseStream(a.name, resp.Body)
 	st.think = a.think

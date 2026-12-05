@@ -22,6 +22,7 @@ import (
 	"github.com/sxh-io/sxh/internal/domain/turn"
 	eventspkg "github.com/sxh-io/sxh/internal/events"
 	"github.com/sxh-io/sxh/internal/events/replay"
+	"github.com/sxh-io/sxh/internal/providers"
 	"github.com/sxh-io/sxh/internal/storage/sqlite"
 	"github.com/sxh-io/sxh/internal/workers"
 	"github.com/sxh-io/sxh/internal/workspace"
@@ -53,6 +54,8 @@ type Services struct {
 	shellTimeout   time.Duration
 	maxOutputBytes int
 	maxIterations  uint64
+	// retryPolicy is the model-request retry schedule.
+	retryPolicy *providers.RetryPolicy
 
 	start    time.Time
 	shutdown atomic.Bool

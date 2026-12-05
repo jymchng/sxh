@@ -219,10 +219,12 @@ func ValidateHooks(byEvent map[string][]HookSpec) error {
 // workspaces and need a per-server approval (mcp.approve).
 type MCP struct {
 	Servers map[string]MCPServer `json:"servers,omitempty"`
-	// StartupTimeout bounds connect + initialize + listing (default 15s).
+	// StartupTimeout bounds connect + initialize + listing (default 30s;
+	// SXH_MCP_STARTUP_TIMEOUT or Claude Code's MCP_TIMEOUT, in ms).
 	StartupTimeout Duration `json:"startup_timeout,omitempty"`
 	// CallTimeout bounds one tools/call, prompts/get or resources/read
-	// (default 120s).
+	// (default 120s; SXH_MCP_CALL_TIMEOUT or Claude Code's
+	// MCP_TOOL_TIMEOUT, in ms).
 	CallTimeout Duration `json:"call_timeout,omitempty"`
 	// ToolSearch defers MCP tool definitions behind the ToolSearch tool
 	// (Claude Code's ENABLE_TOOL_SEARCH): "auto" (the default: only when

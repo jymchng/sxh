@@ -1,0 +1,188 @@
+package providers
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/sxh-io/sxh/internal/netx"
+)
+
+// HTTPOptions is the transport side of an HTTP adapter.
+type HTTPOptions struct {
+	// Client sends the requests (netx.Client(0) when nil).
+	Client *http.Client
+	// HeaderTimeout bounds the wait for the response headers of one
+	// attempt (Claude Code's API_TIMEOUT_MS); it does not limit how
+	// long a response streams after them. 0 = no limit.
+	HeaderTimeout time.Duration
+	// IdleTimeout aborts a response body that delivers no bytes for
+	// this long (Claude Code's body idle timeout). 0 = never.
+	IdleTimeout time.Duration
+}
+
+// Defaults of the model-request timeouts (Claude Code 2.1.336).
+const (
+	DefaultHeaderTimeout = 10 * time.Minute
+	DefaultIdleTimeout   = 5 * time.Minute
+	MinStreamIdle        = 5 * time.Minute
+	MaxStreamIdle        = 30 * time.Minute
+)
+
+// ResolveTimeouts picks the header and idle timeouts of a provider:
+//
+//   - header: SXH_API_TIMEOUT or API_TIMEOUT_MS, else the provider's
+//     timeout, else network.api_timeout, else 10 minutes (0 = none);
+//   - idle: API_FORCE_IDLE_TIMEOUT=0 turns it off; else
+//     SXH_STREAM_IDLE_TIMEOUT, else CLAUDE_STREAM_IDLE_TIMEOUT_MS
+//     (raised to 5 minutes, capped at 30), else network.stream_idle_timeout,
+//     else 5 minutes (0 = off).
+//
+// provider, apiTimeout and idle are nil when not configured.
+func ResolveTimeouts(lookup netx.Lookup, provider, apiTimeout, idle *time.Duration) (header, idleOut time.Duration) {
+	if lookup == nil {
+		lookup = os.LookupEnv
+	}
+	if d, ok := netx.Duration(lookup, "SXH_API_TIMEOUT"); ok {
+		header = d
+	} else if d, ok := netx.Millis(lookup, "API_TIMEOUT_MS"); ok {
+		header = d
+	} else if provider != nil && *provider > 0 {
+		header = *provider
+	} else if apiTimeout != nil {
+		header = *apiTimeout
+	} else {
+		header = DefaultHeaderTimeout
+	}
+
+	idleOut = DefaultIdleTimeout
+	if v, ok := lookup("API_FORCE_IDLE_TIMEOUT"); ok && strings.TrimSpace(v) == "0" {
+		return header, 0
+	}
+	if d, ok := netx.Duration(lookup, "SXH_STREAM_IDLE_TIMEOUT"); ok {
+		return header, min(d, MaxStreamIdle)
+	}
+	if d, ok := netx.Millis(lookup, "CLAUDE_STREAM_IDLE_TIMEOUT_MS"); ok {
+		return header, min(max(d, MinStreamIdle), MaxStreamIdle)
+	}
+	if idle != nil {
+		return header, min(*idle, MaxStreamIdle)
+	}
+	return header, idleOut
+}
+
+// TimeoutError is a header or idle timeout of a model request. It is a
+// timeout net.Error and matches context.DeadlineExceeded, so Classify
+// makes it a retryable ErrTimeout.
+type TimeoutError struct{ Msg string }
+
+func (e *TimeoutError) Error() string   { return e.Msg }
+func (e *TimeoutError) Timeout() bool   { return true }
+func (e *TimeoutError) Temporary() bool { return true }
+func (e *TimeoutError) Is(target error) bool {
+	return target == context.DeadlineExceeded
+}
+
+// Send performs one model request: it adds a fresh X-Client-Request-Id
+// (Claude Code's x-client-request-id, which it logs for server-side
+// lookups), bounds the wait for the headers and watches the body for
+// idleness. Closing the returned body releases everything.
+func (o HTTPOptions) Send(req *http.Request) (*http.Response, error) {
+	client := o.Client
+	if client == nil {
+		client = netx.Client(0)
+	}
+	if req.Header.Get("X-Client-Request-Id") == "" {
+		req.Header.Set("X-Client-Request-Id", newRequestID())
+	}
+	ctx, cancel := context.WithCancelCause(req.Context())
+	req = req.WithContext(ctx)
+	var headerTimer *time.Timer
+	if o.HeaderTimeout > 0 {
+		d := o.HeaderTimeout
+		headerTimer = time.AfterFunc(d, func() {
+			cancel(&TimeoutError{Msg: fmt.Sprintf("no response headers within %s (raise API_TIMEOUT_MS or the provider's timeout)", d)})
+		})
+	}
+	resp, err := client.Do(req)
+	if headerTimer != nil {
+		headerTimer.Stop()
+	}
+	if err != nil {
+		cause := context.Cause(ctx)
+		cancel(nil)
+		var te *TimeoutError
+		if errors.As(cause, &te) {
+			return nil, te
+		}
+		return nil, err
+	}
+	resp.Body = newIdleBody(resp.Body, ctx, cancel, o.IdleTimeout)
+	return resp, nil
+}
+
+// ClientRequestID returns the X-Client-Request-Id Send set on req.
+func ClientRequestID(req *http.Request) string { return req.Header.Get("X-Client-Request-Id") }
+
+func newRequestID() string {
+	var b [16]byte
+	_, _ = rand.Read(b[:])
+	b[6] = b[6]&0x0f | 0x40
+	b[8] = b[8]&0x3f | 0x80
+	h := hex.EncodeToString(b[:])
+	return h[:8] + "-" + h[8:12] + "-" + h[12:16] + "-" + h[16:20] + "-" + h[20:]
+}
+
+// idleBody cancels the request when no byte arrives for idle.
+type idleBody struct {
+	rc     io.ReadCloser
+	ctx    context.Context
+	cancel context.CancelCauseFunc
+	idle   time.Duration
+	once   sync.Once
+	timer  *time.Timer
+}
+
+func newIdleBody(rc io.ReadCloser, ctx context.Context, cancel context.CancelCauseFunc, idle time.Duration) *idleBody {
+	b := &idleBody{rc: rc, ctx: ctx, cancel: cancel, idle: idle}
+	if idle > 0 {
+		b.timer = time.AfterFunc(idle, func() {
+			cancel(&TimeoutError{Msg: fmt.Sprintf("the response stream sent nothing for %s (stream idle timeout)", idle)})
+		})
+	}
+	return b
+}
+
+func (b *idleBody) Read(p []byte) (int, error) {
+	n, err := b.rc.Read(p)
+	if n > 0 && b.timer != nil {
+		b.timer.Reset(b.idle)
+	}
+	if err != nil && err != io.EOF {
+		var te *TimeoutError
+		if errors.As(context.Cause(b.ctx), &te) {
+			return n, te
+		}
+	}
+	return n, err
+}
+
+func (b *idleBody) Close() error {
+	var err error
+	b.once.Do(func() {
+		if b.timer != nil {
+			b.timer.Stop()
+		}
+		err = b.rc.Close()
+		b.cancel(nil)
+	})
+	return err
+}

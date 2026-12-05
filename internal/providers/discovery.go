@@ -8,6 +8,8 @@ import (
 	"net/http"
 	"sync"
 	"time"
+
+	"github.com/sxh-io/sxh/internal/netx"
 )
 
 // DiscoveredModel is one entry of a provider's model listing endpoint.
@@ -33,7 +35,7 @@ type Discoverer struct {
 	URL string
 	// Header is sent with every request (Authorization, x-api-key, ...).
 	Header http.Header
-	// Client defaults to http.DefaultClient.
+	// Client defaults to netx.Client(0), the shared outbound transport.
 	Client *http.Client
 	// Timeout bounds one fetch (default 3s).
 	Timeout time.Duration
@@ -178,7 +180,7 @@ func (d *Discoverer) fetch(ctx context.Context) ([]DiscoveredModel, error) {
 	}
 	client := d.Client
 	if client == nil {
-		client = http.DefaultClient
+		client = netx.Client(0)
 	}
 	resp, err := client.Do(req)
 	if err != nil {

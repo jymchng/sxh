@@ -45,6 +45,13 @@ type Config struct {
 	// MaxIterations caps the model calls of one turn; 0 means no limit
 	// (the default, as in Claude Code's interactive mode).
 	MaxIterations uint64
+	// Retry is the retry schedule of failed model requests (nil =
+	// providers.DefaultRetryPolicy, Claude Code's). A provider with its
+	// own policy (providers.RetryPolicyProvider, the fake) keeps it.
+	Retry *providers.RetryPolicy
+	// RetryAttempts and RetryBackoff, when either is set, give a fixed
+	// schedule instead (unit tests; the unset one defaults to 2 retries
+	// or 300 ms).
 	RetryAttempts int
 	RetryBackoff  time.Duration
 	MaxOutput     int // truncation of model-visible tool output (bytes)
@@ -59,7 +66,7 @@ type Config struct {
 
 // DefaultConfig matches the documented daemon defaults.
 func DefaultConfig() Config {
-	return Config{MaxIterations: 0, RetryAttempts: 2, RetryBackoff: 300 * time.Millisecond, MaxOutput: 16 << 10}
+	return Config{MaxIterations: 0, MaxOutput: 16 << 10}
 }
 
 // TurnRequest is one agent execution request.
@@ -89,10 +96,6 @@ type Loop struct {
 // New builds a loop. MaxIterations 0 means no limit; zero retry and
 // output settings take the DefaultConfig values.
 func New(prov providers.Provider, provName string, registry *tools.Registry, executor *tools.Executor, store Store, arts ArtifactSink, cfg Config, logger *slog.Logger) *Loop {
-	if cfg.RetryAttempts <= 0 && cfg.RetryBackoff <= 0 {
-		d := DefaultConfig()
-		cfg.RetryAttempts, cfg.RetryBackoff = d.RetryAttempts, d.RetryBackoff
-	}
 	if cfg.MaxOutput <= 0 {
 		cfg.MaxOutput = DefaultConfig().MaxOutput
 	}
@@ -601,12 +604,17 @@ func (l *Loop) abandonCalls(ctx context.Context, tr TurnRequest, uses []provider
 // returns the completed response.
 func (l *Loop) callProvider(ctx context.Context, cs *CallState, itemID string) (*ModelResult, error) {
 	prov, name := cs.Provider, cs.ProviderName
+	policy := l.retryPolicy(prov)
 	var lastErr error
-	for attempt := 0; attempt <= l.cfg.RetryAttempts; attempt++ {
+	for attempt := 0; attempt <= policy.MaxRetries; attempt++ {
 		if attempt > 0 {
+			delay, ok := policy.Delay(attempt, lastErr)
+			if !ok {
+				return nil, fmt.Errorf("agent: provider %s asked to wait longer than %s before retrying: %w", name, policy.MaxRetryAfter, lastErr)
+			}
 			retrying := map[string]any{
 				"turn_id": cs.TurnID, "iteration": cs.Iteration, "attempt": attempt + 1,
-				"max_attempts": l.cfg.RetryAttempts + 1, "delay_ms": l.cfg.RetryBackoff.Milliseconds(),
+				"max_attempts": policy.MaxRetries + 1, "delay_ms": delay.Milliseconds(),
 			}
 			if pe, ok := providers.AsError(lastErr); ok {
 				retrying["kind"], retrying["error"] = string(pe.Kind), pe.Msg
@@ -617,7 +625,7 @@ func (l *Loop) callProvider(ctx context.Context, cs *CallState, itemID string) (
 			select {
 			case <-ctx.Done():
 				return nil, ctx.Err()
-			case <-time.After(l.cfg.RetryBackoff):
+			case <-time.After(delay):
 			}
 		}
 		start := time.Now()
@@ -725,6 +733,28 @@ func (l *Loop) callProvider(ctx context.Context, cs *CallState, itemID string) (
 		return nil, fmt.Errorf("agent: stream: %w", consumeErr)
 	}
 	return nil, fmt.Errorf("agent: provider %s exhausted retries: %w", name, lastErr)
+}
+
+// retryPolicy is the schedule of the provider's retries: the fixed one
+// of RetryAttempts/RetryBackoff when set, else the provider's own, else
+// Config.Retry, else Claude Code's default.
+func (l *Loop) retryPolicy(prov providers.Provider) providers.RetryPolicy {
+	if n, d := l.cfg.RetryAttempts, l.cfg.RetryBackoff; n > 0 || d > 0 {
+		if n <= 0 {
+			n = 2
+		}
+		if d <= 0 {
+			d = 300 * time.Millisecond
+		}
+		return providers.FixedRetryPolicy(n, d)
+	}
+	if p, ok := providers.PolicyOf(prov); ok {
+		return p
+	}
+	if l.cfg.Retry != nil {
+		return *l.cfg.Retry
+	}
+	return providers.DefaultRetryPolicy()
 }
 
 // estimateEvery is the least time between two usage.estimated events of

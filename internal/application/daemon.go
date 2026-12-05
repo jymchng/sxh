@@ -25,6 +25,7 @@ import (
 	"github.com/sxh-io/sxh/internal/events/outbox"
 	"github.com/sxh-io/sxh/internal/events/subscription"
 	"github.com/sxh-io/sxh/internal/fsperm"
+	"github.com/sxh-io/sxh/internal/netx"
 	"github.com/sxh-io/sxh/internal/observability"
 	"github.com/sxh-io/sxh/internal/permissions"
 	"github.com/sxh-io/sxh/internal/providers"
@@ -70,6 +71,15 @@ func NewWithOptions(ctx context.Context, cfg *config.Config, logger *slog.Logger
 	if err := cfg.Validate(); err != nil {
 		return nil, err
 	}
+	// Outbound network (proxy, TLS, mTLS) for every request the daemon
+	// sends: providers, discovery, MCP, the sandbox proxy's upstream.
+	netSettings, err := netx.FromEnv(os.LookupEnv, cfg.Network.NetxConfig())
+	if err != nil {
+		return nil, err
+	}
+	network := netx.New(netSettings)
+	network.LogWarnings(logger)
+	netx.Configure(network)
 	if err := ensureDirs(cfg, logger); err != nil {
 		return nil, err
 	}
@@ -163,6 +173,7 @@ func NewWithOptions(ctx context.Context, cfg *config.Config, logger *slog.Logger
 		shellTimeout:   cfg.Tools.ShellTimeout.D(),
 		maxOutputBytes: cfg.Tools.MaxOutputBytes,
 		maxIterations:  cfg.Workers.MaxTurnIterations,
+		retryPolicy:    retryPolicy(cfg),
 		start:          time.Now().UTC(),
 		execCtx:        execCtx,
 		execCancel:     execCancel,
@@ -227,6 +238,31 @@ func actorPolicy(cfg *config.Config) (mailbox.Policy, error) {
 	return mailbox.ParsePolicy(cfg.Actor.MailboxPolicy)
 }
 
+// retryPolicy is Claude Code's model-request retry schedule with the
+// configured retry count (network.max_retries, CLAUDE_CODE_MAX_RETRIES).
+func retryPolicy(cfg *config.Config) *providers.RetryPolicy {
+	p := providers.RetryPolicyFromEnv(os.LookupEnv, cfg.Network.MaxRetries)
+	return &p
+}
+
+// providerTimeouts resolves a provider's header and stream-idle timeouts
+// (providers.ResolveTimeouts).
+func providerTimeouts(cfg *config.Config, pc config.ProviderConfig) (header, idle time.Duration) {
+	var own, api, idleCfg *time.Duration
+	if d := pc.Timeout.D(); d > 0 {
+		own = &d
+	}
+	if cfg.Network.APITimeout != nil {
+		d := cfg.Network.APITimeout.D()
+		api = &d
+	}
+	if cfg.Network.StreamIdleTimeout != nil {
+		d := cfg.Network.StreamIdleTimeout.D()
+		idleCfg = &d
+	}
+	return providers.ResolveTimeouts(os.LookupEnv, own, api, idleCfg)
+}
+
 func buildProviders(cfg *config.Config) (*providers.Registry, error) {
 	reg := providers.NewRegistry(cfg.Providers.Default)
 	for name, pc := range cfg.Providers.Registry {
@@ -252,18 +288,20 @@ func buildProviders(cfg *config.Config) (*providers.Registry, error) {
 			if err != nil {
 				return nil, fmt.Errorf("providers: %s: %w", name, err)
 			}
+			header, idle := providerTimeouts(cfg, pc)
 			reg.Register(openai.New(openai.Options{
 				Name: name, BaseURL: pc.BaseURL, APIKey: envOr(pc.APIKeyEnv), Model: pc.Model,
-				Timeout: pc.Timeout.D(), Header: hdr,
+				Timeout: header, IdleTimeout: idle, Header: hdr,
 			}))
 		case "anthropic":
 			hdr, err := pc.RequestHeaders()
 			if err != nil {
 				return nil, fmt.Errorf("providers: %s: %w", name, err)
 			}
+			header, idle := providerTimeouts(cfg, pc)
 			reg.Register(anthropic.New(anthropic.Options{
 				Name: name, BaseURL: pc.BaseURL, APIKey: envOr(pc.APIKeyEnv), Model: pc.Model,
-				Timeout: pc.Timeout.D(), Header: hdr,
+				Timeout: header, IdleTimeout: idle, Header: hdr,
 			}))
 		case config.ProviderTypeUnconfigured:
 			// First run without a provider: the daemon serves clients, and

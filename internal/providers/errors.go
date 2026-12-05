@@ -7,6 +7,9 @@ import (
 	"net"
 	"net/http"
 	"strings"
+	"time"
+
+	"github.com/sxh-io/sxh/internal/netx"
 )
 
 // ErrorKind classifies provider failures. Classification drives the
@@ -36,10 +39,26 @@ type Error struct {
 	StatusCode int
 	Retryable  bool
 	Msg        string
+	// RequestID is the server's request id (request-id or x-request-id
+	// header), quoted in the message so a failure can be traced.
+	RequestID string
+	// ClientRequestID is the X-Client-Request-Id sxh sent, quoted when
+	// the server returned no request id of its own.
+	ClientRequestID string
+	// RetryAfter is the wait the server asked for (retry-after-ms or
+	// Retry-After); 0 when it gave none.
+	RetryAfter time.Duration
 }
 
 func (e *Error) Error() string {
-	return fmt.Sprintf("provider %s: %s: %s", e.Provider, e.Kind, e.Msg)
+	msg := fmt.Sprintf("provider %s: %s: %s", e.Provider, e.Kind, e.Msg)
+	switch {
+	case e.RequestID != "" && !strings.Contains(e.Msg, e.RequestID):
+		msg += " (request id: " + e.RequestID + ")"
+	case e.RequestID == "" && e.ClientRequestID != "":
+		msg += " (client request id: " + e.ClientRequestID + ")"
+	}
+	return msg
 }
 
 // AsError extracts a *Error from an error chain.
@@ -60,6 +79,15 @@ func Classify(provider string, statusCode int, err error) *Error {
 		pe.Kind, pe.Retryable, pe.Msg = ErrCancelled, false, "request cancelled"
 	case errors.Is(err, context.DeadlineExceeded):
 		pe.Kind, pe.Retryable, pe.Msg = ErrTimeout, true, "request timed out"
+		var te *TimeoutError
+		if errors.As(err, &te) {
+			pe.Msg = te.Msg
+		}
+	case err != nil && netx.IsCertificateError(err):
+		// Claude Code reports a certificate failure on the first
+		// attempt: retrying cannot fix the trust setup.
+		pe.Kind, pe.Retryable, pe.Msg = ErrNetwork, false, "TLS certificate verification failed: "+err.Error()+"; "+netx.CertificateHint
+		return pe
 	case err != nil:
 		var ne net.Error
 		if errors.As(err, &ne) {
@@ -78,6 +106,9 @@ func Classify(provider string, statusCode int, err error) *Error {
 			pe.Kind, pe.Retryable = ErrRateLimit, true
 		case statusCode == http.StatusRequestTimeout:
 			pe.Kind, pe.Retryable = ErrTimeout, true
+		case statusCode == http.StatusConflict:
+			// Retried like the Anthropic SDK does (lock timeouts).
+			pe.Kind, pe.Retryable = ErrServer, true
 		case statusCode >= 400 && statusCode < 500:
 			pe.Kind, pe.Retryable = ErrBadRequest, false
 		case statusCode == http.StatusServiceUnavailable || statusCode == 529:
@@ -92,6 +123,39 @@ func Classify(provider string, statusCode int, err error) *Error {
 		pe.Kind, pe.Msg = ErrUnknown, "unknown provider error"
 	}
 	return pe
+}
+
+// ClassifyResponse classifies a non-2xx response: the status as in
+// Classify, then the server's x-should-retry header (true or false)
+// overrides the retry decision, as in Claude Code. The request id and
+// the Retry-After wait are kept, and body (truncated) is the message.
+func ClassifyResponse(provider string, resp *http.Response, body []byte) *Error {
+	pe := Classify(provider, resp.StatusCode, nil)
+	switch strings.ToLower(strings.TrimSpace(resp.Header.Get("x-should-retry"))) {
+	case "true":
+		pe.Retryable = true
+	case "false":
+		pe.Retryable = false
+	}
+	pe.RequestID = RequestID(resp.Header)
+	if resp.Request != nil {
+		pe.ClientRequestID = resp.Request.Header.Get("X-Client-Request-Id")
+	}
+	pe.RetryAfter = ParseRetryAfter(resp.Header, time.Now())
+	if msg := Sanitize(string(body), 512); msg != "" {
+		pe.Msg = msg
+	}
+	return pe
+}
+
+// RequestID returns the server's request id header, if any.
+func RequestID(h http.Header) string {
+	for _, n := range []string{"request-id", "x-request-id"} {
+		if v := strings.TrimSpace(h.Get(n)); v != "" {
+			return Sanitize(v, 128)
+		}
+	}
+	return ""
 }
 
 // IsOverloaded reports whether err is a provider failure meaning the

@@ -6,7 +6,10 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"os"
 	"sort"
+	"strconv"
+	"strings"
 	"sync"
 	"time"
 )
@@ -57,7 +60,7 @@ type State struct {
 // PoolOptions configures a Pool. Zero values select the defaults.
 type PoolOptions struct {
 	Self           ClientInfo
-	StartupTimeout time.Duration // connect + initialize + listing (15s)
+	StartupTimeout time.Duration // connect + initialize + listing (30s, Claude Code's MCP_TIMEOUT default)
 	CallTimeout    time.Duration // one call (120s)
 	BackoffBase    time.Duration // first retry delay (1s), doubling
 	BackoffMax     time.Duration // retry delay cap (60s)
@@ -80,7 +83,7 @@ type PoolOptions struct {
 
 func (o *PoolOptions) defaults() {
 	if o.StartupTimeout <= 0 {
-		o.StartupTimeout = 15 * time.Second
+		o.StartupTimeout = 30 * time.Second
 	}
 	if o.CallTimeout <= 0 {
 		o.CallTimeout = 120 * time.Second
@@ -672,7 +675,24 @@ func (p *Pool) Authenticate(ctx context.Context, workspace, name string) (*Flow,
 			o.Scope = cfg.OAuth.Scope
 		}
 	}
+	if o.CallbackPort == 0 {
+		o.CallbackPort = CallbackPortFromEnv(os.LookupEnv)
+	}
 	return StartAuth(ctx, o)
+}
+
+// CallbackPortFromEnv is the fixed OAuth callback port of
+// SXH_MCP_OAUTH_CALLBACK_PORT or Claude Code's MCP_OAUTH_CALLBACK_PORT
+// (0 = pick a free port), for servers whose definition sets none.
+func CallbackPortFromEnv(lookup func(string) (string, bool)) int {
+	for _, n := range []string{"SXH_MCP_OAUTH_CALLBACK_PORT", "MCP_OAUTH_CALLBACK_PORT"} {
+		if v, ok := lookup(n); ok {
+			if p, err := strconv.Atoi(strings.TrimSpace(v)); err == nil && p > 0 && p <= 65535 {
+				return p
+			}
+		}
+	}
+	return 0
 }
 
 // SaveGrant stores a grant obtained by Authenticate and reconnects the
