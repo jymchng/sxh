@@ -200,7 +200,26 @@ stricter), **differs by design** (with the reason), **n/a**.
   `TestSessionSocketRequiresAuthFirst`, `TestSessionSocketServesOnlyItsSession`,
   `TestSessionSocketClosedOnArchiveDeleteIdleAndStop`,
   `TestSessionSocketMovedAsideAndReaped`, `TestSessionSocketsOffWithoutOption`,
-  `TestSessionSocketLag`.
+  `TestSessionSocketArchiveOverItself` (archiving a session over its own
+  socket answers, then the socket goes), `TestSessionSocketLag`.
 - `internal/tui/daemonlink`: `TestLinkCarriesSessionOnItsSocket` (incl.
   daemon restart), `TestLinkFallsBackToControlSocket`,
   `TestLinkFallsBackWhenSessionSocketCloses`.
+
+## 6. Live check
+
+`scripts/e2e-session-sockets.sh` (real TUI in tmux, gateway
+`gpt-6-luna`, default runtime folder resolution; this machine's
+`XDG_RUNTIME_DIR` is root's, so the temp fallback is used, as Claude
+Code's `/tmp/cc-socks-1002`). Run of 2026-12-05, all PASS:
+
+```
+registry file f5bcd13e.json (600); key file f5bcd13e.029f6e75…key (600)
+socket /tmp/sxh-1002/695f0b3b/s/f5bcd13e.sock (600, dir 700)
+ss -xlp:
+  u_str LISTEN /tmp/sxh-1002/695f0b3b/sxh.sock            sxh-daemon pid=2473 fd=16
+  u_str LISTEN /tmp/sxh-1002/695f0b3b/s/f5bcd13e.sock     sxh-daemon pid=2473 fd=10
+an established connection on the session socket; a turn answered over it
+/clear: /tmp/sxh-1002/695f0b3b/s/3e7f1ef7.sock appears beside f5bcd13e.sock
+quit + daemon stop: no session socket, registry or key file left; ss lists none
+```
