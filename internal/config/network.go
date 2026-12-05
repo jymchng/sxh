@@ -78,25 +78,25 @@ func validateNetwork(c *Config) error {
 	n := c.Network
 	if strings.TrimSpace(n.Proxy) != "" {
 		if _, _, err := netx.ParseProxyURL(n.Proxy); err != nil {
-			return fmt.Errorf("config: network.proxy: %w", err)
+			return fmt.Errorf("proxy: %w", err)
 		}
 	}
 	if n.MaxRetries != nil && *n.MaxRetries < 0 {
-		return fmt.Errorf("config: network.max_retries must not be negative")
+		return fmt.Errorf("max_retries must not be negative")
 	}
 	if n.APITimeout != nil && n.APITimeout.D() < 0 {
-		return fmt.Errorf("config: network.api_timeout must not be negative")
+		return fmt.Errorf("api_timeout must not be negative")
 	}
 	if n.StreamIdleTimeout != nil && n.StreamIdleTimeout.D() < 0 {
-		return fmt.Errorf("config: network.stream_idle_timeout must not be negative")
+		return fmt.Errorf("stream_idle_timeout must not be negative")
 	}
 	if env := n.ClientKeyPassphraseEnv; env != "" && strings.ContainsAny(env, "= \t") {
-		return fmt.Errorf("config: network.client_key_passphrase_env: %q is not a variable name", env)
+		return fmt.Errorf("client_key_passphrase_env: %q is not a variable name", env)
 	}
 	// The environment is checked too, so a bad proxy variable stops the
 	// daemon at start-up with its name (Claude Code refuses to launch).
 	if _, err := netx.FromEnv(os.LookupEnv, n.NetxConfig()); err != nil {
-		return fmt.Errorf("config: %w", err)
+		return fmt.Errorf("environment: %w", err)
 	}
 	return nil
 }

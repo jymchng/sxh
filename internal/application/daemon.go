@@ -75,7 +75,7 @@ func NewWithOptions(ctx context.Context, cfg *config.Config, logger *slog.Logger
 	// sends: providers, discovery, MCP, the sandbox proxy's upstream.
 	netSettings, err := netx.FromEnv(os.LookupEnv, cfg.Network.NetxConfig())
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("network: %w", err)
 	}
 	network := netx.New(netSettings)
 	network.LogWarnings(logger)

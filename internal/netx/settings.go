@@ -86,7 +86,7 @@ func FromEnv(lookup Lookup, cfg Config) (Settings, error) {
 	if raw != "" {
 		u, repaired, err := ParseProxyURL(raw)
 		if err != nil {
-			return Settings{}, fmt.Errorf("network: %s: %w", src, err)
+			return Settings{}, fmt.Errorf("%s: %w", src, err)
 		}
 		if repaired {
 			s.Warnings = append(s.Warnings, fmt.Sprintf("%s has no scheme; using %s (write the proxy as a full URL)", src, Redact(u)))
@@ -192,7 +192,7 @@ func checkCertStore(v string) error {
 		switch strings.TrimSpace(strings.ToLower(p)) {
 		case "bundled", "system", "":
 		default:
-			return fmt.Errorf("network: cert store %q: the sources are \"bundled\" and \"system\"", p)
+			return fmt.Errorf("cert store %q: the sources are \"bundled\" and \"system\"", p)
 		}
 	}
 	return nil
