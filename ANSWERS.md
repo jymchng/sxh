@@ -3,6 +3,16 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-05 16:40 (networking alignment finished and merged)
+
+**Owner:** finish where you left off (networking completely aligned with Claude Code).
+
+Both agents were stopped by the rate limit at 05:15; relaunched on Fable, both finished, both merged into main (0711a03, 4222806) and pushed; gofmt, vet, build and `go test ./...` pass.
+- Outbound: every model, MCP HTTP/SSE and OAuth call goes through one transport that reads Claude Code's variables (HTTPS_PROXY/NO_PROXY with its matcher, NODE_EXTRA_CA_CERTS, CLAUDE_CODE_CLIENT_* mTLS, API_TIMEOUT_MS, CLAUDE_CODE_MAX_RETRIES, ANTHROPIC_CUSTOM_HEADERS, ANTHROPIC_BASE_URL/API_KEY) and the `env` of `~/.claude/settings.json`; retry schedule, Retry-After, x-should-retry and request ids as Claude Code. Live: proxied, NO_PROXY direct, proxy auth, settings-file proxy, SOCKS refused, timeout/retries all as expected. Table: `docs/cc-parity/networking.md`.
+- Local sockets: each open session gets its own socket beside the control socket, token-checked, with Claude Code's /tmp fallback, sibling names, reaping, registry and key files; removed on close. The other session's event p99 under a flood fell from 5-67 ms to under 0.5 ms (109 to 2.6 ms under heavy load). Live check with `ss -xlp` passed. Table: `docs/cc-parity/session-sockets.md`.
+- Different by design: one daemon instead of a process per session (sockets do not survive a daemon restart; project settings `env` reaches shell commands, not the daemon's own requests); no session socket token exported to child commands (it could approve its own permissions); no control.key; MCP calls move to the background after 120 s instead of waiting ~28 h; Telemetry switches accepted but sxh sends none.
+- Still open: per-server MCP `timeout`; two Claude Code opt-out variables (proxy scheme repair, mTLS reload) not read; no proxy auth helper; one shared event dispatcher can still delay events 0.3-5 s under a flood.
+
 ## 2026-12-05 (networking fully aligned with Claude Code)
 
 **Owner:** make sure sxh is completely aligned with Claude Code in terms of networking.

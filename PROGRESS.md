@@ -4,6 +4,19 @@ Running log of the sxh-tui build (Claude Code parity terminal client for sxh).
 Newest entry first. Plan and ownership: `docs/tui/plan.md`. Requirement status:
 `docs/tui/traceability.md`. Working rules: `AGENTS.md` / `CLAUDE.md`.
 
+## 2026-12-05 16:40: networking aligned with Claude Code 2.1.336 (both branches merged)
+
+**Landed on `main`:**
+- `worktree-agent-netout` (merge 0711a03; 1ed7d15..e4b86e9): one outbound transport for providers, model discovery, MCP HTTP/SSE and OAuth: Claude Code proxy order, NO_PROXY matcher, NODE_EXTRA_CA_CERTS, CLAUDE_CODE_CLIENT_* mTLS, API_TIMEOUT_MS, retries (10, max 15, Retry-After, x-should-retry), X-Client-Request-Id, ANTHROPIC_* vars, settings-file `env` for the daemon, sandbox proxy chaining and SOCKS5. NET-01..21; `docs/cc-parity/networking.md`; live proxy check cases A-G PASS.
+- `worktree-agent-sessionsock` (merge 4222806; af72917..66732e0): one socket per open session (`<runtime>/s/<short>.sock`, token auth, /tmp fallback, sibling names, reaping), session registry and key files in `<data_dir>/sessions`, Claude Code runtime-dir refusals and wording; graceful stop. ARCH-15; `docs/cc-parity/session-sockets.md`; lag benchmark (event p99 for the other session 5-67 ms -> 0.3-0.44 ms quiet, 109 -> 2.6 ms under load); `scripts/e2e-session-sockets.sh` PASS live.
+- Traceability conflict resolved (both sides kept), regenerated: 468 requirements.
+
+**Tests:** gofmt clean; `go vet`, `go build`, `go test ./... -count=1` pass on merged main (97 packages ok).
+
+**In flight:** none.
+
+**Open:** per-server MCP `timeout` field; CLAUDE_CODE_DISABLE_PROXY_SCHEME_REPAIR and CLAUDE_CODE_DISABLE_MTLS_RELOAD_ON_STALE_CONNECTION not read; no proxy auth helper; "config: config:" double prefix on fatal config errors; "(retrying)" logged on the last attempt; durable events of all sessions go through one dispatcher (0.3-5 s late under a flood, any socket mode). `tests/e2e` TestCompleteCodingAgentWorkflow failed once under load ~30 on the branch (10/10 alone; passed in the merged run).
+
 ## 2026-12-05 15:35: networking parity agents relaunched
 
 **Landed on `main`:** nothing since 7072fcf.
