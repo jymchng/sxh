@@ -1,12 +1,17 @@
 package dialogs
 
 import (
+	"regexp"
+	"slices"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/sxh-io/sxh/internal/tui/state"
+	"github.com/sxh-io/sxh/internal/tui/term"
 )
 
 const qText = "Should I name the file gamma.txt or delta.txt?"
@@ -39,16 +44,34 @@ func lineOf(lines []string, s string) int {
 	return -1
 }
 
-// PLAN-06: the "Type something." row as Claude Code 2.1.336 draws it:
-// focused and empty, the dim placeholder with the terminal cursor on its
-// first cell (no drawn caret), and the hint gains "ctrl+g to edit in".
+// drawnCaret finds the caret cell drawn in lines (an inverse cell, as
+// Claude Code's input draws it): its line, plain column and text.
+func drawnCaret(lines []string) (x, y int, cell string, ok bool) {
+	sgr := regexp.MustCompile(`\x1b\[([0-9;]*)m`)
+	for i, l := range lines {
+		for _, m := range sgr.FindAllStringSubmatchIndex(l, -1) {
+			if !slices.Contains(strings.Split(l[m[2]:m[3]], ";"), "7") {
+				continue
+			}
+			rest := ansi.Strip(l[m[1]:])
+			r, _ := utf8.DecodeRuneInString(rest)
+			return term.Width(ansi.Strip(l[:m[0]])), i, string(r), true
+		}
+	}
+	return 0, 0, "", false
+}
+
+// PLAN-06: the "Type something." row as Claude Code 2.1.336 draws it
+// (live capture 2026-12-05): focused and empty, the placeholder's first
+// character is the caret (an inverse cell) and the rest dim; the
+// terminal cursor stays hidden; the hint gains "ctrl+g to edit in".
 func TestQuestionOtherFocusedEmpty(t *testing.T) {
-	q, e := otherPane(t, false, 1, "vim")
+	q, e := otherPane(t, false, 1, "Vim")
 	act(t, e, q, key("down"))
 	act(t, e, q, key("down"))
 	lines := q.View(e, 80, 40)
 	got := plain(append([]string(nil), lines...))
-	for _, want := range []string{"❯ 3. Type something.", "Enter to select · ↑/↓ to navigate · ctrl+g to edit in vim · Esc to cancel"} {
+	for _, want := range []string{"❯ 3. Type something.", "Enter to select · ↑/↓ to navigate · ctrl+g to edit in Vim · Esc to cancel"} {
 		if !strings.Contains(got, want) {
 			t.Fatalf("missing %q in\n%s", want, got)
 		}
@@ -56,14 +79,15 @@ func TestQuestionOtherFocusedEmpty(t *testing.T) {
 	if strings.Contains(got, "▏") {
 		t.Fatalf("a drawn caret:\n%s", got)
 	}
-	x, y, ok := q.Cursor(e, 80, 40)
-	if !ok || x != 5 || y != lineOf(lines, "❯ 3. Type something.") {
-		t.Fatalf("cursor = %d,%d,%v; want 5,%d", x, y, ok, lineOf(lines, "❯ 3. Type something."))
+	x, y, cell, ok := drawnCaret(lines)
+	if !ok || x != 5 || cell != "T" || y != lineOf(lines, "❯ 3. Type something.") {
+		t.Fatalf("caret = %d,%d,%q,%v; want 5,%d,T", x, y, cell, ok, lineOf(lines, "❯ 3. Type something."))
 	}
-	// Away from the row: no cursor, no ctrl+g hint, placeholder stays.
+	// Away from the row: no caret, no ctrl+g hint, placeholder stays.
 	act(t, e, q, key("down"))
-	got = plain(q.View(e, 80, 40))
-	if _, _, ok := q.Cursor(e, 80, 40); ok || strings.Contains(got, "ctrl+g") || !strings.Contains(got, "  3. Type something.") {
+	lines = q.View(e, 80, 40)
+	got = plain(append([]string(nil), lines...))
+	if _, _, _, ok := drawnCaret(lines); ok || strings.Contains(got, "ctrl+g") || !strings.Contains(got, "  3. Type something.") {
 		t.Fatalf("unfocused: ok=%v\n%s", ok, got)
 	}
 	// Multi-select questions drop the period (Claude Code).
@@ -74,7 +98,7 @@ func TestQuestionOtherFocusedEmpty(t *testing.T) {
 }
 
 // PLAN-06: typed text replaces the placeholder in the normal colour, the
-// caret is the terminal cursor and moves with ←/→ (which no longer
+// caret is an inverse cell (a blank one at the end) and moves with ←/→ (which no longer
 // switch tabs), text inserts at the caret, long text word-wraps under
 // the label column.
 func TestQuestionOtherTyping(t *testing.T) {
@@ -85,14 +109,13 @@ func TestQuestionOtherTyping(t *testing.T) {
 	if got := plain(append([]string(nil), lines...)); !strings.Contains(got, "❯ 3. hello world\n") || strings.Contains(got, "Type something") {
 		t.Fatalf("typed:\n%s", got)
 	}
-	if x, _, ok := q.Cursor(e, 80, 40); !ok || x != 5+11 {
-		t.Fatalf("cursor x = %d ok=%v, want %d", x, ok, 16)
+	if x, _, cell, ok := drawnCaret(lines); !ok || x != 5+11 || cell != " " {
+		t.Fatalf("caret x = %d %q ok=%v, want 16 blank", x, cell, ok)
 	}
 	act(t, e, q, tea.KeyPressMsg{Code: tea.KeyLeft})
 	act(t, e, q, tea.KeyPressMsg{Code: tea.KeyLeft})
-	q.View(e, 80, 40)
-	if x, _, _ := q.Cursor(e, 80, 40); x != 14 || q.tab != 0 {
-		t.Fatalf("after ←←: x=%d tab=%d", x, q.tab)
+	if x, _, cell, _ := drawnCaret(q.View(e, 80, 40)); x != 14 || cell != "l" || q.tab != 0 {
+		t.Fatalf("after ←←: x=%d %q tab=%d", x, cell, q.tab)
 	}
 	typeText(t, e, q, "X")
 	act(t, e, q, tea.KeyPressMsg{Code: tea.KeyHome})
@@ -118,9 +141,9 @@ func TestQuestionOtherTyping(t *testing.T) {
 			t.Fatalf("wrap: missing %q in\n%s", want, got)
 		}
 	}
-	x, y, ok := q.Cursor(e, 40, 40)
+	x, y, _, ok := drawnCaret(lines)
 	if !ok || x != 5+len("the edge of a narrow pane") || y != lineOf(lines, "     the edge of a narrow pane") {
-		t.Fatalf("wrapped cursor = %d,%d,%v", x, y, ok)
+		t.Fatalf("wrapped caret = %d,%d,%v", x, y, ok)
 	}
 	// Enter answers with the text and moves to the next tab; the chip is
 	// checked (☒) and the row shows the text with a ✔ when unfocused.

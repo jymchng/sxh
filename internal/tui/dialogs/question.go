@@ -70,10 +70,6 @@ type QuestionPane struct {
 	subCur int // review tab cursor: 0 submit, 1 cancel
 	sent   bool
 	notice string
-	// curX, curY place the terminal cursor in the last View (the
-	// "Type something." field's caret); curOK is false when hidden.
-	curX, curY int
-	curOK      bool
 }
 
 // QuestionID is the dialog id for a question interaction.
@@ -527,7 +523,6 @@ func (p *QuestionPane) View(env Env, w, h int) []string {
 	th, g := env.Theme, env.Glyphs
 	out := []string{p.chips(env, w), ""}
 	var opts []string
-	caretY, caretX := -1, 0 // the text field's caret in opts
 	if p.onReview() {
 		out = append(out, th.Render(theme.TextStrong, "Review your answers"), "")
 		for i, q := range p.qs {
@@ -560,11 +555,7 @@ func (p *QuestionPane) View(env Env, w, h int) []string {
 				}
 			}
 		}
-		otherLines, cy, cx := p.otherRowView(env, w)
-		if cy >= 0 {
-			caretY, caretX = len(opts)+cy, cx
-		}
-		opts = append(opts, otherLines...)
+		opts = append(opts, p.otherRowView(env, w)...)
 		opts = append(opts, th.Render(theme.Rule, strings.Repeat(g.Rule, w)))
 		opts = append(opts, p.row(env, p.chatRow(p.tab), fmt.Sprintf("%d. ", p.chatRow(p.tab)+1), "Chat about this", p.cursor[p.tab] == p.chatRow(p.tab), w)...)
 	}
@@ -597,31 +588,17 @@ func (p *QuestionPane) View(env Env, w, h int) []string {
 			out = out[:max(room, 1)]
 		}
 	}
-	lines := f.Render(env, append(out, opts...), w, h)
-	// The caret is the terminal cursor (Claude Code declares it on the
-	// field): the rule, then the body rows; hidden when cut off.
-	p.curOK = false
-	if caretY >= 0 {
-		if y := 1 + len(out) + caretY; y < len(lines)-f.Height(0)+1 {
-			p.curX, p.curY, p.curOK = caretX, y, true
-		}
-	}
-	return lines
-}
-
-// Cursor places the terminal cursor on the "Type something." caret (as
-// of the last View); ok is false when the field is not focused.
-func (p *QuestionPane) Cursor(env Env, w, h int) (x, y int, ok bool) {
-	return p.curX, p.curY, p.curOK
+	return f.Render(env, append(out, opts...), w, h)
 }
 
 // otherRowView renders the "Type something." row as Claude Code's
-// select input: `❯ 3. ` then, when empty, the dim placeholder with the
-// cursor on its first cell; else the text in the normal colour,
-// word-wrapped under the label column, with the caret where it is.
-// Unfocused, an answered text ends in a green ✔. cy is the caret's row
-// in the returned lines (-1: no caret), cx its column.
-func (p *QuestionPane) otherRowView(env Env, w int) (lines []string, cy, cx int) {
+// select input (2.1.336, live capture 2026-12-05): `❯ 3. ` then, when
+// empty, the placeholder with its first character as the caret (inverse,
+// normal colour) and the rest dim; else the text in the normal colour,
+// word-wrapped under the label column, with the caret drawn as an inverse
+// cell (a blank one at the end). The terminal cursor stays hidden.
+// Unfocused, an answered text ends in a green ✔.
+func (p *QuestionPane) otherRowView(env Env, w int) (lines []string) {
 	th, g := env.Theme, env.Glyphs
 	i := p.tab
 	q := p.qs[i]
@@ -636,17 +613,18 @@ func (p *QuestionPane) otherRowView(env Env, w int) (lines []string, cy, cx int)
 	avail := max1(w - iw)
 	lead := marker + th.Render(theme.Subtle, num)
 	caret := focused && !p.disabled(env)
-	cy = -1
+	inv := th.Spec(theme.Text)
+	inv.Reverse = true
 	rs := []rune(p.other[i])
 	if len(rs) == 0 {
-		ph := "Type something."
+		ph := []rune(term.Truncate("Type something.", avail))
 		if q.MultiSelect {
-			ph = "Type something" // Claude Code drops the period there
+			ph = []rune(term.Truncate("Type something", avail)) // Claude Code drops the period there
 		}
 		if caret {
-			cy, cx = 0, iw
+			return []string{lead + inv.Render(string(ph[0])) + th.Render(theme.Subtle, string(ph[1:]))}
 		}
-		return []string{lead + th.Render(theme.Subtle, term.Truncate(ph, avail))}, cy, cx
+		return []string{lead + th.Render(theme.Subtle, string(ph))}
 	}
 	rows := wrapRunes(rs, avail)
 	c := max(0, min(p.ocur[i], len(rs)))
@@ -663,6 +641,16 @@ func (p *QuestionPane) otherRowView(env Env, w int) (lines []string, cy, cx int)
 		if inert {
 			text = th.Render(theme.Subtle, text)
 		}
+		if caret && k == crow {
+			// The caret cell: the character under it, or a blank past the
+			// row's text (the end, or the space a wrap leaves out).
+			at := r[0] + runeAtCol(rs[r[0]:r[1]], ccol)
+			cell, rest := " ", ""
+			if at < r[1] {
+				cell, rest = string(rs[at]), string(rs[at+1:r[1]])
+			}
+			text = string(rs[r[0]:at]) + inv.Render(cell) + rest
+		}
 		if k == 0 {
 			lines = append(lines, lead+text)
 		} else {
@@ -675,10 +663,20 @@ func (p *QuestionPane) otherRowView(env Env, w int) (lines []string, cy, cx int)
 			lines[last] += " " + th.Render(theme.Success, g.Check)
 		}
 	}
-	if caret {
-		cy, cx = crow, iw+ccol
+	return lines
+}
+
+// runeAtCol is the index in rs of the rune at display column col
+// (len(rs) past the end).
+func runeAtCol(rs []rune, col int) int {
+	w := 0
+	for i, r := range rs {
+		if w >= col {
+			return i
+		}
+		w += term.Width(string(r))
 	}
-	return lines, cy, cx
+	return len(rs)
 }
 
 // wrapRunes word-wraps rs into rows of at most avail cells: a row breaks

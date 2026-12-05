@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -68,4 +69,29 @@ func (m *Model) questionEdited(r questionEditedMsg) tea.Cmd {
 		q.SetOther(r.d.Question, strings.TrimRight(string(data), "\n"))
 	}
 	return nil
+}
+
+// editorDisplayNames are Claude Code's names for well-known editors in
+// "ctrl+g to edit in <editor>" (2.1.336, bundle table rP).
+var editorDisplayNames = map[string]string{
+	"code": "VS Code", "cursor": "Cursor", "windsurf": "Devin Desktop", "antigravity": "Antigravity",
+	"vi": "Vim", "vim": "Vim", "nano": "nano", "notepad": "Notepad", "emacs": "Emacs",
+	"subl": "Sublime Text", "atom": "Atom",
+}
+
+// editorDisplayName names the editor of argv as Claude Code does: a known
+// editor by its name ("Vim" for vi), else the program's base name with a
+// capital first letter.
+func editorDisplayName(argv []string) string {
+	if len(argv) == 0 || argv[0] == "" {
+		return "IDE"
+	}
+	if n, ok := editorDisplayNames[strings.ToLower(strings.Join(argv, " "))]; ok {
+		return n
+	}
+	base := strings.ToLower(filepath.Base(argv[0]))
+	if n, ok := editorDisplayNames[base]; ok {
+		return n
+	}
+	return strings.ToUpper(base[:1]) + base[1:]
 }
