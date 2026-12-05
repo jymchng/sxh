@@ -5,11 +5,13 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+
+	"github.com/sxh-io/sxh/internal/envx"
 )
 
 // ToolProxyEnv returns the proxy variables of other tools derived from a
-// command's HTTP_PROXY / HTTPS_PROXY (CLAUDE_CODE_HTTP_PROXY /
-// CLAUDE_CODE_HTTPS_PROXY as a last resort) and NO_PROXY, as Claude Code
+// command's HTTP_PROXY / HTTPS_PROXY (SXH_HTTP_PROXY / SXH_HTTPS_PROXY,
+// then CLAUDE_CODE_HTTP_PROXY / CLAUDE_CODE_HTTPS_PROXY as a last resort) and NO_PROXY, as Claude Code
 // adds them to its shell commands: Yarn, npm, global-agent, Electron,
 // Docker, the Google Cloud SDK, fsspec and the JVM. A variable the
 // command already has is left alone. env is the command's KEY=VALUE list
@@ -39,8 +41,8 @@ func ToolProxyEnv(env []string, fallback Lookup) []string {
 		}
 		return ""
 	}
-	httpP := first("HTTP_PROXY", "http_proxy", "CLAUDE_CODE_HTTP_PROXY")
-	httpsP := first("HTTPS_PROXY", "https_proxy", "CLAUDE_CODE_HTTPS_PROXY")
+	httpP := first(append([]string{"HTTP_PROXY", "http_proxy"}, envx.Names("CLAUDE_CODE_HTTP_PROXY")...)...)
+	httpsP := first(append([]string{"HTTPS_PROXY", "https_proxy"}, envx.Names("CLAUDE_CODE_HTTPS_PROXY")...)...)
 	if httpP == "" && httpsP == "" {
 		return nil
 	}

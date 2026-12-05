@@ -1,0 +1,176 @@
+// Package envx is the one place where sxh resolves the environment
+// variables it shares with Claude Code. Every variable whose Claude Code
+// name starts with CLAUDE_CODE_, CLAUDE_ or ANTHROPIC_ has an SXH_
+// equivalent with identical behaviour (Aliases):
+//
+//	CLAUDE_CODE_X  ->  SXH_X
+//	CLAUDE_X       ->  SXH_X
+//	ANTHROPIC_X    ->  SXH_ANTHROPIC_X
+//
+// When both names are set in the same place, the SXH_ name wins (a name
+// set to the empty string counts as unset when the other has a value). Readers
+// ask for either name through Lookup, Get or Aliased and receive the
+// pair's value; writers of child-process environments use Pair so the
+// child sees both names.
+//
+// Layered resolves a pair layer by layer (highest layer first): the
+// first layer that sets either name decides, so a project settings file
+// that sets CLAUDE_CODE_MAX_RETRIES overrides SXH_MAX_RETRIES from the
+// daemon's launch environment.
+package envx
+
+import "os"
+
+// Kind says how sxh uses a variable.
+type Kind string
+
+const (
+	// Read: sxh reads the variable.
+	Read Kind = "read"
+	// Set: sxh sets the variable for the processes it starts (hooks,
+	// MCP servers, monitors, shell commands).
+	Set Kind = "set"
+)
+
+// Alias is one pair of equivalent names.
+type Alias struct {
+	SXH    string
+	Claude string
+	Kind   Kind
+	// Note is the one-line meaning (docs/configuration.md lists them).
+	Note string
+}
+
+// Aliases is the table of equivalent names. docs/configuration.md
+// ("Environment variables shared with Claude Code") reproduces it; a test
+// fails when a Claude Code name in the source has no entry.
+var Aliases = []Alias{
+	// Model API (Anthropic provider).
+	{"SXH_ANTHROPIC_API_KEY", "ANTHROPIC_API_KEY", Read, "API key of the anthropic provider (discovered provider, or an anthropic provider without api_key_env)"},
+	{"SXH_ANTHROPIC_BASE_URL", "ANTHROPIC_BASE_URL", Read, "base URL of an anthropic provider that configures none"},
+	{"SXH_ANTHROPIC_CUSTOM_HEADERS", "ANTHROPIC_CUSTOM_HEADERS", Read, "extra request headers (\"Name: Value\" lines) of an anthropic provider that configures none"},
+	// Model request behaviour.
+	{"SXH_MAX_RETRIES", "CLAUDE_CODE_MAX_RETRIES", Read, "retries of a failed model request (default 10, at most 15)"},
+	{"SXH_OVERLOADED_RETRY_BASE_DELAY_MS", "CLAUDE_CODE_OVERLOADED_RETRY_BASE_DELAY_MS", Read, "base backoff of overloaded (529/503) retries, milliseconds"},
+	{"SXH_OVERLOADED_RETRY_MAX_DELAY_MS", "CLAUDE_CODE_OVERLOADED_RETRY_MAX_DELAY_MS", Read, "backoff cap of overloaded retries, milliseconds"},
+	{"SXH_STREAM_IDLE_TIMEOUT_MS", "CLAUDE_STREAM_IDLE_TIMEOUT_MS", Read, "stream idle timeout in milliseconds (raised to 5 min, at most 30); SXH_STREAM_IDLE_TIMEOUT (a duration) wins over both"},
+	{"SXH_DISABLE_RESPONSE_COMPRESSION", "CLAUDE_CODE_DISABLE_RESPONSE_COMPRESSION", Read, "ask servers for uncompressed responses"},
+	{"SXH_DISABLE_NONESSENTIAL_TRAFFIC", "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC", Read, "accepted; sxh sends no non-essential traffic"},
+	// Proxy and TLS.
+	{"SXH_HTTPS_PROXY", "CLAUDE_CODE_HTTPS_PROXY", Read, "last-resort HTTPS proxy of the proxy variables derived for shell commands (npm, Yarn, JVM, ...)"},
+	{"SXH_HTTP_PROXY", "CLAUDE_CODE_HTTP_PROXY", Read, "last-resort HTTP proxy of the proxy variables derived for shell commands"},
+	{"SXH_CERT_STORE", "CLAUDE_CODE_CERT_STORE", Read, "trust sources (\"bundled\", \"system\"); both mean the system store"},
+	{"SXH_CLIENT_CERT", "CLAUDE_CODE_CLIENT_CERT", Read, "client certificate (PEM) for mutual TLS"},
+	{"SXH_CLIENT_KEY", "CLAUDE_CODE_CLIENT_KEY", Read, "client key (PEM) for mutual TLS"},
+	{"SXH_CLIENT_KEY_PASSPHRASE", "CLAUDE_CODE_CLIENT_KEY_PASSPHRASE", Read, "passphrase of an encrypted client key"},
+	// Agents and hooks.
+	{"SXH_STOP_HOOK_BLOCK_CAP", "CLAUDE_CODE_STOP_HOOK_BLOCK_CAP", Read, "consecutive Stop-hook blocks honoured (default 8)"},
+	{"SXH_SUBAGENT_EFFORT", "CLAUDE_CODE_SUBAGENT_EFFORT", Read, "default effort of subagents (agents.subagent_effort)"},
+	{"SXH_DISABLE_BACKGROUND_TASKS", "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS", Read, "run every subagent in the foreground (agents.disable_background_tasks)"},
+	// Files.
+	{"SXH_CONFIG_DIR", "CLAUDE_CONFIG_DIR", Read, "Claude Code's configuration directory (default ~/.claude), whose settings.json env sxh reads; not sxh's own configuration directory"},
+	// Set for child processes.
+	{"SXH_PROJECT_DIR", "CLAUDE_PROJECT_DIR", Set, "workspace root, in hook, MCP server and monitor environments"},
+	{"SXH_PLUGIN_ROOT", "CLAUDE_PLUGIN_ROOT", Set, "plugin directory, in plugin hook and monitor environments and ${...} substitution"},
+	{"SXH_EFFORT", "CLAUDE_EFFORT", Set, "the session's effective effort level, in shell command environments"},
+}
+
+var index = func() map[string]Alias {
+	m := make(map[string]Alias, 2*len(Aliases))
+	for _, a := range Aliases {
+		m[a.SXH], m[a.Claude] = a, a
+	}
+	return m
+}()
+
+// Find returns the pair a name belongs to.
+func Find(name string) (Alias, bool) {
+	a, ok := index[name]
+	return a, ok
+}
+
+// Names returns the names to consult for name, highest precedence first:
+// the SXH_ name then the Claude Code name for an aliased variable, else
+// name alone.
+func Names(name string) []string {
+	if a, ok := index[name]; ok {
+		return []string{a.SXH, a.Claude}
+	}
+	return []string{name}
+}
+
+// Source reads one environment variable (os.LookupEnv, a map, ...).
+type Source func(string) (string, bool)
+
+// Aliased resolves aliases over src: asking for either name of a pair
+// returns the SXH_ name's value when it is set (and not empty), else the
+// Claude Code name's. A nil src is the process environment.
+func Aliased(src Source) Source {
+	if src == nil {
+		src = os.LookupEnv
+	}
+	return func(name string) (string, bool) { return pick(src, Names(name)) }
+}
+
+// pick returns the first non-empty value of names in src; a name set to
+// the empty string counts as set only when no other name has a value.
+func pick(src Source, names []string) (string, bool) {
+	set := false
+	for _, n := range names {
+		if v, ok := src(n); ok {
+			if v != "" {
+				return v, true
+			}
+			set = true
+		}
+	}
+	return "", set
+}
+
+// Lookup reads a variable of the process environment, resolving aliases.
+func Lookup(name string) (string, bool) { return Aliased(os.LookupEnv)(name) }
+
+// Get is Lookup without the presence flag.
+func Get(name string) string {
+	v, _ := Lookup(name)
+	return v
+}
+
+// Map is a Source over a map.
+func Map(m map[string]string) Source {
+	return func(k string) (string, bool) {
+		v, ok := m[k]
+		return v, ok
+	}
+}
+
+// Layered combines sources, highest precedence first. A pair is resolved
+// per layer: the first layer that sets either name of it decides (and
+// within that layer the SXH_ name wins). nil layers are skipped.
+func Layered(layers ...Source) Source {
+	var ls []Source
+	for _, l := range layers {
+		if l != nil {
+			ls = append(ls, l)
+		}
+	}
+	return func(name string) (string, bool) {
+		names := Names(name)
+		for _, l := range ls {
+			if v, ok := pick(l, names); ok {
+				return v, true
+			}
+		}
+		return "", false
+	}
+}
+
+// Pair returns KEY=VALUE entries for name and its alias (both names of
+// the pair, SXH_ first), for the environment of a child process.
+func Pair(name, value string) []string {
+	out := make([]string, 0, 2)
+	for _, n := range Names(name) {
+		out = append(out, n+"="+value)
+	}
+	return out
+}

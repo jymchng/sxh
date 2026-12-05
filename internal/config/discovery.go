@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/sxh-io/sxh/internal/envx"
 )
 
 // Provider auto-detection (first run): the environment variables that
@@ -75,7 +77,8 @@ func fileExists(p string) bool {
 //   - the deterministic fake provider is not built in: it exists only
 //     when the file or SXH_PROVIDER_* names it;
 //   - when no provider is configured, one is detected from the
-//     environment (ANTHROPIC_API_KEY, then OPENAI_API_KEY; keys are
+//     environment (ANTHROPIC_API_KEY or SXH_ANTHROPIC_API_KEY, then
+//     OPENAI_API_KEY; keys are
 //     referenced by variable name, never copied). With no key either,
 //     the default provider is the "unconfigured" placeholder: the daemon
 //     starts, and clients are told how to configure a provider.
@@ -132,11 +135,11 @@ func resolveProviders(c *Config) {
 	}
 	if p.Default == "" && len(p.Registry) == 0 {
 		switch {
-		case os.Getenv(EnvAnthropicKey) != "":
+		case envx.Get(EnvAnthropicKey) != "":
 			p.Default = "anthropic"
 			p.Registry["anthropic"] = ProviderConfig{
 				Type: "anthropic", Model: DefaultAnthropicModel, APIKeyEnv: EnvAnthropicKey,
-				BaseURL: os.Getenv("ANTHROPIC_BASE_URL"), Timeout: Duration(10 * time.Minute),
+				BaseURL: envx.Get("ANTHROPIC_BASE_URL"), BaseURLEnv: "ANTHROPIC_BASE_URL", Timeout: Duration(10 * time.Minute),
 			}
 		case os.Getenv(EnvOpenAIKey) != "":
 			p.Default = "openai"

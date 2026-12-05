@@ -3,11 +3,11 @@ package extmodule
 import (
 	"context"
 	"fmt"
-	"os"
 	"strconv"
 	"strings"
 
 	"github.com/sxh-io/sxh/internal/application"
+	"github.com/sxh-io/sxh/internal/envx"
 	"github.com/sxh-io/sxh/internal/hooks"
 )
 
@@ -16,8 +16,8 @@ import (
 // working. The turn has already ended in sxh's loop, so the feedback is
 // sent as the session's next input (source system, turn metadata
 // stop_hook_blocks), and that turn's Stop hooks get stop_hook_active: true.
-// After CLAUDE_CODE_STOP_HOOK_BLOCK_CAP (default 8; SXH_STOP_HOOK_BLOCK_CAP
-// wins) consecutive blocks the block is overridden and the session is
+// After SXH_STOP_HOOK_BLOCK_CAP or CLAUDE_CODE_STOP_HOOK_BLOCK_CAP (default
+// 8; the SXH_ name wins) consecutive blocks the block is overridden and the session is
 // told why.
 
 // MetaStopHook marks a turn started by a blocking Stop hook; its value
@@ -30,11 +30,9 @@ const defaultStopHookCap = 8
 // stopHookCap is the number of consecutive blocks honoured (0 or less:
 // no cap).
 func stopHookCap() int {
-	for _, k := range []string{"SXH_STOP_HOOK_BLOCK_CAP", "CLAUDE_CODE_STOP_HOOK_BLOCK_CAP"} {
-		if v := strings.TrimSpace(os.Getenv(k)); v != "" {
-			if n, err := strconv.Atoi(v); err == nil {
-				return n
-			}
+	if v := strings.TrimSpace(envx.Get("CLAUDE_CODE_STOP_HOOK_BLOCK_CAP")); v != "" {
+		if n, err := strconv.Atoi(v); err == nil {
+			return n
 		}
 	}
 	return defaultStopHookCap
@@ -124,7 +122,7 @@ func (m *Module) stopCapReached(ctx context.Context, sessionID, turnID string, n
 	if limit := stopHookCap(); limit > 0 && n > limit {
 		msg := fmt.Sprintf("A hook blocked the turn from ending %d consecutive times\u2014overriding and ending turn. "+
 			"For Stop/SubagentStop hooks, check stop_hook_active in the input and return success while it's true. "+
-			"Set CLAUDE_CODE_STOP_HOOK_BLOCK_CAP to raise this limit.", n)
+			"Set SXH_STOP_HOOK_BLOCK_CAP (or CLAUDE_CODE_STOP_HOOK_BLOCK_CAP) to raise this limit.", n)
 		_ = m.app.Events().Durable(ctx, sessionID, EventHookStopOverridden, map[string]any{
 			"turn_id": turnID, "blocks": n, "message": msg,
 		})

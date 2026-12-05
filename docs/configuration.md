@@ -299,19 +299,21 @@ Comparison with Claude Code, row by row:
 | `client_cert`, `client_key` | `SXH_CLIENT_CERT`/`SXH_CLIENT_KEY`, `CLAUDE_CODE_CLIENT_CERT`/`CLAUDE_CODE_CLIENT_KEY` | none | Mutual TLS. The files are re-read when they change. |
 | `client_key_passphrase_env` | `SXH_CLIENT_KEY_PASSPHRASE`, `CLAUDE_CODE_CLIENT_KEY_PASSPHRASE` | none | Name of a variable holding the key's passphrase (the passphrase itself never goes in the file). |
 | — | `NODE_TLS_REJECT_UNAUTHORIZED=0`, `SXH_TLS_REJECT_UNAUTHORIZED=0` | verify | Turns certificate verification off (logged as a warning). |
-| `max_retries` | `SXH_MAX_RETRIES`, `CLAUDE_CODE_MAX_RETRIES` | `10` (at most 15) | Retries of a failed model request: 500 ms doubling to 32 s plus up to 25% jitter; `Retry-After`/`retry-after-ms` honoured, more than 60 s fails at once. `CLAUDE_CODE_OVERLOADED_RETRY_BASE_DELAY_MS` / `_MAX_DELAY_MS` tune 529 backoff. |
+| `max_retries` | `SXH_MAX_RETRIES`, `CLAUDE_CODE_MAX_RETRIES` | `10` (at most 15) | Retries of a failed model request: 500 ms doubling to 32 s plus up to 25% jitter; `Retry-After`/`retry-after-ms` honoured, more than 60 s fails at once. `SXH_OVERLOADED_RETRY_BASE_DELAY_MS` / `_MAX_DELAY_MS` (or `CLAUDE_CODE_OVERLOADED_RETRY_BASE_DELAY_MS` / `_MAX_DELAY_MS`) tune 529 backoff. |
 | `api_timeout` | `SXH_API_TIMEOUT` (duration), `API_TIMEOUT_MS` | `10m` (`0` = none) | Wait for a model response's headers. A provider's own `timeout` wins over this key (not over the variables). |
-| `stream_idle_timeout` | `SXH_STREAM_IDLE_TIMEOUT`, `CLAUDE_STREAM_IDLE_TIMEOUT_MS` (raised to 5 min) | `5m` (at most 30 min; `0` off) | Abort a response stream that sends nothing for this long. `API_FORCE_IDLE_TIMEOUT=0` disables it. |
+| `stream_idle_timeout` | `SXH_STREAM_IDLE_TIMEOUT` (duration), `SXH_STREAM_IDLE_TIMEOUT_MS` or `CLAUDE_STREAM_IDLE_TIMEOUT_MS` (milliseconds, raised to 5 min) | `5m` (at most 30 min; `0` off) | Abort a response stream that sends nothing for this long. `API_FORCE_IDLE_TIMEOUT=0` disables it. |
 | — | `SXH_DISABLE_RESPONSE_COMPRESSION`, `CLAUDE_CODE_DISABLE_RESPONSE_COMPRESSION` | off | Ask servers for uncompressed responses. |
 
 Also read from the environment:
 
 - `ANTHROPIC_BASE_URL`, `ANTHROPIC_API_KEY`, `ANTHROPIC_CUSTOM_HEADERS`
-  fill the unset `base_url`, `api_key_env` and `custom_headers_env` of
-  every `anthropic` provider (configured values win).
+  (or `SXH_ANTHROPIC_BASE_URL`, `SXH_ANTHROPIC_API_KEY`,
+  `SXH_ANTHROPIC_CUSTOM_HEADERS`) fill the unset `base_url`,
+  `api_key_env` and `custom_headers_env` of every `anthropic` provider
+  (configured values win).
 - `MCP_TIMEOUT`, `MCP_TOOL_TIMEOUT` (milliseconds) and
   `MCP_OAUTH_CALLBACK_PORT`: see [mcp](#mcp).
-- `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC`, `DISABLE_TELEMETRY`,
+- `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC` (`SXH_DISABLE_NONESSENTIAL_TRAFFIC`), `DISABLE_TELEMETRY`,
   `DO_NOT_TRACK`, `DISABLE_ERROR_REPORTING`, `DISABLE_AUTOUPDATER`,
   `DISABLE_BUG_COMMAND` are accepted. sxh sends no telemetry, error
   reports, update checks or feedback, so they change nothing.
@@ -321,18 +323,52 @@ provider error messages, and the User-Agent `sxh/<version> (external,
 daemon)`.
 
 **Settings files.** The variables above (the list is
-`netx.SettingsEnvKeys`) may also be set in the `env` object of a
-settings file, as Claude Code users do in `~/.claude/settings.json`. At
-start the daemon applies, lowest first: `~/.claude/settings.json` (or
-`$CLAUDE_CONFIG_DIR/settings.json`), sxh's user file
-(`~/.config/sxh/settings.json`), Claude Code's managed file
+`netx.SettingsEnvKeys`; each Claude Code name is also accepted under its
+`SXH_` name) may also be set in the `env` object of a settings file, as
+Claude Code users do in `~/.claude/settings.json` or a project's
+`.claude/settings.json`. At start the daemon applies, lowest first:
+`~/.claude/settings.json` (or `$CLAUDE_CONFIG_DIR/settings.json`), sxh's
+user file (`~/.config/sxh/settings.json`), Claude Code's managed file
 (`/etc/claude-code/managed-settings.json`, macOS
 `/Library/Application Support/ClaudeCode/managed-settings.json`), sxh's
 managed file. A file's value wins over the launch environment, as in
 Claude Code. Each applied name is logged (`network variable from settings
-env`). Project settings files do not change the daemon's own network
-(one daemon serves many workspaces); their `env` still reaches that
-project's shell commands.
+env`).
+
+**Per project.** One daemon serves many workspaces, so a project's
+settings never change the daemon's process environment. Instead every
+request the daemon sends for a session (model calls, model discovery,
+remote MCP servers and their OAuth endpoints) uses that session's
+*effective environment*: the daemon's environment overlaid by these
+layers, lowest first (Claude Code's order: user < project < local <
+command line < managed; at each level sxh's file is above Claude Code's):
+
+| Layer | File | Variables taken |
+|---|---|---|
+| claude-user | `~/.claude/settings.json` (`$CLAUDE_CONFIG_DIR`) | network variables |
+| user | sxh's user file | all of `env` |
+| claude-project | `<workspace>/.claude/settings.json` | network variables |
+| project | `<workspace>/.sxh/settings.json` | all of `env` |
+| claude-local | `<workspace>/.claude/settings.local.json` | network variables |
+| local | `<workspace>/.sxh/settings.local.json` | all of `env` |
+| profile, flag | the session's profile and `--settings` | all of `env` |
+| claude-managed | Claude Code's managed file | network variables |
+| managed | sxh's managed file | all of `env` |
+
+Workspace files count only for a trusted workspace and when the
+session's setting sources include them. From this environment come the
+proxy and `NO_PROXY`, CA bundle and client certificate, `API_TIMEOUT_MS`
+and the stream idle timeout, the retry variables, the provider's key
+(`api_key_env`), custom headers (`header_env`, `custom_headers_env`,
+`ANTHROPIC_CUSTOM_HEADERS`) and, for an `anthropic` provider without a
+configured `base_url`, `ANTHROPIC_BASE_URL`. Sessions whose network
+settings agree share one transport (and its connection pool); a changed
+settings file takes effect from the session's next turn (remote MCP
+servers: from their next connection). An unusable proxy in a project's
+settings (a SOCKS URL) makes that project's requests fail with the
+variable's name, and is logged; other workspaces are unaffected. The
+same `env` still reaches the project's shell commands (sxh's files;
+Claude Code's project files are read for the network variables only).
 
 **Shell commands** inherit the proxy variables and get the derived ones
 other tools read (Yarn, npm, global-agent, Electron, Docker, the Google
@@ -340,8 +376,64 @@ Cloud SDK, fsspec, the JVM); a variable the command already has is kept.
 Sandboxed commands go through the sandbox proxy instead, which forwards
 allowed connections through the corporate proxy (see [sandbox](#sandbox)).
 
-The daemon reads all of this once, at start: run `sxh daemon stop` after
-a change. A bad proxy value stops the daemon with the variable's name.
+The launch environment and the user and managed files are read once, at
+start: run `sxh daemon stop` after a change there. A bad proxy value in
+them stops the daemon with the variable's name. Project files are read
+per session, as above.
+
+## Environment variables shared with Claude Code
+
+Every variable sxh reads or sets under a Claude Code name (`CLAUDE_CODE_*`,
+`CLAUDE_*`, `ANTHROPIC_*`) has an `SXH_` equivalent with the same
+behaviour: `CLAUDE_CODE_X` is `SXH_X`, `CLAUDE_X` is `SXH_X`, and
+`ANTHROPIC_X` is `SXH_ANTHROPIC_X`. When both names are set in the same
+place, the `SXH_` name wins (an empty value counts as unset when the
+other name has one). In layered environments (a project's settings over
+the daemon's environment, see [network](#network)) the pair is resolved
+per layer: a project file that sets `CLAUDE_CODE_MAX_RETRIES` overrides
+`SXH_MAX_RETRIES` from the launch environment. Both names are accepted
+in a settings file's `env`. Variables sxh *sets* for the processes it
+starts (hooks, MCP servers, monitors, shell commands) are set under both
+names. The table is `internal/envx` (`envx.Aliases`); a test fails when
+the source uses a Claude Code name that has no entry.
+
+| SXH name | Claude Code name | Use | Meaning |
+|---|---|---|---|
+| `SXH_ANTHROPIC_API_KEY` | `ANTHROPIC_API_KEY` | reads | API key of the anthropic provider (discovered provider, or an anthropic provider without api_key_env) |
+| `SXH_ANTHROPIC_BASE_URL` | `ANTHROPIC_BASE_URL` | reads | base URL of an anthropic provider that configures none |
+| `SXH_ANTHROPIC_CUSTOM_HEADERS` | `ANTHROPIC_CUSTOM_HEADERS` | reads | extra request headers ("Name: Value" lines) of an anthropic provider that configures none |
+| `SXH_MAX_RETRIES` | `CLAUDE_CODE_MAX_RETRIES` | reads | retries of a failed model request (default 10, at most 15) |
+| `SXH_OVERLOADED_RETRY_BASE_DELAY_MS` | `CLAUDE_CODE_OVERLOADED_RETRY_BASE_DELAY_MS` | reads | base backoff of overloaded (529/503) retries, milliseconds |
+| `SXH_OVERLOADED_RETRY_MAX_DELAY_MS` | `CLAUDE_CODE_OVERLOADED_RETRY_MAX_DELAY_MS` | reads | backoff cap of overloaded retries, milliseconds |
+| `SXH_STREAM_IDLE_TIMEOUT_MS` | `CLAUDE_STREAM_IDLE_TIMEOUT_MS` | reads | stream idle timeout in milliseconds (raised to 5 min, at most 30); SXH_STREAM_IDLE_TIMEOUT (a duration) wins over both |
+| `SXH_DISABLE_RESPONSE_COMPRESSION` | `CLAUDE_CODE_DISABLE_RESPONSE_COMPRESSION` | reads | ask servers for uncompressed responses |
+| `SXH_DISABLE_NONESSENTIAL_TRAFFIC` | `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC` | reads | accepted; sxh sends no non-essential traffic |
+| `SXH_HTTPS_PROXY` | `CLAUDE_CODE_HTTPS_PROXY` | reads | last-resort HTTPS proxy of the proxy variables derived for shell commands (npm, Yarn, JVM, ...) |
+| `SXH_HTTP_PROXY` | `CLAUDE_CODE_HTTP_PROXY` | reads | last-resort HTTP proxy of the proxy variables derived for shell commands |
+| `SXH_CERT_STORE` | `CLAUDE_CODE_CERT_STORE` | reads | trust sources ("bundled", "system"); both mean the system store |
+| `SXH_CLIENT_CERT` | `CLAUDE_CODE_CLIENT_CERT` | reads | client certificate (PEM) for mutual TLS |
+| `SXH_CLIENT_KEY` | `CLAUDE_CODE_CLIENT_KEY` | reads | client key (PEM) for mutual TLS |
+| `SXH_CLIENT_KEY_PASSPHRASE` | `CLAUDE_CODE_CLIENT_KEY_PASSPHRASE` | reads | passphrase of an encrypted client key |
+| `SXH_STOP_HOOK_BLOCK_CAP` | `CLAUDE_CODE_STOP_HOOK_BLOCK_CAP` | reads | consecutive Stop-hook blocks honoured (default 8) |
+| `SXH_SUBAGENT_EFFORT` | `CLAUDE_CODE_SUBAGENT_EFFORT` | reads | default effort of subagents (agents.subagent_effort) |
+| `SXH_DISABLE_BACKGROUND_TASKS` | `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS` | reads | run every subagent in the foreground (agents.disable_background_tasks) |
+| `SXH_CONFIG_DIR` | `CLAUDE_CONFIG_DIR` | reads | Claude Code's configuration directory (default ~/.claude), whose settings.json env sxh reads; not sxh's own configuration directory |
+| `SXH_PROJECT_DIR` | `CLAUDE_PROJECT_DIR` | sets | workspace root, in hook, MCP server and monitor environments |
+| `SXH_PLUGIN_ROOT` | `CLAUDE_PLUGIN_ROOT` | sets | plugin directory, in plugin hook and monitor environments and ${...} substitution |
+| `SXH_EFFORT` | `CLAUDE_EFFORT` | sets | the session's effective effort level, in shell command environments |
+
+Reconciled names: `SXH_MAX_RETRIES`, `SXH_CERT_STORE`, `SXH_CLIENT_CERT`,
+`SXH_CLIENT_KEY`, `SXH_CLIENT_KEY_PASSPHRASE`,
+`SXH_DISABLE_RESPONSE_COMPRESSION` and `SXH_STOP_HOOK_BLOCK_CAP` already
+existed and are the aliases. `SXH_STREAM_IDLE_TIMEOUT` (a Go duration,
+not raised to 5 minutes) stays distinct from `SXH_STREAM_IDLE_TIMEOUT_MS`
+(the alias of `CLAUDE_STREAM_IDLE_TIMEOUT_MS`) and wins over both.
+`SXH_PROVIDER_CUSTOM_HEADERS` (custom headers of the default provider,
+any type) stays distinct from `SXH_ANTHROPIC_CUSTOM_HEADERS`.
+`SXH_CONFIG_DIR` is Claude Code's configuration directory, not sxh's
+(`SXH_CONFIG` names sxh's configuration file). `SXH_EXTRA_CA_CERTS` and
+`SXH_TLS_REJECT_UNAUTHORIZED` pair with Node's `NODE_EXTRA_CA_CERTS` and
+`NODE_TLS_REJECT_UNAUTHORIZED` (not Claude Code names).
 
 ## tools
 
