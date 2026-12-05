@@ -3,6 +3,61 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-05 16:51 CET (full release instruction)
+
+**Owner:** Show me the entire text.
+
+The following text appears in both guides:
+
+- For every merge into `main`, the integration owner must:
+  1. Increment the project version, keeping `VERSION` and the default in
+     `internal/version/version.go` in sync. Use the next appropriate semantic
+     version and ensure the corresponding `v<version>` tag does not exist.
+  2. Run the acceptance checks, commit the version increment on `main`, and
+     push `main` to the remote.
+  3. Tag the resulting commit as `v<version>` and push that tag to `origin`
+     (for example, `git tag v0.1.1` and `git push origin v0.1.1`). Never move
+     or force-push an existing tag.
+  4. Check that `.github/workflows/release.yml` succeeds and publishes the
+     GitHub release; investigate and report any failure. The tag push triggers
+     builds for Linux and macOS on amd64 and arm64.
+
+## 2026-12-05 16:41 CET (tag each merge)
+
+**Owner:** Add fuller instructions to both files instructing agents to tag it too.
+
+Updated both guides: after each merge into `main`, the integration owner increments the version, runs the checks, commits and pushes `main`, creates and pushes the matching `v<version>` tag, and checks the release workflow.
+
+## 2026-12-05 16:34 CET (binary release workflow)
+
+**Owner:** Is there a GitHub workflow that releases the binary for different OSes?
+
+Yes. `.github/workflows/release.yml` builds and publishes `sxh` and `sxh-daemon` for Linux and macOS, each on amd64 and arm64. It runs when a `v*` tag is pushed or manually for an existing tag. It verifies the code, packages the binaries with checksums, and creates or updates a GitHub release. Windows is not included. A merge to main alone does not trigger it.
+
+## 2026-12-05 16:33 CET (exact version rule)
+
+**Owner:** Show me the exact text you wrote.
+
+The same line appears in both files:
+
+> Increment the project version every time a merge into `main` is made.
+
+## 2026-12-05 16:33 CET (version on merge)
+
+**Owner:** Add to AGENTS.md and CLAUDE.md that the version must be incremented every time a merge to main is done.
+
+Updated both guides to require a project version increment for every merge into `main`.
+
+## 2026-12-05 15:30 CET (question "Type something.", hub rename, `!` differences, "auto on")
+
+**Owner:** Align with Claude Code: (1) the "Type something." option in agent questions; (2) the agents hub Ctrl+R rename screen; (3) fix the three remaining `!` differences (messages name sxh's tools, background-command completion notice is not Claude Code's XML, saved-output previews are not collapsed); (4) rename 'bypass permissions on' to 'auto on'.
+
+Two Fable agents on separate files:
+- `worktree-agent-tuidialogs`: the "Type something." row (placeholder, cursor, typed text, hints, Enter), the hub rename (Claude Code edits the name in the row and shows `enter to save · esc to cancel`; the agent checks the exact rules in the bundle), and the footer label `⏵⏵ auto on`. That last one follows your decision, which overrides the Claude Code text kept earlier; the difference is recorded in docs/cc-parity.
+- `worktree-agent-bangparity`: Claude Code's exact wording for backgrounded and saved `!` commands, with the tool names it uses made callable in sxh so the text still works; Claude Code's XML completion notice for background commands; and older saved-output previews collapsed in the transcript as Claude Code does.
+
+Both are checked against the installed Claude Code 2.1.336 and live in tmux. I merge each after review and the full checks.
+
 ## 2026-12-05 15:20 CET (mention space, history, footer pill: done)
 
 **Owner:** (the 14:10 report: no space after a directory @-mention, shared input history, missing `N shells` pill, maybe use `⏵⏵ auto on`)

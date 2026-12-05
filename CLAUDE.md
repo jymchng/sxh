@@ -19,6 +19,18 @@ These rules apply to every human or AI contributor, including subagents.
 - Implementers never push to or merge into `main`. The integration owner
   reviews each branch, merges it into `main`, runs the full checks, and
   **commits and pushes `main` to the remote regularly**.
+- For every merge into `main`, the integration owner must:
+  1. Increment the project version, keeping `VERSION` and the default in
+     `internal/version/version.go` in sync. Use the next appropriate semantic
+     version and ensure the corresponding `v<version>` tag does not exist.
+  2. Run the acceptance checks, commit the version increment on `main`, and
+     push `main` to the remote.
+  3. Tag the resulting commit as `v<version>` and push that tag to `origin`
+     (for example, `git tag v0.1.1` and `git push origin v0.1.1`). Never move
+     or force-push an existing tag.
+  4. Check that `.github/workflows/release.yml` succeeds and publishes the
+     GitHub release; investigate and report any failure. The tag push triggers
+     builds for Linux and macOS on amd64 and arm64.
 - The local clone uses `core.fileMode=false`; file permission bits are not
   part of commits.
 
