@@ -293,3 +293,11 @@ func TestPlainMarkdownLeavesCodeAlone(t *testing.T) {
 		t.Fatalf("fenced tables and lone pipes stay: %q", got)
 	}
 }
+
+// PERM-08: linear mode announces bypassPermissions with the footer's
+// indicator text, "auto on" (owner decision 2026-12-05).
+func TestModeAnnouncementBypassAutoOn(t *testing.T) {
+	if got := modeAnnouncement("bypassPermissions", "default"); got != "[auto on]" {
+		t.Fatalf("got %q", got)
+	}
+}

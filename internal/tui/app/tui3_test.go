@@ -130,7 +130,7 @@ func TestModeCycleBypassAndRefusal(t *testing.T) {
 		t.Fatalf("refusal:\n%s", s)
 	}
 	f.configChanged(ModeBypass)
-	if s := f.screen(); !strings.Contains(s, "⏵⏵ bypass permissions on") || strings.Contains(s, "bypass permissions on (shift+tab") {
+	if s := f.screen(); !strings.Contains(s, "⏵⏵ auto on") || strings.Contains(s, "auto on (shift+tab") {
 		t.Fatalf("bypass footer:\n%s", s)
 	}
 }

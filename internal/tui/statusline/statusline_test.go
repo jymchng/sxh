@@ -155,3 +155,18 @@ func TestRegisterSegmentSeam(t *testing.T) {
 		t.Fatalf("got %q", got)
 	}
 }
+
+// PERM-08: bypassPermissions reads "⏵⏵ auto on" (owner decision
+// 2026-12-05; Claude Code says "bypass permissions on"), in the error
+// colour and without a cycle hint.
+func TestFooterBypassReadsAutoOn(t *testing.T) {
+	c := ctx(sessionWith(map[string]string{"permission_mode": "bypassPermissions"}))
+	c.Gate = func(g string) bool { return g == "session_configure" }
+	got := plain(Footer(c, "", 120))
+	if got != "  ⏵⏵ auto on · ? for shortcuts" || strings.Contains(got, "bypass") {
+		t.Fatalf("got %q", got)
+	}
+	if !strings.Contains(Footer(c, "", 120), c.Theme.Render(theme.Error, "⏵⏵ auto on")) {
+		t.Fatalf("bypass indicator not in the error colour: %q", Footer(c, "", 120))
+	}
+}

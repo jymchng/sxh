@@ -72,11 +72,16 @@ func init() {
 	}})
 }
 
+// BypassIndicator is the footer's bypassPermissions indicator: "auto on"
+// (owner decision 2026-12-05; Claude Code says "bypass permissions on").
+const BypassIndicator = "auto on"
+
 // modeSegment shows the permission mode the daemon reports (session config
 // "permission_mode"; design §2.1 priority 1, PERM-08) in Claude Code
 // 2.1.336's words (`<symbol> <indicator> on`): acceptEdits "accept edits
-// on", plan "plan mode on", bypassPermissions "bypass permissions on",
-// dontAsk "don't ask on", auto "auto mode on". The default (manual)
+// on", plan "plan mode on", dontAsk "don't ask on", auto "auto mode
+// on". bypassPermissions reads "auto on" where Claude Code says "bypass
+// permissions on" (owner decision 2026-12-05, a deliberate difference). The default (manual)
 // mode shows nothing, as in Claude Code without auto mode: the footer
 // keeps "? for shortcuts". Bypass has no cycle hint (it leaves the cycle
 // only through Shift+Tab when launched with it).
@@ -98,7 +103,7 @@ func modeSegment(c Ctx) (string, string) {
 	case "dontAsk":
 		glyph, text = c.Glyphs.Pause, "don't ask on"
 	case "bypassPermissions":
-		glyph, text, tok, cycle = c.Glyphs.AcceptEdits, "bypass permissions on", theme.Error, false
+		glyph, text, tok, cycle = c.Glyphs.AcceptEdits, BypassIndicator, theme.Error, false
 	default:
 		glyph, text = c.Glyphs.Pause, mode+" mode on"
 	}

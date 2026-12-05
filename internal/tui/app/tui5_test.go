@@ -1152,17 +1152,19 @@ func TestTUI5TasksFForegroundsBackgroundAgent(t *testing.T) {
 // 2.1.336: `⏵⏵ auto mode on · 33 background tasks · esc to interrupt ·
 // ↓ to manage`). Narrow rows drop the hints first and keep the pill (it
 // used to be the first segment dropped, so `⏵⏵ bypass permissions on ·
-// esc to interrupt` showed with a shell running). BG-02.
+// esc to interrupt` showed with a shell running; bypass now reads
+// `⏵⏵ auto on`, owner decision 2026-12-05). BG-02.
 func TestTUI5FooterShellsPillMidTurn(t *testing.T) {
 	cases := []struct {
 		w    int
 		want string
 	}{
-		{120, "  ⏵⏵ bypass permissions on · 1 shell · esc to interrupt · ↓ to manage"},
-		{100, "  ⏵⏵ bypass permissions on · 1 shell · esc to interrupt · ↓ to manage"},
-		{80, "  ⏵⏵ bypass permissions on · 1 shell · esc to interrupt · ↓ to manage"},
-		{60, "  ⏵⏵ bypass permissions on · 1 shell · esc to interrupt"},
-		{50, "  ⏵⏵ bypass permissions on · 1 shell"},
+		{120, "  ⏵⏵ auto on · 1 shell · esc to interrupt · ↓ to manage"},
+		{100, "  ⏵⏵ auto on · 1 shell · esc to interrupt · ↓ to manage"},
+		{80, "  ⏵⏵ auto on · 1 shell · esc to interrupt · ↓ to manage"},
+		{60, "  ⏵⏵ auto on · 1 shell · esc to interrupt · ↓ to manage"},
+		{50, "  ⏵⏵ auto on · 1 shell · esc to interrupt"},
+		{40, "  ⏵⏵ auto on · 1 shell"},
 	}
 	for _, c := range cases {
 		t.Run(fmt.Sprint(c.w), func(t *testing.T) {
@@ -1182,13 +1184,13 @@ func TestTUI5FooterShellsPillMidTurn(t *testing.T) {
 			}
 			// Down focuses the pill; its hint becomes `enter to view tasks`.
 			f.key("down")
-			if got := strings.TrimRight(lastLine(f.screen()), " "); got != "  ⏵⏵ bypass permissions on ·  1 shell  · esc to interrupt · enter to view tasks" {
+			if got := strings.TrimRight(lastLine(f.screen()), " "); got != "  ⏵⏵ auto on ·  1 shell  · esc to interrupt · enter to view tasks" {
 				t.Fatalf("focused footer %q", got)
 			}
 			// Idle: no `? for shortcuts` beside the pill.
 			f.key("esc")
 			completeTurn(f, "turn-1")
-			if got := strings.TrimRight(lastLine(f.screen()), " "); got != "  ⏵⏵ bypass permissions on · 1 shell · ↓ to manage" {
+			if got := strings.TrimRight(lastLine(f.screen()), " "); got != "  ⏵⏵ auto on · 1 shell · ↓ to manage" {
 				t.Fatalf("idle footer %q", got)
 			}
 		})
