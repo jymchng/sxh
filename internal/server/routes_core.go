@@ -19,7 +19,11 @@ import (
 	"github.com/sxh-io/sxh/internal/version"
 )
 
-func init() { RegisterRoutes("core", coreRoutes) }
+func init() {
+	RegisterRoutes("core", coreRoutes)
+	// session.delete removes the subagent descendants too (deleted_ids).
+	RegisterFeatures("session_delete_tree")
+}
 
 // coreRoutes declares the Phase-0 protocol surface. New areas add their
 // own routes_<area>.go module instead of editing this file.
@@ -220,10 +224,13 @@ func coreRoutes(s *Server) []RouteSpec {
 			if perr != nil {
 				return nil, perr
 			}
-			if err := app.SessionDelete(ctx, p.SessionID); err != nil {
+			// The session and its subagent descendants (feature
+			// session_delete_tree, docs/protocol.md).
+			ids, err := app.SessionDeleteTree(ctx, p.SessionID, clientOf(ctx))
+			if err != nil {
 				return nil, appErr(err)
 			}
-			return map[string]any{"deleted": true}, nil
+			return map[string]any{"deleted": true, "deleted_ids": ids}, nil
 		}},
 		{Method: methods.SessionAttach, NoAttachment: true, Handler: func(ctx context.Context, params json.RawMessage) (any, *jsonrpc.Error) {
 			var p struct {

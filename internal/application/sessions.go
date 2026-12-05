@@ -271,37 +271,11 @@ func archivedEvent(sess *session.Session, reason string) Event {
 	return evm(event.SessionArchived, map[string]any{"session_id": sess.ID, "status": sess.Status.String(), "name": sess.Name, "reason": reason})
 }
 
-// SessionDelete removes an archived session and its dependent rows.
+// SessionDelete removes an archived session, its subagent descendants
+// and their dependent rows (see SessionDeleteTree).
 func (s *Services) SessionDelete(ctx context.Context, id string) error {
-	sess, err := s.SessionGet(ctx, id)
-	if err != nil {
-		return err
-	}
-	if sess.Status != session.Archived {
-		return fmt.Errorf("%w: only archived sessions can be deleted", ErrConflict)
-	}
-	return s.db.WithTx(ctx, func(tx *sqlTx) error {
-		for _, stmt := range []struct {
-			q    string
-			args []any
-		}{
-			{"DELETE FROM conversation_items WHERE session_id=?", []any{id}},
-			{"DELETE FROM turns WHERE session_id=?", []any{id}},
-			{"DELETE FROM attachments WHERE session_id=?", []any{id}},
-			{"DELETE FROM approvals WHERE session_id=?", []any{id}},
-			{"DELETE FROM checkpoints WHERE session_id=?", []any{id}},
-			{"DELETE FROM artifacts WHERE session_id=?", []any{id}},
-			{"DELETE FROM outbox WHERE session_id=?", []any{id}},
-			{"DELETE FROM events WHERE session_id=?", []any{id}},
-			{"DELETE FROM sequences WHERE scope=?", []any{"evt:" + id}},
-			{"DELETE FROM sequences WHERE scope=?", []any{"itm:" + id}},
-		} {
-			if _, err := tx.ExecContext(ctx, stmt.q, stmt.args...); err != nil {
-				return err
-			}
-		}
-		return s.repos.Sessions.DeleteTx(ctx, tx, id)
-	})
+	_, err := s.SessionDeleteTree(ctx, id, "")
+	return err
 }
 
 // attachClient (actor path) persists the attachment.

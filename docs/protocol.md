@@ -182,7 +182,22 @@ area: [workspace](protocol/workspace.md), [memory](protocol/memory.md),
   `clear`, `resume`, `logout`, `prompt_input_exit` or `other` (default);
   another value is `-32602`. It rides on `session.archived {…, reason}` and
   is the `SessionEnd` hook's reason and matcher subject.
-- `session.delete {session_id}` → `{deleted}` — archived sessions only
+- `session.delete {session_id}` → `{deleted, deleted_ids}` — archived
+  sessions only (`-32002` conflict otherwise). With feature
+  `session_delete_tree` (HUB-12) the session is deleted with its whole
+  subagent tree (sessions of kind `subagent` reached through
+  `parent_session_id`, at any depth; forks are independent and kept), as
+  Claude Code's `claude rm` removes a job with the subagents running in
+  it. Still-open descendants are stopped first (as `agent.cancel`, then
+  `session.terminate`), the call waits up to 5 s for their turns to end and
+  refuses with a conflict, deleting nothing, if one is still running (Claude
+  Code refuses the same way when it cannot confirm the kill). It also
+  refuses when the calling client is attached to one of the descendants:
+  a client never deletes the session it is attached to. Then every session
+  of the tree and its rows are deleted in one transaction. `deleted_ids`
+  lists the deleted sessions, the session first, then its descendants
+  (breadth first). A daemon without the feature answers `{deleted}` and
+  deletes that session only.
 - `session.terminate {session_id}` → `{session_id, terminated, status,
   cancelled_turns, children}` (feature `session_terminate`, HUB-12) — stops
   the session for good, as opposed to `turn.cancel` (one turn) and

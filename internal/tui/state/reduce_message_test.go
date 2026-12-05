@@ -220,3 +220,41 @@ func TestItemAccessors(t *testing.T) {
 		t.Error("bad content tool call")
 	}
 }
+
+// TestLateDurableItemKeepsNextCallText: durable events wait for their
+// records, so the next model call's message.delta can arrive before the
+// tool_call (or assistant_message) item of the previous call. That late
+// item must not wipe the text it does not hold (the live order seen in
+// TestLiveQueuedSubagentNoticeIsHidden).
+func TestLateDurableItemKeepsNextCallText(t *testing.T) {
+	s := loaded(t, 10)
+	s.Apply(durable(11, "turn.started", obj{"turn_id": "t1"}))
+	// Call m1 announces tool call c1; call m2 starts streaming before
+	// c1's tool_call item is applied.
+	s.ApplyEphemeral(ephemeral(20, "tool.started", obj{"turn_id": "t1", "item_id": "m1", "call_id": "c1", "name": "task", "streamed": false}))
+	s.ApplyEphemeral(ephemeral(21, "message.delta", obj{"turn_id": "t1", "item_id": "m2", "kind": "text", "delta": "Still working. "}))
+	st := s.Stream("t1")
+	s.Apply(withItem(durable(12, "message.created", obj{"item_id": "i1"}), callItem("i1", "t1", 1, "c1", "task")))
+	if st.Text != "Still working. " {
+		t.Fatalf("late tool call of call m1 wiped call m2's text: %q", st.Text)
+	}
+	// A late assistant item of an earlier call that the text does not
+	// start with leaves the text too.
+	s.Apply(withItem(durable(13, "message.created", obj{"item_id": "m0"}), assistantItem("m0", "t1", 2, "Earlier words")))
+	if st.Text != "Still working. " {
+		t.Fatalf("late assistant item of call m0 wiped call m2's text: %q", st.Text)
+	}
+	// The call's own assistant item replaces the streamed text.
+	s.ApplyEphemeral(ephemeral(22, "message.delta", obj{"turn_id": "t1", "item_id": "m2", "kind": "text", "delta": "Done."}))
+	s.Apply(withItem(durable(14, "message.created", obj{"item_id": "m2"}), assistantItem("m2", "t1", 3, "Still working. Done.")))
+	if st.Text != "" {
+		t.Fatalf("own assistant item left %q", st.Text)
+	}
+	// A tool call of the streaming call still supersedes its preamble.
+	s.ApplyEphemeral(ephemeral(23, "message.delta", obj{"turn_id": "t1", "item_id": "m3", "kind": "text", "delta": "I'll run ls"}))
+	s.ApplyEphemeral(ephemeral(24, "tool.started", obj{"turn_id": "t1", "item_id": "m3", "call_id": "c2", "name": "bash", "streamed": true}))
+	s.Apply(withItem(durable(15, "message.created", obj{"item_id": "i2"}), callItem("i2", "t1", 4, "c2", "bash")))
+	if st.Text != "" {
+		t.Fatalf("same-call preamble after tool call = %q", st.Text)
+	}
+}

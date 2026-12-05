@@ -17,7 +17,13 @@
 #      confirm"), a second Ctrl+X deletes it (gone from sxh-daemon, as
 #      Claude Code deletes the job; owner decision 2026-12-04);
 #   7. Claude Code's words: groups Needs input / Working / Completed, the
-#      counts line "N awaiting input · N working · N completed".
+#      counts line "N awaiting input · N working · N completed";
+#   8. deleting a parent session deletes its subagent sessions too
+#      (session.delete removes the tree, feature session_delete_tree, as
+#      Claude Code's `claude rm` removes the job with its subagents): a
+#      dispatched task starts a background subagent, Ctrl+X twice on the
+#      parent row, and neither the parent nor any subagent remains in
+#      sxh-daemon (session list, every kind).
 # With WITH_CLAUDE=1 the rename steps also run in `claude agents` (an isolated
 # CLAUDE_CONFIG_DIR in the work dir, a `!` shell job, no model call) and
 # both screens are printed for comparison; the isolated sessions and
@@ -209,6 +215,58 @@ screen "$SOCK" | grep -q "$NEW" && bad "the row stayed" || ok "the row left the 
 gone() { sessions | python3 -c 'import json,sys; sys.exit(0 if not any(s.get("name")==sys.argv[1] for s in json.load(sys.stdin)) else 1)' "$1"; }
 for ((i = 0; i < 20; i++)); do gone "$NEW" && break; sleep 0.25; done
 gone "$NEW" && ok "sxh-daemon deleted it (session list no longer has it)" || bad "still in sxh-daemon: $(sessions | grep -A3 "$NEW" | head -4)"
+
+say "sxh agents: deleting a parent deletes its subagents"
+PTASK='use the task tool once with run_in_background true and the prompt "reply with the single word pong", then reply with the single word started'
+tmux -S "$SOCK" send-keys -l -- "$PTASK"
+sleep 0.3
+tmux -S "$SOCK" send-keys Enter
+# subs PARENT_ID: the subagent sessions below a session (any depth).
+subs() {
+	sessions | python3 -c 'import json,sys
+rows=json.load(sys.stdin) or []
+tree={sys.argv[1]}
+changed=True
+while changed:
+    changed=False
+    for s in rows:
+        if s.get("parent_session_id") in tree and s["id"] not in tree:
+            tree.add(s["id"]); changed=True
+tree.discard(sys.argv[1]); print(" ".join(sorted(tree)))' "$1"
+}
+PID=""
+for ((i = 0; i < 120; i++)); do
+	PID=$(sessions | python3 -c 'import json,sys
+for s in json.load(sys.stdin) or []:
+    if (s.get("name") or "").startswith("use the task tool"): print(s["id"]); break' 2>/dev/null || true)
+	[ -n "$PID" ] && [ -n "$(subs "$PID")" ] && break
+	sleep 0.5
+done
+KIDS=$( [ -n "$PID" ] && subs "$PID" || true)
+if [ -n "$KIDS" ]; then ok "the parent $PID started subagents: $KIDS"; else bad "no subagent session under the dispatched parent ($PID)"; fi
+# Select the parent row (the model may still be working: the first
+# Ctrl+X then stops it, as in Claude Code).
+for ((i = 0; i < 12; i++)); do
+	selected "$SOCK" | grep -q 'use the task tool' && break
+	tmux -S "$SOCK" send-keys Up
+	sleep 0.3
+done
+selected "$SOCK" | grep -q 'use the task tool' && ok "the parent row is selected" || bad "could not select the parent row: $(selected "$SOCK")"
+tmux -S "$SOCK" send-keys C-x
+wait_for "$SOCK" 'ctrl\+x again to remove' 3 && ok "the parent row is armed" || bad "no arm on the parent row"
+tmux -S "$SOCK" send-keys C-x
+for ((i = 0; i < 40; i++)); do screen "$SOCK" | grep -q 'use the task tool' || break; sleep 0.25; done
+screen "$SOCK" | grep -q 'use the task tool' && bad "the parent row stayed: $(screen "$SOCK" | grep -m1 'use the task tool\|remove')" || ok "the parent row left the list"
+left() { # ids still known to sxh-daemon among the arguments (every kind)
+	sessions | python3 -c 'import json,sys
+have={s["id"] for s in json.load(sys.stdin) or []}
+print(" ".join(i for i in sys.argv[1:] if i in have))' "$@"
+}
+if [ -n "$PID" ]; then
+	for ((i = 0; i < 40; i++)); do [ -z "$(left $PID $KIDS | tr -d ' \n')" ] && break; sleep 0.25; done
+	rest=$(left $PID $KIDS | tr -s ' \n' ' ')
+	[ -z "${rest// /}" ] && ok "sxh-daemon has neither the parent nor its subagents" || bad "still in sxh-daemon: $rest"
+fi
 
 if [ "${WITH_CLAUDE:-0}" = 1 ]; then
 	command -v claude >/dev/null || { echo "WITH_CLAUDE=1 needs claude on PATH" >&2; exit 2; }

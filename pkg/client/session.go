@@ -204,6 +204,24 @@ func (c *Client) SessionArchive(ctx context.Context, sessionID, reason string) (
 	return &out, nil
 }
 
+// SessionDeleteResult is the answer of session.delete.
+type SessionDeleteResult struct {
+	Deleted bool `json:"deleted"`
+	// DeletedIDs lists the deleted sessions: the session first, then its
+	// subagent descendants (feature session_delete_tree).
+	DeletedIDs []string `json:"deleted_ids"`
+}
+
+// SessionDelete deletes an archived session for good, with its subagent
+// descendants (admin role).
+func (c *Client) SessionDelete(ctx context.Context, sessionID string) (*SessionDeleteResult, error) {
+	var out SessionDeleteResult
+	if err := c.Do(ctx, "session.delete", map[string]any{"session_id": sessionID}, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
 func (c *Client) SessionTerminate(ctx context.Context, sessionID string) (*TerminateResult, error) {
 	var out TerminateResult
 	if err := c.Do(ctx, "session.terminate", map[string]any{"session_id": sessionID}, &out); err != nil {
