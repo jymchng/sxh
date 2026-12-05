@@ -4,6 +4,16 @@ Running log of the sxh-tui build (Claude Code parity terminal client for sxh).
 Newest entry first. Plan and ownership: `docs/tui/plan.md`. Requirement status:
 `docs/tui/traceability.md`. Working rules: `AGENTS.md` / `CLAUDE.md`.
 
+## 2026-12-05 18:40: session sockets survive daemon restart and crash
+
+**Landed on `main`:** `worktree-agent-sockrestart` (merge 2ce0e45; 61a03b7, 0c00cfb, 4f2484b): planned restart (`sxh daemon restart`, `runtime.restart`, SIGHUP, autostart upgrade) hands the control and session listening sockets to the new process by fd inheritance (same inodes, no refused connection; ~0.2 s); after kill -9 the daemon rebinds each open session's socket at the same path with the same token; TUI and SDK reconnect and resume from the last sequence, silent under 2 s. Feature `daemon_restart`. ARCH-16; `scripts/e2e-session-sockets.sh` restart and kill -9 steps PASS live.
+
+**Tests:** gofmt clean; vet, build, `go test ./... -count=1` pass (98 packages ok).
+
+**In flight:** `worktree-agent-evlanes`.
+
+**Open:** a turn running in the daemon is interrupted by a crash or by a restart longer than `-drain`; session background shells stop at restart; HTTP transport not handed over; systemd Type=simple needs Type=forking/pid file for restart.
+
 ## 2026-12-05 18:10: SXH_* twins and per-project network env merged
 
 **Landed on `main`:** `worktree-agent-envalias` (merge f4fdeaa; a0a8702..48070e5): `internal/envx` alias table, SXH_ wins, every CLAUDE_CODE_/CLAUDE_/ANTHROPIC_ name read or set by sxh has an SXH_ twin (source scan test) (NET-22); per-session environment for the daemon's own requests (model calls, discovery, MCP HTTP/SSE/OAuth, retries, headers, CA/mTLS, proxy) from user < project < local < managed settings env, without touching the process env (NET-23); live case H (two workspaces, two proxies, one direct) PASS.
