@@ -395,12 +395,15 @@ func (d *Dispatcher) step(ctx context.Context, l *lane) {
 		}
 		l.mu.Lock()
 		if !l.inited {
-			l.inited = true
-			l.cursor = 0
-			if len(rows) > 0 {
-				l.cursor = rows[0].Envelope.Sequence - 1
-			} else if len(l.mem) > 0 {
-				l.cursor = l.mem[0].Envelope.Sequence - 1
+			// The cursor starts below the first pending entry. With nothing
+			// pending and nothing handed over the lane stays uninitialised,
+			// so its next read starts at the first pending entry again
+			// instead of walking the session from sequence 0.
+			switch {
+			case len(rows) > 0 && (len(l.mem) == 0 || rows[0].Envelope.Sequence <= l.mem[0].Envelope.Sequence):
+				l.inited, l.cursor = true, rows[0].Envelope.Sequence-1
+			case len(l.mem) > 0:
+				l.inited, l.cursor = true, l.mem[0].Envelope.Sequence-1
 			}
 		}
 		full := len(rows) == d.cfg.BatchSize
