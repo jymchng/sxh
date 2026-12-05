@@ -1,0 +1,77 @@
+package builtin
+
+import (
+	"encoding/json"
+
+	"github.com/sxh-io/sxh/internal/tools"
+)
+
+// Claude Code's names of sxh tools. sxh says what Claude Code 2.1.336
+// says, word for word, where a text tells the model which tool to use:
+// a "!" command moved to the background ends with "If it is no longer
+// needed, stop it with TaskStop. To check interim output, use Read on
+// that file path." (application.backgroundText), and a
+// <task-notification> gives the output file to read. The registry
+// answers to these names as aliases (tools.Registry.RegisterAlias): they
+// are not listed to the model, and a call by one runs, is gated and is
+// recorded as its sxh tool with the input mapped.
+//
+//	TaskStop {task_id | shell_id}             -> process_stop {process_id}
+//	Read     {file_path, offset, limit, ...}  -> read_file {path, offset, limit}
+var claudeCodeAliases = map[string]tools.Alias{
+	"TaskStop": {Target: "process_stop", Input: taskStopInput},
+	"Read":     {Target: "read_file", Input: readInput},
+}
+
+// RegisterClaudeCodeAliases registers Claude Code's names of the sxh
+// tools the registry holds (a name taken by a registered tool is left
+// alone).
+func RegisterClaudeCodeAliases(reg *tools.Registry) {
+	for name, a := range claudeCodeAliases {
+		if _, err := reg.Get(a.Target); err != nil {
+			continue
+		}
+		_ = reg.RegisterAlias(name, a)
+	}
+}
+
+// taskStopInput maps Claude Code's TaskStop input (task_id, or the
+// deprecated shell_id) onto process_stop's.
+func taskStopInput(in json.RawMessage) json.RawMessage {
+	var a struct {
+		TaskID  string `json:"task_id"`
+		ShellID string `json:"shell_id"`
+	}
+	if json.Unmarshal(in, &a) != nil {
+		return in
+	}
+	id := a.TaskID
+	if id == "" {
+		id = a.ShellID
+	}
+	out, _ := json.Marshal(map[string]string{"process_id": id})
+	return out
+}
+
+// readInput maps Claude Code's Read input onto read_file's: file_path
+// is the path, offset (the first line, 1-based) and limit (lines) are
+// kept; pages (PDF) has no read_file counterpart and is dropped.
+func readInput(in json.RawMessage) json.RawMessage {
+	var a struct {
+		FilePath string `json:"file_path"`
+		Offset   *int   `json:"offset"`
+		Limit    *int   `json:"limit"`
+	}
+	if json.Unmarshal(in, &a) != nil {
+		return in
+	}
+	m := map[string]any{"path": a.FilePath}
+	if a.Offset != nil && *a.Offset > 0 {
+		m["offset"] = *a.Offset
+	}
+	if a.Limit != nil && *a.Limit > 0 {
+		m["limit"] = *a.Limit
+	}
+	out, _ := json.Marshal(m)
+	return out
+}

@@ -176,18 +176,19 @@ func persistedOutputText(c shellContent) string {
 }
 
 // backgroundText is what Claude Code's Bash tool reports for a command
-// moved to the background, naming sxh's tools (process_stop, read_file)
-// where Claude Code names its own (TaskStop, Read).
+// moved to the background, word for word: it names Claude Code's tools
+// (TaskStop, Read), which sxh's tool registry answers to as aliases of
+// process_stop and read_file (builtin.RegisterClaudeCodeAliases).
 func backgroundText(reason, processID, logPath string, timeout time.Duration, soFar string) string {
 	if reason == shellBgUser {
 		return "Command was manually backgrounded by user with ID: " + processID + ". Output is being written to: " + logPath + "."
 	}
-	msg := fmt.Sprintf("Command did not complete within its %ss timeout and was moved to the background (ID: %s). Output is being written to: %s. You will be notified when it completes. It is running now: do not start a second copy while it runs. If it is no longer needed, stop it with process_stop.",
+	msg := fmt.Sprintf("Command did not complete within its %ss timeout and was moved to the background (ID: %s). Output is being written to: %s. You will be notified when it completes. It is running now: do not start a second copy while it runs. If it is no longer needed, stop it with TaskStop.",
 		strconv.FormatFloat(timeout.Seconds(), 'f', -1, 64), processID, logPath)
 	if strings.TrimSpace(soFar) == "" {
 		msg += " No output had been read from it when it was moved. A program that buffers its output, or a pipe into one such as tail, can keep the output file empty until the command finishes."
 	}
-	msg += " To check interim output, use read_file on that file path."
+	msg += " To check interim output, use Read on that file path."
 	if s := strings.TrimRight(soFar, "\n"); strings.TrimSpace(s) != "" {
 		return s + "\n" + msg
 	}

@@ -114,7 +114,10 @@ func (e *Executor) Execute(ctx context.Context, sessionID, turnID, requestedBy, 
 // is NOT such a failure; it becomes an error result). The tool receives a
 // CallContext (see CallFrom) carrying the call identity and a live Emit.
 func (e *Executor) ExecuteCall(ctx context.Context, c Call) (Result, error) {
-	name := c.Name
+	// A Claude Code name of an sxh tool (Registry.RegisterAlias) runs the
+	// sxh tool with its input mapped.
+	name, input := e.reg.Resolve(c.Name, c.Input)
+	c.Name, c.Input = name, input
 	tool, err := e.reg.Get(name)
 	if err != nil {
 		return Result{Output: fmt.Sprintf("unknown tool %s", name), IsError: true}, nil

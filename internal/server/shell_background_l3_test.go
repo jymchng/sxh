@@ -106,7 +106,7 @@ func TestShellTimeoutMovesToBackground(t *testing.T) {
 		t.Fatalf("timeout: %+v %v", res, err)
 	}
 	if !strings.HasPrefix(res.Stdout, "START\nCommand did not complete within its 1s timeout and was moved to the background (ID: "+res.ProcessID+"). Output is being written to: ") ||
-		!strings.HasSuffix(res.Stdout, "If it is no longer needed, stop it with process_stop. To check interim output, use read_file on that file path.") {
+		!strings.HasSuffix(res.Stdout, "If it is no longer needed, stop it with TaskStop. To check interim output, use Read on that file path.") {
 		t.Fatalf("report: %q", res.Stdout)
 	}
 	pr, err := c.ProcessGet(ctx, res.ProcessID)

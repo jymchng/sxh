@@ -171,6 +171,7 @@ func RegistryForSession(ws *workspace.Workspace, cfg ShellConfig, info SessionIn
 			}
 		}
 	}
+	RegisterClaudeCodeAliases(reg)
 	return reg, nil
 }
 
