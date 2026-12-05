@@ -10,7 +10,7 @@ skills, hooks and MCP tools. The protocol side is in
 | Custom command | A prompt template run as `/name args` | `commands/**/*.md` |
 | Skill | Instructions the model loads on demand | `skills/<dir>/SKILL.md` |
 | Hook | A shell command run at fixed points of a session | daemon config `hooks`, `.sxh/settings.json` |
-| MCP server | External tools, prompts and resources | daemon config `mcp.servers`, `.mcp.json` |
+| MCP server | External tools, prompts and resources | daemon config `mcp.servers`, `.mcp.json`, `mcp-local.json` ([Adding a server](#adding-a-server)) |
 | Plugin | A directory bundling all of the above | `plugins/<name>/plugin.json` |
 
 ## Scopes and trust
@@ -267,9 +267,63 @@ Hooks run with the daemon user's rights. Only trust a workspace whose
 ## MCP servers
 
 sxh is an MCP client for **stdio**, **streamable HTTP** and legacy
-**HTTP+SSE** servers, with OAuth sign-in for remote servers.
+**HTTP+SSE** servers, with OAuth sign-in for remote servers. The daemon
+starts and talks to the servers; every client attached to a session sees
+the same tools.
 
-User servers, in the daemon configuration:
+### Adding a server
+
+sxh has no `mcp add` command (Claude Code's `claude mcp add`): you add a
+server by editing one of the files below. First choose who the server is
+for:
+
+| Scope | For | File | Key | Approval | Picked up |
+|---|---|---|---|---|---|
+| **local** | you, in one project; kept out of the repository | `mcp-local.json` in the user extension directory (normally `~/.config/sxh/mcp-local.json`) | `projects["<absolute workspace path>"].mcpServers` | none | within 3 s |
+| **project** | everyone who works in the repository; checked in | `<workspace>/.mcp.json` | `mcpServers` | trusted workspace, then per server (`mcp.approve`) | within 3 s |
+| **user** | you, in every workspace | the daemon configuration file (normally `~/.config/sxh/config.json`; see [configuration.md](configuration.md#which-file-is-read)) | `mcp.servers` | none | at daemon start: run `sxh daemon stop` |
+| **plugin** | whoever enables the plugin | the plugin's `.mcp.json` or `plugin.json` `mcpServers` ([Plugins](#plugins)) | `mcpServers` | enabling the plugin | when the plugin is enabled |
+
+When two scopes define the same name, the first of **local, project,
+user, plugin** wins and the others are reported as shadowed. (Plugin
+servers are renamed `plugin_<plugin>_<server>`, so they rarely clash.)
+
+Every scope uses the same server definition (fields below). `.mcp.json`
+and `mcp-local.json` have the same shape as Claude Code's `.mcp.json` and
+`~/.claude.json`, so a definition can be copied between the two tools.
+
+**A stdio server for one project, just for you** (`~/.config/sxh/mcp-local.json`):
+
+```json
+{
+  "projects": {
+    "/home/me/src/app": {
+      "mcpServers": {
+        "scratch": {"command": "npx", "args": ["-y", "scratch-mcp"]}
+      }
+    }
+  }
+}
+```
+
+The project key is the session's workspace path, absolute, as `sxh`
+shows it; several projects can share the file.
+
+**A server for the team** (`<workspace>/.mcp.json`, checked in):
+
+```json
+{
+  "mcpServers": {
+    "db": {"command": "./tools/db-mcp", "args": ["--readonly"], "cwd": "."}
+  }
+}
+```
+
+A bare map without the `mcpServers` wrapper is accepted too. Put secrets
+in the daemon's environment and refer to them with `${VAR}`, never in a
+checked-in file.
+
+**A server for every workspace** (daemon configuration file):
 
 ```json
 {
@@ -284,36 +338,67 @@ User servers, in the daemon configuration:
 }
 ```
 
-Project servers, in `<workspace>/.mcp.json`:
+Run `sxh config validate` to check the file, then `sxh daemon stop`: the
+daemon reads its configuration once, at start, and the next `sxh` starts
+it again. The other keys of the `mcp` section are listed in
+[configuration.md](configuration.md#mcp).
 
-```json
-{"mcpServers": {"db": {"command": "./tools/db-mcp", "args": ["--readonly"], "cwd": "."}}}
-```
+#### Server fields
 
 | Field | Meaning |
 |---|---|
 | `command`, `args`, `env`, `cwd` | A stdio server process. `cwd` defaults to the workspace; a relative `cwd` is relative to it. The process gets the daemon's environment plus `env`, `SXH_PROJECT_DIR` and `CLAUDE_PROJECT_DIR`. |
-| `url`, `headers` | A remote endpoint (streamable HTTP unless `type` is `sse`). |
-| `type` | Optional: `stdio`, `http` or `sse` (the legacy HTTP+SSE transport: `url` is the event stream; the endpoint it names must be on the same origin). |
+| `url`, `headers` | A remote endpoint (streamable HTTP unless `type` is `sse`). `http` or `https` only. |
+| `type` | Optional: `stdio`, `http` (`streamable-http` is accepted) or `sse` (the legacy HTTP+SSE transport: `url` is the event stream; the endpoint it names must be on the same origin). |
 | `oauth` | Optional, remote servers: `{"clientId": "...", "callbackPort": 8080, "scope": "..."}` for a server that does not support dynamic client registration or needs a fixed redirect port. |
 | `disabled` | `true` keeps the server defined but never started. |
 
-Local servers (Claude Code's `local` scope) are yours alone, for one
-project, and stay out of the repository: `mcp-local.json` in the user
-extension directory (`~/.config/sxh/`), shaped like Claude Code's
-`~/.claude.json`:
+A server sets either `command` or `url`, never both. `${VAR}` and
+`${VAR:-default}` in `command`, `args`, `env`, `cwd`, `url` and `headers`
+are replaced from the **daemon's** environment (not your shell's, if the
+daemon was started elsewhere). Server names use letters, digits, `-` and
+`_`, at most 64 characters, and may not contain `__` (it separates the
+parts of `mcp__<server>__<tool>`).
 
-```json
-{"projects": {"/home/me/src/app": {"mcpServers": {"scratch": {"command": "scratch-mcp"}}}}}
-```
+#### Checking that it works
 
-They need no approval and shadow project and user servers of the same name.
+1. Open `/mcp` in the TUI. Each server shows its scope, source file and
+   status (connecting, connected with its tool count, failed, needs
+   authentication, needs approval, disabled). A file that does not parse,
+   or a definition that is invalid or shadowed, is listed under
+   **problems** with its file; the server itself is skipped.
+2. A **project** server waits for approval: the session shows a prompt
+   (`mcp.server_approval_required`); approve this server, or this and all
+   future servers of the project. If the workspace is not trusted, its
+   `.mcp.json` is not read at all: trust the workspace first.
+3. A remote server that needs sign-in shows *needs authentication*:
+   choose **Authenticate** in `/mcp`, or run `/mcp auth <server>`.
+4. The server's tools appear as `mcp__<server>__<tool>`. Allow or ask
+   for them with permission rules (`mcp__<server>__*`, see
+   [config.md](config.md)).
 
-`${VAR}` and `${VAR:-default}` in `command`, `args`, `env`, `cwd`, `url` and
-`headers` are replaced from the daemon's environment. Server names use
-letters, digits, `-` and `_`.
+Editing a server's definition (command, args, env, cwd, URL or headers)
+drops its running connection, and the new definition is used from then
+on; an edited project server is asked about again. `/reload-plugins`
+re-reads every extension file of the session now instead of within 3 s,
+and `/mcp reconnect <server>` reconnects one server at once.
+`/mcp disable <server>` and `/mcp enable <server>` switch a server off
+and on for the workspace without editing the file.
 
-Behaviour:
+#### Differences from Claude Code
+
+- No `claude mcp add`, `add-json`, `remove` or `--mcp-config`: edit the
+  files above.
+- Claude Code's user scope (`~/.claude.json` top-level `mcpServers`) is
+  sxh's `mcp.servers` in the daemon configuration; sxh does not read
+  `~/.claude.json`.
+- `mcpServers` in `settings.json` is not read, and neither are
+  `enableAllProjectMcpServers`, `enabledMcpjsonServers` and
+  `disabledMcpjsonServers` ([config.md](config.md)): project servers are
+  approved one by one, or all at once, with `mcp.approve`, and the
+  decision is stored per workspace in the daemon.
+
+### Behaviour
 
 - **Approval.** A project server is not started until someone with the
   approver role decides (`mcp.approve`): use this server, use this and all

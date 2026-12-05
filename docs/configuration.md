@@ -266,6 +266,29 @@ Programs that build a configuration with `config.Default()` or
 | `tools.shell_env_allow` | — | `[]` |
 | `tools.max_output_bytes` | `SXH_MAX_OUTPUT_BYTES` | `1MiB` |
 
+## mcp
+
+User-scope MCP servers (every workspace) and the MCP client's limits. How
+to add a server, the server fields and the other scopes (`.mcp.json`,
+`mcp-local.json`, plugins) are in
+[extensions.md, Adding a server](extensions.md#adding-a-server). Read at
+daemon start, like the rest of this file: run `sxh daemon stop` after a
+change.
+
+| Key | Env | Default |
+|---|---|---|
+| `mcp.servers` | — | `{}` (map of server name to definition) |
+| `mcp.startup_timeout` | — | `15s` (connect, handshake and listing) |
+| `mcp.call_timeout` | — | `120s` (one tool call, prompt or resource read) |
+| `mcp.tool_search` | — | `auto` (`auto:N`, `true`, `false`) |
+| `mcp.auto_background` | — | `2m` (`off` disables) |
+| `mcp.background_timeout` | — | `30m` |
+| `mcp.channels` | — | `[]` (servers whose channel messages are delivered) |
+
+```json
+{"mcp": {"servers": {"github": {"command": "github-mcp-server", "args": ["stdio"], "env": {"GITHUB_TOKEN": "${GITHUB_TOKEN}"}}}}}
+```
+
 ## processes and monitors
 
 Background processes and monitors (all keys and their meaning:
