@@ -51,17 +51,29 @@ func reduceMessageCreated(s *Session, e Event) Change {
 		switch stored.Type {
 		case ItemAssistant:
 			txt := stored.Text()
-			if strings.HasPrefix(st.Text, txt) {
+			switch {
+			case strings.HasPrefix(st.Text, txt):
 				st.Text = strings.TrimLeft(st.Text[len(txt):], "\n")
-			} else {
+			case st.TextItem == "" || st.TextItem == stored.ID:
 				st.Text = ""
+			default:
+				// A late item of an earlier model call: the streamed text
+				// belongs to a later call and stays.
+				return ch
 			}
 			st.Rev = s.nextRev()
 			ch.Stream = true
 		case ItemToolCall:
 			// Text streamed before a tool call that was not persisted as an
-			// assistant item (e.g. preamble) is superseded.
-			if st.Text != "" {
+			// assistant item (e.g. preamble) is superseded, but only by a
+			// call of the same model call: a late tool call of an earlier
+			// one leaves the next call's text alone.
+			callID, _, _ := stored.ToolCall()
+			sameCall := st.TextItem == ""
+			if ts := s.tools[callID]; ts != nil && ts.ModelItem != "" && ts.ModelItem == st.TextItem {
+				sameCall = true
+			}
+			if st.Text != "" && sameCall {
 				st.Text = ""
 				st.Rev = s.nextRev()
 				ch.Stream = true
@@ -82,6 +94,7 @@ func reduceMessageDelta(s *Session, e Event) Change {
 		TurnID string `json:"turn_id"`
 		Delta  string `json:"delta"`
 		Kind   string `json:"kind"`
+		ItemID string `json:"item_id"`
 	}
 	_ = e.Decode(&p)
 	if p.TurnID == "" || p.Delta == "" {
@@ -102,6 +115,7 @@ func reduceMessageDelta(s *Session, e Event) Change {
 			st.ThinkingEnd = now
 		}
 		st.Text += p.Delta
+		st.TextItem = p.ItemID
 		st.Phase = ""
 	}
 	st.Retry = nil

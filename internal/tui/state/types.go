@@ -305,6 +305,9 @@ type ToolState struct {
 	// {"edit": {path, hunks}}). Ephemeral: the durable copy is the
 	// result's "edit".
 	Preview json.RawMessage
+	// ModelItem is the item id of the model call that made this tool
+	// call (tool.started item_id), "" when unknown.
+	ModelItem string
 	// TimeoutMs, Cwd and Description come with a shell call's
 	// tool.output events (docs/protocol/shell.md).
 	TimeoutMs   int64
@@ -344,8 +347,15 @@ const TailCap = 16 << 10
 
 // Stream is the ephemeral streaming overlay for one turn.
 type Stream struct {
-	TurnID        string
-	Text          string    // assistant text streamed since the last durable assistant item
+	TurnID string
+	Text   string // assistant text streamed since the last durable assistant item
+	// TextItem is the item id of the model call whose deltas Text ends
+	// with (message.delta item_id: the id its assistant_message will
+	// have). Durable items of an earlier model call can arrive after the
+	// next call's deltas (durable events wait for their records); they
+	// must not wipe text they do not hold. Empty for daemons that send no
+	// item_id.
+	TextItem      string
 	Thinking      string    // reasoning text streamed (agent.thinking / kind=thinking)
 	ThinkingStart time.Time // first reasoning delta (local receive time)
 	ThinkingEnd   time.Time // first non-thinking activity after reasoning
