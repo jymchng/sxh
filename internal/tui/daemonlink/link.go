@@ -132,6 +132,10 @@ type ConnMsg struct {
 	Err       error
 	RetryIn   time.Duration
 	Attempt   int
+	// Resumed marks a ConnConnected after a connection loss that was
+	// repaired within the quiet window (a daemon restart): the UI showed
+	// nothing and shows nothing now, but may re-read feature state.
+	Resumed bool
 }
 
 // GapMsg reports durable events that could not be backfilled.

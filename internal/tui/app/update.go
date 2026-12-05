@@ -169,6 +169,12 @@ func (m *Model) applyConn(msg daemonlink.ConnMsg) tea.Cmd {
 			c.Since = m.now
 		}
 	}
+	if msg.Resumed && prev.State == state.ConnConnected {
+		// The connection came back within the quiet window (a daemon
+		// restart): nothing was shown, so nothing changes on screen;
+		// feature state is read again, as after any reconnect.
+		return m.runAttachHooks()
+	}
 	ch := m.s.SetConn(c)
 	cmd := m.syncDialogs(ch)
 	if msg.State == state.ConnConnected && prev.State != state.ConnConnected {

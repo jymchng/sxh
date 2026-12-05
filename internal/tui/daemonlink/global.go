@@ -21,7 +21,7 @@ var _ GlobalFeed = (*Client)(nil)
 
 // SubscribeAll implements GlobalFeed over the SDK's GlobalStream.
 func (l *Client) SubscribeAll(ctx context.Context) (<-chan string, error) {
-	c, err := l.conn()
+	c, err := l.await(ctx, l.conn)
 	if err != nil {
 		return nil, err
 	}
