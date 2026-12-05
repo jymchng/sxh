@@ -212,3 +212,16 @@ func TestCopySkipPickerSetting(t *testing.T) {
 		t.Fatalf("picker not shown after copyFullResponse=off (top %q)", f.topID())
 	}
 }
+
+// The default name is Claude Code's: <YYYY-MM-DD-HHMMSS>-<first prompt
+// slug>.txt, the prompt cut at 49 characters.
+func TestExportDefaultNameFromFirstPrompt(t *testing.T) {
+	f := exportFixture(t)
+	user := f.ev("message.created", map[string]any{"item_id": "it-1", "turn_id": "t1", "type": state.ItemUser})
+	user.Item = item("it-1", "t1", state.ItemUser, user.Sequence, map[string]any{"text": "Fix the /export bug: it writes to the wrong directory, please!"})
+	f.emit(user)
+	want := "2026-12-02-120000-fix-the-export-bug-it-writes-to-the-wrong-direc.txt"
+	if got := f.m.defaultExportName(); got != want {
+		t.Fatalf("name %q, want %q", got, want)
+	}
+}
