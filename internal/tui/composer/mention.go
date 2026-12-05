@@ -92,9 +92,16 @@ func (m *Model) mentionRows(q string) []menuRow {
 		r := menuRow{desc: it.Description, insert: "@" + it.Value + " "}
 		switch it.Kind {
 		case MentionDir:
+			// Claude Code 2.1.336 lists a directory with its slash and
+			// accepts it like a file: "@dir/ " and the menu closes
+			// (Enter or Tab on the row; Tab first extends to the rows'
+			// common prefix, mentionPrefix).
+			dir := strings.TrimSuffix(it.Value, "/") + "/"
+			if it.Label == "" {
+				label = dir
+			}
 			r.label = "+ " + label
-			r.insert = "@" + strings.TrimSuffix(it.Value, "/") + "/"
-			r.keepOpen = true
+			r.insert = "@" + dir + " "
 		case MentionAgent:
 			r.label = "* " + label
 		case MentionMCP:
@@ -109,6 +116,47 @@ func (m *Model) mentionRows(q string) []menuRow {
 		out = append(out, r)
 	}
 	return out
+}
+
+// mentionPrefix is what Tab completes a mention token to before it
+// accepts a row (Claude Code's typeahead): the longest common prefix of
+// the listed files and directories, when it is longer than the query.
+// It is "" (accept the row) when the list holds other kinds (agents, MCP
+// resources, notes), is not complete (more pages), or belongs to another
+// query.
+func (m *Model) mentionPrefix(q string) string {
+	st := m.mentions
+	if st.query != q || st.more || st.loading || len(st.items) == 0 {
+		return ""
+	}
+	var prefix []rune
+	for i, it := range st.items {
+		v := it.Value
+		switch it.Kind {
+		case MentionDir:
+			v = strings.TrimSuffix(v, "/") + "/"
+		case MentionFile, "":
+		default:
+			return ""
+		}
+		r := []rune(v)
+		if i == 0 {
+			prefix = r
+			continue
+		}
+		n := 0
+		for n < len(prefix) && n < len(r) && prefix[n] == r[n] {
+			n++
+		}
+		prefix = prefix[:n]
+		if n == 0 {
+			return ""
+		}
+	}
+	if len(prefix) <= len([]rune(q)) {
+		return ""
+	}
+	return string(prefix)
 }
 
 func (m *Model) mentionEmptyText(q string) string {

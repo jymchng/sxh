@@ -17,4 +17,4 @@
 [38;5;244m───────────────────────────────────────────────── calc-mod ─[m
 [38;5;246m❯[m fix the flaky [38;5;16;48;5;220mtest[m in calc_test.py
 [38;5;244m────────────────────────────────────────────────────────────[m
-  [38;5;246msearch prompts (this workspace): [mtest
+  [38;5;246msearch prompts: [mtest

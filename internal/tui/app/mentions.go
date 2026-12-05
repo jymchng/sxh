@@ -178,11 +178,34 @@ func (m *Model) mentionFiles(r mentionFilesMsg) tea.Cmd {
 	if r.page {
 		st.files = append(st.files, r.files...)
 	} else {
-		st.files = r.files
+		st.files = withQueriedDir(st.query, r.files)
 	}
 	st.cursor, st.total = r.cursor, r.total
 	m.pushMentions()
 	return nil
+}
+
+// withQueriedDir lists the directory a query ending in "/" names first,
+// as Claude Code does (`@docs/cc-parity/` lists `+ docs/cc-parity/`, then
+// its files), so Tab on it accepts `@docs/cc-parity/ `. workspace.files
+// does not return it: its fuzzy match needs the trailing slash in the
+// path. The row is added only when a listed path lies under it.
+func withQueriedDir(q string, files []composer.Mention) []composer.Mention {
+	dir := strings.TrimSuffix(q, "/")
+	if dir == q || dir == "" {
+		return files
+	}
+	under := false
+	for _, f := range files {
+		if f.Kind == composer.MentionDir && strings.TrimSuffix(f.Value, "/") == dir {
+			return files
+		}
+		under = under || strings.HasPrefix(f.Value, q)
+	}
+	if !under {
+		return files
+	}
+	return append([]composer.Mention{{Kind: composer.MentionDir, Value: dir}}, files...)
 }
 
 // fetchMentionStatic loads agent definitions and MCP resources once.

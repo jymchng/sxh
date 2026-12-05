@@ -50,7 +50,6 @@ type menuRow struct {
 	desc        string
 	unavailable string
 	insert      string // replaces the token on accept
-	keepOpen    bool   // a directory: the menu stays open after accepting
 	slash       *MenuItem
 }
 
@@ -281,16 +280,24 @@ func (m *Model) moveMenu(delta int) {
 	m.menuSel = ((m.menuSel+delta)%n + n) % n
 }
 
-// acceptMenu replaces the token with the selected row's insertion (Tab):
-// "/<name> " for commands, "@path " for files, "@dir/" (menu stays open)
-// for directories, the emoji for a shortcode.
-func (m *Model) acceptMenu() bool {
+// acceptMenu replaces the token with the selected row's insertion (Tab,
+// or Enter for a non-command row): "/<name> " for commands, "@path " for
+// files and "@dir/ " for directories (the menu closes, as in Claude
+// Code), the emoji for a shortcode. With tab, a mention token is first
+// extended to the listed paths' common prefix when that is longer
+// (mentionPrefix): "@docs/cc" → "@docs/cc-parity/", menu still open.
+func (m *Model) acceptMenu(tab bool) bool {
 	r, t, ok := m.selectedRow()
 	if !ok {
 		return false
 	}
 	if r.unavailable != "" && t.kind == menuMention {
 		return true // an explanatory row: nothing to insert
+	}
+	if tab && t.kind == menuMention {
+		if p := m.mentionPrefix(t.query); p != "" {
+			r.insert = "@" + p
+		}
 	}
 	m.pushUndo(false)
 	if t.kind == menuSlash {

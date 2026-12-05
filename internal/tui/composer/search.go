@@ -11,13 +11,14 @@ import (
 
 // Ctrl+R reverse history search (design §5.4, COMP-06). While it is
 // active the composer shows the current match with the query highlighted
-// and the footer row reads `search prompts (<scope>): <query>`.
+// and the footer row reads `search prompts: <query>` (SearchLine).
 //
 //   - typing edits the query; Backspace deletes from it;
 //   - Ctrl+R (historySearch:next) or Up moves to the next older match,
 //     Down to the next newer one;
-//   - Ctrl+S (historySearch:scope) cycles this workspace → this session →
-//     all sessions;
+//   - the search starts "everywhere" (every prompt in the history file,
+//     as Claude Code 2.1.336's Ctrl+R does); Ctrl+S (historySearch:scope)
+//     cycles everywhere → session → project (this workspace);
 //   - Enter or Tab (historySearch:accept) puts the match in the composer
 //     without submitting; any other editing key accepts and then acts;
 //   - Esc or Ctrl+C (historySearch:cancel) restores the original draft.
@@ -228,9 +229,10 @@ func (m *Model) searchKey(msg tea.KeyPressMsg) (Result, bool) {
 	return Result{}, false
 }
 
-// SearchLine renders the footer row of an active search,
-// `search prompts (this workspace): <query>`, at most w cells ("" when
-// not searching).
+// SearchLine renders the footer row of an active search at most w cells
+// wide ("" when not searching): Claude Code's `search prompts: <query>`,
+// `no matching prompt: <query>` when nothing matches, with the scope in
+// parentheses when Ctrl+S narrowed it (`search prompts (session): …`).
 func (m *Model) SearchLine(w int) string {
 	s := m.search
 	if s == nil {
@@ -238,9 +240,13 @@ func (m *Model) SearchLine(w int) string {
 	}
 	th := m.theme()
 	q := term.Sanitize(string(s.query), term.Inline)
-	line := "  " + th.Render(theme.Subtle, "search prompts ("+s.scope.String()+"): ") + q
+	label := "search prompts"
 	if s.failed {
-		line += th.Render(theme.Subtle, " · no match")
+		label = "no matching prompt"
 	}
+	if s.scope != ScopeAll {
+		label += " (" + s.scope.String() + ")"
+	}
+	line := "  " + th.Render(theme.Subtle, label+": ") + q
 	return term.Truncate(line, w)
 }

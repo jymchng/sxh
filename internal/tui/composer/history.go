@@ -89,9 +89,9 @@ func (h *History) Append(e HistoryEntry) error {
 	return err
 }
 
-// Browse returns the texts to browse with Up, newest first: the entries
-// of this workspace only (Claude Code's history is per working
-// directory, across sessions); duplicates keep their newest position.
+// Browse returns the texts to browse with Up, newest first, for a
+// client that has no session: the prompts of this workspace (see
+// browseOrder).
 func (h *History) Browse(workspace string) []string {
 	return browseOrder(h.Entries(), workspace, "")
 }
@@ -102,17 +102,40 @@ func (h *History) Entries() []HistoryEntry {
 	return h.entries
 }
 
-// browseOrder orders entries (oldest first) for Up: the prompts of this
-// workspace and of this session, newest first, deduplicated. Prompts
-// from other workspaces are never walked (Ctrl+R with the "all
-// sessions" scope still finds them).
+// browseWindow is how many of the workspace's newest prompts Up walks
+// (Claude Code 2.1.336 reads a window of 100 history entries of the
+// project).
+const browseWindow = 100
+
+// browseOrder orders entries (oldest first) for Up the way Claude Code
+// 2.1.336 does (history readForProject): only the prompts of this
+// workspace (Claude Code's project) are walked, from a window of its
+// browseWindow newest prompts; the prompts of this session come first,
+// newest first, then the other sessions' prompts of the workspace,
+// newest first. So two sessions in one workspace each recall their own
+// prompts before the other's, and other workspaces' prompts are never
+// walked (Ctrl+R "everywhere" finds them). A text shows once, at its
+// first position.
 func browseOrder(entries []HistoryEntry, workspace, sessionID string) []string {
+	var mine, others []HistoryEntry
+	n := 0
+	for i := len(entries) - 1; i >= 0 && n < browseWindow; i-- {
+		e := entries[i]
+		own := sessionID != "" && e.SessionID == sessionID
+		if !own && e.Workspace != workspace {
+			continue
+		}
+		n++
+		if own {
+			mine = append(mine, e)
+		} else {
+			others = append(others, e)
+		}
+	}
 	seen := map[string]bool{}
 	var out []string
-	for i := len(entries) - 1; i >= 0; i-- {
-		e := entries[i]
-		mine := e.Workspace == workspace || (sessionID != "" && e.SessionID == sessionID)
-		if !mine || seen[e.Text] {
+	for _, e := range append(mine, others...) {
+		if seen[e.Text] {
 			continue
 		}
 		seen[e.Text] = true
@@ -121,24 +144,27 @@ func browseOrder(entries []HistoryEntry, workspace, sessionID string) []string {
 	return out
 }
 
-// Scope is the Ctrl+R search scope (COMP-06); Ctrl+S cycles it.
+// Scope is the Ctrl+R search scope (COMP-06); Ctrl+S cycles it in
+// Claude Code's order: everywhere (the default) → session → project →
+// everywhere.
 type Scope uint8
 
 const (
-	ScopeWorkspace Scope = iota // prompts typed in this workspace
-	ScopeSession                // prompts of this session (any client)
-	ScopeAll                    // every prompt in the history file
+	ScopeAll       Scope = iota // every prompt in the history file (Claude Code "everywhere")
+	ScopeSession                // prompts of this session, from any client ("session")
+	ScopeWorkspace              // prompts typed in this workspace ("project")
 	numScopes
 )
 
+// String is Claude Code's name for the scope.
 func (s Scope) String() string {
 	switch s {
 	case ScopeSession:
-		return "this session"
-	case ScopeAll:
-		return "all sessions"
+		return "session"
+	case ScopeWorkspace:
+		return "project"
 	}
-	return "this workspace"
+	return "everywhere"
 }
 
 // Next returns the following scope.
@@ -165,9 +191,9 @@ func (m *Model) mergedEntries() []HistoryEntry {
 	return all
 }
 
-// browseList is the Up/Down list: this workspace's prompts (local file,
-// this session's prompts, cleared drafts), newest first. Other
-// workspaces' prompts are not in it.
+// browseList is the Up/Down list: this session's prompts (local file,
+// the session's prompts from other clients, cleared drafts), then the
+// workspace's other prompts, each newest first (browseOrder).
 func (m *Model) browseList() []string {
 	return browseOrder(m.mergedEntries(), m.opts.Workspace, m.opts.SessionID)
 }

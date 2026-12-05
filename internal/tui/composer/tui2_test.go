@@ -1,6 +1,7 @@
 package composer
 
 import (
+	"fmt"
 	"math/rand/v2"
 	"path/filepath"
 	"slices"
@@ -118,40 +119,43 @@ func searchModel(t *testing.T) *Model {
 
 func TestSearchScopesHighlightAndCancel(t *testing.T) {
 	m := searchModel(t)
+	m.opts.Workspace, m.opts.SessionID = "/ws", "s1"
 	typeText(m, "my draft")
 	m.Do(ActionSearch)
 	if !m.Searching() || !slices.Equal(m.Contexts(), []string{CtxHistorySearch}) {
 		t.Fatalf("contexts = %v", m.Contexts())
 	}
+	// Claude Code 2.1.336: Ctrl+R searches every prompt (all projects,
+	// all sessions), newest first.
 	typeText(m, "test")
 	if m.Value() != "fix the flaky test" {
-		t.Fatalf("newest workspace match = %q", m.Value())
+		t.Fatalf("newest match = %q", m.Value())
 	}
 	if hl := m.searchHighlight(); string([]rune(m.Value())[hl.start:hl.end]) != "test" {
 		t.Fatalf("highlight %+v", hl)
 	}
-	if got := ansi.Strip(m.SearchLine(80)); got != "  search prompts (this workspace): test" {
+	if got := ansi.Strip(m.SearchLine(80)); got != "  search prompts: test" {
 		t.Fatalf("search line %q", got)
 	}
 	m.Do(ActionSearchNext)
-	if m.Value() != "run the tests" {
-		t.Fatalf("older match = %q", m.Value())
+	if m.Value() != "deploy the test cluster" {
+		t.Fatalf("older match (other workspace) = %q", m.Value())
 	}
-	m.Do(ActionSearchScope) // this session
-	if !strings.Contains(m.SearchLine(80), "this session") || m.Value() != "run the tests" {
-		t.Fatalf("session scope %q / %q", ansi.Strip(m.SearchLine(80)), m.Value())
+	m.Do(ActionSearchScope) // session
+	if got := ansi.Strip(m.SearchLine(80)); got != "  search prompts (session): test" || m.Value() != "run the tests" {
+		t.Fatalf("session scope %q / %q", got, m.Value())
 	}
-	m.Do(ActionSearchScope) // all sessions
-	if m.Value() != "fix the flaky test" {
-		t.Fatalf("all scope newest = %q", m.Value())
+	m.Do(ActionSearchScope) // project
+	if !strings.Contains(m.SearchLine(80), "(project)") || m.Value() != "fix the flaky test" {
+		t.Fatalf("project scope newest = %q", m.Value())
 	}
 	m.Do(ActionSearchNext)
-	if m.Value() != "deploy the test cluster" {
-		t.Fatalf("all scope older = %q", m.Value())
+	if m.Value() != "run the tests" {
+		t.Fatalf("project scope older = %q", m.Value())
 	}
 	typeText(m, "zzz")
-	if !strings.Contains(m.SearchLine(80), "no match") {
-		t.Fatalf("no-match line %q", ansi.Strip(m.SearchLine(80)))
+	if got := ansi.Strip(m.SearchLine(80)); got != "  no matching prompt (project): testzzz" {
+		t.Fatalf("no-match line %q", got)
 	}
 	m.Do(ActionSearchCancel)
 	if m.Searching() || m.Value() != "my draft" {
@@ -159,8 +163,12 @@ func TestSearchScopesHighlightAndCancel(t *testing.T) {
 	}
 	// The scope is remembered for the next search; accept keeps the match.
 	m.Do(ActionSearch)
-	if !strings.Contains(m.SearchLine(80), "all sessions") {
+	if !strings.Contains(m.SearchLine(80), "(project)") {
 		t.Fatalf("scope not remembered: %q", ansi.Strip(m.SearchLine(80)))
+	}
+	m.Do(ActionSearchScope) // back to everywhere
+	if got := ansi.Strip(m.SearchLine(80)); got != "  search prompts: " {
+		t.Fatalf("everywhere again: %q", got)
 	}
 	typeText(m, "docs")
 	m.Do(ActionSearchAccept)
@@ -170,6 +178,55 @@ func TestSearchScopesHighlightAndCancel(t *testing.T) {
 	m.Do(ActionUndo) // the search is one undo step
 	if m.Value() != "my draft" {
 		t.Fatalf("undo after accept = %q", m.Value())
+	}
+}
+
+// Up walks this session's prompts first, then the workspace's other
+// sessions' prompts, never another workspace's (Claude Code 2.1.336
+// history readForProject).
+func TestHistoryBrowseSessionFirst(t *testing.T) {
+	m := searchModel(t)
+	m.opts.Workspace, m.opts.SessionID = "/ws", "s1"
+	var got []string
+	for range 4 {
+		m.Do(ActionHistoryPrev)
+		got = append(got, m.Value())
+	}
+	want := []string{"write docs", "run the tests", "fix the flaky test", "fix the flaky test"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("session s1 Up order = %q, want %q", got, want)
+	}
+	// The other session of the workspace sees its own prompt first.
+	m2 := searchModel(t)
+	m2.opts.Workspace, m2.opts.SessionID = "/ws", "s2"
+	got = nil
+	for range 3 {
+		m2.Do(ActionHistoryPrev)
+		got = append(got, m2.Value())
+	}
+	if want := []string{"fix the flaky test", "write docs", "run the tests"}; !slices.Equal(got, want) {
+		t.Fatalf("session s2 Up order = %q, want %q", got, want)
+	}
+	// A new session in another workspace walks only that workspace.
+	m3 := searchModel(t)
+	m3.opts.Workspace, m3.opts.SessionID = "/other", "s3"
+	m3.Do(ActionHistoryPrev)
+	first := m3.Value()
+	m3.Do(ActionHistoryPrev)
+	if first != "deploy the test cluster" || m3.Value() != first {
+		t.Fatalf("other workspace Up = %q then %q", first, m3.Value())
+	}
+}
+
+// Only the workspace's browseWindow newest prompts are walked.
+func TestHistoryBrowseWindow(t *testing.T) {
+	var entries []HistoryEntry
+	for i := range browseWindow + 20 {
+		entries = append(entries, HistoryEntry{Workspace: "/ws", SessionID: "old", Text: fmt.Sprintf("p%d", i)})
+	}
+	got := browseOrder(entries, "/ws", "new")
+	if len(got) != browseWindow || got[0] != fmt.Sprintf("p%d", browseWindow+19) {
+		t.Fatalf("window = %d entries, first %q", len(got), got[0])
 	}
 }
 
@@ -246,25 +303,88 @@ func TestMentionsRowsAndAccept(t *testing.T) {
 		{Kind: MentionFile, Value: "src/main.go"},
 	}})
 	view := strings.Join(stripAll(m.MenuView(60, 6)), "\n")
-	for _, want := range []string{"* reviewer", "Reviews diffs", "+ src", "+ src/main.go"} {
+	for _, want := range []string{"* reviewer", "Reviews diffs", "+ src/", "+ src/main.go"} {
 		if !strings.Contains(view, want) {
 			t.Fatalf("missing %q:\n%s", want, view)
 		}
 	}
+	// Claude Code 2.1.336: a directory row is accepted like a file, with
+	// a space after it, and the menu closes (Tab or Enter).
 	m.Do(ActionMenuNext) // the directory
 	m.Do(ActionMenuAccept)
-	if m.Value() != "look at @src/" || !m.MenuOpen() {
+	if m.Value() != "look at @src/ " || m.MenuOpen() {
 		t.Fatalf("dir accept = %q open=%v", m.Value(), m.MenuOpen())
 	}
-	if q, _ := m.MentionQuery(); q != "src/" {
-		t.Fatalf("query after dir = %q", q)
+	m.SetValue("look at @src/")
+	m.SetMentions(MentionResults{Query: "src/", Items: []Mention{{Kind: MentionDir, Value: "src/cmd"}, {Kind: MentionFile, Value: "src/main.go"}}})
+	if r := m.Do(ActionSubmit); r.Submit != nil {
+		t.Fatal("Enter on a mention row submitted")
 	}
+	if m.Value() != "look at @src/cmd/ " || m.MenuOpen() {
+		t.Fatalf("Enter on a dir = %q open=%v", m.Value(), m.MenuOpen())
+	}
+	m.SetValue("look at @src/")
 	m.SetMentions(MentionResults{Query: "src/", Items: []Mention{{Kind: MentionFile, Value: "src/main.go"}}})
 	if r := m.Do(ActionSubmit); r.Submit != nil {
 		t.Fatal("Enter on a mention row submitted")
 	}
 	if m.Value() != "look at @src/main.go " || m.MenuOpen() {
 		t.Fatalf("file accept = %q", m.Value())
+	}
+}
+
+// Tab on a mention first completes the listed paths' common prefix
+// without a space (the menu keeps listing), then accepts the row with a
+// space (Claude Code 2.1.336: "@docs/cc" Tab "@docs/cc-parity/", Tab
+// "@docs/cc-parity/ "; "@src/ma" Tab "@src/main.go", Tab "@src/main.go ").
+func TestMentionTabCommonPrefix(t *testing.T) {
+	m := newTest(t)
+	typeText(m, "@docs/cc")
+	m.SetMentions(MentionResults{Query: "docs/cc", Items: []Mention{
+		{Kind: MentionDir, Value: "docs/cc-parity"},
+		{Kind: MentionFile, Value: "docs/cc-parity/a.md"},
+	}})
+	m.Do(ActionMenuAccept)
+	if m.Value() != "@docs/cc-parity/" || !m.MenuOpen() {
+		t.Fatalf("tab 1 = %q open=%v", m.Value(), m.MenuOpen())
+	}
+	m.SetMentions(MentionResults{Query: "docs/cc-parity/", Items: []Mention{
+		{Kind: MentionDir, Value: "docs/cc-parity"},
+		{Kind: MentionFile, Value: "docs/cc-parity/a.md"},
+	}})
+	m.Do(ActionMenuAccept)
+	if m.Value() != "@docs/cc-parity/ " || m.MenuOpen() {
+		t.Fatalf("tab 2 = %q open=%v", m.Value(), m.MenuOpen())
+	}
+
+	m.SetValue("")
+	typeText(m, "@src/ma")
+	m.SetMentions(MentionResults{Query: "src/ma", Items: []Mention{{Kind: MentionFile, Value: "src/main.go"}}})
+	m.Do(ActionMenuAccept)
+	if m.Value() != "@src/main.go" || !m.MenuOpen() {
+		t.Fatalf("single file tab 1 = %q", m.Value())
+	}
+	m.SetMentions(MentionResults{Query: "src/main.go", Items: []Mention{{Kind: MentionFile, Value: "src/main.go"}}})
+	m.Do(ActionMenuAccept)
+	if m.Value() != "@src/main.go " {
+		t.Fatalf("single file tab 2 = %q", m.Value())
+	}
+
+	// No prefix step while more pages exist, nor with agent rows: Tab
+	// accepts the selected row.
+	m.SetValue("")
+	typeText(m, "@s")
+	m.SetMentions(MentionResults{Query: "s", More: true, Items: []Mention{{Kind: MentionFile, Value: "src/a.go"}, {Kind: MentionFile, Value: "src/b.go"}}})
+	m.Do(ActionMenuAccept)
+	if m.Value() != "@src/a.go " {
+		t.Fatalf("paged tab = %q", m.Value())
+	}
+	m.SetValue("")
+	typeText(m, "@s")
+	m.SetMentions(MentionResults{Query: "s", Items: []Mention{{Kind: MentionFile, Value: "src/a.go"}, {Kind: MentionAgent, Value: "agent-src"}}})
+	m.Do(ActionMenuAccept)
+	if m.Value() != "@src/a.go " {
+		t.Fatalf("mixed tab = %q", m.Value())
 	}
 }
 

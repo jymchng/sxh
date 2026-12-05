@@ -9,4 +9,4 @@
 ───────────────────────────── calc-mod ─
 ❯ fix the flaky test in calc_test.py
 ────────────────────────────────────────
-  search prompts (this workspace): test
+  search prompts: test

@@ -461,7 +461,7 @@ func (m *Model) Do(action string) Result {
 	switch action {
 	case ActionSubmit:
 		if _, t, ok := m.selectedRow(); ok && t.kind != menuSlash {
-			m.acceptMenu() // Enter picks an "@", ":" or mid-prompt "/" completion
+			m.acceptMenu(false) // Enter picks an "@", ":" or mid-prompt "/" completion
 			return Result{Handled: true}
 		}
 		return m.submit(false)
@@ -490,7 +490,7 @@ func (m *Model) Do(action string) Result {
 			}
 			return Result{}
 		}
-		return Result{Handled: m.acceptMenu()}
+		return Result{Handled: m.acceptMenu(true)}
 	case ActionMenuPrev, ActionMenuNext:
 		if !m.MenuOpen() {
 			return Result{}
