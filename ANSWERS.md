@@ -3,6 +3,16 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-05 (one socket per session)
+
+**Owner:** Claude Code sessions have one `.sock` per session while sxh uses one socket for everything, which can cause severe lag; Claude Code falls back to `/tmp` when it cannot use the user runtime directory. Verify Claude Code and align sxh.
+
+Verified on this machine (Claude Code 2.1.336, binary code and `ss -xlp`):
+- Claude Code also has one per-user daemon with a shared `/tmp/cc-daemon-<uid>/<hash>/control.sock`, but each session has its own sockets: `pty/<job>.sock` (its terminal stream), `rv/<job>.sock` (the session process) and the messaging socket `cc-socks/<pid>.sock`, listed in `~/.claude/sessions/<pid>.json` with a `<pid>.<hash>.key` token file. A session's traffic goes through its own socket, not the daemon's.
+- Messaging socket path: `$XDG_RUNTIME_DIR/cc-socks/<pid>.sock`. If that is too long (over 103 bytes) or the directory fails its owner and mode checks (here `/run/user/0`, root's, inherited through `su`), it falls back to `/tmp/cc-socks-<uid>/<pid>.sock`. If a live session holds the path, it binds `<pid>-<8hex>.sock` instead.
+- sxh already has the same fallback (`/tmp/sxh-1002/<id>` is in use here). The lag is real in principle: the TUI carries the attached session, its subagents and the hub's feed on one connection with one ordered queue, so a session that floods events delays the others.
+- Work given to a Fable agent (`worktree-agent-sessionsock`). The daemon socket stays the control socket, and each open session gets its own socket in the runtime directory (removed when the session closes, stale files cleaned up, moved-aside name as Claude Code does). The TUI carries the attached session on that socket and falls back with older daemons. A benchmark measures the lag before and after, plus a study in docs/cc-parity/session-sockets.md and a live check.
+
 ## 2026-12-05 (MCP docs)
 
 **Owner:** update the docs on how to add MCP servers to sxh configurations.
