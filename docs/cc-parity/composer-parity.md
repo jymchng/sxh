@@ -150,6 +150,15 @@ Claude Code shows as `⏵⏵ bypass permissions on`; `auto on` is not a
 Claude Code label for any mode (`⏵⏵ auto mode on` is auto mode, which sxh
 does not have). The label stays; `dontAsk` now reads `don't ask on`.
 
+**Owner decision 2026-12-05 (overrides Claude Code):** sxh's
+`bypassPermissions` indicator reads `⏵⏵ auto on`, not Claude Code's
+`⏵⏵ bypass permissions on` (`internal/tui/statusline/segments.go`; the
+linear renderer's mode announcement follows). This is a deliberate
+difference: `auto on` is shorter (more footer hints fit at 50-60
+columns) and does not collide with Claude Code's own `⏵⏵ auto mode on`
+(its auto mode). The captures below predate the decision and show the
+old label.
+
 Pill: Claude Code's footer row is `mode · … · <tasks pill> · <hints>`;
 the mode and the pill are `flexShrink:0` boxes and the hints
 (`esc to interrupt`, `ctrl+t to hide tasks`, `↓ to manage`) are one
@@ -199,3 +208,41 @@ Tests: `internal/tui/composer` `TestMentionsRowsAndAccept`,
 `TestTUI5FooterShellsPillMidTurn` (80/100/120/60/50 columns, focus, idle),
 `TestL2TUI5TasksAndHub`, goldens `tui5_bg-shell_*`, `mentions_*`,
 `history-search_*`.
+
+## Owner report 2026-12-05: the question dialog's "Type something." row
+
+The owner's sxh capture showed the free-text row indented under the
+previous option's description (`     ❯ 4. Type something.▏`) with a drawn
+bar caret. Claude Code 2.1.336, live in tmux (gpt-6-luna,
+AskUserQuestion with two options), draws it as a select input at the
+options' column:
+
+```
+  2. delta.txt
+     Use delta.txt
+❯ 3. Type something.          <- focused, empty: "T" inverse, "ype something." dim
+❯ 3. hello wor[l]d            <- typed: normal colour, caret an inverse cell
+────────────────────────────────
+  4. Chat about this
+
+Enter to select · ↑/↓ to navigate · ctrl+g to edit in Vim · Esc to cancel
+```
+
+The terminal cursor is hidden (tmux `cursor_flag=0`); the caret is drawn
+(an inverse cell, a blank one after the last character). Multi-select
+questions drop the period (`Type something`). Enter on an empty field
+declines, Esc declines even with text, the row's number focuses it.
+`ctrl+g to edit in <editor>` names the editor with Claude Code's table
+(bundle `rP`/`SM()`: `vi`/`vim` → `Vim`, `code` → `VS Code`, `nano`,
+`emacs` → `Emacs`, `subl` → `Sublime Text`, …; otherwise the program
+name with a capital first letter; nothing set → `vi` → `Vim`).
+
+sxh now matches (`internal/tui/dialogs/question.go` `otherRowView`,
+`internal/tui/app/question_editor.go` `editorDisplayName`). The first
+pass of this fix placed the terminal cursor on the field instead of
+drawing the caret; the live capture showed Claude Code draws it, so sxh
+does too. Left: none seen.
+
+Tests: `internal/tui/dialogs` `TestQuestionOtherFocusedEmpty`,
+`TestQuestionOtherTyping`; `internal/tui/app`
+`TestQuestionOtherCursorAndEditor`, `TestEditorDisplayName`.
