@@ -4,6 +4,19 @@ Running log of the sxh-tui build (Claude Code parity terminal client for sxh).
 Newest entry first. Plan and ownership: `docs/tui/plan.md`. Requirement status:
 `docs/tui/traceability.md`. Working rules: `AGENTS.md` / `CLAUDE.md`.
 
+## 2026-12-05 15:20 CET: @-mention space, session-first history, footer shells pill merged
+
+**Landed on `main`:** `worktree-agent-tuialign` (merge 8ac7841; 444a9b4, e9d8e70, 852b5c6, 7a5849d), checked against Claude Code 2.1.336 (bundle and live):
+- Accepting an @-mention row (file or directory) with Enter or Tab inserts `@path ` with a trailing space and closes the menu. Tab first completes the rows' common prefix. Directory rows read `+ dir/` (COMP-17).
+- Up/Down history: the workspace's 100 newest prompts, this session's first, then the workspace's other sessions; other workspaces never appear (Claude Code `readForProject`). Ctrl+R starts everywhere, Ctrl+S cycles session/project/everywhere, wording `search prompts:` / `no matching prompt:` (COMP-05, COMP-06).
+- Footer: the tasks pill (`N shells`) comes right after the mode and is never dropped before the hints, with `↓ to manage` last, as in Claude Code. Root cause: the pill was the lowest-priority segment and was cut first on narrow rows. The label stays `⏵⏵ bypass permissions on` (Claude Code's bypassPermissions indicator; "auto on" is not a Claude Code label, `auto mode on` is a mode sxh does not have). `dontAsk` now reads `don't ask on` (BG-02, PERM-08).
+
+**Tests:** gofmt clean; vet, build and `go test ./... -count=1` pass on merged main.
+
+**In flight:** none.
+
+**Open (footer/composer):** agents pill order and first-Down target with two pills; narrow rows drop whole hints instead of cutting them with `…`; the @ menu starts with the first row selected (Claude Code: none); `workspace.files` does not list the queried directory itself (the TUI adds it); history uses the TUI's `--workspace` for sessions opened from another workspace in the hub.
+
 ## 2026-12-05 14:45 CET: running turns and background shells survive daemon restart and crash
 
 **Landed on `main`:** `worktree-agent-turnsurvive` (merge 7f8250d; d0c5cb0, 8277cc9, ea5e32f, dc83ee2, 33830ee):

@@ -3,6 +3,18 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-05 15:20 CET (mention space, history, footer pill: done)
+
+**Owner:** (the 14:10 report: no space after a directory @-mention, shared input history, missing `N shells` pill, maybe use `⏵⏵ auto on`)
+
+All three are merged and pushed (8ac7841), checked against Claude Code 2.1.336 itself.
+
+1. @-mention: accepting a directory (or file) with Enter or Tab now inserts `@docs/cc-parity/ ` with a space and closes the menu, as Claude Code does. Tab first completes the common prefix, so `@docs/cc` Tab Tab gives `@docs/cc-parity/ `.
+2. History: confirmed shared. Up walked every session's prompts in the workspace, newest first. It now follows Claude Code: this session's prompts first, then the project's other sessions, never other projects. Ctrl+R searches everywhere and Ctrl+S cycles session/project/everywhere.
+3. Footer: the label was not the cause. The `N shells` pill was the lowest-priority footer segment, so it was the first thing cut when the row got narrow (for example, at 76 columns with a todo list), while the hints stayed. It now sits right after the mode and is never dropped before the hints: `⏵⏵ bypass permissions on · 1 shell · esc to interrupt · ↓ to manage`. I kept `bypass permissions on`. That is exactly what Claude Code shows for this mode (`--dangerously-skip-permissions`). Claude Code has no "auto on" label, and `auto mode on` is a different mode that sxh does not have.
+
+Full checks pass on main. Small leftovers: Claude Code's @ menu starts with no row selected, so Enter sends the prompt, while sxh selects the first row. Narrow footers drop whole hints instead of cutting them with "…". The order of the agents pill differs slightly.
+
 ## 2026-12-05 14:45 CET (status: restart work merged)
 
 **Owner:** (continuing "finish where you left off")
