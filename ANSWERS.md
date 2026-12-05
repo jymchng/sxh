@@ -22,7 +22,7 @@ All done and released.
 
 **Releases:**
 - v0.1.1 did not publish: the release's test step hit a test bug that has failed CI since this morning. I fixed it in v0.1.2 instead of moving the tag.
-- v0.1.2 is published for Linux and macOS (amd64 and arm64), and v0.1.3 is building.
+- v0.1.2 and v0.1.3 are published for Linux and macOS (amd64 and arm64).
 
 **Still different from Claude Code:**
 - sxh uses its own task ids and output paths, and shows the aliases under sxh's tool names.

@@ -18,7 +18,7 @@ The two agents of the 15:30 batch stopped on the usage limit. They were relaunch
 
 **Release:** the v0.1.1 release failed in `verify` on `TestDaemonFallsBackFromUnusableXDGRuntimeDir`. That is a test bug which has failed CI since earlier today: where XDG_RUNTIME_DIR is a file, the reason quotes `<xdg>/sxh`. The fix is in v0.1.2. The tag was not moved, so v0.1.1 has no published release. macOS CI also failed `TestExportToFile` because a long temp path wraps (fixed). Two older macOS failures remain: `TestConfigBrokenFileIsNotOverwritten` and `TestDaemonContext`.
 
-**Tests:** gofmt clean; vet and build pass. The full `go test ./...` on merged main passed for v0.1.2 and v0.1.3. The v0.1.2 release is published (Linux and macOS, amd64 and arm64). For v0.1.1, three tests failed under load (load average 37 to 75, two agents testing at once): `TestEventLanesLag`, `TestSubmitStreamedAnswer` and `TestScreenReaderUserSettingAndTurnMarks`. All three passed on re-run.
+**Tests:** gofmt clean; vet and build pass. The full `go test ./...` on merged main passed for v0.1.2 and v0.1.3. The v0.1.2 and v0.1.3 releases are published (Linux and macOS, amd64 and arm64). For v0.1.1, three tests failed under load (load average 37 to 75, two agents testing at once): `TestEventLanesLag`, `TestSubmitStreamedAnswer` and `TestScreenReaderUserSettingAndTurnMarks`. All three passed on re-run.
 
 **In flight:** none.
 
