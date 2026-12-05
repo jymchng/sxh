@@ -76,6 +76,13 @@
 // committed events; a unique index on (session_id, sequence) backs this.
 // A rolled-back transaction takes its sequence numbers with it.
 //
+// [DB.WithTx] queues the process's write transactions FIFO before BEGIN
+// IMMEDIATE (bounded by the busy timeout): SQLite's busy handler sleeps
+// and is unfair, so without the gate one session's stream of commits
+// starved another session's commit for seconds (EVT-LANE-1).
+// [OutboxStore] reads pending entries per session in sequence order
+// without claiming them; the dispatcher's lanes keep the cursor.
+//
 // [EventStore] is the read side: [EventStore.Replay] returns events with
 // sequence greater than a cursor in sequence order (optionally filtered by
 // type and limited), and [EventStore.Latest] returns the high-water mark.

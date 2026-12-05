@@ -138,11 +138,40 @@ every mode; the event p99 still shows the per-socket gain (40x).
 
 On a shared connection B's answers and events wait behind A's frames
 (p99 tens of milliseconds, max 40–80 ms); on session sockets they do
-not. **Not fixed here**: the daemon's single outbox dispatcher publishes
-every session's durable events in commit order, so under the same flood
-B's events reach the bus up to ~1 s late in every mode. That is the
-daemon's event pipeline, not a socket; it is the next item if the lag is
-still felt.
+not.
+
+**Per-session event lanes (ARCH-16, 2026-12-05).** Up to then the
+daemon's single outbox dispatcher published every session's durable
+events in commit order, so under the same flood B's events reached the
+bus 0.3–1.3 s late in every mode (0.3–5 s in other runs). Delivery now
+runs in one lane per session (`internal/events/dispatcher`): a commit
+hands its envelopes to its session's lane, which publishes them in
+sequence order without reading the outbox; a small worker pool serves
+ready lanes round-robin, at most 64 entries per turn; delivered rows are
+marked asynchronously. A second shared path showed up once the queue was
+gone: B's own commit waited for SQLite's write lock behind A's four
+writers, and SQLite's busy handler (sleeps of up to 100 ms, no
+fairness) let it lose for seconds. The daemon's write transactions now
+queue FIFO in-process before `BEGIN IMMEDIATE`.
+
+`TestEventLanesLag` (`internal/server/eventlanes_lag_test.go`, per-session
+sockets, same flood) reports B's commit call, commit→bus and
+commit→client latency:
+
+| Run (2026-12-05, host load 10–40 from other builds) | B commit call p50 / p99 | commit→bus p50 / p99 | commit→client p99 |
+|---|---|---|---|
+| shared dispatcher (`TestSessionSocketLag`, before) | — | — / 0.6–1.25 s | ≥ 0.6 s |
+| lanes, before the write gate | 90 ms / 2.2 s | 0.06 ms / 4.2 ms | 172 ms |
+| lanes + FIFO write gate | **5 ms / 101 ms** | **0.07 ms / 3.5 ms** | 81 ms |
+
+`TestSessionSocketLag` after the change: commit→bus p99 0.2–5 ms in every
+mode (was 0.6–1.25 s); per-session sockets B event p99 (bus→client)
+3.4 ms. The remaining commit→client tail is CPU: the test client and the
+daemon share one process that encodes and decodes A's 64 MiB of frames
+while the host runs other builds. The server's outbound queues and
+subscription pumps are per connection and per subscription; only the
+"shared" mode (one connection for both sessions) still serialises the
+two sessions' frames, by design.
 
 ## 4. Item by item
 

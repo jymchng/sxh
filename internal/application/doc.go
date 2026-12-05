@@ -19,7 +19,8 @@
 //     stopped with [Services.Close].
 //   - [EventService] is the single publication path for events.
 //     [EventService.Commit] runs a state mutation and appends the durable
-//     events in one SQLite transaction, then wakes the outbox dispatcher.
+//     events in one SQLite transaction, then hands them to the session's
+//     outbox dispatcher lane.
 //     [EventService.Durable], [EventService.CommitMessage] and
 //     [EventService.Checkpoint] are conveniences over it;
 //     [EventService.Ephemeral] publishes droppable progress signals on the
@@ -94,7 +95,8 @@
 //
 // [Services.Recover] runs, in this order:
 //
-//  1. outbox rows stuck in "delivering" are returned to pending;
+//  1. outbox rows left in the legacy "delivering" state are returned to
+//     pending;
 //  2. turns that are RUNNING or PENDING become INTERRUPTED, with the
 //     matching durable turn event (they are never re-run blindly); turns
 //     WAITING_FOR_APPROVAL are left alone;

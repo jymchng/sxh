@@ -12,20 +12,22 @@
 //
 // An entry carries a [Status]:
 //
-//	pending -> delivering -> delivered
-//	   ^            |
-//	   |            +--> pending (MarkFailed, retried at nextAttempt)
-//	   |            +--> dead    (MarkDead, retry cycle ended)
-//	   +-- ResetDelivering (crash recovery)
+//	pending --> delivered        (MarkDelivered)
+//	   |  ^
+//	   |  +-- MarkFailed (retry at nextAttempt, attempts recorded)
+//	   +----> dead               (MarkDead, retry cycle ended)
 //
-// [Store.ClaimBatch] atomically moves up to limit pending, due entries to
-// delivering and returns them as [Delivery] values pairing the outbox ID,
-// the attempt count (already including the current attempt) and the full
-// [events.Envelope]. The dispatcher then calls [Store.MarkDelivered],
-// [Store.MarkFailed] (schedule a retry, record the error) or
-// [Store.MarkDead]. A crash between claim and delivery leaves entries in
-// delivering; [Store.ResetDelivering] returns them to pending at daemon
-// startup. [Store.Stats] reports the backlog as [Stats].
+// Nothing is claimed: [Store.Pending] reads up to limit pending entries of
+// one session after a sequence, in sequence order, as [Delivery] values
+// (outbox ID, failed attempts so far, earliest next attempt and the full
+// [events.Envelope]); [Store.PendingSessions] lists the sessions with due
+// entries for discovery. The single in-process dispatcher keeps a cursor
+// per session, so an entry is not published twice by one daemon; after a
+// crash, entries published but not yet marked are published again.
+// Entries are marked by event ID. The legacy delivering state (written by
+// daemons before per-session lanes) is returned to pending by
+// [Store.ResetDelivering] at startup. [Store.Stats] reports the backlog
+// as [Stats].
 //
 // # Guarantees
 //
