@@ -3,6 +3,14 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-05 12:10 CET (remove custom state paths)
+
+**Owner:** Remove `data_dir`, `database`, `socket` and `artifacts` from the global config.
+
+Removed those entries from `/root/.config/sxh/config.json`; configuration
+validation passed. sxh now uses its default paths. Existing data remains at
+the old paths; stop any old daemon using its old socket before starting anew.
+
 ## 2026-12-05 12:07 CET (command and skill file size limit)
 
 **Owner:** Is the change to remove the 256 KiB limit huge?
