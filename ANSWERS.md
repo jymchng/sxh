@@ -3,6 +3,24 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-05 14:45 CET (status: restart work merged)
+
+**Owner:** (continuing "finish where you left off")
+
+Running turns and background shells now survive a daemon restart and a kill -9, and that work is merged into main (7f8250d, ARCH-18/19). After a restart or crash the turn continues. A tool call that was cut off is reported to the model as interrupted and is not re-run (read-only calls excepted). After the third crash during one turn, it is marked interrupted instead of resumed again. Background shells run in a small helper process outside the daemon and are picked up again: output, completion notice and stop all keep working. Live tmux check with the gateway: 49 PASS, 0 FAIL. Full checks pass on main. Still open: a half-streamed model reply is requested again, foreground commands running at the moment of a crash end with the daemon, and monitors are not restarted. The TUI fixes (mention space, history, footer pill) are still in progress.
+
+## 2026-12-05 14:10 CET (mention trailing space, shared history, missing shells pill)
+
+**Owner:** After choosing a directory from the @-mention list with Enter or Tab, Claude Code inserts a space after it and sxh doesn't; align. All sessions seem to share the same input history; verify and align with Claude Code. While a turn runs with background shells, the `N shells` pill is missing from the footer (Down then Enter still opens the overlay); maybe `⏵⏵ bypass permissions on` is too long; if so, use `⏵⏵ auto on` as Claude Code does.
+
+First look at the code: prompt history is one `history.jsonl` file, with each entry tagged with workspace and session. The footer's mode label is `bypass permissions on`, and the shells pill is a separate footer segment with lower priority, which fits the guess that it is dropped when the line is too long. A Fable agent (`worktree-agent-tuialign`) is checking each point against the installed Claude Code first (its bundle and captures), then matching it: the space after an accepted mention, how Up/Down and Ctrl+R history are filtered by project and session, the real cause of the missing pill, and Claude Code's exact label for this permission mode. The agent uses "auto on" only if that is what Claude Code shows for this mode. Tests and a live tmux check at 80 and 100 columns are part of the brief. It works only in TUI files, separate from the restart agent.
+
+## 2026-12-05 14:00 CET (permissions)
+
+**Owner:** I have given you full permissions.
+
+Thanks. Git now works in the main checkout with the session-wide safe.directory override, so checks can run on main itself again. The turns-and-shells agent has its first commit (d0c5cb0, turns survive daemon restarts and crashes, ARCH-18) and is still working. When it reports, I will merge it, run the full checks and push main.
+
 ## 2026-12-05 13:55 CET (finish where you left off: one-daemon differences)
 
 **Owner:** Finish where you left off, i.e. remove the remaining one-daemon differences: session sockets, per-project network env, the shared event queue, and running turns and background shells across a restart. Also: "I also merged a PR for docs changes only."

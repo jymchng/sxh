@@ -4,6 +4,20 @@ Running log of the sxh-tui build (Claude Code parity terminal client for sxh).
 Newest entry first. Plan and ownership: `docs/tui/plan.md`. Requirement status:
 `docs/tui/traceability.md`. Working rules: `AGENTS.md` / `CLAUDE.md`.
 
+## 2026-12-05 14:45 CET: running turns and background shells survive daemon restart and crash
+
+**Landed on `main`:** `worktree-agent-turnsurvive` (merge 7f8250d; d0c5cb0, 8277cc9, ea5e32f, dc83ee2, 33830ee):
+- Turns (ARCH-18, feature `turn_resume`): on a planned restart a turn still running when the drain expires is suspended (`turn.suspended`) and the successor resumes it (`turn.resumed`). After a crash the next daemon resumes RUNNING and WAITING_FOR_APPROVAL turns. A tool call left without a result gets an interrupted error result and is not re-run, except read-only calls and calls still waiting for approval. At most 2 crash resumes; the 3rd crash leaves the turn INTERRUPTED (`daemon_crash`).
+- Background shells (ARCH-19, feature `shell_adopt`): each runs under a `__sxh_procshim` process in its own session, with a ring log and a status file. The next daemon adopts it: output, completion notice, stop and kill keep working.
+- Live: `scripts/e2e-session-sockets.sh` steps 5-6 (restart with `-drain 1s` and kill -9, gateway gpt-6-luna): 49 PASS, 0 FAIL.
+- Merge conflicts (requirements, traceability, `internal/application/doc.go` recovery list) resolved by keeping both branches' changes; ARCH-17 and ARCH-18/19 stay side by side.
+
+**Tests:** gofmt clean; vet, build and `go test ./... -count=1` pass on merged main.
+
+**In flight:** `worktree-agent-tuialign` (space after an accepted @-mention, per-session/project prompt history, `N shells` footer pill and permission-mode label as in Claude Code).
+
+**Open:** a model call in flight at a restart is made again; a foreground tool call or `!` command still running ends with the daemon (reported as interrupted); monitors are not re-armed; HTTP listener not handed over; systemd Type=simple.
+
 ## 2026-12-05 13:55 CET: per-session event lanes merged; docs PR #6 on main
 
 **Landed on `main`:** `worktree-agent-evlanes` (merge 203898d; e02129d, a8f7559, 2de1392, branch merge 8d87df3): one delivery lane per session in `internal/events/dispatcher` (commit hand-off, outbox read only for gaps and recovery, worker pool round-robin, 64 entries per turn), and a FIFO in-process gate in front of SQLite `BEGIN IMMEDIATE`. Under another session's flood, B's commit-to-bus p99 dropped from 0.6-1.25 s to 0.2-5 ms. The requirement was renumbered ARCH-17, because ARCH-16 is the socket restart work. Owner's docs PR #6 (00458aa: getting started, installation, adding skills, troubleshooting, SDK, ANSWERS entries) fast-forwarded first. The main checkout's older uncommitted drafts of those files were a subset of the PR and were set aside.
