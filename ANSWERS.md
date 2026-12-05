@@ -3,6 +3,17 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-05 11:22 CET (calling a skill)
+
+**Owner:** How does the user call a skill in sxh?
+
+Enter `/skill-name` in the sxh prompt, with optional arguments such as
+`/review-change error handling`. The name comes from frontmatter `name`, or
+the directory name by default; plugin skills use names such as
+`/toolkit:review`. Run `/reload-skills` after adding one. The model can also
+choose a matching skill unless `disable-model-invocation: true` is set;
+`user-invocable: false` hides it from direct slash invocation.
+
 ## 2026-12-05 11:21 CET (user skills directory)
 
 **Owner:** Where is the user extension directory?
