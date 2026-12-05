@@ -24,7 +24,26 @@ import (
 // daemon's user can enter (0700), given mode 0600 there, and then
 // renamed to its final path: it is never reachable with a wider mode. A
 // rename keeps a bound socket listening.
+//
+// In a private directory (a real directory of the daemon's user that no
+// one else can enter: 0700, as the verified runtime directory and the
+// session socket folder) nobody else can reach the socket during that
+// window, so it is bound at its final path and then set to 0600. The
+// kernel keeps the bound address: `ss -xlp` then shows the real path, as
+// it does for Claude Code's sockets, instead of the staging name.
 func listenPrivate(path string) (net.Listener, error) {
+	if privateDir(filepath.Dir(path)) {
+		ln, err := net.ListenUnix("unix", &net.UnixAddr{Name: path, Net: "unix"})
+		if err != nil {
+			return nil, err
+		}
+		ln.SetUnlinkOnClose(false) // the transport removes its path itself
+		if err := os.Chmod(path, fsperm.FileMode); err != nil {
+			_ = ln.Close()
+			return nil, err
+		}
+		return ln, nil
+	}
 	ln, err := listenPrivateStaged(path)
 	if errors.Is(err, errStagedBind) {
 		// The staging name is a few bytes longer than path and can exceed
@@ -87,4 +106,14 @@ func listenWithUmask(path string) (net.Listener, error) {
 		return nil, err
 	}
 	return ln, nil
+}
+
+// privateDir reports whether dir is a real directory (not a symlink) of
+// the daemon's user that no other user can enter or write.
+func privateDir(dir string) bool {
+	fi, err := os.Lstat(dir)
+	if err != nil || !fi.IsDir() || fi.Mode()&os.ModeSymlink != 0 {
+		return false
+	}
+	return fi.Mode().Perm()&0o077 == 0 && ownedByMe(fi)
 }

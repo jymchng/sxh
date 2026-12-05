@@ -37,10 +37,15 @@ the daemon sets them itself and does not rely on the umask:
 | `database.path` and its `-wal`, `-shm` and `.lock` files | `0600` | every conversation is in the database |
 | `<data_dir>/http.token` | `0600` | the HTTP bearer token |
 
-The socket never exists with a wider mode: it is bound inside a new
-`0700` directory next to its final path, set to `0600` there, and then
-renamed into place. (When the path is too long for that, it is bound
-directly under a temporary restrictive umask.)
+Nobody else can reach the socket before it is `0600`. In a private
+directory (a real `0700` directory of the daemon's user, as the verified
+runtime directory and the session socket folder) it is bound at its path
+and then set to `0600`: no other user can enter the directory meanwhile,
+and `ss -xlp` shows the real path, as for Claude Code's sockets. In any
+other directory it is bound inside a new `0700` directory next to its
+final path, set to `0600` there, and then renamed into place (`ss` then
+shows the staging name). When the path is too long for that, it is bound
+directly under a temporary restrictive umask.
 
 ### Runtime directory
 
