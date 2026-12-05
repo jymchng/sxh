@@ -3,6 +3,29 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-05 (networking fully aligned with Claude Code)
+
+**Owner:** make sure sxh is completely aligned with Claude Code in terms of networking.
+
+Split into two agents working on separate files. Each item goes into a table (Claude Code behaviour, evidence, sxh before and after, status). Anything left different must give the reason.
+- **Local sockets and IPC** (`worktree-agent-sessionsock`, scope widened):
+  - control socket layout, modes and key files;
+  - per-session sockets;
+  - per-session messaging socket with the `/tmp` fallback, moved-aside names, liveness probe and token key file;
+  - a session registry like `~/.claude/sessions/<pid>.json`;
+  - Claude Code's error wording for refused directories;
+  - Windows named pipes and Termux, where sxh builds.
+
+  Study in `docs/cc-parity/session-sockets.md`.
+- **Outbound network** (`worktree-agent-netout`, new):
+  - proxies (`HTTPS_PROXY`, `NO_PROXY`);
+  - extra CA certificates and mTLS client certificates;
+  - API timeouts, retries and custom headers;
+  - telemetry and non-essential-traffic switches;
+  - web tools, MCP HTTP and OAuth, the sandbox network proxy.
+
+  Claude Code's variable names are also accepted. Audit in `docs/cc-parity/networking.md`, with tests and a live check through a proxy.
+
 ## 2026-12-05 (one socket per session)
 
 **Owner:** Claude Code sessions have one `.sock` per session while sxh uses one socket for everything, which can cause severe lag; Claude Code falls back to `/tmp` when it cannot use the user runtime directory. Verify Claude Code and align sxh.
