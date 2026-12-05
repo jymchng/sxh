@@ -298,6 +298,7 @@ func applyEnv(c *Config) {
 	}
 	// Single-provider env overrides target the default provider entry.
 	applyProviderEnv(c)
+	applyAnthropicEnv(c)
 }
 
 func applyProviderEnv(c *Config) {
@@ -325,6 +326,32 @@ func applyProviderEnv(c *Config) {
 		p.CustomHeadersEnv = CustomHeadersEnvOverride
 	}
 	c.Providers.Registry[name] = p
+}
+
+// applyAnthropicEnv fills what an anthropic-type provider leaves unset
+// from Claude Code's variables: ANTHROPIC_BASE_URL, ANTHROPIC_API_KEY
+// (as api_key_env, so the key itself never enters the configuration)
+// and ANTHROPIC_CUSTOM_HEADERS. Configured values win.
+func applyAnthropicEnv(c *Config) {
+	for name, p := range c.Providers.Registry {
+		if p.Type != "anthropic" {
+			continue
+		}
+		if p.BaseURL == "" {
+			envStr("ANTHROPIC_BASE_URL", &p.BaseURL)
+		}
+		if p.APIKeyEnv == "" && !p.hasAuthHeader() {
+			if v, ok := os.LookupEnv("ANTHROPIC_API_KEY"); ok && v != "" {
+				p.APIKeyEnv = "ANTHROPIC_API_KEY"
+			}
+		}
+		if p.CustomHeadersEnv == "" {
+			if v, ok := os.LookupEnv("ANTHROPIC_CUSTOM_HEADERS"); ok && v != "" {
+				p.CustomHeadersEnv = "ANTHROPIC_CUSTOM_HEADERS"
+			}
+		}
+		c.Providers.Registry[name] = p
+	}
 }
 
 func envStr(name string, dst *string) {
