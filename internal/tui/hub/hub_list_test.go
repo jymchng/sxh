@@ -907,3 +907,47 @@ func TestHubCtrlArrowsJumpGroups(t *testing.T) {
 		t.Fatalf("ctrl+up landed on %q, alt+up on %q", up, g.Selected())
 	}
 }
+
+// HUB-12: deleting a parent session deletes its subagent tree in the
+// daemon (session.delete deleted_ids); the hub drops the parent's row and
+// its expanded subagent rows at once, even rows the daemon did not list,
+// and removing a subagent drops its own descendants only.
+func TestHubRemovedDropsSubagentRows(t *testing.T) {
+	h, e := newHub(Options{})
+	es := entries()
+	es[2].Children, es[2].ChildrenRunning = 2, 1
+	h.SetOverview(es, "", t0, false)
+	h.sel = "c"
+	kx(h, e, "tab")
+	h.SetTree("c", state.TreeNode{SessionID: "c", Children: []state.TreeNode{
+		{SessionID: "k1", Kind: "subagent", ParentSessionID: "c", Status: state.AgentRunning, Description: "scan the parser"},
+		{SessionID: "k2", Kind: "subagent", ParentSessionID: "c", Status: state.AgentCompleted, Description: "write tests",
+			Children: []state.TreeNode{{SessionID: "k3", Kind: "subagent", ParentSessionID: "k2", Status: state.AgentFailed, Description: "nested"}}},
+	}})
+	if out := plain(h.View(e, 100, 30)); !strings.Contains(out, "nested") {
+		t.Fatalf("tree not shown:\n%s", out)
+	}
+	// Removing a subagent drops its descendants, not its siblings.
+	h.Removed("k2")
+	out := plain(h.View(e, 100, 30))
+	if strings.Contains(out, "write tests") || strings.Contains(out, "nested") || !strings.Contains(out, "scan the parser") {
+		t.Fatalf("after removing k2:\n%s", out)
+	}
+	// Removing the parent drops every subagent row with it.
+	h.Removed("c")
+	out = plain(h.View(e, 100, 30))
+	for _, gone := range []string{"busy", "scan the parser"} {
+		if strings.Contains(out, gone) {
+			t.Errorf("%q outlived its parent:\n%s", gone, out)
+		}
+	}
+	if _, ok := h.entries["c"]; ok {
+		t.Error("entry c kept")
+	}
+	if _, ok := h.trees["c"]; ok || h.expanded["c"] {
+		t.Error("the removed row's tree is kept")
+	}
+	if !strings.Contains(out, "idle one") {
+		t.Fatalf("an unrelated row left:\n%s", out)
+	}
+}

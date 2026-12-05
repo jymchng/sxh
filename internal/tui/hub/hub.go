@@ -713,11 +713,40 @@ func (h *Hub) Stopped(id string, now time.Time) {
 }
 
 // Removed drops rows the app just deleted (Ctrl+X twice): they leave the
-// list at once instead of at the next overview.
+// list at once instead of at the next overview. The daemon deletes a
+// session with its subagent descendants (session.delete deleted_ids), so
+// rows whose parent or root is gone, and the expanded subagent tree of a
+// removed row, leave with it even when the daemon did not list them.
 func (h *Hub) Removed(ids ...string) {
+	gone := map[string]bool{}
 	for _, id := range ids {
+		gone[id] = true
+	}
+	for changed := true; changed; {
+		changed = false
+		for id, e := range h.entries {
+			if !gone[id] && (gone[e.ParentSessionID] || gone[e.RootSessionID]) {
+				gone[id], changed = true, true
+			}
+		}
+	}
+	for id := range gone {
 		delete(h.entries, id)
 		delete(h.starting, id)
+		delete(h.expanded, id)
+		delete(h.trees, id)
+		delete(h.treeErr, id)
+	}
+	for root, rows := range h.trees {
+		kept := rows[:0]
+		for _, r := range rows {
+			if !gone[r.e.SessionID] && !gone[r.e.ParentSessionID] {
+				kept = append(kept, r)
+			} else {
+				gone[r.e.SessionID] = true
+			}
+		}
+		h.trees[root] = kept
 	}
 }
 

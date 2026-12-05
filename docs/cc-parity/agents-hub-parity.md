@@ -179,9 +179,13 @@ session (was item 6).
 4. **Stalled turns**: sxh lists a running turn that sxh-daemon reports
    stalled under `Needs input` with a `stalled` chip; Claude Code has no
    such signal.
-5. **Deleting a parent session** deletes only that session: sxh-daemon's
-   session.delete does not remove its subagent sessions. Terminate stays
-   on Alt+Shift+X with a confirmation.
+5. **Deleting a parent session** (closed 2026-12-05): sxh-daemon's
+   session.delete removes the whole subagent tree (feature
+   `session_delete_tree`), stopping still-running subagents first, as
+   Claude Code's `claude rm` kills the job with its in-process subagents
+   and refuses when the kill is not confirmed; the hub drops the child
+   rows at once (deleted_ids). Terminate stays on Alt+Shift+X with a
+   confirmation.
 6. **ASCII glyph set** (`!`, `- \ | /`, `*`, `x`, `.`) is sxh's; Claude
    Code has none.
 7. **Ghostty**: Claude Code swaps `*` for `✳` in Ghostty; sxh uses one set.

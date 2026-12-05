@@ -469,3 +469,54 @@ func TestTUI5HubTerminateAfterConfirmation(t *testing.T) {
 	f.key("y")
 	f.has("terminating needs daemon support (session_terminate)")
 }
+
+// HUB-12: sxh-daemon deletes a parent session with its subagent tree
+// (session.delete deleted_ids, feature session_delete_tree); the hub
+// drops the row and its Tab-expanded subagent rows at once. An older
+// daemon answers without the list: the removed row still leaves.
+func TestTUI5HubDeleteDropsSubagentRows(t *testing.T) {
+	f := hubFixture(t)
+	f.route(router{
+		"session.overview": okv(map[string]any{"sessions": hubEntries()}),
+		"turn.cancel":      okv(map[string]any{"ok": true}),
+		"session.archive":  okv(map[string]any{"id": "ses-3", "status": "ARCHIVED"}),
+		"session.delete":   okv(map[string]any{"deleted": true, "deleted_ids": []string{"ses-3", "ses-3c"}}),
+		"session.tree": okv(map[string]any{"root": map[string]any{"session_id": "ses-3", "children": []any{
+			map[string]any{"session_id": "ses-3c", "kind": "subagent", "parent_session_id": "ses-3", "description": "Clean the build tree", "subagent_type": "general-purpose", "status": "running"},
+		}}}),
+	})
+	f.m.openHub(false)
+	f.advance(0)
+	f.selectRow("ses-3")
+	f.key("tab")
+	f.has("Clean the build tree")
+	if sel := f.hub().Selected(); sel != "ses-3" {
+		t.Fatalf("selection after tab: %q", sel)
+	}
+	f.key("ctrl+x")
+	f.key("ctrl+x")
+	if p := f.lastCall("session.delete"); p["session_id"] != "ses-3" {
+		t.Fatalf("delete %+v", p)
+	}
+	if f.hub().Entry("ses-3") != nil {
+		t.Error("the parent row outlived the delete")
+	}
+	if out := f.screen(); strings.Contains(out, "Clean the build tree") || strings.Contains(out, "docs sweep") {
+		t.Errorf("rows outlived the delete:\n%s", out)
+	}
+	if f.hub().Entry("ses-4") == nil {
+		t.Fatal("an unrelated row left")
+	}
+
+	f.route(router{
+		"session.overview": okv(map[string]any{"sessions": hubEntries()}),
+		"session.archive":  okv(map[string]any{"id": "ses-4", "status": "ARCHIVED"}),
+		"session.delete":   okv(map[string]any{"deleted": true}),
+	})
+	f.selectRow("ses-4")
+	f.key("ctrl+x")
+	f.key("ctrl+x")
+	if f.hub().Entry("ses-4") != nil || f.hub().Entry("ses-2") == nil {
+		t.Fatal("older daemon: the removed row is kept or another row left")
+	}
+}
