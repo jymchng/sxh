@@ -23,6 +23,11 @@ func init() {
 	// answers the command, session.shell_cancel stops a running command,
 	// stdout and stderr are one stream (Claude Code 2.1.336).
 	RegisterFeatures(FeatureShellRespond)
+	// shell_background: session.shell_background (Ctrl+B) moves a running
+	// command to the background, one still running at its timeout moves
+	// there by itself, and the output of a successful command above
+	// 30000 characters is saved to a file (Claude Code 2.1.336).
+	RegisterFeatures(FeatureShellBackground)
 }
 
 // sessionIDParam decodes and requires params.session_id.
@@ -197,6 +202,7 @@ func workspaceRoutes(s *Server) []RouteSpec {
 				ShellID: res.ShellID, ItemID: res.ItemID, ExitCode: res.ExitCode, Stdout: res.Stdout, Stderr: res.Stderr,
 				Truncated: res.Truncated, TimedOut: res.TimedOut, DurationMS: res.DurationMS, Deferred: res.Deferred,
 				Interrupted: res.Interrupted, ReplyTurnID: res.ReplyTurnID,
+				Background: res.Background, ProcessID: res.ProcessID, OutputFile: res.OutputFile, OutputSize: res.OutputSize,
 			}, nil
 		}},
 		{Method: methods.SessionShellCancel, Role: ctl, Session: SessionParam, Handler: func(ctx context.Context, params json.RawMessage) (any, *jsonrpc.Error) {
@@ -213,6 +219,24 @@ func workspaceRoutes(s *Server) []RouteSpec {
 				return nil, MapError(err)
 			}
 			return map[string]any{"cancelled": ok}, nil
+		}},
+		{Method: methods.SessionShellBackground, Role: ctl, Session: SessionParam, Handler: func(ctx context.Context, params json.RawMessage) (any, *jsonrpc.Error) {
+			var p struct {
+				SessionID      string `json:"session_id"`
+				ShellID        string `json:"shell_id"`
+				IdempotencyKey string `json:"idempotency_key"`
+			}
+			if rerr := sessionIDParam(params, &p); rerr != nil {
+				return nil, rerr
+			}
+			rec, err := app.SessionShellBackground(ctx, p.SessionID, p.ShellID, p.IdempotencyKey)
+			if err != nil {
+				return nil, e1Err(err) // procs.ErrLimit: conflict
+			}
+			if rec == nil {
+				return map[string]any{"moved": false}, nil
+			}
+			return map[string]any{"moved": true, "process": dto.FromProcess(rec, time.Now())}, nil
 		}},
 		{Method: methods.SessionTodos, Handler: func(ctx context.Context, params json.RawMessage) (any, *jsonrpc.Error) {
 			var p struct {
@@ -239,3 +263,9 @@ func workspaceRoutes(s *Server) []RouteSpec {
 // session.shell_cancel and the merged output stream of user commands
 // (docs/protocol/workspace.md "User shell").
 const FeatureShellRespond = "shell_respond"
+
+// FeatureShellBackground advertises session.shell_background, the
+// background and output_file results of session.shell and Claude Code's
+// output persistence for user commands (docs/protocol/workspace.md
+// "User shell").
+const FeatureShellBackground = "shell_background"

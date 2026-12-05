@@ -420,19 +420,27 @@ func itoaApp(n int) string {
 // background (BG-06, KEY-06). Inside tmux the key must be pressed twice
 // (Ctrl+B is tmux's prefix).
 func (m *Model) promoteShell(key string) tea.Cmd {
-	call := m.runningShellCall()
-	child := ""
-	if call == "" {
+	// A running "!" command of this client first (Claude Code: Ctrl+B
+	// moves it to the background; shell.go).
+	bang := m.runningBang()
+	call, child := "", ""
+	if bang == nil {
+		call = m.runningShellCall()
+	}
+	if bang == nil && call == "" {
 		child = m.foregroundChild()
 	}
-	if call == "" && child == "" {
+	if bang != nil && !m.gate(string(GateShellBackground)) {
+		return m.unavailable("Backgrounding a ! command", string(GateShellBackground))
+	}
+	if bang == nil && call == "" && child == "" {
 		m.toasts.Show("No shell command or agent is running in the foreground", m.now, 2*time.Second)
 		return nil
 	}
 	if child != "" && !m.gate(string(daemonlink.GateAgentBackground)) {
 		return m.unavailable("Backgrounding an agent", string(daemonlink.GateAgentBackground))
 	}
-	if child == "" && !m.gate(string(daemonlink.GateToolBackground)) {
+	if bang == nil && child == "" && !m.gate(string(daemonlink.GateToolBackground)) {
 		return m.unavailable("Backgrounding", string(daemonlink.GateToolBackground))
 	}
 	if !m.o.Role.CanSubmit() {
@@ -449,6 +457,20 @@ func (m *Model) promoteShell(key string) tea.Cmd {
 	}
 	st.ctrlBAt = time.Time{}
 	link, ctx, sid := m.o.Link, m.ctx, m.s.ID()
+	if bang != nil {
+		// No toast: Claude Code shows the command's report in its rows
+		// (the pending session.shell call returns with it).
+		key := bang.key
+		return async(func() func(*Model) tea.Cmd {
+			err := callInto(link, ctx, "session.shell_background", map[string]any{"session_id": sid, "idempotency_key": key}, nil)
+			return func(m *Model) tea.Cmd {
+				if err != nil {
+					m.toasts.Show("could not move to the background: "+rpcErrText(err), m.now, 5*time.Second)
+				}
+				return nil
+			}
+		})
+	}
 	if child != "" {
 		// A foreground subagent (AGENT-02): the parent's task call
 		// returns and the parent is notified when the child finishes.

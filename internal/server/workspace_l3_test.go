@@ -732,9 +732,15 @@ func TestSessionShellItemHistoryAndAuthorization(t *testing.T) {
 	// Validation and timeout.
 	_, err = c.SessionShell(ctx, sid, "   ", client.ShellOptions{})
 	wantCode(t, err, -32602, "empty command")
+	// At its timeout a command moves to the background instead of being
+	// killed (Claude Code 2.1.336; shell_background_l3_test.go).
 	to, err := c.SessionShell(ctx, sid, "sleep 5", client.ShellOptions{Timeout: 200 * time.Millisecond})
-	if err != nil || !to.TimedOut || to.ExitCode != -1 {
+	if err != nil || to.Background != "timeout" || to.ProcessID == "" ||
+		!strings.HasPrefix(to.Stdout, "Command did not complete within its 0.2s timeout and was moved to the background (ID: "+to.ProcessID+")") {
 		t.Fatalf("timeout: %v %+v", err, to)
+	}
+	if _, err := c.ProcessStop(ctx, to.ProcessID, ""); err != nil {
+		t.Fatal(err)
 	}
 
 	// Authorization: observers and unattached clients cannot run commands.

@@ -239,6 +239,14 @@ type ShellResult struct {
 	Interrupted bool `json:"interrupted"`
 	// ReplyTurnID is the model turn answering the command (Respond).
 	ReplyTurnID string `json:"reply_turn_id"`
+	// Background ("user" | "timeout", feature shell_background): the
+	// command was moved to the background and runs on as ProcessID.
+	Background string `json:"background,omitempty"`
+	ProcessID  string `json:"process_id,omitempty"`
+	// OutputFile: the output was too large to send inline and is saved
+	// there (OutputSize UTF-16 units); Stdout is its preview.
+	OutputFile string `json:"output_file,omitempty"`
+	OutputSize int64  `json:"output_size,omitempty"`
 }
 
 // SessionShell runs a user "!" command in the session's workspace
@@ -280,6 +288,31 @@ func (c *Client) SessionShellCancel(ctx context.Context, sessionID, shellID, ide
 		return false, err
 	}
 	return out.Cancelled, nil
+}
+
+// SessionShellBackground moves a running user command to the background
+// (Ctrl+B; feature shell_background), named by its shell id or by the
+// idempotency key of its session.shell call. It returns the managed
+// process, or nil when no running command was found.
+func (c *Client) SessionShellBackground(ctx context.Context, sessionID, shellID, idempotencyKey string) (*Process, error) {
+	params := map[string]any{"session_id": sessionID}
+	if shellID != "" {
+		params["shell_id"] = shellID
+	}
+	if idempotencyKey != "" {
+		params["idempotency_key"] = idempotencyKey
+	}
+	var out struct {
+		Moved   bool     `json:"moved"`
+		Process *Process `json:"process"`
+	}
+	if err := c.Do(ctx, "session.shell_background", params, &out); err != nil {
+		return nil, err
+	}
+	if !out.Moved {
+		return nil, nil
+	}
+	return out.Process, nil
 }
 
 // ---- todos ----

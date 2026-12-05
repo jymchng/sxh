@@ -164,6 +164,16 @@ type ShellResult struct {
 	Interrupted bool `json:"interrupted,omitempty"`
 	// ReplyTurnID is the model turn answering the command (respond).
 	ReplyTurnID string `json:"reply_turn_id,omitempty"`
+	// Background ("user" | "timeout", feature shell_background): the
+	// command was moved to the background and runs on as process
+	// ProcessID; Stdout is the report the model gets.
+	Background string `json:"background,omitempty"`
+	ProcessID  string `json:"process_id,omitempty"`
+	// OutputFile (feature shell_background): the output was too large to
+	// send inline and is saved there, OutputSize UTF-16 units long;
+	// Stdout is its preview.
+	OutputFile string `json:"output_file,omitempty"`
+	OutputSize int64  `json:"output_size,omitempty"`
 }
 
 // TodoItem is one entry of a todo list.

@@ -54,6 +54,11 @@ func (m *Model) backgroundHint() string {
 	if !m.gate(string(daemonlink.GateToolBackground)) || !m.o.Role.CanSubmit() {
 		return ""
 	}
+	return m.backgroundKeyHint()
+}
+
+// backgroundKeyHint is the hint text for the key bound to ActBackground.
+func (m *Model) backgroundKeyHint() string {
 	ks := m.keys.KeysFor(keymap.Global, ActBackground)
 	if len(ks) == 0 {
 		return ""

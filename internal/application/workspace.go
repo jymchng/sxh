@@ -20,6 +20,7 @@ import (
 	"github.com/sxh-io/sxh/internal/instructions"
 	"github.com/sxh-io/sxh/internal/memory"
 	"github.com/sxh-io/sxh/internal/outputstyles"
+	"github.com/sxh-io/sxh/internal/procs"
 	"github.com/sxh-io/sxh/internal/providers"
 	"github.com/sxh-io/sxh/internal/runtime/agent"
 	"github.com/sxh-io/sxh/internal/tools"
@@ -471,6 +472,17 @@ type ShellResult struct {
 	Interrupted bool `json:"interrupted,omitempty"`
 	// ReplyTurnID is the model turn answering the command (Respond).
 	ReplyTurnID string `json:"reply_turn_id,omitempty"`
+	// Background is set when the command was moved to the background
+	// ("user": session.shell_background, Ctrl+B; "timeout": still running
+	// at its timeout): it keeps running as managed process ProcessID,
+	// Stdout holds what the model is told, and no turn answers it.
+	Background string `json:"background,omitempty"`
+	ProcessID  string `json:"process_id,omitempty"`
+	// OutputFile is set when the output of a successful command was too
+	// large to send inline: it is saved there, OutputSize (UTF-16
+	// units) long, and Stdout holds the preview.
+	OutputFile string `json:"output_file,omitempty"`
+	OutputSize int64  `json:"output_size,omitempty"`
 }
 
 // shellContent is the content of a user_shell item.
@@ -483,6 +495,20 @@ type shellContent struct {
 	Truncated  bool   `json:"truncated"`
 	TimedOut   bool   `json:"timed_out"`
 	DurationMS int64  `json:"duration_ms"`
+	// NoReply: no model turn answers the command (respond off, or moved
+	// to the background); the model gets Claude Code's caveat before it.
+	NoReply bool `json:"no_reply,omitempty"`
+	// Background, ProcessID, LogPath: the command was moved to the
+	// background (shellBgUser, shellBgTimeout); Stdout is the report.
+	Background string `json:"background,omitempty"`
+	ProcessID  string `json:"process_id,omitempty"`
+	LogPath    string `json:"log_path,omitempty"`
+	// OutputFile, OutputSize, OutputCut, PreviewMore: the output was
+	// saved to a file (shell_output.go); Stdout is its preview.
+	OutputFile  string `json:"output_file,omitempty"`
+	OutputSize  int64  `json:"output_size,omitempty"`
+	OutputCut   int64  `json:"output_cut,omitempty"`
+	PreviewMore bool   `json:"preview_more,omitempty"`
 }
 
 // SessionShell runs a user-initiated shell command in the session's
@@ -548,24 +574,57 @@ func (s *Services) SessionShell(ctx context.Context, opts ShellOptions) (*ShellR
 	if limit <= 0 {
 		limit = 1 << 20
 	}
+	// The output of a successful command too large to send inline is
+	// saved here (Claude Code: tool-results/<id>.txt of the session).
+	var spill *outputSpill
+	if sm := s.shellMod(); sm != nil {
+		spill = newOutputSpill(filepath.Join(sm.outputDir(sess.ID), shellID+".txt"))
+	}
+	onOutput := func(stream string, p []byte) {
+		outMu.Lock()
+		written[stream] += int64(len(p))
+		outMu.Unlock()
+		spill.write(p)
+		s.events.Ephemeral(runCtx, sess.ID, event.ProcessOutput, map[string]any{
+			"shell_id": shellID, "stream": stream, "chunk": strings.ToValidUTF8(string(p), "\uFFFD"),
+		})
+	}
 	// The user's shell, snapshot, environment and working directory are
 	// the ones the model's commands use (shell.go).
-	argv, dir, env, finishCwd := s.userShellCommand(runCtx, sess, mergedShellCommand(opts.Command), opts.By)
-	res, runErr := execution.Run(runCtx, argv[0], argv[1:], execution.Options{
-		Dir: dir, Env: env, Timeout: timeout, MaxOutputBytes: limit,
-		OnOutput: func(stream string, p []byte) {
-			outMu.Lock()
-			written[stream] += int64(len(p))
-			outMu.Unlock()
-			s.events.Ephemeral(runCtx, sess.ID, event.ProcessOutput, map[string]any{
-				"shell_id": shellID, "stream": stream, "chunk": strings.ToValidUTF8(string(p), "\uFFFD"),
-			})
-		},
-	})
-	finishCwd()
-	if m.untrackShell(shellID) {
+	uc := s.userShellCommand(runCtx, sess, mergedShellCommand(opts.Command), opts.By)
+	var (
+		res    execution.Result
+		runErr error
+		bg     *procs.Process
+		bgAuto bool
+	)
+	if mgr := ProcsOf(s); mgr != nil {
+		// Through the process manager, as the model's commands run: the
+		// command can be moved to the background (session.shell_background,
+		// Ctrl+B), and one still running at its timeout is moved there
+		// instead of being killed (Claude Code 2.1.336).
+		fr, err := mgr.RunForeground(runCtx, procs.ForegroundSpec{
+			SessionID: sess.ID, CallID: shellID, Command: opts.Command, Name: opts.Command,
+			Argv: uc.argv, Cwd: uc.dir, Env: uc.env, Timeout: timeout, MaxOutputBytes: limit,
+			OnOutput: onOutput, AutoBackgroundAfter: timeout, StartedBy: procs.StartedByUser,
+		})
+		res = execution.Result{ExitCode: fr.ExitCode, Stdout: fr.Stdout, Stderr: fr.Stderr, Duration: fr.Duration, TimedOut: fr.TimedOut}
+		runErr, bg, bgAuto = err, fr.Backgrounded, fr.Auto
+	} else {
+		res, runErr = execution.Run(runCtx, uc.argv[0], uc.argv[1:], execution.Options{
+			Dir: uc.dir, Env: uc.env, Timeout: timeout, MaxOutputBytes: limit, OnOutput: onOutput,
+		})
+	}
+	if bg != nil {
+		// Its working directory is not carried over: it has not ended.
+		uc.abandon()
+	} else {
+		uc.finish()
+	}
+	if m.untrackShell(shellID) && bg == nil {
 		// Interrupted by the user (Esc): like Claude Code, nothing of
 		// the command enters the conversation and no turn follows.
+		spill.discard()
 		s.events.Ephemeral(baseCtx, sess.ID, event.ProcessOutput, map[string]any{
 			"shell_id": shellID, "ended": true, "interrupted": true,
 		})
@@ -573,6 +632,7 @@ func (s *Services) SessionShell(ctx context.Context, opts ShellOptions) (*ShellR
 			DurationMS: res.Duration.Milliseconds(), Interrupted: true}, nil
 	}
 	if runErr != nil && baseCtx.Err() != nil {
+		spill.discard()
 		return nil, NewCodedError(codeUnavailable, "unavailable", "the daemon is shutting down; the command was stopped")
 	}
 	content := shellContent{
@@ -580,15 +640,37 @@ func (s *Services) SessionShell(ctx context.Context, opts ShellOptions) (*ShellR
 		Stdout: strings.ToValidUTF8(string(res.Stdout), "\uFFFD"), Stderr: strings.ToValidUTF8(string(res.Stderr), "\uFFFD"),
 		ExitCode: res.ExitCode, TimedOut: res.TimedOut, DurationMS: res.Duration.Milliseconds(),
 		Truncated: written["stdout"] > limit || written["stderr"] > limit,
+		NoReply:   !opts.Respond,
 	}
-	if runErr != nil {
+	switch {
+	case runErr != nil:
 		// The command could not be started (or waited for): report it as
 		// its outcome instead of losing the attempt.
+		spill.discard()
 		content.ExitCode = -1
 		content.Stderr += runErr.Error()
-	}
-	if res.TimedOut {
+	case bg != nil:
+		// Moved to the background: Claude Code reports it and does not
+		// query the model; the exit notice of the process does later.
+		spill.discard()
+		reason := shellBgUser
+		if bgAuto {
+			reason = shellBgTimeout
+		}
+		soFar := ""
+		if reason == shellBgTimeout {
+			soFar = content.Stdout + content.Stderr
+		}
+		content.Stdout = backgroundText(reason, bg.ID, bg.LogPath, timeout, soFar)
+		content.Stderr, content.ExitCode, content.Truncated = "", 0, false
+		content.Background, content.ProcessID, content.LogPath, content.NoReply = reason, bg.ID, bg.LogPath, true
+	case res.TimedOut:
+		spill.discard()
 		content.ExitCode = -1
+	case res.ExitCode == 0:
+		s.persistShellOutput(&content, spill)
+	default:
+		spill.discard()
 	}
 	raw, _ := json.Marshal(content)
 	item, err := conversation.New(sess.ID, "", conversation.UserShell, raw)
@@ -651,7 +733,8 @@ func (s *Services) SessionShell(ctx context.Context, opts ShellOptions) (*ShellR
 	if err != nil {
 		return nil, err
 	}
-	if opts.Respond {
+	out.Background, out.ProcessID, out.OutputFile, out.OutputSize = content.Background, content.ProcessID, content.OutputFile, content.OutputSize
+	if opts.Respond && content.Background == "" {
 		if id, err := s.startShellReply(recCtx, sess.ID, shellID, item.ID, opts.Command); err != nil {
 			s.log.Warn("workspace: shell reply turn", "session", sess.ID, "error", err.Error())
 		} else {
@@ -785,29 +868,33 @@ func mapUserShell(it conversation.Item) ([]providers.Message, bool) {
 	if err := it.Decode(&c); err != nil || c.Command == "" {
 		return nil, false
 	}
-	stdout, stderr := userShellStreams(c.Stdout, c.Stderr, c.ExitCode)
-	return []providers.Message{{Role: providers.RoleUser, Blocks: []providers.ContentBlock{
+	var blocks []providers.ContentBlock
+	if c.NoReply {
+		blocks = append(blocks, providers.TextBlock{Text: localCommandCaveat})
+	}
+	blocks = append(blocks,
 		providers.TextBlock{Text: "<bash-input>" + c.Command + "</bash-input>"},
-		providers.TextBlock{Text: UserShellText(stdout, stderr, c.Truncated, c.TimedOut)},
-	}}}, true
+		providers.TextBlock{Text: UserShellText(c)})
+	return []providers.Message{{Role: providers.RoleUser, Blocks: blocks}}, true
 }
 
 // UserShellText is the model-facing output of a user shell command, after
 // its <bash-input> message: Claude Code's
-// <bash-stdout>…</bash-stdout><bash-stderr>…</bash-stderr> (streams as
-// userShellStreams maps them; Claude Code sends no exit code), plus
-// sxh's note on a timeout or a cut.
-func UserShellText(stdout, stderr string, truncated, timedOut bool) string {
-	var b strings.Builder
-	b.WriteString("<bash-stdout>" + stdout + "</bash-stdout>")
-	b.WriteString("<bash-stderr>" + stderr + "</bash-stderr>")
+// <bash-stdout>…</bash-stdout><bash-stderr>…</bash-stderr>, the streams
+// as userShellStreams maps them (Claude Code sends no exit code and no
+// note on a timeout or a cut), a saved output as its <persisted-output>
+// preview, a command moved to the background as its report.
+func UserShellText(c shellContent) string {
+	var stdout, stderr string
 	switch {
-	case timedOut:
-		b.WriteString("<bash-note>the command timed out and was killed</bash-note>")
-	case truncated:
-		b.WriteString("<bash-note>the output was truncated</bash-note>")
+	case c.Background != "":
+		stdout = c.Stdout
+	case c.OutputFile != "":
+		stdout = persistedOutputText(c)
+	default:
+		stdout, stderr = userShellStreams(c.Stdout, c.Stderr, c.ExitCode)
 	}
-	return b.String()
+	return "<bash-stdout>" + stdout + "</bash-stdout><bash-stderr>" + stderr + "</bash-stderr>"
 }
 
 // ---- todos ----
