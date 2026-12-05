@@ -111,6 +111,81 @@ To let another user control the daemon, do not widen these modes:
 enable HTTP with `auth.tokens` and give that user a token with the role
 they need.
 
+### Session sockets
+
+Capability string: `session_sockets` in `runtime.capabilities.features`
+(advertised only when the daemon serves them; `socket.no_session_sockets`
+or `SXH_NO_SESSION_SOCKETS=1` turns them off). The Claude Code study and
+the lag measurements are in
+[docs/cc-parity/session-sockets.md](../cc-parity/session-sockets.md).
+
+Beside the control socket (`sxh.sock`: session list and create, hub,
+`events.subscribe_all`, everything else), the daemon serves **one socket
+per open session**, so a session that streams a lot never delays another
+session's events or answers on a shared connection:
+
+```
+<runtime dir>/sxh.sock              control socket
+<runtime dir>/s/<short>.sock        one per open session
+<data_dir>/sessions/<short>.json    registry file (0600)
+<data_dir>/sessions/<short>.<sha256 of the socket path>.key   token file (0600)
+```
+
+`<short>` is the first 8 hex digits of the session id (`ses_<hex>`; 8 hex
+digits of its SHA-256 for other ids). When `<runtime dir>/s` fails the
+runtime directory checks, or a socket name would not fit 103 bytes, the
+temp folder `<temp dir>/sxh-<uid>/<id>/s` is used. When the name is held
+by a live socket (or by a file that is not a socket) the session gets the
+moved-aside name `<short>-<8 hex>.sock`; dead moved-aside siblings and
+every dead socket, registry and key file of an earlier run are removed.
+The folder is `0700`, the sockets `0600`, bound the same way as the
+control socket.
+
+**Opening.** `session.attach` (on any connection) opens the socket of a
+session that is not archived; its result carries two extra fields:
+
+| Field | Meaning |
+|---|---|
+| `socket_path` | the session's socket |
+| `socket_token` | 32 hex digits the connection's first line presents |
+
+`session.get` carries `socket_path` while the socket is open. Older
+daemons send neither: clients keep using the control socket.
+
+**Closing.** The socket, its registry and key files are removed when the
+session is archived or deleted, when nobody has been connected to it for
+60 seconds (`session.attach` opens it again), and when the daemon stops.
+Connections to it are closed then; a client re-attaches on the control
+socket to get the new path.
+
+**Authentication.** The first complete line a session socket reads must
+be a `runtime.auth` request with `{"token": "<socket_token>"}` (or a
+token of `auth.tokens`, which gives that token's role). The answer is
+`{"role": "...", "session_id": "..."}`. A blank line, an unparseable
+line, any other request, a notification or a wrong token closes the
+connection **without an answer**, and so does a connection that sends no
+complete line within 30 seconds (Claude Code's messaging socket rule).
+After that the connection has the control socket's role rules: anonymous
+role, attachments.
+
+**Scope.** A session socket serves its session only. Every request must
+name it (`session_id`, or a `turn_id`, `execution_id`, `approval_id` or
+`item_id` of that session; every other `*_session_id` field must name it
+too). `runtime.health`, `runtime.capabilities`, `runtime.auth` and
+`events.unsubscribe` are always allowed. `session.create`, `session.list`,
+`session.delete`, `session.overview`, `session.tree`, `session.peers`,
+`session.send_message`, `events.subscribe_all`, `events.unsubscribe_all`
+and `runtime.shutdown` are never served there. A refused request gets
+`-32000` with "this socket serves session <id> only: ... (use the control
+socket)".
+
+**Registry file** (Claude Code's `~/.claude/sessions/<pid>.json`):
+`{pid, session_id, cwd, started_at, version, kind, socket_path, name,
+status, waiting_for?, updated_at}`; `pid` is the daemon's, `status` is
+`busy` (a turn runs), `waiting` (`waiting_for: "approval"`) or `idle`,
+refreshed every 2 seconds. The key file holds
+`{token, session_id, socket_path, pid}`.
+
 ## Why the checks exist
 
 A TCP port on `127.0.0.1` is not private. Any process of any local user

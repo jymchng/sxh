@@ -135,7 +135,10 @@ type ConnInfo struct {
 	// principal keys per-principal state (client.prefs): "local" unless
 	// the connection presented a configured auth token (routes_prefs.go).
 	principal string
-	out       *outbound
+	// scope is the session a session socket connection serves ("" on
+	// the control socket); see sessionsock.go.
+	scope string
+	out   *outbound
 	srv       *Server
 
 	ctx    context.Context

@@ -111,6 +111,21 @@ func main() {
 		fatal("pid file: %v", err)
 	}
 	logger.Info("sxh daemon listening", "socket", cfg.Socket.Path)
+	// One socket per open session beside the control socket (feature
+	// session_sockets; docs/cc-parity/session-sockets.md).
+	var sessSocks *server.SessionSockets
+	if !cfg.Socket.NoSessionSockets {
+		sessSocks, err = srv.EnableSessionSockets(server.SessionSocketOptions{
+			RuntimeDir:  filepath.Dir(cfg.Socket.Path),
+			Resolve:     runtimedir.Options{DataDir: cfg.DataDir},
+			RegistryDir: filepath.Join(cfg.DataDir, "sessions"),
+		})
+		if err != nil {
+			logger.Warn("session sockets are off: "+err.Error(), "next", "every client uses the control socket")
+		} else {
+			logger.Info("session sockets enabled", "dir", sessSocks.Dir())
+		}
+	}
 
 	var httpT *server.HTTPTransport
 	if cfg.HTTP.Enabled {
@@ -151,6 +166,9 @@ func main() {
 		_ = httpT.Stop(shCtx)
 	}
 	_ = unixT.Stop(shCtx)
+	if sessSocks != nil {
+		sessSocks.Stop()
+	}
 	if err := app.Close(shCtx); err != nil {
 		logger.Warn("shutdown reported an error", "err", err)
 	}

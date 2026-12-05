@@ -48,6 +48,11 @@ type Options struct {
 	StallTimeout time.Duration
 	// ShutdownTimeout bounds Stop (default 10s).
 	ShutdownTimeout time.Duration
+	// SessionSockets serves one socket per open session (feature
+	// session_sockets) in <Dir>/rt/s, with the registry in
+	// <Dir>/sessions; SessionSocketOptions tunes them.
+	SessionSockets       bool
+	SessionSocketOptions server.SessionSocketOptions
 }
 
 // Daemon is a running test daemon.
@@ -64,6 +69,7 @@ type Daemon struct {
 
 	opts    Options
 	unix    *server.UnixTransport
+	socks   *server.SessionSockets
 	http    *server.HTTPTransport
 	running bool
 	clients atomic.Int64
@@ -118,6 +124,26 @@ func (d *Daemon) start(t testing.TB) {
 		t.Fatalf("daemontest: unix transport: %v", err)
 	}
 	d.Config, d.App, d.Server, d.unix, d.http = &cfg, app, srv, ut, nil
+	d.socks = nil
+	if d.opts.SessionSockets {
+		o := d.opts.SessionSocketOptions
+		if o.RuntimeDir == "" {
+			o.RuntimeDir = filepath.Join(d.Dir, "rt")
+		}
+		if o.RegistryDir == "" {
+			o.RegistryDir = filepath.Join(d.Dir, "sessions")
+		}
+		if o.Resolve.DataDir == "" {
+			o.Resolve.DataDir = d.Dir
+		}
+		ss, err := srv.EnableSessionSockets(o)
+		if err != nil {
+			_ = ut.Stop(context.Background())
+			_ = app.Close(context.Background())
+			t.Fatalf("daemontest: session sockets: %v", err)
+		}
+		d.socks = ss
+	}
 	if d.opts.HTTP {
 		ht, err := server.NewHTTPTransport(srv, cfg.HTTP.Listen)
 		if err == nil {
@@ -150,6 +176,9 @@ func (d *Daemon) Stop() {
 		_ = d.http.Stop(ctx)
 	}
 	_ = d.unix.Stop(ctx)
+	if d.socks != nil {
+		d.socks.Stop()
+	}
 	_ = d.App.Close(ctx)
 }
 

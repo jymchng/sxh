@@ -183,6 +183,11 @@ func (s *Server) Handle(ctx context.Context, ci *ConnInfo, req *jsonrpc.Request)
 	if !ok {
 		return jsonrpc.NewErrorResponse(req.ID, jsonrpc.MethodNotFound(req.Method))
 	}
+	if ci != nil && ci.scope != "" {
+		if rpcErr := s.checkScope(ctx, ci.scope, spec, req.Method, req.Params); rpcErr != nil {
+			return jsonrpc.NewErrorResponse(req.ID, rpcErr)
+		}
+	}
 	ctx, rpcErr := s.authorize(ctx, ci, spec, req.Params)
 	if rpcErr != nil {
 		return jsonrpc.NewErrorResponse(req.ID, rpcErr)

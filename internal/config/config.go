@@ -97,6 +97,10 @@ type Database struct {
 // Socket configures the Unix domain socket transport.
 type Socket struct {
 	Path string `json:"path"`
+	// NoSessionSockets turns the per-session sockets off (feature
+	// session_sockets, docs/protocol/transport.md "Session sockets"):
+	// every client then uses the control socket only.
+	NoSessionSockets bool `json:"no_session_sockets,omitempty"`
 }
 
 // HTTP configures the HTTP + WebSocket transport.
@@ -266,6 +270,7 @@ func applyEnv(c *Config) {
 	envDur("SXH_DB_BUSY_TIMEOUT", &c.Database.BusyTimeout)
 	envInt("SXH_DB_MAX_CONNS", &c.Database.MaxConns)
 	envStr("SXH_SOCKET_PATH", &c.Socket.Path)
+	envBool("SXH_NO_SESSION_SOCKETS", &c.Socket.NoSessionSockets)
 	envBool("SXH_HTTP_ENABLED", &c.HTTP.Enabled)
 	envStr("SXH_HTTP_LISTEN", &c.HTTP.Listen)
 	applyHTTPEnv(c)

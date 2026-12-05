@@ -67,7 +67,7 @@ func sharedDial(_ testing.TB, _ *daemontest.Daemon, ctl *client.Client, _, _ str
 // payload bytes; meanwhile B gets probes RPCs and probes durable events,
 // one every gap.
 func measureLag(t testing.TB, mode string, dial lagDial, floodN, payload, probes int, gap time.Duration) lagResult {
-	d := daemontest.Start(t, daemontest.Options{})
+	d := daemontest.Start(t, daemontest.Options{SessionSockets: mode == "per-session"})
 	ctx := context.Background()
 	ctl := d.Client(t)
 	mk := func(name string) string {
@@ -211,7 +211,7 @@ func measureLag(t testing.TB, mode string, dial lagDial, floodN, payload, probes
 	}
 	return lagResult{
 		Pipeline: pct(pipeLat, .99),
-		Mode: mode, Flooded: n, RPC: rpcLat, Event: evLat,
+		Mode:     mode, Flooded: n, RPC: rpcLat, Event: evLat,
 		RPCP50: pct(rpcLat, .5), RPCP99: pct(rpcLat, .99), RPCMax: pct(rpcLat, 1),
 		EvP50: pct(evLat, .5), EvP99: pct(evLat, .99), EventMx: pct(evLat, 1),
 	}
@@ -224,6 +224,29 @@ var lagModes = []struct {
 }{
 	{"shared", sharedDial},
 	{"two-conns", twoConnDial},
+	{"per-session", sessionDial},
+}
+
+// sessionDial puts each session's traffic on its own session socket.
+func sessionDial(t testing.TB, _ *daemontest.Daemon, ctl *client.Client, a, b string) (*client.Client, *client.Client) {
+	ctx := context.Background()
+	one := func(sid string) *client.Client {
+		att, err := ctl.SessionAttach(ctx, sid, "controller")
+		if err != nil {
+			t.Fatal(err)
+		}
+		ss, ok := client.SessionSocketFrom(att)
+		if !ok {
+			t.Fatalf("session.attach offered no session socket: %v", att)
+		}
+		c, err := client.DialSession(ctx, ss, client.Options{ClientID: ctl.ClientID()})
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { c.Close() })
+		return c
+	}
+	return one(a), one(b)
 }
 
 // twoConnDial gives B a second connection to the control socket (the

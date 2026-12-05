@@ -126,7 +126,7 @@ func Cleanup(cfg *config.Config) {
 // model, which it may read, trim and delete.
 func ProtectedPaths(cfg *config.Config) (dirs, files, open []string) {
 	data := cfg.DataDir
-	dirs = []string{filepath.Join(data, "run"), filepath.Join(data, "shell"), filepath.Join(data, "procs")}
+	dirs = []string{filepath.Join(data, "run"), filepath.Join(data, "shell"), filepath.Join(data, "procs"), filepath.Join(data, "sessions")}
 	if cfg.Runtime.Dir != "" && cfg.Runtime.Source != SourceExplicit {
 		dirs = append(dirs, cfg.Runtime.Dir)
 	}

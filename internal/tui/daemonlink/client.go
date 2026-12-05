@@ -38,6 +38,17 @@ type Client struct {
 	c        *client.Client
 	attached map[string]Role // session -> role, re-sent after reconnect
 	closed   bool
+	// sess holds the session sockets in use (feature session_sockets):
+	// the attached session's stream, snapshot and turn calls ride its own
+	// connection, so another session's traffic never delays them and
+	// theirs never delays the control connection (hub, global feed).
+	sess map[string]*sessionConn
+}
+
+// sessionConn is the connection to one session's socket.
+type sessionConn struct {
+	sock client.SessionSocket
+	c    *client.Client // nil while down
 }
 
 var _ Link = (*Client)(nil)
@@ -60,7 +71,7 @@ func Dial(ctx context.Context, o Options) (*Client, error) {
 	if o.Coalesce <= 0 {
 		o.Coalesce = 16 * time.Millisecond
 	}
-	l := &Client{opts: o, attached: map[string]Role{}}
+	l := &Client{opts: o, attached: map[string]Role{}, sess: map[string]*sessionConn{}}
 	c, err := o.Dial(ctx, o.Socket, client.Options{ClientID: o.ClientID})
 	if err != nil {
 		return nil, err
@@ -180,9 +191,121 @@ func (l *Client) CreateSession(ctx context.Context, name, workspace, idemKey str
 }
 
 func (l *Client) attach(ctx context.Context, sessionID string, role Role) error {
-	return l.do(ctx, "session.attach", map[string]any{
-		"session_id": sessionID, "client_id": l.opts.ClientID, "role": string(role),
-	}, nil)
+	_, err := l.attachOn(ctx, nil, sessionID, role)
+	return err
+}
+
+// attachOn attaches on c (nil: the control connection) and returns the
+// session socket the daemon offered, if any.
+func (l *Client) attachOn(ctx context.Context, c *client.Client, sessionID string, role Role) (client.SessionSocket, error) {
+	var out map[string]any
+	params := map[string]any{"session_id": sessionID, "client_id": l.opts.ClientID, "role": string(role)}
+	var err error
+	if c == nil {
+		err = l.do(ctx, "session.attach", params, &out)
+	} else {
+		rctx, cancel := context.WithTimeout(ctx, l.opts.RPCTimeout)
+		err = translate("session.attach", c.Do(rctx, "session.attach", params, &out))
+		cancel()
+	}
+	if err != nil {
+		return client.SessionSocket{}, err
+	}
+	ss, _ := client.SessionSocketFrom(out)
+	return ss, nil
+}
+
+// openSession connects to the session's socket and attaches there with
+// the same client id and role (mutations authorize against the
+// connection's client). Any failure leaves the session on the control
+// connection: older daemons offer no socket.
+func (l *Client) openSession(ctx context.Context, sessionID string, role Role, ss client.SessionSocket) {
+	if ss.Path == "" {
+		l.dropSession(sessionID)
+		return
+	}
+	dctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	c, err := l.opts.Dial(dctx, ss.Path, client.Options{ClientID: l.opts.ClientID})
+	if err == nil {
+		err = c.Do(dctx, "runtime.auth", map[string]any{"token": ss.Token}, nil)
+		if err == nil {
+			_, err = l.attachOn(dctx, c, sessionID, role)
+		}
+		if err != nil {
+			_ = c.Close()
+		}
+	}
+	if err != nil {
+		l.dropSession(sessionID)
+		return
+	}
+	l.mu.Lock()
+	old := l.sess[sessionID]
+	if l.closed {
+		l.mu.Unlock()
+		_ = c.Close()
+		return
+	}
+	l.sess[sessionID] = &sessionConn{sock: ss, c: c}
+	l.mu.Unlock()
+	if old != nil && old.c != nil {
+		_ = old.c.Close()
+	}
+}
+
+// dropSession stops using a session's socket.
+func (l *Client) dropSession(sessionID string) {
+	l.mu.Lock()
+	old := l.sess[sessionID]
+	delete(l.sess, sessionID)
+	l.mu.Unlock()
+	if old != nil && old.c != nil {
+		_ = old.c.Close()
+	}
+}
+
+// SessionSocket reports the session socket the link uses for a session
+// ("" when it uses the control connection).
+func (l *Client) SessionSocket(sessionID string) string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if sc := l.sess[sessionID]; sc != nil && sc.c != nil {
+		return sc.sock.Path
+	}
+	return ""
+}
+
+// connFor returns the connection that carries a session's traffic: its
+// session socket when one is up, else the control connection.
+func (l *Client) connFor(sessionID string) (*client.Client, error) {
+	l.mu.Lock()
+	if sc := l.sess[sessionID]; sc != nil && sc.c != nil && !l.closed {
+		c := sc.c
+		l.mu.Unlock()
+		select {
+		case <-c.Done():
+		default:
+			return c, nil
+		}
+		l.mu.Lock()
+		if cur := l.sess[sessionID]; cur == sc {
+			sc.c = nil
+		}
+	}
+	l.mu.Unlock()
+	return l.conn()
+}
+
+// doFor performs one RPC on a session's connection.
+func (l *Client) doFor(ctx context.Context, sessionID, method string, params, result any) error {
+	c, err := l.connFor(sessionID)
+	if err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(ctx, l.opts.RPCTimeout)
+	defer cancel()
+	return translate(method, c.Do(ctx, method, params, result))
 }
 
 // Attach attaches and loads the snapshot. The cursor comes from
@@ -190,12 +313,14 @@ func (l *Client) attach(ctx context.Context, sessionID string, role Role) error 
 // an event after the cursor; records already containing it are upserted
 // idempotently by the reducer.
 func (l *Client) Attach(ctx context.Context, sessionID string, role Role) (state.Snapshot, error) {
-	if err := l.attach(ctx, sessionID, role); err != nil {
+	ss, err := l.attachOn(ctx, nil, sessionID, role)
+	if err != nil {
 		return state.Snapshot{}, err
 	}
 	l.mu.Lock()
 	l.attached[sessionID] = role
 	l.mu.Unlock()
+	l.openSession(ctx, sessionID, role, ss)
 	return l.snapshot(ctx, sessionID)
 }
 
@@ -204,31 +329,31 @@ func (l *Client) snapshot(ctx context.Context, sessionID string) (state.Snapshot
 	var latest struct {
 		Sequence int64 `json:"sequence"`
 	}
-	if err := l.do(ctx, "events.latest", map[string]any{"session_id": sessionID}, &latest); err != nil {
+	if err := l.doFor(ctx, sessionID, "events.latest", map[string]any{"session_id": sessionID}, &latest); err != nil {
 		return snap, err
 	}
 	snap.Cursor = latest.Sequence
-	if err := l.do(ctx, "session.get", map[string]any{"session_id": sessionID}, &snap.Session); err != nil {
+	if err := l.doFor(ctx, sessionID, "session.get", map[string]any{"session_id": sessionID}, &snap.Session); err != nil {
 		return snap, err
 	}
 	var items struct {
 		Items []state.Item `json:"items"`
 	}
-	if err := l.do(ctx, "conversation.history", map[string]any{"session_id": sessionID}, &items); err != nil {
+	if err := l.doFor(ctx, sessionID, "conversation.history", map[string]any{"session_id": sessionID}, &items); err != nil {
 		return snap, err
 	}
 	snap.Items = items.Items
 	var turns struct {
 		Turns []state.Turn `json:"turns"`
 	}
-	if err := l.do(ctx, "turn.list", map[string]any{"session_id": sessionID}, &turns); err != nil {
+	if err := l.doFor(ctx, sessionID, "turn.list", map[string]any{"session_id": sessionID}, &turns); err != nil {
 		return snap, err
 	}
 	snap.Turns = turns.Turns
 	var appr struct {
 		Approvals []state.Approval `json:"approvals"`
 	}
-	if err := l.do(ctx, "permission.list", map[string]any{"session_id": sessionID}, &appr); err != nil {
+	if err := l.doFor(ctx, sessionID, "permission.list", map[string]any{"session_id": sessionID}, &appr); err != nil {
 		return snap, err
 	}
 	snap.Approvals = appr.Approvals
@@ -240,6 +365,7 @@ func (l *Client) Detach(ctx context.Context, sessionID string) error {
 	l.mu.Lock()
 	delete(l.attached, sessionID)
 	l.mu.Unlock()
+	defer l.dropSession(sessionID)
 	return l.do(ctx, "session.detach", map[string]any{"session_id": sessionID, "client_id": l.opts.ClientID}, nil)
 }
 
@@ -259,13 +385,13 @@ func (l *Client) Submit(ctx context.Context, sessionID, input string, o SubmitOp
 		params["delivery"] = o.Delivery
 	}
 	var t state.Turn
-	err := l.do(ctx, "turn.submit", params, &t)
+	err := l.doFor(ctx, sessionID, "turn.submit", params, &t)
 	return t, err
 }
 
 // Cancel cancels a turn.
 func (l *Client) Cancel(ctx context.Context, sessionID, turnID string) error {
-	return l.do(ctx, "turn.cancel", map[string]any{"session_id": sessionID, "turn_id": turnID}, nil)
+	return l.doFor(ctx, sessionID, "turn.cancel", map[string]any{"session_id": sessionID, "turn_id": turnID}, nil)
 }
 
 // Decide approves or denies. A duplicate decision (-32002) becomes an
@@ -320,7 +446,7 @@ func (l *Client) Configure(ctx context.Context, sessionID string, changes map[st
 		params[k] = v
 	}
 	var s state.SessionInfo
-	err := l.do(ctx, "session.configure", params, &s)
+	err := l.doFor(ctx, sessionID, "session.configure", params, &s)
 	return s, err
 }
 
@@ -329,6 +455,12 @@ func (l *Client) Close() error {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	l.closed = true
+	for id, sc := range l.sess {
+		if sc.c != nil {
+			_ = sc.c.Close()
+		}
+		delete(l.sess, id)
+	}
 	if l.c != nil {
 		err := l.c.Close()
 		l.c = nil
@@ -346,7 +478,36 @@ func (l *Client) markDown(c *client.Client) {
 		_ = l.c.Close()
 		l.c = nil
 	}
+	for _, sc := range l.sess {
+		if sc.c == c && c != nil {
+			_ = c.Close()
+			sc.c = nil
+		}
+	}
 	l.mu.Unlock()
+}
+
+// reopenSession brings a session's socket back after its connection
+// died: it re-attaches on the control connection (the daemon reopens the
+// socket, maybe at a new path) and connects again; on failure the
+// session falls back to the control connection.
+func (l *Client) reopenSession(ctx context.Context, sessionID string) {
+	l.mu.Lock()
+	sc := l.sess[sessionID]
+	role, attached := l.attached[sessionID]
+	l.mu.Unlock()
+	if sc == nil || sc.c != nil || !attached {
+		return
+	}
+	ss, err := l.attachOn(ctx, nil, sessionID, role)
+	if errors.Is(err, ErrDisconnected) {
+		return // the control connection is down too: redial reopens it
+	}
+	if err != nil {
+		l.dropSession(sessionID)
+		return
+	}
+	l.openSession(ctx, sessionID, role, ss)
 }
 
 // redial reconnects and re-attaches every attached session with its role.
@@ -383,9 +544,16 @@ func (l *Client) redial(ctx context.Context) error {
 	}
 	l.mu.Unlock()
 	for sid, role := range roles {
-		if err := l.attach(ctx, sid, role); err != nil {
+		ss, err := l.attachOn(ctx, nil, sid, role)
+		if err != nil {
 			l.markDown(c)
 			return fmt.Errorf("re-attach %s: %w", sid, err)
+		}
+		l.mu.Lock()
+		_, uses := l.sess[sid]
+		l.mu.Unlock()
+		if uses || ss.Path != "" {
+			l.openSession(ctx, sid, role, ss)
 		}
 	}
 	return nil

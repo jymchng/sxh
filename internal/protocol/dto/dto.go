@@ -23,6 +23,9 @@ type Session struct {
 	Status        string            `json:"status"`
 	CurrentTurnID string            `json:"current_turn_id,omitempty"`
 	Config        map[string]string `json:"config"`
+	// SocketPath is the session's own socket while it is open (feature
+	// session_sockets; session.get only).
+	SocketPath string `json:"socket_path,omitempty"`
 	Metadata      map[string]string `json:"metadata"`
 	Version       int64             `json:"version"`
 	CreatedAt     time.Time         `json:"created_at"`

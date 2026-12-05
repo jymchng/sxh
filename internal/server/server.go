@@ -23,7 +23,14 @@ type Server struct {
 	// stallTimeout bounds how long a response or durable frame waits for
 	// room in a connection's queue before the connection is closed.
 	stallTimeout time.Duration
+	// socks serves the session sockets (nil when they are off);
+	// firstLine bounds a session socket connection's first line.
+	socks     *SessionSockets
+	firstLine time.Duration
 }
+
+// SessionSockets returns the session sockets (nil when they are off).
+func (s *Server) SessionSockets() *SessionSockets { return s.socks }
 
 // SetStallTimeout overrides DefaultStallTimeout for connections created
 // afterwards (tests use short values).

@@ -64,6 +64,13 @@ const (
 	KindPermission   = "permission" // the directory cannot be reached, created or tightened
 	KindTooLong      = "too_long"   // the socket path would not fit a Unix socket address
 	KindRelative     = "relative"   // the directory is not an absolute path
+	// KindDanglingLink: an ancestor is a symlink whose target does not
+	// exist (Claude Code's dangling_link).
+	KindDanglingLink = "dangling_link"
+	// KindUIDCollapse: the process runs in a user namespace without a
+	// uid mapping, so ownership cannot be verified (Claude Code's
+	// uid_collapse).
+	KindUIDCollapse = "uid_collapse"
 )
 
 // Options are the inputs of Resolve. The zero value of every field but
@@ -210,6 +217,9 @@ func Vet(dir string) *Refusal {
 	if !filepath.IsAbs(dir) {
 		return &Refusal{Kind: KindRelative, Path: dir}
 	}
+	if sys.collapsed() {
+		return &Refusal{Kind: KindUIDCollapse, Path: dir}
+	}
 	dir = filepath.Clean(dir)
 	parent := filepath.Dir(dir)
 	if ref := vetChain(parent, 0); ref != nil {
@@ -288,6 +298,10 @@ func vetChain(start string, depth int) *Refusal {
 			}
 			if !filepath.IsAbs(target) {
 				target = filepath.Join(filepath.Dir(p), target)
+			}
+			if _, err := sys.lstat(filepath.Clean(target)); errors.Is(err, fs.ErrNotExist) {
+				ref := described(KindDanglingLink, p, st)
+				return ref
 			}
 			if ref := vetChain(filepath.Clean(target), depth+1); ref != nil {
 				return ref
@@ -406,6 +420,10 @@ func (r Refusal) Message() string {
 		return fmt.Sprintf("%s is too long for a Unix socket (%d bytes, max %d) — use a shorter SXH_RUNTIME_DIR, or pass --socket", path, len(r.Path), maxSocketPath)
 	case KindRelative:
 		return path + " is not an absolute path — set SXH_RUNTIME_DIR to an absolute path, or pass --socket"
+	case KindDanglingLink:
+		return path + " is a symlink whose target does not exist" + who + " — create the target (0700) or repoint the link, or " + remedy
+	case KindUIDCollapse:
+		return "this process runs in a user namespace without a uid mapping (its own uid reads as the kernel overflow uid), so file ownership cannot be verified — start it with a uid map (e.g. `unshare -Ur` / `--map-current-user`), or pass --socket"
 	}
 	why := "cannot be used"
 	if r.Known && !ours(stat{UID: r.UID}) {
@@ -476,7 +494,10 @@ var sys = struct {
 	mkdir    func(string, fs.FileMode) error
 	chmod    func(string, fs.FileMode) error
 	uid, gid func() int
+	// collapsed reports a user namespace without a uid mapping.
+	collapsed func() bool
 }{
+	collapsed: uidCollapsed,
 	lstat:    osLstat,
 	readlink: os.Readlink,
 	mkdir:    os.Mkdir,
