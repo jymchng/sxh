@@ -190,7 +190,8 @@ if wait_for "$SOCK" "^❯ . $NEW" 5; then ok "the row shows the new name at once
 # The name is the user's now: Ctrl+R starts from it; Esc keeps it.
 tmux -S "$SOCK" send-keys C-r
 sleep 0.5
-selected "$SOCK" | grep -q "^❯ . $NEW" && ok "Ctrl+R on a renamed row starts from its name" || bad "renamed row not prefilled: $(selected "$SOCK")"
+# (The field is the name column wide and scrolls: "…b-renamed-ctrl-r".)
+selected "$SOCK" | grep -q "renamed-ctrl-r" && ok "Ctrl+R on a renamed row starts from its name: $(selected "$SOCK" | cut -c1-40)" || bad "renamed row not prefilled: $(selected "$SOCK")"
 tmux -S "$SOCK" send-keys Escape
 sleep 0.3
 screen "$SOCK" | grep -Eq '^  (renamed|renaming)' && bad "a rename notice shows (Claude Code shows none)" || ok "no notice"
