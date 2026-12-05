@@ -187,7 +187,9 @@ func TestDaemonSocketInXDGRuntimeDir(t *testing.T) {
 
 // XDG_RUNTIME_DIR that cannot be used (on the machine this was written
 // on it is /run/user/0, root's): the daemon says why and uses the next
-// candidate. It never binds in the refused one.
+// candidate. It never binds in the refused one. Where the fallback puts a
+// file at XDG_RUNTIME_DIR (CI), the reason quotes its sxh subdirectory,
+// so the reason is matched on the quoted prefix.
 func TestDaemonFallsBackFromUnusableXDGRuntimeDir(t *testing.T) {
 	base := shortBase(t)
 	data := filepath.Join(base, "d")
@@ -213,7 +215,7 @@ func TestDaemonFallsBackFromUnusableXDGRuntimeDir(t *testing.T) {
 	if rt.Source != "tmp" || rt.Socket != socket {
 		t.Fatalf("runtime: %+v", rt)
 	}
-	if len(rt.Refused) != 1 || rt.Refused[0].Source != "XDG_RUNTIME_DIR" || !strings.Contains(rt.Refused[0].Reason, "'"+xdg+"'") ||
+	if len(rt.Refused) != 1 || rt.Refused[0].Source != "XDG_RUNTIME_DIR" || !strings.Contains(rt.Refused[0].Reason, "'"+xdg) ||
 		!strings.Contains(rt.Refused[0].Reason, "SXH_RUNTIME_DIR / XDG_RUNTIME_DIR") {
 		t.Fatalf("refused: %+v", rt.Refused)
 	}
