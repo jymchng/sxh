@@ -27,6 +27,12 @@
 #  10. "!" with more than 30000 characters of output: the output is saved
 #      to a file and the rows show "Output too large (106.3KB). Full
 #      output saved to: …"; the model answers.
+#  11. A saved output followed by another "!" command: only the latest
+#      shows whole; the older one is collapsed to its first rows and "… +N lines" (Claude Code's
+#      latestBashOutputUUID rule); ctrl+o shows both whole.
+#  12. A "!" command moved to the background: the model is given Claude
+#      Code's <task-notification> (read back from the daemon's database)
+#      and can read the output file it names (outside the workspace).
 #
 # Usage: scripts/e2e-midturn-queue.sh
 # Env:   SXH_BIN   directory with sxh and sxh-daemon (default: build into
@@ -271,6 +277,54 @@ wait_for '^● ' 60 && ok "the model answered" || bad "no answer"
 wait_idle 60 || true
 f=$(find "$W/state" -name 'shl_*.txt' | head -1)
 [ -n "$f" ] && [ "$(wc -c <"$f")" = 40000 ] && screen | tr -d '\n ' | grep -q "$(basename "$f")" && ok "saved file holds the whole output" || bad "saved file missing or short (${f:-none})"
+reset_screen
+fi
+
+if run_step 11; then
+say "11. older saved outputs collapse"
+typeline "!seq 1 20000"
+wait_for 'Output too large \(106\.3KB\)' 20 || true
+wait_idle 60 || true
+s=$(tail_screen)
+grep -Eq '^ +527 *$' <<<"$s" && ! grep -Eq '… \+[0-9]+ lines' <<<"$s" && ok "the latest saved output is shown whole" || { bad "latest preview not whole"; printf '%s\n' "$s" | tail -15; }
+typeline "!echo eleven-latest"
+wait_for '⎿ +eleven-latest' 20 || true
+wait_idle 60 || true
+s=$(tail_screen)
+grep -Eq '… \+5[0-9]{2} lines' <<<"$s" && ! grep -q 'Preview (first 2KB):' <<<"$s" && ok "the older saved output collapsed to … +N lines" || bad "older output not collapsed"
+tmux -S "$SOCK" send-keys C-o
+sleep 2
+grep -Eq '… \+5[0-9]{2} lines' <<<"$(screen_all)" && bad "ctrl+o did not expand" || ok "ctrl+o expands every output"
+tmux -S "$SOCK" send-keys C-o
+sleep 1
+reset_screen
+fi
+
+if run_step 12; then
+say "12. <task-notification> for a backgrounded ! command"
+typeline "!sleep 6; echo BG12-DONE"
+wait_for 'Running' 10 || true
+sleep 2.5
+tmux -S "$SOCK" send-keys C-b
+sleep 0.3
+tmux -S "$SOCK" send-keys C-b
+wait_for 'Command was manually backgrounded by user with ID: prc_' 10 && ok "backgrounded" || bad "not backgrounded"
+wait_for 'Background command "sleep 6; echo BG12-DONE" completed \(exit code 0\)' 40 && ok "exit notice row" || bad "no exit notice row"
+wait_idle 60 || true
+if command -v python3 >/dev/null; then
+	x=$(python3 -I -c 'import sqlite3,sys
+r=sqlite3.connect(sys.argv[1]).execute("select input from turns where input like ? limit 1",("<task-notification>%BG12-DONE%",)).fetchone()
+print(r[0] if r else "")' "$W/state/sxh.db" 2>/dev/null || true)
+	grep -q '^<task-notification>$' <<<"$x" && grep -q '<status>completed</status>' <<<"$x" &&
+		grep -q '<summary>Background command "sleep 6; echo BG12-DONE" completed (exit code 0)</summary>' <<<"$x" &&
+		! grep -q '<tool-use-id>' <<<"$x" && ok "turn input is Claude Code's <task-notification>" || bad "notice XML: $x"
+	out=$(grep -o '<output-file>[^<]*' <<<"$x" | sed 's/<output-file>//')
+	typeline "Read the file $out with your file reading tool and reply with its last line only."
+	wait_idle 90 || true
+	grep -q 'BG12-DONE' <<<"$(tail_screen)" && ok "the model read the output file" || bad "the model did not read the output file"
+else
+	echo "  SKIP python3 missing: notice XML not checked"
+fi
 reset_screen
 fi
 

@@ -180,8 +180,9 @@ func midTurnFoldable(t *turn.Turn) bool {
 // tool round, DeliveryTurnStart when it joins a starting turn). A user's
 // prompt taken mid-turn is wrapped as a message sent while the model was
 // working; one joining a starting turn goes as it is; a task
-// notification or a goal's first turn goes as its own text and its item
-// records its source.
+// notification or a goal's first turn goes as its own text (a background
+// task's <task-notification> in Claude Code's system notification frame)
+// and its item records its source.
 func foldedItem(sessionID, turnID string, q *turn.Turn, delivered string) (*conversation.Item, providers.Message, error) {
 	content := map[string]any{"text": q.Input, "delivered": delivered, "queued_turn_id": q.ID}
 	notice := isTaskNotice(q) || isGoalStart(q)
@@ -197,8 +198,12 @@ func foldedItem(sessionID, turnID string, q *turn.Turn, delivered string) (*conv
 		return nil, providers.Message{}, err
 	}
 	if notice || delivered != DeliveryMidTurn {
+		text := q.Input
+		if isTaskNotice(q) && agent.IsTaskNotification(text) {
+			text = agent.TaskNotificationText(text)
+		}
 		return item, providers.Message{Role: providers.RoleUser,
-			Blocks: []providers.ContentBlock{providers.TextBlock{Text: q.Input}}}, nil
+			Blocks: []providers.ContentBlock{providers.TextBlock{Text: text}}}, nil
 	}
 	return item, agent.MidTurnMessage(q.Input), nil
 }

@@ -136,14 +136,14 @@ func TestQueuedShellCommandsWaitForTheirAnswers(t *testing.T) {
 func TestShellBlockRendering(t *testing.T) {
 	f, _ := shellFixture(t, "")
 	c := transcript.RenderCtx{S: f.m.s, W: 60, O: f.m.trOptions()}
-	quiet := shellBlock(userShell{Command: "true"}, c)
+	quiet := shellBlock(userShell{Command: "true"}, c, false)
 	if len(quiet) != 2 || !strings.Contains(ansi.Strip(quiet[1]), "(Bash completed with no output)") {
 		t.Fatalf("quiet success: %q", quiet)
 	}
 	if !strings.HasPrefix(ansi.Strip(quiet[0]), "! true") || len(ansi.Strip(quiet[0])) != 60 {
 		t.Fatalf("header not on a full-width band: %q", ansi.Strip(quiet[0]))
 	}
-	failed := shellBlock(userShell{Command: "exit 3", Stdout: "OUT-1\nERR-1\n", ExitCode: 3}, c)
+	failed := shellBlock(userShell{Command: "exit 3", Stdout: "OUT-1\nERR-1\n", ExitCode: 3}, c, false)
 	plain := ansi.Strip(strings.Join(failed, "\n"))
 	if strings.Contains(plain, "exit code") || !strings.Contains(plain, "⎿  OUT-1") || !strings.Contains(plain, "ERR-1") {
 		t.Fatalf("failed block: %q", plain)
@@ -151,7 +151,7 @@ func TestShellBlockRendering(t *testing.T) {
 	if !strings.Contains(failed[1], "\x1b[") {
 		t.Fatalf("failed output not coloured: %q", failed[1])
 	}
-	quietFail := ansi.Strip(strings.Join(shellBlock(userShell{Command: "false", ExitCode: 1}, c), "\n"))
+	quietFail := ansi.Strip(strings.Join(shellBlock(userShell{Command: "false", ExitCode: 1}, c, false), "\n"))
 	if !strings.Contains(quietFail, "(No output)") {
 		t.Fatalf("quiet failure: %q", quietFail)
 	}

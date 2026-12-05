@@ -46,13 +46,63 @@ var ErrDuplicate = fmt.Errorf("tools: duplicate tool name")
 
 // Registry holds tools by unique name.
 type Registry struct {
-	mu    sync.RWMutex
-	tools map[string]Tool
+	mu      sync.RWMutex
+	tools   map[string]Tool
+	aliases map[string]Alias
+}
+
+// Alias is another name a tool answers to: Claude Code's name of an sxh
+// tool (Read for read_file, TaskStop for process_stop), so that a text
+// written in Claude Code's words ("stop it with TaskStop", "use Read on
+// that file path") names a tool the model can call. An alias is not
+// listed to the model and never shadows a registered tool; a call by an
+// alias runs (and is gated and audited as) its target, with its input
+// mapped by Input (nil = unchanged).
+type Alias struct {
+	Target string
+	Input  func(json.RawMessage) json.RawMessage
 }
 
 // NewRegistry creates an empty registry.
 func NewRegistry() *Registry {
-	return &Registry{tools: map[string]Tool{}}
+	return &Registry{tools: map[string]Tool{}, aliases: map[string]Alias{}}
+}
+
+// RegisterAlias makes name another name of the tool a.Target. A name
+// already registered as a tool is refused.
+func (r *Registry) RegisterAlias(name string, a Alias) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if name == "" || a.Target == "" {
+		return fmt.Errorf("tools: alias and target are required")
+	}
+	if _, ok := r.tools[name]; ok {
+		return fmt.Errorf("%w: %s", ErrDuplicate, name)
+	}
+	r.aliases[name] = a
+	return nil
+}
+
+// Resolve maps a called name and input onto the registered tool's: an
+// alias gives its target and its mapped input; any other name is
+// returned as it is.
+func (r *Registry) Resolve(name string, input json.RawMessage) (string, json.RawMessage) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	if _, ok := r.tools[name]; ok {
+		return name, input
+	}
+	a, ok := r.aliases[name]
+	if !ok {
+		return name, input
+	}
+	if _, ok := r.tools[a.Target]; !ok {
+		return name, input
+	}
+	if a.Input != nil {
+		input = a.Input(input)
+	}
+	return a.Target, input
 }
 
 // Register adds a tool; duplicate names are rejected.
@@ -84,6 +134,11 @@ func (r *Registry) Get(name string) (Tool, error) {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
 	t, ok := r.tools[name]
+	if !ok {
+		if a, isAlias := r.aliases[name]; isAlias {
+			t, ok = r.tools[a.Target]
+		}
+	}
 	if !ok {
 		return nil, fmt.Errorf("%w: %s", ErrNotFound, name)
 	}

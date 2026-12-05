@@ -30,8 +30,9 @@ type Processes struct {
 	// runs longer than this to the background (0 = off; >= the shell
 	// timeout = at the timeout instead of killing it).
 	AutoBackgroundAfter Duration `json:"auto_background_after"`
-	// ExitTailLines is the number of output lines in an exit notice
-	// (default 20).
+	// ExitTailLines is accepted and ignored: an exit notice is Claude
+	// Code's <task-notification>, which quotes no output (the model
+	// reads the output file).
 	ExitTailLines int `json:"exit_tail_lines"`
 	// IdleReapAfter stops a background process that wrote no output for
 	// this long (0, the default, = never: sxh does not reap idle

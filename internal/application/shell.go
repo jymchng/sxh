@@ -104,6 +104,27 @@ func (m *shellModule) outputDir(sessionID string) string {
 	return filepath.Join(m.dir, "output", sessionID)
 }
 
+// sessionFile reports whether an absolute path outside the workspace is
+// a file the daemon keeps for the session that the model may read: the
+// log of one of its background processes (the output file a
+// <task-notification> or a backgrounded command names) or a saved
+// command output (the session's output directory).
+func (s *Services) sessionFile(ctx context.Context, sessionID, path string) bool {
+	if sessionID == "" {
+		return false
+	}
+	if m := s.shellMod(); m != nil {
+		dir := m.outputDir(sessionID)
+		if rel, err := filepath.Rel(dir, filepath.Clean(path)); err == nil && rel != "." && !strings.HasPrefix(rel, "..") {
+			return true
+		}
+	}
+	if mgr := ProcsOf(s); mgr != nil {
+		return mgr.SessionLog(ctx, sessionID, path)
+	}
+	return false
+}
+
 // pruneOutput drops saved command output older than the retention.
 func (m *shellModule) pruneOutput() {
 	root := filepath.Join(m.dir, "output")

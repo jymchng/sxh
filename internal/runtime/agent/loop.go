@@ -312,7 +312,7 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 		}
 
 		text := res.Message.Text()
-		uses := res.Message.ToolUses()
+		uses := l.resolveAliases(res.Message.ToolUses())
 		// tool.started: calls the provider did not announce while streaming
 		// (EventToolUseStart) are announced now that the response is
 		// complete, before anything about them is persisted or executed.
@@ -729,7 +729,7 @@ func (l *Loop) callProvider(ctx context.Context, cs *CallState, itemID string) (
 					res.announced[ev.CallID] = true
 					l.store.Ephemeral(ctx, cs.SessionID, event.ToolStarted, map[string]any{
 						"turn_id": cs.TurnID, "iteration": cs.Iteration, "item_id": itemID,
-						"call_id": ev.CallID, "name": ev.ToolName, "index": toolIdx, "attempt": attempt + 1, "streamed": true,
+						"call_id": ev.CallID, "name": l.aliasTarget(ev.ToolName), "index": toolIdx, "attempt": attempt + 1, "streamed": true,
 					})
 					toolIdx++
 				case providers.EventMessageComplete:
@@ -855,6 +855,33 @@ func assistantMessage(text string, uses []providers.ToolUseBlock) providers.Mess
 		msg.Blocks = append(msg.Blocks, u)
 	}
 	return msg
+}
+
+// resolveAliases maps calls made by a Claude Code name of an sxh tool
+// (Read, TaskStop; tools.Registry.RegisterAlias) onto the sxh tool and
+// its input, before they are recorded, announced or run: the history
+// then names the tool the model was given.
+func (l *Loop) resolveAliases(uses []providers.ToolUseBlock) []providers.ToolUseBlock {
+	if l.executor == nil || l.executor.Registry() == nil {
+		return uses
+	}
+	for i, use := range uses {
+		name, input := l.executor.Registry().Resolve(use.Name, use.Input)
+		if name != use.Name {
+			uses[i].Name, uses[i].Input = name, input
+		}
+	}
+	return uses
+}
+
+// aliasTarget is the sxh tool a called name runs (the name itself when
+// it is no alias).
+func (l *Loop) aliasTarget(name string) string {
+	if l.executor == nil || l.executor.Registry() == nil {
+		return name
+	}
+	target, _ := l.executor.Registry().Resolve(name, nil)
+	return target
 }
 
 // toolCallItem builds a tool_call item tied to its response.

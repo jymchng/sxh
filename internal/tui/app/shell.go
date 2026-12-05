@@ -6,8 +6,10 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/sxh-io/sxh/internal/tui/composer"
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
@@ -268,7 +270,7 @@ func (m *Model) shellLiveRows(w int) []string {
 			r := run.result
 			out = append(out, shellBlock(userShell{Command: run.command, Stdout: r.Stdout, Stderr: r.Stderr,
 				ExitCode: r.ExitCode, Truncated: r.Truncated, TimedOut: r.TimedOut, Background: r.Background,
-				OutputFile: r.OutputFile, OutputSize: r.OutputSize, PreviewMore: r.OutputFile != ""}, c)...)
+				OutputFile: r.OutputFile, OutputSize: r.OutputSize, PreviewMore: r.OutputFile != ""}, c, false)...)
 			if r.Deferred {
 				out = append(out, transcript.ResultRows(c, []string{m.th.Render(theme.Subtle, "joins the conversation when the turn ends")})...)
 			}
@@ -335,9 +337,27 @@ func userShellOf(it *state.Item) userShell {
 }
 
 // renderUserShell renders a user_shell item: `! cmd`, then the output
-// under `⎿`, untruncated, stderr in the error colour.
+// under `⎿`. As in Claude Code 2.1.336 only the latest command's output
+// is shown whole (its latestBashOutputUUID); an older one is collapsed
+// to its first rows and `… +N lines` (collapseOutput), and ctrl+o
+// (Detailed) expands them all.
 func renderUserShell(it *state.Item, c transcript.RenderCtx) []string {
-	return shellBlock(userShellOf(it), c)
+	return shellBlock(userShellOf(it), c, !c.O.Detailed && !latestUserShell(it, c.S))
+}
+
+// latestUserShell reports whether it is the session's latest user_shell
+// item.
+func latestUserShell(it *state.Item, s *state.Session) bool {
+	if s == nil {
+		return true
+	}
+	items := s.Items()
+	for i := len(items) - 1; i >= 0; i-- {
+		if items[i].Type == state.ItemUserShell {
+			return items[i].ID == it.ID
+		}
+	}
+	return true
 }
 
 // shellHeader is the command row, as Claude Code 2.1.336 draws it: `! `
@@ -346,15 +366,20 @@ func shellHeader(command string, c transcript.RenderCtx) []string {
 	return transcript.UserPrompt(command, c.W, c.O, transcript.UserPromptStyle{Glyph: true, Bang: true})
 }
 
+// savedPreviewSize is the size of a saved output's preview, as Claude
+// Code names it ("Preview (first 2KB):"; application.persistPreviewChars).
+const savedPreviewSize = 2000
+
 // shellBlock renders a finished command as Claude Code does: one output
 // stream under `⎿`, in the error colour when the command failed (Claude
-// Code reports the output of a failed command as stderr), untruncated;
-// `(Bash completed with no output)` for a quiet success, `(No output)`
-// for a quiet failure; no exit code and no note on a timeout or a cut.
-// A saved output shows Claude Code's `Output too large (…). Full output
-// saved to: <path>` row, then the preview; a command moved to the
-// background shows its report.
-func shellBlock(u userShell, c transcript.RenderCtx) []string {
+// Code reports the output of a failed command as stderr), untruncated
+// unless collapsed; `(Bash completed with no output)` for a quiet
+// success, `(No output)` for a quiet failure; no exit code and no note on
+// a timeout or a cut. A saved output shows what Claude Code shows of its
+// <persisted-output> block (an empty first row, `Output too large (…).
+// Full output saved to: <path>`, a blank row, `Preview (first 2KB):`, the
+// preview, `...`); a command moved to the background shows its report.
+func shellBlock(u userShell, c transcript.RenderCtx, collapse bool) []string {
 	th := c.O.Theme
 	out := shellHeader(u.Command, c)
 	avail := max(c.W-transcript.ResultIndent, 1)
@@ -366,23 +391,35 @@ func shellBlock(u userShell, c transcript.RenderCtx) []string {
 			head = "Output exceeded the " + formatFileSize(u.OutputCut) + " persist limit; only the first " +
 				formatFileSize(u.OutputCut) + " were saved to: " + u.OutputFile
 		}
-		text = head + "\n" + u.Stdout
+		text = "\n" + head + "\n\nPreview (first " + formatFileSize(savedPreviewSize) + "):\n" + u.Stdout
 		if u.PreviewMore {
 			text += "\n..."
 		}
 	}
 	text = strings.TrimRight(term.Sanitize(text, term.ToolOutput), "\n")
+	paint := func(s string) string {
+		if failed {
+			return th.Render(theme.Error, s)
+		}
+		return s
+	}
 	var rows []string
+	if collapse && strings.TrimSpace(text) != "" {
+		above, more := collapseOutput(text, c.W)
+		for _, ln := range above {
+			rows = append(rows, paint(ln))
+		}
+		if more > 0 {
+			rows = append(rows, th.Render(theme.Subtle, c.O.Glyphs.Ellipsis+" +"+strconv.Itoa(more)+" "+plural(more, "line")))
+		}
+		return append(out, transcript.ResultRows(c, rows)...)
+	}
 	for _, ln := range strings.Split(text, "\n") {
-		if text == "" {
+		if strings.TrimSpace(text) == "" {
 			break
 		}
 		for _, wl := range term.Wrap(ln, avail) {
-			if failed {
-				rows = append(rows, th.Render(theme.Error, wl))
-			} else {
-				rows = append(rows, wl)
-			}
+			rows = append(rows, paint(wl))
 		}
 	}
 	if len(rows) == 0 {
@@ -393,6 +430,82 @@ func shellBlock(u userShell, c transcript.RenderCtx) []string {
 		}
 	}
 	return append(out, transcript.ResultRows(c, rows)...)
+}
+
+// collapseOutput is Claude Code 2.1.336's collapsed command output (lka
+// with its row splitter E): the text, its trailing white space trimmed,
+// is cut into rows of cols-10 cells (at least 10; a longer line is split
+// hard, not at words), and the first 3 rows are kept (4 when exactly 4
+// rows), the kept block's trailing white space trimmed; more is the
+// number of rows left out. A text longer than 3*12*(cols-10) characters
+// is measured without cutting it all: more is then at least 1 and at
+// least its line count, or its length over the row width, minus 3.
+func collapseOutput(text string, cols int) (above []string, more int) {
+	const shown, margin = 3, 10
+	n := strings.TrimRightFunc(text, unicode.IsSpace)
+	if n == "" {
+		return nil, 0
+	}
+	width := max(cols-margin, 10)
+	limit := shown * width * 4
+	units := utf16Len(n)
+	long := units > limit
+	l := n
+	if long {
+		l = utf16Prefix(n, limit)
+	}
+	var rows []string
+	for _, line := range strings.Split(l, "\n") {
+		w := term.Width(line)
+		if w <= width {
+			rows = append(rows, strings.TrimRightFunc(line, unicode.IsSpace))
+			continue
+		}
+		for x := 0; x < w; x += width {
+			rows = append(rows, strings.TrimRightFunc(ansi.Cut(line, x, x+width), unicode.IsSpace))
+		}
+	}
+	keep, rest := min(shown, len(rows)), len(rows)-shown
+	if rest == 1 {
+		keep, rest = len(rows), 0
+	}
+	above = strings.Split(strings.TrimRightFunc(strings.Join(rows[:keep], "\n"), unicode.IsSpace), "\n")
+	more = max(0, rest)
+	if long {
+		h := max(strings.Count(n, "\n")+1, (utf16Len(term.StripANSI(n))+width-1)/width)
+		more = max(1, more, h-shown)
+	}
+	return above, more
+}
+
+// utf16Len counts s in UTF-16 code units (JavaScript's length).
+func utf16Len(s string) int {
+	n := 0
+	for _, r := range s {
+		if r >= 0x10000 {
+			n += 2
+		} else {
+			n++
+		}
+	}
+	return n
+}
+
+// utf16Prefix is the first n UTF-16 code units of s (a pair is not
+// split).
+func utf16Prefix(s string, n int) string {
+	u := 0
+	for i, r := range s {
+		w := 1
+		if r >= 0x10000 {
+			w = 2
+		}
+		if u+w > n {
+			return s[:i]
+		}
+		u += w
+	}
+	return s
 }
 
 // formatFileSize is Claude Code's size formatter: "1023 bytes",

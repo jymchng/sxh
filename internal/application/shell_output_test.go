@@ -75,11 +75,11 @@ func TestBackgroundTextMatchesClaudeCode(t *testing.T) {
 		t.Fatalf("user: %q", got)
 	}
 	got := backgroundText(shellBgTimeout, "prc_2", "/l/prc_2.log", 2*time.Minute, "START\n")
-	want := "START\nCommand did not complete within its 120s timeout and was moved to the background (ID: prc_2). Output is being written to: /l/prc_2.log. You will be notified when it completes. It is running now: do not start a second copy while it runs. If it is no longer needed, stop it with process_stop. To check interim output, use read_file on that file path."
+	want := "START\nCommand did not complete within its 120s timeout and was moved to the background (ID: prc_2). Output is being written to: /l/prc_2.log. You will be notified when it completes. It is running now: do not start a second copy while it runs. If it is no longer needed, stop it with TaskStop. To check interim output, use Read on that file path."
 	if got != want {
 		t.Fatalf("timeout:\n got %q\nwant %q", got, want)
 	}
-	if got := backgroundText(shellBgTimeout, "prc_3", "/l", 2*time.Minute, ""); !strings.Contains(got, "process_stop. No output had been read from it when it was moved. A program that buffers its output, or a pipe into one such as tail, can keep the output file empty until the command finishes. To check interim output") {
+	if got := backgroundText(shellBgTimeout, "prc_3", "/l", 2*time.Minute, ""); !strings.Contains(got, "TaskStop. No output had been read from it when it was moved. A program that buffers its output, or a pipe into one such as tail, can keep the output file empty until the command finishes. To check interim output") {
 		t.Fatalf("quiet timeout: %q", got)
 	}
 }

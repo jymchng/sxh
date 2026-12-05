@@ -289,7 +289,7 @@ func TestShellDescriptionInApprovalAndBackgroundNotice(t *testing.T) {
 	}, {
 		// The exit notice, whether the turn takes it at its next tool
 		// round (BG-29) or it runs as a turn of its own.
-		Name: "notice", Match: `^Background command "Build the docs"`,
+		Name: "notice", Match: `<summary>Background command "Build the docs"`,
 		Steps: []fake.ScriptStep{{Text: []string{"noted"}}},
 	}}})
 	tr, err := e.c.TurnSubmitWith(ctx, e.sid, "start it", client.SubmitOptions{})
@@ -316,8 +316,8 @@ func TestShellDescriptionInApprovalAndBackgroundNotice(t *testing.T) {
 	}
 	e.waitTurn(tr.ID, "COMPLETED")
 	// The exit notice names the command by its description.
-	notice := e.waitNotice("system", `Background command "Build the docs" completed (exit code 3).`, "built")
-	if !strings.Contains(notice.Input, "exited with code 3") {
+	notice := e.waitNotice("system", `<summary>Background command "Build the docs" failed with exit code 3</summary>`)
+	if !strings.Contains(notice.Input, "<tool-use-id>call_desc</tool-use-id>") {
 		t.Fatalf("notice: %q", notice.Input)
 	}
 	list, _ := e.c.ProcessList(ctx, client.ProcessListOptions{SessionID: e.sid})
