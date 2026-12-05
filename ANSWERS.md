@@ -3,6 +3,18 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-05 11:19 CET (trusting a workspace)
+
+**Owner:** How do I add a directory to trusted workspaces?
+
+Set `workspace.require_trust` to `true` in the daemon config, restart the
+daemon, then run `sxh` interactively in the directory and select “Yes, I trust
+this folder”. This records a daemon-owned decision; the option defaults to
+false, so the prompt otherwise may not appear. Trust applies to descendants
+unless overridden. Project extensions can then load; `/reload-skills` reloads
+skills. Programmatic clients can use `workspace.trust.set` with an absolute
+directory path and an admin connection. See `docs/protocol/permissions.md`.
+
 ## 2026-12-05 11:15 CET (handoff and documentation)
 
 **Owner:** Study `05-12-2026-1811.txt` as well.
