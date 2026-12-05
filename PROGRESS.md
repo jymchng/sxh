@@ -4,6 +4,16 @@ Running log of the sxh-tui build (Claude Code parity terminal client for sxh).
 Newest entry first. Plan and ownership: `docs/tui/plan.md`. Requirement status:
 `docs/tui/traceability.md`. Working rules: `AGENTS.md` / `CLAUDE.md`.
 
+## 2026-12-05 15:35: networking parity agents relaunched
+
+**Landed on `main`:** nothing since 7072fcf.
+
+**In flight (relaunched on Fable after the 5-hour rate limit stopped both at ~05:15, each taking over its own worktree and uncommitted edits):**
+- `worktree-agent-sessionsock` (af72917..285e3e0 pushed): local sockets and IPC as Claude Code 2.1.336 (control socket, one socket per open session, messaging socket with `/tmp` fallback, session registry, lag benchmark, `docs/cc-parity/session-sockets.md`).
+- `worktree-agent-netout` (1ed7d15, 67cc323 pushed): outbound network as Claude Code (proxy, NO_PROXY, CA, mTLS, timeouts/retries/headers, non-essential traffic, MCP HTTP/OAuth, web tools, sandbox proxy, `docs/cc-parity/networking.md`, live proxy check).
+
+**Tests:** main unchanged since the last full pass.
+
 ## 2026-12-05: `!` Ctrl+B and large output merged; all four open items closed
 
 **Landed on `main`:** `worktree-agent-midturn` (8a179d6, 83749a7, 9ab3df3), matching Claude Code 2.1.336 (live session .jsonl captures and bundle code):
