@@ -1,0 +1,94 @@
+# Getting started with sxh
+
+First [install sxh](installation.md). You need access to a model provider to
+run prompts. For example, set an API key in your shell:
+
+```sh
+export ANTHROPIC_API_KEY="your-key"
+# Alternatively: export OPENAI_API_KEY="your-key"
+```
+
+The daemon uses the configured provider if present, otherwise Anthropic if
+`ANTHROPIC_API_KEY` is set, then OpenAI if `OPENAI_API_KEY` is set. Without
+a provider it starts, but cannot answer prompts. If a daemon is already
+running, run `sxh daemon stop` after changing the key or configuration;
+the next invocation starts it again with the new environment.
+
+## Start a session
+
+Open a terminal in the project you want to work on:
+
+```sh
+cd /path/to/your/project
+sxh
+```
+
+`sxh` starts the daemon on demand and opens the terminal client. Enter a
+request such as `Explain the structure of this repository`. Review and
+respond to any permission requests before the agent proceeds. You can also
+start with a prompt or use headless mode:
+
+```sh
+sxh "explain this repository"
+sxh -p "list the TODOs"
+```
+
+Headless mode prints the response and exits; it exits with code 11 if an
+approval is pending. See [Permissions](permissions.md) for policy details.
+
+### Run a source build against another workspace
+
+After `make build` in the sxh checkout, run the binary directly and point it
+at the project and daemon configuration you want to use:
+
+```sh
+/path/to/sxh/bin/sxh --config /path/to/config.json --workspace /path/to/project
+```
+
+Alternatively, export `SXH_CONFIG=/path/to/config.json`, change into the
+project directory, and run `/path/to/sxh/bin/sxh`. The workspace defaults to
+the current directory. The client looks for `sxh-daemon` beside itself and
+starts it when needed. Use the same configuration for daemon commands, for
+example `sxh daemon status` and `sxh daemon stop`, so they address the intended
+socket. See [Configuration](configuration.md#which-file-is-read).
+
+## Return to work
+
+The daemon owns the sessions, so closing the terminal client does not stop
+them. From the same project directory, `sxh -c` continues the latest session;
+`sxh --resume <id>` reattaches to a particular session. Use `sxh session list`
+to list sessions and `sxh daemon status` to check the daemon. `sxh --help`
+lists client flags and commands.
+
+## Configure a compatible endpoint
+
+To use an OpenAI-compatible server, create `~/.config/sxh/config.json`
+(or `$XDG_CONFIG_HOME/sxh/config.json` when set):
+
+```json
+{
+  "providers": {
+    "default": "main",
+    "registry": {
+      "main": {
+        "type": "openai",
+        "model": "your-model",
+        "base_url": "http://localhost:4000/v1",
+        "api_key_env": "OPENAI_API_KEY"
+      }
+    }
+  }
+}
+```
+
+Set the named environment variable as required by your provider. Run
+`sxh config validate`, then stop any running daemon with `sxh daemon stop`
+before starting `sxh` again. See [Configuration](configuration.md) and
+[Providers](providers.md) for more options.
+
+If `sxh` cannot be found, check your `PATH` as described in the installation
+guide. If prompts are refused because no provider is configured, check the
+key or configuration and restart the daemon. The daemon log is normally
+`~/.local/share/sxh/sxh-daemon.log`. To extend the agent with reusable
+instructions, see [Adding skills](adding-skills.md).
+For more diagnostic steps, see [Troubleshooting](troubleshooting.md).

@@ -3,6 +3,123 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-05 12:07 CET (command and skill file size limit)
+
+**Owner:** Is the change to remove the 256 KiB limit huge?
+
+The code change is small: a shared reader in `internal/extensions/commands.go`
+enforces the limit for command files and `SKILL.md`. Removing or increasing it
+would also need boundary and end-to-end testing, and large instructions can
+still hit model context or transport limits and consume memory. The separate
+16 KiB model skill-index budget would remain. No code change was made.
+
+## 2026-12-05 12:06 CET (command picker limits)
+
+**Owner:** Is there a limit to how many commands or skills the command picker can select from?
+
+The picker has no fixed item-count limit in its current implementation. It
+displays a terminal-height-limited window with a “more” indicator; arrow keys
+scroll through matches and typing filters them. Names can be hidden by
+collisions, trust, disabled extensions or `user-invocable: false`. Separately,
+the model's automatically offered skill index has a 16 KiB size budget, and
+each command or skill file is limited to 256 KiB; neither is a picker count
+limit.
+
+## 2026-12-05 11:22 CET (calling a skill)
+
+**Owner:** How does the user call a skill in sxh?
+
+Enter `/skill-name` in the sxh prompt, with optional arguments such as
+`/review-change error handling`. The name comes from frontmatter `name`, or
+the directory name by default; plugin skills use names such as
+`/toolkit:review`. Run `/reload-skills` after adding one. The model can also
+choose a matching skill unless `disable-model-invocation: true` is set;
+`user-invocable: false` hides it from direct slash invocation.
+
+## 2026-12-05 11:21 CET (user skills directory)
+
+**Owner:** Where is the user extension directory?
+
+With the current root user's default configuration it is `/root/.config/sxh`;
+user skills go in `/root/.config/sxh/skills/<name>/SKILL.md`. Create the
+directory if needed and run `/reload-skills` in sxh. `extensions.user_dir`,
+`SXH_EXTENSIONS_USER_DIR`, and `XDG_CONFIG_HOME` can change the location.
+
+## 2026-12-05 11:21 CET (global workspace trust configuration)
+
+**Owner:** Add `require_trust: true` to the global JSON.
+
+Added `workspace.require_trust: true` to `/root/.config/sxh/config.json` and
+validated it with `sxh config validate`. Restart a running daemon to apply it.
+
+## 2026-12-05 11:19 CET (trusting a workspace)
+
+**Owner:** How do I add a directory to trusted workspaces?
+
+Set `workspace.require_trust` to `true` in the daemon config, restart the
+daemon, then run `sxh` interactively in the directory and select “Yes, I trust
+this folder”. This records a daemon-owned decision; the option defaults to
+false, so the prompt otherwise may not appear. Trust applies to descendants
+unless overridden. Project extensions can then load; `/reload-skills` reloads
+skills. Programmatic clients can use `workspace.trust.set` with an absolute
+directory path and an admin connection. See `docs/protocol/permissions.md`.
+
+## 2026-12-05 11:15 CET (handoff and documentation)
+
+**Owner:** Study `05-12-2026-1811.txt` as well.
+
+Reviewed the handoff, including the earlier question about running the TUI
+directly from `bin/` with a separate workspace and config. Added that workflow
+to Getting Started and a runnable Go SDK health-check example, verified
+against an isolated local daemon. The handoff also records restart work that
+was still in flight; it is not treated as proof of the current implementation.
+
+## 2026-12-05 11:11 CET (documentation improvements)
+
+**Owner:** Enhance sxh documentation.
+
+Added a troubleshooting guide covering startup, providers, approvals, sessions
+and skill discovery, and linked it from the README and getting-started guide.
+
+## 2026-12-05 10:12 CET (Socket illustration)
+
+**Owner:** Draw it out.
+
+Generated and displayed a concept illustration of Socket the fox, with a
+curled cable tail and terminal prompt on its chest.
+
+## 2026-12-05 10:12 CET (mascot suggestions)
+
+**Owner:** Suggest some mascots for this repository.
+
+- **Sprocket the axolotl:** a friendly little coding companion with gill
+  fronds shaped like terminal prompts; distinctive and easy to animate.
+- **Socket the fox:** a clever fox with a curled cable tail and a terminal
+  prompt on its chest; reflects the daemon's client connections.
+- **Echo the bat:** a small bat navigating by signals; represents events,
+  messages and a daemon working in the background.
+- **Patch the octopus:** an octopus juggling tools and tasks; represents
+  multiple clients and concurrent work.
+- **Hex the firefly:** a glowing helper that lights up the terminal; simple
+  to draw at small sizes and suited to light and dark themes.
+
+My pick is **Socket the fox**: the name connects naturally to sxh's local
+transport, and the silhouette would work well as an icon or animated mascot.
+
+## 2026-12-05 09:35 CET (getting started and installation guides)
+
+**Owner:** Add Getting Started and Installation guides too.
+
+Added `docs/getting-started.md` and `docs/installation.md` and linked both,
+along with the skills guide, from the README. No code was changed.
+
+## 2026-12-05 09:35 CET (adding skills documentation)
+
+**Owner:** Write new documentation on how to add skills to `sxh`; do not alter code.
+
+Added `docs/adding-skills.md` with a practical example, installation scopes,
+invocation, optional controls and troubleshooting. No code was changed.
+
 ## 2026-12-05 16:55 (remove the one-daemon differences; SXH_* twins for Claude variables)
 
 **Owner:** fix the remaining differences: session sockets do not survive a daemon restart; a project's settings `env` does not reach the daemon's own requests; all sessions' events share one queue (0.3-5 s late under a flood). Also every CLAUDE_CODE_*, CLAUDE_*, ANTHROPIC_* variable must have an equivalent SXH_* variable.

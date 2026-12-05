@@ -1,0 +1,64 @@
+# Troubleshooting sxh
+
+Start with `sxh --help` for the available commands. If the terminal client
+opens, enter `/doctor` to inspect the connection, configuration, terminal
+capabilities and runtime directory. The checks can suggest fixes. For daemon
+startup problems, look at `<data_dir>/sxh-daemon.log` (normally
+`~/.local/share/sxh/sxh-daemon.log`).
+
+## The command or daemon cannot be found
+
+- Run `sxh version`. If the shell cannot find `sxh`, check that the install
+  directory is on `PATH`; see [Installation](installation.md).
+- The terminal client looks for `sxh-daemon` beside its own executable and
+  then on `PATH`. If you built from source, keep both files in `bin/`, or put
+  both on `PATH`.
+- Run `sxh daemon status` and check the daemon log for startup errors. If you
+  use a custom config or socket, use the same settings for the client and
+  daemon. See [runtime directory and socket configuration](configuration.md#runtime-directory).
+
+If the log reports a refused runtime directory, it includes the path and
+reason. sxh tries other candidates; if all fail, check their ownership,
+permissions and path lengths as described in the runtime directory reference.
+`/doctor` also reports runtime directory refusals when the client can connect.
+
+## The agent cannot answer a prompt
+
+If no provider is configured, sxh starts but cannot answer. Set a provider in
+the daemon configuration or export `ANTHROPIC_API_KEY` or `OPENAI_API_KEY`
+in the shell that starts the daemon. A configured provider takes precedence
+over those automatic choices. Run `sxh config validate` to check the daemon
+configuration, then `sxh daemon stop` and start `sxh` again after changing
+the configuration or daemon environment. Sessions are kept. See
+[Getting started](getting-started.md#configure-a-compatible-endpoint) and
+[Providers](providers.md) for endpoint and model settings.
+
+## A prompt is waiting for approval
+
+Interactive sessions show permission requests in the terminal client. Review
+the requested action and respond there. In headless mode, exit status 11 means
+an approval is pending; it does not mean the requested action succeeded. See
+[Permissions](permissions.md) for policy and approval details.
+
+## A session seems missing
+
+Run `sxh session list` to see sessions, or use `sxh -c` from the project
+directory to continue the most recent session there. Use `sxh --resume <id>`
+to reattach to a specific session. Sessions belong to the daemon, not the
+terminal window; check that the client is connecting to the intended daemon
+and data directory if the expected session is absent.
+
+## A skill does not appear
+
+Check its directory and `SKILL.md` filename, workspace trust, whether
+extensions are enabled, and whether another skill shadows its name. Run
+`/reload-skills` in the session after editing it. The
+[skill discovery checklist](adding-skills.md#check-discovery) explains the
+visibility flags and how to inspect discovery problems.
+
+## Collect useful details
+
+When reporting a problem, include the sxh version, operating system, the
+command or action, the observed error, and the relevant `/doctor` output or
+daemon log excerpt. Review the excerpt before sharing it and remove API keys,
+tokens, private paths or other sensitive information.
