@@ -75,8 +75,8 @@ func (r *restarter) handOver(ctx context.Context, drain time.Duration) error {
 }
 
 // waitIdle waits until no session runs a turn, or drain has passed: a
-// turn still running when the daemon hands over is interrupted, as at a
-// stop (its process is this daemon).
+// turn still running when the daemon hands over is suspended and the
+// successor resumes it from its transcript (ARCH-18).
 func (r *restarter) waitIdle(ctx context.Context, drain time.Duration) {
 	deadline := time.Now().Add(drain)
 	for {
@@ -87,7 +87,7 @@ func (r *restarter) waitIdle(ctx context.Context, drain time.Duration) {
 			return
 		}
 		if !time.Now().Before(deadline) {
-			r.log.Warn("restart: turns still running are interrupted", "session_id", active[0].ID)
+			r.log.Warn("restart: turns still running are suspended; the new daemon resumes them", "session_id", active[0].ID)
 			return
 		}
 		select {

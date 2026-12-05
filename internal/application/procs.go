@@ -290,7 +290,8 @@ func isAutomaticInput(meta map[string]string) bool {
 
 // dequeueAutomaticInputs removes the automatic inputs that were still
 // queued when the daemon stopped, so that the queue drain after recovery
-// does not start a model turn nobody asked for. Each input is held as a
+// does not start a model turn nobody asked for. Sessions whose turn is
+// resumed keep their queue. Each input is held as a
 // notice instead (and the dequeue is visible as turn.cancelled with
 // error "dequeued").
 func (s *Services) dequeueAutomaticInputs(ctx context.Context) error {
@@ -299,6 +300,11 @@ func (s *Services) dequeueAutomaticInputs(ctx context.Context) error {
 		return fmt.Errorf("procs: queued sessions: %w", err)
 	}
 	for _, sid := range ids {
+		if s.resuming(sid) {
+			// The session's turn continues (resume.go): its queue runs
+			// after it, as it would have without the restart.
+			continue
+		}
 		queued, err := s.repos.Turns.QueuedBySessionTx(ctx, s.db.SQL(), sid)
 		if err != nil {
 			return fmt.Errorf("procs: queued turns: %w", err)

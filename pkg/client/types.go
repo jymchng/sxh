@@ -52,6 +52,11 @@ const (
 	EventTurnFailed        = "turn.failed"
 	EventTurnCancelled     = "turn.cancelled"
 	EventTurnInterrupted   = "turn.interrupted"
+	// EventTurnSuspended and EventTurnResumed: a running turn handed to
+	// the next daemon at a planned restart, and continued after a
+	// restart or crash (feature turn_resume).
+	EventTurnSuspended = "turn.suspended"
+	EventTurnResumed   = "turn.resumed"
 
 	EventMessageCreated = "message.created"
 	EventMessageDelta   = "message.delta"  // ephemeral
@@ -259,6 +264,14 @@ type TurnEvent struct {
 	Reason    string `json:"reason,omitempty"`
 	Source    string `json:"source,omitempty"`
 	Position  int    `json:"position,omitempty"`
+	// turn.resumed (feature turn_resume): how many times a crash made
+	// the turn resume, and the turn's tool calls by what the resume did
+	// with them.
+	ResumeCount      int      `json:"resume_count,omitempty"`
+	MaxResumes       int      `json:"max_resumes,omitempty"`
+	CompletedCalls   []string `json:"completed_calls,omitempty"`
+	InterruptedCalls []string `json:"interrupted_calls,omitempty"`
+	RerunCalls       []string `json:"rerun_calls,omitempty"`
 }
 
 // MessageCreatedEvent is the payload of message.created (fetch the item
@@ -392,7 +405,8 @@ func DecodeEvent(env Envelope) (any, error) {
 		v = &SessionEvent{}
 	case EventSessionConfigChanged:
 		v = &SessionConfigChangedEvent{}
-	case EventTurnQueued, EventTurnStarted, EventTurnStatusChanged, EventTurnCompleted, EventTurnFailed, EventTurnCancelled, EventTurnInterrupted:
+	case EventTurnQueued, EventTurnStarted, EventTurnStatusChanged, EventTurnCompleted, EventTurnFailed, EventTurnCancelled, EventTurnInterrupted,
+		EventTurnSuspended, EventTurnResumed:
 		v = &TurnEvent{}
 	case EventMessageCreated:
 		v = &MessageCreatedEvent{}

@@ -62,6 +62,14 @@ type Services struct {
 
 	start    time.Time
 	shutdown atomic.Bool
+	// handover is set by PrepareHandover: the daemon is handing over to
+	// a successor (planned restart), so Close suspends running turns
+	// and leaves background shells running for it (ARCH-18, ARCH-19).
+	handover atomic.Bool
+	// resumes lists the turns Recover keeps for resumeTurns;
+	// resumeSessions their sessions (resume.go).
+	resumes        []resumeEntry
+	resumeSessions map[string]bool
 	// shutdownCh is closed (once) by Shutdown so the daemon main loop can
 	// stop gracefully on runtime.shutdown (B17).
 	shutdownCh   chan struct{}
@@ -75,7 +83,7 @@ type Services struct {
 	// Close (shutdown) only; per-execution cancellation goes through the
 	// worker manager.
 	execCtx    context.Context
-	execCancel context.CancelFunc
+	execCancel context.CancelCauseFunc
 }
 
 // Accessors used by the server layer.

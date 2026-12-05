@@ -245,6 +245,10 @@ wait:
 			continue
 		}
 		handedOver = true
+		// Running turns are suspended for the successor, which resumes
+		// them, and background shells are left running for it to adopt
+		// (ARCH-18, ARCH-19).
+		app.PrepareHandover()
 		break wait
 	}
 
