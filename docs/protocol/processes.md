@@ -294,7 +294,54 @@ system) never take them.
 
 ## Daemon restart and shutdown
 
-**A daemon restart never starts a model turn.**
+### Background shells outlive the daemon (feature `shell_adopt`, ARCH-19)
+
+`sxh-daemon` runs every child under a small supervisor, the **shim**:
+its own binary started as `sxh-daemon __sxh_procshim <log> <status>
+<cap> <managed> -- <argv…>` in its own session and process group (the
+group `process.stop` and the stop escalation signal, as before). The
+shim starts the command, writes the process log itself (the same ring
+log, same offsets) and forwards each chunk to the daemon, which turns it
+into `process.output`; when the command ends the shim writes
+`<data_dir>/procs/<process_id>.status` (`{exit_code, signal?,
+output_bytes, ended_at}`). A `<process_id>.shim` marker beside the log
+names a process run this way. The daemon is not on the output path, so:
+
+- **Planned restart** (`sxh daemon restart`, `runtime.restart`, SIGHUP,
+  autostart upgrade): background processes (`process.start`,
+  `execute_shell` with `run_in_background`, foreground calls moved to
+  the background, `session.shell_background`) are handed over: they keep
+  running, their records stay `running`, and the successor adopts them.
+- **Crash** (kill -9, OOM): they simply keep running; the next daemon
+  adopts them the same way.
+- **Adoption** (every start): a process recorded `running` whose shim is
+  alive (same pid and kernel start time) or left its status file is
+  adopted, not lost: its new output is delivered as `process.output`
+  again (after a planned restart from the offset the previous daemon had
+  delivered, so nothing repeats or goes missing; after a crash from the
+  end of the log: `process.logs` serves the rest). Output read back from
+  the log after an adoption arrives as `stream: "stdout"` (the log
+  combines both streams). The end is recorded as usual
+  (`process.exited`), with the completion notice to the agent when the
+  process notifies on exit (also for one that ended while no daemon
+  ran); `process.stop` and `process.kill` work on adopted processes. A
+  shim killed with its group (SIGKILL) leaves no status: the process is
+  recorded `exited` with `signal: "KILL"`.
+- **Not adopted**: commands owned by a monitor (monitors do not survive
+  a restart; their commands are stopped as below), a foreground
+  `execute_shell` or `!` command still running (it belongs to its call:
+  the shim ends it when the daemon goes away, as when the daemon held
+  its pipes), and processes of a daemon without the shim (in-process
+  daemons; the feature is not advertised then).
+- **Closed sessions**: archiving or terminating a session stops its
+  processes, adopted ones included, as before.
+
+The rules below apply to a **stop** (SIGTERM, `runtime.shutdown`) and to
+what cannot be adopted.
+
+**A daemon restart never starts a model turn**, except the completion
+notice of an adopted process that ended (it would have started one had
+the daemon been up).
 
 - **Graceful shutdown** (SIGTERM, `runtime.shutdown`), default policy
   `processes.shutdown: "stop"`: every managed process group gets
@@ -316,7 +363,9 @@ system) never take them.
 - Queued automatic turns (sources `monitor`, `schedule`, and `system`
   process-exit / goal continuations) are removed from the queue on
   start (`turn.cancelled`, error `dequeued`) and their text is held as a
-  notice instead.
+  notice instead, except in a session whose running turn is resumed
+  ([turns](turns.md#6-turns-across-daemon-restarts)): its queue runs
+  after that turn, as without the restart.
 - Logs are kept in `<data_dir>/procs/<process_id>.log` (plus a `.base`
   sidecar once the ring dropped data) and stay readable after the
   restart.

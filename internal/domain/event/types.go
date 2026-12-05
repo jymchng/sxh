@@ -24,6 +24,11 @@ const (
 	TurnFailed      = "turn.failed"
 	TurnCancelled   = "turn.cancelled"
 	TurnInterrupted = "turn.interrupted"
+	// TurnSuspended: a planned restart handed a running turn to the next
+	// daemon; TurnResumed: a daemon continues a turn whose execution was
+	// lost in a restart or crash (ARCH-18).
+	TurnSuspended = "turn.suspended"
+	TurnResumed   = "turn.resumed"
 
 	MessageCreated = "message.created"
 	MessageUpdated = "message.updated"

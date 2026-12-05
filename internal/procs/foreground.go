@@ -310,6 +310,10 @@ func (m *Manager) promote(p *proc, via string) (*Process, error) {
 		return nil, fmt.Errorf("procs: record process: %w", err)
 	}
 	p.managed = true
+	if p.ctl != nil {
+		// The shim keeps the command when the daemon goes away (shim.go).
+		_, _ = p.ctl.Write([]byte{'P'})
+	}
 	close(p.fg.promoted) // the output is captured until the call returns
 
 	return &rec, nil

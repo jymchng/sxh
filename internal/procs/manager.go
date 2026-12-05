@@ -1,6 +1,7 @@
 package procs
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"errors"
@@ -72,6 +73,12 @@ type Config struct {
 	// WSAllowPrivate lets WebSocket monitors connect to private,
 	// loopback and link-local addresses (default false; see ws.go).
 	WSAllowPrivate bool
+	// ShimBinary, when set, runs every child under the shim (shim.go):
+	// the daemon's own binary. Background commands then survive a
+	// daemon restart or crash and the next daemon adopts them
+	// (Recover, StartAdopted). Empty: children hang on the daemon's
+	// pipes and end with it.
+	ShimBinary string
 	// Shell, when set, decides how a command of a session runs when its
 	// spec carries no Argv: the argument vector (the user's shell with
 	// its snapshot) and environment entries placed before the spec's
@@ -165,6 +172,8 @@ type Manager struct {
 	monitors map[string]*monitorRT // monitor id -> active monitor
 	closing  bool
 	quit     chan struct{}  // closed by Close
+	leave    chan struct{}  // closed by Handoff: adopted tails stop, survivors stay
+	adopted  []*proc        // adopted by Recover, tailed from StartAdopted
 	wg       sync.WaitGroup // wait goroutines of processes
 	bg       sync.WaitGroup // deliveries and timers in flight
 
@@ -186,7 +195,7 @@ func NewManager(cfg Config, deps Deps) (*Manager, error) {
 	}
 	m := &Manager{
 		cfg: cfg.withDefaults(), deps: deps, log: deps.Logger,
-		quit: make(chan struct{}),
+		quit: make(chan struct{}), leave: make(chan struct{}),
 		live: map[string]*proc{}, fg: map[string]*proc{}, monitors: map[string]*monitorRT{},
 	}
 	m.startReaper()
@@ -214,6 +223,17 @@ type proc struct {
 	lastOutput    time.Time     // start, then the last output write (idle reaping)
 	done          chan struct{} // closed after the exit was recorded
 	groupGone     chan struct{} // set by the first Stop; closed when the group is gone
+
+	// Shim runs (shim.go): ctl is the control pipe to the shim, frames
+	// the output it forwards (closed when framesDone is). adopted marks
+	// a process a previous daemon started (tailed from its log); left a
+	// process handed over to the next daemon (Handoff).
+	shim       bool
+	ctl        *os.File
+	frames     *os.File
+	framesDone chan struct{}
+	adopted    bool
+	left       bool
 }
 
 func (p *proc) goneChan() <-chan struct{} {
@@ -332,10 +352,7 @@ func (m *Manager) spawn(spec StartSpec, fg *fgState, record bool, pre func(p *pr
 	}
 	id := domain.NewID(PrefixProcess)
 	logPath := filepath.Join(m.cfg.Dir, id+".log")
-	rl, err := openRingLog(logPath, m.cfg.LogCapBytes)
-	if err != nil {
-		return nil, err
-	}
+	shim := m.cfg.ShimBinary != ""
 	argv, shellEnv := spec.Argv, []string(nil)
 	if len(argv) == 0 {
 		if m.cfg.Shell != nil {
@@ -345,11 +362,59 @@ func (m *Manager) spawn(spec StartSpec, fg *fgState, record bool, pre func(p *pr
 			argv = []string{"/bin/sh", "-c", spec.Command}
 		}
 	}
-	cmd := exec.Command(argv[0], argv[1:]...)
+	var (
+		rl  *ringLog
+		err error
+		cmd *exec.Cmd
+		// shim pipes: control to the shim, frames from it
+		ctlR, ctlW, frR, frW *os.File
+	)
+	closePipes := func() {
+		for _, f := range []*os.File{ctlR, ctlW, frR, frW} {
+			if f != nil {
+				_ = f.Close()
+			}
+		}
+	}
+	if shim {
+		// The shim writes the log; the daemon reads it.
+		_ = os.Remove(logPath + ".base")
+		if err := os.WriteFile(logPath, nil, 0o600); err != nil {
+			return nil, fmt.Errorf("procs: open log: %w", err)
+		}
+		rl = viewRingLog(logPath, 0)
+		if lp, lerr := exec.LookPath(argv[0]); lerr == nil {
+			argv = append([]string{lp}, argv[1:]...) // resolved with the daemon's PATH, as without the shim
+		}
+		if err := writeShimMarker(logPath, shimMarker{}); err != nil {
+			rl.remove()
+			return nil, fmt.Errorf("procs: shim marker: %w", err)
+		}
+		if ctlR, ctlW, err = os.Pipe(); err == nil {
+			frR, frW, err = os.Pipe()
+		}
+		if err != nil {
+			closePipes()
+			rl.remove()
+			removeShimFiles(logPath)
+			return nil, fmt.Errorf("procs: shim pipes: %w", err)
+		}
+		sargv := m.shimArgv(logPath, record && spec.StartedBy != StartedByMonitor, argv)
+		cmd = exec.Command(sargv[0], sargv[1:]...)
+		// Its own session (and so process group): the shim leads the
+		// group the manager signals; no terminal reaches it.
+		cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+		cmd.Stdin, cmd.Stdout = ctlR, frW
+	} else {
+		if rl, err = openRingLog(logPath, m.cfg.LogCapBytes); err != nil {
+			return nil, err
+		}
+		cmd = exec.Command(argv[0], argv[1:]...)
+		cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+		cmd.WaitDelay = m.cfg.WaitDelay
+	}
 	cmd.Dir = spec.Cwd
 	cmd.Env = append(append(os.Environ(), shellEnv...), spec.Env...)
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	cmd.WaitDelay = m.cfg.WaitDelay
 	p := &proc{
 		m: m, cmd: cmd, log: rl, fg: fg,
 		subs: map[int]func(string){}, done: make(chan struct{}),
@@ -359,8 +424,12 @@ func (m *Manager) spawn(spec StartSpec, fg *fgState, record bool, pre func(p *pr
 			Status: StatusRunning, NotifyOnExit: spec.NotifyOnExit, LogPath: logPath,
 		},
 	}
-	cmd.Stdout = procWriter{p: p, stream: "stdout"}
-	cmd.Stderr = procWriter{p: p, stream: "stderr"}
+	if shim {
+		p.shim, p.ctl, p.frames, p.framesDone = true, ctlW, frR, make(chan struct{})
+	} else {
+		cmd.Stdout = procWriter{p: p, stream: "stdout"}
+		cmd.Stderr = procWriter{p: p, stream: "stderr"}
+	}
 	if pre != nil {
 		pre(p)
 	}
@@ -372,14 +441,23 @@ func (m *Manager) spawn(spec StartSpec, fg *fgState, record bool, pre func(p *pr
 	m.mu.Lock()
 	if m.closing {
 		m.mu.Unlock()
+		closePipes()
 		rl.remove()
+		removeShimFiles(logPath)
 		return nil, ErrClosed
 	}
 	// Start under the manager lock so Close never misses a child.
 	if err := cmd.Start(); err != nil {
 		m.mu.Unlock()
+		closePipes()
 		rl.remove()
+		removeShimFiles(logPath)
 		return nil, fmt.Errorf("%w: start: %v", ErrInvalid, err)
+	}
+	if shim {
+		_ = ctlR.Close() // the shim's ends
+		_ = frW.Close()
+		go p.readFrames()
 	}
 	p.rec.PID = cmd.Process.Pid
 	p.rec.PGID = cmd.Process.Pid // Setpgid: the child leads its own group
@@ -417,14 +495,37 @@ func (w procWriter) Write(b []byte) (int, error) {
 	p := w.p
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	p.lastOutput = time.Now()
 	off, err := p.log.write(b)
 	if err != nil {
 		// Keep draining: a full disk must not block the child forever.
 		p.m.log.Warn("procs: log write", "process", p.rec.ID, "err", err)
 	}
+	p.outputLocked(w.stream, off, b)
+	return len(b), nil
+}
+
+// readFrames receives the output a shim forwards (already in the log).
+func (p *proc) readFrames() {
+	defer close(p.framesDone)
+	r := bufio.NewReaderSize(p.frames, 64<<10)
+	for {
+		stream, off, b, err := readFrame(r)
+		if err != nil {
+			return
+		}
+		p.mu.Lock()
+		p.log.advance(off + int64(len(b)))
+		p.outputLocked(stream, off, b)
+		p.mu.Unlock()
+	}
+}
+
+// outputLocked delivers output that is in the log at off: the
+// foreground capture, live process.output events and monitor lines.
+func (p *proc) outputLocked(stream string, off int64, b []byte) {
+	p.lastOutput = time.Now()
 	if p.fg != nil {
-		p.fg.capture(w.stream, b)
+		p.fg.capture(stream, b)
 	}
 	if p.managed && p.m.deps.Emit != nil {
 		for rest, o := b, off; len(rest) > 0; {
@@ -433,15 +534,14 @@ func (w procWriter) Write(b []byte) (int, error) {
 				n = maxOutputChunk
 			}
 			p.m.deps.Emit(p.rec.SessionID, EventProcessOutput, map[string]any{
-				"process_id": p.rec.ID, "stream": w.stream, "offset": o, "chunk": string(rest[:n]),
+				"process_id": p.rec.ID, "stream": stream, "offset": o, "chunk": string(rest[:n]),
 			})
 			rest, o = rest[n:], o+int64(n)
 		}
 	}
-	if w.stream == "stdout" {
+	if stream == "stdout" {
 		p.feedLinesLocked(b)
 	}
-	return len(b), nil
 }
 
 // feedLinesLocked splits stdout into lines for the subscribers (monitors).
@@ -509,6 +609,17 @@ func (m *Manager) wait(p *proc) {
 	defer m.wg.Done()
 	waitErr := p.cmd.Wait()
 	code, sig := exitInfo(p.cmd, waitErr)
+	if p.shim {
+		<-p.framesDone // every forwarded chunk delivered
+		_ = p.frames.Close()
+		if st, ok := readShimStatus(p.rec.LogPath); ok {
+			code, sig = st.ExitCode, st.Signal
+			p.log.advance(st.OutputBytes)
+		}
+		p.mu.Lock()
+		_ = p.ctl.Close()
+		p.mu.Unlock()
+	}
 	m.finish(p, code, sig, "")
 }
 
@@ -547,12 +658,16 @@ func (m *Manager) finish(p *proc, code int, sig, detail string) {
 	if !managed {
 		// A foreground run that completed leaves no log and no record.
 		p.log.remove()
+		removeShimFiles(p.rec.LogPath)
 		m.forget(p)
 		close(p.done)
 		return
 	}
 	p.log.close()
-	if m.isClosing() && m.cfg.LeaveOnShutdown {
+	p.mu.Lock()
+	left := p.left
+	p.mu.Unlock()
+	if m.isClosing() && (m.cfg.LeaveOnShutdown || left) {
 		// The daemon is going away and leaves the process group running:
 		// the row stays "running" and the next start reconciles it
 		// (Recover). Without LeaveOnShutdown the end is recorded here
@@ -583,6 +698,7 @@ func (m *Manager) finish(p *proc, code int, sig, detail string) {
 		m.log.Error("procs: record process exit", "process", rec.ID, "err", err)
 	}
 	cancel()
+	removeShimFiles(rec.LogPath)
 	m.forget(p)
 	close(p.done)
 
@@ -990,7 +1106,9 @@ func oneLine(s string, max int) string {
 }
 
 // Recover reconciles the records with reality after a daemon start:
-// processes recorded as running are marked lost (their process group is
+// processes recorded as running under a shim that survived are adopted
+// (StartAdopted then tails them, see adopt.go); other processes recorded
+// as running are marked lost (their process group is
 // killed when it is verifiably still ours) and monitors that were active
 // end with reason lost, each with its durable event. A restart never
 // starts a model turn: for each affected session one notice is held
@@ -1014,6 +1132,13 @@ func (m *Manager) Recover(ctx context.Context) error {
 	}
 	now := time.Now().UTC()
 	for _, rec := range running {
+		// A command under a shim kept running (or ended and wrote its
+		// status) without the daemon: adopt it (adopt.go).
+		if m.adoptable(rec) {
+			m.adopt(rec)
+			continue
+		}
+		removeShimFiles(rec.LogPath)
 		killed := false
 		if !m.cfg.KeepOrphans && m.isOurOrphan(rec) {
 			killed = execution.TerminateGroup(rec.PGID, recoverKillGrace)
@@ -1097,7 +1222,9 @@ func (m *Manager) isOurOrphan(rec *Process) bool {
 // a notice is held for the session's next user-initiated turn. With
 // LeaveOnShutdown the groups keep running and their records stay
 // "running" until the next Recover.
-func (m *Manager) Close(ctx context.Context) error {
+func (m *Manager) Close(ctx context.Context) error { return m.closeWith(ctx, false) }
+
+func (m *Manager) closeWith(ctx context.Context, handoff bool) error {
 	m.mu.Lock()
 	if m.closing {
 		m.mu.Unlock()
@@ -1105,8 +1232,14 @@ func (m *Manager) Close(ctx context.Context) error {
 	}
 	m.closing = true
 	close(m.quit)
+	if handoff {
+		close(m.leave)
+	}
 	procs := make([]*proc, 0, len(m.live))
 	for _, p := range m.live {
+		if handoff && m.leaveRunning(p) {
+			continue // handed over to the next daemon (adopt.go)
+		}
 		procs = append(procs, p)
 	}
 	mons := make([]*monitorRT, 0, len(m.monitors))
@@ -1161,7 +1294,15 @@ func (m *Manager) Close(ctx context.Context) error {
 	}
 	done := make(chan struct{})
 	go func() {
-		m.wg.Wait()
+		if handoff {
+			// Processes left running keep their wait goroutines: wait
+			// for the stopped ones only.
+			for _, p := range procs {
+				<-p.done
+			}
+		} else {
+			m.wg.Wait()
+		}
 		close(done)
 	}()
 	// Leaders usually end on SIGTERM at once; descendants that ignore it

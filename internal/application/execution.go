@@ -64,6 +64,12 @@ func (s *Services) modelSettings(sess *session.Session) (agent.ModelSettings, er
 // ...). It returns as soon as the execution is registered (worker
 // submission never blocks on capacity, B15).
 func (s *Services) startExecution(ctx context.Context, sess *session.Session, tr *turn.Turn) error {
+	return s.startExecutionWith(ctx, sess, tr, false)
+}
+
+// startExecutionWith is startExecution; resume continues a turn whose
+// execution was lost (resume.go, agent.TurnRequest.Resume).
+func (s *Services) startExecutionWith(ctx context.Context, sess *session.Session, tr *turn.Turn, resume bool) error {
 	initial, err := s.modelSettings(sess) // fail fast on a bad provider
 	if err != nil {
 		return err
@@ -102,6 +108,7 @@ func (s *Services) startExecution(ctx context.Context, sess *session.Session, tr
 			Model:         initial.Model,
 			SystemPrompt:  initial.System,
 			Effort:        initial.Effort,
+			Resume:        resume,
 		})
 		s.reportTurnEnd(jobCtx, sessID, tr.ID, final, runErr)
 		return nil
@@ -150,6 +157,11 @@ func (s *Services) reportTurnEnd(jobCtx context.Context, sessID, turnID, final s
 	switch {
 	case runErr == nil:
 	case jobCtx.Err() != nil && s.shutdown.Load():
+		// A planned restart hands the turn to the next daemon, which
+		// resumes it (resume.go); a stop interrupts it.
+		if s.handover.Load() && s.suspendTurn(sessID, turnID) {
+			return
+		}
 		status, errMsg = turn.Interrupted, "daemon shutdown"
 	case jobCtx.Err() != nil:
 		status, errMsg = turn.Cancelled, "cancelled"

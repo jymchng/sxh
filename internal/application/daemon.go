@@ -154,7 +154,7 @@ func NewWithOptions(ctx context.Context, cfg *config.Config, logger *slog.Logger
 	}
 	workerMgr := workers.NewManager(db, repos, workerCfg, logger, metrics)
 
-	execCtx, execCancel := context.WithCancel(ctx)
+	execCtx, execCancel := context.WithCancelCause(ctx)
 	s := &Services{
 		cfg:            cfg,
 		log:            logger,
@@ -214,6 +214,10 @@ func NewWithOptions(ctx context.Context, cfg *config.Config, logger *slog.Logger
 		_ = s.Close(context.Background())
 		return nil, err
 	}
+
+	// Turns whose execution the restart or crash cut off continue
+	// (resume.go).
+	s.resumeTurns(ctx)
 
 	// Inputs accepted before a restart are not lost: queued turns of idle
 	// sessions start now. Session actors are otherwise spawned lazily on
@@ -334,7 +338,13 @@ func (s *Services) Close(ctx context.Context) error {
 	s.perms.SetShutdown(true)
 	// Stop accepting job work first: running executions observe the
 	// cancellation and report INTERRUPTED through their actors.
-	s.execCancel()
+	// A planned restart's cause reaches the tool calls it cuts off, so
+	// their results say so (resume.go).
+	if s.handover.Load() {
+		s.execCancel(errHandover)
+	} else {
+		s.execCancel(nil)
+	}
 	var firstErr error
 	record := func(err error) {
 		if err != nil && firstErr == nil {
@@ -371,11 +381,13 @@ func (s *Services) Close(ctx context.Context) error {
 
 // Recover restores durable consistency after a restart:
 //   - outbox rows stuck in delivering are re-queued;
-//   - every turn that occupied an execution slot (PENDING, RUNNING,
-//     WAITING_FOR_APPROVAL) is marked INTERRUPTED — external operations
-//     are never blindly re-run and no execution survives a restart
-//     (B3/B4); its session's current_turn_id is cleared and an ACTIVE
-//     session returns to IDLE;
+//   - an agent turn that was RUNNING or WAITING_FOR_APPROVAL is kept
+//     RUNNING to be resumed after module recovery (resume.go, ARCH-18),
+//     unless crashes already made it resume MaxTurnResumes times (then
+//     INTERRUPTED with a notice); every other turn that occupied an
+//     execution slot is marked INTERRUPTED — external operations are
+//     never blindly re-run (B3/B4); its session's current_turn_id is
+//     cleared and an ACTIVE session returns to IDLE;
 //   - pending approvals are CANCELLED (permission.cancelled) by the
 //     permissions service, since nothing waits for them any more;
 //   - workers left BUSY are marked FAILED; expired leases are dropped.
@@ -392,8 +404,30 @@ func (s *Services) Recover(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("recovery: active turns: %w", err)
 	}
+	// Calls whose approval is still pending never started: a resumed
+	// turn runs them again (resume.go). Read before the permission
+	// service cancels those approvals below.
+	waiting := map[string]map[string]bool{}
+	if pending, err := s.repos.Approvals.PendingTx(ctx, s.db.SQL()); err == nil {
+		for _, p := range pending {
+			if p.CallID == "" {
+				continue
+			}
+			if waiting[p.TurnID] == nil {
+				waiting[p.TurnID] = map[string]bool{}
+			}
+			waiting[p.TurnID][p.CallID] = true
+		}
+	}
 	for _, tr := range active {
 		if !tr.Status.Active() {
+			continue
+		}
+		// A turn of a planned restart, or of a crash, is resumed
+		// (ARCH-18) unless a crash loop exhausted its resumes.
+		if handled, err := s.recoverResumable(ctx, tr, waiting[tr.ID]); err != nil {
+			return fmt.Errorf("recovery: resume turn %s: %w", tr.ID, err)
+		} else if handled {
 			continue
 		}
 		if err := tr.Transition(turn.Interrupted); err != nil {

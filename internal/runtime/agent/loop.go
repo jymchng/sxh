@@ -79,6 +79,14 @@ type TurnRequest struct {
 	MaxTokens     int
 	// Effort is sent as providers.Request.Effort when no Resolver is set.
 	Effort string
+	// Resume continues a turn whose execution was lost (daemon restart
+	// or crash, ARCH-18): the turn's committed items are its progress.
+	// Before the next model call, its tool calls still without a result
+	// are run again (the caller recorded an "interrupted" result for
+	// every call that must not run twice); a turn whose last item is an
+	// assistant message without tool calls completes with that text
+	// without a model call.
+	Resume bool
 }
 
 // Loop executes agent turns.
@@ -180,14 +188,36 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 	if err != nil {
 		return fail(err)
 	}
-	if err := l.store.Durable(ctx, tr.SessionID, event.AgentStarted, map[string]any{
-		"turn_id": tr.TurnID, "provider": settings.ProviderName, "model": settings.Model,
-	}); err != nil {
+	started := map[string]any{"turn_id": tr.TurnID, "provider": settings.ProviderName, "model": settings.Model}
+	if tr.Resume {
+		started["resumed"] = true
+	}
+	if err := l.store.Durable(ctx, tr.SessionID, event.AgentStarted, started); err != nil {
 		return "", err
 	}
 	messages, err := l.loadMessages(ctx, tr.SessionID)
 	if err != nil {
 		return "", err
+	}
+	if tr.Resume {
+		text, done, err := l.resumeTurn(ctx, hooks, tr, settings)
+		if err != nil {
+			if ctx.Err() != nil {
+				return "", err
+			}
+			return fail(err)
+		}
+		if done {
+			if err := l.store.Durable(ctx, tr.SessionID, event.AgentCompleted, map[string]any{
+				"turn_id": tr.TurnID, "iterations": 0, "resumed": true,
+			}); err != nil {
+				return "", err
+			}
+			return text, nil
+		}
+		if messages, err = l.loadMessages(ctx, tr.SessionID); err != nil {
+			return "", err
+		}
 	}
 
 	finalText := ""
@@ -358,6 +388,7 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 					out.Data = map[string]any{}
 				}
 				out.Data["interrupted"] = true
+				interruptedOutput(ctx, &out)
 			}
 			output, artifact := l.boundOutput(keep, tr.SessionID, out.Output)
 			resultItem, _ := toolResultItem(tr, use.CallID, output, out, artifact)
@@ -586,6 +617,10 @@ func (l *Loop) Preview(ctx context.Context, tr TurnRequest) (*Preview, error) {
 // a tool_result) for the next turn. Best effort; runs uncancelled.
 func (l *Loop) abandonCalls(ctx context.Context, tr TurnRequest, uses []providers.ToolUseBlock, reason string) {
 	bg := context.WithoutCancel(ctx)
+	var ti ToolInterruption
+	if errors.As(context.Cause(ctx), &ti) {
+		reason = context.Cause(ctx).Error()
+	}
 	for _, use := range uses {
 		item, err := conversation.NewToolResult(tr.SessionID, tr.TurnID, use.CallID, mustJSON(map[string]any{
 			"output": "tool call not executed: " + reason, "is_error": true,

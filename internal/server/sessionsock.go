@@ -733,7 +733,8 @@ func (s *Server) attachSocket(ctx context.Context, sessionID string, out map[str
 	out["socket_token"] = info.Token
 }
 
-// features is Features plus session_sockets when they are on.
+// features is Features plus session_sockets, daemon_restart and
+// shell_adopt when they are on.
 func (s *Server) features() []string {
 	f := Features()
 	if s.socks != nil {
@@ -742,5 +743,21 @@ func (s *Server) features() []string {
 	if s.restart != nil {
 		f = append(f, FeatureDaemonRestart)
 	}
+	if s.app != nil && s.app.ShellAdoption() {
+		f = append(f, FeatureShellAdopt)
+	}
 	return f
 }
+
+// FeatureTurnResume is advertised in runtime.capabilities: a turn whose
+// execution a planned restart or a crash cut off is resumed by the next
+// daemon (turn.suspended, turn.resumed; ARCH-18,
+// docs/protocol/turns.md "Turns across daemon restarts").
+const FeatureTurnResume = "turn_resume"
+
+// FeatureShellAdopt is advertised when background shells run under the
+// process shim: they survive a daemon restart or crash and the next
+// daemon adopts them (ARCH-19, docs/protocol/processes.md).
+const FeatureShellAdopt = "shell_adopt"
+
+func init() { RegisterFeatures(FeatureTurnResume) }

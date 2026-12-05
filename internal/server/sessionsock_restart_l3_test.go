@@ -81,7 +81,12 @@ type realDaemon struct {
 	pidsToStopOnCleanups []int
 }
 
-func newRealDaemon(t *testing.T) *realDaemon {
+func newRealDaemon(t *testing.T) *realDaemon { t.Helper(); return newRealDaemonWith(t, "") }
+
+// newRealDaemonWith is newRealDaemon with extra top-level configuration
+// members (a JSON fragment such as `"permissions":{...}`) and, when
+// script is set, the fake provider scripted by that JSON.
+func newRealDaemonWith(t *testing.T, extra string, script ...string) *realDaemon {
 	t.Helper()
 	bin := daemonBinary(t)
 	// A short private folder: Unix socket paths are limited to ~100 bytes.
@@ -95,8 +100,18 @@ func newRealDaemon(t *testing.T) *realDaemon {
 	if err := os.MkdirAll(filepath.Dir(d.sock), 0o700); err != nil {
 		t.Fatal(err)
 	}
+	scriptPath := ""
+	if len(script) > 0 {
+		scriptPath = filepath.Join(dir, "script.json")
+		if err := os.WriteFile(scriptPath, []byte(script[0]), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if extra != "" {
+		extra = "," + extra
+	}
 	body := fmt.Sprintf(`{"data_dir":%q,"socket":{"path":%q},"http":{"enabled":false},"log":{"level":"info"},
-		"providers":{"default":"f","registry":{"f":{"type":"fake","model":"fake-1"}}}}`, d.data, d.sock)
+		"providers":{"default":"f","registry":{"f":{"type":"fake","model":"fake-1","script_path":%q}}}%s}`, d.data, d.sock, scriptPath, extra)
 	if err := os.WriteFile(d.cfg, []byte(body), 0o600); err != nil {
 		t.Fatal(err)
 	}

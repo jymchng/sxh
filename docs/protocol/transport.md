@@ -205,8 +205,11 @@ sockets are served by per-session processes that outlive its daemon.
 {drain_ms?}`, SIGHUP to the daemon; autostart upgrades an older running
 daemon the same way): descriptor handover in the manner of tableflip.
 
-1. The daemon lets running turns finish for up to `drain` (a turn still
-   running then is interrupted, as at a stop).
+1. The daemon lets running turns finish for up to `drain`; a turn still
+   running then is suspended and the successor resumes it (feature
+   `turn_resume`, [turns](turns.md#6-turns-across-daemon-restarts)).
+   Background shells keep running and the successor adopts them
+   (feature `shell_adopt`, [processes](processes.md#background-shells-outlive-the-daemon-feature-shell_adopt-arch-19)).
 2. It starts its own binary again (`/proc/self/exe`; an install that
    replaced the file starts the new version) with the same arguments,
    the listening sockets as inherited descriptors and
@@ -235,7 +238,9 @@ listening (connections are refused). The next daemon reads the key files
 (`0600`) and binds the socket of every session that is still open again,
 at the same path with the same token; files of sessions that are gone or
 archived are reaped. The TUI starts the daemon again itself when its
-socket refuses connections and autostart is on.
+socket refuses connections and autostart is on. Turns that were running
+are resumed (at most twice per turn after crashes) and background
+shells are adopted, as after a planned restart.
 
 **Connections** do not survive a restart: their state (subscriptions,
 attachments, queued frames) lives in the daemon process. Clients

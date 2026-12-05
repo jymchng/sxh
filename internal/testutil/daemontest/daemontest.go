@@ -240,6 +240,7 @@ func (d *Daemon) Handover(t testing.TB) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	d.running = false
+	d.App.PrepareHandover() // running turns are suspended for the next run
 	_ = d.unix.Handoff(ctx)
 	d.socks.Handoff(ctx)
 	d.Server.Close()

@@ -185,6 +185,16 @@ func (LeaseRepo) ReleaseTx(ctx context.Context, r Runner, executionID string, to
 	return n == 1, nil
 }
 
+// DropTx deletes the lease of an execution whatever its token. Recovery
+// uses it for an execution a dead daemon held (a resumed turn): the
+// database lock guarantees no live process owns it.
+func (LeaseRepo) DropTx(ctx context.Context, r Runner, executionID string) error {
+	if _, err := r.ExecContext(ctx, `DELETE FROM worker_leases WHERE execution_id=?`, executionID); err != nil {
+		return fmt.Errorf("sqlite: drop lease %s: %w", executionID, err)
+	}
+	return nil
+}
+
 // ExpiredTx lists executions whose leases have lapsed (recovery input).
 func (LeaseRepo) ExpiredTx(ctx context.Context, r Runner) ([]string, error) {
 	rows, err := r.QueryContext(ctx, `SELECT execution_id FROM worker_leases WHERE expires_at <= ?`, nano(now()))

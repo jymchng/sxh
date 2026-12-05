@@ -97,9 +97,11 @@
 //
 //  1. outbox rows left in the legacy "delivering" state are returned to
 //     pending;
-//  2. turns that are RUNNING or PENDING become INTERRUPTED, with the
-//     matching durable turn event (they are never re-run blindly); turns
-//     WAITING_FOR_APPROVAL are left alone;
+//  2. agent turns that are RUNNING or WAITING_FOR_APPROVAL are kept for
+//     resumption (ARCH-18, resume.go): a turn crashes have already
+//     resumed MaxTurnResumes times becomes INTERRUPTED (interrupted_by
+//     "daemon_crash") instead; other RUNNING or PENDING turns become
+//     INTERRUPTED with the matching durable turn event;
 //  3. workers recorded as BUSY are marked FAILED with the error
 //     "daemon restart";
 //  4. expired execution leases are released;
@@ -107,7 +109,16 @@
 //     expires lapsed ones;
 //  6. expired idempotency keys are deleted.
 //
+// After the modules recovered, [New] resumes the kept turns: a tool call
+// without a result is reported to the model as interrupted (never re-run
+// blindly) unless it is read-only or was still waiting for approval, and
+// the agent loop continues from the transcript (turn.resumed).
+//
 // # Shutdown
+//
+// At a planned restart ([Services.PrepareHandover]) a turn still running
+// when the execution context is cancelled is suspended (turn.suspended)
+// rather than interrupted, for the successor to resume.
 //
 // [Services.Close] sets the shutdown flag (further protocol requests are
 // refused with "unavailable"), tells the permission service not to cancel

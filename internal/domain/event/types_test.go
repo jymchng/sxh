@@ -13,7 +13,7 @@ func TestEphemeralClassification(t *testing.T) {
 	}
 	for _, e := range []string{SessionCreated, SessionUpdated, SessionPaused, SessionResumed,
 		SessionCompleted, SessionArchived, SessionFailed,
-		TurnStarted, TurnCompleted, TurnFailed, TurnCancelled, TurnInterrupted,
+		TurnStarted, TurnCompleted, TurnFailed, TurnCancelled, TurnInterrupted, TurnSuspended, TurnResumed,
 		MessageCreated, MessageUpdated,
 		ToolExecutionStarted, ToolExecutionCompleted, ToolExecutionFailed,
 		PermissionRequested, PermissionApproved, PermissionDenied, PermissionExpired,
