@@ -3,6 +3,20 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-06 (goal evaluation with background agents; workspace-bounded tools)
+
+**Owner:** (1) In sxh, when /goal is active and the agent goes idle with background agents still running, the goal evaluator runs, stops it and wakes it up. Claude Code doesn't. Investigate Claude Code's behaviour and align sxh. (2) Many sxh tools are restrictive because they are bounded to the workspace. Are Claude Code's tools the same? If not, align sxh's tools with them.
+
+(1) Confirmed in the Claude Code 2.1.336 bundle, and seen in this very session: when a turn ends while background work is running, Claude Code does not evaluate the goal. It defers the evaluation and later sends a "Goal check-in" reminder.
+- "background work still running … deferred for N min", with the list of running items: check on them and keep waiting, or fix or stop them.
+- "background work no longer running": continue toward the goal.
+
+sxh evaluates at once instead. A Fable agent on `worktree-agent-goaldefer` finds Claude Code's exact rules (what counts as background work, the check-in timer and its cap, what happens when work reports back) and implements them in sxh.
+
+(2) A second Fable agent, on `worktree-agent-toolscope`, compares every sxh tool's reach with Claude Code's Read, Write, Edit, Glob, Grep and Bash, and writes the comparison to `docs/cc-parity/tool-scope.md`. My understanding, which it checks: Claude Code's tools accept any absolute path. A path outside the working directories goes through permissions instead of being refused. Reading or editing there asks in the default mode and is allowed in bypass mode. Deny rules and protected paths still apply, and a `cd` outside the working directories is reset. The agent then replaces sxh's hard workspace refusals with the same permission gating, keeping symlink checks and protected paths.
+
+Both are checked against Claude Code and live in tmux. I merge each after review, version bump, tag and release.
+
 ## 2026-12-05 21:00 CET (finish the stopped tasks; `/export` not in the working directory)
 
 **Owner:** Finish the tasks left off in the 23:49 session. Also, `/export` does not write the file to the working directory: the session was in `~/typescript_projects/larpable`, but the file went to `~/golang_projects/sxh-test`. Before fixing, study Claude Code's `/export` behaviour.
