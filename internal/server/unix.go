@@ -39,6 +39,9 @@ type UnixTransport struct {
 	bound os.FileInfo
 }
 
+// sessionSocketGrace bounds the graceful stop of a session socket.
+const sessionSocketGrace = 2 * time.Second
+
 func NewUnixTransport(srv *Server, path string) *UnixTransport {
 	return &UnixTransport{srv: srv, path: path, conns: map[net.Conn]struct{}{}}
 }
@@ -127,6 +130,23 @@ func (t *UnixTransport) Stop(_ context.Context) error {
 	}
 	if ln != nil {
 		_ = ln.Close()
+	}
+	if t.scope != "" {
+		// A session socket stops gracefully: the read side closes, so
+		// a request being served (an archive sent on this socket) still
+		// gets its answer before the connection closes; connections
+		// still open after the grace are closed.
+		for _, c := range conns {
+			if uc, ok := c.(*net.UnixConn); ok {
+				_ = uc.CloseRead()
+			}
+		}
+		done := make(chan struct{})
+		go func() { t.wg.Wait(); close(done) }()
+		select {
+		case <-done:
+		case <-time.After(sessionSocketGrace):
+		}
 	}
 	for _, c := range conns {
 		_ = c.Close()
