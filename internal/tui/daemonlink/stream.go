@@ -32,7 +32,8 @@ func (l *Client) Stream(ctx context.Context, sessionID string, after int64, out 
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
-		c, err := l.conn()
+		l.reopenSession(ctx, sessionID)
+		c, err := l.connFor(sessionID)
 		if errors.Is(err, client.ErrClosed) {
 			return err
 		}

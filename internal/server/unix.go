@@ -25,7 +25,22 @@ type UnixTransport struct {
 	mu      sync.Mutex
 	conns   map[net.Conn]struct{}
 	stopped bool
+
+	// Session socket settings (sessionsock.go); zero for the control
+	// socket. scope is the session the socket serves; token is the
+	// secret the first line must present (runtime.auth); onConn is told
+	// when a connection opens (+1) and closes (-1).
+	scope  string
+	token  string
+	onConn func(delta int)
+	// bound is the socket file as bound: Stop removes the path only
+	// while it is still that file (a session socket reopened at the same
+	// path must not lose its file to the old transport's Stop).
+	bound os.FileInfo
 }
+
+// sessionSocketGrace bounds the graceful stop of a session socket.
+const sessionSocketGrace = 2 * time.Second
 
 func NewUnixTransport(srv *Server, path string) *UnixTransport {
 	return &UnixTransport{srv: srv, path: path, conns: map[net.Conn]struct{}{}}
@@ -50,6 +65,7 @@ func (t *UnixTransport) Start() error {
 		return fmt.Errorf("unix: listen %s: %w", t.path, err)
 	}
 	t.ln = ln
+	t.bound, _ = os.Lstat(t.path)
 	t.wg.Add(1)
 	go func() {
 		defer t.wg.Done()
@@ -115,10 +131,32 @@ func (t *UnixTransport) Stop(_ context.Context) error {
 	if ln != nil {
 		_ = ln.Close()
 	}
+	if t.scope != "" {
+		// A session socket stops gracefully: the read side closes, so
+		// a request being served (an archive sent on this socket) still
+		// gets its answer before the connection closes; connections
+		// still open after the grace are closed.
+		for _, c := range conns {
+			if uc, ok := c.(*net.UnixConn); ok {
+				_ = uc.CloseRead()
+			}
+		}
+		done := make(chan struct{})
+		go func() { t.wg.Wait(); close(done) }()
+		select {
+		case <-done:
+		case <-time.After(sessionSocketGrace):
+		}
+	}
 	for _, c := range conns {
 		_ = c.Close()
 	}
 	t.wg.Wait()
+	if t.bound != nil {
+		if cur, err := os.Lstat(t.path); err != nil || !os.SameFile(cur, t.bound) {
+			return nil // already gone, or another socket now
+		}
+	}
 	if err := os.Remove(t.path); err != nil && !os.IsNotExist(err) {
 		return err
 	}
@@ -127,7 +165,12 @@ func (t *UnixTransport) Stop(_ context.Context) error {
 
 func (t *UnixTransport) serveConn(conn net.Conn) {
 	defer t.wg.Done()
+	if t.onConn != nil {
+		t.onConn(1)
+		defer t.onConn(-1)
+	}
 	ci := t.srv.newConnInfo(context.Background(), "unix", "unix-"+observabilityRand(), t.srv.auth.AnonymousRole(), 256)
+	ci.scope = t.scope
 	defer func() {
 		ci.closeConn()
 		t.srv.hub.remove(ci)
@@ -182,8 +225,31 @@ func (t *UnixTransport) serveConn(conn net.Conn) {
 	}
 	sc := bufio.NewScanner(conn)
 	sc.Buffer(make([]byte, 64*1024), maxRequestBytes)
+	authed := t.token == ""
+	if !authed {
+		// A session socket: the first complete line must authenticate
+		// within the deadline (Claude Code closes a silent connection
+		// after 30 s).
+		_ = conn.SetReadDeadline(time.Now().Add(t.srv.firstLineDeadline()))
+	}
 	for sc.Scan() {
 		line := sc.Bytes()
+		if !authed {
+			resp, ok := t.authenticate(ci, line)
+			if !ok {
+				// Claude Code drops a blank, unparseable or other line
+				// from a connection that did not authenticate and
+				// closes it, without an answer.
+				t.srv.log.Warn("session socket: dropped a line from a connection that did not authenticate; closing it", "session_id", t.scope)
+				break
+			}
+			authed = true
+			_ = conn.SetReadDeadline(time.Time{})
+			if !send(resp) {
+				break
+			}
+			continue
+		}
 		if len(line) == 0 {
 			continue
 		}

@@ -298,7 +298,7 @@ func TestMCPTaskStop(t *testing.T) {
 	}
 	waitFor(t, "idle session", func() bool {
 		var s struct {
-			ActiveTurnID string `json:"active_turn_id"`
+			ActiveTurnID string `json:"current_turn_id"` // session.get names the running turn current_turn_id
 		}
 		_ = e.c.Do(ctx, "session.get", map[string]any{"session_id": sid}, &s)
 		return s.ActiveTurnID == ""

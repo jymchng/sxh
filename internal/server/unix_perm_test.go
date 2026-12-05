@@ -199,3 +199,38 @@ func TestStartupTightensExistingState(t *testing.T) {
 	defer app.Close(context.Background())
 	check("after restart")
 }
+
+// In a private (0700) directory the socket is bound at its own path, so
+// `ss -xlp` names it (as for Claude Code's sockets); elsewhere it is
+// bound under a staging name and renamed.
+func TestListenPrivateBindsRealPathInPrivateDir(t *testing.T) {
+	dir, err := os.MkdirTemp("", "lp")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.RemoveAll(dir)
+	if err := os.Chmod(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, "a.sock")
+	ln, err := listenPrivate(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	if ln.Addr().String() != path || permOf(t, path) != 0o600 {
+		t.Fatalf("private dir: bound %s, mode %v", ln.Addr(), permOf(t, path))
+	}
+	if err := os.Chmod(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	path2 := filepath.Join(dir, "b.sock")
+	ln2, err := listenPrivate(path2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln2.Close()
+	if ln2.Addr().String() == path2 || permOf(t, path2) != 0o600 {
+		t.Fatalf("shared dir: bound %s, mode %v", ln2.Addr(), permOf(t, path2))
+	}
+}

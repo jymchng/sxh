@@ -74,6 +74,21 @@ An explicit socket path (`socket.path`, `SXH_SOCKET_PATH`, `--socket`)
 bypasses the resolution. If it points into one of the candidate
 directories, that directory is still verified and a failure is an error.
 
+**Session sockets.** Beside `sxh.sock` the daemon serves one socket per
+open session in `<runtime dir>/s/<short>.sock` (falling back to
+`<temp dir>/sxh-<uid>/<id>/s` when that folder fails the same checks or
+the path would pass 103 bytes), with a registry file and a token file per
+session in `<data_dir>/sessions`. The TUI carries the attached session's
+traffic on it. `socket.no_session_sockets: true` (or
+`SXH_NO_SESSION_SOCKETS=1`) turns them off; protocol details in
+[protocol/transport.md](protocol/transport.md#session-sockets).
+
+A process in a user namespace without a uid mapping (its uid reads as the
+kernel overflow uid) cannot verify ownership: every candidate is refused
+(`uid_collapse`), as in Claude Code; start it with a uid map (`unshare -Ur`)
+or pass `--socket`. A symlink whose target does not exist on the path is
+refused too (`dangling_link`).
+
 **Moved from `<data_dir>/sxh.sock`.** Earlier versions put the socket in
 the data directory. Nothing needs to be migrated:
 

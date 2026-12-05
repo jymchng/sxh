@@ -138,7 +138,9 @@ func coreRoutes(s *Server) []RouteSpec {
 			if err != nil {
 				return nil, appErr(err)
 			}
-			return dto.FromSession(sess), nil
+			out := dto.FromSession(sess)
+			out.SocketPath = s.socks.Path(sess.ID)
+			return out, nil
 		}},
 		{Method: methods.SessionUpdate, Role: ctl, Session: SessionParam, Handler: func(ctx context.Context, params json.RawMessage) (any, *jsonrpc.Error) {
 			var p struct {
@@ -217,6 +219,7 @@ func coreRoutes(s *Server) []RouteSpec {
 			if err != nil {
 				return nil, appErr(err)
 			}
+			s.socks.Close(p.SessionID)
 			return dto.FromSession(sess), nil
 		}},
 		{Method: methods.SessionDelete, Role: adm, Session: SessionParam, Handler: func(ctx context.Context, params json.RawMessage) (any, *jsonrpc.Error) {
@@ -230,6 +233,7 @@ func coreRoutes(s *Server) []RouteSpec {
 			if err != nil {
 				return nil, appErr(err)
 			}
+			s.socks.Close(append([]string{p.SessionID}, ids...)...)
 			return map[string]any{"deleted": true, "deleted_ids": ids}, nil
 		}},
 		{Method: methods.SessionAttach, NoAttachment: true, Handler: func(ctx context.Context, params json.RawMessage) (any, *jsonrpc.Error) {
@@ -260,7 +264,16 @@ func coreRoutes(s *Server) []RouteSpec {
 			if err != nil {
 				return nil, appErr(err)
 			}
-			return dto.FromAttachment(att), nil
+			if s.socks == nil {
+				return dto.FromAttachment(att), nil
+			}
+			// The session socket (feature session_sockets): its path and
+			// the token its first line presents.
+			out := map[string]any{}
+			raw, _ := json.Marshal(dto.FromAttachment(att))
+			_ = json.Unmarshal(raw, &out)
+			s.attachSocket(ctx, p.SessionID, out)
+			return out, nil
 		}},
 		{Method: methods.SessionDetach, NoAttachment: true, Handler: func(ctx context.Context, params json.RawMessage) (any, *jsonrpc.Error) {
 			var p struct {
@@ -604,7 +617,7 @@ func coreRoutes(s *Server) []RouteSpec {
 				"roles":            []string{"observer", "controller", "approver", "admin"},
 				"permission_modes": app.PermissionModes(),
 				"effort_levels":    app.EffortLevels(),
-				"features":         Features(),
+				"features":         s.features(),
 				"runtime":          runtimeInfo(s.cfg),
 				"sandbox":          app.SandboxCapability(), // availability and missing dependencies (docs/protocol/sandbox.md)
 			}, nil

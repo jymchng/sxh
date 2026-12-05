@@ -23,10 +23,13 @@ type Session struct {
 	Status        string            `json:"status"`
 	CurrentTurnID string            `json:"current_turn_id,omitempty"`
 	Config        map[string]string `json:"config"`
-	Metadata      map[string]string `json:"metadata"`
-	Version       int64             `json:"version"`
-	CreatedAt     time.Time         `json:"created_at"`
-	UpdatedAt     time.Time         `json:"updated_at"`
+	// SocketPath is the session's own socket while it is open (feature
+	// session_sockets; session.get only).
+	SocketPath string            `json:"socket_path,omitempty"`
+	Metadata   map[string]string `json:"metadata"`
+	Version    int64             `json:"version"`
+	CreatedAt  time.Time         `json:"created_at"`
+	UpdatedAt  time.Time         `json:"updated_at"`
 	// Lineage (migration 0002): kind is primary|fork|subagent.
 	Kind             string `json:"kind"`
 	ParentSessionID  string `json:"parent_session_id,omitempty"`
