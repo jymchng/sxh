@@ -6,12 +6,15 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"strconv"
 	"strings"
 	"sync"
 	"syscall"
 	"time"
+
+	"github.com/sxh-io/sxh/internal/netx"
 )
 
 // Domain patterns ("sandbox.network.allowed_domains"): a host name
@@ -103,19 +106,29 @@ type Blocked struct {
 // Rules supplies the current allow and deny lists.
 type Rules func() (allowed, denied []string)
 
-// Proxy is the daemon's filtering HTTP proxy for sandboxed commands. It
-// serves CONNECT (HTTPS and anything else tunnelled) and plain HTTP
-// requests, and lets a request through only when its host matches an
-// allowed pattern and no denied one. It never reads request bodies or
-// tunnelled bytes.
+// Proxy is the daemon's filtering proxy for sandboxed commands. It
+// serves CONNECT (HTTPS and anything else tunnelled), plain HTTP
+// requests and SOCKS5 (socks.go) on one listener, and lets a connection
+// through only when its host matches an allowed pattern and no denied
+// one. It never reads request bodies or tunnelled bytes.
+//
+// When the daemon itself goes through a corporate proxy (HTTPS_PROXY,
+// network.proxy; see internal/netx), allowed connections are tunnelled
+// through it, as Claude Code's sandbox proxy does; NO_PROXY decides
+// which destinations go direct. The local-address check is then left to
+// the upstream proxy, which resolves the name.
 type Proxy struct {
 	rules Rules
+	// upstream returns the corporate proxy for a destination (nil =
+	// direct). It defaults to the daemon's network (netx.Default).
+	upstream func(*url.URL) *url.URL
 
 	mu        sync.Mutex
 	blocked   []Blocked
 	listeners []net.Listener
 	servers   []*http.Server
 	client    *http.Client
+	via       *http.Client
 	dialer    *net.Dialer
 }
 
@@ -137,7 +150,41 @@ func NewProxy(rules Rules) *Proxy {
 		},
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}
+	// Plain HTTP through the upstream proxy: the proxy dials, so no
+	// local-address check applies to the connection sxh makes.
+	p.via = &http.Client{
+		Transport: &http.Transport{
+			Proxy:                 func(r *http.Request) (*url.URL, error) { return p.upstreamFor(r.URL), nil },
+			DialContext:           (&net.Dialer{Timeout: 30 * time.Second, KeepAlive: 30 * time.Second}).DialContext,
+			TLSClientConfig:       netx.Default().HTTPTransport().TLSClientConfig,
+			ResponseHeaderTimeout: 2 * time.Minute,
+			DisableKeepAlives:     true,
+		},
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	}
+	p.upstream = func(u *url.URL) *url.URL { return netx.Default().ProxyFor(u) }
 	return p
+}
+
+// SetUpstream replaces the upstream proxy lookup (tests).
+func (p *Proxy) SetUpstream(f func(*url.URL) *url.URL) { p.upstream = f }
+
+func (p *Proxy) upstreamFor(u *url.URL) *url.URL {
+	if p.upstream == nil || u == nil {
+		return nil
+	}
+	return p.upstream(u)
+}
+
+// dialOut opens a connection to host:port for a CONNECT or SOCKS client:
+// through the upstream proxy when one applies, else directly with the
+// local-address check.
+func (p *Proxy) dialOut(ctx context.Context, scheme, host string, port int) (net.Conn, error) {
+	addr := net.JoinHostPort(host, strconv.Itoa(port))
+	if up := p.upstreamFor(&url.URL{Scheme: scheme, Host: addr}); up != nil {
+		return netx.Default().DialVia(ctx, up, addr)
+	}
+	return p.dial(ctx, "tcp", addr)
 }
 
 type literalKey struct{}
@@ -187,7 +234,8 @@ func (p *Proxy) ListenTCP() (int, error) {
 	return ln.Addr().(*net.TCPAddr).Port, nil
 }
 
-func (p *Proxy) serve(ln net.Listener) {
+func (p *Proxy) serve(raw net.Listener) {
+	ln := newMuxListener(raw, p)
 	srv := &http.Server{Handler: p, ReadHeaderTimeout: 30 * time.Second}
 	p.mu.Lock()
 	p.listeners = append(p.listeners, ln)
@@ -301,7 +349,11 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	for _, h := range []string{"Proxy-Connection", "Proxy-Authorization", "Connection", "Keep-Alive", "Te", "Trailer", "Transfer-Encoding", "Upgrade"} {
 		out.Header.Del(h)
 	}
-	resp, err := p.client.Do(out)
+	client := p.client
+	if p.upstreamFor(r.URL) != nil {
+		client = p.via
+	}
+	resp, err := client.Do(out)
 	if err != nil {
 		http.Error(w, "sxh sandbox proxy: "+err.Error(), http.StatusBadGateway)
 		return
@@ -329,7 +381,7 @@ func (p *Proxy) connect(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := context.WithValue(r.Context(), literalKey{}, literal)
-	up, err := p.dial(ctx, "tcp", net.JoinHostPort(host, strconv.Itoa(port)))
+	up, err := p.dialOut(ctx, "https", host, port)
 	if err != nil {
 		http.Error(w, "sxh sandbox proxy: "+err.Error(), http.StatusBadGateway)
 		return

@@ -1,13 +1,16 @@
 package sandbox
 
 import (
+	"bufio"
 	"errors"
 	"fmt"
 	"io"
 	"net"
+	"net/http"
 	"os"
 	"os/exec"
 	"os/signal"
+	"strings"
 	"syscall"
 )
 
@@ -27,6 +30,52 @@ func init() {
 	if len(os.Args) >= 5 && os.Args[1] == bridgeArg {
 		os.Exit(runBridge(os.Args[2:]))
 	}
+	if len(os.Args) == 5 && os.Args[1] == connectArg {
+		os.Exit(runConnect(os.Args[2], os.Args[3], os.Args[4], os.Stdin, os.Stdout))
+	}
+}
+
+// connectArg is ssh's ProxyCommand inside the sandbox (GIT_SSH_COMMAND):
+//
+//	<this binary> __sxh_proxy_connect__ <proxy addr> <host> <port>
+//
+// It opens a CONNECT tunnel to host:port through the sandbox proxy and
+// joins it to stdin and stdout, as Claude Code's socat/nc ProxyCommand
+// does.
+const connectArg = "__sxh_proxy_connect__"
+
+func runConnect(proxyAddr, host, port string, in io.Reader, out io.Writer) int {
+	c, err := net.Dial("tcp", proxyAddr)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "sandbox proxy:", err)
+		return 1
+	}
+	defer c.Close()
+	target := net.JoinHostPort(host, port)
+	if _, err := fmt.Fprintf(c, "CONNECT %s HTTP/1.1\r\nHost: %s\r\n\r\n", target, target); err != nil {
+		fmt.Fprintln(os.Stderr, "sandbox proxy:", err)
+		return 1
+	}
+	br := bufio.NewReader(c)
+	resp, err := http.ReadResponse(br, &http.Request{Method: http.MethodConnect})
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "sandbox proxy: %s: no answer\n", target)
+		return 1
+	}
+	if resp.StatusCode != http.StatusOK {
+		msg, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
+		fmt.Fprintf(os.Stderr, "sandbox proxy: %s: %s %s\n", target, resp.Status, strings.TrimSpace(string(msg)))
+		return 1
+	}
+	go func() {
+		_, _ = io.Copy(c, in)
+		if cw, ok := c.(interface{ CloseWrite() error }); ok {
+			_ = cw.CloseWrite()
+		}
+	}()
+	// The tunnel ends when the remote side does.
+	_, _ = io.Copy(out, br)
+	return 0
 }
 
 func runBridge(args []string) int {
