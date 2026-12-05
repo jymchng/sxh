@@ -2,9 +2,11 @@ package application
 
 import (
 	"context"
+	"errors"
 	"strings"
 
 	"github.com/sxh-io/sxh/internal/domain/turn"
+	"github.com/sxh-io/sxh/internal/procs"
 )
 
 // User "!" commands, as Claude Code 2.1.336 runs them
@@ -123,16 +125,63 @@ func (s *Services) flushShellItems(ctx context.Context, sessionID string) {
 // <bash-stdout>/<bash-stderr> pair: a command that succeeded reports its
 // output (trailing newlines trimmed) as stdout, "(Bash completed with no
 // output)" when there is none; one that failed reports it as stderr,
-// untrimmed, with stdout empty. Items recorded before the streams were
+// untrimmed and cut to bashOutputMaxChars, with stdout empty. Items recorded before the streams were
 // merged keep their order: stdout, then stderr.
 func userShellStreams(stdout, stderr string, exitCode int) (string, string) {
 	out := stdout + stderr
 	if exitCode != 0 {
-		return "", out
+		// Claude Code sends the first bashOutputMaxChars characters of a
+		// failed command's output, with no note.
+		return "", utf16Prefix(out, bashOutputMaxChars)
 	}
 	out = strings.TrimRight(out, "\n")
 	if strings.TrimSpace(out) == "" {
 		out = "(Bash completed with no output)"
 	}
 	return out, ""
+}
+
+// SessionShellBackground moves a running user "!" command of the session
+// to the background (Claude Code: Ctrl+B while a `!` command runs),
+// named by its shell id or by the idempotency key of its session.shell
+// call. The command keeps running as a managed process of the session;
+// the pending session.shell call returns with background "user", the
+// model is told so and no turn answers it; the process manager's exit
+// notice reaches the model when it ends. It returns the process, or nil
+// when no running command was found.
+func (s *Services) SessionShellBackground(ctx context.Context, sessionID, shellID, idemKey string) (*procs.Process, error) {
+	m, err := s.wsModule()
+	if err != nil {
+		return nil, err
+	}
+	if shellID == "" && idemKey == "" {
+		return nil, invalidParams("shell_id or idempotency_key is required")
+	}
+	if _, err := s.SessionGet(ctx, sessionID); err != nil {
+		return nil, err
+	}
+	mgr := ProcsOf(s)
+	if mgr == nil {
+		return nil, NewCodedError(codeUnavailable, "unavailable", "the process manager is not loaded in this daemon")
+	}
+	id := ""
+	m.mu.Lock()
+	for sid, r := range m.running {
+		if r.sessionID == sessionID && !r.cancelled && ((shellID != "" && sid == shellID) || (shellID == "" && r.idemKey == idemKey)) {
+			id = sid
+			break
+		}
+	}
+	m.mu.Unlock()
+	if id == "" {
+		return nil, nil
+	}
+	p, err := mgr.Background(ctx, sessionID, id)
+	if err != nil {
+		if errors.Is(err, procs.ErrNotFound) || errors.Is(err, procs.ErrConflict) {
+			return nil, nil // it has just ended
+		}
+		return nil, err // procs.ErrLimit and the like: the transport maps them
+	}
+	return p, nil
 }

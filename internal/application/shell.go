@@ -577,14 +577,26 @@ func (s *Services) shellArgvFor(sessionID, command string) (argv, env []string) 
 // userShellCommand prepares a user "!" command: same shell, snapshot,
 // environment and working directory as the model's commands. finish
 // carries the final directory over; it must be called once.
-func (s *Services) userShellCommand(ctx context.Context, sess *session.Session, command, by string) (argv []string, dir string, env []string, finish func()) {
+func (s *Services) userShellCommand(ctx context.Context, sess *session.Session, command, by string) userShellCmd {
 	m := s.shellMod()
 	if m != nil {
 		if c, err := m.prepare(ctx, sess.ID, command, true, nil, nil, ""); err == nil {
-			return c.Argv, c.Dir, c.Env, func() { m.finish(ctx, c, map[string]any{"by": by}) }
+			return userShellCmd{argv: c.Argv, dir: c.Dir, env: c.Env,
+				finish: func() { m.finish(ctx, c, map[string]any{"by": by}) }, abandon: c.Abandon}
 		}
 	}
-	return []string{"/bin/sh", "-c", command}, sess.WorkspacePath, nil, func() {}
+	return userShellCmd{argv: []string{"/bin/sh", "-c", command}, dir: sess.WorkspacePath, finish: func() {}, abandon: func() {}}
+}
+
+// userShellCmd is a prepared user command: finish carries its final
+// working directory over to the session, abandon drops that report (the
+// command was moved to the background and has not ended).
+type userShellCmd struct {
+	argv    []string
+	dir     string
+	env     []string
+	finish  func()
+	abandon func()
 }
 
 // ---- status ----

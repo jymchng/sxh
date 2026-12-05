@@ -37,6 +37,9 @@ type ForegroundSpec struct {
 	// waiting further once it has run this long; a value >= Timeout
 	// promotes it at the timeout instead of killing it. 0 disables.
 	AutoBackgroundAfter time.Duration
+	// StartedBy records who started the command (default
+	// StartedByAgent): StartedByUser for a user "!" command.
+	StartedBy string
 }
 
 // ForegroundResult is the outcome of a foreground run.
@@ -115,8 +118,11 @@ func (m *Manager) RunForeground(ctx context.Context, spec ForegroundSpec) (Foreg
 	}
 	ss := StartSpec{
 		SessionID: spec.SessionID, TurnID: spec.TurnID, CallID: spec.CallID,
-		Command: spec.Command, Name: spec.Name, Argv: spec.Argv, Cwd: spec.Cwd, Env: spec.Env, StartedBy: StartedByAgent,
+		Command: spec.Command, Name: spec.Name, Argv: spec.Argv, Cwd: spec.Cwd, Env: spec.Env, StartedBy: spec.StartedBy,
 		NotifyOnExit: true,
+	}
+	if ss.StartedBy == "" {
+		ss.StartedBy = StartedByAgent
 	}
 	if ss.SessionID == "" {
 		ss.SessionID = "-" // direct tool use outside a session: never promotable

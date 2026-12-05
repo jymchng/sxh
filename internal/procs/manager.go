@@ -918,8 +918,9 @@ func (m *Manager) notifyExit(rec Process) {
 		return
 	}
 	var b strings.Builder
-	if rec.Name != "" && rec.StartedBy == StartedByAgent {
-		// The description the agent gave the command (execute_shell).
+	if rec.Name != "" && (rec.StartedBy == StartedByAgent || rec.Promoted) {
+		// The description the agent gave the command (execute_shell),
+		// or the command of a user "!" command moved to the background.
 		if rec.Signal != "" {
 			fmt.Fprintf(&b, "Background command %q was ended by signal %s.\n", rec.Name, rec.Signal)
 		} else {

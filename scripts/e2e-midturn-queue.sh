@@ -20,6 +20,13 @@
 #      command is back in the composer.
 #   8. Two "!" commands queued while a turn runs: each runs after the
 #      turn, alone, and is answered before the next.
+#   9. Ctrl+B (twice in tmux) on a running "!" command: the hint shows,
+#      the command moves to the background with Claude Code's report, no
+#      answer follows at once; when it ends the exit notice row shows and
+#      the model answers (midturn-queue.md §7).
+#  10. "!" with more than 30000 characters of output: the output is saved
+#      to a file and the rows show "Output too large (106.3KB). Full
+#      output saved to: …"; the model answers.
 #
 # Usage: scripts/e2e-midturn-queue.sh
 # Env:   SXH_BIN   directory with sxh and sxh-daemon (default: build into
@@ -27,6 +34,7 @@
 #        GATEWAY   OpenAI-compatible base URL (default http://127.0.0.1:4000/v1)
 #        MODEL     model name (default gpt-6-luna)
 #        KEEP=1    keep the work dir and tmux server for inspection
+#        STEPS     space-separated step numbers to run (default: all)
 # tmux uses -S with a short private socket (tmux -L fails on this machine).
 set -euo pipefail
 
@@ -46,10 +54,12 @@ cleanup() {
 }
 trap cleanup EXIT
 
+run_step() { [ -z "${STEPS:-}" ] || [[ " $STEPS " == *" $1 "* ]]; }
 say() { printf '\n== %s\n' "$*"; }
 ok() { printf '  PASS %s\n' "$*"; }
 bad() { printf '  FAIL %s\n' "$*"; fail=1; }
 screen() { tmux -S "$SOCK" capture-pane -p -J -S -300 | sed '/^[[:space:]]*$/d'; }
+screen_all() { tmux -S "$SOCK" capture-pane -p -J -S - | sed '/^[[:space:]]*$/d'; }
 tail_screen() { tmux -S "$SOCK" capture-pane -p -J | sed '/^[[:space:]]*$/d'; }
 
 # wait_for REGEX SECONDS: wait until the screen matches.
@@ -109,6 +119,7 @@ wait_for 'for shortcuts' 30 || { screen; echo "sxh did not start" >&2; exit 1; }
 
 SLOW='Run the shell command "sleep 12 && echo seven" in the foreground, then reply with one short sentence.'
 
+if run_step 1; then
 say "1. a prompt queued while a tool runs is taken by the running turn"
 typeline "$SLOW"
 wait_tool 30 || true
@@ -121,7 +132,9 @@ grep -q 'Queued ·' <<<"$(tail_screen)" && bad "Queued row stayed" || ok "Queued
 n=$(grep -c '❯ queued plain P' <<<"$s" || true)
 [ "$n" -ge 1 ] && ok "delivered prompt in the transcript" || bad "delivered prompt missing"
 reset_screen
+fi
 
+if run_step 2; then
 say "2. /context and !echo typed mid-turn wait for the turn"
 typeline "$SLOW"
 wait_tool 30 || true
@@ -135,7 +148,9 @@ tmux -S "$SOCK" send-keys Escape
 wait_for '⎿ +queued-bang' 20 && ok "!echo ran after /context" || bad "!echo never ran"
 wait_idle 30 || true
 reset_screen
+fi
 
+if run_step 3; then
 say "3. /goal typed mid-turn"
 typeline "$SLOW"
 wait_tool 30 || true
@@ -148,7 +163,9 @@ wait_idle 120 || true
 typeline "/goal clear"
 wait_idle 20 || true
 reset_screen
+fi
 
+if run_step 4; then
 say "4. send now during a foreground shell"
 typeline 'Run the shell command "sleep 25 && echo late" in the foreground, then say done.'
 wait_tool 30 || true
@@ -162,7 +179,9 @@ grep -q 'Moved [0-9]+ running' <<<"$(screen)" && bad "a Moved notice showed" || 
 grep -q 'What should the agent do instead' <<<"$(screen)" && bad "interrupt question shown after send now" || ok "no interrupt question"
 wait_idle 90 || true
 reset_screen
+fi
 
+if run_step 5; then
 say "5. Esc with two prompts queued"
 typeline "$SLOW"
 wait_tool 30 || true
@@ -178,7 +197,9 @@ n=$(grep -cE '(Worked|for [0-9]+s · done)' <<<"$s" || true)
 echo "  turn summaries after Esc: $n"
 SXH_SCREEN_ESC=$s
 reset_screen
+fi
 
+if run_step 6; then
 say "6. ! on an idle session is answered by the model"
 typeline "!echo IDLE-c"
 wait_for '⎿ +IDLE-c' 20 && ok "! output shown" || bad "no ! output"
@@ -188,7 +209,9 @@ s=$(screen)
 grep -q '❯ ! echo\|❯ <bash' <<<"$s" && bad "the answer drew a prompt row" || ok "no prompt row for the answer"
 [ "$(grep -c '! echo IDLE-c' <<<"$s")" = 1 ] && ok "one ! row" || bad "the ! row is repeated"
 reset_screen
+fi
 
+if run_step 7; then
 say "7. Esc while a ! command runs"
 typeline "!sleep 20; echo SLEPT"
 wait_for 'Running' 10 && ok "Running row" || bad "no Running row"
@@ -200,7 +223,9 @@ grep -q '⎿ *SLEPT' <<<"$(screen)" && bad "output of the stopped command" || ok
 tmux -S "$SOCK" send-keys C-u Escape
 sleep 0.5
 reset_screen
+fi
 
+if run_step 8; then
 say "8. two ! commands queued while a turn runs"
 typeline "$SLOW"
 wait_tool 30 || true
@@ -215,7 +240,40 @@ q2=$(grep -n '! echo Q2-out' <<<"$s" | tail -1 | cut -d: -f1)
 ans=$(awk -v a="${q1:-0}" -v b="${q2:-0}" 'NR>a && NR<b && /^● /' <<<"$s" | wc -l)
 [ -n "$q1" ] && [ -n "$q2" ] && [ "$ans" -ge 1 ] && ok "Q1 answered before Q2 ran" || bad "Q1 not answered before Q2 (q1=$q1 q2=$q2 answers=$ans)"
 grep -q '⎿ *Q2-out' <<<"$s" && ok "Q2 ran" || bad "Q2 never ran"
+fi
 
-say "sxh screen after Esc"; printf '%s\n' "$SXH_SCREEN_ESC" | tail -n 20
+if run_step 9; then
+say "9. Ctrl+B moves a running ! command to the background"
+typeline "!sleep 15; echo BG9-DONE"
+wait_for 'Running' 10 && ok "Running row" || bad "no Running row"
+wait_for 'ctrl\+b ctrl\+b \(twice\) to run in background' 10 && ok "background hint under the command" || bad "no background hint"
+tmux -S "$SOCK" send-keys C-b
+sleep 0.3
+tmux -S "$SOCK" send-keys C-b
+wait_for 'Command was manually backgrounded by user with ID: prc_' 10 && ok "Claude Code's report shown" || bad "no backgrounded report"
+sleep 3
+busy && bad "a turn answered the backgrounded command at once" || ok "no answer at once"
+wait_for 'Background command "sleep 15; echo BG9-DONE" completed' 40 && ok "exit notice row" || bad "no exit notice row"
+wait_idle 60 || true
+s=$(screen)
+awk '/Background command "sleep 15; echo BG9-DONE" completed/{f=1;next} f&&/^● /{print;exit}' <<<"$s" | grep -q . && ok "the model answered the notice" || bad "no answer after the notice"
+reset_screen
+fi
+
+if run_step 10; then
+say "10. ! with a large output is saved to a file"
+# One 40000-character line: the preview fits on the screen.
+typeline "!head -c 40000 /dev/zero | tr '\\0' x"
+wait_for 'Output too large \(39\.1KB\)' 20 || true
+# The TUI wraps the row itself: compare without line ends and spaces.
+screen | tr -d '\n ' | grep -q 'Outputtoolarge(39\.1KB)\.Fulloutputsavedto:/' && ok "Output too large row with the path" || bad "no Output too large row"
+wait_for '^● ' 60 && ok "the model answered" || bad "no answer"
+wait_idle 60 || true
+f=$(find "$W/state" -name 'shl_*.txt' | head -1)
+[ -n "$f" ] && [ "$(wc -c <"$f")" = 40000 ] && screen | tr -d '\n ' | grep -q "$(basename "$f")" && ok "saved file holds the whole output" || bad "saved file missing or short (${f:-none})"
+reset_screen
+fi
+
+say "sxh screen after Esc"; printf "%s\n" "${SXH_SCREEN_ESC:-}" | tail -n 20
 if [ "$fail" = 0 ]; then say "midturn queue: PASS"; else say "midturn queue: FAIL"; fi
 exit "$fail"

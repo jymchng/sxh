@@ -3,6 +3,7 @@ package app
 import (
 	"encoding/json"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
@@ -31,12 +32,30 @@ import (
 // prompt row); Esc while the command runs stops it (session.shell_cancel),
 // records nothing and puts the command back in the composer; input typed
 // meanwhile waits until the command and its answer are over.
+//
+// With the daemon's shell_background feature (Claude Code 2.1.336 too):
+// Ctrl+B moves the running command to the background
+// (session.shell_background; cmd_tasks.go promoteShell), the hint for it
+// shows under the command after bangHintAfter, a command still running
+// at its timeout moves there by itself; either way its rows show the
+// report the model gets and no turn answers it. The output of a
+// successful command above 30000 characters is saved to a file: the rows
+// show the path and the preview the model gets.
 
 // GateShellRespond opens session.shell {respond} and session.shell_cancel.
 const GateShellRespond daemonlink.Gate = "shell_respond"
 
+// GateShellBackground opens session.shell_background (Ctrl+B on a "!"
+// command).
+const GateShellBackground daemonlink.Gate = "shell_background"
+
+// bangHintAfter is how long a "!" command runs before the hint to move
+// it to the background shows (Claude Code 2.1.336: at 2 s).
+const bangHintAfter = 2 * time.Second
+
 func init() {
 	daemonlink.RegisterGate(GateShellRespond, []string{"session.shell_cancel"})
+	daemonlink.RegisterGate(GateShellBackground, []string{"session.shell_background"})
 	RegisterDeadlineHook(func(m *Model) time.Time {
 		// The `Running… (Ns)` row counts seconds.
 		for _, run := range feature[shellRuns](m, "shell").runs {
@@ -100,6 +119,13 @@ type shellResult struct {
 	Interrupted bool `json:"interrupted"`
 	// ReplyTurnID is the model turn answering the command.
 	ReplyTurnID string `json:"reply_turn_id"`
+	// Background: moved to the background ("user" | "timeout"); Stdout
+	// is the report.
+	Background string `json:"background"`
+	// OutputFile: the output was saved there (OutputSize UTF-16 units);
+	// Stdout is the preview.
+	OutputFile string `json:"output_file"`
+	OutputSize int64  `json:"output_size"`
 }
 
 type shellDoneMsg struct {
@@ -241,7 +267,8 @@ func (m *Model) shellLiveRows(w int) []string {
 		if run.result != nil {
 			r := run.result
 			out = append(out, shellBlock(userShell{Command: run.command, Stdout: r.Stdout, Stderr: r.Stderr,
-				ExitCode: r.ExitCode, Truncated: r.Truncated, TimedOut: r.TimedOut}, c)...)
+				ExitCode: r.ExitCode, Truncated: r.Truncated, TimedOut: r.TimedOut, Background: r.Background,
+				OutputFile: r.OutputFile, OutputSize: r.OutputSize, PreviewMore: r.OutputFile != ""}, c)...)
 			if r.Deferred {
 				out = append(out, transcript.ResultRows(c, []string{m.th.Render(theme.Subtle, "joins the conversation when the turn ends")})...)
 			}
@@ -258,11 +285,24 @@ func (m *Model) shellLiveRows(w int) []string {
 				rows = append(rows, m.th.Render(theme.Subtle, term.Truncate(ln, max(w-transcript.ResultIndent, 1))))
 			}
 		}
-		running := "Running" + m.g.Ellipsis
+		// Claude Code: `Running…` until a second has passed, then
+		// `Running… (Ns)`; under output lines only `(Ns)`.
+		elapsed := time.Duration(0)
 		if !run.started.IsZero() {
-			running += fmt.Sprintf(" (%ds)", int(m.now.Sub(run.started)/time.Second))
+			elapsed = m.now.Sub(run.started)
+		}
+		running := "Running" + m.g.Ellipsis
+		if secs := int(elapsed / time.Second); secs >= 1 {
+			if len(rows) > 0 {
+				running = fmt.Sprintf("(%ds)", secs)
+			} else {
+				running += fmt.Sprintf(" (%ds)", secs)
+			}
 		}
 		rows = append(rows, m.th.Render(theme.Subtle, running))
+		if hint := m.bangBackgroundHint(); hint != "" && elapsed >= bangHintAfter {
+			rows = append(rows, m.th.Render(theme.Subtle, "("+hint+")"))
+		}
 		out = append(out, transcript.ResultRows(c, rows)...)
 	}
 	return out
@@ -278,6 +318,14 @@ type userShell struct {
 	Truncated  bool   `json:"truncated"`
 	TimedOut   bool   `json:"timed_out"`
 	DurationMS int64  `json:"duration_ms"`
+	// Background: moved to the background; Stdout is the report.
+	Background string `json:"background"`
+	// OutputFile, OutputSize, OutputCut, PreviewMore: the output was
+	// saved to a file; Stdout is its preview.
+	OutputFile  string `json:"output_file"`
+	OutputSize  int64  `json:"output_size"`
+	OutputCut   int64  `json:"output_cut"`
+	PreviewMore bool   `json:"preview_more"`
 }
 
 func userShellOf(it *state.Item) userShell {
@@ -302,14 +350,27 @@ func shellHeader(command string, c transcript.RenderCtx) []string {
 // stream under `⎿`, in the error colour when the command failed (Claude
 // Code reports the output of a failed command as stderr), untruncated;
 // `(Bash completed with no output)` for a quiet success, `(No output)`
-// for a quiet failure. Claude Code shows no exit code; sxh adds its own
-// notes for a timeout and a cut.
+// for a quiet failure; no exit code and no note on a timeout or a cut.
+// A saved output shows Claude Code's `Output too large (…). Full output
+// saved to: <path>` row, then the preview; a command moved to the
+// background shows its report.
 func shellBlock(u userShell, c transcript.RenderCtx) []string {
 	th := c.O.Theme
 	out := shellHeader(u.Command, c)
 	avail := max(c.W-transcript.ResultIndent, 1)
-	failed := u.ExitCode != 0 || u.TimedOut
+	failed := (u.ExitCode != 0 || u.TimedOut) && u.Background == ""
 	text := u.Stdout + u.Stderr // older items kept the streams apart
+	if u.OutputFile != "" {
+		head := "Output too large (" + formatFileSize(u.OutputSize) + "). Full output saved to: " + u.OutputFile
+		if u.OutputCut > 0 {
+			head = "Output exceeded the " + formatFileSize(u.OutputCut) + " persist limit; only the first " +
+				formatFileSize(u.OutputCut) + " were saved to: " + u.OutputFile
+		}
+		text = head + "\n" + u.Stdout
+		if u.PreviewMore {
+			text += "\n..."
+		}
+	}
 	text = strings.TrimRight(term.Sanitize(text, term.ToolOutput), "\n")
 	var rows []string
 	for _, ln := range strings.Split(text, "\n") {
@@ -331,21 +392,46 @@ func shellBlock(u userShell, c transcript.RenderCtx) []string {
 			rows = append(rows, "(Bash completed with no output)")
 		}
 	}
-	var notes []string
-	if u.TimedOut {
-		notes = append(notes, "timed out")
-	}
-	if u.Truncated {
-		notes = append(notes, "output truncated by sxh-daemon")
-	}
-	if len(notes) > 0 {
-		tok := theme.Subtle
-		if u.TimedOut {
-			tok = theme.Error
-		}
-		rows = append(rows, th.Render(tok, strings.Join(notes, " · ")))
-	}
 	return append(out, transcript.ResultRows(c, rows)...)
+}
+
+// formatFileSize is Claude Code's size formatter: "1023 bytes",
+// "106.3KB", "1.5MB".
+func formatFileSize(n int64) string {
+	fixed := func(v float64) string { return strings.TrimSuffix(strconv.FormatFloat(v, 'f', 1, 64), ".0") }
+	below := func(v float64) bool {
+		f, _ := strconv.ParseFloat(strconv.FormatFloat(v, 'f', 1, 64), 64)
+		return f < 1024
+	}
+	kb := float64(n) / 1024
+	switch {
+	case kb < 1:
+		return strconv.FormatInt(n, 10) + " bytes"
+	case below(kb):
+		return fixed(kb) + "KB"
+	case below(kb / 1024):
+		return fixed(kb/1024) + "MB"
+	}
+	return fixed(kb/1024/1024) + "GB"
+}
+
+// runningBang is this client's running "!" command, or nil.
+func (m *Model) runningBang() *shellRun {
+	for _, run := range feature[shellRuns](m, "shell").runs {
+		if run.result == nil {
+			return run
+		}
+	}
+	return nil
+}
+
+// bangBackgroundHint is the hint under a running "!" command, "" when
+// the daemon cannot move it or this client may not ask.
+func (m *Model) bangBackgroundHint() string {
+	if !m.gate(string(GateShellBackground)) || !m.o.Role.CanSubmit() {
+		return ""
+	}
+	return m.backgroundKeyHint()
 }
 
 // shellHolding reports a "!" command of this client that is running, or
