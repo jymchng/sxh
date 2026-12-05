@@ -3,6 +3,13 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-05 11:21 CET (global workspace trust configuration)
+
+**Owner:** Add `require_trust: true` to the global JSON.
+
+Added `workspace.require_trust: true` to `/root/.config/sxh/config.json` and
+validated it with `sxh config validate`. Restart a running daemon to apply it.
+
 ## 2026-12-05 11:19 CET (trusting a workspace)
 
 **Owner:** How do I add a directory to trusted workspaces?
