@@ -27,6 +27,8 @@ type Server struct {
 	// firstLine bounds a session socket connection's first line.
 	socks     *SessionSockets
 	firstLine time.Duration
+	// restart runs runtime.restart (handover.go); nil refuses it.
+	restart func(drain time.Duration) error
 }
 
 // SessionSockets returns the session sockets (nil when they are off).

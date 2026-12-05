@@ -64,7 +64,28 @@ func (t *UnixTransport) Start() error {
 	if err != nil {
 		return fmt.Errorf("unix: listen %s: %w", t.path, err)
 	}
+	t.serve(ln)
+	return nil
+}
+
+// StartListener serves a listener bound at the transport's path by an
+// earlier daemon and inherited across a restart (handover.go): the
+// socket file and its queue of pending connections are kept.
+func (t *UnixTransport) StartListener(ln net.Listener) error {
+	if t.path == "" {
+		return fmt.Errorf("unix: socket path is required")
+	}
+	if ul, ok := ln.(*net.UnixListener); ok {
+		ul.SetUnlinkOnClose(false) // the transport removes its path itself
+	}
+	t.serve(ln)
+	return nil
+}
+
+func (t *UnixTransport) serve(ln net.Listener) {
+	t.mu.Lock()
 	t.ln = ln
+	t.mu.Unlock()
 	t.bound, _ = os.Lstat(t.path)
 	t.wg.Add(1)
 	go func() {
@@ -84,7 +105,19 @@ func (t *UnixTransport) Start() error {
 			go t.serveConn(conn)
 		}
 	}()
-	return nil
+}
+
+// ListenerFile returns a duplicate of the listening socket's descriptor,
+// for a successor daemon to inherit (handover.go).
+func (t *UnixTransport) ListenerFile() (*os.File, error) {
+	t.mu.Lock()
+	ln := t.ln
+	t.mu.Unlock()
+	ul, ok := ln.(*net.UnixListener)
+	if !ok || ul == nil {
+		return nil, fmt.Errorf("unix: %s is not listening", t.path)
+	}
+	return ul.File()
 }
 
 // removeStaleSocket deletes path when it is a Unix socket without a live
@@ -115,6 +148,20 @@ func (t *UnixTransport) Path() string { return t.path }
 
 // Stop closes the listener, terminates connections and removes the socket.
 func (t *UnixTransport) Stop(_ context.Context) error {
+	return t.stop(t.scope != "", true)
+}
+
+// Handoff stops serving without removing the socket file: a successor
+// daemon holds the same listening socket (handover.go), so connection
+// attempts queue in its backlog instead of being refused. Every
+// connection is closed gracefully: its read side closes, the requests
+// being served get their answers, and the client sees the connection
+// end and resumes on the successor.
+func (t *UnixTransport) Handoff(_ context.Context) error {
+	return t.stop(true, false)
+}
+
+func (t *UnixTransport) stop(graceful, remove bool) error {
 	t.mu.Lock()
 	already := t.stopped
 	t.stopped = true
@@ -129,13 +176,19 @@ func (t *UnixTransport) Stop(_ context.Context) error {
 		return nil
 	}
 	if ln != nil {
+		if ul, ok := ln.(*net.UnixListener); ok {
+			// Closing must never unlink: Stop removes the path below
+			// when it is still this socket, Handoff keeps it.
+			ul.SetUnlinkOnClose(false)
+		}
 		_ = ln.Close()
 	}
-	if t.scope != "" {
-		// A session socket stops gracefully: the read side closes, so
-		// a request being served (an archive sent on this socket) still
-		// gets its answer before the connection closes; connections
-		// still open after the grace are closed.
+	if graceful {
+		// A session socket (and every socket handed over) stops
+		// gracefully: the read side closes, so a request being served
+		// (an archive sent on this socket) still gets its answer before
+		// the connection closes; connections still open after the grace
+		// are closed.
 		for _, c := range conns {
 			if uc, ok := c.(*net.UnixConn); ok {
 				_ = uc.CloseRead()
@@ -152,6 +205,9 @@ func (t *UnixTransport) Stop(_ context.Context) error {
 		_ = c.Close()
 	}
 	t.wg.Wait()
+	if !remove {
+		return nil
+	}
 	if t.bound != nil {
 		if cur, err := os.Lstat(t.path); err != nil || !os.SameFile(cur, t.bound) {
 			return nil // already gone, or another socket now
