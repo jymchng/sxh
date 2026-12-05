@@ -3,6 +3,18 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-05 12:06 CET (command picker limits)
+
+**Owner:** Is there a limit to how many commands or skills the command picker can select from?
+
+The picker has no fixed item-count limit in its current implementation. It
+displays a terminal-height-limited window with a “more” indicator; arrow keys
+scroll through matches and typing filters them. Names can be hidden by
+collisions, trust, disabled extensions or `user-invocable: false`. Separately,
+the model's automatically offered skill index has a 16 KiB size budget, and
+each command or skill file is limited to 256 KiB; neither is a picker count
+limit.
+
 ## 2026-12-05 11:22 CET (calling a skill)
 
 **Owner:** How does the user call a skill in sxh?
