@@ -4,6 +4,16 @@ Running log of the sxh-tui build (Claude Code parity terminal client for sxh).
 Newest entry first. Plan and ownership: `docs/tui/plan.md`. Requirement status:
 `docs/tui/traceability.md`. Working rules: `AGENTS.md` / `CLAUDE.md`.
 
+## 2026-12-05 13:55 CET: per-session event lanes merged; docs PR #6 on main
+
+**Landed on `main`:** `worktree-agent-evlanes` (merge 203898d; e02129d, a8f7559, 2de1392, branch merge 8d87df3): one delivery lane per session in `internal/events/dispatcher` (commit hand-off, outbox read only for gaps and recovery, worker pool round-robin, 64 entries per turn), and a FIFO in-process gate in front of SQLite `BEGIN IMMEDIATE`. Under another session's flood, B's commit-to-bus p99 dropped from 0.6-1.25 s to 0.2-5 ms. The requirement was renumbered ARCH-17, because ARCH-16 is the socket restart work. Owner's docs PR #6 (00458aa: getting started, installation, adding skills, troubleshooting, SDK, ANSWERS entries) fast-forwarded first. The main checkout's older uncommitted drafts of those files were a subset of the PR and were set aside.
+
+**Tests:** gofmt clean; vet, build pass; `go test ./... -count=1` pass on the merged tree, except `internal/tui/app`, which failed once under load (~13) and passed on rerun.
+
+**In flight:** `worktree-agent-turnsurvive` (Fable, relaunched after the 5-hour limit stopped it with no commits): running turns survive a crash or a drain timeout (ARCH-18), and session background shells run outside the daemon and are re-adopted (ARCH-19).
+
+**Note:** checks now run in a detached worktree (`.claude/worktrees/check-main`). In the main checkout Go's VCS stamping fails because the repository belongs to another user, and the wildcard safe.directory override is no longer allowed. Git commands use `-c safe.directory=<path>`.
+
 ## 2026-12-05 18:40: session sockets survive daemon restart and crash
 
 **Landed on `main`:** `worktree-agent-sockrestart` (merge 2ce0e45; 61a03b7, 0c00cfb, 4f2484b): planned restart (`sxh daemon restart`, `runtime.restart`, SIGHUP, autostart upgrade) hands the control and session listening sockets to the new process by fd inheritance (same inodes, no refused connection; ~0.2 s); after kill -9 the daemon rebinds each open session's socket at the same path with the same token; TUI and SDK reconnect and resume from the last sequence, silent under 2 s. Feature `daemon_restart`. ARCH-16; `scripts/e2e-session-sockets.sh` restart and kill -9 steps PASS live.

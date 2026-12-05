@@ -3,6 +3,18 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-05 13:55 CET (finish where you left off: one-daemon differences)
+
+**Owner:** Finish where you left off, i.e. remove the remaining one-daemon differences: session sockets, per-project network env, the shared event queue, and running turns and background shells across a restart. Also: "I also merged a PR for docs changes only."
+
+Your docs PR #6 is on main (fast-forward to 00458aa). The main checkout still held older uncommitted drafts of the same files, all already contained in the PR. I backed them up, set them aside, and changed nothing in the PR.
+
+Per-session event lanes are now merged (203898d, ARCH-17). Each session's events are delivered in their own ordered lane, served fairly across sessions. Writes to SQLite also queue in arrival order. While another session floods events, a session's events reach the bus in 0.2-5 ms instead of 0.6-1.25 s. gofmt, vet, build and `go test ./...` pass on the merged tree (one TUI test failed once under load and passed on rerun).
+
+Already merged earlier and reported then: session sockets survive a planned restart (fd handover, ~0.2 s, no refused connection) and a kill -9 (same path and token, TUI resumes) (ARCH-16). SXH_* twins exist for every CLAUDE_CODE_*/CLAUDE_*/ANTHROPIC_* variable, and each project's settings `env` applies to the daemon's own requests (NET-22, NET-23).
+
+Still in progress: running turns that survive a crash or a drain timeout (with a resume limit against crash loops), and background shells that run outside the daemon and are picked up again after a restart. A Fable agent was relaunched on this after the usage limit stopped the first one.
+
 ## 2026-12-05 12:07 CET (command and skill file size limit)
 
 **Owner:** Is the change to remove the 256 KiB limit huge?
