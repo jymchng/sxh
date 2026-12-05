@@ -3,6 +3,10 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-05 (respawned agents done)
+
+All four open items are closed and merged into `main`: cascade delete of a parent's subagent sessions (refused with nothing deleted if a subagent will not stop or is attached); the TestLiveQueuedSubagentNoticeIsHidden flake, a real TUI bug where a late update of an earlier model step wiped the next step's streamed text (200/200 after the fix); Ctrl+B on a running `!` command and the `!` timeout both move it to the background, as Claude Code 2.1.336; long `!` output saved to a file with Claude Code's `<persisted-output>` preview; sxh's own timeout note removed. Remaining small differences: sxh's tool names in report texts, sxh's own completion notice instead of Claude Code's XML, older previews not collapsed. TestMCPTaskStop is flaky under heavy load.
+
 ## 2026-12-05 (respawn after the usage limit)
 
 **Owner:** study the two session logs and respawn the agents needed to finish the work.

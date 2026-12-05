@@ -4,6 +4,19 @@ Running log of the sxh-tui build (Claude Code parity terminal client for sxh).
 Newest entry first. Plan and ownership: `docs/tui/plan.md`. Requirement status:
 `docs/tui/traceability.md`. Working rules: `AGENTS.md` / `CLAUDE.md`.
 
+## 2026-12-05: `!` Ctrl+B and large output merged; all four open items closed
+
+**Landed on `main`:** `worktree-agent-midturn` (8a179d6, 83749a7, 9ab3df3), matching Claude Code 2.1.336 (live session .jsonl captures and bundle code):
+- Ctrl+B on a running `!` command moves it to the background (new `session.shell_background`, feature `shell_background`; runs through the process manager with `StartedBy` user); no answer at once, the model answers on the completion notice. At `tools.shell_timeout` a `!` command moves to the background instead of being killed.
+- Output over 30000 characters of a successful command is saved to a file; the model gets Claude Code's `<persisted-output>` block with a 2KB preview. Failed commands are cut at 30000 with no note. sxh's timeout/cut `<bash-note>` removed.
+- COMP-19, BG-06; tests in internal/server/shell_background_l3_test.go, internal/application/shell_output_test.go, internal/tui/app/shell_background_test.go; `scripts/e2e-midturn-queue.sh` PASS live (steps 1-10).
+
+**Tests:** gofmt clean; `go vet`, `go build`, `go test ./...` pass on the merge.
+
+**In flight:** none.
+
+**Open:** remaining `!` differences: report texts name sxh's tools (`process_stop`, `read_file`); completion uses sxh's exit notice, not `<task-notification>` XML; TUI does not collapse older previews; without the process manager a timeout still kills. `internal/extensions/module` TestMCPTaskStop ("session busy") failed once more in a loaded full run (passes alone).
+
 ## 2026-12-05: cascade delete and flaky-test fix merged
 
 **Landed on `main`:**
