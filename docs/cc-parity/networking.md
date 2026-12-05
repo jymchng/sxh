@@ -11,7 +11,9 @@ Code: `internal/netx` (the one outbound transport), `internal/providers`
 (`retry.go`, `send.go`), `internal/config/network.go`,
 `internal/mcp` (`http.go`, `sse.go`, `oauth.go`, `pool.go`),
 `internal/sandbox` (`proxy.go`, `socks.go`, `bridge.go`),
-`cmd/sxh-daemon/main.go` (settings env). User-facing settings:
+`cmd/sxh-daemon/main.go` (settings env at start), `internal/netx/sessionenv.go`
+and `internal/application/netenv.go` (per-session env), `internal/envx`
+(SXH_ names). User-facing settings:
 [configuration.md, network](../configuration.md#network).
 
 Evidence keys:
@@ -23,7 +25,7 @@ Evidence keys:
   configuration* (`code.claude.com/docs/en/network-config`) and *Settings*
   (environment variables);
 - **live**: the live run of 2026-12-05 recorded below;
-- **test**: the sxh test that pins the behaviour (requirement IDs NET-01 to NET-21
+- **test**: the sxh test that pins the behaviour (requirement IDs NET-01 to NET-23
   in `docs/tui/research/requirements.md` §1.20 and
   `docs/tui/traceability.json`).
 
@@ -81,7 +83,7 @@ Evidence keys:
 
 | # | Claude Code behaviour | Evidence | sxh before | sxh after | Status |
 |---|---|---|---|---|---|
-| S1 | `env` in settings files is applied to Claude Code's own process at start-up, so proxy/CA/timeout variables there govern its API traffic | docs (settings `env`); strings: env allow-lists of network keys (`ALt`, `G` sets) | settings `env` reached shell commands only | network variables (`netx.SettingsEnvKeys`) of `~/.claude/settings.json` (or `$CLAUDE_CONFIG_DIR/settings.json`), sxh's user file, `/etc/claude-code/managed-settings.json` and sxh's managed file are set in the daemon's environment before the configuration is read; later file wins, every file wins over the launch environment (as in Claude Code); each applied name is logged | aligned (NET-14; live D, E). Project files are not applied to the daemon: one daemon serves many workspaces; they still reach that project's shell commands |
+| S1 | `env` in settings files is applied to Claude Code's own process at start-up (user < project < local < command line < managed, every file over the launch environment), so proxy/CA/timeout/key variables there govern its API traffic; a project's `.claude/settings.json` applies to that project (subject to trust and to organization rules that can drop provider/proxy/certificate variables from repository files) | docs (settings precedence, settings `env`); strings: env allow-lists of network keys (`ALt`, `G` sets), "Ignoring … from .claude/settings.json: your organization's settings apply to this session …" | settings `env` reached shell commands only | network variables (`netx.SettingsEnvKeys`) of the user and managed files (Claude Code's and sxh's) are set in the daemon's environment at start (NET-14). Project files apply per session (NET-23): each session's requests (model calls, discovery, MCP HTTP/SSE and OAuth) use the daemon's environment overlaid by claude-user < user < claude-project < project < claude-local < local < profile/flag < claude-managed < managed (`settings.Snapshot.EnvLayers`; Claude Code's files give network variables only, sxh's files their whole `env`), carried in the request context; networks are cached by settings fingerprint and rebuilt when the files change; the process environment is never changed | aligned (NET-14, NET-23; live D, E, H). sxh does not implement Claude Code's organization/host rules that ignore repository-set provider or proxy variables |
 | S2 | `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC`, `DISABLE_TELEMETRY`, `DO_NOT_TRACK`, `DISABLE_ERROR_REPORTING`, `DISABLE_AUTOUPDATER`, `DISABLE_BUG_COMMAND` turn off telemetry, error reporting, update checks, feedback, publishing | docs; strings | variables ignored | accepted (also from settings `env`); there is nothing for them to turn off | aligned by construction: sxh sends no telemetry, error reports, update checks or feedback. Its only outbound traffic is the model API, model discovery (opt-in per provider, `discover_models`), MCP servers the user configured, and sandboxed commands' allowed hosts |
 | S3 | OpenTelemetry export (`CLAUDE_CODE_ENABLE_TELEMETRY`, `OTEL_*`) | docs | none | none; the daemon serves Prometheus `/metrics` on its own HTTP transport instead | by design |
 
@@ -97,6 +99,37 @@ Evidence keys:
 | O6 | WebFetch / WebSearch tools use the same proxy settings | docs | no such tools | no such tools | n/a: sxh has no web tools; shell commands reach the web with the derived proxy environment (O7) |
 | O7 | Shell commands inherit the proxy and get derived variables for other tools (Yarn, npm, global-agent, Electron, Docker, gcloud, fsspec, JVM), `CLAUDE_CODE_HTTP(S)_PROXY` as last resort | strings: `RAi(e)` (`YARN_HTTP_PROXY`, `npm_config_proxy`, `GLOBAL_AGENT_*`, …) | inherited only | same derived set; variables the command already has are kept | aligned (NET-17) |
 | O8 | Sandboxed commands: proxy env (`HTTP(S)_PROXY`, `ALL_PROXY`, `GRPC_PROXY`, SOCKS for FTP/rsync, Docker, gcloud, `NO_PROXY` for loopback and private ranges, `GIT_SSH_COMMAND` through CONNECT); the sandbox proxy chains through the corporate proxy | strings (sandbox runtime) | HTTP proxy only, direct upstream | same environment; HTTP, CONNECT and SOCKS5 on one listener; allowed connections go through `HTTPS_PROXY` unless `NO_PROXY` matches | aligned (NET-18 to NET-21) |
+
+### SXH_ names of Claude Code's variables
+
+Every Claude Code variable sxh reads or sets has an `SXH_` equivalent
+(`CLAUDE_CODE_X` and `CLAUDE_X` → `SXH_X`, `ANTHROPIC_X` →
+`SXH_ANTHROPIC_X`), resolved in one place (`internal/envx`); the `SXH_`
+name wins when both are set, a project layer that sets either name
+overrides a lower layer's, and variables set for child processes carry
+both names (NET-22). Networking pairs:
+
+| SXH name | Claude Code name |
+|---|---|
+| `SXH_ANTHROPIC_API_KEY` | `ANTHROPIC_API_KEY` |
+| `SXH_ANTHROPIC_BASE_URL` | `ANTHROPIC_BASE_URL` |
+| `SXH_ANTHROPIC_CUSTOM_HEADERS` | `ANTHROPIC_CUSTOM_HEADERS` |
+| `SXH_MAX_RETRIES` | `CLAUDE_CODE_MAX_RETRIES` |
+| `SXH_OVERLOADED_RETRY_BASE_DELAY_MS` | `CLAUDE_CODE_OVERLOADED_RETRY_BASE_DELAY_MS` |
+| `SXH_OVERLOADED_RETRY_MAX_DELAY_MS` | `CLAUDE_CODE_OVERLOADED_RETRY_MAX_DELAY_MS` |
+| `SXH_STREAM_IDLE_TIMEOUT_MS` | `CLAUDE_STREAM_IDLE_TIMEOUT_MS` |
+| `SXH_DISABLE_RESPONSE_COMPRESSION` | `CLAUDE_CODE_DISABLE_RESPONSE_COMPRESSION` |
+| `SXH_DISABLE_NONESSENTIAL_TRAFFIC` | `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC` |
+| `SXH_HTTPS_PROXY` | `CLAUDE_CODE_HTTPS_PROXY` |
+| `SXH_HTTP_PROXY` | `CLAUDE_CODE_HTTP_PROXY` |
+| `SXH_CERT_STORE` | `CLAUDE_CODE_CERT_STORE` |
+| `SXH_CLIENT_CERT` | `CLAUDE_CODE_CLIENT_CERT` |
+| `SXH_CLIENT_KEY` | `CLAUDE_CODE_CLIENT_KEY` |
+| `SXH_CLIENT_KEY_PASSPHRASE` | `CLAUDE_CODE_CLIENT_KEY_PASSPHRASE` |
+| `SXH_CONFIG_DIR` | `CLAUDE_CONFIG_DIR` |
+
+The full table (agents, hooks, variables set for children) is in
+[configuration.md](../configuration.md#environment-variables-shared-with-claude-code).
 
 ## sxh's own listeners
 
@@ -127,6 +160,7 @@ the word PONG.") per case, fresh `HOME` per case. Script:
 | E | D + `"NO_PROXY":"*"` in the same file | nothing | completed |
 | F | `HTTP_PROXY=socks5://127.0.0.1:1080` | — | daemon refuses to start: `HTTP_PROXY: socks5 proxies are not supported (Claude Code does not support SOCKS proxies either); use an http:// or https:// proxy` |
 | G | A + `API_TIMEOUT_MS=1`, `CLAUDE_CODE_MAX_RETRIES=1` | one request (the first attempt timed out before connecting) | failed after 2 attempts: `timeout: no response headers within 1ms (raise API_TIMEOUT_MS or the provider's timeout)` |
+| H | none for the daemon; three workspaces in one daemon: `wsA/.sxh/settings.json` `{"env":{"HTTP_PROXY":"http://127.0.0.1:18081","GW_KEY":"…"}}`, `wsB/.claude/settings.json` `{"env":{"http_proxy":"http://127.0.0.1:18082","SXH_MAX_RETRIES":"0"}}`, `wsC` without settings (branch `worktree-agent-envalias`, 2026-12-05; script `/tmp/envlive/run.sh`, not committed) | proxy 18081: wsA's `POST http://localhost:4000/v1/chat/completions` only; proxy 18082: wsB's only; wsC direct (neither proxy saw it) | all three completed (`PONG`) |
 
 ## Still different
 
@@ -137,5 +171,6 @@ the word PONG.") per case, fresh `HOME` per case. Script:
 - P6, T4: the opt-out variables `CLAUDE_CODE_DISABLE_PROXY_SCHEME_REPAIR`
   and `CLAUDE_CODE_DISABLE_MTLS_RELOAD_ON_STALE_CONNECTION` are not read.
 - P12: no proxy-auth helper (`CLAUDE_CODE_ENABLE_PROXY_AUTH_HELPER`).
-- S1: project-scope settings `env` does not reach the daemon's own
-  requests.
+- S1: Claude Code's organization and host rules that ignore provider,
+  proxy and certificate variables set by a repository's settings are not
+  implemented: a trusted project's files always apply.

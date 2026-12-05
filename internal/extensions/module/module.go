@@ -13,6 +13,7 @@ package extmodule
 
 import (
 	"context"
+	"net/http"
 	"os"
 	"path/filepath"
 	"sort"
@@ -164,6 +165,9 @@ func (m *Module) Init(s *application.Services) error {
 		StartupTimeout: m.cfg.MCP.StartupTimeout.D(),
 		CallTimeout:    m.cfg.MCP.CallTimeout.D(),
 		Tokens:         m.tokenStore(),
+		// Remote servers of a workspace use its settings env's network
+		// (proxy, CA, mTLS; NET-23).
+		ClientFor:      func(ws string) *http.Client { return s.WorkspaceNetwork(ws).Client(0) },
 		OnChange:       m.onMCPChange,
 		OnRequest:      m.onMCPRequest,
 		OnNotification: m.onMCPNotification,

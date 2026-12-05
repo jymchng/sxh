@@ -7,6 +7,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/sxh-io/sxh/internal/envx"
 )
 
 // Settings is the resolved network configuration of the process.
@@ -59,6 +61,16 @@ type Config struct {
 // Lookup reads one environment variable (os.LookupEnv in production).
 type Lookup func(string) (string, bool)
 
+// Aliased resolves the SXH_ / Claude Code name pairs of envx over lookup
+// (nil = the process environment): asking for either name of a pair
+// returns the SXH_ name's value when set, else the Claude Code name's.
+func Aliased(lookup Lookup) Lookup {
+	if lookup == nil {
+		lookup = os.LookupEnv
+	}
+	return Lookup(envx.Aliased(envx.Source(lookup)))
+}
+
 // proxyVars is the order in which Claude Code picks its proxy.
 var proxyVars = []string{"https_proxy", "HTTPS_PROXY", "http_proxy", "HTTP_PROXY"}
 
@@ -66,9 +78,7 @@ var proxyVars = []string{"https_proxy", "HTTPS_PROXY", "http_proxy", "HTTP_PROXY
 // cfg. An unusable proxy (a SOCKS URL, a URL that does not parse) is an
 // error naming its variable, so the daemon refuses to start with it.
 func FromEnv(lookup Lookup, cfg Config) (Settings, error) {
-	if lookup == nil {
-		lookup = os.LookupEnv
-	}
+	lookup = Aliased(lookup)
 	get := func(names ...string) (string, string) {
 		for _, n := range names {
 			if v, ok := lookup(n); ok && strings.TrimSpace(v) != "" {
@@ -99,7 +109,7 @@ func FromEnv(lookup Lookup, cfg Config) (Settings, error) {
 	if s.ExtraCACerts == "" && cfg.ExtraCACerts != "" {
 		s.ExtraCACerts, s.ExtraCASource = cfg.ExtraCACerts, "network.extra_ca_certs"
 	}
-	s.CertStore, _ = get("SXH_CERT_STORE", "CLAUDE_CODE_CERT_STORE")
+	s.CertStore, _ = get("CLAUDE_CODE_CERT_STORE")
 	if s.CertStore == "" {
 		s.CertStore = cfg.CertStore
 	}
@@ -107,16 +117,16 @@ func FromEnv(lookup Lookup, cfg Config) (Settings, error) {
 		return Settings{}, err
 	}
 
-	s.ClientCert, _ = get("SXH_CLIENT_CERT", "CLAUDE_CODE_CLIENT_CERT")
+	s.ClientCert, _ = get("CLAUDE_CODE_CLIENT_CERT")
 	if s.ClientCert == "" {
 		s.ClientCert = cfg.ClientCert
 	}
-	s.ClientKey, _ = get("SXH_CLIENT_KEY", "CLAUDE_CODE_CLIENT_KEY")
+	s.ClientKey, _ = get("CLAUDE_CODE_CLIENT_KEY")
 	if s.ClientKey == "" {
 		s.ClientKey = cfg.ClientKey
 	}
 	// The passphrase is not trimmed: spaces may be part of it.
-	for _, n := range []string{"SXH_CLIENT_KEY_PASSPHRASE", "CLAUDE_CODE_CLIENT_KEY_PASSPHRASE", cfg.ClientKeyPassphraseEnv} {
+	for _, n := range []string{"CLAUDE_CODE_CLIENT_KEY_PASSPHRASE", cfg.ClientKeyPassphraseEnv} {
 		if n == "" {
 			continue
 		}
@@ -133,7 +143,7 @@ func FromEnv(lookup Lookup, cfg Config) (Settings, error) {
 		s.InsecureSkipVerify = true
 		s.Warnings = append(s.Warnings, "TLS certificate verification is disabled (NODE_TLS_REJECT_UNAUTHORIZED=0): connections can be intercepted")
 	}
-	if v, _ := get("SXH_DISABLE_RESPONSE_COMPRESSION", "CLAUDE_CODE_DISABLE_RESPONSE_COMPRESSION"); truthy(v) {
+	if v, _ := get("CLAUDE_CODE_DISABLE_RESPONSE_COMPRESSION"); truthy(v) {
 		s.DisableResponseCompression = true
 	}
 	return s, nil
@@ -228,9 +238,7 @@ func truthy(v string) bool {
 // Millis reads a millisecond count of Claude Code's variables
 // (API_TIMEOUT_MS, MCP_TIMEOUT, ...). ok is false when unset or invalid.
 func Millis(lookup Lookup, name string) (d time.Duration, ok bool) {
-	if lookup == nil {
-		lookup = os.LookupEnv
-	}
+	lookup = Aliased(lookup)
 	v, set := lookup(name)
 	if !set || strings.TrimSpace(v) == "" {
 		return 0, false
@@ -245,9 +253,7 @@ func Millis(lookup Lookup, name string) (d time.Duration, ok bool) {
 // Duration reads an sxh duration variable ("90s", "10m"), also accepting
 // a bare number of milliseconds.
 func Duration(lookup Lookup, name string) (d time.Duration, ok bool) {
-	if lookup == nil {
-		lookup = os.LookupEnv
-	}
+	lookup = Aliased(lookup)
 	v, set := lookup(name)
 	v = strings.TrimSpace(v)
 	if !set || v == "" {

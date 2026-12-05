@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"syscall"
+	"time"
 
 	"github.com/sxh-io/sxh/internal/application"
 	"github.com/sxh-io/sxh/internal/config"
@@ -45,6 +46,20 @@ func main() {
 		return
 	}
 
+	// A daemon started by its predecessor's restart inherits the
+	// listening sockets (internal/server/handover.go).
+	inh, err := server.InheritFromEnv()
+	if err != nil {
+		fatal("%v", err)
+	}
+	if inh != nil {
+		defer inh.Close()
+	}
+	failed := func(format string, args ...any) {
+		inh.Report("failed: " + fmt.Sprintf(format, args...))
+		fatal(format, args...)
+	}
+
 	// Network variables in the settings files' "env" objects (Claude
 	// Code's ~/.claude/settings.json included) become the daemon's own
 	// environment before the configuration reads it, as Claude Code
@@ -63,15 +78,15 @@ func main() {
 		}
 	})
 	if err != nil {
-		fatal("config: %v", err)
+		failed("config: %v", err)
 	}
 	logger, err := observability.NewLogger(cfg.Log.Level, cfg.Log.Format)
 	if err != nil {
-		fatal("logger: %v", err)
+		failed("logger: %v", err)
 	}
 	if *logLevel != "" {
 		if logger, err = observability.NewLogger(*logLevel, cfg.Log.Format); err != nil {
-			fatal("logger: %v", err)
+			failed("logger: %v", err)
 		}
 	}
 	for _, a := range envApplied {
@@ -82,9 +97,14 @@ func main() {
 	}
 	// The socket goes in a verified runtime directory (ARCH-12, ARCH-13).
 	if err := runtimedir.ForDaemon(cfg, logger); err != nil {
-		fatal("runtime directory: %v", err)
+		failed("runtime directory: %v", err)
 	}
-	defer runtimedir.Cleanup(cfg)
+	handedOver := false
+	defer func() {
+		if !handedOver {
+			runtimedir.Cleanup(cfg)
+		}
+	}()
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
@@ -93,27 +113,63 @@ func main() {
 	// application starts, because startup recovery interrupts every turn
 	// that was running — a second daemon must never do that to a live one.
 	if err := fsperm.MkdirAll(filepath.Dir(cfg.Database.Path)); err != nil {
-		fatal("data dir: %v", err)
+		failed("data dir: %v", err)
 	}
-	lock, err := lockfile.Acquire(cfg.Database.Path + ".lock")
+	var lock *lockfile.Lock
+	if inh != nil {
+		// The predecessor stops once told this daemon is armed, and
+		// releases the database lock when it exits.
+		logger.Info("taking over from the previous daemon", "pid", inh.FromPID)
+		inh.Report("armed")
+		lock, err = acquireWhenFree(ctx, cfg.Database.Path+".lock", cfg.ShutdownTimeout.D()+time.Minute)
+	} else {
+		lock, err = lockfile.Acquire(cfg.Database.Path + ".lock")
+	}
 	if err != nil {
 		if errors.Is(err, lockfile.ErrLocked) {
-			fatal("another sxh-daemon is already running on %s (%v)", cfg.Database.Path, err)
+			failed("another sxh-daemon is already running on %s (%v)", cfg.Database.Path, err)
 		}
-		fatal("lock: %v", err)
+		failed("lock: %v", err)
 	}
 	defer func() { _ = lock.Release() }()
 
 	app, err := application.New(ctx, cfg, logger)
 	if err != nil {
-		fatal("daemon: %v", err)
+		failed("daemon: %v", err)
 	}
 
 	srv := server.New(app, cfg)
+	// One socket per open session beside the control socket (feature
+	// session_sockets; docs/cc-parity/session-sockets.md). They are
+	// enabled first, so a client attaching as soon as the control socket
+	// answers is offered its session socket (taken over or bound again).
+	var sessSocks *server.SessionSockets
+	if !cfg.Socket.NoSessionSockets {
+		sessSocks, err = srv.EnableSessionSockets(server.SessionSocketOptions{
+			RuntimeDir:  filepath.Dir(cfg.Socket.Path),
+			Resolve:     runtimedir.Options{DataDir: cfg.DataDir},
+			RegistryDir: filepath.Join(cfg.DataDir, "sessions"),
+			Inherited:   inh.Sessions(),
+		})
+		if err != nil {
+			logger.Warn("session sockets are off: "+err.Error(), "next", "every client uses the control socket")
+		} else {
+			logger.Info("session sockets enabled", "dir", sessSocks.Dir())
+		}
+	}
+
 	unixT := server.NewUnixTransport(srv, cfg.Socket.Path)
-	if err := unixT.Start(); err != nil {
+	if ln := inh.Control(cfg.Socket.Path); ln != nil {
+		err = unixT.StartListener(ln)
+	} else {
+		err = unixT.Start()
+	}
+	if err != nil {
+		if sessSocks != nil {
+			sessSocks.Stop()
+		}
 		app.Close(context.Background())
-		fatal("unix transport: %v", err)
+		failed("unix transport: %v", err)
 	}
 	// The pid file sits beside the socket (config.PIDPath), whose folder
 	// now exists, so `sxh daemon stop` with the same -config/-socket
@@ -122,24 +178,9 @@ func main() {
 	if err := os.WriteFile(pidPath, []byte(fmt.Sprintf("%d\n", os.Getpid())), 0o600); err != nil {
 		_ = unixT.Stop(context.Background())
 		app.Close(context.Background())
-		fatal("pid file: %v", err)
+		failed("pid file: %v", err)
 	}
 	logger.Info("sxh daemon listening", "socket", cfg.Socket.Path)
-	// One socket per open session beside the control socket (feature
-	// session_sockets; docs/cc-parity/session-sockets.md).
-	var sessSocks *server.SessionSockets
-	if !cfg.Socket.NoSessionSockets {
-		sessSocks, err = srv.EnableSessionSockets(server.SessionSocketOptions{
-			RuntimeDir:  filepath.Dir(cfg.Socket.Path),
-			Resolve:     runtimedir.Options{DataDir: cfg.DataDir},
-			RegistryDir: filepath.Join(cfg.DataDir, "sessions"),
-		})
-		if err != nil {
-			logger.Warn("session sockets are off: "+err.Error(), "next", "every client uses the control socket")
-		} else {
-			logger.Info("session sockets enabled", "dir", sessSocks.Dir())
-		}
-	}
 
 	var httpT *server.HTTPTransport
 	if cfg.HTTP.Enabled {
@@ -153,40 +194,90 @@ func main() {
 			_ = unixT.Stop(context.Background())
 			_ = os.Remove(pidPath)
 			app.Close(context.Background())
-			fatal("http transport: %v", err)
+			failed("http transport: %v", err)
 		}
 		logger.Info("http transport listening", "addr", httpT.Addr(), "token_file", httpT.TokenFile())
 	}
 
 	logger.Info("sxh daemon started", "version", version.String(), "pid", os.Getpid(),
 		"config", config.ResolvePath(*cfgPath), "provider", cfg.Providers.Default)
+	if inh != nil {
+		inh.Report("ready")
+		inh.Close() // closes inherited sockets nobody serves
+	}
 	if cfg.Unconfigured() {
 		logger.Warn(config.UnconfiguredMessage())
 	}
 
+	// SIGHUP and runtime.restart restart the daemon in place, keeping
+	// its sockets (restart.go).
+	hup := make(chan os.Signal, 1)
+	signal.Notify(hup, syscall.SIGHUP)
+	restarts := make(chan time.Duration, 1)
+	srv.SetRestartHandler(func(drain time.Duration) error {
+		select {
+		case restarts <- drain:
+			return nil
+		default:
+			return errors.New("a restart is already under way")
+		}
+	})
+	r := &restarter{app: app, log: logger, cfg: cfg, unix: unixT, socks: sessSocks}
+
 	// Stop on SIGINT/SIGTERM or on runtime.shutdown (B17: the RPC used to
 	// only flag the daemon, which then kept running).
-	select {
-	case <-ctx.Done():
-		logger.Info("shutting down", "reason", "signal")
-	case <-app.ShutdownRequested():
-		logger.Info("shutting down", "reason", "runtime.shutdown")
+wait:
+	for {
+		var drain time.Duration
+		select {
+		case <-ctx.Done():
+			logger.Info("shutting down", "reason", "signal")
+			break wait
+		case <-app.ShutdownRequested():
+			logger.Info("shutting down", "reason", "runtime.shutdown")
+			break wait
+		case <-hup:
+			drain = server.DefaultRestartDrain
+		case drain = <-restarts:
+		}
+		if err := r.handOver(ctx, drain); err != nil {
+			logger.Error("restart failed; this daemon keeps serving", "err", err)
+			continue
+		}
+		handedOver = true
+		break wait
 	}
 
-	srv.Close()
 	shCtx, cancel := context.WithTimeout(context.Background(), cfg.ShutdownTimeout.D())
 	defer cancel()
-	if httpT != nil {
-		_ = httpT.Stop(shCtx)
-	}
-	_ = unixT.Stop(shCtx)
-	if sessSocks != nil {
-		sessSocks.Stop()
+	if handedOver {
+		// The successor serves the sockets now: close every connection
+		// gracefully (clients reconnect to the same paths) and keep the
+		// socket, key and registry files.
+		_ = unixT.Handoff(shCtx)
+		sessSocks.Handoff(shCtx)
+		srv.Close()
+		if httpT != nil {
+			_ = httpT.Stop(shCtx)
+		}
+	} else {
+		srv.Close()
+		if httpT != nil {
+			_ = httpT.Stop(shCtx)
+		}
+		_ = unixT.Stop(shCtx)
+		if sessSocks != nil {
+			sessSocks.Stop()
+		}
 	}
 	if err := app.Close(shCtx); err != nil {
 		logger.Warn("shutdown reported an error", "err", err)
 	}
 	removeOwnPID(pidPath)
+	if handedOver {
+		logger.Info("sxh daemon handed over", "successor", r.successor)
+		return
+	}
 	logger.Info("sxh daemon stopped")
 }
 

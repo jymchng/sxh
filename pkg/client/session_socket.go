@@ -36,3 +36,13 @@ func DialSession(ctx context.Context, s SessionSocket, opts Options) (*Client, e
 	}
 	return c, nil
 }
+
+// SessionSocketDialer dials a session socket and authenticates with its
+// token. With OpenSessionStream (Reconnect) a stream follows its session
+// on the session's own socket across daemon restarts: the daemon keeps
+// the socket's path and token when it restarts (docs/protocol/transport.md
+// "Session sockets across restarts"), so the stream reconnects there,
+// re-attaches and resumes from its last sequence.
+func SessionSocketDialer(s SessionSocket, opts Options) Dialer {
+	return func(ctx context.Context) (*Client, error) { return DialSession(ctx, s, opts) }
+}

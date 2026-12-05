@@ -142,7 +142,9 @@ runtime directory checks, or a socket name would not fit 103 bytes, the
 temp folder `<temp dir>/sxh-<uid>/<id>/s` is used. When the name is held
 by a live socket (or by a file that is not a socket) the session gets the
 moved-aside name `<short>-<8 hex>.sock`; dead moved-aside siblings and
-every dead socket, registry and key file of an earlier run are removed.
+every dead socket, registry and key file of a session that is no longer
+open are removed (sockets of open sessions are bound again: see
+[across restarts](#session-sockets-across-restarts)).
 The folder is `0700`, the sockets `0600`, bound the same way as the
 control socket.
 
@@ -159,9 +161,10 @@ daemons send neither: clients keep using the control socket.
 
 **Closing.** The socket, its registry and key files are removed when the
 session is archived or deleted, when nobody has been connected to it for
-60 seconds (`session.attach` opens it again), and when the daemon stops.
-Connections to it are closed then; a client re-attaches on the control
-socket to get the new path.
+60 seconds (`session.attach` opens it again), and when the daemon stops
+(`sxh daemon stop`, SIGTERM, `runtime.shutdown`). Connections to it are
+closed then; a client re-attaches on the control socket to get the new
+path. A daemon **restart** keeps them (next section).
 
 **Authentication.** The first complete line a session socket reads must
 be a `runtime.auth` request with `{"token": "<socket_token>"}` (or a
@@ -179,8 +182,8 @@ name it (`session_id`, or a `turn_id`, `execution_id`, `approval_id` or
 too). `runtime.health`, `runtime.capabilities`, `runtime.auth` and
 `events.unsubscribe` are always allowed. `session.create`, `session.list`,
 `session.delete`, `session.overview`, `session.tree`, `session.peers`,
-`session.send_message`, `events.subscribe_all`, `events.unsubscribe_all`
-and `runtime.shutdown` are never served there. A refused request gets
+`session.send_message`, `events.subscribe_all`, `events.unsubscribe_all`,
+`runtime.shutdown` and `runtime.restart` are never served there. A refused request gets
 `-32000` with "this socket serves session <id> only: ... (use the control
 socket)".
 
@@ -190,6 +193,61 @@ status, waiting_for?, updated_at}`; `pid` is the daemon's, `status` is
 `busy` (a turn runs), `waiting` (`waiting_for: "approval"`) or `idle`,
 refreshed every 2 seconds. The key file holds
 `{token, session_id, socket_path, pid}`.
+
+### Session sockets across restarts
+
+Capability string: `daemon_restart` (with `runtime.restart`). A
+session's socket path and token survive a restart of the daemon, so a
+client reconnects where it was, as with Claude Code, whose session
+sockets are served by per-session processes that outlive its daemon.
+
+**Planned restart** (`sxh daemon restart [-drain 30s]`, `runtime.restart
+{drain_ms?}`, SIGHUP to the daemon; autostart upgrades an older running
+daemon the same way): descriptor handover in the manner of tableflip.
+
+1. The daemon lets running turns finish for up to `drain` (a turn still
+   running then is interrupted, as at a stop).
+2. It starts its own binary again (`/proc/self/exe`; an install that
+   replaced the file starts the new version) with the same arguments,
+   the listening sockets as inherited descriptors and
+   `SXH_HANDOVER_FD=3`: fd 3 carries the manifest
+   `{v, from_pid, status_fd, sockets: [{fd, kind: control|session, path,
+   session_id?, token?, started_at?}]}`, fd 4 is a status pipe, fd 5..
+   are the sockets. The successor drops the variable and makes the
+   descriptors close-on-exec: nothing reaches the commands it runs.
+3. The successor loads its configuration and reports `armed`. A
+   successor that exits or stays silent for 30 s aborts the restart: the
+   daemon keeps serving and logs why.
+4. The daemon stops accepting (the listening sockets stay open in the
+   successor: connection attempts queue in their backlog), closes every
+   connection gracefully (answers being written are flushed), closes its
+   services and exits, releasing the database lock.
+5. The successor takes the lock, opens the services, serves the control
+   socket and every inherited session socket (same path, same inode,
+   same token), rewrites the pid, key and registry files, and reports
+   `ready`. A session archived meanwhile loses its socket then.
+
+The socket files never disappear and no connection attempt is refused;
+measured: ~0.2 s from request to the successor serving.
+
+**Crash** (kill -9, OOM): the socket files stay on disk with nobody
+listening (connections are refused). The next daemon reads the key files
+(`0600`) and binds the socket of every session that is still open again,
+at the same path with the same token; files of sessions that are gone or
+archived are reaped. The TUI starts the daemon again itself when its
+socket refuses connections and autostart is on.
+
+**Connections** do not survive a restart: their state (subscriptions,
+attachments, queued frames) lives in the daemon process. Clients
+reconnect to the same path with the same token, `runtime.auth`,
+`session.attach` again and `events.subscribe {cursor}` from the last
+durable sequence they saw (no repeat, no gap: `events.replay` fills
+what was committed meanwhile). The TUI does so within a 2 s quiet window
+without showing anything, and shows "reconnecting" only for longer
+outages; the SDK does it with `OpenSessionStream{Reconnect, Dial:
+SessionSocketDialer(socket, opts)}`. Older daemons offer no
+`daemon_restart`: `sxh daemon restart` says to stop and start, and
+clients fall back to the control socket as before.
 
 ## Why the checks exist
 

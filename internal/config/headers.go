@@ -3,9 +3,10 @@ package config
 import (
 	"fmt"
 	"net/http"
-	"os"
 	"sort"
 	"strings"
+
+	"github.com/sxh-io/sxh/internal/envx"
 )
 
 // Custom request headers of a provider. Claude Code reads extra headers
@@ -74,6 +75,27 @@ func ParseCustomHeaders(s string) (http.Header, error) {
 	return h, nil
 }
 
+// APIKeyFrom reads the provider's key (api_key_env) from lookup (nil =
+// the process environment).
+func (p ProviderConfig) APIKeyFrom(lookup func(string) (string, bool)) string {
+	if p.APIKeyEnv == "" {
+		return ""
+	}
+	v, _ := envx.Aliased(lookup)(p.APIKeyEnv)
+	return v
+}
+
+// BaseURLFrom is the provider's base URL under lookup: the variable of
+// BaseURLEnv when set there, else the configured base URL.
+func (p ProviderConfig) BaseURLFrom(lookup func(string) (string, bool)) string {
+	if p.BaseURLEnv != "" {
+		if v, _ := envx.Aliased(lookup)(p.BaseURLEnv); strings.TrimSpace(v) != "" {
+			return strings.TrimSpace(v)
+		}
+	}
+	return p.BaseURL
+}
+
 // validateHeaders checks a provider's header settings at load. The values
 // of environment variables are checked too when they are set, so a bad
 // header fails at start-up rather than on the first request.
@@ -94,12 +116,12 @@ func validateHeaders(name string, p ProviderConfig) error {
 		if env == "" {
 			return fmt.Errorf("config: provider %q: header_env %s names no environment variable", name, n)
 		}
-		if err := checkHeaderValue(n, os.Getenv(env)); err != nil {
+		if err := checkHeaderValue(n, envx.Get(env)); err != nil {
 			return fmt.Errorf("config: provider %q: header_env %s ($%s): %w", name, n, env, err)
 		}
 	}
 	if env := p.CustomHeadersEnv; env != "" {
-		if _, err := ParseCustomHeaders(os.Getenv(env)); err != nil {
+		if _, err := ParseCustomHeaders(envx.Get(env)); err != nil {
 			return fmt.Errorf("config: provider %q: invalid custom headers in $%s: %w", name, env, err)
 		}
 	}
@@ -107,19 +129,27 @@ func validateHeaders(name string, p ProviderConfig) error {
 }
 
 // RequestHeaders resolves the provider's custom headers, reading the
-// environment now. An unset variable adds no header.
+// process environment now. An unset variable adds no header.
 func (p ProviderConfig) RequestHeaders() (http.Header, error) {
+	return p.RequestHeadersFrom(nil)
+}
+
+// RequestHeadersFrom is RequestHeaders over lookup (nil = the process
+// environment; SXH_ / Claude Code pairs resolved, envx).
+func (p ProviderConfig) RequestHeadersFrom(lookup func(string) (string, bool)) (http.Header, error) {
+	lookup = envx.Aliased(lookup)
+	get := func(k string) string { v, _ := lookup(k); return v }
 	h := http.Header{}
 	for n, v := range p.Headers {
 		h.Set(n, v)
 	}
 	for n, env := range p.HeaderEnv {
-		if v, ok := os.LookupEnv(env); ok && v != "" {
+		if v := get(env); v != "" {
 			h.Set(n, v)
 		}
 	}
 	if env := p.CustomHeadersEnv; env != "" {
-		extra, err := ParseCustomHeaders(os.Getenv(env))
+		extra, err := ParseCustomHeaders(get(env))
 		if err != nil {
 			return nil, fmt.Errorf("invalid custom headers in $%s: %w", env, err)
 		}

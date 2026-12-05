@@ -68,6 +68,11 @@ type PoolOptions struct {
 	// Restart or a successful connection resets the count.
 	MaxAutoRestarts int
 	HTTPClient      *http.Client
+	// ClientFor, when set and HTTPClient is nil, gives the client of a
+	// workspace's remote servers and their OAuth endpoints: the network
+	// of the workspace's settings env (proxy, CA, mTLS). It is asked at
+	// every connection, so a settings change applies from the next one.
+	ClientFor func(workspace string) *http.Client
 	// Tokens stores OAuth grants of remote servers (nil: no OAuth).
 	Tokens TokenStore
 	// OnChange is called (outside pool locks) after every state change.
@@ -79,6 +84,15 @@ type PoolOptions struct {
 	// OnNotification, when set, receives every server notification
 	// (channels use it). It must not block.
 	OnNotification func(workspace, server, method string, params json.RawMessage)
+}
+
+// httpClient is the client of a workspace's remote servers (nil = the
+// transports' default, netx.Client).
+func (p *Pool) httpClient(workspace string) *http.Client {
+	if p.opts.HTTPClient != nil || p.opts.ClientFor == nil {
+		return p.opts.HTTPClient
+	}
+	return p.opts.ClientFor(workspace)
 }
 
 func (o *PoolOptions) defaults() {
@@ -362,7 +376,7 @@ func (p *Pool) connect(ctx context.Context, workspace, name string, force bool) 
 	defer cancel()
 	var auth *authState
 	if cfg.IsHTTP() {
-		auth = newAuthState(p.opts.Tokens, TokenKey(cfg), p.opts.HTTPClient)
+		auth = newAuthState(p.opts.Tokens, TokenKey(cfg), p.httpClient(workspace))
 	}
 	e.mu.Lock()
 	e.state.Authenticated = auth != nil && auth.tok != nil
@@ -378,7 +392,7 @@ func (p *Pool) connect(ctx context.Context, workspace, name string, force bool) 
 			return p.opts.OnRequest(ctx, workspace, name, method, params)
 		}
 	}
-	client, err := dial(startCtx, cfg, workspace, p.opts.Self, p.opts.HTTPClient, auth, handlers)
+	client, err := dial(startCtx, cfg, workspace, p.opts.Self, p.httpClient(workspace), auth, handlers)
 	var tools []Tool
 	var prompts []Prompt
 	var resources []Resource
@@ -667,7 +681,13 @@ func (p *Pool) Authenticate(ctx context.Context, workspace, name string) (*Flow,
 	if !cfg.IsHTTP() {
 		return nil, fmt.Errorf("mcp: server %s is a local (stdio) server; only remote servers sign in", name)
 	}
-	o := AuthOptions{HTTPClient: p.opts.HTTPClient, ServerURL: cfg.URL, ResourceMetadata: challenge.ResourceMetadata,
+	hc := p.httpClient(workspace)
+	if hc != nil && p.opts.HTTPClient == nil && hc.Timeout == 0 {
+		c := *hc
+		c.Timeout = 30 * time.Second // as StartAuth's default client
+		hc = &c
+	}
+	o := AuthOptions{HTTPClient: hc, ServerURL: cfg.URL, ResourceMetadata: challenge.ResourceMetadata,
 		Scope: challenge.Scope, ClientName: p.opts.Self.Name}
 	if cfg.OAuth != nil {
 		o.ClientID, o.CallbackPort = cfg.OAuth.ClientID, cfg.OAuth.CallbackPort

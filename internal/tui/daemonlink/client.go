@@ -28,13 +28,27 @@ type Options struct {
 	Backoff func(attempt int) time.Duration
 	// Coalesce is the delta coalescing window (default 16ms).
 	Coalesce time.Duration
+	// Quiet is how long a lost connection is retried quietly before the
+	// link reports it (ConnReconnecting): a daemon restart closes every
+	// connection for a moment while the sockets stay, and the link
+	// resumes on the same paths within it (default 2s). Calls made
+	// meanwhile wait for the resumed connection.
+	Quiet time.Duration
+	// Respawn starts the daemon again when its socket refuses
+	// connections (it crashed or was killed); nil only redials. The TUI
+	// passes autostart here.
+	Respawn func(ctx context.Context) error
 }
+
+// quietRetry paces redials inside the quiet window.
+const quietRetry = 100 * time.Millisecond
 
 // Client is the real Link over a Unix socket.
 type Client struct {
 	opts Options
 
 	mu       sync.Mutex
+	redialMu sync.Mutex // one redial at a time
 	c        *client.Client
 	attached map[string]Role // session -> role, re-sent after reconnect
 	closed   bool
@@ -71,6 +85,9 @@ func Dial(ctx context.Context, o Options) (*Client, error) {
 	if o.Coalesce <= 0 {
 		o.Coalesce = 16 * time.Millisecond
 	}
+	if o.Quiet <= 0 {
+		o.Quiet = 2 * time.Second
+	}
 	l := &Client{opts: o, attached: map[string]Role{}, sess: map[string]*sessionConn{}}
 	c, err := o.Dial(ctx, o.Socket, client.Options{ClientID: o.ClientID})
 	if err != nil {
@@ -90,15 +107,45 @@ func (l *Client) conn() (*client.Client, error) {
 	if l.closed {
 		return nil, client.ErrClosed
 	}
+	if l.c != nil {
+		select {
+		case <-l.c.Done():
+			l.c = nil // the daemon closed it (a restart, a crash)
+		default:
+		}
+	}
 	if l.c == nil {
 		return nil, ErrDisconnected
 	}
 	return l.c, nil
 }
 
+// await returns get's connection; while it is down, it redials the
+// control socket and waits for the connection to come back, up to the
+// quiet window: across a daemon restart a call waits for the resumed
+// connection instead of failing.
+func (l *Client) await(ctx context.Context, get func() (*client.Client, error)) (*client.Client, error) {
+	c, err := get()
+	if !errors.Is(err, ErrDisconnected) {
+		return c, err
+	}
+	deadline := time.Now().Add(l.opts.Quiet)
+	for time.Now().Before(deadline) && ctx.Err() == nil {
+		_ = l.redialControl(ctx, false)
+		if c, err = get(); !errors.Is(err, ErrDisconnected) {
+			return c, err
+		}
+		select {
+		case <-ctx.Done():
+		case <-time.After(50 * time.Millisecond):
+		}
+	}
+	return c, err
+}
+
 // do performs one RPC with the default timeout, translating SDK errors.
 func (l *Client) do(ctx context.Context, method string, params, result any) error {
-	c, err := l.conn()
+	c, err := l.await(ctx, l.conn)
 	if err != nil {
 		return err
 	}
@@ -200,14 +247,16 @@ func (l *Client) attach(ctx context.Context, sessionID string, role Role) error 
 func (l *Client) attachOn(ctx context.Context, c *client.Client, sessionID string, role Role) (client.SessionSocket, error) {
 	var out map[string]any
 	params := map[string]any{"session_id": sessionID, "client_id": l.opts.ClientID, "role": string(role)}
-	var err error
 	if c == nil {
-		err = l.do(ctx, "session.attach", params, &out)
-	} else {
-		rctx, cancel := context.WithTimeout(ctx, l.opts.RPCTimeout)
-		err = translate("session.attach", c.Do(rctx, "session.attach", params, &out))
-		cancel()
+		// Never await here: redialControl attaches through this.
+		var err error
+		if c, err = l.conn(); err != nil {
+			return client.SessionSocket{}, err
+		}
 	}
+	rctx, cancel := context.WithTimeout(ctx, l.opts.RPCTimeout)
+	err := translate("session.attach", c.Do(rctx, "session.attach", params, &out))
+	cancel()
 	if err != nil {
 		return client.SessionSocket{}, err
 	}
@@ -224,6 +273,16 @@ func (l *Client) openSession(ctx context.Context, sessionID string, role Role, s
 		l.dropSession(sessionID)
 		return
 	}
+	if !l.connectSession(ctx, sessionID, role, ss) {
+		l.dropSession(sessionID)
+	}
+}
+
+// connectSession connects to a session socket, authenticates with its
+// token and attaches there, and makes it the session's connection. It
+// reports whether that worked (the session's state is unchanged when it
+// did not).
+func (l *Client) connectSession(ctx context.Context, sessionID string, role Role, ss client.SessionSocket) bool {
 	dctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
 	c, err := l.opts.Dial(dctx, ss.Path, client.Options{ClientID: l.opts.ClientID})
@@ -237,21 +296,21 @@ func (l *Client) openSession(ctx context.Context, sessionID string, role Role, s
 		}
 	}
 	if err != nil {
-		l.dropSession(sessionID)
-		return
+		return false
 	}
 	l.mu.Lock()
 	old := l.sess[sessionID]
 	if l.closed {
 		l.mu.Unlock()
 		_ = c.Close()
-		return
+		return true
 	}
 	l.sess[sessionID] = &sessionConn{sock: ss, c: c}
 	l.mu.Unlock()
 	if old != nil && old.c != nil {
 		_ = old.c.Close()
 	}
+	return true
 }
 
 // dropSession stops using a session's socket.
@@ -299,7 +358,7 @@ func (l *Client) connFor(sessionID string) (*client.Client, error) {
 
 // doFor performs one RPC on a session's connection.
 func (l *Client) doFor(ctx context.Context, sessionID, method string, params, result any) error {
-	c, err := l.connFor(sessionID)
+	c, err := l.await(ctx, func() (*client.Client, error) { return l.connFor(sessionID) })
 	if err != nil {
 		return err
 	}
@@ -313,7 +372,11 @@ func (l *Client) doFor(ctx context.Context, sessionID, method string, params, re
 // an event after the cursor; records already containing it are upserted
 // idempotently by the reducer.
 func (l *Client) Attach(ctx context.Context, sessionID string, role Role) (state.Snapshot, error) {
-	ss, err := l.attachOn(ctx, nil, sessionID, role)
+	c, err := l.await(ctx, l.conn)
+	if err != nil {
+		return state.Snapshot{}, err
+	}
+	ss, err := l.attachOn(ctx, c, sessionID, role)
 	if err != nil {
 		return state.Snapshot{}, err
 	}
@@ -488,7 +551,10 @@ func (l *Client) markDown(c *client.Client) {
 }
 
 // reopenSession brings a session's socket back after its connection
-// died: it re-attaches on the control connection (the daemon reopens the
+// died. It first reconnects to the same path with the same token: across
+// a daemon restart the socket stays (handed to the new process) or is
+// bound again (after a crash), so this is the usual way back. Otherwise
+// it re-attaches on the control connection (the daemon reopens the
 // socket, maybe at a new path) and connects again; on failure the
 // session falls back to the control connection.
 func (l *Client) reopenSession(ctx context.Context, sessionID string) {
@@ -497,6 +563,9 @@ func (l *Client) reopenSession(ctx context.Context, sessionID string) {
 	role, attached := l.attached[sessionID]
 	l.mu.Unlock()
 	if sc == nil || sc.c != nil || !attached {
+		return
+	}
+	if sc.sock.Path != "" && l.connectSession(ctx, sessionID, role, sc.sock) {
 		return
 	}
 	ss, err := l.attachOn(ctx, nil, sessionID, role)
@@ -510,22 +579,50 @@ func (l *Client) reopenSession(ctx context.Context, sessionID string) {
 	l.openSession(ctx, sessionID, role, ss)
 }
 
-// redial reconnects and re-attaches every attached session with its role.
+// redial reconnects the control socket when it is down, re-attaches
+// every attached session with its role and reopens their session
+// sockets that are down.
 func (l *Client) redial(ctx context.Context) error {
-	l.mu.Lock()
-	if l.closed {
-		l.mu.Unlock()
-		return client.ErrClosed
-	}
-	l.mu.Unlock()
-	dctx, cancel := context.WithTimeout(ctx, 3*time.Second)
-	defer cancel()
-	c, err := l.opts.Dial(dctx, l.opts.Socket, client.Options{ClientID: l.opts.ClientID})
-	if err != nil {
+	return l.redialControl(ctx, true)
+}
+
+// redialControl reconnects the control socket when its connection is
+// down (a live one is kept) and re-attaches every attached session on
+// it; reopen also reconnects the session sockets that are down. A socket
+// that refuses connections (no daemon: it crashed) is started again with
+// Respawn.
+func (l *Client) redialControl(ctx context.Context, reopen bool) error {
+	l.redialMu.Lock()
+	defer l.redialMu.Unlock()
+	if _, err := l.conn(); err == nil {
+		if reopen {
+			l.reopenDown(ctx)
+		}
+		return nil
+	} else if errors.Is(err, client.ErrClosed) {
 		return err
 	}
-	if _, err := c.Health(dctx); err != nil {
-		_ = c.Close()
+	dial := func() (*client.Client, error) {
+		dctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+		defer cancel()
+		c, err := l.opts.Dial(dctx, l.opts.Socket, client.Options{ClientID: l.opts.ClientID})
+		if err != nil {
+			return nil, err
+		}
+		if _, err := c.Health(dctx); err != nil {
+			_ = c.Close()
+			return nil, err
+		}
+		return c, nil
+	}
+	c, err := dial()
+	if err != nil && IsNotRunning(err) && l.opts.Respawn != nil {
+		if rerr := l.opts.Respawn(ctx); rerr != nil {
+			return fmt.Errorf("%w; starting sxh-daemon again: %v", err, rerr)
+		}
+		c, err = dial()
+	}
+	if err != nil {
 		return err
 	}
 	l.mu.Lock()
@@ -549,14 +646,33 @@ func (l *Client) redial(ctx context.Context) error {
 			l.markDown(c)
 			return fmt.Errorf("re-attach %s: %w", sid, err)
 		}
+		if !reopen {
+			continue
+		}
 		l.mu.Lock()
-		_, uses := l.sess[sid]
+		sc, uses := l.sess[sid]
+		up := uses && sc.c != nil
 		l.mu.Unlock()
-		if uses || ss.Path != "" {
+		if !up && (uses || ss.Path != "") {
 			l.openSession(ctx, sid, role, ss)
 		}
 	}
 	return nil
+}
+
+// reopenDown reconnects the session sockets whose connection is down.
+func (l *Client) reopenDown(ctx context.Context) {
+	l.mu.Lock()
+	var down []string
+	for sid, sc := range l.sess {
+		if sc.c == nil {
+			down = append(down, sid)
+		}
+	}
+	l.mu.Unlock()
+	for _, sid := range down {
+		l.reopenSession(ctx, sid)
+	}
 }
 
 // DefaultSessionName is "<workspace base>-<MMDD-HHMM>".

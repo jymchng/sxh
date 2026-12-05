@@ -17,6 +17,7 @@ package daemontest
 import (
 	"context"
 	"fmt"
+	"net"
 	"os"
 	"path/filepath"
 	"sync/atomic"
@@ -73,6 +74,9 @@ type Daemon struct {
 	http    *server.HTTPTransport
 	running bool
 	clients atomic.Int64
+	// inherited sockets of the next start (Handover).
+	inheritCtl  net.Listener
+	inheritSess []server.InheritedSocket
 }
 
 // Start runs a daemon for the duration of the test (stopped in
@@ -119,12 +123,19 @@ func (d *Daemon) start(t testing.TB) {
 		srv.SetStallTimeout(d.opts.StallTimeout)
 	}
 	ut := server.NewUnixTransport(srv, d.Socket)
-	if err := ut.Start(); err != nil {
+	if d.inheritCtl != nil {
+		err = ut.StartListener(d.inheritCtl)
+	} else {
+		err = ut.Start()
+	}
+	d.inheritCtl = nil
+	if err != nil {
 		_ = app.Close(context.Background())
 		t.Fatalf("daemontest: unix transport: %v", err)
 	}
 	d.Config, d.App, d.Server, d.unix, d.http = &cfg, app, srv, ut, nil
 	d.socks = nil
+	defer func() { server.CloseInherited(d.inheritSess); d.inheritSess = nil }()
 	if d.opts.SessionSockets {
 		o := d.opts.SessionSocketOptions
 		if o.RuntimeDir == "" {
@@ -136,6 +147,7 @@ func (d *Daemon) start(t testing.TB) {
 		if o.Resolve.DataDir == "" {
 			o.Resolve.DataDir = d.Dir
 		}
+		o.Inherited, d.inheritSess = d.inheritSess, nil // served (or closed) by EnableSessionSockets
 		ss, err := srv.EnableSessionSockets(o)
 		if err != nil {
 			_ = ut.Stop(context.Background())
@@ -189,6 +201,52 @@ func (d *Daemon) Stop() {
 func (d *Daemon) Restart(t testing.TB) {
 	t.Helper()
 	d.Stop()
+	d.start(t)
+}
+
+// Handover restarts the daemon in place the way a planned sxh-daemon
+// restart does (internal/server/handover.go), within this process: the
+// listening control and session sockets are handed to the next run, so
+// their files never disappear and connection attempts made meanwhile
+// wait instead of being refused. Clients see their connections close
+// and reconnect to the same paths (session sockets keep their tokens).
+func (d *Daemon) Handover(t testing.TB) {
+	t.Helper()
+	if !d.running {
+		t.Fatal("daemontest: Handover of a stopped daemon")
+	}
+	toListener := func(f *os.File) net.Listener {
+		defer f.Close()
+		ln, err := net.FileListener(f)
+		if err != nil {
+			t.Fatalf("daemontest: handover: %v", err)
+		}
+		return ln
+	}
+	ctl, err := d.unix.ListenerFile()
+	if err != nil {
+		t.Fatalf("daemontest: handover: %v", err)
+	}
+	socks, err := d.socks.Freeze()
+	if err != nil {
+		t.Fatalf("daemontest: handover: %v", err)
+	}
+	d.inheritCtl = toListener(ctl)
+	d.inheritSess = nil
+	for _, h := range socks {
+		d.inheritSess = append(d.inheritSess, server.InheritedSocket{SessionID: h.SessionID, Path: h.Path,
+			Token: h.Token, StartedAt: h.StartedAt, Listener: toListener(h.File)})
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	d.running = false
+	_ = d.unix.Handoff(ctx)
+	d.socks.Handoff(ctx)
+	d.Server.Close()
+	if d.http != nil {
+		_ = d.http.Stop(ctx)
+	}
+	_ = d.App.Close(ctx)
 	d.start(t)
 }
 

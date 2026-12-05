@@ -9,6 +9,7 @@ import (
 	"github.com/sxh-io/sxh/internal/actor/message"
 	"github.com/sxh-io/sxh/internal/domain/session"
 	"github.com/sxh-io/sxh/internal/domain/turn"
+	"github.com/sxh-io/sxh/internal/netx"
 	"github.com/sxh-io/sxh/internal/runtime/agent"
 	"github.com/sxh-io/sxh/internal/tools"
 	"github.com/sxh-io/sxh/internal/tools/builtin"
@@ -68,6 +69,9 @@ func (s *Services) startExecution(ctx context.Context, sess *session.Session, tr
 		return err
 	}
 	sessID := sess.ID
+	// The session's environment: its project's settings "env" applies to
+	// the model and discovery requests of the execution (netenv.go).
+	env := s.SessionNetEnv(ctx, sess)
 	if kind := tr.Kind(); kind != turn.KindAgent {
 		runner := s.turnRunner(kind)
 		if runner == nil {
@@ -78,17 +82,19 @@ func (s *Services) startExecution(ctx context.Context, sess *session.Session, tr
 			Meta: copyMeta(tr.Metadata), Settings: initial,
 		}
 		return s.workers.Submit(s.execCtx, tr.ID, func(jobCtx context.Context, _ workers.Lease) error {
+			jobCtx = netx.WithEnv(jobCtx, env)
 			result, runErr := runner(jobCtx, run)
 			s.reportTurnEnd(jobCtx, sessID, tr.ID, result, runErr)
 			return nil
 		})
 	}
 
-	loop, err := s.newLoop(sess, tr.ID, initial)
+	loop, err := s.newLoop(sess, tr.ID, initial, env)
 	if err != nil {
 		return err
 	}
 	job := func(jobCtx context.Context, _ workers.Lease) error {
+		jobCtx = netx.WithEnv(jobCtx, env)
 		final, runErr := loop.Run(jobCtx, agent.TurnRequest{
 			SessionID:     sessID,
 			TurnID:        tr.ID,
@@ -106,7 +112,9 @@ func (s *Services) startExecution(ctx context.Context, sess *session.Session, tr
 // newLoop builds the agent loop of one session execution: the session's
 // tool registry, an executor publishing live tool events, and the loop
 // hooks (core steering first, then the modules' hooks).
-func (s *Services) newLoop(sess *session.Session, turnID string, initial agent.ModelSettings) (*agent.Loop, error) {
+// env is the session's environment (nil = the daemon's), whose
+// variables set the retry schedule.
+func (s *Services) newLoop(sess *session.Session, turnID string, initial agent.ModelSettings, env *netx.Env) (*agent.Loop, error) {
 	reg, executor, err := s.sessionExecutor(sess, turnID)
 	if err != nil {
 		return nil, err
@@ -125,7 +133,7 @@ func (s *Services) newLoop(sess *session.Session, turnID string, initial agent.M
 	}
 	return agent.New(initial.Provider, initial.ProviderName, reg, executor, s.events, artifactSink{svc: s}, agent.Config{
 		MaxIterations: s.maxIterations,
-		Retry:         s.retryPolicy,
+		Retry:         s.retryPolicyFor(netx.WithEnv(context.Background(), env)),
 		MaxOutput:     s.maxOutputBytes,
 		Hooks:         s.loopHooks(),
 		Resolve:       resolve,

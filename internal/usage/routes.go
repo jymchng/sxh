@@ -126,6 +126,9 @@ func (m *Module) ModelList(ctx context.Context, sessionID string) (*dto.ModelLis
 			return nil, err
 		}
 		sessCfg = sess.Config
+		// Discovery for a session goes through its project's settings
+		// env (proxy, key, base URL; NET-23).
+		ctx = m.app.WithSessionEnv(ctx, sess)
 	}
 	ctx, cancel := context.WithTimeout(ctx, listTimeout)
 	defer cancel()

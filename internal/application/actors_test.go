@@ -132,14 +132,6 @@ func TestSystemActorAndHelpers(t *testing.T) {
 	if versionString() != version.String() {
 		t.Fatal("version mismatch")
 	}
-	if envOr("SXH_DEFINITELY_UNSET_12345") != "" {
-		t.Fatal("envOr unset must be empty")
-	}
-	t.Setenv("SXH_DEFINITELY_SET_1", "x")
-	if envOr("SXH_DEFINITELY_SET_1") != "x" {
-		t.Fatal("envOr set must read")
-	}
-	_ = envOr
 }
 
 type unknownMsg struct{}

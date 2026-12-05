@@ -56,6 +56,9 @@ type Services struct {
 	maxIterations  uint64
 	// retryPolicy is the model-request retry schedule.
 	retryPolicy *providers.RetryPolicy
+	// netEnvs builds the per-session environments of the daemon's own
+	// requests (netenv.go).
+	netEnvs *netEnvs
 
 	start    time.Time
 	shutdown atomic.Bool

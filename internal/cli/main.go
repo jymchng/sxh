@@ -117,6 +117,9 @@ func dial(ctx context.Context, cfg *config.Config) *client.Client {
 // startFlags are the `sxh daemon start` flags. They mirror sxh-daemon's.
 type startFlags struct {
 	config, socket, db, http, logLevel string
+	// drain bounds how long `sxh daemon restart` lets running turns
+	// finish before the daemon hands over.
+	drain time.Duration
 }
 
 func parseStartFlags(args []string) startFlags {
@@ -127,6 +130,7 @@ func parseStartFlags(args []string) startFlags {
 	fs.StringVar(&f.db, "db", "", "override database path")
 	fs.StringVar(&f.http, "http", "", "override HTTP listen address")
 	fs.StringVar(&f.logLevel, "log-level", "", "override log level")
+	fs.DurationVar(&f.drain, "drain", 30*time.Second, "restart: how long running turns may finish before the daemon hands over")
 	_ = fs.Parse(args)
 	return f
 }
@@ -231,6 +235,70 @@ func stopDaemon(ctx context.Context, cfg *config.Config) (string, error) {
 	return how, fmt.Errorf("the daemon (%s) is still answering on %s after 10s", how, cfg.Socket.Path)
 }
 
+// restartDaemon restarts the daemon of cfg in place (runtime.restart;
+// SIGHUP to the pid file's process when the socket does not answer): the
+// new daemon process inherits the control socket and every session
+// socket, so clients keep their socket paths and session tokens. It
+// waits until a new daemon answers and returns both pids.
+func restartDaemon(ctx context.Context, cfg *config.Config, drain time.Duration) (int, int, error) {
+	pidPath := config.PIDPath(cfg.Socket.Path)
+	oldPID, havePID := daemonPID(pidPath)
+	dctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	c, err := client.DialUnix(dctx, cfg.Socket.Path, client.Options{Token: os.Getenv("SXH_AUTH_TOKEN")})
+	cancel()
+	if err == nil {
+		var res struct {
+			PID int `json:"pid"`
+		}
+		rctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+		err = c.Do(rctx, "runtime.restart", map[string]any{"drain_ms": drain.Milliseconds()}, &res)
+		cancel()
+		_ = c.Close()
+		if err == nil && res.PID > 0 {
+			oldPID = res.PID
+		}
+		var rpcErr *client.RPCError
+		if errors.As(err, &rpcErr) {
+			if rpcErr.Code == -32601 {
+				return 0, 0, fmt.Errorf("this sxh-daemon cannot restart in place (it predates runtime.restart): run `sxh daemon stop` then `sxh daemon start`")
+			}
+			return 0, 0, fmt.Errorf("runtime.restart on %s: %w", cfg.Socket.Path, err)
+		}
+	}
+	if err != nil {
+		if !havePID {
+			return 0, 0, fmt.Errorf("no daemon is running for this configuration: no live pid in %s and %s does not answer (%v)", pidPath, cfg.Socket.Path, err)
+		}
+		if err := syscall.Kill(oldPID, syscall.SIGHUP); err != nil {
+			return 0, 0, fmt.Errorf("signal pid %d: %w", oldPID, err)
+		}
+	}
+	// The old daemon lets running turns finish (drain), starts the new
+	// one and waits up to 30 s for it to load its configuration.
+	deadline := time.Now().Add(drain + 45*time.Second)
+	for time.Now().Before(deadline) {
+		if pid, ok := daemonPID(pidPath); ok && pid != oldPID {
+			hctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+			c, err := client.DialUnix(hctx, cfg.Socket.Path, client.Options{Token: os.Getenv("SXH_AUTH_TOKEN")})
+			if err == nil {
+				_, err = c.Health(hctx)
+				_ = c.Close()
+			}
+			cancel()
+			if err == nil {
+				return oldPID, pid, nil
+			}
+		}
+		select {
+		case <-ctx.Done():
+			return 0, 0, ctx.Err()
+		case <-time.After(100 * time.Millisecond):
+		}
+	}
+	log := filepath.Join(cfg.DataDir, "sxh-daemon.log")
+	return 0, 0, fmt.Errorf("the daemon (pid %d) did not restart within %s; it keeps serving when the new process fails to start (see %s)", oldPID, drain+45*time.Second, log)
+}
+
 // daemonPID reads a daemon pid file and reports the pid when that
 // process is alive and, where /proc tells, runs sxh-daemon: a stale file
 // whose pid was reused by another program is never signalled.
@@ -274,11 +342,18 @@ func daemonCmd(ctx context.Context, args []string) {
 		}
 		return
 	}
-	cfg, err := clientPlan(parseStartFlags(args[1:]))
+	flags := parseStartFlags(args[1:])
+	cfg, err := clientPlan(flags)
 	if err != nil {
 		fatal("config: %v", err)
 	}
 	switch sub {
+	case "restart":
+		oldPID, newPID, err := restartDaemon(ctx, cfg, flags.drain)
+		if err != nil {
+			fatal("%v", err)
+		}
+		fmt.Printf("sxh daemon restarted, pid %d -> %d; its sockets stayed open\n", oldPID, newPID)
 	case "stop":
 		how, err := stopDaemon(ctx, cfg)
 		if err != nil {
@@ -294,7 +369,7 @@ func daemonCmd(ctx context.Context, args []string) {
 		}
 		printJSON(h)
 	default:
-		fmt.Println("usage: sxh daemon start|stop|status")
+		fmt.Println("usage: sxh daemon start|stop|status|restart")
 		os.Exit(2)
 	}
 }
@@ -520,7 +595,7 @@ func fatal(format string, args ...any) {
 
 // Usage lists the subcommands.
 const Usage = `Commands:
-  sxh daemon start|stop|status       manage the local daemon (sxh-daemon)
+  sxh daemon start|stop|status|restart  manage the local daemon (sxh-daemon)
   sxh session create|list|get|attach|archive
   sxh turn submit|cancel
   sxh events replay|subscribe

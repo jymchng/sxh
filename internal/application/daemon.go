@@ -174,6 +174,7 @@ func NewWithOptions(ctx context.Context, cfg *config.Config, logger *slog.Logger
 		maxOutputBytes: cfg.Tools.MaxOutputBytes,
 		maxIterations:  cfg.Workers.MaxTurnIterations,
 		retryPolicy:    retryPolicy(cfg),
+		netEnvs:        newNetEnvs(cfg, logger),
 		start:          time.Now().UTC(),
 		execCtx:        execCtx,
 		execCancel:     execCancel,
@@ -241,13 +242,23 @@ func actorPolicy(cfg *config.Config) (mailbox.Policy, error) {
 // retryPolicy is Claude Code's model-request retry schedule with the
 // configured retry count (network.max_retries, CLAUDE_CODE_MAX_RETRIES).
 func retryPolicy(cfg *config.Config) *providers.RetryPolicy {
-	p := providers.RetryPolicyFromEnv(os.LookupEnv, cfg.Network.MaxRetries)
+	return retryPolicyFrom(cfg, os.LookupEnv)
+}
+
+// retryPolicyFrom is retryPolicy under lookup (a session's environment).
+func retryPolicyFrom(cfg *config.Config, lookup netx.Lookup) *providers.RetryPolicy {
+	p := providers.RetryPolicyFromEnv(lookup, cfg.Network.MaxRetries)
 	return &p
 }
 
 // providerTimeouts resolves a provider's header and stream-idle timeouts
 // (providers.ResolveTimeouts).
 func providerTimeouts(cfg *config.Config, pc config.ProviderConfig) (header, idle time.Duration) {
+	return providerTimeoutsFrom(cfg, pc, os.LookupEnv)
+}
+
+// providerTimeoutsFrom is providerTimeouts under lookup.
+func providerTimeoutsFrom(cfg *config.Config, pc config.ProviderConfig, lookup netx.Lookup) (header, idle time.Duration) {
 	var own, api, idleCfg *time.Duration
 	if d := pc.Timeout.D(); d > 0 {
 		own = &d
@@ -260,7 +271,7 @@ func providerTimeouts(cfg *config.Config, pc config.ProviderConfig) (header, idl
 		d := cfg.Network.StreamIdleTimeout.D()
 		idleCfg = &d
 	}
-	return providers.ResolveTimeouts(os.LookupEnv, own, api, idleCfg)
+	return providers.ResolveTimeouts(lookup, own, api, idleCfg)
 }
 
 func buildProviders(cfg *config.Config) (*providers.Registry, error) {
@@ -290,8 +301,8 @@ func buildProviders(cfg *config.Config) (*providers.Registry, error) {
 			}
 			header, idle := providerTimeouts(cfg, pc)
 			reg.Register(openai.New(openai.Options{
-				Name: name, BaseURL: pc.BaseURL, APIKey: envOr(pc.APIKeyEnv), Model: pc.Model,
-				Timeout: header, IdleTimeout: idle, Header: hdr,
+				Name: name, BaseURL: pc.BaseURL, APIKey: pc.APIKeyFrom(nil), Model: pc.Model,
+				Timeout: header, IdleTimeout: idle, Header: hdr, FromEnv: providerEnv(cfg, pc),
 			}))
 		case "anthropic":
 			hdr, err := pc.RequestHeaders()
@@ -300,8 +311,8 @@ func buildProviders(cfg *config.Config) (*providers.Registry, error) {
 			}
 			header, idle := providerTimeouts(cfg, pc)
 			reg.Register(anthropic.New(anthropic.Options{
-				Name: name, BaseURL: pc.BaseURL, APIKey: envOr(pc.APIKeyEnv), Model: pc.Model,
-				Timeout: header, IdleTimeout: idle, Header: hdr,
+				Name: name, BaseURL: pc.BaseURL, APIKey: pc.APIKeyFrom(nil), Model: pc.Model,
+				Timeout: header, IdleTimeout: idle, Header: hdr, FromEnv: providerEnv(cfg, pc),
 			}))
 		case config.ProviderTypeUnconfigured:
 			// First run without a provider: the daemon serves clients, and

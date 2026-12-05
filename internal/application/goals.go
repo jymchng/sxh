@@ -130,6 +130,7 @@ func (m *GoalsModule) complete(ctx context.Context, sessionID, system, user stri
 	if err != nil {
 		return goals.Completion{}, err
 	}
+	ctx = m.s.WithSessionEnv(ctx, sess) // the project's settings env (NET-23)
 	c := m.s.cfg.Goals
 	if c.Provider != "" {
 		prov, err := m.s.provReg.Get(c.Provider)
