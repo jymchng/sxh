@@ -8,6 +8,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/sxh-io/sxh/internal/envx"
 )
 
 // Duration wraps time.Duration so JSON can carry either a number of
@@ -336,22 +338,24 @@ func applyProviderEnv(c *Config) {
 // applyAnthropicEnv fills what an anthropic-type provider leaves unset
 // from Claude Code's variables: ANTHROPIC_BASE_URL, ANTHROPIC_API_KEY
 // (as api_key_env, so the key itself never enters the configuration)
-// and ANTHROPIC_CUSTOM_HEADERS. Configured values win.
+// and ANTHROPIC_CUSTOM_HEADERS, each also read under its SXH_ name
+// (SXH_ANTHROPIC_BASE_URL, ...; envx). Configured values win.
 func applyAnthropicEnv(c *Config) {
 	for name, p := range c.Providers.Registry {
 		if p.Type != "anthropic" {
 			continue
 		}
 		if p.BaseURL == "" {
+			p.BaseURLEnv = "ANTHROPIC_BASE_URL"
 			envStr("ANTHROPIC_BASE_URL", &p.BaseURL)
 		}
 		if p.APIKeyEnv == "" && !p.hasAuthHeader() {
-			if v, ok := os.LookupEnv("ANTHROPIC_API_KEY"); ok && v != "" {
+			if v, ok := envx.Lookup("ANTHROPIC_API_KEY"); ok && v != "" {
 				p.APIKeyEnv = "ANTHROPIC_API_KEY"
 			}
 		}
 		if p.CustomHeadersEnv == "" {
-			if v, ok := os.LookupEnv("ANTHROPIC_CUSTOM_HEADERS"); ok && v != "" {
+			if v, ok := envx.Lookup("ANTHROPIC_CUSTOM_HEADERS"); ok && v != "" {
 				p.CustomHeadersEnv = "ANTHROPIC_CUSTOM_HEADERS"
 			}
 		}
@@ -360,13 +364,13 @@ func applyAnthropicEnv(c *Config) {
 }
 
 func envStr(name string, dst *string) {
-	if v, ok := os.LookupEnv(name); ok && v != "" {
+	if v, ok := envx.Lookup(name); ok && v != "" {
 		*dst = v
 	}
 }
 
 func envInt(name string, dst *int) {
-	if v, ok := os.LookupEnv(name); ok {
+	if v, ok := envx.Lookup(name); ok {
 		if n, err := strconv.Atoi(v); err == nil {
 			*dst = n
 		}
@@ -375,7 +379,7 @@ func envInt(name string, dst *int) {
 
 // envUint64 reads an unsigned limit (0 = none, at most 18446744073709551615).
 func envUint64(name string, dst *uint64) {
-	if v, ok := os.LookupEnv(name); ok {
+	if v, ok := envx.Lookup(name); ok {
 		if n, err := strconv.ParseUint(strings.TrimSpace(v), 10, 64); err == nil {
 			*dst = n
 		}
@@ -383,7 +387,7 @@ func envUint64(name string, dst *uint64) {
 }
 
 func envDur(name string, dst *Duration) {
-	if v, ok := os.LookupEnv(name); ok && v != "" {
+	if v, ok := envx.Lookup(name); ok && v != "" {
 		if d, err := time.ParseDuration(v); err == nil {
 			*dst = Duration(d)
 		}
@@ -391,7 +395,7 @@ func envDur(name string, dst *Duration) {
 }
 
 func envBool(name string, dst *bool) {
-	if v, ok := os.LookupEnv(name); ok && v != "" {
+	if v, ok := envx.Lookup(name); ok && v != "" {
 		if b, err := strconv.ParseBool(v); err == nil {
 			*dst = b
 		}

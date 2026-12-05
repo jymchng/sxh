@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/sxh-io/sxh/internal/netx"
 	"github.com/sxh-io/sxh/internal/providers"
 )
 
@@ -35,6 +36,10 @@ type Options struct {
 	// level (e.g. {"xhigh": "high"} for endpoints that reject xhigh). A
 	// level mapped to "" sends no reasoning_effort.
 	EffortMap map[string]string
+	// FromEnv re-resolves the base URL, key, headers and timeouts for
+	// a request whose context carries a session environment
+	// (providers.HTTPOptions.FromEnv; nil = never).
+	FromEnv func(netx.Lookup) (providers.EnvConfig, error)
 }
 
 // Adapter is the OpenAI-compatible provider.
@@ -58,7 +63,7 @@ func New(opts Options) *Adapter {
 	if base == "" {
 		base = "https://api.openai.com/v1"
 	}
-	hc := providers.HTTPOptions{Client: opts.Client, HeaderTimeout: opts.Timeout, IdleTimeout: opts.IdleTimeout}
+	hc := providers.HTTPOptions{Client: opts.Client, HeaderTimeout: opts.Timeout, IdleTimeout: opts.IdleTimeout, FromEnv: opts.FromEnv}
 	return &Adapter{name: name, baseURL: base, apiKey: opts.APIKey, model: opts.Model, http: hc, effort: opts.EffortMap, header: opts.Header.Clone()}
 }
 
@@ -205,16 +210,27 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 	if err != nil {
 		return nil, fmt.Errorf("openai: encode request: %w", err)
 	}
-	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, a.baseURL+"/chat/completions", bytes.NewReader(payload))
+	hopts, envCfg, err := a.http.ForContext(ctx)
+	if err != nil {
+		return nil, providers.Classify(a.name, 0, err)
+	}
+	baseURL, apiKey, header := a.baseURL, a.apiKey, a.header
+	if envCfg != nil {
+		if envCfg.BaseURL != "" {
+			baseURL = strings.TrimSuffix(envCfg.BaseURL, "/")
+		}
+		apiKey, header = envCfg.APIKey, envCfg.Header
+	}
+	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, baseURL+"/chat/completions", bytes.NewReader(payload))
 	if err != nil {
 		return nil, err
 	}
 	httpReq.Header.Set("Content-Type", "application/json")
-	if a.apiKey != "" {
-		httpReq.Header.Set("Authorization", "Bearer "+a.apiKey)
+	if apiKey != "" {
+		httpReq.Header.Set("Authorization", "Bearer "+apiKey)
 	}
-	providers.ApplyHeaders(httpReq, a.header, "Authorization", "Authorization")
-	resp, err := a.http.Send(httpReq)
+	providers.ApplyHeaders(httpReq, header, "Authorization", "Authorization")
+	resp, err := hopts.Send(httpReq)
 	if err != nil {
 		return nil, providers.Classify(a.name, 0, err)
 	}

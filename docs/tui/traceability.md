@@ -12,10 +12,10 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | Priority | done | partial | gap | planned | n.a. | total |
 |---|---|---|---|---|---|---|
 | P0 | 67 | 15 | 0 | 0 | 0 | 82 |
-| P1 | 159 | 32 | 2 | 5 | 1 | 199 |
+| P1 | 161 | 32 | 2 | 5 | 1 | 201 |
 | P2 | 66 | 26 | 7 | 9 | 3 | 111 |
 | P3 | 19 | 5 | 17 | 14 | 21 | 76 |
-| all | 311 | 78 | 26 | 28 | 25 | 468 |
+| all | 313 | 78 | 26 | 28 | 25 | 470 |
 
 ## 1.1 ARCH — cross-cutting rules
 
@@ -569,6 +569,8 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | NET-19 | P3 | daemon | The sandbox proxy also speaks SOCKS5 on the same listener. | done | internal/sandbox/socks.go | internal/sandbox: TestProxySOCKS5 | Owner 2026-12-05: networking aligned to Claude Code. Study: docs/cc-parity/networking.md, rows O8. |
 | NET-20 | P2 | daemon | Sandboxed commands get Claude Code's sandbox proxy environment (HTTP(S)/ALL/GRPC proxy, FTP/rsync SOCKS, Dock… | done | internal/sandbox/sandbox.go ProxyEnv | internal/sandbox: TestProxyEnv | Owner 2026-12-05: networking aligned to Claude Code. Study: docs/cc-parity/networking.md, rows O8. |
 | NET-21 | P3 | daemon | Sandboxed git over ssh tunnels through CONNECT (`GIT_SSH_COMMAND`). | done | internal/sandbox/bridge.go GIT_SSH_COMMAND through CONNECT | internal/sandbox: TestRunConnect | Owner 2026-12-05: networking aligned to Claude Code. Study: docs/cc-parity/networking.md, rows O8. |
+| NET-22 | P1 | daemon | Every environment variable sxh reads or sets under a Claude Code name (`CLAUDE_CODE_*`, `CLAUDE_*`, `ANTHROPI… | done | internal/envx (alias table, Aliased, Layered, Pair); readers in internal/netx, internal/providers/retry.go, internal/config, internal/settings/paths.go, internal/extensions/module/stophook.go; SXH_EFFORT/CLAUDE_EFFORT in internal/application/shell.go; netx.SettingsEnvKeys accepts both names | internal/envx: TestAliasTable, TestLookupProcessEnv, TestSourceNamesHaveAliases, TestSourceScanFindsKnownNames, TestDocumented | Owner 2026-12-05. Table in docs/configuration.md (Environment variables shared with Claude Code). |
+| NET-23 | P1 | daemon | A project's settings `env` (sxh's and Claude Code's project and local files, layered user < project < local <… | done | internal/netx/sessionenv.go (Env, Envs, WithEnv, ClientFor); settings.Snapshot.EnvLayers; internal/application/netenv.go (SessionNetEnv, WorkspaceNetEnv); providers HTTPOptions.FromEnv, Discoverer.FromEnv; mcp PoolOptions.ClientFor | internal/settings: TestL3ProjectSettingsEnvReachesModelRequests; internal/netx: TestEnvsPerProjectProxy, TestEnvsLayersAndFiles, TestEnvsBadProxyFails; internal/envx: TestLayered; internal/providers: TestDiscoveryAndOptionsPerEnv; internal/mcp: TestPoolClientPerWorkspace | Owner 2026-12-05. docs/cc-parity/networking.md row S1. |
 
 ## STANCE
 

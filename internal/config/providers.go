@@ -52,6 +52,13 @@ type ProviderConfig struct {
 	Headers          map[string]string `json:"headers,omitempty"`
 	HeaderEnv        map[string]string `json:"header_env,omitempty"`
 	CustomHeadersEnv string            `json:"custom_headers_env,omitempty"`
+
+	// BaseURLEnv names the environment variable the base URL comes from
+	// when the configuration gives none (ANTHROPIC_BASE_URL for an
+	// anthropic provider). It is re-read per session, so a project's
+	// settings "env" can point that project's requests elsewhere. Not
+	// part of the file format.
+	BaseURLEnv string `json:"-"`
 }
 
 func validateProviders(c *Config) error {

@@ -2,7 +2,6 @@ package application
 
 import (
 	"context"
-	"os"
 
 	"github.com/sxh-io/sxh/internal/actor/message"
 	"github.com/sxh-io/sxh/internal/version"
@@ -41,12 +40,5 @@ type msgSystemShutdown struct{}
 func (msgSystemShutdown) Type() string { return "system/shutdown" }
 
 // ---- small helpers ----
-
-func envOr(name string) string {
-	if name == "" {
-		return ""
-	}
-	return os.Getenv(name)
-}
 
 func versionString() string { return version.String() }

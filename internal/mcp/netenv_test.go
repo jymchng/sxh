@@ -1,8 +1,15 @@
 package mcp
 
 import (
+	"context"
+	"errors"
+	"net/http"
 	"strings"
+	"sync"
 	"testing"
+	"time"
+
+	"github.com/sxh-io/sxh/internal/config"
 )
 
 // NET-15: OAuth callback port from MCP_OAUTH_CALLBACK_PORT /
@@ -36,5 +43,41 @@ func TestMCPNetworkEnv(t *testing.T) {
 		if err := checkTokenEndpoint(bad); err == nil || !strings.Contains(err.Error(), "non-https") {
 			t.Errorf("%s accepted: %v", bad, err)
 		}
+	}
+}
+
+type wsTransport struct {
+	ws  string
+	mu  *sync.Mutex
+	got map[string]int
+}
+
+func (w wsTransport) RoundTrip(r *http.Request) (*http.Response, error) {
+	w.mu.Lock()
+	w.got[w.ws]++
+	w.mu.Unlock()
+	return nil, errors.New("refused by test transport")
+}
+
+// NET-23: remote servers of a workspace are reached with the client of
+// that workspace's settings env (PoolOptions.ClientFor).
+func TestPoolClientPerWorkspace(t *testing.T) {
+	var mu sync.Mutex
+	got := map[string]int{}
+	p := NewPool(PoolOptions{
+		StartupTimeout: 2 * time.Second,
+		ClientFor: func(ws string) *http.Client {
+			return &http.Client{Transport: wsTransport{ws: ws, mu: &mu, got: got}}
+		},
+	})
+	defer p.Close()
+	for _, ws := range []string{"/wsA", "/wsB"} {
+		p.Register(ws, ServerConfig{Name: "remote", MCPServer: config.MCPServer{Type: "http", URL: "http://mcp.invalid/mcp"}})
+		_, _ = p.Ensure(context.Background(), ws, "remote")
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if got["/wsA"] == 0 || got["/wsB"] == 0 {
+		t.Fatalf("per-workspace clients not used: %v", got)
 	}
 }

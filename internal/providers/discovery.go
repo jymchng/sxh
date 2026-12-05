@@ -43,15 +43,56 @@ type Discoverer struct {
 	TTL time.Duration
 	// ErrorTTL is the pause after a failed fetch (default 1m).
 	ErrorTTL time.Duration
+	// FromEnv, when set, re-resolves the URL and headers for a call
+	// whose context carries a session environment (netx.WithEnv). Each
+	// distinct environment (netx.Env.Key) keeps its own cached listing,
+	// fetched through its own network.
+	FromEnv func(netx.Lookup) (url string, header http.Header) `json:"-"`
 
-	mu        sync.Mutex
+	mu     sync.Mutex
+	byEnv  map[string]*discoveryState
+	envKey []string         // byEnv keys, oldest first
+	now    func() time.Time // tests
+	discoveryState
+}
+
+// discoveryState is the cache of one environment.
+type discoveryState struct {
+	url       string
+	header    http.Header
 	models    []DiscoveredModel
 	ok        bool      // models holds a successful listing
 	fetchedAt time.Time // last successful fetch
 	failedAt  time.Time // last failed fetch
 	lastErr   error
 	inflight  chan struct{}
-	now       func() time.Time // tests
+}
+
+// maxDiscoveryEnvs bounds the environments a Discoverer caches.
+const maxDiscoveryEnvs = 16
+
+// state returns the cache of ctx's environment (d.mu held).
+func (d *Discoverer) state(ctx context.Context) *discoveryState {
+	e := netx.EnvFrom(ctx)
+	if e == nil || e.Key() == "" || d.FromEnv == nil {
+		d.discoveryState.url, d.discoveryState.header = d.URL, d.Header
+		return &d.discoveryState
+	}
+	if st, ok := d.byEnv[e.Key()]; ok {
+		return st
+	}
+	if d.byEnv == nil {
+		d.byEnv = map[string]*discoveryState{}
+	}
+	for len(d.envKey) >= maxDiscoveryEnvs {
+		delete(d.byEnv, d.envKey[0])
+		d.envKey = d.envKey[1:]
+	}
+	st := &discoveryState{}
+	st.url, st.header = d.FromEnv(e.Lookup())
+	d.byEnv[e.Key()] = st
+	d.envKey = append(d.envKey, e.Key())
+	return st
 }
 
 func (d *Discoverer) clock() time.Time {
@@ -81,29 +122,30 @@ func (d *Discoverer) durations() (timeout, ttl, errTTL time.Duration) {
 func (d *Discoverer) Models(ctx context.Context) (models []DiscoveredModel, ok bool, err error) {
 	_, ttl, errTTL := d.durations()
 	d.mu.Lock()
+	st := d.state(ctx)
 	now := d.clock()
-	if d.ok {
-		stale := now.Sub(d.fetchedAt) >= ttl
-		backoff := !d.failedAt.IsZero() && now.Sub(d.failedAt) < errTTL
-		if stale && !backoff && d.inflight == nil {
+	if st.ok {
+		stale := now.Sub(st.fetchedAt) >= ttl
+		backoff := !st.failedAt.IsZero() && now.Sub(st.failedAt) < errTTL
+		if stale && !backoff && st.inflight == nil {
 			ch := make(chan struct{})
-			d.inflight = ch
-			go d.refresh(context.Background(), ch)
+			st.inflight = ch
+			go d.refresh(context.WithoutCancel(ctx), st, ch)
 		}
-		out := append([]DiscoveredModel(nil), d.models...)
+		out := append([]DiscoveredModel(nil), st.models...)
 		d.mu.Unlock()
 		return out, true, nil
 	}
-	if !d.failedAt.IsZero() && now.Sub(d.failedAt) < errTTL {
-		err := d.lastErr
+	if !st.failedAt.IsZero() && now.Sub(st.failedAt) < errTTL {
+		err := st.lastErr
 		d.mu.Unlock()
 		return nil, false, err
 	}
-	ch := d.inflight
+	ch := st.inflight
 	if ch == nil {
 		ch = make(chan struct{})
-		d.inflight = ch
-		go d.refresh(context.WithoutCancel(ctx), ch)
+		st.inflight = ch
+		go d.refresh(context.WithoutCancel(ctx), st, ch)
 	}
 	d.mu.Unlock()
 
@@ -114,10 +156,10 @@ func (d *Discoverer) Models(ctx context.Context) (models []DiscoveredModel, ok b
 	}
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	if d.ok {
-		return append([]DiscoveredModel(nil), d.models...), true, nil
+	if st.ok {
+		return append([]DiscoveredModel(nil), st.models...), true, nil
 	}
-	return nil, false, d.lastErr
+	return nil, false, st.lastErr
 }
 
 // Invalidate drops the freshness marks so the next Models call refetches.
@@ -125,21 +167,27 @@ func (d *Discoverer) Invalidate() {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	d.fetchedAt, d.failedAt = time.Time{}, time.Time{}
+	for _, st := range d.byEnv {
+		st.fetchedAt, st.failedAt = time.Time{}, time.Time{}
+	}
 }
 
-func (d *Discoverer) refresh(ctx context.Context, done chan struct{}) {
+func (d *Discoverer) refresh(ctx context.Context, st *discoveryState, done chan struct{}) {
 	timeout, _, _ := d.durations()
 	ctx, cancel := context.WithTimeout(ctx, timeout)
-	models, err := d.fetch(ctx)
+	d.mu.Lock()
+	url, header := st.url, st.header
+	d.mu.Unlock()
+	models, err := d.fetch(ctx, url, header)
 	cancel()
 	d.mu.Lock()
 	if err != nil {
-		d.failedAt, d.lastErr = d.clock(), err
+		st.failedAt, st.lastErr = d.clock(), err
 	} else {
-		d.models, d.ok, d.fetchedAt = models, true, d.clock()
-		d.failedAt, d.lastErr = time.Time{}, nil
+		st.models, st.ok, st.fetchedAt = models, true, d.clock()
+		st.failedAt, st.lastErr = time.Time{}, nil
 	}
-	d.inflight = nil
+	st.inflight = nil
 	d.mu.Unlock()
 	close(done)
 }
@@ -168,19 +216,19 @@ func firstPositive(vs ...int) int {
 	return 0
 }
 
-func (d *Discoverer) fetch(ctx context.Context) ([]DiscoveredModel, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, d.URL, nil)
+func (d *Discoverer) fetch(ctx context.Context, url string, header http.Header) ([]DiscoveredModel, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return nil, fmt.Errorf("providers: model discovery: %w", err)
 	}
-	for k, vs := range d.Header {
+	for k, vs := range header {
 		for _, v := range vs {
 			req.Header.Add(k, v)
 		}
 	}
 	client := d.Client
 	if client == nil {
-		client = netx.Client(0)
+		client = netx.ClientFor(ctx, 0)
 	}
 	resp, err := client.Do(req)
 	if err != nil {

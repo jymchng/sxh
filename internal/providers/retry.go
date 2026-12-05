@@ -4,10 +4,11 @@ import (
 	"math"
 	"math/rand/v2"
 	"net/http"
-	"os"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/sxh-io/sxh/internal/envx"
 )
 
 // RetryPolicy decides how often and how long the agent loop waits before
@@ -58,21 +59,18 @@ func FixedRetryPolicy(n int, delay time.Duration) RetryPolicy {
 
 // RetryPolicyFromEnv is the default policy adjusted by SXH_MAX_RETRIES
 // or CLAUDE_CODE_MAX_RETRIES (else configured, when not nil), and
-// CLAUDE_CODE_OVERLOADED_RETRY_BASE_DELAY_MS / _MAX_DELAY_MS.
+// SXH_OVERLOADED_RETRY_BASE_DELAY_MS / _MAX_DELAY_MS or
+// CLAUDE_CODE_OVERLOADED_RETRY_BASE_DELAY_MS / _MAX_DELAY_MS (the SXH_
+// name wins in each pair; envx).
 func RetryPolicyFromEnv(lookup func(string) (string, bool), configured *int) RetryPolicy {
-	if lookup == nil {
-		lookup = os.LookupEnv
-	}
+	lookup = envx.Aliased(lookup)
 	p := DefaultRetryPolicy()
 	if configured != nil && *configured >= 0 {
 		p.MaxRetries = *configured
 	}
-	for _, name := range []string{"SXH_MAX_RETRIES", "CLAUDE_CODE_MAX_RETRIES"} {
-		if v, ok := lookup(name); ok && strings.TrimSpace(v) != "" {
-			if n, err := strconv.Atoi(strings.TrimSpace(v)); err == nil && n >= 0 {
-				p.MaxRetries = n
-				break
-			}
+	if v, ok := lookup("CLAUDE_CODE_MAX_RETRIES"); ok && strings.TrimSpace(v) != "" {
+		if n, err := strconv.Atoi(strings.TrimSpace(v)); err == nil && n >= 0 {
+			p.MaxRetries = n
 		}
 	}
 	if p.MaxRetries > MaxRetriesCap {

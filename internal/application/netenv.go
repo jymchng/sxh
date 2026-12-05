@@ -1,0 +1,128 @@
+package application
+
+import (
+	"context"
+	"log/slog"
+	"os"
+	"strings"
+	"sync"
+
+	"github.com/sxh-io/sxh/internal/config"
+	"github.com/sxh-io/sxh/internal/domain/session"
+	"github.com/sxh-io/sxh/internal/netx"
+	"github.com/sxh-io/sxh/internal/providers"
+)
+
+// Per-session environment of the daemon's own requests (NET-23).
+//
+// A project's settings "env" (its .sxh/settings.json and
+// .sxh/settings.local.json, and the network variables of Claude Code's
+// .claude/settings.json and .claude/settings.local.json) applies to that
+// project's shell commands and also to the requests the daemon sends for
+// its sessions: model calls, model discovery, remote MCP servers and
+// their OAuth endpoints. The daemon's process environment is never
+// changed (one daemon serves many workspaces): a session's environment
+// is the process environment overlaid by the session's settings layers
+// (settings.Snapshot.EnvLayers), carried by the request context
+// (netx.WithEnv). Its network (proxy, NO_PROXY, CA, mTLS) is cached by
+// the fingerprint of its settings and rebuilt when they change; the
+// provider's base URL, key, custom headers, timeouts and the retry
+// policy are re-read from it for every request.
+
+type netEnvs struct {
+	envs *netx.Envs
+	log  *slog.Logger
+
+	mu     sync.Mutex
+	warned map[string]bool
+}
+
+func newNetEnvs(cfg *config.Config, logger *slog.Logger) *netEnvs {
+	return &netEnvs{envs: netx.NewEnvs(cfg.Network.NetxConfig(), os.LookupEnv, nil), log: logger, warned: map[string]bool{}}
+}
+
+// build returns the environment of layers, logging each new warning once.
+func (n *netEnvs) build(layers []netx.EnvLayer) *netx.Env {
+	e, warnings := n.envs.For(layers)
+	if len(warnings) > 0 && n.log != nil {
+		n.mu.Lock()
+		if len(n.warned) > 4096 {
+			n.warned = map[string]bool{}
+		}
+		var fresh []string
+		for _, w := range warnings {
+			if !n.warned[w] {
+				n.warned[w] = true
+				fresh = append(fresh, w)
+			}
+		}
+		n.mu.Unlock()
+		for _, w := range fresh {
+			n.log.Warn("network: " + w)
+		}
+	}
+	return e
+}
+
+// SessionNetEnv returns the environment of a session's outbound requests
+// (nil without the settings module: the daemon's own environment).
+func (s *Services) SessionNetEnv(ctx context.Context, sess *session.Session) *netx.Env {
+	m := s.settingsMod()
+	if m == nil || sess == nil || s.netEnvs == nil {
+		return nil
+	}
+	return s.netEnvs.build(m.sessionSnapshot(ctx, sess.ID, sess.WorkspacePath).EnvLayers())
+}
+
+// WorkspaceNetEnv returns the environment of a workspace's outbound
+// requests (its settings files, without a session's profile or inline
+// settings): remote MCP servers, which are shared by the workspace's
+// sessions.
+func (s *Services) WorkspaceNetEnv(ctx context.Context, workspace string) *netx.Env {
+	m := s.settingsMod()
+	if m == nil || s.netEnvs == nil {
+		return nil
+	}
+	return s.netEnvs.build(m.snapshot(ctx, workspace).EnvLayers())
+}
+
+// WithSessionEnv returns ctx carrying the session's environment, so the
+// model and discovery requests made under it use the session's network
+// and variables.
+func (s *Services) WithSessionEnv(ctx context.Context, sess *session.Session) context.Context {
+	return netx.WithEnv(ctx, s.SessionNetEnv(ctx, sess))
+}
+
+// WorkspaceNetwork is the network of a workspace's requests (the
+// daemon's own when the workspace's settings change none).
+func (s *Services) WorkspaceNetwork(workspace string) *netx.Network {
+	if e := s.WorkspaceNetEnv(context.Background(), workspace); e != nil {
+		return e.Network()
+	}
+	return netx.Default()
+}
+
+// retryPolicyFor is the retry schedule of a request context: the
+// session environment's variables when ctx carries one.
+func (s *Services) retryPolicyFor(ctx context.Context) *providers.RetryPolicy {
+	if e := netx.EnvFrom(ctx); e != nil && e.Key() != "" {
+		return retryPolicyFrom(s.cfg, e.Lookup())
+	}
+	return s.retryPolicy
+}
+
+// providerEnv re-resolves a provider's environment-derived values under
+// a session's environment (providers.HTTPOptions.FromEnv).
+func providerEnv(cfg *config.Config, pc config.ProviderConfig) func(netx.Lookup) (providers.EnvConfig, error) {
+	return func(lookup netx.Lookup) (providers.EnvConfig, error) {
+		hdr, err := pc.RequestHeadersFrom(lookup)
+		if err != nil {
+			return providers.EnvConfig{}, err
+		}
+		header, idle := providerTimeoutsFrom(cfg, pc, lookup)
+		return providers.EnvConfig{
+			BaseURL: strings.TrimSpace(pc.BaseURLFrom(lookup)), APIKey: pc.APIKeyFrom(lookup), Header: hdr,
+			HeaderTimeout: header, IdleTimeout: idle,
+		}, nil
+	}
+}
