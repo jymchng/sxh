@@ -24,8 +24,8 @@
 //
 //	state change + event rows (one SQLite transaction, internal/storage/sqlite)
 //	        |
-//	        v   wake
-//	outbox.Store -- ClaimBatch --> dispatcher.Dispatcher
+//	        v   Handoff (per session) / Wake
+//	outbox.Store -- Pending -----> dispatcher.Dispatcher (one lane per session)
 //	                                      |  Publish
 //	                                      v
 //	                              subscription.Bus  --> live subscribers
@@ -37,10 +37,11 @@
 //   - [github.com/sxh-io/sxh/internal/events/store] is the read side of
 //     the durable log (Replay and Latest).
 //   - [github.com/sxh-io/sxh/internal/events/outbox] is the delivery side
-//     of the transactional outbox (claim, mark delivered, retry, dead).
-//   - [github.com/sxh-io/sxh/internal/events/dispatcher] drains the outbox
-//     in the background and publishes to the bus, with retries and
-//     dead-lettering.
+//     of the transactional outbox (read pending, mark delivered, retry,
+//     dead).
+//   - [github.com/sxh-io/sxh/internal/events/dispatcher] delivers each
+//     session's committed events in its own lane and publishes them to
+//     the bus, with retries and dead-lettering.
 //   - [github.com/sxh-io/sxh/internal/events/subscription] is the
 //     in-process, session-scoped, bounded pub/sub bus.
 //   - [github.com/sxh-io/sxh/internal/events/replay] combines the store and

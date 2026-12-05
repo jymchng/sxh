@@ -59,13 +59,26 @@ causation, payload}`) and the two event classes:
 ### Transactional outbox
 
 `EventService.Commit(ctx, session, fn, events...)` runs the state
-mutation and the event/outbox inserts in one transaction, then wakes the
-dispatcher. The dispatcher claims due rows (status `pending` →
-`delivering`, attempts incremented), publishes to the live bus and marks
-`delivered`. Failures retry with exponential backoff + jitter; after
-`MaxAttempts` entries become `dead` (visible in `runtime.status`) — the
-event log remains authoritative regardless. **(N)** A crash between claim
-and delivery is recovered by `ResetDelivering` at startup.
+mutation and the event/outbox inserts in one transaction, then hands the
+committed envelopes to the session's **dispatcher lane** (EVT-LANE-1).
+Each session has its own lane: it publishes in sequence order to the
+live bus, independently of other sessions' backlogs. A small worker pool
+steps ready lanes round-robin, at most `BatchSize` entries per turn, one
+worker per lane at a time, so a flooding session cannot delay another
+session's events. A lane reads the outbox (read-only, per session, in
+sequence order) only to fill a gap, after a restart, or for rows
+appended outside `Commit` (a periodic discovery pass and `Wake` find
+those). Delivered rows are marked `delivered` asynchronously in batches;
+a crash before the mark publishes them again (at-least-once, subscribers
+dedupe by sequence). Failures retry with exponential backoff + jitter,
+blocking only the failing session's later events (per-session order);
+after `MaxAttempts` entries become `dead` (visible in `runtime.status`) —
+the event log remains authoritative regardless. **(N)** Rows left in the
+legacy `delivering` state by older daemons are re-queued by
+`ResetDelivering` at startup. SQLite write transactions of the daemon
+enter a FIFO gate before `BEGIN IMMEDIATE`, so one session's stream of
+commits cannot starve another session's commit through SQLite's sleeping
+busy handler.
 
 ### Replay-to-live handoff
 

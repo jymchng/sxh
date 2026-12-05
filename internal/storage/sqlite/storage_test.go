@@ -284,67 +284,92 @@ func TestEventReplayFilterAndPagination(t *testing.T) {
 	}
 }
 
-func TestOutboxClaimRetryDeadAndRecovery(t *testing.T) {
+func TestOutboxPendingRetryDeadAndRecovery(t *testing.T) {
 	db := openTestDB(t)
 	ctx := context.Background()
 	s := session.New("demo", "/tmp/ws")
+	s2 := session.New("other", "/tmp/ws2")
 	_ = db.WithTx(ctx, func(tx *Tx) error { return SessionRepo{}.InsertTx(ctx, tx, s) })
+	_ = db.WithTx(ctx, func(tx *Tx) error { return SessionRepo{}.InsertTx(ctx, tx, s2) })
+	for i := 0; i < 3; i++ {
+		_ = db.WithTx(ctx, func(tx *Tx) error {
+			_, err := EventRepo{}.AppendTx(ctx, tx, s.ID, events.NewEvent{Type: "turn.started", Version: 1})
+			return err
+		})
+	}
 	_ = db.WithTx(ctx, func(tx *Tx) error {
-		_, err := EventRepo{}.AppendTx(ctx, tx, s.ID, events.NewEvent{Type: "turn.started", Version: 1})
+		_, err := EventRepo{}.AppendTx(ctx, tx, s2.ID, events.NewEvent{Type: "turn.started", Version: 1})
 		return err
 	})
 
 	ob := NewOutboxStore(db)
-	// Not due in the future.
-	frozen := time.Date(2030, 1, 1, 0, 0, 0, 0, time.UTC)
-	old := now
-	now = func() time.Time { return frozen }
-	defer func() { now = old }()
+	frozen := time.Now().UTC().Add(time.Hour)
 
-	deliveries, err := ob.ClaimBatch(ctx, 10)
-	if err != nil || len(deliveries) != 1 {
-		t.Fatalf("claim: %v %d", err, len(deliveries))
+	// Discovery: both sessions, with their highest pending sequence.
+	ps, err := ob.PendingSessions(ctx, frozen)
+	if err != nil || len(ps) != 2 || ps[s.ID] != 3 || ps[s2.ID] != 1 {
+		t.Fatalf("pending sessions: %v %v", ps, err)
 	}
-	if deliveries[0].Attempts != 1 {
-		t.Fatalf("attempts = %d", deliveries[0].Attempts)
+	// Per-session read, in sequence order, no claim (reading twice
+	// returns the same rows).
+	ds, err := ob.Pending(ctx, s.ID, -1, 10)
+	if err != nil || len(ds) != 3 {
+		t.Fatalf("pending: %v %d", err, len(ds))
 	}
-	// Claim again: none pending.
-	if d2, _ := ob.ClaimBatch(ctx, 10); len(d2) != 0 {
-		t.Fatalf("double claim: %d", len(d2))
+	for i, dl := range ds {
+		if dl.Envelope.Sequence != int64(i+1) || dl.Envelope.SessionID != s.ID || dl.Attempts != 0 {
+			t.Fatalf("row %d: %+v", i, dl)
+		}
 	}
-	// Crash simulation: entries stuck in delivering are re-queued.
-	resetN, err := ob.ResetDelivering(ctx)
-	if err != nil || resetN != 1 {
-		t.Fatalf("reset: %v %d", err, resetN)
+	if again, _ := ob.Pending(ctx, s.ID, -1, 10); len(again) != 3 {
+		t.Fatalf("read claimed rows: %d", len(again))
 	}
-	if st, _ := ob.Stats(ctx); st.Pending != 1 {
+	if after, _ := ob.Pending(ctx, s.ID, 1, 1); len(after) != 1 || after[0].Envelope.Sequence != 2 {
+		t.Fatalf("after/limit: %+v", after)
+	}
+
+	// Delivered: the first row leaves the pending set; a reader starting
+	// at the first pending entry begins at sequence 2.
+	if err := ob.MarkDelivered(ctx, []string{ds[0].Envelope.ID}, frozen); err != nil {
+		t.Fatal(err)
+	}
+	if rest, _ := ob.Pending(ctx, s.ID, -1, 10); len(rest) != 2 || rest[0].Envelope.Sequence != 2 {
+		t.Fatalf("after delivered: %+v", rest)
+	}
+
+	// Failed with a future retry: still pending (in order), not due for
+	// discovery before its time.
+	retryAt := frozen.Add(time.Hour)
+	if err := ob.MarkFailed(ctx, ds[1].Envelope.ID, 1, retryAt, "boom"); err != nil {
+		t.Fatal(err)
+	}
+	rest, _ := ob.Pending(ctx, s.ID, -1, 10)
+	if len(rest) != 2 || rest[0].Attempts != 1 || !rest[0].NotBefore.Equal(retryAt) {
+		t.Fatalf("after failed: %+v", rest)
+	}
+	// The third row is still due, so the session is discovered.
+	if ps, _ := ob.PendingSessions(ctx, frozen); ps[s.ID] != 3 {
+		t.Fatalf("discovery with a retry pending: %v", ps)
+	}
+
+	// Dead: the entry leaves the pending set for good.
+	if err := ob.MarkDead(ctx, ds[1].Envelope.ID, 2, "terminal"); err != nil {
+		t.Fatal(err)
+	}
+	if st, _ := ob.Stats(ctx); st.Dead != 1 || st.Delivered != 1 || st.Pending != 2 {
+		t.Fatalf("stats: %+v", st)
+	}
+
+	// Legacy rows in delivering are re-queued at startup.
+	if _, err := db.inner.ExecContext(ctx, `UPDATE outbox SET status='delivering' WHERE event_id=?`, ds[2].Envelope.ID); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := ob.ResetDelivering(ctx); err != nil || n != 1 {
+		t.Fatalf("reset: %v %d", err, n)
+	}
+	if st, _ := ob.Stats(ctx); st.Pending != 2 || st.Delivering != 0 {
 		t.Fatalf("stats after reset: %+v", st)
 	}
-
-	// Failed with future next_attempt: not claimable.
-	if err := ob.MarkFailed(ctx, deliveries[0].OutboxID, frozen.Add(time.Hour), "boom"); err != nil {
-		t.Fatal(err)
-	}
-	if d3, _ := ob.ClaimBatch(ctx, 10); len(d3) != 0 {
-		t.Fatalf("failed entry claimed too early: %d", len(d3))
-	}
-	// Due again in the future window.
-	now = func() time.Time { return frozen.Add(2 * time.Hour) }
-	d4, err := ob.ClaimBatch(ctx, 10)
-	if err != nil || len(d4) != 1 || d4[0].Attempts != 2 {
-		t.Fatalf("retry claim: %v %+v", err, d4)
-	}
-	if err := ob.MarkDead(ctx, d4[0].OutboxID, "terminal"); err != nil {
-		t.Fatal(err)
-	}
-	if st, _ := ob.Stats(ctx); st.Dead != 1 {
-		t.Fatalf("dead stat: %+v", st)
-	}
-	// Delivered path.
-	if err := ob.MarkDelivered(ctx, []string{d4[0].OutboxID}, frozen.Add(2*time.Hour)); err != nil {
-		t.Fatal(err)
-	}
-	_ = frozen
 }
 
 func TestLeasesFencing(t *testing.T) {
