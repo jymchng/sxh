@@ -30,6 +30,8 @@ type Input struct {
 	Field   string
 	Hint    string
 	Submit  func(value string) tea.Cmd
+	// Cancel runs after Esc closes the field (nil: just close).
+	Cancel func() tea.Cmd
 }
 
 func (d *Input) ID() string                   { return d.InputID }
@@ -46,6 +48,9 @@ func (d *Input) HandleAction(env dialogs.Env, a keymap.Action, key string) (bool
 		}
 		return true, tea.Batch(dialogs.Close(d.InputID, ""), d.Submit(v))
 	case keymap.SelectCancel, keymap.AppEscape:
+		if d.Cancel != nil {
+			return true, tea.Batch(dialogs.Close(d.InputID, ""), d.Cancel())
+		}
 		return true, dialogs.Close(d.InputID, "")
 	}
 	return false, nil

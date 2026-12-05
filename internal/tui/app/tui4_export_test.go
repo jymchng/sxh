@@ -27,10 +27,15 @@ func exportFixture(t *testing.T) *fixture {
 	}, "session_export")
 }
 
+// cdTo moves the session's working directory as "/cd" or "!cd" does.
+func cdTo(f *fixture, dir string) {
+	f.emit(f.ev("shell.cwd_changed", map[string]any{"session_id": "ses-1", "cwd": dir, "previous": "/home/dev/src/calc"}))
+}
+
 func TestExportToFile(t *testing.T) {
 	f := exportFixture(t)
 	dir := t.TempDir()
-	f.m.o.Workspace = dir
+	cdTo(f, dir)
 	f.command("/export notes.md")
 	var p struct {
 		SessionID string `json:"session_id"`
@@ -44,7 +49,37 @@ func TestExportToFile(t *testing.T) {
 	if err != nil || !strings.Contains(string(b), "write a calculator") {
 		t.Fatalf("file %q %v", b, err)
 	}
-	f.mustContain("Conversation exported to:", "notes.md (2", "items, text)")
+	f.mustContain("Conversation exported to " + filepath.Join(dir, "notes.md"))
+}
+
+// Claude Code 2.1.336: a relative name is taken from the session's current
+// directory (not the directory the client started in), a name without an
+// extension gets .txt, missing directories are created, and an existing
+// file is refused.
+func TestExportUsesSessionCwd(t *testing.T) {
+	f := exportFixture(t)
+	start, moved := t.TempDir(), t.TempDir()
+	f.m.o.Workspace = start
+	cdTo(f, moved)
+	if f.m.s.Cwd() != moved {
+		t.Fatalf("cwd %q", f.m.s.Cwd())
+	}
+	f.command("/export sub/notes")
+	if _, err := os.Stat(filepath.Join(moved, "sub", "notes.txt")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(start, "sub")); err == nil {
+		t.Fatal("written to the start directory")
+	}
+	f.key("esc")
+	f.command("/export sub/notes")
+	f.mustContain("Couldn't export conversation: the file already exists · run /export to", "overwrite it")
+	f.key("esc")
+	// Back in the workspace, the workspace is the base again.
+	cdTo(f, "/home/dev/src/calc")
+	if f.m.s.Cwd() != "/home/dev/src/calc" {
+		t.Fatalf("cwd %q", f.m.s.Cwd())
+	}
 }
 
 func TestGoldenExportMenu(t *testing.T) {
@@ -64,14 +99,26 @@ func TestExportMenuClipboardAndFile(t *testing.T) {
 		t.Fatalf("toast %q", f.toastText())
 	}
 	dir := t.TempDir()
-	f.m.o.Workspace = dir
+	cdTo(f, dir)
 	f.command("/export")
 	f.key("2")
-	f.mustContain("Save conversation", "File: 2026-12-02-calc-mod.txt")
+	name := "conversation-2026-12-02-" + fixedNow.Format("150405") + ".txt"
+	f.mustContain("Export conversation", "File name: "+name)
 	f.key("enter")
-	if _, err := os.Stat(filepath.Join(dir, "2026-12-02-calc-mod.txt")); err != nil {
+	if _, err := os.Stat(filepath.Join(dir, name)); err != nil {
 		t.Fatal(err)
 	}
+	f.key("esc")
+	// The same name again asks before overwriting; "No" goes back to the name.
+	f.command("/export")
+	f.key("2")
+	f.key("enter")
+	f.mustContain("Overwrite this file?", "A file with this name is already there.", "1. No, change the name", "2. Yes, overwrite")
+	f.key("enter")
+	f.mustContain("File name: " + name)
+	f.key("enter")
+	f.key("2")
+	f.mustContain("Conversation exported to")
 	g := newTUI4Fixture(t, nil)
 	g.command("/export x.txt")
 	if !strings.Contains(g.toastText(), "export") {

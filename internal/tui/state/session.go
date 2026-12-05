@@ -231,6 +231,15 @@ func (s *Session) Model() string { return s.model }
 
 // PermissionMode returns the daemon-reported permission mode, or "" when
 // the daemon does not report modes (the footer then shows none).
+// Cwd is the session's working directory: where its next shell command
+// runs ("/cd" moves it), else its workspace.
+func (s *Session) Cwd() string {
+	if d := s.info.Config[ConfigShellCwd]; d != "" {
+		return d
+	}
+	return s.info.WorkspacePath
+}
+
 func (s *Session) PermissionMode() string { return s.info.Config["permission_mode"] }
 
 // Conn returns the connection state.

@@ -13,12 +13,12 @@
 
 
 
+
+
 ────────────────────────────────────────────────────────────────────────────────
   Export conversation
-  Plain text of the visible conversation (rewound messages are left out).
 
-  ❯ 1. Copy to clipboard
-    2. Save to file
-    3. Cancel
+  ❯ 1. Copy to clipboard · Copy the conversation to your system clipboard
+    2. Save to file · Save the conversation to a file in the current directory
 
   Enter to select · Esc to cancel
