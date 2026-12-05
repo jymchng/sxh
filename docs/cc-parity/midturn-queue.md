@@ -195,7 +195,34 @@ messages it got verbatim). Capture: `captures/midturn-queue/cc-2.1.336-bang.txt`
 | B9 | Several queued `!` | Each runs alone, then its answer, then the next: `! echo Q1` / `⎿ Q1` / answer / `! echo Q2` / `⎿ Q2` / answer (L, capture) | Same: a queued entry waits for the previous command's answering turn to end |
 | B10 | Input typed while the command runs | Waits (the command is the running query) | A prompt typed before the answering turn starts waits in the local queue; once that turn runs it is an ordinary running turn |
 
-Differences left: a `!` command moved to the background (Ctrl+B) is not
-supported for user commands in sxh (Claude Code then skips the answer);
-Claude Code's large-output `<persisted-output>` preview has no sxh
-counterpart (sxh caps and notes the cut); timeouts add sxh's own note.
+Differences left after §7: none known for the cases studied; the
+report texts name sxh's tools (see §7).
+
+## 7. `!` moved to the background, large output, timeouts (feature `shell_background`)
+
+Evidence: the bundle's `processBashCommand`, the tool-result persistence
+it calls (`zBe`/`Ie`/`LG`/`uDe`, B) and live runs of Claude Code 2.1.336
+(Haiku, tmux) on 2026-12-05, reading the session transcript
+(`~/.claude/projects/<dir>/<session>.jsonl`, including the
+`api-request-blob` rows that hold the exact model input) (L).
+
+| # | Detail | Claude Code 2.1.336 | sxh now |
+|---|---|---|---|
+| G1 | Ctrl+B on a running `!` | Hint `(ctrl+b ctrl+b (twice) to run in background)` under `Running… (2s)` from 2 s (L); Ctrl+B moves it: `⎿ Command was manually backgrounded by user with ID: bj5voa26k. Output is being written to: …/tasks/bj5voa26k.output.`, footer `1 shell · ↓ to manage`, no toast (L) | `session.shell_background` (by idempotency key); same rows and report with sxh's process id and log path; the process appears in the tasks footer |
+| G2 | What the model is told, and when | Nothing at once: `shouldQuery` is false when `backgroundTaskId` is set (B); the history gets `<local-command-caveat>The command below was run directly in Claude Code, …</local-command-caveat>`, `<bash-input>…`, `<bash-stdout>Command was manually backgrounded …</bash-stdout><bash-stderr></bash-stderr>` (L, api-request-blob) | Same three blocks (`no_reply` item); no answering turn |
+| G3 | On completion | `● Background command "sleep 25; echo BGDONE" completed (exit code 0)`; a `<task-notification>` (status, summary, output file) starts a turn and the model answers (L) | The process manager's exit notice (`Background command "<command>" completed (exit code 0)` plus the output tail) starts a turn; the TUI draws the same `●` row (BG-29) |
+| G4 | Timeout | Default 120 s; at the timeout the command is **moved to the background**, not killed: stdout = output so far + `Command did not complete within its 120s timeout and was moved to the background (ID: …). Output is being written to: … You will be notified when it completes. It is running now: do not start a second copy while it runs. If it is no longer needed, stop it with TaskStop. To check interim output, use Read on that file path.`; no answer; notice on completion (L, `! echo START; sleep 150; echo T-END`) | Same (`background: "timeout"`, `tools.shell_timeout`, default 2 min) with `process_stop`/`read_file` for `TaskStop`/`Read`; with no output so far the bundle's sentence `No output had been read from it …` is added (B) |
+| G5 | Timeout note | None (G4) | sxh's `<bash-note>` on a timeout or a cut is removed |
+| G6 | Large successful output | Above `bashOutputMaxChars` (default 30000, UTF-16 units, B `vri`) the output is saved to `~/.claude/projects/<dir>/<session>/tool-results/<id>.txt` (whole output, 108894 bytes for `seq 1 20000`) and the model gets `<bash-stdout><persisted-output>\nOutput too large (106.3KB). Full output saved to: <path>\n\nPreview (first 2KB):\n1\n…\n527\n...\n</persisted-output></bash-stdout><bash-stderr></bash-stderr>` (L); preview = first 2000 characters cut at the last newline if past half (B `O4e`) | Same text; the file is `<shell dir>/output/<session>/<shell_id>.txt` (sxh's saved-output directory) |
+| G7 | Brackets in the preview | `<a>1</a> x>y` → `<\a\>1<\/a\> x\>y`, then `The backslash after each opening angle bracket … saved file.` before `</persisted-output>` (L) | Same (ASCII and the lookalikes of Claude Code's `UV` table) |
+| G8 | Large failed output | Not saved: `<bash-stdout></bash-stdout><bash-stderr>` + the first 30000 characters, cut mid-line, no note (L, `! seq 1 20000; false`) | Same |
+| G9 | Display of a saved output | `⎿` then `Output too large (45.8KB). Full output saved to: <path>` and the preview (collapsed to `… +N lines` when older) (L) | `Output too large (…). Full output saved to: <path>`, the preview, `...` |
+
+Sizes use Claude Code's formatter (`1023 bytes`, `106.3KB`, `1MB`);
+saves are capped at 1 GiB (`Output exceeded the 1GB persist limit; …`).
+
+Tests: internal/server `TestShellBackgroundByUser`,
+`TestShellTimeoutMovesToBackground`, `TestShellLargeOutputPersisted`
+(the persisted text is compared with the G6 capture); internal/application
+`shell_output_test.go`; internal/tui/app `shell_background_test.go`; live
+`scripts/e2e-midturn-queue.sh` (steps bang-bg, bang-large).
