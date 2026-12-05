@@ -33,6 +33,10 @@ type UnixTransport struct {
 	scope  string
 	token  string
 	onConn func(delta int)
+	// bound is the socket file as bound: Stop removes the path only
+	// while it is still that file (a session socket reopened at the same
+	// path must not lose its file to the old transport's Stop).
+	bound os.FileInfo
 }
 
 func NewUnixTransport(srv *Server, path string) *UnixTransport {
@@ -58,6 +62,7 @@ func (t *UnixTransport) Start() error {
 		return fmt.Errorf("unix: listen %s: %w", t.path, err)
 	}
 	t.ln = ln
+	t.bound, _ = os.Lstat(t.path)
 	t.wg.Add(1)
 	go func() {
 		defer t.wg.Done()
@@ -127,6 +132,11 @@ func (t *UnixTransport) Stop(_ context.Context) error {
 		_ = c.Close()
 	}
 	t.wg.Wait()
+	if t.bound != nil {
+		if cur, err := os.Lstat(t.path); err != nil || !os.SameFile(cur, t.bound) {
+			return nil // already gone, or another socket now
+		}
+	}
 	if err := os.Remove(t.path); err != nil && !os.IsNotExist(err) {
 		return err
 	}

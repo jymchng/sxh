@@ -411,3 +411,25 @@ func TestSessionSocketsOffWithoutOption(t *testing.T) {
 		t.Fatal("a socket without session sockets")
 	}
 }
+
+// Archiving a session over its own socket answers, then the socket goes.
+func TestSessionSocketArchiveOverItself(t *testing.T) {
+	d := startSocks(t, server.SessionSocketOptions{})
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	c := d.Client(t)
+	sid := mkSession(t, d, c, "self")
+	ss := attachSock(t, c, sid, "admin")
+	sc, err := client.DialSession(ctx, ss, client.Options{ClientID: c.ClientID()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer sc.Close()
+	if _, err := sc.SessionAttach(ctx, sid, "admin"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := sc.SessionArchive(ctx, sid, "other"); err != nil {
+		t.Fatalf("archive over the session socket: %v", err)
+	}
+	gone(t, ss.Path, 3*time.Second)
+}

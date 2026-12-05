@@ -82,6 +82,7 @@ type SessionSockets struct {
 	stopped bool
 	stop    chan struct{}
 	done    chan struct{}
+	shuts   sync.WaitGroup // sockets being shut by Close
 }
 
 type sessionSock struct {
@@ -180,6 +181,8 @@ func (ss *SessionSockets) Path(sessionID string) string {
 }
 
 // Close closes the sockets of the given sessions (archived, deleted).
+// It returns at once: a request served on one of these sockets (an
+// archive sent there) must be able to answer while its socket stops.
 func (ss *SessionSockets) Close(ids ...string) {
 	if ss == nil {
 		return
@@ -194,7 +197,11 @@ func (ss *SessionSockets) Close(ids ...string) {
 	}
 	ss.mu.Unlock()
 	for _, so := range list {
-		ss.shut(so)
+		ss.shuts.Add(1)
+		go func(so *sessionSock) {
+			defer ss.shuts.Done()
+			ss.shut(so)
+		}(so)
 	}
 }
 
@@ -218,6 +225,7 @@ func (ss *SessionSockets) Stop() {
 	for _, so := range list {
 		ss.shut(so)
 	}
+	ss.shuts.Wait()
 	_ = os.Remove(ss.dir) // only when empty
 }
 
@@ -372,6 +380,18 @@ func (ss *SessionSockets) conn(so *sessionSock, delta int) {
 func (ss *SessionSockets) shut(so *sessionSock) {
 	if so.t != nil {
 		_ = so.t.Stop(context.Background())
+	}
+	// A socket reopened at the same path (the session attached again
+	// while this one stopped) owns the key and registry files now.
+	ss.mu.Lock()
+	reopened := false
+	for _, cur := range ss.socks {
+		reopened = reopened || cur.path == so.path
+	}
+	ss.mu.Unlock()
+	if reopened {
+		ss.srv.log.Info("session socket closed", "session_id", so.id, "socket", so.path)
+		return
 	}
 	if so.key != "" {
 		_ = os.Remove(so.key)
