@@ -151,6 +151,7 @@ func (m *Model) openHub(root bool) {
 		Root: root, Live: m.feedLive(), Motion: m.o.Motion, Prefs: m.loadHubPrefs(),
 		Effort: m.s.Info().Config["effort"], Mode: m.s.PermissionMode(),
 		CanShell: m.gate(string(daemonlink.GateShell)), CanWorktree: m.gate(string(daemonlink.GateWorktreeSessions)),
+		NameSource: m.gate(string(daemonlink.GateNameSource)),
 	}
 	if o.Workspace == "" {
 		o.Workspace = m.o.Workspace

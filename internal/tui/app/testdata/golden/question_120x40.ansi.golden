@@ -25,7 +25,7 @@
 
 
 [38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────[m
- [38;5;153m☐ Filename[m
+[38;5;231;48;5;24m ☐ Filename [m
 
 Should I name the file gamma.txt or delta.txt?
 
@@ -33,7 +33,7 @@ Should I name the file gamma.txt or delta.txt?
 [38;5;246m     Use gamma.txt as the filename.[m
   [38;5;246m2. [mdelta.txt
 [38;5;246m     Use delta.txt as the filename.[m
-  [38;5;246m3. [mType something.
+  [38;5;246m3. [m[38;5;246mType something.[m
 [38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────[m
   [38;5;246m4. [mChat about this
 

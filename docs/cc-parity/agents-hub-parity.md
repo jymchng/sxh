@@ -86,7 +86,7 @@ Requirement rows: HUB-05, HUB-11, HUB-12, HUB-15, HUB-21, HUB-22
 
 | Key | Claude Code | sxh before | sxh now |
 |---|---|---|---|
-| Ctrl+R | Rename in place: the name cell becomes the editor (prefilled, selection colour, inverse caret, `…` where it scrolls), footer `enter to save · esc to cancel`; Enter saves at once with no notice; empty or unchanged does nothing; Esc cancels; nothing on a header (cc-02…cc-07, cc-11) | Alt+R opened a separate input | Same as Claude Code (HUB-22); Alt+R stays an alias |
+| Ctrl+R | Rename in place: the name cell becomes the editor (selection colour, inverse caret, `…` where it scrolls), prefilled with the session's own name (`state.name`, white space collapsed) and **empty for a session that has none** (labelled from its prompt: owner capture 2026-12-05, `> ✻ ▮  sxh  11s`; live 2026-12-05: an unnamed `!` job opens an empty field, the same job once named opens `my job▮`); the dispatch input keeps its placeholder; footer `enter to save · esc to cancel`; Enter saves the trimmed name at once with no notice (no length limit); an empty name does nothing; Esc or Ctrl+C cancels; ↑/↓ do nothing; nothing on a header (cc-02…cc-07, cc-11; bundle `eh()`, `startRename`) | Alt+R opened a separate input; then prefilled with any name | Same as Claude Code (HUB-22): sxh-daemon records `name_source: "user"` when session.update sets a name (feature `session_name_source`), and the field starts empty unless the name is the user's (the name sxh gives at creation, the prompt or `<workspace>-<time>`, plays Claude Code's prompt label); typing the label again saves it as the user's; Alt+R stays an alias |
 | `/rename <name>` in the peek reply | Renames at once | Not available | Same |
 | Ctrl+T | Pin to top (`Pinned` group), again to unpin (cc-12) | Alt+P | Ctrl+T; Alt+P alias |
 | Ctrl+S | Switch views: state or directory (cc-13) | Alt+G; Ctrl+S opened the sessions browser | Ctrl+S; Alt+G alias; sessions browser via `/resume` |
@@ -173,7 +173,11 @@ session (was item 6).
 2. **Unnamed sessions**: sxh names a dispatched session with its prompt;
    Claude Code shows the prompt's first three words until the model names
    it, then retypes the label (about 360 ms). Needs a daemon auto-name
-   feature before the animation applies.
+   feature before the animation applies. Ctrl+R treats such a name as
+   Claude Code treats its prompt label (an empty field, 2026-12-05); a
+   session sxh-daemon created before `session_name_source`, or one an
+   older daemon serves, keeps the old prefill (every name counts as the
+   user's there).
 3. **Ages of live rows** tick on sxh's coalesced schedule (2 s under a
    minute); Claude Code moves them only on data changes or every 30 s.
 4. **Stalled turns**: sxh lists a running turn that sxh-daemon reports

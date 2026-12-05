@@ -90,7 +90,8 @@ func (m *Model) Render(w, h int) ([]string, *[2]int) {
 				}
 			}
 		}
-		bottom = append(bottom, pane.View(env, w, ph)...)
+		paneLines := pane.View(env, w, ph)
+		bottom = append(bottom, paneLines...)
 		if warning != "" {
 			bottom = append(bottom, warning)
 		}
@@ -106,7 +107,19 @@ func (m *Model) Render(w, h int) ([]string, *[2]int) {
 		}
 		m.ti.lay = screenLayout{transH: len(top), compTop: -1}
 		out := append(append(top, live...), bottom...)
-		return layout.Fit(out, w, h), nil
+		// A pane with a text field (the question's "Type something.")
+		// places the terminal cursor on its caret.
+		var paneCur *[2]int
+		if c, ok := pane.(interface {
+			Cursor(env dialogs.Env, w, h int) (x, y int, ok bool)
+		}); ok {
+			if x, y, ok := c.Cursor(env, w, ph); ok && y < len(paneLines) {
+				if py := len(top) + len(live) + y; py < h {
+					paneCur = &[2]int{x, py}
+				}
+			}
+		}
+		return layout.Fit(out, w, h), paneCur
 	}
 
 	// Composer block.

@@ -168,7 +168,7 @@ area: [workspace](protocol/workspace.md), [memory](protocol/memory.md),
   ([protocol/profiles.md](protocol/profiles.md)).
 - `session.list {status?, kind?, parent_session_id?, workspace_path?, limit?}` → `{sessions: [Session]}`
 - `session.get {session_id}` → `Session`
-- `session.update {session_id, name?, metadata?, pause?}` → `Session` — resuming a session without an active turn makes it `IDLE`
+- `session.update {session_id, name?, metadata?, pause?}` → `Session` — resuming a session without an active turn makes it `IDLE`; with feature `session_name_source` a `name` set here records metadata `name_source: "user"` (unless the call's `metadata` names `name_source`), and a metadata update that leaves `name_source` out keeps it: clients tell a name the user chose from the one given at creation, and prefill a rename only with the former (`session.overview` entries carry `name_source`, [agents](protocol/agents.md#35-sessionoverview))
 - `session.configure {session_id, <key>: <value>, …}` → `Session` —
   sets session configuration; applies from the next model call of a
   running turn. Core keys: `permission_mode`, `provider`, `model`,

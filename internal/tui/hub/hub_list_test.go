@@ -951,3 +951,73 @@ func TestHubRemovedDropsSubagentRows(t *testing.T) {
 		t.Fatalf("an unrelated row left:\n%s", out)
 	}
 }
+
+// HUB-22: Claude Code 2.1.336 prefills the rename field with the
+// session's own name (state.name) and leaves it empty for a session
+// labelled from its prompt (owner capture 2026-12-05: "> ✻ ▮  sxh  11s",
+// the dispatch input keeping "describe a task for a new session", footer
+// "enter to save · esc to cancel"). With a daemon that reports
+// name_source, a name given at creation is such a label: the field starts
+// empty; a name set by a rename is the user's and prefills it.
+func TestHubRenameStartsEmptyForADerivedName(t *testing.T) {
+	h, e := newHub(Options{NameSource: true})
+	h.sel = "c"
+	kx(h, e, "ctrl+r")
+	if h.mode != "rename" || h.ren.Value() != "" {
+		t.Fatalf("derived name: mode %q field %q", h.mode, h.ren.Value())
+	}
+	lines := h.View(e, 100, 30)
+	out := plain(append([]string(nil), lines...))
+	// The dispatch input keeps its placeholder (sxh's words, HUB-10).
+	for _, want := range []string{"enter to save · esc to cancel", "❯ start a task"} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("missing %q:\n%s", want, out)
+		}
+	}
+	row := ""
+	for i, l := range strings.Split(out, "\n") {
+		if strings.Contains(l, "Reading go.mod") {
+			row = lines[i]
+		}
+	}
+	// The name cell is the empty field: an inverse blank caret right after
+	// the glyph, the activity stays.
+	if !strings.HasPrefix(ansi.Strip(row), "❯ ✻  ") || strings.Contains(ansi.Strip(row), "busy") || !strings.Contains(row, "\x1b[7") {
+		t.Fatalf("row while renaming: %q", row)
+	}
+	// Enter on the empty field saves nothing and leaves the editor.
+	if m := kx(h, e, "enter"); m != nil || h.mode != "" || h.Entry("c").Name != "busy" {
+		t.Fatalf("empty enter: %#v mode %q", m, h.mode)
+	}
+	// Typing the derived label again makes it the user's (Claude Code
+	// saves any non-empty name).
+	kx(h, e, "ctrl+r")
+	typeIn(h, e, "busy")
+	m, ok := kx(h, e, "enter").(RenameIntent)
+	if !ok || m.Name != "busy" || m.Old != "busy" || m.OldSource != "" || h.Entry("c").NameSource != "user" {
+		t.Fatalf("retyped label: %#v %q", m, h.Entry("c").NameSource)
+	}
+	// Now a user name: Ctrl+R starts from it, white space collapsed.
+	kx(h, e, "ctrl+r")
+	if h.ren.Value() != "busy" {
+		t.Fatalf("user name not prefilled: %q", h.ren.Value())
+	}
+	kx(h, e, "esc")
+	// A failed save puts the old name and its source back.
+	h.sel = "a"
+	kx(h, e, "ctrl+r")
+	typeIn(h, e, "fresh")
+	m = kx(h, e, "enter").(RenameIntent)
+	h.RenameDone(m, errors.New("session not found"), t0.Add(time.Second))
+	if a := h.Entry("a"); a.Name != "idle one" || a.NameSource != "" {
+		t.Fatalf("after a failure: %q %q", a.Name, a.NameSource)
+	}
+	// An overview entry whose name a rename set (name_source "user").
+	es := entries()
+	es[0].Name, es[0].NameSource = "my  name", "user"
+	h.SetOverview(es, "", t0.Add(2*time.Second), false)
+	kx(h, e, "ctrl+r")
+	if h.ren.Value() != "my name" {
+		t.Fatalf("overview user name: %q", h.ren.Value())
+	}
+}

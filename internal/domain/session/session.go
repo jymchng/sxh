@@ -93,6 +93,14 @@ type Lineage struct {
 	ForkedFromTurnID string
 }
 
+// MetaNameSource is the session metadata key recording where the name
+// came from: NameSourceUser once session.update set it (a rename); absent
+// for the name given at creation, which clients treat as a derived label.
+const (
+	MetaNameSource = "name_source"
+	NameSourceUser = "user"
+)
+
 // Session is the durable session aggregate. Mutation happens only through
 // Transition, which enforces the state machine and bumps the optimistic
 // concurrency version.

@@ -333,13 +333,13 @@ func TestQuestionPaneTabsMultiSelectReview(t *testing.T) {
 	s := interactionSession(t, state.KindQuestion, questionPayload(false, 2), "controller")
 	e := env(s, "questions")
 	q := NewQuestion(state.InteractionByID(s, "int-1"), QuestionOptions{CanAnswer: true})
-	if got := plain(q.View(e, 80, 40)); !strings.Contains(got, "☐ Filename  ☐ Features ✔ Submit →") ||
+	if got := plain(q.View(e, 80, 40)); !strings.Contains(got, "←  ☐ Filename  ☐ Features  ✔ Submit  →") ||
 		!strings.Contains(got, "Tab/Arrow keys to navigate") {
 		t.Fatalf("chips:\n%s", got)
 	}
 	act(t, e, q, key("1")) // answers Filename, moves to Features
 	got := plain(q.View(e, 80, 40))
-	if !strings.Contains(got, "✔ Filename") || !strings.Contains(got, "Which features?") || !strings.Contains(got, "[ ] auth") {
+	if !strings.Contains(got, "☒ Filename") || !strings.Contains(got, "Which features?") || !strings.Contains(got, "[ ] auth") {
 		t.Fatalf("second tab:\n%s", got)
 	}
 	act(t, e, q, key("space"))

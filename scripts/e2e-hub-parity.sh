@@ -168,6 +168,10 @@ tmux -S "$SOCK" send-keys C-r
 if wait_for "$SOCK" 'enter to save · esc to cancel' 5; then ok "Ctrl+R opens the name editor"; else bad "Ctrl+R did nothing"; fi
 row=$(selected "$SOCK")
 [ -n "$row" ] && ! grep -q 'enter to save' <<<"$row" && ok "the row keeps its activity: $row" || bad "the row was replaced: $row"
+# Claude Code prefills only a name the user chose: the dispatched
+# session's name is its prompt (Claude Code's prompt label), so the field
+# starts empty (the row's name cell is blank before the activity).
+grep -Eq '^❯ . +idle' <<<"$row" && ok "the field starts empty for a name from the prompt" || bad "the field is prefilled: $row"
 SXH_EDIT=$(screen "$SOCK")
 tmux -S "$SOCK" send-keys -l zzz
 sleep 0.3
@@ -183,6 +187,13 @@ tmux -S "$SOCK" send-keys -l -- "$NEW"
 sleep 0.3
 tmux -S "$SOCK" send-keys Enter
 if wait_for "$SOCK" "^❯ . $NEW" 5; then ok "the row shows the new name at once"; else bad "the row does not show the new name"; fi
+# The name is the user's now: Ctrl+R starts from it; Esc keeps it.
+tmux -S "$SOCK" send-keys C-r
+sleep 0.5
+# (The field is the name column wide and scrolls: "…b-renamed-ctrl-r".)
+selected "$SOCK" | grep -q "renamed-ctrl-r" && ok "Ctrl+R on a renamed row starts from its name: $(selected "$SOCK" | cut -c1-40)" || bad "renamed row not prefilled: $(selected "$SOCK")"
+tmux -S "$SOCK" send-keys Escape
+sleep 0.3
 screen "$SOCK" | grep -Eq '^  (renamed|renaming)' && bad "a rename notice shows (Claude Code shows none)" || ok "no notice"
 for ((i = 0; i < 20; i++)); do sessions | grep -q "\"name\": \"$NEW\"" && break; sleep 0.25; done
 sessions | grep -q "\"name\": \"$NEW\"" && ok "sxh-daemon has the new name" || bad "the name did not reach sxh-daemon"

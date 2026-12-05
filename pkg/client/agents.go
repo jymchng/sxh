@@ -87,8 +87,11 @@ func (c *Client) SessionTree(ctx context.Context, sessionID string) (*AgentNode,
 
 // OverviewEntry is one session of session.overview.
 type OverviewEntry struct {
-	SessionID       string `json:"session_id"`
-	Name            string `json:"name"`
+	SessionID string `json:"session_id"`
+	Name      string `json:"name"`
+	// NameSource is "user" once session.update set the name (feature
+	// session_name_source).
+	NameSource      string `json:"name_source,omitempty"`
 	WorkspacePath   string `json:"workspace_path"`
 	Kind            string `json:"kind"`
 	ParentSessionID string `json:"parent_session_id,omitempty"`

@@ -26,6 +26,10 @@ const (
 	GateArchive          Gate = "session_archive"   // method session.archive
 	GateDelete           Gate = "session_delete"    // method session.delete (the hub archives first)
 	GateTerminate        Gate = "session_terminate" // feature session_terminate | method session.terminate
+	// GateNameSource: session.overview entries carry name_source ("user"
+	// once a rename set the name), so the hub's Ctrl+R prefills only a
+	// name the user chose (HUB-22).
+	GateNameSource Gate = "session_name_source" // feature session_name_source
 )
 
 func init() {
@@ -49,4 +53,5 @@ func init() {
 	RegisterGate(GateArchive, []string{"session.archive"})
 	RegisterGate(GateDelete, []string{"session.delete"})
 	RegisterGate(GateTerminate, []string{"session.terminate"}, "session_terminate")
+	RegisterGate(GateNameSource, nil)
 }

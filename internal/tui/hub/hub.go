@@ -170,8 +170,8 @@ type (
 	// TreeIntent loads a row's subagent tree (session.tree) for Tab.
 	TreeIntent struct{ SessionID string }
 	// RenameIntent renames a session (session.update); Old is the name
-	// it had, put back if the update fails.
-	RenameIntent struct{ SessionID, Name, Old string }
+	// it had and OldSource its name_source, put back if the update fails.
+	RenameIntent struct{ SessionID, Name, Old, OldSource string }
 	// DeleteManyIntent deletes every session of a group (Ctrl+X twice on
 	// its header).
 	DeleteManyIntent struct {
@@ -221,6 +221,10 @@ type Options struct {
 	CanShell bool
 	// CanWorktree: the daemon creates worktree sessions (/isolate worktree).
 	CanWorktree bool
+	// NameSource: the daemon tells a renamed session's name from the one
+	// given at creation (Entry.NameSource, feature session_name_source).
+	// Without it every name counts as the user's for Ctrl+R.
+	NameSource bool
 }
 
 // Defaults are the hub-only settings of new sessions (HUB-10): /model,
@@ -575,7 +579,7 @@ func (h *Hub) SetOverview(entries []Entry, err string, at time.Time, fallback bo
 		case e == nil, e.Name == p.name, !p.until.IsZero() && !at.Before(p.until):
 			delete(h.renamed, id)
 		default:
-			e.Name = p.name
+			e.Name, e.NameSource = p.name, "user"
 		}
 	}
 	h.entries = next
@@ -1800,9 +1804,14 @@ type pendingName struct {
 const renameConfirm = 10 * time.Second
 
 // startRename edits the selected session's name in place (Ctrl+R, as
-// Claude Code's agents:rename): the name cell becomes a field holding the
-// current name, caret at the end. A group header or a session still
-// starting has no name to edit: the key does nothing there.
+// Claude Code's agents:rename): the name cell becomes a field, caret at
+// the end. Claude Code 2.1.336 prefills it with the session's own name
+// (state.name, white space collapsed) and leaves it empty for a session
+// that has none and is labelled from its prompt; in sxh that is a name
+// given at creation (the hub names a dispatch after its prompt), so the
+// field starts empty unless a rename set the name (name_source "user").
+// A group header or a session still starting has no name to edit: the
+// key does nothing there.
 func (h *Hub) startRename() tea.Cmd {
 	r := h.selRow()
 	if r == nil || r.kind == rowHeader {
@@ -1817,8 +1826,19 @@ func (h *Hub) startRename() tea.Cmd {
 		return nil
 	}
 	h.mode, h.renID = "rename", e.SessionID
-	h.ren.SetValue(strings.TrimSpace(e.Name))
+	h.ren.SetValue(h.renamePrefill(e))
 	return nil
+}
+
+// renamePrefill is the text the rename field starts with: the session's
+// name when the user chose it, else "" (see startRename).
+func (h *Hub) renamePrefill(e *Entry) string {
+	if h.o.NameSource && e.NameSource != "user" {
+		if _, ok := h.renamed[e.SessionID]; !ok {
+			return ""
+		}
+	}
+	return strings.Join(strings.Fields(e.Name), " ")
 }
 
 // saveRename saves the edited name (Enter): trimmed; an empty or
@@ -1831,16 +1851,24 @@ func (h *Hub) saveRename() tea.Cmd {
 	h.mode, h.renID = "", ""
 	h.ren.Clear()
 	e := h.entries[id]
-	if e == nil || name == "" || name == e.Name {
+	// Claude Code saves any non-empty name; an unchanged one the user
+	// already chose changes nothing, a derived one typed again becomes
+	// the user's.
+	if e == nil || name == "" || (name == e.Name && (e.NameSource == "user" || !h.o.NameSource)) {
 		return nil
 	}
-	old := e.Name
-	e.Name = name
+	return h.rename(e, name)
+}
+
+// rename shows name on e's row at once and emits the session.update.
+func (h *Hub) rename(e *Entry, name string) tea.Cmd {
+	in := RenameIntent{SessionID: e.SessionID, Name: name, Old: e.Name, OldSource: e.NameSource}
+	e.Name, e.NameSource = name, "user"
 	if h.renamed == nil {
 		h.renamed = map[string]pendingName{}
 	}
-	h.renamed[id] = pendingName{name: name}
-	return emit(RenameIntent{SessionID: id, Name: name, Old: old})
+	h.renamed[e.SessionID] = pendingName{name: name}
+	return emit(in)
 }
 
 // RenameDone reports the result of a rename (session.update): on success
@@ -1861,7 +1889,7 @@ func (h *Hub) RenameDone(r RenameIntent, err error, now time.Time) {
 	}
 	delete(h.renamed, r.SessionID)
 	if e := h.entries[r.SessionID]; e != nil && e.Name == r.Name {
-		e.Name = r.Old
+		e.Name, e.NameSource = r.Old, r.OldSource
 	}
 	h.result_("Couldn't rename: " + err.Error() + " · the session may have been removed")
 }
@@ -2019,16 +2047,10 @@ func (h *Hub) replyCommand(e *Entry, text string) tea.Cmd {
 			h.result = "/rename <name> · or ctrl+r on the row"
 			return nil
 		}
-		if newName == e.Name {
+		if newName == e.Name && (e.NameSource == "user" || !h.o.NameSource) {
 			return nil
 		}
-		old := e.Name
-		e.Name = newName
-		if h.renamed == nil {
-			h.renamed = map[string]pendingName{}
-		}
-		h.renamed[e.SessionID] = pendingName{name: newName}
-		return emit(RenameIntent{SessionID: e.SessionID, Name: newName, Old: old})
+		return h.rename(e, newName)
 	case "interrupt", "stop":
 		if e.TurnID == "" {
 			h.result = "no turn is running"

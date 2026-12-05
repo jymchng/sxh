@@ -25,6 +25,7 @@ type QuestionAnswerIntent struct {
 const (
 	ActionQuestionNext keymap.Action = "question:next"
 	ActionQuestionPrev keymap.Action = "question:prev"
+	ActionQuestionEdit keymap.Action = "question:externalEditor"
 )
 
 func init() {
@@ -32,6 +33,17 @@ func init() {
 	keymap.RegisterAction(keymap.ActionInfo{Name: ActionQuestionPrev, Description: "Previous question"})
 	keymap.RegisterBinding(keymap.Binding{Context: keymap.Question, Keys: "tab", Action: ActionQuestionNext})
 	keymap.RegisterBinding(keymap.Binding{Context: keymap.Question, Keys: "shift+tab", Action: ActionQuestionPrev})
+	keymap.RegisterAction(keymap.ActionInfo{Name: ActionQuestionEdit, Description: "Edit the typed answer in $EDITOR"})
+	keymap.RegisterBinding(keymap.Binding{Context: keymap.Question, Keys: "ctrl+g", Action: ActionQuestionEdit})
+}
+
+// QuestionEditIntent asks the app to open the "Type something." answer
+// in $VISUAL/$EDITOR (ctrl+g, as Claude Code's chat:externalEditor on
+// that row); the app hands the saved text back with SetOther.
+type QuestionEditIntent struct {
+	InteractionID string
+	Question      int
+	Text          string
 }
 
 // QuestionOptions configure the question pane.
@@ -39,6 +51,7 @@ type QuestionOptions struct {
 	ClientID  string
 	CanAnswer bool   // controller role (questions need controller)
 	Role      string // shown when the role cannot answer
+	Editor    string // editor name for "ctrl+g to edit in <editor>" ("" hides it)
 }
 
 // QuestionPane is the AskUserQuestion pane (design §2.4.3, captures
@@ -52,6 +65,7 @@ type QuestionPane struct {
 	cursor []int
 	picked []map[int]bool
 	other  []string
+	ocur   []int // caret (rune index) in other[i]
 	done   []bool
 	subCur int // review tab cursor: 0 submit, 1 cancel
 	sent   bool
@@ -66,7 +80,7 @@ func NewQuestion(in *state.Interaction, o QuestionOptions) *QuestionPane {
 	qs := in.Questions()
 	p := &QuestionPane{id: QuestionID(in.ID), iid: in.ID, o: o, qs: qs,
 		cursor: make([]int, len(qs)), picked: make([]map[int]bool, len(qs)),
-		other: make([]string, len(qs)), done: make([]bool, len(qs))}
+		other: make([]string, len(qs)), ocur: make([]int, len(qs)), done: make([]bool, len(qs))}
 	for i := range qs {
 		p.picked[i] = map[int]bool{}
 	}
@@ -129,37 +143,48 @@ func (p *QuestionPane) switchTab(d int) {
 	p.notice = ""
 }
 
-// typing reports whether a key is text for the "Type something." field.
+// onOther reports whether the "Type something." row has the focus.
+func (p *QuestionPane) onOther() bool {
+	return !p.onReview() && p.cursor[p.tab] == p.otherRow(p.tab)
+}
+
+// typing reports whether a key is text or caret movement for the
+// focused "Type something." field (Claude Code: the row is a text input,
+// so digits, j/k and ←/→ edit it; ↑/↓, Tab, Enter and Esc still act).
 func (p *QuestionPane) typing(a keymap.Action, key string) bool {
-	if p.onReview() || p.cursor[p.tab] != p.otherRow(p.tab) {
+	if !p.onOther() {
 		return false
 	}
 	switch a {
 	case keymap.SelectChoose:
 		return true
 	case keymap.SelectPrev, keymap.SelectNext:
-		return key != "up" && key != "down"
+		return len([]rune(key)) == 1 // j, k (ctrl+p/ctrl+n still move)
 	case keymap.TabsPrev, keymap.TabsNext:
-		return false
+		return true // ←/→ move the caret
 	}
 	return false
+}
+
+// cancel declines the question set (Esc, or Enter on an empty
+// "Type something." field: Claude Code's input cancels on an empty
+// submit).
+func (p *QuestionPane) cancel(env Env) tea.Cmd {
+	if !p.o.CanAnswer {
+		return Close(p.id, "")
+	}
+	if p.disabled(env) {
+		return nil
+	}
+	p.sent = true
+	return intent(InteractionCancelIntent{InteractionID: p.iid, Kind: state.KindQuestion, Reason: "user declined to answer"})
 }
 
 // HandleAction implements Dialog.
 func (p *QuestionPane) HandleAction(env Env, a keymap.Action, key string) (bool, tea.Cmd) {
 	if a == keymap.SelectCancel {
-		if !p.onReview() && p.cursor[p.tab] == p.otherRow(p.tab) && p.other[p.tab] != "" {
-			p.other[p.tab] = ""
-			return true, nil
-		}
-		if !p.o.CanAnswer {
-			return true, Close(p.id, "")
-		}
-		if p.disabled(env) {
-			return true, nil
-		}
-		p.sent = true
-		return true, intent(InteractionCancelIntent{InteractionID: p.iid, Kind: state.KindQuestion, Reason: "user declined to answer"})
+		// Claude Code: Esc declines at once, even with text typed.
+		return true, p.cancel(env)
 	}
 	if p.disabled(env) {
 		return true, nil
@@ -176,6 +201,11 @@ func (p *QuestionPane) HandleAction(env Env, a keymap.Action, key string) (bool,
 		p.switchTab(1)
 	case ActionQuestionPrev, keymap.TabsPrev:
 		p.switchTab(-1)
+	case ActionQuestionEdit:
+		if !p.onOther() || p.o.Editor == "" {
+			return true, nil
+		}
+		return true, intent(QuestionEditIntent{InteractionID: p.iid, Question: p.tab, Text: p.other[p.tab]})
 	case keymap.SelectChoose:
 		var n int
 		if _, err := fmt.Sscanf(key, "%d", &n); err != nil || n < 1 {
@@ -186,18 +216,21 @@ func (p *QuestionPane) HandleAction(env Env, a keymap.Action, key string) (bool,
 				return true, nil
 			}
 			p.subCur = n - 1
-			return true, p.accept()
+			return true, p.accept(env)
 		}
 		if n-1 > p.chatRow(p.tab) {
 			return true, nil
 		}
 		p.cursor[p.tab] = n - 1
-		if n-1 == p.otherRow(p.tab) {
-			return true, nil // focus the text field
+		if n-1 == p.otherRow(p.tab) && strings.TrimSpace(p.other[p.tab]) == "" {
+			// Claude Code: the number of an empty "Type something." row
+			// focuses it; with text typed it answers with that text.
+			p.ocur[p.tab] = len([]rune(p.other[p.tab]))
+			return true, nil
 		}
-		return true, p.accept()
+		return true, p.accept(env)
 	case keymap.SelectAccept:
-		return true, p.accept()
+		return true, p.accept(env)
 	default:
 		return false, nil
 	}
@@ -205,7 +238,7 @@ func (p *QuestionPane) HandleAction(env Env, a keymap.Action, key string) (bool,
 }
 
 // accept applies Enter on the focused row.
-func (p *QuestionPane) accept() tea.Cmd {
+func (p *QuestionPane) accept(env Env) tea.Cmd {
 	p.notice = ""
 	if p.onReview() {
 		if p.subCur == 1 {
@@ -228,8 +261,7 @@ func (p *QuestionPane) accept() tea.Cmd {
 		return intent(InteractionCancelIntent{InteractionID: p.iid, Kind: state.KindQuestion, Reason: "user wants to chat about this instead"})
 	case row == p.otherRow(i):
 		if strings.TrimSpace(p.other[i]) == "" {
-			p.notice = "Type an answer first"
-			return nil
+			return p.cancel(env)
 		}
 		p.picked[i] = map[int]bool{}
 		p.done[i] = true
@@ -293,46 +325,126 @@ func (p *QuestionPane) submit() tea.Cmd {
 	return intent(QuestionAnswerIntent{InteractionID: p.iid, Answers: ans})
 }
 
-// HandleKey implements Dialog: Space toggles a multi-select option; text
-// goes to the "Type something." field.
+// HandleKey implements Dialog: Space toggles a multi-select option; on
+// the "Type something." row keys edit the text at the caret.
 func (p *QuestionPane) HandleKey(env Env, msg tea.KeyPressMsg) (bool, tea.Cmd) {
 	if p.disabled(env) || p.onReview() {
 		return false, nil
 	}
 	i := p.tab
-	onOther := p.cursor[i] == p.otherRow(i)
-	switch msg.String() {
-	case "space":
-		if onOther {
-			p.other[i] += " "
-			return true, nil
-		}
-		if p.qs[i].MultiSelect && p.cursor[i] < len(p.qs[i].Options) {
-			return true, p.accept()
-		}
-		return true, nil
-	case "backspace":
-		if onOther {
-			if r := []rune(p.other[i]); len(r) > 0 {
-				p.other[i] = string(r[:len(r)-1])
-			}
-		}
-		return true, nil
+	if p.onOther() {
+		return p.editKey(msg), nil
 	}
-	if onOther && msg.Text != "" {
-		p.other[i] += term.Sanitize(msg.Text, term.Inline)
-		p.notice = ""
-		return true, nil
+	if msg.String() == "space" && p.qs[i].MultiSelect && p.cursor[i] < len(p.qs[i].Options) {
+		return true, p.accept(env)
 	}
-	return false, nil
+	return msg.String() == "space", nil
 }
 
-// Paste adds pasted text to the free-text field.
+// editKey applies one key to the focused "Type something." field: text
+// is inserted at the caret; ←/→, Home/End (Ctrl+A/E), Alt+←/→ move it;
+// Backspace, Delete, Ctrl+W (Alt+Backspace), Ctrl+U and Ctrl+K delete.
+func (p *QuestionPane) editKey(msg tea.KeyPressMsg) bool {
+	i := p.tab
+	rs := []rune(p.other[i])
+	c := max(0, min(p.ocur[i], len(rs)))
+	set := func(r []rune, cur int) {
+		p.other[i], p.ocur[i] = string(r), cur
+		p.notice = ""
+	}
+	switch msg.String() {
+	case "left", "ctrl+b":
+		p.ocur[i] = max(c-1, 0)
+	case "right", "ctrl+f":
+		p.ocur[i] = min(c+1, len(rs))
+	case "home", "ctrl+a":
+		p.ocur[i] = 0
+	case "end", "ctrl+e":
+		p.ocur[i] = len(rs)
+	case "alt+left", "alt+b", "ctrl+left":
+		p.ocur[i] = wordLeft(rs, c)
+	case "alt+right", "alt+f", "ctrl+right":
+		p.ocur[i] = wordRight(rs, c)
+	case "backspace", "ctrl+h":
+		if c > 0 {
+			set(append(rs[:c-1:c-1], rs[c:]...), c-1)
+		}
+	case "delete", "ctrl+d":
+		if c < len(rs) {
+			set(append(rs[:c:c], rs[c+1:]...), c)
+		}
+	case "ctrl+w", "alt+backspace":
+		w := wordLeft(rs, c)
+		set(append(rs[:w:w], rs[c:]...), w)
+	case "ctrl+u":
+		set(rs[c:], 0)
+	case "ctrl+k":
+		set(rs[:c], c)
+	case "space":
+		p.insert(" ")
+	default:
+		if msg.Text == "" {
+			return false
+		}
+		p.insert(msg.Text)
+	}
+	return true
+}
+
+// insert puts text at the caret of the "Type something." field.
+func (p *QuestionPane) insert(text string) {
+	i := p.tab
+	add := []rune(term.Sanitize(text, term.Inline))
+	rs := []rune(p.other[i])
+	c := max(0, min(p.ocur[i], len(rs)))
+	out := append(append(append([]rune{}, rs[:c]...), add...), rs[c:]...)
+	p.other[i], p.ocur[i] = string(out), c+len(add)
+	p.notice = ""
+}
+
+func wordLeft(rs []rune, c int) int {
+	for c > 0 && rs[c-1] == ' ' {
+		c--
+	}
+	for c > 0 && rs[c-1] != ' ' {
+		c--
+	}
+	return c
+}
+
+func wordRight(rs []rune, c int) int {
+	for c < len(rs) && rs[c] == ' ' {
+		c++
+	}
+	for c < len(rs) && rs[c] != ' ' {
+		c++
+	}
+	return c
+}
+
+// SetOther replaces question q's "Type something." text (the external
+// editor's result) and focuses that row with the caret at the end.
+func (p *QuestionPane) SetOther(q int, text string) {
+	if q < 0 || q >= len(p.qs) || p.sent {
+		return
+	}
+	text = strings.TrimRight(term.Sanitize(strings.ReplaceAll(text, "\n", " "), term.Inline), " ")
+	p.tab, p.cursor[q] = q, p.otherRow(q)
+	p.other[q], p.ocur[q] = text, len([]rune(text))
+}
+
+// Paste adds pasted text to the free-text field. As in Claude Code (the
+// row takes paste from the other rows), a paste on an option row moves
+// the focus to "Type something." first.
 func (p *QuestionPane) Paste(text string) bool {
-	if p.onReview() || p.cursor[p.tab] != p.otherRow(p.tab) {
+	if p.onReview() || p.sent {
 		return false
 	}
-	p.other[p.tab] += term.Sanitize(text, term.Inline)
+	if !p.onOther() {
+		p.cursor[p.tab] = p.otherRow(p.tab)
+		p.ocur[p.tab] = len([]rune(p.other[p.tab]))
+	}
+	p.insert(text)
 	return true
 }
 
@@ -354,37 +466,56 @@ func (p *QuestionPane) Sync(env Env, ch state.Change) tea.Cmd {
 // Height implements Dialog.
 func (p *QuestionPane) Height(env Env, w int) int { return len(p.View(env, w, 1<<20)) }
 
-// chips renders the header: `☐ Header` per question (checked when
-// answered) and `✔ Submit` for the review tab, the current one in reverse.
+// chips renders the header as Claude Code 2.1.336 does: every chip is
+// ` ☐ Header ` (` ☒ Header ` once answered) and ` ✔ Submit ` for the
+// review tab, the current one highlighted (also for a single question),
+// between `←` and `→` when there is a review tab:
+// `←  ☒ Colour  ☐ Size  ✔ Submit  →`.
 func (p *QuestionPane) chips(env Env, w int) string {
 	th, g := env.Theme, env.Glyphs
 	var parts []string
 	for i, q := range p.qs {
 		mark := g.Box
 		if p.done[i] {
-			mark = g.Check
+			mark = boxChecked(g)
 		}
 		label := strings.TrimSpace(term.Sanitize(q.Header, term.Inline))
 		if label == "" {
 			label = fmt.Sprintf("Question %d", i+1)
 		}
-		parts = append(parts, p.chip(th, mark+" "+label, i == p.tab && len(p.qs) > 1))
+		parts = append(parts, p.chip(th, " "+mark+" "+label+" ", i == p.tab))
 	}
 	if p.review() {
-		parts = append(parts, p.chip(th, g.Check+" Submit", p.onReview()))
+		parts = append(parts, p.chip(th, " "+g.Check+" Submit ", p.onReview()))
 	}
-	row := " " + strings.Join(parts, " ")
+	row := strings.Join(parts, "")
 	if p.review() {
-		row = " " + g.Left + " " + strings.Join(parts, " ") + " " + g.Right
+		// The arrow at an end is inactive (Claude Code's "inactive" colour).
+		left, right := g.Left, g.Right
+		if p.tab == 0 {
+			left = th.Render(theme.Rule, left)
+		}
+		if p.onReview() {
+			right = th.Render(theme.Rule, right)
+		}
+		row = left + " " + row + " " + right
 	}
 	return term.Truncate(row, w)
 }
 
+// boxChecked is Claude Code's answered-question mark (☒; [x] in ASCII).
+func boxChecked(g *term.GlyphSet) string {
+	if g.ASCII {
+		return "[x]"
+	}
+	return "☒"
+}
+
 func (p *QuestionPane) chip(th *theme.Theme, s string, current bool) string {
 	if current {
-		return th.RenderMerged(" "+s+" ", theme.SelectionBg, theme.TextStrong)
+		return th.RenderMerged(s, theme.SelectionBg, theme.TextStrong)
 	}
-	return th.Render(theme.Suggestion, s)
+	return s
 }
 
 // View implements Dialog.
@@ -424,16 +555,7 @@ func (p *QuestionPane) View(env Env, w, h int) []string {
 				}
 			}
 		}
-		other := p.other[p.tab]
-		focusedOther := p.cursor[p.tab] == p.otherRow(p.tab)
-		label := "Type something."
-		if other != "" {
-			label = other
-		}
-		if focusedOther && !p.disabled(env) {
-			label += "▏"
-		}
-		opts = append(opts, p.row(env, p.otherRow(p.tab), fmt.Sprintf("%d. ", p.otherRow(p.tab)+1), label, focusedOther, w)...)
+		opts = append(opts, p.otherRowView(env, w)...)
 		opts = append(opts, th.Render(theme.Rule, strings.Repeat(g.Rule, w)))
 		opts = append(opts, p.row(env, p.chatRow(p.tab), fmt.Sprintf("%d. ", p.chatRow(p.tab)+1), "Chat about this", p.cursor[p.tab] == p.chatRow(p.tab), w)...)
 	}
@@ -446,6 +568,10 @@ func (p *QuestionPane) View(env Env, w, h int) []string {
 	}
 	if q := p.qs; !p.onReview() && len(q) > 0 && q[p.tab].MultiSelect {
 		hint = "Space to toggle · " + hint
+	}
+	if p.onOther() && p.o.Editor != "" {
+		// Claude Code adds the external editor while the row has focus.
+		hint = strings.TrimSuffix(hint, " · Esc to cancel") + " · ctrl+g to edit in " + p.o.Editor + " · Esc to cancel"
 	}
 	switch {
 	case !p.o.CanAnswer:
@@ -463,6 +589,148 @@ func (p *QuestionPane) View(env Env, w, h int) []string {
 		}
 	}
 	return f.Render(env, append(out, opts...), w, h)
+}
+
+// otherRowView renders the "Type something." row as Claude Code's
+// select input (2.1.336, live capture 2026-12-05): `❯ 3. ` then, when
+// empty, the placeholder with its first character as the caret (inverse,
+// normal colour) and the rest dim; else the text in the normal colour,
+// word-wrapped under the label column, with the caret drawn as an inverse
+// cell (a blank one at the end). The terminal cursor stays hidden.
+// Unfocused, an answered text ends in a green ✔.
+func (p *QuestionPane) otherRowView(env Env, w int) (lines []string) {
+	th, g := env.Theme, env.Glyphs
+	i := p.tab
+	q := p.qs[i]
+	focused := p.onOther()
+	inert := !p.o.CanAnswer
+	marker := "  "
+	if focused && !inert {
+		marker = th.Render(theme.Suggestion, g.Prompt) + " "
+	}
+	num := fmt.Sprintf("%d. ", p.otherRow(i)+1)
+	iw := 2 + term.Width(num)
+	avail := max1(w - iw)
+	lead := marker + th.Render(theme.Subtle, num)
+	caret := focused && !p.disabled(env)
+	inv := th.Spec(theme.Text)
+	inv.Reverse = true
+	rs := []rune(p.other[i])
+	if len(rs) == 0 {
+		ph := []rune(term.Truncate("Type something.", avail))
+		if q.MultiSelect {
+			ph = []rune(term.Truncate("Type something", avail)) // Claude Code drops the period there
+		}
+		if caret {
+			return []string{lead + inv.Render(string(ph[0])) + th.Render(theme.Subtle, string(ph[1:]))}
+		}
+		return []string{lead + th.Render(theme.Subtle, string(ph))}
+	}
+	rows := wrapRunes(rs, avail)
+	c := max(0, min(p.ocur[i], len(rs)))
+	crow, ccol := caretAt(rs, rows, c)
+	if ccol >= avail { // past a full row: the caret starts the next one
+		if crow == len(rows)-1 {
+			rows = append(rows, [2]int{len(rs), len(rs)})
+		}
+		crow, ccol = crow+1, 0
+	}
+	pad := strings.Repeat(" ", iw)
+	for k, r := range rows {
+		text := string(rs[r[0]:r[1]])
+		if inert {
+			text = th.Render(theme.Subtle, text)
+		}
+		if caret && k == crow {
+			// The caret cell: the character under it, or a blank past the
+			// row's text (the end, or the space a wrap leaves out).
+			at := r[0] + runeAtCol(rs[r[0]:r[1]], ccol)
+			cell, rest := " ", ""
+			if at < r[1] {
+				cell, rest = string(rs[at]), string(rs[at+1:r[1]])
+			}
+			text = string(rs[r[0]:at]) + inv.Render(cell) + rest
+		}
+		if k == 0 {
+			lines = append(lines, lead+text)
+		} else {
+			lines = append(lines, pad+text)
+		}
+	}
+	if !focused && p.done[i] && !anyTrue(p.picked[i]) {
+		last := len(lines) - 1
+		if term.Width(lines[last])+2 <= w {
+			lines[last] += " " + th.Render(theme.Success, g.Check)
+		}
+	}
+	return lines
+}
+
+// runeAtCol is the index in rs of the rune at display column col
+// (len(rs) past the end).
+func runeAtCol(rs []rune, col int) int {
+	w := 0
+	for i, r := range rs {
+		if w >= col {
+			return i
+		}
+		w += term.Width(string(r))
+	}
+	return len(rs)
+}
+
+// wrapRunes word-wraps rs into rows of at most avail cells: a row breaks
+// after its last space when it can (the space is not drawn), else
+// inside the word.
+func wrapRunes(rs []rune, avail int) [][2]int {
+	var rows [][2]int
+	start := 0
+	for start < len(rs) {
+		width, j, space := 0, start, -1
+		for j < len(rs) {
+			rw := term.Width(string(rs[j]))
+			if width+rw > avail {
+				break
+			}
+			if rs[j] == ' ' {
+				space = j
+			}
+			width += rw
+			j++
+		}
+		switch {
+		case j == len(rs):
+			rows = append(rows, [2]int{start, j})
+			return rows
+		case rs[j] == ' ':
+			rows = append(rows, [2]int{start, j})
+			start = j + 1
+		case space > start:
+			rows = append(rows, [2]int{start, space})
+			start = space + 1
+		default:
+			if j == start {
+				j++ // a cell wider than the row
+			}
+			rows = append(rows, [2]int{start, j})
+			start = j
+		}
+	}
+	return rows
+}
+
+// caretAt locates rune index c in rows: (row, display column).
+func caretAt(rs []rune, rows [][2]int, c int) (int, int) {
+	for k, r := range rows {
+		last := k == len(rows)-1
+		if c >= r[0] && (c < r[1] || c == r[1] && (last || rows[k+1][0] > r[1])) {
+			return k, term.Width(string(rs[r[0]:c]))
+		}
+		if !last && c > r[1] && c < rows[k+1][0] {
+			return k + 1, 0
+		}
+	}
+	return len(rows) - 1, term.Width(string(rs[rows[len(rows)-1][0]:]))
 }
 
 // row renders one option row: `❯ 1. label` focused, `  1. label` not.
