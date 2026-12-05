@@ -210,13 +210,33 @@ it calls (`zBe`/`Ie`/`LG`/`uDe`, B) and live runs of Claude Code 2.1.336
 |---|---|---|---|
 | G1 | Ctrl+B on a running `!` | Hint `(ctrl+b ctrl+b (twice) to run in background)` under `Running… (2s)` from 2 s (L); Ctrl+B moves it: `⎿ Command was manually backgrounded by user with ID: bj5voa26k. Output is being written to: …/tasks/bj5voa26k.output.`, footer `1 shell · ↓ to manage`, no toast (L) | `session.shell_background` (by idempotency key); same rows and report with sxh's process id and log path; the process appears in the tasks footer |
 | G2 | What the model is told, and when | Nothing at once: `shouldQuery` is false when `backgroundTaskId` is set (B); the history gets `<local-command-caveat>The command below was run directly in Claude Code, …</local-command-caveat>`, `<bash-input>…`, `<bash-stdout>Command was manually backgrounded …</bash-stdout><bash-stderr></bash-stderr>` (L, api-request-blob) | Same three blocks (`no_reply` item); no answering turn |
-| G3 | On completion | `● Background command "sleep 25; echo BGDONE" completed (exit code 0)`; a `<task-notification>` (status, summary, output file) starts a turn and the model answers (L) | The process manager's exit notice (`Background command "<command>" completed (exit code 0)` plus the output tail) starts a turn; the TUI draws the same `●` row (BG-29) |
-| G4 | Timeout | Default 120 s; at the timeout the command is **moved to the background**, not killed: stdout = output so far + `Command did not complete within its 120s timeout and was moved to the background (ID: …). Output is being written to: … You will be notified when it completes. It is running now: do not start a second copy while it runs. If it is no longer needed, stop it with TaskStop. To check interim output, use Read on that file path.`; no answer; notice on completion (L, `! echo START; sleep 150; echo T-END`) | Same (`background: "timeout"`, `tools.shell_timeout`, default 2 min) with `process_stop`/`read_file` for `TaskStop`/`Read`; with no output so far the bundle's sentence `No output had been read from it …` is added (B) |
+| G3 | On completion | `● Background command "sleep 25; echo BGDONE" completed (exit code 0)`; a `<task-notification>` starts a turn and the model answers (L). The XML (bundle `qi`, `MKo`, `mat`; live: the api-request-blob of the notice turn and this agent's own notices): `<task-notification>\n<task-id>…</task-id>\n[<tool-use-id>…</tool-use-id>\n]<output-file>…</output-file>\n<status>completed\|failed</status>\n<summary>Background command "<description or command>" completed (exit code N[: note]) \| failed with exit code N</summary>\n</task-notification>`; empty fields left out (a `!` command has no tool use); the summary XML-escaped (`&amp;`, `&lt;`, `&gt;`, quotes kept) and cut past 1000 characters to 500 + `\n\n... [N characters truncated] ...\n\n` + 300; no output quoted. The model gets it inside `<system-reminder>\n[SYSTEM NOTIFICATION - NOT USER INPUT]\nThis is an automated background-task event, NOT a message from the user.\n…\n\n<task-notification>…</task-notification>\n</system-reminder>` | Same XML for every process exit notice (a `!` command moved to the background, `run_in_background` and moved `execute_shell` calls with their call id as `tool-use-id`, `process.start` with `notify_on_exit`), same frame, same exit-code notes (grep/rg/find/diff/test, `git grep`/`git diff`); the output file is sxh's process log, which `read_file`/`Read` may read. The TUI draws the summary as the `●` row (BG-29) |
+| G4 | Timeout | Default 120 s; at the timeout the command is **moved to the background**, not killed: stdout = output so far + `Command did not complete within its 120s timeout and was moved to the background (ID: …). Output is being written to: … You will be notified when it completes. It is running now: do not start a second copy while it runs. If it is no longer needed, stop it with TaskStop. To check interim output, use Read on that file path.`; no answer; notice on completion (L, `! echo START; sleep 150; echo T-END`) | Same text, word for word (`background: "timeout"`, `tools.shell_timeout`, default 2 min); `TaskStop` and `Read` are aliases of `process_stop` and `read_file` (input `task_id`/`shell_id` → `process_id`, `file_path`/`offset`/`limit` → `path`/`offset`/`limit`), not listed to the model, recorded and gated as the sxh tool; with no output so far the bundle's sentence `No output had been read from it …` is added (B) |
 | G5 | Timeout note | None (G4) | sxh's `<bash-note>` on a timeout or a cut is removed |
 | G6 | Large successful output | Above `bashOutputMaxChars` (default 30000, UTF-16 units, B `vri`) the output is saved to `~/.claude/projects/<dir>/<session>/tool-results/<id>.txt` (whole output, 108894 bytes for `seq 1 20000`) and the model gets `<bash-stdout><persisted-output>\nOutput too large (106.3KB). Full output saved to: <path>\n\nPreview (first 2KB):\n1\n…\n527\n...\n</persisted-output></bash-stdout><bash-stderr></bash-stderr>` (L); preview = first 2000 characters cut at the last newline if past half (B `O4e`) | Same text; the file is `<shell dir>/output/<session>/<shell_id>.txt` (sxh's saved-output directory) |
 | G7 | Brackets in the preview | `<a>1</a> x>y` → `<\a\>1<\/a\> x\>y`, then `The backslash after each opening angle bracket … saved file.` before `</persisted-output>` (L) | Same (ASCII and the lookalikes of Claude Code's `UV` table) |
 | G8 | Large failed output | Not saved: `<bash-stdout></bash-stdout><bash-stderr>` + the first 30000 characters, cut mid-line, no note (L, `! seq 1 20000; false`) | Same |
-| G9 | Display of a saved output | `⎿` then `Output too large (45.8KB). Full output saved to: <path>` and the preview (collapsed to `… +N lines` when older) (L) | `Output too large (…). Full output saved to: <path>`, the preview, `...` |
+| G9 | Display of a saved output | `⎿` with an empty first row (the text after `<persisted-output>` starts with a newline), `Output too large (45.8KB). Full output saved to: <path>`, a blank row, `Preview (first 2KB):`, the preview, `...` (L). Only the latest `!` output (`latestBashOutputUUID`) is shown whole; older ones go through `lka`: trailing white space trimmed, rows of `columns − 10` cells (a longer line cut hard, not at a word), the first 3 rows (all 4 when there are exactly 4), then dim `… +N lines`; a text over `3 × 4 × (columns − 10)` characters counts N as max(1, rows left, max(lines, length / width) − 3). Live at 120 columns: `⎿` / `Output too large (106.3KB). Full output saved to: /home/…/cdbdda82-b058-4c5a` / `-a188-…/br7lvz2g3.txt` / `… +529 lines`; ctrl+o (transcript) shows all whole (L, B) | Same rows and rule for every `!` output (internal/tui/app/shell.go `collapseOutput`, `latestUserShell`); ctrl+o (Detailed) expands |
+
+Remaining differences (2026-12-05, after the G3/G4/G9 alignment):
+
+- The task id and output file are sxh's (`prc_…`, the process log under
+  the daemon's `procs` directory), not Claude Code's 9-character id and
+  `/tmp/claude-<uid>/…/tasks/<id>.output`.
+- `TaskStop` and `Read` are aliases, not tools of their own: the model
+  is not offered them by name (it sees `process_stop` and `read_file`),
+  a call by either name is recorded and shown as the sxh tool, `Read`
+  returns plain text (no `cat -n` line numbers) and drops `pages`.
+- Claude Code's other task notifications are not mirrored: the stall
+  check-in (`… is still running after …, with no new output for …`), the
+  interactive-prompt warning (`… appears to be waiting for interactive
+  input`), the `<note>` of a deadline stop, and monitor events (sxh keeps
+  its own monitor texts).
+- A process killed by a signal it did not get from sxh reads `failed
+  with exit code 128+N`; Claude Code's `killed` status (`was stopped`)
+  needs a stop request, which starts no turn in either.
+- The collapsed output does not pretty-print JSON lines first (Claude
+  Code's `s$` reformats a one-line JSON object before cutting rows).
 
 Sizes use Claude Code's formatter (`1023 bytes`, `106.3KB`, `1MB`);
 saves are capped at 1 GiB (`Output exceeded the 1GB persist limit; …`).
@@ -224,5 +244,8 @@ saves are capped at 1 GiB (`Output exceeded the 1GB persist limit; …`).
 Tests: internal/server `TestShellBackgroundByUser`,
 `TestShellTimeoutMovesToBackground`, `TestShellLargeOutputPersisted`
 (the persisted text is compared with the G6 capture); internal/application
-`shell_output_test.go`; internal/tui/app `shell_background_test.go`; live
+`shell_output_test.go`; internal/tui/app `shell_background_test.go`
+(`TestShellBlockCollapsesOlderOutput`); internal/procs
+`notification_test.go`; internal/runtime/agent `tasknotice_test.go`;
+internal/tools/builtin `aliases_test.go`; live
 `scripts/e2e-midturn-queue.sh` (steps bang-bg, bang-large).

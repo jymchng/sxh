@@ -384,6 +384,11 @@ func (m *Model) key(b *block) cacheKey {
 		k.header = m.header
 	case blockItem:
 		k.rev = b.item.Rev
+		if b.item.Type == state.ItemUserShell {
+			// Only the latest "!" output shows whole (app/shell.go): an
+			// older one is drawn again once a newer one arrives.
+			k.extra = latestItemOf(m.s, state.ItemUserShell)
+		}
 		if t := m.s.Turn(b.item.TurnID); t != nil {
 			k.rev2 = t.Rev
 		}
@@ -782,4 +787,18 @@ func (m *Model) pill(base string) string {
 		right = ansi.TruncateLeft(base, col+ow, "")
 	}
 	return left + th.Render(theme.Suggestion, txt) + right
+}
+
+// latestItemOf is the id of the session's latest item of the type.
+func latestItemOf(s *state.Session, typ string) string {
+	if s == nil {
+		return ""
+	}
+	items := s.Items()
+	for i := len(items) - 1; i >= 0; i-- {
+		if items[i].Type == typ {
+			return items[i].ID
+		}
+	}
+	return ""
 }

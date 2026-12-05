@@ -1,6 +1,7 @@
 package app
 
 import (
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -95,9 +96,9 @@ func TestShellBlockPersistedOutput(t *testing.T) {
 	f, _ := bangBgFixture(t)
 	c := transcript.RenderCtx{S: f.m.s, W: 200, O: f.m.trOptions()}
 	rows := shellBlock(userShell{Command: "seq 1 20000", Stdout: "1\n2\n3", OutputFile: "/x/out/shl_1.txt",
-		OutputSize: 108893, PreviewMore: true}, c)
-	got := ansi.Strip(strings.Join(rows, "\n"))
-	for _, want := range []string{"Output too large (106.3KB). Full output saved to: /x/out/shl_1.txt", "\n     1\n", "     3\n     ..."} {
+		OutputSize: 108893, PreviewMore: true}, c, false)
+	got := trimRows(ansi.Strip(strings.Join(rows, "\n")))
+	for _, want := range []string{"  ⎿\n     Output too large (106.3KB). Full output saved to: /x/out/shl_1.txt\n\n     Preview (first 2KB):\n     1\n", "     3\n     ..."} {
 		if !strings.Contains(got, want) {
 			t.Fatalf("persisted rows lack %q:\n%s", want, got)
 		}
@@ -107,4 +108,53 @@ func TestShellBlockPersistedOutput(t *testing.T) {
 			t.Errorf("formatFileSize(%d) = %q, want %q", n, got, want)
 		}
 	}
+}
+
+// COMP-19: Claude Code 2.1.336 shows only the latest "!" output whole; an
+// older one keeps its first 3 rows of terminal width - 10 cells (a long
+// line cut hard) and "… +N lines". Live (120 columns, `! seq 1 20000`
+// then `! seq 1 30000`): the older block read
+//
+//	⎿
+//	   Output too large (106.3KB). Full output saved to: /home/ai-slave3/.claude/projects/-tmp-ccl/cdbdda82-b058-4c5a
+//	   -a188-5852c0048227/tool-results/br7lvz2g3.txt
+//	   … +529 lines
+func TestShellBlockCollapsesOlderOutput(t *testing.T) {
+	var nums []string
+	for i := 1; i <= 527; i++ {
+		nums = append(nums, strconv.Itoa(i))
+	}
+	u := userShell{Command: "seq 1 20000", Stdout: strings.Join(nums, "\n"), PreviewMore: true, OutputSize: 108894,
+		OutputFile: "/home/ai-slave3/.claude/projects/-tmp-ccl/cdbdda82-b058-4c5a-a188-5852c0048227/tool-results/br7lvz2g3.txt"}
+	f, _ := bangBgFixture(t)
+	c := transcript.RenderCtx{S: f.m.s, W: 120, O: f.m.trOptions()}
+	got := trimRows(ansi.Strip(strings.Join(shellBlock(u, c, true), "\n")))
+	want := "  ⎿\n" +
+		"     Output too large (106.3KB). Full output saved to: /home/ai-slave3/.claude/projects/-tmp-ccl/cdbdda82-b058-4c5a\n" +
+		"     -a188-5852c0048227/tool-results/br7lvz2g3.txt\n" +
+		"     … +529 lines"
+	if !strings.HasSuffix(got, want) {
+		t.Fatalf("collapsed:\n%s\nwant suffix:\n%s", got, want)
+	}
+	// Short outputs: 4 rows stay whole, 5 collapse to 3 and "… +2 lines".
+	if above, more := collapseOutput("a\nb\nc\nd", 80); len(above) != 4 || more != 0 {
+		t.Fatalf("4 rows: %q %d", above, more)
+	}
+	if above, more := collapseOutput("a\nb\nc\nd\ne\n", 80); strings.Join(above, ",") != "a,b,c" || more != 2 {
+		t.Fatalf("5 rows: %q %d", above, more)
+	}
+	// ctrl+o (Detailed) shows every output whole.
+	c.O.Detailed = true
+	if rows := shellBlock(u, c, false); len(rows) < 500 {
+		t.Fatalf("expanded: %d rows", len(rows))
+	}
+}
+
+// trimRows drops the trailing spaces of each row.
+func trimRows(s string) string {
+	lines := strings.Split(s, "\n")
+	for i, l := range lines {
+		lines[i] = strings.TrimRight(l, " ")
+	}
+	return strings.Join(lines, "\n")
 }
