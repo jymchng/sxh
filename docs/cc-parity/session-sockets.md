@@ -130,6 +130,12 @@ reported apart.
 | control socket, a 2nd connection | 0.8–0.9 ms | 1.4–15 ms | 0.2 ms | 0.3–1.4 ms | 0.3–1.1 s |
 | after: per-session sockets | 0.9–1.0 ms | **1.2–2.2 ms** | 0.17–0.19 ms | **0.3–0.44 ms** | 0.2–0.8 s |
 
+Re-run at 09:12 with the machine loaded (load average 30, other agents
+building), after the graceful-stop fix: shared B rpc p99 98 ms, event p99
+109 ms; two connections 82 ms / 4.0 ms; per-session sockets 96 ms /
+**2.6 ms**. Under that load B's RPC p99 is dominated by CPU scheduling in
+every mode; the event p99 still shows the per-socket gain (40x).
+
 On a shared connection B's answers and events wait behind A's frames
 (p99 tens of milliseconds, max 40–80 ms); on session sockets they do
 not. **Not fixed here**: the daemon's single outbox dispatcher publishes
