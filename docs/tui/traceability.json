@@ -2437,5 +2437,131 @@
     "notes": "Owner report 2026-12-04 (claude agents Ctrl+R). Study: docs/cc-parity/agents-hub-parity.md.",
     "status": "done",
     "tests": "internal/tui/hub: TestRenameField, TestHubRenameInPlace, TestHubRenameHeaderNoop, TestHubRenamePendingAndFailure, TestHubPeekSlashRename, TestHubNameColumnWidth; tests/tui: TestHubRenameCtrlR; scripts/e2e-hub-parity.sh"
+  },
+  "NET-01": {
+    "status": "done",
+    "impl": "internal/netx/settings.go: proxy order https_proxy, HTTPS_PROXY, http_proxy, HTTP_PROXY, then network.proxy; NO_PROXY/no_proxy joined",
+    "tests": "internal/netx: TestFromEnvProxyPrecedence; live A, C",
+    "notes": "Owner 2026-12-05: networking aligned to Claude Code. Study: docs/cc-parity/networking.md, rows P1, P2."
+  },
+  "NET-02": {
+    "status": "done",
+    "impl": "internal/netx/transport.go: one shared transport, CONNECT for https, Basic proxy auth, https:// proxies",
+    "tests": "internal/netx: TestTransportUsesProxyAndNoProxy, TestTransportTunnelsHTTPS, TestDialVia; live A, C",
+    "notes": "Owner 2026-12-05: networking aligned to Claude Code. Study: docs/cc-parity/networking.md, rows P8-P10."
+  },
+  "NET-03": {
+    "status": "done",
+    "impl": "internal/netx/proxy.go: NO_PROXY matcher; loopback proxied unless listed; WebSocket never to loopback via proxy",
+    "tests": "internal/netx: TestBypassTable, TestWebSocketLoopbackNeverProxied; live B, E",
+    "notes": "Owner 2026-12-05: networking aligned to Claude Code. Study: docs/cc-parity/networking.md, rows P3-P5."
+  },
+  "NET-04": {
+    "status": "done",
+    "impl": "internal/netx/settings.go, internal/config/network.go: SOCKS/bad proxy refused at start naming the variable; scheme repair with warning",
+    "tests": "internal/netx: TestFromEnvRejectsSOCKS; internal/config: TestValidateNetwork; live F",
+    "notes": "Owner 2026-12-05: networking aligned to Claude Code. Study: docs/cc-parity/networking.md, rows P6, P7."
+  },
+  "NET-05": {
+    "status": "done",
+    "impl": "internal/netx/tls.go: system store + NODE_EXTRA_CA_CERTS/SXH_EXTRA_CA_CERTS/network.extra_ca_certs; CLAUDE_CODE_CERT_STORE; NODE_TLS_REJECT_UNAUTHORIZED=0",
+    "tests": "internal/netx: TestExtraCACerts",
+    "notes": "Owner 2026-12-05: networking aligned to Claude Code. Study: docs/cc-parity/networking.md, rows T1, T2, T5."
+  },
+  "NET-06": {
+    "status": "done",
+    "impl": "internal/netx/tls.go, pkcs8.go: mTLS from CLAUDE_CODE_CLIENT_*, encrypted keys, reload on change",
+    "tests": "internal/netx: TestMutualTLS",
+    "notes": "Owner 2026-12-05: networking aligned to Claude Code. Study: docs/cc-parity/networking.md, rows T3, T4."
+  },
+  "NET-07": {
+    "status": "done",
+    "impl": "internal/providers/retry.go: backoff schedule, Retry-After/retry-after-ms, 60 s limit",
+    "tests": "internal/providers: TestRetryPolicyDelayTable, TestParseRetryAfter",
+    "notes": "Owner 2026-12-05: networking aligned to Claude Code. Study: docs/cc-parity/networking.md, rows A3, A4."
+  },
+  "NET-08": {
+    "status": "done",
+    "impl": "internal/providers/retry.go RetryPolicyFromEnv: CLAUDE_CODE_MAX_RETRIES/SXH_MAX_RETRIES/network.max_retries, overloaded delays",
+    "tests": "internal/providers: TestRetryPolicyFromEnv; live G",
+    "notes": "Owner 2026-12-05: networking aligned to Claude Code. Study: docs/cc-parity/networking.md, rows A3, A6."
+  },
+  "NET-09": {
+    "status": "done",
+    "impl": "internal/providers/errors.go: x-should-retry, 408/409/429/5xx, certificate errors not retried, request id in errors",
+    "tests": "internal/providers: TestClassifyResponseTable",
+    "notes": "Owner 2026-12-05: networking aligned to Claude Code. Study: docs/cc-parity/networking.md, rows A5, A7, T6."
+  },
+  "NET-10": {
+    "status": "done",
+    "impl": "internal/runtime/agent/loop.go: provider retry policy in the loop",
+    "tests": "internal/runtime/agent: TestLoopRetryPolicy",
+    "notes": "Owner 2026-12-05: networking aligned to Claude Code. Study: docs/cc-parity/networking.md, rows A3."
+  },
+  "NET-11": {
+    "status": "done",
+    "impl": "internal/providers/send.go: header timeout (API_TIMEOUT_MS, SXH_API_TIMEOUT, provider timeout, network.api_timeout; 10 min); X-Client-Request-Id",
+    "tests": "internal/providers: TestSendHeaderTimeout, TestResolveTimeouts; live G",
+    "notes": "Owner 2026-12-05: networking aligned to Claude Code. Study: docs/cc-parity/networking.md, rows A1, A7."
+  },
+  "NET-12": {
+    "status": "done",
+    "impl": "internal/providers/send.go: stream idle watchdog",
+    "tests": "internal/providers: TestSendIdleTimeout, TestResolveTimeouts",
+    "notes": "Owner 2026-12-05: networking aligned to Claude Code. Study: docs/cc-parity/networking.md, rows A2."
+  },
+  "NET-13": {
+    "status": "done",
+    "impl": "internal/config/config.go applyAnthropicEnv",
+    "tests": "internal/config: TestApplyAnthropicEnv",
+    "notes": "Owner 2026-12-05: networking aligned to Claude Code. Study: docs/cc-parity/networking.md, rows A8, A9."
+  },
+  "NET-14": {
+    "status": "done",
+    "impl": "internal/netx/settingsenv.go ApplySettingsEnv, internal/settings/paths.go EnvSources, cmd/sxh-daemon/main.go",
+    "tests": "internal/netx: TestApplySettingsEnv; live D, E",
+    "notes": "Owner 2026-12-05: networking aligned to Claude Code. Study: docs/cc-parity/networking.md, rows S1, S2."
+  },
+  "NET-15": {
+    "status": "done",
+    "impl": "internal/mcp/pool.go CallbackPortFromEnv, oauth.go checkTokenEndpoint; MCP HTTP/SSE/OAuth on netx",
+    "tests": "internal/mcp: TestMCPNetworkEnv",
+    "notes": "Owner 2026-12-05: networking aligned to Claude Code. Study: docs/cc-parity/networking.md, rows O1, O4, O5."
+  },
+  "NET-16": {
+    "status": "done",
+    "impl": "internal/config/network.go applyMCPEnv; internal/mcp/pool.go 30 s start-up default",
+    "tests": "internal/config: TestApplyMCPEnv",
+    "notes": "Owner 2026-12-05: networking aligned to Claude Code. Study: docs/cc-parity/networking.md, rows O2, O3."
+  },
+  "NET-17": {
+    "status": "done",
+    "impl": "internal/netx/toolenv.go ToolProxyEnv, internal/application/shell.go",
+    "tests": "internal/netx: TestToolProxyEnv",
+    "notes": "Owner 2026-12-05: networking aligned to Claude Code. Study: docs/cc-parity/networking.md, rows O7."
+  },
+  "NET-18": {
+    "status": "done",
+    "impl": "internal/sandbox/proxy.go upstream chaining",
+    "tests": "internal/sandbox: TestProxyChainsThroughUpstream",
+    "notes": "Owner 2026-12-05: networking aligned to Claude Code. Study: docs/cc-parity/networking.md, rows O8."
+  },
+  "NET-19": {
+    "status": "done",
+    "impl": "internal/sandbox/socks.go",
+    "tests": "internal/sandbox: TestProxySOCKS5",
+    "notes": "Owner 2026-12-05: networking aligned to Claude Code. Study: docs/cc-parity/networking.md, rows O8."
+  },
+  "NET-20": {
+    "status": "done",
+    "impl": "internal/sandbox/sandbox.go ProxyEnv",
+    "tests": "internal/sandbox: TestProxyEnv",
+    "notes": "Owner 2026-12-05: networking aligned to Claude Code. Study: docs/cc-parity/networking.md, rows O8."
+  },
+  "NET-21": {
+    "status": "done",
+    "impl": "internal/sandbox/bridge.go GIT_SSH_COMMAND through CONNECT",
+    "tests": "internal/sandbox: TestRunConnect",
+    "notes": "Owner 2026-12-05: networking aligned to Claude Code. Study: docs/cc-parity/networking.md, rows O8."
   }
 }

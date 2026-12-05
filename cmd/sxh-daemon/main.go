@@ -17,10 +17,12 @@ import (
 	"github.com/sxh-io/sxh/internal/fsperm"
 	"github.com/sxh-io/sxh/internal/lockfile"
 	_ "github.com/sxh-io/sxh/internal/modules/all"
+	"github.com/sxh-io/sxh/internal/netx"
 	"github.com/sxh-io/sxh/internal/observability"
 	"github.com/sxh-io/sxh/internal/plugins/plugincli"
 	"github.com/sxh-io/sxh/internal/runtimedir"
 	"github.com/sxh-io/sxh/internal/server"
+	"github.com/sxh-io/sxh/internal/settings"
 	"github.com/sxh-io/sxh/internal/version"
 )
 
@@ -42,6 +44,12 @@ func main() {
 		fmt.Println(version.Full())
 		return
 	}
+
+	// Network variables in the settings files' "env" objects (Claude
+	// Code's ~/.claude/settings.json included) become the daemon's own
+	// environment before the configuration reads it, as Claude Code
+	// applies its settings' env at start-up (docs/cc-parity/networking.md).
+	envApplied, envWarnings := netx.ApplySettingsEnv(settings.EnvSources(), os.Setenv)
 
 	cfg, err := config.LoadRuntime(*cfgPath, func(c *config.Config) {
 		if *dbPath != "" {
@@ -65,6 +73,12 @@ func main() {
 		if logger, err = observability.NewLogger(*logLevel, cfg.Log.Format); err != nil {
 			fatal("logger: %v", err)
 		}
+	}
+	for _, a := range envApplied {
+		logger.Info("network variable from settings env", "name", a.Name, "source", a.Source)
+	}
+	for _, w := range envWarnings {
+		logger.Warn(w)
 	}
 	// The socket goes in a verified runtime directory (ARCH-12, ARCH-13).
 	if err := runtimedir.ForDaemon(cfg, logger); err != nil {

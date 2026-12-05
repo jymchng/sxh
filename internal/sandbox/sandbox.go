@@ -3,6 +3,7 @@ package sandbox
 import (
 	"context"
 	"errors"
+	"net"
 	"os"
 	"runtime"
 	"strings"
@@ -182,14 +183,34 @@ func (b *Backend) Env(s Spec) []string {
 	return nil
 }
 
-// ProxyEnv is the environment that sends a command's HTTP and HTTPS
-// traffic to the proxy at addr ("127.0.0.1:port").
+// sandboxNoProxy are the destinations sandboxed commands reach without
+// the proxy: the sandbox's own loopback and the private ranges (Claude
+// Code's sandbox runtime sets the same list).
+const sandboxNoProxy = "localhost,127.0.0.1,::1,169.254.0.0/16,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16"
+
+// ProxyEnv is the environment that sends a command's traffic to the
+// proxy at addr ("127.0.0.1:port"), as Claude Code's sandbox runtime
+// does: the HTTP proxy variables (upper and lower case, ALL_PROXY and
+// GRPC_PROXY too), SOCKS for FTP and rsync, Docker's and the Google
+// Cloud SDK's own variables, NO_PROXY for loopback and private ranges,
+// and GIT_SSH_COMMAND tunnelling git's ssh through CONNECT.
 func ProxyEnv(addr string) []string {
 	u := "http://" + addr
-	return []string{
+	socks := "socks5h://" + addr
+	host, port, _ := net.SplitHostPort(addr)
+	env := []string{
+		"SANDBOX_RUNTIME=1",
+		"NO_PROXY=" + sandboxNoProxy, "no_proxy=" + sandboxNoProxy,
 		"HTTP_PROXY=" + u, "HTTPS_PROXY=" + u, "http_proxy=" + u, "https_proxy=" + u,
-		"NO_PROXY=", "no_proxy=",
+		"ALL_PROXY=" + u, "all_proxy=" + u, "GRPC_PROXY=" + u, "grpc_proxy=" + u,
+		"FTP_PROXY=" + socks, "ftp_proxy=" + socks, "RSYNC_PROXY=" + addr,
+		"DOCKER_HTTP_PROXY=" + u, "DOCKER_HTTPS_PROXY=" + u,
+		"CLOUDSDK_PROXY_TYPE=http", "CLOUDSDK_PROXY_ADDRESS=" + host, "CLOUDSDK_PROXY_PORT=" + port,
 	}
+	if self, err := os.Executable(); err == nil && !strings.ContainsAny(self, " '\"$`\\") {
+		env = append(env, "GIT_SSH_COMMAND=ssh -o ControlMaster=no -o ControlPath=none -o ProxyCommand='"+self+" "+connectArg+" "+addr+" %h %p'")
+	}
+	return env
 }
 
 // depth orders mount operations and profile rules: shallow paths first.

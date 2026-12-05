@@ -17,7 +17,7 @@ const anthropicVersion = "2023-06-01"
 // configuration: configured model entries (capabilities from config,
 // else the id heuristic), optional endpoint discovery, the single
 // default model, and fallback targets. hc is used for discovery (nil =
-// http.DefaultClient).
+// netx.Client(0)).
 func BuildCatalog(cfg *config.Config, hc *http.Client) *providers.Catalog {
 	specs := make([]providers.ProviderSpec, 0, len(cfg.Providers.Registry))
 	for name, pc := range cfg.Providers.Registry {

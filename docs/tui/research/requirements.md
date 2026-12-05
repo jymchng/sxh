@@ -596,6 +596,34 @@ Owner decision in the memory study: every session of a project gets the same ins
 | HEAD-21 | When a reply is cut because thinking used up the output limit, the error suggests lowering the effort (`Lower the effort level to leave room for a reply.`), naming `/effort` or the key. | EF §8 | binary | applicable | P2* | both |
 | HEAD-22 | Usage metrics: the daemon exposes per-request token counts by type (input, output, cache read, cache write) and cost, labelled by model, provider and session kind (main or child), on its metrics endpoint, for scraping into the user's own monitoring. Nothing is pushed anywhere by default (HEAD-19). | USG §2.11; Documented (monitoring-usage: `claude_code.cost.usage`, `claude_code.token.usage`) | documented | adapted: pull metrics on the daemon's own endpoint instead of OTLP export | P3* | daemon |
 
+### 1.20 NET — outbound networking
+
+Study: [docs/cc-parity/networking.md](../../cc-parity/networking.md).
+
+| ID | Requirement | Evidence | Class | Applicability | Pri | Side |
+|---|---|---|---|---|---|---|
+| NET-01 | Outbound proxy: the first non-empty of `https_proxy`, `HTTPS_PROXY`, `http_proxy`, `HTTP_PROXY` serves every request; `NO_PROXY` and `no_proxy` are both read and joined. | binary (`lhn`, `o7d`, `Cnl`); network-config docs | binary | applicable | P1* | daemon |
+| NET-02 | Requests go through the proxy (absolute-form for http, CONNECT for https), with Basic proxy auth from URL credentials; `https://` proxies work. | network-config docs | documented | applicable | P1* | daemon |
+| NET-03 | `NO_PROXY` matching: `*`, host, `.domain`/`*.domain`, `host:port`, IP, CIDR; loopback proxied unless listed; WebSocket never sent to loopback through the proxy. | binary (`s7d`, `dhn`) | binary | applicable | P1* | daemon |
+| NET-04 | A SOCKS or unparsable proxy is refused naming its variable; a value without a scheme is repaired to `http://` with a warning. | network-config docs; binary (scheme repair) | documented | adapted: refused at daemon start instead of per request | P1* | daemon |
+| NET-05 | Extra CAs from `NODE_EXTRA_CA_CERTS` on top of the system store; `CLAUDE_CODE_CERT_STORE` accepted; `NODE_TLS_REJECT_UNAUTHORIZED=0` disables verification with a warning. | network-config docs; binary | documented | adapted: the system store serves as `bundled` | P1* | daemon |
+| NET-06 | Mutual TLS from `CLAUDE_CODE_CLIENT_CERT`, `CLAUDE_CODE_CLIENT_KEY`, `CLAUDE_CODE_CLIENT_KEY_PASSPHRASE` (encrypted keys), re-read when the files change. | network-config docs; binary | documented | applicable | P1* | daemon |
+| NET-07 | Model request retry schedule: 500 ms doubling to 32 s with up to 25% jitter; `Retry-After`/`retry-after-ms` honoured; a wait over 60 s fails. | binary | binary | applicable | P1* | daemon |
+| NET-08 | `CLAUDE_CODE_MAX_RETRIES` (default 10, clamped to 15) and the overloaded backoff variables. | binary | binary | applicable | P1* | daemon |
+| NET-09 | Retry classification: `x-should-retry`, 408/409/429/5xx and connection errors retryable, certificate errors not; errors quote the client request id. | binary | binary | applicable | P1* | daemon |
+| NET-10 | The agent loop applies the provider's retry policy. | sxh design | sxh-design | applicable | P1* | daemon |
+| NET-11 | `API_TIMEOUT_MS` (default 10 min) bounds the wait for response headers; every request carries `X-Client-Request-Id`. | binary | binary | applicable | P1* | daemon |
+| NET-12 | Stream idle watchdog: `CLAUDE_STREAM_IDLE_TIMEOUT_MS` (5 to 30 min, default 5), `API_FORCE_IDLE_TIMEOUT=0` disables it. | binary | binary | applicable | P2* | daemon |
+| NET-13 | `ANTHROPIC_BASE_URL`, `ANTHROPIC_API_KEY`, `ANTHROPIC_CUSTOM_HEADERS` fill unset fields of `anthropic` providers. | settings docs | documented | applicable | P1* | daemon |
+| NET-14 | Network variables in settings files' `env` (Claude Code's `~/.claude/settings.json`, sxh user, managed) apply to the daemon's own requests; the telemetry switches are accepted. | settings docs; binary | documented | adapted: user and managed scopes only (one daemon serves many workspaces) | P1* | daemon |
+| NET-15 | MCP: `MCP_OAUTH_CALLBACK_PORT`; OAuth credentials only to https or loopback token endpoints; MCP HTTP/SSE/OAuth use the shared transport. | binary | binary | applicable | P2* | daemon |
+| NET-16 | `MCP_TIMEOUT` and `MCP_TOOL_TIMEOUT` (ms); MCP start-up default 30 s. | binary; MCP docs | documented | adapted: default call timeout 120 s then background | P2* | daemon |
+| NET-17 | Shell commands get the proxy variables other tools read (Yarn, npm, global-agent, Electron, Docker, gcloud, fsspec, JVM). | binary (`RAi`) | binary | applicable | P2* | daemon |
+| NET-18 | The sandbox proxy forwards allowed connections through the corporate proxy; `NO_PROXY` decides direct. | binary (sandbox runtime) | binary | applicable | P2* | daemon |
+| NET-19 | The sandbox proxy also speaks SOCKS5 on the same listener. | binary (sandbox runtime) | binary | applicable | P3* | daemon |
+| NET-20 | Sandboxed commands get Claude Code's sandbox proxy environment (HTTP(S)/ALL/GRPC proxy, FTP/rsync SOCKS, Docker, gcloud, private-range `NO_PROXY`). | binary (sandbox runtime) | binary | applicable | P2* | daemon |
+| NET-21 | Sandboxed git over ssh tunnels through CONNECT (`GIT_SSH_COMMAND`). | binary (sandbox runtime) | binary | applicable | P3* | daemon |
+
 ## 2. Where sxh deliberately differs (matrix §3 stances as requirements)
 
 Each stance is a requirement in its own right and is also folded into the area row named in the last column but one. All come from `claude-code-parity.md` §3. Rows marked `adapted` above for other reasons (UX §15 differences, hub improvements) are not repeated here.
@@ -631,27 +659,27 @@ Generated by script from the tables above. Each cell is **applicable / adapted /
 | TERM | 9/0/0 | 4/0/0 | 7/2/0 | 1/1/2 | 21/3/2 | 26 |
 | A11Y | 1/0/0 | 2/2/0 | 0/1/0 | — | 3/3/0 | 6 |
 | COMP | 8/2/0 | 11/0/0 | 4/2/0 | 7/1/2 | 30/5/2 | 37 |
-| CMD | 7/3/0 | 18/5/0 | 13/2/0 | 3/1/4 | 41/11/4 | 56 |
+| CMD | 7/3/0 | 19/4/0 | 13/2/0 | 3/1/4 | 42/10/4 | 56 |
 | KEY | 3/0/0 | 6/0/0 | 5/2/0 | — | 14/2/0 | 16 |
 | REND | 5/5/0 | 6/2/0 | 2/1/0 | 2/1/0 | 15/9/0 | 24 |
 | PERM | 4/4/0 | 1/7/0 | 3/0/0 | 0/1/1 | 8/12/1 | 21 |
 | PLAN | 1/2/0 | 2/2/0 | 1/0/0 | — | 4/4/0 | 8 |
 | SESS | 1/2/0 | 5/6/0 | 2/3/0 | 1/4/3 | 9/15/3 | 27 |
-| BG | 3/1/0 | 9/1/0 | 6/3/0 | 4/0/1 | 22/5/1 | 28 |
+| BG | 4/1/0 | 9/1/0 | 6/3/0 | 4/0/1 | 23/5/1 | 29 |
 | AGENT | — | 7/5/0 | 2/2/0 | 1/2/0 | 10/9/0 | 19 |
-| HUB | — | 8/10/0 | 1/1/0 | 1/0/0 | 10/11/0 | 21 |
+| HUB | — | 11/8/0 | 1/1/0 | 1/0/0 | 13/9/0 | 22 |
 | MSG | — | 12/6/0 | 1/2/0 | 1/1/2 | 14/9/2 | 25 |
 | MEM | — | 3/3/1 | 7/0/3 | 1/0/0 | 11/3/4 | 18 |
 | EXT | — | 4/2/0 | 2/3/0 | 7/5/1 | 13/10/1 | 24 |
 | CFG | — | 10/2/0 | 2/1/0 | — | 12/3/0 | 15 |
 | HEAD | 1/2/0 | 3/1/0 | 3/3/0 | 2/3/4 | 9/9/4 | 22 |
 | STANCE | 0/6/0 | 0/3/0 | 0/5/0 | 0/1/0 | 0/15/0 | 15 |
-| **All** | **53/28/0** (81) | **119/64/1** (184) | **63/39/3** (105) | **31/23/20** (74) | **266/154/24** | **444** |
+| **All** | **54/28/0** (82) | **133/64/1** (198) | **68/40/3** (111) | **33/23/20** (76) | **288/155/24** | **467** |
 
-- Requirements: **444** in 20 areas (429 area rows + 15 stance rows).
-- Matrix coverage: all **278** matrix rows are cited by at least one requirement (50 by more than one); Appendix A gives the reverse map. 300 requirements cite matrix rows; 141 rows carry a starred (assigned) priority.
-- Evidence class: observed 247, documented 107, inferred 18, unverified-claim 3, sxh-design 48, binary 21.
-- Side: TUI 139, daemon 74, both 191, CLI 17, — 23 (`—` = n.a.).
+- Requirements: **467** in 21 areas (452 area rows + 15 stance rows).
+- Matrix coverage: all **278** matrix rows are cited by at least one requirement (50 by more than one); Appendix A gives the reverse map. 300 requirements cite matrix rows; 162 rows carry a starred (assigned) priority.
+- Evidence class: observed 253, documented 114, inferred 17, unverified-claim 3, sxh-design 45, binary 35.
+- Side: TUI 140, daemon 95, both 192, CLI 17, — 23 (`—` = n.a.).
 - n.a. rows (23): TERM-02, TERM-03, COMP-20, COMP-26, CMD-08, CMD-45, CMD-52, PERM-10, SESS-14, SESS-15, SESS-18, BG-24, MEM-08, MEM-09, MEM-10, MEM-11, MSG-24, MSG-25, EXT-22, HEAD-15, HEAD-16, HEAD-17, HEAD-18.
 - P0 rows (80): ARCH-01, ARCH-02, ARCH-03, ARCH-04, ARCH-05, ARCH-06, ARCH-07, ARCH-08, ARCH-09, LAUNCH-01, LAUNCH-02, TERM-01, TERM-04, TERM-05, TERM-11, TERM-17, TERM-20, TERM-23, TERM-25, TERM-26, A11Y-05, COMP-01, COMP-02, COMP-04, COMP-05, COMP-12, COMP-13, COMP-17, COMP-28, COMP-32, COMP-33, CMD-01, CMD-02, CMD-03, CMD-04, CMD-05, CMD-06, CMD-10, CMD-23, CMD-49, CMD-53, KEY-01, KEY-02, KEY-03, REND-01, REND-02, REND-03, REND-05, REND-06, REND-07, REND-08, REND-10, REND-14, REND-17, PERM-01, PERM-02, PERM-03, PERM-04, PERM-06, PERM-07, PERM-08, PLAN-01, PLAN-02, PLAN-04, SESS-01, SESS-02, SESS-03, BG-01, BG-03, BG-04, BG-09, HEAD-01, HEAD-07, HEAD-12, STANCE-01, STANCE-03, STANCE-07, STANCE-11, STANCE-12, STANCE-15.
 

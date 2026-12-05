@@ -12,6 +12,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/sxh-io/sxh/internal/netx"
 )
 
 // sseTransport implements the legacy HTTP+SSE transport (MCP protocol
@@ -40,7 +42,7 @@ const sseEndpointTimeout = 30 * time.Second
 
 func newSSETransport(url string, headers map[string]string, client *http.Client, auth *authState) *sseTransport {
 	if client == nil {
-		client = &http.Client{}
+		client = netx.Client(0)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	return &sseTransport{url: url, headers: headers, auth: auth, client: client, ctx: ctx, cancel: cancel, doneCh: make(chan struct{})}

@@ -252,6 +252,82 @@ type `fake`, or names `"default": "fake"` (the built-in entry
 Programs that build a configuration with `config.Default()` or
 `config.Load` (in-process test daemons) still get it as the default.
 
+## network
+
+Outbound connections: model providers, model discovery, remote MCP
+servers and their OAuth endpoints, and the sandbox proxy's upstream all
+use one transport (`internal/netx`). Claude Code's environment variables
+work unchanged; the file keys are fallbacks for when no variable is set.
+Comparison with Claude Code, row by row:
+[cc-parity/networking.md](cc-parity/networking.md).
+
+```json
+{ "network": {
+    "proxy": "http://proxy.corp:8080",
+    "no_proxy": "localhost,.corp.example,10.0.0.0/8",
+    "extra_ca_certs": "/etc/ssl/corp-root.pem",
+    "client_cert": "/etc/sxh/client.crt",
+    "client_key": "/etc/sxh/client.key",
+    "client_key_passphrase_env": "CORP_KEY_PASS",
+    "max_retries": 10,
+    "api_timeout": "10m",
+    "stream_idle_timeout": "5m"
+} }
+```
+
+| Key | Environment (first set wins) | Default | Meaning |
+|---|---|---|---|
+| `proxy` | `https_proxy`, `HTTPS_PROXY`, `http_proxy`, `HTTP_PROXY` | none | One `http://` or `https://` proxy for every request, credentials allowed (`http://user:pass@host:port`). A value without a scheme is read as `http://`. SOCKS is refused at start-up (as in Claude Code). `ALL_PROXY` is not read. |
+| `no_proxy` | `NO_PROXY`, `no_proxy` (joined when both are set) | none | Hosts reached directly: `*`, `host`, `.domain` or `*.domain` (with subdomains), `host:port`, IP, CIDR; separated by commas or spaces. Loopback addresses are proxied unless listed here. |
+| `extra_ca_certs` | `SXH_EXTRA_CA_CERTS`, `NODE_EXTRA_CA_CERTS` | none | PEM file of CAs trusted besides the system store (`SSL_CERT_FILE`, `SSL_CERT_DIR` change the system store). |
+| `cert_store` | `SXH_CERT_STORE`, `CLAUDE_CODE_CERT_STORE` | system store | Accepted for compatibility; both sources mean the system store. |
+| `client_cert`, `client_key` | `SXH_CLIENT_CERT`/`SXH_CLIENT_KEY`, `CLAUDE_CODE_CLIENT_CERT`/`CLAUDE_CODE_CLIENT_KEY` | none | Mutual TLS. The files are re-read when they change. |
+| `client_key_passphrase_env` | `SXH_CLIENT_KEY_PASSPHRASE`, `CLAUDE_CODE_CLIENT_KEY_PASSPHRASE` | none | Name of a variable holding the key's passphrase (the passphrase itself never goes in the file). |
+| — | `NODE_TLS_REJECT_UNAUTHORIZED=0`, `SXH_TLS_REJECT_UNAUTHORIZED=0` | verify | Turns certificate verification off (logged as a warning). |
+| `max_retries` | `SXH_MAX_RETRIES`, `CLAUDE_CODE_MAX_RETRIES` | `10` (at most 15) | Retries of a failed model request: 500 ms doubling to 32 s plus up to 25% jitter; `Retry-After`/`retry-after-ms` honoured, more than 60 s fails at once. `CLAUDE_CODE_OVERLOADED_RETRY_BASE_DELAY_MS` / `_MAX_DELAY_MS` tune 529 backoff. |
+| `api_timeout` | `SXH_API_TIMEOUT` (duration), `API_TIMEOUT_MS` | `10m` (`0` = none) | Wait for a model response's headers. A provider's own `timeout` wins over this key (not over the variables). |
+| `stream_idle_timeout` | `SXH_STREAM_IDLE_TIMEOUT`, `CLAUDE_STREAM_IDLE_TIMEOUT_MS` (raised to 5 min) | `5m` (at most 30 min; `0` off) | Abort a response stream that sends nothing for this long. `API_FORCE_IDLE_TIMEOUT=0` disables it. |
+| — | `SXH_DISABLE_RESPONSE_COMPRESSION`, `CLAUDE_CODE_DISABLE_RESPONSE_COMPRESSION` | off | Ask servers for uncompressed responses. |
+
+Also read from the environment:
+
+- `ANTHROPIC_BASE_URL`, `ANTHROPIC_API_KEY`, `ANTHROPIC_CUSTOM_HEADERS`
+  fill the unset `base_url`, `api_key_env` and `custom_headers_env` of
+  every `anthropic` provider (configured values win).
+- `MCP_TIMEOUT`, `MCP_TOOL_TIMEOUT` (milliseconds) and
+  `MCP_OAUTH_CALLBACK_PORT`: see [mcp](#mcp).
+- `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC`, `DISABLE_TELEMETRY`,
+  `DO_NOT_TRACK`, `DISABLE_ERROR_REPORTING`, `DISABLE_AUTOUPDATER`,
+  `DISABLE_BUG_COMMAND` are accepted. sxh sends no telemetry, error
+  reports, update checks or feedback, so they change nothing.
+
+Every model request carries an `X-Client-Request-Id` (UUID), quoted in
+provider error messages, and the User-Agent `sxh/<version> (external,
+daemon)`.
+
+**Settings files.** The variables above (the list is
+`netx.SettingsEnvKeys`) may also be set in the `env` object of a
+settings file, as Claude Code users do in `~/.claude/settings.json`. At
+start the daemon applies, lowest first: `~/.claude/settings.json` (or
+`$CLAUDE_CONFIG_DIR/settings.json`), sxh's user file
+(`~/.config/sxh/settings.json`), Claude Code's managed file
+(`/etc/claude-code/managed-settings.json`, macOS
+`/Library/Application Support/ClaudeCode/managed-settings.json`), sxh's
+managed file. A file's value wins over the launch environment, as in
+Claude Code. Each applied name is logged (`network variable from settings
+env`). Project settings files do not change the daemon's own network
+(one daemon serves many workspaces); their `env` still reaches that
+project's shell commands.
+
+**Shell commands** inherit the proxy variables and get the derived ones
+other tools read (Yarn, npm, global-agent, Electron, Docker, the Google
+Cloud SDK, fsspec, the JVM); a variable the command already has is kept.
+Sandboxed commands go through the sandbox proxy instead, which forwards
+allowed connections through the corporate proxy (see [sandbox](#sandbox)).
+
+The daemon reads all of this once, at start: run `sxh daemon stop` after
+a change. A bad proxy value stops the daemon with the variable's name.
+
 ## tools
 
 | Key | Env | Default |
@@ -278,12 +354,18 @@ change.
 | Key | Env | Default |
 |---|---|---|
 | `mcp.servers` | — | `{}` (map of server name to definition) |
-| `mcp.startup_timeout` | — | `15s` (connect, handshake and listing) |
-| `mcp.call_timeout` | — | `120s` (one tool call, prompt or resource read) |
+| `mcp.startup_timeout` | `SXH_MCP_STARTUP_TIMEOUT`, `MCP_TIMEOUT` (ms) | `30s` (connect, handshake and listing) |
+| `mcp.call_timeout` | `SXH_MCP_CALL_TIMEOUT`, `MCP_TOOL_TIMEOUT` (ms, at least 1 s) | `120s` (one tool call, prompt or resource read) |
 | `mcp.tool_search` | — | `auto` (`auto:N`, `true`, `false`) |
 | `mcp.auto_background` | — | `2m` (`off` disables) |
 | `mcp.background_timeout` | — | `30m` |
 | `mcp.channels` | — | `[]` (servers whose channel messages are delivered) |
+
+The OAuth redirect listener of remote servers binds `127.0.0.1` on a
+random port, or on `SXH_MCP_OAUTH_CALLBACK_PORT` / `MCP_OAUTH_CALLBACK_PORT`
+(register that redirect URI with the authorization server). Credentials
+are sent only to `https` or loopback token endpoints. Remote servers use
+the [network](#network) settings.
 
 ```json
 {"mcp": {"servers": {"github": {"command": "github-mcp-server", "args": ["stdio"], "env": {"GITHUB_TOKEN": "${GITHUB_TOKEN}"}}}}}

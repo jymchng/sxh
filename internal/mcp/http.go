@@ -12,6 +12,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/sxh-io/sxh/internal/netx"
 )
 
 // httpTransport implements MCP streamable HTTP: every client message is
@@ -41,7 +43,7 @@ func newHTTPTransport(url string, headers map[string]string, client *http.Client
 	if client == nil {
 		// No overall timeout: calls are bounded by their contexts and
 		// the listener stream is long-lived.
-		client = &http.Client{}
+		client = netx.Client(0)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	return &httpTransport{url: url, headers: headers, auth: auth, client: client, ctx: ctx, cancel: cancel, doneCh: make(chan struct{})}

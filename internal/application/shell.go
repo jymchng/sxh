@@ -16,6 +16,7 @@ import (
 	"github.com/sxh-io/sxh/internal/domain/event"
 	"github.com/sxh-io/sxh/internal/domain/session"
 	"github.com/sxh-io/sxh/internal/events"
+	"github.com/sxh-io/sxh/internal/netx"
 	"github.com/sxh-io/sxh/internal/sandbox"
 	"github.com/sxh-io/sxh/internal/shellenv"
 	"github.com/sxh-io/sxh/internal/tools/builtin"
@@ -413,6 +414,9 @@ func (m *shellModule) prepare(ctx context.Context, sessionID, command string, tr
 		return nil, ErrNotFound
 	}
 	env := append(s.sessionShellEnv(ctx, sess), extraEnv...)
+	// Proxy variables of other tools (npm, Yarn, JVM, gcloud...) derived
+	// from HTTP(S)_PROXY, as Claude Code sets them for its commands.
+	env = append(env, netx.ToolProxyEnv(env, os.LookupEnv)...)
 	if cwdDir == "" {
 		cwdDir = m.tmpDir()
 	}

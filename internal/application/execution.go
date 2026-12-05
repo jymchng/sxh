@@ -125,8 +125,7 @@ func (s *Services) newLoop(sess *session.Session, turnID string, initial agent.M
 	}
 	return agent.New(initial.Provider, initial.ProviderName, reg, executor, s.events, artifactSink{svc: s}, agent.Config{
 		MaxIterations: s.maxIterations,
-		RetryAttempts: 2,
-		RetryBackoff:  300 * time.Millisecond,
+		Retry:         s.retryPolicy,
 		MaxOutput:     s.maxOutputBytes,
 		Hooks:         s.loopHooks(),
 		Resolve:       resolve,

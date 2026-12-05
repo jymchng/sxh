@@ -20,6 +20,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/sxh-io/sxh/internal/netx"
 )
 
 // OAuth for remote MCP servers (MCP authorization spec 2025-06-18):
@@ -228,7 +230,7 @@ func newAuthState(store TokenStore, key string, client *http.Client) *authState 
 		return nil
 	}
 	if client == nil {
-		client = http.DefaultClient
+		client = netx.Client(0)
 	}
 	a := &authState{store: store, key: key, client: client}
 	a.tok, _ = store.Load(key)
@@ -295,8 +297,29 @@ func (a *authState) refresh(ctx context.Context, t *Token) error {
 	return a.store.Save(a.key, nt)
 }
 
+// checkTokenEndpoint refuses to send credentials to a token endpoint
+// that is neither https nor on this machine (Claude Code: "Refusing to
+// send credentials to non-https token endpoint").
+func checkTokenEndpoint(endpoint string) error {
+	u, err := url.Parse(endpoint)
+	if err != nil {
+		return fmt.Errorf("token endpoint %q: %w", endpoint, err)
+	}
+	if strings.EqualFold(u.Scheme, "https") {
+		return nil
+	}
+	h := strings.ToLower(u.Hostname())
+	if strings.EqualFold(u.Scheme, "http") && (h == "localhost" || h == "127.0.0.1" || h == "::1") {
+		return nil
+	}
+	return fmt.Errorf("refusing to send credentials to non-https token endpoint %s", u.Redacted())
+}
+
 // tokenRequest posts a form to a token endpoint and decodes the grant.
 func tokenRequest(ctx context.Context, client *http.Client, endpoint string, form url.Values, secret string) (*Token, error) {
+	if err := checkTokenEndpoint(endpoint); err != nil {
+		return nil, err
+	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, strings.NewReader(form.Encode()))
 	if err != nil {
 		return nil, err
@@ -516,7 +539,7 @@ type callbackResult struct {
 func StartAuth(ctx context.Context, o AuthOptions) (*Flow, error) {
 	client := o.HTTPClient
 	if client == nil {
-		client = &http.Client{Timeout: 30 * time.Second}
+		client = netx.Client(30 * time.Second)
 	}
 	if o.ClientName == "" {
 		o.ClientName = "sxh"

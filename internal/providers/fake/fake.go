@@ -116,6 +116,13 @@ func NewNamed(name, model string, steps ...Step) *Fake {
 // Name implements Provider.
 func (f *Fake) Name() string { return f.name }
 
+// RetryPolicy implements providers.RetryPolicyProvider: scripted
+// failures are retried twice after 300 ms, not on Claude Code's real
+// schedule (10 retries, up to 32 s apart), so tests stay fast.
+func (f *Fake) RetryPolicy() providers.RetryPolicy {
+	return providers.FixedRetryPolicy(2, 300*time.Millisecond)
+}
+
 // Models implements Provider: the script's advertised models when set,
 // else the configured model.
 func (f *Fake) Models() []string {
