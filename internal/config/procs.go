@@ -70,6 +70,10 @@ type Goals struct {
 	Model         string   `json:"model"`
 	MaxIterations uint64   `json:"max_iterations"` // 0 (default) = no limit
 	EvalTimeout   Duration `json:"eval_timeout"`   // default 60s
+	// CheckinInterval is the first "Goal check-in" threshold while the
+	// evaluation is deferred for running background work (default 30m;
+	// negative turns check-ins off).
+	CheckinInterval Duration `json:"checkin_interval"`
 }
 
 func init() { RegisterValidator("processes", validateProcsArea) }

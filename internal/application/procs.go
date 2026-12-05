@@ -308,6 +308,7 @@ var automaticKinds = map[string]bool{
 	procs.KindProcessExit:  true,
 	procs.KindProcessLost:  true,
 	goals.KindGoalContinue: true,
+	goals.KindGoalCheckin:  true,
 }
 
 func isAutomaticInput(meta map[string]string) bool {

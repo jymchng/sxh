@@ -49,6 +49,10 @@ type Goal struct {
 	// `/goal paused`, BG-26).
 	PausedAt     *time.Time `json:"paused_at,omitempty"`
 	PausedReason string     `json:"paused_reason,omitempty"`
+	// Deferred is set while the evaluation is deferred because
+	// background work runs (checkin.go). Filled by Service.Get; it is
+	// not stored.
+	Deferred *Deferred `json:"deferred,omitempty"`
 }
 
 // Paused reports a paused goal.
@@ -119,6 +123,11 @@ type Config struct {
 	// TranscriptBytes caps the transcript excerpt given to the evaluator
 	// (default 24 KiB, the most recent part).
 	TranscriptBytes int
+	// CheckinInterval is the first check-in threshold of a deferred
+	// evaluation (default 30 min, Claude Code's
+	// CLAUDE_CODE_GOAL_CHECKIN_MINUTES); negative turns check-ins off
+	// (evaluations are still deferred while background work runs).
+	CheckinInterval time.Duration
 }
 
 func (c Config) withDefaults() Config {
@@ -127,6 +136,9 @@ func (c Config) withDefaults() Config {
 	}
 	if c.TranscriptBytes <= 0 {
 		c.TranscriptBytes = 24 << 10
+	}
+	if c.CheckinInterval == 0 {
+		c.CheckinInterval = DefaultCheckinInterval
 	}
 	return c
 }
@@ -146,8 +158,21 @@ type Deps struct {
 	// TurnQueued reports whether a turn is still waiting in the queue.
 	// May be nil.
 	TurnQueued func(ctx context.Context, turnID string) bool
-	Now        func() time.Time
-	Logger     *slog.Logger
+	// BackgroundWork lists the session's running background work
+	// (background subagents, shells, command monitors), oldest first.
+	// While any runs, a turn end defers the evaluation. May be nil
+	// (never deferred).
+	BackgroundWork func(ctx context.Context, sessionID string) ([]Work, error)
+	// SessionBusy reports a turn of the session running or queued (the
+	// idle check-in then waits). May be nil.
+	SessionBusy func(ctx context.Context, sessionID string) bool
+	// AfterFunc schedules f after d and returns its cancel function
+	// (default time.AfterFunc).
+	AfterFunc func(d time.Duration, f func()) (stop func())
+	// Go runs background work of the service (default a goroutine).
+	Go     func(fn func(ctx context.Context))
+	Now    func() time.Time
+	Logger *slog.Logger
 }
 
 // Completion is the outcome of one evaluator call.
@@ -175,8 +200,10 @@ type Service struct {
 	deps Deps
 	log  *slog.Logger
 
-	mu    sync.Mutex
-	locks map[string]*sync.Mutex // per-session serialization
+	mu        sync.Mutex
+	locks     map[string]*sync.Mutex // per-session serialization
+	deferrals map[string]*deferral   // deferred evaluations (checkin.go)
+	nextAt    map[string]time.Time   // armed idle check-ins
 }
 
 // New builds a service.
@@ -190,7 +217,17 @@ func New(cfg Config, deps Deps) (*Service, error) {
 	if deps.Logger == nil {
 		deps.Logger = slog.Default()
 	}
-	return &Service{cfg: cfg.withDefaults(), deps: deps, log: deps.Logger, locks: map[string]*sync.Mutex{}}, nil
+	if deps.AfterFunc == nil {
+		deps.AfterFunc = func(d time.Duration, f func()) func() {
+			t := time.AfterFunc(d, f)
+			return func() { t.Stop() }
+		}
+	}
+	if deps.Go == nil {
+		deps.Go = func(fn func(ctx context.Context)) { go fn(context.Background()) }
+	}
+	return &Service{cfg: cfg.withDefaults(), deps: deps, log: deps.Logger, locks: map[string]*sync.Mutex{},
+		deferrals: map[string]*deferral{}, nextAt: map[string]time.Time{}}, nil
 }
 
 func (s *Service) lock(sessionID string) func() {
@@ -253,6 +290,7 @@ func (s *Service) Set(ctx context.Context, spec SetSpec) (*Goal, error) {
 	if err := s.deps.Store.Put(ctx, g, Event{Type: EventSet, Payload: payload}); err != nil {
 		return nil, err
 	}
+	s.dropDeferral(g.SessionID)
 	if spec.NoStart {
 		return g, nil
 	}
@@ -276,7 +314,12 @@ func (s *Service) Set(ctx context.Context, spec SetSpec) (*Goal, error) {
 
 // Get returns the session's goal, or ErrNotFound.
 func (s *Service) Get(ctx context.Context, sessionID string) (*Goal, error) {
-	return s.deps.Store.Get(ctx, sessionID)
+	g, err := s.deps.Store.Get(ctx, sessionID)
+	if err != nil {
+		return nil, err
+	}
+	g.Deferred = s.deferredOf(g)
+	return g, nil
 }
 
 // Clear removes the session's goal (durable goal.cleared with the given
@@ -293,6 +336,7 @@ func (s *Service) Clear(ctx context.Context, sessionID, reason string) (bool, er
 	if reason == "" {
 		reason = ClearedByUser
 	}
+	s.dropDeferral(sessionID)
 	return true, s.deps.Store.Delete(ctx, sessionID, clearedEvent(g, reason, ""))
 }
 
@@ -338,6 +382,10 @@ const (
 	// OutcomeInterrupted: the turn was cancelled; the goal stays active,
 	// unevaluated, until a later turn ends.
 	OutcomeInterrupted Outcome = "interrupted"
+	// OutcomeDeferred: background work still runs; not evaluated.
+	OutcomeDeferred Outcome = "deferred"
+	// OutcomeCheckin: deferred, and a goal check-in was sent.
+	OutcomeCheckin Outcome = "checkin"
 )
 
 // OnTurnEnd evaluates the session's goal after a turn. It makes a model
@@ -351,6 +399,9 @@ func (s *Service) OnTurnEnd(ctx context.Context, end TurnEnd) Outcome {
 			s.log.Warn("goals: load goal", "session", end.SessionID, "err", err)
 		}
 		return OutcomeNoGoal
+	}
+	if end.ByUser {
+		s.userMessage(end.SessionID)
 	}
 	// A cancelled or failed turn never clears the goal (Claude Code: the
 	// goal is a session Stop hook; an interrupted turn is simply not
@@ -398,6 +449,21 @@ func (s *Service) OnTurnEnd(ctx context.Context, end TurnEnd) Outcome {
 		}
 	}
 
+	// Background work still running defers the evaluation (Claude Code
+	// 2.1.336): the work reports back, and the turn that report starts
+	// is evaluated. checkin.go has the rules.
+	s.stopTimer(g.SessionID)
+	if s.deps.BackgroundWork != nil {
+		work, err := s.deps.BackgroundWork(ctx, g.SessionID)
+		if err != nil {
+			s.log.Warn("goals: background work", "session", g.SessionID, "err", err)
+		}
+		if len(work) > 0 {
+			return s.deferTurnEnd(ctx, g, end, work)
+		}
+	}
+	s.endDeferral(g.SessionID)
+
 	v, info, evalErr := s.evaluate(ctx, g, end)
 	met, reason := v.Met, v.Reason
 	now := s.now()
@@ -439,6 +505,7 @@ func (s *Service) OnTurnEnd(ctx context.Context, end TurnEnd) Outcome {
 			"iterations": g.Iterations, "turns": g.Iterations + 1, "evaluations": g.Evaluations,
 			"duration_ms": now.Sub(g.SetAt).Milliseconds(),
 		}}
+		s.dropDeferral(g.SessionID)
 		if err := s.deps.Store.Delete(ctx, g.SessionID, evaluated, achieved); err != nil {
 			s.log.Warn("goals: record achievement", "session", g.SessionID, "err", err)
 		}
@@ -456,6 +523,7 @@ func (s *Service) OnTurnEnd(ctx context.Context, end TurnEnd) Outcome {
 		return OutcomePaused
 	}
 	if g.MaxIterations > 0 && uint64(g.Iterations) >= g.MaxIterations {
+		s.dropDeferral(g.SessionID)
 		if err := s.deps.Store.Delete(ctx, g.SessionID, evaluated,
 			clearedEvent(g, ClearedMaxIterations, fmt.Sprintf("not met after %d continuation turns", g.Iterations))); err != nil {
 			s.log.Warn("goals: record iteration cap", "session", g.SessionID, "err", err)
@@ -491,6 +559,7 @@ func (s *Service) OnTurnEnd(ctx context.Context, end TurnEnd) Outcome {
 }
 
 func (s *Service) clear(ctx context.Context, g *Goal, reason, detail string) {
+	s.dropDeferral(g.SessionID)
 	if err := s.deps.Store.Delete(ctx, g.SessionID, clearedEvent(g, reason, detail)); err != nil {
 		s.log.Warn("goals: clear", "session", g.SessionID, "reason", reason, "err", err)
 	}

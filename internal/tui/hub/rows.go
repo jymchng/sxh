@@ -396,6 +396,14 @@ func renderNotice(it *state.Item, c transcript.RenderCtx) ([]string, bool) {
 			elbowRows(c, "Goal set: "+cond)...), true
 	case src == "system" && kind == "goal_continue":
 		return []string{bullet(c, theme.Subtle) + c.O.Theme.Render(theme.Subtle, term.TruncateWith("Continuing toward the goal: "+clean(goalCondition(text, "Continue toward the goal:")), c.W-2, c.O.Glyphs.Ellipsis))}, true
+	case src == "system" && kind == "goal_checkin":
+		// Claude Code 2.1.336: the idle check-in is a task notification
+		// shown as `● Goal check-in: background work still running`; the
+		// check-in a turn end adds is a hidden meta row.
+		if summary, _, ok := taskNotificationSummary(text); ok {
+			return []string{term.TruncateWith(bullet(c, theme.Text)+clean(summary), c.W, c.O.Glyphs.Ellipsis)}, true
+		}
+		return nil, true
 	case src == "schedule":
 		return scheduleRows(t, text, c), true
 	case src == "subagent" || taskNotif.MatchString(text) && src != "" && src != "user":
