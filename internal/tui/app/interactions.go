@@ -99,6 +99,7 @@ func (m *Model) openInteractions() {
 		} else {
 			m.dlg.Push(dialogs.NewQuestion(in, dialogs.QuestionOptions{
 				ClientID: m.o.Link.ClientID(), CanAnswer: can, Role: string(m.o.Role),
+				Editor: m.editorName(),
 			}))
 		}
 		m.comp.CloseMenu()
