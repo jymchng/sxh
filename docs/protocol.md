@@ -78,7 +78,7 @@ session resolved from the params with at least the listed role.
 | Method(s) | Transport | Attachment on the session |
 |---|---|---|
 | `runtime.auth/health/status/capabilities` | — | — |
-| `runtime.shutdown` | admin | — |
+| `runtime.shutdown`, `runtime.restart` | admin | — |
 | `session.create` | controller | — |
 | `session.list/get`, `turn.get/list`, `turn.queue.list`, `conversation.*`, `events.*`, `permission.list/get`, `worker.list/get`, `tools.*` | — | — (reads) |
 | `session.attach/detach` | — | — (role dominance applies) |
@@ -157,8 +157,9 @@ area: [workspace](protocol/workspace.md), [memory](protocol/memory.md),
 - `runtime.auth {token}` → `{role}` — upgrade the connection role (auth-enabled daemons)
 - `runtime.health {}` → `{status, version, uptime_ms, database}`
 - `runtime.status {}` → sessions by status, active turns, workers, outbox backlog, bus subscribers, providers, tools, policy
-- `runtime.capabilities {}` → `{protocol_version, version, methods[], transports[], roles[], permission_modes[], effort_levels[], features[], sandbox, runtime}` — `features` is the core list plus area-registered strings (`server.RegisterFeatures`); `transports` is `["unix"]`, plus `"http"` and `"ws"` only when `http.enabled` is set; `sandbox` is `{enabled, available, probed, platform, backend, tested, missing[], errors[]}` ([sandbox](protocol/sandbox.md)); with feature `runtime_dir`, `runtime` is `{dir, source, socket, refused[{dir, source, reason}]}`: where the socket lives and which runtime directories were refused ([transport](protocol/transport.md#runtime-directory)); with feature `session_sockets` (advertised only when the daemon serves them) `session.attach` also returns `{socket_path, socket_token}` and `session.get` returns `socket_path`: the session's own socket ([transport](protocol/transport.md#session-sockets))
+- `runtime.capabilities {}` → `{protocol_version, version, methods[], transports[], roles[], permission_modes[], effort_levels[], features[], sandbox, runtime}` — `features` is the core list plus area-registered strings (`server.RegisterFeatures`); `transports` is `["unix"]`, plus `"http"` and `"ws"` only when `http.enabled` is set; `sandbox` is `{enabled, available, probed, platform, backend, tested, missing[], errors[]}` ([sandbox](protocol/sandbox.md)); with feature `runtime_dir`, `runtime` is `{dir, source, socket, refused[{dir, source, reason}]}`: where the socket lives and which runtime directories were refused ([transport](protocol/transport.md#runtime-directory)); with feature `session_sockets` (advertised only when the daemon serves them) `session.attach` also returns `{socket_path, socket_token}` and `session.get` returns `socket_path`: the session's own socket ([transport](protocol/transport.md#session-sockets)); with feature `daemon_restart` the daemon restarts in place (`runtime.restart`, SIGHUP) keeping its sockets ([transport](protocol/transport.md#session-sockets-across-restarts))
 - `runtime.shutdown {}` → `{shutting_down}` — the daemon stops as on SIGTERM
+- `runtime.restart {drain_ms?}` → `{restarting, pid, drain_ms}` — feature `daemon_restart`: the daemon restarts in place as on SIGHUP (`sxh daemon restart`): it lets running turns finish for up to `drain_ms` (default 30000), starts its successor with the control socket and every session socket as inherited descriptors, and exits once the successor is armed; socket paths, files and session tokens stay, and no connection attempt is refused. `-32005` when the daemon cannot restart in place (an embedded server) or a restart is already under way. A successor that fails to start aborts the restart and the daemon keeps serving ([transport](protocol/transport.md#session-sockets-across-restarts))
 
 ### session
 - `session.create {name, workspace_path, idempotency_key?, env?, profile?, settings?}` → `Session`
