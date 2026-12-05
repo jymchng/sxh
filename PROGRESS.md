@@ -4,6 +4,30 @@ Running log of the sxh-tui build (Claude Code parity terminal client for sxh).
 Newest entry first. Plan and ownership: `docs/tui/plan.md`. Requirement status:
 `docs/tui/traceability.md`. Working rules: `AGENTS.md` / `CLAUDE.md`.
 
+## 2026-12-05 20:55 CET: /export in the session's directory, `!` command parity, question and hub rename dialogs; v0.1.1 to v0.1.3
+
+The two agents of the 15:30 batch stopped on the usage limit. They were relaunched on Fable in the same worktrees and finished.
+
+**Landed on `main`** (each merge bumps the version and is tagged, per the new rule in `CLAUDE.md` / `AGENTS.md`):
+- **v0.1.1:** `worktree-export-cwd` (466f32d, d5b27e8). Owner bug report: `/export` wrote the file outside the working directory. The cause was that a relative name was resolved against the directory the TUI started in (`--workspace`/launch cwd). It is now resolved against the session's current directory (where `!` commands run; `/cd` and `!cd` move it), which the TUI tracks from `shell.cwd_changed` (`state.Session.Cwd`). This was checked live against Claude Code 2.1.336 in tmux, and the rest of `/export` now behaves the same way: `.txt` is added to a name with no extension and parent folders are created; `/export <file>` refuses an existing file (`Couldn't export conversation: the file already exists · run /export to overwrite it`); the menu asks `Overwrite this file?` (No, change the name · Yes, overwrite); Esc in the name field returns to the menu; the result reads `Conversation exported to <path>`; the default name is `<YYYY-MM-DD-HHMMSS>-<first prompt slug>.txt` (CMD-20).
+- **v0.1.2:** `worktree-agent-bangparity` (f59079d, 95c8ce9, ad5f0be, 2da5370). Exit notices use Claude Code's `<task-notification>` XML inside the `[SYSTEM NOTIFICATION - NOT USER INPUT]` frame. Messages about backgrounded `!` commands use Claude Code's exact wording; `TaskStop` and `Read` are hidden aliases of `process_stop`/`read_file`. `read_file` can read the session's own process logs and saved output by absolute path, and takes line `offset`/`limit`. Older `!` outputs collapse to 3 rows plus `… +N lines`, and ctrl+o expands them (BG-05, BG-29, COMP-19; features `task_notification_xml`, `tool_aliases`). f59079d does not build on its own. Also in v0.1.2: CI test fixes (a46812f).
+- **v0.1.3:** `worktree-agent-tuidialogs` (6b4845f, 8ab1479, e8b6f54, f17b1d3, 9c4d126, 05bbaa3).
+  - The footer label for bypassPermissions is now `⏵⏵ auto on` (owner decision, PERM-08).
+  - The question dialog's "Type something." row sits at the options' column with a drawn inverse caret, and its hint reads `ctrl+g to edit in Vim` (PLAN-06/07).
+  - The hub Ctrl+R rename prefills only a name the user chose: a derived name gives an empty field. This uses metadata `name_source: user`, set by `session.update` and `--name` (feature `session_name_source`; HUB-22).
+
+**Release:** the v0.1.1 release failed in `verify` on `TestDaemonFallsBackFromUnusableXDGRuntimeDir`. That is a test bug which has failed CI since earlier today: where XDG_RUNTIME_DIR is a file, the reason quotes `<xdg>/sxh`. The fix is in v0.1.2. The tag was not moved, so v0.1.1 has no published release. macOS CI also failed `TestExportToFile` because a long temp path wraps (fixed). Two older macOS failures remain: `TestConfigBrokenFileIsNotOverwritten` and `TestDaemonContext`.
+
+**Tests:** gofmt clean; vet and build pass. The full `go test ./...` on merged main passed for v0.1.2 and v0.1.3. The v0.1.2 release is published (Linux and macOS, amd64 and arm64). For v0.1.1, three tests failed under load (load average 37 to 75, two agents testing at once): `TestEventLanesLag`, `TestSubmitStreamedAnswer` and `TestScreenReaderUserSettingAndTurnMarks`. All three passed on re-run.
+
+**In flight:** none.
+
+**Open:**
+- Older macOS CI failures (above).
+- The Claude Code half of `scripts/e2e-hub-parity.sh` (`WITH_CLAUDE=1`) exits at once in tmux.
+- `!` parity gaps listed in `docs/cc-parity/midturn-queue.md`: sxh task ids and paths; aliases shown under the sxh names; no "still running" check-ins or monitor XML.
+- `/export` option descriptions show after ` · ` instead of in a column.
+
 ## 2026-12-05 15:20 CET: @-mention space, session-first history, footer shells pill merged
 
 **Landed on `main`:** `worktree-agent-tuialign` (merge 8ac7841; 444a9b4, e9d8e70, 852b5c6, 7a5849d), checked against Claude Code 2.1.336 (bundle and live):

@@ -3,6 +3,32 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-05 21:00 CET (finish the stopped tasks; `/export` not in the working directory)
+
+**Owner:** Finish the tasks left off in the 23:49 session. Also, `/export` does not write the file to the working directory: the session was in `~/typescript_projects/larpable`, but the file went to `~/golang_projects/sxh-test`. Before fixing, study Claude Code's `/export` behaviour.
+
+All done and released.
+
+**What Claude Code 2.1.336 does** (from its bundle and a live run in tmux): a relative name is resolved against the current directory, which follows `cd`. A name with no extension gets `.txt`, and missing folders are created. `/export name` refuses an existing file with `the file already exists · run /export to overwrite it`. The menu asks `Overwrite this file?` (No, change the name · Yes, overwrite). The result reads `Conversation exported to <full path>`. The default name is `<YYYY-MM-DD-HHMMSS>-<first prompt>.txt`.
+
+**The bug:** sxh resolved the name against the directory the TUI was started in, not the session's working directory, which is where `!pwd` runs. sxh now follows the session's directory (`/cd` and `!cd` included) and matches the rest of Claude Code's behaviour above. Checked live: after `!cd sub`, `/export notes` writes `sub/notes.txt`. Released in **v0.1.1**.
+
+**The stopped tasks** (both agents hit the usage limit at 15:35; relaunched on Fable in the same worktrees):
+- **v0.1.2:** `!` commands. A finished background command reaches the model as Claude Code's `<task-notification>` XML. Messages about a backgrounded command use Claude Code's exact wording, with `TaskStop` and `Read` callable. Older `!` outputs collapse to 3 lines plus `… +N lines`, and ctrl+o expands them.
+- **v0.1.3:** dialogs.
+  - "Type something." sits at the options' column with Claude Code's drawn caret.
+  - The hub's Ctrl+R rename opens empty for a session you never named and prefilled for one you did, with `enter to save · esc to cancel`.
+  - The footer reads `⏵⏵ auto on`.
+
+**Releases:**
+- v0.1.1 did not publish: the release's test step hit a test bug that has failed CI since this morning. I fixed it in v0.1.2 instead of moving the tag.
+- v0.1.2 is published for Linux and macOS (amd64 and arm64), and v0.1.3 is building.
+
+**Still different from Claude Code:**
+- sxh uses its own task ids and output paths, and shows the aliases under sxh's tool names.
+- There are no "still running" check-ins.
+- The `/export` menu shows option descriptions after ` · ` instead of in a column.
+
 ## 2026-12-05 16:51 CET (full release instruction)
 
 **Owner:** Show me the entire text.
