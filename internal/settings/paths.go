@@ -6,6 +6,7 @@ import (
 	"runtime"
 	"testing"
 
+	"github.com/sxh-io/sxh/internal/envx"
 	"github.com/sxh-io/sxh/internal/netx"
 )
 
@@ -96,23 +97,48 @@ func ClaudeManagedPath() string {
 	return "/etc/claude-code/managed-settings.json"
 }
 
+// ClaudeUserDir is Claude Code's configuration directory:
+// $CLAUDE_CONFIG_DIR (or SXH_CONFIG_DIR) when absolute, else ~/.claude
+// ("" when the home directory is unknown).
+func ClaudeUserDir() string {
+	dir := envx.Get("CLAUDE_CONFIG_DIR")
+	if dir != "" && filepath.IsAbs(dir) {
+		return dir
+	}
+	if home, err := os.UserHomeDir(); err == nil && home != "" {
+		return filepath.Join(home, ".claude")
+	}
+	return ""
+}
+
+// Claude Code's project files of a workspace, whose network variables
+// apply to the daemon's requests for that workspace's sessions.
+const (
+	ClaudeProjectDir = ".claude"
+)
+
+// ClaudeProjectPath is Claude Code's project settings file of a workspace.
+func ClaudeProjectPath(workspace string) string {
+	return filepath.Join(workspace, ClaudeProjectDir, "settings.json")
+}
+
+// ClaudeLocalPath is Claude Code's local settings file of a workspace.
+func ClaudeLocalPath(workspace string) string {
+	return filepath.Join(workspace, ClaudeProjectDir, "settings.local.json")
+}
+
 // EnvSources are the files whose "env" objects set the daemon's network
-// variables (netx.ApplySettingsEnv), lowest precedence first: Claude
-// Code's user file (~/.claude/settings.json, or $CLAUDE_CONFIG_DIR/
-// settings.json), sxh's user file, Claude Code's managed file, sxh's
-// managed file. Under "go test" only the files named by
-// SXH_SETTINGS_USER_FILE and SXH_SETTINGS_MANAGED_FILE are read.
+// variables at start-up (netx.ApplySettingsEnv), lowest precedence
+// first: Claude Code's user file (~/.claude/settings.json, or
+// $CLAUDE_CONFIG_DIR/settings.json), sxh's user file, Claude Code's
+// managed file, sxh's managed file. Under "go test" only the files named
+// by SXH_SETTINGS_USER_FILE and SXH_SETTINGS_MANAGED_FILE are read.
+// Project files apply per session (Snapshot.EnvLayers).
 func EnvSources() []netx.SettingsEnvSource {
 	p := ResolvePaths()
 	var out []netx.SettingsEnvSource
 	if !testing.Testing() {
-		dir := os.Getenv("CLAUDE_CONFIG_DIR")
-		if dir == "" || !filepath.IsAbs(dir) {
-			if home, err := os.UserHomeDir(); err == nil && home != "" {
-				dir = filepath.Join(home, ".claude")
-			}
-		}
-		if dir != "" {
+		if dir := ClaudeUserDir(); dir != "" {
 			out = append(out, netx.SettingsEnvSource{Path: filepath.Join(dir, "settings.json"), Label: "claude-user"})
 		}
 	}
@@ -121,5 +147,70 @@ func EnvSources() []netx.SettingsEnvSource {
 		out = append(out, netx.SettingsEnvSource{Path: ClaudeManagedPath(), Label: "claude-managed"})
 	}
 	out = append(out, netx.SettingsEnvSource{Path: p.Managed, Label: "managed"})
+	return out
+}
+
+// EnvLayers are the settings layers of the snapshot's environment for
+// the daemon's own requests (netx.Envs.For), lowest precedence first,
+// following Claude Code (user < project < local < command line <
+// managed policy) with sxh's file above Claude Code's at each level:
+//
+//	claude-user    ~/.claude/settings.json (network variables only)
+//	user           sxh's user file ("env")
+//	claude-project <workspace>/.claude/settings.json (network variables only)
+//	project        <workspace>/.sxh/settings.json
+//	claude-local   <workspace>/.claude/settings.local.json (network variables only)
+//	local          <workspace>/.sxh/settings.local.json
+//	profile, flag  the session's profile and --settings
+//	claude-managed Claude Code's managed file (network variables only)
+//	managed        sxh's managed file
+//
+// A workspace's files count only when its scope loaded (trusted
+// workspace, setting sources). Claude Code's user and managed files are
+// not read under "go test".
+func (s *Snapshot) EnvLayers() []netx.EnvLayer {
+	if s == nil {
+		return nil
+	}
+	loaded := map[Scope]bool{}
+	for _, f := range s.Files {
+		if f.File != nil && f.Loaded {
+			loaded[f.Scope] = true
+		}
+	}
+	var byScope map[Scope]any
+	if e := s.Entry(KeyEnv); e != nil {
+		byScope = e.ByScope
+	}
+	vals := func(sc Scope) map[string]string {
+		m, _ := byScope[sc].(map[string]string)
+		return m
+	}
+	var out []netx.EnvLayer
+	add := func(l netx.EnvLayer) {
+		if l.Path != "" || len(l.Values) > 0 {
+			out = append(out, l)
+		}
+	}
+	if !testing.Testing() && sourceLoads(s.Sources, ScopeUser) {
+		if dir := ClaudeUserDir(); dir != "" {
+			add(netx.EnvLayer{Label: "claude-user", Path: filepath.Join(dir, "settings.json")})
+		}
+	}
+	add(netx.EnvLayer{Label: string(ScopeUser), Values: vals(ScopeUser)})
+	if s.Workspace != "" && loaded[ScopeProject] {
+		add(netx.EnvLayer{Label: "claude-project", Path: ClaudeProjectPath(s.Workspace)})
+	}
+	add(netx.EnvLayer{Label: string(ScopeProject), Values: vals(ScopeProject)})
+	if s.Workspace != "" && loaded[ScopeLocal] {
+		add(netx.EnvLayer{Label: "claude-local", Path: ClaudeLocalPath(s.Workspace)})
+	}
+	add(netx.EnvLayer{Label: string(ScopeLocal), Values: vals(ScopeLocal)})
+	add(netx.EnvLayer{Label: string(ScopeProfile), Values: vals(ScopeProfile)})
+	add(netx.EnvLayer{Label: string(ScopeFlag), Values: vals(ScopeFlag)})
+	if !testing.Testing() {
+		add(netx.EnvLayer{Label: "claude-managed", Path: ClaudeManagedPath()})
+	}
+	add(netx.EnvLayer{Label: string(ScopeManaged), Values: vals(ScopeManaged)})
 	return out
 }

@@ -3,10 +3,10 @@ package usage
 import (
 	"context"
 	"net/http"
-	"os"
 	"strings"
 
 	"github.com/sxh-io/sxh/internal/config"
+	"github.com/sxh-io/sxh/internal/netx"
 	"github.com/sxh-io/sxh/internal/providers"
 )
 
@@ -85,12 +85,25 @@ func pricing(p *config.ModelPricing) *providers.Pricing {
 // discoverer builds the /v1/models client of an openai or anthropic
 // provider (nil for other types).
 func discoverer(pc config.ProviderConfig, hc *http.Client) *providers.Discoverer {
-	key := ""
-	if pc.APIKeyEnv != "" {
-		key = os.Getenv(pc.APIKeyEnv)
+	d := &providers.Discoverer{Client: hc, Timeout: pc.DiscoveryTimeout.D()}
+	d.URL, d.Header = discoveryRequest(pc, nil)
+	if d.URL == "" {
+		return nil
 	}
+	if hc == nil {
+		// A session's settings "env" can change the key, headers and
+		// base URL of its discovery requests (and their network).
+		d.FromEnv = func(lookup netx.Lookup) (string, http.Header) { return discoveryRequest(pc, lookup) }
+	}
+	return d
+}
+
+// discoveryRequest is the listing URL and headers of a provider under
+// lookup (nil = the process environment); "" for other types.
+func discoveryRequest(pc config.ProviderConfig, lookup netx.Lookup) (string, http.Header) {
+	key := pc.APIKeyFrom(lookup)
 	h := http.Header{}
-	base := strings.TrimSuffix(pc.BaseURL, "/")
+	base := strings.TrimSuffix(pc.BaseURLFrom(lookup), "/")
 	var url string
 	switch pc.Type {
 	case "openai":
@@ -111,11 +124,11 @@ func discoverer(pc config.ProviderConfig, hc *http.Client) *providers.Discoverer
 		}
 		h.Set("anthropic-version", anthropicVersion)
 	default:
-		return nil
+		return "", nil
 	}
 	// Custom headers (header_env, custom_headers_env) apply to discovery
 	// too; a configured credential header replaces the key header.
-	if custom, err := pc.RequestHeaders(); err == nil && len(custom) > 0 {
+	if custom, err := pc.RequestHeadersFrom(lookup); err == nil && len(custom) > 0 {
 		req := &http.Request{Header: h}
 		if pc.Type == "anthropic" {
 			providers.ApplyHeaders(req, custom, "x-api-key", "x-api-key", "Authorization")
@@ -123,7 +136,7 @@ func discoverer(pc config.ProviderConfig, hc *http.Client) *providers.Discoverer
 			providers.ApplyHeaders(req, custom, "Authorization", "Authorization")
 		}
 	}
-	return &providers.Discoverer{URL: url, Header: h, Client: hc, Timeout: pc.DiscoveryTimeout.D()}
+	return url, h
 }
 
 // priceTable answers pricing lookups from configuration only, without

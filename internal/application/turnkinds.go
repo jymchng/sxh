@@ -200,7 +200,7 @@ func (s *Services) PreviewRequest(ctx context.Context, sessionID string) (*agent
 	if err != nil {
 		return nil, err
 	}
-	loop, err := s.newLoop(sess, sess.CurrentTurnID, initial)
+	loop, err := s.newLoop(sess, sess.CurrentTurnID, initial, nil)
 	if err != nil {
 		return nil, err
 	}
