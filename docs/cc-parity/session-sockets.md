@@ -9,8 +9,14 @@ file covers **all local IPC** (Unix sockets, their directories, key and
 registry files). Outbound HTTP, proxies, TLS and sandbox networking are
 covered elsewhere.
 
+Owner request (2026-12-05, later): "sxh runs every session in one
+daemon, where Claude Code runs a process per session. So session sockets
+don't survive a daemon restart; clients reconnect instead. Fix this."
+Section 2.1 and the rows marked *restart* below answer it.
+
 Protocol contract of what sxh does: [docs/protocol/transport.md
-"Session sockets"](../protocol/transport.md#session-sockets);
+"Session sockets"](../protocol/transport.md#session-sockets) and
+["Session sockets across restarts"](../protocol/transport.md#session-sockets-across-restarts);
 configuration: [docs/configuration.md "Runtime
 directory"](../configuration.md#runtime-directory). Requirement: ARCH-15
 (and ARCH-12..14).
@@ -111,8 +117,47 @@ snapshot, event stream (with its heartbeat, enrichment and backfill) and
 turn calls on the session socket; the hub, the global feed and every
 other call stay on the control connection. With an older daemon, or when
 the session socket closes, the session falls back to the control
-connection; after a daemon restart the stream re-attaches and reopens
-the socket.
+connection; after a daemon restart the stream reconnects to the same
+session socket (section 2.1).
+
+### 2.1 Restarts: the sockets outlive the daemon process
+
+In Claude Code a session's sockets belong to the session's process, so a
+restart of the daemon leaves them listening: the restarted daemon
+re-adopts the live sessions from its roster (their `rvAuth`/`ptyAuth`
+tokens). Attach clients talk to `control.sock`, whose connections a
+daemon restart does close: they reconnect.
+
+sxh has no session processes, so the daemon keeps the sockets alive
+itself:
+
+- **Planned restart and upgrade** (`sxh daemon restart`, SIGHUP,
+  `runtime.restart`; autostart restarts an older running daemon the same
+  way): descriptor handover in the manner of tableflip
+  (`internal/server/handover.go`). The daemon lets running turns finish
+  (up to 30 s, `-drain`), starts its binary again with the control
+  socket and every session socket as inherited descriptors and a
+  manifest (path, session, token of each), stops once the new process
+  is armed, closes its connections gracefully and exits; the new process
+  serves the same listening sockets. The socket files (same inodes)
+  never disappear and no connection attempt is refused: attempts made
+  meanwhile wait in the socket's queue (live: 376 attempts during a
+  restart, none refused; ~0.2 s from request to the new daemon serving).
+  A new process that fails to start aborts the restart.
+- **Crash, kill -9**: the next daemon binds every open session's socket
+  again at the same path with the same token (from its 0600 key file);
+  sessions archived or gone are reaped. The TUI starts the daemon again
+  itself when its socket refuses connections (autostart on).
+- **Connections**: handing them over was rejected. Their state
+  (subscriptions, attachments, queued frames, in-flight model calls)
+  lives in the old process; serialising it is fragile, and the protocol
+  already resumes exactly: the client reconnects to the same path with
+  the same token, re-authenticates, re-attaches and resubscribes from its
+  last durable sequence (`events.replay` fills the gap; no repeat, no
+  gap). The TUI does this within a 2 s quiet window and shows nothing
+  (no status, no toast, no transcript reload); only a longer outage shows
+  "reconnecting". This is also what Claude Code's attach clients do with
+  their `control.sock` connections.
 
 ## 3. Lag measurements
 
@@ -167,7 +212,7 @@ stricter), **differs by design** (with the reason), **n/a**.
 | `CLAUDE_CODE_TMPDIR` override | strings | `SXH_RUNTIME_DIR` (first candidate), `TMPDIR` for the temp candidate | same | aligned (sxh name) |
 | Termux: `$PREFIX/tmp` | `O6e`, `n$l` | `os.TempDir()` = `$TMPDIR`, which Termux sets to `$PREFIX/tmp` | same | aligned |
 | Foreign-owned `XDG_RUNTIME_DIR` (uid 1002 with `/run/user/0`) → `/tmp` | live: `/tmp/cc-socks-1002` | refused, `<tmp>/sxh-<uid>/<id>` used | same | aligned (`TestResolveWithRealForeignXDGRuntimeDir`, `TestResolveFallsBackFromRootOwnedXDGRuntimeDir`) |
-| Old daemon folders reaped (`xLd`) | `xLd` | dead legacy socket removed; empty instance folder removed at stop | same, plus stale session sockets/registry/key files reaped at start | aligned |
+| Old daemon folders reaped (`xLd`) | `xLd` | dead legacy socket removed; empty instance folder removed at stop | same, plus the sockets, registry and key files of sessions no longer open reaped at start (open sessions' sockets are bound again, section 2.1) | aligned |
 
 ### 4.2 Session sockets
 
@@ -180,7 +225,12 @@ stricter), **differs by design** (with the reason), **n/a**.
 | Socket path ≤ 103 bytes, else `/tmp` | `ne = 103`, `n$l` | control socket only | session folder must leave room for the longest name, else `<tmp>/sxh-<uid>/<id>/s` | aligned |
 | Name taken by a live socket (250 ms probe) → `<name>-<8 hex>.sock`; dead siblings reaped | `rn`/`an` | — | same | aligned |
 | Removed when the session ends, at daemon stop | roster cleanup | — | archive, delete, 60 s without connections, daemon stop | aligned |
-| Sockets survive a daemon restart (owned by session processes, re-adopted from the roster) | `rosterEntry`, adopt path | — | sessions live in the daemon: a restart closes them; clients re-attach and reopen | differs by design (no session processes) |
+| *restart* Sockets survive a daemon restart (owned by session processes, re-adopted from the roster) | `rosterEntry`, adopt path | sessions live in the daemon: a restart closed the sockets (files removed); clients re-attached and got a new path and token | planned restart/upgrade: the listening sockets are handed to the new process (fd inheritance + manifest), same files, never refused; crash: every open session's socket bound again at the same path with the same token | aligned (by other means: the daemon hands over or rebinds what Claude Code's session processes keep) |
+| *restart* Session tokens survive a restart (kept in the roster) | `socketAuth`, roster | new token per run | same token: in the handover manifest, and in the 0600 key file after a crash | aligned |
+| *restart* A restarted daemon re-adopts live sessions; dead ones are cleaned up | adopt path, `xLd` | every socket, key and registry file reaped at start | sockets of open sessions adopted (handover) or bound again (crash); files of archived or gone sessions reaped | aligned |
+| *restart* Attach clients reconnect after a daemon restart (their `control.sock` connections close) | `ss -xp` (clients on `control.sock`) | the TUI fell back to the control socket, showed "connection lost · reconnecting" and re-attached | the TUI reconnects to the same session socket with the same token, re-attaches and resumes from its last sequence; nothing shown within 2 s; the control socket is redialed on the same path; the SDK: `OpenSessionStream{Reconnect, Dial: SessionSocketDialer}` | aligned |
+| *restart* A turn keeps running while the daemon restarts (it runs in the session process) | process model | interrupted | a planned restart waits up to 30 s (`-drain`) for running turns; a turn still running then, or at a crash, is interrupted (marked so, as at a stop) | differs by design: the turn runs in the daemon process; restart when idle, or give `-drain` more time |
+| *restart* A daemon crash leaves sessions running | process model | sessions stop with the daemon | same: a crash interrupts running turns; the sockets come back with the next daemon | differs by design (no session processes): the user-visible part (socket path, token, the client's view) is the same |
 | Attach clients reach sessions through `control.sock`; the daemon is the client of the session sockets | `ss -xp` | — | the TUI connects to the session socket itself | differs by design: in sxh the daemon is the session, so the client connects to the session's socket directly; this is what removes the shared-queue lag |
 | Session sockets serve only their session | rv/pty per session | — | scope check: every request must name that session; cross-session methods refused | aligned |
 | Prewarmed spares (`spare/<id>.pty.sock`, `.claim.sock`) | `PLd`, `OLd` | — | — | n/a: spares prestart a Claude Code process so a new session starts fast; sxh sessions are rows in the daemon, created in milliseconds |
@@ -210,7 +260,20 @@ stricter), **differs by design** (with the reason), **n/a**.
   socket answers, then the socket goes), `TestSessionSocketLag`.
 - `internal/tui/daemonlink`: `TestLinkCarriesSessionOnItsSocket` (incl.
   daemon restart), `TestLinkFallsBackToControlSocket`,
-  `TestLinkFallsBackWhenSessionSocketCloses`.
+  `TestLinkFallsBackWhenSessionSocketCloses`,
+  `TestLinkResumesAcrossDaemonRestartAndCrash` (real binary:
+  `runtime.restart` then kill -9 with respawn; same socket path, every
+  sequence once, no reconnecting status for the planned restart).
+- Restarts, against the real `sxh-daemon` (`internal/server`):
+  `TestSessionSocketsSurviveRestartHandover` (same inodes, no refused
+  connection or missing path while dialing every 5 ms, same token,
+  resume and a new turn, registry pid updated),
+  `TestDaemonRestartSIGHUPAndFailedRestart` (a successor that cannot
+  start leaves the daemon serving), `TestSessionSocketsRebindAfterCrash`
+  (kill -9; same path and token; a gone session's files reaped);
+  `cmd/sxh` `TestDaemonRestartKeepsTheSocket`; `pkg/client`
+  `TestSessionSocketStreamResumesAcrossHandover` (in-process handover,
+  `daemontest.Handover`).
 
 ## 6. Live check
 
@@ -228,4 +291,18 @@ ss -xlp:
 an established connection on the session socket; a turn answered over it
 /clear: /tmp/sxh-1002/695f0b3b/s/3e7f1ef7.sock appears beside f5bcd13e.sock
 quit + daemon stop: no session socket, registry or key file left; ss lists none
+```
+
+Re-run with the restart steps (2026-12-05, all PASS):
+
+```
+3. sxh daemon restart: "sxh daemon restarted, pid 311804 -> 312626; its sockets stayed open"
+   before: LISTEN /tmp/sxh-1002/d0e9ab8f/s/19c9b301.sock  sxh-daemon pid=311804
+   after:  LISTEN /tmp/sxh-1002/d0e9ab8f/s/19c9b301.sock  sxh-daemon pid=312626 (same inode)
+   376 connection attempts during the restart, none refused, paths never missing
+   same token accepted; the TUI reconnected to the session socket, showed
+   no status, kept its transcript and answered a new turn
+4. kill -9 312626: socket file stays; the TUI started pid 313389, which
+   bound /tmp/sxh-1002/d0e9ab8f/s/19c9b301.sock again (same token);
+   the TUI reconnected, kept its transcript and answered a new turn
 ```

@@ -7,6 +7,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
+	"strings"
 	"syscall"
 	"time"
 
@@ -29,6 +31,11 @@ type AutostartOptions struct {
 	Wait time.Duration
 	// Progress is called once when autostart begins ("Starting sxh-daemon…").
 	Progress func(msg string)
+	// Upgrade restarts a running daemon older than Version in place
+	// (runtime.restart: it re-executes its binary, which an install
+	// replaced, and keeps its sockets, so attached clients carry on).
+	Upgrade bool
+	Version string
 }
 
 // StartError explains why sxh-daemon could not be reached or started; Hint is a
@@ -70,8 +77,11 @@ func FindDaemon() (string, error) {
 // detached (setsid, output to <data_dir>/sxh-daemon.log) when the socket is
 // missing or refuses connections, then polling runtime.health.
 func EnsureDaemon(ctx context.Context, o AutostartOptions) error {
-	err := ping(ctx, o.Socket, o.ClientID)
+	h, err := pingHealth(ctx, o.Socket, o.ClientID)
 	if err == nil {
+		if o.Upgrade && versionLess(h.Version, o.Version) {
+			upgrade(ctx, o, h)
+		}
 		return nil
 	}
 	if errors.Is(err, ErrDaemonBusy) {
@@ -187,20 +197,96 @@ var (
 var ErrDaemonBusy = errors.New("sxh-daemon accepted the connection but did not answer in time")
 
 func ping(ctx context.Context, socket, clientID string) error {
+	_, err := pingHealth(ctx, socket, clientID)
+	return err
+}
+
+func pingHealth(ctx context.Context, socket, clientID string) (Health, error) {
 	dctx, cancel := context.WithTimeout(ctx, pingDial)
 	c, err := client.DialUnix(dctx, socket, client.Options{ClientID: clientID})
 	cancel()
 	if err != nil {
-		return err
+		return Health{}, err
 	}
 	defer c.Close()
 	hctx, cancel := context.WithTimeout(ctx, pingAnswer)
 	defer cancel()
-	if _, err := c.Health(hctx); err != nil {
+	var h Health
+	if err := c.Do(hctx, "runtime.health", map[string]any{}, &h); err != nil {
 		if errors.Is(err, context.DeadlineExceeded) && ctx.Err() == nil {
-			return fmt.Errorf("%w (%s): %v", ErrDaemonBusy, pingAnswer, err)
+			return h, fmt.Errorf("%w (%s): %v", ErrDaemonBusy, pingAnswer, err)
 		}
-		return err
+		return h, err
 	}
-	return nil
+	return h, nil
+}
+
+// upgrade asks an older daemon to restart in place and waits (bounded)
+// for the new process to answer. Failures are not fatal: the running
+// daemon keeps serving (an older one without runtime.restart, or one
+// whose binary was not replaced).
+func upgrade(ctx context.Context, o AutostartOptions, old Health) {
+	dctx, cancel := context.WithTimeout(ctx, pingDial)
+	c, err := client.DialUnix(dctx, o.Socket, client.Options{ClientID: o.ClientID})
+	cancel()
+	if err != nil {
+		return
+	}
+	rctx, cancel := context.WithTimeout(ctx, pingAnswer)
+	err = c.Do(rctx, "runtime.restart", map[string]any{}, nil)
+	cancel()
+	_ = c.Close()
+	if err != nil {
+		return
+	}
+	if o.Progress != nil {
+		o.Progress(fmt.Sprintf("Upgrading sxh-daemon %s to %s…", old.Version, o.Version))
+	}
+	// The daemon lets running turns finish first (up to 30 s).
+	deadline := time.Now().Add(90 * time.Second)
+	for time.Now().Before(deadline) && ctx.Err() == nil {
+		if h, err := pingHealth(ctx, o.Socket, o.ClientID); err == nil && (h.Version != old.Version || h.UptimeMs < old.UptimeMs) {
+			return
+		}
+		select {
+		case <-ctx.Done():
+		case <-time.After(200 * time.Millisecond):
+		}
+	}
+}
+
+// versionLess compares "major.minor.patch" versions (a leading v and a
+// pre-release or build suffix are ignored); anything else is not less.
+func versionLess(a, b string) bool {
+	pa, oka := parseVersion(a)
+	pb, okb := parseVersion(b)
+	if !oka || !okb {
+		return false
+	}
+	for i := range pa {
+		if pa[i] != pb[i] {
+			return pa[i] < pb[i]
+		}
+	}
+	return false
+}
+
+func parseVersion(v string) ([3]int, bool) {
+	var out [3]int
+	v = strings.TrimPrefix(v, "v")
+	if i := strings.IndexAny(v, "-+"); i >= 0 {
+		v = v[:i]
+	}
+	parts := strings.Split(v, ".")
+	if len(parts) != 3 {
+		return out, false
+	}
+	for i, p := range parts {
+		n, err := strconv.Atoi(p)
+		if err != nil || n < 0 {
+			return out, false
+		}
+		out[i] = n
+	}
+	return out, true
 }

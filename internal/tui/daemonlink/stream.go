@@ -24,10 +24,18 @@ const maxBatchBytes = 32 << 10
 func randFloat() float64 { return rand.Float64() }
 
 // Stream implements Link.Stream (see the interface doc).
+//
+// A lost connection is first retried quietly (Options.Quiet): a daemon
+// restart closes every connection for a moment while its sockets stay,
+// and the stream resumes on the same paths from its cursor without the
+// UI showing anything (ConnMsg{Resumed}). Only an outage longer than
+// that is reported (ConnReconnecting, then ConnConnected).
 func (l *Client) Stream(ctx context.Context, sessionID string, after int64, out Sender) error {
 	cursor := after
 	attempt := 0
 	var lastErr error
+	var downSince time.Time // zero while connected
+	announced := false      // ConnReconnecting sent for this outage
 	for {
 		if ctx.Err() != nil {
 			return ctx.Err()
@@ -38,9 +46,16 @@ func (l *Client) Stream(ctx context.Context, sessionID string, after int64, out 
 			return err
 		}
 		if err != nil {
-			attempt++
-			wait := l.opts.Backoff(attempt)
-			out.Send(ConnMsg{SessionID: sessionID, State: state.ConnReconnecting, Err: lastErr, RetryIn: wait, Attempt: attempt})
+			if downSince.IsZero() {
+				downSince = time.Now()
+			}
+			wait := quietRetry
+			if time.Since(downSince) >= l.opts.Quiet {
+				attempt++
+				wait = l.opts.Backoff(attempt)
+				announced = true
+				out.Send(ConnMsg{SessionID: sessionID, State: state.ConnReconnecting, Err: lastErr, RetryIn: wait, Attempt: attempt})
+			}
 			select {
 			case <-ctx.Done():
 				return ctx.Err()
@@ -58,11 +73,20 @@ func (l *Client) Stream(ctx context.Context, sessionID string, after int64, out 
 			if ctx.Err() != nil {
 				return ctx.Err()
 			}
+			if downSince.IsZero() {
+				downSince = time.Now()
+			}
 			l.markDown(c)
 			continue
 		}
-		attempt = 0
-		out.Send(ConnMsg{SessionID: sessionID, State: state.ConnConnected})
+		switch {
+		case downSince.IsZero() || announced:
+			out.Send(ConnMsg{SessionID: sessionID, State: state.ConnConnected})
+		default:
+			// Back within the quiet window: nothing was shown.
+			out.Send(ConnMsg{SessionID: sessionID, State: state.ConnConnected, Resumed: true})
+		}
+		attempt, downSince, announced = 0, time.Time{}, false
 		cursor, lastErr = l.pump(ctx, c, stream, sessionID, cursor, out)
 		if ctx.Err() != nil {
 			// A cancelled stream (the view moved to another session) ends
@@ -73,6 +97,7 @@ func (l *Client) Stream(ctx context.Context, sessionID string, after int64, out 
 			return ctx.Err()
 		}
 		l.markDown(c) // also closes the SDK stream (Client.Close closes subscriptions)
+		downSince = time.Now()
 		if lastErr == nil {
 			lastErr = ErrDisconnected
 		}

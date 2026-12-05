@@ -85,6 +85,7 @@ const (
 	RuntimeHealth       = "runtime.health"
 	RuntimeStatus       = "runtime.status"
 	RuntimeShutdown     = "runtime.shutdown"
+	RuntimeRestart      = "runtime.restart"
 	RuntimeCapabilities = "runtime.capabilities"
 )
 

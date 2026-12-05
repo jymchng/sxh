@@ -209,16 +209,28 @@ func run(args []string) int {
 
 	clientID := clientIdentity()
 	autostart := tc.Autostart == nil || *tc.Autostart
-	if err := daemonlink.EnsureDaemon(ctx, daemonlink.AutostartOptions{
+	start := daemonlink.AutostartOptions{
 		Socket: socket, DataDir: dataDir, ConfigPath: o.config, ClientID: clientID,
 		Disabled: o.noAutostart || !autostart,
 		Progress: func(msg string) { fmt.Fprintln(os.Stderr, msg) },
-	}); err != nil {
+		// A daemon older than this sxh restarts in place on its new
+		// binary, keeping its sockets (attached clients carry on).
+		Upgrade: true, Version: version.String(),
+	}
+	if err := daemonlink.EnsureDaemon(ctx, start); err != nil {
 		fmt.Fprintln(os.Stderr, "sxh:", err)
 		return exitError
 	}
+	lo := daemonlink.Options{Socket: socket, ClientID: clientID}
+	if !start.Disabled {
+		// A daemon that dies under the TUI (a crash, kill -9) is started
+		// again; it binds the session sockets at the same paths.
+		respawn := start
+		respawn.Progress, respawn.Upgrade = nil, false
+		lo.Respawn = func(ctx context.Context) error { return daemonlink.EnsureDaemon(ctx, respawn) }
+	}
 	dctx, dcancel := context.WithTimeout(ctx, 3*time.Second)
-	link, err := daemonlink.Dial(dctx, daemonlink.Options{Socket: socket, ClientID: clientID})
+	link, err := daemonlink.Dial(dctx, lo)
 	dcancel()
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "sxh: cannot connect to sxh-daemon at %s: %v\n", socket, err)

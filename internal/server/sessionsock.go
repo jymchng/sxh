@@ -11,8 +11,13 @@ package server
 //     not archived; the result carries socket_path and socket_token;
 //   - closed when the session is archived or deleted, when nobody has
 //     been connected to it for the idle timeout, and at daemon stop;
-//   - stale sockets, key files and registry files of an earlier run are
-//     reaped when the daemon starts.
+//   - kept across a daemon restart: a planned restart hands the
+//     listening socket to the next daemon (handover.go), and a daemon
+//     starting after a crash binds the socket of every session that is
+//     still open again, at the same path with the same token (from its
+//     key file), so clients reconnect where they were;
+//   - stale sockets, key files and registry files of sessions that are
+//     no longer open are reaped when the daemon starts.
 //
 // A session socket speaks the control socket's protocol, but the first
 // line must be runtime.auth with the session's token (or a configured
@@ -69,6 +74,17 @@ type SessionSocketOptions struct {
 	// Idle overrides DefaultSessionSocketIdle; FirstLine overrides
 	// DefaultFirstLineDeadline; Check overrides the check interval.
 	Idle, FirstLine, Check time.Duration
+	// Inherited are the session sockets an earlier daemon handed over
+	// at a planned restart (handover.go): they keep serving at their
+	// path with their token.
+	Inherited []InheritedSocket
+}
+
+// InheritedSocket is a session socket received from an earlier daemon.
+type InheritedSocket struct {
+	SessionID, Path, Token string
+	StartedAt              time.Time
+	Listener               net.Listener
 }
 
 // SessionSockets serves the session sockets of a daemon.
@@ -80,6 +96,7 @@ type SessionSockets struct {
 	mu      sync.Mutex
 	socks   map[string]*sessionSock // by session id
 	stopped bool
+	frozen  bool // handing over to a successor daemon: no socket opens or closes
 	stop    chan struct{}
 	done    chan struct{}
 	shuts   sync.WaitGroup // sockets being shut by Close
@@ -121,9 +138,12 @@ func (s *Server) EnableSessionSockets(o SessionSocketOptions) (*SessionSockets, 
 		s.log.Warn("session socket directory refused: "+r.Message(), "dir", r.Dir, "kind", r.Kind)
 	}
 	if err != nil {
+		CloseInherited(o.Inherited)
 		return nil, err
 	}
 	ss := &SessionSockets{srv: s, opts: o, dir: res.Dir, socks: map[string]*sessionSock{}, stop: make(chan struct{}), done: make(chan struct{})}
+	ss.adopt(o.Inherited)
+	ss.rebind()
 	ss.reap()
 	s.socks = ss
 	s.firstLine = o.FirstLine
@@ -152,11 +172,11 @@ func (ss *SessionSockets) Open(ctx context.Context, sessionID string) (SessionSo
 	}
 	ss.mu.Lock()
 	defer ss.mu.Unlock()
-	if ss.stopped {
-		return SessionSocketInfo{}, errors.New("session sockets are stopped")
-	}
-	if so := ss.socks[sessionID]; so != nil {
+	if so := ss.socks[sessionID]; so != nil && !ss.stopped {
 		return SessionSocketInfo{Path: so.path, Token: so.token}, nil
+	}
+	if ss.stopped || ss.frozen {
+		return SessionSocketInfo{}, errors.New("session sockets are stopped")
 	}
 	so, err := ss.start(sess)
 	if err != nil {
@@ -236,11 +256,24 @@ func (ss *SessionSockets) start(sess *session.Session) (*sessionSock, error) {
 	if err != nil {
 		return nil, err
 	}
-	so := &sessionSock{id: sess.ID, short: short, path: path, token: randHex(16), startedAt: time.Now(), idleSince: time.Now()}
+	return ss.bind(sess, path, randHex(16), time.Now(), nil)
+}
+
+// bind serves a session socket at path with token: on ln when given (a
+// socket handed over by an earlier daemon), else on a new socket bound
+// there. Called with ss.mu held.
+func (ss *SessionSockets) bind(sess *session.Session, path, token string, startedAt time.Time, ln net.Listener) (*sessionSock, error) {
+	so := &sessionSock{id: sess.ID, short: runtimedir.SessionShort(sess.ID), path: path, token: token, startedAt: startedAt, idleSince: time.Now()}
 	t := NewUnixTransport(ss.srv, path)
 	t.scope, t.token = sess.ID, so.token
 	t.onConn = func(delta int) { ss.conn(so, delta) }
-	if err := t.Start(); err != nil {
+	var err error
+	if ln != nil {
+		err = t.StartListener(ln)
+	} else {
+		err = t.Start()
+	}
+	if err != nil {
 		return nil, err
 	}
 	so.t = t
@@ -309,10 +342,16 @@ func (ss *SessionSockets) reapSiblings(short string) {
 // reap removes what an earlier run left: dead sockets in the folder, and
 // key and registry files of this daemon's folder whose socket is gone.
 func (ss *SessionSockets) reap() {
+	ss.mu.Lock()
+	owned := map[string]bool{}
+	for _, so := range ss.socks {
+		owned[so.path] = true
+	}
+	ss.mu.Unlock()
 	entries, _ := os.ReadDir(ss.dir)
 	for _, e := range entries {
-		if strings.HasSuffix(e.Name(), ".sock") {
-			removeIfDeadSocket(filepath.Join(ss.dir, e.Name()))
+		if p := filepath.Join(ss.dir, e.Name()); strings.HasSuffix(e.Name(), ".sock") && !owned[p] {
+			removeIfDeadSocket(p)
 		}
 	}
 	if ss.opts.RegistryDir == "" {
@@ -328,7 +367,7 @@ func (ss *SessionSockets) reap() {
 				SocketPath string `json:"socket_path"`
 			}
 			raw, err := os.ReadFile(p)
-			if err == nil && json.Unmarshal(raw, &r) == nil && r.SocketPath != "" && !liveWithin(r.SocketPath, 250*time.Millisecond) {
+			if err == nil && json.Unmarshal(raw, &r) == nil && r.SocketPath != "" && !owned[r.SocketPath] && !liveWithin(r.SocketPath, 250*time.Millisecond) {
 				_ = os.Remove(p)
 			}
 		case strings.HasSuffix(name, ".key"):
@@ -336,7 +375,7 @@ func (ss *SessionSockets) reap() {
 				SocketPath string `json:"socket_path"`
 			}
 			raw, err := os.ReadFile(p)
-			if err == nil && json.Unmarshal(raw, &r) == nil && !liveWithin(r.SocketPath, 250*time.Millisecond) {
+			if err == nil && json.Unmarshal(raw, &r) == nil && !owned[r.SocketPath] && !liveWithin(r.SocketPath, 250*time.Millisecond) {
 				_ = os.Remove(p)
 			}
 		}
@@ -420,6 +459,10 @@ func (ss *SessionSockets) loop() {
 
 func (ss *SessionSockets) check() {
 	ss.mu.Lock()
+	if ss.frozen {
+		ss.mu.Unlock()
+		return
+	}
 	list := make([]*sessionSock, 0, len(ss.socks))
 	for _, so := range ss.socks {
 		list = append(list, so)
@@ -587,7 +630,7 @@ var controlOnly = map[string]bool{
 	methods.SessionCreate: true, methods.SessionList: true, methods.SessionDelete: true,
 	methods.SessionOverview: true, methods.SessionTree: true, methods.SessionPeers: true,
 	methods.SessionSendMessage: true, methods.EventsSubscribeAll: true, methods.EventsUnsubscribeAll: true,
-	methods.RuntimeShutdown: true,
+	methods.RuntimeShutdown: true, methods.RuntimeRestart: true,
 }
 
 // scopeErr is the error of a request a session socket does not serve.
@@ -695,6 +738,9 @@ func (s *Server) features() []string {
 	f := Features()
 	if s.socks != nil {
 		f = append(f, FeatureSessionSockets)
+	}
+	if s.restart != nil {
+		f = append(f, FeatureDaemonRestart)
 	}
 	return f
 }

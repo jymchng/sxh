@@ -50,3 +50,17 @@ func TestPingBusyDaemonIsNotUnreachable(t *testing.T) {
 		t.Fatalf("EnsureDaemon = %v", err)
 	}
 }
+
+func TestVersionLess(t *testing.T) {
+	for _, c := range []struct {
+		a, b string
+		want bool
+	}{
+		{"0.1.0", "0.2.0", true}, {"0.2.0", "0.1.9", false}, {"1.2.3", "1.2.3", false},
+		{"v1.2.3", "1.2.4-rc1", true}, {"dev", "0.2.0", false}, {"0.2.0", "", false}, {"1.10.0", "1.9.0", false},
+	} {
+		if got := versionLess(c.a, c.b); got != c.want {
+			t.Errorf("versionLess(%q, %q) = %v", c.a, c.b, got)
+		}
+	}
+}
