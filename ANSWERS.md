@@ -3,6 +3,15 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-05 11:21 CET (user skills directory)
+
+**Owner:** Where is the user extension directory?
+
+With the current root user's default configuration it is `/root/.config/sxh`;
+user skills go in `/root/.config/sxh/skills/<name>/SKILL.md`. Create the
+directory if needed and run `/reload-skills` in sxh. `extensions.user_dir`,
+`SXH_EXTENSIONS_USER_DIR`, and `XDG_CONFIG_HOME` can change the location.
+
 ## 2026-12-05 11:21 CET (global workspace trust configuration)
 
 **Owner:** Add `require_trust: true` to the global JSON.
