@@ -498,12 +498,12 @@ var sys = struct {
 	collapsed func() bool
 }{
 	collapsed: uidCollapsed,
-	lstat:    osLstat,
-	readlink: os.Readlink,
-	mkdir:    os.Mkdir,
-	chmod:    os.Chmod,
-	uid:      osUID,
-	gid:      osGID,
+	lstat:     osLstat,
+	readlink:  os.Readlink,
+	mkdir:     os.Mkdir,
+	chmod:     os.Chmod,
+	uid:       osUID,
+	gid:       osGID,
 }
 
 func osLstat(path string) (stat, error) {

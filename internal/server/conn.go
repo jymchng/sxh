@@ -139,7 +139,7 @@ type ConnInfo struct {
 	// the control socket); see sessionsock.go.
 	scope string
 	out   *outbound
-	srv       *Server
+	srv   *Server
 
 	ctx    context.Context
 	cancel context.CancelFunc
