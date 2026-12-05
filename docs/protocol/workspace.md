@@ -296,12 +296,13 @@ user-initiated, the permission rules apply to tool calls of the model only.
 |---|---|---|
 | `session_id` | string | required |
 | `command` | string | required, run with `/bin/sh -c`, at most 64 KiB |
-| `timeout_ms` | int | default: the daemon's shell timeout (`execution.shell_timeout`); at most 10 minutes |
+| `timeout_ms` | int | default: the daemon's shell timeout (`tools.shell_timeout`, 2 minutes); at most 10 minutes |
 | `idempotency_key` | string | a repeated call with the same key returns the first result and does not run the command again |
 | `respond` | bool | feature `shell_respond`: once the command is recorded, start the model turn that answers it (below) |
 
 The command inherits the daemon's environment. The call returns when the
-command has ended:
+command has ended, or has been moved to the background (feature
+`shell_background`, below):
 
 ```json
 {
@@ -315,7 +316,11 @@ command has ended:
   "duration_ms": 412,
   "deferred": false,
   "interrupted": false,
-  "reply_turn_id": "trn_01J…"
+  "reply_turn_id": "trn_01J…",
+  "background": "",
+  "process_id": "",
+  "output_file": "",
+  "output_size": 0
 }
 ```
 
@@ -330,12 +335,20 @@ command has ended:
 - `stdout` and `stderr` are each capped at the daemon's
   `execution.max_output_bytes`; `truncated` reports a cut. The live events
   are not capped.
-- `timed_out: true` means the process group was killed at the timeout;
-  `exit_code` is then `-1`.
+- With `shell_background` the command runs under the process manager
+  ([processes](processes.md)), as the model's `execute_shell` calls do,
+  and a command still running at its timeout is **moved to the
+  background** instead of being killed (Claude Code 2.1.336:
+  `background: "timeout"`, below). Without the process manager (or
+  before `shell_background`) `timed_out: true` means the process group
+  was killed at the timeout; `exit_code` is then `-1`.
 - The outcome is persisted as a conversation item of type `user_shell` with
   content `{shell_id, command, stdout, stderr, exit_code, truncated,
-  timed_out, duration_ms}` and announced with the durable `message.created
-  {item_id, type: "user_shell"}`. The item has no turn.
+  timed_out, duration_ms}`, plus with `shell_background` `no_reply`,
+  `background`, `process_id`, `log_path`, `output_file`, `output_size`,
+  `output_cut`, `preview_more` when they apply, and announced with the
+  durable `message.created {item_id, type: "user_shell"}`. The item has
+  no turn.
 - The next model call sees the item as a user message of two text
   blocks, as Claude Code 2.1.336 sends a `!` command:
   `<bash-input>command</bash-input>`, then
@@ -343,8 +356,40 @@ command has ended:
   that exited 0 has its output (trailing newlines trimmed) in
   `bash-stdout`, or `(Bash completed with no output)`, and an empty
   `bash-stderr`; a command that failed has an empty `bash-stdout` and its
-  output, untrimmed, in `bash-stderr`. No exit code is sent. sxh adds
-  `<bash-note>` after a timeout or a cut.
+  output, untrimmed, in `bash-stderr`. No exit code is sent, and no note
+  on a timeout or a cut (feature `shell_background`; sxh added a
+  `<bash-note>` before).
+- When no model turn answers the command (no `respond`, or the command
+  was moved to the background), Claude Code's caveat comes first, as a
+  third text block before `<bash-input>`:
+  `<local-command-caveat>The command below was run directly in Claude
+  Code, not sent to you as a request, and its output goes straight to
+  the user. It's recorded here as context for later
+  messages.</local-command-caveat>` (feature `shell_background`).
+- **Large output** (feature `shell_background`, Claude Code's
+  `bashOutputMaxChars`, default 30000): sizes are counted in UTF-16
+  code units, as Claude Code counts them.
+  - A command that succeeded with more than 30000 characters of output
+    (trailing newlines trimmed) has its whole output saved to
+    `<shell dir>/output/<session_id>/<shell_id>.txt` (the shell area's
+    saved-output directory, pruned with it; at most 1 GiB is saved). The
+    result and the item carry `output_file` and `output_size`; `stdout`
+    holds the preview: the first 2000 characters, cut at the last line
+    end when that keeps more than half (`preview_more` when the output
+    goes on). The model gets
+    `<bash-stdout><persisted-output>\nOutput too large (106.3KB). Full
+    output saved to: <path>\n\nPreview (first 2KB):\n<preview>\n...\n</persisted-output></bash-stdout><bash-stderr></bash-stderr>`,
+    sizes in Claude Code's format (`1023 bytes`, `45.8KB`, `1.2MB`);
+    inside the block a backslash follows each opening angle bracket and
+    precedes each closing one, and then the line `The backslash after
+    each opening angle bracket and before each closing one in this
+    preview was added by Claude Code; it is not in the output or the
+    saved file.` follows the preview. Past the 1 GiB cap the first line
+    reads `Output exceeded the 1GB persist limit; only the first 1GB
+    were saved to: <path>`. When the file cannot be written the output
+    stays inline.
+  - A command that failed has only the first 30000 characters of its
+    output sent, with no note.
 - `respond: true` (Claude Code's `respondToBashCommands`, on by
   default there) starts a model turn once the item is recorded:
   `reply_turn_id` in the result. The turn has `source: "shell"`,
@@ -356,8 +401,54 @@ command has ended:
   daemon starts no turn. A command stopped by `session.shell_cancel`
   starts none either.
 - `session.shell` runs concurrently with the connection's other
-  requests, so `session.shell_cancel` (Esc) can reach a running command
-  on the same connection.
+  requests, so `session.shell_cancel` (Esc) and
+  `session.shell_background` (Ctrl+B) can reach a running command on the
+  same connection.
+- **Moved to the background** (feature `shell_background`): by
+  `session.shell_background` (`background: "user"`) or at the timeout
+  (`background: "timeout"`), the command keeps running as managed process
+  `process_id` (`started_by: "user"`, `promoted: true`, name = the
+  command; `process.*` methods and events apply). The call returns at
+  once with `exit_code: 0`, `stderr` empty and `stdout` holding Claude
+  Code's report, which is also what the model gets in `bash-stdout`:
+  - Ctrl+B: `Command was manually backgrounded by user with ID: <id>.
+    Output is being written to: <log path>.`
+  - timeout: the output read so far, a newline, then `Command did not
+    complete within its <N>s timeout and was moved to the background (ID:
+    <id>). Output is being written to: <log path>. You will be notified
+    when it completes. It is running now: do not start a second copy
+    while it runs. If it is no longer needed, stop it with process_stop.
+    To check interim output, use read_file on that file path.` (with no
+    output so far, `No output had been read from it when it was moved. A
+    program that buffers its output, or a pipe into one such as tail, can
+    keep the output file empty until the command finishes.` comes before
+    the last sentence). Claude Code names its own tools (`TaskStop`,
+    `Read`) where sxh names `process_stop` and `read_file`.
+
+  No turn answers the command (`reply_turn_id` is empty, even with
+  `respond`), its item carries the caveat, and its working directory is
+  not carried over. When the process ends, the process manager's exit
+  notice starts the turn that tells the model (`Background command
+  "<command>" completed (exit code N)`, [processes](processes.md)), as
+  Claude Code's task notification does.
+
+### `session.shell_background`
+
+Feature `shell_background`. Moves a running user command of the session
+to the background (Claude Code: Ctrl+B while a `!` command runs). Role:
+controller.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `session_id` | string | required |
+| `shell_id` | string | the command's `shell_id` (from `process.output`) |
+| `idempotency_key` | string | or the `idempotency_key` of its `session.shell` call |
+
+Result `{moved: bool, process?: Process}`: `moved: false` when no running
+command was found (it may just have ended). The pending `session.shell`
+call returns with `background: "user"` (above). `-32602` without
+`shell_id` or `idempotency_key`; a conflict error when the session has
+reached its background-process limit (`processes.max_per_session`).
 
 ### `session.shell_cancel`
 

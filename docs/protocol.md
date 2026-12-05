@@ -94,7 +94,7 @@ session resolved from the params with at least the listed role.
 | `session.archive/delete`, `session.terminate` | — | admin (`session_id`) |
 | `workspace.files/git_status/git_diff/roots`, `session.todos`, `instructions.list/init_prompt`, `output_style.list`, `memory.list/get` ([workspace](protocol/workspace.md), [memory](protocol/memory.md)) | — | — (reads) |
 | `session.create_worktree` | controller | — |
-| `session.add_dir/remove_dir`, `session.shell`, `session.shell_cancel`, `memory.put/delete/remember` | — | controller (`session_id`) |
+| `session.add_dir/remove_dir`, `session.shell`, `session.shell_cancel`, `session.shell_background`, `memory.put/delete/remember` | — | controller (`session_id`) |
 | `shell.status` ([shell](protocol/shell.md)) | — | — (read) |
 | `shell.snapshot.refresh` | controller | — |
 | `sandbox.status` ([sandbox](protocol/sandbox.md)) | — | — (read) |
