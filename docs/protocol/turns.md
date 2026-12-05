@@ -248,6 +248,15 @@ callers that steer with text that is not queued).
 | `provider.retrying` | `{turn_id, iteration, attempt, max_attempts, delay_ms, kind, error}` — a model call failed with a retryable error (`kind`: `rate_limit`, `overloaded`, `timeout`, `server`, `network`, …) and attempt `attempt` of `max_attempts` starts after `delay_ms`. Not sent for the first attempt. The turn's own failure, when the retries run out, is the durable `turn.failed` |
 | `turn.send_now` | progress of `turn.send_now` (§1, "Send now") |
 
+Ephemeral events are not ordered against durable ones. A durable
+`message.created` (the `assistant_message` or `tool_call` of one model call)
+can arrive after the next call's `message.delta`, because durable events
+wait for their records. A client that replaces streamed text with the
+durable item clears only the text of the same call: an `assistant_message`
+whose id is the deltas' `item_id`, or a `tool_call` whose `tool.started`
+carried that `item_id`. A client of a daemon that sends no `item_id` can
+only clear on any such item.
+
 ### Durable tool events
 
 `tool.execution.started {turn_id, tool, call_id, resource}`,

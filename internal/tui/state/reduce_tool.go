@@ -53,6 +53,7 @@ func reduceToolStarted(s *Session, e Event) Change {
 		Name   string `json:"name"`
 		TurnID string `json:"turn_id"`
 		CallID string `json:"call_id"`
+		ItemID string `json:"item_id"`
 	}
 	_ = e.Decode(&p)
 	if p.Tool == "" {
@@ -67,6 +68,9 @@ func reduceToolStarted(s *Session, e Event) Change {
 		return Change{}
 	}
 	ts := s.tool(callID)
+	if p.ItemID != "" && e.Type == "tool.started" {
+		ts.ModelItem = p.ItemID // the model call that made it
+	}
 	if s.results[callID] != nil {
 		return Change{}
 	}
