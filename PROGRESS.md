@@ -4,6 +4,16 @@ Running log of the sxh-tui build (Claude Code parity terminal client for sxh).
 Newest entry first. Plan and ownership: `docs/tui/plan.md`. Requirement status:
 `docs/tui/traceability.md`. Working rules: `AGENTS.md` / `CLAUDE.md`.
 
+## 2026-12-05 18:10: SXH_* twins and per-project network env merged
+
+**Landed on `main`:** `worktree-agent-envalias` (merge f4fdeaa; a0a8702..48070e5): `internal/envx` alias table, SXH_ wins, every CLAUDE_CODE_/CLAUDE_/ANTHROPIC_ name read or set by sxh has an SXH_ twin (source scan test) (NET-22); per-session environment for the daemon's own requests (model calls, discovery, MCP HTTP/SSE/OAuth, retries, headers, CA/mTLS, proxy) from user < project < local < managed settings env, without touching the process env (NET-23); live case H (two workspaces, two proxies, one direct) PASS.
+
+**Tests:** gofmt clean; vet, build pass; `go test ./...` pass except `internal/extensions/module` TestMonitorHooksAsShell once under full load (3/3 alone).
+
+**In flight:** `worktree-agent-evlanes`, `worktree-agent-sockrestart`.
+
+**Note:** another session has uncommitted doc edits in the main checkout (ANSWERS.md, README.md, docs/getting-started.md, docs/installation.md, docs/adding-skills.md); left for it to commit.
+
 ## 2026-12-05 16:55: one-daemon differences and SXH_* aliases in flight
 
 **In flight (Fable):** `worktree-agent-evlanes` (per-session event lanes), `worktree-agent-sockrestart` (sockets survive daemon restart, client resume), `worktree-agent-envalias` (SXH_* twins for CLAUDE_CODE_*/CLAUDE_*/ANTHROPIC_*; project settings env for the daemon's own requests).
