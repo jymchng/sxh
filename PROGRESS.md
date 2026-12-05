@@ -4,6 +4,18 @@ Running log of the sxh-tui build (Claude Code parity terminal client for sxh).
 Newest entry first. Plan and ownership: `docs/tui/plan.md`. Requirement status:
 `docs/tui/traceability.md`. Working rules: `AGENTS.md` / `CLAUDE.md`.
 
+## 2026-12-05: cascade delete and flaky-test fix merged
+
+**Landed on `main`:**
+- `worktree-agent-ab58962638a149110` (941fab8): a late durable item (tool call or assistant message) of an earlier model call no longer wipes the next call's streamed text; keyed by `item_id` on `message.delta` / `tool.started` (daemons without it keep the old behaviour). Root cause of the TestLiveQueuedSubagentNoticeIsHidden flake (2/120 before; 200/200 after, alone and under load). Reducer test TestLateDurableItemKeepsNextCallText; docs/protocol/turns.md notes event ordering.
+- `worktree-agent-hubparity` (1f99433, bd46e2d): `session.delete` deletes the subagent tree (running subagents stopped first; refused with nothing deleted if one does not stop or a client is attached to any of them), answers `deleted_ids`; feature `session_delete_tree`. Hub drops the child rows. HUB-12; TestSessionDeleteTree, TestHubRemovedDropsSubagentRows, TestTUI5HubDeleteDropsSubagentRows; `scripts/e2e-hub-parity.sh` step 8 PASS live.
+
+**Tests:** gofmt clean; `go vet`, `go build`, `go test ./...` pass after each merge.
+
+**In flight:** `worktree-agent-midturn` (Fable): `!` with Ctrl+B, long `!` output saved to a file, timeout note, as Claude Code 2.1.336.
+
+**Open:** under heavy parallel load `internal/agents` TestStalledRunningTurn and `internal/extensions/module` TestMCPTaskStop each failed once (pass alone and in clean full runs); not yet checked on earlier main.
+
 ## 2026-12-05 00:45: `!` as Claude Code merged; all agents done
 
 **Landed on `main`:** `worktree-agent-midturn` (06aec70):
