@@ -485,7 +485,9 @@ definitions out of the model request:
   …".
 - The `ToolSearch` tool `{query, max_results?}` finds tools: `select:a,b`
   picks exact names, keywords rank names and descriptions (`+term` requires
-  the term in the name; default 5 results). The result is a `<functions>`
+  the term in the name; default 5 results). Claude Code's tool names work in
+  both (`select:TodoWrite` loads `todo_write`, `+taskstop` finds
+  `process_stop`). The result is a `<functions>`
   block with one `<function>{"description": …, "name": …, "parameters":
   …}</function>` line per tool.
 - A tool returned by `ToolSearch` is loaded for the rest of the session: its

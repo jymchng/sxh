@@ -229,6 +229,8 @@ dynamic `/loop` mode: **future**.
   the worktree tools. They are left out of the model request and announced
   with Claude Code's deferred-tools text; `ToolSearch` loads them; a call
   before loading gets Claude Code's "Load the tool first" hint.
+  `select:` and keyword queries also take Claude Code's names
+  (`select:TodoWrite`, `+taskstop`; TOOL-70).
   `tools.defer_builtins: false` turns it off; `tools.list` still lists every
   tool. Remaining differences: Claude Code announces the names in a system
   reminder message, sxh in a system-prompt section (as for MCP tools); and

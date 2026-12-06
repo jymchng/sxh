@@ -120,3 +120,41 @@ func readInput(in json.RawMessage) json.RawMessage {
 	raw, _ := json.Marshal(out)
 	return raw
 }
+
+// ClaudeCodeTarget returns the sxh tool that Claude Code's tool name
+// stands for ("TodoWrite" -> "todo_write"), so that ToolSearch
+// "select:TodoWrite" loads todo_write (TOOL-70). Claude Code's Edit,
+// Write and Grep are sxh's edit_file, write_file and search_text.
+func ClaudeCodeTarget(name string) (string, bool) {
+	if a, ok := claudeCodeAliases[name]; ok {
+		return a.Target, true
+	}
+	if t, ok := claudeCodeFileNames[name]; ok {
+		return t, true
+	}
+	return "", false
+}
+
+// ClaudeCodeNames returns Claude Code's names of an sxh tool.
+func ClaudeCodeNames(target string) []string {
+	var out []string
+	for n, a := range claudeCodeAliases {
+		if a.Target == target {
+			out = append(out, n)
+		}
+	}
+	for n, t := range claudeCodeFileNames {
+		if t == target {
+			out = append(out, n)
+		}
+	}
+	return out
+}
+
+// claudeCodeFileNames are Claude Code tool names whose sxh tool takes
+// the same role under another name but is not a call alias.
+var claudeCodeFileNames = map[string]string{
+	"Edit":  "edit_file",
+	"Write": "write_file",
+	"Grep":  "search_text",
+}

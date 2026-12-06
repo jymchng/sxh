@@ -13,6 +13,7 @@ import (
 	"github.com/sxh-io/sxh/internal/domain/conversation"
 	"github.com/sxh-io/sxh/internal/runtime/agent"
 	"github.com/sxh-io/sxh/internal/tools"
+	"github.com/sxh-io/sxh/internal/tools/builtin"
 )
 
 // Deferred MCP tool definitions (EXT-10, Claude Code's tool search).
@@ -460,9 +461,17 @@ func searchTools(defs []tools.Definition, query string, limit int) (matched []to
 				continue
 			}
 			seen[n] = true
-			if d, ok := byName[n]; ok {
+			d, ok := byName[n]
+			if !ok {
+				// Claude Code's name of an sxh tool (TOOL-70).
+				if t, isCC := builtin.ClaudeCodeTarget(n); isCC {
+					d, ok = byName[t]
+				}
+			}
+			if ok && !seen["\x00"+d.Name] {
+				seen["\x00"+d.Name] = true
 				matched = append(matched, d)
-			} else {
+			} else if !ok {
 				missing = append(missing, n)
 			}
 		}
@@ -483,6 +492,10 @@ func searchTools(defs []tools.Definition, query string, limit int) (matched []to
 	var list []scored
 	for _, d := range defs {
 		name, desc := strings.ToLower(d.Name), strings.ToLower(d.Description)
+		// Claude Code's names count as names (TOOL-70).
+		for _, cc := range builtin.ClaudeCodeNames(d.Name) {
+			name += " " + strings.ToLower(cc)
+		}
 		ok := true
 		for _, r := range required {
 			if !strings.Contains(name, r) {
