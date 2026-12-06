@@ -12,7 +12,6 @@ import (
 	"github.com/sxh-io/sxh/internal/tui/state"
 	"github.com/sxh-io/sxh/internal/tui/term"
 	"github.com/sxh-io/sxh/internal/tui/theme"
-	"github.com/sxh-io/sxh/internal/web"
 )
 
 // QuestionAnswerIntent answers an ask_user_question interaction
@@ -1024,8 +1023,8 @@ func (p *QuestionPane) previewView(env Env, w, budget int) []string {
 		preview = q.Options[c].Preview
 		if p.htmlPreviews && preview != "" {
 			// An HTML preview (tools.ask_user_question.preview_format) is
-			// shown as the Markdown text it converts to.
-			preview = web.HTMLToMarkdown(preview)
+			// shown as its text.
+			preview = htmlText(preview)
 		}
 	}
 	body := previewMaxLines

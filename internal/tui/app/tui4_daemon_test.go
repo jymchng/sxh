@@ -367,6 +367,12 @@ func TestDaemonAddDir(t *testing.T) {
 	}
 	f.command("/add-dir " + extra)
 	f.pump()
+	// Claude Code asks first (TOOL-75); "Yes, for this session".
+	if f.topID() != addDirAskID {
+		t.Fatalf("top %q toast %q", f.topID(), f.toastText())
+	}
+	f.key("enter")
+	f.pump()
 	if f.topID() != "" {
 		t.Fatalf("top %q toast %q", f.topID(), f.toastText())
 	}
@@ -382,6 +388,9 @@ func TestDaemonAddDir(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = os.RemoveAll(sibling) })
 	f.command("/add-dir ../" + filepath.Base(sibling))
+	f.pump()
+	f.key("enter")
+	f.pump()
 	if got := roots(); len(got) != 2 || got[1] != sibling {
 		t.Fatalf("roots after the relative path %v (toast %q)", got, f.toastText())
 	}

@@ -83,3 +83,11 @@ func TestQuestionHTMLPreview(t *testing.T) {
 		t.Fatalf("html preview:\n%s", got)
 	}
 }
+
+func TestHTMLText(t *testing.T) {
+	got := htmlText("<div><h3>Grid</h3><ul><li>one</li><li>two</li></ul><pre>a  b\nc</pre><p>x<br>y</p></div>")
+	want := "Grid\n- one\n- two\na  b\nc\nx\ny"
+	if got != want {
+		t.Fatalf("got %q, want %q", got, want)
+	}
+}
