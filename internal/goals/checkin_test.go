@@ -153,7 +153,7 @@ func TestGoalIdleCheckinTimingAndTexts(t *testing.T) {
 	}
 	last := d.inputs[len(d.inputs)-1]
 	if !strings.Contains(last, "<summary>Goal check-in: background work still running · idle check-ins paused until your next message</summary>") ||
-		!strings.HasSuffix(last, "continue toward the goal. Claude Code won't wake this session for another check-in until the user sends a message, so say clearly where things stand.\n</system-reminder>") {
+		!strings.HasSuffix(last, "continue toward the goal. sxh won't wake this session for another check-in until the user sends a message, so say clearly where things stand.\n</system-reminder>") {
 		t.Fatalf("cap check-in: %q", last)
 	}
 	if p := d.store.last(EventCheckin); p["idle_cap_reached"] != true || p["trigger"] != CheckinIdleTimer || p["idle_checkins"] != 3 {

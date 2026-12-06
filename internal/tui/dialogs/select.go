@@ -30,6 +30,12 @@ type Select struct {
 	Field   string
 	// FieldLabel is the label shown while editing, before the typed text.
 	FieldLabel string
+	// HideIndexes leaves out the "1. " numbers (Claude Code's hideIndexes).
+	HideIndexes bool
+	// DetailColumn shows each Detail in a column after the labels, padded
+	// to the widest label and two spaces apart (Claude Code's option
+	// descriptions), instead of after " · ".
+	DetailColumn bool
 }
 
 // NewSelect returns a Select focused on the first enabled option.
@@ -136,8 +142,17 @@ func (s *Select) Type(text string, backspace bool) bool {
 // hanging indent under the label.
 func (s *Select) View(th *theme.Theme, g *term.GlyphSet, w int) []string {
 	var out []string
+	labelCol := 0
+	if s.DetailColumn {
+		for _, o := range s.Options {
+			labelCol = max(labelCol, term.Width(term.Sanitize(o.Label, term.Inline)))
+		}
+	}
 	for i, o := range s.Options {
 		num := fmt.Sprintf("%d. ", i+1)
+		if s.HideIndexes {
+			num = ""
+		}
 		focused := i == s.Cursor && !s.Inert
 		marker := "  "
 		if focused {
@@ -171,7 +186,15 @@ func (s *Select) View(th *theme.Theme, g *term.GlyphSet, w int) []string {
 			}
 			if li == 0 {
 				row := " " + marker + th.Render(theme.Subtle, num) + styled
-				if o.Detail != "" && len(lines) == 1 {
+				if o.Detail != "" && len(lines) == 1 && s.DetailColumn {
+					d := strings.Repeat(" ", labelCol-term.Width(l)+2) + o.Detail
+					if room := w - term.Width(row); room > 1 && term.Width(d) > room {
+						d = term.Truncate(d, room)
+					}
+					if term.Width(row)+term.Width(d) <= w {
+						row += th.Render(theme.Subtle, d)
+					}
+				} else if o.Detail != "" && len(lines) == 1 {
 					d := " · " + o.Detail
 					if term.Width(row)+term.Width(d) <= w {
 						row += th.Render(theme.Subtle, d)

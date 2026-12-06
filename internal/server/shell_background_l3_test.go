@@ -75,7 +75,7 @@ func TestShellBackgroundByUser(t *testing.T) {
 	texts := userTexts(lastRequest(t, d))
 	joined := strings.Join(texts, "\n")
 	for _, want := range []string{
-		"<local-command-caveat>The command below was run directly in Claude Code, not sent to you as a request, and its output goes straight to the user. It's recorded here as context for later messages.</local-command-caveat>",
+		"<local-command-caveat>The command below was run directly in sxh, not sent to you as a request, and its output goes straight to the user. It's recorded here as context for later messages.</local-command-caveat>",
 		"<bash-input>" + cmd + "</bash-input>",
 		"<bash-stdout>" + report + "</bash-stdout><bash-stderr></bash-stderr>",
 		`Background command "` + cmd + `" completed (exit code 0)`,
@@ -164,7 +164,7 @@ func TestShellLargeOutputPersisted(t *testing.T) {
 	waitTurn(t, d, sid, res.ReplyTurnID, "COMPLETED")
 	_, out = lastTwoUserTexts(t, userTexts(lastRequest(t, d)))
 	if !strings.Contains(out, "Output too large (45.8KB)") || !strings.Contains(out, "\n<\\a\\>1<\\/a\\> x\\>y\n<\\a\\>2<\\/a\\> x\\>y\n") ||
-		!strings.HasSuffix(out, "\n...\nThe backslash after each opening angle bracket and before each closing one in this preview was added by Claude Code; it is not in the output or the saved file.\n</persisted-output></bash-stdout><bash-stderr></bash-stderr>") {
+		!strings.HasSuffix(out, "\n...\nThe backslash after each opening angle bracket and before each closing one in this preview was added by sxh; it is not in the output or the saved file.\n</persisted-output></bash-stdout><bash-stderr></bash-stderr>") {
 		t.Fatalf("escaped preview: %q", out[max(len(out)-400, 0):])
 	}
 

@@ -112,9 +112,16 @@ var (
 func (m *Model) defaultExportName() string {
 	ts := m.now.Format("2006-01-02-150405")
 	first := ""
+	// The first user message: a prompt, or a "!" command, which Claude
+	// Code stores as "<bash-input>cmd</bash-input>" and slugs as it is
+	// (so "!cd /tmp" names the file "…-bash-inputcd-tmpbash-input.txt").
 	for _, it := range m.s.Items() {
 		if it.Type == state.ItemUser {
 			first = strings.TrimSpace(it.Text())
+			break
+		}
+		if it.Type == state.ItemUserShell {
+			first = strings.TrimSpace("<bash-input>" + userShellOf(it).Command + "</bash-input>")
 			break
 		}
 	}
@@ -135,9 +142,12 @@ func (m *Model) exportMenu() tea.Cmd {
 		{Label: "Copy to clipboard", Detail: "Copy the conversation to your system clipboard", Value: "clipboard"},
 		{Label: "Save to file", Detail: "Save the conversation to a file in the current directory", Value: "file"},
 	}
+	sel := dialogs.NewSelect(opts)
+	sel.HideIndexes, sel.DetailColumn = true, true
 	return m.Push(&kit.Menu{
 		PaneID: "export", Heading: "Export conversation",
-		Sel: dialogs.NewSelect(opts),
+		Sel:  sel,
+		Hint: "↑/↓ to navigate · Enter to select · Esc to cancel",
 		Choose: func(o dialogs.Option) tea.Cmd {
 			switch o.Value {
 			case "clipboard":
