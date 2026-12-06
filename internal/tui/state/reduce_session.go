@@ -11,6 +11,24 @@ func init() {
 	}
 	Register("session.config_changed", reduceConfigChanged)
 	Register("shell.cwd_changed", reduceShellCwd)
+	Register("workspace.moved", reduceWorkspaceMoved)
+}
+
+// reduceWorkspaceMoved handles workspace.moved {workspace_path, cwd}:
+// enter_worktree or exit_worktree moved the session's primary root (the
+// shell.cwd_changed that follows sets the working directory).
+func reduceWorkspaceMoved(s *Session, e Event) Change {
+	var p struct {
+		WorkspacePath string `json:"workspace_path"`
+	}
+	if err := e.Decode(&p); err != nil || p.WorkspacePath == "" {
+		return Change{}
+	}
+	s.info.WorkspacePath = p.WorkspacePath
+	if s.info.Config != nil && s.info.Config[ConfigShellCwd] == p.WorkspacePath {
+		delete(s.info.Config, ConfigShellCwd)
+	}
+	return Change{Session: true}
 }
 
 // ConfigShellCwd is the session config key holding the working directory

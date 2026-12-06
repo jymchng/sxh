@@ -87,6 +87,24 @@ func TestConfigChanged(t *testing.T) {
 	}
 }
 
+// TOOL-54: workspace.moved (enter_worktree, exit_worktree) moves the
+// session's workspace; the following shell.cwd_changed sets the cwd.
+func TestWorkspaceMoved(t *testing.T) {
+	s := loaded(t, 10)
+	ch := s.Apply(durable(11, "workspace.moved", obj{"session_id": "ses_1", "action": "enter",
+		"workspace_path": "/r/.sxh-worktrees/x", "previous": "/r", "cwd": "/r/.sxh-worktrees/x"}))
+	s.Apply(durable(12, "shell.cwd_changed", obj{"session_id": "ses_1", "cwd": "/r/.sxh-worktrees/x"}))
+	if !ch.Session || s.Info().WorkspacePath != "/r/.sxh-worktrees/x" {
+		t.Fatalf("moved: %+v %q", ch, s.Info().WorkspacePath)
+	}
+	if _, ok := s.Info().Config[ConfigShellCwd]; ok {
+		t.Errorf("cwd at the new root kept as shell.cwd: %v", s.Info().Config)
+	}
+	if ch := s.Apply(durable(13, "workspace.moved", "garbage")); ch.Any() {
+		t.Errorf("malformed move = %+v", ch)
+	}
+}
+
 func TestSessionStatusEvents(t *testing.T) {
 	s := loaded(t, 10)
 	s.Apply(durable(11, "session.updated", obj{"session_id": "ses_1", "name": "renamed", "metadata": obj{"k": "v"}}))
