@@ -1,0 +1,474 @@
+package goals
+
+import (
+	"context"
+	"fmt"
+	"math"
+	"regexp"
+	"sort"
+	"strings"
+	"time"
+	"unicode/utf8"
+)
+
+// Deferred evaluation and goal check-ins (Claude Code 2.1.336, bundle:
+// the goal check-in module — mLl, KLo, z, w, P, T — and the turn-end
+// pass of the main query loop; docs/cc-parity/goal-deferral.md).
+//
+// When a turn ends while the session still has background work running
+// (background subagents, background shells, command monitors), the goal
+// is NOT evaluated: its evaluation is deferred, because the work will
+// report back and the agent cannot finish before it does. A deferral run
+// starts at the first deferred turn end. While it lasts:
+//
+//   - every later turn end with work still running is deferred too; once
+//     the run has lasted the check-in interval (30 min, doubling after
+//     each check-in up to 4×: 30, 60, 120, 120 … min) the turn end
+//     injects a "Goal check-in" continuation (trigger "turn_end");
+//   - while the session is idle a timer fires at the same thresholds and
+//     injects the check-in as a task notification (trigger
+//     "idle_timer"), at most three times in a row: the third says that
+//     idle check-ins stop until the user's next message;
+//   - the first turn end with no background work left clears the run
+//     and evaluates the goal as usual (normally the turn a task
+//     notification started when the work reported back). Work that ended
+//     without reporting back is caught by the timer: its check-in says
+//     the work is no longer running and asks the agent to continue.
+
+// WorkKind labels of background work (Claude Code's sHn).
+const (
+	WorkSubagent = "subagent"
+	WorkShell    = "shell"
+	WorkMonitor  = "monitor"
+)
+
+// Work is one running piece of a session's background work.
+type Work struct {
+	ID   string
+	Kind string // WorkSubagent, WorkShell or WorkMonitor
+	// Text is the subagent's or monitor's description, or a shell's
+	// command.
+	Text      string
+	StartedAt time.Time
+}
+
+// Check-in triggers (goal.checkin "trigger").
+const (
+	CheckinTurnEnd   = "turn_end"
+	CheckinIdleTimer = "idle_timer"
+)
+
+// Event types of the deferral.
+const (
+	EventDeferred = "goal.deferred"
+	EventCheckin  = "goal.checkin"
+)
+
+// KindGoalCheckin is the trigger of a check-in input.
+const KindGoalCheckin = "goal_checkin"
+
+// MetaCheckin carries the check-in trigger on its input.
+const MetaCheckin = "checkin"
+
+const (
+	// DefaultCheckinInterval is Claude Code's check-in interval (Q = 30
+	// min, CLAUDE_CODE_GOAL_CHECKIN_MINUTES).
+	DefaultCheckinInterval = 30 * time.Minute
+	checkinRetry           = time.Minute // b: the timer's floor and busy retry
+	checkinBackoffCap      = 2           // j: the interval doubles at most twice
+	idleCheckinCap         = 3           // B: idle check-ins before the timer stops
+	checkinLineWidth       = 120         // X
+	maxTimer               = time.Duration(math.MaxInt32) * time.Millisecond
+)
+
+// The cap texts (Claude Code's H and K).
+const (
+	idleCapSummary = " · idle check-ins paused until your next message"
+	idleCapBody    = " Claude Code won't wake this session for another check-in until the user sends a message, so say clearly where things stand."
+)
+
+// deferral is a session's deferral state (Claude Code keeps it on its
+// activeGoal). It lives in memory: a daemon restart forgets it, and the
+// next deferred turn end starts a new run.
+type deferral struct {
+	setAt     time.Time // identity of the goal it belongs to
+	condition string
+	since     time.Time // zero: no deferral run
+	checkins  int       // check-ins of the current run
+	lastPass  time.Time // last deferred turn end or check-in
+	idle      int       // idle check-ins since the user's last message
+	stop      func()    // pending idle timer
+}
+
+// Deferred is a goal's deferral state as clients see it (Goal.Deferred,
+// filled by Service.Get; not stored).
+type Deferred struct {
+	// Since is the start of the current deferral period (the run's
+	// start, or its last check-in).
+	Since        time.Time `json:"since"`
+	Checkins     int       `json:"checkins"`
+	IdleCheckins int       `json:"idle_checkins"`
+	// NextCheckinAt is when the idle timer fires next; nil when none is
+	// armed.
+	NextCheckinAt *time.Time `json:"next_checkin_at,omitempty"`
+}
+
+func (s *Service) checkinInterval() time.Duration {
+	if s.cfg.CheckinInterval < 0 {
+		return 0
+	}
+	return s.cfg.CheckinInterval
+}
+
+// threshold is T: the interval doubled per check-in, at most twice.
+func threshold(interval time.Duration, checkins int) time.Duration {
+	return interval << min(checkins, checkinBackoffCap)
+}
+
+func (s *Service) deferralOf(g *Goal) *deferral {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	d := s.deferrals[g.SessionID]
+	if d == nil || !d.setAt.Equal(g.SetAt) || d.condition != g.Condition {
+		if d != nil && d.stop != nil {
+			d.stop()
+		}
+		d = &deferral{setAt: g.SetAt, condition: g.Condition}
+		s.deferrals[g.SessionID] = d
+	}
+	return d
+}
+
+// dropDeferral forgets a session's deferral state and its timer (the
+// goal was cleared, replaced or achieved).
+func (s *Service) dropDeferral(sessionID string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if d := s.deferrals[sessionID]; d != nil {
+		if d.stop != nil {
+			d.stop()
+		}
+		delete(s.deferrals, sessionID)
+	}
+}
+
+// deferredOf returns the session goal's deferral state; nil when its
+// evaluation is not deferred.
+func (s *Service) deferredOf(g *Goal) *Deferred {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	d := s.deferrals[g.SessionID]
+	if d == nil || d.since.IsZero() || !d.setAt.Equal(g.SetAt) || d.condition != g.Condition {
+		return nil
+	}
+	out := &Deferred{Since: d.since, Checkins: d.checkins, IdleCheckins: d.idle}
+	if at, ok := s.nextAt[g.SessionID]; ok {
+		out.NextCheckinAt = &at
+	}
+	return out
+}
+
+// stopTimer cancels a pending idle check-in (Claude Code's zLo, run at
+// every turn end of the session).
+func (s *Service) stopTimer(sessionID string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if d := s.deferrals[sessionID]; d != nil && d.stop != nil {
+		d.stop()
+		d.stop = nil
+	}
+	delete(s.nextAt, sessionID)
+}
+
+// newRun is P: a deferral run starts at the first deferred pass, and
+// again when every running item started after the last pass and that
+// pass is older than the interval (the earlier work ended unreported and
+// newer work replaced it).
+func newRun(d *deferral, work []Work, now time.Time, interval time.Duration) bool {
+	if d.since.IsZero() {
+		return true
+	}
+	if d.lastPass.IsZero() || len(work) == 0 {
+		return false
+	}
+	oldest := work[0].StartedAt
+	for _, w := range work[1:] {
+		if w.StartedAt.Before(oldest) {
+			oldest = w.StartedAt
+		}
+	}
+	return oldest.After(d.lastPass) && now.Sub(d.lastPass) > interval
+}
+
+// deferTurnEnd is the turn-end pass of a goal whose session still runs
+// background work (mLl): no evaluation; a check-in when the run has
+// lasted its threshold. Called with the session lock held.
+func (s *Service) deferTurnEnd(ctx context.Context, g *Goal, end TurnEnd, work []Work) Outcome {
+	now := s.now()
+	d := s.deferralOf(g)
+	interval := s.checkinInterval()
+	payload := map[string]any{
+		"session_id": g.SessionID, "turn_id": end.TurnID, "condition": g.Condition, "work": workPayload(work),
+	}
+	if interval == 0 || g.Paused() {
+		s.putEvents(ctx, g, Event{Type: EventDeferred, Payload: payload})
+		return OutcomeDeferred
+	}
+	s.mu.Lock()
+	if newRun(d, work, now, interval) {
+		d.since, d.checkins = now, 0
+	}
+	elapsed := now.Sub(d.since)
+	due := elapsed >= threshold(interval, d.checkins)
+	if due {
+		d.since, d.checkins = now, d.checkins+1
+	}
+	d.lastPass = now
+	since, checkins, idle := d.since, d.checkins, d.idle
+	s.mu.Unlock()
+	payload["deferred_since"] = since.Format(time.RFC3339Nano)
+	if !due {
+		s.putEvents(ctx, g, Event{Type: EventDeferred, Payload: payload})
+		s.armTimer(g)
+		return OutcomeDeferred
+	}
+	_, body := checkinText(g.Condition, elapsed, work)
+	turnID, err := s.deps.Enqueue(ctx, g.SessionID, body, SourceSystem,
+		map[string]string{MetaKind: KindGoalCheckin, MetaCheckin: CheckinTurnEnd})
+	if err != nil {
+		s.log.Warn("goals: check-in not delivered", "session", g.SessionID, "err", err)
+	} else {
+		g.PendingTurnID = turnID
+	}
+	s.putEvents(ctx, g, Event{Type: EventDeferred, Payload: payload},
+		checkinEvent(g, CheckinTurnEnd, turnID, elapsed, checkins, idle, false, work))
+	s.armTimer(g)
+	return OutcomeCheckin
+}
+
+// endDeferral closes a deferral run at a turn end with no background
+// work left; the goal is then evaluated as usual. The idle check-in
+// count stays until the user's next message.
+func (s *Service) endDeferral(sessionID string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if d := s.deferrals[sessionID]; d != nil {
+		d.since, d.checkins, d.lastPass = time.Time{}, 0, time.Time{}
+	}
+}
+
+// userMessage resets the idle check-in cap (Claude Code's qLo on a
+// prompt the user typed).
+func (s *Service) userMessage(sessionID string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if d := s.deferrals[sessionID]; d != nil {
+		d.idle = 0
+	}
+}
+
+// armTimer is KLo: (re)arm the idle check-in for the current threshold,
+// at least a minute ahead; with the idle cap reached it only re-arms.
+func (s *Service) armTimer(g *Goal) {
+	interval := s.checkinInterval()
+	s.mu.Lock()
+	d := s.deferrals[g.SessionID]
+	if d == nil || interval == 0 || d.since.IsZero() {
+		s.mu.Unlock()
+		return
+	}
+	left := threshold(interval, d.checkins)
+	if d.idle < idleCheckinCap {
+		left -= s.now().Sub(d.since)
+	}
+	s.mu.Unlock()
+	s.armAfter(g, min(maxTimer, max(checkinRetry, left)))
+}
+
+func (s *Service) armAfter(g *Goal, delay time.Duration) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	d := s.deferrals[g.SessionID]
+	if d == nil {
+		return
+	}
+	if d.stop != nil {
+		d.stop()
+	}
+	sessionID, setAt, cond := g.SessionID, g.SetAt, g.Condition
+	d.stop = s.deps.AfterFunc(delay, func() {
+		s.deps.Go(func(ctx context.Context) { s.fireCheckin(ctx, sessionID, setAt, cond) })
+	})
+	s.nextAt[sessionID] = s.now().Add(delay)
+}
+
+// FireCheckin runs the session's idle check-in now (tests and
+// diagnostics; the timer calls it).
+func (s *Service) FireCheckin(ctx context.Context, sessionID string) Outcome {
+	g, err := s.deps.Store.Get(ctx, sessionID)
+	if err != nil {
+		return OutcomeNoGoal
+	}
+	return s.fireCheckin(ctx, sessionID, g.SetAt, g.Condition)
+}
+
+// fireCheckin is z: the idle timer of a deferred goal.
+func (s *Service) fireCheckin(ctx context.Context, sessionID string, setAt time.Time, cond string) Outcome {
+	defer s.lock(sessionID)()
+	s.mu.Lock()
+	delete(s.nextAt, sessionID)
+	if d := s.deferrals[sessionID]; d != nil {
+		d.stop = nil
+	}
+	s.mu.Unlock()
+	g, err := s.deps.Store.Get(ctx, sessionID)
+	if err != nil || !g.SetAt.Equal(setAt) || g.Condition != cond || g.Paused() {
+		return OutcomeNoGoal
+	}
+	interval := s.checkinInterval()
+	s.mu.Lock()
+	d := s.deferrals[sessionID]
+	if d == nil || d.since.IsZero() || interval == 0 {
+		s.mu.Unlock()
+		return OutcomeSkipped
+	}
+	capped := d.idle >= idleCheckinCap
+	s.mu.Unlock()
+	if capped {
+		s.log.Debug("goals: idle check-in cap reached; timer re-armed only", "session", sessionID)
+		s.armTimer(g)
+		return OutcomeSkipped
+	}
+	// A turn running or waiting will end with a turn-end pass of its
+	// own: try again in a minute.
+	if s.deps.SessionBusy != nil && s.deps.SessionBusy(ctx, sessionID) {
+		s.armAfter(g, checkinRetry)
+		return OutcomeSkipped
+	}
+	var work []Work
+	if s.deps.BackgroundWork != nil {
+		if work, err = s.deps.BackgroundWork(ctx, sessionID); err != nil {
+			s.log.Warn("goals: background work", "session", sessionID, "err", err)
+			s.armAfter(g, checkinRetry)
+			return OutcomeSkipped
+		}
+	}
+	now := s.now()
+	s.mu.Lock()
+	if newRun(d, work, now, interval) {
+		d.since, d.checkins, d.lastPass = now, 0, now
+		s.mu.Unlock()
+		s.armTimer(g)
+		return OutcomeSkipped
+	}
+	elapsed := now.Sub(d.since)
+	d.since, d.checkins, d.lastPass, d.idle = now, d.checkins+1, now, d.idle+1
+	checkins, idle := d.checkins, d.idle
+	s.mu.Unlock()
+	capReached := idle >= idleCheckinCap
+	summary, body := checkinText(g.Condition, elapsed, work)
+	if capReached {
+		summary, body = summary+idleCapSummary, body+idleCapBody
+	}
+	turnID, err := s.deps.Enqueue(ctx, sessionID, CheckinNotification(summary, body), SourceSystem,
+		map[string]string{MetaKind: KindGoalCheckin, MetaCheckin: CheckinIdleTimer})
+	if err != nil {
+		s.log.Warn("goals: idle check-in not delivered", "session", sessionID, "err", err)
+	} else {
+		g.PendingTurnID = turnID
+	}
+	s.putEvents(ctx, g, checkinEvent(g, CheckinIdleTimer, turnID, elapsed, checkins, idle, capReached, work))
+	s.log.Debug(fmt.Sprintf("[goal] check-in injected (%s) after %ds deferred", CheckinIdleTimer, int(elapsed.Round(time.Second)/time.Second)), "session", sessionID)
+	s.armTimer(g)
+	return OutcomeCheckin
+}
+
+func (s *Service) putEvents(ctx context.Context, g *Goal, evs ...Event) {
+	g.UpdatedAt = s.now()
+	if err := s.deps.Store.Put(ctx, g, evs...); err != nil {
+		s.log.Warn("goals: record deferral", "session", g.SessionID, "err", err)
+	}
+}
+
+func checkinEvent(g *Goal, trigger, turnID string, elapsed time.Duration, checkins, idle int, capReached bool, work []Work) Event {
+	p := map[string]any{
+		"session_id": g.SessionID, "condition": g.Condition, "trigger": trigger,
+		"deferred_ms": elapsed.Milliseconds(), "checkins": checkins, "idle_checkins": idle,
+		"work": workPayload(work),
+	}
+	if turnID != "" {
+		p["turn_id"] = turnID
+	}
+	if capReached {
+		p["idle_cap_reached"] = true
+	}
+	return Event{Type: EventCheckin, Payload: p}
+}
+
+func workPayload(work []Work) []map[string]any {
+	out := make([]map[string]any, 0, len(work))
+	for _, w := range work {
+		out = append(out, map[string]any{"id": w.ID, "kind": w.Kind, "text": w.Text})
+	}
+	return out
+}
+
+// SortWork orders background work by start time (Claude Code lists its
+// task registry in launch order).
+func SortWork(work []Work) {
+	sort.SliceStable(work, func(i, j int) bool { return work[i].StartedAt.Before(work[j].StartedAt) })
+}
+
+// checkinText is w: the check-in's summary and body. The body starts
+// "Goal check-in: «<condition>» is still active".
+func checkinText(condition string, elapsed time.Duration, work []Work) (summary, body string) {
+	mins := max(1, int(math.Round(float64(elapsed)/float64(time.Minute))))
+	head := "Goal check-in: «" + xmlEscape(sanitize(condition)) + "»"
+	if len(work) == 0 {
+		return "Goal check-in: background work no longer running",
+			fmt.Sprintf("%s is still active. Its evaluation was deferred for %d min while background work ran, and that work is no longer running (it finished or was stopped without reporting back). Continue toward the goal.", head, mins)
+	}
+	lines := make([]string, 0, len(work))
+	for _, w := range work {
+		lines = append(lines, xmlEscape(cutChars(fmt.Sprintf("- %s · %s · %s", w.ID, w.Kind, sanitize(w.Text)), checkinLineWidth)))
+	}
+	return "Goal check-in: background work still running",
+		fmt.Sprintf("%s is still active, and evaluation has been deferred for %d min because background work is still running:\n%s\nCheck on their progress (e.g. read their output). If they are progressing, say so briefly and keep waiting; if they are stuck or no longer needed, fix or stop them and continue toward the goal.", head, mins, strings.Join(lines, "\n"))
+}
+
+var nestedNotification = regexp.MustCompile(`(?i)<(task-notification\b)`)
+
+// CheckinNotification is the idle check-in input: Claude Code's
+// task-notification with only a summary, followed by the body in a
+// system reminder (aro → qi, Ti).
+func CheckinNotification(summary, body string) string {
+	trailing := nestedNotification.ReplaceAllString("\n<system-reminder>\n"+body+"\n</system-reminder>", "&lt;$1")
+	return "<task-notification>\n<summary>" + xmlEscape(summary) + "</summary>\n</task-notification>" + trailing
+}
+
+func xmlEscape(s string) string {
+	return strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;").Replace(s)
+}
+
+// sanitize drops control characters other than line breaks and tabs.
+func sanitize(s string) string {
+	return strings.Map(func(r rune) rune {
+		if r == '\n' || r == '\t' {
+			return r
+		}
+		if r < 0x20 || (r >= 0x7f && r <= 0x9f) {
+			return -1
+		}
+		return r
+	}, s)
+}
+
+// cutChars is Bc: a text past n characters is cut to n and marked
+// "… [+N chars]".
+func cutChars(s string, n int) string {
+	if utf8.RuneCountInString(s) <= n {
+		return s
+	}
+	r := []rune(s)
+	return string(r[:n]) + fmt.Sprintf("… [+%d chars]", len(r)-n)
+}

@@ -554,3 +554,96 @@ func TestE1GoalPausedUntilTheUserReplies(t *testing.T) {
 		t.Fatalf("goal events: %v", n)
 	}
 }
+
+// While the session's background work runs, a turn end does not
+// evaluate the goal (Claude Code 2.1.336 defers it): no "not met", no
+// continuation. The turn the work's completion notice starts is
+// evaluated as usual.
+func TestE1GoalDeferredWhileBackgroundWorkRuns(t *testing.T) {
+	e := startE1(t, nil)
+	ctx := context.Background()
+	e.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{judge(true, "bg-done is in the output"), {
+		Name: "goal", Match: "^Work toward this goal",
+		Steps: []fake.ScriptStep{
+			{ToolCalls: []fake.ToolCall{toolCall("call_g1", "execute_shell", map[string]any{
+				"command": "sleep 2; echo bg-done", "description": "slow job", "run_in_background": true,
+			})}},
+			{Text: []string{"started the job; waiting for it"}},
+		},
+	}}, Fallback: &fake.Rule{Steps: []fake.ScriptStep{{Text: []string{"the job printed bg-done"}}}, Then: "repeat_last"}})
+	g, err := e.c.GoalSet(ctx, e.sid, "the job printed bg-done", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.waitTurn(g.TurnID, "COMPLETED")
+	waitUntil(t, 5*time.Second, "the evaluation to be deferred", func() bool {
+		cur, err := e.c.GoalGet(ctx, e.sid)
+		return err == nil && cur != nil && cur.Deferred != nil
+	})
+	if evs, _ := e.d.App.EventsReplay(ctx, e.sid, 0, 1000, []string{"goal.evaluated"}); len(evs) != 0 {
+		t.Fatalf("evaluated while background work ran: %d", len(evs))
+	}
+	waitUntil(t, 15*time.Second, "the goal to be achieved", func() bool {
+		cur, err := e.c.GoalGet(ctx, e.sid)
+		return err == nil && cur == nil
+	})
+	evs, err := e.d.App.EventsReplay(ctx, e.sid, 0, 1000, []string{"goal.deferred", "goal.evaluated", "goal.achieved"})
+	if err != nil || len(evs) != 3 || evs[0].Type != "goal.deferred" || evs[1].Type != "goal.evaluated" || !strings.Contains(string(evs[0].Payload), "sleep 2; echo bg-done") {
+		t.Fatalf("goal events: %v %v", evs, err)
+	}
+	for _, tr := range e.turns() {
+		if tr.Metadata["trigger"] == "goal_continue" || tr.Metadata["trigger"] == "goal_checkin" {
+			t.Fatalf("unexpected %s turn", tr.Metadata["trigger"])
+		}
+	}
+}
+
+// The owner's report: a goal turn that launched a background agent and
+// went idle must not be evaluated (and woken with "not met") while the
+// agent runs; the agent's completion notice turn is evaluated.
+func TestE1GoalDeferredWhileBackgroundAgentRuns(t *testing.T) {
+	e := startE1(t, nil)
+	ctx := context.Background()
+	e.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{judge(true, "the agent reported"), {
+		Name: "child", Match: "^Survey the repo",
+		Steps: []fake.ScriptStep{{Text: []string{"survey done"}, Hold: "child-turn"}},
+	}, {
+		Name: "goal", Match: "^Work toward this goal",
+		Steps: []fake.ScriptStep{
+			{ToolCalls: []fake.ToolCall{toolCall("call_a1", "task", map[string]any{
+				"description": "Survey", "prompt": "Survey the repo", "run_in_background": true,
+			})}},
+			{Text: []string{"launched the survey agent"}},
+		},
+	}}, Fallback: &fake.Rule{Steps: []fake.ScriptStep{{Text: []string{"the survey agent reported"}}}, Then: "repeat_last"}})
+	g, err := e.c.GoalSet(ctx, e.sid, "the survey agent reported", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	hctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	if err := e.d.Fake().WaitHeld(hctx, "child-turn"); err != nil {
+		t.Fatalf("the agent did not start: %v", err)
+	}
+	e.waitTurn(g.TurnID, "COMPLETED")
+	waitUntil(t, 5*time.Second, "the evaluation to be deferred", func() bool {
+		cur, err := e.c.GoalGet(ctx, e.sid)
+		return err == nil && cur != nil && cur.Deferred != nil
+	})
+	e.assertQuiet(300*time.Millisecond, "deferred goal")
+	if evs, _ := e.d.App.EventsReplay(ctx, e.sid, 0, 1000, []string{"goal.evaluated"}); len(evs) != 0 {
+		t.Fatalf("evaluated while the agent ran: %d", len(evs))
+	}
+	evs, _ := e.d.App.EventsReplay(ctx, e.sid, 0, 1000, []string{"goal.deferred"})
+	if len(evs) != 1 || !strings.Contains(string(evs[0].Payload), `"kind":"subagent"`) || !strings.Contains(string(evs[0].Payload), `"text":"Survey"`) {
+		t.Fatalf("goal.deferred: %v", evs)
+	}
+	e.d.Fake().Release("child-turn")
+	waitUntil(t, 15*time.Second, "the goal to be achieved", func() bool {
+		cur, err := e.c.GoalGet(ctx, e.sid)
+		return err == nil && cur == nil
+	})
+	if evs, _ := e.d.App.EventsReplay(ctx, e.sid, 0, 1000, []string{"goal.evaluated"}); len(evs) != 1 {
+		t.Fatalf("evaluations: %d", len(evs))
+	}
+}

@@ -199,6 +199,9 @@ type Goal struct {
 	Paused       bool       `json:"paused,omitempty"`
 	PausedAt     *time.Time `json:"paused_at,omitempty"`
 	PausedReason string     `json:"paused_reason,omitempty"`
+	// Deferred (goal_deferral): the evaluation is deferred while the
+	// session's background work runs.
+	Deferred *goals.Deferred `json:"deferred,omitempty"`
 }
 
 // FromGoal converts a goal record.
@@ -210,6 +213,6 @@ func FromGoal(g *goals.Goal) *Goal {
 		SessionID: g.SessionID, Condition: g.Condition, MaxIterations: g.MaxIterations,
 		Iterations: g.Iterations, Evaluations: g.Evaluations, SetBy: g.SetBy, LastReason: g.LastReason,
 		PendingTurnID: g.PendingTurnID, SetAt: g.SetAt, UpdatedAt: g.UpdatedAt,
-		Paused: g.Paused(), PausedAt: g.PausedAt, PausedReason: g.PausedReason,
+		Paused: g.Paused(), PausedAt: g.PausedAt, PausedReason: g.PausedReason, Deferred: g.Deferred,
 	}
 }

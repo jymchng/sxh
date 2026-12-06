@@ -329,6 +329,17 @@ type Goal struct {
 	Paused       bool       `json:"paused,omitempty"`
 	PausedAt     *time.Time `json:"paused_at,omitempty"`
 	PausedReason string     `json:"paused_reason,omitempty"`
+	// Deferred (feature goal_deferral): the evaluation is deferred while
+	// the session's background work runs.
+	Deferred *GoalDeferred `json:"deferred,omitempty"`
+}
+
+// GoalDeferred is a deferred goal evaluation (feature goal_deferral).
+type GoalDeferred struct {
+	Since         time.Time  `json:"since"`
+	Checkins      int        `json:"checkins"`
+	IdleCheckins  int        `json:"idle_checkins"`
+	NextCheckinAt *time.Time `json:"next_checkin_at,omitempty"`
 }
 
 // GoalSet sets the session's goal and starts a turn toward it

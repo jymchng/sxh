@@ -10,9 +10,12 @@ import (
 
 	"github.com/sxh-io/sxh/internal/domain/conversation"
 	"github.com/sxh-io/sxh/internal/domain/event"
+	"github.com/sxh-io/sxh/internal/domain/turn"
 	"github.com/sxh-io/sxh/internal/events"
 	"github.com/sxh-io/sxh/internal/goals"
+	"github.com/sxh-io/sxh/internal/procs"
 	"github.com/sxh-io/sxh/internal/providers"
+	"github.com/sxh-io/sxh/internal/storage/sqlite"
 )
 
 // GoalsModuleName is the module owning session goals (/goal, BE-E1,
@@ -53,9 +56,12 @@ func GoalsOf(s *Services) *goals.Service {
 func (m *GoalsModule) Init(s *Services) error {
 	m.s, m.bg = s, newBgWork()
 	c := s.cfg.Goals
-	svc, err := goals.New(goals.Config{MaxIterations: c.MaxIterations, EvalTimeout: c.EvalTimeout.D()}, goals.Deps{
+	svc, err := goals.New(goals.Config{
+		MaxIterations: c.MaxIterations, EvalTimeout: c.EvalTimeout.D(), CheckinInterval: c.CheckinInterval.D(),
+	}, goals.Deps{
 		Store: goalStore{s}, Complete: m.complete, Transcript: m.transcript,
 		Enqueue: s.enqueueTurnID, TurnQueued: s.turnQueued, Logger: s.log,
+		BackgroundWork: m.backgroundWork, SessionBusy: m.sessionBusy, Go: m.bg.spawn,
 	})
 	if err != nil {
 		return err
@@ -116,6 +122,63 @@ func (m *GoalsModule) onTurnEnd(ctx context.Context, env events.Envelope) {
 		}
 	}
 	m.bg.spawn(func(ctx context.Context) { m.svc.OnTurnEnd(ctx, end) })
+}
+
+// backgroundWork lists a session's running background work as Claude
+// Code counts it for a deferred goal evaluation (its Ch: running agent
+// tasks and local_bash tasks, monitors included; WebSocket monitors are
+// not counted): the session's running background subagents (a subagent
+// waiting on its own background work still runs), its running processes
+// (background shells, `!` commands moved to the background, processes
+// a client started) and the processes of its command monitors.
+func (m *GoalsModule) backgroundWork(ctx context.Context, sessionID string) ([]goals.Work, error) {
+	var work []goals.Work
+	if am := m.s.Agents(); am != nil {
+		runs, err := am.runs.RunsByParentTx(ctx, m.s.db.SQL(), sessionID)
+		if err != nil {
+			return nil, err
+		}
+		for _, r := range runs {
+			if r.Background && r.Status == sqlite.RunRunning {
+				work = append(work, goals.Work{ID: r.ChildSessionID, Kind: goals.WorkSubagent, Text: r.Description, StartedAt: r.StartedAt})
+			}
+		}
+	}
+	if pm := ProcsOf(m.s); pm != nil {
+		list, err := pm.List(ctx, sessionID)
+		if err != nil {
+			return nil, err
+		}
+		for _, p := range list {
+			if p.Status != procs.StatusRunning {
+				continue
+			}
+			w := goals.Work{ID: p.ID, Kind: goals.WorkShell, Text: p.Command, StartedAt: p.StartedAt}
+			if p.StartedBy == procs.StartedByMonitor {
+				if strings.HasPrefix(p.Command, "websocket ") {
+					continue // Claude Code's monitor_ws is not background work
+				}
+				w.Kind = goals.WorkMonitor
+				if mons := pm.MonitorsOfProcess(p.ID); len(mons) > 0 {
+					w.ID, w.Text = mons[0].ID, mons[0].Description
+				} else {
+					w.Text = strings.TrimPrefix(p.Name, "monitor: ")
+				}
+			}
+			work = append(work, w)
+		}
+	}
+	goals.SortWork(work)
+	return work, nil
+}
+
+// sessionBusy reports a turn of the session running or waiting in its
+// queue.
+func (m *GoalsModule) sessionBusy(ctx context.Context, sessionID string) bool {
+	var one int
+	err := m.s.db.SQL().QueryRowContext(ctx, `SELECT 1 FROM turns WHERE session_id=? AND status IN (?,?,?,?) LIMIT 1`,
+		sessionID, turn.Queued, turn.Pending, turn.Running, turn.WaitingForApproval).Scan(&one)
+	return err == nil
 }
 
 // complete makes the evaluator's model call: tool-less, one user

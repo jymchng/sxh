@@ -13,6 +13,7 @@ Feature strings (`runtime.capabilities.features`):
 | `cron_tools` | the `cron_create`, `cron_list` and `cron_delete` agent tools |
 | `goals` | `session.goal.*` methods and `goal.*` events |
 | `goal_pause` | a goal blocked on the user pauses (`paused*` fields, `goal.paused`, `goal.resumed`) |
+| `goal_deferral` | the evaluation waits while background work runs, with goal check-ins (`deferred` field, `goal.deferred`, `goal.checkin`, trigger `goal_checkin`) |
 
 ## Schedules
 
@@ -166,6 +167,12 @@ the calls as `CronCreate(<cron>: <prompt>)` with `⎿ Scheduled <id>
   set_by?, last_reason?, pending_turn_id?,
   set_at, updated_at,
   paused?, paused_at?, paused_reason?   // while blocked on the user (goal_pause)
+  deferred?: {           // while the evaluation is deferred (goal_deferral)
+    since,               // start of the current deferral period (run start or last check-in)
+    checkins,            // check-ins of the current run
+    idle_checkins,       // idle check-ins since the user's last message (at most 3)
+    next_checkin_at?     // when the idle timer fires next
+  }
 }
 ```
 
@@ -186,7 +193,8 @@ the calls as `CronCreate(<cron>: <prompt>)` with `⎿ Scheduled <id>
 ### Evaluation loop
 
 After every **completed** turn of a session with a goal (whatever
-started the turn), the daemon asks the evaluator model whether the
+started the turn) that ends with no background work running (see
+below), the daemon asks the evaluator model whether the
 condition holds, judging only from the recent transcript (tool results
 count, the agent's claims do not). The evaluator is one tool-less model
 call with a strict system prompt that must answer
@@ -230,6 +238,67 @@ fallback; anything else is an evaluator error, never "met").
   sends one (a queued continuation is dequeued at startup; the goal
   stays active and waits for the user's next turn).
 
+### Background work defers the evaluation (`goal_deferral`)
+
+As in Claude Code 2.1.336, a completed turn that ends while the session
+still has **background work** running is not evaluated: the work
+reports back, and the agent cannot be judged before it does. Background
+work is the session's running background subagents (a subagent waiting
+on its own background work still runs), its running processes
+(`execute_shell` with `run_in_background`, calls moved to the
+background, processes a client started) and the processes of its
+command monitors; WebSocket monitors do not count.
+
+- The first deferred turn end starts a **deferral run**:
+  `goal.deferred {work}`, no evaluator call, no continuation; the goal
+  shows `deferred`. Every later turn end with work still running is
+  deferred the same way.
+- The first completed turn end with **no background work left** ends
+  the run and is evaluated as usual (normally the turn the work's
+  completion notice started).
+- **Check-ins**: once the current period has lasted the threshold —
+  `goals.checkin_interval` (default 30 min), doubled after each
+  check-in at most twice (30, 60, 120, 120 … min) — a check-in is sent
+  and a new period starts:
+  - at a turn end with work still running, as a continuation input
+    (`source: "system"`, `metadata.trigger: "goal_checkin"`,
+    `metadata.checkin: "turn_end"`) whose text is the body below;
+  - from an **idle timer** (armed for the rest of the threshold, at
+    least 1 min; it waits a minute more while a turn of the session runs
+    or is queued), as a task notification (`metadata.checkin:
+    "idle_timer"`):
+
+    ```
+    <task-notification>
+    <summary>Goal check-in: background work still running</summary>
+    </task-notification>
+    <system-reminder>
+    Goal check-in: «<condition>» is still active, and evaluation has been deferred for N min because background work is still running:
+    - <id> · subagent · <description>
+    - <id> · shell · <command>
+    - <id> · monitor · <description>
+    Check on their progress (e.g. read their output). If they are progressing, say so briefly and keep waiting; if they are stuck or no longer needed, fix or stop them and continue toward the goal.
+    </system-reminder>
+    ```
+
+    or, when the work ended without reporting back, summary `Goal
+    check-in: background work no longer running` and body `Goal
+    check-in: «<condition>» is still active. Its evaluation was deferred
+    for N min while background work ran, and that work is no longer
+    running (it finished or was stopped without reporting back).
+    Continue toward the goal.` Lines are cut at 120 characters
+    (`… [+N chars]`); the condition and lines are XML-escaped.
+  - At most **three idle check-ins** in a row: the third adds ` · idle
+    check-ins paused until your next message` to the summary and ` Claude
+    Code won't wake this session for another check-in until the user
+    sends a message, so say clearly where things stand.` to the body;
+    after it the timer sends nothing until a turn the user started ends.
+  - Each check-in writes `goal.checkin`. Check-ins are not continuation
+    turns: `iterations` and `max_iterations` do not count them.
+- `goals.checkin_interval` below 0 turns check-ins off; the evaluation is
+  still deferred. The deferral state lives in the daemon's memory: after
+  a restart the next deferred turn end starts a new run.
+
 Evaluator model: `goals.model` / `goals.provider` (default: the
 session's provider and model). Its token usage is reported in
 `goal.evaluated.usage` (it is not a turn, so there is no
@@ -244,6 +313,8 @@ session's provider and model). Its token usage is reported in
 | `goal.achieved` | `{session_id, turn_id, condition, reason, iterations, turns, evaluations, duration_ms}` |
 | `goal.paused` | `{session_id, turn_id, condition, cause: "blocked" \| "turn_error", reason, iterations, evaluations}` |
 | `goal.resumed` | `{session_id, turn_id, condition}` (the user's turn that resumed it) |
+| `goal.deferred` | `{session_id, turn_id, condition, deferred_since?, work: [{id, kind: "subagent" \| "shell" \| "monitor", text}]}` (a turn end not evaluated: background work runs) |
+| `goal.checkin` | `{session_id, condition, trigger: "turn_end" \| "idle_timer", turn_id?, deferred_ms, checkins, idle_checkins, idle_cap_reached?, work}` |
 | `goal.cleared` | `{session_id, condition, reason: "user" \| "max_iterations" \| "undeliverable" \| "session_archived", iterations, evaluations, detail?}` (`turn_failed` and `turn_cancelled` appear only in events from older daemons) |
 
 `turns` in `goal.achieved` counts the start turn plus the
@@ -266,7 +337,8 @@ since `goal.set` and adds `goal.evaluated.usage`.
     "provider": "",
     "model": "",
     "max_iterations": 0,
-    "eval_timeout": "60s"
+    "eval_timeout": "60s",
+    "checkin_interval": "30m"
   }
 }
 ```

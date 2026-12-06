@@ -59,3 +59,27 @@ func TestGoalClearedAfterInterruptWithQueuedTurn(t *testing.T) {
 	f.advance(10 * time.Millisecond)
 	f.has("Goal cleared: all tests pass")
 }
+
+// While background work runs the daemon defers the goal's evaluation
+// and, after the check-in interval, sends a check-in. Claude Code shows
+// the idle check-in as `● Goal check-in: background work still running`
+// and hides the check-in a turn end adds (a meta row).
+func TestGoalCheckinRows(t *testing.T) {
+	f := tui5Fixture(t)
+	meta := map[string]string{"source": "system", "trigger": "goal_checkin"}
+	for i, c := range []struct{ turn, text string }{
+		{"turn-c1", "<task-notification>\n<summary>Goal check-in: background work still running</summary>\n</task-notification>\n<system-reminder>\nGoal check-in: «tests pass» is still active, and evaluation has been deferred for 30 min because background work is still running:\n- p1 · shell · make test\nCheck on their progress.\n</system-reminder>"},
+		{"turn-c2", "Goal check-in: «tests pass» is still active, and evaluation has been deferred for 61 min because background work is still running:\n- p1 · shell · make test\nCheck on their progress."},
+	} {
+		noticeTurn(f, c.turn, c.text, meta, int64(i+1))
+		end := f.clock.Now()
+		ev := f.ev("turn.completed", map[string]any{"turn_id": c.turn})
+		ev.Turn = &state.Turn{ID: c.turn, SessionID: "ses-1", Input: c.text, Status: state.TurnCompleted, CompletedAt: &end, CreatedAt: end, Metadata: meta}
+		f.emit(ev)
+	}
+	f.advance(10 * time.Millisecond)
+	f.has("Goal check-in: background work still running")
+	for _, s := range []string{"task-notification", "deferred for 30 min", "deferred for 61 min"} {
+		f.lacks(s)
+	}
+}
