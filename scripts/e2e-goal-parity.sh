@@ -12,6 +12,12 @@
 #      appears.
 #   3. /goal clear prints "Goal cleared: <condition>" and the footer drops
 #      the goal.
+#   4. (verified against Claude Code 2.1.336, 2026-12-06) while background
+#      work runs the goal is not evaluated: no "Continuing toward the
+#      goal" row; an idle check-in "● Goal check-in: background work still
+#      running" comes after goals.checkin_interval (1m here, Claude Code's
+#      CLAUDE_CODE_GOAL_CHECKIN_MINUTES=1); the turn the work's completion
+#      notice starts is evaluated ("Goal achieved"). DEFER=0 skips it.
 # With CC=1 the same steps also run in Claude Code (`claude` on PATH,
 # logged in) and both screens are printed side by side for comparison.
 #
@@ -81,6 +87,7 @@ mkdir -p "$W/ws" "$W/state"
 cat >"$W/config.json" <<EOF
 {"data_dir":"$W/state","database":{"path":"$W/state/sxh.db"},"socket":{"path":"$W/state/s.sock"},
  "artifacts":{"dir":"$W/state/art"},"http":{"enabled":false},"permissions":{"allow_bypass":true},
+ "goals":{"checkin_interval":"1m"},
  "providers":{"default":"local","registry":{"local":{"type":"openai","model":"$MODEL",
  "base_url":"$GATEWAY","api_key_env":"SXH_TEST_API_KEY","timeout":"90s"}}}}
 EOF
@@ -126,6 +133,34 @@ if wait_for "$SOCK" 'Goal cleared: |Goal achieved|No goal' 20; then ok "goal cle
 sleep 1
 screen "$SOCK" | tail -n 4 | grep -q '/goal active' && bad "footer still shows the goal" || ok "footer dropped the goal"
 SXH_SCREEN_END=$(screen "$SOCK")
+
+if [ "${DEFER:-1}" = 1 ]; then
+	say "sxh: background work defers the goal evaluation"
+	cnt() { screen "$SOCK" | grep -c -- "$1" || true; }
+	cont0=$(cnt 'Continuing toward the goal')
+	ach0=$(cnt 'Goal achieved')
+	typeline "$SOCK" "Run this exact command in the background (execute_shell with run_in_background true): sleep 85; echo DONE > done.txt   Then end your turn at once without waiting or checking."
+	wait_for "$SOCK" 'esc to interrupt' 20 || true
+	for ((i = 0; i < 120; i++)); do
+		screen "$SOCK" | tail -n 4 | grep -q 'esc to interrupt' || break
+		sleep 0.5
+	done
+	typeline "$SOCK" "/goal the file done.txt exists in the workspace and contains DONE"
+	if wait_for "$SOCK" 'Goal check-in: background work still running' 120; then
+		ok "idle check-in shown while the background command runs"
+	else
+		bad "no Goal check-in row"
+	fi
+	for ((i = 0; i < 300; i++)); do
+		[ "$(cnt 'Goal achieved')" -gt "$ach0" ] && break
+		sleep 0.5
+	done
+	if [ "$(cnt 'Goal achieved')" -gt "$ach0" ]; then ok "goal evaluated after the work reported back"; else bad "goal not achieved"; fi
+	s=$(screen "$SOCK")
+	if [ "$(cnt 'Continuing toward the goal')" -gt "$cont0" ]; then bad "a continuation was sent while background work ran"; else ok "no continuation while background work ran"; fi
+	SXH_SCREEN_DEFER=$s
+	say "sxh screen of the deferral"; printf '%s\n' "$SXH_SCREEN_DEFER" | tail -n 30
+fi
 
 if [ "${CC:-0}" = 1 ]; then
 	command -v claude >/dev/null || { echo "CC=1 needs claude on PATH" >&2; exit 2; }
