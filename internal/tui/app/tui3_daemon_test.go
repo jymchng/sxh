@@ -285,6 +285,7 @@ func TestLiveEditApprovalThenMode(t *testing.T) {
 	}
 	l.open(ws)
 	l.d.Fake().SetSteps(
+		toolStep("r1", "read_file", map[string]any{"path": "calc.py"}),
 		toolStep("e1", "edit_file", map[string]any{"path": "calc.py", "old_string": "    return a / b\n",
 			"new_string": "    return a / b\n\n\ndef mod(a, b):\n    return a % b\n"}),
 		fake.TextStep{Chunks: []string{"Added mod()."}},

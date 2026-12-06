@@ -46,11 +46,11 @@ error results anyway).
 | Tool | Notes |
 |---|---|
 | `read_file` | byte-capped reads, `offset`/`limit` lines |
-| `write_file` | atomic (temp + rename), creates parents, keeps an overwritten file's mode, writes a symbolic link's target |
-| `edit_file` | exact substring replace, optional replace_all |
+| `write_file` | atomic (temp + rename), creates parents, keeps an overwritten file's mode, writes a symbolic link's target; an existing file must have been read first and be unchanged since ([edit-grep](cc-parity/edit-grep.md)) |
+| `edit_file` | exact substring replace, optional replace_all; the file must have been read first; Claude Code's refusals |
 | `list_directory` | sorted entries |
 | `search_files` | glob (`**` recursion supported) below `path` (default: the workspace root) |
-| `search_text` | substring or regex below `path`, glob filter, caps, binary skip |
+| `search_text` | Claude Code's Grep: regex `pattern` below `path`, `glob`/`type`, output modes, context lines, `head_limit`/`offset`, ripgrep's ignore rules |
 | `execute_shell` | the user's shell with its snapshot, a working directory that carries over, per-call `timeout`, `description`, process group, output saved to a file past 30000 bytes — `ask` by default ([shell](protocol/shell.md)) |
 | `git_status` / `git_diff` / `git_commit` | porcelain/stat/commit |
 | `create_worktree` / `remove_worktree` | managed under `.sxh-worktrees/` |

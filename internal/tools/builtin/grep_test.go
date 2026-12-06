@@ -1,0 +1,163 @@
+package builtin
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+// grepFixture writes a small tree for search_text and returns a caller.
+func grepFixture(t *testing.T) (root string, call func(in map[string]any) (string, bool)) {
+	t.Helper()
+	ws, reg := testWorkspace(t)
+	root = ws.Root()
+	files := map[string]string{
+		"a.go":            "package a\n\nfunc Alpha() {}\n// TODO one\nfunc Beta() {}\n",
+		"b.py":            "def alpha():\n    pass\n# todo two\n",
+		"sub/c.go":        "package sub\n\ntype T struct {\n\tname string\n}\n",
+		"ignored/d.go":    "func Alpha() {}\n",
+		".hidden/e.go":    "func Alpha() {}\n",
+		".gitignore":      "ignored/\n",
+		"bin.dat":         "Alpha\x00binary\n",
+		"notes/long.txt":  strings.Repeat("x", 600) + " Alpha\n",
+		".git/config.txt": "Alpha\n",
+	}
+	base := time.Now().Add(-time.Hour)
+	i := 0
+	for name, body := range files {
+		p := filepath.Join(root, name)
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		i++
+		_ = os.Chtimes(p, base, base)
+	}
+	// b.py is the newest file, a.go the next.
+	_ = os.Chtimes(filepath.Join(root, "a.go"), base.Add(time.Minute), base.Add(time.Minute))
+	_ = os.Chtimes(filepath.Join(root, "b.py"), base.Add(2*time.Minute), base.Add(2*time.Minute))
+	c := sessionCaller(t, reg, "ses_grep")
+	return root, func(in map[string]any) (string, bool) {
+		t.Helper()
+		res := c("search_text", in)
+		return res.Output, res.IsError
+	}
+}
+
+// TOOL-02: search_text takes Claude Code Grep's input and gives its
+// output: files_with_matches by default (newest first), content with
+// line numbers and context, count with a total; ignore files, hidden
+// files and VCS folders as ripgrep with Claude Code's flags.
+func TestGrepOutputModes(t *testing.T) {
+	_, call := grepFixture(t)
+
+	out, isErr := call(map[string]any{"pattern": "(?i)alpha"})
+	if isErr || out != "Found 4 files\nb.py\na.go\n.hidden/e.go\nnotes/long.txt" {
+		t.Fatalf("files_with_matches:\n%s", out)
+	}
+	out, _ = call(map[string]any{"pattern": "nothing-here"})
+	if out != "No files found" {
+		t.Fatalf("no files: %q", out)
+	}
+	out, _ = call(map[string]any{"pattern": "func", "output_mode": "content", "glob": "*.go"})
+	want := ".hidden/e.go:1:func Alpha() {}\na.go:3:func Alpha() {}\na.go:5:func Beta() {}"
+	if out != want {
+		t.Fatalf("content:\n%s\nwant:\n%s", out, want)
+	}
+	out, _ = call(map[string]any{"pattern": "func", "output_mode": "content", "path": "a.go", "-n": false})
+	if out != "func Alpha() {}\nfunc Beta() {}" {
+		t.Fatalf("one file, no -n:\n%s", out)
+	}
+	out, _ = call(map[string]any{"pattern": "TODO", "output_mode": "content", "-i": true, "-B": 1, "type": "go"})
+	if out != "a.go-3-func Alpha() {}\na.go:4:// TODO one" {
+		t.Fatalf("-i -B type:\n%s", out)
+	}
+	out, _ = call(map[string]any{"pattern": "Alpha|Beta", "output_mode": "content", "path": "a.go", "context": 0, "-A": 0})
+	if out != "3:func Alpha() {}\n5:func Beta() {}" {
+		t.Fatalf("context 0:\n%s", out)
+	}
+	out, _ = call(map[string]any{"pattern": "package", "output_mode": "content", "-C": 1, "glob": "*.go"})
+	if out != "a.go:1:package a\na.go-2-\n--\nsub/c.go:1:package sub\nsub/c.go-2-" {
+		t.Fatalf("-C groups:\n%s", out)
+	}
+	out, _ = call(map[string]any{"pattern": "func", "output_mode": "count", "glob": "*.go"})
+	if out != ".hidden/e.go:1\na.go:2\nFound 3 total occurrences across 2 files." {
+		t.Fatalf("count:\n%s", out)
+	}
+	out, _ = call(map[string]any{"pattern": "struct \\{[\\s\\S]*?name", "output_mode": "content", "multiline": true})
+	if out != "sub/c.go:3:type T struct {\nsub/c.go:4:\tname string" {
+		t.Fatalf("multiline:\n%s", out)
+	}
+	out, _ = call(map[string]any{"pattern": "A[a-z]+", "output_mode": "content", "-o": true, "path": "a.go"})
+	if out != "3:Alpha" {
+		t.Fatalf("-o:\n%s", out)
+	}
+	out, _ = call(map[string]any{"pattern": "Alpha", "output_mode": "content", "path": "notes"})
+	if !strings.HasSuffix(out, ":1:[Omitted long matching line]") {
+		t.Fatalf("long line:\n%s", out)
+	}
+	// A binary file given by name is reported as rg reports it.
+	out, _ = call(map[string]any{"pattern": "Alpha", "output_mode": "content", "path": "bin.dat"})
+	if !strings.HasPrefix(out, "binary file matches") {
+		t.Fatalf("binary:\n%s", out)
+	}
+}
+
+func TestGrepPagination(t *testing.T) {
+	_, call := grepFixture(t)
+	out, _ := call(map[string]any{"pattern": "(?i)alpha", "head_limit": 1})
+	if out != "Found 1 file limit: 1\nb.py" {
+		t.Fatalf("head_limit:\n%s", out)
+	}
+	out, _ = call(map[string]any{"pattern": "(?i)alpha", "head_limit": 1, "offset": 1})
+	if out != "Found 1 file limit: 1, offset: 1\na.go" {
+		t.Fatalf("offset:\n%s", out)
+	}
+	out, _ = call(map[string]any{"pattern": "func", "output_mode": "content", "glob": "*.go", "head_limit": "2"})
+	if out != ".hidden/e.go:1:func Alpha() {}\na.go:3:func Alpha() {}\n[Showing results with pagination = limit: 2]" {
+		t.Fatalf("content limit:\n%s", out)
+	}
+	out, _ = call(map[string]any{"pattern": "(?i)alpha", "head_limit": 0})
+	if !strings.HasPrefix(out, "Found 4 files\n") {
+		t.Fatalf("unlimited:\n%s", out)
+	}
+	if out, isErr := call(map[string]any{"pattern": "x", "head_limit": -1}); !isErr || !strings.Contains(out, "Pass 0 for unlimited") {
+		t.Fatalf("negative head_limit: %q", out)
+	}
+}
+
+func TestGrepErrorsAndLegacyInput(t *testing.T) {
+	root, call := grepFixture(t)
+	if out, isErr := call(map[string]any{"pattern": "(", "output_mode": "content"}); !isErr || !strings.HasPrefix(out, "regex parse error") {
+		t.Fatalf("bad regex: %q", out)
+	}
+	if out, isErr := call(map[string]any{"pattern": "x", "type": "nosuchtype"}); !isErr || out != "unrecognized file type: nosuchtype" {
+		t.Fatalf("bad type: %q", out)
+	}
+	if out, isErr := call(map[string]any{"pattern": "x", "path": "missing"}); !isErr || out != "Path does not exist: missing. Note: your current working directory is "+root+"." {
+		t.Fatalf("missing path: %q", out)
+	}
+	if out, isErr := call(map[string]any{"pattern": "x", "output_mode": "lines"}); !isErr || !strings.Contains(out, "output_mode") {
+		t.Fatalf("bad mode: %q", out)
+	}
+	// Sessions before 0.1.7: query is a literal, its output is content.
+	out, _ := call(map[string]any{"query": "Alpha()", "path": "a.go"})
+	if out != "3:func Alpha() {}" {
+		t.Fatalf("legacy query:\n%s", out)
+	}
+	out, _ = call(map[string]any{"query": "Al.ha", "regex": true, "path": "a.go", "max_hits": 1})
+	if out != "3:func Alpha() {}" {
+		t.Fatalf("legacy regex:\n%s", out)
+	}
+}
+
+func TestSplitGlobs(t *testing.T) {
+	got := strings.Join(splitGlobs("*.go *.{ts,tsx},*.py"), "|")
+	if got != "*.go|*.{ts,tsx}|*.py" {
+		t.Fatalf("splitGlobs = %s", got)
+	}
+}

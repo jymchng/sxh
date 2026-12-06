@@ -15,6 +15,7 @@ import (
 	"github.com/sxh-io/sxh/internal/providers"
 	"github.com/sxh-io/sxh/internal/runtime/agent"
 	"github.com/sxh-io/sxh/internal/storage/sqlite"
+	"github.com/sxh-io/sxh/internal/tools/builtin"
 )
 
 // Compaction turn metadata keys.
@@ -226,6 +227,9 @@ func (m *Module) summarizeAndCommit(ctx context.Context, sessionID, turnID strin
 	}, evs...); err != nil {
 		return nil, err
 	}
+	// The model no longer sees the files it read: edit_file and
+	// write_file need a new read first, as in Claude Code.
+	builtin.ForgetFileReads(sessionID)
 	// The provider-reported size no longer describes the context.
 	m.mu.Lock()
 	delete(m.calib, sessionID)

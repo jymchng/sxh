@@ -25,11 +25,18 @@ const (
 	// the working directories is decided by the permission policy
 	// (verdict source "working_dirs") instead of refused.
 	FeatureToolPathsOutside = "tool_paths_outside"
+	// FeatureToolReadBeforeWrite: edit_file and write_file refuse an
+	// existing file the session has not read, or that changed since,
+	// before any permission prompt (Claude Code's Edit and Write).
+	FeatureToolReadBeforeWrite = "tool_read_before_write"
+	// FeatureToolGrep: search_text takes Claude Code Grep's input and
+	// gives its output (pattern, output_mode, context lines, head_limit).
+	FeatureToolGrep = "tool_grep"
 )
 
 func init() {
 	RegisterRoutes("permissions", permissionRoutes)
-	RegisterFeatures(FeaturePermissionModes, FeaturePermissionGrants, FeaturePermissionRules, FeaturePermissionBlocked, FeatureToolPathsOutside)
+	RegisterFeatures(FeaturePermissionModes, FeaturePermissionGrants, FeaturePermissionRules, FeaturePermissionBlocked, FeatureToolPathsOutside, FeatureToolReadBeforeWrite, FeatureToolGrep)
 }
 
 // permissionRoutes declares approvals (permission.list/get/approve/deny),

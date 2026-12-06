@@ -25,6 +25,9 @@ func toolDisplay(name string, args []byte) (title, arg string) {
 	case "search_files":
 		return "Search", str("pattern")
 	case "search_text":
+		if p := str("pattern"); p != "" {
+			return "Grep", p
+		}
 		return "Grep", str("query")
 	}
 	if len(args) > 0 && string(args) != "null" && string(args) != "{}" {

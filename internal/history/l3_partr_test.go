@@ -55,6 +55,7 @@ func TestL3EditHunksPreviewAndEstimates(t *testing.T) {
 	}
 	args := json.RawMessage(`{"path":"calc.py","old_string":"l6","new_string":"six\nand a half"}`)
 	e.d.Fake().SetSteps(
+		fake.ToolCallStep{CallID: "rd1", Tool: "read_file", Args: json.RawMessage(`{"path":"calc.py"}`)},
 		fake.ToolCallStep{CallID: "ed1", Tool: "edit_file", Args: args},
 		fake.ToolCallStep{CallID: "ed2", Tool: "edit_file", Args: args},
 		fake.TextStep{Chunks: []string{"done"}},

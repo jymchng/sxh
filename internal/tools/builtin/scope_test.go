@@ -72,7 +72,7 @@ func TestFileToolsOutsideThroughGate(t *testing.T) {
 	if res := call("search_files", map[string]any{"pattern": "*.txt", "path": outside}); res.IsError || !strings.Contains(res.Output, filepath.Join(outside, "new", "b.txt")) {
 		t.Fatalf("search_files outside: %+v", res)
 	}
-	if res := call("search_text", map[string]any{"query": "needle", "path": outside}); res.IsError || res.Output != target+":2: beta needle\n" {
+	if res := call("search_text", map[string]any{"query": "needle", "path": outside}); res.IsError || res.Output != target+":2:beta needle" {
 		t.Fatalf("search_text outside: %+v", res)
 	}
 	// Inside paths: not outside, relative names as before.
@@ -82,7 +82,7 @@ func TestFileToolsOutsideThroughGate(t *testing.T) {
 	if p := last().Path; p == nil || p.Outside || p.Abs != filepath.Join(ws.Root(), "in.txt") {
 		t.Fatalf("inside scope: %+v", p)
 	}
-	if res := call("search_text", map[string]any{"query": "needle"}); res.IsError || res.Output != "in.txt:1: needle\n" {
+	if res := call("search_text", map[string]any{"query": "needle"}); res.IsError || res.Output != "in.txt:1:needle" {
 		t.Fatalf("search_text inside: %+v", res)
 	}
 	// The gate's denial stops the call.

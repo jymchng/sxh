@@ -135,6 +135,7 @@ func TestEditResultCarriesHunks(t *testing.T) {
 		t.Fatal(err)
 	}
 	f := fake.New("fake-1",
+		fake.ToolCallStep{CallID: "r", Tool: "read_file", Args: json.RawMessage(`{"path":"f.txt"}`)},
 		fake.ToolCallStep{CallID: "e", Tool: "edit_file", Args: json.RawMessage(`{"path":"f.txt","old_string":"e","new_string":"E"}`)},
 		fake.TextStep{Chunks: []string{"ok"}},
 	)

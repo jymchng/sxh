@@ -543,6 +543,7 @@ func TestL3SnapshotRestoreAfterRestart(t *testing.T) {
 		t.Fatal(err)
 	}
 	e.d.Fake().SetSteps(
+		fake.ToolCallStep{CallID: "r1", Tool: "read_file", Args: json.RawMessage(`{"path":"b.txt"}`)},
 		fake.ToolCallStep{CallID: "w1", Tool: "write_file", Args: writeArgs("b.txt", "changed\n")},
 		fake.ToolCallStep{CallID: "w2", Tool: "write_file", Args: writeArgs("new.txt", "fresh\n")},
 		fake.TextStep{Chunks: []string{"ok"}},

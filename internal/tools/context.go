@@ -88,6 +88,16 @@ type Summarizer interface {
 	Summary(input json.RawMessage) string
 }
 
+// Validator is optionally implemented by tools that refuse some calls
+// before the permission check, as Claude Code's validateInput does
+// (edit_file and write_file: a file the session has not read). The
+// executor runs Validate with the call context installed (no Gated);
+// a non-empty refusal ends the call with it as an error result, without
+// asking the user. Validate must be cheap and must not change anything.
+type Validator interface {
+	Validate(ctx context.Context, input json.RawMessage) (refusal string)
+}
+
 // Previewer is optionally implemented by tools that can say, before a
 // call runs, what it would do in a form clients render (edit_file: the
 // diff hunks with file line numbers). The executor publishes the value in

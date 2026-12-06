@@ -2629,5 +2629,17 @@
     "impl": "internal/netx/sessionenv.go (Env, Envs, WithEnv, ClientFor); settings.Snapshot.EnvLayers; internal/application/netenv.go (SessionNetEnv, WorkspaceNetEnv); providers HTTPOptions.FromEnv, Discoverer.FromEnv; mcp PoolOptions.ClientFor",
     "tests": "internal/settings: TestL3ProjectSettingsEnvReachesModelRequests; internal/netx: TestEnvsPerProjectProxy, TestEnvsLayersAndFiles, TestEnvsBadProxyFails; internal/envx: TestLayered; internal/providers: TestDiscoveryAndOptionsPerEnv; internal/mcp: TestPoolClientPerWorkspace",
     "notes": "Owner 2026-12-05. docs/cc-parity/networking.md row S1."
+  },
+  "TOOL-01": {
+    "status": "done",
+    "impl": "internal/tools/builtin/filestate.go (per-session read state, LRU 5000 files; ForgetFileReads); fs.go (read_file records reads; writeFile.refusal, editFile.plan, Claude Code texts); internal/tools/context.go (Validator) and executor.go (validation before the gate); internal/history/compact.go (forgets reads after a compaction)",
+    "tests": "internal/tools/builtin: TestEditWriteRequireRead, TestReadKinds, TestModifiedSinceRead, TestEditRefusals, TestReadFirstBeforeGate",
+    "notes": "Study and remaining differences: docs/cc-parity/edit-grep.md. Difference: no curly-quote matching in old_string."
+  },
+  "TOOL-02": {
+    "status": "done",
+    "impl": "internal/tools/builtin/grep.go (input, output modes, context, pagination, Claude Code texts), grep_ignore.go (ripgrep ignore rules), grep_types.go (rg default types); TUI shows Grep(<pattern>) (internal/tui/transcript/tool_grep.go, internal/tui/linear/tools.go)",
+    "tests": "internal/tools/builtin: TestGrepOutputModes, TestGrepPagination, TestGrepErrorsAndLegacyInput, TestSplitGlobs, TestFileToolsOutsideThroughGate",
+    "notes": "Searches in Go (RE2) instead of running rg; query/regex/max_hits of earlier versions still taken. docs/cc-parity/edit-grep.md."
   }
 }
