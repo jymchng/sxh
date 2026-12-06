@@ -18,6 +18,13 @@ const (
 	// Payload: {shell_id, item_id, turn_id, command, exit_code}.
 	UserShellDeferred = "user_shell.deferred"
 
+	// LocalCommandDeferred reports a local command record
+	// (session.record_local_command) made while a turn was active. Its
+	// local_command item is held durably and appended (with
+	// message.created) when that turn is over.
+	// Payload: {item_id, turn_id, command, args}.
+	LocalCommandDeferred = "local_command.deferred"
+
 	// InstructionsLoaded reports the instruction files in the system
 	// prompt: the whole bundle at the start of a turn (trigger
 	// "turn_start") or the files activated by a touched path (trigger

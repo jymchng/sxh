@@ -573,3 +573,24 @@ func (c *Client) MemoryRemember(ctx context.Context, sessionID, text, scope stri
 	}
 	return &out, nil
 }
+
+// LocalCommandResult is the result of session.record_local_command.
+type LocalCommandResult struct {
+	ItemID   string `json:"item_id"`
+	Deferred bool   `json:"deferred"`
+}
+
+// SessionRecordLocalCommand records a slash command that ran in the
+// client, and its output, in the conversation (feature local_commands).
+// Set stream to "stdout" or "stderr".
+func (c *Client) SessionRecordLocalCommand(ctx context.Context, sessionID, command, args, stream, output, idempotencyKey string) (*LocalCommandResult, error) {
+	params := map[string]any{"session_id": sessionID, "command": command, "args": args, stream: output}
+	if idempotencyKey != "" {
+		params["idempotency_key"] = idempotencyKey
+	}
+	var out LocalCommandResult
+	if err := c.Do(ctx, "session.record_local_command", params, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}

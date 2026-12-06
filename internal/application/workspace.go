@@ -91,7 +91,10 @@ func (m *workspaceModule) Init(s *Services) error {
 		ContextBuilders: []agent.ContextBuilder{m.instructionsSection, m.memorySection, m.outputStyleSection},
 		BeforeModelCall: []func(context.Context, *agent.CallState) error{m.outputStyleIdentity},
 		AfterToolCall:   []func(context.Context, *agent.ToolCallInfo, *tools.Result){m.activateOnTouch},
-		ItemMappers:     map[conversation.ItemType]agent.ItemMapper{conversation.UserShell: mapUserShell},
+		ItemMappers: map[conversation.ItemType]agent.ItemMapper{
+			conversation.UserShell: mapUserShell,
+			ItemLocalCommand:       mapLocalCommand,
+		},
 	})
 	s.RegisterToolProvider(m.todoProvider)
 	s.RegisterToolProvider(m.memoryProvider)
@@ -779,28 +782,28 @@ func (m *workspaceModule) claimShell(ctx context.Context, scope, key string) (re
 	}
 }
 
-// flushPendingShell appends the session's deferred user_shell items (in
-// the order the commands ended) and removes them from the pending table,
+// flushPendingShell appends the session's deferred items, user_shell
+// outcomes and local_command records (in the order they were recorded) and removes them from the pending table,
 // in one transaction with their message.created events. It must run
 // serialized with the session's turn lifecycle: on the session actor or
 // before the actors start.
 func (m *workspaceModule) flushPendingShell(ctx context.Context, sessionID string) error {
 	s := m.s
 	rows, err := s.db.SQL().QueryContext(ctx,
-		`SELECT item_id, content, created_at FROM pending_shell_items WHERE session_id = ? ORDER BY created_at, item_id`, sessionID)
+		`SELECT item_id, item_type, content, created_at FROM pending_shell_items WHERE session_id = ? ORDER BY created_at, item_id`, sessionID)
 	if err != nil {
 		return err
 	}
 	var items []*conversation.Item
 	for rows.Next() {
-		var id, content string
+		var id, typ, content string
 		var created int64
-		if err := rows.Scan(&id, &content, &created); err != nil {
+		if err := rows.Scan(&id, &typ, &content, &created); err != nil {
 			rows.Close()
 			return err
 		}
 		items = append(items, &conversation.Item{
-			ID: id, SessionID: sessionID, Type: conversation.UserShell,
+			ID: id, SessionID: sessionID, Type: conversation.ItemType(typ),
 			Content: json.RawMessage(content), CreatedAt: time.Unix(0, created).UTC(),
 		})
 	}

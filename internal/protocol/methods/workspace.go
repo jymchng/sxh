@@ -26,6 +26,10 @@ const (
 	// SessionShellBackground moves a running user "!" command to the
 	// background (Ctrl+B).
 	SessionShellBackground = "session.shell_background"
+	// SessionRecordLocalCommand records a slash command that ran in the
+	// client, and its output, in the conversation (feature
+	// local_commands).
+	SessionRecordLocalCommand = "session.record_local_command"
 	// SessionTodos returns the session's latest todo list.
 	SessionTodos = "session.todos"
 	// InstructionsList resolves the session's instruction files.
