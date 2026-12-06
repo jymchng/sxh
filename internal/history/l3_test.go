@@ -920,7 +920,7 @@ func TestL3ToolOutputArtifact(t *testing.T) {
 		if err := json.Unmarshal(it.Content, &c); err != nil {
 			t.Fatal(err)
 		}
-		if !c.Truncated || c.Artifact.ID == "" || c.FullSize != 40000 || c.Artifact.Size != 40000 || !strings.Contains(c.Output, c.Artifact.ID) {
+		if !c.Truncated || c.Artifact.ID == "" || c.FullSize != 40002 || c.Artifact.Size != 40002 || !strings.Contains(c.Output, c.Artifact.ID) {
 			t.Fatalf("tool result = %.300s", it.Content)
 		}
 		artifactID = c.Artifact.ID
@@ -930,7 +930,8 @@ func TestL3ToolOutputArtifact(t *testing.T) {
 		t.Fatalf("page = %+v, %v", page, err)
 	}
 	all, err := e.c.ArtifactReadAll(ctx(t), artifactID)
-	if err != nil || len(all) != 40000 || strings.Trim(string(all), "x") != "" {
+	// read_file numbers its lines: "1\t" then the 40000 bytes (TOOL-20).
+	if err != nil || len(all) != 40002 || strings.Trim(strings.TrimPrefix(string(all), "1\t"), "x") != "" {
 		t.Fatalf("artifact = %d bytes, %v", len(all), err)
 	}
 	if _, err := e.c.ArtifactGet(ctx(t), "art_missing", 0, 0); rpcCode(err) != jsonrpc.CodeNotFound {
