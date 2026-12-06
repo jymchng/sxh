@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/sxh-io/sxh/internal/config"
 	"github.com/sxh-io/sxh/internal/providers/fake"
@@ -285,5 +286,63 @@ func TestTaskIsolationWorktree(t *testing.T) {
 	}
 	if b := gitBranches(t, root); strings.Contains(b, filepath.Base(paths["CLEAN"])) || !strings.Contains(b, branch) {
 		t.Fatalf("branches: %s", b)
+	}
+}
+
+// TestLiveWorktree drives enter_worktree and exit_worktree with a live
+// model (opt-in: SXH_LIVE_OPENAI=1; SXH_LIVE_BASE_URL, SXH_LIVE_MODEL and
+// SXH_LIVE_API_KEY default to the local gateway).
+func TestLiveWorktree(t *testing.T) {
+	if os.Getenv("SXH_LIVE_OPENAI") != "1" {
+		t.Skip("set SXH_LIVE_OPENAI=1 to run live provider tests")
+	}
+	get := func(k, def string) string {
+		if v := os.Getenv(k); v != "" {
+			return v
+		}
+		return def
+	}
+	t.Setenv("SXH_LIVE_KEY_FOR_TEST", get("SXH_LIVE_API_KEY", "dummy"))
+	h := start(t, allowTools, func(c *config.Config) {
+		c.Providers.Registry["live"] = config.ProviderConfig{
+			Type: "openai", Model: get("SXH_LIVE_MODEL", "gpt-6-luna"), BaseURL: get("SXH_LIVE_BASE_URL", "http://localhost:4000/v1"),
+			APIKeyEnv: "SXH_LIVE_KEY_FOR_TEST", Timeout: config.Duration(3 * time.Minute),
+		}
+		c.Providers.Default = "live"
+	})
+	gitRepo(t, h.ws)
+	root := realPath(t, h.ws)
+	wt := filepath.Join(root, ".sxh-worktrees", "live-wt")
+	sid := h.session("live", "controller")
+	turn := func(input string) {
+		t.Helper()
+		id := h.submit(sid, input)
+		deadline := time.Now().Add(4 * time.Minute)
+		for time.Now().Before(deadline) {
+			tr, err := h.d.App.TurnGet(h.ctx, sid, id)
+			if err == nil && tr.Status.Terminal() {
+				if tr.Status.String() != "COMPLETED" {
+					t.Fatalf("turn ended %s: %s", tr.Status, tr.Error)
+				}
+				t.Logf("turn result: %s", tr.Result)
+				return
+			}
+			time.Sleep(200 * time.Millisecond)
+		}
+		t.Fatal("turn did not end")
+	}
+	turn("Work in a worktree named live-wt (use the enter_worktree tool). Then create the file hello.txt containing hi with write_file, and run pwd with execute_shell. Report the pwd output.")
+	if sess, _ := h.d.App.SessionGet(h.ctx, sid); sess.WorkspacePath != wt {
+		t.Fatalf("workspace %q, want %q", sess.WorkspacePath, wt)
+	}
+	if _, err := os.Stat(filepath.Join(wt, "hello.txt")); err != nil {
+		t.Fatalf("hello.txt not in the worktree: %v", err)
+	}
+	turn("I'm done with the worktree: exit it and remove it, and yes, discard its changes (I confirm).")
+	if sess, _ := h.d.App.SessionGet(h.ctx, sid); sess.WorkspacePath != root {
+		t.Fatalf("workspace after exit %q, want %q", sess.WorkspacePath, root)
+	}
+	if _, err := os.Stat(wt); !os.IsNotExist(err) {
+		t.Fatalf("worktree still there: %v", err)
 	}
 }
