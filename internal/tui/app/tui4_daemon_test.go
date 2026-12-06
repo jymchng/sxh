@@ -309,29 +309,24 @@ func TestDaemonOutputStyle(t *testing.T) {
 		f.rpc("output_style.list", nil, &l)
 		return l.Current
 	}
+	// Without an argument: Claude Code's list, kept in the conversation
+	// (TOOL-65); no picker.
 	f.command("/output-style")
-	if f.topID() != "output-style" {
-		t.Fatalf("top %q toast %q", f.topID(), f.toastText())
-	}
-	f.mustContain("Built-in styles", "✔ default", "Proactive", "Concise", "Explanatory", "Learning", "User styles", "Brief", "Short answers only")
-	f.key("down") // Proactive
-	f.key("down") // Concise
-	f.key("down") // Explanatory
-	f.key("enter")
-	// Kept in the conversation as Claude Code keeps it (local command
-	// record).
 	f.pump()
 	if f.topID() != "" {
 		t.Fatalf("top %q toast %q", f.topID(), f.toastText())
 	}
-	f.mustContain("❯ /output-style", "⎿  Output style set to Explanatory")
+	f.mustContain("❯ /output-style", "Output style: default", "Available styles:", "- default (current)", "Proactive", "Concise",
+		"Explanatory", "Learning", "- Brief: Short answers only", "Usage: /output-style <style>")
+	f.command("/output-style explanatory")
+	f.pump()
+	f.mustContain("⎿  Output style set to Explanatory")
 	if got := current(); got != "Explanatory" {
 		t.Fatalf("daemon's current style %q", got)
 	}
+	f.command("/output-style Explanatory")
 	f.pump()
-	f.command("/output-style")
-	f.mustContain("❯ ✔ Explanatory")
-	f.key("esc")
+	f.mustContain("Output style is already Explanatory")
 
 	// With an argument, in any spelling the daemon accepts.
 	f.command("/output-style brief")
@@ -343,7 +338,7 @@ func TestDaemonOutputStyle(t *testing.T) {
 	// The daemon rejects an unknown style; the error is shown and nothing changes.
 	f.command("/output-style no-such-style")
 	f.pump()
-	f.mustContain("❯ /output-style no-such-style")
+	f.mustContain("❯ /output-style no-such-style", `Unknown output style "no-such-style". Available styles: `)
 	if got := current(); !strings.EqualFold(got, "brief") {
 		t.Fatalf("style changed to %q after a rejected name", got)
 	}
@@ -376,7 +371,7 @@ func TestDaemonAddDir(t *testing.T) {
 		t.Fatalf("top %q toast %q", f.topID(), f.toastText())
 	}
 	// Kept in the conversation (local command record), as in Claude Code.
-	f.mustContain("❯ /add-dir "+extra, "⎿  Added "+extra, "Workspace roots: "+f.ws+" (primary)")
+	f.mustContain("❯ /add-dir "+extra, "⎿  Added "+extra+" as a working directory for this session")
 	if got := roots(); len(got) != 1 || got[0] != extra {
 		t.Fatalf("roots %v", got)
 	}
@@ -396,15 +391,25 @@ func TestDaemonAddDir(t *testing.T) {
 	}
 	f.command("/add-dir sub")
 	f.pump()
-	f.mustContain("is already inside the workspace roots: nothing changed")
-	// Without a path: the list.
+	f.mustContain("sub is already accessible within the current working directory")
+	// Without a path: Claude Code's dialog (TOOL-66). A missing directory
+	// is refused in the dialog; Esc keeps "Did not add a working
+	// directory.".
 	f.command("/add-dir")
+	if f.topID() != "add-dir" {
+		t.Fatalf("top %q toast %q", f.topID(), f.toastText())
+	}
+	f.typeText("/nonexistent/tui4y")
+	f.key("enter")
 	f.pump()
-	f.mustContain("Workspace roots: "+f.ws+" (primary)", extra, sibling)
-	// The daemon rejects a missing directory: kept as the command's output.
+	f.mustContain("Path /nonexistent/tui4y was not found.")
+	f.key("esc")
+	f.pump()
+	f.mustContain("⎿  Did not add a working directory.")
+	// With a path, the refusal is kept as the command's output.
 	f.command("/add-dir /nonexistent/tui4z")
 	f.pump()
-	f.mustContain("❯ /add-dir /nonexistent/tui4z")
+	f.mustContain("❯ /add-dir /nonexistent/tui4z", "Path /nonexistent/tui4z was not found.")
 	if f.toastText() != "" {
 		t.Fatalf("toast %q", f.toastText())
 	}
