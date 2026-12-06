@@ -706,10 +706,10 @@
     "tests": "TestGoldenStatuslineInfo, TestStatuslineSetShowAndRemove, TestStatuslineInvalidConfigAndNoConfigDir, TestBranchAndStatuslineRecords"
   },
   "CMD-34": {
-    "impl": "output_style.list; session.configure key output_style (validator in internal/application/workspace.go) | internal/tui (TUI-4): app/cmd_output_style.go, dialogs/outputstyle",
-    "notes": "/output-style [style] picker over output_style.list, session.configure output_style | daemon: Daemon side done. 2026-12-06 (local command records, docs/cc-parity/local-command-records.md): /output-style: \"Output style set to x\" and refusals kept in the conversation as Claude Code 2.1.336 keeps it (session.record_local_command; system outcomes with display \"system\", feature local_command_display); without the feature the old toast or notice.",
+    "impl": "output_style.list; session.configure key output_style (validator in internal/application/workspace.go) | internal/tui (TUI-4): app/cmd_output_style.go, dialogs/outputstyle (list text; the picker was removed for TOOL-65)",
+    "notes": "/output-style [style]: without an argument the styles are listed as Claude Code lists them (TOOL-65); output_style.list, session.configure output_style | daemon: Daemon side done. 2026-12-06 (local command records, docs/cc-parity/local-command-records.md): /output-style: \"Output style set to x\" and refusals kept in the conversation as Claude Code 2.1.336 keeps it (session.record_local_command; system outcomes with display \"system\", feature local_command_display); without the feature the old toast or notice.",
     "status": "done",
-    "tests": "TestGoldenOutputStylePicker, TestOutputStylePickerSelects, TestOutputStyleArgumentSetsDirectly, TestOutputStyleErrorsAndGate, TestDaemonOutputStyle | internal/server: TestOutputStyleListConfigureAndPromptInjection, TestDaemonOutputStyle"
+    "tests": "TestOutputStyleRecords, TestOutputStyleArgumentSetsDirectly, TestOutputStyleErrorsAndGate, TestDaemonOutputStyle | internal/server: TestOutputStyleListConfigureAndPromptInjection, TestDaemonOutputStyle"
   },
   "CMD-35": {
     "impl": "memory.list/get/put/delete, instructions.list, instructions.init_prompt | internal/tui (TUI-4): app/cmd_memory.go, cmd_init.go, dialogs/memory",
@@ -748,10 +748,10 @@
     "tests": "internal/server: TestSandboxConfinesAutoAllowedShellCommands, TestSandboxDisabledAdvertisesDependencies, TestSandboxUnavailable, TestShellStatusSnapshotAndCapabilities"
   },
   "CMD-41": {
-    "impl": "session.add_dir / session.remove_dir / workspace.roots; session.cwd.set (internal/application/shell.go SessionSetCwd) | internal/tui/app/cmd_add_dir.go (/add-dir, /remove-dir); internal/tui/app/cmd_cd.go (/cd <path> over session.cwd.set: ~ expanded, relative paths left to the daemon, `Working directory: <cwd>` notice, errors shown); sxh --add-dir",
+    "impl": "session.add_dir / session.remove_dir / workspace.roots; session.cwd.set (internal/application/shell.go SessionSetCwd) | internal/tui/app/cmd_add_dir.go (/add-dir, its dialog without a path (TOOL-66), /remove-dir); internal/tui/app/cmd_cd.go (/cd <path> over session.cwd.set: ~ expanded, relative paths left to the daemon, `Moved to <cwd>` system record (TOOL-69), errors shown); sxh --add-dir",
     "notes": "TUI: /add-dir, /remove-dir and /cd done. Remaining (daemon): /cd does not move the primary root (file tools keep resolving relative paths against it), and both methods are gated by the attachment role, not by a Cd(path)-style permission rule. 2026-12-06 (local command records, docs/cc-parity/local-command-records.md): /add-dir and /cd: every outcome, refusals included, as a user record kept in the conversation as Claude Code 2.1.336 keeps it (session.record_local_command; system outcomes with display \"system\", feature local_command_display); without the feature the old toast or notice.",
     "status": "partial",
-    "tests": "TestGoldenAddDir, TestAddDirResolvesThePath, TestAddDirShowsTheRoots, TestRemoveDir, TestAddDirErrorsAndGate, TestDaemonAddDir, TestCdCommand, cmd/sxh TestLaunchFlagsAgainstDaemon | internal/workspace: TestExtraRoots, TestListFilesConfinedToRoots; internal/server: TestSessionAddDirRootsToolsAuthorizationRestart, TestShellUserCommandsShareTheWorkingDirectory, TestDaemonAddDir, TestFeedbackAndCdRecords"
+    "tests": "TestGoldenAddDir, TestAddDirResolvesThePath, TestAddDirShowsTheOutcome, TestAddDirDialogRecords, TestRemoveDir, TestAddDirErrorsAndGate, TestDaemonAddDir, TestCdCommand, cmd/sxh TestLaunchFlagsAgainstDaemon | internal/workspace: TestExtraRoots, TestListFilesConfinedToRoots; internal/server: TestSessionAddDirRootsToolsAuthorizationRestart, TestShellUserCommandsShareTheWorkingDirectory, TestDaemonAddDir, TestFeedbackAndCdRecords"
   },
   "CMD-43": {
     "impl": "internal/tui (TUI-4): app/cmd_doctor.go (dialogs/doctor), cmd_release_notes.go (CHANGELOG.md embedded), cmd_feedback.go",
@@ -1078,10 +1078,10 @@
     "tests": "TestSkillsCommandsTabListsOneName, TestCustomCommands | internal/extensions/module/TestMCPPromptsAndResources"
   },
   "EXT-12": {
-    "impl": "internal/outputstyles; internal/application/workspace.go (output_style.list, session.configure output_style, identity rewrite); internal/extensions/module/module.go (plugin styles) | internal/tui (TUI-4): app/cmd_output_style.go, dialogs/outputstyle",
-    "notes": "picker with descriptions, the current style marked and a 'Plugin styles' group | daemon: Built-ins default, Proactive, Concise, Explanatory, Learning (CC names and order); custom styles from .sxh/output-styles and the user dir (name, description, keep-coding-instructions); styles of enabled plugins as <plugin>:<name>; per-session daemon setting injected into the system prompt. A style without keep-coding-instructions replaces the coding-agent identity line with CC's output-style intro.",
+    "impl": "internal/outputstyles; internal/application/workspace.go (output_style.list, session.configure output_style, identity rewrite); internal/extensions/module/module.go (plugin styles) | internal/tui (TUI-4): app/cmd_output_style.go, dialogs/outputstyle (list text; the picker was removed for TOOL-65)",
+    "notes": "/output-style lists the styles with descriptions and the current one marked, as Claude Code (TOOL-65; the picker was removed) | daemon: Built-ins default, Proactive, Concise, Explanatory, Learning (CC names and order); custom styles from .sxh/output-styles and the user dir (name, description, keep-coding-instructions); styles of enabled plugins as <plugin>:<name>; per-session daemon setting injected into the system prompt. A style without keep-coding-instructions replaces the coding-agent identity line with CC's output-style intro.",
     "status": "done",
-    "tests": "TestGoldenOutputStylePicker, TestGoldenOutputStyleMissing, TestOutputStylePickerSelects, TestOutputStyleMissingCurrentIsReported, TestDaemonOutputStyle | internal/outputstyles: TestBuiltins, TestCustomStyles, TestKeepCodingInstructions, TestPluginStyles, TestKey; internal/server: TestOutputStyleListConfigureAndPromptInjection; internal/extensions/module: TestPluginOutputStyles"
+    "tests": "TestOutputStyleRecords, TestListingIsClaudeCodesText, TestDaemonOutputStyle | internal/outputstyles: TestBuiltins, TestCustomStyles, TestKeepCodingInstructions, TestPluginStyles, TestKey; internal/server: TestOutputStyleListConfigureAndPromptInjection; internal/extensions/module: TestPluginOutputStyles"
   },
   "EXT-13": {
     "impl": "internal/plugins; internal/extensions/module/module.go; internal/extensions/module/skills.go (plugin agents, plugin commands as skills); internal/application/extensions.go (RegisterAgentProvider, RegisterOutputStyleProvider); internal/tui (PART-R): app/plugin_themes.go: /theme lists the theme files of enabled plugins (plugin.list components of kind theme) as `<theme> (<plugin> plugin)` after the custom themes, previews and saves them as `<plugin>:<theme>`; a saved plugin theme is applied once plugin.list arrives at attach (theme.Resolve draws the default meanwhile without a missing-file error), re-read on focus and on extensions.reloaded; one no longer offered is reported; internal/plugins/monitors.go and internal/extensions/module/monitors.go (plugin monitors, BG-20)",
@@ -2809,5 +2809,35 @@
     "impl": "internal/tools/builtin/git.go (descriptions); docs/tools.md",
     "tests": "go test ./internal/tools/builtin",
     "notes": "Audit and remaining differences: docs/cc-parity/tool-audit.md."
+  },
+  "TOOL-65": {
+    "status": "done",
+    "impl": "internal/tui/app/cmd_output_style.go; internal/tui/dialogs/outputstyle (Listing; the picker is removed)",
+    "tests": "go test ./internal/tui/app -run TestOutputStyleRecords | go test ./internal/tui/dialogs/outputstyle -run TestListingIsClaudeCodesText",
+    "notes": "Claude Code 2.1.336 parity; docs/cc-parity/local-command-records.md."
+  },
+  "TOOL-66": {
+    "status": "done",
+    "impl": "internal/tui/app/cmd_add_dir.go (openAddDir); internal/tui/dialogs/kit/input.go (Placeholder, Stay, Err)",
+    "tests": "go test ./internal/tui/app -run 'TestAddDirDialogRecords|TestAddDirShowsTheOutcome'",
+    "notes": "Claude Code 2.1.336 parity; docs/cc-parity/local-command-records.md."
+  },
+  "TOOL-67": {
+    "status": "done",
+    "impl": "internal/tui/app/cmd_rewind.go (rewindWarnings)",
+    "tests": "go test ./internal/tui/app -run 'TestRewindRestoresAndPutsPromptBack|TestRewindConflictOffersForce|TestRewindReportsOnlyWhatItCouldNotDo'",
+    "notes": "Claude Code 2.1.336 parity; docs/cc-parity/local-command-records.md."
+  },
+  "TOOL-68": {
+    "status": "done",
+    "impl": "internal/tui/app/cmd_add_dir.go (addDirOutcome); internal/application/workspace.go (SessionAddDir refusals)",
+    "tests": "go test ./internal/tui/app -run 'TestAddDirDialogRecords|TestAddDirShowsTheOutcome' | go test ./internal/server -run TestSessionAddDirRootsToolsAuthorizationRestart",
+    "notes": "Claude Code 2.1.336 parity; docs/cc-parity/local-command-records.md."
+  },
+  "TOOL-69": {
+    "status": "done",
+    "impl": "internal/tui/app/cmd_cd.go",
+    "tests": "go test ./internal/tui/app -run 'TestFeedbackAndCdRecords|TestCdCommand'",
+    "notes": "Claude Code 2.1.336 parity; docs/cc-parity/local-command-records.md."
   }
 }
