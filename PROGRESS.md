@@ -4,6 +4,16 @@ Running log of the sxh-tui build (Claude Code parity terminal client for sxh).
 Newest entry first. Plan and ownership: `docs/tui/plan.md`. Requirement status:
 `docs/tui/traceability.md`. Working rules: `AGENTS.md` / `CLAUDE.md`.
 
+## 2026-12-06 06:25 CET: read-before-write and Grep parity (v0.1.7); /export local command records (v0.1.8)
+
+**Landed on `main`:**
+- v0.1.7, `worktree-agent-editgrep`: `edit_file`/`write_file` require a prior read (TOOL-01, refusal before the gate, read state forgotten on compaction); `search_text` is Claude Code's Grep (TOOL-02). Features `tool_read_before_write`, `tool_grep`; `docs/cc-parity/edit-grep.md`.
+- v0.1.8, `worktree-agent-localcmd`: `session.record_local_command` (feature `local_commands`, item `local_command`, event `local_command.deferred`); `/export` outcomes stay in the transcript and reach the model (CMD-20).
+
+**Tests:** gofmt clean; vet, build and the full `go test ./...` pass on merged main at both versions.
+
+**Blockers/decisions:** both Fable/Opus agents stopped on the weekly usage limit; the integration owner finished both branches. Open for the owner: which other commands should record their output instead of a notice; web tools, notebook editing and `read_file` line numbers/images.
+
 ## 2026-12-06 02:10 CET: /export menu and `!` naming, model-facing texts name sxh (v0.1.6); edit/grep and local command records in flight
 
 **Landed on `main`:** v0.1.6, `worktree-export-parity2` (c0f0f53; merge 9506cfc).

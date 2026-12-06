@@ -3,6 +3,16 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-06 06:25 CET (are you continuing the tasks from the 06-12-2026-1240 session?)
+
+**Owner:** Are you continuing the tasks from `06-12-2026-1240.txt`?
+
+Yes. Both agents from that session (edit/write + search, and `/export` records) stopped on the weekly usage limit before finishing. I finished both branches myself:
+
+- **v0.1.7 (`worktree-agent-editgrep`):** `edit_file` and `write_file` refuse an existing file that the session has not read, or that changed since it was read. The refusal comes before any permission prompt and uses Claude Code's texts. A compaction forgets the reads. `search_text` now takes Claude Code Grep's options: `pattern`, `output_mode` (file list by default, content, count), `-A`/`-B`/`-C`, `-n`, `-i`, `-o`, `type`, `multiline`, `head_limit` (250), `offset`. Its output matches Grep's, and it picks files by ripgrep's ignore rules. Old `query` calls still work. Remaining differences are in `docs/cc-parity/edit-grep.md`: Go regex syntax, no curly-quote matching.
+- **v0.1.8 (`worktree-agent-localcmd`):** each `/export` result stays in the transcript as `❯ /export <args>` / `⎿  <output>`. It is still there after a resume, and the model sees it as Claude Code sends it. This was the last `/export` difference.
+- **Other commands still using temporary notices**, for you to decide on: `/rewind`, `/theme`, `/model`, `/plugin`, `/mcp`, `/config`, `/statusline`, `/resume`, `/profile`, `/branch`, `/add-dir`, `/remember`, `/init`, `/feedback`, `/output-style`, `/compact`, `/cd`, `/btw`, `/skills`, `/memory`. The new `session.record_local_command` can record any of them.
+
 ## 2026-12-06 (texts name sxh; are the tools fully aligned?; /export leftovers; edit/write and search)
 
 **Owner:** Yes, the check-in text should say sxh. Are sxh's tools fully aligned with Claude Code's? Align the three remaining `/export` differences. Then: align `edit_file`/`write_file` (read first) and `search_text` (Grep's options) with Claude Code.
