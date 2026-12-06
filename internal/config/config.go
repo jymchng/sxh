@@ -162,6 +162,8 @@ type Tools struct {
 	ShellTimeout   Duration `json:"shell_timeout"`
 	MaxOutputBytes int      `json:"max_output_bytes"`
 	ShellTools              // tools.shell*, see shell.go
+	// AskUserQuestion configures ask_user_question (ask.go).
+	AskUserQuestion AskUserQuestion `json:"ask_user_question"`
 }
 
 // Artifacts configures the content-addressed artifact store.

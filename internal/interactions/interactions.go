@@ -15,6 +15,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/sxh-io/sxh/internal/domain/event"
@@ -78,18 +80,117 @@ type Option struct {
 	Preview     string `json:"preview,omitempty"`
 }
 
-// Question is one question with its options.
+// Question is one question with its options. Kind and the fields after
+// it are Claude Code's extended questions (TOOL-78): "text" (a text box)
+// and "number" (a value between Min and Max) take no options.
 type Question struct {
 	Question    string   `json:"question"`
 	Header      string   `json:"header,omitempty"`
 	Options     []Option `json:"options"`
 	MultiSelect bool     `json:"multi_select,omitempty"`
+
+	Kind         string   `json:"kind,omitempty"` // "" or "choice", "text", "number"
+	Description  string   `json:"description,omitempty"`
+	Placeholder  string   `json:"placeholder,omitempty"`
+	Min          *float64 `json:"min,omitempty"`
+	Max          *float64 `json:"max,omitempty"`
+	Step         *float64 `json:"step,omitempty"`
+	DefaultValue *float64 `json:"defaultValue,omitempty"`
+	Unit         string   `json:"unit,omitempty"`
 }
 
+// Question kinds.
+const (
+	KindChoice = "choice"
+	KindText   = "text"
+	KindNumber = "number"
+)
+
+// AnswerKind is q's kind ("choice" when omitted).
+func (q Question) AnswerKind() string {
+	if q.Kind == "" {
+		return KindChoice
+	}
+	return q.Kind
+}
+
+// NoPreference is Claude Code's answer text of a skipped question; the
+// option labels starting with one of reservedLabels are refused.
+const NoPreference = "[No preference]"
+
+var reservedLabels = []string{NoPreference, "[User dismissed", "[User did not answer this question", "The user did not answer this question."}
+
 // QuestionPayload is the payload of a question interaction (and the input
-// of ask_user_question).
+// of ask_user_question). Title is the extended questions' heading.
 type QuestionPayload struct {
+	Title     string     `json:"title,omitempty"`
 	Questions []Question `json:"questions"`
+	// PreviewFormat is "html" when previews are HTML fragments (config
+	// tools.ask_user_question.preview_format); "" is Markdown.
+	PreviewFormat string `json:"preview_format,omitempty"`
+}
+
+var (
+	reHTMLDoc  = regexp.MustCompile(`(?i)<\s*(html|body|!doctype)\b`)
+	reHTMLCode = regexp.MustCompile(`(?i)<\s*(script|style)\b`)
+	reHTMLTag  = regexp.MustCompile(`(?i)<[a-z][^>]*>`)
+	reNumber   = regexp.MustCompile(`^-?\d+(\.\d+)?$`)
+)
+
+// htmlPreviewError is Claude Code's refusal of an HTML preview ("" = ok).
+func htmlPreviewError(p string) string {
+	switch {
+	case reHTMLDoc.MatchString(p):
+		return "preview must be an HTML fragment, not a full document (no <html>, <body>, or <!DOCTYPE>)"
+	case reHTMLCode.MatchString(p):
+		return "preview must not contain <script> or <style> tags. Use inline styles via the style attribute if needed."
+	case !reHTMLTag.MatchString(p):
+		return `preview must contain HTML (previewFormat is set to "html"). Wrap content in a tag like <div> or <pre>.`
+	}
+	return ""
+}
+
+// validateKind applies Claude Code's rules of the extended questions.
+func (q Question) validateKind(i int) error {
+	kind := q.AnswerKind()
+	switch kind {
+	case KindChoice, KindText, KindNumber:
+	default:
+		return fmt.Errorf("%w: question %d: kind must be \"choice\", \"text\" or \"number\"", ErrInvalid, i+1)
+	}
+	for _, f := range []struct {
+		name, kind string
+		set        bool
+	}{
+		{"placeholder", KindText, q.Placeholder != ""}, {"min", KindNumber, q.Min != nil}, {"max", KindNumber, q.Max != nil},
+		{"step", KindNumber, q.Step != nil}, {"defaultValue", KindNumber, q.DefaultValue != nil}, {"unit", KindNumber, q.Unit != ""},
+	} {
+		if f.set && kind != f.kind {
+			return fmt.Errorf("%w: question %d: %s applies only to %q questions.", ErrInvalid, i+1, f.name, f.kind)
+		}
+	}
+	if kind == KindChoice {
+		return nil
+	}
+	if len(q.Options) > 0 {
+		return fmt.Errorf("%w: question %d: A %q question takes no options; remove them or omit kind to ask a choice question.", ErrInvalid, i+1, kind)
+	}
+	if q.MultiSelect {
+		return fmt.Errorf("%w: question %d: multiSelect applies only to choice questions, not %q.", ErrInvalid, i+1, kind)
+	}
+	if kind != KindNumber {
+		return nil
+	}
+	if q.Min == nil || q.Max == nil || !(*q.Min < *q.Max) {
+		return fmt.Errorf("%w: question %d: A number question needs numeric min and max with min < max.", ErrInvalid, i+1)
+	}
+	if q.Step != nil && *q.Step <= 0 {
+		return fmt.Errorf("%w: question %d: step must be positive", ErrInvalid, i+1)
+	}
+	if d := q.DefaultValue; d != nil && (*d < *q.Min || *d > *q.Max) {
+		return fmt.Errorf("%w: question %d: defaultValue must lie within min..max.", ErrInvalid, i+1)
+	}
+	return nil
 }
 
 // Validate checks a question request.
@@ -110,6 +211,15 @@ func (p QuestionPayload) Validate() error {
 		if len(q.Header) > maxHeaderText {
 			return fmt.Errorf("%w: question %d header is longer than %d bytes", ErrInvalid, i+1, maxHeaderText)
 		}
+		if err := q.validateKind(i); err != nil {
+			return err
+		}
+		if q.AnswerKind() != KindChoice {
+			continue
+		}
+		if q.Kind != "" && len(q.Options) < MinOptions {
+			return fmt.Errorf("%w: question %d: A choice question needs 2-4 options; use kind \"text\" for an open-ended question.", ErrInvalid, i+1)
+		}
 		if len(q.Options) < MinOptions || len(q.Options) > MaxOptions {
 			return fmt.Errorf("%w: question %d needs between %d and %d options", ErrInvalid, i+1, MinOptions, MaxOptions)
 		}
@@ -117,6 +227,16 @@ func (p QuestionPayload) Validate() error {
 		for j, o := range q.Options {
 			if strings.TrimSpace(o.Label) == "" || len(o.Label) > maxLabelText {
 				return fmt.Errorf("%w: question %d option %d has no label or is too long", ErrInvalid, i+1, j+1)
+			}
+			for _, r := range reservedLabels {
+				if strings.HasPrefix(o.Label, r) {
+					return fmt.Errorf("%w: The label %q is reserved for a skipped question. Reword that option and ask again.", ErrInvalid, o.Label)
+				}
+			}
+			if o.Preview != "" && p.PreviewFormat == "html" {
+				if msg := htmlPreviewError(o.Preview); msg != "" {
+					return fmt.Errorf("%w: question %d option %d: %s", ErrInvalid, i+1, j+1, msg)
+				}
 			}
 			if labels[o.Label] {
 				return fmt.Errorf("%w: question %d repeats the option %q", ErrInvalid, i+1, o.Label)
@@ -186,6 +306,9 @@ func (a AnswerValue) MarshalJSON() ([]byte, error) {
 type Annotation struct {
 	Preview string `json:"preview,omitempty"`
 	Notes   string `json:"notes,omitempty"`
+	// Unanswered is how an extended question went unanswered: "skipped",
+	// "replied_in_chat" or "dismissed" (Claude Code's annotation).
+	Unanswered string `json:"unanswered,omitempty"`
 }
 
 // QuestionAnswer is the answer to a question interaction. Annotations
@@ -220,8 +343,37 @@ func ParseQuestionAnswer(p QuestionPayload, raw json.RawMessage) (QuestionAnswer
 	}
 	for _, q := range p.Questions {
 		v, ok := a.Answers[q.Question]
+		an := a.Annotations[q.Question]
+		switch an.Unanswered {
+		case "", "skipped", "replied_in_chat", "dismissed":
+		default:
+			return a, nil, fmt.Errorf("%w: annotation of %q: unanswered must be skipped, replied_in_chat or dismissed", ErrInvalid, q.Question)
+		}
+		if !ok && an.Unanswered != "" {
+			continue // an unanswered extended question
+		}
 		if !ok {
 			return a, nil, fmt.Errorf("%w: question %q is not answered", ErrInvalid, q.Question)
+		}
+		if v.Other == "" && len(v.Labels) == 1 && v.Labels[0] == NoPreference {
+			continue // skipped
+		}
+		if kind := q.AnswerKind(); kind != KindChoice {
+			text := v.Other
+			if text == "" && len(v.Labels) == 1 {
+				text = v.Labels[0]
+			}
+			if (v.Other == "" && len(v.Labels) != 1) || strings.TrimSpace(text) == "" || len(text) > maxOtherText {
+				return a, nil, fmt.Errorf("%w: question %q takes one %s answer", ErrInvalid, q.Question, kind)
+			}
+			if kind == KindNumber {
+				t := strings.TrimSpace(text)
+				n, err := strconv.ParseFloat(t, 64)
+				if !reNumber.MatchString(t) || err != nil || (q.Min != nil && n < *q.Min) || (q.Max != nil && n > *q.Max) {
+					return a, nil, fmt.Errorf("%w: the answer to %q must be a number within %s..%s", ErrInvalid, q.Question, fmtNum(q.Min), fmtNum(q.Max))
+				}
+			}
+			continue
 		}
 		if v.Other != "" {
 			if strings.TrimSpace(v.Other) == "" || len(v.Other) > maxOtherText {
@@ -270,6 +422,9 @@ func ParseQuestionAnswer(p QuestionPayload, raw json.RawMessage) (QuestionAnswer
 			if !found {
 				return a, nil, fmt.Errorf("%w: annotation preview of %q is not one of its options' previews", ErrInvalid, text)
 			}
+		}
+		if an.Unanswered != "" && q.Kind == "" && !p.extended() {
+			return a, nil, fmt.Errorf("%w: annotation of %q: unanswered applies to extended questions", ErrInvalid, text)
 		}
 		if an == (Annotation{}) {
 			delete(a.Annotations, text)
@@ -364,33 +519,52 @@ func RequiredRole(k Kind) string {
 // QuestionResult renders the answers as the tool result the model reads,
 // in Claude Code's words: `Your questions have been answered: "Q"="A",
 // …. You can now continue with these answers in mind.` when every answer
-// is one of the options and no notes were added, and `The user answered:
-// "Q"="A", …. Read the answers carefully — …` otherwise. A question's
+// is one of the options (or a number within range), nothing was skipped
+// and no notes were added, and `The user answered: "Q"="A", …. Read the
+// answers carefully — …` otherwise, ending with ` The user skipped
+// question N; a skip is not a yes.` for skipped questions. A question's
 // annotation follows its answer: ` selected preview:\n<preview>` and
 // ` notes: <notes>`.
 func QuestionResult(p QuestionPayload, a QuestionAnswer) string {
 	parts := make([]string, 0, len(p.Questions))
-	allOptions := true
-	for _, q := range p.Questions {
-		v := a.Answers[q.Question]
+	var skipped []string
+	clean := true
+	for i, q := range p.Questions {
+		v, ok := a.Answers[q.Question]
+		an := a.Annotations[q.Question]
 		ans := strings.Join(v.Labels, ", ")
 		if v.Other != "" {
-			ans, allOptions = v.Other, false
+			ans = v.Other
 		}
-		an := a.Annotations[q.Question]
-		if ans == "" && an.Notes == "" {
+		skip := an.Unanswered == "skipped" || ans == NoPreference
+		if skip {
+			skipped = append(skipped, fmt.Sprintf("question %d", i+1))
+		}
+		if an.Notes != "" || an.Unanswered != "" {
+			clean = false
+		}
+		switch kind := q.AnswerKind(); {
+		case !ok || ans == "" || skip:
+		case kind == KindText:
+			clean = false
+		case kind == KindNumber:
+			// a number within range keeps the result clean
+		case v.Other != "":
+			clean = false
+		}
+		answered := ok && ans != "" && !skip
+		if !answered && an.Notes == "" {
 			continue
 		}
 		part := `"` + q.Question + `"=(no option selected)`
-		if ans != "" {
+		if answered {
 			part = `"` + q.Question + `"="` + ans + `"`
 		}
-		if an.Preview != "" {
+		if an.Preview != "" && !skip {
 			part += " selected preview:\n" + an.Preview
 		}
 		if an.Notes != "" {
 			part += " notes: " + an.Notes
-			allOptions = false
 		}
 		parts = append(parts, part)
 	}
@@ -398,10 +572,34 @@ func QuestionResult(p QuestionPayload, a QuestionAnswer) string {
 		return "The user did not answer the questions."
 	}
 	list := strings.Join(parts, ", ")
-	if allOptions {
+	if clean && len(skipped) == 0 {
 		return "Your questions have been answered: " + list + ". You can now continue with these answers in mind."
 	}
-	return "The user answered: " + list + ". Read the answers carefully \u2014 they may request clarification, changes, or that you not proceed \u2014 and follow what they actually say."
+	tail := ""
+	if len(skipped) > 0 {
+		tail = " The user skipped " + strings.Join(skipped, ", ") + "; a skip is not a yes."
+	}
+	return "The user answered: " + list + ". Read the answers carefully \u2014 they may request clarification, changes, or that you not proceed \u2014 and follow what they actually say." + tail
+}
+
+// extended reports whether p uses extended questions.
+func (p QuestionPayload) extended() bool {
+	if p.Title != "" {
+		return true
+	}
+	for _, q := range p.Questions {
+		if q.Kind != "" {
+			return true
+		}
+	}
+	return false
+}
+
+func fmtNum(f *float64) string {
+	if f == nil {
+		return ""
+	}
+	return strconv.FormatFloat(*f, 'f', -1, 64)
 }
 
 // PlanResult renders a plan decision as the tool result the model reads.

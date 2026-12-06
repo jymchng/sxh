@@ -52,7 +52,9 @@ func (m *Module) Init(s *application.Services) error {
 	m.svc.SetShutdownProbe(s.ShuttingDown)
 	s.RegisterToolProvider(func(*workspace.Workspace, builtin.SessionInfo) ([]tools.Tool, error) {
 		return []tools.Tool{
-			builtin.NewAskUserQuestion(m.askQuestion),
+			builtin.NewAskUserQuestionWith(m.askQuestion, builtin.AskOptions{
+				Extended: cfg.Tools.AskUserQuestion.Extended, PreviewFormat: cfg.Tools.AskUserQuestion.PreviewFormat,
+			}),
 			builtin.NewExitPlanMode(m.exitPlanMode),
 			builtin.NewEnterPlanMode(m.enterPlanMode, m.validateEnterPlanMode),
 		}, nil
@@ -235,6 +237,14 @@ func (m *Module) askQuestion(ctx context.Context, input json.RawMessage) (tools.
 	var p QuestionPayload
 	if err := decodeStrict(builtin.NormalizeAskInput(input), &p); err != nil {
 		return errResult("invalid ask_user_question input: %v", err), nil
+	}
+	ask := m.app.Config().Tools.AskUserQuestion
+	p.PreviewFormat = ""
+	if ask.PreviewFormat == "html" {
+		p.PreviewFormat = "html"
+	}
+	if !ask.Extended && p.extended() {
+		return errResult("invalid ask_user_question input: title, kind and the text and number question fields are not available here"), nil
 	}
 	if err := p.Validate(); err != nil {
 		return errResult("invalid ask_user_question input: %v", trimErr(err)), nil
