@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -33,14 +34,18 @@ func init() {
 	commands.Register(&commands.Command{
 		Name: "feedback", Aliases: []string{"bug"},
 		Description: "Where to report a problem, and a local diagnostics bundle",
-		Run: func(h commands.Host, _ string) tea.Cmd {
+		Run: func(h commands.Host, args string) tea.Cmd {
 			m := modelOf(h)
 			if m == nil {
 				return nil
 			}
+			m.openedBy("feedback", "feedback", args)
 			return m.Push(m.feedbackMenu())
 		},
 	})
+	// Claude Code keeps "❯ /feedback" (a user record of "(no content)")
+	// when its panel closes; a written bundle is kept as the output.
+	recordOnClose("feedback", func(*Model, *dialogOpener, string) (string, recOpts, bool) { return "", recUser, true })
 }
 
 func (m *Model) feedbackMenu() dialogs.Dialog {
@@ -71,7 +76,11 @@ func (m *Model) feedbackMenu() dialogs.Dialog {
 			if o.Value != "bundle" {
 				return dialogs.Close("feedback", "")
 			}
-			return tea.Batch(dialogs.Close("feedback", ""), m.writeFeedbackBundle())
+			args := ""
+			if op := m.takeOpener("feedback"); op != nil {
+				args = op.args
+			}
+			return tea.Batch(dialogs.Close("feedback", ""), m.writeFeedbackBundle(args))
 		},
 	}
 }
@@ -97,10 +106,10 @@ type feedbackEvent struct {
 
 // writeFeedbackBundle gathers the facts, asks the daemon for the latest
 // event types and writes the file under the state directory.
-func (m *Model) writeFeedbackBundle() tea.Cmd {
+func (m *Model) writeFeedbackBundle(args string) tea.Cmd {
 	if m.o.HistoryPath == "" {
-		m.toast("No state directory: the bundle cannot be written", 5*time.Second)
-		return nil
+		const text = "No state directory: the bundle cannot be written"
+		return m.record("feedback", args, text, recStderr, toastFallback(text, 5*time.Second))
 	}
 	dir := filepath.Dir(m.o.HistoryPath)
 	path := filepath.Join(dir, "feedback-"+m.now.Format("20060102-150405")+".json")
@@ -147,12 +156,14 @@ func (m *Model) writeFeedbackBundle() tea.Cmd {
 		werr := writeBundle(path, b)
 		return later(func(m *Model) tea.Cmd {
 			if werr != nil {
-				m.toast("Diagnostics bundle not written: "+werr.Error(), 6*time.Second)
-				return nil
+				text := "Diagnostics bundle not written: " + werr.Error()
+				return m.record("feedback", args, text, recStderr, toastFallback(text, 6*time.Second))
 			}
-			return m.Push(kit.NewNotice("feedback-written", theme.Text,
-				"Wrote "+term.HomeRel(path, home),
-				"Attach it to an issue at "+issuesURL+". It has no conversation content."))
+			lines := []string{"Wrote " + term.HomeRel(path, home),
+				"Attach it to an issue at " + issuesURL + ". It has no conversation content."}
+			return m.record("feedback", args, strings.Join(lines, "\n"), recUser, func(m *Model) tea.Cmd {
+				return m.Push(kit.NewNotice("feedback-written", theme.Text, lines...))
+			})
 		})
 	}
 }

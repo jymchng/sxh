@@ -62,6 +62,15 @@ func init() {
 	})
 }
 
+// Claude Code keeps "❯ /plugin" with no output when its dialog closes
+// (a user record of "(no content)"), and the outcome of /plugin <args>
+// as a user record (docs/cc-parity/local-command-records.md).
+func init() {
+	for _, id := range []string{plugdlg.ID, plugdlg.ValidationID} {
+		recordOnClose(id, func(*Model, *dialogOpener, string) (string, recOpts, bool) { return "", recUser, true })
+	}
+}
+
 func (m *Model) pluginReload(flash string, tok theme.Token) tea.Cmd {
 	return extReload[plugdlg.List, *plugdlg.Dialog](m, plugdlg.ID, "plugin.list", flash, tok)
 }
@@ -73,14 +82,17 @@ func (m *Model) pluginParams(name, scope string) map[string]any {
 func (m *Model) pluginCommand(args string) tea.Cmd {
 	const usage = "Usage: /plugin [validate <path>|enable <name>|disable <name>]"
 	if args == "" {
+		m.openedBy(plugdlg.ID, "plugin", "")
 		return extOpen(m, "plugin.list", plugdlg.New)
+	}
+	user := func(text string, d time.Duration) tea.Cmd {
+		return m.record("plugin", args, text, recUser, toastFallback(text, d))
 	}
 	verb, rest, _ := strings.Cut(args, " ")
 	rest = strings.TrimSpace(rest)
 	verb = strings.ToLower(verb)
 	if rest == "" || (verb != "validate" && verb != "enable" && verb != "disable") {
-		m.toast(usage, 5*time.Second)
-		return nil
+		return user(usage, 5*time.Second)
 	}
 	if verb == "validate" {
 		path := rest
@@ -91,11 +103,12 @@ func (m *Model) pluginCommand(args string) tea.Cmd {
 		}
 		return call(m, "plugin.validate", map[string]any{"path": path}, func(m *Model, v plugdlg.Validation, err error) tea.Cmd {
 			if err != nil {
-				return m.failed("plugin.validate", err)
+				return m.recordFailed("plugin", args, "plugin.validate", err)
 			}
 			if v.Path == "" {
 				v.Path = path
 			}
+			m.openedBy(plugdlg.ValidationID, "plugin", args)
 			return m.Push(plugdlg.NewValidation(v))
 		})
 	}
@@ -103,22 +116,20 @@ func (m *Model) pluginCommand(args string) tea.Cmd {
 	// reviewed in the trust prompt): read the list first.
 	return call(m, "plugin.list", map[string]any{"session_id": m.sid()}, func(m *Model, l plugdlg.List, err error) tea.Cmd {
 		if err != nil {
-			return m.failed("plugin.list", err)
+			return m.recordFailed("plugin", args, "plugin.list", err)
 		}
 		p, ok := l.Find(rest, "")
 		if !ok {
-			m.toast("No plugin named "+kit.Clean(rest)+" (see /plugin)", 5*time.Second)
-			return nil
+			return user("No plugin named "+kit.Clean(rest)+" (see /plugin)", 5*time.Second)
 		}
 		if verb == "enable" {
 			if p.Status == "enabled" {
-				m.toast("Plugin "+kit.Clean(p.Name)+" is already enabled", 4*time.Second)
-				return nil
+				return user("Plugin "+kit.Clean(p.Name)+" is already enabled", 4*time.Second)
 			}
 			if p.Policy == "blocked" {
-				m.toast("Not enabled: "+kit.Clean(p.PolicyReason), 8*time.Second)
-				return nil
+				return user("Not enabled: "+kit.Clean(p.PolicyReason), 8*time.Second)
 			}
+			m.openedBy(plugdlg.ID, "plugin", args)
 			d := plugdlg.New(l)
 			d.Baseline(m.s.Ext(kit.ExtRevKey))
 			d.Review(p)
@@ -126,9 +137,10 @@ func (m *Model) pluginCommand(args string) tea.Cmd {
 		}
 		return call(m, "plugin.disable", m.pluginParams(p.Name, p.Scope), func(m *Model, r plugdlg.Plugin, err error) tea.Cmd {
 			if err != nil {
-				return m.failed("plugin.disable", err)
+				return m.recordFailed("plugin", args, "plugin.disable", err)
 			}
-			return m.Push(kit.NewNotice("notice", theme.Text, "Disabled plugin "+kit.Clean(p.Name)+" ("+kit.Clean(p.Scope)+" scope) · status "+kit.Clean(r.Status)))
+			text := "Disabled plugin " + kit.Clean(p.Name) + " (" + kit.Clean(p.Scope) + " scope) · status " + kit.Clean(r.Status)
+			return m.record("plugin", args, text, recUser, noticeFallback(text))
 		})
 	})
 }

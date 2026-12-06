@@ -23,8 +23,8 @@ import (
 // it to tui.json, Esc restores the theme in use before.
 //
 // Outcomes (Claude Code 2.1.336, docs/cc-parity/local-command-records.md):
-// a theme set is recorded as "❯ /theme" "⎿  Theme set to <name>"; a
-// failure as a system record; Esc keeps nothing.
+// a theme set is recorded as "❯ /theme" "⎿  Theme set to <name>", and
+// so is Esc (with the theme in use); a failure as a system record.
 
 func init() {
 	commands.Register(&commands.Command{
@@ -122,10 +122,10 @@ func (m *Model) themeIntent(msg tea.Msg) tea.Cmd {
 		return m.chooseTheme(c.Name, "")
 	case themepick.Cancelled:
 		m.restoreTheme()
-		// Claude Code keeps nothing when the picker is dismissed.
-		if !m.gate(string(GateLocalCommands)) {
-			m.toast("Kept theme as "+themepick.Label(m.themeName()), 4*time.Second)
-		}
+		// Claude Code's picker answers Esc with "Theme set to <the theme
+		// in use>", kept like a choice.
+		name := m.themeName()
+		return m.record("theme", "", "Theme set to "+name, recUser, toastFallback("Kept theme as "+themepick.Label(name), 4*time.Second))
 	case themepick.NewCustom:
 		m.restoreTheme()
 		return m.newCustomTheme()

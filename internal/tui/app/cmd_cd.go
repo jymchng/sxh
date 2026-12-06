@@ -9,8 +9,6 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/sxh-io/sxh/internal/tui/commands"
-	"github.com/sxh-io/sxh/internal/tui/dialogs/kit"
-	"github.com/sxh-io/sxh/internal/tui/theme"
 )
 
 // /cd <path> (the /cd half of CMD-41): session.cwd.set moves the
@@ -36,19 +34,21 @@ func init() {
 				return nil
 			}
 			path := cdPath(args, m.o.Term.Home)
+			// Claude Code keeps every /cd outcome as a user record ("Usage:
+			// /cd <path>", "Couldn't find a directory at x.").
 			if path == "" {
-				m.toast("Usage: /cd <path> · /add-dir lists the working directories", 5*time.Second)
-				return nil
+				const usage = "Usage: /cd <path> · /add-dir lists the working directories"
+				return m.record("cd", args, usage, recUser, toastFallback(usage, 5*time.Second))
 			}
 			return call(m, "session.cwd.set", map[string]any{"session_id": m.sid(), "path": path}, func(m *Model, r cwdSet, err error) tea.Cmd {
 				if err != nil {
-					return m.failed("/cd", err)
+					return m.record("cd", args, errText(err), recUser, func(m *Model) tea.Cmd { return m.failed("/cd", err) })
 				}
 				line := "Working directory: " + m.showPath(r.Cwd)
 				if !r.Changed {
 					line += " (unchanged)"
 				}
-				return m.Push(kit.NewNotice("notice", theme.Text, line))
+				return m.record("cd", args, line, recUser, noticeFallback(line))
 			})
 		},
 	})

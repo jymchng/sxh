@@ -1,7 +1,6 @@
 package app
 
 import (
-	"errors"
 	"regexp"
 	"slices"
 	"strings"
@@ -107,7 +106,11 @@ func init() {
 			}
 			return nil
 		}
-		return m.record("model", "", toast, recSystem, toastFallback(toast, 4*time.Second))
+		text := toast
+		if name, ok := strings.CutPrefix(toast, "Kept model as "); ok {
+			text = "Kept model as `" + name + "`"
+		}
+		return m.record("model", "", text, recSystem, toastFallback(toast, 4*time.Second))
 	}
 	// The catalogue feeds the footer's ctx N% (context window per model).
 	RegisterAttachHook(func(m *Model) tea.Cmd {
@@ -271,25 +274,19 @@ func (m *Model) switchModel(args string, l modelList) tea.Cmd {
 		}
 		changes["effort"] = e
 	}
-	text := "Set model to " + name
+	text := "Set model to `" + name + "`"
 	if e, ok := changes["effort"].(string); ok {
 		text += " with " + effortWord(e) + " effort"
 	}
 	return m.configureThen(changes, func(m *Model) tea.Cmd {
-		return m.record("model", args, text+" for this session only", recUser, toastFallback(text+" · applies from the next turn", 5*time.Second))
+		return m.record("model", args, text+" for this session only", recUser, toastFallback(strings.ReplaceAll(text, "`", "")+" · applies from the next turn", 5*time.Second))
 	}, func(m *Model, err error) tea.Cmd {
 		return m.record("model", args, configureRefusal(err), recSystem, func(m *Model) tea.Cmd { return m.failed("session.configure", err) })
 	})
 }
 
 // configureRefusal is the daemon's reason for refusing a switch.
-func configureRefusal(err error) string {
-	var re *daemonlink.RPCError
-	if errors.As(err, &re) && re.Message != "" {
-		return re.Message
-	}
-	return err.Error()
-}
+func configureRefusal(err error) string { return errText(err) }
 
 func (m *Model) applyModelChoice(c modelpick.Chosen) tea.Cmd {
 	changes := map[string]any{}
@@ -312,12 +309,12 @@ func (m *Model) applyModelChoice(c modelpick.Chosen) tea.Cmd {
 			}
 		})
 	}
-	text := "Set model to " + c.Model
+	text := "Set model to `" + c.Model + "`"
 	if c.EffortChanged {
 		text += " with " + effortWord(c.Effort) + " effort"
 	}
 	return m.configureThen(changes, func(m *Model) tea.Cmd {
-		return m.record("model", "", text+" for this session only", recUser, toastFallback(text+" · applies from the next turn", 5*time.Second))
+		return m.record("model", "", text+" for this session only", recUser, toastFallback(strings.ReplaceAll(text, "`", "")+" · applies from the next turn", 5*time.Second))
 	}, func(m *Model, err error) tea.Cmd {
 		return m.record("model", "", configureRefusal(err), recSystem, func(m *Model) tea.Cmd { return m.failed("session.configure", err) })
 	})

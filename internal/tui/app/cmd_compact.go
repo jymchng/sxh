@@ -36,16 +36,87 @@ func init() {
 			if m == nil {
 				return nil
 			}
-			return m.compact(map[string]any{"instructions": strings.TrimSpace(args)}, "Compacting conversation")
+			return m.compactCommand(strings.TrimSpace(args))
 		},
+	})
+	// The end of a /compact turn is kept as Claude Code keeps it.
+	RegisterEventHook(func(m *Model, ev state.Event) tea.Cmd {
+		switch ev.Type {
+		case "turn.completed", "turn.failed", "turn.cancelled", "turn.interrupted":
+		default:
+			return nil
+		}
+		var p struct {
+			TurnID string `json:"turn_id"`
+			Error  string `json:"error"`
+		}
+		if ev.Decode(&p) != nil {
+			return nil
+		}
+		st := feature[compactRuns](m, "compact_runs")
+		args, ok := st.byTurn[p.TurnID]
+		if !ok {
+			return nil
+		}
+		delete(st.byTurn, p.TurnID)
+		if ev.Type == "turn.completed" {
+			return m.record("compact", args, compactedText, recUser, nil)
+		}
+		text := "Compaction failed"
+		if e := p.Error; e != "" {
+			text += ": " + e
+		} else if t := m.s.Turn(p.TurnID); t != nil && t.Error != "" {
+			text += ": " + t.Error
+		} else {
+			text += " (" + strings.TrimPrefix(ev.Type, "turn.") + ")"
+		}
+		return m.record("compact", args, text, recStderr, nil)
 	})
 	transcript.RegisterItemRenderer(ItemCompaction, renderCompaction)
 	statusline.RegisterWarning(statusline.Warning{Name: "compaction", Priority: 30, Render: compactionWarning})
 }
 
+// compactedText is Claude Code's /compact output ("Compacted (ctrl+o to
+// see full summary)"), in sxh's words for its compaction row.
+const compactedText = "Compacted (ctrl+o to see full summary)"
+
+// compactRuns are the /compact turns this client started: turn id → the
+// command's arguments.
+type compactRuns struct{ byTurn map[string]string }
+
+// compactCommand is /compact [instructions]. Claude Code 2.1.336 keeps
+// "❯ /compact" "⎿  Compacted (ctrl+o to see full summary)" after the
+// compaction, and a failure as the command's stderr
+// (docs/cc-parity/local-command-records.md). The daemon runs the
+// compaction as a turn: the record is sent when that turn ends.
+func (m *Model) compactCommand(args string) tea.Cmd {
+	return m.compactThen(map[string]any{"instructions": args}, "Compacting conversation", func(m *Model, t state.Turn, err error) tea.Cmd {
+		if !m.gate(string(GateLocalCommands)) {
+			return nil
+		}
+		if err != nil {
+			return m.record("compact", args, compactError(err), recStderr, nil)
+		}
+		if t.ID != "" {
+			st := feature[compactRuns](m, "compact_runs")
+			if st.byTurn == nil {
+				st.byTurn = map[string]string{}
+			}
+			st.byTurn[t.ID] = args
+		}
+		return nil
+	})
+}
+
 // compact sends session.compact; extra carries instructions or a range
 // (from_turn_id / up_to_turn_id).
 func (m *Model) compact(extra map[string]any, what string) tea.Cmd {
+	return m.compactThen(extra, what, nil)
+}
+
+// compactThen is compact; then (when set) sees the outcome. With the
+// local_commands feature a refusal is left to then (no toast).
+func (m *Model) compactThen(extra map[string]any, what string, then func(m *Model, t state.Turn, err error) tea.Cmd) tea.Cmd {
 	p := map[string]any{"session_id": m.sid(), "idempotency_key": newIdemKey()}
 	for k, v := range extra {
 		if s, ok := v.(string); ok && s == "" {
@@ -55,10 +126,16 @@ func (m *Model) compact(extra map[string]any, what string) tea.Cmd {
 	}
 	return call(m, "session.compact", p, func(m *Model, t state.Turn, err error) tea.Cmd {
 		if err != nil {
+			if then != nil && m.gate(string(GateLocalCommands)) {
+				return then(m, t, err)
+			}
 			m.toast(compactError(err), 6*time.Second)
 			return nil
 		}
 		m.toast(what+m.g.Ellipsis, 3*time.Second)
+		if then != nil {
+			return then(m, t, nil)
+		}
 		return nil
 	})
 }

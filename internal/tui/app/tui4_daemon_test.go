@@ -318,9 +318,13 @@ func TestDaemonOutputStyle(t *testing.T) {
 	f.key("down") // Concise
 	f.key("down") // Explanatory
 	f.key("enter")
-	if f.topID() != "" || f.toastText() != "Set output style to Explanatory · applies from the next turn" {
+	// Kept in the conversation as Claude Code keeps it (local command
+	// record).
+	f.pump()
+	if f.topID() != "" {
 		t.Fatalf("top %q toast %q", f.topID(), f.toastText())
 	}
+	f.mustContain("❯ /output-style", "⎿  Output style set to Explanatory")
 	if got := current(); got != "Explanatory" {
 		t.Fatalf("daemon's current style %q", got)
 	}
@@ -331,24 +335,21 @@ func TestDaemonOutputStyle(t *testing.T) {
 
 	// With an argument, in any spelling the daemon accepts.
 	f.command("/output-style brief")
-	if f.toastText() != "Set output style to Brief · applies from the next turn" {
-		t.Fatalf("toast %q", f.toastText())
-	}
+	f.pump()
+	f.mustContain("❯ /output-style brief", "⎿  Output style set to Brief")
 	if got := current(); !strings.EqualFold(got, "brief") {
 		t.Fatalf("daemon's current style %q", got)
 	}
 	// The daemon rejects an unknown style; the error is shown and nothing changes.
 	f.command("/output-style no-such-style")
-	if !strings.Contains(f.toastText(), "session.configure failed:") {
-		t.Fatalf("toast %q", f.toastText())
-	}
+	f.pump()
+	f.mustContain("❯ /output-style no-such-style")
 	if got := current(); !strings.EqualFold(got, "brief") {
 		t.Fatalf("style changed to %q after a rejected name", got)
 	}
 	f.command("/output-style default")
-	if f.toastText() != "Cleared the output style (default) · applies from the next turn" {
-		t.Fatalf("toast %q", f.toastText())
-	}
+	f.pump()
+	f.mustContain("⎿  Output style set to default")
 	if got := current(); got != "default" && got != "" {
 		t.Fatalf("daemon's current style %q after clearing", got)
 	}
@@ -370,10 +371,12 @@ func TestDaemonAddDir(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.command("/add-dir " + extra)
-	if f.topID() != "notice" {
+	f.pump()
+	if f.topID() != "" {
 		t.Fatalf("top %q toast %q", f.topID(), f.toastText())
 	}
-	f.mustContain("Added "+extra, "Workspace roots: "+f.ws+" (primary)")
+	// Kept in the conversation (local command record), as in Claude Code.
+	f.mustContain("❯ /add-dir "+extra, "⎿  Added "+extra, "Workspace roots: "+f.ws+" (primary)")
 	if got := roots(); len(got) != 1 || got[0] != extra {
 		t.Fatalf("roots %v", got)
 	}
@@ -392,14 +395,17 @@ func TestDaemonAddDir(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.command("/add-dir sub")
+	f.pump()
 	f.mustContain("is already inside the workspace roots: nothing changed")
 	// Without a path: the list.
 	f.command("/add-dir")
+	f.pump()
 	f.mustContain("Workspace roots: "+f.ws+" (primary)", extra, sibling)
-	// The daemon rejects a missing directory.
-	f.key("esc")
+	// The daemon rejects a missing directory: kept as the command's output.
 	f.command("/add-dir /nonexistent/tui4z")
-	if !strings.Contains(f.toastText(), "session.add_dir failed:") {
+	f.pump()
+	f.mustContain("❯ /add-dir /nonexistent/tui4z")
+	if f.toastText() != "" {
 		t.Fatalf("toast %q", f.toastText())
 	}
 	f.command("/remove-dir " + extra)

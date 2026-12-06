@@ -9,7 +9,6 @@ import (
 
 	"github.com/sxh-io/sxh/internal/tui/commands"
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
-	"github.com/sxh-io/sxh/internal/tui/dialogs/kit"
 	memdlg "github.com/sxh-io/sxh/internal/tui/dialogs/memory"
 	"github.com/sxh-io/sxh/internal/tui/state"
 	"github.com/sxh-io/sxh/internal/tui/term"
@@ -55,8 +54,9 @@ func init() {
 							lines = append(lines, l)
 						}
 					}
-					return m.Push(kit.NewNotice("notice", theme.Error, lines...))
+					return m.record("memory", args, strings.Join(lines, "\n"), recSystem, noticeLines(theme.Error, lines...))
 				}
+				m.openedBy(memdlg.ID, "memory", args)
 				return m.Push(memdlg.New(data))
 			})
 		},
@@ -75,6 +75,19 @@ func init() {
 			return nil
 		}
 		return m.refreshMemory()
+	})
+}
+
+// /memory keeps its outcome as a system record when the pane closes, as
+// Claude Code 2.1.336 does: "Closed memory", or the files opened in the
+// editor ("Opened ./AGENTS.md"; Claude Code closes the pane when it opens
+// one, sxh keeps it open and lists them all).
+func init() {
+	recordOnClose(memdlg.ID, func(_ *Model, o *dialogOpener, _ string) (string, recOpts, bool) {
+		if len(o.changes) == 0 {
+			return "Closed memory", recSystem, true
+		}
+		return strings.Join(o.changes, "\n"), recSystem, true
 	})
 }
 
@@ -233,6 +246,14 @@ func (m *Model) editFile(path string) tea.Cmd {
 		return later(func(m *Model) tea.Cmd {
 			if d := m.memoryDialog(); d != nil && err != nil {
 				d.Flash("editor failed: "+err.Error(), theme.Error)
+			}
+			if o := m.opener(memdlg.ID); o != nil {
+				shown := term.HomeRel(path, m.o.Term.Home)
+				if err != nil {
+					o.changes = append(o.changes, "Couldn't open "+shown+": "+err.Error())
+				} else {
+					o.changes = append(o.changes, "Opened "+shown)
+				}
 			}
 			return m.refreshMemory()
 		})

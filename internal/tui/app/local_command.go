@@ -2,6 +2,7 @@ package app
 
 import (
 	"encoding/json"
+	"errors"
 	"strings"
 	"time"
 
@@ -196,6 +197,78 @@ func (m *Model) onDialogClose(id, toast string) (tea.Cmd, bool) {
 		return nil, false
 	}
 	return f(m, toast), true
+}
+
+// dialogOpener is the slash command that opened a dialog: its outcome,
+// when the dialog closes, is kept as that command's record.
+type dialogOpener struct {
+	command, args string
+	// changes are the outcomes gathered while the dialog was open (the
+	// settings /config changed), kept together when it closes.
+	changes []string
+}
+
+type dialogOpeners struct{ by map[string]*dialogOpener }
+
+// openedBy notes that the dialog id is (about to be) opened by
+// "/command args".
+func (m *Model) openedBy(id, command, args string) {
+	st := feature[dialogOpeners](m, "dialog_openers")
+	if st.by == nil {
+		st.by = map[string]*dialogOpener{}
+	}
+	st.by[id] = &dialogOpener{command: command, args: strings.TrimSpace(args)}
+}
+
+// opener is the command that opened the dialog id (nil when it was opened
+// another way).
+func (m *Model) opener(id string) *dialogOpener {
+	return feature[dialogOpeners](m, "dialog_openers").by[id]
+}
+
+// takeOpener is opener, forgotten.
+func (m *Model) takeOpener(id string) *dialogOpener {
+	st := feature[dialogOpeners](m, "dialog_openers")
+	o := st.by[id]
+	delete(st.by, id)
+	return o
+}
+
+// recordOnClose makes the closing of dialog id a record of the command
+// that opened it: out gives the output and how it is kept (keep false:
+// nothing is kept). A dialog opened another way shows its close toast.
+func recordOnClose(id string, out func(m *Model, o *dialogOpener, toast string) (text string, opts recOpts, keep bool)) {
+	closeRecorders[id] = func(m *Model, toast string) tea.Cmd {
+		o := m.takeOpener(id)
+		if o == nil {
+			if toast != "" {
+				m.toast(toast, 4*time.Second)
+			}
+			return nil
+		}
+		text, opts, keep := out(m, o, toast)
+		if !keep {
+			if toast != "" && !m.gate(string(GateLocalCommands)) {
+				m.toast(toast, 4*time.Second)
+			}
+			return nil
+		}
+		fb := func(*Model) tea.Cmd { return nil }
+		if toast != "" {
+			fb = toastFallback(toast, 4*time.Second)
+		}
+		return m.record(o.command, o.args, text, opts, fb)
+	}
+}
+
+// errText is the daemon's reason for refusing a call (its message, not
+// the RPC wrapper).
+func errText(err error) string {
+	var re *daemonlink.RPCError
+	if errors.As(err, &re) && re.Message != "" {
+		return re.Message
+	}
+	return err.Error()
 }
 
 // pruneLocalCommands drops the records whose item is in the mirror.

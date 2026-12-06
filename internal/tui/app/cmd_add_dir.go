@@ -30,6 +30,11 @@ type workspaceRoots struct {
 	Removed string   `json:"removed"`
 }
 
+// /add-dir outcomes are user records, as in Claude Code 2.1.336 ("Added
+// x as a working directory…", "Path x was not found.";
+// docs/cc-parity/local-command-records.md). /remove-dir is sxh's own and
+// is left as it was.
+
 func init() {
 	commands.Register(&commands.Command{
 		Name: "add-dir", ArgHint: "[path]",
@@ -43,25 +48,26 @@ func init() {
 			if strings.TrimSpace(args) == "" {
 				return call(m, "workspace.roots", map[string]any{"session_id": m.sid()}, func(m *Model, r workspaceRoots, err error) tea.Cmd {
 					if err != nil {
-						return m.failed("workspace.roots", err)
+						return m.recordFailed("add-dir", "", "workspace.roots", err)
 					}
 					lines := []string{m.rootsLine(r)}
 					if len(r.Roots) == 0 {
 						lines = append(lines, "No additional directories. /add-dir <path> adds one.")
 					}
-					return m.Push(kit.NewNotice("notice", theme.Text, lines...))
+					return m.record("add-dir", "", strings.Join(lines, "\n"), recUser, noticeLines(theme.Text, lines...))
 				})
 			}
 			path := m.resolveDir(args)
 			return call(m, "session.add_dir", map[string]any{"session_id": m.sid(), "path": path}, func(m *Model, r workspaceRoots, err error) tea.Cmd {
 				if err != nil {
-					return m.failed("session.add_dir", err)
+					// Claude Code: "Path x was not found." as a user record.
+					return m.record("add-dir", args, errText(err), recUser, func(m *Model) tea.Cmd { return m.failed("session.add_dir", err) })
 				}
 				head := m.showPath(path) + " is already inside the workspace roots: nothing changed"
 				if r.Added != "" {
 					head = "Added " + m.showPath(r.Added) + " as a working directory · applies from the next turn"
 				}
-				return m.Push(kit.NewNotice("notice", theme.Text, head, m.rootsLine(r)))
+				return m.record("add-dir", args, head+"\n"+m.rootsLine(r), recUser, noticeLines(theme.Text, head, m.rootsLine(r)))
 			})
 		},
 	})

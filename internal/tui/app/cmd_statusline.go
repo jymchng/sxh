@@ -61,9 +61,9 @@ func init() {
 			case "":
 				return m.Push(m.statuslinePane())
 			case "off", "none", "remove":
-				return m.setStatusline("")
+				return m.setStatusline("", args)
 			}
-			return m.setStatusline(args)
+			return m.setStatusline(args, args)
 		},
 	})
 	RegisterAttachHook(func(m *Model) tea.Cmd { return m.statuslineReload() })
@@ -215,11 +215,14 @@ func (m *Model) statuslineExec() tea.Cmd {
 }
 
 // setStatusline writes the command into tui.json ("" removes it) and
-// starts using it.
-func (m *Model) setStatusline(command string) tea.Cmd {
+// starts using it. Claude Code's /statusline is a prompt command (an
+// agent edits settings.json), so it has no outcome text of its own: sxh
+// keeps "/statusline <args>" and its outcome as a local command record,
+// failures as stderr (docs/cc-parity/local-command-records.md).
+func (m *Model) setStatusline(command, args string) tea.Cmd {
 	if m.settingsPath() == "" {
-		m.toast("No config directory: the status line command cannot be saved", 5*time.Second)
-		return nil
+		const text = "No config directory: the status line command cannot be saved"
+		return m.record("statusline", args, text, recStderr, toastFallback(text, 5*time.Second))
 	}
 	var value any
 	if command != "" {
@@ -228,15 +231,14 @@ func (m *Model) setStatusline(command string) tea.Cmd {
 		value = cfg
 	}
 	if err := m.saveSetting("statusLine", value); err != nil {
-		m.toast("statusLine not saved: "+err.Error(), 6*time.Second)
-		return nil
+		text := "statusLine not saved: " + err.Error()
+		return m.record("statusline", args, text, recStderr, toastFallback(text, 6*time.Second))
 	}
+	text := "Status line command saved to " + m.settingsSource()
 	if command == "" {
-		m.toast("Status line command removed from "+m.settingsSource(), 4*time.Second)
-	} else {
-		m.toast("Status line command saved to "+m.settingsSource(), 4*time.Second)
+		text = "Status line command removed from " + m.settingsSource()
 	}
-	return m.statuslineReload()
+	return tea.Batch(m.record("statusline", args, text, recUser, toastFallback(text, 4*time.Second)), m.statuslineReload())
 }
 
 // statuslinePane is `/statusline` without arguments: the current setup,

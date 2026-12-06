@@ -45,13 +45,19 @@ func init() {
 			}
 			return m.loadSkills(func(m *Model, data skillsdlg.Data, err error) tea.Cmd {
 				if err != nil {
-					return m.failed("skills.list", err)
+					return m.record("skills", args, "Couldn't list skills: "+errText(err), recSystem, func(m *Model) tea.Cmd { return m.failed("skills.list", err) })
 				}
+				m.openedBy(skillsdlg.ID, "skills", args)
 				d := skillsdlg.New(data)
 				d.Baseline(m.s.Ext(kit.ExtRevKey))
 				return m.Push(d)
 			})
 		},
+	})
+	// Claude Code 2.1.336 keeps "No changes" as a system record when
+	// /skills closes untouched; sxh's /skills only lists, so it always is.
+	recordOnClose(skillsdlg.ID, func(*Model, *dialogOpener, string) (string, recOpts, bool) {
+		return "No changes", recSystem, true
 	})
 	commands.Register(&commands.Command{
 		Name:        "reload-skills",
