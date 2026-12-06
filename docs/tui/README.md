@@ -11,13 +11,9 @@ coverage is in [traceability.md](traceability.md).
 
 ## Install and run
 
-```sh
-curl -fsSL https://raw.githubusercontent.com/jymchng/sxh/main/install.sh | sh
-```
-
-installs `sxh` and `sxh-daemon` into `~/.local/bin` (the root
-[README](../../README.md#install) covers options, upgrading and
-uninstalling). From a checkout, `make build` writes `bin/sxh` and
+Follow the authenticated release command in the root
+[README](../../README.md#install) to install `sxh` and `sxh-daemon` into
+`~/.local/bin`. From a checkout, `make build` writes `bin/sxh` and
 `bin/sxh-daemon`.
 
 ```sh
