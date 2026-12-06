@@ -338,7 +338,7 @@ func TestWorkspaceCapabilitiesAdvertised(t *testing.T) {
 	if err := c.Do(context.Background(), "runtime.capabilities", nil, &caps); err != nil {
 		t.Fatal(err)
 	}
-	for _, f := range []string{"workspace_files", "workspace_git", "workspace_roots", "worktree_sessions",
+	for _, f := range []string{"workspace_files", "workspace_git", "workspace_roots", "worktree_sessions", "add_dir_check",
 		"user_shell", "todos", "instructions", "memory", "output_styles"} {
 		if !contains(caps.Features, f) {
 			t.Errorf("feature %s not advertised", f)
@@ -852,5 +852,33 @@ func TestSessionShellDeferredItemSurvivesRestart(t *testing.T) {
 	c = d.Client(t)
 	if n := len(itemsOfType(listItems(t, c, sid), "user_shell")); n != 1 {
 		t.Fatalf("items after a second restart: %d", n)
+	}
+}
+
+// TOOL-75: session.add_dir {check: true} validates and changes nothing.
+func TestSessionAddDirCheck(t *testing.T) {
+	d, _ := startWS(t)
+	ctx := context.Background()
+	c := d.Client(t)
+	sid := newSession(t, c, filepath.Join(d.Dir, "ws"), "controller")
+	extra := t.TempDir()
+	if real, err := filepath.EvalSymlinks(extra); err == nil {
+		extra = real
+	}
+	var r struct {
+		Roots []string `json:"roots"`
+		Added string   `json:"added"`
+	}
+	if err := c.Do(ctx, "session.add_dir", map[string]any{"session_id": sid, "path": extra, "check": true}, &r); err != nil || r.Added != extra || len(r.Roots) != 0 {
+		t.Fatalf("check: %v %+v", err, r)
+	}
+	err := c.Do(ctx, "session.add_dir", map[string]any{"session_id": sid, "path": filepath.Join(extra, "missing"), "check": true}, &r)
+	wantCode(t, err, -32602, "check of a missing directory")
+	if ev := replay(t, c, sid, "workspace.roots_changed"); len(ev) != 0 {
+		t.Fatalf("check changed the roots: %+v", ev)
+	}
+	roots, err := c.WorkspaceRoots(ctx, sid)
+	if err != nil || len(roots.Roots) != 0 {
+		t.Fatalf("roots after check: %v %+v", err, roots)
 	}
 }

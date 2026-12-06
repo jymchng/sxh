@@ -79,7 +79,7 @@ bundle (`/root/.local/share/claude/versions/2.1.336`).
 | /add-dir | added | user: `Added x as a working directory for this session · /permissions to manage` | user: `Added x as a working directory for this session · /remove-dir to remove it` (sxh's /permissions does not manage directories) (TOOL-68) | L |
 | /add-dir | already covered | user: `x is already the current working directory.` / `…already added as a working directory.` / `…already accessible within the … working directory y.` | same texts (TOOL-68) | B |
 | /add-dir | not found / not a directory | user: `Path x was not found.` / `x is not a directory. Did you mean to add the parent directory y?` | same texts (sxh-daemon's refusal) (TOOL-68) | L, B |
-| /add-dir | no argument | dialog "Add directory to workspace" (`Directory path` field, placeholder `../other-project`, Tab completion); Enter adds (refusal shown under the field); Esc: user `Did not add a working directory.` | same dialog and records, without Tab completion (TOOL-66) | L, B |
+| /add-dir | no argument | dialog "Add directory to workspace" (`Directory path` field, placeholder `../other-project`, Tab completion); Enter adds (refusal shown under the field); Esc: user `Did not add a working directory.` | same dialog and records, Tab completion (TOOL-66, TOOL-76) | L, B |
 | /remember | any | no Claude Code command | unchanged (notices) | B (no `name:"remember"`) |
 | /init | any | prompt command: a model turn, no local record | unchanged (the prompt is sent as a turn; progress toasts) | B |
 | /feedback | closed | user, empty: `❯ /feedback` | same | L |
@@ -107,10 +107,14 @@ prints Claude Code's list (no picker, so no Esc case), /add-dir without an
 argument opens Claude Code's dialog, /rewind shows nothing after a clean
 restore, and the /add-dir, /cd and /output-style texts are Claude Code's.
 
-- The /add-dir dialog has no Tab completion of directory names (the
-  directory may be on sxh-daemon's host, not the client's), and `/add-dir
-  <path>` adds at once: Claude Code asks "Yes, for this session / Yes, and
-  remember this directory / No" first. sxh has no remembered directories.
+- Closed on 2026-12-07 (TOOL-75, TOOL-76): `/add-dir <path>` checks the
+  path (`session.add_dir {check: true}`), then asks Claude Code's "Yes, for
+  this session / Yes, and remember this directory / No"; remember appends the
+  directory to the local settings' `permissions.additionalDirectories`
+  (`.sxh/settings.local.json`; Claude Code writes `.claude/settings.local.json`).
+  The dialog without a path completes directory names with Tab, Up/Down
+  choosing among at most 10; it reads the client's file system, which is
+  sxh-daemon's when both run on one machine.
 - The /add-dir record ends with `· /remove-dir to remove it` where Claude
   Code says `· /permissions to manage`: sxh's /permissions manages rules,
   not directories.

@@ -192,6 +192,7 @@ type RootsResult struct {
 	Roots   []string // additional roots
 	Added   string
 	Removed string
+	check   bool // a SessionAddDirCheck result: nothing changes
 }
 
 // WorkspaceRoots lists the roots of a session.
@@ -209,6 +210,18 @@ func (s *Services) WorkspaceRoots(ctx context.Context, sessionID string) (RootsR
 
 // SessionAddDir adds an additional workspace root.
 func (s *Services) SessionAddDir(ctx context.Context, sessionID, path, by string) (RootsResult, error) {
+	return s.sessionAddDir(ctx, sessionID, path, by, false)
+}
+
+// SessionAddDirCheck runs the checks of SessionAddDir without changing
+// the session: Added names the directory that would be added, empty when
+// it is already covered. Claude Code's /add-dir <path> asks before
+// adding, and refuses a bad path before asking (TOOL-75).
+func (s *Services) SessionAddDirCheck(ctx context.Context, sessionID, path string) (RootsResult, error) {
+	return s.sessionAddDir(ctx, sessionID, path, "", true)
+}
+
+func (s *Services) sessionAddDir(ctx context.Context, sessionID, path, by string, check bool) (RootsResult, error) {
 	if !filepath.IsAbs(path) {
 		return RootsResult{}, invalidParams("path must be an absolute directory path")
 	}
@@ -245,6 +258,9 @@ func (s *Services) SessionAddDir(ctx context.Context, sessionID, path, by string
 		}
 		if len(kept) >= MaxExtraRoots {
 			return nil, RootsResult{}, invalidParams("a session has at most %d additional roots", MaxExtraRoots)
+		}
+		if check {
+			return nil, RootsResult{Added: real, check: true}, nil
 		}
 		return append(kept, real), RootsResult{Added: real}, nil
 	})
@@ -295,7 +311,8 @@ func (s *Services) changeRoots(ctx context.Context, sessionID, by string,
 			return nil, err
 		}
 		res.Primary = sess.WorkspacePath
-		if next == nil && res.Added == "" && res.Removed == "" {
+		if res.check || (next == nil && res.Added == "" && res.Removed == "") {
+			res.check = false
 			res.Roots = append([]string{}, cur...)
 			return res, nil
 		}

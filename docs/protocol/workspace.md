@@ -25,6 +25,7 @@ Conventions used below:
 | `workspace_files` | `workspace.files` |
 | `workspace_git` | `workspace.git_status`, `workspace.git_diff` |
 | `workspace_roots` | `workspace.roots`, `session.add_dir`, `session.remove_dir`, event `workspace.roots_changed` |
+| `add_dir_check` | `session.add_dir {check: true}` |
 | `worktree_sessions` | `session.create_worktree` |
 | `worktree_tools` | tools `enter_worktree` and `exit_worktree` (the session moves), event `workspace.moved`, session config key `worktree.session`, tool `task` with `isolation: "worktree"` |
 | `user_shell` | `session.shell`, item type `user_shell`, event `process.output` with `shell_id`, event `user_shell.deferred` |
@@ -241,6 +242,11 @@ Result: `{"primary": "…", "roots": ["…"], "added": "/home/u/shared-lib"}`
 
 Errors: `-32602` for a relative, missing or non-directory path or when the
 limit is reached; `-32002` (conflict) when the session is archived or deleted.
+
+`check: true` (feature `add_dir_check`) runs the same checks and changes
+nothing: `added` names the directory that would be added and is absent when
+the path is already covered. The TUI uses it for Claude Code's `/add-dir
+<path>`, which refuses a bad path at once and otherwise asks first.
 
 ### `session.remove_dir`
 

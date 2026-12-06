@@ -18,7 +18,7 @@ import (
 
 func init() {
 	RegisterRoutes("workspace", workspaceRoutes)
-	RegisterFeatures("workspace_files", "workspace_git", "workspace_roots", "worktree_sessions", "worktree_tools", "user_shell", "todos")
+	RegisterFeatures("workspace_files", "workspace_git", "workspace_roots", "worktree_sessions", "worktree_tools", "add_dir_check", "user_shell", "todos")
 	// shell_respond: session.shell {respond} starts the model turn that
 	// answers the command, session.shell_cancel stops a running command,
 	// stdout and stderr are one stream (Claude Code 2.1.336).
@@ -76,6 +76,7 @@ func workspaceRoutes(s *Server) []RouteSpec {
 			var p struct {
 				SessionID string `json:"session_id"`
 				Path      string `json:"path"`
+				Check     bool   `json:"check"`
 			}
 			if rerr := sessionIDParam(params, &p); rerr != nil {
 				return nil, rerr
@@ -85,7 +86,9 @@ func workspaceRoutes(s *Server) []RouteSpec {
 			}
 			var r application.RootsResult
 			var err error
-			if add {
+			if add && p.Check {
+				r, err = app.SessionAddDirCheck(ctx, p.SessionID, p.Path)
+			} else if add {
 				r, err = app.SessionAddDir(ctx, p.SessionID, p.Path, ClientIDFrom(ctx))
 			} else {
 				r, err = app.SessionRemoveDir(ctx, p.SessionID, p.Path, ClientIDFrom(ctx))

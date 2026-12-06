@@ -1,6 +1,7 @@
 package app
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -38,8 +39,14 @@ type workspaceRoots struct {
 // Enter adds the typed directory (a refusal stays in the dialog), Esc
 // keeps "Did not add a working directory.". /remove-dir is sxh's own.
 
-// addDirID is the id of the /add-dir dialog.
-const addDirID = "add-dir"
+// addDirID is the id of the /add-dir dialog, addDirAskID the id of the
+// confirmation /add-dir <path> asks first.
+const (
+	addDirID    = "add-dir"
+	addDirAskID = "add-dir-ask"
+	// featureAddDirCheck is session.add_dir {check: true}.
+	featureAddDirCheck = "add_dir_check"
+)
 
 func init() {
 	commands.Register(&commands.Command{
@@ -55,6 +62,9 @@ func init() {
 				return m.openAddDir()
 			}
 			path := m.resolveDir(args)
+			if m.gate(featureAddDirCheck) {
+				return m.addDirAsk(args, path)
+			}
 			return call(m, "session.add_dir", map[string]any{"session_id": m.sid(), "path": path}, func(m *Model, r workspaceRoots, err error) tea.Cmd {
 				text := m.addDirOutcome(path, r, err)
 				fallback := noticeFallback(text)
@@ -139,6 +149,7 @@ func (m *Model) openAddDir() tea.Cmd {
 		Placeholder: "../other-project",
 		Hint:        "Enter to add · Esc to cancel",
 		Stay:        true,
+		Suggest:     m.dirSuggestions,
 	}
 	d.Submit = func(v string) tea.Cmd {
 		path := m.resolveDir(v)
@@ -201,4 +212,127 @@ func (m *Model) exactRoot(path string, r workspaceRoots) bool {
 func within(root, path string) bool {
 	rel, err := filepath.Rel(filepath.Clean(root), path)
 	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
+}
+
+// addDirAsk is Claude Code's /add-dir <path> (TOOL-75): a bad path, or one
+// already covered, is reported at once; otherwise "Add directory to
+// workspace" asks "Yes, for this session", "Yes, and remember this
+// directory" (saved to the local settings' permissions.additionalDirectories)
+// or "No".
+func (m *Model) addDirAsk(args, path string) tea.Cmd {
+	return call(m, "session.add_dir", map[string]any{"session_id": m.sid(), "path": path, "check": true}, func(m *Model, r workspaceRoots, err error) tea.Cmd {
+		if err != nil || r.Added == "" {
+			text := m.addDirOutcome(path, r, err)
+			fallback := noticeFallback(text)
+			if err != nil {
+				fallback = func(m *Model) tea.Cmd { return m.failed("session.add_dir", err) }
+			}
+			return m.record("add-dir", args, text, recUser, fallback)
+		}
+		abs := r.Added
+		declined := func() tea.Cmd {
+			text := "Did not add " + m.showPath(abs) + " as a working directory."
+			return m.record("add-dir", args, text, recUser, toastFallback(text, 4*time.Second))
+		}
+		opts := []dialogs.Option{
+			{Label: "Yes, for this session", Value: "yes-session"},
+			{Label: "Yes, and remember this directory", Value: "yes-remember"},
+			{Label: "No", Value: "no"},
+		}
+		return m.Push(&kit.Menu{
+			PaneID: addDirAskID, Heading: "Add directory to workspace",
+			Subtitle: []string{
+				"  " + m.env().Theme.Render(theme.Suggestion, m.showPath(abs)),
+				"  " + kit.Dim(m.env(), "sxh will be able to read files in this directory and make edits when accept edits is on."),
+			},
+			Sel:  dialogs.NewSelect(opts),
+			Hint: "Enter to select · Esc to cancel",
+			Choose: func(o dialogs.Option) tea.Cmd {
+				closeCmd := dialogs.Close(addDirAskID, "")
+				if o.Value == "no" {
+					return tea.Batch(closeCmd, declined())
+				}
+				return tea.Batch(closeCmd, m.addDirConfirmed(args, abs, o.Value == "yes-remember"))
+			},
+			Cancel: func() tea.Cmd { return tea.Batch(dialogs.Close(addDirAskID, ""), declined()) },
+		})
+	})
+}
+
+// addDirConfirmed adds abs and, when remember is set, appends it to the
+// local settings' permissions.additionalDirectories, with Claude Code's
+// texts ("… and saved to local settings", "Couldn't save it to local
+// settings: …").
+func (m *Model) addDirConfirmed(args, abs string, remember bool) tea.Cmd {
+	return call(m, "session.add_dir", map[string]any{"session_id": m.sid(), "path": abs}, func(m *Model, r workspaceRoots, err error) tea.Cmd {
+		if err != nil || !remember {
+			text := m.addDirOutcome(abs, r, err)
+			fallback := noticeFallback(text)
+			if err != nil {
+				fallback = func(m *Model) tea.Cmd { return m.failed("session.add_dir", err) }
+			}
+			return m.record("add-dir", args, text, recUser, fallback)
+		}
+		added := r.Added
+		if added == "" {
+			added = abs
+		}
+		return call(m, "settings.update", map[string]any{
+			"session_id": m.sid(), "scope": "local", "key": "permissions.additionalDirectories", "op": "add", "value": []string{added},
+		}, func(m *Model, _ json.RawMessage, serr error) tea.Cmd {
+			text := "Added " + m.showPath(added) + " as a working directory and saved to local settings"
+			if serr != nil {
+				text = "Added " + m.showPath(added) + " as a working directory. Couldn't save it to local settings: " + errText(serr)
+			}
+			return m.record("add-dir", args, text, recUser, noticeFallback(text))
+		})
+	})
+}
+
+// dirSuggestions completes the directory typed in the /add-dir dialog as
+// Claude Code does (TOOL-76): the part after the last "/" is a
+// case-insensitive prefix of the non-hidden subdirectories of the part
+// before it (resolved like /add-dir's argument), at most 10; Tab puts the
+// directory's path and a "/" in the field. It reads this client's file
+// system, which is sxh-daemon's when both run on the same machine.
+func (m *Model) dirSuggestions(value string) []kit.Suggestion {
+	return dirSuggest(value, m.workspacePath(), m.o.Term.Home)
+}
+
+func dirSuggest(value, base, home string) []kit.Suggestion {
+	if value == "" {
+		return nil
+	}
+	dirPart, prefix := "", value
+	if i := strings.LastIndex(value, "/"); i >= 0 {
+		dirPart, prefix = value[:i+1], value[i+1:]
+	}
+	dir := dirPart
+	switch {
+	case dir == "":
+		dir = base
+	case dir == "~/" || strings.HasPrefix(dir, "~/"):
+		if home == "" {
+			home, _ = os.UserHomeDir()
+		}
+		dir = filepath.Join(home, strings.TrimPrefix(dir, "~"))
+	case !filepath.IsAbs(dir):
+		dir = filepath.Join(base, dir)
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return nil
+	}
+	lp := strings.ToLower(prefix)
+	var out []kit.Suggestion
+	for _, e := range entries {
+		if !e.IsDir() || strings.HasPrefix(e.Name(), ".") || !strings.HasPrefix(strings.ToLower(e.Name()), lp) {
+			continue
+		}
+		out = append(out, kit.Suggestion{Value: filepath.Join(dir, e.Name()) + "/", Display: e.Name() + "/"})
+		if len(out) == 10 {
+			break
+		}
+	}
+	return out
 }

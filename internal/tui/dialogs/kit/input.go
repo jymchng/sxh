@@ -40,6 +40,23 @@ type Input struct {
 	Stay bool
 	// Err is shown under the field until the next edit.
 	Err string
+	// Suggest, when set, lists completions of the typed value (Claude
+	// Code's /add-dir directory suggestions): shown under the field,
+	// Up/Down move, Tab puts the selected one in the field.
+	Suggest func(value string) []Suggestion
+	sugg    []Suggestion
+	sel     int
+}
+
+// Suggestion is one completion of an Input: Value replaces the field on
+// Tab, Display is listed.
+type Suggestion struct{ Value, Display string }
+
+func (d *Input) refresh() {
+	d.sugg, d.sel = nil, 0
+	if d.Suggest != nil && d.Field != "" {
+		d.sugg = d.Suggest(d.Field)
+	}
 }
 
 func (d *Input) ID() string                   { return d.InputID }
@@ -68,6 +85,23 @@ func (d *Input) HandleAction(env dialogs.Env, a keymap.Action, key string) (bool
 }
 
 func (d *Input) HandleKey(env dialogs.Env, msg tea.KeyPressMsg) (bool, tea.Cmd) {
+	if len(d.sugg) > 0 {
+		ctrl := msg.Mod&tea.ModCtrl != 0
+		switch {
+		case msg.Code == tea.KeyTab && msg.Mod == 0:
+			d.Field = d.sugg[d.sel].Value
+			d.Err = ""
+			d.refresh()
+			return true, nil
+		case msg.Code == tea.KeyUp || (ctrl && msg.Code == 'p'):
+			d.sel = (d.sel - 1 + len(d.sugg)) % len(d.sugg)
+			return true, nil
+		case msg.Code == tea.KeyDown || (ctrl && msg.Code == 'n'):
+			d.sel = (d.sel + 1) % len(d.sugg)
+			return true, nil
+		}
+	}
+	defer d.refresh()
 	d.Err = ""
 	switch {
 	case msg.Code == tea.KeyBackspace:
@@ -86,6 +120,7 @@ func (d *Input) HandleKey(env dialogs.Env, msg tea.KeyPressMsg) (bool, tea.Cmd) 
 func (d *Input) Paste(text string) bool {
 	d.Err = ""
 	d.Field += term.Sanitize(strings.ReplaceAll(text, "\n", " "), term.Inline)
+	d.refresh()
 	return true
 }
 
@@ -107,10 +142,24 @@ func (d *Input) body(env dialogs.Env, w int) []string {
 			out = append(out, "  "+env.Theme.Render(theme.Error, l))
 		}
 	}
+	for i, sg := range d.sugg {
+		line := "  " + term.Truncate(sg.Display, max(w-6, 10)) + "  " + Dim(env, "directory")
+		if i == d.sel {
+			line = env.Theme.Render(theme.Suggestion, "❯ "+term.Truncate(sg.Display, max(w-6, 10))) + "  " + Dim(env, "directory")
+		}
+		out = append(out, "  "+line)
+	}
 	return out
 }
 
 func (d *Input) hint() string {
+	if len(d.sugg) > 0 {
+		return "↑/↓ to navigate · Tab to complete · " + d.baseHint()
+	}
+	return d.baseHint()
+}
+
+func (d *Input) baseHint() string {
 	if d.Hint != "" {
 		return d.Hint
 	}
