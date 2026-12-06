@@ -37,7 +37,14 @@ type ShellTools struct {
 	// ShellEnvAllow extends the launch-environment allow-list (the
 	// variables a client may pass at session creation).
 	ShellEnvAllow []string `json:"shell_env_allow,omitempty"`
+	// DeferBuiltins defers the definitions of the rarely used built-in
+	// tools behind ToolSearch, as Claude Code does with its shouldDefer
+	// tools (default on; SXH_DEFER_BUILTINS).
+	DeferBuiltins *bool `json:"defer_builtins,omitempty"`
 }
+
+// DeferBuiltinsOn reports whether built-in tools are deferred.
+func (t ShellTools) DeferBuiltinsOn() bool { return t.DeferBuiltins == nil || *t.DeferBuiltins }
 
 // Defaults of the shell settings.
 const (
@@ -129,5 +136,10 @@ func applyShellEnv(c *Config) {
 		on := true
 		envBool("SXH_SHELL_SNAPSHOT", &on)
 		c.Tools.ShellSnapshot = &on
+	}
+	if _, ok := os.LookupEnv("SXH_DEFER_BUILTINS"); ok {
+		on := true
+		envBool("SXH_DEFER_BUILTINS", &on)
+		c.Tools.DeferBuiltins = &on
 	}
 }

@@ -182,8 +182,12 @@ func (m *Module) Init(s *application.Services) error {
 	})
 	s.AddHooks(m.loopHooks())
 	s.AddHooks(&agent.Hooks{
-		ToolFilters: []agent.ToolFilter{m.filterDeferred, m.filterTaskStop},
-		Sections:    []agent.Section{{Kind: deferredSectionKind, Build: m.deferredSection}},
+		ToolFilters: []agent.ToolFilter{m.filterTaskStop},
+		// Deferral runs after every other filter: only the tools the
+		// model may use are deferred and announced.
+		FinalToolFilters: []agent.ToolFilter{m.filterDeferred},
+		UnavailableFuncs: []func(context.Context, agent.TurnInfo, string) string{m.notLoadedText},
+		Sections:         []agent.Section{{Kind: deferredSectionKind, Build: m.deferredSection}},
 	})
 	s.RegisterTurnStartHook(m.onTurnStart)
 	s.RegisterMidTurnPromptHook(m.onMidTurnPrompt)
