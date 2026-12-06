@@ -41,30 +41,41 @@ error results anyway).
 4. Timeouts cancel the tool context and produce a timed-out error result.
 5. Latency and counters land in the metrics registry.
 
-## Built-in tools (workspace-confined)
+## Built-in tools
 
 | Tool | Notes |
 |---|---|
-| `read_file` | byte-capped reads |
-| `write_file` | atomic (temp + rename), creates parents |
+| `read_file` | byte-capped reads, `offset`/`limit` lines |
+| `write_file` | atomic (temp + rename), creates parents, keeps an overwritten file's mode, writes a symbolic link's target |
 | `edit_file` | exact substring replace, optional replace_all |
 | `list_directory` | sorted entries |
-| `search_files` | glob (`**` recursion supported) |
-| `search_text` | substring or regex, glob filter, caps, binary skip |
+| `search_files` | glob (`**` recursion supported) below `path` (default: the workspace root) |
+| `search_text` | substring or regex below `path`, glob filter, caps, binary skip |
 | `execute_shell` | the user's shell with its snapshot, a working directory that carries over, per-call `timeout`, `description`, process group, output saved to a file past 30000 bytes — `ask` by default ([shell](protocol/shell.md)) |
 | `git_status` / `git_diff` / `git_commit` | porcelain/stat/commit |
 | `create_worktree` / `remove_worktree` | managed under `.sxh-worktrees/` |
 
-Every filesystem path resolves inside the session workspace; escapes
-(`..`, absolute paths outside, symlink exits) are rejected before any
-I/O. **(PRD normative)**
+The file tools take any path, as Claude Code's do: relative to the
+workspace root, absolute, or `~/…`. A path inside the working directories
+(the workspace root and its additional roots) is used as is; a path outside
+them, or one whose symbolic links lead outside them, goes through the
+permission gate, which asks, allows or denies it by mode and rules
+([Paths outside the working directories](protocol/permissions.md#paths-outside-the-working-directories)).
+The tool reports the path it would touch (`tools.PathScoper`: the path as
+written, absolute, with links resolved, and whether it is outside) before the
+gate decides, so the decision covers where links land. A tool run without a
+gate keeps to the workspace (`..`, absolute paths outside and symlink exits
+are rejected before any I/O). `create_worktree`, `remove_worktree`, the git
+tools and the client file APIs (`workspace.*`) stay inside the workspace.
 
 ## Adding a tool
 
 1. Implement `tools.Tool` (usually in `internal/tools/builtin`).
 2. Register in `builtin.RegisterAll` — definitions for `tools.list`
    derive from the registry, so docs stay in sync automatically.
-3. Add tests: happy path, invalid input, escape attempt, timeout.
+3. Add tests: happy path, invalid input, a path outside the working
+   directories (implement `tools.PathScoper` for a tool that takes a
+   path), timeout.
 4. Add a permissions rule if the tool mutates the workspace — default
    baseline ships `execute_shell` as `ask`.
 

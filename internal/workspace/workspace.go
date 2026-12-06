@@ -115,9 +115,23 @@ func (w *Workspace) ReadFile(p string, maxBytes int64) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
+	return readCapped(full, p, maxBytes)
+}
+
+// ReadFileAt reads the file at an absolute path (see Locate) with a byte
+// cap, inside the working directories or not. The caller has decided
+// that the path may be read (the permission gate).
+func (w *Workspace) ReadFileAt(abs, shown string, maxBytes int64) ([]byte, error) {
+	if !filepath.IsAbs(abs) {
+		return nil, fmt.Errorf("workspace: %q is not an absolute path", abs)
+	}
+	return readCapped(abs, shown, maxBytes)
+}
+
+func readCapped(full, shown string, maxBytes int64) ([]byte, error) {
 	data, err := os.ReadFile(full)
 	if err != nil {
-		return nil, fmt.Errorf("workspace: read %s: %w", p, err)
+		return nil, fmt.Errorf("workspace: read %s: %w", shown, err)
 	}
 	if maxBytes > 0 && int64(len(data)) > maxBytes {
 		data = data[:maxBytes]
@@ -131,6 +145,24 @@ func (w *Workspace) WriteFile(p string, data []byte) error {
 	full, err := w.Resolve(p)
 	if err != nil {
 		return err
+	}
+	return writeAtomic(full, p, data)
+}
+
+// WriteFileAt writes the file at an absolute path (see Locate)
+// atomically, inside the working directories or not. The caller has
+// decided that the path may be written (the permission gate).
+func (w *Workspace) WriteFileAt(abs, shown string, data []byte) error {
+	if !filepath.IsAbs(abs) {
+		return fmt.Errorf("workspace: %q is not an absolute path", abs)
+	}
+	return writeAtomic(abs, shown, data)
+}
+
+func writeAtomic(full, p string, data []byte) error {
+	mode := os.FileMode(0o644)
+	if st, err := os.Stat(full); err == nil && st.Mode().IsRegular() {
+		mode = st.Mode().Perm() // an overwrite keeps the file's permissions
 	}
 	if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
 		return fmt.Errorf("workspace: mkdir for %s: %w", p, err)
@@ -152,7 +184,7 @@ func (w *Workspace) WriteFile(p string, data []byte) error {
 	if err := tmp.Close(); err != nil {
 		return err
 	}
-	if err := os.Chmod(tmpName, 0o644); err != nil {
+	if err := os.Chmod(tmpName, mode); err != nil {
 		return err
 	}
 	if err := os.Rename(tmpName, full); err != nil {
@@ -180,6 +212,19 @@ func (w *Workspace) ListDir(p string) ([]Entry, error) {
 	if err != nil {
 		return nil, err
 	}
+	return w.listDir(full, p)
+}
+
+// ListDirAt lists the directory at an absolute path (see Locate), inside
+// the roots or not: the caller decided.
+func (w *Workspace) ListDirAt(abs, shown string) ([]Entry, error) {
+	if !filepath.IsAbs(abs) {
+		return nil, fmt.Errorf("workspace: %q is not an absolute path", abs)
+	}
+	return w.listDir(abs, shown)
+}
+
+func (w *Workspace) listDir(full, p string) ([]Entry, error) {
 	entries, err := os.ReadDir(full)
 	if err != nil {
 		return nil, fmt.Errorf("workspace: list %s: %w", p, err)
@@ -198,11 +243,22 @@ func (w *Workspace) ListDir(p string) ([]Entry, error) {
 
 // SearchFiles returns workspace-relative paths matching a glob pattern.
 func (w *Workspace) SearchFiles(pattern string) ([]string, error) {
+	return w.SearchFilesIn(w.root, pattern)
+}
+
+// SearchFilesIn returns the files below the absolute directory base
+// whose path relative to base matches a glob pattern. Files under the
+// primary root are named relative to it, others by absolute path (see
+// DisplayPath). base may lie outside the roots: the caller decided.
+func (w *Workspace) SearchFilesIn(base, pattern string) ([]string, error) {
 	if pattern == "" {
 		pattern = "**/*"
 	}
+	if err := isDir(base); err != nil {
+		return nil, err
+	}
 	var out []string
-	err := filepath.WalkDir(w.root, func(path string, d fs.DirEntry, err error) error {
+	err := filepath.WalkDir(base, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return nil // unreadable subtrees are skipped, not fatal
 		}
@@ -212,15 +268,15 @@ func (w *Workspace) SearchFiles(pattern string) ([]string, error) {
 			}
 			return nil
 		}
-		rel, err := filepath.Rel(w.root, path)
+		rel, err := filepath.Rel(base, path)
 		if err != nil {
 			return nil
 		}
-		ok, err := matchPattern(pattern, rel)
+		ok, err := matchPattern(pattern, filepath.ToSlash(rel))
 		if err != nil || !ok {
 			return nil
 		}
-		out = append(out, rel)
+		out = append(out, w.DisplayPath(path))
 		return nil
 	})
 	if err != nil {
@@ -256,6 +312,17 @@ func matchPattern(pattern, name string) (bool, error) {
 // and returns matches of query (regular expression when regex is true).
 // maxHits bounds the result set; maxFileBytes caps per-file scanning.
 func (w *Workspace) SearchText(query, glob string, regex bool, maxHits, maxFileBytes int64) ([]TextHit, error) {
+	return w.SearchTextIn(w.root, query, glob, regex, maxHits, maxFileBytes)
+}
+
+// SearchTextIn is SearchText below the absolute path base (a directory,
+// or one file). The glob is matched against paths relative to base; hits
+// are named as SearchFilesIn names files. base may lie outside the
+// roots: the caller decided.
+func (w *Workspace) SearchTextIn(base, query, glob string, regex bool, maxHits, maxFileBytes int64) ([]TextHit, error) {
+	if _, err := os.Stat(base); err != nil {
+		return nil, fmt.Errorf("workspace: search %s: %w", base, err)
+	}
 	if maxHits <= 0 {
 		maxHits = 200
 	}
@@ -271,7 +338,7 @@ func (w *Workspace) SearchText(query, glob string, regex bool, maxHits, maxFileB
 		}
 	}
 	var out []TextHit
-	err := filepath.WalkDir(w.root, func(path string, d fs.DirEntry, err error) error {
+	err := filepath.WalkDir(base, func(path string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() {
 			if d != nil && d.IsDir() && d.Name() == ".git" {
 				return filepath.SkipDir
@@ -285,12 +352,15 @@ func (w *Workspace) SearchText(query, glob string, regex bool, maxHits, maxFileB
 		if err != nil || info.Size() > maxFileBytes || info.Mode()&fs.ModeSymlink != 0 {
 			return nil
 		}
-		rel, err := filepath.Rel(w.root, path)
+		rel, err := filepath.Rel(base, path)
 		if err != nil {
 			return nil
 		}
+		if rel == "." {
+			rel = filepath.Base(path) // base is the file itself
+		}
 		if glob != "" {
-			if ok, err := matchPattern(glob, rel); err != nil || !ok {
+			if ok, err := matchPattern(glob, filepath.ToSlash(rel)); err != nil || !ok {
 				return nil
 			}
 		}
@@ -309,7 +379,7 @@ func (w *Workspace) SearchText(query, glob string, regex bool, maxHits, maxFileB
 				matched = strings.Contains(line, query)
 			}
 			if matched {
-				out = append(out, TextHit{Path: rel, Line: i + 1, Text: truncate(line, 400)})
+				out = append(out, TextHit{Path: w.DisplayPath(path), Line: i + 1, Text: truncate(line, 400)})
 				if len(out) >= int(maxHits) {
 					return filepath.SkipAll
 				}
@@ -321,6 +391,17 @@ func (w *Workspace) SearchText(query, glob string, regex bool, maxHits, maxFileB
 		return nil, err
 	}
 	return out, nil
+}
+
+func isDir(p string) error {
+	st, err := os.Stat(p)
+	if err != nil {
+		return fmt.Errorf("workspace: search %s: %w", p, err)
+	}
+	if !st.IsDir() {
+		return fmt.Errorf("workspace: %s is not a directory", p)
+	}
+	return nil
 }
 
 func truncate(s string, n int) string {

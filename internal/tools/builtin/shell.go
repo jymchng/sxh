@@ -635,3 +635,9 @@ func (s *outputSpool) excerpt() (text string, ok bool) {
 	clean := func(b []byte) string { return strings.TrimRight(strings.ToValidUTF8(string(b), ""), "\n") }
 	return clean(head) + "\n\n" + note + "\n\n" + strings.TrimLeft(clean(tail), "\n"), true
 }
+
+// PathScope implements tools.PathScoper: the gate checks the paths a
+// command names against the session's working directories.
+func (t *executeShell) PathScope(context.Context, json.RawMessage) tools.Scope {
+	return tools.Scope{WorkingDirs: t.ws.WorkingDirs()}
+}

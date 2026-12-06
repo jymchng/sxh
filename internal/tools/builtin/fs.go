@@ -30,9 +30,10 @@ type readFile struct {
 func (t *readFile) Definition() tools.Definition {
 	return tools.Definition{
 		Name: "read_file",
-		Description: "Read a text file inside the workspace (or, by absolute path, the output file of one of this session's background commands or a saved command output). " +
+		Description: "Read a text file. path is relative to the workspace root or absolute; any file on the machine can be read, including the output file of one of this session's background commands or a saved command output. " +
+			"Reading outside the workspace and its additional directories asks the user for permission unless the permission mode or rules allow it. " +
 			"offset is the line number to start from (1 = the first line) and limit the number of lines to read; without them the whole file is read up to max_bytes.",
-		InputSchema: schema(`{"path":{"type":"string"},"max_bytes":{"type":"integer"},"offset":{"type":"integer","minimum":1},"limit":{"type":"integer","minimum":1}}`),
+		InputSchema: schema(`{"path":{"type":"string","description":"The file to read: relative to the workspace root, or absolute."},"max_bytes":{"type":"integer"},"offset":{"type":"integer","minimum":1},"limit":{"type":"integer","minimum":1}}`),
 		Effects:     []tools.Effect{tools.EffectRead},
 		ResourceKey: "path",
 	}
@@ -75,11 +76,12 @@ func (t *readFile) Execute(ctx context.Context, input json.RawMessage) (tools.Re
 		// capped at max_bytes.
 		readMax = 64 << 20
 	}
-	data, err := t.ws.ReadFile(a.Path, readMax)
-	if err != nil {
-		if d, ok := t.readSessionFile(ctx, a.Path, readMax); ok {
-			data, err = d, nil
-		}
+	var data []byte
+	loc, err := reach(ctx, t.ws, a.Path)
+	if err == nil {
+		data, err = t.ws.ReadFileAt(loc.Abs, a.Path, readMax)
+	} else if d, ok := t.readSessionFile(ctx, a.Path, readMax); ok {
+		data, err = d, nil
 	}
 	if err != nil {
 		return tools.Result{Output: err.Error(), IsError: true}, nil
@@ -96,20 +98,40 @@ func (t *readFile) Execute(ctx context.Context, input json.RawMessage) (tools.Re
 	}, nil
 }
 
+// PathScope implements tools.PathScoper. A daemon-kept file of the
+// calling session is Internal: readable without asking.
+func (t *readFile) PathScope(ctx context.Context, input json.RawMessage) tools.Scope {
+	sc := pathScope(t.ws, input, "path", false)
+	if p := sc.Path; p != nil && p.Outside && t.isSessionFile(ctx, p.Abs) {
+		p.Outside, p.Internal = false, true
+	}
+	return sc
+}
+
+// isSessionFile reports whether an absolute path (and its symlink-free
+// form) is a daemon-kept file of the calling session.
+func (t *readFile) isSessionFile(ctx context.Context, p string) bool {
+	if t.sessionFile == nil || !filepath.IsAbs(p) {
+		return false
+	}
+	cc, _ := tools.CallFrom(ctx)
+	if cc.SessionID == "" {
+		return false
+	}
+	clean := filepath.Clean(p)
+	real, err := filepath.EvalSymlinks(clean)
+	return err == nil && t.sessionFile(ctx, cc.SessionID, clean) && t.sessionFile(ctx, cc.SessionID, real)
+}
+
 // readSessionFile reads an absolute path outside the workspace when it is
 // a daemon-kept file of the calling session (its symlink-free form is
 // checked too).
 func (t *readFile) readSessionFile(ctx context.Context, p string, maxBytes int64) ([]byte, bool) {
-	if t.sessionFile == nil || !filepath.IsAbs(p) {
+	if !t.isSessionFile(ctx, p) {
 		return nil, false
 	}
-	cc, _ := tools.CallFrom(ctx)
-	if cc.SessionID == "" {
-		return nil, false
-	}
-	clean := filepath.Clean(p)
-	real, err := filepath.EvalSymlinks(clean)
-	if err != nil || !t.sessionFile(ctx, cc.SessionID, clean) || !t.sessionFile(ctx, cc.SessionID, real) {
+	real, err := filepath.EvalSymlinks(filepath.Clean(p))
+	if err != nil {
 		return nil, false
 	}
 	f, err := os.Open(real)
@@ -155,14 +177,15 @@ func lineRange(data []byte, offset, limit int) []byte {
 	return data[start:end]
 }
 
-// writeFile writes a workspace file atomically.
+// writeFile writes a file atomically.
 type writeFile struct{ ws *workspace.Workspace }
 
 func (t *writeFile) Definition() tools.Definition {
 	return tools.Definition{
-		Name:        "write_file",
-		Description: "Create or overwrite a file inside the workspace.",
-		InputSchema: schema(`{"path":{"type":"string"},"content":{"type":"string"}}`),
+		Name: "write_file",
+		Description: "Create or overwrite a file. path is relative to the workspace root or absolute. " +
+			"Writing outside the workspace and its additional directories asks the user for permission unless the permission mode (bypassPermissions) or rules allow it.",
+		InputSchema: schema(`{"path":{"type":"string","description":"The file to write: relative to the workspace root, or absolute."},"content":{"type":"string"}}`),
 		Effects:     []tools.Effect{tools.EffectWrite},
 		ResourceKey: "path",
 	}
@@ -179,7 +202,11 @@ func (t *writeFile) Execute(ctx context.Context, input json.RawMessage) (tools.R
 	if a.Path == "" {
 		return tools.Result{}, fmt.Errorf("path is required")
 	}
-	if err := t.ws.WriteFile(a.Path, []byte(a.Content)); err != nil {
+	loc, err := reach(ctx, t.ws, a.Path)
+	if err == nil {
+		err = t.ws.WriteFileAt(loc.Real, a.Path, []byte(a.Content))
+	}
+	if err != nil {
 		return tools.Result{Output: err.Error(), IsError: true}, nil
 	}
 	return tools.Result{
@@ -188,14 +215,15 @@ func (t *writeFile) Execute(ctx context.Context, input json.RawMessage) (tools.R
 	}, nil
 }
 
-// editFile performs exact string replacement inside a workspace file.
+// editFile performs exact string replacement inside a file.
 type editFile struct{ ws *workspace.Workspace }
 
 func (t *editFile) Definition() tools.Definition {
 	return tools.Definition{
-		Name:        "edit_file",
-		Description: "Replace an exact substring in a workspace file.",
-		InputSchema: schema(`{"path":{"type":"string"},"old_string":{"type":"string"},"new_string":{"type":"string"},"replace_all":{"type":"boolean"}}`),
+		Name: "edit_file",
+		Description: "Replace an exact substring in a file. path is relative to the workspace root or absolute. " +
+			"Editing outside the workspace and its additional directories asks the user for permission unless the permission mode (bypassPermissions) or rules allow it.",
+		InputSchema: schema(`{"path":{"type":"string","description":"The file to edit: relative to the workspace root, or absolute."},"old_string":{"type":"string"},"new_string":{"type":"string"},"replace_all":{"type":"boolean"}}`),
 		Effects:     []tools.Effect{tools.EffectWrite},
 		ResourceKey: "path",
 	}
@@ -214,7 +242,11 @@ func (t *editFile) Execute(ctx context.Context, input json.RawMessage) (tools.Re
 	if a.Path == "" || a.OldString == "" {
 		return tools.Result{}, fmt.Errorf("path and old_string are required")
 	}
-	data, err := t.ws.ReadFile(a.Path, 0)
+	loc, err := reach(ctx, t.ws, a.Path)
+	if err != nil {
+		return tools.Result{Output: err.Error(), IsError: true}, nil
+	}
+	data, err := t.ws.ReadFileAt(loc.Abs, a.Path, 0)
 	if err != nil {
 		return tools.Result{Output: err.Error(), IsError: true}, nil
 	}
@@ -228,7 +260,7 @@ func (t *editFile) Execute(ctx context.Context, input json.RawMessage) (tools.Re
 	} else {
 		updated = strings.Replace(content, a.OldString, a.NewString, 1)
 	}
-	if err := t.ws.WriteFile(a.Path, []byte(updated)); err != nil {
+	if err := t.ws.WriteFileAt(loc.Real, a.Path, []byte(updated)); err != nil {
 		return tools.Result{Output: err.Error(), IsError: true}, nil
 	}
 	out := map[string]any{"path": a.Path}
@@ -247,9 +279,10 @@ type listDirectory struct{ ws *workspace.Workspace }
 
 func (t *listDirectory) Definition() tools.Definition {
 	return tools.Definition{
-		Name:        "list_directory",
-		Description: "List entries of a workspace directory.",
-		InputSchema: schema(`{"path":{"type":"string"}}`),
+		Name: "list_directory",
+		Description: "List the entries of a directory. path is relative to the workspace root or absolute (default: the workspace root). " +
+			"Listing outside the workspace and its additional directories asks the user for permission unless the permission mode or rules allow it.",
+		InputSchema: schema(`{"path":{"type":"string","description":"The directory to list: relative to the workspace root, or absolute."}}`),
 		Effects:     []tools.Effect{tools.EffectRead},
 		ResourceKey: "path",
 	}
@@ -262,7 +295,11 @@ func (t *listDirectory) Execute(ctx context.Context, input json.RawMessage) (too
 	if err := arg(input, &a); err != nil {
 		return tools.Result{}, err
 	}
-	entries, err := t.ws.ListDir(a.Path)
+	loc, err := reach(ctx, t.ws, a.Path)
+	var entries []workspace.Entry
+	if err == nil {
+		entries, err = t.ws.ListDirAt(loc.Abs, a.Path)
+	}
 	if err != nil {
 		return tools.Result{Output: err.Error(), IsError: true}, nil
 	}
@@ -282,9 +319,10 @@ type searchFiles struct{ ws *workspace.Workspace }
 
 func (t *searchFiles) Definition() tools.Definition {
 	return tools.Definition{
-		Name:        "search_files",
-		Description: "Find workspace files matching a glob pattern.",
-		InputSchema: schema(`{"pattern":{"type":"string"}}`),
+		Name: "search_files",
+		Description: "Find files matching a glob pattern (\"*.go\", \"src/**/*.ts\") below a directory: path, relative to the workspace root or absolute (default: the workspace root). " +
+			"Files under the workspace root are named relative to it, others by absolute path. Searching outside the workspace and its additional directories asks the user for permission unless the permission mode or rules allow it.",
+		InputSchema: schema(`{"pattern":{"type":"string"},"path":{"type":"string","description":"The directory to search in: relative to the workspace root, or absolute. Omit it to search the workspace root."}}`),
 		Effects:     []tools.Effect{tools.EffectRead},
 		ResourceKey: "pattern",
 	}
@@ -293,11 +331,16 @@ func (t *searchFiles) Definition() tools.Definition {
 func (t *searchFiles) Execute(ctx context.Context, input json.RawMessage) (tools.Result, error) {
 	var a struct {
 		Pattern string `json:"pattern"`
+		Path    string `json:"path"`
 	}
 	if err := arg(input, &a); err != nil {
 		return tools.Result{}, err
 	}
-	matches, err := t.ws.SearchFiles(a.Pattern)
+	loc, err := reach(ctx, t.ws, a.Path)
+	var matches []string
+	if err == nil {
+		matches, err = t.ws.SearchFilesIn(loc.Real, a.Pattern)
+	}
 	if err != nil {
 		return tools.Result{Output: err.Error(), IsError: true}, nil
 	}
@@ -309,9 +352,10 @@ type searchText struct{ ws *workspace.Workspace }
 
 func (t *searchText) Definition() tools.Definition {
 	return tools.Definition{
-		Name:        "search_text",
-		Description: "Search file contents for a query (substring, or regex with regex=true).",
-		InputSchema: schema(`{"query":{"type":"string"},"glob":{"type":"string"},"regex":{"type":"boolean"},"max_hits":{"type":"integer"}}`),
+		Name: "search_text",
+		Description: "Search file contents for a query (substring, or regex with regex=true) below path (a directory or one file, relative to the workspace root or absolute; default: the workspace root). " +
+			"Searching outside the workspace and its additional directories asks the user for permission unless the permission mode or rules allow it.",
+		InputSchema: schema(`{"query":{"type":"string"},"path":{"type":"string","description":"The directory or file to search: relative to the workspace root, or absolute. Omit it to search the workspace root."},"glob":{"type":"string"},"regex":{"type":"boolean"},"max_hits":{"type":"integer"}}`),
 		Effects:     []tools.Effect{tools.EffectRead},
 		ResourceKey: "query",
 	}
@@ -320,6 +364,7 @@ func (t *searchText) Definition() tools.Definition {
 func (t *searchText) Execute(ctx context.Context, input json.RawMessage) (tools.Result, error) {
 	var a struct {
 		Query   string `json:"query"`
+		Path    string `json:"path"`
 		Glob    string `json:"glob"`
 		Regex   bool   `json:"regex"`
 		MaxHits int64  `json:"max_hits"`
@@ -330,7 +375,11 @@ func (t *searchText) Execute(ctx context.Context, input json.RawMessage) (tools.
 	if a.Query == "" {
 		return tools.Result{}, fmt.Errorf("query is required")
 	}
-	hits, err := t.ws.SearchText(a.Query, a.Glob, a.Regex, a.MaxHits, 0)
+	loc, err := reach(ctx, t.ws, a.Path)
+	var hits []workspace.TextHit
+	if err == nil {
+		hits, err = t.ws.SearchTextIn(loc.Real, a.Query, a.Glob, a.Regex, a.MaxHits, 0)
+	}
 	if err != nil {
 		return tools.Result{Output: err.Error(), IsError: true}, nil
 	}
@@ -339,4 +388,58 @@ func (t *searchText) Execute(ctx context.Context, input json.RawMessage) (tools.
 		fmt.Fprintf(&b, "%s:%d: %s\n", h.Path, h.Line, strings.TrimSpace(h.Text))
 	}
 	return tools.Result{Output: b.String(), Data: map[string]any{"count": len(hits)}}, nil
+}
+
+// reach resolves the path of a file tool call for execution. A path
+// inside the working directories is always usable; one outside them only
+// when the call went through the permission gate, which asked or allowed
+// it (Claude Code's file tools reach any path the same way). Without a
+// gate the tool keeps to the workspace and reports what Resolve reports.
+func reach(ctx context.Context, ws *workspace.Workspace, p string) (workspace.Location, error) {
+	loc := ws.Locate(p)
+	if loc.Inside || tools.Gated(ctx) {
+		return loc, nil
+	}
+	if _, err := ws.Resolve(p); err != nil {
+		return loc, err
+	}
+	return loc, fmt.Errorf("workspace: path %q is outside the workspace roots", p)
+}
+
+// pathScope builds a file tool's scope from the input field key ("" in
+// the input means the workspace root).
+func pathScope(ws *workspace.Workspace, input json.RawMessage, key string, write bool) tools.Scope {
+	sc := tools.Scope{WorkingDirs: ws.WorkingDirs()}
+	var m map[string]json.RawMessage
+	if json.Unmarshal(input, &m) != nil {
+		return sc
+	}
+	var given string
+	if raw, ok := m[key]; ok {
+		_ = json.Unmarshal(raw, &given)
+	}
+	loc := ws.Locate(given)
+	sc.Path = &tools.PathInfo{Given: given, Abs: loc.Abs, Real: loc.Real, Write: write, Outside: !loc.Inside}
+	return sc
+}
+
+// PathScope implements tools.PathScoper for the file tools.
+func (t *writeFile) PathScope(_ context.Context, in json.RawMessage) tools.Scope {
+	return pathScope(t.ws, in, "path", true)
+}
+
+func (t *editFile) PathScope(_ context.Context, in json.RawMessage) tools.Scope {
+	return pathScope(t.ws, in, "path", true)
+}
+
+func (t *listDirectory) PathScope(_ context.Context, in json.RawMessage) tools.Scope {
+	return pathScope(t.ws, in, "path", false)
+}
+
+func (t *searchFiles) PathScope(_ context.Context, in json.RawMessage) tools.Scope {
+	return pathScope(t.ws, in, "path", false)
+}
+
+func (t *searchText) PathScope(_ context.Context, in json.RawMessage) tools.Scope {
+	return pathScope(t.ws, in, "path", false)
 }

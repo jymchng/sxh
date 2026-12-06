@@ -47,7 +47,7 @@ func TestParseRuleAliases(t *testing.T) {
 		{"Bash", []string{"execute_shell"}},
 		{"execute_shell", []string{"execute_shell"}},
 		{"Read", []string{"read_file", "list_directory", "search_files", "search_text"}},
-		{"Read(src/**)", []string{"read_file", "list_directory"}},
+		{"Read(src/**)", []string{"read_file", "list_directory", "search_files", "search_text"}},
 		{"Write(/out/*.txt)", []string{"write_file"}},
 		{"Edit", FileEditTools()},
 		{"Edit(docs/**)", FileEditTools()},

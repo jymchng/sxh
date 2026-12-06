@@ -81,7 +81,7 @@ func floorOf(q Query) string {
 			return "writing to " + t + " is always confirmed (" + ProtectedPath(t) + ")"
 		}
 	case isFileEditTool(q.Tool):
-		if why := ProtectedPath(q.Resource); why != "" {
+		if why := protectedFileOf(q); why != "" {
 			return "writing to " + q.Resource + " is always confirmed (" + why + ")"
 		}
 	}
@@ -126,6 +126,9 @@ func riskOf(q Query, floor string) Risk {
 		}
 		return RiskMedium
 	case isFileEditTool(q.Tool):
+		if outsidePath(q) {
+			return RiskMedium // outside the working directories
+		}
 		return RiskLow
 	case len(q.Effects) == 0, hasClass(q.Effects, EffectClassWrite), hasClass(q.Effects, EffectClassNetwork):
 		return RiskMedium

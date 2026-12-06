@@ -21,11 +21,15 @@ const (
 	FeaturePermissionGrants  = "permission_grants"
 	FeaturePermissionRules   = "permission_rules"
 	FeaturePermissionBlocked = "permission_blocked"
+	// FeatureToolPathsOutside: the file tools take any path; one outside
+	// the working directories is decided by the permission policy
+	// (verdict source "working_dirs") instead of refused.
+	FeatureToolPathsOutside = "tool_paths_outside"
 )
 
 func init() {
 	RegisterRoutes("permissions", permissionRoutes)
-	RegisterFeatures(FeaturePermissionModes, FeaturePermissionGrants, FeaturePermissionRules, FeaturePermissionBlocked)
+	RegisterFeatures(FeaturePermissionModes, FeaturePermissionGrants, FeaturePermissionRules, FeaturePermissionBlocked, FeatureToolPathsOutside)
 }
 
 // permissionRoutes declares approvals (permission.list/get/approve/deny),

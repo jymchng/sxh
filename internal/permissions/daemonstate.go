@@ -163,7 +163,14 @@ func daemonStateOf(q Query) string {
 			}
 		}
 	case isFileEditTool(q.Tool):
-		return q.Daemon.Reason(q.Resource, q.WorkspaceRoot, q.Home)
+		if why := q.Daemon.Reason(q.Resource, q.WorkspaceRoot, q.Home); why != "" {
+			return why
+		}
+		for _, p := range pathSpellings(q) {
+			if why := q.Daemon.Reason(p, q.WorkspaceRoot, q.Home); why != "" {
+				return why
+			}
+		}
 	}
 	return ""
 }

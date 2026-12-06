@@ -56,6 +56,9 @@ type CallContext struct {
 	// persisted). The executor adds session/turn/call/tool identifiers to
 	// the payload. Never nil when installed by the executor.
 	Emit func(eventType string, payload map[string]any)
+	// Gated is true when the call was authorised by the permission gate
+	// (see Gated).
+	Gated bool
 }
 
 type callCtxKey struct{}

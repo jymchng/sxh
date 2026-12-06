@@ -5,8 +5,12 @@
 // Every session is bound to one workspace root (the workspace_path given to
 // session.create). The built-in tools in
 // [github.com/sxh-io/sxh/internal/tools/builtin] perform all their file
-// access through a [Workspace], so a path that tries to leave the root is
-// rejected before any filesystem operation happens. The package is part of
+// access through a [Workspace]. [Workspace.Resolve] rejects a path that
+// tries to leave the roots before any filesystem operation happens; the
+// file tools instead use [Workspace.Locate], which names where any path
+// lands (as written and with its links resolved) and whether it is inside
+// the roots, and leave a path outside to the permission gate, as Claude
+// Code's file tools do (docs/protocol/permissions.md). The package is part of
 // the execution plane: it holds no state beyond the root, never touches the
 // database and is not an actor.
 //

@@ -112,3 +112,96 @@ func within(root, p string) bool {
 // compared lexically after cleaning; callers canonicalise first when
 // symlinks matter.
 func Within(root, path string) bool { return within(root, path) }
+
+// Location is where a tool path lands (see Locate).
+type Location struct {
+	// Abs is the absolute, cleaned path; Real is Abs with the symbolic
+	// links of its longest existing prefix resolved.
+	Abs, Real string
+	// Inside is true when both Abs and Real lie inside the primary root
+	// or an additional root.
+	Inside bool
+}
+
+// Locate resolves a tool path without the boundary check of Resolve: a
+// relative path is taken from the primary root, "~" and "~/..." from
+// the home directory, and an absolute path is kept. Nothing is read or
+// created. The caller decides what a path outside the roots may do
+// (the file tools leave that to the permission gate, as Claude Code's
+// file tools do).
+func (w *Workspace) Locate(p string) Location {
+	p = strings.TrimSpace(p)
+	if p == "" {
+		p = "."
+	}
+	if p == "~" || strings.HasPrefix(p, "~/") {
+		if home, err := os.UserHomeDir(); err == nil && home != "" {
+			p = filepath.Join(home, strings.TrimPrefix(p, "~"))
+		}
+	}
+	abs := p
+	if !filepath.IsAbs(abs) {
+		abs = filepath.Join(w.root, abs)
+	}
+	abs = filepath.Clean(abs)
+	real := RealPath(abs)
+	return Location{Abs: abs, Real: real, Inside: w.InRoots(abs) && w.InRoots(real)}
+}
+
+// InRoots reports whether an absolute path lies inside the primary root
+// (as given or with its symbolic links resolved) or an additional root.
+// The comparison is lexical: pass a path from Locate.
+func (w *Workspace) InRoots(p string) bool {
+	if w.containsAny(p) {
+		return true
+	}
+	if rr := w.realRoot(); rr != w.root && within(rr, p) {
+		return true
+	}
+	return false
+}
+
+// WorkingDirs returns the roots for the permission gate: the primary
+// root (and its symlink-free form when it differs), then the additional
+// roots.
+func (w *Workspace) WorkingDirs() []string {
+	out := []string{w.root}
+	if rr := w.realRoot(); rr != w.root {
+		out = append(out, rr)
+	}
+	return append(out, w.extra...)
+}
+
+func (w *Workspace) realRoot() string {
+	if real, err := filepath.EvalSymlinks(w.root); err == nil {
+		return filepath.Clean(real)
+	}
+	return w.root
+}
+
+// RealPath resolves the symbolic links of the longest existing prefix of
+// an absolute path and keeps the rest as written (a file that does not
+// exist yet lands where its nearest existing ancestor really is).
+func RealPath(p string) string {
+	rest := ""
+	for cur := filepath.Clean(p); ; {
+		if real, err := filepath.EvalSymlinks(cur); err == nil {
+			return filepath.Join(real, rest)
+		}
+		parent := filepath.Dir(cur)
+		if parent == cur {
+			return filepath.Clean(p)
+		}
+		rest = filepath.Join(filepath.Base(cur), rest)
+		cur = parent
+	}
+}
+
+// DisplayPath names an absolute path for tool output: relative to the
+// primary root when inside it, else absolute (slash-separated).
+func (w *Workspace) DisplayPath(abs string) string {
+	if rel, err := filepath.Rel(w.root, abs); err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return filepath.ToSlash(rel)
+	}
+	return filepath.ToSlash(abs)
+}
