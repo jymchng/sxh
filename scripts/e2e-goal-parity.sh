@@ -42,6 +42,7 @@ fail=0
 cleanup() {
 	tmux -S "$SOCK" kill-server 2>/dev/null || true
 	tmux -S "$CSOCK" kill-server 2>/dev/null || true
+	tmux -S "$W/d.sock" kill-server 2>/dev/null || true
 	# `sxh daemon stop` does not reach a daemon started with -socket/-config
 	# (no pid file), so stop it by its private config path.
 	pkill -f -- "-config $W/config.json" 2>/dev/null || true
@@ -135,30 +136,28 @@ screen "$SOCK" | tail -n 4 | grep -q '/goal active' && bad "footer still shows t
 SXH_SCREEN_END=$(screen "$SOCK")
 
 if [ "${DEFER:-1}" = 1 ]; then
-	say "sxh: background work defers the goal evaluation"
-	cnt() { screen "$SOCK" | grep -c -- "$1" || true; }
-	cont0=$(cnt 'Continuing toward the goal')
-	ach0=$(cnt 'Goal achieved')
-	typeline "$SOCK" "Run this exact command in the background (execute_shell with run_in_background true): sleep 85; echo DONE > done.txt   Then end your turn at once without waiting or checking."
-	wait_for "$SOCK" 'esc to interrupt' 20 || true
+	say "sxh: background work defers the goal evaluation (a fresh TUI and session)"
+	DSOCK=$W/d.sock
+	mkdir -p "$W/ws2"
+	tmux -S "$DSOCK" new-session -d -x 120 -y 50 \
+		"SXH_TEST_API_KEY=x $BIN/sxh --config $W/config.json --workspace $W/ws2 --dangerously-skip-permissions"
+	wait_for "$DSOCK" 'for shortcuts' 30 || { screen "$DSOCK"; echo "sxh did not start" >&2; exit 1; }
+	typeline "$DSOCK" "Run this exact command in the background (execute_shell with run_in_background true): sleep 85; echo DONE > done.txt   Then end your turn at once without waiting or checking."
+	wait_for "$DSOCK" 'esc to interrupt' 20 || true
 	for ((i = 0; i < 120; i++)); do
-		screen "$SOCK" | tail -n 4 | grep -q 'esc to interrupt' || break
+		screen "$DSOCK" | tail -n 4 | grep -q 'esc to interrupt' || break
 		sleep 0.5
 	done
-	typeline "$SOCK" "/goal the file done.txt exists in the workspace and contains DONE"
-	if wait_for "$SOCK" 'Goal check-in: background work still running' 120; then
+	typeline "$DSOCK" "/goal the file done.txt exists in the workspace and contains DONE"
+	if wait_for "$DSOCK" 'Goal check-in: background work still running' 120; then
 		ok "idle check-in shown while the background command runs"
 	else
 		bad "no Goal check-in row"
 	fi
-	for ((i = 0; i < 300; i++)); do
-		[ "$(cnt 'Goal achieved')" -gt "$ach0" ] && break
-		sleep 0.5
-	done
-	if [ "$(cnt 'Goal achieved')" -gt "$ach0" ]; then ok "goal evaluated after the work reported back"; else bad "goal not achieved"; fi
-	s=$(screen "$SOCK")
-	if [ "$(cnt 'Continuing toward the goal')" -gt "$cont0" ]; then bad "a continuation was sent while background work ran"; else ok "no continuation while background work ran"; fi
-	SXH_SCREEN_DEFER=$s
+	if wait_for "$DSOCK" 'Goal achieved' 150; then ok "goal evaluated after the work reported back"; else bad "goal not achieved"; fi
+	SXH_SCREEN_DEFER=$(screen "$DSOCK")
+	if grep -q 'Continuing toward the goal' <<<"$SXH_SCREEN_DEFER"; then bad "a continuation was sent while background work ran"; else ok "no continuation while background work ran"; fi
+	tmux -S "$DSOCK" kill-server 2>/dev/null || true
 	say "sxh screen of the deferral"; printf '%s\n' "$SXH_SCREEN_DEFER" | tail -n 30
 fi
 
