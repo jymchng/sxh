@@ -17,7 +17,7 @@ import (
 // recorded as its sxh tool with the input mapped.
 //
 //	TaskStop {task_id | shell_id}             -> process_stop {process_id}
-//	Read     {file_path, offset, limit, ...}  -> read_file {path, offset, limit}
+//	Read     {file_path, offset, limit, ...}  -> read_file {path, offset, limit, pages, allow_large}
 var claudeCodeAliases = map[string]tools.Alias{
 	"TaskStop": {Target: "process_stop", Input: taskStopInput},
 	"Read":     {Target: "read_file", Input: readInput},
@@ -54,24 +54,22 @@ func taskStopInput(in json.RawMessage) json.RawMessage {
 }
 
 // readInput maps Claude Code's Read input onto read_file's: file_path
-// is the path, offset (the first line, 1-based) and limit (lines) are
-// kept; pages (PDF) has no read_file counterpart and is dropped.
+// is the path; offset (the first line, 1-based), limit (lines), pages
+// (PDF) and allow_large are kept.
 func readInput(in json.RawMessage) json.RawMessage {
-	var a struct {
-		FilePath string `json:"file_path"`
-		Offset   *int   `json:"offset"`
-		Limit    *int   `json:"limit"`
-	}
-	if json.Unmarshal(in, &a) != nil {
+	var m map[string]json.RawMessage
+	if json.Unmarshal(in, &m) != nil {
 		return in
 	}
-	m := map[string]any{"path": a.FilePath}
-	if a.Offset != nil && *a.Offset > 0 {
-		m["offset"] = *a.Offset
+	out := map[string]json.RawMessage{}
+	if p, ok := m["file_path"]; ok {
+		out["path"] = p
 	}
-	if a.Limit != nil && *a.Limit > 0 {
-		m["limit"] = *a.Limit
+	for _, k := range []string{"offset", "limit", "pages", "allow_large"} {
+		if v, ok := m[k]; ok {
+			out[k] = v
+		}
 	}
-	out, _ := json.Marshal(m)
-	return out
+	raw, _ := json.Marshal(out)
+	return raw
 }

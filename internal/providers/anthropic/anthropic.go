@@ -86,23 +86,65 @@ type block struct {
 	Name  string          `json:"name,omitempty"`
 	Input json.RawMessage `json:"input,omitempty"`
 
-	// tool_result block
-	ToolUseID string `json:"tool_use_id,omitempty"`
-	Content   string `json:"content,omitempty"`
-	IsError   bool   `json:"is_error,omitempty"`
+	// tool_result block: Content is its text, or Blocks its content
+	// blocks (text, image, document) when the result has media.
+	ToolUseID string  `json:"tool_use_id,omitempty"`
+	Content   string  `json:"-"`
+	Blocks    []block `json:"-"`
+	IsError   bool    `json:"is_error,omitempty"`
+
+	// image and document blocks
+	Source *mediaSource `json:"source,omitempty"`
 
 	// raw, when set, is sent verbatim instead of the fields above
 	// (replayed thinking blocks).
 	raw json.RawMessage
 }
 
-// MarshalJSON sends replayed blocks verbatim.
+// mediaSource is the base64 source of an image or document block.
+type mediaSource struct {
+	Type      string `json:"type"` // base64
+	MediaType string `json:"media_type"`
+	Data      string `json:"data"`
+}
+
+// MarshalJSON sends replayed blocks verbatim, and a tool_result's
+// content as a string or as content blocks.
 func (b block) MarshalJSON() ([]byte, error) {
 	if b.raw != nil {
 		return b.raw, nil
 	}
 	type plain block
-	return json.Marshal(plain(b))
+	if b.Type != "tool_result" {
+		return json.Marshal(plain(b))
+	}
+	var content any
+	switch {
+	case len(b.Blocks) > 0:
+		content = b.Blocks
+	case b.Content != "":
+		content = b.Content
+	}
+	return json.Marshal(struct {
+		plain
+		Content any `json:"content,omitempty"`
+	}{plain(b), content})
+}
+
+// resultBlocks maps a tool result's parts onto content blocks.
+func resultBlocks(parts []providers.ResultPart) []block {
+	out := make([]block, 0, len(parts))
+	for _, p := range parts {
+		switch p.Type {
+		case "image", "document":
+			out = append(out, block{Type: p.Type, Source: &mediaSource{Type: "base64", MediaType: p.MediaType, Data: p.Data}})
+		default:
+			if p.Text != "" {
+				out = append(out, block{Type: "text", Text: p.Text})
+			}
+		}
+	}
+	return out
 }
 
 type anthropicMessage struct {
@@ -179,7 +221,11 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 				am.Content = append(am.Content, block{Type: "tool_use", ID: tb.CallID, Name: tb.Name, Input: input})
 			case providers.ToolResultBlock:
 				am.Role = "user" // tool results travel in user turns for Anthropic
-				am.Content = append(am.Content, block{Type: "tool_result", ToolUseID: tb.CallID, Content: tb.Content, IsError: tb.IsError})
+				rb := block{Type: "tool_result", ToolUseID: tb.CallID, Content: tb.Content, IsError: tb.IsError}
+				if tb.HasMedia() {
+					rb.Blocks = resultBlocks(tb.Parts)
+				}
+				am.Content = append(am.Content, rb)
 			}
 		}
 		if len(am.Content) > 0 {

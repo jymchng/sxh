@@ -52,7 +52,7 @@ func TestFileToolsLifecycle(t *testing.T) {
 		t.Fatalf("write: %+v", res)
 	}
 	res = run(t, reg, "read_file", `{"path":"src/main.go"}`)
-	if res.IsError || strings.TrimSpace(res.Output) != "package main" {
+	if res.IsError || res.Output != "1\tpackage main\n2\t" {
 		t.Fatalf("read: %+v", res)
 	}
 	res = run(t, reg, "edit_file", `{"path":"src/main.go","old_string":"main","new_string":"app"}`)
@@ -185,7 +185,7 @@ func TestGitTools(t *testing.T) {
 func TestRegistryOperations(t *testing.T) {
 	_, reg := testWorkspace(t)
 	defs := reg.List()
-	if len(defs) != 12 {
+	if len(defs) != 13 {
 		t.Fatalf("builtin count = %d", len(defs))
 	}
 	if reg.Unregister("read_file") != true {

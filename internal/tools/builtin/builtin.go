@@ -64,6 +64,7 @@ func RegisterAll(reg *tools.Registry, ws *workspace.Workspace, cfg ShellConfig) 
 		&readFile{ws: ws},
 		&writeFile{ws: ws},
 		&editFile{ws: ws},
+		&notebookEdit{ws: ws},
 		&listDirectory{ws: ws},
 		&searchFiles{ws: ws},
 		&searchText{ws: ws},

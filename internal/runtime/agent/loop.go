@@ -398,7 +398,7 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 					return "", fmt.Errorf("agent: persist tool result: %w", err)
 				}
 			}
-			results = append(results, providers.ToolResultBlock{CallID: use.CallID, Content: output, IsError: out.IsError})
+			results = append(results, providers.ToolResultBlock{CallID: use.CallID, Content: output, IsError: out.IsError, Parts: resultParts(out.Parts)})
 		}
 		messages = append(messages, providers.Message{Role: providers.RoleTool, Blocks: results})
 	}
@@ -492,12 +492,34 @@ func toolResultItem(tr TurnRequest, callID, output string, res tools.Result, art
 	if edit, ok := res.Data["edit"]; ok && edit != nil {
 		content["edit"] = edit
 	}
+	// read_file and notebook_edit describe what they did for clients
+	// ("Read 12 lines", "Read image (3KB)", "Updated cell <id>").
+	for _, k := range []string{"read", "notebook"} {
+		if v, ok := res.Data[k]; ok && v != nil {
+			content[k] = v
+		}
+	}
+	if len(res.Parts) > 0 {
+		content["parts"] = res.Parts
+	}
 	for _, k := range shellResultKeys {
 		if v, ok := res.Data[k]; ok && v != nil {
 			content[k] = v
 		}
 	}
 	return conversation.New(tr.SessionID, tr.TurnID, conversation.ToolResult, mustJSON(content))
+}
+
+// resultParts maps a tool result's content blocks onto the provider's.
+func resultParts(parts []tools.Part) []providers.ResultPart {
+	if len(parts) == 0 {
+		return nil
+	}
+	out := make([]providers.ResultPart, len(parts))
+	for i, p := range parts {
+		out[i] = providers.ResultPart{Type: p.Type, Text: p.Text, MediaType: p.MediaType, Data: p.Data}
+	}
+	return out
 }
 
 // shellResultKeys are the execute_shell result data a client renders

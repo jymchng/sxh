@@ -88,6 +88,7 @@ func HistoryToMessagesWith(items []conversation.Item, mappers map[conversation.I
 			ResponseID string          `json:"response_id"`
 			Delivered  string          `json:"delivered"`
 			Source     string          `json:"source"`
+			Parts      []tools.Part    `json:"parts"`
 		}
 		switch it.Type {
 		case conversation.UserMessage, conversation.AssistantMessage, conversation.ToolCall, conversation.ToolResult,
@@ -153,7 +154,7 @@ func HistoryToMessagesWith(items []conversation.Item, mappers map[conversation.I
 					break
 				}
 			}
-			block := providers.ToolResultBlock{CallID: content.CallID, Content: resultText(content.Output), IsError: content.IsError}
+			block := providers.ToolResultBlock{CallID: content.CallID, Content: resultText(content.Output), IsError: content.IsError, Parts: resultParts(content.Parts)}
 			if last := len(out) - 1; last >= 0 && out[last].Role == providers.RoleTool {
 				out[last].Blocks = append(out[last].Blocks, block)
 			} else {

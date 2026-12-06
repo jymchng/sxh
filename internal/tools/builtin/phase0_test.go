@@ -19,7 +19,7 @@ func TestEveryBuiltinDeclaresEffects(t *testing.T) {
 		"search_text": tools.EffectRead, "git_status": tools.EffectRead, "git_diff": tools.EffectRead,
 		"write_file": tools.EffectWrite, "edit_file": tools.EffectWrite, "git_commit": tools.EffectWrite,
 		"create_worktree": tools.EffectWrite, "remove_worktree": tools.EffectWrite,
-		"execute_shell": tools.EffectShell,
+		"execute_shell": tools.EffectShell, "notebook_edit": tools.EffectWrite,
 	}
 	_, reg := testWorkspace(t)
 	for _, d := range reg.List() {

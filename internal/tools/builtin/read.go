@@ -1,0 +1,731 @@
+package builtin
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strconv"
+	"strings"
+	"unicode/utf16"
+	"unicode/utf8"
+
+	"github.com/sxh-io/sxh/internal/tools"
+	"github.com/sxh-io/sxh/internal/workspace"
+)
+
+// read_file is Claude Code's Read (2.1.336; docs/cc-parity/read-glob-notebook.md):
+// text with line numbers ("N\t<line>"), images as image blocks, PDFs as a
+// document or as page pictures (pages), notebooks as cells with outputs.
+// Its limits and texts are Claude Code's, word for word, with sxh's tool
+// names.
+const (
+	// readMaxSizeBytes bounds a whole-file text read (Claude Code: 256 KiB).
+	readMaxSizeBytes = 256 << 10
+	// readMaxTokens bounds the text a read returns (Claude Code: 25000,
+	// CLAUDE_CODE_FILE_READ_MAX_OUTPUT_TOKENS).
+	readMaxTokens = 25000
+	// readSelectedBytesPerToken bounds the bytes of a line range
+	// (Claude Code: maxTokens*128).
+	readSelectedBytesPerToken = 128
+	// readLargeTokens and readLargeBytes are the limits of a read with
+	// allow_large: Claude Code lifts them to what fits in the context
+	// left this turn; sxh, which does not know that room in a tool, to a
+	// fixed 100000 tokens (and 3 bytes per token of room per token).
+	readLargeTokens = 100000
+	readLargeBytes  = readLargeTokens * 4 * 3
+	// readBinaryProbe is the head of a file searched for NUL bytes.
+	readBinaryProbe = 8192
+	// readDefaultLines is the "Reads up to N lines by default" of
+	// Claude Code's description (its code reads the whole file within
+	// the limits above).
+	readDefaultLines = 2000
+)
+
+// readFile reads a file. It also reads, by absolute path, the files the
+// daemon keeps for the session outside the workspace (the log of one of
+// its background commands, a saved command output), when the application
+// installed SessionFiles: Claude Code's notices tell the model to "use
+// Read on that file path" (TaskStop/Read texts, <task-notification>
+// <output-file>).
+type readFile struct {
+	ws *workspace.Workspace
+	// sessionFile reports whether an absolute path outside the workspace
+	// is a daemon-kept file of the calling session (nil: none is).
+	sessionFile func(ctx context.Context, sessionID, path string) bool
+}
+
+func (t *readFile) Definition() tools.Definition {
+	return tools.Definition{
+		Name: "read_file",
+		Description: "Reads a file from the local filesystem. You can access any file directly by using this tool.\n" +
+			"Assume this tool is able to read all files on the machine. If the User provides a path to a file assume that path is valid. It is okay to read a file that does not exist; an error will be returned.\n" +
+			"- path is relative to the workspace root or absolute; the output file of one of this session's background commands, or a saved command output, can be read by its absolute path\n" +
+			"- By default, it reads up to " + strconv.Itoa(readDefaultLines) + " lines starting from the beginning of the file\n" +
+			"- Results are returned using cat -n format, with line numbers starting at 1\n" +
+			"- When you already know which part of the file you need, only read that part. This can be important for larger files.\n" +
+			"- This tool allows sxh to read images (eg PNG, JPG, etc). When reading an image file the contents are presented visually as sxh is driven by a multimodal LLM.\n" +
+			"- This tool can read PDF files (.pdf). For large PDFs (more than 10 pages), you MUST provide the pages parameter to read specific page ranges (e.g., pages: \"1-5\"). Reading a large PDF without the pages parameter will fail. Maximum 20 pages per request.\n" +
+			"- This tool can read Jupyter notebooks (.ipynb files) and returns all cells with their outputs, combining code, text, and visualizations.\n" +
+			"- This tool can only read files, not directories. To list files in a directory, use list_directory or execute_shell.\n" +
+			"- You will regularly be asked to read screenshots. If the User provides a path to a screenshot, ALWAYS use this tool to view the file at the path. This tool will work with all temporary file paths.\n" +
+			"- If you read a file that exists but has empty contents you will receive a system reminder warning in place of file contents.\n" +
+			"- Reading outside the workspace and its additional directories asks the user for permission unless the permission mode or rules allow it.\n" +
+			"- Do NOT re-read a file you just edited to verify — edit_file/write_file would have errored if the change failed, and the harness tracks file state for you.",
+		InputSchema: schema(`{"path":{"type":"string","description":"The file to read: relative to the workspace root, or absolute."},` +
+			`"offset":{"type":"integer","minimum":0,"description":"The line number to start reading from. Only provide if the file is too large to read at once"},` +
+			`"limit":{"type":"integer","exclusiveMinimum":0,"description":"The number of lines to read. Only provide if the file is too large to read at once."},` +
+			`"pages":{"type":"string","description":"Page range for PDF files (e.g., \"1-5\", \"3\", \"10-20\"). Only applicable to PDF files. Maximum 20 pages per request."},` +
+			`"allow_large":{"type":"boolean","description":"Set to true to read a text file, or a line range of one, that is over the usual size limits, up to what still fits in your context. Only use this when you genuinely need all of it or the user asked for the whole file; otherwise read it in parts with offset and limit, or search it."}}`),
+		Effects:     []tools.Effect{tools.EffectRead},
+		ResourceKey: "path",
+	}
+}
+
+// SetSessionFiles installs the check that lets read_file read a
+// session's daemon-kept files outside the workspace (see readFile).
+func SetSessionFiles(reg *tools.Registry, fn func(ctx context.Context, sessionID, path string) bool) {
+	if reg == nil {
+		return
+	}
+	if t, err := reg.Get("read_file"); err == nil {
+		if rf, ok := t.(*readFile); ok {
+			rf.sessionFile = fn
+		}
+	}
+}
+
+// readArgs is read_file's input after Claude Code's coercions: numbers
+// may come as strings or one-element arrays, a negative offset and a
+// limit below 1 are dropped, length is taken as limit, an empty pages is
+// no pages.
+type readArgs struct {
+	Path       string
+	Offset     int // 0: not given
+	Limit      int // 0: not given
+	Pages      string
+	AllowLarge bool
+}
+
+func parseReadArgs(input json.RawMessage) (readArgs, error) {
+	var a readArgs
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(input, &m); err != nil {
+		return a, err
+	}
+	str := func(k string) (string, bool) {
+		raw, ok := m[k]
+		if !ok || string(raw) == "null" {
+			return "", false
+		}
+		var s string
+		if json.Unmarshal(raw, &s) != nil {
+			return "", false
+		}
+		return s, true
+	}
+	num := func(k string) (int, bool) {
+		raw, ok := m[k]
+		if !ok || string(raw) == "null" {
+			return 0, false
+		}
+		var arr []json.RawMessage
+		if json.Unmarshal(raw, &arr) == nil && len(arr) == 1 {
+			raw = arr[0]
+		}
+		var f float64
+		if json.Unmarshal(raw, &f) == nil {
+			return int(f), true
+		}
+		var s string
+		if json.Unmarshal(raw, &s) == nil {
+			if n, err := strconv.Atoi(strings.TrimSpace(s)); err == nil {
+				return n, true
+			}
+		}
+		return 0, false
+	}
+	a.Path, _ = str("path")
+	if a.Path == "" {
+		a.Path, _ = str("file_path")
+	}
+	if n, ok := num("offset"); ok && n > 0 {
+		a.Offset = n
+	}
+	if n, ok := num("limit"); ok && n > 0 {
+		a.Limit = n
+	} else if !ok {
+		if n, ok := num("length"); ok && n > 0 {
+			a.Limit = n
+		}
+	}
+	if s, ok := str("pages"); ok && strings.TrimSpace(s) != "" {
+		a.Pages = s
+	}
+	if raw, ok := m["allow_large"]; ok {
+		var b bool
+		var s string
+		if json.Unmarshal(raw, &b) == nil {
+			a.AllowLarge = b
+		} else if json.Unmarshal(raw, &s) == nil {
+			a.AllowLarge = s == "true"
+		}
+	}
+	return a, nil
+}
+
+// Validate implements tools.Validator: Claude Code's Read checks the
+// pages parameter and refuses a binary file by its extension before
+// asking for permission.
+func (t *readFile) Validate(ctx context.Context, input json.RawMessage) string {
+	a, err := parseReadArgs(input)
+	if err != nil || a.Path == "" {
+		return ""
+	}
+	if a.Pages != "" {
+		if _, msg := parsePages(a.Pages); msg != "" {
+			return msg
+		}
+	}
+	abs := t.ws.Locate(a.Path).Abs
+	ext := strings.ToLower(filepath.Ext(abs))
+	if binaryExts[ext] && !imageExts[ext] && ext != ".pdf" {
+		return fmt.Sprintf("This tool cannot read binary files. The file appears to be a binary %s file. Use a skill for this file type if one is available, or a shell command or script that can read the format.", ext)
+	}
+	return ""
+}
+
+func (t *readFile) Execute(ctx context.Context, input json.RawMessage) (tools.Result, error) {
+	a, err := parseReadArgs(input)
+	if err != nil {
+		return tools.Result{}, err
+	}
+	if a.Path == "" {
+		return tools.Result{}, fmt.Errorf("path is required")
+	}
+	fail := func(msg string) (tools.Result, error) { return tools.Result{Output: msg, IsError: true}, nil }
+	if msg := t.Validate(ctx, input); msg != "" {
+		return fail(msg)
+	}
+	// The file to open: inside the working directories, one the gate
+	// allowed, or a daemon-kept file of the session.
+	var abs, statePath string
+	if loc, err := reach(ctx, t.ws, a.Path); err == nil {
+		abs, statePath = loc.Abs, loc.Real
+	} else if t.isSessionFile(ctx, a.Path) {
+		abs = filepath.Clean(a.Path)
+		statePath, _ = filepath.EvalSymlinks(abs)
+	} else {
+		return fail(err.Error())
+	}
+	st, err := os.Stat(abs)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return fail(t.notFound(abs))
+		}
+		return fail(err.Error())
+	}
+	if st.IsDir() {
+		return fail(fmt.Sprintf("EISDIR: illegal operation on a directory, read '%s'", abs))
+	}
+	r := &reader{t: t, ctx: ctx, a: a, abs: abs, statePath: statePath, shown: t.ws.DisplayPath(abs)}
+	ext := strings.ToLower(filepath.Ext(abs))
+	switch {
+	case ext == ".ipynb":
+		return r.notebook()
+	case imageExts[ext]:
+		return r.image()
+	case ext == ".pdf":
+		return r.pdf()
+	case ext == "":
+		if head, err := readHead(abs, 16); err == nil && imageMediaType(head) != "" && st.Mode().IsRegular() {
+			return r.image()
+		}
+	}
+	return r.text(st)
+}
+
+// notFound is Claude Code's text for a missing file, with its guess at
+// the file meant.
+func (t *readFile) notFound(abs string) string {
+	msg := fmt.Sprintf("File does not exist. Note: your current working directory is %s.", t.ws.Root())
+	if s := underCwd(t.ws.Root(), abs); s != "" {
+		msg += " Did you mean " + s + "?"
+	} else if s := similarFile(abs); s != "" {
+		msg += " Did you mean " + s + "?"
+	}
+	return msg
+}
+
+// similarExt is the extension a similar file may have (Claude Code's
+// findSimilarFile).
+var similarExt = regexp.MustCompile(`^(\.[\p{L}\p{N}_+~#-]{1,32})?$`)
+
+// similarFile names a file of the same folder with the same name and
+// another extension (Claude Code's findSimilarFile).
+func similarFile(abs string) string {
+	dir, base := filepath.Split(abs)
+	stem := strings.TrimSuffix(base, filepath.Ext(base))
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return ""
+	}
+	for _, e := range entries {
+		n := e.Name()
+		ext := filepath.Ext(n)
+		if strings.HasPrefix(n, stem) && similarExt.MatchString(ext) && strings.TrimSuffix(n, ext) == stem && filepath.Join(dir, n) != abs {
+			return n
+		}
+	}
+	return ""
+}
+
+// underCwd is Claude Code's guess for a path that left out the working
+// directory's last folder: a missing file under the parent of the
+// working directory (not under it) that exists at the same place under
+// the working directory.
+func underCwd(cwd, abs string) string {
+	parent := filepath.Dir(cwd)
+	rel, err := filepath.Rel(parent, abs)
+	if err != nil || rel == "." || strings.HasPrefix(rel, "..") || abs == cwd || strings.HasPrefix(abs, cwd+string(filepath.Separator)) {
+		return ""
+	}
+	cand := filepath.Join(cwd, rel)
+	if _, err := os.Stat(cand); err == nil {
+		return cand
+	}
+	return ""
+}
+
+// PathScope implements tools.PathScoper. A daemon-kept file of the
+// calling session is Internal: readable without asking.
+func (t *readFile) PathScope(ctx context.Context, input json.RawMessage) tools.Scope {
+	sc := pathScope(t.ws, input, "path", false)
+	if p := sc.Path; p != nil && p.Outside && t.isSessionFile(ctx, p.Abs) {
+		p.Outside, p.Internal = false, true
+	}
+	return sc
+}
+
+// isSessionFile reports whether an absolute path (and its symlink-free
+// form) is a daemon-kept regular file of the calling session.
+func (t *readFile) isSessionFile(ctx context.Context, p string) bool {
+	if t.sessionFile == nil || !filepath.IsAbs(p) {
+		return false
+	}
+	cc, _ := tools.CallFrom(ctx)
+	if cc.SessionID == "" {
+		return false
+	}
+	clean := filepath.Clean(p)
+	real, err := filepath.EvalSymlinks(clean)
+	if err != nil {
+		return false
+	}
+	if st, err := os.Stat(real); err != nil || !st.Mode().IsRegular() {
+		return false
+	}
+	return t.sessionFile(ctx, cc.SessionID, clean) && t.sessionFile(ctx, cc.SessionID, real)
+}
+
+// reader is one read_file call.
+type reader struct {
+	t         *readFile
+	ctx       context.Context
+	a         readArgs
+	abs       string // the path opened
+	statePath string // the symlink-free path of the read state
+	shown     string // the path as messages show it
+}
+
+func (r *reader) fail(msg string) (tools.Result, error) {
+	return tools.Result{Output: msg, IsError: true}, nil
+}
+
+// record remembers what the session saw of the file (filestate.go).
+func (r *reader) record(data []byte, offset, limit int, partial bool) {
+	if cc, _ := tools.CallFrom(r.ctx); cc.SessionID != "" && r.statePath != "" {
+		recordRead(cc.SessionID, r.statePath, data, offset, limit, partial)
+	}
+}
+
+// limits are the text limits of the call (raised by allow_large).
+func (r *reader) limits() (maxBytes int64, maxTokens int) {
+	if r.a.AllowLarge {
+		return readLargeBytes, readLargeTokens
+	}
+	return readMaxSizeBytes, readMaxTokens
+}
+
+// largeHint is the end of a too-large refusal (Claude Code's y7e): how
+// allow_large would help.
+func (r *reader) largeHint(bytes int64, tokens int) string {
+	fits := (bytes == 0 || bytes <= readLargeBytes) && (tokens == 0 || tokens <= readLargeTokens)
+	if r.a.AllowLarge || !fits {
+		return " Even with allow_large, this is more than fits in the context you have left this turn (other large reads in the same turn share that room)."
+	}
+	return " To read it anyway, up to what still fits in your context, call read_file again with allow_large: true — only if you genuinely need all of it or the user asked for the whole file."
+}
+
+// estimateTokens is a rough token count of text (about four bytes a
+// token; two for JSON, which tokenizes densely).
+func estimateTokens(s, ext string) int {
+	per := 4
+	if ext == ".json" || ext == ".ipynb" {
+		per = 2
+	}
+	return (len(s) + per - 1) / per
+}
+
+// textFile is what a text read saw.
+type textFile struct {
+	lines      []string // the lines read (no line ends)
+	startLine  int      // 1-based number of lines[0]
+	totalLines int      // lines in the file (a final newline ends an empty last line)
+	notText    string   // why the file is not plain UTF-8 text ("" when it is)
+}
+
+// errRangeTooLarge reports a line range over the byte bound.
+type errRangeTooLarge struct{ bytes, max int64 }
+
+func (e errRangeTooLarge) Error() string {
+	return fmt.Sprintf("The requested line range contains over %s of text, more than a read can return. Use a smaller limit — or, if a single line is this large, no limit will fit it: search for specific content instead.", humanBytes(e.max))
+}
+
+// text reads a text file (Claude Code's text path of Read).
+func (r *reader) text(st os.FileInfo) (tools.Result, error) {
+	maxBytes, maxTokens := r.limits()
+	start := 0
+	if r.a.Offset > 0 {
+		start = r.a.Offset - 1
+	}
+	whole := r.a.Limit == 0
+	if whole && st.Mode().IsRegular() && st.Size() > maxBytes {
+		return r.fail(fmt.Sprintf("File content (%s) exceeds maximum allowed size (%s). Use offset and limit parameters to read specific portions of the file, or search for specific content instead of reading the whole file.%s",
+			humanBytes(st.Size()), humanBytes(maxBytes), r.largeHint(st.Size(), 0)))
+	}
+	maxSelected := int64(maxTokens) * readSelectedBytesPerToken
+	if maxSelected < maxBytes {
+		maxSelected = maxBytes
+	}
+	f, err := os.Open(r.abs)
+	if err != nil {
+		return r.fail(err.Error())
+	}
+	defer f.Close()
+	var src io.Reader = f
+	if whole {
+		// A pipe or a device: no more than the size limit plus one.
+		src = io.LimitReader(f, maxBytes+1)
+	}
+	tf, err := readLines(src, start, r.a.Limit, maxSelected)
+	if err != nil {
+		var big errRangeTooLarge
+		if errors.As(err, &big) {
+			return r.fail(big.Error() + r.largeHint(big.bytes, 0))
+		}
+		return r.fail(err.Error())
+	}
+	content := strings.Join(tf.lines, "\n")
+	if whole && int64(len(content)) > maxBytes {
+		return r.fail(fmt.Sprintf("File content (%s) exceeds maximum allowed size (%s). Use offset and limit parameters to read specific portions of the file, or search for specific content instead of reading the whole file.%s",
+			humanBytes(int64(len(content))), humanBytes(maxBytes), r.largeHint(int64(len(content)), 0)))
+	}
+	ext := strings.ToLower(filepath.Ext(r.abs))
+	numLines := len(tf.lines)
+	banner := ""
+	limit := r.a.Limit
+	partial := false
+	if tokens := estimateTokens(content, ext); tokens > maxTokens {
+		if !(r.a.Offset <= 1 && r.a.Limit == 0) {
+			return r.fail(fmt.Sprintf("File content (%d tokens) exceeds maximum allowed tokens (%d). Use offset and limit parameters to read specific portions of the file, or search for specific content instead of reading the whole file.%s",
+				tokens, maxTokens, r.largeHint(0, tokens)))
+		}
+		// A whole-file read over the token cap shows its first page,
+		// marked partial (Claude Code's PARTIAL view).
+		content, numLines, banner = r.firstPage(tf, content, tokens, maxTokens)
+		limit, partial = numLines, true
+	}
+	// What the session saw (filestate.go): the whole file, a range of
+	// lines, or a page of it.
+	offset := r.a.Offset
+	if !partial && start == 0 && start+numLines >= tf.totalLines {
+		offset, limit = 0, 0
+	}
+	r.record([]byte(content), offset, limit, partial)
+
+	var out string
+	switch {
+	case content != "":
+		out = numberLines(content, tf.startLine)
+	case numLines >= 1 && tf.totalLines > 1:
+		out = fmt.Sprintf("%d\t", tf.startLine)
+	case numLines >= 1 || tf.totalLines == 0:
+		out = "<system-reminder>Warning: the file exists but the contents are empty.</system-reminder>"
+	default:
+		out = fmt.Sprintf("<system-reminder>Warning: the file exists but is shorter than the provided offset (%d). The file has %d lines.</system-reminder>", tf.startLine, tf.totalLines)
+	}
+	if tf.notText != "" {
+		out += "\n\n" + notTextNotice(tf.notText)
+	}
+	if banner != "" {
+		out += "\n\n" + banner
+	}
+	return tools.Result{
+		Output: out,
+		Data: map[string]any{"path": r.a.Path, "size": len(content), "read": map[string]any{
+			"type": "text", "lines": numLines, "start_line": tf.startLine, "total_lines": tf.totalLines,
+		}},
+	}, nil
+}
+
+// firstPage cuts a whole-file read over the token cap to its first page
+// and writes Claude Code's banner for it.
+func (r *reader) firstPage(tf textFile, content string, tokens, maxTokens int) (string, int, string) {
+	charsPerToken := float64(len(content)) / float64(max(1, tokens))
+	if charsPerToken < 0.5 {
+		charsPerToken = 0.5
+	}
+	est := func(s string) float64 { return float64(len(s)) / charsPerToken }
+	lines := tf.lines
+	n := int(float64(len(lines)) * float64(maxTokens) / float64(max(1, tokens)) * 0.85)
+	n = max(1, min(len(lines), n))
+	page := strings.Join(lines[:n], "\n")
+	for i := 0; i < 6; i++ {
+		if est(page) <= float64(maxTokens) || n <= 1 {
+			break
+		}
+		n = max(1, int(float64(n)*0.7))
+		page = strings.Join(lines[:n], "\n")
+	}
+	byChars := false
+	if est(page) > float64(maxTokens) || strings.TrimSpace(page) == "" {
+		cut := max(1, int(float64(maxTokens)*charsPerToken*0.85))
+		for i := 0; i < 6; i++ {
+			page = content[:min(cut, len(content))]
+			if est(page) <= float64(maxTokens) {
+				break
+			}
+			cut = max(1, int(float64(cut)*0.7))
+		}
+		for len(page) > 0 && !utf8.ValidString(page) {
+			page = page[:len(page)-1]
+		}
+		byChars = true
+		n = strings.Count(page, "\n") + 1
+	}
+	capText := fmt.Sprintf("cap %d", maxTokens)
+	hint := r.largeHint(0, tokens)
+	var banner string
+	if !byChars && n < tf.totalLines {
+		banner = fmt.Sprintf("[Truncated: PARTIAL view — %s: showing lines 1-%d of %d total (%d tokens, %s). Call read_file with offset=%d limit=%d for the next page, or search_text to find a specific section.%s Do NOT answer from this page alone if the answer may be further in the file.]",
+			r.shown, n, tf.totalLines, tokens, capText, n+1, n, hint)
+	} else {
+		banner = fmt.Sprintf("[Truncated: PARTIAL view — %s: showing the first %d of %d characters (%d tokens, %s); this file has very long lines and cannot be paginated by line. Use search_text to find a specific section, or read_file with offset/limit to page through it.%s Do NOT answer from this excerpt alone if the answer may be elsewhere in the file.]",
+			r.shown, len(page), len(content), tokens, capText, hint)
+	}
+	return page, n, banner
+}
+
+// numberLines prefixes each line with its number and a tab (Claude
+// Code's cat -n format: "N\t<line>"); a carriage return ending a line is
+// dropped.
+func numberLines(content string, start int) string {
+	var b strings.Builder
+	b.Grow(len(content) + 8*(strings.Count(content, "\n")+1))
+	n := start
+	for {
+		i := strings.IndexByte(content, '\n')
+		line := content
+		if i >= 0 {
+			line = content[:i]
+		}
+		b.WriteString(strconv.Itoa(n))
+		b.WriteByte('\t')
+		b.WriteString(strings.TrimSuffix(line, "\r"))
+		if i < 0 {
+			break
+		}
+		b.WriteByte('\n')
+		content = content[i+1:]
+		n++
+	}
+	return b.String()
+}
+
+// readLines reads the lines [start, start+limit) of src (limit 0: to the
+// end), counts them all, and checks the text: Claude Code's encoding
+// detection (UTF-16LE behind its byte-order mark, else UTF-8, a UTF-8
+// byte-order mark dropped) and its notes on text that is not plain
+// UTF-8. maxSelected bounds the bytes of the lines kept.
+func readLines(src io.Reader, start, limit int, maxSelected int64) (textFile, error) {
+	br := bufio.NewReaderSize(src, 64<<10)
+	head, _ := br.Peek(readBinaryProbe)
+	tf := textFile{startLine: start + 1}
+	if len(head) >= 2 && head[0] == 0xFF && head[1] == 0xFE {
+		data, err := io.ReadAll(br)
+		if err != nil {
+			return tf, err
+		}
+		if len(data)%2 != 0 {
+			tf.notText = "utf16le_odd_length"
+		}
+		return selectLines(&tf, decodeUTF16LE(data[2:]), start, limit, maxSelected)
+	}
+	switch {
+	case len(head) >= 2 && head[0] == 0xFE && head[1] == 0xFF:
+		tf.notText = "utf16be"
+	case bytes.IndexByte(head, 0) >= 0:
+		tf.notText = "nul"
+	}
+	first := true
+	var selected int64
+	end := -1
+	if limit > 0 {
+		end = start + limit
+	}
+	n := 0
+	for {
+		line, err := br.ReadString('\n')
+		if err != nil && err != io.EOF {
+			return tf, err
+		}
+		last := err == io.EOF
+		if first {
+			line = strings.TrimPrefix(line, "\ufeff")
+			first = false
+		}
+		text := strings.TrimSuffix(line, "\n")
+		if tf.notText == "" && !utf8.ValidString(text) {
+			tf.notText = "not_utf8"
+		}
+		if n >= start && (end < 0 || n < end) {
+			text = strings.TrimSuffix(text, "\r")
+			if !utf8.ValidString(text) {
+				text = strings.ToValidUTF8(text, "�")
+			}
+			add := int64(len(text))
+			if len(tf.lines) > 0 {
+				add++
+			}
+			if limit > 0 && selected+add > maxSelected {
+				return tf, errRangeTooLarge{bytes: selected + add, max: maxSelected}
+			}
+			selected += add
+			tf.lines = append(tf.lines, text)
+		}
+		n++
+		if last {
+			break
+		}
+	}
+	tf.totalLines = n
+	return tf, nil
+}
+
+// selectLines cuts the lines of decoded text as readLines does.
+func selectLines(tf *textFile, s string, start, limit int, maxSelected int64) (textFile, error) {
+	all := strings.Split(s, "\n")
+	tf.totalLines = len(all)
+	end := len(all)
+	if limit > 0 && start+limit < end {
+		end = start + limit
+	}
+	var selected int64
+	for i := start; i < end; i++ {
+		line := strings.TrimSuffix(all[i], "\r")
+		selected += int64(len(line)) + 1
+		if limit > 0 && selected > maxSelected {
+			return *tf, errRangeTooLarge{bytes: selected, max: maxSelected}
+		}
+		tf.lines = append(tf.lines, line)
+	}
+	return *tf, nil
+}
+
+// decodeUTF16LE decodes little-endian UTF-16 (an odd last byte dropped).
+func decodeUTF16LE(b []byte) string {
+	u := make([]uint16, len(b)/2)
+	for i := range u {
+		u[i] = uint16(b[2*i]) | uint16(b[2*i+1])<<8
+	}
+	return string(utf16.Decode(u))
+}
+
+// notTexts are Claude Code's descriptions of text that is not plain
+// UTF-8.
+var notTexts = map[string]string{
+	"not_utf8":           "is not valid UTF-8: it uses a legacy encoding such as Windows-1252, Shift-JIS or GBK, or it is binary",
+	"nul":                "has NUL bytes in its first 8 KB: binary data, UTF-16/UTF-32 without a byte-order mark, or text with embedded NULs",
+	"utf16be":            "is UTF-16 big-endian (it starts FE FF), which these tools cannot write",
+	"utf16le_odd_length": "starts with the UTF-16LE byte-order mark (FF FE) but has an odd number of bytes",
+}
+
+// notTextNotice is the note read_file adds after such a file's text.
+func notTextNotice(kind string) string {
+	if kind == "utf16le_odd_length" {
+		return fmt.Sprintf("[This file %s. Its last byte is not shown above. edit_file will refuse it until its length is fixed; write_file can replace it.]", notTexts[kind])
+	}
+	extra := ""
+	if kind == "not_utf8" {
+		extra = " Its undecodable bytes show above as U+FFFD."
+	}
+	return fmt.Sprintf("[This file %s.%s edit_file and write_file will refuse it: change it with a shell command that keeps its encoding, or ask the user whether to convert it to UTF-8.]", notTexts[kind], extra)
+}
+
+// readHead reads the first n bytes of a file.
+func readHead(p string, n int) ([]byte, error) {
+	f, err := os.Open(p)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	buf := make([]byte, n)
+	k, err := io.ReadFull(f, buf)
+	if err != nil && err != io.ErrUnexpectedEOF && err != io.EOF {
+		return nil, err
+	}
+	return buf[:k], nil
+}
+
+// humanBytes formats a size as Claude Code does (bn): "312.5KB", "256KB".
+func humanBytes(n int64) string {
+	units := []string{"bytes", "KB", "MB", "GB"}
+	if n < 1024 {
+		return fmt.Sprintf("%d bytes", n)
+	}
+	v := float64(n)
+	i := 0
+	for v >= 1024 && i < len(units)-1 {
+		v /= 1024
+		i++
+	}
+	s := strconv.FormatFloat(v, 'f', 1, 64)
+	s = strings.TrimSuffix(s, ".0")
+	return s + units[i]
+}
+
+// binaryExts are the extensions Claude Code's Read refuses as binary
+// (images and PDFs are read as such).
+var binaryExts = func() map[string]bool {
+	m := map[string]bool{}
+	for _, e := range strings.Fields(`.png .jpg .jpeg .gif .bmp .ico .webp .tiff .tif .heic .heif .avif .psd .ai .eps
+		.mp4 .mov .avi .mkv .webm .wmv .flv .m4v .mpeg .mpg .mp3 .wav .ogg .flac .aac .m4a .wma .aiff .opus
+		.zip .tar .gz .bz2 .7z .rar .xz .z .tgz .iso .zst .lz4 .whl .exe .dll .so .dylib .bin .o .a .obj .lib
+		.app .msi .deb .rpm .dmg .apk .pdf .doc .docx .docm .dotx .dotm .xls .xlsx .xlsm .xlsb .xltx .xltm
+		.ppt .pptx .pptm .ppsx .ppsm .potx .potm .odt .ods .odp .numbers .epub .ttf .otf .woff .woff2 .eot
+		.pyc .pyo .class .jar .war .ear .node .wasm .rlib .sqlite .sqlite3 .db .mdb .idx .parquet .feather
+		.npy .npz .pickle .sketch .fig .xd .blend .3ds .max .swf .fla .lockb .dat .data`) {
+		m[e] = true
+	}
+	return m
+}()
+
+// imageExts are the extensions read as images.
+var imageExts = map[string]bool{".png": true, ".jpg": true, ".jpeg": true, ".gif": true, ".webp": true}

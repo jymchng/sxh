@@ -29,6 +29,43 @@ type Result struct {
 	Data     map[string]any `json:"data"`     // structured details
 	IsError  bool           `json:"is_error"` // surfaced as an error result to the model
 	Duration time.Duration  `json:"-"`
+	// Parts, when set, is the model-facing content of the result in
+	// order: text, images and documents (read_file on an image, a PDF or
+	// a notebook with image outputs). Output is then its text, for
+	// clients and logs. Claude Code returns such results as tool_result
+	// content blocks.
+	Parts []Part `json:"parts,omitempty"`
+}
+
+// Part kinds (Part.Type).
+const (
+	PartText     = "text"
+	PartImage    = "image"    // MediaType image/png|jpeg|gif|webp, Data base64
+	PartDocument = "document" // MediaType application/pdf, Data base64
+)
+
+// Part is one block of a tool result's content.
+type Part struct {
+	Type      string `json:"type"`
+	Text      string `json:"text,omitempty"`
+	MediaType string `json:"media_type,omitempty"`
+	Data      string `json:"data,omitempty"` // base64
+}
+
+// PartsText joins the text parts of a result's content (one newline
+// between parts), the text a client shows.
+func PartsText(parts []Part) string {
+	var out string
+	for _, p := range parts {
+		if p.Type != PartText {
+			continue
+		}
+		if out != "" {
+			out += "\n"
+		}
+		out += p.Text
+	}
+	return out
 }
 
 // Tool is one executable capability. Execute must honour ctx cancellation
