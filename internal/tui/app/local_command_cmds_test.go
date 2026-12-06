@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
+	"github.com/sxh-io/sxh/internal/tui/state"
 )
 
 // Slash command outcomes kept in the conversation as Claude Code 2.1.336
@@ -308,4 +309,27 @@ func TestSystemRecordWithoutDisplayFeature(t *testing.T) {
 	f.command("/resume")
 	f.key("esc")
 	wantRecord(t, f, "resume", "", "Resume cancelled", "", false)
+}
+
+func TestBranchAndStatuslineRecords(t *testing.T) {
+	f := newTUI4Fixture(t, withRecords(scriptSessions), append([]string{"session_list", "session_rename", "fork"}, recFeatures...)...)
+	f.link.Respond("session.fork", map[string]any{"id": "ses-fork", "name": "trybranch", "workspace_path": "/home/dev/src/calc", "status": "ACTIVE"})
+	f.link.Snap = state.Snapshot{Session: state.SessionInfo{ID: "ses-fork", Name: "trybranch", WorkspacePath: "/home/dev/src/calc", Status: "ACTIVE"}}
+	f.command("/branch trybranch")
+	// Kept in the new session, as a system record.
+	var p struct {
+		SessionID string `json:"session_id"`
+		recParams
+	}
+	lastParams(t, f.link, "session.record_local_command", &p)
+	if p.SessionID != "ses-fork" || p.Command != "branch" || p.Args != "trybranch" || p.Display != "system" ||
+		!strings.HasPrefix(p.out(), `Branched session "trybranch". You're now in the new one (ses-fork).`) {
+		t.Fatalf("record %+v %q", p, p.out())
+	}
+
+	g := cfgFixture(t, map[string]string{"tui.json": `{}`}, withRecords(nil), recFeatures...)
+	g.command("/statusline echo hi")
+	wantRecord(t, g, "statusline", "echo hi", "Status line command saved to "+g.m.settingsSource(), "", false)
+	g.command("/statusline off")
+	wantRecord(t, g, "statusline", "off", "Status line command removed from "+g.m.settingsSource(), "", false)
 }
