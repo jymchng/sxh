@@ -12,10 +12,10 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | Priority | done | partial | gap | planned | n.a. | total |
 |---|---|---|---|---|---|---|
 | P0 | 67 | 15 | 0 | 0 | 0 | 82 |
-| P1 | 196 | 32 | 2 | 5 | 1 | 236 |
+| P1 | 201 | 32 | 2 | 5 | 1 | 241 |
 | P2 | 82 | 25 | 7 | 9 | 3 | 126 |
 | P3 | 20 | 5 | 17 | 14 | 21 | 77 |
-| all | 365 | 77 | 26 | 28 | 25 | 521 |
+| all | 370 | 77 | 26 | 28 | 25 | 526 |
 
 ## 1.1 ARCH — cross-cutting rules
 
@@ -339,6 +339,11 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | TOOL-52 | P1 | daemon | `exit_worktree {action: keep\\|remove, discard_changes}` (Claude Code's ExitWorktree) moves the session back t… | done | internal/application/worktree_session.go; internal/tools/builtin/aliases.go; internal/permissions/rulesyntax.go; docs/protocol/workspace.md | go test ./internal/agents -run 'TestEnterExitWorktreeMovesSession\|TestEnterExistingWorktreeByPath'; go test ./internal/permissions | Audit and remaining differences: docs/cc-parity/tool-audit.md §2.13. No running-task check before remove (Claude Code refuses while a task may run in the worktree). |
 | TOOL-53 | P1 | daemon | `task` accepts Claude Code's `isolation: "worktree"`: the child runs in a new worktree `.sxh-worktrees/agent-… | done | internal/tools/builtin/task.go; internal/application/agents_isolation.go; internal/application/agents.go | go test ./internal/agents -run TestTaskIsolationWorktree; go test ./internal/tools/builtin -run TestTaskIsolationInput | Audit and remaining differences: docs/cc-parity/tool-audit.md §2.13. Agent-definition frontmatter isolation is still reported as unsupported. |
 | TOOL-54 | P2 | tui | The TUI shows `EnterWorktree(<name or path>)` and `ExitWorktree(<action>)` rows with the result text, and `wo… | done | internal/tui/transcript/tool_worktree.go; internal/tui/state/reduce_session.go | go test ./internal/tui/transcript -run TestWorktreeToolLines; go test ./internal/tui/state -run TestWorkspaceMoved | Audit and remaining differences: docs/cc-parity/tool-audit.md §2.13. |
+| TOOL-60 | P1 | daemon | `ask_user_question` options take Claude Code's `preview` (Markdown shown in a monospace box; for single-selec… | done | internal/interactions/interactions.go (Option.Preview); internal/tools/builtin/ask.go (schema, preview feature text) | go test ./internal/interactions -run TestQuestionPreviewsAndAnnotations | docs/cc-parity/tool-audit.md 2.6. |
+| TOOL-61 | P1 | both | A question answer takes Claude Code's `annotations` keyed by question text (`preview` of the chosen option, `… | done | internal/interactions/interactions.go (Annotation, ParseQuestionAnswer, QuestionResult); internal/server/routes_interactions.go (question_previews); docs/protocol/interactions.md | go test ./internal/interactions -run TestQuestionPreviewsAndAnnotations; go test ./internal/tui/app -run TestQuestionPreviewAnswer | Claude Code's unanswered/skipped annotations and text/number questions are not ported. |
+| TOOL-62 | P1 | client | The TUI question pane shows previews as Claude Code does: a 30-column option list with the focused option's p… | done | internal/tui/dialogs/question.go (previewView, previewBox, notesLine); internal/tui/app/interactions.go | go test ./internal/tui/dialogs -run TestQuestionPreview; go test ./internal/tui/app -run 'TestGoldenQuestionPreview\|TestQuestionPreviewAnswer' | Preview text is drawn verbatim (monospace), not re-rendered as Markdown. |
+| TOOL-63 | P1 | daemon | `web_fetch` runs Claude Code's domain safety check before a fetch: `GET …/api/web/domain_info?domain=<host>` … | done | internal/web/preflight.go; internal/web/fetch.go (Fetcher.Preflight); internal/application/web.go | go test ./internal/web -run 'TestDomainPreflight\|TestDomainCheckCacheBounds' | Tests use an httptest stand-in; docs/cc-parity/web-tools.md. |
+| TOOL-64 | P1 | daemon | `web.fetch.skip_preflight` (Claude Code's `skipWebFetchPreflight`) or `SXH_SKIP_WEBFETCH_PREFLIGHT` turns the… | done | internal/config/web.go (skip_preflight, preflight_url); internal/application/web.go; docs/configuration.md | go test ./internal/web -run TestDomainPreflight; go test ./internal/config |  |
 
 ## 1.10 PLAN — plan mode, questions, todo checklist
 

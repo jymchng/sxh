@@ -61,10 +61,12 @@ type Question struct {
 	MultiSelect bool             `json:"multi_select"`
 }
 
-// QuestionOption is one offered answer.
+// QuestionOption is one offered answer. Preview is shown beside the
+// options of a single-select question while the option is focused.
 type QuestionOption struct {
 	Label       string `json:"label"`
 	Description string `json:"description"`
+	Preview     string `json:"preview,omitempty"`
 }
 
 // Questions decodes a question payload.

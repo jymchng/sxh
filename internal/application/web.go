@@ -44,6 +44,8 @@ type WebModule struct {
 	s      *Services
 	cache  *web.Cache
 	budget *web.Budget
+	// domains is the domain safety check shared by every session.
+	domains *web.DomainCheck
 }
 
 // Name implements Module.
@@ -53,6 +55,7 @@ func (m *WebModule) Name() string { return WebModuleName }
 func (m *WebModule) Init(s *Services) error {
 	m.s = s
 	m.cache = web.NewCache(func() time.Duration { return m.cacheTTL(netx.Aliased(os.LookupEnv)) }, 0)
+	m.domains = &web.DomainCheck{URL: s.cfg.Web.Fetch.PreflightURL}
 	m.budget = web.NewBudget(func() int { return m.searchLimit(netx.Aliased(os.LookupEnv)) })
 	permissions.RegisterPreapproved(web.ToolFetch, web.PreapprovedURL)
 	s.RegisterToolProvider(m.toolProvider)
@@ -65,6 +68,7 @@ func (m *WebModule) Recover(context.Context) error { return nil }
 // Close implements Module.
 func (m *WebModule) Close(context.Context) error {
 	m.cache.Clear()
+	m.domains.Clear()
 	return nil
 }
 
@@ -147,6 +151,9 @@ func (m *WebModule) fetcher(lookup netx.Lookup, sessionID string) *web.Fetcher {
 		f.SaveBinary = func(body []byte, contentType string) (string, error) {
 			return saveWebBinary(dir, body, contentType)
 		}
+	}
+	if v, _ := lookup("SXH_SKIP_WEBFETCH_PREFLIGHT"); !truthyEnv(v) && !m.s.cfg.Web.Fetch.SkipPreflight {
+		f.Preflight = m.domains
 	}
 	if d, ok := netx.Millis(lookup, "SXH_WEBFETCH_DEADLINE_MS"); ok {
 		f.Deadline = min(d, web.DefaultDeadline)
