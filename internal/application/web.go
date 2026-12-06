@@ -1,0 +1,350 @@
+package application
+
+import (
+	"context"
+	"crypto/rand"
+	"errors"
+	"fmt"
+	"io"
+	"mime"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/sxh-io/sxh/internal/domain/session"
+	"github.com/sxh-io/sxh/internal/netx"
+	"github.com/sxh-io/sxh/internal/permissions"
+	"github.com/sxh-io/sxh/internal/providers"
+	"github.com/sxh-io/sxh/internal/providers/anthropic"
+	"github.com/sxh-io/sxh/internal/providers/openai"
+	"github.com/sxh-io/sxh/internal/tools"
+	"github.com/sxh-io/sxh/internal/tools/builtin"
+	"github.com/sxh-io/sxh/internal/web"
+	"github.com/sxh-io/sxh/internal/workspace"
+)
+
+// Web tools (docs/cc-parity/web-tools.md): web_fetch and web_search,
+// Claude Code's WebFetch and WebSearch. The module builds them for every
+// session registry: web_fetch reads a page through the session's network
+// and has a small model answer the call's prompt about it; web_search
+// runs on the session's provider (Anthropic's server-side search) or a
+// configured search API, and is left out when there is none, as Claude
+// Code leaves WebSearch out where its provider cannot search.
+
+// WebModuleName names the web tools module.
+const WebModuleName = "web"
+
+func init() { RegisterModule(WebModuleName, func() Module { return &WebModule{} }) }
+
+// WebModule provides web_fetch and web_search.
+type WebModule struct {
+	s      *Services
+	cache  *web.Cache
+	budget *web.Budget
+}
+
+// Name implements Module.
+func (m *WebModule) Name() string { return WebModuleName }
+
+// Init implements Module.
+func (m *WebModule) Init(s *Services) error {
+	m.s = s
+	m.cache = web.NewCache(func() time.Duration { return m.cacheTTL(netx.Aliased(os.LookupEnv)) }, 0)
+	m.budget = web.NewBudget(func() int { return m.searchLimit(netx.Aliased(os.LookupEnv)) })
+	permissions.RegisterPreapproved(web.ToolFetch, web.PreapprovedURL)
+	s.RegisterToolProvider(m.toolProvider)
+	return nil
+}
+
+// Recover implements Module.
+func (m *WebModule) Recover(context.Context) error { return nil }
+
+// Close implements Module.
+func (m *WebModule) Close(context.Context) error {
+	m.cache.Clear()
+	return nil
+}
+
+func (m *WebModule) cacheTTL(lookup netx.Lookup) time.Duration {
+	if d, ok := netx.Millis(lookup, "SXH_WEBFETCH_CACHE_TTL_MS"); ok {
+		return d
+	}
+	if d := m.s.cfg.Web.Fetch.CacheTTL.D(); d > 0 {
+		return d
+	}
+	return web.DefaultCacheTTL
+}
+
+func (m *WebModule) searchLimit(lookup netx.Lookup) int {
+	if v, ok := netx.Aliased(lookup)("SXH_MAX_WEB_SEARCHES_PER_SESSION"); ok {
+		if n, err := strconv.Atoi(strings.TrimSpace(v)); err == nil && n >= 0 {
+			return n
+		}
+	}
+	if n := m.s.cfg.Web.Search.MaxPerSession; n > 0 {
+		return n
+	}
+	return web.DefaultSearchBudget
+}
+
+func truthyEnv(v string) bool {
+	switch strings.ToLower(strings.TrimSpace(v)) {
+	case "1", "true", "yes", "on":
+		return true
+	}
+	return false
+}
+
+// toolProvider builds the session's web tools. Without a session
+// (tools.list) both are described.
+func (m *WebModule) toolProvider(_ *workspace.Workspace, info builtin.SessionInfo) ([]tools.Tool, error) {
+	lookup := netx.Aliased(os.LookupEnv)
+	ctx := context.Background()
+	var sess *session.Session
+	if info.SessionID != "" {
+		if got, err := m.s.SessionGet(ctx, info.SessionID); err == nil {
+			sess = got
+			if env := m.s.SessionNetEnv(ctx, sess); env != nil && env.Lookup() != nil {
+				lookup = netx.Aliased(env.Lookup())
+			}
+		}
+	}
+	var out []tools.Tool
+	if v, _ := lookup("SXH_DISABLE_WEB_FETCH"); !truthyEnv(v) && !m.s.cfg.Web.Fetch.Disabled {
+		out = append(out, &web.FetchTool{
+			Fetcher:   m.fetcher(lookup, info.SessionID),
+			Summarize: m.summarizer(info.SessionID),
+			SessionID: info.SessionID,
+			TTL:       m.cacheTTL(lookup),
+		})
+	}
+	if sess == nil {
+		if info.SessionID == "" && m.s.cfg.Web.Search.Backend != "off" {
+			out = append(out, &web.SearchTool{Budget: m.budget})
+		}
+		return out, nil
+	}
+	if searcher := m.searcher(sess, lookup); searcher != nil {
+		out = append(out, &web.SearchTool{Searcher: searcher, Budget: m.budget, SessionID: info.SessionID})
+	}
+	return out, nil
+}
+
+func (m *WebModule) fetcher(lookup netx.Lookup, sessionID string) *web.Fetcher {
+	f := &web.Fetcher{
+		Client:      func(ctx context.Context) *http.Client { return netx.ClientFor(ctx, 0) },
+		UserAgent:   "sxh-User (" + netx.UserAgent() + "; +https://github.com/sxh-io/sxh)",
+		Cache:       m.cache,
+		DotlessHint: " To reach a local server, use execute_shell with curl instead.",
+	}
+	if sm := m.s.shellMod(); sm != nil && sessionID != "" {
+		// A binary body (a PDF, an image) is kept where the session's
+		// saved outputs are, which the model may read (sessionFile).
+		dir := sm.outputDir(sessionID)
+		f.SaveBinary = func(body []byte, contentType string) (string, error) {
+			return saveWebBinary(dir, body, contentType)
+		}
+	}
+	if d, ok := netx.Millis(lookup, "SXH_WEBFETCH_DEADLINE_MS"); ok {
+		f.Deadline = min(d, web.DefaultDeadline)
+		if d == 0 {
+			f.Deadline = -1
+		}
+	}
+	return f
+}
+
+// saveWebBinary writes a fetched binary body to dir as
+// webfetch-<ms>-<random><ext> (Claude Code's name).
+func saveWebBinary(dir string, body []byte, contentType string) (string, error) {
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return "", err
+	}
+	ext := ".bin"
+	if t, _, err := mime.ParseMediaType(contentType); err == nil {
+		switch t {
+		case "application/pdf":
+			ext = ".pdf"
+		default:
+			if exts, _ := mime.ExtensionsByType(t); len(exts) > 0 {
+				ext = exts[0]
+			}
+		}
+	}
+	var rnd [3]byte
+	_, _ = rand.Read(rnd[:])
+	path := filepath.Join(dir, fmt.Sprintf("webfetch-%d-%x%s", time.Now().UnixMilli(), rnd, ext))
+	if err := os.WriteFile(path, body, 0o600); err != nil {
+		return "", err
+	}
+	return path, nil
+}
+
+// providerKind names an adapter's wire format: anthropic, openai or "".
+func providerKind(p providers.Provider) string {
+	for p != nil {
+		switch x := p.(type) {
+		case *anthropic.Adapter:
+			return "anthropic"
+		case *openai.Adapter:
+			return "openai"
+		case *providers.WithFallback:
+			p = x.Primary
+		default:
+			return ""
+		}
+	}
+	return ""
+}
+
+// webModel resolves a provider and model for a web side request:
+// provider/model from the configuration, else the session's.
+func (m *WebModule) webModel(sessionID, provName, model string) (providers.Provider, string, string, error) {
+	sess, err := m.s.SessionGet(context.Background(), sessionID)
+	if err != nil {
+		return nil, "", "", err
+	}
+	ms, err := m.s.modelSettings(sess)
+	if err != nil {
+		return nil, "", "", err
+	}
+	prov, name, mod := ms.Provider, ms.ProviderName, ms.Model
+	if provName != "" {
+		p, err := m.s.provReg.Get(provName)
+		if err != nil {
+			return nil, "", "", fmt.Errorf("web: provider %s: %w", provName, err)
+		}
+		prov, name, mod = p, provName, m.s.providerModel(provName)
+	}
+	if model != "" {
+		mod = model
+	}
+	return prov, name, mod, nil
+}
+
+// summarizer is the small, fast model call of web_fetch: tool-less, no
+// system prompt, one user message.
+func (m *WebModule) summarizer(sessionID string) web.Summarizer {
+	return func(ctx context.Context, user string) (string, error) {
+		if sessionID == "" {
+			return "", errors.New("web_fetch needs a session")
+		}
+		c := m.s.cfg.Web.Fetch
+		prov, _, model, err := m.webModel(sessionID, c.Provider, c.Model)
+		if err != nil {
+			return "", err
+		}
+		if c.Model == "" && providerKind(prov) == "anthropic" {
+			lookup := netx.LookupFor(ctx)
+			for _, k := range []string{"SXH_ANTHROPIC_DEFAULT_HAIKU_MODEL", "SXH_ANTHROPIC_SMALL_FAST_MODEL"} {
+				if v, ok := lookup(k); ok && strings.TrimSpace(v) != "" {
+					model = strings.TrimSpace(v)
+					break
+				}
+			}
+		}
+		return completeText(ctx, prov, providers.Request{
+			Model: model, MaxTokens: 4096,
+			Messages: []providers.Message{{Role: providers.RoleUser, Blocks: []providers.ContentBlock{providers.TextBlock{Text: user}}}},
+		})
+	}
+}
+
+// completeText runs one request and returns the answer's text.
+func completeText(ctx context.Context, prov providers.Provider, req providers.Request) (string, error) {
+	stream, err := prov.CreateResponse(ctx, req)
+	if err != nil {
+		return "", err
+	}
+	defer stream.Close()
+	var text strings.Builder
+	for {
+		ev, err := stream.Next(ctx)
+		if errors.Is(err, providers.ErrStreamClosed) || errors.Is(err, io.EOF) {
+			break
+		}
+		if err != nil {
+			return "", err
+		}
+		switch ev.Kind {
+		case providers.EventDelta:
+			text.WriteString(ev.Delta)
+		case providers.EventMessageComplete:
+			if ev.Message != nil {
+				return ev.Message.Text(), nil
+			}
+			return text.String(), nil
+		case providers.EventError:
+			return "", ev.Err
+		}
+	}
+	return text.String(), nil
+}
+
+// searcher resolves the session's search backend (nil = no web_search).
+func (m *WebModule) searcher(sess *session.Session, lookup netx.Lookup) web.Searcher {
+	c := m.s.cfg.Web.Search
+	switch c.Backend {
+	case "off":
+		return nil
+	case "brave", "tavily", "searxng":
+		return m.apiSearcher(c.Backend, lookup)
+	case "provider":
+		return m.providerSearcher(sess)
+	}
+	// auto: the session's provider when it searches like Claude Code's
+	// (Anthropic), else a search API set up in the environment.
+	if s := m.providerSearcher(sess); s != nil && s.Name() == "anthropic" {
+		return s
+	}
+	for _, b := range []struct{ name, env string }{{"brave", "BRAVE_API_KEY"}, {"tavily", "TAVILY_API_KEY"}, {"searxng", "SXH_SEARXNG_URL"}} {
+		if v, ok := lookup(b.env); ok && strings.TrimSpace(v) != "" {
+			return m.apiSearcher(b.name, lookup)
+		}
+	}
+	return nil
+}
+
+func (m *WebModule) providerSearcher(sess *session.Session) web.Searcher {
+	c := m.s.cfg.Web.Search
+	prov, _, model, err := m.webModel(sess.ID, c.Provider, c.Model)
+	if err != nil {
+		return nil
+	}
+	ws, ok := providers.WebSearcherOf(prov)
+	if !ok {
+		return nil
+	}
+	kind := providerKind(prov)
+	if kind == "" {
+		kind = "provider"
+	}
+	return &web.ProviderSearcher{Backend: kind, S: ws, Model: model}
+}
+
+func (m *WebModule) apiSearcher(backend string, lookup netx.Lookup) web.Searcher {
+	c := m.s.cfg.Web.Search
+	keyEnv := c.APIKeyEnv
+	if keyEnv == "" {
+		switch backend {
+		case "brave":
+			keyEnv = "BRAVE_API_KEY"
+		case "tavily":
+			keyEnv = "TAVILY_API_KEY"
+		case "searxng":
+			keyEnv = "SXH_SEARXNG_API_KEY"
+		}
+	}
+	key, _ := lookup(keyEnv)
+	u := c.URL
+	if u == "" && backend == "searxng" {
+		u, _ = lookup("SXH_SEARXNG_URL")
+	}
+	return &web.APISearcher{
+		Backend: backend, URL: strings.TrimSpace(u), APIKey: strings.TrimSpace(key),
+		Client: func(ctx context.Context) *http.Client { return netx.ClientFor(ctx, 0) },
+	}
+}

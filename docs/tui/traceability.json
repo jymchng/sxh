@@ -2642,6 +2642,54 @@
     "tests": "internal/tools/builtin: TestGrepOutputModes, TestGrepPagination, TestGrepErrorsAndLegacyInput, TestSplitGlobs, TestFileToolsOutsideThroughGate",
     "notes": "Searches in Go (RE2) instead of running rg; query/regex/max_hits of earlier versions still taken. docs/cc-parity/edit-grep.md."
   },
+  "TOOL-10": {
+    "status": "done",
+    "impl": "internal/web/tools.go (FetchTool: schema, Validate), internal/web/prompts.go (FetchDescription), internal/web/fetch.go (ValidURL, limits)",
+    "tests": "internal/web: TestFetch, TestFetchTool",
+    "notes": "Study and remaining differences: docs/cc-parity/web-tools.md."
+  },
+  "TOOL-11": {
+    "status": "done",
+    "impl": "internal/web/fetch.go (Fetch, get, PermittedRedirect), internal/web/prompts.go (RedirectText, HTTPErrorText)",
+    "tests": "internal/web: TestFetch, TestPermittedRedirect, TestFetchTool",
+    "notes": "docs/cc-parity/web-tools.md."
+  },
+  "TOOL-12": {
+    "status": "done",
+    "impl": "internal/web/markdown.go (HTMLToMarkdown), internal/web/prompts.go (SecondaryPrompt, PartialNote, PastEnd, BinaryNote), internal/application/web.go (summarizer, saveWebBinary)",
+    "tests": "internal/web: TestHTMLToMarkdown, TestFetchTool, TestFetchBinary",
+    "notes": "No domain preflight, no quote-cap experiment. docs/cc-parity/web-tools.md."
+  },
+  "TOOL-13": {
+    "status": "done",
+    "impl": "internal/web/fetch.go (Cache), internal/application/web.go (cacheTTL, fetcher via netx.ClientFor), internal/config/web.go, internal/envx/envx.go",
+    "tests": "internal/web: TestFetch, TestCacheBounds, TestMinutes; internal/application: TestWebToolsListed",
+    "notes": "docs/configuration.md#web."
+  },
+  "TOOL-14": {
+    "status": "done",
+    "impl": "internal/web/preapproved.go, internal/permissions/preapproved.go (RegisterPreapproved, domain grants), internal/permissions/rules.go (Evaluate, GrantOptions, TitleFor), internal/permissions/grants.go (withDomain)",
+    "tests": "internal/permissions: TestWebFetchPermissions; internal/web: TestPreapproved",
+    "notes": "docs/cc-parity/web-tools.md."
+  },
+  "TOOL-15": {
+    "status": "done",
+    "impl": "internal/web/tools.go (SearchTool, Budget), internal/web/prompts.go (SearchDescription, SearchSchema, SearchResultText, BudgetText), internal/web/search.go (FromBlocks, filterOutcome)",
+    "tests": "internal/web: TestSearchTool",
+    "notes": "docs/cc-parity/web-tools.md."
+  },
+  "TOOL-16": {
+    "status": "done",
+    "impl": "internal/providers/anthropic/websearch.go, internal/providers/openai/websearch.go, internal/providers/websearch.go, internal/web/search.go (ProviderSearcher, APISearcher), internal/application/web.go (searcher)",
+    "tests": "internal/providers/anthropic: TestWebSearchServerTool; internal/providers/openai: TestWebSearchOptions; internal/web: TestAPISearchers; internal/application: TestWebToolsListed",
+    "notes": "Other providers use web.search.backend (provider, brave, tavily, searxng). docs/cc-parity/web-tools.md."
+  },
+  "TOOL-17": {
+    "status": "done",
+    "impl": "internal/tui/transcript/tool_web.go, internal/tui/linear/tools.go, internal/tui/dialogs/permission.go (describeWeb), internal/runtime/agent/loop.go (tool_result web field), internal/server/routes_web.go (feature web_tools), docs/protocol/turns.md",
+    "tests": "internal/tui/transcript: TestWebToolRows; internal/tui/dialogs: TestPermissionWebPrompts; internal/permissions: TestWebFetchPermissions (titles)",
+    "notes": "docs/cc-parity/web-tools.md."
+  },
   "TOOL-20": {
     "status": "done",
     "impl": "internal/tools/builtin/read.go (args, limits, numbering, banners, reminders, EISDIR, did-you-mean), aliases.go (Read maps pages/allow_large), filestate.go (reads recorded)",

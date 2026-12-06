@@ -140,7 +140,7 @@ everything below it.
 | `Agent`, `Task` | `task` |
 | `Skill`, `TodoWrite`, `SendMessage`, `Monitor` | `skill`, `todo_write`, `send_message`, `monitor` |
 | `BashOutput`, `KillShell` | `process_output`, `process_stop` |
-| `WebFetch`, `WebSearch` | `web_fetch`, `web_search` (no built-in tool has these names yet; the rules apply to a tool so named) |
+| `WebFetch`, `WebSearch` | `web_fetch`, `web_search` ([cc-parity/web-tools.md](cc-parity/web-tools.md)) |
 
 `Read(path)` does not restrict `search_text` and `search_files`: their
 argument is a query, not a path.

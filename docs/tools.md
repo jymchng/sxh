@@ -53,6 +53,8 @@ error results anyway).
 | `notebook_edit` | Claude Code's NotebookEdit: `replace`, `insert` or `delete` one cell of a `.ipynb` (`cell_id`, `new_source`, `cell_type`, `edit_mode`); needs a prior `read_file` of the notebook |
 | `search_text` | Claude Code's Grep: regex `pattern` below `path`, `glob`/`type`, output modes, context lines, `head_limit`/`offset`, ripgrep's ignore rules |
 | `execute_shell` | the user's shell with its snapshot, a working directory that carries over, per-call `timeout`, `description`, process group, output saved to a file past 30000 bytes — `ask` by default ([shell](protocol/shell.md)) |
+| `web_fetch` | Claude Code's WebFetch: fetches `url` (http upgraded to https, same-host redirects followed, others returned), HTML to Markdown, a small model answers `prompt`; `offset` reads on through long pages; 15-minute cache; per-host permission, documentation hosts preapproved ([web-tools](cc-parity/web-tools.md)) |
+| `web_search` | Claude Code's WebSearch: `query`, `allowed_domains`/`blocked_domains`; runs on an Anthropic provider's server-side search or a configured backend, absent when there is none ([configuration](configuration.md#web)) |
 | `git_status` / `git_diff` / `git_commit` | porcelain/stat/commit |
 | `create_worktree` / `remove_worktree` | managed under `.sxh-worktrees/` |
 

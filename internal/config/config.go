@@ -90,6 +90,8 @@ type Config struct {
 	// Network configures outbound connections: proxy, TLS, model
 	// request timeouts and retries (config/network.go).
 	Network Network `json:"network"`
+	// Web configures web_fetch and web_search (config/web.go).
+	Web Web `json:"web"`
 }
 
 // Database configures the SQLite control-plane store.

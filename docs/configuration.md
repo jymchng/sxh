@@ -417,6 +417,12 @@ the source uses a Claude Code name that has no entry.
 | `SXH_STOP_HOOK_BLOCK_CAP` | `CLAUDE_CODE_STOP_HOOK_BLOCK_CAP` | reads | consecutive Stop-hook blocks honoured (default 8) |
 | `SXH_SUBAGENT_EFFORT` | `CLAUDE_CODE_SUBAGENT_EFFORT` | reads | default effort of subagents (agents.subagent_effort) |
 | `SXH_DISABLE_BACKGROUND_TASKS` | `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS` | reads | run every subagent in the foreground (agents.disable_background_tasks) |
+| `SXH_DISABLE_WEB_FETCH` | `CLAUDE_CODE_DISABLE_WEB_FETCH` | reads | remove the web_fetch tool |
+| `SXH_WEBFETCH_CACHE_TTL_MS` | `CLAUDE_CODE_WEBFETCH_CACHE_TTL_MS` | reads | how long web_fetch reuses a fetched page, milliseconds (default 900000) |
+| `SXH_WEBFETCH_DEADLINE_MS` | `CLAUDE_CODE_WEBFETCH_DEADLINE_MS` | reads | deadline of one web_fetch download, redirects included, milliseconds (default 300000) |
+| `SXH_MAX_WEB_SEARCHES_PER_SESSION` | `CLAUDE_CODE_MAX_WEB_SEARCHES_PER_SESSION` | reads | web_search calls a session may make (default 200) |
+| `SXH_ANTHROPIC_DEFAULT_HAIKU_MODEL` | `ANTHROPIC_DEFAULT_HAIKU_MODEL` | reads | small, fast model that reads web_fetch pages on an anthropic provider |
+| `SXH_ANTHROPIC_SMALL_FAST_MODEL` | `ANTHROPIC_SMALL_FAST_MODEL` | reads | older name of the small, fast model (used when ANTHROPIC_DEFAULT_HAIKU_MODEL is unset) |
 | `SXH_CONFIG_DIR` | `CLAUDE_CONFIG_DIR` | reads | Claude Code's configuration directory (default ~/.claude), whose settings.json env sxh reads; not sxh's own configuration directory |
 | `SXH_PROJECT_DIR` | `CLAUDE_PROJECT_DIR` | sets | workspace root, in hook, MCP server and monitor environments |
 | `SXH_PLUGIN_ROOT` | `CLAUDE_PLUGIN_ROOT` | sets | plugin directory, in plugin hook and monitor environments and ${...} substitution |
@@ -448,6 +454,54 @@ any type) stays distinct from `SXH_ANTHROPIC_CUSTOM_HEADERS`.
 | `tools.shell_output_limit` | — | `30000` |
 | `tools.shell_env_allow` | — | `[]` |
 | `tools.max_output_bytes` | `SXH_MAX_OUTPUT_BYTES` | `1MiB` |
+
+## web
+
+`web_fetch` and `web_search`, Claude Code's WebFetch and WebSearch
+([cc-parity/web-tools.md](cc-parity/web-tools.md)).
+
+```json
+{
+  "web": {
+    "fetch":  { "provider": "", "model": "", "cache_ttl": "15m", "disabled": false },
+    "search": { "backend": "auto", "provider": "", "model": "",
+                "url": "", "api_key_env": "", "max_per_session": 200 }
+  }
+}
+```
+
+| Key | Env | Default |
+|---|---|---|
+| `web.fetch.disabled` | `SXH_DISABLE_WEB_FETCH` | `false` (removes `web_fetch`) |
+| `web.fetch.provider`, `web.fetch.model` | `SXH_ANTHROPIC_DEFAULT_HAIKU_MODEL`, `SXH_ANTHROPIC_SMALL_FAST_MODEL` (anthropic only, when `model` is empty) | the session's provider and model |
+| `web.fetch.cache_ttl` | `SXH_WEBFETCH_CACHE_TTL_MS` | `15m` |
+| — | `SXH_WEBFETCH_DEADLINE_MS` | `300000` (one fetch, redirects included) |
+| `web.search.backend` | — | `auto` |
+| `web.search.provider`, `web.search.model` | — | the session's provider and model |
+| `web.search.url` | `SXH_SEARXNG_URL` (searxng) | the API's public endpoint |
+| `web.search.api_key_env` | `BRAVE_API_KEY`, `TAVILY_API_KEY`, `SXH_SEARXNG_API_KEY` | per backend |
+| `web.search.max_per_session` | `SXH_MAX_WEB_SEARCHES_PER_SESSION` | `200` |
+
+**Reading a page.** `web_fetch` gives the page to a small, fast model
+with the call's prompt. The model is `web.fetch.provider`/`model` when
+set; otherwise the session's provider, with the Haiku model named by
+`ANTHROPIC_DEFAULT_HAIKU_MODEL` (then `ANTHROPIC_SMALL_FAST_MODEL`) on an
+anthropic provider, else the session's model. Pages are fetched through
+the session's network settings (proxy, CA, the session's environment;
+see `network`).
+
+**Search backends** (`web.search.backend`):
+
+| Value | Searches with |
+|---|---|
+| `auto` | the session's provider when it is `anthropic` (the server-side `web_search_20250305` tool, as Claude Code); else the first search API whose key or URL is set (`BRAVE_API_KEY`, `TAVILY_API_KEY`, `SXH_SEARXNG_URL`); else **no `web_search` tool** (Claude Code leaves WebSearch out where it cannot search) |
+| `provider` | the provider's own search: `anthropic` (server tool) or `openai` (chat completions `web_search_options`, for OpenAI search models and gateways that map it, e.g. LiteLLM) |
+| `brave`, `tavily`, `searxng` | that search API |
+| `off` | no `web_search` tool |
+
+An OpenAI-compatible endpoint that ignores `web_search_options` answers
+from the model's memory, so `auto` does not pick it: set `provider`
+explicitly for a gateway known to search.
 
 ## mcp
 
