@@ -13,6 +13,8 @@ import (
 
 	"github.com/sxh-io/sxh/internal/domain/event"
 	"github.com/sxh-io/sxh/internal/domain/session"
+	"github.com/sxh-io/sxh/internal/procs"
+	"github.com/sxh-io/sxh/internal/storage/sqlite"
 	"github.com/sxh-io/sxh/internal/tools"
 	"github.com/sxh-io/sxh/internal/tools/builtin"
 	"github.com/sxh-io/sxh/internal/workspace"
@@ -68,8 +70,11 @@ const (
 	wtLeaveHint = "Use exit_worktree to leave mid-session."
 	wtNoop      = "No-op: there is no active enter_worktree session to exit. This tool only operates on worktrees created by enter_worktree in the current session — it will not touch worktrees created manually or in a previous session. No filesystem changes were made."
 	wtConfirm   = `Confirm with the user, then re-invoke with discard_changes: true — or use action: "keep" to preserve the worktree.`
-	wtRefuse    = `Refusing to remove without explicit confirmation. Confirm with the user, then re-invoke with discard_changes: true to proceed — or use action: "keep" to preserve the worktree.`
-	wtResumed   = " A worktree with this name already existed and was resumed as-is — it may carry an earlier session’s commits. Pass a different name if you wanted a fresh worktree."
+	// wtTaskWait follows Claude Code's refusal for a task still running
+	// in the worktree (TOOL-72).
+	wtTaskWait = `Wait for the task to finish, or ask the user before stopping it, then call this tool again — or use action: "keep" to preserve the worktree.`
+	wtRefuse   = `Refusing to remove without explicit confirmation. Confirm with the user, then re-invoke with discard_changes: true to proceed — or use action: "keep" to preserve the worktree.`
+	wtResumed  = " A worktree with this name already existed and was resumed as-is — it may carry an earlier session’s commits. Pass a different name if you wanted a fresh worktree."
 )
 
 // worktreeProvider contributes enter_worktree and exit_worktree.
@@ -195,6 +200,11 @@ func (m *workspaceModule) ExitWorktree(ctx context.Context, ws *workspace.Worksp
 	remove := req.Action == "remove"
 	if remove && st.EnteredExisting {
 		return wtError(`This session is not the owner of the worktree at %s — it entered a pre-existing worktree via enter_worktree({path}) — so this tool will not remove it. Use action: "keep" to return to %s. If no other session is using it, remove it yourself with `+"`git worktree remove`"+`.`, st.WorktreePath, st.OriginalPath)
+	}
+	if remove && !req.DiscardChanges {
+		if id := m.runningTaskIn(ctx, sess.ID, st.WorktreePath); id != "" {
+			return wtError("Nothing was removed: task %s is still running and may be working in this worktree, and removing the worktree now could lose that work or land it in the main checkout. %s", id, wtTaskWait)
+		}
 	}
 	files, commits, changesErr := 0, 0, error(nil)
 	if remove {
@@ -393,4 +403,35 @@ func excludeWorktreeDir(ctx context.Context, top string) {
 		_, _ = f.WriteString("\n")
 	}
 	_, _ = f.WriteString(line + "\n")
+}
+
+// runningTaskIn returns the id of a task of the session that is still
+// running in the worktree at dir: a background process whose directory
+// lies in it (monitors stop with the session and do not count) or a
+// subagent whose workspace lies in it. As in Claude Code, exit_worktree
+// remove refuses while one runs, unless discard_changes (TOOL-72).
+func (m *workspaceModule) runningTaskIn(ctx context.Context, sessionID, dir string) string {
+	s := m.s
+	if mgr := ProcsOf(s); mgr != nil {
+		if list, err := mgr.List(ctx, sessionID); err == nil {
+			for _, p := range list {
+				if p.Status == procs.StatusRunning && p.StartedBy != procs.StartedByMonitor && workspace.Within(dir, p.Cwd) {
+					return p.ID
+				}
+			}
+		}
+	}
+	if am := s.Agents(); am != nil {
+		if runs, err := am.runs.RunsByParentTx(ctx, s.db.SQL(), sessionID); err == nil {
+			for _, r := range runs {
+				if r.Status != sqlite.RunRunning {
+					continue
+				}
+				if child, err := s.SessionGet(ctx, r.ChildSessionID); err == nil && workspace.Within(dir, child.WorkspacePath) {
+					return r.ChildSessionID
+				}
+			}
+		}
+	}
+	return ""
 }
