@@ -45,35 +45,39 @@ default in the Makefile stays at 90 per the PRD.
 
 ## Install
 
-```sh
-curl -fsSL https://raw.githubusercontent.com/jymchng/sxh/main/install.sh | sh
-```
-
-The script detects your OS and CPU (Linux or macOS, amd64 or arm64),
-downloads the latest release archive, verifies its SHA-256 checksum and
-installs two binaries into `~/.local/bin`, without sudo:
-
-| Binary | What it is |
-|---|---|
-| `sxh` | the terminal UI (the default action) and the command-line client (`sxh daemon …`, `sxh session …`) |
-| `sxh-daemon` | the daemon; `sxh` starts it on demand |
-
-If `~/.local/bin` is not on your `PATH`, the script prints the line to
-add. Options are environment variables:
-
-| Variable | Meaning |
-|---|---|
-| `SXH_VERSION` | install this release (`v0.2.0` or `0.2.0`) instead of the latest |
-| `SXH_INSTALL_DIR` | install here instead of `~/.local/bin` |
-| `SXH_DOWNLOAD_BASE` | release base URL, for a mirror (default `https://github.com/jymchng/sxh/releases`) |
+The repository is private. Install and authenticate the [GitHub CLI](https://cli.github.com/) with `gh auth login`, using an account with access to `jymchng/sxh`. Then run this copy-paste command to download the latest release, verify its SHA-256 checksum, and install both binaries:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/jymchng/sxh/main/install.sh | SXH_VERSION=v0.2.0 sh
+(
+  set -eu
+  repo=jymchng/sxh
+  tag=$(gh release view --repo "$repo" --json tagName --jq .tagName)
+  case "$(uname -s)" in Linux) os=linux ;; Darwin) os=darwin ;; *) echo "Unsupported OS" >&2; exit 1 ;; esac
+  case "$(uname -m)" in x86_64|amd64) arch=amd64 ;; arm64|aarch64) arch=arm64 ;; *) echo "Unsupported architecture" >&2; exit 1 ;; esac
+  name="sxh_${tag#v}_${os}_${arch}"
+  archive="$name.tar.gz"
+  tmp=$(mktemp -d)
+  trap 'rm -rf "$tmp"' EXIT
+  gh release download "$tag" --repo "$repo" --dir "$tmp" --pattern "$archive" --pattern "$archive.sha256"
+  if command -v sha256sum >/dev/null 2>&1; then
+    (cd "$tmp" && sha256sum -c "$archive.sha256")
+  else
+    (cd "$tmp" && shasum -a 256 -c "$archive.sha256")
+  fi
+  tar -xzf "$tmp/$archive" -C "$tmp"
+  dest=${SXH_INSTALL_DIR:-"$HOME/.local/bin"}
+  mkdir -p "$dest"
+  install -m 755 "$tmp/$name/sxh" "$tmp/$name/sxh-daemon" "$dest/"
+  echo "Installed $tag to $dest"
+)
 ```
 
-**Upgrade:** run the same command again; it replaces both binaries. A
-daemon that is already running keeps the old version until you stop it:
-`sxh daemon stop` (the next `sxh` starts the new one; sessions are kept).
+The command supports Linux and macOS on amd64 and arm64. It installs `sxh` and
+`sxh-daemon` into `~/.local/bin` by default; set `SXH_INSTALL_DIR` to use another
+directory. Add the destination to your `PATH` if necessary.
+
+**Upgrade:** run the same command again. A daemon that is already running keeps
+the old version until you stop it with `sxh daemon stop`; sessions are kept.
 
 **Uninstall:** `sxh daemon stop; rm ~/.local/bin/sxh ~/.local/bin/sxh-daemon`.
 Sessions and logs live in `~/.local/share/sxh`, settings in
