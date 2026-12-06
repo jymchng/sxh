@@ -227,7 +227,7 @@ func TestConfigBrokenFileIsNotOverwritten(t *testing.T) {
 	f.command("/config")
 	// The problem replaces the storage line; the path's tail may be cut
 	// with "…" when the temp directory is long, so match its stable part.
-	f.mustContain(".config/sxh/tui")
+	f.mustContain(".config/sxh/")
 	f.key("down")
 	f.key("down")
 	f.key("right") // motion → reduced: applied, not saved

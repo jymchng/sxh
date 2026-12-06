@@ -56,9 +56,11 @@ func TestExportToFile(t *testing.T) {
 	if err != nil || !strings.Contains(string(b), "write a calculator") {
 		t.Fatalf("file %q %v", b, err)
 	}
-	// The path is the full one; a long temp path (macOS) wraps, so only
-	// the start of the line is matched (the file check above holds).
-	f.mustContain("Conversation exported to /")
+	// The path is the full one; a long temp path (macOS, or TMPDIR set)
+	// wraps before it, so only the text and the file name are matched (the
+	// file check above holds).
+	f.mustContain("Conversation exported to")
+	f.mustContain("notes.md")
 }
 
 // Claude Code 2.1.336: a relative name is taken from the session's current
