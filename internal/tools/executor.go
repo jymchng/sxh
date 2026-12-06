@@ -150,6 +150,15 @@ func (e *Executor) ExecuteCall(ctx context.Context, c Call) (Result, error) {
 		scope = ps.PathScope(WithCall(ctx, CallContext{SessionID: c.SessionID, TurnID: c.TurnID, CallID: c.CallID, Tool: name}), c.Input)
 	}
 
+	// A Validator refuses a call before the gate asks anything.
+	if v, ok := tool.(Validator); ok {
+		vctx := WithCall(ctx, CallContext{SessionID: c.SessionID, TurnID: c.TurnID, CallID: c.CallID, Tool: name})
+		if refusal := v.Validate(vctx, c.Input); refusal != "" {
+			audit("tool.execution.failed", map[string]any{"reason": refusal, "is_error": true})
+			return Result{Output: refusal, IsError: true, Data: map[string]any{"tool": name, "duration_ms": time.Since(start).Milliseconds()}}, nil
+		}
+	}
+
 	// A Previewer's value reaches clients before the permission prompt
 	// (tool.preview) and stays with a denied call's result. A file
 	// outside the working directories is not read before the gate has

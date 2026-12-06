@@ -1,0 +1,188 @@
+package builtin
+
+import (
+	"container/list"
+	"crypto/sha256"
+	"os"
+	"strings"
+	"sync"
+	"time"
+)
+
+// The read state of the file tools, per session, as Claude Code 2.1.336
+// keeps it (its readFileState): edit_file and write_file change an
+// existing file only when the session has read it with read_file (or
+// written it with edit_file or write_file) and the file has not changed
+// on disk since. See docs/cc-parity/edit-grep.md.
+//
+// Claude Code keeps an LRU cache of at most 5000 files per conversation
+// (BD=5000; 25 MiB of content, but it keeps the text of a file only up
+// to 4 KiB and a hash beyond, so the entry count is what binds). An
+// entry records the read's modification time (floor of mtimeMs), the
+// lines read (offset, limit) and whether the read showed only part of
+// the file (isPartialView: Read cut the output). A subagent of the
+// Agent tool starts with an empty cache (sxh: a child session has its
+// own id); a compaction empties it (sxh: ForgetFileReads).
+
+const (
+	// fileStateMaxFiles bounds the files remembered per session (Claude
+	// Code: 5000, least recently used first out).
+	fileStateMaxFiles = 5000
+	// fileStateMaxSessions bounds the sessions remembered by the daemon;
+	// the least recently used session's reads are forgotten first (its
+	// model then reads a file again before changing it).
+	fileStateMaxSessions = 1024
+)
+
+// fileRead is what the session saw of a file.
+type fileRead struct {
+	// hash and size are those of the text read (CRLF as LF, without a
+	// leading byte-order mark).
+	hash [32]byte
+	size int
+	// mtime is the file's modification time when it was read, in whole
+	// milliseconds (Claude Code: Math.floor(mtimeMs)).
+	mtime int64
+	// offset and limit are the lines read (0: not given).
+	offset, limit int
+	// partial: the read did not show the whole of what it asked for
+	// (read_file cut it at max_bytes). Claude Code's isPartialView.
+	partial bool
+}
+
+// full reports whether the read showed the whole file (Claude Code KG:
+// no offset past the first line, not partial, and no limit or fewer
+// lines than the limit).
+func (r *fileRead) full() bool {
+	return r.offset <= 1 && !r.partial && r.limit == 0
+}
+
+// sameText reports whether data is the text the session read.
+func (r *fileRead) sameText(data []byte) bool {
+	t := normText(data)
+	return len(t) == r.size && sha256.Sum256([]byte(t)) == r.hash
+}
+
+// normText is the text Claude Code compares: without a leading byte-order
+// mark, CRLF as LF.
+func normText(data []byte) string {
+	s := strings.TrimPrefix(string(data), "\ufeff")
+	return strings.ReplaceAll(s, "\r\n", "\n")
+}
+
+// mtimeMillis is a file's modification time in whole milliseconds.
+func mtimeMillis(t time.Time) int64 { return t.UnixMilli() }
+
+// sessionFiles is one session's read state: an LRU of fileRead by
+// symlink-free absolute path.
+type sessionFiles struct {
+	order *list.List // of string (path), most recent at the front
+	byKey map[string]*list.Element
+	reads map[string]fileRead
+}
+
+func newSessionFiles() *sessionFiles {
+	return &sessionFiles{order: list.New(), byKey: map[string]*list.Element{}, reads: map[string]fileRead{}}
+}
+
+func (s *sessionFiles) get(path string) (fileRead, bool) {
+	r, ok := s.reads[path]
+	if ok {
+		s.order.MoveToFront(s.byKey[path])
+	}
+	return r, ok
+}
+
+func (s *sessionFiles) set(path string, r fileRead) {
+	if el, ok := s.byKey[path]; ok {
+		s.order.MoveToFront(el)
+	} else {
+		s.byKey[path] = s.order.PushFront(path)
+	}
+	s.reads[path] = r
+	for s.order.Len() > fileStateMaxFiles {
+		last := s.order.Back()
+		k := last.Value.(string)
+		s.order.Remove(last)
+		delete(s.byKey, k)
+		delete(s.reads, k)
+	}
+}
+
+// fileStates holds the read state of every session.
+var fileStates = struct {
+	mu       sync.Mutex
+	order    *list.List // of string (session id), most recent at the front
+	bySess   map[string]*list.Element
+	sessions map[string]*sessionFiles
+}{order: list.New(), bySess: map[string]*list.Element{}, sessions: map[string]*sessionFiles{}}
+
+// withSessionFiles runs fn on the session's read state (created on first
+// use) under the lock.
+func withSessionFiles(sessionID string, fn func(*sessionFiles)) {
+	fileStates.mu.Lock()
+	defer fileStates.mu.Unlock()
+	s, ok := fileStates.sessions[sessionID]
+	if ok {
+		fileStates.order.MoveToFront(fileStates.bySess[sessionID])
+	} else {
+		s = newSessionFiles()
+		fileStates.sessions[sessionID] = s
+		fileStates.bySess[sessionID] = fileStates.order.PushFront(sessionID)
+		for fileStates.order.Len() > fileStateMaxSessions {
+			last := fileStates.order.Back()
+			id := last.Value.(string)
+			fileStates.order.Remove(last)
+			delete(fileStates.bySess, id)
+			delete(fileStates.sessions, id)
+		}
+	}
+	fn(s)
+}
+
+// recordRead remembers that the session saw data of the file at path
+// (symlink-free absolute). An empty session id records nothing.
+func recordRead(sessionID, path string, data []byte, offset, limit int, partial bool) {
+	if sessionID == "" || path == "" {
+		return
+	}
+	st, err := os.Stat(path)
+	if err != nil || !st.Mode().IsRegular() {
+		return
+	}
+	t := normText(data)
+	r := fileRead{hash: sha256.Sum256([]byte(t)), size: len(t), mtime: mtimeMillis(st.ModTime()), offset: offset, limit: limit, partial: partial}
+	withSessionFiles(sessionID, func(s *sessionFiles) { s.set(path, r) })
+}
+
+// lastRead returns the session's last read of the file at path.
+func lastRead(sessionID, path string) (fileRead, bool) {
+	var r fileRead
+	var ok bool
+	withSessionFiles(sessionID, func(s *sessionFiles) { r, ok = s.get(path) })
+	return r, ok
+}
+
+// ForgetFileReads forgets the files a session has read: after a
+// compaction the model must read a file again before edit_file or
+// write_file changes it (Claude Code empties its read state when it
+// compacts the conversation).
+func ForgetFileReads(sessionID string) {
+	fileStates.mu.Lock()
+	defer fileStates.mu.Unlock()
+	if el, ok := fileStates.bySess[sessionID]; ok {
+		fileStates.order.Remove(el)
+		delete(fileStates.bySess, sessionID)
+		delete(fileStates.sessions, sessionID)
+	}
+}
+
+// Claude Code's texts for a write the read state refuses (2.1.336,
+// word for word; "Read" is its read tool, read_file here).
+const (
+	errNotRead           = "File has not been read yet. Read it first before writing to it."
+	errModifiedSinceRead = "File has been modified since read, either by the user or by a linter. Read it again before attempting to write it."
+	// noteStaleRecovered ends an edit_file result when the file had
+	// changed since it was read but the edit applied cleanly.
+	noteStaleRecovered = " (note: the file had been modified on disk since you last read it \u2014 the edit applied cleanly, but the file contains other changes not in your context. Read it before edits that depend on surrounding content.)"
+)

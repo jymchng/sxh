@@ -8,9 +8,11 @@
 //
 //   - read_file (path, optional max_bytes; default cap 512 KiB),
 //     write_file (path, content), edit_file (path, old_string, new_string,
-//     optional replace_all; fails if old_string is absent),
+//     optional replace_all; fails if old_string is absent; both need a
+//     prior read of an existing file, filestate.go),
 //     list_directory (path), search_files (glob pattern) and search_text
-//     (query, optional glob, regex, max_hits): all go through
+//     (Claude Code's Grep: pattern, path, glob, type, output_mode, …;
+//     grep.go): all go through
 //     [github.com/sxh-io/sxh/internal/workspace], which resolves every path
 //     inside the session workspace root and rejects escapes before any I/O;
 //   - execute_shell (command): runs "/bin/sh -c" in the workspace root via
