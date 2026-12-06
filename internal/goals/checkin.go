@@ -84,7 +84,7 @@ const (
 // The cap texts (Claude Code's H and K).
 const (
 	idleCapSummary = " · idle check-ins paused until your next message"
-	idleCapBody    = " Claude Code won't wake this session for another check-in until the user sends a message, so say clearly where things stand."
+	idleCapBody    = " sxh won't wake this session for another check-in until the user sends a message, so say clearly where things stand."
 )
 
 // deferral is a session's deferral state (Claude Code keeps it on its

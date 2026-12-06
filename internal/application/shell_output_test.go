@@ -59,7 +59,7 @@ func TestPersistedOutputTextMatchesClaudeCode(t *testing.T) {
 	// Angle brackets are escaped and the note follows (live capture).
 	c.Stdout = "<a>1</a> x>y"
 	want = "<persisted-output>\nOutput too large (106.3KB). Full output saved to: /p/shl_1.txt\n\nPreview (first 2KB):\n<\\a\\>1<\\/a\\> x\\>y\n...\n" +
-		"The backslash after each opening angle bracket and before each closing one in this preview was added by Claude Code; it is not in the output or the saved file.\n</persisted-output>"
+		"The backslash after each opening angle bracket and before each closing one in this preview was added by sxh; it is not in the output or the saved file.\n</persisted-output>"
 	if got := persistedOutputText(c); got != want {
 		t.Fatalf("got  %q\nwant %q", got, want)
 	}

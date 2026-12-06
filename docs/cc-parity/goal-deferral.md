@@ -80,6 +80,8 @@ Constants: `Q = 30` (minutes, overridable by
    until the user sends a message, so say clearly where things stand.`
    to the body (`tengu_goal_checkin_injected` with `idle_cap_reached`).
    The turn-end check-in is the body only.
+   sxh says "sxh won't wake this session…" instead of naming Claude Code
+   (owner decision 2026-12-06: model-facing texts name sxh).
 5. **User message** (`qLo`, on a prompt the user typed): clears
    `idleCheckinCount` (and `paused`).
 6. **Work that reports back**: its task notification starts a turn; at

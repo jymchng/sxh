@@ -18,7 +18,7 @@
 [38;5;244m────────────────────────────────────────────────────────────────────────────────[m
   [38;5;179mExport conversation[m
 
-  [38;5;153m❯[m [38;5;246m1. [m[38;5;153mCopy to clipboard[m[38;5;246m · Copy the conversation to your system clipboard[m
-    [38;5;246m2. [mSave to file[38;5;246m · Save the conversation to a file in the current directory[m
+  [38;5;153m❯[m [38;5;153mCopy to clipboard[m[38;5;246m  Copy the conversation to your system clipboard[m
+    Save to file[38;5;246m       Save the conversation to a file in the current directory[m
 
-  [38;5;246mEnter to select · Esc to cancel[m
+  [38;5;246m↑/↓ to navigate · Enter to select · Esc to cancel[m

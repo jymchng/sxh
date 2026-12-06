@@ -92,7 +92,12 @@ func TestExportMenuClipboardAndFile(t *testing.T) {
 	got := fakeNativeCopy(t, nil)
 	f := exportFixture(t)
 	f.command("/export")
-	f.mustContain("Export conversation", "1. Copy to clipboard", "2. Save to file")
+	f.mustContain("Export conversation", "❯ Copy to clipboard  Copy the conversation to your system clipboard",
+		"  Save to file       Save the conversation to a file in the current directory",
+		"↑/↓ to navigate · Enter to select · Esc to cancel")
+	if strings.Contains(f.screen(), "1. Copy") {
+		t.Fatal("Claude Code hides the option numbers")
+	}
 	f.key("enter")
 	if len(*got) != 1 || !strings.Contains((*got)[0], "write a calculator") {
 		t.Fatalf("clipboard %q", *got)
@@ -103,7 +108,8 @@ func TestExportMenuClipboardAndFile(t *testing.T) {
 	dir := t.TempDir()
 	cdTo(f, dir)
 	f.command("/export")
-	f.key("2")
+	f.key("down")
+	f.key("enter")
 	name := "conversation-2026-12-02-" + fixedNow.Format("150405") + ".txt"
 	f.mustContain("Export conversation", "File name: "+name)
 	f.key("enter")
@@ -113,7 +119,8 @@ func TestExportMenuClipboardAndFile(t *testing.T) {
 	f.key("esc")
 	// The same name again asks before overwriting; "No" goes back to the name.
 	f.command("/export")
-	f.key("2")
+	f.key("down")
+	f.key("enter")
 	f.key("enter")
 	f.mustContain("Overwrite this file?", "A file with this name is already there.", "1. No, change the name", "2. Yes, overwrite")
 	f.key("enter")
@@ -223,6 +230,19 @@ func TestExportDefaultNameFromFirstPrompt(t *testing.T) {
 	user.Item = item("it-1", "t1", state.ItemUser, user.Sequence, map[string]any{"text": "Fix the /export bug: it writes to the wrong directory, please!"})
 	f.emit(user)
 	want := "2026-12-02-120000-fix-the-export-bug-it-writes-to-the-wrong-direc.txt"
+	if got := f.m.defaultExportName(); got != want {
+		t.Fatalf("name %q, want %q", got, want)
+	}
+}
+
+// A session holding only "!" commands is named after the first one, as
+// Claude Code names it after "<bash-input>cmd</bash-input>".
+func TestExportDefaultNameFromFirstBangCommand(t *testing.T) {
+	f := exportFixture(t)
+	ev := f.ev("message.created", map[string]any{"item_id": "it-9", "type": state.ItemUserShell})
+	ev.Item = item("it-9", "", state.ItemUserShell, ev.Sequence, map[string]any{"shell_id": "sh1", "command": "cd /tmp", "stdout": ""})
+	f.emit(ev)
+	want := "2026-12-02-120000-bash-inputcd-tmpbash-input.txt"
 	if got := f.m.defaultExportName(); got != want {
 		t.Fatalf("name %q, want %q", got, want)
 	}

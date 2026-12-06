@@ -46,10 +46,10 @@ const (
 	// localCommandCaveat precedes a "!" command that no model turn
 	// answers (Claude Code iqe: respondToBashCommands off, or the command
 	// moved to the background).
-	localCommandCaveat = "<local-command-caveat>The command below was run directly in Claude Code, not sent to you as a request, and its output goes straight to the user. It's recorded here as context for later messages.</local-command-caveat>"
+	localCommandCaveat = "<local-command-caveat>The command below was run directly in sxh, not sent to you as a request, and its output goes straight to the user. It's recorded here as context for later messages.</local-command-caveat>"
 	// persistEscapeNote follows a preview whose angle brackets were
 	// escaped (Claude Code L).
-	persistEscapeNote = "The backslash after each opening angle bracket and before each closing one in this preview was added by Claude Code; it is not in the output or the saved file.\n"
+	persistEscapeNote = "The backslash after each opening angle bracket and before each closing one in this preview was added by sxh; it is not in the output or the saved file.\n"
 )
 
 // Background reasons of a user command (shellContent.Background).
