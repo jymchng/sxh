@@ -12,6 +12,13 @@ const (
 	// Payload: {session_id, roots, added?, removed?, by}.
 	WorkspaceRootsChanged = "workspace.roots_changed"
 
+	// WorkspaceMoved reports that a session's primary workspace root
+	// moved: enter_worktree took it into a git worktree, exit_worktree
+	// took it back. A shell.cwd_changed for the same move follows.
+	// Payload: {session_id, action: "enter"|"exit", workspace_path,
+	// previous, cwd, worktree_path, worktree_branch?, by}.
+	WorkspaceMoved = "workspace.moved"
+
 	// UserShellDeferred reports a user shell command that ended while a
 	// turn was active. Its user_shell item is held durably and appended
 	// (with message.created) when that turn is over.

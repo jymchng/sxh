@@ -151,3 +151,105 @@ func shortHash(s string) string {
 	sum := sha256.Sum256([]byte(s))
 	return hex.EncodeToString(sum[:6])
 }
+
+// ---- worktrees that a session moves into (enter_worktree, isolated
+// subagents) ----
+
+// TopLevel returns the top level of the work tree that dir is in.
+func TopLevel(ctx context.Context, dir string) (string, error) {
+	g := NewGit(dir)
+	if st := g.State(ctx); !st.IsRepo {
+		return "", fmt.Errorf("workspace: %s", st.Reason)
+	}
+	top, err := g.run(ctx, "rev-parse", "--show-toplevel")
+	if err != nil {
+		return "", err
+	}
+	if real, err := filepath.EvalSymlinks(top); err == nil {
+		top = real
+	}
+	return top, nil
+}
+
+// HeadCommit returns the commit checked out in dir ("" when unknown).
+func HeadCommit(ctx context.Context, dir string) string {
+	out, err := NewGit(dir).run(ctx, "rev-parse", "--verify", "--quiet", "HEAD")
+	if err != nil {
+		return ""
+	}
+	return out
+}
+
+// WorktreeChanges counts the work a worktree holds: uncommitted files
+// (git status, untracked included) and commits on its HEAD that base
+// lacks (base "" counts none). An error means the state is unknown.
+func WorktreeChanges(ctx context.Context, dir, base string) (files, commits int, err error) {
+	g := NewGit(dir)
+	out, err := g.run(ctx, "status", "--porcelain=v1", "--untracked-files=all")
+	if err != nil {
+		return 0, 0, err
+	}
+	for _, line := range strings.Split(out, "\n") {
+		if strings.TrimSpace(line) != "" {
+			files++
+		}
+	}
+	if base == "" {
+		return files, 0, nil
+	}
+	n, err := g.run(ctx, "rev-list", "--count", base+"..HEAD")
+	if err != nil {
+		return files, 0, err
+	}
+	if _, err := fmt.Sscanf(n, "%d", &commits); err != nil {
+		return files, 0, fmt.Errorf("workspace: rev-list count %q", n)
+	}
+	return files, commits, nil
+}
+
+// FindWorktree reports the registered worktree of the repository that
+// dir belongs to whose directory is path (symlinks resolved), with its
+// branch. ok is false when git does not list it.
+func FindWorktree(ctx context.Context, dir, path string) (info WorktreeInfo, ok bool, err error) {
+	list, err := NewGit(dir).WorktreeList(ctx)
+	if err != nil {
+		return WorktreeInfo{}, false, err
+	}
+	want := filepath.Clean(path)
+	if real, err := filepath.EvalSymlinks(want); err == nil {
+		want = real
+	}
+	for _, w := range list {
+		p := filepath.Clean(w.Path)
+		if real, err := filepath.EvalSymlinks(p); err == nil {
+			p = real
+		}
+		if p == want {
+			w.Path = p
+			return w, true, nil
+		}
+	}
+	return WorktreeInfo{}, false, nil
+}
+
+// RemoveWorktree removes the linked worktree at path from the repository
+// that repo is in, then deletes branch ("" = none) when git agrees
+// (git branch -D; a failure to delete the branch is reported in
+// branchErr, not err). branch must not start with "-".
+func RemoveWorktree(ctx context.Context, repo, path, branch string) (branchErr, err error) {
+	g := NewGit(repo)
+	if err := g.WorktreeRemove(ctx, path); err != nil {
+		return nil, err
+	}
+	if branch == "" {
+		return nil, nil
+	}
+	_, branchErr = g.run(ctx, "branch", "-D", branch)
+	return branchErr, nil
+}
+
+// GitCommonDir returns the absolute common git directory of the
+// repository that dir is in (shared by its linked worktrees).
+func GitCommonDir(ctx context.Context, dir string) (string, error) {
+	return NewGit(dir).run(ctx, "rev-parse", "--path-format=absolute", "--git-common-dir")
+}
