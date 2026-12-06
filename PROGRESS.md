@@ -4,6 +4,33 @@ Running log of the sxh-tui build (Claude Code parity terminal client for sxh).
 Newest entry first. Plan and ownership: `docs/tui/plan.md`. Requirement status:
 `docs/tui/traceability.md`. Working rules: `AGENTS.md` / `CLAUDE.md`.
 
+## 2026-12-06 01:35 CET: /goal deferral while background work runs (v0.1.4); file tools outside the workspace (v0.1.5)
+
+**Landed on `main`:**
+- **v0.1.4:** `worktree-agent-goaldefer` (2f5bd7c, 31f59e6, a3ea44c; merge 5b62eed).
+  - A turn that ends while background work runs (subagents, processes, command monitors) is no longer evaluated against the goal. sxh defers the evaluation, as Claude Code 2.1.336 does.
+  - It sends Claude Code's "Goal check-in" texts as `<task-notification>` messages at 30, 60 and then every 120 min. After 3 idle check-ins they pause until the user sends a message.
+  - The goal is evaluated normally once a turn ends with no work left (BG-30; events `goal.deferred`/`goal.checkin`; feature `goal_deferral`; config `goals.checkin_interval`).
+  - Study: `docs/cc-parity/goal-deferral.md`.
+- **v0.1.5:** `worktree-agent-toolscope` (d581d57, 0e1096b, 894509a; merge 2e5099d).
+  - `read_file`, `write_file`, `edit_file`, `list_directory`, `search_files` and `search_text` reach any path, as Claude Code's tools do. A path outside the working directories (the workspace plus add-dirs) goes through the permission gate:
+    - reads and edits ask in default mode, edits also ask in acceptEdits, writes are denied in plan mode;
+    - bypassPermissions allows;
+    - deny rules, protected paths and the daemon's state still win, checked both on the path as written and on where its symlinks land.
+  - The search tools gained a `path` parameter. Shell commands that name an outside path ask even under a command grant (PERM-16, PERM-22; feature `tool_paths_outside`).
+  - Study: `docs/cc-parity/tool-scope.md`.
+  - The shipped rules allow reads only through the default effect, which does not cover paths outside, so outside reads ask by default.
+
+**Tests:** gofmt clean; vet, build and the full `go test ./...` pass on merged main for v0.1.4 and v0.1.5. The traceability conflict from the merge was resolved by regenerating the table. The v0.1.4 release is published.
+
+**Open:**
+- Goal deferral state is kept in memory, so a daemon restart forgets it.
+- A check-in at a turn end starts a new queued turn instead of continuing the same turn.
+- Deferral also applies to subagent sessions.
+- There is no "turn ended early" re-prompt.
+- The model-facing paused check-in text names "Claude Code" (copied word for word).
+- Outside paths: a search outside, or a symlink escape, can only be approved once; no diff preview for outside edits; shell checks miss `../` paths; there is no `blockReadsOutsideWorkingDirectories` setting.
+
 ## 2026-12-05 20:55 CET: /export in the session's directory, `!` command parity, question and hub rename dialogs; v0.1.1 to v0.1.3
 
 The two agents of the 15:30 batch stopped on the usage limit. They were relaunched on Fable in the same worktrees and finished.

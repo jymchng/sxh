@@ -3,6 +3,27 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-06 01:35 CET (goal deferral and tool scope: done)
+
+**Owner:** (the two items from the entry below)
+
+Both are done and released.
+
+**`/goal` with background agents (v0.1.4).** sxh now does what Claude Code 2.1.336 does. When a turn ends while background agents, shells or monitors are running, the goal is not evaluated, so nothing stops or wakes the agent. Instead it gets Claude Code's "Goal check-in" reminder: after 30 min, then 60, then every 120 min. It lists what is still running and asks the agent to check on it. After 3 check-ins with no message from you they pause until you write. Once a turn ends with no work left, the goal is evaluated as before. The study is in `docs/cc-parity/goal-deferral.md`.
+
+**Tools outside the workspace (v0.1.5).** Claude Code's tools are not bounded to the workspace, and sxh's now aren't either. Read, write, edit, list and the two search tools accept any path, and both search tools gained a `path` parameter. A path outside the working directories asks for permission instead of failing.
+- Bypass mode allows it.
+- acceptEdits does not auto-allow edits outside.
+- Deny rules and protected paths (`.git`, shell rc files, sxh's own state) still win, also when a symlink leads there.
+
+The side-by-side comparison is in `docs/cc-parity/tool-scope.md`.
+
+**Remaining differences:**
+- Goal deferral is forgotten if the daemon restarts.
+- A search outside can be approved only once at a time.
+- There is no diff preview for an outside edit.
+- The paused-check-in message given to the model names "Claude Code", because it copies Claude Code word for word. Tell me if it should say sxh instead.
+
 ## 2026-12-06 (goal evaluation with background agents; workspace-bounded tools)
 
 **Owner:** (1) In sxh, when /goal is active and the agent goes idle with background agents still running, the goal evaluator runs, stops it and wakes it up. Claude Code doesn't. Investigate Claude Code's behaviour and align sxh. (2) Many sxh tools are restrictive because they are bounded to the workspace. Are Claude Code's tools the same? If not, align sxh's tools with them.
