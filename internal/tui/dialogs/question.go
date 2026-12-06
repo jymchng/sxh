@@ -13,11 +13,13 @@ import (
 )
 
 // QuestionAnswerIntent answers an ask_user_question interaction
-// (interaction.answer {answers}). Each value is an option label, a list
-// of labels (multi-select) or {"other": text}.
+// (interaction.answer {answers, annotations}). Each answer is an option
+// label, a list of labels (multi-select) or {"other": text}; an
+// annotation is {"preview": …, "notes": …} (Claude Code's annotations).
 type QuestionAnswerIntent struct {
 	InteractionID string
 	Answers       map[string]any
+	Annotations   map[string]any
 }
 
 // Question pane keys: Tab / Shift+Tab move between questions (Left/Right
@@ -67,7 +69,10 @@ type QuestionPane struct {
 	other  []string
 	ocur   []int // caret (rune index) in other[i]
 	done   []bool
-	subCur int // review tab cursor: 0 submit, 1 cancel
+	notes  []string // notes on question i (previews only: "n" to add)
+	ncur   []int    // caret in notes[i]
+	noting bool     // the notes field of the current question has focus
+	subCur int      // review tab cursor: 0 submit, 1 cancel
 	sent   bool
 	notice string
 }
@@ -80,7 +85,8 @@ func NewQuestion(in *state.Interaction, o QuestionOptions) *QuestionPane {
 	qs := in.Questions()
 	p := &QuestionPane{id: QuestionID(in.ID), iid: in.ID, o: o, qs: qs,
 		cursor: make([]int, len(qs)), picked: make([]map[int]bool, len(qs)),
-		other: make([]string, len(qs)), ocur: make([]int, len(qs)), done: make([]bool, len(qs))}
+		other: make([]string, len(qs)), ocur: make([]int, len(qs)), done: make([]bool, len(qs)),
+		notes: make([]string, len(qs)), ncur: make([]int, len(qs))}
 	for i := range qs {
 		p.picked[i] = map[int]bool{}
 	}
@@ -103,6 +109,25 @@ func (p *QuestionPane) review() bool {
 
 func (p *QuestionPane) onReview() bool { return p.tab >= len(p.qs) }
 
+// previews reports whether question i shows previews: a single-select
+// question with at least one option preview (Claude Code supports them
+// only there).
+func (p *QuestionPane) previews(i int) bool {
+	if i < 0 || i >= len(p.qs) || p.qs[i].MultiSelect {
+		return false
+	}
+	for _, o := range p.qs[i].Options {
+		if o.Preview != "" {
+			return true
+		}
+	}
+	return false
+}
+
+// previewMode reports whether the current tab is a question with
+// previews.
+func (p *QuestionPane) previewMode() bool { return !p.onReview() && p.previews(p.tab) }
+
 // Failed re-enables input after a failed answer.
 func (p *QuestionPane) Failed() { p.sent = false }
 
@@ -123,6 +148,7 @@ func (p *QuestionPane) chatRow(i int) int  { return len(p.qs[i].Options) + 1 }
 
 func (p *QuestionPane) move(d int) {
 	p.notice = ""
+	p.noting = false
 	if p.onReview() {
 		p.subCur = (p.subCur + d + 2) % 2
 		return
@@ -141,6 +167,7 @@ func (p *QuestionPane) switchTab(d int) {
 	}
 	p.tab = (p.tab + d + n) % n
 	p.notice = ""
+	p.noting = false
 }
 
 // onOther reports whether the "Type something." row has the focus.
@@ -152,7 +179,7 @@ func (p *QuestionPane) onOther() bool {
 // focused "Type something." field (Claude Code: the row is a text input,
 // so digits, j/k and ←/→ edit it; ↑/↓, Tab, Enter and Esc still act).
 func (p *QuestionPane) typing(a keymap.Action, key string) bool {
-	if !p.onOther() {
+	if !p.onOther() && !p.noting {
 		return false
 	}
 	switch a {
@@ -182,6 +209,12 @@ func (p *QuestionPane) cancel(env Env) tea.Cmd {
 
 // HandleAction implements Dialog.
 func (p *QuestionPane) HandleAction(env Env, a keymap.Action, key string) (bool, tea.Cmd) {
+	if p.noting && (a == keymap.SelectCancel || a == keymap.SelectAccept) {
+		// Claude Code's notes input: Enter or Esc leaves it, keeping the
+		// text.
+		p.noting = false
+		return true, nil
+	}
 	if a == keymap.SelectCancel {
 		// Claude Code: Esc declines at once, even with text typed.
 		return true, p.cancel(env)
@@ -318,11 +351,38 @@ func (p *QuestionPane) answer(i int) any {
 
 func (p *QuestionPane) submit() tea.Cmd {
 	ans := map[string]any{}
+	var notes map[string]any
 	for i, q := range p.qs {
 		ans[q.Question] = p.answer(i)
+		if a := p.annotation(i); a != nil {
+			if notes == nil {
+				notes = map[string]any{}
+			}
+			notes[q.Question] = a
+		}
 	}
-	p.sent = true
-	return intent(QuestionAnswerIntent{InteractionID: p.iid, Answers: ans})
+	p.sent, p.noting = true, false
+	return intent(QuestionAnswerIntent{InteractionID: p.iid, Answers: ans, Annotations: notes})
+}
+
+// annotation is Claude Code's annotation of question i: the preview of
+// the chosen option and the user's notes (nil when there is neither).
+func (p *QuestionPane) annotation(i int) map[string]string {
+	a := map[string]string{}
+	if p.previews(i) {
+		for j, o := range p.qs[i].Options {
+			if p.picked[i][j] && o.Preview != "" {
+				a["preview"] = o.Preview
+			}
+		}
+	}
+	if n := strings.TrimSpace(p.notes[i]); n != "" {
+		a["notes"] = n
+	}
+	if len(a) == 0 {
+		return nil
+	}
+	return a
 }
 
 // HandleKey implements Dialog: Space toggles a multi-select option; on
@@ -332,8 +392,14 @@ func (p *QuestionPane) HandleKey(env Env, msg tea.KeyPressMsg) (bool, tea.Cmd) {
 		return false, nil
 	}
 	i := p.tab
-	if p.onOther() {
+	if p.noting || p.onOther() {
 		return p.editKey(msg), nil
+	}
+	if msg.String() == "n" && p.previewMode() && p.cursor[i] < len(p.qs[i].Options) {
+		// Claude Code: "n" opens the notes field under the preview.
+		p.noting, p.notice = true, ""
+		p.ncur[i] = len([]rune(p.notes[i]))
+		return true, nil
 	}
 	if msg.String() == "space" && p.qs[i].MultiSelect && p.cursor[i] < len(p.qs[i].Options) {
 		return true, p.accept(env)
@@ -345,26 +411,26 @@ func (p *QuestionPane) HandleKey(env Env, msg tea.KeyPressMsg) (bool, tea.Cmd) {
 // is inserted at the caret; ←/→, Home/End (Ctrl+A/E), Alt+←/→ move it;
 // Backspace, Delete, Ctrl+W (Alt+Backspace), Ctrl+U and Ctrl+K delete.
 func (p *QuestionPane) editKey(msg tea.KeyPressMsg) bool {
-	i := p.tab
-	rs := []rune(p.other[i])
-	c := max(0, min(p.ocur[i], len(rs)))
-	set := func(r []rune, cur int) {
-		p.other[i], p.ocur[i] = string(r), cur
+	text, cur := p.field()
+	rs := []rune(*text)
+	c := max(0, min(*cur, len(rs)))
+	set := func(r []rune, at int) {
+		*text, *cur = string(r), at
 		p.notice = ""
 	}
 	switch msg.String() {
 	case "left", "ctrl+b":
-		p.ocur[i] = max(c-1, 0)
+		*cur = max(c-1, 0)
 	case "right", "ctrl+f":
-		p.ocur[i] = min(c+1, len(rs))
+		*cur = min(c+1, len(rs))
 	case "home", "ctrl+a":
-		p.ocur[i] = 0
+		*cur = 0
 	case "end", "ctrl+e":
-		p.ocur[i] = len(rs)
+		*cur = len(rs)
 	case "alt+left", "alt+b", "ctrl+left":
-		p.ocur[i] = wordLeft(rs, c)
+		*cur = wordLeft(rs, c)
 	case "alt+right", "alt+f", "ctrl+right":
-		p.ocur[i] = wordRight(rs, c)
+		*cur = wordRight(rs, c)
 	case "backspace", "ctrl+h":
 		if c > 0 {
 			set(append(rs[:c-1:c-1], rs[c:]...), c-1)
@@ -391,16 +457,37 @@ func (p *QuestionPane) editKey(msg tea.KeyPressMsg) bool {
 	return true
 }
 
-// insert puts text at the caret of the "Type something." field.
+// field is the text being edited and its caret: the notes of the
+// current question while they have focus, else its "Type something."
+// text.
+func (p *QuestionPane) field() (*string, *int) {
+	if p.noting {
+		return &p.notes[p.tab], &p.ncur[p.tab]
+	}
+	return &p.other[p.tab], &p.ocur[p.tab]
+}
+
+// insert puts text at the caret of the field being edited.
 func (p *QuestionPane) insert(text string) {
-	i := p.tab
+	field, cur := p.field()
 	add := []rune(term.Sanitize(text, term.Inline))
-	rs := []rune(p.other[i])
-	c := max(0, min(p.ocur[i], len(rs)))
+	rs := []rune(*field)
+	limit := maxNotesRunes
+	if !p.noting {
+		limit = 1 << 30
+	}
+	if room := limit - len(rs); len(add) > room {
+		add = add[:max(room, 0)]
+	}
+	c := max(0, min(*cur, len(rs)))
 	out := append(append(append([]rune{}, rs[:c]...), add...), rs[c:]...)
-	p.other[i], p.ocur[i] = string(out), c+len(add)
+	*field, *cur = string(out), c+len(add)
 	p.notice = ""
 }
+
+// maxNotesRunes bounds the notes on a question (the daemon takes 8192
+// bytes; a rune is at most 4).
+const maxNotesRunes = 2048
 
 func wordLeft(rs []rune, c int) int {
 	for c > 0 && rs[c-1] == ' ' {
@@ -440,7 +527,7 @@ func (p *QuestionPane) Paste(text string) bool {
 	if p.onReview() || p.sent {
 		return false
 	}
-	if !p.onOther() {
+	if !p.onOther() && !p.noting {
 		p.cursor[p.tab] = p.otherRow(p.tab)
 		p.ocur[p.tab] = len([]rune(p.other[p.tab]))
 	}
@@ -528,11 +615,21 @@ func (p *QuestionPane) View(env Env, w, h int) []string {
 		for i, q := range p.qs {
 			out = append(out, term.WrapIndent(term.Sanitize(q.Question, term.Prose), w, " "+g.Bullet+" ", "   ")...)
 			out = append(out, term.WrapIndent(p.answerText(i), w, "   "+g.Right+" ", "     ")...)
+			if n := strings.TrimSpace(p.notes[i]); n != "" {
+				for _, l := range term.WrapIndent("Notes: "+term.Sanitize(n, term.Inline), w, "     ", "     ") {
+					out = append(out, th.Render(theme.Subtle, l))
+				}
+			}
 		}
 		out = append(out, "", "Ready to submit your answers?", "")
 		for j, l := range []string{"Submit answers", "Cancel"} {
 			opts = append(opts, p.row(env, j, fmt.Sprintf("%d. ", j+1), l, j == p.subCur, w)...)
 		}
+	} else if p.previewMode() {
+		q := p.qs[p.tab]
+		out = append(out, term.Wrap(term.Sanitize(q.Question, term.Prose), w)...)
+		out = append(out, "")
+		opts = p.previewView(env, w)
 	} else {
 		q := p.qs[p.tab]
 		out = append(out, term.Wrap(term.Sanitize(q.Question, term.Prose), w)...)
@@ -568,6 +665,13 @@ func (p *QuestionPane) View(env Env, w, h int) []string {
 	}
 	if q := p.qs; !p.onReview() && len(q) > 0 && q[p.tab].MultiSelect {
 		hint = "Space to toggle · " + hint
+	}
+	if p.previewMode() {
+		// Claude Code's preview layout adds "n to add notes".
+		hint = strings.TrimSuffix(hint, " · Esc to cancel") + " · n to add notes · Esc to cancel"
+		if p.noting {
+			hint = "Enter or Esc to finish the notes"
+		}
 	}
 	if p.onOther() && p.o.Editor != "" {
 		// Claude Code adds the external editor while the row has focus.
@@ -775,4 +879,135 @@ func (p *QuestionPane) answerText(i int) string {
 		return term.Sanitize(v["other"], term.Inline)
 	}
 	return ""
+}
+
+// Preview layout (Claude Code 2.1.336's AskUserQuestion with option
+// previews): a 30-column option list on the left and the focused
+// option's preview in a monospace box on the right; on a terminal too
+// narrow for both, the box goes under the list. A notes line follows
+// ("press n to add notes").
+const (
+	previewListWidth = 30
+	previewGap       = 2
+	previewMinBox    = 38 // narrower than this, the box is stacked
+	previewMaxLines  = 24 // preview lines shown before "… N more lines"
+)
+
+// previewView renders the option list, the preview box and the notes
+// line of the current question.
+func (p *QuestionPane) previewView(env Env, w int) []string {
+	th := env.Theme
+	i := p.tab
+	q := p.qs[i]
+	listW := previewListWidth
+	boxW := w - listW - previewGap
+	stacked := boxW < previewMinBox
+	if stacked {
+		listW, boxW = w, w
+	}
+	var list []string
+	for j, o := range q.Options {
+		label := term.Sanitize(o.Label, term.Inline)
+		if p.picked[i][j] {
+			label += " " + env.Glyphs.Check
+		}
+		list = append(list, p.row(env, j, fmt.Sprintf("%d. ", j+1), label, p.cursor[i] == j, listW)...)
+		if d := strings.TrimSpace(term.Sanitize(o.Description, term.Inline)); d != "" {
+			for _, l := range term.WrapIndent(d, listW, "     ", "     ") {
+				list = append(list, th.Render(theme.Subtle, l))
+			}
+		}
+	}
+	list = append(list, p.otherRowView(env, listW)...)
+	list = append(list, th.Render(theme.Rule, strings.Repeat(env.Glyphs.Rule, listW)))
+	list = append(list, p.row(env, p.chatRow(i), fmt.Sprintf("%d. ", p.chatRow(i)+1), "Chat about this", p.cursor[i] == p.chatRow(i), listW)...)
+	preview := ""
+	if c := p.cursor[i]; c < len(q.Options) {
+		preview = q.Options[c].Preview
+	}
+	box := previewBox(env, preview, boxW)
+	var out []string
+	if stacked {
+		out = append(append(list, ""), box...)
+	} else {
+		for k := 0; k < max(len(list), len(box)); k++ {
+			left, right := "", ""
+			if k < len(list) {
+				left = list[k]
+			}
+			if k < len(box) {
+				right = box[k]
+			}
+			out = append(out, strings.TrimRight(term.PadRight(left, listW)+strings.Repeat(" ", previewGap)+right, " "))
+		}
+	}
+	return append(append(out, ""), p.notesLine(env, w)...)
+}
+
+// previewBox draws preview text in a rounded box w cells wide, one
+// source line per row (cut at the box, not wrapped, as a mockup keeps
+// its columns).
+func previewBox(env Env, preview string, w int) []string {
+	th, g := env.Theme, env.Glyphs
+	inner := max1(w - 4)
+	var body []string
+	if strings.TrimSpace(preview) == "" {
+		body = []string{th.Render(theme.Subtle, term.Truncate("No preview available", inner))}
+	} else {
+		lines := strings.Split(strings.TrimRight(term.Sanitize(preview, term.ToolOutput), "\n"), "\n")
+		if len(lines) > previewMaxLines {
+			more := len(lines) - (previewMaxLines - 1)
+			lines = append(lines[:previewMaxLines-1], th.Render(theme.Subtle, fmt.Sprintf("%s %d more lines", g.Ellipsis, more)))
+		}
+		for _, l := range lines {
+			body = append(body, term.Truncate(strings.TrimRight(l, " "), inner))
+		}
+	}
+	rule := func(l, r string) string {
+		return th.Render(theme.Rule, l+strings.Repeat(g.BoxH, max1(w-2))+r)
+	}
+	out := []string{rule(g.RoundTL, g.RoundTR)}
+	bar := th.Render(theme.Rule, g.BoxV)
+	for _, l := range body {
+		out = append(out, bar+" "+term.PadRight(l, inner)+" "+bar)
+	}
+	return append(out, rule(g.RoundBL, g.RoundBR))
+}
+
+// notesLine renders "Notes: …" for the current question: the notes, or
+// "press n to add notes" dim; while the field has focus, the text with
+// its caret (the placeholder "Add notes on this design…" when empty).
+func (p *QuestionPane) notesLine(env Env, w int) []string {
+	th := env.Theme
+	i := p.tab
+	label := "Notes: "
+	avail := max1(w - term.Width(label))
+	rs := []rune(p.notes[i])
+	if !p.noting {
+		if len(rs) == 0 {
+			return []string{th.Render(theme.Subtle, term.Truncate(label+"press n to add notes", w))}
+		}
+		return []string{th.Render(theme.Subtle, label) + term.Truncate(string(rs), avail)}
+	}
+	inv := th.Spec(theme.Text)
+	inv.Reverse = true
+	lead := th.Render(theme.Suggestion, label)
+	if len(rs) == 0 {
+		ph := []rune(term.Truncate("Add notes on this design…", avail))
+		return []string{lead + inv.Render(string(ph[0])) + th.Render(theme.Subtle, string(ph[1:]))}
+	}
+	c := max(0, min(p.ncur[i], len(rs)))
+	// Keep the caret in view: show the end of a long text.
+	start := 0
+	for term.Width(string(rs[start:c]))+1 > avail && start < c {
+		start++
+	}
+	view := rs[start:]
+	at := c - start
+	cell, rest := " ", ""
+	if at < len(view) {
+		cell, rest = string(view[at]), string(view[at+1:])
+	}
+	line := string(view[:at]) + inv.Render(cell) + rest
+	return []string{lead + term.Truncate(line, avail)}
 }

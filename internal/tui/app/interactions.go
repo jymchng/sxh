@@ -375,8 +375,12 @@ func init() {
 		case dialogs.QuestionAnswerIntent:
 			return func(m *Model, msg tea.Msg) tea.Cmd {
 				d := msg.(dialogs.QuestionAnswerIntent)
+				ans := map[string]any{"answers": d.Answers}
+				if len(d.Annotations) > 0 {
+					ans["annotations"] = d.Annotations
+				}
 				return m.interactionCall(d.InteractionID, state.KindQuestion, "interaction.answer",
-					map[string]any{"interaction_id": d.InteractionID, "answer": map[string]any{"answers": d.Answers}, "idempotency_key": newIdemKey()})
+					map[string]any{"interaction_id": d.InteractionID, "answer": ans, "idempotency_key": newIdemKey()})
 			}
 		case dialogs.ElicitationAnswerIntent:
 			return func(m *Model, msg tea.Msg) tea.Cmd {
