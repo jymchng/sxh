@@ -411,14 +411,16 @@ func TestAddDirDialogRecords(t *testing.T) {
 		t.Fatalf("a refusal closed the dialog: top %q, records %d", f.topID(), recordCount(f))
 	}
 	f.mustContain("Path /nope was not found.")
-	f.key("backspace")
-	f.key("backspace")
-	f.key("backspace")
-	f.key("backspace")
-	f.typeText("calc")
+	for range "/nope" {
+		f.key("backspace")
+	}
+	f.typeText("~/src/calc")
 	f.key("enter") // the primary root: kept in the dialog too
-	f.mustContain("/calc is already the current working directory.")
-	for range "/calc" {
+	f.mustContain("~/src/calc is already the current working directory.")
+	if f.topID() != "add-dir" {
+		t.Fatalf("an exact match closed the dialog: top %q", f.topID())
+	}
+	for range "~/src/calc" {
 		f.key("backspace")
 	}
 	f.typeText("~/src/lib")
