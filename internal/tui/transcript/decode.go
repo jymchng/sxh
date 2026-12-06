@@ -43,6 +43,10 @@ type resultDecode struct {
 	fullSize   int64
 	// shell is an execute_shell result's rendered data (shell.md).
 	shell shellData
+	// read is a read_file result's summary ({type, lines, size, cells,
+	// pages}) and notebook a notebook_edit result's ({edit_mode,
+	// cell_id, new_source, ...}).
+	read, notebook json.RawMessage
 }
 
 // shellData is the execute_shell result data a client renders
@@ -136,6 +140,8 @@ func resultOf(it *state.Item) resultDecode {
 		var extra struct {
 			Interrupted bool            `json:"interrupted"`
 			Edit        json.RawMessage `json:"edit"`
+			Read        json.RawMessage `json:"read"`
+			Notebook    json.RawMessage `json:"notebook"`
 			Truncated   bool            `json:"truncated"`
 			FullSize    int64           `json:"full_size"`
 			Artifact    struct {
@@ -145,6 +151,7 @@ func resultOf(it *state.Item) resultDecode {
 		_ = json.Unmarshal(it.Content, &d.shell)
 		if json.Unmarshal(it.Content, &extra) == nil {
 			d.interrupted, d.edit = extra.Interrupted, extra.Edit
+			d.read, d.notebook = extra.Read, extra.Notebook
 			d.truncated, d.fullSize, d.artifactID = extra.Truncated, extra.FullSize, extra.Artifact.ID
 		}
 		decodes.Lock()
