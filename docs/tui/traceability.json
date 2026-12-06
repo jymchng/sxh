@@ -2947,5 +2947,35 @@
     "impl": "internal/permissions/protected.go; docs/protocol/permissions.md",
     "tests": "go test ./internal/permissions -run TestClaudeDirNotProtected",
     "notes": "Owner instruction 2026-12-07: .claude is not a protected directory."
+  },
+  "TOOL-75": {
+    "status": "done",
+    "impl": "internal/application/workspace.go (SessionAddDirCheck); internal/server/routes_workspace.go; internal/tui/app/cmd_add_dir.go (addDirAsk)",
+    "tests": "go test ./internal/tui/app -run TestAddDirAsksFirst; go test ./internal/server -run TestSessionAddDirCheck",
+    "notes": "docs/cc-parity/local-command-records.md."
+  },
+  "TOOL-76": {
+    "status": "done",
+    "impl": "internal/tui/dialogs/kit/input.go (Suggest); internal/tui/app/cmd_add_dir.go (dirSuggest)",
+    "tests": "go test ./internal/tui/app -run 'TestDirSuggest|TestAddDirDialogTabCompletes'",
+    "notes": "Completes on the client's file system."
+  },
+  "TOOL-77": {
+    "status": "done",
+    "impl": "internal/application/session_move.go; internal/server/routes_shell.go (session.move); internal/tui/app/cmd_cd.go",
+    "tests": "go test ./internal/tui/app -run TestCdMovesSession; go test ./internal/server -run TestSessionMove",
+    "notes": "Project MCP approval after the move is not ported."
+  },
+  "TOOL-78": {
+    "status": "done",
+    "impl": "internal/tools/builtin/ask.go (extended schema); internal/interactions (kinds, skips, result); internal/tui/dialogs/question.go",
+    "tests": "go test ./internal/interactions -run 'TestExtendedQuestions|TestL3ExtendedQuestions'; go test ./internal/tui/dialogs -run TestQuestionExtended; go test ./internal/tools/builtin -run TestAskUserQuestionVariants",
+    "notes": "Behind tools.ask_user_question.extended."
+  },
+  "TOOL-79": {
+    "status": "done",
+    "impl": "internal/tools/builtin/ask.go (HTML text); internal/interactions/interactions.go (htmlPreviewError); internal/tui/dialogs/question.go",
+    "tests": "go test ./internal/interactions -run TestExtendedQuestions; go test ./internal/tui/dialogs -run TestQuestionHTMLPreview",
+    "notes": "Behind tools.ask_user_question.preview_format."
   }
 }
