@@ -3,6 +3,21 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-06 17:15 CET (where the worktrees are)
+
+**Owner:** Tell me where are the worktrees located.
+
+Under `/root/golang_projects/sxh/.claude/worktrees/`, one folder per branch:
+
+| Work | Path | Branch |
+|---|---|---|
+| Worktree tools, Agent isolation | `.claude/worktrees/agent-worktree` | `worktree-agent-worktree` |
+| ToolSearch deferral | `.claude/worktrees/agent-toolsearch` | `worktree-agent-toolsearch` |
+| AskUserQuestion previews, web check | `.claude/worktrees/agent-askweb` | `worktree-agent-askweb` |
+| /output-style, /add-dir, /rewind | `.claude/worktrees/agent-cmdnoarg` | `worktree-agent-cmdnoarg` |
+
+Every branch is also pushed to `origin`. The same folder holds about 70 older worktrees from earlier work (`git worktree list`). `/tmp/sxh-docs-feature` is listed as prunable: its directory no longer exists.
+
 ## 2026-12-06 16:25 CET (rule: commit and push often)
 
 **Owner:** Send a message to all subagents to always commit and push often. Add it to the rules in CLAUDE.md and AGENTS.md.
