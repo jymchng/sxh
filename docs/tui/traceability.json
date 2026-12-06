@@ -2837,7 +2837,7 @@
   "TOOL-59": {
     "status": "done",
     "impl": "internal/extensions/module/mcp_toolsearch.go (DeferredBuiltins, filterDeferred as a final tool filter, notLoadedText, ToolSearch over the session's deferred definitions); internal/extensions/module/mcp.go (ToolSearch always provided); internal/runtime/agent/hooks.go, loop.go (FinalToolFilters, UnavailableFuncs); internal/config/shell.go (tools.defer_builtins)",
-    "tests": "internal/extensions/module: TestBuiltinDeferral (exit_plan_mode hidden outside plan mode is not announced); live check on the OpenAI-compatible gateway (PROGRESS.md)",
+    "tests": "internal/extensions/module: TestBuiltinDeferral (exit_plan_mode hidden outside plan mode is not announced); live 2026-12-06 on the gateway (gpt-6-luna): OpenAI-compatible provider loaded todo_write with ToolSearch select and called it; Anthropic provider (type anthropic, same gateway) loaded and called cron_list",
     "notes": "docs/protocol/extensions.md#deferred-built-in-tools; docs/cc-parity/tool-audit.md §2.12."
   }
 }
