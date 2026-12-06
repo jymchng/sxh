@@ -3,6 +3,7 @@ package agent
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"time"
 
 	"github.com/sxh-io/sxh/internal/domain/conversation"
@@ -181,6 +182,15 @@ type Hooks struct {
 	OnTurnEnd []func(ctx context.Context, end TurnEnd)
 	// ToolFilters narrow the offered tool set each iteration.
 	ToolFilters []ToolFilter
+	// FinalToolFilters run after every ToolFilter, on the set the model
+	// may use: tool search defers definitions there, so that it announces
+	// only tools that the other filters left.
+	FinalToolFilters []ToolFilter
+	// UnavailableFuncs give the error result of a call to a tool the
+	// filters removed, before UnavailableTexts: the first non-empty text
+	// wins (a deferred tool that is not loaded answers with Claude Code's
+	// "Load the tool first" text).
+	UnavailableFuncs []func(ctx context.Context, info TurnInfo, name string) string
 	// UnavailableTexts give the error result of a call to a tool the
 	// filters removed, by tool name (default "tool <name> is not
 	// available"): exit_plan_mode outside plan mode answers with Claude
@@ -215,6 +225,8 @@ func (h *Hooks) Merge(o *Hooks) *Hooks {
 		out.AfterToolCall = append(out.AfterToolCall, x.AfterToolCall...)
 		out.OnTurnEnd = append(out.OnTurnEnd, x.OnTurnEnd...)
 		out.ToolFilters = append(out.ToolFilters, x.ToolFilters...)
+		out.FinalToolFilters = append(out.FinalToolFilters, x.FinalToolFilters...)
+		out.UnavailableFuncs = append(out.UnavailableFuncs, x.UnavailableFuncs...)
 		for k, v := range x.UnavailableTexts {
 			if out.UnavailableTexts == nil {
 				out.UnavailableTexts = map[string]string{}
@@ -330,12 +342,32 @@ func (h *Hooks) filterTools(ctx context.Context, info TurnInfo, defs []tools.Def
 	if h == nil {
 		return defs
 	}
-	for _, f := range h.ToolFilters {
-		if f != nil {
-			defs = f(ctx, info, defs)
+	for _, list := range [][]ToolFilter{h.ToolFilters, h.FinalToolFilters} {
+		for _, f := range list {
+			if f != nil {
+				defs = f(ctx, info, defs)
+			}
 		}
 	}
 	return defs
+}
+
+// unavailableText is the error result of a call to a filtered-out tool.
+func (h *Hooks) unavailableText(ctx context.Context, info TurnInfo, name string) string {
+	if h != nil {
+		for _, f := range h.UnavailableFuncs {
+			if f == nil {
+				continue
+			}
+			if msg := f(ctx, info, name); msg != "" {
+				return msg
+			}
+		}
+		if msg := h.UnavailableTexts[name]; msg != "" {
+			return msg
+		}
+	}
+	return fmt.Sprintf("tool %s is not available", name)
 }
 
 func (h *Hooks) beforeModel(ctx context.Context, cs *CallState) error {
