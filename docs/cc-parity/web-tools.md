@@ -39,6 +39,7 @@ Model-facing texts name sxh's tools (`web_fetch`, `web_search`,
 | Disable | `CLAUDE_CODE_DISABLE_WEB_FETCH` | `SXH_DISABLE_WEB_FETCH` (alias read) or `web.fetch.disabled` |
 | Permission | per host: preapproved documentation hosts allowed (`Preapproved host`); otherwise ask, with `Yes, and don't ask again for <host>` saving `WebFetch(domain:<host>)`; deny/ask rules first | same list and order; grants stored as `domain:<host>` on `web_fetch`; read-only, so plan mode allows it |
 | TUI | `Fetch(<url>)`, `⎿ Received 12.3KB (200 OK)`; ctrl+o shows the answer | same, from the result's `web` summary (feature `web_tools`, docs/protocol/turns.md) |
+| Prompt | title `Fetch`, the URL, `Claude wants to fetch content from <host>`, `Do you want to allow Claude to fetch this content?` | same with sxh |
 
 ## 2. web_search (WebSearch)
 
@@ -50,7 +51,7 @@ Model-facing texts name sxh's tools (`web_fetch`, `web_search`,
 | Availability | hidden where the provider cannot search (e.g. third-party gateways, Vertex regions) | not offered when no backend resolves (`web.search.backend` `auto`: anthropic provider, else a search API key/URL in the environment; `off` removes it) |
 | Result | `Web search results for query: "<q>"`, `Links: [{"title":…,"url":…}]` per hit set, the side model's text, errors as `Web search error: <code>`, then `REMINDER: You MUST include the sources above …` | same format |
 | Budget | 200 searches per session (`CLAUDE_CODE_MAX_WEB_SEARCHES_PER_SESSION`), refusal text naming the limit | same (`SXH_MAX_WEB_SEARCHES_PER_SESSION`, `web.search.max_per_session`), the text names the sxh variable |
-| Permission | asks (`search the web for: <q>`), `WebSearch` rules | same summary; `WebSearch` rules map to `web_search`; prompt title `Web Search` |
+| Permission | asks with `Claude wants to search the web for: <q>`, `WebSearch` rules | same with sxh; `WebSearch` rules map to `web_search`; prompt title `Web Search` |
 | TUI | `Web Search("<q>")`, `⎿ Did 1 search in 4s` | same |
 
 ## 3. Remaining differences
@@ -87,6 +88,11 @@ Model-facing texts name sxh's tools (`web_fetch`, `web_search`,
 - `internal/permissions`: TestWebFetchPermissions (preapproved, deny rule,
   plan mode, domain grant and its labels, titles).
 - `internal/application`: TestWebToolsListed.
-- `internal/tui/transcript`: TestWebToolRows.
-- Live (2026-12-06, gateway `http://localhost:4000/v1`, `gpt-6-luna`,
-  `web.search.backend: provider`): see PROGRESS notes in the branch report.
+- `internal/tui/transcript`: TestWebToolRows; `internal/tui/dialogs`: TestPermissionWebPrompts.
+- Live, 2026-12-06, sxh TUI in tmux against the gateway
+  `http://localhost:4000/v1` (`gpt-6-luna`, `web.search.backend: provider`):
+  `● Fetch(https://go.dev/doc/)` / `⎿ Received 46.8KB (200 OK)` (preapproved,
+  no prompt), `● Web Search("Go programming language latest release")` /
+  `⎿ Did 1 search in 10s`, answer with the page title and a cited source;
+  `https://example.com/` asked with `Yes, and don't ask again for
+  example.com`, then `Received 577 bytes (200 OK)` and `Example Domain`.

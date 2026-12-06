@@ -3,6 +3,7 @@ package dialogs
 import (
 	"encoding/json"
 	"fmt"
+	"net/url"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -470,7 +471,7 @@ func (p *Permission) View(env Env, w, h int) []string {
 	if sp.intent != "" {
 		// The file path (edits) or "<server> — <tool>: (MCP)".
 		head = append(head, " "+term.Truncate(term.Sanitize(sp.intent, term.Inline), w-2))
-	} else if s := strings.TrimSpace(a.Summary); s != "" && s != strings.TrimSpace(sp.subject) {
+	} else if s := strings.TrimSpace(a.Summary); s != "" && s != strings.TrimSpace(sp.subject) && !sp.ownReason {
 		head = append(head, Indent(term.Sanitize(s, term.Prose), w, 1)...)
 	}
 	head = append(head, Dashed(env, w))
@@ -523,7 +524,7 @@ func (p *Permission) View(env Env, w, h int) []string {
 		body = append(body, Indent(th.Render(theme.Warning, g.Warning+" High risk: this "+sp.noun+" can destroy data or change protected files"), w, 1)...)
 	}
 	reason := sp.reason
-	if a.Reason != "" {
+	if a.Reason != "" && !sp.ownReason {
 		reason = term.Sanitize(a.Reason, term.Inline)
 	}
 	if left := a.ExpiresAt.Sub(env.Now); !a.ExpiresAt.IsZero() && left < 5*time.Minute {
@@ -670,6 +671,9 @@ type spec struct {
 	kind                                   string // "" | "diff"
 	path, old, new                         string
 	create                                 bool
+	// ownReason: reason replaces the daemon's rule text (Claude Code's
+	// WebFetch/WebSearch description line).
+	ownReason bool
 }
 
 // shellCommand returns the command of a shell request.
@@ -728,6 +732,9 @@ func describe(a *state.Approval, args json.RawMessage) spec {
 		return spec{title: "Create file", kind: "diff", subject: in.Content, path: path, intent: path, new: in.Content, create: true,
 			question: "Do you want to create " + base + "?", noun: "file"}
 	}
+	if sp, ok := describeWeb(a, args); ok {
+		return sp
+	}
 	sp := spec{title: "Tool use", question: "Do you want to proceed?", noun: "request",
 		reason: "This tool requires approval"}
 	if server, tool, ok := mcpTool(a.Tool); ok {
@@ -748,6 +755,36 @@ func describe(a *state.Approval, args json.RawMessage) spec {
 	}
 	sp.subject = subj
 	return sp
+}
+
+// describeWeb is Claude Code's WebFetch and WebSearch prompt: the URL
+// (or query), "sxh wants to fetch content from <host>", "Do you want to
+// allow sxh to fetch this content?".
+func describeWeb(a *state.Approval, args json.RawMessage) (spec, bool) {
+	var in struct {
+		URL   string `json:"url"`
+		Query string `json:"query"`
+	}
+	_ = json.Unmarshal(args, &in)
+	switch a.Tool {
+	case "web_fetch":
+		if in.URL == "" {
+			in.URL = a.Resource
+		}
+		reason := "sxh wants to fetch content from this URL"
+		if u, err := url.Parse(in.URL); err == nil && u.Hostname() != "" {
+			reason = "sxh wants to fetch content from " + u.Hostname()
+		}
+		return spec{title: "Fetch", subject: in.URL, reason: reason, ownReason: true,
+			question: "Do you want to allow sxh to fetch this content?", noun: "request"}, true
+	case "web_search":
+		if in.Query == "" {
+			in.Query = a.Resource
+		}
+		return spec{title: "Web Search", subject: in.Query, reason: "sxh wants to search the web for: " + in.Query, ownReason: true,
+			question: "Do you want to proceed?", noun: "request"}, true
+	}
+	return spec{}, false
 }
 
 // mcpTool splits "mcp__<server>__<tool>".

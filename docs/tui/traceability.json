@@ -2686,8 +2686,8 @@
   },
   "TOOL-17": {
     "status": "done",
-    "impl": "internal/tui/transcript/tool_web.go, internal/tui/linear/tools.go, internal/runtime/agent/loop.go (tool_result web field), internal/server/routes_web.go (feature web_tools), docs/protocol/turns.md",
-    "tests": "internal/tui/transcript: TestWebToolRows; internal/permissions: TestWebFetchPermissions (titles)",
+    "impl": "internal/tui/transcript/tool_web.go, internal/tui/linear/tools.go, internal/tui/dialogs/permission.go (describeWeb), internal/runtime/agent/loop.go (tool_result web field), internal/server/routes_web.go (feature web_tools), docs/protocol/turns.md",
+    "tests": "internal/tui/transcript: TestWebToolRows; internal/tui/dialogs: TestPermissionWebPrompts; internal/permissions: TestWebFetchPermissions (titles)",
     "notes": "docs/cc-parity/web-tools.md."
   }
 }
