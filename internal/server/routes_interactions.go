@@ -27,11 +27,16 @@ const (
 	// FeatureQuestionPreviews: ask_user_question options carry a
 	// preview, and a question answer takes annotations (TOOL-60, TOOL-61).
 	FeatureQuestionPreviews = "question_previews"
+	// FeatureExtendedQuestions: question payloads may carry Claude Code's
+	// extended questions (title; kind text/number), answers may leave a
+	// question unanswered with annotation unanswered, and previews may be
+	// HTML (preview_format) (TOOL-78, TOOL-79).
+	FeatureExtendedQuestions = "extended_questions"
 )
 
 func init() {
 	RegisterRoutes("interactions", interactionRoutes)
-	RegisterFeatures(FeatureQuestions, FeaturePlanMode, FeaturePlanFiles, FeatureEnterPlanMode, FeatureQuestionPreviews)
+	RegisterFeatures(FeatureQuestions, FeaturePlanMode, FeaturePlanFiles, FeatureEnterPlanMode, FeatureQuestionPreviews, FeatureExtendedQuestions)
 }
 
 func interactionsModule(s *Server) (*interactions.Module, *jsonrpc.Error) {

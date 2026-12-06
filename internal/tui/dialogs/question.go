@@ -2,6 +2,8 @@ package dialogs
 
 import (
 	"fmt"
+	"regexp"
+	"strconv"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -10,6 +12,7 @@ import (
 	"github.com/sxh-io/sxh/internal/tui/state"
 	"github.com/sxh-io/sxh/internal/tui/term"
 	"github.com/sxh-io/sxh/internal/tui/theme"
+	"github.com/sxh-io/sxh/internal/web"
 )
 
 // QuestionAnswerIntent answers an ask_user_question interaction
@@ -75,6 +78,13 @@ type QuestionPane struct {
 	subCur int      // review tab cursor: 0 submit, 1 cancel
 	sent   bool
 	notice string
+	// title and ext: Claude Code's extended questions (TOOL-78): a
+	// heading, text and number questions, and questions left unanswered
+	// (skipped) on submit.
+	title string
+	ext   bool
+	// htmlPreviews: the payload's preview_format is "html".
+	htmlPreviews bool
 }
 
 // QuestionID is the dialog id for a question interaction.
@@ -87,16 +97,64 @@ func NewQuestion(in *state.Interaction, o QuestionOptions) *QuestionPane {
 		cursor: make([]int, len(qs)), picked: make([]map[int]bool, len(qs)),
 		other: make([]string, len(qs)), ocur: make([]int, len(qs)), done: make([]bool, len(qs)),
 		notes: make([]string, len(qs)), ncur: make([]int, len(qs))}
-	for i := range qs {
+	p.title = in.QuestionTitle()
+	p.htmlPreviews = in.QuestionPreviewFormat() == "html"
+	p.ext = p.title != ""
+	for i, q := range qs {
 		p.picked[i] = map[int]bool{}
+		if q.Kind != "" {
+			p.ext = true
+		}
+		if q.Kind == "number" && q.DefaultValue != nil {
+			p.other[i] = fmtFloat(*q.DefaultValue)
+			p.ocur[i] = len([]rune(p.other[i]))
+		}
 	}
 	return p
+}
+
+func fmtFloat(f float64) string { return strconv.FormatFloat(f, 'f', -1, 64) }
+
+// typed reports whether question i takes a typed answer (kind text or
+// number): its only rows are the field and "Chat about this".
+func (p *QuestionPane) typed(i int) bool {
+	k := p.qs[i].Kind
+	return k == "text" || k == "number"
+}
+
+// numberError checks the typed answer of a number question ("" = ok).
+func (p *QuestionPane) numberError(i int) string {
+	q := p.qs[i]
+	if q.Kind != "number" {
+		return ""
+	}
+	t := strings.TrimSpace(p.other[i])
+	n, err := strconv.ParseFloat(t, 64)
+	if err != nil || !numberRE.MatchString(t) || (q.Min != nil && n < *q.Min) || (q.Max != nil && n > *q.Max) {
+		return "Enter a number " + p.rangeText(i)
+	}
+	return ""
+}
+
+var numberRE = regexp.MustCompile(`^-?\d+(\.\d+)?$`)
+
+// rangeText is "from 1 to 10 slides" for a number question.
+func (p *QuestionPane) rangeText(i int) string {
+	q := p.qs[i]
+	if q.Min == nil || q.Max == nil {
+		return ""
+	}
+	r := "from " + fmtFloat(*q.Min) + " to " + fmtFloat(*q.Max)
+	if q.Unit != "" {
+		r += " " + q.Unit
+	}
+	return r
 }
 
 // review reports whether the pane has a review/submit tab: several
 // questions, or a multi-select one.
 func (p *QuestionPane) review() bool {
-	if len(p.qs) > 1 {
+	if len(p.qs) > 1 || p.ext {
 		return true
 	}
 	for _, q := range p.qs {
@@ -279,13 +337,13 @@ func (p *QuestionPane) accept(env Env) tea.Cmd {
 			return intent(InteractionCancelIntent{InteractionID: p.iid, Kind: state.KindQuestion, Reason: "user declined to answer"})
 		}
 		for i := range p.qs {
-			if !p.done[i] {
+			if !p.done[i] && !p.ext {
 				p.notice = "Answer every question before submitting"
 				p.tab = i
 				return nil
 			}
 		}
-		return p.submit()
+		return p.submit() // extended: an unanswered question is skipped
 	}
 	i, q, row := p.tab, p.qs[p.tab], p.cursor[p.tab]
 	switch {
@@ -294,7 +352,16 @@ func (p *QuestionPane) accept(env Env) tea.Cmd {
 		return intent(InteractionCancelIntent{InteractionID: p.iid, Kind: state.KindQuestion, Reason: "user wants to chat about this instead"})
 	case row == p.otherRow(i):
 		if strings.TrimSpace(p.other[i]) == "" {
+			if p.ext {
+				p.done[i] = false
+				p.switchTab(1) // leave it unanswered
+				return nil
+			}
 			return p.cancel(env)
+		}
+		if msg := p.numberError(i); msg != "" {
+			p.notice = msg
+			return nil
 		}
 		p.picked[i] = map[int]bool{}
 		p.done[i] = true
@@ -353,6 +420,14 @@ func (p *QuestionPane) submit() tea.Cmd {
 	ans := map[string]any{}
 	var notes map[string]any
 	for i, q := range p.qs {
+		if p.ext && !p.done[i] {
+			// Claude Code: a question left unanswered is skipped.
+			if notes == nil {
+				notes = map[string]any{}
+			}
+			notes[q.Question] = map[string]string{"unanswered": "skipped"}
+			continue
+		}
 		ans[q.Question] = p.answer(i)
 		if a := p.annotation(i); a != nil {
 			if notes == nil {
@@ -609,6 +684,9 @@ func (p *QuestionPane) chip(th *theme.Theme, s string, current bool) string {
 func (p *QuestionPane) View(env Env, w, h int) []string {
 	th, g := env.Theme, env.Glyphs
 	out := []string{p.chips(env, w), ""}
+	if t := strings.TrimSpace(term.Sanitize(p.title, term.Inline)); t != "" {
+		out = append([]string{th.Render(theme.TextStrong, term.Truncate(t, w))}, out...)
+	}
 	var opts []string
 	if p.onReview() {
 		out = append(out, th.Render(theme.TextStrong, "Review your answers"), "")
@@ -637,6 +715,11 @@ func (p *QuestionPane) View(env Env, w, h int) []string {
 	} else {
 		q := p.qs[p.tab]
 		out = append(out, term.Wrap(term.Sanitize(q.Question, term.Prose), w)...)
+		if d := strings.TrimSpace(term.Sanitize(q.Description, term.Inline)); d != "" {
+			for _, l := range term.Wrap(d, w) {
+				out = append(out, th.Render(theme.Subtle, l))
+			}
+		}
 		out = append(out, "")
 		for j, o := range q.Options {
 			label := term.Sanitize(o.Label, term.Inline)
@@ -726,6 +809,12 @@ func (p *QuestionPane) otherRowView(env Env, w int) (lines []string) {
 	rs := []rune(p.other[i])
 	if len(rs) == 0 {
 		ph := []rune(term.Truncate("Type something.", avail))
+		switch {
+		case q.Kind == "text" && q.Placeholder != "":
+			ph = []rune(term.Truncate(term.Sanitize(q.Placeholder, term.Inline), avail))
+		case q.Kind == "number":
+			ph = []rune(term.Truncate(strings.TrimSpace("Enter a number "+p.rangeText(i)), avail))
+		}
 		if q.MultiSelect {
 			ph = []rune(term.Truncate("Type something", avail)) // Claude Code drops the period there
 		}
@@ -869,6 +958,9 @@ func (p *QuestionPane) row(env Env, i int, num, label string, focused bool, w in
 }
 
 func (p *QuestionPane) answerText(i int) string {
+	if p.ext && !p.done[i] {
+		return "(skipped)"
+	}
 	switch v := p.answer(i).(type) {
 	case nil:
 		return "(not answered)"
@@ -930,6 +1022,11 @@ func (p *QuestionPane) previewView(env Env, w, budget int) []string {
 	preview := ""
 	if c := p.cursor[i]; c < len(q.Options) {
 		preview = q.Options[c].Preview
+		if p.htmlPreviews && preview != "" {
+			// An HTML preview (tools.ask_user_question.preview_format) is
+			// shown as the Markdown text it converts to.
+			preview = web.HTMLToMarkdown(preview)
+		}
 	}
 	body := previewMaxLines
 	if budget > 0 {

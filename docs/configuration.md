@@ -455,6 +455,8 @@ any type) stays distinct from `SXH_ANTHROPIC_CUSTOM_HEADERS`.
 | `tools.shell_env_allow` | — | `[]` |
 | `tools.max_output_bytes` | `SXH_MAX_OUTPUT_BYTES` | `1MiB` |
 | `tools.defer_builtins` | `SXH_DEFER_BUILTINS` | `true` (rarely used built-ins load through `ToolSearch`, [protocol/extensions.md](protocol/extensions.md#deferred-built-in-tools)) |
+| `tools.ask_user_question.extended` | — | `false` (Claude Code's extended questions: text and number questions, a title, skipping; [protocol/interactions.md](protocol/interactions.md)) |
+| `tools.ask_user_question.preview_format` | — | `markdown` (`html`: option previews are HTML fragments) |
 
 ## worktree
 

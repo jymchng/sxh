@@ -633,3 +633,48 @@ func TestL3EnterPlanMode(t *testing.T) {
 		t.Fatal("tools offered in plan mode")
 	}
 }
+
+// TOOL-78: with tools.ask_user_question.extended, a text and a number
+// question round-trip; without it, extended input is refused.
+func TestL3ExtendedQuestions(t *testing.T) {
+	const args = `{"title":"Before I start","questions":[{"question":"Project name?","header":"Name","kind":"text"},{"question":"How many?","header":"Count","kind":"number","min":1,"max":5}]}`
+	d := daemontest.Start(t, daemontest.Options{Configure: func(c *config.Config) { c.Tools.AskUserQuestion.Extended = true }})
+	ctx := context.Background()
+	d.Fake().SetSteps(
+		fake.ToolCallStep{CallID: "c1", Tool: "ask_user_question", Args: json.RawMessage(args)},
+		fake.TextStep{Chunks: []string{"done"}},
+	)
+	ctl := d.Client(t)
+	sid := session(t, d, ctl, "controller")
+	tr, err := ctl.TurnSubmitWith(ctx, sid, "start", client.SubmitOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	in := pending(t, ctl, sid)
+	if _, err := ctl.InteractionAnswer(ctx, in.ID, client.QuestionAnswer{Answers: map[string]any{"Project name?": "calc", "How many?": "9"}}, ""); rpcCode(err) != -32602 {
+		t.Fatalf("out of range: %v", err)
+	}
+	if _, err := ctl.InteractionAnswer(ctx, in.ID, client.QuestionAnswer{Answers: map[string]any{"Project name?": map[string]any{"other": "calc"}, "How many?": "3"}}, ""); err != nil {
+		t.Fatal(err)
+	}
+	waitTurn(t, d, sid, tr.ID, "COMPLETED")
+	if res := toolResult(t, d.Fake(), "c1"); res.IsError || !strings.Contains(res.Content, `"Project name?"="calc", "How many?"="3"`) {
+		t.Fatalf("tool result = %+v", res)
+	}
+
+	off := daemontest.Start(t, daemontest.Options{})
+	off.Fake().SetSteps(
+		fake.ToolCallStep{CallID: "c1", Tool: "ask_user_question", Args: json.RawMessage(args)},
+		fake.TextStep{Chunks: []string{"done"}},
+	)
+	c2 := off.Client(t)
+	sid2 := session(t, off, c2, "controller")
+	tr2, err := c2.TurnSubmitWith(ctx, sid2, "start", client.SubmitOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitTurn(t, off, sid2, tr2.ID, "COMPLETED")
+	if res := toolResult(t, off.Fake(), "c1"); !res.IsError || !strings.Contains(res.Content, "not available here") {
+		t.Fatalf("extended input without the setting: %+v", res)
+	}
+}

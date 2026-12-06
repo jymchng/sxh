@@ -59,6 +59,34 @@ type Question struct {
 	Header      string           `json:"header"`
 	Options     []QuestionOption `json:"options"`
 	MultiSelect bool             `json:"multi_select"`
+	// Claude Code's extended questions (TOOL-78): Kind "text" or "number"
+	// takes a typed answer and no options.
+	Kind         string   `json:"kind,omitempty"`
+	Description  string   `json:"description,omitempty"`
+	Placeholder  string   `json:"placeholder,omitempty"`
+	Min          *float64 `json:"min,omitempty"`
+	Max          *float64 `json:"max,omitempty"`
+	Step         *float64 `json:"step,omitempty"`
+	DefaultValue *float64 `json:"defaultValue,omitempty"`
+	Unit         string   `json:"unit,omitempty"`
+}
+
+// QuestionPreviewFormat is "html" when option previews are HTML.
+func (in *Interaction) QuestionPreviewFormat() string {
+	var p struct {
+		PreviewFormat string `json:"preview_format"`
+	}
+	_ = json.Unmarshal(in.Payload, &p)
+	return p.PreviewFormat
+}
+
+// QuestionTitle is the extended questions' heading ("" when none).
+func (in *Interaction) QuestionTitle() string {
+	var p struct {
+		Title string `json:"title"`
+	}
+	_ = json.Unmarshal(in.Payload, &p)
+	return p.Title
 }
 
 // QuestionOption is one offered answer. Preview is shown beside the

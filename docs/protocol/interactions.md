@@ -92,6 +92,30 @@ result the second form. When the user declines, or the interaction
 expires, the result says so and is an error result; the turn continues.
 Invalid input is an error result without an interaction.
 
+**Extended questions** (feature `extended_questions`; configuration
+`tools.ask_user_question.extended`, off by default as in Claude Code's
+terminal). The tool then advertises Claude Code's extended schema and its
+"Extended questions (this host renders them)" text. The payload may carry a
+`title`, and each question a `kind` (`choice`, the default; `text`: a text
+box; `number`: a value between `min` and `max`, with optional `step`,
+`defaultValue` and `unit`), a one-line `description`, and for text questions
+a `placeholder`. Text and number questions take no options. Refusals use
+Claude Code's texts (`A choice question needs 2-4 options; use kind "text"
+for an open-ended question.`, `A number question needs numeric min and max
+with min < max.`, …); option labels starting with `[No preference]` are
+reserved. A text or number answer is a string or `{"other": text}`; a number
+must match `-?\d+(\.\d+)?` within `min..max`. A question may be left
+unanswered: no answer and the annotation `{"unanswered": "skipped"}` (or
+`replied_in_chat`, `dismissed`), or the answer `[No preference]`. The result
+lists skipped questions as Claude Code does: ` The user skipped question 2;
+a skip is not a yes.`. Without the setting, extended input is refused.
+
+**HTML previews** (`tools.ask_user_question.preview_format: "html"`): the
+description asks for self-contained HTML fragments, and a preview is refused
+with Claude Code's texts when it is a full document, holds `<script>` or
+`<style>`, or has no tag. The payload carries `preview_format: "html"`; the
+TUI shows such a preview as the Markdown it converts to.
+
 ### `exit_plan_mode`
 
 ```json

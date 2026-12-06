@@ -142,7 +142,8 @@ Status: **kept**, documented. Permission alias: `TaskOutput`, `BashOutput`.
 | Field texts | Claude Code's `question`, `header` (max 12 chars), `label` (1-5 words), `description` texts | short sxh texts | **aligned** (TOOL-35) |
 | Result | `Your questions have been answered: "Q"="A", … You can now continue with these answers in mind.`; a free-text answer gives `The user answered: … Read the answers carefully — they may request clarification, changes, or that you not proceed — and follow what they actually say.` | `The user answered:\n- Q\n  Answer: A` | **aligned** (TOOL-35) |
 | preview, annotations | option `preview` (Markdown in a monospace box; side-by-side layout, single-select only) and the "Preview feature" description text; answers carry `annotations` {`preview`, `notes`}; the result adds ` selected preview:\n…` and ` notes: …` | none | **aligned** (TOOL-60..62): same schema, description text and result text; the TUI shows the options in a 30-column list with the focused option's preview boxed beside them (stacked when narrow), `n` adds notes |
-| kind text/number, unanswered | text and number questions, `title`, `unanswered` annotations (gated host features) | none | future |
+| kind text/number, unanswered | text and number questions, `title`, `unanswered` annotations (gated host features) | same schema, texts and result, behind `tools.ask_user_question.extended`; the TUI renders text and number fields and skips questions left unanswered | **aligned** (TOOL-78) |
+| HTML previews | `previewFormat: "html"`: HTML description text and fragment checks | same, behind `tools.ask_user_question.preview_format: html`; the TUI shows the converted text | **aligned** (TOOL-79) |
 
 ### 2.7 exit_plan_mode = ExitPlanMode; enter_plan_mode = EnterPlanMode
 
