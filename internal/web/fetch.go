@@ -42,6 +42,10 @@ type Page struct {
 	ContentType string
 	// Content is the body as text: Markdown for an HTML page.
 	Content string
+	// PersistedPath is where a binary body was saved (Fetcher.SaveBinary),
+	// PersistedSize its size.
+	PersistedPath string
+	PersistedSize int
 }
 
 // Redirect is a redirect the fetch did not follow (another host, scheme
@@ -89,6 +93,29 @@ type Fetcher struct {
 	Cache *Cache
 	// DotlessHint ends the refusal of a host without a dot.
 	DotlessHint string
+	// SaveBinary keeps a binary body (IsBinaryContentType) in a file the
+	// model can read and returns its path (nil = not kept).
+	SaveBinary func(body []byte, contentType string) (string, error)
+}
+
+// IsBinaryContentType reports whether a body of this type is kept in a
+// file (Claude Code's szo): anything but text/*, JSON, XML, JavaScript
+// and form data.
+func IsBinaryContentType(ct string) bool {
+	if ct == "" {
+		return false
+	}
+	t, _, _ := strings.Cut(ct, ";")
+	t = strings.ToLower(strings.TrimSpace(t))
+	switch {
+	case strings.HasPrefix(t, "text/"),
+		strings.HasSuffix(t, "+json"), t == "application/json",
+		strings.HasSuffix(t, "+xml"), t == "application/xml",
+		strings.HasPrefix(t, "application/javascript"),
+		t == "application/x-www-form-urlencoded":
+		return false
+	}
+	return true
 }
 
 // ValidURL applies Claude Code's checks before anything is fetched: at
@@ -229,9 +256,13 @@ func (f *Fetcher) get(ctx context.Context, target string, depth int) (Outcome, e
 	if strings.Contains(strings.ToLower(ct), "text/html") {
 		text = HTMLToMarkdown(text)
 	}
-	return Outcome{Page: &Page{
-		Bytes: len(body), Code: code, CodeText: codeText(resp), ContentType: ct, Content: text,
-	}}, nil
+	page := &Page{Bytes: len(body), Code: code, CodeText: codeText(resp), ContentType: ct, Content: text}
+	if f.SaveBinary != nil && IsBinaryContentType(ct) {
+		if path, err := f.SaveBinary(body, ct); err == nil && path != "" {
+			page.PersistedPath, page.PersistedSize = path, len(body)
+		}
+	}
+	return Outcome{Page: page}, nil
 }
 
 func retryAfterOK(v string) bool {

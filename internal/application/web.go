@@ -2,11 +2,14 @@ package application
 
 import (
 	"context"
+	"crypto/rand"
 	"errors"
 	"fmt"
 	"io"
+	"mime"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -112,7 +115,7 @@ func (m *WebModule) toolProvider(_ *workspace.Workspace, info builtin.SessionInf
 	var out []tools.Tool
 	if v, _ := lookup("SXH_DISABLE_WEB_FETCH"); !truthyEnv(v) && !m.s.cfg.Web.Fetch.Disabled {
 		out = append(out, &web.FetchTool{
-			Fetcher:   m.fetcher(lookup),
+			Fetcher:   m.fetcher(lookup, info.SessionID),
 			Summarize: m.summarizer(info.SessionID),
 			SessionID: info.SessionID,
 			TTL:       m.cacheTTL(lookup),
@@ -130,12 +133,20 @@ func (m *WebModule) toolProvider(_ *workspace.Workspace, info builtin.SessionInf
 	return out, nil
 }
 
-func (m *WebModule) fetcher(lookup netx.Lookup) *web.Fetcher {
+func (m *WebModule) fetcher(lookup netx.Lookup, sessionID string) *web.Fetcher {
 	f := &web.Fetcher{
 		Client:      func(ctx context.Context) *http.Client { return netx.ClientFor(ctx, 0) },
 		UserAgent:   "sxh-User (" + netx.UserAgent() + "; +https://github.com/sxh-io/sxh)",
 		Cache:       m.cache,
 		DotlessHint: " To reach a local server, use execute_shell with curl instead.",
+	}
+	if sm := m.s.shellMod(); sm != nil && sessionID != "" {
+		// A binary body (a PDF, an image) is kept where the session's
+		// saved outputs are, which the model may read (sessionFile).
+		dir := sm.outputDir(sessionID)
+		f.SaveBinary = func(body []byte, contentType string) (string, error) {
+			return saveWebBinary(dir, body, contentType)
+		}
 	}
 	if d, ok := netx.Millis(lookup, "SXH_WEBFETCH_DEADLINE_MS"); ok {
 		f.Deadline = min(d, web.DefaultDeadline)
@@ -144,6 +155,32 @@ func (m *WebModule) fetcher(lookup netx.Lookup) *web.Fetcher {
 		}
 	}
 	return f
+}
+
+// saveWebBinary writes a fetched binary body to dir as
+// webfetch-<ms>-<random><ext> (Claude Code's name).
+func saveWebBinary(dir string, body []byte, contentType string) (string, error) {
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return "", err
+	}
+	ext := ".bin"
+	if t, _, err := mime.ParseMediaType(contentType); err == nil {
+		switch t {
+		case "application/pdf":
+			ext = ".pdf"
+		default:
+			if exts, _ := mime.ExtensionsByType(t); len(exts) > 0 {
+				ext = exts[0]
+			}
+		}
+	}
+	var rnd [3]byte
+	_, _ = rand.Read(rnd[:])
+	path := filepath.Join(dir, fmt.Sprintf("webfetch-%d-%x%s", time.Now().UnixMilli(), rnd, ext))
+	if err := os.WriteFile(path, body, 0o600); err != nil {
+		return "", err
+	}
+	return path, nil
 }
 
 // providerKind names an adapter's wire format: anthropic, openai or "".

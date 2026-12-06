@@ -139,6 +139,13 @@ func (t *FetchTool) Execute(ctx context.Context, input json.RawMessage) (tools.R
 		return result(text, len(text), out.Redirect.StatusCode, StatusText(out.Redirect.StatusCode)), nil
 	}
 	p := out.Page
+	if p.PersistedPath != "" {
+		inner := result
+		note := BinaryNote(p.ContentType, p.PersistedSize, p.PersistedPath)
+		result = func(text string, bytes, code int, codeText string) tools.Result {
+			return inner(text+note, bytes, code, codeText)
+		}
+	}
 	page := []rune(p.Content)
 	total := len(page)
 	if offset > 0 && offset >= total {

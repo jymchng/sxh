@@ -2,7 +2,7 @@ package config
 
 import "fmt"
 
-// Web configures web_fetch and web_search (docs/config.md, "Web tools";
+// Web configures web_fetch and web_search (docs/configuration.md, "web";
 // docs/cc-parity/web-tools.md).
 type Web struct {
 	Fetch  WebFetch  `json:"fetch"`

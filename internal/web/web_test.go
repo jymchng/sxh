@@ -392,3 +392,42 @@ func TestMinutes(t *testing.T) {
 		}
 	}
 }
+
+// A binary body is kept in a file and the result names it (Claude Code's
+// "[Binary content (type, size) also saved to path]"); text bodies are not.
+func TestFetchBinary(t *testing.T) {
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/doc.pdf" {
+			w.Header().Set("Content-Type", "application/pdf")
+			w.Write([]byte("%PDF-1.7 binary"))
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprint(w, `{"a":1}`)
+	}))
+	defer srv.Close()
+	f := testFetcher(srv)
+	var saved []string
+	f.SaveBinary = func(body []byte, ct string) (string, error) {
+		saved = append(saved, ct+":"+string(body))
+		return "/tmp/out/webfetch-1-abc.pdf", nil
+	}
+	tool := &FetchTool{Fetcher: f, SessionID: "s", Summarize: func(context.Context, string) (string, error) { return "ans", nil }}
+	res, err := tool.Execute(context.Background(), json.RawMessage(`{"url":"`+srv.URL+`/doc.pdf","prompt":"x"}`))
+	if err != nil || res.Output != "ans\n\n[Binary content (application/pdf, 15 bytes) also saved to /tmp/out/webfetch-1-abc.pdf]" {
+		t.Fatalf("binary: %v %q", err, res.Output)
+	}
+	res, _ = tool.Execute(context.Background(), json.RawMessage(`{"url":"`+srv.URL+`/j","prompt":"x"}`))
+	if res.Output != "ans" || len(saved) != 1 || saved[0] != "application/pdf:%PDF-1.7 binary" {
+		t.Fatalf("json: %q %v", res.Output, saved)
+	}
+	for ct, want := range map[string]bool{"": false, "text/plain": false, "application/ld+json": false, "application/xml; charset=x": false,
+		"application/javascript": false, "image/png": true, "application/octet-stream": true} {
+		if IsBinaryContentType(ct) != want {
+			t.Errorf("IsBinaryContentType(%q) != %v", ct, want)
+		}
+	}
+	if FileSize(12595) != "12.3KB" || FileSize(1<<20) != "1MB" || FileSize(10) != "10 bytes" {
+		t.Fatal("FileSize")
+	}
+}

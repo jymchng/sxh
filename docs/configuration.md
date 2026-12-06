@@ -455,6 +455,54 @@ any type) stays distinct from `SXH_ANTHROPIC_CUSTOM_HEADERS`.
 | `tools.shell_env_allow` | — | `[]` |
 | `tools.max_output_bytes` | `SXH_MAX_OUTPUT_BYTES` | `1MiB` |
 
+## web
+
+`web_fetch` and `web_search`, Claude Code's WebFetch and WebSearch
+([cc-parity/web-tools.md](cc-parity/web-tools.md)).
+
+```json
+{
+  "web": {
+    "fetch":  { "provider": "", "model": "", "cache_ttl": "15m", "disabled": false },
+    "search": { "backend": "auto", "provider": "", "model": "",
+                "url": "", "api_key_env": "", "max_per_session": 200 }
+  }
+}
+```
+
+| Key | Env | Default |
+|---|---|---|
+| `web.fetch.disabled` | `SXH_DISABLE_WEB_FETCH` | `false` (removes `web_fetch`) |
+| `web.fetch.provider`, `web.fetch.model` | `SXH_ANTHROPIC_DEFAULT_HAIKU_MODEL`, `SXH_ANTHROPIC_SMALL_FAST_MODEL` (anthropic only, when `model` is empty) | the session's provider and model |
+| `web.fetch.cache_ttl` | `SXH_WEBFETCH_CACHE_TTL_MS` | `15m` |
+| — | `SXH_WEBFETCH_DEADLINE_MS` | `300000` (one fetch, redirects included) |
+| `web.search.backend` | — | `auto` |
+| `web.search.provider`, `web.search.model` | — | the session's provider and model |
+| `web.search.url` | `SXH_SEARXNG_URL` (searxng) | the API's public endpoint |
+| `web.search.api_key_env` | `BRAVE_API_KEY`, `TAVILY_API_KEY`, `SXH_SEARXNG_API_KEY` | per backend |
+| `web.search.max_per_session` | `SXH_MAX_WEB_SEARCHES_PER_SESSION` | `200` |
+
+**Reading a page.** `web_fetch` gives the page to a small, fast model
+with the call's prompt. The model is `web.fetch.provider`/`model` when
+set; otherwise the session's provider, with the Haiku model named by
+`ANTHROPIC_DEFAULT_HAIKU_MODEL` (then `ANTHROPIC_SMALL_FAST_MODEL`) on an
+anthropic provider, else the session's model. Pages are fetched through
+the session's network settings (proxy, CA, the session's environment;
+see `network`).
+
+**Search backends** (`web.search.backend`):
+
+| Value | Searches with |
+|---|---|
+| `auto` | the session's provider when it is `anthropic` (the server-side `web_search_20250305` tool, as Claude Code); else the first search API whose key or URL is set (`BRAVE_API_KEY`, `TAVILY_API_KEY`, `SXH_SEARXNG_URL`); else **no `web_search` tool** (Claude Code leaves WebSearch out where it cannot search) |
+| `provider` | the provider's own search: `anthropic` (server tool) or `openai` (chat completions `web_search_options`, for OpenAI search models and gateways that map it, e.g. LiteLLM) |
+| `brave`, `tavily`, `searxng` | that search API |
+| `off` | no `web_search` tool |
+
+An OpenAI-compatible endpoint that ignores `web_search_options` answers
+from the model's memory, so `auto` does not pick it: set `provider`
+explicitly for a gateway known to search.
+
 ## mcp
 
 User-scope MCP servers (every workspace) and the MCP client's limits. How

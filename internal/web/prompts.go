@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -95,6 +96,35 @@ func PartialNote(total, from, to int) string {
 // PastEnd is the result of an offset beyond the page text.
 func PastEnd(offset, total int) string {
 	return fmt.Sprintf("Nothing left to read from offset %d: this page's text is %d characters long.", offset, total)
+}
+
+// BinaryNote ends the result of a binary page saved to a file (Claude
+// Code's "[Binary content (application/pdf, 1.2MB) also saved to …]").
+func BinaryNote(contentType string, size int, path string) string {
+	t, _, _ := strings.Cut(contentType, ";")
+	return fmt.Sprintf("\n\n[Binary content (%s, %s) also saved to %s]", strings.TrimSpace(t), FileSize(int64(size)), path)
+}
+
+// FileSize is Claude Code's size formatter: "512 bytes", "12.3KB",
+// "1.5MB".
+func FileSize(n int64) string {
+	fixed := func(v float64) string {
+		return strings.TrimSuffix(strconv.FormatFloat(v, 'f', 1, 64), ".0")
+	}
+	below := func(v float64) bool {
+		f, _ := strconv.ParseFloat(strconv.FormatFloat(v, 'f', 1, 64), 64)
+		return f < 1024
+	}
+	kb := float64(n) / 1024
+	switch {
+	case kb < 1:
+		return strconv.FormatInt(n, 10) + " bytes"
+	case below(kb):
+		return fixed(kb) + "KB"
+	case below(kb / 1024):
+		return fixed(kb/1024) + "MB"
+	}
+	return fixed(kb/1024/1024) + "GB"
 }
 
 // HTTPErrorText is the result of a response that was neither a success
