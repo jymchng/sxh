@@ -120,9 +120,13 @@ restore, and the /add-dir, /cd and /output-style texts are Claude Code's.
   not directories.
 - /rewind still reports files a code restore skipped or failed and side
   effects it can't undo (Claude Code warns about skipped files only).
-- /cd moves the shell working directory inside the session's roots; Claude
-  Code's /cd moves the whole session (trust and MCP dialogs, `Staying in
-  x`). sxh's refusals are sxh-daemon's.
+- Closed on 2026-12-07 (TOOL-77): /cd moves the whole session
+  (`session.move`: primary root and working directory, instructions and
+  settings from the next turn) with Claude Code's refusals; a directory not
+  yet trusted asks "Moving to a new directory:" (`No, stay put` focused,
+  `Yes, move here` trusts it), Esc or No keeps `Staying in x`. Claude Code's
+  project MCP approval and departed-directory notes after the move are not
+  ported (sxh loads project MCP servers through its own trust).
 - /init sends its prompt as a visible user turn (Claude Code shows `/init`
   and keeps the prompt as a meta message); this is how sxh runs all prompt
   commands and is outside this change.

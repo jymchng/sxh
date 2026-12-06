@@ -22,6 +22,7 @@ Feature strings (`runtime.capabilities.features`):
 | `shell_description` | `execute_shell` accepts `description`; it is in approvals, `tool.output` and exit notices |
 | `shell_launch_env` | `session.create` accepts `env`; `session.env.set`, `shell.env_changed` |
 | `shell_output_file` | output above the limit is saved to a file the model is told about |
+| `session_move` | `session.move` (the whole session moves; `/cd`) |
 
 ## The `execute_shell` tool
 
@@ -340,6 +341,7 @@ renders the fields above may hide those trailing lines.
 | `shell.snapshot.refresh` | controller | — |
 | `session.env.set` | — | approver (`session_id`) |
 | `session.cwd.set` | — | controller (`session_id`) |
+| `session.move` | — | approver (`session_id`) |
 | `session.create` with `env` | approver | — |
 
 ### `shell.status`
@@ -389,6 +391,20 @@ Params: `{session_id, path}`. Moves the working directory (the `/cd`
 command). `path` is absolute or relative to the current directory and must be
 an existing directory inside the session's roots, else `-32602`. Result:
 `{session_id, cwd, primary, changed}`.
+
+### `session.move`
+
+Role: approver. Feature `session_move`. Params: `{session_id, path, check?}`.
+Moves the whole session to a directory, as Claude Code's `/cd`: the primary
+workspace root and the working directory become `path` (instructions,
+settings and the system prompt follow from the next turn); additional roots
+stay. `path` is absolute or relative to the working directory. Refusals
+(`-32602`) use Claude Code's texts: `Couldn't find a directory at x.`,
+`x isn't a directory. Did you mean y?`. Commits `workspace.moved` (`action:
+"cd"`) and `shell.cwd_changed`. Result: `{session_id, primary, previous,
+cwd, changed}`; `changed: false` when the session is already there. `check:
+true` runs the checks and moves nothing (the TUI then asks for trust when
+`workspace.trust.get` says the directory is not trusted).
 
 ## Events
 

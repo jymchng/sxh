@@ -882,3 +882,54 @@ func TestSessionAddDirCheck(t *testing.T) {
 		t.Fatalf("roots after check: %v %+v", err, roots)
 	}
 }
+
+// TOOL-77: session.move moves the whole session, with Claude Code's /cd
+// refusals; check moves nothing.
+func TestSessionMove(t *testing.T) {
+	d, _ := startWS(t)
+	ctx := context.Background()
+	c := d.Client(t)
+	sid := newSession(t, c, filepath.Join(d.Dir, "ws"), "approver")
+	dest := t.TempDir()
+	if real, err := filepath.EvalSymlinks(dest); err == nil {
+		dest = real
+	}
+	writeFile(t, dest, "f.txt", "x")
+	type res struct {
+		Primary, Previous string
+		Changed           bool
+	}
+	var r res
+	err := c.Do(ctx, "session.move", map[string]any{"session_id": sid, "path": filepath.Join(dest, "missing")}, &r)
+	if err == nil || !strings.Contains(err.Error(), "Couldn't find a directory at "+filepath.Join(dest, "missing")+".") {
+		t.Fatalf("missing: %v", err)
+	}
+	err = c.Do(ctx, "session.move", map[string]any{"session_id": sid, "path": filepath.Join(dest, "f.txt")}, &r)
+	if err == nil || !strings.Contains(err.Error(), "isn't a directory. Did you mean "+dest+"?") {
+		t.Fatalf("file: %v", err)
+	}
+	if err := c.Do(ctx, "session.move", map[string]any{"session_id": sid, "path": dest, "check": true}, &r); err != nil || !r.Changed || r.Primary != dest {
+		t.Fatalf("check: %v %+v", err, r)
+	}
+	if ev := replay(t, c, sid, "workspace.moved"); len(ev) != 0 {
+		t.Fatalf("check moved: %+v", ev)
+	}
+	if err := c.Do(ctx, "session.move", map[string]any{"session_id": sid, "path": dest}, &r); err != nil || !r.Changed || r.Primary != dest {
+		t.Fatalf("move: %v %+v", err, r)
+	}
+	ev := replay(t, c, sid, "workspace.moved")
+	if len(ev) != 1 || ev[0].Payload["action"] != "cd" || ev[0].Payload["workspace_path"] != dest {
+		t.Fatalf("workspace.moved: %+v", ev)
+	}
+	roots, err := c.WorkspaceRoots(ctx, sid)
+	if err != nil || roots.Primary != dest {
+		t.Fatalf("roots: %v %+v", err, roots)
+	}
+	if err := c.Do(ctx, "session.move", map[string]any{"session_id": sid, "path": dest}, &r); err != nil || r.Changed {
+		t.Fatalf("again: %v %+v", err, r)
+	}
+	obs := d.Client(t)
+	attach(t, obs, sid, "controller")
+	err = obs.Do(ctx, "session.move", map[string]any{"session_id": sid, "path": dest}, &r)
+	wantCode(t, err, -32004, "controller move")
+}

@@ -17,7 +17,7 @@ import (
 func init() {
 	RegisterRoutes("shell", shellRoutes)
 	RegisterFeatures("shell_user", "shell_snapshot", "shell_cwd", "shell_call_timeout", "shell_description",
-		"shell_launch_env", "shell_output_file", "sandbox")
+		"shell_launch_env", "shell_output_file", "sandbox", "session_move")
 }
 
 func shellRoutes(s *Server) []RouteSpec {
@@ -100,6 +100,21 @@ func shellRoutes(s *Server) []RouteSpec {
 				return nil, MapError(err)
 			}
 			return map[string]any{"session_id": p.SessionID, "cwd": res.Cwd, "primary": res.Primary, "changed": res.Changed}, nil
+		}},
+		{Method: methods.SessionMove, Role: attachment.Approver, Session: SessionParam, Handler: func(ctx context.Context, params json.RawMessage) (any, *jsonrpc.Error) {
+			var p struct {
+				SessionID string `json:"session_id"`
+				Path      string `json:"path"`
+				Check     bool   `json:"check"`
+			}
+			if rerr := sessionIDParam(params, &p); rerr != nil {
+				return nil, rerr
+			}
+			res, err := app.SessionMove(ctx, p.SessionID, p.Path, ClientIDFrom(ctx), p.Check)
+			if err != nil {
+				return nil, MapError(err)
+			}
+			return map[string]any{"session_id": p.SessionID, "primary": res.Primary, "previous": res.Previous, "cwd": res.Primary, "changed": res.Changed}, nil
 		}},
 	}
 }

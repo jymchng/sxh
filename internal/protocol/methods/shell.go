@@ -16,4 +16,7 @@ const (
 	// SessionCwdSet moves the working directory of the session's shell
 	// commands ("/cd").
 	SessionCwdSet = "session.cwd.set"
+	// SessionMove moves the whole session (primary root and working
+	// directory) to a directory, as Claude Code's /cd (approver).
+	SessionMove = "session.move"
 )

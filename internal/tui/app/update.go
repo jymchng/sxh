@@ -44,6 +44,8 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		cmd = m.syncDialogs(ch)
 	case rpcMsg:
 		cmd = m.rpcDone(msg)
+	case cdTrustMsg:
+		cmd = m.cdTrusted(msg)
 	case toastMsg:
 		m.toasts.Show(msg.text, m.now, msg.d)
 	case dialogs.CloseMsg:
