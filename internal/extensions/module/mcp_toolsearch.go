@@ -31,6 +31,10 @@ import (
 // (the default: defer when the MCP definitions take at least 10% of the
 // model's context window, counted at 2.5 characters per token), "auto:N"
 // (N percent), "true" (always) or "false" (never).
+//
+// The rarely used built-ins whose Claude Code counterparts are
+// shouldDefer tools (DeferredBuiltins) are deferred too, whatever the
+// MCP mode (TOOL-55); tools.defer_builtins false keeps them listed.
 
 // ToolSearchName is the name of the tool search tool (Claude Code's).
 const ToolSearchName = "ToolSearch"
@@ -60,12 +64,42 @@ const ToolSearchDescription = "Fetches full schema definitions for deferred tool
 const deferredHeader = "The following deferred tools are now available via ToolSearch. Their schemas are NOT loaded — calling them directly will fail with InputValidationError. " +
 	"Use ToolSearch with query \"select:<name>[,<name>...]\" to load tool schemas before calling them:"
 
+// DeferredBuiltins are the built-in tools deferred behind ToolSearch:
+// the sxh tools whose Claude Code counterparts have shouldDefer: true
+// (NotebookEdit, WebFetch, WebSearch, SendMessage, TaskStop, Monitor,
+// TodoWrite, EnterPlanMode, ExitPlanMode, CronCreate/List/Delete,
+// EnterWorktree, ExitWorktree), with the sxh variants of the same tools
+// (monitor_stop, create_worktree, remove_worktree). A name that is not
+// registered is ignored.
+var DeferredBuiltins = []string{
+	"cron_create", "cron_delete", "cron_list",
+	"create_worktree", "remove_worktree", "enter_worktree", "exit_worktree",
+	"enter_plan_mode", "exit_plan_mode",
+	"monitor", "monitor_stop", "process_stop",
+	"notebook_edit",
+	"send_message",
+	"todo_write",
+	"web_fetch", "web_search",
+}
+
+var deferredBuiltin = func() map[string]bool {
+	out := map[string]bool{}
+	for _, n := range DeferredBuiltins {
+		out[n] = true
+	}
+	return out
+}()
+
 // toolSearchState is the per-session state of tool search.
 type toolSearchState struct {
 	mu      sync.Mutex
 	loaded  map[string]map[string]bool // session -> loaded tool names
 	scanned map[string]bool            // session history scanned for loads
 	pending map[string][]string        // session -> deferred names of the last request
+	// defs are the deferred definitions of the session's last request
+	// (what ToolSearch searches), unloaded the ones it left out.
+	defs     map[string][]tools.Definition
+	unloaded map[string]map[string]tools.Definition
 }
 
 func (s *toolSearchState) init() {
@@ -73,6 +107,8 @@ func (s *toolSearchState) init() {
 		s.loaded = map[string]map[string]bool{}
 		s.scanned = map[string]bool{}
 		s.pending = map[string][]string{}
+		s.defs = map[string][]tools.Definition{}
+		s.unloaded = map[string]map[string]tools.Definition{}
 	}
 }
 
@@ -132,49 +168,104 @@ func (m *Module) deferActive(ctx context.Context, info agent.TurnInfo, mcpDefs [
 	return float64(chars) >= threshold
 }
 
-// filterDeferred is the ToolFilter of tool search: it drops the MCP
-// definitions that are deferred and not loaded, and offers ToolSearch
-// only while something is deferred.
+// filterDeferred is the final ToolFilter of tool search: it drops the
+// deferred definitions that are not loaded (the MCP tools when MCP
+// deferral is active, and the DeferredBuiltins unless
+// tools.defer_builtins is off), and offers ToolSearch only while
+// something is deferred.
 func (m *Module) filterDeferred(ctx context.Context, info agent.TurnInfo, defs []tools.Definition) []tools.Definition {
 	var mcpDefs []tools.Definition
-	hasSearch := false
+	hasSearch, builtins := false, false
+	deferBuiltins := m.cfg.Tools.DeferBuiltinsOn()
 	for _, d := range defs {
 		switch {
 		case isMCPDef(d):
 			mcpDefs = append(mcpDefs, d)
 		case d.Name == ToolSearchName:
 			hasSearch = true
+		case deferBuiltins && deferredBuiltin[d.Name]:
+			builtins = true
 		}
 	}
-	setPending := func(names []string) {
-		m.search.mu.Lock()
-		m.search.init()
-		if names == nil {
-			delete(m.search.pending, info.SessionID)
-		} else {
-			m.search.pending[info.SessionID] = names
-		}
-		m.search.mu.Unlock()
-	}
-	if !hasSearch || len(mcpDefs) == 0 || !m.deferActive(ctx, info, mcpDefs) {
-		setPending(nil)
+	deferMCP := len(mcpDefs) > 0 && m.deferActive(ctx, info, mcpDefs)
+	if !hasSearch || (!deferMCP && !builtins) {
+		m.search.setDeferred(info.SessionID, nil, nil)
 		return dropNamed(defs, ToolSearchName)
 	}
 	loaded := m.loadedTools(ctx, info.SessionID)
 	out := defs[:0:0]
-	var deferred []string
+	var deferred []tools.Definition
+	unloaded := map[string]tools.Definition{}
 	for _, d := range defs {
-		if isMCPDef(d) {
-			deferred = append(deferred, d.Name)
+		if (deferMCP && isMCPDef(d)) || (deferBuiltins && deferredBuiltin[d.Name]) {
+			deferred = append(deferred, d)
 			if !loaded[d.Name] {
+				unloaded[d.Name] = d
 				continue
 			}
 		}
 		out = append(out, d)
 	}
-	sort.Strings(deferred)
-	setPending(deferred)
+	m.search.setDeferred(info.SessionID, deferred, unloaded)
 	return out
+}
+
+// setDeferred records the deferred definitions of a session's request
+// (nil: nothing deferred).
+func (s *toolSearchState) setDeferred(sessionID string, deferred []tools.Definition, unloaded map[string]tools.Definition) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.init()
+	if deferred == nil {
+		delete(s.pending, sessionID)
+		delete(s.defs, sessionID)
+		delete(s.unloaded, sessionID)
+		return
+	}
+	names := make([]string, 0, len(deferred))
+	for _, d := range deferred {
+		names = append(names, d.Name)
+	}
+	sort.Strings(names)
+	s.pending[sessionID] = names
+	s.defs[sessionID] = deferred
+	s.unloaded[sessionID] = unloaded
+}
+
+// deferredDefs returns the deferred definitions of the session's last
+// request.
+func (s *toolSearchState) deferredDefs(sessionID string) []tools.Definition {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.init()
+	return s.defs[sessionID]
+}
+
+// notLoadedText answers a call to a deferred tool that is not loaded with
+// Claude Code's text (the hint it adds to the InputValidationError of
+// such a call, with the tool's schema for reference).
+func (m *Module) notLoadedText(_ context.Context, info agent.TurnInfo, name string) string {
+	m.search.mu.Lock()
+	m.search.init()
+	d, ok := m.search.unloaded[info.SessionID][name]
+	m.search.mu.Unlock()
+	if !ok {
+		return ""
+	}
+	return NotLoadedText(d)
+}
+
+// NotLoadedText is the error result of a call to the deferred tool d
+// before ToolSearch loaded it.
+func NotLoadedText(d tools.Definition) string {
+	text := "InputValidationError: " + d.Name + " was called before its schema was loaded.\n\n" +
+		"This tool's schema was not sent to the API — it was not in the discovered-tool set derived from message history. " +
+		"Without the schema in your prompt, typed parameters (arrays, numbers, booleans) get emitted as strings and the client-side parser rejects them. " +
+		"Load the tool first: call " + ToolSearchName + " with query \"select:" + d.Name + "\", then retry this call."
+	if params := compactSchema(d.InputSchema); params != "" {
+		text += " For reference, this tool's input schema is: " + params
+	}
+	return text
 }
 
 func dropNamed(defs []tools.Definition, name string) []tools.Definition {
@@ -260,7 +351,8 @@ func namesFromHistory(items []conversation.Item) []string {
 	return names
 }
 
-// toolSearchTool is ToolSearch over the MCP tools of one turn's registry.
+// toolSearchTool is ToolSearch over the deferred tools of the session's
+// request (the MCP tools of the turn's registry when it has none).
 type toolSearchTool struct {
 	m     *Module
 	tools []*mcpTool
@@ -291,9 +383,14 @@ func (t *toolSearchTool) Execute(ctx context.Context, input json.RawMessage) (to
 	if a.MaxResults != nil && *a.MaxResults >= 1 {
 		limit = min(int(*a.MaxResults), toolSearchMaxResults)
 	}
-	defs := make([]tools.Definition, 0, len(t.tools))
-	for _, mt := range t.tools {
-		defs = append(defs, mt.Definition())
+	var defs []tools.Definition
+	if cc, ok := tools.CallFrom(ctx); ok && cc.SessionID != "" {
+		defs = t.m.search.deferredDefs(cc.SessionID)
+	}
+	if len(defs) == 0 {
+		for _, mt := range t.tools {
+			defs = append(defs, mt.Definition())
+		}
 	}
 	matched, missing := searchTools(defs, a.Query, limit)
 	data := map[string]any{"query": a.Query}
@@ -330,15 +427,20 @@ func (t *toolSearchTool) Execute(ctx context.Context, input json.RawMessage) (to
 func functionJSON(d tools.Definition) string {
 	desc, _ := json.Marshal(d.Description)
 	name, _ := json.Marshal(d.Name)
-	params := strings.TrimSpace(string(d.InputSchema))
-	if params == "" || !json.Valid([]byte(params)) {
+	params := compactSchema(d.InputSchema)
+	if params == "" {
 		params = `{"type":"object","properties":{}}`
 	}
-	var compact bytes.Buffer
-	if err := json.Compact(&compact, []byte(params)); err == nil {
-		params = compact.String()
-	}
 	return fmt.Sprintf(`{"description": %s, "name": %s, "parameters": %s}`, desc, name, params)
+}
+
+// compactSchema is a schema on one line ("" when it is not JSON).
+func compactSchema(schema json.RawMessage) string {
+	var compact bytes.Buffer
+	if json.Compact(&compact, []byte(strings.TrimSpace(string(schema)))) != nil {
+		return ""
+	}
+	return compact.String()
 }
 
 // searchTools runs a ToolSearch query: "select:a,b" picks exact names

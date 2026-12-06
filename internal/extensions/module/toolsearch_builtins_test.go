@@ -1,0 +1,100 @@
+package extmodule_test
+
+import (
+	"encoding/json"
+	"strings"
+	"testing"
+
+	"github.com/sxh-io/sxh/internal/application"
+	"github.com/sxh-io/sxh/internal/config"
+	extmodule "github.com/sxh-io/sxh/internal/extensions/module"
+	"github.com/sxh-io/sxh/internal/providers/fake"
+	"github.com/sxh-io/sxh/internal/tools"
+)
+
+// TestBuiltinDeferral (TOOL-55..58): the rarely used built-ins are not in
+// the first request, their names are announced, a call before loading
+// gets Claude Code's "Load the tool first" text, ToolSearch loads them
+// (select and keywords) and from then on they are sent and callable.
+func TestBuiltinDeferral(t *testing.T) {
+	t.Parallel()
+	on := true
+	e := newEnv(t, envOpts{interactions: true, modules: deferralModules, configure: func(c *config.Config) { c.Tools.DeferBuiltins = &on }})
+	sid := e.session(e.c, "admin")
+	e.d.Fake().SetSteps(
+		fake.ToolCallStep{CallID: "t0", Tool: "process_stop", Args: json.RawMessage(`{"task_id":"nope"}`)},
+		fake.ToolCallStep{CallID: "s1", Tool: "ToolSearch", Args: json.RawMessage(`{"query":"select:process_stop"}`)},
+		fake.ToolCallStep{CallID: "t1", Tool: "TaskStop", Args: json.RawMessage(`{"task_id":"nope"}`)},
+		fake.ToolCallStep{CallID: "s2", Tool: "ToolSearch", Args: json.RawMessage(`{"query":"cron","max_results":2}`)},
+		fake.TextStep{Chunks: []string{"done"}},
+	)
+	if tr := e.run(e.c, sid, "plan it"); tr.Status != "COMPLETED" {
+		t.Fatalf("turn = %s (%s)", tr.Status, tr.Error)
+	}
+	reqs := e.d.Fake().Requests()
+	if len(reqs) != 5 {
+		t.Fatalf("requests = %d", len(reqs))
+	}
+	first := toolNames(reqs[0])
+	for _, n := range []string{"process_stop", "monitor", "cron_create", "enter_plan_mode", "notebook_edit"} {
+		if contains(first, n) {
+			t.Fatalf("deferred %s sent in the first request: %v", n, first)
+		}
+	}
+	if !contains(first, "ToolSearch") || !contains(first, "read_file") || !contains(first, "ask_user_question") || !contains(first, "process_output") {
+		t.Fatalf("first request tools = %v", first)
+	}
+	if !strings.Contains(reqs[0].System, "The following deferred tools are now available via ToolSearch.") ||
+		!strings.Contains(reqs[0].System, "\nprocess_stop\n") || !strings.Contains(reqs[0].System, "\ncron_create\n") ||
+		strings.Contains(reqs[0].System, "\nexit_plan_mode\n") {
+		t.Fatalf("deferred names not announced (exit_plan_mode is hidden outside plan mode): %q", reqs[0].System)
+	}
+	notLoaded := lastToolResult(reqs[1])
+	if !strings.Contains(notLoaded, "This tool's schema was not sent to the API — it was not in the discovered-tool set derived from message history.") ||
+		!strings.Contains(notLoaded, `Load the tool first: call ToolSearch with query "select:process_stop", then retry this call.`) ||
+		!strings.Contains(notLoaded, "For reference, this tool's input schema is: {") {
+		t.Fatalf("not-loaded text = %q", notLoaded)
+	}
+	if res := lastToolResult(reqs[2]); !strings.HasPrefix(res, "<functions>\n<function>{\"description\": ") || !strings.Contains(res, `"name": "process_stop"`) {
+		t.Fatalf("ToolSearch result = %q", res)
+	}
+	if names := toolNames(reqs[2]); !contains(names, "process_stop") || contains(names, "cron_create") || contains(names, "monitor") {
+		t.Fatalf("after loading tools = %v", names)
+	}
+	if res := lastToolResult(reqs[3]); res != "No task found with ID: nope" {
+		t.Fatalf("process_stop (called as TaskStop) result = %q", res)
+	}
+	if res := lastToolResult(reqs[4]); strings.Count(res, "<function>") != 2 || !strings.Contains(res, `"name": "cron_`) {
+		t.Fatalf("keyword ToolSearch result = %q", res)
+	}
+	if names := toolNames(reqs[4]); !contains(names, "process_stop") || !contains(names, "cron_create") && !contains(names, "cron_delete") && !contains(names, "cron_list") {
+		t.Fatalf("keyword-loaded tools not sent: %v", names)
+	}
+
+	// tools.defer_builtins false keeps every built-in listed and offers no
+	// ToolSearch (no MCP tool is deferred either).
+	off := false
+	e2 := newEnv(t, envOpts{interactions: true, modules: deferralModules, configure: func(c *config.Config) { c.Tools.DeferBuiltins = &off }})
+	sid2 := e2.session(e2.c, "admin")
+	e2.d.Fake().SetSteps(fake.TextStep{Chunks: []string{"hi"}})
+	e2.run(e2.c, sid2, "hello")
+	r := e2.d.Fake().Requests()[0]
+	if names := toolNames(r); !contains(names, "process_stop") || !contains(names, "cron_create") || contains(names, "ToolSearch") || strings.Contains(r.System, "deferred tools") {
+		t.Fatalf("defer_builtins off: tools = %v", names)
+	}
+}
+
+func deferralModules() []application.Module {
+	return []application.Module{&application.ProcsModule{}, &application.SchedulerModule{}}
+}
+
+func TestNotLoadedText(t *testing.T) {
+	got := extmodule.NotLoadedText(tools.Definition{Name: "web_fetch", InputSchema: json.RawMessage("{\n \"type\": \"object\"\n}")})
+	want := "InputValidationError: web_fetch was called before its schema was loaded.\n\n" +
+		"This tool's schema was not sent to the API — it was not in the discovered-tool set derived from message history. " +
+		"Without the schema in your prompt, typed parameters (arrays, numbers, booleans) get emitted as strings and the client-side parser rejects them. " +
+		`Load the tool first: call ToolSearch with query "select:web_fetch", then retry this call. For reference, this tool's input schema is: {"type":"object"}`
+	if got != want {
+		t.Fatalf("text = %q", got)
+	}
+}

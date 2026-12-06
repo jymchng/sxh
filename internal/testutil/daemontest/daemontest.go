@@ -105,6 +105,10 @@ func (d *Daemon) start(t testing.TB) {
 	cfg.HTTP.Enabled = d.opts.HTTP
 	cfg.HTTP.Listen = "127.0.0.1:0"
 	cfg.Log.Level = "error"
+	// Scripted fake models call tools directly: built-in deferral
+	// (TOOL-55) is off unless a test turns it on.
+	noDefer := false
+	cfg.Tools.DeferBuiltins = &noDefer
 	if d.opts.Configure != nil {
 		d.opts.Configure(&cfg)
 	}

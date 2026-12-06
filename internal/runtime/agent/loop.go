@@ -419,11 +419,7 @@ func (l *Loop) runTool(ctx context.Context, hooks *Hooks, info TurnInfo, use pro
 	var res tools.Result
 	switch {
 	case !ok:
-		msg := fmt.Sprintf("tool %s is not available", use.Name)
-		if hooks != nil && hooks.UnavailableTexts[use.Name] != "" {
-			msg = hooks.UnavailableTexts[use.Name]
-		}
-		res = tools.Result{Output: msg, IsError: true}
+		res = tools.Result{Output: hooks.unavailableText(ctx, info, use.Name), IsError: true}
 	default:
 		pre, err := hooks.beforeTool(ctx, call)
 		if err != nil {

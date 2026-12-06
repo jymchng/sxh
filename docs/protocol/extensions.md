@@ -35,6 +35,7 @@ Methods, events, tools and capability strings of the extensions area
 | `plugin_monitors` | enabled plugins' `monitors/monitors.json` entries run as session monitors (component kind `monitor`; [extensions.md](../extensions.md#plugin-monitors)) |
 | `mcp_elicitation` | MCP servers can ask the user for input: interactions of kind `elicitation` ([interactions.md](interactions.md#elicitation)) |
 | `mcp_tool_search` | deferred MCP tool definitions and the `ToolSearch` tool (`mcp.tool_search`) |
+| `builtin_tool_search` | the rarely used built-in tools are deferred behind `ToolSearch` too (`tools.defer_builtins`; [Deferred built-in tools](#deferred-built-in-tools)) |
 | `mcp_tasks` | MCP calls running past `mcp.auto_background` move to the background: `mcp.tasks`, `mcp.task_stop`, `mcp.task_started`, `mcp.task_ended`, the `mcp_task_stop` tool |
 | `mcp_channels` | channel messages of the servers listed in `mcp.channels` |
 
@@ -490,13 +491,44 @@ definitions out of the model request:
 - A tool returned by `ToolSearch` is loaded for the rest of the session: its
   definition is sent with every following model call. After a daemon
   restart the loaded set is rebuilt from the session's `ToolSearch` results.
-  Calling a deferred tool that is not loaded fails ("not available").
+  Calling a deferred tool that is not loaded fails with Claude Code's text:
+  `InputValidationError: <name> was called before its schema was
+  loaded.`, a blank line, then `This tool's schema was not sent to the API —
+  it was not in the discovered-tool set derived from message history.
+  Without the schema in your prompt, typed parameters (arrays, numbers,
+  booleans) get emitted as strings and the client-side parser rejects them.
+  Load the tool first: call ToolSearch with query "select:<name>", then
+  retry this call. For reference, this tool's input schema is: {…}`. (Claude
+  Code adds this hint to the input validation error of such a call; sxh
+  does not validate schemas, so the call is refused and the first line is
+  sxh's.)
 
 `mcp.tool_search` (daemon configuration) selects when: `auto` (default:
 when the MCP definitions take at least 10% of the model's context window,
 counted at 2.5 characters per token; 128k tokens when the window is
 unknown), `auto:N` (N percent), `true` (always) or `false` (never).
 `ToolSearch` is offered only while something is deferred.
+
+#### Deferred built-in tools
+
+Claude Code also defers its own rarely used tools (`shouldDefer: true`).
+sxh-daemon defers the matching built-ins the same way, whatever
+`mcp.tool_search` says (feature `builtin_tool_search`, TOOL-55..59):
+`cron_create`, `cron_delete`, `cron_list`, `create_worktree`,
+`remove_worktree`, `enter_worktree`, `exit_worktree`, `enter_plan_mode`,
+`exit_plan_mode`, `monitor`, `monitor_stop`, `process_stop`,
+`notebook_edit`, `send_message`, `todo_write`, `web_fetch` and
+`web_search` (a name not registered is skipped). They are left out of the
+model request, announced in the deferred-tools section, found and loaded by
+`ToolSearch`, and refused with the text above until loaded. Deferral runs
+after every other tool filter (permissions, plan mode, subagent tool
+lists), so only tools the model may use are announced; a session whose
+tool list leaves out `ToolSearch` gets every tool in full. `tools.list`
+still lists every tool. The daemon does the expansion itself, so this works
+with every provider (Anthropic and OpenAI-compatible alike).
+
+`tools.defer_builtins: false` (or `SXH_DEFER_BUILTINS=0`) sends every
+built-in in full, as before; MCP deferral still follows `mcp.tool_search`.
 
 ### MCP tasks (auto-backgrounding)
 

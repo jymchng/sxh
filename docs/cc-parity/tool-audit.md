@@ -130,7 +130,7 @@ Status: **kept**, documented. Permission alias: `TaskOutput`, `BashOutput`.
 | Schema | `todos[{content, status, activeForm}]`, activeForm required | `todos[{content, status, active_form, id}]`; `activeForm` accepted | kept (snake_case parameter; `activeForm` is accepted, and `id` is an sxh extra) |
 | Result | `Todos have been modified successfully. Ensure that you continue to use the todo list to track your progress. Please proceed with the current tasks if applicable` | an sxh summary of the list | **aligned** (TOOL-34): Claude Code's sentence, then the list with ids so that the model can keep them |
 | All completed | the list is cleared | same (`CurrentTodos`) | aligned |
-| Deferral | deferred (ToolSearch) | always listed | kept (sxh defers only MCP tools) |
+| Deferral | deferred (ToolSearch) | always listed | **aligned**: deferred behind `ToolSearch` (TOOL-55..59) |
 
 ### 2.6 ask_user_question = AskUserQuestion
 
@@ -221,8 +221,19 @@ dynamic `/loop` mode: **future**.
 - `ToolSearch`: already Claude Code's name and schema (`query`,
   `max_results`) for MCP tools. Claude Code also defers its own rarely used
   built-ins (TodoWrite, the cron tools, plan mode, NotebookEdit, WebFetch,
-  TaskStop). Deferring sxh built-ins is **future**: it saves prompt tokens
-  but changes the tool list that every client and test sees.
+  WebSearch, SendMessage, TaskStop, Monitor, EnterWorktree/ExitWorktree).
+  **Aligned** (TOOL-55..59): sxh defers `todo_write`, `cron_*`,
+  `enter_plan_mode`/`exit_plan_mode`, `notebook_edit`, `web_fetch`,
+  `web_search`, `send_message`, `process_stop`/`monitor_stop`, `monitor` and
+  the worktree tools. They are left out of the model request and announced
+  with Claude Code's deferred-tools text; `ToolSearch` loads them; a call
+  before loading gets Claude Code's "Load the tool first" hint.
+  `tools.defer_builtins: false` turns it off; `tools.list` still lists every
+  tool. Remaining differences: Claude Code announces the names in a system
+  reminder message, sxh in a system-prompt section (as for MCP tools); and
+  Claude Code still runs a not-loaded call whose input passes validation,
+  while sxh (which has no schema validation) always refuses it with the
+  hint and the schema.
 
 ### 2.13 git_status, git_diff, git_commit, create_worktree, remove_worktree
 

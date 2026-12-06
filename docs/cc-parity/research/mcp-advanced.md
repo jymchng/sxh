@@ -130,7 +130,12 @@ and marks the tools loaded; from the next model call the loaded tools are
 sent with their full schema. Setting `mcp.tool_search` takes CC's values
 (`auto`, `auto:N`, `true`, `false`); sxh's default is `auto` (10%), because
 CC itself turns tool search off for custom base URLs and gateways unless
-forced (@18177246), and sxh's default providers are such endpoints.
+forced (@18177246), and sxh's default providers are such endpoints. The
+built-ins whose CC counterparts are `shouldDefer` are deferred too
+(`tools.defer_builtins`, default on; TOOL-55..59), and a call to a deferred
+tool before loading gets CC's "This tool's schema was not sent to the API …
+Load the tool first" hint (`dSo`, appended in CC to the input validation
+error).
 
 ## 3. Auto-backgrounding long MCP calls
 

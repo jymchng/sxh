@@ -196,9 +196,11 @@ func (m *Module) toolProvider(ws *workspace.Workspace, info builtin.SessionInfo)
 			out = append(out, mt)
 		}
 	}
+	// ToolSearch is offered per model call by filterDeferred (while a
+	// built-in or MCP tool is deferred), mcp_task_stop by filterTaskStop.
+	out = append(out, &toolSearchTool{m: m, tools: mcpTools})
 	if len(mcpTools) > 0 {
-		// Offered per model call by filterDeferred and filterTaskStop.
-		out = append(out, &toolSearchTool{m: m, tools: mcpTools}, &mcpTaskStopTool{m: m})
+		out = append(out, &mcpTaskStopTool{m: m})
 	}
 	return out, nil
 }
