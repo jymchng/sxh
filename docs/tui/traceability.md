@@ -12,10 +12,10 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | Priority | done | partial | gap | planned | n.a. | total |
 |---|---|---|---|---|---|---|
 | P0 | 67 | 15 | 0 | 0 | 0 | 82 |
-| P1 | 192 | 32 | 2 | 5 | 1 | 232 |
-| P2 | 71 | 25 | 7 | 9 | 3 | 115 |
+| P1 | 196 | 32 | 2 | 5 | 1 | 236 |
+| P2 | 72 | 25 | 7 | 9 | 3 | 116 |
 | P3 | 20 | 5 | 17 | 14 | 21 | 77 |
-| all | 350 | 77 | 26 | 28 | 25 | 506 |
+| all | 355 | 77 | 26 | 28 | 25 | 511 |
 
 ## 1.1 ARCH — cross-cutting rules
 
@@ -324,6 +324,11 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | TOOL-39 | P1 | daemon | `send_message` takes Claude Code's `message` (`text` accepted) and `skill` takes `skill`/`args` (`name`/`argu… | done | internal/tools/builtin/send_message.go (message), skill.go (skill/args); internal/tui/transcript/tool_more.go | go test ./internal/tools/builtin ./internal/agents ./internal/skills | Audit and remaining differences: docs/cc-parity/tool-audit.md. |
 | TOOL-40 | P1 | daemon | Claude Code tool names reach the sxh tools: call aliases for Bash, TodoWrite, AskUserQuestion, ExitPlanMode, … | done | internal/tools/builtin/aliases.go (call aliases); internal/permissions/rulesyntax.go (rule names) | internal/tools/builtin: TestClaudeCodeAliases, TestScheduleWakeupAliasInput; internal/permissions: TestParseRuleAliases | Audit and remaining differences: docs/cc-parity/tool-audit.md. |
 | TOOL-41 | P1 | daemon | The git tools and `create_worktree`/`remove_worktree` stay (Claude Code has none; it uses Bash), and their de… | done | internal/tools/builtin/git.go (descriptions); docs/tools.md | go test ./internal/tools/builtin | Audit and remaining differences: docs/cc-parity/tool-audit.md. |
+| TOOL-50 | P1 | daemon | `enter_worktree` (Claude Code's EnterWorktree: optional `name`, each "/"-separated segment `[A-Za-z0-9._-]`, … | done | internal/tools/builtin/worktree_session.go; internal/application/worktree_session.go; internal/workspace (Rebase, worktree helpers) | go test ./internal/tools/builtin -run 'TestWorktree\|TestWorkspaceRebase'; go test ./internal/agents -run TestEnterExitWorktreeMovesSession | Audit and remaining differences: docs/cc-parity/tool-audit.md §2.13. |
+| TOOL-51 | P1 | daemon | `enter_worktree {path}` enters a worktree that `git worktree list` shows (Claude Code's refusal text otherwis… | done | internal/application/worktree_session.go | go test ./internal/agents -run TestEnterExistingWorktreeByPath; go test ./internal/tools/builtin -run TestWorktreeToolsInput | Audit and remaining differences: docs/cc-parity/tool-audit.md §2.13. |
+| TOOL-52 | P1 | daemon | `exit_worktree {action: keep\\|remove, discard_changes}` (Claude Code's ExitWorktree) moves the session back t… | done | internal/application/worktree_session.go; internal/tools/builtin/aliases.go; internal/permissions/rulesyntax.go; docs/protocol/workspace.md | go test ./internal/agents -run 'TestEnterExitWorktreeMovesSession\|TestEnterExistingWorktreeByPath'; go test ./internal/permissions | Audit and remaining differences: docs/cc-parity/tool-audit.md §2.13. No running-task check before remove (Claude Code refuses while a task may run in the worktree). |
+| TOOL-53 | P1 | daemon | `task` accepts Claude Code's `isolation: "worktree"`: the child runs in a new worktree `.sxh-worktrees/agent-… | done | internal/tools/builtin/task.go; internal/application/agents_isolation.go; internal/application/agents.go | go test ./internal/agents -run TestTaskIsolationWorktree; go test ./internal/tools/builtin -run TestTaskIsolationInput | Audit and remaining differences: docs/cc-parity/tool-audit.md §2.13. Agent-definition frontmatter isolation is still reported as unsupported. |
+| TOOL-54 | P2 | tui | The TUI shows `EnterWorktree(<name or path>)` and `ExitWorktree(<action>)` rows with the result text, and `wo… | done | internal/tui/transcript/tool_worktree.go; internal/tui/state/reduce_session.go | go test ./internal/tui/transcript -run TestWorktreeToolLines; go test ./internal/tui/state -run TestWorkspaceMoved | Audit and remaining differences: docs/cc-parity/tool-audit.md §2.13. |
 
 ## 1.10 PLAN — plan mode, questions, todo checklist
 

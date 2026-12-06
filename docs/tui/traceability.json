@@ -2809,5 +2809,35 @@
     "impl": "internal/tools/builtin/git.go (descriptions); docs/tools.md",
     "tests": "go test ./internal/tools/builtin",
     "notes": "Audit and remaining differences: docs/cc-parity/tool-audit.md."
+  },
+  "TOOL-50": {
+    "status": "done",
+    "impl": "internal/tools/builtin/worktree_session.go; internal/application/worktree_session.go; internal/workspace (Rebase, worktree helpers)",
+    "tests": "go test ./internal/tools/builtin -run 'TestWorktree|TestWorkspaceRebase'; go test ./internal/agents -run TestEnterExitWorktreeMovesSession",
+    "notes": "Audit and remaining differences: docs/cc-parity/tool-audit.md \u00a72.13."
+  },
+  "TOOL-51": {
+    "status": "done",
+    "impl": "internal/application/worktree_session.go",
+    "tests": "go test ./internal/agents -run TestEnterExistingWorktreeByPath; go test ./internal/tools/builtin -run TestWorktreeToolsInput",
+    "notes": "Audit and remaining differences: docs/cc-parity/tool-audit.md \u00a72.13."
+  },
+  "TOOL-52": {
+    "status": "done",
+    "impl": "internal/application/worktree_session.go; internal/tools/builtin/aliases.go; internal/permissions/rulesyntax.go; docs/protocol/workspace.md",
+    "tests": "go test ./internal/agents -run 'TestEnterExitWorktreeMovesSession|TestEnterExistingWorktreeByPath'; go test ./internal/permissions",
+    "notes": "Audit and remaining differences: docs/cc-parity/tool-audit.md \u00a72.13. No running-task check before remove (Claude Code refuses while a task may run in the worktree)."
+  },
+  "TOOL-53": {
+    "status": "done",
+    "impl": "internal/tools/builtin/task.go; internal/application/agents_isolation.go; internal/application/agents.go",
+    "tests": "go test ./internal/agents -run TestTaskIsolationWorktree; go test ./internal/tools/builtin -run TestTaskIsolationInput",
+    "notes": "Audit and remaining differences: docs/cc-parity/tool-audit.md \u00a72.13. Agent-definition frontmatter isolation is still reported as unsupported."
+  },
+  "TOOL-54": {
+    "status": "done",
+    "impl": "internal/tui/transcript/tool_worktree.go; internal/tui/state/reduce_session.go",
+    "tests": "go test ./internal/tui/transcript -run TestWorktreeToolLines; go test ./internal/tui/state -run TestWorkspaceMoved",
+    "notes": "Audit and remaining differences: docs/cc-parity/tool-audit.md \u00a72.13."
   }
 }

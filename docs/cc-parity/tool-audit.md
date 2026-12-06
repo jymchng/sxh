@@ -64,7 +64,7 @@ request and the model loads it with ToolSearch.
 | ScheduleWakeup | no | `schedule_wakeup` |
 | Skill | no | `skill` |
 | ToolSearch | no | `ToolSearch` (extension module, MCP and deferred tools) |
-| EnterWorktree / ExitWorktree | yes | `create_worktree` / `remove_worktree` (different semantics, §2.13) |
+| EnterWorktree / ExitWorktree | yes | `enter_worktree` / `exit_worktree` (§2.13); `create_worktree` / `remove_worktree` kept |
 | Memory (memory stores of a managed agent) | — | `memory` (a different tool, §2.12) |
 | TaskOutput / BashOutput / KillShell | **removed** ("the TaskOutput tool was removed. Read a background task's output file with the Read tool instead") | `process_output` kept as an sxh extra |
 | LSP, PowerShell, REPL, Workflow, SendUserMessage, PushNotification, RemoteTrigger, StructuredOutput, SubagentHandback and product tools (Projects, Design, onboarding) | various | none: see §3 |
@@ -176,7 +176,7 @@ EnterPlanMode was missing. It is added as **`enter_plan_mode`** (TOOL-37):
 
 | Aspect | Claude Code | sxh | Status |
 |---|---|---|---|
-| Schema | `description`, `prompt`, `subagent_type`, `model`, `effort`, `run_in_background`, `name`, `isolation` (worktree/remote), `cwd` | `description`, `prompt`, `subagent_type`, `model`, `effort`, `run_in_background` | aligned for the shared fields. `name`: sxh addresses subagents by generated handles (`list_agents`), **future**. `isolation: "worktree"`: **future**, the hub already isolates sessions in worktrees. `cwd`, `remote`: not applicable |
+| Schema | `description`, `prompt`, `subagent_type`, `model`, `effort`, `run_in_background`, `name`, `isolation` (worktree/remote), `cwd` | `description`, `prompt`, `subagent_type`, `model`, `effort`, `run_in_background`, `name`, `isolation` | aligned for the shared fields. `name` titles the child (send_message reaches it by title; sxh's generated handles stay). `isolation: "worktree"`: **aligned** (TOOL-53, §2.13b); `remote` refused with a clear text. `cwd`: not applicable |
 | Background by default | yes, same sentence | same | aligned |
 | Call aliases | `Agent`, `Task` | **added** (TOOL-38) | aligned |
 
@@ -237,19 +237,52 @@ Decision: keep all five. They are cheap read or commit wrappers that
 clients and tests use. Deleting them would break existing rules and
 transcripts, and `execute_shell` already covers every git need. Their
 descriptions now say that `execute_shell` with `git` is the general path,
-so that a model trained on Claude Code is not misled (TOOL-41). The
-permission aliases `EnterWorktree` and `ExitWorktree` map to
-`create_worktree` and `remove_worktree`. An `enter_worktree`/`exit_worktree`
-pair that moves the session (its workspace root, shell cwd and file state)
-is **future**: it touches the session model and the hub, which is beyond a
-tool change.
+so that a model trained on Claude Code is not misled (TOOL-41).
+
+### 2.13a enter_worktree = EnterWorktree, exit_worktree = ExitWorktree
+
+Built on this branch (TOOL-50..TOOL-54). The texts were read from the
+2.1.336 bundle (EnterWorktree `a19cc5df-…`, ExitWorktree `97f24bfb-…`) and
+from this agent's own tool list.
+
+| Aspect | Claude Code | sxh | Status |
+|---|---|---|---|
+| Schema | EnterWorktree `name?`, `path?` (mutually exclusive: `Provide at most one of \`name\` or \`path\`, not both.`); ExitWorktree `action` keep\|remove (required), `discard_changes?` | same | **aligned** |
+| Name rules | each "/"-separated segment `^[a-zA-Z0-9._-]+$`, max 64, no `.`/`..` segment, not `.git`; `Invalid worktree name …` texts | same texts (the protected-config-folder rule is not applied) | **aligned** (TOOL-50) |
+| Where | `.claude/worktrees/<name>` of the repository, branch `worktree-<name>`, base `worktree.baseRef` (`fresh` = origin default branch, `head`) | `<repo>/.sxh-worktrees/<name>`, branch `worktree-<name>`, from HEAD; `/.sxh-worktrees/` added to `.git/info/exclude` | aligned (sxh's directory; base is always HEAD) |
+| Existing name | resumed as-is, ` A worktree with this name already existed and was resumed as-is — …` | same text, `Resumed worktree at …` | **aligned** |
+| Move | cwd, permission root, sandbox, caches (system prompt sections, memory files, plans) | primary workspace root (the running turn's tools follow at once through `Workspace.Rebase`), shell cwd, file-read state; instructions, settings and system prompt from the next turn; event `workspace.moved` | **aligned** (TOOL-50) |
+| Results | `Created worktree at <p> on branch <b>. The session is now working in the worktree. Use ExitWorktree to leave mid-session, or exit the session to be prompted.`; `Entered worktree at …` | same with `exit_worktree`; no exit-time prompt (sxh sessions outlive clients), so the sentence ends at "mid-session." | aligned |
+| Already in a worktree | `Already in a worktree session. Pass \`path\` …` | same | **aligned** |
+| `path` | must be in `git worktree list`: `Cannot enter worktree: <p> is not a registered worktree of <repo>. Run 'git -C <repo> worktree list' …`; permission prompt outside `.claude/worktrees/` | same refusal; the permission gate asks for `enter_worktree` (write effect) unless rules allow it | aligned |
+| Exit refusals | no-op text outside a worktree session; `Worktree has N uncommitted files and M commits … Removing will discard this work permanently. Confirm with the user, then re-invoke with discard_changes: true — or use action: "keep" …`; `Could not verify worktree state …`; not the owner for a `path` entry | same texts | **aligned** (TOOL-52) |
+| Exit results | `Exited worktree. Your work is preserved at <p> on branch <b>. Session is now back in <o>.`; `Exited and removed worktree at <p>. Discarded … Session is now back in <o>.` | same | **aligned** |
+| Running tasks, other live sessions, tmux | refuses `remove` while a task or another Claude Code session may work in the worktree; kills an attached tmux session | not checked | future |
+| Subagents | EnterWorktree from a subagent with a pinned cwd only switches with `path`; ExitWorktree is refused there | an sxh subagent is its own session: it may enter and exit worktrees; its parent does not move | kept |
+| Aliases | — | call aliases and permission rule names `EnterWorktree`/`ExitWorktree` now point at these tools (they pointed at `create_worktree`/`remove_worktree`) | **aligned** |
+| TUI | `Creating worktree` / `Exiting worktree` rows | `● EnterWorktree(<name or path>)`, `● ExitWorktree(<action>)` with the result text (TOOL-54) | aligned |
+
+### 2.13b task isolation = Agent `isolation`
+
+Claude Code's Agent takes `isolation: "worktree"` (a temporary worktree,
+removed when the agent made no change; its result then omits the
+`worktreePath:`/`worktreeBranch:` lines) and `isolation: "remote"` (cloud).
+sxh's `task` now takes `isolation: "worktree"`: the child session runs in
+`<repo>/.sxh-worktrees/agent-<id>` on `worktree-agent-<id>`; the worktree and
+branch are removed when the run ends with no uncommitted file and no new
+commit, otherwise the result (or task notification) ends with
+`worktreePath: …` and `worktreeBranch: …`. A removed worktree is made again
+when the child gets more work. `remote` is refused (sxh has no cloud agents).
+`name` titles the child so that `send_message` reaches it by name.
+Status: **aligned** (TOOL-53). Still future: `isolation` in agent-definition
+frontmatter (reported as unsupported) and `cwd`.
 
 ## 3. Claude Code tools sxh lacks
 
 | Tool | Recommendation |
 |---|---|
 | EnterPlanMode | **implemented** (`enter_plan_mode`) |
-| EnterWorktree / ExitWorktree | future (§2.13) |
+| EnterWorktree / ExitWorktree | **implemented** (`enter_worktree`, `exit_worktree`, §2.13a) |
 | TaskCreate / TaskGet / TaskUpdate / TaskList | Claude Code's newer task list, gated (`EVe()`). It is the alternative to TodoWrite and is shared with teammates. sxh has `todo_write`, as Claude Code does by default. Not added. |
 | LSP | out of scope: it needs language servers |
 | PowerShell | not applicable (sxh runs the user's POSIX shell) |
@@ -266,5 +299,6 @@ counterpart. These were added: `TaskStop`, `TaskOutput`, `CronCreate`,
 Call aliases (a call by the Claude Code name runs the sxh tool) now cover
 `Bash`, `TodoWrite`, `AskUserQuestion`, `ExitPlanMode`, `EnterPlanMode`,
 `Agent`, `Task`, `SendMessage`, `ListAgents`, `Skill`, `Monitor`,
-`CronCreate`, `CronList`, `CronDelete`, `ScheduleWakeup`, `TaskStop` and
-`Read`.
+`CronCreate`, `CronList`, `CronDelete`, `ScheduleWakeup`, `TaskStop`, `Read`,
+`EnterWorktree` and `ExitWorktree`. The permission names `EnterWorktree`
+and `ExitWorktree` now stand for `enter_worktree` and `exit_worktree`.

@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/sxh-io/sxh/internal/domain/session"
@@ -65,6 +66,9 @@ func isolated(sess *session.Session) bool {
 	return sess != nil && sess.Metadata[MetaWorktreeIsolation] == "agent" && sess.Metadata[MetaWorktreePath] != ""
 }
 
+// settleMu serializes settleIsolation.
+var settleMu sync.Mutex
+
 func dirExists(p string) bool {
 	fi, err := os.Stat(p)
 	return err == nil && fi.IsDir()
@@ -74,6 +78,8 @@ func dirExists(p string) bool {
 // ended if it holds no work. Best effort: a worktree whose state cannot
 // be read is kept.
 func (m *AgentsModule) settleIsolation(ctx context.Context, childID string) {
+	settleMu.Lock() // two paths may end the same run at once
+	defer settleMu.Unlock()
 	sess, err := m.s.repos.Sessions.GetTx(ctx, m.s.db.SQL(), childID)
 	if err != nil || !isolated(sess) {
 		return

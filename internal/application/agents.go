@@ -995,6 +995,12 @@ func (m *AgentsModule) finishRun(ctx context.Context, childID, turnID string, re
 		// unattributed plain cancel came from a client (turn.cancel).
 		stoppedBy = StoppedByClient
 	}
+	if !recovering {
+		// An isolated child's unchanged worktree goes (TOOL-53) before
+		// the run is recorded as ended, so that whoever renders the
+		// result sees the worktree's final state.
+		m.settleIsolation(ctx, childID)
+	}
 	_, err = m.s.events.Commit(ctx, run.ParentSessionID, func(tx *sqlTx) error {
 		ok, err := m.runs.FinishRunTx(ctx, tx, childID, turnID, status, agents.PreviewOf(text), errText, now)
 		if err != nil {
@@ -1014,9 +1020,6 @@ func (m *AgentsModule) finishRun(ctx context.Context, childID, turnID string, re
 	if err != nil {
 		m.s.log.Warn("agents: finish run", "child", childID, "turn", turnID, "err", err)
 		return
-	}
-	if !recovering {
-		m.settleIsolation(ctx, childID) // an isolated child's unchanged worktree goes (TOOL-53)
 	}
 	m.signalWaiters(childID)
 	if !run.Background || recovering || status == agents.StatusInterrupted || tr.Metadata["source"] == SourceUser {
