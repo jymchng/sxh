@@ -29,7 +29,16 @@ the daemon configuration or export `ANTHROPIC_API_KEY` or `OPENAI_API_KEY`
 in the shell that starts the daemon. A configured provider takes precedence
 over those automatic choices. Run `sxh config validate` to check the daemon
 configuration, then `sxh daemon stop` and start `sxh` again after changing
-the configuration or daemon environment. Sessions are kept. See
+the configuration or daemon environment. Sessions are kept.
+
+The key is read from the **daemon's** environment, not the client's:
+`CMD_API_KEY=... sxh daemon start` works, but `CMD_API_KEY=... sxh` against a
+daemon already running does not, because the client forwards only an
+allow-list of toolchain variables (`PATH`, `VIRTUAL_ENV`, ...) to its session
+and never credentials. Claude Code behaves differently only because it is a
+single process that reads its own environment; sxh's daemon outlives the
+client. Run `sxh daemon stop`, then start the daemon with the variable set.
+See
 [Getting started](getting-started.md#configure-a-compatible-endpoint) and
 [Providers](providers.md) for endpoint and model settings.
 

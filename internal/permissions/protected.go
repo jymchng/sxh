@@ -12,7 +12,7 @@ import (
 // them). Only an allow rule naming the exact path lifts the prompt.
 var (
 	protectedDirs = map[string]bool{
-		".git": true, ".sxh": true, ".claude": true, ".vscode": true,
+		".git": true, ".sxh": true, ".vscode": true,
 		".idea": true, ".husky": true, ".ssh": true,
 	}
 	protectedFiles = map[string]bool{

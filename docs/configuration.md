@@ -456,6 +456,12 @@ any type) stays distinct from `SXH_ANTHROPIC_CUSTOM_HEADERS`.
 | `tools.max_output_bytes` | `SXH_MAX_OUTPUT_BYTES` | `1MiB` |
 | `tools.defer_builtins` | `SXH_DEFER_BUILTINS` | `true` (rarely used built-ins load through `ToolSearch`, [protocol/extensions.md](protocol/extensions.md#deferred-built-in-tools)) |
 
+## worktree
+
+| Key | Default | Meaning |
+|---|---|---|
+| `worktree.base_ref` | `fresh` | Where `enter_worktree` branches from, as Claude Code's `worktree.baseRef`: `fresh` = `origin/<default branch>` (fetched, 5 s limit, when older than a day; HEAD when there is no origin or the fetch fails), `head` = the local HEAD. |
+
 ## web
 
 `web_fetch` and `web_search`, Claude Code's WebFetch and WebSearch

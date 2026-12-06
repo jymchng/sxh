@@ -9,7 +9,9 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
+	"time"
 )
 
 // Session worktrees ("--worktree"): a linked git worktree created for one
@@ -31,6 +33,9 @@ type WorktreeSpec struct {
 	Path string
 	// BaseDir is the daemon-managed parent of default worktree paths.
 	BaseDir string
+	// Base is the start point of a new branch ("" = HEAD); see
+	// ResolveBaseRef.
+	Base string
 }
 
 // WorktreeResult describes a created worktree.
@@ -108,6 +113,9 @@ func CreateSessionWorktree(ctx context.Context, spec WorktreeSpec) (WorktreeResu
 		args = append(args, path, branch)
 	} else {
 		args = append(args, "-b", branch, path)
+		if spec.Base != "" {
+			args = append(args, spec.Base)
+		}
 		res.Created = true
 	}
 	if _, err := g.run(ctx, args...); err != nil {
@@ -252,4 +260,47 @@ func RemoveWorktree(ctx context.Context, repo, path, branch string) (branchErr, 
 // repository that dir is in (shared by its linked worktrees).
 func GitCommonDir(ctx context.Context, dir string) (string, error) {
 	return NewGit(dir).run(ctx, "rev-parse", "--path-format=absolute", "--git-common-dir")
+}
+
+// Base ref modes of worktree.base_ref (Claude Code's worktree.baseRef).
+const (
+	BaseRefFresh = "fresh"
+	BaseRefHead  = "head"
+)
+
+const (
+	freshMaxAge      = 24 * time.Hour
+	freshFetchTimout = 5 * time.Second
+)
+
+// ResolveBaseRef returns the start point of a new worktree branch. "head"
+// (and any unknown mode) returns "": branch from the local HEAD. "fresh"
+// (Claude Code's default) returns origin/<default branch> when that ref
+// exists and is at most a day old, else fetches it first (5 s limit); it
+// falls back to "" (HEAD) when there is no origin or the fetch fails.
+func ResolveBaseRef(ctx context.Context, repo, mode string) string {
+	if mode == BaseRefHead {
+		return ""
+	}
+	g := NewGit(repo)
+	sym, err := g.run(ctx, "symbolic-ref", "--short", "refs/remotes/origin/HEAD")
+	if err != nil || !strings.HasPrefix(sym, "origin/") {
+		return ""
+	}
+	ref := sym
+	branch := strings.TrimPrefix(sym, "origin/")
+	if ts, err := g.run(ctx, "log", "-1", "--format=%ct", "refs/remotes/"+ref); err == nil {
+		if sec, err := strconv.ParseInt(strings.TrimSpace(ts), 10, 64); err == nil && time.Since(time.Unix(sec, 0)) <= freshMaxAge {
+			return ref
+		}
+	}
+	fctx, cancel := context.WithTimeout(ctx, freshFetchTimout)
+	defer cancel()
+	if _, err := g.run(fctx, "fetch", "--quiet", "origin", branch); err != nil {
+		return ""
+	}
+	if _, err := g.run(ctx, "rev-parse", "--verify", "--quiet", "refs/remotes/"+ref); err != nil {
+		return ""
+	}
+	return ref
 }

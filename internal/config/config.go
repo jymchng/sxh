@@ -92,6 +92,9 @@ type Config struct {
 	Network Network `json:"network"`
 	// Web configures web_fetch and web_search (config/web.go).
 	Web Web `json:"web"`
+	// Worktree configures the worktrees enter_worktree and isolated
+	// subagents create (config/worktree.go).
+	Worktree Worktree `json:"worktree"`
 }
 
 // Database configures the SQLite control-plane store.

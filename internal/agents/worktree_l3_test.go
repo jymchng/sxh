@@ -346,3 +346,34 @@ func TestLiveWorktree(t *testing.T) {
 		t.Fatalf("worktree still there: %v", err)
 	}
 }
+
+// TOOL-72: exit_worktree remove refuses while a background process runs in
+// the worktree (Claude Code's "Nothing was removed: task … is still
+// running"), unless discard_changes is set.
+func TestExitWorktreeRefusesWhileTaskRuns(t *testing.T) {
+	h := start(t, allowTools)
+	gitRepo(t, h.ws)
+	root := realPath(t, h.ws)
+	wt := filepath.Join(root, ".sxh-worktrees", "busy")
+	h.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{
+		{Name: "go", Match: "^go$", Steps: []fake.ScriptStep{
+			calls(toolCall("e1", "enter_worktree", map[string]any{"name": "busy"})),
+			calls(toolCall("b1", "execute_shell", map[string]any{"command": "sleep 120", "run_in_background": true})),
+			calls(toolCall("x1", "exit_worktree", map[string]any{"action": "remove"})),
+			calls(toolCall("x2", "exit_worktree", map[string]any{"action": "remove", "discard_changes": true})),
+			text("done"),
+		}},
+	}})
+	sid := h.session("busy", "controller")
+	h.waitTurn(sid, h.submit(sid, "go"), "COMPLETED")
+	res := allToolResults(h.d.Fake())
+	for _, want := range []string{
+		"Nothing was removed: task ",
+		"is still running and may be working in this worktree",
+		"Exited and removed worktree at " + wt,
+	} {
+		if !strings.Contains(res, want) {
+			t.Fatalf("missing %q in tool results:\n%s", want, res)
+		}
+	}
+}

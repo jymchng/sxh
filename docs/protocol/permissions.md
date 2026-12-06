@@ -271,7 +271,7 @@ the workspace and reports `path … escapes workspace root …`.
 Writes to these always ask (deny in `plan` and `dontAsk`), also in
 `acceptEdits` and `bypassPermissions`:
 
-- directories `.git`, `.sxh`, `.claude`, `.vscode`, `.idea`, `.husky`, `.ssh`
+- directories `.git`, `.sxh`, `.vscode`, `.idea`, `.husky`, `.ssh`
   (any path with such a component below the working directory that holds it;
   every component of a path outside the working directories; a file tool's
   path is checked as written and where its links land);
