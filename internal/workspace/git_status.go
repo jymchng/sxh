@@ -38,7 +38,7 @@ func (g *Git) runRaw(ctx context.Context, maxBytes int64, args ...string) (stdou
 	tctx, cancel := context.WithTimeout(ctx, g.timeout)
 	defer cancel()
 	cmd := exec.CommandContext(tctx, "git", args...)
-	cmd.Dir = g.root
+	cmd.Dir = g.dir()
 	cmd.Env = cleanGitEnv()
 	var errBuf bytes.Buffer
 	cmd.Stderr = &capWriter{w: &errBuf, room: 8 << 10}
@@ -391,13 +391,13 @@ func cutAtLine(s string, truncated bool) string {
 func (g *Git) relPath(p string) (string, error) {
 	full := p
 	if !filepath.IsAbs(full) {
-		full = filepath.Join(g.root, p)
+		full = filepath.Join(g.dir(), p)
 	}
 	full = filepath.Clean(full)
-	if !within(g.root, full) {
-		return "", fmt.Errorf("workspace: path %q escapes workspace root %q", p, g.root)
+	if !within(g.dir(), full) {
+		return "", fmt.Errorf("workspace: path %q escapes workspace root %q", p, g.dir())
 	}
-	rel, err := filepath.Rel(g.root, full)
+	rel, err := filepath.Rel(g.dir(), full)
 	if err != nil {
 		return "", err
 	}
@@ -458,7 +458,7 @@ func (g *Git) untracked(ctx context.Context, pathArgs []string) ([]string, bool,
 // untrackedDiff renders an untracked file as an addition of its content.
 func (g *Git) untrackedDiff(rel string) (DiffFile, string) {
 	df := DiffFile{Path: rel, Untracked: true}
-	full := filepath.Join(g.root, filepath.FromSlash(rel))
+	full := filepath.Join(g.dir(), filepath.FromSlash(rel))
 	header := "diff --git a/" + rel + " b/" + rel + "\n"
 	info, err := os.Lstat(full)
 	if err != nil {

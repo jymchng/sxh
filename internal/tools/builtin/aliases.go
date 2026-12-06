@@ -45,6 +45,8 @@ var claudeCodeAliases = map[string]tools.Alias{
 	"NotebookEdit":    {Target: "notebook_edit"},
 	"WebFetch":        {Target: "web_fetch"},
 	"WebSearch":       {Target: "web_search"},
+	"EnterWorktree":   {Target: ToolEnterWorktree},
+	"ExitWorktree":    {Target: ToolExitWorktree},
 }
 
 // scheduleWakeupInput maps Claude Code's ScheduleWakeup input
