@@ -225,7 +225,9 @@ func TestConfigRejectsBadValues(t *testing.T) {
 func TestConfigBrokenFileIsNotOverwritten(t *testing.T) {
 	f := cfgFixture(t, map[string]string{"tui.json": `{"theme": "light",`}, nil)
 	f.command("/config")
-	f.mustContain("tui.json") // the problem replaces the storage line
+	// The problem replaces the storage line; the path's tail may be cut
+	// with "…" when the temp directory is long, so match its stable part.
+	f.mustContain(".config/sxh/tui")
 	f.key("down")
 	f.key("down")
 	f.key("right") // motion → reduced: applied, not saved
