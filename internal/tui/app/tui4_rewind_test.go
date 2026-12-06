@@ -62,9 +62,12 @@ func TestRewindRestoresAndPutsPromptBack(t *testing.T) {
 	if f.m.comp.Value() != "fix the parser\nand the lexer" {
 		t.Fatalf("composer %q", f.m.comp.Value())
 	}
-	f.mustContain("Rewound to before “fix the parser” · 7 message(s) hidden · 1 file(s)", "restored", "/rewind undo")
+	// Claude Code shows nothing after a clean rewind (TOOL-67).
+	if f.topID() != "" {
+		f.t.Fatalf("a clean rewind left %q open", f.topID())
+	}
+	f.lacks("Rewound to before")
 	// /rewind undo reverts it.
-	f.key("esc")
 	f.m.comp.SetValue("")
 	f.command("/rewind undo")
 	var u struct {
@@ -144,7 +147,21 @@ func TestRewindConflictOffersForce(t *testing.T) {
 	if !p.Force {
 		t.Fatal("force not sent")
 	}
-	f.mustContain("Rewound to before")
+	f.lacks("Rewound to before")
+}
+
+// A restore that skipped files or can't undo side effects says so, as
+// Claude Code's "Restored the code, but skipped …" (TOOL-67).
+func TestRewindReportsOnlyWhatItCouldNotDo(t *testing.T) {
+	f := rewindFixture(t)
+	f.link.Respond("session.rewind", map[string]any{"rewind_id": "rwd-3", "mode": "both", "items_hidden": 2, "prompt": "fix the parser",
+		"files":          []map[string]any{{"path": "parse.go", "action": "restored"}, {"path": "lex.go", "action": "failed", "reason": "permission denied"}},
+		"not_restorable": []any{}})
+	f.command("/rewind")
+	f.key("enter")
+	f.key("enter")
+	f.mustContain("Restored the code, but skipped 1 file:", "lex.go: failed (permission denied)")
+	f.lacks("Rewound to before")
 }
 
 func TestGoldenRewindConflict(t *testing.T) {

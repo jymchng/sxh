@@ -10,6 +10,7 @@ import (
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
 	"github.com/sxh-io/sxh/internal/tui/dialogs/kit"
 	styledlg "github.com/sxh-io/sxh/internal/tui/dialogs/outputstyle"
+	"github.com/sxh-io/sxh/internal/tui/theme"
 )
 
 // /output-style [style] (CMD-34). Data: output_style.list (BE-D1,
@@ -32,31 +33,33 @@ func init() {
 				if err != nil {
 					return m.recordFailed("output-style", name, "output_style.list", err)
 				}
+				// Claude Code 2.1.336 prints the styles and the usage line
+				// as the command's output; there is no picker (TOOL-65).
 				if name == "" {
-					d := styledlg.New(l)
-					d.FocusCurrent(m.env())
-					return m.Push(d)
+					text := l.Listing()
+					return m.record("output-style", "", text, recUser, noticeLines(theme.Text, strings.Split(text, "\n")...))
 				}
-				// The daemon validates the name; a listed style is sent
-				// under its listed spelling.
-				if s, ok := l.Find(name); ok {
-					name = s.Name
+				s, ok := l.Find(name)
+				switch {
+				case !ok && styledlg.Normalize(name) != styledlg.Default:
+					// Claude Code refuses a style it doesn't list.
+					text := `Unknown output style "` + kit.Clean(name) + `". Available styles: ` + l.Names()
+					return m.record("output-style", args, text, recUser, toastFallback(text, 6*time.Second))
+				case ok && !l.CurrentMissing && styledlg.Normalize(s.Name) == styledlg.Normalize(l.CurrentName()):
+					text := "Output style is already " + kit.Clean(s.Name)
+					return m.record("output-style", args, text, recUser, toastFallback(text, 4*time.Second))
+				case ok:
+					name = s.Name // the listed spelling
 				}
 				return m.setOutputStyle(name, args)
 			})
 		},
 	})
-	RegisterMsgHandler(func(msg tea.Msg) MsgHandler {
-		if _, ok := msg.(styledlg.Chosen); !ok {
-			return nil
-		}
-		return func(m *Model, msg tea.Msg) tea.Cmd { return m.setOutputStyle(msg.(styledlg.Chosen).Name, "") }
-	})
 }
 
 // setOutputStyle sends session.configure {output_style}; an unknown name
-// is the daemon's error to report. args are the /output-style arguments
-// ("" from the picker). Claude Code keeps "Output style set to X" and
+// is the daemon's error to report. args are the /output-style
+// arguments. Claude Code keeps "Output style set to X" and
 // its refusals ("Unknown output style …") as records
 // (docs/cc-parity/local-command-records.md).
 func (m *Model) setOutputStyle(name, args string) tea.Cmd {

@@ -645,6 +645,8 @@ func TestRememberUsageErrorsAndGate(t *testing.T) {
 }
 
 // ---- /output-style ----
+// /output-style without an argument prints the list (TOOL-65,
+// local_command_cmds_test.go); there is no picker.
 
 func scriptStyles(l *daemonlink.FakeLink) {
 	l.Respond("output_style.list", obj{
@@ -668,73 +670,6 @@ func scriptMissingStyle(l *daemonlink.FakeLink) {
 }
 
 func stylesFixture(t *testing.T) *fixture { return newTUI4Fixture(t, scriptStyles, "output_styles") }
-
-func TestGoldenOutputStylePicker(t *testing.T) {
-	goldens(t, "output-style-picker", stylesFixture, func(f *fixture) { f.command("/output-style") })
-}
-
-func TestGoldenOutputStyleMissing(t *testing.T) {
-	goldens(t, "output-style-missing", func(t *testing.T) *fixture { return newTUI4Fixture(t, scriptMissingStyle, "output_styles") },
-		func(f *fixture) { f.command("/output-style") })
-}
-
-func TestOutputStylePickerSelects(t *testing.T) {
-	f := stylesFixture(t)
-	f.send(tea.WindowSizeMsg{Width: 120, Height: 40})
-	f.command("/output-style")
-	if f.topID() != "output-style" {
-		t.Fatalf("top %q toast %q", f.topID(), f.toastText())
-	}
-	f.mustContain("Output style", "Built-in styles", "❯ ✔ explanatory", "current · Explains its choices while it works",
-		"User styles", "Terse", "Short answers, no preamble", "Project styles", "Review Notes", "Problems", "1 problem")
-	if s := f.screen(); strings.Contains(s, "\x1b") || strings.Contains(s, "[31m") {
-		t.Fatalf("daemon text not sanitised:\n%s", s)
-	}
-	f.key("down")
-	f.key("down")
-	f.key("down")
-	f.key("enter")
-	if ch := configureChanges(t, f.link); ch["output_style"] != "Review Notes" {
-		t.Fatalf("changes %v", ch)
-	}
-	if f.topID() != "" || f.toastText() != "Set output style to Review Notes · applies from the next turn" {
-		t.Fatalf("top %q toast %q", f.topID(), f.toastText())
-	}
-}
-
-func TestOutputStylePickerProblemsAndEsc(t *testing.T) {
-	f := stylesFixture(t)
-	f.send(tea.WindowSizeMsg{Width: 120, Height: 40})
-	f.command("/output-style")
-	for i := 0; i < 6; i++ {
-		f.key("down")
-	}
-	f.key("enter")
-	f.mustContain("1 problem", "/home/dev/src/calc/.sxh/output-styles/bad.md", "frontmatter: missing closing ---")
-	f.key("esc")
-	f.mustContain("Built-in styles")
-	f.key("esc")
-	if f.topID() != "" || len(f.link.CallsTo("session.configure")) != 0 {
-		t.Fatalf("Esc: top %q, configure calls %d", f.topID(), len(f.link.CallsTo("session.configure")))
-	}
-}
-
-func TestOutputStyleMissingCurrentIsReported(t *testing.T) {
-	f := newTUI4Fixture(t, scriptMissingStyle, "output_styles")
-	f.send(tea.WindowSizeMsg{Width: 120, Height: 40})
-	f.command("/output-style")
-	f.mustContain("The configured style \"terse\" is missing (its file was removed), so no style is applied.")
-	if strings.Contains(f.screen(), "✔") {
-		t.Fatalf("a style is marked current although the configured one is missing:\n%s", f.screen())
-	}
-	f.key("enter")
-	if ch := configureChanges(t, f.link); ch["output_style"] != "default" {
-		t.Fatalf("changes %v", ch)
-	}
-	if f.toastText() != "Cleared the output style (default) · applies from the next turn" {
-		t.Fatalf("toast %q", f.toastText())
-	}
-}
 
 func TestOutputStyleArgumentSetsDirectly(t *testing.T) {
 	f := stylesFixture(t)
@@ -784,10 +719,6 @@ func TestGoldenAddDir(t *testing.T) {
 	goldens(t, "add-dir-added", rootsFixture, func(f *fixture) { f.command("/add-dir ~/src/lib") })
 }
 
-func TestGoldenAddDirList(t *testing.T) {
-	goldens(t, "add-dir-list", rootsFixture, func(f *fixture) { f.command("/add-dir") })
-}
-
 func TestAddDirResolvesThePath(t *testing.T) {
 	for arg, want := range map[string]string{
 		"~/src/lib":        "/home/dev/src/lib",
@@ -810,30 +741,25 @@ func TestAddDirResolvesThePath(t *testing.T) {
 	}
 }
 
-func TestAddDirShowsTheRoots(t *testing.T) {
+func TestAddDirShowsTheOutcome(t *testing.T) {
 	f := rootsFixture(t)
 	f.send(tea.WindowSizeMsg{Width: 120, Height: 40})
 	f.command("/add-dir ~/src/lib")
 	if f.topID() != "notice" {
 		t.Fatalf("top %q toast %q", f.topID(), f.toastText())
 	}
-	f.mustContain("⎿  Added ~/src/lib as a working directory · applies from the next turn",
-		"Workspace roots: ~/src/calc (primary) · ~/src/shared · ~/src/lib")
+	f.mustContain("Added ~/src/lib as a working directory for this session · /remove-dir to remove it")
 	// A no-op (already covered) is said, not reported as an addition.
 	f.command("/add-dir sub")
-	f.mustContain("~/src/calc/sub is already inside the workspace roots: nothing changed")
+	f.mustContain("~/src/calc/sub is already accessible within the current working directory ~/src/calc.")
 	if strings.Contains(f.screen(), "Added") {
 		t.Fatalf("a no-op reported an addition:\n%s", f.screen())
 	}
-	// Without a path: the current roots.
+	// Without a path: the dialog, not the roots.
 	f.command("/add-dir")
-	f.mustContain("Workspace roots: ~/src/calc (primary) · ~/src/shared")
-	if strings.Contains(f.screen(), "No additional directories") {
-		t.Fatalf("wrong empty note:\n%s", f.screen())
+	if f.topID() != "add-dir" || len(f.link.CallsTo("workspace.roots")) != 0 {
+		t.Fatalf("/add-dir: top %q", f.topID())
 	}
-	f.link.Respond("workspace.roots", obj{"primary": "/home/dev/src/calc", "roots": []string{}})
-	f.command("/add-dir")
-	f.mustContain("No additional directories. /add-dir <path> adds one.")
 }
 
 func TestRemoveDir(t *testing.T) {
@@ -859,7 +785,7 @@ func TestAddDirErrorsAndGate(t *testing.T) {
 			l.Handle(method, func(any) (any, error) { return nil, errors.New("path is not a directory") })
 		}
 	}, "workspace_roots")
-	for cmd, method := range map[string]string{"/add-dir /nope": "session.add_dir", "/remove-dir /nope": "session.remove_dir", "/add-dir": "workspace.roots"} {
+	for cmd, method := range map[string]string{"/add-dir /nope": "session.add_dir", "/remove-dir /nope": "session.remove_dir"} {
 		f.command(cmd)
 		if f.topID() != "" || f.toastText() != method+" failed: path is not a directory" {
 			t.Fatalf("%s: top %q toast %q", cmd, f.topID(), f.toastText())

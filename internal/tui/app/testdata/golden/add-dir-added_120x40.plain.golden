@@ -32,8 +32,8 @@
 
 
 
-  ⎿  Added ~/src/lib as a working directory · applies from the next turn
-     Workspace roots: ~/src/calc (primary) · ~/src/shared · ~/src/lib
+
+  ⎿  Added ~/src/lib as a working directory for this session · /remove-dir to remove it
 ───────────────────────────────────────────────────────────────────────────────────────────────────────────── calc-mod ─
 ❯
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────

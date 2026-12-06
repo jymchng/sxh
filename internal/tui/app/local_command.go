@@ -262,11 +262,17 @@ func recordOnClose(id string, out func(m *Model, o *dialogOpener, toast string) 
 }
 
 // errText is the daemon's reason for refusing a call (its message, not
-// the RPC wrapper).
+// the RPC wrapper). A generic message ("invalid params") with a text
+// detail gives the detail ("Path x was not found.").
 func errText(err error) string {
 	var re *daemonlink.RPCError
-	if errors.As(err, &re) && re.Message != "" {
-		return re.Message
+	if errors.As(err, &re) {
+		if d, ok := re.Data.(string); ok && strings.TrimSpace(d) != "" && (re.Message == "" || re.Message == "invalid params") {
+			return d
+		}
+		if re.Message != "" {
+			return re.Message
+		}
 	}
 	return err.Error()
 }

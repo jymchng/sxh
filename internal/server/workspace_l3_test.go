@@ -564,6 +564,9 @@ func TestSessionAddDirRootsToolsAuthorizationRestart(t *testing.T) {
 	wantCode(t, err, -32602, "relative path")
 	_, err = c.SessionAddDir(ctx, sid, filepath.Join(extra, "missing"))
 	wantCode(t, err, -32602, "missing directory")
+	if want := "Path " + filepath.Join(extra, "missing") + " was not found."; err == nil || !strings.Contains(err.Error(), want) {
+		t.Fatalf("missing directory: %v, want Claude Code's %q", err, want)
+	}
 
 	r, err := c.SessionAddDir(ctx, sid, extra)
 	if err != nil || r.Added != extra || len(r.Roots) != 1 || r.Roots[0] != extra {
