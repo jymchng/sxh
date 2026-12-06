@@ -32,6 +32,14 @@ type Input struct {
 	Submit  func(value string) tea.Cmd
 	// Cancel runs after Esc closes the field (nil: just close).
 	Cancel func() tea.Cmd
+	// Placeholder is shown dimmed while the field is empty.
+	Placeholder string
+	// Stay keeps the pane open on Enter: Submit closes it when the
+	// value is accepted, or sets Err and leaves it open (Claude Code's
+	// /add-dir dialog).
+	Stay bool
+	// Err is shown under the field until the next edit.
+	Err string
 }
 
 func (d *Input) ID() string                   { return d.InputID }
@@ -46,6 +54,9 @@ func (d *Input) HandleAction(env dialogs.Env, a keymap.Action, key string) (bool
 		if v == "" || d.Submit == nil {
 			return true, nil
 		}
+		if d.Stay {
+			return true, d.Submit(v)
+		}
 		return true, tea.Batch(dialogs.Close(d.InputID, ""), d.Submit(v))
 	case keymap.SelectCancel, keymap.AppEscape:
 		if d.Cancel != nil {
@@ -57,6 +68,7 @@ func (d *Input) HandleAction(env dialogs.Env, a keymap.Action, key string) (bool
 }
 
 func (d *Input) HandleKey(env dialogs.Env, msg tea.KeyPressMsg) (bool, tea.Cmd) {
+	d.Err = ""
 	switch {
 	case msg.Code == tea.KeyBackspace:
 		if r := []rune(d.Field); len(r) > 0 {
@@ -72,6 +84,7 @@ func (d *Input) HandleKey(env dialogs.Env, msg tea.KeyPressMsg) (bool, tea.Cmd) 
 
 // Paste appends pasted text (one line).
 func (d *Input) Paste(text string) bool {
+	d.Err = ""
 	d.Field += term.Sanitize(strings.ReplaceAll(text, "\n", " "), term.Inline)
 	return true
 }
@@ -82,8 +95,17 @@ func (d *Input) body(env dialogs.Env, w int) []string {
 	out := []string{Title(env, d.Heading)}
 	out = append(out, d.Help...)
 	out = append(out, "")
-	for _, l := range Box(env, []string{d.Label + d.Field + "▏"}, max(w-2, 6), false) {
+	field := d.Label + d.Field + "▏"
+	if d.Field == "" && d.Placeholder != "" {
+		field = d.Label + "▏" + Dim(env, d.Placeholder)
+	}
+	for _, l := range Box(env, []string{field}, max(w-2, 6), false) {
 		out = append(out, "  "+l)
+	}
+	if d.Err != "" {
+		for _, l := range term.Wrap(d.Err, max(w-4, 10)) {
+			out = append(out, "  "+env.Theme.Render(theme.Error, l))
+		}
 	}
 	return out
 }

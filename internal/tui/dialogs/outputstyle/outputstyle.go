@@ -1,25 +1,16 @@
-// Package outputstyle is the /output-style picker (requirement CMD-34):
-// the styles sxh-daemon lists for the session, grouped by source, with the
-// current one marked, the style files sxh-daemon skipped, and a warning when
-// the configured style's file is gone. Choosing returns a Chosen intent;
-// the app sends session.configure {output_style}. The change applies from
-// the next turn. Data: output_style.list (docs/protocol/workspace.md).
+// Package outputstyle holds the output_style.list result of /output-style
+// (requirements CMD-34, TOOL-65) and the text Claude Code 2.1.336 prints
+// for /output-style without an argument: the current style, the styles
+// with their descriptions, and the usage line. There is no picker, as in
+// Claude Code (docs/cc-parity/local-command-records.md). Data:
+// output_style.list (docs/protocol/workspace.md).
 package outputstyle
 
 import (
 	"strings"
 
-	tea "charm.land/bubbletea/v2"
-
-	"github.com/sxh-io/sxh/internal/tui/dialogs"
 	"github.com/sxh-io/sxh/internal/tui/dialogs/kit"
-	"github.com/sxh-io/sxh/internal/tui/keymap"
-	"github.com/sxh-io/sxh/internal/tui/term"
-	"github.com/sxh-io/sxh/internal/tui/theme"
 )
-
-// ID is the dialog id.
-const ID = "output-style"
 
 // Default is the name that clears the session's style.
 const Default = "default"
@@ -39,9 +30,6 @@ type List struct {
 	CurrentMissing bool          `json:"current_missing"`
 	Problems       []kit.Problem `json:"problems"`
 }
-
-// Chosen asks the app to set the session's output style.
-type Chosen struct{ Name string }
 
 // Normalize is how sxh-daemon compares style names: case-insensitively, with
 // spaces as dashes. An empty name is the default style.
@@ -63,126 +51,64 @@ func (l List) Find(name string) (Style, bool) {
 	return Style{}, false
 }
 
-const styleKey = "s:"
-
-// Dialog is the picker pane.
-type Dialog struct {
-	*kit.Browser
-	list List
-}
-
-// New builds the picker.
-func New(list List) *Dialog {
-	d := &Dialog{list: list}
-	d.Browser = &kit.Browser{
-		PaneID:  ID,
-		Heading: func() string { return "Output style" },
-		Summary: d.summary,
-		Rows:    d.rows,
-		Notes:   d.notes,
-		Detail:  d.detail,
-		Hint:    d.hint,
+// CurrentName is the listed spelling of the current style ("default"
+// when none is set).
+func (l List) CurrentName() string {
+	if s, ok := l.Find(l.Current); ok {
+		return s.Name
 	}
-	return d
-}
-
-// FocusCurrent moves the cursor to the session's current style.
-func (d *Dialog) FocusCurrent(env dialogs.Env) {
-	if s, ok := d.list.Find(d.list.Current); ok {
-		d.Focus(env, styleKey+s.Name)
+	if strings.TrimSpace(l.Current) == "" {
+		return Default
 	}
+	return l.Current
 }
 
-func (d *Dialog) summary(env dialogs.Env, w int) []string {
-	text := "Changes how the assistant communicates · applies from the next turn"
-	if w < 72 {
-		text = "Applies from the next turn"
+// Names lists the style names, as Claude Code's "Available styles: a, b".
+func (l List) Names() string {
+	names := make([]string, len(l.Styles))
+	for i, s := range l.Styles {
+		names[i] = kit.Clean(s.Name)
 	}
-	return []string{"  " + kit.Dim(env, term.Truncate(text, max(w-2, 4)))}
+	return strings.Join(names, ", ")
 }
 
-func sourceTitle(source string) string {
-	switch source {
-	case "builtin":
-		return "Built-in styles"
-	case "user":
-		return "User styles"
-	case "project":
-		return "Project styles"
-	case "plugin":
-		return "Plugin styles"
-	case "":
-		return "Other styles"
+// Listing is Claude Code's /output-style output without an argument:
+//
+//	Output style: <current>
+//
+//	Available styles:
+//	- <name> (current): <description>
+//	- <name>: <description>
+//
+//	Usage: /output-style <style>
+//
+// sxh adds what Claude Code has no counterpart for: a configured style
+// whose file is gone, and the style files sxh-daemon skipped.
+func (l List) Listing() string {
+	current := Normalize(l.Current)
+	head := "Output style: " + kit.Clean(l.CurrentName())
+	if l.CurrentMissing {
+		head += " (missing: its file was removed, so no style is applied)"
 	}
-	return kit.Clean(source) + " styles"
-}
-
-func (d *Dialog) rows(env dialogs.Env) []kit.Row {
-	var out []kit.Row
-	seen := map[string]bool{}
-	current := Normalize(d.list.Current)
-	for _, g := range d.list.Styles {
-		if seen[g.Source] {
-			continue
+	out := []string{head, "", "Available styles:"}
+	for _, s := range l.Styles {
+		line := "- " + kit.Clean(s.Name)
+		if !l.CurrentMissing && Normalize(s.Name) == current {
+			line += " (current)"
 		}
-		seen[g.Source] = true
-		out = append(out, kit.Row{Text: sourceTitle(g.Source)})
-		for _, s := range d.list.Styles {
-			if s.Source != g.Source {
-				continue
-			}
-			r := kit.Row{Key: styleKey + s.Name, Text: kit.Clean(s.Name), Detail: kit.FirstLine(s.Description)}
-			if !d.list.CurrentMissing && Normalize(s.Name) == current {
-				r.Glyph, r.Tok = env.Glyphs.Check, theme.Success
-				r.Detail = kit.Join("current", r.Detail)
-			}
-			out = append(out, r)
+		if d := kit.FirstLine(s.Description); d != "" {
+			line += ": " + kit.Clean(d)
+		}
+		out = append(out, line)
+	}
+	if len(l.Styles) == 0 {
+		out = append(out, "(none)")
+	}
+	if len(l.Problems) > 0 {
+		out = append(out, "", "Skipped style files:")
+		for _, p := range l.Problems {
+			out = append(out, "- "+kit.Clean(p.Path)+": "+kit.Clean(p.Message))
 		}
 	}
-	return append(out, kit.ProblemsRow(env, d.list.Problems)...)
-}
-
-func (d *Dialog) notes(env dialogs.Env, w int) []string {
-	var out []string
-	add := func(tok theme.Token, text string) {
-		for _, l := range term.Wrap(text, max(w-4, 10)) {
-			out = append(out, "  "+env.Theme.Render(tok, l))
-		}
-	}
-	if d.list.CurrentMissing {
-		add(theme.Warning, "The configured style \""+kit.Clean(d.list.Current)+"\" is missing (its file was removed), so no style is applied. Choose another one, or default to clear it.")
-	}
-	if len(d.list.Styles) == 0 {
-		add(theme.Subtle, "sxh-daemon lists no output styles.")
-	}
-	return out
-}
-
-func (d *Dialog) detail(env dialogs.Env, w int, key string) (kit.Doc, bool) {
-	if key != kit.ProblemsKey || len(d.list.Problems) == 0 {
-		return kit.Doc{}, false
-	}
-	return kit.ProblemsDoc(env, w, d.list.Problems), true
-}
-
-func (d *Dialog) hint(w int, detail bool) string {
-	switch {
-	case detail:
-		return ""
-	case w < 50:
-		return "Enter select · Esc cancel"
-	}
-	return "Enter to select · Esc to cancel"
-}
-
-// HandleAction: Enter on a style chooses it; the problems row opens its
-// detail view like any Browser row.
-func (d *Dialog) HandleAction(env dialogs.Env, a keymap.Action, key string) (bool, tea.Cmd) {
-	if a == keymap.SelectAccept && d.Opened() == "" {
-		if k := d.Current(env); strings.HasPrefix(k, styleKey) {
-			name := strings.TrimPrefix(k, styleKey)
-			return true, tea.Batch(dialogs.Close(ID, ""), func() tea.Msg { return Chosen{Name: name} })
-		}
-	}
-	return d.Browser.HandleAction(env, a, key)
+	return strings.Join(append(out, "", "Usage: /output-style <style>"), "\n")
 }

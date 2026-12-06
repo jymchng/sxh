@@ -34,21 +34,23 @@ func init() {
 				return nil
 			}
 			path := cdPath(args, m.o.Term.Home)
-			// Claude Code keeps every /cd outcome as a user record ("Usage:
-			// /cd <path>", "Couldn't find a directory at x.").
+			// Claude Code 2.1.336: "Usage: /cd <path>", "Couldn't find a
+			// directory at x." and "Already in x." are user records; a
+			// move is the system record "Moved to x" (TOOL-69).
 			if path == "" {
-				const usage = "Usage: /cd <path> · /add-dir lists the working directories"
+				const usage = "Usage: /cd <path>"
 				return m.record("cd", args, usage, recUser, toastFallback(usage, 5*time.Second))
 			}
 			return call(m, "session.cwd.set", map[string]any{"session_id": m.sid(), "path": path}, func(m *Model, r cwdSet, err error) tea.Cmd {
 				if err != nil {
 					return m.record("cd", args, errText(err), recUser, func(m *Model) tea.Cmd { return m.failed("/cd", err) })
 				}
-				line := "Working directory: " + m.showPath(r.Cwd)
 				if !r.Changed {
-					line += " (unchanged)"
+					line := "Already in " + m.showPath(r.Cwd) + "."
+					return m.record("cd", args, line, recUser, noticeFallback(line))
 				}
-				return m.record("cd", args, line, recUser, noticeFallback(line))
+				line := "Moved to " + m.showPath(r.Cwd)
+				return m.record("cd", args, line, recSystem, noticeFallback(line))
 			})
 		},
 	})

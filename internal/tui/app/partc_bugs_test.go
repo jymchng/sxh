@@ -330,7 +330,7 @@ func TestCdCommand(t *testing.T) {
 	if p.SessionID != "ses-1" || p.Path != "sub" {
 		t.Fatalf("session.cwd.set %+v", p)
 	}
-	f.mustContain("Working directory: ~/src/calc/sub")
+	f.mustContain("Moved to ~/src/calc/sub")
 	f.command("/cd ~/src/calc")
 	lastParams(t, f.link, "session.cwd.set", &p)
 	if p.Path != "/home/dev/src/calc" {

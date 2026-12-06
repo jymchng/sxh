@@ -260,8 +260,19 @@ func TestFeedbackAndCdRecords(t *testing.T) {
 	if p.Command != "cd" || !strings.HasPrefix(p.out(), "Usage: /cd <path>") {
 		t.Fatalf("record %+v %q", p, p.out())
 	}
+	wantRecord(t, f, "cd", "", "Usage: /cd <path>", "", false)
 	f.command("/cd /nope")
 	wantRecord(t, f, "cd", "/nope", "Couldn't find a directory at /nope.", "", false)
+	// TOOL-69: a move is the system record "Moved to x"; the same
+	// directory is "Already in x." (Claude Code 2.1.336).
+	f.link.Handle("session.cwd.set", func(p any) (any, error) {
+		path := p.(map[string]any)["path"].(string)
+		return map[string]any{"session_id": "ses-1", "cwd": path, "primary": "/w", "changed": path != "/w"}, nil
+	})
+	f.command("/cd /w/sub")
+	wantRecord(t, f, "cd", "/w/sub", "Moved to /w/sub", "system", false)
+	f.command("/cd /w")
+	wantRecord(t, f, "cd", "/w", "Already in /w.", "", false)
 
 	g := newTUI4Fixture(t, nil)
 	g.command("/cd")
@@ -332,4 +343,100 @@ func TestBranchAndStatuslineRecords(t *testing.T) {
 	wantRecord(t, g, "statusline", "echo hi", "Status line command saved to "+g.m.settingsSource(), "", false)
 	g.command("/statusline off")
 	wantRecord(t, g, "statusline", "off", "Status line command removed from "+g.m.settingsSource(), "", false)
+}
+
+// TOOL-65: /output-style without an argument prints Claude Code's list;
+// an unknown style and the current one are refused as Claude Code does.
+func TestOutputStyleRecords(t *testing.T) {
+	f := newTUI4Fixture(t, withRecords(func(l *daemonlink.FakeLink) {
+		l.Respond("output_style.list", map[string]any{
+			"styles": []map[string]any{
+				{"name": "default", "description": "The standard sxh voice", "source": "builtin"},
+				{"name": "explanatory", "description": "Explains its choices", "source": "builtin"},
+			},
+			"current": "explanatory",
+		})
+		l.Respond("session.configure", map[string]any{})
+	}), append([]string{"output_styles"}, recFeatures...)...)
+	f.command("/output-style")
+	if f.topID() != "" {
+		t.Fatalf("a picker opened: %q", f.topID())
+	}
+	wantRecord(t, f, "output-style", "", "Output style: explanatory\n\nAvailable styles:\n- default: The standard sxh voice\n"+
+		"- explanatory (current): Explains its choices\n\nUsage: /output-style <style>", "", false)
+	f.command("/output-style nope")
+	wantRecord(t, f, "output-style", "nope", `Unknown output style "nope". Available styles: default, explanatory`, "", false)
+	f.command("/output-style Explanatory")
+	wantRecord(t, f, "output-style", "Explanatory", "Output style is already explanatory", "", false)
+	if n := len(f.link.CallsTo("session.configure")); n != 0 {
+		t.Fatalf("configure sent %d times for a refused or current style", n)
+	}
+	f.command("/output-style default")
+	wantRecord(t, f, "output-style", "default", "Output style set to default", "", false)
+}
+
+// TOOL-66: /add-dir without a path opens Claude Code's dialog; Esc keeps
+// "Did not add a working directory.", a refusal stays in the dialog, and
+// an addition is kept as Claude Code words it.
+func TestAddDirDialogRecords(t *testing.T) {
+	f := newTUI4Fixture(t, withRecords(func(l *daemonlink.FakeLink) {
+		l.Handle("session.add_dir", func(p any) (any, error) {
+			path := p.(map[string]any)["path"].(string)
+			roots := map[string]any{"primary": "/home/dev/src/calc", "roots": []string{"/home/dev/src/shared"}}
+			switch {
+			case path == "/nope":
+				return nil, &daemonlink.RPCError{Code: -32602, Message: "Path /nope was not found."}
+			case strings.HasPrefix(path, "/home/dev/src/calc"), strings.HasPrefix(path, "/home/dev/src/shared"):
+				return roots, nil
+			}
+			roots["added"] = path
+			return roots, nil
+		})
+	}), append([]string{"workspace_roots"}, recFeatures...)...)
+	f.command("/add-dir")
+	if f.topID() != "add-dir" {
+		t.Fatalf("top %q", f.topID())
+	}
+	f.mustContain("Add directory to workspace", "Directory path:", "../other-project")
+	f.key("esc")
+	wantRecord(t, f, "add-dir", "", "Did not add a working directory.", "", false)
+	if len(f.link.CallsTo("workspace.roots")) != 0 {
+		t.Fatal("/add-dir listed the roots")
+	}
+
+	f.command("/add-dir")
+	f.typeText("/nope")
+	f.key("enter")
+	if f.topID() != "add-dir" || recordCount(f) != 1 {
+		t.Fatalf("a refusal closed the dialog: top %q, records %d", f.topID(), recordCount(f))
+	}
+	f.mustContain("Path /nope was not found.")
+	f.key("backspace")
+	f.key("backspace")
+	f.key("backspace")
+	f.key("backspace")
+	f.typeText("calc")
+	f.key("enter") // the primary root: kept in the dialog too
+	f.mustContain("/calc is already the current working directory.")
+	for range "/calc" {
+		f.key("backspace")
+	}
+	f.typeText("~/src/lib")
+	f.key("enter")
+	if f.topID() != "" {
+		t.Fatalf("top %q after adding", f.topID())
+	}
+	wantRecord(t, f, "add-dir", "", "Added ~/src/lib as a working directory for this session · /remove-dir to remove it", "", false)
+
+	f.command("/add-dir sub")
+	wantRecord(t, f, "add-dir", "sub", "~/src/calc/sub is already accessible within the current working directory ~/src/calc.", "", false)
+	f.command("/add-dir ~/src/shared/x")
+	wantRecord(t, f, "add-dir", "~/src/shared/x", "~/src/shared/x is already accessible within the additional working directory ~/src/shared.", "", false)
+
+	g := newTUI4Fixture(t, scriptRoots, "workspace_roots")
+	g.command("/add-dir")
+	g.key("esc")
+	if g.toastText() != "Did not add a working directory." || recordCount(g) != 0 {
+		t.Fatalf("without the feature: toast %q", g.toastText())
+	}
 }

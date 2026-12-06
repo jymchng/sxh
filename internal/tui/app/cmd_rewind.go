@@ -222,43 +222,39 @@ func (m *Model) rewindNow(c rewind.Checkpoint, mode string, p map[string]any) te
 		if mode != "code" && r.Prompt != "" && m.comp.Empty() {
 			m.comp.SetValue(r.Prompt)
 		}
-		return m.Push(kit.NewNotice("notice", theme.Text, rewindSummary(c, mode, r)...))
+		// Claude Code 2.1.336 shows nothing after a rewind: the cut
+		// conversation and the prompt back in the composer are the
+		// outcome (docs/cc-parity/local-command-records.md). Only files
+		// the restore skipped or failed, and side effects it can't undo,
+		// are reported, as Claude Code warns "Restored the code, but
+		// skipped …".
+		if w := rewindWarnings(r); len(w) > 0 {
+			return m.Push(kit.NewNotice("notice", theme.Warning, w...))
+		}
+		return nil
 	})
 }
 
-// rewindSummary is the result panel: what was hidden and restored, and
-// what could not be undone.
-func rewindSummary(c rewind.Checkpoint, mode string, r rewindResult) []string {
-	head := "Rewound to before “" + c.Prompt() + "”"
-	var parts []string
-	if mode != "code" {
-		parts = append(parts, fmt.Sprintf("%d message(s) hidden", r.ItemsHidden))
-	}
-	counts := map[string]int{}
-	var problems []string
+// rewindWarnings lists what a rewind could not do: files skipped, in
+// conflict or failed, and side effects a code restore does not undo. A
+// clean rewind has none.
+func rewindWarnings(r rewindResult) []string {
+	var out []string
 	for _, f := range r.Files {
-		counts[f.Action]++
 		switch f.Action {
 		case "conflict", "skipped", "failed":
 			msg := kit.Clean(f.Path) + ": " + f.Action
 			if f.Reason != "" {
 				msg += " (" + kit.Clean(f.Reason) + ")"
 			}
-			problems = append(problems, msg)
+			out = append(out, msg)
 		}
 	}
-	if mode != "conversation" {
-		parts = append(parts, fmt.Sprintf("%d file(s) restored", counts["restored"]+counts["deleted"]))
+	if len(out) > 0 {
+		out = append([]string{"Restored the code, but skipped " + kit.Plural(len(out), "file") + ":"}, out...)
 	}
-	out := []string{head + " · " + strings.Join(parts, " · ")}
-	out = append(out, problems...)
 	if eff := rewind.Summaries(r.NotRestorable); len(eff) > 0 {
 		out = append(out, "Not undone: "+strings.Join(eff, "; "))
-	}
-	if mode != "code" && r.Prompt != "" {
-		out = append(out, "The prompt is back in the input · /rewind undo restores the hidden messages")
-	} else if mode != "code" {
-		out = append(out, "/rewind undo restores the hidden messages")
 	}
 	return out
 }

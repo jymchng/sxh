@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -212,6 +213,13 @@ func (s *Services) SessionAddDir(ctx context.Context, sessionID, path, by string
 	}
 	real, err := workspace.CanonicalRoot(path)
 	if err != nil {
+		// Claude Code's /add-dir wording (docs/cc-parity/local-command-records.md).
+		if errors.Is(err, fs.ErrNotExist) {
+			return RootsResult{}, invalidParams("Path %s was not found.", path)
+		}
+		if info, serr := os.Stat(path); serr == nil && !info.IsDir() {
+			return RootsResult{}, invalidParams("%s is not a directory. Did you mean to add the parent directory %s?", path, filepath.Dir(path))
+		}
 		return RootsResult{}, invalidParams("%s", strings.TrimPrefix(err.Error(), "workspace: "))
 	}
 	return s.changeRoots(ctx, sessionID, by, func(sess *session.Session, roots []string) ([]string, RootsResult, error) {
