@@ -46,7 +46,8 @@ bundle (`/root/.local/share/claude/versions/2.1.336`).
 | Command | Outcome | Claude Code 2.1.336 | sxh now | Evidence |
 |---|---|---|---|---|
 | /rewind | Esc in the picker | nothing kept | nothing kept (unchanged) | L |
-| /rewind | conversation restored | nothing kept; conversation cut, prompt back in the composer | nothing kept; transient notice with the summary (unchanged) | L |
+| /rewind | conversation restored | nothing kept; conversation cut, prompt back in the composer | same: nothing shown or kept (TOOL-67) | L |
+| /rewind | code restore skipped files | warning `Restored the code, but skipped N files …` | transient warning `Restored the code, but skipped N files:` with the files; side effects not undone | B |
 | /theme | theme chosen | user: `Theme set to dark-ansi` | user: `Theme set to <name>` | L |
 | /theme | Esc in the picker | user: `Theme set to <theme in use>` | same | L |
 | /theme | save failed | (error in dialog) | system: the error | — |
@@ -75,20 +76,23 @@ bundle (`/root/.local/share/claude/versions/2.1.336`).
 | /profile | any | no Claude Code command | unchanged (toasts) | B (no `name:"profile"`) |
 | /branch | branched | system, in the new session: `Branched session. You're now in the new one (id). Back to the original: /resume id …` | system, in the new session: same sentence with sxh's names | L |
 | /branch | failed | (stderr) | stderr: `branch failed: …` | B |
-| /add-dir | added | user: `Added x as a working directory for this session · /permissions to manage` | user: `Added x as a working directory · applies from the next turn` + roots | L |
-| /add-dir | not found | user: `Path x was not found.` | user: the daemon's refusal | L |
-| /add-dir | no argument | dialog; cancel: user `Did not add a working directory.` | user: the roots list (sxh lists, no dialog) | L |
+| /add-dir | added | user: `Added x as a working directory for this session · /permissions to manage` | user: `Added x as a working directory for this session · /remove-dir to remove it` (sxh's /permissions does not manage directories) (TOOL-68) | L |
+| /add-dir | already covered | user: `x is already the current working directory.` / `…already added as a working directory.` / `…already accessible within the … working directory y.` | same texts (TOOL-68) | B |
+| /add-dir | not found / not a directory | user: `Path x was not found.` / `x is not a directory. Did you mean to add the parent directory y?` | same texts (sxh-daemon's refusal) (TOOL-68) | L, B |
+| /add-dir | no argument | dialog "Add directory to workspace" (`Directory path` field, placeholder `../other-project`, Tab completion); Enter adds (refusal shown under the field); Esc: user `Did not add a working directory.` | same dialog and records, without Tab completion (TOOL-66) | L, B |
 | /remember | any | no Claude Code command | unchanged (notices) | B (no `name:"remember"`) |
 | /init | any | prompt command: a model turn, no local record | unchanged (the prompt is sent as a turn; progress toasts) | B |
 | /feedback | closed | user, empty: `❯ /feedback` | same | L |
 | /feedback | bundle written / failed | (submission flow) | user: `Wrote <path>` …; stderr on failure | — |
 | /output-style | style set | `Output style set to Concise` (caveat + command user, output system) | user: `Output style set to x` | L |
-| /output-style | unknown style | `Unknown output style "x". Available styles: …` | user: the daemon's refusal | L |
-| /output-style | no argument | the list of styles as the output | a picker; Esc keeps nothing | L |
+| /output-style | unknown style | `Unknown output style "x". Available styles: …` | user: same text (TOOL-65) | L |
+| /output-style | the current style | `Output style is already X` | user: same text; nothing sent (TOOL-65) | B |
+| /output-style | no argument | `Output style: X`, `Available styles:` (`- name (current): description`), `Usage: /output-style <style>` as the output | user: same text, plus skipped style files and a missing configured style; no picker (TOOL-65) | L, B |
 | /compact | done | user (after the boundary): `Compacted (ctrl+o to see full summary)` | user: same text, sent when the compaction turn ends | L |
 | /compact | refused / failed | stderr (thrown error) | stderr: `Nothing to compact yet`, `Compaction failed: …` | B |
-| /cd | moved | user | user: `Working directory: x` | B |
-| /cd | cancelled / not found / no argument | user: `Staying in x` / `Couldn't find a directory at x.` / `Usage: /cd <path>` | user: the daemon's refusal / the usage line | L |
+| /cd | moved | system: `Moved to x` | system: `Moved to x` (TOOL-69) | B |
+| /cd | same directory | user: `Already in x.` | same (TOOL-69) | B |
+| /cd | cancelled / not found / no argument | user: `Staying in x` / `Couldn't find a directory at x.` / `Usage: /cd <path>` | user: the daemon's refusal / `Usage: /cd <path>` (TOOL-69) | L |
 | /btw | answered, closed | nothing kept | nothing kept (unchanged) | L |
 | /skills | closed untouched | system: `No changes` | system: `No changes` (sxh's /skills only lists) | L |
 | /skills | skills toggled | system: `Updated N skill(s) in this project` | — (no toggling in sxh) | L |
@@ -98,15 +102,27 @@ bundle (`/root/.local/share/claude/versions/2.1.336`).
 
 ## Remaining differences
 
-- /output-style without an argument opens sxh's picker instead of printing
-  the list; Esc keeps nothing.
-- /add-dir without an argument lists the roots instead of opening a dialog.
-- /rewind shows a transient summary notice (Claude Code shows nothing).
+Closed on 2026-12-06 (TOOL-65..69): /output-style without an argument
+prints Claude Code's list (no picker, so no Esc case), /add-dir without an
+argument opens Claude Code's dialog, /rewind shows nothing after a clean
+restore, and the /add-dir, /cd and /output-style texts are Claude Code's.
+
+- The /add-dir dialog has no Tab completion of directory names (the
+  directory may be on sxh-daemon's host, not the client's), and `/add-dir
+  <path>` adds at once: Claude Code asks "Yes, for this session / Yes, and
+  remember this directory / No" first. sxh has no remembered directories.
+- The /add-dir record ends with `· /remove-dir to remove it` where Claude
+  Code says `· /permissions to manage`: sxh's /permissions manages rules,
+  not directories.
+- /rewind still reports files a code restore skipped or failed and side
+  effects it can't undo (Claude Code warns about skipped files only).
+- /cd moves the shell working directory inside the session's roots; Claude
+  Code's /cd moves the whole session (trust and MCP dialogs, `Staying in
+  x`). sxh's refusals are sxh-daemon's.
 - /init sends its prompt as a visible user turn (Claude Code shows `/init`
   and keeps the prompt as a meta message); this is how sxh runs all prompt
   commands and is outside this change.
-- Texts follow sxh's own wording where sxh's command differs (`Working
-  directory: x`, `applies from the next turn`, model ids instead of display
-  names).
+- /model shows model ids instead of display names (sxh has no display
+  names); /plugin, /mcp and /config refusals are sxh-daemon's texts.
 - /profile and /remember have no Claude Code counterpart and keep their
   toasts and notices.
