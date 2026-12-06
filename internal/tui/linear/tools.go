@@ -29,6 +29,13 @@ func toolDisplay(name string, args []byte) (title, arg string) {
 			return "Grep", p
 		}
 		return "Grep", str("query")
+	case "web_fetch":
+		return "Fetch", str("url")
+	case "web_search":
+		if q := str("query"); q != "" {
+			return "Web Search", `"` + q + `"`
+		}
+		return "Web Search", ""
 	}
 	if len(args) > 0 && string(args) != "null" && string(args) != "{}" {
 		return name, string(args)

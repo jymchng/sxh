@@ -234,7 +234,7 @@ func (s *Service) grantForDecisionTx(ctx context.Context, tx *sqlite.Tx, p *perm
 			return nil, fmt.Errorf("%w: %v", ErrInvalidDecision, err)
 		}
 		q := Query{Tool: p.Tool, Resource: p.Resource, Effects: detail.Effects, WorkspaceRoot: sess.WorkspacePath}
-		if !ruleMatches(PolicyRule{ToolPattern: spec.ToolPattern, ResourcePattern: spec.ResourcePattern, Effect: Allow}, q) {
+		if !ruleMatches(withDomain(PolicyRule{ToolPattern: spec.ToolPattern, ResourcePattern: spec.ResourcePattern, Effect: Allow}), q) {
 			return nil, fmt.Errorf("%w: the rule does not cover the approved call", ErrInvalidDecision)
 		}
 	}

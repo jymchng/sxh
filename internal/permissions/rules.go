@@ -607,6 +607,12 @@ func Evaluate(q Query, rs RuleSet) Verdict {
 		return decide(r.Effect, r.Source, r, "matched "+ruleLabel(r))
 	}
 
+	// A preapproved resource (web_fetch on a documentation host) is
+	// allowed when nothing above decided.
+	if isPreapproved(q) {
+		return decide(Allow, SourceDefault, nil, "Preapproved host")
+	}
+
 	// 9. default.
 	def := rs.Default
 	if def == "" {
@@ -681,6 +687,14 @@ func GrantOptions(q Query) []GrantOption {
 			pat += " *"
 		}
 		both(RuleSpec{ToolPattern: q.Tool, ResourcePattern: pat}, pat)
+	case webDomainTools[q.Tool] && hostOf(q.Resource) != "":
+		// Claude Code's WebFetch(domain:host) suggestion.
+		host := hostOf(q.Resource)
+		r1 := RuleSpec{ToolPattern: q.Tool, ResourcePattern: domainGrantPrefix + host}
+		r2 := r1
+		out = append(out,
+			GrantOption{Scope: ScopeSession, Rule: &r1, Label: "Yes, and don't ask again this session for " + host},
+			GrantOption{Scope: ScopeWorkspace, Rule: &r2, Label: "Yes, and don't ask again for " + host})
 	case isFileEditTool(q.Tool):
 		r := RuleSpec{ToolPattern: q.Tool}
 		out = append(out, GrantOption{Scope: ScopeSession, Rule: &r, Label: "Yes, allow all " + q.Tool + " calls during this session"})
@@ -759,6 +773,8 @@ func TitleFor(q Query) string {
 		return "Create file"
 	case isFileEditTool(q.Tool):
 		return "Edit file"
+	case q.Tool == "web_search":
+		return "Web Search"
 	case hasClass(q.Effects, EffectClassNetwork):
 		return "Fetch"
 	case len(q.Effects) == 1 && q.Effects[0] == EffectClassRead:

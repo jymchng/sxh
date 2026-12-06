@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"strconv"
+	"strings"
 
 	"github.com/sxh-io/sxh/internal/domain"
 	"github.com/sxh-io/sxh/internal/domain/event"
@@ -46,7 +47,15 @@ func grantRule(g *sqlite.Grant) PolicyRule {
 	if g.Scope == sqlite.GrantScopeWorkspace {
 		src = SourceWorkspace
 	}
-	return PolicyRule{ID: g.ID, Source: src, ToolPattern: g.ToolPattern, ResourcePattern: g.ResourcePattern, Effect: Effect(g.Effect)}
+	return withDomain(PolicyRule{ID: g.ID, Source: src, ToolPattern: g.ToolPattern, ResourcePattern: g.ResourcePattern, Effect: Effect(g.Effect)})
+}
+
+// withDomain reads a "domain:host" grant pattern as a web host rule.
+func withDomain(r PolicyRule) PolicyRule {
+	if host, ok := strings.CutPrefix(r.ResourcePattern, domainGrantPrefix); ok && host != "" && r.Match == "" {
+		r.Match, r.ResourcePattern = MatchDomain, host
+	}
+	return r
 }
 
 func grantPayload(g *sqlite.Grant, eventSession string, extra map[string]any) json.RawMessage {
