@@ -57,6 +57,7 @@ error results anyway).
 | `web_search` | Claude Code's WebSearch: `query`, `allowed_domains`/`blocked_domains`; runs on an Anthropic provider's server-side search or a configured backend, absent when there is none ([configuration](configuration.md#web)) |
 | `git_status` / `git_diff` / `git_commit` | porcelain/stat/commit; the descriptions point at `execute_shell` for other git work (Claude Code has no git tools) |
 | `create_worktree` / `remove_worktree` | managed under `.sxh-worktrees/`; the session does not move (unlike Claude Code's EnterWorktree) |
+| `enter_worktree` / `exit_worktree` | Claude Code's EnterWorktree/ExitWorktree: create (`name`) or enter (`path`) a worktree under `<repo>/.sxh-worktrees/` and **move the session** into it (workspace root, shell cwd, file-read state); `exit_worktree` `keep` or `remove` (refused with uncommitted work unless `discard_changes`) moves it back ([workspace](protocol/workspace.md#worktrees-the-session-moves-into-worktree_tools)) |
 
 Every model-facing tool is compared with its Claude Code 2.1.336 counterpart
 in [tool-audit](cc-parity/tool-audit.md): schemas, texts, limits and the

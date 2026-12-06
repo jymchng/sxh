@@ -1,0 +1,289 @@
+package agents_test
+
+import (
+	"encoding/json"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/sxh-io/sxh/internal/config"
+	"github.com/sxh-io/sxh/internal/providers/fake"
+)
+
+// gitRepo makes dir a git repository with one commit.
+func gitRepo(t *testing.T, dir string) {
+	t.Helper()
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git not installed")
+	}
+	if err := os.WriteFile(filepath.Join(dir, "README"), []byte("hello\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{
+		{"init", "-q", "-b", "main"},
+		{"add", "README"},
+		{"-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "-m", "init"},
+	} {
+		cmd := exec.Command("git", args...)
+		cmd.Dir = dir
+		cmd.Env = append(os.Environ(), "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_SYSTEM=/dev/null")
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+	}
+}
+
+func gitBranches(t *testing.T, dir string) string {
+	t.Helper()
+	cmd := exec.Command("git", "branch", "--list")
+	cmd.Dir = dir
+	out, _ := cmd.CombinedOutput()
+	return string(out)
+}
+
+func toolCall(id, name string, args map[string]any) fake.ToolCall {
+	raw, _ := json.Marshal(args)
+	return fake.ToolCall{ID: id, Name: name, Args: raw}
+}
+
+// allTools allows every tool these tests call.
+func allowTools(c *config.Config) {
+	c.Permissions.Rules = []config.RuleConfig{{Tools: []string{
+		"enter_worktree", "exit_worktree", "write_file", "execute_shell", "task",
+	}, Effect: "allow"}}
+}
+
+// allToolResults concatenates every tool result the fake model was sent.
+func allToolResults(f *fake.Fake) string {
+	var b strings.Builder
+	for _, r := range f.Requests() {
+		for _, m := range r.Messages {
+			b.WriteString(toolResultText(m))
+		}
+	}
+	return b.String()
+}
+
+func realPath(t *testing.T, p string) string {
+	t.Helper()
+	r, err := filepath.EvalSymlinks(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return r
+}
+
+// TOOL-50..TOOL-52: enter_worktree moves the session into a new worktree
+// (workspace root, shell cwd, file tools) within the same turn and the
+// next; exit_worktree refuses to remove a worktree holding work without
+// discard_changes, then moves the session back and removes worktree and
+// branch.
+func TestEnterExitWorktreeMovesSession(t *testing.T) {
+	h := start(t, allowTools)
+	gitRepo(t, h.ws)
+	root := realPath(t, h.ws)
+	wt := filepath.Join(root, ".sxh-worktrees", "feat")
+	h.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{
+		{Name: "in", Match: "^go in$", Steps: []fake.ScriptStep{
+			calls(toolCall("e1", "EnterWorktree", map[string]any{"name": "feat"})), // the Claude Code name is an alias
+			calls(toolCall("s1", "execute_shell", map[string]any{"command": "pwd"})),
+			calls(toolCall("w1", "write_file", map[string]any{"path": "new.txt", "content": "x\n"})),
+			calls(toolCall("e2", "enter_worktree", map[string]any{"name": "other"})),
+			text("in"),
+		}},
+		{Name: "again", Match: "^again$", Steps: []fake.ScriptStep{
+			calls(toolCall("s2", "execute_shell", map[string]any{"command": "pwd"})),
+			text("again"),
+		}},
+		{Name: "out", Match: "^go out$", Steps: []fake.ScriptStep{
+			calls(toolCall("x1", "exit_worktree", map[string]any{"action": "remove"})),
+			calls(toolCall("x2", "ExitWorktree", map[string]any{"action": "remove", "discard_changes": true})),
+			calls(toolCall("s3", "execute_shell", map[string]any{"command": "pwd"})),
+			calls(toolCall("x3", "exit_worktree", map[string]any{"action": "keep"})),
+			text("out"),
+		}},
+	}})
+	sid := h.session("wt", "controller")
+	h.waitTurn(sid, h.submit(sid, "go in"), "COMPLETED")
+
+	sess, err := h.d.App.SessionGet(h.ctx, sid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sess.WorkspacePath != wt {
+		t.Fatalf("workspace after enter = %q, want %q", sess.WorkspacePath, wt)
+	}
+	if _, err := os.Stat(filepath.Join(wt, "new.txt")); err != nil {
+		t.Fatalf("write_file after the move did not land in the worktree: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(root, "new.txt")); err == nil {
+		t.Fatal("write_file after the move landed in the original checkout")
+	}
+	res := allToolResults(h.d.Fake())
+	for _, want := range []string{
+		"Created worktree at " + wt + " on branch worktree-feat. The session is now working in the worktree.",
+		wt + "\n", // pwd in the same turn
+		"Already in a worktree session. Pass `path` to switch into another existing worktree",
+	} {
+		if !strings.Contains(res, want) {
+			t.Fatalf("missing %q in tool results:\n%s", want, res)
+		}
+	}
+	if !strings.Contains(gitBranches(t, root), "worktree-feat") {
+		t.Fatalf("branch missing: %s", gitBranches(t, root))
+	}
+	if ev := h.events(sid, "workspace.moved"); len(ev) != 1 || payload(ev[0])["workspace_path"] != wt || payload(ev[0])["action"] != "enter" {
+		t.Fatalf("workspace.moved: %+v", ev)
+	}
+
+	// The next turn runs in the worktree too.
+	h.waitTurn(sid, h.submit(sid, "again"), "COMPLETED")
+	if n := strings.Count(allToolResults(h.d.Fake()), wt+"\n"); n < 2 {
+		t.Fatalf("the next turn's shell did not start in the worktree (%d)", n)
+	}
+
+	h.waitTurn(sid, h.submit(sid, "go out"), "COMPLETED")
+	res = allToolResults(h.d.Fake())
+	for _, want := range []string{
+		"Worktree has 1 uncommitted file. Removing will discard this work permanently. Confirm with the user, then re-invoke with discard_changes: true",
+		"Exited and removed worktree at " + wt + ". Discarded 1 uncommitted file. Session is now back in " + root + ".",
+		root + "\n",
+		"No-op: there is no active enter_worktree session to exit.",
+	} {
+		if !strings.Contains(res, want) {
+			t.Fatalf("missing %q in tool results:\n%s", want, res)
+		}
+	}
+	sess, _ = h.d.App.SessionGet(h.ctx, sid)
+	if sess.WorkspacePath != root || sess.Config["shell.cwd"] != "" || sess.Config["worktree.session"] != "" {
+		t.Fatalf("after exit: workspace %q config %v", sess.WorkspacePath, sess.Config)
+	}
+	if _, err := os.Stat(wt); !os.IsNotExist(err) {
+		t.Fatalf("worktree still on disk: %v", err)
+	}
+	if strings.Contains(gitBranches(t, root), "worktree-feat") {
+		t.Fatalf("branch not deleted: %s", gitBranches(t, root))
+	}
+	if ev := h.events(sid, "workspace.moved"); len(ev) != 2 || payload(ev[1])["workspace_path"] != root || payload(ev[1])["action"] != "exit" {
+		t.Fatalf("workspace.moved: %+v", ev)
+	}
+}
+
+// TOOL-51: enter_worktree with path enters a registered worktree, refuses
+// one git does not list, and exit_worktree keeps a worktree it did not
+// make (remove is refused).
+func TestEnterExistingWorktreeByPath(t *testing.T) {
+	h := start(t, allowTools)
+	gitRepo(t, h.ws)
+	root := realPath(t, h.ws)
+	other := filepath.Join(h.d.Dir, "other-wt")
+	cmd := exec.Command("git", "worktree", "add", "-q", "-b", "side", other)
+	cmd.Dir = root
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("%v %s", err, out)
+	}
+	other = realPath(t, other)
+	h.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{{Name: "p", Match: "^go$", Steps: []fake.ScriptStep{
+		calls(toolCall("e0", "enter_worktree", map[string]any{"name": "a", "path": other})),
+		calls(toolCall("e1", "enter_worktree", map[string]any{"name": "bad/../x"})),
+		calls(toolCall("e2", "enter_worktree", map[string]any{"path": h.d.Dir})),
+		calls(toolCall("e3", "enter_worktree", map[string]any{"path": other})),
+		calls(toolCall("x1", "exit_worktree", map[string]any{"action": "remove", "discard_changes": true})),
+		calls(toolCall("x2", "exit_worktree", map[string]any{"action": "keep"})),
+		text("done"),
+	}}}})
+	sid := h.session("p", "controller")
+	h.waitTurn(sid, h.submit(sid, "go"), "COMPLETED")
+	res := allToolResults(h.d.Fake())
+	for _, want := range []string{
+		"Provide at most one of `name` or `path`, not both.",
+		`Invalid worktree name "bad/../x": must not contain "." or ".." path segments`,
+		"is not a registered worktree of " + root,
+		"Entered worktree at " + other + " on branch side.",
+		"This session is not the owner of the worktree at " + other,
+		"Exited worktree. Your work is preserved at " + other + " on branch side. Session is now back in " + root + ".",
+	} {
+		if !strings.Contains(res, want) {
+			t.Fatalf("missing %q in tool results:\n%s", want, res)
+		}
+	}
+	if _, err := os.Stat(other); err != nil {
+		t.Fatalf("existing worktree removed: %v", err)
+	}
+	if sess, _ := h.d.App.SessionGet(h.ctx, sid); sess.WorkspacePath != root {
+		t.Fatalf("workspace %q", sess.WorkspacePath)
+	}
+}
+
+// TOOL-53: task with isolation "worktree" runs the child in its own
+// worktree; an unchanged worktree is removed when the child ends, one
+// with work is kept and named in the result; "remote" is refused.
+func TestTaskIsolationWorktree(t *testing.T) {
+	h := start(t, allowTools)
+	gitRepo(t, h.ws)
+	root := realPath(t, h.ws)
+	iso := func(id, prompt string) fake.ToolCall {
+		return toolCall(id, "task", map[string]any{"description": prompt, "prompt": prompt, "isolation": "worktree", "run_in_background": false})
+	}
+	h.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{
+		{Name: "parent", Match: "^go$", Steps: []fake.ScriptStep{
+			calls(toolCall("r1", "Agent", map[string]any{"description": "r", "prompt": "R", "isolation": "remote"})),
+			calls(iso("t1", "CLEAN")),
+			calls(iso("t2", "DIRTY")),
+			text("done"),
+		}},
+		{Name: "clean", Match: "^CLEAN$", Steps: []fake.ScriptStep{
+			calls(toolCall("p1", "execute_shell", map[string]any{"command": "pwd"})),
+			text("clean ok"),
+		}},
+		{Name: "dirty", Match: "^DIRTY$", Steps: []fake.ScriptStep{
+			calls(toolCall("w1", "write_file", map[string]any{"path": "work.txt", "content": "w\n"})),
+			text("dirty ok"),
+		}},
+	}})
+	sid := h.session("p", "controller")
+	h.waitTurn(sid, h.submit(sid, "go"), "COMPLETED")
+	res := allToolResults(h.d.Fake())
+	if !strings.Contains(res, `isolation "remote" is not available in sxh`) {
+		t.Fatalf("remote not refused:\n%s", res)
+	}
+	kids := h.children(sid)
+	if len(kids) != 2 {
+		t.Fatalf("children: %v", kids)
+	}
+	paths := map[string]string{}
+	for _, id := range kids {
+		c, err := h.d.App.SessionGet(h.ctx, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.HasPrefix(c.WorkspacePath, filepath.Join(root, ".sxh-worktrees", "agent-")) {
+			t.Fatalf("child %s workspace %q is not an agent worktree", c.Name, c.WorkspacePath)
+		}
+		paths[c.Name] = c.WorkspacePath
+	}
+	if !strings.Contains(res, paths["CLEAN"]+"\n") {
+		t.Fatalf("clean child's shell did not run in its worktree:\n%s", res)
+	}
+	if _, err := os.Stat(paths["CLEAN"]); !os.IsNotExist(err) {
+		t.Fatalf("unchanged worktree kept: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(paths["DIRTY"], "work.txt")); err != nil {
+		t.Fatalf("changed worktree removed: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(root, "work.txt")); err == nil {
+		t.Fatal("isolated child wrote into the shared checkout")
+	}
+	branch := "worktree-" + filepath.Base(paths["DIRTY"])
+	if !strings.Contains(res, "worktreePath: "+paths["DIRTY"]+"\nworktreeBranch: "+branch) {
+		t.Fatalf("kept worktree not named in the result:\n%s", res)
+	}
+	if strings.Contains(res, "worktreePath: "+paths["CLEAN"]) {
+		t.Fatalf("removed worktree named in the result:\n%s", res)
+	}
+	if b := gitBranches(t, root); strings.Contains(b, filepath.Base(paths["CLEAN"])) || !strings.Contains(b, branch) {
+		t.Fatalf("branches: %s", b)
+	}
+}
