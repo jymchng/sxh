@@ -474,3 +474,23 @@ func TestTailStore(t *testing.T) {
 		t.Fatal("nil store must be inert")
 	}
 }
+
+func TestExportLocalCommandRecords(t *testing.T) {
+	items := []conversation.Item{
+		{ID: "i1", Seq: 1, Type: "local_command", Content: json.RawMessage(`{"command":"export","args":"notes","stdout":"Conversation exported to /w/notes.txt"}`)},
+		{ID: "i2", Seq: 2, Type: "local_command", Content: json.RawMessage(`{"command":"export","args":"","stdout":"Export cancelled"}`)},
+	}
+	txt, _ := Export(items, ExportOptions{Format: FormatText})
+	for _, want := range []string{"> /export notes\n  ⎿  Conversation exported to /w/notes.txt\n", "> /export\n  ⎿  Export cancelled\n"} {
+		if !strings.Contains(txt, want) {
+			t.Errorf("text lacks %q\n%s", want, txt)
+		}
+	}
+	if strings.Contains(txt, "! export") {
+		t.Errorf("a record exported as a shell command:\n%s", txt)
+	}
+	md, _ := Export(items, ExportOptions{Format: FormatMarkdown})
+	if !strings.Contains(md, "## Command\n\n```\n/export notes\n```\n\n```\nConversation exported to /w/notes.txt\n```") {
+		t.Errorf("markdown:\n%s", md)
+	}
+}

@@ -50,6 +50,30 @@ type exportContent struct {
 	Summary   string          `json:"summary"`
 	Command   string          `json:"command"`
 	ExitCode  *int            `json:"exit_code"`
+	// Args, Stdout, Stderr: a local_command record.
+	Args   string  `json:"args"`
+	Stdout *string `json:"stdout"`
+	Stderr *string `json:"stderr"`
+}
+
+// itemLocalCommand is a local command record (application
+// ItemLocalCommand): {command, args, stdout | stderr}.
+const itemLocalCommand conversation.ItemType = "local_command"
+
+// localCommandLine is the command as typed: "/export notes".
+func (c exportContent) localCommandLine() string {
+	return strings.TrimSpace("/" + c.Command + " " + c.Args)
+}
+
+// localCommandOutput is the recorded output of a local command.
+func (c exportContent) localCommandOutput() string {
+	switch {
+	case c.Stdout != nil:
+		return *c.Stdout
+	case c.Stderr != nil:
+		return *c.Stderr
+	}
+	return ""
 }
 
 // OutputText recovers the text of a stored tool_result "output" field. The
@@ -158,6 +182,11 @@ func exportMarkdown(items []conversation.Item, opts ExportOptions) string {
 			fmt.Fprintf(&b, "%s\n\n%s\n\n", head, fence("", clip(OutputText(c.Output), limit)))
 		case ItemCompaction:
 			fmt.Fprintf(&b, "## Conversation compacted\n\n%s\n\n", c.Summary)
+		case itemLocalCommand:
+			fmt.Fprintf(&b, "## Command\n\n%s\n\n", fence("", c.localCommandLine()))
+			if out := c.localCommandOutput(); out != "" {
+				fmt.Fprintf(&b, "%s\n\n", fence("", out))
+			}
 		default:
 			if c.Command != "" {
 				fmt.Fprintf(&b, "## Shell command\n\n%s\n\n", fence("sh", c.Command))
@@ -209,6 +238,14 @@ func exportText(items []conversation.Item, opts ExportOptions) string {
 			fmt.Fprintf(&b, "%s%s\n\n", mark, strings.ReplaceAll(out, "\n", "\n"+mark))
 		case ItemCompaction:
 			fmt.Fprintf(&b, "--- conversation compacted ---\n%s\n\n", c.Summary)
+		case itemLocalCommand:
+			// As the transcript shows it: "> /export notes", then the
+			// output under "⎿".
+			fmt.Fprintf(&b, "> %s\n", c.localCommandLine())
+			if out := strings.TrimRight(c.localCommandOutput(), "\n"); out != "" {
+				fmt.Fprintf(&b, "  ⎿  %s\n", strings.ReplaceAll(out, "\n", "\n     "))
+			}
+			b.WriteString("\n")
 		default:
 			if c.Command != "" {
 				fmt.Fprintf(&b, "! %s\n", c.Command)

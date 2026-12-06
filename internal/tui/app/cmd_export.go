@@ -18,7 +18,6 @@ import (
 	"github.com/sxh-io/sxh/internal/tui/dialogs/kit"
 	"github.com/sxh-io/sxh/internal/tui/state"
 	"github.com/sxh-io/sxh/internal/tui/term"
-	"github.com/sxh-io/sxh/internal/tui/theme"
 )
 
 // /export [file] (CMD-20, SESS-18) and /copy [N] (CMD-21, TERM-07).
@@ -30,6 +29,10 @@ import (
 
 // nativeCopy copies with a native tool; tests replace it.
 var nativeCopy = func(s string) error { return term.CopyNative(term.OSEnv, s) }
+
+// nativeCopyMethod copies with a native tool (or the tmux buffer) and
+// says which (the /export record names it); tests replace it.
+var nativeCopyMethod = func(s string) (term.CopyMethod, error) { return term.Copy(term.OSEnv, s) }
 
 func init() {
 	commands.Register(&commands.Command{
@@ -155,10 +158,27 @@ func (m *Model) exportMenu() tea.Cmd {
 			case "file":
 				return tea.Batch(dialogs.Close("export", ""), m.exportFileInput(m.defaultExportName()))
 			}
-			return dialogs.Close("export", "Export cancelled")
+			return m.exportCancelled()
 		},
-		Cancel: func() tea.Cmd { return dialogs.Close("export", "Export cancelled") },
+		Cancel: func() tea.Cmd { return m.exportCancelled() },
 	})
+}
+
+// exportCancelled closes the menu; Claude Code records "Export
+// cancelled" as the command's output.
+func (m *Model) exportCancelled() tea.Cmd {
+	return tea.Batch(dialogs.Close("export", ""), m.exportReport("", "Export cancelled", func(m *Model) tea.Cmd {
+		m.toast("Export cancelled", 4*time.Second)
+		return nil
+	}))
+}
+
+// exportReport keeps "/export [args]" and its outcome in the
+// conversation, as Claude Code 2.1.336 does (all outcomes go to
+// <local-command-stdout>, failures included); without the daemon
+// feature, fallback shows it the old way.
+func (m *Model) exportReport(args, text string, fallback func(m *Model) tea.Cmd) tea.Cmd {
+	return m.recordLocalCommand("export", args, text, false, fallback)
 }
 
 // exportFileInput asks for the file name; Esc goes back to the menu.
@@ -185,7 +205,7 @@ func (m *Model) exportOverwrite(name, path string) tea.Cmd {
 		Hint:     "Enter to select · Esc to go back",
 		Choose: func(o dialogs.Option) tea.Cmd {
 			if o.Value == "yes" {
-				return tea.Batch(dialogs.Close("export-overwrite", ""), m.exportWrite(path, true))
+				return tea.Batch(dialogs.Close("export-overwrite", ""), m.exportWrite(path, true, ""))
 			}
 			return back()
 		},
@@ -208,10 +228,35 @@ func (m *Model) export(format string, then func(m *Model, r exportResult) tea.Cm
 	})
 }
 
+// exportClipboard copies the conversation. With local command records
+// the outcome is recorded in Claude Code's words (BIo and its hints);
+// otherwise it is the toast /copy shows.
 func (m *Model) exportClipboard() tea.Cmd {
 	return m.export("text", func(m *Model, r exportResult) tea.Cmd {
-		return copyText(r.Content, "Conversation")
+		if !m.gate(string(GateLocalCommands)) {
+			return copyText(r.Content, "Conversation")
+		}
+		content := r.Content
+		return tea.Batch(tea.SetClipboard(content), func() tea.Msg {
+			method, err := nativeCopyMethod(content)
+			return later(func(m *Model) tea.Cmd {
+				text := exportClipboardText(method, err)
+				return m.exportReport("", text, noticeFallback(text))
+			})
+		})
 	})
+}
+
+// exportClipboardText is Claude Code's "Conversation <how><hint>".
+func exportClipboardText(method term.CopyMethod, err error) string {
+	switch {
+	case err == nil && method == term.CopyTmux:
+		return "Conversation copied to tmux buffer · paste with prefix + ]"
+	case err == nil:
+		return "Conversation copied to clipboard"
+	}
+	// No native tool: OSC 52 went to the terminal (tea.SetClipboard).
+	return "Conversation sent to your terminal's clipboard · if paste fails, /export to a file"
 }
 
 // errExportExists is Claude Code's refusal to replace a file.
@@ -242,6 +287,15 @@ func (m *Model) exportPath(name string) string {
 // exportTo is "/export <file>": it never replaces an existing file.
 func (m *Model) exportTo(name string) tea.Cmd { return m.exportSave(name, false) }
 
+// exportArgs are the recorded arguments: the file name typed after
+// "/export", none from the menu.
+func exportArgs(name string, menu bool) string {
+	if menu {
+		return ""
+	}
+	return name
+}
+
 // exportSave saves to name; from the menu an existing file asks first.
 func (m *Model) exportSave(name string, menu bool) tea.Cmd {
 	path := m.exportPath(name)
@@ -250,14 +304,14 @@ func (m *Model) exportSave(name string, menu bool) tea.Cmd {
 			return m.exportOverwrite(name, path)
 		}
 	}
-	return m.exportWrite(path, false)
+	return m.exportWrite(path, false, exportArgs(name, menu))
 }
 
 // exportWrite fetches the export and writes it, creating missing parent
 // directories. Without overwrite an existing file is refused; with it a
 // symbolic link is still not followed. The file is written by this
-// client, not by sxh-daemon.
-func (m *Model) exportWrite(path string, overwrite bool) tea.Cmd {
+// client, not by sxh-daemon. args are the recorded command arguments.
+func (m *Model) exportWrite(path string, overwrite bool, args string) tea.Cmd {
 	return m.export(exportFormat(path), func(m *Model, r exportResult) tea.Cmd {
 		content := r.Content
 		return func() tea.Msg {
@@ -267,7 +321,7 @@ func (m *Model) exportWrite(path string, overwrite bool) tea.Cmd {
 				if err != nil {
 					text = "Couldn't export conversation: " + err.Error()
 				}
-				return m.Push(kit.NewNotice("notice", theme.Text, text))
+				return m.exportReport(args, text, noticeFallback(text))
 			})
 		}
 	})

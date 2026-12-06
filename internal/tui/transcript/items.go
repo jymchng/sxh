@@ -73,6 +73,9 @@ type UserPromptStyle struct {
 	// on the bash band (Claude Code's bashBorder on
 	// bashMessageBackgroundColor), the text as typed.
 	Bang bool
+	// Plain draws the text as typed, without inline-code colouring (a
+	// recorded slash command, "❯ /export notes").
+	Plain bool
 }
 
 // UserPrompt renders text the way the transcript draws a user message:
@@ -93,6 +96,9 @@ func UserPrompt(text string, w int, o Options, st UserPromptStyle) []string {
 	glyph := g.Prompt
 	bandTok := theme.UserMessageBg
 	spans := userSpans(txt, th)
+	if st.Plain {
+		spans = []span{plainSpan(txt)}
+	}
 	if st.Bang {
 		glyph, bandTok = "!", theme.BashMessageBg
 		spans = []span{plainSpan(txt)}

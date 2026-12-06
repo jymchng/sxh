@@ -28,7 +28,14 @@ func init() {
 	// there by itself, and the output of a successful command above
 	// 30000 characters is saved to a file (Claude Code 2.1.336).
 	RegisterFeatures(FeatureShellBackground)
+	// local_commands: session.record_local_command keeps a slash command
+	// that ran in the client, and its output, in the conversation as a
+	// local_command item (Claude Code 2.1.336).
+	RegisterFeatures(FeatureLocalCommands)
 }
+
+// FeatureLocalCommands advertises session.record_local_command.
+const FeatureLocalCommands = "local_commands"
 
 // sessionIDParam decodes and requires params.session_id.
 func sessionIDParam(params json.RawMessage, v any) *jsonrpc.Error {
@@ -237,6 +244,27 @@ func workspaceRoutes(s *Server) []RouteSpec {
 				return map[string]any{"moved": false}, nil
 			}
 			return map[string]any{"moved": true, "process": dto.FromProcess(rec, time.Now())}, nil
+		}},
+		{Method: methods.SessionRecordLocalCommand, Role: ctl, Session: SessionParam, Handler: func(ctx context.Context, params json.RawMessage) (any, *jsonrpc.Error) {
+			var p struct {
+				SessionID      string  `json:"session_id"`
+				Command        string  `json:"command"`
+				Args           string  `json:"args"`
+				Stdout         *string `json:"stdout"`
+				Stderr         *string `json:"stderr"`
+				IdempotencyKey string  `json:"idempotency_key"`
+			}
+			if rerr := sessionIDParam(params, &p); rerr != nil {
+				return nil, rerr
+			}
+			res, err := app.SessionRecordLocalCommand(ctx, application.LocalCommandOptions{
+				SessionID: p.SessionID, Command: p.Command, Args: p.Args, Stdout: p.Stdout, Stderr: p.Stderr,
+				IdempotencyKey: p.IdempotencyKey,
+			})
+			if err != nil {
+				return nil, MapError(err)
+			}
+			return res, nil
 		}},
 		{Method: methods.SessionTodos, Handler: func(ctx context.Context, params json.RawMessage) (any, *jsonrpc.Error) {
 			var p struct {
