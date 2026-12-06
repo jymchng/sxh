@@ -120,7 +120,7 @@ func TestShellCwdPersistsInsideRootsAndSurvivesRestart(t *testing.T) {
 	// answers its own prompt only.
 	gate := filepath.Join(e.d.Dir, "bg.gate")
 	out := e.shell(map[string]any{"command": "cd / && while [ ! -e " + gate + " ]; do sleep 0.02; done; pwd > " + filepath.Join(root, "bg.txt"), "run_in_background": true})
-	if !strings.HasPrefix(out, "Command running in background with ID: ") {
+	if !strings.HasPrefix(strings.TrimSpace(out), "Command running in background with ID: ") {
 		t.Fatalf("background: %q", out)
 	}
 	if err := os.WriteFile(gate, nil, 0o600); err != nil {
@@ -476,14 +476,16 @@ func TestShellEnvProviderWinsOverLaunchEnv(t *testing.T) {
 func TestShellLargeOutputIsSavedForTheModel(t *testing.T) {
 	e := startE1(t, func(c *config.Config) { c.Tools.ShellOutputLimit = 4000 })
 	out := e.run("seq 1 30000; echo LAST-LINE")
-	if len(out) > 4500 || !strings.HasPrefix(out, "\n1\n2\n3\n") || !strings.HasSuffix(out, "LAST-LINE") {
+	// Claude Code's <persisted-output> block (TOOL-30).
+	if len(out) > 2500 || !strings.HasPrefix(out, "\n<persisted-output>\nOutput too large (") ||
+		!strings.Contains(out, "Preview (start and end):\n1\n2\n3\n") || !strings.HasSuffix(out, "LAST-LINE\n</persisted-output>") {
 		t.Fatalf("excerpt of %d bytes: %.200q", len(out), out)
 	}
-	i := strings.Index(out, "is saved to ")
+	i := strings.Index(out, "Full output saved to: ")
 	if i < 0 {
 		t.Fatalf("no file path in %q", out[:300])
 	}
-	path := strings.SplitN(out[i+len("is saved to "):], ";", 2)[0]
+	path := strings.SplitN(out[i+len("Full output saved to: "):], "\n", 2)[0]
 	if !strings.HasPrefix(path, filepath.Join(e.d.Dir, "shell", "output", e.sid)+"/") {
 		t.Fatalf("output file %q is not under the session's output directory", path)
 	}
