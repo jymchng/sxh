@@ -3,6 +3,23 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-06 22:05 CET (what the previous session left undone, and finishing it)
+
+**Owner:** Summarize what was not done in the previous session (and finish it). Isn't the integration owner me (you)?
+
+Yes: in this session I am the integration owner, so I merge, bump the version, tag and release.
+
+The previous session's goal had six Claude Code alignments; it finished ToolSearch names and stopped half-way through the worktree item. All are now done:
+
+1. ToolSearch `select:` with Claude Code's names (TOOL-70; v0.1.17).
+2. Worktree base ref and the running-task check in `exit_worktree` (TOOL-72, TOOL-73; v0.1.17).
+3. Tab completion in the /add-dir dialog (TOOL-76; v0.1.18).
+4. `/add-dir <path>` asks "Yes, for this session / Yes, and remember this directory / No"; remember saves to `.sxh/settings.local.json` (TOOL-75; v0.1.18).
+5. `/cd` moves the whole session (`session.move`), asking "Moving to a new directory:" for an untrusted directory (TOOL-77; v0.1.18).
+6. `ask_user_question` text and number questions, title and skipping (`tools.ask_user_question.extended`), and HTML previews (`tools.ask_user_question.preview_format: html`) (TOOL-78, TOOL-79; v0.1.18). Both are off by default, as in Claude Code's terminal.
+
+**Checks:** gofmt, vet, build and `go test ./...` green. **Still different:** /cd does not run Claude Code's project MCP approval after a move; directory completion reads the client's file system (the daemon's when both run on one machine).
+
 ## 2026-12-06 21:25 CET (daemon environment and the past-session worktree work)
 
 **Owner:** `sxh daemon start` is sensitive to environment variables (`CMD_API_KEY="SECRET" sxh daemon start` works, `CMD_API_KEY="SECRET" sxh` afterwards does not): is this Claude Code behaviour? Remove .claude from the protected directories. Finish the past session's work.

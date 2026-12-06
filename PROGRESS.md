@@ -4,6 +4,14 @@ Running log of the sxh-tui build (Claude Code parity terminal client for sxh).
 Newest entry first. Plan and ownership: `docs/tui/plan.md`. Requirement status:
 `docs/tui/traceability.md`. Working rules: `AGENTS.md` / `CLAUDE.md`.
 
+## 2026-12-06 22:05 CET: past session's Claude Code gaps closed (v0.1.18)
+
+**Landed on `main`:** `worktree-agent-ccgaps` (fast-forward): `/add-dir <path>` asks "Yes, for this session / Yes, and remember this directory / No" after `session.add_dir {check}`, remember saves to local settings (TOOL-75); Tab completion in the /add-dir dialog (TOOL-76); `/cd` moves the whole session with `session.move` and Claude Code's trust prompt (TOOL-77); `ask_user_question` extended questions (text, number, title, skip) behind `tools.ask_user_question.extended` (TOOL-78) and HTML previews behind `tools.ask_user_question.preview_format` (TOOL-79). New features: `add_dir_check`, `session_move`, `extended_questions`.
+
+**Tests:** gofmt, vet, build clean; `go test ./...` fully green (slash-menu goldens regenerated for the new /cd description).
+
+**Open:** /cd does not port Claude Code's project MCP approval after the move; directory completion reads the client's file system; subagent isolation still starts from HEAD; `exit_worktree` does not check other live sessions or tmux.
+
 ## 2026-12-06 21:25 CET: past-session worktree work and two owner requests merged (v0.1.17)
 
 **Landed on `main`:** `worktree-agent-ccgaps` (fast-forward): `exit_worktree remove` refuses while a task runs in the worktree (TOOL-72); `worktree.base_ref` fresh|head for `enter_worktree` (TOOL-73); `.claude` no longer a protected directory (TOOL-74); ToolSearch accepts Claude Code tool names (TOOL-70); troubleshooting note on the provider key coming from the daemon's environment.
