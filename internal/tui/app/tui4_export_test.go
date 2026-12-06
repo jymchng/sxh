@@ -15,9 +15,16 @@ import (
 // fakeNativeCopy replaces the native copy for a test.
 func fakeNativeCopy(t *testing.T, err error) *[]string {
 	var got []string
-	saved := nativeCopy
+	saved, savedMethod := nativeCopy, nativeCopyMethod
 	nativeCopy = func(s string) error { got = append(got, s); return err }
-	t.Cleanup(func() { nativeCopy = saved })
+	nativeCopyMethod = func(s string) (term.CopyMethod, error) {
+		got = append(got, s)
+		if err != nil {
+			return term.CopyOSC52, err
+		}
+		return term.CopyNativeTool, nil
+	}
+	t.Cleanup(func() { nativeCopy, nativeCopyMethod = saved, savedMethod })
 	return &got
 }
 
@@ -246,4 +253,72 @@ func TestExportDefaultNameFromFirstBangCommand(t *testing.T) {
 	if got := f.m.defaultExportName(); got != want {
 		t.Fatalf("name %q, want %q", got, want)
 	}
+}
+
+// CMD-20 with local command records (feature local_commands): the result
+// of /export stays in the transcript as "❯ /export <args>" and
+// "⎿  <output>", recorded through session.record_local_command, as Claude
+// Code 2.1.336 keeps it; a refused record falls back to the notice.
+func TestExportRecordedAsLocalCommand(t *testing.T) {
+	f := newTUI4Fixture(t, func(l *daemonlink.FakeLink) {
+		l.Respond("session.export", map[string]any{"format": "text", "content": "> hi\n", "items": 1})
+		l.Respond("session.record_local_command", map[string]any{"item_id": "itm-lc1", "deferred": false})
+	}, "session_export", "local_commands")
+	dir := t.TempDir()
+	cdTo(f, dir)
+	f.command("/export notes")
+	var p struct {
+		SessionID      string  `json:"session_id"`
+		Command        string  `json:"command"`
+		Args           string  `json:"args"`
+		Stdout         *string `json:"stdout"`
+		Stderr         *string `json:"stderr"`
+		IdempotencyKey string  `json:"idempotency_key"`
+	}
+	lastParams(t, f.link, "session.record_local_command", &p)
+	want := "Conversation exported to " + filepath.Join(dir, "notes.txt")
+	if p.SessionID != "ses-1" || p.Command != "export" || p.Args != "notes" || p.Stdout == nil || *p.Stdout != want || p.Stderr != nil || p.IdempotencyKey == "" {
+		t.Fatalf("params %+v", p)
+	}
+	// Shown at once, before the item lands.
+	f.mustContain("❯ /export notes", "⎿  Conversation exported to")
+	if f.toastText() != "" {
+		t.Fatalf("toast %q", f.toastText())
+	}
+	// The item lands: drawn once, from the item.
+	ev := f.ev("message.created", map[string]any{"item_id": "itm-lc1", "turn_id": "", "type": ItemLocalCommand})
+	ev.Item = item("itm-lc1", "", ItemLocalCommand, 5, map[string]any{"command": "export", "args": "notes", "stdout": want})
+	f.emit(ev)
+	if n := strings.Count(f.screen(), "❯ /export notes"); n != 1 {
+		t.Fatalf("drawn %d times:\n%s", n, f.screen())
+	}
+
+	// Cancelling the menu records "Export cancelled" without arguments.
+	f.command("/export")
+	f.key("esc")
+	lastParams(t, f.link, "session.record_local_command", &p)
+	if p.Args != "" || p.Stdout == nil || *p.Stdout != "Export cancelled" {
+		t.Fatalf("cancel params %+v", p)
+	}
+
+	// A refused record falls back to the notice.
+	g := newTUI4Fixture(t, func(l *daemonlink.FakeLink) {
+		l.Respond("session.export", map[string]any{"format": "text", "content": "> hi\n", "items": 1})
+		l.Handle("session.record_local_command", func(any) (any, error) { return nil, errors.New("no") })
+	}, "session_export", "local_commands")
+	cdTo(g, t.TempDir())
+	g.command("/export other")
+	g.mustContain("Conversation exported to")
+	if strings.Contains(g.screen(), "❯ /export other") {
+		t.Fatalf("a refused record stayed:\n%s", g.screen())
+	}
+}
+
+// A stderr record is drawn in the error colour under the command.
+func TestLocalCommandStderrRender(t *testing.T) {
+	f := newTUI4Fixture(t, nil)
+	ev := f.ev("message.created", map[string]any{"item_id": "itm-lc2", "turn_id": "", "type": ItemLocalCommand})
+	ev.Item = item("itm-lc2", "", ItemLocalCommand, 5, map[string]any{"command": "export", "args": "x", "stderr": "Couldn't export conversation: boom"})
+	f.emit(ev)
+	f.mustContain("❯ /export x", "⎿  Couldn't export conversation: boom")
 }

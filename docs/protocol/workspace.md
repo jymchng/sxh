@@ -28,6 +28,7 @@ Conventions used below:
 | `worktree_sessions` | `session.create_worktree` |
 | `user_shell` | `session.shell`, item type `user_shell`, event `process.output` with `shell_id`, event `user_shell.deferred` |
 | `shell_respond` | `session.shell {respond}` and `reply_turn_id`, `session.shell_cancel`, `interrupted`, one output stream, Claude Code's model mapping (below) |
+| `local_commands` | `session.record_local_command`, item type `local_command`, event `local_command.deferred` |
 | `todos` | tool `todo_write`, `session.todos`, item type `todo_list`, event `todo.updated` |
 | `instructions` | `instructions.list`, `instructions.init_prompt`, event `instructions.loaded` |
 | `instructions_sources` | the managed file, user rules, `.claude/CLAUDE.md`, `.sxh/instructions(.local).md`, `.claude/rules`, recursive rule folders; scopes `managed` and `user_rule`; config `instructions.exclude` and diagnostic `excluded` |
@@ -40,7 +41,7 @@ Conventions used below:
 |---|---|---|
 | `workspace.files`, `workspace.git_status`, `workspace.git_diff`, `workspace.roots` | — | — (reads) |
 | `session.todos`, `instructions.list`, `instructions.init_prompt`, `output_style.list` | — | — (reads) |
-| `session.add_dir`, `session.remove_dir`, `session.shell`, `session.shell_cancel` | — | controller (`session_id`) |
+| `session.add_dir`, `session.remove_dir`, `session.shell`, `session.shell_cancel`, `session.record_local_command` | — | controller (`session_id`) |
 | `session.create_worktree` | controller | — (like `session.create`) |
 | `session.configure` key `output_style` | — | controller (core rule) |
 
@@ -54,7 +55,8 @@ and `-32001` (not found) for an unknown session.
 | `workspace.roots_changed` | durable | `{session_id, roots, added?, removed?, by}` |
 | `process.output` | ephemeral | `{shell_id, command, started: true}` once, then `{shell_id, stream, chunk}`; `{shell_id, ended: true, interrupted: true}` when `session.shell_cancel` stopped it |
 | `user_shell.deferred` | durable | `{shell_id, item_id, turn_id, command, exit_code}` |
-| `message.created` | durable (core) | `{item_id, turn_id, type}`; `type` is `user_shell` (no turn) or `todo_list` |
+| `local_command.deferred` | durable | `{item_id, turn_id, command, args}` |
+| `message.created` | durable (core) | `{item_id, turn_id, type}`; `type` is `user_shell` or `local_command` (no turn), or `todo_list` |
 | `instructions.loaded` | durable | `{turn_id, trigger, files: [{path, scope, bytes}], touched?}` |
 | `todo.updated` | durable | `{turn_id, item_id, todos}` |
 
@@ -498,6 +500,56 @@ daemon is shutting down while the command runs.
 `{shell_id, item_id, turn_id, command, exit_code}`: a user command ended
 while turn `turn_id` was active; its `user_shell` item (`item_id`) follows
 with `message.created` when that turn is over.
+
+## Local command records (`/export`)
+
+Claude Code keeps a slash command that runs in the client, and its output,
+in the conversation: the transcript shows `❯ /export notes` and
+`⎿  Conversation exported to …`, the record stays after a resume, and the
+model sees it with its next request. Feature `local_commands`.
+
+### `session.record_local_command`
+
+Records a command that ran in the client. Role: controller.
+
+Params: `{session_id, command, args?, stdout? | stderr?, idempotency_key?}`.
+`command` is the name, with or without the leading `/` (no spaces or angle
+brackets, at most 256 bytes); `args` at most 64 KiB; exactly one of
+`stdout` and `stderr` (at most 256 KiB). A repeated `idempotency_key`
+returns the first result.
+
+Result: `{item_id, deferred}`. The record is a `local_command` item
+`{command, args, stdout | stderr}` appended with `message.created` (no
+turn). While a turn is active it waits (`deferred: true`, event
+`local_command.deferred`) and is appended, in order with deferred `!`
+outcomes, when the turn is over, so it never lands between a tool call and
+its result.
+
+The model receives the record as one user message of three text blocks, as
+Claude Code sends it, with sxh named in the caveat:
+
+```
+<local-command-caveat>The command below was run directly in sxh, …</local-command-caveat>
+<command-name>/export</command-name>
+            <command-message>export</command-message>
+            <command-args>notes</command-args>
+<local-command-stdout>Conversation exported to /…/notes.txt</local-command-stdout>
+```
+
+An empty output is sent as `(no content)`; `<` opening a harness tag in the
+args or the output is escaped as `&lt;`. `session.export` includes the
+record: `> /export notes` then `  ⎿  <output>` in text, a `## Command`
+section in markdown.
+
+Errors: `-32602` for a missing or invalid command, oversized fields, a NUL
+byte, or not exactly one of `stdout`/`stderr`; `-32002` (conflict) for an
+archived or deleted session; `-32004` below controller.
+
+### Event `local_command.deferred` (durable)
+
+`{item_id, turn_id, command, args}`: a record was made while turn
+`turn_id` was active; its `local_command` item follows with
+`message.created` when that turn is over.
 
 ## Instruction files
 
