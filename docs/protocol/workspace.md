@@ -501,7 +501,7 @@ daemon is shutting down while the command runs.
 while turn `turn_id` was active; its `user_shell` item (`item_id`) follows
 with `message.created` when that turn is over.
 
-## Local command records (`/export`)
+## Local command records
 
 Claude Code keeps a slash command that runs in the client, and its output,
 in the conversation: the transcript shows `❯ /export notes` and
@@ -512,14 +512,20 @@ model sees it with its next request. Feature `local_commands`.
 
 Records a command that ran in the client. Role: controller.
 
-Params: `{session_id, command, args?, stdout? | stderr?, idempotency_key?}`.
+Params: `{session_id, command, args?, stdout? | stderr?, display?, idempotency_key?}`.
 `command` is the name, with or without the leading `/` (no spaces or angle
 brackets, at most 256 bytes); `args` at most 64 KiB; exactly one of
 `stdout` and `stderr` (at most 256 KiB). A repeated `idempotency_key`
-returns the first result.
+returns the first result. `display` (feature `local_command_display`) is
+`"user"` (the default) or `"system"`: Claude Code's `onDone(…, {display:
+"system"})`, which keeps the command and its output as system
+`local_command` messages (cancellations, dismissals and some errors, such
+as `Kept model as …` or `Resume cancelled`); the model sees such a record
+without the caveat. Both are drawn the same way.
 
 Result: `{item_id, deferred}`. The record is a `local_command` item
-`{command, args, stdout | stderr}` appended with `message.created` (no
+`{command, args, stdout | stderr, display?}` (`display` only when
+`"system"`) appended with `message.created` (no
 turn). While a turn is active it waits (`deferred: true`, event
 `local_command.deferred`) and is appended, in order with deferred `!`
 outcomes, when the turn is over, so it never lands between a tool call and
@@ -536,13 +542,15 @@ Claude Code sends it, with sxh named in the caveat:
 <local-command-stdout>Conversation exported to /…/notes.txt</local-command-stdout>
 ```
 
-An empty output is sent as `(no content)`; `<` opening a harness tag in the
+A `"system"` record is sent as the last two blocks only (Claude Code's
+API normalizer turns its system `local_command` messages into user text
+with no caveat). An empty output is sent as `(no content)`; `<` opening a harness tag in the
 args or the output is escaped as `&lt;`. `session.export` includes the
 record: `> /export notes` then `  ⎿  <output>` in text, a `## Command`
 section in markdown.
 
 Errors: `-32602` for a missing or invalid command, oversized fields, a NUL
-byte, or not exactly one of `stdout`/`stderr`; `-32002` (conflict) for an
+byte, not exactly one of `stdout`/`stderr`, or another `display`; `-32002` (conflict) for an
 archived or deleted session; `-32004` below controller.
 
 ### Event `local_command.deferred` (durable)

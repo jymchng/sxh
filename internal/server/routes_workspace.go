@@ -32,10 +32,18 @@ func init() {
 	// that ran in the client, and its output, in the conversation as a
 	// local_command item (Claude Code 2.1.336).
 	RegisterFeatures(FeatureLocalCommands)
+	// local_command_display: session.record_local_command {display:
+	// "system"} records what Claude Code keeps as system local_command
+	// messages (sent to the model without the caveat).
+	RegisterFeatures(FeatureLocalCommandDisplay)
 }
 
 // FeatureLocalCommands advertises session.record_local_command.
 const FeatureLocalCommands = "local_commands"
+
+// FeatureLocalCommandDisplay advertises session.record_local_command
+// {display}.
+const FeatureLocalCommandDisplay = "local_command_display"
 
 // sessionIDParam decodes and requires params.session_id.
 func sessionIDParam(params json.RawMessage, v any) *jsonrpc.Error {
@@ -252,6 +260,7 @@ func workspaceRoutes(s *Server) []RouteSpec {
 				Args           string  `json:"args"`
 				Stdout         *string `json:"stdout"`
 				Stderr         *string `json:"stderr"`
+				Display        string  `json:"display"`
 				IdempotencyKey string  `json:"idempotency_key"`
 			}
 			if rerr := sessionIDParam(params, &p); rerr != nil {
@@ -259,7 +268,7 @@ func workspaceRoutes(s *Server) []RouteSpec {
 			}
 			res, err := app.SessionRecordLocalCommand(ctx, application.LocalCommandOptions{
 				SessionID: p.SessionID, Command: p.Command, Args: p.Args, Stdout: p.Stdout, Stderr: p.Stderr,
-				IdempotencyKey: p.IdempotencyKey,
+				Display: p.Display, IdempotencyKey: p.IdempotencyKey,
 			})
 			if err != nil {
 				return nil, MapError(err)

@@ -30,6 +30,13 @@ import (
 // sxh stores the record as one local_command item, {command, args,
 // stdout | stderr}, and maps it to one user message of those three text
 // blocks; model-facing texts name sxh (owner decision 2026-12-06).
+//
+// Display "system" (feature local_command_display) is Claude Code's
+// onDone({display: "system"}): the command and its output are system
+// local_command messages there, which its API normalizer sends as user
+// text without the caveat (dismissals, cancellations and some errors:
+// "Kept model as …", "Resume cancelled"). The item keeps display, and
+// the model sees the command and the output without the caveat.
 
 // ItemLocalCommand is the item type of a local command record.
 const ItemLocalCommand conversation.ItemType = "local_command"
@@ -49,11 +56,13 @@ const localCommandNoContent = "(no content)"
 // LocalCommandOptions configures SessionRecordLocalCommand. Exactly one
 // of Stdout and Stderr is set.
 type LocalCommandOptions struct {
-	SessionID      string
-	Command        string // the command name, with or without the leading "/"
-	Args           string
-	Stdout         *string
-	Stderr         *string
+	SessionID string
+	Command   string // the command name, with or without the leading "/"
+	Args      string
+	Stdout    *string
+	Stderr    *string
+	// Display is "user" (the default) or "system".
+	Display        string
 	IdempotencyKey string
 }
 
@@ -70,7 +79,13 @@ type localCommandContent struct {
 	Args    string  `json:"args"`
 	Stdout  *string `json:"stdout,omitempty"`
 	Stderr  *string `json:"stderr,omitempty"`
+	// Display "system": sent to the model without the caveat.
+	Display string `json:"display,omitempty"`
 }
+
+// LocalCommandDisplaySystem is the display of a record Claude Code keeps
+// as system local_command messages.
+const LocalCommandDisplaySystem = "system"
 
 // SessionRecordLocalCommand records a slash command that ran in a client
 // and its output. When a turn is active the item waits, as a deferred
@@ -93,6 +108,8 @@ func (s *Services) SessionRecordLocalCommand(ctx context.Context, opts LocalComm
 		return nil, invalidParams("args exceeds %d bytes", maxLocalCommandArgs)
 	case (opts.Stdout == nil) == (opts.Stderr == nil):
 		return nil, invalidParams("exactly one of stdout and stderr is required")
+	case opts.Display != "" && opts.Display != "user" && opts.Display != LocalCommandDisplaySystem:
+		return nil, invalidParams(`display must be "user" or "system"`)
 	}
 	out := opts.Stdout
 	if out == nil {
@@ -125,6 +142,9 @@ func (s *Services) SessionRecordLocalCommand(ctx context.Context, opts LocalComm
 	}
 
 	content := localCommandContent{Command: name, Args: strings.ToValidUTF8(opts.Args, "�")}
+	if opts.Display == LocalCommandDisplaySystem {
+		content.Display = LocalCommandDisplaySystem
+	}
 	v := strings.ToValidUTF8(*out, "�")
 	if opts.Stdout != nil {
 		content.Stdout = &v
@@ -189,14 +209,19 @@ func (s *Services) SessionRecordLocalCommand(ctx context.Context, opts LocalComm
 }
 
 // mapLocalCommand renders a local_command item for the model as one user
-// message: the caveat, the command and its output (LocalCommandBlocks).
+// message: the caveat, the command and its output (LocalCommandBlocks);
+// a "system" record without the caveat.
 func mapLocalCommand(it conversation.Item) ([]providers.Message, bool) {
 	var c localCommandContent
 	if err := it.Decode(&c); err != nil || c.Command == "" {
 		return nil, false
 	}
+	texts := LocalCommandBlocks(c.Command, c.Args, c.Stdout, c.Stderr)
+	if c.Display == LocalCommandDisplaySystem {
+		texts = texts[1:]
+	}
 	var blocks []providers.ContentBlock
-	for _, t := range LocalCommandBlocks(c.Command, c.Args, c.Stdout, c.Stderr) {
+	for _, t := range texts {
 		blocks = append(blocks, providers.TextBlock{Text: t})
 	}
 	return []providers.Message{{Role: providers.RoleUser, Blocks: blocks}}, true
