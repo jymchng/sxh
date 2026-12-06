@@ -3,6 +3,16 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-06 06:45 CET (100% tool alignment; web and notebook tools; commands that use notices)
+
+**Owner:** Align sxh's tools with Claude Code's, 100%. Build Web Fetch, Web Search and NotebookEdit. For the commands that still use temporary notices, follow whatever Claude Code does.
+
+Started four implementers, each on its own branch:
+- `worktree-agent-web`: `web_fetch` and `web_search` as Claude Code's WebFetch and WebSearch. That covers the fetch-and-summarise step with a small model, the cache, redirects and per-domain permission. Search uses Anthropic's server tool on Anthropic, and a configurable backend for other providers.
+- `worktree-agent-readnb`: `notebook_edit` (NotebookEdit). Also `read_file` as Read: line numbers, images, PDFs, notebooks, its limits and texts. And `search_files` as Glob.
+- `worktree-agent-localrec`: the twenty commands. Each one's outcome is checked against Claude Code (bundle and live session files) and recorded in the conversation where Claude Code records it.
+- `worktree-agent-toolaudit`: every other tool (shell, process/monitor, todos, agents, questions, plan mode, cron, git/worktrees) compared with Claude Code and aligned. The audit goes in `docs/cc-parity/tool-audit.md`.
+
 ## 2026-12-06 06:25 CET (are you continuing the tasks from the 06-12-2026-1240 session?)
 
 **Owner:** Are you continuing the tasks from `06-12-2026-1240.txt`?

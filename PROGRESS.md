@@ -4,6 +4,10 @@ Running log of the sxh-tui build (Claude Code parity terminal client for sxh).
 Newest entry first. Plan and ownership: `docs/tui/plan.md`. Requirement status:
 `docs/tui/traceability.md`. Working rules: `AGENTS.md` / `CLAUDE.md`.
 
+## 2026-12-06 06:45 CET: full tool alignment started
+
+**In flight:** `worktree-agent-web` (web_fetch, web_search; TOOL-10..19), `worktree-agent-readnb` (notebook_edit, read_file, search_files; TOOL-20..29), `worktree-agent-localrec` (local command records for twenty commands as Claude Code keeps them), `worktree-agent-toolaudit` (remaining tools; TOOL-30..49).
+
 ## 2026-12-06 06:25 CET: read-before-write and Grep parity (v0.1.7); /export local command records (v0.1.8)
 
 **Landed on `main`:**
