@@ -227,7 +227,8 @@ sxh requested permissions to read from /etc/hosts, but you haven't granted it ye
 
 (`write to` for a write; for a link: `… /work/proj/notes leads to
 /home/u/secret, which is outside the working directories (…).`). The prompt
-title is the tool's (`Read file`, `Edit file`, …). `grant_options` offers,
+title is the tool's (`Read file`, `Edit file`, …); a write has `risk:
+"medium"` and no `then_modes`. `grant_options` offers,
 besides `once`, a `session` and a `workspace` grant for the directory
 (`{tool_pattern: "read_file", resource_pattern: "/srv/data/*"}`), labelled as
 Claude Code labels them: `Yes, allow reading from /srv/data during this
@@ -298,7 +299,7 @@ offered). `permission.rules.list` returns the protected names in `protected`.
 | `reason` | string | Why the request asks (the rule, the default policy, or the protected path). |
 | `effects` | string[] | The tool's declared effects (`read`, `write`, `shell`, `network`, `agent`). |
 | `grant_options` | object[] | The scopes the daemon offers: `{scope, rule?: {tool_pattern, resource_pattern?}, label}`. Always contains `once`. Clients offer these and do not invent patterns. |
-| `then_modes` | string[] | The "approve and switch" option to show: `["acceptEdits"]` for a file edit that is not high risk, else empty. |
+| `then_modes` | string[] | The "approve and switch" option to show: `["acceptEdits"]` for a low-risk file edit, else empty (not for a protected path or a path outside the working directories, which acceptEdits would still ask for). |
 | `applied` | object | After a decision: `{scope, grant_id?, rule?, then_mode?}`. `{}` before. |
 
 ### `permission.approve`

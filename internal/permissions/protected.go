@@ -126,6 +126,9 @@ func riskOf(q Query, floor string) Risk {
 		}
 		return RiskMedium
 	case isFileEditTool(q.Tool):
+		if outsidePath(q) {
+			return RiskMedium // outside the working directories
+		}
 		return RiskLow
 	case len(q.Effects) == 0, hasClass(q.Effects, EffectClassWrite), hasClass(q.Effects, EffectClassNetwork):
 		return RiskMedium

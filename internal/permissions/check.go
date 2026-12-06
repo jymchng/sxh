@@ -184,9 +184,11 @@ func promptDetail(approvalID string, q Query, v Verdict) *sqlite.ApprovalDetail 
 }
 
 // ThenModes lists the modes an approval of this request may switch to
-// with then_mode: acceptEdits for a file edit that is not high risk.
+// with then_mode: acceptEdits for a low-risk file edit (not a protected
+// path, not outside the working directories, where acceptEdits would
+// still ask).
 func ThenModes(tool string, d *sqlite.ApprovalDetail) []string {
-	if isFileEditTool(tool) && d != nil && d.Risk != string(RiskHigh) {
+	if isFileEditTool(tool) && d != nil && d.Risk == string(RiskLow) {
 		return []string{string(ModeAcceptEdits)}
 	}
 	return []string{}

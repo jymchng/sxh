@@ -261,3 +261,20 @@ func TestShellOutsideToolWideRule(t *testing.T) {
 		t.Fatalf("default allow = %+v", v)
 	}
 }
+
+// An edit outside is medium risk and offers no "switch to acceptEdits"
+// (acceptEdits would still ask for it).
+func TestOutsideWriteRiskAndThenModes(t *testing.T) {
+	q := pathQ("write_file", "/tmp/x", "/tmp/x", "", true, true, ModeDefault)
+	v := Evaluate(q, shipped())
+	if v.Risk != RiskMedium {
+		t.Fatalf("risk %s", v.Risk)
+	}
+	if m := ThenModes("write_file", promptDetail("a1", q, v)); len(m) != 0 {
+		t.Fatalf("then_modes %v", m)
+	}
+	in := pathQ("write_file", "x", "/work/proj/x", "", true, false, ModeDefault)
+	if m := ThenModes("write_file", promptDetail("a2", in, Evaluate(in, shipped()))); len(m) != 1 {
+		t.Fatalf("inside then_modes %v", m)
+	}
+}
