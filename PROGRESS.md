@@ -4,6 +4,10 @@ Running log of the sxh-tui build (Claude Code parity terminal client for sxh).
 Newest entry first. Plan and ownership: `docs/tui/plan.md`. Requirement status:
 `docs/tui/traceability.md`. Working rules: `AGENTS.md` / `CLAUDE.md`.
 
+## 2026-12-06 (later): implementers relaunched after usage limit
+
+The four implementers stopped on the 5-hour usage limit at about 07:08. Their branches hold partial work: `worktree-agent-web` (8966101, plus uncommitted route and docs), `worktree-agent-readnb` (c4ca0ef, plus three untracked tests), `worktree-agent-localrec` (42635b3, plus uncommitted TUI edits), `worktree-agent-toolaudit` (e6720d1 audit doc, plus uncommitted alignment edits). Four new Fable agents took over the same worktrees and branches to finish them.
+
 ## 2026-12-06 06:45 CET: full tool alignment started
 
 **In flight:** `worktree-agent-web` (web_fetch, web_search; TOOL-10..19), `worktree-agent-readnb` (notebook_edit, read_file, search_files; TOOL-20..29), `worktree-agent-localrec` (local command records for twenty commands as Claude Code keeps them), `worktree-agent-toolaudit` (remaining tools; TOOL-30..49).
