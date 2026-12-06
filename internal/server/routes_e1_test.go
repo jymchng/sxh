@@ -405,7 +405,7 @@ func TestE1ToolBackgroundPromotesARunningShellCall(t *testing.T) {
 		t.Fatal("the turn waited for the backgrounded command")
 	}
 	reqs := e.d.Fake().RequestsFor("bg")
-	if len(reqs) != 2 || !strings.Contains(requestText(reqs[1]), "was moved to the background as process "+p.ID) {
+	if len(reqs) != 2 || !strings.Contains(requestText(reqs[1]), "Command was manually backgrounded by user with ID: "+p.ID+". Output is being written to: ") {
 		t.Fatalf("tool result: %q", requestText(reqs[len(reqs)-1]))
 	}
 	if _, err := e.c.ToolBackground(ctx, e.sid, "call_bg1"); rpcCode(err) != -32001 {
@@ -474,7 +474,7 @@ func TestE1AgentProcessToolsStayInTheirSession(t *testing.T) {
 			{ToolCalls: []fake.ToolCall{toolCall("c1", "process_output", map[string]any{"process_id": mine.ID, "tail_lines": 1})}},
 			{ToolCalls: []fake.ToolCall{toolCall("c2", "process_output", map[string]any{"process_id": theirs.ID})}},
 			{ToolCalls: []fake.ToolCall{toolCall("c3", "process_stop", map[string]any{"process_id": theirs.ID})}},
-			{ToolCalls: []fake.ToolCall{toolCall("c4", "process_stop", map[string]any{"process_id": mine.ID})}},
+			{ToolCalls: []fake.ToolCall{toolCall("c4", "process_stop", map[string]any{"task_id": mine.ID})}},
 			{Text: []string{"done"}},
 		},
 	}}})
@@ -497,10 +497,14 @@ func TestE1AgentProcessToolsStayInTheirSession(t *testing.T) {
 	if r := result(1); !strings.HasSuffix(r, "--- output bytes 6-12 of 12 ---\nout-2") {
 		t.Fatalf("process_output tail: %q", r)
 	}
-	for _, i := range []int{2, 3} {
-		if r := result(i); !strings.Contains(r, "no process "+theirs.ID+" in this session") {
-			t.Fatalf("another session's process was reachable (request %d): %q", i, r)
-		}
+	if r := result(2); !strings.Contains(r, "no process "+theirs.ID+" in this session") {
+		t.Fatalf("another session's process was reachable: %q", r)
+	}
+	if r := result(3); r != "No task found with ID: "+theirs.ID {
+		t.Fatalf("another session's process was stoppable: %q", r)
+	}
+	if r := result(4); !strings.HasPrefix(r, "Successfully stopped task: "+mine.ID+" (") {
+		t.Fatalf("process_stop task_id: %q", r)
 	}
 	if p, _ := e.c.ProcessGet(ctx, theirs.ID); !p.Running() {
 		t.Fatal("the agent stopped another session's process")

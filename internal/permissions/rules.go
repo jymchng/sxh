@@ -519,6 +519,13 @@ func Evaluate(q Query, rs RuleSet) Verdict {
 		return set(Allow, SourceDefault, "", "user interaction")
 	}
 
+	// enter_plan_mode: the user decides, whatever the rules (below,
+	// after finish is defined).
+	enterPlan := q.Tool == EnterPlanModeTool
+	if enterPlan && q.Mode == ModePlan {
+		return set(Allow, SourceMode, "", "already in plan mode")
+	}
+
 	// exactAllow: an allow rule naming exactly this resource lifts a floor.
 	exactAllow := func() *PolicyRule {
 		return bestMatch(rs.All(), q, func(r PolicyRule) bool {
@@ -542,6 +549,10 @@ func Evaluate(q Query, rs RuleSet) Verdict {
 			return set(Deny, SourceMode, "", dontAskReason)
 		}
 		return set(e, src, id, reason)
+	}
+
+	if enterPlan {
+		return finish(Ask, SourceDefault, "", EnterPlanModePrompt)
 	}
 
 	// 2. plan mode.
@@ -644,6 +655,9 @@ const (
 // high-risk command, can only be approved once.
 func GrantOptions(q Query) []GrantOption {
 	out := []GrantOption{{Scope: ScopeOnce, Label: "Yes"}}
+	if q.Tool == EnterPlanModeTool {
+		return out // asked every time (Evaluate)
+	}
 	floor := floorOf(q)
 	if floor != "" || riskOf(q, floor) == RiskHigh {
 		return out
@@ -742,6 +756,8 @@ func outsideGrantOptions(q Query) []GrantOption {
 // "Tool use".
 func TitleFor(q Query) string {
 	switch {
+	case q.Tool == EnterPlanModeTool:
+		return "Enter plan mode"
 	case isShellTool(q.Effects):
 		return "Bash command"
 	case q.Tool == "write_file":

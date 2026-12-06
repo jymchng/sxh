@@ -125,6 +125,9 @@ type todoWrite struct{ sink TodoSink }
 // NewTodoWrite builds the todo_write tool over a sink.
 func NewTodoWrite(sink TodoSink) tools.Tool { return &todoWrite{sink: sink} }
 
+// TodoWriteResult is Claude Code's TodoWrite tool result.
+const TodoWriteResult = "Todos have been modified successfully. Ensure that you continue to use the todo list to track your progress. Please proceed with the current tasks if applicable"
+
 const todoDescription = `Create and maintain the task list of this session. The user sees it as a live checklist.
 
 Use it for work with three or more distinct steps, when the user gives several tasks, or when you discover follow-up work; skip it for single trivial requests and for purely conversational turns.
@@ -188,15 +191,12 @@ func (t *todoWrite) Execute(ctx context.Context, input json.RawMessage) (tools.R
 	for _, td := range todos {
 		counts[td.Status]++
 	}
+	// Claude Code's TodoWrite result, then the items with their ids
+	// (todo_write keeps an item's id when the model sends it again).
 	var b strings.Builder
-	if len(todos) == 0 {
-		b.WriteString("Todos cleared.")
-	} else {
-		fmt.Fprintf(&b, "Todos updated: %d completed, %d in progress, %d pending.", counts[TodoCompleted], counts[TodoInProgress], counts[TodoPending])
-		for _, td := range todos {
-			fmt.Fprintf(&b, "\n[%s] %s (id %s)", td.Status, td.Content, td.ID)
-		}
-		b.WriteString("\nKeep the list current as you work; send the same ids when you update it.")
+	b.WriteString(TodoWriteResult)
+	for _, td := range todos {
+		fmt.Fprintf(&b, "\n[%s] %s (id %s)", td.Status, td.Content, td.ID)
 	}
 	return tools.Result{Output: b.String(), Data: map[string]any{
 		"todos": todos, "total": len(todos), "completed": counts[TodoCompleted],

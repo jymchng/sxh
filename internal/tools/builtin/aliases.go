@@ -18,9 +18,50 @@ import (
 //
 //	TaskStop {task_id | shell_id}             -> process_stop {process_id}
 //	Read     {file_path, offset, limit, ...}  -> read_file {path, offset, limit}
+//
+// The other Claude Code tools with an sxh counterpart are aliases too
+// (docs/cc-parity/tool-audit.md §4). Their sxh tools take Claude Code's
+// parameter names, so the input passes unchanged, except
+// ScheduleWakeup's delaySeconds.
 var claudeCodeAliases = map[string]tools.Alias{
-	"TaskStop": {Target: "process_stop", Input: taskStopInput},
-	"Read":     {Target: "read_file", Input: readInput},
+	"TaskStop":        {Target: "process_stop", Input: taskStopInput},
+	"Read":            {Target: "read_file", Input: readInput},
+	"Bash":            {Target: "execute_shell"},
+	"TodoWrite":       {Target: "todo_write"},
+	"AskUserQuestion": {Target: ToolAskUserQuestion},
+	"ExitPlanMode":    {Target: ToolExitPlanMode},
+	"EnterPlanMode":   {Target: ToolEnterPlanMode},
+	"Agent":           {Target: TaskToolName},
+	"Task":            {Target: TaskToolName},
+	"SendMessage":     {Target: SendMessageToolName},
+	"ListAgents":      {Target: ListAgentsToolName},
+	"Skill":           {Target: SkillToolName},
+	"Monitor":         {Target: "monitor"},
+	"CronCreate":      {Target: "cron_create"},
+	"CronList":        {Target: "cron_list"},
+	"CronDelete":      {Target: "cron_delete"},
+	"ScheduleWakeup":  {Target: "schedule_wakeup", Input: scheduleWakeupInput},
+}
+
+// scheduleWakeupInput maps Claude Code's ScheduleWakeup input
+// (delaySeconds, prompt; reason, noop and stop have no sxh counterpart
+// and are dropped) onto schedule_wakeup's.
+func scheduleWakeupInput(in json.RawMessage) json.RawMessage {
+	var a map[string]json.RawMessage
+	if json.Unmarshal(in, &a) != nil {
+		return in
+	}
+	out := map[string]json.RawMessage{}
+	if v, ok := a["delay_seconds"]; ok {
+		out["delay_seconds"] = v
+	} else if v, ok := a["delaySeconds"]; ok {
+		out["delay_seconds"] = v
+	}
+	if v, ok := a["prompt"]; ok {
+		out["prompt"] = v
+	}
+	b, _ := json.Marshal(out)
+	return b
 }
 
 // RegisterClaudeCodeAliases registers Claude Code's names of the sxh

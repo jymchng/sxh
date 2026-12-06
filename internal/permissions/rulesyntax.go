@@ -88,6 +88,17 @@ var toolAliases = map[string][]string{
 	"BashOutput":      {"process_output"},
 	"KillShell":       {"process_stop"},
 	"KillBash":        {"process_stop"},
+	// docs/cc-parity/tool-audit.md §4.
+	"TaskStop":       {"process_stop", "monitor_stop", "mcp_task_stop"},
+	"TaskOutput":     {"process_output"},
+	"CronCreate":     {"cron_create"},
+	"CronList":       {"cron_list"},
+	"CronDelete":     {"cron_delete"},
+	"ScheduleWakeup": {"schedule_wakeup"},
+	"ListAgents":     {"list_agents"},
+	"EnterPlanMode":  {"enter_plan_mode"},
+	"EnterWorktree":  {"create_worktree"},
+	"ExitWorktree":   {"remove_worktree"},
 }
 
 // pathTools are the tools whose resource is a file path: a specifier on

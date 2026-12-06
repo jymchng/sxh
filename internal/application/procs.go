@@ -480,7 +480,11 @@ func (r procShellRunner) RunShell(ctx context.Context, req builtin.ShellRequest)
 		return out, nil, err
 	}
 	if bg := res.Backgrounded; bg != nil {
-		return out, &builtin.BackgroundProcess{ID: bg.ID, PID: bg.PID, Auto: res.Auto}, nil
+		after := time.Duration(0)
+		if res.Auto {
+			after = r.autoBackgroundAfter(req.Timeout)
+		}
+		return out, &builtin.BackgroundProcess{ID: bg.ID, PID: bg.PID, Auto: res.Auto, LogPath: bg.LogPath, After: after, Timeout: req.Timeout}, nil
 	}
 	return out, nil, nil
 }
@@ -494,7 +498,7 @@ func (r procShellRunner) StartBackground(ctx context.Context, req builtin.ShellR
 	if err != nil {
 		return nil, err
 	}
-	return &builtin.BackgroundProcess{ID: rec.ID, PID: rec.PID}, nil
+	return &builtin.BackgroundProcess{ID: rec.ID, PID: rec.PID, LogPath: rec.LogPath}, nil
 }
 
 // ---- scheduler and goals stores (used by their modules) ----

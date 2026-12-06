@@ -79,6 +79,15 @@ const PlanModeInstructions = `Plan mode is active. The user wants you to plan be
 - When something is unclear, ask the user with ask_user_question.
 - When your plan is ready, call exit_plan_mode with the complete plan in Markdown. The user reviews it and may edit it. Implement only after it is approved, and follow the approved version.`
 
+// EnterPlanModeTool is the tool through which the model asks to enter
+// plan mode. It asks the user in every mode but plan mode, and no allow
+// rule or grant answers for the user (Claude Code's EnterPlanMode:
+// personOnly); dontAsk turns the prompt into a denial.
+const EnterPlanModeTool = "enter_plan_mode"
+
+// EnterPlanModePrompt is the question of an enter_plan_mode approval.
+const EnterPlanModePrompt = "Enter plan mode?"
+
 // interactionTools are the tools that are themselves a question to the
 // user. They never need an approval of their own (only an explicit deny
 // rule blocks them).

@@ -116,7 +116,10 @@ const PreviewEvent = "tool.preview"
 const maxSummary = 512
 
 // ResourceOf extracts the call's resource: the string value of the
-// definition's ResourceKey (default "path").
+// definition's ResourceKey (default "path"). A ResourceKey may list
+// alternative fields separated by "|" ("task_id|process_id", a tool that
+// takes Claude Code's parameter name and its older sxh one): the first
+// non-empty one is the resource.
 func ResourceOf(def Definition, input json.RawMessage) string {
 	key := def.ResourceKey
 	if key == "" {
@@ -126,15 +129,17 @@ func ResourceOf(def Definition, input json.RawMessage) string {
 	if json.Unmarshal(input, &m) != nil {
 		return ""
 	}
-	raw, ok := m[key]
-	if !ok {
-		return ""
+	for _, k := range strings.Split(key, "|") {
+		raw, ok := m[k]
+		if !ok {
+			continue
+		}
+		var s string
+		if json.Unmarshal(raw, &s) == nil && s != "" {
+			return s
+		}
 	}
-	var s string
-	if json.Unmarshal(raw, &s) != nil {
-		return ""
-	}
-	return s
+	return ""
 }
 
 // Summarize renders a one-line human description of a tool call: the

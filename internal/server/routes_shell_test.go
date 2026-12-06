@@ -120,7 +120,7 @@ func TestShellCwdPersistsInsideRootsAndSurvivesRestart(t *testing.T) {
 	// answers its own prompt only.
 	gate := filepath.Join(e.d.Dir, "bg.gate")
 	out := e.shell(map[string]any{"command": "cd / && while [ ! -e " + gate + " ]; do sleep 0.02; done; pwd > " + filepath.Join(root, "bg.txt"), "run_in_background": true})
-	if !strings.Contains(out, "Started background process") {
+	if !strings.HasPrefix(out, "Command running in background with ID: ") {
 		t.Fatalf("background: %q", out)
 	}
 	if err := os.WriteFile(gate, nil, 0o600); err != nil {
@@ -238,7 +238,7 @@ func TestShellCallTimeoutIsClampedAndAutoBackgrounds(t *testing.T) {
 	ctx := context.Background()
 	start := time.Now()
 	out := e.shell(map[string]any{"command": "echo begun; sleep 30; echo ended", "timeout": 400, "description": "Wait a long time"})
-	if !strings.Contains(out, "ran too long and was moved to the background as process") || !strings.Contains(out, "begun") {
+	if !strings.Contains(out, "Command did not complete within its 1s timeout and was moved to the background (ID: ") || !strings.Contains(out, "begun") {
 		t.Fatalf("timeout result: %q", out)
 	}
 	if d := time.Since(start); d > 15*time.Second {
