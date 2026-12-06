@@ -3,6 +3,7 @@ package app
 import (
 	"encoding/json"
 	"strings"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -30,6 +31,9 @@ import (
 // GateLocalCommands opens session.record_local_command.
 const GateLocalCommands daemonlink.Gate = "local_commands"
 
+// GateLocalCommandDisplay opens session.record_local_command {display}.
+const GateLocalCommandDisplay daemonlink.Gate = "local_command_display"
+
 // ItemLocalCommand is the item type of a local command record.
 const ItemLocalCommand = "local_command"
 
@@ -49,6 +53,7 @@ type localCommand struct {
 	Args    string  `json:"args"`
 	Stdout  *string `json:"stdout"`
 	Stderr  *string `json:"stderr"`
+	Display string  `json:"display,omitempty"`
 }
 
 func localCommandOf(it *state.Item) localCommand {
@@ -75,12 +80,46 @@ type localRecords struct{ recs []*localRecord }
 // conversation. Without the feature, or when the daemon refuses the
 // record, fallback reports the output the old way.
 func (m *Model) recordLocalCommand(command, args, output string, isErr bool, fallback func(m *Model) tea.Cmd) tea.Cmd {
+	o := recUser
+	if isErr {
+		o = recStderr
+	}
+	return m.record(command, args, output, o, fallback)
+}
+
+// recOpts says how a record is kept.
+type recOpts uint8
+
+const (
+	// recUser is Claude Code's default onDone display: the caveat, the
+	// command and the output as user messages.
+	recUser recOpts = 0
+	// recStderr: the output is <local-command-stderr> (a command that
+	// failed), drawn in the error colour.
+	recStderr recOpts = 1 << iota
+	// recSystem is onDone({display: "system"}): system local_command
+	// messages, sent to the model without the caveat (feature
+	// local_command_display; an older daemon records it as recUser).
+	recSystem
+)
+
+// record keeps "/command args" and its outcome in the conversation as
+// Claude Code 2.1.336 does (docs/cc-parity/local-command-records.md).
+// Without the local_commands feature, or when the daemon refuses the
+// record, fallback reports the outcome the old way (a toast or a notice).
+func (m *Model) record(command, args, output string, o recOpts, fallback func(m *Model) tea.Cmd) tea.Cmd {
 	if !m.gate(string(GateLocalCommands)) {
+		if fallback == nil {
+			return nil
+		}
 		return fallback(m)
+	}
+	if fallback == nil {
+		fallback = func(*Model) tea.Cmd { return nil }
 	}
 	c := localCommand{Command: command, Args: strings.TrimSpace(args)}
 	stream := "stdout"
-	if isErr {
+	if o&recStderr != 0 {
 		c.Stderr, stream = &output, "stderr"
 	} else {
 		c.Stdout = &output
@@ -90,6 +129,9 @@ func (m *Model) recordLocalCommand(command, args, output string, isErr bool, fal
 	st.recs = append(st.recs, rec)
 	link, ctx := m.o.Link, m.ctx
 	params := map[string]any{"session_id": m.sid(), "command": command, "args": c.Args, stream: output, "idempotency_key": rec.key}
+	if o&recSystem != 0 && m.gate(string(GateLocalCommandDisplay)) {
+		params["display"] = "system"
+	}
 	return func() tea.Msg {
 		var res struct {
 			ItemID   string `json:"item_id"`
@@ -118,6 +160,42 @@ func (m *Model) recordLocalCommand(command, args, output string, isErr bool, fal
 // gets.
 func noticeFallback(text string) func(m *Model) tea.Cmd {
 	return func(m *Model) tea.Cmd { return m.Push(kit.NewNotice("notice", theme.Text, text)) }
+}
+
+// noticeLines is a notice of several lines in tok, for a daemon without
+// the feature.
+func noticeLines(tok theme.Token, lines ...string) func(m *Model) tea.Cmd {
+	return func(m *Model) tea.Cmd { return m.Push(kit.NewNotice("notice", tok, lines...)) }
+}
+
+// toastFallback is the toast a daemon without the feature gets.
+func toastFallback(text string, d time.Duration) func(m *Model) tea.Cmd {
+	return func(m *Model) tea.Cmd {
+		m.toast(text, d)
+		return nil
+	}
+}
+
+// recordFailed records a failed daemon call of a command as its stderr
+// output ("<what> failed: <error>"), or toasts it (m.failed) without the
+// feature.
+func (m *Model) recordFailed(command, args, what string, err error) tea.Cmd {
+	return m.record(command, args, what+" failed: "+err.Error(), recStderr, func(m *Model) tea.Cmd { return m.failed(what, err) })
+}
+
+// closeRecorders turn the closing of a dialog into its command's record
+// (Claude Code's onDone when its panel closes); toast is the dialog's
+// close toast. Without one, a close shows its toast as before.
+var closeRecorders = map[string]func(m *Model, toast string) tea.Cmd{}
+
+// onDialogClose records a closed dialog's outcome; it reports whether a
+// recorder took the close (update.go then shows no toast).
+func (m *Model) onDialogClose(id, toast string) (tea.Cmd, bool) {
+	f, ok := closeRecorders[id]
+	if !ok {
+		return nil, false
+	}
+	return f(m, toast), true
 }
 
 // pruneLocalCommands drops the records whose item is in the mirror.

@@ -47,8 +47,11 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case toastMsg:
 		m.toasts.Show(msg.text, m.now, msg.d)
 	case dialogs.CloseMsg:
-		m.dlg.Remove(msg.ID)
-		if msg.Toast != "" {
+		var took bool
+		if m.dlg.Remove(msg.ID) {
+			cmd, took = m.onDialogClose(msg.ID, msg.Toast)
+		}
+		if !took && msg.Toast != "" {
 			m.toasts.Show(msg.Toast, m.now, 4*time.Second)
 		}
 	case dialogs.DecideIntent:
