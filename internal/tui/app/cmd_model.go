@@ -21,6 +21,11 @@ import (
 // /model, /effort, Alt+P and the ultrathink keyword (CMD-06, CMD-07,
 // HEAD-14). Data: model.list (BE-C); switching: session.configure
 // {provider, model, effort}, which applies from the next model call.
+//
+// /model outcomes are kept in the conversation as Claude Code 2.1.336
+// keeps them (docs/cc-parity/local-command-records.md): "Set model to X
+// for this session only" as a user record, "Kept model as X" (the picker
+// dismissed or left unchanged) and a refused switch as system records.
 
 // modelList is the model.list result (BE-C dto.ModelListResult).
 type modelList struct {
@@ -51,6 +56,7 @@ func init() {
 				return nil
 			}
 			if strings.TrimSpace(args) == "" {
+				feature[modelPickState](m, "modelpick").fromCommand = true
 				return m.openModelPicker()
 			}
 			return m.switchModelArgs(args)
@@ -82,6 +88,7 @@ func init() {
 		if m.dlg.Top() != nil && m.dlg.Top().Modal() {
 			return nil
 		}
+		feature[modelPickState](m, "modelpick").fromCommand = false
 		return m.openModelPicker()
 	})
 	RegisterMsgHandler(func(msg tea.Msg) MsgHandler {
@@ -90,6 +97,21 @@ func init() {
 		}
 		return func(m *Model, msg tea.Msg) tea.Cmd { return m.applyModelChoice(msg.(modelpick.Chosen)) }
 	})
+	// Esc (or Enter on the model in use) closes the picker with "Kept model
+	// as X": a system record.
+	closeRecorders[modelpick.ID] = func(m *Model, toast string) tea.Cmd {
+		if toast == "" || !feature[modelPickState](m, "modelpick").fromCommand {
+			if toast != "" {
+				m.toast(toast, 4*time.Second)
+			}
+			return nil
+		}
+		text := toast
+		if name, ok := strings.CutPrefix(toast, "Kept model as "); ok {
+			text = "Kept model as `" + name + "`"
+		}
+		return m.record("model", "", text, recSystem, toastFallback(toast, 4*time.Second))
+	}
 	// The catalogue feeds the footer's ctx N% (context window per model).
 	RegisterAttachHook(func(m *Model) tea.Cmd {
 		if !m.gate(string(daemonlink.GateModelSwitch)) {
@@ -110,6 +132,10 @@ func init() {
 		return nil
 	})
 }
+
+// modelPickState says whether the open model picker came from /model
+// (its outcome is recorded) or from Alt+P (a toast, as before).
+type modelPickState struct{ fromCommand bool }
 
 // rainbow is the per-letter colour cycle of the ultrathink highlight.
 var rainbow = []theme.Token{theme.Error, theme.Accent, theme.Warning, theme.Success, theme.ModePlan, theme.ModeAcceptEdits}
@@ -248,10 +274,19 @@ func (m *Model) switchModel(args string, l modelList) tea.Cmd {
 		}
 		changes["effort"] = e
 	}
-	return m.configure(changes, func(m *Model) {
-		m.toast("Set model to "+name+" · applies from the next turn", 5*time.Second)
+	text := "Set model to `" + name + "`"
+	if e, ok := changes["effort"].(string); ok {
+		text += " with " + effortWord(e) + " effort"
+	}
+	return m.configureThen(changes, func(m *Model) tea.Cmd {
+		return m.record("model", args, text+" for this session only", recUser, toastFallback(strings.ReplaceAll(text, "`", "")+" · applies from the next turn", 5*time.Second))
+	}, func(m *Model, err error) tea.Cmd {
+		return m.record("model", args, configureRefusal(err), recSystem, func(m *Model) tea.Cmd { return m.failed("session.configure", err) })
 	})
 }
+
+// configureRefusal is the daemon's reason for refusing a switch.
+func configureRefusal(err error) string { return errText(err) }
 
 func (m *Model) applyModelChoice(c modelpick.Chosen) tea.Cmd {
 	changes := map[string]any{}
@@ -262,15 +297,26 @@ func (m *Model) applyModelChoice(c modelpick.Chosen) tea.Cmd {
 	if c.EffortChanged {
 		changes["effort"] = c.Effort
 	}
-	return m.configure(changes, func(m *Model) {
-		switch {
-		case c.ModelChanged && c.EffortChanged:
-			m.toast("Set model to "+c.Model+" with "+effortWord(c.Effort)+" effort · applies from the next turn", 5*time.Second)
-		case c.ModelChanged:
-			m.toast("Set model to "+c.Model+" · applies from the next turn", 5*time.Second)
-		default:
-			effortDone(c.Effort)(m)
-		}
+	if !c.ModelChanged || !feature[modelPickState](m, "modelpick").fromCommand {
+		return m.configure(changes, func(m *Model) {
+			switch {
+			case c.ModelChanged && c.EffortChanged:
+				m.toast("Set model to "+c.Model+" with "+effortWord(c.Effort)+" effort · applies from the next turn", 5*time.Second)
+			case c.ModelChanged:
+				m.toast("Set model to "+c.Model+" · applies from the next turn", 5*time.Second)
+			default:
+				effortDone(c.Effort)(m)
+			}
+		})
+	}
+	text := "Set model to `" + c.Model + "`"
+	if c.EffortChanged {
+		text += " with " + effortWord(c.Effort) + " effort"
+	}
+	return m.configureThen(changes, func(m *Model) tea.Cmd {
+		return m.record("model", "", text+" for this session only", recUser, toastFallback(strings.ReplaceAll(text, "`", "")+" · applies from the next turn", 5*time.Second))
+	}, func(m *Model, err error) tea.Cmd {
+		return m.record("model", "", configureRefusal(err), recSystem, func(m *Model) tea.Cmd { return m.failed("session.configure", err) })
 	})
 }
 
@@ -285,6 +331,17 @@ func effortDone(e string) func(m *Model) {
 // configure sends session.configure; the mirror follows from the
 // session.config_changed event.
 func (m *Model) configure(changes map[string]any, done func(m *Model)) tea.Cmd {
+	return m.configureThen(changes, func(m *Model) tea.Cmd {
+		if done != nil {
+			done(m)
+		}
+		return nil
+	}, func(m *Model, err error) tea.Cmd { return m.failed("session.configure", err) })
+}
+
+// configureThen sends session.configure and runs done or fail with the
+// outcome.
+func (m *Model) configureThen(changes map[string]any, done func(m *Model) tea.Cmd, fail func(m *Model, err error) tea.Cmd) tea.Cmd {
 	if len(changes) == 0 {
 		return nil
 	}
@@ -296,12 +353,9 @@ func (m *Model) configure(changes map[string]any, done func(m *Model)) tea.Cmd {
 		_, err := link.Configure(ctx, sid, changes)
 		return later(func(m *Model) tea.Cmd {
 			if err != nil {
-				return m.failed("session.configure", err)
+				return fail(m, err)
 			}
-			if done != nil {
-				done(m)
-			}
-			return nil
+			return done(m)
 		})
 	}
 }

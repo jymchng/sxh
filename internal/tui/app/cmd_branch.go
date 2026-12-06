@@ -62,10 +62,10 @@ func (m *Model) branch(name string) tea.Cmd {
 	old := m.sid()
 	return call(m, "session.fork", m.forkParams(name), func(m *Model, s forkResult, err error) tea.Cmd {
 		if err != nil {
-			return m.failed("branch", err)
+			return m.recordFailed("branch", name, "branch", err)
 		}
 		if s.ID == "" {
-			return m.failed("branch", fmt.Errorf("sxh-daemon returned no session"))
+			return m.recordFailed("branch", name, "branch", fmt.Errorf("sxh-daemon returned no session"))
 		}
 		link, ctx, role := m.o.Link, m.ctx, m.o.Role
 		return func() tea.Msg {
@@ -84,10 +84,11 @@ func (m *Model) branch(name string) tea.Cmd {
 					label = snap.Session.ID
 				}
 				m.toasts.Clear()
-				m.Push(kit.NewNotice("notice", theme.Text,
-					fmt.Sprintf("Branched session %q. You're now in the new one (%s). Back to the original: /resume %s, or sxh -r %s in a new terminal.",
-						label, snap.Session.ID, old, old)))
-				return tea.Batch(cmd, detach)
+				// Claude Code keeps this line in the new session as a
+				// system record.
+				text := fmt.Sprintf("Branched session %q. You're now in the new one (%s). Back to the original: /resume %s, or sxh -r %s in a new terminal.",
+					label, snap.Session.ID, old, old)
+				return tea.Batch(cmd, detach, m.record("branch", name, text, recSystem, noticeFallback(text)))
 			})
 		}
 	})

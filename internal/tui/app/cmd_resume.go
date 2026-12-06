@@ -59,6 +59,21 @@ func init() {
 	})
 }
 
+// The /resume picker (Claude Code 2.1.336): Esc keeps "Resume cancelled"
+// as a system record; resuming keeps nothing in the session left (the
+// toast says where the user went).
+func init() {
+	recordOnClose(resume.ID, func(_ *Model, _ *dialogOpener, toast string) (string, recOpts, bool) {
+		switch toast {
+		case "Resume cancelled":
+			return toast, recSystem, true
+		case "":
+			return "", 0, false
+		}
+		return toast, recUser, true
+	})
+}
+
 func handleResumeMsg(m *Model, msg tea.Msg) tea.Cmd {
 	switch r := msg.(type) {
 	case resume.Open:
@@ -100,6 +115,7 @@ func (m *Model) resumeOptions(query string) resume.Options {
 func (m *Model) resumeCommand(arg string) tea.Cmd {
 	return m.sessionList(func(m *Model, list []resume.Session) tea.Cmd {
 		if arg == "" {
+			m.openedBy(resume.ID, "resume", "")
 			return m.Push(resume.New(list, m.resumeOptions("")))
 		}
 		var hits []resume.Session
@@ -114,17 +130,16 @@ func (m *Model) resumeCommand(arg string) tea.Cmd {
 		}
 		switch len(hits) {
 		case 0:
-			m.toast("No session matches "+arg, 5*time.Second)
-			return nil
+			return m.record("resume", arg, "Session "+kit.Clean(arg)+" was not found.", recUser, toastFallback("No session matches "+arg, 5*time.Second))
 		case 1:
 			if hits[0].ID == m.sid() {
-				m.toast("Already in this session", 3*time.Second)
-				return nil
+				return m.record("resume", arg, "Already in this session", recUser, toastFallback("Already in this session", 3*time.Second))
 			}
 			return m.resumeSession(hits[0].ID, "Resumed")
 		}
 		o := m.resumeOptions(arg)
 		p := resume.New(list, o)
+		m.openedBy(resume.ID, "resume", arg)
 		return m.Push(p)
 	})
 }

@@ -551,9 +551,9 @@
   },
   "CMD-04": {
     "impl": "internal/tui/app/cmd_resume.go (TUI-4): /resume (alias /continue) [session]: with an argument attaches by id or name through the hub's switchTo; without one opens the session picker over session.list (SESS-03)",
-    "notes": "",
+    "notes": " 2026-12-06 (local command records, docs/cc-parity/local-command-records.md): /resume: Esc keeps \"Resume cancelled\" (system); an unknown argument \"Session x was not found.\"; resuming keeps nothing kept in the conversation as Claude Code 2.1.336 keeps it (session.record_local_command; system outcomes with display \"system\", feature local_command_display); without the feature the old toast or notice.",
     "status": "done",
-    "tests": "internal/tui/app: TestGoldenResumePicker, TestResumePickerListsWorkspaceAndAttaches, TestResumeWithArgument, TestResumePickerEscAndEmptyState"
+    "tests": "internal/tui/app: TestGoldenResumePicker, TestResumePickerListsWorkspaceAndAttaches, TestResumeWithArgument, TestResumePickerEscAndEmptyState, TestResumeRecords, TestSystemRecordWithoutDisplayFeature"
   },
   "CMD-05": {
     "impl": "model.list session section {provider, model, configured, effort, effort_applies, context_window, max_output, priced}; settings.get scopes; workspace.roots | internal/tui (TUI-4): app/host.go statusRows (Claude Code order and names, Features sentence, daemon rows), cmd_status.go (fetches roots, setting sources, MCP, instruction and memory files), cmd_status_tabs.go (Settings · Status · Config · Usage tabs)",
@@ -563,9 +563,9 @@
   },
   "CMD-06": {
     "impl": "model.list {session_id?} (catalog: config + GET /models discovery + default); session.configure provider/model validators; aliases resolved before each model call | internal/tui (TUI-4): app/cmd_model.go, dialogs/modelpick; Alt+P (keymap AppModelPicker)",
-    "notes": "picker over model.list (provider, context window, prices, current marked), effort with ←/→, session.configure {provider, model, effort}, 'applies from the next turn'; /model [provider/]model [effort] direct. Gap: saving a user default for new sessions (no daemon store) | daemon: Daemon side done: model list with provider, context window and prices when configured, current model marked; configure errors are -32602 with a reason; a change applies from the next model call, even mid-turn. Gap: 'Enter to save' as the user default for new sessions has no daemon store yet (needs a user-defaults area).",
+    "notes": "picker over model.list (provider, context window, prices, current marked), effort with ←/→, session.configure {provider, model, effort}, 'applies from the next turn'; /model [provider/]model [effort] direct. Gap: saving a user default for new sessions (no daemon store) | daemon: Daemon side done: model list with provider, context window and prices when configured, current model marked; configure errors are -32602 with a reason; a change applies from the next model call, even mid-turn. Gap: 'Enter to save' as the user default for new sessions has no daemon store yet (needs a user-defaults area). 2026-12-06 (local command records, docs/cc-parity/local-command-records.md): /model: \"Set model to `x` for this session only\" (user), Esc \"Kept model as `x`\" and refusals (system) kept in the conversation as Claude Code 2.1.336 keeps it (session.record_local_command; system outcomes with display \"system\", feature local_command_display); without the feature the old toast or notice.",
     "status": "partial",
-    "tests": "TestGoldenModelPicker, TestModelPickerSwitchesModelAndEffort, TestModelPickerEscKeepsModel, TestModelPickerNoEffortRowWithoutSupport, TestAltPOpensModelPicker, TestModelCommandWithArgs, TestModelCommandGateClosedIsListedDimmed, TestDaemonOpensEveryTUI4Gate | internal/usage: TestModelListFromConfig, TestModelListSingleModelFallback, TestModelListFromDiscovery, TestConfigureValidation, TestConfigureAppliesFromNextModelCall, TestEffortAndAliasReachTheProvider; internal/providers: TestCatalogConfigOnly, TestCatalogMergesDiscovery, TestDiscovererParsesAndCaches"
+    "tests": "TestGoldenModelPicker, TestModelPickerSwitchesModelAndEffort, TestModelPickerEscKeepsModel, TestModelPickerNoEffortRowWithoutSupport, TestAltPOpensModelPicker, TestModelCommandWithArgs, TestModelCommandGateClosedIsListedDimmed, TestDaemonOpensEveryTUI4Gate | internal/usage: TestModelListFromConfig, TestModelListSingleModelFallback, TestModelListFromDiscovery, TestConfigureValidation, TestConfigureAppliesFromNextModelCall, TestEffortAndAliasReachTheProvider; internal/providers: TestCatalogConfigOnly, TestCatalogMergesDiscovery, TestDiscovererParsesAndCaches, TestModelRecords"
   },
   "CMD-07": {
     "impl": "session.configure effort (registered levels low|medium|high|xhigh|max); model.list effort_levels/supports_effort; OpenAI reasoning_effort, Anthropic adaptive thinking + output_config.effort or thinking budget | internal/tui (TUI-4): app/cmd_model.go /effort, dialogs/modelpick effort slider",
@@ -587,9 +587,9 @@
   },
   "CMD-11": {
     "impl": "session.compact (internal/history/compact.go, routes_history.go) | internal/tui (TUI-4): app/cmd_compact.go (request line, compaction item renderer, busy errors explained)",
-    "notes": "/compact [instructions] → session.compact; '✻ Conversation compacted · before → after' | daemon: Daemon side done (compaction turn, instructions, ranged scopes).",
+    "notes": "/compact [instructions] → session.compact; '✻ Conversation compacted · before → after' | daemon: Daemon side done (compaction turn, instructions, ranged scopes). 2026-12-06 (local command records, docs/cc-parity/local-command-records.md): /compact: \"Compacted (ctrl+o to see full summary)\" when the compaction turn ends, refusals and failures as stderr kept in the conversation as Claude Code 2.1.336 keeps it (session.record_local_command; system outcomes with display \"system\", feature local_command_display); without the feature the old toast or notice.",
     "status": "done",
-    "tests": "TestCompactCommand, TestCompactBusyAndNothing, TestGoldenCompactionItem | internal/history (L3, daemontest over the Unix socket): TestL3CompactionRoundTrip; internal/history: TestSummarize, TestViewFullCompactionStartsFromLatest"
+    "tests": "TestCompactCommand, TestCompactBusyAndNothing, TestGoldenCompactionItem | internal/history (L3, daemontest over the Unix socket): TestL3CompactionRoundTrip; internal/history: TestSummarize, TestViewFullCompactionStartsFromLatest, TestCompactRecords"
   },
   "CMD-13": {
     "impl": "session.context (internal/history/context.go); agent.Loop.Preview with labelled sections | internal/tui (TUI-4): app/cmd_context.go, dialogs/usageview context grid",
@@ -611,9 +611,9 @@
   },
   "CMD-16": {
     "impl": "session.fork (internal/history/rewind.go) | internal/tui (TUI-4): app/cmd_branch.go /branch [name]",
-    "notes": "session.fork then switch, result line with the way back | daemon: Daemon side done (fork at a turn or whole, session.forked in both sessions).",
+    "notes": "session.fork then switch, result line with the way back | daemon: Daemon side done (fork at a turn or whole, session.forked in both sessions). 2026-12-06 (local command records, docs/cc-parity/local-command-records.md): /branch: the \"Branched session…\" line as a system record in the new session kept in the conversation as Claude Code 2.1.336 keeps it (session.record_local_command; system outcomes with display \"system\", feature local_command_display); without the feature the old toast or notice.",
     "status": "done",
-    "tests": "TestBranchSwitchesToFork, TestGoldenBranchResult, TestBranchGateClosed | internal/history (L3, daemontest over the Unix socket): TestL3RewindAndFork"
+    "tests": "TestBranchSwitchesToFork, TestGoldenBranchResult, TestBranchGateClosed | internal/history (L3, daemontest over the Unix socket): TestL3RewindAndFork, TestBranchSwitchesToFork, TestBranchAndStatuslineRecords"
   },
   "CMD-17": {
     "impl": "session.fork then turn.submit on the new session | internal/tui (TUI-4): app/cmd_branch.go /fork [prompt]",
@@ -683,15 +683,15 @@
   },
   "CMD-30": {
     "impl": "internal/tui (TUI-4): app/cmd_config.go, dialogs/config (store writes tui.json only)",
-    "notes": "/config [key=value …] (alias /settings)",
+    "notes": "/config [key=value …] (alias /settings) 2026-12-06 (local command records, docs/cc-parity/local-command-records.md): /config: key=value as a user record, an unknown or invalid one as a system record, settings changed in the dialog as one record when it closes (none: nothing) kept in the conversation as Claude Code 2.1.336 keeps it (session.record_local_command; system outcomes with display \"system\", feature local_command_display); without the feature the old toast or notice.",
     "status": "done",
-    "tests": "TestGoldenConfig, TestGoldenConfigSearch, TestConfigSearchListAndKeys, TestConfigAppliesEverySettingLive, TestConfigRejectsBadValues, TestConfigBrokenFileIsNotOverwritten, dialogs/config tests"
+    "tests": "TestGoldenConfig, TestGoldenConfigSearch, TestConfigSearchListAndKeys, TestConfigAppliesEverySettingLive, TestConfigRejectsBadValues, TestConfigBrokenFileIsNotOverwritten, dialogs/config tests, TestConfigRecords"
   },
   "CMD-31": {
     "impl": "internal/tui (TUI-4): app/cmd_theme.go, dialogs/themepick",
-    "notes": "/theme opens CFG-04",
+    "notes": "/theme opens CFG-04 2026-12-06 (local command records, docs/cc-parity/local-command-records.md): /theme: \"Theme set to <name>\", also on Esc (the theme in use) kept in the conversation as Claude Code 2.1.336 keeps it (session.record_local_command; system outcomes with display \"system\", feature local_command_display); without the feature the old toast or notice.",
     "status": "done",
-    "tests": "TestGoldenTheme, TestThemePickerPreviewSaveAndCancel, TestThemeByName, TestThemeNewCustom"
+    "tests": "TestGoldenTheme, TestThemePickerPreviewSaveAndCancel, TestThemeByName, TestThemeNewCustom, TestThemeRecords"
   },
   "CMD-32": {
     "impl": "internal/tui/app/keybindings.go (/keybindings: lists keybindings.json problems first, else opens the file in $EDITOR, creating it from keymap.Template; reload on focus and key press)",
@@ -701,21 +701,21 @@
   },
   "CMD-33": {
     "impl": "internal/tui (TUI-4): app/cmd_statusline.go",
-    "notes": "/statusline [command] sets statusLine.command in tui.json",
+    "notes": "/statusline [command] sets statusLine.command in tui.json 2026-12-06 (local command records, docs/cc-parity/local-command-records.md): /statusline <command|off>: its outcome (sxh-specific; Claude Code\u2019s /statusline is a prompt command) kept in the conversation as Claude Code 2.1.336 keeps it (session.record_local_command; system outcomes with display \"system\", feature local_command_display); without the feature the old toast or notice.",
     "status": "done",
-    "tests": "TestGoldenStatuslineInfo, TestStatuslineSetShowAndRemove, TestStatuslineInvalidConfigAndNoConfigDir"
+    "tests": "TestGoldenStatuslineInfo, TestStatuslineSetShowAndRemove, TestStatuslineInvalidConfigAndNoConfigDir, TestBranchAndStatuslineRecords"
   },
   "CMD-34": {
     "impl": "output_style.list; session.configure key output_style (validator in internal/application/workspace.go) | internal/tui (TUI-4): app/cmd_output_style.go, dialogs/outputstyle",
-    "notes": "/output-style [style] picker over output_style.list, session.configure output_style | daemon: Daemon side done.",
+    "notes": "/output-style [style] picker over output_style.list, session.configure output_style | daemon: Daemon side done. 2026-12-06 (local command records, docs/cc-parity/local-command-records.md): /output-style: \"Output style set to x\" and refusals kept in the conversation as Claude Code 2.1.336 keeps it (session.record_local_command; system outcomes with display \"system\", feature local_command_display); without the feature the old toast or notice.",
     "status": "done",
-    "tests": "TestGoldenOutputStylePicker, TestOutputStylePickerSelects, TestOutputStyleArgumentSetsDirectly, TestOutputStyleErrorsAndGate, TestDaemonOutputStyle | internal/server: TestOutputStyleListConfigureAndPromptInjection"
+    "tests": "TestGoldenOutputStylePicker, TestOutputStylePickerSelects, TestOutputStyleArgumentSetsDirectly, TestOutputStyleErrorsAndGate, TestDaemonOutputStyle | internal/server: TestOutputStyleListConfigureAndPromptInjection, TestDaemonOutputStyle"
   },
   "CMD-35": {
     "impl": "memory.list/get/put/delete, instructions.list, instructions.init_prompt | internal/tui (TUI-4): app/cmd_memory.go, cmd_init.go, dialogs/memory",
-    "notes": "/memory opens MEM-11, /init runs MEM-12 | daemon: Daemon side done for /memory (list, open, edit, delete files; instruction bundle with diagnostics) and /init (prompt template).",
+    "notes": "/memory opens MEM-11, /init runs MEM-12 | daemon: Daemon side done for /memory (list, open, edit, delete files; instruction bundle with diagnostics) and /init (prompt template). 2026-12-06 (local command records, docs/cc-parity/local-command-records.md): /memory: \"Closed memory\" or the files opened (system); /init unchanged (prompt command); /remember unchanged (no Claude Code counterpart) kept in the conversation as Claude Code 2.1.336 keeps it (session.record_local_command; system outcomes with display \"system\", feature local_command_display); without the feature the old toast or notice.",
     "status": "done",
-    "tests": "TestGoldenMemoryInstructions, TestMemoryEditOpensEditorAndRereads, TestInitSubmitsTheDaemonPrompt, TestDaemonRememberThenMemory, TestDaemonInitProducesATurn | internal/server: TestMemoryMethodsEventsTraversalAndAuthorization, TestInstructionsChainImportsRulesAndInitPrompt"
+    "tests": "TestGoldenMemoryInstructions, TestMemoryEditOpensEditorAndRereads, TestInitSubmitsTheDaemonPrompt, TestDaemonRememberThenMemory, TestDaemonInitProducesATurn | internal/server: TestMemoryMethodsEventsTraversalAndAuthorization, TestInstructionsChainImportsRulesAndInitPrompt, TestSkillsAndMemoryRecords"
   },
   "CMD-36": {
     "impl": "internal/extensions/module/ops.go (hooks.list) | internal/tui (TUI-4): app/cmd_hooks.go, dialogs/hooks",
@@ -725,21 +725,21 @@
   },
   "CMD-37": {
     "impl": "internal/extensions/module/ops.go (skills.list, extensions.reload) | internal/tui (TUI-4): app/cmd_skills.go (/skills, /reload-skills), dialogs/skills",
-    "notes": "/skills and /reload-skills | daemon: Backend for /skills and /reload-skills done.",
+    "notes": "/skills and /reload-skills | daemon: Backend for /skills and /reload-skills done. 2026-12-06 (local command records, docs/cc-parity/local-command-records.md): /skills: \"No changes\" (system) when it closes kept in the conversation as Claude Code 2.1.336 keeps it (session.record_local_command; system outcomes with display \"system\", feature local_command_display); without the feature the old toast or notice.",
     "status": "done",
-    "tests": "TestGoldenSkillsList, TestSkillsListSourceCostAndRealUsage, TestReloadSkillsReportsReturnedCounts | internal/extensions/module/TestSkillTool"
+    "tests": "TestGoldenSkillsList, TestSkillsListSourceCostAndRealUsage, TestReloadSkillsReportsReturnedCounts | internal/extensions/module/TestSkillTool, TestSkillsAndMemoryRecords"
   },
   "CMD-38": {
     "impl": "internal/extensions/module/ops.go (plugin.*, extensions.reload) | internal/tui (TUI-4): app/cmd_plugin.go (/plugin, /reload-plugins), dialogs/plugins",
-    "notes": "/plugin list, enable (trust prompt), disable, validate; /reload-plugins | daemon: Backend for /plugin and /reload-plugins done (no --force semantics: reload always rescans).",
+    "notes": "/plugin list, enable (trust prompt), disable, validate; /reload-plugins | daemon: Backend for /plugin and /reload-plugins done (no --force semantics: reload always rescans). 2026-12-06 (local command records, docs/cc-parity/local-command-records.md): /plugin: \"❯ /plugin\" with no output when the dialog closes, /plugin <args> outcomes as user records kept in the conversation as Claude Code 2.1.336 keeps it (session.record_local_command; system outcomes with display \"system\", feature local_command_display); without the feature the old toast or notice.",
     "status": "done",
-    "tests": "TestGoldenPluginList, TestPluginListByScopeAndDetailListsEveryComponent, TestReloadPluginsReportsReturnedCounts | internal/extensions/module/TestPlugins"
+    "tests": "TestGoldenPluginList, TestPluginListByScopeAndDetailListsEveryComponent, TestReloadPluginsReportsReturnedCounts | internal/extensions/module/TestPlugins, TestPluginRecords"
   },
   "CMD-39": {
     "impl": "internal/extensions/module/ops.go (mcp.list, mcp.restart, mcp.set_enabled) | internal/tui (TUI-4): app/cmd_mcp.go, dialogs/mcp",
-    "notes": "/mcp [reconnect|enable|disable <name>] and the EXT-09 dialog | daemon: Backend for /mcp, reconnect, enable and disable done.",
+    "notes": "/mcp [reconnect|enable|disable <name>] and the EXT-09 dialog | daemon: Backend for /mcp, reconnect, enable and disable done. 2026-12-06 (local command records, docs/cc-parity/local-command-records.md): /mcp <args>: \"Turned on/off MCP server \\\"x\\\"\", \"Reconnected to x.\", refusals as user records; the dialog keeps nothing kept in the conversation as Claude Code 2.1.336 keeps it (session.record_local_command; system outcomes with display \"system\", feature local_command_display); without the feature the old toast or notice.",
     "status": "done",
-    "tests": "TestGoldenMCPList, TestMCPDetailShowsToolsAndRestarts, TestMCPEnableDisableFromDetail, TestMCPSubcommands, TestMCPGateClosed | internal/extensions/module/TestMCPToolThroughAgentLoop, TestMCPProjectServerApproval"
+    "tests": "TestGoldenMCPList, TestMCPDetailShowsToolsAndRestarts, TestMCPEnableDisableFromDetail, TestMCPSubcommands, TestMCPGateClosed | internal/extensions/module/TestMCPToolThroughAgentLoop, TestMCPProjectServerApproval, TestMCPRecords, TestMCPSubcommands"
   },
   "CMD-40": {
     "impl": "sandbox.status (internal/server/routes_shell.go, internal/application/sandbox.go SandboxStatus): backend, availability, dependencies with install hints (bwrap required, socat informational), errors and warnings, policy (auto_allow, excluded commands, domains, writable/protected/hidden paths), recently blocked hosts, per-session writable dirs and TMPDIR; runtime.capabilities sandbox {enabled, available, probed, missing}; shell.status for the shell backend",
@@ -749,15 +749,15 @@
   },
   "CMD-41": {
     "impl": "session.add_dir / session.remove_dir / workspace.roots; session.cwd.set (internal/application/shell.go SessionSetCwd) | internal/tui/app/cmd_add_dir.go (/add-dir, /remove-dir); internal/tui/app/cmd_cd.go (/cd <path> over session.cwd.set: ~ expanded, relative paths left to the daemon, `Working directory: <cwd>` notice, errors shown); sxh --add-dir",
-    "notes": "TUI: /add-dir, /remove-dir and /cd done. Remaining (daemon): /cd does not move the primary root (file tools keep resolving relative paths against it), and both methods are gated by the attachment role, not by a Cd(path)-style permission rule.",
+    "notes": "TUI: /add-dir, /remove-dir and /cd done. Remaining (daemon): /cd does not move the primary root (file tools keep resolving relative paths against it), and both methods are gated by the attachment role, not by a Cd(path)-style permission rule. 2026-12-06 (local command records, docs/cc-parity/local-command-records.md): /add-dir and /cd: every outcome, refusals included, as a user record kept in the conversation as Claude Code 2.1.336 keeps it (session.record_local_command; system outcomes with display \"system\", feature local_command_display); without the feature the old toast or notice.",
     "status": "partial",
-    "tests": "TestGoldenAddDir, TestAddDirResolvesThePath, TestAddDirShowsTheRoots, TestRemoveDir, TestAddDirErrorsAndGate, TestDaemonAddDir, TestCdCommand, cmd/sxh TestLaunchFlagsAgainstDaemon | internal/workspace: TestExtraRoots, TestListFilesConfinedToRoots; internal/server: TestSessionAddDirRootsToolsAuthorizationRestart, TestShellUserCommandsShareTheWorkingDirectory"
+    "tests": "TestGoldenAddDir, TestAddDirResolvesThePath, TestAddDirShowsTheRoots, TestRemoveDir, TestAddDirErrorsAndGate, TestDaemonAddDir, TestCdCommand, cmd/sxh TestLaunchFlagsAgainstDaemon | internal/workspace: TestExtraRoots, TestListFilesConfinedToRoots; internal/server: TestSessionAddDirRootsToolsAuthorizationRestart, TestShellUserCommandsShareTheWorkingDirectory, TestDaemonAddDir, TestFeedbackAndCdRecords"
   },
   "CMD-43": {
     "impl": "internal/tui (TUI-4): app/cmd_doctor.go (dialogs/doctor), cmd_release_notes.go (CHANGELOG.md embedded), cmd_feedback.go",
-    "notes": "/doctor (daemon, capabilities, socket, config validation, terminal caps, fixes), /release-notes, /feedback (issue URL and a local bundle, nothing uploaded). Gap: /debug (no debug log toggle in sxh)",
+    "notes": "/doctor (daemon, capabilities, socket, config validation, terminal caps, fixes), /release-notes, /feedback (issue URL and a local bundle, nothing uploaded). Gap: /debug (no debug log toggle in sxh) 2026-12-06 (local command records, docs/cc-parity/local-command-records.md): /feedback: \"❯ /feedback\" with no output when it closes, the bundle path when one is written kept in the conversation as Claude Code 2.1.336 keeps it (session.record_local_command; system outcomes with display \"system\", feature local_command_display); without the feature the old toast or notice.",
     "status": "partial",
-    "tests": "TestGoldenDoctor, TestDoctorReportsProblemsWithFixes, TestDoctorVersionMismatch, TestReleaseNotes, TestReleaseNotesEmbedTheRepositoryChangelog, TestFeedbackWritesALocalBundle"
+    "tests": "TestGoldenDoctor, TestDoctorReportsProblemsWithFixes, TestDoctorVersionMismatch, TestReleaseNotes, TestReleaseNotesEmbedTheRepositoryChangelog, TestFeedbackWritesALocalBundle, TestFeedbackAndCdRecords"
   },
   "CMD-46": {
     "impl": "internal/extensions/module/ops.go (commands.list, commands.render)",

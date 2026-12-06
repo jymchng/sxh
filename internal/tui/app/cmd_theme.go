@@ -21,6 +21,10 @@ import (
 // /theme: the theme picker with a live preview (CMD-31, CFG-03, CFG-04).
 // Moving the highlight shows the whole screen in that theme, Enter saves
 // it to tui.json, Esc restores the theme in use before.
+//
+// Outcomes (Claude Code 2.1.336, docs/cc-parity/local-command-records.md):
+// a theme set is recorded as "❯ /theme" "⎿  Theme set to <name>", and
+// so is Esc (with the theme in use); a failure as a system record.
 
 func init() {
 	commands.Register(&commands.Command{
@@ -33,9 +37,9 @@ func init() {
 			}
 			if name := strings.TrimSpace(args); name != "" {
 				if theme.IsPluginName(name) {
-					return m.fetchPluginThemes(func(m *Model) tea.Cmd { return m.chooseTheme(name) })
+					return m.fetchPluginThemes(func(m *Model) tea.Cmd { return m.chooseTheme(name, name) })
 				}
-				return m.chooseTheme(name)
+				return m.chooseTheme(name, name)
 			}
 			// Plugin themes come from plugin.list (EXT-13).
 			return m.fetchPluginThemes((*Model).openThemePicker)
@@ -115,10 +119,13 @@ func (m *Model) themeIntent(msg tea.Msg) tea.Cmd {
 		}
 	case themepick.Chosen:
 		m.cfg.picker = nil
-		return m.chooseTheme(c.Name)
+		return m.chooseTheme(c.Name, "")
 	case themepick.Cancelled:
 		m.restoreTheme()
-		m.toast("Kept theme as "+themepick.Label(m.themeName()), 4*time.Second)
+		// Claude Code's picker answers Esc with "Theme set to <the theme
+		// in use>", kept like a choice.
+		name := m.themeName()
+		return m.record("theme", "", "Theme set to "+name, recUser, toastFallback("Kept theme as "+themepick.Label(name), 4*time.Second))
 	case themepick.NewCustom:
 		m.restoreTheme()
 		return m.newCustomTheme()
@@ -126,19 +133,19 @@ func (m *Model) themeIntent(msg tea.Msg) tea.Cmd {
 	return nil
 }
 
-// chooseTheme applies and saves a theme by name.
-func (m *Model) chooseTheme(name string) tea.Cmd {
+// chooseTheme applies and saves a theme by name; args are the /theme
+// arguments ("" from the picker).
+func (m *Model) chooseTheme(name, args string) tea.Cmd {
 	note, err := m.applySetting("theme", name)
 	m.refreshSettings()
 	switch {
 	case err != nil:
-		m.toast(err.Error(), 6*time.Second)
+		return m.record("theme", args, err.Error(), recSystem, toastFallback(err.Error(), 6*time.Second))
 	case note != "":
-		m.toast(note, 6*time.Second)
-	default:
-		m.toast("Theme set to "+themepick.Label(name)+" · saved to "+m.settingsSource(), 4*time.Second)
+		return m.record("theme", args, "Theme set to "+name+"\n"+note, recUser, toastFallback(note, 6*time.Second))
 	}
-	return nil
+	return m.record("theme", args, "Theme set to "+name,
+		recUser, toastFallback("Theme set to "+themepick.Label(name)+" · saved to "+m.settingsSource(), 4*time.Second))
 }
 
 // newCustomTheme writes the template to themes/custom.json (custom-2.json
@@ -146,18 +153,20 @@ func (m *Model) chooseTheme(name string) tea.Cmd {
 func (m *Model) newCustomTheme() tea.Cmd {
 	dir := m.themesDir()
 	if dir == "" {
-		m.toast("No config directory: custom themes cannot be saved", 5*time.Second)
-		return nil
+		const text = "No config directory: custom themes cannot be saved"
+		return m.record("theme", "", text, recSystem, toastFallback(text, 5*time.Second))
 	}
 	path, err := writeThemeTemplate(dir)
 	if err != nil {
-		m.toast("New custom theme failed: "+err.Error(), 6*time.Second)
-		return nil
+		text := "New custom theme failed: " + err.Error()
+		return m.record("theme", "", text, recSystem, toastFallback(text, 6*time.Second))
 	}
 	name := strings.TrimSuffix(filepath.Base(path), ".json")
-	return m.Push(kit.NewNotice("theme-created", theme.Text,
-		"Created "+term.HomeRel(path, m.o.Term.Home),
-		"Choose it with /theme "+name+` after editing its "base" and "overrides" (token colours).`))
+	lines := []string{"Created " + term.HomeRel(path, m.o.Term.Home),
+		"Choose it with /theme " + name + ` after editing its "base" and "overrides" (token colours).`}
+	return m.record("theme", "", strings.Join(lines, "\n"), recUser, func(m *Model) tea.Cmd {
+		return m.Push(kit.NewNotice("theme-created", theme.Text, lines...))
+	})
 }
 
 func writeThemeTemplate(dir string) (string, error) {

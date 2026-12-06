@@ -153,6 +153,73 @@ func TestRecordLocalCommandWhileTurnActiveIsDeferredToTurnEnd(t *testing.T) {
 	}
 }
 
+// Display "system" (feature local_command_display): Claude Code's
+// onDone({display: "system"}) keeps the command and its output as system
+// local_command messages, which reach the model without the caveat.
+func TestRecordLocalCommandSystemDisplay(t *testing.T) {
+	d, _ := startWS(t)
+	ctx := context.Background()
+	c := d.Client(t)
+	sid := newSession(t, c, filepath.Join(d.Dir, "ws"), "controller")
+	caps, err := c.Capabilities(ctx)
+	if err != nil || !hasString(caps.Features, "local_command_display") {
+		t.Fatalf("capabilities lack local_command_display: %v %v", err, caps.Features)
+	}
+	var r struct {
+		ItemID string `json:"item_id"`
+	}
+	if err := c.Do(ctx, "session.record_local_command", map[string]any{
+		"session_id": sid, "command": "model", "stdout": "Kept model as gpt-6-luna", "display": "system",
+	}, &r); err != nil || r.ItemID == "" {
+		t.Fatalf("record: %v %+v", err, r)
+	}
+	if err := c.Do(ctx, "session.record_local_command", map[string]any{
+		"session_id": sid, "command": "theme", "stdout": "Theme set to dark", "display": "user",
+	}, nil); err != nil {
+		t.Fatal(err)
+	}
+	err = c.Do(ctx, "session.record_local_command", map[string]any{
+		"session_id": sid, "command": "model", "stdout": "x", "display": "skip",
+	}, nil)
+	wantCode(t, err, -32602, "bad display")
+
+	waitFor(t, "both items", func() bool { return len(itemsOfType(listItems(t, c, sid), "local_command")) == 2 })
+	recs := itemsOfType(listItems(t, c, sid), "local_command")
+	var content map[string]any
+	_ = json.Unmarshal(recs[0].Content, &content)
+	if content["display"] != "system" {
+		t.Fatalf("item content: %s", recs[0].Content)
+	}
+	var content2 map[string]any
+	_ = json.Unmarshal(recs[1].Content, &content2)
+	if _, ok := content2["display"]; ok {
+		t.Fatalf("user record keeps display: %s", recs[1].Content)
+	}
+
+	submitAndWait(t, d, c, sid, "go on", "COMPLETED")
+	var sys, user *providers.Message
+	req := lastRequest(t, d)
+	for i, m := range req.Messages {
+		for _, b := range m.Blocks {
+			if tb, ok := b.(providers.TextBlock); ok && strings.HasPrefix(tb.Text, "<command-name>/model<") {
+				sys = &req.Messages[i]
+			}
+			if tb, ok := b.(providers.TextBlock); ok && strings.HasPrefix(tb.Text, "<command-name>/theme<") {
+				user = &req.Messages[i]
+			}
+		}
+	}
+	if sys == nil || user == nil {
+		t.Fatalf("records missing:\n%s", strings.Join(userTexts(req), "\n"))
+	}
+	if len(sys.Blocks) != 2 || sys.Blocks[1].(providers.TextBlock).Text != "<local-command-stdout>Kept model as gpt-6-luna</local-command-stdout>" {
+		t.Fatalf("system record: %+v", sys.Blocks)
+	}
+	if len(user.Blocks) != 3 || !strings.HasPrefix(user.Blocks[0].(providers.TextBlock).Text, "<local-command-caveat>") {
+		t.Fatalf("user record: %+v", user.Blocks)
+	}
+}
+
 func hasString(list []string, s string) bool {
 	for _, v := range list {
 		if v == s {

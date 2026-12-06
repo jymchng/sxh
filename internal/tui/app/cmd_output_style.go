@@ -30,7 +30,7 @@ func init() {
 			name := strings.TrimSpace(args)
 			return call(m, "output_style.list", map[string]any{"session_id": m.sid()}, func(m *Model, l styledlg.List, err error) tea.Cmd {
 				if err != nil {
-					return m.failed("output_style.list", err)
+					return m.recordFailed("output-style", name, "output_style.list", err)
 				}
 				if name == "" {
 					d := styledlg.New(l)
@@ -42,7 +42,7 @@ func init() {
 				if s, ok := l.Find(name); ok {
 					name = s.Name
 				}
-				return m.setOutputStyle(name)
+				return m.setOutputStyle(name, args)
 			})
 		},
 	})
@@ -50,18 +50,23 @@ func init() {
 		if _, ok := msg.(styledlg.Chosen); !ok {
 			return nil
 		}
-		return func(m *Model, msg tea.Msg) tea.Cmd { return m.setOutputStyle(msg.(styledlg.Chosen).Name) }
+		return func(m *Model, msg tea.Msg) tea.Cmd { return m.setOutputStyle(msg.(styledlg.Chosen).Name, "") }
 	})
 }
 
 // setOutputStyle sends session.configure {output_style}; an unknown name
-// is the daemon's error to report.
-func (m *Model) setOutputStyle(name string) tea.Cmd {
-	return m.configure(map[string]any{"output_style": name}, func(m *Model) {
-		if styledlg.Normalize(name) == styledlg.Default {
-			m.toast("Cleared the output style (default) · applies from the next turn", 5*time.Second)
-			return
-		}
-		m.toast("Set output style to "+kit.Clean(name)+" · applies from the next turn", 5*time.Second)
+// is the daemon's error to report. args are the /output-style arguments
+// ("" from the picker). Claude Code keeps "Output style set to X" and
+// its refusals ("Unknown output style …") as records
+// (docs/cc-parity/local-command-records.md).
+func (m *Model) setOutputStyle(name, args string) tea.Cmd {
+	toast := "Set output style to " + kit.Clean(name) + " · applies from the next turn"
+	if styledlg.Normalize(name) == styledlg.Default {
+		toast = "Cleared the output style (default) · applies from the next turn"
+	}
+	return m.configureThen(map[string]any{"output_style": name}, func(m *Model) tea.Cmd {
+		return m.record("output-style", args, "Output style set to "+kit.Clean(name), recUser, toastFallback(toast, 5*time.Second))
+	}, func(m *Model, err error) tea.Cmd {
+		return m.record("output-style", args, errText(err), recUser, func(m *Model) tea.Cmd { return m.failed("session.configure", err) })
 	})
 }

@@ -1,0 +1,112 @@
+# Local command records: what each slash command keeps in the conversation
+
+Owner request (2026-12-06): for /rewind, /theme, /model, /plugin, /mcp,
+/config, /statusline, /resume, /profile, /branch, /add-dir, /remember,
+/init, /feedback, /output-style, /compact, /cd, /btw, /skills and /memory,
+"follow whatever Claude Code does" with the outcome.
+
+## How Claude Code 2.1.336 keeps a command's outcome
+
+From the bundle (the slash command dispatcher) and checked live (session
+JSONL under `~/.claude/projects/`):
+
+- **User record** (`onDone(text)` of a `local-jsx` command, the default
+  display): a meta `<local-command-caveat>` message, then
+  `<command-name>/x</command-name>…<command-args>…</command-args>` and
+  `<local-command-stdout>text</local-command-stdout>` as user messages. The
+  transcript shows `❯ /x args` and `⎿  text`; the model sees all three. An
+  empty output is sent as `(no content)` and drawn as the command line only.
+- **System record** (`onDone(text, {display: "system"})`): the command and
+  the output as `system` / `local_command` messages, drawn the same way; the
+  API normaliser turns them into user text, without the caveat.
+- **Nothing** (`display: "skip"`, or a dialog closed without `onDone`). In
+  the fullscreen presentation (the default) an output ending in
+  " dismissed" ("Config dialog dismissed") is dropped too.
+- `local` commands (/compact, /output-style) keep the caveat and the
+  command as user messages and the output as a system `local_command`
+  message: for the model this is the same as a user record.
+- Prompt commands (/init, /statusline) are not local records: the command
+  and its prompt start a model turn.
+- A command that throws keeps its error as `<local-command-stderr>`.
+
+sxh: `session.record_local_command` (feature `local_commands`) keeps a
+record as a `local_command` item; `display: "system"` (feature
+`local_command_display`, docs/protocol/workspace.md) is the system form,
+sent to the model without the caveat. A daemon without `local_commands`
+gets the old toast or notice; one without `local_command_display` gets
+system outcomes as user records. TUI: `record`, `recordOnClose`
+(internal/tui/app/local_command.go).
+
+## Per command × outcome
+
+Evidence: **L** live check of Claude Code 2.1.336 (sessions under
+`~/.claude/projects/-tmp-ccrec*` and `-tmp-cclr`, 2026-12-06), **B** the
+bundle (`/root/.local/share/claude/versions/2.1.336`).
+
+| Command | Outcome | Claude Code 2.1.336 | sxh now | Evidence |
+|---|---|---|---|---|
+| /rewind | Esc in the picker | nothing kept | nothing kept (unchanged) | L |
+| /rewind | conversation restored | nothing kept; conversation cut, prompt back in the composer | nothing kept; transient notice with the summary (unchanged) | L |
+| /theme | theme chosen | user: `Theme set to dark-ansi` | user: `Theme set to <name>` | L |
+| /theme | Esc in the picker | user: `Theme set to <theme in use>` | same | L |
+| /theme | save failed | (error in dialog) | system: the error | — |
+| /model | model chosen / `/model x` | user: ``Set model to `X` for this session only`` (or `…and saved as your default…`) | user: ``Set model to `x` [with E effort] for this session only`` | L |
+| /model | Esc / same model | system: ``Kept model as `X` `` | system: ``Kept model as `x` `` | L |
+| /model | unknown model | system: `Model 'x' not found` | system: the daemon's refusal | L |
+| /model | Alt+P picker (not the command) | — | toast (unchanged) | — |
+| /plugin | dialog closed | user, empty: `❯ /plugin` (`(no content)`) | same | L |
+| /plugin | `/plugin <unknown args>` | opens the dialog; on close user `(no content)` with the args | user: the usage line | L |
+| /plugin | `disable <not installed>` | user: `Plugin "x" isn't installed in this project` | user: `No plugin named x (see /plugin)` | L |
+| /plugin | disable done / enable review | user | user: `Disabled plugin …`; enable review dialog closes as an empty user record | B |
+| /mcp | dialog closed | nothing | nothing | L |
+| /mcp | `enable x` / `disable x` | user: `Turned on MCP server "x"` / `Turned off MCP server "x"` | same | L |
+| /mcp | `reconnect x` | user: `Reconnected to x.` / `Couldn't reconnect to x` | same (with sxh's status detail) | B |
+| /mcp | unknown server | user: `MCP server "x" not found` | user: the daemon's refusal | L |
+| /mcp | auth start / finish | user | user | B |
+| /config | dialog closed untouched | nothing (`Config dialog dismissed`, dropped in fullscreen) | nothing | L, B |
+| /config | settings changed in the dialog | user: `Set Show tips to off` (one line per change) | user: `Set <Label> to <value>` lines; the toast still shows at once | L, B |
+| /config | `key=value` | user (via the dialog path) | user: `Set key to value` | B |
+| /config | unknown/invalid key | system: `x isn't a /config setting. Run /config to see what's available.` | system: sxh's error (`unknown setting "x"`, …) | L |
+| /statusline | any | prompt command (an agent edits settings.json); no local record | sxh-specific local command: user record of `Status line command saved to …` / `removed from …`, stderr on failure | B |
+| /resume | Esc in the picker | system: `Resume cancelled` | same | L |
+| /resume | unknown argument | user: `Session x was not found.` | same | L |
+| /resume | session resumed | nothing kept (the session changes) | nothing kept; transient toast | B |
+| /resume | the current session | — | user: `Already in this session` | — |
+| /profile | any | no Claude Code command | unchanged (toasts) | B (no `name:"profile"`) |
+| /branch | branched | system, in the new session: `Branched session. You're now in the new one (id). Back to the original: /resume id …` | system, in the new session: same sentence with sxh's names | L |
+| /branch | failed | (stderr) | stderr: `branch failed: …` | B |
+| /add-dir | added | user: `Added x as a working directory for this session · /permissions to manage` | user: `Added x as a working directory · applies from the next turn` + roots | L |
+| /add-dir | not found | user: `Path x was not found.` | user: the daemon's refusal | L |
+| /add-dir | no argument | dialog; cancel: user `Did not add a working directory.` | user: the roots list (sxh lists, no dialog) | L |
+| /remember | any | no Claude Code command | unchanged (notices) | B (no `name:"remember"`) |
+| /init | any | prompt command: a model turn, no local record | unchanged (the prompt is sent as a turn; progress toasts) | B |
+| /feedback | closed | user, empty: `❯ /feedback` | same | L |
+| /feedback | bundle written / failed | (submission flow) | user: `Wrote <path>` …; stderr on failure | — |
+| /output-style | style set | `Output style set to Concise` (caveat + command user, output system) | user: `Output style set to x` | L |
+| /output-style | unknown style | `Unknown output style "x". Available styles: …` | user: the daemon's refusal | L |
+| /output-style | no argument | the list of styles as the output | a picker; Esc keeps nothing | L |
+| /compact | done | user (after the boundary): `Compacted (ctrl+o to see full summary)` | user: same text, sent when the compaction turn ends | L |
+| /compact | refused / failed | stderr (thrown error) | stderr: `Nothing to compact yet`, `Compaction failed: …` | B |
+| /cd | moved | user | user: `Working directory: x` | B |
+| /cd | cancelled / not found / no argument | user: `Staying in x` / `Couldn't find a directory at x.` / `Usage: /cd <path>` | user: the daemon's refusal / the usage line | L |
+| /btw | answered, closed | nothing kept | nothing kept (unchanged) | L |
+| /skills | closed untouched | system: `No changes` | system: `No changes` (sxh's /skills only lists) | L |
+| /skills | skills toggled | system: `Updated N skill(s) in this project` | — (no toggling in sxh) | L |
+| /memory | closed | system: `Closed memory` | same | L |
+| /memory | file opened | system: `Opened ./CLAUDE.md` + editor hint (the pane closes) | system: `Opened <path>` lines when the pane closes (it stays open while editing) | B |
+| /memory | nothing to show | system: `Couldn't open …` | system: the reasons | B |
+
+## Remaining differences
+
+- /output-style without an argument opens sxh's picker instead of printing
+  the list; Esc keeps nothing.
+- /add-dir without an argument lists the roots instead of opening a dialog.
+- /rewind shows a transient summary notice (Claude Code shows nothing).
+- /init sends its prompt as a visible user turn (Claude Code shows `/init`
+  and keeps the prompt as a meta message); this is how sxh runs all prompt
+  commands and is outside this change.
+- Texts follow sxh's own wording where sxh's command differs (`Working
+  directory: x`, `applies from the next turn`, model ids instead of display
+  names).
+- /profile and /remember have no Claude Code counterpart and keep their
+  toasts and notices.

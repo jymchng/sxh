@@ -75,6 +75,7 @@ func init() {
 				return nil
 			}
 			if strings.TrimSpace(args) == "" {
+				m.openedBy(cfgdlg.ID, "config", "")
 				return m.OpenConfig(ConfigTabName)
 			}
 			return m.setSettings(strings.Fields(args))
@@ -88,6 +89,20 @@ func init() {
 			c := msg.(cfgdlg.Changed)
 			note, err := m.applySetting(c.Key, c.Value)
 			m.refreshSettings()
+			if o := m.opener(cfgdlg.ID); o != nil && m.gate(string(GateLocalCommands)) {
+				// Kept as one record when /config closes, as Claude Code
+				// does ("Set Show tips to off"); the toast still says so
+				// at once.
+				switch {
+				case err != nil:
+					o.changes = append(o.changes, err.Error())
+				default:
+					o.changes = append(o.changes, "Set "+m.settingLabel(c.Key)+" to "+c.Value)
+					if note != "" {
+						o.changes = append(o.changes, note)
+					}
+				}
+			}
 			switch {
 			case err != nil:
 				m.toast(err.Error(), 6*time.Second)
@@ -399,14 +414,14 @@ func (m *Model) setSettings(pairs []string) tea.Cmd {
 		k, v, ok := strings.Cut(p, "=")
 		if !ok || k == "" || v == "" {
 			m.refreshSettings()
-			m.toast("Usage: /config key=value … (for example /config motion=reduced)", 6*time.Second)
-			return nil
+			const usage = "Usage: /config key=value … (for example /config motion=reduced)"
+			return m.record("config", strings.Join(pairs, " "), usage, recSystem, toastFallback(usage, 6*time.Second))
 		}
 		note, err := m.applySetting(k, v)
 		if err != nil {
 			m.refreshSettings()
-			m.toast(err.Error(), 6*time.Second)
-			return nil
+			// Claude Code: "x isn't a /config setting…" as a system record.
+			return m.record("config", strings.Join(pairs, " "), err.Error(), recSystem, toastFallback(err.Error(), 6*time.Second))
 		}
 		done = append(done, k+" to "+v)
 		if note != "" {
@@ -414,6 +429,25 @@ func (m *Model) setSettings(pairs []string) tea.Cmd {
 		}
 	}
 	m.refreshSettings()
-	m.toast("Set "+strings.Join(done, " · "), 4*time.Second)
-	return nil
+	text := "Set " + strings.Join(done, " · ")
+	return m.record("config", strings.Join(pairs, " "), text, recUser, toastFallback(text, 4*time.Second))
+}
+
+// settingLabel is the Settings tab's name of a key.
+func (m *Model) settingLabel(key string) string {
+	for _, s := range m.settingRows() {
+		if s.Key == key && s.Label != "" {
+			return s.Label
+		}
+	}
+	return key
+}
+
+// /config's dialog closes with the settings it changed as one user record
+// (Claude Code 2.1.336); unchanged, it keeps nothing ("Config dialog
+// dismissed" is dropped in Claude Code's fullscreen presentation).
+func init() {
+	recordOnClose(cfgdlg.ID, func(_ *Model, o *dialogOpener, _ string) (string, recOpts, bool) {
+		return strings.Join(o.changes, "\n"), recUser, len(o.changes) > 0
+	})
 }
