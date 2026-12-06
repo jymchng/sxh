@@ -39,6 +39,9 @@ var Features = []string{
 	// mcp.task_stop, mcp.task_started/ended). mcp_channels: channel
 	// messages of servers listed in mcp.channels.
 	"mcp_elicitation", "mcp_tool_search", "mcp_tasks", "mcp_channels",
+	// builtin_tool_search: the rarely used built-in tools are deferred
+	// behind ToolSearch too (tools.defer_builtins, TOOL-55..59).
+	"builtin_tool_search",
 }
 
 func init() {
