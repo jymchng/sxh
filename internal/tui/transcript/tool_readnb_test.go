@@ -7,7 +7,7 @@ import (
 	"github.com/sxh-io/sxh/internal/tui/state"
 )
 
-// TOOL-20, TOOL-23, TOOL-25: read_file, search_files and notebook_edit
+// TOOL-26: read_file, search_files and notebook_edit
 // rows read as Claude Code's Read, Glob and NotebookEdit rows.
 func TestReadGlobNotebookRows(t *testing.T) {
 	m := New()

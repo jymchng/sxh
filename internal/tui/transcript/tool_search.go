@@ -7,7 +7,7 @@ import (
 	"github.com/sxh-io/sxh/internal/tui/state"
 )
 
-// search_files {pattern, path} (Claude Code's Glob, TOOL-23):
+// search_files {pattern, path} (Claude Code's Glob, TOOL-24):
 // `● Search(pattern: "<pattern>", path: "<path>")` then "Found N files";
 // ctrl+e in transcript mode (show all) adds the list.
 func init() {
