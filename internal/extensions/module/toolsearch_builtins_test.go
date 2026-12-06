@@ -18,7 +18,8 @@ import (
 // (select and keywords) and from then on they are sent and callable.
 func TestBuiltinDeferral(t *testing.T) {
 	t.Parallel()
-	e := newEnv(t, envOpts{interactions: true, modules: deferralModules})
+	on := true
+	e := newEnv(t, envOpts{interactions: true, modules: deferralModules, configure: func(c *config.Config) { c.Tools.DeferBuiltins = &on }})
 	sid := e.session(e.c, "admin")
 	e.d.Fake().SetSteps(
 		fake.ToolCallStep{CallID: "t0", Tool: "process_stop", Args: json.RawMessage(`{"task_id":"nope"}`)},

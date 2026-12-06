@@ -188,7 +188,8 @@ func TestMCPToolSearch(t *testing.T) {
 
 	// tool_search auto (the default) with small definitions defers no MCP
 	// tool (ToolSearch stays for the deferred built-ins, TOOL-55).
-	e2 := ext10Env(t, false, nil)
+	on := true
+	e2 := ext10Env(t, false, func(c *config.Config) { c.Tools.DeferBuiltins = &on })
 	sid2 := e2.session(e2.c, "admin")
 	e2.d.Fake().SetSteps(fake.TextStep{Chunks: []string{"hi"}})
 	e2.run(e2.c, sid2, "hello")
