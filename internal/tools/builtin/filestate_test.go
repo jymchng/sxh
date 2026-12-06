@@ -97,16 +97,16 @@ func TestEditWriteRequireRead(t *testing.T) {
 	}
 }
 
-// TOOL-01: a range of lines counts as a read; a read cut at max_bytes
-// does not.
+// TOOL-01, TOOL-20: a range of lines counts as a read; a whole-file read
+// cut at the token cap (a partial view) does not.
 func TestReadKinds(t *testing.T) {
 	ws, reg := testWorkspace(t)
 	call := sessionCaller(t, reg, "ses_readkinds")
 	p := filepath.Join(ws.Root(), "big.txt")
-	if err := os.WriteFile(p, []byte(strings.Repeat("line\n", 100)), 0o644); err != nil {
+	if err := os.WriteFile(p, []byte(strings.Repeat("line of some text\n", 7000)), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if res := call("read_file", map[string]any{"path": "big.txt", "max_bytes": 10}); res.IsError {
+	if res := call("read_file", map[string]any{"path": "big.txt"}); res.IsError || !strings.Contains(res.Output, "[Truncated: PARTIAL view") {
 		t.Fatal(res.Output)
 	}
 	if res := call("write_file", map[string]any{"path": "big.txt", "content": "x"}); res.Output != errNotRead {
@@ -115,7 +115,7 @@ func TestReadKinds(t *testing.T) {
 	if res := call("read_file", map[string]any{"path": "big.txt", "offset": 10, "limit": 5}); res.IsError {
 		t.Fatal(res.Output)
 	}
-	if res := call("edit_file", map[string]any{"path": "big.txt", "old_string": strings.Repeat("line\n", 100), "new_string": "short\n"}); res.IsError {
+	if res := call("edit_file", map[string]any{"path": "big.txt", "old_string": strings.Repeat("line of some text\n", 7000), "new_string": "short\n"}); res.IsError {
 		t.Fatalf("edit after range read: %+v", res)
 	}
 }

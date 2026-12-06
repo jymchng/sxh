@@ -20,6 +20,9 @@ shows what the daemon asks, and sends the decision of an authorised human.
 | `tool_paths_outside` | The file tools accept any path, relative to the workspace root or absolute. A path outside the working directories is decided by the policy (verdict source `working_dirs`, see [Paths outside the working directories](#paths-outside-the-working-directories)) instead of refused by the tool. |
 | `tool_read_before_write` | `edit_file` and `write_file` refuse an existing file the session has not read with `read_file`, or that changed on disk since, before any permission prompt, with Claude Code's texts ([edit-grep](../cc-parity/edit-grep.md)). |
 | `tool_grep` | `search_text` takes Claude Code Grep's input (`pattern`, `output_mode`, `-A`/`-B`/`-C`, `-n`, `-i`, `-o`, `type`, `multiline`, `head_limit`, `offset`) and gives its output; `query`, `regex` and `max_hits` still work. |
+| `tool_read` | `read_file` is Claude Code's Read: `cat -n` numbered lines (`N\t<line>`), `offset`/`limit`, 256 KiB and 25000-token limits with its texts, `allow_large`, empty-file and offset-past-end reminders, images (as image blocks), PDFs (`pages`), notebooks (cells with outputs) ([read-glob-notebook](../cc-parity/read-glob-notebook.md)). |
+| `tool_glob` | `search_files` is Claude Code's Glob: matches sorted by modification time, at most 100 with its truncation note, `No files found`, an absolute pattern searches below its folder. |
+| `tool_notebook_edit` | `notebook_edit` (Claude Code's NotebookEdit: `replace`, `insert`, `delete` one cell) exists; like `edit_file` it needs a prior `read_file` of the notebook, unchanged since. `edit_file` refuses a `.ipynb` file. |
 | `workspace_trust` | `workspace.trust.get` and `workspace.trust.set` exist; `session.create` may fail with `-32006`. |
 
 ## Configuration

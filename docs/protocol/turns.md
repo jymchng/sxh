@@ -20,6 +20,7 @@ Capability strings (`runtime.capabilities.features`):
 | `queue_batch_start` | queued user prompts still waiting when a turn starts join it as one turn (`delivered: "turn_start"`), as Claude Code's queue processor runs them |
 | `goal_mid_turn` | a goal set while a turn runs: its first prompt (`source: system`, `trigger: goal_start`) is taken by the running turn at its next tool round, unwrapped, and the goal is checked when that turn stops |
 | `send_now_cut` | a turn that `turn.send_now` interrupted ends with `metadata.interrupted_by = "send_now"` and `interrupted_by` in `turn.cancelled` |
+| `tool_result_media` | `tool_result` items may carry `parts` (text, image and document blocks the model received), `read` (a `read_file` summary) and `notebook` (a `notebook_edit` summary) (§2, "Media and read summaries") |
 | `turn_resume` | a turn whose execution a planned restart or a crash cut off is resumed by the next daemon: durable `turn.suspended` and `turn.resumed`; a crash loop ends with `turn.interrupted {interrupted_by: "daemon_crash"}` (§6) |
 
 The turn queue itself (`turn.submit {queue:true}`, `turn.queue.list`,
@@ -285,6 +286,38 @@ calls"), when the tool reported them: `cwd`, `cwd_reset`, `timed_out`,
 `sandbox_note`, `output_bytes`, `output_file`. They are part of the
 `shell_description` / `edit_hunks` era of the item and need no feature of
 their own: a client reads them when present.
+
+#### Media and read summaries
+
+Feature `tool_result_media`. A tool result whose content for the model is
+more than text (Claude Code's tool_result content blocks: `read_file` on
+an image, a PDF or a notebook with image outputs) carries it in `parts`,
+in order; `output` is then the text of those parts, for clients and logs:
+
+```json
+{"call_id": "c1", "output": "Read image (3KB)",
+ "parts": [{"type": "image", "media_type": "image/png", "data": "<base64>"},
+           {"type": "text", "text": "[Image: original 4000x3000, displayed at 2000x1500. …]"}],
+ "read": {"type": "image", "media_type": "image/png", "size": 3072}}
+```
+
+`parts[].type` is `text`, `image` (`media_type` `image/png`, `image/jpeg`,
+`image/gif` or `image/webp`) or `document` (`application/pdf`); `data` is
+base64. The Anthropic adapter sends the parts as the tool_result's content
+blocks; the OpenAI-compatible adapter, whose tool messages hold text only,
+sends the text and then, after all the results of the round, one user
+message with the images and documents of each result (`Content of the
+tool result <call_id>:`, `image_url` and `file` parts).
+
+`read` summarises a `read_file` call as Claude Code's Read row shows it:
+`{type: "text", lines, start_line, total_lines}` ("Read 23 lines"),
+`{type: "image", media_type, size}` ("Read image (3KB)"), `{type: "pdf",
+size}` ("Read PDF (1.2MB)"), `{type: "pdf_pages", pages, first_page,
+size}` ("Read 3 pages (1.2MB)"), `{type: "notebook", cells, ...}` ("Read
+4 cells"). `notebook` summarises a `notebook_edit` call: `{edit_mode,
+cell_id, cell_type, language, new_source, old_source?, old_cell_type?}`
+("Updated cell <cell_id>:" and the new source). The tools themselves are
+described in [docs/cc-parity/read-glob-notebook.md](../cc-parity/read-glob-notebook.md).
 
 #### Edit hunks
 

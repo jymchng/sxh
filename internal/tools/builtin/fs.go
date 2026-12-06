@@ -1,203 +1,16 @@
 package builtin
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"os"
-	"path/filepath"
 	"strings"
 
 	"github.com/sxh-io/sxh/internal/tools"
 	"github.com/sxh-io/sxh/internal/workspace"
 )
-
-// readFile reads a workspace file. It also reads, by absolute path, the
-// files the daemon keeps for the session outside the workspace (the log
-// of one of its background commands, a saved command output), when the
-// application installed SessionFiles: Claude Code's notices tell the
-// model to "use Read on that file path" (TaskStop/Read texts,
-// <task-notification> <output-file>).
-type readFile struct {
-	ws *workspace.Workspace
-	// sessionFile reports whether an absolute path outside the workspace
-	// is a daemon-kept file of the calling session (nil: none is).
-	sessionFile func(ctx context.Context, sessionID, path string) bool
-}
-
-func (t *readFile) Definition() tools.Definition {
-	return tools.Definition{
-		Name: "read_file",
-		Description: "Read a text file. path is relative to the workspace root or absolute; any file on the machine can be read, including the output file of one of this session's background commands or a saved command output. " +
-			"Reading outside the workspace and its additional directories asks the user for permission unless the permission mode or rules allow it. " +
-			"offset is the line number to start from (1 = the first line) and limit the number of lines to read; without them the whole file is read up to max_bytes.",
-		InputSchema: schema(`{"path":{"type":"string","description":"The file to read: relative to the workspace root, or absolute."},"max_bytes":{"type":"integer"},"offset":{"type":"integer","minimum":1},"limit":{"type":"integer","minimum":1}}`),
-		Effects:     []tools.Effect{tools.EffectRead},
-		ResourceKey: "path",
-	}
-}
-
-// SetSessionFiles installs the check that lets read_file read a
-// session's daemon-kept files outside the workspace (see readFile).
-func SetSessionFiles(reg *tools.Registry, fn func(ctx context.Context, sessionID, path string) bool) {
-	if reg == nil {
-		return
-	}
-	if t, err := reg.Get("read_file"); err == nil {
-		if rf, ok := t.(*readFile); ok {
-			rf.sessionFile = fn
-		}
-	}
-}
-
-func (t *readFile) Execute(ctx context.Context, input json.RawMessage) (tools.Result, error) {
-	var a struct {
-		Path     string `json:"path"`
-		MaxBytes int64  `json:"max_bytes"`
-		Offset   int    `json:"offset"`
-		Limit    int    `json:"limit"`
-	}
-	if err := arg(input, &a); err != nil {
-		return tools.Result{}, err
-	}
-	if a.Path == "" {
-		return tools.Result{}, fmt.Errorf("path is required")
-	}
-	maxBytes := a.MaxBytes
-	if maxBytes <= 0 {
-		maxBytes = 512 << 10
-	}
-	lines := a.Offset > 0 || a.Limit > 0
-	readMax := maxBytes
-	if lines {
-		// Lines are cut from the whole file (up to a sane bound), then
-		// capped at max_bytes.
-		readMax = 64 << 20
-	}
-	var data []byte
-	statePath := ""
-	loc, err := reach(ctx, t.ws, a.Path)
-	if err == nil {
-		// One byte more than the cap tells a cut read from a whole one.
-		data, err = t.ws.ReadFileAt(loc.Abs, a.Path, readMax+1)
-		statePath = loc.Real
-	} else if d, ok := t.readSessionFile(ctx, a.Path, readMax+1); ok {
-		data, err = d, nil
-		statePath, _ = filepath.EvalSymlinks(filepath.Clean(a.Path))
-	}
-	if err != nil {
-		return tools.Result{Output: err.Error(), IsError: true}, nil
-	}
-	// What the session saw of the file (see filestate.go): the whole
-	// file, a range of lines, or a part cut at max_bytes.
-	cut := int64(len(data)) > readMax
-	if cut {
-		data = data[:readMax]
-	}
-	offset, limit := 0, 0
-	if lines {
-		whole := len(data)
-		data = lineRange(data, a.Offset, a.Limit)
-		if len(data) == whole && !cut {
-			// The range is the whole file: a full read.
-			a.Offset, a.Limit = 0, 0
-		}
-		offset, limit = a.Offset, a.Limit
-		if int64(len(data)) > maxBytes {
-			data = data[:maxBytes]
-			cut = true
-		}
-	}
-	if cc, _ := tools.CallFrom(ctx); cc.SessionID != "" && statePath != "" {
-		recordRead(cc.SessionID, statePath, data, offset, limit, cut)
-	}
-	return tools.Result{
-		Output: string(data),
-		Data:   map[string]any{"path": a.Path, "size": len(data)},
-	}, nil
-}
-
-// PathScope implements tools.PathScoper. A daemon-kept file of the
-// calling session is Internal: readable without asking.
-func (t *readFile) PathScope(ctx context.Context, input json.RawMessage) tools.Scope {
-	sc := pathScope(t.ws, input, "path", false)
-	if p := sc.Path; p != nil && p.Outside && t.isSessionFile(ctx, p.Abs) {
-		p.Outside, p.Internal = false, true
-	}
-	return sc
-}
-
-// isSessionFile reports whether an absolute path (and its symlink-free
-// form) is a daemon-kept file of the calling session.
-func (t *readFile) isSessionFile(ctx context.Context, p string) bool {
-	if t.sessionFile == nil || !filepath.IsAbs(p) {
-		return false
-	}
-	cc, _ := tools.CallFrom(ctx)
-	if cc.SessionID == "" {
-		return false
-	}
-	clean := filepath.Clean(p)
-	real, err := filepath.EvalSymlinks(clean)
-	return err == nil && t.sessionFile(ctx, cc.SessionID, clean) && t.sessionFile(ctx, cc.SessionID, real)
-}
-
-// readSessionFile reads an absolute path outside the workspace when it is
-// a daemon-kept file of the calling session (its symlink-free form is
-// checked too).
-func (t *readFile) readSessionFile(ctx context.Context, p string, maxBytes int64) ([]byte, bool) {
-	if !t.isSessionFile(ctx, p) {
-		return nil, false
-	}
-	real, err := filepath.EvalSymlinks(filepath.Clean(p))
-	if err != nil {
-		return nil, false
-	}
-	f, err := os.Open(real)
-	if err != nil {
-		return nil, false
-	}
-	defer f.Close()
-	if st, err := f.Stat(); err != nil || !st.Mode().IsRegular() {
-		return nil, false
-	}
-	data, err := io.ReadAll(io.LimitReader(f, maxBytes))
-	if err != nil {
-		return nil, false
-	}
-	return data, true
-}
-
-// lineRange keeps limit lines from line offset (1-based; 0 = from the
-// first; limit 0 = to the end).
-func lineRange(data []byte, offset, limit int) []byte {
-	if offset < 1 {
-		offset = 1
-	}
-	start := 0
-	for n := 1; n < offset; n++ {
-		i := bytes.IndexByte(data[start:], '\n')
-		if i < 0 {
-			return nil
-		}
-		start += i + 1
-	}
-	if limit <= 0 {
-		return data[start:]
-	}
-	end := start
-	for n := 0; n < limit; n++ {
-		i := bytes.IndexByte(data[end:], '\n')
-		if i < 0 {
-			return data[start:]
-		}
-		end += i + 1
-	}
-	return data[start:end]
-}
 
 // writeFile writes a file atomically.
 type writeFile struct{ ws *workspace.Workspace }
@@ -315,6 +128,7 @@ const (
 	errEditRepeated    = "Found %d matches of the string to replace, but replace_all is false. To replace all occurrences, set replace_all to true. To replace only one occurrence, please provide more context to uniquely identify the instance.\nString: %s"
 	errEditFileExists  = "Cannot create new file - file already exists."
 	errEditFileMissing = "File does not exist. Note: your current working directory is %s."
+	errEditNotebook    = "File is a Jupyter Notebook. Use the notebook_edit to edit this file."
 )
 
 type editArgs struct {
@@ -379,6 +193,9 @@ func (t *editFile) plan(ctx context.Context, loc workspace.Location, a editArgs)
 			return p, errEditFileExists
 		}
 		return p, ""
+	}
+	if strings.HasSuffix(loc.Abs, ".ipynb") {
+		return p, errEditNotebook
 	}
 	p.n = strings.Count(p.content, a.OldString)
 	applies := p.n == 1 || (p.n > 1 && a.ReplaceAll)
@@ -488,39 +305,6 @@ func (t *listDirectory) Execute(ctx context.Context, input json.RawMessage) (too
 	return tools.Result{Output: b.String(), Data: map[string]any{"count": len(entries)}}, nil
 }
 
-// searchFiles finds files by glob.
-type searchFiles struct{ ws *workspace.Workspace }
-
-func (t *searchFiles) Definition() tools.Definition {
-	return tools.Definition{
-		Name: "search_files",
-		Description: "Find files matching a glob pattern (\"*.go\", \"src/**/*.ts\") below a directory: path, relative to the workspace root or absolute (default: the workspace root). " +
-			"Files under the workspace root are named relative to it, others by absolute path. Searching outside the workspace and its additional directories asks the user for permission unless the permission mode or rules allow it.",
-		InputSchema: schema(`{"pattern":{"type":"string"},"path":{"type":"string","description":"The directory to search in: relative to the workspace root, or absolute. Omit it to search the workspace root."}}`),
-		Effects:     []tools.Effect{tools.EffectRead},
-		ResourceKey: "pattern",
-	}
-}
-
-func (t *searchFiles) Execute(ctx context.Context, input json.RawMessage) (tools.Result, error) {
-	var a struct {
-		Pattern string `json:"pattern"`
-		Path    string `json:"path"`
-	}
-	if err := arg(input, &a); err != nil {
-		return tools.Result{}, err
-	}
-	loc, err := reach(ctx, t.ws, a.Path)
-	var matches []string
-	if err == nil {
-		matches, err = t.ws.SearchFilesIn(loc.Real, a.Pattern)
-	}
-	if err != nil {
-		return tools.Result{Output: err.Error(), IsError: true}, nil
-	}
-	return tools.Result{Output: strings.Join(matches, "\n"), Data: map[string]any{"count": len(matches)}}, nil
-}
-
 // reach resolves the path of a file tool call for execution. A path
 // inside the working directories is always usable; one outside them only
 // when the call went through the permission gate, which asked or allowed
@@ -564,10 +348,6 @@ func (t *editFile) PathScope(_ context.Context, in json.RawMessage) tools.Scope 
 }
 
 func (t *listDirectory) PathScope(_ context.Context, in json.RawMessage) tools.Scope {
-	return pathScope(t.ws, in, "path", false)
-}
-
-func (t *searchFiles) PathScope(_ context.Context, in json.RawMessage) tools.Scope {
 	return pathScope(t.ws, in, "path", false)
 }
 

@@ -1,0 +1,338 @@
+package builtin
+
+import (
+	"bytes"
+	"encoding/base64"
+	"encoding/json"
+	"fmt"
+	"image"
+	"image/png"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/sxh-io/sxh/internal/tools"
+)
+
+func putFile(t *testing.T, root, name string, data []byte) string {
+	t.Helper()
+	p := filepath.Join(root, name)
+	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(p, data, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+// TOOL-20: read_file's text output and messages are Claude Code's Read
+// (2.1.336, checked live): "N\t<line>", the final newline ending an
+// empty last line, the empty-file and short-file reminders, a folder's
+// EISDIR error, a missing file's error with the working directory.
+func TestReadFileTextLikeClaudeCode(t *testing.T) {
+	ws, reg := testWorkspace(t)
+	root := ws.Root()
+	putFile(t, root, "short.txt", []byte("a\nb\nc\n"))
+	putFile(t, root, "empty.txt", nil)
+	putFile(t, root, "tabs.txt", []byte("\tindented\nplain\r\nlast"))
+	putFile(t, root, "three.txt", []byte(strings.Repeat("x\n", 3000)))
+	putFile(t, root, "noext", []byte("\x00\x01\x02abc\xff"))
+	putFile(t, root, "bom.txt", []byte("\ufeffhello\r\nworld\r\n"))
+	if err := os.MkdirAll(filepath.Join(root, "sub"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	cases := []struct {
+		in, out string
+		isErr   bool
+	}{
+		{`{"path":"short.txt"}`, "1\ta\n2\tb\n3\tc\n4\t", false},
+		{`{"path":"empty.txt"}`, "<system-reminder>Warning: the file exists but the contents are empty.</system-reminder>", false},
+		{`{"path":"short.txt","offset":10}`, "<system-reminder>Warning: the file exists but is shorter than the provided offset (10). The file has 4 lines.</system-reminder>", false},
+		{`{"path":"short.txt","offset":4}`, "4\t", false},
+		{`{"path":"short.txt","offset":"2","limit":[1]}`, "2\tb", false},
+		{`{"path":"short.txt","offset":-3,"limit":0}`, "1\ta\n2\tb\n3\tc\n4\t", false},
+		{`{"path":"tabs.txt"}`, "1\t\tindented\n2\tplain\n3\tlast", false},
+		{`{"path":"bom.txt"}`, "1\thello\n2\tworld\n3\t", false},
+		{`{"path":"three.txt","offset":2999}`, "2999\tx\n3000\tx\n3001\t", false},
+		{`{"path":"sub"}`, fmt.Sprintf("EISDIR: illegal operation on a directory, read '%s'", filepath.Join(root, "sub")), true},
+		{`{"path":"missing.txt"}`, fmt.Sprintf("File does not exist. Note: your current working directory is %s.", root), true},
+		{`{"path":"short.md"}`, fmt.Sprintf("File does not exist. Note: your current working directory is %s. Did you mean short.txt?", root), true},
+		{`{"path":"bin.dat"}`, "This tool cannot read binary files. The file appears to be a binary .dat file. Use a skill for this file type if one is available, or a shell command or script that can read the format.", true},
+		{`{"path":"noext"}`, "1\t\x00\x01\x02abc\uFFFD\n\n[This file has NUL bytes in its first 8 KB: binary data, UTF-16/UTF-32 without a byte-order mark, or text with embedded NULs. edit_file and write_file will refuse it: change it with a shell command that keeps its encoding, or ask the user whether to convert it to UTF-8.]", false},
+	}
+	for _, c := range cases {
+		res := run(t, reg, "read_file", c.in)
+		if res.Output != c.out || res.IsError != c.isErr {
+			t.Errorf("%s:\n got %q (err %v)\nwant %q (err %v)", c.in, res.Output, res.IsError, c.out, c.isErr)
+		}
+	}
+	// read data for clients.
+	res := run(t, reg, "read_file", `{"path":"short.txt","offset":2,"limit":2}`)
+	rd, _ := res.Data["read"].(map[string]any)
+	if rd["type"] != "text" || rd["lines"] != 2 || rd["start_line"] != 2 || rd["total_lines"] != 4 {
+		t.Fatalf("read data: %+v", res.Data)
+	}
+}
+
+// TOOL-20: the size and token limits and their texts.
+func TestReadFileLimits(t *testing.T) {
+	ws, reg := testWorkspace(t)
+	root := ws.Root()
+	// 320000 bytes: over 256KB.
+	var b strings.Builder
+	for i := 0; i < 8000; i++ {
+		fmt.Fprintf(&b, "%07d some filler text to make it big\n", i)
+	}
+	putFile(t, root, "big.txt", []byte(b.String()))
+	res := run(t, reg, "read_file", `{"path":"big.txt"}`)
+	want := "File content (312.5KB) exceeds maximum allowed size (256KB). Use offset and limit parameters to read specific portions of the file, or search for specific content instead of reading the whole file. To read it anyway, up to what still fits in your context, call read_file again with allow_large: true \u2014 only if you genuinely need all of it or the user asked for the whole file."
+	if !res.IsError || res.Output != want {
+		t.Fatalf("too large:\n got %q\nwant %q", res.Output, want)
+	}
+	// A range of it reads.
+	res = run(t, reg, "read_file", `{"path":"big.txt","offset":7999,"limit":5}`)
+	if res.IsError || res.Output != "7999\t0007998 some filler text to make it big\n8000\t0007999 some filler text to make it big\n8001\t" {
+		t.Fatalf("range: %q", res.Output)
+	}
+	// allow_large lifts the limits.
+	res = run(t, reg, "read_file", `{"path":"big.txt","allow_large":true}`)
+	if res.IsError || !strings.HasPrefix(res.Output, "1\t0000000 some") || strings.Contains(res.Output, "PARTIAL") {
+		t.Fatalf("allow_large: %.200q", res.Output)
+	}
+	// A whole read over the token cap shows its first page.
+	putFile(t, root, "mid.txt", []byte(strings.Repeat("line of some text\n", 7000)))
+	res = run(t, reg, "read_file", `{"path":"mid.txt"}`)
+	if res.IsError || !strings.Contains(res.Output, "\n\n[Truncated: PARTIAL view \u2014 mid.txt: showing lines 1-") ||
+		!strings.Contains(res.Output, "of 7001 total (31500 tokens, cap 25000). Call read_file with offset=") {
+		t.Fatalf("partial: %q", res.Output[len(res.Output)-600:])
+	}
+	// A range over the token cap is refused.
+	res = run(t, reg, "read_file", `{"path":"mid.txt","offset":2,"limit":7000}`)
+	if !res.IsError || !strings.HasPrefix(res.Output, "File content (31496 tokens) exceeds maximum allowed tokens (25000).") {
+		t.Fatalf("range over cap: %q", res.Output)
+	}
+}
+
+func pngBytes(t *testing.T, w, h int) []byte {
+	t.Helper()
+	img := image.NewRGBA(image.Rect(0, 0, w, h))
+	for i := 0; i < len(img.Pix); i += 4 {
+		img.Pix[i], img.Pix[i+1], img.Pix[i+2], img.Pix[i+3] = uint8(i), uint8(i>>8), 200, 255
+	}
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, img); err != nil {
+		t.Fatal(err)
+	}
+	return buf.Bytes()
+}
+
+// TOOL-21: an image is read as an image block; a large one is scaled to
+// 2000x2000 with Claude Code's note; a fake one is refused.
+func TestReadFileImage(t *testing.T) {
+	ws, reg := testWorkspace(t)
+	root := ws.Root()
+	small := pngBytes(t, 4, 4)
+	putFile(t, root, "red.png", small)
+	putFile(t, root, "noext", small)
+	putFile(t, root, "fake.png", []byte("<!DOCTYPE html><html>login</html>"))
+	putFile(t, root, "empty.png", nil)
+	putFile(t, root, "wide.png", pngBytes(t, 3000, 600))
+
+	for _, p := range []string{"red.png", "noext"} {
+		res := run(t, reg, "read_file", `{"path":"`+p+`"}`)
+		if res.IsError || len(res.Parts) != 1 || res.Parts[0].Type != tools.PartImage || res.Parts[0].MediaType != "image/png" ||
+			res.Parts[0].Data != base64.StdEncoding.EncodeToString(small) || res.Output != "Read image (73 bytes)" && !strings.HasPrefix(res.Output, "Read image (") {
+			t.Fatalf("%s: %+v", p, res)
+		}
+	}
+	res := run(t, reg, "read_file", `{"path":"wide.png"}`)
+	if res.IsError || len(res.Parts) != 2 || res.Parts[0].MediaType != "image/jpeg" ||
+		res.Parts[1].Text != "[Image: original 3000x600, displayed at 2000x400. Multiply coordinates by 1.50 to map to original image.]" {
+		t.Fatalf("wide: %+v", res.Parts)
+	}
+	data, _ := base64.StdEncoding.DecodeString(res.Parts[0].Data)
+	if cfg, _, err := image.DecodeConfig(bytes.NewReader(data)); err != nil || cfg.Width != 2000 || cfg.Height != 400 {
+		t.Fatalf("scaled: %+v %v", cfg, err)
+	}
+	res = run(t, reg, "read_file", `{"path":"fake.png"}`)
+	want := "File has an image extension but its content is not a valid PNG/JPEG/GIF/WebP. Detected: HTML document (starts with \"<!DOCTYPE html><html>log\"). This usually means a download saved an error/login page instead of the image. Use `file \"" + filepath.Join(root, "fake.png") + "\"` to confirm, or read it as text with execute_shell (e.g. `head -c 500`)."
+	if !res.IsError || res.Output != want {
+		t.Fatalf("fake:\n got %q\nwant %q", res.Output, want)
+	}
+	if res := run(t, reg, "read_file", `{"path":"empty.png"}`); !res.IsError || res.Output != "Image file is empty: "+filepath.Join(root, "empty.png") {
+		t.Fatalf("empty: %+v", res)
+	}
+}
+
+// TOOL-22: the pages parameter is checked as Claude Code checks it.
+func TestReadFilePages(t *testing.T) {
+	_, reg := testWorkspace(t)
+	for in, want := range map[string]string{
+		"1,3":  `Invalid pages parameter: "1,3". Give one page ("3") or one range ("1-5"), not a list. To read several pages or ranges, read each one separately. Pages are 1-indexed.`,
+		"0":    `Invalid pages parameter: "0". Give one page ("3") or one range ("1-5"), not a list. To read several pages or ranges, read each one separately. Pages are 1-indexed.`,
+		"1-21": `Page range "1-21" exceeds maximum of 20 pages per request. Please use a smaller range.`,
+		"3-":   `Page range "3-" exceeds maximum of 20 pages per request. Please use a smaller range.`,
+	} {
+		ex := tools.NewExecutor(reg, nil, 0, nil, nil)
+		raw, _ := json.Marshal(map[string]string{"path": "doc.pdf", "pages": in})
+		res, err := ex.ExecuteCall(t.Context(), tools.Call{SessionID: "ses_pages", Name: "read_file", Input: raw})
+		if err != nil || !res.IsError || res.Output != want {
+			t.Fatalf("%s: %+v %v", in, res, err)
+		}
+	}
+	for _, ok := range []string{"3", "1-5", " 2 - 4 ", "1-20"} {
+		if _, msg := parsePages(ok); msg != "" {
+			t.Fatalf("%q: %s", ok, msg)
+		}
+	}
+}
+
+// minimalPDF is a valid one-page PDF.
+func minimalPDF(pages int) []byte {
+	var b bytes.Buffer
+	var offs []int
+	obj := func(s string) {
+		offs = append(offs, b.Len())
+		b.WriteString(s)
+	}
+	b.WriteString("%PDF-1.4\n")
+	kids := ""
+	for i := 0; i < pages; i++ {
+		kids += fmt.Sprintf("%d 0 R ", 3+i)
+	}
+	obj("1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\n")
+	obj(fmt.Sprintf("2 0 obj << /Type /Pages /Kids [%s] /Count %d >> endobj\n", kids, pages))
+	for i := 0; i < pages; i++ {
+		obj(fmt.Sprintf("%d 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] >> endobj\n", 3+i))
+	}
+	xref := b.Len()
+	fmt.Fprintf(&b, "xref\n0 %d\n0000000000 65535 f \n", len(offs)+1)
+	for _, o := range offs {
+		fmt.Fprintf(&b, "%010d 00000 n \n", o)
+	}
+	fmt.Fprintf(&b, "trailer << /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n", len(offs)+1, xref)
+	return b.Bytes()
+}
+
+// TOOL-22: a PDF of up to 10 pages is a document block; a longer one
+// needs pages, which come as pictures.
+func TestReadFilePDF(t *testing.T) {
+	ws, reg := testWorkspace(t)
+	root := ws.Root()
+	small := minimalPDF(1)
+	putFile(t, root, "one.pdf", small)
+	putFile(t, root, "bad.pdf", []byte("not a pdf"))
+	res := run(t, reg, "read_file", `{"path":"one.pdf"}`)
+	text := fmt.Sprintf("PDF file read: %s (%s)", filepath.Join(root, "one.pdf"), humanBytes(int64(len(small))))
+	if res.IsError || res.Output != text || len(res.Parts) != 2 || res.Parts[1].Type != tools.PartDocument || res.Parts[1].MediaType != "application/pdf" {
+		t.Fatalf("one: %+v", res)
+	}
+	if res := run(t, reg, "read_file", `{"path":"bad.pdf"}`); !res.IsError || res.Output != "File is not a valid PDF (missing %PDF- header): "+filepath.Join(root, "bad.pdf") {
+		t.Fatalf("bad: %+v", res)
+	}
+	if _, err := os.Stat("/usr/bin/pdfinfo"); err != nil {
+		t.Skip("poppler-utils not installed")
+	}
+	putFile(t, root, "long.pdf", minimalPDF(12))
+	res = run(t, reg, "read_file", `{"path":"long.pdf"}`)
+	if !res.IsError || res.Output != `This PDF has 12 pages, which is too many to read at once. Use the pages parameter to read specific page ranges (e.g., pages: "1-5"). Maximum 20 pages per request.` {
+		t.Fatalf("long: %+v", res)
+	}
+	res = run(t, reg, "read_file", `{"path":"long.pdf","pages":"2-3"}`)
+	if res.IsError || len(res.Parts) != 3 || res.Parts[1].Type != tools.PartImage || res.Parts[1].MediaType != "image/jpeg" ||
+		!strings.HasPrefix(res.Output, "PDF pages extracted: 2 page(s) from ") {
+		t.Fatalf("pages: %+v", res.Output)
+	}
+	res = run(t, reg, "read_file", `{"path":"long.pdf","pages":"14"}`)
+	if !res.IsError || res.Output != `Requested page 14 is outside the document (PDF has 12 pages). Use a range within 1-12, maximum 20 pages per request (e.g. pages: "1-12").` {
+		t.Fatalf("out of range: %+v", res.Output)
+	}
+}
+
+const testNotebook = `{
+ "cells": [
+  {"cell_type": "markdown", "id": "m1", "metadata": {}, "source": ["# Title\n", "text"]},
+  {"cell_type": "code", "id": "c1", "execution_count": 1, "metadata": {},
+   "outputs": [
+    {"output_type": "stream", "name": "stdout", "text": ["hello\n"]},
+    {"output_type": "execute_result", "data": {"text/plain": ["42"]}, "metadata": {}, "execution_count": 1}
+   ],
+   "source": "print('hello')\n42"}
+ ],
+ "metadata": {"language_info": {"name": "python"}},
+ "nbformat": 4,
+ "nbformat_minor": 5
+}
+`
+
+// TOOL-23: a notebook is read as Claude Code renders its cells.
+func TestReadFileNotebook(t *testing.T) {
+	ws, reg := testWorkspace(t)
+	putFile(t, ws.Root(), "nb.ipynb", []byte(testNotebook))
+	res := run(t, reg, "read_file", `{"path":"nb.ipynb","offset":5}`)
+	want := "<cell id=\"m1\"><cell_type>markdown</cell_type># Title\ntext</cell id=\"m1\">\n<cell id=\"c1\">print('hello')\n42</cell id=\"c1\">\n\nhello\n\n\n42"
+	if res.IsError || res.Output != want || len(res.Parts) != 0 {
+		t.Fatalf("notebook:\n got %q\nwant %q", res.Output, want)
+	}
+	// An image output is an image block.
+	img := base64.StdEncoding.EncodeToString(pngBytes(t, 2, 2))
+	nb := strings.Replace(testNotebook, `"data": {"text/plain": ["42"]}`, `"data": {"text/plain": ["42"], "image/png": "`+img+`"}`, 1)
+	putFile(t, ws.Root(), "img.ipynb", []byte(nb))
+	res = run(t, reg, "read_file", `{"path":"img.ipynb"}`)
+	if res.IsError || len(res.Parts) != 2 || res.Parts[1].Type != tools.PartImage || res.Parts[1].Data != img {
+		t.Fatalf("image output: %+v", res.Parts)
+	}
+	putFile(t, ws.Root(), "bad.ipynb", []byte(`{"cells": [{"source": 3}]}`))
+	if res := run(t, reg, "read_file", `{"path":"bad.ipynb"}`); !res.IsError || res.Output != errNotebookShape {
+		t.Fatalf("bad: %+v", res)
+	}
+}
+
+// TOOL-24: search_files is Claude Code's Glob: rg --glob semantics,
+// hidden and ignored files listed, oldest first, "No files found", the
+// folder checks.
+func TestSearchFilesLikeGlob(t *testing.T) {
+	ws, reg := testWorkspace(t)
+	root := ws.Root()
+	base := time.Now().Add(-time.Hour)
+	for i, n := range []string{"sub/a.go", "sub/deep/b.go", "c.go", ".hidden/d.go", "x.txt"} {
+		p := putFile(t, root, n, []byte("x"))
+		mt := base.Add(time.Duration(i) * time.Minute)
+		if err := os.Chtimes(p, mt, mt); err != nil {
+			t.Fatal(err)
+		}
+	}
+	putFile(t, root, ".gitignore", []byte("c.go\n"))
+	if err := os.Chtimes(filepath.Join(root, ".gitignore"), base.Add(time.Hour), base.Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	cases := []struct {
+		in, out string
+		isErr   bool
+	}{
+		{`{"pattern":"*.go"}`, "sub/a.go\nsub/deep/b.go\nc.go\n.hidden/d.go", false},
+		{`{"pattern":"sub/*.go"}`, "sub/a.go", false},
+		{`{"pattern":"**/*","path":"sub"}`, "sub/a.go\nsub/deep/b.go", false},
+		{`{"pattern":"` + root + `/sub/**/*.go"}`, "sub/a.go\nsub/deep/b.go", false},
+		{`{"pattern":"*.nothing"}`, "No files found", false},
+		{`{"pattern":"*.go","path":"nope"}`, "Directory does not exist: nope. Note: your current working directory is " + root + ".", true},
+		{`{"pattern":"*.go","path":"x.txt"}`, "Path is not a directory: x.txt", true},
+	}
+	for _, c := range cases {
+		res := run(t, reg, "search_files", c.in)
+		if res.Output != c.out || res.IsError != c.isErr {
+			t.Errorf("%s:\n got %q\nwant %q", c.in, res.Output, c.out)
+		}
+	}
+	for i := 0; i < 105; i++ {
+		putFile(t, root, fmt.Sprintf("many/f%03d.md", i), nil)
+	}
+	res := run(t, reg, "search_files", `{"pattern":"many/*.md"}`)
+	lines := strings.Split(res.Output, "\n")
+	if len(lines) != 101 || lines[100] != "(Showing 100 of 105 matching files; 5 more are not listed. Narrow the pattern or path to see the rest.)" {
+		t.Fatalf("truncated: %d %q", len(lines), lines[len(lines)-1])
+	}
+}

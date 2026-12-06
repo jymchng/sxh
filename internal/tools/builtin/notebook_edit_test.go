@@ -1,0 +1,130 @@
+package builtin
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// TOOL-25: notebook_edit is Claude Code's NotebookEdit: it needs a read
+// of the notebook, replaces, inserts and deletes cells with its texts,
+// and writes the notebook back as JSON.stringify(nb, null, 1).
+func TestNotebookEditLikeClaudeCode(t *testing.T) {
+	ws, reg := testWorkspace(t)
+	call := sessionCaller(t, reg, "ses_nb")
+	p := putFile(t, ws.Root(), "nb.ipynb", []byte(testNotebook))
+	putFile(t, ws.Root(), "short.txt", []byte("a\n"))
+
+	edit := func(in map[string]any) (string, bool) {
+		res := call("notebook_edit", in)
+		return res.Output, res.IsError
+	}
+	// Not read yet.
+	if out, isErr := edit(map[string]any{"path": "nb.ipynb", "cell_id": "c1", "new_source": "x"}); !isErr || out != errNotRead {
+		t.Fatalf("unread: %q", out)
+	}
+	if res := call("read_file", map[string]any{"path": "nb.ipynb"}); res.IsError {
+		t.Fatal(res.Output)
+	}
+	cases := []struct {
+		in    map[string]any
+		out   string
+		isErr bool
+	}{
+		{map[string]any{"path": "nb.ipynb", "cell_id": "c1", "new_source": "print(1)"}, "Updated cell c1 with print(1)", false},
+		{map[string]any{"path": "nb.ipynb", "edit_mode": "insert", "cell_id": "m1", "new_source": "x=2"}, "Cell type is required when using edit_mode=insert.", true},
+		{map[string]any{"path": "nb.ipynb", "cell_id": "zzz", "new_source": "q"}, `Cell with ID "zzz" not found in notebook.`, true},
+		{map[string]any{"path": "nb.ipynb", "cell_id": "cell-9", "new_source": "q"}, "Cell with index 9 does not exist in notebook.", true},
+		{map[string]any{"path": "nb.ipynb", "new_source": "q"}, "Cell ID must be specified when not inserting a new cell.", true},
+		{map[string]any{"path": "short.txt", "cell_id": "a", "new_source": "q"}, "File must be a Jupyter notebook (.ipynb file). For editing other file types, use the edit_file tool.", true},
+		{map[string]any{"path": "nb.ipynb", "edit_mode": "delete", "cell_id": "cell-0", "new_source": ""}, "Deleted cell cell-0", false},
+		{map[string]any{"notebook_path": "nb.ipynb", "edit_mode": "insert", "cell_type": "markdown", "new_source": "# top"}, "", false},
+	}
+	for _, c := range cases {
+		out, isErr := edit(c.in)
+		if c.out == "" {
+			if isErr || !strings.HasPrefix(out, "Inserted cell ") || !strings.HasSuffix(out, " with # top") {
+				t.Fatalf("%v: %q", c.in, out)
+			}
+			continue
+		}
+		if out != c.out || isErr != c.isErr {
+			t.Fatalf("%v:\n got %q (err %v)\nwant %q", c.in, out, isErr, c.out)
+		}
+	}
+	data, _ := os.ReadFile(p)
+	got := string(data)
+	// The new markdown cell is first (8 hex digit id), the code cell was
+	// replaced (outputs cleared), the markdown cell deleted; keys keep
+	// their order, one-space indent, the final newline kept.
+	id := got[strings.Index(got, `"id": "`)+7:][:8]
+	want := `{
+ "cells": [
+  {
+   "cell_type": "markdown",
+   "id": "` + id + `",
+   "source": "# top",
+   "metadata": {}
+  },
+  {
+   "cell_type": "code",
+   "id": "c1",
+   "execution_count": null,
+   "metadata": {},
+   "outputs": [],
+   "source": "print(1)"
+  }
+ ],
+ "metadata": {
+  "language_info": {
+   "name": "python"
+  }
+ },
+ "nbformat": 4,
+ "nbformat_minor": 5
+}
+`
+	if got != want {
+		t.Fatalf("notebook:\n%s\nwant\n%s", got, want)
+	}
+	// edit_file refuses a notebook.
+	if res := call("edit_file", map[string]any{"path": "nb.ipynb", "old_string": "top", "new_string": "T"}); !res.IsError || res.Output != errEditNotebook {
+		t.Fatalf("edit_file: %+v", res)
+	}
+	// Changed on disk since the read.
+	touchLater(t, p)
+	if out, isErr := edit(map[string]any{"path": "nb.ipynb", "cell_id": "c1", "new_source": "y"}); !isErr || out != errModifiedSinceRead {
+		t.Fatalf("stale: %q", out)
+	}
+	// Markdown from code drops outputs and execution_count.
+	call("read_file", map[string]any{"path": "nb.ipynb"})
+	if out, isErr := edit(map[string]any{"path": "nb.ipynb", "cell_id": "c1", "cell_type": "markdown", "new_source": "md"}); isErr {
+		t.Fatal(out)
+	}
+	data, _ = os.ReadFile(p)
+	if strings.Contains(string(data), "outputs") || strings.Contains(string(data), "execution_count") {
+		t.Fatalf("markdown cell kept code keys:\n%s", data)
+	}
+}
+
+// Notebooks without cell ids (nbformat < 4.5) get none on insert.
+func TestNotebookEditOldFormat(t *testing.T) {
+	ws, reg := testWorkspace(t)
+	call := sessionCaller(t, reg, "ses_nb_old")
+	nb := `{"cells": [{"cell_type": "code", "metadata": {}, "source": ["a = 1\n"], "outputs": [], "execution_count": 3}], "metadata": {}, "nbformat": 4, "nbformat_minor": 2}`
+	p := putFile(t, ws.Root(), "old.ipynb", []byte(nb))
+	call("read_file", map[string]any{"path": filepath.Base(p)})
+	res := call("notebook_edit", map[string]any{"path": "old.ipynb", "edit_mode": "insert", "cell_id": "cell-0", "cell_type": "code", "new_source": "b = 2"})
+	if res.IsError || res.Output != "Inserted a new cell with b = 2" {
+		t.Fatalf("insert: %+v", res)
+	}
+	res = call("notebook_edit", map[string]any{"path": "old.ipynb", "cell_id": "cell-1", "new_source": "c = 3"})
+	if res.IsError || res.Output != "Updated cell cell-1 with c = 3" {
+		t.Fatalf("replace by index: %+v", res)
+	}
+	data, _ := os.ReadFile(p)
+	if strings.Contains(string(data), `"id"`) || !strings.Contains(string(data), `"source": "c = 3"`) || strings.HasSuffix(string(data), "\n") {
+		t.Fatalf("old notebook:\n%s", data)
+	}
+}

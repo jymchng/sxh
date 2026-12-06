@@ -45,11 +45,12 @@ error results anyway).
 
 | Tool | Notes |
 |---|---|
-| `read_file` | byte-capped reads, `offset`/`limit` lines |
+| `read_file` | Claude Code's Read: numbered lines (`N\t<line>`), `offset`/`limit`, its size and token limits and texts, `allow_large`; images as image blocks, PDFs (`pages`), notebooks as cells with outputs ([read-glob-notebook](cc-parity/read-glob-notebook.md)) |
 | `write_file` | atomic (temp + rename), creates parents, keeps an overwritten file's mode, writes a symbolic link's target; an existing file must have been read first and be unchanged since ([edit-grep](cc-parity/edit-grep.md)) |
 | `edit_file` | exact substring replace, optional replace_all; the file must have been read first; Claude Code's refusals |
 | `list_directory` | sorted entries |
-| `search_files` | glob (`**` recursion supported) below `path` (default: the workspace root) |
+| `search_files` | Claude Code's Glob: `pattern` below `path` (default: the workspace root), hidden and ignored files included, sorted by modification time, at most 100 with a truncation note, `No files found` |
+| `notebook_edit` | Claude Code's NotebookEdit: `replace`, `insert` or `delete` one cell of a `.ipynb` (`cell_id`, `new_source`, `cell_type`, `edit_mode`); needs a prior `read_file` of the notebook |
 | `search_text` | Claude Code's Grep: regex `pattern` below `path`, `glob`/`type`, output modes, context lines, `head_limit`/`offset`, ripgrep's ignore rules |
 | `execute_shell` | the user's shell with its snapshot, a working directory that carries over, per-call `timeout`, `description`, process group, output saved to a file past 30000 bytes — `ask` by default ([shell](protocol/shell.md)) |
 | `git_status` / `git_diff` / `git_commit` | porcelain/stat/commit |

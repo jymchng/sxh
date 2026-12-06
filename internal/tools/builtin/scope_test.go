@@ -48,7 +48,7 @@ func TestFileToolsOutsideThroughGate(t *testing.T) {
 	}
 	last := func() tools.CheckRequest { return gate.reqs[len(gate.reqs)-1] }
 
-	if res := call("read_file", map[string]any{"path": target}); res.IsError || res.Output != "alpha\nbeta needle\n" {
+	if res := call("read_file", map[string]any{"path": target}); res.IsError || res.Output != "1\talpha\n2\tbeta needle\n3\t" {
 		t.Fatalf("read outside: %+v", res)
 	}
 	if p := last().Path; p == nil || !p.Outside || p.Abs != target || p.Write || len(last().WorkingDirs) == 0 || last().WorkingDirs[0] != ws.Root() {

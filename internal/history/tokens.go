@@ -23,6 +23,11 @@ func EstimateText(s string) int64 {
 	return int64(len(s)+3) / 4
 }
 
+// imageTokens estimates an image block: Claude bills about
+// width*height/750 tokens, at most about 1600 for an image within its
+// size limits.
+const imageTokens = 1600
+
 // EstimateMessage estimates one provider message.
 func EstimateMessage(m providers.Message) int64 {
 	n := int64(perMessageOverhead)
@@ -34,6 +39,16 @@ func EstimateMessage(m providers.Message) int64 {
 			n += EstimateText(v.Name) + EstimateText(string(v.Input)) + perMessageOverhead
 		case providers.ToolResultBlock:
 			n += EstimateText(v.Content) + perMessageOverhead
+			for _, p := range v.Parts {
+				switch p.Type {
+				case "image":
+					n += imageTokens
+				case "document":
+					// A PDF costs about its text and a picture per page;
+					// its size is the only measure at hand.
+					n += int64(len(p.Data)) / 50
+				}
+			}
 		}
 	}
 	return n

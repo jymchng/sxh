@@ -213,7 +213,8 @@ func TestOversizedOutputCarriesArtifact(t *testing.T) {
 	if !res.Truncated || !strings.Contains(string(res.Artifact), "art_1") {
 		t.Fatalf("tool_result = %+v", res)
 	}
-	head := strings.SplitN(res.Output, "\n[full output", 2)[0]
+	// read_file numbers its lines ("1\t", TOOL-20).
+	head := strings.TrimPrefix(strings.SplitN(res.Output, "\n[full output", 2)[0], "1\t")
 	if !strings.HasPrefix(head, "é") || strings.ContainsRune(head, '�') {
 		t.Fatalf("cut inside a rune: %q", head)
 	}

@@ -45,7 +45,7 @@ func TestClaudeCodeAliases(t *testing.T) {
 	}
 	exec := tools.NewExecutor(reg, nil, 5*time.Second, observability.NewNopLogger(), nil)
 	res, err := exec.ExecuteCall(context.Background(), tools.Call{SessionID: "ses_1", Name: "Read", Input: json.RawMessage(`{"file_path":"f.txt","offset":2,"limit":2}`)})
-	if err != nil || res.IsError || res.Output != "two\nthree\n" {
+	if err != nil || res.IsError || res.Output != "2\ttwo\n3\tthree" {
 		t.Fatalf("Read: %+v %v", res, err)
 	}
 	res, err = exec.ExecuteCall(context.Background(), tools.Call{SessionID: "ses_1", Name: "TaskStop", Input: json.RawMessage(`{"task_id":"prc_7"}`)})
@@ -87,7 +87,7 @@ func TestReadFileSessionFiles(t *testing.T) {
 		}
 		return res
 	}
-	if res := read("ses_1", log); res.IsError || res.Output != "data of prc_1.log\n" {
+	if res := read("ses_1", log); res.IsError || res.Output != "1\tdata of prc_1.log\n2\t" {
 		t.Fatalf("session log: %+v", res)
 	}
 	if res := read("ses_2", log); !res.IsError {

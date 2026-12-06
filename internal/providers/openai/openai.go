@@ -80,6 +80,27 @@ type chatMessage struct {
 	ToolCallID string         `json:"tool_call_id,omitempty"`
 }
 
+// mediaParts maps the images and documents of a tool result onto chat
+// content parts (image_url and file data URLs), introduced by a text part
+// naming the call.
+func mediaParts(tr providers.ToolResultBlock) []any {
+	out := []any{map[string]any{"type": "text", "text": "Content of the tool result " + tr.CallID + ":"}}
+	n := 0
+	for _, p := range tr.Parts {
+		url := "data:" + p.MediaType + ";base64," + p.Data
+		switch p.Type {
+		case "image":
+			out = append(out, map[string]any{"type": "image_url", "image_url": map[string]any{"url": url}})
+		case "document":
+			n++
+			out = append(out, map[string]any{"type": "file", "file": map[string]any{
+				"filename": fmt.Sprintf("document-%d.pdf", n), "file_data": url,
+			}})
+		}
+	}
+	return out
+}
+
 type openToolCall struct {
 	Index    int    `json:"index,omitempty"`
 	ID       string `json:"id,omitempty"`
@@ -186,6 +207,7 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 			}
 			body.Messages = append(body.Messages, cm)
 		case providers.RoleTool:
+			var media []any
 			for _, b := range m.Blocks {
 				tr, ok := b.(providers.ToolResultBlock)
 				if !ok {
@@ -194,6 +216,15 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 				body.Messages = append(body.Messages, chatMessage{
 					Role: "tool", ToolCallID: tr.CallID, Content: tr.Content,
 				})
+				if tr.HasMedia() {
+					media = append(media, mediaParts(tr)...)
+				}
+			}
+			if len(media) > 0 {
+				// A tool message holds text only: the images and
+				// documents of the results follow in one user message,
+				// after every result of the response.
+				body.Messages = append(body.Messages, chatMessage{Role: "user", Content: media})
 			}
 		}
 	}

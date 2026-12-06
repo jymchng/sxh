@@ -24,6 +24,15 @@ func toolDisplay(name string, args []byte) (title, arg string) {
 		return "List", str("path")
 	case "search_files":
 		return "Search", str("pattern")
+	case "notebook_edit":
+		p := str("notebook_path")
+		if p == "" {
+			p = str("path")
+		}
+		if id := str("cell_id"); id != "" {
+			p += "@" + id
+		}
+		return "Edit Notebook", p
 	case "search_text":
 		if p := str("pattern"); p != "" {
 			return "Grep", p

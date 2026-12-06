@@ -43,6 +43,32 @@ type ToolResultBlock struct {
 	CallID  string
 	Content string
 	IsError bool
+	// Parts, when set, is the result's content as blocks (text, image,
+	// document), in order; Content is then its text. Adapters that
+	// cannot put images in a tool result send them in a user message
+	// right after the results (see the openai adapter).
+	Parts []ResultPart
+}
+
+// ResultPart is one content block of a tool result.
+type ResultPart struct {
+	// Type is "text", "image" or "document".
+	Type string
+	Text string
+	// MediaType and Data (base64) describe an image (image/png, ...) or
+	// a document (application/pdf).
+	MediaType string
+	Data      string
+}
+
+// HasMedia reports whether the result carries an image or a document.
+func (b ToolResultBlock) HasMedia() bool {
+	for _, p := range b.Parts {
+		if p.Type != "text" {
+			return true
+		}
+	}
+	return false
 }
 
 func (ToolResultBlock) BlockType() string { return "tool_result" }
