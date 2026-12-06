@@ -2809,5 +2809,35 @@
     "impl": "internal/tools/builtin/git.go (descriptions); docs/tools.md",
     "tests": "go test ./internal/tools/builtin",
     "notes": "Audit and remaining differences: docs/cc-parity/tool-audit.md."
+  },
+  "TOOL-60": {
+    "status": "done",
+    "impl": "internal/interactions/interactions.go (Option.Preview); internal/tools/builtin/ask.go (schema, preview feature text)",
+    "tests": "go test ./internal/interactions -run TestQuestionPreviewsAndAnnotations",
+    "notes": "docs/cc-parity/tool-audit.md 2.6."
+  },
+  "TOOL-61": {
+    "status": "done",
+    "impl": "internal/interactions/interactions.go (Annotation, ParseQuestionAnswer, QuestionResult); internal/server/routes_interactions.go (question_previews); docs/protocol/interactions.md",
+    "tests": "go test ./internal/interactions -run TestQuestionPreviewsAndAnnotations; go test ./internal/tui/app -run TestQuestionPreviewAnswer",
+    "notes": "Claude Code's unanswered/skipped annotations and text/number questions are not ported."
+  },
+  "TOOL-62": {
+    "status": "done",
+    "impl": "internal/tui/dialogs/question.go (previewView, previewBox, notesLine); internal/tui/app/interactions.go",
+    "tests": "go test ./internal/tui/dialogs -run TestQuestionPreview; go test ./internal/tui/app -run 'TestGoldenQuestionPreview|TestQuestionPreviewAnswer'",
+    "notes": "Preview text is drawn verbatim (monospace), not re-rendered as Markdown."
+  },
+  "TOOL-63": {
+    "status": "done",
+    "impl": "internal/web/preflight.go; internal/web/fetch.go (Fetcher.Preflight); internal/application/web.go",
+    "tests": "go test ./internal/web -run 'TestDomainPreflight|TestDomainCheckCacheBounds'",
+    "notes": "Tests use an httptest stand-in; docs/cc-parity/web-tools.md."
+  },
+  "TOOL-64": {
+    "status": "done",
+    "impl": "internal/config/web.go (skip_preflight, preflight_url); internal/application/web.go; docs/configuration.md",
+    "tests": "go test ./internal/web -run TestDomainPreflight; go test ./internal/config",
+    "notes": ""
   }
 }

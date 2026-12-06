@@ -56,11 +56,19 @@ Model-facing texts name sxh's tools (`web_fetch`, `web_search`,
 
 ## 3. Remaining differences
 
-1. **Domain safety preflight.** Claude Code asks
-   `api.anthropic.com/api/web/domain_info` before each fetch
-   (`Claude Code is unable to fetch from <host>`, skipped by
-   `skipWebFetchPreflight`). sxh does not call Anthropic's service; it
-   behaves as Claude Code with `skipWebFetchPreflight: true`.
+1. **Domain safety preflight.** Aligned (TOOL-63, TOOL-64): before each
+   fetch (after the cache), sxh asks
+   `api.anthropic.com/api/web/domain_info?domain=<host>` as Claude Code
+   does (10 s request, 30 s overall, allowed hosts remembered 5 minutes,
+   128 at most). `can_fetch: true` allows; another 200 answer refuses with
+   `sxh is unable to fetch from <host>` (Claude Code names itself there);
+   no verdict refuses with `Unable to verify if domain <host> is safe to
+   fetch. This may be due to network restrictions or enterprise security
+   policies blocking claude.ai.`, an HTTP 429 with Claude Code's
+   rate-limit text. `web.fetch.skip_preflight` (Claude Code's
+   `skipWebFetchPreflight`) or `SXH_SKIP_WEBFETCH_PREFLIGHT` turns it off;
+   `web.fetch.preflight_url` names another service. Code:
+   `internal/web/preflight.go`.
 2. **Quote-cap post-processing** (`tengu_web_fetch_quote_cap`, an
    experiment on Haiku 4.5 first-party: system-prompt variant and
    cutting long copied runs) is not ported; sxh always uses the default
@@ -78,7 +86,8 @@ Model-facing texts name sxh's tools (`web_fetch`, `web_search`,
 
 ## 4. Tests
 
-- `internal/web`: TestHTMLToMarkdown, TestPreapproved, TestPermittedRedirect,
+- `internal/web`: TestDomainPreflight, TestDomainCheckCacheBounds (an
+  httptest stand-in for the domain service), TestHTMLToMarkdown, TestPreapproved, TestPermittedRedirect,
   TestFetch (http→https, cache, same/cross-host redirect, loop, 429 with
   Retry-After, 10 MB cap, dotless host, credentials), TestFetchTool
   (secondary prompt, 404, long page and offset, past end, validation),
