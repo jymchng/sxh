@@ -65,7 +65,8 @@ session's interactions (its plan file stays under `<data_dir>/plans`).
       "header": "Database",
       "options": [
         {"label": "SQLite", "description": "Embedded, no server"},
-        {"label": "Postgres", "description": "Needs a server"}
+        {"label": "Postgres", "description": "Needs a server",
+         "preview": "services:\n  db:\n    image: postgres:17"}
       ],
       "multiSelect": false
     }
@@ -77,11 +78,17 @@ session's interactions (its plan file stays under `<data_dir>/plans`).
 AskUserQuestion limits); question texts are distinct; `header` is a short chip
 label (at most 40 bytes). `multiSelect` is Claude Code's spelling; the older
 `multi_select` is accepted, and the interaction payload carries `multi_select`.
-The client adds its own free-text choice (the `{other}` answer). The tool
+An option may carry a `preview` (Claude Code's preview field, at most 16 KiB):
+Markdown that a client shows in a monospace box beside the options while the
+option is focused (feature `question_previews`). Previews are meant for
+single-select questions; the tool description tells the model so. The client
+adds its own free-text choice (the `{other}` answer). The tool
 result is Claude Code's: `Your questions have been answered: "Q"="A", …. You
 can now continue with these answers in mind.`, or, when an answer is the
 user's own text, `The user answered: "Q"="A", …. Read the answers carefully —
-…`. When the user declines, or the interaction
+…`. A question's annotation follows its answer, as in Claude Code:
+`"Q"="A" selected preview:\n<preview>` and ` notes: <notes>`; notes make the
+result the second form. When the user declines, or the interaction
 expires, the result says so and is an error result; the turn continues.
 Invalid input is an error result without an interaction.
 
@@ -186,6 +193,21 @@ Question answer:
 Keys are the question texts. Every question must be answered. A value is one
 option label, a list of labels (only for `multi_select`), or `{"other":
 "<free text>"}`.
+
+An answer may add Claude Code's `annotations` (feature `question_previews`),
+keyed by question text:
+
+```json
+{"answers": {"Which database should the service use?": "Postgres"},
+ "annotations": {"Which database should the service use?": {
+   "preview": "services:\n  db:\n    image: postgres:17",
+   "notes": "use the managed instance in production"}}}
+```
+
+`preview` is the preview of the option the user chose (it must be one of that
+question's option previews); `notes` (at most 8192 bytes) is free text the
+user added. Empty annotations are dropped; an unknown question or field is
+refused.
 
 Plan answer:
 

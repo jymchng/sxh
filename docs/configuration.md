@@ -463,7 +463,8 @@ any type) stays distinct from `SXH_ANTHROPIC_CUSTOM_HEADERS`.
 ```json
 {
   "web": {
-    "fetch":  { "provider": "", "model": "", "cache_ttl": "15m", "disabled": false },
+    "fetch":  { "provider": "", "model": "", "cache_ttl": "15m", "disabled": false,
+                "skip_preflight": false },
     "search": { "backend": "auto", "provider": "", "model": "",
                 "url": "", "api_key_env": "", "max_per_session": 200 }
   }
@@ -476,6 +477,8 @@ any type) stays distinct from `SXH_ANTHROPIC_CUSTOM_HEADERS`.
 | `web.fetch.provider`, `web.fetch.model` | `SXH_ANTHROPIC_DEFAULT_HAIKU_MODEL`, `SXH_ANTHROPIC_SMALL_FAST_MODEL` (anthropic only, when `model` is empty) | the session's provider and model |
 | `web.fetch.cache_ttl` | `SXH_WEBFETCH_CACHE_TTL_MS` | `15m` |
 | — | `SXH_WEBFETCH_DEADLINE_MS` | `300000` (one fetch, redirects included) |
+| `web.fetch.skip_preflight` | `SXH_SKIP_WEBFETCH_PREFLIGHT` | `false` (the domain safety check runs) |
+| `web.fetch.preflight_url` | — | `https://api.anthropic.com/api/web/domain_info?domain=` |
 | `web.search.backend` | — | `auto` |
 | `web.search.provider`, `web.search.model` | — | the session's provider and model |
 | `web.search.url` | `SXH_SEARXNG_URL` (searxng) | the API's public endpoint |
@@ -489,6 +492,17 @@ set; otherwise the session's provider, with the Haiku model named by
 anthropic provider, else the session's model. Pages are fetched through
 the session's network settings (proxy, CA, the session's environment;
 see `network`).
+
+**Domain safety check.** Before a page is fetched, `web_fetch` asks
+Anthropic's domain service (`preflight_url` followed by the host) whether
+the host may be fetched, as Claude Code does. An allowed host is
+remembered for 5 minutes; a blocked one is refused with `sxh is unable to
+fetch from <host>`; when the service gives no verdict (network, timeout,
+HTTP error) the fetch is refused with `Unable to verify if domain <host>
+is safe to fetch. …` (a rate-limit text for HTTP 429). Where the service
+cannot be reached (restricted networks, offline use), set
+`web.fetch.skip_preflight` (Claude Code's `skipWebFetchPreflight`) or
+`SXH_SKIP_WEBFETCH_PREFLIGHT=1`.
 
 **Search backends** (`web.search.backend`):
 

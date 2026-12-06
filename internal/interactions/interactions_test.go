@@ -682,3 +682,57 @@ func TestQuestionResultTexts(t *testing.T) {
 		t.Fatalf("multiSelect: %v %+v", err, out)
 	}
 }
+
+// Option previews and answer annotations (TOOL-60, TOOL-61): the preview
+// is accepted in the input, the annotations are checked against the
+// questions, and the result text is Claude Code's.
+func TestQuestionPreviewsAndAnnotations(t *testing.T) {
+	in := json.RawMessage(`{"questions":[{"question":"Which layout?","header":"Layout","options":[` +
+		`{"label":"Grid","description":"Cards","preview":"+--+--+\n|a |b |\n+--+--+"},` +
+		`{"label":"List","preview":"- a\n- b"}]},` +
+		`{"question":"Which DB?","header":"DB","options":[{"label":"SQLite"},{"label":"Postgres"}]}]}`)
+	var p QuestionPayload
+	if err := decodeStrict(builtin.NormalizeAskInput(in), &p); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.Validate(); err != nil || p.Questions[0].Options[1].Preview != "- a\n- b" {
+		t.Fatalf("validate: %v %+v", err, p)
+	}
+	big := p
+	big.Questions = append([]Question{}, p.Questions...)
+	big.Questions[1].Options = []Option{{Label: "x", Preview: strings.Repeat("p", MaxPreviewText+1)}, {Label: "y"}}
+	if err := big.Validate(); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("oversized preview: %v", err)
+	}
+
+	raw := json.RawMessage(`{"answers":{"Which layout?":"Grid","Which DB?":"SQLite"},` +
+		`"annotations":{"Which layout?":{"preview":"+--+--+\n|a |b |\n+--+--+"},"Which DB?":{}}}`)
+	a, norm, err := ParseQuestionAnswer(p, raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(norm), `"annotations":{"Which layout?":{"preview":`) || strings.Contains(string(norm), `"Which DB?":{}`) {
+		t.Fatalf("normalised: %s", norm)
+	}
+	want := "Your questions have been answered: \"Which layout?\"=\"Grid\" selected preview:\n+--+--+\n|a |b |\n+--+--+, \"Which DB?\"=\"SQLite\". You can now continue with these answers in mind."
+	if got := QuestionResult(p, a); got != want {
+		t.Fatalf("result:\n%s\nwant:\n%s", got, want)
+	}
+	// Notes make it "The user answered: …".
+	a.Annotations["Which DB?"] = Annotation{Notes: "only for dev"}
+	want = "The user answered: \"Which layout?\"=\"Grid\" selected preview:\n+--+--+\n|a |b |\n+--+--+, \"Which DB?\"=\"SQLite\" notes: only for dev. Read the answers carefully — they may request clarification, changes, or that you not proceed — and follow what they actually say."
+	if got := QuestionResult(p, a); got != want {
+		t.Fatalf("result with notes:\n%s", got)
+	}
+
+	for name, bad := range map[string]string{
+		"unknown question": `{"answers":{"Which layout?":"Grid","Which DB?":"SQLite"},"annotations":{"Nope?":{"notes":"x"}}}`,
+		"foreign preview":  `{"answers":{"Which layout?":"Grid","Which DB?":"SQLite"},"annotations":{"Which layout?":{"preview":"made up"}}}`,
+		"long notes":       `{"answers":{"Which layout?":"Grid","Which DB?":"SQLite"},"annotations":{"Which DB?":{"notes":"` + strings.Repeat("n", MaxNotesText+1) + `"}}}`,
+		"unknown field":    `{"answers":{"Which layout?":"Grid","Which DB?":"SQLite"},"annotations":{"Which DB?":{"unanswered":"skipped"}}}`,
+	} {
+		if _, _, err := ParseQuestionAnswer(p, json.RawMessage(bad)); !errors.Is(err, ErrInvalid) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}

@@ -63,12 +63,19 @@ const (
 	maxLabelText    = 200
 	maxOtherText    = 16 << 10
 	maxFeedbackText = 64 << 10
+	// MaxPreviewText bounds an option's preview; MaxNotesText the notes
+	// the user adds to a question (Claude Code: 8192 characters).
+	MaxPreviewText = 16 << 10
+	MaxNotesText   = 8192
 )
 
-// Option is one selectable answer.
+// Option is one selectable answer. Preview is Claude Code's optional
+// preview content (a mockup, a code snippet), shown as Markdown in a
+// monospace box beside the options of a single-select question.
 type Option struct {
 	Label       string `json:"label"`
 	Description string `json:"description,omitempty"`
+	Preview     string `json:"preview,omitempty"`
 }
 
 // Question is one question with its options.
@@ -113,6 +120,9 @@ func (p QuestionPayload) Validate() error {
 			}
 			if labels[o.Label] {
 				return fmt.Errorf("%w: question %d repeats the option %q", ErrInvalid, i+1, o.Label)
+			}
+			if len(o.Preview) > MaxPreviewText {
+				return fmt.Errorf("%w: question %d option %d preview is longer than %d bytes", ErrInvalid, i+1, j+1, MaxPreviewText)
 			}
 			labels[o.Label] = true
 		}
@@ -170,9 +180,19 @@ func (a AnswerValue) MarshalJSON() ([]byte, error) {
 	return json.Marshal(a.Labels[0])
 }
 
-// QuestionAnswer is the answer to a question interaction.
+// Annotation is Claude Code's per-question annotation: the preview of
+// the option the user chose (when the question had previews) and the
+// notes the user added.
+type Annotation struct {
+	Preview string `json:"preview,omitempty"`
+	Notes   string `json:"notes,omitempty"`
+}
+
+// QuestionAnswer is the answer to a question interaction. Annotations
+// are keyed by question text.
 type QuestionAnswer struct {
-	Answers map[string]AnswerValue `json:"answers"`
+	Answers     map[string]AnswerValue `json:"answers"`
+	Annotations map[string]Annotation  `json:"annotations,omitempty"`
 }
 
 // ParseQuestionAnswer validates raw against the questions asked: every
@@ -231,6 +251,32 @@ func ParseQuestionAnswer(p QuestionPayload, raw json.RawMessage) (QuestionAnswer
 			}
 			picked[l] = true
 		}
+	}
+	for text, an := range a.Annotations {
+		q, ok := byText[text]
+		if !ok {
+			return a, nil, fmt.Errorf("%w: annotation %q is not one of the questions asked", ErrInvalid, text)
+		}
+		if len(an.Notes) > MaxNotesText {
+			return a, nil, fmt.Errorf("%w: notes on %q are longer than %d bytes", ErrInvalid, text, MaxNotesText)
+		}
+		if an.Preview != "" {
+			found := false
+			for _, o := range q.Options {
+				if o.Preview != "" && o.Preview == an.Preview {
+					found = true
+				}
+			}
+			if !found {
+				return a, nil, fmt.Errorf("%w: annotation preview of %q is not one of its options' previews", ErrInvalid, text)
+			}
+		}
+		if an == (Annotation{}) {
+			delete(a.Annotations, text)
+		}
+	}
+	if len(a.Annotations) == 0 {
+		a.Annotations = nil
 	}
 	norm, err := json.Marshal(a)
 	if err != nil {
@@ -318,8 +364,10 @@ func RequiredRole(k Kind) string {
 // QuestionResult renders the answers as the tool result the model reads,
 // in Claude Code's words: `Your questions have been answered: "Q"="A",
 // …. You can now continue with these answers in mind.` when every answer
-// is one of the options, and `The user answered: "Q"="A", …. Read the
-// answers carefully — …` when one is the user's own text.
+// is one of the options and no notes were added, and `The user answered:
+// "Q"="A", …. Read the answers carefully — …` otherwise. A question's
+// annotation follows its answer: ` selected preview:\n<preview>` and
+// ` notes: <notes>`.
 func QuestionResult(p QuestionPayload, a QuestionAnswer) string {
 	parts := make([]string, 0, len(p.Questions))
 	allOptions := true
@@ -329,7 +377,22 @@ func QuestionResult(p QuestionPayload, a QuestionAnswer) string {
 		if v.Other != "" {
 			ans, allOptions = v.Other, false
 		}
-		parts = append(parts, `"`+q.Question+`"="`+ans+`"`)
+		an := a.Annotations[q.Question]
+		if ans == "" && an.Notes == "" {
+			continue
+		}
+		part := `"` + q.Question + `"=(no option selected)`
+		if ans != "" {
+			part = `"` + q.Question + `"="` + ans + `"`
+		}
+		if an.Preview != "" {
+			part += " selected preview:\n" + an.Preview
+		}
+		if an.Notes != "" {
+			part += " notes: " + an.Notes
+			allOptions = false
+		}
+		parts = append(parts, part)
 	}
 	if len(parts) == 0 {
 		return "The user did not answer the questions."

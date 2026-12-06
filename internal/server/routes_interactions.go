@@ -24,11 +24,14 @@ const (
 	// FeatureEnterPlanMode: the model can ask to enter plan mode
 	// (enter_plan_mode, TOOL-37).
 	FeatureEnterPlanMode = "enter_plan_mode"
+	// FeatureQuestionPreviews: ask_user_question options carry a
+	// preview, and a question answer takes annotations (TOOL-60, TOOL-61).
+	FeatureQuestionPreviews = "question_previews"
 )
 
 func init() {
 	RegisterRoutes("interactions", interactionRoutes)
-	RegisterFeatures(FeatureQuestions, FeaturePlanMode, FeaturePlanFiles, FeatureEnterPlanMode)
+	RegisterFeatures(FeatureQuestions, FeaturePlanMode, FeaturePlanFiles, FeatureEnterPlanMode, FeatureQuestionPreviews)
 }
 
 func interactionsModule(s *Server) (*interactions.Module, *jsonrpc.Error) {
