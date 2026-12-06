@@ -4,6 +4,14 @@ Running log of the sxh-tui build (Claude Code parity terminal client for sxh).
 Newest entry first. Plan and ownership: `docs/tui/plan.md`. Requirement status:
 `docs/tui/traceability.md`. Working rules: `AGENTS.md` / `CLAUDE.md`.
 
+## 2026-12-06 18:15 CET: remaining tool gaps merged (v0.1.13 to v0.1.16)
+
+**Landed on `main`:** `worktree-agent-toolsearch` (v0.1.13: rarely used built-ins deferred behind ToolSearch, `tools.defer_builtins`; TOOL-55..59), `worktree-agent-cmdnoarg` (v0.1.14: /output-style list, /add-dir dialog, silent /rewind, /add-dir and /cd texts; TOOL-65..69), `worktree-agent-worktree` (v0.1.15: `enter_worktree`/`exit_worktree` move the session, `task` `isolation: "worktree"`; TOOL-50..54), `worktree-agent-askweb` (v0.1.16: `ask_user_question` previews and annotations, `web_fetch` domain safety check; TOOL-60..64). Implementers ran on Fable. Conflicts only in requirements.md and traceability.json/md, resolved by keeping both sides.
+
+**Tests:** gofmt, vet and build clean for each version. `go test ./...`: v0.1.13 and v0.1.14 fully green; v0.1.15 failed only `TestEventLanesLag` (latency threshold, under load; 3/3 alone), v0.1.16 only `TestParentPollingIsRefusedAndNoticeIsSingle` (load timing; 180 runs at -cpu 1,2,8 and 20 with -race pass). Live on the gateway (gpt-6-luna): the model loaded `web_fetch` with ToolSearch `select:web_fetch`, the domain check passed, and it returned "Example Domain".
+
+**Decisions:** `web_fetch`'s domain check is on by default, as in Claude Code (`web.fetch.skip_preflight` turns it off). New rule: always commit and push often.
+
 ## 2026-12-06 12:52 CET: tool alignment merged (v0.1.9 to v0.1.12)
 
 **Landed on `main`:** `worktree-agent-readnb` (v0.1.9: read_file/Read, search_files/Glob, notebook_edit; TOOL-20..27), `worktree-agent-web` (v0.1.10: web_fetch, web_search; TOOL-10..17), `worktree-agent-toolaudit` (v0.1.11: remaining tools, enter_plan_mode, Claude Code call aliases; TOOL-30..41), `worktree-agent-localrec` (v0.1.12: twenty slash commands keep their outcomes as Claude Code does; feature local_command_display). Merge conflicts in requirements.md, traceability.json, tools.md, loop.go and aliases.go were resolved by keeping both sides.

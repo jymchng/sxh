@@ -3,6 +3,23 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-06 18:25 CET (finished: the remaining tool gaps)
+
+**Owner:** Read 06-12-2026-2313.txt and finish where you left off.
+
+The four gaps left after v0.1.12 are closed and released as v0.1.13 to v0.1.16 (Linux and macOS, amd64 and arm64). The implementers ran on Fable this time.
+
+- **v0.1.13, ToolSearch deferral:** rarely used built-ins (todo, cron, plan mode, monitor, process_stop, notebook_edit, web_fetch, web_search, send_message, worktree tools) are left out of the first request and announced by name; the model loads them with ToolSearch, as in Claude Code. `tools.defer_builtins: false` turns it off.
+- **v0.1.14, commands:** `/output-style` with no argument prints Claude Code's list; `/add-dir` with no path opens the "Add directory to workspace" dialog; a clean `/rewind` shows nothing; `/add-dir` and `/cd` use Claude Code's texts.
+- **v0.1.15, worktrees:** new `enter_worktree`/`exit_worktree` (EnterWorktree/ExitWorktree) move the session (root, shell cwd, file state) into `.sxh-worktrees/<name>` and back; `exit_worktree remove` refuses with changes unless `discard_changes`. `task` accepts `isolation: "worktree"` (an unchanged worktree is removed) and `name`.
+- **v0.1.16, questions and fetch:** `ask_user_question` options take a `preview`, shown side by side in the TUI (stacked when narrow), and the answer carries notes and the chosen preview as annotations. `web_fetch` runs Claude Code's domain safety check first.
+
+**Checks:** gofmt, vet and build clean. `go test ./...` was green for v0.1.13 and v0.1.14. For v0.1.15 and v0.1.16 one timing test failed in each full run under load (`TestEventLanesLag`, `TestParentPollingIsRefusedAndNoticeIsSingle`); both pass alone, the second over 180 runs and 20 race runs. Live on the gateway: the model loaded `web_fetch` with ToolSearch, the domain check passed, and the fetch answered "Example Domain".
+
+**Decision for you:** the domain check is on by default, as in Claude Code, so each new host first calls `api.anthropic.com`; offline it refuses fetches until `web.fetch.skip_preflight` (or `SXH_SKIP_WEBFETCH_PREFLIGHT=1`) is set. Say if you want it off by default.
+
+**Still different** (listed in `docs/cc-parity/`): deferred names go in the system prompt, not a system-reminder; `select:` needs sxh names; no Tab completion in the /add-dir dialog and no "remember" prompt for `/add-dir <path>`; `/cd` moves only the shell; new worktrees start from HEAD (no `worktree.baseRef`), and `exit_worktree` does not check for running background tasks; text/number questions and HTML previews are not ported.
+
 ## 2026-12-06 17:15 CET (where the worktrees are)
 
 **Owner:** Tell me where are the worktrees located.
