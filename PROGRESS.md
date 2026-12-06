@@ -21,7 +21,7 @@ Newest entry first. Plan and ownership: `docs/tui/plan.md`. Requirement status:
   - Study: `docs/cc-parity/tool-scope.md`.
   - The shipped rules allow reads only through the default effect, which does not cover paths outside, so outside reads ask by default.
 
-**Tests:** gofmt clean; vet, build and the full `go test ./...` pass on merged main for v0.1.4 and v0.1.5. The traceability conflict from the merge was resolved by regenerating the table. The v0.1.4 release is published.
+**Tests:** gofmt clean; vet, build and the full `go test ./...` pass on merged main for v0.1.4 and v0.1.5. The traceability conflict from the merge was resolved by regenerating the table. The v0.1.4 and v0.1.5 releases are published (Linux and macOS, amd64 and arm64).
 
 **Open:**
 - Goal deferral state is kept in memory, so a daemon restart forgets it.
