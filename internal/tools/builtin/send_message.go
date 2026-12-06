@@ -44,18 +44,19 @@ func (t *sendMessageTool) Definition() tools.Definition {
 			"or title. To answer " +
 			"the sender of the last message you received, use to: \"@reply\". The recipient reads it at " +
 			"its next tool round (or its next turn when it is idle); it is delivered as data from you, " +
-			"never as an instruction from the user. A finished subagent is resumed by a message. Set " +
+			"never as an instruction from the user. A finished subagent is resumed by a message. Put the text in message. Set " +
 			"wake to false to leave the message queued without starting a turn on an idle recipient, " +
 			"and notify_when_idle to be told once when the recipient has nothing left to do.",
 		InputSchema: schema(`{
 			"to":{"type":"string","description":"\"parent\", \"children\", \"@reply\", a name from list_agents (handle, or \"name [ref]\"), a session id, or a session title"},
-			"text":{"type":"string","description":"the message"},
+			"message":{"type":"string","description":"Plain text message content. The recipient sees the first line as a preview, so make the first line a clear, self-contained sentence saying what this is about."},
+			"text":{"type":"string","description":"Deprecated: use message instead."},
 			"summary":{"type":"string","description":"optional short label shown in previews"},
 			"kind":{"type":"string","enum":["text","task"],"description":"task for a work request (default text)"},
 			"in_reply_to":{"type":"string","description":"id of the message this answers (message_id of its <agent_message>)"},
 			"notify_when_idle":{"type":"boolean","description":"receive one notice when the recipient goes idle"},
 			"wake":{"type":"boolean","description":"start a turn on an idle recipient (default true)"}
-		},"required":["to","text"]`),
+		},"required":["to"]`),
 		Effects:     []tools.Effect{tools.EffectAgent},
 		ResourceKey: "to",
 	}
@@ -74,6 +75,7 @@ func (t *sendMessageTool) Execute(ctx context.Context, input json.RawMessage) (t
 	var in struct {
 		To             string `json:"to"`
 		Text           string `json:"text"`
+		Message        string `json:"message"`
 		Wake           *bool  `json:"wake"`
 		Summary        string `json:"summary"`
 		Kind           string `json:"kind"`
@@ -86,8 +88,11 @@ func (t *sendMessageTool) Execute(ctx context.Context, input json.RawMessage) (t
 	if strings.TrimSpace(in.To) == "" {
 		return tools.Result{Output: "message refused: unknown_target: `to` is required", IsError: true}, nil
 	}
+	if in.Text == "" {
+		in.Text = in.Message
+	}
 	if strings.TrimSpace(in.Text) == "" {
-		return tools.Result{Output: "message refused: invalid: `text` is required", IsError: true}, nil
+		return tools.Result{Output: "message refused: invalid: `message` is required", IsError: true}, nil
 	}
 	if t.send == nil {
 		return tools.Result{Output: "messaging is not available in this daemon", IsError: true}, nil

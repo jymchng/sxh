@@ -25,17 +25,71 @@ const (
 	ToolExitPlanMode    = "exit_plan_mode"
 )
 
+// askUserQuestionSchema is Claude Code's AskUserQuestion input (2.1.336):
+// 1-4 questions, 2-4 options each, multiSelect. ask_user_question also
+// accepts the older multi_select spelling.
 const askUserQuestionSchema = `{"type":"object","properties":{` +
-	`"questions":{"type":"array","minItems":1,"maxItems":4,"description":"One to four questions, asked together.","items":{"type":"object","properties":{` +
-	`"question":{"type":"string","description":"The complete question, ending with a question mark."},` +
-	`"header":{"type":"string","description":"A very short label for the question (at most 12 characters shown), e.g. \"Database\"."},` +
-	`"options":{"type":"array","minItems":2,"maxItems":6,"description":"Two to six distinct choices. The user can always type another answer instead.","items":{"type":"object","properties":{` +
-	`"label":{"type":"string","description":"The choice, one to five words."},` +
-	`"description":{"type":"string","description":"What choosing it means or implies."}},` +
+	`"questions":{"type":"array","minItems":1,"maxItems":4,"description":"Questions to ask the user (1-4 questions)","items":{"type":"object","properties":{` +
+	`"question":{"type":"string","description":"The complete question to ask the user. Should be clear, specific, and end with a question mark. Example: \"Which library should we use for date formatting?\" If multiSelect is true, phrase it accordingly, e.g. \"Which features do you want to enable?\""},` +
+	`"header":{"type":"string","description":"Very short label displayed as a chip/tag (max 12 chars). Examples: \"Auth method\", \"Library\", \"Approach\"."},` +
+	`"options":{"type":"array","minItems":2,"maxItems":4,"description":"The available choices for this question. Must have 2-4 options. Each option should be a distinct, mutually exclusive choice (unless multiSelect is enabled). There should be no 'Other' option, that will be provided automatically.","items":{"type":"object","properties":{` +
+	`"label":{"type":"string","description":"The display text for this option that the user will see and select. Should be concise (1-5 words) and clearly describe the choice."},` +
+	`"description":{"type":"string","description":"Explanation of what this option means or what will happen if chosen. Useful for providing context about trade-offs or implications."}},` +
 	`"required":["label"],"additionalProperties":false}},` +
-	`"multi_select":{"type":"boolean","description":"Allow choosing several options."}},` +
+	`"multiSelect":{"type":"boolean","default":false,"description":"Set to true to allow the user to select multiple options instead of just one. Use when choices are not mutually exclusive."}},` +
 	`"required":["question","header","options"],"additionalProperties":false}}},` +
 	`"required":["questions"],"additionalProperties":false}`
+
+// askUserQuestionDescription is Claude Code's AskUserQuestion prompt with
+// sxh tool names.
+const askUserQuestionDescription = `Use this tool when you need to ask the user questions during execution. This allows you to:
+1. Gather user preferences or requirements
+2. Clarify ambiguous instructions
+3. Get decisions on implementation choices as you work
+4. Offer choices to the user about what direction to take.
+
+Usage notes:
+- Users will always be able to select "Other" to provide custom text input
+- Use multiSelect: true to allow multiple answers to be selected for a question
+- If you recommend a specific option, make that the first option in the list and add "(Recommended)" at the end of the label
+
+Plan mode note: In plan mode, use this tool to clarify requirements or choose between approaches BEFORE finalizing your plan. Do NOT use this tool to ask "Is my plan ready?" or "Should I proceed?" - use exit_plan_mode for plan approval.`
+
+// NormalizeAskInput rewrites Claude Code's multiSelect into the
+// multi_select of the question payload.
+func NormalizeAskInput(input json.RawMessage) json.RawMessage {
+	var in map[string]json.RawMessage
+	if json.Unmarshal(input, &in) != nil {
+		return input
+	}
+	var qs []map[string]json.RawMessage
+	if json.Unmarshal(in["questions"], &qs) != nil {
+		return input
+	}
+	changed := false
+	for _, q := range qs {
+		if v, ok := q["multiSelect"]; ok {
+			if _, both := q["multi_select"]; !both {
+				q["multi_select"] = v
+			}
+			delete(q, "multiSelect")
+			changed = true
+		}
+	}
+	if !changed {
+		return input
+	}
+	raw, err := json.Marshal(qs)
+	if err != nil {
+		return input
+	}
+	in["questions"] = raw
+	out, err := json.Marshal(in)
+	if err != nil {
+		return input
+	}
+	return out
+}
 
 // noResource is a resource key no input has: interaction calls have no
 // resource (rules match them by tool name only, and the plan text is not
@@ -63,10 +117,8 @@ func (t *interactionTool) Execute(ctx context.Context, input json.RawMessage) (t
 // NewAskUserQuestion returns the ask_user_question tool backed by h.
 func NewAskUserQuestion(h InteractionHandler) tools.Tool {
 	return &interactionTool{handle: h, def: tools.Definition{
-		Name: ToolAskUserQuestion,
-		Description: "Ask the user one to four multiple-choice questions and wait for the answers. " +
-			"Use it to clarify requirements, choose between approaches or confirm a preference " +
-			"when the answer changes what you do. The user may also answer in their own words.",
+		Name:        ToolAskUserQuestion,
+		Description: askUserQuestionDescription,
 		InputSchema: json.RawMessage(askUserQuestionSchema),
 		Effects:     []tools.Effect{tools.EffectAgent},
 		ResourceKey: noResource,

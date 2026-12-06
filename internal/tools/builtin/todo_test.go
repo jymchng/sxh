@@ -79,7 +79,7 @@ func TestTodoWriteTool(t *testing.T) {
 	if len(saved) != 1 || len(saved[0]) != 3 || saved[0][1].ActiveForm != "Fixing" || saved[0][2].ActiveForm != "Testing" || saved[0][2].ID != "3" {
 		t.Fatalf("saved: %+v", saved)
 	}
-	if !strings.Contains(res.Output, "1 completed, 1 in progress, 1 pending") || !strings.Contains(res.Output, "[in_progress] Fix (id 2)") {
+	if !strings.HasPrefix(res.Output, TodoWriteResult) || !strings.Contains(res.Output, "[in_progress] Fix (id 2)") {
 		t.Fatalf("output: %s", res.Output)
 	}
 	if res.Data["total"] != 3 || res.Data["completed"] != 1 {
@@ -88,7 +88,7 @@ func TestTodoWriteTool(t *testing.T) {
 
 	// Full replace: the next call is the whole list; an empty list clears.
 	res, _ = tool.Execute(context.Background(), json.RawMessage(`{"todos":[]}`))
-	if res.IsError || res.Output != "Todos cleared." || len(saved) != 2 || len(saved[1]) != 0 {
+	if res.IsError || res.Output != TodoWriteResult || len(saved) != 2 || len(saved[1]) != 0 {
 		t.Fatalf("clear: %+v %+v", res, saved)
 	}
 

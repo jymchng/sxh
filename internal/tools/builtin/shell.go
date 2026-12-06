@@ -268,7 +268,7 @@ func (t *executeShell) Definition() tools.Definition {
 	desc := fmt.Sprintf("Run a shell command on the user's machine, in the session's workspace. It runs in the user's shell (bash or zsh when available) with their aliases, functions and PATH, so bash syntax works. "+
 		"The working directory persists between calls while it stays inside the session's workspace roots (cd into a subdirectory once, then run commands there); a cd outside them is reset to the workspace root. Environment variables, shell options and other shell state do not persist. "+
 		"The command is stopped after %s unless you pass timeout (milliseconds, at most %d). "+
-		"Output longer than %d characters is saved to a file: you get its beginning, its end and the file's path. "+
+		"Output longer than %d characters is saved to a file: you get a short preview of its start and end and the file's path; read the part you need with read_file, or with grep, head, tail or sed -n. "+
 		"Give description: a short, active-voice summary of what the command does (5-10 words), shown to the user. Requires approval by default.",
 		t.defaultTimeout(), t.maxTimeout().Milliseconds(), t.outputLimit())
 	props := fmt.Sprintf(`"command":{"type":"string","description":"The command line to run."},`+
@@ -605,6 +605,9 @@ func (s *outputSpool) excerpt() (text string, ok bool) {
 	if s.total <= int64(s.limit) {
 		return "", false
 	}
+	if s.path != "" && s.ferr == nil && s.total <= spoolFileCap {
+		return persistedOutput(s.total, s.path, string(s.head), string(s.tail)), true
+	}
 	tailN := s.tailSize()
 	headN := s.limit - tailN
 	head := s.head
@@ -624,12 +627,9 @@ func (s *outputSpool) excerpt() (text string, ok bool) {
 	}
 	omitted := s.total - int64(len(head)) - int64(len(tail))
 	var note string
-	switch {
-	case s.path != "" && s.ferr == nil && s.total <= spoolFileCap:
-		note = fmt.Sprintf("[... %d characters omitted. The full output (%d characters) is saved to %s; read the part you need with grep, head, tail or sed -n rather than printing all of it ...]", omitted, s.total, s.path)
-	case s.path != "":
+	if s.path != "" {
 		note = fmt.Sprintf("[... %d characters omitted. The output (%d characters) is saved, incompletely, to %s ...]", omitted, s.total, s.path)
-	default:
+	} else {
 		note = fmt.Sprintf("[... %d characters omitted; the full output (%d characters) could not be saved to a file ...]", omitted, s.total)
 	}
 	clean := func(b []byte) string { return strings.TrimRight(strings.ToValidUTF8(string(b), ""), "\n") }

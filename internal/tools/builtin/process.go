@@ -51,6 +51,11 @@ type BackgroundProcess struct {
 	// Auto is true when the promotion came from auto-background (not
 	// from tool.background).
 	Auto bool
+	// LogPath is the process log: the output file the model reads.
+	LogPath string
+	// After is how long an auto-backgrounded command had run; Timeout
+	// is the call's timeout (both zero for run_in_background).
+	After, Timeout time.Duration
 }
 
 func (t *executeShell) request(cc tools.CallContext, command string, opts execution.Options) ShellRequest {
@@ -87,17 +92,28 @@ func (t *executeShell) startBackground(ctx context.Context, cc tools.CallContext
 	if a.Description != "" {
 		data["description"] = a.Description
 	}
-	return tools.Result{
-		Output: fmt.Sprintf("Started background process %s (pid %d). Its output goes to the process log: read it with process_output {\"process_id\":%q}, stop it with process_stop. You will get an automatic notice when it exits.", bg.ID, bg.PID, bg.ID),
-		Data:   data,
-	}, nil
+	return tools.Result{Output: backgroundStartText(bg), Data: data}, nil
+}
+
+// backgroundStartText is Claude Code's run_in_background result, with
+// sxh tool names.
+func backgroundStartText(bg *BackgroundProcess) string {
+	if bg.LogPath == "" {
+		return fmt.Sprintf("Command running in background with ID: %s. You will be notified when it completes. To check interim output, use process_output with that ID.", bg.ID)
+	}
+	return fmt.Sprintf("Command running in background with ID: %s. Output is being written to: %s. You will be notified when it completes. To check interim output, use read_file on that file path.", bg.ID, bg.LogPath)
+}
+
+// roundSeconds is Claude Code's Math.max(1, Math.round(ms/1000)).
+func roundSeconds(d time.Duration) int64 {
+	n := (d + 500*time.Millisecond) / time.Second
+	if n < 1 {
+		n = 1
+	}
+	return int64(n)
 }
 
 func backgroundedResult(res execution.Result, bg *BackgroundProcess) tools.Result {
-	how := "was moved to the background"
-	if bg.Auto {
-		how = "ran too long and was moved to the background"
-	}
 	out := strings.TrimSpace(string(res.Stdout))
 	if errOut := strings.TrimSpace(string(res.Stderr)); errOut != "" {
 		if out != "" {
@@ -106,14 +122,48 @@ func backgroundedResult(res execution.Result, bg *BackgroundProcess) tools.Resul
 			out = errOut
 		}
 	}
-	msg := fmt.Sprintf("The command %s as process %s (pid %d); it keeps running. Read its output with process_output {\"process_id\":%q}, stop it with process_stop. You will get an automatic notice when it exits.", how, bg.ID, bg.PID, bg.ID)
-	if out != "" {
-		msg += "\nOutput so far:\n" + out
-	}
 	return tools.Result{
-		Output: msg,
-		Data:   map[string]any{"process_id": bg.ID, "pid": bg.PID, "backgrounded": true, "auto": bg.Auto},
+		Output: backgroundedText(bg, out),
+		Data:   map[string]any{"process_id": bg.ID, "pid": bg.PID, "backgrounded": true, "auto": bg.Auto, "output_file": bg.LogPath},
 	}
+}
+
+// backgroundedText is Claude Code's text for a foreground command moved
+// to the background (by the user, or at the auto-background limit), with
+// sxh tool names, after the output read so far.
+func backgroundedText(bg *BackgroundProcess, soFar string) string {
+	where := ""
+	if bg.LogPath != "" {
+		where = " Output is being written to: " + bg.LogPath + "."
+	}
+	var msg string
+	switch {
+	case !bg.Auto:
+		msg = "Command was manually backgrounded by user with ID: " + bg.ID + "." + where
+	case bg.After > 0 && bg.Timeout > 0 && bg.After < bg.Timeout:
+		msg = fmt.Sprintf("Command was moved to the background (ID: %s) after running for %ds.%s", bg.ID, roundSeconds(bg.After), where)
+	default:
+		limit := bg.Timeout
+		if limit <= 0 {
+			limit = bg.After
+		}
+		msg = fmt.Sprintf("Command did not complete within its %ds timeout and was moved to the background (ID: %s).%s", roundSeconds(limit), bg.ID, where)
+	}
+	if bg.Auto {
+		msg += " You will be notified when it completes. It is running now: do not start a second copy while it runs. If it is no longer needed, stop it with process_stop."
+		if strings.TrimSpace(soFar) == "" {
+			msg += " No output had been read from it when it was moved. A program that buffers its output, or a pipe into one such as tail, can keep the output file empty until the command finishes."
+		}
+		if bg.LogPath != "" {
+			msg += " To check interim output, use read_file on that file path."
+		} else {
+			msg += " To check interim output, use process_output with that ID."
+		}
+	}
+	if soFar != "" {
+		return soFar + "\n" + msg
+	}
+	return msg
 }
 
 // ProcessTools returns the agent's process and monitor tools for one
@@ -265,39 +315,96 @@ func (t *processOutput) Execute(ctx context.Context, input json.RawMessage) (too
 
 // ---- process_stop ----
 
+// processStop is Claude Code's TaskStop: it stops a background process
+// or a monitor of this session by its id.
 type processStop struct{ procTool }
 
 func (t *processStop) Definition() tools.Definition {
 	return tools.Definition{
-		Name:        "process_stop",
-		Description: "Stop a background process of this session: SIGTERM to its process group, SIGKILL after a grace period. Monitors watching it end.",
-		InputSchema: schema(`{"process_id":{"type":"string"}}`),
+		Name: "process_stop",
+		Description: "\n- Stops a running background task by its ID\n- Takes a task_id parameter identifying the task to stop: a background command (process id) or a monitor (monitor id)\n" +
+			"- A process gets SIGTERM to its process group, then SIGKILL after a grace period; monitors watching it end\n- Returns a success or failure status\n" +
+			"- Use this tool when you need to terminate a long-running task\n",
+		InputSchema: schema(`{"task_id":{"type":"string","description":"The ID of the background task to stop: a process id or a monitor id."},` +
+			`"shell_id":{"type":"string","description":"Deprecated: use task_id instead"},` +
+			`"process_id":{"type":"string","description":"Deprecated: use task_id instead"}}`),
 		Effects:     []tools.Effect{tools.EffectShell},
-		ResourceKey: "process_id",
+		ResourceKey: "task_id|shell_id|process_id",
 	}
+}
+
+// Summary names the task for approvals (any of the id spellings).
+func (t *processStop) Summary(input json.RawMessage) string {
+	return "Stop task " + stopID(input)
+}
+
+func stopID(input json.RawMessage) string {
+	var a struct {
+		TaskID    string `json:"task_id"`
+		ShellID   string `json:"shell_id"`
+		ProcessID string `json:"process_id"`
+	}
+	_ = json.Unmarshal(input, &a)
+	for _, id := range []string{a.TaskID, a.ShellID, a.ProcessID} {
+		if strings.TrimSpace(id) != "" {
+			return strings.TrimSpace(id)
+		}
+	}
+	return ""
 }
 
 func (t *processStop) Execute(ctx context.Context, input json.RawMessage) (tools.Result, error) {
 	var a struct {
+		TaskID    string `json:"task_id"`
+		ShellID   string `json:"shell_id"`
 		ProcessID string `json:"process_id"`
 	}
 	if err := arg(input, &a); err != nil {
 		return tools.Result{}, err
 	}
-	rec, err := t.process(ctx, a.ProcessID)
+	id := stopID(input)
+	if id == "" {
+		return tools.Result{Output: "task_id is required", IsError: true}, nil
+	}
+	rec, err := t.process(ctx, id)
 	if err != nil {
-		return tools.Result{Output: err.Error(), IsError: true}, nil
+		return t.stopMonitor(ctx, id)
 	}
 	if rec.Status.Terminal() {
-		return tools.Result{Output: "Nothing to stop: " + describeProcess(rec), Data: map[string]any{"process_id": rec.ID, "status": string(rec.Status)}}, nil
+		return tools.Result{Output: fmt.Sprintf("Task %s is not running (status: %s)", rec.ID, rec.Status), IsError: true,
+			Data: map[string]any{"process_id": rec.ID, "status": string(rec.Status)}}, nil
 	}
 	out, err := t.m.Stop(ctx, rec.ID, "", "stopped by agent")
 	if err != nil {
 		return tools.Result{Output: "stop: " + err.Error(), IsError: true}, nil
 	}
 	return tools.Result{
-		Output: "Stopped " + describeProcess(out),
+		Output: fmt.Sprintf("Successfully stopped task: %s (%s)", out.ID, out.Command),
 		Data:   map[string]any{"process_id": out.ID, "status": string(out.Status)},
+	}, nil
+}
+
+// stopMonitor stops a monitor of this session for process_stop.
+func (t *processStop) stopMonitor(ctx context.Context, id string) (tools.Result, error) {
+	mon, err := t.m.GetMonitor(ctx, id)
+	if err != nil || mon.SessionID != t.session(ctx) {
+		return tools.Result{Output: "No task found with ID: " + id, IsError: true}, nil
+	}
+	if mon.State != procs.MonitorActive {
+		return tools.Result{Output: fmt.Sprintf("Task %s is not running (status: %s)", mon.ID, mon.State), IsError: true,
+			Data: map[string]any{"monitor_id": mon.ID, "state": string(mon.State)}}, nil
+	}
+	out, err := t.m.StopMonitor(ctx, mon.ID, "stopped by agent")
+	if err != nil {
+		return tools.Result{Output: "stop: " + err.Error(), IsError: true}, nil
+	}
+	what := out.Description
+	if what == "" {
+		what = "monitor"
+	}
+	return tools.Result{
+		Output: fmt.Sprintf("Successfully stopped task: %s (%s)", out.ID, what),
+		Data:   map[string]any{"monitor_id": out.ID, "state": string(out.State)},
 	}, nil
 }
 
@@ -311,9 +418,11 @@ func (t *monitorTool) Definition() tools.Definition {
 		Description: "Watch a command's stdout and get new lines back as automatic turns. Give either command (started now as a background process owned by the monitor) or process_id (an already running background process of this session; only new output is watched). " +
 			"Lines that arrive together are batched into one event (at most 200 lines are quoted, the rest are counted and stay in the log). Only stdout is delivered; stderr goes to the process log. " +
 			"pattern is an optional regular expression: non-matching lines are logged but never start a turn, so a quiet watch costs nothing. " +
-			"The monitor ends when the stream ends, when the command fails, at its deadline (deadline_seconds, default 300, at most 1800) or with monitor_stop. Running a command requires the same approval as execute_shell. " +
+			"The monitor ends when the stream ends, when the command fails, or when it expires after timeout_ms (default 5 minutes, at most 30 minutes): it is stopped and you get one notice with the event count; re-arm it if you still need the watch. Use process_stop with its id to cancel early. Running a command requires the same approval as execute_shell. " +
 			"ws source: instead of a command, give ws {url, protocols?} to open a WebSocket and get each incoming text frame as an event (no shell, no polling; binary frames are reported as [binary frame, N bytes]; the socket closing ends the watch with its close code). Addresses in private, loopback, link-local or cloud-metadata ranges are refused.",
-		InputSchema: schema(`{"description":{"type":"string","description":"What is watched, shown to the user."},"command":{"type":"string"},"process_id":{"type":"string"},"ws":{"type":"object","description":"WebSocket to open. Each text frame is an event; binary frames are reported as a placeholder line. Socket close ends the watch. Cannot be combined with command.","properties":{"url":{"type":"string","description":"ws:// or wss:// URL"},"protocols":{"type":"array","items":{"type":"string"}}},"required":["url"]},"pattern":{"type":"string","description":"RE2 regular expression; only matching stdout lines are delivered."},"deadline_seconds":{"type":"integer","minimum":1}}`),
+		InputSchema: schema(`{"description":{"type":"string","description":"What is watched, shown to the user."},"command":{"type":"string"},"process_id":{"type":"string"},"ws":{"type":"object","description":"WebSocket to open. Each text frame is an event; binary frames are reported as a placeholder line. Socket close ends the watch. Cannot be combined with command.","properties":{"url":{"type":"string","description":"ws:// or wss:// URL"},"protocols":{"type":"array","items":{"type":"string"}}},"required":["url"]},"pattern":{"type":"string","description":"RE2 regular expression; only matching stdout lines are delivered."},` +
+			`"timeout_ms":{"type":"number","minimum":1000,"maximum":3600000,"default":300000,"description":"Kill the monitor after this deadline. Default 300000ms. Deadlines above 1800000ms are capped to 1800000ms. You are notified at expiry and can re-arm."},` +
+			`"deadline_seconds":{"type":"integer","minimum":1,"description":"Deprecated: use timeout_ms instead."}}`),
 		Effects:     []tools.Effect{tools.EffectShell},
 		ResourceKey: "command",
 	}
@@ -341,11 +450,12 @@ func (t *monitorTool) Summary(input json.RawMessage) string {
 
 func (t *monitorTool) Execute(ctx context.Context, input json.RawMessage) (tools.Result, error) {
 	var a struct {
-		Description     string `json:"description"`
-		Command         string `json:"command"`
-		ProcessID       string `json:"process_id"`
-		Pattern         string `json:"pattern"`
-		DeadlineSeconds int    `json:"deadline_seconds"`
+		Description     string   `json:"description"`
+		Command         string   `json:"command"`
+		ProcessID       string   `json:"process_id"`
+		Pattern         string   `json:"pattern"`
+		DeadlineSeconds int      `json:"deadline_seconds"`
+		TimeoutMS       *float64 `json:"timeout_ms"`
 		WS              *struct {
 			URL       string   `json:"url"`
 			Protocols []string `json:"protocols"`
@@ -357,6 +467,13 @@ func (t *monitorTool) Execute(ctx context.Context, input json.RawMessage) (tools
 	if a.DeadlineSeconds < 0 {
 		return tools.Result{Output: "deadline_seconds must be positive", IsError: true}, nil
 	}
+	deadline := time.Duration(a.DeadlineSeconds) * time.Second
+	if a.TimeoutMS != nil {
+		if *a.TimeoutMS < 1000 || *a.TimeoutMS > 3600000 {
+			return tools.Result{Output: "timeout_ms must be between 1000 and 3600000", IsError: true}, nil
+		}
+		deadline = time.Duration(*a.TimeoutMS) * time.Millisecond
+	}
 	sid := t.session(ctx)
 	if sid == "" {
 		return tools.Result{Output: "monitor needs a session", IsError: true}, nil
@@ -364,7 +481,7 @@ func (t *monitorTool) Execute(ctx context.Context, input json.RawMessage) (tools
 	cc, _ := tools.CallFrom(ctx)
 	spec := procs.MonitorSpec{
 		SessionID: sid, TurnID: cc.TurnID, Command: a.Command, ProcessID: a.ProcessID,
-		Description: a.Description, Pattern: a.Pattern, Deadline: time.Duration(a.DeadlineSeconds) * time.Second,
+		Description: a.Description, Pattern: a.Pattern, Deadline: deadline,
 	}
 	if a.WS != nil {
 		spec.WS = &procs.WSSource{URL: a.WS.URL, Protocols: a.WS.Protocols}
@@ -382,23 +499,33 @@ func (t *monitorTool) Execute(ctx context.Context, input json.RawMessage) (tools
 		}
 		return tools.Result{Output: "could not start the monitor: " + msg, IsError: true}, nil
 	}
-	var b strings.Builder
-	fmt.Fprintf(&b, "Monitor %s started on process %s", mon.ID, mon.ProcessID)
-	if mon.DeadlineAt != nil {
-		fmt.Fprintf(&b, ", deadline %s", mon.DeadlineAt.Sub(mon.CreatedAt).Round(time.Second))
-	}
-	if mon.Pattern != "" {
-		fmt.Fprintf(&b, ", only lines matching %q", mon.Pattern)
-	}
-	if mon.State != procs.MonitorActive {
-		fmt.Fprintf(&b, ". It already ended (%s): %s", mon.EndReason, mon.EndDetail)
-	} else {
-		b.WriteString(". New stdout lines will come back to you as automatic turns; you do not need to poll. Stop it with monitor_stop.")
-	}
 	return tools.Result{
-		Output: b.String(),
+		Output: monitorStartedText(mon, a.ProcessID != ""),
 		Data:   map[string]any{"monitor_id": mon.ID, "process_id": mon.ProcessID, "state": string(mon.State)},
 	}, nil
+}
+
+// monitorStartedText is Claude Code's Monitor result ("Monitor started
+// (task <id>, timeout <ms>ms). You will be notified on each event. …"),
+// with the sxh extras (an existing process, a pattern) after it.
+func monitorStartedText(mon *procs.Monitor, existing bool) string {
+	var b strings.Builder
+	timeout := "no timeout"
+	if mon.DeadlineAt != nil {
+		timeout = fmt.Sprintf("timeout %dms", mon.DeadlineAt.Sub(mon.CreatedAt).Round(time.Second).Milliseconds())
+	}
+	if mon.State != procs.MonitorActive {
+		fmt.Fprintf(&b, "Monitor %s (%s) already ended (%s): %s", mon.ID, timeout, mon.EndReason, mon.EndDetail)
+		return b.String()
+	}
+	fmt.Fprintf(&b, "Monitor started (task %s, %s). You will be notified on each event. Keep working \u2014 do not poll or sleep. Events may arrive while you are waiting for the user \u2014 an event is not their reply.", mon.ID, timeout)
+	if existing {
+		fmt.Fprintf(&b, " It watches the new output of process %s.", mon.ProcessID)
+	}
+	if mon.Pattern != "" {
+		fmt.Fprintf(&b, " Only lines matching %q are delivered.", mon.Pattern)
+	}
+	return b.String()
 }
 
 // ---- monitor_stop ----

@@ -2737,5 +2737,77 @@
     "impl": "internal/tools/builtin/fs.go (list_directory kept); read_file description points to it",
     "tests": "internal/tools/builtin: TestReadFileTextLikeClaudeCode",
     "notes": "Decision recorded in docs/cc-parity/read-glob-notebook.md."
+  },
+  "TOOL-30": {
+    "status": "done",
+    "impl": "internal/tools/builtin/persisted.go (block, preview, byte formatter, escaping); shell.go (outputSpool.excerpt)",
+    "tests": "internal/tools/builtin: TestShellLargeOutputGoesToAFile, TestPersistedOutput, TestFormatFileSize",
+    "notes": "Audit and remaining differences: docs/cc-parity/tool-audit.md."
+  },
+  "TOOL-31": {
+    "status": "done",
+    "impl": "internal/tools/builtin/process.go (backgroundStartText, backgroundedText); internal/application/procs.go (log path, run time)",
+    "tests": "internal/tools/builtin: TestBackgroundTexts; internal/server: TestE1ToolBackgroundPromotesARunningShellCall, TestShellCallTimeoutIsClampedAndAutoBackgrounds, TestShellCwdPersistsInsideRootsAndSurvivesRestart",
+    "notes": "Audit and remaining differences: docs/cc-parity/tool-audit.md."
+  },
+  "TOOL-32": {
+    "status": "done",
+    "impl": "internal/tools/builtin/process.go (processStop, stopMonitor); internal/tools/context.go (ResourceKey alternatives); internal/tui/hub/rows.go",
+    "tests": "internal/server: TestE1AgentProcessToolsStayInTheirSession",
+    "notes": "Audit and remaining differences: docs/cc-parity/tool-audit.md."
+  },
+  "TOOL-33": {
+    "status": "done",
+    "impl": "internal/tools/builtin/process.go (monitorTool timeout_ms, monitorStartedText); internal/tui/transcript/tool_more.go (MonitorBody)",
+    "tests": "internal/server and internal/tui/transcript monitor tests (go test ./...)",
+    "notes": "Audit and remaining differences: docs/cc-parity/tool-audit.md."
+  },
+  "TOOL-34": {
+    "status": "done",
+    "impl": "internal/tools/builtin/todo.go (TodoWriteResult)",
+    "tests": "internal/tools/builtin: TestTodoWriteTool",
+    "notes": "Audit and remaining differences: docs/cc-parity/tool-audit.md."
+  },
+  "TOOL-35": {
+    "status": "done",
+    "impl": "internal/tools/builtin/ask.go (schema, description, NormalizeAskInput); internal/interactions/interactions.go (MaxOptions 4, QuestionResult)",
+    "tests": "internal/interactions: TestQuestionResultTexts, TestL3QuestionRoundTrip, TestAskValidation",
+    "notes": "Audit and remaining differences: docs/cc-parity/tool-audit.md."
+  },
+  "TOOL-36": {
+    "status": "done",
+    "impl": "internal/tools/builtin/plan.go (exitPlanModeDescription); internal/interactions/module.go (exitPlanMode)",
+    "tests": "internal/interactions: TestL3EnterPlanMode, TestL3ExitPlanModeOutsidePlanMode",
+    "notes": "Audit and remaining differences: docs/cc-parity/tool-audit.md."
+  },
+  "TOOL-37": {
+    "status": "done",
+    "impl": "internal/tools/builtin/plan.go (enter_plan_mode); internal/interactions/module.go (enterPlanMode, validateEnterPlanMode, filterTools); internal/permissions/rules.go, modes.go (always asks); internal/server/routes_interactions.go (capability); internal/tui/transcript/tool_more.go",
+    "tests": "internal/interactions: TestL3EnterPlanMode; internal/permissions: TestEnterPlanModeAlwaysAsks",
+    "notes": "Audit and remaining differences: docs/cc-parity/tool-audit.md."
+  },
+  "TOOL-38": {
+    "status": "done",
+    "impl": "internal/tools/builtin/aliases.go (Agent, Task)",
+    "tests": "internal/tools/builtin: TestScheduleWakeupAliasInput, TestClaudeCodeAliases",
+    "notes": "Audit and remaining differences: docs/cc-parity/tool-audit.md."
+  },
+  "TOOL-39": {
+    "status": "done",
+    "impl": "internal/tools/builtin/send_message.go (message), skill.go (skill/args); internal/tui/transcript/tool_more.go",
+    "tests": "go test ./internal/tools/builtin ./internal/agents ./internal/skills",
+    "notes": "Audit and remaining differences: docs/cc-parity/tool-audit.md."
+  },
+  "TOOL-40": {
+    "status": "done",
+    "impl": "internal/tools/builtin/aliases.go (call aliases); internal/permissions/rulesyntax.go (rule names)",
+    "tests": "internal/tools/builtin: TestClaudeCodeAliases, TestScheduleWakeupAliasInput; internal/permissions: TestParseRuleAliases",
+    "notes": "Audit and remaining differences: docs/cc-parity/tool-audit.md."
+  },
+  "TOOL-41": {
+    "status": "done",
+    "impl": "internal/tools/builtin/git.go (descriptions); docs/tools.md",
+    "tests": "go test ./internal/tools/builtin",
+    "notes": "Audit and remaining differences: docs/cc-parity/tool-audit.md."
   }
 }

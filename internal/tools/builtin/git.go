@@ -17,7 +17,7 @@ type gitStatus struct{ git *workspace.Git }
 func (t *gitStatus) Definition() tools.Definition {
 	return tools.Definition{
 		Name:        "git_status",
-		Description: "Show git working-tree status (porcelain).",
+		Description: "Show git working-tree status (porcelain), a shortcut for `git status --porcelain`. For anything else (log, show, branches, staging part of the changes, push), run git with execute_shell.",
 		InputSchema: schema(`{}`),
 		Effects:     []tools.Effect{tools.EffectRead},
 	}
@@ -43,7 +43,7 @@ type gitDiff struct{ git *workspace.Git }
 func (t *gitDiff) Definition() tools.Definition {
 	return tools.Definition{
 		Name:        "git_diff",
-		Description: "Show a diff stat of unstaged changes.",
+		Description: "Show a diff stat of unstaged changes, a shortcut for `git diff --stat`. For anything else (log, show, branches, staging part of the changes, push), run git with execute_shell.",
 		InputSchema: schema(`{}`),
 		Effects:     []tools.Effect{tools.EffectRead},
 	}
@@ -69,7 +69,7 @@ type gitCommit struct{ git *workspace.Git }
 func (t *gitCommit) Definition() tools.Definition {
 	return tools.Definition{
 		Name:        "git_commit",
-		Description: "Stage all changes and create a git commit.",
+		Description: "Stage all changes and create a git commit. Commit only when the user asks. For anything else (log, show, branches, staging part of the changes, push), run git with execute_shell.",
 		InputSchema: schema(`{"message":{"type":"string"}}`),
 		Effects:     []tools.Effect{tools.EffectWrite},
 		ResourceKey: "message",
@@ -109,7 +109,7 @@ type createWorktree struct {
 func (t *createWorktree) Definition() tools.Definition {
 	return tools.Definition{
 		Name:        "create_worktree",
-		Description: "Create a git worktree under .sxh-worktrees/<name> with a new branch.",
+		Description: "Create a git worktree under .sxh-worktrees/<name> with a new branch. The session does not move into it: give its path to the tools that should work there. For anything else (log, show, branches, staging part of the changes, push), run git with execute_shell.",
 		InputSchema: schema(`{"name":{"type":"string"},"branch":{"type":"string"}}`),
 		Effects:     []tools.Effect{tools.EffectWrite},
 		ResourceKey: "name",
@@ -153,7 +153,7 @@ type removeWorktree struct {
 func (t *removeWorktree) Definition() tools.Definition {
 	return tools.Definition{
 		Name:        "remove_worktree",
-		Description: "Remove a git worktree previously created under .sxh-worktrees/<name>.",
+		Description: "Remove a git worktree previously created under .sxh-worktrees/<name> with create_worktree. For anything else (log, show, branches, staging part of the changes, push), run git with execute_shell.",
 		InputSchema: schema(`{"name":{"type":"string"}}`),
 		Effects:     []tools.Effect{tools.EffectWrite},
 		ResourceKey: "name",

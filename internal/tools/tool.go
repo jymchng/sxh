@@ -19,7 +19,8 @@ type Definition struct {
 	Effects []Effect `json:"effects,omitempty"`
 	// ResourceKey names the input field that identifies what the call
 	// touches (approval resource, rule matching): "path" for file tools,
-	// "command" for execute_shell. Empty defaults to "path".
+	// "command" for execute_shell. Empty defaults to "path". Alternatives
+	// are separated by "|" (ResourceOf takes the first one set).
 	ResourceKey string `json:"resource_key,omitempty"`
 }
 

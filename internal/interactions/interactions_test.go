@@ -18,6 +18,7 @@ import (
 	"github.com/sxh-io/sxh/internal/domain/session"
 	"github.com/sxh-io/sxh/internal/events"
 	"github.com/sxh-io/sxh/internal/storage/sqlite"
+	"github.com/sxh-io/sxh/internal/tools/builtin"
 )
 
 // testCommitter is the Committer the application provides in production:
@@ -661,5 +662,23 @@ func TestPlanStore(t *testing.T) {
 	}
 	if err := none.Remove(id); err == nil {
 		t.Fatal("nil store remove")
+	}
+}
+
+// Claude Code's AskUserQuestion result texts and multiSelect (TOOL-35).
+func TestQuestionResultTexts(t *testing.T) {
+	p := QuestionPayload{Questions: []Question{{Question: "Which DB?"}, {Question: "Which cache?"}}}
+	a := QuestionAnswer{Answers: map[string]AnswerValue{"Which DB?": {Labels: []string{"SQLite"}}, "Which cache?": {Labels: []string{"A", "B"}}}}
+	if got := QuestionResult(p, a); got != `Your questions have been answered: "Which DB?"="SQLite", "Which cache?"="A, B". You can now continue with these answers in mind.` {
+		t.Fatal(got)
+	}
+	a.Answers["Which cache?"] = AnswerValue{Other: "none"}
+	if got := QuestionResult(p, a); !strings.HasPrefix(got, `The user answered: "Which DB?"="SQLite", "Which cache?"="none". Read the answers carefully`) {
+		t.Fatal(got)
+	}
+	in := json.RawMessage(`{"questions":[{"question":"Q?","header":"H","multiSelect":true,"options":[{"label":"a"},{"label":"b"}]}]}`)
+	var out QuestionPayload
+	if err := decodeStrict(builtin.NormalizeAskInput(in), &out); err != nil || !out.Questions[0].MultiSelect {
+		t.Fatalf("multiSelect: %v %+v", err, out)
 	}
 }

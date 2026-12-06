@@ -55,8 +55,14 @@ error results anyway).
 | `execute_shell` | the user's shell with its snapshot, a working directory that carries over, per-call `timeout`, `description`, process group, output saved to a file past 30000 bytes — `ask` by default ([shell](protocol/shell.md)) |
 | `web_fetch` | Claude Code's WebFetch: fetches `url` (http upgraded to https, same-host redirects followed, others returned), HTML to Markdown, a small model answers `prompt`; `offset` reads on through long pages; 15-minute cache; per-host permission, documentation hosts preapproved ([web-tools](cc-parity/web-tools.md)) |
 | `web_search` | Claude Code's WebSearch: `query`, `allowed_domains`/`blocked_domains`; runs on an Anthropic provider's server-side search or a configured backend, absent when there is none ([configuration](configuration.md#web)) |
-| `git_status` / `git_diff` / `git_commit` | porcelain/stat/commit |
-| `create_worktree` / `remove_worktree` | managed under `.sxh-worktrees/` |
+| `git_status` / `git_diff` / `git_commit` | porcelain/stat/commit; the descriptions point at `execute_shell` for other git work (Claude Code has no git tools) |
+| `create_worktree` / `remove_worktree` | managed under `.sxh-worktrees/`; the session does not move (unlike Claude Code's EnterWorktree) |
+
+Every model-facing tool is compared with its Claude Code 2.1.336 counterpart
+in [tool-audit](cc-parity/tool-audit.md): schemas, texts, limits and the
+Claude Code names that reach sxh tools as call aliases
+(`internal/tools/builtin/aliases.go`, never listed to the model) and as
+permission rule names (`internal/permissions/rulesyntax.go`).
 
 The file tools take any path, as Claude Code's do: relative to the
 workspace root, absolute, or `~/…`. A path inside the working directories

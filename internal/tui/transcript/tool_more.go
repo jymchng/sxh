@@ -28,9 +28,23 @@ import (
 func init() {
 	RegisterTool("skill", ToolRenderer{
 		Title: "Skill",
-		Arg:   func(a json.RawMessage) string { return strings.TrimPrefix(argString(a, "name"), "/") },
+		Arg: func(a json.RawMessage) string {
+			name := argString(a, "skill")
+			if name == "" {
+				name = argString(a, "name")
+			}
+			return strings.TrimPrefix(name, "/")
+		},
 		Body: func(_, _ *state.Item, c RenderCtx) []string {
 			return oneResultRow("Loaded skill", theme.Spec{}, c)
+		},
+	})
+	// Claude Code draws EnterPlanMode as "Entered plan mode" (its
+	// result text is for the model only).
+	RegisterTool("enter_plan_mode", ToolRenderer{
+		Title: "EnterPlanMode",
+		Body: func(_, _ *state.Item, c RenderCtx) []string {
+			return oneResultRow("Entered plan mode", theme.Spec{}, c)
 		},
 	})
 	RegisterTool("schedule_wakeup", ToolRenderer{
@@ -73,13 +87,22 @@ func wakeupBody(_, result *state.Item, c RenderCtx) []string {
 	return oneResultRow(txt, theme.Spec{}, c)
 }
 
-var monitorRe = regexp.MustCompile(`^Monitor (\S+) started on process \S+?(?:, deadline (\S+?))?[,.]`)
+var (
+	monitorRe = regexp.MustCompile(`^Monitor (\S+) started on process \S+?(?:, deadline (\S+?))?[,.]`)
+	// monitorCCRe is the Claude Code form of the result (TOOL-33).
+	monitorCCRe = regexp.MustCompile(`^Monitor started \(task (\S+?), (?:timeout (\d+)ms|no timeout)\)`)
+)
 
 // MonitorBody renders a started monitor as Claude Code does:
 // "Monitor started · task <id> · timeout <t>" (nil: the default body).
 func MonitorBody(_, result *state.Item, c RenderCtx) []string {
 	_, out, _ := toolResult(result)
 	m := monitorRe.FindStringSubmatch(out)
+	if m == nil {
+		if m = monitorCCRe.FindStringSubmatch(out); m != nil && m[2] != "" {
+			m[2] += "ms"
+		}
+	}
 	if m == nil || strings.Contains(out, "It already ended") {
 		return nil
 	}

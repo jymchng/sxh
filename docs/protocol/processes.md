@@ -110,7 +110,8 @@ TUI shows `lost` as *interrupted*.
 - `tool.background` promotes the **running** `execute_shell` call
   `call_id` of the session to a managed process without restarting it
   (Ctrl+B). The tool call returns to the model at once with
-  `moved to the background as process <id>` and the output so far; the
+  the output so far and `Command was manually backgrounded by user with
+  ID: <id>. Output is being written to: <log path>.` (Claude Code's text); the
   turn continues. The process log starts at the command's first byte of
   output. Errors: -32001 when no shell call `call_id` is running in the
   session (finished, or not a shell call), -32002 when the command is
@@ -148,17 +149,32 @@ All tools act only on processes and monitors of the calling session.
 |---|---|---|
 | `execute_shell` | `{command, run_in_background?: bool}` | shell |
 | `process_output` | `{process_id, tail_lines?: int (default 50, ≤ 1000), offset?: int}` | read |
-| `process_stop` | `{process_id}` | shell |
-| `monitor` | `{description, command? \| process_id? \| ws?: {url, protocols?}, pattern?, deadline_seconds?}` | shell |
+| `process_stop` | `{task_id}` (`shell_id`, `process_id` accepted): a process or a monitor | shell |
+| `monitor` | `{description, command? \| process_id? \| ws?: {url, protocols?}, pattern?, timeout_ms? (default 300000, 1000-3600000, capped at 1800000), deadline_seconds? (deprecated)}` | shell |
 | `monitor_stop` | `{monitor_id}` | shell |
 
 - `execute_shell` with `run_in_background: true` starts a managed process
   (started_by `agent`, `notify_on_exit: true`) and returns at once with
   its id; the result `data` carries `{process_id, pid, backgrounded: true}`.
+  The text is Claude Code's: `Command running in background with ID: <id>.
+  Output is being written to: <log path>. You will be notified when it
+  completes. To check interim output, use read_file on that file path.`
+  The process log is one of the session's own files, so `read_file` reads
+  it without a prompt (TOOL-31).
+- `process_stop` answers `Successfully stopped task: <id> (<command or
+  monitor description>)`; an id that is neither a process nor a monitor of
+  the session gives `No task found with ID: <id>`, an ended one `Task <id>
+  is not running (status: <status>)` (TOOL-32).
+- `monitor` answers `Monitor started (task <id>, timeout <ms>ms). You will
+  be notified on each event. Keep working — do not poll or sleep. …`
+  (TOOL-33).
   It is authorized exactly like a foreground `execute_shell` call.
   The property is offered only when the daemon runs the process manager.
 - A promoted call (Ctrl+B or `processes.auto_background_after`) returns
-  `data: {process_id, backgrounded: true, auto}` with the output so far;
+  `data: {process_id, backgrounded: true, auto, output_file}` with the
+  output so far and Claude Code's text (`Command did not complete within
+  its <N>s timeout and was moved to the background (ID: <id>). …` or
+  `Command was moved to the background (ID: <id>) after running for <N>s. …`);
   the process's exit then reaches the model as its exit notice. When the
   command ends before the call has returned (it finished as it was
   moved), the call returns the ordinary result (all output, the exit

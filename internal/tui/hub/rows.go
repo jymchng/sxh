@@ -54,7 +54,14 @@ func init() {
 	// The model's stop tools read `Stop Task` (BG-18, cc FI §2.15).
 	transcript.RegisterTool("process_stop", transcript.ToolRenderer{
 		Title: "Stop Task",
-		Arg:   func(a json.RawMessage) string { return argStr(a, "process_id") },
+		Arg: func(a json.RawMessage) string {
+			for _, k := range []string{"task_id", "shell_id", "process_id"} {
+				if v := argStr(a, k); v != "" {
+					return v
+				}
+			}
+			return ""
+		},
 	})
 	transcript.RegisterTool("monitor_stop", transcript.ToolRenderer{
 		Title: "Stop Task",

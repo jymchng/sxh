@@ -22,6 +22,7 @@ Permission modes, including plan mode enforcement, are in
 |---|---|
 | `questions` | The `ask_user_question` tool and the `interaction.*` methods exist. |
 | `plan_mode` | Plan mode is enforced by the daemon and `exit_plan_mode` exists. |
+| `enter_plan_mode` | The model can ask to enter plan mode with `enter_plan_mode` (an approval of tool `enter_plan_mode`). |
 | `plan_files` | `plan.get` and `plan.update` exist. |
 | `mcp_elicitation` | Interactions of kind `elicitation` exist (MCP servers can ask for input). |
 
@@ -66,16 +67,21 @@ session's interactions (its plan file stays under `<data_dir>/plans`).
         {"label": "SQLite", "description": "Embedded, no server"},
         {"label": "Postgres", "description": "Needs a server"}
       ],
-      "multi_select": false
+      "multiSelect": false
     }
   ]
 }
 ```
 
-1 to 4 questions; each has 2 to 6 options with distinct labels; question texts
-are distinct; `header` is a short chip label (at most 40 bytes). The client
-adds its own free-text choice (the `{other}` answer). The tool result lists
-each question with its answer. When the user declines, or the interaction
+1 to 4 questions; each has 2 to 4 options with distinct labels (Claude Code's
+AskUserQuestion limits); question texts are distinct; `header` is a short chip
+label (at most 40 bytes). `multiSelect` is Claude Code's spelling; the older
+`multi_select` is accepted, and the interaction payload carries `multi_select`.
+The client adds its own free-text choice (the `{other}` answer). The tool
+result is Claude Code's: `Your questions have been answered: "Q"="A", …. You
+can now continue with these answers in mind.`, or, when an answer is the
+user's own text, `The user answered: "Q"="A", …. Read the answers carefully —
+…`. When the user declines, or the interaction
 expires, the result says so and is an error result; the turn continues.
 Invalid input is an error result without an interaction.
 
@@ -86,7 +92,8 @@ Invalid input is an error result without an interaction.
 ```
 
 Only offered to the model while the session is in plan mode, and only valid
-then (otherwise an error result). In a session whose plan mode is inherited
+then (otherwise an error result with Claude Code's text: `You are not in plan
+mode. To enter plan mode, call the enter_plan_mode tool first. …`). In a session whose plan mode is inherited
 from its parent session it is an error result too (the child reports its plan
 to the parent). The daemon writes the plan to the session's plan file, then
 raises a `plan` interaction. On approval the session leaves plan mode (the
@@ -95,7 +102,22 @@ the plan file at that moment** (the user may have edited it), saying whether it
 was edited. On rejection the session stays in plan mode and the (error) result
 carries the feedback.
 
-Both tools declare the `agent` effect and never need a permission approval of
+### `enter_plan_mode`
+
+`{}` (no parameters). Claude Code's EnterPlanMode. Offered to the model only
+outside plan mode, and only useful in a main session (in a subagent it is an
+error result, `Only the main session can enter plan mode.`, before any
+prompt). It is not an interaction: the permission gate raises an approval of
+tool `enter_plan_mode` with title `Enter plan mode` and summary `Enter plan
+mode?` in every mode but plan mode, whatever the allow rules and grants; its
+only grant option is `once`. dontAsk denies it; a deny rule blocks it. On
+approval the session's `permission_mode` becomes `plan` (one
+`session.config_changed`, made by `model`) and the result is Claude Code's
+`Entered plan mode. You should now focus on exploring the codebase and
+designing an implementation approach. …`, naming `ask_user_question` and
+`exit_plan_mode`.
+
+`ask_user_question` and `exit_plan_mode` declare the `agent` effect and never need a permission approval of
 their own (only an explicit deny rule blocks them). They are not subject to the
 tool timeout (`tools.shell_timeout`): they wait until answered, cancelled,
 expired (`permissions.interaction_timeout`) or the turn is cancelled.

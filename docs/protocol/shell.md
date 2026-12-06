@@ -255,12 +255,19 @@ the model sees. Past it:
 
 - all output (stdout and stderr in arrival order) is written to
   `<data_dir>/shell/output/<session_id>/<call_id>.log` (mode 0600);
-- the model gets the first two thirds of the limit, a note with the number
-  of omitted characters and the file's path, and the last third;
+- the model gets Claude Code 2.1.336's `<persisted-output>` block:
+  `Output too large (<size>). Full output saved to: <path>`, then
+  `Preview (start and end):`, about 500 characters of the start, `[… <size>
+  omitted …]` and about 1500 characters of the end (angle brackets in the
+  preview are escaped with a backslash, and a note says so). When the file
+  could not be written whole (over 256 MiB, or a write error), the model
+  gets the first two thirds of the limit, a note and the last third, as
+  before (TOOL-30);
 - the result data carries `truncated: true`, `output_bytes` and
   `output_file`.
 
-The model reads more of the file with shell commands (`grep`, `sed -n`,
+The model reads more of the file with `read_file` (a session's own saved
+output is readable without a prompt) or shell commands (`grep`, `sed -n`,
 `tail`). The files of a session are removed when it is archived; files older
 than 7 days are removed at daemon start. One file holds at most 256 MiB.
 

@@ -148,8 +148,9 @@ func TestShellDescriptionAndMetadataInEvents(t *testing.T) {
 	}
 }
 
-// Past the limit the model gets the head, the tail and the path of a
-// file that holds all of it.
+// Past the limit the model gets Claude Code's <persisted-output> block:
+// the path of a file that holds all of it, 500 characters of its start
+// and 1500 of its end (TOOL-30).
 func TestShellLargeOutputGoesToAFile(t *testing.T) {
 	out := t.TempDir()
 	_, reg := shellRegistry(t, ShellConfig{OutputLimit: 3000, Env: fixedShellEnv{outputDir: out}})
@@ -168,14 +169,16 @@ func TestShellLargeOutputGoesToAFile(t *testing.T) {
 	if res.IsError || res.Data["truncated"] != true || path != filepath.Join(out, "call_big.log") {
 		t.Fatalf("large output: %+v", res.Data)
 	}
-	if len(res.Output) > 3000+400 {
+	if len(res.Output) > 2000+400 {
 		t.Fatalf("the model would see %d bytes", len(res.Output))
 	}
 	// stdout and stderr are read from separate pipes, so "warn" may land
 	// before or after the last stdout line: only the tail is checked.
-	tail := strings.TrimSuffix(strings.TrimSuffix(res.Output, "warn"), "\n")
-	if !strings.HasPrefix(res.Output, "1\n2\n3\n") || !strings.HasSuffix(tail, "END-OF-OUTPUT") ||
-		!strings.Contains(res.Output, "characters omitted. The full output") || !strings.Contains(res.Output, path) {
+	body := strings.TrimSuffix(res.Output, "\n</persisted-output>")
+	tail := strings.TrimSuffix(strings.TrimSuffix(body, "warn"), "\n")
+	head := "<persisted-output>\nOutput too large (" + formatFileSize(res.Data["output_bytes"].(int64)) + "). Full output saved to: " + path + "\nPreview (start and end):\n1\n2\n3\n"
+	if !strings.HasPrefix(res.Output, head) || !strings.HasSuffix(tail, "END-OF-OUTPUT") ||
+		!strings.Contains(res.Output, " omitted \u2026]\n") {
 		t.Fatalf("excerpt:\n%.300s\n...\n%s", res.Output, res.Output[len(res.Output)-300:])
 	}
 	full, err := os.ReadFile(path)

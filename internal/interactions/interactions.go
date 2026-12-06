@@ -57,7 +57,7 @@ var (
 const (
 	MaxQuestions    = 4
 	MinOptions      = 2
-	MaxOptions      = 6
+	MaxOptions      = 4 // Claude Code's AskUserQuestion: 2-4 options
 	maxQuestionText = 2000
 	maxHeaderText   = 40
 	maxLabelText    = 200
@@ -315,19 +315,30 @@ func RequiredRole(k Kind) string {
 	return "controller"
 }
 
-// QuestionResult renders the answers as the tool result the model reads.
+// QuestionResult renders the answers as the tool result the model reads,
+// in Claude Code's words: `Your questions have been answered: "Q"="A",
+// …. You can now continue with these answers in mind.` when every answer
+// is one of the options, and `The user answered: "Q"="A", …. Read the
+// answers carefully — …` when one is the user's own text.
 func QuestionResult(p QuestionPayload, a QuestionAnswer) string {
-	var b strings.Builder
-	b.WriteString("The user answered:\n")
+	parts := make([]string, 0, len(p.Questions))
+	allOptions := true
 	for _, q := range p.Questions {
 		v := a.Answers[q.Question]
 		ans := strings.Join(v.Labels, ", ")
 		if v.Other != "" {
-			ans = v.Other
+			ans, allOptions = v.Other, false
 		}
-		fmt.Fprintf(&b, "- %s\n  Answer: %s\n", q.Question, ans)
+		parts = append(parts, `"`+q.Question+`"="`+ans+`"`)
 	}
-	return strings.TrimRight(b.String(), "\n")
+	if len(parts) == 0 {
+		return "The user did not answer the questions."
+	}
+	list := strings.Join(parts, ", ")
+	if allOptions {
+		return "Your questions have been answered: " + list + ". You can now continue with these answers in mind."
+	}
+	return "The user answered: " + list + ". Read the answers carefully \u2014 they may request clarification, changes, or that you not proceed \u2014 and follow what they actually say."
 }
 
 // PlanResult renders a plan decision as the tool result the model reads.

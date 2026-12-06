@@ -51,9 +51,16 @@ func (m *Module) Init(s *application.Services) error {
 	m.svc.SetTurnHook(s.SetTurnWaiting)
 	m.svc.SetShutdownProbe(s.ShuttingDown)
 	s.RegisterToolProvider(func(*workspace.Workspace, builtin.SessionInfo) ([]tools.Tool, error) {
-		return []tools.Tool{builtin.NewAskUserQuestion(m.askQuestion), builtin.NewExitPlanMode(m.exitPlanMode)}, nil
+		return []tools.Tool{
+			builtin.NewAskUserQuestion(m.askQuestion),
+			builtin.NewExitPlanMode(m.exitPlanMode),
+			builtin.NewEnterPlanMode(m.enterPlanMode, m.validateEnterPlanMode),
+		}, nil
 	})
-	s.AddHooks(&agent.Hooks{ToolFilters: []agent.ToolFilter{m.filterTools}})
+	s.AddHooks(&agent.Hooks{
+		ToolFilters:      []agent.ToolFilter{m.filterTools},
+		UnavailableTexts: map[string]string{builtin.ToolExitPlanMode: notInPlanMode},
+	})
 	return nil
 }
 
@@ -86,19 +93,62 @@ func (c committer) Commit(ctx context.Context, sessionID string, fn func(tx *sql
 }
 
 // filterTools offers exit_plan_mode only while the session is in plan
-// mode.
+// mode, and enter_plan_mode only outside it.
 func (m *Module) filterTools(ctx context.Context, info agent.TurnInfo, defs []tools.Definition) []tools.Definition {
 	mode, _, err := m.app.PermissionMode(ctx, info.SessionID)
+	hide := builtin.ToolExitPlanMode
 	if err == nil && mode == permissions.ModePlan {
-		return defs
+		hide = builtin.ToolEnterPlanMode
 	}
 	out := defs[:0:0]
 	for _, d := range defs {
-		if d.Name != builtin.ToolExitPlanMode {
+		if d.Name != hide {
 			out = append(out, d)
 		}
 	}
 	return out
+}
+
+// notInPlanMode answers exit_plan_mode outside plan mode (Claude Code's
+// ExitPlanMode text, sxh tool name), whether the loop refuses the hidden
+// tool or the tool itself runs.
+const notInPlanMode = "You are not in plan mode. To enter plan mode, call the enter_plan_mode tool first. If your plan was already approved, continue with implementation."
+
+// validateEnterPlanMode refuses enter_plan_mode in a subagent before the
+// user is asked (Claude Code's text).
+func (m *Module) validateEnterPlanMode(ctx context.Context) string {
+	call, ok := tools.CallFrom(ctx)
+	if !ok || call.SessionID == "" {
+		return ""
+	}
+	sess, err := m.app.SessionGet(ctx, call.SessionID)
+	if err == nil && sess.ParentSessionID != "" {
+		return "Only the main session can enter plan mode."
+	}
+	return ""
+}
+
+// enterPlanMode implements enter_plan_mode: the permission gate has asked
+// the user (permissions.EnterPlanModeTool), so the session switches to
+// plan mode.
+func (m *Module) enterPlanMode(ctx context.Context) (tools.Result, error) {
+	call, ok := tools.CallFrom(ctx)
+	if !ok || call.SessionID == "" {
+		return errResult("enter_plan_mode needs a session"), nil
+	}
+	if msg := m.validateEnterPlanMode(ctx); msg != "" {
+		return errResult("%s", msg), nil
+	}
+	mode, _, err := m.app.PermissionMode(ctx, call.SessionID)
+	if err != nil {
+		return errResult("enter_plan_mode: %v", err), nil
+	}
+	if mode != permissions.ModePlan {
+		if _, err := m.app.SessionConfigure(ctx, call.SessionID, map[string]string{permissions.SessionConfigKey: string(permissions.ModePlan)}, "model"); err != nil {
+			return errResult("could not enter plan mode: %v", err), nil
+		}
+	}
+	return tools.Result{Output: builtin.EnterPlanModeResult, Data: map[string]any{"mode": string(permissions.ModePlan), "previous_mode": string(mode)}}, nil
 }
 
 // Answer records an answer from an authorised client (the route checked
@@ -183,7 +233,7 @@ func (m *Module) askQuestion(ctx context.Context, input json.RawMessage) (tools.
 		return errResult("ask_user_question needs a session"), nil
 	}
 	var p QuestionPayload
-	if err := decodeStrict(input, &p); err != nil {
+	if err := decodeStrict(builtin.NormalizeAskInput(input), &p); err != nil {
 		return errResult("invalid ask_user_question input: %v", err), nil
 	}
 	if err := p.Validate(); err != nil {
@@ -226,7 +276,7 @@ func (m *Module) exitPlanMode(ctx context.Context, input json.RawMessage) (tools
 		return errResult("exit_plan_mode: %v", err), nil
 	}
 	if mode != permissions.ModePlan {
-		return errResult("exit_plan_mode is only available in plan mode. The session is in %s mode: go ahead with the task (changes follow the permission rules).", mode), nil
+		return errResult("%s", notInPlanMode), nil
 	}
 	if source == permissions.ModeSourceParent {
 		return errResult("plan mode is inherited from the parent session and cannot be left here. Report your plan in your final answer instead."), nil

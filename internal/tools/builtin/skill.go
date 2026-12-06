@@ -54,35 +54,31 @@ func (t *skillTool) Definition() tools.Definition {
 			"Call it with the name of a skill from the Skills list in the system prompt before doing a task the skill covers. " +
 			"Returns the skill's instructions and the directory holding its scripts and reference files. " +
 			"A skill that runs in a subagent returns that subagent's result instead.",
+		// Claude Code's Skill input: skill, args. The older name and
+		// arguments are accepted.
 		InputSchema: json.RawMessage(`{"type":"object","properties":{` +
-			`"name":{"type":"string","description":"Skill name exactly as listed"},` +
-			`"arguments":{"type":"string","description":"Optional arguments passed to the skill"}},` +
-			`"required":["name"],"additionalProperties":false}`),
+			`"skill":{"type":"string","description":"The name of a skill from the available-skills list. Do not guess names."},` +
+			`"args":{"type":"string","description":"Optional arguments for the skill"}},` +
+			`"required":["skill"],"additionalProperties":false}`),
 		Effects:     []tools.Effect{tools.EffectRead},
-		ResourceKey: "name",
+		ResourceKey: "skill|name",
 	}
 }
 
 // Summary implements tools.Summarizer.
 func (t *skillTool) Summary(input json.RawMessage) string {
-	var a struct {
-		Name string `json:"name"`
-	}
-	_ = json.Unmarshal(input, &a)
+	a, _ := skillArgs(input, false)
 	return "Skill(" + a.Name + ")"
 }
 
 func (t *skillTool) Execute(ctx context.Context, input json.RawMessage) (tools.Result, error) {
-	var a struct {
-		Name      string `json:"name"`
-		Arguments string `json:"arguments"`
-	}
-	if err := arg(input, &a); err != nil {
+	a, err := skillArgs(input, true)
+	if err != nil {
 		return tools.Result{}, err
 	}
 	a.Name = strings.TrimPrefix(strings.TrimSpace(a.Name), "/")
 	if a.Name == "" {
-		return tools.Result{}, fmt.Errorf("name is required")
+		return tools.Result{}, fmt.Errorf("skill is required")
 	}
 	sk, ok := t.loader.Load(ctx, a.Name, a.Arguments)
 	if !ok {
@@ -107,4 +103,33 @@ func (t *skillTool) Execute(ctx context.Context, input json.RawMessage) (tools.R
 		Output: sk.Prompt,
 		Data:   map[string]any{"name": sk.Name, "dir": sk.Dir, "path": sk.Path},
 	}, nil
+}
+
+type skillInput struct {
+	Name, Arguments string
+}
+
+// skillArgs reads skill's input: Claude Code's skill and args, or the
+// older name and arguments.
+func skillArgs(input json.RawMessage, strict bool) (skillInput, error) {
+	var a struct {
+		Skill     string `json:"skill"`
+		Args      string `json:"args"`
+		Name      string `json:"name"`
+		Arguments string `json:"arguments"`
+	}
+	var err error
+	if strict {
+		err = arg(input, &a)
+	} else {
+		_ = json.Unmarshal(input, &a)
+	}
+	out := skillInput{Name: a.Skill, Arguments: a.Args}
+	if out.Name == "" {
+		out.Name = a.Name
+	}
+	if out.Arguments == "" {
+		out.Arguments = a.Arguments
+	}
+	return out, err
 }
