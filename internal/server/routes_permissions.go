@@ -32,11 +32,18 @@ const (
 	// FeatureToolGrep: search_text takes Claude Code Grep's input and
 	// gives its output (pattern, output_mode, context lines, head_limit).
 	FeatureToolGrep = "tool_grep"
+	// FeatureToolRead: read_file is Claude Code's Read (numbered lines,
+	// its limits and texts, images, PDFs, notebooks).
+	FeatureToolRead = "tool_read"
+	// FeatureToolGlob: search_files is Claude Code's Glob.
+	FeatureToolGlob = "tool_glob"
+	// FeatureToolNotebookEdit: notebook_edit (Claude Code's NotebookEdit).
+	FeatureToolNotebookEdit = "tool_notebook_edit"
 )
 
 func init() {
 	RegisterRoutes("permissions", permissionRoutes)
-	RegisterFeatures(FeaturePermissionModes, FeaturePermissionGrants, FeaturePermissionRules, FeaturePermissionBlocked, FeatureToolPathsOutside, FeatureToolReadBeforeWrite, FeatureToolGrep)
+	RegisterFeatures(FeaturePermissionModes, FeaturePermissionGrants, FeaturePermissionRules, FeaturePermissionBlocked, FeatureToolPathsOutside, FeatureToolReadBeforeWrite, FeatureToolGrep, FeatureToolRead, FeatureToolGlob, FeatureToolNotebookEdit)
 }
 
 // permissionRoutes declares approvals (permission.list/get/approve/deny),

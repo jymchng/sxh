@@ -12,10 +12,10 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | Priority | done | partial | gap | planned | n.a. | total |
 |---|---|---|---|---|---|---|
 | P0 | 67 | 15 | 0 | 0 | 0 | 82 |
-| P1 | 169 | 32 | 2 | 5 | 1 | 209 |
-| P2 | 67 | 25 | 7 | 9 | 3 | 111 |
-| P3 | 19 | 5 | 17 | 14 | 21 | 76 |
-| all | 322 | 77 | 26 | 28 | 25 | 478 |
+| P1 | 173 | 32 | 2 | 5 | 1 | 213 |
+| P2 | 70 | 25 | 7 | 9 | 3 | 114 |
+| P3 | 20 | 5 | 17 | 14 | 21 | 77 |
+| all | 330 | 77 | 26 | 28 | 25 | 486 |
 
 ## 1.1 ARCH — cross-cutting rules
 
@@ -296,6 +296,14 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 |---|---|---|---|---|---|---|---|
 | TOOL-01 | P1 | daemon | `edit_file` and `write_file` change an existing file only when the session has read it (`read_file`, whole or… | done | internal/tools/builtin/filestate.go (per-session read state, LRU 5000 files; ForgetFileReads); fs.go (read_file records reads; writeFile.refusal, editFile.plan, Claude Code texts); internal/tools/context.go (Validator) and executor.go (validation before the gate); internal/history/compact.go (forgets reads after a compaction) | internal/tools/builtin: TestEditWriteRequireRead, TestReadKinds, TestModifiedSinceRead, TestEditRefusals, TestReadFirstBeforeGate | Study and remaining differences: docs/cc-parity/edit-grep.md. Difference: no curly-quote matching in old_string. |
 | TOOL-02 | P1 | daemon | `search_text` takes Claude Code Grep's input (`pattern`, `path`, `glob`, `type`, `output_mode`, `-A`/`-B`/`-C… | done | internal/tools/builtin/grep.go (input, output modes, context, pagination, Claude Code texts), grep_ignore.go (ripgrep ignore rules), grep_types.go (rg default types); TUI shows Grep(<pattern>) (internal/tui/transcript/tool_grep.go, internal/tui/linear/tools.go) | internal/tools/builtin: TestGrepOutputModes, TestGrepPagination, TestGrepErrorsAndLegacyInput, TestSplitGlobs, TestFileToolsOutsideThroughGate | Searches in Go (RE2) instead of running rg; query/regex/max_hits of earlier versions still taken. docs/cc-parity/edit-grep.md. |
+| TOOL-20 | P1 | daemon | `read_file` is Claude Code's Read for text: `cat -n` numbering (`N\t<line>`), `offset` (1-based) and `limit`,… | done | internal/tools/builtin/read.go (args, limits, numbering, banners, reminders, EISDIR, did-you-mean), aliases.go (Read maps pages/allow_large), filestate.go (reads recorded) | internal/tools/builtin: TestReadFileTextLikeClaudeCode, TestReadFileLimits; internal/runtime/agent: TestOversizedOutputCarriesArtifact; internal/history: TestL3ToolOutputArtifact | allow_large lifts to a fixed 100000 tokens (Claude Code: the context room left). docs/cc-parity/read-glob-notebook.md. |
+| TOOL-21 | P1 | daemon | Tool results carry images and documents: `read_file` on a PNG/JPEG/GIF/WebP (sniffed by content) returns an i… | done | internal/tools/tool.go (Result.Parts), internal/tools/builtin/read_image.go; internal/providers/provider.go (ToolResultBlock.Parts), anthropic.go (content blocks), openai.go (user message after the results); internal/runtime/agent/loop.go, history.go (parts kept in the item); internal/history/tokens.go (image estimate); feature tool_result_media | internal/tools/builtin: TestReadFileImage; internal/providers/anthropic: TestToolResultMediaBlocks; internal/providers/openai: TestToolResultMediaFollowInUserMessage | Scaling in pure Go (re-encoded as JPEG); a WebP over the limits cannot be scaled (no WebP decoder in the Go standard library). |
+| TOOL-22 | P2 | daemon | `read_file` reads PDFs: up to 10 pages (and 20 MB) as a document block; a longer one needs `pages` (`"3"`, `"… | done | internal/tools/builtin/read_pdf.go (pages parsing, pdfinfo page count, document block, pdftoppm page images, Claude Code texts) | internal/tools/builtin: TestReadFilePages, TestReadFilePDF | Page images need poppler-utils; Claude Code's text extraction mode for very long PDFs is not taken. |
+| TOOL-23 | P2 | daemon | `read_file` reads Jupyter notebooks as Claude Code does: each cell as `<cell id="…">` with its type and langu… | done | internal/tools/builtin/notebook.go (cells, outputs), read_notebook.go (limits, image outputs) | internal/tools/builtin: TestReadFileNotebook | docs/cc-parity/read-glob-notebook.md. |
+| TOOL-24 | P1 | daemon | `search_files` is Claude Code's Glob: `pattern` below `path` (default the workspace root; an absolute pattern… | done | internal/tools/builtin/glob.go (pattern split, walk, mtime sort, 100 cap, texts); feature tool_glob | internal/tools/builtin: TestSearchFilesLikeGlob | Matching in Go (doublestar-like) instead of running rg --files. |
+| TOOL-25 | P1 | daemon | `notebook_edit` is Claude Code's NotebookEdit: `notebook_path`/`path`, `cell_id` (an id or `cell-N`), `new_so… | done | internal/tools/builtin/notebook_edit.go, notebook.go (JSON order kept, one-space indent), fs.go (edit_file refuses .ipynb); feature tool_notebook_edit | internal/tools/builtin: TestNotebookEditLikeClaudeCode, TestNotebookEditOldFormat | docs/cc-parity/read-glob-notebook.md. |
+| TOOL-26 | P2 | TUI | The TUI renders these calls as Claude Code does: `Read(<path>)` with `Read N lines` / `Read image (3KB)` / `R… | done | internal/tui/transcript/tool_read.go, tool_search.go, tool_notebook.go, decode.go (read/notebook data); internal/tui/linear/tools.go | internal/tui/transcript: TestReadGlobNotebookRows, TestCCBytes | docs/cc-parity/read-glob-notebook.md. |
+| TOOL-27 | P3 | daemon | `list_directory` stays, although Claude Code 2.1.336 has no LS tool: it is a read tool covered by `Read(…)` r… | done | internal/tools/builtin/fs.go (list_directory kept); read_file description points to it | internal/tools/builtin: TestReadFileTextLikeClaudeCode | Decision recorded in docs/cc-parity/read-glob-notebook.md. |
 
 ## 1.10 PLAN — plan mode, questions, todo checklist
 
