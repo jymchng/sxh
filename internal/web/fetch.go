@@ -96,6 +96,9 @@ type Fetcher struct {
 	// SaveBinary keeps a binary body (IsBinaryContentType) in a file the
 	// model can read and returns its path (nil = not kept).
 	SaveBinary func(body []byte, contentType string) (string, error)
+	// Preflight is the domain safety check run before a page is fetched
+	// (nil = skipped, as Claude Code with skipWebFetchPreflight).
+	Preflight *DomainCheck
 }
 
 // IsBinaryContentType reports whether a body of this type is kept in a
@@ -162,6 +165,13 @@ func (f *Fetcher) Fetch(ctx context.Context, key, raw string) (Outcome, error) {
 		u.Scheme = "https"
 		target = u.String()
 	}
+	if f.Preflight != nil {
+		if u, err := url.Parse(target); err == nil {
+			if err := f.Preflight.Check(ctx, f.client(ctx), f.UserAgent, u.Hostname()); err != nil {
+				return Outcome{}, err
+			}
+		}
+	}
 	deadline := f.Deadline
 	if deadline == 0 {
 		deadline = DefaultDeadline
@@ -184,19 +194,23 @@ func (f *Fetcher) Fetch(ctx context.Context, key, raw string) (Outcome, error) {
 	return out, nil
 }
 
+// client is the call's HTTP client (http.DefaultClient without one).
+func (f *Fetcher) client(ctx context.Context) *http.Client {
+	if f.Client != nil {
+		if c := f.Client(ctx); c != nil {
+			return c
+		}
+	}
+	return http.DefaultClient
+}
+
 var redirectCodes = map[int]bool{301: true, 302: true, 303: true, 307: true, 308: true}
 
 func (f *Fetcher) get(ctx context.Context, target string, depth int) (Outcome, error) {
 	if depth > MaxRedirects {
 		return Outcome{}, &Error{Msg: fmt.Sprintf("Too many redirects (exceeded %d)", MaxRedirects), Code: "too_many_redirects"}
 	}
-	base := http.DefaultClient
-	if f.Client != nil {
-		if c := f.Client(ctx); c != nil {
-			base = c
-		}
-	}
-	client := *base
+	client := *f.client(ctx)
 	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	client.Timeout = f.RequestTimeout
 	if client.Timeout == 0 {

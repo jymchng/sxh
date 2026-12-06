@@ -1,6 +1,9 @@
 package config
 
-import "fmt"
+import (
+	"fmt"
+	"strings"
+)
 
 // Web configures web_fetch and web_search (docs/configuration.md, "web";
 // docs/cc-parity/web-tools.md).
@@ -23,6 +26,13 @@ type WebFetch struct {
 	// CacheTTL is how long a fetched page is reused (default 15m;
 	// SXH_WEBFETCH_CACHE_TTL_MS overrides it).
 	CacheTTL Duration `json:"cache_ttl,omitempty"`
+	// SkipPreflight turns off the domain safety check run before each
+	// fetch (Claude Code's skipWebFetchPreflight; SXH_SKIP_WEBFETCH_PREFLIGHT
+	// also turns it off).
+	SkipPreflight bool `json:"skip_preflight,omitempty"`
+	// PreflightURL is the domain service, the query up to the host
+	// (default https://api.anthropic.com/api/web/domain_info?domain=).
+	PreflightURL string `json:"preflight_url,omitempty"`
 }
 
 // WebSearch configures web_search.
@@ -65,6 +75,9 @@ func validateWeb(c *Config) error {
 	}
 	if c.Web.Fetch.CacheTTL.D() < 0 {
 		return fmt.Errorf("web.fetch.cache_ttl must not be negative")
+	}
+	if u := c.Web.Fetch.PreflightURL; u != "" && !strings.HasPrefix(u, "https://") && !strings.HasPrefix(u, "http://") {
+		return fmt.Errorf("web.fetch.preflight_url must be an http or https URL, got %q", u)
 	}
 	for _, p := range []string{c.Web.Fetch.Provider, c.Web.Search.Provider} {
 		if p == "" {
