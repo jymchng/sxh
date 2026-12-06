@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"sync/atomic"
 	"time"
 )
 
@@ -29,7 +30,10 @@ type TextHit struct {
 
 // Workspace is the file view of one session.
 type Workspace struct {
-	root string
+	// root is the primary root (a string). A session moved by
+	// enter_worktree or exit_worktree rebases it (Rebase), so it is read
+	// atomically: the tools of a running turn follow the move.
+	root atomic.Value
 	// extra are additional canonical roots (see roots.go); absolute paths
 	// inside them pass Resolve.
 	extra []string
@@ -60,11 +64,35 @@ func New(root string) (*Workspace, error) {
 	if !info.IsDir() {
 		return nil, fmt.Errorf("workspace: %s is not a directory", abs)
 	}
-	return &Workspace{root: filepath.Clean(abs)}, nil
+	w := &Workspace{}
+	w.root.Store(filepath.Clean(abs))
+	return w, nil
 }
 
 // Root returns the absolute, cleaned workspace root.
-func (w *Workspace) Root() string { return w.root }
+func (w *Workspace) Root() string {
+	r, _ := w.root.Load().(string)
+	return r
+}
+
+// Rebase moves the primary root to dir, an existing directory (the
+// session moved into or out of a worktree). Tools holding the workspace
+// resolve paths against the new root from their next call on.
+func (w *Workspace) Rebase(dir string) error {
+	abs, err := filepath.Abs(dir)
+	if err != nil {
+		return fmt.Errorf("workspace: abs %s: %w", dir, err)
+	}
+	info, err := os.Stat(abs)
+	if err != nil {
+		return fmt.Errorf("workspace: stat %s: %w", abs, err)
+	}
+	if !info.IsDir() {
+		return fmt.Errorf("workspace: %s is not a directory", abs)
+	}
+	w.root.Store(filepath.Clean(abs))
+	return nil
+}
 
 // Resolve maps a user-supplied (relative or absolute-inside-root) path to
 // a safe path under the root. It rejects traversal outside the root and,
@@ -78,10 +106,10 @@ func (w *Workspace) Resolve(p string) (string, error) {
 	if filepath.IsAbs(p) {
 		joined = filepath.Clean(p)
 	} else {
-		joined = filepath.Clean(filepath.Join(w.root, p))
+		joined = filepath.Clean(filepath.Join(w.Root(), p))
 	}
 	if !w.containsAny(joined) {
-		return "", fmt.Errorf("workspace: path %q escapes workspace root %q", p, w.root)
+		return "", fmt.Errorf("workspace: path %q escapes workspace root %q", p, w.Root())
 	}
 	// Symlink containment: evaluate the nearest existing ancestor.
 	cur := joined
@@ -102,7 +130,7 @@ func (w *Workspace) Resolve(p string) (string, error) {
 }
 
 func (w *Workspace) contains(p string) bool {
-	rel, err := filepath.Rel(w.root, filepath.Clean(p))
+	rel, err := filepath.Rel(w.Root(), filepath.Clean(p))
 	if err != nil {
 		return false
 	}
@@ -203,7 +231,7 @@ func (w *Workspace) Stat(p string) (Entry, error) {
 	if err != nil {
 		return Entry{}, fmt.Errorf("workspace: stat %s: %w", p, err)
 	}
-	return entryOf(w.root, full, info), nil
+	return entryOf(w.Root(), full, info), nil
 }
 
 // ListDir lists one directory (non-recursive), sorted by name.
@@ -235,7 +263,7 @@ func (w *Workspace) listDir(full, p string) ([]Entry, error) {
 		if err != nil {
 			continue
 		}
-		out = append(out, entryOf(w.root, filepath.Join(full, e.Name()), info))
+		out = append(out, entryOf(w.Root(), filepath.Join(full, e.Name()), info))
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
 	return out, nil
@@ -243,7 +271,7 @@ func (w *Workspace) listDir(full, p string) ([]Entry, error) {
 
 // SearchFiles returns workspace-relative paths matching a glob pattern.
 func (w *Workspace) SearchFiles(pattern string) ([]string, error) {
-	return w.SearchFilesIn(w.root, pattern)
+	return w.SearchFilesIn(w.Root(), pattern)
 }
 
 // SearchFilesIn returns the files below the absolute directory base
@@ -312,7 +340,7 @@ func matchPattern(pattern, name string) (bool, error) {
 // and returns matches of query (regular expression when regex is true).
 // maxHits bounds the result set; maxFileBytes caps per-file scanning.
 func (w *Workspace) SearchText(query, glob string, regex bool, maxHits, maxFileBytes int64) ([]TextHit, error) {
-	return w.SearchTextIn(w.root, query, glob, regex, maxHits, maxFileBytes)
+	return w.SearchTextIn(w.Root(), query, glob, regex, maxHits, maxFileBytes)
 }
 
 // SearchTextIn is SearchText below the absolute path base (a directory,

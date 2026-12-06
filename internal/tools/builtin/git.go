@@ -109,7 +109,7 @@ type createWorktree struct {
 func (t *createWorktree) Definition() tools.Definition {
 	return tools.Definition{
 		Name:        "create_worktree",
-		Description: "Create a git worktree under .sxh-worktrees/<name> with a new branch. The session does not move into it: give its path to the tools that should work there. For anything else (log, show, branches, staging part of the changes, push), run git with execute_shell.",
+		Description: "Create a git worktree under .sxh-worktrees/<name> with a new branch. The session does not move into it: give its path to the tools that should work there, or use enter_worktree to move the session into a worktree. For anything else (log, show, branches, staging part of the changes, push), run git with execute_shell.",
 		InputSchema: schema(`{"name":{"type":"string"},"branch":{"type":"string"}}`),
 		Effects:     []tools.Effect{tools.EffectWrite},
 		ResourceKey: "name",

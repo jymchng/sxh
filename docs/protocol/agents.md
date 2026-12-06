@@ -53,12 +53,23 @@ call lasts as long as the child turn, which may itself wait for humans).
   "subagent_type": "general-purpose",
   "model": "optional model override",
   "effort": "optional effort: a named level (low … max) or an integer",
-  "run_in_background": true
+  "run_in_background": true,
+  "isolation": "worktree",
+  "name": "optional title of the child, addressable with send_message"
 }
 ```
 
 `description` and `prompt` are required. The tool description lists the agent
 types available to the session (§5).
+
+`isolation: "worktree"` (Claude Code's isolation, TOOL-53) runs the child in
+its own new git worktree of the parent's repository; the worktree is removed
+when the run ends unchanged, and otherwise named in the result
+(`worktreePath: …`, `worktreeBranch: …`). The call fails when the parent's
+workspace is not in a git repository; `isolation: "remote"` is refused
+(sxh has no cloud agents). Details: [workspace.md](workspace.md#isolated-subagents).
+`name` becomes the child session's title instead of `description`, so that
+`send_message` can address it by name.
 
 `run_in_background` defaults to **true** (Claude Code parity, AGENT-02): the
 tool description says, as Claude Code's Agent tool does, "Subagents run in the

@@ -168,7 +168,7 @@ func (w *Workspace) ListFiles(ctx context.Context, opts ListOptions) (ListResult
 		}
 		full := page[i].Path
 		if !filepath.IsAbs(full) {
-			full = filepath.Join(w.root, filepath.FromSlash(full))
+			full = filepath.Join(w.Root(), filepath.FromSlash(full))
 		}
 		if info, err := os.Lstat(full); err == nil && info.Mode().IsRegular() {
 			size := info.Size()

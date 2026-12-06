@@ -64,8 +64,8 @@ func TestParseRuleAliases(t *testing.T) {
 		{"ScheduleWakeup", []string{"schedule_wakeup"}},
 		{"ListAgents", []string{"list_agents"}},
 		{"EnterPlanMode", []string{"enter_plan_mode"}},
-		{"EnterWorktree", []string{"create_worktree"}},
-		{"ExitWorktree", []string{"remove_worktree"}},
+		{"EnterWorktree", []string{"enter_worktree"}},
+		{"ExitWorktree", []string{"exit_worktree"}},
 	}
 	for _, c := range cases {
 		rules := mustParse(t, c.text, Ask)

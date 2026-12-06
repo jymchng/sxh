@@ -56,7 +56,7 @@ func (w *Workspace) SetExtraRoots(paths []string) []error {
 			errs = append(errs, err)
 			continue
 		}
-		if within(w.root, real) {
+		if within(w.Root(), real) {
 			continue
 		}
 		dup := false
@@ -81,7 +81,7 @@ func (w *Workspace) ExtraRoots() []string {
 
 // Roots returns the primary root followed by the additional roots.
 func (w *Workspace) Roots() []string {
-	return append([]string{w.root}, w.extra...)
+	return append([]string{w.Root()}, w.extra...)
 }
 
 // containsAny reports whether p lies inside the primary or an additional
@@ -141,7 +141,7 @@ func (w *Workspace) Locate(p string) Location {
 	}
 	abs := p
 	if !filepath.IsAbs(abs) {
-		abs = filepath.Join(w.root, abs)
+		abs = filepath.Join(w.Root(), abs)
 	}
 	abs = filepath.Clean(abs)
 	real := RealPath(abs)
@@ -155,7 +155,7 @@ func (w *Workspace) InRoots(p string) bool {
 	if w.containsAny(p) {
 		return true
 	}
-	if rr := w.realRoot(); rr != w.root && within(rr, p) {
+	if rr := w.realRoot(); rr != w.Root() && within(rr, p) {
 		return true
 	}
 	return false
@@ -165,18 +165,18 @@ func (w *Workspace) InRoots(p string) bool {
 // root (and its symlink-free form when it differs), then the additional
 // roots.
 func (w *Workspace) WorkingDirs() []string {
-	out := []string{w.root}
-	if rr := w.realRoot(); rr != w.root {
+	out := []string{w.Root()}
+	if rr := w.realRoot(); rr != w.Root() {
 		out = append(out, rr)
 	}
 	return append(out, w.extra...)
 }
 
 func (w *Workspace) realRoot() string {
-	if real, err := filepath.EvalSymlinks(w.root); err == nil {
+	if real, err := filepath.EvalSymlinks(w.Root()); err == nil {
 		return filepath.Clean(real)
 	}
-	return w.root
+	return w.Root()
 }
 
 // RealPath resolves the symbolic links of the longest existing prefix of
@@ -200,7 +200,7 @@ func RealPath(p string) string {
 // DisplayPath names an absolute path for tool output: relative to the
 // primary root when inside it, else absolute (slash-separated).
 func (w *Workspace) DisplayPath(abs string) string {
-	if rel, err := filepath.Rel(w.root, abs); err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+	if rel, err := filepath.Rel(w.Root(), abs); err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
 		return filepath.ToSlash(rel)
 	}
 	return filepath.ToSlash(abs)

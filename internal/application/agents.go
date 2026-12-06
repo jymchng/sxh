@@ -651,18 +651,39 @@ func (m *AgentsModule) runTask(ctx context.Context, req builtin.TaskRequest) (to
 			model = ms.Model
 		}
 	}
+	wsPath, meta := parent.WorkspacePath, map[string]string{"subagent_type": def.Name, "description": req.Description}
+	if req.Isolation == "worktree" { // TOOL-53 (agents_isolation.go)
+		path, wtMeta, err := isolationWorktree(ctx, parent.WorkspacePath)
+		if err != nil {
+			m.spawnMu.Unlock()
+			return taskError("%s", err.Error())
+		}
+		wsPath = path
+		for k, v := range wtMeta {
+			meta[k] = v
+		}
+	}
+	name := req.Description
+	if req.Name != "" {
+		name = req.Name
+	}
 	child, err := m.s.SessionCreateWith(ctx, CreateOptions{
-		Name:          req.Description,
-		WorkspacePath: parent.WorkspacePath,
+		Name:          name,
+		WorkspacePath: wsPath,
 		Lineage: session.Lineage{
 			Kind: session.KindSubagent, ParentSessionID: parent.ID,
 			ParentTurnID: cc.TurnID, ParentCallID: cc.CallID,
 		},
 		Config:   cfg,
-		Metadata: map[string]string{"subagent_type": def.Name, "description": req.Description},
+		Metadata: meta,
 	})
 	if err != nil {
 		m.spawnMu.Unlock()
+		if wsPath != parent.WorkspacePath {
+			cctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Minute)
+			_, _ = workspace.RemoveWorktree(cctx, meta[MetaWorktreeRepo], wsPath, meta[MetaWorktreeBranch])
+			cancel()
+		}
 		return taskError("task: could not create the subagent session: %v", err)
 	}
 	run := &sqlite.SubagentRun{
@@ -694,6 +715,9 @@ func (m *AgentsModule) runTask(ctx context.Context, req builtin.TaskRequest) (to
 	data := map[string]any{
 		"child_session_id": child.ID, "child_turn_id": tr.ID, "subagent_type": def.Name,
 		"background": req.Background, "description": req.Description,
+	}
+	if wsPath != parent.WorkspacePath {
+		data["isolation"], data["worktree_path"], data["worktree_branch"] = "worktree", wsPath, meta[MetaWorktreeBranch]
 	}
 	if modeNote != "" {
 		data["note"] = modeNote
@@ -894,7 +918,7 @@ func (m *AgentsModule) foregroundResult(ctx context.Context, childID string, tr 
 		data["usage"] = usageMap(u)
 		footer += fmt.Sprintf(", %d input tokens, %d output tokens, %d model calls, %d tool calls", u.InputTokens, u.OutputTokens, u.ModelCalls, u.ToolCalls)
 	}
-	footer += "]"
+	footer += "]" + m.isolationNote(ctx, childID)
 	if status != agents.StatusCompleted {
 		msg := tr.Error
 		if msg == "" {
@@ -971,6 +995,12 @@ func (m *AgentsModule) finishRun(ctx context.Context, childID, turnID string, re
 		// unattributed plain cancel came from a client (turn.cancel).
 		stoppedBy = StoppedByClient
 	}
+	if !recovering {
+		// An isolated child's unchanged worktree goes (TOOL-53) before
+		// the run is recorded as ended, so that whoever renders the
+		// result sees the worktree's final state.
+		m.settleIsolation(ctx, childID)
+	}
 	_, err = m.s.events.Commit(ctx, run.ParentSessionID, func(tx *sqlTx) error {
 		ok, err := m.runs.FinishRunTx(ctx, tx, childID, turnID, status, agents.PreviewOf(text), errText, now)
 		if err != nil {
@@ -997,7 +1027,7 @@ func (m *AgentsModule) finishRun(ctx context.Context, childID, turnID string, re
 	}
 	notice := messaging.FrameNotification(messaging.Notification{
 		ChildSessionID: childID, Description: run.Description, SubagentType: run.SubagentType,
-		Status: status, Result: m.boundedResult(text, childID), Usage: usageSummary(u, known),
+		Status: status, Result: m.boundedResult(text, childID) + m.isolationNote(ctx, childID), Usage: usageSummary(u, known),
 	})
 	parentID := run.ParentSessionID
 	m.goAsync(func(actx context.Context) {
@@ -1063,6 +1093,7 @@ func (m *AgentsModule) goAsync(fn func(ctx context.Context)) {
 // new turn on a finished child (resumed by a message, or input typed
 // into it) starts a new run reported in the parent.
 func (m *AgentsModule) onTurnStart(ctx context.Context, t TurnStart) (TurnStartDecision, error) {
+	m.restoreIsolation(ctx, t.SessionID) // TOOL-53: a removed agent worktree is made again
 	if t.Source == SourceUser {
 		m.resetHops(t.SessionID) // client input ends a message chain
 	}

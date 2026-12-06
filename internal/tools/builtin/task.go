@@ -26,6 +26,12 @@ type TaskRequest struct {
 	// Effort is the child's effort level ("" = the agent definition's,
 	// else agents.subagent_effort, else the parent's; AGENT-19).
 	Effort string
+	// Isolation is "worktree" (the child runs in a new git worktree,
+	// removed when it ends unchanged; Claude Code's isolation) or "".
+	Isolation string
+	// Name, when set, is the child session's title, so that send_message
+	// can address it by name (Claude Code's name parameter).
+	Name string
 }
 
 // TaskRunner runs a task call for the calling session (the session, turn
@@ -56,6 +62,8 @@ func (t *taskTool) Definition() tools.Definition {
 			"subagent_type":{"type":"string","description":"agent type to use (default general-purpose)"},
 			"model":{"type":"string","description":"optional model override for the subagent"},
 			"effort":{"type":["string","integer"],"description":"optional effort level for the subagent: a named level (low, medium, high, xhigh, max) or an integer"},
+			"name":{"type":"string","description":"Name for the spawned agent. Makes it addressable via send_message({to: name}) while it is running."},
+			"isolation":{"type":"string","enum":["worktree"],"description":"Isolation mode. \"worktree\" creates a temporary git worktree so the agent works on an isolated copy of the repo."},
 			"run_in_background":{"type":"boolean","description":"Agents run in the background by default; you will be notified when one completes. Set to false only when your very next action depends on this agent's result and nothing else could usefully happen while it runs — otherwise leave it in the background so the user can hand you other work."}
 		},"required":["description","prompt"]`),
 		Effects:     []tools.Effect{tools.EffectAgent},
@@ -91,6 +99,8 @@ func (t *taskTool) Execute(ctx context.Context, input json.RawMessage) (tools.Re
 		Model           string          `json:"model"`
 		RunInBackground *bool           `json:"run_in_background"`
 		Effort          json.RawMessage `json:"effort"`
+		Name            string          `json:"name"`
+		Isolation       string          `json:"isolation"`
 	}
 	if err := arg(input, &in); err != nil {
 		return tools.Result{Output: "invalid input: " + err.Error(), IsError: true}, nil
@@ -105,6 +115,17 @@ func (t *taskTool) Execute(ctx context.Context, input json.RawMessage) (tools.Re
 	if len(in.Description) > 200 {
 		in.Description = in.Description[:200]
 	}
+	switch in.Isolation = strings.TrimSpace(in.Isolation); in.Isolation {
+	case "", "worktree":
+	case "remote":
+		return tools.Result{Output: `isolation "remote" is not available in sxh: agents run on this machine. Use isolation: "worktree" for an isolated copy of the repository, or leave isolation out.`, IsError: true}, nil
+	default:
+		return tools.Result{Output: fmt.Sprintf(`unknown isolation %q: use "worktree" or leave it out`, in.Isolation), IsError: true}, nil
+	}
+	in.Name = strings.Join(strings.Fields(in.Name), " ")
+	if len(in.Name) > 200 {
+		in.Name = in.Name[:200]
+	}
 	if t.run == nil {
 		return tools.Result{Output: "subagents are not available in this daemon", IsError: true}, nil
 	}
@@ -112,6 +133,7 @@ func (t *taskTool) Execute(ctx context.Context, input json.RawMessage) (tools.Re
 		Description: in.Description, Prompt: in.Prompt,
 		SubagentType: strings.TrimSpace(in.SubagentType), Model: strings.TrimSpace(in.Model),
 		Background: in.RunInBackground == nil || *in.RunInBackground, Effort: effortArg(in.Effort),
+		Isolation: in.Isolation, Name: in.Name,
 	})
 }
 

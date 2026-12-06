@@ -18,7 +18,7 @@ import (
 
 func init() {
 	RegisterRoutes("workspace", workspaceRoutes)
-	RegisterFeatures("workspace_files", "workspace_git", "workspace_roots", "worktree_sessions", "user_shell", "todos")
+	RegisterFeatures("workspace_files", "workspace_git", "workspace_roots", "worktree_sessions", "worktree_tools", "user_shell", "todos")
 	// shell_respond: session.shell {respond} starts the model turn that
 	// answers the command, session.shell_cancel stops a running command,
 	// stdout and stderr are one stream (Claude Code 2.1.336).

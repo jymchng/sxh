@@ -99,6 +99,7 @@ func (m *workspaceModule) Init(s *Services) error {
 	})
 	s.RegisterToolProvider(m.todoProvider)
 	s.RegisterToolProvider(m.memoryProvider)
+	s.RegisterToolProvider(m.worktreeProvider) // enter_worktree, exit_worktree (worktree_session.go)
 	s.RegisterConfigValidator(ConfigOutputStyle, m.validateOutputStyle)
 
 	// Deferred user-shell items land when the active turn is over: at the

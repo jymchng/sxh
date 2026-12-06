@@ -1,0 +1,396 @@
+package application
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/sxh-io/sxh/internal/domain/event"
+	"github.com/sxh-io/sxh/internal/domain/session"
+	"github.com/sxh-io/sxh/internal/tools"
+	"github.com/sxh-io/sxh/internal/tools/builtin"
+	"github.com/sxh-io/sxh/internal/workspace"
+)
+
+// Worktree sessions moved by tools (TOOL-50..TOOL-53): enter_worktree
+// moves the session into a git worktree (its primary workspace root, its
+// shell working directory and its file-read state) and exit_worktree
+// moves it back, keeping or removing the worktree. Claude Code 2.1.336's
+// EnterWorktree and ExitWorktree; texts are Claude Code's with sxh's
+// tool names. See docs/cc-parity/tool-audit.md §2.13.
+
+// ConfigWorktreeSession holds the session's active worktree session (a
+// JSON worktreeSession) while it is in a worktree that enter_worktree
+// took it to. No validator is registered for it, so session.configure
+// rejects it: it changes only through the tools.
+const ConfigWorktreeSession = "worktree.session"
+
+// worktreeSession is what exit_worktree needs to go back.
+type worktreeSession struct {
+	// OriginalPath is the workspace root before the first enter_worktree;
+	// OriginalCwd the shell working directory then ("" = that root).
+	OriginalPath string `json:"original_path"`
+	OriginalCwd  string `json:"original_cwd,omitempty"`
+	WorktreePath string `json:"worktree_path"`
+	Branch       string `json:"branch,omitempty"`
+	// BaseCommit is the worktree's HEAD when the session entered it:
+	// commits after it are work that removing the worktree discards.
+	BaseCommit string `json:"base_commit,omitempty"`
+	// RepoRoot is the top level of the repository the worktree was made
+	// from (git runs there to remove it).
+	RepoRoot string `json:"repo_root"`
+	// EnteredExisting: the session entered a worktree it did not make
+	// (enter_worktree with path); exit_worktree will not remove it.
+	EnteredExisting bool `json:"entered_existing,omitempty"`
+}
+
+// worktreeSessionOf returns the session's active worktree session.
+func worktreeSessionOf(sess *session.Session) *worktreeSession {
+	if sess == nil || sess.Config[ConfigWorktreeSession] == "" {
+		return nil
+	}
+	var st worktreeSession
+	if json.Unmarshal([]byte(sess.Config[ConfigWorktreeSession]), &st) != nil || st.WorktreePath == "" {
+		return nil
+	}
+	return &st
+}
+
+// Texts of Claude Code's EnterWorktree and ExitWorktree.
+const (
+	wtAlreadyIn = "Already in a worktree session. Pass `path` to switch into another existing worktree, or use exit_worktree to leave this one before creating a new worktree."
+	wtLeaveHint = "Use exit_worktree to leave mid-session."
+	wtNoop      = "No-op: there is no active enter_worktree session to exit. This tool only operates on worktrees created by enter_worktree in the current session — it will not touch worktrees created manually or in a previous session. No filesystem changes were made."
+	wtConfirm   = `Confirm with the user, then re-invoke with discard_changes: true — or use action: "keep" to preserve the worktree.`
+	wtRefuse    = `Refusing to remove without explicit confirmation. Confirm with the user, then re-invoke with discard_changes: true to proceed — or use action: "keep" to preserve the worktree.`
+	wtResumed   = " A worktree with this name already existed and was resumed as-is — it may carry an earlier session’s commits. Pass a different name if you wanted a fresh worktree."
+)
+
+// worktreeProvider contributes enter_worktree and exit_worktree.
+func (m *workspaceModule) worktreeProvider(ws *workspace.Workspace, _ builtin.SessionInfo) ([]tools.Tool, error) {
+	return builtin.NewWorktreeTools(ws, m), nil
+}
+
+func wtError(format string, args ...any) (tools.Result, error) {
+	return tools.Result{Output: fmt.Sprintf(format, args...), IsError: true}, nil
+}
+
+// EnterWorktree implements builtin.WorktreeMover.
+func (m *workspaceModule) EnterWorktree(ctx context.Context, ws *workspace.Workspace, req builtin.WorktreeEnter) (tools.Result, error) {
+	s := m.s
+	cc, ok := tools.CallFrom(ctx)
+	if !ok || cc.SessionID == "" {
+		return wtError("enter_worktree: no calling session")
+	}
+	sess, err := s.SessionGet(ctx, cc.SessionID)
+	if err != nil {
+		return wtError("enter_worktree: calling session not found")
+	}
+	prev := worktreeSessionOf(sess)
+	if prev != nil && req.Path == "" {
+		return wtError("%s", wtAlreadyIn)
+	}
+	cur := sess.WorkspacePath
+	top, err := workspace.TopLevel(ctx, cur)
+	if err != nil {
+		if req.Path != "" {
+			return wtError("Cannot enter worktree: %s is not in a git repository (%s).", cur, strings.TrimPrefix(err.Error(), "workspace: "))
+		}
+		return wtError("Cannot create a worktree: %s is not in a git repository (%s).", cur, strings.TrimPrefix(err.Error(), "workspace: "))
+	}
+	st := worktreeSession{RepoRoot: top}
+	verb, note := "Created", ""
+	if req.Path != "" {
+		p := req.Path
+		if !filepath.IsAbs(p) {
+			p = filepath.Join(SessionCwd(sess), p)
+		}
+		info, found, err := workspace.FindWorktree(ctx, top, p)
+		if err != nil {
+			return wtError("Cannot enter worktree: %s", err.Error())
+		}
+		if !found {
+			return wtError("Cannot enter worktree: %s is not a registered worktree of %s. Run 'git -C %s worktree list' to see registered worktrees.", req.Path, top, top)
+		}
+		if info.Path == cur {
+			return wtError("The session is already in %s: nothing moved.", info.Path)
+		}
+		st.WorktreePath, st.Branch, st.EnteredExisting = info.Path, info.Branch, true
+		verb = "Entered"
+	} else {
+		name := req.Name
+		if name == "" {
+			var b [4]byte
+			_, _ = rand.Read(b[:])
+			name = "wt-" + hex.EncodeToString(b[:])
+		}
+		path := filepath.Join(top, builtin.WorktreeDir, filepath.FromSlash(name))
+		branch := builtin.WorktreeBranchPrefix + name
+		if info, found, _ := workspace.FindWorktree(ctx, top, path); found {
+			st.WorktreePath, st.Branch = info.Path, info.Branch
+			verb, note = "Resumed", wtResumed
+		} else {
+			wt, err := workspace.CreateSessionWorktree(ctx, workspace.WorktreeSpec{
+				Repo: top, Name: worktreeLabel(name), Branch: branch, Path: path,
+			})
+			if err != nil {
+				return wtError("No worktree was made: %s", strings.TrimPrefix(err.Error(), "workspace: "))
+			}
+			excludeWorktreeDir(ctx, top)
+			st.WorktreePath, st.Branch = wt.Path, wt.Branch
+		}
+	}
+	st.BaseCommit = workspace.HeadCommit(ctx, st.WorktreePath)
+	if prev != nil {
+		// Switching with path: the first original directory stays the
+		// one to go back to; the previous worktree is left as it is.
+		st.OriginalPath, st.OriginalCwd = prev.OriginalPath, prev.OriginalCwd
+	} else {
+		st.OriginalPath = cur
+		if c := sess.Config[ConfigShellCwd]; c != "" {
+			st.OriginalCwd = c
+		}
+	}
+	if err := m.moveSession(ctx, sess.ID, "enter", st.WorktreePath, "", &st, map[string]any{
+		"worktree_path": st.WorktreePath, "worktree_branch": st.Branch,
+	}); err != nil {
+		return wtError("The session was not moved: %v", err)
+	}
+	_ = ws.Rebase(st.WorktreePath)
+	builtin.ForgetFileReads(sess.ID)
+	onBranch := ""
+	if st.Branch != "" {
+		onBranch = " on branch " + st.Branch
+	}
+	return tools.Result{
+		Output: fmt.Sprintf("%s worktree at %s%s.%s The session is now working in the worktree. %s", verb, st.WorktreePath, onBranch, note, wtLeaveHint),
+		Data: map[string]any{
+			"worktree_path": st.WorktreePath, "worktree_branch": st.Branch, "original_cwd": st.OriginalPath,
+			"entered_existing": st.EnteredExisting,
+		},
+	}, nil
+}
+
+// ExitWorktree implements builtin.WorktreeMover.
+func (m *workspaceModule) ExitWorktree(ctx context.Context, ws *workspace.Workspace, req builtin.WorktreeExit) (tools.Result, error) {
+	s := m.s
+	cc, ok := tools.CallFrom(ctx)
+	if !ok || cc.SessionID == "" {
+		return wtError("exit_worktree: no calling session")
+	}
+	sess, err := s.SessionGet(ctx, cc.SessionID)
+	if err != nil {
+		return wtError("exit_worktree: calling session not found")
+	}
+	st := worktreeSessionOf(sess)
+	if st == nil {
+		return wtError("%s", wtNoop)
+	}
+	remove := req.Action == "remove"
+	if remove && st.EnteredExisting {
+		return wtError(`This session is not the owner of the worktree at %s — it entered a pre-existing worktree via enter_worktree({path}) — so this tool will not remove it. Use action: "keep" to return to %s. If no other session is using it, remove it yourself with `+"`git worktree remove`"+`.`, st.WorktreePath, st.OriginalPath)
+	}
+	files, commits, changesErr := 0, 0, error(nil)
+	if remove {
+		files, commits, changesErr = workspace.WorktreeChanges(ctx, st.WorktreePath, st.BaseCommit)
+		if !req.DiscardChanges {
+			if changesErr != nil {
+				return wtError("Could not verify worktree state at %s. %s", st.WorktreePath, wtRefuse)
+			}
+			if files > 0 || commits > 0 {
+				return wtError("Worktree has %s. Removing will discard this work permanently. %s", workSummary(files, commits, st.Branch, false), wtConfirm)
+			}
+		}
+	}
+	back, backNote := st.OriginalPath, ""
+	if fi, err := os.Stat(back); err != nil || !fi.IsDir() {
+		// The original directory is gone: fall back to the repository's
+		// top level, else stay.
+		alt := st.RepoRoot
+		if fi, err := os.Stat(alt); err != nil || !fi.IsDir() {
+			return wtError("The session stays in the worktree: the original directory %s no longer exists, nor does %s. Go on working here.", st.OriginalPath, st.RepoRoot)
+		}
+		back = alt
+		backNote = fmt.Sprintf("The original directory %s no longer exists, so the session is now in %s.", st.OriginalPath, back)
+	}
+	cwd := st.OriginalCwd
+	if cwd != "" {
+		if fi, err := os.Stat(cwd); err != nil || !fi.IsDir() || back != st.OriginalPath {
+			cwd = ""
+		}
+	}
+	extra := map[string]any{"worktree_path": st.WorktreePath, "worktree_branch": st.Branch}
+	if err := m.moveSession(ctx, sess.ID, "exit", back, cwd, nil, extra); err != nil {
+		return wtError("The session was not moved: %v", err)
+	}
+	_ = ws.Rebase(back)
+	builtin.ForgetFileReads(sess.ID)
+	if backNote == "" {
+		backNote = "Session is now back in " + back + "."
+	}
+	data := map[string]any{
+		"action": req.Action, "original_cwd": st.OriginalPath, "restored_cwd": back,
+		"worktree_path": st.WorktreePath, "worktree_branch": st.Branch,
+	}
+	if !remove {
+		onBranch := ""
+		if st.Branch != "" {
+			onBranch = " on branch " + st.Branch
+		}
+		return tools.Result{Output: fmt.Sprintf("Exited worktree. Your work is preserved at %s%s. %s", st.WorktreePath, onBranch, backNote), Data: data}, nil
+	}
+	rctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Minute)
+	defer cancel()
+	branch := st.Branch
+	if strings.HasPrefix(branch, "-") {
+		branch = ""
+	}
+	if _, err := workspace.RemoveWorktree(rctx, st.RepoRoot, st.WorktreePath, branch); err != nil {
+		return tools.Result{Output: fmt.Sprintf("Exited worktree but could not remove it. It is kept at %s: %s. %s",
+			st.WorktreePath, strings.TrimSpace(err.Error()), backNote), Data: data}, nil
+	}
+	discarded := ""
+	if changesErr == nil && (files > 0 || commits > 0) {
+		discarded = " Discarded " + workSummary(files, commits, "", true) + "."
+	}
+	data["discarded_files"], data["discarded_commits"] = files, commits
+	return tools.Result{Output: fmt.Sprintf("Exited and removed worktree at %s.%s %s", st.WorktreePath, discarded, backNote), Data: data}, nil
+}
+
+// workSummary is Claude Code's list of the work at stake: "N uncommitted
+// files and M commits on <branch>" (refusal) or "M commits and N
+// uncommitted files" (after removal).
+func workSummary(files, commits int, branch string, discarded bool) string {
+	plural := func(n int, one, many string) string {
+		if n == 1 {
+			return "1 " + one
+		}
+		return fmt.Sprintf("%d %s", n, many)
+	}
+	var parts []string
+	commitText := ""
+	if commits > 0 {
+		commitText = plural(commits, "commit", "commits")
+		if !discarded {
+			b := branch
+			if b == "" {
+				b = "the worktree branch"
+			}
+			commitText += " on " + b
+		}
+	}
+	fileText := ""
+	if files > 0 {
+		fileText = plural(files, "uncommitted file", "uncommitted files")
+	}
+	if discarded {
+		parts = append(parts, commitText, fileText)
+	} else {
+		parts = append(parts, fileText, commitText)
+	}
+	out := parts[:0]
+	for _, p := range parts {
+		if p != "" {
+			out = append(out, p)
+		}
+	}
+	return strings.Join(out, " and ")
+}
+
+// moveSession sets the session's primary workspace root to root and its
+// shell working directory to cwd ("" = root), records st as its worktree
+// session (nil clears it), and commits workspace.moved and
+// shell.cwd_changed, on the session actor.
+func (m *workspaceModule) moveSession(ctx context.Context, sessionID, action, root, cwd string, st *worktreeSession, extra map[string]any) error {
+	s := m.s
+	by := "model"
+	_, err := s.RunInSession(ctx, sessionID, func(ctx context.Context) (any, error) {
+		sess, err := s.repos.Sessions.GetTx(ctx, s.db.SQL(), sessionID)
+		if err != nil {
+			return nil, ErrNotFound
+		}
+		if sess.Status.Terminal() {
+			return nil, fmt.Errorf("%w: session %s is %s", ErrConflict, sess.ID, sess.Status)
+		}
+		prev, prevCwd := sess.WorkspacePath, SessionCwd(sess)
+		if sess.Config == nil {
+			sess.Config = map[string]string{}
+		}
+		sess.WorkspacePath = root
+		if cwd == "" || cwd == root {
+			delete(sess.Config, ConfigShellCwd)
+			cwd = root
+		} else {
+			sess.Config[ConfigShellCwd] = cwd
+		}
+		if st != nil {
+			raw, _ := json.Marshal(st)
+			sess.Config[ConfigWorktreeSession] = string(raw)
+		} else {
+			delete(sess.Config, ConfigWorktreeSession)
+		}
+		sess.Touch()
+		payload := map[string]any{
+			"session_id": sess.ID, "action": action, "workspace_path": root, "previous": prev, "cwd": cwd, "by": by,
+		}
+		for k, v := range extra {
+			payload[k] = v
+		}
+		_, err = s.events.Commit(ctx, sess.ID, func(tx *sqlTx) error {
+			return s.repos.Sessions.UpdateTx(ctx, tx, sess)
+		}, evm(event.WorkspaceMoved, payload),
+			evm(event.ShellCwdChanged, map[string]any{"session_id": sess.ID, "cwd": cwd, "previous": prevCwd, "by": by}))
+		return nil, err
+	})
+	return err
+}
+
+// worktreeLabel is a name CreateSessionWorktree accepts for a worktree
+// name that may hold "/" segments.
+func worktreeLabel(name string) string {
+	l := strings.NewReplacer("/", "-", "..", "-").Replace(name)
+	l = strings.TrimLeft(l, "._-")
+	if l == "" {
+		l = "wt"
+	}
+	if len(l) > 64 {
+		l = l[:64]
+	}
+	return strings.TrimSuffix(l, ".lock")
+}
+
+// excludeWorktreeDir adds the worktree directory to the repository's
+// local exclude file (.git/info/exclude), so that the worktrees made
+// inside the checkout do not show as untracked files there. Best effort.
+func excludeWorktreeDir(ctx context.Context, top string) {
+	common, err := workspace.GitCommonDir(ctx, top)
+	if err != nil || common == "" {
+		return
+	}
+	line := "/" + builtin.WorktreeDir + "/"
+	path := filepath.Join(common, "info", "exclude")
+	data, _ := os.ReadFile(path)
+	for _, l := range strings.Split(string(data), "\n") {
+		if strings.TrimSpace(l) == line {
+			return
+		}
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return
+	}
+	f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+	if err != nil {
+		return
+	}
+	defer f.Close()
+	if len(data) > 0 && !strings.HasSuffix(string(data), "\n") {
+		_, _ = f.WriteString("\n")
+	}
+	_, _ = f.WriteString(line + "\n")
+}

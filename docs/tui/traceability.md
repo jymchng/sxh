@@ -12,10 +12,10 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | Priority | done | partial | gap | planned | n.a. | total |
 |---|---|---|---|---|---|---|
 | P0 | 67 | 15 | 0 | 0 | 0 | 82 |
-| P1 | 192 | 32 | 2 | 5 | 1 | 232 |
-| P2 | 81 | 25 | 7 | 9 | 3 | 125 |
+| P1 | 196 | 32 | 2 | 5 | 1 | 236 |
+| P2 | 82 | 25 | 7 | 9 | 3 | 126 |
 | P3 | 20 | 5 | 17 | 14 | 21 | 77 |
-| all | 360 | 77 | 26 | 28 | 25 | 516 |
+| all | 365 | 77 | 26 | 28 | 25 | 521 |
 
 ## 1.1 ARCH — cross-cutting rules
 
@@ -334,6 +334,11 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | TOOL-67 | P2 | tui | After `/rewind` restores code and/or conversation nothing is shown or kept (Claude Code shows nothing: the co… | done | internal/tui/app/cmd_rewind.go (rewindWarnings) | go test ./internal/tui/app -run 'TestRewindRestoresAndPutsPromptBack\|TestRewindConflictOffersForce\|TestRewindReportsOnlyWhatItCouldNotDo' | Claude Code 2.1.336 parity; docs/cc-parity/local-command-records.md. |
 | TOOL-68 | P2 | both | `/add-dir` outcomes use Claude Code's texts: `Added x as a working directory for this session · /remove-dir t… | done | internal/tui/app/cmd_add_dir.go (addDirOutcome); internal/application/workspace.go (SessionAddDir refusals) | go test ./internal/tui/app -run 'TestAddDirDialogRecords\|TestAddDirShowsTheOutcome' \| go test ./internal/server -run TestSessionAddDirRootsToolsAuthorizationRestart | Claude Code 2.1.336 parity; docs/cc-parity/local-command-records.md. |
 | TOOL-69 | P2 | tui | `/cd` outcomes use Claude Code's texts: `Usage: /cd <path>` and `Already in x.` (user records), and a move is… | done | internal/tui/app/cmd_cd.go | go test ./internal/tui/app -run 'TestFeedbackAndCdRecords\|TestCdCommand' | Claude Code 2.1.336 parity; docs/cc-parity/local-command-records.md. |
+| TOOL-50 | P1 | daemon | `enter_worktree` (Claude Code's EnterWorktree: optional `name`, each "/"-separated segment `[A-Za-z0-9._-]`, … | done | internal/tools/builtin/worktree_session.go; internal/application/worktree_session.go; internal/workspace (Rebase, worktree helpers) | go test ./internal/tools/builtin -run 'TestWorktree\|TestWorkspaceRebase'; go test ./internal/agents -run TestEnterExitWorktreeMovesSession | Audit and remaining differences: docs/cc-parity/tool-audit.md §2.13. |
+| TOOL-51 | P1 | daemon | `enter_worktree {path}` enters a worktree that `git worktree list` shows (Claude Code's refusal text otherwis… | done | internal/application/worktree_session.go | go test ./internal/agents -run TestEnterExistingWorktreeByPath; go test ./internal/tools/builtin -run TestWorktreeToolsInput | Audit and remaining differences: docs/cc-parity/tool-audit.md §2.13. |
+| TOOL-52 | P1 | daemon | `exit_worktree {action: keep\\|remove, discard_changes}` (Claude Code's ExitWorktree) moves the session back t… | done | internal/application/worktree_session.go; internal/tools/builtin/aliases.go; internal/permissions/rulesyntax.go; docs/protocol/workspace.md | go test ./internal/agents -run 'TestEnterExitWorktreeMovesSession\|TestEnterExistingWorktreeByPath'; go test ./internal/permissions | Audit and remaining differences: docs/cc-parity/tool-audit.md §2.13. No running-task check before remove (Claude Code refuses while a task may run in the worktree). |
+| TOOL-53 | P1 | daemon | `task` accepts Claude Code's `isolation: "worktree"`: the child runs in a new worktree `.sxh-worktrees/agent-… | done | internal/tools/builtin/task.go; internal/application/agents_isolation.go; internal/application/agents.go | go test ./internal/agents -run TestTaskIsolationWorktree; go test ./internal/tools/builtin -run TestTaskIsolationInput | Audit and remaining differences: docs/cc-parity/tool-audit.md §2.13. Agent-definition frontmatter isolation is still reported as unsupported. |
+| TOOL-54 | P2 | tui | The TUI shows `EnterWorktree(<name or path>)` and `ExitWorktree(<action>)` rows with the result text, and `wo… | done | internal/tui/transcript/tool_worktree.go; internal/tui/state/reduce_session.go | go test ./internal/tui/transcript -run TestWorktreeToolLines; go test ./internal/tui/state -run TestWorkspaceMoved | Audit and remaining differences: docs/cc-parity/tool-audit.md §2.13. |
 
 ## 1.10 PLAN — plan mode, questions, todo checklist
 

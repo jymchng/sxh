@@ -97,8 +97,8 @@ var toolAliases = map[string][]string{
 	"ScheduleWakeup": {"schedule_wakeup"},
 	"ListAgents":     {"list_agents"},
 	"EnterPlanMode":  {"enter_plan_mode"},
-	"EnterWorktree":  {"create_worktree"},
-	"ExitWorktree":   {"remove_worktree"},
+	"EnterWorktree":  {"enter_worktree"},
+	"ExitWorktree":   {"exit_worktree"},
 }
 
 // pathTools are the tools whose resource is a file path: a specifier on

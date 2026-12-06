@@ -26,6 +26,7 @@ Conventions used below:
 | `workspace_git` | `workspace.git_status`, `workspace.git_diff` |
 | `workspace_roots` | `workspace.roots`, `session.add_dir`, `session.remove_dir`, event `workspace.roots_changed` |
 | `worktree_sessions` | `session.create_worktree` |
+| `worktree_tools` | tools `enter_worktree` and `exit_worktree` (the session moves), event `workspace.moved`, session config key `worktree.session`, tool `task` with `isolation: "worktree"` |
 | `user_shell` | `session.shell`, item type `user_shell`, event `process.output` with `shell_id`, event `user_shell.deferred` |
 | `shell_respond` | `session.shell {respond}` and `reply_turn_id`, `session.shell_cancel`, `interrupted`, one output stream, Claude Code's model mapping (below) |
 | `local_commands` | `session.record_local_command`, item type `local_command`, event `local_command.deferred` |
@@ -53,6 +54,7 @@ and `-32001` (not found) for an unknown session.
 | Event | Class | Payload |
 |---|---|---|
 | `workspace.roots_changed` | durable | `{session_id, roots, added?, removed?, by}` |
+| `workspace.moved` | durable | `{session_id, action, workspace_path, previous, cwd, worktree_path, worktree_branch?, by}` |
 | `process.output` | ephemeral | `{shell_id, command, started: true}` once, then `{shell_id, stream, chunk}`; `{shell_id, ended: true, interrupted: true}` when `session.shell_cancel` stopped it |
 | `user_shell.deferred` | durable | `{shell_id, item_id, turn_id, command, exit_code}` |
 | `local_command.deferred` | durable | `{item_id, turn_id, command, args}` |
@@ -285,6 +287,56 @@ session leaves the directory and the branch in place.
 Errors: `-32602` when `workspace_path` is not inside a usable git
 repository, for an invalid name or branch, when the branch is checked out
 elsewhere, or when the target path exists and is not empty.
+
+## Worktrees the session moves into (`worktree_tools`)
+
+The model tools `enter_worktree` and `exit_worktree` are Claude Code's
+EnterWorktree and ExitWorktree (the Claude Code names are call aliases and
+permission rule names). Unlike `session.create_worktree` and the
+`create_worktree` tool, they move the **session**:
+
+- `enter_worktree {name?}` creates `<repo>/.sxh-worktrees/<name>` on a new
+  branch `worktree-<name>` from HEAD (a name is generated when none is
+  given; a worktree of that name that already exists is resumed), and
+  `enter_worktree {path}` enters a worktree that `git worktree list`
+  shows. The session's primary workspace root becomes the worktree, its
+  shell working directory the worktree's root, and its file-read state is
+  cleared. The tools of the running turn follow at once; instruction
+  files, settings and the system prompt are read from the worktree from the
+  next turn on. `/.sxh-worktrees/` is added to the repository's
+  `.git/info/exclude`.
+- `exit_worktree {action: "keep" | "remove", discard_changes?}` moves the
+  session back to the root and working directory it had before the first
+  `enter_worktree`. `remove` deletes the worktree and its branch; it is
+  refused while the worktree has uncommitted files or commits after the
+  commit it was entered at, unless `discard_changes` is true, and always
+  for a worktree entered with `path`. Outside a worktree session the tool
+  is a no-op.
+
+The active worktree session is kept in the session config key
+`worktree.session` (`{original_path, original_cwd?, worktree_path, branch,
+base_commit, repo_root, entered_existing?}`); `session.configure` rejects
+it. Each move commits `workspace.moved` and then `shell.cwd_changed`.
+
+### Event `workspace.moved` (durable)
+
+`{session_id, action: "enter" | "exit", workspace_path, previous, cwd,
+worktree_path, worktree_branch?, by: "model"}`. `workspace_path` is the
+session's new primary root; clients update the session's workspace from it.
+
+### Isolated subagents
+
+A `task` call with `isolation: "worktree"` runs the child session in a new
+worktree `<repo>/.sxh-worktrees/agent-<8 hex>` on branch
+`worktree-agent-<8 hex>` (session metadata `worktree_isolation: "agent"`,
+`worktree_path`, `worktree_branch`, `worktree_repo`, `worktree_name`,
+`worktree_base`). When the child's run ends, the worktree and its branch
+are removed if the child left no uncommitted file and no commit; otherwise
+they stay, and the task result (foreground) or the task notification
+(background) ends with Claude Code's lines `worktreePath: <path>` and
+`worktreeBranch: <branch>`. A removed worktree is made again when the child
+is sent more work. `isolation: "remote"` is refused. See
+[agents.md](agents.md#2-tool-task).
 
 ## User shell (`!`)
 

@@ -13,6 +13,7 @@ import (
 // actor: they run in the caller's goroutine with a deadline.
 type Git struct {
 	root    string
+	ws      *Workspace // when set, git runs in its current root
 	timeout time.Duration
 }
 
@@ -21,12 +22,26 @@ func NewGit(root string) *Git {
 	return &Git{root: root, timeout: 30 * time.Second}
 }
 
+// NewGitFor returns a git wrapper that follows the workspace's primary
+// root, also after Workspace.Rebase.
+func NewGitFor(ws *Workspace) *Git {
+	return &Git{ws: ws, timeout: 30 * time.Second}
+}
+
+// dir is the directory git runs in.
+func (g *Git) dir() string {
+	if g.ws != nil {
+		return g.ws.Root()
+	}
+	return g.root
+}
+
 // run executes git with arguments, returning trimmed stdout.
 func (g *Git) run(ctx context.Context, args ...string) (string, error) {
 	tctx, cancel := context.WithTimeout(ctx, g.timeout)
 	defer cancel()
 	cmd := exec.CommandContext(tctx, "git", args...)
-	cmd.Dir = g.root
+	cmd.Dir = g.dir()
 	cmd.Env = cleanGitEnv()
 	out, err := cmd.CombinedOutput()
 	if err != nil {

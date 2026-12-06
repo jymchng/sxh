@@ -59,7 +59,7 @@ func DefaultShellConfig() ShellConfig {
 
 // RegisterAll installs the complete built-in tool set over the workspace.
 func RegisterAll(reg *tools.Registry, ws *workspace.Workspace, cfg ShellConfig) error {
-	git := workspace.NewGit(ws.Root())
+	git := workspace.NewGitFor(ws)
 	builtins := []tools.Tool{
 		&readFile{ws: ws},
 		&writeFile{ws: ws},
