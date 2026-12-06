@@ -3,6 +3,12 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-06 16:25 CET (rule: commit and push often)
+
+**Owner:** Send a message to all subagents to always commit and push often. Add it to the rules in CLAUDE.md and AGENTS.md.
+
+Sent to the four running implementers (worktree tools, ToolSearch deferral, AskUserQuestion previews and web check, command parity). The rule in `CLAUDE.md` and `AGENTS.md` (Git and worktrees) now reads: every agent and subagent always commits and pushes often: every logical step, work in progress included, pushed right after each commit, at least every ~15 minutes of work (was ~30), and never leaves work uncommitted or unpushed while continuing.
+
 ## 2026-12-06 12:52 CET (finished: 100% tool alignment; web and notebook tools; command records)
 
 **Owner:** Align sxh's tools with Claude Code's, 100%. Build Web Fetch, Web Search and NotebookEdit. For the commands that still use temporary notices, follow whatever Claude Code does.

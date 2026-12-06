@@ -12,9 +12,12 @@ These rules apply to every human or AI contributor, including subagents.
 - Parallel work happens in **git worktrees**, one branch per implementer
   (for example `worktree-agent-<id>`). Two implementers never own the same
   file at the same time; ownership is listed in `docs/tui/plan.md` §4.
-- Implementers **push their worktree branch to the remote often**:
-  `git push -u origin HEAD` after the first commit, then `git push` after
-  every logical commit (at least every ~30 minutes of work). Never
+- Every agent and subagent **always commits and pushes often** (owner
+  instruction, 2026-12-06): commit every logical step, work in progress
+  included, and push right after each commit, at least every ~15 minutes
+  of work. Never leave work uncommitted or unpushed while continuing.
+  Implementers push their worktree branch: `git push -u origin HEAD`
+  after the first commit, then `git push` after every commit. Never
   force-push.
 - Implementers never push to or merge into `main`. The integration owner
   reviews each branch, merges it into `main`, runs the full checks, and
