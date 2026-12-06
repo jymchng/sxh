@@ -307,6 +307,28 @@ edit with file line numbers. `edit` is omitted when the hunks would
 exceed 256 KiB; clients then fall back to the call's `old_string` and
 `new_string`.
 
+#### Web tool summaries
+
+Feature `web_tools`: a `web_fetch` or `web_search` result carries `web`,
+the summary a client draws (Claude Code's `Received 12.3KB (200 OK)` and
+`Did 2 searches in 4s`; docs/cc-parity/web-tools.md):
+
+```json
+{"web": {"kind": "fetch", "url": "https://go.dev/doc/", "bytes": 12595,
+         "code": 200, "code_text": "OK", "duration_ms": 1830}}
+{"web": {"kind": "search", "query": "go 1.25", "search_count": 1,
+         "duration_seconds": 4.2, "backend": "anthropic",
+         "results": [{"tool_use_id": "srvtoolu_1",
+                      "content": [{"title": "Go 1.25 is released", "url": "https://go.dev/blog/go1.25"}]},
+                     "The side model's summary text"]}}
+```
+
+`bytes` is the size of the response body (0 for an HTTP error, the text's
+size for an unfollowed redirect); `code` is the HTTP status (`code_text`
+its reason phrase). A search's `results` are hit sets and texts in the
+order the search produced them; `search_count` is the number of searches
+run (0 when the session's search budget was used up).
+
 `output` is a JSON **string**. Rows written before this change hold
 `{"output": "<text>", "is_error": bool}` in that field; readers accept
 both. When the output exceeded the model-visible cap, `truncated` is set
