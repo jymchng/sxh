@@ -4,6 +4,21 @@ Running log of the sxh-tui build (Claude Code parity terminal client for sxh).
 Newest entry first. Plan and ownership: `docs/tui/plan.md`. Requirement status:
 `docs/tui/traceability.md`. Working rules: `AGENTS.md` / `CLAUDE.md`.
 
+## 2026-12-06 02:10 CET: /export menu and `!` naming, model-facing texts name sxh (v0.1.6); edit/grep and local command records in flight
+
+**Landed on `main`:** v0.1.6, `worktree-export-parity2` (c0f0f53; merge 9506cfc).
+- The `/export` menu hides option numbers and lists descriptions in a column, as Claude Code does (`dialogs.Select` HideIndexes/DetailColumn).
+- A session holding only `!` commands is named after the first one (`<bash-input>cmd</bash-input>` slug).
+- Owner decision: texts given to the model name sxh: the idle check-in pause, the `!` command caveat, the preview escape note.
+
+**Tests:** gofmt clean; vet, build and the full `go test ./...` pass on merged main.
+
+**In flight:**
+- `worktree-agent-editgrep`: `edit_file`/`write_file` require a prior read, as Claude Code's Edit/Write do; `search_text` gets Claude Code Grep's options and output.
+- `worktree-agent-localcmd`: durable local command records (`/export` results stay in the transcript and reach the model, as in Claude Code).
+
+**Open:** no web fetch/search tools, no notebook editing; `read_file` has no line numbers and reads no images or PDFs (owner to decide).
+
 ## 2026-12-06 01:35 CET: /goal deferral while background work runs (v0.1.4); file tools outside the workspace (v0.1.5)
 
 **Landed on `main`:**

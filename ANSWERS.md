@@ -3,6 +3,22 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-06 (texts name sxh; are the tools fully aligned?; /export leftovers; edit/write and search)
+
+**Owner:** Yes, the check-in text should say sxh. Are sxh's tools fully aligned with Claude Code's? Align the three remaining `/export` differences. Then: align `edit_file`/`write_file` (read first) and `search_text` (Grep's options) with Claude Code.
+
+- **sxh in model-facing texts (v0.1.6):** the paused check-in now says "sxh won't wake this session…". Two other texts given to the model named Claude Code and now say sxh: the caveat on `!` command output, and the note on escaped characters in saved-output previews.
+- **Are the tools fully aligned? No.** v0.1.5 aligned only where the tools can reach. They still differ in behaviour and coverage:
+  - sxh has no web fetch/search and no notebook editing;
+  - `read_file` returns plain text without line numbers, and reads no images or PDFs;
+  - `edit_file`/`write_file` don't require reading the file first;
+  - `search_text` lacks Grep's output modes, context lines and multiline matching.
+- **`/export` (v0.1.6):**
+  - The menu has no numbers and lists descriptions in a column, as Claude Code does.
+  - A session holding only `!` commands is named after the first one (`…-bash-inputcd-tmpbash-input.txt`, Claude Code's slug).
+  - Keeping every export result in the transcript needs a new kind of conversation record (protocol, daemon, TUI, model context). Claude Code stores slash commands and their output that way. A Fable agent is building it on `worktree-agent-localcmd`. It will also list which other commands show temporary notices where Claude Code keeps a record.
+- **edit/write and search:** a Fable agent on `worktree-agent-editgrep` is finding Claude Code's exact rules in its bundle and applying them to sxh. For Edit and Write: a file must be read first, the check for changes since the read, and the error texts. For Grep: output modes, `-A/-B/-C`, `-n`, `-i`, `type`, `multiline`, `head_limit`/`offset`, sorting and output format.
+
 ## 2026-12-06 01:35 CET (goal deferral and tool scope: done)
 
 **Owner:** (the two items from the entry below)
