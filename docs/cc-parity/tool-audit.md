@@ -7,7 +7,8 @@ alignment branches do not own. Those branches own `read_file`,
 `web_search`. `edit_file`, `write_file` and `search_text` were aligned in
 v0.1.7 ([edit-grep](edit-grep.md)). The note also says which tools were
 aligned on branch `worktree-agent-toolaudit`. Requirements: TOOL-30 to
-TOOL-41 (`docs/tui/research/requirements.md` §1.9a).
+TOOL-41 (`docs/tui/research/requirements.md` §1.9a; tests listed in
+`docs/tui/traceability.json`).
 
 Rules this work follows (owner decisions):
 
@@ -150,7 +151,8 @@ In the variant for sessions without a plan file, the plan is passed as
 refuses with `You are not in plan mode. To enter plan mode, call the
 EnterPlanMode tool first. If your plan was already approved, continue with
 implementation.` sxh hides the tool outside plan mode and now gives the
-same text if a call arrives anyway (TOOL-36).
+same text if a call arrives anyway, whether the agent loop refuses the
+hidden tool (`agent.Hooks.UnavailableTexts`) or the tool runs (TOOL-36).
 
 EnterPlanMode was missing. It is added as **`enter_plan_mode`** (TOOL-37):
 
