@@ -629,7 +629,11 @@ func (p *QuestionPane) View(env Env, w, h int) []string {
 		q := p.qs[p.tab]
 		out = append(out, term.Wrap(term.Sanitize(q.Question, term.Prose), w)...)
 		out = append(out, "")
-		opts = p.previewView(env, w)
+		budget := 0 // rows for the options, preview and notes
+		if h > 0 {
+			budget = h - (Frame{Hint: "-"}).Height(0) - 1 // the chips stay
+		}
+		opts = p.previewView(env, w, budget)
 	} else {
 		q := p.qs[p.tab]
 		out = append(out, term.Wrap(term.Sanitize(q.Question, term.Prose), w)...)
@@ -894,8 +898,10 @@ const (
 )
 
 // previewView renders the option list, the preview box and the notes
-// line of the current question.
-func (p *QuestionPane) previewView(env Env, w int) []string {
+// line of the current question in budget rows (0: no limit): the box is
+// shortened first, and a stacked box is left out when no preview line
+// fits.
+func (p *QuestionPane) previewView(env Env, w, budget int) []string {
 	th := env.Theme
 	i := p.tab
 	q := p.qs[i]
@@ -925,11 +931,22 @@ func (p *QuestionPane) previewView(env Env, w int) []string {
 	if c := p.cursor[i]; c < len(q.Options) {
 		preview = q.Options[c].Preview
 	}
-	box := previewBox(env, preview, boxW)
+	body := previewMaxLines
+	if budget > 0 {
+		if stacked {
+			body = min(body, budget-len(list)-1-2-2)
+		} else {
+			body = min(body, max(len(list), budget-2)-2)
+		}
+	}
 	var out []string
 	if stacked {
-		out = append(append(list, ""), box...)
+		out = list
+		if body >= 1 {
+			out = append(append(out, ""), previewBox(env, preview, boxW, body)...)
+		}
 	} else {
+		box := previewBox(env, preview, boxW, max(body, 1))
 		for k := 0; k < max(len(list), len(box)); k++ {
 			left, right := "", ""
 			if k < len(list) {
@@ -946,8 +963,8 @@ func (p *QuestionPane) previewView(env Env, w int) []string {
 
 // previewBox draws preview text in a rounded box w cells wide, one
 // source line per row (cut at the box, not wrapped, as a mockup keeps
-// its columns).
-func previewBox(env Env, preview string, w int) []string {
+// its columns), at most maxBody rows inside.
+func previewBox(env Env, preview string, w, maxBody int) []string {
 	th, g := env.Theme, env.Glyphs
 	inner := max1(w - 4)
 	var body []string
@@ -955,9 +972,12 @@ func previewBox(env Env, preview string, w int) []string {
 		body = []string{th.Render(theme.Subtle, term.Truncate("No preview available", inner))}
 	} else {
 		lines := strings.Split(strings.TrimRight(term.Sanitize(preview, term.ToolOutput), "\n"), "\n")
-		if len(lines) > previewMaxLines {
-			more := len(lines) - (previewMaxLines - 1)
-			lines = append(lines[:previewMaxLines-1], th.Render(theme.Subtle, fmt.Sprintf("%s %d more lines", g.Ellipsis, more)))
+		if maxBody < 1 {
+			maxBody = 1
+		}
+		if len(lines) > maxBody {
+			more := len(lines) - (maxBody - 1)
+			lines = append(lines[:maxBody-1:maxBody-1], th.Render(theme.Subtle, fmt.Sprintf("%s %d more lines", g.Ellipsis, more)))
 		}
 		for _, l := range lines {
 			body = append(body, term.Truncate(strings.TrimRight(l, " "), inner))
