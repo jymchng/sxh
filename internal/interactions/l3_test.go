@@ -502,7 +502,7 @@ func TestL3ExitPlanModeOutsidePlanMode(t *testing.T) {
 	waitTurn(t, d, sid, tr.ID, "COMPLETED")
 	// The loop refuses a tool that was not offered; the tool itself
 	// also refuses outside plan mode.
-	if res := toolResult(t, d.Fake(), "p1"); !res.IsError || !strings.Contains(res.Content, "exit_plan_mode") {
+	if res := toolResult(t, d.Fake(), "p1"); !res.IsError || !strings.HasPrefix(res.Content, "You are not in plan mode.") {
 		t.Fatalf("result = %+v", res)
 	}
 	for _, td := range d.Fake().Requests()[0].Tools {
@@ -568,5 +568,68 @@ func TestL3SessionDeleteRemovesInteractionsAndGrants(t *testing.T) {
 	var n int
 	if err := d.App.DB().SQL().QueryRowContext(ctx, `SELECT COUNT(*) FROM permission_grants WHERE session_id=?`, sid).Scan(&n); err != nil || n != 0 {
 		t.Fatalf("session grants left: %d %v", n, err)
+	}
+}
+
+// enter_plan_mode asks the user, then switches the session to plan mode
+// with Claude Code's result; the tool is hidden once in plan mode, and
+// exit_plan_mode outside it refuses with Claude Code's text (TOOL-36,
+// TOOL-37).
+func TestL3EnterPlanMode(t *testing.T) {
+	d := daemontest.Start(t, daemontest.Options{})
+	ctx := context.Background()
+	d.Fake().SetSteps(
+		fake.ToolCallStep{CallID: "x1", Tool: "exit_plan_mode", Args: json.RawMessage(`{"plan":"# Plan"}`)},
+		fake.ToolCallStep{CallID: "e1", Tool: "EnterPlanMode", Args: json.RawMessage(`{}`)},
+		fake.TextStep{Chunks: []string{"planning"}},
+	)
+	c := d.Client(t)
+	sid := session(t, d, c, "controller")
+	apr := d.Client(t)
+	attach(t, apr, sid, "approver")
+	tr, err := c.TurnSubmitWith(ctx, sid, "plan it", client.SubmitOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var a client.Approval
+	waitFor(t, "the enter_plan_mode approval", func() bool {
+		list, err := c.PermissionList(ctx, client.ApprovalListOptions{SessionID: sid, State: "PENDING"})
+		if err != nil || len(list) == 0 {
+			return false
+		}
+		a = list[0]
+		return true
+	})
+	if a.Tool != "enter_plan_mode" || a.Title != "Enter plan mode" || len(a.GrantOptions) != 1 {
+		t.Fatalf("approval = %+v", a)
+	}
+	if _, err := apr.PermissionApprove(ctx, a.ID, client.ApproveOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	waitTurn(t, d, sid, tr.ID, "COMPLETED")
+	if res := toolResult(t, d.Fake(), "x1"); !res.IsError || !strings.HasPrefix(res.Content, "You are not in plan mode. To enter plan mode, call the enter_plan_mode tool first.") {
+		t.Fatalf("exit_plan_mode outside plan mode = %+v", res)
+	}
+	if res := toolResult(t, d.Fake(), "e1"); res.IsError || !strings.HasPrefix(res.Content, "Entered plan mode. You should now focus on exploring the codebase") {
+		t.Fatalf("enter_plan_mode = %+v", res)
+	}
+	sess, err := c.SessionGet(ctx, sid)
+	if err != nil || sess.Config["permission_mode"] != client.ModePlan {
+		t.Fatalf("mode = %v %+v", err, sess.Config)
+	}
+	offered := func(i int, name string) bool {
+		for _, td := range d.Fake().Requests()[i].Tools {
+			if td.Name == name {
+				return true
+			}
+		}
+		return false
+	}
+	reqs := d.Fake().Requests()
+	if !offered(0, "enter_plan_mode") || offered(0, "exit_plan_mode") {
+		t.Fatal("tools offered outside plan mode")
+	}
+	if last := len(reqs) - 1; offered(last, "enter_plan_mode") || !offered(last, "exit_plan_mode") {
+		t.Fatal("tools offered in plan mode")
 	}
 }

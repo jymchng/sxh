@@ -181,6 +181,11 @@ type Hooks struct {
 	OnTurnEnd []func(ctx context.Context, end TurnEnd)
 	// ToolFilters narrow the offered tool set each iteration.
 	ToolFilters []ToolFilter
+	// UnavailableTexts give the error result of a call to a tool the
+	// filters removed, by tool name (default "tool <name> is not
+	// available"): exit_plan_mode outside plan mode answers with Claude
+	// Code's text.
+	UnavailableTexts map[string]string
 	// ItemMappers convert item types to provider messages in history.
 	// A mapper for a built-in type replaces the built-in mapping.
 	ItemMappers map[conversation.ItemType]ItemMapper
@@ -210,6 +215,12 @@ func (h *Hooks) Merge(o *Hooks) *Hooks {
 		out.AfterToolCall = append(out.AfterToolCall, x.AfterToolCall...)
 		out.OnTurnEnd = append(out.OnTurnEnd, x.OnTurnEnd...)
 		out.ToolFilters = append(out.ToolFilters, x.ToolFilters...)
+		for k, v := range x.UnavailableTexts {
+			if out.UnavailableTexts == nil {
+				out.UnavailableTexts = map[string]string{}
+			}
+			out.UnavailableTexts[k] = v
+		}
 		for k, v := range x.ItemMappers {
 			if out.ItemMappers == nil {
 				out.ItemMappers = map[conversation.ItemType]ItemMapper{}

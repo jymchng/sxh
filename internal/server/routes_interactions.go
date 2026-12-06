@@ -21,11 +21,14 @@ const (
 	FeatureQuestions = "questions"
 	FeaturePlanMode  = "plan_mode"
 	FeaturePlanFiles = "plan_files"
+	// FeatureEnterPlanMode: the model can ask to enter plan mode
+	// (enter_plan_mode, TOOL-37).
+	FeatureEnterPlanMode = "enter_plan_mode"
 )
 
 func init() {
 	RegisterRoutes("interactions", interactionRoutes)
-	RegisterFeatures(FeatureQuestions, FeaturePlanMode, FeaturePlanFiles)
+	RegisterFeatures(FeatureQuestions, FeaturePlanMode, FeaturePlanFiles, FeatureEnterPlanMode)
 }
 
 func interactionsModule(s *Server) (*interactions.Module, *jsonrpc.Error) {

@@ -28,6 +28,9 @@ func TestOtherToolLines(t *testing.T) {
 		"Wake-up sch_1 scheduled for "+at.Format(time.RFC3339)+" (in 5m0s). End your turn now; the prompt will come back to you then.")
 	run("c3", "monitor_test", map[string]any{"description": "build log"},
 		"Monitor mon_1 started on process proc_2, deadline 5m0s. New stdout lines will come back to you as automatic turns; you do not need to poll. Stop it with monitor_stop.")
+	run("c5", "monitor_test", map[string]any{"description": "test log"},
+		"Monitor started (task mon_2, timeout 600000ms). You will be notified on each event. Keep working \u2014 do not poll or sleep.")
+	run("c6", "enter_plan_mode", map[string]any{}, "Entered plan mode. You should now focus on exploring the codebase and designing an implementation approach.")
 	run("c4", "mcp__github__create_issue", map[string]any{"title": "Crash", "labels": []string{"bug"}}, "created #12")
 	o := opts()
 	o.Clock24 = true
@@ -36,6 +39,8 @@ func TestOtherToolLines(t *testing.T) {
 		"● Skill(review)\n  ⎿  Loaded skill",
 		"● ScheduleWakeup(in 5m: check the build)\n  ⎿  Scheduled sch_1 (next run 12:58)",
 		"● Monitor(build log)\n  ⎿  Monitor started · task mon_1 · timeout 5m",
+		"● Monitor(test log)\n  ⎿  Monitor started · task mon_2 · timeout 10m",
+		"● EnterPlanMode\n  ⎿  Entered plan mode",
 		// An MCP call folds into the activity group (REND-24, Claude
 		// Code's "Called <server>"); its own row shows expanded.
 		"  Called github (ctrl+o to expand)",

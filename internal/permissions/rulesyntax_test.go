@@ -57,6 +57,15 @@ func TestParseRuleAliases(t *testing.T) {
 		{"mcp__github", []string{"mcp__github__*"}},
 		{"mcp__github__create_issue", []string{"mcp__github__create_issue"}},
 		{"git_*", []string{"git_*"}},
+		// tool-audit.md §4 (TOOL-40, TOOL-41).
+		{"TaskStop", []string{"process_stop", "monitor_stop", "mcp_task_stop"}},
+		{"TaskOutput", []string{"process_output"}},
+		{"CronCreate", []string{"cron_create"}},
+		{"ScheduleWakeup", []string{"schedule_wakeup"}},
+		{"ListAgents", []string{"list_agents"}},
+		{"EnterPlanMode", []string{"enter_plan_mode"}},
+		{"EnterWorktree", []string{"create_worktree"}},
+		{"ExitWorktree", []string{"remove_worktree"}},
 	}
 	for _, c := range cases {
 		rules := mustParse(t, c.text, Ask)

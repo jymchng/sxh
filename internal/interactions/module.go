@@ -57,7 +57,10 @@ func (m *Module) Init(s *application.Services) error {
 			builtin.NewEnterPlanMode(m.enterPlanMode, m.validateEnterPlanMode),
 		}, nil
 	})
-	s.AddHooks(&agent.Hooks{ToolFilters: []agent.ToolFilter{m.filterTools}})
+	s.AddHooks(&agent.Hooks{
+		ToolFilters:      []agent.ToolFilter{m.filterTools},
+		UnavailableTexts: map[string]string{builtin.ToolExitPlanMode: notInPlanMode},
+	})
 	return nil
 }
 
@@ -105,6 +108,11 @@ func (m *Module) filterTools(ctx context.Context, info agent.TurnInfo, defs []to
 	}
 	return out
 }
+
+// notInPlanMode answers exit_plan_mode outside plan mode (Claude Code's
+// ExitPlanMode text, sxh tool name), whether the loop refuses the hidden
+// tool or the tool itself runs.
+const notInPlanMode = "You are not in plan mode. To enter plan mode, call the enter_plan_mode tool first. If your plan was already approved, continue with implementation."
 
 // validateEnterPlanMode refuses enter_plan_mode in a subagent before the
 // user is asked (Claude Code's text).
@@ -268,7 +276,7 @@ func (m *Module) exitPlanMode(ctx context.Context, input json.RawMessage) (tools
 		return errResult("exit_plan_mode: %v", err), nil
 	}
 	if mode != permissions.ModePlan {
-		return errResult("You are not in plan mode. To enter plan mode, call the enter_plan_mode tool first. If your plan was already approved, continue with implementation."), nil
+		return errResult("%s", notInPlanMode), nil
 	}
 	if source == permissions.ModeSourceParent {
 		return errResult("plan mode is inherited from the parent session and cannot be left here. Report your plan in your final answer instead."), nil

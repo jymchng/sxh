@@ -52,8 +52,14 @@ error results anyway).
 | `search_files` | glob (`**` recursion supported) below `path` (default: the workspace root) |
 | `search_text` | Claude Code's Grep: regex `pattern` below `path`, `glob`/`type`, output modes, context lines, `head_limit`/`offset`, ripgrep's ignore rules |
 | `execute_shell` | the user's shell with its snapshot, a working directory that carries over, per-call `timeout`, `description`, process group, output saved to a file past 30000 bytes — `ask` by default ([shell](protocol/shell.md)) |
-| `git_status` / `git_diff` / `git_commit` | porcelain/stat/commit |
-| `create_worktree` / `remove_worktree` | managed under `.sxh-worktrees/` |
+| `git_status` / `git_diff` / `git_commit` | porcelain/stat/commit; the descriptions point at `execute_shell` for other git work (Claude Code has no git tools) |
+| `create_worktree` / `remove_worktree` | managed under `.sxh-worktrees/`; the session does not move (unlike Claude Code's EnterWorktree) |
+
+Every model-facing tool is compared with its Claude Code 2.1.336 counterpart
+in [tool-audit](cc-parity/tool-audit.md): schemas, texts, limits and the
+Claude Code names that reach sxh tools as call aliases
+(`internal/tools/builtin/aliases.go`, never listed to the model) and as
+permission rule names (`internal/permissions/rulesyntax.go`).
 
 The file tools take any path, as Claude Code's do: relative to the
 workspace root, absolute, or `~/…`. A path inside the working directories
