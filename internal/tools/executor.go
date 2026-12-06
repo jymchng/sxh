@@ -35,6 +35,11 @@ type CheckRequest struct {
 	Input   json.RawMessage
 	Summary string
 	Effects []Effect
+	// WorkingDirs and Path come from the tool's PathScoper (see Scope):
+	// the session's working directories and the file path the call
+	// touches (nil for tools without one).
+	WorkingDirs []string
+	Path        *PathInfo
 }
 
 // UserWaiter is optionally implemented by tools that block until a human
@@ -138,10 +143,19 @@ func (e *Executor) ExecuteCall(ctx context.Context, c Call) (Result, error) {
 		}
 	}
 
+	// The path a file tool call touches (inside or outside the working
+	// directories) is resolved before the gate decides.
+	var scope Scope
+	if ps, ok := tool.(PathScoper); ok {
+		scope = ps.PathScope(WithCall(ctx, CallContext{SessionID: c.SessionID, TurnID: c.TurnID, CallID: c.CallID, Tool: name}), c.Input)
+	}
+
 	// A Previewer's value reaches clients before the permission prompt
-	// (tool.preview) and stays with a denied call's result.
+	// (tool.preview) and stays with a denied call's result. A file
+	// outside the working directories is not read before the gate has
+	// decided on it.
 	var preview map[string]any
-	if p, ok := tool.(Previewer); ok {
+	if p, ok := tool.(Previewer); ok && (scope.Path == nil || !scope.Path.Outside) {
 		if preview = p.Preview(ctx, c.Input); preview != nil && e.Emit != nil && c.SessionID != "" {
 			e.Emit(c.SessionID, PreviewEvent, map[string]any{
 				"turn_id": c.TurnID, "call_id": c.CallID, "tool": name, "preview": preview,
@@ -154,6 +168,7 @@ func (e *Executor) ExecuteCall(ctx context.Context, c Call) (Result, error) {
 			SessionID: c.SessionID, TurnID: c.TurnID, Tool: name,
 			Operation: "execute", Resource: resource, RequestedBy: c.RequestedBy,
 			CallID: c.CallID, Input: c.Input, Summary: Summarize(tool, c.Input), Effects: def.Effects,
+			WorkingDirs: scope.WorkingDirs, Path: scope.Path,
 		})
 		if err != nil {
 			audit("tool.execution.failed", map[string]any{"reason": err.Error(), "is_error": true})
@@ -179,6 +194,7 @@ func (e *Executor) ExecuteCall(ctx context.Context, c Call) (Result, error) {
 	defer cancel()
 	tctx = WithCall(tctx, CallContext{
 		SessionID: c.SessionID, TurnID: c.TurnID, CallID: c.CallID, Tool: name,
+		Gated: e.gate != nil,
 		Emit: func(eventType string, payload map[string]any) {
 			if e.Emit == nil || c.SessionID == "" {
 				return

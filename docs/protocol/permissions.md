@@ -17,6 +17,7 @@ shows what the daemon asks, and sends the decision of an authorised human.
 | `permission_grants` | `permission.approve` accepts `scope`, `rule` and `then_mode`; approvals carry `title`, `risk`, `reason`, `effects`, `grant_options`, `then_modes` and `applied`. |
 | `permission_rules` | `permission.rules.list`, `permission.rules.add` and `permission.rules.remove` exist. |
 | `permission_blocked` | Policy denials are recorded (`permission.blocked`) and listed by `permission.blocked.list`. |
+| `tool_paths_outside` | The file tools accept any path, relative to the workspace root or absolute. A path outside the working directories is decided by the policy (verdict source `working_dirs`, see [Paths outside the working directories](#paths-outside-the-working-directories)) instead of refused by the tool. |
 | `workspace_trust` | `workspace.trust.get` and `workspace.trust.set` exist; `session.create` may fail with `-32006`. |
 
 ## Configuration
@@ -69,7 +70,7 @@ applies to the next tool call of a running turn.
 | Mode | Behaviour |
 |---|---|
 | `default` | Rules decide. This is the manual mode. |
-| `acceptEdits` | File edit tools (`write_file`, `edit_file`) and common file commands inside the workspace (`mkdir`, `touch`, `mv`, `cp`, `rm`, `rmdir` with every path inside the workspace) are allowed without asking. Everything else follows the rules. |
+| `acceptEdits` | File edit tools (`write_file`, `edit_file`) on paths inside the working directories and common file commands inside the workspace (`mkdir`, `touch`, `mv`, `cp`, `rm`, `rmdir` with every path inside the workspace) are allowed without asking. Everything else follows the rules. |
 | `plan` | Tools that write or execute are **denied**; the denial names `exit_plan_mode`. A shell command on the read-only allow-list is not denied and follows the rules. Read, network and agent tools follow the rules. |
 | `dontAsk` | Whatever would ask is denied. Nothing prompts. |
 | `bypassPermissions` | Everything is allowed except explicit deny rules; protected and critical paths still ask. Needs an admin attachment or `permissions.allow_bypass`. |
@@ -135,7 +136,7 @@ For every tool call the daemon evaluates, in this order:
    [settings files](../config.md)) ask, in every mode; no grant or allow
    rule silences them.
 4. **The other modes.** `bypassPermissions` allows; `acceptEdits` allows
-   file edits and workspace file commands.
+   file edits inside the working directories and workspace file commands.
 5. **Session grants.**
 6. **Workspace grants.**
 7. **Settings `allow` rules** (`permissions.allow`).
@@ -151,8 +152,11 @@ allow, as in Claude Code. Their syntax (`Tool(specifier)`, Claude Code tool
 names as aliases, gitignore-style file rules, `domain:` rules) is described
 in [../config.md](../config.md#permission-rules).
 
-Two adjustments apply to the result:
+Three adjustments apply to the result:
 
+- **Paths outside the working directories** (below) ask unless an allow
+  rule that names the path, or a settings or configuration rule on the
+  tool, allowed the call (steps 5 to 9).
 - **Protected and critical paths** (below) are never allowed without asking,
   in any mode, unless an allow rule names exactly that resource.
 - In `dontAsk`, a remaining "ask" becomes a denial.
@@ -179,13 +183,92 @@ A rule is `{tool_pattern, resource_pattern?, effect}`.
   test`). A pattern without wildcards matches only that exact command.
 - An allow grant must name a tool with at least one literal character.
 
+### Paths outside the working directories
+
+The working directories of a session are its workspace root and its
+additional roots (`session.add_dir`, `sxh --add-dir`, `/add-dir`,
+`permissions.additionalDirectories` of the settings files). As in Claude
+Code, the file tools (`read_file`, `write_file`, `edit_file`,
+`list_directory`, and `search_files`/`search_text` through their `path`
+parameter) accept any path: relative to the workspace root, absolute, or
+`~/…`. The tool does not refuse a path outside the working directories; the
+policy decides it. A path is outside when, as written or with its symbolic
+links resolved (the longest existing prefix), it is not below a working
+directory: a link inside the workspace that leads out is outside.
+
+| Mode | Read outside | Write outside |
+|---|---|---|
+| `default` | asks | asks |
+| `acceptEdits` | asks | asks (only edits inside are auto-allowed) |
+| `plan` | asks | denied (plan mode) |
+| `dontAsk` | denied | denied |
+| `bypassPermissions` | allowed | allowed |
+
+Unchanged for such a call: deny rules (matched on the path as written and on
+where its links land; `Read(//etc/**)` also covers a search below `/etc`),
+settings ask rules, protected and critical paths (a write to `~/.bashrc` or
+to a `.git` directory asks in every mode), and the daemon's own state
+(denied). In the other modes the call asks unless an allow rule lifts it:
+
+- a grant or rule whose resource pattern covers the path (an allow rule
+  must cover where its links land too), such as the grant the prompt offers
+  for the file's directory, or a settings rule `Read(//srv/data/**)`;
+- a settings or configuration rule on the tool (`Read`, `Edit`).
+
+`permissions.default_effect` and a tool-wide grant (`Yes, allow all
+edit_file calls during this session`, given for a call inside) do not lift
+it.
+
+The verdict of such an ask has `source: "working_dirs"` and the reason
+
+```
+sxh requested permissions to read from /etc/hosts, but you haven't granted it yet. It is outside the working directories (/work/proj, /srv/shared).
+```
+
+(`write to` for a write; for a link: `… /work/proj/notes leads to
+/home/u/secret, which is outside the working directories (…).`). The prompt
+title is the tool's (`Read file`, `Edit file`, …). `grant_options` offers,
+besides `once`, a `session` and a `workspace` grant for the directory
+(`{tool_pattern: "read_file", resource_pattern: "/srv/data/*"}`), labelled as
+Claude Code labels them: `Yes, allow reading from /srv/data during this
+session` / `Yes, and always allow reading from /srv/data in this workspace`,
+and for a write `Yes, and always allow access to /srv/data for this session`
+/ `… in this workspace`. A search outside, or a path whose links lead elsewhere, is
+approved once only. A preview (`tool.preview`, edit hunks) is not computed for
+a file outside before the decision.
+
+A file the daemon keeps for the calling session (a background command's log,
+a saved command output) is not outside: `read_file` reads it without asking.
+
+**Shell commands** may touch any path, as in Claude Code; only the working
+directory is kept inside (a `cd` that leaves the working directories is reset,
+see [shell.md](shell.md)). An allow rule or grant (`cat *`) does not cover a
+command that names an absolute or `~` path outside the working directories as
+an argument of a path command (`cat`, `ls`, `cp`, `rm`, `grep`, `find`, …) or
+as an output redirection: the command asks, with the reason
+
+```
+cat in '/etc/passwd' needs approval. The path is outside the working directories for this session (/work/proj). Allowing runs the command as written.
+```
+
+and `acceptEdits` does not auto-allow it. A rule on the whole tool
+(`execute_shell` or `Bash` without a specifier, like Claude Code's bare
+`Bash` allow rule), `bypassPermissions` and the sandbox (`sandbox.auto_allow`)
+apply as usual. Relative paths (`../x`) are not checked: the gate does not
+know the shell's working directory at run time.
+
+A tool called without the permission gate (a direct call in tests) keeps to
+the workspace and reports `path … escapes workspace root …`.
+
 ### Protected and critical paths
 
 Writes to these always ask (deny in `plan` and `dontAsk`), also in
 `acceptEdits` and `bypassPermissions`:
 
 - directories `.git`, `.sxh`, `.claude`, `.vscode`, `.idea`, `.husky`, `.ssh`
-  (any path with such a component);
+  (any path with such a component below the working directory that holds it;
+  every component of a path outside the working directories; a file tool's
+  path is checked as written and where its links land);
 - files `.gitconfig`, `.gitmodules`, `.bashrc`, `.bash_profile`, `.bash_login`,
   `.bash_logout`, `.zshrc`, `.zprofile`, `.zshenv`, `.zlogin`, `.profile`,
   `.envrc`, `.mcp.json`, `.npmrc`, `.ripgreprc`.

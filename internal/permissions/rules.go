@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+
+	"github.com/sxh-io/sxh/internal/tools"
 )
 
 func sortStrings(s []string) { sort.Strings(s) }
@@ -191,6 +193,12 @@ type Query struct {
 	// Daemon lists the daemon's own paths (nil: none). Writes there are
 	// denied in every mode (daemonstate.go).
 	Daemon *DaemonState
+	// WorkingDirs are the session's working directories as the tool
+	// reported them (the workspace root, then its additional roots);
+	// empty means WorkspaceRoot alone. Path is the file path a file tool
+	// call touches (nil for other tools). See outside.go.
+	WorkingDirs []string
+	Path        *tools.PathInfo
 }
 
 // RuleSet holds the rule layers consulted for a query.
@@ -287,17 +295,49 @@ func ruleMatches(r PolicyRule, q Query) bool {
 	}
 	switch r.Match {
 	case MatchPath:
-		return MatchPathRule(r.ResourcePattern, q.WorkspaceRoot, q.Resource)
+		if q.Path == nil {
+			if searchTools[q.Tool] {
+				return false // the resource is a pattern or a query
+			}
+			return MatchPathRule(r.ResourcePattern, q.WorkspaceRoot, q.Resource)
+		}
+		// Every spelling (as written, where links land): an allow rule
+		// must cover all of them, an ask or deny rule any of them.
+		return matchSpellings(r, pathSpellings(q), func(p string) bool {
+			return MatchPathRule(r.ResourcePattern, "", p)
+		})
 	case MatchDomain:
 		return MatchDomainRule(r.ResourcePattern, q.Resource)
 	}
 	if !isShellTool(q.Effects) {
-		for _, cand := range normalizePathResource(q.WorkspaceRoot, q.Resource) {
+		hit := false
+		cands := normalizePathResource(q.WorkspaceRoot, q.Resource)
+		if q.Resource != "" && !filepath.IsAbs(q.Resource) && q.WorkspaceRoot != "" && !strings.ContainsAny(q.Resource, " \t\n") {
+			// The absolute form too, so a rule written for an absolute
+			// directory ("/srv/data/*") covers "../data/x".
+			cands = append(cands, filepath.ToSlash(filepath.Join(q.WorkspaceRoot, q.Resource)))
+		}
+		for _, cand := range cands {
 			if MatchGlob(r.ResourcePattern, cand) {
-				return true
+				hit = true
+				break
 			}
 		}
-		return false
+		if !resourceIsPath(q) {
+			return hit
+		}
+		glob := func(p string) bool {
+			if MatchGlob(r.ResourcePattern, p) {
+				return true
+			}
+			rel := relToWorkingDir([]string{filepath.Clean(q.WorkspaceRoot)}, p)
+			return q.WorkspaceRoot != "" && rel != p && MatchGlob(r.ResourcePattern, filepath.ToSlash(rel))
+		}
+		if r.Effect == Allow {
+			// The link target must be covered too.
+			return (hit || glob(q.Path.Abs)) && (q.Path.Real == q.Path.Abs || glob(q.Path.Real))
+		}
+		return hit || matchSpellings(r, pathSpellings(q), glob)
 	}
 	cmd := strings.TrimSpace(q.Resource)
 	if literalPattern(r.ResourcePattern) {
@@ -325,6 +365,28 @@ func ruleMatches(r PolicyRule, q Query) bool {
 	}
 	return true
 }
+
+// matchSpellings applies match to the spellings of a path: an allow
+// rule must match all of them, an ask or deny rule one.
+func matchSpellings(r PolicyRule, spellings []string, match func(string) bool) bool {
+	if len(spellings) == 0 {
+		return false
+	}
+	for _, p := range spellings {
+		ok := match(p)
+		if ok && r.Effect != Allow {
+			return true
+		}
+		if !ok && r.Effect == Allow {
+			return false
+		}
+	}
+	return r.Effect == Allow
+}
+
+// searchTools take a pattern or a query as their resource and a
+// directory as their path.
+var searchTools = map[string]bool{"search_files": true, "search_text": true}
 
 // bestMatch returns the winning rule of one layer: the most specific tool
 // pattern, then the most specific resource pattern, then the most
@@ -500,7 +562,9 @@ func Evaluate(q Query, rs RuleSet) Verdict {
 	case ModeBypass:
 		return finish(Allow, SourceMode, "", bypassReason)
 	case ModeAcceptEdits:
-		if isFileEditTool(q.Tool) || (isShellTool(q.Effects) && WorkspaceFileCommand(q.Resource, q.WorkspaceRoot)) {
+		// Edits inside the working directories only, as in Claude Code.
+		if (isFileEditTool(q.Tool) && !outsidePath(q)) ||
+			(isShellTool(q.Effects) && WorkspaceFileCommand(q.Resource, q.WorkspaceRoot) && shellOutsideReason(q) == "") {
 			if floor == "" {
 				return finish(Allow, SourceMode, "", acceptReason)
 			}
@@ -508,18 +572,39 @@ func Evaluate(q Query, rs RuleSet) Verdict {
 	}
 
 	// 5-8. grants, settings allow rules and configuration rules, layer
-	// by layer.
+	// by layer; 9. the default. A call outside the working directories
+	// asks unless a rule that may lift that allowed it (outside.go).
+	decide := func(e Effect, src Source, r *PolicyRule, reason string) Verdict {
+		id := ""
+		if r != nil {
+			id = r.ID
+		}
+		if e != Deny && outsidePath(q) && (e != Allow || !liftsOutside(r)) {
+			if e == Allow {
+				src, id = SourceWorkingDirs, ""
+			}
+			return finish(Ask, src, id, outsideReason(q))
+		}
+		// A command naming a path outside asks unless a rule on the
+		// whole tool allowed it (Claude Code: a bare Bash allow rule).
+		if e == Allow && isShellTool(q.Effects) && (r == nil || (r.ResourcePattern != "" && r.ResourcePattern != "*")) {
+			if why := shellOutsideReason(q); why != "" {
+				return finish(Ask, SourceWorkingDirs, "", why)
+			}
+		}
+		return finish(e, src, id, reason)
+	}
 	notDeny := func(r PolicyRule) bool { return r.Effect != Deny }
 	for _, layer := range [][]PolicyRule{rs.Session, rs.Workspace} {
 		if r := bestMatch(layer, q, notDeny); r != nil {
-			return finish(r.Effect, r.Source, r.ID, "matched "+ruleLabel(r))
+			return decide(r.Effect, r.Source, r, "matched "+ruleLabel(r))
 		}
 	}
 	if r := firstMatch(rs.Settings, q, Allow); r != nil {
-		return finish(Allow, r.Source, r.ID, "matched "+ruleLabel(r))
+		return decide(Allow, r.Source, r, "matched "+ruleLabel(r))
 	}
 	if r := bestMatch(rs.Config, q, notDeny); r != nil {
-		return finish(r.Effect, r.Source, r.ID, "matched "+ruleLabel(r))
+		return decide(r.Effect, r.Source, r, "matched "+ruleLabel(r))
 	}
 
 	// 9. default.
@@ -527,7 +612,7 @@ func Evaluate(q Query, rs RuleSet) Verdict {
 	if def == "" {
 		def = Ask
 	}
-	return finish(def, SourceDefault, "", "default policy")
+	return decide(def, SourceDefault, nil, "default policy")
 }
 
 // GrantOption is one way an approver may answer a request, offered by the
@@ -569,6 +654,9 @@ func GrantOptions(q Query) []GrantOption {
 			GrantOption{Scope: ScopeSession, Rule: &r1, Label: "Yes, and don't ask again this session for: " + what},
 			GrantOption{Scope: ScopeWorkspace, Rule: &r2, Label: "Yes, and don't ask again in this workspace for: " + what},
 		)
+	}
+	if outsidePath(q) {
+		return append(out, outsideGrantOptions(q)...)
 	}
 	switch {
 	case isShellTool(q.Effects):
@@ -614,6 +702,41 @@ func GrantOptions(q Query) []GrantOption {
 	return out
 }
 
+// outsideGrantOptions offers, for a call outside the working
+// directories whose resource is its path, a grant for the directory the
+// path is in, labelled as Claude Code labels its options ("Yes, allow
+// reading from /tmp during this session"; for a write "Yes, and always
+// allow access to /tmp for this session"). The grant covers the tool on
+// that directory; Claude Code's write option adds the directory as a
+// working directory instead. A search outside, or a path whose links lead elsewhere, is
+// approved once.
+func outsideGrantOptions(q Query) []GrantOption {
+	if !resourceIsPath(q) || q.Path.Real != q.Path.Abs || q.Path.Abs == "" {
+		return nil
+	}
+	dir := filepath.Dir(q.Path.Abs)
+	if q.Tool == "list_directory" {
+		dir = q.Path.Abs
+	}
+	if dir == "/" || dir == "." {
+		return nil
+	}
+	pat := EscapeGlob(filepath.ToSlash(dir)) + "/*"
+	label := filepath.ToSlash(dir)
+	session, workspace := "Yes, allow reading from "+label+" during this session",
+		"Yes, and always allow reading from "+label+" in this workspace"
+	if q.Path.Write {
+		session, workspace = "Yes, and always allow access to "+label+" for this session",
+			"Yes, and always allow access to "+label+" in this workspace"
+	}
+	r1 := RuleSpec{ToolPattern: q.Tool, ResourcePattern: pat}
+	r2 := r1
+	return []GrantOption{
+		{Scope: ScopeSession, Rule: &r1, Label: session},
+		{Scope: ScopeWorkspace, Rule: &r2, Label: workspace},
+	}
+}
+
 // TitleFor returns the human title of an approval prompt: "Bash command",
 // "Edit file", "Create file", "Overwrite file", "Read file", "Fetch" or
 // "Tool use".
@@ -622,9 +745,11 @@ func TitleFor(q Query) string {
 	case isShellTool(q.Effects):
 		return "Bash command"
 	case q.Tool == "write_file":
-		if q.Resource != "" && q.WorkspaceRoot != "" {
+		if q.Resource != "" && (q.WorkspaceRoot != "" || q.Path != nil) {
 			p := q.Resource
-			if !filepath.IsAbs(p) {
+			if q.Path != nil {
+				p = q.Path.Abs
+			} else if !filepath.IsAbs(p) {
 				p = filepath.Join(q.WorkspaceRoot, p)
 			}
 			if _, err := os.Lstat(p); err == nil {

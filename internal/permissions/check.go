@@ -144,6 +144,7 @@ func (s *Service) evaluate(ctx context.Context, req tools.CheckRequest) (Query, 
 	q := Query{
 		Tool: req.Tool, Resource: req.Resource, Effects: effectStrings(req.Effects),
 		Mode: s.defaultMode, Home: s.home, Daemon: s.daemon,
+		WorkingDirs: req.WorkingDirs, Path: req.Path,
 	}
 	sessionID := ""
 	if req.SessionID != "" {

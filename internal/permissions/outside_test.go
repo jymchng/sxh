@@ -1,0 +1,263 @@
+package permissions
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/sxh-io/sxh/internal/tools"
+)
+
+// Paths outside the working directories (outside.go): asked in the
+// modes where Claude Code asks, allowed in bypassPermissions, deny rules
+// and protected paths kept, symlink landings checked.
+
+var outDirs = []string{"/work/proj", "/srv/shared"}
+
+func pathQ(tool, given, abs, real string, write, outside bool, mode Mode) Query {
+	if real == "" {
+		real = abs
+	}
+	fx := []string{EffectClassRead}
+	if write {
+		fx = []string{EffectClassWrite}
+	}
+	return Query{
+		Tool: tool, Resource: given, Effects: fx, Mode: mode, WorkspaceRoot: "/work/proj", Home: "/home/u",
+		WorkingDirs: outDirs,
+		Path:        &tools.PathInfo{Given: given, Abs: abs, Real: real, Write: write, Outside: outside},
+	}
+}
+
+// shipped is the shipped policy: writes and the shell ask, reads allowed
+// by the default effect.
+func shipped() RuleSet {
+	return RuleSet{Default: Allow, Config: []PolicyRule{
+		{ID: "config:0", Source: SourceConfig, ToolPattern: "execute_shell", Effect: Ask},
+		{ID: "config:1", Source: SourceConfig, ToolPattern: "*", ToolEffects: []string{EffectClassWrite}, Effect: Ask},
+	}}
+}
+
+func TestOutsideReadAsksInsideAllowed(t *testing.T) {
+	in := pathQ("read_file", "src/a.go", "/work/proj/src/a.go", "", false, false, ModeDefault)
+	if v := Evaluate(in, shipped()); v.Effect != Allow {
+		t.Fatalf("inside read = %+v", v)
+	}
+	extra := pathQ("read_file", "/srv/shared/x", "/srv/shared/x", "", false, false, ModeDefault)
+	if v := Evaluate(extra, shipped()); v.Effect != Allow {
+		t.Fatalf("read in an additional root = %+v", v)
+	}
+	out := pathQ("read_file", "/etc/hosts", "/etc/hosts", "", false, true, ModeDefault)
+	v := Evaluate(out, shipped())
+	if v.Effect != Ask || v.Source != SourceWorkingDirs {
+		t.Fatalf("outside read = %+v, want ask (working_dirs)", v)
+	}
+	want := "sxh requested permissions to read from /etc/hosts, but you haven't granted it yet. It is outside the working directories (/work/proj, /srv/shared)."
+	if v.Reason != want {
+		t.Fatalf("reason %q\nwant   %q", v.Reason, want)
+	}
+	for _, tool := range []string{"list_directory", "search_files", "search_text"} {
+		q := pathQ(tool, "/etc", "/etc", "", false, true, ModeDefault)
+		if tool != "list_directory" {
+			q.Resource = "*.conf"
+		}
+		if v := Evaluate(q, shipped()); v.Effect != Ask {
+			t.Fatalf("%s outside = %+v", tool, v)
+		}
+	}
+}
+
+func TestOutsideByMode(t *testing.T) {
+	cases := []struct {
+		mode  Mode
+		write bool
+		want  Effect
+	}{
+		{ModeDefault, false, Ask}, {ModeDefault, true, Ask},
+		{ModeAcceptEdits, false, Ask}, {ModeAcceptEdits, true, Ask},
+		{ModePlan, false, Ask}, {ModePlan, true, Deny},
+		{ModeDontAsk, false, Deny}, {ModeDontAsk, true, Deny},
+		{ModeBypass, false, Allow}, {ModeBypass, true, Allow},
+	}
+	for _, c := range cases {
+		tool := "read_file"
+		if c.write {
+			tool = "write_file"
+		}
+		q := pathQ(tool, "/tmp/x.txt", "/tmp/x.txt", "", c.write, true, c.mode)
+		if v := Evaluate(q, shipped()); v.Effect != c.want {
+			t.Errorf("%s write=%v: %+v, want %s", c.mode, c.write, v, c.want)
+		}
+	}
+	// acceptEdits still allows an edit inside.
+	in := pathQ("edit_file", "a.go", "/work/proj/a.go", "", true, false, ModeAcceptEdits)
+	if v := Evaluate(in, shipped()); v.Effect != Allow {
+		t.Fatalf("acceptEdits inside = %+v", v)
+	}
+	in.Path.Abs, in.Path.Real, in.Resource, in.Path.Given = "/srv/shared/a.go", "/srv/shared/a.go", "/srv/shared/a.go", "/srv/shared/a.go"
+	if v := Evaluate(in, shipped()); v.Effect != Allow {
+		t.Fatalf("acceptEdits in an additional root = %+v", v)
+	}
+}
+
+func TestOutsideDenyRuleWins(t *testing.T) {
+	rs := shipped()
+	rs.Settings = mustParse(t, "Read(//etc/**)", Deny)
+	for _, mode := range []Mode{ModeDefault, ModeBypass} {
+		q := pathQ("read_file", "/etc/shadow", "/etc/shadow", "", false, true, mode)
+		if v := Evaluate(q, rs); v.Effect != Deny {
+			t.Fatalf("%s: %+v, want deny", mode, v)
+		}
+	}
+	// The deny rule also covers a search below /etc.
+	q := pathQ("search_text", "/etc/ssl", "/etc/ssl", "", false, true, ModeBypass)
+	q.Resource = "PRIVATE KEY"
+	if v := Evaluate(q, rs); v.Effect != Deny {
+		t.Fatalf("search below a denied directory = %+v", v)
+	}
+	// ... and a link inside the workspace that lands in /etc.
+	link := pathQ("read_file", "notes", "/work/proj/notes", "/etc/shadow", false, true, ModeBypass)
+	if v := Evaluate(link, rs); v.Effect != Deny {
+		t.Fatalf("link into a denied directory = %+v", v)
+	}
+}
+
+func TestOutsideSymlinkEscapeAsks(t *testing.T) {
+	q := pathQ("read_file", "notes", "/work/proj/notes", "/home/u/secret", false, true, ModeDefault)
+	v := Evaluate(q, shipped())
+	if v.Effect != Ask || !strings.Contains(v.Reason, "/work/proj/notes leads to /home/u/secret, which is outside the working directories") {
+		t.Fatalf("symlink escape = %+v", v)
+	}
+	// A grant for the workspace does not cover where the link lands.
+	rs := shipped()
+	rs.Session = []PolicyRule{{ID: "g1", Source: SourceSession, ToolPattern: "read_file", ResourcePattern: "notes", Effect: Allow}}
+	if v := Evaluate(q, rs); v.Effect != Ask {
+		t.Fatalf("grant on the link name = %+v, want ask", v)
+	}
+	// A write through such a link to a protected file asks even in bypass.
+	w := pathQ("write_file", "rc", "/work/proj/rc", "/home/u/.bashrc", true, true, ModeBypass)
+	if v := Evaluate(w, shipped()); v.Effect != Ask || v.Floor == "" {
+		t.Fatalf("write through a link to .bashrc = %+v", v)
+	}
+	if opts := GrantOptions(q); len(opts) != 1 {
+		t.Fatalf("a link escape is approved once only: %+v", opts)
+	}
+}
+
+func TestOutsideAllowRules(t *testing.T) {
+	q := pathQ("read_file", "/srv/data/a.csv", "/srv/data/a.csv", "", false, true, ModeDefault)
+	// The grant offered for the directory lifts the prompt.
+	opts := GrantOptions(q)
+	if len(opts) != 3 || opts[1].Rule == nil || opts[1].Rule.ResourcePattern != "/srv/data/*" ||
+		opts[1].Label != "Yes, allow reading from /srv/data during this session" {
+		t.Fatalf("options %+v", opts)
+	}
+	rs := shipped()
+	rs.Session = []PolicyRule{{ID: "g1", Source: SourceSession, ToolPattern: "read_file", ResourcePattern: opts[1].Rule.ResourcePattern, Effect: Allow}}
+	if v := Evaluate(q, rs); v.Effect != Allow || v.RuleID != "g1" {
+		t.Fatalf("directory grant = %+v", v)
+	}
+	// The grant matches a relative spelling of the same file.
+	rel := q
+	rel.Resource, rel.Path = "../../srv/data/a.csv", &tools.PathInfo{Given: "../../srv/data/a.csv", Abs: "/srv/data/a.csv", Real: "/srv/data/a.csv", Outside: true}
+	if v := Evaluate(rel, rs); v.Effect != Allow {
+		t.Fatalf("relative spelling = %+v", v)
+	}
+	// A settings Read(//srv/data/**) rule lifts it too, and so does a bare Read.
+	for _, text := range []string{"Read(//srv/data/**)", "Read"} {
+		rs := shipped()
+		rs.Settings = mustParse(t, text, Allow)
+		if v := Evaluate(q, rs); v.Effect != Allow {
+			t.Fatalf("%s = %+v", text, v)
+		}
+	}
+	// A tool-wide session grant (given for an edit inside) does not.
+	w := pathQ("edit_file", "/etc/hosts", "/etc/hosts", "", true, true, ModeDefault)
+	rs = shipped()
+	rs.Session = []PolicyRule{{ID: "g2", Source: SourceSession, ToolPattern: "edit_file", Effect: Allow}}
+	if v := Evaluate(w, rs); v.Effect != Ask || !strings.HasPrefix(v.Reason, "sxh requested permissions to write to /etc/hosts") {
+		t.Fatalf("tool-wide grant outside = %+v", v)
+	}
+	// A search outside is approved once (its resource is the query).
+	s := pathQ("search_text", "/etc", "/etc", "", false, true, ModeDefault)
+	s.Resource = "needle"
+	if opts := GrantOptions(s); len(opts) != 1 {
+		t.Fatalf("search options %+v", opts)
+	}
+}
+
+func TestOutsideInternalSessionFile(t *testing.T) {
+	q := pathQ("read_file", "/var/lib/sxh/output/ses_1/x.txt", "/var/lib/sxh/output/ses_1/x.txt", "", false, false, ModeDefault)
+	q.Path.Internal = true
+	if v := Evaluate(q, shipped()); v.Effect != Allow {
+		t.Fatalf("session file = %+v", v)
+	}
+}
+
+func TestOutsideProtectedRelativeToRoot(t *testing.T) {
+	// The components of the workspace root itself do not make a path
+	// protected; those below it do.
+	q := Query{Tool: "write_file", Resource: "/home/u/.claude/worktrees/w/a.go", Effects: []string{EffectClassWrite},
+		Mode: ModeBypass, WorkspaceRoot: "/home/u/.claude/worktrees/w"}
+	if v := Evaluate(q, shipped()); v.Effect != Allow {
+		t.Fatalf("absolute path inside a root under .claude = %+v", v)
+	}
+	q.Resource = "/home/u/.claude/worktrees/w/.git/config"
+	if v := Evaluate(q, shipped()); v.Effect != Ask || v.Floor == "" {
+		t.Fatalf(".git below the root = %+v", v)
+	}
+}
+
+func TestShellOutsidePath(t *testing.T) {
+	dirs := []string{"/work/proj"}
+	for cmd, want := range map[string]string{
+		"cat /etc/passwd":             "/etc/passwd",
+		"ls -la /work/proj/src":       "",
+		"cat README.md":               "",
+		"grep -rn /etc/x src":         "",
+		"grep -rn foo /etc":           "/etc",
+		"cp a.txt ~/backup/":          "/home/u/backup",
+		"echo hi > /tmp/out":          "/tmp/out",
+		"ls 2>/dev/null":              "",
+		"sed -n 1p --file=/etc/s.sed": "/etc/s.sed",
+		"python /opt/x.py":            "",
+	} {
+		if got, _ := ShellOutsidePath(cmd, dirs, "/home/u"); got != want {
+			t.Errorf("%q: %q, want %q", cmd, got, want)
+		}
+	}
+	rs := shipped()
+	rs.Session = []PolicyRule{{ID: "g", Source: SourceSession, ToolPattern: "execute_shell", ResourcePattern: "cat *", Effect: Allow}}
+	q := Query{Tool: "execute_shell", Resource: "cat /etc/passwd", Effects: []string{EffectClassShell}, Mode: ModeDefault,
+		WorkspaceRoot: "/work/proj", WorkingDirs: dirs}
+	v := Evaluate(q, rs)
+	want := "cat in '/etc/passwd' needs approval. The path is outside the working directories for this session (/work/proj). Allowing runs the command as written."
+	if v.Effect != Ask || v.Reason != want {
+		t.Fatalf("grant over an outside path = %+v", v)
+	}
+	q.Resource = "cat src/a.go"
+	if v := Evaluate(q, rs); v.Effect != Allow {
+		t.Fatalf("inside = %+v", v)
+	}
+	q.Resource, q.Mode = "cat /etc/passwd", ModeBypass
+	if v := Evaluate(q, rs); v.Effect != Allow {
+		t.Fatalf("bypass = %+v", v)
+	}
+	q.Resource, q.Mode = "mkdir build && cat /etc/passwd", ModeAcceptEdits
+	if v := Evaluate(q, shipped()); v.Effect != Ask {
+		t.Fatalf("acceptEdits with an outside read = %+v", v)
+	}
+}
+
+// A rule on the whole shell tool covers commands naming outside paths
+// (Claude Code: a bare Bash allow rule).
+func TestShellOutsideToolWideRule(t *testing.T) {
+	rs := RuleSet{Default: Ask, Config: []PolicyRule{{ID: "config:0", Source: SourceConfig, ToolPattern: "execute_shell", Effect: Allow}}}
+	q := Query{Tool: "execute_shell", Resource: "cd / && ls", Effects: []string{EffectClassShell}, Mode: ModeDefault, WorkspaceRoot: "/work/proj"}
+	if v := Evaluate(q, rs); v.Effect != Allow {
+		t.Fatalf("tool-wide allow = %+v", v)
+	}
+	rs.Default, rs.Config = Allow, nil
+	if v := Evaluate(q, rs); v.Effect != Ask {
+		t.Fatalf("default allow = %+v", v)
+	}
+}

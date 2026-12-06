@@ -188,15 +188,16 @@ func ParseRule(text string, effect Effect, rc RuleContext) ([]PolicyRule, error)
 				return nil, fmt.Errorf("%w: %q needs a host name after domain:", ErrBadRule, text)
 			}
 			r.Match, r.ResourcePattern = MatchDomain, host
-		case pathTools[tool] || isFileEditTool(tool):
+		case pathTools[tool] || isFileEditTool(tool) || (name == "Read" && searchTools[tool]):
+			// Read(path) also covers the directory the search tools
+			// search (their path parameter), as Claude Code's Read rules
+			// cover Glob and Grep.
 			pat, err := anchorPathSpec(spec, rc)
 			if err != nil {
 				return nil, fmt.Errorf("%w: %q: %v", ErrBadRule, text, err)
 			}
 			r.Match, r.ResourcePattern = MatchPath, pat
-		case isAlias && (tool == "search_files" || tool == "search_text"):
-			// Read(path) is a file rule; the search tools take a pattern
-			// or a query, not a path, so it does not extend to them.
+		case isAlias && searchTools[tool]:
 			continue
 		default:
 			// Shell commands and named resources. "prefix:*" is the
