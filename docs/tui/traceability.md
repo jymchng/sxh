@@ -13,9 +13,9 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 |---|---|---|---|---|---|---|
 | P0 | 67 | 15 | 0 | 0 | 0 | 82 |
 | P1 | 201 | 32 | 2 | 5 | 1 | 241 |
-| P2 | 82 | 25 | 7 | 9 | 3 | 126 |
+| P2 | 85 | 25 | 7 | 9 | 3 | 129 |
 | P3 | 20 | 5 | 17 | 14 | 21 | 77 |
-| all | 370 | 77 | 26 | 28 | 25 | 526 |
+| all | 373 | 77 | 26 | 28 | 25 | 529 |
 
 ## 1.1 ARCH — cross-cutting rules
 
@@ -334,6 +334,9 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | TOOL-67 | P2 | tui | After `/rewind` restores code and/or conversation nothing is shown or kept (Claude Code shows nothing: the co… | done | internal/tui/app/cmd_rewind.go (rewindWarnings) | go test ./internal/tui/app -run 'TestRewindRestoresAndPutsPromptBack\|TestRewindConflictOffersForce\|TestRewindReportsOnlyWhatItCouldNotDo' | Claude Code 2.1.336 parity; docs/cc-parity/local-command-records.md. |
 | TOOL-68 | P2 | both | `/add-dir` outcomes use Claude Code's texts: `Added x as a working directory for this session · /remove-dir t… | done | internal/tui/app/cmd_add_dir.go (addDirOutcome); internal/application/workspace.go (SessionAddDir refusals) | go test ./internal/tui/app -run 'TestAddDirDialogRecords\|TestAddDirShowsTheOutcome' \| go test ./internal/server -run TestSessionAddDirRootsToolsAuthorizationRestart | Claude Code 2.1.336 parity; docs/cc-parity/local-command-records.md. |
 | TOOL-69 | P2 | tui | `/cd` outcomes use Claude Code's texts: `Usage: /cd <path>` and `Already in x.` (user records), and a move is… | done | internal/tui/app/cmd_cd.go | go test ./internal/tui/app -run 'TestFeedbackAndCdRecords\|TestCdCommand' | Claude Code 2.1.336 parity; docs/cc-parity/local-command-records.md. |
+| TOOL-72 | P2 | daemon | `exit_worktree remove` is refused with Claude Code's `Nothing was removed: task … is still running …` while a… | done | internal/application/worktree_session.go (runningTaskIn) | go test ./internal/agents -run TestExitWorktreeRefusesWhileTaskRuns | docs/cc-parity/tool-audit.md §2.13a. |
+| TOOL-73 | P2 | daemon | `worktree.base_ref` (`fresh` default, `head`) selects where `enter_worktree` branches from, as Claude Code's … | done | internal/workspace/worktree.go (ResolveBaseRef); internal/config/worktree.go; docs/configuration.md | go test ./internal/workspace -run TestResolveBaseRef | Subagent isolation still starts from HEAD. |
+| TOOL-74 | P2 | daemon | `.claude` is not a protected directory; `.git`, `.sxh` and the other protected names still ask. | done | internal/permissions/protected.go; docs/protocol/permissions.md | go test ./internal/permissions -run TestClaudeDirNotProtected | Owner instruction 2026-12-07: .claude is not a protected directory. |
 | TOOL-50 | P1 | daemon | `enter_worktree` (Claude Code's EnterWorktree: optional `name`, each "/"-separated segment `[A-Za-z0-9._-]`, … | done | internal/tools/builtin/worktree_session.go; internal/application/worktree_session.go; internal/workspace (Rebase, worktree helpers) | go test ./internal/tools/builtin -run 'TestWorktree\|TestWorkspaceRebase'; go test ./internal/agents -run TestEnterExitWorktreeMovesSession | Audit and remaining differences: docs/cc-parity/tool-audit.md §2.13. |
 | TOOL-51 | P1 | daemon | `enter_worktree {path}` enters a worktree that `git worktree list` shows (Claude Code's refusal text otherwis… | done | internal/application/worktree_session.go | go test ./internal/agents -run TestEnterExistingWorktreeByPath; go test ./internal/tools/builtin -run TestWorktreeToolsInput | Audit and remaining differences: docs/cc-parity/tool-audit.md §2.13. |
 | TOOL-52 | P1 | daemon | `exit_worktree {action: keep\\|remove, discard_changes}` (Claude Code's ExitWorktree) moves the session back t… | done | internal/application/worktree_session.go; internal/tools/builtin/aliases.go; internal/permissions/rulesyntax.go; docs/protocol/workspace.md | go test ./internal/agents -run 'TestEnterExitWorktreeMovesSession\|TestEnterExistingWorktreeByPath'; go test ./internal/permissions | Audit and remaining differences: docs/cc-parity/tool-audit.md §2.13. No running-task check before remove (Claude Code refuses while a task may run in the worktree). |

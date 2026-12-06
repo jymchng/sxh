@@ -2929,5 +2929,23 @@
     "impl": "internal/config/web.go (skip_preflight, preflight_url); internal/application/web.go; docs/configuration.md",
     "tests": "go test ./internal/web -run TestDomainPreflight; go test ./internal/config",
     "notes": ""
+  },
+  "TOOL-72": {
+    "status": "done",
+    "impl": "internal/application/worktree_session.go (runningTaskIn)",
+    "tests": "go test ./internal/agents -run TestExitWorktreeRefusesWhileTaskRuns",
+    "notes": "docs/cc-parity/tool-audit.md \u00a72.13a."
+  },
+  "TOOL-73": {
+    "status": "done",
+    "impl": "internal/workspace/worktree.go (ResolveBaseRef); internal/config/worktree.go; docs/configuration.md",
+    "tests": "go test ./internal/workspace -run TestResolveBaseRef",
+    "notes": "Subagent isolation still starts from HEAD."
+  },
+  "TOOL-74": {
+    "status": "done",
+    "impl": "internal/permissions/protected.go; docs/protocol/permissions.md",
+    "tests": "go test ./internal/permissions -run TestClaudeDirNotProtected",
+    "notes": "Owner instruction 2026-12-07: .claude is not a protected directory."
   }
 }

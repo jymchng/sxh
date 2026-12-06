@@ -4,6 +4,14 @@ Running log of the sxh-tui build (Claude Code parity terminal client for sxh).
 Newest entry first. Plan and ownership: `docs/tui/plan.md`. Requirement status:
 `docs/tui/traceability.md`. Working rules: `AGENTS.md` / `CLAUDE.md`.
 
+## 2026-12-06 21:25 CET: past-session worktree work and two owner requests merged (v0.1.17)
+
+**Landed on `main`:** `worktree-agent-ccgaps` (fast-forward): `exit_worktree remove` refuses while a task runs in the worktree (TOOL-72); `worktree.base_ref` fresh|head for `enter_worktree` (TOOL-73); `.claude` no longer a protected directory (TOOL-74); ToolSearch accepts Claude Code tool names (TOOL-70); troubleshooting note on the provider key coming from the daemon's environment.
+
+**Tests:** gofmt, vet, build clean; `go test ./...` fully green on the branch head.
+
+**Open:** subagent isolation and `session.create` worktrees still start from HEAD; other-live-session and tmux checks in `exit_worktree` not done.
+
 ## 2026-12-06 18:15 CET: remaining tool gaps merged (v0.1.13 to v0.1.16)
 
 **Landed on `main`:** `worktree-agent-toolsearch` (v0.1.13: rarely used built-ins deferred behind ToolSearch, `tools.defer_builtins`; TOOL-55..59), `worktree-agent-cmdnoarg` (v0.1.14: /output-style list, /add-dir dialog, silent /rewind, /add-dir and /cd texts; TOOL-65..69), `worktree-agent-worktree` (v0.1.15: `enter_worktree`/`exit_worktree` move the session, `task` `isolation: "worktree"`; TOOL-50..54), `worktree-agent-askweb` (v0.1.16: `ask_user_question` previews and annotations, `web_fetch` domain safety check; TOOL-60..64). Implementers ran on Fable. Conflicts only in requirements.md and traceability.json/md, resolved by keeping both sides.

@@ -3,6 +3,15 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-06 21:25 CET (daemon environment and the past-session worktree work)
+
+**Owner:** `sxh daemon start` is sensitive to environment variables (`CMD_API_KEY="SECRET" sxh daemon start` works, `CMD_API_KEY="SECRET" sxh` afterwards does not): is this Claude Code behaviour? Remove .claude from the protected directories. Finish the past session's work.
+
+- **Not Claude Code behaviour; it follows from sxh's daemon.** The daemon reads the provider key (`api_key_env`) from its own environment. The client sends a session only an allow-list of toolchain variables (PATH, VIRTUAL_ENV, ...), never credentials. Claude Code is one process and reads its own environment on every run. Stop the daemon (`sxh daemon stop`) and start it with the variable set. Written up in `docs/troubleshooting.md`.
+- **`.claude` is no longer protected** (TOOL-74); `.git`, `.sxh` and the rest still are.
+- **Past session finished:** `exit_worktree remove` refuses while a task runs in the worktree (TOOL-72); `worktree.base_ref` (`fresh` default, `head`) as Claude Code's `worktree.baseRef` (TOOL-73). Released as v0.1.17.
+- **Still open:** subagent isolation starts from HEAD; no check for other live sessions or tmux in `exit_worktree`.
+
 ## 2026-12-06 18:25 CET (finished: the remaining tool gaps)
 
 **Owner:** Read 06-12-2026-2313.txt and finish where you left off.
