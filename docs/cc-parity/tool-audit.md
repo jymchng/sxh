@@ -1,0 +1,268 @@
+# sxh model-facing tools against Claude Code 2.1.336
+
+Owner request (2026-12-06): "Align sxh tools with Claude Code tools, 100%
+alignment." This note audits every model-facing sxh tool that the other
+alignment branches do not own. Those branches own `read_file`,
+`list_directory`, `search_files`, `notebook_edit`, `web_fetch` and
+`web_search`. `edit_file`, `write_file` and `search_text` were aligned in
+v0.1.7 ([edit-grep](edit-grep.md)). The note also says which tools were
+aligned on branch `worktree-agent-toolaudit`. Requirements: TOOL-30 to
+TOOL-41 (`docs/tui/research/requirements.md` §1.9a).
+
+Rules this work follows (owner decisions):
+
+- sxh keeps its snake_case tool names. Model-facing texts name sxh tools
+  (`read_file`, `process_stop`), not Claude Code's.
+- Claude Code's tool names work in two places:
+  - **permission rules** (`Bash(npm test:*)`, `TaskStop`, `CronCreate` in
+    settings files; `internal/permissions/rulesyntax.go`);
+  - **call aliases**: a model that calls `Bash`, `TodoWrite` or another
+    Claude Code name reaches the sxh tool, with its input mapped
+    (`internal/tools/builtin/aliases.go`). Aliases are never listed to the
+    model.
+- Parameter names follow Claude Code where the parameter means the same
+  thing (`command`, `timeout`, `run_in_background`, `multiSelect`,
+  `timeout_ms`, `task_id`, `skill`/`args`, `message`). The older sxh
+  spellings are still accepted.
+
+## Sources
+
+- The 2.1.336 bundle (`/root/.local/share/claude/versions/2.1.336`, its
+  strings searched with Python). Each tool is an `On({registryToolId, name,
+  whenToUse, shouldDefer, isEnabled, maxResultSizeChars, inputSchema,
+  mapToolResultToToolResultBlockParam, ...})` object. Minified names are the
+  ones in that build.
+- The tool schemas that a live Claude Code session of this build gives the
+  model: Bash, Agent, Monitor, TaskStop, SendMessage, Skill, ToolSearch,
+  EnterWorktree and ExitWorktree. They were read from this agent's own tool
+  list and checked against the bundle.
+- `tools.list` of an sxh daemon on this branch (test daemon, every provider
+  registered).
+
+## 1. Claude Code's tool set in 2.1.336
+
+The bundle names these tools. Many are gated by flags, products or
+contexts. `defer` means `shouldDefer: true`: the tool is not in the first
+request and the model loads it with ToolSearch.
+
+| Claude Code tool | Deferred | sxh tool |
+|---|---|---|
+| Bash | no | `execute_shell` |
+| Read / Write / Edit / Glob / Grep / NotebookEdit | no / no / no / no / no / yes | `read_file`, `write_file`, `edit_file`, `search_files`, `search_text`, `notebook_edit` (other branches) |
+| WebFetch / WebSearch | yes | `web_fetch` / `web_search` (other branch) |
+| Agent (the old name `Task` also works) | no | `task` |
+| SendMessage | yes | `send_message` |
+| ListAgents | no | `list_agents` |
+| TaskStop | yes | `process_stop` (and `monitor_stop`, `mcp_task_stop`) |
+| Monitor | no | `monitor` |
+| TodoWrite | yes (off when the TaskCreate set is on) | `todo_write` |
+| TaskCreate / TaskGet / TaskUpdate / TaskList | yes (gated, `EVe()`) | none: see §3 |
+| AskUserQuestion | no | `ask_user_question` |
+| EnterPlanMode / ExitPlanMode | yes / yes | `enter_plan_mode` (**new**) / `exit_plan_mode` |
+| CronCreate / CronList / CronDelete | yes | `cron_create` / `cron_list` / `cron_delete` |
+| ScheduleWakeup | no | `schedule_wakeup` |
+| Skill | no | `skill` |
+| ToolSearch | no | `ToolSearch` (extension module, MCP and deferred tools) |
+| EnterWorktree / ExitWorktree | yes | `create_worktree` / `remove_worktree` (different semantics, §2.13) |
+| Memory (memory stores of a managed agent) | — | `memory` (a different tool, §2.12) |
+| TaskOutput / BashOutput / KillShell | **removed** ("the TaskOutput tool was removed. Read a background task's output file with the Read tool instead") | `process_output` kept as an sxh extra |
+| LSP, PowerShell, REPL, Workflow, SendUserMessage, PushNotification, RemoteTrigger, StructuredOutput, SubagentHandback and product tools (Projects, Design, onboarding) | various | none: see §3 |
+
+## 2. Tool by tool
+
+Status column: **aligned** (done before or on this branch), **kept**
+(a documented difference that stays), **future** (recommended, not done
+here).
+
+### 2.1 execute_shell = Bash
+
+| Aspect | Claude Code | sxh before | Status |
+|---|---|---|---|
+| Schema | `command`, `timeout` (ms), `description`, `run_in_background`, `dangerouslyDisableSandbox` | same, sandbox flag spelled `dangerously_disable_sandbox` (the camelCase spelling is accepted) | aligned |
+| Timeouts | default 120000 ms, max 600000 ms (`BASH_DEFAULT_TIMEOUT_MS`, `BASH_MAX_TIMEOUT_MS`) | same (2m, 10m; config `tools.shell_timeout`) | aligned |
+| Working directory | `cd` carries over while inside the working directories | same | aligned |
+| Large output | over 30000 chars (`BASH_MAX_OUTPUT_LENGTH`): the whole output is saved to a file and the model gets `<persisted-output>` with `Output too large (N KB). Full output saved to: <path>`, then `Preview (start and end):`, 500 chars, `[… N KB omitted …]`, 1500 chars | head of 20000 and tail of 10000 bytes inline, with a note naming the file | **aligned on this branch** (TOOL-30) |
+| run_in_background result | `Command running in background with ID: <id>. Output is being written to: <path>. You will be notified when it completes. To check interim output, use Read on that file path.` | `Started background process … read it with process_output …` | **aligned** (TOOL-31), naming `read_file` |
+| Moved to background at the auto-background limit | `Command did not complete within its Ns timeout and was moved to the background (ID: …). Output is being written to: …` + `It is running now: do not start a second copy while it runs. If it is no longer needed, stop it with TaskStop.` | `The command ran too long and was moved to the background as process …` | **aligned** (TOOL-31), naming `process_stop` |
+| Moved by the user (Ctrl+B) | `Command was manually backgrounded by user with ID: <id>. Output is being written to: <path>.` | `The command was moved to the background as process …` | **aligned** (TOOL-31) |
+| Background timeout | `timeout` also limits a background command, behind a server flag (`tengu_rustling_gizmo`; `BASH_DEFAULT_BACKGROUND_TIMEOUT_MS`) | background runs have no limit | kept (flagged off by default in the build) |
+| Description text | long prompt: prefer dedicated tools, git and PR workflows, sandbox | short sxh text with the same rules | kept: the texts name sxh tools; the git and PR guidance lives in the sxh system prompt |
+| Permission | `Bash(prefix:*)` rules, read-only auto-allow, sandbox | same rule syntax (`Bash` alias), `ask` by default | aligned |
+| TUI | `Bash(cmd)` row, `Ran N shell commands` group | same (REND-09, REND-24) | aligned |
+
+### 2.2 process_output = BashOutput / TaskOutput (removed)
+
+Claude Code 2.1.336 no longer has an output tool. A background command
+gives the path of its output file, and the model reads that file with Read.
+sxh now does the same: every background text names the log file. Without
+any prompt, `read_file` reads that file because it is one of the session's
+own files (`Services.sessionFile`). `process_output` stays: it is an sxh
+extra (tail and byte offsets over the process log), useful for very large
+logs, and removing it would break scripts and rules that name it.
+Status: **kept**, documented. Permission alias: `TaskOutput`, `BashOutput`.
+
+### 2.3 process_stop / monitor_stop = TaskStop
+
+| Aspect | Claude Code | sxh before | Status |
+|---|---|---|---|
+| Schema | `task_id` (`shell_id` deprecated) | `process_id` | **aligned**: `task_id` is advertised; `shell_id` and `process_id` are accepted (TOOL-32) |
+| Scope | any background task: shell, monitor, agent | processes only; `monitor_stop` for monitors | **aligned**: `process_stop` also stops a monitor by its id (TOOL-32). Agents stay with the agents panel and `send_message`. |
+| Description | `Stops a running background task by its ID …` | sxh text | aligned (sxh wording of the same points) |
+| Result | `Successfully stopped task: <id> (<command>)`; unknown id: `No task found with ID: <id>` | `Stopped process …` / `no process … in this session` | **aligned** (TOOL-32) |
+| Call alias | `TaskStop` | existed | aligned |
+
+`monitor_stop` stays for compatibility.
+
+### 2.4 monitor = Monitor
+
+| Aspect | Claude Code | sxh before | Status |
+|---|---|---|---|
+| Schema | `description` (required), `command` or `ws` {url, protocols}, `timeout_ms` (default 300000, min 1000, capped at 1800000) | `description`, `command`, `ws`, `deadline_seconds`, plus `process_id` and `pattern` | **aligned**: `timeout_ms` advertised with Claude Code's text and limits; `deadline_seconds` still accepted; `process_id` and `pattern` kept as sxh extras (TOOL-33) |
+| Result | `Monitor started (task <id>, timeout <ms>ms). You will be notified on each event. Keep working — do not poll or sleep. Events may arrive while you are waiting for the user — an event is not their reply.` | `Monitor <id> started on process …` | **aligned** (TOOL-33) |
+| Cancel | TaskStop | `monitor_stop` (and now `process_stop`) | aligned |
+| Description text | long guide (when to use Bash `run_in_background` instead, line buffering, coverage) | short | kept: the sxh text states the same rules more briefly; the `ws` paragraph is already Claude Code's |
+
+### 2.5 todo_write = TodoWrite
+
+| Aspect | Claude Code | sxh before | Status |
+|---|---|---|---|
+| Schema | `todos[{content, status, activeForm}]`, activeForm required | `todos[{content, status, active_form, id}]`; `activeForm` accepted | kept (snake_case parameter; `activeForm` is accepted, and `id` is an sxh extra) |
+| Result | `Todos have been modified successfully. Ensure that you continue to use the todo list to track your progress. Please proceed with the current tasks if applicable` | an sxh summary of the list | **aligned** (TOOL-34): Claude Code's sentence, then the list with ids so that the model can keep them |
+| All completed | the list is cleared | same (`CurrentTodos`) | aligned |
+| Deferral | deferred (ToolSearch) | always listed | kept (sxh defers only MCP tools) |
+
+### 2.6 ask_user_question = AskUserQuestion
+
+| Aspect | Claude Code | sxh before | Status |
+|---|---|---|---|
+| Questions | 1-4, unique texts | same | aligned |
+| Options | 2-4, unique labels; no "Other" option (the UI adds it) | 2-6 | **aligned**: 2-4 (TOOL-35) |
+| Multi-select | `multiSelect` | `multi_select` | **aligned**: `multiSelect` advertised, `multi_select` accepted (TOOL-35) |
+| Field texts | Claude Code's `question`, `header` (max 12 chars), `label` (1-5 words), `description` texts | short sxh texts | **aligned** (TOOL-35) |
+| Result | `Your questions have been answered: "Q"="A", … You can now continue with these answers in mind.`; a free-text answer gives `The user answered: … Read the answers carefully — they may request clarification, changes, or that you not proceed — and follow what they actually say.` | `The user answered:\n- Q\n  Answer: A` | **aligned** (TOOL-35) |
+| preview, annotations, kind text/number | preview mockups, notes, text and number questions (some gated) | none | future |
+
+### 2.7 exit_plan_mode = ExitPlanMode; enter_plan_mode = EnterPlanMode
+
+ExitPlanMode in Claude Code reads the plan from the plan file by default.
+In the variant for sessions without a plan file, the plan is passed as
+`plan`, and sxh follows that variant. Outside plan mode, Claude Code
+refuses with `You are not in plan mode. To enter plan mode, call the
+EnterPlanMode tool first. If your plan was already approved, continue with
+implementation.` sxh hides the tool outside plan mode and now gives the
+same text if a call arrives anyway (TOOL-36).
+
+EnterPlanMode was missing. It is added as **`enter_plan_mode`** (TOOL-37):
+
+- No parameters. It works only in a main session: in a subagent it gives
+  `Only the main session can enter plan mode.`
+- It asks the user `Enter plan mode?` in every mode except plan mode. No
+  allow rule or grant answers this prompt (Claude Code: `personOnly`).
+  dontAsk turns the prompt into a denial. A deny rule blocks the tool.
+- If the user approves, the session switches to plan mode. The switch
+  goes through `session.config_changed` and is recorded as made by the
+  model. The result is Claude Code's text: `Entered plan mode. You should
+  now focus on exploring the codebase and designing an implementation
+  approach.` It is followed by the six steps, with `ask_user_question` and
+  `exit_plan_mode` named.
+- The tool is hidden while the session is in plan mode, because
+  `exit_plan_mode` is offered then. Its description is Claude Code's
+  "when to use" guide, with sxh tool names.
+- TUI: `● EnterPlanMode` with `⎿  Entered plan mode`, or the denial.
+
+### 2.8 task = Agent
+
+| Aspect | Claude Code | sxh | Status |
+|---|---|---|---|
+| Schema | `description`, `prompt`, `subagent_type`, `model`, `effort`, `run_in_background`, `name`, `isolation` (worktree/remote), `cwd` | `description`, `prompt`, `subagent_type`, `model`, `effort`, `run_in_background` | aligned for the shared fields. `name`: sxh addresses subagents by generated handles (`list_agents`), **future**. `isolation: "worktree"`: **future**, the hub already isolates sessions in worktrees. `cwd`, `remote`: not applicable |
+| Background by default | yes, same sentence | same | aligned |
+| Call aliases | `Agent`, `Task` | **added** (TOOL-38) | aligned |
+
+### 2.9 send_message = SendMessage; list_agents = ListAgents
+
+| Aspect | Claude Code | sxh before | Status |
+|---|---|---|---|
+| Message field | `message` | `text` | **aligned**: `message` advertised, `text` accepted (TOOL-39) |
+| `to`, `summary`, `notify_when_idle` | yes | yes | aligned |
+| `kind`, `in_reply_to`, `wake`, `"parent"`/`"children"`/`"@reply"` | none (`"main"` for the parent) | sxh extras | kept |
+| ListAgents | rows `name [ref]` | same row shape | aligned |
+| Call aliases | `SendMessage`, `ListAgents` | **added** | aligned |
+
+### 2.10 cron_create / cron_list / cron_delete = CronCreate / CronList / CronDelete
+
+The descriptions, the field texts and the results (`Cancelled job <id>.`,
+`No scheduled jobs.`, `<id> — <schedule> (recurring)`, the invalid-cron
+texts) were already Claude Code's. Difference: Claude Code's `durable`
+flag. sxh jobs are always kept by the daemon, so sxh has no session-only
+jobs. Status: kept. Permission and call aliases are **added** (TOOL-40).
+
+### 2.11 schedule_wakeup = ScheduleWakeup
+
+Claude Code's ScheduleWakeup paces the dynamic `/loop`. Its fields are
+`delaySeconds` (clamped to 60-3600), `prompt`, `reason`, `noop` and
+`stop`. sxh's tool is a general self-wake-up with `delay_seconds` (1-86400)
+and `prompt`. Status: kept, documented. The call alias maps `delaySeconds`
+and `prompt` (TOOL-40). Making `noop` and `stop` work would also need the
+dynamic `/loop` mode: **future**.
+
+### 2.12 memory, skill, ToolSearch
+
+- `skill` = Skill. Claude Code's fields are `skill` and `args`. sxh had
+  `name` and `arguments`. **Aligned**: `skill` and `args` are advertised,
+  and the old names are accepted (TOOL-39).
+- `memory`: sxh's tool is the Anthropic memory tool (`/memories`
+  commands). Claude Code's `Memory` tool lists the memory stores of a
+  managed agent, so it is a different tool. Claude Code itself keeps
+  memory as files under `~/.claude/projects/…/memory` and edits them with
+  Read, Write and Edit. Status: kept. The permission alias `Memory` is not
+  added because the two tools do not match.
+- `ToolSearch`: already Claude Code's name and schema (`query`,
+  `max_results`) for MCP tools. Claude Code also defers its own rarely used
+  built-ins (TodoWrite, the cron tools, plan mode, NotebookEdit, WebFetch,
+  TaskStop). Deferring sxh built-ins is **future**: it saves prompt tokens
+  but changes the tool list that every client and test sees.
+
+### 2.13 git_status, git_diff, git_commit, create_worktree, remove_worktree
+
+Claude Code has no git tools: the model runs `git` through Bash, and the
+Bash prompt holds the commit and PR workflow. Claude Code's
+EnterWorktree/ExitWorktree **move the session** into a new worktree (cwd,
+caches, plans), and ExitWorktree `keep`/`remove` moves it back. sxh's
+`create_worktree`/`remove_worktree` only create and delete a worktree
+under `.sxh-worktrees/` without moving the session.
+
+Decision: keep all five. They are cheap read or commit wrappers that
+clients and tests use. Deleting them would break existing rules and
+transcripts, and `execute_shell` already covers every git need. Their
+descriptions now say that `execute_shell` with `git` is the general path,
+so that a model trained on Claude Code is not misled (TOOL-41). The
+permission aliases `EnterWorktree` and `ExitWorktree` map to
+`create_worktree` and `remove_worktree`. An `enter_worktree`/`exit_worktree`
+pair that moves the session (its workspace root, shell cwd and file state)
+is **future**: it touches the session model and the hub, which is beyond a
+tool change.
+
+## 3. Claude Code tools sxh lacks
+
+| Tool | Recommendation |
+|---|---|
+| EnterPlanMode | **implemented** (`enter_plan_mode`) |
+| EnterWorktree / ExitWorktree | future (§2.13) |
+| TaskCreate / TaskGet / TaskUpdate / TaskList | Claude Code's newer task list, gated (`EVe()`). It is the alternative to TodoWrite and is shared with teammates. sxh has `todo_write`, as Claude Code does by default. Not added. |
+| LSP | out of scope: it needs language servers |
+| PowerShell | not applicable (sxh runs the user's POSIX shell) |
+| SubagentHandback | not needed: an sxh subagent's last message is its result |
+| SendUserMessage / Brief, PushNotification, RemoteTrigger, StructuredOutput, REPL, Workflow, product tools | product features of Claude Code (brief mode, mobile push, cloud triggers, SDK output schema, workflow scripts, claude.ai integrations): not applicable |
+
+## 4. Aliases
+
+Permission rule names now cover every Claude Code tool with an sxh
+counterpart. These were added: `TaskStop`, `TaskOutput`, `CronCreate`,
+`CronList`, `CronDelete`, `ScheduleWakeup`, `ListAgents`, `EnterPlanMode`,
+`EnterWorktree` and `ExitWorktree`.
+
+Call aliases (a call by the Claude Code name runs the sxh tool) now cover
+`Bash`, `TodoWrite`, `AskUserQuestion`, `ExitPlanMode`, `EnterPlanMode`,
+`Agent`, `Task`, `SendMessage`, `ListAgents`, `Skill`, `Monitor`,
+`CronCreate`, `CronList`, `CronDelete`, `ScheduleWakeup`, `TaskStop` and
+`Read`.
