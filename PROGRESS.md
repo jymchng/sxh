@@ -4,6 +4,14 @@ Running log of the sxh-tui build (Claude Code parity terminal client for sxh).
 Newest entry first. Plan and ownership: `docs/tui/plan.md`. Requirement status:
 `docs/tui/traceability.md`. Working rules: `AGENTS.md` / `CLAUDE.md`.
 
+## 2026-12-06 12:52 CET: tool alignment merged (v0.1.9 to v0.1.12)
+
+**Landed on `main`:** `worktree-agent-readnb` (v0.1.9: read_file/Read, search_files/Glob, notebook_edit; TOOL-20..27), `worktree-agent-web` (v0.1.10: web_fetch, web_search; TOOL-10..17), `worktree-agent-toolaudit` (v0.1.11: remaining tools, enter_plan_mode, Claude Code call aliases; TOOL-30..41), `worktree-agent-localrec` (v0.1.12: twenty slash commands keep their outcomes as Claude Code does; feature local_command_display). Merge conflicts in requirements.md, traceability.json, tools.md, loop.go and aliases.go were resolved by keeping both sides.
+
+**Tests:** gofmt, vet and build are clean. `go test ./...` passes with `TMPDIR=/var/tmp/sx`, except `internal/runtimedir` (socket path too long there), which passes with the default `/tmp`. Two TUI tests no longer depend on the temp path's length.
+
+**Blockers:** `/tmp` tmpfs full (12G); see ANSWERS.md. The Fable model needs usage credits; implementers ran on Opus 5.5.
+
 ## 2026-12-06 (later): implementers relaunched after usage limit
 
 The four implementers stopped on the 5-hour usage limit at about 07:08. Their branches hold partial work: `worktree-agent-web` (8966101, plus uncommitted route and docs), `worktree-agent-readnb` (c4ca0ef, plus three untracked tests), `worktree-agent-localrec` (42635b3, plus uncommitted TUI edits), `worktree-agent-toolaudit` (e6720d1 audit doc, plus uncommitted alignment edits). Four new Fable agents took over the same worktrees and branches to finish them.

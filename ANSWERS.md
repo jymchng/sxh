@@ -3,6 +3,56 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-06 12:52 CET (finished: 100% tool alignment; web and notebook tools; command records)
+
+**Owner:** Align sxh's tools with Claude Code's, 100%. Build Web Fetch, Web Search and NotebookEdit. For the commands that still use temporary notices, follow whatever Claude Code does.
+
+All four branches are merged and released as v0.1.9 to v0.1.12 (Linux and macOS, amd64 and arm64). The implementers stopped once on the usage limit and again because Fable needed usage credits, so they were relaunched on Opus 5.5 in the same worktrees, as the rules say.
+
+- **v0.1.9: `read_file`, `search_files`, `notebook_edit`.**
+  - `read_file` works like Claude Code's Read. It numbers lines, uses Read's offset/limit and size limits with Claude Code's texts, and reads images, PDFs (`pages`) and notebooks. Images and PDFs reach the model as image/document blocks on both providers.
+  - `search_files` works like Glob: newest first, at most 100 results, Claude Code's texts.
+  - New `notebook_edit` works like NotebookEdit: replace, insert or delete a cell, after a prior read.
+  - `list_directory` stays (Claude Code has no LS tool; removing it would break older sessions).
+- **v0.1.10: `web_fetch` and `web_search`.**
+  - These work like WebFetch and WebSearch:
+    - same inputs, limits and texts;
+    - http upgraded to https, and redirects as Claude Code handles them;
+    - a small model answers the prompt about the page;
+    - 15-minute cache;
+    - permission per host, with documentation hosts preapproved;
+    - TUI rows `Fetch(url)` / `Received 46.8KB (200 OK)` and `Web Search("q")` / `Did 1 search in 10s`.
+  - Search runs on Anthropic's server-side search when the provider is Anthropic. Otherwise it uses a backend set in settings (`web.search.backend`: `provider`, `brave`, `tavily`, `searxng`). With none, the tool is not offered, as in Claude Code.
+  - The local gateway supports search but must be chosen explicitly (`provider`), because an endpoint that ignores the option would answer from memory.
+- **v0.1.11: the remaining tools.**
+  - `execute_shell` keeps large output in a file with Claude Code's preview block, and its background texts match.
+  - `process_stop` works like TaskStop, `monitor` like Monitor, `todo_write` like TodoWrite.
+  - `ask_user_question` takes 2-4 options and `multiSelect`.
+  - `exit_plan_mode` uses Claude Code's texts, and a new `enter_plan_mode` (EnterPlanMode) always asks you.
+  - Claude Code's tool names work as call aliases and in permission rules.
+  - Comparison: `docs/cc-parity/tool-audit.md`.
+- **v0.1.12: the twenty commands.** Each command keeps its outcome in the conversation where Claude Code does, as a user or a system record:
+  - `/theme`, `/model`, `/plugin`, `/mcp`, `/config`, `/resume`, `/branch`, `/add-dir`, `/feedback`, `/output-style`, `/compact`, `/cd`, `/skills` and `/memory` now keep it.
+  - `/rewind` and `/btw` keep nothing, as in Claude Code.
+  - `/init` and `/statusline` are prompt commands in Claude Code.
+  - `/profile` and `/remember` have no Claude Code counterpart and are unchanged.
+  - Table: `docs/cc-parity/local-command-records.md`.
+
+**Remaining differences** (each listed in its `docs/cc-parity/` study):
+- No Anthropic domain-safety check before a fetch.
+- The page model is not always Haiku.
+- Glob, Grep and the notebook reader run in Go rather than ripgrep.
+- A large WebP can't be scaled.
+- PDF pages need poppler-utils.
+- Tools not built yet:
+  - EnterWorktree/ExitWorktree that move the session;
+  - deferring tools behind ToolSearch;
+  - AskUserQuestion previews;
+  - the Agent `isolation` option;
+  - `/output-style` and `/add-dir` without arguments still differ.
+
+**Machine note:** `/tmp` (a 12G tmpfs) is full: about 6G is not visible to this account and 2.8G is old scratch copies from earlier sessions. I deleted nothing. The tests ran with `TMPDIR=/var/tmp/sx`, and two TUI tests were made independent of the temp path's length.
+
 ## 2026-12-06 06:45 CET (100% tool alignment; web and notebook tools; commands that use notices)
 
 **Owner:** Align sxh's tools with Claude Code's, 100%. Build Web Fetch, Web Search and NotebookEdit. For the commands that still use temporary notices, follow whatever Claude Code does.
