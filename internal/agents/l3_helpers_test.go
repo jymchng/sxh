@@ -226,3 +226,15 @@ func (h *harness) waitNotices(sessionID string, n int) {
 		return got == n
 	})
 }
+
+// conversationOf is a request's messages without the mid-conversation
+// system messages (the environment, model and date notices).
+func conversationOf(req providers.Request) []providers.Message {
+	var out []providers.Message
+	for _, m := range req.Messages {
+		if m.Role != providers.RoleSystem {
+			out = append(out, m)
+		}
+	}
+	return out
+}
