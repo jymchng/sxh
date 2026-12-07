@@ -17,7 +17,7 @@ import (
 
 // Capability strings advertised in runtime.capabilities.features.
 var Features = []string{"model_list", "model_switch", "effort", "usage", "cost", "model_fallback",
-	"provider_base_url", "cost_basis", "usage_stats"}
+	"provider_base_url", "cost_basis", "usage_stats", "prompt_cache"}
 
 // listTimeout bounds model.list (discovery is cached and per-fetch
 // bounded; this caps the worst case of several providers).
