@@ -97,9 +97,11 @@ func (m *Model) openInteractions() {
 				Home: m.o.Term.Home, Editor: editorName(),
 			}))
 		} else {
+			timeout, countdown := m.questionTimeout()
 			m.dlg.Push(dialogs.NewQuestion(in, dialogs.QuestionOptions{
 				ClientID: m.o.Link.ClientID(), CanAnswer: can, Role: string(m.o.Role),
-				Editor: editorDisplayName(m.editorArgv()),
+				Editor:     editorDisplayName(m.editorArgv()),
+				AFKTimeout: timeout, AFKCountdown: countdown, Opened: m.now,
 			}))
 		}
 		m.comp.CloseMenu()
@@ -378,6 +380,10 @@ func init() {
 				ans := map[string]any{"answers": d.Answers}
 				if len(d.Annotations) > 0 {
 					ans["annotations"] = d.Annotations
+				}
+				if d.AFKTimeoutMs > 0 {
+					// The pane continued by itself (question_afk.go).
+					ans["afk_timeout_ms"] = d.AFKTimeoutMs
 				}
 				return m.interactionCall(d.InteractionID, state.KindQuestion, "interaction.answer",
 					map[string]any{"interaction_id": d.InteractionID, "answer": ans, "idempotency_key": newIdemKey()})

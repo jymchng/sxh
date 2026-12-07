@@ -7,7 +7,6 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
-	"github.com/sxh-io/sxh/internal/tui/state"
 	"github.com/sxh-io/sxh/internal/tui/term"
 	"github.com/sxh-io/sxh/internal/tui/theme"
 )
@@ -171,13 +170,4 @@ func AFKDuration(ms int64) string {
 		return strconv.FormatInt(s/60, 10) + "m"
 	}
 	return strconv.FormatInt(s/60, 10) + "m " + strconv.FormatInt(s%60, 10) + "s"
-}
-
-// QuestionAFKTimeoutMs is the afk_timeout_ms of a question's answer (0:
-// a human answered).
-func QuestionAFKTimeoutMs(in *state.Interaction) int64 {
-	if in == nil || in.State != state.InteractionAnswered {
-		return 0
-	}
-	return in.AFKTimeoutMs()
 }

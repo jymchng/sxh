@@ -5,6 +5,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -22,6 +23,10 @@ type QuestionAnswerIntent struct {
 	InteractionID string
 	Answers       map[string]any
 	Annotations   map[string]any
+	// AFKTimeoutMs is set when the pane continued by itself after that
+	// long without input (question_afk.go): Answers is then what was
+	// selected so far.
+	AFKTimeoutMs int64
 }
 
 // Question pane keys: Tab / Shift+Tab move between questions (Left/Right
@@ -56,6 +61,13 @@ type QuestionOptions struct {
 	CanAnswer bool   // controller role (questions need controller)
 	Role      string // shown when the role cannot answer
 	Editor    string // editor name for "ctrl+g to edit in <editor>" ("" hides it)
+	// AFKTimeout is Claude Code's askUserQuestionTimeout: the idle time
+	// after which the pane continues by itself with the answers selected
+	// so far (0 = never, the default). AFKCountdown is how long before
+	// that the countdown shows (0 = DefaultAFKCountdown). Opened is when
+	// the pane opened: the idle time starts there. See question_afk.go.
+	AFKTimeout, AFKCountdown time.Duration
+	Opened                   time.Time
 }
 
 // QuestionPane is the AskUserQuestion pane (design §2.4.3, captures
@@ -84,6 +96,11 @@ type QuestionPane struct {
 	ext   bool
 	// htmlPreviews: the payload's preview_format is "html".
 	htmlPreviews bool
+	// idleFrom is when the user last did something (the idle timer of
+	// question_afk.go counts from it); afkFired: the timer ran out and
+	// the pane answered by itself.
+	idleFrom time.Time
+	afkFired bool
 }
 
 // QuestionID is the dialog id for a question interaction.
@@ -96,7 +113,7 @@ func NewQuestion(in *state.Interaction, o QuestionOptions) *QuestionPane {
 		cursor: make([]int, len(qs)), picked: make([]map[int]bool, len(qs)),
 		other: make([]string, len(qs)), ocur: make([]int, len(qs)), done: make([]bool, len(qs)),
 		notes: make([]string, len(qs)), ncur: make([]int, len(qs))}
-	p.title = in.QuestionTitle()
+	p.title, p.idleFrom = in.QuestionTitle(), o.Opened
 	p.htmlPreviews = in.QuestionPreviewFormat() == "html"
 	p.ext = p.title != ""
 	for i, q := range qs {
@@ -682,6 +699,11 @@ func (p *QuestionPane) chip(th *theme.Theme, s string, current bool) string {
 // View implements Dialog.
 func (p *QuestionPane) View(env Env, w, h int) []string {
 	th, g := env.Theme, env.Glyphs
+	// The idle countdown has its own row under the hint.
+	afk, timed := p.afkRow(env, w)
+	if timed && h > 1 {
+		h--
+	}
 	out := []string{p.chips(env, w), ""}
 	if t := strings.TrimSpace(term.Sanitize(p.title, term.Inline)); t != "" {
 		out = append([]string{th.Render(theme.TextStrong, term.Truncate(t, w))}, out...)
@@ -778,7 +800,11 @@ func (p *QuestionPane) View(env Env, w, h int) []string {
 			out = out[:max(room, 1)]
 		}
 	}
-	return f.Render(env, append(out, opts...), w, h)
+	lines := f.Render(env, append(out, opts...), w, h)
+	if timed {
+		lines = append(lines, afk)
+	}
+	return lines
 }
 
 // otherRowView renders the "Type something." row as Claude Code's

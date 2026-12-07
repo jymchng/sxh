@@ -13,6 +13,7 @@ import (
 
 	"github.com/sxh-io/sxh/internal/tui/anim"
 	"github.com/sxh-io/sxh/internal/tui/commands"
+	"github.com/sxh-io/sxh/internal/tui/dialogs"
 	cfgdlg "github.com/sxh-io/sxh/internal/tui/dialogs/config"
 	"github.com/sxh-io/sxh/internal/tui/dialogs/themepick"
 	"github.com/sxh-io/sxh/internal/tui/statusline"
@@ -274,6 +275,8 @@ func (m *Model) settingRows() []cfgdlg.Setting {
 			Help: "model and context on the right of the footer"},
 		{Key: "copyFullResponse", Label: "Skip the /copy picker", Kind: cfgdlg.Bool, Value: cfgdlg.OnOff(m.loadSettings().Bool("copyFullResponse", false)),
 			Help: "/copy copies the whole reply, code blocks included"},
+		{Key: SettingQuestionTimeout, Label: "Question auto-continue timeout", Kind: cfgdlg.Enum, Values: dialogs.AFKTimeoutValues, Value: m.questionTimeoutSetting(),
+			Help: "idle time before a question continues with the answers selected so far"},
 	}
 }
 
@@ -383,6 +386,11 @@ func (m *Model) applySetting(key, value string) (note string, err error) {
 		m.s.SetExt(statusline.ExtHideRight, m.cfg.hideRight)
 	case "copyFullResponse":
 		if _, err := boolean(); err != nil {
+			return "", err
+		}
+	case SettingQuestionTimeout:
+		// Read when a question opens (question_afk.go).
+		if err := enum(dialogs.AFKTimeoutValues...); err != nil {
 			return "", err
 		}
 	default:
