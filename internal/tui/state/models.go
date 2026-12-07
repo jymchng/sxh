@@ -25,21 +25,21 @@ const (
 
 // ModelInfo is one model.list entry (the fields the TUI uses).
 type ModelInfo struct {
-	Provider       string        `json:"provider"`
-	Model          string        `json:"model"`
-	Display        string        `json:"display,omitempty"`
-	ContextWindow  int64         `json:"context_window,omitempty"`
-	MaxOutput      int64         `json:"max_output,omitempty"`
-	SupportsEffort bool          `json:"supports_effort"`
-	EffortLevels   []string      `json:"effort_levels,omitempty"`
+	Provider       string   `json:"provider"`
+	Model          string   `json:"model"`
+	Display        string   `json:"display,omitempty"`
+	ContextWindow  int64    `json:"context_window,omitempty"`
+	MaxOutput      int64    `json:"max_output,omitempty"`
+	SupportsEffort bool     `json:"supports_effort"`
+	EffortLevels   []string `json:"effort_levels,omitempty"`
 	// DefaultEffort is the level the model reasons at when no effort is
 	// chosen ("" = unknown; feature model_default_effort).
-	DefaultEffort string `json:"default_effort,omitempty"`
-	Aliases        []string      `json:"aliases,omitempty"`
-	Priced         bool          `json:"priced"`
-	Pricing        *ModelPricing `json:"pricing,omitempty"`
-	Source         string        `json:"source,omitempty"`
-	Default        bool          `json:"default,omitempty"`
+	DefaultEffort string        `json:"default_effort,omitempty"`
+	Aliases       []string      `json:"aliases,omitempty"`
+	Priced        bool          `json:"priced"`
+	Pricing       *ModelPricing `json:"pricing,omitempty"`
+	Source        string        `json:"source,omitempty"`
+	Default       bool          `json:"default,omitempty"`
 	// Description and BehavesAs come from a modelPicker row (Source
 	// "picker").
 	Description string `json:"description,omitempty"`

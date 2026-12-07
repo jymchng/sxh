@@ -33,8 +33,8 @@ type Model struct {
 	// DefaultEffort is the level a call to the model reasons at when
 	// no effort is chosen (feature model_default_effort): Claude Code's
 	// "(default)" mark in the /model effort row. Empty when unknown.
-	DefaultEffort string `json:"default_effort,omitempty"`
-	Aliases          []string `json:"aliases,omitempty"`
+	DefaultEffort string   `json:"default_effort,omitempty"`
+	Aliases       []string `json:"aliases,omitempty"`
 	// Priced is true when a price list is configured (cost is reported).
 	Priced  bool          `json:"priced"`
 	Pricing *ModelPricing `json:"pricing,omitempty"`
