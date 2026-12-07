@@ -476,7 +476,7 @@ func TestRetentionSweep(t *testing.T) {
 	if err := e.c.Do(ctx(t), "storage.cleanup", nil, &res); err != nil {
 		t.Fatal(err)
 	}
-	if res.PeriodDays != homestore.DefaultCleanupPeriodDays || res.PeriodDays != 30 || res.Configured || res.Paused != "" ||
+	if homestore.DefaultCleanupPeriodDays != 30 || res.PeriodDays != 30 || res.Configured || res.Paused != "" ||
 		res.Sessions != 0 || !exists(old.TranscriptPath) {
 		t.Fatalf("unconfigured sweep = %+v", res)
 	}
